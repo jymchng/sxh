@@ -428,6 +428,13 @@ UUID: it is private to whoever has the link. Two ways to serve them:
 { "artifacts": { "publishDir": "~/public_html/pages", "baseUrl": "https://me.example/pages" } }
 ```
 
+> [!CAUTION]
+> In v0.1.68 the daemon refuses a top-level `artifacts` key in the user,
+> `--settings` and managed files (it takes it for the `artifacts` section
+> of the former config.json) and does not start; the key is read from no
+> other file. Until that is fixed, serve pages with the daemon's HTTP
+> server, and check a file with `sxh doctor` before restarting the daemon.
+
 The tool is offered when one of the two can serve a page. `/config`
 "Artifacts" (`enableArtifact`), `disableArtifact: true` and
 `CLAUDE_CODE_DISABLE_ARTIFACT=1` turn it off. Pages get Claude Code's
