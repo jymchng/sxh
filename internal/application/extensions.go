@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"sort"
 	"sync"
 	"time"
@@ -487,6 +488,22 @@ func (s *Services) RunSessionTool(ctx context.Context, sessionID, turnID, callID
 		SessionID: sessionID, TurnID: turnID, CallID: callID, RequestedBy: requestedBy, Name: name, Input: input,
 	})
 }
+
+// SkillModel maps a skill's frontmatter "model" onto the session's
+// provider, as a subagent's model choice is: an alias ("haiku",
+// "sonnet", "opus") to a model id, "inherit" and "" to "" (the session's
+// model), any other name unchanged.
+func (s *Services) SkillModel(ctx context.Context, sessionID, choice string) string {
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return ""
+	}
+	return s.agentModel(ctx, sess, sess.Config, choice)
+}
+
+// SetTurnRules installs the source of the rules a turn's skills add
+// while it runs (permissions.TurnRulesFunc).
+func (s *Services) SetTurnRules(f permissions.TurnRulesFunc) { s.perms.SetTurnRules(f) }
 
 // RunSubagent runs a subagent for the tool call in ctx (tools.CallFrom),
 // exactly as the task tool does: the child session is spawned under the

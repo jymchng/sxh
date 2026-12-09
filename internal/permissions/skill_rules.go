@@ -1,0 +1,57 @@
+package permissions
+
+import "context"
+
+// Skill permissions (Claude Code 2.1.339, captured):
+//
+//   - a skill's or command's shell expansions ("!`cmd`") never prompt:
+//     the call is checked with the skill's allowed-tools added, and a
+//     result other than allow fails the expansion (WithoutPrompt);
+//   - while a turn runs a skill, the skill's allowed-tools are allow
+//     rules and its disallowed-tools deny rules of that turn and of the
+//     subagents it starts (TurnRulesFunc).
+
+type withoutPromptKey struct{}
+
+// WithoutPrompt marks ctx as a call nobody is asked about: a verdict
+// that would raise a prompt refuses the call with the question's text.
+func WithoutPrompt(ctx context.Context) context.Context {
+	return context.WithValue(ctx, withoutPromptKey{}, true)
+}
+
+func withoutPrompt(ctx context.Context) bool {
+	v, _ := ctx.Value(withoutPromptKey{}).(bool)
+	return v
+}
+
+// TurnRulesFunc returns the rules a turn's skills add while it runs, in
+// the settings syntax.
+type TurnRulesFunc func(ctx context.Context, sessionID, turnID string) (allow, deny []string)
+
+// SetTurnRules installs the source of the turns' skill rules.
+func (s *Service) SetTurnRules(f TurnRulesFunc) { s.turnRules = f }
+
+// skillRules parses a turn's skill rules as session rules of one
+// evaluation.
+func (s *Service) skillRules(ctx context.Context, sessionID, turnID string, rc RuleContext) []PolicyRule {
+	if s.turnRules == nil {
+		return nil
+	}
+	allow, deny := s.turnRules(ctx, sessionID, turnID)
+	var out []PolicyRule
+	add := func(texts []string, effect Effect) {
+		for _, text := range texts {
+			rules, err := ParseRule(text, effect, rc)
+			if err != nil {
+				continue
+			}
+			for _, r := range rules {
+				r.Source, r.ID = SourceSession, "skill:"+turnID
+				out = append(out, r)
+			}
+		}
+	}
+	add(deny, Deny)
+	add(allow, Allow)
+	return out
+}

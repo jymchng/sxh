@@ -181,7 +181,7 @@ func (m *Module) loopHooks() *agent.Hooks {
 			}},
 		},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.preToolUse},
-		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.skillEffortHook},
+		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.skillEffortHook, m.skillModelHook},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.skillPaths, m.postToolUse, m.permissionDenied},
 		AfterToolBatch:  []func(context.Context, agent.TurnInfo, []agent.ToolBatchCall) agent.ToolBatchOutcome{m.postToolBatch},
 		OnTurnEnd:       []func(context.Context, agent.TurnEnd){m.onTurnEnd},
@@ -327,6 +327,7 @@ func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, resu
 // the continued turn (stophook.go).
 func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 	m.clearTurnEffort(end.TurnID)
+	m.clearTurnSkill(end.TurnID)
 	snap := m.sessionView(ctx, end.SessionID)
 	if snap == nil || snap.off {
 		return

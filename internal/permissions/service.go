@@ -87,7 +87,9 @@ type Service struct {
 	// (noprompt.go).
 	promptHooks PromptHooksFunc
 	stopTurn    StopTurnFunc
-	refused     map[string]int
+	// turnRules: the rules a turn's skills add (skill_rules.go).
+	turnRules TurnRulesFunc
+	refused   map[string]int
 	// autoWindow replaces AutoBlockWindow in tests (0: the constant).
 	autoWindow time.Duration
 }
@@ -256,6 +258,10 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 			}
 			return approved, reason, err
 		}
+	}
+	if withoutPrompt(ctx) {
+		// A skill's shell expansion: nobody is asked (skill_rules.go).
+		return false, askMessage(q, v), nil
 	}
 	if q.DenyInsteadOfPrompting {
 		// Nobody is asked (noprompt.go).

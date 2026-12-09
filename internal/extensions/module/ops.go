@@ -289,7 +289,7 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		out.ShellExpansion = extensions.HasShellExpansion(e.command.Body)
 		var run extensions.ShellFunc
 		if runShell && out.ShellExpansion {
-			run = m.shellRunner(ctx, sessionID, "", "", "command:"+e.info.Name, &out.ShellRan)
+			run = m.shellRunner(ctx, sessionID, "", "", "command:"+e.info.Name, &out.ShellRan, e.command.AllowedTools...)
 		}
 		if snap.noShell && out.ShellExpansion {
 			// disableSkillShellExecution: nothing runs and nothing is
@@ -317,7 +317,7 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		}
 		var run extensions.ShellFunc
 		if runShell && out.ShellExpansion {
-			run = m.shellRunner(ctx, sessionID, "", "", "skill:"+e.skill.Name, &out.ShellRan)
+			run = m.shellRunner(ctx, sessionID, "", "", "skill:"+e.skill.Name, &out.ShellRan, e.skill.AllowedTools...)
 		}
 		if snap.noShell && out.ShellExpansion {
 			run, out.ShellExpansion = extensions.NoShell, false

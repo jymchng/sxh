@@ -1,6 +1,7 @@
 package extensions
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -535,6 +536,26 @@ func SplitShell(body string) []Segment {
 // aborts the rendering (for example a command the user did not allow).
 type ShellFunc func(command string) (string, error)
 
+// ShellFailure is a shell expansion that did not give its output: the
+// permission check did not allow it (Check), or the command failed.
+// Render words it as Claude Code 2.1.339 does, with the expansion as
+// written: `Shell command permission check failed for pattern "<p>":
+// <message>` or `Shell command failed for pattern "<p>": <message>`.
+type ShellFailure struct {
+	Check   bool
+	Message string
+	// Pattern is the expansion as written (set by Render).
+	Pattern string
+}
+
+func (e *ShellFailure) Error() string {
+	what := "Shell command failed"
+	if e.Check {
+		what = "Shell command permission check failed"
+	}
+	return what + ` for pattern "` + e.Pattern + `": ` + e.Message
+}
+
 // ShellDisabledPlaceholder replaces each shell expansion of a skill or
 // command when the setting disableSkillShellExecution is on (Claude Code
 // 2.1.337's text).
@@ -582,6 +603,11 @@ func RenderWith(body, arguments string, o RenderOptions) (string, error) {
 		used = used || u
 		out, err := run(cmd)
 		if err != nil {
+			var sf *ShellFailure
+			if errors.As(err, &sf) {
+				// Claude Code names the expansion with its arguments in.
+				sf.Pattern, _ = substitute(seg.Raw, sub)
+			}
 			return "", err
 		}
 		b.WriteString(strings.TrimRight(out, "\n"))

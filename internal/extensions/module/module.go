@@ -136,6 +136,9 @@ type Module struct {
 	// for a turn (skills.go).
 	skillActive map[string]map[string]bool
 	skillEffort map[string]string
+	// turnSkills holds, per running turn, what its skills set: the model
+	// and the allowed and disallowed tools (skills_turn.go).
+	turnSkills map[string]*turnSkill
 	// seenEvents dedupes listener deliveries by envelope id.
 	seenEvents map[string]bool
 	seenOrder  []string
@@ -274,6 +277,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.AddHooks(&agent.Hooks{Notices: []agent.Notice{{Kind: NoticeAgentSkills, Order: agent.NoticeOrderSkills, Build: m.agentSkillsNotice}}})
 	s.RegisterDeferredTools(m.search.deferredDefs)
 	s.RegisterSkillSources(m.skillSources)
+	s.SetTurnRules(m.turnRules)
 	s.AddHooks(&agent.Hooks{
 		// Deferral runs after every other filter: only the tools the
 		// model may use are deferred and announced.
