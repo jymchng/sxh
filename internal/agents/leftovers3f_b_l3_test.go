@@ -11,6 +11,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 )
 
@@ -42,7 +43,7 @@ func TestSubagentAPIErrorTexts(t *testing.T) {
 	if len(reqs) < 2 {
 		t.Fatalf("parent requests %d", len(reqs))
 	}
-	got := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1])
+	got := lastToolResult(reqs[1])
 	if !strings.HasPrefix(got, "Agent terminated early due to an API error: ") || !strings.Contains(got, "malformed") {
 		t.Fatalf("bad request result %q", got)
 	}
@@ -56,7 +57,7 @@ func TestSubagentAPIErrorTexts(t *testing.T) {
 	if len(reqs) < 2 {
 		t.Fatalf("parent2 requests %d", len(reqs))
 	}
-	got = toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1])
+	got = lastToolResult(reqs[1])
 	for _, want := range []string{
 		"Agent terminated early due to an API error: ", "upstream broke",
 		"\nEverything below is PARTIAL output recovered from the agent before it was cut off. The agent did NOT finish its task \u2014 treat these results as incomplete.\n\nhalf the answer",
@@ -274,7 +275,7 @@ func TestBudgetLimitRefusesAgents(t *testing.T) {
 	if len(reqs) < 2 {
 		t.Fatalf("requests %d", len(reqs))
 	}
-	got := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1])
+	got := lastToolResult(reqs[1])
 	got = strings.TrimSpace(got)
 	if !strings.HasPrefix(got, "Budget limit reached ($") ||
 		!strings.HasSuffix(got, " spent of the $0.01 maximum). New agents cannot be started. Complete the remaining work directly with your tools, or wrap up with the results you already have.") {
@@ -298,4 +299,15 @@ func TestBudgetLimitRefusesAgents(t *testing.T) {
 		c := h.events(sid, "subagent.completed")
 		return len(c) == 1 && payload(c[0])["status"] == "cancelled"
 	})
+}
+
+// lastToolResult is the newest tool result in a request (a notice may
+// follow it in the conversation).
+func lastToolResult(r providers.Request) string {
+	for i := len(r.Messages) - 1; i >= 0; i-- {
+		if txt := toolResultText(r.Messages[i]); txt != "" {
+			return txt
+		}
+	}
+	return ""
 }
