@@ -48,6 +48,10 @@ func TestIdleReapStopsQuietProcesses(t *testing.T) {
 	if len(held) != 1 || !strings.HasPrefix(held[0], NoticeReaped+": ") || !strings.Contains(held[0], `"quiet one"`) || !strings.Contains(held[0], "idle reaping") {
 		t.Fatalf("held notices: %q", held)
 	}
+	eventually(t, "the reaped process.exited event", func() bool {
+		ev := h.store.eventsOf(EventProcessExited)
+		return len(ev) > 0 && strings.HasPrefix(ev[len(ev)-1].Payload["detail"].(string), ReapedDetailPrefix)
+	})
 	exited := h.store.eventsOf(EventProcessExited)
 	if len(exited) == 0 || !strings.HasPrefix(exited[len(exited)-1].Payload["detail"].(string), ReapedDetailPrefix) {
 		t.Fatalf("process.exited: %v", exited)
@@ -64,6 +68,9 @@ func TestLogCapIsReported(t *testing.T) {
 	if !rec.LogTruncated {
 		t.Fatalf("record: %+v", rec)
 	}
+	// Get reports the exit from the live record at once; the event is
+	// stored right after, so wait for it.
+	eventually(t, "the process.exited event", func() bool { return len(h.store.eventsOf(EventProcessExited)) > 0 })
 	ev := h.store.eventsOf(EventProcessExited)
 	if len(ev) != 1 || ev[0].Payload["log_truncated"] != true {
 		t.Fatalf("process.exited: %v", ev)

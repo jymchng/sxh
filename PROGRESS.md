@@ -4,6 +4,13 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: v0.1.63, wave 3B released; procs test race fixed
+
+- **v0.1.62 release failed in its ci** (run 48339382877):
+  - `TestLogCapIsReported` failed in the coverage gate. The test read events right after `Get` said "exited"; the event is stored just after. Fixed in the test, in both tests that had the pattern.
+  - The macOS job was cancelled again for lack of a runner.
+- **Release gate:** an attempt to reuse main's ci result instead of running ci in the release was reverted at the owner's request; doing it safely means reading every attempt of every run. The release runs the whole ci again. Locally only gofmt, vet, build and the changed code's tests.
+
 ## 2026-12-09 CET: v0.1.62, skills, plugins and MCP as Claude Code's (wave 3B)
 
 - **Merged `worktree-agent-skills3`** (35cabe80). It failed its own full ci run (48323569646) only on the two tests v0.1.61 fixed.

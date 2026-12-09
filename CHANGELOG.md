@@ -54,6 +54,18 @@
   `› from <client>` in the TUI. The `user_message` of a `turn.submit`
   carries `client`, the sender's client id (feature `prompt_client`).
 
+## v0.1.63 — 2026-12-09 — wave 3B released; a test race fixed
+
+v0.1.62 has no published files: the release's ci found
+`TestLogCapIsReported` failing. It contains wave 3B, released here.
+
+### Fixed
+- `internal/procs` tests read the `process.exited` event right after
+  seeing the record say "exited". `Get` reports the exit from the live
+  record at once and the event is stored just after, so on a busy
+  machine the tests looked too early. They now wait for the event
+  (`TestLogCapIsReported`, `TestIdleReapStopsQuietProcesses`).
+
 ## v0.1.62 — 2026-12-09 — skills, plugins and MCP as Claude Code's (wave 3B)
 
 ### Added
