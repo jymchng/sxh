@@ -151,7 +151,7 @@
   },
   "AGENT-20": {
     "impl": "TUI: footer row order mode · pill · `/tasks to see subagents` · `esc to interrupt`/`esc to stop` · agents hint · `↓ to manage` (hub/footer.go segments); `← N agents` counts other sessions waiting for the user, never subagents (app/cmd_hub.go overview, HUB-14); the pill and mode kept at narrow widths, hints cut with … then dropped; a draft hides hints only; the panel hint replaces the row; an agent's view keeps main's pill (app/cmd_footer.go pillText on panelSession; the root's process.list and monitor.list polled with its session.tree, app/cmd_agents.go pollRootTree) | daemon: ephemeral subagent.shells {child_session_id, shells} on a child's process.started/process.exited (internal/application/agents_waiting.go onChildShells), feature subagent_shells, docs/protocol/agents.md §4 | the tasks dialog lists a subagent's shells under Shells (`running · <type> subagent`; dialogs/tasks.go), x stops them (process.stop as controller on the child; a foreground command via tool.background first, app/cmd_tasks.go); subagent.progress carries an execute_shell call's command, call_id and background (runtime/agent/loop.go shellProgress, application/agents.go recordActivity)",
-    "notes": "As Claude Code 2.1.337 (docs/cc-parity/agent-panel.md). The update notice row (`√ Update installed · /restart to apply`) is not drawn: owner decision 2026-12-07. Checked 2026-12-08: the owner decision is recorded in docs/cc-parity/agent-panel.md (§ not drawn) and PROGRESS.md, not yet in docs/differences-from-cc.md.",
+    "notes": "As Claude Code 2.1.337 (docs/cc-parity/agent-panel.md). The update notice row (`√ Update installed · /restart to apply`) is not drawn: owner decision 2026-12-07. Checked 2026-12-08: the owner decision is recorded in docs/cc-parity/agent-panel.md (§ not drawn) and PROGRESS.md, and since 2026-12-09 in docs/differences-from-cc.md §8.",
     "status": "done",
     "tests": "internal/tui/app: TestTUI5FooterWithPanelAsClaudeCode, TestTUI5SubagentsHint; internal/tui/hub: TestPillText; internal/agents: TestChildShellsReportedToParent; tests/tui: TestAgentPanelStaysInChildView; internal/tui/app: TestTUI5TasksListsSubagentShells"
   },
@@ -1613,7 +1613,7 @@
   },
   "LAUNCH-13": {
     "impl": "internal/tui/app/cmd_exit.go (/exit, alias /quit), keys.go ctrlC/ctrlD (800 ms double press, `Press Ctrl-C again to exit` / `Press Ctrl-D again to exit`), quit detaches; cmd/sxh/tui.go printExitLine (`Resume this session with: sxh --resume <id>`, ` (still running)` when a turn is active or queued)",
-    "notes": "done.",
+    "notes": "done. The ` (still running)` suffix and the line counting the background work that keeps running are sxh additions kept by owner decision (slash-command questions, 2026-12-08; docs/differences-from-cc.md §8).",
     "status": "done",
     "tests": "internal/tui/app: TestExitAndQuitCommands, TestCtrlDRouting, TestL2DoubleCtrlCRestoresTerminal (alt screen and cursor restored, detach sent); cmd/sxh: TestPrintExitLine; E2E tests/tui: TestCtrlCTwiceExitsAndRestoresTerminal, TestResumeAfterExit"
   },
@@ -1751,7 +1751,7 @@
   },
   "MEM-15": {
     "impl": "partial: system-prompt staleness sentence only (internal/memory/index.go, internal/ccprompt/agentmemory.go)",
-    "notes": "Claude Code 2.1.337 does not check claims; it adds an age warning instead: a memory file older than 1 day, when Read (FileReadTool result) or surfaced as a recalled memory (`Memory: <path>:` header), is prefixed `This memory is N days old. Memories are point-in-time observations, not live state — claims about code behavior or file:line citations may be outdated. Verify against current code before asserting as fact.` (bundle: ZJt/eZt/iQ; Read result via p2o/e2o when the path is an auto-memory path). The system-prompt sentence `Recalled memories ... verify it still exists before recommending it.` is already in sxh (internal/memory/index.go). sxh has no age header and no recall. Owner question pending (stale-memory claims): adopt Claude Code's age header and drop this row's path-claim checker, or keep both.",
+    "notes": "Claude Code 2.1.337 does not check claims; it adds an age warning instead: a memory file older than 1 day, when Read (FileReadTool result) or surfaced as a recalled memory (`Memory: <path>:` header), is prefixed `This memory is N days old. Memories are point-in-time observations, not live state — claims about code behavior or file:line citations may be outdated. Verify against current code before asserting as fact.` (bundle: ZJt/eZt/iQ; Read result via p2o/e2o when the path is an auto-memory path). The system-prompt sentence `Recalled memories ... verify it still exists before recommending it.` is already in sxh (internal/memory/index.go). sxh has no age header and no recall. Owner question pending (stale-memory claims): adopt Claude Code's age header and drop this row's path-claim checker, or keep both. Owner decision 2026-12-09 (remaining.md, question 1): as Claude Code: build the age reminder, drop the claim checker.",
     "status": "gap",
     "tests": ""
   },
@@ -1853,8 +1853,8 @@
   },
   "MSG-13": {
     "impl": "TUI (TUI-5): none",
-    "notes": "Not implemented: the composer's `@` lists files, agent definitions and MCP resources only (internal/tui/app/mentions.go); no session handles. The daemon side now exists (MSG-09: handles, Resolve, every live session addressable), so the old blocker is gone. Claude Code 2.1.337 has no such completion (no `will message` text in the bundle; peers are reached through SendMessage / ListAgents and /peers): this is sxh's design (MSG D26). Remaining: a mention source from session.overview / message targets with a `will message` hint, and a picker on ambiguity; or drop the row (owner decision).",
-    "status": "gap",
+    "notes": "Not implemented: the composer's `@` lists files, agent definitions and MCP resources only (internal/tui/app/mentions.go); no session handles. The daemon side now exists (MSG-09: handles, Resolve, every live session addressable), so the old blocker is gone. Claude Code 2.1.337 has no such completion (no `will message` text in the bundle; peers are reached through SendMessage / ListAgents and /peers): this is sxh's design (MSG D26). Remaining: a mention source from session.overview / message targets with a `will message` hint, and a picker on ambiguity; or drop the row (owner decision). Owner decision 2026-12-09 (remaining.md, question 12): an sxh addition with no Claude Code counterpart, not shipped: dropped.",
+    "status": "n.a.",
     "tests": ""
   },
   "MSG-14": {
@@ -1913,8 +1913,8 @@
   },
   "MSG-23": {
     "impl": "",
-    "notes": "Refreshed 2026-12-08: planned -> gap (not scheduled). Claude Code 2.1.337 has no message send/receive hook events: its 35 events (bundle `zc=[\"PreToolUse\",…,\"TeammateIdle\",\"TaskCreated\",\"TaskCompleted\",…,\"MessageDisplay\",\"PreSkillShellCommand\"]`) include none for SendMessage; MessageDisplay is display text, not messaging. Owner decision: drop the row (n.a., no Claude Code counterpart) or build sxh-only message hooks.",
-    "status": "gap",
+    "notes": "Refreshed 2026-12-08: planned -> gap (not scheduled). Claude Code 2.1.337 has no message send/receive hook events: its 35 events (bundle `zc=[\"PreToolUse\",…,\"TeammateIdle\",\"TaskCreated\",\"TaskCompleted\",…,\"MessageDisplay\",\"PreSkillShellCommand\"]`) include none for SendMessage; MessageDisplay is display text, not messaging. Owner decision: drop the row (n.a., no Claude Code counterpart) or build sxh-only message hooks. Owner decision 2026-12-09 (remaining.md, question 12): an sxh addition with no Claude Code counterpart, not shipped: dropped.",
+    "status": "n.a.",
     "tests": ""
   },
   "MSG-24": {
@@ -2225,7 +2225,7 @@
   },
   "REND-07": {
     "impl": "tool_result {output string, truncated, full_size, artifact}; artifact.get paging | internal/tui (TUI-6, PART-R): shell and read output show the first lines then `… +N lines (ctrl+o to expand)`; Ctrl+O, transcript mode or a click expands; an expanded call whose result is the excerpt pages the artifact in with artifact.get (app/full_output.go, 256 KiB pages, 8 MiB client cap with a `… output cut at` row, `Loading the full output…` meanwhile, failures shown and not retried) and shows it in place of the excerpt; collapsed calls never fetch",
-    "notes": "Refreshed 2026-12-08: complete against Claude Code 2.1.337, which expands one collapsed result by a click (`Click to expand collapsed tool results`, fullscreen help) and everything with ctrl+o (`(ctrl+o to expand)`); sxh does both (TestClickExpandsCollapsedTool, TestClickExpandsAndCollapses). The requirement's `Enter on the focused item` is sxh's own UX §15.9 addition with no CC counterpart and is not built (no keyboard focus on transcript items): owner question in D-render-remaining.md. Daemon side done. Shell commands fold into activity groups (REND-24): their preview and full-output fetch show in the detailed view (ctrl+o) or an expanded group.",
+    "notes": "Refreshed 2026-12-08: complete against Claude Code 2.1.337, which expands one collapsed result by a click (`Click to expand collapsed tool results`, fullscreen help) and everything with ctrl+o (`(ctrl+o to expand)`); sxh does both (TestClickExpandsCollapsedTool, TestClickExpandsAndCollapses). The requirement's `Enter on the focused item` is sxh's own UX §15.9 addition with no CC counterpart and is not built (no keyboard focus on transcript items): owner question in D-render-remaining.md. Daemon side done. Shell commands fold into activity groups (REND-24): their preview and full-output fetch show in the detailed view (ctrl+o) or an expanded group. Owner decision 2026-12-09 (remaining.md, question 26, default rule): the `Enter on the focused item` clause is dropped.",
     "status": "done",
     "tests": "internal/history (L3, daemontest over the Unix socket): TestL3ToolOutputArtifact; internal/runtime/agent: TestOversizedOutputCarriesArtifact | transcript TestGolden long_output, long_output_detailed, TestRunningTailAndTimeout, TestFullOutputStates, TestClickExpandsCollapsedTool; app TestFullOutputFetchedOnExpand, TestFullOutputClickAndFailure, TestFullOutputNeedsFeature"
   },
@@ -5204,8 +5204,8 @@
   },
   "CMD-50": {
     "impl": "",
-    "notes": "No command palette on main or in flight. sxh's own requirement (Claude Code 2.1.337 has none: its `/` menu is the only command list). The registry (internal/tui/commands) already has names, aliases, descriptions, availability and key bindings (`command:<name>` actions) to feed it.",
-    "status": "gap",
+    "notes": "No command palette on main or in flight. sxh's own requirement (Claude Code 2.1.337 has none: its `/` menu is the only command list). The registry (internal/tui/commands) already has names, aliases, descriptions, availability and key bindings (`command:<name>` actions) to feed it. Owner decision 2026-12-09 (remaining.md, question 24): an sxh addition with no Claude Code counterpart, not shipped: dropped.",
+    "status": "n.a.",
     "tests": ""
   },
   "CMD-52": {
@@ -5306,8 +5306,8 @@
   },
   "HEAD-10": {
     "impl": "",
-    "notes": "New entry 2026-12-08 (was MISSING). sxh has no shell completion command. Claude Code 2.1.337 has none either (no `completion` command in the bundle), so this is an sxh addition: implementing it adds a command Claude Code lacks; owner decision whether to keep the requirement.",
-    "status": "gap",
+    "notes": "New entry 2026-12-08 (was MISSING). sxh has no shell completion command. Claude Code 2.1.337 has none either (no `completion` command in the bundle), so this is an sxh addition: implementing it adds a command Claude Code lacks; owner decision whether to keep the requirement. Owner decision 2026-12-09 (remaining.md, question 25): an sxh addition with no Claude Code counterpart, not shipped: dropped.",
+    "status": "n.a.",
     "tests": ""
   },
   "HEAD-11": {

@@ -3,20 +3,17 @@
 Part of the [Claude Code knowledge base](KNOWLEDGE.md). This is the single
 list for waves 2 to 4 of the plan in [ANSWERS.md](../../ANSWERS.md)
 (2026-12-08, "plan to reach 100% parity"). It was made on 2026-12-08 by
-wave 1 ("measure") against **origin/main cf0bba63** (v0.1.48), with the
-in-flight branches `worktree-agent-parity2` and `worktree-agent-commands`
-(command groups A–F) named where they cover an item.
-
-> **Note on the baseline.** While wave 1 ran, origin/main moved to v0.1.49
-> (5f31ba7f) with `worktree-agent-parity2` merged. Items marked "in flight:
-> parity2" are now on main and need only a check; statuses in
-> [traceability.json](../tui/traceability.json) and the knowledge files
-> still describe cf0bba63. The commands branch is still in flight.
+wave 1 ("measure") against **origin/main cf0bba63** (v0.1.48), and
+refreshed on 2026-12-09 against **origin/main 5f31ba7f (v0.1.49)**, where
+`worktree-agent-parity2` is merged. Items parity2 finished are marked
+"done in v0.1.49"; `worktree-agent-commands` (command groups A–F) is still
+in flight and named where it covers an item. The owner's answers of
+2026-12-09 are applied (section "Owner decisions" below).
 
 Sources of this list:
 
 - every requirement in [docs/tui/research/requirements.md](../tui/research/requirements.md)
-  (928 rows; all now have a [traceability](../tui/traceability.md) entry);
+  (940 rows on v0.1.49; all have a [traceability](../tui/traceability.md) entry);
 - every fact in [knowledge/](knowledge/) whose sxh status was `?`, `req`,
   `gap`, `partial` or `differs` (now set to matching, deviation, adapted,
   not applicable, gap, partial or unknown, with evidence);
@@ -24,20 +21,23 @@ Sources of this list:
 
 ## Parity figures
 
-**Requirements** (928 rows; "parity" = done + n.a. over all rows):
+**Requirements** ("parity" = done + n.a. over all rows):
 
 | | done | partial | gap | planned | n.a. | no entry | parity |
 |---|---|---|---|---|---|---|---|
 | Before (traceability.json, 889 rows with an entry) | 772 | 77 | 26 | 4 | 10 | 39 | 782 / 889 = **88.0 %** |
 | Before (the generated matrix, 927 rows*) | 771 | 77 | 26 | 28 | 25 | – | 796 / 927 = **85.9 %** |
-| After (928 rows) | **800** | **74** | **32** | 0 | **22** | 0 | 822 / 928 = **88.6 %** |
+| After wave 1 (cf0bba63, 928 rows) | 800 | 74 | 32 | 0 | 22 | 0 | 822 / 928 = 88.6 % |
+| **After the v0.1.49 merge and the owner decisions (940 rows, 2026-12-09)** | **812** | **74** | **28** | 0 | **26** | 0 | 838 / 940 = **89.1 %** |
 
 \* The matrix counted rows with no entry as `planned` (or `n.a.` when the
 applicability said so); one row has no P0–P3 priority and is left out of
 its summary. The "889" quoted on 2026-12-08 left out the 39 rows without
 an entry; they are now 8 done, 9 partial, 11 gap and 11 n.a.
 
-Open P0/P1 rows: 54 before, 41 after (10 P0 partials, 28 P1 partials, 3 P1 gaps).
+Open P0/P1 rows: 54 before, 41 after wave 1, 39 now (parity2's 12 new rows are all done and its other fixes closed clauses inside rows that stay partial for other reasons; 2 P1 gaps were dropped by the owner decisions).
+
+The v0.1.49 merge adds 12 requirement rows (AGENT-35, TOOL-112/113, PERM-37/38, NET-24, EXT-25, MEM-20/21, REND-26/27, HUB-37), all done. The owner decisions of 2026-12-09 move 4 gap rows to n.a. (MSG-13, MSG-23, CMD-50, HEAD-10: sxh additions not shipped, dropped).
 
 **Knowledge facts** (2,087 facts in knowledge/01–21; "parity" = matching
 or an owner-approved deviation over all facts):
@@ -45,7 +45,8 @@ or an owner-approved deviation over all facts):
 | | matching | deviation | adapted | not applicable | partial | gap | unknown | `?` / `req` / differs / other | parity | with adapted + n.a. |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Before | 794 | 105 | 76 | 56 | 26 | 44 | 0 | 594 / 263 / 38 / 91 | 899 = **43.1 %** | 49.4 % |
-| After | 1,272 | 135 | 138 | 87 | 315 | 125 | 15 | 0 | 1,407 = **67.4 %** | 78.2 % |
+| After wave 1 (cf0bba63) | 1,272 | 135 | 138 | 87 | 315 | 125 | 15 | 0 | 1,407 = 67.4 % | 78.2 % |
+| **After the v0.1.49 merge (2,088 facts, 2026-12-09)** | **1,301** | **137** | **137** | **87** | **300** | **111** | **15** | 0 | 1,438 = **68.9 %** | **79.6 %** |
 
 The knowledge figure moved most because 857 facts had no recorded status
 (`?` or `req`); 440 facts are now known to be partial or gap, which is the
@@ -72,25 +73,25 @@ Sizes: S ≤ ½ day, M ≈ 1 day, L ≥ 2 days of agent work.
 
 The draft groups hold, with these changes from the evidence: the
 response-width cap and session-less shell jobs are already done (REND-22,
-HUB-19); `@` session handles have no Claude Code counterpart (owner
-question 12); the 2.1.339 /usage approximate view joins group C; the
+HUB-19); `@` session handles are dropped (no Claude Code counterpart; owner
+decision 2026-12-09, question 12); the 2.1.339 /usage approximate view joins group C; the
 2.1.339 /code-review changes go to wave 3 group 3D.
 
 | Group | Items (headings in the detail sections below) | Main files | Size |
 |---|---|---|---|
-| **A. Hooks** | Lenient hook config parsing (`if`, `once`, `args`, `shell`, unknown events drop one entry); common hook input fields (prompt_id, permission_mode, effort, scratchpad_dir, duration_ms, tool result objects, agent_id/agent_type); hook JSON answers (PreToolUse allow/ask/defer/updatedInput, PermissionRequest updatedInput/updatedPermissions/interrupt, PostToolUse updatedToolOutput, systemMessage, sessionTitle, reloadSkills, initialUserMessage, PreCompact instructions, 10,000-char cap); parallel and deduplicated hooks; handler types http, prompt, agent, mcp_tool; async, asyncRewake, onFailure; usage fields (EXT-24); non-blocking errors in the transcript; notification types and AskUserQuestion hooks; hook environment; `stop_hook_summary` row; CLAUDE_EFFORT. | internal/hooks, internal/config (HookSpec), internal/extensions/module/hooks*.go, stophook.go | L (≈ 3 L + 4 M + 5 S) |
-| **B. Input** | Image paste and image turn input (`[Image #N]` chips, Ctrl+V); amend before approve (PERM-05: re-validate `updated_input`, advertise `permission_amend`, TUI editor); thinking toggle (Alt+T dialog, thinking env variables); effort keys, slider remainder (REND-23, KEY-15) and the cache-miss confirmation; prompt suggestions (example placeholder, enable and skip rules); `@` mentions attach file and MCP resource content; several skills in one message (EXT-06); Ctrl+Enter send now; Ultracode toggle; spell check (after owner question 9). | internal/tui/composer, internal/tui/app (input, dialogs/permission amend), internal/extensions/module/skills.go (render of several skills) | L (≈ 1 L + 6 M + 3 S) |
+| **A. Hooks** | Lenient hook config parsing (`if`, `once`, `args`, `shell`, unknown events drop one entry); common hook input fields (prompt_id, permission_mode, effort, scratchpad_dir, tool result objects; duration_ms and agent_id/agent_type are done in v0.1.49); hook JSON answers (PreToolUse allow/ask/defer/updatedInput, PermissionRequest updatedInput/updatedPermissions/interrupt, PostToolUse updatedToolOutput, sessionTitle, reloadSkills, initialUserMessage, PreCompact instructions, 10,000-char cap); parallel and deduplicated hooks; handler types http (Claude Code's trust model with `allowedHttpHookUrls` and `httpHookAllowedEnvVars`, question 5), prompt, agent, mcp_tool; async, asyncRewake, onFailure; usage fields (EXT-24); non-blocking errors in the transcript; notification types and AskUserQuestion hooks; hook environment; `stop_hook_summary` row; CLAUDE_EFFORT. | internal/hooks, internal/config (HookSpec), internal/extensions/module/hooks*.go, stophook.go | L (≈ 3 L + 4 M + 5 S) |
+| **B. Input** | Image paste and image turn input (`[Image #N]` chips, Ctrl+V); amend before approve (PERM-05: re-validate `updated_input`, advertise `permission_amend`, TUI editor); thinking toggle (Alt+T dialog, thinking env variables); effort keys, slider remainder (REND-23, KEY-15) and the cache-miss confirmation; prompt suggestions (example placeholder, enable and skip rules); `@` mentions attach file and MCP resource content; several skills in one message (EXT-06); Ctrl+Enter send now; Ultracode toggle; spell check (build it, question 4). | internal/tui/composer, internal/tui/app (input, dialogs/permission amend), internal/extensions/module/skills.go (render of several skills) | L (≈ 1 L + 6 M + 3 S) |
 | **C. Usage and sessions** | Prompt-cache state (daemon report, /usage line, footer segment, statusLine `prompt_cache`); warm-cache confirmation before a model or effort change (SESS-22); usage attribution by skill, MCP server, agent type and schedule, plus 2.1.339's "Approximate · sessions on this machine only" local view; provider rate-limit headers; size notice on resume; context footer and context warning; `/metrics` token and cost series; Stats tab, `/recap` (CMD-29), `/autocompact` (CMD-12) after the commands merge. | internal/usage (or the daemon's usage store), internal/statusline, internal/tui/app (usage, footer), internal/provider (rate-limit headers) | L (≈ 1 L + 4 M + 4 S) |
-| **D. Agents and rendering** | Agent colours (AGENT-18, per-theme values from the bundle); `⎿ Loaded <path>` row (MEM-04, reducer only); agent spawn block, waiting notice, tasks rows and agent detail; subagent activity short form; subagent limits (after owner question 13); agent definition frontmatter keys and the managed source (AGENT-10); worktree isolation leftovers (frontmatter `isolation`, sweep, branch in the TUI, `worktree.baseRef`); `/subtask` check after the commands merge; tmux mode details (session name, ExitWorktree kill/keep); child-view confirmations; foreground child output in the spinner token count. | internal/application/agents*.go, internal/ccprompt/agents*.go, internal/tui/transcript (agent rows), internal/tui/theme (agent colours) | L (≈ 2 L + 5 M + 5 S) |
+| **D. Agents and rendering** | Agent colours (AGENT-18, per-theme values from the bundle); `⎿ Loaded <path>` row (MEM-04, reducer only); agent spawn block, waiting notice, tasks rows and agent detail; subagent activity short form; subagent limits as Claude Code (depth 3, 20 running, its env variables, auto-background at the timeout; question 13); agent definition frontmatter keys and the managed source (AGENT-10); worktree isolation leftovers (frontmatter `isolation`, sweep, branch in the TUI, `worktree.baseRef`); `/subtask` check after the commands merge; tmux mode details (session name, ExitWorktree kill/keep); child-view confirmations; foreground child output in the spinner token count. | internal/application/agents*.go, internal/ccprompt/agents*.go, internal/tui/transcript (agent rows), internal/tui/theme (agent colours) | L (≈ 2 L + 5 M + 5 S) |
 
 ### Wave 3: the partials (two rounds of four)
 
 | Group | Items | Main files |
 |---|---|---|
-| **3A. Permissions, sandbox, shell** | Sandbox keys Claude Code applies and sxh only stores; permission prompt options and texts (after owner question 6); plan and mode texts; transcript JSONL permission fields; hook denials in Recently blocked; outside-file edit preview; root bypass lifts; shell wrappers stripped before matching; shell path check for relative arguments; Monitor removed with a Bash deny; auto-mode classifier details. | internal/permissions, internal/sandbox, internal/tools/builtin/bash*.go |
-| **3B. Skills, plugins, MCP** | Skill frontmatter and substitutions; skill discovery and precedence (sxh's is the reverse of Claude Code's); listing budget and announcements; forked-skill records; skill shell expansions (owner question 8); MCP output limits and annotations; elicitation URL mode, roots, status texts; connection details (403, timeouts, reconnect notice, protocol revision); resources tools; `/mcp` empty-state text; plugin.json keys; `/skills` toggles, `/plugin` texts and `/reload-plugins` record after the commands merge. | internal/extensions/module/skills*.go, internal/mcp, internal/plugins |
+| **3A. Permissions, sandbox, shell** | Sandbox keys Claude Code applies and sxh only stores; permission prompt options and texts as Claude Code (one option written to `.claude/settings.local.json`, question 6); plan and mode texts; transcript JSONL permission fields; hook denials in Recently blocked; outside-file edit preview; shell wrappers stripped before matching; shell path check for relative arguments; Monitor removed with a Bash deny; auto-mode classifier details. | internal/permissions, internal/sandbox, internal/tools/builtin/bash*.go |
+| **3B. Skills, plugins, MCP** | Skill frontmatter and substitutions; skill discovery and precedence (sxh's is the reverse of Claude Code's); listing budget and announcements; forked-skill records; skill shell expansions without a prompt and skill `allowed-tools` pre-approval (questions 7 and 8); plugin install and marketplaces as Claude Code (question 2); `/sandbox` writes project-local settings; skill name clashes in Claude Code's precedence; MCP output limits and annotations; elicitation URL mode, roots, status texts; connection details (403, timeouts, reconnect notice, protocol revision); resources tools; `/mcp` empty-state text; plugin.json keys; `/skills` toggles, `/plugin` texts and `/reload-plugins` record after the commands merge. | internal/extensions/module/skills*.go, internal/mcp, internal/plugins |
 | **3C. Headless, configuration, launch** | stream-json and json output in Claude Code's shape; slash commands and skills in `-p`; print-mode details (stdin cap, budget with subagents, permission_denials); reduced modes `--bare`, `--safe-mode`, `--restricted` and `SXH_SIMPLE`/`SXH_SAFE_MODE` (read nowhere today); git status with `--system-prompt`; Claude Code env variables sxh does not read (C-input 16, 17; E-config "Command line leftovers", "Env variables of the TUI"); settings diagnostics and labels (`status.go` "stored" labels); stored keys sxh could act on; first-run theme chooser (LAUNCH-16); effort in the welcome header; new-session form; status line cancel and input fields; **2.1.339: project settings from ancestor folders** (live check first). | cmd/sxh, internal/settings, internal/runtime/agent/loop.go (user context), internal/tui/app (launch) |
-| **3D. Wire, memory, tools, code review** | Request wire shape (`?beta=true`, default betas, `thinking.display`, redact-thinking); thinking budget clamp; effort `auto`, per-model downgrade, clamp and the output-limit "Lower the effort level" hint (HEAD-21); instruction controls (`CLAUDE_CODE_DISABLE_CLAUDE_MDS`, `--bare`), @import parsing, rule glob budget; memory index size error and frontmatter stamping; memory activity rows; memory recall and the stale-memory age reminder (owner question 1); Edit curly-quote matching; Grep time limit; PDF text mode; CronCreate `durable`; ExitWorktree checks; deferred tools that survive compaction; **2.1.339: /code-review `--include-nits` / `--include-pre-existing` and the second-look pass**. | internal/provider/anthropic, internal/memory, internal/ccprompt, internal/tools/builtin, internal/codereview |
+| **3D. Wire, memory, tools, code review** | Request wire shape (`?beta=true`, default betas, `thinking.display`, redact-thinking); thinking budget clamp; effort `auto`, per-model downgrade, clamp and the output-limit "Lower the effort level" hint (HEAD-21); instruction controls (`CLAUDE_CODE_DISABLE_CLAUDE_MDS`, `--bare`), @import parsing, rule glob budget; memory index size error and frontmatter stamping; memory activity rows; memory recall and the stale-memory age reminder (question 1: Claude Code's reminder; MEM-15's claim checker dropped); Edit curly-quote matching; Grep time limit; PDF text mode; CronCreate `durable`; ExitWorktree checks; deferred tools that survive compaction; **2.1.339: /code-review `--include-nits` / `--include-pre-existing` and the second-look pass**. | internal/provider/anthropic, internal/memory, internal/ccprompt, internal/tools/builtin, internal/codereview |
 
 Second round:
 
@@ -98,13 +99,14 @@ Second round:
 |---|---|---|
 | **3E. TUI leftovers** | Side diff panel (REND-20, L); keybindings in Claude Code's contexts and action names; footer and dialog key tables; `?` panel entries; immediate commands set; status line JSON and triggers; `/hooks` dialog and detail (EXT-03, after the commands merge); goal row hint; AskUserQuestion review warning; background-tasks pill colour; fresh-session placeholder; `/btw` retry row; terminal modes (DEC 2026 under tmux, 2031); mouse all-motion in the hub; `▔` rule under a dialog; last response in the external editor; `CLAUDE_AX_SCREEN_READER` (A11Y-03); thinking phrases (REND-14); syntax highlighting of diffs (REND-04). | internal/tui (app, transcript, footer, keys) |
 | **3F. Agents and background leftovers** | Goal: API-error re-prompt and the impossible verdict; background shell watchdog texts, time limit and 5 GB kill; grouped notice for stopped agents; subagent report scanning; ScheduleWakeup result shape; subagent tool set and start context; subagent API-error texts and retry progress; built-in agents and their switches; SubagentStart/Stop notifications; agents view settings and `--json` fields; cron jitter, IDs and switches; hub preferences in the daemon; messages that move a long command to the background; large workflow warning. | internal/application (background, goal, cron), internal/runtime/agent |
-| **3G. Storage and sessions** | Transcript fact rows and request records; `compact_boundary` and attachments in `~/.sxh`; global file keys and project defaults; system prompt snapshot default (owner question 18); client mark on another client's message; rewind limits (owner question 21). | internal/homestore, internal/history |
+| **3G. Storage and sessions** | Transcript fact rows and request records; `compact_boundary` and attachments in `~/.sxh`; global file keys and project defaults; system prompt snapshot on by default (question 18); client mark on another client's message; rewind limit of 100 checkpoints per session (question 21). | internal/homestore, internal/history |
 | **3H. Commands after the merge** | Re-measure every CMD row once `worktree-agent-commands` is merged (its audit, docs/cc-parity/commands-audit.md, lists what it fixes); then `/heapdump`, `/cd` and `Cd(path)` rules, command registry (completion providers, state predicates, plugin namespacing), `/scroll-speed` (CMD-42), `/background` (CMD-18). | internal/tui/app/cmd_*.go, internal/commands |
 
 ### Wave 4: owner decisions
 
-The questions below. Each answer either becomes work for wave 3's groups
-or a line in [differences-from-cc.md](../differences-from-cc.md).
+Answered on 2026-12-09 (next section). Every answer that follows Claude
+Code is work in the wave 2 and 3 groups above; the deviations are
+recorded in [differences-from-cc.md](../differences-from-cc.md).
 
 ### Wave 5: verification
 
@@ -128,6 +130,27 @@ These answers apply to the 27 questions below:
   - `/exit` keeps sxh's "(still running)" and "keeps running" lines (deviation);
   - skill name clashes follow Claude Code's precedence;
   - `/sandbox` writes project-local settings, as Claude Code.
+
+How the decisions change this list (applied 2026-12-09):
+
+- Every question answered "as Claude Code" stays a gap to implement in
+  the wave 2 and 3 groups above (they now name the decision): 1 (age
+  reminder, MEM-15's checker dropped), 2, 3, 4, 5, 6, 7, 8, 9, 10
+  (Claude Code's "Claude needs your permission" text), 11, 13, 14, 15
+  (no AskUserQuestion in subagents), 16, 17 (prompt suggestions off),
+  18, 19, 20, 21, 22, 23, 26 (Claude Code's choice for each item; sxh's
+  additions REND-07 "Enter on the focused item" and MEM-16's save turn
+  are dropped).
+- sxh additions with no Claude Code counterpart (12, 24, 25): none is
+  shipped, so all are dropped: MSG-13, MSG-23, CMD-50 and HEAD-10 are now
+  n.a. in [traceability.json](../tui/traceability.json).
+- Question 27: parity2's exact hook matchers are Claude Code's, so they
+  are not a departure (the behaviour change is in CHANGELOG.md);
+  AGENT-20's update notice (owner decision 2026-12-07) is now recorded in
+  [differences-from-cc.md](../differences-from-cc.md); the thinking budget
+  has no recorded decision, so by the default rule it becomes Claude
+  Code's clamp, max(1024, min(max_tokens − 1, budget)), in group 3D.
+- The `/exit` deviation is recorded in differences-from-cc.md §8.
 
 ## Questions for the owner
 
@@ -276,40 +299,40 @@ when two reviews met them; the wave tables above name each once.
 
 #### Hooks
 
-##### Hook events, matchers and timeouts of Claude Code 2.1.337 (merge of parity2)
+##### Hook events, matchers and timeouts of Claude Code 2.1.337 (done in v0.1.49)
 - IDs: EXT-01; knowledge: 05-hooks.md: "Hook events listed in HL", "The full 2.1.337 bundle array has 35 events", "[docs] 33 events", "Matcher syntax", "[docs] Matchers", "Hook default timeout is 60 s", "[docs] Default timeouts", "Elicitation hooks", "A slash command fires UserPromptSubmit", "UserPromptExpansion fires about 90 ms", "PermissionDenied payload", "[docs] StopFailure matcher values", "On Esc or \"Chat about this\"", "[docs] `CLAUDE_ENV_FILE` is available only"; 04: "The PermissionDenied hook fires for classifier blocks"
 - Claude Code: 35 events (bundle `var zc=[...]` @861155); exact-list or unanchored-regex matchers; default timeout 600 s, 30 s for UserPromptSubmit/Pre/PostModelSwitch, 10 s MessageDisplay, SessionEnd budget 1.5 s (`CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS`); Interrupt instead of Stop on Esc; StopFailure on API errors; CLAUDE_ENV_FILE for SessionStart, Setup, CwdChanged, FileChanged.
-- sxh now: 17 events (internal/config/extensions.go HookEvents), glob matchers (internal/hooks/hooks.go Match), 60 s default, Stop hooks also after an interrupted turn, CLAUDE_ENV_FILE for SessionStart only (internal/homestore/sessionenv.go); in flight: worktree-agent-parity2 does all of this (hooks_events.go, hooks_files.go, hooks.TimeoutOf, hooks.MatchEvent).
-- Work: merge parity2; after the merge re-check the statuses of these lines (none needs new work unless the merge drops something).
-- Size: S (verification only)
+- sxh now (v0.1.49): all 35 events (internal/hooks/hooks.go Events), Claude Code's exact matchers (hooks.MatchEvent), per-event default timeouts and the SessionEnd budget (hooks.TimeoutOf), Interrupt instead of Stop, StopFailure, CLAUDE_ENV_FILE for Setup, CwdChanged and FileChanged (hooks_events.go, hooks_files.go); tests hooks_cc35_e2e_test.go. The knowledge statuses were re-checked on 2026-12-09.
+- Work: none.
+- Size: –
 - Files: internal/hooks, internal/extensions/module/hooks*.go
 - Depends on: none
-- Owner decision: none (parity2 records the exact-matcher behaviour change as an owner decision in its CHANGELOG; it is not yet in docs/differences-from-cc.md on main)
+- Owner decision: the exact matchers follow Claude Code (question 27, default rule); the behaviour change for sxh users is in CHANGELOG.md. Not a departure, so nothing in differences-from-cc.md.
 
 ##### Common hook input fields
 - IDs: EXT-01; knowledge: 05-hooks.md: "Common payload fields", "On this build the interactive permission_mode", "UserPromptSubmit: {prompt_id", "PreToolUse: {tool_name", "Stop payload", "PermissionRequest payload", "[docs] Common hook input fields"
 - Claude Code: every event carries session_id, transcript_path, cwd, hook_event_name; turn-scoped events add prompt_id (absent before the first input) and permission_mode (manual sent as "default"; interactive auto sends "auto"); tool and Stop events add `effort:{"level":…}`; scratchpad_dir (v2.1.257); inside a subagent session_id is the main session and agent_id/agent_type are added; PostToolUse adds duration_ms and the tool's own result object (`{"success":true,"commandName":"my-skill"}` for Skill); PermissionRequest has no tool_use_id and may carry `permission_suggestions:[{type:"addRules",rules:[…],behavior:"allow",destination:"localSettings"}]`; Stop adds background_tasks[] and session_crons[] (captures/permission-modes/claude-code/hooks.jsonl; hooks-lifecycle-study.md §1.3, §2.3; bundle `hook_event_name:"PreToolUse",tool_name:e,tool_input:s,tool_use_id:o` @14912067).
-- sxh now: hooks.Payload sends turn_id instead of prompt_id, no permission_mode, effort, scratchpad_dir, duration_ms (PostToolUse), permission_suggestions, background_tasks, session_crons; tool_response is `{output, is_error[, bashEditDiff]}` (internal/extensions/module/hooks.go postToolUse); hooks fired inside a subagent get the child's session_id and no agent_id/agent_type (except SubagentStart/Stop). parity2 does not add these.
+- sxh now: hooks.Payload sends turn_id instead of prompt_id, no permission_mode, effort, scratchpad_dir, duration_ms (PostToolUse), permission_suggestions, background_tasks, session_crons; tool_response is `{output, is_error[, bashEditDiff]}` (internal/extensions/module/hooks.go postToolUse); duration_ms and agent_id/agent_type inside subagents are done in v0.1.49 (internal/hooks/hooks.go Payload); the rest is not.
 - Work: add prompt_id (the turn's prompt id; keep turn_id as an sxh extra), permission_mode (the session's mode in CC spelling, "default" for manual), effort {level} on tool and Stop events, scratchpad_dir (the session scratchpad when one exists), duration_ms on PostToolUse, CC's tool result objects per tool in tool_response (reuse the transcript's toolUseResult shape that the ~/.sxh/projects JSONL writer already builds), permission_suggestions from the permission request's suggested rules, background_tasks/session_crons on Stop, and the parent session_id + agent_id/agent_type for hooks fired inside subagents. Tests: payload golden per event against hooks.jsonl captures.
 - Size: M
 - Files: internal/hooks/hooks.go (Payload), internal/extensions/module/hooks.go, stophook.go, hooks_events.go (after parity2), internal/application (turn prompt id, mode, effort accessors)
-- Depends on: parity2 merge (same files)
+- Depends on: none (parity2 merged in v0.1.49)
 - Owner decision: none
 
 ##### Hook JSON answers: PreToolUse allow/ask/defer/updatedInput and the other output fields
 - IDs: EXT-01; knowledge: 05-hooks.md: "[docs] PreToolUse output", "[docs] PermissionRequest output", "[docs] SessionStart output", "[docs] Universal JSON fields", "[docs] Stdout counts as JSON only", "[docs] On exit 0, plain stdout", "[docs] Exit 2 blocks"
 - Claude Code: PreToolUse permissionDecision allow|deny|ask|defer with precedence deny > defer > ask > allow across hooks; allow skips the prompt (deny rules still win); ask forces the prompt labelled `[settings]`/`[plugin:<name>]`/`[skill]` (bundle `Hook ${name} requires confirmation for this ${t}…[${hookSource}]` @33239573); defer (`A PreToolUse hook (${e}) deferred this call.` @13274609); updatedInput replaces the whole input; exit 2 stays a block even if JSON says allow. PermissionRequest decision {behavior, updatedInput, updatedPermissions, message, interrupt}. PostToolUse updatedToolOutput replaces the result. SessionStart initialUserMessage (-p), sessionTitle, reloadSkills; UserPromptSubmit sessionTitle. continue:false + stopReason stops Claude; systemMessage shown to the user; terminalSequence (OSC 0/1/2/9/99/777, BEL only). PreCompact plain stdout becomes compaction instructions. Texts capped at 10,000 chars, the excess saved to a file with a 2,000-char preview.
-- sxh now: internal/hooks/hooks.go run reads decision/permissionDecision/decision.behavior but internal/extensions/module/hooks.go preToolUse acts only on block/deny; PermissionRequest allow/deny/message only; PostToolUse appends `[hook] …` to the result; systemMessage only a fallback message; no terminalSequence, initialUserMessage, sessionTitle, reloadSkills; PreCompact stdout unused (RunPreCompact); texts clipped at 8 KiB (maxMessage). In flight: worktree-agent-parity2 adds continue:false as a stop (Outcome.Stopped), watchPaths, suppressOriginalPrompt, PreSkillShellCommand's updatedInput, PermissionDenied retry.
+- sxh now: internal/hooks/hooks.go run reads decision/permissionDecision/decision.behavior but internal/extensions/module/hooks.go preToolUse acts only on block/deny; PermissionRequest allow/deny/message only; PostToolUse appends `[hook] …` to the result; systemMessage only a fallback message; no terminalSequence, initialUserMessage, sessionTitle, reloadSkills; PreCompact stdout unused (RunPreCompact); texts clipped at 8 KiB (maxMessage). Done in v0.1.49: continue:false as a stop (Outcome.Stopped) with systemMessage, watchPaths, suppressOriginalPrompt, PreSkillShellCommand's updatedInput, PermissionDenied retry.
 - Work: (1) PreToolUse: aggregate decisions with CC's precedence, allow → skip the permission prompt unless a deny/ask rule applies (pass a hook verdict into the permission check), ask → force the prompt with the hook source label, defer → CC's defer text, updatedInput → re-validate and run with it; (2) PermissionRequest updatedInput, updatedPermissions (apply as session rules / settings destination), interrupt (end the turn); (3) PostToolUse updatedToolOutput replaces the result; (4) SessionStart initialUserMessage (print mode), sessionTitle (session.rename), reloadSkills (extensions.reload); UserPromptSubmit sessionTitle; (5) systemMessage as a user-visible notice record; terminalSequence forwarded to the TUI (allow-listed OSC); (6) PreCompact plain stdout appended to compaction instructions; (7) 10,000-char cap with overflow file and 2,000-char preview.
 - Size: L
 - Files: internal/hooks/hooks.go, internal/extensions/module/hooks.go, internal/permissions (hook verdict input), internal/application/permissions.go, internal/history/compact.go, internal/tui (systemMessage, terminalSequence rendering)
-- Depends on: parity2 merge
+- Depends on: none (parity2 merged in v0.1.49)
 - Owner decision: terminalSequence lets a hook write terminal escape sequences through the TUI: implement CC's allow-list (OSC 0/1/2/9/99/777, BEL) or leave it out? Options: implement as CC / skip and record a deviation.
 
 ##### Run matching hooks in parallel, deduplicated
 - IDs: EXT-01; knowledge: 05-hooks.md: "[docs] Structure is event → matcher group → handlers", "User-level hooks fire before project-level hooks"
 - Claude Code: matching handlers of one event run in parallel; identical handlers (same command/type) from several files run once; at most 12 prompt/agent hooks run at once; a JSONL `system` row `stop_hook_summary` {hookCount, hookInfos[{command,durationMs}]} lists Stop hooks with user before project (hooks-lifecycle-study.md §1.5).
-- sxh now: hooks.DispatchObserved runs the selected hooks one after another and stops at the first block (internal/hooks/hooks.go); no dedup; no stop_hook_summary row in the ~/.sxh/projects transcript. Same on parity2.
+- sxh now: hooks.DispatchObserved runs the selected hooks one after another and stops at the first block (internal/hooks/hooks.go); no dedup; no stop_hook_summary row in the ~/.sxh/projects transcript. Same on v0.1.49.
 - Work: run selected hooks concurrently (keep the order of results for messages and the n/m progress), dedupe identical command strings across scopes, aggregate blocks/decisions after all finish; write the stop_hook_summary system row after Stop hooks.
 - Size: M
 - Files: internal/hooks/hooks.go (DispatchObserved), internal/extensions/module/hooks.go (run, progress), transcript writer (internal/homestore or wherever the CC-shaped JSONL is written)
@@ -359,7 +382,7 @@ when two reviews met them; the wave tables above name each once.
 ##### Usage fields in SessionStart and Stop inputs
 - IDs: EXT-24; knowledge: 05-hooks.md: "[docs] SessionStart input includes resume cache fields"
 - Claude Code: SessionStart on resume: seconds_since_last_response, context_tokens, prompt_cache_likely_expired, estimated_cache_write_usd; Stop: background_tasks[], session_crons[].
-- sxh now: none (hooks.Payload); parity2 adds context_tokens to model-switch events only.
+- sxh now: none on SessionStart/Stop (hooks.Payload); v0.1.49 sends context_tokens on the model-switch events only.
 - Work: fill the fields from session usage (last response time, context size), internal/application/promptcache.go (cache likely expired), price table when known (else omit USD), background tasks/schedules lists.
 - Size: S
 - Files: internal/hooks/hooks.go, internal/extensions/module/hooks.go
@@ -369,7 +392,7 @@ when two reviews met them; the wave tables above name each once.
 ##### Notification types and AskUserQuestion hooks
 - IDs: EXT-01; knowledge: 05-hooks.md: "Notification payloads", "AskUserQuestion hook order", "[docs] Notification matcher values"
 - Claude Code: Notification `{"message":"Claude needs your permission","notification_type":"permission_prompt"}` ~10 ms after PermissionRequest; `Claude is waiting for your input` / idle_prompt; agent_needs_input, agent_completed, auth_success, auth_storage_failure, elicitation_dialog, elicitation_url_dialog, elicitation_complete, elicitation_response, quota_auto_resume_*, plugin_notification. AskUserQuestion fires PreToolUse → PermissionRequest → Notification, PostToolUse with questions/answers/annotations.
-- sxh now: permission_prompt only, message `sxh needs your permission to use <tool>: <summary>` (hooks.go onPermissionRequested); AskUserQuestion is an interaction (internal/tools/builtin/ask.go), so no PermissionRequest/Notification hooks fire for it; parity2 adds elicitation_response.
+- sxh now: permission_prompt only, message `sxh needs your permission to use <tool>: <summary>` (hooks.go onPermissionRequested); AskUserQuestion is an interaction (internal/tools/builtin/ask.go), so no PermissionRequest/Notification hooks fire for it; elicitation_response is sent since v0.1.49.
 - Work: fire idle_prompt when a turn ends and nobody answered within CC's idle delay, agent_needs_input / agent_completed for background agents, elicitation_dialog/url/complete around the elicitation interaction, auth_* around mcp.authenticate; fire PermissionRequest + Notification for interaction tools (AskUserQuestion, ExitPlanMode) when raised, and let a PermissionRequest hook answer AskUserQuestion with updatedInput.answers as the headless path already does (headless_interactions.go); PostToolUse tool_response with questions/answers/annotations.
 - Size: M
 - Files: internal/extensions/module/hooks.go, headless_interactions.go, internal/interactions
@@ -421,7 +444,7 @@ when two reviews met them; the wave tables above name each once.
 ##### Hook denials in Recently blocked
 - IDs: PERM-14
 - Claude Code: Recently blocked lists auto-mode denials only (adapted requirement asks for policy, hook and dontAsk denials too).
-- sxh now: permission.blocked records deny rules, plan, dontAsk, denyInsteadOfPrompting and classifier blocks; a PreToolUse/PermissionRequest hook denial is only an error tool result (internal/extensions/module/hooks.go preToolUse, permissionHooks). In flight: worktree-agent-parity2 adds PermissionDenied hooks (not the record).
+- sxh now: permission.blocked records deny rules, plan, dontAsk, denyInsteadOfPrompting and classifier blocks; a PreToolUse/PermissionRequest hook denial is only an error tool result (internal/extensions/module/hooks.go preToolUse, permissionHooks). PermissionDenied hooks run since v0.1.49 (not the record).
 - Work: record hook denials as permission.blocked {source: "hook", hook_event, command} and list them (Enter prefills nothing; show the hook).
 - Size: S
 - Files: internal/extensions/module/hooks.go, internal/permissions/check.go (recordBlockedWith exported or an application method), internal/tui/dialogs/permissions_rules.go
@@ -498,14 +521,14 @@ when two reviews met them; the wave tables above name each once.
 - Depends on: none
 - Owner decision: none
 
-##### Root bypass lifts
+##### Root bypass lifts (done in v0.1.49)
 - IDs: PERM-30 (done); knowledge: 04: "Bypass refused for root outside a sandbox"
 - Claude Code: `CLAUDE_CODE_BUBBLEWRAP` set also lifts the refusal (bundle `isRootOutsideDeliberateSandbox`).
-- sxh now: only IS_SANDBOX=1 (cmd/sxh/tui.go); in flight: worktree-agent-parity2 adds it.
-- Work: none beyond merging parity2.
+- sxh now (v0.1.49): IS_SANDBOX=1, CLAUDE_CODE_BUBBLEWRAP (and SXH_ aliases), and daemon.permissions.allowBypass (owner decision 2026-12-08) lift it: cmd/sxh/tui.go, TestBypassLaunchRules, TestDaemonAllowsBypassLiftsRootRefusal.
+- Work: none.
 - Size: S
 - Files: cmd/sxh/tui.go
-- Depends on: parity2 merge
+- Depends on: none (parity2 merged in v0.1.49)
 - Owner decision: none
 
 ##### Shell wrappers stripped before matching
@@ -573,12 +596,12 @@ when two reviews met them; the wave tables above name each once.
 ##### Skill shell expansions as Claude Code
 - IDs: none (EXT-04); knowledge: 07: "[docs] Inline shell"
 - Claude Code: expansions never prompt (a deny match aborts with `Shell command permission check failed for pattern`), 2-minute timeout, failure `Shell command failed for pattern "..."`, PreSkillShellCommand fires, PreToolUse does not
-- sxh now: each expansion is a Bash call through the permission gate and may prompt; error `shell command `<cmd>` of <by> failed: …` (internal/extensions/module/skills.go shellRunner); in flight: worktree-agent-parity2 adds PreSkillShellCommand
+- sxh now: each expansion is a Bash call through the permission gate and may prompt; error `shell command `<cmd>` of <by> failed: …` (internal/extensions/module/skills.go shellRunner); PreSkillShellCommand fires since v0.1.49 (TestPreSkillShellCommandHook)
 - Work: no-prompt evaluation (allow unless a deny rule matches), CC's two error texts, the 2-minute timeout
 - Size: S
 - Files: internal/extensions/module/skills.go; internal/application (RunSessionTool options)
-- Depends on: parity2 merge
-- Owner decision: the requirement EXT-04 says "`!cmd` injection runs under permissions"; confirm whether to switch to Claude Code's no-prompt rule (options: CC rule / keep prompting and record a deviation)
+- Depends on: none (parity2 merged in v0.1.49)
+- Owner decision (2026-12-09, question 8): Claude Code's no-prompt rule; EXT-04's "runs under permissions" clause gives way.
 
 ##### Skill permission rules tests
 - IDs: none; knowledge: 07: "[docs] Skill permission rules:"
@@ -633,7 +656,7 @@ when two reviews met them; the wave tables above name each once.
 ##### Plugin UI mods
 - IDs: EXT-20; knowledge: 07: "[docs] Mods are plugins with", "[docs] Mod panes:"
 - Claude Code: plugins with a hooks/hooks.json `modules` entry exporting register(on); bands, panes (144 columns), toasts; allowManagedModsOnly; built-in mods
-- sxh now: none; requirement applicability defers it until a sandboxed extension API; in flight: worktree-agent-parity2 reimplements cc-plugin-agents-md in Go
+- sxh now: none; requirement applicability defers it until a sandboxed extension API; cc-plugin-agents-md's behaviour is reimplemented in Go since v0.1.49 (MEM-21)
 - Work: design a sandboxed extension API (e.g. out-of-process mods speaking a declarative UI protocol), then bands/panes/toasts in the TUI
 - Size: L
 - Files: internal/tui/app, new mod host, internal/plugins
@@ -653,7 +676,7 @@ when two reviews met them; the wave tables above name each once.
 ##### MCP elicitation URL mode, roots, status texts
 - IDs: EXT-08 (2), EXT-10; knowledge: 08: "Client capability:", "Elicitation status `MCP input:", "[docs] Elicitation has form or URL mode"
 - Claude Code: declares `roots:{listChanged:true}` and `elicitation:{form:{},url:{}}`; URL mode {mode:"url", elicitationId, url}; status `MCP input: <server>`, notification `An MCP server needs your input`, label `input needed`
-- sxh now: form mode only, roots refused (internal/mcp/client.go); notification `Claude needs your input` (internal/application/push.go:241); in flight: worktree-agent-parity2 adds the Elicitation/ElicitationResult hooks
+- sxh now: form mode only, roots refused (internal/mcp/client.go); notification `Claude needs your input` (internal/application/push.go:241); the Elicitation/ElicitationResult hooks run since v0.1.49
 - Work: URL mode (open/show the URL, completion notification), roots/list with the workspace roots, CC's status/notification texts
 - Size: M
 - Files: internal/mcp/client.go, pool.go; internal/interactions; internal/tui/dialogs/elicitation.go; internal/application/push.go
@@ -724,7 +747,7 @@ when two reviews met them; the wave tables above name each once.
 ### Commands, composer, keys, env variables and flags (review C)
 
 Statuses describe main at cf0bba63. "commands" = origin/worktree-agent-commands (command groups A-F, not merged);
-"parity2" = origin/worktree-agent-parity2 (merged into origin/main as v0.1.49 while this audit ran).
+"parity2" = worktree-agent-parity2, merged into main as v0.1.49 (refreshed 2026-12-09).
 Items 1-9 are the wave-2 "input" agent's scope; 10-19 are follow-ups or other areas.
 
 ##### 1. Image paste and image turn input
@@ -800,7 +823,7 @@ Items 1-9 are the wave-2 "input" agent's scope; 10-19 are follow-ups or other ar
 ##### 8. Effort keys, the effort slider remainder and the cache-miss confirmation
 - IDs: KEY-15, CMD-55, CMD-06 (cache-miss confirm); knowledge: 16-env-vars.md: "Effort: CLAUDE_CODE_EFFORT_LEVEL"
 - Claude Code: Chat `shift+up`, `ctrl+x =`, `ctrl+x ctrl+=` chat:increaseEffort; `shift+down`, `ctrl+x -`, `ctrl+x ctrl+-`, `ctrl+x ctrl+_` chat:decreaseEffort (bundle @552397). A step moves the session effort one supported level, stops below max unless held (gate tengu_polished_mountain default off: notice `shift+up stops below max · /effort max to set it`), flashes an animated `max`, and is ignored in vim VISUAL, bash mode or with a selection (@35020133). Before a change that loses a warm prompt cache (fVe/Uqd) the confirm JIe: title `Change effort level?` or `Switch model?`, subtitle `Your next response will be slower and use more tokens`, body `This conversation is cached for the current <effort level|model>. Switching to <X> means the full history gets re-read.`, options `Yes, switch to <X>` / `No, go back`; cancelling from the slider records `Kept effort level as <X>` (@35014697, @65306339). The slider: `Faster … Smarter`, 42-column track with ▲, coloured labels, `The default effort for this model` or `N× the estimated cost of <default> (the default)` when prices are known, cap note `Higher effort levels are capped by your settings or organization.`, organisation notes, `s` this session only, Enter saves (modelSettings.<model>.effortLevel; max never saved), Esc `Cancelled`, Tab Ultracode. CLAUDE_CODE_EFFORT_LEVEL sets the session effort (clamped by maxEffortLevel; `Not applied: CLAUDE_CODE_EFFORT_LEVEL=…` in /effort).
-- sxh now: no effort keys; the effort pane is sxh's (Default cell, `◉ <level> effort`, Enter session only, toast `Kept effort as`); CLAUDE_CODE_EFFORT_LEVEL not read. commands (62f16b0d) rewrites the slider and /effort arguments; parity2 (now on origin/main) adds only the PreModelSwitch-hook variant of the confirm (internal/tui/app/cmd_model.go confirmModelSwitch). In flight: commands, parity2.
+- sxh now: no effort keys; the effort pane is sxh's (Default cell, `◉ <level> effort`, Enter session only, toast `Kept effort as`); CLAUDE_CODE_EFFORT_LEVEL not read. commands (62f16b0d) rewrites the slider and /effort arguments; v0.1.49 has only the PreModelSwitch-hook variant of the confirm (internal/tui/app/cmd_model.go confirmModelSwitch). In flight: commands.
 - Work: after the commands merge: chat:increaseEffort/decreaseEffort actions and bindings with the step rules and notices; the cache-miss variant of the confirm for /model, /effort, the slider and the keys (daemon must report "prompt cache may be warm" and the acknowledged output-token mark, or the TUI estimates it from the last turn's cache reads and time); the per-level cost line from model.list prices; read CLAUDE_CODE_EFFORT_LEVEL / SXH_EFFORT_LEVEL in the daemon with the `Not applied` text.
 - Size: M
 - Files: internal/tui/keymap, internal/tui/app/cmd_model.go, internal/tui/dialogs/modelpick (or the commands branch's slider), internal/application (effort resolution), internal/envx
@@ -897,14 +920,14 @@ Items 1-9 are the wave-2 "input" agent's scope; 10-19 are follow-ups or other ar
 - Depends on: none
 - Owner decision: CLAUDE_CODE_SAFE_MODE and CLAUDE_CODE_SIMPLE semantics in a daemon serving several sessions: per session (flag settings env) or daemon-wide?
 
-##### 18. Auto-dream gate and stream idle cap (already in flight)
+##### 18. Auto-dream gate and stream idle cap (done in v0.1.49)
 - IDs: none; knowledge: 17-flags-and-gates.md: "Gate tengu_onyx_plover", "Server settings `stream_idle_timeout_ms`"; 16-env-vars.md: "API_TIMEOUT_MS default 10 min"
 - Claude Code: auto-dream needs gate tengu_onyx_plover (null without the flag service, so off) and then autoDreamEnabled; CLAUDE_STREAM_IDLE_TIMEOUT_MS is raised to at least 5 min and not capped (only the server value is capped at 1800000).
-- sxh now: main stores autoDreamEnabled only and caps the env idle timeout at 30 min. In flight: parity2 (merged into origin/main v0.1.49) adds auto-dream behind autoDreamEnabled (off by default, recorded deviation) and removes the cap.
-- Work: none after parity2; re-run the knowledge statuses on origin/main.
+- sxh now (v0.1.49): auto-dream behind autoDreamEnabled, off by default (recorded deviation, owner 2026-12-08; TestSettingsAutoDream), and the env idle timeout is not capped. Knowledge statuses re-checked on 2026-12-09.
+- Work: none.
 - Size: S
 - Files: none
-- Depends on: parity2 (merged)
+- Depends on: none
 - Owner decision: none
 
 ##### 19. Untrusted-workspace env allowlist
@@ -920,7 +943,7 @@ Items 1-9 are the wave-2 "input" agent's scope; 10-19 are follow-ups or other ar
 
 ### Usage, sessions, headless, launch, settings, storage (review E)
 
-Statuses describe main at cf0bba63. In flight: origin/worktree-agent-parity2, origin/worktree-agent-commands.
+Statuses describe main at cf0bba63, refreshed for v0.1.49 (parity2 merged) on 2026-12-09. In flight: origin/worktree-agent-commands.
 
 #### Usage and sessions (planned wave-2 agent)
 
@@ -937,11 +960,11 @@ Statuses describe main at cf0bba63. In flight: origin/worktree-agent-parity2, or
 ##### Warm-cache confirmation before a model or effort change
 - IDs: SESS-22
 - Claude Code: `JIe`: `Switch model?` / `Change effort level?`, `This conversation is cached for the current <model|effort level>. Switching to <x> means the full history gets re-read.`, `Your next response will be slower and use more tokens`, options `Yes, switch to <x>` / `No, go back`; shown when `promptCacheMayBeWarm`; `cacheMissAckedAtOutputTokens` remembers the acknowledgement.
-- sxh now: nothing on main. In flight: worktree-agent-parity2 adds the PreModelSwitch-hook variant of the same dialog (internal/tui/app/cmd_model.go confirmModelSwitch, session.configure confirm_model_switch).
+- sxh now: v0.1.49 has the PreModelSwitch-hook variant of the same dialog (internal/tui/app/cmd_model.go confirmModelSwitch, session.configure confirm_model_switch); no warm-cache ask.
 - Work: reuse parity2's dialog; ask when the daemon reports the main cache warm (previous item) and the change invalidates it (model change; effort change on providers where effort is part of the cache key); remember the acknowledgement per session.
 - Size: S
 - Files: internal/tui/app/cmd_model.go, cmd_effort (effort slider), internal/tui/dialogs/modelpick
-- Depends on: prompt-cache state; parity2 merge
+- Depends on: prompt-cache state
 - Owner decision: none
 
 ##### Usage attribution by skill, MCP server, agent type and schedule
@@ -1174,11 +1197,11 @@ Statuses describe main at cf0bba63. In flight: origin/worktree-agent-parity2, or
 ##### Hook types and missing hook payload fields
 - IDs: EXT hook rows (other group); knowledge: 09: "Hook types: command, prompt, agent, http, mcp_tool", "35 hook events", "SessionStart on relaunch adds", "Hook controls: … allowedHttpHookUrls"
 - Claude Code: hooks of type command, prompt, agent, http, mcp_tool; allowedHttpHookUrls/httpHookAllowedEnvVars gate http hooks; SessionStart on relaunch carries context_tokens, estimated_cache_write_usd, prompt_cache_likely_expired, seconds_since_last_response, session_title; Stop carries background_tasks, session_crons.
-- sxh now: command hooks only (internal/config/extensions.go refuses other types), 17 events on main; in flight: worktree-agent-parity2 adds the 35 events (not the other types or these fields).
+- sxh now: command hooks only (internal/config/extensions.go refuses other types); v0.1.49 has the 35 events but not the other types or these fields.
 - Work: http (with URL allowlist and env allowlist), prompt, agent and mcp_tool hook runners; add the SessionStart relaunch and Stop fields.
 - Size: L
 - Files: internal/config/extensions.go, internal/hooks, internal/extensions/module, internal/settings/status.go
-- Depends on: parity2 merge (35 events)
+- Depends on: none (the 35 events are in v0.1.49)
 - Owner decision: none
 
 ##### Reduced modes (09 part; see also the headless entry above)
@@ -1386,7 +1409,7 @@ Statuses describe main at cf0bba63. In flight: origin/worktree-agent-parity2, or
 ##### Agent definition frontmatter and sources
 - IDs: AGENT-10, AGENT-15 (frontmatter isolation); knowledge: 06: "Frontmatter fields: …", "[docs] Frontmatter: name (≤256, no `:`) …", "[docs] Definition precedence: managed …"
 - Claude Code: keys `name, description, prompt, tools, disallowedTools, model, effort, permissionMode, mcpServers, hooks, maxTurns, autoCompactWindow, skills, initialPrompt, memory, background, omitClaudeMd, isolation` (bundle `Rs=[…]`); managed `.claude/agents/` first; recursive directories, plugin IDs `p:review:security`.
-- sxh now: name, description, tools, disallowedTools, model, permissionMode, color, memory, effort, experimental(cacheTtl) (internal/agents/definition.go knownKeys); `isolation` reported unsupported; others warned as unknown; no managed source. In flight: worktree-agent-parity2 adds `background`.
+- sxh now: name, description, tools, disallowedTools, model, permissionMode, color, memory, effort, experimental(cacheTtl) (internal/agents/definition.go knownKeys); `isolation` reported unsupported; others warned as unknown; no managed source. `background` is applied since v0.1.49 (TestDefinitionBackgroundKey).
 - Work: apply `isolation: worktree` (reuse agents_isolation.go), `maxTurns` (turn cap of the child), `skills` (preload, first 32), `mcpServers` (child-only servers), `hooks` (child-scoped, Stop -> SubagentStop), `initialPrompt`, `omitClaudeMd`, `autoCompactWindow` (>= 100000); a managed agents directory read first.
 - Size: L
 - Files: internal/agents/definition.go, discover.go, internal/application/agents.go, internal/extensions (hooks, MCP)
@@ -1396,7 +1419,7 @@ Statuses describe main at cf0bba63. In flight: origin/worktree-agent-parity2, or
   - IDs: AGENT-10, AGENT-15; knowledge: 06: "Agent definition priority…", "Definition file…", "Frontmatter fields…", "Combined agent descriptions…", "`tools: Agent(worker, researcher)`…", "Disabling: deny…"
   - Claude Code: managed > --agents > project > user > plugin; names ≤256 chars without `:`; keys maxTurns, autoCompactWindow, skills, mcpServers, hooks, background, omitClaudeMd, isolation, initialPrompt; 15,000-token description warning; `Agent(a, b)` in a main-thread agent's tools restricts spawnable types; CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS, CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS
   - sxh now: internal/agents/definition.go knownKeys (name, description, tools, disallowedTools, model, permissionMode, color, memory, effort, experimental), isolation warned unsupported; no managed source; plugin agents below built-ins
-  - Work: add the missing keys (wire isolation to agents_isolation.go, omitClaudeMd, skills preload, maxTurns, autoCompactWindow, mcpServers, hooks, initialPrompt), managed source, precedence fix, name rule, the warning, Agent(types) parsing, the two env vars; in flight: worktree-agent-parity2 adds `background`
+  - Work: add the missing keys (wire isolation to agents_isolation.go, omitClaudeMd, skills preload, maxTurns, autoCompactWindow, mcpServers, hooks, initialPrompt), managed source, precedence fix, name rule, the warning, Agent(types) parsing, the two env vars (`background` is done in v0.1.49)
   - Size: L
   - Files: internal/agents/definition.go, discover.go, internal/application/agents.go, agents_main.go, internal/envx/envx.go
   - Depends on: none
@@ -1404,7 +1427,7 @@ Statuses describe main at cf0bba63. In flight: origin/worktree-agent-parity2, or
 - Merged with "Agent definition frontmatter and sources (complete set)" (knowledge pass):
   - IDs: AGENT-10; knowledge: 06-agents-and-background.md: "[docs] Frontmatter: name (≤256, no `:`)", "[docs] Definition precedence: managed"
   - Claude Code: keys maxTurns, autoCompactWindow, skills (first 32), mcpServers, hooks (Stop→SubagentStop), background, omitClaudeMd, isolation, initialPrompt; plugin agents ignore hooks/mcpServers/permissionMode/initialPrompt; name ≤256 chars without `:`; sources managed > --agents > project > user > plugin, directories scanned recursively, plugin subfolders in the ID (`p:review:security`)
-  - sxh now: name, description, tools, disallowedTools, model, permissionMode, color, effort, memory, experimental.cacheTtl (internal/agents/definition.go); isolation warned as unsupported although TOOL-53 isolation exists; name regex `[a-z0-9][a-z0-9_-]{0,63}`; no managed source; loadDir is one level; in flight: worktree-agent-parity2 (merged into origin/main) adds `background`
+  - sxh now: name, description, tools, disallowedTools, model, permissionMode, color, effort, memory, experimental.cacheTtl (internal/agents/definition.go); isolation warned as unsupported although TOOL-53 isolation exists; name regex `[a-z0-9][a-z0-9_-]{0,63}`; no managed source; loadDir is one level; `background` is applied since v0.1.49
   - Work: parse and apply the missing keys (isolation → existing agents_isolation.go; maxTurns as a run cap; skills preload; mcpServers and hooks scoped to the child; omitClaudeMd; initialPrompt); relax the name rule; managed agents directory; recursive scan with subfolder IDs
   - Size: L
   - Files: internal/agents/definition.go, discover.go, internal/application/agents.go, agents_isolation.go, internal/extensions/module (hooks, mcp per child)
@@ -1423,7 +1446,7 @@ Statuses describe main at cf0bba63. In flight: origin/worktree-agent-parity2, or
 - Merged with "Worktree isolation remainder" (knowledge pass):
   - IDs: AGENT-15 (status likely stale: isolation exists on main, TestTaskIsolationWorktree); knowledge: 06: "Worktree isolation branches from the repo default branch…"
   - Claude Code: sweep of Claude-created worktrees older than cleanupPeriodDays; WorktreeCreate hook; definition key isolation
-  - sxh now: internal/application/agents_isolation.go; no sweep; definition key warned unsupported; in flight: worktree-agent-parity2 adds WorktreeCreate/WorktreeRemove hooks
+  - sxh now: internal/application/agents_isolation.go; no sweep; definition key warned unsupported; WorktreeCreate/WorktreeRemove hooks run since v0.1.49 (internal/workspace/worktree_hook.go)
   - Work: logged sweep task, accept isolation in definitions
   - Size: S
   - Files: internal/application/agents_isolation.go, internal/agents/definition.go, internal/homestore/cleanup.go
@@ -1463,7 +1486,7 @@ Statuses describe main at cf0bba63. In flight: origin/worktree-agent-parity2, or
 ##### Messages move a long-running command to the background
 - IDs: MSG-03; knowledge: 06: "Changelog: 2.1.317 a message to a running background agent moves its running command …"
 - Claude Code: a queued subagent message or report behind a command running for a minute, or a person's message behind a sleeping command, moves that command to the background so the turn takes the message (Bash output fields `backgroundedToDeliverMessage`, `backgroundedForAgentReport`); SendMessage says `Message queued for delivery to <agent> at its next tool round.` plus the resume sentence.
-- sxh now: messages wait for the tool round to end; nothing is moved (the requirement text forbids it; it predates 2.1.337). In flight: worktree-agent-parity2 runs subagents in the background (AGENT-35).
+- sxh now: messages wait for the tool round to end; nothing is moved (the requirement text forbids it; it predates 2.1.337). Since v0.1.49 subagents run in the background (AGENT-35), so the case is rarer.
 - Work: when a message (agent) is queued for a session whose running tool is a shell command older than 60 s, or (person) a command that sleeps, move it to the background (reuse COMP-30's send-now path), set the result fields; update MSG-03's text.
 - Size: M
 - Files: internal/application/midturn.go, internal/agents delivery, internal/application/shell.go
@@ -1656,7 +1679,7 @@ Statuses describe main at cf0bba63. In flight: origin/worktree-agent-parity2, or
 - Work: apply the flag to Ctrl+B / tool.background and Bash run_in_background; stop a foreground child's background processes when its run ends
 - Size: S
 - Files: internal/application/agents.go, agents_waiting.go, internal/tools/builtin/shell.go, internal/tui/app/cmd_tasks.go
-- Depends on: none; in flight: worktree-agent-parity2 (background mode choice)
+- Depends on: none (background mode is in v0.1.49, AGENT-35)
 - Owner decision: none
 
 ##### Subagent API-error texts, retry progress and budget
@@ -1754,7 +1777,7 @@ Statuses describe main at cf0bba63. In flight: origin/worktree-agent-parity2, or
 ##### Deferred tools: run a validating call that was not loaded; survive compaction
 - IDs: TOOL (deferral); knowledge: 13-toolsearch-and-deferral.md: "Calling a not-loaded deferred tool", "On the Anthropic API: `tool_reference` blocks"
 - Claude Code: a not-loaded deferred tool still runs if its input validates; discovered tools survive compaction (preCompactDiscoveredTools)
-- sxh now: always refused (mcp_toolsearch.go NotLoadedText); loaded tools are unloaded at compaction with a reload notice (TestCompactionUnloadsSearchedTools); in flight: worktree-agent-parity2 (merged into origin/main) adds tool_reference/defer_loading on the Anthropic adapter
+- sxh now: always refused (mcp_toolsearch.go NotLoadedText); loaded tools are unloaded at compaction with a reload notice (TestCompactionUnloadsSearchedTools); v0.1.49 adds tool_reference/defer_loading on the Anthropic adapter
 - Work: validate the input against the deferred schema and run it when valid; keep the discovered set across compaction (record it in the compaction)
 - Size: M
 - Files: internal/extensions/module/mcp_toolsearch.go, internal/history/compact.go
@@ -1836,7 +1859,7 @@ Statuses describe main (cf0bba63). Entries that several reviewers found are merg
 - Finding "Thinking phrases as Claude Code":
   - IDs: REND-14; knowledge: 14-tui.md: "Spinner `↓ N tokens` = streamed characters ÷ 4"
   - Claude Code: `thinking` → `still thinking` (10 s) → `thinking more` (20 s) → `thinking some more` (30 s) → `deep in thought` (45 s); `picking the thought back up (n of m)` on a retried stream; `thought for Ns` (bundle `nF`, `rF`, `sF`)
-  - sxh now: anim.ThinkingPhrase says `thinking hard`, `thinking very hard`, then `thinking very hard (<elapsed>)` (internal/tui/anim/spinner.go); no recorded owner decision. In flight: none (parity2 keeps the same text).
+  - sxh now: anim.ThinkingPhrase says `thinking hard`, `thinking very hard`, then `thinking very hard (<elapsed>)` (internal/tui/anim/spinner.go); no recorded owner decision. In flight: none (v0.1.49 keeps the same text).
   - Work: replace the phrase table with CC's wording and thresholds; drop the appended elapsed time; add the retry phrase if the daemon reports stream retries.
   - Size: S
   - Files: internal/tui/anim/spinner.go, internal/tui/statusline/spinner_test.go
@@ -1855,11 +1878,11 @@ Statuses describe main (cf0bba63). Entries that several reviewers found are merg
 ##### Foreground child output in the spinner token count
 - IDs: REND-14
 - Claude Code: `↓ N tokens` covers the turn's streamed output
-- sxh now: the daemon's usage.estimated covers the session's own calls only; foreground child sessions are not counted. In flight: origin/worktree-agent-parity2 makes subagents background-only, which removes foreground children (then this clause is moot).
-- Work: after parity2 merges, drop the clause from REND-14; otherwise sum child usage.estimated into the parent's figure.
+- sxh now: the daemon's usage.estimated covers the session's own calls only; foreground child sessions are not counted. Since v0.1.49 subagents run in the background in interactive sessions (AGENT-35); `-p` still has foreground children.
+- Work: sum child usage.estimated into the parent's figure for foreground children (`-p`).
 - Size: S
 - Files: internal/runtime/agent (usage estimates), internal/tui/app/spinner.go
-- Depends on: parity2 merge
+- Depends on: none (parity2 merged in v0.1.49)
 - Owner decision: none
 
 ##### Syntax highlighting: diffs, off the render path, theme name
@@ -2043,11 +2066,11 @@ Statuses describe main (cf0bba63). Entries that several reviewers found are merg
 ##### Deferred tools default list
 - IDs: EXT-10; knowledge: 14-tui.md: "Default tool list"
 - Claude Code: the non-deferred list is Agent, AskUserQuestion, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, DeferredToolPlaceholder, Write
-- sxh now: deferral only when tool search turns on, sxh wire shape, Glob/Grep listed (internal/extensions/module/mcp_toolsearch.go); in flight: worktree-agent-parity2 (wire shape, Glob/Grep off)
-- Work: merge parity2; then check that the rest are always deferred as CC
+- sxh now: deferral only when tool search turns on, sxh wire shape, Glob/Grep listed (internal/extensions/module/mcp_toolsearch.go); v0.1.49 adds Claude Code's wire shape and turns Glob/Grep off
+- Work: check that the rest are always deferred as CC
 - Size: S
 - Files: internal/extensions/module/mcp_toolsearch.go
-- Depends on: merge of worktree-agent-parity2
+- Depends on: none
 - Owner decision: none (parity2 recorded the gateway fallback)
 
 ##### Permission dialog options and Write dialog last option
@@ -2181,7 +2204,7 @@ Statuses describe main (cf0bba63). Entries that several reviewers found are merg
 ##### Background-tasks pill colour
 - IDs: (footer, COMP-35 area); knowledge: 14-tui.md: "Colours: hints, separators and cycle hint dim" (186)
 - Claude Code: pill in `background` colour 44; focused: reverse video in 44 without padding (captures agent-panel/claude-code/run3-06-up.ansi, run3-01-down.ansi)
-- sxh now: pill dim 246, focused reverse in the suggestion colour 153 (internal/tui/hub/footer.go pill()); same on parity2 and commands
+- sxh now: pill dim 246, focused reverse in the suggestion colour 153 (internal/tui/hub/footer.go pill()); same on v0.1.49 and commands
 - Work: add a `background` theme token (44 dark, matching light/ANSI values) and use it for the pill and its focused reverse
 - Size: S
 - Files: internal/tui/theme/builtins.go, theme.go, internal/tui/hub/footer.go, footer goldens
@@ -2320,7 +2343,7 @@ Statuses describe main (cf0bba63). Entries that several reviewers found are merg
 ##### Child view opens with `› From main`
 - IDs: none found; knowledge: 14-tui.md: "Subagents: `● Explore(<desc>)` + `Backgrounded agent…`" (line 308)
 - Claude Code: entering a subagent's view shows the parent's message as a `› From main` row (source: docs/cc-parity study cited on that line)
-- sxh now: the child view shows the child's prompt as a normal `❯` row (app/cmd_agents.go; tui5_child-view goldens); in flight: worktree-agent-parity2 (background-only subagents) does not add the row
+- sxh now: the child view shows the child's prompt as a normal `❯` row (app/cmd_agents.go; tui5_child-view goldens); v0.1.49 (background subagents) does not add the row
 - Work: label the first prompt of a child view as `› From <parent>`
 - Size: S
 - Files: internal/tui/app/cmd_agents.go, internal/tui/transcript
@@ -2475,7 +2498,7 @@ Statuses describe origin/main cf0bba63. "In flight" names a branch not yet merge
 ##### MEM-16 pre-compaction "save durable facts" turn
 - IDs: MEM-16 (partial); knowledge: 02: "Auto-dream"
 - Claude Code: it has no pre-compaction save turn. Its model-written memory comes from the extract_memories background fork and from auto_dream (bundle: query sources `extract_memories`, `auto_dream`).
-- sxh now: instructions and memory are rebuilt on every call (internal/application/workspace.go instructionsContext). The compaction summary records no `memories_changed`. There is no save turn. In flight: origin/worktree-agent-parity2 adds auto-dream.
+- sxh now: instructions and memory are rebuilt on every call (internal/application/workspace.go instructionsContext). The compaction summary records no `memories_changed`. There is no save turn. Auto-dream is in v0.1.49 (MEM-20). The save turn is dropped (question 26, default rule: Claude Code has none).
 - Work: record `memories_changed` in the compaction record. Then either drop the save turn from the requirement or build it off by default.
 - Size: S
 - Files: internal/history (compaction), internal/application/memory.go
@@ -2571,17 +2594,17 @@ Statuses describe origin/main cf0bba63. "In flight" names a branch not yet merge
   - Add the first-party thinking-binding-controls beta. `diagnostics` only if its content can be produced without Anthropic telemetry; otherwise record it as not applicable.
 - Size: M
 - Files: internal/providers/anthropic/anthropic.go, cache.go, internal/providers/provider.go
-- Depends on: deferred tools (parity2) for advanced-tool-use
+- Depends on: none (deferred tools with advanced-tool-use are in v0.1.49)
 - Owner decision: none (afk-mode and fallback-credit go with auto-mode safeguards and claude.ai credits; check before sending)
 
 ##### Deferred tools on the wire
 - IDs: TOOL (deferral rows); knowledge: 01: "Interactive main tool list", "Tools of the built-in subagents"
 - Claude Code: the deferred tools go as a DeferredToolPlaceholder with `defer_loading: true` plus ToolSearch, on main and in Explore and Plan.
-- sxh now: every tool is sent inline. In flight: origin/worktree-agent-parity2 (internal/providers/anthropic/defer.go).
-- Work: merge parity2. Then verify that Explore and Plan get Bash, Read, Skill, placeholder and ToolSearch.
-- Size: S after the merge
+- sxh now (v0.1.49): deferred tools go in Claude Code's shape (internal/providers/anthropic/defer.go, TestDeferredToolWire); the Explore and Plan wire list is not tested.
+- Work: verify that Explore and Plan get Bash, Read, Skill, placeholder and ToolSearch.
+- Size: S
 - Files: internal/providers/anthropic/defer.go, internal/agents
-- Depends on: the parity2 merge
+- Depends on: none
 - Owner decision: none
 
 ##### Proxy scheme-repair opt-out; SOCKS refused per request
@@ -2635,11 +2658,11 @@ Statuses describe origin/main cf0bba63. "In flight" names a branch not yet merge
 ##### Warm-cache question on an effort or model switch
 - IDs: SESS-22; knowledge: 11: "Changing effort or model on a warm cache can ask first"
 - Claude Code: "Change effort level?" and "Switch model?" with "This conversation is cached for the current …". A PreModelSwitch hook can ask.
-- sxh now: none. In flight: origin/worktree-agent-parity2 adds the PreModelSwitch ask (session.configure confirm_model_switch).
+- sxh now: the PreModelSwitch ask only (v0.1.49: session.configure confirm_model_switch, TestModelSwitchHookAskConfirms); no warm-cache ask.
 - Work: after the merge, the warm-cache dialog for effort and model (needs cache warmth from the observability item).
 - Size: S
 - Files: internal/tui/app/cmd_model.go, internal/application/configure.go
-- Depends on: Prompt-cache observability; the parity2 merge
+- Depends on: Prompt-cache observability
 - Owner decision: none
 
 ##### /reload-plugins cache warning
@@ -2709,11 +2732,11 @@ Statuses describe origin/main cf0bba63. "In flight" names a branch not yet merge
 
 ##### Queue hint and the subagent waiting row
 - IDs: COMP-28, AGENT-04; knowledge: 19: "CC retires the queue hint after three uses", "A background shell survived 150 s"
-- sxh now: the queue hint is always shown; origin/worktree-agent-parity2 removes it, as 2.1.337 does. The daemon emits subagent.waiting once, but the TUI row `◯ <agent> waiting on 1 shell · …` is not rendered (internal/tui/hub/rows.go).
-- Work: merge parity2; render the waiting row.
+- sxh now: the queue hint is gone since v0.1.49, as in 2.1.337 (c0f28cf3). The daemon emits subagent.waiting once, but the TUI row `◯ <agent> waiting on 1 shell · …` is not rendered (internal/tui/hub/rows.go).
+- Work: render the waiting row.
 - Size: S
 - Files: internal/tui/hub/rows.go, internal/tui/state
-- Depends on: the parity2 merge
+- Depends on: none
 - Owner decision: none
 
 #### From knowledge 02 (fork part, merged)
@@ -2791,11 +2814,11 @@ Statuses describe origin/main cf0bba63. "In flight" names a branch not yet merge
 ##### Memory recall and auto-dream
 - IDs: MEM-10 (n.a. by D12, overridden in part by MEM-19); knowledge: 02: "Changelog-only memory features", "Auto-dream"
 - Claude Code: relevant-memory recall sidecar; auto-dream consolidation gated by tengu_onyx_plover / autoDreamEnabled.
-- sxh now: neither; in flight: worktree-agent-parity2 adds auto-dream (internal/application/autodream.go).
-- Work: recall sidecar (after the parity2 merge).
+- sxh now: auto-dream since v0.1.49 (internal/application/autodream.go, off by default); no recall sidecar.
+- Work: recall sidecar.
 - Size: M
 - Files: internal/application, internal/memory
-- Depends on: parity2 merge
+- Depends on: none (parity2 merged in v0.1.49)
 - Owner decision: none (cloud extraction, team memory stores, Claude Tag memory: not applicable)
 
 ##### /memory, /init, /doctor prompt-audit
@@ -2857,7 +2880,7 @@ Statuses describe origin/main cf0bba63. "In flight" names a branch not yet merge
 ##### ScheduleWakeup hook payload and session_crons
 - IDs: none (HOOK area); knowledge: 03-tools.md: "ScheduleWakeup hook payloads"
 - Claude Code: PostToolUse tool_response {scheduledFor, clampedDelaySeconds, wasClamped}; the Stop hook lists `session_crons` (source goal-deferral.md#W6)
-- sxh now: none of these keys exist in internal/; in flight: origin/worktree-agent-parity2 (all 35 hook events) does not add them either
+- sxh now: none of these keys exist in internal/; v0.1.49 (all 35 hook events) does not add them either
 - Work: add the tool_response fields and session_crons to the hook payloads
 - Size: S
 - Files: internal/tools/builtin/schedule.go, internal/extensions/module (hook payloads)
