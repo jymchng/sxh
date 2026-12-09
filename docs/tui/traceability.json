@@ -5562,5 +5562,71 @@
     "impl": "internal/codereview/codereview.go (ParseArgs)",
     "tests": "internal/codereview: TestIncludeFlags, TestPromptsOfClaudeCode339",
     "notes": "2.1.339's new description sentence, the nit / pre-existing filter and the second look are switched on from Anthropic's server and are off without it (checked live, docs/cc-parity/diff-2.1.337-2.1.339.md); not built."
+  },
+  "CFG-16": {
+    "impl": "internal/config/settingsfile.go (ManagedSettingsOverride), internal/settings/paths.go, internal/mcp/scopes.go, internal/shellenv/env.go (refused)",
+    "notes": "Trust model in docs/daemon-settings.md.",
+    "status": "done",
+    "tests": "internal/config: TestManagedSettingsOverride, TestManagedSettingsOverrideTrust; internal/settings: managed_override_test.go"
+  },
+  "CFG-17": {
+    "impl": "internal/config/policyhelper.go (PlanPolicy, RunPolicyHelper, retries, refresh), internal/config/settingsfile.go (applyPolicyHelper), internal/settings/store.go (applyPolicyLocked)",
+    "notes": "Best guess.",
+    "status": "done",
+    "tests": "internal/config: TestPlanPolicy, TestRunPolicyHelper, TestPolicyHelperRetries, TestRuntimeSourcesPolicyHelper, TestRuntimeSourcesPolicyHelperFailure, TestPolicyHelperRefresh; internal/settings: TestStorePolicyHelper"
+  },
+  "EXT-26": {
+    "impl": "internal/mcp/modern.go (probe, modernCall, adoptModern, listen), internal/mcp/config.go (dial), internal/mcp/http.go (httpStatusError)",
+    "notes": "Best guess (docs/differences-from-cc.md §10). The stdio probe runs on the connection itself, not on a sibling process.",
+    "status": "done",
+    "tests": "internal/mcp: TestModernStdioDiscoverEnvelopeAndSkills, TestLegacyServerFallsBackAndIsRemembered, TestNegotiationLegacyEnv, TestModernHTTPInputRequiredAndListen, TestModernMissingResultType, TestProbeUnsupportedVersion"
+  },
+  "EXT-27": {
+    "impl": "internal/mcp/skills.go (ParseSkillEntry, ListSkills, ReadSkillMD), internal/mcp/pool.go (State.Skills, ReadSkill), internal/extensions/module/mcp_modern.go (withMCPSkills, resolveMCPSkill)",
+    "notes": "Best guess. Shell expansions never run.",
+    "status": "done",
+    "tests": "internal/mcp: TestParseSkillEntry, TestReadSkillMDChecksDigest, TestPoolKeepsSkills; internal/extensions/module: TestMCPServedSkillLoads"
+  },
+  "EXT-28": {
+    "impl": "internal/extensions/module/mcp_modern.go (waitMCPTool, connectForTurn, startServers, batch), internal/config/network.go (applyMCPEnv)",
+    "notes": "Best guess; first turns no longer wait for slow servers by default.",
+    "status": "done",
+    "tests": "internal/extensions/module: TestWaitForMcpServers; internal/config: TestMCPConnectionEnv"
+  },
+  "EXT-29": {
+    "impl": "internal/extensions/module/hooks.go (hookHeartbeat, HookHeartbeatInterval); feature hook_heartbeat",
+    "notes": "Best guess from the name and heartbeat_hook_progress.",
+    "status": "done",
+    "tests": "internal/extensions/module: TestHookHeartbeat"
+  },
+  "HEAD-23": {
+    "impl": "internal/providers/models.go (DeclaredCapabilities), internal/providers/catalog.go (synth), internal/config/config.go (SXH_AUTO_MODE_MODEL), internal/application/automode.go (autoModeModel)",
+    "notes": "Best guess.",
+    "status": "done",
+    "tests": "internal/providers: TestDeclaredCapabilities; internal/config: TestAutoModeModelEnv"
+  },
+  "NET-25": {
+    "impl": "internal/providers/extrabody.go (WithExtraMetadata), internal/providers/anthropic/anthropic.go",
+    "notes": "Best guess.",
+    "status": "done",
+    "tests": "internal/providers: TestWithExtraMetadata"
+  },
+  "NET-26": {
+    "impl": "internal/providers/send.go (Watchdogs, ResolveWatchdogs, streamWatch), internal/netx/settingsenv.go",
+    "notes": "Best guess.",
+    "status": "done",
+    "tests": "internal/providers: TestResolveWatchdogs, TestFirstByteTimeout, TestStreamWatchdog, TestByteWatchdogOff"
+  },
+  "NET-27": {
+    "impl": "internal/netx/proxyauth.go, internal/netx/settings.go (FromEnv), internal/netx/transport.go, internal/config/settingsfile.go (proxyAuthHelper)",
+    "notes": "Best guess; default TTL 5 minutes.",
+    "status": "done",
+    "tests": "internal/netx: TestProxyAuthHelper, TestProxyAuthHelperValues"
+  },
+  "NET-28": {
+    "impl": "internal/workspace/worktree_pr.go (FetchPullRequest, UserGitEnv)",
+    "notes": "Other daemon git commands keep the clean environment.",
+    "status": "done",
+    "tests": "internal/workspace: TestPullRequestFetchUsesCredentialHelper, TestUserGitEnv"
   }
 }

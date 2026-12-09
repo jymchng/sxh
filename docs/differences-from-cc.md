@@ -483,9 +483,6 @@ Defaults kept after the audit (each owner question answered "keep"):
 - **`/skill-doctor`** always answers `/skill-doctor isn't available while
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.`, Claude Code's answer
   when it sends nothing to Anthropic.
-- **MCP**: sxh speaks the revision 2025-11-25. The revision 2026-07-28
-  (`server/discover`) and skills served by an MCP server are not
-  supported; there is no `WaitForMcpServers` tool.
 - **`/feedback`** says to attach the report to a GitHub issue.
 - **Keybindings**: the `$schema` and `$docs` URLs stay Claude Code's.
 - **`/diff`** keeps sxh's Tab and `a` keys, without footer hints.
@@ -592,6 +589,7 @@ Nothing here sends anything to Anthropic.
   (an alias, an id or provider/model) over `auto_mode.model`. Rests on
   "Auto mode classifier: ignoring CLAUDE_CODE_AUTO_MODE_MODEL=" (37441176);
   sxh has no server-configured classifier model to prefer.
+- **MCP revision 2026-07-28, MCP-served skills, WaitForMcpServers and the connection switches** (internal/mcp/modern.go, internal/mcp/skills.go, internal/extensions/module/mcp_modern.go). Guessed: the order of the probe verdicts, the probe timeouts (stdio min(3000, MCP_TIMEOUT/3), HTTP min(5000, MCP_TIMEOUT/3)), the envelope keys, the `input_required` round, the skills-listing rules and limits, the SKILL.md checks and failure texts, WaitForMcpServers' prompt, schema, 5 s / 50 ms wait and result lines, and the defaults MCP_CONNECT_TIMEOUT_MS 5000, MCP_SERVER_CONNECTION_BATCH_SIZE 3, MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE 20, nonblocking unless MCP_CONNECTION_NONBLOCKING is false. These rest on the 2.1.337 bundle's readable code (SDK schemas near byte 199716843 and 199770165; negotiation verdicts near 200003490 and 200011852; MCP_PROTOCOL_NEGOTIATION near 200495649; skills listing near 200089864 and loading near 181509532; skill-entry validator near 141002455; WaitForMcpServers source near 146808775 and prompt near 140862880) and the 2.1.339 strings ("server/discover" at 64072936 and 67662067, "2026-07-28" at 66398668 and 67689425, the MCP env-var list at 63987465, "WaitForMcpServers" at 66285068 and 70119471). How MCP_CONNECT_TIMEOUT_MS and nonblocking connections fit into a turn is a guess from where Claude Code reads them (wait for a pending server when its tool is used, headless wait at start). Differences: sxh probes a stdio server on the connection itself (Claude Code uses a disposable sibling process) and restarts it after a legacy verdict; legacy verdicts are kept in memory for the daemon's lifetime; an MCP skill whose name is already taken is dropped (Claude Code may qualify it); MCP skills never run shell expansions and their allowed-tools, model and hooks are ignored; WaitForMcpServers has no "Cached" or "Not configured" lines (sxh has no cached-on-first-call or URL-less servers).
 - **Pull request worktrees** (`--worktree "#N"`): the fetch of the pull
   request runs with the user's git environment (git config, credential
   helper, SSH agent) taken from the daemon's own environment, the only

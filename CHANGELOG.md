@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Features of Claude Code that cannot be checked offline, built from a
+  best guess (owner decision 2026-12-09; each one and what it rests on is
+  listed in docs/differences-from-cc.md, "Built from a best guess"):
+  - `CLAUDE_CODE_MANAGED_SETTINGS_PATH` moves the managed settings folder
+    or file. Only the user's or the daemon's environment may set it:
+    settings files never apply it and client launches never forward it.
+  - Managed `policyHelper` and `policyHelpers` now run: their output
+    becomes the managed settings, with retries, a refresh interval and
+    `onFailure` (`refuse` stops the daemon from starting).
+  - `CLAUDE_CODE_EXTRA_METADATA`, the stream watchdogs
+    (`CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS`, `CLAUDE_SLOW_FIRST_BYTE_MS`,
+    `CLAUDE_ENABLE_STREAM_WATCHDOG`, `CLAUDE_ENABLE_BYTE_WATCHDOG`),
+    `CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS` (`hook.progress` heartbeats,
+    feature `hook_heartbeat`), `ANTHROPIC_DEFAULT_<FAMILY>_MODEL_SUPPORTED_CAPABILITIES`,
+    `CLAUDE_CODE_AUTO_MODE_MODEL`, and the `proxyAuthHelper` setting
+    with `CLAUDE_CODE_ENABLE_PROXY_AUTH_HELPER` and
+    `CLAUDE_CODE_PROXY_AUTH_HELPER_TTL_MS`. Each has its `SXH_` alias.
+  - MCP protocol revision 2026-07-28: stdio and HTTP servers are probed
+    with `server/discover` and, when they support it, used without
+    `initialize` (request `_meta` envelope, `resultType`,
+    `input_required` rounds, `subscriptions/listen`); 2025-11-25 servers
+    fall back to `initialize`, and `MCP_PROTOCOL_NEGOTIATION=legacy`
+    skips the probe. Skills served by MCP servers (the
+    `io.modelcontextprotocol/skills` extension) are offered as
+    `<server>:<skill>`, checked against their digest and never run shell
+    expansions. MCP connections no longer block a turn: it waits at most
+    `MCP_CONNECT_TIMEOUT_MS` (5 s) and the model gets the
+    `WaitForMcpServers` tool while a server is still connecting
+    (`MCP_CONNECTION_NONBLOCKING=0` restores the wait);
+    `MCP_SERVER_CONNECTION_BATCH_SIZE` (3) and
+    `MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE` (20) limit how many servers
+    connect at once.
+
+### Fixed
+- `sxh --worktree "#N"` fetches the pull request with the user's git
+  configuration and credential helper, so private repositories work;
+  only that fetch gets the user's environment (owner decision
+  2026-12-09).
+
 ## v0.1.65 — 2026-12-09 — Anthropic: system notices after a failed turn
 
 ### Fixed

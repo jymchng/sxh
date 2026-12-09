@@ -465,8 +465,11 @@ Also read from the environment:
   `SXH_ANTHROPIC_CUSTOM_HEADERS`) fill the unset `baseUrl`,
   `apiKeyEnv` and `customHeadersEnv` of every `anthropic` provider
   (configured values win).
-- `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT` (milliseconds) and
-  `MCP_OAUTH_CALLBACK_PORT`: see [mcp](#mcp).
+- `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT`, `MCP_CONNECT_TIMEOUT_MS`
+  (milliseconds), `MCP_CONNECTION_NONBLOCKING`,
+  `MCP_SERVER_CONNECTION_BATCH_SIZE`,
+  `MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE`, `MCP_PROTOCOL_NEGOTIATION`
+  and `MCP_OAUTH_CALLBACK_PORT`: see [mcp](#mcp).
 - `MAX_MCP_OUTPUT_TOKENS` (default 25000, 4 characters a token): the
   size limit of one MCP tool result, as Claude Code. A larger text
   result is saved in the session's tool-results directory and the model
@@ -931,6 +934,11 @@ change.
 | `daemon.mcp.servers` | — | `{}` (map of server name to definition) |
 | `daemon.mcp.startupTimeout` | `SXH_MCP_STARTUP_TIMEOUT`, `MCP_TIMEOUT` (ms) | `30s` (connect, handshake and listing) |
 | `daemon.mcp.callTimeout` | `SXH_MCP_CALL_TIMEOUT`, `MCP_TOOL_TIMEOUT` (ms, at least 1 s) | `100000000ms`, about 27.8 hours, as Claude Code (one tool call, prompt or resource read; a server's `timeout` of at least 1000 ms wins; a silent call ends at the idle limit, `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`) |
+| — | `MCP_CONNECT_TIMEOUT_MS` (ms) | `5000`, as Claude Code (how long a turn waits for servers still connecting before it goes on; the model gets `WaitForMcpServers`) |
+| — | `MCP_CONNECTION_NONBLOCKING` | on, as Claude Code (`0`, `false`, `no` or `off`: a turn waits for every server up to the start-up timeout) |
+| — | `MCP_SERVER_CONNECTION_BATCH_SIZE` | `3` (stdio servers connecting at once) |
+| — | `MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE` | `20` (remote servers connecting at once) |
+| — | `MCP_PROTOCOL_NEGOTIATION` | `auto` (`legacy`: no `server/discover` probe, always `initialize`) |
 | `daemon.mcp.toolSearch` | `ENABLE_TOOL_SEARCH` (wins); `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` turns it off unless `force` | `true`, as Claude Code (`auto`, `auto:N`, `false`) |
 | `daemon.mcp.autoBackground` | — | `2m` (`off` disables) |
 | `daemon.mcp.backgroundTimeout` | — | `30m` |
