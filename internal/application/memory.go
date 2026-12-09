@@ -78,7 +78,18 @@ func (m *workspaceModule) agentStore(ctx context.Context, sessionID, workspacePa
 	m.mu.Lock()
 	key := m.repoKeys[workspacePath]
 	m.mu.Unlock()
-	return m.mem.AgentStore(key, agentType, mode)
+	// The project and local scopes live in the project (Claude Code's
+	// original working directory): the workspace of the session tree's
+	// root, so a subagent isolated in a worktree keeps the project's.
+	projectDir := workspacePath
+	for root, i := sess, 0; i < 32 && root.ParentSessionID != ""; i++ {
+		p, err := m.s.SessionGet(ctx, root.ParentSessionID)
+		if err != nil {
+			break
+		}
+		root, projectDir = p, p.WorkspacePath
+	}
+	return m.mem.AgentStore(key, projectDir, agentType, mode)
 }
 
 // autoMemoryEnabled reports whether the model reads and writes the

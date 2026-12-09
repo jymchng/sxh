@@ -7,12 +7,45 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/sxh-io/sxh/internal/sxhhome"
 )
 
 func newStore(t *testing.T) (*Store, string) {
 	t.Helper()
 	dir := t.TempDir()
 	return NewManager(dir).Store("/repos/demo"), dir
+}
+
+// MEM (question 19): an agent's project memory lives in the project, as
+// Claude Code's: .claude/agent-memory/<agent>/ and, for memory: local,
+// .claude/agent-memory-local/<agent>/; the old place is moved there once.
+func TestAgentMemoryInTheProject(t *testing.T) {
+	dir, proj := t.TempDir(), t.TempDir()
+	m := NewManager(dir)
+	old := filepath.Join(dir, "projects", sxhhome.ProjectSlug(proj), "agent-memory", "reviewer")
+	if err := os.MkdirAll(old, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old, "MEMORY.md"), []byte("kept"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st := m.AgentStore(proj, proj, "reviewer", AgentMemoryProject)
+	if got := st.Root(ScopeAgent); got != filepath.Join(proj, ".claude", "agent-memory", "reviewer") {
+		t.Fatalf("project agent root: %q", got)
+	}
+	if got, _, err := st.Read(ScopeAgent, "MEMORY.md"); err != nil || got != "kept" {
+		t.Fatalf("migrated memory: %q %v", got, err)
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatalf("old directory still there: %v", err)
+	}
+	if got := m.AgentStore(proj, proj, "p:review", AgentMemoryLocal).Root(ScopeAgent); got != filepath.Join(proj, ".claude", "agent-memory-local", "p-review") {
+		t.Fatalf("local agent root: %q", got)
+	}
+	if got := m.AgentStore(proj, "", "reviewer", AgentMemoryProject).Root(ScopeAgent); got != "" {
+		t.Fatalf("no project directory: %q", got)
+	}
 }
 
 func TestStoreLayoutAndScopes(t *testing.T) {
@@ -26,11 +59,8 @@ func TestStoreLayoutAndScopes(t *testing.T) {
 	if a.Root(ScopeProject) != filepath.Join(dir, "projects", "-repos-a", "memory") || b.Root(ScopeProject) != filepath.Join(dir, "projects", "-repos-b", "memory") {
 		t.Fatalf("project roots: %q %q", a.Root(ScopeProject), b.Root(ScopeProject))
 	}
-	if got := m.AgentStore("/repos/a", "reviewer", AgentMemoryUser).Root(ScopeAgent); got != filepath.Join(dir, "agent-memory", "reviewer") {
+	if got := m.AgentStore("/repos/a", "/repos/a", "reviewer", AgentMemoryUser).Root(ScopeAgent); got != filepath.Join(dir, "agent-memory", "reviewer") {
 		t.Fatalf("user agent root: %q", got)
-	}
-	if got := m.AgentStore("/repos/a", "reviewer", AgentMemoryProject).Root(ScopeAgent); got != filepath.Join(dir, "projects", "-repos-a", "agent-memory", "reviewer") {
-		t.Fatalf("project agent root: %q", got)
 	}
 	if a.Root("other") != "" {
 		t.Fatal("unknown scope has no root")

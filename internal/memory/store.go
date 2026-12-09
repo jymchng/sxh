@@ -29,7 +29,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -108,9 +107,19 @@ type Store struct {
 // Code's places:
 //
 //	projects/<slug>/memory/               a project's memory
-//	projects/<slug>/agent-memory/<agent>/ an agent's memory of a project
 //	agent-memory/<agent>/                 an agent's memory of the user
 //	memory/user/                          the user's memory
+//
+// and, in the project itself (Claude Code 2.1.337; owner decision
+// 2026-12-09, question 19):
+//
+//	<project>/.claude/agent-memory/<agent>/       memory: project
+//	<project>/.claude/agent-memory-local/<agent>/ memory: local
+//
+// Versions up to 0.1.50 kept both project scopes of an agent under
+// projects/<slug>/agent-memory/<agent>/; AgentStore moves such a
+// directory to its new place the first time the agent's store is asked
+// for.
 //
 // <slug> is the repository key with every character that is not a
 // letter or a digit replaced by "-" (sxhhome.ProjectSlug). Versions up
@@ -146,25 +155,85 @@ func (m *Manager) Store(repoKey string) *Store {
 
 // AgentStore returns the store of a session running the agent type
 // agent with the given memory mode: the project's store plus the agent
-// scope. An invalid name or mode yields the plain project store, so a
-// corrupt session setting can never name a directory.
-func (m *Manager) AgentStore(repoKey, agent, mode string) *Store {
+// scope. projectDir is the project's directory (the session tree's
+// workspace), where the project and local scopes live. An invalid mode,
+// or a project or local scope without a project directory, yields the
+// plain project store, so a corrupt session setting can never name a
+// directory.
+func (m *Manager) AgentStore(repoKey, projectDir, agent, mode string) *Store {
 	s := m.Store(repoKey)
-	if !agentNameRe.MatchString(agent) || !ValidAgentMemory(mode) {
+	if agent == "" || !ValidAgentMemory(mode) {
 		return s
 	}
-	const agentMemory = "agent-memory"
-	dir := filepath.Join(m.root, agentMemory, agent)
-	if mode != AgentMemoryUser {
-		dir = filepath.Join(m.root, sxhhome.ProjectsDir, sxhhome.ProjectSlug(repoKey), agentMemory, agent)
+	name := AgentDirName(agent)
+	var dir string
+	switch mode {
+	case AgentMemoryUser:
+		dir = filepath.Join(m.root, agentMemoryDir, name)
+	default:
+		if projectDir == "" || !filepath.IsAbs(projectDir) {
+			return s
+		}
+		sub := agentMemoryDir
+		if mode == AgentMemoryLocal {
+			sub = agentMemoryLocalDir
+		}
+		dir = filepath.Join(projectDir, ".claude", sub, name)
+		m.migrateAgentDir(filepath.Join(m.root, sxhhome.ProjectsDir, sxhhome.ProjectSlug(repoKey), agentMemoryDir, name), dir)
 	}
 	s.roots[ScopeAgent] = dir
 	s.agent, s.agentMode = agent, mode
 	return s
 }
 
-// agentNameRe is the agent type name syntax (agents.ValidName).
-var agentNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+const (
+	agentMemoryDir      = "agent-memory"
+	agentMemoryLocalDir = "agent-memory-local"
+)
+
+// AgentDirName is the directory name of an agent type's memory: every
+// character that is not a letter, a digit, "-" or "_" becomes "-", as
+// Claude Code does ("unknown" for an empty result).
+func AgentDirName(agent string) string {
+	var b strings.Builder
+	for _, r := range agent {
+		if r < 0x80 && (r == '-' || r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z') {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('-')
+		}
+	}
+	if b.Len() == 0 {
+		return "unknown"
+	}
+	return b.String()
+}
+
+// migrateAgentDir moves an agent's project memory from the place
+// versions up to 0.1.50 used to its new place, once: only when the old
+// directory exists and the new one does not.
+func (m *Manager) migrateAgentDir(old, dir string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, err := os.Lstat(dir); err == nil || !errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	if fi, err := os.Lstat(old); err != nil || !fi.IsDir() {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		return
+	}
+	if err := os.Rename(old, dir); err == nil {
+		return
+	}
+	// Another file system: copy, then remove the old directory.
+	if err := os.CopyFS(dir, os.DirFS(old)); err != nil {
+		_ = os.RemoveAll(dir)
+		return
+	}
+	_ = os.RemoveAll(old)
+}
 
 // Root returns the directory of a scope ("" for an unknown scope).
 func (s *Store) Root(scope string) string { return s.roots[scope] }
