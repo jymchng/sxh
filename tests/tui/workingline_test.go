@@ -13,8 +13,10 @@ const workinglineScript = "testdata/scripts/workingline.json"
 // draws it while a described command runs (captures in
 // docs/cc-parity/captures/working-line/one.frames.txt): the group row
 // says what the call does, in the running form of its description, with
-// the elapsed time from 2 s and no "(ctrl+o to expand)"; the background
-// hint follows from 3 s; the spinner row has no "running Bash" phrase.
+// no "…" and no "(ctrl+o to expand)"; the spinner row has no "running
+// Bash" phrase. (The elapsed time and the background hint are checked
+// against a fake clock: transcript TestRunningTailAndTimeout,
+// TestBackgroundHintAfterThreeSeconds.)
 // Done, the row counts the call: "Ran 1 shell command".
 func TestWorkingLineDescribesTheRunningCall(t *testing.T) {
 	if !harness.FakeScriptsSupported() {
@@ -27,10 +29,10 @@ func TestWorkingLineDescribesTheRunningCall(t *testing.T) {
 	term := f.start(classic)
 	submit(term, "e2e workingline")
 	s := term.WaitFor(func(s harness.Screen) bool {
-		return s.Contains("Verifying live with no warning, then clean up · ") && s.Contains("run in background")
+		return s.Contains("Verifying live with no warning, then clean up") && s.Contains("$ sleep 6")
 	})
 	term.Checkpoint("running")
-	for _, bad := range []string{"(ctrl+o to expand)", "running Bash", "Running 1 shell command"} {
+	for _, bad := range []string{"(ctrl+o to expand)", "running Bash", "Running 1 shell command", "clean up…"} {
 		if s.Contains(bad) {
 			t.Fatalf("the running screen shows %q:\n%s", bad, s.Framed())
 		}
