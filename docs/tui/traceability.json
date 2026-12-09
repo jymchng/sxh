@@ -4401,7 +4401,7 @@
     "impl": "internal/application/permissions.go (planReferenceNotice); internal/extensions/module/skills.go (invokedSkillsNotice), mcp_toolsearch.go (onSessionCompacted, unloadedToolsNotice); internal/history/forkagent.go (latestCompaction)",
     "status": "done",
     "tests": "internal/extensions/module: TestInvokedSkillsAfterCompaction, TestCompactionKeepsSearchedTools",
-    "notes": "Wave 3D (2026-12-09): the tools ToolSearch loaded stay loaded across a compaction (Claude Code's compactMetadata.preCompactDiscoveredTools); the next request still names them with Claude Code's text."
+    "notes": "Wave 3D (2026-12-09): the tools ToolSearch loaded stay loaded across a compaction (Claude Code's compactMetadata.preCompactDiscoveredTools); the next request still names them with Claude Code's text. A not-loaded deferred tool's call runs when its input fits the schema (Claude Code zZn/Lwo/kYe; internal/runtime/agent Hooks.LateTools, mcp_toolsearch.go notLoadedRuns, notLoadedFailed; TestBuiltinDeferral, TestNotLoadedText)."
   },
   "PROMPT-15": {
     "impl": "internal/tools/builtin/task.go (HeadlessAgentDefinition); internal/application/permissions_settings.go",

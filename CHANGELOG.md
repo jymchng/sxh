@@ -40,6 +40,9 @@
   worktree.
 - **ToolSearch**: the tools it loaded stay loaded after a compaction; the
   next request still asks the model to load a schema again before a call.
+  A call to a deferred tool that is not loaded now runs when its input
+  fits the tool's schema; otherwise the result is the validation error
+  with Claude Code's `Load the tool first` text.
 - **/code-review** reads `--include-nits` and `--include-pre-existing`
   (Claude Code 2.1.339) and keeps them out of the review target.
 
