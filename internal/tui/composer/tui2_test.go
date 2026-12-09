@@ -121,7 +121,7 @@ func TestPromptHistoryScopesAndUse(t *testing.T) {
 	m := searchModel(t)
 	m.opts.Workspace, m.opts.SessionID = "/ws", "s1"
 	_ = m.history.Append(HistoryEntry{TS: m.opts.Now(), Workspace: "/ws", SessionID: "s1", Text: "run the tests"}) // again: shown once, newest
-	m.remember("a cleared draft")                                                                                 // not a prompt
+	m.remember("a cleared draft")                                                                                  // not a prompt
 	texts := func(s Scope) []string {
 		es, failed := m.PromptHistory(s)
 		if failed {
