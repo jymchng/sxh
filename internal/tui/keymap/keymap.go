@@ -177,7 +177,7 @@ const (
 	FeatureFileList    = "workspace_files" // "@ for file paths"
 	FeatureTodos       = "todos"           // "ctrl+t to toggle tasks"
 	FeatureModelSwitch = "model_switch"    // "alt+p to switch model"
-	FeaturePasteImages = "image_input"     // "ctrl+v to paste images" (no daemon image input yet)
+	FeaturePasteImages = "image_input"     // "ctrl+v to paste images"
 	FeatureShellMode   = "user_shell"      // "! for shell mode"
 
 	// Client features: always available in this build. They keep their

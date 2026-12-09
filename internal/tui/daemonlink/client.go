@@ -2,6 +2,7 @@ package daemonlink
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -485,6 +486,19 @@ func (l *Client) Detach(ctx context.Context, sessionID string) error {
 // Submit submits a turn.
 func (l *Client) Submit(ctx context.Context, sessionID, input string, o SubmitOptions) (state.Turn, error) {
 	params := map[string]any{"session_id": sessionID, "input": input}
+	if len(o.Images) > 0 {
+		// The text block, then one image block per image; an image goes
+		// up first, in chunks that fit an inbound message.
+		blocks := []any{map[string]any{"type": "text", "text": input}}
+		for _, im := range o.Images {
+			id, err := l.uploadImage(ctx, sessionID, im.Data)
+			if err != nil {
+				return state.Turn{}, err
+			}
+			blocks = append(blocks, map[string]any{"type": "image", "image_id": id})
+		}
+		params["input"] = blocks
+	}
 	if o.IdempotencyKey != "" {
 		params["idempotency_key"] = o.IdempotencyKey
 	}
@@ -506,6 +520,35 @@ func (l *Client) Submit(ctx context.Context, sessionID, input string, o SubmitOp
 	var t state.Turn
 	err := l.doFor(ctx, sessionID, "turn.submit", params, &t)
 	return t, err
+}
+
+// imageChunk is the raw size of one input.image.upload chunk (its base64
+// stays well under the daemon's 1 MiB message limit).
+const imageChunk = 384 << 10
+
+// uploadImage sends an image with input.image.upload and returns its id.
+func (l *Client) uploadImage(ctx context.Context, sessionID string, data []byte) (string, error) {
+	id := ""
+	for off := 0; ; off += imageChunk {
+		end := min(off+imageChunk, len(data))
+		params := map[string]any{"session_id": sessionID, "data": base64.StdEncoding.EncodeToString(data[off:end])}
+		if id != "" {
+			params["image_id"] = id
+		}
+		if end == len(data) {
+			params["last"] = true
+		}
+		var res struct {
+			ImageID string `json:"image_id"`
+		}
+		if err := l.doFor(ctx, sessionID, "input.image.upload", params, &res); err != nil {
+			return "", err
+		}
+		id = res.ImageID
+		if end == len(data) {
+			return id, nil
+		}
+	}
 }
 
 // Cancel cancels a turn.

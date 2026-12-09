@@ -8,8 +8,9 @@ const (
 	// GateMCPResources lists MCP resources for "@server:resource" mentions
 	// (BE-D2): feature mcp_resources | method mcp.resources.
 	GateMCPResources Gate = "mcp_resources"
-	// GateImageInput is image input on turns (Ctrl+V image paste). No
-	// daemon offers it yet: feature image_input.
+	// GateImageInput is image input on turns (Ctrl+V image paste,
+	// turn.submit image blocks and input.image.upload): feature
+	// image_input.
 	GateImageInput Gate = "image_input"
 )
 

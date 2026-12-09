@@ -91,6 +91,16 @@ type SubmitOptions struct {
 	// (alt+w on a prompt with "ultracode"); only when the daemon
 	// advertises workflow_keyword_ignore.
 	IgnoreWorkflowKeyword bool
+	// Images are the prompt's pasted images (turn.submit image blocks);
+	// only when the daemon advertises image_input. Each is sent first
+	// with input.image.upload, in chunks.
+	Images []SubmitImage
+}
+
+// SubmitImage is one image of a prompt: its bytes as read.
+type SubmitImage struct {
+	MediaType string
+	Data      []byte
 }
 
 // SubmitCommand is the command of a command turn.

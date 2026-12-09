@@ -228,6 +228,9 @@ func (m *Model) handlePaste(text string) tea.Cmd {
 		}
 		return nil
 	}
+	if m.pasteImagePath(text) {
+		return nil // the path of an image file: an [Image #N] chip
+	}
 	return m.compResult(m.comp.HandlePaste(text))
 }
 
@@ -371,6 +374,7 @@ func (m *Model) submit(sub composer.Submission) tea.Cmd {
 		return nil
 	}
 	m.rememberPastes(text, sub.Parts)
+	m.rememberImages(text, sub.Images)
 	return m.sendPrompt(text, sub.Queue)
 }
 

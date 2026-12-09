@@ -89,6 +89,7 @@ func (m *Model) doSubmit(text string, queue bool) tea.Cmd {
 		h(m, text, &o)
 	}
 	wire := m.wireText(text, sid)
+	o.Images = m.takeImages(text)
 	return m.rpc("turn.submit", text, func() (any, error) {
 		return link.Submit(ctx, sid, wire, o)
 	})

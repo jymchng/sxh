@@ -118,7 +118,9 @@ type Submission struct {
 	Command string // "help" for "/help x" (lowercased, without the slash)
 	Args    string // "x"
 	Queue   bool   // composer:queueSubmit (deferred send)
-	Shell   bool   // a "!" shell command (Text is the command)
+	// Images are the pasted images whose `[Image #N]` chips are in Text.
+	Images []Image
+	Shell  bool // a "!" shell command (Text is the command)
 }
 
 // Interceptor sees keys before the built-in editing keys. Returning true
@@ -156,8 +158,12 @@ type Model struct {
 	stash       *stashed
 
 	// Paste placeholders: number → content.
-	pastes    map[int]string
-	pasteN    int
+	pastes map[int]string
+	pasteN int
+	// images are the pasted images by chip number; imageN is the last
+	// number given (images.go).
+	images    map[int]Image
+	imageN    int
 	lastPaste int
 	// inline are the pastes left in the draft as text that are long
 	// enough to be tagged as pasted (ccprompt.PasteMinChars).
@@ -950,6 +956,9 @@ func (m *Model) submit(queue bool) Result {
 	}
 	text, removed := stripInvisible(text)
 	sub := &Submission{Text: text, Queue: queue, Shell: m.shell}
+	if !m.shell {
+		sub.Images = m.imagesIn(m.buf)
+	}
 	if !m.shell && !(strings.HasPrefix(text, "/") && len(text) > 1 && text[1] != ' ') {
 		sub.Parts = m.pasteParts()
 	}
@@ -1137,6 +1146,7 @@ func (m *Model) currentText() string {
 // changed runs after every edit: it reopens a dismissed menu and resets
 // the menu selection when the query changes.
 func (m *Model) changed() {
+	m.truncateLong()
 	m.menuDismissed = false
 	t := m.activeToken()
 	q := fmt.Sprint(t.kind, ":", t.query)
@@ -1155,7 +1165,7 @@ func (m *Model) changed() {
 
 // stepLeft moves one grapheme (a placeholder is one unit).
 func (m *Model) stepLeft(bounds []int, i int) int {
-	for _, sp := range placeholderSpans(m.buf, m.pastes) {
+	for _, sp := range m.chipSpans() {
 		if i > sp.start && i <= sp.end {
 			return sp.start
 		}
@@ -1165,7 +1175,7 @@ func (m *Model) stepLeft(bounds []int, i int) int {
 
 // stepRight moves one grapheme (a placeholder is one unit).
 func (m *Model) stepRight(bounds []int, i int) int {
-	for _, sp := range placeholderSpans(m.buf, m.pastes) {
+	for _, sp := range m.chipSpans() {
 		if i >= sp.start && i < sp.end {
 			return sp.end
 		}
@@ -1208,7 +1218,7 @@ func (m *Model) wordRight(bounds []int, i int) int {
 // removes: whitespace-delimited for Ctrl+W (unix), word-delimited for
 // Alt+Backspace. A placeholder ending at the caret is removed whole.
 func (m *Model) wordRubout(bounds []int, i int, unix bool) int {
-	for _, sp := range placeholderSpans(m.buf, m.pastes) {
+	for _, sp := range m.chipSpans() {
 		if i == sp.end || (i > sp.end && strings.TrimSpace(string(m.buf[sp.end:i])) == "") {
 			return sp.start
 		}
