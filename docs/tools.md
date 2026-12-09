@@ -63,6 +63,13 @@ every definition with Claude Code's (`TestDefinitionsAreClaudeCodes` in
 | `Skill` | yes | the skills are listed in a system message |
 | `ToolSearch` | yes | loads deferred tools (extension module) |
 | `CronCreate` / `CronDelete` / `CronList` | deferred | session-scoped scheduled prompts |
+| `SetGoal` / `GetGoal` / `PauseGoal` | interactive sessions | model-proposed goals (`modelProposedGoals`) |
+| `Workflow` | when workflows are on | dynamic multi-agent workflows ([workflows](protocol/workflows.md)) |
+| `ReportFindings` | review agents | findings of a code review |
+| `SendUserMessage` | with `--brief` | the model messages the user |
+| `PushNotification` | with `pushNotifications` set | an ntfy or webhook push |
+| `Artifact` / `DesignSync` | when configured | publish pages; the local design store ([cloudtools](protocol/cloudtools.md)) |
+| `ListMcpResourcesTool` / `ReadMcpResourceTool` / `ReadMcpResourceDirTool` | with MCP servers that have resources | MCP resources; `mcp__<server>__authenticate` and `complete_authentication` appear for a server that needs a sign-in |
 | `EnterPlanMode` / `ExitPlanMode` | deferred | the plan is the plan file (`~/.sxh/plans/<slug>.md`), written with Write/Edit; `ExitPlanMode` reads it |
 | `EnterWorktree` / `ExitWorktree` | deferred | move the session into a worktree under `<repo>/.sxh-worktrees/` and back ([workspace](protocol/workspace.md#worktrees-the-session-moves-into-worktree_tools)) |
 | `Monitor` | deferred | streams a background command's output lines |

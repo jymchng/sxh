@@ -1,6 +1,6 @@
 # Differences from Claude Code
 
-sxh follows Claude Code 2.1.337 in its command line, its configuration
+sxh follows Claude Code 2.1.339 (2.1.337 where a part was not revisited) in its command line, its configuration
 files and its interface. This page lists the places where sxh departs
 from it **on purpose**. Anything not listed here that behaves
 differently is a defect: report it.
@@ -392,7 +392,7 @@ mirror).
   such part: `CLAUDE_CODE_EXTRA_METADATA`,
   `CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS`, `CLAUDE_SLOW_FIRST_BYTE_MS`,
   `CLAUDE_ENABLE_STREAM_WATCHDOG`, `CLAUDE_ENABLE_BYTE_WATCHDOG`,
-  `BASH_DEFAULT_BACKGROUND_TIMEOUT_MS`, `TASK_MAX_OUTPUT_LENGTH` (its
+  `TASK_MAX_OUTPUT_LENGTH` (its
   tool is gone from Claude Code), `MCP_CONNECT_TIMEOUT_MS`,
   `MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE`,
   `MCP_CONNECTION_NONBLOCKING`,
