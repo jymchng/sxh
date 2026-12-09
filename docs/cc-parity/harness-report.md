@@ -72,14 +72,14 @@ requests, a body field dropped or a tool schema changed shows up there.
 After a deliberate change, classify the difference in `known.json` (or
 re-record the captures with `--golden` when Claude Code changed).
 
-Generated 2026-12-09 19:51 UTC from Claude Code 2.1.339 and sxh 0.1.69 (sxh).
+Generated 2026-12-09 19:54 UTC from Claude Code 2.1.339 and sxh 0.1.69 (sxh).
 
 ## Summary
 
 | Class | Findings | Differences |
 |---|---|---|
-| sxh bugs (class a) | 27 | 3104 |
-| Not yet classified | 1 | 2 |
+| sxh bugs (class a) | 27 | 3106 |
+| Not yet classified | 0 | 0 |
 | Owner-approved deviations (class b, docs/differences-from-cc.md) | 5 | 249 |
 | Environment differences (class c) | 4 | 1361 |
 | Information: Claude Code facts the harness recorded (class i) | 0 | 0 |
@@ -295,14 +295,18 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
 - Id: `a-fallback`
 - Location: internal/usage/fallback_chain.go
-- After three 529s Claude Code switches to claude-sonnet-5-5 (alias resolved) with the same thinking and effort; sxh retries the main model twice more and then sends model "sonnet" literally, without thinking or effort.
+- After three 529s Claude Code switches to claude-sonnet-5-5 (alias resolved) with the same thinking and effort; sxh retries the main model twice more and then sends model "sonnet" literally, without thinking or effort. The fallback request also lacks context_management.
 - Runs (1): `model/fallback.json`
-- Fields (3): `count[overloaded]`, `stdout.modelUsage.claude-sonnet-5-5`, `stdout.modelUsage.sonnet`
+- Fields (4): `body.context_management`, `count[overloaded]`, `stdout.modelUsage.claude-sonnet-5-5`, `stdout.modelUsage.sonnet`
 
   `count[overloaded]` in `model/fallback.json` (requests):
   - Claude Code: `3`
   - sxh: `2`
   - cc:POST /v1/messages; cc:POST /v1/messages; cc:POST /v1/messages; sxh:POST /v1/messages; sxh:POST /v1/messages
+
+  `body.context_management` in `model/fallback.json` (POST /v1/messages main#1):
+  - Claude Code: `{"edits":[{"keep":"all","type":"clear_thinking_20251015"}]}`
+  - sxh: (absent)
 
   `stdout.modelUsage.claude-sonnet-5-5` in `model/fallback.json` (output):
   - Claude Code: `{"cacheCreationEphemeral1hInputTokens":0,"cacheCreationEphemeral5mInputTokens":0,"cacheCreationInputTokens":0,"cacheReadInputTokens":0,"canonicalModel":"claude-sonnet-5-5","contextWindow":1000000,"costBasis":"list","costUSD":0.00030000000000000003,"inputTokens":100,"maxOutputTokens":128000,"outputTo…`
@@ -627,9 +631,9 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
 - Id: `a-thinking`
 - Location: cmd/sxh/headless*.go (session config of -p), internal/providers/anthropic/betas.go, internal/usage/thinking.go
-- -p --output-format stream-json --verbose and the TUI: {"type":"adaptive","display":"updates"} (with thinking-display-updates beta); text/json: "omitted". sxh sends "omitted" in every -p mode. With alwaysThinkingEnabled:false Claude Code still sends adaptive thinking; sxh sends none. The compaction request keeps thinking in Claude Code.
+- -p --output-format stream-json --verbose and the TUI: {"type":"adaptive","display":"updates"} (with thinking-display-updates beta); text/json: "omitted". sxh sends "omitted" in every -p mode. With alwaysThinkingEnabled:false Claude Code still sends adaptive thinking; sxh sends none. The compaction request keeps thinking in Claude Code. With thinking off sxh also drops context_management.
 - Runs (25): `agent.stream-json`, `bash/allowed.stream-json`, `bash/auto.stream-json`, `bash/denied.stream-json`, `errors/auth.stream-json`, `errors/credit.stream-json`, `errors/overloaded-recovers.stream-json`, `errors/rate-recovers.stream-json`, `errors/server-recovers.stream-json`, `files.stream-json`, `longoutput/bash.stream-json`, `model/fallback.json`, and 13 more
-- Fields (2): `body.thinking`, `body.thinking.display`
+- Fields (3): `body.context_management`, `body.thinking`, `body.thinking.display`
 
   `body.thinking.display` in `agent.stream-json` (POST /v1/messages call#1):
   - Claude Code: `updates`
@@ -637,6 +641,10 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
   `body.thinking` in `model/fallback.json` (POST /v1/messages main#1):
   - Claude Code: `{"display":"omitted","type":"adaptive"}`
+  - sxh: (absent)
+
+  `body.context_management` in `thinking/off.stream-json` (POST /v1/messages main#1):
+  - Claude Code: `{"edits":[{"keep":"all","type":"clear_thinking_20251015"}]}`
   - sxh: (absent)
 
 ### Session title request: sent in -p, and with the main model
@@ -730,17 +738,6 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `screen.start` in `bash/prompt.tui` (screen):
 
   `screen.trust` in `bash/prompt.tui` (screen):
-
-## Not yet classified
-
-### `body.context_management`
-
-- Runs (2): `model/fallback.json`, `thinking/off.stream-json`
-- Fields (1): `body.context_management`
-
-  `body.context_management` in `model/fallback.json` (POST /v1/messages main#1):
-  - Claude Code: `{"edits":[{"keep":"all","type":"clear_thinking_20251015"}]}`
-  - sxh: (absent)
 
 ## Owner-approved deviations (class b, docs/differences-from-cc.md)
 

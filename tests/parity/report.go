@@ -230,3 +230,68 @@ func indent(s string) string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+// Finding is one group of differences in the JSON report.
+type Finding struct {
+	Class    string   `json:"class"`
+	Known    string   `json:"known,omitempty"`
+	Title    string   `json:"title"`
+	Location string   `json:"location,omitempty"`
+	Note     string   `json:"note,omitempty"`
+	Count    int      `json:"count"`
+	Runs     []string `json:"runs"`
+	Fields   []string `json:"fields"`
+	Example  Diff     `json:"example"`
+}
+
+// CompactReport is the JSON report: the findings with their runs,
+// fields and one example each (every difference with its values is in
+// the runs' files).
+type CompactReport struct {
+	Generated string       `json:"generated"`
+	CCVersion string       `json:"cc_version"`
+	SxhCommit string       `json:"sxh_version"`
+	Runs      []RunSummary `json:"runs"`
+	Findings  []Finding    `json:"findings"`
+}
+
+// Compact builds the JSON report.
+func (r *Report) Compact() *CompactReport {
+	out := &CompactReport{Generated: r.Generated, CCVersion: r.CCVersion, SxhCommit: r.SxhCommit}
+	for _, s := range r.Runs {
+		s.CCScreens, s.SxhScreens = nil, nil
+		out.Runs = append(out.Runs, s)
+	}
+	for _, c := range []string{"a", "", "b", "c", "i"} {
+		for _, g := range grouped(filter(r.Diffs, c)) {
+			first := g[0]
+			f := Finding{Class: c, Known: first.Known, Title: first.Note, Location: first.Location, Count: len(g)}
+			if f.Title == "" {
+				f.Title = first.Field
+			}
+			if k := r.known(first.Known); k != nil {
+				f.Note = k.Note
+			}
+			runs, fields := map[string]bool{}, map[string]bool{}
+			for _, d := range g {
+				runs[d.Run], fields[d.Field] = true, true
+			}
+			f.Runs, f.Fields = keysOf(runs), keysOf(fields)
+			ex := first
+			ex.CC, ex.Sxh, ex.Detail = clipText(ex.CC, 600), clipText(ex.Sxh, 600), clipText(ex.Detail, 1500)
+			f.Example = ex
+			out.Findings = append(out.Findings, f)
+		}
+	}
+	return out
+}
+
+func clipText(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && (s[n]&0xC0) == 0x80 {
+		n--
+	}
+	return s[:n] + "…"
+}

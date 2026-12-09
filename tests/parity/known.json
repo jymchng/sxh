@@ -54,11 +54,11 @@
  },
  {
   "id": "a-fallback",
-  "field": "^(count\\[overloaded\\]|stdout\\.modelUsage\\.(sonnet|claude-sonnet-5-5).*)$",
+  "field": "^(count\\[overloaded\\]|stdout\\.modelUsage\\.(sonnet|claude-sonnet-5-5).*|body\\.context_management)$",
   "class": "a",
   "title": "--fallback-model: the alias is sent unresolved",
   "run": "^model/fallback",
-  "note": "After three 529s Claude Code switches to claude-sonnet-5-5 (alias resolved) with the same thinking and effort; sxh retries the main model twice more and then sends model \"sonnet\" literally, without thinking or effort.",
+  "note": "After three 529s Claude Code switches to claude-sonnet-5-5 (alias resolved) with the same thinking and effort; sxh retries the main model twice more and then sends model \"sonnet\" literally, without thinking or effort. The fallback request also lacks context_management.",
   "location": "internal/usage/fallback_chain.go"
  },
  {
@@ -133,10 +133,10 @@
  },
  {
   "id": "a-thinking",
-  "field": "^body\\.thinking(\\.display)?$",
+  "field": "^body\\.(thinking(\\.display)?|context_management)$",
   "class": "a",
   "title": "thinking.display: Claude Code sends \"updates\" with stream-json and interactively; sxh \"omitted\"; thinking dropped when alwaysThinkingEnabled is false",
-  "note": "-p --output-format stream-json --verbose and the TUI: {\"type\":\"adaptive\",\"display\":\"updates\"} (with thinking-display-updates beta); text/json: \"omitted\". sxh sends \"omitted\" in every -p mode. With alwaysThinkingEnabled:false Claude Code still sends adaptive thinking; sxh sends none. The compaction request keeps thinking in Claude Code.",
+  "note": "-p --output-format stream-json --verbose and the TUI: {\"type\":\"adaptive\",\"display\":\"updates\"} (with thinking-display-updates beta); text/json: \"omitted\". sxh sends \"omitted\" in every -p mode. With alwaysThinkingEnabled:false Claude Code still sends adaptive thinking; sxh sends none. The compaction request keeps thinking in Claude Code. With thinking off sxh also drops context_management.",
   "location": "cmd/sxh/headless*.go (session config of -p), internal/providers/anthropic/betas.go, internal/usage/thinking.go"
  },
  {

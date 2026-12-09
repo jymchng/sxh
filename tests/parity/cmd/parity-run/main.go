@@ -124,7 +124,7 @@ func main() {
 	}
 	sort.SliceStable(rep.Diffs, func(i, j int) bool { return rep.Diffs[i].Run < rep.Diffs[j].Run })
 	if *jsonPath != "" {
-		writeJSON(*jsonPath, rep)
+		writeJSON(*jsonPath, rep.Compact())
 	}
 	if *reportPath != "" {
 		check(os.WriteFile(*reportPath, []byte(rep.Markdown(parity.Intro+parity.Findings)), 0o644))
