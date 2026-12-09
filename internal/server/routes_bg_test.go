@@ -137,7 +137,7 @@ func TestBGCronCreateOneShot(t *testing.T) {
 		"cron": "30 14 28 2 *", "prompt": "check the deploy", "recurring": false,
 	})))
 	e.submit("remind me")
-	if out := e.lastRequest(); !strings.Contains(out, "Scheduled one-shot task sch_") || !strings.Contains(out, "It will fire once then auto-delete.") {
+	if out := e.lastRequest(); !regexp.MustCompile(`Scheduled one-shot task [0-9a-f]{8} \(`).MatchString(out) || !strings.Contains(out, "It will fire once then auto-delete.") {
 		t.Fatalf("one-shot result:\n%s", out)
 	}
 	list, err := e.c.ScheduleList(context.Background(), e.sid, false)
