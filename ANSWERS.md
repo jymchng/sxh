@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 18:00 CET (Ctrl+R screen)
+
+**Owner:** "The key binding Ctrl R screen in claude code looks very different from sxh. is it in the pipeline to align this?"
+
+**Answer:** It was not. sxh's Ctrl+R (COMP-06) was aligned on 2026-12-05 to Claude Code's older inline search (`search prompts: …` in the composer) and marked done. Claude Code 2.1.339 replaced it with a history picker: "Search prompts", "No prompts yet", a scope change, and a picker that scans the history. It is now part of the running TUI group (3E). The agent captures the live 2.1.339 screen at several sizes, matches layout, texts, keys and scopes exactly, and adds an end-to-end test.
+
 ## 2026-12-09 17:40 CET (local and CI runs)
 
 **Owner:** "as long as we don't do full suite locally and then do it again on the CI when merging to main, i think its good"

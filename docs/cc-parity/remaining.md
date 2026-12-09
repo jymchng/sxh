@@ -126,6 +126,7 @@ These answers apply to the 27 questions below:
 - **6. Permission grants:** as Claude Code (the default rule).
 - **7 and 8. Skill `allowed-tools` and `!cmd` expansions:** as Claude Code (pre-approved, no prompt).
 - **Sandbox credentials (2026-12-09, from wave 3A):** `mask` credentials and `network.tlsTerminate` stay fail-closed (no TLS termination, no credential injection); recorded in differences-from-cc.md §8.
+- **Ctrl+R (2026-12-09, owner report):** Claude Code 2.1.339 has a history picker instead of the inline `search prompts:` search sxh matched; COMP-06 is reopened and given to group 3E.
 - **Unverifiable Claude Code features (2026-12-09):** build from a best guess, each marked as a guess in the docs: `CLAUDE_CODE_MANAGED_SETTINGS_PATH`, `policyHelper`/`policyHelpers`, plugin dependencies, `plugin eval`, MCP 2026-07-28 with MCP-served skills and `WaitForMcpServers`, and the unread environment variables listed in differences-from-cc.md.
 - **`/plugin` Installed tab (2026-12-09):** as Claude Code 2.1.339, with MCP servers and skills, their token size and usage.
 - **MCP call limits (2026-12-09):** Claude Code's, kept.
