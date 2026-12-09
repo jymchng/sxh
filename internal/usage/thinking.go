@@ -40,9 +40,9 @@ type thinking struct {
 	off bool // no reasoning (a model that rejects disabling still thinks)
 	// forced: CLAUDE_CODE_DISABLE_THINKING, off for every model.
 	forced bool
-	// noSummary: showThinkingSummaries false, reasoning without its
-	// summary (Claude Code's display "omitted").
-	noSummary bool
+	// summaries: showThinkingSummaries true, reasoning with its summary
+	// (Claude Code's display "summarized" in an interactive session).
+	summaries bool
 	// budget is MAX_THINKING_TOKENS when above 0 (budget thinking).
 	budget int
 	// noAdaptive: CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING.
@@ -84,8 +84,8 @@ func resolveThinking(lookup netx.Lookup, switchValue string, snap *settings.Snap
 		t.off, t.forced = true, true
 	}
 	t.noAdaptive = envTrue(get(EnvDisableAdaptiveThinking))
-	if v, set := snap.Bool(settings.KeyThinkingSummaries); set && !v {
-		t.noSummary = true
+	if v, set := snap.Bool(settings.KeyThinkingSummaries); set && v {
+		t.summaries = true
 	}
 	budget, hasBudget := 0, false
 	if v := strings.TrimSpace(get(EnvMaxThinkingTokens)); v != "" {
@@ -125,10 +125,9 @@ func resolveThinking(lookup netx.Lookup, switchValue string, snap *settings.Snap
 // applyTo writes the decision into a request for model info.
 func (t thinking) applyTo(req *providers.Request, info providers.ModelInfo) {
 	req.ThinkingBudget = 0
-	// --thinking-display (session config) wins over the setting.
-	if t.noSummary && req.ThinkingDisplay == "" {
-		req.ThinkingDisplay = providers.ThinkingOmitted
-	}
+	// --thinking-display (session config) wins over the setting; the
+	// adapter decides the display (anthropic/betas.go resolveDisplay).
+	req.ThinkingSummaries = t.summaries
 	if t.noAdaptive && req.Thinking == providers.ThinkingAdaptive && adaptiveOptional(info.ID) {
 		req.Thinking = providers.ThinkingBudget
 	}

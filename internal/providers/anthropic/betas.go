@@ -1,0 +1,278 @@
+package anthropic
+
+import (
+	"net/http"
+	"strings"
+	"sync"
+
+	"github.com/sxh-io/sxh/internal/providers"
+)
+
+// The betas of a Messages request, as Claude Code 2.1.339 sends them to
+// a base URL the user configured (bundle 2.1.337: the f0 and _0 tables,
+// ffr, and the request builder next to "thinking_and_connector_text";
+// captures: docs/cc-parity/captures/prompt-caching and prompts).
+//
+// A headless main call sends, in this order:
+//
+//	claude-code-20250219, interleaved-thinking-2025-05-14,
+//	context-management-2025-06-27, mid-conversation-tool-changes-2026-07-01,
+//	inline-tools-2026-09-15, advisor-tool-2026-03-01,
+//	thinking-token-count-2026-05-13, advanced-tool-use-2025-11-20,
+//	effort-2025-11-24
+//
+// An interactive call adds thinking-display-updates-2026-08-18 (with
+// thinking.display "updates") and, on the main conversation,
+// dangerous-tool-use-2026-09-03. An interactive call without a thinking
+// display (the one-prompt helpers: title, namer, summary) sends
+// redact-thinking-2026-02-12 after interleaved-thinking. The first-party
+// API adds prompt-caching-scope, thinking-binding-controls and
+// cache-diagnosis. With CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS only
+// claude-code, interleaved-thinking and effort are left.
+//
+// Not sent: afk-mode (it goes with the auto-mode "safeguards" field of
+// Anthropic's server classifier), fallback-credit (claude.ai credits) and
+// the "metadata" and "diagnostics" body fields (account and telemetry
+// data); sxh never sends those.
+//
+// A beta the endpoint refuses (HTTP 400 naming it) is dropped for the
+// rest of the process and the request is retried once, as Claude Code
+// heals a rejected beta.
+const (
+	betaClaudeCode              = "claude-code-20250219"
+	betaInterleavedThinking     = "interleaved-thinking-2025-05-14"
+	betaRedactThinking          = "redact-thinking-2026-02-12"
+	betaMidConvToolChanges      = "mid-conversation-tool-changes-2026-07-01"
+	betaInlineTools             = "inline-tools-2026-09-15"
+	betaAdvisorTool             = "advisor-tool-2026-03-01"
+	betaThinkingTokenCount      = "thinking-token-count-2026-05-13"
+	betaEffort                  = "effort-2025-11-24"
+	betaDangerousToolUse        = "dangerous-tool-use-2026-09-03"
+	betaThinkingDisplayUpdates  = "thinking-display-updates-2026-08-18"
+	betaThinkingBindingControls = "thinking-binding-controls-2026-08-01"
+)
+
+// Environment variables of the beta set (envx aliases).
+const (
+	envDisableExperimentalBetas = "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS"
+	envDisableInterleaved       = "DISABLE_INTERLEAVED_THINKING"
+	envThinkingDisplayUpdates   = "CLAUDE_CODE_THINKING_DISPLAY_UPDATES"
+	envInlineTools              = "CLAUDE_CODE_INLINE_TOOLS"
+)
+
+// refusedBetas is the set of betas the endpoint refused.
+type refusedBetas struct {
+	mu  sync.Mutex
+	set map[string]bool
+}
+
+func (r *refusedBetas) has(name string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.set[name]
+}
+
+func (r *refusedBetas) add(name string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.set == nil {
+		r.set = map[string]bool{}
+	}
+	r.set[name] = true
+}
+
+// interleavedThinking is Claude Code's rfr for the Anthropic API: every
+// model but claude-3-*.
+func interleavedThinking(model string) bool {
+	return !strings.Contains(strings.ToLower(model), "claude-3-")
+}
+
+// envFalse reports whether name is set to a false value.
+func envFalse(lookup func(string) (string, bool), name string) bool {
+	if lookup == nil {
+		return false
+	}
+	v, ok := lookup(name)
+	if !ok {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "0", "false", "no", "off":
+		return true
+	}
+	return false
+}
+
+// wireFacts are the facts of one request its betas depend on.
+type wireFacts struct {
+	model string
+	// experimental: CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS is not set.
+	experimental bool
+	// firstParty: the first-party API with experimental betas.
+	firstParty bool
+	// scopeBeta: prompt-caching-scope was not refused.
+	scopeBeta bool
+	// interleaved: the model takes interleaved thinking and
+	// DISABLE_INTERLEAVED_THINKING is not set.
+	interleaved bool
+	// thinkingDisplayed: the body's thinking carries a display.
+	thinkingDisplayed bool
+	// updates: thinking.display is "updates".
+	updates bool
+	// contextManagement: the model takes API context management.
+	contextManagement bool
+	// midConversation: the model accepts mid-conversation changes.
+	midConversation bool
+	inlineTools     bool
+	// toolSearch: the request defers tools behind ToolSearch.
+	toolSearch bool
+	effort     bool
+}
+
+// requestBetas lists the betas of a request in Claude Code's order,
+// before the ones of the cache (cacheBetas), of structured outputs and
+// fast mode, and the caller's own (Request.Betas).
+func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
+	head = append(head, betaClaudeCode)
+	if f.interleaved {
+		head = append(head, betaInterleavedThinking)
+	}
+	if f.experimental {
+		// Claude Code lists redact-thinking for an interactive session
+		// that shows no thinking summaries, and takes it out of every
+		// request whose thinking carries a display.
+		if f.interleaved && req.Interactive && !req.ThinkingSummaries && !f.thinkingDisplayed {
+			head = append(head, betaRedactThinking)
+		}
+		if f.contextManagement {
+			head = append(head, betaContextManagement)
+		}
+		if f.firstParty && f.scopeBeta {
+			head = append(head, betaPromptCachingScope)
+		}
+		if f.midConversation {
+			head = append(head, betaMidConvToolChanges)
+			if f.inlineTools {
+				head = append(head, betaInlineTools)
+			}
+		}
+		head = append(head, betaAdvisorTool, betaThinkingTokenCount)
+		if f.toolSearch {
+			head = append(head, betaAdvancedToolUse)
+		}
+	}
+	if f.effort {
+		head = append(head, betaEffort)
+	}
+	if f.experimental {
+		if req.Interactive && !req.Subagent && len(req.Tools) > 0 {
+			tail = append(tail, betaDangerousToolUse)
+		}
+		if f.updates {
+			tail = append(tail, betaThinkingDisplayUpdates)
+		}
+	}
+	return head, tail
+}
+
+// setBetas writes the anthropic-beta header: the provider's configured
+// values first, then names in order, none twice and none of the refused
+// ones.
+func (a *Adapter) setBetas(h http.Header, names []string) {
+	seen := map[string]bool{}
+	var all []string
+	add := func(b string, own bool) {
+		if b = strings.TrimSpace(b); b == "" || seen[b] || (own && a.refused.has(b)) {
+			return
+		}
+		seen[b] = true
+		all = append(all, b)
+	}
+	for _, v := range h.Values("anthropic-beta") {
+		for _, b := range strings.Split(v, ",") {
+			add(b, false)
+		}
+	}
+	for _, b := range names {
+		add(b, true)
+	}
+	if len(all) == 0 {
+		h.Del("anthropic-beta")
+		return
+	}
+	h.Set("anthropic-beta", strings.Join(all, ","))
+}
+
+// healableBetas are the betas dropped when the endpoint refuses them.
+var healableBetas = []string{
+	betaClaudeCode, betaInterleavedThinking, betaRedactThinking,
+	betaMidConvToolChanges, betaInlineTools, betaAdvisorTool,
+	betaThinkingTokenCount, betaEffort, betaDangerousToolUse,
+	betaThinkingDisplayUpdates, betaThinkingBindingControls,
+}
+
+// refuseBetas records the betas of ours an HTTP 400 names ("Unexpected
+// value(s) `x` for the `anthropic-beta` header") and reports whether
+// there was one, so the request is retried without them.
+func (a *Adapter) refuseBetas(status int, body []byte) bool {
+	if status != http.StatusBadRequest {
+		return false
+	}
+	t := string(body)
+	found := false
+	for _, b := range healableBetas {
+		if strings.Contains(t, b) && !a.refused.has(b) {
+			a.refused.add(b)
+			found = true
+		}
+	}
+	return found
+}
+
+// refusesThinkingDisplay reports whether an HTTP 400 refuses the
+// thinking display ("thinking.display: ...").
+func refusesThinkingDisplay(status int, body []byte) bool {
+	return status == http.StatusBadRequest && strings.Contains(string(body), "thinking.display")
+}
+
+// resolveDisplay is thinking.display as Claude Code decides it (bundle
+// 2.1.337 ltl, CTo and the request builder):
+//
+//   - no display at all without experimental betas or on a model
+//     without interleaved thinking;
+//   - --thinking-display (Request.ThinkingDisplay) is the explicit
+//     display; else an interactive session sends "summarized" with
+//     showThinkingSummaries and nothing otherwise, and a headless one
+//     "omitted";
+//   - "summarized" is sent as it is, and so is the headless default
+//     "omitted";
+//   - every other case (no display, or an explicit "omitted") becomes
+//     "updates" with the thinking-display-updates beta, unless
+//     CLAUDE_CODE_THINKING_DISPLAY_UPDATES is false or the endpoint
+//     refused it.
+func (a *Adapter) resolveDisplay(req providers.Request, f wireFacts, lookup func(string) (string, bool)) (display string, updates bool) {
+	if !f.experimental || !f.interleaved || a.displayRefused.Load() {
+		return "", false
+	}
+	d, explicit := req.ThinkingDisplay, req.ThinkingDisplay != ""
+	if !explicit {
+		switch {
+		case !req.Interactive:
+			d = providers.ThinkingOmitted
+		case req.ThinkingSummaries:
+			d = "summarized"
+		}
+	}
+	switch {
+	case d == "summarized" || d == "highlights":
+		return d, false
+	case d == providers.ThinkingOmitted && !explicit:
+		return d, false
+	case d != providers.ThinkingOmitted && req.ThinkingSummaries:
+		return d, false
+	}
+	if envFalse(lookup, envThinkingDisplayUpdates) || a.refused.has(betaThinkingDisplayUpdates) {
+		return d, false
+	}
+	return "updates", true
+}

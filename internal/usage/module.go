@@ -217,6 +217,9 @@ func (m *Module) effortFor(provider string, info providers.ModelInfo, want strin
 	if want == "" || !info.SupportsEffort {
 		return ""
 	}
+	// A level the model does not take is silently downgraded (Claude
+	// Code's yzn: max and xhigh become high).
+	want = providers.DowngradeEffort(info.ID, want)
 	if pc, ok := m.cfg.Providers.Registry[provider]; ok {
 		if v, mapped := pc.EffortMap[want]; mapped {
 			return v

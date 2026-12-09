@@ -485,3 +485,32 @@ func TestWithFallbackSuccessResetsCount(t *testing.T) {
 		t.Fatal("non-consecutive overloads must not trigger the fallback")
 	}
 }
+
+// EFFORT-02: a level a model does not take is downgraded to "high"
+// (Claude Code's yzn, WGe, iMt), and the model lists only its levels.
+func TestEffortDowngradePerModel(t *testing.T) {
+	for _, c := range []struct{ model, level, want string }{
+		{"claude-opus-4-8", "max", "max"},
+		{"claude-opus-4-8", "xhigh", "xhigh"},
+		{"claude-opus-4-6", "xhigh", "high"},
+		{"claude-sonnet-4-6-20260101", "xhigh", "high"},
+		{"claude-opus-4-6", "max", "max"},
+		{"claude-opus-4-5", "max", "high"},
+		{"anthropic/claude-opus-4-5", "xhigh", "high"},
+		{"claude-haiku-4-5", "max", "high"},
+		{"claude-3-7-sonnet-latest", "max", "high"},
+		{"claude-opus-4-5", "medium", "medium"},
+		{"gpt-6-luna", "max", "max"},
+	} {
+		if got := DowngradeEffort(c.model, c.level); got != c.want {
+			t.Errorf("%s %s: %s, want %s", c.model, c.level, got, c.want)
+		}
+	}
+	levels := ModelInfo{ID: "claude-sonnet-4-6", SupportsEffort: true}.EffortLevels()
+	if strings.Join(levels, ",") != "low,medium,high,max" {
+		t.Errorf("sonnet 4.6 levels: %v", levels)
+	}
+	if EffortRank("xhigh") != 3 || EffortRank("auto") != -1 {
+		t.Errorf("EffortRank")
+	}
+}

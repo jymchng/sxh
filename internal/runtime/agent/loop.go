@@ -288,6 +288,8 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			Betas:           settings.Betas,
 			Speed:           settings.Speed,
 			ThinkingDisplay: settings.ThinkingDisplay,
+			Interactive:     !settings.Headless,
+			Subagent:        settings.ChildAgent,
 			Cache:           settings.Cache,
 		}
 		cs := &CallState{TurnInfo: info, Provider: settings.Provider, Request: &req}
