@@ -294,7 +294,8 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 		// A message wake reads its messages as its input, as Claude Code
 		// starts a turn with the message itself: no input item.
 	default:
-		if item, err = userItemFor(tr); err != nil {
+		// What the prompt's "@" mentions name is read into it (mentions.go).
+		if item, err = userItemWith(tr, a.svc.mentionAttachments(ctx, sess, tr)); err != nil {
 			return err
 		}
 	}
@@ -421,7 +422,11 @@ func takeInputImages(tr *turn.Turn) []turn.InputImage {
 //
 // A background task's <task-notification> records its source so that
 // the model input frames it as Claude Code does (agent.noticeText).
-func userItemFor(tr *turn.Turn) (*conversation.Item, error) {
+func userItemFor(tr *turn.Turn) (*conversation.Item, error) { return userItemWith(tr, nil) }
+
+// userItemWith is userItemFor with the attachments of the prompt's "@"
+// mentions.
+func userItemWith(tr *turn.Turn, att *mentionRead) (*conversation.Item, error) {
 	if isTaskNotice(tr) && agent.IsTaskNotification(tr.Input) {
 		raw, _ := json.Marshal(map[string]string{"text": tr.Input, "source": tr.Metadata[turn.MetaSource]})
 		return conversation.New(tr.SessionID, tr.ID, conversation.UserMessage, raw)
@@ -430,8 +435,14 @@ func userItemFor(tr *turn.Turn) (*conversation.Item, error) {
 		return retryUserItem(tr)
 	}
 	blocks, images := tr.InputBlocks(), takeInputImages(tr)
-	if len(blocks) > 1 || len(images) > 0 {
+	if att != nil {
+		images = append(images, att.images...)
+	}
+	if len(blocks) > 1 || len(images) > 0 || att != nil && len(att.texts) > 0 {
 		content := map[string]any{"text": tr.Input}
+		if att != nil && len(att.texts) > 0 {
+			content["attachments"] = att.texts
+		}
 		if len(blocks) > 1 {
 			content["blocks"] = blocks
 		}

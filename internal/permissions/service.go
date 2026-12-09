@@ -204,6 +204,13 @@ func (s *Service) modelDenial(ctx context.Context, req tools.CheckRequest, reaso
 	return reason
 }
 
+// Peek evaluates a request without deciding it: nobody is asked and
+// nothing is recorded. It tells what Check would start from.
+func (s *Service) Peek(ctx context.Context, req tools.CheckRequest) (Effect, error) {
+	_, v, err := s.evaluate(ctx, req)
+	return v.Effect, err
+}
+
 // CheckAmended implements tools.AmendGate: the input an approver put in
 // place of the call's input is evaluated again (deny rules, protected
 // paths, the working-directory blocks, the daemon's own state). A deny

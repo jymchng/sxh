@@ -107,6 +107,9 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			Command    *CommandRef     `json:"slash_command"`
 			// Blocks: an input of several text blocks (turn.MetaInputBlocks).
 			Blocks []string `json:"blocks"`
+			// Attachments: what the prompt's "@" mentions name, read at
+			// the turn's start; each is a text block before the prompt.
+			Attachments []string `json:"attachments"`
 			// Images: the images sent with a prompt (turn.MetaInputImages).
 			Images []struct {
 				MediaType string `json:"media_type"`
@@ -178,7 +181,11 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 				// the message before them, as in Claude Code's requests.
 				out[last].Blocks = append(out[last].Blocks, userBlocks(content.Source, content.Text, content.Blocks)...)
 			} else {
-				out = append(out, providers.Message{Role: providers.RoleUser, Blocks: userBlocks(content.Source, content.Text, content.Blocks)})
+				var pre []providers.ContentBlock
+				for _, a := range content.Attachments {
+					pre = append(pre, providers.TextBlock{Text: a})
+				}
+				out = append(out, providers.Message{Role: providers.RoleUser, Blocks: append(pre, userBlocks(content.Source, content.Text, content.Blocks)...)})
 			}
 			images()
 			closeAssistant()

@@ -206,5 +206,5 @@ func inputImageRoutes(_ *Server) []RouteSpec {
 
 func init() {
 	RegisterRoutes("input_images", inputImageRoutes)
-	RegisterFeatures(FeatureImageInput)
+	RegisterFeatures("mention_attachments", FeatureImageInput)
 }

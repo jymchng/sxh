@@ -135,6 +135,36 @@ func (e *Executor) Execute(ctx context.Context, sessionID, turnID, requestedBy, 
 	return e.ExecuteCall(ctx, Call{SessionID: sessionID, TurnID: turnID, RequestedBy: requestedBy, Name: name, Input: input})
 }
 
+// Allowed asks the gate about a call without running it: the tool's
+// resource, path scope and effects are those of a real call. With a gate
+// that never prompts (permissions.Service.Peek) it tells whether the
+// call would go through unasked.
+func (e *Executor) Allowed(ctx context.Context, c Call) bool {
+	name, input := e.reg.Resolve(c.Name, c.Input)
+	tool, err := e.reg.Get(name)
+	if err != nil {
+		return false
+	}
+	if e.gate == nil {
+		return true
+	}
+	def := tool.Definition()
+	var scope Scope
+	if ps, ok := tool.(PathScoper); ok {
+		scope = ps.PathScope(WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, Tool: name}), input)
+	}
+	effects := def.Effects
+	if ce, ok := tool.(CallEffecter); ok {
+		effects = ce.CallEffects(input)
+	}
+	ok, _, err := e.gate.Check(ctx, CheckRequest{
+		SessionID: c.SessionID, TurnID: c.TurnID, Tool: name, Operation: "execute",
+		Resource: ResourceOf(def, input), RequestedBy: c.RequestedBy, Input: input,
+		Summary: Summarize(tool, input), Effects: effects, WorkingDirs: scope.WorkingDirs, Path: scope.Path,
+	})
+	return ok && err == nil
+}
+
 // ExecuteCall authorises (when gated) and runs a tool, normalising every
 // failure into a Result with IsError set. The returned error is reserved
 // for infrastructure failures that must abort the turn (e.g. unknown tool
