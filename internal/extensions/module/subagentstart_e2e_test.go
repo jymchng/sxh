@@ -105,3 +105,33 @@ func TestSubagentStartOnEveryStart(t *testing.T) {
 		t.Fatalf("SubagentStop of the side question: %s", last)
 	}
 }
+
+// A side question (/btw) ends after its one answer, as in Claude Code,
+// where it is a single-turn agent with every tool refused: a SubagentStop
+// hook that blocks or adds context changes nothing, and no second model
+// request is made.
+func TestSideQuestionIgnoresSubagentStopAnswer(t *testing.T) {
+	t.Parallel()
+	stopLog := filepath.Join(t.TempDir(), "stop.jsonl")
+	stopCmd := `cat >> '` + stopLog + `'; echo; printf '%s' '{"decision":"block","reason":"keep going","hookSpecificOutput":{"hookEventName":"SubagentStop","additionalContext":"more please"}}'`
+	e := fullEnv(t, nil, func(c *config.Config) {
+		c.Hooks.SubagentStop = hookList(config.HookSpec{Command: stopCmd})
+	})
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "side", Match: "side-q-77", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"the side answer"}}}},
+	}})
+	var side struct {
+		Answer string `json:"answer"`
+	}
+	if err := e.c.Do(context.Background(), "session.side_query", map[string]any{"session_id": sid, "question": "side-q-77", "query_id": "q-side-2"}, &side); err != nil || side.Answer != "the side answer" {
+		t.Fatalf("side query: %v %+v", err, side)
+	}
+	waitFor(t, "SubagentStop of the side question", func() bool {
+		raw, _ := os.ReadFile(stopLog)
+		return strings.Contains(string(raw), `"agent_id":"q-side-2"`)
+	})
+	if n := len(e.d.Fake().RequestsFor("side")); n != 1 {
+		t.Fatalf("model requests for the side question = %d, want 1", n)
+	}
+}

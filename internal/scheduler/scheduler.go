@@ -517,6 +517,64 @@ func (s *Service) Delete(ctx context.Context, id string) (*Schedule, error) {
 	return sch, nil
 }
 
+// Move hands a live schedule to another session, keeping everything
+// else: its id (so a job of the cron tools keeps its jitter), timing,
+// prompt, author, run count, expiry and pause. Claude Code's loops are
+// process state and survive /clear; the TUI moves them to the session
+// /clear starts. Durable schedule.deleted in the old session (with
+// moved_to) and schedule.created in the new one.
+func (s *Service) Move(ctx context.Context, id, toSessionID string) (*Schedule, error) {
+	if toSessionID == "" {
+		return nil, fmt.Errorf("%w: session_id is required", ErrInvalid)
+	}
+	s.tickMu.Lock() // no run starts between the delete and the insert
+	defer s.tickMu.Unlock()
+	sch, err := s.deps.Store.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if sch.SessionID == toSessionID {
+		return sch, nil
+	}
+	if sch.Ended() {
+		return nil, fmt.Errorf("%w: schedule %s has ended (%s)", ErrConflict, sch.ID, sch.EndReason)
+	}
+	existing, err := s.deps.Store.List(ctx, toSessionID)
+	if err != nil {
+		return nil, err
+	}
+	live := 0
+	for _, e := range existing {
+		if !e.Ended() {
+			live++
+		}
+	}
+	if live >= s.cfg.MaxPerSession {
+		return nil, fmt.Errorf("%w: %d schedules exist in this session", ErrLimit, live)
+	}
+	from := sch.SessionID
+	if err := s.deps.Store.Delete(ctx, sch, Event{Type: EventDeleted, Payload: map[string]any{
+		"schedule_id": sch.ID, "session_id": from, "moved_to": toSessionID,
+	}}); err != nil {
+		return nil, err
+	}
+	moved := *sch
+	moved.SessionID, moved.Version, moved.UpdatedAt = toSessionID, 1, s.now()
+	if err := s.deps.Store.Insert(ctx, &moved, Event{Type: EventCreated, Payload: map[string]any{
+		"schedule_id": moved.ID, "session_id": moved.SessionID, "schedule": &moved, "moved_from": from,
+	}}); err != nil {
+		// Put it back where it was.
+		sch.Version = 1
+		if rerr := s.deps.Store.Insert(ctx, sch, Event{Type: EventCreated, Payload: map[string]any{
+			"schedule_id": sch.ID, "session_id": from, "schedule": sch,
+		}}); rerr != nil {
+			s.log.Warn("scheduler: a schedule lost in a move", "schedule", sch.ID, "err", rerr)
+		}
+		return nil, err
+	}
+	return &moved, nil
+}
+
 // CancelWakeups ends every pending wake-up the agent set for itself in
 // the session (reason cancelled, detail DetailInterrupt; durable
 // schedule.ended) and returns them. Claude Code 2.1.337 does this when

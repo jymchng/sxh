@@ -239,7 +239,7 @@ func (m *Model) newSessionReq(o newSessionOpts) tea.Cmd {
 			}
 		}
 		if carry {
-			carryLoops(ctx, link, old, info.ID)
+			carryLoops(ctx, link, old, info.ID, caps.Gate(daemonlink.GateScheduleMove))
 		}
 		_ = link.Detach(ctx, old)
 		return newSessionMsg{snap: snap, prompt: prompt, opts: o}

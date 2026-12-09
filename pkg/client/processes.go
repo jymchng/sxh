@@ -310,6 +310,17 @@ func (c *Client) ScheduleDelete(ctx context.Context, scheduleID string) (*Schedu
 	return &out.Schedule, nil
 }
 
+// ScheduleMove hands a live schedule to session sessionID, keeping its
+// id, timing and jitter (feature schedule_move; controller of both
+// sessions).
+func (c *Client) ScheduleMove(ctx context.Context, scheduleID, sessionID string) (*Schedule, error) {
+	var out Schedule
+	if err := c.Do(ctx, "schedule.move", map[string]any{"schedule_id": scheduleID, "session_id": sessionID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ScheduleWakeupsCancel cancels the session's pending wake-ups (the
 // wake-ups its agent set with ScheduleWakeup), as the user's interrupt
 // of an idle session does (controller). It returns the wake-ups that

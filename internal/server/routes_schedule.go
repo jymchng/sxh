@@ -16,7 +16,7 @@ import (
 // Schedules and wake-ups (docs/protocol/schedules.md).
 func init() {
 	RegisterRoutes("schedule", scheduleRoutes)
-	RegisterFeatures("schedules", "ScheduleWakeup", "cron_tools", "cron_jitter", "cron_disable", FeatureWakeupInterrupt)
+	RegisterFeatures("schedules", "ScheduleWakeup", "cron_tools", "cron_jitter", "cron_disable", FeatureWakeupInterrupt, FeatureScheduleMove)
 }
 
 // FeatureWakeupInterrupt advertises the wake-up rules of Claude Code
@@ -25,6 +25,11 @@ func init() {
 // cancelled; ephemeral schedule.wakeups_cancelled), and
 // schedule.wakeups.cancel does the same for an idle session.
 const FeatureWakeupInterrupt = "wakeup_interrupt"
+
+// FeatureScheduleMove advertises schedule.move: a live schedule moves to
+// another session with its id, so a job of the cron tools (a /loop)
+// keeps its jitter across /clear, as Claude Code's loops do.
+const FeatureScheduleMove = "schedule_move"
 
 func schedSvc(s *Server) (*scheduler.Service, *jsonrpc.Error) {
 	svc := application.SchedulerOf(s.App())
@@ -187,6 +192,46 @@ func scheduleRoutes(s *Server) []RouteSpec {
 				return nil, e1Err(err)
 			}
 			return map[string]any{"deleted": true, "schedule": dto.FromSchedule(sch)}, nil
+		}},
+		// schedule.move: controller of the target session (session_id)
+		// and of the schedule's own session.
+		{Method: methods.ScheduleMove, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				ScheduleID string `json:"schedule_id"`
+				SessionID  string `json:"session_id"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			if p.ScheduleID == "" {
+				return nil, jsonrpc.InvalidParams("schedule_id is required")
+			}
+			svc, rerr := schedSvc(s)
+			if rerr != nil {
+				return nil, rerr
+			}
+			cur, err := svc.Get(ctx, p.ScheduleID)
+			if err != nil {
+				return nil, e1Err(err)
+			}
+			caller, _ := application.CallerFrom(ctx)
+			if att, err := app.AttachmentFor(ctx, cur.SessionID, caller.ClientID); err != nil {
+				return nil, jsonrpc.Unauthorized("client is not attached to session " + cur.SessionID)
+			} else if att.Role.Level() < ctl.Level() {
+				return nil, jsonrpc.Denied(string(ctl) + " role required on session " + cur.SessionID)
+			}
+			sess, err := app.SessionGet(ctx, p.SessionID)
+			if err != nil {
+				return nil, appErr(err)
+			}
+			if sess.Status.Terminal() {
+				return nil, jsonrpc.Conflict("session " + sess.ID + " is " + sess.Status.String())
+			}
+			sch, err := svc.Move(ctx, p.ScheduleID, sess.ID)
+			if err != nil {
+				return nil, e1Err(err)
+			}
+			return dto.FromSchedule(sch), nil
 		}},
 	}
 }
