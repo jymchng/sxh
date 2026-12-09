@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -460,5 +461,47 @@ func TestPastedContentNoteWithReplacedPrompt(t *testing.T) {
 	}
 	if n := strings.Count(all, ccprompt.PastedContentNote); n != 1 {
 		t.Fatalf("the note appears %d times:\n%s", n, all)
+	}
+}
+
+// HEAD-11: a custom system prompt (--system-prompt) also drops the git
+// status snapshot of the conversation's start, as Claude Code does; the
+// default prompt keeps it.
+func TestSystemPromptReplaceDropsGitStatus(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	ws := filepath.Join(d.Dir, "ws")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "first"}} {
+		if out, err := exec.Command("git", append([]string{"-C", ws}, args...)...).CombinedOutput(); err != nil {
+			t.Skipf("git %v: %v: %s", args, err, out)
+		}
+	}
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: "hello", Steps: []fakeStep{{Text: []string{"hi"}}}}}})
+	sent := func(replace bool) string {
+		t.Helper()
+		sid := newSession(t, c, ws, "controller")
+		if replace {
+			if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "system_prompt": "You are a pirate.", "system_prompt_replace": "true"}, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tr, err := c.TurnSubmitWith(ctx, sid, "hello", client.SubmitOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitTurn(t, d, sid, tr.ID, "COMPLETED")
+		reqs := d.Fake().Requests()
+		b, _ := json.Marshal(reqs[len(reqs)-1])
+		return string(b)
+	}
+	if got := sent(false); !strings.Contains(got, "This is the git status at the start of the conversation") {
+		t.Fatalf("the default prompt has no git status:\n%s", got[max(0, len(got)-2500):])
+	}
+	if got := sent(true); strings.Contains(got, "This is the git status at the start of the conversation") {
+		t.Fatalf("a replaced system prompt still carries the git status:\n%.2000s", got)
 	}
 }
