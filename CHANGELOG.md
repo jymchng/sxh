@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.65 — 2026-12-09 — Anthropic: system notices after a failed turn
+## Unreleased
 
 ### Changed
 - **The transcript files under `~/.sxh/projects` carry Claude Code
@@ -40,13 +40,6 @@
   idle notification waits `messageIdleNotifThresholdMs` (default 60000).
 
 ### Fixed
-- Anthropic: a mid-conversation system message is sent only where the
-  API accepts one (right before an assistant message or at the end).
-  After a turn that failed before the model answered, a notice such as
-  the `/model` one sat between two prompts, and every later request was
-  refused with "role 'system' must precede an 'assistant' message or end
-  the array". Such a notice now travels as a system reminder in a user
-  message (owner report).
 - **A transcript file removed while the daemon was writing to it** (by
   the user or the retention sweep) could come back holding only the
   rows of that last write, the conversation lost for good. The write
@@ -60,6 +53,17 @@
 - **A prompt sent by another client of the session is marked**
   `› from <client>` in the TUI. The `user_message` of a `turn.submit`
   carries `client`, the sender's client id (feature `prompt_client`).
+
+## v0.1.65 — 2026-12-09 — Anthropic: system notices after a failed turn
+
+### Fixed
+- Anthropic: a mid-conversation system message is sent only where the
+  API accepts one (right before an assistant message or at the end).
+  After a turn that failed before the model answered, a notice such as
+  the `/model` one sat between two prompts, and every later request was
+  refused with "role 'system' must precede an 'assistant' message or end
+  the array". Such a notice now travels as a system reminder in a user
+  message (owner report).
 
 ## v0.1.64 — 2026-12-09 — agents, background and sandbox leftovers (wave 3F)
 
