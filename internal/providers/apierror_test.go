@@ -378,3 +378,23 @@ func withModel(pe *Error, model string) *Error {
 func transportErr(endpoint string, err error) error {
 	return &url.Error{Op: "Post", URL: endpoint, Err: err}
 }
+
+// The 404 row names a model the catalog knows by its display name, as
+// Claude Code's Jne does, and any other model by its id.
+func TestModelNotFoundDisplayName(t *testing.T) {
+	err := withModel(refusal(t, anthropicURL, 404, anthropicBody("not_found_error", "model: claude-opus-4-7"), nil), "claude-opus-4-7")
+	display := func(provider, model string) string {
+		if model == "claude-opus-4-7" {
+			return "Opus 4.7"
+		}
+		return ""
+	}
+	m, ok := DescribeAPIErrorFor(err, display)
+	if !ok || m.Text != "There's an issue with the selected model (Opus 4.7). It may not exist or you may not have access to it. Run /model to pick a different model." {
+		t.Fatalf("known model: %q", m.Text)
+	}
+	m, _ = DescribeAPIErrorFor(err, func(string, string) string { return "" })
+	if !strings.Contains(m.Text, "(claude-opus-4-7)") {
+		t.Fatalf("unknown model: %q", m.Text)
+	}
+}

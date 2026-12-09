@@ -126,6 +126,17 @@ type APIErrorMessage struct {
 // message. ok is false when err is not a provider failure (a hook, the
 // iteration limit, storage).
 func DescribeAPIError(err error) (m APIErrorMessage, ok bool) {
+	return DescribeAPIErrorFor(err, nil)
+}
+
+// ModelDisplayFunc names a model for the user (the catalog's display
+// name) or returns "" when it knows none.
+type ModelDisplayFunc func(provider, model string) string
+
+// DescribeAPIErrorFor is DescribeAPIError with the model catalog's
+// display names: the 404 row names a known model by its display name,
+// as Claude Code's Jne does, and any other model by its id.
+func DescribeAPIErrorFor(err error, display ModelDisplayFunc) (m APIErrorMessage, ok bool) {
 	pe, isPE := AsError(err)
 	if !isPE {
 		return APIErrorMessage{}, false
@@ -133,7 +144,7 @@ func DescribeAPIError(err error) (m APIErrorMessage, ok bool) {
 	if pe.Kind == ErrCancelled {
 		return APIErrorMessage{}, false
 	}
-	m = describe(pe, err)
+	m = describe(pe, err, display)
 	m.RequestID = pe.RequestID
 	if !pe.Stream {
 		m.Status = pe.StatusCode
@@ -141,7 +152,7 @@ func DescribeAPIError(err error) (m APIErrorMessage, ok bool) {
 	return m, true
 }
 
-func describe(pe *Error, chain error) APIErrorMessage {
+func describe(pe *Error, chain error, display ModelDisplayFunc) APIErrorMessage {
 	status := pe.StatusCode
 	if pe.Stream {
 		status = 0 // an error event of the stream carries no HTTP status
@@ -178,7 +189,7 @@ func describe(pe *Error, chain error) APIErrorMessage {
 		// for an external key names the fix.
 		return APIErrorMessage{Text: "Fix external API key · " + APIErrorPrefix + ": " + httpDetail(pe, status, raw), Error: "authentication_failed"}
 	case status == http.StatusNotFound:
-		return APIErrorMessage{Text: fmt.Sprintf("There's an issue with the selected model (%s). It may not exist or you may not have access to it. Run /model to pick a different model.", modelName(pe.Model)),
+		return APIErrorMessage{Text: fmt.Sprintf("There's an issue with the selected model (%s). It may not exist or you may not have access to it. Run /model to pick a different model.", modelName(pe.Provider, pe.Model, display)),
 			Error: "model_not_found"}
 	case isRepeated529(chain):
 		return APIErrorMessage{Text: APIErrorPrefix + ": " + TextRepeated529 + ". The API is at capacity — this is usually temporary. Try again in a moment." + statusHint(pe),
@@ -625,9 +636,14 @@ func isRepeated529(err error) bool {
 }
 
 // modelName is the model a 404 names.
-func modelName(model string) string {
+func modelName(provider, model string, display ModelDisplayFunc) string {
 	if model == "" {
 		return "the configured model"
+	}
+	if display != nil {
+		if d := display(provider, model); d != "" {
+			return d
+		}
 	}
 	return model
 }
