@@ -150,6 +150,12 @@ func (s *Service) dropDeferral(sessionID string) {
 		}
 		delete(s.deferrals, sessionID)
 	}
+	if st := s.streaks[sessionID]; st != nil {
+		if st.stop != nil {
+			st.stop()
+		}
+		delete(s.streaks, sessionID)
+	}
 }
 
 // deferredOf returns the session goal's deferral state; nil when its
