@@ -249,6 +249,13 @@ func (c *comparer) walk(path string, a, b any) {
 			}
 			return
 		}
+		if sa, sb := strs(x), strs(y); sa != nil && sb != nil {
+			// Lists of names (tools, skills, commands): as sets.
+			if strings.Join(sa, "\n") != strings.Join(sb, "\n") {
+				c.add(path, strings.Join(sa, ","), strings.Join(sb, ","), setDetail(sa, sb))
+			}
+			return
+		}
 		if len(x) != len(y) {
 			c.add(path+"(len)", fmt.Sprint(len(x)), fmt.Sprint(len(y)), lenDetail(x, y))
 		}
@@ -274,6 +281,22 @@ func (c *comparer) walk(path string, a, b any) {
 	if jsonValue(a) != jsonValue(b) {
 		c.add(path, short(a), short(b), "")
 	}
+}
+
+// strs returns the elements when all are strings, else nil.
+func strs(l []any) []string {
+	if len(l) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(l))
+	for _, e := range l {
+		s, ok := e.(string)
+		if !ok {
+			return nil
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 // names returns the "name" of every element when all elements are
@@ -372,12 +395,26 @@ func lineDetail(a, b string) string {
 				out = append(out, fmt.Sprintf("… %d more", len(ls)-6))
 				break
 			}
-			if len(l) > 140 {
-				l = l[:140] + "…"
+			if len(l) > 260 {
+				l = l[:260] + "…"
 			}
 			out = append(out, fmt.Sprintf("%q", l))
 		}
 		return strings.Join(out, " | ")
+	}
+	if len(onlyA) == 1 && len(onlyB) == 1 {
+		x, y := onlyA[0], onlyB[0]
+		i := 0
+		for i < len(x) && i < len(y) && x[i] == y[i] {
+			i++
+		}
+		if i > 60 {
+			i -= 40
+			for i > 0 && (x[i]&0xC0) == 0x80 {
+				i--
+			}
+			onlyA[0], onlyB[0] = "…"+x[i:], "…"+y[i:]
+		}
 	}
 	return fmt.Sprintf("%d line(s) only in Claude Code: %s\n%d line(s) only in sxh: %s", len(onlyA), clip(onlyA), len(onlyB), clip(onlyB))
 }

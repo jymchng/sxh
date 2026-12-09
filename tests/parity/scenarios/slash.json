@@ -6,23 +6,7 @@
     "text"
   ],
   "script": {
-    "rules": [
-      {
-        "name": "init",
-        "match": {
-          "prompt": "CLAUDE.md",
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "text",
-              "text": "Init done."
-            }
-          ]
-        }
-      }
-    ]
+    "rules": []
   },
   "variants": [
     {

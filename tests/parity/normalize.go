@@ -139,12 +139,14 @@ func (n *normalizer) headers(h map[string]string) map[string]string {
 			continue
 		}
 		if k == "anthropic-beta" {
+			// Kept verbatim (the dates are part of the names), sorted.
 			parts := strings.Split(v, ",")
 			for i := range parts {
 				parts[i] = strings.TrimSpace(parts[i])
 			}
 			sort.Strings(parts)
-			v = strings.Join(parts, ",")
+			out[k] = strings.Join(parts, ",")
+			continue
 		}
 		out[k] = n.text(v)
 	}
@@ -196,7 +198,7 @@ func (n *normalizer) request(rec stub.Record, counts map[string]int) ReqShape {
 	if len(rec.Body) > 0 {
 		var v any
 		if json.Unmarshal(rec.Body, &v) == nil {
-			rs.Body = n.value(v)
+			rs.Body = splitBilling(n.value(v))
 		}
 	}
 	return rs
@@ -253,4 +255,31 @@ func normalizeScreen(s string) string {
 	}
 	s = trailing.ReplaceAllString(s+"\n", "\n")
 	return strings.TrimRight(s, "\n")
+}
+
+// billingPrefix starts the text block Claude Code puts first in its
+// system prompt (its version and entry point, for Anthropic's billing).
+const billingPrefix = "x-anthropic-billing-header:"
+
+// splitBilling moves that block out of the system blocks into the field
+// "<billing-header>", so the other blocks are compared with their
+// counterparts.
+func splitBilling(body any) any {
+	m, ok := body.(map[string]any)
+	if !ok {
+		return body
+	}
+	sys, ok := m["system"].([]any)
+	if !ok || len(sys) == 0 {
+		return body
+	}
+	first, ok := sys[0].(map[string]any)
+	if !ok {
+		return body
+	}
+	if t, _ := first["text"].(string); strings.HasPrefix(t, billingPrefix) {
+		m["<billing-header>"] = first
+		m["system"] = sys[1:]
+	}
+	return m
 }
