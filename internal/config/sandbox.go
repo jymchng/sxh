@@ -155,8 +155,17 @@ type SandboxTLSTerminate struct {
 // OwnProxy reports whether one of the user's own proxies is set.
 func (n SandboxNetwork) OwnProxy() bool { return n.HTTPProxyPort > 0 || n.SocksProxyPort > 0 }
 
-// HasNetwork reports whether sandboxed commands reach anything.
-func (n SandboxNetwork) HasNetwork() bool { return len(n.AllowedDomains) > 0 || n.OwnProxy() }
+// HasNetwork reports whether sandboxed commands reach anything: an
+// allowed domain, the user's own proxy, or a host the user is asked
+// about (Asks).
+func (n SandboxNetwork) HasNetwork() bool {
+	return len(n.AllowedDomains) > 0 || n.OwnProxy() || n.Asks()
+}
+
+// Asks reports whether a host off the allow list is put to the user (or
+// to the session's permission mode), as Claude Code's sandbox proxy
+// does. With strictAllowlist such a host is refused outright.
+func (n SandboxNetwork) Asks() bool { return !n.StrictAllowlist }
 
 // SandboxFilesystem configures what sandboxed commands may write besides
 // the session's roots and their private temporary directory.

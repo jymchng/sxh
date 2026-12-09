@@ -126,6 +126,12 @@ type Spec struct {
 	NestedUserns bool
 	// UnsetEnv are environment variables removed for the command.
 	UnsetEnv []string
+	// ObserveSocket, when set, is the Unix socket the monitor of refused
+	// file writes reports to (Linux), and ObserveTag names this command
+	// there. Each connection sends {"tag"} and then one
+	// {"syscall","pid","path"} line per refused write.
+	ObserveSocket string
+	ObserveTag    string
 }
 
 // Wrapped is a confined command: run Argv instead of Spec.Argv.

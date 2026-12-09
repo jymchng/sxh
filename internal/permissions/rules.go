@@ -253,8 +253,10 @@ type Query struct {
 	// not derived from Tool ("demo — Echo Text" for an MCP tool with a
 	// title).
 	ToolLabel string
-	// BypassStarted: the session started in bypassPermissions, or has
-	// been in it: plan mode does not ask either, as in Claude Code.
+	// BypassStarted: PlanWithoutPrompts of the session (it started with
+	// bypassPermissions available or has been in it, and the model did
+	// not enter plan mode): plan mode does not ask either, as in Claude
+	// Code.
 	BypassStarted bool
 	// NoLocalRules: the project's local settings file is not loaded for
 	// the session: no answer that saves a rule there is offered.
@@ -832,8 +834,46 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 }
 
 // ConfigBypassStarted is the session config key ("true") of a session
-// that started in bypassPermissions or has been in it.
+// in which bypassPermissions is available as Claude Code means it: one
+// launched with --dangerously-skip-permissions,
+// --allow-dangerously-skip-permissions or --permission-mode
+// bypassPermissions, or that has been in the mode (in Claude Code a
+// session is only ever in the mode when its launch made it available).
 const ConfigBypassStarted = "permission_bypass_started"
+
+// ConfigPlanEnteredBy is the session config key of who put the session
+// in plan mode, kept only for "model" (the EnterPlanMode tool): Claude
+// Code 2.1.337 then does not treat bypassPermissions as available
+// (`qDt`: planEnteredBy!==void 0 && plan && available -> available
+// false), so plan mode asks and denies as usual. Any other change of
+// the mode clears it.
+const ConfigPlanEnteredBy = "plan_entered_by"
+
+// PlanWithoutPrompts reports whether plan mode runs without prompts in a
+// session with this configuration (Claude Code's `oR` after `qDt`).
+func PlanWithoutPrompts(config map[string]string) bool {
+	return config[ConfigBypassStarted] == "true" && config[ConfigPlanEnteredBy] == ""
+}
+
+// ModeSideEffects applies what a change of the permission mode to mode
+// by `by` does to the other keys of config, and records the changed
+// keys in changed.
+func ModeSideEffects(config map[string]string, mode Mode, by string, changed map[string]any) {
+	if mode == ModeBypass && config[ConfigBypassStarted] != "true" {
+		config[ConfigBypassStarted] = "true"
+		changed[ConfigBypassStarted] = "true"
+	}
+	switch {
+	case mode == ModePlan && by == "model":
+		if config[ConfigPlanEnteredBy] != "model" {
+			config[ConfigPlanEnteredBy] = "model"
+			changed[ConfigPlanEnteredBy] = "model"
+		}
+	case config[ConfigPlanEnteredBy] != "":
+		delete(config, ConfigPlanEnteredBy)
+		changed[ConfigPlanEnteredBy] = ""
+	}
+}
 
 const planBypassReason = "plan mode in a session started with bypass permissions"
 
@@ -887,6 +927,8 @@ func TitleFor(q Query) string {
 	switch {
 	case q.Tool == EnterPlanModeTool:
 		return "Enter plan mode"
+	case q.Tool == SandboxNetworkTool:
+		return SandboxNetworkTitle
 	case isShellTool(q.Effects):
 		return "Bash command"
 	case q.Tool == "Write":

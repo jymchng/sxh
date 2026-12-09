@@ -110,10 +110,10 @@ const (
 	wtEnterIsolated        = "EnterWorktree cannot create a worktree from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory. "
 	wtEnterIsolatedManaged = "To switch this agent into an existing worktree managed by Claude Code (under .claude/worktrees/ of this repository), call EnterWorktree with `path`. To work in any other directory, spawn an Agent with `cwd` set to it."
 	wtEnterIsolatedOther   = "To work in a different directory (including a worktree), spawn an Agent with `cwd` set to it."
-	wtExitIsolated  = "ExitWorktree cannot be called from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory. This agent is already isolated; use Bash with `cd` for directory changes within it."
-	wtLeaveHint     = "Use ExitWorktree to leave mid-session."
-	wtNoop          = "No-op: there is no active EnterWorktree session to exit. This tool only operates on worktrees created by EnterWorktree in the current session — it will not touch worktrees created manually or in a previous session. No filesystem changes were made."
-	wtConfirm       = `Confirm with the user, then re-invoke with discard_changes: true — or use action: "keep" to preserve the worktree.`
+	wtExitIsolated         = "ExitWorktree cannot be called from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory. This agent is already isolated; use Bash with `cd` for directory changes within it."
+	wtLeaveHint            = "Use ExitWorktree to leave mid-session."
+	wtNoop                 = "No-op: there is no active EnterWorktree session to exit. This tool only operates on worktrees created by EnterWorktree in the current session — it will not touch worktrees created manually or in a previous session. No filesystem changes were made."
+	wtConfirm              = `Confirm with the user, then re-invoke with discard_changes: true — or use action: "keep" to preserve the worktree.`
 	// wtTaskWait follows Claude Code's refusal for a task still running
 	// in the worktree (TOOL-72).
 	wtTaskWait = `Wait for the task to finish, or ask the user before stopping it, then call this tool again — or use action: "keep" to preserve the worktree.`
