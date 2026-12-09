@@ -98,6 +98,64 @@
 - **`sxh agents --json`** reports `waitingFor: "sandbox request"` while
   the sandbox asks about a host.
 
+## v0.1.62 — 2026-12-09 — skills, plugins and MCP as Claude Code's (wave 3B)
+
+### Added
+- **Plugin marketplaces, as in Claude Code 2.1.339.** `sxh plugin
+  marketplace add|list|remove|update`, `sxh plugin install|uninstall|
+  enable|disable|update|list|details|prune|init|tag`, with Claude Code's
+  files (`known_marketplaces.json`, `installed_plugins.json`, the plugin
+  cache) and texts. `/plugin` has the Discover, Installed, Marketplaces
+  and Errors tabs; installing closes the dialog with `✓ Installed <name>.
+  Plugin is now active.`. sxh fetches a marketplace only from the git
+  repository, URL or folder you add; nothing comes from Anthropic, so the
+  Built-in tab and the Anthropic directory are not offered.
+- **MCP URL-mode elicitation, roots and resource tools.** A server may
+  ask you to open a URL; `roots/list` answers with the working folder;
+  the model has `ListMcpResourcesTool`, `ReadMcpResourceTool` and
+  `ReadMcpResourceDirTool`. A tool marked
+  `anthropic/requiresUserInteraction` asks in every permission mode.
+- **Skills**: named arguments (`arguments:`), the `\$` escape, the
+  `${CLAUDE_*}` variables, `Skill(name)` rule forms, the managed skills
+  folder, nested and `--add-dir` skill folders, reserved names. `/skills`
+  shows `never used` or `2× today` per skill. A `N skills available` line
+  appears when a skill is added while the session runs.
+- `/skill-doctor` answers Claude Code's `/skill-doctor isn't available
+  while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.`
+- `plugin.json` `experimental` block; `strictPluginOnlyCustomization`
+  also locks skills, agents and hooks.
+
+### Changed
+- **MCP tool calls follow Claude Code's limits.** The call timeout is
+  100,000,000 ms (was 120 s); a call is aborted when its server stays
+  silent for the idle limit (5 minutes remote, 30 minutes stdio;
+  `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` or a server's `timeout`); a remote
+  request must start its response within 60 s. sxh speaks MCP
+  `2025-11-25`. Calls of read-only tools in one response run in
+  parallel. A 403 from a server with an OAuth grant asks for a sign-in.
+  Error results carry Claude Code's texts (`Connection closed`, the
+  server's own message).
+- **A plugin's MCP server with the command line or URL of another
+  configured server is left out**, as in Claude Code.
+- **Shell expansions of a skill never ask for permission**: they run
+  unless a deny rule matches, with Claude Code's two error texts and its
+  2-minute limit. A skill's `model`, `allowed-tools` and
+  `disallowed-tools` hold for its turn.
+- An MCP tool without a title is named with a capital in its permission
+  prompt (`probe — Slowrw Tool: (MCP)`), as in Claude Code.
+- A call to a tool that does not exist answers `Error: No such tool
+  available: <name>`, and such an MCP call is shown outside its group.
+- `sxh mcp list` shows `✘ Blocked by enterprise managed policy` for a
+  server the managed policy refuses.
+- The `/plugin` tab row is `Discover   Installed   Marketplaces   Errors`.
+- Session transcripts under `~/.sxh/projects` hold Claude Code's rows for
+  a skill's turn (command tags, a hidden companion row with the
+  instructions, `attributionSkill` on the answers).
+
+### Fixed (release workflow)
+- The release downloads only the binary artifacts; the ci jobs that now
+  run in the same workflow upload test artifacts of their own.
+
 ## v0.1.61 — 2026-12-09 — CI is the release gate; four bugs it found fixed
 
 ### Fixed

@@ -42,7 +42,11 @@ const (
 	EventSkillLoaded = "skill.loaded"
 )
 
-func init() { event.RegisterEphemeral(EventHookProgress) }
+func init() {
+	event.RegisterEphemeral(EventHookProgress)
+	event.RegisterEphemeral(EventSkillsAnnounced)
+	event.RegisterEphemeral(EventElicitationComplete)
+}
 
 // maxEventCommand bounds the command text copied into events.
 const maxEventCommand = 512
@@ -193,7 +197,7 @@ func (m *Module) loopHooks() *agent.Hooks {
 			}},
 		},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.preToolUse},
-		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.skillEffortHook},
+		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.skillEffortHook, m.skillModelHook},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.skillPaths, m.postToolUse, m.permissionDenied},
 		AfterToolBatch:  []func(context.Context, agent.TurnInfo, []agent.ToolBatchCall) agent.ToolBatchOutcome{m.postToolBatch},
 		OnTurnEnd:       []func(context.Context, agent.TurnEnd){m.onTurnEnd},
@@ -206,8 +210,19 @@ func (m *Module) skillNotice(ctx context.Context, info agent.TurnInfo, announced
 	if err != nil || text == announced {
 		return "", announced, err
 	}
+	if announced != "" && text != "" {
+		// The listing changed during the session: Claude Code shows
+		// "⎿  N skills available" under the user row.
+		n := strings.Count(text, "\n- ")
+		m.app.Events().Ephemeral(ctx, info.SessionID, EventSkillsAnnounced, map[string]any{"count": n, "turn_id": info.TurnID})
+	}
 	return text, text, nil
 }
+
+// EventSkillsAnnounced tells a session's clients that the skill listing
+// the model reads changed during the session {count, turn_id}
+// (ephemeral).
+const EventSkillsAnnounced = "skills.announced"
 
 // skillContext lists the session's skills (the skills notice), sized
 // as Claude Code 2.1.337 sizes its listing: each description capped at
@@ -339,6 +354,7 @@ func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, resu
 // the continued turn (stophook.go).
 func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 	m.clearTurnEffort(end.TurnID)
+	m.clearTurnSkill(end.TurnID)
 	snap := m.sessionView(ctx, end.SessionID)
 	if snap == nil || snap.off {
 		return

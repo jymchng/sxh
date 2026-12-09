@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/url"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -49,8 +50,13 @@ type ElicitationPayload struct {
 	// primitive properties (string, number, integer, boolean, string
 	// enums, arrays of string enums).
 	RequestedSchema json.RawMessage `json:"requested_schema"`
-	// Mode is "form" (the only mode sxh implements).
+	// Mode is "form", or "url": the server asks the user to open URL
+	// in a browser (MCP 2025-11-25); the form is then empty and the
+	// answer is accept (the user agrees to open it), or decline.
 	Mode string `json:"mode,omitempty"`
+	// URL and ElicitationID belong to the url mode.
+	URL           string `json:"url,omitempty"`
+	ElicitationID string `json:"elicitation_id,omitempty"`
 	// Tool is the MCP tool whose call the request belongs to (display).
 	Tool string `json:"tool,omitempty"`
 }
@@ -179,8 +185,19 @@ func (p ElicitationPayload) Validate() error {
 	if strings.TrimSpace(p.Message) == "" || len(p.Message) > maxElicitMessage {
 		return fmt.Errorf("%w: elicitation message is empty or longer than %d bytes", ErrInvalid, maxElicitMessage)
 	}
-	if p.Mode != "" && p.Mode != "form" {
-		return fmt.Errorf("%w: elicitation mode %q is not supported (form only)", ErrInvalid, p.Mode)
+	switch p.Mode {
+	case "", "form":
+	case "url":
+		u, err := url.Parse(p.URL)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			return fmt.Errorf("%w: the elicitation url must be an http or https URL", ErrInvalid)
+		}
+		if len(p.URL) > maxElicitMessage {
+			return fmt.Errorf("%w: the elicitation url is longer than %d bytes", ErrInvalid, maxElicitMessage)
+		}
+		return nil // no form
+	default:
+		return fmt.Errorf("%w: elicitation mode %q is not supported (form or url)", ErrInvalid, p.Mode)
 	}
 	_, err := ParseRequestedSchema(p.RequestedSchema)
 	return err
@@ -217,6 +234,15 @@ func ParseElicitationAnswer(p ElicitationPayload, raw json.RawMessage) (Elicitat
 		return a, nil, fmt.Errorf("%w: cancel an elicitation with interaction.cancel", ErrInvalid)
 	default:
 		return a, nil, fmt.Errorf("%w: answer.action must be accept or decline", ErrInvalid)
+	}
+	if p.Mode == "url" {
+		// Accepting is agreeing to open the URL: there is no form.
+		if len(a.Content) > 0 {
+			return a, nil, fmt.Errorf("%w: a url-mode elicitation carries no content", ErrInvalid)
+		}
+		a.Content = nil
+		norm, err := json.Marshal(a)
+		return a, norm, err
 	}
 	schema, err := ParseRequestedSchema(p.RequestedSchema)
 	if err != nil {

@@ -235,7 +235,7 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 	if sessionID != "" {
 		rs.Session = append(rs.Session, s.commandRules(ctx, req.SessionID, req.TurnID, q.WorkspaceRoot)...)
 	}
-	return q, s.applySandbox(ctx, req, q, rs, Evaluate(q, rs)), rs, nil
+	return q, s.interactionFloor(ctx, sessionID, req.Tool, s.applySandbox(ctx, req, q, rs, Evaluate(q, rs))), rs, nil
 }
 
 // promptDetail builds what the approval prompt shows for a request. rs

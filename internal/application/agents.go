@@ -519,11 +519,24 @@ func (m *AgentsModule) Definitions(ctx context.Context, workspaceRoot string) ag
 }
 
 func (m *AgentsModule) definitions(ctx context.Context, workspaceRoot string, trusted bool) agents.Set {
-	return m.s.withPluginAgents(ctx, workspaceRoot, agents.Discover(agents.Locations{
+	set := agents.Discover(agents.Locations{
 		WorkspaceRoot: workspaceRoot, UserDir: m.userDir(), Trusted: trusted,
 		ManagedDir: agents.ManagedAgentsDir(settings.ResolvePaths().Managed),
 		Builtins:   m.builtins(false),
-	}))
+	})
+	// strictPluginOnlyCustomization "agents" (managed settings): the
+	// user's and the project's own agents do not load, as in Claude
+	// Code; the managed folder's, the built-in ones and plugins' do.
+	if snap, err := m.s.Settings(ctx, workspaceRoot); err == nil && snap.StrictPluginOnly(settings.StrictAgents) {
+		kept := set.Definitions[:0:0]
+		for _, d := range set.Definitions {
+			if d.Source != agents.SourceUser && d.Source != agents.SourceProject {
+				kept = append(kept, d)
+			}
+		}
+		set.Definitions, set.Shadowed = kept, nil
+	}
+	return m.s.withPluginAgents(ctx, workspaceRoot, set)
 }
 
 // builtins are the switches of the built-in agents (Claude Code

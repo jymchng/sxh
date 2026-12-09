@@ -527,6 +527,14 @@ func (ss *SessionSockets) registryStatus(ctx context.Context, sess *session.Sess
 		}
 		return "waiting", "approval"
 	}
+	// An MCP server's input request: Claude Code's "input needed".
+	if e, ok := ss.srv.app.Module("interactions").(interface {
+		PendingElicitation(context.Context, string) (string, bool)
+	}); ok {
+		if _, waiting := e.PendingElicitation(ctx, sess.ID); waiting {
+			return "waiting", "input needed"
+		}
+	}
 	if sess.Status == session.Active {
 		return "busy", ""
 	}

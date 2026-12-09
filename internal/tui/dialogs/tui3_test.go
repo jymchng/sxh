@@ -128,7 +128,8 @@ func TestPermissionAmendInputGate(t *testing.T) {
 	}
 }
 
-// PERM-01: MCP tools show "<server> — <tool>: (MCP)"; PERM-18: a child's
+// PERM-01: MCP tools show "<server> — <Tool> Tool: (MCP)" and Claude
+// Code's About block (captured from 2.1.339); PERM-18: a child's
 // request is attributed and Esc denies it without cancelling a turn.
 func TestPermissionMCPAndChildAttribution(t *testing.T) {
 	s := richSession(t, "mcp__github__create_issue", map[string]any{"title": "Bug"}, state.Approval{})

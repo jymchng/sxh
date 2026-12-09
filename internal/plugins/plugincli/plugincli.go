@@ -1,4 +1,5 @@
-// Package plugincli is `sxh plugin validate`. It runs inside the
+// Package plugincli is `sxh plugin …`: validate (this file) and Claude
+// Code's plugin commands (manage.go). It runs inside the
 // sxh-daemon binary (`sxh-daemon plugin validate …`), because it reads
 // plugins with the daemon's extension loaders; the sxh client execs it
 // so that the client links no daemon package (ARCH-01).
@@ -25,13 +26,13 @@ Examples:
   sxh plugin validate ./my-plugin
   sxh plugin validate ./my-plugin/.claude-plugin/plugin.json`
 
-// Run runs `sxh plugin <verb>` and returns the exit status:
-// 0 when validation passed (warnings allowed), 1 when it failed, 2 on
-// a usage error. It needs no daemon: validation reads the directory.
+// Run runs `sxh plugin <verb>` and returns the exit status: 0 on
+// success (validation passed, warnings allowed), 1 when the command
+// failed, 2 on a usage error. It needs no daemon: the commands read and
+// write the plugin files and settings, which a running daemon notices.
 func Run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] != "validate" {
-		fmt.Fprintln(stderr, pluginUsage)
-		return 2
+		return runManage(args, stdout, stderr)
 	}
 	var path string
 	asJSON := false

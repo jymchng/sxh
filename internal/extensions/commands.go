@@ -1,6 +1,7 @@
 package extensions
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Scope says where an extension was found.
@@ -17,6 +19,10 @@ const (
 	ScopeUser    Scope = "user"    // the user's sxh config directory
 	ScopeProject Scope = "project" // inside the workspace (trusted workspaces only)
 	ScopeBundled Scope = "bundled" // shipped with sxh (bundled.go)
+	// ScopeManaged: the managed settings folder (<folder of the managed
+	// settings file>/.claude/skills, Claude Code's policy skills), every
+	// workspace; first in precedence.
+	ScopeManaged Scope = "managed"
 )
 
 // Kind classifies an invocable entry of the command list.
@@ -34,6 +40,8 @@ const (
 	SourceSxh    = ".sxh"
 	SourceClaude = ".claude"
 	SourceUser   = "user"
+	// SourceManaged marks the managed settings folder.
+	SourceManaged = "managed"
 	// SourceBundled marks the skills sxh ships (bundled.go).
 	SourceBundled = "bundled"
 )
@@ -49,6 +57,9 @@ type Root struct {
 	// Namespace prefixes every name found under Dir ("<ns>:<name>");
 	// plugins use their plugin name.
 	Namespace string
+	// Single: Dir is itself one skill (it holds SKILL.md), as a plugin's
+	// "skills": ["./"] names it; the skill's default name is Single.
+	Single string
 }
 
 // Command is a custom slash command template.
@@ -63,6 +74,8 @@ type Command struct {
 	Scope        Scope
 	Path         string
 	Body         string
+	// Arguments are the frontmatter's argument names ("$<name>").
+	Arguments []string
 	// DisableModelInvocation keeps a plugin command out of the model's
 	// skill list (frontmatter disable-model-invocation).
 	DisableModelInvocation bool
@@ -79,15 +92,49 @@ type Problem struct {
 }
 
 // ProjectCommandRoots lists the command directories of a workspace in
-// precedence order.
+// precedence order: the workspace's own, then those of each folder
+// above it up to the repository root (ProjectDirsUp).
 func ProjectCommandRoots(workspace string) []Root {
+	var out []Root
+	for _, dir := range ProjectDirsUp(workspace) {
+		out = append(out,
+			Root{Dir: filepath.Join(dir, ".sxh", "commands"), Scope: ScopeProject, Source: SourceSxh},
+			Root{Dir: filepath.Join(dir, ".claude", "commands"), Scope: ScopeProject, Source: SourceClaude})
+	}
+	return out
+}
+
+// ProjectDirsUp lists the folders whose project skills and commands a
+// session started in workspace reads, as Claude Code does: the
+// workspace, then each folder above it up to the root of its git
+// repository (the workspace alone outside a repository). The nearest
+// folder comes first and wins a name clash.
+func ProjectDirsUp(workspace string) []string {
 	if workspace == "" {
 		return nil
 	}
-	return []Root{
-		{Dir: filepath.Join(workspace, ".sxh", "commands"), Scope: ScopeProject, Source: SourceSxh},
-		{Dir: filepath.Join(workspace, ".claude", "commands"), Scope: ScopeProject, Source: SourceClaude},
+	workspace = filepath.Clean(workspace)
+	root := ""
+	for dir := workspace; ; dir = filepath.Dir(dir) {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			root = dir
+			break
+		}
+		if filepath.Dir(dir) == dir {
+			break
+		}
 	}
+	if root == "" || root == workspace {
+		return []string{workspace}
+	}
+	var out []string
+	for dir := workspace; ; dir = filepath.Dir(dir) {
+		out = append(out, dir)
+		if dir == root || filepath.Dir(dir) == dir {
+			break
+		}
+	}
+	return out
 }
 
 // UserCommandRoots lists the command directories of the user config
@@ -107,6 +154,23 @@ func validName(s string) bool {
 	}
 	for _, r := range s {
 		if r <= ' ' || r == ':' || r == '/' || r == '\\' || r == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+// displayableName reports whether a skill or command name can be shown
+// as it is: Claude Code refuses a name with a bidi or other format
+// character (zero-width joiners excepted), a control or private-use
+// character, or an angle bracket.
+func displayableName(s string) bool {
+	for _, r := range s {
+		switch {
+		case r == '<' || r == '>':
+			return false
+		case r == 0x200c || r == 0x200d:
+		case unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Co, r):
 			return false
 		}
 	}
@@ -221,6 +285,7 @@ func DiscoverCommands(roots []Root) ([]Command, []Problem) {
 				Scope:        root.Scope,
 				Path:         p,
 				Body:         body,
+				Arguments:    ArgumentNames(fm),
 
 				DisableModelInvocation: fm.Bool("disable-model-invocation", false),
 			}
@@ -294,17 +359,81 @@ func RenderTemplate(body, arguments string) string {
 	return out
 }
 
+// Substitution is what a template's placeholders are replaced with.
+type Substitution struct {
+	// Arguments is the raw argument string; Args its words.
+	Arguments string
+	Args      []string
+	// Names are the frontmatter's "arguments": "$<name>" is the argument
+	// at the name's position ("" when it was not given).
+	Names []string
+	// Vars are the "${NAME}" values (CLAUDE_SESSION_ID, CLAUDE_SKILL_DIR,
+	// CLAUDE_EFFORT, CLAUDE_PROJECT_DIR, CLAUDE_PLUGIN_ROOT,
+	// CLAUDE_PLUGIN_DATA); a name without a value stays as written.
+	Vars map[string]string
+}
+
+// nameAt reports the declared argument name that starts s, when it is
+// not followed by "[" or a word character (Claude Code's
+// `\$name(?![\[\w])`).
+func (sub Substitution) nameAt(s string) (idx, n int, ok bool) {
+	for i, name := range sub.Names {
+		if name == "" || !strings.HasPrefix(s, name) {
+			continue
+		}
+		if len(s) > len(name) && (s[len(name)] == '[' || isWordByte(s[len(name)])) {
+			continue
+		}
+		return i, len(name), true
+	}
+	return 0, 0, false
+}
+
 // substitute replaces the argument placeholders of text and reports
-// whether one was replaced.
-func substitute(text, arguments string, args []string) (string, bool) {
+// whether one was replaced. As Claude Code 2.1.339 does (captured):
+// "\$" before a digit, ARGUMENTS or a declared name gives the
+// placeholder as written, without the backslash ("\\$0" is not an
+// escape); "$<name>" is the named argument or ""; "${NAME}" is a
+// variable of Vars.
+func substitute(text string, sub Substitution) (string, bool) {
+	arguments, args := sub.Arguments, sub.Args
 	used := false
 	var b strings.Builder
+	placeholder := func(rest string) bool {
+		if strings.HasPrefix(rest, "ARGUMENTS") || rest != "" && rest[0] >= '0' && rest[0] <= '9' {
+			return true
+		}
+		_, _, ok := sub.nameAt(rest)
+		return ok
+	}
 	for i := 0; i < len(text); i++ {
+		if text[i] == '\\' && i+1 < len(text) && text[i+1] == '$' && (i == 0 || text[i-1] != '\\') && placeholder(text[i+2:]) {
+			b.WriteByte('$')
+			i++
+			continue
+		}
 		if text[i] != '$' {
 			b.WriteByte(text[i])
 			continue
 		}
 		rest := text[i+1:]
+		if idx, n, ok := sub.nameAt(rest); ok {
+			if idx < len(args) {
+				b.WriteString(args[idx])
+			}
+			used = true
+			i += n
+			continue
+		}
+		if strings.HasPrefix(rest, "{") {
+			if end := strings.IndexByte(rest, '}'); end > 1 {
+				if v, ok := sub.Vars[rest[1:end]]; ok {
+					b.WriteString(v)
+					i += end + 1
+					continue
+				}
+			}
+		}
 		if strings.HasPrefix(rest, "ARGUMENTS") {
 			// "$ARGUMENTS[N]": the N-th argument, or as written.
 			if idx, n, ok := bracketIndex(rest[len("ARGUMENTS"):]); ok {
@@ -341,6 +470,25 @@ func substitute(text, arguments string, args []string) (string, bool) {
 		b.WriteByte('$')
 	}
 	return b.String(), used
+}
+
+// ArgumentNames reads the frontmatter's "arguments": a list or a
+// space-separated string of names; empty and all-digit names are
+// dropped, as Claude Code does.
+func ArgumentNames(fm Frontmatter) []string {
+	var out []string
+	for _, v := range fm["arguments"] {
+		for _, n := range strings.FieldsFunc(v, func(r rune) bool { return r == ' ' || r == '\t' || r == ',' }) {
+			digits := true
+			for _, c := range n {
+				digits = digits && c >= '0' && c <= '9'
+			}
+			if n != "" && !digits {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
 }
 
 // bracketIndex parses "[N]" at the start of s: the index and the bytes
@@ -449,6 +597,26 @@ func SplitShell(body string) []Segment {
 // aborts the rendering (for example a command the user did not allow).
 type ShellFunc func(command string) (string, error)
 
+// ShellFailure is a shell expansion that did not give its output: the
+// permission check did not allow it (Check), or the command failed.
+// Render words it as Claude Code 2.1.339 does, with the expansion as
+// written: `Shell command permission check failed for pattern "<p>":
+// <message>` or `Shell command failed for pattern "<p>": <message>`.
+type ShellFailure struct {
+	Check   bool
+	Message string
+	// Pattern is the expansion as written (set by Render).
+	Pattern string
+}
+
+func (e *ShellFailure) Error() string {
+	what := "Shell command failed"
+	if e.Check {
+		what = "Shell command permission check failed"
+	}
+	return what + ` for pattern "` + e.Pattern + `": ` + e.Message
+}
+
 // ShellDisabledPlaceholder replaces each shell expansion of a skill or
 // command when the setting disableSkillShellExecution is on (Claude Code
 // 2.1.337's text).
@@ -464,7 +632,21 @@ func NoShell(string) (string, error) { return ShellDisabledPlaceholder, nil }
 // a command before it runs, so what run receives is the exact command.
 // With a nil run expansions stay as written.
 func Render(body, arguments string, run ShellFunc) (string, error) {
-	args := SplitArguments(arguments)
+	return RenderWith(body, arguments, RenderOptions{Run: run})
+}
+
+// RenderOptions are Render's options: the shell runner, the names of
+// the frontmatter's "arguments" and the "${NAME}" variables.
+type RenderOptions struct {
+	Run   ShellFunc
+	Names []string
+	Vars  map[string]string
+}
+
+// RenderWith is Render with named arguments and variables.
+func RenderWith(body, arguments string, o RenderOptions) (string, error) {
+	run := o.Run
+	sub := Substitution{Arguments: arguments, Args: SplitArguments(arguments), Names: o.Names, Vars: o.Vars}
 	used := false
 	var b strings.Builder
 	for _, seg := range SplitShell(body) {
@@ -473,15 +655,20 @@ func Render(body, arguments string, run ShellFunc) (string, error) {
 			if seg.Shell {
 				src = seg.Raw
 			}
-			t, u := substitute(src, arguments, args)
+			t, u := substitute(src, sub)
 			used = used || u
 			b.WriteString(t)
 			continue
 		}
-		cmd, u := substitute(seg.Text, arguments, args)
+		cmd, u := substitute(seg.Text, sub)
 		used = used || u
 		out, err := run(cmd)
 		if err != nil {
+			var sf *ShellFailure
+			if errors.As(err, &sf) {
+				// Claude Code names the expansion with its arguments in.
+				sf.Pattern, _ = substitute(seg.Raw, sub)
+			}
 			return "", err
 		}
 		b.WriteString(strings.TrimRight(out, "\n"))

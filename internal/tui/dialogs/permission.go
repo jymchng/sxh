@@ -933,7 +933,7 @@ func escapeLen(s string) int {
 // spec is the tool-specific text of a prompt.
 type spec struct {
 	title, subject, reason, question, noun string
-	intent                                 string // line under the title (MCP: "<server> — <tool>: (MCP)")
+	intent                                 string // line under the title (MCP: "<server> — <Tool> Tool: (MCP)")
 	kind                                   string // "" | "diff"
 	path, old, new                         string
 	create                                 bool

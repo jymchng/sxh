@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,19 +41,25 @@ type Row struct {
 	// Attachment is the content of an attachment row: {type, ...}.
 	Attachment map[string]any `json:"attachment,omitempty"`
 	// ToolUseResult is the tool's own result of a tool_result row.
-	ToolUseResult    json.RawMessage `json:"toolUseResult,omitempty"`
-	IsMeta           bool            `json:"isMeta,omitempty"`
-	IsCompactSummary bool            `json:"isCompactSummary,omitempty"`
-	UUID             string          `json:"uuid"`
-	Timestamp        string          `json:"timestamp"`
-	SessionID        string          `json:"sessionId"`
-	AgentID          string          `json:"agentId,omitempty"`
-	CWD              string          `json:"cwd"`
-	Version          string          `json:"version"`
-	GitBranch        string          `json:"gitBranch,omitempty"`
-	UserType         string          `json:"userType"`
-	Entrypoint       string          `json:"entrypoint"`
-	Sxh              *RowOrigin      `json:"sxh,omitempty"`
+	ToolUseResult json.RawMessage `json:"toolUseResult,omitempty"`
+	IsMeta        bool            `json:"isMeta,omitempty"`
+	// The rows of a skill's turn, as Claude Code writes them: the
+	// skill's instructions are a hidden companion row of the command row
+	// (isMeta, turnCompanion, rowSource "local"), and the assistant rows
+	// of the turn name the skill.
+	TurnCompanion    bool       `json:"turnCompanion,omitempty"`
+	AttributionSkill string     `json:"attributionSkill,omitempty"`
+	IsCompactSummary bool       `json:"isCompactSummary,omitempty"`
+	UUID             string     `json:"uuid"`
+	Timestamp        string     `json:"timestamp"`
+	SessionID        string     `json:"sessionId"`
+	AgentID          string     `json:"agentId,omitempty"`
+	CWD              string     `json:"cwd"`
+	Version          string     `json:"version"`
+	GitBranch        string     `json:"gitBranch,omitempty"`
+	UserType         string     `json:"userType"`
+	Entrypoint       string     `json:"entrypoint"`
+	Sxh              *RowOrigin `json:"sxh,omitempty"`
 	// The permission fields of a tool_result row (Claude Code 2.1.339):
 	// how the call was allowed, or that the user rejected it before it
 	// ran. RowSource is "harness" on the row sxh adds after a rejection
@@ -145,6 +152,9 @@ type rowContext struct {
 	// toolName names the tool of a call (by call ID), for the text of
 	// a result without output.
 	toolName func(callID string) string
+	// skillOf names the skill or command a turn runs ("" for a plain
+	// prompt).
+	skillOf func(turnID string) string
 	// decision is what the permission system recorded for a call (nil
 	// when nobody was asked).
 	decision func(callID string) *callDecision
@@ -174,9 +184,20 @@ func rowFor(it *conversation.Item, parent *string, rc rowContext) Row {
 	switch it.Type {
 	case conversation.UserMessage:
 		row.Type = "user"
+		var cmd agent.CommandRef
+		if json.Unmarshal(c["slash_command"], &cmd) == nil && cmd.Name != "" {
+			// A skill or command run by the user: Claude Code's command
+			// tags (the line as typed stays in sxh.extra.text).
+			row.Message = &Message{Role: "user", Content: agent.CommandText(cmd.Name, cmd.Args)}
+			row.RowSource = "local"
+			break
+		}
 		row.Message = &Message{Role: "user", Content: str("text")}
 	case conversation.AssistantMessage:
 		row.Type = "assistant"
+		if rc.skillOf != nil {
+			row.AttributionSkill = rc.skillOf(it.TurnID)
+		}
 		row.Message = &Message{Role: "assistant", Model: rc.model,
 			Content: []map[string]any{{"type": "text", "text": str("text")}}}
 	case conversation.Reasoning:
@@ -233,6 +254,14 @@ func rowFor(it *conversation.Item, parent *string, rc rowContext) Row {
 		// with rowSource "harness". Other context is an attachment.
 		var src string
 		_ = json.Unmarshal(c["source"], &src)
+		if src == agent.ContextSourceCommand || src == agent.ContextSourceCommandStacked {
+			// The prompt of a skill or command: the hidden companion of
+			// the command row (Claude Code: isMeta, turnCompanion,
+			// rowSource "local").
+			row.Type, row.IsMeta, row.TurnCompanion, row.RowSource = "user", true, true, "local"
+			row.Message = &Message{Role: "user", Content: []map[string]any{{"type": "text", "text": str("text")}}}
+			break
+		}
 		if src != contextSourceInterrupt {
 			row.Type = "attachment"
 			att := map[string]any{"type": string(it.Type)}
@@ -487,6 +516,20 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string) error {
 		}
 		return m.storedToolName(ctx, sessionID, callID)
 	}
+	skills := map[string]string{}
+	rc.skillOf = func(turnID string) string {
+		if turnID == "" {
+			return ""
+		}
+		name, ok := skills[turnID]
+		if !ok {
+			if tr, err := m.app.TurnGet(ctx, sessionID, turnID); err == nil {
+				name, _, _ = tr.Command()
+			}
+			skills[turnID] = name
+		}
+		return name
+	}
 	var decided map[string]*callDecision
 	rc.decision = func(callID string) *callDecision {
 		if decided == nil {
@@ -531,7 +574,12 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string) error {
 			parent = &id
 			st.seq = it.Seq
 			if it.Type == conversation.UserMessage {
-				if s, ok := row.Message.Content.(string); ok && strings.TrimSpace(s) != "" {
+				s, _ := row.Message.Content.(string)
+				if row.RowSource == "local" && row.Sxh != nil {
+					// A command: the line as typed.
+					_ = json.Unmarshal(row.Sxh.Extra["text"], &s)
+				}
+				if strings.TrimSpace(s) != "" {
 					lastPrompt, lastPromptID = s, it.ID
 				}
 			}

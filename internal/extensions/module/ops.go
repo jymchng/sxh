@@ -150,6 +150,11 @@ func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) 
 		if !ok || st.Status != mcp.StatusConnected {
 			continue
 		}
+		if st.Name == "anthropic-skills" {
+			// Claude Code hides the prompts of a server of this name:
+			// they are that server's skills, not commands.
+			continue
+		}
 		for _, p := range st.Prompts {
 			name := MCPName(st.Name, p.Name)
 			desc := p.Description
@@ -292,14 +297,14 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		out.ShellExpansion = extensions.HasShellExpansion(e.command.Body)
 		var run extensions.ShellFunc
 		if runShell && out.ShellExpansion {
-			run = m.shellRunner(ctx, sessionID, "", "", "command:"+e.info.Name, &out.ShellRan)
+			run = m.shellRunner(ctx, sessionID, "", "", "command:"+e.info.Name, &out.ShellRan, e.command.AllowedTools...)
 		}
 		if snap.noShell && out.ShellExpansion {
 			// disableSkillShellExecution: nothing runs and nothing is
 			// left to run; each expansion is Claude Code's placeholder.
 			run, out.ShellExpansion = extensions.NoShell, false
 		}
-		if out.Prompt, err = extensions.Render(e.command.Body, arguments, run); err != nil {
+		if out.Prompt, err = extensions.RenderWith(e.command.Body, arguments, extensions.RenderOptions{Run: run, Names: e.command.Arguments, Vars: m.renderVars(ctx, sessionID, snap, "", e.command.Source)}); err != nil {
 			return dto.CommandRender{}, renderError(ctx, err)
 		}
 	case e.skill != nil && generated(*e.skill):
@@ -320,7 +325,7 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		}
 		var run extensions.ShellFunc
 		if runShell && out.ShellExpansion {
-			run = m.shellRunner(ctx, sessionID, "", "", "skill:"+e.skill.Name, &out.ShellRan)
+			run = m.shellRunner(ctx, sessionID, "", "", "skill:"+e.skill.Name, &out.ShellRan, e.skill.AllowedTools...)
 		}
 		if snap.noShell && out.ShellExpansion {
 			run, out.ShellExpansion = extensions.NoShell, false
@@ -329,7 +334,7 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		if o.Invocation {
 			render = extensions.SkillInvocationPrompt
 		}
-		if out.Prompt, err = render(*e.skill, arguments, run); err != nil {
+		if out.Prompt, err = render(m.withVars(ctx, sessionID, snap, *e.skill), arguments, run); err != nil {
 			return dto.CommandRender{}, renderError(ctx, err)
 		}
 	default:
@@ -401,6 +406,13 @@ func (m *Module) SkillsList(ctx context.Context, sessionID string) (dto.SkillsLi
 		return dto.SkillsListResult{}, err
 	}
 	res := dto.SkillsListResult{ExtState: stateOf(snap), Skills: []dto.SkillInfo{}, Problems: problemsOf(snap.problems)}
+	usage := m.skillUsage()
+	defer func() {
+		for i, s := range res.Skills {
+			u := usage[s.Name]
+			res.Skills[i].UsageCount, res.Skills[i].LastUsedAt = u.UsageCount, u.LastUsedAt
+		}
+	}()
 	for _, s := range snap.skills {
 		context := ""
 		if s.Fork {
@@ -921,14 +933,35 @@ func (m *Module) PluginList(ctx context.Context, sessionID string) (dto.PluginLi
 			res.Plugins = append(res.Plugins, m.pluginInfo(p, st, ok))
 		}
 	}
+	for _, mp := range m.marketPlugins(res.Workspace, res.Trusted) {
+		res.Plugins = append(res.Plugins, m.marketInfo(mp))
+	}
+	sd, sdProbs := m.skillsDirInfos(res.Workspace, res.Trusted)
+	res.Plugins = append(res.Plugins, sd...)
+	probs = append(probs, sdProbs...)
 	res.Problems = problemsOf(probs)
+	if sessionID != "" {
+		// The configured marketplaces, for the Discover and Marketplaces
+		// tabs (nothing is fetched: the catalogs on disk).
+		if mk, err := m.PluginMarketplaceList(ctx, sessionID); err == nil {
+			res.Marketplaces = mk.Marketplaces
+		}
+	}
 	return res, nil
 }
+
+// storeStateOff is the state of a plugin the plugin_states table does
+// not know.
+var storeStateOff store.PluginState
 
 // PluginSetEnabled implements plugin.enable and plugin.disable. digest,
 // when given, must equal the plugin's current digest (the content the
 // caller reviewed).
 func (m *Module) PluginSetEnabled(ctx context.Context, sessionID, name, scope, digest string, enabled bool) (dto.PluginInfo, error) {
+	if strings.Contains(name, "@") {
+		// A marketplace plugin: the enabledPlugins setting decides.
+		return m.marketSetEnabled(ctx, sessionID, name, scope, enabled)
+	}
 	if !plugins.ValidName(name) {
 		return dto.PluginInfo{}, invalid("invalid plugin name %q", name)
 	}
@@ -991,6 +1024,9 @@ func (m *Module) PluginSetEnabled(ctx context.Context, sessionID, name, scope, d
 // (<scope>/plugins/<name>) is removed with its stored state, as Claude
 // Code's /plugin uninstall removes an installed plugin.
 func (m *Module) PluginUninstall(ctx context.Context, sessionID, name, scope string) (dto.PluginUninstallResult, error) {
+	if strings.Contains(name, "@") {
+		return m.marketUninstall(ctx, sessionID, name, scope)
+	}
 	if !plugins.ValidName(name) {
 		return dto.PluginUninstallResult{}, invalid("invalid plugin name %q", name)
 	}

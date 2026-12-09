@@ -4,6 +4,20 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: v0.1.62, skills, plugins and MCP as Claude Code's (wave 3B)
+
+- **Merged `worktree-agent-skills3`** (35cabe80). It failed its own full ci run (48323569646) only on the two tests v0.1.61 fixed.
+  - Skills: arguments, discovery, rule forms, usage counts, transcript rows.
+  - Plugins: marketplaces and the plugin CLI; `/plugin` with four tabs.
+  - MCP: protocol 2025-11-25, URL elicitation, resource tools, parallel read-only calls, Claude Code's call limits.
+  - `/skill-doctor` shows Claude Code's line.
+- **v0.1.61 release:**
+  - The first attempt had the macOS job cancelled (no GitHub macOS runner); rerun, it passed.
+  - Publishing then failed because ci's test artifacts landed in `dist/`; fixed with `pattern: dist-*`.
+  - Republished by `workflow_dispatch` (run 48335976505), the full ci gate included: 10 assets.
+- **Fable limit hit** (resets 2026-12-12 10:00 Berlin). 3E, 3F, 3G and 3H were relaunched on Opus 5.5 in their own worktrees.
+- **Owner answers:** build unverifiable features from a best guess; build the richer `/plugin` Installed tab; keep Claude Code's MCP limits; pull request worktrees fetch with the user's git credentials.
+
 ## 2026-12-09 CET: v0.1.61, ci green with the full suite
 
 - **Merged `worktree-agent-cigreen`** (77413666). Its full `ci` passed 3 times in a row (runs 48322186742, 48323692543, 48325466870; 11/11 jobs each).

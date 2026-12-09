@@ -3,6 +3,32 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 17:00 CET (release timing; nothing runs twice)
+
+**Owner:** "how long did the entire v0.1.61 took?"
+
+**Answer:** The run that published it took 12 min 39 s. The full ci took about 10 min, set by the race detector at 10 min 06 s; the 11 jobs run in parallel. Building the 4 binaries took about 1¼ min and publishing 14 s. Before that, about an hour went to two failed attempts: GitHub had no macOS runner free, then the publish bug with ci's test artifacts. Splitting the race detector into shards, as the unit tests are, would bring a release to about 6–7 min.
+
+**Owner:** "locally it takes 20mins?"
+
+**Answer:** Yes, for `go test ./...` on the shared machine at load average 90–140, and that is less work than CI does. Locally there is no race detector, no coverage, no tmux end-to-end and no macOS. CI does more than twice the work in about half the time.
+
+**Owner:** "its true but running locally then running on ci means running twice on the same thing = stupid"
+
+**Answer:** Agreed, and it is now written as a rule in CLAUDE.md and AGENTS.md. Locally, only what writing the code needs (gofmt, vet, build, the tests of the code being changed); verification is CI's. One real double run remained, in CI itself: the push to main ran ci on a commit, and the release ran the whole ci again on the same tagged commit. The release now reuses main's ci result for that commit. It waits if the run is still going, stops if it failed, and runs ci itself only when there is no result.
+
+## 2026-12-09 16:30 CET (open questions from the wave 3 agents)
+
+**Owner:** "the subagent asked questions? u can ask me now"
+
+**Answer:** Four questions were the owner's to decide. The others were decided under the default rule (follow Claude Code) and reported in the chat. The owner's answers:
+- **Features that cannot be checked offline:** build them from a best guess. This covers `CLAUDE_CODE_MANAGED_SETTINGS_PATH`, policy helpers, plugin dependencies, `plugin eval`, MCP 2026-07-28 with MCP-served skills, and the unread environment variables. Each guess is marked as one in the docs, so it can be corrected when evidence appears.
+- **The richer `/plugin` Installed tab** (MCP servers and skills with token size and usage): build it.
+- **MCP call limits:** keep Claude Code's, including the 60 s limit for a remote server to start its response.
+- **Pull request worktrees** (`--worktree "#N"`): fetch with the user's git config and credential helper, so private repositories work.
+
+Items 1, 2 and 4 go to one agent once wave 3B is released.
+
 ## 2026-12-09 14:30 CET (CI as the production gate)
 
 **Owner:** "how long did the ci took vs local?"

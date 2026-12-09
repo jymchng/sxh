@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -507,6 +509,50 @@ func (s *Services) RunSessionTool(ctx context.Context, sessionID, turnID, callID
 	return executor.ExecuteCall(ctx, tools.Call{
 		SessionID: sessionID, TurnID: turnID, CallID: callID, RequestedBy: requestedBy, Name: name, Input: input,
 	})
+}
+
+// SkillModel maps a skill's frontmatter "model" onto the session's
+// provider, as a subagent's model choice is: an alias ("haiku",
+// "sonnet", "opus") to a model id, "inherit" and "" to "" (the session's
+// model), any other name unchanged.
+func (s *Services) SkillModel(ctx context.Context, sessionID, choice string) string {
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return ""
+	}
+	return s.agentModel(ctx, sess, sess.Config, choice)
+}
+
+// CommandDescriber returns the description of a skill of a session ("":
+// not a skill, or it has none).
+type CommandDescriber func(ctx context.Context, sessionID, name string) string
+
+// SetCommandDescriber installs the source of the skill descriptions the
+// session title request reads.
+func (s *Services) SetCommandDescriber(f CommandDescriber) {
+	s.describerMu.Lock()
+	s.describer = f
+	s.describerMu.Unlock()
+}
+
+func (s *Services) commandDescription(ctx context.Context, sessionID, name string) string {
+	s.describerMu.Lock()
+	f := s.describer
+	s.describerMu.Unlock()
+	if f == nil {
+		return ""
+	}
+	return strings.TrimSpace(f(ctx, sessionID, name))
+}
+
+// SetTurnRules installs the source of the rules a turn's skills add
+// while it runs (permissions.TurnRulesFunc).
+func (s *Services) SetTurnRules(f permissions.TurnRulesFunc) { s.perms.SetTurnRules(f) }
+
+// SetUserInteraction installs the source of the tools that always need
+// the user (MCP tools marked requiresUserInteraction).
+func (s *Services) SetUserInteraction(f permissions.UserInteractionFunc) {
+	s.perms.SetUserInteraction(f)
 }
 
 // RunSubagent runs a subagent for the tool call in ctx (tools.CallFrom),

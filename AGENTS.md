@@ -84,8 +84,16 @@ These rules apply to every human or AI contributor, including subagents.
   2026-12-09). The `ci` workflow runs the full suite with no short mode:
   unit and integration tests in four shards, the race detector,
   coverage, the terminal end-to-end scenarios on the pty and tmux
-  backends, and macOS. The release workflow runs the whole `ci`
-  workflow on the tagged commit and builds nothing unless it passes.
+  backends, and macOS. A release is built only when `ci` passed on the
+  tagged commit. The release workflow reuses the result of the `ci` run
+  the push to `main` started on that commit, instead of running it
+  again. It runs `ci` itself only when there is no result, for example
+  when GitHub cancelled the run for lack of runners.
+- **Nothing runs twice** (owner instruction, 2026-12-09). Locally, run
+  only what writing the code needs: gofmt, vet, build, and the tests of
+  the code being changed. Verification is CI's job: a branch's `ci` run
+  before its merge, and `main`'s `ci` run after it, which the release
+  reuses.
   Hence:
   - a failing or flaky test is fixed at its cause (product or test),
     never skipped, retried away or hidden behind `-short`;

@@ -92,7 +92,12 @@ func (m *Module) onInteractionRequested(ctx context.Context, env events.Envelope
 		// Claude Code's elicitation dialog notifies like a permission
 		// prompt nobody answers ("Claude Code needs your input").
 		if !snap.off && !nonInteractive {
-			m.notifyDialog(ctx, snap, im, env.SessionID, p.ID, p.TurnID, "elicitation_dialog", notifyElicitation)
+			kind := "elicitation_dialog"
+			var ep interactions.ElicitationPayload
+			if json.Unmarshal(p.Payload, &ep) == nil && ep.Mode == "url" {
+				kind = "elicitation_url_dialog"
+			}
+			m.notifyDialog(ctx, snap, im, env.SessionID, p.ID, p.TurnID, kind, notifyElicitation)
 		}
 	case interactions.KindPlan, interactions.KindQuestion:
 		if nonInteractive && promptTool != "" {

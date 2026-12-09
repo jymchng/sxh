@@ -2,6 +2,8 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
+	"github.com/sxh-io/sxh/internal/tui/state"
 	"sort"
 	"strconv"
 	"strings"
@@ -47,6 +49,24 @@ type reloadResult struct {
 const gateReloadPluginCounts = "reload_plugin_counts"
 
 func init() {
+	// The model was sent a changed skill listing: Claude Code's line
+	// under the user row.
+	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
+		if ev.Type != "skills.announced" {
+			return nil
+		}
+		var p struct {
+			Count int `json:"count"`
+		}
+		if ev.Decode(&p) == nil && p.Count > 0 {
+			noun := "skills"
+			if p.Count == 1 {
+				noun = "skill"
+			}
+			m.addNotice(fmt.Sprintf("⎿  %d %s available", p.Count, noun))
+		}
+		return nil
+	})
 	commands.Register(&commands.Command{
 		Name:        "skills",
 		Description: "List available skills",
@@ -288,4 +308,21 @@ func reloadPluginsText(r reloadResult, pluginCounts bool) string {
 		text += "\n" + kit.Plural(errs, "error") + " during load. Run /plugin for details."
 	}
 	return text
+}
+
+// skillDoctorOff is Claude Code 2.1.339's answer to /skill-doctor when
+// non-essential traffic to Anthropic is off (captured). sxh never sends
+// that traffic, so this is always the answer (owner decision 2026-12-09).
+const skillDoctorOff = "/skill-doctor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set."
+
+func init() {
+	commands.Register(&commands.Command{
+		Name:        "skill-doctor",
+		Description: "Check your skills",
+		Hidden:      true,
+		Run: func(h commands.Host, _ string) tea.Cmd {
+			h.(host).m.addGlyphNotice(skillDoctorOff)
+			return nil
+		},
+	})
 }
