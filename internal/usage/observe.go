@@ -315,4 +315,3 @@ func RateLimitWindows(provider string) []dto.RateLimitWindow {
 func (m *Module) PromptCache(sessionID string) *dto.PromptCacheState {
 	return m.obs.caches.state(sessionID)
 }
-
