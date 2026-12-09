@@ -113,6 +113,10 @@ type SubmitCommand struct {
 	AllowedTools []string `json:"allowed_tools,omitempty"`
 	// Notice is shown under the command line (commands.render notice).
 	Notice string `json:"notice,omitempty"`
+	// Stacked: the commands that followed this one at the start of the
+	// message ("/a /b text"; daemon feature command_stack). Args is then
+	// the trailing text.
+	Stacked []StackedCommand `json:"stacked,omitempty"`
 }
 
 // Link is the daemon adapter the app codes against; FakeLink implements it
@@ -250,4 +254,10 @@ const (
 func IsCode(err error, code int) bool {
 	var re *RPCError
 	return errors.As(err, &re) && re.Code == code
+}
+
+// StackedCommand is one more command of a command turn.
+type StackedCommand struct {
+	Name   string `json:"name"`
+	Prompt string `json:"prompt"`
 }

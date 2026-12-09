@@ -277,3 +277,48 @@ func TestInitIsACommandTurn(t *testing.T) {
 		t.Fatalf("submit command = %+v", o.Command)
 	}
 }
+
+// TestStackedSkills (EXT-06, CMD-48): "/x /my-skill text" asks the
+// daemon for the stack and submits one command turn: the line as typed,
+// the trailing text as the arguments, the stacked command's prompt, the
+// last effort, and Claude Code's warning under the line.
+func TestStackedSkills(t *testing.T) {
+	link := skillLink(t, gateCommandInvocation, gateCommandStack, "turn_effort")
+	link.on("commands.render", func(p map[string]any) (any, error) {
+		if p["stack"] != true || p["name"] != "x" || p["arguments"] != "/my-skill Blackbeard" {
+			t.Errorf("commands.render params = %v", p)
+		}
+		return map[string]any{"prompt": "Reply XMARK Blackbeard\n", "arguments": "Blackbeard",
+			"stacked":        []map[string]any{{"name": "my-skill", "prompt": skillPrompt, "effort": "high"}},
+			"stack_warnings": []string{"Stacked skill /gone failed to load: boom"}}, nil
+	})
+	f := newFixtureWith(t, fixtureOpts{link: link})
+	f.typeText("/x /my-skill Blackbeard")
+	f.key("enter")
+	calls := f.link.CallsTo("turn.submit")
+	if len(calls) != 1 || calls[0].Args[1] != "/x /my-skill Blackbeard" {
+		t.Fatalf("turn.submit = %+v", calls)
+	}
+	o, _ := calls[0].Args[2].(daemonlink.SubmitOptions)
+	c := o.Command
+	if c == nil || c.Name != "x" || c.Args != "Blackbeard" || c.Prompt != "Reply XMARK Blackbeard\n" ||
+		len(c.Stacked) != 1 || c.Stacked[0].Name != "my-skill" || c.Stacked[0].Prompt != skillPrompt ||
+		c.Notice != "Stacked skill /gone failed to load: boom" || o.Effort != "high" {
+		t.Fatalf("submit command = %+v effort %q", c, o.Effort)
+	}
+
+	// Without a stack in the arguments nothing is asked for.
+	link2 := skillLink(t, gateCommandInvocation, gateCommandStack)
+	link2.on("commands.render", func(p map[string]any) (any, error) {
+		if _, set := p["stack"]; set {
+			t.Errorf("stack asked for plain arguments: %v", p)
+		}
+		return map[string]any{"prompt": "Reply XMARK\n"}, nil
+	})
+	g := newFixtureWith(t, fixtureOpts{link: link2})
+	g.typeText("/x plain /my-skill")
+	g.key("enter")
+	if calls := g.link.CallsTo("turn.submit"); len(calls) != 1 {
+		t.Fatalf("turn.submit = %+v", calls)
+	}
+}

@@ -37,6 +37,9 @@ type commandParam struct {
 	// command_allowed_tools).
 	AllowedTools []string `json:"allowed_tools"`
 	Notice       string   `json:"notice"`
+	// Stacked: the commands that followed this one at the start of the
+	// message (feature command_stack).
+	Stacked []application.StackedCommand `json:"stacked"`
 }
 
 // line is the command line used as the turn's input when the client
@@ -49,5 +52,5 @@ func (c *commandParam) invocation() *application.CommandInvocation {
 	if c == nil {
 		return nil
 	}
-	return &application.CommandInvocation{Name: c.Name, Args: c.Args, Prompt: c.Prompt, AllowedTools: c.AllowedTools, Notice: c.Notice}
+	return &application.CommandInvocation{Name: c.Name, Args: c.Args, Prompt: c.Prompt, AllowedTools: c.AllowedTools, Notice: c.Notice, Stacked: c.Stacked}
 }

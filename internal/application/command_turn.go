@@ -55,7 +55,22 @@ type CommandInvocation struct {
 	// Notice is shown under the command line and never sent to the
 	// model (commands.render's notice).
 	Notice string
+	// Stacked are the commands that followed the first one at the start
+	// of the message ("/a /b text", feature command_stack): each one's
+	// command tags and prompt follow the first command's in the model's
+	// message. Args is then the trailing text, which every command got;
+	// the turn's input keeps the line as typed.
+	Stacked []StackedCommand
 }
+
+// StackedCommand is one more command of a command turn.
+type StackedCommand struct {
+	Name   string `json:"name"`
+	Prompt string `json:"prompt"`
+}
+
+// maxCommandStack is Claude Code's limit of stacked commands.
+const maxCommandStack = 5
 
 // commandMeta validates c and returns the turn metadata of its turn.
 func commandMeta(c *CommandInvocation) (map[string]string, error) {
@@ -103,6 +118,27 @@ func commandMeta(c *CommandInvocation) (map[string]string, error) {
 	if n := strings.TrimSpace(c.Notice); n != "" {
 		meta[turn.MetaCommandNotice] = n
 	}
+	if len(c.Stacked) > maxCommandStack {
+		return nil, invalidParams("command.stacked has more than %d commands", maxCommandStack)
+	}
+	if len(c.Stacked) > 0 {
+		stacked, total := make([]StackedCommand, 0, len(c.Stacked)), len(c.Prompt)
+		for _, sc := range c.Stacked {
+			n := strings.TrimPrefix(strings.TrimSpace(sc.Name), "/")
+			total += len(sc.Prompt)
+			switch {
+			case n == "" || len(n) > maxCommandName || strings.IndexFunc(n, unicode.IsSpace) >= 0 || strings.ContainsAny(n, "<>"):
+				return nil, invalidParams("command.stacked: name must be a command name without spaces or angle brackets")
+			case strings.TrimSpace(sc.Prompt) == "":
+				return nil, invalidParams("command.stacked: /%s has no prompt", n)
+			case total > maxCommandPrompt:
+				return nil, invalidParams("command.stacked: the prompts exceed %d bytes", maxCommandPrompt)
+			}
+			stacked = append(stacked, StackedCommand{Name: n, Prompt: sc.Prompt})
+		}
+		raw, _ := json.Marshal(stacked)
+		meta[turn.MetaCommandStacked] = string(raw)
+	}
 	return meta, nil
 }
 
@@ -116,7 +152,7 @@ func isCommandTurn(t *turn.Turn) bool {
 // the user_message with the command line and the context item with the
 // command's prompt. The prompt leaves the turn's metadata: from here on
 // the context item holds it.
-func commandItemsFor(tr *turn.Turn) (user, prompt *conversation.Item, err error) {
+func commandItemsFor(tr *turn.Turn) (user, prompt *conversation.Item, more []*conversation.Item, err error) {
 	name, args, _ := tr.Command()
 	text := tr.Input
 	if strings.TrimSpace(text) == "" {
@@ -131,13 +167,31 @@ func commandItemsFor(tr *turn.Turn) (user, prompt *conversation.Item, err error)
 	}
 	raw, _ := json.Marshal(content)
 	if user, err = conversation.New(tr.SessionID, tr.ID, conversation.UserMessage, raw); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if body := tr.Metadata[turn.MetaCommandPrompt]; body != "" {
 		if prompt, err = conversation.NewContext(tr.SessionID, tr.ID, body, agent.ContextSourceCommand); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
+	// The stacked commands: each one's command tags, then its prompt
+	// (Claude Code's stackedExpansion messages, same arguments).
+	var stacked []StackedCommand
+	if s := tr.Metadata[turn.MetaCommandStacked]; s != "" {
+		_ = json.Unmarshal([]byte(s), &stacked)
+	}
+	for _, sc := range stacked {
+		tags, err := conversation.NewContext(tr.SessionID, tr.ID, agent.CommandText(sc.Name, args), agent.ContextSourceCommandStacked)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		body, err := conversation.NewContext(tr.SessionID, tr.ID, sc.Prompt, agent.ContextSourceCommand)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		more = append(more, tags, body)
+	}
 	delete(tr.Metadata, turn.MetaCommandPrompt)
-	return user, prompt, nil
+	delete(tr.Metadata, turn.MetaCommandStacked)
+	return user, prompt, more, nil
 }

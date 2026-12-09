@@ -22,6 +22,11 @@ import "strings"
 // command's expanded prompt.
 const ContextSourceCommand = "command"
 
+// ContextSourceCommandStacked is the source of the context item that
+// carries the command tags of a stacked command ("/a /b text": the tags
+// of /b); its prompt follows with ContextSourceCommand.
+const ContextSourceCommandStacked = "command_stacked"
+
 // ContextSourceReminder is the source of the context item a
 // BeforeFinish hook adds to keep a turn going.
 const ContextSourceReminder = "reminder"

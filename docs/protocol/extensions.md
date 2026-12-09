@@ -27,6 +27,7 @@ Methods, events, tools and capability strings of the extensions area
 | `skill_shell` | `commands.render {run_shell}` and shell expansions in the `Skill` tool |
 | `skill_fork` | `context: fork` skills and `skills.run` |
 | `command_allowed_tools` | `turn.submit {command: {allowed_tools}}`: the command's allowedTools rules allow matching calls while its turn runs, in the subagents it starts too |
+| `command_stack` | several commands in one message: `commands.render {stack}` (`stacked`, `arguments`, `stack_warnings`), `turn.submit {command: {stacked}}`; `context` items of source `command_stacked` |
 | `command_invocation` | command turns: `turn.submit {command}`, `commands.render {invocation}`; `user_message` items with `slash_command`, `context` items of source `command`; the subagent of `skills.run` is named after the skill |
 | `bundled_skills` | the bundled skills `code-review` (alias `review`) and `simplify` (Claude Code 2.1.337): `commands.list` `aliases` and `menu_description`, `commands.render` `notice`, `turn.submit command.notice`, `session.record_local_command {notice}`, `skills.run` `result` and names `<skill>-2`, …; the `ReportFindings` tool (below) |
 | `skill_paths` | skill frontmatter `paths` (`SkillInfo.active`) |
@@ -161,7 +162,7 @@ Result: `{workspace, trusted, off, commands: [CommandInfo], problems}`.
   `commands.render`/`skills.run` take either) and `menu_description`
   is the line the `/` menu shows in place of the description.
 
-### `commands.render {session_id, name, arguments, run_shell?, invocation?}`
+### `commands.render {session_id, name, arguments, run_shell?, invocation?, stack?}`
 
 Controller. `name` may carry a leading `/`. `arguments` is the raw text
 after the name. The method runs concurrently with other requests of the
@@ -379,6 +380,45 @@ model never gets it.
   Code runs a queued slash command alone, after the turn.
 - A client talking to a daemon without the feature submits the rendered
   prompt as `input` (the old behaviour: the prompt is the user message).
+
+#### Several commands in one message
+
+Feature `command_stack`. As in Claude Code 2.1.337
+(`peelStackedPromptCommands`), a message that starts with several
+commands, `/a /b /c text`, expands `/a` and up to five more; `text` is the
+arguments of every one of them. A `/name` later in the text is plain
+text.
+
+- `commands.render {..., stack: true}` splits the arguments. A name joins
+  the stack when it is a command, skill or MCP prompt of the session
+  (aliases count) that runs in the conversation: a `context: fork` skill
+  and `/loop` (its arguments may be commands) end the stack, as does any
+  other text, and the first command must itself be one that can stack.
+  The result is the first command rendered with the trailing arguments,
+  plus:
+  - `arguments`: the trailing arguments;
+  - `stacked`: the other commands in order, each a render result
+    (`name`, `prompt`, `allowed_tools`, `effort`, ...);
+  - `stack_warnings`: what to tell the user, in Claude Code's words:
+    `Stacked skill /<name> failed to load: <error>` for a command that
+    could not be rendered (it is left out), and `Reached the limit of 5
+    commands in one message · the rest was passed as arguments`.
+
+  Without a stack in the arguments the three fields are absent.
+- `turn.submit {input: "/a /b /c text", command: {name: "a", args:
+  "text", prompt, stacked: [{name, prompt}, ...]}}` (at most five
+  `stacked`; the prompts together stay under the prompt limit). `input`
+  keeps the line as typed, which is what the conversation shows.
+  `allowed_tools` holds the rules of all the commands; the client sends
+  the effort of the last command that sets one.
+- When the turn starts, each stacked command adds two `context` items
+  after the first command's: its command tags (source `command_stacked`)
+  and its prompt (source `command`). Clients show neither.
+- **What the model sees**: one user message with the tags and the prompt
+  of each command in order, every `<command-args>` holding the trailing
+  arguments.
+- `-p` and clients that do not ask for `stack` expand the first command
+  only; the rest is its arguments.
 
 ### `skills.list {session_id}`
 

@@ -85,6 +85,12 @@ type RenderedCommand struct {
 	// Notice is what to show the user under the command line; pass it
 	// on with SubmitCommand.Notice, or with the record of a forked run.
 	Notice string `json:"notice,omitempty"`
+	// With RenderOptions.Stack, when the arguments started with more
+	// commands: those commands, the trailing arguments all of them got,
+	// and what to tell the user.
+	Stacked       []RenderedCommand `json:"stacked,omitempty"`
+	Arguments     string            `json:"arguments,omitempty"`
+	StackWarnings []string          `json:"stack_warnings,omitempty"`
 }
 
 // ShellExpansion is one shell command a command or skill ran while it
@@ -106,6 +112,10 @@ type RenderOptions struct {
 	// SubmitOptions.Command, which keeps "/name args" in the
 	// conversation instead of the prompt.
 	Invocation bool
+	// Stack expands the commands stacked at the start of the arguments
+	// ("/a /b text", feature command_stack): RenderedCommand.Stacked,
+	// Arguments and StackWarnings.
+	Stack bool
 }
 
 // SkillRun is the result of SkillsRun.
@@ -439,6 +449,9 @@ func (c *Client) CommandsRenderWith(ctx context.Context, sessionID, name, argume
 	}
 	if o.Invocation {
 		params["invocation"] = true
+	}
+	if o.Stack {
+		params["stack"] = true
 	}
 	if err := c.Do(ctx, "commands.render", params, &out); err != nil {
 		return nil, err

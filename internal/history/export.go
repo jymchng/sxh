@@ -66,7 +66,7 @@ type exportContent struct {
 // the turn's user_message); and what the daemon tells the model about
 // the session (api_system).
 func hiddenInExport(it conversation.Item, c exportContent) bool {
-	return it.Type == conversation.Context && c.Source == "command" || it.Type == conversation.APISystem
+	return it.Type == conversation.Context && (c.Source == "command" || c.Source == "command_stacked") || it.Type == conversation.APISystem
 }
 
 // itemLocalCommand is a local command record (application

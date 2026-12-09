@@ -139,6 +139,10 @@ const (
 	MetaCommandName   = "command_name"
 	MetaCommandArgs   = "command_args"
 	MetaCommandPrompt = "command_prompt"
+	// MetaCommandStacked holds the commands stacked after the first one
+	// ("/a /b text"), a JSON list of {name, prompt}, from the submission
+	// until the turn starts. Hidden like MetaCommandPrompt.
+	MetaCommandStacked = "command_stacked"
 	// MetaCommandAllowedTools lists the command's allowedTools rules
 	// (Claude Code's command_permissions), one per line: while the
 	// turn runs they allow matching calls of the turn and of the
@@ -174,12 +178,13 @@ func (t *Turn) PublicMetadata() map[string]string {
 	}
 	_, prompt := t.Metadata[MetaCommandPrompt]
 	_, images := t.Metadata[MetaInputImages]
-	if !prompt && !images {
+	_, stacked := t.Metadata[MetaCommandStacked]
+	if !prompt && !images && !stacked {
 		return t.Metadata
 	}
 	out := make(map[string]string, len(t.Metadata))
 	for k, v := range t.Metadata {
-		if k != MetaCommandPrompt && k != MetaInputImages {
+		if k != MetaCommandPrompt && k != MetaInputImages && k != MetaCommandStacked {
 			out[k] = v
 		}
 	}

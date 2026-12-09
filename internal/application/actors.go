@@ -283,10 +283,11 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 	// A command turn (command_turn.go) writes the command line and, as a
 	// context item after it, the command's prompt.
 	var item, cmdItem *conversation.Item
+	var cmdMore []*conversation.Item // stacked commands
 	switch {
 	case !agentTurn || shellReply:
 	case isCommandTurn(tr):
-		if item, cmdItem, err = commandItemsFor(tr); err != nil {
+		if item, cmdItem, cmdMore, err = commandItemsFor(tr); err != nil {
 			return err
 		}
 	case a.svc.wakeHasMessages(ctx, tr):
@@ -364,6 +365,11 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 				return err
 			}
 		}
+		for _, it := range cmdMore {
+			if err := a.svc.repos.Items.AppendTx(ctx, tx, it); err != nil {
+				return err
+			}
+		}
 		if ctxItem != nil {
 			if err := a.svc.repos.Items.AppendTx(ctx, tx, ctxItem); err != nil {
 				return err
@@ -378,7 +384,7 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 			}
 		}
 		return a.svc.repos.Sessions.UpdateTx(ctx, tx, sess)
-	}, append(startEvents(tr, []*conversation.Item{item, cmdItem, ctxItem}, started, sessionStatusEvent(sess, startEvt)), foldEvs...)...); err != nil {
+	}, append(startEvents(tr, append(append([]*conversation.Item{item, cmdItem}, cmdMore...), ctxItem), started, sessionStatusEvent(sess, startEvt)), foldEvs...)...); err != nil {
 		return err
 	}
 	if err := a.svc.startExecution(ctx, sess, tr); err != nil {

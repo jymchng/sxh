@@ -14,7 +14,7 @@ import (
 
 // Capability strings advertised in runtime.capabilities.features.
 var Features = []string{
-	"custom_commands", "skills", "hooks", "mcp", "mcp_prompts",
+	"custom_commands", "skills", "hooks", "mcp", "mcp_prompts", FeatureCommandStack,
 	"mcp_resources", "plugins", "extensions_reload",
 	// plugin_policy: managed plugin allow-list (plugin.list policy).
 	// hook_progress: the hook.progress event. skill_shell: commands.render
@@ -165,8 +165,11 @@ func routes(s *server.Server) []server.RouteSpec {
 			// Invocation renders the prompt of a command turn
 			// (turn.submit {command}, feature command_invocation).
 			Invocation bool `json:"invocation"`
+			// Stack expands the commands stacked at the start of
+			// the arguments (feature command_stack).
+			Stack bool `json:"stack"`
 		}) (any, error) {
-			return m.CommandsRender(ctx, p.SessionID, p.Name, p.Arguments, RenderOptions{RunShell: p.RunShell, Invocation: p.Invocation})
+			return m.CommandsRender(ctx, p.SessionID, p.Name, p.Arguments, RenderOptions{RunShell: p.RunShell, Invocation: p.Invocation, Stack: p.Stack})
 		})},
 		{Method: methods.SkillsRun, Role: ctl, Session: server.SessionParam, Concurrent: true, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`
