@@ -187,15 +187,80 @@ const maxMessage = 8 << 10
 type Hook struct {
 	Event   string
 	Matcher string
+	// Type is the handler type: "command" (the default), "http",
+	// "prompt", "agent" or "mcp_tool" (config.Hook*).
+	Type    string
 	Command string
+	// Args is the exec form of a command hook: Command is the
+	// executable, spawned without a shell.
+	Args    []string
+	Shell   string
 	Timeout time.Duration
-	// Scope is "user", "project", "local", "managed" or "plugin"; Source names the file or
-	// plugin that declared the hook.
+	// Scope is "user", "project", "local", "managed", "plugin",
+	// "profile", "flag" or "session" (skill and agent frontmatter);
+	// Source names the file, plugin or skill that declared the hook.
 	Scope  string
 	Source string
 	// StatusMessage is the activity-line text while the hook runs ("" =
 	// the default, see StatusText).
 	StatusMessage string
+	// If is a permission rule the tool call must match.
+	If string
+	// Once: the hook is removed after its first run (skill frontmatter).
+	Once bool
+	// Async runs a command hook in the background; AsyncRewake wakes the
+	// model when it exits 2.
+	Async       bool
+	AsyncRewake bool
+	// OnFailure is "continue" (default) or "block".
+	OnFailure string
+	// http.
+	URL            string
+	Headers        map[string]string
+	AllowedEnvVars []string
+	// prompt and agent.
+	Prompt          string
+	Model           string
+	ContinueOnBlock bool
+	// mcp_tool.
+	Server string
+	Tool   string
+	Input  json.RawMessage
+	// Plugin names the plugin that declared the hook (PluginRoot its
+	// directory, PluginData its data directory); Skill the skill
+	// whose frontmatter declared it; Agent the subagent type.
+	Plugin     string
+	PluginRoot string
+	PluginData string
+	Skill      string
+	Agent      string
+	// ID identifies a session hook (frontmatter) for its removal.
+	ID string
+}
+
+// TypeOf is the handler type of a hook ("command" when unset).
+func (h Hook) TypeOf() string {
+	if h.Type == "" {
+		return config.HookCommand
+	}
+	return h.Type
+}
+
+// Label is what names a hook in messages: its command, URL, prompt or
+// server/tool.
+func (h Hook) Label() string {
+	switch h.TypeOf() {
+	case config.HookHTTP:
+		return h.URL
+	case config.HookPrompt, config.HookAgent:
+		return h.Prompt
+	case config.HookMCPTool:
+		return h.Server + "/" + h.Tool
+	}
+	if len(h.Args) > 0 {
+		return strings.Join(append([]string{h.Command}, h.Args...), " ")
+	}
+	return h.Command
 }
 
 // StatusText is the activity-line text of a hook: its statusMessage, or
@@ -207,16 +272,24 @@ func (h Hook) StatusText() string {
 	return "running " + h.Event + " hooks"
 }
 
+// FromSpec converts one configured handler of an event.
+func FromSpec(ev string, h config.HookSpec, scope, source string) Hook {
+	return Hook{
+		Event: ev, Matcher: h.Matcher, Type: h.Type, Command: h.Command, Args: h.Args, Shell: h.Shell,
+		Timeout: h.Timeout.D(), Scope: scope, Source: source, StatusMessage: h.StatusMessage,
+		If: h.If, Once: h.Once, Async: h.Async || h.AsyncRewake, AsyncRewake: h.AsyncRewake, OnFailure: h.OnFailure,
+		URL: h.URL, Headers: h.Headers, AllowedEnvVars: h.AllowedEnvVars,
+		Prompt: h.Prompt, Model: h.Model, ContinueOnBlock: h.ContinueOnBlock,
+		Server: h.Server, Tool: h.Tool, Input: h.Input,
+	}
+}
+
 // FromConfig converts configured hook lists into Hooks with an origin.
 func FromConfig(byEvent map[string][]config.HookSpec, scope, source string) []Hook {
 	var out []Hook
 	for _, ev := range config.HookEvents {
 		for _, h := range byEvent[ev] {
-			out = append(out, Hook{
-				Event: ev, Matcher: h.Matcher, Command: h.Command,
-				Timeout: h.Timeout.D(), Scope: scope, Source: source,
-				StatusMessage: h.StatusMessage,
-			})
+			out = append(out, FromSpec(ev, h, scope, source))
 		}
 	}
 	return out
@@ -230,54 +303,47 @@ func ProjectSettingsPath(workspace string) string {
 // LoadProjectSettings reads the "hooks" key of
 // <workspace>/.sxh/settings.json. A missing file yields no hooks. Other
 // keys of the file are ignored (they belong to other areas).
-func LoadProjectSettings(workspace string) ([]Hook, error) {
+func LoadProjectSettings(workspace string) ([]Hook, []string, error) {
 	return LoadSettingsFile(ProjectSettingsPath(workspace), "project")
 }
 
 // LoadSettingsFile reads the "hooks" key of one settings file (any scope
 // of docs/config.md: user, project, local, managed) and labels the hooks
-// with that scope. A missing file yields no hooks.
-func LoadSettingsFile(p, scope string) ([]Hook, error) {
+// with that scope. A missing file yields no hooks. Entries Claude Code
+// would drop come back as warnings; the other hooks of the file load.
+func LoadSettingsFile(p, scope string) ([]Hook, []string, error) {
 	b, err := os.ReadFile(p)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	byEvent, err := ParseHooksJSON(b, "hooks")
+	byEvent, warnings, err := ParseHooksJSON(b, "hooks")
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", p, err)
+		return nil, nil, fmt.Errorf("%s: %w", p, err)
 	}
-	return FromConfig(byEvent, scope, p), nil
+	return FromConfig(byEvent, scope, p), warnings, nil
 }
 
 // ParseHooksJSON decodes a JSON document whose key (or, when key is "",
-// the document itself) maps event names to hook lists, and validates it.
-func ParseHooksJSON(b []byte, key string) (map[string][]config.HookSpec, error) {
+// the document itself) maps event names to hook lists. As Claude Code
+// 2.1.337, an unknown event or a handler that does not fit the schema is
+// dropped with a warning and the rest is kept; only a document that is
+// not JSON, or hooks that are not an object, is an error.
+func ParseHooksJSON(b []byte, key string) (map[string][]config.HookSpec, []string, error) {
 	raw := json.RawMessage(b)
 	if key != "" {
 		var doc map[string]json.RawMessage
 		if err := json.Unmarshal(b, &doc); err != nil {
-			return nil, fmt.Errorf("invalid JSON: %w", err)
+			return nil, nil, fmt.Errorf("invalid JSON: %w", err)
 		}
 		raw = doc[key]
-		if len(raw) == 0 {
-			return nil, nil
+		if len(raw) == 0 || string(raw) == "null" {
+			return nil, nil, nil
 		}
 	}
-	var lists map[string]config.HookList
-	if err := json.Unmarshal(raw, &lists); err != nil {
-		return nil, fmt.Errorf("hooks: %w", err)
-	}
-	out := map[string][]config.HookSpec{}
-	for ev, l := range lists {
-		out[ev] = l
-	}
-	if err := config.ValidateHooks(out); err != nil {
-		return nil, fmt.Errorf("hooks: %w", err)
-	}
-	return out, nil
+	return config.ParseHookLists(raw)
 }
 
 // Match reports whether a matcher selects subject (a tool name, or the

@@ -702,9 +702,12 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 		if f.path == "" {
 			continue
 		}
-		list, err := hooks.LoadSettingsFile(f.path, f.scope)
+		list, warnings, err := hooks.LoadSettingsFile(f.path, f.scope)
 		if err != nil {
 			problem(f.path, err.Error())
+		}
+		for _, w := range warnings {
+			problem(f.path, w)
 		}
 		snap.hooks = append(snap.hooks, list...)
 	}

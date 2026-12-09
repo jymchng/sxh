@@ -239,7 +239,7 @@ func flagScopeHooks(s *settings.Snapshot) []hooks.Hook {
 		if err != nil {
 			continue
 		}
-		byEvent, err := hooks.ParseHooksJSON(b, "")
+		byEvent, _, err := hooks.ParseHooksJSON(b, "")
 		if err != nil {
 			continue
 		}

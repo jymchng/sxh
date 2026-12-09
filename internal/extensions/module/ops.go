@@ -467,13 +467,16 @@ func (m *Module) Preview(ctx context.Context, workspace string) (dto.ExtPreviewR
 	for _, s := range skills {
 		res.Entries = append(res.Entries, dto.ExtPreviewEntry{Kind: "skill", Name: s.Name, Path: s.Path, Detail: s.Description})
 	}
-	hl, err := hooks.LoadProjectSettings(workspace)
+	hl, warns, err := hooks.LoadProjectSettings(workspace)
 	if err != nil {
 		probs = append(probs, extensions.Problem{Path: hooks.ProjectSettingsPath(workspace), Message: err.Error()})
 	}
+	for _, w := range warns {
+		probs = append(probs, extensions.Problem{Path: hooks.ProjectSettingsPath(workspace), Message: w})
+	}
 	for _, h := range hl {
 		res.RunsCode = true
-		res.Entries = append(res.Entries, dto.ExtPreviewEntry{Kind: "hook", Name: h.Event + matcherSuffix(h.Matcher), Path: h.Source, Detail: h.Command})
+		res.Entries = append(res.Entries, dto.ExtPreviewEntry{Kind: "hook", Name: h.Event + matcherSuffix(h.Matcher), Path: h.Source, Detail: h.Label()})
 	}
 	servers, errs := mcp.LoadProjectFile(workspace)
 	for _, e := range errs {

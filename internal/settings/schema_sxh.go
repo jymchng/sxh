@@ -55,8 +55,12 @@ func mcpServerMatch() *node {
 // flat {matcher, command, timeout} ones).
 func hooksNode() *node {
 	return obj().pass().checked(func(v any) string {
-		if _, err := hooks.ParseHooksJSON(encodeJSON(v), ""); err != nil {
+		_, warnings, err := hooks.ParseHooksJSON(encodeJSON(v), "")
+		if err != nil {
 			return strings.TrimPrefix(err.Error(), "hooks: ")
+		}
+		if len(warnings) > 0 {
+			return warnings[0]
 		}
 		return ""
 	})

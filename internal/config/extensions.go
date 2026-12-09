@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -128,47 +129,127 @@ func (h Hooks) ByEvent() map[string][]HookSpec {
 	return out
 }
 
-// HookSpec is one hook: a shell command run when the event fires and
-// the matcher selects the tool (or trigger).
+// HookSpec is one hook handler (Claude Code 2.1.337's hook schema): a
+// command, http, prompt, agent or mcp_tool handler run when the event
+// fires and the matcher selects the tool (or trigger).
 type HookSpec struct {
 	// Matcher selects the event's subject (hooks.MatchEvent): "" or
 	// "*" matches everything; a list of names ("Write|Edit") is
 	// compared name by name; anything else is a regular expression
-	// (Claude Code's rules); "|"-separated globs ("mcp__*") also work.
+	// (Claude Code's rules).
 	Matcher string `json:"matcher,omitempty"`
-	// Command runs with "sh -c" in the workspace directory.
-	Command string `json:"command"`
-	// Timeout bounds the command (default 60s). JSON: a number of
-	// seconds or a duration string ("5s").
+	// Type is "command" (the default), "http", "prompt", "agent" or
+	// "mcp_tool".
+	Type string `json:"type,omitempty"`
+	// Command runs through the shell (bash) in the workspace directory;
+	// with Args it is an executable spawned directly (exec form).
+	Command string   `json:"command,omitempty"`
+	Args    []string `json:"args,omitempty"`
+	// Shell is "bash" (the default) or "powershell".
+	Shell string `json:"shell,omitempty"`
+	// Timeout bounds the handler (default by type and event,
+	// hooks.TimeoutOf). JSON: a number of seconds or a duration string.
 	Timeout Duration `json:"timeout,omitempty"`
 	// StatusMessage replaces the default activity-line text shown while
 	// the hook runs ("running <Event> hooks").
 	StatusMessage string `json:"statusMessage,omitempty"`
+	// If is one permission-rule string ("Bash(git *)") the tool call must
+	// match (tool events only).
+	If string `json:"if,omitempty"`
+	// Once removes the hook after its first run (skill frontmatter).
+	Once bool `json:"once,omitempty"`
+	// Async runs a command hook in the background; AsyncRewake also wakes
+	// the model when it exits 2.
+	Async       bool `json:"async,omitempty"`
+	AsyncRewake bool `json:"asyncRewake,omitempty"`
+	// OnFailure is "continue" (default) or "block".
+	OnFailure string `json:"onFailure,omitempty"`
+	// http: URL, Headers ($VAR / ${VAR} for the names in AllowedEnvVars).
+	URL            string            `json:"url,omitempty"`
+	Headers        map[string]string `json:"headers,omitempty"`
+	AllowedEnvVars []string          `json:"allowedEnvVars,omitempty"`
+	// prompt and agent: Prompt ($ARGUMENTS is the input JSON), Model;
+	// ContinueOnBlock (prompt).
+	Prompt          string `json:"prompt,omitempty"`
+	Model           string `json:"model,omitempty"`
+	ContinueOnBlock bool   `json:"continueOnBlock,omitempty"`
+	// mcp_tool: Server, Tool, Input (${path} over the input JSON).
+	Server string          `json:"server,omitempty"`
+	Tool   string          `json:"tool,omitempty"`
+	Input  json.RawMessage `json:"input,omitempty"`
 }
 
-// MaxHookTimeout bounds a hook's timeout.
-const MaxHookTimeout = 10 * time.Minute
+// Hook handler types.
+const (
+	HookCommand = "command"
+	HookHTTP    = "http"
+	HookPrompt  = "prompt"
+	HookAgent   = "agent"
+	HookMCPTool = "mcp_tool"
+)
 
 // UnmarshalJSON decodes a hook, reading a numeric timeout as seconds.
+// Unknown fields are ignored, as Claude Code's schema strips them.
 func (h *HookSpec) UnmarshalJSON(b []byte) error {
+	type plain HookSpec
 	var raw struct {
-		Matcher string          `json:"matcher"`
-		Command string          `json:"command"`
+		plain
 		Timeout json.RawMessage `json:"timeout"`
-		Type    string          `json:"type"`
-		Status  string          `json:"statusMessage"`
 	}
-	if err := strictUnmarshal(b, &raw); err != nil {
+	if err := json.Unmarshal(b, &raw); err != nil {
 		return err
-	}
-	if raw.Type != "" && raw.Type != "command" {
-		return fmt.Errorf("hook type %q is not supported (only \"command\")", raw.Type)
 	}
 	d, err := parseHookTimeout(raw.Timeout)
 	if err != nil {
 		return err
 	}
-	*h = HookSpec{Matcher: raw.Matcher, Command: raw.Command, Timeout: d, StatusMessage: raw.Status}
+	*h = HookSpec(raw.plain)
+	h.Timeout = d
+	if h.Type == "" {
+		h.Type = HookCommand
+	}
+	return nil
+}
+
+// Check validates one handler as Claude Code's schema does; the error
+// names what is wrong.
+func (h HookSpec) Check() error {
+	switch h.Type {
+	case "", HookCommand:
+		if strings.TrimSpace(h.Command) == "" {
+			return fmt.Errorf("command is required")
+		}
+		if h.Shell != "" && h.Shell != "bash" && h.Shell != "powershell" {
+			return fmt.Errorf("shell must be \"bash\" or \"powershell\"")
+		}
+	case HookHTTP:
+		u, err := url.Parse(h.URL)
+		if strings.TrimSpace(h.URL) == "" || err != nil || u.Scheme == "" || u.Host == "" {
+			return fmt.Errorf("url must be an absolute URL")
+		}
+	case HookPrompt, HookAgent:
+		if strings.TrimSpace(h.Prompt) == "" {
+			return fmt.Errorf("prompt is required")
+		}
+	case HookMCPTool:
+		if strings.TrimSpace(h.Server) == "" || strings.TrimSpace(h.Tool) == "" {
+			return fmt.Errorf("server and tool are required")
+		}
+		if len(h.Input) > 0 && !strings.HasPrefix(strings.TrimSpace(string(h.Input)), "{") {
+			return fmt.Errorf("input must be an object")
+		}
+	default:
+		return fmt.Errorf("hook type %q is not one of command, prompt, agent, http, mcp_tool", h.Type)
+	}
+	if h.OnFailure != "" && h.OnFailure != "continue" && h.OnFailure != "block" && h.Type != HookMCPTool {
+		return fmt.Errorf("onFailure must be \"continue\" or \"block\"")
+	}
+	if len(h.StatusMessage) > 200 {
+		return fmt.Errorf("statusMessage is longer than 200 bytes")
+	}
+	if h.Timeout < 0 {
+		return fmt.Errorf("timeout must be a positive number of seconds")
+	}
 	return nil
 }
 
@@ -198,25 +279,53 @@ func parseHookTimeout(raw json.RawMessage) (Duration, error) {
 // flattened.
 type HookList []HookSpec
 
-// UnmarshalJSON implements the two accepted shapes.
+// UnmarshalJSON implements the two accepted shapes (strictly: a bad
+// entry is an error; settings files go through ParseHookLists, which
+// drops it with a warning as Claude Code does).
 func (l *HookList) UnmarshalJSON(b []byte) error {
+	list, warnings, err := parseHookList("hooks", b)
+	if err != nil {
+		return err
+	}
+	if len(warnings) > 0 {
+		return fmt.Errorf("%s", warnings[0])
+	}
+	*l = list
+	return nil
+}
+
+// parseHookList decodes one event's list. A matcher group or handler
+// that does not fit the schema is dropped with a warning.
+func parseHookList(path string, b []byte) (HookList, []string, error) {
 	var entries []json.RawMessage
 	if err := json.Unmarshal(b, &entries); err != nil {
-		return fmt.Errorf("hooks must be a list: %w", err)
+		return nil, nil, fmt.Errorf("%s: expected array; entry ignored", path)
 	}
 	out := HookList{}
+	var warnings []string
 	for i, e := range entries {
 		var probe struct {
-			Matcher string            `json:"matcher"`
+			Matcher *string           `json:"matcher"`
 			Hooks   []json.RawMessage `json:"hooks"`
 		}
 		if err := json.Unmarshal(e, &probe); err != nil {
-			return fmt.Errorf("hook %d: %w", i, err)
+			warnings = append(warnings, fmt.Sprintf("%s.%d: invalid matcher group; entry ignored", path, i))
+			continue
+		}
+		matcher := ""
+		if probe.Matcher != nil {
+			matcher = *probe.Matcher
 		}
 		if probe.Hooks == nil {
+			// The flat sxh shape: the entry is the handler.
 			var h HookSpec
 			if err := json.Unmarshal(e, &h); err != nil {
-				return fmt.Errorf("hook %d: %w", i, err)
+				warnings = append(warnings, fmt.Sprintf("%s.%d: %v; entry ignored", path, i, err))
+				continue
+			}
+			if err := h.Check(); err != nil {
+				warnings = append(warnings, fmt.Sprintf("%s.%d: %v; entry ignored", path, i, err))
+				continue
 			}
 			out = append(out, h)
 			continue
@@ -224,20 +333,57 @@ func (l *HookList) UnmarshalJSON(b []byte) error {
 		for j, raw := range probe.Hooks {
 			var h HookSpec
 			if err := json.Unmarshal(raw, &h); err != nil {
-				return fmt.Errorf("hook %d.%d: %w", i, j, err)
+				warnings = append(warnings, fmt.Sprintf("%s.%d.hooks.%d: %v; entry ignored", path, i, j, err))
+				continue
 			}
-			h.Matcher = probe.Matcher
+			if err := h.Check(); err != nil {
+				warnings = append(warnings, fmt.Sprintf("%s.%d.hooks.%d: %v; entry ignored", path, i, j, err))
+				continue
+			}
+			h.Matcher = matcher
 			out = append(out, h)
 		}
 	}
-	*l = out
-	return nil
+	return out, warnings, nil
 }
 
-func strictUnmarshal(b []byte, dst any) error {
-	dec := json.NewDecoder(strings.NewReader(string(b)))
-	dec.DisallowUnknownFields()
-	return dec.Decode(dst)
+// ParseHookLists decodes a "hooks" object (event name -> list) the way
+// Claude Code 2.1.337 validates settings: an unknown event or an entry
+// that does not fit the schema is dropped with a warning
+// ("hooks.<event>: unknown hook event; entry ignored") and the rest is
+// kept. Only a value that is not an object is an error.
+func ParseHookLists(raw json.RawMessage) (map[string][]HookSpec, []string, error) {
+	var lists map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &lists); err != nil {
+		return nil, nil, fmt.Errorf("hooks: expected object")
+	}
+	known := map[string]bool{}
+	for _, e := range HookEvents {
+		known[e] = true
+	}
+	events := make([]string, 0, len(lists))
+	for ev := range lists {
+		events = append(events, ev)
+	}
+	sort.Strings(events)
+	out := map[string][]HookSpec{}
+	var warnings []string
+	for _, ev := range events {
+		if !known[ev] {
+			warnings = append(warnings, "hooks."+ev+": unknown hook event; entry ignored")
+			continue
+		}
+		l, w, err := parseHookList("hooks."+ev, lists[ev])
+		if err != nil {
+			warnings = append(warnings, err.Error())
+			continue
+		}
+		warnings = append(warnings, w...)
+		if len(l) > 0 {
+			out[ev] = l
+		}
+	}
+	return out, warnings, nil
 }
 
 // ValidateHooks checks hook lists keyed by event name.
@@ -251,14 +397,8 @@ func ValidateHooks(byEvent map[string][]HookSpec) error {
 			return fmt.Errorf("unknown hook event %q (supported: %s)", ev, strings.Join(HookEvents, ", "))
 		}
 		for i, h := range list {
-			if strings.TrimSpace(h.Command) == "" {
-				return fmt.Errorf("%s[%d]: command is required", ev, i)
-			}
-			if len(h.StatusMessage) > 200 {
-				return fmt.Errorf("%s[%d]: statusMessage is longer than 200 bytes", ev, i)
-			}
-			if h.Timeout < 0 || h.Timeout.D() > MaxHookTimeout {
-				return fmt.Errorf("%s[%d]: timeout must be between 0 and %s", ev, i, MaxHookTimeout)
+			if err := h.Check(); err != nil {
+				return fmt.Errorf("%s[%d]: %w", ev, i, err)
 			}
 		}
 	}
