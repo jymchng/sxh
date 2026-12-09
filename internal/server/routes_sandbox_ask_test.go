@@ -182,7 +182,9 @@ func TestSandboxProxyAsksAboutHost(t *testing.T) {
 	if _, err := apr.SessionConfigure(ctx, e.sid, client.ConfigureOptions{PermissionMode: &bypass}); err != nil {
 		t.Fatalf("bypass mode: %v", err)
 	}
-	if out = curl("127.0.0.2", nil); !strings.Contains(out, "code=200") {
+	// Nothing listens on 127.0.0.2: the proxy lets the connection
+	// through and answers 502, not its refusal (403).
+	if out = curl("127.0.0.2", nil); !strings.Contains(out, "code=502") || strings.Contains(out, "sandbox_violations") {
 		t.Fatalf("bypass mode: %q", out)
 	}
 }
