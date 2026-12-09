@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/envx"
 	"io"
-	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -64,7 +64,7 @@ type stdioTransport struct {
 func newStdioTransport(command string, args []string, env []string, dir string) *stdioTransport {
 	cmd := exec.Command(command, args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = append(envx.Environ(), env...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	return &stdioTransport{cmd: cmd, stderr: &tailBuffer{}, doneCh: make(chan struct{})}
 }

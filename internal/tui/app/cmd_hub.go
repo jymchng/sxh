@@ -469,9 +469,24 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 		ids := r.SessionIDs
 		label := r.Label
 		return async(func() func(*Model) tea.Cmd {
+			var others []string
+			for _, id := range ids {
+				if id != own {
+					others = append(others, id)
+				}
+			}
+			wts := sessionWorktrees(ctx, link, others)
+			if len(wts) > 0 && r.Worktree == "" {
+				return func(m *Model) tea.Cmd {
+					return askWorktrees(m, wts, func(c string) tea.Msg {
+						return hub.DeleteManyIntent{SessionIDs: ids, Label: label, Worktree: c}
+					})
+				}
+			}
 			failed := 0
 			var last error
 			var done []string
+			var left []string
 			for _, id := range ids {
 				if id == own {
 					continue
@@ -480,12 +495,22 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				if err != nil {
 					failed++
 					last = err
-				} else {
-					done = append(done, gone...)
+					continue
+				}
+				done = append(done, gone...)
+				if r.Worktree != hub.WorktreeKeep {
+					for _, w := range wts {
+						if w.id == id {
+							left = append(left, removeWorktrees([]sessWorktree{w}, r.Worktree == hub.WorktreeDiscard)...)
+						}
+					}
 				}
 			}
 			return func(m *Model) tea.Cmd {
 				if h := m.hub(); h != nil {
+					if len(left) > 0 {
+						h.Toast("The worktree stays: "+strings.Join(left, ", "), m.now)
+					}
 					// Claude Code: the rows just leave the list; only a
 					// failure is reported.
 					h.Removed(done...)
@@ -540,6 +565,9 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 		name := dispatchTitle(r.Text)
 		if r.Shell {
 			name = dispatchTitle("! " + r.Text)
+		}
+		if r.Name != "" {
+			name = r.Name // the title of the /new form (SESS-04)
 		}
 		changes := map[string]any{}
 		for k, v := range map[string]string{"model": r.Model, "effort": r.Effort, "permission_mode": r.Mode} {
@@ -751,12 +779,25 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		return async(func() func(*Model) tea.Cmd {
+			wts := sessionWorktrees(ctx, link, []string{r.SessionID})
+			if len(wts) > 0 && r.Worktree == "" {
+				return func(m *Model) tea.Cmd {
+					return askWorktrees(m, wts, func(c string) tea.Msg { return hub.DeleteIntent{SessionID: r.SessionID, Worktree: c} })
+				}
+			}
 			gone, err := deleteSession(ctx, link, own, r.SessionID)
+			var left []string
+			if err == nil && r.Worktree != hub.WorktreeKeep {
+				left = removeWorktrees(wts, r.Worktree == hub.WorktreeDiscard)
+			}
 			return func(m *Model) tea.Cmd {
 				if h := m.hub(); h != nil {
 					if err != nil {
 						h.Toast("Couldn't remove: "+rpcErrText(err), m.now)
 					} else {
+						if len(left) > 0 {
+							h.Toast("The worktree stays: "+strings.Join(left, ", "), m.now)
+						}
 						// The row and its subagents' rows leave at once,
 						// with no notice (Claude Code).
 						h.Removed(gone...)

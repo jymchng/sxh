@@ -107,6 +107,19 @@ type Pricing struct {
 	CacheWrite1hPerMTok float64
 	// Multiplier scales the cost (contracted rates); 0 means 1.
 	Multiplier float64
+	// LongPrompt, when set, prices a call whose prompt (input, cache
+	// read and cache write tokens) is above LongPromptAbove tokens
+	// (Claude Code's modelPricing longPrompt row).
+	LongPromptAbove int64
+	LongPrompt      *Pricing
+}
+
+// forPrompt is the price list of a call with that prompt size.
+func (p Pricing) forPrompt(input, cacheRead, cacheWrite int64) Pricing {
+	if p.LongPrompt != nil && p.LongPromptAbove > 0 && input+cacheRead+cacheWrite > p.LongPromptAbove {
+		return *p.LongPrompt
+	}
+	return p
 }
 
 // Factor is the multiplier in effect (1 when unset).
@@ -134,6 +147,7 @@ const (
 // CostMicroUSD1h is CostMicroUSD with cacheWrite1h of the cacheWrite
 // tokens priced at the one-hour rate.
 func (p Pricing) CostMicroUSD1h(input, output, cacheRead, cacheWrite, cacheWrite1h int64) int64 {
+	p = p.forPrompt(input, cacheRead, cacheWrite)
 	if cacheWrite1h <= 0 || p.CacheWrite1hPerMTok <= 0 {
 		return p.CostMicroUSD(input, output, cacheRead, cacheWrite)
 	}
@@ -152,6 +166,7 @@ func (p Pricing) CostMicroUSD1h(input, output, cacheRead, cacheWrite, cacheWrite
 // USD per million tokens is exactly N micro-USD per token. The four
 // counts are disjoint (see Usage).
 func (p Pricing) CostMicroUSD(input, output, cacheRead, cacheWrite int64) int64 {
+	p = p.forPrompt(input, cacheRead, cacheWrite)
 	c := float64(input)*p.InputPerMTok +
 		float64(output)*p.OutputPerMTok +
 		float64(cacheRead)*p.CacheReadPerMTok +

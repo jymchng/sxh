@@ -1,5 +1,89 @@
 # Changelog
 
+## v0.1.59 — 2026-12-09 — headless, configuration and launch as Claude Code's (wave 3C)
+
+### Changed
+- **`sxh -p --output-format stream-json|json` prints Claude Code's
+  messages** (`system`/`init`, `assistant`, `user`, `result`,
+  `permission_denied` before the denied call's result, hook and partial
+  messages), with its member names. sxh-daemon's own events need the new
+  `--include-sxh-events`. Scripts that parsed the former sxh event lines
+  must switch to Claude Code's shape or pass that flag.
+- **Slash commands and skills run in print mode**: `/cost`, `/context`,
+  `/compact`, `/fast`, `/output-style`, custom commands and skills; a
+  `context: fork` skill runs in the foreground. Piped stdin is capped at
+  10 MB; `--max-budget-usd` counts subagents.
+- **`--bare`, `--safe-mode` and `--restricted` behave as in Claude Code
+  2.1.339** (docs/cli.md, "Reduced modes"), also through
+  `SXH_SIMPLE`, `SXH_SAFE_MODE`, `SXH_RESTRICTED` and their
+  `CLAUDE_CODE_` names. Safe mode shows its notice under the header and
+  turns instruction files, custom themes, key bindings and the status
+  line off.
+  `--setting-sources` now also decides where skills, commands, agents
+  and `.mcp.json` servers come from.
+- **`--system-prompt` leaves the git status out** of the first message.
+- **The first start shows Claude Code's theme chooser** ("Let's get
+  started."), and the choice is saved as the `theme` setting.
+- **The welcome header names the effort level** when one is set:
+  `<model> with high effort · <provider>`.
+- **The status line command** gets `transcript_path`,
+  `workspace.added_dirs`, `output_style.name`, `exceeds_200k_tokens`,
+  `fast_mode` and `thinking.enabled`, the live effort level, and a newer
+  update now cancels a script that still runs.
+- **A mistyped model name is answered with a suggestion**: `Model "X"
+  isn't recognized · did you mean "Y"?`.
+- **Settings messages use Claude Code's source names** (`cli flag`,
+  `project, gitignored`); diagnostics carry `status_only`. A project
+  that asks for the screen reader mode gets Claude Code's notice
+  (`Screen reader mode is off: project settings can't turn it on …`).
+- **Before a folder is trusted, the `env` variables of Claude Code's
+  short list in its settings files already apply** (review C item 19);
+  the others are named in a note.
+
+- **A mistyped subcommand is refused** as Claude Code refuses it (`sxh
+  mcpp`: `× unknown command "mcpp"` and `Did you mean sxh mcp?`) instead
+  of being sent as a prompt; `sxh -p "mcpp"` still sends it. A
+  `--settings` file over 2 MiB is refused.
+- **Removing a session with a git worktree from the hub asks about the
+  worktree** (`y remove · n keep`), and names unpushed commits and
+  uncommitted changes before discarding them. The hub's `/new` form has
+  a Title and a Run (background or foreground) field.
+- **`--worktree "#123"`** (or a pull request URL) starts the worktree
+  `pr-123` at the pull request's head; `--resume` takes a transcript
+  file; `--fallback-model` keeps at most three models; the flags Claude
+  Code reads outside its option table (`--teammate-mode`,
+  `--task-budget`, `--agents-view-if-allowed`, …) are accepted or
+  answered as there.
+- **`opusplan` works**: the provider's model with the alias `opus` in
+  plan mode, the one with the alias `sonnet` otherwise.
+- **Settings keys now applied**: `crossSessionInbound` (`refuse`,
+  `hold`), managed `modelPricing` (overrides, `longPrompt`, multiplier),
+  `advisorModel`.
+- **`--prompt-suggestions`** prints a `prompt_suggestion` message after
+  the result (stream-json with `--verbose`).
+
+### Added
+- **Environment variables of Claude Code, each with its `SXH_` name**
+  (docs/daemon-settings.md): `BASH_DEFAULT_TIMEOUT_MS`,
+  `BASH_MAX_TIMEOUT_MS`, `BASH_MAX_OUTPUT_LENGTH`,
+  `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR`,
+  `CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS`, `ANTHROPIC_MODEL`,
+  `ANTHROPIC_DEFAULT_MODEL`, `CLAUDE_CODE_MAX_CONTEXT_TOKENS`,
+  `CLAUDE_CODE_DISABLE_1M_CONTEXT`,
+  `CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING`,
+  `CLAUDE_CODE_DISABLE_TERMINAL_TITLE`, `CLAUDE_CODE_DISABLE_AGENT_VIEW`,
+  `CLAUDE_AX_SCREEN_READER`, `CLAUDE_CODE_ACCESSIBILITY`,
+  `CLAUDE_CODE_IGNORE_PERSISTED_TRUST`,
+  `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` (credentials are stripped from the
+  environment of shell commands, hooks and MCP servers),
+  `CLAUDE_CODE_SHELL`, `CLAUDE_CODE_TMPDIR`,
+  `CLAUDE_CODE_DEBUG_LOGS_DIR`, `CLAUDE_CODE_PLUGIN_DIRS`,
+  `CLAUDE_CODE_EXIT_AFTER_STOP_DELAY`,
+  `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT`, `CLAUDE_CODE_EXTRA_BODY`,
+  `ANTHROPIC_DEFAULT_<FAMILY>_MODEL_NAME` and `_DESCRIPTION`,
+  `DISABLE_FEEDBACK_COMMAND`, `DISABLE_BUG_COMMAND`,
+  `DISABLE_DOCTOR_COMMAND`, `FORCE_HYPERLINK`.
+
 ## v0.1.58 — 2026-12-09 — permissions, sandbox and shell as Claude Code's (wave 3A)
 
 ### Changed

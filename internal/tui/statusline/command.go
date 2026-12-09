@@ -144,15 +144,25 @@ func (c CommandConfig) Enabled() bool {
 // Input is the JSON document the command reads on stdin. It carries real
 // values only: anything the TUI does not know is omitted.
 type Input struct {
-	SessionID     string          `json:"session_id"`
-	SessionName   string          `json:"session_name,omitempty"`
-	Cwd           string          `json:"cwd,omitempty"`
-	Model         *InputModel     `json:"model,omitempty"`
-	Effort        *InputEffort    `json:"effort,omitempty"`
-	Workspace     *InputWorkspace `json:"workspace,omitempty"`
-	Version       string          `json:"version,omitempty"`
-	Cost          *InputCost      `json:"cost,omitempty"`
-	ContextWindow *InputContext   `json:"context_window,omitempty"`
+	SessionID   string `json:"session_id"`
+	SessionName string `json:"session_name,omitempty"`
+	// TranscriptPath is the session's transcript file (storage.status).
+	TranscriptPath string          `json:"transcript_path,omitempty"`
+	Cwd            string          `json:"cwd,omitempty"`
+	Model          *InputModel     `json:"model,omitempty"`
+	Effort         *InputEffort    `json:"effort,omitempty"`
+	Workspace      *InputWorkspace `json:"workspace,omitempty"`
+	Version        string          `json:"version,omitempty"`
+	Cost           *InputCost      `json:"cost,omitempty"`
+	ContextWindow  *InputContext   `json:"context_window,omitempty"`
+	// OutputStyle, Exceeds200k, FastMode and Thinking are always sent,
+	// as Claude Code 2.1.339 sends them: {"output_style":{"name":
+	// "default"},"exceeds_200k_tokens":false,"fast_mode":false,
+	// "thinking":{"enabled":true}}.
+	OutputStyle InputOutputStyle `json:"output_style"`
+	Exceeds200k bool             `json:"exceeds_200k_tokens"`
+	FastMode    bool             `json:"fast_mode"`
+	Thinking    InputThinking    `json:"thinking"`
 	// RateLimits are the provider's windows by name (five_hour,
 	// seven_day, … or requests, tokens, …), each only while it has not
 	// reset (SESS-26).
@@ -213,6 +223,20 @@ type InputEffort struct {
 type InputWorkspace struct {
 	CurrentDir string `json:"current_dir,omitempty"`
 	ProjectDir string `json:"project_dir,omitempty"`
+	// AddedDirs are the directories added with /add-dir or --add-dir
+	// (an empty list when there is none).
+	AddedDirs []string `json:"added_dirs"`
+}
+
+// InputOutputStyle names the session's output style ("default" when
+// none is set).
+type InputOutputStyle struct {
+	Name string `json:"name"`
+}
+
+// InputThinking says whether extended thinking is on for the session.
+type InputThinking struct {
+	Enabled bool `json:"enabled"`
 }
 
 // InputCost is the session's cost so far, from the daemon's usage totals.
@@ -245,6 +269,10 @@ const DefaultTimeout = 5 * time.Second
 // runs (CFG-07).
 const Debounce = 300 * time.Millisecond
 
+// ErrCancelled is RunCommand's error when its context was cancelled: a
+// newer update replaced the run, and its output is not shown.
+var ErrCancelled = errors.New("status line run cancelled")
+
 // maxOutput caps what is read from the command.
 const maxOutput = 16 << 10
 
@@ -255,6 +283,7 @@ func RunCommand(ctx context.Context, command string, input []byte, timeout time.
 	if timeout <= 0 {
 		timeout = DefaultTimeout
 	}
+	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "sh", "-c", command)
@@ -265,6 +294,10 @@ func RunCommand(ctx context.Context, command string, input []byte, timeout time.
 	// timeout.
 	cmd.WaitDelay = 200 * time.Millisecond
 	err := cmd.Run()
+	if parent.Err() != nil {
+		// A newer update cancelled this run (CFG-07).
+		return "", ErrCancelled
+	}
 	if ctx.Err() == context.DeadlineExceeded {
 		return "", fmt.Errorf("timed out after %s", timeout)
 	}

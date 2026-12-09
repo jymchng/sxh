@@ -55,3 +55,30 @@ func TestInstructionControlsFromEnvironment(t *testing.T) {
 		})
 	}
 }
+
+// Safe mode (--safe-mode: session config reduced_mode = safe) loads no
+// instruction file, as Claude Code 2.1.339 says in its notice: "all
+// customizations are off (CLAUDE.md, skills, plugins, hooks, MCP,
+// agents, and more)".
+func TestSafeModeLoadsNoInstructionFiles(t *testing.T) {
+	repo := gitRepo(t, map[string]string{"AGENTS.md": "R-AGENTS-MARKER\n"})
+	d, userDir := startWS(t)
+	writeFile(t, userDir, "instructions.md", "U-INSTR-MARKER\n")
+	ctx := context.Background()
+	cl := d.Client(t)
+	sid := newSession(t, cl, repo, "controller")
+	if l, err := cl.InstructionsList(ctx, sid); err != nil || len(l.Files) == 0 {
+		t.Fatalf("before: %+v %v", l, err)
+	}
+	if err := cl.Do(ctx, "session.configure", map[string]any{"session_id": sid, "reduced_mode": "safe"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	l, err := cl.InstructionsList(ctx, sid)
+	if err != nil || len(l.Files) != 0 {
+		t.Fatalf("safe mode lists %d instruction files (%v)", len(l.Files), err)
+	}
+	submitAndWait(t, d, cl, sid, "hi", "COMPLETED")
+	if first := lastRequest(t, d).Messages[0].Text(); strings.Contains(first, "R-AGENTS-MARKER") || strings.Contains(first, "U-INSTR-MARKER") {
+		t.Fatalf("instruction files in a safe-mode prompt:\n%s", first)
+	}
+}

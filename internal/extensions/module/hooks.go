@@ -47,6 +47,9 @@ func init() { event.RegisterEphemeral(EventHookProgress) }
 // maxEventCommand bounds the command text copied into events.
 const maxEventCommand = 512
 
+// maxEventOutput bounds the hook output copied into hook.executed.
+const maxEventOutput = 8 << 10
+
 func clipText(s string, n int) string {
 	if len(s) > n {
 		return s[:n] + "…"
@@ -72,6 +75,14 @@ func (m *Module) record(sessionID, turnID, tool, callID string, o hooks.Outcome)
 	}
 	if o.Message != "" {
 		payload["message"] = o.Message
+	}
+	// stdout and stderr (clipped) for the hook_response message of
+	// `sxh -p --output-format stream-json`.
+	if o.Stdout != "" {
+		payload["stdout"] = clipText(o.Stdout, maxEventOutput)
+	}
+	if o.Stderr != "" {
+		payload["stderr"] = clipText(o.Stderr, maxEventOutput)
 	}
 	if turnID != "" {
 		payload["turn_id"] = turnID

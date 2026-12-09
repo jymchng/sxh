@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/envx"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -30,6 +31,7 @@ import (
 )
 
 func main() {
+	envx.ApplyTmpDir()
 	// The process shim: this binary supervising one shell command so it
 	// outlives the daemon (internal/procs/shim.go).
 	if procs.IsShim(os.Args) {

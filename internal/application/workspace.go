@@ -462,10 +462,20 @@ func (s *Services) SessionCreateWorktree(ctx context.Context, opts WorktreeOptio
 	if sm := s.settingsMod(); sm != nil {
 		snap = sm.snapshot(ctx, filepath.Clean(opts.WorkspacePath))
 	}
-	wt, err = workspace.CreateSessionWorktree(s.worktreeCtx(ctx, "", opts.WorkspacePath), s.worktreeSpecFor(ctx, snap, workspace.WorktreeSpec{
+	spec := s.worktreeSpecFor(ctx, snap, workspace.WorktreeSpec{
 		Repo: opts.WorkspacePath, Name: opts.WorktreeName, Branch: opts.Branch, Path: opts.Path,
 		BaseDir: filepath.Join(s.cfg.DataDir, "worktrees"),
-	}))
+	})
+	if n, ok := workspace.PullRequestNumber(opts.WorktreeName); ok {
+		// `--worktree "#123"` or a pull request URL: the worktree pr-123
+		// starts from the pull request's head (Claude Code).
+		sha, ferr := workspace.FetchPullRequest(ctx, opts.WorkspacePath, n)
+		if ferr != nil {
+			return nil, wt, false, invalidParams("%s", strings.TrimPrefix(ferr.Error(), "workspace: "))
+		}
+		spec.Name, spec.Base = workspace.PullRequestWorktreeName(n), sha
+	}
+	wt, err = workspace.CreateSessionWorktree(s.worktreeCtx(ctx, "", opts.WorkspacePath), spec)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, wt, false, ctx.Err()

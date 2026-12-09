@@ -35,6 +35,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.ClearScreen
 	case daemonlink.EventsMsg:
 		cmd = m.applyEvents(msg)
+		if m.ccEnvTrue("CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT") {
+			// The whole screen is drawn again after new output, not
+			// only its changed lines (for terminals that lose lines).
+			cmd = tea.Batch(cmd, tea.ClearScreen)
+		}
 	case daemonlink.ConnMsg:
 		cmd = m.applyConn(msg)
 	case daemonlink.GapMsg:
@@ -71,6 +76,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case tea.KeyPressMsg:
 		cmd = m.handleKey(msg)
+		if m.ccEnvTrue("CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT") {
+			cmd = tea.Batch(cmd, tea.ClearScreen)
+		}
 	case tea.PasteMsg:
 		cmd = m.handlePaste(msg.Content)
 	case tea.MouseWheelMsg:

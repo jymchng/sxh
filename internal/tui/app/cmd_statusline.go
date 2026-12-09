@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -33,8 +35,14 @@ type statuslineRun struct {
 	gen     int
 	running bool
 	dirty   bool // the session changed during a run: run again
-	last    *statusline.CommandState
-	runs    int
+	// cancel stops the running command: a newer update cancels it and
+	// starts over with the new input (Claude Code, CFG-07).
+	cancel context.CancelFunc
+	// transcript is the transcript file of session transcriptOf
+	// (storage.status, asked once per session).
+	transcript, transcriptOf string
+	last                     *statusline.CommandState
+	runs                     int
 }
 
 // statuslineTick asks for a run unless a newer one was scheduled.
@@ -60,7 +68,7 @@ func init() {
 			if m == nil {
 				return nil
 			}
-			safe := m.s.Info().Config["extensions"] == "off"
+			safe := m.safeMode()
 			return m.sendCommandTurnWith("statusline", args, statuslinePrompt(args, safe), "", "", statuslineAllowedTools)
 		},
 	})
@@ -134,7 +142,8 @@ func (m *Model) hookCommandSetting(p prefs.Pref) json.RawMessage {
 	if b, ok := m.prefs.In(prefs.AllowManagedHooksOnly, "managed"); ok && string(b) == "true" {
 		managedOnly = true
 	}
-	if managedOnly {
+	if managedOnly || m.safeMode() {
+		// Safe mode displays only the managed (policy) status line.
 		raw, _ := m.prefs.In(p, "managed")
 		return raw
 	}
@@ -159,9 +168,21 @@ func (m *Model) statuslineInput() statusline.Input {
 	in := statusline.Input{
 		SessionID: info.ID, SessionName: info.Name, Cwd: info.WorkspacePath, Version: m.o.Version,
 	}
-	if info.WorkspacePath != "" || m.o.Workspace != "" {
-		in.Workspace = &statusline.InputWorkspace{CurrentDir: info.WorkspacePath, ProjectDir: m.o.Workspace}
+	if sl := &m.cfg.sl; sl.transcriptOf == info.ID {
+		in.TranscriptPath = sl.transcript
 	}
+	if info.WorkspacePath != "" || m.o.Workspace != "" {
+		in.Workspace = &statusline.InputWorkspace{CurrentDir: info.WorkspacePath, ProjectDir: m.o.Workspace, AddedDirs: []string{}}
+		// session.add_dir keeps the added directories in the session's
+		// workspace_roots.
+		var roots []string
+		if json.Unmarshal([]byte(info.Config["workspace_roots"]), &roots) == nil && len(roots) > 0 {
+			in.Workspace.AddedDirs = roots
+		}
+	}
+	in.OutputStyle.Name = m.statuslineStyle()
+	in.FastMode = m.fastModeOn()
+	in.Thinking.Enabled = m.thinkingOn()
 	provider, model := state.EffectiveModel(m.s)
 	if model != "" {
 		im := &statusline.InputModel{ID: model, Provider: provider}
@@ -170,8 +191,15 @@ func (m *Model) statuslineInput() statusline.Input {
 		}
 		in.Model = im
 	}
-	if e := state.Effort(m.s); e != "" {
+	// The live level: the session's, else the model's default (Claude
+	// Code sends {"level":"medium"} on auto); absent when the model
+	// takes no effort.
+	if e, ok := m.appliedEffort(); ok {
 		in.Effort = &statusline.InputEffort{Level: e}
+	} else if _, _, supports, known := m.effortInfo(); !known && supports {
+		if e := state.Effort(m.s); e != "" {
+			in.Effort = &statusline.InputEffort{Level: e}
+		}
 	}
 	if t := state.SessionTotals(m.s); t != nil {
 		c := &statusline.InputCost{TotalAPIDurationMS: t.APIMS}
@@ -184,6 +212,7 @@ func (m *Model) statuslineInput() statusline.Input {
 		}
 	}
 	if u := m.s.Usage(); u.Known {
+		in.Exceeds200k = u.LastInput > 200000
 		cw := &statusline.InputContext{TotalInputTokens: u.Input, TotalOutputTokens: u.Output}
 		if win := state.ContextWindow(m.s); win > 0 {
 			cw.ContextWindowSize = win
@@ -225,6 +254,20 @@ func (m *Model) statuslineInput() statusline.Input {
 	return in
 }
 
+// statuslineStyle is the output style's name as the status line gets
+// it: the session's style, else the outputStyle setting, else "default".
+func (m *Model) statuslineStyle() string {
+	if n := m.s.Info().Config["output_style"]; n != "" {
+		return n
+	}
+	if m.prefs != nil {
+		if n := m.prefs.String(prefs.OutputStyle); n != "" {
+			return n
+		}
+	}
+	return "default"
+}
+
 // statuslineExec runs the command off the Update loop. One run at a
 // time: a change during a run schedules another one after it.
 func (m *Model) statuslineExec() tea.Cmd {
@@ -233,21 +276,56 @@ func (m *Model) statuslineExec() tea.Cmd {
 		return nil
 	}
 	if sl.running {
+		// A newer update cancels the running script; the next run
+		// starts when it has ended.
 		sl.dirty = true
+		if sl.cancel != nil {
+			sl.cancel()
+		}
 		return nil
 	}
 	sl.running = true
 	sl.runs++
-	cfg, ctx, timeout := sl.cfg, m.ctx, statuslineTimeout
-	input, _ := json.Marshal(m.statuslineInput())
+	cfg, timeout := sl.cfg, statuslineTimeout
+	ctx, cancel := context.WithCancel(m.ctx)
+	sl.cancel = cancel
+	in := m.statuslineInput()
+	link, sid := m.o.Link, in.SessionID
+	askPath := sl.transcriptOf != sid && sid != "" && link != nil && m.o.Caps.Methods["storage.status"]
 	return func() tea.Msg {
+		path := in.TranscriptPath
+		if askPath {
+			var st struct {
+				Session struct {
+					TranscriptPath string `json:"transcript_path"`
+				} `json:"session"`
+			}
+			if link.Call(ctx, "storage.status", map[string]any{"session_id": sid}, &st) == nil {
+				path = st.Session.TranscriptPath
+				in.TranscriptPath = path
+			}
+		}
+		input, _ := json.Marshal(in)
 		text, err := statusline.RunCommand(ctx, cfg.Command, input, timeout)
+		cancel()
 		return later(func(m *Model) tea.Cmd {
 			sl := &m.cfg.sl
-			sl.running = false
+			sl.running, sl.cancel = false, nil
+			if askPath {
+				sl.transcript, sl.transcriptOf = path, sid
+			}
 			if sl.cfg != cfg {
 				// The setup changed during the run: its result is stale.
 				sl.dirty = false
+				return nil
+			}
+			if errors.Is(err, statusline.ErrCancelled) {
+				// Cancelled for a newer update: the line on screen stays
+				// until the new run answers.
+				if sl.dirty {
+					sl.dirty = false
+					return m.statuslineExec()
+				}
 				return nil
 			}
 			st := &statusline.CommandState{Text: text, Padding: cfg.Padding}
@@ -318,4 +396,22 @@ func (m *Model) statuslineBoundary(now time.Time) (time.Duration, bool) {
 		return 0, false
 	}
 	return next.Sub(now), true
+}
+
+// safeMode reports a safe-mode session (--safe-mode; session config
+// reduced_mode "safe", or extensions "off" on an older daemon).
+func (m *Model) safeMode() bool {
+	if m.o.SafeMode {
+		return true
+	}
+	c := m.s.Info().Config
+	return c["reduced_mode"] == "safe" || c["extensions"] == "off"
+}
+
+// safeModeExit is how to leave safe mode ("restart without --safe-mode").
+func (m *Model) safeModeExit() string {
+	if m.o.SafeModeExit != "" {
+		return m.o.SafeModeExit
+	}
+	return "restart without --safe-mode"
 }

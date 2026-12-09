@@ -131,6 +131,9 @@ func resolveSettings(value string) (json.RawMessage, error) {
 		}
 		return nil, usagef("Error: Failed to read settings file: %v", err)
 	}
+	if len(data) > maxSettingsFile {
+		return nil, usagef("Error: Settings file exceeds the 2MiB limit: %s", path)
+	}
 	var obj map[string]json.RawMessage
 	if err := json.Unmarshal(bytes.TrimSpace(data), &obj); err != nil || obj == nil {
 		return nil, nil
@@ -259,3 +262,6 @@ func discardSession(ctx context.Context, link daemonlink.Link, sid string) {
 		_ = link.Call(ctx, "session.delete", map[string]any{"session_id": sid}, nil)
 	}
 }
+
+// maxSettingsFile is Claude Code's size limit of a --settings file.
+const maxSettingsFile = 2 << 20

@@ -24,7 +24,9 @@ func (m *Model) View() tea.View {
 	if m.o.Term.Mouse {
 		v.MouseMode = tea.MouseModeCellMotion
 	}
-	if m.o.Title {
+	// CLAUDE_CODE_DISABLE_TERMINAL_TITLE (SXH_DISABLE_TERMINAL_TITLE)
+	// leaves the terminal's title alone.
+	if m.o.Title && !m.ccEnvTrue("CLAUDE_CODE_DISABLE_TERMINAL_TITLE") {
 		v.WindowTitle = m.windowTitle()
 	}
 	v.ProgressBar = m.progressBar()

@@ -52,6 +52,10 @@ type FileInfo struct {
 	Untrusted bool
 }
 
+// SkippedUntrusted is FileInfo.Skipped of a project file whose folder
+// nobody has trusted.
+const SkippedUntrusted = "untrusted workspace"
+
 // SkippedInvalid is FileInfo.Skipped of a file with validation errors.
 const SkippedInvalid = "invalid"
 
@@ -279,6 +283,23 @@ func mergeWith(workspace string, trusted bool, files []FileInfo, system []System
 	}
 	for i := len(files) - 1; i >= 0; i-- {
 		f := files[i]
+		if f.File != nil && !f.Loaded && f.Skipped == SkippedUntrusted && f.Tree != nil {
+			// A folder nobody has trusted yet: its settings wait for the
+			// trust dialog, but the variables of Claude Code's short
+			// list apply already (review C item 19).
+			kept, ignored := untrustedEnv(f.Tree)
+			if len(kept) > 0 {
+				layers = append(layers, mergeLayer{scope: f.Scope, file: f.Path, tree: map[string]any{KeyEnv: kept}})
+			}
+			if len(ignored) > 0 {
+				snap.Diagnostics = append(snap.Diagnostics, Diagnostic{
+					Scope: f.Scope, File: f.Path, Key: KeyEnv, Severity: SeverityWarning, Kind: KindNote, StatusOnly: true,
+					Message: "Ignoring " + strings.Join(ignored, ", ") + " in the env block of " + projectFileLabel(f.Scope, f.Scope, f.Path) +
+						": this folder is not trusted, so its settings files may set only a short list of variables, each to certain values only, such as DISABLE_TELEMETRY=1.",
+				})
+			}
+			continue
+		}
 		if f.File == nil || (!f.Loaded && f.Skipped != SkippedInvalid) {
 			continue
 		}

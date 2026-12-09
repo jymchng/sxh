@@ -164,7 +164,11 @@ func validateShellTools(c *Config) error {
 
 // applyShellEnv reads the shell settings' environment overrides.
 func applyShellEnv(c *Config) {
-	envStr("SXH_SHELL", &c.Tools.Shell)
+	// SXH_SHELL, or Claude Code's CLAUDE_CODE_SHELL: the latter takes
+	// only bash or zsh (a path or a program name), as there.
+	if cc := os.Getenv("CLAUDE_CODE_SHELL"); os.Getenv("SXH_SHELL") != "" || cc == "" || bashOrZsh(cc) {
+		envStr("SXH_SHELL", &c.Tools.Shell)
+	}
 	envDur("SXH_SHELL_MAX_TIMEOUT", &c.Tools.ShellMaxTimeout)
 	envDur("SXH_SHELL_SNAPSHOT_TIMEOUT", &c.Tools.ShellSnapshotTimeout)
 	if _, ok := os.LookupEnv("SXH_SHELL_SNAPSHOT"); ok {
@@ -185,4 +189,13 @@ func applyShellEnv(c *Config) {
 		envBool("SXH_DEFER_BUILTINS", &on)
 		c.Tools.DeferBuiltins = &on
 	}
+}
+
+// bashOrZsh reports whether a shell path or name is bash or zsh.
+func bashOrZsh(shell string) bool {
+	switch filepath.Base(strings.TrimSpace(shell)) {
+	case "bash", "zsh":
+		return true
+	}
+	return false
 }

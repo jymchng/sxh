@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/envx"
 	"io"
-	"os"
 	"os/exec"
 	"syscall"
 	"time"
@@ -91,7 +91,7 @@ func Run(ctx context.Context, name string, args []string, opts Options) (Result,
 	if opts.ReplaceEnv {
 		cmd.Env = append([]string{}, opts.Env...)
 	} else {
-		cmd.Env = append(os.Environ(), opts.Env...)
+		cmd.Env = append(envx.Environ(), opts.Env...)
 	}
 	// Own process group so descendants can be terminated as a tree.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

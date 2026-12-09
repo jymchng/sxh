@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/sxh-io/sxh/internal/envx"
 	"os"
 	"path/filepath"
 	"sort"
@@ -70,6 +71,11 @@ func (d *debugLog) open(configDir string) error {
 	path := d.path
 	if path == "" {
 		dir := filepath.Join(configDir, sxhhome.DebugDir)
+		// CLAUDE_CODE_DEBUG_LOGS_DIR (SXH_DEBUG_LOGS_DIR) names the
+		// folder of the debug logs.
+		if d := strings.TrimSpace(envx.Get("CLAUDE_CODE_DEBUG_LOGS_DIR")); d != "" {
+			dir = d
+		}
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}

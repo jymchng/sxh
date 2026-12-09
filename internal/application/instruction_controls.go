@@ -29,6 +29,10 @@ func (s *Services) instructionControls(ctx context.Context, sess *session.Sessio
 	switch {
 	case providers.EnvTruthy(lookup, envDisableClaudeMds):
 		opts.Disabled = true
+	case sess != nil && s.inheritedConfig(ctx, sess, ConfigReducedMode) == ReducedSafe:
+		// Safe mode: "all customizations are off (CLAUDE.md, skills,
+		// plugins, hooks, MCP, agents, and more)" (Claude Code 2.1.339).
+		opts.Disabled = true
 	case providers.EnvTruthy(lookup, envSimple):
 		if len(opts.InstructionDirs) == 0 {
 			opts.Disabled = true

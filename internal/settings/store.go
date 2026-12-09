@@ -334,7 +334,7 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 			} else {
 				fi.Loaded = false
 				if fi.Exists {
-					fi.Skipped = "untrusted workspace"
+					fi.Skipped = SkippedUntrusted
 				}
 			}
 		}

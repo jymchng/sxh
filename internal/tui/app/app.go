@@ -47,10 +47,21 @@ import (
 
 // Options configure the root model.
 type Options struct {
-	Link     daemonlink.Link
-	Caps     daemonlink.Capabilities
-	Role     daemonlink.Role
-	Snapshot state.Snapshot // attached session, loaded before the program starts
+	// SafeMode: a safe-mode session (--safe-mode): only a managed
+	// status line shows, and /statusline, /theme and /keybindings say
+	// what is off.
+	SafeMode bool
+	// SafeModeExit says how to leave safe mode, lower case ("restart
+	// without --safe-mode", "unset SXH_SAFE_MODE"); the safe-mode texts
+	// of /theme and /keybindings end with it.
+	SafeModeExit string
+	// PrintMode: the model runs one slash command without a terminal
+	// (RunPrintCommand, `sxh -p "/name"`).
+	PrintMode bool
+	Link      daemonlink.Link
+	Caps      daemonlink.Capabilities
+	Role      daemonlink.Role
+	Snapshot  state.Snapshot // attached session, loaded before the program starts
 
 	Term        term.Caps
 	Theme       *theme.Theme

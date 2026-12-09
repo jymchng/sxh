@@ -68,6 +68,8 @@ type customCmd struct {
 	// line.
 	Aliases         []string `json:"aliases"`
 	MenuDescription string   `json:"menu_description"`
+	// Unlisted: runs when typed, shown in no menu (bare mode).
+	Unlisted bool `json:"unlisted"`
 }
 
 type renderedMsg struct {
@@ -228,6 +230,9 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 				aliases = append(aliases, a)
 			}
 		}
+		if c.Unlisted {
+			continue // bare mode: the name runs, the menu does not show it
+		}
 		st.items = append(st.items, composer.MenuItem{
 			Name: name, Aliases: aliases, ArgHint: c.ArgumentHint, Description: customLabel(c),
 			Scope: c.Scope, Prompt: true,
@@ -378,13 +383,19 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 
 // runSkill starts a "context: fork" skill in a subagent (skills.run).
 func (m *Model) runSkill(name, args, notice string) tea.Cmd {
-	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	link, ctx, sid, print := m.o.Link, m.ctx, m.s.ID(), m.o.PrintMode
 	return func() tea.Msg {
 		var res struct {
 			Name   string `json:"name"`
 			Result string `json:"result"`
+			Child  string `json:"child_session_id"`
 		}
-		err := link.Call(ctx, "skills.run", map[string]any{"session_id": sid, "name": name, "arguments": args}, &res)
+		params := map[string]any{"session_id": sid, "name": name, "arguments": args}
+		if print {
+			// Print mode waits for the skill and prints its result.
+			params["foreground"] = true
+		}
+		err := link.Call(ctx, "skills.run", params, &res)
 		agent := res.Name
 		if agent == "" {
 			agent = name

@@ -431,6 +431,9 @@ type snapshot struct {
 	// off is true when extensions are disabled (session or daemon).
 	off     bool
 	trusted bool
+	// reduced is the session's reduced mode (application.ReducedBare:
+	// user and project skills and commands are not listed).
+	reduced string
 	// noSlash is true with slash_commands "off": no skill, bundled ones
 	// included (Claude Code's --disable-slash-commands).
 	noSlash bool
@@ -673,11 +676,20 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 	type scoped struct {
 		parent, scope, key string
 	}
+	// Which sources load (Claude Code 2.1.339, live): --setting-sources
+	// also decides whose skills, commands, plugins and hooks load; safe
+	// mode loads none of the user's or the project's; bare mode loads no
+	// installed plugin and no hook, and keeps skills and commands out of
+	// the lists (they still run as /name).
+	snap.reduced = sel.reduced
+	safe, bare := sel.reduced == application.ReducedSafe, sel.reduced == application.ReducedBare
+	fromUser := !sel.noUserSettings && !safe
+	fromProject := snap.trusted && !sel.noProjectSettings && !safe
 	var pluginDirs []scoped
-	if snap.trusted {
+	if fromProject && !bare {
 		pluginDirs = append(pluginDirs, scoped{filepath.Join(workspace, ".sxh", "plugins"), plugins.ScopeProject, workspace})
 	}
-	if m.userDir != "" {
+	if m.userDir != "" && fromUser && !bare {
 		pluginDirs = append(pluginDirs, scoped{filepath.Join(m.userDir, "plugins"), plugins.ScopeUser, store.UserScope})
 	}
 	var enabled []*plugins.Plugin
@@ -729,15 +741,20 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 	}
 	// The session's own plugins (--plugin-dir): enabled for the session
 	// only, and over the installed plugins of the same name.
-	enabled = m.sessionPlugins(snap, sel, enabled, problem)
+	if !safe {
+		enabled = m.sessionPlugins(snap, sel, enabled, problem)
+	}
 
 	// --- commands and skills ---
 	// Claude Code 2.1.337's order, first wins: the user's folders, then
 	// the project's (managed, user, project, additional; legacy commands
 	// after every skill: invocables).
-	cmdRoots := extensions.UserCommandRoots(m.userDir)
-	skillRoots := extensions.UserSkillRoots(m.userDir)
-	if snap.trusted {
+	var cmdRoots, skillRoots []extensions.Root
+	if fromUser {
+		cmdRoots = extensions.UserCommandRoots(m.userDir)
+		skillRoots = extensions.UserSkillRoots(m.userDir)
+	}
+	if fromProject {
 		cmdRoots = append(cmdRoots, extensions.ProjectCommandRoots(workspace)...)
 		skillRoots = append(skillRoots, extensions.ProjectSkillRoots(workspace)...)
 	}
@@ -759,16 +776,29 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 	sort.SliceStable(snap.skills, func(i, j int) bool { return snap.skills[i].Name < snap.skills[j].Name })
 
 	// --- hooks: user config, trusted project settings, enabled plugins ---
-	snap.hooks = hooks.FromConfig(m.cfg.Hooks.ByEvent(), "user", "config:hooks")
-	// Settings files (docs/config.md), lowest scope first: user, then the
-	// project and local files of a trusted workspace, then managed.
-	settingsFiles := []struct{ path, scope string }{{settings.ResolvePaths().User, "user"}}
-	if snap.trusted {
-		settingsFiles = append(settingsFiles,
-			struct{ path, scope string }{hooks.ProjectSettingsPath(workspace), "project"},
-			struct{ path, scope string }{settings.LocalPath(workspace), "local"})
+	if fromUser && !bare {
+		snap.hooks = hooks.FromConfig(m.cfg.Hooks.ByEvent(), "user", "config:hooks")
 	}
-	settingsFiles = append(settingsFiles, struct{ path, scope string }{settings.ResolvePaths().Managed, "managed"})
+	// Settings files (docs/config.md), lowest scope first: user, then the
+	// project and local files of a trusted workspace, then managed. A
+	// source left out of setting_sources brings no hooks; safe mode keeps
+	// the managed file's alone, and bare mode runs none.
+	var settingsFiles []struct{ path, scope string }
+	if fromUser && !bare {
+		settingsFiles = append(settingsFiles, struct{ path, scope string }{settings.ResolvePaths().User, "user"})
+	}
+	if fromProject && !bare {
+		settingsFiles = append(settingsFiles, struct{ path, scope string }{hooks.ProjectSettingsPath(workspace), "project"})
+	}
+	if snap.trusted && !safe && !bare && !sel.noLocalSettings {
+		settingsFiles = append(settingsFiles, struct{ path, scope string }{settings.LocalPath(workspace), "local"})
+	}
+	if bare {
+		settingsFiles = nil
+	}
+	if !bare {
+		settingsFiles = append(settingsFiles, struct{ path, scope string }{settings.ResolvePaths().Managed, "managed"})
+	}
 	for _, f := range settingsFiles {
 		if f.path == "" {
 			continue
@@ -783,7 +813,9 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 		snap.hooks = append(snap.hooks, list...)
 	}
 	for _, p := range enabled {
-		snap.hooks = append(snap.hooks, p.Hooks...)
+		if !bare {
+			snap.hooks = append(snap.hooks, p.Hooks...)
+		}
 	}
 
 	// --- MCP servers (mcp_scopes.go) ---

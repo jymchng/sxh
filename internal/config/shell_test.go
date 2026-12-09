@@ -88,3 +88,26 @@ func TestToolsOptIn(t *testing.T) {
 		}
 	}
 }
+
+// Review C item 16: CLAUDE_CODE_SHELL names the shell of the Bash tool,
+// bash or zsh only (Claude Code); SXH_SHELL takes any shell.
+func TestClaudeCodeShellVariable(t *testing.T) {
+	shell := func() string {
+		c := Default()
+		applyShellEnv(&c)
+		return c.Tools.Shell
+	}
+	base := shell()
+	t.Setenv("CLAUDE_CODE_SHELL", "/usr/bin/zsh")
+	if got := shell(); got != "/usr/bin/zsh" {
+		t.Fatalf("zsh: %q", got)
+	}
+	t.Setenv("CLAUDE_CODE_SHELL", "/usr/bin/fish")
+	if got := shell(); got != base {
+		t.Fatalf("fish was taken: %q", got)
+	}
+	t.Setenv("SXH_SHELL", "/usr/bin/fish")
+	if got := shell(); got != "/usr/bin/fish" {
+		t.Fatalf("SXH_SHELL: %q", got)
+	}
+}

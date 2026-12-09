@@ -26,6 +26,13 @@ func (m *workspaceModule) gitStatusContext(ctx context.Context, info agent.TurnI
 	if info.WorkspacePath == "" {
 		return "", nil
 	}
+	// A custom system prompt (--system-prompt) also drops the git status
+	// snapshot, as in Claude Code ("--system-prompt in -p also drops…").
+	if m.s != nil && m.s.repos != nil {
+		if sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), info.SessionID); err == nil && sess.Config[ConfigSystemPromptReplace] == "true" {
+			return "", nil
+		}
+	}
 	v, ok := gitStatusCache.Load(info.SessionID)
 	if !ok {
 		v, _ = gitStatusCache.LoadOrStore(info.SessionID, readGitStatus(ctx, info.WorkspacePath))

@@ -24,7 +24,7 @@ func TestHeadlessFastCommand(t *testing.T) {
 	if out.String() != "↯ Fast mode ON · faster output (this session only)\n" || len(f.CallsTo("turn.submit")) != 0 {
 		t.Fatalf("out %q, submits %d", out.String(), len(f.CallsTo("turn.submit")))
 	}
-	if _, ok := fastCommand("/fastest"); ok {
+	if name, _, ok := slashLine("/fastest"); !ok || name != "fastest" {
 		t.Fatal("/fastest is not /fast")
 	}
 }

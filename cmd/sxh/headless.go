@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/envx"
 	"io"
 	"os"
 	"os/signal"
@@ -23,16 +24,46 @@ import (
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
+// maxStdin is Claude Code's cap on piped stdin in print mode.
+const maxStdin = 10 << 20
+
+// readStdinPrompt reads the piped prompt: at most 10 MB (more is Claude
+// Code's error), and a warning when stdin cannot be read.
+func readStdinPrompt(in io.Reader, errw io.Writer) (string, bool) {
+	b, err := io.ReadAll(io.LimitReader(in, maxStdin+1))
+	if len(b) > maxStdin {
+		fmt.Fprintln(errw, "Error: piped stdin input exceeds 10MB. Pass large content as a file path in your prompt instead.")
+		return "", false
+	}
+	if err != nil {
+		fmt.Fprintf(errw, "Warning: could not read stdin (%v), proceeding without it.\n", err)
+		return "", true
+	}
+	return string(b), true
+}
+
 // headless runs `sxh -p "<prompt>"` (D15): submit, wait for the turn,
 // print the reply, exit with 0 ok / 1 error / 5 not found / 10 turn failed
-// / 11 approval needed / 130 interrupted. Approvals are left pending in
-// the daemon so another client can decide them.
+// / 11 approval needed / 130 interrupted. A call that would ask for
+// permission is denied, as in Claude Code's print mode (HEAD-05);
+// --permission-prompts host leaves it pending in the daemon so another
+// client can decide it.
 func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, o *options, workspace string) int {
 	streamIn := o.inputFormat == formatStreamJSON
 	prompt := strings.Join(o.args, " ")
-	if prompt == "" && !streamIn && !isatty.IsTerminal(os.Stdin.Fd()) {
-		b, _ := io.ReadAll(os.Stdin)
-		prompt = string(b)
+	if !streamIn && !isatty.IsTerminal(os.Stdin.Fd()) {
+		// Piped stdin is the prompt, or joins the prompt argument (Claude
+		// Code: the argument, a blank line, then stdin).
+		piped, ok := readStdinPrompt(os.Stdin, os.Stderr)
+		if !ok {
+			return exitError
+		}
+		switch {
+		case prompt == "":
+			prompt = piped
+		case strings.TrimSpace(piped) != "":
+			prompt = prompt + "\n\n" + piped
+		}
 	}
 	prompt = strings.TrimSpace(prompt)
 	if msg := resumeOptionsError(o); msg != "" {
@@ -91,9 +122,13 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 			return exitOK // nothing waits for a reply
 		}
 	}
-	r := headlessRun{link: link, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat,
-		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts == "none",
-		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, schema: o.jsonSchema != "", promptTool: o.promptTool != ""}
+	r := headlessRun{link: link, caps: caps, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat,
+		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts != "host",
+		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, schema: o.jsonSchema != "", promptTool: o.promptTool != "",
+		suggest: o.promptSuggest != nil && *o.promptSuggest && o.outputFormat == formatStreamJSON && o.verbose,
+		verbose: o.verbose, sxhEvents: o.sxhEvents, noSlash: o.noSlash, resumed: o.cont || o.resume.set, workspace: workspace,
+		cc: newCCOut(sid)}
+	r.warnUnknownModel(ctx)
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigs)
@@ -112,6 +147,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 
 type headlessRun struct {
 	link   daemonlink.Link
+	caps   daemonlink.Capabilities
 	sid    string
 	out    io.Writer
 	errw   io.Writer
@@ -119,13 +155,15 @@ type headlessRun struct {
 
 	// maxTurns stops the turn after that many model calls (--max-turns;
 	// 0 = no limit); maxBudget after that cost in USD (--max-budget-usd;
-	// 0 = none). denyPrompts denies every approval the turn asks for
-	// (--permission-prompts none) instead of leaving it to another client.
+	// 0 = none), the turn's subagents included. denyPrompts denies every
+	// approval the turn asks for (print mode's default) instead of
+	// leaving it to another client (--permission-prompts host).
 	maxTurns    int
 	maxBudget   float64
 	denyPrompts bool
-	// partial and hookEvents add message.delta and hook.* events to
-	// stream-json (--include-partial-messages, --include-hook-events).
+	// partial and hookEvents add stream_event lines and every hook's
+	// hook_started/hook_response to stream-json
+	// (--include-partial-messages, --include-hook-events).
 	partial, hookEvents bool
 	// forwardSub writes the text and thinking of the turn's subagents to
 	// stream-json, each line with the parent_tool_use_id of the call that
@@ -137,13 +175,43 @@ type headlessRun struct {
 	// promptTool: an MCP tool answers the permission prompts
 	// (--permission-prompt-tool), so pending approvals are waited for.
 	promptTool bool
+	// verbose: `json --verbose` prints every message as one array.
+	verbose bool
+	// suggest asks for a prompt suggestion after every turn and prints
+	// it as a prompt_suggestion message (--prompt-suggestions with
+	// stream-json and --verbose, as Claude Code).
+	suggest bool
+	// sxhEvents adds sxh-daemon's own events to stream-json as
+	// {"type":"event"} lines (--include-sxh-events).
+	sxhEvents bool
+	// noSlash: --disable-slash-commands; a "/name" prompt is text.
+	noSlash bool
+	// resumed: the session was continued or resumed (the SessionStart
+	// hook's source is "resume").
+	resumed   bool
+	workspace string
+	// cc builds Claude Code's messages (nil: none are written).
+	cc *ccOut
+}
+
+// startSource is the SessionStart source of this run's hooks.
+func (r headlessRun) startSource() string {
+	if r.resumed {
+		return "resume"
+	}
+	return "startup"
+}
+
+// structured reports the json and stream-json formats.
+func (r headlessRun) structured() bool {
+	return r.format == formatJSON || r.format == formatStreamJSON
 }
 
 // forwardSubagent writes the messages of a subagent once it completed
 // (subagent.completed reaches the parent before the parent goes on):
-// its user, assistant and reasoning items, as Claude Code's stream-json
-// messages, each with the parent_tool_use_id of the call that started
-// it. calls maps the subagent sessions to their call ids
+// its user, assistant, reasoning and tool items, as Claude Code's
+// stream-json messages, each with the parent_tool_use_id of the call
+// that started it. calls maps the subagent sessions to their call ids
 // (subagent.started).
 func (r headlessRun) forwardSubagent(ctx context.Context, e state.Event, calls map[string]string) {
 	var p struct {
@@ -160,48 +228,60 @@ func (r headlessRun) forwardSubagent(ctx context.Context, e state.Event, calls m
 	if p.CallID == "" {
 		p.CallID = calls[p.Child]
 	}
-	snap, err := r.link.Attach(ctx, p.Child, daemonlink.RoleObserver)
+	r.forwardChild(ctx, p.Child, p.CallID)
+}
+
+// forwardChild writes a subagent session's user, assistant and reasoning
+// items with the given parent_tool_use_id.
+func (r headlessRun) forwardChild(ctx context.Context, child, parent string) {
+	snap, err := r.link.Attach(ctx, child, daemonlink.RoleObserver)
 	if err != nil {
 		return
 	}
-	defer r.link.Detach(context.Background(), p.Child)
+	defer r.link.Detach(context.Background(), child)
 	cs := state.New()
 	cs.Load(snap)
 	for _, it := range cs.Items() {
-		r.writeForwarded(p.CallID, it)
+		switch it.Type {
+		case state.ItemUser, state.ItemAssistant, state.ItemReasoning:
+			r.ccItem(it, parent)
+		}
 	}
 }
 
-// writeForwarded writes a subagent's text and thinking as Claude Code's
-// stream-json messages: its user, assistant and reasoning items, each
-// with the parent_tool_use_id of the call that started the subagent.
-func (r headlessRun) writeForwarded(callID string, it *state.Item) {
-	{
-		text := strings.TrimSpace(it.Text())
-		if text == "" {
-			return
-		}
-		role, block := "assistant", map[string]any{"type": "text", "text": text}
-		switch it.Type {
-		case state.ItemAssistant:
-		case state.ItemReasoning:
-			block = map[string]any{"type": "thinking", "thinking": text}
-		case state.ItemUser:
-			role = "user"
-		default:
-			return
-		}
-		r.writeLine(map[string]any{"type": role, "message": map[string]any{"role": role, "content": []any{block}},
-			"parent_tool_use_id": callID, "session_id": r.sid})
+// runCost is what the run cost so far in USD, its subagents included
+// (session.usage with children, less the usage before the run); ok is
+// false when the daemon cannot say.
+func (r headlessRun) runCost(ctx context.Context, before *client.SessionUsage) (float64, bool) {
+	after := r.usageSnap(ctx)
+	if after == nil {
+		return 0, false
 	}
+	var base client.UsageTotals
+	if before != nil {
+		base = before.Totals
+	}
+	return diffTotals(after.Totals, base).CostUSD()
 }
 
 // limitHit checks a usage.recorded event of the turn against --max-turns
-// and --max-budget-usd. It returns the result subtype and Claude Code's
-// message when a limit stops the turn.
-func (r headlessRun) limitHit(e state.Event, turnID string, calls *int, cost *float64) (subtype, msg string) {
+// and --max-budget-usd. It returns the result subtype, Claude Code's
+// text-mode message and its `errors` entry when a limit stops the turn.
+// The budget counts the turn's subagents (the session's usage with its
+// children); the events' own cost is the fallback.
+func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string, calls *int, cost *float64, before *client.SessionUsage) (subtype, msg, reason string) {
+	budget := func() (string, string, string) {
+		amount := strconv.FormatFloat(r.maxBudget, 'f', -1, 64)
+		return "error_max_budget_usd", "Error: Exceeded USD budget (" + amount + ")", "Reached maximum budget ($" + amount + ")"
+	}
+	if e.Type == "subagent.completed" && r.maxBudget > 0 {
+		if usd, ok := r.runCost(ctx, before); ok && usd >= r.maxBudget {
+			return budget()
+		}
+		return "", "", ""
+	}
 	if e.Type != "usage.recorded" {
-		return "", ""
+		return "", "", ""
 	}
 	var u struct {
 		TurnID       string  `json:"turn_id"`
@@ -209,18 +289,24 @@ func (r headlessRun) limitHit(e state.Event, turnID string, calls *int, cost *fl
 		CostMicroUSD float64 `json:"cost_micro_usd"`
 	}
 	if e.Decode(&u) != nil || u.TurnID != turnID {
-		return "", ""
+		return "", "", ""
 	}
 	*calls++
 	*cost += u.CostMicroUSD / 1e6
-	if r.maxBudget > 0 && *cost >= r.maxBudget {
-		return "error_max_budget_usd", fmt.Sprintf("Error: Exceeded USD budget (%s)", strconv.FormatFloat(r.maxBudget, 'f', -1, 64))
+	if r.maxBudget > 0 {
+		spent := *cost
+		if usd, ok := r.runCost(ctx, before); ok && usd > spent {
+			spent = usd
+		}
+		if spent >= r.maxBudget {
+			return budget()
+		}
 	}
 	// Another model call follows a tool use; the limit stops it.
 	if r.maxTurns > 0 && *calls >= r.maxTurns && u.StopReason == "tool_use" {
-		return "error_max_turns", fmt.Sprintf("Error: Reached max turns (%d)", r.maxTurns)
+		return "error_max_turns", fmt.Sprintf("Error: Reached max turns (%d)", r.maxTurns), fmt.Sprintf("Reached maximum number of turns (%d)", r.maxTurns)
 	}
-	return "", ""
+	return "", "", ""
 }
 
 func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Signal) int {
@@ -247,28 +333,46 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			}
 		}))
 	}()
-	structured := r.format == formatJSON || r.format == formatStreamJSON
-	if mode, ok := fastCommand(prompt); ok {
-		return r.fastMode(ctx, mode, structured)
+	structured := r.structured()
+	if r.cc == nil && structured {
+		r.cc = newCCOut(r.sid)
+	}
+	if r.cc != nil {
+		r.cc.newTurn(func() any { return r.initMessage(ctx, s) })
 	}
 	start := time.Now()
 	var before *client.SessionUsage
-	if structured {
+	if structured || r.maxBudget > 0 {
 		before = r.usageSnap(ctx)
 	}
-	turn, err := r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey()})
-	if err != nil {
-		fmt.Fprintln(r.errw, "sxh: submit:", err)
-		return exitError
+	var turn state.Turn
+	if name, args, ok := slashLine(prompt); ok && !r.noSlash {
+		out := r.slashCommand(ctx, snap, name, args)
+		switch {
+		case out.handled:
+			return r.localDone(name, args, out, start)
+		case out.turn != nil:
+			turn = *out.turn
+		}
 	}
-	if r.format == formatStreamJSON {
-		r.streamInit(turn.ID)
+	if turn.ID == "" {
+		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey()})
+		if err != nil {
+			fmt.Fprintln(r.errw, "sxh: submit:", err)
+			return exitError
+		}
 	}
-	finish := func(subtype string, pending []headlessApproval) {
+	finish := func(subtype string, pending []headlessApproval, reason string) {
 		if structured {
 			res := r.result(context.Background(), s, turn.ID, subtype, start, before)
 			res.PendingApprovals = pending
-			r.writeLine(res)
+			if reason != "" {
+				res.Errors = []string{reason}
+			}
+			r.finishCC(res)
+			if subtype == "success" {
+				r.promptSuggestion(ctx)
+			}
 		}
 		if note := backgroundNote(s, r.sid); note != "" {
 			fmt.Fprintln(r.errw, note)
@@ -283,7 +387,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		case <-sigs:
 			_ = r.link.Cancel(context.Background(), r.sid, turn.ID)
 			fmt.Fprintln(r.errw, "sxh: interrupted")
-			finish("error_interrupted", nil)
+			finish("error_interrupted", nil, "")
 			return exitInterrupted
 		case m := <-msgs:
 			ev, ok := m.(daemonlink.EventsMsg)
@@ -292,6 +396,10 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			}
 			for _, e := range ev.Events {
 				s.Apply(e)
+				if r.sxhEvents && r.format == formatStreamJSON {
+					r.streamEvents([]state.Event{e})
+				}
+				r.ccEvent(s, e, turn.ID)
 				if r.forwardSub && r.format == formatStreamJSON && (e.Type == "subagent.started" || e.Type == "subagent.completed") {
 					var p struct {
 						Child string `json:"child_session_id"`
@@ -301,15 +409,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					}
 					r.forwardSubagent(ctx, e, subCalls)
 				}
-				if sub, msg := r.limitHit(e, turn.ID, &calls, &cost); sub != "" {
+				if sub, msg, reason := r.limitHit(ctx, e, turn.ID, &calls, &cost, before); sub != "" {
 					_ = r.link.Cancel(context.Background(), r.sid, turn.ID)
 					fmt.Fprintln(r.errw, msg)
-					finish(sub, nil)
+					finish(sub, nil, reason)
 					return exitError
 				}
-			}
-			if r.format == formatStreamJSON {
-				r.streamEvents(ev.Events)
 			}
 			var pending []headlessApproval
 			for _, a := range s.PendingApprovals() {
@@ -327,13 +432,16 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				continue // the permission prompt tool answers them
 			}
 			if len(pending) > 0 && r.denyPrompts {
-				// Nobody answers: anything that would prompt is denied.
+				// Nobody answers: anything that would prompt is denied
+				// (a daemon with permissions.denyInsteadOfPrompting
+				// never gets this far).
 				for _, a := range pending {
 					if denied[a.ApprovalID] {
 						continue
 					}
 					denied[a.ApprovalID] = true
-					if _, err := r.link.Decide(ctx, a.ApprovalID, daemonlink.Decision{Note: "denied: nobody answers permission prompts (--permission-prompts none)"}); err != nil {
+					note := "sxh requested permissions to use " + a.Tool + ", but you haven't granted it yet."
+					if _, err := r.link.Decide(ctx, a.ApprovalID, daemonlink.Decision{Note: note}); err != nil {
 						fmt.Fprintln(r.errw, "sxh: deny:", err)
 					}
 				}
@@ -341,7 +449,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			}
 			if len(pending) > 0 {
 				fmt.Fprintf(r.errw, "sxh: approval needed: %s\napprove it with: sxh --resume %s\n", term.Sanitize(pending[0].Subject, term.Inline), r.sid)
-				finish("error_approval_needed", pending)
+				finish("error_approval_needed", pending, "")
 				return exitNeedsApprov
 			}
 			t := s.Turn(turn.ID)
@@ -359,16 +467,16 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			}
 			switch t.Status {
 			case state.TurnCompleted:
-				finish("success", nil)
+				finish("success", nil, "")
 				return exitOK
 			case state.TurnFailed:
 				if t.Error != "" {
 					fmt.Fprintln(r.errw, "sxh: turn failed:", term.Sanitize(t.Error, term.Inline))
 				}
-				finish("error_during_execution", nil)
+				finish("error_during_execution", nil, t.Error)
 				return exitTurnFailed
 			default:
-				finish("error_interrupted", nil)
+				finish("error_interrupted", nil, "")
 				return exitInterrupted
 			}
 		}
@@ -403,8 +511,34 @@ func (r headlessRun) runStream(ctx context.Context, in io.Reader, first string, 
 	}
 	sc := bufio.NewScanner(in)
 	sc.Buffer(make([]byte, 0, 1<<20), 64<<20)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
+	// CLAUDE_CODE_EXIT_AFTER_STOP_DELAY (milliseconds): the run ends when
+	// no message follows a finished turn for that long (Claude Code's
+	// SDK mode).
+	idle, ran := exitAfterStopDelay(), first != ""
+	lines := make(chan string)
+	go func() {
+		defer close(lines)
+		for sc.Scan() {
+			lines <- sc.Text()
+		}
+	}()
+	for {
+		var wait <-chan time.Time
+		if idle > 0 && ran {
+			t := time.NewTimer(idle)
+			defer t.Stop()
+			wait = t.C
+		}
+		var line string
+		select {
+		case l, ok := <-lines:
+			if !ok {
+				return code
+			}
+			line = strings.TrimSpace(l)
+		case <-wait:
+			return code
+		}
 		if line == "" {
 			continue
 		}
@@ -419,7 +553,14 @@ func (r headlessRun) runStream(ctx context.Context, in io.Reader, first string, 
 		text := userText(msg["message"])
 		if replay {
 			msg["session_id"] = r.sid
-			r.writeLine(msg)
+			if _, ok := msg["parent_tool_use_id"]; !ok {
+				msg["parent_tool_use_id"] = nil
+			}
+			if _, ok := msg["uuid"]; !ok {
+				msg["uuid"] = ccUUID(r.sid, "replay", line)
+			}
+			msg["isReplay"] = true
+			r.emitReplay(msg)
 		}
 		if text == "" {
 			continue
@@ -427,8 +568,17 @@ func (r headlessRun) runStream(ctx context.Context, in io.Reader, first string, 
 		if code = r.run(ctx, text, sigs); code != exitOK {
 			return code
 		}
+		ran = true
 	}
-	return code
+}
+
+// exitAfterStopDelay reads CLAUDE_CODE_EXIT_AFTER_STOP_DELAY.
+func exitAfterStopDelay() time.Duration {
+	v, _ := envx.Lookup("CLAUDE_CODE_EXIT_AFTER_STOP_DELAY")
+	if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 {
+		return time.Duration(n) * time.Millisecond
+	}
+	return 0
 }
 
 // userText is the text of a stream-json user message: its content, a
@@ -450,42 +600,6 @@ func userText(m any) string {
 		return strings.TrimSpace(strings.Join(parts, "\n"))
 	}
 	return ""
-}
-
-// fastCommand recognises "/fast [on|off]", which Claude Code runs in
-// print mode as a local command (supportsNonInteractive).
-func fastCommand(prompt string) (mode string, ok bool) {
-	f := strings.Fields(prompt)
-	if len(f) == 0 || f[0] != "/fast" || len(f) > 2 {
-		return "", false
-	}
-	if len(f) == 2 {
-		mode = strings.ToLower(f[1])
-	}
-	return mode, true
-}
-
-// fastMode runs /fast in print mode: session.fast_mode, the choice kept
-// to the session (Claude Code does not save it in print mode).
-func (r headlessRun) fastMode(ctx context.Context, mode string, structured bool) int {
-	var res struct {
-		Changed bool   `json:"changed"`
-		Text    string `json:"text"`
-	}
-	if err := r.link.Call(ctx, "session.fast_mode", map[string]any{"session_id": r.sid, "mode": mode}, &res); err != nil {
-		fmt.Fprintln(r.errw, "sxh: /fast:", err)
-		return exitError
-	}
-	text := res.Text
-	if res.Changed {
-		text += " (this session only)"
-	}
-	if structured {
-		r.writeLine(headlessResult{Type: "result", Subtype: "success", Result: text, SessionID: r.sid, ModelUsage: map[string]headlessModelUs{}})
-		return 0
-	}
-	fmt.Fprintln(r.out, text)
-	return 0
 }
 
 // anyTrue reports whether a set has a true entry.

@@ -19,7 +19,7 @@ import (
 
 // ProbeHyperlinks guesses whether the terminal renders OSC 8 hyperlinks.
 // There is no query for it, so known terminals are listed;
-// SXH_TUI_HYPERLINKS=1/0 overrides. Unknown terminals get the plain
+// SXH_TUI_HYPERLINKS=1/0 overrides, then FORCE_HYPERLINK. Unknown terminals get the plain
 // "text (url)" fallback, which is always readable.
 func ProbeHyperlinks(env Env) bool {
 	get := func(k string) string { v, _ := env(k); return v }
@@ -28,6 +28,15 @@ func ProbeHyperlinks(env Env) bool {
 		return true
 	case "0", "false", "no", "off":
 		return false
+	}
+	// FORCE_HYPERLINK, as Claude Code's terminal check reads it: 0 (or
+	// false) turns links off, any other value on.
+	if v, ok := env("FORCE_HYPERLINK"); ok {
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "0", "false":
+			return false
+		}
+		return true
 	}
 	switch get("TERM_PROGRAM") {
 	case "iTerm.app", "WezTerm", "vscode", "ghostty", "Hyper", "Tabby", "rio", "WarpTerminal":

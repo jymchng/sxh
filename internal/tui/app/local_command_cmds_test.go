@@ -2,8 +2,11 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -477,5 +480,51 @@ func TestAddDirDialogRecords(t *testing.T) {
 	g.key("esc")
 	if g.toastText() != "Did not add a working directory." || recordCount(g) != 0 {
 		t.Fatalf("without the feature: toast %q", g.toastText())
+	}
+}
+
+// Review C item 17: DISABLE_FEEDBACK_COMMAND leaves /feedback listed and
+// answers with Claude Code 2.1.339's line.
+func TestCommandSwitchVariables(t *testing.T) {
+	t.Setenv("DISABLE_FEEDBACK_COMMAND", "1")
+	f := newTUI4Fixture(t, withRecords(nil), recFeatures...)
+	f.command("/feedback")
+	wantRecord(t, f, "feedback", "", "/feedback has been disabled via the DISABLE_FEEDBACK_COMMAND environment variable", "", false)
+
+}
+
+// "Env variables of the TUI": CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT draws
+// the whole screen again after a key.
+func TestAltScreenFullRepaint(t *testing.T) {
+	repaints := func() bool {
+		f := newTUI4Fixture(t, nil)
+		_, cmd := f.m.Update(tea.KeyPressMsg{Code: 'a', Text: "a"})
+		if cmd == nil {
+			return false
+		}
+		found := false
+		var walk func(msg tea.Msg)
+		walk = func(msg tea.Msg) {
+			if b, ok := msg.(tea.BatchMsg); ok {
+				for _, c := range b {
+					if c != nil {
+						walk(c())
+					}
+				}
+				return
+			}
+			if strings.Contains(fmt.Sprintf("%T", msg), "learScreen") {
+				found = true
+			}
+		}
+		walk(cmd())
+		return found
+	}
+	if repaints() {
+		t.Fatal("a key repaints the screen without the variable")
+	}
+	t.Setenv("SXH_ALT_SCREEN_FULL_REPAINT", "1")
+	if !repaints() {
+		t.Fatal("no full repaint under CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT")
 	}
 }

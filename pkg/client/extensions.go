@@ -54,6 +54,8 @@ type CommandInfo struct {
 	// /review is /code-review); MenuDescription is the menu's line.
 	Aliases         []string `json:"aliases,omitempty"`
 	MenuDescription string   `json:"menu_description,omitempty"`
+	// Unlisted: runs as /name but belongs in no list or menu (bare mode).
+	Unlisted bool `json:"unlisted,omitempty"`
 }
 
 // CommandList is the result of commands.list.

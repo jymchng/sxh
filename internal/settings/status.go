@@ -47,7 +47,7 @@ var statusTable = map[string]keyStatus{
 	"policyHelpers":              stored(whyPolicy),
 	"xaaIdp":                     stored("sxh's MCP client has no cross-app access (XAA) sign-in."),
 	"wslInheritsWindowsSettings": stored(whyPolicy),
-	"parentSettingsBehavior":     stored(whyPolicy),
+	"parentSettingsBehavior":     applied("How a session's inline managed settings (--managed-settings) meet the managed files: first-wins (default) drops them, merge puts their restrictions under the files'."),
 	"managedSourcesBehavior":     stored(whyPolicy),
 
 	// Sessions, transcripts, attribution.
@@ -87,7 +87,7 @@ var statusTable = map[string]keyStatus{
 	"additionalDirectoryConfigRoots":                          stored(whyHostOnly),
 
 	// Models.
-	"model":                  applied("Model of sessions that have none set: an alias, a model id or provider/model. Below --model and the ANTHROPIC_MODEL (SXH_MODEL) environment variable."),
+	"model":                  applied("Model of sessions that have none set: an alias, a model id or provider/model. Below /model, --model and the ANTHROPIC_MODEL (SXH_ANTHROPIC_MODEL) environment variable, above ANTHROPIC_DEFAULT_MODEL."),
 	"fallbackModel":          applied("The models a turn switches to, in order, when its model stays overloaded (two consecutive 503/529 or 5xx answers) or is not available (unknown model, no access), with Claude Code's notice (model.fallback notice); \"default\" is the default model, references are provider/model, aliases or ids; models outside availableModels or in deniedModels are skipped. --fallback-model (the flag scope) wins over every file. The next turn tries the main model again. Without it the provider's fallback_model applies."),
 	"availableModels":        applied("The models a session may select: session.configure refuses the others and a settings \"model\" outside the list is ignored. The default model stays available unless enforceAvailableModels is true. A managed value replaces every other source's."),
 	"enforceAvailableModels": applied("With true the default model must be in availableModels too. A managed value replaces every other source's."),
@@ -95,7 +95,7 @@ var statusTable = map[string]keyStatus{
 	"deniedModels":           applied("Models no session may select, whatever availableModels says: session.configure refuses them and a settings \"model\" naming one is ignored (managed settings)."),
 	"modelOverrides":         stored("sxh maps model names per provider in the daemon's `providers` key (aliases, allowedModels)."),
 	"modelPicker":            applied("Shapes model.list for a session (feature model_picker): the rows follow the provider models in their order with their labels and descriptions, or replace them (replaceBuiltInOptions: only the default model stays); availableModels and deniedModels apply to the rows; model.list picker carries the resolved rows."),
-	"modelPricing":           stored("sxh takes prices from the daemon's `providers` key."),
+	"modelPricing":           applied("Managed settings only. overrides prices a model id at the given USD-per-million-token rates (a longPrompt row for prompts above its size) in place of the daemon's `providers` prices; multiplier scales the price of the other models. Every spend figure follows (/usage, the status line, total_cost_usd, --max-budget-usd)."),
 	"modelCatalogUrl":        stored(whyAccount),
 	"modelCatalogPublicKey":  stored(whyAccount),
 	"effortLevel":            applied("Reasoning effort of sessions that have none set; modelSettings.<model>.effortLevel beats it for that model."),
@@ -104,7 +104,7 @@ var statusTable = map[string]keyStatus{
 	"modelSettings.<model>.autoCompactWindow": applied("The auto-compact window of one model, merged as Claude Code merges it (\"auto\" is the model's own window)."),
 	"ultracode":               applied("User turns get the ultracode notices (on, still on, off) and the first loads the workflow-authoring reference (docs/protocol/workflows.md)."),
 	"autoCompactWindow":       applied("Lowers the window of the auto-compact threshold (window - min(max output, 20000) - 13000); CLAUDE_CODE_AUTO_COMPACT_WINDOW wins; below 100000 counts as 100000."),
-	"advisorModel":            stored("sxh has no advisor tool."),
+	"advisorModel":            applied("Model of the Advisor tool of sessions that name none with --advisor: the tool is offered when either is set."),
 	"fastMode":                applied("Fast mode at the start of a session (docs/protocol/models.md, Fast mode); /fast saves it."),
 	"fastModePerSessionOptIn": applied("A saved fastMode is ignored: each session starts without fast mode."),
 	"alwaysThinkingEnabled":   applied("false: model calls request no reasoning (Anthropic: no thinking; OpenAI-compatible: no reasoning_effort). Absent or true: models that support thinking think by default, as Claude Code (Anthropic adaptive thinking even without an effort). --thinking sets it in the flag scope."),
@@ -112,9 +112,9 @@ var statusTable = map[string]keyStatus{
 	"subagentPromptCacheTtl":  applied("Prompt cache lifetime (5m or 1h) of subagents' requests on an anthropic provider. Unset: the agent definition's experimental.cacheTtl, else 5m, or 1h under ENABLE_PROMPT_CACHING_1H; CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL wins."),
 
 	// MCP.
-	"enableAllProjectMcpServers":        stored("Project MCP servers are approved per server with mcp.approve (the daemon database); the key is not consulted."),
-	"enabledMcpjsonServers":             stored("Project MCP servers are approved per server with mcp.approve (the daemon database); the key is not consulted."),
-	"disabledMcpjsonServers":            stored("Project MCP servers are approved per server with mcp.approve (the daemon database); the key is not consulted."),
+	"enableAllProjectMcpServers":        applied("true approves every server of the project's .mcp.json without asking."),
+	"enabledMcpjsonServers":             applied("The .mcp.json servers approved by name; the approval dialog writes it in the local settings file."),
+	"disabledMcpjsonServers":            applied("The .mcp.json servers rejected by name; a rejection beats an approval of any scope."),
 	"disableClaudeAiConnectors":         stored(whyAccount),
 	"managedMcpServers":                 applied("MCP servers the organization delivers (http and sse only, no ${VAR} reference), merged one level deep from the managed sources; they need no allow-list entry."),
 	"allowedMcpServers":                 applied("The MCP allow list (serverName, serverCommand or serverUrl entries), joined across sources; a set empty list allows no server outside the organization's own."),
@@ -277,7 +277,7 @@ var statusTable = map[string]keyStatus{
 	"remoteControl":                     stored(whyRemote),
 	"isolatePeerMachines":               stored(whyRemote),
 	"daemonColdStart":                   stored("Names Claude Code's own background daemon; sxh-daemon is started by its service or by the client."),
-	"crossSessionInbound":               stored(whyRemote),
+	"crossSessionInbound":               applied("Messages from the user's other sessions (SendMessage; not the session's own agents): refuse turns them away, hold queues them without waking the model (they are read at the next turn the user starts), accept and unset deliver them."),
 	"remoteMessageReceipts":             stored(whyRemote),
 	"autoUploadSessions":                stored(whyAccount),
 	"inputNeededNotifEnabled":           applied("A waiting approval or question is pushed to the pushNotifications channels when the user is away from the terminal."),

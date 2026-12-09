@@ -286,7 +286,7 @@ worktree. Transport role: controller (same as `session.create`).
 |---|---|---|
 | `name` | string | session name, required |
 | `workspace_path` | string | a directory inside the source repository, required |
-| `worktree.name` | string | label of the worktree; default is generated (`wt-<8 hex>`) |
+| `worktree.name` | string | label of the worktree; default is generated (`wt-<8 hex>`). With feature `worktree_pull_request`: `#<n>` or a pull request URL (`https://<host>/<owner>/<repo>/pull/<n>`) fetches `pull/<n>/head` from `origin` and creates the worktree `pr-<n>` at that commit (-32602 when the fetch fails) |
 | `worktree.branch` | string | branch to check out; an existing local branch is reused, otherwise it is created from HEAD. Default `sxh/<name>` |
 | `worktree.path` | string | absolute target directory; must not exist or be empty. Default `<data_dir>/worktrees/<repo>-<id>/<name>` |
 | `idempotency_key` | string | optional; a repeated call with the same key returns the same session and creates no second worktree |

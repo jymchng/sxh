@@ -484,10 +484,10 @@
     "notes": "Owner report 2026-12-07: Claude Code reads `◯ Goal not yet met… continuing`, sxh read `◯ Goal not met yet: <reason>`. Study and captures: docs/cc-parity/goal-deferral.md (Status rows), docs/cc-parity/captures/goal-rows/. Not in sxh: Claude Code's failed state (`✘ Goal couldn't be achieved (…)` with the reason under it, when its evaluator answers impossible); the sxh evaluator has no such verdict. The /goal status dialog still formats the duration as `1m 1s`. The goal indicator (BG-26) was checked against 2.1.337: unchanged."
   },
   "CFG-01": {
-    "impl": "Daemon: internal/settings (scopes managed > flag > local > project > user > global, diagnostics with file/line/column, atomic writes keeping unknown keys, hot reload); settings.get/settings.update (internal/server/routes_settings.go, docs/protocol/settings.md); docs/config.md | TUI: internal/tui/prefs (Store: user settings through settings.get/settings.update, ~/.sxh.json globals, local scope; never writes daemon or project files directly), cmd/sxh/config.go configFrom; keybindings.json and themes/ under ~/.sxh; tui.json is no longer read (cmd/sxh/config.go); invalid settings: internal/tui/app/settings_errors.go dialog, /doctor (CONF-80)",
+    "impl": "Daemon: internal/settings (scopes managed > flag > local > project > user > global, diagnostics with file/line/column, atomic writes keeping unknown keys, hot reload); settings.get/settings.update (internal/server/routes_settings.go, docs/protocol/settings.md); docs/config.md | TUI: internal/tui/prefs (Store: user settings through settings.get/settings.update, ~/.sxh.json globals, local scope; never writes daemon or project files directly), cmd/sxh/config.go configFrom; keybindings.json and themes/ under ~/.sxh; tui.json is no longer read (cmd/sxh/config.go); invalid settings: internal/tui/app/settings_errors.go dialog, /doctor (CONF-80) | internal/settings (env allowlist of an untrusted folder, source labels `cli flag` and `project, gitignored`, diagnostics status_only), internal/application/messaging.go (crossSessionInbound), internal/usage/model_pricing.go (modelPricing), internal/application/brief_advisor.go (advisorModel) | wave 3C: CLAUDE_CODE_EXTRA_BODY merged into model request bodies (internal/providers/extrabody.go); ANTHROPIC_DEFAULT_<FAMILY>_MODEL_NAME/_DESCRIPTION label the pinned model (internal/usage/picker.go applyFamilyNames)",
     "notes": "Refreshed 2026-12-08: partial -> done. Interface preferences now live where Claude Code keeps them (user settings.json, ~/.sxh.json, sxhTui object for sxh's own: differences-from-cc.md §4b, storage owner decision 2026-12-07); the TUI edits them only through sxh-daemon. Keys that are stored but not acted on are listed per key in docs/config.md and knowledge 09 (not this requirement).",
     "status": "done",
-    "tests": "internal/tui/prefs: TestEachPlaceWritesItsFile, TestMergedValueWins, TestFailures, TestOptimisticOverride; cmd/sxh: TestConfigFromSettings, TestLoadTUIConfig; internal/tui/app: TestConfigStartupSettings, TestSettingsErrorDialogAtStart, TestDoctorInvalidSettings; internal/settings: TestDiagnosticsWithLocation, TestUpdatePreservesUnknownKeys, TestL3SettingsGet; tests/tui: TestConfigWritesTheUserSettings"
+    "tests": "internal/tui/prefs: TestEachPlaceWritesItsFile, TestMergedValueWins, TestFailures, TestOptimisticOverride; cmd/sxh: TestConfigFromSettings, TestLoadTUIConfig; internal/tui/app: TestConfigStartupSettings, TestSettingsErrorDialogAtStart, TestDoctorInvalidSettings; internal/settings: TestDiagnosticsWithLocation, TestUpdatePreservesUnknownKeys, TestL3SettingsGet; tests/tui: TestConfigWritesTheUserSettings; settings TestUntrustedEnvAllowlist, server TestCrossSessionInbound, usage TestManagedModelPricing; providers TestWithExtraBody, usage TestFamilyModelNames"
   },
   "CFG-02": {
     "impl": "internal/tui/dialogs/config (search line, Bool/Enum/Menu/Text rows, tab bar, Claude Code's hints); internal/tui/app/cmd_config.go (rows from internal/tui/prefs over settings.get/settings.update; each row's scope; higher scopes lock a row; /config key=value)",
@@ -520,10 +520,10 @@
     "tests": "TestKeybindingsWarningReloadAndCommand"
   },
   "CFG-07": {
-    "impl": "internal/tui/app/cmd_statusline.go (statusLine setting from the user/project settings through internal/tui/prefs, under the hook policy (CONF-161); session JSON on stdin; 300 ms debounce; refreshInterval; one run at a time); internal/tui/statusline/command.go (config validation, sanitised output, timeout) | status line input gains Claude Code's prompt_cache and rate_limits objects (internal/tui/statusline/command.go)",
-    "notes": "The statusLine key of settings.json is read now (the old tui.json gap is gone). Placement: sxh draws the output on the right of the footer row instead of its own row (deviation, plan A2, knowledge 14). Missing: a newer update does not cancel a running script (sxh reruns after it, statuslineRun.dirty); no refresh when a rate-limit window reaches resets_at or a warm cache reaches expires_at (needs SESS-26 and SESS-20 data); triggers are any session change rather than Claude Code's list (Qts).",
-    "status": "partial",
-    "tests": "TestGoldenStatuslineFooter, TestStatuslineCommandGetsSessionJSON, TestStatuslineDebounceAndRefresh, TestStatuslineRunsOneAtATime, TestStatuslineFailureIsShownDim, TestStatuslineOutputIsSanitised, TestStatuslineUnderTheHookPolicy, statusline TestRunCommand, TestSanitizeOutput, TestParseCommandConfig; internal/tui/app: TestStatuslinePromptCacheAndRateLimits"
+    "impl": "internal/tui/app/cmd_statusline.go (statusLine setting from the user/project settings through internal/tui/prefs, under the hook policy (CONF-161); session JSON on stdin; 300 ms debounce; refreshInterval; one run at a time); internal/tui/statusline/command.go (config validation, sanitised output, timeout) | status line input gains Claude Code's prompt_cache and rate_limits objects (internal/tui/statusline/command.go) | internal/tui/statusline/command.go (transcript_path, workspace.added_dirs, output_style.name, exceeds_200k_tokens, fast_mode, thinking.enabled; ErrCancelled), internal/tui/app/cmd_statusline.go (a newer update cancels the running script)",
+    "notes": "Wave 3C: the six input fields of Claude Code 2.1.339 and the cancel of an in-flight script are in. Not sent: cost.total_duration_ms and lines, context_window.current_usage (sxh has no such counters).",
+    "status": "done",
+    "tests": "TestGoldenStatuslineFooter, TestStatuslineCommandGetsSessionJSON, TestStatuslineDebounceAndRefresh, TestStatuslineRunsOneAtATime, TestStatuslineFailureIsShownDim, TestStatuslineOutputIsSanitised, TestStatuslineUnderTheHookPolicy, statusline TestRunCommand, TestSanitizeOutput, TestParseCommandConfig; internal/tui/app: TestStatuslinePromptCacheAndRateLimits; TestStatuslineTranscriptPath, TestStatuslineNewerUpdateCancelsTheRun"
   },
   "CFG-08": {
     "impl": "internal/tui (TUI-4): statusline/command.go input | status line input gains Claude Code's prompt_cache and rate_limits objects (internal/tui/statusline/command.go)",
@@ -1216,10 +1216,10 @@
     "tests": "internal/usage: TestModelListFromConfig, TestModelListFromDiscovery, TestConfigureValidation, TestLiveDaemonTurnUsageAndModels (opt-in, run against the local gateway); internal/providers/openai: TestLiveOpenAIStreamingToolCallsAndUsage (opt-in)"
   },
   "HEAD-13": {
-    "impl": "models[].aliases; providers.registry.<name>.fallback_model; settings fallbackModel and --fallback-model chain (internal/usage/fallback_chain.go, CONF-70); providers.WithFallback; durable model.fallback {turn_id, iteration, from, to, reason, error_kind}",
-    "notes": "Aliases and the fallback chain are done. Missing: the plan/execute split (Claude Code's `opusplan`: the plan model while in plan mode, the execution model otherwise); sxh only lists opusplan among aliases ignored by availableModels (internal/settings/policy.go releaseAliases).",
-    "status": "partial",
-    "tests": "internal/usage: TestEffortAndAliasReachTheProvider, TestFallbackModelOnOverload, TestFallbackModelSettingChain, TestFallbackModelSkipsDeniedModels, TestOverloadWithoutFallbackFailsTurn; internal/providers: TestWithFallbackSwitchesAfterRepeatedOverload, TestWithFallbackUnavailableModel"
+    "impl": "models[].aliases; providers.registry.<name>.fallback_model; settings fallbackModel and --fallback-model chain (internal/usage/fallback_chain.go, CONF-70); providers.WithFallback; durable model.fallback {turn_id, iteration, from, to, reason, error_kind} | internal/usage/opusplan.go (opusplan: the provider's opus alias in plan mode, its sonnet alias otherwise), internal/tui/app/cmd_model.go (did-you-mean for an unknown model), cmd/sxh/headless_cc.go warnUnknownModel",
+    "notes": "Wave 3C: the plan/execute split is in, provider-neutral.",
+    "status": "done",
+    "tests": "internal/usage: TestEffortAndAliasReachTheProvider, TestFallbackModelOnOverload, TestFallbackModelSettingChain, TestFallbackModelSkipsDeniedModels, TestOverloadWithoutFallbackFailsTurn; internal/providers: TestWithFallbackSwitchesAfterRepeatedOverload, TestWithFallbackUnavailableModel; usage TestOpusPlanSplit, TestOpusPlanNeedsThePair, app TestUnknownModelSuggestion, cmd/sxh TestUnknownModelLine"
   },
   "HEAD-14": {
     "impl": "session.configure effort; turn.submit {effort} (turn metadata effort, every call of the turn); effort mapping in the openai and anthropic adapters | internal/tui (TUI-4): app/cmd_model.go ultrathink submit hook (xhigh) and composer rainbow (composer.AddMarker), both under ultrathinkApplies; gate turn_effort opens on sxh-daemon's effort feature",
@@ -1600,10 +1600,10 @@
     "tests": "TestPermissionModeFlags; internal/permissions TestL3DefaultModeFromConfig | internal/permissions/l3_test.go:TestL3DefaultModeFromConfig"
   },
   "LAUNCH-10": {
-    "impl": "cmd/sxh/launchflags.go (--safe-mode: session config extensions=off and SXH_SAFE_MODE=1; --bare: flag settings disableAllHooks, autoMemoryEnabled=false, env SXH_SIMPLE=1; --restricted: deny rules for Bash, Monitor, WebFetch unless --tools names them, permissions.disableBypassPermissionsMode=disable, refusal with bypass), cmd/sxh/profile.go (--restricted: setting_sources none); internal/extensions/module/module.go (extensions=off disables custom commands, skills, hooks, MCP, plugins and their agents/styles/themes)",
-    "notes": "Missing vs Claude Code 2.1.337 (to, Ds, sVe; docs: --bare skips hooks, skills, commands, subagents, plugins, MCP, auto memory and CLAUDE.md discovery): (1) --bare does not skip skills, commands, subagents, plugins, MCP or SXH.md/CLAUDE.md instruction discovery, and does not drop the user/project/local settings files its help text promises (profile.go only does that for --restricted); its runtime limits (only --mcp-config servers, no system reminders, no background commands or subagents) are absent. (2) --safe-mode does not disable instruction files, custom themes or keybindings in the TUI. (3) Nothing in sxh reads SXH_SIMPLE/CLAUDE_CODE_SIMPLE or SXH_SAFE_MODE/CLAUDE_CODE_SAFE_MODE/CLAUDE_CODE_RESTRICTED, so the environment forms do nothing and the \"restart without --bare\" hints do not exist. (4) No test of the --bare/--safe-mode/--restricted flag mapping in cmd/sxh.",
-    "status": "partial",
-    "tests": "internal/extensions/module: TestExtensionsOff; cmd/sxh: TestCLIPermissionRules (rule source of --restricted's denials); internal/tui/app: tui4_ext_test (\"Extensions are off for this session (--bare)\")"
+    "impl": "cmd/sxh/launchflags.go (--safe-mode: session config extensions=off and SXH_SAFE_MODE=1; --bare: flag settings disableAllHooks, autoMemoryEnabled=false, env SXH_SIMPLE=1; --restricted: deny rules for Bash, Monitor, WebFetch unless --tools names them, permissions.disableBypassPermissionsMode=disable, refusal with bypass), cmd/sxh/profile.go (--restricted: setting_sources none); internal/extensions/module/module.go (extensions=off disables custom commands, skills, hooks, MCP, plugins and their agents/styles/themes) | cmd/sxh/launchflags.go (reduced modes as Claude Code 2.1.339: session config reduced_mode bare|safe, env SXH_SIMPLE/SXH_SAFE_MODE/SXH_RESTRICTED and CLAUDE_CODE_ names), internal/extensions/module (reduced_mode), internal/tui/app (safe mode notice, built-in themes and keys only) | wave 3C: safe mode loads no instruction file (internal/application/instruction_controls.go)",
+    "notes": "Wave 3C: --bare, --safe-mode and --restricted behave as captured from Claude Code 2.1.339 (docs/cli.md, Reduced modes).",
+    "status": "done",
+    "tests": "internal/extensions/module: TestExtensionsOff; cmd/sxh: TestCLIPermissionRules (rule source of --restricted's denials); internal/tui/app: tui4_ext_test (\"Extensions are off for this session (--bare)\"); cmd/sxh TestReducedModesAndSettingSources, TestReducedModeFlags, tests/tui TestSafeModeNotice; server TestSafeModeLoadsNoInstructionFiles"
   },
   "LAUNCH-11": {
     "impl": "session.create_worktree (internal/workspace/worktree.go, internal/application/workspace.go) | internal/tui (TUI-4): cmd/sxh -w/--worktree [name] (session.create_worktree, gate worktree_sessions)",
@@ -1630,10 +1630,10 @@
     "tests": "internal/tui/app: TestTUI5DaemonRestart; internal/tui/state: tui5_test (lost -> failed); internal/server: TestE1RestartNeverStartsATurn, TestE1ProcessesSurviveClientExit; tests/tui: TestDaemonRestartReconnect"
   },
   "LAUNCH-17": {
-    "impl": "internal/tui (TUI-6): welcome header (logo, sxh and sxh-daemon versions, model · provider, workspace) printed once and scrolled away | internal/tui (TUI-4): app/tui4_header.go (header model from state.EffectiveModel at attach)",
-    "notes": "The header names the session model and provider at attach (model.list session entry; TUI-4 model-at-launch) and follows session swaps. Missing: the effort (Claude Code: `<model> with <effort> effort · API Usage Billing`); internal/tui/transcript/transcript.go Header has no effort field, although model.list reports the session's effort.",
-    "status": "partial",
-    "tests": "transcript TestGolden header_only, TestViewShape, TestEffectiveModelOnAttach, TestHeaderFollowsSessionSwap, TestDaemonModelShownAtAttach"
+    "impl": "internal/tui (TUI-6): welcome header (logo, sxh and sxh-daemon versions, model · provider, workspace) printed once and scrolled away | internal/tui (TUI-4): app/tui4_header.go (header model from state.EffectiveModel at attach) | internal/tui/app/tui4_header.go headerEffort, internal/tui/transcript Header.Effort (`<model> with <effort> effort · <provider>`, nothing on auto)",
+    "notes": "Wave 3C: the header names the effort level when one is set (session, then modelSettings, then effortLevel), as Claude Code 2.1.339; no golden changed (fixtures have no effort).",
+    "status": "done",
+    "tests": "transcript TestGolden header_only, TestViewShape, TestEffectiveModelOnAttach, TestHeaderFollowsSessionSwap, TestDaemonModelShownAtAttach; transcript TestHeaderEffort, app TestHeaderEffort"
   },
   "LAUNCH-18": {
     "impl": "internal/tui/app/startup_warning.go (startupWarningRow: start-up and environment warnings joined with ` · `, right-aligned in a second footer row, kept for the life of the process, cut with `…`); view.go (a daemon warning row takes precedence); statusline WarningRow",
@@ -1642,10 +1642,10 @@
     "tests": "internal/tui/app: TestStartupWarningsFooterRow (persists past 11 s, footer hints kept, cut with … at 60 columns), TestTmuxWarnings"
   },
   "LAUNCH-19": {
-    "impl": "cmd/sxh/flags.go rootOptions; cmd/sxh/launchflags.go: --model, --effort (session.configure), --add-dir (session.add_dir), --agent (flag setting agent), --append-system-prompt[-file]/--system-prompt[-file] (system_prompt_replace, append_system_prompt), --allowedTools/--disallowedTools (cli_permission_rules), --tools (tools), --settings/--setting-sources (cmd/sxh/profile.go), --debug/--debug-file (cmd/sxh/debug.go), --verbose (flag setting verbose), --session-id (UUID check, used by session.create)",
+    "impl": "cmd/sxh/flags.go rootOptions; cmd/sxh/launchflags.go: --model, --effort (session.configure), --add-dir (session.add_dir), --agent (flag setting agent), --append-system-prompt[-file]/--system-prompt[-file] (system_prompt_replace, append_system_prompt), --allowedTools/--disallowedTools (cli_permission_rules), --tools (tools), --settings/--setting-sources (cmd/sxh/profile.go), --debug/--debug-file (cmd/sxh/debug.go), --verbose (flag setting verbose), --session-id (UUID check, used by session.create) | cmd/sxh/tui.go (mistyped subcommand: `× unknown command`), cmd/sxh/profile.go (2 MiB --settings limit), env variables of Claude Code (internal/envx rows)",
     "notes": "Refreshed 2026-12-08: partial -> done. Every listed flag is wired (CONF-40, CONF-42, CONF-53, CONF-54, CONF-146, CONF-157). The debug log itself is HEAD-11 (partial).",
     "status": "done",
-    "tests": "cmd/sxh: TestEffortAndAddDirFlags, TestLaunchFlagsAgainstDaemon, TestPermissionModeFlags, TestImplementedFlagsConfig, TestCLIPermissionRules, TestSettingsFlagValues, TestLaunchValidationErrors; internal/server: TestLaunchFlagSessionConfig; internal/agents: TestSessionAgents"
+    "tests": "cmd/sxh: TestEffortAndAddDirFlags, TestLaunchFlagsAgainstDaemon, TestPermissionModeFlags, TestImplementedFlagsConfig, TestCLIPermissionRules, TestSettingsFlagValues, TestLaunchValidationErrors; internal/server: TestLaunchFlagSessionConfig; internal/agents: TestSessionAgents; cmd/sxh TestMistypedSubcommand, TestSettingsFileSizeLimit, server TestBashEnvVariables, config TestClaudeCodeShellVariable, extensions/module TestDoctorCommandSwitch, app TestCommandSwitchVariables"
   },
   "LAUNCH-20": {
     "impl": "cmd/sxh/dispatch.go (first argument selects a subcommand), internal/cli (the former cmd/sxh), cmd/sxh-daemon (the former cmd/sxhd); internal/tui/daemonlink/autostart.go FindDaemon looks for sxh-daemon; `sxh --config <file>|--socket <path> <command>` applies the flags to the command (cmd/sxh/dispatch.go leadingDaemonFlags sets SXH_CONFIG/SXH_SOCKET_PATH) instead of starting the TUI with the command as its prompt; sxh-daemon writes its pid beside its socket (<socket>.pid, config.PIDPath) and `sxh daemon stop` signals it only when it is a live sxh-daemon (internal/cli stopDaemon/daemonPID), else runtime.shutdown on the socket; after signalling the pid, stop waits for the process to end (it still holds the database lock after closing its socket), so a start right after succeeds",
@@ -2404,10 +2404,10 @@
     "tests": "TestGoldenUsage, TestUsageTabsAndAliases, TestUsageOmitsAbsentLines | internal/usage: TestUsageRecordedCostAndSessionTotals, TestLineCountsFromEdits, TestSessionUsageIncludesChildren; internal/usage: TestSessionReport, TestRuntimeReport, TestLineDelta; internal/storage/sqlite (migrations); internal/tui/app: TestGoldenUsage, TestUsageAttributionTab"
   },
   "SESS-16": {
-    "impl": "cmd/sxh -w/--worktree (session.create_worktree), --tmux; internal/tui/hub (/isolate worktree|shared|ask, /new Isolation; session.create_worktree on dispatch); child agents isolation worktree (internal/application/agents_isolation.go, CONF-96); resume picker worktree filter (Ctrl+W) and branch column; internal/cli/bg.go `sxh rm` refuses to drop a worktree with unpushed commits or changes unless --discard-unpushed/--force-remove-worktree | `-w --tmux` as Claude Code 2.1.337: tmux session `<repo>_<branch>`, `tmux -V` and trust checked first with its errors, a made-up worktree name, detached + switch-client inside tmux, SXH_TMUX_SESSION/_PREFIX/_PREFIX_CONFLICTS and the start notice; session.update merge_metadata (feature session_merge_metadata) records tmux_session (cmd/sxh/tmux.go)",
-    "notes": "Missing: archiving or deleting a session in the TUI (hub ctrl+x) does not ask whether to remove its worktree and does not check unpushed commits (only `sxh rm` does); the branch is not shown in the session title area. | 2026-12-09 (worktree-agent-agents2): --tmux details as Claude Code (agents-panel-live.md §8.6).",
-    "status": "partial",
-    "tests": "cmd/sxh: TestWorktreeFlagAndSession, TestLaunchFlagsAgainstDaemon, TestResumePickerListsWorkspaceAndAttaches; internal/tui/app: TestTUI5HubDispatchDefaultsWorktreeAndShell; internal/application/settingskeys: TestSettingsWorktreeBgIsolation, TestSettingsWorktreeSparseAndSymlinks; internal/cli: TestBackgroundSessionCommands; cmd/sxh: TestBackgroundedText (tmuxSteps, tmuxSessionName, tmuxWorktreeName, tmuxSessionNotice)"
+    "impl": "cmd/sxh -w/--worktree (session.create_worktree), --tmux; internal/tui/hub (/isolate worktree|shared|ask, /new Isolation; session.create_worktree on dispatch); child agents isolation worktree (internal/application/agents_isolation.go, CONF-96); resume picker worktree filter (Ctrl+W) and branch column; internal/cli/bg.go `sxh rm` refuses to drop a worktree with unpushed commits or changes unless --discard-unpushed/--force-remove-worktree | `-w --tmux` as Claude Code 2.1.337: tmux session `<repo>_<branch>`, `tmux -V` and trust checked first with its errors, a made-up worktree name, detached + switch-client inside tmux, SXH_TMUX_SESSION/_PREFIX/_PREFIX_CONFLICTS and the start notice; session.update merge_metadata (feature session_merge_metadata) records tmux_session (cmd/sxh/tmux.go) | internal/tui/app/hub_worktree.go (removing a worktree session from the hub asks keep/remove; work on no remote is named and only discarded on y)",
+    "notes": "Wave 3C: the hub asks about the git worktree of a removed session, as `sxh rm` protects it.",
+    "status": "done",
+    "tests": "cmd/sxh: TestWorktreeFlagAndSession, TestLaunchFlagsAgainstDaemon, TestResumePickerListsWorkspaceAndAttaches; internal/tui/app: TestTUI5HubDispatchDefaultsWorktreeAndShell; internal/application/settingskeys: TestSettingsWorktreeBgIsolation, TestSettingsWorktreeSparseAndSymlinks; internal/cli: TestBackgroundSessionCommands; cmd/sxh: TestBackgroundedText (tmuxSteps, tmuxSessionName, tmuxWorktreeName, tmuxSessionNotice); app TestHubRemoveAsksAboutTheWorktree, TestWorktreeQuestionAndRemoval"
   },
   "SESS-17": {
     "impl": "internal/tui/app/cmd_resumesize.go (`Resume this conversation?` dialog after --continue, --resume and /resume); session.context estimated_tokens; the daemon's prompt_cache state",
@@ -5240,16 +5240,16 @@
     "tests": "cmd/sxh: TestBackgroundedText, TestBackgroundConfigKey, TestLaunchValidationErrors (--bg with -p refused); internal/cli: TestBackgroundSessionCommands, TestRmParsesItsOptions"
   },
   "LAUNCH-16": {
-    "impl": "internal/tui/dialogs/themepick (the picker with `Choose the text style that looks best with your terminal`, live preview) exists for /theme; cmd/sxh/tui.go falls back to theme dark; cmd/sxh/config.go recordStartup sets hasCompletedOnboarding",
-    "notes": "New entry 2026-12-08 (was MISSING). Missing: no first-run step opens the theme picker when no theme is configured (Claude Code's onboarding shows it with `To change this later, run /theme`); sxh starts in dark. Work: on the first start (hasCompletedOnboarding false and no theme in the settings) push themepick in onboarding mode and save the choice through settings.update.",
-    "status": "gap",
-    "tests": ""
+    "impl": "internal/tui/dialogs/themepick (the picker with `Choose the text style that looks best with your terminal`, live preview) exists for /theme; cmd/sxh/tui.go falls back to theme dark; cmd/sxh/config.go recordStartup sets hasCompletedOnboarding | cmd/sxh/tui.go (first start without a theme: Claude Code's chooser, default row Auto), internal/tui/dialogs/themepick (onboarding layout)",
+    "notes": "Wave 3C (2026-12-09): the first start opens Claude Code 2.1.339's theme chooser (\"Let's get started.\") and saves the choice as the theme setting.",
+    "status": "done",
+    "tests": "tests/tui TestFirstRunThemeChooser (pty and tmux)"
   },
   "SESS-04": {
-    "impl": "internal/tui/hub/hub.go newForm (/new in the hub: Model, Effort, Permission mode, Isolation shared/worktree/ask, Workspace; defaults are the hub's current defaults)",
-    "notes": "New entry 2026-12-08 (was MISSING). Missing: the form has no title field and no execution mode (foreground or background); its defaults come from the hub's own /model, /effort, /mode, /isolate choices, not from the settings (model, effortLevel, permissions.defaultMode); there is no form from the sessions overlay.",
-    "status": "partial",
-    "tests": "internal/tui/hub: TestHubNewForm; internal/tui/app: TestTUI5HubDispatchDefaultsWorktreeAndShell"
+    "impl": "internal/tui/hub/hub.go newForm (/new in the hub: Model, Effort, Permission mode, Isolation shared/worktree/ask, Workspace; defaults are the hub's current defaults) | internal/tui/hub/hub.go newForm (Title and Run fields; unset effort and mode show the hub's own)",
+    "notes": "Wave 3C: the form has a title for the next session and background/foreground; defaults show the effort and mode the hub was opened with.",
+    "status": "done",
+    "tests": "internal/tui/hub: TestHubNewForm; internal/tui/app: TestTUI5HubDispatchDefaultsWorktreeAndShell; hub TestHubNewFormTitleAndRun"
   },
   "SESS-14": {
     "impl": "",
@@ -5282,10 +5282,10 @@
     "tests": "internal/tui/state: TestCacheMissNeedsConfirm; internal/tui/app: TestEffortCacheMissConfirm; internal/tui/state: TestCacheMissNeedsConfirm"
   },
   "HEAD-03": {
-    "impl": "cmd/sxh/launchflags.go (--json-schema -> session config json_schema; --max-budget-usd, --max-turns; --allowedTools/--disallowedTools -> cli_permission_rules; --tools -> tools); cmd/sxh/headless.go limitHit; internal/application/structured.go (StructuredOutput tool)",
+    "impl": "cmd/sxh/launchflags.go (--json-schema -> session config json_schema; --max-budget-usd, --max-turns; --allowedTools/--disallowedTools -> cli_permission_rules; --tools -> tools); cmd/sxh/headless.go limitHit; internal/application/structured.go (StructuredOutput tool) | cmd/sxh/headless_cc.go (prompt_suggestion after the result; unknown-model line), cmd/sxh/headless.go (CLAUDE_CODE_EXIT_AFTER_STOP_DELAY)",
     "notes": "New entry 2026-12-08 (was MISSING). Same implementation as CONF-52, CONF-54, CONF-145, CONF-157. Small differences left: an invalid --json-schema is only checked to be a JSON object, with sxh's text (`Error: Invalid JSON schema provided to --json-schema`) instead of Claude Code's schema validation and `Error: --json-schema is not a valid JSON Schema: <reason>`; --max-budget-usd counts only the main session's spend (Claude Code counts subagents).",
     "status": "done",
-    "tests": "cmd/sxh: TestJSONSchemaResult, TestPrintLimits, TestCLIPermissionRules, TestLaunchValidationErrors; internal/server: TestStructuredOutput, TestLaunchFlagSessionConfig"
+    "tests": "cmd/sxh: TestJSONSchemaResult, TestPrintLimits, TestCLIPermissionRules, TestLaunchValidationErrors; internal/server: TestStructuredOutput, TestLaunchFlagSessionConfig; cmd/sxh TestPrintPromptSuggestion, TestPrintExitAfterStopDelay"
   },
   "HEAD-04": {
     "impl": "cmd/sxh/headless_output.go (stream-json: system/init, each daemon event as {type:event, event}, result; message.delta only with --include-partial-messages, hook.* only with --include-hook-events), cmd/sxh/headless.go (runStream: --input-format stream-json, --replay-user-messages; --forward-subagent-text); events documented in docs/protocol.md and docs/protocol/*.md",
@@ -5312,7 +5312,7 @@
     "tests": ""
   },
   "HEAD-11": {
-    "impl": "cmd/sxh/debug.go (debugLog: -d/--debug [filter], --debug-file <path>, --debug-to-stderr; ~/.sxh/debug/<time>-<pid>.txt with a latest link; category filter `a,b` / `!a`); launcher categories cli, daemon, session, settings, events",
+    "impl": "cmd/sxh/debug.go (debugLog: -d/--debug [filter], --debug-file <path>, --debug-to-stderr; ~/.sxh/debug/<time>-<pid>.txt with a latest link; category filter `a,b` / `!a`); launcher categories cli, daemon, session, settings, events | cmd/sxh/debug.go (CLAUDE_CODE_DEBUG_LOGS_DIR)",
     "notes": "New entry 2026-12-08 (was MISSING). The launcher writes a debug log to a file, never to the TUI's terminal. Missing: no test of the filter parser or the file; only the launcher's own categories are logged (Claude Code also logs api, hooks, mcp, tools…: the daemon's activity for the session does not reach the file).",
     "status": "partial",
     "tests": ""

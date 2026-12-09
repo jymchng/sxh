@@ -20,7 +20,7 @@ var Features = []string{
 	// hook_progress: the hook.progress event. skill_shell: commands.render
 	// run_shell. skill_fork: context: fork skills and skills.run.
 	// skill_paths, skill_effort: the frontmatter fields.
-	"plugin_policy", "hook_progress", "skill_shell", "skill_fork", "skill_paths", "skill_effort",
+	"plugin_policy", "hook_progress", "skill_shell", "skill_fork", "skill_fork_foreground", "skill_paths", "skill_effort",
 	// bundled_skills (the skills that ship with sxh: scope "bundled",
 	// CommandInfo.aliases, CommandsRenderResult.notice) is advertised by
 	// internal/server (FeatureBundledSkills).
@@ -186,9 +186,15 @@ func routes(s *server.Server) []server.RouteSpec {
 			SessionID string `json:"session_id"`
 			Name      string `json:"name"`
 			Arguments string `json:"arguments"`
+			// Foreground: wait for the skill's subagent and return its
+			// result (print mode, which has nobody to notify later).
+			Foreground bool `json:"foreground"`
 		}) (any, error) {
 			if strings.TrimSpace(p.Name) == "" {
 				return nil, invalid("name is required")
+			}
+			if p.Foreground {
+				ctx = context.WithValue(ctx, skillForegroundKey{}, true)
 			}
 			return m.SkillsRun(ctx, p.SessionID, p.Name, p.Arguments)
 		})},

@@ -1,0 +1,332 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/testutil/daemontest"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+)
+
+// printDaemon starts a daemon and a session in a workspace with a custom
+// command, a skill and a forked skill.
+func printDaemon(t *testing.T) (*daemontest.Daemon, daemonlink.Link, daemonlink.Capabilities, string, string) {
+	t.Helper()
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	link, err := daemonlink.Dial(ctx, daemonlink.Options{Socket: d.Socket, ClientID: "print-" + t.Name(), Heartbeat: 200 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = link.Close() })
+	ws := filepath.Join(d.Dir, "ws")
+	write := func(rel, text string) {
+		p := filepath.Join(ws, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(".sxh/commands/mycmd.md", "CUSTOMCMD $ARGUMENTS\n")
+	write(".sxh/skills/forky/SKILL.md", "---\ndescription: Forked skill\ncontext: fork\n---\nFORKEDSKILL $ARGUMENTS\n")
+	// Project commands and skills load only from a trusted folder.
+	if err := link.Call(ctx, "workspace.trust.set", map[string]any{"path": ws, "trusted": true}, nil); err != nil {
+		t.Fatal(err)
+	}
+	info, err := link.CreateSession(ctx, "print", ws, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	caps, err := link.Capabilities(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d, link, caps, info.ID, ws
+}
+
+func ndjson(t *testing.T, out string) []map[string]any {
+	t.Helper()
+	var lines []map[string]any
+	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+		var m map[string]any
+		if err := json.Unmarshal([]byte(l), &m); err != nil {
+			t.Fatalf("not JSON: %q", l)
+		}
+		lines = append(lines, m)
+	}
+	return lines
+}
+
+func kinds(lines []map[string]any) string {
+	var out []string
+	for _, m := range lines {
+		k, _ := m["type"].(string)
+		if st, _ := m["subtype"].(string); st != "" {
+			k += "/" + st
+		}
+		out = append(out, k)
+	}
+	return strings.Join(out, " ")
+}
+
+// HEAD-04, HEAD-05: stream-json against sxh-daemon is Claude Code's
+// message sequence (captured from 2.1.339): init with the session's
+// lists, the assistant tool_use, permission_denied for the call nobody
+// may approve in print mode, its error tool_result as a user message,
+// the answer, and the result with permission_denials.
+func TestPrintStreamJSONDeniedCall(t *testing.T) {
+	d, link, caps, sid, ws := printDaemon(t)
+	args, _ := json.Marshal(map[string]any{"command": "touch zz", "description": "make a file"})
+	d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Name: "main", Match: "^make it$", Steps: []fake.ScriptStep{
+		{ToolCalls: []fake.ToolCall{{ID: "call_1", Name: "Bash", Args: args}}},
+		{Text: []string{"could not"}},
+	}}}})
+	var out bytes.Buffer
+	r := headlessRun{link: link, caps: caps, sid: sid, out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON,
+		denyPrompts: true, workspace: ws, cc: newCCOut(sid)}
+	if code := r.run(context.Background(), "make it", make(chan os.Signal)); code != exitOK {
+		t.Fatalf("exit %d: %s", code, out.String())
+	}
+	lines := ndjson(t, out.String())
+	if got := kinds(lines); got != "system/init assistant system/permission_denied user assistant result/success" {
+		t.Fatalf("lines: %s\n%s", got, out.String())
+	}
+	init := lines[0]
+	for _, k := range []string{"cwd", "session_id", "tools", "mcp_servers", "model", "permissionMode", "slash_commands", "apiKeySource",
+		"claude_code_version", "output_style", "agents", "skills", "plugins", "uuid"} {
+		if _, ok := init[k]; !ok {
+			t.Errorf("init has no %s: %v", k, init)
+		}
+	}
+	if s := strings.Join(anyStrings(init["tools"]), ","); !strings.Contains(s, "Bash") || !strings.Contains(s, "Read") {
+		t.Errorf("init tools = %s", s)
+	}
+	if s := strings.Join(anyStrings(init["slash_commands"]), ","); !strings.Contains(s, "mycmd") || !strings.Contains(s, "forky") || !strings.Contains(s, "model") {
+		t.Errorf("init slash_commands = %s", s)
+	}
+	if s := strings.Join(anyStrings(init["skills"]), ","); !strings.Contains(s, "forky") || strings.Contains(s, "mycmd") {
+		t.Errorf("init skills = %s", s)
+	}
+	use := lines[1]["message"].(map[string]any)["content"].([]any)[0].(map[string]any)
+	if use["type"] != "tool_use" || use["id"] != "call_1" || use["name"] != "Bash" || lines[1]["parent_tool_use_id"] != nil {
+		t.Errorf("tool_use line: %v", lines[1])
+	}
+	den := lines[2]
+	if den["tool_name"] != "Bash" || den["tool_use_id"] != "call_1" || den["message"] == "" {
+		t.Errorf("permission_denied: %v", den)
+	}
+	res := lines[3]["message"].(map[string]any)["content"].([]any)[0].(map[string]any)
+	if res["type"] != "tool_result" || res["tool_use_id"] != "call_1" || res["is_error"] != true || res["content"] != den["message"] {
+		t.Errorf("tool_result line: %v", lines[3])
+	}
+	last := lines[5]
+	dl, _ := last["permission_denials"].([]any)
+	if len(dl) != 1 {
+		t.Fatalf("permission_denials: %v", last)
+	}
+	d0 := dl[0].(map[string]any)
+	if d0["tool_name"] != "Bash" || d0["tool_use_id"] != "call_1" || d0["tool_input"].(map[string]any)["command"] != "touch zz" {
+		t.Errorf("denial: %v", d0)
+	}
+	if last["result"] != "could not" || last["is_error"] != false || last["terminal_reason"] != "completed" || last["modelUsage"] == nil {
+		t.Errorf("result: %v", last)
+	}
+	if _, err := os.Stat(filepath.Join(ws, "zz")); err == nil {
+		t.Error("the denied command ran")
+	}
+}
+
+func anyStrings(v any) []string {
+	list, _ := v.([]any)
+	out := make([]string, 0, len(list))
+	for _, e := range list {
+		s, _ := e.(string)
+		out = append(out, s)
+	}
+	return out
+}
+
+// Slash commands in print mode (Claude Code 2.1.339 captures): a local
+// command answers without a turn, a dialog command is not available, a
+// custom command runs as a turn, an unknown name goes to the model.
+func TestPrintSlashCommands(t *testing.T) {
+	d, link, caps, sid, ws := printDaemon(t)
+	d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "custom", Match: "CUSTOMCMD zed", Steps: []fake.ScriptStep{{Text: []string{"custom ran"}}}},
+		{Name: "unknown", Match: "^/nosuchcmd arg$", Steps: []fake.ScriptStep{{Text: []string{"no such command"}}}},
+	}})
+	run := func(format, prompt string) string {
+		t.Helper()
+		var out bytes.Buffer
+		r := headlessRun{link: link, caps: caps, sid: sid, out: &out, errw: &bytes.Buffer{}, format: format, denyPrompts: true, workspace: ws}
+		if code := r.run(context.Background(), prompt, make(chan os.Signal)); code != exitOK {
+			t.Fatalf("%s: exit %d: %s", prompt, code, out.String())
+		}
+		return out.String()
+	}
+	for prompt, want := range map[string]string{
+		"/color red":       "Session color set to: red\n",
+		"/color bogus":     "\"bogus\" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default\n",
+		"/rename foo bar":  "Session renamed to: foo bar\n",
+		"/help":            "/help isn't available in this environment.\n",
+		"/theme":           "/theme isn't available in this environment.\n",
+		"/effort":          "Usage: /effort <low|medium|high|xhigh|max|auto|ultracode [on|off]>\n",
+		"/mcp bogus":       "\"bogus\" isn't a recognized /mcp action. Try reconnect, enable, or disable.\n",
+		"/mcp reconnect x": "There's no MCP server named \"x\". Run `/mcp` in the terminal to see configured servers.\n",
+		"/clear":           "\n",
+		"/mycmd zed":       "custom ran\n",
+		"/nosuchcmd arg":   "no such command\n",
+	} {
+		if got := run(formatText, prompt); got != want {
+			t.Errorf("%s:\n got %q\nwant %q", prompt, got, want)
+		}
+	}
+	if got := run(formatText, "/model"); !strings.HasPrefix(got, "Current model: `") || !strings.Contains(got, "\nUsage: /model <name>. Available: ") {
+		t.Errorf("/model: %q", got)
+	}
+	if got := run(formatText, "/mcp"); !strings.HasPrefix(got, "No MCP servers are configured.") {
+		t.Errorf("/mcp: %q", got)
+	}
+	if got := run(formatText, "/output-style"); !strings.HasPrefix(got, "Output style: default\n\nAvailable styles:\n- default (current)\n") || !strings.HasSuffix(got, "\n\nUsage: /output-style <style>\n") {
+		t.Errorf("/output-style: %q", got)
+	}
+	if got := run(formatText, "/config"); !strings.HasPrefix(got, "Usage: /config key=value [key=value ...]\n  ") || !strings.Contains(got, "\n  verbose=true|false") {
+		t.Errorf("/config: %q", got)
+	}
+	// json: no model call, num_turns 0 and the command's name.
+	var res map[string]any
+	if err := json.Unmarshal([]byte(run(formatJSON, "/color blue")), &res); err != nil {
+		t.Fatal(err)
+	}
+	if res["result"] != "Session color set to: blue" || res["num_turns"] != 0.0 || res["local_command"] != "color" || res["is_error"] != false || res["subtype"] != "success" {
+		t.Errorf("json result: %v", res)
+	}
+	// stream-json: init, the synthetic assistant message, the result.
+	lines := ndjson(t, run(formatStreamJSON, "/color green"))
+	if got := kinds(lines); got != "system/init assistant result/success" {
+		t.Fatalf("stream lines: %s", got)
+	}
+	msg := lines[1]["message"].(map[string]any)
+	if msg["model"] != "<synthetic>" || lines[1]["local_command_source"] != "<local-command-stdout>Session color set to: green</local-command-stdout>" {
+		t.Errorf("synthetic message: %v", lines[1])
+	}
+	// A path is not a command.
+	if _, _, ok := slashLine("/tmp/file.txt explain"); ok {
+		t.Error("a path was taken for a command")
+	}
+	if name, args, ok := slashLine("/code-review  high --fix"); !ok || name != "code-review" || args != "high --fix" {
+		t.Errorf("slashLine: %q %q %v", name, args, ok)
+	}
+}
+
+// A forked skill in print mode runs in its subagent and its result is
+// the answer; stream-json carries the subagent's messages with Claude
+// Code's parent id "forked-command-<skill>" and local_command "custom".
+func TestPrintForkedSkill(t *testing.T) {
+	d, link, caps, sid, ws := printDaemon(t)
+	d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "fork", Match: "FORKEDSKILL bob", Steps: []fake.ScriptStep{{Text: []string{"fork result"}}}},
+	}})
+	var out bytes.Buffer
+	r := headlessRun{link: link, caps: caps, sid: sid, out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, denyPrompts: true, workspace: ws}
+	if code := r.run(context.Background(), "/forky bob", make(chan os.Signal)); code != exitOK {
+		t.Fatalf("exit %d: %s", code, out.String())
+	}
+	lines := ndjson(t, out.String())
+	last := lines[len(lines)-1]
+	if last["result"] != "fork result" || last["local_command"] != "custom" || last["num_turns"] != 0.0 {
+		t.Fatalf("result: %v\n%s", last, out.String())
+	}
+	forked := 0
+	for _, l := range lines {
+		if l["parent_tool_use_id"] == "forked-command-forky" {
+			forked++
+		}
+	}
+	if forked < 2 {
+		t.Errorf("want the subagent's prompt and answer with parent forked-command-forky:\n%s", out.String())
+	}
+}
+
+// Print-mode details: the stdin cap and the --json-schema errors are
+// Claude Code's.
+func TestPrintStdinCapAndSchemaErrors(t *testing.T) {
+	var errw bytes.Buffer
+	if _, ok := readStdinPrompt(bytes.NewReader(make([]byte, maxStdin+1)), &errw); ok ||
+		errw.String() != "Error: piped stdin input exceeds 10MB. Pass large content as a file path in your prompt instead.\n" {
+		t.Fatalf("over the cap: %q", errw.String())
+	}
+	if text, ok := readStdinPrompt(strings.NewReader("hello"), &errw); !ok || text != "hello" {
+		t.Fatalf("stdin: %q %v", text, ok)
+	}
+	err := checkJSONSchemaFlag(`{"type":"nope"}`)
+	if err == nil || err.Error() != "Error: --json-schema is not a valid JSON Schema: data/type must be equal to one of the allowed values, data/type must be array, data/type must match a schema in anyOf" {
+		t.Fatalf("bad schema: %v", err)
+	}
+	if err := checkJSONSchemaFlag(`xx`); err == nil || !strings.HasPrefix(err.Error(), "Error: --json-schema is not valid JSON: ") {
+		t.Fatalf("not JSON: %v", err)
+	}
+	if err := checkJSONSchemaFlag(`{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}`); err != nil {
+		t.Fatalf("good schema: %v", err)
+	}
+	if err := checkJSONSchemaFlag(`{"type":"object","properties":{"n":{"type":"int"}}}`); err == nil || !strings.Contains(err.Error(), "data/properties/n/type must be equal to one of the allowed values") {
+		t.Fatalf("nested: %v", err)
+	}
+}
+
+// HEAD-03: --prompt-suggestions with stream-json and --verbose prints a
+// prompt_suggestion message after the result, as Claude Code.
+func TestPrintPromptSuggestion(t *testing.T) {
+	d, link, caps, sid, ws := printDaemon(t)
+	d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "turn", Match: "^say hi$", Steps: []fake.ScriptStep{{Text: []string{"hi"}}}},
+		{Name: "suggest", Match: ".", Steps: []fake.ScriptStep{{Text: []string{"run the tests"}}}},
+	}})
+	var out bytes.Buffer
+	r := headlessRun{link: link, caps: caps, sid: sid, out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, verbose: true, suggest: true,
+		denyPrompts: true, workspace: ws, cc: newCCOut(sid)}
+	if code := r.run(context.Background(), "say hi", make(chan os.Signal)); code != exitOK {
+		t.Fatalf("exit %d: %s", code, out.String())
+	}
+	lines := ndjson(t, out.String())
+	last := lines[len(lines)-1]
+	if last["type"] != "prompt_suggestion" || last["suggestion"] != "run the tests" || last["session_id"] != sid || last["uuid"] == "" {
+		t.Fatalf("last line %v\n%s", last, kinds(lines))
+	}
+	if prev := lines[len(lines)-2]; prev["type"] != "result" {
+		t.Fatalf("the suggestion does not follow the result: %s", kinds(lines))
+	}
+}
+
+// HEAD-03: CLAUDE_CODE_EXIT_AFTER_STOP_DELAY ends a stream-json input
+// run when nothing follows a finished turn for that long.
+func TestPrintExitAfterStopDelay(t *testing.T) {
+	d, link, caps, sid, ws := printDaemon(t)
+	d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Name: "turn", Match: ".", Steps: []fake.ScriptStep{{Text: []string{"hi"}}}}}})
+	t.Setenv("SXH_EXIT_AFTER_STOP_DELAY", "300")
+	pr, pw := io.Pipe() // never closed: only the delay ends the run
+	defer pw.Close()
+	var out bytes.Buffer
+	r := headlessRun{link: link, caps: caps, sid: sid, out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, verbose: true,
+		denyPrompts: true, workspace: ws, cc: newCCOut(sid)}
+	done := make(chan int, 1)
+	go func() { done <- r.runStream(context.Background(), pr, "say hi", false, make(chan os.Signal)) }()
+	select {
+	case code := <-done:
+		if code != exitOK {
+			t.Fatalf("exit %d: %s", code, out.String())
+		}
+	case <-time.After(60 * time.Second):
+		t.Fatal("the run did not end after the delay")
+	}
+}
