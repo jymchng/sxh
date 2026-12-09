@@ -12,16 +12,15 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	sbdlg "github.com/sxh-io/sxh/internal/tui/dialogs/sandbox"
-	"github.com/sxh-io/sxh/internal/tui/prefs"
 )
 
 // /sandbox [exclude "command pattern"] (Claude Code 2.1.337, a
 // local-jsx command): with no argument the "Sandbox" dialog (Mode,
 // Overrides, Config, Dependencies); `exclude "<pattern>"` adds a pattern
 // to the excluded commands. The daemon's sandbox.update writes the keys
-// to the user settings, which sxh's daemon-level sandbox reads (Claude
-// Code writes the mode to the project's local settings), and applies
-// them at once. The description is the live state:
+// to the project's local settings, as Claude Code does (an exclusion
+// under the strict sandbox to the user settings), and the session's next
+// command uses them. The description is the live state:
 // "✓ sandbox enabled (auto-allow) (⏎ to configure)".
 
 // GateSandbox: sandbox.status; GateSandboxUpdate: sandbox.update.
@@ -153,11 +152,15 @@ func (m *Model) runSandbox(args string) tea.Cmd {
 	})
 }
 
+// sandboxLocalFile is the file /sandbox writes, as Claude Code writes
+// .claude/settings.local.json.
+const sandboxLocalFile = ".sxh/settings.local.json"
+
 // sandboxPath is Claude Code's display of the settings file: relative to
 // the working directory, absolute when it is outside.
 func (m *Model) sandboxPath(path string) string {
 	if path == "" {
-		return prefs.User.String()
+		return sandboxLocalFile
 	}
 	if ws := m.o.Workspace; ws != "" {
 		if rel, err := filepath.Rel(ws, path); err == nil && !strings.HasPrefix(rel, "..") {
@@ -178,7 +181,7 @@ func (m *Model) sandboxUpdate(params map[string]any, ok func(m *Model, path stri
 		if err != nil {
 			// Claude Code's P: "✗ Sandbox settings not changed: <file>
 			// couldn't be updated (<why>)."
-			return m.sandboxOut(args, "✗ Sandbox settings not changed: "+prefs.User.String()+" couldn't be updated ("+errText(err)+").", true)
+			return m.sandboxOut(args, "✗ Sandbox settings not changed: "+sandboxLocalFile+" couldn't be updated ("+errText(err)+").", true)
 		}
 		c := sandboxCache(m)
 		c.known, c.st.Enabled, c.st.AutoAllow, c.st.AllowUnsandboxed = true, r.Status.Enabled, r.Status.AutoAllow, r.Status.AllowUnsandboxed

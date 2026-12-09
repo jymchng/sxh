@@ -236,7 +236,7 @@ var statusTable = map[string]keyStatus{
 	"forceRemoteSettingsRefresh":            stored(whyAccount),
 
 	// Sandbox.
-	"sandbox": applied(whyDaemon + " The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored."),
+	"sandbox": applied("Per session, from the merged settings of every scope (Claude Code's precedence; lists add up) over the daemon configuration; under the strict sandbox (allowUnsandboxedCommands false in the managed or --settings scope) only the managed, --settings and user scopes' excludedCommands count. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored."),
 
 	// Compaction, memory, checkpoints.
 	"autoCompactEnabled":          applied("false turns off automatic compaction (the session's auto_compact wins); /compact still works."),

@@ -338,7 +338,7 @@ Then the spinner shows "Moving to the background…". On success the TUI exits a
 - **Dependencies tab** rows: "ripgrep (rg)", "bubblewrap (bwrap)", "socat", "seccomp filter", each with installed / not found / `apt install …`.
 - Esc closes with no output. The exact strings are in `sandbox_body.txt`.
 
-- **Fixed: b191ca10 (daemon `sandbox.update`, feature `sandbox_update`, docs/protocol/sandbox.md), ad66e4cf (TUI).** Dialog, tabs, results, errors and the live description as above. The sandbox of sxh-daemon is daemon-wide and read from the user settings, so the Mode/Overrides choices and `exclude` write `~/.sxh/settings.json` (Claude Code: `.claude/settings.local.json`); the exclude reply names that file (owner question). Substitutions: "Claude" → "the model" (dangerouslyDisableSandbox text). n/a: `enabledPlatforms`, Windows install, WSL1 detection.
+- **Fixed: b191ca10 (daemon `sandbox.update`, feature `sandbox_update`, docs/protocol/sandbox.md), ad66e4cf (TUI).** Dialog, tabs, results, errors and the live description as above. Owner decision 2026-12-09: as Claude Code, the Mode/Overrides choices and `exclude` write `.sxh/settings.local.json` (an exclusion under the strict sandbox: the user settings), and each session reads its sandbox from its merged settings, project and local files included, with Claude Code's precedence. Substitutions: "Claude" → "the model" (dangerouslyDisableSandbox text). n/a: `enabledPlatforms`, Windows install, WSL1 detection.
 
 #### /scroll-speed
 - Enabled only in fullscreen and not in JetBrains terminals.
@@ -852,7 +852,7 @@ sxh: cmd_vim.go:16-29 toggles vim and shows a toast "Editor mode set to vim · E
 Differences to fix:
 1. Replace the toggle with CC's behaviour: the redirect `/vim moved → Editor mode in /config` and open /config on Config (gate on), or unknown command (gate off). Pick one; the default-gate build gives "Unknown command: /vim". This needs an owner decision on which gate state to mirror.
 
-Fixed: 9c912557. Owner question: which gate state to mirror. Implemented meanwhile: the gate-on stub, hidden, description `Editor mode moved to /config`, Settings on Config under the suggestion line `/vim moved → Editor mode in /config`, recorded on close. Editor mode stays the Config row `editor`.
+Fixed: 9c912557. Owner decision 2026-12-09: keep the gate-on stub, hidden, description `Editor mode moved to /config`, Settings on Config under the suggestion line `/vim moved → Editor mode in /config`, recorded on close. Editor mode stays the Config row `editor`.
 
 #### /agents
 CC (@14663599): local, hidden. It prints a text result (`⎿` under `❯ /agents`, kept as local-command-stdout):
@@ -878,7 +878,7 @@ Differences to fix:
 2. Resume hint format: dim, a blank line, "Resume this session with:" and the command on its own line, then a blank line (cmd/sxh/tui.go:613-627). The " (still running)" and "keeps running" lines are sxh additions under the detach design; keep them only if the owner confirms.
 3. The guard dialogs (worktree, background work) are not applicable while sxh detaches (owner decision STANCE-02).
 
-Fixed: 266e514a (worktree-agent-cmd-a): 2, the resume hint as Claude Code's dim block. 1 is not a difference: Claude Code records the goodbye with display "skip" (group 2 below), so nothing is recorded. The " (still running)" suffix and the "keeps running" line stay (owner question). 3 owner decision.
+Fixed: 266e514a (worktree-agent-cmd-a): 2, the resume hint as Claude Code's dim block. 1 is not a difference: Claude Code records the goodbye with display "skip" (group 2 below), so nothing is recorded. The " (still running)" suffix and the "keeps running" line stay (owner decision 2026-12-09: an approved deviation, docs/differences-from-cc.md §9). 3 owner decision.
 
 ## 7. Behaviour, group 2 (research findings)
 

@@ -22,6 +22,20 @@
   `/help` without arguments.
 - The audit of every command is in
   `docs/cc-parity/commands-audit.md`.
+- **Skill and command names follow Claude Code's precedence**: a user
+  skill beats a project skill, any skill beats a command file, and your
+  own skill or command replaces a bundled skill (the artifact companions
+  included) or a built-in command of its name (its aliases still reach
+  the built-in). Before, project files won over user files, a command
+  over a skill, and a bundled skill over yours.
+- **`/sandbox` writes `.sxh/settings.local.json`**, as Claude Code writes
+  `.claude/settings.local.json`, and a session reads its sandbox from its
+  project and local settings too (Claude Code's precedence; lists add up;
+  under the strict sandbox only trusted scopes' exclusions count).
+  Sessions with different allowed domains get their own proxy.
+- **The loops pane is gone** (Claude Code has none).
+- `--forward-subagent-text` waits for the subagents it forwards, which now
+  run in the background, before writing the result.
 - **Every command behaves as Claude Code's**: outputs, records under
   `❯ /cmd`, dialogs and errors (worktree-agent-cmd-a..f). Highlights:
   `/model help|list|default`, `/effort` slider and texts, `/config

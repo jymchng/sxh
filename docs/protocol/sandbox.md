@@ -240,25 +240,27 @@ Dependencies on Linux: `bwrap` (required, with an install hint) and `socat`
 Feature `sandbox_update`. The TUI's `/sandbox` (Claude Code 2.1.337's
 Mode and Overrides tabs and `/sandbox exclude`). Params: `{session_id,
 enabled?, auto_allow?, allow_unsandboxed_commands?, exclude?}`; an absent
-field is left as it is. Each given value is written to the **user**
-settings file (`sandbox.enabled`, `sandbox.autoAllowBashIfSandboxed`,
-`sandbox.allowUnsandboxedCommands`, `sandbox.excludedCommands`, `exclude`
-added once) through `settings.update` (ConfigChange hooks, the
-`settings.changed` event), then applied to the sandbox in force: the next
-command is classified with the new values, no daemon restart needed. The
-`Bash` tool description of a session already running keeps the sandbox
-paragraph it started with.
+field is left as it is. As in Claude Code, each given value is written to
+the session workspace's **local** settings file
+(`.sxh/settings.local.json`: `sandbox.enabled`,
+`sandbox.autoAllowBashIfSandboxed`, `sandbox.allowUnsandboxedCommands`,
+`sandbox.excludedCommands`, `exclude` added once) through
+`settings.update` (ConfigChange hooks, the `settings.changed` event); the
+workspace must be trusted. Under the strict sandbox
+(`allowUnsandboxedCommands: false` in the managed or `--settings` scope)
+an exclusion goes to the user settings instead, the only file whose
+exclusions then count; with user settings turned off by the setting
+sources it is refused with Claude Code's text. The session's next command
+uses the new values (the `Bash` tool description of a session already
+running keeps the sandbox paragraph it started with).
 
-Claude Code writes the mode to the project's local settings and an
-exclusion to the user settings when its sandbox policy trusts only those;
-sxh's sandbox is daemon-level (it reads the user settings, never a
-project's), so every change goes to the user file.
-
-Result: `{path, changed, status}` (`status` as `sandbox.status` without a
+Result: `{path, changed, status}` (`status` as `sandbox.status` for the
 session). Errors: `denied` with `Sandbox settings can't be changed here.
 Higher-priority settings override them.` (`data.reason: "managed"`) when
 the managed settings have a `sandbox` key (`sandbox.status` reports it as
-`managed: true`); the errors of `settings.update` otherwise.
+`managed: true`) or the managed or `--settings` scope sets the mode or the
+overrides (Claude Code's areSandboxSettingsLockedByPolicy); the errors of
+`settings.update` otherwise.
 
 ### `runtime.capabilities`
 
@@ -284,10 +286,15 @@ See [configuration](../daemon-settings.md#sandbox).
 | `sandbox.filesystem.allow_write` | `[]` | `filesystem.allowWrite` | extra writable directories (absolute or `~/`) |
 | `sandbox.bwrap_path` | PATH | — | the bubblewrap binary |
 
-The sandbox keys are read from the daemon configuration and the user
-settings (daemon-level keys, docs/daemon-settings.md); project and local
-settings files do not carry them. `sandbox.update` changes them while the
-daemon runs.
+A session's sandbox is read, as Claude Code reads it, from its merged
+settings (managed, `--settings`, local, project, user: a scalar of the
+highest scope that sets it wins, lists add up) over the daemon
+configuration (`config.json` and the user settings it started with).
+Under the strict sandbox (`allowUnsandboxedCommands: false` in the
+managed or `--settings` scope) only the managed, `--settings` and user
+scopes' `excludedCommands` count. Sessions whose network lists differ get
+their own proxy. `sandbox.status` with a `session_id` reports that
+session's values; without one, the daemon's. `bwrap_path` is daemon-wide.
 
 ## Not covered
 

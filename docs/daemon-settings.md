@@ -17,7 +17,8 @@ The daemon reads these keys from three places only:
 Precedence: **defaults < user < flag < managed < `SXH_*` environment <
 command-line flags**. A project's `.sxh/settings.json` cannot set them:
 one daemon serves every project, and a checked-in file must not move the
-daemon's socket or name its providers. Check them with `sxh doctor`
+daemon's socket or name its providers (`sandbox` is the exception: a
+session reads it from its project and local settings too). Check them with `sxh doctor`
 (`sxh --daemon-settings <file-or-json> doctor` for a flag file).
 
 Keys are camelCase, as Claude Code writes its settings (`baseUrl`,
@@ -817,9 +818,12 @@ applied, so a file written for Claude Code starts the daemon:
 `network.{strictAllowlist, allowManagedDomainsOnly, allowUnixSockets,
 allowAllUnixSockets, allowLocalBinding, allowMachLookup, httpProxyPort,
 socksProxyPort, tlsTerminate}`, `filesystem.{denyWrite, denyRead,
-allowRead, allowManagedReadPathsOnly, disabled}`. The sandbox is the
-daemon's: it is read from the user, daemon flag and managed settings,
-not from a project's files.
+allowRead, allowManagedReadPathsOnly, disabled}`. The values read here
+are the daemon's defaults; as in Claude Code, each session also reads
+the `sandbox` keys of its project and local settings (and its
+`--settings`), merged with Claude Code's precedence
+([protocol/sandbox.md](protocol/sandbox.md#configuration)); `/sandbox`
+writes the project's `.sxh/settings.local.json`.
 
 | Key | Env | Default | Meaning |
 |---|---|---|---|

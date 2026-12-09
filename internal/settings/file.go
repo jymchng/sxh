@@ -436,11 +436,12 @@ func projectFileLabel(scope, as Scope, path string) string {
 
 // daemonLevel reports whether a key belongs to the daemon rather than to
 // a session: sxh-daemon reads it from the user file, its own --settings
-// and the managed file (docs/daemon-settings.md).
+// and the managed file (docs/daemon-settings.md). "sandbox" is not one:
+// a session reads it from every scope, as Claude Code does.
 func daemonLevel(name string) bool {
 	head, _, _ := strings.Cut(name, ".")
 	switch head {
-	case KeyProviders, KeyDaemon, KeySandbox, KeyAPIKeyHelper:
+	case KeyProviders, KeyDaemon, KeyAPIKeyHelper:
 		return true
 	}
 	return false

@@ -5244,5 +5244,17 @@
     "notes": "Claude Code 2.1.337 (bundle, 2026-12-08); branch worktree-agent-parity2.",
     "status": "done",
     "tests": "internal/tui/hub/hub_list_test.go; internal/tui/app/compq_test.go; tests/tui/composer_keys_test.go"
+  },
+  "CMD-72": {
+    "status": "done",
+    "impl": "internal/extensions/module/module.go (root order), ops.go (invocables), bundled.go (withBundled), workflows.go; internal/tui/composer/menu.go; internal/tui/app/customcmds.go",
+    "tests": "go test ./internal/extensions/module -run 'TestSkillPrecedenceCC|TestBundledSkills|TestCustomCommands'; go test ./internal/tui/app -run TestCustomCommands",
+    "notes": "owner decision 2026-12-09; docs/differences-from-cc.md §9"
+  },
+  "CMD-73": {
+    "status": "done",
+    "impl": "internal/application/sandbox.go (confFor, sandboxFromSettings, per-network proxies), sandbox_update.go; internal/config/sandboxsettings.go (SandboxWith); internal/settings/file.go (sandbox no longer daemon-level); internal/tui/app/cmd_sandbox.go",
+    "tests": "go test ./internal/server -run TestSandboxUpdate; go test ./internal/config -run TestSandboxWith",
+    "notes": "owner decision 2026-12-09; docs/protocol/sandbox.md"
   }
 }

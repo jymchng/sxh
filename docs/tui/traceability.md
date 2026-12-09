@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 94 | 15 | 0 | 0 | 0 | 109 |
-| P1 | 511 | 32 | 2 | 5 | 1 | 551 |
+| P1 | 513 | 32 | 2 | 5 | 1 | 553 |
 | P2 | 166 | 25 | 7 | 9 | 3 | 210 |
 | P3 | 24 | 5 | 17 | 14 | 21 | 81 |
-| all | 795 | 77 | 26 | 28 | 25 | 951 |
+| all | 797 | 77 | 26 | 28 | 25 | 953 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -230,6 +230,8 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-69 | P1 | both | Group D commands as Claude Code 2.1.337: /resume, /rename (generated names, meta), /rewind, /release-notes, /… | done | internal/tui/app/cmd_{resume,rewind,release_notes,terminal_setup,statusline,init,agents,feedback,diff,plan}.go, keybindings.go; daemon session.generate_name, session.update {unique}, command_allowed_tools | go test ./internal/tui/app -run 'TestTerminalSetupAsClaudeCode\|TestStatuslineIsAPromptCommand\|TestAgentsRemovedText\|TestRewindInterruptsARunningTurn\|TestReleaseNotes'; go test ./internal/server -run 'TestGenerateNameAndRecordMeta\|TestRenameUniqueAmongLiveSessions' | docs/cc-parity/commands-audit.md |
 | CMD-70 | P1 | both | Commands Claude Code has that sxh lacked: /autocompact, /background, /recap, /tui, /sandbox, /scroll-speed, /… | done | internal/tui/app/cmd_{autocompact,background,recap,tui,sandbox,scroll_speed,subtask,ide,powerup}.go; internal/insights; daemon sandbox.update, agent.fork {task} | go test ./internal/tui/app -run 'TestSubtaskCommand\|TestIDE'; go test ./internal/agents -run TestAgentForkSubtask; go test ./internal/ide | docs/cc-parity/commands-audit.md |
 | CMD-71 | P1 | both | Claude Code's bundled skills ship in sxh-daemon (batch, debug, simplify, doctor/checkup, fewer-permission-pro… | done | internal/bundledskills; internal/extensions/module/bundled.go | go test ./internal/bundledskills; go test ./internal/extensions/module -run 'TestBundled'; go test ./internal/tui/app -run Bundled | docs/cc-parity/commands-audit.md |
+| CMD-72 | P1 | both | Skill and command names follow Claude Code's precedence: user skills before project skills, every skill befor… | done | internal/extensions/module/module.go (root order), ops.go (invocables), bundled.go (withBundled), workflows.go; internal/tui/composer/menu.go; internal/tui/app/customcmds.go | go test ./internal/extensions/module -run 'TestSkillPrecedenceCC\|TestBundledSkills\|TestCustomCommands'; go test ./internal/tui/app -run TestCustomCommands | owner decision 2026-12-09; docs/differences-from-cc.md §9 |
+| CMD-73 | P1 | both | /sandbox writes the project's local settings (an exclusion under the strict sandbox: the user settings), and … | done | internal/application/sandbox.go (confFor, sandboxFromSettings, per-network proxies), sandbox_update.go; internal/config/sandboxsettings.go (SandboxWith); internal/settings/file.go (sandbox no longer daemon-level); internal/tui/app/cmd_sandbox.go | go test ./internal/server -run TestSandboxUpdate; go test ./internal/config -run TestSandboxWith | owner decision 2026-12-09; docs/protocol/sandbox.md |
 
 ## 1.7 KEY — keybindings
 

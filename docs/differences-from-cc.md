@@ -284,3 +284,45 @@ Commands sxh has and Claude Code does not (kept, owner to review):
 `/unqueue`, `/msg`, `/stop-agents`, `/todos`, `/profile`, `/remember`,
 `/remove-dir`. The `/` menu lists them among the local commands, by
 name; with a query they rank after Claude Code's commands on ties.
+
+Owner decisions on the command audit (2026-12-09):
+
+- **Loops pane removed.** Claude Code has none; sxh's pane of `/loop`
+  schedules and its code are gone. `/loop` is the bundled skill, and the
+  model lists or cancels schedules with its cron tools.
+- **`/exit` keeps sxh's detach wording** (owner-approved deviation). The
+  resume hint has Claude Code's form, plus the " (still running)" suffix
+  and the line saying the session keeps running in sxh-daemon, because an
+  sxh session outlives the terminal.
+- **Skill and command names follow Claude Code's precedence**, one rule
+  for every source. A user skill beats a project skill, any skill beats a
+  legacy command file, and your own skill or command beats a bundled skill
+  (sxh's bundled skills and the artifact companions alike) or a built-in
+  command of the same name. The built-in's aliases still reach it. Only a
+  name closed to repositories (the artifact companions) is kept from a
+  project skill.
+- **`/sandbox` writes `.sxh/settings.local.json`**, as Claude Code writes
+  `.claude/settings.local.json`. A session reads its sandbox from its
+  merged settings: project and local files included, with Claude Code's
+  precedence.
+
+Defaults kept after the audit (each owner question answered "keep"):
+
+- **`/vim`**: hidden, and redirects to Editor mode in `/config` (Claude
+  Code's gate-on stub). Claude Code's default build has no `/vim`.
+- **`/tui classic`** records "sxh only has the fullscreen renderer."
+- **`/plugin`**: Discover, Marketplaces and Stats are left out (no
+  marketplace backend). Enabling keeps sxh's trust prompt, and uninstall
+  always asks.
+- **`/feedback`** says to attach the report to a GitHub issue.
+- **Keybindings**: the `$schema` and `$docs` URLs stay Claude Code's.
+- **`/diff`** keeps sxh's Tab and `a` keys, without footer hints.
+- **Prompt texts that name things sxh lacks** stay as Claude Code wrote
+  them:
+  - `/powerup` lessons mention `/remote-control`, `/teleport` and
+    `sxh mcp add`;
+  - `/insights` keeps "CLAUDE.md";
+  - `/doctor` keeps Claude Code's installer checks;
+  - `/loop` names TaskList.
+- **`/cd`** leaves out Claude Code's "Now in a new directory:" backstop
+  prompt.

@@ -4,18 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/settings"
 )
 
 // sandbox.update (the TUI's /sandbox, Claude Code 2.1.337's
-// setSandboxSettings and `/sandbox exclude`): it writes sandbox keys to
-// the user settings, the file sxh-daemon reads the sandbox from (it is a
-// daemon-level key: docs/daemon-settings.md), and applies them to the
-// sandbox in force without a restart. Claude Code writes the mode to the
-// local settings of the project and, when its sandbox policy only trusts
-// the user's settings, exclusions to the user settings; sxh's sandbox
-// always reads the user's, so every change goes there.
+// setSandboxSettings and `/sandbox exclude`): as there, the mode and the
+// overrides are written to the project's local settings
+// (.sxh/settings.local.json), and so is an exclusion, unless the sandbox
+// is strict (allowUnsandboxedCommands false in the managed or --settings
+// scope), when it goes to the user settings, the only scope whose
+// exclusions then count. A session reads its sandbox from its merged
+// settings (confFor), so the change applies from its next command.
 
 // SandboxUpdateRequest is the input of sandbox.update. Nil fields are
 // left as they are.
@@ -61,38 +62,52 @@ func (m *settingsModule) sandboxManaged() bool {
 	return ok
 }
 
-// SandboxUpdate writes the sandbox keys and applies them.
+// SandboxUpdate writes the sandbox keys of a session's settings.
 func (s *Services) SandboxUpdate(ctx context.Context, req SandboxUpdateRequest) (SandboxUpdateResult, error) {
 	sh, st := s.shellMod(), s.settingsMod()
 	if sh == nil || sh.sb == nil || st == nil {
 		return SandboxUpdateResult{}, NewCodedError(codeUnavailable, "unavailable", "the shell and settings areas are not loaded in this daemon")
 	}
-	if st.sandboxManaged() {
+	sess, err := s.SessionGet(ctx, req.SessionID)
+	if err != nil {
+		return SandboxUpdateResult{}, err
+	}
+	snap := st.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath)
+	if st.sandboxManaged() || sandboxLocked(snap) {
 		return SandboxUpdateResult{}, NewCodedError(codeDenied, errSandboxLocked, map[string]any{"reason": "managed"})
 	}
 	type write struct {
 		key, op string
 		value   any
+		scope   settings.Scope
 	}
 	var writes []write
 	if req.Enabled != nil {
-		writes = append(writes, write{"sandbox.enabled", "set", *req.Enabled})
+		writes = append(writes, write{"sandbox.enabled", "set", *req.Enabled, settings.ScopeLocal})
 	}
 	if req.AutoAllow != nil {
-		writes = append(writes, write{"sandbox.autoAllowBashIfSandboxed", "set", *req.AutoAllow})
+		writes = append(writes, write{"sandbox.autoAllowBashIfSandboxed", "set", *req.AutoAllow, settings.ScopeLocal})
 	}
 	if req.AllowUnsandboxed != nil {
-		writes = append(writes, write{"sandbox.allowUnsandboxedCommands", "set", *req.AllowUnsandboxed})
+		writes = append(writes, write{"sandbox.allowUnsandboxedCommands", "set", *req.AllowUnsandboxed, settings.ScopeLocal})
 	}
 	if req.Exclude != "" {
-		// Claude Code's $rr: the pattern is added once.
-		writes = append(writes, write{"sandbox.excludedCommands", "add", []string{req.Exclude}})
+		// Claude Code's $rr: the pattern is added once, to the local
+		// settings, or to the user settings under the strict sandbox.
+		scope := settings.ScopeLocal
+		if sandboxStrict(snap) {
+			if !sourceOn(snap.Sources, "user") {
+				return SandboxUpdateResult{}, NewCodedError(codeDenied, `Can't exclude "`+req.Exclude+`": this session's sandbox policy limits exclusions to trusted settings (managed policy, a --settings file, user settings), and user settings are turned off here (--setting-sources), so there is no settings file where the exclusion would take effect. Re-enable user settings, or add it to the managed or --settings configuration.`, map[string]any{"reason": "user_settings_disabled"})
+			}
+			scope = settings.ScopeUser
+		}
+		writes = append(writes, write{"sandbox.excludedCommands", "add", []string{req.Exclude}, scope})
 	}
-	out := SandboxUpdateResult{Path: st.store.Paths().User}
+	out := SandboxUpdateResult{Path: settings.LocalPath(sess.WorkspacePath)}
 	for _, w := range writes {
 		raw, _ := json.Marshal(w.value)
 		res, _, err := s.SettingsUpdate(ctx, SettingsUpdateRequest{
-			SessionID: req.SessionID, Scope: string(settings.ScopeUser), Key: w.key, Op: w.op, Value: raw, By: req.By,
+			SessionID: req.SessionID, Scope: string(w.scope), Key: w.key, Op: w.op, Value: raw, By: req.By,
 		})
 		if err != nil {
 			return out, err
@@ -100,26 +115,10 @@ func (s *Services) SandboxUpdate(ctx context.Context, req SandboxUpdateRequest) 
 		out.Path = res.Path
 		out.Changed = out.Changed || res.Changed
 	}
-	sb := sh.sb
-	sb.cfgMu.Lock()
-	if req.Enabled != nil {
-		sb.cfg.Enabled = *req.Enabled
-	}
-	if req.AutoAllow != nil {
-		sb.cfg.AutoAllow = *req.AutoAllow
-	}
-	if req.AllowUnsandboxed != nil {
-		v := *req.AllowUnsandboxed
-		sb.cfg.AllowUnsandboxedCommands = &v
-	}
-	if req.Exclude != "" && !sandboxHas(sb.cfg.ExcludedCommands, req.Exclude) {
-		sb.cfg.ExcludedCommands = append(append([]string(nil), sb.cfg.ExcludedCommands...), req.Exclude)
-	}
-	sb.cfgMu.Unlock()
 	if len(writes) > 0 {
 		s.log.Info("sandbox: updated", "file", out.Path, "by", req.By, "session", req.SessionID)
 	}
-	status, err := s.SandboxStatus(ctx, "")
+	status, err := s.SandboxStatus(ctx, req.SessionID)
 	if err != nil {
 		return out, err
 	}
@@ -127,9 +126,33 @@ func (s *Services) SandboxUpdate(ctx context.Context, req SandboxUpdateRequest) 
 	return out, nil
 }
 
-func sandboxHas(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
+// sandboxLocked is Claude Code's areSandboxSettingsLockedByPolicy: a
+// scope above the local settings (managed, --settings) sets the mode or
+// the overrides, so a local change would not decide them.
+func sandboxLocked(snap *settings.Snapshot) bool {
+	if snap == nil {
+		return false
+	}
+	for _, k := range []string{"sandbox.enabled", "sandbox.autoAllowBashIfSandboxed", "sandbox.allowUnsandboxedCommands"} {
+		if e := snap.Entry(k); e != nil {
+			for _, sc := range []settings.Scope{settings.ScopeManaged, settings.ScopeFlag} {
+				if _, ok := e.ByScope[sc]; ok {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// sourceOn reports whether a setting-sources limit ("" = all) loads a
+// source ("user", "project", "local").
+func sourceOn(sources, name string) bool {
+	if sources == "" {
+		return true
+	}
+	for _, s := range strings.Split(sources, ",") {
+		if strings.TrimSpace(s) == name {
 			return true
 		}
 	}
