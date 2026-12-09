@@ -83,6 +83,10 @@ type Picker struct {
 	cur   int
 
 	focus, window int
+	// hovered is the match under the mouse (-1: none): the preview
+	// shows it instead of the focused one until the focus moves (Claude
+	// Code's hovered ?? items[focus]).
+	hovered int
 	dn            int // list rows shown at the last View (0: not drawn yet)
 	listTop       int // first list row in the last View
 	nRows         int
@@ -125,7 +129,7 @@ func (p *Picker) list() *scopeList {
 // refilter recomputes the matches and puts the focus back on the newest.
 func (p *Picker) refilter() {
 	p.matches = filter(p.list().items, strings.ToLower(strings.TrimSpace(string(p.query))))
-	p.focus, p.window = 0, 0
+	p.focus, p.window, p.hovered = 0, 0, -1
 }
 
 // filter is Claude Code's history matcher: prompts that contain q (as
@@ -251,6 +255,7 @@ func (p *Picker) move(d int) {
 		return
 	}
 	p.focus = min(max(p.focus+d, 0), n-1)
+	p.hovered = -1
 	dn := p.page()
 	if p.focus < p.window {
 		p.window = p.focus
@@ -271,16 +276,44 @@ func (p *Picker) Wheel(up bool) {
 // Click picks the prompt on row y of the pane (Claude Code's
 // onItemClick).
 func (p *Picker) Click(x, y int) tea.Cmd {
+	if i, ok := p.rowAt(x, y); ok {
+		return p.pick(i)
+	}
+	return nil
+}
+
+// Hover previews the prompt on row y of the pane (Claude Code's
+// onItemHover): the focus stays, the preview follows the mouse.
+// Leaving the list keeps the last row hovered, as Claude Code.
+func (p *Picker) Hover(x, y int) {
+	if i, ok := p.rowAt(x, y); ok {
+		p.hovered = i
+	}
+}
+
+// MouseMotion: the picker wants every motion (all-motion mouse mode).
+func (p *Picker) MouseMotion() bool { return true }
+
+// rowAt is the match drawn at (x, y) of the pane.
+func (p *Picker) rowAt(x, y int) (int, bool) {
 	r := y - p.listTop
 	if r < 0 || r >= p.nRows || x >= p.listW {
-		return nil
+		return 0, false
 	}
 	// The list is drawn bottom-up: its last row is the window's first.
 	i := p.window + (p.nRows - 1 - r)
-	if i >= p.window+p.page() {
-		return nil
+	if i >= p.window+p.page() || i >= len(p.matches) {
+		return 0, false
 	}
-	return p.pick(i)
+	return i, true
+}
+
+// shown is the match the preview shows.
+func (p *Picker) shown() Item {
+	if p.hovered >= 0 && p.hovered < len(p.matches) {
+		return p.matches[p.hovered]
+	}
+	return p.matches[p.focus]
 }
 
 // edit applies a key to the filter field (Claude Code's text input):
@@ -450,9 +483,9 @@ func (p *Picker) View(env dialogs.Env, w, h int) []string {
 	if n > 0 {
 		inner := wrapWidth(w)
 		if wide {
-			box = p.preview(env, p.matches[p.focus].Expanded, w-2-(p.listW+2), rows, inner)
+			box = p.preview(env, p.shown().Expanded, w-2-(p.listW+2), rows, inner)
 		} else {
-			box = p.preview(env, p.matches[p.focus].Expanded, w-4, room-rows, inner)
+			box = p.preview(env, p.shown().Expanded, w-4, room-rows, inner)
 		}
 	}
 	if wide && len(box) > 0 {

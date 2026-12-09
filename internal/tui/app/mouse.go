@@ -81,6 +81,12 @@ func handleMouseMsg(m *Model, msg tea.Msg) tea.Cmd {
 		}
 		return m.mouseDown(msg.X, msg.Y)
 	case tea.MouseMotionMsg:
+		if d := m.dlg.Top(); msg.Button == tea.MouseNone && d != nil && d.Modal() && m.ti.lay.paneTop > 0 && msg.Y >= m.ti.lay.paneTop {
+			if h, ok := d.(interface{ Hover(x, y int) }); ok {
+				h.Hover(msg.X, msg.Y-m.ti.lay.paneTop) // the Ctrl+R picker's preview
+				return nil
+			}
+		}
 		if msg.Button != tea.MouseLeft || !m.ti.drag.active {
 			return nil
 		}

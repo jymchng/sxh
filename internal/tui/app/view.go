@@ -27,6 +27,10 @@ func (m *Model) View() tea.View {
 		if m.dlg.Get(hub.ID) != nil {
 			// Claude Code's agents view asks for every motion (?1003h).
 			v.MouseMode = tea.MouseModeAllMotion
+		} else if d, ok := m.dlg.Top().(interface{ MouseMotion() bool }); ok && d.MouseMotion() {
+			// So does a dialog that follows the mouse (the Ctrl+R
+			// picker's hover preview), while it is open.
+			v.MouseMode = tea.MouseModeAllMotion
 		}
 	}
 	// CLAUDE_CODE_DISABLE_TERMINAL_TITLE (SXH_DISABLE_TERMINAL_TITLE)

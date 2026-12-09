@@ -416,3 +416,56 @@ func TestArgumentCompletionOverlay(t *testing.T) {
 		t.Fatalf("config values: %+v", got)
 	}
 }
+
+// The Ctrl+R picker asks for every mouse motion while it is open and its
+// preview follows the row under the mouse (Claude Code's onItemHover);
+// the focus stays, and a key that moves the focus drops the hover.
+func TestCtrlRPickerHoverPreview(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.m.o.Term.Mouse, f.m.o.Term.MouseClicks = true, true
+	h := f.m.comp.History()
+	for i, p := range []string{"alpha prompt one", "bravo prompt two"} {
+		_ = h.Append(composer.HistoryEntry{TS: fixedNow.Add(time.Duration(i-10) * time.Minute), Workspace: "/elsewhere", SessionID: "ses-9", Text: p})
+	}
+	if f.m.View().MouseMode != tea.MouseModeCellMotion {
+		t.Fatal("all-motion before the picker")
+	}
+	f.key("ctrl+r")
+	if f.m.View().MouseMode != tea.MouseModeAllMotion {
+		t.Fatal("the picker does not ask for every motion")
+	}
+	f.screen()
+	scr := f.screen()
+	y := -1
+	for i, l := range strings.Split(scr, "\n") {
+		if strings.Contains(l, "alpha prompt one") && !strings.Contains(l, "│") {
+			y = i
+		}
+	}
+	if y < 0 {
+		t.Fatalf("no alpha row:\n%s", scr)
+	}
+	previewHas := func(s string) bool {
+		for _, l := range strings.Split(f.screen(), "\n") {
+			if strings.Contains(l, "│") && strings.Contains(l, s) {
+				return true
+			}
+		}
+		return false
+	}
+	if !previewHas("bravo prompt two") {
+		t.Fatalf("preview is not the focused prompt:\n%s", f.screen())
+	}
+	f.send(tea.MouseMotionMsg{X: 6, Y: y})
+	if !previewHas("alpha prompt one") || !strings.Contains(f.screen(), "❯") {
+		t.Fatalf("hover did not move the preview:\n%s", f.screen())
+	}
+	f.key("down") // the focus moves (stays on the newest): the hover is gone
+	if !previewHas("bravo prompt two") {
+		t.Fatalf("hover kept after a key:\n%s", f.screen())
+	}
+	f.key("esc")
+	if f.m.View().MouseMode != tea.MouseModeCellMotion {
+		t.Fatal("all-motion after the picker closed")
+	}
+}
