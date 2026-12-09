@@ -4,6 +4,23 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 22:30 CET: new release process, wave 6 and the harness started
+
+- **v0.1.67 and v0.1.68 published.** v0.1.68 was the last release that ran ci inside the release workflow.
+- **Release process (owner decisions):**
+  - ci runs once, on main after a merge;
+  - agents never run ci on their branch;
+  - a version is tagged only on a commit whose main ci passed;
+  - the release gate (`scripts/release-gate.sh`) checks that instead of running ci again;
+  - a failed release's tag is deleted and the same version retagged after the fix.
+- **Main ci on the v0.1.67 commit** failed once on `TestTranscriptFactRows`. The cause is not found: it passed in the release ci and in 20 local runs. The test now reports the second turn's status, the fact tail and the last rows when it fails.
+- **Agents running:**
+  - 3E: terminal interface, main merge, the spinner description, the newest animations;
+  - the gaps agent with the /plugin tab and API error text helpers;
+  - docs: README, docs refresh, settings example;
+  - new: 6A (agents, sessions, hub), 6B (headless, config, memory, permissions) and the Wave 5 harness.
+- **Parity:** 896 done, 27 n.a., 43 open requirement rows.
+
 ## 2026-12-09 CET: v0.1.68, commands as Claude Code's (wave 3H)
 
 - **Merged `worktree-agent-cmds3h`** (6dda60a0). Its branch ci, run 48367607060, passed every job.

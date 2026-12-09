@@ -3,6 +3,54 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 22:30 CET (how long ci and the release take)
+
+**Owner:** How long does the ci take, and how long does the release take?
+
+**Answer:** A correction first: I said earlier the full ci takes about 40 minutes. That was wrong. The measured times:
+- **ci (full suite): about 10–12 minutes.** Its 11 jobs run in parallel, so the slowest sets the time:
+  - race detector ~11 min (the slowest);
+  - coverage gate ~6.5 min;
+  - macOS build and tests ~6 min;
+  - the 3 terminal end-to-end jobs 2.5–3 min each;
+  - the 4 test shards 1.2–2.7 min each;
+  - format, vet, build, docs ~1.4 min.
+
+  The last passing runs on main took 10–11 minutes.
+- **Release:** about 12–13 minutes under the old setup (v0.1.64–v0.1.68), of which ~11 minutes were the release running ci again. Under the new setup it is the gate (seconds), the four builds in parallel (~1–2 min) and publishing (seconds): **about 2–3 minutes** after the tag.
+- **Merge to published: about 15 minutes.**
+- **Cancelled runs:** a newer push to main cancels a running ci, and 3 of the last 8 runs on main were cancelled that way. So small pushes are batched, and main is kept quiet while a release commit is checked, because only a commit with a passing ci can be tagged.
+
+## 2026-12-09 22:15 CET (more agents for complete parity)
+
+**Owner:** "You can spawn more agents on the complete parity with claude code work."
+
+**Answer:** The traceability counts are 896 done, 27 n.a. and 43 open (39 partial, 4 gap). Three more agents started on Opus 5.5 (Fable is rate-limited until Dec 12), each in its own worktree and files, under the new testing rule:
+- **6A, agents, sessions, hub:** AGENT-01/07/08/16/17/19, SESS-13/21/23, HUB-17/18, MSG-03/22, and the open knowledge facts of those areas.
+- **6B, headless, config, memory, permissions:** HEAD-04/05/07/11, CFG-04/10, MEM-16/17, PERM-14/17, STANCE-03/06/09, ARCH-05/09, CMD-26, COMP-35. Also the 2.1.339 items still "to confirm": settings files in parent folders, and the interjection note.
+- **Wave 5, the side-by-side harness:** a recording stand-in for the Anthropic API that runs the same scenarios through Claude Code 2.1.339 and sxh and reports every difference in requests, output and screen (docs/cc-parity/harness-report.md). It also adds a hermetic CI test that checks sxh's requests against the recorded Claude Code ones, so a regression like the `claude-code-20250219` header fails ci.
+
+Still running: 3E (terminal interface), the gaps agent with its two helpers, and docs. That makes seven agents in all.
+
+## 2026-12-09 22:00 CET (agents do not run ci)
+
+**Owner:** "an agent should not run the full ci, it should only run tests of his changes and new tests."
+
+**Answer:** Done. CLAUDE.md, AGENTS.md and the memory are updated, and all running agents were told to stop and cancel any branch ci. The process is now:
+1. The agent runs only the tests of the code it changed and its new tests, never ci on its branch, then pushes and reports.
+2. I merge, run gofmt, vet, build and the changed code's tests, bump the version and push main.
+3. ci on main runs the full suite, the one time it runs. A failure is fixed at its cause before the next merge.
+4. I tag only a commit whose main ci passed.
+5. The release gate confirms that, then the workflow builds and publishes. If the release fails, I delete the tag and its release, fix the cause, and retag the same version.
+
+A broken merge now shows up as a red main instead of a red branch, and it is fixed before anything else is merged or tagged.
+
+## 2026-12-09 21:45 CET (the release process now)
+
+**Owner:** "explain to me so what is the release process like now"
+
+**Answer:** Merge and push main, then `ci` runs the full suite on main. Only when it passes do I tag that commit. The release's gate checks that ci passed for the commit (with no failure hidden behind a re-run), builds the 4 binaries and publishes. If the release fails, I delete the tag and the release, fix the cause, and tag the same version again. The release no longer runs the test suite. A newer push to main cancels a running ci, and the gate refuses a cancelled run, so I tag the newest commit once its ci passes, or hold small pushes while a release commit is checked.
+
 ## 2026-12-09 21:30 CET (release order; does release run ci?)
 
 **Owner:** A ci link (run 48372301463, shard 2/4 failed). Does the release workflow do everything ci does? Tag only when ci passes. If the release fails, remove the tag and try again. Then, confirming the release runs ci: yes, it should skip ci.
