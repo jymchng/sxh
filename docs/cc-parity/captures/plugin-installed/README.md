@@ -125,6 +125,44 @@ Version / description / `Installed components:` `● Commands: hi`
 favorites, Mark for update, Update now, Uninstall, Back to plugin list
 (sxh keeps its own plugin view and trust prompt).
 
+## Favorites ("f")
+
+`f` on a plugin, server or skill row writes Claude Code's global state
+file (`~/.claude.json`) key `favoritePlugins`: `"hello@localmkt"`,
+`"mcp:plugin:hello:echoer"`, `"skill:userSettings:greet"`; `f` again
+takes it out. The tab then starts with "Favorites" (after "Needs
+attention", which wins for a failed server):
+
+```
+    Favorites
+    ✔ hello              Plugin  localmkt
+  ❯ … └ echoer           MCP     connecting…
+```
+
+A plugin's server is nested (`└ echoer`, no "from") when it is in its
+plugin's group; in another group it reads `echoer  MCP  connecting… ·
+from hello`. The plugin view offers "Add to favorites". The hint shows
+"f to favorite" on an item row only.
+
+## Not used recently
+
+`~/.claude.json` keeps `pluginUsage`:
+`{"hello@localmkt": {"usageCount": 0, "lastUsedAt": <ms>,
+"lastUsedNumStartups": 1}}`, seeded on install/enable. Measured by
+editing it and restarting (numStartups becomes 101 at start): with
+`lastUsedNumStartups` 1, 13.9 days ago is not listed and 14 days is; 60
+days ago with `lastUsedNumStartups` 91 (10 starts) is listed and 92 (9
+starts) is not. So an enabled plugin is "Not used recently" when last
+used at least 14 days and 10 starts ago:
+
+```
+    Not used recently
+  ❯ ✔ hello              Plugin  localmkt · not used in 60 days
+
+    User
+    … echoer             MCP     connecting… · from hello
+```
+
 ## Search
 
 The query lists every kind flat, without the group headings; a

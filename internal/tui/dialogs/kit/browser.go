@@ -32,9 +32,10 @@ type Row struct {
 	Tok    theme.Token // glyph colour
 	Text   string      // label; sanitised by the caller
 	Detail string      // dim text after the label; sanitised by the caller
-	// Tight: a heading drawn without the blank line before it. A
-	// heading with no Text is a spacer: one blank line.
+	// Tight: a heading drawn without the blank line before it.
 	Tight bool
+	// Spacer: a row that is only one blank line (Key and Text unused).
+	Spacer bool
 }
 
 // Doc is a Browser detail view: pre-styled Head lines, numbered Actions,
@@ -467,7 +468,7 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 	nKeys, groups, textW := 0, 0, 0
 	for _, r := range rows {
 		if r.Key == "" {
-			if r.Text != "" && !r.Tight {
+			if !r.Spacer && !r.Tight {
 				groups++
 			}
 			continue
@@ -579,7 +580,7 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 		if i < start || i >= end {
 			continue
 		}
-		if r.Key == "" && r.Text == "" {
+		if r.Spacer {
 			if !tight && len(list) > 0 {
 				list = append(list, "")
 			}

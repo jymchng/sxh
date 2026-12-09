@@ -472,7 +472,7 @@ func (d *Dialog) installedRows(env dialogs.Env) []kit.Row {
 			word = "Hide"
 		}
 		// A spacer: Claude Code leaves one blank line before the row.
-		out = append(out, kit.Row{}, kit.Row{Key: disabledKey, Text: word + " disabled (" + itoa(n) + ")"})
+		out = append(out, kit.Row{Spacer: true}, kit.Row{Key: disabledKey, Text: word + " disabled (" + itoa(n) + ")"})
 		if d.inst.showDisabled {
 			first := true
 			for _, scope := range scopes {

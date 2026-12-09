@@ -15,7 +15,7 @@ import (
 // never used" under "Skills"). Enter on a server opens Claude Code's MCP
 // server view; Space turns the server off (it moves under "Show disabled
 // (1)") and cycles a skill's state, written at once to the project's
-// local skillOverrides.
+// local skillOverrides; f makes it a favorite.
 func TestPluginInstalledTabServersAndSkills(t *testing.T) {
 	f := newFixture(t)
 	home := filepath.Join(f.d.Dir, "home")
@@ -77,4 +77,19 @@ func TestPluginInstalledTabServersAndSkills(t *testing.T) {
 	term.Send(harness.KeyEnter)
 	term.WaitFor(harness.All("Source:", "user · ~14 tokens", "State:", "✔ name-only", "user-invocable-only"))
 	term.Checkpoint("plugin-installed-skill")
+
+	// f adds the skill to the favorites (Claude Code's favoritePlugins in
+	// the global state file).
+	term.Send(harness.KeyEsc) // back to the list
+	term.Send(harness.KeyEsc) // clears the search
+	term.WaitFor(harness.All("❯ ● greet", "Show disabled (1)", "f to favorite"))
+	term.Type("f")
+	term.WaitFor(harness.All("Favorites", "● greet"))
+	eventually(t, "favoritePlugins in ~/.sxh.json", func() bool {
+		raw, err := os.ReadFile(filepath.Join(f.home, ".sxh.json"))
+		var v struct {
+			FavoritePlugins []string `json:"favoritePlugins"`
+		}
+		return err == nil && json.Unmarshal(raw, &v) == nil && len(v.FavoritePlugins) == 1 && v.FavoritePlugins[0] == "skill:userSettings:greet"
+	})
 }
