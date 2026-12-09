@@ -45,6 +45,10 @@ var Features = []string{
 	"plugin_marketplaces",
 	// skills.list carries usage_count and last_used_at.
 	"skill_usage",
+	// plugin.list carries each plugin's usage_count, last_used_at and
+	// last_used_num_startups (Claude Code's pluginUsage) and the client's
+	// num_startups, for /plugin's "Not used recently" group.
+	"plugin_usage",
 	// URL-mode MCP elicitation (interaction payload mode "url") and the
 	// mcp.elicitation_complete event.
 	"mcp_elicitation_url",
@@ -344,7 +348,11 @@ func routes(s *server.Server) []server.RouteSpec {
 			Scope     string `json:"scope"`
 			Digest    string `json:"digest"`
 		}) (any, error) {
-			return m.PluginSetEnabled(ctx, p.SessionID, p.Name, p.Scope, p.Digest, true)
+			info, err := m.PluginSetEnabled(ctx, p.SessionID, p.Name, p.Scope, p.Digest, true)
+			if err == nil {
+				m.touchPluginUsage(info)
+			}
+			return info, err
 		})},
 		{Method: methods.PluginDisable, Transport: adm, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`

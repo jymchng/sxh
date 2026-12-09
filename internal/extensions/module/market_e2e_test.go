@@ -2,6 +2,7 @@ package extmodule_test
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -91,5 +92,31 @@ func TestPluginMarketplaceInstallAndSkillUsage(t *testing.T) {
 	waitFor(t, "the skill run is counted", func() bool { return skillMap(t, e, sid)["alpha:hello"].UsageCount == 1 })
 	if sk := skillMap(t, e, sid)["alpha:hello"]; sk.LastUsedAt == 0 {
 		t.Fatalf("usage = %+v", sk)
+	}
+	// pluginUsage (Claude Code's key): seeded when listed enabled, counted
+	// when the plugin's skill runs.
+	usage := func() (int, int64) {
+		var res struct {
+			Plugins []struct {
+				ID         string
+				UsageCount int   `json:"usage_count"`
+				LastUsedAt int64 `json:"last_used_at"`
+			}
+		}
+		if err := e.c.Do(ctx, "plugin.list", map[string]any{"session_id": sid}, &res); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range res.Plugins {
+			if p.ID == "alpha@local-mkt" {
+				return p.UsageCount, p.LastUsedAt
+			}
+		}
+		return -1, 0
+	}
+	waitFor(t, "the plugin's use is counted", func() bool { n, at := usage(); return n == 1 && at > 0 })
+	g, err := sxhhome.Default().ReadGlobal()
+	var stored map[string]struct{ UsageCount int }
+	if err != nil || json.Unmarshal(g.Raw("pluginUsage"), &stored) != nil || stored["alpha@local-mkt"].UsageCount != 1 {
+		t.Fatalf("pluginUsage = %s, %v", g.Raw("pluginUsage"), err)
 	}
 }

@@ -56,6 +56,7 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_channels` | channel messages of the servers listed in `mcp.channels` |
 | `plugin_marketplaces` | `plugin.install`, `plugin.update`, `plugin.marketplace.list` / `.add` / `.remove` / `.update`; `plugin.list` `marketplaces`; plugin ids `name@marketplace` in `plugin.enable`, `plugin.disable`, `plugin.uninstall` (see [Marketplaces](#marketplaces)) |
 | `skill_usage` | `skills.list` `usage_count` and `last_used_at` |
+| `plugin_usage` | `plugin.list` `usage_count`, `last_used_at`, `last_used_num_startups` per plugin and `num_startups` (see [plugin usage](#plugin-usage)) |
 | `mcp_elicitation_url` | URL-mode MCP elicitation (payload `mode: "url"`) and the `mcp.elicitation_complete` event ([interactions.md](interactions.md#elicitation)) |
 | `builtin_prompts` | `commands.builtin_prompt`: the prompts of the built-in prompt commands `/team-onboarding` and `/insights` (`/security-review` is a bundled skill, rendered by `commands.render`) |
 
@@ -1036,6 +1037,19 @@ trusted workspace.
   "policy": "", "policy_reason": ""
 }
 ```
+
+<a id="plugin-usage"></a>**Plugin usage** (feature `plugin_usage`). Each plugin carries its entry
+of `pluginUsage` in the global state file (`~/.sxh.json`), as Claude Code
+keeps it in `~/.claude.json`: `usage_count`, `last_used_at` (Unix
+milliseconds) and `last_used_num_startups` (the client's `numStartups`
+then); the result carries `num_startups`, the client's start count now.
+The entry is keyed by the plugin's `id` (`name@marketplace`), else its
+name. It is seeded with the current time when the plugin is enabled and,
+for an enabled plugin without one, by `plugin.list` (Claude Code's
+backfill); a run of one of the plugin's skills counts a use. The
+`/plugin` Installed tab lists an enabled plugin under "Not used recently"
+("not used in N days") once it was last used at least 14 days and 10
+client starts ago, the rule measured on Claude Code 2.1.339.
 
 **Managed plugin policy.** An administrator can restrict plugins with the
 file `managed-plugins.json` next to the managed settings file (for example

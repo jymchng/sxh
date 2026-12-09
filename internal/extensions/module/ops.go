@@ -940,6 +940,7 @@ func (m *Module) PluginList(ctx context.Context, sessionID string) (dto.PluginLi
 	res.Plugins = append(res.Plugins, sd...)
 	probs = append(probs, sdProbs...)
 	res.Problems = problemsOf(probs)
+	m.withPluginUsage(&res)
 	if sessionID != "" {
 		// The configured marketplaces, for the Discover and Marketplaces
 		// tabs (nothing is fetched: the catalogs on disk).
