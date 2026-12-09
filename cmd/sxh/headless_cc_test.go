@@ -103,7 +103,9 @@ func TestPrintStreamJSONDeniedCall(t *testing.T) {
 	}
 	init := lines[0]
 	for _, k := range []string{"cwd", "session_id", "tools", "mcp_servers", "model", "permissionMode", "slash_commands", "apiKeySource",
-		"claude_code_version", "output_style", "agents", "skills", "plugins", "uuid"} {
+		"claude_code_version", "output_style", "agents", "skills", "plugins", "uuid", "original_cwd", "additional_directories",
+		"sandbox_enabled", "terminal_slash_commands", "analytics_disabled", "product_feedback_disabled", "served_by_anthropic",
+		"view_mode", "written_at"} {
 		if _, ok := init[k]; !ok {
 			t.Errorf("init has no %s: %v", k, init)
 		}

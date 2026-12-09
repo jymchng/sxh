@@ -280,7 +280,53 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 	if r.link.Call(ctx, "output_style.list", sid, &styles) == nil && styles.Current != "" {
 		msg["output_style"] = styles.Current
 	}
+	r.initPlaces(ctx, msg, cwd)
 	return msg
+}
+
+// initPlaces adds the init keys Claude Code 2.1.339 writes about where
+// the session works and what it reports to (captured 2026-12-09): the
+// start folder, the added directories, the memory folder, the sandbox,
+// the commands only an interactive terminal runs, and the fixed answers
+// of a client that sends nothing to Anthropic (analytics and product
+// feedback off, not served by Anthropic).
+func (r headlessRun) initPlaces(ctx context.Context, msg map[string]any, cwd string) {
+	sid := map[string]any{"session_id": r.sid}
+	msg["original_cwd"] = cwd
+	if r.workspace != "" {
+		msg["original_cwd"] = r.workspace
+	}
+	var roots struct {
+		Roots []string `json:"roots"`
+	}
+	msg["additional_directories"] = []string{}
+	if r.link.Call(ctx, "workspace.roots", sid, &roots) == nil && roots.Roots != nil {
+		msg["additional_directories"] = roots.Roots
+	}
+	var mem struct {
+		Roots map[string]string `json:"roots"`
+	}
+	if r.link.Call(ctx, "memory.list", sid, &mem) == nil && mem.Roots["project"] != "" {
+		msg["memory_paths"] = map[string]string{"auto": strings.TrimSuffix(mem.Roots["project"], "/") + "/"}
+	}
+	var sb struct {
+		Enabled bool `json:"enabled"`
+	}
+	msg["sandbox_enabled"] = r.link.Call(ctx, "sandbox.status", sid, &sb) == nil && sb.Enabled
+	terminal := []string{}
+	if slash, ok := msg["slash_commands"].([]string); ok {
+		for _, name := range []string{"doctor", "color", "focus", "reload-plugins"} {
+			if containsString(slash, name) {
+				terminal = append(terminal, name)
+			}
+		}
+	}
+	msg["terminal_slash_commands"] = terminal
+	msg["analytics_disabled"] = true
+	msg["product_feedback_disabled"] = true
+	msg["served_by_anthropic"] = false
+	msg["view_mode"] = "default"
+	msg["written_at"] = ccTime(time.Now())
 }
 
 func containsString(list []string, v string) bool {
@@ -669,6 +715,15 @@ type ccResult struct {
 	ModelUsage    map[string]ccModelUsage `json:"modelUsage"`
 	Denials       []ccDenial              `json:"permission_denials"`
 	Terminal      string                  `json:"terminal_reason,omitempty"`
+	// APIErrorKind is Claude Code's api_error of a turn a provider
+	// failure ended (connection_failed, rate_limit, …).
+	APIErrorKind string `json:"api_error,omitempty"`
+	// Claude Code 2.1.339's counters of the print run: one result, no
+	// queued turn, no safety stop (sxh has none), and when it was written.
+	SafetyStops     int    `json:"safety_stops"`
+	QueuedTurnCount int    `json:"queued_turn_count"`
+	ResultIndex     int    `json:"result_index"`
+	WrittenAt       string `json:"written_at,omitempty"`
 	// Errors: the reasons of an error result (Claude Code's errors list).
 	Errors []string `json:"errors,omitempty"`
 	// StructuredOutput is the input of the turn's successful

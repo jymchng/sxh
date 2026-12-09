@@ -255,8 +255,11 @@ the denied call's error result, and one `result` (`subtype`
 `success`, `error_max_turns`, `error_max_budget_usd`,
 `error_during_execution`; `num_turns`, `duration_ms`, `usage`,
 `modelUsage`, `permission_denials`, `total_cost_usd` when the model has a
-price). `json` prints the `result` object alone, or the whole list with
-`--verbose`.
+price). A turn a provider failure ended is, as in Claude Code 2.1.339,
+`subtype` `success` with `is_error` true, `terminal_reason` `api_error`,
+the API error text as `result`, `api_error` and `api_error_status` (the
+exit status stays 10). `json` prints the `result` object alone, or the
+whole list with `--verbose`.
 
 `stream-json` also carries Claude Code's task messages for the session's
 subagents (`task_type` `local_agent`), background commands (`local_bash`)

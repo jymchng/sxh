@@ -376,7 +376,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		if structured {
 			res := r.result(context.Background(), s, turn.ID, subtype, start, before)
 			res.PendingApprovals = pending
-			if reason != "" {
+			if reason != "" && res.Terminal != "api_error" {
 				res.Errors = []string{reason}
 			}
 			r.finishCC(res)
