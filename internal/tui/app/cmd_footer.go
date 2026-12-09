@@ -298,7 +298,7 @@ func (m *Model) pillText() string {
 		// The scan of /auto-mode-setup is a background task of this
 		// client: alone it names itself, as in Claude Code.
 		if text == "" {
-			return setupPillText
+			return dialogs.SetupPillText
 		}
 		return hub.PillText(shells, b.ActiveMonitors(), agents+1, s.RunningWorkflows())
 	}

@@ -36,10 +36,10 @@ func TestUnknownCommandNoticeRow(t *testing.T) {
 		term.WaitFor(promptGlyph + " /nosuchcmd")
 		term.Send(harness.KeyEnter)
 		term.WaitFor("∷ Unknown command: /nosuchcmd")
-		term.Type("/skill-doctor")
-		term.WaitFor(promptGlyph + " /skill-doctor")
+		term.Type("/upgrade")
+		term.WaitFor(promptGlyph + " /upgrade")
 		term.Send(harness.KeyEnter)
-		s := term.WaitFor("/skill-doctor isn't available with")
+		s := term.WaitFor("/upgrade isn't available with")
 		if !s.Contains("∷ Unknown command: /nosuchcmd") {
 			t.Fatalf("the first notice must stay:\n%s", s.Framed())
 		}

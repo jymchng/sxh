@@ -23,6 +23,17 @@
       "then": "repeat_last"
     },
     {
+      "name": "automode_setup",
+      "match": "^## Pre-gathered recon",
+      "steps": [
+        {
+          "text": ["{\"environment\": [\"Source control: github.com/example-org\", \"Trusted internal domains: *.example.internal\"], \"allow\": [\"$defaults\", \"Deploying to the staging cluster via `make deploy-staging` is routine\"], \"soft_deny\": [], \"hard_deny\": [\"$defaults\", \"Never delete the prod-backups bucket\"], \"remove_from_permissions_allow\": [\"Bash(*)\"], \"notes\": [\"Shell history: nothing found for Trusted cloud buckets.\"]}"],
+          "usage": {"input": 900, "output": 120}
+        }
+      ],
+      "then": "repeat_last"
+    },
+    {
       "name": "hello",
       "match": "^e2e hello",
       "steps": [

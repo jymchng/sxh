@@ -43,7 +43,12 @@ const (
 	setupPickSub     = "your setup is saved either way"
 	setupOfferBody   = "Auto mode works better when it knows your environment. Takes about a minute."
 	SetupScanTitle   = "Auto mode setup scan"
-	setupScanBody    = "Scanning your repo and recent sessions, then drafting an auto mode proposal. The review opens when it’s ready."
+	// SetupScanRow is the scan's row in the background tasks list, and
+	// SetupPillText its footer pill and the list's subtitle when it runs
+	// alone.
+	SetupScanRow  = "scanning for auto-mode setup"
+	SetupPillText = "auto-mode scan"
+	setupScanBody = "Scanning your repo and recent sessions, then drafting an auto mode proposal. The review opens when it’s ready."
 )
 
 // SetupPostures are the answers of "How you use sxh here".
@@ -77,18 +82,40 @@ type SetupOfferMsg struct{ Choice string }
 // SetupScanStopMsg stops the running scan.
 type SetupScanStopMsg struct{}
 
-// setupFrame draws a dialog of the setup: the upper rule and the bold
-// title in the permission colour, the body, a blank row and the hint.
-func setupFrame(env Env, title, subtitle string, body []string, hint string, w, h int) []string {
+// setupLook is how a dialog of the setup draws its frame (Claude Code
+// 2.1.339): the consent form and the question about existing entries sit
+// under an upper rule (▔), the review and the flagged rules under a
+// line (─), both in the permission colour; the question's title is not
+// coloured.
+type setupLook struct {
+	upper      bool // ▔ instead of ─
+	plainTitle bool // bold without the permission colour
+}
+
+// setupFrame draws a dialog of the setup: the rule, the bold title (and
+// a dim subtitle), a blank row, the body, a blank row and the hint, two
+// cells in from the left edge.
+func setupFrame(env Env, look setupLook, title, subtitle string, body []string, hint []string, w, h int) []string {
 	th := env.Theme
-	rule := th.Render(theme.Suggestion, layout.Rule(w, env.Glyphs.UpperRule))
-	sp := th.Spec(theme.Suggestion)
-	sp.Bold = true
-	head := []string{" " + sp.Render(title)}
-	if subtitle != "" {
-		head = append(head, " "+th.Render(theme.Subtle, subtitle))
+	glyph := env.Glyphs.Rule
+	if look.upper {
+		glyph = env.Glyphs.UpperRule
 	}
-	tail := []string{"", " " + th.Render(theme.Subtle, hint)}
+	rule := th.Render(theme.Suggestion, layout.Rule(w, glyph))
+	sp := th.Spec(theme.Suggestion)
+	if look.plainTitle {
+		sp = th.Spec(theme.Text)
+	}
+	sp.Bold = true
+	head := []string{"  " + sp.Render(term.Sanitize(title, term.Inline))}
+	if subtitle != "" {
+		head = append(head, "  "+th.Render(theme.Subtle, subtitle))
+	}
+	head = append(head, "")
+	tail := []string{""}
+	for _, l := range setupHintRows(env.Glyphs, hint, w) {
+		tail = append(tail, th.Render(theme.Subtle, l))
+	}
 	room := max(h-1-len(head)-len(tail), 0)
 	if len(body) > room {
 		body = body[:room]
@@ -99,14 +126,27 @@ func setupFrame(env Env, title, subtitle string, body []string, hint string, w, 
 	return layout.Fit(out, w, -1)
 }
 
+// setupText wraps a paragraph of a dialog two cells in, leaving two
+// cells on the right.
+func setupText(text string, w int) []string {
+	return Indent(text, max(w-2, 8), 2)
+}
+
 func setupBold(env Env, s string) string {
 	sp := env.Theme.Spec(theme.Text)
 	sp.Bold = true
 	return sp.Render(s)
 }
 
-func setupHint(g *term.GlyphSet, parts ...string) string {
-	return strings.Join(parts, " "+g.Sep+" ")
+// setupHintRows lays out the hint: its parts joined with " · "; when the
+// line does not fit, the "↑/↓ to navigate" part goes first, then it
+// wraps (Claude Code 2.1.339 at 50 columns).
+func setupHintRows(g *term.GlyphSet, parts []string, w int) []string {
+	line := strings.Join(parts, " "+g.Sep+" ")
+	if term.Width(line)+4 > w && len(parts) > 1 && strings.HasSuffix(parts[0], " to navigate") {
+		line = strings.Join(parts[1:], " "+g.Sep+" ")
+	}
+	return setupText(line, w)
 }
 
 // selectOnly ignores the digit keys of a Select without numbers.
@@ -213,24 +253,33 @@ func (d *SetupConsent) View(env Env, w, h int) []string {
 		return "off"
 	}
 	values := []string{SetupPostures[d.posture].Label, onOff(d.shell), onOff(d.repos)}
-	if d.focus == 0 {
-		values[0] = "‹ " + values[0] + " ›"
-		if g.ASCII {
-			values[0] = "< " + SetupPostures[d.posture].Label + " >"
+	sug := func(s string) string { return th.Render(theme.Suggestion, s) }
+	// The focused row: ❯, the label and the value in the permission
+	// colour; the posture's value between dim ‹ › arrows.
+	row := func(i int, label, value string) string {
+		pad := ""
+		if value != "" {
+			pad = strings.Repeat(" ", col-term.Width(label)+2)
 		}
-	}
-	row := func(i int, text string) string {
-		if i == d.focus {
-			return " " + th.Render(theme.Suggestion, g.Prompt+" "+text)
+		if i != d.focus {
+			return "    " + label + pad + value
 		}
-		return "   " + text
+		switch {
+		case i == 0 && g.ASCII:
+			value = th.Render(theme.Subtle, "< ") + sug(value) + th.Render(theme.Subtle, " >")
+		case i == 0:
+			value = th.Render(theme.Subtle, "‹ ") + sug(value) + th.Render(theme.Subtle, " ›")
+		case value != "":
+			value = sug(value)
+		}
+		return "  " + sug(g.Prompt) + " " + sug(label) + pad + value
 	}
-	body := Indent(setupConsentBody, w, 1)
+	body := setupText(setupConsentBody, w)
 	body = append(body, "")
 	for i, l := range labels {
-		body = append(body, row(i, l+strings.Repeat(" ", col-term.Width(l)+2)+values[i]))
+		body = append(body, row(i, l, values[i]))
 	}
-	body = append(body, "", row(3, "Continue"))
+	body = append(body, "", row(3, "Continue", ""))
 	mid := "Space to toggle"
 	switch d.focus {
 	case 0:
@@ -238,8 +287,7 @@ func (d *SetupConsent) View(env Env, w, h int) []string {
 	case 3:
 		mid = "Enter to continue"
 	}
-	hint := setupHint(g, g.Up+"/"+g.Down+" to navigate", mid, "Esc to cancel")
-	return setupFrame(env, SetupTitle, "", body, hint, w, h)
+	return setupFrame(env, setupLook{upper: true}, SetupTitle, "", body, []string{g.Up + "/" + g.Down + " to navigate", mid, "Esc to cancel"}, w, h)
 }
 
 // ---- a question with options (existing entries, the offer) ----
@@ -248,6 +296,7 @@ func (d *SetupConsent) View(env Env, w, h int) []string {
 // entries and the offer.
 type SetupChoice struct {
 	id, title, body string
+	look            setupLook
 	sel             *Select
 	sent            bool
 	answer          func(value string, esc bool) tea.Msg
@@ -256,7 +305,7 @@ type SetupChoice struct {
 // NewSetupExisting asks whether to add to the user's autoMode entries or
 // to start fresh.
 func NewSetupExisting() *SetupChoice {
-	d := &SetupChoice{id: SetupExistingID, title: setupExistingQ}
+	d := &SetupChoice{id: SetupExistingID, title: setupExistingQ, look: setupLook{upper: true, plainTitle: true}}
 	d.sel = NewSelect([]Option{
 		{Label: "Add to them (keeps your existing entries)", Value: "append"},
 		{Label: "Start fresh (replaces the environment section)", Value: "replace"},
@@ -268,7 +317,7 @@ func NewSetupExisting() *SetupChoice {
 
 // NewSetupOffer offers the setup after auto mode blocked several calls.
 func NewSetupOffer() *SetupChoice {
-	d := &SetupChoice{id: SetupOfferID, title: SetupTitle, body: setupOfferBody}
+	d := &SetupChoice{id: SetupOfferID, title: SetupTitle, body: setupOfferBody, look: setupLook{upper: true}}
 	d.sel = NewSelect([]Option{
 		{Label: "Yes", Value: "yes"},
 		{Label: "Not now", Value: "later"},
@@ -315,12 +364,12 @@ func (d *SetupChoice) View(env Env, w, h int) []string {
 	g := env.Glyphs
 	var body []string
 	if d.body != "" {
-		body = append(Indent(d.body, w, 1), "")
+		body = append(setupText(d.body, w), "")
 	}
 	for _, l := range d.sel.View(env.Theme, g, max1(w-1)) {
 		body = append(body, " "+l)
 	}
-	return setupFrame(env, d.title, "", body, setupHint(g, "Enter to confirm", "Esc to cancel"), w, h)
+	return setupFrame(env, d.look, d.title, "", body, []string{"Enter to confirm", "Esc to cancel"}, w, h)
 }
 
 // ---- review ----
@@ -386,7 +435,9 @@ func (d *SetupReview) HandleAction(env Env, a keymap.Action, key string) (bool, 
 	return true, nil
 }
 
-// lines are the proposal's rows.
+// lines are the proposal's rows: a bold heading per section and its
+// entries as "  · entry" paragraphs that wrap back to the margin, as
+// Claude Code 2.1.339 draws them.
 func (d *SetupReview) lines(env Env, w int) []string {
 	th := env.Theme
 	dim := func(s string) string { return th.Render(theme.Subtle, s) }
@@ -395,28 +446,23 @@ func (d *SetupReview) lines(env Env, w int) []string {
 		if len(out) > 0 {
 			out = append(out, "")
 		}
-		out = append(out, " "+setupBold(env, title))
+		out = append(out, "  "+setupBold(env, title))
 		shown := 0
 		for _, e := range list {
 			e = term.Sanitize(e, term.Inline)
-			switch {
-			case e == "$defaults":
+			if e == "$defaults" {
 				continue
-			case strings.HasPrefix(e, "### "):
-				out = append(out, dim("   "+strings.TrimPrefix(e, "### ")))
-			default:
-				rows := term.WrapIndent(e, w, "   "+env.Glyphs.Sep+" ", "     ")
-				for i := range rows {
-					if notes {
-						rows[i] = dim(rows[i])
-					}
+			}
+			for _, r := range setupText("  "+env.Glyphs.Sep+" "+e, w) {
+				if notes {
+					r = "  " + dim(strings.TrimPrefix(r, "  "))
 				}
-				out = append(out, rows...)
+				out = append(out, r)
 			}
 			shown++
 		}
 		if shown == 0 {
-			out = append(out, dim("  "+empty))
+			out = append(out, "  "+dim(" "+empty))
 		}
 	}
 	section("Environment", d.p.Environment, "none", false)
@@ -439,7 +485,7 @@ func (d *SetupReview) View(env Env, w, h int) []string {
 	}
 	// rule, title, blank, hint blank and hint: 5 rows of chrome.
 	room := max(h-5-len(opts), 3)
-	body := []string{""}
+	var body []string
 	if len(lines) > room {
 		d.scroll = min(max(d.scroll, 0), len(lines)-(room-2))
 		end := min(d.scroll+room-2, len(lines))
@@ -447,7 +493,7 @@ func (d *SetupReview) View(env Env, w, h int) []string {
 			if n <= 0 {
 				return ""
 			}
-			return th.Render(theme.Subtle, " "+arrow+" "+itoa(n)+" more "+pluralWord(n, "line", "lines"))
+			return th.Render(theme.Subtle, "  "+arrow+" "+itoa(n)+" more "+pluralWord(n, "line", "lines"))
 		}
 		body = append(body, more(d.scroll, g.Up))
 		body = append(body, lines[d.scroll:end]...)
@@ -457,7 +503,7 @@ func (d *SetupReview) View(env Env, w, h int) []string {
 		body = append(body, lines...)
 	}
 	body = append(body, opts...)
-	return setupFrame(env, setupReviewTitle, "", body, setupHint(g, "Enter to confirm", "Esc to cancel"), w, h)
+	return setupFrame(env, setupLook{}, setupReviewTitle, "", body, []string{"Enter to confirm", "Esc to cancel"}, w, h)
 }
 
 func pluralWord(n int, one, many string) string {
@@ -573,61 +619,63 @@ func (d *SetupFlagged) HandleAction(env Env, a keymap.Action, key string) (bool,
 func (d *SetupFlagged) View(env Env, w, h int) []string {
 	th, g := env.Theme, env.Glyphs
 	dim := func(s string) string { return th.Render(theme.Subtle, s) }
+	sug := func(s string) string { return th.Render(theme.Suggestion, s) }
 	if d.picking {
 		first := 0
 		if at := min(d.cursor, len(d.rules)-1); at >= setupPickVisible {
 			first = at - setupPickVisible + 1
 		}
 		end := min(first+setupPickVisible, len(d.rules))
-		body := []string{""}
+		var body []string
 		for i := first; i < end; i++ {
 			box := "[ ]"
 			if d.picked[i] {
-				box = "[" + g.Check + "]"
+				box = th.Render(theme.Success, "["+g.Check+"]")
 			}
 			lead := "  "
 			switch {
 			case i == d.cursor:
-				lead = th.Render(theme.Suggestion, g.Prompt) + " "
+				lead = sug(g.Prompt) + " "
 			case i == first && first > 0:
 				lead = dim(g.Up) + " "
 			case i == end-1 && end < len(d.rules):
 				lead = dim(g.Down) + " "
 			}
-			text := box + " " + term.Truncate(term.Sanitize(d.rules[i], term.Inline), max(w-8, 8))
+			text := term.Truncate(term.Sanitize(d.rules[i], term.Inline), max(w-10, 8))
 			if i == d.cursor {
-				text = th.Render(theme.Suggestion, text)
+				text = sug(text)
 			}
-			body = append(body, " "+lead+text)
+			body = append(body, "  "+lead+box+" "+text)
 		}
-		button := "   Remove selected"
-		if d.cursor == len(d.rules) {
-			button = " " + th.Render(theme.Suggestion, g.Prompt+" Remove selected")
-		}
-		body = append(body, "", button)
+		// The button follows the rules without a blank row, in bold.
+		bold := th.Spec(theme.Text)
 		mid := "Space to toggle"
 		if d.cursor == len(d.rules) {
+			bold = th.Spec(theme.Suggestion)
 			mid = "Enter to confirm"
+			body = append(body, "  "+sug(g.Prompt)+"    "+bold.Merge(theme.Spec{Bold: true}).Render("Remove selected"))
+		} else {
+			body = append(body, "       "+bold.Merge(theme.Spec{Bold: true}).Render("Remove selected"))
 		}
-		return setupFrame(env, setupPickTitle, setupPickSub, body, setupHint(g, g.Up+"/"+g.Down+" to navigate", mid, "Esc to skip"), w, h)
+		return setupFrame(env, setupLook{}, setupPickTitle, setupPickSub, body, []string{g.Up + "/" + g.Down + " to navigate", mid, "Esc to skip"}, w, h)
 	}
-	body := []string{""}
-	for _, l := range Indent(setupFlagBody, w, 1) {
-		body = append(body, dim(l))
+	var body []string
+	for _, l := range setupText(setupFlagBody, w) {
+		body = append(body, "  "+dim(strings.TrimPrefix(l, "  ")))
 	}
 	body = append(body, "")
 	for _, r := range d.rules {
-		body = append(body, term.WrapIndent(term.Sanitize(r, term.Inline), w, " "+g.Sep+" ", "   ")...)
+		body = append(body, setupText(" "+g.Sep+" "+term.Sanitize(r, term.Inline), w)...)
 	}
 	body = append(body, "")
-	for _, l := range Indent(setupFlagNote, w, 1) {
-		body = append(body, dim(l))
+	for _, l := range setupText(setupFlagNote, w) {
+		body = append(body, "  "+dim(strings.TrimPrefix(l, "  ")))
 	}
 	body = append(body, "")
 	for _, l := range d.sel.View(th, g, max1(w-1)) {
 		body = append(body, " "+l)
 	}
-	return setupFrame(env, setupFlagTitle, "", body, setupHint(g, "Enter to confirm", "Esc to skip"), w, h)
+	return setupFrame(env, setupLook{}, setupFlagTitle, "", body, []string{"Enter to confirm", "Esc to skip"}, w, h)
 }
 
 // ---- the running scan ----
@@ -674,13 +722,22 @@ func (d *SetupScan) View(env Env, w, h int) []string {
 		secs = 0
 	}
 	body := []string{
-		"  " + th.Render(theme.TextStrong, SetupScanTitle),
+		th.Render(theme.Text, layout.Rule(w, g.UpperRule)),
+		"  " + setupBold(env, SetupScanTitle),
 		"  " + th.Render(theme.Subtle, itoa(secs)+"s"),
 		"",
-		"  " + th.Render(theme.Subtle, "Status:") + "  running",
+		"  " + setupBold(env, "Status:") + "  running",
 		"",
 	}
-	body = append(body, Indent(setupScanBody, w, 2)...)
-	f := Frame{RuleTok: theme.Rule, Margin: 2, Hint: setupHint(g, g.Left+" to go back", "x to stop", "Enter/Space to close", "Esc to close")}
-	return f.Render(env, body, w, h)
+	for _, l := range setupText(setupScanBody, w) {
+		body = append(body, "  "+th.Render(theme.Subtle, strings.TrimPrefix(l, "  ")))
+	}
+	tail := []string{""}
+	for _, l := range setupHintRows(g, []string{g.Left + " to go back", "x to stop", "Enter/Space to close", "Esc to close"}, w) {
+		tail = append(tail, th.Render(theme.Subtle, l))
+	}
+	if room := max(h-len(tail), 1); len(body) > room {
+		body = body[:room]
+	}
+	return layout.Fit(append(body, tail...), w, -1)
 }

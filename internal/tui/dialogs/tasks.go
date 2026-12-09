@@ -325,7 +325,7 @@ func (d *Tasks) rows(env Env) []taskRow {
 	var setup []taskRow
 	if d.Setup != nil {
 		if _, running := d.Setup(); running {
-			setup = append(setup, taskRow{kind: TaskSetup, id: "__setup__", label: SetupScanTitle, status: "running", live: true})
+			setup = append(setup, taskRow{kind: TaskSetup, id: "__setup__", label: SetupScanRow, status: "running", live: true})
 		}
 	}
 	groups := 0
@@ -349,7 +349,8 @@ func (d *Tasks) rows(env Env) []taskRow {
 	add("Background agents", agents)
 	add("Scheduled", scheds)
 	add("Goal", goals)
-	add("Auto mode setup", setup)
+	// Claude Code lists the scan after a blank row, without a heading.
+	add(" ", setup)
 	out = append(out, taskRow{earlier: true, label: "Earlier in this session (" + itoa(len(earlier)) + ")"})
 	if d.expanded {
 		out = append(out, earlier...)
@@ -755,6 +756,8 @@ func (d *Tasks) View(env Env, w, h int) []string {
 	body := []string{"  " + th.Render(theme.TextStrong, "Background")}
 	sub := TasksSummary(shells, mons, agents)
 	switch {
+	case others == 1 && shells+mons+agents == 0 && len(rows) > 0 && rows[0].kind == TaskSetup:
+		sub = SetupPillText
 	case others > 0:
 		sub = plural(shells+mons+agents+others, "background task")
 	case sub == "":

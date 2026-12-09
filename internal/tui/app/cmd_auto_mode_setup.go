@@ -45,8 +45,6 @@ const (
 	// setupOffText is sxh's own: Claude Code hides the command where
 	// auto mode is turned off, which this client learns from the daemon.
 	setupOffText = "Auto mode is turned off for this session, so /auto-mode-setup has nothing to set up."
-	// setupPillText is the footer pill of the running scan.
-	setupPillText = "auto-mode scan"
 )
 
 // The offer after repeated blocks (Claude Code's autoModeEnvSetup state
@@ -384,7 +382,7 @@ func (m *Model) newTasks() *dialogs.Tasks {
 // openTasks opens what the tasks pill stands for: the scan's detail
 // when the scan is the only task, else the tasks pane.
 func (m *Model) openTasks() tea.Cmd {
-	if m.pillText() == setupPillText {
+	if m.pillText() == dialogs.SetupPillText {
 		return m.openSetupScan(false)
 	}
 	return m.Push(m.newTasks())

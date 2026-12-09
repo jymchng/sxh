@@ -84,7 +84,7 @@ func init() {
 		Gate: string(GateBackgroundWork),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := h.(host).m
-			if m.pillText() == setupPillText {
+			if m.pillText() == dialogs.SetupPillText {
 				return m.openSetupScan(false)
 			}
 			d := m.newTasks()
