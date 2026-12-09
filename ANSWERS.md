@@ -3,6 +3,19 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 05:20 CET (permissions on the repository; Claude Code bundle extracts)
+
+**Owner:** You have permissions on this directory?
+
+- Yes. This session runs as `ai-slave2`, and the repository and worktrees (owned by root and ai-slave3) are world-writable with ACLs. Commits work in every worktree, and pushes work through the `jymchng` GitHub login.
+- Because the owner differs, git reports "dubious ownership"; each git command passes `-c safe.directory=*` instead of changing the global git config.
+- The three WIP commits saved after the usage limit went out under the author name "sxh-integration"; they stay as they are (no force-push), and later commits use the normal author.
+
+**Owner:** You can also extract them into the sxh directory so that we don't lose and do duplicated repeated work.
+
+- Done. The text of the Claude Code 2.1.337 and 2.1.339 binaries is in `/root/golang_projects/sxh/.cc-bundles/` (UTF-8 and UTF-16 runs, since Bun stores some modules as UTF-16), with a README. The folder is listed in `.git/info/exclude`, so it is never committed: it is Claude Code's code and about 400 MB.
+- Every agent brief now points there, and the four wave 2 agents (hooks, input, usage and sessions, agents and rendering) were relaunched on Fable in their worktrees to finish their groups.
+
 ## 2026-12-09 CET (subagents test only what they edit)
 
 **Owner:** Tell the subagents to test only what they edit.
