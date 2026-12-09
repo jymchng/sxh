@@ -52,6 +52,30 @@ type Row struct {
 	UserType         string          `json:"userType"`
 	Entrypoint       string          `json:"entrypoint"`
 	Sxh              *RowOrigin      `json:"sxh,omitempty"`
+	// The fields of a stop_hook_summary system row (Claude Code's
+	// summary of the Stop hooks of a turn).
+	*StopHookSummary
+}
+
+// StopHookSummary is Claude Code's stop_hook_summary: the Stop (or
+// SubagentStop) hooks that ran at the end of a turn, user hooks before
+// project hooks, with their errors.
+type StopHookSummary struct {
+	HookCount             int            `json:"hookCount"`
+	HookInfos             []StopHookInfo `json:"hookInfos"`
+	HookErrors            []string       `json:"hookErrors"`
+	HookAdditionalContext []string       `json:"hookAdditionalContext,omitempty"`
+	PreventedContinuation bool           `json:"preventedContinuation"`
+	StopReason            string         `json:"stopReason"`
+	HasOutput             bool           `json:"hasOutput"`
+	ToolUseID             string         `json:"toolUseID"`
+	TotalDurationMs       int64          `json:"totalDurationMs,omitempty"`
+}
+
+// StopHookInfo is one hook of a StopHookSummary.
+type StopHookInfo struct {
+	Command    string `json:"command"`
+	DurationMs *int64 `json:"durationMs,omitempty"`
 }
 
 // Message is the message of a user or assistant row. Content is a
@@ -153,6 +177,10 @@ func rowFor(it *conversation.Item, parent *string, rc rowContext) Row {
 			row.ToolUseResult = out
 		}
 	case conversation.System:
+		if hookSystemRow(&row, it, c) {
+			c = nil
+			break
+		}
 		row.Type, row.Subtype, row.Level = "system", "informational", "info"
 		row.Content = str("text")
 	case conversation.UserShell:
@@ -561,4 +589,73 @@ func (m *Module) refreshSubagentMeta(ctx context.Context, childID string) {
 	if st, err := m.loadState(ctx, childID); err == nil && st.known {
 		m.writeSubagentMeta(ctx, sess, st.path)
 	}
+}
+
+// hookSystemRow writes a hook row (a system item whose subtype is one
+// of Claude Code's hook attachment types, or stop_hook_summary) the way
+// Claude Code 2.1.337 writes it: an attachment {type, hookName,
+// hookEvent, toolUseID, …}, or the stop_hook_summary system row.
+func hookSystemRow(row *Row, it *conversation.Item, c map[string]json.RawMessage) bool {
+	var h struct {
+		Subtype       string `json:"subtype"`
+		HookName      string `json:"hook_name"`
+		HookEvent     string `json:"hook_event"`
+		Command       string `json:"command"`
+		ToolUseID     string `json:"tool_use_id"`
+		Content       string `json:"content"`
+		Message       string `json:"message"`
+		BlockingError string `json:"blocking_error"`
+		Stderr        string `json:"stderr"`
+		Stdout        string `json:"stdout"`
+		ExitCode      int    `json:"exit_code"`
+		TimeoutMs     int64  `json:"timeout_ms"`
+		HookCount     int    `json:"hook_count"`
+		HookInfos     []struct {
+			Command    string `json:"command"`
+			DurationMs *int64 `json:"duration_ms"`
+		} `json:"hook_infos"`
+		HookErrors  []string `json:"hook_errors"`
+		HookContext []string `json:"hook_additional_context"`
+		Prevented   bool     `json:"prevented_continuation"`
+		StopReason  string   `json:"stop_reason"`
+		HasOutput   bool     `json:"has_output"`
+		TotalMs     int64    `json:"total_duration_ms"`
+	}
+	if json.Unmarshal(it.Content, &h) != nil {
+		return false
+	}
+	if h.ToolUseID == "" {
+		h.ToolUseID = "hook-" + it.ID
+	}
+	if h.Subtype == "stop_hook_summary" {
+		row.Type, row.Subtype, row.Level = "system", h.Subtype, "suggestion"
+		sum := &StopHookSummary{
+			HookCount: h.HookCount, HookInfos: []StopHookInfo{}, HookErrors: append([]string{}, h.HookErrors...),
+			HookAdditionalContext: h.HookContext, PreventedContinuation: h.Prevented, StopReason: h.StopReason,
+			HasOutput: h.HasOutput, ToolUseID: h.ToolUseID, TotalDurationMs: h.TotalMs,
+		}
+		for _, i := range h.HookInfos {
+			sum.HookInfos = append(sum.HookInfos, StopHookInfo{Command: i.Command, DurationMs: i.DurationMs})
+		}
+		row.StopHookSummary = sum
+		return true
+	}
+	att := map[string]any{"type": h.Subtype, "hookName": h.HookName, "hookEvent": h.HookEvent, "toolUseID": h.ToolUseID}
+	switch h.Subtype {
+	case "hook_non_blocking_error":
+		att["stderr"], att["stdout"], att["exitCode"], att["command"] = h.Stderr, h.Stdout, h.ExitCode, h.Command
+	case "hook_blocking_error":
+		att["blockingError"] = map[string]any{"blockingError": h.BlockingError, "command": h.Command}
+	case "hook_stopped_continuation":
+		att["message"] = h.Message
+	case "hook_system_message":
+		att["content"] = h.Content
+	case "hook_cancelled":
+		att["command"], att["timedOut"], att["timeoutMs"] = h.Command, true, h.TimeoutMs
+	case "async_hook_response":
+	default:
+		return false
+	}
+	row.Type, row.Attachment = "attachment", att
+	return true
 }

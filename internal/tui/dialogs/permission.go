@@ -975,8 +975,14 @@ const autoConfirmPrefix = "Auto mode needs your confirmation for this "
 // settings says to ask."), the hint below it dim ("/permissions to
 // update rules").
 func ruleReasonLine(th *theme.Theme, l string) string {
-	if strings.HasPrefix(l, "/permissions to ") {
+	if strings.HasPrefix(l, "/permissions to ") || strings.HasSuffix(l, " to update hooks") {
 		return th.Render(theme.Subtle, l)
+	}
+	if rest, ok := strings.CutPrefix(l, "Hook "); ok {
+		// A PreToolUse hook's ask: the hook's name in bold.
+		if i := strings.Index(rest, " requires confirmation for this "); i > 0 {
+			return "Hook " + theme.Spec{Bold: true}.Render(rest[:i]) + rest[i:]
+		}
 	}
 	rest, ok := strings.CutPrefix(l, "Rule ")
 	if !ok || !(strings.HasSuffix(l, " says to ask.") || strings.HasSuffix(l, " overrides auto mode.")) {

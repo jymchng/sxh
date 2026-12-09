@@ -222,11 +222,21 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	}
 	hooks := m.svc.CompactionHooks()
 	if hooks != nil {
-		if blocked, reason := hooks.RunPreCompact(ctx, sessionID, turnID, trigger, c.Instructions); blocked {
+		instr, blocked, reason := hooks.RunPreCompact(ctx, sessionID, turnID, trigger, c.Instructions)
+		if blocked {
 			if pre != nil {
 				m.recordDropped(sessionID, pre)
 			}
-			return nil, fmt.Errorf("compaction blocked: %s", reason)
+			return nil, errors.New(reason) // Claude Code's "Compaction blocked by PreCompact hook: …"
+		}
+		if instr != c.Instructions {
+			// The hooks' instructions change the summary: one made
+			// before them does not follow them.
+			c.Instructions = instr
+			if pre != nil {
+				m.recordDropped(sessionID, pre)
+				pre = nil
+			}
 		}
 	}
 	// A compaction changes what any other background summary covers.

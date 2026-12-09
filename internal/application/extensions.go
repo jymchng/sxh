@@ -131,9 +131,10 @@ func (s *Services) notifyConfigChange(c ConfigChange) {
 // PostCompact hooks (the "extensions" module). The compaction code looks
 // it up with Services.CompactionHooks.
 type CompactionHooks interface {
-	// RunPreCompact runs before the summary call; blocked cancels the
-	// compaction.
-	RunPreCompact(ctx context.Context, sessionID, turnID, trigger, instructions string) (blocked bool, reason string)
+	// RunPreCompact runs before the summary call: it returns the
+	// summary instructions with what the hooks added; blocked cancels
+	// the compaction.
+	RunPreCompact(ctx context.Context, sessionID, turnID, trigger, instructions string) (newInstructions string, blocked bool, reason string)
 	// RunPostCompact runs after the compaction item was stored.
 	RunPostCompact(ctx context.Context, sessionID, turnID, trigger, summary string)
 }

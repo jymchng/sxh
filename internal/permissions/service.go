@@ -209,6 +209,7 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 	if err != nil {
 		return false, "", err
 	}
+	v = applyHookDecision(tools.HookDecisionFrom(ctx), q, v)
 	switch v.Effect {
 	case Allow:
 		s.callWentThrough(req.SessionID)

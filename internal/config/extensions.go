@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -128,48 +129,163 @@ func (h Hooks) ByEvent() map[string][]HookSpec {
 	return out
 }
 
-// HookSpec is one hook: a shell command run when the event fires and
-// the matcher selects the tool (or trigger).
+// HookSpec is one hook handler (Claude Code 2.1.337's hook schema): a
+// command, http, prompt, agent or mcp_tool handler run when the event
+// fires and the matcher selects the tool (or trigger).
 type HookSpec struct {
 	// Matcher selects the event's subject (hooks.MatchEvent): "" or
 	// "*" matches everything; a list of names ("Write|Edit") is
 	// compared name by name; anything else is a regular expression
-	// (Claude Code's rules); "|"-separated globs ("mcp__*") also work.
+	// (Claude Code's rules).
 	Matcher string `json:"matcher,omitempty"`
-	// Command runs with "sh -c" in the workspace directory.
-	Command string `json:"command"`
-	// Timeout bounds the command (default 60s). JSON: a number of
-	// seconds or a duration string ("5s").
+	// Type is "command" (the default), "http", "prompt", "agent" or
+	// "mcp_tool".
+	Type string `json:"type,omitempty"`
+	// Command runs through the shell (bash) in the workspace directory;
+	// with Args it is an executable spawned directly (exec form).
+	Command string   `json:"command,omitempty"`
+	Args    []string `json:"args,omitempty"`
+	// Shell is "bash" (the default) or "powershell".
+	Shell string `json:"shell,omitempty"`
+	// Timeout bounds the handler (default by type and event,
+	// hooks.TimeoutOf). JSON: a number of seconds or a duration string.
 	Timeout Duration `json:"timeout,omitempty"`
 	// StatusMessage replaces the default activity-line text shown while
 	// the hook runs ("running <Event> hooks").
 	StatusMessage string `json:"statusMessage,omitempty"`
+	// If is one permission-rule string ("Bash(git *)") the tool call must
+	// match (tool events only).
+	If string `json:"if,omitempty"`
+	// Once removes the hook after its first run (skill frontmatter).
+	Once bool `json:"once,omitempty"`
+	// Async runs a command hook in the background; AsyncRewake also wakes
+	// the model when it exits 2.
+	Async       bool `json:"async,omitempty"`
+	AsyncRewake bool `json:"asyncRewake,omitempty"`
+	// OnFailure is "continue" (default) or "block".
+	OnFailure string `json:"onFailure,omitempty"`
+	// http: URL, Headers ($VAR / ${VAR} for the names in AllowedEnvVars).
+	URL            string            `json:"url,omitempty"`
+	Headers        map[string]string `json:"headers,omitempty"`
+	AllowedEnvVars []string          `json:"allowedEnvVars,omitempty"`
+	// prompt and agent: Prompt ($ARGUMENTS is the input JSON), Model;
+	// ContinueOnBlock (prompt).
+	Prompt          string `json:"prompt,omitempty"`
+	Model           string `json:"model,omitempty"`
+	ContinueOnBlock bool   `json:"continueOnBlock,omitempty"`
+	// mcp_tool: Server, Tool, Input (${path} over the input JSON).
+	Server string          `json:"server,omitempty"`
+	Tool   string          `json:"tool,omitempty"`
+	Input  json.RawMessage `json:"input,omitempty"`
+
+	// timeoutZero: the timeout was given as 0 (the schema wants more).
+	timeoutZero bool
 }
 
-// MaxHookTimeout bounds a hook's timeout.
-const MaxHookTimeout = 10 * time.Minute
+// Hook handler types.
+const (
+	HookCommand = "command"
+	HookHTTP    = "http"
+	HookPrompt  = "prompt"
+	HookAgent   = "agent"
+	HookMCPTool = "mcp_tool"
+)
 
 // UnmarshalJSON decodes a hook, reading a numeric timeout as seconds.
+// Unknown fields are ignored, as Claude Code's schema strips them.
 func (h *HookSpec) UnmarshalJSON(b []byte) error {
+	type plain HookSpec
 	var raw struct {
-		Matcher string          `json:"matcher"`
-		Command string          `json:"command"`
+		plain
 		Timeout json.RawMessage `json:"timeout"`
-		Type    string          `json:"type"`
-		Status  string          `json:"statusMessage"`
 	}
-	if err := strictUnmarshal(b, &raw); err != nil {
+	if err := json.Unmarshal(b, &raw); err != nil {
 		return err
-	}
-	if raw.Type != "" && raw.Type != "command" {
-		return fmt.Errorf("hook type %q is not supported (only \"command\")", raw.Type)
 	}
 	d, err := parseHookTimeout(raw.Timeout)
 	if err != nil {
 		return err
 	}
-	*h = HookSpec{Matcher: raw.Matcher, Command: raw.Command, Timeout: d, StatusMessage: raw.Status}
+	*h = HookSpec(raw.plain)
+	h.Timeout = d
+	h.timeoutZero = len(raw.Timeout) > 0 && string(raw.Timeout) != "null" && d == 0
+	if h.Type == HookMCPTool && h.OnFailure != "" && h.OnFailure != "continue" {
+		h.OnFailure = "block" // any other value reads as "block"
+	}
 	return nil
+}
+
+// Check validates one handler as Claude Code 2.1.337's schema does; the
+// error is its problem text ("Invalid command hook (command:
+// Required)", "Unknown hook type \"x\"").
+func (h HookSpec) Check() error {
+	var issues []string
+	issue := func(path, msg string) { issues = append(issues, path+": "+msg) }
+	switch h.Type {
+	case "", HookCommand:
+		if strings.TrimSpace(h.Command) == "" {
+			issue("command", "Required")
+		}
+		if h.Shell != "" && h.Shell != "bash" && h.Shell != "powershell" {
+			issue("shell", "Invalid enum value. Expected 'bash' | 'powershell', received '"+h.Shell+"'")
+		}
+	case HookHTTP:
+		u, err := url.Parse(h.URL)
+		switch {
+		case h.URL == "":
+			issue("url", "Required")
+		case err != nil || u.Scheme == "" || u.Host == "":
+			issue("url", "Invalid url")
+		}
+	case HookPrompt, HookAgent:
+		if strings.TrimSpace(h.Prompt) == "" {
+			issue("prompt", "Required")
+		}
+	case HookMCPTool:
+		if strings.TrimSpace(h.Server) == "" {
+			issue("server", "Required")
+		}
+		if strings.TrimSpace(h.Tool) == "" {
+			issue("tool", "Required")
+		}
+		if len(h.Input) > 0 && string(h.Input) != "null" && !strings.HasPrefix(strings.TrimSpace(string(h.Input)), "{") {
+			issue("input", "Expected object, received "+jsonKind(h.Input))
+		}
+	default:
+		return fmt.Errorf("Unknown hook type %q", h.Type)
+	}
+	if h.OnFailure != "" && h.OnFailure != "continue" && h.OnFailure != "block" && h.Type != HookMCPTool {
+		issue("onFailure", "Invalid enum value. Expected 'continue' | 'block', received '"+h.OnFailure+"'")
+	}
+	if h.Timeout < 0 || h.timeoutZero {
+		issue("timeout", "Number must be greater than 0")
+	}
+	if len(issues) > 0 {
+		t := h.Type
+		if t == "" {
+			t = HookCommand
+		}
+		return fmt.Errorf("Invalid %s hook (%s)", t, strings.Join(issues, "; "))
+	}
+	return nil
+}
+
+// jsonKind names a JSON value's type as zod does.
+func jsonKind(b json.RawMessage) string {
+	if strings.HasPrefix(strings.TrimSpace(string(b)), "{") {
+		return "object"
+	}
+	switch t := strings.TrimSpace(string(b)); {
+	case strings.HasPrefix(t, "["):
+		return "array"
+	case strings.HasPrefix(t, "\""):
+		return "string"
+	case t == "true" || t == "false":
+		return "boolean"
+	case t == "null":
+		return "null"
+	}
+	return "number"
 }
 
 func parseHookTimeout(raw json.RawMessage) (Duration, error) {
@@ -198,46 +314,234 @@ func parseHookTimeout(raw json.RawMessage) (Duration, error) {
 // flattened.
 type HookList []HookSpec
 
-// UnmarshalJSON implements the two accepted shapes.
+// UnmarshalJSON implements the two accepted shapes (strictly: a bad
+// entry is an error; settings files go through ParseHookLists, which
+// drops it with a warning as Claude Code does).
 func (l *HookList) UnmarshalJSON(b []byte) error {
+	list, warnings, err := parseHookList("", b, HookWordingFrontmatter)
+	if err != nil {
+		return err
+	}
+	if len(warnings) > 0 {
+		return fmt.Errorf("%s", warnings[0])
+	}
+	*l = list
+	return nil
+}
+
+// Hook warning wordings of Claude Code 2.1.337: settings files (Br) and
+// plugin, skill and agent frontmatter hooks ($ve).
+const (
+	HookWordingSettings    = "settings"
+	HookWordingFrontmatter = "frontmatter"
+)
+
+// guardEvents are the events whose bad entry is fatal in a settings
+// file: such a hook may be what guards the permissions beside it.
+var guardEvents = map[string]bool{"PreToolUse": true, "PermissionRequest": true, "PreSkillShellCommand": true}
+
+// GuardHookSuffix ends the error of a bad PreToolUse, PermissionRequest
+// or PreSkillShellCommand entry in a settings file (Claude Code's fI).
+const GuardHookSuffix = "a PreToolUse/PermissionRequest hook that cannot be loaded may be what guards the permissions declared beside it, so nothing it sits in is applied until the entry is fixed or removed"
+
+// validHookTypes ends the warning of an entry whose type is wrong.
+const validHookTypes = "Valid types: command, prompt, agent, http, mcp_tool"
+
+// zodKind names a JSON value's type as Claude Code's warnings do.
+func zodKind(b json.RawMessage) string {
+	switch t := strings.TrimSpace(string(b)); {
+	case strings.HasPrefix(t, "["):
+		return "an array"
+	case strings.HasPrefix(t, "{"):
+		return "an object"
+	case strings.HasPrefix(t, "\""):
+		return "a string"
+	case t == "true" || t == "false":
+		return "a boolean"
+	case t == "null" || t == "":
+		return "null"
+	}
+	return "a number"
+}
+
+// hookEntry decodes one handler; the problem says what is wrong and
+// typed whether "Valid types" applies.
+func hookEntry(raw json.RawMessage, flat bool) (HookSpec, string, bool) {
+	if !strings.HasPrefix(strings.TrimSpace(string(raw)), "{") {
+		return HookSpec{}, "Hook entry must be an object; received " + zodKind(raw), false
+	}
+	var probe map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &probe); err != nil {
+		return HookSpec{}, "Hook entry must be an object; received " + zodKind(raw), false
+	}
+	t, has := probe["type"]
+	switch {
+	case !has && !flat:
+		return HookSpec{}, `Hook entry has no "type"`, true
+	case has && !strings.HasPrefix(strings.TrimSpace(string(t)), "\""):
+		return HookSpec{}, `Hook entry "type" must be a string; received ` + zodKind(t), true
+	}
+	var h HookSpec
+	if err := json.Unmarshal(raw, &h); err != nil {
+		typ := h.Type
+		if typ == "" {
+			typ = HookCommand
+		}
+		return HookSpec{}, "Invalid " + typ + " hook (" + err.Error() + ")", false
+	}
+	if err := h.Check(); err != nil {
+		return HookSpec{}, err.Error(), strings.HasPrefix(err.Error(), "Unknown hook type")
+	}
+	return h, "", false
+}
+
+// parseHookList decodes one event's list. A matcher group or handler
+// that does not fit the schema is dropped with a warning, in the
+// wording of the source; in a settings file a bad entry of a guard event
+// is an error.
+func parseHookList(event string, b []byte, wording string) (HookList, []string, error) {
+	path := "hooks." + event
 	var entries []json.RawMessage
 	if err := json.Unmarshal(b, &entries); err != nil {
-		return fmt.Errorf("hooks must be a list: %w", err)
+		if wording == HookWordingSettings {
+			return nil, []string{fmt.Sprintf("Hook event %q must be an array of matchers; received %s. This entry was ignored.", event, zodKind(b))}, nil
+		}
+		return nil, []string{fmt.Sprintf("%s: must be an array of matchers; received %s; entry ignored", path, zodKind(b))}, nil
 	}
 	out := HookList{}
+	var warnings []string
+	bad := func(at, problem, suffix string) error {
+		if wording == HookWordingSettings {
+			if guardEvents[event] {
+				return fmt.Errorf("%s; %s", problem, GuardHookSuffix)
+			}
+			warnings = append(warnings, problem+"; "+suffix)
+			return nil
+		}
+		warnings = append(warnings, path+"."+at+": "+problem+"; "+suffix)
+		return nil
+	}
 	for i, e := range entries {
 		var probe struct {
-			Matcher string            `json:"matcher"`
+			Matcher *string           `json:"matcher"`
 			Hooks   []json.RawMessage `json:"hooks"`
 		}
-		if err := json.Unmarshal(e, &probe); err != nil {
-			return fmt.Errorf("hook %d: %w", i, err)
+		if !strings.HasPrefix(strings.TrimSpace(string(e)), "{") || json.Unmarshal(e, &probe) != nil {
+			var obj map[string]json.RawMessage
+			problem := "Hook matcher must be an object; received " + zodKind(e)
+			if json.Unmarshal(e, &obj) == nil {
+				if h, ok := obj["hooks"]; ok && !strings.HasPrefix(strings.TrimSpace(string(h)), "[") {
+					problem = `Hook matcher "hooks" must be an array of hook entries; received ` + zodKind(h)
+				} else {
+					problem = "Invalid hook matcher (matcher: Expected string, received " + strings.TrimPrefix(strings.TrimPrefix(zodKind(obj["matcher"]), "a "), "an ") + ")"
+				}
+			}
+			if err := bad(strconv.Itoa(i), problem, "matcher ignored."); err != nil {
+				return nil, nil, err
+			}
+			continue
+		}
+		matcher := ""
+		if probe.Matcher != nil {
+			matcher = *probe.Matcher
 		}
 		if probe.Hooks == nil {
-			var h HookSpec
-			if err := json.Unmarshal(e, &h); err != nil {
-				return fmt.Errorf("hook %d: %w", i, err)
+			// The flat sxh shape: the entry is the handler.
+			h, problem, typed := hookEntry(e, true)
+			if problem != "" {
+				suffix := "entry ignored."
+				if typed {
+					suffix = "entry ignored. " + validHookTypes
+				}
+				if err := bad(strconv.Itoa(i), problem, suffix); err != nil {
+					return nil, nil, err
+				}
+				continue
 			}
 			out = append(out, h)
 			continue
 		}
 		for j, raw := range probe.Hooks {
-			var h HookSpec
-			if err := json.Unmarshal(raw, &h); err != nil {
-				return fmt.Errorf("hook %d.%d: %w", i, j, err)
+			h, problem, typed := hookEntry(raw, false)
+			if problem != "" {
+				suffix := "entry ignored."
+				if typed {
+					suffix = "entry ignored. " + validHookTypes
+				}
+				if err := bad(fmt.Sprintf("%d.hooks.%d", i, j), problem, suffix); err != nil {
+					return nil, nil, err
+				}
+				continue
 			}
-			h.Matcher = probe.Matcher
+			h.Matcher = matcher
 			out = append(out, h)
 		}
 	}
-	*l = out
-	return nil
+	return out, warnings, nil
 }
 
-func strictUnmarshal(b []byte, dst any) error {
-	dec := json.NewDecoder(strings.NewReader(string(b)))
-	dec.DisallowUnknownFields()
-	return dec.Decode(dst)
+// ParseHookLists decodes a settings file's "hooks" object (event name ->
+// list) the way Claude Code 2.1.337 validates settings: an unknown event
+// or an entry that does not fit the schema is dropped with a warning and
+// the rest is kept. A bad entry of PreToolUse, PermissionRequest or
+// PreSkillShellCommand is an error (nothing of the file applies).
+func ParseHookLists(raw json.RawMessage) (map[string][]HookSpec, []string, error) {
+	return ParseHookListsWith(raw, HookWordingSettings)
+}
+
+// ParseHookListsWith is ParseHookLists with the wording of a source
+// (HookWordingFrontmatter for plugins, skills and agents: their bad
+// entries are dropped, never fatal).
+func ParseHookListsWith(raw json.RawMessage, wording string) (map[string][]HookSpec, []string, error) {
+	var lists map[string]json.RawMessage
+	if !strings.HasPrefix(strings.TrimSpace(string(raw)), "{") || json.Unmarshal(raw, &lists) != nil {
+		if wording == HookWordingSettings {
+			return nil, []string{fmt.Sprintf(`"hooks" must be an object mapping event names to matcher arrays; received %s. This field was ignored.`, zodKind(raw))}, nil
+		}
+		return nil, nil, fmt.Errorf("hooks: expected object, received %s", strings.TrimPrefix(strings.TrimPrefix(zodKind(raw), "a "), "an "))
+	}
+	known := map[string]bool{}
+	for _, e := range HookEvents {
+		known[e] = true
+	}
+	events := make([]string, 0, len(lists))
+	for ev := range lists {
+		events = append(events, ev)
+	}
+	sort.Strings(events)
+	out := map[string][]HookSpec{}
+	var warnings []string
+	for _, ev := range events {
+		if !known[ev] {
+			if wording == HookWordingSettings {
+				warnings = append(warnings, fmt.Sprintf("Unknown hook event %q was ignored. Valid events: %s", ev, strings.Join(ccHookEventOrder, ", ")))
+			} else {
+				warnings = append(warnings, "hooks."+ev+": unknown hook event; entry ignored")
+			}
+			continue
+		}
+		l, w, err := parseHookList(ev, lists[ev], wording)
+		if err != nil {
+			return nil, warnings, err
+		}
+		warnings = append(warnings, w...)
+		if len(l) > 0 {
+			out[ev] = l
+		}
+	}
+	return out, warnings, nil
+}
+
+// ccHookEventOrder is Claude Code 2.1.337's event list, in its order.
+var ccHookEventOrder = []string{
+	"PreToolUse", "PostToolUse", "PostToolUseFailure", "PostToolBatch", "Notification",
+	"UserPromptSubmit", "UserPromptExpansion", "SessionStart", "SessionEnd", "Stop",
+	"StopFailure", "Interrupt", "SubagentStart", "SubagentStop", "PreCompact",
+	"PostCompact", "PreModelSwitch", "PostModelSwitch", "PermissionRequest",
+	"PermissionDenied", "Setup", "TeammateIdle", "TaskCreated", "TaskCompleted",
+	"Elicitation", "ElicitationResult", "ConfigChange", "WorktreeCreate",
+	"WorktreeRemove", "InstructionsLoaded", "CwdChanged", "FileChanged",
+	"DirectoryAdded", "MessageDisplay", "PreSkillShellCommand",
 }
 
 // ValidateHooks checks hook lists keyed by event name.
@@ -251,14 +555,8 @@ func ValidateHooks(byEvent map[string][]HookSpec) error {
 			return fmt.Errorf("unknown hook event %q (supported: %s)", ev, strings.Join(HookEvents, ", "))
 		}
 		for i, h := range list {
-			if strings.TrimSpace(h.Command) == "" {
-				return fmt.Errorf("%s[%d]: command is required", ev, i)
-			}
-			if len(h.StatusMessage) > 200 {
-				return fmt.Errorf("%s[%d]: statusMessage is longer than 200 bytes", ev, i)
-			}
-			if h.Timeout < 0 || h.Timeout.D() > MaxHookTimeout {
-				return fmt.Errorf("%s[%d]: timeout must be between 0 and %s", ev, i, MaxHookTimeout)
+			if err := h.Check(); err != nil {
+				return fmt.Errorf("%s[%d]: %w", ev, i, err)
 			}
 		}
 	}

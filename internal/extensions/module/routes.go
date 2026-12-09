@@ -38,6 +38,17 @@ var Features = []string{
 	// components (plugin_skills, plugin_hooks, plugin_mcp_servers,
 	// plugin_lsp_servers, plugin_errors) for /reload-plugins.
 	"reload_plugin_counts", "hooks_state", "plugin_uninstall",
+	// hook_handler_types: http, prompt, agent and mcp_tool hooks, async
+	// and asyncRewake hooks, onFailure, if, once (HookInfo.type).
+	// hook_rows: the system items about hooks (subtype
+	// hook_non_blocking_error, hook_blocking_error,
+	// hook_stopped_continuation, hook_system_message, hook_cancelled,
+	// async_hook_response, stop_hook_summary). hook_notifications: the
+	// Notification types permission_prompt (also for AskUserQuestion and
+	// ExitPlanMode dialogs, with their PermissionRequest hooks),
+	// idle_prompt, elicitation_dialog, elicitation_response,
+	// agent_needs_input and agent_completed.
+	"hook_handler_types", "hook_rows", "hook_notifications",
 	// disable_slash_commands: session config slash_commands "off"
 	// (--disable-slash-commands).
 	"disable_slash_commands", "session_plugins", "permission_prompt_tool", "setup_hooks", "session_channels",

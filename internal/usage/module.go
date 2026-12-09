@@ -395,3 +395,9 @@ func (m *Module) recordLines(ctx context.Context, r sqlite.Runner, sessionID str
 	}
 	return m.usage.RecordLinesTx(ctx, r, sessionID, str(payload["turn_id"]), content.CallID, d.tool, d.known, d.added, d.removed)
 }
+
+// CacheWritePerMTok is a model's prompt cache write price per million
+// tokens (application.LastResponseUsage).
+func (m *Module) CacheWritePerMTok(ctx context.Context, provider, model string) float64 {
+	return m.usage.CacheWritePerMTok(ctx, provider, model)
+}

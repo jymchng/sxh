@@ -142,7 +142,7 @@ func indentJSON(o mcp.Object) string {
 const maxStdinJSON = 1 << 20
 
 func (e *Env) readJSONStdin() (string, error) {
-	if e.getenv("SXH_SESSION_ID") != "" || e.getenv("CLAUDECODE") == "1" {
+	if e.getenv("SXH_SESSION_ID") != "" || e.getenv("SXHCODE") == "1" || e.getenv("CLAUDECODE") == "1" {
 		return "", errors.New("Reading the JSON from stdin is refused inside an sxh session, because its permission prompt would not show the server. Run the command outside the session.")
 	}
 	if e.StdinTTY || e.Stdin == nil {

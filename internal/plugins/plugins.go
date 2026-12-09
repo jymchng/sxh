@@ -364,13 +364,21 @@ func Load(dir, scope string) (*Plugin, error) {
 				key = "hooks"
 			}
 		}
-		byEvent, err := hooks.ParseHooksJSON(b, key)
+		byEvent, warnings, err := hooks.ParseHooksJSON(b, key)
+		for _, w := range warnings {
+			problem("hooks: %s: %s", src, w)
+		}
 		if err != nil {
 			problem("hooks: %s: %v", src, err)
 		} else {
 			p.Hooks = hooks.FromConfig(byEvent, "plugin", source)
 			for i := range p.Hooks {
-				p.Hooks[i].Command = substRoot(p.Hooks[i].Command, dir)
+				h := &p.Hooks[i]
+				h.Command = substRoot(h.Command, dir)
+				for j := range h.Args {
+					h.Args[j] = substRoot(h.Args[j], dir)
+				}
+				h.Plugin, h.PluginRoot = m.Name, dir
 			}
 		}
 	}

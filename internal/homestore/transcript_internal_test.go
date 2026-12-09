@@ -4,9 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	_ "modernc.org/sqlite"
+
+	"github.com/sxh-io/sxh/internal/domain/conversation"
 )
 
 // TOOL-87: the text of a result without output names the tool of its
@@ -45,5 +48,38 @@ func TestResultModelText(t *testing.T) {
 		if got := resultModelText(tc.text, tc.isErr, content(tc.c), tc.call, rc); got != tc.want {
 			t.Errorf("resultModelText(%q, %v, %s) = %q, want %q", tc.text, tc.isErr, tc.c, got, tc.want)
 		}
+	}
+}
+
+// TestHookRowsAsClaudeCode: hook rows are written as Claude Code's hook
+// attachments and its stop_hook_summary system row.
+func TestHookRowsAsClaudeCode(t *testing.T) {
+	item := func(content string) *conversation.Item {
+		return &conversation.Item{ID: "it1", SessionID: "ses_1", TurnID: "t1", Type: conversation.System, Content: json.RawMessage(content)}
+	}
+	row := rowFor(item(`{"subtype":"hook_non_blocking_error","hook_name":"PostToolUse:Bash","hook_event":"PostToolUse","command":"lint.sh",
+		"tool_use_id":"c1","stderr":"Failed with non-blocking status code: boom","stdout":"","exit_code":1,"text":"x"}`), nil, rowContext{})
+	if row.Type != "attachment" || row.Attachment["type"] != "hook_non_blocking_error" || row.Attachment["hookName"] != "PostToolUse:Bash" ||
+		row.Attachment["toolUseID"] != "c1" || row.Attachment["exitCode"] != 1 || row.Attachment["command"] != "lint.sh" {
+		t.Fatalf("attachment row = %+v", row)
+	}
+	row = rowFor(item(`{"subtype":"stop_hook_summary","hook_count":2,"hook_infos":[{"command":"a.sh","duration_ms":12},{"command":"b.sh","duration_ms":3}],
+		"hook_errors":["[a.sh]: no"],"prevented_continuation":false,"stop_reason":"","has_output":true,"total_duration_ms":15,"text":"Ran 2 stop hooks"}`), nil, rowContext{})
+	raw, err := json.Marshal(row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	_ = json.Unmarshal(raw, &got)
+	infos, _ := got["hookInfos"].([]any)
+	if got["type"] != "system" || got["subtype"] != "stop_hook_summary" || got["level"] != "suggestion" || got["hookCount"] != float64(2) ||
+		len(infos) != 2 || infos[0].(map[string]any)["command"] != "a.sh" || infos[0].(map[string]any)["durationMs"] != float64(12) ||
+		got["preventedContinuation"] != false || got["hasOutput"] != true || got["toolUseID"] != "hook-it1" {
+		t.Fatalf("summary row = %s", raw)
+	}
+	// Another system item stays an informational row without the summary fields.
+	raw, _ = json.Marshal(rowFor(item(`{"text":"note"}`), nil, rowContext{}))
+	if s := string(raw); !strings.Contains(s, `"subtype":"informational"`) || strings.Contains(s, "hookCount") {
+		t.Fatalf("plain system row = %s", s)
 	}
 }
