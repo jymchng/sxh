@@ -4,7 +4,6 @@ import (
 	"os"
 
 	"github.com/sxh-io/sxh/internal/envx"
-	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 )
 
@@ -27,12 +26,3 @@ func AgentViewOff(v *prefs.Values, getenv func(string) string) string {
 }
 
 func (m *Model) agentViewOff() string { return AgentViewOff(m.prefs, os.Getenv) }
-
-// ApplyCommandSwitches turns off the commands Claude Code's switch
-// variables hide: DISABLE_DOCTOR_COMMAND leaves /doctor out ("Unknown
-// command: /doctor"). The variable is read from the user settings' env,
-// then the process environment.
-func ApplyCommandSwitches(v *prefs.Values) {
-	m := &Model{prefs: v}
-	commands.SetDisabled("doctor", m.ccEnvTrue("DISABLE_DOCTOR_COMMAND"))
-}

@@ -39,6 +39,29 @@
   short list in its settings files already apply** (review C item 19);
   the others are named in a note.
 
+- **A mistyped subcommand is refused** as Claude Code refuses it (`sxh
+  mcpp`: `× unknown command "mcpp"` and `Did you mean sxh mcp?`) instead
+  of being sent as a prompt; `sxh -p "mcpp"` still sends it. A
+  `--settings` file over 2 MiB is refused.
+- **Removing a session with a git worktree from the hub asks about the
+  worktree** (`y remove · n keep`), and names unpushed commits and
+  uncommitted changes before discarding them. The hub's `/new` form has
+  a Title and a Run (background or foreground) field.
+- **`--worktree "#123"`** (or a pull request URL) starts the worktree
+  `pr-123` at the pull request's head; `--resume` takes a transcript
+  file; `--fallback-model` keeps at most three models; the flags Claude
+  Code reads outside its option table (`--teammate-mode`,
+  `--task-budget`, `--agents-view-if-allowed`, …) are accepted or
+  answered as there.
+- **`opusplan` works**: the provider's model with the alias `opus` in
+  plan mode, the one with the alias `sonnet` otherwise.
+- **Settings keys now applied**: `crossSessionInbound` (`refuse`,
+  `hold`), managed `modelPricing` (overrides, `longPrompt`, multiplier),
+  `advisorModel`.
+- **`--prompt-suggestions`** prints a `prompt_suggestion` message after
+  the result (stream-json with `--verbose`). An output-limit error after
+  a thinking-only reply ends with `Lower the effort level …`.
+
 ### Added
 - **Environment variables of Claude Code, each with its `SXH_` name**
   (docs/daemon-settings.md): `BASH_DEFAULT_TIMEOUT_MS`,
@@ -55,7 +78,8 @@
   environment of shell commands, hooks and MCP servers),
   `CLAUDE_CODE_SHELL`, `CLAUDE_CODE_TMPDIR`,
   `CLAUDE_CODE_DEBUG_LOGS_DIR`, `CLAUDE_CODE_PLUGIN_DIRS`,
-  `DISABLE_FEEDBACK_COMMAND`, `DISABLE_BUG_COMMAND`,
+  `CLAUDE_CODE_EXIT_AFTER_STOP_DELAY`,
+  `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT`, `DISABLE_FEEDBACK_COMMAND`, `DISABLE_BUG_COMMAND`,
   `DISABLE_DOCTOR_COMMAND`, `FORCE_HYPERLINK`.
 
 ## v0.1.55 — 2026-12-09 — agents and their rendering as Claude Code's (wave 2D)

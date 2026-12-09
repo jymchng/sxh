@@ -95,7 +95,7 @@ var statusTable = map[string]keyStatus{
 	"deniedModels":           applied("Models no session may select, whatever availableModels says: session.configure refuses them and a settings \"model\" naming one is ignored (managed settings)."),
 	"modelOverrides":         stored("sxh maps model names per provider in the daemon's `providers` key (aliases, allowedModels)."),
 	"modelPicker":            applied("Shapes model.list for a session (feature model_picker): the rows follow the provider models in their order with their labels and descriptions, or replace them (replaceBuiltInOptions: only the default model stays); availableModels and deniedModels apply to the rows; model.list picker carries the resolved rows."),
-	"modelPricing":           applied("Managed settings only. overrides prices a model id at the given USD-per-million-token rates in place of the daemon's `providers` prices; multiplier scales the price of the other models. Every spend figure follows (/usage, the status line, total_cost_usd, --max-budget-usd)."),
+	"modelPricing":           applied("Managed settings only. overrides prices a model id at the given USD-per-million-token rates (a longPrompt row for prompts above its size) in place of the daemon's `providers` prices; multiplier scales the price of the other models. Every spend figure follows (/usage, the status line, total_cost_usd, --max-budget-usd)."),
 	"modelCatalogUrl":        stored(whyAccount),
 	"modelCatalogPublicKey":  stored(whyAccount),
 	"effortLevel":            applied("Reasoning effort of sessions that have none set; modelSettings.<model>.effortLevel beats it for that model."),

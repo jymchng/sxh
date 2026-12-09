@@ -456,9 +456,10 @@ Also read from the environment:
 - `DISABLE_FEEDBACK_COMMAND` and `DISABLE_BUG_COMMAND` (a true value):
   `/feedback` and `/bug` stay listed and answer `/feedback has been
   disabled via the DISABLE_FEEDBACK_COMMAND environment variable`.
-  `DISABLE_DOCTOR_COMMAND` removes `/doctor` (`Unknown command:
-  /doctor`). Read by the TUI from the user settings' `env`, then its own
-  environment.
+  Read by the TUI from the user settings' `env`, then its own
+  environment. `DISABLE_DOCTOR_COMMAND` removes `/doctor` from the
+  session's commands (`Unknown command: /doctor`); read from the
+  session's settings `env`, then the daemon's environment.
 - `BASH_DEFAULT_TIMEOUT_MS` (default 120000) and `BASH_MAX_TIMEOUT_MS`
   (default 600000, never below the default): the timeouts of the Bash
   tool. `BASH_MAX_OUTPUT_LENGTH` (default 30000, at most 150000): the
@@ -672,6 +673,8 @@ the source uses a Claude Code name that has no entry.
 | `SXH_ANTHROPIC_DEFAULT_MODEL` | `ANTHROPIC_DEFAULT_MODEL` | reads | model of sessions that name none, below the model setting |
 | `SXH_MAX_CONTEXT_TOKENS` | `CLAUDE_CODE_MAX_CONTEXT_TOKENS` | reads | context window of the session model in tokens, over the catalog (for a model sxh does not know) |
 | `SXH_DISABLE_1M_CONTEXT` | `CLAUDE_CODE_DISABLE_1M_CONTEXT` | reads | hold a context window above 200000 tokens to 200000 |
+| `SXH_EXIT_AFTER_STOP_DELAY` | `CLAUDE_CODE_EXIT_AFTER_STOP_DELAY` | reads | `-p --input-format stream-json`: milliseconds without a new message after a finished turn before the run ends |
+| `SXH_ALT_SCREEN_FULL_REPAINT` | `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT` | reads | TUI: draw the whole screen again after every key and every new output (for terminals that lose lines) |
 | `SXH_PROJECT_DIR` | `CLAUDE_PROJECT_DIR` | sets | workspace root, in hook, MCP server and monitor environments |
 | `SXH_PLUGIN_ROOT` | `CLAUDE_PLUGIN_ROOT` | sets | plugin directory, in plugin hook and monitor environments and ${...} substitution |
 | `SXH_ENV_FILE` | `CLAUDE_ENV_FILE` | sets | file a SessionStart hook writes export statements to; the session's later shell commands run with what it exports |

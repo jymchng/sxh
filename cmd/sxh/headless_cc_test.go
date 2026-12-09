@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -304,5 +305,28 @@ func TestPrintPromptSuggestion(t *testing.T) {
 	}
 	if prev := lines[len(lines)-2]; prev["type"] != "result" {
 		t.Fatalf("the suggestion does not follow the result: %s", kinds(lines))
+	}
+}
+
+// HEAD-03: CLAUDE_CODE_EXIT_AFTER_STOP_DELAY ends a stream-json input
+// run when nothing follows a finished turn for that long.
+func TestPrintExitAfterStopDelay(t *testing.T) {
+	d, link, caps, sid, ws := printDaemon(t)
+	d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Name: "turn", Match: ".", Steps: []fake.ScriptStep{{Text: []string{"hi"}}}}}})
+	t.Setenv("SXH_EXIT_AFTER_STOP_DELAY", "300")
+	pr, pw := io.Pipe() // never closed: only the delay ends the run
+	defer pw.Close()
+	var out bytes.Buffer
+	r := headlessRun{link: link, caps: caps, sid: sid, out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, verbose: true,
+		denyPrompts: true, workspace: ws, cc: newCCOut(sid)}
+	done := make(chan int, 1)
+	go func() { done <- r.runStream(context.Background(), pr, "say hi", false, make(chan os.Signal)) }()
+	select {
+	case code := <-done:
+		if code != exitOK {
+			t.Fatalf("exit %d: %s", code, out.String())
+		}
+	case <-time.After(60 * time.Second):
+		t.Fatal("the run did not end after the delay")
 	}
 }

@@ -12,8 +12,8 @@ import (
 // "Price usage at your organization's contracted rates instead of list
 // price". overrides maps a model id to its USD-per-million-token rates
 // (input, output, cacheRead, cacheWrite5m and cacheWrite1h, or the
-// legacy cacheWrite for both); multiplier scales the price of the other
-// models. It changes every spend figure (/usage, the status line,
+// legacy cacheWrite for both, and a longPrompt row for prompts above a
+// size); multiplier scales the price of the other models. It changes every spend figure (/usage, the status line,
 // total_cost_usd, --max-budget-usd).
 
 // managedPricer wraps the providers' price table with modelPricing.
@@ -57,6 +57,14 @@ func applyModelPricing(p *providers.Pricing, snap *settings.Snapshot, model stri
 			}
 			if w, ok := num("cacheWrite1h"); ok {
 				out.CacheWrite1hPerMTok = w
+			}
+			if lp, _ := row["longPrompt"].(map[string]any); lp != nil {
+				f := func(k string) float64 { v, _ := lp[k].(float64); return v }
+				if above := int64(f("abovePromptTokens")); above > 0 {
+					out.LongPromptAbove = above
+					out.LongPrompt = &providers.Pricing{InputPerMTok: f("input"), OutputPerMTok: f("output"), CacheReadPerMTok: f("cacheRead"),
+						CacheWritePerMTok: f("cacheWrite5m"), CacheWrite1hPerMTok: f("cacheWrite1h")}
+				}
 			}
 			return out
 		}

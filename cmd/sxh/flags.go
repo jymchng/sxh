@@ -45,6 +45,14 @@ func numberArg(v string) error {
 	return nil
 }
 
+// taskBudgetArg is Claude Code's check of --task-budget.
+func taskBudgetArg(v string) error {
+	if n, err := strconv.Atoi(strings.TrimSpace(v)); err != nil || n <= 0 {
+		return errors.New("--task-budget must be a positive integer")
+	}
+	return nil
+}
+
 func budgetArg(v string) error {
 	if f, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err != nil || math.IsNaN(f) || f <= 0 {
 		return errors.New("--max-budget-usd must be a number greater than 0")
@@ -256,6 +264,13 @@ func rootOptions() []*cmdline.Option {
 		hidden("--prefill <text>"),
 		hidden("--prefill-b64 <b64>"),
 		hidden("--project-config-root <dir>"),
+		// Claude Code scans these in argv (2.1.339, answers captured).
+		{Flags: "--teammate-mode <mode>", Hidden: true, Choices: []string{"auto", "tmux", "iterm2", "in-process"}},
+		{Flags: "--task-budget <tokens>", Hidden: true, Check: taskBudgetArg},
+		hidden("--messaging-socket-path <path>"),
+		hidden("--tree-ready-file <path>"),
+		hidden("--agents-view-if-allowed"),
+		hidden("--handle-uri <uri>"),
 		hidden("--rc [name]"),
 		hidden("--ref <ref>"),
 		hidden("--remote [description|session_id|url]"),

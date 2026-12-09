@@ -77,8 +77,8 @@ type Options struct {
 	// EffortKey names the key that lowers the effort; the output-limit
 	// error's hint quotes it (HEAD-21).
 	EffortKey string
-	Header   Header
-	Clock    anim.TimeFormat
+	Header    Header
+	Clock     anim.TimeFormat
 	// Timestamps is showMessageTimestamps: a dim arrival time above
 	// each assistant message outside the detailed view.
 	Timestamps bool

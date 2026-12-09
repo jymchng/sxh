@@ -301,6 +301,49 @@ mirror).
   Code's is `<repo>_worktree-<name>`; the rule that derives the name is
   Claude Code's.
 
+### Headless, configuration and launch (wave 3C, 2026-12-09)
+
+- **Print mode output** carries the sxh version in `claude_code_version`
+  (and `sxh_version`), leaves `total_cost_usd` out for a model without a
+  price list, and has two flags of its own: `--include-sxh-events`
+  (sxh-daemon's events between Claude Code's messages) and
+  `--permission-prompts host`.
+- **An unknown model** is reported as `Model "X" isn't recognized ·
+  context window unknown · /model lists the models` (or `· did you mean
+  "Y"?`), where Claude Code assumes a window (`context assumed to be 1m
+  tokens`). Print mode prints `sxh doesn't recognize the model "X", so
+  its context window is unknown. …` on stderr. sxh does not guess a
+  window.
+- **`opusplan`** is provider-neutral: the plan model is the provider's
+  model with the alias `opus`, the execution model the one with the
+  alias `sonnet` (`models[].aliases`). A provider without both refuses
+  the name.
+- **Interrupted turns resume by themselves.** sxh-daemon continues a
+  turn that was running when it stopped, so
+  `CLAUDE_CODE_RESUME_INTERRUPTED_TURN`, its `_MAX_AGE_MS` and
+  `CLAUDE_CODE_RESUME_SHOWS_CUT_OFF_CALLS` have nothing to switch.
+- **`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`** strips the credentials from the
+  environment of shell commands, hooks and MCP servers. Claude Code also
+  forces the default permission mode and isolates the processes with
+  bubblewrap; sxh does neither.
+- **`CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY`** changes nothing: sxh runs
+  the tool calls of one response in order.
+- **`crossSessionInbound`**: `refuse` and `hold` are applied. Left
+  unset, sxh delivers every message (owner decision D13); Claude Code
+  compares the permission modes of the two sessions first. A held
+  message is queued without waking the model; there is no review dialog.
+- **`modelPricing`** (managed settings): an `overrides` row replaces the
+  provider's price of that model; `multiplier` scales the models without
+  a row; a `longPrompt` row prices the calls whose prompt is above its
+  `abovePromptTokens`.
+- **`policyHelper` / `policyHelpers`** are stored and not run: the
+  helper's exchange with Claude Code is not documented.
+- **Project settings of ancestor folders** are not read. Checked live
+  with Claude Code 2.1.339 (a repository with `.claude/settings.json` at
+  the root, started from a subfolder): it does not read them either.
+- **The hub's `/new` form** has two fields of sxh's own design, Title
+  and Run (background or foreground). Removing a session that has a git
+  worktree asks whether the worktree goes too.
 ## 9. Slash commands
 
 The audit of every command, Claude Code 2.1.337 against sxh, is

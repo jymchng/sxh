@@ -76,6 +76,18 @@ func bundledOff(s *settings.Snapshot) bool {
 	return false
 }
 
+// doctorOff reports DISABLE_DOCTOR_COMMAND (the session's settings env,
+// then the daemon's environment): Claude Code leaves /doctor out
+// ("Unknown command: /doctor", 2.1.339).
+func doctorOff(s *settings.Snapshot) bool {
+	if s != nil {
+		if v, ok := s.Map("env")["DISABLE_DOCTOR_COMMAND"]; ok && v != "" {
+			return truthy(v)
+		}
+	}
+	return truthy(os.Getenv("DISABLE_DOCTOR_COMMAND"))
+}
+
 func truthy(v string) bool {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "1", "true", "yes", "on":
@@ -111,8 +123,9 @@ func (m *Module) withBundled(ctx context.Context, sessionID string, snap *snapsh
 		}
 		cp.skills = append(cp.skills, s)
 	}
+	noDoctor := doctorOff(m.sessionSettings(ctx, sessionID))
 	for _, b := range bundledskills.All() {
-		if (off && !b.SurvivesKillSwitch) || taken[b.Name] {
+		if (off && !b.SurvivesKillSwitch) || taken[b.Name] || (noDoctor && b.Name == "doctor") {
 			continue
 		}
 		cp.skills = append(cp.skills, bundledSkill(b))

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/envx"
 	"io"
 	"os"
 	"os/signal"
@@ -510,8 +511,34 @@ func (r headlessRun) runStream(ctx context.Context, in io.Reader, first string, 
 	}
 	sc := bufio.NewScanner(in)
 	sc.Buffer(make([]byte, 0, 1<<20), 64<<20)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
+	// CLAUDE_CODE_EXIT_AFTER_STOP_DELAY (milliseconds): the run ends when
+	// no message follows a finished turn for that long (Claude Code's
+	// SDK mode).
+	idle, ran := exitAfterStopDelay(), first != ""
+	lines := make(chan string)
+	go func() {
+		defer close(lines)
+		for sc.Scan() {
+			lines <- sc.Text()
+		}
+	}()
+	for {
+		var wait <-chan time.Time
+		if idle > 0 && ran {
+			t := time.NewTimer(idle)
+			defer t.Stop()
+			wait = t.C
+		}
+		var line string
+		select {
+		case l, ok := <-lines:
+			if !ok {
+				return code
+			}
+			line = strings.TrimSpace(l)
+		case <-wait:
+			return code
+		}
 		if line == "" {
 			continue
 		}
@@ -541,8 +568,17 @@ func (r headlessRun) runStream(ctx context.Context, in io.Reader, first string, 
 		if code = r.run(ctx, text, sigs); code != exitOK {
 			return code
 		}
+		ran = true
 	}
-	return code
+}
+
+// exitAfterStopDelay reads CLAUDE_CODE_EXIT_AFTER_STOP_DELAY.
+func exitAfterStopDelay() time.Duration {
+	v, _ := envx.Lookup("CLAUDE_CODE_EXIT_AFTER_STOP_DELAY")
+	if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 {
+		return time.Duration(n) * time.Millisecond
+	}
+	return 0
 }
 
 // userText is the text of a stream-json user message: its content, a

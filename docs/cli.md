@@ -68,10 +68,10 @@ former `sxh config validate`).
 | `--ax-screen-reader` | flat, append-only output (sxh's `--linear`) |
 | `--bare`, `--safe-mode`, `--restricted` | Claude Code's three reduced modes (also `SXH_SIMPLE`/`CLAUDE_CODE_SIMPLE`, `SXH_SAFE_MODE`/`CLAUDE_CODE_SAFE_MODE`, `SXH_RESTRICTED`/`CLAUDE_CODE_RESTRICTED` set to a true value): see [Reduced modes](#reduced-modes) |
 | `--bg`, `--background` | start in the background: see [Background sessions](#background-sessions) |
-| `-c`, `--continue`, `-r`, `--resume [value]`, `--fork-session`, `--session-id <uuid>` | Claude Code's rules, including `--session-id` only with `--fork-session` when resuming |
+| `-c`, `--continue`, `-r`, `--resume [value]`, `--fork-session`, `--session-id <uuid>` | Claude Code's rules, including `--session-id` only with `--fork-session` when resuming; `--resume` also takes a transcript file (`<session id>.jsonl`) |
 | `-d`, `--debug [filter]`, `--debug-file <path>`, `--verbose` | debug log, categories as Claude Code's |
 | `--effort <level>` | `low`, `medium`, `high`, `xhigh`, `max` and levels the provider registers |
-| `--fallback-model <model>` | models tried in order when the main one is busy |
+| `--fallback-model <model>` | models tried in order when the main one is busy (comma-separated, at most three, as Claude Code) |
 | `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` | stream-json output, with Claude Code's preconditions |
 | `--input-format`, `--output-format` | `text`, `json`, `stream-json`: Claude Code's messages (`system`/`init`, `assistant`, `user`, `result`, …), see [Print mode output](#print-mode-output) |
 | `--include-sxh-events` | sxh only. `-p --output-format stream-json`: also print sxh-daemon's own events (`{"type":"sxh_event",…}`) between Claude Code's messages |
@@ -88,7 +88,10 @@ former `sxh config validate`).
 | `--setting-sources <sources>` | `user,project,local`; `Error processing --setting-sources: Invalid setting source: x. Valid options are: user, project, local` |
 | `--tools <tools...>` | session config `tools`: `""`/`none`, `default`, or tool names (`Bash,Read`; the former snake_case names are accepted too) |
 | `--tmux`, `--tmux=classic` | with `--worktree`: the session runs in a tmux session named `<repo folder>_<worktree branch>` (`/`, `.`, `#` become `_`), attached with `new-session -A`; inside tmux it is created detached and switched to. Without a worktree name one is made up (`swift-fox-1a2b`). `ExitWorktree` kills that tmux session on `remove` and leaves it on `keep`. `classic` does the same, sxh has no iTerm2 panes |
-| `-w`, `--worktree [name]` | a git worktree for the session |
+| `-w`, `--worktree [name]` | a git worktree for the session; `"#123"` or a pull request URL fetches that pull request from `origin` and starts the worktree `pr-123` at its head |
+| `--teammate-mode <mode>`, `--task-budget <tokens>`, `--messaging-socket-path <path>` | accepted with Claude Code's checks and without effect: sxh has no agent teams and no task budget, and sessions message through sxh-daemon |
+| `--agents-view-if-allowed` | starts in the agent view unless it is turned off (`disableAgentView`, `SXH_DISABLE_AGENT_VIEW`) |
+| `--handle-uri <uri>`, `--tree-ready-file <path>` | answered with an error: sxh has no deep links; `--tree-ready-file` needs `--project-config-root`, as in Claude Code |
 | `--enable-auto-mode` | accepted; auto mode is always available |
 | `--agents <json-or-file>` | session config `agents`: Claude Code's JSON object of agent definitions (a file path only with `-p`), over the file agents (feature `session_agents`) |
 | `--append-subagent-system-prompt[-file]` | session config `subagent_append_system_prompt`: appended to the system prompt of every subagent of the session |
@@ -212,6 +215,18 @@ option's name. `--allowedTools` and
 `disallowed_tools` key, which removes tools from the offer, is there for
 other clients.
 
+## Mistyped subcommands
+
+A first word one letter away from a subcommand is refused, as in Claude
+Code, instead of being sent as a prompt:
+
+```
+× unknown command "mcpp"
+  └ Did you mean sxh mcp?
+
+Run sxh --help to list commands, or sxh -p "mcpp" to send as a prompt.
+```
+
 ## Reduced modes
 
 The three modes are Claude Code 2.1.339's (captured live). The session
@@ -248,6 +263,14 @@ Slash commands and skills run in print mode as in Claude Code: `/cost`,
 skill by name; a skill with `context: fork` runs in the foreground and
 its messages carry the parent id `forked-command-<name>`. A command that
 needs the terminal answers `/<name> isn't available in this environment.`
+
+With `--prompt-suggestions`, stream-json and `--verbose`, a
+`{"type":"prompt_suggestion","suggestion":…}` message follows each
+successful result. With `--input-format stream-json`,
+`SXH_EXIT_AFTER_STOP_DELAY` (`CLAUDE_CODE_EXIT_AFTER_STOP_DELAY`,
+milliseconds) ends the run when no message follows a finished turn for
+that long. A model the provider's list does not name is reported on
+stderr before the run.
 
 Standard input is read up to 10 MiB (`Error: piped stdin input exceeds 10MB. Pass large content as a file path in your prompt instead.`);
 the budget of `--max-budget-usd` counts the cost of subagents.

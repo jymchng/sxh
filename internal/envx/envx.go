@@ -170,6 +170,8 @@ var Aliases = []Alias{
 	{"SXH_ANTHROPIC_DEFAULT_MODEL", "ANTHROPIC_DEFAULT_MODEL", Read, "model of sessions that name none, below the model setting"},
 	{"SXH_MAX_CONTEXT_TOKENS", "CLAUDE_CODE_MAX_CONTEXT_TOKENS", Read, "context window of the session model in tokens, over the catalog (for a model sxh does not know)"},
 	{"SXH_DISABLE_1M_CONTEXT", "CLAUDE_CODE_DISABLE_1M_CONTEXT", Read, "hold a context window above 200000 tokens to 200000"},
+	{"SXH_EXIT_AFTER_STOP_DELAY", "CLAUDE_CODE_EXIT_AFTER_STOP_DELAY", Read, "`-p --input-format stream-json`: milliseconds without a new message after a finished turn before the run ends"},
+	{"SXH_ALT_SCREEN_FULL_REPAINT", "CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT", Read, "TUI: draw the whole screen again after every key and every new output (for terminals that lose lines)"},
 	// Set for child processes.
 	{"SXH_PROJECT_DIR", "CLAUDE_PROJECT_DIR", Set, "workspace root, in hook, MCP server and monitor environments"},
 	{"SXH_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", Set, "plugin directory, in plugin hook and monitor environments and ${...} substitution"},

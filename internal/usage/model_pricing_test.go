@@ -30,7 +30,8 @@ func TestManagedModelPricing(t *testing.T) {
 	if p := applyModelPricing(list, store.Snapshot("", false), "m1"); p.Factor() != 1 {
 		t.Fatalf("the user's modelPricing was applied: %+v", p)
 	}
-	write(managed, `{"modelPricing": {"multiplier": 0.5, "overrides": {"m2": {"input": 3, "output": 6, "cacheRead": 0.3, "cacheWrite5m": 4, "cacheWrite1h": 7}}}}`)
+	write(managed, `{"modelPricing": {"multiplier": 0.5, "overrides": {"m2": {"input": 3, "output": 6, "cacheRead": 0.3, "cacheWrite5m": 4, "cacheWrite1h": 7,
+		"longPrompt": {"abovePromptTokens": 1000, "input": 30, "output": 60, "cacheRead": 3, "cacheWrite5m": 40, "cacheWrite1h": 70}}}}}`)
 	store = settings.NewStore(settings.Paths{User: user, Managed: managed}, nil, dir)
 	snap := store.Snapshot("", false)
 	if p := applyModelPricing(list, snap, "m1"); p.Factor() != 0.5 || p.CostMicroUSD(1000, 1000, 0, 0) != 15000 {
@@ -39,6 +40,9 @@ func TestManagedModelPricing(t *testing.T) {
 	p := applyModelPricing(nil, snap, "m2")
 	if p == nil || p.InputPerMTok != 3 || p.OutputPerMTok != 6 || p.CacheReadPerMTok != 0.3 || p.CacheWritePerMTok != 4 || p.CacheWrite1hPerMTok != 7 || p.Factor() != 1 {
 		t.Fatalf("override: %+v", p)
+	}
+	if got, long := p.CostMicroUSD(1000, 10, 0, 0), p.CostMicroUSD(1001, 10, 0, 0); got != 3060 || long != 30630 {
+		t.Fatalf("longPrompt: %d %d", got, long)
 	}
 	if applyModelPricing(nil, snap, "m3") != nil {
 		t.Fatal("a model without a price got one")

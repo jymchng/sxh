@@ -288,6 +288,9 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 			f.fallbackModels = append(f.fallbackModels, m)
 		}
 	}
+	if len(f.fallbackModels) > 3 {
+		f.fallbackModels = f.fallbackModels[:3] // Claude Code tries at most three
+	}
 	f.autocompact = p.String("autocompact")
 	f.thinking = p.String("thinking")
 	f.maxThinking = strings.TrimSpace(p.String("max-thinking-tokens"))

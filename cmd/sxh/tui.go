@@ -82,6 +82,7 @@ type options struct {
 	version     bool
 	// hub starts the terminal UI on the agent hub (`sxh agents`).
 	hub           bool
+	hubIfAllowed  bool // --agents-view-if-allowed: the hub unless the agent view is off
 	args          []string
 	settingsFlags // --profile, --settings, --setting-sources (profile.go)
 	launchFlags   // the rest of Claude Code's options (launchflags.go)
@@ -148,6 +149,22 @@ func optionsOf(p *cmdline.Parsed, out io.Writer) (*options, error) {
 	o.theme = p.String("theme")
 	o.linear = p.Has("linear") || p.Has("ax-screen-reader") || p.Has("screen-reader")
 	o.print = p.Has("print")
+	// Flags Claude Code reads from argv outside its option table
+	// (2.1.339, captured). --teammate-mode, --task-budget and
+	// --messaging-socket-path are accepted: sxh has no agent teams and
+	// no task budget, and its sessions message through sxh-daemon.
+	if p.Has("handle-uri") {
+		return nil, usagef("Deep link error: sxh has no deep links (%q)", p.String("handle-uri"))
+	}
+	if p.Has("tree-ready-file") && p.String("project-config-root") == "" {
+		return nil, usagef("Error: --tree-ready-file requires a --project-config-root outside the working directory")
+	}
+	if p.Has("agents-view-if-allowed") {
+		if o.print {
+			return nil, usagef("'sxh agents' requires an interactive terminal (output is piped or redirected) — use 'sxh agents --json' for a machine-readable list.")
+		}
+		o.hubIfAllowed = true
+	}
 	if !o.print && len(p.Args) > 0 {
 		// A first word one letter away from a subcommand is a typo, not
 		// a prompt (Claude Code 2.1.339, captured: `claude updat`).
@@ -341,7 +358,9 @@ func launch(o *options) int {
 		}
 	}
 
-	app.ApplyCommandSwitches(pv)
+	if o.hubIfAllowed && app.AgentViewOff(pv, os.Getenv) == "" {
+		o.hub = true
+	}
 	if why := app.AgentViewOff(pv, os.Getenv); why != "" && (o.background || o.hub) {
 		what := "--bg"
 		if o.hub {
