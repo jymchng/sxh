@@ -241,6 +241,7 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 	switch v.Effect {
 	case Allow:
 		s.callWentThrough(req.SessionID)
+		s.denials.allowed(req.SessionID, callFingerprint(req))
 		return true, v.Reason, nil
 	case Deny:
 		s.recordBlocked(ctx, req, q, v)

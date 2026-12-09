@@ -184,6 +184,7 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 			sessionID = sess.ID
 			q.WorkspaceRoot = sess.WorkspacePath
 			q.Cwd = sess.Config[ConfigShellCwd]
+			q.BypassStarted = sess.Config[ConfigBypassStarted] == "true"
 			q.Mode, _ = s.ModeOf(ctx, s.db.SQL(), sess)
 			if req.ForRemote {
 				q.Mode = s.remoteMode(ctx, sess, q.Mode)

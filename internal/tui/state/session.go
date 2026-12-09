@@ -243,6 +243,9 @@ func (s *Session) Cwd() string {
 
 func (s *Session) PermissionMode() string { return s.info.Config["permission_mode"] }
 
+// Config returns a session config value ("" when unset).
+func (s *Session) Config(key string) string { return s.info.Config[key] }
+
 // Conn returns the connection state.
 func (s *Session) Conn() Conn { return s.conn }
 

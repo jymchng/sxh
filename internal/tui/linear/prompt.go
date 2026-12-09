@@ -189,6 +189,11 @@ func (p *Printer) printPrompt(s *state.Session) {
 		opts = append(opts, "No")
 		p.menu(opts)
 		p.line("", fmt.Sprintf("Type 1-%d and Enter (y or n also work).", len(opts)))
+	case ask.in.Kind == itemPlan && strings.TrimSpace(ask.in.Plan) == "":
+		// Claude Code's prompt when no plan was written.
+		p.line("plan:", "Exit plan mode? sxh wants to exit plan mode")
+		p.menu([]string{"Yes, and switch to default (ask each time) for this session", "No"})
+		p.line("", "Type 1-2 and Enter.")
 	case ask.in.Kind == itemPlan:
 		p.line("plan:", "Ready to code? Here is the plan:")
 		for _, l := range strings.Split(strings.TrimRight(term.Sanitize(ask.in.Plan, term.Prose), "\n"), "\n") {
@@ -363,6 +368,17 @@ func (p *Printer) inputPlan(line string) *Reply {
 	ask := p.ask
 	if ask.feedback {
 		return &Reply{Kind: ReplyAnswer, ID: ask.in.ID, Answer: map[string]any{"approved": false, "feedback": line}}
+	}
+	if strings.TrimSpace(ask.in.Plan) == "" {
+		// "Exit plan mode?": 1 leaves plan mode, 2 stays.
+		switch strings.ToLower(line) {
+		case "1", "y", "yes":
+			return &Reply{Kind: ReplyAnswer, ID: ask.in.ID, Answer: map[string]any{"approved": true, "next_mode": "default"}}
+		case "2", "n", "no":
+			return &Reply{Kind: ReplyAnswer, ID: ask.in.ID, Answer: map[string]any{"approved": false}}
+		}
+		p.invalid(2)
+		return nil
 	}
 	switch line {
 	case "1":

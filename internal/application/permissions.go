@@ -254,6 +254,14 @@ func (s *Services) SetPermissionModeTx(ctx context.Context, tx *sqlite.Tx, sessi
 		sess.Config = map[string]string{}
 	}
 	sess.Config[ConfigPermissionMode] = mode
+	changed := map[string]any{ConfigPermissionMode: mode}
+	if parsed == permissions.ModeBypass && sess.Config[permissions.ConfigBypassStarted] != "true" {
+		// The session runs without prompts from here on: plan mode will
+		// not ask either (Claude Code: "Session was started with bypass
+		// permissions, so plan mode won't ask …").
+		sess.Config[permissions.ConfigBypassStarted] = "true"
+		changed[permissions.ConfigBypassStarted] = "true"
+	}
 	sess.Touch()
 	if err := s.repos.Sessions.UpdateTx(ctx, tx, sess); err != nil {
 		return err
@@ -264,7 +272,7 @@ func (s *Services) SetPermissionModeTx(ctx context.Context, tx *sqlite.Tx, sessi
 	_, err = s.repos.Events.AppendTx(ctx, tx, sessionID, events.NewEvent{
 		Type: event.SessionConfigChanged, Version: 1,
 		Payload: marshalPayload(map[string]any{
-			"session_id": sessionID, "changed": map[string]any{ConfigPermissionMode: mode}, "by": by,
+			"session_id": sessionID, "changed": changed, "by": by,
 		}),
 	})
 	return err

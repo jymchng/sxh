@@ -208,6 +208,9 @@ func (m *Module) SessionModel(ctx context.Context, cfg map[string]string) dto.Se
 	if raw != "" && raw != info.ID {
 		out.Configured = raw
 	}
+	if out.ContextWindow == 0 && m.cfg != nil {
+		out.AssumedContextWindow = m.cfg.History.EffectiveContextWindow()
+	}
 	return out
 }
 

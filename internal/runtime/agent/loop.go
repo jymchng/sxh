@@ -682,6 +682,7 @@ func (l *Loop) runTool(ctx context.Context, hooks *Hooks, info TurnInfo, use pro
 		r, execErr := l.executor.ExecuteCall(tools.WithHookDecision(ctx, call.HookDecision), tools.Call{
 			SessionID: info.SessionID, TurnID: info.TurnID, CallID: use.CallID,
 			RequestedBy: "agent", Name: use.Name, Input: call.Input,
+			MessageID: fmt.Sprintf("%s:%d", info.TurnID, info.Iteration),
 		})
 		res = r
 		if execErr != nil {

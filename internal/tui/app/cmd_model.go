@@ -68,6 +68,9 @@ type modelList struct {
 		// EffortEnv: CLAUDE_CODE_EFFORT_LEVEL when it sets the effort.
 		EffortEnv      string `json:"effort_env"`
 		EffortEnvLevel string `json:"effort_env_level"`
+		// AssumedContextWindow: the window sxh-daemon assumes for a
+		// model whose window it does not know.
+		AssumedContextWindow int64 `json:"assumed_context_window"`
 	} `json:"session"`
 }
 
@@ -1137,7 +1140,13 @@ func (m *Model) warnUnknownModel(l modelList, provider, model string) {
 	if !listed {
 		return
 	}
-	w := `Model "` + model + `" isn't recognized · context window unknown · /model lists the models`
+	// Claude Code 2.1.339: `⚠ Model "gpt-6-luna" isn't recognized ·
+	// context assumed to be 1m tokens · update Claude Code, or see the
+	// docs`. An older sxh-daemon does not say what it assumes.
+	w := `Model "` + model + `" isn't recognized · context window unknown · update sxh, or see the docs`
+	if l.Session != nil && l.Session.AssumedContextWindow > 0 {
+		w = `Model "` + model + `" isn't recognized · context assumed to be ` + ccTokens(l.Session.AssumedContextWindow) + ` tokens · update sxh, or see the docs`
+	}
 	for _, x := range m.o.Warnings {
 		if x == w {
 			return

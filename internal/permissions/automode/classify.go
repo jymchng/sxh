@@ -54,6 +54,11 @@ var severityRE = regexp.MustCompile(`(?i)<severity>\s*(\d{1,3})\s*</severity>`)
 const (
 	Stage1MaxTokens = 2112
 	Stage2MaxTokens = 10240
+	// Stage1DedicatedMaxTokens is stage 1's limit on a dedicated
+	// classifier model, which is asked with thinking turned off (Claude
+	// Code 2.1.337's request to its own classifier model: max_tokens 64,
+	// thinking {type: "disabled"}).
+	Stage1DedicatedMaxTokens = 64
 )
 
 // retryDelay separates the two attempts of a stage whose call failed.

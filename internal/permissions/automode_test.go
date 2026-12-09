@@ -445,24 +445,24 @@ func TestCriticalRemovalPromptAutoBlocks(t *testing.T) {
 func TestDenialLimitPromptRules(t *testing.T) {
 	var d denials
 	for i := 0; i < MaxConsecutiveDenials; i++ {
-		d.blocked("s")
+		d.blocked("s", "")
 	}
 	if !d.limitPrompt("s") || d.limitPrompt("s") {
 		t.Fatal("the first prompt of a run is timed, the second is not")
 	}
 	d.passed("s")
 	for i := 0; i < MaxConsecutiveDenials; i++ {
-		d.blocked("s")
+		d.blocked("s", "")
 	}
 	if !d.limitPrompt("s") {
 		t.Fatal("a new run of blocks has its timed prompt again")
 	}
-	for d.blocked("s").total < MaxTotalDenials {
+	for d.blocked("s", "").total < MaxTotalDenials {
 	}
 	if d.limitPrompt("s") {
 		t.Fatal("the prompt of the session total is not timed")
 	}
-	if c := d.blocked("s"); c.total != 1 || c.consecutive != 1 || c.overLimit() {
+	if c := d.blocked("s", ""); c.total != 1 || c.consecutive != 1 || c.overLimit() {
 		t.Fatalf("counts after the session total prompt: %+v", c)
 	}
 }
@@ -490,5 +490,51 @@ func TestAskRuleReason(t *testing.T) {
 		if v.Effect != Ask || v.Reason != c.want {
 			t.Errorf("%s/%s: %s %q, want ask %q", c.scope, c.mode, v.Effect, v.Reason, c.want)
 		}
+	}
+}
+
+// Claude Code's provisional blocks (lastRewriteMessageId,
+// lastRewriteFingerprint, rewriteDenials): a classifier without a verdict
+// counts once per model response, and the count is taken back when the
+// call it was made for is blocked with a verdict, or allowed.
+func TestDenialsWithoutVerdictAreProvisional(t *testing.T) {
+	var d denials
+	// Three calls of one response count once; the next response counts.
+	for _, fp := range []string{"a", "b", "c"} {
+		d.noVerdict("s", "m1", fp)
+	}
+	if c := d.by["s"]; c.consecutive != 1 || c.total != 0 || c.rewriteDenials != 1 || c.lastRewriteFingerprint != "a" {
+		t.Fatalf("one response: %+v", c)
+	}
+	if c := d.noVerdict("s", "m2", "a"); c.consecutive != 2 || c.rewriteDenials != 2 {
+		t.Fatalf("two responses: %+v", c)
+	}
+	// Another call's block leaves them; the same call's verdict replaces
+	// them.
+	if c := d.blocked("s", "other"); c.consecutive != 3 || c.total != 1 || c.rewriteDenials != 2 {
+		t.Fatalf("another call blocked: %+v", c)
+	}
+	if c := d.blocked("s", "a"); c.consecutive != 2 || c.total != 2 || c.rewriteDenials != 0 || c.lastRewriteFingerprint != "" {
+		t.Fatalf("the call blocked with a verdict: %+v", c)
+	}
+	// Allowed by a rule: the provisional blocks go, the real ones stay.
+	d.noVerdict("s", "m3", "z")
+	d.allowed("s", "y")
+	if c := d.by["s"]; c.consecutive != 3 {
+		t.Fatalf("another call allowed: %+v", c)
+	}
+	d.allowed("s", "z")
+	if c := d.by["s"]; c.consecutive != 2 || c.rewriteDenials != 0 {
+		t.Fatalf("the call allowed: %+v", c)
+	}
+	// A response that is not known always counts; a pass clears all.
+	d.noVerdict("s", "", "q")
+	d.noVerdict("s", "", "q")
+	if c := d.by["s"]; c.consecutive != 4 {
+		t.Fatalf("unknown responses: %+v", c)
+	}
+	d.passed("s")
+	if c := d.by["s"]; c.consecutive != 0 || c.rewriteDenials != 0 || c.lastRewriteFingerprint != "" || c.total != 2 {
+		t.Fatalf("after a pass: %+v", c)
 	}
 }

@@ -49,6 +49,10 @@ type CheckRequest struct {
 	// touches (nil for tools without one).
 	WorkingDirs []string
 	Path        *PathInfo
+	// MessageID identifies the model response the call came in ("" when
+	// unknown); auto mode counts a classifier without a verdict once per
+	// response.
+	MessageID string
 	// About is what the prompt says about the tool (nil for most tools).
 	About *About
 	// ForRemote marks a permission prompt of a remote agent relayed to
@@ -95,6 +99,9 @@ type Call struct {
 	RequestedBy string
 	Name        string
 	Input       json.RawMessage
+	// MessageID identifies the model response the call came in ("" when
+	// unknown): calls of one response share it.
+	MessageID string
 }
 
 // Executor runs tools under timeout, gating and audit discipline.
@@ -225,11 +232,12 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 
 	// A Previewer's value reaches clients before the permission prompt
-	// (tool.preview) and stays with a denied call's result. A file
-	// outside the working directories is not read before the gate has
-	// decided on it.
+	// (tool.preview) and stays with a denied call's result. It is
+	// computed for a file outside the working directories too, as Claude
+	// Code shows the diff in that prompt: the preview goes to the
+	// approver, and to the model only what a denied call's result says.
 	var preview map[string]any
-	if p, ok := tool.(Previewer); ok && (scope.Path == nil || !scope.Path.Outside) {
+	if p, ok := tool.(Previewer); ok {
 		if preview = p.Preview(ctx, c.Input); preview != nil && e.Emit != nil && c.SessionID != "" {
 			e.Emit(c.SessionID, PreviewEvent, map[string]any{
 				"turn_id": c.TurnID, "call_id": c.CallID, "tool": name, "preview": preview,
@@ -247,7 +255,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		approved, reason, err := e.gate.Check(cctx, CheckRequest{
 			SessionID: c.SessionID, TurnID: c.TurnID, Tool: name,
 			Operation: "execute", Resource: resource, RequestedBy: c.RequestedBy,
-			CallID: c.CallID, Input: c.Input, Summary: Summarize(tool, c.Input), About: AboutOf(tool), Effects: effects,
+			CallID: c.CallID, MessageID: c.MessageID, Input: c.Input, Summary: Summarize(tool, c.Input), About: AboutOf(tool), Effects: effects,
 			WorkingDirs: scope.WorkingDirs, Path: scope.Path,
 		})
 		if err != nil {
@@ -304,7 +312,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 				ok, reason, err := ag.CheckAmended(ctx, CheckRequest{
 					SessionID: c.SessionID, TurnID: c.TurnID, Tool: name,
 					Operation: "execute", Resource: resource, RequestedBy: c.RequestedBy,
-					CallID: c.CallID, Input: c.Input, Summary: Summarize(tool, c.Input), About: AboutOf(tool), Effects: effects,
+					CallID: c.CallID, MessageID: c.MessageID, Input: c.Input, Summary: Summarize(tool, c.Input), About: AboutOf(tool), Effects: effects,
 					WorkingDirs: scope.WorkingDirs, Path: scope.Path,
 				})
 				if err != nil {

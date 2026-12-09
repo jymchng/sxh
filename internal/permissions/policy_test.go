@@ -667,3 +667,31 @@ func TestRuleLabelNamesEffects(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code: "Session was started with bypass permissions, so plan
+// mode won't ask before most edits or commands." In such a session plan
+// mode allows what it would ask about; what it denies stays denied and
+// an ask rule still asks.
+func TestPlanModeAfterBypassDoesNotAsk(t *testing.T) {
+	rs := shipped()
+	query := func(cmd string, started bool) Query {
+		x := q(ModePlan, "Bash", shellFx, cmd)
+		x.BypassStarted = started
+		return x
+	}
+	if v := Evaluate(query("ls -la | head -5", false), rs); v.Effect != Ask {
+		t.Fatalf("plan mode without bypass: %+v", v)
+	}
+	if v := Evaluate(query("ls -la | head -5", true), rs); v.Effect != Allow || v.Source != SourceMode {
+		t.Fatalf("plan mode after bypass: %+v", v)
+	}
+	w := q(ModePlan, "Write", writeFx, "a.txt")
+	w.BypassStarted = true
+	if v := Evaluate(w, rs); v.Effect != Deny {
+		t.Fatalf("a write in plan mode: %+v", v)
+	}
+	rs.Settings = []PolicyRule{{ID: "a", Source: SourceSettings, ToolPattern: "Bash", ResourcePattern: "ls *", Effect: Ask, Text: "Bash(ls *)", Scope: "user"}}
+	if v := Evaluate(query("ls -la", true), rs); v.Effect != Ask {
+		t.Fatalf("an ask rule: %+v", v)
+	}
+}

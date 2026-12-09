@@ -1053,3 +1053,39 @@ func TestPermissionAnswersAsClaudeCode(t *testing.T) {
 		t.Fatalf("shift+tab = %#v", d)
 	}
 }
+
+// Claude Code 2.1.339 with no plan written: "Exit plan mode?" / "Claude
+// wants to exit plan mode" / "1. Yes, and switch to default (ask each
+// time) for this session" / "2. No", "Enter to confirm · Esc to cancel".
+func TestPlanPaneWithoutPlanAsksToExitPlanMode(t *testing.T) {
+	s := interactionSession(t, state.KindPlan, map[string]any{"plan": ""}, "approver")
+	e := env(s)
+	p := NewPlan(e, state.InteractionByID(s, "int-1"), PlanOptions{CanAnswer: true})
+	want := strings.Join([]string{
+		strings.Repeat("─", 80),
+		" Exit plan mode?",
+		"",
+		" sxh wants to exit plan mode",
+		"",
+		" ❯ 1. Yes, and switch to default (ask each time) for this session",
+		"   2. No",
+		"",
+		" Enter to confirm · Esc to cancel",
+	}, "\n")
+	if got := plain(p.View(e, 80, 60)); got != want {
+		t.Fatalf("pane:\n%s\n--- want\n%s", got, want)
+	}
+	if a, ok := act(t, e, p, key("enter")).(PlanAnswerIntent); !ok || !a.Approved || a.NextMode != "default" {
+		t.Fatalf("yes = %#v", a)
+	}
+	for _, k := range []string{"2", "esc"} {
+		p = NewPlan(e, state.InteractionByID(s, "int-1"), PlanOptions{CanAnswer: true})
+		if c, ok := act(t, e, p, key(k)).(InteractionCancelIntent); !ok || c.Kind != state.KindPlan {
+			t.Fatalf("%s = %#v", k, c)
+		}
+	}
+	p = NewPlan(e, state.InteractionByID(s, "int-1"), PlanOptions{CanAnswer: true})
+	if m := act(t, e, p, key("shift+tab")); m != nil {
+		t.Fatalf("shift+tab answered: %#v", m)
+	}
+}

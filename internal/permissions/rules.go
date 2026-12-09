@@ -253,6 +253,9 @@ type Query struct {
 	// not derived from Tool ("demo — Echo Text" for an MCP tool with a
 	// title).
 	ToolLabel string
+	// BypassStarted: the session started in bypassPermissions, or has
+	// been in it: plan mode does not ask either, as in Claude Code.
+	BypassStarted bool
 	// NoLocalRules: the project's local settings file is not loaded for
 	// the session: no answer that saves a rule there is offered.
 	NoLocalRules bool
@@ -693,6 +696,13 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	switch q.Mode {
 	case ModeBypass:
 		return finish(Allow, SourceMode, "", bypassReason)
+	case ModePlan:
+		// Claude Code: "Session was started with bypass permissions, so
+		// plan mode won't ask before most edits or commands." What plan
+		// mode denies stays denied; an ask rule asked above.
+		if q.BypassStarted {
+			return finish(Allow, SourceMode, "", planBypassReason)
+		}
 	case ModeAcceptEdits, ModeAuto:
 		// Edits inside the working directories only, as in Claude Code.
 		// Auto mode has the same fast path (Claude Code runs what
@@ -813,6 +823,12 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	}
 	return decide(def, SourceDefault, nil, "default policy")
 }
+
+// ConfigBypassStarted is the session config key ("true") of a session
+// that started in bypassPermissions or has been in it.
+const ConfigBypassStarted = "permission_bypass_started"
+
+const planBypassReason = "plan mode in a session started with bypass permissions"
 
 // GrantOption is one way an approver may answer a request, offered by the
 // daemon with the request (clients never invent rule patterns). The

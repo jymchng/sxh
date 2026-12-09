@@ -163,6 +163,9 @@ type SessionModel struct {
 	// known.
 	ContextWindow int `json:"context_window,omitempty"`
 	MaxOutput     int `json:"max_output,omitempty"`
+	// AssumedContextWindow is the context window the daemon assumes for
+	// a model whose window it does not know (history.default_context_window).
+	AssumedContextWindow int64 `json:"assumed_context_window,omitempty"`
 	// Priced is true when the selected model has a price list.
 	Priced bool `json:"priced"`
 }
