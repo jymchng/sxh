@@ -48,10 +48,10 @@ func scriptMCPAuth(l *daemonlink.FakeLink) {
 }
 
 // TestMCPAuthenticateFromDetail (EXT-09): a remote server that needs a
-// sign-in shows "needs authentication" and an Authenticate action, which
-// opens the browser at the page mcp.authenticate returns; local servers
-// are grouped first as "Local MCPs"; /mcp auth <name> <url> finishes a
-// sign-in with a pasted redirect URL; an authenticated server offers
+// sign-in shows "needs sign-in" and an Authenticate action, which opens
+// the browser at the page mcp.authenticate returns and Claude Code's
+// "Authenticate with <name>" view; a pasted redirect URL finishes the
+// sign-in (mcp.complete_auth); an authenticated server offers
 // Re-authenticate and Clear authentication.
 func TestMCPAuthenticateFromDetail(t *testing.T) {
 	var opened []string
@@ -62,28 +62,31 @@ func TestMCPAuthenticateFromDetail(t *testing.T) {
 	f := newTUI4Fixture(t, scriptMCPAuth, "mcp")
 	f.send(tea.WindowSizeMsg{Width: 110, Height: 50})
 	f.command("/mcp")
-	f.mustContain("Local MCPs (/home/dev/.config/sxh/mcp-local.json)", "✔ mine", "User MCPs (config:mcp.servers)", "⚠ remote", "needs authentication")
+	f.mustContain("Local MCPs (/home/dev/.config/sxh/mcp-local.json [project: /home/dev/src/calc])", "✔ mine", "User MCPs (config:mcp.servers)", "⚠ remote", "needs sign-in")
 	if s := f.screen(); strings.Index(s, "Local MCPs") > strings.Index(s, "User MCPs") {
-		t.Fatalf("local servers must come first:\n%s", s)
+		t.Fatalf("local servers come before user ones:\n%s", s)
 	}
 	f.key("down")
 	f.key("enter") // remote
-	f.mustContain("Auth", "needs authentication", "1. Authenticate", "2. Restart (reconnect now)")
-	if strings.Contains(f.screen(), "Error: the server needs authentication") {
-		t.Fatalf("the 401 is shown as the status, not as an error:\n%s", f.screen())
+	f.mustContain("⚠ needs sign-in", "Issue:", "the server needs authentication (HTTP 401)", "❯ Authenticate", "Disable in this project")
+	if strings.Contains(f.screen(), "Reconnect") {
+		t.Fatalf("reconnect offered while a sign-in is needed:\n%s", f.screen())
 	}
-	f.key("1")
+	f.key("enter")
 	var p struct{ Name string }
 	lastParams(t, f.link, "mcp.authenticate", &p)
 	if p.Name != "remote" || len(opened) != 1 || opened[0] != authURL {
 		t.Fatalf("authenticate params %+v, opened %v", p, opened)
 	}
-	f.mustContain("Opening your browser to sign in to remote…")
-	f.key("esc")
-
-	// A pasted redirect URL finishes the sign-in.
-	f.key("esc")
-	f.command("/mcp auth remote http://localhost:4567/callback?code=abc&state=s")
+	f.mustContain("Authenticate with remote", "Waiting for you to sign in with your browser…",
+		"Browser didn't open? Use the URL below to sign in", authURL,
+		"If the redirect page shows a connection error, paste the URL from your browser's address bar")
+	// Not this sign-in's redirect URL.
+	f.paste("http://elsewhere/cb?code=x")
+	f.key("enter")
+	f.mustContain("That isn't this sign-in's redirect URL — paste the address from the browser page this sign-in opened.")
+	f.paste("http://localhost:4567/callback?code=abc&state=s")
+	f.key("enter")
 	var cp struct {
 		Name        string
 		CallbackURL string `json:"callback_url"`
@@ -92,24 +95,14 @@ func TestMCPAuthenticateFromDetail(t *testing.T) {
 	if cp.Name != "remote" || !strings.Contains(cp.CallbackURL, "code=abc") {
 		t.Fatalf("complete_auth params %+v", cp)
 	}
-	f.mustContain("Authentication successful. MCP server remote: connected · 1 tool")
-
-	f.command("/mcp")
+	if f.topID() != "mcp" {
+		t.Fatalf("top %q", f.topID())
+	}
+	f.mustContain("✔ connected", "Auth:", "◉ authenticated", "❯ View tools", "Re-authenticate", "Clear authentication", "Reconnect")
 	f.key("down")
-	f.key("enter")
-	f.mustContain("authenticated", "1. Re-authenticate", "2. Clear authentication", "3. Restart (reconnect now)")
-	f.key("2")
+	f.key("down")
+	f.key("enter") // Clear authentication
 	if len(f.link.CallsTo("mcp.clear_auth")) != 1 {
 		t.Fatal("Clear authentication did not call mcp.clear_auth")
-	}
-	f.mustContain("Authentication cleared")
-
-	// /mcp auth <name> outside the dialog shows the URL.
-	f.key("esc")
-	f.key("esc")
-	f.command("/mcp auth remote")
-	f.mustContain("Authenticating with remote… Opening your browser.")
-	if len(opened) != 2 {
-		t.Fatalf("opened %v", opened)
 	}
 }

@@ -1,23 +1,14 @@
 package dialogs
 
 import (
+	"fmt"
 	"strings"
 	"time"
-
-	tea "charm.land/bubbletea/v2"
-
-	"github.com/sxh-io/sxh/internal/tui/keymap"
-	"github.com/sxh-io/sxh/internal/tui/state"
-	"github.com/sxh-io/sxh/internal/tui/term"
-	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// The /peers (/list-agents) pane (MSG-10, CMD-24; BE-E2 messaging.md
-// session.peers): the sessions this session can message, with the
-// handle to use. Enter puts `/msg <handle> ` in the composer.
-
-// PeersID is the pane id.
-const PeersID = "peers"
+// The /list-agents (/peers) listing (MSG-10, CMD-24; BE-E2 messaging.md
+// session.peers): the sessions this session can message, as Claude Code
+// 2.1.337 prints it.
 
 // Peer is one session.peers entry.
 type Peer struct {
@@ -31,6 +22,8 @@ type Peer struct {
 	Status         string    `json:"status"`
 	QueuedMessages int       `json:"queued_messages"`
 	LastActivityAt time.Time `json:"last_activity_at"`
+	CreatedAt      time.Time `json:"created_at"`
+	SubagentType   string    `json:"subagent_type"`
 }
 
 // Handle is how /msg addresses the peer: its daemon handle, else its
@@ -61,143 +54,100 @@ type PeersResult struct {
 // PrefillIntent puts text in the composer.
 type PrefillIntent struct{ Text string }
 
-// Peers is the /peers pane.
-type Peers struct {
-	res  *PeersResult
-	err  string
-	sel  int
-	gate bool
+// token is the name other sessions use for the peer (Claude Code's
+// `name [ref]`).
+func (p Peer) token() string {
+	n := p.Addr
+	if n == "" {
+		n = p.Name
+	}
+	if n == "" {
+		n = p.SessionID
+	}
+	if p.Ref != "" {
+		n += " [" + p.Ref + "]"
+	}
+	return n
 }
 
-// NewPeers builds the pane (gate: sxh-daemon serves session.peers).
-func NewPeers(gate bool) *Peers { return &Peers{gate: gate} }
-
-// Set stores the result.
-func (d *Peers) Set(r *PeersResult, err string) { d.res, d.err = r, err }
-
-func (d *Peers) ID() string                                             { return PeersID }
-func (d *Peers) Placement() Placement                                   { return Pane }
-func (d *Peers) Modal() bool                                            { return true }
-func (d *Peers) Contexts() []keymap.Context                             { return []keymap.Context{keymap.Select} }
-func (d *Peers) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) { return true, nil }
-func (d *Peers) Sync(env Env, ch state.Change) tea.Cmd                  { return nil }
-func (d *Peers) Height(env Env, w int) int                              { return len(d.View(env, w, 1<<20)) }
-
-type peerGroup struct {
-	title string
-	rows  []Peer
+// startedAgo is Claude Code's "started 5m ago" with the largest unit only.
+func startedAgo(now, t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return "started " + mostSignificant(max(now.Sub(t), 0)) + " ago"
 }
 
-func (d *Peers) groups() []peerGroup {
-	if d.res == nil {
-		return nil
-	}
-	var gs []peerGroup
-	if d.res.Parent != nil {
-		gs = append(gs, peerGroup{"Parent", []Peer{*d.res.Parent}})
-	}
-	if len(d.res.Children) > 0 {
-		gs = append(gs, peerGroup{"Subagents", d.res.Children})
-	}
-	seen := map[string]bool{}
-	if d.res.Self != nil {
-		seen[d.res.Self.SessionID] = true
-	}
-	for _, g := range gs {
-		for _, p := range g.rows {
-			seen[p.SessionID] = true
+// ListAgentsText is Claude Code 2.1.337's /list-agents output for a
+// session.peers result (r nil: the list could not be read; listErr then
+// explains). Subagents are the session's children; every other session
+// (parent, tree, the rest of the daemon) is under "Other sxh sessions".
+func ListAgentsText(r *PeersResult, now time.Time) string {
+	const sep = "  \u00b7  "
+	var sections []string
+	var self string
+	if r == nil {
+		sections = append(sections, "(the session list on this machine could not be read just now \u2014 other local sessions may be missing from this listing; try /list-agents again shortly)")
+	} else {
+		if r.Self != nil {
+			self = "This session: " + r.Self.token() + " (the name other sessions use to message it)"
 		}
-	}
-	var tree []Peer
-	for _, p := range d.res.Tree {
-		if !seen[p.SessionID] {
-			seen[p.SessionID] = true
-			tree = append(tree, p)
-		}
-	}
-	if len(tree) > 0 {
-		gs = append(gs, peerGroup{"Same tree", tree})
-	}
-	var other []Peer
-	for _, p := range d.res.Peers {
-		if !seen[p.SessionID] {
-			seen[p.SessionID] = true
-			other = append(other, p)
-		}
-	}
-	if len(other) > 0 {
-		gs = append(gs, peerGroup{"Other sessions", other})
-	}
-	return gs
-}
-
-func (d *Peers) flat() []Peer {
-	var out []Peer
-	for _, g := range d.groups() {
-		out = append(out, g.rows...)
-	}
-	return out
-}
-
-// HandleAction implements Dialog.
-func (d *Peers) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd) {
-	rows := d.flat()
-	switch a {
-	case keymap.SelectPrev:
-		d.sel = max(d.sel-1, 0)
-	case keymap.SelectNext:
-		d.sel = min(d.sel+1, max(len(rows)-1, 0))
-	case keymap.SelectAccept:
-		if d.sel < len(rows) {
-			return true, tea.Batch(Close(PeersID, ""), emitMsg(PrefillIntent{Text: "/msg " + rows[d.sel].Handle() + " "}))
-		}
-	case keymap.SelectCancel, keymap.AppEscape:
-		return true, Close(PeersID, "")
-	}
-	return true, nil
-}
-
-// View implements Dialog.
-func (d *Peers) View(env Env, w, h int) []string {
-	th, g := env.Theme, env.Glyphs
-	body := []string{"  " + th.Render(theme.TextStrong, "Sessions you can message")}
-	switch {
-	case !d.gate:
-		body = append(body, "  "+th.Render(theme.Subtle, "needs daemon messaging (session.peers)"))
-	case d.err != "":
-		body = append(body, "  "+th.Render(theme.Error, "could not load: "+term.Sanitize(d.err, term.Inline)))
-	case d.res == nil:
-		body = append(body, "  "+th.Render(theme.Subtle, "loading"+g.Ellipsis))
-	case len(d.flat()) == 0:
-		body = append(body, "  "+th.Render(theme.Subtle, "No other sessions in this tree · allow more with session config message_peers"))
-	}
-	i := 0
-	for _, grp := range d.groups() {
-		body = append(body, "", "  "+th.Render(theme.Subtle, grp.title))
-		for _, p := range grp.rows {
-			marker := "  "
-			if i == d.sel {
-				marker = th.Render(theme.Suggestion, g.Prompt) + " "
+		var subs []string
+		for _, c := range r.Children {
+			typ := c.SubagentType
+			if typ == "" {
+				typ = "general-purpose"
 			}
-			meta := []string{orBlank(p.Relation, "other"), orBlank(strings.ToLower(p.Status), "idle")}
-			if p.QueuedMessages > 0 {
-				meta = append(meta, itoa(p.QueuedMessages)+" queued")
+			row := "  [" + c.Status + "]" + sep + c.token() + sep + typ
+			if a := startedAgo(now, c.CreatedAt); a != "" {
+				row += sep + a
 			}
-			right := strings.Join(meta, " · ")
-			avail := max(w-6-term.Width(right)-3, 8)
-			label := "@" + p.Handle()
-			if p.Ref != "" && p.Addr != "" {
-				label = "@" + p.Addr + " [" + p.Ref + "]"
+			subs = append(subs, row)
+		}
+		if len(subs) > 0 {
+			sections = append(sections, fmt.Sprintf("Subagents (%d):\n%s", len(subs), strings.Join(subs, "\n")))
+		}
+		var others []string
+		seen := map[string]bool{}
+		for _, c := range r.Children {
+			seen[c.SessionID] = true
+		}
+		var all []Peer
+		if r.Parent != nil {
+			all = append(all, *r.Parent)
+		}
+		all = append(append(all, r.Tree...), r.Peers...)
+		for _, p := range all {
+			if seen[p.SessionID] || (r.Self != nil && p.SessionID == r.Self.SessionID) {
+				continue
 			}
-			name := term.PadRight(term.TruncateWith(term.Sanitize(label, term.Inline), avail, g.Ellipsis), avail)
-			body = append(body, "  "+marker+name+"   "+th.Render(theme.Subtle, right))
-			i++
+			seen[p.SessionID] = true
+			status := p.Status
+			if status == "" {
+				status = "unknown"
+			}
+			cwd := p.Workspace
+			if cwd == "" {
+				cwd = "(unknown directory)"
+			}
+			row := "  [" + status + "]" + sep + p.token() + sep + cwd
+			if a := startedAgo(now, p.CreatedAt); a != "" {
+				row += sep + a
+			}
+			others = append(others, row)
+		}
+		if len(others) > 0 {
+			sections = append(sections, fmt.Sprintf("Other sxh sessions (%d):\n%s", len(others), strings.Join(others, "\n")))
 		}
 	}
-	hint := "Esc to close"
-	if i > 0 {
-		hint = "↑/↓ to navigate · Enter to write a message · Esc to close"
+	if len(sections) == 0 {
+		if self != "" {
+			return self + "\n\nNo subagents, teammates or other sxh sessions \u2014 no other session is running on this machine right now; peer messaging itself is available."
+		}
+		return "No subagents, teammates or other sxh sessions."
 	}
-	f := Frame{RuleTok: theme.RuleDashed, Margin: 2, Hint: term.TruncateWith(hint, w-2, g.Ellipsis)}
-	return f.Render(env, body, w, h)
+	if self != "" {
+		return self + "\n\n" + strings.Join(sections, "\n\n")
+	}
+	return strings.Join(sections, "\n\n")
 }

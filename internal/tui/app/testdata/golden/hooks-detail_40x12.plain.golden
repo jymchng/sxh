@@ -1,12 +1,12 @@
 ────────────────────────────────────────
-  PreToolUse hook
-  Scope:   User
-  Source:  config:hooks
-  Matcher: Bash
-  Type:    command
-  Timeout: 5s
+  Command hook
+  PreToolUse · Bash
+  Source: User settings (config:hooks)
 
   Command
-  ↓ 7 more
+  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+   ~/.config/sxh/hooks/check.sh
+  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+  ↓ 4 more
 
-  Enter select · Esc back
+  Esc to go back

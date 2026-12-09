@@ -469,23 +469,7 @@ func TestTUI5GoldenChildApproval(t *testing.T) {
 	})
 }
 
-func TestTUI5GoldenAgentsPane(t *testing.T) {
-	tui5Golden(t, "agents", func(f *fixture) {
-		subagents(f)
-		f.route(agentsRouter())
-		f.typeText("/agents")
-		f.key("enter")
-	})
-}
-
-func TestTUI5GoldenLoopAndGoal(t *testing.T) {
-	tui5Golden(t, "loop", func(f *fixture) {
-		f.emit(f.ev("schedule.created", map[string]any{"schedule_id": "sch_1", "schedule": map[string]any{
-			"id": "sch_1", "prompt": "check the CI status and summarise failures", "interval_ms": 300000, "enabled": true, "run_count": 3,
-			"next_run_at": fixedNow.Add(4 * time.Minute)}}))
-		f.typeText("/loop")
-		f.key("enter")
-	})
+func TestTUI5GoldenGoal(t *testing.T) {
 	tui5Golden(t, "goal", func(f *fixture) {
 		// Daemon order: goal.set, the turn and its usage, the evaluator
 		// verdict with its own usage, goal.achieved. Tokens = 800+150
@@ -688,11 +672,12 @@ func TestTUI5TasksLogsGateClosed(t *testing.T) {
 
 func TestTUI5CommandsClosedGates(t *testing.T) {
 	f := tui5Fixture(t, "none")
-	// The slash menu lists each command dimmed with its reason; a typed
-	// command line toasts the reason and calls nothing.
-	for _, c := range []string{"/tasks", "/agents", "/loop", "/goal", "/peers", "/msg", "/stop-agents", "/subtask"} {
+	// The slash menu leaves the commands out (Claude Code does not list
+	// the commands it turned off); a typed command line says why it
+	// cannot run and calls nothing.
+	for _, c := range []string{"/tasks", "/goal", "/peers", "/msg", "/stop-agents", "/subtask"} {
 		f.typeText(c)
-		f.has("needs")
+		f.lacks("needs")
 		f.m.comp.SetValue("")
 		f.typeText(c + " x y")
 		f.key("enter")
@@ -1178,58 +1163,12 @@ func TestTUI5ChildApprovalUsesTUI3Pane(t *testing.T) {
 	}
 }
 
-func TestTUI5AgentsPane(t *testing.T) {
-	f := tui5Fixture(t)
-	f.route(agentsRouter())
-	f.link.AttachFn = func(id string, role daemonlink.Role) (state.Snapshot, error) { return childSnapshot(id), nil }
-	subagents(f)
-	f.typeText("/agents")
-	f.key("enter")
-	f.has("In this session", "Inspect long file boundaries", "needs approval", "Definitions", "reviewer", "missing description")
-	f.key("enter")
-	if f.m.s.ID() != "ses-c1" {
-		t.Fatalf("enter did not open the child: %s", f.m.s.ID())
-	}
-}
-
-func TestTUI5LoopGoalCommands(t *testing.T) {
+func TestTUI5GoalCommands(t *testing.T) {
 	f := tui5Fixture(t)
 	f.route(router{
-		"schedule.create": func(p map[string]any) (any, error) {
-			if ms, _ := p["interval_ms"].(int64); ms < 10000 {
-				return nil, &daemonlink.RPCError{Method: "schedule.create", Code: -32602, Message: "interval_ms must be at least 10000"}
-			}
-			return map[string]any{"id": "sch_1", "prompt": "check CI", "interval_ms": 300000, "enabled": true, "run_count": 1, "next_run_at": fixedNow.Add(5 * time.Minute)}, nil
-		},
-		"schedule.update":    okv(map[string]any{"id": "sch_1"}),
-		"schedule.delete":    okv(map[string]any{"deleted": true}),
 		"session.goal.set":   okv(map[string]any{"condition": "tests pass"}),
 		"session.goal.clear": okv(map[string]any{"cleared": true}),
 	})
-	f.typeText("/loop 5m check CI")
-	f.key("enter")
-	p := f.lastCall("schedule.create")
-	if p["interval_ms"] != int64(300000) || p["run_now"] != true || p["prompt"] != "check CI" {
-		t.Fatalf("schedule.create %+v", p)
-	}
-	f.has("Scheduled sch_1")
-	f.emit(f.ev("schedule.created", map[string]any{"schedule_id": "sch_1", "schedule": map[string]any{"id": "sch_1", "prompt": "check CI", "interval_ms": 300000, "enabled": true}}))
-	f.typeText("/loop")
-	f.key("enter")
-	f.has("Loops", "check CI", "every 5m")
-	f.key("space")
-	if p := f.lastCall("schedule.update"); p["enabled"] != false {
-		t.Fatalf("pause %+v", p)
-	}
-	f.key("x")
-	if p := f.lastCall("schedule.delete"); p["schedule_id"] != "sch_1" {
-		t.Fatalf("delete %+v", p)
-	}
-	f.key("esc")
-	f.typeText("/loop 5s too fast")
-	f.key("enter")
-	f.has("/loop failed: interval_ms must be at least 10000")
-
 	f.typeText("/goal tests pass")
 	f.key("enter")
 	if p := f.lastCall("session.goal.set"); p["condition"] != "tests pass" {
@@ -1241,23 +1180,6 @@ func TestTUI5LoopGoalCommands(t *testing.T) {
 	f.typeText("/goal")
 	f.key("enter")
 	f.has("Goal", "No goal set")
-}
-
-func TestTUI5LoopParse(t *testing.T) {
-	for in, want := range map[string]struct {
-		d      time.Duration
-		prompt string
-	}{
-		"5m check CI": {5 * time.Minute, "check CI"},
-		"check CI":    {defaultLoopInterval, "check CI"},
-		"2h":          {2 * time.Hour, ""},
-		"30s /status": {30 * time.Second, "/status"},
-	} {
-		d, p, _ := parseLoop(in)
-		if d != want.d || p != want.prompt {
-			t.Errorf("%q: %v %q", in, d, p)
-		}
-	}
 }
 
 func jsonRaw(v any) ([]byte, error) {

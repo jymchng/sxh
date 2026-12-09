@@ -90,17 +90,20 @@ func TestMidTurnImmediateCommandRunsAtOnce(t *testing.T) {
 	if len(f.m.queue) != 0 {
 		t.Fatalf("queued: %+v", f.m.queue)
 	}
-	// /config without arguments opens a dialog: not immediate in Claude
-	// Code's inline screen; with arguments it is.
-	if c, _ := commands.Lookup("config"); runsMidTurn(c, "") || !runsMidTurn(c, "theme=dark") {
-		t.Fatal("config: immediate only with arguments")
+	// Claude Code's fullscreen renderer runs /config at once with or
+	// without arguments, /help only without.
+	if c, _ := commands.Lookup("config"); !runsMidTurn(c, "") || !runsMidTurn(c, "theme=dark") {
+		t.Fatal("config: immediate")
 	}
-	for _, name := range []string{"model", "status", "btw", "tasks", "interrupt", "unqueue", "steer"} {
+	if c, _ := commands.Lookup("help"); !runsMidTurn(c, "") || runsMidTurn(c, "model") {
+		t.Fatal("help: immediate without arguments only")
+	}
+	for _, name := range []string{"model", "status", "btw", "tasks", "interrupt", "unqueue", "steer", "help", "theme", "diff", "add-dir", "fast"} {
 		if c, ok := commands.Lookup(name); ok && !runsMidTurn(c, "") {
 			t.Fatalf("/%s must run mid-turn", name)
 		}
 	}
-	for _, name := range []string{"clear", "compact", "context", "init", "plan", "resume", "rewind", "memory", "help", "theme", "diff"} {
+	for _, name := range []string{"clear", "compact", "context", "init", "plan", "resume", "rewind", "memory"} {
 		if c, ok := commands.Lookup(name); ok && runsMidTurn(c, "") {
 			t.Fatalf("/%s must wait for the turn's end", name)
 		}

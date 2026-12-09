@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
@@ -18,7 +19,6 @@ import (
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/permissions"
-	"github.com/sxh-io/sxh/internal/sandbox"
 	"github.com/sxh-io/sxh/internal/shellenv"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
@@ -209,12 +209,12 @@ func (s *Services) shellMod() *shellModule {
 // registry (builtin.ConfigureShell): the limits, and the user's shell,
 // snapshot, working directory and launch environment. Without the shell
 // module commands run in the workspace root and nothing carries over.
-func (s *Services) configureShell(c *builtin.ShellConfig) {
+func (s *Services) configureShell(c *builtin.ShellConfig, sessionID string) {
 	t := s.cfg.Tools
 	c.MaxTimeout, c.OutputLimit, c.Shell = t.MaxTimeout(), t.OutputLimit(), t.Shell
 	if m := s.shellMod(); m != nil {
 		c.Env = m
-		c.Sandbox = m.describeSandbox()
+		c.Sandbox = m.describeSandbox(context.Background(), sessionID)
 	}
 }
 
@@ -546,9 +546,10 @@ func (m *shellModule) finish(ctx context.Context, c *shellCommand, extra map[str
 // sandbox is enabled the command is wrapped in it (sandbox.go), unless
 // it is excluded, asked to leave it, or the sandbox cannot start.
 func (m *shellModule) PrepareShell(ctx context.Context, req builtin.ShellPrepare) (*builtin.ShellRun, error) {
-	mode, note := m.sb.classify(req.Command, req.Unsandboxed)
-	if mode == sbUnavailable && m.sb.cfg.FailIfUnavailable {
-		if !permissions.CommandExcluded(m.sb.cfg.ExcludedCommands, req.Command) {
+	cfg := m.confFor(ctx, req.SessionID)
+	mode, note := m.sb.classify(cfg, req.Command, req.Unsandboxed)
+	if mode == sbUnavailable && cfg.FailIfUnavailable {
+		if !permissions.CommandExcluded(cfg.ExcludedCommands, req.Command) {
 			// Claude Code 2.1.337's refusal of a command when the
 			// required sandbox is not available; excluded commands
 			// still run, as there.
@@ -568,7 +569,7 @@ func (m *shellModule) PrepareShell(ctx context.Context, req builtin.ShellPrepare
 		run.SandboxNote = note
 		return run, nil
 	}
-	return m.prepareSandboxed(ctx, req)
+	return m.prepareSandboxed(ctx, req, cfg)
 }
 
 func (m *shellModule) shellRun(req builtin.ShellPrepare, c *shellCommand) *builtin.ShellRun {
@@ -589,16 +590,16 @@ func (m *shellModule) shellRun(req builtin.ShellPrepare, c *shellCommand) *built
 // prepareSandboxed prepares a command that runs inside the sandbox: a
 // private TMPDIR, the proxy variables when domains are allowed, and the
 // wrapped argument vector.
-func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPrepare) (*builtin.ShellRun, error) {
+func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPrepare, cfg config.Sandbox) (*builtin.ShellRun, error) {
 	sb := m.sb
 	tmp, err := sb.sessionTmp(req.SessionID)
 	if err != nil {
 		return nil, fmt.Errorf("sandbox: private temporary directory: %w", err)
 	}
 	root, _ := sb.privateRoot()
-	var proxy *sandbox.Proxy
-	if len(sb.cfg.Network.AllowedDomains) > 0 {
-		if proxy, err = sb.proxyFor(); err != nil {
+	var px *sandboxProxy
+	if len(cfg.Network.AllowedDomains) > 0 {
+		if px, err = sb.proxyFor(cfg.Network); err != nil {
 			return nil, err
 		}
 	}
@@ -610,11 +611,9 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	if roots == nil {
 		roots = ExtraRoots(sess)
 	}
-	spec := m.sandboxSpec(append([]string{sess.WorkspacePath}, roots...), tmp)
-	if proxy != nil {
-		sb.mu.Lock()
-		spec.ProxySocket, spec.ProxyPort = sb.proxySock, sb.proxyPort
-		sb.mu.Unlock()
+	spec := m.sandboxSpec(cfg, append([]string{sess.WorkspacePath}, roots...), tmp)
+	if px != nil {
+		spec.ProxySocket, spec.ProxyPort = px.sock, px.port
 	}
 	env := append(append([]string(nil), req.Env...), "TMPDIR="+tmp, "TMP="+tmp, "TEMP="+tmp, "SXH_SANDBOX=1")
 	env = append(env, sb.backend.Env(spec)...)
@@ -640,7 +639,8 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	run.Sandboxed = true
 	var once sync.Once
 	run.Cleanup = func() { once.Do(func() { sb.releaseGuards(w.Guards) }) }
-	if proxy != nil {
+	if px != nil {
+		proxy := px.p
 		since := time.Now()
 		run.Blocked = func() []string { return proxy.BlockedSince(since) }
 		run.Violations = func() []string { return proxy.ViolationsSince(since) }

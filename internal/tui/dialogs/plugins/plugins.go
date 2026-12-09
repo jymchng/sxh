@@ -1,11 +1,15 @@
 // Package plugins is the /plugin dialog (requirements CMD-38, EXT-14,
-// EXT-16; capture claude-code/21 and /08): plugins by scope, a detail
-// view that lists every component of every kind, what would run with the
-// user's rights and the network hosts, and enable/disable. Enabling goes
-// through a trust prompt that shows all of that and sends the digest the
-// user reviewed, so sxh-daemon refuses when the files changed since. There is
-// no marketplace: sxh-daemon installs nothing from the network. Data:
-// plugin.list and plugin.validate (docs/protocol/extensions.md).
+// EXT-16) as Claude Code 2.1.337 draws it: "Plugins" with the tabs
+// Installed and Errors (N). Installed searches the plugins ("⌕ Search
+// installed items…") grouped as "Needs attention", "Project" and "User";
+// a plugin's view lists every component, what would run with the user's
+// rights and the network hosts, with Enable/Disable plugin and Uninstall.
+// Enabling goes through a trust prompt that shows all of that and sends
+// the digest the user reviewed, so sxh-daemon refuses when the files
+// changed since. Errors lists what failed to load, ending with "No plugin
+// errors". There is no marketplace (Discover, Marketplaces and Stats):
+// sxh-daemon installs nothing from the network. Data: plugin.list
+// (docs/protocol/extensions.md).
 package plugins
 
 import (
@@ -17,15 +21,13 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// Dialog ids.
-const (
-	ID           = "plugin"
-	ValidationID = "plugin-validate"
-)
+// ID is the dialog id.
+const ID = "plugin"
 
 // Component is one component of a plugin.
 type Component struct {
@@ -145,6 +147,8 @@ type (
 	Enable struct{ Name, Scope, Digest string }
 	// Disable asks for plugin.disable.
 	Disable struct{ Name, Scope string }
+	// Uninstall asks for plugin.uninstall.
+	Uninstall struct{ Name, Scope string }
 	// Refresh asks the app to read plugin.list again.
 	Refresh struct{}
 )
@@ -261,28 +265,52 @@ type Dialog struct {
 	list List
 }
 
-// New builds the dialog over a plugin.list result.
+// New builds the dialog over a plugin.list result (Installed tab).
 func New(l List) *Dialog {
 	d := &Dialog{list: l}
 	d.Browser = &kit.Browser{
-		PaneID: ID,
-		Heading: func() string {
-			return "Plugins · " + kit.Plural(len(d.list.Plugins), "plugin")
-		},
+		PaneID:  ID,
+		Tabs:    &dialogs.Tabs{Title: "Plugins", Labels: []string{"Installed", "Errors"}},
+		Search:  searchHint,
 		Rows:    d.rows,
 		Notes:   d.notes,
 		Detail:  d.detail,
 		Choose:  d.choose,
+		Parent:  d.parent,
+		Hint:    d.hint,
 		Watch:   kit.ExtRevKey,
 		Changed: func() tea.Cmd { return func() tea.Msg { return Refresh{} } },
 	}
+	d.labels()
 	return d
 }
 
 // Set replaces the list.
-func (d *Dialog) Set(l List) { d.list = l }
+func (d *Dialog) Set(l List) { d.list = l; d.labels() }
 
-const enablePrefix = "enable:"
+// ShowErrors switches to the Errors tab.
+func (d *Dialog) ShowErrors() { d.Tabs.Index = 1 }
+
+func (d *Dialog) labels() {
+	n := len(d.errors())
+	d.Tabs.Labels[1] = "Errors"
+	if n > 0 {
+		d.Tabs.Labels[1] = "Errors (" + itoa(n) + ")"
+	}
+}
+
+func itoa(n int) string {
+	if n < 10 {
+		return string(rune('0' + n))
+	}
+	return itoa(n/10) + string(rune('0'+n%10))
+}
+
+const (
+	enablePrefix    = "enable:"
+	uninstallPrefix = "uninstall:"
+	errorPrefix     = "error:"
+)
 
 func key(p Plugin) string { return p.Scope + "/" + p.Name }
 
@@ -302,8 +330,11 @@ func (l List) Find(name, scope string) (Plugin, bool) {
 // Review opens the trust prompt of a plugin (`/plugin enable <name>`).
 func (d *Dialog) Review(p Plugin) { d.Open(enablePrefix + key(p)) }
 
-// Show opens the detail view of a plugin.
+// Show opens the view of a plugin (`/plugin manage <name>`).
 func (d *Dialog) Show(name, scope string) { d.Open(scope + "/" + name) }
+
+// AskUninstall opens "Uninstall <name>?" (`/plugin uninstall <name>`).
+func (d *Dialog) AskUninstall(p Plugin) { d.Open(uninstallPrefix + key(p)) }
 
 func (d *Dialog) find(k string) (Plugin, bool) {
 	for _, p := range d.list.Plugins {
@@ -314,6 +345,12 @@ func (d *Dialog) find(k string) (Plugin, bool) {
 	return Plugin{}, false
 }
 
+// attention says a plugin is not (fully) loaded: Claude Code's "Needs
+// attention" group.
+func attention(p Plugin) bool {
+	return p.Policy == "blocked" || p.Status == "changed" || p.Status == "blocked" || len(p.Problems) > 0
+}
+
 func status(env dialogs.Env, p Plugin) (string, theme.Token, string) {
 	g := env.Glyphs
 	if p.Policy == "blocked" {
@@ -321,6 +358,9 @@ func status(env dialogs.Env, p Plugin) (string, theme.Token, string) {
 	}
 	switch p.Status {
 	case "enabled":
+		if len(p.Problems) > 0 {
+			return g.Warning, theme.Warning, "partly loaded"
+		}
 		return g.Check, theme.Success, "enabled"
 	case "disabled":
 		return g.RadioOff, theme.Subtle, "disabled"
@@ -330,44 +370,151 @@ func status(env dialogs.Env, p Plugin) (string, theme.Token, string) {
 	return g.RadioOff, theme.Subtle, kit.Clean(p.Status)
 }
 
-func (d *Dialog) rows(env dialogs.Env) []kit.Row {
-	var out []kit.Row
-	scopes := []string{"project", "user"}
-	for _, p := range d.list.Plugins {
-		if p.Scope != "project" && p.Scope != "user" {
-			scopes = append(scopes, p.Scope)
-		}
+// ListStatus is a plugin's state in `/plugin list`, as Claude Code words
+// it ("✓ on", "○ off", "⚠ not loaded", "⚠ partly loaded").
+func ListStatus(p Plugin) string {
+	switch {
+	case p.Policy == "blocked" || p.Status == "changed" || p.Status == "blocked":
+		return "⚠ not loaded"
+	case p.Status == "enabled" && len(p.Problems) > 0:
+		return "⚠ partly loaded"
+	case p.Status == "enabled":
+		return "✓ on"
 	}
-	done := map[string]bool{}
-	for _, scope := range scopes {
-		if done[scope] {
-			continue
-		}
-		done[scope] = true
+	return "○ off"
+}
+
+func scopeLabel(scope string) string {
+	if scope == "" {
+		return "Other"
+	}
+	return strings.ToUpper(scope[:1]) + kit.Clean(scope[1:])
+}
+
+func (d *Dialog) rows(env dialogs.Env) []kit.Row {
+	d.labels()
+	if d.Tabs.Index == 1 {
+		return d.errorRows(env)
+	}
+	var out []kit.Row
+	add := func(label string, keep func(Plugin) bool) {
 		first := true
 		for _, p := range d.list.Plugins {
-			if p.Scope != scope {
+			if !keep(p) {
 				continue
 			}
 			if first {
-				label := "Other"
-				if scope != "" {
-					label = strings.ToUpper(scope[:1]) + kit.Clean(scope[1:])
-				}
-				out = append(out, kit.Row{Text: label + " plugins"})
+				out = append(out, kit.Row{Text: label})
 				first = false
 			}
 			g, tok, word := status(env, p)
-			out = append(out, kit.Row{Key: key(p), Glyph: g, Tok: tok, Text: p.title(), Detail: kit.Join(word, p.CountSummary())})
+			meta := []string{kit.Clean(p.Scope)}
+			if p.Status != "enabled" || attention(p) {
+				meta = append(meta, word)
+			}
+			if c := p.CountSummary(); c != "" {
+				meta = append(meta, c)
+			}
+			out = append(out, kit.Row{Key: key(p), Glyph: g, Tok: tok, Text: kit.Clean(p.Name), Detail: "Plugin  " + kit.Join(meta...)})
 		}
 	}
-	return append(out, kit.ProblemsRow(env, d.list.Problems)...)
+	add("Needs attention", attention)
+	scopes := []string{"project", "user"}
+	for _, p := range d.list.Plugins {
+		if p.Scope != "project" && p.Scope != "user" && !slicesContains(scopes, p.Scope) {
+			scopes = append(scopes, p.Scope)
+		}
+	}
+	for _, scope := range scopes {
+		add(scopeLabel(scope), func(p Plugin) bool { return p.Scope == scope && !attention(p) })
+	}
+	return out
+}
+
+func slicesContains(l []string, s string) bool {
+	for _, x := range l {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// pluginError is one row of the Errors tab.
+type pluginError struct {
+	key, label, scope, message, guidance string
+	advisory                             bool
+}
+
+func (d *Dialog) errors() []pluginError {
+	var out []pluginError
+	for _, p := range d.list.Plugins {
+		k := key(p)
+		switch {
+		case p.Policy == "blocked":
+			out = append(out, pluginError{key: k, label: p.Name, scope: p.Scope,
+				message:  "Blocked by your administrator: " + p.PolicyReason + ".",
+				guidance: "sxh-daemon does not load it and refuses to enable it."})
+		case p.Status == "changed":
+			out = append(out, pluginError{key: k, label: p.Name, scope: p.Scope, advisory: true,
+				message:  "The files changed since this plugin was enabled, so sxh-daemon does not load it.",
+				guidance: "Review it and enable it again."})
+		}
+		for _, x := range p.Problems {
+			out = append(out, pluginError{key: k, label: p.Name, scope: p.Scope, message: x})
+		}
+	}
+	for _, pr := range d.list.Problems {
+		out = append(out, pluginError{key: kit.ProblemsKey, label: pr.Path, message: pr.Message})
+	}
+	return out
+}
+
+func (d *Dialog) errorRows(env dialogs.Env) []kit.Row {
+	var out []kit.Row
+	for i, e := range d.errors() {
+		g, tok := env.Glyphs.Cross, theme.Error
+		if e.advisory {
+			g, tok = env.Glyphs.Warning, theme.Warning
+		}
+		out = append(out, kit.Row{Key: errorPrefix + itoa(i), Glyph: g, Tok: tok, Text: kit.Clean(e.label), Detail: kit.Clean(e.scope)})
+	}
+	return out
+}
+
+func (d *Dialog) focusedError(env dialogs.Env) (pluginError, bool) {
+	k := d.Current(env)
+	errs := d.errors()
+	for i, e := range errs {
+		if errorPrefix+itoa(i) == k {
+			return e, true
+		}
+	}
+	return pluginError{}, false
 }
 
 func (d *Dialog) notes(env dialogs.Env, w int) []string {
+	if d.Tabs.Index == 1 {
+		e, ok := d.focusedError(env)
+		if !ok {
+			return []string{"  " + kit.Dim(env, "No plugin errors")}
+		}
+		tok := theme.Error
+		if e.advisory {
+			tok = theme.Warning
+		}
+		out := kit.Para(env, e.message, w, 2, tok)
+		if e.guidance != "" {
+			out = append(out, "")
+			out = append(out, kit.Para(env, e.guidance, w, 2, theme.Text)...)
+		}
+		return out
+	}
 	empty := ""
 	if len(d.list.Plugins) == 0 {
-		empty = "No plugins found. Put a plugin directory under plugins/ in the user extension directory or under .sxh/plugins/ in the workspace; check one with /plugin validate <path>. sxh-daemon installs nothing from the network."
+		empty = "No plugins installed yet. Put a plugin directory under plugins/ in ~/.sxh or under .sxh/plugins/ in the workspace; check one with /plugin validate <path>. sxh-daemon installs nothing from the network."
+	} else if q := strings.ToLower(d.Query()); q != "" && !d.matches(q) {
+		empty = "No installed items match \"" + kit.Clean(d.Query()) + "\""
 	}
 	notes := kit.StateNotes(env, w, d.list.State, "project plugins", empty)
 	if d.list.Policy != nil {
@@ -376,9 +523,92 @@ func (d *Dialog) notes(env dialogs.Env, w int) []string {
 	return notes
 }
 
+func (d *Dialog) matches(q string) bool {
+	for _, p := range d.list.Plugins {
+		if strings.Contains(strings.ToLower(p.Name), q) {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *Dialog) hint(w int, detail bool) string {
+	if detail {
+		return ""
+	}
+	if d.Tabs.Index == 1 {
+		if len(d.errors()) == 0 {
+			return "←/→ to switch · Esc to close"
+		}
+		return "↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to close"
+	}
+	return "↑/↓ to navigate · ←/→ to switch · Space to toggle · / to search · Enter to select · Esc to close"
+}
+
+const searchHint = "Search installed items…"
+
+// HandleAction: switching tabs clears the search (the Errors tab has
+// none).
+func (d *Dialog) HandleAction(env dialogs.Env, a keymap.Action, k string) (bool, tea.Cmd) {
+	tab := d.Tabs.Index
+	ok, cmd := d.Browser.HandleAction(env, a, k)
+	if d.Tabs.Index != tab {
+		d.SetQuery("")
+	}
+	d.Search = ""
+	if d.Tabs.Index == 0 {
+		d.Search = searchHint
+	}
+	return ok, cmd
+}
+
+// HandleKey: Space turns the focused plugin on (through the trust
+// prompt) or off; other keys search.
+func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	if msg.String() == "space" && d.Opened() == "" && d.Tabs.Index == 0 {
+		p, ok := d.find(d.Current(env))
+		if !ok {
+			return true, nil
+		}
+		if p.Status == "enabled" || p.Status == "changed" || p.Status == "blocked" {
+			return true, func() tea.Msg { return Disable{Name: p.Name, Scope: p.Scope} }
+		}
+		if p.Policy != "blocked" {
+			d.Review(p)
+		}
+		return true, nil
+	}
+	return d.Browser.HandleKey(env, msg)
+}
+
+// parent: the trust prompt and the uninstall question return to the
+// plugin's view.
+func (d *Dialog) parent(k string) string {
+	for _, pre := range []string{enablePrefix, uninstallPrefix} {
+		if rest, ok := strings.CutPrefix(k, pre); ok {
+			return rest
+		}
+	}
+	return ""
+}
+
 func (d *Dialog) detail(env dialogs.Env, w int, k string) (kit.Doc, bool) {
 	if k == kit.ProblemsKey {
 		return kit.ProblemsDoc(env, w, d.list.Problems), len(d.list.Problems) > 0
+	}
+	if rest, ok := strings.CutPrefix(k, errorPrefix); ok {
+		for i, e := range d.errors() {
+			if itoa(i) == rest {
+				if e.key == kit.ProblemsKey {
+					return kit.ProblemsDoc(env, w, d.list.Problems), true
+				}
+				if _, found := d.find(e.key); found {
+					d.Open(e.key)
+					return d.detail(env, w, e.key)
+				}
+			}
+		}
+		return kit.Doc{}, false
 	}
 	if rest, ok := strings.CutPrefix(k, enablePrefix); ok {
 		p, found := d.find(rest)
@@ -386,6 +616,18 @@ func (d *Dialog) detail(env dialogs.Env, w int, k string) (kit.Doc, bool) {
 			return kit.Doc{}, false
 		}
 		return d.trustPrompt(env, w, p), true
+	}
+	if rest, ok := strings.CutPrefix(k, uninstallPrefix); ok {
+		p, found := d.find(rest)
+		if !found {
+			return kit.Doc{}, false
+		}
+		head := kit.Para(env, "sxh-daemon deletes "+kit.Clean(p.Dir)+" and everything in it.", w, 2, theme.Text)
+		if attention(p) {
+			head = append(kit.Para(env, "Uninstalling this plugin clears its error.", w, 2, theme.Text), head...)
+		}
+		return kit.Doc{Title: "Uninstall " + kit.Clean(p.Name) + "?", Head: head, Default: 1, HideIndexes: true,
+			Actions: []dialogs.Option{{Label: "Yes, uninstall", Value: "uninstall"}, {Label: "No, cancel", Value: "cancel"}}}, true
 	}
 	p, ok := d.find(k)
 	if !ok {
@@ -417,34 +659,25 @@ func (d *Dialog) detail(env dialogs.Env, w int, k string) (kit.Doc, bool) {
 	if p.Policy == "blocked" {
 		head = append(head, kit.Para(env, "Blocked by your administrator: "+p.PolicyReason+". sxh-daemon does not load it and refuses to enable it.", w, 2, theme.Error)...)
 	}
-	doc := kit.Doc{Title: p.title(), Head: head}
+	doc := kit.Doc{Title: p.title(), Subtitle: "Plugin", Head: head}
 	switch {
-	case p.Policy == "blocked" && (p.Status == "blocked" || p.Status == "changed"):
+	case p.Policy == "blocked" && (p.Status == "blocked" || p.Status == "changed" || p.Status == "enabled"):
 		doc.Actions = []dialogs.Option{{Label: "Disable plugin", Value: "disable"}}
 	case p.Policy == "blocked":
+	case p.Status == "enabled":
+		doc.Actions = []dialogs.Option{{Label: "Disable plugin", Value: "disable"}}
+	case p.Status == "changed":
+		doc.Actions = []dialogs.Option{{Label: "Review and enable again", Value: "review"}, {Label: "Disable plugin", Value: "disable"}}
 	default:
-		doc.Actions = statusActions(p.Status)
+		doc.Actions = []dialogs.Option{{Label: "Enable plugin", Value: "review"}}
 	}
-	doc.Actions = append(doc.Actions, kit.Back("Back to the plugin list"))
+	doc.Actions = append(doc.Actions, dialogs.Option{Label: "Uninstall", Value: "ask-uninstall"}, kit.Back("Back to the plugin list"))
 	doc.Tail = p.review(env, w)
 	if len(p.Problems) > 0 {
 		doc.Tail = append(doc.Tail, "", kit.Section(env, "Problems", len(p.Problems)))
 		doc.Tail = append(doc.Tail, texts(env, w, theme.Warning, p.Problems)...)
 	}
 	return doc, true
-}
-
-func statusActions(status string) []dialogs.Option {
-	doc := kit.Doc{}
-	switch status {
-	case "enabled":
-		doc.Actions = []dialogs.Option{{Label: "Disable plugin", Value: "disable"}}
-	case "changed":
-		doc.Actions = []dialogs.Option{{Label: "Review and enable again", Value: "review"}, {Label: "Disable plugin", Value: "disable"}}
-	default:
-		doc.Actions = []dialogs.Option{{Label: "Review and enable", Value: "review"}}
-	}
-	return doc.Actions
 }
 
 // trustPrompt is the review before enabling (EXT-14): everything the
@@ -463,8 +696,7 @@ func (d *Dialog) trustPrompt(env dialogs.Env, w int, p Plugin) kit.Doc {
 }
 
 func (d *Dialog) choose(k string, o dialogs.Option) tea.Cmd {
-	rest, prompting := strings.CutPrefix(k, enablePrefix)
-	if prompting {
+	if rest := d.parent(k); rest != "" {
 		k = rest
 	}
 	p, ok := d.find(k)
@@ -484,47 +716,11 @@ func (d *Dialog) choose(k string, o dialogs.Option) tea.Cmd {
 		return func() tea.Msg { return Enable{Name: p.Name, Scope: p.Scope, Digest: p.Digest} }
 	case "disable":
 		return func() tea.Msg { return Disable{Name: p.Name, Scope: p.Scope} }
+	case "ask-uninstall":
+		d.AskUninstall(p)
+	case "uninstall":
+		d.Open("")
+		return func() tea.Msg { return Uninstall{Name: p.Name, Scope: p.Scope} }
 	}
 	return nil
-}
-
-// NewValidation builds the result pane of `/plugin validate <path>`.
-func NewValidation(v Validation) *kit.Browser {
-	b := &kit.Browser{PaneID: ValidationID, DocOnly: true}
-	b.Detail = func(env dialogs.Env, w int, _ string) (kit.Doc, bool) {
-		th, g := env.Theme, env.Glyphs
-		var head []string
-		verdict := th.Render(theme.Success, g.Check+" Valid plugin")
-		switch {
-		case !v.Valid:
-			verdict = th.Render(theme.Error, g.Cross+" Not a valid plugin")
-		case len(v.Warnings) > 0:
-			verdict = th.Render(theme.Success, g.Check+" Valid plugin") + " " + th.Render(theme.Warning, "with "+kit.Plural(len(v.Warnings), "warning"))
-		}
-		head = append(head, "  "+verdict)
-		var rows [][2]string
-		if t := v.title(); t != "" {
-			rows = append(rows, [2]string{"Plugin", t})
-		}
-		rows = append(rows, [2]string{"Path", term.ElidePath(kit.Clean(v.Path), max(w-10, 10))})
-		if v.Digest != "" {
-			rows = append(rows, [2]string{"Digest", shortDigest(v.Digest)})
-		}
-		head = append(head, kit.Columns(env, rows, w, 2)...)
-		if strings.TrimSpace(v.Description) != "" {
-			head = append(head, kit.Para(env, v.Description, w, 2, theme.Subtle)...)
-		}
-		if len(v.Errors) > 0 {
-			head = append(head, "", kit.Section(env, "Errors", len(v.Errors)))
-			head = append(head, texts(env, w, theme.Error, v.Errors)...)
-		}
-		if len(v.Warnings) > 0 {
-			head = append(head, "", kit.Section(env, "Warnings", len(v.Warnings)))
-			head = append(head, texts(env, w, theme.Warning, v.Warnings)...)
-		}
-		return kit.Doc{Title: "Plugin validation", Head: head, Top: true,
-			Actions: []dialogs.Option{kit.Back("Close")}, Tail: v.review(env, w)}, true
-	}
-	b.Open("validation")
-	return b
 }

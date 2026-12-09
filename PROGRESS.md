@@ -4,6 +4,20 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: v0.1.51, slash commands as Claude Code's
+
+- **Merged `worktree-agent-commands`** (26d8839d, CMD-60..73; groups A–F under one coordinator):
+  - every command's description, hints, aliases and behaviour as Claude Code 2.1.337;
+  - the "/" menu as an overlay with Claude Code's fuzzy ranking;
+  - the Settings dialog tabs; new commands; bundled skills in the daemon;
+  - the loops pane removed;
+  - skill precedence as Claude Code;
+  - `/sandbox` writes `.sxh/settings.local.json`, and sessions read sandbox config from merged settings.
+- **Fixed during the merge:** `--forward-subagent-text` now waits for background children; this bug was on main since v0.1.49.
+- **Full suite:** the failures were TestFileChangedWatchesTrees, TestCommandTurnQueued, TestL3LongHistoryResume, TestLiveTUI5CtrlBPromotes and runtimedir; all pass alone (load flakes; runtimedir is the long-TMPDIR one).
+- **Owner rule:** implementers run only the tests for what they edit (CLAUDE.md/AGENTS.md).
+- **In flight:** wave 2 hooks (`worktree-agent-hooks2`) and agents/rendering (`worktree-agent-agents2`). Input and usage start now.
+
 ## 2026-12-09 CET: v0.1.50, wave 1 (measure) merged
 
 - **Merged `worktree-agent-measure`** (173698e3, docs only):

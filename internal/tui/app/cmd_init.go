@@ -8,17 +8,18 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
-	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 )
 
 // /init (CMD-35, MEM-12): sxh-daemon owns the prompt text
 // (instructions.init_prompt, docs/protocol/workspace.md), so every client
-// asks the same thing; the TUI submits it as an ordinary turn.
+// asks the same thing; the TUI submits it as an ordinary turn. As in
+// Claude Code 2.1.337 nothing else is shown (no toast naming the file).
 
 func init() {
 	commands.Register(&commands.Command{
 		Name:        "init",
-		Description: "Ask the model to write AGENTS.md for this repository",
+		Prompt:      true,
+		Description: "Initialize a new AGENTS.md file with codebase documentation",
 		Gate:        string(daemonlink.GateInitPrompt),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
@@ -36,14 +37,6 @@ func init() {
 				if strings.TrimSpace(r.Prompt) == "" {
 					m.toast("sxh-daemon returned no /init prompt: nothing was sent", 5*time.Second)
 					return nil
-				}
-				target := kit.Clean(r.Target)
-				switch {
-				case target == "":
-				case r.Exists:
-					m.toast(target+" exists: the model will suggest changes to it", 6*time.Second)
-				default:
-					m.toast("Asking the model to write "+target, 5*time.Second)
 				}
 				// As in Claude Code the transcript keeps "❯ /init", not
 				// the prompt (customcmds.go).

@@ -91,3 +91,41 @@ func applySandboxSettings(cfg *Config, raw json.RawMessage) error {
 	}
 	return decodeInto(encodeObject(keys, values), &cfg.Sandbox, KeySandbox)
 }
+
+// SandboxWith returns base with the "sandbox" object of a settings
+// document applied (Claude Code's keys): a scalar set there wins, a list
+// there is added to base's (Claude Code merges settings lists by
+// concatenation). base is not changed.
+func SandboxWith(base Sandbox, raw json.RawMessage) (Sandbox, error) {
+	cfg := Config{Sandbox: base}
+	cfg.Sandbox.ExcludedCommands, cfg.Sandbox.Network.AllowedDomains = nil, nil
+	cfg.Sandbox.Network.DeniedDomains, cfg.Sandbox.Filesystem.AllowWrite = nil, nil
+	if err := applySandboxSettings(&cfg, raw); err != nil {
+		return base, err
+	}
+	out := cfg.Sandbox
+	out.ExcludedCommands = UnionStrings(base.ExcludedCommands, out.ExcludedCommands)
+	out.Network.AllowedDomains = UnionStrings(base.Network.AllowedDomains, out.Network.AllowedDomains)
+	out.Network.DeniedDomains = UnionStrings(base.Network.DeniedDomains, out.Network.DeniedDomains)
+	out.Filesystem.AllowWrite = UnionStrings(base.Filesystem.AllowWrite, out.Filesystem.AllowWrite)
+	return out, nil
+}
+
+// UnionStrings is a then the elements of b not in a.
+func UnionStrings(a, b []string) []string {
+	if len(b) == 0 {
+		return a
+	}
+	out := append([]string(nil), a...)
+	seen := map[string]bool{}
+	for _, v := range a {
+		seen[v] = true
+	}
+	for _, v := range b {
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
+}

@@ -1,5 +1,6 @@
 ────────────────────────────────────────────────────────────
   toolkit 1.2.0
+  Plugin
   Status:    ◯ disabled
   Scope:     user
   Version:   1.2.0
@@ -8,13 +9,12 @@
 
   Deployment helpers
 
-  ❯ 1. Review and enable
-    2. Back to the plugin list
+  ❯ 1. Enable plugin
+    2. Uninstall
+    3. Back to the plugin list
 
   Components (4)
     command toolkit:deploy  Deploy the app
-    hook PreToolUse  ./check.sh
-    MCP server plugin_toolkit_db  ./db-mcp
-  ↓ 12 more
+  ↓ 14 more
 
   Enter to select · Esc to go back

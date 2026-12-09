@@ -17,7 +17,8 @@ The daemon reads these keys from three places only:
 Precedence: **defaults < user < flag < managed < `SXH_*` environment <
 command-line flags**. A project's `.sxh/settings.json` cannot set them:
 one daemon serves every project, and a checked-in file must not move the
-daemon's socket or name its providers. Check them with `sxh doctor`
+daemon's socket or name its providers (`sandbox` is the exception: a
+session reads it from its project and local settings too). Check them with `sxh doctor`
 (`sxh --daemon-settings <file-or-json> doctor` for a flag file).
 
 Keys are camelCase, as Claude Code writes its settings (`baseUrl`,
@@ -79,7 +80,7 @@ runtime directory refused: '/tmp/sxh-1000' is owned by another user (owner 0:0, 
 
 When every candidate fails the daemon exits with all the reasons.
 `runtime.capabilities` reports the directory in use and the refused ones
-(`runtime`), and `/doctor` shows them.
+(`runtime`), and `sxh doctor` shows them.
 
 An explicit socket path (`daemon.socket.path`, `SXH_SOCKET_PATH`, `--socket`)
 bypasses the resolution. If it points into one of the candidate
@@ -557,15 +558,19 @@ the source uses a Claude Code name that has no entry.
 | `SXH_TOTAL_TOKENS_REMINDER_BUDGET` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER_BUDGET` | reads | starting budget of the padded-countdown reminder, tokens (default 15000000); wins over totalTokensReminderBudget |
 | `SXH_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN` | reads | reminder after each user prompt and re-anchored padded countdown (default on); wins over totalTokensReminderAfterUserTurn |
 | `SXH_DISABLE_FAST_MODE` | `CLAUDE_CODE_DISABLE_FAST_MODE` | reads | no fast mode: /fast is refused and requests never ask for fast output |
-| `SXH_DISABLE_BUNDLED_SKILLS` | `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` | reads | no bundled skills (code-review, simplify, security-review, the artifact and design skills) or built-in workflows (deep-research, the workflow-authoring skill) |
+| `SXH_DISABLE_BUNDLED_SKILLS` | `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` | reads | no bundled skills (but /doctor; /security-review stays typable but is hidden from the model) or built-in workflows (deep-research, the workflow-authoring skill), as the disableBundledSkills setting |
 | `SXH_DISABLE_ARTIFACT` | `CLAUDE_CODE_DISABLE_ARTIFACT` | reads | turns the Artifact tool off |
 | `SXH_DISABLE_NOTIFICATION_PRESENCE_CHECK` | `CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK` | reads | PushNotification skips the terminal focus and recent-keypress check |
+| `SXH_AUTO_CONNECT_IDE` | `CLAUDE_CODE_AUTO_CONNECT_IDE` | reads | connect to the editor at startup (true) or never (false), over the global autoConnectIde |
+| `SXH_SSE_PORT` | `CLAUDE_CODE_SSE_PORT` | reads | port of the editor's extension that launched sxh in its terminal: sxh connects to it at startup |
+| `SXH_IDE_SKIP_VALID_CHECK` | `CLAUDE_CODE_IDE_SKIP_VALID_CHECK` | reads | every running editor counts as valid for /ide, whatever its workspace |
 | `SXH_DISABLE_WORKFLOWS` | `CLAUDE_CODE_DISABLE_WORKFLOWS` | reads | remove the Workflow tool and /workflows (settings.disableWorkflows) |
 | `SXH_WORKFLOWS` | `CLAUDE_CODE_WORKFLOWS` | reads | 0 or false turns dynamic workflows off |
 | `SXH_WORKFLOW_MAX_CONCURRENT_AGENTS` | `CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS` | reads | agents a workflow runs at once (1 to 256; default min(16, max(2, CPUs-2))) |
 | `SXH_WORKFLOW_SUBAGENT_MODEL` | `CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL` | reads | model of workflow agents that name none |
 | `SXH_REMOTE` | `CLAUDE_CODE_REMOTE` | reads | the session is remote: the MCP sign-in tool asks the user to paste the redirect URL (as over SSH) |
 | `SXH_DISABLE_AGENT_PROGRESS_SUMMARIES` | `CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES` | reads | no progress labels for background subagents (the 3-5 word label asked of a running child every 30 s) |
+| `SXH_SCROLL_SPEED` | `CLAUDE_CODE_SCROLL_SPEED` | reads | lines one mouse-wheel notch scrolls (above 0, at most 20; /scroll-speed saves it in the env of the user settings) |
 | `SXH_DISABLE_WEB_FETCH` | `CLAUDE_CODE_DISABLE_WEB_FETCH` | reads | remove the WebFetch tool |
 | `SXH_WEBFETCH_CACHE_TTL_MS` | `CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS` | reads | how long WebFetch reuses a fetched page, milliseconds (default 900000) |
 | `SXH_WEBFETCH_DEADLINE_MS` | `CLAUDE_CODE_WEBFETCH_DEADLINE_MS` | reads | deadline of one WebFetch download, redirects included, milliseconds (default 300000) |
@@ -815,9 +820,12 @@ applied, so a file written for Claude Code starts the daemon:
 `network.{strictAllowlist, allowManagedDomainsOnly, allowUnixSockets,
 allowAllUnixSockets, allowLocalBinding, allowMachLookup, httpProxyPort,
 socksProxyPort, tlsTerminate}`, `filesystem.{denyWrite, denyRead,
-allowRead, allowManagedReadPathsOnly, disabled}`. The sandbox is the
-daemon's: it is read from the user, daemon flag and managed settings,
-not from a project's files.
+allowRead, allowManagedReadPathsOnly, disabled}`. The values read here
+are the daemon's defaults; as in Claude Code, each session also reads
+the `sandbox` keys of its project and local settings (and its
+`--settings`), merged with Claude Code's precedence
+([protocol/sandbox.md](protocol/sandbox.md#configuration)); `/sandbox`
+writes the project's `.sxh/settings.local.json`.
 
 | Key | Env | Default | Meaning |
 |---|---|---|---|

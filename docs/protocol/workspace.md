@@ -36,6 +36,11 @@ Conventions used below:
 | `shell_terminal` | a shell job runs on a pseudo terminal: `session.shell_output`, `session.shell_input`, `session.shell {job}`, a job ended by Ctrl+C is `stopped` (below, "The terminal of a shell job"); `session.overview` marks shell job sessions (`shell_job`, `agents.md` §3.5) |
 | `overview_shell_waiting` | `session.overview`: a running shell job that stopped at an unfinished line for 2 s has `shell.waiting` and status `needs_input` (`agents.md` §3.5) |
 | `local_commands` | `session.record_local_command`, item type `local_command`, event `local_command.deferred` |
+| `local_command_display` | `session.record_local_command {display: "system"}` |
+| `local_command_display_only` | `session.record_local_command {display: "displayOnly", meta}`: shown only, the model reads `meta` (`/context`) |
+| `local_command_meta` | `session.record_local_command {meta}`: the outcome's meta messages for the model |
+| `session_generate_name` | `session.generate_name` |
+| `session_name_unique` | `session.update {unique}` (see `docs/protocol.md`) |
 | `todos` | tool `TodoWrite` (Claude Code's `CLAUDE_CODE_ENABLE_TASKS=false` mode), `session.todos`, item type `todo_list`, event `todo.updated` |
 | `tasks` | tools `TaskCreate`, `TaskGet`, `TaskList`, `TaskUpdate`, `session.tasks`, event `tasks.updated`, the task reminder, hooks `TaskCreated` and `TaskCompleted` |
 | `instructions` | `instructions.list`, `instructions.init_prompt`, event `instructions.loaded` |
@@ -723,7 +728,7 @@ model sees it with its next request. Feature `local_commands`.
 
 Records a command that ran in the client. Role: controller.
 
-Params: `{session_id, command, args?, stdout? | stderr?, display?, notice?, idempotency_key?}`.
+Params: `{session_id, command, args?, stdout? | stderr?, display?, meta?, notice?, idempotency_key?}`.
 `command` is the name, with or without the leading `/` (no spaces or angle
 brackets, at most 256 bytes); `args` at most 64 KiB; exactly one of
 `stdout` and `stderr` (at most 256 KiB). A repeated `idempotency_key`
@@ -732,15 +737,28 @@ returns the first result. `display` (feature `local_command_display`) is
 "system"})`, which keeps the command and its output as system
 `local_command` messages (cancellations, dismissals and some errors, such
 as `Kept model as …` or `Resume cancelled`); the model sees such a record
-without the caveat. Both are drawn the same way.
+without the caveat. Both are drawn the same way. `meta` (feature
+`local_command_meta`, at most 8 strings of at most 16 KiB) are
+Claude Code's `metaMessages` of the outcome, such as /rename's `The user
+named this session "X". This may indicate the session's focus or intent.`
+or /cd's move notice: not shown, sent to the model after the record's
+blocks, each one wrapped in `<system-reminder>\n…\n</system-reminder>`.
+`display: "displayOnly"` (feature `local_command_display_only`) is Claude
+Code's `onDone(…, {display: "displayOnly", metaMessages})` (`/context`):
+the command and its output are shown in the transcript only (the output
+may carry SGR colour escapes, which the TUI keeps), and the model reads
+`meta` (with `displayOnly`, each message at most 256 KiB) as user text in
+their place, or nothing when `meta` is empty (`/help <command>`: drawn,
+never sent to the model). `meta` is an array of strings (one string is
+read as one message).
 `notice` (feature `bundled_skills`, at most 64 KiB) is shown under the
 command line, above the output, and never sent to the model: the notice
 of a forked `/code-review` that reuses the level typed last
 (`commands.render` `notice`).
 
 Result: `{item_id, deferred}`. The record is a `local_command` item
-`{command, args, stdout | stderr, display?, notice?}` (`display` only when
-`"system"`) appended with `message.created` (no
+`{command, args, stdout | stderr, display?, meta?, notice?}` (`display` only when
+`"system"` or `"displayOnly"`, `meta` only with `"displayOnly"`) appended with `message.created` (no
 turn). While a turn is active it waits (`deferred: true`, event
 `local_command.deferred`) and is appended, in order with deferred `!`
 outcomes, when the turn is over, so it never lands between a tool call and
@@ -765,8 +783,23 @@ record: `> /export notes` then `  ⎿  <output>` in text, a `## Command`
 section in markdown.
 
 Errors: `-32602` for a missing or invalid command, oversized fields, a NUL
-byte, not exactly one of `stdout`/`stderr`, or another `display`; `-32002` (conflict) for an
+byte, not exactly one of `stdout`/`stderr`, another `display`, or a `meta`
+whose messages are all blank (a blank one among others is dropped); `-32002` (conflict) for an
 archived or deleted session; `-32004` below controller.
+
+### `session.generate_name`
+
+Names a session from its conversation, as Claude Code 2.1.337's `/rename`
+without a name (query source `rename_generate_name`). Role: controller.
+Feature `session_generate_name`.
+
+Params: `{session_id}`. Result: `{name}`. The daemon joins the text of the
+session's user and assistant messages with newlines, keeps the last 1000
+characters, and asks the session's small, fast model for a short kebab-case
+name (Claude Code's prompt and JSON schema `{name}`, the conversation inside
+`<conversation>` tags). `name` is `""` when the session has no conversation
+yet or the request gives no name. The session is not renamed: the client
+calls `session.update {name}`.
 
 ### Event `local_command.deferred` (durable)
 

@@ -23,18 +23,18 @@
 
 
 
-
-
-
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  Usage  Session   All sessions
+  Settings  Status   Config   Usage
 
-  Total cost:            $0.0092
+  Session
+  Estimated cost:        $0.0092
   Total duration (API):  4s
   Total duration (wall): 9s
   Total code changes:    12 lines added, 3 lines removed
-  Requests:              3
   Usage by model:
-      gateway/gpt-6-luna: 1.2k input, 340 output, 5k cache read, 0 cache write ($0.0092)
+            gpt-6-luna:  1.2k input, 340 output, 5k cache read, 0 cache write ($0.0092)
+  Prompt cache (main):   3 requests · 81% of input tokens from cache
 
-  ←/→ to switch · Esc to close
+  Spend limit · Shown once your gateway reports one
+
+  ←/→ to switch · ↑/↓ to scroll · Esc to close

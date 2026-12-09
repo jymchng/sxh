@@ -277,6 +277,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	calls, cost := 0, 0.0
 	denied := map[string]bool{}
 	subCalls := map[string]string{}
+	running := map[string]bool{} // forwarded subagents not yet completed
 	for {
 		select {
 		case <-sigs:
@@ -292,6 +293,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			for _, e := range ev.Events {
 				s.Apply(e)
 				if r.forwardSub && r.format == formatStreamJSON && (e.Type == "subagent.started" || e.Type == "subagent.completed") {
+					var p struct {
+						Child string `json:"child_session_id"`
+					}
+					if e.Decode(&p) == nil && p.Child != "" {
+						running[p.Child] = e.Type == "subagent.started"
+					}
 					r.forwardSubagent(ctx, e, subCalls)
 				}
 				if sub, msg := r.limitHit(e, turn.ID, &calls, &cost); sub != "" {
@@ -339,6 +346,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			}
 			t := s.Turn(turn.ID)
 			if t == nil || !(state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted) {
+				continue
+			}
+			if t.Status == state.TurnCompleted && anyTrue(running) {
+				// --forward-subagent-text: the subagents run in the
+				// background; their text is written when they complete,
+				// before the result.
 				continue
 			}
 			if !structured {
@@ -473,4 +486,14 @@ func (r headlessRun) fastMode(ctx context.Context, mode string, structured bool)
 	}
 	fmt.Fprintln(r.out, text)
 	return 0
+}
+
+// anyTrue reports whether a set has a true entry.
+func anyTrue(m map[string]bool) bool {
+	for _, v := range m {
+		if v {
+			return true
+		}
+	}
+	return false
 }

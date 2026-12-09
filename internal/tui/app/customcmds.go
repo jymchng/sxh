@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
@@ -59,22 +61,26 @@ type customCmd struct {
 	Source       string `json:"source"`
 	Kind         string `json:"kind"`
 	Scope        string `json:"scope"`
-	// Aliases and MenuDescription: a bundled skill's other names and
-	// its "/" menu line.
+	Plugin       string `json:"plugin"`
+	// Aliases and MenuDescription: a bundled skill's other names
+	// (/checkup for /doctor, /review for /code-review) and its "/" menu
+	// line.
 	Aliases         []string `json:"aliases"`
 	MenuDescription string   `json:"menu_description"`
 }
 
 type renderedMsg struct {
+	seq        int // a render shown with its progress message (renderProgress)
 	name, args string
 	prompt     string
-	shellExp   bool   // the template has !`cmd`
-	ranShell   bool   // the render was asked to run them (run_shell)
-	shellRan   int    // commands the daemon ran
-	effort     string // the skill's effort
-	fork       bool   // context: fork skill: run it with skills.run
-	invocation bool   // rendered for a command turn (command_invocation)
-	notice     string // shown under the command line (commands.render notice)
+	shellExp   bool     // the template has !`cmd`
+	ranShell   bool     // the render was asked to run them (run_shell)
+	shellRan   int      // commands the daemon ran
+	effort     string   // the skill's effort
+	fork       bool     // context: fork skill: run it with skills.run
+	invocation bool     // rendered for a command turn (command_invocation)
+	notice     string   // shown under the command line (commands.render notice)
+	allowed    []string // the command's allowed tools, granted while its turn runs
 	err        error
 }
 
@@ -103,15 +109,23 @@ func init() {
 		if sub.Command == "" || sub.Shell {
 			return nil, false
 		}
-		if _, ok := commands.Lookup(sub.Command); ok {
-			return nil, false
-		}
+		// A custom command or skill of a built-in command's name
+		// replaces it (Claude Code 2.1.337 lists the skill folders
+		// before the built-in commands); the built-in's aliases still
+		// reach it, as there.
 		st := feature[customCmds](m, "custom")
-		if name, ok := st.aliases[strings.ToLower(sub.Command)]; ok {
-			sub.Command = name
-		}
-		if _, ok := st.kinds[sub.Command]; !ok {
-			return nil, false
+		if _, own := st.kinds[strings.ToLower(sub.Command)]; own {
+			sub.Command = strings.ToLower(sub.Command)
+		} else {
+			if _, ok := commands.Lookup(sub.Command); ok {
+				return nil, false
+			}
+			if name, ok := st.aliases[strings.ToLower(sub.Command)]; ok {
+				sub.Command = name
+			}
+			if _, ok := st.kinds[sub.Command]; !ok {
+				return nil, false
+			}
 		}
 		// Typed while a turn runs it waits in the queue as its line and
 		// is rendered when the turn has ended, as in Claude Code
@@ -201,32 +215,53 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 			continue
 		}
 		st.kinds[key] = c.Kind
-		// The label is where the entry comes from, a skill's too, as in
-		// Claude Code ("/my-skill  Greets a target (project)").
-		src := c.Source
-		switch {
-		case c.Kind == "skill" && src == "" && c.Scope == "":
-			src = "skill" // an older daemon that does not say
-		case c.Kind == "mcp_prompt":
-			src = "MCP"
-		case src == "bundled":
-			src = "" // Claude Code labels no bundled skill
-		case src == "":
-			src = c.Scope
-		}
-		desc := firstLine(c.Description)
-		if c.MenuDescription != "" {
-			desc = c.MenuDescription
-		}
 		var aliases []string
 		for _, a := range c.Aliases {
-			if k := strings.ToLower(a); k != "" && st.kinds[k] == "" && st.aliases[k] == "" {
+			if k := strings.ToLower(strings.TrimSpace(a)); k != "" && st.kinds[k] == "" && st.aliases[k] == "" {
 				st.aliases[k] = key
 				aliases = append(aliases, a)
 			}
 		}
-		st.items = append(st.items, composer.MenuItem{Name: name, Aliases: aliases, ArgHint: c.ArgumentHint, Description: desc, Source: src})
+		st.items = append(st.items, composer.MenuItem{
+			Name: name, Aliases: aliases, ArgHint: c.ArgumentHint, Description: customLabel(c),
+			Scope: c.Scope, Prompt: true,
+		})
 	}
+}
+
+// customLabel is the menu description of a custom command or skill as
+// Claude Code 2.1.337 writes it: "desc (user)", "desc (project)",
+// "desc (project, gitignored)", "desc (managed)", "(plugin) desc" for a
+// plugin's, the description alone for MCP prompts and bundled skills.
+func customLabel(c customCmd) string {
+	d := firstLine(c.Description)
+	if c.MenuDescription != "" {
+		d = c.MenuDescription // a bundled skill's shorter menu line
+	}
+	with := func(l string) string {
+		if d == "" {
+			return "(" + l + ")"
+		}
+		return d + " (" + l + ")"
+	}
+	switch {
+	case c.Kind == "mcp_prompt" || c.Scope == "mcp" || c.Scope == "bundled":
+		return d
+	case c.Plugin != "":
+		if d == "" {
+			return "(" + c.Plugin + ")"
+		}
+		return "(" + c.Plugin + ") " + d
+	case c.Scope == "plugin":
+		return with("plugin")
+	case c.Scope == "local":
+		return with("project, gitignored")
+	case c.Scope == "managed" || c.Scope == "policy":
+		return with("managed")
+	case c.Scope == "user" || c.Scope == "project":
+		return with(c.Scope)
+	}
+	return d
 }
 
 // Features of sxh-daemon behind the skill frontmatter (EXT-04).
@@ -241,10 +276,13 @@ const (
 // isCustom reports whether name is a custom command, a skill or an MCP
 // prompt of the session (not a built-in command).
 func (m *Model) isCustom(name string) bool {
+	st := feature[customCmds](m, "custom")
+	if _, own := st.kinds[strings.ToLower(name)]; own {
+		return true // it replaces a built-in command of its name
+	}
 	if _, builtin := commands.Lookup(name); builtin {
 		return false
 	}
-	st := feature[customCmds](m, "custom")
 	_, ok := st.kinds[name]
 	if !ok {
 		_, ok = st.aliases[strings.ToLower(name)]
@@ -256,8 +294,26 @@ func (m *Model) isCustom(name string) bool {
 // With skill_shell the daemon runs the template's !`cmd` expansions as
 // shell tool calls of the session: a command that needs an approval
 // shows the usual permission dialog while the render waits.
+// renderProgress is Claude Code's progressMessage of the prompt commands
+// whose prompt takes a while to make: the command line shows with it
+// until the prompt is ready (Esc stops waiting).
+var renderProgress = map[string]string{
+	"security-review": "analyzing code changes for security risks",
+}
+
 func (m *Model) renderCustom(name, args string) tea.Cmd {
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	var seq int
+	if msg := renderProgress[name]; msg != "" {
+		p := builtinPending(m)
+		if p.cancel != nil {
+			p.cancel()
+		}
+		c, cancel := context.WithCancel(ctx)
+		ctx, seq = c, p.seq+1
+		*p = builtinPendingState{name: name, args: args, cancel: cancel, seq: seq}
+		builtinProgress[name] = msg
+	}
 	runShell, invocation := m.gate(gateSkillShell), m.gate(gateCommandInvocation)
 	return func() tea.Msg {
 		var res struct {
@@ -267,6 +323,7 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 			Effort         string            `json:"effort"`
 			Fork           bool              `json:"fork"`
 			Notice         string            `json:"notice"`
+			AllowedTools   []string          `json:"allowed_tools"`
 		}
 		params := map[string]any{"session_id": sid, "name": name, "arguments": args}
 		if runShell {
@@ -276,9 +333,9 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 			params["invocation"] = true
 		}
 		err := link.Call(ctx, "commands.render", params, &res)
-		return renderedMsg{name: name, args: args, prompt: res.Prompt, shellExp: res.ShellExpansion,
+		return renderedMsg{seq: seq, name: name, args: args, prompt: res.Prompt, shellExp: res.ShellExpansion,
 			ranShell: runShell, shellRan: len(res.ShellRan), effort: res.Effort, fork: res.Fork,
-			invocation: invocation, notice: res.Notice, err: err}
+			invocation: invocation, notice: res.Notice, allowed: res.AllowedTools, err: err}
 	}
 }
 
@@ -335,6 +392,14 @@ func (m *Model) customFailed(name, args string, err error) {
 }
 
 func (m *Model) rendered(r renderedMsg) tea.Cmd {
+	if r.seq != 0 {
+		p := builtinPending(m)
+		if p.seq != r.seq || p.cancel == nil {
+			return nil // Esc stopped waiting for it
+		}
+		p.cancel()
+		*p = builtinPendingState{seq: r.seq}
+	}
 	if r.err != nil {
 		m.customFailed(r.name, r.args, r.err)
 		return nil
@@ -355,7 +420,10 @@ func (m *Model) rendered(r renderedMsg) tea.Cmd {
 		m.toasts.Show(fmt.Sprintf("/%s ran %d shell commands", r.name, r.shellRan), m.now, 4*time.Second)
 	}
 	if r.invocation {
-		return m.sendCommandTurn(r.name, r.args, r.prompt, r.effort, r.notice)
+		// The notice (Claude Code's onUserTypedArgs: /doctor's "/status
+		// checks your setup if the model can't be reached", /code-review
+		// reusing the level typed last) shows under the command line.
+		return m.sendCommandTurnWith(r.name, r.args, r.prompt, r.effort, r.notice, r.allowed)
 	}
 	// An older daemon: the prompt itself is the turn's input.
 	if r.effort != "" {
@@ -374,6 +442,16 @@ func (m *Model) rendered(r renderedMsg) tea.Cmd {
 // prompt. A daemon without command_invocation gets the prompt as the
 // turn's input.
 func (m *Model) sendCommandTurn(name, args, prompt, effort, notice string) tea.Cmd {
+	return m.sendCommandTurnWith(name, args, prompt, effort, notice, nil)
+}
+
+// gateCommandAllowedTools: turn.submit {command: {allowed_tools}}.
+const gateCommandAllowedTools = "command_allowed_tools"
+
+// sendCommandTurnWith is sendCommandTurn with the command's allowedTools
+// rules (Claude Code's command permissions), sent when the daemon takes
+// them.
+func (m *Model) sendCommandTurnWith(name, args, prompt, effort, notice string, allowed []string) tea.Cmd {
 	if !m.gate(gateCommandInvocation) {
 		return m.sendCommandPrompt(prompt)
 	}
@@ -382,6 +460,9 @@ func (m *Model) sendCommandTurn(name, args, prompt, effort, notice string) tea.C
 		st.invocations = map[string]*daemonlink.SubmitCommand{}
 	}
 	st.invocations[line] = &daemonlink.SubmitCommand{Name: name, Args: strings.TrimSpace(args), Prompt: prompt, Notice: notice}
+	if len(allowed) > 0 && m.gate(gateCommandAllowedTools) {
+		st.invocations[line].AllowedTools = allowed
+	}
 	if effort != "" {
 		if st.efforts == nil {
 			st.efforts = map[string]string{}
@@ -423,12 +504,27 @@ func renderCommandLine(it *state.Item, c transcript.RenderCtx) ([]string, bool) 
 // hideCommandPrompt keeps the prompt of a command turn (a context item
 // of source "command") out of the transcript, in the detailed view too:
 // Claude Code never shows the expanded prompt of a command or skill.
-func hideCommandPrompt(it *state.Item, _ transcript.RenderCtx) ([]string, bool) {
+func hideCommandPrompt(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 	var v struct {
 		Source string `json:"source"`
+		Text   string `json:"text"`
 	}
 	if json.Unmarshal(it.Content, &v) != nil || v.Source != "command" {
 		return nil, false
+	}
+	// A built-in command that queries the model with its output (Claude
+	// Code's onDone(text, {shouldQuery: true}), e.g. /plan <description>)
+	// sends that output as its prompt: it is shown under the command line
+	// as Claude Code shows it.
+	if out, ok := strings.CutPrefix(v.Text, "<local-command-stdout>"); ok {
+		if out, ok = strings.CutSuffix(out, "</local-command-stdout>"); ok && !strings.Contains(out, "<") {
+			avail := max(c.W-transcript.ResultIndent, 1)
+			var rows []string
+			for _, ln := range strings.Split(term.Sanitize(out, term.ToolOutput), "\n") {
+				rows = append(rows, term.Wrap(ln, avail)...)
+			}
+			return transcript.ResultRows(c, rows), true
+		}
 	}
 	return nil, true
 }

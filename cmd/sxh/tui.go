@@ -27,6 +27,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/cli/cmdline"
 
+	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
@@ -610,21 +611,38 @@ func firstNonEmpty(vs ...string) string {
 	return ""
 }
 
-// printExitLine prints the resume hint (design §1.3).
+// printExitLine prints the resume hint (design §1.3) as Claude Code
+// 2.1.337 does: dim, a blank line, "Resume this session with:", the
+// command on its own line, then a blank line. sxh adds `(still running)`
+// when a turn is active (LAUNCH-13) and counts the background work that
+// keeps running (LAUNCH-14), under the detach design (STANCE-02).
 func printExitLine(w io.Writer, info app.ExitInfo) {
 	if info.SessionID == "" {
 		return
 	}
-	// Claude Code: `Resume this session with: claude --resume <id>`;
-	// sxh adds `(still running)` when a turn is active (LAUNCH-13) and
-	// counts the background work that keeps running (LAUNCH-14).
-	line := "Resume this session with: sxh --resume " + info.SessionID
-	if info.Active {
-		line += " (still running)"
+	if info.Backgrounded {
+		// /background: Claude Code's block, no resume hint.
+		fmt.Fprint(w, backgroundedText(runtimedir.SessionShort(info.SessionID)))
+		return
 	}
-	fmt.Fprintln(w, line)
+	cmd := "sxh --resume " + info.SessionID
+	if info.Active {
+		cmd += " (still running)"
+	}
+	lines := []string{"", "Resume this session with:", cmd}
 	if s := keepsRunning(info); s != "" {
-		fmt.Fprintln(w, s)
+		lines = append(lines, s)
+	}
+	lines = append(lines, "")
+	dim := false
+	if f, ok := w.(*os.File); ok && isatty.IsTerminal(f.Fd()) && os.Getenv("NO_COLOR") == "" {
+		dim = true
+	}
+	for _, ln := range lines {
+		if dim && ln != "" {
+			ln = "\x1b[2m" + ln + "\x1b[22m"
+		}
+		fmt.Fprintln(w, ln)
 	}
 }
 

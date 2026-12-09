@@ -9,6 +9,8 @@
 package mcp
 
 import (
+	"encoding/json"
+	"sort"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -29,6 +31,10 @@ type Tool struct {
 	Title        string `json:"title"`
 	Description  string `json:"description"`
 	ReadOnlyHint bool   `json:"read_only_hint"`
+	// DestructiveHint, OpenWorldHint and InputSchema: the tool view.
+	DestructiveHint bool            `json:"destructive_hint"`
+	OpenWorldHint   bool            `json:"open_world_hint"`
+	InputSchema     json.RawMessage `json:"input_schema"`
 }
 
 // Arg is one prompt argument.
@@ -151,11 +157,30 @@ func Outcome(s Server) (string, bool) {
 		}
 		return text, false
 	case "needs_auth":
-		return text + " · /mcp auth " + kit.Clean(s.Name) + " to sign in", false
+		return text + " · run /mcp to sign in", false
 	}
 	return text, true
 }
 
+// Docs is the "Learn more" link of the panel (Claude Code:
+// https://code.claude.com/docs/en/mcp).
+const Docs = "https://github.com/jymchng/sxh/blob/main/docs/extensions.md#mcp-servers"
+
+// EmptyText is Claude Code's record when /mcp finds no server ("claude"
+// → "sxh", its docs link → sxh's).
+const EmptyText = "No MCP servers loaded. If you just added one, restart sxh. If you declined a project's server, run `sxh mcp reset-project-choices` first. `sxh doctor` finds config problems. To add one, run `sxh mcp --help` or see " + Docs
+
+// remote reports whether the server is reached over the network.
+func (s Server) remote() bool {
+	switch s.Transport {
+	case "http", "sse", "ws":
+		return true
+	}
+	return false
+}
+
+// glyph is the list's status mark (Claude Code: ✔ connected, ✘ failed,
+// ⚠ needs sign-in or a warning, ◯ off).
 func glyph(env dialogs.Env, s Server) (string, theme.Token) {
 	g := env.Glyphs
 	switch s.Status {
@@ -171,57 +196,112 @@ func glyph(env dialogs.Env, s Server) (string, theme.Token) {
 	return g.RadioOff, theme.Subtle
 }
 
-// authWord is the detail's Auth row.
-func authWord(a string) string {
-	switch a {
-	case "authenticated":
-		return "authenticated"
+// meta is the dim text after a server's name in the list.
+func meta(s Server) string {
+	switch s.Status {
+	case "connected":
+		if len(s.Tools) > 0 {
+			return kit.Plural(len(s.Tools), "tool")
+		}
+	case "failed":
+		if s.NextRetryAt != "" {
+			return "retrying"
+		}
 	case "needs_auth":
-		return "needs authentication"
-	case "signing_in":
-		return "signing in…"
-	case "none":
-		return "not authenticated"
+		return "needs sign-in"
+	case "connecting":
+		return "connecting…"
+	case "idle":
+		return "not started"
+	case "pending_approval":
+		return "needs approval"
+	case "denied":
+		return "declined"
 	}
 	return ""
 }
 
-func scopeLabel(scope string) string {
-	switch scope {
-	case "local":
-		return "Local"
-	case "project":
-		return "Project"
-	case "user":
-		return "User"
-	case "plugin":
-		return "Plugin"
-	case "":
-		return "Other"
+// statusValue is the detail's Status row.
+func statusValue(env dialogs.Env, s Server) string {
+	g, tok := glyph(env, s)
+	word := s.StatusWord()
+	switch s.Status {
+	case "needs_auth":
+		word = "needs sign-in"
 	}
-	return kit.Clean(scope)
+	return env.Theme.Render(tok, g) + " " + word
 }
 
-// Dialog is the /mcp pane.
+// groupOf is the list group of a scope, in Claude Code's order: project,
+// local, user, enterprise, managed; then plugin servers and the rest.
+var groupOrder = []string{"project", "local", "user", "enterprise", "managed", "plugin", ""}
+
+func groupKey(s Server) string {
+	if s.Plugin != "" || s.Scope == "plugin" {
+		return "plugin"
+	}
+	for _, g := range groupOrder[:5] {
+		if s.Scope == g {
+			return g
+		}
+	}
+	return ""
+}
+
+// heading is Claude Code's group heading and the config path shown with
+// it ("Project MCPs (/abs/.mcp.json)").
+func (d *Dialog) heading(g string, first Server) (string, string) {
+	src := kit.Clean(first.Source)
+	switch g {
+	case "project":
+		return "Project MCPs", src
+	case "user":
+		return "User MCPs", src
+	case "local":
+		if src != "" && !strings.Contains(src, "[project: ") && d.list.Workspace != "" {
+			src += " [project: " + kit.Clean(d.list.Workspace) + "]"
+		}
+		return "Local MCPs", src
+	case "enterprise":
+		return "Enterprise MCPs", ""
+	case "managed":
+		return "Managed MCPs", "provided by your organization"
+	case "plugin":
+		return "Plugin MCPs", "/plugin to manage"
+	}
+	return "Other MCPs", ""
+}
+
+// Dialog is the /mcp pane: Claude Code's "MCP servers" list, a server
+// view (Status, Issue, Command or URL, Config location or Plugin,
+// Capabilities, Auth; View tools, sign-in actions, Reconnect, Disable in
+// this project / Enable, Back), a server's tools and a tool's view.
 type Dialog struct {
 	*kit.Browser
 	list List
 }
 
+// Detail keys of the nested views.
+const (
+	toolsPrefix = "tools\x00" // tools\x00<server>
+	toolPrefix  = "tool\x00"  // tool\x00<server>\x00<tool>
+)
+
 // New builds the dialog over an mcp.list result.
 func New(l List) *Dialog {
 	d := &Dialog{list: l}
 	d.Browser = &kit.Browser{
-		PaneID: ID,
-		Heading: func() string {
-			return "MCP servers · " + kit.Plural(len(d.list.Servers), "server")
-		},
-		Rows:    d.rows,
-		Notes:   d.notes,
-		Detail:  d.detail,
-		Choose:  d.choose,
-		Watch:   kit.ExtRevKey,
-		Changed: func() tea.Cmd { return func() tea.Msg { return Refresh{} } },
+		PaneID:   ID,
+		Heading:  func() string { return "MCP servers" },
+		Subtitle: func() string { return kit.Plural(len(d.list.Servers), "server") },
+		Rows:     d.rows,
+		Notes:    d.notes,
+		Detail:   d.detail,
+		Choose:   d.choose,
+		Parent:   d.parent,
+		Hint:     d.hint,
+		Watch:    kit.ExtRevKey,
+		Changed:  func() tea.Cmd { return func() tea.Msg { return Refresh{} } },
 	}
 	return d
 }
@@ -238,211 +318,322 @@ func (d *Dialog) find(name string) (Server, bool) {
 	return Server{}, false
 }
 
+func (d *Dialog) hint(w int, detail bool) string {
+	switch {
+	case detail && strings.HasPrefix(d.Opened(), toolPrefix):
+		return "Esc to go back"
+	case detail && strings.HasPrefix(d.Opened(), toolsPrefix):
+		return "↑/↓ to navigate · Enter to view · Esc to go back"
+	case detail:
+		return "↑/↓ to navigate · Enter to select · Esc to go back"
+	case len(d.list.Servers) > 1:
+		return "↑/↓ to navigate · Enter to view · Esc to close"
+	}
+	return "Enter to view · Esc to close"
+}
+
+func (d *Dialog) parent(key string) string {
+	switch {
+	case strings.HasPrefix(key, toolPrefix):
+		server, _, _ := strings.Cut(strings.TrimPrefix(key, toolPrefix), "\x00")
+		return toolsPrefix + server
+	case strings.HasPrefix(key, toolsPrefix):
+		return strings.TrimPrefix(key, toolsPrefix)
+	}
+	return ""
+}
+
 func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 	var out []kit.Row
-	done := map[[2]string]bool{}
-	group := func(scope, source string) {
-		k := [2]string{scope, source}
-		if done[k] {
-			return
+	for _, g := range groupOrder {
+		var group []Server
+		for _, s := range d.list.Servers {
+			if groupKey(s) == g {
+				group = append(group, s)
+			}
 		}
-		done[k] = true
-		head := kit.Row{Text: scopeLabel(scope) + " MCPs"}
-		if source != "" {
-			head.Detail = "(" + kit.Clean(source) + ")"
+		if len(group) == 0 {
+			continue
+		}
+		sort.SliceStable(group, func(i, j int) bool { return group[i].Name < group[j].Name })
+		label, path := d.heading(g, group[0])
+		head := kit.Row{Text: "  " + label}
+		if path != "" {
+			head.Detail = "(" + path + ")"
 		}
 		out = append(out, head)
-		for _, s := range d.list.Servers {
-			if s.Scope != scope || s.Source != source {
-				continue
-			}
-			g, tok := glyph(env, s)
-			detail := s.StatusWord()
-			switch s.Status {
-			case "connected":
-				detail = kit.Plural(len(s.Tools), "tool") + " · " + detail
-			case "failed":
-				if e := kit.FirstLine(s.Error); e != "" {
-					detail += " · " + e
-				}
-			}
-			out = append(out, kit.Row{Key: s.Name, Glyph: g, Tok: tok, Text: kit.Clean(s.Name), Detail: detail})
+		for _, s := range group {
+			gl, tok := glyph(env, s)
+			out = append(out, kit.Row{Key: s.Name, Glyph: gl, Tok: tok, Text: kit.Clean(s.Name), Detail: meta(s)})
 		}
-	}
-	for _, scope := range []string{"local", "project", "user", "plugin"} {
-		for _, s := range d.list.Servers {
-			if s.Scope == scope {
-				group(s.Scope, s.Source)
-			}
-		}
-	}
-	for _, s := range d.list.Servers {
-		group(s.Scope, s.Source)
 	}
 	return append(out, kit.ProblemsRow(env, d.list.Problems)...)
 }
 
 func (d *Dialog) notes(env dialogs.Env, w int) []string {
-	empty := ""
-	if len(d.list.Servers) == 0 {
-		empty = "No MCP servers are configured. Add them to .mcp.json in the workspace, to mcp-local.json in your sxh directory (private to this project) or to mcp.servers in the sxh-daemon configuration."
-	}
-	return kit.StateNotes(env, w, d.list.State, "project servers (.mcp.json)", empty)
+	out := kit.StateNotes(env, w, d.list.State, "project servers (.mcp.json)", "")
+	return append(out, "  Learn more: "+Docs)
 }
 
 func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
 	if key == kit.ProblemsKey {
 		return kit.ProblemsDoc(env, w, d.list.Problems), len(d.list.Problems) > 0
 	}
+	if strings.HasPrefix(key, toolPrefix) {
+		return d.toolDoc(env, w, key)
+	}
+	if strings.HasPrefix(key, toolsPrefix) {
+		s, ok := d.find(strings.TrimPrefix(key, toolsPrefix))
+		if !ok {
+			return kit.Doc{}, false
+		}
+		doc := kit.Doc{Title: "Tools for " + s.Name, Subtitle: kit.Plural(len(s.Tools), "tool"), HideIndexes: true}
+		for _, t := range s.Tools {
+			label := t.Name
+			if t.Title != "" {
+				label = t.Title
+			}
+			doc.Actions = append(doc.Actions, dialogs.Option{Label: label, Value: "tool:" + t.Name})
+		}
+		return doc, true
+	}
 	s, ok := d.find(key)
 	if !ok {
 		return kit.Doc{}, false
 	}
-	th := env.Theme
-	g, tok := glyph(env, s)
-	rows := [][2]string{{"Status", th.Render(tok, g+" "+s.StatusWord())}}
-	scope := scopeLabel(s.Scope)
-	if s.Plugin != "" {
-		scope += " · plugin " + kit.Clean(s.Plugin)
+	rows := [][2]string{{"Status", statusValue(env, s)}}
+	if (s.Status == "failed" || s.Status == "needs_auth") && s.Error != "" {
+		rows = append(rows, [2]string{"Issue", kit.FirstLine(s.Error)})
 	}
-	rows = append(rows, [2]string{"Scope", scope})
-	if s.Source != "" {
-		rows = append(rows, [2]string{"Source", term.ElidePath(kit.Clean(s.Source), max(w-13, 10))})
-	}
-	if t := kit.Join(kit.Clean(s.Transport), kit.Clean(s.Summary)); t != "" {
-		rows = append(rows, [2]string{"Transport", t})
-	}
-	if s.ServerName != "" {
-		rows = append(rows, [2]string{"Server", strings.TrimSpace(kit.Clean(s.ServerName) + " " + kit.Clean(s.ServerVersion))})
-	}
-	if s.Approval != "" && s.Approval != "not_required" {
-		rows = append(rows, [2]string{"Approval", kit.Clean(s.Approval)})
-	}
-	if !s.Enabled && s.Status != "disabled" {
-		rows = append(rows, [2]string{"Enabled", "no"})
-	}
-	if s.Restarts > 0 || s.NextRetryAt != "" {
-		r := kit.Plural(s.Restarts, "restart")
-		if s.NextRetryAt != "" {
-			r += " · next retry " + kit.Clean(s.NextRetryAt)
+	if s.remote() && s.Status != "needs_auth" || s.Auth == "authenticated" {
+		dot, word := env.Glyphs.RadioOff, "not authenticated"
+		if s.Auth == "authenticated" {
+			dot, word = env.Glyphs.RadioOn, "authenticated"
 		}
-		rows = append(rows, [2]string{"Retries", r})
+		if s.remote() {
+			rows = append(rows, [2]string{"Auth", dot + " " + word})
+		}
 	}
-	if a := authWord(s.Auth); a != "" {
-		rows = append(rows, [2]string{"Auth", a})
+	if s.remote() {
+		if u := kit.Clean(s.Summary); u != "" {
+			rows = append(rows, [2]string{"URL", u})
+		}
+	} else if c := kit.Clean(s.Summary); c != "" {
+		rows = append(rows, [2]string{"Command", c})
+	}
+	if s.Plugin != "" {
+		rows = append(rows, [2]string{"Plugin", kit.Clean(s.Plugin)})
+	} else if s.Source != "" {
+		rows = append(rows, [2]string{"Config location", term.ElidePath(kit.Clean(s.Source), max(w-22, 10))})
+	}
+	if s.Status == "connected" {
+		var caps []string
+		if n := len(s.Tools); n > 0 {
+			caps = append(caps, kit.Plural(n, "tool"))
+		}
+		if n := len(s.Prompts); n > 0 {
+			caps = append(caps, kit.Plural(n, "prompt"))
+		}
+		if n := len(s.Resources); n > 0 {
+			caps = append(caps, kit.Plural(n, "resource"))
+		}
+		if len(caps) == 0 {
+			caps = []string{"none"}
+		}
+		rows = append(rows, [2]string{"Capabilities", strings.Join(caps, " · ")})
 	}
 	head := kit.Columns(env, rows, w, 2)
-	if s.Error != "" && s.Status != "needs_auth" {
-		head = append(head, kit.Para(env, "Error: "+s.Error, w, 2, theme.Error)...)
-	}
 	if s.AuthError != "" {
-		head = append(head, kit.Para(env, "Sign-in failed: "+s.AuthError, w, 2, theme.Error)...)
-	}
-	if s.Auth == "signing_in" && s.AuthURL != "" {
-		head = append(head, kit.Para(env, "Waiting for the sign-in in your browser. If it did not open, open this URL:", w, 2, theme.Subtle)...)
-		head = append(head, kit.Para(env, s.AuthURL, w, 4, theme.Text)...)
-		head = append(head, kit.Para(env, "If the browser cannot reach this machine, run /mcp auth "+kit.Clean(s.Name)+" <the URL it was sent to>.", w, 2, theme.Subtle)...)
+		head = append(head, "", "  "+env.Theme.Render(theme.Error, env.Glyphs.Cross+" "+kit.Clean(kit.FirstLine(s.AuthError))))
 	}
 
-	doc := kit.Doc{Title: s.Name, Head: head}
+	doc := kit.Doc{Title: s.Name, Subtitle: "MCP server", Head: head, HideIndexes: true}
 	pending := s.Status == "pending_approval" || s.Approval == "pending"
 	denied := s.Status == "denied" || s.Approval == "denied"
 	switch {
 	case pending || denied:
-		head = append(head, kit.Para(env, "MCP servers may execute code or access system resources. This project server runs only after you approve it.", w, 2, theme.Subtle)...)
-		doc.Head = head
+		// sxh asks for project servers here (Claude Code's startup
+		// approval dialog, same choices).
+		doc.Head = append(doc.Head, "")
+		doc.Head = append(doc.Head, kit.Para(env, "MCP servers may execute code or access system resources. This project server runs only after you approve it.", w, 2, theme.Subtle)...)
 		doc.Actions = []dialogs.Option{
 			{Label: "Use this MCP server", Value: "approve"},
 			{Label: "Use this and all future MCP servers in this project", Value: "approve_all"},
 		}
 		if pending {
 			doc.Actions = append(doc.Actions, dialogs.Option{Label: "Continue without using this MCP server", Value: "deny"})
-			doc.Default = 2
 		}
+	case s.Status == "disabled" || !s.Enabled:
+		doc.Actions = append(doc.Actions, dialogs.Option{Label: "Enable", Value: "enable"})
 	default:
-		switch s.Auth {
-		case "needs_auth", "none":
-			if s.Auth == "needs_auth" || s.Status == "failed" {
+		if s.Status == "connected" && len(s.Tools) > 0 {
+			doc.Actions = append(doc.Actions, dialogs.Option{Label: "View tools", Value: "tools"})
+		}
+		if s.remote() {
+			if s.Auth == "authenticated" {
+				doc.Actions = append(doc.Actions, dialogs.Option{Label: "Re-authenticate", Value: "authenticate"},
+					dialogs.Option{Label: "Clear authentication", Value: "clear_auth"})
+			} else {
 				doc.Actions = append(doc.Actions, dialogs.Option{Label: "Authenticate", Value: "authenticate"})
 			}
-		case "signing_in":
-			doc.Actions = append(doc.Actions, dialogs.Option{Label: "Start the sign-in again", Value: "authenticate"})
-		case "authenticated":
-			doc.Actions = append(doc.Actions, dialogs.Option{Label: "Re-authenticate", Value: "authenticate"},
-				dialogs.Option{Label: "Clear authentication", Value: "clear_auth"})
 		}
-		if !s.Gated() {
-			doc.Actions = append(doc.Actions, dialogs.Option{Label: "Restart (reconnect now)", Value: "restart"})
+		if s.Status != "needs_auth" || s.Auth == "authenticated" {
+			doc.Actions = append(doc.Actions, dialogs.Option{Label: "Reconnect", Value: "restart"})
 		}
-		if s.Enabled {
-			doc.Actions = append(doc.Actions, dialogs.Option{Label: "Disable", Value: "disable"})
-		} else {
-			doc.Actions = append(doc.Actions, dialogs.Option{Label: "Enable", Value: "enable"})
-		}
-	}
-	doc.Actions = append(doc.Actions, kit.Back("Back to the server list"))
-
-	var tail []string
-	section := func(name string, n int) {
-		if len(tail) > 0 {
-			tail = append(tail, "")
-		}
-		tail = append(tail, kit.Section(env, name, n))
-	}
-	if len(s.Tools) > 0 {
-		section("Tools", len(s.Tools))
-		for _, t := range s.Tools {
-			detail := kit.FirstLine(t.Description)
-			if t.ReadOnlyHint {
-				detail = kit.Join(detail, "read-only hint")
-			}
-			tail = append(tail, kit.Item(env, t.Name, detail, w))
-		}
-	}
-	if len(s.Prompts) > 0 {
-		section("Prompts", len(s.Prompts))
-		for _, p := range s.Prompts {
-			name := "/" + p.Command
-			if p.Command == "" {
-				name = p.Name
-			}
-			for _, a := range p.Arguments {
-				if a.Required {
-					name += " <" + a.Name + ">"
-				} else {
-					name += " [" + a.Name + "]"
+		doc.Actions = append(doc.Actions, dialogs.Option{Label: "Disable in this project", Value: "disable"})
+		// Claude Code focuses the first action after Re-authenticate and
+		// Clear authentication when they lead the list.
+		if doc.Actions[0].Label == "Re-authenticate" {
+			for i, a := range doc.Actions {
+				if a.Value != "authenticate" && a.Value != "clear_auth" {
+					doc.Default = i
+					break
 				}
 			}
-			tail = append(tail, kit.Item(env, name, p.Description, w))
 		}
 	}
-	if len(s.Resources) > 0 {
-		section("Resources", len(s.Resources))
-		for _, r := range s.Resources {
-			name := r.Mention
-			if name == "" {
-				name = r.URI
-			}
-			tail = append(tail, kit.Item(env, name, kit.Join(r.Name, r.MimeType), w))
-		}
-	}
-	if s.Instructions != "" {
-		if len(tail) > 0 {
-			tail = append(tail, "")
-		}
-		tail = append(tail, "  "+th.Render(theme.TextStrong, "Instructions"))
-		tail = append(tail, kit.Para(env, s.Instructions, w, 4, theme.Text)...)
-	}
-	if len(tail) == 0 && s.Status != "connected" {
-		tail = append(tail, "  "+kit.Dim(env, term.Truncate("Tools, prompts and resources are listed once the server is connected.", max(w-2, 4))))
-	}
-	doc.Tail = tail
+	doc.Actions = append(doc.Actions, kit.Back("Back"))
 	return doc, true
 }
 
+// toolDoc is a tool's view: its name, the server, "Tool name" (when the
+// title differs), "Full name", "Behavior", the description and the
+// parameters.
+func (d *Dialog) toolDoc(env dialogs.Env, w int, key string) (kit.Doc, bool) {
+	server, tool, _ := strings.Cut(strings.TrimPrefix(key, toolPrefix), "\x00")
+	s, ok := d.find(server)
+	if !ok {
+		return kit.Doc{}, false
+	}
+	var t Tool
+	found := false
+	for _, x := range s.Tools {
+		if x.Name == tool {
+			t, found = x, true
+		}
+	}
+	if !found {
+		return kit.Doc{}, false
+	}
+	th := env.Theme
+	title := t.Name
+	if t.Title != "" {
+		title = t.Title
+	}
+	var rows [][2]string
+	if t.Title != "" && t.Title != t.Name {
+		rows = append(rows, [2]string{"Tool name", kit.Clean(t.Name)})
+	}
+	full := t.ToolName
+	if full == "" {
+		full = "mcp__" + s.Name + "__" + t.Name
+	}
+	rows = append(rows, [2]string{"Full name", kit.Clean(full)})
+	var behavior []string
+	if t.ReadOnlyHint {
+		behavior = append(behavior, "read-only")
+	}
+	if t.DestructiveHint {
+		behavior = append(behavior, th.Render(theme.Warning, env.Glyphs.Warning)+" destructive")
+	}
+	if t.OpenWorldHint {
+		behavior = append(behavior, "open-world")
+	}
+	if len(behavior) > 0 {
+		rows = append(rows, [2]string{"Behavior", strings.Join(behavior, " · ")})
+	}
+	head := kit.Columns(env, rows, w, 2)
+	if desc := strings.TrimSpace(t.Description); desc != "" {
+		head = append(head, "", "  "+th.Render(theme.TextStrong, "Description"))
+		head = append(head, kit.Para(env, desc, w, 2, theme.Text)...)
+	}
+	if params := schemaParams(t.InputSchema); len(params) > 0 {
+		head = append(head, "", "  "+th.Render(theme.TextStrong, "Parameters"))
+		for _, p := range params {
+			l := "    " + env.Glyphs.Bullet + " " + kit.Clean(p.name)
+			if p.required {
+				l += " " + kit.Dim(env, "(required)")
+			}
+			l += ": " + kit.Dim(env, kit.Clean(p.typ))
+			if p.desc != "" {
+				l += kit.Dim(env, " · "+kit.Clean(kit.FirstLine(p.desc)))
+			}
+			head = append(head, term.Truncate(l, w))
+		}
+	}
+	return kit.Doc{Title: title, Subtitle: s.Name, Head: head, Top: true}, true
+}
+
+type param struct {
+	name, typ, desc string
+	required        bool
+}
+
+// schemaParams lists the properties of a tool's input schema in their
+// order in the schema.
+func schemaParams(raw json.RawMessage) []param {
+	if len(raw) == 0 {
+		return nil
+	}
+	var sch struct {
+		Properties json.RawMessage `json:"properties"`
+		Required   []string        `json:"required"`
+	}
+	if json.Unmarshal(raw, &sch) != nil || len(sch.Properties) == 0 {
+		return nil
+	}
+	req := map[string]bool{}
+	for _, r := range sch.Required {
+		req[r] = true
+	}
+	dec := json.NewDecoder(strings.NewReader(string(sch.Properties)))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil
+	}
+	var out []param
+	for dec.More() {
+		k, err := dec.Token()
+		if err != nil {
+			return out
+		}
+		name, _ := k.(string)
+		var prop struct {
+			Type        any    `json:"type"`
+			Description string `json:"description"`
+		}
+		if dec.Decode(&prop) != nil {
+			return out
+		}
+		typ := "unknown"
+		switch v := prop.Type.(type) {
+		case string:
+			typ = v
+		case []any:
+			var parts []string
+			for _, x := range v {
+				if s, ok := x.(string); ok {
+					parts = append(parts, s)
+				}
+			}
+			typ = strings.Join(parts, ",")
+		}
+		out = append(out, param{name: name, typ: typ, desc: prop.Description, required: req[name]})
+	}
+	return out
+}
+
 func (d *Dialog) choose(key string, o dialogs.Option) tea.Cmd {
+	if strings.HasPrefix(key, toolsPrefix) {
+		if name, ok := strings.CutPrefix(o.Value, "tool:"); ok {
+			d.Open(toolPrefix + strings.TrimPrefix(key, toolsPrefix) + "\x00" + name)
+		}
+		return nil
+	}
 	var msg tea.Msg
 	switch o.Value {
+	case "tools":
+		d.Open(toolsPrefix + key)
+		return nil
 	case "restart":
 		msg = Restart{Name: key}
 	case "enable":
@@ -463,4 +654,11 @@ func (d *Dialog) choose(key string, o dialogs.Option) tea.Cmd {
 		return nil
 	}
 	return func() tea.Msg { return msg }
+}
+
+// ShowList returns to the server list (after enabling or disabling a
+// server, as Claude Code does).
+func (d *Dialog) ShowList(env dialogs.Env, name string) {
+	d.Open("")
+	d.Focus(env, name)
 }

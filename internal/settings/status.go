@@ -127,7 +127,7 @@ var statusTable = map[string]keyStatus{
 
 	// Skills, hooks, tools.
 	"skillOverrides":                  applied("Per user or project skill: name-only lists it without its description; user-invocable-only hides it from the model but keeps /name; off hides it from both (skills.list reports the override)."),
-	"disableBundledSkills":            applied("Removes the skills sxh bundles (artifact-design, artifact-diagramming, design-sync, code-review, simplify; /security-review stays typable but hidden from the model), as CLAUDE_CODE_DISABLE_BUNDLED_SKILLS does."),
+	"disableBundledSkills":            applied("true removes the bundled skills (dataviz, update-config, verify, debug, simplify, batch, fewer-permission-prompts, loop, run, run-skill-generator, code-review, artifact-design, artifact-diagramming, design-sync) from the \"/\" menu and the model's listing; /doctor stays, /security-review stays typable but hidden from the model. CLAUDE_CODE_DISABLE_BUNDLED_SKILLS does the same."),
 	"disableDirectMcpSkills":          stored("sxh loads no skills from MCP servers (only their tools, prompts and resources), so there is nothing to turn off."),
 	"hooks":                           applied("Hook commands by event; the hooks of every source run."),
 	"disableAllHooks":                 applied("true in the managed settings runs no hook; true in another file runs only the managed settings' hooks (hooks.list lists the hooks that run). The TUI's status line command does not honour it yet."),
@@ -236,7 +236,7 @@ var statusTable = map[string]keyStatus{
 	"forceRemoteSettingsRefresh":            stored(whyAccount),
 
 	// Sandbox.
-	"sandbox": applied(whyDaemon + " The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored."),
+	"sandbox": applied("Per session, from the merged settings of every scope (Claude Code's precedence; lists add up) over the daemon configuration; under the strict sandbox (allowUnsandboxedCommands false in the managed or --settings scope) only the managed, --settings and user scopes' excludedCommands count. The daemon implements enabled, failIfUnavailable, autoAllowBashIfSandboxed, allowUnsandboxedCommands, excludedCommands, network.allowedDomains, network.deniedDomains, filesystem.allowWrite and bwrapPath; the other members are stored."),
 
 	// Compaction, memory, checkpoints.
 	"autoCompactEnabled":          applied("false turns off automatic compaction (the session's auto_compact wins); /compact still works."),

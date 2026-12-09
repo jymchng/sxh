@@ -12,6 +12,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/cli/cmdline"
 	"github.com/sxh-io/sxh/internal/runtimedir"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -139,5 +140,24 @@ func TestDoctorListsInvalidSettings(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("doctor output lacks %q:\n%s", want, out.String())
 		}
+	}
+}
+
+// doctor reports the problems of the terminal client's keybindings.json
+// (the TUI's /doctor did before /doctor became the bundled skill).
+func TestDoctorKeybindings(t *testing.T) {
+	isolate(t)
+	t.Setenv("SXH_SOCKET_PATH", filepath.Join(t.TempDir(), "none.sock"))
+	if err := os.MkdirAll(sxhhome.Dir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	kpath := filepath.Join(sxhhome.Dir(), "keybindings.json")
+	if err := os.WriteFile(kpath, []byte(`{not json`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	doctor(context.Background(), &out)
+	if !strings.Contains(out.String(), "- "+kpath+": ") || !strings.Contains(out.String(), "delete it to use the default keys") {
+		t.Fatalf("doctor output:\n%s", out.String())
 	}
 }

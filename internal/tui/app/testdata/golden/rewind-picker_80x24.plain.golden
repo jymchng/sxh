@@ -19,6 +19,6 @@
     run the tests
     No code changes · 1 side effect(s) can't be undone
   ❯ fix the parser
-    parse.go changed
+    parse.go
 
-  Enter to choose · Esc to cancel
+  Esc to cancel

@@ -27,6 +27,9 @@ type Input struct {
 	Heading string
 	Help    []string // pre-styled rows under the title
 	Label   string   // e.g. "Name: "
+	// Caption is a line right above the field (Claude Code's text field
+	// label, e.g. "Directory path").
+	Caption string
 	Field   string
 	Hint    string
 	Submit  func(value string) tea.Cmd
@@ -40,6 +43,10 @@ type Input struct {
 	Stay bool
 	// Err is shown under the field until the next edit.
 	Err string
+	// EmptyErr, when set, is the error Enter on an empty field shows
+	// (Claude Code's /add-dir "Give a directory path."); otherwise Enter
+	// on an empty field does nothing.
+	EmptyErr string
 	// Suggest, when set, lists completions of the typed value (Claude
 	// Code's /add-dir directory suggestions): shown under the field,
 	// Up/Down move, Tab puts the selected one in the field.
@@ -68,6 +75,10 @@ func (d *Input) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool
 	switch a {
 	case keymap.SelectAccept:
 		v := strings.TrimSpace(d.Field)
+		if v == "" && d.EmptyErr != "" {
+			d.Err = d.EmptyErr
+			return true, nil
+		}
 		if v == "" || d.Submit == nil {
 			return true, nil
 		}
@@ -130,6 +141,9 @@ func (d *Input) body(env dialogs.Env, w int) []string {
 	out := []string{Title(env, d.Heading)}
 	out = append(out, d.Help...)
 	out = append(out, "")
+	if d.Caption != "" {
+		out = append(out, "  "+d.Caption)
+	}
 	field := d.Label + d.Field + "▏"
 	if d.Field == "" && d.Placeholder != "" {
 		field = d.Label + "▏" + Dim(env, d.Placeholder)

@@ -94,6 +94,9 @@ type SubmitCommand struct {
 	Name   string `json:"name"`
 	Args   string `json:"args,omitempty"`
 	Prompt string `json:"prompt"`
+	// AllowedTools: the command's allowedTools rules (daemon feature
+	// command_allowed_tools).
+	AllowedTools []string `json:"allowed_tools,omitempty"`
 	// Notice is shown under the command line (commands.render notice).
 	Notice string `json:"notice,omitempty"`
 }

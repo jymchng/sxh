@@ -35,6 +35,6 @@
    3   }
   ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
    ● accent  ✔ success  ✘ error  ⚠ warning  suggestion  func main "text"  subtle
-  Syntax highlighting on (ctrl+t to disable)
+  Syntax theme: Monokai Extended (ctrl+t to disable)
 
   Enter to select and save · Esc to cancel

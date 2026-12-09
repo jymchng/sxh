@@ -23,6 +23,13 @@ type MenuItem struct {
 	// registry ("project", "user", "skill", "MCP"); shown after the
 	// description.
 	Source string
+	// Scope is where a custom command or skill is defined ("user",
+	// "project", "local", "managed", "plugin", ...): the unfiltered menu
+	// groups them as Claude Code does.
+	Scope string
+	// Prompt marks a registry command that is a prompt command in Claude
+	// Code (/init, /statusline): listed with the prompt commands.
+	Prompt bool
 }
 
 // menuKind is what the token at the caret completes.
@@ -54,17 +61,20 @@ type menuRow struct {
 }
 
 // AddMenuSource adds slash-menu items from another source (daemon custom
-// commands, skills, MCP prompts). Registry items win over a source item
-// of the same name.
+// commands, skills, MCP prompts). A source item wins over a registry
+// command of the same name, as in Claude Code 2.1.337, where the user's
+// and the project's skills and commands come before the built-in ones.
 func (m *Model) AddMenuSource(fn func() []MenuItem) { m.sources = append(m.sources, fn) }
 
-// MenuItems returns every slash-menu item: the registry, then the added
-// sources (deduplicated by name).
+// MenuItems returns every slash-menu item in Claude Code's index order:
+// the added sources (custom commands, skills, MCP prompts) first, then
+// the registry; a source item replaces a registry command of the same
+// name (Claude Code: your own skill replaces a built-in command).
 func (m *Model) MenuItems() []MenuItem {
 	var out []MenuItem
 	seen := map[string]bool{}
-	add := func(items []MenuItem) {
-		for _, it := range items {
+	for _, src := range m.sources {
+		for _, it := range src() {
 			n := strings.ToLower(it.Name)
 			if seen[n] {
 				continue
@@ -74,10 +84,14 @@ func (m *Model) MenuItems() []MenuItem {
 		}
 	}
 	if m.opts.Commands != nil {
-		add(m.opts.Commands())
-	}
-	for _, src := range m.sources {
-		add(src())
+		for _, it := range m.opts.Commands() {
+			n := strings.ToLower(it.Name)
+			if seen[n] {
+				continue
+			}
+			seen[n] = true
+			out = append(out, it)
+		}
 	}
 	return out
 }
@@ -169,11 +183,18 @@ func (m *Model) CloseMenu() { m.menuDismissed = true }
 func (m *Model) rowsFor(t token) []menuRow {
 	switch t.kind {
 	case menuSlash, menuSlashMid:
-		items := m.menuMatches(t.query)
-		out := make([]menuRow, len(items))
-		for i := range items {
-			it := items[i]
-			out[i] = menuRow{label: "/" + it.Name + matchedAliases(it, t.query), desc: menuDesc(it), unavailable: it.Unavailable, insert: "/" + it.Name + " ", slash: &it}
+		matches := m.slashMatches(t)
+		out := make([]menuRow, len(matches))
+		for i := range matches {
+			it, alias := matches[i].item, matches[i].alias
+			label, insert := "/"+it.Name, "/"+it.Name+" "
+			if alias != "" {
+				// Claude Code shows the alias the query matched and
+				// inserts it: "/exit (quit)" completes to "/quit ".
+				label += " (" + alias + ")"
+				insert = "/" + alias + " "
+			}
+			out[i] = menuRow{label: label, desc: menuDesc(it), unavailable: it.Unavailable, insert: insert, slash: &it}
 		}
 		return out
 	case menuMention:
@@ -184,79 +205,46 @@ func (m *Model) rowsFor(t token) []menuRow {
 	return nil
 }
 
-// menuMatches ranks the command list for a query: prefix matches on the
-// name or an alias first, then substring, then fuzzy subsequence; each
-// group alphabetical.
-func (m *Model) menuMatches(q string) []MenuItem {
-	items := m.MenuItems()
-	var prefix, sub, fuzzy []MenuItem
-	for _, it := range items {
-		names := append([]string{it.Name}, it.Aliases...)
-		rank := 3
-		for _, n := range names {
-			n = strings.ToLower(n)
-			switch {
-			case strings.HasPrefix(n, q):
-				rank = min(rank, 0)
-			case strings.Contains(n, q):
-				rank = min(rank, 1)
-			case isSubsequence(q, n):
-				rank = min(rank, 2)
+// slashMatches lists the menu's commands for the token, as Claude Code
+// 2.1.337 orders them (cmdmatch.go). Commands this daemon cannot run are
+// left out, as Claude Code leaves out the commands it has turned off.
+func (m *Model) slashMatches(t token) []slashMatch {
+	var items []MenuItem
+	for _, it := range m.MenuItems() {
+		if it.Unavailable == "" {
+			items = append(items, it)
+		}
+	}
+	if t.query == "" {
+		if t.kind == menuSlashMid {
+			return nil
+		}
+		ordered := unfilteredOrder(items)
+		out := make([]slashMatch, len(ordered))
+		for i, it := range ordered {
+			out[i] = slashMatch{item: it}
+		}
+		return out
+	}
+	if t.kind == menuSlashMid {
+		// Mid-prompt, only names the word starts are offered, and only
+		// when one of them is longer than the word.
+		var pre []MenuItem
+		longer := false
+		for _, it := range items {
+			n := strings.ToLower(it.Name)
+			last := n[strings.LastIndex(n, ":")+1:]
+			if strings.HasPrefix(n, t.query) || strings.HasPrefix(last, t.query) {
+				pre = append(pre, it)
+				longer = longer || len(n) > len(t.query)
 			}
 		}
-		switch rank {
-		case 0:
-			prefix = append(prefix, it)
-		case 1:
-			sub = append(sub, it)
-		case 2:
-			fuzzy = append(fuzzy, it)
+		if !longer {
+			return nil
 		}
+		items = pre
 	}
-	byName := func(s []MenuItem) {
-		sort.SliceStable(s, func(i, j int) bool { return s[i].Name < s[j].Name })
-	}
-	byName(prefix)
-	byName(sub)
-	byName(fuzzy)
-	out := append(prefix, sub...)
-	return append(out, fuzzy...)
-}
-
-// matchedAliases is " (alias, ...)" for the aliases the query starts,
-// as Claude Code 2.1.337 labels a row found through them ("/rese" shows
-// "/clear (reset)", "/rev" "/code-review (review)").
-func matchedAliases(it MenuItem, q string) string {
-	if q == "" {
-		return ""
-	}
-	var hit []string
-	for _, a := range it.Aliases {
-		if strings.HasPrefix(strings.ToLower(a), q) {
-			hit = append(hit, a)
-		}
-	}
-	if len(hit) == 0 {
-		return ""
-	}
-	return " (" + strings.Join(hit, ", ") + ")"
-}
-
-func isSubsequence(q, s string) bool {
-	if q == "" {
-		return true
-	}
-	qr := []rune(q)
-	i := 0
-	for _, r := range s {
-		if r == qr[i] {
-			i++
-			if i == len(qr) {
-				return true
-			}
-		}
-	}
-	return false
+	return rankSlash(t.query, items)
 }
 
 // selectedRow returns the highlighted menu row.
@@ -269,7 +257,20 @@ func (m *Model) selectedRow() (menuRow, token, bool) {
 	if len(rows) == 0 {
 		return menuRow{}, t, false
 	}
+	if m.noSelection(t, rows) {
+		return menuRow{}, t, false
+	}
 	return rows[clamp(m.menuSel, 0, len(rows)-1)], t, true
+}
+
+// noSelection reports Claude Code's unselected state: for a typed query
+// whose best row the query does not start (only a fuzzy or description
+// match), no row is selected until an arrow key moves into the list.
+func (m *Model) noSelection(t token, rows []menuRow) bool {
+	if m.menuMoved || t.kind != menuSlash || t.query == "" || len(rows) == 0 || rows[0].slash == nil {
+		return false
+	}
+	return !selectsFirst(t.query, *rows[0].slash)
 }
 
 // selectedItem returns the highlighted slash command.
@@ -296,6 +297,17 @@ func (m *Model) moveMenu(delta int) {
 	if n == 0 {
 		return
 	}
+	t := m.activeToken()
+	if m.noSelection(t, m.rowsFor(t)) {
+		m.menuMoved = true
+		if delta > 0 {
+			m.menuSel = 0
+		} else {
+			m.menuSel = n - 1
+		}
+		return
+	}
+	m.menuMoved = true
 	m.menuSel = ((m.menuSel+delta)%n + n) % n
 }
 

@@ -29,8 +29,8 @@ const extLastRewind = "tui4.last_rewind"
 
 func init() {
 	commands.Register(&commands.Command{
-		Name: "rewind", Aliases: []string{"checkpoint", "undo"}, ArgHint: "[undo]",
-		Description: "Restore the conversation and/or code to an earlier point",
+		Name: "rewind", Aliases: []string{"checkpoint", "undo"},
+		Description: "Restore earlier code, conversation, or both",
 		Gate:        string(daemonlink.GateRewind),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
@@ -50,18 +50,34 @@ func init() {
 		return m.openRewind()
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
-		if _, ok := msg.(rewind.Chosen); ok {
+		switch msg.(type) {
+		case rewind.Chosen:
 			return func(m *Model, msg tea.Msg) tea.Cmd { return m.rewindMenu(msg.(rewind.Chosen)) }
+		case rewind.Action:
+			return func(m *Model, msg tea.Msg) tea.Cmd { return m.rewindAction(msg.(rewind.Action)) }
+		case rewind.Back:
+			return func(m *Model, msg tea.Msg) tea.Cmd {
+				pts, _ := m.s.Ext("tui4.checkpoints").([]rewind.Checkpoint)
+				return m.Push(rewind.New(pts))
+			}
 		}
 		return nil
 	})
+	// A rewind chosen while a turn ran waits for the interrupted turn to
+	// end (Claude Code's onPreRestore cancels it first).
+	RegisterUpdateHook(func(m *Model, _ tea.Msg) tea.Cmd {
+		run, _ := m.s.Ext(extRewindAfterTurn).(func(m *Model) tea.Cmd)
+		if run == nil || m.busy() {
+			return nil
+		}
+		m.s.SetExt(extRewindAfterTurn, nil)
+		return run(m)
+	})
 }
 
+const extRewindAfterTurn = "ui.rewind_after_turn"
+
 func (m *Model) openRewind() tea.Cmd {
-	if m.busy() {
-		m.toast("Can't rewind while a turn is running · press Esc to interrupt first", 5*time.Second)
-		return nil
-	}
 	if !m.o.Caps.Gate(daemonlink.GateCheckpoints) {
 		m.toast("Rewind needs daemon checkpoint support (session.checkpoints)", 5*time.Second)
 		return nil
@@ -78,7 +94,8 @@ func (m *Model) openRewind() tea.Cmd {
 	})
 }
 
-// rewindMenu offers the actions for the chosen checkpoint.
+// rewindMenu offers the actions for the chosen checkpoint (Claude Code
+// 2.1.337's action stage, rewind.Confirm).
 func (m *Model) rewindMenu(c rewind.Chosen) tea.Cmd {
 	pts, _ := m.s.Ext("tui4.checkpoints").([]rewind.Checkpoint)
 	var files []string
@@ -92,54 +109,37 @@ func (m *Model) rewindMenu(c rewind.Chosen) tea.Cmd {
 		effects = c.Point.UnrestorableSummaries()
 	}
 	files = uniq(files)
-	snap := m.o.Caps.Gate(daemonlink.GateFileSnapshots)
-	codeOff := ""
+	if !m.o.Caps.Gate(daemonlink.GateFileSnapshots) {
+		files = nil // no code restore
+	}
+	warn := ""
 	switch {
-	case !snap:
-		codeOff = "needs daemon file snapshots"
-	case len(files) == 0:
-		codeOff = "no code changes since"
+	case len(files) > 0:
+		warn = rewind.WarnRestoreWhole
+	case len(effects) > 0:
+		warn = rewind.WarnCommands
 	}
-	compact := m.o.Caps.Gate(daemonlink.GateCompaction)
-	opts := []dialogs.Option{
-		{Label: "Restore code and conversation", Value: "both", Disabled: codeOff != "", Detail: codeOff},
-		{Label: "Restore conversation", Value: "conversation"},
-		{Label: "Restore code", Value: "code", Disabled: codeOff != "", Detail: codeOff},
-		{Label: "Summarize from here", Value: "from", Disabled: !compact, Detail: gateDetail(compact, "compaction")},
-		{Label: "Summarize up to here", Value: "up_to", Disabled: !compact, Detail: gateDetail(compact, "compaction")},
-		{Label: "Never mind", Value: "cancel"},
-	}
-	sub := []string{"  " + m.th.Render(theme.TextStrong, kit.Clean(c.Point.Prompt()))}
-	if len(files) > 0 {
-		sub = append(sub, "  "+kit.Dim(m.env(), "Files changed since: "+strings.Join(cleanAll(files), ", ")))
-	}
-	if len(effects) > 0 {
-		sub = append(sub, "  "+m.th.Render(theme.Warning, m.g.Warning+" Not undone by a code restore: "+strings.Join(effects, "; ")))
-	}
-	menu := &kit.Menu{
-		PaneID: "rewind-action", Heading: "Rewind", Subtitle: sub, Sel: dialogs.NewSelect(opts),
-		Choose: func(o dialogs.Option) tea.Cmd {
-			close := dialogs.Close("rewind-action", "")
-			switch o.Value {
-			case "cancel":
-				return dialogs.Close("rewind-action", "Rewind cancelled")
-			case "from":
-				return tea.Batch(close, m.compact(map[string]any{"from_turn_id": c.Point.TurnID}, "Summarizing from here"))
-			case "up_to":
-				return tea.Batch(close, m.compact(map[string]any{"up_to_turn_id": c.Point.TurnID}, "Summarizing up to here"))
-			}
-			return tea.Batch(close, m.doRewind(c.Point, o.Value, false))
-		},
-		Cancel: func() tea.Cmd { return dialogs.Close("rewind-action", "Rewind cancelled") },
-	}
-	return m.Push(menu)
+	return m.Push(&rewind.Confirm{Index: c.Index, Point: c.Point, Files: files,
+		Compact: m.o.Caps.Gate(daemonlink.GateCompaction), Warning: warn})
 }
 
-func gateDetail(open bool, gate string) string {
-	if open {
-		return ""
+// rewindAction runs the chosen option. A running turn is interrupted
+// first and the rewind runs once it ended.
+func (m *Model) rewindAction(a rewind.Action) tea.Cmd {
+	run := func(m *Model) tea.Cmd {
+		switch a.Mode {
+		case "summarize":
+			return m.compact(map[string]any{"from_turn_id": a.Point.TurnID, "instructions": a.Context}, "Summarizing")
+		case "summarize_up_to":
+			return m.compact(map[string]any{"up_to_turn_id": a.Point.TurnID, "instructions": a.Context}, "Summarizing")
+		}
+		return m.doRewind(a.Point, a.Mode, false)
 	}
-	return "needs daemon " + gate + " support"
+	if m.busy() {
+		m.s.SetExt(extRewindAfterTurn, run)
+		return m.interrupt()
+	}
+	return run(m)
 }
 
 func uniq(in []string) []string {
@@ -150,14 +150,6 @@ func uniq(in []string) []string {
 			seen[s] = true
 			out = append(out, s)
 		}
-	}
-	return out
-}
-
-func cleanAll(in []string) []string {
-	out := make([]string, len(in))
-	for i, s := range in {
-		out[i] = kit.Clean(s)
 	}
 	return out
 }
@@ -240,18 +232,26 @@ func (m *Model) rewindNow(c rewind.Checkpoint, mode string, p map[string]any) te
 // clean rewind has none.
 func rewindWarnings(r rewindResult) []string {
 	var out []string
+	var skipped []string
+	var reasons []string
 	for _, f := range r.Files {
 		switch f.Action {
 		case "conflict", "skipped", "failed":
-			msg := kit.Clean(f.Path) + ": " + f.Action
+			skipped = append(skipped, kit.Clean(f.Path))
 			if f.Reason != "" {
-				msg += " (" + kit.Clean(f.Reason) + ")"
+				reasons = append(reasons, kit.Clean(f.Reason))
 			}
-			out = append(out, msg)
 		}
 	}
-	if len(out) > 0 {
-		out = append([]string{"Restored the code, but skipped " + kit.Plural(len(out), "file") + ":"}, out...)
+	if n := len(skipped); n > 0 {
+		// Claude Code 2.1.337's text; sxh lists the paths (Claude Code
+		// leaves them to --debug).
+		reason := "the files changed since the checkpoint"
+		if len(reasons) > 0 {
+			reason = strings.Join(uniq(reasons), "; ")
+		}
+		out = append(out, fmt.Sprintf("Restored the code, but skipped %d %s: %s. Skipped files were left untouched.", n, plural(n, "file"), reason))
+		out = append(out, skipped...)
 	}
 	if eff := rewind.Summaries(r.NotRestorable); len(eff) > 0 {
 		out = append(out, "Not undone: "+strings.Join(eff, "; "))
@@ -262,16 +262,8 @@ func rewindWarnings(r rewindResult) []string {
 // rewindFailed explains refusals; a conflict offers to overwrite.
 func (m *Model) rewindFailed(c rewind.Checkpoint, mode string, err error) tea.Cmd {
 	var re *daemonlink.RPCError
-	if !errors.As(err, &re) || re.Code != daemonlink.CodeConflict {
-		return m.failed("rewind", err)
-	}
-	switch re.Message {
-	case "session_busy":
-		m.toast("Can't rewind while a turn is running · press Esc to interrupt first", 6*time.Second)
-		return nil
-	case "rewind_conflict":
-	default:
-		return m.failed("rewind", err)
+	if !errors.As(err, &re) || re.Code != daemonlink.CodeConflict || re.Message != "rewind_conflict" {
+		return m.Push(kit.NewNotice("notice", theme.Error, rewindErrorText(mode, err)))
 	}
 	var data struct {
 		Files []conflictFile `json:"files"`
@@ -282,6 +274,18 @@ func (m *Model) rewindFailed(c rewind.Checkpoint, mode string, err error) tea.Cm
 		_ = json.Unmarshal(raw, &data)
 	}
 	return m.rewindConflict(c, mode, data.Files)
+}
+
+// rewindErrorText is Claude Code 2.1.337's failure text of a restore.
+func rewindErrorText(mode string, err error) string {
+	msg := rpcErrText(err)
+	switch mode {
+	case "code":
+		return "Failed to restore the code:\n" + msg
+	case "both":
+		return "Failed to restore the conversation and code:\n" + msg
+	}
+	return "Failed to restore the conversation:\n" + msg
 }
 
 // rewindConflict lists the files a code rewind would overwrite and
@@ -310,9 +314,9 @@ func (m *Model) rewindConflict(c rewind.Checkpoint, mode string, files []conflic
 			case "conversation":
 				return tea.Batch(close, m.doRewind(c, "conversation", false))
 			}
-			return dialogs.Close("rewind-conflict", "Rewind cancelled · nothing changed")
+			return dialogs.Close("rewind-conflict", "")
 		},
-		Cancel: func() tea.Cmd { return dialogs.Close("rewind-conflict", "Rewind cancelled · nothing changed") },
+		Cancel: func() tea.Cmd { return dialogs.Close("rewind-conflict", "") },
 	})
 }
 

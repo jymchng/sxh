@@ -9,6 +9,7 @@ package rewind
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -121,7 +122,7 @@ func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 		c := Chosen{Index: p.cur, Point: p.points[p.cur]}
 		return true, tea.Batch(dialogs.Close(ID, ""), func() tea.Msg { return c })
 	case keymap.SelectCancel, keymap.AppEscape:
-		return true, dialogs.Close(ID, "Rewind cancelled")
+		return true, dialogs.Close(ID, "")
 	}
 	return true, nil
 }
@@ -132,7 +133,8 @@ func (p *Picker) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd)
 
 func (p *Picker) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
 
-const hint = "Enter to choose · Esc to cancel"
+// hint is Claude Code 2.1.337's only hint (select:cancel).
+const hint = "Esc to cancel"
 
 func (p *Picker) head(env dialogs.Env, w int) []string {
 	out := []string{kit.Title(env, "Rewind")}
@@ -152,7 +154,7 @@ func detail(c Checkpoint) string {
 	case 0:
 		parts = append(parts, "No code changes")
 	case 1:
-		parts = append(parts, kit.Clean(c.FilesChanged[0])+" changed")
+		parts = append(parts, kit.Clean(filepath.Base(c.FilesChanged[0])))
 	default:
 		parts = append(parts, fmt.Sprintf("%d files changed", n))
 	}
@@ -171,7 +173,7 @@ func (p *Picker) View(env dialogs.Env, w, h int) []string {
 	body := p.head(env, w)
 	room := h - f.Height(len(body))
 	if len(p.points) == 0 {
-		body = append(body, "  "+kit.Dim(env, "Nothing to rewind yet: no prompts or file changes in this session."))
+		body = append(body, "  "+kit.Dim(env, "Nothing to rewind to yet."))
 		return f.Render(env, body, w, h)
 	}
 	rows := len(p.points)

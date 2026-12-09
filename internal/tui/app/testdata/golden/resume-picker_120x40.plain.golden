@@ -36,5 +36,5 @@
     explore parser
     yesterday · paused · fork
 
-  Ctrl+A to show all workspaces · Ctrl+W for worktrees · Space to preview · Ctrl+R to rename · Type to search · Enter to
-  resume · Esc to close
+  Ctrl+A to show all projects · Ctrl+W to show all worktrees · Space to preview · Ctrl+R to rename · Ctrl+E to archive ·
+  Ctrl+S to show archived · Esc to close

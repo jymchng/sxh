@@ -379,6 +379,11 @@ type Peer struct {
 	Description    string    `json:"description,omitempty"`
 	QueuedMessages int       `json:"queued_messages"`
 	LastActivityAt time.Time `json:"last_activity_at"`
+	// CreatedAt is when the session started; SubagentType a subagent's
+	// type (feature peers_started: /list-agents' `started 5m ago` and
+	// agent type).
+	CreatedAt    time.Time `json:"created_at"`
+	SubagentType string    `json:"subagent_type,omitempty"`
 }
 
 // Peers is the result of session.peers.
@@ -438,6 +443,7 @@ func (m *AgentsModule) PeersScoped(ctx context.Context, sessionID, scope string)
 		return Peer{
 			SessionID: s.ID, Name: s.Name, Handle: handleOf(s), Workspace: s.WorkspacePath, Relation: rel, Kind: f.Kind, Status: f.AgentStatus(),
 			Description: f.Description, QueuedMessages: f.QueuedMessages, LastActivityAt: maxTime(f.LastEventAt, f.UpdatedAt),
+			CreatedAt: s.CreatedAt, SubagentType: s.Metadata["subagent_type"],
 		}
 	}
 	out := &Peers{Self: peerOf(self, "self"), Children: []Peer{}, Tree: []Peer{}, Siblings: []Peer{}, Peers: []Peer{}}

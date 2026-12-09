@@ -1,21 +1,24 @@
 package app
 
 import (
+	"encoding/json"
+	"sort"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	skillsdlg "github.com/sxh-io/sxh/internal/tui/dialogs/skills"
-	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // /skills and /reload-skills (CMD-37, EXT-05; the listing of EXT-07).
-// Data: skills.list, commands.list and extensions.reload (BE-D2). Usage
-// comes only from the skill.loaded events this client saw.
+// Data: skills.list, commands.list and extensions.reload (BE-D2); the
+// skills' states are the local settings' skillOverrides (settings.update).
 
 // reloadResult is the extensions.reload result.
 type reloadResult struct {
@@ -30,13 +33,23 @@ type reloadResult struct {
 		OutputStyles int `json:"output_styles"`
 		Themes       int `json:"themes"`
 		Problems     int `json:"problems"`
+		// The enabled plugins' components (reload_plugin_counts).
+		PluginSkills     int `json:"plugin_skills"`
+		PluginHooks      int `json:"plugin_hooks"`
+		PluginMCPServers int `json:"plugin_mcp_servers"`
+		PluginLSPServers int `json:"plugin_lsp_servers"`
+		PluginErrors     int `json:"plugin_errors"`
 	} `json:"counts"`
 }
+
+// gateReloadPluginCounts: extensions.reload counts the plugins'
+// components.
+const gateReloadPluginCounts = "reload_plugin_counts"
 
 func init() {
 	commands.Register(&commands.Command{
 		Name:        "skills",
-		Description: "List skills and custom commands with their source and context cost",
+		Description: "List available skills",
 		Gate:        string(daemonlink.GateSkills),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
@@ -54,26 +67,27 @@ func init() {
 			})
 		},
 	})
-	// Claude Code 2.1.336 keeps "No changes" as a system record when
-	// /skills closes untouched; sxh's /skills only lists, so it always is.
+	// /skills records its own close (saveSkills); with no skills Claude
+	// Code keeps "Skills dialog dismissed", dropped in fullscreen.
 	recordOnClose(skillsdlg.ID, func(*Model, *dialogOpener, string) (string, recOpts, bool) {
-		return "No changes", recSystem, true
+		return "", recSystem, false
 	})
 	commands.Register(&commands.Command{
 		Name:        "reload-skills",
-		Description: "Rescan skills and custom commands now",
+		Description: "Pick up skills added or changed on disk during this session",
 		Gate:        string(daemonlink.GateReload),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {
 				return nil
 			}
-			return m.reloadExtensions(func(r reloadResult) []string {
-				return []string{kit.Plural(r.Counts.Skills, "skill"), kit.Plural(r.Counts.Commands, "command")}
-			})
+			return m.reloadSkills(args)
 		},
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
+		if v, ok := msg.(skillsdlg.Save); ok {
+			return func(m *Model, _ tea.Msg) tea.Cmd { return m.saveSkills(v) }
+		}
 		if _, ok := msg.(skillsdlg.Refresh); !ok {
 			return nil
 		}
@@ -92,24 +106,54 @@ func init() {
 			})
 		}
 	})
-	state.Register("skill.loaded", func(s *state.Session, e state.Event) state.Change {
-		var p struct {
-			Name string `json:"name"`
+}
+
+// saveSkills is the close of /skills, as Claude Code 2.1.337: the changed
+// states are written to the local settings' skillOverrides (one
+// settings.update per skill), then a system record: "Updated N skills in this
+// project", "No changes", or "Couldn't save skill settings: <msg>".
+// "on" is written too, so a state set in another settings file is
+// overridden.
+func (m *Model) saveSkills(v skillsdlg.Save) tea.Cmd {
+	d, _ := m.dlg.Get(skillsdlg.ID).(*skillsdlg.Dialog)
+	finish := func(m *Model, text string) tea.Cmd {
+		opener := m.takeOpener(skillsdlg.ID)
+		closeCmd := dialogs.Close(skillsdlg.ID, "")
+		if opener == nil {
+			return tea.Batch(closeCmd, noticeFallback(text)(m))
 		}
-		if e.Decode(&p) != nil || p.Name == "" {
-			return state.Change{}
+		return tea.Batch(closeCmd, m.record(opener.command, opener.args, text, recSystem, noticeFallback(text)))
+	}
+	names := make([]string, 0, len(v.Changes))
+	for n := range v.Changes {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	if len(names) == 0 {
+		return finish(m, "No changes")
+	}
+	if !m.gate(string(daemonlink.GateSettings)) {
+		return finish(m, "Couldn't save skill settings: saving needs daemon support (settings)")
+	}
+	if d != nil {
+		d.Saving()
+	}
+	var step func(m *Model, i int) tea.Cmd
+	step = func(m *Model, i int) tea.Cmd {
+		if i == len(names) {
+			text := "Updated " + kit.Plural(len(names), "skill") + " in this project"
+			return tea.Batch(finish(m, text), m.loadSkills(func(*Model, skillsdlg.Data, error) tea.Cmd { return nil }))
 		}
-		old, _ := s.Ext(skillsdlg.UsesKey).(map[string]int)
-		uses := make(map[string]int, len(old)+1)
-		for k, v := range old {
-			uses[k] = v
-		}
-		uses[p.Name]++
-		s.SetExt(skillsdlg.UsesKey, uses)
-		return state.Change{Session: true}
-	})
-	// Another session (or a fresh snapshot) starts counting again.
-	state.RegisterLoadHook(func(s *state.Session, _ state.Snapshot) { s.SetExt(skillsdlg.UsesKey, map[string]int(nil)) })
+		name, val := names[i], v.Changes[names[i]]
+		params := map[string]any{"session_id": m.sid(), "scope": "local", "key": "skillOverrides." + name, "op": "set", "value": val}
+		return call(m, "settings.update", params, func(m *Model, _ json.RawMessage, err error) tea.Cmd {
+			if err != nil {
+				return finish(m, "Couldn't save skill settings: "+errText(err))
+			}
+			return step(m, i+1)
+		})
+	}
+	return step(m, 0)
 }
 
 // loadSkills reads skills.list and, when sxh-daemon serves it, commands.list.
@@ -137,24 +181,111 @@ func (m *Model) loadSkills(done func(m *Model, data skillsdlg.Data, err error) t
 	})
 }
 
-// reloadExtensions calls extensions.reload and reports the counts sxh-daemon
-// returned (parts picks the ones the command is about).
-func (m *Model) reloadExtensions(parts func(r reloadResult) []string) tea.Cmd {
+// skillNames are the names of the session's skills and custom commands
+// (Claude Code's skill list: prompt commands from disk, not MCP prompts).
+func skillNames(d skillsdlg.Data) map[string]bool {
+	out := map[string]bool{}
+	for _, s := range d.Skills.Skills {
+		out[s.Name] = true
+	}
+	if d.Commands != nil {
+		for _, c := range d.Commands.Commands {
+			if c.Kind != "mcp_prompt" {
+				out[c.Name] = true
+			}
+		}
+	}
+	return out
+}
+
+// reloadSkills is /reload-skills: the skills before, extensions.reload,
+// the skills after, and Claude Code's sentence as a user record:
+// "Reloaded skills: N skills available (A added, B removed)." or "(none
+// added or removed)", with "; custom skills are disabled in safe mode"
+// when extensions are off (--bare).
+func (m *Model) reloadSkills(args string) tea.Cmd {
+	fail := func(m *Model, what string, err error) tea.Cmd {
+		return m.recordFailed("reload-skills", args, what, err)
+	}
+	return m.loadSkills(func(m *Model, before skillsdlg.Data, err error) tea.Cmd {
+		if err != nil {
+			return fail(m, "skills.list", err)
+		}
+		return call(m, "extensions.reload", map[string]any{"session_id": m.sid()}, func(m *Model, r reloadResult, err error) tea.Cmd {
+			if err != nil {
+				return fail(m, "extensions.reload", err)
+			}
+			return m.loadSkills(func(m *Model, after skillsdlg.Data, err error) tea.Cmd {
+				if err != nil {
+					return fail(m, "skills.list", err)
+				}
+				text := reloadSkillsText(skillNames(before), skillNames(after), r.Off)
+				return m.record("reload-skills", args, text, recUser, noticeFallback(text))
+			})
+		})
+	})
+}
+
+// reloadSkillsText is Claude Code's /reload-skills sentence.
+func reloadSkillsText(before, after map[string]bool, safe bool) string {
+	added, removed := 0, 0
+	for n := range after {
+		if !before[n] {
+			added++
+		}
+	}
+	for n := range before {
+		if !after[n] {
+			removed++
+		}
+	}
+	var parts []string
+	if added > 0 {
+		parts = append(parts, strconv.Itoa(added)+" added")
+	}
+	if removed > 0 {
+		parts = append(parts, strconv.Itoa(removed)+" removed")
+	}
+	change := strings.Join(parts, ", ")
+	if change == "" {
+		change = "none added or removed"
+	}
+	if safe {
+		change += "; custom skills are disabled in safe mode"
+	}
+	return "Reloaded skills: " + kit.Plural(len(after), "skill") + " available (" + change + ")."
+}
+
+// reloadPlugins is /reload-plugins: extensions.reload, then Claude
+// Code's line as a user record: "Reloaded: N plugins · N skills · N
+// agents · N hooks · N plugin MCP servers · N plugin LSP servers", and
+// "N errors during load. Run /plugin for details." when plugins failed to
+// load. sxh-daemon applies plugin MCP server changes at once, so the
+// --force prompt-cache gate never triggers (--force is accepted).
+func (m *Model) reloadPlugins(args string) tea.Cmd {
 	return call(m, "extensions.reload", map[string]any{"session_id": m.sid()}, func(m *Model, r reloadResult, err error) tea.Cmd {
 		if err != nil {
-			return m.failed("extensions.reload", err)
+			return m.recordFailed("reload-plugins", args, "extensions.reload", err)
 		}
-		p := parts(r)
-		if r.Counts.Problems > 0 {
-			p = append(p, kit.Plural(r.Counts.Problems, "problem"))
-		}
-		lines := []string{"Reloaded: " + strings.Join(p, " · ")}
-		switch {
-		case r.Off:
-			lines = append(lines, "Extensions are off for this session (--bare): nothing is loaded.")
-		case !r.Trusted:
-			lines = append(lines, "This workspace is not trusted: project extensions are not loaded.")
-		}
-		return m.Push(kit.NewNotice("notice", theme.Text, lines...))
+		text := reloadPluginsText(r, m.gate(gateReloadPluginCounts))
+		return m.record("reload-plugins", args, text, recUser, noticeFallback(text))
 	})
+}
+
+// reloadPluginsText words the counts; without reload_plugin_counts the
+// session's totals stand in for the plugins' components.
+func reloadPluginsText(r reloadResult, pluginCounts bool) string {
+	c := r.Counts
+	skills, hooks, mcpServers, lsp, errs := c.PluginSkills, c.PluginHooks, c.PluginMCPServers, c.PluginLSPServers, c.PluginErrors
+	if !pluginCounts {
+		skills, hooks, mcpServers, lsp, errs = c.Skills+c.Commands, c.Hooks, c.MCPServers, 0, c.Problems
+	}
+	text := "Reloaded: " + strings.Join([]string{
+		kit.Plural(c.Plugins, "plugin"), kit.Plural(skills, "skill"), kit.Plural(c.Agents, "agent"),
+		kit.Plural(hooks, "hook"), kit.Plural(mcpServers, "plugin MCP server"), kit.Plural(lsp, "plugin LSP server"),
+	}, " · ")
+	if errs > 0 {
+		text += "\n" + kit.Plural(errs, "error") + " during load. Run /plugin for details."
+	}
+	return text
 }

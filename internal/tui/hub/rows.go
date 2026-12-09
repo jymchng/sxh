@@ -774,17 +774,15 @@ func taskNotificationRows(text string, c transcript.RenderCtx) []string {
 			return nil
 		}
 		attrs["child_session"], attrs["description"] = id[1], am[1]
-		if strings.Contains(summary, "\" is waiting on its own background work") {
+		switch {
+		case strings.Contains(summary, "\" is waiting on its own background work"):
 			attrs["status"] = "waiting"
 			if d := tnDuration.FindStringSubmatch(text); d != nil {
 				attrs["duration_ms"] = d[1]
 			}
-			break
-		}
-		switch status {
-		case "failed":
+		case status == "failed":
 			attrs["status"] = state.AgentFailed
-		case "killed":
+		case status == "killed":
 			attrs["status"] = state.AgentCancelled
 		default:
 			attrs["status"] = state.AgentCompleted

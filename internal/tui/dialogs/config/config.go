@@ -91,6 +91,20 @@ type Tab struct {
 type Dialog struct {
 	tabs []Tab
 	hdr  dialogs.Tabs
+	// Notice is a suggestion-coloured line shown above the tabs (Claude
+	// Code's "/vim moved → Editor mode in /config").
+	Notice string
+}
+
+// Activator is a tab that loads its data when it is shown (Stats).
+type Activator interface{ Activate() tea.Cmd }
+
+// Activate is the open tab's Activate (nil when it has none).
+func (d *Dialog) Activate() tea.Cmd {
+	if a, ok := d.view().(Activator); ok {
+		return a.Activate()
+	}
+	return nil
 }
 
 // New builds the dialog over tabs and opens the tab named open (the
@@ -152,15 +166,16 @@ func (d *Dialog) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 	switch a {
 	case keymap.TabsPrev, ActPrevTab:
 		d.hdr.Action(keymap.TabsPrev)
+		return true, d.Activate()
 	case keymap.TabsNext, ActNextTab:
 		d.hdr.Action(keymap.TabsNext)
+		return true, d.Activate()
 	case keymap.SelectCancel, keymap.AppEscape:
 		return true, dialogs.Close(ID, "")
 	default:
 		// A key bound elsewhere (such as ?) is still text for the tab.
 		return false, nil
 	}
-	return true, nil
 }
 
 func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
@@ -195,6 +210,9 @@ func (d *Dialog) Height(env dialogs.Env, w int) int {
 		return dialogs.Frame{Hint: d.hint(w)}.Height(d.view().Height(env, w))
 	}
 	n := 2
+	if d.Notice != "" {
+		n++
+	}
 	if v := d.view(); v != nil {
 		n += v.Height(env, w)
 	}
@@ -216,6 +234,10 @@ func (d *Dialog) View(env dialogs.Env, w, h int) []string {
 	}
 	body := []string{d.hdr.View(env.Theme, w)}
 	room := h - f.Height(1)
+	if d.Notice != "" {
+		body = append([]string{"  " + env.Theme.Render(theme.Suggestion, kit.Clean(d.Notice))}, body...)
+		room--
+	}
 	if v := d.view(); v != nil {
 		// The blank row under the tab header goes first when rows are
 		// short.

@@ -38,10 +38,18 @@ type Row struct {
 // then pre-styled Tail lines. The whole document scrolls when it does not
 // fit.
 type Doc struct {
-	Title   string
-	Head    []string
-	Actions []dialogs.Option
-	Default int // action focused when the view opens
+	Title string
+	// Subtitle is a dim line right under the title (Claude Code's pane
+	// subtitle, e.g. "MCP server").
+	Subtitle string
+	// HideIndexes drops the "1. " numbers of the actions (Claude Code's
+	// hideIndexes lists).
+	HideIndexes bool
+	// DetailColumn puts the actions' Detail in a column after the labels.
+	DetailColumn bool
+	Head         []string
+	Actions      []dialogs.Option
+	Default      int // action focused when the view opens
 	// Top keeps a long document at its first line when it opens (text to
 	// read before choosing); otherwise it opens at the actions.
 	Top  bool
@@ -64,6 +72,12 @@ type Browser struct {
 	// cursor (Rows and Summary read Tabs.Index).
 	Tabs    *dialogs.Tabs
 	Heading func() string
+	// Subtitle, when set, is a dim line under the heading (Claude Code's
+	// pane subtitle, e.g. "3 servers").
+	Subtitle func() string
+	// Parent, when set, names the view Esc and Back return to from a
+	// detail view ("" = the list): nested views (a server's tools).
+	Parent func(key string) string
 	// Summary returns pre-styled rows under the heading.
 	Summary func(env dialogs.Env, w int) []string
 	Rows    func(env dialogs.Env) []Row
@@ -81,7 +95,13 @@ type Browser struct {
 	// Hint, when set and returning a non-empty string, replaces the key
 	// hint line (detail is true in a detail view).
 	Hint func(w int, detail bool) string
+	// Search, when set, is the placeholder of a search box under the
+	// heading (Claude Code's "⌕ Search installed items…"): typing filters
+	// the rows by label (headings stay over the rows they keep),
+	// Backspace deletes, Esc clears the query before it closes.
+	Search string
 
+	query       string
 	cur, offset int
 	open        string
 	act, docOff int
@@ -133,12 +153,45 @@ func (b *Browser) Current(env dialogs.Env) string {
 	return keys[b.cur]
 }
 
-func (b *Browser) keys(env dialogs.Env) []string {
-	var out []string
+// Query returns the search text.
+func (b *Browser) Query() string { return b.query }
+
+// SetQuery replaces the search text.
+func (b *Browser) SetQuery(q string) { b.query, b.cur, b.offset = q, 0, 0 }
+
+// rows returns Rows filtered by the search text.
+func (b *Browser) rows(env dialogs.Env) []Row {
 	if b.Rows == nil {
 		return nil
 	}
-	for _, r := range b.Rows(env) {
+	rows := b.Rows(env)
+	q := strings.ToLower(strings.TrimSpace(b.query))
+	if b.Search == "" || q == "" {
+		return rows
+	}
+	var out []Row
+	var head *Row
+	for _, r := range rows {
+		if r.Key == "" {
+			r := r
+			head = &r
+			continue
+		}
+		if !strings.Contains(strings.ToLower(r.Text), q) {
+			continue
+		}
+		if head != nil {
+			out = append(out, *head)
+			head = nil
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+func (b *Browser) keys(env dialogs.Env) []string {
+	var out []string
+	for _, r := range b.rows(env) {
 		if r.Key != "" {
 			out = append(out, r.Key)
 		}
@@ -182,6 +235,10 @@ func (b *Browser) HandleAction(env dialogs.Env, a keymap.Action, key string) (bo
 			b.Open(keys[b.cur])
 		}
 	case keymap.SelectCancel, keymap.AppEscape:
+		if b.query != "" {
+			b.SetQuery("")
+			return true, nil
+		}
 		return true, dialogs.Close(b.PaneID, "")
 	}
 	return true, nil
@@ -266,6 +323,12 @@ func (b *Browser) leave() tea.Cmd {
 	if b.DocOnly {
 		return dialogs.Close(b.PaneID, "")
 	}
+	if b.Parent != nil {
+		if p := b.Parent(b.open); p != "" {
+			b.Open(p)
+			return nil
+		}
+	}
 	b.open = ""
 	return nil
 }
@@ -285,6 +348,19 @@ func (b *Browser) reveal() {
 }
 
 func (b *Browser) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	if b.Search == "" || b.open != "" {
+		return true, nil
+	}
+	switch k := msg.String(); {
+	case k == "backspace":
+		if r := []rune(b.query); len(r) > 0 {
+			b.SetQuery(string(r[:len(r)-1]))
+		}
+	case msg.Text == "/" && b.query == "":
+		// "/" focuses the search (Claude Code's settings:search).
+	case msg.Text != "" && k != "space" && !strings.HasPrefix(k, "ctrl+") && !strings.HasPrefix(k, "alt+"):
+		b.SetQuery(b.query + msg.Text)
+	}
 	return true, nil
 }
 
@@ -357,13 +433,25 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 	} else if b.Heading != nil {
 		head = append(head, Title(env, term.Truncate(Clean(b.Heading()), max(w-2, 4))))
 	}
+	if b.Subtitle != nil {
+		if st := b.Subtitle(); st != "" {
+			head = append(head, "  "+Dim(env, term.Truncate(Clean(st), max(w-2, 4))))
+		}
+	}
 	if b.Summary != nil {
 		head = append(head, b.Summary(env, w)...)
 	}
-	var rows []Row
-	if b.Rows != nil {
-		rows = b.Rows(env)
+	if b.Search != "" {
+		box := Dim(env, b.Search)
+		if b.query != "" {
+			box = Clean(b.query) + "▏"
+		}
+		if len(head) > 0 {
+			head = append(head, "")
+		}
+		head = append(head, term.Truncate("  ⌕ "+box, w))
 	}
+	rows := b.rows(env)
 	var notes []string
 	if b.Notes != nil {
 		notes = b.Notes(env, w)
@@ -510,9 +598,14 @@ func (b *Browser) docView(env dialogs.Env, d Doc, w, h int, layout bool) []strin
 	f := dialogs.Frame{RuleTok: theme.Rule, Margin: 2, Hint: b.hint(w, true)}
 	flash := b.flashLines(env, w)
 	title := []string{Title(env, term.Truncate(Clean(d.Title), max(w-2, 4)))}
+	if d.Subtitle != "" {
+		title = append(title, "  "+Dim(env, term.Truncate(Clean(d.Subtitle), max(w-2, 4))))
+	}
 
 	sel := dialogs.NewSelect(d.Actions)
 	sel.Cursor = b.act
+	sel.HideIndexes = d.HideIndexes
+	sel.DetailColumn = d.DetailColumn
 	lines := append([]string(nil), d.Head...)
 	if len(lines) > 0 && len(d.Actions) > 0 {
 		lines = append(lines, "")
@@ -520,7 +613,10 @@ func (b *Browser) docView(env dialogs.Env, d Doc, w, h int, layout bool) []strin
 	actStart := len(lines)
 	actLines := make([]int, len(d.Actions))
 	for i := range d.Actions {
-		actLines[i] = actStart + len(dialogs.NewSelect(d.Actions[:i]).View(env.Theme, env.Glyphs, w-1))
+		pre := dialogs.NewSelect(d.Actions[:i])
+		pre.HideIndexes = d.HideIndexes
+		pre.DetailColumn = d.DetailColumn
+		actLines[i] = actStart + len(pre.View(env.Theme, env.Glyphs, w-1))
 	}
 	for _, l := range sel.View(env.Theme, env.Glyphs, w-1) {
 		lines = append(lines, " "+l)

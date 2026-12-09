@@ -124,6 +124,12 @@ func SetPluginState(ctx context.Context, r sqlite.Runner, s PluginState) error {
 	return err
 }
 
+// DeletePluginState forgets a plugin's enablement (uninstall).
+func DeletePluginState(ctx context.Context, r sqlite.Runner, scopeKey, name string) error {
+	_, err := r.ExecContext(ctx, `DELETE FROM plugin_states WHERE scope_key = ? AND plugin_name = ?`, scopeKey, name)
+	return err
+}
+
 // GetPluginState returns one plugin's state (ok=false when never set).
 func GetPluginState(ctx context.Context, r sqlite.Runner, scopeKey, name string) (PluginState, bool, error) {
 	s := PluginState{ScopeKey: scopeKey, Name: name}

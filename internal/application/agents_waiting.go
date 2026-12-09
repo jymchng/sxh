@@ -116,23 +116,36 @@ func (m *AgentsModule) enterWaiting(ctx context.Context, run *sqlite.SubagentRun
 	if err := m.s.events.Durable(ctx, run.ParentSessionID, event.SubagentWaiting, payload); err != nil {
 		m.s.log.Warn("agents: subagent.waiting", "child", run.ChildSessionID, "err", err)
 	}
-	if !run.Background {
+	// Claude Code tells the parent's model too (enqueueAgentNotification
+	// with Awe(task): a backgrounded agent whose turn completed while a
+	// monitor, a workflow or a background shell of its own still runs):
+	// a completed <task-notification> whose summary says the agent "is
+	// waiting on its own background work", with the turn's text as an
+	// interim result. Nothing is sent while the agent waits on agents it
+	// started ("fires each time this agent stops with no live background
+	// children of its own"). Each later turn that ends in the same state
+	// notifies again; the end of the run replaces them.
+	if !run.Background || w.Agents > 0 || w.Shells == 0 {
 		return
 	}
-	// Claude Code tells the parent's model too: a completed
-	// <task-notification> whose summary says the agent "is waiting on its
-	// own background work", with the turn's text as an interim result. A
-	// later notice (the next wait, or the end) replaces it.
 	an := procs.AgentNotice{
 		TaskID: run.ChildSessionID, ToolUseID: run.ParentCallID, Description: run.Description,
 		Status: procs.TaskCompleted, Waiting: true,
-		Usage: &procs.AgentUsage{DurationMs: time.Since(run.StartedAt).Milliseconds()},
 	}
+	dur := time.Since(run.StartedAt).Milliseconds()
 	if tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), turnID); err == nil {
+		if tr.Metadata["source"] == SourceUser {
+			return // a person typing into the child reads its answer there
+		}
 		an.Result = m.boundedResult(strings.TrimSpace(tr.Result), run.ChildSessionID)
 		if c := tr.Metadata[MetaFromCallID]; c != "" {
 			an.ToolUseID = c
 		}
+	}
+	an.Usage = &procs.AgentUsage{DurationMs: dur}
+	if u, known, _ := m.runs.UsageByTurnTx(ctx, m.s.db.SQL(), run.ChildSessionID, turnID); known {
+		an.Usage.TotalTokens = u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWriteTokens
+		an.Usage.ToolUses = u.ToolCalls
 	}
 	notice := procs.AgentNotification(an).XML()
 	parentID, childID := run.ParentSessionID, run.ChildSessionID

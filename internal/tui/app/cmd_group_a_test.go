@@ -1,0 +1,168 @@
+package app
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
+)
+
+// Session-flow commands with Claude Code 2.1.337's outcomes (group A of
+// docs/cc-parity/commands-audit.md).
+
+func TestFocusRecordsAsClaudeCode(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(nil), recFeatures...)
+	f.command("/focus")
+	wantRecord(t, f, "focus", "", "Focus view enabled", "system", false)
+	f.command("/focus")
+	wantRecord(t, f, "focus", "", "Focus view disabled", "system", false)
+}
+
+func colorFixture(t *testing.T) *fixture {
+	return newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Handle("session.update", func(p any) (any, error) {
+			return map[string]any{"id": "ses-1", "metadata": p.(map[string]any)["metadata"]}, nil
+		})
+	}), recFeatures...)
+}
+
+func TestColorRecordsAsClaudeCode(t *testing.T) {
+	f := colorFixture(t)
+	f.command("/color teal")
+	wantRecord(t, f, "color", "teal", `"teal" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default`, "system", false)
+	f.command("/color Pink")
+	wantRecord(t, f, "color", "Pink", "Session color set to: pink", "system", false)
+	for _, w := range []string{"gray", "grey", "none", "reset", "default"} {
+		f.command("/color " + w)
+		wantRecord(t, f, "color", w, "Session color reset to default", "system", false)
+	}
+	// No argument picks a random colour.
+	f.command("/color")
+	var p recParams
+	lastParams(t, f.link, "session.record_local_command", &p)
+	c, ok := strings.CutPrefix(p.out(), "Session color set to: ")
+	if _, known := sessionColors[c]; !ok || !known {
+		t.Fatalf("random colour record %q", p.out())
+	}
+}
+
+func TestClearNamesTheNewSessionSilently(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(nil), recFeatures...)
+	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-2", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
+	f.command("/clear  my next task ")
+	create := f.link.CallsTo("session.create")
+	if len(create) != 1 || create[0].Args[0] != "my next task" {
+		t.Fatalf("session.create %+v", create)
+	}
+	if f.toastText() != "" || recordCount(f) != 0 {
+		t.Fatalf("toast %q records %d", f.toastText(), recordCount(f))
+	}
+}
+
+func TestClearCarriesLoopsOver(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("schedule.list", map[string]any{"schedules": []map[string]any{
+			{"id": "sch_a", "session_id": "ses-1", "prompt": "check CI", "kind": "recurring", "interval_ms": 600000, "enabled": true, "run_count": 2},
+			{"id": "sch_b", "session_id": "ses-1", "prompt": "nightly", "kind": "recurring", "cron": "0 3 * * *", "enabled": false, "max_runs": 5, "run_count": 1},
+			{"id": "sch_c", "session_id": "ses-1", "prompt": "done", "kind": "recurring", "interval_ms": 600000, "enabled": true, "end_reason": "expired"},
+		}})
+		n := 0
+		l.Handle("schedule.create", func(any) (any, error) {
+			n++
+			return map[string]any{"id": "sch_new" + string(rune('0'+n))}, nil
+		})
+		l.Respond("schedule.update", map[string]any{})
+		l.Respond("schedule.delete", map[string]any{"deleted": true})
+	}, "schedules")
+	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-2", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
+	f.command("/clear")
+	cr := f.link.CallsTo("schedule.create")
+	if len(cr) != 2 {
+		t.Fatalf("schedule.create %+v", cr)
+	}
+	var a, b map[string]any
+	_ = daemonlink.Params(cr[0], &a)
+	_ = daemonlink.Params(cr[1], &b)
+	if a["session_id"] != "ses-fake" || a["prompt"] != "check CI" || a["interval_ms"] != float64(600000) {
+		t.Fatalf("first %v", a)
+	}
+	if b["cron"] != "0 3 * * *" || b["max_runs"] != float64(4) {
+		t.Fatalf("second %v", b)
+	}
+	if u := f.link.CallsTo("schedule.update"); len(u) != 1 {
+		t.Fatalf("paused loop not paused again: %+v", u)
+	}
+	if d := f.link.CallsTo("schedule.delete"); len(d) != 2 {
+		t.Fatalf("schedule.delete %+v", d)
+	}
+}
+
+func TestCompactFailureAndDimSuccess(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("session.compact", map[string]any{"id": "turn-c1", "session_id": "ses-1", "status": "RUNNING"})
+	}), append([]string{"compaction"}, recFeatures...)...)
+	f.command("/compact")
+	f.emit(f.ev("turn.failed", map[string]any{"turn_id": "turn-c1", "error": "model overloaded"}))
+	wantRecord(t, f, "compact", "", "Error during compaction: model overloaded", "", true)
+	f.command("/compact")
+	f.emit(f.ev("turn.cancelled", map[string]any{"turn_id": "turn-c1"}))
+	wantRecord(t, f, "compact", "", "API Error: Request was aborted.", "", true)
+
+	// The success output is drawn dim.
+	out := compactedText
+	lc := localCommand{Command: "compact", Stdout: &out}
+	rows := localCommandBlock(lc, transcript.RenderCtx{S: f.m.s, W: 80, O: f.m.trOptions()})
+	dim := f.m.th.Render(theme.Subtle, compactedText)
+	if !strings.Contains(strings.Join(rows, "\n"), dim) {
+		t.Fatalf("not dim: %q", rows)
+	}
+}
+
+func TestGoalRecordsAsClaudeCode(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("session.goal.clear", map[string]any{"cleared": false})
+		l.Handle("session.goal.set", func(any) (any, error) {
+			return nil, &daemonlink.RPCError{Code: -32002, Message: "Goals are turned off in this workspace"}
+		})
+	}), append([]string{"goals"}, recFeatures...)...)
+	for _, w := range []string{"clear", "STOP", "off", "reset", "none", "cancel"} {
+		f.command("/goal " + w)
+		wantRecord(t, f, "goal", w, "No goal set", "system", false)
+	}
+	long := strings.Repeat("x", 4001)
+	f.command("/goal " + long)
+	wantRecord(t, f, "goal", long, "Goal condition is limited to 4000 characters (got 4001)", "system", false)
+	f.command("/goal tests pass")
+	wantRecord(t, f, "goal", "tests pass", "Goals are turned off in this workspace", "system", false)
+}
+
+func TestListAgentsIsARecord(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("session.peers", map[string]any{
+			"self":  map[string]any{"session_id": "ses-1", "name": "calc", "handle": "calc"},
+			"peers": []any{map[string]any{"session_id": "ses-9", "name": "docs", "handle": "docs", "relation": "other", "status": "idle", "workspace": "/src/docs"}},
+		})
+	}), append([]string{"peers"}, recFeatures...)...)
+	f.command("/list-agents")
+	wantRecord(t, f, "list-agents", "", "This session: calc (the name other sessions use to message it)\n\nOther sxh sessions (1):\n  [idle]  ·  docs  ·  /src/docs", "", false)
+}
+
+// Claude Code's /fork tells the model how to reach the copy when
+// sessions can message each other.
+func TestForkTellsTheModelHowToReachTheCopy(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("session.fork", map[string]any{"id": "ses_f2", "name": "calc-mod"})
+	}), append([]string{"session_fork", "messaging", "local_command_meta"}, recFeatures...)...)
+	conversation(f, 1)
+	f.command("/fork")
+	wantRecord(t, f, "fork", "", "session waiting for a prompt · calc-mod · f2 · edits this checkout", "system", false)
+	var p map[string]any
+	lastParams(t, f.link, "session.record_local_command", &p)
+	meta, _ := p["meta"].([]any)
+	if len(meta) != 1 || !strings.Contains(meta[0].(string), "it appears in the ListAgents listing as 'calc-mod' (it may be renamed later) and SendMessage can message it there") {
+		t.Fatalf("meta %v", p["meta"])
+	}
+}

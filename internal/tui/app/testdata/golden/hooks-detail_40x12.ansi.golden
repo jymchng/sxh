@@ -1,12 +1,12 @@
 [38;5;244m────────────────────────────────────────[m
-  [38;5;179mPreToolUse hook[m
-  Scope:   User
-  Source:  config:hooks
-  Matcher: Bash
-  Type:    command
-  Timeout: 5s
+  [38;5;179mCommand hook[m
+  [38;5;246mPreToolUse · Bash[m
+  Source: User settings (config:hooks)
 
-  [38;5;231mCommand[m
-  [38;5;246m↓ 7 more[m
+  [38;5;246mCommand[m
+  [38;5;246m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
+   ~/.config/sxh/hooks/check.sh
+  [38;5;246m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
+  [38;5;246m↓ 4 more[m
 
-  [38;5;246mEnter select · Esc back[m
+  [38;5;246mEsc to go back[m

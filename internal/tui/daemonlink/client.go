@@ -149,13 +149,26 @@ func (l *Client) await(ctx context.Context, get func() (*client.Client, error)) 
 	return c, err
 }
 
+// longCallKey marks a context whose calls have no RPCTimeout.
+type longCallKey struct{}
+
+// LongCall makes the calls made with ctx wait past RPCTimeout, for a
+// method that works for minutes (commands.builtin_prompt of /insights);
+// the caller bounds it by cancelling ctx.
+func LongCall(ctx context.Context) context.Context {
+	return context.WithValue(ctx, longCallKey{}, true)
+}
+
 // do performs one RPC with the default timeout, translating SDK errors.
 func (l *Client) do(ctx context.Context, method string, params, result any) error {
 	c, err := l.await(ctx, l.conn)
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, l.opts.RPCTimeout)
+	cancel := context.CancelFunc(func() {})
+	if ctx.Value(longCallKey{}) == nil {
+		ctx, cancel = context.WithTimeout(ctx, l.opts.RPCTimeout)
+	}
 	defer cancel()
 	return translate(method, c.Do(ctx, method, params, result))
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -97,9 +98,11 @@ type invocable struct {
 	prompt  mcp.Prompt
 }
 
-// invocables builds the one command namespace of a snapshot: custom
-// commands first, then user-invocable skills, then MCP prompts of
-// connected servers. A later entry with a name already taken is
+// invocables builds the one command namespace of a snapshot, in Claude
+// Code 2.1.337's order: user-invocable skills first (a bundled one only
+// when no skill or command has its name: withBundled), then custom
+// commands (Claude Code's legacy commands, read after the skills), then
+// MCP prompts of connected servers. A later entry with a name already taken is
 // reported as shadowed, so every name means exactly one thing.
 func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) {
 	var out []invocable
@@ -113,14 +116,6 @@ func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) 
 		seen[e.info.Name] = path
 		out = append(out, e)
 	}
-	for i := range snap.commands {
-		c := &snap.commands[i]
-		add(invocable{command: c, info: dto.CommandInfo{
-			Name: c.Name, Kind: string(extensions.KindCommand), Description: c.Description,
-			ArgumentHint: c.ArgumentHint, Scope: string(c.Scope), Source: c.Source, Path: c.Path,
-			Plugin: pluginOf(c.Source), AllowedTools: c.AllowedTools, Model: c.Model,
-		}}, c.Path)
-	}
 	for i := range snap.skills {
 		s := &snap.skills[i]
 		if !s.UserInvocable {
@@ -130,11 +125,22 @@ func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) 
 			add(bundledInvocable(s), "bundled:"+s.Name)
 			continue
 		}
+		// MenuDescription is the "/" menu's shorter text (a bundled
+		// skill's).
 		add(invocable{skill: s, info: dto.CommandInfo{
 			Name: s.Name, Kind: string(extensions.KindSkill), Description: s.Description,
 			ArgumentHint: s.ArgumentHint, Scope: string(s.Scope), Source: s.Source, Path: s.Path,
-			Plugin: pluginOf(s.Source), AllowedTools: s.AllowedTools, Model: s.Model,
+			Plugin: pluginOf(s.Source), AllowedTools: s.AllowedTools, Model: s.Model, Aliases: s.Aliases,
+			MenuDescription: s.MenuDescription,
 		}}, s.Path)
+	}
+	for i := range snap.commands {
+		c := &snap.commands[i]
+		add(invocable{command: c, info: dto.CommandInfo{
+			Name: c.Name, Kind: string(extensions.KindCommand), Description: c.Description,
+			ArgumentHint: c.ArgumentHint, Scope: string(c.Scope), Source: c.Source, Path: c.Path,
+			Plugin: pluginOf(c.Source), AllowedTools: c.AllowedTools, Model: c.Model,
+		}}, c.Path)
 	}
 	for _, e := range snap.servers {
 		if e.gate != "" {
@@ -227,6 +233,11 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 			break
 		}
 	}
+	for i := range list {
+		if e == nil && slices.Contains(list[i].info.Aliases, name) {
+			e = &list[i]
+		}
+	}
 	if e == nil && strings.HasPrefix(name, MCPToolPrefix) {
 		// The server may not be connected yet: connect the session's
 		// servers once and look again.
@@ -241,7 +252,7 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 	}
 	if e == nil {
 		// A bundled skill's alias (/review is /code-review).
-		if b, ok := bundledSkill(snap, name); ok {
+		if b, ok := runBuiltSkill(snap, name); ok {
 			for i := range list {
 				if list[i].skill != nil && isBundled(*list[i].skill) && list[i].info.Name == b.Name {
 					e = &list[i]
@@ -254,7 +265,7 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 	}
 	if e.skill != nil && isBundled(*e.skill) {
 		out := dto.CommandRender{Kind: e.info.Kind}
-		if err := m.renderBundled(ctx, sessionID, snap, *e.skill, arguments, o, &out); err != nil {
+		if err := m.renderRunBuilt(ctx, sessionID, snap, *e.skill, arguments, o, &out); err != nil {
 			return dto.CommandRender{}, err
 		}
 		return out, nil
@@ -277,6 +288,13 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 		if out.Prompt, err = extensions.Render(e.command.Body, arguments, run); err != nil {
 			return dto.CommandRender{}, renderError(ctx, err)
 		}
+	case e.skill != nil && generated(*e.skill):
+		prompt, _ := m.renderBundled(ctx, sessionID, snap, *e.skill, arguments)
+		if !o.Invocation {
+			prompt = "Skill: " + e.skill.Name + "\n" + prompt
+		}
+		out.Prompt = prompt
+		out.Notice = m.bundledNotice(ctx, sessionID, snap, e.skill.Name)
 	case e.skill != nil:
 		out.ShellExpansion = extensions.HasShellExpansion(e.skill.Body)
 		m.armPluginMonitors(ctx, sessionID, snap, e.skill.Name) // BG-20: on-skill-invoke
@@ -381,7 +399,11 @@ func (m *Module) SkillsList(ctx context.Context, sessionID string) (dto.SkillsLi
 			Scope: string(s.Scope), Source: s.Source, Plugin: pluginOf(s.Source),
 			Path: s.Path, Dir: s.Dir, ModelInvocable: !s.DisableModelInvocation,
 			UserInvocable: s.UserInvocable, EstimatedTokens: s.EstimatedTokens(), Override: s.Override,
+			MenuDescription: s.MenuDescription, Aliases: s.Aliases,
 		})
+		if generated(s) {
+			res.Skills[len(res.Skills)-1].EstimatedTokens = bundledTokens(s.Name)
+		}
 	}
 	return res, nil
 }
@@ -395,12 +417,16 @@ func (m *Module) HooksList(ctx context.Context, sessionID string) (dto.HooksList
 	res := dto.HooksListResult{
 		ExtState: stateOf(snap), Hooks: []dto.HookInfo{},
 		Events: append([]string(nil), config.HookEvents...), Problems: problemsOf(snap.problems),
+		Disabled: snap.hooksOff, ManagedOnly: snap.hooksManagedOnly, Configured: len(snap.hooks),
+	}
+	if snap.hooksConfigured > res.Configured {
+		res.Configured = snap.hooksConfigured
 	}
 	for _, h := range snap.hooks {
 		t := hooks.TimeoutOf(h)
 		res.Hooks = append(res.Hooks, dto.HookInfo{
 			Event: h.Event, Matcher: h.Matcher, Command: h.Command, TimeoutMS: t.Milliseconds(),
-			Scope: h.Scope, Source: h.Source,
+			Scope: h.Scope, Source: h.Source, Type: "command", StatusMessage: h.StatusMessage,
 		})
 	}
 	return res, nil
@@ -411,7 +437,9 @@ func countsOf(s *snapshot) dto.ExtCounts {
 	return dto.ExtCounts{
 		Commands: c["commands"], Skills: c["skills"], Hooks: c["hooks"], MCPServers: c["mcp_servers"],
 		Plugins: c["plugins"], Agents: c["agents"], OutputStyles: c["output_styles"], Themes: c["themes"],
-		Problems: c["problems"],
+		Problems:     c["problems"],
+		PluginSkills: c["plugin_skills"], PluginHooks: c["plugin_hooks"], PluginMCPServers: c["plugin_mcp_servers"],
+		PluginLSPServers: c["plugin_lsp_servers"], PluginErrors: c["plugin_errors"],
 	}
 }
 
@@ -529,9 +557,10 @@ func (m *Module) serverInfo(ws string, e serverEntry) dto.MCPServerInfo {
 		info.NextRetryAt = st.NextRetry.UTC().Format(time.RFC3339)
 	}
 	for _, t := range st.Tools {
-		ti := dto.MCPToolInfo{Name: t.Name, ToolName: MCPName(st.Name, t.Name), Title: t.Title, Description: t.Description}
+		ti := dto.MCPToolInfo{Name: t.Name, ToolName: MCPName(st.Name, t.Name), Title: t.Title, Description: t.Description, InputSchema: t.InputSchema}
 		if t.Annotations != nil {
 			ti.ReadOnlyHint = t.Annotations.ReadOnlyHint
+			ti.DestructiveHint, ti.OpenWorldHint = t.Annotations.DestructiveHint, t.Annotations.OpenWorldHint
 			if ti.Title == "" {
 				ti.Title = t.Annotations.Title
 			}
@@ -939,6 +968,44 @@ func (m *Module) PluginSetEnabled(ctx context.Context, sessionID, name, scope, d
 	}
 	m.notifyWorkspace(ctx, workspace, reason)
 	return m.pluginInfo(p, st, true), nil
+}
+
+// PluginUninstall implements plugin.uninstall: the plugin's directory
+// (<scope>/plugins/<name>) is removed with its stored state, as Claude
+// Code's /plugin uninstall removes an installed plugin.
+func (m *Module) PluginUninstall(ctx context.Context, sessionID, name, scope string) (dto.PluginUninstallResult, error) {
+	if !plugins.ValidName(name) {
+		return dto.PluginUninstallResult{}, invalid("invalid plugin name %q", name)
+	}
+	parent, key, workspace, err := m.pluginScope(ctx, sessionID, scope)
+	if err != nil {
+		return dto.PluginUninstallResult{}, err
+	}
+	dir := filepath.Join(parent, name)
+	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
+		return dto.PluginUninstallResult{}, notFound("plugin %q in the %s scope", name, scope)
+	}
+	if filepath.Dir(dir) != filepath.Clean(parent) {
+		return dto.PluginUninstallResult{}, invalid("invalid plugin name %q", name)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return dto.PluginUninstallResult{}, err
+	}
+	write := func(r sqlite.Runner) error { return store.DeletePluginState(ctx, r, key, name) }
+	if sessionID != "" {
+		_, err = m.app.Events().Commit(ctx, sessionID, func(tx *sqlite.Tx) error { return write(tx) },
+			application.NewEvent(EventPluginStateChanged, map[string]any{
+				"plugin": name, "scope": scope, "enabled": false, "uninstalled": true, "by": by(ctx),
+			}))
+	} else {
+		err = write(m.app.DB().SQL())
+	}
+	if err != nil {
+		return dto.PluginUninstallResult{}, err
+	}
+	m.invalidate(workspace)
+	m.notifyWorkspace(ctx, workspace, "plugin_uninstalled")
+	return dto.PluginUninstallResult{Name: name, Scope: scope, Dir: dir}, nil
 }
 
 // PluginValidate implements plugin.validate.

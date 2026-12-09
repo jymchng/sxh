@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"github.com/sxh-io/sxh/internal/tui/term"
 	"strconv"
 	"strings"
 	"time"
@@ -139,7 +140,10 @@ func (m *Model) artifactsRun(args string, pages []artifactPage) tea.Cmd {
 			return m.record("artifacts", args, text, recUser, toastFallback(text, 5*time.Second))
 		}
 		if verb == "copy" {
-			return tea.Batch(copyText(p.URL, "Artifact link"), m.record("artifacts", args, "Copied "+p.URL, recUser, nil))
+			url := p.URL
+			return m.clipboard(url, nil, func(m *Model, _ term.CopyMethod, _ any) tea.Cmd {
+				return m.record("artifacts", args, "Copied "+url, recUser, nil)
+			})
 		}
 		target := p.URL
 		return tea.Batch(func() tea.Msg { return openedMsg{target: target, err: openTarget(target)} },

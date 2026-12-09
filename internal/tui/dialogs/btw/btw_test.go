@@ -254,3 +254,22 @@ func keyMsg(k string) tea.KeyPressMsg {
 	}
 	return tea.KeyPressMsg{Code: rune(k[0]), Text: k}
 }
+
+// Claude Code's retry row: "<label> · retrying in Ns · attempt N/M",
+// then "retrying…" when the countdown is over.
+func TestRetryRow(t *testing.T) {
+	p := New("sq", "q", true)
+	p.Started = t0
+	p.Retry = &Retry{Attempt: 2, MaxRetries: 10, Status: 529, At: t0.Add(2500 * time.Millisecond)}
+	if out := view(p, 80, 20); !strings.Contains(out, "API overloaded · retrying in 3s · attempt 2/10") {
+		t.Fatalf("retry row:\n%s", out)
+	}
+	p.Retry = &Retry{Attempt: 1, MaxRetries: 10, Status: 429, At: t0}
+	if out := view(p, 80, 20); !strings.Contains(out, "Rate limited · retrying… · attempt 1/10") {
+		t.Fatalf("retry row:\n%s", out)
+	}
+	p.Retry = nil
+	if out := view(p, 80, 20); !strings.Contains(out, "Answering…") {
+		t.Fatalf("answering:\n%s", out)
+	}
+}

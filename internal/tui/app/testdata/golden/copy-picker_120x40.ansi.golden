@@ -29,12 +29,12 @@
 
 
 
+
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
-  [38;5;179mCopy to clipboard[m
-  [38;5;246mThis reply has code blocks. What should be copied?[m
+  [38;5;179mCopy response[m
 
-  [38;5;153m❯[m [38;5;246m1. [m[38;5;153mFull response[m[38;5;246m · 6 lines[m
-    [38;5;246m2. [mCode block 1[38;5;246m · go · 1 line[m
-    [38;5;246m3. [mAlways copy the full response[38;5;246m · skip this picker from now on (/config)[m
+  [38;5;153m❯[m [38;5;153mFull response[m[38;5;246m              32 chars · 6 lines[m
+    func main() {}[38;5;246m             go[m
+    Always copy full response[38;5;246m  Skip this picker in the future (revert via /config)[m
 
-  [38;5;246mEnter to select · Esc to cancel[m
+  [38;5;246mEnter to copy · w to write to file · Esc to cancel[m

@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"regexp"
 	"testing"
 
 	"github.com/sxh-io/sxh/tests/tui/harness"
@@ -43,7 +42,7 @@ func TestInboxShowsUndeliveredMessage(t *testing.T) {
 
 // MSG-09, MSG-10 (message_any_session): another root session of the
 // daemon, unrelated to the TUI's, is listed by /peers under "Other
-// sessions" and /msg reaches it by its handle.
+// sxh sessions" and /msg reaches it by its handle.
 func TestPeersListsOtherRootSessions(t *testing.T) {
 	harness.Require(t)
 	f := newFixture(t)
@@ -58,12 +57,11 @@ func TestPeersListsOtherRootSessions(t *testing.T) {
 	}
 	beta, _ := created["id"].(string)
 
+	// Claude Code's /list-agents output, kept in the transcript.
 	submit(term, "/peers")
-	term.WaitFlat("Other sessions")
-	term.WaitFlat("@beta-other")
+	term.WaitFlat("Other sxh sessions (1):")
+	term.WaitFlat("beta-other")
 	term.Checkpoint("peers-other")
-	term.Send(harness.KeyEsc)
-	term.WaitGone(regexp.MustCompile(`Other sessions`))
 
 	submit(term, "/msg @beta-other e2e cross-session hello")
 	var r struct {

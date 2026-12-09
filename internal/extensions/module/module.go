@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"testing"
@@ -25,10 +26,12 @@ import (
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/extensions/store"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/mcp"
+	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/outputstyles"
 	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
@@ -284,6 +287,9 @@ func (m *Module) Init(s *application.Services) error {
 	s.OnEvent("permission.requested", m.onPermissionRequested)
 	s.OnEvent("interaction.requested", m.onInteractionRequested)
 	s.OnEvent(event.SessionArchived, m.onSessionArchived)
+	for _, typ := range []string{event.SessionArchived, event.SessionTerminated} {
+		s.OnEvent(typ, func(_ context.Context, env events.Envelope) { observability.DisableSessionDebug(env.SessionID) }) // /debug's log
+	}
 	s.OnEvent(event.SessionCompacted, m.onSessionCompacted)
 	s.OnEvent(event.InstructionsLoaded, m.onInstructionsLoaded)
 	s.OnEvent(event.SessionConfigChanged, m.postModelSwitch)
@@ -403,18 +409,44 @@ type snapshot struct {
 	commands []extensions.Command
 	skills   []extensions.Skill
 	hooks    []hooks.Hook
-	servers  []serverEntry
-	plugins  []pluginEntry
-	problems []extensions.Problem
+	// hooksOff is why the session's settings stop hooks ("" = they do
+	// not; "settings" = disableAllHooks, "managed" = disableAllHooks of
+	// the managed settings); hooksManagedOnly is allowManagedHooksOnly;
+	// hooksConfigured counts the hooks before that filtering.
+	hooksOff         string
+	hooksManagedOnly bool
+	hooksConfigured  int
+	servers          []serverEntry
+	plugins          []pluginEntry
+	problems         []extensions.Problem
+	// pluginErrors counts the plugin load problems (discovery, policy):
+	// Claude Code's "N errors during load" of /reload-plugins.
+	pluginErrors int
 
 	// noShell is set in a session's view when disableSkillShellExecution
 	// is on (settings_policy.go).
 	noShell bool
 }
 
+// loadedSkills counts the skills read from disk (not the bundled ones).
+func (s *snapshot) loadedSkills() int {
+	n := 0
+	for _, sk := range s.skills {
+		if !sk.Bundled() {
+			n++
+		}
+	}
+	return n
+}
+
 func (s *snapshot) skill(name string) (extensions.Skill, bool) {
 	for _, sk := range s.skills {
 		if sk.Name == name {
+			return sk, true
+		}
+	}
+	for _, sk := range s.skills {
+		if slices.Contains(sk.Aliases, name) {
 			return sk, true
 		}
 	}
@@ -476,6 +508,7 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 	snap = withAgentHooks(sessionConfig, snap)
 	snap = m.withSessionSettings(ctx, sessionID, snap)
 	snap = m.withWorkflows(ctx, sessionID, snap)
+	snap = m.withBundled(ctx, sessionID, snap)
 	if sessionConfig[ConfigSlashCommands] == "off" {
 		// A copy: the snapshot is shared by the workspace's sessions.
 		c := *snap
@@ -627,6 +660,7 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 		for _, p := range probs {
 			problem(p.Path, p.Message)
 		}
+		snap.pluginErrors += len(probs)
 		states, err := store.PluginStates(ctx, db, d.key)
 		if err != nil {
 			log.Warn("extensions: plugin states", "err", err)
@@ -646,6 +680,7 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 				if ok, reason := policy.Check(p.Name, p.Digest); !ok {
 					e.status = "blocked"
 					problem(p.Dir, reason)
+					snap.pluginErrors++
 				}
 			}
 			if seenPlugin[p.Name] && e.status == "enabled" {
@@ -666,13 +701,15 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 	enabled = m.sessionPlugins(snap, sel, enabled, problem)
 
 	// --- commands and skills ---
-	var cmdRoots, skillRoots []extensions.Root
+	// Claude Code 2.1.337's order, first wins: the user's folders, then
+	// the project's (managed, user, project, additional; legacy commands
+	// after every skill: invocables).
+	cmdRoots := extensions.UserCommandRoots(m.userDir)
+	skillRoots := extensions.UserSkillRoots(m.userDir)
 	if snap.trusted {
 		cmdRoots = append(cmdRoots, extensions.ProjectCommandRoots(workspace)...)
 		skillRoots = append(skillRoots, extensions.ProjectSkillRoots(workspace)...)
 	}
-	cmdRoots = append(cmdRoots, extensions.UserCommandRoots(m.userDir)...)
-	skillRoots = append(skillRoots, extensions.UserSkillRoots(m.userDir)...)
 	var probs []extensions.Problem
 	snap.commands, probs = extensions.DiscoverCommands(cmdRoots)
 	snap.problems = append(snap.problems, probs...)
@@ -724,14 +761,23 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 // counts summarises a snapshot (extensions.reload result).
 func (s *snapshot) counts() map[string]int {
 	out := map[string]int{
-		"commands": len(s.commands), "skills": len(s.skills), "hooks": len(s.hooks),
+		"commands": len(s.commands), "skills": s.loadedSkills(), "hooks": len(s.hooks),
 		"mcp_servers": len(s.servers), "plugins": 0, "agents": 0,
 		"output_styles": 0, "themes": 0, "problems": len(s.problems),
 	}
+	// Claude Code's /reload-plugins counts the enabled plugins'
+	// components: skills (commands and skills), hooks, MCP servers, LSP
+	// servers (sxh plugins have none), and the plugin load errors.
+	out["plugin_skills"], out["plugin_hooks"], out["plugin_mcp_servers"], out["plugin_lsp_servers"] = 0, 0, 0, 0
+	out["plugin_errors"] = s.pluginErrors
 	for _, e := range s.plugins {
 		if e.status != "enabled" {
 			continue
 		}
+		out["plugin_skills"] += len(e.p.Commands) + len(e.p.Skills)
+		out["plugin_hooks"] += len(e.p.Hooks)
+		out["plugin_mcp_servers"] += len(e.p.MCPServers)
+		out["plugin_errors"] += len(e.p.Problems)
 		out["plugins"]++
 		out["agents"] += len(e.p.Agents)
 		out["output_styles"] += len(e.p.OutputStyles)

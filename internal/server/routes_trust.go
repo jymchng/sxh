@@ -22,8 +22,12 @@ const FeatureSessionCreateUntrusted = "session_create_untrusted"
 
 func init() {
 	RegisterRoutes("trust", trustRoutes)
-	RegisterFeatures(FeatureWorkspaceTrust, FeatureSessionCreateUntrusted)
+	RegisterFeatures(FeatureWorkspaceTrust, FeatureSessionCreateUntrusted, FeatureTrustDisclosures)
 }
+
+// FeatureTrustDisclosures: workspace.trust.get reports repo_root and
+// disclosures (Claude Code's directory trust prompt of /cd and /add-dir).
+const FeatureTrustDisclosures = "trust_disclosures"
 
 // allowUntrusted reads the untrusted parameter of session.create and
 // session.create_worktree. "allow" waives the trust question for a
@@ -68,6 +72,11 @@ func trustDTO(st trust.Status, required bool) *dto.Trust {
 	for _, e := range trust.Listing(st.Path) {
 		out.Loads = append(out.Loads, dto.TrustEntry{Kind: e.Kind, Path: e.Path, Detail: e.Detail})
 	}
+	if r := trust.RepoRoot(st.Path); r != "" && r != st.Path {
+		out.RepoRoot = r
+	}
+	d := trust.Disclose(st.Path)
+	out.Disclosures = &d
 	return out
 }
 

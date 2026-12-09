@@ -17,6 +17,7 @@ import (
 	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/version"
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -117,6 +118,19 @@ func doctor(ctx context.Context, w io.Writer) int {
 			if v != "" && v != version.String() {
 				warnings = append(warnings, fmt.Sprintf("sxh-daemon runs version %s and sxh is %s\n  Fix: Run sxh daemon restart", v, version.String()))
 			}
+			// The runtime directories the daemon refused (the TUI's
+			// /doctor showed them before /doctor became the bundled skill).
+			var caps struct {
+				Runtime daemonlink.RuntimeDir `json:"runtime"`
+			}
+			if c.Do(ctx, "runtime.capabilities", map[string]any{}, &caps) == nil {
+				if caps.Runtime.Dir != "" {
+					fmt.Fprintf(w, "Runtime directory: %s (%s)\n", caps.Runtime.Dir, caps.Runtime.Source)
+				}
+				for _, r := range caps.Runtime.Refused {
+					warnings = append(warnings, fmt.Sprintf("runtime directory %s (%s) refused: %s", r.Dir, r.Source, r.Reason))
+				}
+			}
 		}
 	}
 
@@ -165,6 +179,19 @@ func doctor(ctx context.Context, w io.Writer) int {
 		invalid = append(invalid, view.Lines...)
 	} else {
 		warnings = append(warnings, "the settings files were not checked: "+err.Error())
+	}
+
+	// The terminal client's keybindings.json.
+	kpath := filepath.Join(sxhhome.Dir(), "keybindings.json")
+	if _, err := os.Stat(kpath); err == nil {
+		_, diags := keymap.LoadFile(kpath)
+		for _, d := range diags {
+			if d.Kind == keymap.DiagFile {
+				warnings = append(warnings, kpath+": "+d.String()+"\n  Fix: correct the file, or delete it to use the default keys")
+			} else {
+				warnings = append(warnings, kpath+": "+d.String())
+			}
+		}
 	}
 
 	if len(invalid) > 0 {

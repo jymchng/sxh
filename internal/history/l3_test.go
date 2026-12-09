@@ -1133,3 +1133,60 @@ func TestL3SideQueryPurposes(t *testing.T) {
 		t.Fatal("unknown purpose accepted")
 	}
 }
+
+// Claude Code 2.1.337's default branch title: "<first prompt> (Branch)",
+// then "(Branch 2)", "(Branch 3)", … (/branch without a name).
+func TestL3ForkDefaultBranchName(t *testing.T) {
+	e := setup(t, daemontest.Options{})
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"ok"}})
+	e.run(t, "fix   the\nparser")
+	for _, want := range []string{"fix the parser (Branch)", "fix the parser (Branch 2)", "fix the parser (Branch 3)"} {
+		fork, err := e.c.SessionFork(ctx(t), e.sid, client.ForkOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fork.Name != want {
+			t.Fatalf("name %q, want %q", fork.Name, want)
+		}
+	}
+}
+
+// side_query_retry: a retryable failure is sent again and each retry is
+// announced (Claude Code's /btw "retrying in Ns · attempt N/M").
+func TestL3SideQueryRetries(t *testing.T) {
+	e := setup(t, daemontest.Options{})
+	f := e.d.Fake()
+	overloaded := &providers.Error{Provider: "fake", Kind: providers.ErrOverloaded, StatusCode: 529, Retryable: true, Msg: "overloaded"}
+	f.SetSteps(
+		fake.TextStep{Chunks: []string{"main answer"}},
+		fake.ErrorStep{Err: overloaded},
+		fake.TextStep{Chunks: []string{"side answer"}},
+	)
+	e.run(t, "main question")
+	latest, _, _ := e.d.App.EventsLatest(context.Background(), e.sid)
+	stream, err := e.c.Subscribe(ctx(t), e.sid, latest, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.c.SessionSideQuery(ctx(t), e.sid, "what file was that?", "q1")
+	if err != nil || res.Answer != "side answer" {
+		t.Fatalf("side query = %+v, %v", res, err)
+	}
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case ev := <-stream.C:
+			if ev.Type != "side_query.retrying" {
+				continue
+			}
+			var p map[string]any
+			_ = json.Unmarshal(ev.Payload, &p)
+			if p["query_id"] != "q1" || p["attempt"] != float64(1) || p["max_retries"] != float64(2) || p["error_status"] != float64(529) || p["retry_delay_ms"] != float64(300) {
+				t.Fatalf("retrying %v", p)
+			}
+			return
+		case <-timeout:
+			t.Fatal("no side_query.retrying")
+		}
+	}
+}

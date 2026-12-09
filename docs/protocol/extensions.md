@@ -20,17 +20,22 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_prompts` | MCP prompts listed and rendered as commands |
 | `mcp_resources` | `mcp.resources`, `mcp.read_resource` |
 | `plugins` | `plugin.list`, `plugin.enable`, `plugin.disable`, `plugin.validate` |
+| `plugin_uninstall` | `plugin.uninstall` |
 | `extensions_reload` | `extensions.reload` |
 | `plugin_policy` | managed plugin allow-list: `plugin.list` `policy`, status `blocked`, error `plugin_blocked_by_policy` |
 | `hook_progress` | the ephemeral `hook.progress` event |
 | `skill_shell` | `commands.render {run_shell}` and shell expansions in the `Skill` tool |
 | `skill_fork` | `context: fork` skills and `skills.run` |
+| `command_allowed_tools` | `turn.submit {command: {allowed_tools}}`: the command's allowedTools rules allow matching calls while its turn runs, in the subagents it starts too |
 | `command_invocation` | command turns: `turn.submit {command}`, `commands.render {invocation}`; `user_message` items with `slash_command`, `context` items of source `command`; the subagent of `skills.run` is named after the skill |
 | `bundled_skills` | the bundled skills `code-review` (alias `review`) and `simplify` (Claude Code 2.1.337): `commands.list` `aliases` and `menu_description`, `commands.render` `notice`, `turn.submit command.notice`, `session.record_local_command {notice}`, `skills.run` `result` and names `<skill>-2`, …; the `ReportFindings` tool (below) |
 | `skill_paths` | skill frontmatter `paths` (`SkillInfo.active`) |
 | `skill_effort` | skill frontmatter `effort` |
+| `bundled_skills` | the skills that ship with sxh (scope `bundled`): `CommandInfo.aliases`, `SkillInfo.menu_description` and `aliases`, `commands.render` `notice`; see [Bundled skills](#bundled-skills) |
 | `stop_hook_continue` | a blocking `Stop` hook continues the session; `hook.stop_overridden` |
 | `permission_request_hook` | `PermissionRequest` hooks answer permission prompts (`resolved_by` `hook:PermissionRequest`) |
+| `hooks_state` | `hooks.list` `disabled`, `managed_only`, `configured`; `HookInfo` `type`, `status_message` |
+| `reload_plugin_counts` | `extensions.reload` counts `plugin_skills`, `plugin_hooks`, `plugin_mcp_servers`, `plugin_lsp_servers`, `plugin_errors` |
 | `model_switch_confirm` | `session.configure {confirm_model_switch}` after a `PreModelSwitch` hook's `ask` (data `reason: "confirm_required"`) |
 | `hook_events_cc35` | the 35 hook events of Claude Code 2.1.337 with its matcher rules (below), and the durable `hook.message_display` |
 | `mcp_oauth` | `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth`; status `needs_auth`; `auth`, `auth_url`, `auth_error` in `MCPServerInfo` |
@@ -43,6 +48,7 @@ Methods, events, tools and capability strings of the extensions area
 | `builtin_tool_search` | the rarely used built-in tools are deferred behind `ToolSearch` too (`tools.defer_builtins`; [Deferred built-in tools](#deferred-built-in-tools)) |
 | `mcp_tasks` | MCP calls running past `mcp.auto_background` move to the background: `mcp.tasks`, `mcp.task_stop`, `mcp.task_started`, `mcp.task_ended`, the `TaskStop` tool |
 | `mcp_channels` | channel messages of the servers listed in `mcp.channels` |
+| `builtin_prompts` | `commands.builtin_prompt`: the prompts of the built-in prompt commands `/team-onboarding` and `/insights` (`/security-review` is a bundled skill, rendered by `commands.render`) |
 
 `extensions.preview` is listed in `runtime.capabilities.methods`.
 
@@ -83,7 +89,7 @@ rescans now. Unreadable or shadowed files are reported in `problems`
 | `commands.render`, `extensions.reload`, `mcp.restart`, `mcp.read_resource`, `mcp.task_stop` | observer | controller | `session_id` param |
 | `mcp.approve`, `mcp.set_enabled`, `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth` | observer | approver | `session_id` param |
 | `extensions.preview` | controller | — | `session_id` or `workspace_path` |
-| `plugin.enable`, `plugin.disable`, `plugin.validate` | **admin** | — | optional `session_id` (project scope) |
+| `plugin.enable`, `plugin.disable`, `plugin.uninstall`, `plugin.validate` | **admin** | — | optional `session_id` (project scope) |
 
 Plugin enablement is an operator decision (a plugin runs code with the
 daemon user's rights), so it needs an **admin connection** rather than a
@@ -130,21 +136,29 @@ Result: `{workspace, trusted, off, commands: [CommandInfo], problems}`.
 
 - `kind`: `command` (custom command), `skill` (a user-invocable skill),
   `mcp_prompt` (a prompt of a connected MCP server).
-- `scope`: `user`, `project`, or `mcp`. `source`: `.sxh`, `.claude`,
+- `scope`: `user`, `project`, `mcp`, or `bundled` (a skill that ships
+  with sxh, `source: "bundled"`, no `path`; see
+  [Bundled skills](#bundled-skills)). `source`: `.sxh`, `.claude`,
   `user`, `plugin:<name>` (then `plugin` is set too), or `mcp:<server>`
   (then `server` and `arguments: [{name, description, required}]` are set).
 - `name` is the **only** name: the menu label, the text completion inserts
   and the name `commands.render` takes are the same string. Subdirectories
   namespace with `:` (`git/commit.md` → `git:commit`), plugin components
   are `<plugin>:<name>`, MCP prompts are `mcp__<server>__<prompt>`.
-- One namespace: commands, then skills, then MCP prompts; a later entry
-  whose name is taken is not listed and is reported in `problems`.
+- One namespace, in Claude Code 2.1.337's order (the first of a name
+  answers): the skills (the user's, then the project's), then the
+  commands (the user's, then the project's: Claude Code's legacy
+  commands, read after every skill), then the bundled skills, then MCP
+  prompts. A later skill or command whose name is taken is not listed and
+  is reported in `problems`; a bundled skill whose name is taken is left
+  out silently, as in Claude Code.
 - MCP prompts appear only once their server is connected.
 - Bundled skills (feature `bundled_skills`): `scope` and `source`
   `bundled`, listed after the other skills and shadowed by a command or
   skill of the same name. `aliases` are other names the entry answers to
-  (`code-review` is also `review`: the menu shows `/code-review (review)`
-  and `commands.render`/`skills.run` take either) and `menu_description`
+  (`/checkup` for `/doctor`, `/proactive` for `/loop`, `review` for
+  `code-review`: the menu shows `/code-review (review)` and
+  `commands.render`/`skills.run` take either) and `menu_description`
   is the line the `/` menu shows in place of the description.
 
 ### `commands.render {session_id, name, arguments, run_shell?, invocation?}`
@@ -205,6 +219,71 @@ connection decides). Result:
   `skills.run`. Without `run_shell` a fork skill renders like any skill.
 - Rendering does not submit anything: the client submits the turn
   (below) and may apply `model` / `allowed_tools`.
+- `notice` (feature `bundled_skills`): a line to show the user under the
+  command line when they run it (Claude Code's `onUserTypedArgs`):
+  `/status checks your setup if the model can't be reached` for
+  `/doctor`; the client passes it on with `turn.submit {command:
+  {notice}}`, and it is never sent to the model.
+
+### Bundled skills
+
+Feature `bundled_skills`. The skills Claude Code 2.1.337 ships, with its
+texts (substitutions: "Claude Code" → "sxh", `~/.claude` → `~/.sxh`,
+`.claude/` → `.sxh/`, "Claude" the assistant → "the model"), in its
+registration order after the user, project and plugin skills:
+
+| Name | Aliases | Argument hint | Offered to the model |
+|---|---|---|---|
+| `dataviz` | | | yes |
+| `update-config` | | | yes (allowed tools `Read`) |
+| `verify` | | | no |
+| `debug` | | `[issue description]` | no (allowed tools `Read`, `Grep`, `Glob`) |
+| `code-review` | `review` | `[low\|medium\|high\|xhigh\|max] [<target>] [--comment] [--fix] [--max-findings <n>\|all\|default]` | yes (run built per session, below) |
+| `simplify` | | `[<target>]` | yes |
+| `batch` | | `<instruction>` | no |
+| `fewer-permission-prompts` | | | yes |
+| `doctor` | `checkup` | `[prompt-audit [<path>]]` | no |
+| `loop` | `proactive` | `[interval] [prompt]` | yes |
+| `run` | | | yes |
+| `run-skill-generator` | | | no |
+| `security-review` | | | yes (Claude Code's built-in prompt command; run built per session, below) |
+
+- `commands.list` lists them with `kind: "skill"`, `scope: "bundled"`,
+  `source: "bundled"`, the model's `description` and the short menu text
+  as `menu_description`;
+  `skills.list` gives the model's `description` and `when_to_use`, and
+  `menu_description`. The model's skill listing and the `Skill` tool
+  have those not marked "no" (`skill.loaded` source `bundled:<name>`).
+- The prompt is generated per invocation. A skill with reference files
+  (`dataviz`, `verify`, `run`, `run-skill-generator`) has them written
+  once per daemon run under `<tmp>/sxh-<uid>/bundled-skills/<version>/<random>/<name>`
+  (directories 0700, files 0600) and its prompt starts with
+  `Base directory for this skill: <dir>`.
+- A user, project or plugin skill or command of a bundled skill's name
+  wins; the bundled skill is left out (Claude Code lists the skill
+  folders, workflows and plugins before its bundled skills). Only a name
+  closed to repositories (the Artifact companions) is kept from a project
+  skill.
+- The Artifact and DesignSync companions (`artifact-design`,
+  `artifact-diagramming`, `design-sync`) and `workflow-authoring` are
+  bundled skills too, offered per their gates and listed by name with the
+  others, under the same rule.
+- `disableBundledSkills: true` (settings) or
+  `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` / `SXH_DISABLE_BUNDLED_SKILLS`
+  (the session's settings `env`, then the daemon's environment) removes
+  them all but `doctor`; `security-review` (a built-in command in Claude
+  Code) stays typable but is hidden from the model. `skillOverrides`
+  does not apply to them.
+- `/debug` turns on the session's debug log,
+  `~/.sxh/debug/<session_id>.txt`: from then on every daemon log record
+  that names the session is appended to it (any level), until the
+  session ends.
+- `/loop` with no prompt schedules `<<autonomous-loop>>`,
+  `<<autonomous-loop-dynamic>>`, `<<loop.md>>` or `<<loop.md-dynamic>>`
+  (via `CronCreate` / `ScheduleWakeup`); when such a schedule fires, the
+  scheduler delivers the autonomous-loop instructions or the tasks of
+  `loop.md` (the workspace's `.sxh/loop.md`, else `~/.sxh/loop.md`, read
+  at fire time, cut at 25000 characters) instead, as Claude Code does.
 - Bundled skills build their prompt for each run
   ([study](../cc-parity/code-review.md)). `code-review` forks (`fork:
   true` with `run_shell`) unless `SXH_REPORT_FINDINGS`
@@ -218,13 +297,18 @@ connection decides). Result:
   level you typed last time. …"). The client passes it on with
   `turn.submit {command: {notice}}` or, for a forked run, with
   `session.record_local_command {notice}`; it is never sent to the
-  model. `simplify` runs in the conversation. `security-review` (Claude
-  Code's built-in command) runs in the conversation: with `run_shell` its
-  four git commands run first, allowed by its `allowed_tools` (Claude
-  Code's: `Bash(git diff *)`, `Bash(git status *)`, `Bash(git log *)`,
-  `Bash(git show *)`, `Bash(git remote show *)`, their `PowerShell`
-  forms, `Read`, `Glob`, `Grep`, `LS`, `Task`) for those calls only;
-  outside a git repository `prompt` is what the model tells the user.
+  model. `simplify` runs in the conversation (its prompt depends on
+  whether the session's model has the `Agent` tool). `security-review`
+  (Claude Code's built-in prompt command, shown once in the `/` menu
+  with Claude Code's description) runs in the conversation: with
+  `run_shell` its four git commands run first, allowed by its
+  `allowed_tools` (Claude Code's: `Bash(git diff *)`, `Bash(git status *)`,
+  `Bash(git log *)`, `Bash(git show *)`, `Bash(git remote show *)`, their
+  `PowerShell` forms, `Read`, `Glob`, `Grep`, `LS`, `Task`); the client
+  sends them back with `turn.submit {command: {allowed_tools}}` (feature
+  `command_allowed_tools`) so they hold while the turn runs, as for any
+  command; outside a git repository `prompt` is what the model tells the
+  user.
 
 ### Running a command (command turns)
 
@@ -254,6 +338,15 @@ model never gets it.
   or angle brackets, at most 256 bytes); `command.args` the raw argument
   text (at most 64 KiB); `command.prompt` the expanded prompt (required,
   at most 4 MiB). Invalid values are -32602.
+- `command.allowed_tools` (feature `command_allowed_tools`, optional):
+  rules in the settings syntax (`"Read(~/**)"`, `"Edit(~/.sxh/settings.json)"`,
+  at most 64, one line of at most 1024 bytes each; an unparsable rule is
+  -32602). As Claude Code 2.1.337's command permissions (e.g. its
+  `/statusline`), while the turn runs they allow the calls they match, the
+  calls of the subagents the turn starts included (sessions whose
+  `parent_turn_id` is the turn, at any depth). They are session rules of
+  those evaluations only: no grant is stored, and they end with the turn.
+  `Turn.metadata.command_allowed_tools` lists them, one per line.
 - `Turn.metadata` carries `command_name` and `command_args`. The prompt is
   not part of the public `Turn`.
 - When the turn starts it writes two items:
@@ -351,13 +444,89 @@ parallel limit) and failed shell expansions are `conflict`.
 `estimated_tokens` is the body size / 4 (the cost of loading it); the
 always-on cost is only the name and description in the skill list.
 
+### `commands.builtin_prompt {session_id, name, arguments?}`
+
+Controller. Renders the prompt of one of Claude Code 2.1.337's built-in
+prompt commands that sxh computes on the machine; the client submits it as
+a command turn (`turn.submit {command: {name, args, prompt}}`), as it does
+with `instructions.init_prompt`. Result: `{name, prompt, allowed_tools?,
+effort?, shell_ran?}` (`allowed_tools`: the tools Claude Code's command
+allows; `effort`: the command's effort level for the turn).
+
+| `name` | Prompt |
+|---|---|
+| `team-onboarding` | Claude Code's onboarding-guide prompt, filled with the usage of the last 30 days: the workspace's sessions (subagents left out) give the slash commands run (`slash_command` of user messages and `local_command` items), the MCP servers called (`mcp__<server>__*` tool calls; `urlOrigin` from the project's `.mcp.json`) and a descriptor per session (its name and first prompt); `git config user.name` and the `origin` remote name the author and the repository. Effort `low`. |
+| `insights` | Claude Code's `/insights` usage report, built over every stored session (see below); the prompt has the model reply with the report link. |
+
+Unknown names are `not found`.
+
+#### `/insights`
+
+`insights` runs Claude Code 2.1.337's `/insights` pipeline (package
+`internal/insights`) before it returns, with the session's provider and
+model (one tool-less call per request, no system prompt):
+
+1. **Sessions.** Every stored session but subagents, most recently
+   changed first. A session's transcript is its conversation items: user
+   messages and steers, assistant texts, each tool call and tool result,
+   compaction summaries, the `[Request interrupted by user for tool use]`
+   context of a refused call, and `[Request interrupted by user]` after a
+   cancelled turn. Its tokens are the session's usage totals; its
+   permission mode is the session's.
+2. **Metadata** (cached in `<sxh home>/usage-data/session-meta/<id>.json`,
+   Claude Code's schema, reused while `transcript_mtime` is not older
+   than the session; at most 200 new and 200 stale records per run):
+   message counts, tool counts, languages, lines added and removed, git
+   commits and pushes, response times, tool error categories,
+   interruptions, the Bash calls that would prompt (not read-only) and
+   the destructive ones. Sessions whose first messages are /insights' own
+   JSON prompts are skipped.
+3. **Facets** (cached in `usage-data/facets/<id>.json`, at most 50 new
+   per run) for sessions with at least two user messages lasting a
+   minute or more: Claude Code's facet prompt and JSON schema, with long
+   transcripts (over 30,000 characters) summarized in 25,000-character
+   chunks first. Sessions whose only goal is `warmup_minimal` are left
+   out.
+4. **Aggregate and sections**: Claude Code's statistics, then its seven
+   section prompts (`project_areas`, `interaction_style`, `what_works`,
+   `friction_analysis`, `suggestions`, `on_the_horizon`, `fun_ending`)
+   and the At a Glance prompt.
+5. **Report**: Claude Code's HTML page, written (mode 0600) to
+   `usage-data/report-YYYY-MM-DD-HHMMSS.html` and `usage-data/report.html`.
+6. **Recommendation**: when auto mode is available, at least 5 of the 20
+   most recent sessions have a mode, under a quarter of them ran in auto
+   mode, sandboxed auto-allow, `bypassPermissions`/`dontAsk` and the auto
+   classifier are not in use, and the other sessions would have prompted
+   at least 3 times, the report and the reply carry the auto-mode tip.
+
+The prompt is Claude Code's: the sections as JSON, the report URL
+(`file://`), the HTML file, the facets directory and the At a Glance
+summary, then the exact reply ("Your shareable insights report is
+ready:", the URL, the tip if any, "Want to dig into any section or try one
+of the suggestions?"). When no session qualifies it asks for "There's
+nothing to report yet (N sessions found)." and the qualifying rule.
+Claude Code's names are replaced: "Claude Code" by sxh, the assistant by
+"the model", `~/.claude` by the sxh home.
+
+Not applicable in sxh (Anthropic-only in Claude Code): the
+`allow_insights` policy gate, remote and organization-scoped transcript
+storage (sessions left out, privacy labels, the live-session variant),
+telemetry, the "Feedback for Other Teams" section (always empty in Claude
+Code), and the `/auto-mode-setup` recommendation (no such daemon command).
+
 ### `extensions.reload {session_id}`
 
 Controller. Rescans the workspace now (`/reload-skills`, `/reload-plugins`)
 and emits `extensions.reloaded` to the sessions of the workspace. Result:
 `{workspace, trusted, off, counts: {commands, skills, hooks, mcp_servers,
-plugins, agents, output_styles, themes, problems}, problems}` (`plugins` and
-the three plugin-only kinds count **enabled** plugins).
+plugins, agents, output_styles, themes, problems, plugin_skills, plugin_hooks,
+plugin_mcp_servers, plugin_lsp_servers, plugin_errors}, problems}` (`plugins` and
+the three plugin-only kinds count **enabled** plugins). The `plugin_*`
+counts (feature `reload_plugin_counts`) are the enabled plugins' own
+components, Claude Code's `/reload-plugins` line: `plugin_skills` counts
+their commands and skills, `plugin_lsp_servers` is always 0 (sxh plugins
+have no LSP servers), `plugin_errors` the plugin load problems (discovery,
+managed policy, an enabled plugin's invalid components).
 
 ### `extensions.preview {session_id | workspace_path}`
 
@@ -432,30 +601,37 @@ skills are listed by name only.
   (`<plugin>:<command>`); the output is the rendered template. A command
   with `disable-model-invocation: true` is left out (the user can still
   run it).
-- Skills are read from `.sxh/skills/` and `.claude/skills/` of a trusted
-  workspace (`.sxh` wins on equal names), the user directory and enabled
-  plugins.
+- Skills are read from the user directory, then `.sxh/skills/` and
+  `.claude/skills/` of a trusted workspace (`.sxh` wins on equal names),
+  and enabled plugins; on equal names the user's skill wins, as in Claude
+  Code 2.1.337.
 
 ## Hooks
 
 ### `hooks.list {session_id}`
 
-Result: `{workspace, trusted, off, hooks: [HookInfo], events, problems}`.
+Result: `{workspace, trusted, off, hooks: [HookInfo], events, problems,
+disabled, managed_only, configured}`.
 
 ```json
 {"event": "PreToolUse", "matcher": "Bash", "command": "~/.sxh/hooks/check.sh",
- "timeout_ms": 5000, "scope": "user", "source": "config:hooks"}
+ "timeout_ms": 5000, "scope": "user", "source": "config:hooks",
+ "type": "command", "status_message": "Checking…"}
 ```
+
+With feature `hooks_state`: `type` (`command`) and `status_message` in
+each hook; `disabled` names the settings that set `disableAllHooks`
+(`settings`, or `managed` for the managed settings; absent when none
+does), `managed_only` is `allowManagedHooksOnly` of the managed
+settings, and `configured` counts the hooks the settings declare before
+those filters (Claude Code's "off · N hooks not running").
 
 `scope`: `user` (daemon config or user settings), `project`
 (`.sxh/settings.json`), `local`, `managed`, `plugin`. The list holds the
 hooks that run in the session: with `disableAllHooks` (any settings file)
 or `allowManagedHooksOnly` (managed settings) only `managed` hooks remain,
-and with `disableAllHooks` in the managed settings none. `events` lists every supported event: `PreToolUse`,
-`PostToolUse`, `UserPromptSubmit`, `Stop`, `SubagentStart`, `SubagentStop`,
-`SessionStart`, `SessionEnd`, `Notification`, `PreCompact`, `PostCompact`,
-`InstructionsLoaded`, `ConfigChange`, `PermissionRequest`, `TaskCreated`,
-`TaskCompleted`. The list is read-only: hooks are
+and with `disableAllHooks` in the managed settings none. `events` lists every supported event: the 35 events of
+Claude Code 2.1.337 (feature `hook_events_cc35`, table below). The list is read-only: hooks are
 edited in their file. A hook may set `statusMessage` (≤ 200 bytes), shown
 while it runs (default `running <Event> hooks`).
 
@@ -574,6 +750,10 @@ Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
 - `approval`: `approved`, `pending`, `denied` (project servers) or
   `not_required` (the other scopes).
 - `enabled`: false when switched off with `mcp.set_enabled`.
+- `tools[]` also carries the server's `destructive_hint` and
+  `open_world_hint` annotations and its `input_schema` (the JSON Schema
+  of the arguments) when the server gives them: the `/mcp` tool view
+  shows them as Claude Code does (Behavior, Parameters).
 
 ### `mcp.restart {session_id, name}`
 
@@ -845,6 +1025,17 @@ model call.
 
 Admin connection. Same shape; switches every component off.
 
+### `plugin.uninstall {name, scope, session_id?}`
+
+Feature `plugin_uninstall`. Role: admin. Removes the plugin's directory
+(`<user dir>/plugins/<name>` for `user`, `<workspace>/.sxh/plugins/<name>`
+for `project`, which needs `session_id` and a trusted workspace) and its
+stored enablement, as Claude Code's `/plugin uninstall`. Result
+`{name, scope, dir}`; the session gets `plugin.state_changed` with
+`uninstalled: true` and the workspace `extensions.reloaded` (reason
+`plugin_uninstalled`). Errors: `-32602` invalid name or scope, `-32001`
+no such plugin in that scope.
+
 ### `plugin.validate {path}`
 
 Admin connection (it reads any directory of the daemon host). Inspects an
@@ -875,7 +1066,7 @@ guide.
 | `mcp.status_changed` | ephemeral | `{server, status, error?, tools, prompts, resources}` (counts) to every session of the workspace; re-read `mcp.list` |
 | `mcp.task_started` | durable | `{task_id, server, tool, description, call_id, turn_id, started_at, after_ms}` — a call moved to the background (`started_at` in Unix nanoseconds) |
 | `mcp.task_ended` | durable | `{task_id, server, tool, description, status, error?, by?, duration_ms, output_bytes}` — `status` `completed`, `failed` or `stopped`; `by` is `user` or `agent` for a stop |
-| `extensions.reloaded` | ephemeral | `{reason, workspace, counts}`; `reason`: `reload`, `mcp_approval`, `mcp_server_state`, `plugin_enabled`, `plugin_disabled` |
+| `extensions.reloaded` | ephemeral | `{reason, workspace, counts}`; `reason`: `reload`, `mcp_approval`, `mcp_server_state`, `plugin_enabled`, `plugin_disabled`, `plugin_uninstalled` |
 
 ## Session configuration
 

@@ -23,18 +23,18 @@
 
 
 
-
-
-
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
-  [38;5;179mUsage[m [38;5;231;48;5;24m Session [m  All sessions  
+  [38;5;179mSettings[m  Status   Config  [38;5;231;48;5;24m Usage [m 
 
-  Total cost:            $0.0092
-  Total duration (API):  4s
-  Total duration (wall): 9s
-  Total code changes:    12 lines added, 3 lines removed
-  Requests:              3
-  Usage by model:
-      gateway/gpt-6-luna: 1.2k input, 340 output, 5k cache read, 0 cache write ($0.0092)
+  [1mSession[m
+  [38;5;246mEstimated cost:        $0.0092[m
+  [38;5;246mTotal duration (API):  4s[m
+  [38;5;246mTotal duration (wall): 9s[m
+  [38;5;246mTotal code changes:    12 lines added, 3 lines removed[m
+  [38;5;246mUsage by model:[m
+  [38;5;246m          gpt-6-luna:  1.2k input, 340 output, 5k cache read, 0 cache write ($0.0092)[m
+  [38;5;246mPrompt cache (main):   3 requests · 81% of input tokens from cache[m
 
-  [38;5;246m←/→ to switch · Esc to close[m
+  [38;5;246mSpend limit · Shown once your gateway reports one[m
+
+  [38;5;246m←/→ to switch · ↑/↓ to scroll · Esc to close[m

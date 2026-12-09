@@ -135,7 +135,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	var below []string
 	if d := m.dlg.TopAt(dialogs.Below); d != nil {
 		below = d.View(env, w, max(h/2-1, 3))
-	} else if m.comp.MenuOpen() {
+	} else if m.comp.MenuOpen() && !m.comp.SlashMenuOpen() {
 		below = m.comp.MenuView(w, max(h/2-1, 3))
 	}
 	if len(below) == 0 && m.comp.Searching() {
@@ -207,7 +207,14 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	transH := h - len(bottom) - len(live)
 	top := m.tr.View(m.s, w, max(transH, 0), m.trOptions())
 	m.ti.lay = screenLayout{transH: len(top), compTop: len(top) + len(live) + 1, compH: len(compLines), compMax: compMax, panelH: len(panel)}
-	out := append(append(top, live...), bottom...)
+	upper := append(top, live...)
+	// The slash menu overlays the rows right above the composer, as
+	// Claude Code's fullscreen renderer draws it (composer/slashview.go).
+	if ov := m.comp.SlashMenuView(w); len(ov) > 0 && m.dlg.TopAt(dialogs.Below) == nil {
+		ov = ov[max(0, len(ov)-len(upper)):]
+		upper = append(upper[:len(upper)-len(ov):len(upper)-len(ov)], ov...)
+	}
+	out := append(upper, bottom...)
 	// Claude Code hides the composer cursor while ↓ has moved the focus
 	// to the footer (the background-tasks pill, the agent panel rows); ↑
 	// back to the composer shows it again.

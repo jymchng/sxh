@@ -69,9 +69,11 @@ These rules apply to every human or AI contributor, including subagents.
 
 - `gofmt -l .` prints nothing; `go vet ./...`, `go build ./...` and
   `go test ./...` pass.
-- Implementers test only what they changed (owner instruction,
-  2026-12-07): the packages of the files they changed, plus `-run` on the
-  end-to-end scenarios of their feature. They never run the full
+- Implementers test only what they edit (owner instructions,
+  2026-12-07 and 2026-12-09): the specific tests covering the code they
+  edited (`go test ./<pkg> -run '<Tests>'`), not whole packages, plus
+  `-run` on the end-to-end scenarios of their feature and only the goldens
+  whose screens they changed. They never run the full
   `go test ./...` or the whole `tests/tui` suite, and they cancel any such
   long run. The integration owner runs the full suite once when merging
   into `main`.

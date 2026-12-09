@@ -13,6 +13,10 @@ const (
 	// SandboxStatus reports the command sandbox: configuration,
 	// availability, dependencies, blocked hosts (docs/protocol/sandbox.md).
 	SandboxStatus = "sandbox.status"
+	// SandboxUpdate changes the sandbox mode, the unsandboxed fallback
+	// or the excluded commands (/sandbox), in the user settings and in
+	// force (approver).
+	SandboxUpdate = "sandbox.update"
 	// SessionCwdSet moves the working directory of the session's shell
 	// commands ("/cd").
 	SessionCwdSet = "session.cwd.set"

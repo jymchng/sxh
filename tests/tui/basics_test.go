@@ -218,12 +218,20 @@ func TestSlashCommandMenu(t *testing.T) {
 		f := newFixture(t)
 		term := f.start(sz)
 
-		// "/" opens the menu: command rows with descriptions, the first one
-		// selected, and a "↓ N more" row when the list is longer.
+		// "/" opens the menu as Claude Code 2.1.337's fullscreen renderer
+		// draws it: command rows with descriptions in an overlay right above
+		// the composer, five rows at most, no "↓ N more" row.
 		term.Type("/")
-		s := term.WaitFor(harness.All(slashRow, slashMore))
-		if n := len(slashRow.FindAllString(s.String(), -1)); n < 3 {
+		s := term.WaitFor(slashRow)
+		rows := slashRow.FindAllStringIndex(s.String(), -1)
+		if n := len(rows); n < 3 || n > 5 {
 			t.Fatalf("the menu shows %d commands:\n%s", n, s.Framed())
+		}
+		if slashMore.MatchString(s.String()) {
+			t.Fatalf("Claude Code's overlay has no \"more\" row:\n%s", s.Framed())
+		}
+		if c := strings.LastIndex(s.String(), promptGlyph+" /"); c < rows[len(rows)-1][1] {
+			t.Fatalf("the menu must be above the composer:\n%s", s.Framed())
 		}
 		term.Checkpoint("menu")
 
@@ -234,6 +242,10 @@ func TestSlashCommandMenu(t *testing.T) {
 		s = term.WaitFor(harness.All(slashModel, harness.Not(slashHelp), promptGlyph+" /mo"))
 		if !s.Contains(promptGlyph + " /mo") {
 			t.Fatalf("composer should show the typed filter %q:\n%s", "/mo", s.Framed())
+		}
+		// Claude Code's /model names the current model.
+		if !s.Contains("Switch model (currently") {
+			t.Fatalf("/model's description must name the current model:\n%s", s.Framed())
 		}
 		term.Checkpoint("filtered")
 

@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -310,11 +311,14 @@ func TestCustomCommands(t *testing.T) {
 	link := newScriptLink("commands")
 	link.on("commands.list", func(map[string]any) (any, error) {
 		return map[string]any{"commands": []map[string]any{
-			{"name": "deploy", "description": "Deploy the app\nmore", "argument_hint": "<env>", "source": "project", "kind": "command"},
-			{"name": "help", "description": "shadowed by the built-in", "kind": "command"},
+			{"name": "deploy", "description": "Deploy the app\nmore", "argument_hint": "<env>", "source": ".sxh", "scope": "project", "kind": "command"},
+			{"name": "help", "description": "My help", "scope": "user", "kind": "skill"},
 		}}, nil
 	})
 	link.on("commands.render", func(p map[string]any) (any, error) {
+		if p["name"] == "help" {
+			return map[string]any{"prompt": "MY HELP"}, nil
+		}
 		if p["name"] != "deploy" || p["arguments"] != "staging" {
 			t.Errorf("render params %v", p)
 		}
@@ -333,6 +337,18 @@ func TestCustomCommands(t *testing.T) {
 		t.Fatalf("turn.submit = %+v", calls)
 	}
 	f.m.pending = nil // that turn is over: a command typed while it ran would wait (midturn.go)
+	// A user skill named like a built-in command replaces it, in the
+	// menu and when run (Claude Code 2.1.337).
+	f.typeText("/help")
+	if scr := f.screen(); !strings.Contains(scr, "My help (user)") || strings.Contains(scr, "Show help and available commands") {
+		t.Fatalf("menu /help:\n%s", scr)
+	}
+	f.m.comp.CloseMenu()
+	f.key("enter")
+	if calls := f.link.CallsTo("turn.submit"); len(calls) != 2 || calls[1].Args[1] != "MY HELP" {
+		t.Fatalf("/help ran the built-in: %+v\n%s", calls, f.screen())
+	}
+	f.m.pending = nil
 	// A render error keeps the command line.
 	link.on("commands.render", func(map[string]any) (any, error) { return nil, errors.New("no such env") })
 	f.typeText("/deploy prod")
@@ -417,8 +433,12 @@ func TestKeybindingsWarningReloadAndCommand(t *testing.T) {
 	f.typeText("/keybindings")
 	f.key("enter")
 	raw, err := os.ReadFile(path)
-	if err != nil || !strings.Contains(string(raw), "//") {
+	if err != nil || !strings.Contains(string(raw), `"$schema": "https://www.schemastore.org/claude-code-keybindings.json"`) {
 		t.Fatalf("template not created: %v\n%s", err, raw)
+	}
+	// Without the local_commands feature the outcome is a toast.
+	if !strings.Contains(f.toast(), "Created "+path+" with template. Opened in your editor.") {
+		t.Fatalf("toast %q", f.toast())
 	}
 	// A broken binding shows a warning after a focus reload.
 	if err := os.WriteFile(path, []byte(`{"bindings": [{"context": "Global", "bindings": {"ctrl+q": "no:such"}}]}`), 0o644); err != nil {
@@ -429,13 +449,13 @@ func TestKeybindingsWarningReloadAndCommand(t *testing.T) {
 	if !strings.Contains(scr, "keybindings.json: 1 problem") {
 		t.Fatalf("no warning:\n%s", scr)
 	}
-	// /keybindings now lists the problems first.
+	// /keybindings opens the file straight away (no problems pane, as
+	// Claude Code).
 	f.typeText("/keybindings")
 	f.key("enter")
-	if !strings.Contains(f.screen(), "no:such") {
-		t.Fatalf("problems pane:\n%s", f.screen())
+	if f.topID() != "" || !strings.Contains(f.toast(), "Opened "+path+" in your editor.") {
+		t.Fatalf("after /keybindings (%q):\n%s", f.toast(), f.screen())
 	}
-	f.key("esc")
 	// Fixing the file clears the warning (key-press reload after 2s).
 	if err := os.WriteFile(path, []byte(`{"bindings": [{"context": "Global", "bindings": {"ctrl+q": "app:toggleTranscript"}}]}`), 0o644); err != nil {
 		t.Fatal(err)
@@ -452,24 +472,29 @@ func TestKeybindingsWarningReloadAndCommand(t *testing.T) {
 func TestVimCommandPersistsAndLabels(t *testing.T) {
 	f := newFixtureWith(t, fixtureOpts{})
 	d := withPrefStore(t, f, t.TempDir())
+	// Claude Code's /vim stub: Settings on Config under the redirect line.
 	f.typeText("/vim")
+	f.key("enter")
+	if top := f.m.dlg.Top(); top == nil || top.ID() != cfgdlg.ID || !strings.Contains(f.screen(), "/vim moved → Editor mode in /config") {
+		t.Fatalf("/vim:\n%s", f.screen())
+	}
+	if f.m.comp.VimEnabled() {
+		t.Fatal("/vim toggled vim mode")
+	}
+	f.key("esc")
+	// Editor mode is set in /config; Claude Code keeps editorMode in the
+	// user settings.
+	f.typeText("/config editor=vim")
 	f.key("enter")
 	if !f.m.comp.VimEnabled() || !strings.Contains(f.screen(), "-- INSERT --") {
 		t.Fatalf("vim on:\n%s", f.screen())
 	}
-	// Claude Code keeps editorMode in the user settings.
 	if got := prefstest.ReadJSON(t, d.UserFile()); got["editorMode"] != "vim" {
 		t.Fatalf("settings.json = %v", got)
 	}
 	f.key("esc")
 	if !strings.Contains(f.screen(), "-- NORMAL --") {
 		t.Fatalf("normal label:\n%s", f.screen())
-	}
-	f.typeText("i")
-	f.typeText("/vim")
-	f.key("enter")
-	if f.m.comp.VimEnabled() {
-		t.Fatal("vim still on")
 	}
 	// editorMode "vim" at start.
 	v := newFixtureWith(t, fixtureOpts{opts: func(o *Options) { o.EditorMode = "vim" }})
@@ -488,7 +513,7 @@ func TestColorCommand(t *testing.T) {
 	}})
 	f.typeText("/color teal")
 	f.key("enter")
-	if !strings.Contains(f.toast(), "unknown color teal · one of blue, cyan") || len(link.callsTo("session.update")) != 0 {
+	if !strings.Contains(f.toast(), `"teal" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default`) || len(link.callsTo("session.update")) != 0 {
 		t.Fatalf("bad colour:\n%s", f.screen())
 	}
 	f.typeText("/color pink")

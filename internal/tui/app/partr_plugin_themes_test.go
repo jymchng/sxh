@@ -46,8 +46,10 @@ func TestThemePickerListsPluginThemes(t *testing.T) {
 	if strings.Contains(f.screen(), "sun") {
 		t.Fatal("a disabled plugin's theme is offered")
 	}
-	f.key("esc")
-	f.command("/theme toolkit:ocean")
+	for !strings.Contains(f.screen(), "❯ ✔ ocean") && !strings.Contains(f.screen(), "❯   ocean") {
+		f.key("down")
+	}
+	f.key("enter")
 	if f.m.th.Name != "toolkit:ocean" || f.m.th.Dark {
 		t.Fatalf("theme %q dark=%v", f.m.th.Name, f.m.th.Dark)
 	}

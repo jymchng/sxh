@@ -30,6 +30,27 @@ type TrustInfo struct {
 	// for this run of sxh only and nothing is recorded, as Claude Code.
 	Home  bool        `json:"home"`
 	Loads []TrustLoad `json:"loads"`
+	// RepoRoot and Disclosures: feature trust_disclosures (the directory
+	// trust prompt of /cd and /add-dir).
+	RepoRoot    string            `json:"repo_root"`
+	Disclosures *TrustDisclosures `json:"disclosures"`
+}
+
+// TrustGrants are allow rules or directories a project's settings grant.
+type TrustGrants struct {
+	Count   int      `json:"count"`
+	Items   []string `json:"items"`
+	Sources []string `json:"sources"`
+}
+
+// TrustDisclosures is workspace.trust.get's disclosures.
+type TrustDisclosures struct {
+	AllowRules            TrustGrants `json:"allow_rules"`
+	AdditionalDirectories TrustGrants `json:"additional_directories"`
+	HookSources           []string    `json:"hook_sources"`
+	HelperSources         []string    `json:"command_helper_sources"`
+	SettingsFiles         []string    `json:"settings_files"`
+	Unreadable            bool        `json:"unreadable"`
 }
 
 // TrustDecisionMsg is the trust dialog's answer: Trusted false means

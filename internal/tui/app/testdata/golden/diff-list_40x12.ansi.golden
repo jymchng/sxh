@@ -2,11 +2,11 @@
 [38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · gateway[m
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
 [38;5;244m────────────────────────────────────────[m
-  [38;5;179mUncommitted changes (git diff HEAD)[m
-  3 files changed ·…[38;5;77m[m[38;5;167m[m [38;5;246msource: Current ▾[m
+  [38;5;179mUncommitted changes[m [38;5;246m(git diff HEAD)[m
+  [38;5;246m3 files changed[m [38;5;77m+…[m[38;5;167m[m [38;5;246msource: Current ▾[m
 
   [38;5;153m❯[m [38;5;153mcalc.go[m                      [38;5;77m+2[m [38;5;167m-1[m
     notes/todo.md [38;5;246muntracked[m      [38;5;77m+3[m [38;5;167m-0[m
-    logo.png [38;5;246mbinary[m                   
+    logo.png [38;5;246mBinary file[m              
 
-  [38;5;246mEnter · Tab source · Esc[m
+  [38;5;246m↑/↓ to select · Enter to view · Esc to[m

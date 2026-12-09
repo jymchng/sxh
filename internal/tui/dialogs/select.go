@@ -11,10 +11,13 @@ import (
 
 // Option is one numbered choice in a Select.
 type Option struct {
-	Label    string
-	Detail   string // optional dim text after the label (" · detail")
-	Value    string
-	Disabled bool
+	Label  string
+	Detail string // optional dim text after the label (" · detail")
+	// Description, when set, is a dim line under the label (Claude
+	// Code's two-line list items).
+	Description string
+	Value       string
+	Disabled    bool
 }
 
 // Select is a numbered option list (design §2.4: `❯ 1. Yes`). It is a
@@ -204,6 +207,9 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 			} else {
 				out = append(out, indent+styled)
 			}
+		}
+		if desc := term.Sanitize(o.Description, term.Inline); desc != "" {
+			out = append(out, indent+th.Render(theme.Subtle, term.Truncate(desc, avail)))
 		}
 	}
 	return out

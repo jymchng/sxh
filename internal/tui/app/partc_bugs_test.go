@@ -223,13 +223,14 @@ func TestPlanResultFixedWording(t *testing.T) {
 // CMD-01: F1 opens /help; the Custom commands tab lists the daemon's
 // custom commands, skills and MCP prompts (not ones a built-in
 // shadows); every tab ends with the docs link.
-// CMD-47: an MCP prompt is listed as `(MCP)` and runs through
+// CMD-47: an MCP prompt is listed with its description alone (Claude
+// Code 2.1.337 adds no source label to MCP prompts) and runs through
 // commands.render.
 func TestHelpTabsAndMCPPromptCommand(t *testing.T) {
 	link := newScriptLink("commands")
 	link.on("commands.list", func(map[string]any) (any, error) {
 		return map[string]any{"commands": []map[string]any{
-			{"name": "deploy", "description": "Deploy the app", "argument_hint": "<env>", "source": "project", "kind": "command"},
+			{"name": "deploy", "description": "Deploy the app", "argument_hint": "<env>", "source": "project", "scope": "project", "kind": "command"},
 			{"name": "mcp__docs__summarize", "description": "Summarize a page", "kind": "mcp_prompt"},
 			{"name": "help", "description": "shadowed by the built-in", "kind": "command"},
 		}}, nil
@@ -252,7 +253,7 @@ func TestHelpTabsAndMCPPromptCommand(t *testing.T) {
 	f.key("right")
 	f.key("right")
 	s = f.screen()
-	for _, want := range []string{"/deploy <env>", "Deploy the app (project)", "/mcp__docs__summarize", "Summarize a page (MCP)"} {
+	for _, want := range []string{"/deploy", "Deploy the app (project)", "/mcp__docs__summarize", "Summarize a page"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("custom tab misses %q:\n%s", want, s)
 		}
@@ -263,8 +264,8 @@ func TestHelpTabsAndMCPPromptCommand(t *testing.T) {
 	f.key("esc")
 
 	f.typeText("/mcp__docs__sum")
-	if s := f.screen(); !strings.Contains(s, "(MCP)") {
-		t.Fatalf("menu has no (MCP) label:\n%s", s)
+	if s := f.screen(); !strings.Contains(s, "Summarize a page") || strings.Contains(s, "(MCP)") {
+		t.Fatalf("menu row of the MCP prompt:\n%s", s)
 	}
 	f.m.comp.CloseMenu()
 	f.m.comp.SetValue("/mcp__docs__summarize https://example.test")
