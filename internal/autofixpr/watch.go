@@ -308,7 +308,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if *repo == "" || *pr <= 0 || *interval < time.Second {
+	if *repo == "" || *pr <= 0 || *interval < 100*time.Millisecond {
 		fmt.Fprintln(stderr, "usage: sxh-daemon autofix-watch --repo owner/repo --pr N [--interval 60s]")
 		return 2
 	}

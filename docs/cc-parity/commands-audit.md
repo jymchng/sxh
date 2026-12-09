@@ -1216,7 +1216,7 @@ the sign-in.
   implement (`/advisor`, `/import`, `/upgrade`,
   `/desktop`, `/chrome`, `/voice`, `/schedule`, `/remote-control`,
   `/teleport`, `/ultrareview`, `/usage-credits`, `/privacy-settings`,
-  `/install-github-app`, `/install-slack-app`, `/autofix-pr`,
+  `/install-github-app`, `/install-slack-app`,
   `/remote-env`, `/web-setup`, `/logout`, `/rate-limit-options`,
   `/design*`, `/slides`) answer with the provider form (`/skill-doctor`
   has its own answer, Claude Code's `isn't available while

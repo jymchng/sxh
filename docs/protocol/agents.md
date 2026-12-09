@@ -24,7 +24,7 @@ Agent tool's `isolation: "remote"`) and `remote_agent_host` (§2.5,
 `agent.fork`), `agent_worktree` (§3.2c, `agent.worktree`, and
 `subagent.started` `worktree_path`/`worktree_branch`) and
 `subagent_tool_use` (`subagent.progress` `tool_use` and `output_tokens`,
-§4).
+§4), `autofix_pr` (§3.2d, `agent.autofix_pr`).
 Messaging is in
 [`messaging.md`](messaging.md).
 
@@ -536,6 +536,12 @@ a sender passes `wake` explicitly (see `messaging.md` §3). `cancelled` is false
 when the child had no active turn; `status` is then the run status (`completed`,
 `failed`, …), else `running` (cancellation in progress) or `cancelled`.
 
+A child with no active turn whose run waits on its own background work
+(§2.4) is stopped by stopping that work: its running agent-started shells
+get `TERM` (detail `stopped with its agent`), the run is marked
+`stopped_by = "client"`, `cancelled` is true and `status` `running`; the run
+finishes as soon as nothing runs.
+
 Errors: not found (unknown session), invalid params (not a subagent session),
 unauthorized/denied (no controller attachment on the child or any ancestor).
 
@@ -602,6 +608,68 @@ background subagent does (§2.2).
   `agents.max_parallel`); the text says why.
 - Errors: `task` empty (invalid params), unknown session, the fork
   unavailable in this daemon (`unavailable`).
+
+### 3.2d `agent.autofix_pr` (`/autofix-pr`)
+
+Feature `autofix_pr`. Role: controller on `session_id`. Params
+`{session_id, prompt?}` → `{kind, message, code?, pr?, url?,
+child_session_id?, name?, already?}`.
+
+Claude Code 2.1.339's `/autofix-pr` ("Monitor and autofix any issues with
+the current PR") starts a cloud session that GitHub wakes. sxh runs it in
+the user's own daemon, on the session's model; nothing goes to Anthropic.
+In the session's working directory the daemon checks, in Claude Code's
+order and with its texts (each error is `kind: "error"`, `message`
+`Couldn't start autofix: …`, `code` Claude Code's):
+
+- the branch is not the default branch (`refs/remotes/origin/HEAD`):
+  `can't run on the default branch (<b>). This checks the branch of <dir>
+  — check out a feature branch there first (or run sxh from your
+  worktree).` (`on_default_branch`);
+- `gh pr view --json number,state,url,headRefName,labels` (10 s):
+  `the gh CLI was not found. Install it, then try again.`
+  (`gh_not_found`), `gh couldn't read the PR: <last 3 stderr lines>`
+  (`gh_failed`), `no open PR found for branch "<b>". Create a PR first,
+  then retry.` (`no_open_pr`), `PR #<n> is merged|closed. Autofix requires
+  an open PR.` (`pr_not_open`), `unexpected PR URL format: <url>`
+  (`bad_pr_url`).
+
+An autofix agent of this daemon already running on the same
+`owner/repo#N` answers `kind: "ok", already: true` with its
+`child_session_id` and `An autofix agent is already running on
+<owner/repo#N>. To start a new one, stop this one first (/tasks):`.
+Otherwise the daemon starts a **background subagent** of the session
+(`general-purpose`, named `autofix-pr-<N>`, description `Autofix PR:
+<owner/repo#N> (<branch>)`, user-started), with Claude Code's prompt
+(`You're monitoring PR #<N> in <owner/repo>. When CI failures or review
+comments arrive as notifications, investigate and push fixes directly to
+the PR branch. A CI-green notice means the push passed — nothing to fix.
+Start by checking the current PR status.`, plus where it works and that it
+never merges, closes or approves) or `prompt` when given. The answer is
+`Started autofix agent on <branch> (PR #<N>)\n  → <url>`, with `You have
+unpushed commits. Run git push so the PR has them.` when the branch is
+ahead of its upstream.
+
+The agent's watcher stands for GitHub's webhooks: a process of the
+agent's session (`sxh-daemon autofix-watch --repo <owner/repo> --pr <N>`,
+started by the agent, named `watch PR <owner/repo#N>`) that polls the PR
+with `gh` every 60 s, and a persistent monitor on it. Each poll adds a
+line for a finished CI run of the head commit (`CI failed on <sha>:
+<checks>.` or `CI is green on <sha>: the push passed, nothing to fix.`),
+a merge conflict (`The PR has merge conflicts with its base branch:
+update the branch and push.`), a new review, comment or inline review
+comment (the user's own, which the agent posts, are skipped), and `The PR
+is merged|closed; autofix stops watching it.` (the watcher ends). The
+first poll only records the state. Each line reaches the agent as a
+monitor event and wakes it (§2.4: the agent's run waits on the watcher, so
+it shows as running in `session.tree` and the tasks list until the PR
+closes).
+
+Stopping: `agent.cancel` on the agent. On a run waiting on its own
+background work (no active turn) `agent.cancel` stops that work (its
+running agent-started shells) and answers `cancelled: true`; the run then
+finishes. Cloud-only parts of Claude Code's command are not here
+(docs/differences-from-cc.md).
 
 ### 3.3 Authorization on child sessions (attachment inheritance)
 

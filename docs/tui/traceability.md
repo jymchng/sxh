@@ -13,9 +13,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 |---|---|---|---|---|---|---|
 | P0 | 103 | 6 | 0 | 0 | 0 | 109 |
 | P1 | 536 | 18 | 0 | 0 | 3 | 557 |
-| P2 | 200 | 12 | 0 | 0 | 4 | 216 |
+| P2 | 201 | 12 | 0 | 0 | 4 | 217 |
 | P3 | 53 | 4 | 4 | 0 | 20 | 81 |
-| all | 892 | 40 | 4 | 0 | 27 | 963 |
+| all | 893 | 40 | 4 | 0 | 27 | 964 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -233,6 +233,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-72 | P1 | both | Skill and command names follow Claude Code's precedence: user skills before project skills, every skill befor… | done | internal/extensions/module/module.go (root order), ops.go (invocables), bundled.go (withBundled), workflows.go; internal/tui/composer/menu.go; internal/tui/app/customcmds.go | go test ./internal/extensions/module -run 'TestSkillPrecedenceCC\|TestBundledSkills\|TestCustomCommands'; go test ./internal/tui/app -run TestCustomCommands | owner decision 2026-12-09; docs/differences-from-cc.md §9 |
 | CMD-73 | P1 | both | /sandbox writes the project's local settings (an exclusion under the strict sandbox: the user settings), and … | done | internal/application/sandbox.go (confFor, sandboxFromSettings, per-network proxies), sandbox_update.go; internal/config/sandboxsettings.go (SandboxWith); internal/settings/file.go (sandbox no longer daemon-level); internal/tui/app/cmd_sandbox.go | go test ./internal/server -run TestSandboxUpdate; go test ./internal/config -run TestSandboxWith | owner decision 2026-12-09; docs/protocol/sandbox.md |
 | CMD-74 | P2 | both | /auto-mode-setup ("Teach auto mode about your environment") scans the project, recent sessions and, by consen… | done | internal/automodesetup (recon scan, prompt, proposal checks, settings merge); internal/application/automode_setup.go; internal/server/routes_automode_setup.go (permission.auto_mode.setup.status\|propose\|cancel\|write, feature auto_mode_setup); internal/tui/app/cmd_auto_mode_setup.go (command, scan task, offer); internal/tui/dialogs/automode_setup.go (consent, existing entries, review, flagged rules, pick list, scan detail), tasks.go (scan row); internal/extensions/module/builtin_insights.go (recommendation) | go test ./internal/automodesetup; go test ./internal/tui/app -run TestAutoModeSetup; go test ./internal/tui/dialogs -run TestSetup; go test ./tests/tui -run TestAutoModeSetupWizard | /auto-mode-setup as Claude Code 2.1.339 (live capture 2026-12-09): owner decision 2026-12-09, the proposal comes from the session's own model; nothing goes to Anthropic. docs/cc-parity/commands-audit… |
+| CMD-75 | P2 | both | /autofix-pr ("Monitor and autofix any issues with the current PR") checks the branch and its PR with git and … | done | internal/application/autofix_pr.go (checks, agent start, watcher); internal/autofixpr (gh poller, sxh-daemon autofix-watch); internal/server/routes_autofix_pr.go (agent.autofix_pr, feature autofix_pr); internal/application/agents.go + agents_waiting.go (agent.cancel stops a waiting run's shells); internal/tui/app/cmd_autofix_pr.go; internal/tui/dialogs/autofix_pr.go | go test ./internal/autofixpr; go test ./internal/agents -run TestAutofixPR; go test ./internal/tui/app -run TestAutofixPR | /autofix-pr as Claude Code 2.1.339 (bundle autofix-pr chunk: name, description, notice, progress pane, checks and texts); owner decision 2026-12-09: a background agent in the user's daemon on the use… |
 
 ## 1.7 KEY — keybindings
 

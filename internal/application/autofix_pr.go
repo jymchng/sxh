@@ -47,8 +47,9 @@ type AutofixPR struct {
 	Already bool `json:"already,omitempty"`
 }
 
-// autofixWatchInterval is how often the watcher polls the PR.
-var autofixWatchInterval = 60 * time.Second
+// AutofixWatchInterval is how often the watcher polls the PR (tests
+// shorten it).
+var AutofixWatchInterval = 60 * time.Second
 
 // autofixGit and autofixGH run git and gh in a directory (tests replace
 // them).
@@ -73,7 +74,7 @@ var (
 		if err != nil {
 			return nil, err
 		}
-		return []string{exe, autofixpr.Command, "--repo", repo, "--pr", strconv.Itoa(number), "--interval", autofixWatchInterval.String()}, nil
+		return []string{exe, autofixpr.Command, "--repo", repo, "--pr", strconv.Itoa(number), "--interval", AutofixWatchInterval.String()}, nil
 	}
 )
 
@@ -103,7 +104,7 @@ func (s *Services) AutofixPRStart(ctx context.Context, sessionID, prompt string)
 		return AutofixPR{}, err
 	}
 	cwd := SessionCwd(sess)
-	branch, _ := autofixGit(ctx, cwd, "rev-parse", "--abbrev-ref", "HEAD")
+	branch, _ := autofixGit(ctx, cwd, "branch", "--show-current")
 	def := ""
 	if ref, err := autofixGit(ctx, cwd, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"); err == nil {
 		def = strings.TrimPrefix(ref, "refs/remotes/origin/")

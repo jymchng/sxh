@@ -3,6 +3,14 @@
 ## Unreleased — commands as Claude Code's (wave 3H)
 
 ### Added
+- **`/autofix-pr`** ("Monitor and autofix any issues with the current
+  PR"), with Claude Code 2.1.339's notice, progress pane, checks and
+  texts: a background agent of the session, on your own model, watches
+  the branch's PR with `gh` (CI results, reviews, comments, conflicts)
+  and pushes fixes to it; it never merges. It shows in `/tasks` and
+  stops like any background agent. Daemon method `agent.autofix_pr`
+  (feature `autofix_pr`); `agent.cancel` now stops a waiting agent's
+  background shells.
 - **Slash commands complete their arguments**, as in Claude Code: `/cd`
   and `/add-dir` list the folders of the path being typed, `/resume
   <text>` the sessions whose title holds the text, and `/color`, `/tui`,
@@ -46,7 +54,7 @@
   instead of being unknown: `/upgrade`, `/desktop`,
   `/chrome`, `/voice`, `/schedule`, `/remote-control`, `/teleport`,
   `/ultrareview`, `/usage-credits`, `/privacy-settings`,
-  `/install-github-app`, `/install-slack-app`, `/autofix-pr`,
+  `/install-github-app`, `/install-slack-app`,
   `/remote-env`, `/web-setup`, `/import`, `/advisor`, `/logout` answer
   `∷ /<name> isn't available with <provider>. See
   https://code.claude.com/docs/en/feature-availability`.
