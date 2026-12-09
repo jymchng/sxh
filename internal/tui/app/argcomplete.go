@@ -114,7 +114,7 @@ func init() {
 				st := feature[pluginNames](m, "pluginnames")
 				st.loading, st.at, st.sid = false, m.now, m.sid()
 				if err == nil {
-					st.plugins = l.Plugins
+					st.plugins, st.markets = l.Plugins, l.Marketplaces
 				}
 				return nil
 			})
@@ -229,15 +229,26 @@ type pluginNames struct {
 	at      time.Time
 	loading bool
 	plugins []plugdlg.Plugin
+	markets []plugdlg.Marketplace
 }
 
 // pluginSubcommands are Claude Code 2.1.339's first words of /plugin
-// that sxh has (no marketplace: sxh-daemon installs no plugins).
+// (without `directory`, the Anthropic directory, and `stats`).
 var pluginSubcommands = []commands.Completion{
 	{Value: "list", Description: "List installed plugins"},
 	{Value: "enable", Description: "Turn on an installed plugin"},
 	{Value: "disable", Description: "Turn off an installed plugin"},
+	{Value: "install", Description: "Install a plugin from a marketplace"},
 	{Value: "uninstall", Description: "Remove an installed plugin"},
+	{Value: "marketplace", Description: "Manage plugin marketplaces"},
+}
+
+// marketSubcommands are Claude Code's words after /plugin marketplace.
+var marketSubcommands = []commands.Completion{
+	{Value: "add", Description: "Add a marketplace from a URL or path"},
+	{Value: "remove", Description: "Remove a known marketplace"},
+	{Value: "update", Description: "Refresh a marketplace from its source"},
+	{Value: "list", Description: "List known marketplaces"},
 }
 
 // pluginListFlags are Claude Code's completions after /plugin list.
@@ -273,22 +284,66 @@ func pluginMatch(cs []commands.Completion, word string) []commands.Completion {
 func pluginCompletions(h commands.Host, args string) []commands.Completion {
 	words := strings.Split(args, " ")
 	word := words[len(words)-1]
+	m := modelOf(h)
+	if m == nil {
+		return nil
+	}
+	st := feature[pluginNames](m, "pluginnames")
+	markets := m.gate("plugin_marketplaces")
 	if len(words) == 1 {
-		return pluginMatch(pluginSubcommands, word)
+		subs := pluginSubcommands
+		if !markets {
+			subs = slices.DeleteFunc(slices.Clone(subs), func(c commands.Completion) bool {
+				return c.Value == "install" || c.Value == "marketplace"
+			})
+		}
+		return pluginMatch(subs, word)
+	}
+	verb := strings.ToLower(words[0])
+	if len(words) == 3 && markets && (verb == "marketplace" || verb == "market") {
+		// /plugin marketplace remove|update <name>: the marketplaces,
+		// with their source.
+		switch strings.ToLower(words[1]) {
+		case "remove", "rm", "update":
+			var out []commands.Completion
+			for _, mk := range st.markets {
+				out = append(out, commands.Completion{Value: mk.Name, Description: nonEmpty(mk.SourceLabel, mk.Source)})
+			}
+			slices.SortFunc(out, func(a, b commands.Completion) int { return strings.Compare(a.Value, b.Value) })
+			return pluginMatch(out, word)
+		}
+		return nil
 	}
 	if len(words) != 2 {
 		return nil
 	}
-	switch verb := strings.ToLower(words[0]); verb {
+	switch verb {
 	case "list", "ls":
 		return pluginMatch(pluginListFlags, word)
-	case "enable", "disable", "uninstall":
-		m := modelOf(h)
-		if m == nil {
+	case "marketplace", "market":
+		if !markets {
+			return nil
+		}
+		return pluginMatch(marketSubcommands, word)
+	case "install", "i":
+		// The marketplaces' plugins not installed yet, by id; nothing
+		// for a path.
+		if !markets || strings.ContainsAny(word, "/\\") {
 			return nil
 		}
 		var out []commands.Completion
-		for _, p := range feature[pluginNames](m, "pluginnames").plugins {
+		for _, mk := range st.markets {
+			for _, o := range mk.Plugins {
+				if !o.Installed && o.ID != "" {
+					out = append(out, commands.Completion{Value: o.ID, Description: o.Description})
+				}
+			}
+		}
+		slices.SortFunc(out, func(a, b commands.Completion) int { return strings.Compare(a.Value, b.Value) })
+		return pluginMatch(out, word)
+	case "enable", "disable", "uninstall":
+		var out []commands.Completion
+		for _, p := range st.plugins {
 			on := p.Status == "enabled"
 			if (verb == "enable" && on) || (verb == "disable" && !on) {
 				continue

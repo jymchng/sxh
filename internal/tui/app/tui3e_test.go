@@ -469,3 +469,30 @@ func TestCtrlRPickerHoverPreview(t *testing.T) {
 		t.Fatal("all-motion after the picker closed")
 	}
 }
+
+// CMD-53: /plugin install and /plugin marketplace complete as Claude
+// Code's getPluginArgumentCompletions: the marketplaces' plugins not
+// installed (by id, nothing for a path), the marketplace verbs, then the
+// marketplaces with their source.
+func TestPluginMarketplaceCompletions(t *testing.T) {
+	f := newTUI4Fixture(t, scriptPlugins, "plugins", "plugin_marketplaces")
+	if got := pluginCompletions(host{f.m}, "i"); len(got) != 4 || got[0].Value != "install" {
+		t.Fatalf("plugin verbs: %+v", got)
+	}
+	feature[pluginNames](f.m, "pluginnames").markets = []plugdlg.Marketplace{{
+		Name: "team", SourceLabel: "acme/plugins",
+		Plugins: []plugdlg.Offer{{ID: "zeta@team", Description: "Zeta tools"}, {ID: "lint@team", Installed: true}, {ID: "alpha@team"}},
+	}}
+	if got := pluginCompletions(host{f.m}, "install "); len(got) != 2 || got[0].Value != "alpha@team" || got[1] != (commands.Completion{Value: "zeta@team", Description: "Zeta tools"}) {
+		t.Fatalf("plugin install: %+v", got)
+	}
+	if got := pluginCompletions(host{f.m}, "install ./x"); got != nil {
+		t.Fatalf("plugin install path: %+v", got)
+	}
+	if got := pluginCompletions(host{f.m}, "marketplace r"); len(got) != 1 || got[0].Value != "remove" {
+		t.Fatalf("marketplace verbs: %+v", got)
+	}
+	if got := pluginCompletions(host{f.m}, "marketplace update "); len(got) != 1 || got[0] != (commands.Completion{Value: "team", Description: "acme/plugins"}) {
+		t.Fatalf("marketplace names: %+v", got)
+	}
+}
