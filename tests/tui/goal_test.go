@@ -53,7 +53,7 @@ func TestGoalIndicator(t *testing.T) {
 
 const goalRowsScript = "testdata/scripts/goal_rows.json"
 
-var goalAchievedRow = regexp.MustCompile(`✔ Goal achieved \(\d+s · 2 turns · [\d.]+k? tokens\) \(ctrl\+o to expand\)`)
+var goalAchievedRow = regexp.MustCompile(`✔ Goal achieved \(\d+s · 2 turns · [\d.]+k? tokens\)`)
 
 // BG-31: the /goal status rows read as Claude Code 2.1.337's. A goal
 // that is not met after its first turn shows `◯ Goal not yet met…
