@@ -340,8 +340,53 @@ func TestSandboxSettingsTakeClaudeCodeKeys(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "sandbox.network.alowedDomains") || !strings.Contains(err.Error(), "allowedDomains") {
 		t.Fatalf("misspelt key: %v", err)
 	}
-	if len(SandboxStoredKeys()) < 20 {
-		t.Fatalf("stored keys = %v", SandboxStoredKeys())
+	if got := strings.Join(SandboxStoredKeys(), " "); got != "sandbox.credentials sandbox.windows sandbox.ripgrep sandbox.socatPath" {
+		t.Fatalf("stored keys = %v", got)
+	}
+}
+
+// TestSandboxSettingsKeysApplied (PERM-17): the sandbox keys Claude Code
+// applies are read into the sandbox configuration; lists add up over the
+// daemon's.
+func TestSandboxSettingsKeysApplied(t *testing.T) {
+	base := Sandbox{}
+	base.Network.AllowUnixSockets = []string{"/run/base.sock"}
+	base.Filesystem.DenyRead = []string{"/base/secret"}
+	base.IgnoreViolations = map[string][]string{"*": {"/base"}}
+	sb, err := SandboxWith(base, []byte(`{
+		"ignoreViolations": {"*": ["/tmp/x"], "npm test": ["registry.npmjs.org"]},
+		"enableWeakerNestedSandbox": true, "allowNestedUserNamespaces": true,
+		"enableWeakerNetworkIsolation": true, "allowAppleEvents": true, "allowManagedExcludedCommandsOnly": true,
+		"credentials": {"files": [{"path": "~/.netrc", "mode": "mask", "extract": "password (\\S+)"}, {"path": "~/.aws/", "mode": "deny"}],
+			"envVars": [{"name": "GH_TOKEN", "mode": "deny"}, {"name": "NPM_TOKEN", "mode": "mask", "injectHosts": ["registry.npmjs.org"]}]},
+		"windows": {"backend": "mxc"}, "ripgrep": {"command": "rg"},
+		"network": {"strictAllowlist": true, "allowManagedDomainsOnly": true, "allowUnixSockets": ["/run/a.sock"],
+			"allowAllUnixSockets": true, "allowLocalBinding": true, "allowMachLookup": ["com.example.*"],
+			"httpProxyPort": 3128, "socksProxyPort": 1080, "tlsTerminate": {"caCertPath": "/ca.pem", "caKeyPath": "/ca.key"}},
+		"filesystem": {"denyWrite": ["/w/keep"], "denyRead": ["~/.ssh"], "allowRead": ["~/.ssh/known_hosts"],
+			"allowManagedReadPathsOnly": true, "disabled": true}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, f := sb.Network, sb.Filesystem
+	if !sb.EnableWeakerNestedSandbox || !sb.AllowNestedUserNamespaces || !sb.EnableWeakerNetworkIsolation || !sb.AllowAppleEvents ||
+		!sb.AllowManagedExcludedCommandsOnly || !n.StrictAllowlist || !n.AllowManagedDomainsOnly || !n.AllowAllUnixSockets ||
+		!n.AllowLocalBinding || n.HTTPProxyPort != 3128 || n.SocksProxyPort != 1080 || n.TLSTerminate == nil ||
+		n.TLSTerminate.CACertPath != "/ca.pem" || !f.AllowManagedReadPathsOnly || !f.Disabled || !n.OwnProxy() || !n.HasNetwork() {
+		t.Fatalf("scalars: %+v", sb)
+	}
+	for name, got := range map[string][]string{
+		"/run/base.sock /run/a.sock": n.AllowUnixSockets, "com.example.*": n.AllowMachLookup, "/w/keep": f.DenyWrite,
+		"/base/secret ~/.ssh": f.DenyRead, "~/.ssh/known_hosts": f.AllowRead, "/base /tmp/x": sb.IgnoreViolations["*"],
+		"registry.npmjs.org": sb.IgnoreViolations["npm test"], "~/.netrc ~/.aws/": sb.Credentials.Paths(),
+		"GH_TOKEN NPM_TOKEN": sb.Credentials.Names(),
+	} {
+		if strings.Join(got, " ") != name {
+			t.Errorf("list = %v, want %s", got, name)
+		}
+	}
+	if len(base.Filesystem.DenyRead) != 1 || len(base.IgnoreViolations["*"]) != 1 {
+		t.Fatalf("base changed: %+v", base)
 	}
 }
 

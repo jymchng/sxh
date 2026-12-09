@@ -1,0 +1,295 @@
+package application
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/settings"
+)
+
+// Which settings files may set which sandbox key, as Claude Code 2.1.337
+// (the notes of its settings schema). The project's files (project and
+// local scope) are the untrusted ones: a repository must not loosen the
+// sandbox its commands run in.
+
+func sandboxUntrusted(sc settings.Scope) bool {
+	return sc == settings.ScopeLocal || sc == settings.ScopeProject
+}
+
+func sandboxTrusted(sc settings.Scope) bool { return !sandboxUntrusted(sc) }
+
+func sandboxManagedScope(sc settings.Scope) bool { return sc == settings.ScopeManaged }
+
+// sandboxScopes reads sandbox keys scope by scope.
+type sandboxScopes struct{ snap *settings.Snapshot }
+
+// at is the value of the highest kept scope that sets key.
+func (s sandboxScopes) at(key string, keep func(settings.Scope) bool) (any, bool) {
+	e := s.snap.Entry(key)
+	if e == nil || !e.Set {
+		return nil, false
+	}
+	for _, sc := range append(append([]settings.Scope(nil), settings.Precedence...), settings.ScopeSystem) {
+		if v, ok := e.ByScope[sc]; ok && v != nil && keep(sc) {
+			return v, true
+		}
+	}
+	return nil, false
+}
+
+func (s sandboxScopes) boolAt(key string, keep func(settings.Scope) bool) (value, set bool) {
+	v, ok := s.at(key, keep)
+	b, isBool := v.(bool)
+	return b, ok && isBool
+}
+
+func (s sandboxScopes) intAt(key string, keep func(settings.Scope) bool) (int, bool) {
+	v, ok := s.at(key, keep)
+	if !ok {
+		return 0, false
+	}
+	switch n := v.(type) {
+	case int64:
+		return int(n), true
+	case int:
+		return n, true
+	case float64:
+		return int(n), true
+	case json.Number:
+		i, err := n.Int64()
+		return int(i), err == nil
+	}
+	return 0, false
+}
+
+// list is base and the elements the kept scopes add to a list key.
+func (s sandboxScopes) list(key string, base []string, keep func(settings.Scope) bool) []string {
+	l, _ := s.snap.StringsFrom(key, keep)
+	return config.UnionStrings(base, l)
+}
+
+// sets reports whether a kept scope sets key.
+func (s sandboxScopes) sets(key string, keep func(settings.Scope) bool) bool {
+	_, ok := s.at(key, keep)
+	return ok
+}
+
+// trustedBool is a key only the trusted scopes may set.
+func (s sandboxScopes) trustedBool(key string, base bool) bool {
+	if v, ok := s.boolAt(key, sandboxTrusted); ok {
+		return v
+	}
+	return base
+}
+
+// trueFromTrusted is a key whose true the project's files may not set
+// (their false still applies): cur is the merged value.
+func (s sandboxScopes) trueFromTrusted(key string, cur, base bool) bool {
+	e := s.snap.Entry(key)
+	if !cur || e == nil || !e.Set || !sandboxUntrusted(e.Scope) {
+		return cur
+	}
+	return s.trustedBool(key, base)
+}
+
+// applySandboxScopes corrects out, the daemon's sandbox configuration
+// (base) with the merged settings applied, for the keys that only some
+// settings files may set.
+func applySandboxScopes(base, out config.Sandbox, snap *settings.Snapshot) config.Sandbox {
+	s := sandboxScopes{snap}
+	n, f := &out.Network, &out.Filesystem
+	managedTrue := func(key string, base bool) bool {
+		v, _ := s.boolAt(key, sandboxManagedScope)
+		return v || base
+	}
+
+	// The managed-only switches count from the managed settings alone.
+	n.AllowManagedDomainsOnly = managedTrue("sandbox.network.allowManagedDomainsOnly", base.Network.AllowManagedDomainsOnly)
+	f.AllowManagedReadPathsOnly = managedTrue("sandbox.filesystem.allowManagedReadPathsOnly", base.Filesystem.AllowManagedReadPathsOnly)
+	out.AllowManagedExcludedCommandsOnly = managedTrue("sandbox.allowManagedExcludedCommandsOnly", base.AllowManagedExcludedCommandsOnly)
+
+	// Keys the project's files never set.
+	n.StrictAllowlist = s.trustedBool("sandbox.network.strictAllowlist", base.Network.StrictAllowlist)
+	out.AllowAppleEvents = s.trustedBool("sandbox.allowAppleEvents", base.AllowAppleEvents)
+	out.AllowNestedUserNamespaces = s.trueFromTrusted("sandbox.allowNestedUserNamespaces", out.AllowNestedUserNamespaces, base.AllowNestedUserNamespaces)
+	if e := snap.Entry("sandbox.network.tlsTerminate"); e != nil && e.Set && sandboxUntrusted(e.Scope) {
+		n.TLSTerminate = base.Network.TLSTerminate
+	}
+	// filesystem.disabled: trusted scopes only, and the managed settings
+	// alone once they configure the file system or deny a credential
+	// file ("an admin who deployed filesystem restrictions must not have
+	// them switched off by a user-writable file").
+	disabledFrom := sandboxTrusted
+	for _, key := range []string{"allowWrite", "denyWrite", "denyRead", "allowRead", "allowManagedReadPathsOnly", "disabled"} {
+		if s.sets("sandbox.filesystem."+key, sandboxManagedScope) {
+			disabledFrom = sandboxManagedScope
+		}
+	}
+	if v, ok := s.at("sandbox.credentials.files", sandboxManagedScope); ok {
+		if raw, err := json.Marshal(v); err == nil && strings.Contains(string(raw), `"deny"`) {
+			disabledFrom = sandboxManagedScope
+		}
+	}
+	f.Disabled = base.Filesystem.Disabled
+	if v, ok := s.boolAt("sandbox.filesystem.disabled", disabledFrom); ok {
+		f.Disabled = v
+	}
+
+	// The strict sandbox (allowUnsandboxedCommands false in the managed
+	// or --settings scope) and allowManagedDomainsOnly: the project's
+	// lists are ignored, and so is a true of its switches.
+	strict := sandboxStrict(snap)
+	if strict || n.AllowManagedDomainsOnly {
+		out.ExcludedCommands = s.list("sandbox.excludedCommands", base.ExcludedCommands, sandboxTrusted)
+		n.AllowedDomains = s.list("sandbox.network.allowedDomains", base.Network.AllowedDomains, sandboxTrusted)
+		n.AllowUnixSockets = s.list("sandbox.network.allowUnixSockets", base.Network.AllowUnixSockets, sandboxTrusted)
+		n.AllowMachLookup = s.list("sandbox.network.allowMachLookup", base.Network.AllowMachLookup, sandboxTrusted)
+		out.IgnoreViolations = s.ignoreViolations(base.IgnoreViolations, sandboxTrusted)
+		n.AllowAllUnixSockets = s.trueFromTrusted("sandbox.network.allowAllUnixSockets", n.AllowAllUnixSockets, base.Network.AllowAllUnixSockets)
+		n.AllowLocalBinding = s.trueFromTrusted("sandbox.network.allowLocalBinding", n.AllowLocalBinding, base.Network.AllowLocalBinding)
+		out.EnableWeakerNestedSandbox = s.trueFromTrusted("sandbox.enableWeakerNestedSandbox", out.EnableWeakerNestedSandbox, base.EnableWeakerNestedSandbox)
+		out.EnableWeakerNetworkIsolation = s.trueFromTrusted("sandbox.enableWeakerNetworkIsolation", out.EnableWeakerNetworkIsolation, base.EnableWeakerNetworkIsolation)
+	}
+	// The allow list: with strictAllowlist the project's domains are
+	// left out; with allowManagedDomainsOnly only the managed ones count.
+	if n.StrictAllowlist {
+		n.AllowedDomains = s.list("sandbox.network.allowedDomains", base.Network.AllowedDomains, sandboxTrusted)
+	}
+	if n.AllowManagedDomainsOnly {
+		n.AllowedDomains = s.list("sandbox.network.allowedDomains", base.Network.AllowedDomains, sandboxManagedScope)
+	}
+	if out.AllowManagedExcludedCommandsOnly {
+		out.ExcludedCommands = s.list("sandbox.excludedCommands", base.ExcludedCommands, sandboxManagedScope)
+	}
+	// The user's own proxies: not from the project once a policy
+	// restricts the network, and from the managed settings alone with
+	// allowManagedDomainsOnly.
+	policy := func(sc settings.Scope) bool { return sc == settings.ScopeManaged || sc == settings.ScopeFlag }
+	policyDenies := s.sets("sandbox.network.deniedDomains", policy)
+	if denies, _ := snap.StringsFrom("permissions.deny", policy); !policyDenies {
+		for _, r := range denies {
+			policyDenies = policyDenies || strings.HasPrefix(r, "WebFetch(domain:")
+		}
+	}
+	portsFrom := func(settings.Scope) bool { return true }
+	switch {
+	case n.AllowManagedDomainsOnly:
+		portsFrom = sandboxManagedScope
+	case strict || policyDenies || n.StrictAllowlist:
+		portsFrom = sandboxTrusted
+	}
+	n.HTTPProxyPort, n.SocksProxyPort = base.Network.HTTPProxyPort, base.Network.SocksProxyPort
+	if v, ok := s.intAt("sandbox.network.httpProxyPort", portsFrom); ok {
+		n.HTTPProxyPort = v
+	}
+	if v, ok := s.intAt("sandbox.network.socksProxyPort", portsFrom); ok {
+		n.SocksProxyPort = v
+	}
+
+	// Read paths: with allowManagedReadPathsOnly only the managed
+	// allowRead counts. A path of the project's files that would open
+	// what the trusted settings deny reading is ignored, as is a glob
+	// there; so is a project allowWrite at or under such a path.
+	if f.AllowManagedReadPathsOnly {
+		f.AllowRead = s.list("sandbox.filesystem.allowRead", base.Filesystem.AllowRead, sandboxManagedScope)
+	}
+	denied := s.list("sandbox.filesystem.denyRead", base.Filesystem.DenyRead, sandboxTrusted)
+	if len(denied) > 0 {
+		for i := range denied {
+			denied[i] = filepath.Clean(expandHome(denied[i]))
+		}
+		opens := func(p string) bool {
+			p = filepath.Clean(expandHome(p))
+			return strings.ContainsAny(p, "*?[") || withinAny(p+"/", denied) || containsString(denied, p)
+		}
+		drop := func(list, project []string) []string {
+			kept := list[:0:0]
+			for _, p := range list {
+				if containsString(project, p) && opens(p) {
+					continue
+				}
+				kept = append(kept, p)
+			}
+			return kept
+		}
+		projectRead, _ := snap.StringsFrom("sandbox.filesystem.allowRead", sandboxUntrusted)
+		trustedRead, _ := snap.StringsFrom("sandbox.filesystem.allowRead", sandboxTrusted)
+		f.AllowRead = drop(f.AllowRead, without(projectRead, trustedRead))
+		projectWrite, _ := snap.StringsFrom("sandbox.filesystem.allowWrite", sandboxUntrusted)
+		trustedWrite, _ := snap.StringsFrom("sandbox.filesystem.allowWrite", sandboxTrusted)
+		f.AllowWrite = drop(f.AllowWrite, without(projectWrite, trustedWrite))
+	}
+	return out
+}
+
+// ignoreViolations is sandbox.ignoreViolations of the kept scopes over
+// base.
+func (s sandboxScopes) ignoreViolations(base map[string][]string, keep func(settings.Scope) bool) map[string][]string {
+	out := map[string][]string{}
+	for k, v := range base {
+		out[k] = v
+	}
+	e := s.snap.Entry("sandbox.ignoreViolations")
+	if e != nil && e.Set {
+		for sc, v := range e.ByScope {
+			if !keep(sc) || v == nil {
+				continue
+			}
+			raw, err := json.Marshal(v)
+			if err != nil {
+				continue
+			}
+			var m map[string][]string
+			if json.Unmarshal(raw, &m) != nil {
+				continue
+			}
+			for k, list := range m {
+				out[k] = config.UnionStrings(out[k], list)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func containsString(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
+
+// without is the elements of a that are not in b.
+func without(a, b []string) []string {
+	var out []string
+	for _, v := range a {
+		if !containsString(b, v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// sandboxViolationIgnored is Claude Code's filter of sandbox violations
+// (sandbox.ignoreViolations): a violation is left unreported when a
+// text listed under "*" occurs in it, or one listed under a pattern the
+// command contains.
+func sandboxViolationIgnored(line, command string, ignore map[string][]string) bool {
+	for pattern, texts := range ignore {
+		if pattern != "*" && (command == "" || !strings.Contains(command, pattern)) {
+			continue
+		}
+		for _, t := range texts {
+			if t != "" && strings.Contains(line, t) {
+				return true
+			}
+		}
+	}
+	return false
+}

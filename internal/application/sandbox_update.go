@@ -95,6 +95,10 @@ func (s *Services) SandboxUpdate(ctx context.Context, req SandboxUpdateRequest) 
 		// Claude Code's $rr: the pattern is added once, to the local
 		// settings, or to the user settings under the strict sandbox.
 		scope := settings.ScopeLocal
+		if sh.confFor(ctx, sess.ID).AllowManagedExcludedCommandsOnly {
+			// Claude Code's managed_only refusal.
+			return SandboxUpdateResult{}, NewCodedError(codeDenied, `Can't exclude "`+req.Exclude+`". Your admin manages this list. Ask them to add it.`, map[string]any{"reason": "managed_only"})
+		}
 		if sandboxStrict(snap) {
 			if !sourceOn(snap.Sources, "user") {
 				return SandboxUpdateResult{}, NewCodedError(codeDenied, `Can't exclude "`+req.Exclude+`": this session's sandbox policy limits exclusions to trusted settings (managed policy, a --settings file, user settings), and user settings are turned off here (--setting-sources), so there is no settings file where the exclusion would take effect. Re-enable user settings, or add it to the managed or --settings configuration.`, map[string]any{"reason": "user_settings_disabled"})

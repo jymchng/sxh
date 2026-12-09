@@ -75,10 +75,33 @@ type sandboxState struct {
 
 // sandboxProxy is one filtering proxy and where it listens.
 type sandboxProxy struct {
-	p    *sandbox.Proxy
+	// p is the daemon's filtering proxy (nil when no domain is allowed
+	// and the user's own proxy carries the traffic).
+	p *sandbox.Proxy
+	// relay sends traffic to the user's own proxies (nil without
+	// sandbox.network.httpProxyPort and socksProxyPort).
+	relay *sandbox.Relay
+	// sock and port are where sandboxed commands enter: the relay when
+	// there is one, else the proxy.
 	sock string
 	port int
 	err  error
+}
+
+// close stops the proxy and its relay.
+func (px *sandboxProxy) close() {
+	if px.p != nil {
+		px.p.Close()
+	}
+	if px.relay != nil {
+		px.relay.Close()
+	}
+}
+
+// proxyKey names the proxy of a network configuration.
+func proxyKey(n config.SandboxNetwork) string {
+	return strings.Join(n.AllowedDomains, "\n") + "\x00" + strings.Join(n.DeniedDomains, "\n") +
+		fmt.Sprintf("\x00%d\x00%d", n.HTTPProxyPort, n.SocksProxyPort)
 }
 
 // conf is the daemon's sandbox configuration: the daemon configuration
@@ -104,9 +127,7 @@ func (m *shellModule) closeSandbox() {
 	sb.mu.Lock()
 	defer sb.mu.Unlock()
 	for _, px := range sb.proxies {
-		if px.p != nil {
-			px.p.Close()
-		}
+		px.close()
 	}
 	sb.proxies = map[string]*sandboxProxy{}
 	guards := make([]string, 0, len(sb.guards))
@@ -127,7 +148,7 @@ func (sb *sandboxState) backendFor() *sandbox.Backend {
 	sb.probeOnce.Do(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		sb.backend = sandbox.New(ctx, sandbox.Options{BwrapPath: sb.conf().BwrapPath})
+		sb.backend = sandbox.New(ctx, sandbox.Options{BwrapPath: sb.conf().BwrapPath, WeakerNested: sb.conf().EnableWeakerNestedSandbox})
 		sb.probed.Store(true)
 	})
 	return sb.backend
@@ -177,13 +198,7 @@ func sandboxFromSettings(base config.Sandbox, snap *settings.Snapshot) config.Sa
 	if err != nil {
 		return base
 	}
-	if sandboxStrict(snap) {
-		trusted, _ := snap.StringsFrom("sandbox.excludedCommands", func(sc settings.Scope) bool {
-			return sc == settings.ScopeManaged || sc == settings.ScopeFlag || sc == settings.ScopeUser
-		})
-		out.ExcludedCommands = config.UnionStrings(base.ExcludedCommands, trusted)
-	}
-	return out
+	return applySandboxScopes(base, out, snap)
 }
 
 // sandboxStrict reports Claude Code's strict sandbox policy: the managed
@@ -300,27 +315,59 @@ func (sb *sandboxState) proxyFor(network config.SandboxNetwork) (*sandboxProxy, 
 	if err != nil {
 		return nil, err
 	}
-	key := strings.Join(network.AllowedDomains, "\n") + "\x00" + strings.Join(network.DeniedDomains, "\n")
+	key := proxyKey(network)
 	sb.mu.Lock()
 	defer sb.mu.Unlock()
 	if px := sb.proxies[key]; px != nil {
 		return px, px.err
 	}
-	allowed := append([]string(nil), network.AllowedDomains...)
-	denied := append([]string(nil), network.DeniedDomains...)
-	px := &sandboxProxy{p: sandbox.NewProxy(func() ([]string, []string) { return allowed, denied })}
-	if runtime.GOOS == "darwin" {
-		px.port, err = px.p.ListenTCP()
-	} else {
-		px.sock = filepath.Join(root, fmt.Sprintf("proxy%d.sock", len(sb.proxies)))
-		err = px.p.ListenUnix(px.sock)
-	}
-	if err != nil {
+	px := &sandboxProxy{}
+	n := len(sb.proxies)
+	fail := func(err error) (*sandboxProxy, error) {
+		px.close()
+		px.p, px.relay = nil, nil
 		px.err = fmt.Errorf("sandbox network proxy: %w", err)
-		px.p = nil
+		sb.proxies[key] = px
+		return px, px.err
+	}
+	if len(network.AllowedDomains) > 0 {
+		allowed := append([]string(nil), network.AllowedDomains...)
+		denied := append([]string(nil), network.DeniedDomains...)
+		px.p = sandbox.NewProxy(func() ([]string, []string) { return allowed, denied })
+		if runtime.GOOS == "darwin" {
+			px.port, err = px.p.ListenTCP()
+		} else {
+			px.sock = filepath.Join(root, fmt.Sprintf("proxy%d.sock", n))
+			err = px.p.ListenUnix(px.sock)
+		}
+		if err != nil {
+			return fail(err)
+		}
+	}
+	if network.OwnProxy() {
+		// The user's own proxies carry the traffic (Claude Code: "used
+		// instead of the proxy Claude Code runs"); the kind without one
+		// still goes through the daemon's.
+		px.relay = &sandbox.Relay{HTTPPort: network.HTTPProxyPort, SocksPort: network.SocksProxyPort}
+		switch {
+		case px.sock != "":
+			px.relay.FallbackNetwork, px.relay.FallbackAddr = "unix", px.sock
+		case px.port > 0:
+			px.relay.FallbackNetwork, px.relay.FallbackAddr = "tcp", fmt.Sprintf("127.0.0.1:%d", px.port)
+		}
+		if runtime.GOOS == "darwin" {
+			px.sock = ""
+			px.port, err = px.relay.ListenTCP()
+		} else {
+			px.sock, px.port = filepath.Join(root, fmt.Sprintf("relay%d.sock", n)), 0
+			err = px.relay.ListenUnix(px.sock)
+		}
+		if err != nil {
+			return fail(err)
+		}
 	}
 	sb.proxies[key] = px
-	return px, px.err
+	return px, nil
 }
 
 func (sb *sandboxState) holdGuards(dirs []string) {
@@ -384,6 +431,48 @@ func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp stri
 	for _, p := range sbCfg.Filesystem.AllowWrite {
 		addDir(expandHome(p))
 	}
+	workspace := ""
+	if len(roots) > 0 {
+		workspace = roots[0]
+	}
+	fs, net := sbCfg.Filesystem, sbCfg.Network
+	spec.NoFilesystem = fs.Disabled
+	spec.AllowAllUnixSockets, spec.AllowLocalBinding = net.AllowAllUnixSockets, net.AllowLocalBinding
+	for _, p := range net.AllowUnixSockets {
+		spec.AllowUnixSockets = append(spec.AllowUnixSockets, sandboxPath(p, workspace))
+	}
+	spec.AllowMachLookup = net.AllowMachLookup
+	spec.WeakerNetwork, spec.AppleEvents = sbCfg.EnableWeakerNetworkIsolation, sbCfg.AllowAppleEvents
+	spec.WeakerNested, spec.NestedUserns = sbCfg.EnableWeakerNestedSandbox, sbCfg.AllowNestedUserNamespaces
+	spec.UnsetEnv = sbCfg.Credentials.Names()
+	// denyWrite: an existing path is read-only; one that does not exist
+	// yet, inside a writable directory, cannot be created.
+	for _, p := range fs.DenyWrite {
+		found := sandboxPaths(p, workspace)
+		spec.ReadOnly = append(spec.ReadOnly, found...)
+		if q := sandboxPath(p, workspace); len(found) == 0 && !strings.ContainsAny(q, "*?[") && exists(filepath.Dir(q)) && withinAny(q, spec.WriteDirs) {
+			spec.GuardDirs = append(spec.GuardDirs, q)
+		}
+	}
+	// denyRead and the credential files (a masked one is hidden as a
+	// denied one is: sxh has no masking).
+	credentials := []string{}
+	for _, p := range sbCfg.Credentials.Paths() {
+		credentials = append(credentials, sandboxPaths(p, workspace)...)
+	}
+	for _, p := range fs.DenyRead {
+		spec.DenyRead = append(spec.DenyRead, sandboxPaths(p, workspace)...)
+	}
+	spec.DenyRead = append(spec.DenyRead, credentials...)
+	var allowRead []string
+	for _, p := range fs.AllowRead {
+		for _, q := range sandboxPaths(p, workspace) {
+			// A credential file stays hidden.
+			if !containsString(credentials, q) && !withinAny(q, credentials) {
+				allowRead = append(allowRead, q)
+			}
+		}
+	}
 	for _, r := range sessionRoots {
 		for _, rel := range protectedInRoot {
 			if p, ok := realPath(filepath.Join(r, rel)); ok {
@@ -422,7 +511,49 @@ func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp stri
 		}
 	}
 	sort.Strings(spec.HideDirs)
+	// allowRead opens the settings' denied paths again, never the
+	// daemon's own state.
+	for _, p := range allowRead {
+		if !containsString(spec.HideDirs, p) && !withinAny(p, spec.HideDirs) && !containsString(spec.HideFiles, p) {
+			spec.AllowRead = append(spec.AllowRead, p)
+		}
+	}
 	return spec
+}
+
+// sandboxPath is a path of the sandbox settings as written: ~ is the
+// home directory, and a relative path is taken from the workspace.
+func sandboxPath(p, workspace string) string {
+	p = expandHome(strings.TrimSpace(p))
+	if p == "~" {
+		if h, err := os.UserHomeDir(); err == nil {
+			p = h
+		}
+	}
+	if !filepath.IsAbs(p) && workspace != "" {
+		p = filepath.Join(workspace, p)
+	}
+	return filepath.Clean(p)
+}
+
+// sandboxPaths lists the existing paths a sandbox setting names, with
+// symbolic links resolved: the path itself, or the matches of a glob.
+func sandboxPaths(p, workspace string) []string {
+	p = sandboxPath(p, workspace)
+	if p == "" || !filepath.IsAbs(p) {
+		return nil
+	}
+	found := []string{p}
+	if strings.ContainsAny(p, "*?[") {
+		found, _ = filepath.Glob(p)
+	}
+	var out []string
+	for _, q := range found {
+		if r, ok := realPath(q); ok && r != "/" {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // withinAny reports whether p lies below one of dirs (a file inside a
@@ -444,11 +575,19 @@ func exists(p string) bool {
 // sandboxNetwork describes the network of sandboxed commands to the
 // model.
 func sandboxNetwork(cfg config.Sandbox) string {
-	if len(cfg.Network.AllowedDomains) == 0 {
+	n := cfg.Network
+	hosts := "network access only to these hosts, through a proxy set in HTTP_PROXY and HTTPS_PROXY: " +
+		strings.Join(n.AllowedDomains, ", ")
+	switch {
+	case !n.HasNetwork():
 		return "no network access"
+	case !n.OwnProxy():
+		return hosts
+	case n.HTTPProxyPort > 0 && n.SocksProxyPort > 0, len(n.AllowedDomains) == 0:
+		return "network access through the user's own proxy, set in HTTP_PROXY and HTTPS_PROXY"
 	}
-	return "network access only to these hosts, through a proxy set in HTTP_PROXY and HTTPS_PROXY: " +
-		strings.Join(cfg.Network.AllowedDomains, ", ")
+	return "network access through the user's own proxy, set in HTTP_PROXY and HTTPS_PROXY; other traffic only to these hosts: " +
+		strings.Join(n.AllowedDomains, ", ")
 }
 
 // describeSandbox fills the model-facing description of a session's
@@ -482,20 +621,42 @@ type SandboxStatus struct {
 	// refuses to change it.
 	Managed bool `json:"managed"`
 	Network struct {
-		// Mode is "none" (no network) or "proxy" (allowed domains only).
+		// Mode is "none" (no network), "proxy" (allowed domains only) or
+		// "own_proxy" (the user's own proxy carries the traffic).
 		Mode           string            `json:"mode"`
 		AllowedDomains []string          `json:"allowed_domains"`
 		DeniedDomains  []string          `json:"denied_domains"`
 		Proxy          string            `json:"proxy,omitempty"`
 		Blocked        []sandbox.Blocked `json:"blocked"`
+		// The user's own proxies, and what else the network settings
+		// open.
+		HTTPProxyPort       int      `json:"http_proxy_port,omitempty"`
+		SocksProxyPort      int      `json:"socks_proxy_port,omitempty"`
+		AllowAllUnixSockets bool     `json:"allow_all_unix_sockets,omitempty"`
+		AllowUnixSockets    []string `json:"allow_unix_sockets,omitempty"`
+		AllowLocalBinding   bool     `json:"allow_local_binding,omitempty"`
+		AllowMachLookup     []string `json:"allow_mach_lookup,omitempty"`
 	} `json:"network"`
 	Filesystem struct {
 		AllowWrite []string `json:"allow_write"`
+		// DenyWrite, DenyRead and AllowRead are the settings' lists;
+		// Disabled: no file-system isolation.
+		DenyWrite []string `json:"deny_write,omitempty"`
+		DenyRead  []string `json:"deny_read,omitempty"`
+		AllowRead []string `json:"allow_read,omitempty"`
+		Disabled  bool     `json:"disabled,omitempty"`
 		// Protected are the paths inside a session root that stay
 		// read-only; Hidden the daemon's own paths a command cannot see.
 		Protected []string `json:"protected"`
 		Hidden    []string `json:"hidden"`
 	} `json:"filesystem"`
+	// CredentialFiles are hidden from sandboxed commands and
+	// CredentialEnv unset for them (sandbox.credentials).
+	CredentialFiles []string `json:"credential_files,omitempty"`
+	CredentialEnv   []string `json:"credential_env,omitempty"`
+	// Weaker lists the settings that loosen the sandbox
+	// ("enableWeakerNestedSandbox", "allowNestedUserNamespaces", ...).
+	Weaker []string `json:"weaker,omitempty"`
 	// Session fields, present when a session is named: where its
 	// sandboxed commands may write.
 	SessionID    string   `json:"session_id,omitempty"`
@@ -534,17 +695,36 @@ func (s *Services) SandboxStatus(ctx context.Context, sessionID string) (Sandbox
 	if len(cfg.Network.AllowedDomains) > 0 {
 		out.Network.Mode = "proxy"
 	}
+	if cfg.Network.OwnProxy() {
+		out.Network.Mode = "own_proxy"
+	}
+	n, f := cfg.Network, cfg.Filesystem
+	out.Network.HTTPProxyPort, out.Network.SocksProxyPort = n.HTTPProxyPort, n.SocksProxyPort
+	out.Network.AllowAllUnixSockets, out.Network.AllowUnixSockets = n.AllowAllUnixSockets, n.AllowUnixSockets
+	out.Network.AllowLocalBinding, out.Network.AllowMachLookup = n.AllowLocalBinding, n.AllowMachLookup
+	out.Filesystem.DenyWrite, out.Filesystem.DenyRead, out.Filesystem.AllowRead = f.DenyWrite, f.DenyRead, f.AllowRead
+	out.Filesystem.Disabled = f.Disabled
+	out.CredentialFiles, out.CredentialEnv = cfg.Credentials.Paths(), cfg.Credentials.Names()
+	for name, on := range map[string]bool{
+		"enableWeakerNestedSandbox": cfg.EnableWeakerNestedSandbox, "allowNestedUserNamespaces": cfg.AllowNestedUserNamespaces,
+		"enableWeakerNetworkIsolation": cfg.EnableWeakerNetworkIsolation, "allowAppleEvents": cfg.AllowAppleEvents,
+		"network.allowAllUnixSockets": n.AllowAllUnixSockets, "filesystem.disabled": f.Disabled,
+	} {
+		if on {
+			out.Weaker = append(out.Weaker, name)
+		}
+	}
+	sort.Strings(out.Weaker)
 	out.Network.AllowedDomains = orEmpty(cfg.Network.AllowedDomains)
 	out.Network.DeniedDomains = orEmpty(cfg.Network.DeniedDomains)
 	out.Network.Blocked = []sandbox.Blocked{}
-	key := strings.Join(cfg.Network.AllowedDomains, "\n") + "\x00" + strings.Join(cfg.Network.DeniedDomains, "\n")
+	key := proxyKey(cfg.Network)
 	sb.mu.Lock()
 	for k, px := range sb.proxies {
-		if px.p == nil {
-			continue
+		if px.p != nil {
+			out.Network.Blocked = append(out.Network.Blocked, px.p.Blocked()...)
 		}
-		out.Network.Blocked = append(out.Network.Blocked, px.p.Blocked()...)
-		if k != key {
+		if k != key || px.err != nil {
 			continue
 		}
 		if px.sock != "" {

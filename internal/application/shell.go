@@ -608,7 +608,7 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	}
 	root, _ := sb.privateRoot()
 	var px *sandboxProxy
-	if len(cfg.Network.AllowedDomains) > 0 {
+	if cfg.Network.HasNetwork() {
 		if px, err = sb.proxyFor(cfg.Network); err != nil {
 			return nil, err
 		}
@@ -625,7 +625,7 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	if px != nil {
 		spec.ProxySocket, spec.ProxyPort = px.sock, px.port
 	}
-	env := append(append([]string(nil), req.Env...), "TMPDIR="+tmp, "TMP="+tmp, "TEMP="+tmp, "SXH_SANDBOX=1")
+	env := append(withoutEnv(req.Env, spec.UnsetEnv), "TMPDIR="+tmp, "TMP="+tmp, "TEMP="+tmp, "SXH_SANDBOX=1")
 	env = append(env, sb.backend.Env(spec)...)
 	c, err := m.prepare(ctx, req.SessionID, req.Command, req.Track, env, roots, filepath.Join(root, "cwd"))
 	if err != nil {
@@ -649,13 +649,35 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	run.Sandboxed = true
 	var once sync.Once
 	run.Cleanup = func() { once.Do(func() { sb.releaseGuards(w.Guards) }) }
-	if px != nil {
+	if px != nil && px.p != nil {
 		proxy := px.p
 		since := time.Now()
+		ignore, command := cfg.IgnoreViolations, req.Command
 		run.Blocked = func() []string { return proxy.BlockedSince(since) }
-		run.Violations = func() []string { return proxy.ViolationsSince(since) }
+		run.Violations = func() []string {
+			// sandbox.ignoreViolations leaves some unreported.
+			var out []string
+			for _, line := range proxy.ViolationsSince(since) {
+				if !sandboxViolationIgnored(line, command, ignore) {
+					out = append(out, line)
+				}
+			}
+			return out
+		}
 	}
 	return run, nil
+}
+
+// withoutEnv is env ("NAME=value" entries) without the named variables.
+func withoutEnv(env, names []string) []string {
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		name, _, _ := strings.Cut(kv, "=")
+		if !containsString(names, name) {
+			out = append(out, kv)
+		}
+	}
+	return out
 }
 
 // shellArgvFor is the process manager's shell hook (procs.Config.Shell):
