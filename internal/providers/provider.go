@@ -34,6 +34,15 @@ type TextBlock struct {
 
 func (TextBlock) BlockType() string { return "text" }
 
+// ImageBlock is an image of a user message (a pasted image): MediaType
+// image/png, image/jpeg, image/gif or image/webp, Data base64.
+type ImageBlock struct {
+	MediaType string
+	Data      string
+}
+
+func (ImageBlock) BlockType() string { return "image" }
+
 // ToolUseBlock is a model-initiated tool invocation.
 type ToolUseBlock struct {
 	CallID string

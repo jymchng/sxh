@@ -380,8 +380,12 @@ func coreRoutes(s *Server) []RouteSpec {
 			if p.Command != nil && strings.TrimSpace(p.Input.text) == "" && len(p.Input.blocks) == 0 {
 				p.Input.text = p.Command.line()
 			}
-			if strings.TrimSpace(p.Input.text) == "" && len(p.Input.blocks) == 0 {
+			if strings.TrimSpace(p.Input.text) == "" && len(p.Input.blocks) == 0 && len(p.Input.images) == 0 {
 				return nil, jsonrpc.InvalidParams("input is required")
+			}
+			images, ierr := resolveInputImages(p.SessionID, p.Input.images)
+			if ierr != nil {
+				return nil, ierr
 			}
 			if len(p.Input.blocks) > 0 && p.Command != nil {
 				return nil, jsonrpc.InvalidParams("a command turn takes a string input")
@@ -411,6 +415,7 @@ func coreRoutes(s *Server) []RouteSpec {
 			tr, err := app.TurnSubmitWith(ctx, application.SubmitOptions{
 				SessionID: p.SessionID, Input: p.Input.text, Blocks: p.Input.blocks, IdempotencyKey: p.IdempotencyKey,
 				Queue: p.Queue, Source: application.SourceUser, Meta: meta, Command: p.Command.invocation(),
+				Images: images,
 			})
 			if err != nil {
 				return nil, appErr(err)

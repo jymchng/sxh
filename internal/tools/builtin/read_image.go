@@ -242,3 +242,25 @@ func scaleImage(src image.Image, w, h int) image.Image {
 	}
 	return dst
 }
+
+// FitInputImage prepares an image a user sent with a prompt (a pasted
+// image) as Read prepares an image file: PNG, JPEG, GIF or WebP, within
+// 2000x2000 pixels and 5 MiB of base64 (scaled down and sent as JPEG
+// when it is larger).
+func FitInputImage(data []byte) (out []byte, mediaType string, err error) {
+	if len(data) == 0 {
+		return nil, "", fmt.Errorf("Image file is empty (0 bytes)")
+	}
+	mediaType = imageMediaType(data)
+	if mediaType == "" {
+		return nil, "", fmt.Errorf("not a PNG, JPEG, GIF or WebP image (%s)", detectedKind(data))
+	}
+	out, mediaType, _, err = fitImage(data, mediaType)
+	if err != nil {
+		return nil, "", err
+	}
+	if base64.StdEncoding.EncodedLen(len(out)) > imageMaxBase64 {
+		return nil, "", fmt.Errorf("Unable to compress image (%s) to under %.1fMB. Resize it or use a smaller image.", humanBytes(int64(len(data))), float64(imageTargetRawSize)/1024/1024)
+	}
+	return out, mediaType, nil
+}

@@ -47,3 +47,28 @@ func TestToolResultMediaBlocks(t *testing.T) {
 		t.Fatalf("results:\n%s\nwant\n%s", raw, want)
 	}
 }
+
+// COMP-10: an image of a user message (a pasted image) is an image
+// block with a base64 source, after the prompt's text.
+func TestUserImageBlock(t *testing.T) {
+	var got map[string]any
+	srv := serveSSE(t, okSSE, &got)
+	req := providers.Request{Messages: []providers.Message{
+		{Role: providers.RoleUser, Blocks: []providers.ContentBlock{
+			providers.TextBlock{Text: "[Image #1] what is this?"},
+			providers.ImageBlock{MediaType: "image/png", Data: "AAAA"},
+		}},
+	}}
+	runStream(t, srv, req)
+	msgs := got["messages"].([]any)
+	content := msgs[len(msgs)-1].(map[string]any)["content"].([]any)
+	if len(content) != 2 {
+		t.Fatalf("content: %v", content)
+	}
+	text, img := content[0].(map[string]any), content[1].(map[string]any)
+	src, _ := img["source"].(map[string]any)
+	if text["type"] != "text" || text["text"] != "[Image #1] what is this?" || img["type"] != "image" ||
+		src["type"] != "base64" || src["media_type"] != "image/png" || src["data"] != "AAAA" {
+		t.Fatalf("content: %v", content)
+	}
+}

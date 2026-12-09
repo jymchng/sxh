@@ -33,3 +33,23 @@ func TestToolResultMediaFollowInUserMessage(t *testing.T) {
 		t.Fatalf("messages:\n%s\nwant\n%s", raw, want)
 	}
 }
+
+// COMP-10: an image of a user message (a pasted image) is an image_url
+// part with a data URL, after the prompt's text.
+func TestUserImageBlock(t *testing.T) {
+	var got map[string]any
+	srv := serveSSE(t, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n", &got)
+	req := providers.Request{Messages: []providers.Message{
+		{Role: providers.RoleUser, Blocks: []providers.ContentBlock{
+			providers.TextBlock{Text: "[Image #1] what is this?"},
+			providers.ImageBlock{MediaType: "image/png", Data: "AAAA"},
+		}},
+	}}
+	runStream(t, srv, req)
+	msgs := got["messages"].([]any)
+	raw, _ := json.Marshal(msgs[len(msgs)-1].(map[string]any)["content"])
+	want := `[{"text":"[Image #1] what is this?","type":"text"},{"image_url":{"url":"data:image/png;base64,AAAA"},"type":"image_url"}]`
+	if string(raw) != want {
+		t.Fatalf("content:\n%s\nwant\n%s", raw, want)
+	}
+}

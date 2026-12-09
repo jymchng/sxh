@@ -115,17 +115,23 @@ func chatMessages(req providers.Request, markers bool) []chatMessage {
 		switch m.Role {
 		case providers.RoleUser, providers.RoleSystem:
 			g.slot.Stampable = true
-			if !markers {
+			if !markers && !hasImage(m) {
 				out = append(out, chatMessage{Role: string(m.Role), Content: plainText(m)})
 				break
 			}
 			var parts []any
 			for _, b := range m.Blocks {
-				if tb, ok := b.(providers.TextBlock); ok {
-					if tb.CacheBreakpoint {
+				switch tb := b.(type) {
+				case providers.TextBlock:
+					if tb.CacheBreakpoint && markers {
 						marked = append(marked, [2]int{len(out), len(parts)})
 					}
 					parts = append(parts, newTextPart(tb.Text))
+				case providers.ImageBlock:
+					// A pasted image: an image_url part with a data URL.
+					parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]any{
+						"url": "data:" + tb.MediaType + ";base64," + tb.Data,
+					}})
 				}
 			}
 			out = append(out, chatMessage{Role: string(m.Role), Content: parts})
@@ -273,6 +279,16 @@ func (a *Adapter) CacheBreakpointsFor(model string) bool {
 // joined by newlines, or, for a prompt its caller cut into blocks for its
 // own breakpoints (TextBlock.CacheBreakpoint, the auto mode classifier),
 // the blocks put back together as they were cut.
+// hasImage reports whether a message holds an image block.
+func hasImage(m providers.Message) bool {
+	for _, b := range m.Blocks {
+		if _, ok := b.(providers.ImageBlock); ok {
+			return true
+		}
+	}
+	return false
+}
+
 func plainText(m providers.Message) string {
 	var b strings.Builder
 	for _, bl := range m.Blocks {

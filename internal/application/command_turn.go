@@ -126,6 +126,9 @@ func commandItemsFor(tr *turn.Turn) (user, prompt *conversation.Item, err error)
 	if n := tr.Metadata[turn.MetaCommandNotice]; n != "" {
 		content["notice"] = n
 	}
+	if images := takeInputImages(tr); len(images) > 0 {
+		content["images"] = images
+	}
 	raw, _ := json.Marshal(content)
 	if user, err = conversation.New(tr.SessionID, tr.ID, conversation.UserMessage, raw); err != nil {
 		return nil, nil, err

@@ -107,6 +107,11 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			Command    *CommandRef     `json:"slash_command"`
 			// Blocks: an input of several text blocks (turn.MetaInputBlocks).
 			Blocks []string `json:"blocks"`
+			// Images: the images sent with a prompt (turn.MetaInputImages).
+			Images []struct {
+				MediaType string `json:"media_type"`
+				Data      string `json:"data"`
+			} `json:"images"`
 		}
 		switch it.Type {
 		case conversation.UserMessage, conversation.AssistantMessage, conversation.ToolCall, conversation.ToolResult,
@@ -152,6 +157,15 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			closeAssistant()
 		case conversation.UserMessage:
 			flush()
+			images := func() {
+				// The images of the prompt follow its text, in the same
+				// user message.
+				for _, im := range content.Images {
+					if last := len(out) - 1; last >= 0 && im.Data != "" {
+						out[last].Blocks = append(out[last].Blocks, providers.ImageBlock{MediaType: im.MediaType, Data: im.Data})
+					}
+				}
+			}
 			if content.Command != nil && content.Command.Name != "" {
 				out = append(out, providers.Message{Role: providers.RoleUser,
 					Blocks: []providers.ContentBlock{providers.TextBlock{Text: CommandText(content.Command.Name, content.Command.Args)}}})
@@ -166,6 +180,7 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			} else {
 				out = append(out, providers.Message{Role: providers.RoleUser, Blocks: userBlocks(content.Source, content.Text, content.Blocks)})
 			}
+			images()
 			closeAssistant()
 		case conversation.AssistantMessage:
 			flush()

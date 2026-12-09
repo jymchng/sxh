@@ -185,6 +185,10 @@ func midTurnFoldable(t *turn.Turn) bool {
 // and its item records its source.
 func foldedItem(sessionID, turnID string, q *turn.Turn, delivered string) (*conversation.Item, providers.Message, error) {
 	content := map[string]any{"text": q.Input, "delivered": delivered, "queued_turn_id": q.ID}
+	images := takeInputImages(q)
+	if len(images) > 0 {
+		content["images"] = images
+	}
 	notice := isTaskNotice(q) || isGoalStart(q)
 	if notice {
 		content["source"] = q.Metadata[turn.MetaSource]
@@ -203,9 +207,20 @@ func foldedItem(sessionID, turnID string, q *turn.Turn, delivered string) (*conv
 			text = agent.TaskNotificationText(text)
 		}
 		return item, providers.Message{Role: providers.RoleUser,
-			Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}}, nil
+			Blocks: append([]providers.ContentBlock{providers.TextBlock{Text: text}}, imageBlocks(images)...)}, nil
 	}
-	return item, agent.MidTurnMessage(q.Input), nil
+	msg := agent.MidTurnMessage(q.Input)
+	msg.Blocks = append(msg.Blocks, imageBlocks(images)...)
+	return item, msg, nil
+}
+
+// imageBlocks are the provider blocks of an input's images.
+func imageBlocks(images []turn.InputImage) []providers.ContentBlock {
+	var out []providers.ContentBlock
+	for _, im := range images {
+		out = append(out, providers.ImageBlock{MediaType: im.MediaType, Data: im.Data})
+	}
+	return out
 }
 
 // foldDelivered marks a queued turn taken into turnID and returns the

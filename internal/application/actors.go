@@ -399,6 +399,16 @@ func startEvents(tr *turn.Turn, items []*conversation.Item, started map[string]a
 	return append(evs, status)
 }
 
+// takeInputImages returns the images of a turn's input and takes them
+// out of its metadata: from here on they live in the user_message item.
+func takeInputImages(tr *turn.Turn) []turn.InputImage {
+	images := tr.InputImages()
+	if tr.Metadata != nil {
+		delete(tr.Metadata, turn.MetaInputImages)
+	}
+	return images
+}
+
 // userItemFor builds the conversation item a starting turn contributes.
 // The item records the turn's source so history shows where the input
 // came from (user, monitor, message, schedule, system).
@@ -413,8 +423,16 @@ func userItemFor(tr *turn.Turn) (*conversation.Item, error) {
 	if isPermissionRetry(tr) {
 		return retryUserItem(tr)
 	}
-	if blocks := tr.InputBlocks(); len(blocks) > 1 {
-		raw, _ := json.Marshal(map[string]any{"text": tr.Input, "blocks": blocks})
+	blocks, images := tr.InputBlocks(), takeInputImages(tr)
+	if len(blocks) > 1 || len(images) > 0 {
+		content := map[string]any{"text": tr.Input}
+		if len(blocks) > 1 {
+			content["blocks"] = blocks
+		}
+		if len(images) > 0 {
+			content["images"] = images
+		}
+		raw, _ := json.Marshal(content)
 		return conversation.New(tr.SessionID, tr.ID, conversation.UserMessage, raw)
 	}
 	return conversation.NewUserMessage(tr.SessionID, tr.ID, tr.Input)

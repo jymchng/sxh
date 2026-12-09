@@ -37,9 +37,12 @@ const (
 // Turn methods.
 const (
 	TurnSubmit = "turn.submit"
-	TurnCancel = "turn.cancel"
-	TurnGet    = "turn.get"
-	TurnList   = "turn.list"
+	// InputImageUpload sends an image of a prompt in chunks (feature
+	// image_input).
+	InputImageUpload = "input.image.upload"
+	TurnCancel       = "turn.cancel"
+	TurnGet          = "turn.get"
+	TurnList         = "turn.list"
 	// Turn queue (QUEUED turns behind the active one).
 	TurnQueueList   = "turn.queue.list"
 	TurnQueueRemove = "turn.queue.remove"

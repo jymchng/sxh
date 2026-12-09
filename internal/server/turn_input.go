@@ -18,6 +18,8 @@ func init() { RegisterFeatures(FeatureInputBlocks) }
 type turnInput struct {
 	text   string
 	blocks []string
+	// images are the image blocks (feature image_input, input_images.go).
+	images []inputImage
 }
 
 func (t *turnInput) UnmarshalJSON(b []byte) error {
@@ -41,9 +43,17 @@ func (t *turnInput) UnmarshalJSON(b []byte) error {
 		var blk struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
+			inputImage
+		}
+		if err := json.Unmarshal(r, &blk); err == nil && blk.Type == "image" {
+			if blk.Data == "" && blk.ImageID == "" {
+				return errors.New("an image block needs data or image_id")
+			}
+			t.images = append(t.images, blk.inputImage)
+			continue
 		}
 		if err := json.Unmarshal(r, &blk); err != nil || (blk.Type != "" && blk.Type != "text") {
-			return errors.New("input blocks must be strings or {type: \"text\", text}")
+			return errors.New("input blocks must be strings, {type: \"text\", text} or {type: \"image\", media_type, data}")
 		}
 		t.blocks = append(t.blocks, blk.Text)
 	}
