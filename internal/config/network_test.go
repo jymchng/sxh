@@ -90,3 +90,23 @@ func TestApplyAnthropicEnv(t *testing.T) {
 		t.Errorf("openai provider changed: %+v", o)
 	}
 }
+
+// MCP_CONNECT_TIMEOUT_MS, MCP_CONNECTION_NONBLOCKING and the batch sizes.
+func TestMCPConnectionEnv(t *testing.T) {
+	t.Setenv("MCP_CONNECT_TIMEOUT_MS", "2500")
+	t.Setenv("MCP_CONNECTION_NONBLOCKING", "false")
+	t.Setenv("MCP_SERVER_CONNECTION_BATCH_SIZE", "2")
+	t.Setenv("MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE", "7")
+	var cfg Config
+	applyMCPEnv(&cfg)
+	if cfg.MCP.ConnectWait.D() != 2500*time.Millisecond || !cfg.MCP.Blocking || cfg.MCP.LocalBatch != 2 || cfg.MCP.RemoteBatch != 7 {
+		t.Fatalf("MCP = %+v", cfg.MCP)
+	}
+	t.Setenv("MCP_CONNECTION_NONBLOCKING", "1")
+	t.Setenv("MCP_SERVER_CONNECTION_BATCH_SIZE", "x")
+	cfg = Config{}
+	applyMCPEnv(&cfg)
+	if cfg.MCP.Blocking || cfg.MCP.LocalBatch != 0 {
+		t.Fatalf("MCP = %+v", cfg.MCP)
+	}
+}

@@ -410,6 +410,15 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	if isBundled(sk) {
 		return l.loadBundled(ctx, sk, arguments), true
 	}
+	if sk.MCPServer != "" {
+		// A skill an MCP server serves: its SKILL.md is read from the
+		// server now; its shell expansions never run.
+		resolved, err := l.m.resolveMCPSkill(ctx, l.snap, sk)
+		if err != nil {
+			return builtin.LoadedSkill{Name: sk.Name, Path: sk.Path, Source: skillSourceLabel(sk), Error: err.Error()}, true
+		}
+		sk = resolved
+	}
 	if l.sessionID != "" {
 		l.m.armPluginMonitors(ctx, l.sessionID, l.snap, sk.Name) // BG-20: on-skill-invoke
 	}
@@ -420,6 +429,9 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 		run = l.m.shellRunner(ctx, l.sessionID, cc.TurnID, cc.CallID, "skill:"+sk.Name, nil, sk.AllowedTools...)
 	}
 	run = l.snap.shellFor(run)
+	if sk.MCPServer != "" {
+		run = extensions.NoShell
+	}
 	sk = l.m.withVars(ctx, l.sessionID, l.snap, sk)
 	var prompt string
 	var err error
@@ -614,6 +626,8 @@ func skillSourceLabel(sk extensions.Skill) string {
 		return "projectSettings:" + sk.Name
 	case extensions.ScopeBundled:
 		return "bundled:" + sk.Name
+	case extensions.ScopeMCP:
+		return "mcp:" + sk.Name
 	}
 	return "plugin:" + sk.Name
 }
