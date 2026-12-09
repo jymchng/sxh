@@ -27,7 +27,7 @@ func (m *Model) SlashMenuOpen() bool {
 		return false
 	}
 	switch m.activeToken().kind {
-	case menuSlash, menuSlashMid:
+	case menuSlash, menuSlashMid, menuArg:
 		return true
 	}
 	return false
@@ -68,6 +68,11 @@ func (m *Model) SlashMenuView(w int) []string {
 		sel = clamp(m.menuSel, 0, len(rows)-1)
 	}
 	F := m.slashNameWidth()
+	query := t.query
+	if t.kind == menuArg {
+		F = argNameWidth(rows)
+		query = trimArgQuery(m.argList().Query)
+	}
 	if r := w * 4 / 10; F > r {
 		F = r + min(2, max(w-r-4-1, 0))
 	}
@@ -82,7 +87,7 @@ func (m *Model) SlashMenuView(w int) []string {
 	start, end := slashWindow(heights, sel)
 	out := []string{""}
 	for i := start; i < end; i++ {
-		out = append(out, m.slashRow(rows[i], i == sel, t.query, F, descW, w)...)
+		out = append(out, m.slashRow(rows[i], i == sel, query, F, descW, w)...)
 	}
 	return out
 }

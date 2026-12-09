@@ -370,7 +370,7 @@ func (m *Model) submit(sub composer.Submission) tea.Cmd {
 		return cmd
 	}
 	if sub.Command != "" {
-		if c, ok := commands.Lookup(sub.Command); ok {
+		if c, ok := commands.Lookup(sub.Command); ok && m.commandEnabled(c) {
 			// In a subagent's view built-ins act on the main
 			// conversation (childview_commands.go).
 			if cmd, handled := m.childViewCommand(c, sub); handled {
