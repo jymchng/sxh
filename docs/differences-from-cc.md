@@ -1,6 +1,6 @@
 # Differences from Claude Code
 
-sxh follows Claude Code 2.1.337 in its command line, its configuration
+sxh follows Claude Code 2.1.339 (2.1.337 where a part was not revisited) in its command line, its configuration
 files and its interface. This page lists the places where sxh departs
 from it **on purpose**. Anything not listed here that behaves
 differently is a defect: report it.
@@ -387,20 +387,9 @@ mirror).
   environment of shell commands, hooks and MCP servers. Claude Code also
   forces the default permission mode and isolates the processes with
   bubblewrap; sxh does neither.
-- **Variables of Claude Code that sxh does not read**, because the
-  bundle gives their names and not what they do, or because sxh has no
-  such part: `CLAUDE_CODE_EXTRA_METADATA`,
-  `CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS`, `CLAUDE_SLOW_FIRST_BYTE_MS`,
-  `CLAUDE_ENABLE_STREAM_WATCHDOG`, `CLAUDE_ENABLE_BYTE_WATCHDOG`,
-  `BASH_DEFAULT_BACKGROUND_TIMEOUT_MS`, `TASK_MAX_OUTPUT_LENGTH` (its
-  tool is gone from Claude Code), `MCP_CONNECT_TIMEOUT_MS`,
-  `MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE`,
-  `MCP_CONNECTION_NONBLOCKING`,
-  `ANTHROPIC_DEFAULT_<FAMILY>_MODEL_SUPPORTED_CAPABILITIES`,
-  `CLAUDE_CODE_AUTO_MODE_MODEL`,
-  `CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS`,
-  `CLAUDE_CODE_PLUGIN_CACHE_DIR`, `CLAUDE_CODE_MANAGED_SETTINGS_PATH`,
-  and the proxy auth helper pair.
+- **`TASK_MAX_OUTPUT_LENGTH`** is not read: its tool is gone from
+  Claude Code. The other variables of Claude Code that sxh did not read
+  are now read, several of them from a best guess (section 10).
 - **`crossSessionInbound`**: `refuse` and `hold` are applied. Left
   unset, sxh delivers every message (owner decision D13); Claude Code
   compares the permission modes of the two sessions first. A held
@@ -409,8 +398,6 @@ mirror).
   provider's price of that model; `multiplier` scales the models without
   a row; a `longPrompt` row prices the calls whose prompt is above its
   `abovePromptTokens`.
-- **`policyHelper` / `policyHelpers`** are stored and not run: the
-  helper's exchange with Claude Code is not documented.
 - **Project settings of ancestor folders** are not read. Checked live
   with Claude Code 2.1.339 (a repository with `.claude/settings.json` at
   the root, started from a subfolder): it does not read them either.
@@ -553,16 +540,18 @@ Defaults kept after the audit (each owner question answered "keep"):
   out: sxh fetches marketplaces only from the sources you add and nothing
   from Anthropic. Enabling a plugin outside a marketplace keeps sxh's
   trust prompt, and uninstall always asks. The Installed tab lists
-  plugins; Claude Code's also lists MCP servers and skills with their
-  usage.
-- **Plugins**: dependencies between plugins are not resolved, and there
-  is no `sxh plugin eval` (owner decision 2026-12-09).
+  plugins, MCP servers and skills as Claude Code's does; a plugin is
+  turned on or off at once, through the trust prompt (owner decision),
+  and there is no built-in plugins row.
+- **MCP server logs** are under
+  `~/.sxh/cache/<workspace slug>/mcp-logs-<server>/` in place of
+  `~/.cache/claude-cli-nodejs/<cwd slug>/mcp-logs-<server>/`, and their
+  lines carry no `sessionId`: sxh's daemon shares one connection to a
+  server among every session of the workspace, so a line belongs to no
+  one session (owner decision 2026-12-09).
 - **`/skill-doctor`** always answers `/skill-doctor isn't available while
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.`, Claude Code's answer
   when it sends nothing to Anthropic.
-- **MCP**: sxh speaks the revision 2025-11-25. The revision 2026-07-28
-  (`server/discover`) and skills served by an MCP server are not
-  supported; there is no `WaitForMcpServers` tool.
 - **`/feedback`** says to attach the report to a GitHub issue.
 - **Keybindings**: the `$schema` and `$docs` URLs stay Claude Code's.
 - **`/diff`** keeps sxh's Tab and `a` keys, without footer hints.
@@ -575,3 +564,117 @@ Defaults kept after the audit (each owner question answered "keep"):
   - `/loop` names TaskList.
 - **`/cd`** leaves out Claude Code's "Now in a new directory:" backstop
   prompt.
+
+## 10. Built from a best guess (owner decision, 2026-12-09)
+
+These Claude Code features cannot be checked offline: the bundle holds
+their names and a few strings, not their behaviour, and Claude Code's
+documentation does not describe them. sxh builds each one from the most
+plausible reading of that evidence. Each entry says what was guessed and
+what the guess rests on, so it can be corrected when evidence appears.
+Nothing here sends anything to Anthropic.
+
+- **`CLAUDE_CODE_MANAGED_SETTINGS_PATH`** names the managed policy
+  folder (`managed-settings.json`, `managed-settings.d`,
+  `managed-mcp.json`, `.claude/skills`, `.claude/agents`) in place of the
+  machine's; a value ending in `.json` names the file itself. Rests on
+  the 2.1.339 string "this machine's policy folder (or the one
+  CLAUDE_CODE_MANAGED_SETTINGS_PATH names) is not read" (bundle offset
+  38577137) and the variable's name. Trust model (sxh's own): read only
+  from the process environment of sxh-daemon and of the sxh command;
+  settings files' `env` and clients' launch environments cannot set it
+  ([daemon-settings.md](daemon-settings.md)).
+- **`policyHelper` / `policyHelpers`**: sxh-daemon runs the helper the
+  managed settings name when it starts (and every `refreshIntervalMs`).
+  The configuration follows Claude Code's schema and validation texts:
+  per-OS entries (`macos`, `linux`, `windows`, `wsl` then `linux`) with
+  a `path` or an inline `script` for `sh`, `timeoutMs`, `retries` (at
+  most 5, backoff from 250 ms doubling to 4 s), `onFailure` (`refuse` by
+  default: the daemon does not start; `continue`), `outputBehavior`
+  (`replace` by default, or `merge`), a static `defaultSettings` per
+  entry and a map-wide `default` payload; the singular `policyHelper`
+  (path only, always replace and refuse, run once). Guessed, because the
+  bundle does not show it: the exchange. The helper gets no arguments
+  and no input (a script is its own stdin), runs in `/` with the daemon's
+  environment less the loader and shell-startup variables and
+  `PATH=/usr/bin:/bin:/usr/sbin:/sbin`, and prints one JSON object whose
+  `managedSettings` object is the settings (at most 1 MiB); the default
+  `timeoutMs` is 30 s. Rests on the 2.1.339 strings "a static payload
+  is the managedSettings SUBTREE, not the helper's stdout envelope;
+  paste the object your helper emits UNDER \"managedSettings\"" (offset
+  111024792), "invalid envelope: stdout is not a JSON object",
+  "policyHelper stdout: subprocess stdout exceeded" (38212700), the fixed
+  `PATH` and the stripped-variable pattern beside the helper's
+  PowerShell wrapper (35398389), and the `policyHelpers`, `onFailure`,
+  `retries` and `outputBehavior` descriptions (112031790, 112035071).
+  Remote managed settings, MDM and the managed-settings approval dialog
+  are not part of sxh, so only the managed files are read; the Windows
+  `pwsh` interpreter is not supported.
+- **`CLAUDE_CODE_EXTRA_METADATA`**: a JSON object that becomes the
+  `metadata` of every request of an anthropic provider (merged over a
+  `metadata` the body has; sxh writes none of its own). Rests on the
+  error "CLAUDE_CODE_EXTRA_METADATA env var must be a JSON object, but
+  was given" (2.1.339 offset 37232793) and the API's `metadata` field.
+- **Stream watchdogs**: `CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS` bounds the
+  wait for response headers when it is shorter than `API_TIMEOUT_MS`
+  (the attempt fails as a timeout and is retried like any timeout);
+  `CLAUDE_SLOW_FIRST_BYTE_MS` logs `Waiting for API response` after that
+  long without headers; `CLAUDE_ENABLE_BYTE_WATCHDOG` (on unless 0 or
+  false) is sxh's existing byte idle timeout; `CLAUDE_ENABLE_STREAM_WATCHDOG`
+  (off unless 1 or true) also requires an event other than a ping within
+  the idle timeout. Rests on the texts "raise API_TIMEOUT_MS or
+  CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS to wait longer" (39971959), "A
+  proxy or gateway that buffers streaming responses can cause this · set
+  CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS to change the first wait"
+  (41318941), the SDK note on the first-byte window (43165410) and the
+  names. Claude Code gives the first-byte retry a cap of its own
+  ("normally one retry"); sxh's usual retry policy applies.
+- **`CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS`**: while an event's hooks
+  run, `hook.progress` is sent again every interval with `heartbeat:
+  true` and `elapsed_ms` (feature `hook_heartbeat`); unset, none. Rests
+  on the name and the bundle's `heartbeat_hook_progress` (35689011).
+- **`ANTHROPIC_DEFAULT_<FAMILY>_MODEL_SUPPORTED_CAPABILITIES`** (and
+  `ANTHROPIC_CUSTOM_MODEL_OPTION_SUPPORTED_CAPABILITIES`): for the model
+  the matching variable pins on an anthropic provider, a comma-separated
+  list (`effort`, `xhigh_effort`, `max_effort`, `thinking`,
+  `adaptive_thinking`, `interleaved_thinking`) replaces sxh's guess of
+  whether it takes effort and how it thinks; a model configured in the
+  provider's `models` keeps its configuration. Rests on the names and
+  the capability names of Claude Code's model configuration documents.
+- **The proxy auth helper pair**: with `CLAUDE_CODE_ENABLE_PROXY_AUTH_HELPER`,
+  the `proxyAuthHelper` command of the user, flag or managed settings
+  runs with `sh -c` (30 s at most); its trimmed output (one line, at most
+  16 KiB) is the `Proxy-Authorization` of every CONNECT to the proxy and
+  of every plain-HTTP request through it, kept
+  `CLAUDE_CODE_PROXY_AUTH_HELPER_TTL_MS` (default 5 minutes, as
+  apiKeyHelper's). A proxy written `host:port` gets no credential. Rests
+  on the setting's description ("Shell command that outputs a
+  Proxy-Authorization header value"), the failure texts
+  ("proxyAuthHelper could not be run", "proxyAuthHelper did not finish
+  within", "proxyAuthHelper was not run: HTTPS_PROXY ... was set as
+  host:port", 36428398, 38160159, 38869847) and the validation texts of
+  the value (40174939).
+- **`CLAUDE_CODE_AUTO_MODE_MODEL`** pins the auto mode classifier's model
+  (an alias, an id or provider/model) over `auto_mode.model`. Rests on
+  "Auto mode classifier: ignoring CLAUDE_CODE_AUTO_MODE_MODEL=" (37441176);
+  sxh has no server-configured classifier model to prefer.
+- **MCP revision 2026-07-28, MCP-served skills, WaitForMcpServers and the connection switches** (internal/mcp/modern.go, internal/mcp/skills.go, internal/extensions/module/mcp_modern.go). Guessed: the order of the probe verdicts, the probe timeouts (stdio min(3000, MCP_TIMEOUT/3), HTTP min(5000, MCP_TIMEOUT/3)), the envelope keys, the `input_required` round, the skills-listing rules and limits, the SKILL.md checks and failure texts, WaitForMcpServers' prompt, schema, 5 s / 50 ms wait and result lines, and the defaults MCP_CONNECT_TIMEOUT_MS 5000, MCP_SERVER_CONNECTION_BATCH_SIZE 3, MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE 20, nonblocking unless MCP_CONNECTION_NONBLOCKING is false. These rest on the 2.1.337 bundle's readable code (SDK schemas near byte 199716843 and 199770165; negotiation verdicts near 200003490 and 200011852; MCP_PROTOCOL_NEGOTIATION near 200495649; skills listing near 200089864 and loading near 181509532; skill-entry validator near 141002455; WaitForMcpServers source near 146808775 and prompt near 140862880) and the 2.1.339 strings ("server/discover" at 64072936 and 67662067, "2026-07-28" at 66398668 and 67689425, the MCP env-var list at 63987465, "WaitForMcpServers" at 66285068 and 70119471). How MCP_CONNECT_TIMEOUT_MS and nonblocking connections fit into a turn is a guess from where Claude Code reads them (wait for a pending server when its tool is used, headless wait at start). Differences: sxh probes a stdio server on the connection itself (Claude Code uses a disposable sibling process) and restarts it after a legacy verdict; legacy verdicts are kept in memory for the daemon's lifetime; an MCP skill whose name is already taken is dropped (Claude Code may qualify it); MCP skills never run shell expansions and their allowed-tools, model and hooks are ignored; WaitForMcpServers has no "Cached" or "Not configured" lines (sxh has no cached-on-first-call or URL-less servers).
+- **Plugin dependencies.** `plugin.json` `dependencies` (a name, `name@marketplace` or `{name, version, marketplace}`, node-semver ranges) are installed and enabled with the plugin, at the same scope; `disable` refuses a plugin an enabled plugin needs; `prune` and `uninstall --prune` remove auto-installed plugins nothing needs; a plugin whose dependency is missing, off or out of range does not load. Rests on the docs pages plugins/dependencies.md, plugins/install.md ("Plugins with dependencies") and plugins/troubleshooting.md ("Dependency errors"); the bundle's error types `dependency-unsatisfied` / `dependency-version-unsatisfied` (2.1.339 offsets 64159233, 208171665, 213251005); the fragments " is still required by " (71437772), " has conflicting version requirements (no version satisfies all of: ", " has an invalid version requirement among: ", " has no git tag satisfying ", " still unresolved: " and "Add the dependency's marketplace, then re-run install." (around 69250875), " It is now marked as manually installed." (71425388) and the uninstall `--prune` / `-y` help (66980394, 66973818). Guessed: the `autoInstalled` field of `installed_plugins.json`; the wording of the install success line, the enable and disable refusals and the prune lines; uninstall does not refuse a plugin others need; the status name `unsatisfied`.
+- **`sxh plugin eval` and `eval init`.** Rests on the docs page plugin-evals.md and the bundle: the command description (212926391), the flag help texts (66974412 to 66980394, "Override LLM-grader model (default: haiku)"), the trust text (66974492), the init interview error (66933750), "Re-run with --keep-temp…" and the summary fragments " case(s) · mean Δ " and " · ⚠ partial (" (212736086). Guessed: how a run is isolated (an `sxh -p` child with `--setting-sources ""`, `dontAsk`, `--tools`, an empty temporary folder, an environment allowlist, `EVAL_*` through `--settings env`); the judge prompt and PASS/FAIL parsing; the agent-mock prompt and `abort_when` as an "ABORT" reply; `history_file` prepended to the prompt; the mock server's tools/list schema; the HTML report layout; the single-arm summary line; result fields beyond the documented ones; the trust record `plugins/eval-trusted.json`. The authoring interview is an interactive sxh session with sxh's own prompt, and `--publish-report` answers "--publish-report isn't available: sxh does not publish eval reports." (nothing is sent to Anthropic).
+- **`CLAUDE_CODE_PLUGIN_CACHE_DIR`** moves the user's plugins folder. Rests on the variable table (33333192), "left in place, because it is in the plugins folder that CLAUDE_CODE_PLUGIN_CACHE_DIR names" (around 41371014) and "(the plugins cache — CLAUDE_CODE_PLUGIN_CACHE_DIR — or the temporary directory — TMPDIR …)" (110971810). Guessed: it replaces the whole plugins folder, not only `cache/`; `~` is expanded; a relative path is resolved from the working folder.
+- **The "Request too large" text (413)** is Claude Code 2.1.337's:
+  "Request too large (max 32MB). Accumulated images and attachments in
+  the conversation pushed the request over the limit. Run /compact, or
+  double press esc to go back and remove attachments." 2.1.339 changes
+  the ending to "Run /compact, or go back and remove attachments · …",
+  whose rest could not be recovered from the binary (owner decision
+  2026-12-09: keep 2.1.337's text). Rests on BOe/Xfn in the 2.1.337
+  bundle.
+- **Pull request worktrees** (`--worktree "#N"`): the fetch of the pull
+  request runs with the user's git environment (git config, credential
+  helper, SSH agent) taken from the daemon's own environment, the only
+  git command of the daemon that does; Claude Code runs it in the user's
+  shell. Not a guess about Claude Code's behaviour, but about where the
+  user's environment comes from: a daemon started from another terminal
+  has that terminal's SSH agent.
+

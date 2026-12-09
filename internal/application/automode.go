@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
@@ -474,7 +475,7 @@ func (m *AutoModeModule) completeFor(ctx context.Context, sess *session.Session,
 		return "", "", err
 	}
 	ms := own
-	c := m.s.cfg.AutoMode
+	c := m.s.autoModeModel(ctx)
 	dedicated := c.Provider != "" || c.Model != ""
 	if c.Provider != "" {
 		prov, err := m.s.provReg.Get(c.Provider)
@@ -484,7 +485,7 @@ func (m *AutoModeModule) completeFor(ctx context.Context, sess *session.Session,
 		ms.Provider, ms.ProviderName, ms.Model = prov, c.Provider, m.s.providerModel(c.Provider)
 	}
 	if c.Model != "" {
-		ms.Model = c.Model
+		ms.Model = m.s.canonicalModel(ctx, ms.ProviderName, c.Model)
 	}
 	ctx = m.s.WithSessionEnv(ctx, sess) // the project's settings env (NET-23)
 	call := func(ms agent.ModelSettings, dedicated bool) (string, error) {
@@ -853,8 +854,9 @@ func (s *Services) AutoModeCritique(ctx context.Context, model string) (AutoMode
 		}
 		fmt.Fprintf(&b, "%s: %s\n", name, strings.Join(names, "; "))
 	}
+	am := s.autoModeModel(ctx)
 	provName := s.provReg.DefaultName()
-	if p := s.cfg.AutoMode.Provider; p != "" {
+	if p := am.Provider; p != "" {
 		provName = p
 	}
 	prov, err := s.provReg.Get(provName)
@@ -863,11 +865,27 @@ func (s *Services) AutoModeCritique(ctx context.Context, model string) (AutoMode
 	}
 	res.Model = model
 	if res.Model == "" {
-		res.Model = cmp.Or(s.cfg.AutoMode.Model, s.providerModel(provName))
+		res.Model = cmp.Or(s.canonicalModel(ctx, provName, am.Model), s.providerModel(provName))
 	}
 	res.Text, err = completeText(ctx, prov, providers.Request{
 		Model: res.Model, System: autoModeCritiqueSystem, MaxTokens: 4096,
 		Messages: []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: b.String()}}}},
 	})
 	return res, err
+}
+
+// autoModeModel is the configured classifier model: auto_mode.provider
+// and auto_mode.model, the model pinned by CLAUDE_CODE_AUTO_MODE_MODEL
+// (config.applyEnv) winning over the settings. A model written
+// provider/model names its provider when no provider is configured.
+func (s *Services) autoModeModel(ctx context.Context) config.AutoMode {
+	c := s.cfg.AutoMode
+	if c.Provider == "" {
+		if p, m, ok := strings.Cut(c.Model, "/"); ok && p != "" && m != "" {
+			if _, err := s.provReg.Get(p); err == nil {
+				c.Provider, c.Model = p, m
+			}
+		}
+	}
+	return c
 }

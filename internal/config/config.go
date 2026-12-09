@@ -315,6 +315,9 @@ func applyEnv(c *Config) {
 	envStr("SXH_DATA_DIR", &c.DataDir)
 	envStr("SXH_SUBAGENT_EFFORT", &c.Agents.SubagentEffort)
 	envStr("SXH_SUBAGENT_MODEL", &c.Agents.SubagentModel)
+	// CLAUDE_CODE_AUTO_MODE_MODEL pins the auto mode classifier's model
+	// (an alias, a model id, or provider/model).
+	envStr("SXH_AUTO_MODE_MODEL", &c.AutoMode.Model)
 	envBool("SXH_SUBAGENT_MODEL_FORCE", &c.Agents.SubagentModelForce)
 	envBool("SXH_SUBAGENT_NO_SMALL_MODELS", &c.Agents.SubagentNoSmallModels)
 	envBool("SXH_DISABLE_BACKGROUND_TASKS", &c.Agents.DisableBackgroundTasks)

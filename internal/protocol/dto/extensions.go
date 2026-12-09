@@ -328,6 +328,11 @@ type MCPServerInfo struct {
 	// NextRetryAt is when a failed server is retried automatically
 	// (RFC 3339; absent when no retry is scheduled).
 	NextRetryAt string `json:"next_retry_at,omitempty"`
+	// LogPath is the server's JSONL log: connection events and the
+	// stderr lines of a stdio server, under ~/.sxh/cache/<workspace
+	// slug>/mcp-logs-<server>/ (feature mcp_log; absent before the
+	// first connection).
+	LogPath string `json:"log_path,omitempty"`
 	// Auth is the OAuth state of a remote server: "none" (no grant
 	// stored), "needs_auth" (the server refused sxh: status is
 	// needs_auth), "signing_in" (mcp.authenticate is waiting for the
@@ -445,6 +450,38 @@ type PluginInfo struct {
 	Hosts           []PluginHost      `json:"hosts"`
 	UndeclaredHosts []string          `json:"undeclared_hosts"`
 	Problems        []string          `json:"problems"`
+	// UsageCount, LastUsedAt (unix ms) and LastUsedNumStartups are the
+	// plugin's entry of pluginUsage in the global state file, as Claude
+	// Code keeps it: seeded when the plugin is enabled (and for an
+	// enabled plugin without one), counted when its skills, commands,
+	// agents, hooks or MCP tools run (feature plugin_usage).
+	UsageCount          int   `json:"usage_count,omitempty"`
+	LastUsedAt          int64 `json:"last_used_at,omitempty"`
+	LastUsedNumStartups int   `json:"last_used_num_startups,omitempty"`
+	// Dependencies are the plugins this one declares it needs
+	// (plugin.json "dependencies"); DependencyErrors say which are
+	// missing, off or at a version outside the range (status
+	// "unsatisfied": the plugin does not load).
+	Dependencies     []PluginDependency      `json:"dependencies,omitempty"`
+	DependencyErrors []PluginDependencyError `json:"dependency_errors,omitempty"`
+}
+
+// PluginDependency is one declared dependency of a plugin.
+type PluginDependency struct {
+	// ID is the plugin id the dependency resolves to.
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Version     string `json:"version,omitempty"`
+	Marketplace string `json:"marketplace,omitempty"`
+}
+
+// PluginDependencyError is an unmet dependency: Type is
+// "dependency-unsatisfied" (not installed, or off) or
+// "dependency-version-unsatisfied".
+type PluginDependencyError struct {
+	Type       string `json:"type"`
+	Dependency string `json:"dependency"`
+	Message    string `json:"message"`
 }
 
 // PluginMarketplace is one marketplace of plugin.marketplace.list.
@@ -505,6 +542,11 @@ type PluginInstallResult struct {
 	OldVersion string `json:"old_version,omitempty"`
 	Dir        string `json:"dir,omitempty"`
 	Message    string `json:"message"`
+	// Dependencies are the plugin's dependencies installed or turned on
+	// with it; Unresolved those left out while non-essential traffic is
+	// off (plugin_dependencies).
+	Dependencies []string `json:"dependencies,omitempty"`
+	Unresolved   []string `json:"unresolved,omitempty"`
 }
 
 // PluginListResult is the result of plugin.list.
@@ -518,6 +560,10 @@ type PluginListResult struct {
 	// Marketplaces are the configured marketplaces with the plugins
 	// they list (the /plugin Discover and Marketplaces tabs).
 	Marketplaces []PluginMarketplace `json:"marketplaces,omitempty"`
+	// NumStartups is the terminal client's start count (numStartups of
+	// the global state file), against which LastUsedNumStartups is
+	// measured (feature plugin_usage).
+	NumStartups int `json:"num_startups,omitempty"`
 }
 
 // PluginPolicy is the managed plugin policy (EXT-14): an administrator's

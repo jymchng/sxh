@@ -28,13 +28,19 @@ const (
 	// EnvUserFile replaces the user scope file (an absolute path).
 	EnvUserFile = "SXH_SETTINGS_USER_FILE"
 	// EnvManagedFile replaces the managed scope file. It is honoured
-	// only under "go test": in a real daemon the managed policy path is
-	// fixed, so the policy cannot be redirected through the environment.
+	// only under "go test". Outside tests the managed policy folder is
+	// the machine's, or the one CLAUDE_CODE_MANAGED_SETTINGS_PATH names
+	// in the process environment (config.EnvManagedSettingsPath, whose
+	// comment gives the trust model).
 	EnvManagedFile = "SXH_SETTINGS_MANAGED_FILE"
 )
 
-// ManagedPath is the managed policy file of this operating system.
+// ManagedPath is the managed policy file of this operating system, or
+// the one CLAUDE_CODE_MANAGED_SETTINGS_PATH names.
 func ManagedPath() string {
+	if f, _, ok := config.ManagedSettingsOverride(); ok {
+		return f
+	}
 	if runtime.GOOS == "darwin" {
 		return "/Library/Application Support/sxh/managed-settings.json"
 	}
@@ -63,6 +69,8 @@ func ResolvePaths() Paths {
 	if testing.Testing() {
 		if f := os.Getenv(EnvManagedFile); f != "" && filepath.IsAbs(f) {
 			p.Managed = f
+		} else if f, _, ok := config.ManagedSettingsOverride(); ok {
+			p.Managed = f
 		}
 	} else {
 		p.Managed = ManagedPath()
@@ -88,8 +96,13 @@ func LocalPath(workspace string) string {
 }
 
 // ClaudeManagedPath is Claude Code's managed settings file of this
-// operating system.
+// operating system. It is "" when CLAUDE_CODE_MANAGED_SETTINGS_PATH
+// names the policy folder: that folder replaces the machine's, Claude
+// Code's included.
 func ClaudeManagedPath() string {
+	if _, _, ok := config.ManagedSettingsOverride(); ok {
+		return ""
+	}
 	if runtime.GOOS == "darwin" {
 		return "/Library/Application Support/ClaudeCode/managed-settings.json"
 	}
@@ -143,7 +156,7 @@ func EnvSources() []netx.SettingsEnvSource {
 		}
 	}
 	out = append(out, netx.SettingsEnvSource{Path: p.User, Label: "user"})
-	if !testing.Testing() {
+	if !testing.Testing() && ClaudeManagedPath() != "" {
 		out = append(out, netx.SettingsEnvSource{Path: ClaudeManagedPath(), Label: "claude-managed"})
 	}
 	out = append(out, netx.SettingsEnvSource{Path: p.Managed, Label: "managed"})

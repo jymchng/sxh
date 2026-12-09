@@ -104,11 +104,18 @@ type Manifest struct {
 	Experimental struct {
 		Themes   PathList        `json:"themes,omitempty"`
 		Monitors json.RawMessage `json:"monitors,omitempty"`
+		// Evals is the directory of eval cases of `sxh plugin eval`,
+		// relative to the plugin root (default evals/); with a list,
+		// its first entry.
+		Evals PathList `json:"evals,omitempty"`
 	} `json:"experimental,omitempty"`
 
 	// Hosts declares the network hosts the plugin contacts ("*.x.com"
 	// wildcards allowed). Validate flags every other host it finds.
 	Hosts []string `json:"hosts,omitempty"`
+
+	// Dependencies are the plugins this one needs (deps.go).
+	Dependencies []Dependency `json:"dependencies,omitempty"`
 
 	// Informational fields (accepted, not interpreted).
 	Author     json.RawMessage `json:"author,omitempty"`

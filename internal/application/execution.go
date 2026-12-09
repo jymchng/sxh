@@ -13,6 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/netx"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
@@ -307,6 +308,7 @@ func (s *Services) newLoop(sess *session.Session, turnID string, initial agent.M
 func (s *Services) reportTurnEnd(jobCtx context.Context, sessID, turnID, final string, runErr error) {
 	status := turn.Completed
 	errMsg, code, retryable := "", "", false
+	var apiErr *providers.APIErrorMessage
 	result := final
 	switch {
 	case runErr == nil:
@@ -322,9 +324,12 @@ func (s *Services) reportTurnEnd(jobCtx context.Context, sessID, turnID, final s
 	default:
 		status, errMsg = turn.Failed, runErr.Error()
 		code, retryable = ClassifyTurnError(runErr)
+		if m, ok := providers.DescribeAPIErrorFor(runErr, s.modelDisplay); ok {
+			apiErr = &m
+		}
 		result = ""
 	}
-	req := message.NewRequest(msgFinishTurn{TurnID: turnID, Status: status, Result: result, Err: errMsg, Code: code, Retryable: retryable})
+	req := message.NewRequest(msgFinishTurn{TurnID: turnID, Status: status, Result: result, Err: errMsg, Code: code, Retryable: retryable, APIError: apiErr})
 	tctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = s.engine.Tell(tctx, sessionActorID(sessID), req)

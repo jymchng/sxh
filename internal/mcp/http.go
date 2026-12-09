@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -143,10 +144,16 @@ func (t *httpTransport) send(ctx context.Context, msg []byte) error {
 			t.fail(err)
 			return err
 		}
-		return fmt.Errorf("HTTP 404 from %s", t.url)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return &httpStatusError{Status: 404, Body: string(body), text: fmt.Sprintf("HTTP 404 from %s", t.url)}
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
-		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("HTTP %d from server: %s", resp.StatusCode, strings.TrimSpace(string(snippet)))
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		snippet := body
+		if len(snippet) > 512 {
+			snippet = snippet[:512]
+		}
+		return &httpStatusError{Status: resp.StatusCode, Body: string(body),
+			text: fmt.Sprintf("HTTP %d from server: %s", resp.StatusCode, strings.TrimSpace(string(snippet)))}
 	}
 	mt, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	if mt == "text/event-stream" {
@@ -219,7 +226,9 @@ func readSSEEvents(r io.Reader, handle func(event string, data []byte)) error {
 func (t *httpTransport) setProtocolVersion(v string) {
 	t.mu.Lock()
 	t.version = v
-	start := !t.listening
+	// Revision 2026-07-28 has no GET stream: notifications come on the
+	// subscriptions/listen request.
+	start := !t.listening && !isModernVersion(v)
 	t.listening = true
 	t.mu.Unlock()
 	if start {
@@ -305,4 +314,34 @@ func doWithin(client *http.Client, req *http.Request, cancel context.CancelFunc)
 		return nil, fmt.Errorf("request timed out after %s", RequestTimeout)
 	}
 	return resp, err
+}
+
+// httpStatusError is a POST answered with an error status. Its text is
+// what sxh always reported; the version probe reads a JSON-RPC error
+// from the body.
+type httpStatusError struct {
+	Status int
+	Body   string
+	text   string
+}
+
+func (e *httpStatusError) Error() string { return e.text }
+
+// rpcError is the JSON-RPC error of the body (an SSE "data:" line or a
+// JSON document), or nil.
+func (e *httpStatusError) rpcError() *RPCError {
+	body := e.Body
+	for _, line := range strings.Split(body, "\n") {
+		if d, ok := strings.CutPrefix(strings.TrimRight(line, "\r"), "data:"); ok {
+			body = d
+			break
+		}
+	}
+	var msg struct {
+		Error *RPCError `json:"error"`
+	}
+	if json.Unmarshal([]byte(strings.TrimSpace(body)), &msg) != nil || msg.Error == nil {
+		return nil
+	}
+	return msg.Error
 }

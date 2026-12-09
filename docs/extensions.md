@@ -41,18 +41,27 @@ On top of workspace trust:
 - every **project MCP server** needs its own approval (`mcp.approve`) before
   it is started; the approval names the server and is stored in the
   project's local settings (`enabledMcpjsonServers`), as in Claude Code;
-- every **plugin** (user or project) is inert until it is enabled
-  (`plugin.enable`); enabling is bound to a digest of the plugin's files, so a
-  plugin that changed on disk is switched off until it is enabled again.
+- every **plugin** is inert until it is enabled. A folder plugin (in
+  `~/.sxh/plugins/` or `.sxh/plugins/`) is enabled with `plugin.enable`,
+  bound to a digest of its files, so a plugin that changed on disk is
+  switched off until it is enabled again. A plugin installed from a
+  marketplace is switched by the `enabledPlugins` setting (managed, local,
+  project and user files; `sxh plugin enable|disable`). A plugin in a
+  skills folder (`<skills dir>/<name>/.claude-plugin/plugin.json`, loaded
+  as `<name>@skills-dir`) is on unless disabled.
 
-A session started with extensions off (session config `extensions: off`, the
-client flag `--bare`) loads **no** extension of either scope: no custom
-commands, skills, hooks, MCP servers or plugins. `extensions.disabled: true`
-in the daemon configuration does the same for every session.
+A session started with `--bare` loads no installed plugin and no hook,
+and keeps skills and commands out of the lists (they still run as
+`/name`); only the MCP servers of `--mcp-config` connect. `--safe-mode`
+loads none of the user's or the project's customizations.
+`daemon.extensions.disabled: true` turns extensions off for every
+session.
 
-When both scopes define the same name, the first of this order wins and the
-others are reported as shadowed: `.sxh/` (project), `.claude/` (project),
-user directory, plugins.
+When two skills or commands have the same name, the first of this order
+wins and the others are reported as shadowed: the managed skills folder,
+the user's (`~/.sxh/`), then the project's (`.sxh/` and `.claude/`, from
+the workspace up to the root of its repository). Plugin components are
+namespaced (`<plugin>:<name>`), so they never collide.
 
 ## Custom commands
 
@@ -73,7 +82,7 @@ that runs are always the same string.
 ---
 description: Review a pull request
 argument-hint: [pr-number] [focus]
-allowed-tools: Read, search_text, Bash
+allowed-tools: Read, Grep, Bash
 model: big-model
 ---
 Review pull request $0 with a focus on $1.
@@ -103,9 +112,11 @@ Substitutions in the body:
 **Shell expansion:** `` !`command` `` (at the start of a line or after a
 space) and fenced blocks that open with `` ```! `` are replaced by the
 command's output when you run the command or skill. Each command runs as a
-shell tool call of your session, under its permission rules: if the rules do
-not already allow it you get the usual approval prompt, and if you deny it
-(or the command fails) the command or skill is not sent. Nothing runs
+shell tool call of your session, under its permission rules plus the
+skill's `allowed-tools`, and never prompts: a command the rules do not
+allow fails ("Shell command permission check failed for pattern …"), and
+a failing command stops the command or skill from being sent.
+`PreSkillShellCommand` hooks can block an expansion. Nothing runs
 without passing those rules, and text you type as an argument is never
 treated as an expansion. Clients that do not ask for it
 (`commands.render` without `run_shell`) get the text as written and
@@ -130,8 +141,19 @@ description: Extract text and tables from PDF files. Use when the user gives a .
 Run `python scripts/extract.py <file>` from this skill's directory …
 ```
 
-Locations: `.sxh/skills/*/SKILL.md`, `.claude/skills/*/SKILL.md` (project),
-`~/.sxh/skills/*/SKILL.md` (user), and plugin skills.
+Locations:
+
+- `~/.sxh/skills/*/SKILL.md` (user);
+- `.sxh/skills/*/SKILL.md` and `.claude/skills/*/SKILL.md` (project), in
+  the workspace and every folder above it up to the repository root, and
+  in nested folders once a file below them is read or edited;
+- the skills folders of `--add-dir` directories;
+- the managed folder `<managed settings dir>/.claude/skills` (Claude
+  Code's policy skills);
+- plugin skills, and `<skills dir>/<name>/.claude-plugin/plugin.json`,
+  loaded as the plugin `<name>@skills-dir`.
+
+The name `anthropic-skills` is reserved.
 
 | Key | Meaning |
 |---|---|
@@ -145,6 +167,16 @@ Locations: `.sxh/skills/*/SKILL.md`, `.claude/skills/*/SKILL.md` (project),
 | `paths` | Glob list (`src/**/*.ts`, `*.md`). The model is offered the skill only after it read or changed a matching file in this session; `/name` always works. |
 | `disable-model-invocation: true` | Hide the skill from the model; only `/name` runs it. |
 | `user-invocable: false` | Do not list the skill as a slash command. |
+| `arguments` | Named arguments (`$name` in the body, in order of the typed words). |
+| `disallowed-tools` | Tools the model may not use while the skill is in use. |
+| `shell` | The shell of `` !`cmd` `` expansions. |
+| `hooks` | Hooks that apply while the skill is in use. |
+| `background` | Run a `context: fork` skill as a background agent. |
+
+In the body, `\$` keeps a literal `$`, and `${CLAUDE_SKILL_DIR}`,
+`${CLAUDE_SESSION_ID}`, `${CLAUDE_PROJECT_DIR}` and the other
+`${CLAUDE_*}` variables are replaced. Permission rules name skills as
+`Skill(name)`.
 
 Settings that change the skills (Claude Code 2.1.337 keys, from any
 settings file the session reads):
@@ -211,7 +243,7 @@ the session reads: user, project, local, `--settings`, managed):
 | Setting | Hooks that run |
 |---|---|
 | `"disableAllHooks": true` in the managed settings | none |
-| `"allowManagedHooksOnly": true` (managed settings only) | the hooks of the managed settings; user, project and local hooks, the daemon configuration's hooks and the hooks of plugins are ignored (sxh's plugins are all enabled by the user, never by managed settings) |
+| `"allowManagedHooksOnly": true` (managed settings only) | the hooks of the managed settings; user, project and local hooks, the daemon configuration's hooks and the hooks of plugins are ignored |
 | `"disableAllHooks": true` in any other file (`sxh --bare` sets it) | the hooks of the managed settings only |
 
 `hooks.list` lists the hooks that run in the session. `disableAllHooks`
@@ -238,6 +270,17 @@ key from `settings.get`.
 | `PermissionRequest` | When a permission prompt is raised | tool name | denies the request; `{"hookSpecificOutput": {"decision": {"behavior": "allow"}}}` approves it |
 | `TaskCreated` | After `TaskCreate` wrote a task (`task_id`, `task_subject`, `task_description`) | — | undoes the creation; the model gets `TaskCreated hook feedback:` and the reason |
 | `TaskCompleted` | Before `TaskUpdate` marks a task completed | — | the task stays open; the model gets `TaskCompleted hook feedback:` and the reason |
+
+These are the common events. sxh runs every hook event of Claude Code
+2.1.339, also `SessionEnd`, `SubagentStart`, `SubagentStop`,
+`PostCompact`, `InstructionsLoaded`, `ConfigChange`, `Setup`,
+`PostToolUseFailure`, `PostToolBatch`, `UserPromptExpansion`,
+`StopFailure`, `Interrupt`, `PreModelSwitch`, `PostModelSwitch`,
+`PermissionDenied`, `TeammateIdle`, `Elicitation`, `ElicitationResult`,
+`WorktreeCreate`, `WorktreeRemove`, `CwdChanged`, `FileChanged`,
+`DirectoryAdded`, `MessageDisplay` and `PreSkillShellCommand`: their
+input and what a block does are in
+[protocol/extensions.md, Hooks](protocol/extensions.md#hooks).
 
 ### Input and output
 
@@ -553,8 +596,9 @@ resources with `ListMcpResourcesTool` and `ReadMcpResourceTool`
 answers that directory listing is not enabled).
 
 Not supported: sampling (the request is answered with "method not
-supported"), answering permission prompts from a channel, OAuth client secrets, and the WebSocket
-transport.
+supported") and answering permission prompts from a channel. The `ws`
+transport and OAuth client secrets (`sxh mcp add --client-secret`) are
+supported.
 
 ## Plugins
 
@@ -594,7 +638,10 @@ A plugin is a directory with a `plugin.json` manifest:
 
 Locations: `~/.sxh/plugins/<name>/` (user) and
 `<workspace>/.sxh/plugins/<name>/` (project, trusted workspaces only). A
-manifest at `.claude-plugin/plugin.json` is accepted.
+manifest at `.claude-plugin/plugin.json` is accepted. Marketplace
+installs live in `~/.sxh/plugins/cache/<marketplace>/<plugin>/<version>/`,
+recorded in `~/.sxh/plugins/installed_plugins.json`; the added
+marketplaces are in `~/.sxh/plugins/known_marketplaces.json`.
 
 `${SXH_PLUGIN_ROOT}` (or `${CLAUDE_PLUGIN_ROOT}`) in hook commands, monitor
 commands and MCP server definitions is replaced by the plugin directory. Paths that leave the
@@ -652,7 +699,7 @@ errors and warnings, and `✔ Validation passed` (exit 0, also "with
 warnings") or `✘ Validation failed` (exit 1). `--json` prints the
 `plugin.validate` report.
 
-- Enabling records the digest of the plugin's files. If any file changes,
+- Enabling a folder plugin records the digest of its files. If any file changes,
   the plugin stops loading (`status: "changed"`) until it is enabled again.
 - A plugin never changes permission rules; its tools go through the same
   permission policy as every other tool.
@@ -670,9 +717,88 @@ Anthropic; Claude Code's built-in plugins and its official directory are
 not offered. Plugins can run code on your computer: install only from
 sources you trust.
 
+`sxh plugin` manages them from the shell: `install`, `uninstall`,
+`enable`, `disable`, `update`, `list`, `details`, `prune`, `validate`,
+`init` (scaffold a plugin in `~/.sxh/skills/<name>/`), `tag`, `eval`, and
+`marketplace add|list|remove|update`. Each takes `--help`.
+
+The user's plugins folder (`installed_plugins.json`,
+`known_marketplaces.json`, `cache/`, `marketplaces/`, `data/`) is
+`~/.sxh/plugins`, or the folder `CLAUDE_CODE_PLUGIN_CACHE_DIR`
+(`SXH_PLUGIN_CACHE_DIR`) names in the environment of the daemon and of
+`sxh plugin`.
+
+### Plugin dependencies
+
+A plugin lists the plugins it needs in `plugin.json`'s `dependencies`
+(a name, a `name@marketplace` id, or `{"name", "version", "marketplace"}`
+with a semver range such as `~2.1.0`). `sxh plugin install` installs and
+enables them at the same scope and lists them; `sxh plugin enable` turns
+on the installed ones that are off; `sxh plugin disable` refuses a plugin
+another enabled plugin needs and prints the commands that disable both;
+`sxh plugin uninstall` leaves them, and `sxh plugin prune` (or `uninstall
+--prune`) removes the auto-installed ones nothing needs any more. A plugin
+whose dependency is missing, off or outside its range does not load;
+`sxh plugin list` shows why. The details, the error texts and the
+cross-marketplace allowlist are in
+[protocol/extensions.md](protocol/extensions.md#plugin-dependencies).
+
+### Evaluating a plugin
+
+`sxh plugin eval [target]` runs a plugin's eval suite, as Claude Code's
+`claude plugin eval` does: each case's prompt goes to a fresh print-mode
+session (`sxh -p`) that loads only the plugin, in an empty working
+folder, with no settings, instructions, MCP servers or plugins of yours
+or of a project, no permission prompts (`dontAsk`) and only the
+read-only built-in tools (Read, Glob, Grep, Skill, Agent, TodoWrite and
+the task tools) unless the case or `--allow-tools` grants more; shell
+grants run in the sandbox. By default each case also runs without the
+plugin, and the table reports both scores and their difference:
+
+```
+CASE        WITH  W/OUT Δ      RUNS COST    NOTES
+first-case  1.00  0.33  +0.67  6    $0.41
+
+1 case(s) · mean Δ +0.67 · 74s · $0.41
+Report: /path/my-plugin/evals/results/2026-12-09T17-02-11-482Z/report.html
+```
+
+A suite lives in `evals/` (or `experimental.evals` in plugin.json, or
+`--eval-dir`): one folder per case with `prompt.md` (frontmatter `name`,
+`description`, `tags`, `plugins`, `runs` (default 3), `model`,
+`max_turns` (10), `timeout_seconds` (300), `allowed_tools`,
+`disallowed_tools`, `append_system_prompt`, `env` with `EVAL_*` keys;
+the body is the prompt), an optional `case.yaml` (`schema_version:
+"1.1"`, `name`, `context.scaffold_script`, `context.history_file`,
+`context.add_dirs`, `execution.*`, `graders`) and `graders/<name>.md`
+(frontmatter `type`, `weight`, `arm` and the options; the body is a
+regex grader's pattern or an llm grader's rubric). Grader types:
+`regex` (`pattern`, `flags`, `match`: contains, `not_contains`,
+`count:N`; `target`: `last_message`, `trace`, `files`, `{source: file,
+path}`, `mock_calls`), `tool_used` (`tool`, `input_match`, `min`,
+`max`), `tool_order` (`before`, `after`), `file_exists` (`path`,
+`exists`; files the run created), `llm` (`criteria`, `focus`; the judge
+model — `--judge-model`, default `haiku` — votes three times, two PASS
+votes pass) and `baseline` (`baseline_file`, a reference `.jsonl`
+transcript). MCP servers of the plugin are replaced by mocks from
+`evals/mocks/<server>/<tool>.md` (`--mocks record`, the default; a
+server without mocks does not start unless `--allow-real-servers`).
+
+The run writes `aggregate-result.json` (`schemaVersion: 1`, camelCase
+fields), `report.html` and each run's `trace.jsonl` under
+`<eval dir>/results/<timestamp>/` (or `--output-dir`); `--json [path]`
+prints or writes the same document. Exit codes: 0 passed, 1 a case
+below `--threshold` (default 1.0) or a failed load or run, 2 a partial
+run (`--max-cost-usd` reached), 130 interrupted, 143 terminated. The
+first run of a plugin folder asks whether you trust it (`--trust-plugin`
+for CI). `sxh plugin eval init` interviews you in an sxh session and
+writes the cases; `sxh plugin eval init --bare <name>` writes a blank
+case. The runs use your configured provider through sxh-daemon; the
+report is never published (`--publish-report` is not available).
+
 Which components are used today: commands (also offered to the model
 through the skill tool, unless `disable-model-invocation: true`), skills,
 hooks, MCP servers, agents (`<plugin>:<name>` for the task tool; a plugin
 agent cannot set its permission mode) and output styles
-(`<plugin>:<name>`). Themes are listed but not loaded; LSP servers and
-monitors are not supported.
+(`<plugin>:<name>`), themes (offered in `/theme`) and monitors (see
+above). LSP servers are not supported.

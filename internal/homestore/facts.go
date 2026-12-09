@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
@@ -63,6 +64,8 @@ type transcriptFacts struct {
 	// the last turn with a turn_duration row.
 	Rows  int    `json:"rows,omitempty"`
 	Timed string `json:"timed,omitempty"`
+	// Failed is the last turn with an API error row.
+	Failed string `json:"failed,omitempty"`
 	// LastTurn is the turn of the last conversation item written.
 	LastTurn string `json:"last_turn,omitempty"`
 	// Queued are the turns with an enqueue row and no dequeue yet.
@@ -250,6 +253,32 @@ func (w *factWriter) turnDuration(turnID string) {
 		Sxh: &RowOrigin{TurnID: turnID, ItemType: "turn_duration"}}, *tr.CompletedAt)
 }
 
+// apiErrorRow writes Claude Code's API error message of a turn a
+// provider failure ended: an assistant row (model "<synthetic>") whose
+// text is what the user read, with the request id, the HTTP status, the
+// error class and, where Claude Code keeps it, the raw error
+// (errorDetails).
+func (w *factWriter) apiErrorRow(turnID string) {
+	if w.sub || turnID == "" || turnID == w.st.facts.Failed || w.st.facts.Leaf == "" {
+		return
+	}
+	tr, err := w.m.app.TurnLookup(w.ctx, turnID)
+	if err != nil || tr.SessionID != w.sess.ID || tr.Status != turn.Failed || tr.CompletedAt == nil {
+		return
+	}
+	text := application.TurnErrorMessage(tr)
+	if text == "" {
+		return
+	}
+	w.st.facts.Failed = turnID
+	status, _ := strconv.Atoi(tr.Metadata[application.MetaErrorStatus])
+	w.chainRow(Row{Type: "assistant",
+		Message:           &Message{Role: "assistant", Model: "<synthetic>", Content: []map[string]any{{"type": "text", "text": text}}},
+		IsAPIErrorMessage: true, Error: tr.Metadata[application.MetaErrorClass], APIError: tr.Metadata[application.MetaErrorAPI],
+		ErrorDetails: tr.Metadata[application.MetaErrorDetails], RequestID: tr.Metadata[application.MetaErrorRequestID], APIErrorStatus: status,
+		Sxh: &RowOrigin{TurnID: turnID, ItemType: "api_error"}}, *tr.CompletedAt)
+}
+
 // leaf is the last row of the parent chain (nil for an empty file).
 func (w *factWriter) leaf() *string {
 	if w.st.facts.Leaf == "" {
@@ -266,6 +295,7 @@ func (w *factWriter) item(it *conversation.Item, prev *string) error {
 		// The first row of another turn: the turn before it ended (its
 		// row is written here when the next turn began at once, and
 		// when the file is written again from the start).
+		w.apiErrorRow(last)
 		w.turnDuration(last)
 	}
 	if it.TurnID != "" {

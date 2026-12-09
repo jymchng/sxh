@@ -57,6 +57,9 @@ var refusedEnv = map[string]bool{
 	"GIT_CONFIG_GLOBAL": true, "GIT_CONFIG_SYSTEM": true, "SSH_ASKPASS": true,
 	"EDITOR": true, "VISUAL": true, "PAGER": true, "GIT_PAGER": true, "GIT_EDITOR": true,
 	"GOFLAGS": true, "RUSTC_WRAPPER": true, "CC": true, "CXX": true, "MAKEFLAGS": true,
+	// Moves the managed policy: only the daemon's own environment may
+	// set it (config.EnvManagedSettingsPath).
+	"CLAUDE_CODE_MANAGED_SETTINGS_PATH": true,
 }
 
 var refusedEnvPrefixes = []string{"LD_", "DYLD_", "BASH_FUNC_", "SXH_", "GIT_CONFIG_"}

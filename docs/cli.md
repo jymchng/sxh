@@ -74,7 +74,7 @@ former `sxh config validate`).
 | `--fallback-model <model>` | models tried in order when the main one is busy (comma-separated, at most three, as Claude Code) |
 | `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` | stream-json output, with Claude Code's preconditions |
 | `--input-format`, `--output-format` | `text`, `json`, `stream-json`: Claude Code's messages (`system`/`init`, `assistant`, `user`, `result`, …), see [Print mode output](#print-mode-output) |
-| `--include-sxh-events` | sxh only. `-p --output-format stream-json`: also print sxh-daemon's own events (`{"type":"sxh_event",…}`) between Claude Code's messages |
+| `--include-sxh-events` | sxh only. `-p --output-format stream-json`: also print sxh-daemon's own events (`{"type":"event","event":<envelope>}` lines) between Claude Code's messages |
 | `--max-budget-usd <amount>`, `--max-turns <turns>` | `-p`: stop with `Error: Exceeded USD budget (X)` / `Error: Reached max turns (N)` (subtypes `error_max_budget_usd`, `error_max_turns`), status 1 |
 | `--mcp-config <configs...>`, `--strict-mcp-config` | JSON strings or files, merged in order, with Claude Code's errors (`MCP config file not found: <path>`, `MCP config is not a valid JSON`, `mcpServers: Invalid input: expected record, received ...`); sent as session config `mcp_config` and `strict_mcp_config` |
 | `--model <model>` | `provider/model`, `provider/`, an alias or a model id, resolved by sxh-daemon |
@@ -88,7 +88,7 @@ former `sxh config validate`).
 | `--setting-sources <sources>` | `user,project,local`; `Error processing --setting-sources: Invalid setting source: x. Valid options are: user, project, local` |
 | `--tools <tools...>` | session config `tools`: `""`/`none`, `default`, or tool names (`Bash,Read`; the former snake_case names are accepted too) |
 | `--tmux`, `--tmux=classic` | with `--worktree`: the session runs in a tmux session named `<repo folder>_<worktree branch>` (`/`, `.`, `#` become `_`), attached with `new-session -A`; inside tmux it is created detached and switched to. Without a worktree name one is made up (`swift-fox-1a2b`). `ExitWorktree` kills that tmux session on `remove` and leaves it on `keep`. `classic` does the same, sxh has no iTerm2 panes |
-| `-w`, `--worktree [name]` | a git worktree for the session; `"#123"` or a pull request URL fetches that pull request from `origin` and starts the worktree `pr-123` at its head |
+| `-w`, `--worktree [name]` | a git worktree for the session; `"#123"` or a pull request URL fetches that pull request from `origin` (with your git config and credential helper, so private repositories work) and starts the worktree `pr-123` at its head |
 | `--teammate-mode <mode>`, `--task-budget <tokens>`, `--messaging-socket-path <path>` | accepted with Claude Code's checks and without effect: sxh has no agent teams and no task budget, and sessions message through sxh-daemon |
 | `--agents-view-if-allowed` | starts in the agent view unless it is turned off (`disableAgentView`, `SXH_DISABLE_AGENT_VIEW`) |
 | `--handle-uri <uri>`, `--tree-ready-file <path>` | answered with an error: sxh has no deep links; `--tree-ready-file` needs `--project-config-root`, as in Claude Code |
@@ -158,11 +158,11 @@ migration: owner decision).
 | `rm <id> [--discard-unpushed …] [--force-remove-worktree …]` | archives the session and removes its git worktree when nothing would be lost, as Claude Code |
 | `respawn <id>\|--all` | restarts sxh-daemon in place so sessions run the current binary (running turns are suspended and resumed) |
 | `auth login\|logout\|status` | `status` prints each provider's key source; `login`/`logout` are not available (providers use `apiKeyEnv`/`apiKeyHelper`) |
-| `auto-mode` | auto mode configuration |
+| `auto-mode config\|critique\|defaults\|reset` | auto mode's classifier rules: the rules in use as JSON, the model's feedback on your rules, the built-in rules, and removing `autoMode` from the user settings (`/auto-mode-setup` in the TUI writes them) |
 | `doctor` | versions, binaries, daemon settings and state, providers, settings files of the directory and Claude Code's "Invalid settings" list (`- <file> › <key>: <message>`), validated by sxh-daemon's settings package without a running daemon |
 | `install [target] [--force]`, `update\|upgrade` | download the release for this machine from sxh's GitHub releases (`$SXH_DOWNLOAD_BASE`, or the managed `downloadsMirrorUrl`, an https URL, moves the site), check its SHA-256 and replace `sxh` and `sxh-daemon` side by side. Claude Code's updater settings, read through `sxh-daemon updater-settings`: `autoUpdatesChannel` (`install stable\|latest` saves it; sxh's two channels are its one release line, and `stable` skips a release older than the running build), `minimumVersion` and the managed `requiredMaximumVersion` skip an update target; the managed `requiredMinimumVersion` and `requiredMaximumVersion` refuse to start any command but `update`, `install` and `doctor`, with Claude Code's texts |
-| `plugin\|plugins` | sxh-daemon's plugin commands |
-| `mcp` | sxh-daemon's MCP servers (docs of the MCP area) |
+| `plugin\|plugins` | `install`, `uninstall`, `enable`, `disable`, `update`, `list`, `details`, `prune`, `validate`, `init`, `tag`, and `marketplace add\|list\|remove\|update` ([extensions.md, Plugins](extensions.md#plugins)) |
+| `mcp` | `add`, `add-json`, `add-from-claude-desktop`, `get`, `list`, `remove`, `login`, `logout`, `reset-project-choices`, `serve` ([extensions.md](extensions.md)) |
 | `purge [path] [--all] [--dry-run] [-i] [-y]` | deletes a project's sessions in sxh-daemon and its files under `~/.sxh` (transcripts, tasks, todos, plans, file history, hook environment, debug logs, prompt history lines, `~/.sxh.json` entry), Claude Code's plan, prompts and messages |
 | `accept-program [path]` | nothing to accept: sxh does not pin program paths (with a path: status 1) |
 | `gateway`, `import`, `setup-token`, `ultrareview` | not available (no enterprise gateway, no importer, no Anthropic sign-in, no cloud review); Claude Code's options parse, status 1 |

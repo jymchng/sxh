@@ -29,14 +29,15 @@ func TestDecodeProtocolExample(t *testing.T) {
 	  "tools": [{"name": "echo", "tool_name": "mcp__test__echo", "title": "", "description": "Echo text", "read_only_hint": false}],
 	  "prompts": [{"name": "greet", "command": "mcp__test__greet", "description": "...", "arguments": [{"name": "who", "required": true}]}],
 	  "resources": [{"server": "test", "uri": "test://hello", "name": "hello", "mime_type": "text/plain", "mention": "@test:test://hello"}],
-	  "restarts": 0, "next_retry_at": ""}], "problems": [{"path": "/p", "message": "m"}]}`
+	  "restarts": 0, "next_retry_at": "",
+	  "log_path": "/home/me/.sxh/cache/-abs-ws/mcp-logs-test/2026-12-09T16-54-56-604Z.jsonl"}], "problems": [{"path": "/p", "message": "m"}]}`
 	var l List
 	if err := json.Unmarshal([]byte(doc), &l); err != nil {
 		t.Fatal(err)
 	}
 	s := l.Servers[0]
 	if !l.Trusted || l.Workspace != "/abs/ws" || s.Tools[0].ToolName != "mcp__test__echo" || !s.Prompts[0].Arguments[0].Required ||
-		s.Resources[0].Mention != "@test:test://hello" || l.Problems[0].Message != "m" {
+		s.Resources[0].Mention != "@test:test://hello" || l.Problems[0].Message != "m" || !strings.HasSuffix(s.LogPath, ".jsonl") {
 		t.Fatalf("decoded %+v", l)
 	}
 }
@@ -89,5 +90,27 @@ func TestDeniedServerCanStillBeApproved(t *testing.T) {
 	d.Set(List{})
 	if s := screen(d, e); !strings.Contains(s, "0 servers") {
 		t.Fatalf("stale detail:\n%s", s)
+	}
+}
+
+// A failed server's view gives its log beside the Issue, as Claude
+// Code's does; a connected one's has no Log line.
+func TestFailedServerShowsLog(t *testing.T) {
+	const log = "/var/x/.sxh/cache/-ws/mcp-logs-db/2026-12-09T16-54-56-604Z.jsonl"
+	e := env(term.Unicode)
+	for _, tc := range []struct {
+		status string
+		want   bool
+	}{{"failed", true}, {"connected", false}} {
+		d := New(List{Servers: []Server{{Name: "db", Scope: "user", Status: tc.status, Error: "boom", Enabled: true, LogPath: log}}})
+		d.View(e, 100, 40)
+		d.HandleAction(e, keymap.SelectAccept, "enter")
+		s := screen(d, e)
+		if got := strings.Contains(s, "Log:") && strings.Contains(s, "mcp-logs-db/2026-12-09T16-54-56-604Z.jsonl"); got != tc.want {
+			t.Fatalf("%s: Log line shown = %v, want %v:\n%s", tc.status, got, tc.want, s)
+		}
+		if tc.want && strings.Index(s, "Issue:") > strings.Index(s, "Log:") {
+			t.Fatalf("Log before Issue:\n%s", s)
+		}
 	}
 }

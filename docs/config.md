@@ -182,11 +182,13 @@ Claude Code's:
   Claude Code's message.
 
 Claude Code reduces a project's `env` to an allowlist (its section 7.3)
-only in a session that ignores the persisted trust
+in a session that ignores the persisted trust
 (`--ignore-persisted-trust`, `CLAUDE_CODE_IGNORE_PERSISTED_TRUST`) or a
-remote session; sxh has neither, so that case does not arise: a session
-that cannot ask in a folder nobody trusted applies the project's `env`
-as Claude Code's `-p` does.
+remote session. sxh has `--ignore-persisted-trust` (and
+`SXH_IGNORE_PERSISTED_TRUST`): such a session, like a session that
+cannot ask in a folder nobody trusted, reads the project's files and
+applies the project's `env` as Claude Code's `-p` does, without the
+allowlist; sxh has no remote sessions.
 
 ## Keys
 
@@ -234,13 +236,13 @@ Every key follows. "Only from" lists the sources that may set the key
 |---|---|---|---|---|---|
 | `$schema` | string | JSON Schema reference for Claude Code settings |  |  | stored: Editor support only; no program reads it. |
 | `apiKeyHelper` | string | Path to a script that outputs authentication values |  |  | applied: Daemon-level: the key helper of the default provider when that provider names none (user, flag and managed settings; docs/daemon-settings.md). |
-| `proxyAuthHelper` | string | Shell command that outputs a Proxy-Authorization header value (EAP) |  |  | stored: sxh reaches models through the daemon's providers (docs/daemon-settings.md), which have no AWS, Google Cloud or proxy credential helper. |
+| `proxyAuthHelper` | string | Shell command that outputs a Proxy-Authorization header value (EAP) |  |  | applied: Daemon-level (user, flag and managed settings): with CLAUDE_CODE_ENABLE_PROXY_AUTH_HELPER, its output is the Proxy-Authorization of the daemon's requests through the proxy, kept CLAUDE_CODE_PROXY_AUTH_HELPER_TTL_MS (best guess, docs/differences-from-cc.md). |
 | `awsCredentialExport` | string | Path to a script that exports AWS credentials |  |  | stored: sxh reaches models through the daemon's providers (docs/daemon-settings.md), which have no AWS, Google Cloud or proxy credential helper. |
 | `awsAuthRefresh` | string | Path to a script that refreshes AWS authentication |  |  | stored: sxh reaches models through the daemon's providers (docs/daemon-settings.md), which have no AWS, Google Cloud or proxy credential helper. |
 | `gcpAuthRefresh` | string | Command to refresh GCP authentication (e.g., gcloud auth application-default login) |  |  | stored: sxh reaches models through the daemon's providers (docs/daemon-settings.md), which have no AWS, Google Cloud or proxy credential helper. |
 | `processWrapper` | string | Corporate launcher argv prefix for the background-agent supervisor, the sessions and workers it hosts, and the other covered background processes listed in the Claude Code corporate-launcher documenta… | user, flag, managed |  | stored: sxh starts no background supervisor through a corporate launcher. |
-| `policyHelper` | object | Executable that computes managed settings at startup. | managed |  | stored: sxh's managed policy is one file (/etc/sxh/managed-settings.json): no policy helper, MDM source or Windows registry. Lenient: an invalid value is treated as unset. |
-| `policyHelpers` | object of any | Per-OS variant of policyHelper, keyed by platform: macos, linux, windows, wsl, plus an optional "default" entry that is a STATIC settings payload (a JSON object of managed settings, not a helper). | managed |  | stored: sxh's managed policy is one file (/etc/sxh/managed-settings.json): no policy helper, MDM source or Windows registry. Lenient: an invalid value is treated as unset. |
+| `policyHelper` | object | Executable that computes managed settings at startup. | managed |  | applied: Run by sxh-daemon from the managed settings at start and every refreshIntervalMs; its output's managedSettings replace the managed tier (best guess of the helper's exchange, docs/differences-from-cc.md). Lenient: an invalid value is treated as unset. |
+| `policyHelpers` | object of any | Per-OS variant of policyHelper, keyed by platform: macos, linux, windows, wsl, plus an optional "default" entry that is a STATIC settings payload (a JSON object of managed settings, not a helper). | managed |  | applied: Per-OS policy helpers (path, or an inline sh script), with retries, onFailure, outputBehavior and static defaultSettings / default payloads, run by sxh-daemon from the managed settings (best guess of the helper's exchange, docs/differences-from-cc.md). Lenient: an invalid value is treated as unset. |
 | `xaaIdp` | object | XAA (SEP-990) IdP connection. |  |  | stored: sxh's MCP client has no cross-app access (XAA) sign-in. |
 | `xaaIdp.issuer` | string (URL) | IdP issuer URL for OIDC discovery |  |  | stored: sxh's MCP client has no cross-app access (XAA) sign-in. |
 | `xaaIdp.clientId` | string | Claude Code's client_id registered at the IdP |  |  | stored: sxh's MCP client has no cross-app access (XAA) sign-in. |
@@ -264,7 +266,7 @@ Every key follows. "Only from" lists the sources that may set the key
 | `syncClaudeAiPlugins` | boolean | Set to false to turn off syncing of the plugins you have enabled on claude.ai. | user, local, flag, managed |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
 | `skillListingMaxDescChars` | integer > 0 | Per-skill description character cap in the skill listing sent to Claude (default: 1536). |  |  | applied: Each skill's description in the model's skill listing (with its when_to_use) is cut at this many characters with … (default 1536). |
 | `skillListingBudgetFraction` | number > 0 <= 1 | Fraction of the context window (in characters) reserved for the skill listing sent to Claude (default: 0.01 = 1%). |  |  | applied: The skill listing fits in this share (default 0.01) of the model's context window at 4 characters a token (SLASH_COMMAND_TOOL_CHAR_BUDGET replaces it); past it, the remaining skills are listed by name only. |
-| `wslInheritsWindowsSettings` | boolean | When set to true in either admin-only Windows source — the HKLM SOFTWARE/Policies/ClaudeCode registry key or C:/Program Files/ClaudeCode/managed-settings.json — WSL reads managed settings from the ful… | managed |  | stored: sxh's managed policy is one file (/etc/sxh/managed-settings.json): no policy helper, MDM source or Windows registry. |
+| `wslInheritsWindowsSettings` | boolean | When set to true in either admin-only Windows source — the HKLM SOFTWARE/Policies/ClaudeCode registry key or C:/Program Files/ClaudeCode/managed-settings.json — WSL reads managed settings from the ful… | managed |  | stored: sxh's managed policy is one folder (/etc/sxh/managed-settings.json and managed-settings.d, or CLAUDE_CODE_MANAGED_SETTINGS_PATH): no MDM source or Windows registry. |
 | `env` | object of string | Environment variables to set for Claude Code sessions |  |  | applied: Variables of the commands the session runs; they replace inherited values of the same name. Network and provider variables also govern the daemon's requests for the session. |
 | `attribution` | boolean or object | Customize attribution text for commits and PRs. |  |  | stored: sxh adds no attribution text to commits or pull requests, so there is nothing to change. |
 | `attributionProject` | string | The claude.ai Project this session names for your organization's usage reports: the Project's ID, starting with "claude_proj_" or "chan_", or the UUID of a "claude_proj_" Project. |  |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
@@ -373,7 +375,7 @@ Every key follows. "Only from" lists the sources that may set the key
 | `forceLoginGatewayUrl` | non-empty string | Cloud gateway URL to pre-fill during login, alongside forceLoginMethod: "gateway". | user, managed |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. Lenient: an invalid value is treated as unset. |
 | `gatewayInternalNetworks` | list of string | IPv4 CIDR blocks (at most 4, each /8 to /32, not overlapping) your Cloud gateway sits in: the public block your organization numbers its internal network from, which lets /login reach a gateway there. | managed |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. Lenient: an invalid value is treated as unset. |
 | `parentSettingsBehavior` | `first-wins`, `merge` | Controls whether the SDK parent tier (Options.managedSettings / --managed-settings) layers under this admin tier. | managed |  | applied: How a session's inline managed settings (--managed-settings) meet the managed files: first-wins (default) drops them, merge puts their restrictions under the files'. |
-| `managedSourcesBehavior` | `first-wins`, `merge` | Controls how the managed settings sources compose. | managed |  | stored: sxh's managed policy is one file (/etc/sxh/managed-settings.json): no policy helper, MDM source or Windows registry. |
+| `managedSourcesBehavior` | `first-wins`, `merge` | Controls how the managed settings sources compose. | managed |  | stored: sxh's managed policy is one folder (/etc/sxh/managed-settings.json and managed-settings.d, or CLAUDE_CODE_MANAGED_SETTINGS_PATH): no MDM source or Windows registry. |
 | `forceLoginOrgUUID` | string matching `^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$` or list of string matching `^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$` | Organization UUID to require for OAuth login. | managed |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
 | `allowNestedModelAccessUnderForceLogin` | boolean | Self-hosted runner hosts only. | managed |  | stored: Needs an Anthropic account, organization or claude.ai service; sxh signs in to none. |
 | `allowedProviders` | list of `anthropic`, `customEndpoint`, `bedrock`, `vertex`, `foundry`, `anthropicAws`, `mantle`, `gateway` | Managed settings only (managed-settings.json, MDM, or server-managed). | managed |  | stored: Names Anthropic's provider kinds; sxh's providers are the entries of the daemon's `providers` key. Lenient: an invalid value is treated as unset. |
@@ -596,13 +598,15 @@ A rule is `Tool` or `Tool(specifier)`.
 | `mcp__github` | every tool of the MCP server `github` |
 | `mcp__github__create_issue` | one MCP tool |
 | `Agent(Explore)` | a subagent type |
-| `git_*` | sxh tool names, with `*` wildcards in the name |
+| `Skill(name)`, `Skill(name *)`, `Skill(skill:name)` | one skill (the three forms name the same skill) |
+| `Cd`, `Cd(~/code/**)` | where `/cd` may move a session: a deny rule `Cd` turns `/cd` off, a deny rule with a path excludes those folders, and allow rules make an allowlist (ask rules do not apply). A `/x` path is rooted at the project for a project or local rule and at the settings file's folder for a user, managed or `--settings` rule. |
 
 **Shell rules** match per command. An allow rule covers a compound
 command (`a && b`, pipes) only when every part matches and nothing is
 redirected to a file or hidden in a substitution; a deny or ask rule
-applies as soon as one part matches. Wrappers (`timeout`, `nohup`,
-`time`, `nice`) are stripped before matching. Shell rules match text and
+applies as soon as one part matches. Wrappers (`timeout`, `time`,
+`nice`, `nohup`, `stdbuf`, `command`, `builtin`, `noglob`, `xargs`) are
+stripped before matching. Shell rules match text and
 are not a security boundary.
 
 **File rules** follow `.gitignore`: `*` and `?` stay inside one path
@@ -641,9 +645,10 @@ argument is a query, not a path.
 2. plan mode denies tools that write or execute;
 3. a settings `ask` rule asks;
 4. `bypassPermissions` allows; `acceptEdits` allows file edits;
-5. session grants, then workspace grants ("don't ask again");
-6. a settings `allow` rule allows;
-7. the rules of the daemon configuration file, then its default effect.
+5. a settings `allow` rule allows ("don't ask again" in a prompt writes
+   one to the project's `.sxh/settings.local.json`);
+6. the daemon's own rules (`daemon.permissions.rules`), then its default
+   effect.
 
 Among settings rules there is no "most specific wins": deny beats ask
 beats allow. Protected paths (`.git`, `.sxh`, shell start-up files, …)
@@ -739,7 +744,7 @@ daemon does not know, and keeps the order of keys. It is refused when:
 - the value is invalid, or the file on disk has syntax errors (the daemon
   does not overwrite what it cannot read back);
 - it would make `bypassPermissions` the default without the right to
-  select that mode (an admin attachment, or `permissions.allow_bypass` in
+  select that mode (an admin attachment, or `daemon.permissions.allowBypass` in
   the daemon configuration).
 
 When the daemon creates `settings.local.json` in a git repository it adds
@@ -749,7 +754,10 @@ tracked file changing. New user and local files are created with mode
 
 ## Example
 
-`~/.sxh/settings.json`:
+A complete user file, with a comment on every key, is
+[settings.example.jsonc](settings.example.jsonc); the same file as plain
+JSON, ready to copy, is [examples/settings.json](../examples/settings.json).
+A short one, `~/.sxh/settings.json`:
 
 ```json
 {

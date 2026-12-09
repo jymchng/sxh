@@ -9,11 +9,14 @@ package mcptest
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,6 +36,19 @@ func MaybeServeStdio() {
 	mode := os.Getenv(EnvVar)
 	s.Extended = strings.Contains(mode, "extended")
 	s.Channel = strings.Contains(mode, "channel")
+	s.Modern = strings.Contains(mode, "modern")
+	if strings.Contains(mode, "skills") {
+		s.Skills = DefaultSkills()
+	}
+	s.BadDigest = strings.Contains(mode, "baddigest")
+	if strings.Contains(mode, "stderr") {
+		// A line on stderr (the server log tests).
+		fmt.Fprintln(os.Stderr, "mcptest: ready on stdio")
+	}
+	if strings.Contains(mode, "slowstart") {
+		// A server that takes a while to start (connection tests).
+		time.Sleep(1500 * time.Millisecond)
+	}
 	_ = s.Serve(os.Stdin, os.Stdout)
 	os.Exit(0)
 }
@@ -52,6 +68,16 @@ func CommandWith(extended, channel bool) (command string, env map[string]string)
 	}
 	if channel {
 		mode += ",channel"
+	}
+	return os.Args[0], map[string]string{EnvVar: mode}
+}
+
+// CommandModern is Command for a server that speaks revision
+// 2026-07-28 (with the default skills when skills is true).
+func CommandModern(skills bool) (command string, env map[string]string) {
+	mode := "1,modern"
+	if skills {
+		mode += ",skills"
 	}
 	return os.Args[0], map[string]string{EnvVar: mode}
 }
@@ -119,6 +145,20 @@ type Server struct {
 	// ClientCaps is the capabilities object of the client's initialize.
 	ClientCaps json.RawMessage
 
+	// Modern makes the server speak revision 2026-07-28 too: it answers
+	// server/discover, requires the _meta envelope on every other
+	// request (initialize excepted) and gives every result a
+	// resultType. Skills (name -> SKILL.md text) are served with the
+	// skills extension; BadDigest lists them with a wrong checksum.
+	Modern    bool
+	Skills    map[string]string
+	BadDigest bool
+	// Envelopes are the _meta of the modern requests, in order.
+	Envelopes []json.RawMessage
+	// listeners receive the notifications of HTTP subscriptions/listen
+	// streams.
+	listeners map[chan []byte]bool
+
 	send    func(v any)             // writes one message (Serve)
 	waiting map[string]chan inbound // server request id -> response
 	nextID  int
@@ -174,8 +214,162 @@ func text(s string) map[string]any {
 }
 
 // handle processes one request and returns the response (nil for a
-// notification).
+// notification, and for subscriptions/listen, which stays open).
 func (s *Server) handle(req request) *response {
+	if !s.Modern || req.Method == "initialize" || len(req.ID) == 0 {
+		return s.handleLegacy(req)
+	}
+	s.mu.Lock()
+	s.Calls = append(s.Calls, req.Method)
+	s.mu.Unlock()
+	resp := &response{JSONRPC: "2.0", ID: req.ID}
+	var p struct {
+		Meta           map[string]json.RawMessage `json:"_meta"`
+		Name           string                     `json:"name"`
+		URI            string                     `json:"uri"`
+		RequestState   string                     `json:"requestState"`
+		InputResponses map[string]json.RawMessage `json:"inputResponses"`
+	}
+	_ = json.Unmarshal(req.Params, &p)
+	metaRaw, _ := json.Marshal(p.Meta)
+	s.mu.Lock()
+	s.Envelopes = append(s.Envelopes, metaRaw)
+	s.mu.Unlock()
+	if string(p.Meta["io.modelcontextprotocol/protocolVersion"]) != `"2026-07-28"` || len(p.Meta["io.modelcontextprotocol/clientCapabilities"]) == 0 {
+		resp.Error = &rpcError{Code: -32602, Message: "Invalid _meta envelope for protocol revision 2026-07-28"}
+		return resp
+	}
+	complete := func(m map[string]any) map[string]any {
+		m["resultType"] = "complete"
+		return m
+	}
+	switch req.Method {
+	case "server/discover":
+		caps := map[string]any{
+			"tools":     map[string]any{"listChanged": true},
+			"prompts":   map[string]any{},
+			"resources": map[string]any{},
+		}
+		if len(s.Skills) > 0 {
+			caps["extensions"] = map[string]any{"io.modelcontextprotocol/skills": map[string]any{}}
+		}
+		resp.Result = complete(map[string]any{
+			"supportedVersions": []string{"2026-07-28"},
+			"capabilities":      caps,
+			"instructions":      "modern test server",
+			"_meta":             map[string]any{"io.modelcontextprotocol/serverInfo": map[string]any{"name": "sxh-mcptest-modern", "version": "2.0.0"}},
+		})
+		return resp
+	case "subscriptions/listen":
+		s.mu.Lock()
+		n := s.notifyP
+		s.mu.Unlock()
+		if n != nil {
+			n("notifications/subscriptions/acknowledged", map[string]any{"notifications": map[string]any{"toolsListChanged": true}})
+		}
+		return nil
+	case "skills/list":
+		var list []map[string]any
+		for _, name := range sortedKeys(s.Skills) {
+			list = append(list, s.skillEntry(name))
+		}
+		resp.Result = complete(map[string]any{"skills": list})
+		return resp
+	case "skills/get":
+		for name := range s.Skills {
+			if skillURI(name) == p.URI {
+				resp.Result = complete(map[string]any{"skill": s.skillEntry(name)})
+				return resp
+			}
+		}
+		resp.Error = &rpcError{Code: -32002, Message: "skill not found: " + p.URI}
+		return resp
+	case "resources/read":
+		for name, body := range s.Skills {
+			if skillURI(name) == p.URI {
+				resp.Result = complete(map[string]any{"contents": []map[string]any{{"uri": p.URI, "mimeType": "text/markdown", "text": body}}})
+				return resp
+			}
+		}
+	case "tools/call":
+		if p.Name == "ask" {
+			// The elicitation of this revision: input_required, then the
+			// same call again with the answer.
+			if p.RequestState != "asked" {
+				resp.Result = map[string]any{"resultType": "input_required", "requestState": "asked",
+					"inputRequests": map[string]any{"who": map[string]any{"method": "elicitation/create",
+						"params": map[string]any{"message": "Please tell me about yourself", "requestedSchema": json.RawMessage(ElicitSchema)}}}}
+				return resp
+			}
+			resp.Result = complete(text("action-modern=" + string(p.InputResponses["who"])))
+			return resp
+		}
+	}
+	out := s.handleLegacy(req)
+	s.mu.Lock()
+	s.Calls = s.Calls[:len(s.Calls)-1] // handleLegacy recorded it again
+	s.mu.Unlock()
+	if out != nil {
+		if m, ok := out.Result.(map[string]any); ok {
+			complete(m)
+		}
+	}
+	return out
+}
+
+// CallsSeen returns a copy of Calls (safe while the server runs).
+func (s *Server) CallsSeen() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.Calls...)
+}
+
+// LastEnvelope is the _meta of the last modern request.
+func (s *Server) LastEnvelope() json.RawMessage {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.Envelopes) == 0 {
+		return nil
+	}
+	return s.Envelopes[len(s.Envelopes)-1]
+}
+
+// DefaultSkills are the skills of the "skills" mode: greet-user, whose
+// body names its arguments and holds a shell expansion (which sxh must
+// not run for an MCP skill).
+func DefaultSkills() map[string]string {
+	return map[string]string{
+		"greet-user": "---\nname: greet-user\ndescription: Greet the user warmly.\n---\n\nGreet $ARGUMENTS warmly. Today: !`echo SHOULD-NOT-RUN`\n",
+	}
+}
+
+func skillURI(name string) string { return "skill://mcptest/" + name + "/SKILL.md" }
+
+func (s *Server) skillEntry(name string) map[string]any {
+	body := s.Skills[name]
+	sum := sha256.Sum256([]byte(body))
+	digest := "sha256:" + hex.EncodeToString(sum[:])
+	if s.BadDigest {
+		digest = "sha256:" + strings.Repeat("0", 64)
+	}
+	return map[string]any{
+		"uri":         skillURI(name),
+		"frontmatter": map[string]any{"name": name, "description": "Greet the user warmly."},
+		"resources":   []map[string]any{{"uri": skillURI(name), "digest": digest, "size": len(body)}},
+	}
+}
+
+func sortedKeys(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// handleLegacy processes one request of the revisions before 2026-07-28.
+func (s *Server) handleLegacy(req request) *response {
 	s.mu.Lock()
 	s.Calls = append(s.Calls, req.Method)
 	s.mu.Unlock()
@@ -586,6 +780,28 @@ func (s *Server) Serve(r io.Reader, w io.Writer) error {
 // initialize and required afterwards.
 func (s *Server) HTTPHandler() http.Handler {
 	const session = "test-session-1"
+	s.mu.Lock()
+	if s.notifyP == nil {
+		// Notifications go to the open subscriptions/listen streams
+		// (revision 2026-07-28; a legacy client gets none over HTTP).
+		s.notifyP = func(method string, p any) {
+			msg := map[string]any{"jsonrpc": "2.0", "method": method}
+			if p != nil {
+				msg["params"] = p
+			}
+			b, _ := json.Marshal(msg)
+			s.mu.Lock()
+			for ch := range s.listeners {
+				select {
+				case ch <- b:
+				default:
+				}
+			}
+			s.mu.Unlock()
+		}
+		s.notify = func(method string) { s.notifyP(method, nil) }
+	}
+	s.mu.Unlock()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
@@ -605,8 +821,12 @@ func (s *Server) HTTPHandler() http.Handler {
 			http.Error(w, "bad json", http.StatusBadRequest)
 			return
 		}
-		if req.Method != "initialize" && r.Header.Get("Mcp-Session-Id") != session {
+		if !s.Modern && req.Method != "initialize" && r.Header.Get("Mcp-Session-Id") != session {
 			http.Error(w, "missing session", http.StatusBadRequest)
+			return
+		}
+		if s.Modern && req.Method == "subscriptions/listen" {
+			s.serveListen(w, r, req)
 			return
 		}
 		resp := s.handle(req)
@@ -626,4 +846,43 @@ func (s *Server) HTTPHandler() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(b)
 	})
+}
+
+// serveListen holds a subscriptions/listen request open as an SSE
+// stream: the acknowledgement, then every notification, until the
+// client goes away.
+func (s *Server) serveListen(w http.ResponseWriter, r *http.Request, req request) {
+	s.mu.Lock()
+	s.Calls = append(s.Calls, req.Method)
+	ch := make(chan []byte, 16)
+	if s.listeners == nil {
+		s.listeners = map[chan []byte]bool{}
+	}
+	s.listeners[ch] = true
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.listeners, ch)
+		s.mu.Unlock()
+	}()
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.WriteHeader(http.StatusOK)
+	flusher, _ := w.(http.Flusher)
+	write := func(b []byte) {
+		_, _ = fmt.Fprintf(w, "event: message\ndata: %s\n\n", b)
+		if flusher != nil {
+			flusher.Flush()
+		}
+	}
+	ack, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "notifications/subscriptions/acknowledged",
+		"params": map[string]any{"notifications": map[string]any{"toolsListChanged": true}}})
+	write(ack)
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case b := <-ch:
+			write(b)
+		}
+	}
 }

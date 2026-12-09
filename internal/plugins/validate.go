@@ -93,7 +93,7 @@ var knownManifestKeys = map[string]bool{
 	"name": true, "version": true, "description": true, "commands": true, "skills": true,
 	"agents": true, "hooks": true, "mcpServers": true, "outputStyles": true, "themes": true,
 	"hosts": true, "author": true, "homepage": true, "repository": true, "license": true, "keywords": true,
-	"monitors": true, "experimental": true, "$schema": true,
+	"monitors": true, "experimental": true, "$schema": true, "dependencies": true,
 }
 
 // Validate inspects a plugin directory without enabling anything and
@@ -118,6 +118,14 @@ func Validate(dir string) Report {
 	r.Components = append(r.Components, p.Components()...)
 	r.Counts = p.Counts()
 	r.Errors = append(r.Errors, p.Problems...)
+	for _, d := range p.Manifest.Dependencies {
+		if err := d.Check(); err != nil {
+			r.Errors = append(r.Errors, err.Error())
+		}
+		if d.Name == p.Name && d.Marketplace == "" {
+			r.Errors = append(r.Errors, fmt.Sprintf("dependency %q names the plugin itself", d.Name))
+		}
+	}
 
 	if p.Version == "" {
 		r.Warnings = append(r.Warnings, "manifest has no version")
@@ -151,7 +159,7 @@ func Validate(dir string) Report {
 			if json.Unmarshal(keys["experimental"], &exp) == nil {
 				var names []string
 				for k := range exp {
-					if k != "themes" && k != "monitors" {
+					if k != "themes" && k != "monitors" && k != "evals" {
 						names = append(names, k)
 					}
 				}

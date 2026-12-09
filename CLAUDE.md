@@ -18,21 +18,38 @@ These rules apply to every human or AI contributor, including subagents.
   of work. Never leave work uncommitted or unpushed while continuing.
   Implementers push their worktree branch: `git push -u origin HEAD`
   after the first commit, then `git push` after every commit. Never
-  force-push.
-- Implementers never push to or merge into `main`. The integration owner
-  reviews each branch, merges it into `main`, runs the full checks, and
-  **commits and pushes `main` to the remote regularly**.
+  force-push. Agents always commit and push their worktree branch
+  regularly to the remote (owner instruction, 2026-12-09), so no work
+  is lost if this machine goes down.
+- Implementers never push to or merge into `main` or `dev`. The
+  integration owner reviews each branch, merges it, runs the checks, and
+  **commits and pushes to the remote regularly**.
+- **The `dev` branch** (owner instruction, 2026-12-09) sits before
+  `main` and has no CI (`ci` runs on pushes to `main` only). It holds
+  the integration owner's commits so that none is only on this machine
+  if it goes down. Every integration commit (merges, fixes, version
+  increments, ANSWERS.md, PROGRESS.md) is pushed to `origin/dev` right
+  after it is made. `main` only moves forward to `dev`
+  (`git push origin dev:main`, always a fast-forward) when a commit is
+  to be checked by `ci` and released. While `main`'s `ci` runs, commits
+  go to `dev` only.
 - For every merge into `main`, the integration owner must:
   1. Increment the project version, keeping `VERSION` and the default in
      `internal/version/version.go` in sync. Use the next appropriate semantic
      version and ensure the corresponding `v<version>` tag does not exist.
-  2. Run the acceptance checks, commit the version increment on `main`, and
-     push `main` to the remote.
+  2. Run the acceptance checks, commit the version increment, push it to
+     `dev`, then move `main` to it (`git push origin dev:main`).
   3. Wait for the `ci` run of that push of `main` to pass (owner instruction,
      2026-12-09). Tag only a commit whose `ci` passed: tag it as
      `v<version>` and push that tag to `origin` (for example,
      `git tag v0.1.1` and `git push origin v0.1.1`). If `ci` fails, fix the
      cause on `main` first; the version is tagged on the fixed commit.
+     Keep `main` quiet until then (owner, 2026-12-09): `ci` cancels a
+     running check of `main` when a newer push arrives, and the gate
+     refuses a cancelled run, so nothing is pushed to `main` (ANSWERS.md,
+     PROGRESS.md included) between the release commit's push and its tag.
+     Such commits are pushed to `dev` meanwhile, and reach `main` after
+     the tag.
   4. Check that `.github/workflows/release.yml` succeeds and publishes the
      GitHub release. The tag push triggers it. It does not run `ci` again:
      its gate (`scripts/release-gate.sh`) checks that `ci` passed on `main`
@@ -86,24 +103,23 @@ These rules apply to every human or AI contributor, including subagents.
   `-run` on the end-to-end scenarios of their feature and only the goldens
   whose screens they changed. They never run the full
   `go test ./...` or the whole `tests/tui` suite, and they cancel any such
-  long run. The full suite runs only in CI (owner instruction,
-  2026-12-09): before tagging a merge into `main`, the integration owner
-  runs gofmt, vet, build and the tests of the packages the merge
-  changed. The release workflow's verify job runs `go test ./...`, and
-  a verify failure is fixed in the next version.
+  long run. They never start the `ci` workflow on their branch either
+  (owner instruction, 2026-12-09): the full suite runs once, in `ci` on
+  `main` after the merge. Before merging, the integration owner runs
+  gofmt, vet, build and the tests of the code the merge changed.
 - **A passing CI means sxh is production ready** (owner decision,
   2026-12-09). The `ci` workflow runs the full suite with no short mode:
   unit and integration tests in four shards, the race detector,
   coverage, the terminal end-to-end scenarios on the pty and tmux
-  backends, and macOS. The release workflow runs the whole `ci`
-  workflow on the tagged commit and builds nothing unless it passes
-  (owner decision, 2026-12-09: the release runs `ci` itself rather than
-  reusing `main`'s result).
+  backends, and macOS. It runs once per change: on the push of `main`
+  after a merge. A version is tagged only on a commit whose `ci` passed,
+  and the release workflow builds nothing unless its gate confirms that
+  (owner decisions, 2026-12-09).
 - **No local re-runs of CI's work** (owner instruction, 2026-12-09).
   Locally, run only what writing the code needs: gofmt, vet, build, and
-  the tests of the code being changed. Verification is CI's job: a
-  branch's `ci` run before its merge, and the release's `ci` run.
-  Hence:
+  the tests of the code being changed and the new tests. Verification
+  is CI's job: one `ci` run on `main` after each merge, which the
+  release gate then requires. Hence:
   - a failing or flaky test is fixed at its cause (product or test),
     never skipped, retried away or hidden behind `-short`;
   - `ci` on `main` stays green; a red `main` is fixed before the next

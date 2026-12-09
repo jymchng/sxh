@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 )
 
@@ -159,8 +160,12 @@ const ManagedFileName = "managed-mcp.json"
 // ProjectFileName is the project server file.
 const ProjectFileName = ".mcp.json"
 
-// ManagedDir is the managed settings directory of this system.
+// ManagedDir is the managed settings directory of this system, or the
+// one CLAUDE_CODE_MANAGED_SETTINGS_PATH names.
 func ManagedDir() string {
+	if _, dir, ok := config.ManagedSettingsOverride(); ok {
+		return dir
+	}
 	if runtime.GOOS == "darwin" {
 		return "/Library/Application Support/sxh"
 	}
