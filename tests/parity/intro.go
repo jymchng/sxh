@@ -56,7 +56,7 @@ const Intro = "# Side-by-side harness report (wave 5)\n\n" +
 	"```\n\n" +
 	"`CLAUDE_BIN` names Claude Code's binary (default\n" +
 	"`~/.local/share/claude/versions/2.1.339`), `PARITY_OUT` the directory of\n" +
-	"the runs (default `/tmp/sxh-parity`: each run's `requests.jsonl`,\n" +
+	"the runs (default `~/.cache/sxh-parity`, on disk: each run's `requests.jsonl`,\n" +
 	"`result.json` with stdout, stderr and screens, and `shape.json`). A run\n" +
 	"limited with `--run` writes a report of those runs only.\n\n" +
 	"**CI.** `go test ./tests/parity` (`TestRequestShapes`, skipped with\n" +

@@ -12,7 +12,8 @@
 #   scripts/parity/run.sh --compare-only     # rebuild the report from the last runs
 #
 # Environment: CLAUDE_BIN (default ~/.local/share/claude/versions/2.1.339),
-# PARITY_OUT (default /tmp/sxh-parity), PARITY_PARALLEL (default 3).
+# PARITY_OUT (default ~/.cache/sxh-parity: on disk, /tmp may be a small
+# tmpfs), PARITY_PARALLEL (default 3).
 #
 # Isolation: each run has its own HOME and CLAUDE_CONFIG_DIR, a dummy
 # ANTHROPIC_API_KEY, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, and
@@ -25,9 +26,12 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
 export GOFLAGS=${GOFLAGS:--buildvcs=false}
+# Builds go to disk too.
+export GOTMPDIR=${GOTMPDIR:-$HOME/.cache/sxh-gotmp}
+mkdir -p "$GOTMPDIR"
 
 claude=${CLAUDE_BIN:-$HOME/.local/share/claude/versions/2.1.339}
-out=${PARITY_OUT:-/tmp/sxh-parity}
+out=${PARITY_OUT:-$HOME/.cache/sxh-parity}
 parallel=${PARITY_PARALLEL:-3}
 args=()
 golden=0
