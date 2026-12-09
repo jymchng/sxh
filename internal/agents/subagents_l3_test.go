@@ -76,10 +76,11 @@ func TestForegroundSubagentReturnsResult(t *testing.T) {
 	if !strings.Contains(got, "the answer is 42") || !strings.Contains(got, "[subagent session "+child+", status completed, 10 input tokens") {
 		t.Fatalf("tool result seen by the parent: %q", got)
 	}
-	// The child never saw the parent conversation; its tools exclude task
-	// at the default depth limit, and include SendMessage.
+	// The child never saw the parent conversation; its tools include
+	// Agent (Claude Code nests three levels by default) and SendMessage,
+	// never AskUserQuestion.
 	creq := h.req("child", 0)
-	if len(conversationOf(creq)) != 1 || !hasTool(creq, "SendMessage") || hasTool(creq, "Agent") {
+	if len(conversationOf(creq)) != 1 || !hasTool(creq, "SendMessage") || !hasTool(creq, "Agent") || hasTool(creq, "AskUserQuestion") {
 		t.Fatalf("child request: %d messages, tools %v", len(creq.Messages), toolNames(creq))
 	}
 	if !hasTool(reqs[0], "Agent") {
