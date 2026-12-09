@@ -173,6 +173,8 @@ func TestTranscriptFileHasClaudeCodeRows(t *testing.T) {
 	if fi, err := os.Stat(want); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("transcript mode: %v %v", fi, err)
 	}
+	// The facts follow the end of the turn (an event listener writes them).
+	eventually(t, "the facts after the turn", func() bool { return strings.HasPrefix(factTail(t, want), "last-prompt,") })
 	rows := readRows(t, want)
 	var types []string
 	var prev string

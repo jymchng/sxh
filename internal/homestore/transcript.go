@@ -52,17 +52,22 @@ type Row struct {
 	CompactMetadata   *CompactMetadata `json:"compactMetadata,omitempty"`
 	// RequestRef is the id of the api-request record of the model call
 	// that produced an assistant row.
-	RequestRef string     `json:"requestRef,omitempty"`
-	UUID       string     `json:"uuid"`
-	Timestamp  string     `json:"timestamp"`
-	SessionID  string     `json:"sessionId"`
-	AgentID    string     `json:"agentId,omitempty"`
-	CWD        string     `json:"cwd"`
-	Version    string     `json:"version"`
-	GitBranch  string     `json:"gitBranch,omitempty"`
-	UserType   string     `json:"userType"`
-	Entrypoint string     `json:"entrypoint"`
-	Sxh        *RowOrigin `json:"sxh,omitempty"`
+	RequestRef string `json:"requestRef,omitempty"`
+	// DurationMs and MessageCount are the fields of a turn_duration
+	// system row: how long the turn took and how many rows the
+	// conversation had when it ended.
+	DurationMs   *int64     `json:"durationMs,omitempty"`
+	MessageCount int        `json:"messageCount,omitempty"`
+	UUID         string     `json:"uuid"`
+	Timestamp    string     `json:"timestamp"`
+	SessionID    string     `json:"sessionId"`
+	AgentID      string     `json:"agentId,omitempty"`
+	CWD          string     `json:"cwd"`
+	Version      string     `json:"version"`
+	GitBranch    string     `json:"gitBranch,omitempty"`
+	UserType     string     `json:"userType"`
+	Entrypoint   string     `json:"entrypoint"`
+	Sxh          *RowOrigin `json:"sxh,omitempty"`
 	// The permission fields of a tool_result row (Claude Code 2.1.339):
 	// how the call was allowed, or that the user rejected it before it
 	// ran. RowSource is "harness" on the row sxh adds after a rejection
@@ -473,19 +478,29 @@ func (m *Module) place(ctx context.Context, sess *session.Session) (path, projec
 	return m.layout.SubagentTranscript(project, root.ID, sess.ID), project
 }
 
+// endedTurn is a turn of the session that just ended.
+type endedTurn struct {
+	id string
+	// completed: the turn ran to its end (not failed, cancelled or
+	// interrupted).
+	completed bool
+}
+
 // syncSession appends the conversation items a session's transcript
-// does not have yet, and the session facts that changed. turnEnd says
-// that a turn of the session just ended: Claude Code then writes the
-// session's facts again, at the tail of the file.
-func (m *Module) syncSession(ctx context.Context, sessionID string, turnEnd bool) {
+// does not have yet, and the session facts that changed. ended is the
+// turn of the session that just ended, if one did: a completed turn
+// gets Claude Code's turn_duration row, and when the session is idle
+// after it the session's facts are written again, at the tail of the
+// file.
+func (m *Module) syncSession(ctx context.Context, sessionID string, ended *endedTurn) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if err := m.syncLocked(ctx, sessionID, turnEnd); err != nil && ctx.Err() == nil {
+	if err := m.syncLocked(ctx, sessionID, ended); err != nil && ctx.Err() == nil {
 		m.log.Warn("homestore: transcript", "session", sessionID, "err", err)
 	}
 }
 
-func (m *Module) syncLocked(ctx context.Context, sessionID string, turnEnd bool) error {
+func (m *Module) syncLocked(ctx context.Context, sessionID string, ended *endedTurn) error {
 	sess, err := m.app.SessionGet(ctx, sessionID)
 	if err != nil {
 		return nil // deleted meanwhile
@@ -594,8 +609,14 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string, turnEnd bool)
 	for _, ev := range events {
 		w.event(ev)
 	}
+	if ended != nil && ended.completed {
+		w.turnDuration(ended.id)
+	}
 	if !sub {
-		w.sessionFacts(mode, turnEnd || (fresh && wrote))
+		// The facts again once the session is idle: a prompt that was
+		// queued behind the turn follows it at once, as in Claude Code.
+		idle := ended != nil && sess.CurrentTurnID == ""
+		w.sessionFacts(mode, idle || (fresh && wrote))
 	}
 	if buf.Len() == 0 && st.known {
 		return nil
@@ -760,7 +781,7 @@ func (m *Module) refreshSubagentMeta(ctx context.Context, childID string) {
 	if err != nil || sess.Kind != session.KindSubagent {
 		return
 	}
-	if err := m.syncLocked(ctx, childID, false); err != nil {
+	if err := m.syncLocked(ctx, childID, nil); err != nil {
 		return
 	}
 	if st, err := m.loadState(ctx, childID); err == nil && st.known {
@@ -786,6 +807,7 @@ func hookSystemRow(row *Row, it *conversation.Item, c map[string]json.RawMessage
 		Stdout        string `json:"stdout"`
 		ExitCode      int    `json:"exit_code"`
 		TimeoutMs     int64  `json:"timeout_ms"`
+		DurationMs    *int64 `json:"duration_ms"`
 		HookCount     int    `json:"hook_count"`
 		HookInfos     []struct {
 			Command    string `json:"command"`
@@ -821,6 +843,14 @@ func hookSystemRow(row *Row, it *conversation.Item, c map[string]json.RawMessage
 	switch h.Subtype {
 	case "hook_non_blocking_error":
 		att["stderr"], att["stdout"], att["exitCode"], att["command"] = h.Stderr, h.Stdout, h.ExitCode, h.Command
+		if h.DurationMs != nil {
+			att["durationMs"] = *h.DurationMs
+		}
+	case "hook_success":
+		att["content"], att["stdout"], att["stderr"], att["exitCode"], att["command"] = h.Content, h.Stdout, h.Stderr, h.ExitCode, h.Command
+		if h.DurationMs != nil {
+			att["durationMs"] = *h.DurationMs
+		}
 	case "hook_blocking_error":
 		att["blockingError"] = map[string]any{"blockingError": h.BlockingError, "command": h.Command}
 	case "hook_stopped_continuation":

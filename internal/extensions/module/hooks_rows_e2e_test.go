@@ -152,13 +152,24 @@ func TestHookRowsBeforeTheFirstTurn(t *testing.T) {
 		_ = json.Unmarshal(it.Content, &c)
 		switch {
 		case it.Type == "system" && c["subtype"] != nil:
-			order = append(order, c["subtype"].(string)+"|"+c["hook_name"].(string)+"|"+c["text"].(string))
+			text, _ := c["text"].(string)
+			if c["subtype"] == "hook_success" {
+				// The run itself: no text (no client draws it), with
+				// what the hook printed and how long it ran.
+				if c["duration_ms"] == nil || c["exit_code"] != float64(0) {
+					t.Errorf("hook_success row: %v", c)
+				}
+				text, _ = c["stdout"].(string)
+				text = strings.TrimSpace(text)
+			}
+			order = append(order, c["subtype"].(string)+"|"+c["hook_name"].(string)+"|"+text)
 		case it.Type == "user_message":
 			order = append(order, "user")
 		}
 	}
 	want := []string{
 		"hook_non_blocking_error|SessionStart:startup|SessionStart:startup hook error: Failed with non-blocking status code: oops",
+		`hook_success|SessionStart:startup|{"systemMessage":"hello from hook"}`,
 		"hook_system_message|SessionStart:startup|SessionStart:startup says: hello from hook",
 		"user",
 	}

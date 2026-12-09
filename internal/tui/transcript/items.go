@@ -165,7 +165,24 @@ func renderUser(it *state.Item, c RenderCtx) []string {
 		head := sline{tokSpan(o.Theme, theme.Subtle, o.Glyphs.Message+" From "+term.Sanitize(c.O.FromLabel, term.Inline))}
 		rows = append(fitLines([]sline{head}, c.W), rows...)
 	}
+	if by := promptClient(it); by != "" && c.O.ClientID != "" && by != c.O.ClientID {
+		// Sent by another client attached to the session (several
+		// clients on one session is sxh's design, SESS-02).
+		o := c.O.withDefaults()
+		head := sline{tokSpan(o.Theme, theme.Subtle, o.Glyphs.Message+" from "+term.Sanitize(by, term.Inline))}
+		rows = append(fitLines([]sline{head}, c.W), rows...)
+	}
 	return rows
+}
+
+// promptClient is the client that sent a prompt ("" when the item does
+// not say: an older daemon, or an input that came from no client).
+func promptClient(it *state.Item) string {
+	var c struct {
+		Client string `json:"client"`
+	}
+	_ = json.Unmarshal(it.Content, &c)
+	return c.Client
 }
 
 // firstUserItem is the first user message of the session (an agent's

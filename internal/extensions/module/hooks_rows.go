@@ -13,7 +13,7 @@ import (
 // never reads; its subtype is Claude Code's attachment type
 // (hook_non_blocking_error, hook_blocking_error,
 // hook_stopped_continuation, hook_system_message, hook_cancelled,
-// async_hook_response) or
+// hook_success, async_hook_response) or
 // its stop_hook_summary system message. The TUI draws them
 // (internal/tui/transcript/hook_rows.go) and the ~/.sxh/projects
 // transcript writes them in Claude Code's shape (internal/homestore).
@@ -25,8 +25,12 @@ const (
 	RowHookStopped          = "hook_stopped_continuation"
 	RowHookSystemMessage    = "hook_system_message"
 	RowHookCancelled        = "hook_cancelled"
-	RowStopHookSummary      = "stop_hook_summary"
-	RowAsyncHookResponse    = "async_hook_response"
+	// RowHookSuccess is the row of a hook that ran and succeeded. No
+	// client draws it (Claude Code 2.1.339 writes it to the transcript
+	// only, where its doctor skill counts the hook runs).
+	RowHookSuccess       = "hook_success"
+	RowStopHookSummary   = "stop_hook_summary"
+	RowAsyncHookResponse = "async_hook_response"
 )
 
 // nonBlockingPrefix starts the stderr of Claude Code's
@@ -86,6 +90,14 @@ func (m *Module) hookRows(ctx context.Context, hr hookRun, ev, subject string, r
 			}
 			return row
 		}
+		if hookSucceeded(o) {
+			// Claude Code writes the run before what the hook said.
+			row := base(RowHookSuccess)
+			row["content"] = successContent(o)
+			row["stdout"], row["stderr"], row["exit_code"] = clipText(o.Stdout, 2000), clipText(o.Stderr, 2000), 0
+			row["duration_ms"] = o.Duration.Milliseconds()
+			m.hookRow(ctx, hr, row)
+		}
 		if o.SystemMessage != "" {
 			row := base(RowHookSystemMessage)
 			row["text"] = name + " says: " + o.SystemMessage
@@ -116,9 +128,26 @@ func (m *Module) hookRows(ctx context.Context, hr hookRun, ev, subject string, r
 			row := base(RowHookNonBlockingError)
 			row["text"] = name + " hook error: " + stderr
 			row["stderr"], row["stdout"], row["exit_code"] = stderr, clipText(o.Stdout, 2000), code
+			row["duration_ms"] = o.Duration.Milliseconds()
 			m.hookRow(ctx, hr, row)
 		}
 	}
+}
+
+// hookSucceeded reports a hook that ran to the end without an error, a
+// block, a stop or a timeout.
+func hookSucceeded(o hooks.Outcome) bool {
+	return o.ExitCode == 0 && !o.Failed && !o.Invalid && !o.TimedOut && !o.Blocked && !o.Stopped && !o.Async
+}
+
+// successContent is the content of Claude Code's hook_success row: what
+// the hook printed, or nothing when it answered with JSON.
+func successContent(o hooks.Outcome) string {
+	out := strings.TrimSpace(o.Stdout)
+	if strings.HasPrefix(out, "{") {
+		return ""
+	}
+	return clipText(out, 2000)
 }
 
 // nonBlockingStderr is the stderr and exit code of Claude Code's

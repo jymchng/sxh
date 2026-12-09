@@ -165,12 +165,16 @@ func (m *Module) onEvent(ctx context.Context, env events.Envelope) {
 	if env.Type == event.SubagentCompleted {
 		m.writeTeam(ctx, env.SessionID)
 	}
-	turnEnd := false
+	var ended *endedTurn
 	switch env.Type {
 	case event.TurnCompleted, event.TurnFailed, event.TurnCancelled, event.TurnInterrupted:
-		turnEnd = true
+		var p struct {
+			TurnID string `json:"turn_id"`
+		}
+		_ = json.Unmarshal(env.Payload, &p)
+		ended = &endedTurn{id: p.TurnID, completed: env.Type == event.TurnCompleted}
 	}
-	m.syncSession(ctx, env.SessionID, turnEnd)
+	m.syncSession(ctx, env.SessionID, ended)
 	switch env.Type {
 	case event.SessionCreated, event.SessionUpdated, event.SessionPaused, event.SessionResumed,
 		event.SessionCompleted, event.SessionTerminated, event.SessionArchived, event.SessionFailed,
@@ -210,7 +214,7 @@ func (m *Module) backfill(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		m.syncSession(ctx, id, false)
+		m.syncSession(ctx, id, nil)
 	}
 	if len(ids) > 0 {
 		m.log.Info("homestore: transcripts brought up to date", "sessions", len(ids), "dir", m.layout.Projects())

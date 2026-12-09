@@ -333,6 +333,10 @@ then they carry `rewound: true` ([history](protocol/history.md#4-rewind)).
 core types `user_message | assistant_message | tool_call | tool_result | system | reasoning | context | api_system`
 and area types (`user_shell, question, plan, todo_list, compaction, inbound_message, subagent, steer`, …).
 `context` = `{text, source}`: extra model context attached to the turn's user message.
+A `user_message` sent with `turn.submit` carries `client`, the client id of the
+connection that sent it (feature `prompt_client`): another client attached to the
+session marks such a prompt (`from <client>`); inputs that come from no client
+(schedules, monitors, messages) have none.
 A command turn's `user_message` is `{text: "/name args", slash_command: {name, args?}}`
 and its prompt is the `context` item of source `command` that follows it;
 clients show the first as typed and hide the second (feature `command_invocation`).

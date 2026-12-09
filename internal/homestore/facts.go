@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/toolnames"
 	"github.com/sxh-io/sxh/internal/version"
 )
@@ -31,6 +32,7 @@ import (
 //	tools-used                     the tools called so far, when one is new
 //	cost-state                     the session's cost figures, after a turn
 //	system compact_boundary        before the summary row of a compaction
+//	system turn_duration           after a turn that ran to its end
 //	attachment instructions        the instruction files of the session
 //	attachment nested_memory       an instruction file a touched path loaded
 //
@@ -55,6 +57,12 @@ type transcriptFacts struct {
 	// after it that is no item: a boundary, an attachment).
 	LastItem string `json:"last_item,omitempty"`
 	Leaf     string `json:"leaf,omitempty"`
+	// Rows counts the rows of the parent chain written so far; Timed is
+	// the last turn with a turn_duration row.
+	Rows  int    `json:"rows,omitempty"`
+	Timed string `json:"timed,omitempty"`
+	// LastTurn is the turn of the last conversation item written.
+	LastTurn string `json:"last_turn,omitempty"`
 	// Queued are the turns with an enqueue row and no dequeue yet.
 	Queued []string `json:"queued,omitempty"`
 	// Tools are the tools the last tools-used row names.
@@ -209,6 +217,24 @@ func (w *factWriter) chainRow(row Row, at time.Time) {
 	}
 	_ = w.enc.Encode(row)
 	w.st.facts.Leaf = row.UUID
+	w.st.facts.Rows++
+}
+
+// turnDuration writes Claude Code's turn_duration system row of a turn
+// that ran to its end: how long it took and how many rows the
+// conversation has.
+func (w *factWriter) turnDuration(turnID string) {
+	if turnID == "" || turnID == w.st.facts.Timed || w.st.facts.Leaf == "" {
+		return
+	}
+	tr, err := w.m.app.TurnLookup(w.ctx, turnID)
+	if err != nil || tr.SessionID != w.sess.ID || tr.Status != turn.Completed || tr.StartedAt == nil || tr.CompletedAt == nil {
+		return
+	}
+	ms := tr.CompletedAt.Sub(*tr.StartedAt).Milliseconds()
+	w.st.facts.Timed = turnID
+	w.chainRow(Row{Type: "system", Subtype: "turn_duration", DurationMs: &ms, MessageCount: w.st.facts.Rows,
+		Sxh: &RowOrigin{TurnID: turnID, ItemType: "turn_duration"}}, *tr.CompletedAt)
 }
 
 // leaf is the last row of the parent chain (nil for an empty file).
@@ -226,6 +252,15 @@ func (w *factWriter) item(it *conversation.Item, prev *string) error {
 	// The item hangs under the chain's last row when that row follows
 	// the item before it; after a rewind it hangs under the item it was
 	// rewound to, so the file branches there as Claude Code's does.
+	if last := w.st.facts.LastTurn; it.TurnID != "" && last != "" && it.TurnID != last {
+		// The first row of another turn: the turn before it ended (its
+		// row is written here when the next turn began at once, and
+		// when the file is written again from the start).
+		w.turnDuration(last)
+	}
+	if it.TurnID != "" {
+		w.st.facts.LastTurn = it.TurnID
+	}
 	parent := prev
 	if f := &w.st.facts; f.Leaf != "" && ((prev == nil && f.LastItem == "") || (prev != nil && *prev == f.LastItem)) {
 		parent = w.leaf()
@@ -250,6 +285,7 @@ func (w *factWriter) item(it *conversation.Item, prev *string) error {
 		return err
 	}
 	w.st.facts.LastItem, w.st.facts.Leaf = it.ID, it.ID
+	w.st.facts.Rows++
 	return nil
 }
 

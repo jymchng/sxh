@@ -117,11 +117,17 @@ func TestTranscriptFactRows(t *testing.T) {
 	uses := map[string]string{}
 	lastUUID := ""
 	var lastPrompt map[string]any
-	snapshots := 0
+	snapshots, durations := 0, 0
 	for _, r := range rows {
 		typ, _ := r["type"].(string)
 		if u, _ := r["uuid"].(string); u != "" {
 			lastUUID, tail = u, nil
+			if r["subtype"] == "turn_duration" {
+				durations++
+				if n, _ := r["messageCount"].(float64); n < 2 || r["durationMs"] == nil || typ != "system" {
+					t.Errorf("turn_duration row: %v", r)
+				}
+			}
 			if msg, _ := r["message"].(map[string]any); typ == "assistant" {
 				if blocks, _ := msg["content"].([]any); len(blocks) > 0 {
 					if b, _ := blocks[0].(map[string]any); b["type"] == "tool_use" {
@@ -164,6 +170,9 @@ func TestTranscriptFactRows(t *testing.T) {
 	}
 	if strings.Join(ops, ",") != "enqueue:and then?,dequeue" {
 		t.Errorf("queue operations: %v", ops)
+	}
+	if durations != 2 {
+		t.Errorf("turn_duration rows: %d, want one per turn", durations)
 	}
 	if snapshots != 2 {
 		t.Errorf("file-history-snapshot rows: %d, want one per prompt", snapshots)

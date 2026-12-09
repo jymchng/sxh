@@ -158,7 +158,7 @@ func (m *Module) afterModel(ctx context.Context, cs *agent.CallState, _ *agent.M
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	// The rows the request was built from go first.
-	if err := m.syncLocked(ctx, cs.SessionID, false); err != nil {
+	if err := m.syncLocked(ctx, cs.SessionID, nil); err != nil {
 		return
 	}
 	st, err := m.loadState(ctx, cs.SessionID)

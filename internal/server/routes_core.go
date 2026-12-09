@@ -417,6 +417,13 @@ func coreRoutes(s *Server) []RouteSpec {
 				}
 				meta[application.MetaDelivery] = p.Delivery
 			}
+			if ci := connFrom(ctx); ci != nil && ci.ClientID() != "" {
+				// The prompt's item names the client that sent it.
+				if meta == nil {
+					meta = map[string]string{}
+				}
+				meta[application.MetaSubmittedBy] = ci.ClientID()
+			}
 			tr, err := app.TurnSubmitWith(ctx, application.SubmitOptions{
 				SessionID: p.SessionID, Input: p.Input.text, Blocks: p.Input.blocks, IdempotencyKey: p.IdempotencyKey,
 				Queue: p.Queue, Source: application.SourceUser, Meta: meta, Command: p.Command.invocation(),
