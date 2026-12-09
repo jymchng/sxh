@@ -81,6 +81,9 @@ func TestPluginInstalledTabServersAndSkills(t *testing.T) {
 	// f adds the skill to the favorites (Claude Code's favoritePlugins in
 	// the global state file).
 	term.Send(harness.KeyEsc) // back to the list
+	// The second Esc only once the list is back: two ESC bytes in one
+	// read are one Alt+Esc (tmux 3.4 delivers them together).
+	term.WaitFor(harness.All("⌕ greet", harness.Not("Source:")))
 	term.Send(harness.KeyEsc) // clears the search
 	term.WaitFor(harness.All("❯ ● greet", "Show disabled (1)", "f to favorite"))
 	term.Type("f")
