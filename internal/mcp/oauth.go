@@ -31,8 +31,8 @@ import (
 // (RFC 8707) and refresh tokens. Grants are kept in a TokenStore (a
 // 0600 file in the daemon's data directory).
 
-// AuthRequiredError is a server's refusal (HTTP 401) of a request that
-// carried no token or a token it no longer accepts.
+// AuthRequiredError is a server's refusal (HTTP 401, or 403) of a
+// request that carried no token or a token it no longer accepts.
 type AuthRequiredError struct {
 	ServerURL string
 	// ResourceMetadata is the protected resource metadata URL from the

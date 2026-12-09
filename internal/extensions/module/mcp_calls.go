@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/envx"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -287,7 +289,30 @@ func (c *mcpCalls) all() []*MCPTask {
 // ---- configuration ----
 
 func (m *Module) autoBackgroundDelay() time.Duration {
+	// Claude Code's variable wins: milliseconds, 0 disables.
+	if v := strings.TrimSpace(envx.Get("CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS")); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 {
+			return time.Duration(n) * time.Millisecond
+		}
+	}
 	return m.cfg.MCP.AutoBackgroundDelay()
+}
+
+// backgroundDelayFor is the auto-background delay of a session's calls:
+// none for a subagent and for a print-mode session, whose calls stay
+// in the foreground (Claude Code: the main conversation only).
+func (m *Module) backgroundDelayFor(ctx context.Context, sessionID string) time.Duration {
+	delay := m.autoBackgroundDelay()
+	if delay <= 0 || sessionID == "" {
+		return 0
+	}
+	if _, _, sub := m.subagentOf(ctx, sessionID); sub {
+		return 0
+	}
+	if headless, _, _ := m.headlessOf(ctx, sessionID); headless {
+		return 0
+	}
+	return delay
 }
 
 // backgroundTimeout bounds a call that may move to the background.
@@ -308,7 +333,21 @@ func (m *Module) backgroundTimeout() time.Duration {
 func callResult(server, tool string, res mcp.CallResult, err error) tools.Result {
 	data := map[string]any{"server": server, "tool": tool}
 	if err != nil {
-		return tools.Result{Output: fmt.Sprintf("MCP server %s: %v", server, err), IsError: true, Data: data}
+		// Claude Code's texts (captured): the server's own message for
+		// a JSON-RPC error, "Connection closed" for a server that ended
+		// under the call, and the idle limit's explanation.
+		var rpc *mcp.RPCError
+		var idle *mcp.IdleTimeoutError
+		out := fmt.Sprintf("MCP server %s: %v", server, err)
+		switch {
+		case errors.As(err, &idle):
+			out = idle.Error()
+		case errors.As(err, &rpc):
+			out = rpc.Message
+		case errors.Is(err, mcp.ErrClosed):
+			out = "Connection closed"
+		}
+		return tools.Result{Output: out, IsError: true, Data: data}
 	}
 	out := mcp.ContentText(res.Content)
 	if out == "" && len(res.StructuredContent) > 0 {
@@ -327,6 +366,17 @@ func (t *mcpTool) limited(cc tools.CallContext, res tools.Result) tools.Result {
 	return limitMCPOutput(res, t.tool, t.server, dir)
 }
 
+// spec is the pool call of one tool use: the model's call id, and one
+// retry for a tool its server marks readOnlyHint or idempotentHint.
+func (t *mcpTool) spec(cc tools.CallContext, input json.RawMessage, timeout time.Duration) mcp.CallSpec {
+	a := t.tool.Annotations
+	return mcp.CallSpec{
+		Workspace: t.workspace, Server: t.server, Tool: t.tool.Name, Arguments: input,
+		ToolUseID: cc.CallID, Timeout: timeout,
+		Retry: a != nil && (a.ReadOnlyHint || a.IdempotentHint),
+	}
+}
+
 type callOutcome struct {
 	res mcp.CallResult
 	err error
@@ -338,10 +388,10 @@ func (t *mcpTool) execute(ctx context.Context, input json.RawMessage) (tools.Res
 	m := t.m
 	cc, _ := tools.CallFrom(ctx)
 	ref := m.calls.begin(t.workspace, t.server, t.tool.Name, cc)
-	delay := m.autoBackgroundDelay()
-	if delay <= 0 || cc.SessionID == "" {
+	delay := m.backgroundDelayFor(ctx, cc.SessionID)
+	if delay <= 0 {
 		defer m.calls.end(ref)
-		res, err := m.pool.CallTool(ctx, t.workspace, t.server, t.tool.Name, input)
+		res, err := m.pool.Call(ctx, t.spec(cc, input, 0))
 		if err != nil && ctx.Err() != nil {
 			return tools.Result{}, ctx.Err()
 		}
@@ -354,7 +404,7 @@ func (t *mcpTool) execute(ctx context.Context, input json.RawMessage) (tools.Res
 	done := make(chan callOutcome, 1)
 	started := time.Now()
 	go func() {
-		r, err := m.pool.CallToolWithin(callCtx, t.workspace, t.server, t.tool.Name, input, m.backgroundTimeout())
+		r, err := m.pool.Call(callCtx, t.spec(cc, input, m.backgroundTimeout()))
 		done <- callOutcome{r, err}
 	}()
 	timer := time.NewTimer(delay)

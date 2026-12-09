@@ -153,6 +153,9 @@ func (s *Server) tools() []map[string]any {
 		{"name": "ask", "description": "Ask the user for details (elicitation) and report the answer.", "inputSchema": obj(`{"message":{"type":"string"}}`)},
 		{"name": "ask_url", "description": "Ask the user to open a URL (url-mode elicitation), report the answer, then confirm completion.", "inputSchema": obj(`{"url":{"type":"string"}}`)},
 		{"name": "roots", "description": "Report the client's roots (roots/list).", "inputSchema": obj(`{}`)},
+		{"name": "meta", "description": "Report the call's _meta.", "inputSchema": obj(`{}`), "annotations": map[string]any{"readOnlyHint": true}},
+		{"name": "progress", "description": "Run ms milliseconds, reporting progress every 50.", "inputSchema": obj(`{"ms":{"type":"number"}}`)},
+		{"name": "slow_ro", "description": "Sleep ms milliseconds, read-only.", "inputSchema": obj(`{"ms":{"type":"number"}}`), "annotations": map[string]any{"readOnlyHint": true}},
 		{"name": "interactive", "description": "A tool that always needs the user.", "inputSchema": obj(`{}`), "_meta": map[string]any{"anthropic/requiresUserInteraction": true}},
 		{"name": "slow", "description": "Sleep ms milliseconds, then answer.", "inputSchema": obj(`{"ms":{"type":"number"}}`, "ms")},
 		{"name": "channel", "description": "Push a channel message with the text.", "inputSchema": obj(`{"text":{"type":"string"}}`, "text")},
@@ -234,9 +237,30 @@ func (s *Server) handle(req request) *response {
 				Ms      float64 `json:"ms"`
 				URL     string  `json:"url"`
 			} `json:"arguments"`
+			Meta json.RawMessage `json:"_meta"`
 		}
 		_ = json.Unmarshal(req.Params, &p)
 		switch p.Name {
+		case "meta":
+			resp.Result = text(string(p.Meta))
+		case "slow_ro":
+			time.Sleep(time.Duration(p.Arguments.Ms) * time.Millisecond)
+			resp.Result = text("slow_ro done")
+		case "progress":
+			var m struct {
+				Token json.RawMessage `json:"progressToken"`
+			}
+			_ = json.Unmarshal(p.Meta, &m)
+			s.mu.Lock()
+			np := s.notifyP
+			s.mu.Unlock()
+			for left := p.Arguments.Ms; left > 0; left -= 50 {
+				time.Sleep(50 * time.Millisecond)
+				if np != nil && len(m.Token) > 0 {
+					np("notifications/progress", map[string]any{"progressToken": m.Token, "progress": 1})
+				}
+			}
+			resp.Result = text("progress done")
 		case "permission":
 			var pr struct {
 				Arguments struct {

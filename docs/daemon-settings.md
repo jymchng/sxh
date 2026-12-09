@@ -639,7 +639,11 @@ the source uses a Claude Code name that has no entry.
 | `SXH_CHILD_SESSION` | `CLAUDE_CODE_CHILD_SESSION` | sets | 1 in hook environments: the process runs inside a session |
 | `SXH_SESSION_ATTENDED` | `CLAUDE_CODE_SESSION_ATTENDED` | sets | 1 when a person drives the session (interactive), 0 for print mode and background sessions, in hook environments |
 | `SXH_PID` | `CLAUDE_PID` | sets | the process id of sxh-daemon, in hook environments |
-| `SXH_SHELL_PREFIX` | `CLAUDE_CODE_SHELL_PREFIX` | reads | a command that wraps every command hook: it runs as <prefix> '<command>' |
+| `SXH_SHELL_PREFIX` | `CLAUDE_CODE_SHELL_PREFIX` | reads | a command that wraps every command hook and the start of every stdio MCP server: it runs as <prefix> '<command>' |
+| `SXH_MCP_ALLOWLIST_ENV` | `CLAUDE_CODE_MCP_ALLOWLIST_ENV` | reads | 1: a stdio MCP server starts with a baseline environment (HOME, LOGNAME, PATH, SHELL, TERM, USER) and its own env, not the daemon's whole environment |
+| `SXH_MCP_TOOL_IDLE_TIMEOUT` | `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` | reads | milliseconds an MCP tool call may stay without a response or a progress notification (0 disables; default 5 minutes for a remote server, 30 for a stdio one; a server's own timeout wins) |
+| `SXH_MCP_AUTO_BACKGROUND_MS` | `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS` | reads | milliseconds after which a running MCP tool call of the main conversation moves to the background (0 disables; default 120000) |
+| `SXH_MAX_MCP_DESCRIPTION_LENGTH` | `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH` | reads | the longest MCP tool description sent to the model, in characters (default 4096 upfront and 16384 through tool search) |
 
 Reconciled names: `SXH_MAX_RETRIES`, `SXH_CERT_STORE`, `SXH_CLIENT_CERT`,
 `SXH_CLIENT_KEY`, `SXH_CLIENT_KEY_PASSPHRASE`,
@@ -798,7 +802,7 @@ change.
 |---|---|---|
 | `daemon.mcp.servers` | — | `{}` (map of server name to definition) |
 | `daemon.mcp.startupTimeout` | `SXH_MCP_STARTUP_TIMEOUT`, `MCP_TIMEOUT` (ms) | `30s` (connect, handshake and listing) |
-| `daemon.mcp.callTimeout` | `SXH_MCP_CALL_TIMEOUT`, `MCP_TOOL_TIMEOUT` (ms, at least 1 s) | `120s` (one tool call, prompt or resource read) |
+| `daemon.mcp.callTimeout` | `SXH_MCP_CALL_TIMEOUT`, `MCP_TOOL_TIMEOUT` (ms, at least 1 s) | `100000000ms`, about 27.8 hours, as Claude Code (one tool call, prompt or resource read; a server's `timeout` of at least 1000 ms wins; a silent call ends at the idle limit, `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`) |
 | `daemon.mcp.toolSearch` | `ENABLE_TOOL_SEARCH` (wins); `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` turns it off unless `force` | `true`, as Claude Code (`auto`, `auto:N`, `false`) |
 | `daemon.mcp.autoBackground` | — | `2m` (`off` disables) |
 | `daemon.mcp.backgroundTimeout` | — | `30m` |

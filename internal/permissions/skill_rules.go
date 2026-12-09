@@ -75,6 +75,8 @@ func (s *Service) interactionFloor(ctx context.Context, sessionID, tool string, 
 		return v
 	}
 	v.Effect, v.Floor, v.Classify = Ask, FloorUserInteraction, false
-	v.Reason = "This MCP tool requires user interaction"
+	// What the model reads when nobody can answer (Claude Code -p,
+	// captured: the tool is not called).
+	v.Reason = "MCPTool requires permission."
 	return v
 }

@@ -123,6 +123,9 @@ type Module struct {
 	// announced dedupes mcp.server_approval_required per session
 	// ("session\x00server\x00fingerprint").
 	announced map[string]bool
+	// mcpWasConnected holds the MCP servers (workspace, name) whose last
+	// reported status was connected (the disconnect notice).
+	mcpWasConnected map[string]bool
 	// started marks sessions whose SessionStart hooks ran in this
 	// daemon run.
 	started map[string]bool

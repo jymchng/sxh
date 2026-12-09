@@ -127,7 +127,11 @@ func (t *httpTransport) send(ctx context.Context, msg []byte) error {
 	switch {
 	case resp.StatusCode == http.StatusAccepted || resp.StatusCode == http.StatusNoContent:
 		return nil
-	case resp.StatusCode == http.StatusUnauthorized:
+	case resp.StatusCode == http.StatusUnauthorized,
+		resp.StatusCode == http.StatusForbidden && t.auth != nil:
+		// Claude Code: a 401 or a 403 flags the server as needing
+		// authentication (a server with its own Authorization header
+		// has no OAuth state and reports the 403 as it is).
 		return unauthorized(resp, t.url)
 	case resp.StatusCode == http.StatusNotFound:
 		t.mu.Lock()

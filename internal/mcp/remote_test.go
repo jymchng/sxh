@@ -211,3 +211,20 @@ func TestPoolOAuthSignInRefreshAndClear(t *testing.T) {
 		t.Fatal("Authenticate on a stdio server must fail")
 	}
 }
+
+// A 403 flags a remote server like a 401 (Claude Code: "a 401/403
+// response flags the server"): it waits in needs_auth and is not
+// retried on its own.
+func TestPoolForbiddenNeedsAuth(t *testing.T) {
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+	}))
+	defer hs.Close()
+	p := NewPool(PoolOptions{Tokens: &FileTokenStore{Path: filepath.Join(t.TempDir(), "mcp-oauth.json")}})
+	defer p.Close()
+	p.Register("/ws", ServerConfig{Name: "remote", Scope: ScopeUser, MCPServer: config.MCPServer{URL: hs.URL + "/mcp"}})
+	st, err := p.Ensure(ctxT(t), "/ws", "remote")
+	if !IsAuthRequired(err) || st.Status != StatusNeedsAuth || !st.NextRetry.IsZero() {
+		t.Fatalf("403 connect: %+v, %v", st, err)
+	}
+}

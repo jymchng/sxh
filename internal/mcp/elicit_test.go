@@ -3,9 +3,11 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/mcp/mcptest"
 )
@@ -165,5 +167,65 @@ func TestRootsAndURLElicitationCapabilities(t *testing.T) {
 		}
 	case <-ctxT(t).Done():
 		t.Fatal("no completion notification")
+	}
+}
+
+// A tools/call carries Claude Code's _meta (captured from 2.1.339:
+// {"claudecode/toolUseId": id, "progressToken": n}); a server that sends
+// neither a response nor progress past the idle limit is given up with
+// Claude Code's text.
+func TestCallMetaAndIdleLimit(t *testing.T) {
+	srv := mcptest.NewServer()
+	srv.Extended = true
+	c := pipeServer(t, srv, Handlers{})
+	res, err := c.CallToolWith(ctxT(t), "meta", nil, CallOptions{ToolUseID: "toolu_1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := ContentText(res.Content); out != `{"claudecode/toolUseId":"toolu_1","progressToken":1}` {
+		t.Fatalf("_meta = %s", out)
+	}
+	_, err = c.CallToolWith(ctxT(t), "slow", json.RawMessage(`{"ms":3000}`), CallOptions{Idle: 50 * time.Millisecond, Tick: 20 * time.Millisecond, Server: "probe"})
+	var idle *IdleTimeoutError
+	if !errors.As(err, &idle) {
+		t.Fatalf("err = %v", err)
+	}
+	want := `MCP server "probe" tool "slow" sent no response or progress for 0s; aborting. If this server is configured in your MCP settings, set a per-server "timeout" (ms) to allow longer silent runs for just this server; otherwise set CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT (ms) globally (0 disables).`
+	if err.Error() != want {
+		t.Fatalf("text = %s", err)
+	}
+	// Progress notifications keep a call alive.
+	res, err = c.CallToolWith(ctxT(t), "progress", json.RawMessage(`{"ms":400}`), CallOptions{Idle: 150 * time.Millisecond, Tick: 20 * time.Millisecond})
+	if err != nil || ContentText(res.Content) != "progress done" {
+		t.Fatalf("progress call = %v, %v", res, err)
+	}
+}
+
+func TestIdleLimitAndBaselineEnv(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "")
+	if d := IdleLimit(ServerConfig{Command: "x"}); d != 30*time.Minute {
+		t.Fatalf("stdio = %v", d)
+	}
+	if d := IdleLimit(ServerConfig{URL: "https://example.com/mcp"}); d != 5*time.Minute {
+		t.Fatalf("remote = %v", d)
+	}
+	if d := IdleLimit(ServerConfig{Command: "x", TimeoutMS: 999, HasTimeout: true}); d != 30*time.Minute {
+		t.Fatalf("timeout under the floor = %v", d)
+	}
+	if d := IdleLimit(ServerConfig{Command: "x", TimeoutMS: 7000, HasTimeout: true}); d != 7*time.Second {
+		t.Fatalf("per-server timeout = %v", d)
+	}
+	t.Setenv("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "0")
+	if d := IdleLimit(ServerConfig{Command: "x"}); d != 0 {
+		t.Fatalf("disabled = %v", d)
+	}
+	t.Setenv("SXH_MCP_TOOL_IDLE_TIMEOUT", "2500")
+	t.Setenv("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "")
+	if d := IdleLimit(ServerConfig{Command: "x"}); d != 2500*time.Millisecond {
+		t.Fatalf("sxh name = %v", d)
+	}
+	got := BaselineEnv([]string{"HOME=/h", "SECRET=1", "PATH=/bin", "SHELL=() { :; }", "USER=u"})
+	if strings.Join(got, " ") != "HOME=/h PATH=/bin USER=u" {
+		t.Fatalf("baseline = %q", got)
 	}
 }

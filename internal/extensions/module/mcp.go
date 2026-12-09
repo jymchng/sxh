@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/envx"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -103,6 +105,19 @@ func (m *Module) onMCPChange(st mcp.State) {
 	}
 	if st.Error != "" {
 		payload["error"] = st.Error
+	}
+	key := st.Workspace + "\x00" + st.Name
+	m.mu.Lock()
+	was := m.mcpWasConnected[key]
+	if m.mcpWasConnected == nil {
+		m.mcpWasConnected = map[string]bool{}
+	}
+	m.mcpWasConnected[key] = st.Status == mcp.StatusConnected
+	m.mu.Unlock()
+	if was && st.Status == mcp.StatusFailed && !st.NextRetry.IsZero() && st.Transport != "stdio" {
+		// A remote server dropped and the pool is reconnecting: Claude
+		// Code's notice.
+		payload["notice"] = DisconnectedNotice(st.Name)
 	}
 	for _, sid := range m.sessionsOfKey(st.Workspace) {
 		m.app.Events().Ephemeral(context.Background(), sid, EventMCPStatusChanged, payload)
@@ -258,8 +273,10 @@ func (t *mcpTool) Definition() tools.Definition {
 		desc = t.tool.Title
 	}
 	return tools.Definition{
-		Name:        t.name,
-		Description: clipText(fmt.Sprintf("[MCP server %s] %s", t.server, desc), 4096),
+		Name: t.name,
+		// The long form: what tool search returns. A definition sent
+		// upfront is cut shorter (filterDeferred).
+		Description: clipText(fmt.Sprintf("[MCP server %s] %s", t.server, desc), mcpDescriptionLimit(true)),
 		InputSchema: schema,
 		// Server-provided hints (readOnlyHint, ...) are untrusted, so
 		// every MCP tool is a network tool: never auto-approved.
@@ -319,4 +336,40 @@ func (l *skillLoader) Loaded(ctx context.Context, sk builtin.LoadedSkill) {
 	if err := l.m.app.Events().Durable(context.Background(), l.sessionID, EventSkillLoaded, payload); err != nil {
 		l.m.app.Logger().Warn("extensions: skill.loaded not recorded", "err", err)
 	}
+}
+
+// MCP tool descriptions are cut at 4,096 characters when the definition
+// is sent upfront and at 16,384 when tool search loads it;
+// CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH sets both (Claude Code).
+const (
+	mcpDescriptionUpfront = 4096
+	mcpDescriptionSearch  = 16384
+)
+
+func mcpDescriptionLimit(search bool) int {
+	if n, err := strconv.Atoi(strings.TrimSpace(envx.Get("CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH"))); err == nil && n > 0 {
+		return n
+	}
+	if search {
+		return mcpDescriptionSearch
+	}
+	return mcpDescriptionUpfront
+}
+
+// upfrontDescriptions cuts the MCP definitions of a request that are
+// not deferred to the upfront length.
+func upfrontDescriptions(defs []tools.Definition) []tools.Definition {
+	limit := mcpDescriptionLimit(false)
+	for i, d := range defs {
+		if isMCPDef(d) && !d.Deferred && len(d.Description) > limit {
+			defs[i].Description = clipText(d.Description, limit)
+		}
+	}
+	return defs
+}
+
+// DisconnectedNotice is Claude Code's notice for a remote MCP server
+// that dropped while the client reconnects.
+func DisconnectedNotice(server string) string {
+	return `MCP server "` + server + `" disconnected · still retrying · open /mcp to reconnect now`
 }
