@@ -1,0 +1,64 @@
+Claude Code 2.1.339, captured live on 2026-12-09 without login (a local
+gateway as the model endpoint). Each block is the command line and what
+Claude Code printed.
+
+$ claude updat
+× unknown command "updat"
+  └ Did you mean claude update?
+
+Run claude --help to list commands, or claude -p "updat" to send as a prompt.
+(exit status 1, on stderr; the same for mcpp, mc, mcps, agnts, agent,
+docter, plugn, pluginn, instal, updatee, Update and for `updat now` as
+two words. Not for upd, upda, hello, "updates!" or "updat now" as one
+argument: those are prompts.)
+
+$ claude -p hi --settings big.json        (a file of 2 MiB + 10 bytes)
+Error: Settings file exceeds the 2MiB limit: <path>
+
+$ claude -p hi --teammate-mode x
+error: option '--teammate-mode <mode>' argument 'x' is invalid. Allowed choices are auto, tmux, iterm2, in-process.
+
+$ claude -p hi --task-budget x
+error: option '--task-budget <tokens>' argument 'x' is invalid. --task-budget must be a positive integer
+
+$ claude -p hi --tree-ready-file <path>
+Error: --tree-ready-file requires a --project-config-root outside the working directory
+
+$ claude -p hi --agents-view-if-allowed
+'claude agents' requires an interactive terminal (output is piped or redirected) — use 'claude agents --json' for a machine-readable list.
+
+$ claude -p hi --handle-uri x
+Deep link error: Invalid deep link: expected claude-cli:// scheme, got "x"
+
+$ claude -p hi --messaging-socket-path /tmp/x
+--messaging-socket-path directory /tmp is not owned by you (uid 0). Use a private directory you own that only you use, e.g. mkdir -m 700 <dir> (or chmod 700 an existing one).
+
+Unknown options at the top level (error: unknown option '<flag>'):
+--hard-fail, --exec, -m, --nested-model-access,
+--nested-model-call-budget, --routine, --interview, --locked-off,
+--replace.
+
+Project settings of ancestor folders (2.1.339 diff #4). A git
+repository with .claude/settings.json at its root (model
+claude-haiku-4-5, outputStyle Concise, deny WebSearch) and
+sub/.claude/settings.json (deny WebFetch); `claude -p hi --output-format
+stream-json --verbose` and its init message:
+  started at the root:     model claude-haiku-4-5, style Concise, no WebSearch
+  started in sub:          default model, style default, no WebFetch, WebSearch present
+  started in sub/deep:     default model, style default, both tools present
+The settings of a folder above the starting folder are not read.
+
+Unknown model (TUI):
+  ⚠ Model "claude-sonet-5" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the docs
+Unknown model (print mode, stderr):
+  Claude Code doesn't recognize the model "X", so it assumes a context window of 1m tokens. Update Claude Code, or see <url> to set the window.
+
+Command switches:
+  /feedback under DISABLE_FEEDBACK_COMMAND=1:
+    /feedback has been disabled via the DISABLE_FEEDBACK_COMMAND environment variable
+  /doctor under DISABLE_DOCTOR_COMMAND=1:
+    Unknown command: /doctor
+
+Welcome header with an effort level set:
+  Opus 5.5 with high effort · API Usage Billing
+(no effort words on auto).

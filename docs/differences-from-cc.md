@@ -300,6 +300,25 @@ mirror).
   `sxh/<name>`, so the tmux session is `<repo>_sxh_<name>` where Claude
   Code's is `<repo>_worktree-<name>`; the rule that derives the name is
   Claude Code's.
+- **Session-only cron jobs** (CronCreate without `durable`) end when
+  sxh-daemon restarts, where Claude Code's end with the `claude` process:
+  the daemon holds the session. A durable job is kept by the daemon, not
+  in `.claude/scheduled_tasks.json`. The result texts say so
+  (`Session-only (not kept across a restart, dies when sxh-daemon
+  exits)`, `Persisted by sxh-daemon (survives restarts)`).
+- **ExitWorktree and another session.** Claude Code refuses `remove`
+  while another live `claude` process is in the worktree. sxh sessions
+  outlive their clients, so the other session counts while a client is
+  attached to it or it has a turn running or queued; the refusal names
+  the session id where Claude Code names the process.
+- **Memory recall** is switched by `SXH_MEMORY_RECALL` (off by default);
+  Claude Code switches it from its server (off by default).
+- **Features Claude Code switches on from its server** and that are off
+  without it are not built: the output-limit hint `Lower the effort
+  level to leave room for a reply.`, the PDF text mode of Read, and
+  2.1.339's /code-review filter of nits and pre-existing bugs with its
+  second look (its `--include-nits` and `--include-pre-existing` flags
+  are read and change nothing).
 
 ### Headless, configuration and launch (wave 3C, 2026-12-09)
 
@@ -328,6 +347,20 @@ mirror).
   bubblewrap; sxh does neither.
 - **`CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY`** changes nothing: sxh runs
   the tool calls of one response in order.
+- **Variables of Claude Code that sxh does not read**, because the
+  bundle gives their names and not what they do, or because sxh has no
+  such part: `CLAUDE_CODE_EXTRA_METADATA`,
+  `CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS`, `CLAUDE_SLOW_FIRST_BYTE_MS`,
+  `CLAUDE_ENABLE_STREAM_WATCHDOG`, `CLAUDE_ENABLE_BYTE_WATCHDOG`,
+  `BASH_DEFAULT_BACKGROUND_TIMEOUT_MS`, `TASK_MAX_OUTPUT_LENGTH` (its
+  tool is gone from Claude Code), `MCP_CONNECT_TIMEOUT_MS`,
+  `MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE`,
+  `MCP_CONNECTION_NONBLOCKING`,
+  `ANTHROPIC_DEFAULT_<FAMILY>_MODEL_SUPPORTED_CAPABILITIES`,
+  `CLAUDE_CODE_AUTO_MODE_MODEL`,
+  `CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS`,
+  `CLAUDE_CODE_PLUGIN_CACHE_DIR`, `CLAUDE_CODE_MANAGED_SETTINGS_PATH`,
+  and the proxy auth helper pair.
 - **`crossSessionInbound`**: `refuse` and `hold` are applied. Left
   unset, sxh delivers every message (owner decision D13); Claude Code
   compares the permission modes of the two sessions first. A held

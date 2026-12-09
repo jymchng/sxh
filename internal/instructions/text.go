@@ -2,6 +2,8 @@ package instructions
 
 import (
 	"path"
+	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -300,41 +302,202 @@ func stripComments(line string, inComment *bool) string {
 	return b.String()
 }
 
-// importTokens extracts @path tokens: '@' at the start of the line or
-// after whitespace, up to the next whitespace ("\ " is a literal space).
+// importTokenRE is Claude Code's @include pattern (bundle 2.1.337 tVr):
+// '@' at the start of the text or after whitespace, then every
+// character that is neither whitespace nor a backslash; "\ " is a
+// literal space.
+var importTokenRE = regexp.MustCompile(`(?:^|\s)@((?:[^\s\\]|\\ )+)`)
+
+// importStartRE is the first character of a bare import path (Claude
+// Code's oVr: /^[a-zA-Z0-9._-]/).
+var importStartRE = regexp.MustCompile(`^[a-zA-Z0-9._-]`)
+
+// maxImportPath is the longest import path Claude Code resolves.
+const maxImportPath = 4095
+
+// importTokens extracts the @path imports of a line as Claude Code
+// 2.1.339 does (tVr, oVr): tokens are not read inside inline code; a
+// "#fragment" is cut off; a token must start with "./", "~/", "/" (and
+// not be "/" alone) or a letter, a digit, ".", "_" or "-".
 func importTokens(line string) []string {
 	var out []string
-	inCode := false
-	for i := 0; i < len(line); i++ {
-		c := line[i]
-		if c == '`' {
-			inCode = !inCode
-			continue
-		}
-		if inCode || c != '@' {
-			continue
-		}
-		if i > 0 && line[i-1] != ' ' && line[i-1] != '\t' {
-			continue
-		}
-		var tok strings.Builder
-		j := i + 1
-		for j < len(line) {
-			if line[j] == '\\' && j+1 < len(line) && line[j+1] == ' ' {
-				tok.WriteByte(' ')
-				j += 2
+	for _, part := range outsideCodeSpans(line) {
+		for _, m := range importTokenRE.FindAllStringSubmatch(part, -1) {
+			tok := m[1]
+			if i := strings.IndexByte(tok, '#'); i >= 0 {
+				tok = tok[:i]
+			}
+			if tok == "" {
 				continue
 			}
-			if line[j] == ' ' || line[j] == '\t' || line[j] == '\n' || line[j] == '\r' || line[j] == '`' {
-				break
+			tok = strings.ReplaceAll(tok, "\\ ", " ")
+			if !importPathAllowed(tok) {
+				continue
 			}
-			tok.WriteByte(line[j])
-			j++
+			out = append(out, tok)
 		}
-		if t := tok.String(); t != "" && !strings.Contains(t, "@") && !strings.Contains(t, "://") {
-			out = append(out, t)
-		}
-		i = j - 1
 	}
 	return out
+}
+
+// importPathAllowed is Claude Code's filter of import tokens (oVr).
+func importPathAllowed(tok string) bool {
+	if len(tok) > maxImportPath {
+		return false
+	}
+	switch {
+	case strings.HasPrefix(tok, "./"), strings.HasPrefix(tok, "~/"):
+		return true
+	case strings.HasPrefix(tok, "/"):
+		return tok != "/"
+	}
+	return importStartRE.MatchString(tok)
+}
+
+// outsideCodeSpans returns the parts of a line outside `inline code`.
+func outsideCodeSpans(line string) []string {
+	var out []string
+	for {
+		open := strings.IndexByte(line, '`')
+		if open < 0 {
+			return append(out, line)
+		}
+		n := 0
+		for open+n < len(line) && line[open+n] == '`' {
+			n++
+		}
+		marker := line[open : open+n]
+		end := strings.Index(line[open+n:], marker)
+		if end < 0 {
+			// An unclosed span: the rest of the line is text.
+			return append(out, line)
+		}
+		out = append(out, line[:open])
+		line = line[open+n+end+n:]
+	}
+}
+
+// textExtensions are the extensions of the files an @import may name
+// (Claude Code's zKr); a file with another extension is skipped.
+var textExtensions = func() map[string]bool {
+	m := map[string]bool{}
+	for _, e := range strings.Fields(".md .txt .text .json .yaml .yml .toml .xml .csv .html .htm .css .scss .sass .less " +
+		".js .ts .tsx .jsx .mjs .cjs .mts .cts .py .pyi .pyw .rb .erb .rake .go .rs .java .kt .kts .scala " +
+		".c .cpp .cc .cxx .h .hpp .hxx .cs .swift .sh .bash .zsh .fish .ps1 .bat .cmd .env .ini .cfg .conf .config " +
+		".properties .sql .graphql .gql .proto .vue .svelte .astro .ejs .hbs .pug .jade .php .pl .pm .lua .r .R " +
+		".dart .ex .exs .erl .hrl .clj .cljs .cljc .edn .hs .lhs .elm .ml .mli .f .f90 .f95 .for " +
+		".cmake .make .makefile .gradle .sbt .rst .adoc .asciidoc .org .tex .latex .lock .log .diff .patch") {
+		m[e] = true
+	}
+	return m
+}()
+
+// nonTextImport reports whether Claude Code skips path as a non-text
+// file: it has an extension (compared in lower case) outside
+// textExtensions.
+func nonTextImport(path string) bool {
+	ext := strings.ToLower(filepath.Ext(path))
+	return ext != "" && !textExtensions[ext]
+}
+
+// Brace expansion budget of one rule's `paths:` (Claude Code's Jyo: Y
+// and H).
+const (
+	ruleGlobMaxPatterns = 1000
+	ruleGlobMaxBytes    = 4 << 20
+)
+
+// globBudget is what is left of a rule's expansion budget.
+type globBudget struct{ results, bytes int }
+
+// expandRuleGlobs is Claude Code's expansion of a rule's `paths:`
+// (bundle 2.1.337 Jyo, L, q): every value is split at the commas outside
+// braces and its {a,b} alternatives are expanded, within a budget of
+// 1,000 patterns and 4 MiB for the rule. A pattern whose expansion
+// exceeds the budget is used unexpanded.
+func expandRuleGlobs(values []string) []string {
+	budget := &globBudget{results: ruleGlobMaxPatterns, bytes: ruleGlobMaxBytes}
+	var out []string
+	for _, v := range values {
+		for _, p := range splitTopLevelCommas(v) {
+			out = append(out, expandBraceBudget(p, budget)...)
+		}
+	}
+	return out
+}
+
+// splitTopLevelCommas splits s at the commas outside braces.
+func splitTopLevelCommas(s string) []string {
+	var out []string
+	depth, start := 0, 0
+	flush := func(end int) {
+		if t := strings.TrimSpace(s[start:end]); t != "" {
+			out = append(out, t)
+		}
+	}
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+		case ',':
+			if depth == 0 {
+				flush(i)
+				start = i + 1
+			}
+		}
+	}
+	flush(len(s))
+	return out
+}
+
+// expandBraceBudget expands the braces of one pattern within budget.
+func expandBraceBudget(pattern string, budget *globBudget) []string {
+	if !strings.Contains(pattern, "{") {
+		return []string{pattern}
+	}
+	var done []string
+	stack := []string{pattern}
+	for len(stack) > 0 {
+		cur := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		open := strings.IndexByte(cur, '{')
+		var alts []string
+		depth, closeAt, start := 0, -1, open+1
+		for i := open; i >= 0 && i < len(cur); i++ {
+			switch c := cur[i]; {
+			case c == '{':
+				depth++
+			case c == '}':
+				depth--
+				if depth == 0 {
+					closeAt = i
+				}
+			case c == ',' && depth == 1:
+				alts = append(alts, strings.TrimSpace(cur[start:i]))
+				start = i + 1
+			}
+			if closeAt >= 0 {
+				break
+			}
+		}
+		if closeAt <= open+1 {
+			done = append(done, cur) // no brace, "{}" or an unclosed brace
+			continue
+		}
+		alts = append(alts, strings.TrimSpace(cur[start:closeAt]))
+		head, tail := cur[:open], cur[closeAt+1:]
+		budget.bytes -= len(cur)
+		n := len(done) + len(stack) + len(alts)
+		if budget.bytes < 0 || n > budget.results || n*len(pattern) > budget.bytes {
+			return []string{pattern}
+		}
+		for i := len(alts) - 1; i >= 0; i-- {
+			stack = append(stack, head+alts[i]+tail)
+		}
+	}
+	budget.results -= len(done)
+	budget.bytes -= len(done) * len(pattern)
+	return done
 }

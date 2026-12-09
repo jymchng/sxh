@@ -106,13 +106,20 @@ func TestAlwaysThinkingEnabled(t *testing.T) {
 	if r := reqs[len(reqs)-1]; r.Thinking != providers.ThinkingDisabled || r.ThinkingAlways {
 		t.Fatalf("off: thinking %q always %v", r.Thinking, r.ThinkingAlways)
 	}
-	// CONF-179: showThinkingSummaries false keeps reasoning, without
-	// its summary.
+	// CONF-179: showThinkingSummaries false (Claude Code's default)
+	// keeps reasoning without its summary; true asks for the summary
+	// (the Anthropic adapter's display: anthropic/betas.go).
 	e.sessionSettings(t, map[string]any{"alwaysThinkingEnabled": true, "showThinkingSummaries": false})
 	e.runTurn(t, "three", client.SubmitOptions{})
 	reqs = f.Requests()
-	if r := reqs[len(reqs)-1]; !r.ThinkingAlways || r.ThinkingDisplay != providers.ThinkingOmitted {
-		t.Fatalf("no summaries: always %v display %q", r.ThinkingAlways, r.ThinkingDisplay)
+	if r := reqs[len(reqs)-1]; !r.ThinkingAlways || r.ThinkingSummaries || r.ThinkingDisplay != "" || !r.Interactive {
+		t.Fatalf("no summaries: always %v summaries %v display %q interactive %v", r.ThinkingAlways, r.ThinkingSummaries, r.ThinkingDisplay, r.Interactive)
+	}
+	e.sessionSettings(t, map[string]any{"showThinkingSummaries": true})
+	e.runTurn(t, "four", client.SubmitOptions{})
+	reqs = f.Requests()
+	if r := reqs[len(reqs)-1]; !r.ThinkingSummaries {
+		t.Fatalf("summaries: %+v", r.ThinkingSummaries)
 	}
 }
 

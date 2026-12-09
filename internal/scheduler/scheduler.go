@@ -33,7 +33,19 @@ const (
 const (
 	CreatedByUser  = "user"
 	CreatedByAgent = "agent"
+	// CreatedByAgentDurable: a job the agent created with CronCreate's
+	// durable: true. A cron job of CreatedByAgent is session-only, as in
+	// Claude Code (it "dies when Claude exits"): it ends when the daemon
+	// restarts (Recover).
+	CreatedByAgentDurable = "agent_durable"
 )
+
+// DetailSessionOnly is the end detail of a session-only cron job the
+// daemon's restart ended.
+const DetailSessionOnly = "session-only job: gone with the daemon restart"
+
+// SessionOnly reports a job of CronCreate without durable: true.
+func (s *Schedule) SessionOnly() bool { return s.CreatedBy == CreatedByAgent && s.Cron != "" }
 
 // End reasons (Schedule.EndReason, schedule.ended {reason}).
 const (
@@ -280,7 +292,7 @@ func (s *Service) Create(ctx context.Context, spec CreateSpec) (*Schedule, error
 	if spec.CreatedBy == "" {
 		spec.CreatedBy = CreatedByUser
 	}
-	if spec.CreatedBy != CreatedByUser && spec.CreatedBy != CreatedByAgent {
+	if spec.CreatedBy != CreatedByUser && spec.CreatedBy != CreatedByAgent && spec.CreatedBy != CreatedByAgentDurable {
 		return nil, fmt.Errorf("%w: unknown created_by %q", ErrInvalid, spec.CreatedBy)
 	}
 	now := s.now()
@@ -584,6 +596,19 @@ func (s *Service) Recover(ctx context.Context) error {
 	}
 	now := s.now()
 	for _, sch := range all {
+		if !sch.Ended() && sch.SessionOnly() {
+			// Claude Code's session-only jobs die with its process.
+			_, err := s.mutate(ctx, sch.ID, func(cur *Schedule) ([]Event, error) {
+				if cur.Ended() {
+					return nil, errNoChange
+				}
+				return []Event{s.end(cur, EndCancelled, DetailSessionOnly, now)}, nil
+			})
+			if err != nil && !errors.Is(err, ErrNotFound) && !errors.Is(err, errNoChange) {
+				return fmt.Errorf("scheduler: recover %s: %w", sch.ID, err)
+			}
+			continue
+		}
 		if sch.Ended() || !sch.Enabled {
 			continue
 		}

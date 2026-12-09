@@ -628,7 +628,12 @@ the source uses a Claude Code name that has no entry.
 | `SXH_PROMPT_CACHE_TTL` | `CLAUDE_CODE_PROMPT_CACHE_TTL` | reads | prompt cache lifetime (5m or 1h) of the main conversation's requests on an anthropic provider; wins over the promptCacheTtl setting |
 | `SXH_SUBAGENT_PROMPT_CACHE_TTL` | `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` | reads | prompt cache lifetime (5m or 1h) of subagents' requests; wins over subagentPromptCacheTtl and the agent's experimental.cacheTtl |
 | `SXH_MESSAGES_PROMPT_CACHE_TTL` | `CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL` | reads | 5m keeps the message cache breakpoints at five minutes under a one-hour lifetime |
-| `SXH_DISABLE_EXPERIMENTAL_BETAS` | `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` | reads | no extended-cache-ttl, prompt-caching-scope or cache-diagnosis beta header (the 1h lifetime is still written), no global-scope system breakpoint, one message cache breakpoint instead of two and none on a trailing system message |
+| `SXH_DISABLE_EXPERIMENTAL_BETAS` | `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` | reads | only the claude-code, interleaved-thinking and effort betas are sent: no extended-cache-ttl, prompt-caching-scope or cache-diagnosis beta header (the 1h lifetime is still written), no thinking.display, no context management, no global-scope system breakpoint, one message cache breakpoint instead of two and none on a trailing system message |
+| `SXH_THINKING_DISPLAY_UPDATES` | `CLAUDE_CODE_THINKING_DISPLAY_UPDATES` | reads | false: an anthropic provider never asks for thinking.display "updates" (and sends no thinking-display-updates beta) |
+| `SXH_INLINE_TOOLS` | `CLAUDE_CODE_INLINE_TOOLS` | reads | false: an anthropic provider sends no inline-tools beta |
+| `SXH_GLOB_TIMEOUT_SECONDS` | `CLAUDE_CODE_GLOB_TIMEOUT_SECONDS` | reads | Grep's time limit in seconds (default 20, 60 under WSL; at most 600) |
+| `SXH_DISABLE_CLAUDE_MDS` | `CLAUDE_CODE_DISABLE_CLAUDE_MDS` | reads | load no instruction file (AGENTS.md, CLAUDE.md, rules) for the session |
+| `SXH_DISABLE_AUTO_MEMORY` | `CLAUDE_CODE_DISABLE_AUTO_MEMORY` | reads | 1 turns auto memory off; 0 forces it on, over --bare and the autoMemoryEnabled setting |
 | `SXH_ASSUME_FIRST_PARTY_BASE_URL` | `_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL` | reads | treat the anthropic base URL as first party: global-scope cache breakpoint on the static system prompt, prompt-caching-scope and cache-diagnosis betas |
 | `SXH_FORCE_MID_CONVERSATION_SYSTEM` | `CLAUDE_CODE_FORCE_MID_CONVERSATION_SYSTEM` | reads | send the environment, model, deferred-tool, skill and date notices as mid-conversation system messages to every anthropic model, also those before claude-opus-4-8 (which otherwise get them as <system-reminder> text) |
 | `SXH_ENABLE_TODO_TOOLS` | `CLAUDE_CODE_ENABLE_TODO_TOOLS` | reads | offer the task list tools (TaskCreate, TaskGet, TaskList, TaskUpdate) to every model; by default only to Claude models before claude-opus-4-8, background sessions and sessions whose tools.opt_in names one of them |
@@ -653,7 +658,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_AFK_COUNTDOWN_MS` | `CLAUDE_AFK_COUNTDOWN_MS` | reads | how long before that the countdown line shows, milliseconds (default 20000, at most the timeout) |
 | `SXH_CONFIG_DIR` | `CLAUDE_CONFIG_DIR` | counterpart | not an alias: `SXH_CONFIG_DIR` is sxh's own directory (default `~/.sxh`, with `~/.sxh.json` beside it), laid out as Claude Code's `~/.claude`; `CLAUDE_CONFIG_DIR` stays Claude Code's directory, which sxh reads only for its settings.json env |
 | `SXHCODE` | `CLAUDECODE` | counterpart | 1 in hook environments; `sxh mcp add` reads either one (or `SXH_SESSION_ID`) to tell that it runs inside a session |
-| `SXH_SIMPLE` | `CLAUDE_CODE_SIMPLE` | reads | bare mode for the sessions sxh starts, as --bare: no hooks, auto memory, background commands, installed plugins or instruction-file discovery; only the MCP servers of --mcp-config; tools Bash, Edit and Read |
+| `SXH_SIMPLE` | `CLAUDE_CODE_SIMPLE` | reads | bare mode for the sessions sxh starts, as --bare: no hooks, auto memory, background commands, installed plugins or instruction files (unless --instruction-dirs names directories, which then load alone); only the MCP servers of --mcp-config; tools Bash, Edit and Read |
 | `SXH_SAFE_MODE` | `CLAUDE_CODE_SAFE_MODE` | reads | safe mode for the sessions sxh starts, as --safe-mode: every customization off (instruction files, skills, plugins, hooks, MCP servers, custom commands, agents, output styles, themes, keybindings, status line, auto memory) |
 | `SXH_RESTRICTED` | `CLAUDE_CODE_RESTRICTED` | reads | restricted mode for the sessions sxh starts, as --restricted: no code-running tools or WebFetch, no user, project or local settings, file tools confined to the working directories, no bypassPermissions |
 | `SXH_FILE_READ_MAX_OUTPUT_TOKENS` | `CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS` | reads | most tokens a Read call returns without allow_large (default 25000) |
@@ -675,6 +680,15 @@ the source uses a Claude Code name that has no entry.
 | `SXH_DISABLE_1M_CONTEXT` | `CLAUDE_CODE_DISABLE_1M_CONTEXT` | reads | hold a context window above 200000 tokens to 200000 |
 | `SXH_EXIT_AFTER_STOP_DELAY` | `CLAUDE_CODE_EXIT_AFTER_STOP_DELAY` | reads | `-p --input-format stream-json`: milliseconds without a new message after a finished turn before the run ends |
 | `SXH_ALT_SCREEN_FULL_REPAINT` | `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT` | reads | TUI: draw the whole screen again after every key and every new output (for terminals that lose lines) |
+| `SXH_EXTRA_BODY` | `CLAUDE_CODE_EXTRA_BODY` | reads | A JSON object whose members are added to the body of every model request (over the members sxh writes) |
+| `SXH_ANTHROPIC_DEFAULT_OPUS_MODEL_NAME` | `ANTHROPIC_DEFAULT_OPUS_MODEL_NAME` | reads | name of the model ANTHROPIC_DEFAULT_OPUS_MODEL pins, in the model picker |
+| `SXH_ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION` | `ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION` | reads | description of the model ANTHROPIC_DEFAULT_OPUS_MODEL pins, in the model picker |
+| `SXH_ANTHROPIC_DEFAULT_SONNET_MODEL_NAME` | `ANTHROPIC_DEFAULT_SONNET_MODEL_NAME` | reads | name of the model ANTHROPIC_DEFAULT_SONNET_MODEL pins, in the model picker |
+| `SXH_ANTHROPIC_DEFAULT_SONNET_MODEL_DESCRIPTION` | `ANTHROPIC_DEFAULT_SONNET_MODEL_DESCRIPTION` | reads | description of the model ANTHROPIC_DEFAULT_SONNET_MODEL pins, in the model picker |
+| `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME` | `ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME` | reads | name of the model ANTHROPIC_DEFAULT_HAIKU_MODEL pins, in the model picker |
+| `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL_DESCRIPTION` | `ANTHROPIC_DEFAULT_HAIKU_MODEL_DESCRIPTION` | reads | description of the model ANTHROPIC_DEFAULT_HAIKU_MODEL pins, in the model picker |
+| `SXH_ANTHROPIC_DEFAULT_FABLE_MODEL_NAME` | `ANTHROPIC_DEFAULT_FABLE_MODEL_NAME` | reads | name of the model ANTHROPIC_DEFAULT_FABLE_MODEL pins, in the model picker |
+| `SXH_ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION` | `ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION` | reads | description of the model ANTHROPIC_DEFAULT_FABLE_MODEL pins, in the model picker |
 | `SXH_PROJECT_DIR` | `CLAUDE_PROJECT_DIR` | sets | workspace root, in hook, MCP server and monitor environments |
 | `SXH_PLUGIN_ROOT` | `CLAUDE_PLUGIN_ROOT` | sets | plugin directory, in plugin hook and monitor environments and ${...} substitution |
 | `SXH_ENV_FILE` | `CLAUDE_ENV_FILE` | sets | file a SessionStart hook writes export statements to; the session's later shell commands run with what it exports |
@@ -699,6 +713,15 @@ Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
 `SXH_CONFIG_DIR` was an alias that named Claude Code's directory. `SXH_EXTRA_CA_CERTS` and
 `SXH_TLS_REJECT_UNAUTHORIZED` pair with Node's `NODE_EXTRA_CA_CERTS` and
 `NODE_TLS_REJECT_UNAUTHORIZED` (not Claude Code names).
+
+`SXH_MEMORY_RECALL` has no Claude Code name. Claude Code turns its memory
+recall on from its server (flag `tengu_moth_copse`, off by default); sxh
+asks no server, so this variable is the switch. When it is true (in the
+daemon's environment or the `env` of the settings), each prompt starts a
+small request that picks up to five auto-memory files relevant to it, their
+text is added to the conversation at the next tool round ("Recalled N
+memories"), and the `MEMORY.md` index is no longer loaded, as in Claude
+Code. Off by default.
 
 ## tools
 

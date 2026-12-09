@@ -177,18 +177,3 @@ func TestHeaderEffort(t *testing.T) {
 		t.Fatalf("effort without a model:\n%s", got)
 	}
 }
-
-// HEAD-21: the output-limit error's hint names the key that lowers the
-// effort in an interactive session.
-func TestLowerEffortKeyHint(t *testing.T) {
-	text := "API Error: Claude's response exceeded the 32000 output token maximum. Lower the effort level to leave room for a reply."
-	if got := lowerEffortKey(text, "shift+down"); !strings.HasSuffix(got, "maximum. Lower the effort level with shift+down to leave room for a reply.") {
-		t.Fatalf("%q", got)
-	}
-	if got := lowerEffortKey(text, ""); got != text {
-		t.Fatalf("no key: %q", got)
-	}
-	if got := lowerEffortKey("other", "shift+down"); got != "other" {
-		t.Fatalf("other: %q", got)
-	}
-}

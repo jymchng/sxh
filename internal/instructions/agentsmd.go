@@ -182,7 +182,7 @@ func (ld *loader) loadAgents(lay layout) {
 		scope Scope
 	}
 	var dirs []dirScope
-	if !fallback || !claudeProject(lay) {
+	if (!fallback || !claudeProject(lay)) && !ld.opts.OnlyExplicit {
 		for _, dir := range lay.chain {
 			scope := ScopeAncestor
 			if dir == lay.wsRoot {

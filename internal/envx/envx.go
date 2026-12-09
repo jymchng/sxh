@@ -131,7 +131,9 @@ var Aliases = []Alias{
 	{"SXH_PROMPT_CACHE_TTL", "CLAUDE_CODE_PROMPT_CACHE_TTL", Read, "prompt cache lifetime (5m or 1h) of the main conversation's requests on an anthropic provider; wins over the promptCacheTtl setting"},
 	{"SXH_SUBAGENT_PROMPT_CACHE_TTL", "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL", Read, "prompt cache lifetime (5m or 1h) of subagents' requests; wins over subagentPromptCacheTtl and the agent's experimental.cacheTtl"},
 	{"SXH_MESSAGES_PROMPT_CACHE_TTL", "CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL", Read, "5m keeps the message cache breakpoints at five minutes under a one-hour lifetime"},
-	{"SXH_DISABLE_EXPERIMENTAL_BETAS", "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS", Read, "no extended-cache-ttl, prompt-caching-scope or cache-diagnosis beta header (the 1h lifetime is still written), no global-scope system breakpoint, one message cache breakpoint instead of two and none on a trailing system message"},
+	{"SXH_DISABLE_EXPERIMENTAL_BETAS", "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS", Read, "only the claude-code, interleaved-thinking and effort betas are sent: no extended-cache-ttl, prompt-caching-scope or cache-diagnosis beta header (the 1h lifetime is still written), no thinking.display, no context management, no global-scope system breakpoint, one message cache breakpoint instead of two and none on a trailing system message"},
+	{"SXH_THINKING_DISPLAY_UPDATES", "CLAUDE_CODE_THINKING_DISPLAY_UPDATES", Read, "false: an anthropic provider never asks for thinking.display \"updates\" (and sends no thinking-display-updates beta)"},
+	{"SXH_INLINE_TOOLS", "CLAUDE_CODE_INLINE_TOOLS", Read, "false: an anthropic provider sends no inline-tools beta"},
 	{"SXH_ASSUME_FIRST_PARTY_BASE_URL", "_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL", Read, "treat the anthropic base URL as first party: global-scope cache breakpoint on the static system prompt, prompt-caching-scope and cache-diagnosis betas"},
 	{"SXH_FORCE_MID_CONVERSATION_SYSTEM", "CLAUDE_CODE_FORCE_MID_CONVERSATION_SYSTEM", Read, "send the environment, model, deferred-tool, skill and date notices as mid-conversation system messages to every anthropic model, also those before claude-opus-4-8 (which otherwise get them as <system-reminder> text)"},
 	{"SXH_ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", Read, "the sonnet model DISABLE_PROMPT_CACHING_SONNET names (default claude-sonnet-4-6)"},
@@ -150,7 +152,7 @@ var Aliases = []Alias{
 	// Terminal client (sxh).
 	{"SXH_AFK_TIMEOUT_MS", "CLAUDE_AFK_TIMEOUT_MS", Read, "idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over askUserQuestionTimeout in tui.json"},
 	{"SXH_AFK_COUNTDOWN_MS", "CLAUDE_AFK_COUNTDOWN_MS", Read, "how long before that the countdown line shows, milliseconds (default 20000, at most the timeout)"},
-	{"SXH_SIMPLE", "CLAUDE_CODE_SIMPLE", Read, "bare mode for the sessions sxh starts, as --bare: no hooks, auto memory, background commands, installed plugins or instruction-file discovery; only the MCP servers of --mcp-config; tools Bash, Edit and Read"},
+	{"SXH_SIMPLE", "CLAUDE_CODE_SIMPLE", Read, "bare mode for the sessions sxh starts, as --bare: no hooks, auto memory, background commands, installed plugins or instruction files (unless --instruction-dirs names directories, which then load alone); only the MCP servers of --mcp-config; tools Bash, Edit and Read"},
 	{"SXH_SAFE_MODE", "CLAUDE_CODE_SAFE_MODE", Read, "safe mode for the sessions sxh starts, as --safe-mode: every customization off (instruction files, skills, plugins, hooks, MCP servers, custom commands, agents, output styles, themes, keybindings, status line, auto memory)"},
 	{"SXH_RESTRICTED", "CLAUDE_CODE_RESTRICTED", Read, "restricted mode for the sessions sxh starts, as --restricted: no code-running tools or WebFetch, no user, project or local settings, file tools confined to the working directories, no bypassPermissions"},
 	{"SXH_FILE_READ_MAX_OUTPUT_TOKENS", "CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS", Read, "most tokens a Read call returns without allow_large (default 25000)"},
@@ -172,6 +174,15 @@ var Aliases = []Alias{
 	{"SXH_DISABLE_1M_CONTEXT", "CLAUDE_CODE_DISABLE_1M_CONTEXT", Read, "hold a context window above 200000 tokens to 200000"},
 	{"SXH_EXIT_AFTER_STOP_DELAY", "CLAUDE_CODE_EXIT_AFTER_STOP_DELAY", Read, "`-p --input-format stream-json`: milliseconds without a new message after a finished turn before the run ends"},
 	{"SXH_ALT_SCREEN_FULL_REPAINT", "CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT", Read, "TUI: draw the whole screen again after every key and every new output (for terminals that lose lines)"},
+	{"SXH_EXTRA_BODY", "CLAUDE_CODE_EXTRA_BODY", Read, "A JSON object whose members are added to the body of every model request (over the members sxh writes)"},
+	{"SXH_ANTHROPIC_DEFAULT_OPUS_MODEL_NAME", "ANTHROPIC_DEFAULT_OPUS_MODEL_NAME", Read, "name of the model ANTHROPIC_DEFAULT_OPUS_MODEL pins, in the model picker"},
+	{"SXH_ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION", "ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION", Read, "description of the model ANTHROPIC_DEFAULT_OPUS_MODEL pins, in the model picker"},
+	{"SXH_ANTHROPIC_DEFAULT_SONNET_MODEL_NAME", "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME", Read, "name of the model ANTHROPIC_DEFAULT_SONNET_MODEL pins, in the model picker"},
+	{"SXH_ANTHROPIC_DEFAULT_SONNET_MODEL_DESCRIPTION", "ANTHROPIC_DEFAULT_SONNET_MODEL_DESCRIPTION", Read, "description of the model ANTHROPIC_DEFAULT_SONNET_MODEL pins, in the model picker"},
+	{"SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME", "ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME", Read, "name of the model ANTHROPIC_DEFAULT_HAIKU_MODEL pins, in the model picker"},
+	{"SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL_DESCRIPTION", "ANTHROPIC_DEFAULT_HAIKU_MODEL_DESCRIPTION", Read, "description of the model ANTHROPIC_DEFAULT_HAIKU_MODEL pins, in the model picker"},
+	{"SXH_ANTHROPIC_DEFAULT_FABLE_MODEL_NAME", "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME", Read, "name of the model ANTHROPIC_DEFAULT_FABLE_MODEL pins, in the model picker"},
+	{"SXH_ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION", "ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION", Read, "description of the model ANTHROPIC_DEFAULT_FABLE_MODEL pins, in the model picker"},
 	// Set for child processes.
 	{"SXH_PROJECT_DIR", "CLAUDE_PROJECT_DIR", Set, "workspace root, in hook, MCP server and monitor environments"},
 	{"SXH_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", Set, "plugin directory, in plugin hook and monitor environments and ${...} substitution"},
@@ -182,6 +193,10 @@ var Aliases = []Alias{
 	{"SXH_SESSION_ATTENDED", "CLAUDE_CODE_SESSION_ATTENDED", Set, "1 when a person drives the session (interactive), 0 for print mode and background sessions, in hook environments"},
 	{"SXH_PID", "CLAUDE_PID", Set, "the process id of sxh-daemon, in hook environments"},
 	{"SXH_SHELL_PREFIX", "CLAUDE_CODE_SHELL_PREFIX", Read, "a command that wraps every command hook: it runs as <prefix> '<command>'"},
+	{"SXH_GLOB_TIMEOUT_SECONDS", "CLAUDE_CODE_GLOB_TIMEOUT_SECONDS", Read, "Grep's time limit in seconds (default 20, 60 under WSL; at most 600)"},
+	// Instruction files and auto memory.
+	{"SXH_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_CLAUDE_MDS", Read, "load no instruction file (AGENTS.md, CLAUDE.md, rules) for the session"},
+	{"SXH_DISABLE_AUTO_MEMORY", "CLAUDE_CODE_DISABLE_AUTO_MEMORY", Read, "1 turns auto memory off; 0 forces it on, over --bare and the autoMemoryEnabled setting"},
 }
 
 var index = func() map[string]Alias {

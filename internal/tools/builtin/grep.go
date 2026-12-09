@@ -12,7 +12,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/workspace"
 )
@@ -209,6 +211,11 @@ func (t *searchText) Execute(ctx context.Context, input json.RawMessage) (tools.
 	if a.OutputMode == "content" {
 		g.before, g.after, g.breaks = contextOf(a)
 	}
+	// The search has a time limit of its own, as Claude Code's rg has.
+	limit := grepTimeLimit(netx.LookupFor(ctx))
+	parent := ctx
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
 	var files []string
 	if g.isDir {
 		files, g.timedOut = walkSearch(ctx, loc.Real, newOverrides(loc.Real, splitGlobs(a.Glob)), types)
@@ -221,6 +228,15 @@ func (t *searchText) Execute(ctx context.Context, input json.RawMessage) (tools.
 			break
 		}
 		g.searchFile(f, !g.isDir)
+	}
+	if g.timedOut && len(g.files) == 0 && parent.Err() == nil {
+		// Nothing found in time: Claude Code's rg timeout error.
+		secs := int(limit / time.Second)
+		unit := "seconds"
+		if secs == 1 {
+			unit = "second"
+		}
+		return fail(fmt.Sprintf(grepTimeoutError, secs, unit))
 	}
 
 	headLimit := grepDefaultHeadLimit
@@ -381,6 +397,33 @@ type grepFile struct {
 	abs   string
 	lines []grepLine // content mode
 	count int        // matching lines (count mode)
+}
+
+// grepTimeoutError is Claude Code's error for a search that found
+// nothing before its time limit.
+const grepTimeoutError = "Ripgrep search timed out after %d %s. The search may have matched files but did not complete in time. Try searching a more specific path or pattern."
+
+// Grep's time limit (Claude Code 2.1.337, _tr): 20 seconds, 60 under
+// WSL; CLAUDE_CODE_GLOB_TIMEOUT_SECONDS sets it, up to 10 minutes.
+const (
+	grepTimeDefault = 20 * time.Second
+	grepTimeWSL     = 60 * time.Second
+	grepTimeMax     = 10 * time.Minute
+	envGlobTimeout  = "CLAUDE_CODE_GLOB_TIMEOUT_SECONDS"
+)
+
+func grepTimeLimit(lookup netx.Lookup) time.Duration {
+	if lookup != nil {
+		if v, ok := lookup(envGlobTimeout); ok {
+			if n, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil && n > 0 {
+				return min(time.Duration(n*float64(time.Second)), grepTimeMax)
+			}
+		}
+		if v, ok := lookup("WSL_DISTRO_NAME"); ok && v != "" {
+			return grepTimeWSL
+		}
+	}
+	return grepTimeDefault
 }
 
 // grepRun is one Grep call.

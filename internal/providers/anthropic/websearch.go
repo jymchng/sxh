@@ -67,7 +67,7 @@ func (a *Adapter) WebSearch(ctx context.Context, req providers.WebSearchRequest)
 		apiKey, header = envCfg.APIKey, envCfg.Header
 	}
 	resp, err := providers.SendWithKey(ctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
-		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/v1/messages", bytes.NewReader(payload))
+		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+messagesPath, bytes.NewReader(payload))
 		if err != nil {
 			return nil, err
 		}

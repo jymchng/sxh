@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/settings"
 )
@@ -46,5 +47,23 @@ func TestManagedModelPricing(t *testing.T) {
 	}
 	if applyModelPricing(nil, snap, "m3") != nil {
 		t.Fatal("a model without a price got one")
+	}
+}
+
+// Review C item 16 (model env): ANTHROPIC_DEFAULT_<FAMILY>_MODEL_NAME
+// and _DESCRIPTION label the pinned model in the model list.
+func TestFamilyModelNames(t *testing.T) {
+	out := &dto.ModelListResult{Models: []dto.Model{{Provider: "p", Model: "my-opus", Display: "My Opus"}, {Provider: "p", Model: "other"}}}
+	env := map[string]string{
+		"SXH_ANTHROPIC_DEFAULT_OPUS_MODEL":             "my-opus",
+		"SXH_ANTHROPIC_DEFAULT_OPUS_MODEL_NAME":        "Opus via the gateway",
+		"SXH_ANTHROPIC_DEFAULT_OPUS_MODEL_DESCRIPTION": "Routed through the team gateway",
+	}
+	applyFamilyNames(out, func(n string) (string, bool) { v, ok := env[n]; return v, ok })
+	if m := out.Models[0]; m.Display != "Opus via the gateway" || m.Description != "Routed through the team gateway" {
+		t.Fatalf("pinned model %+v", m)
+	}
+	if m := out.Models[1]; m.Display != "" || m.Description != "" {
+		t.Fatalf("other model %+v", m)
 	}
 }

@@ -13,6 +13,7 @@ package extmodule
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -37,6 +38,7 @@ import (
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/sxhhome"
+	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/version"
 )
 
@@ -279,7 +281,9 @@ func (m *Module) Init(s *application.Services) error {
 		// model may use are deferred and announced.
 		FinalToolFilters: []agent.ToolFilter{m.filterDeferred},
 		ToolFilters:      []agent.ToolFilter{m.filterNobodyAnswers},
-		UnavailableFuncs: []func(context.Context, agent.TurnInfo, string) string{m.notLoadedText},
+		UnavailableFuncs: []func(context.Context, agent.TurnInfo, string, json.RawMessage) string{m.notLoadedText},
+		LateTools:        []func(context.Context, agent.TurnInfo, string, json.RawMessage) (tools.Definition, bool){m.notLoadedRuns},
+		AfterToolCall:    []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.notLoadedFailed},
 		Notices: []agent.Notice{
 			{Kind: deferredSectionKind, Order: agent.NoticeOrderDeferred, Build: m.deferredNotice},
 			{Kind: noticeMCPInstructions, Order: agent.NoticeOrderMCPInstructions, Build: m.mcpInstructionsNotice},

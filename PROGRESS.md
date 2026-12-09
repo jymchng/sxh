@@ -4,6 +4,47 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: v0.1.57, wire, memory, tools and code review as Claude Code's (wave 3D)
+
+- **Merged `worktree-agent-wire3`** (e13e63a6, W3D-01..09):
+  - request wire shape (`?beta=true`, betas per call kind, `thinking.display`);
+  - the thinking budget clamp; effort `auto`, the downgrade and the clamp;
+  - instruction controls and @import rules;
+  - memory frontmatter stamp, index size notice, age reminder (MEM-15's checker dropped) and recall (off, `SXH_MEMORY_RECALL`);
+  - Edit curly quotes; Grep time limit; CronCreate `durable`;
+  - ExitWorktree refusing while another live session works there;
+  - deferred tools across compaction;
+  - `/code-review` flags `--include-nits` / `--include-pre-existing` parsed.
+  - The agent checked 2.1.339 live against a local stand-in API (no login, nothing sent to Anthropic). Its filter and second look are server-switched off, so sxh does not build them.
+- **Owner report:** `/compact` failed with "not_found_error: model: sonnet".
+  - Cause: `ModelSettings` kept an alias as the model (from a main-thread agent's `model:` or settings), and only the agent loop's `beforeModelCall` resolved it. Compaction, `/btw` and summaries sent the alias.
+  - Fix: `modelSettings` resolves it once for every request: Claude Code's alias table via `aliasModel`, then the catalog (TestCanonicalModelResolvesAliases). The config keeps the alias.
+- **Fixed during the merge:**
+  - TestLiveTUI5CtrlBPromotes failed about 2 runs in 5. Cause: `tool.background` arrived before the foreground process registered. The daemon now waits up to 3 s; the test passes 10/10.
+  - The MEMORY.md byte cap is now 25000.
+- **Full suite:** the failures (FileChanged, routes_shell, the server package timing out at 10 min, Ctrl+B, composer paste) came while the three other wave 3 agents ran tests at load 50–75. On rerun the server package passes (421 s), as do FileChanged and composer paste; Ctrl+B was the real bug above.
+- **Decisions (default rule):**
+  - The `/code-review` filter and second look are left out (off in Claude Code without its server).
+  - Memory recall is off by default.
+  - Session-only cron jobs end at a daemon restart (changelog "Changed").
+  - "Live session" for ExitWorktree means a client attached or a turn running or queued.
+- **In flight:** wave 3 round 1 groups 3A (`perms3`), 3B (`skills3`) and 3C (`launch3`).
+
+## 2026-12-09 CET: v0.1.56, error causes and the ConfigChange veto race
+
+- **Owner report** (sxh v0.1.53 screen): `/btw` answered "Side question failed: internal error".
+  - The daemon sends -32603 with the cause in `data`, but `RPCError.Error()` showed only the message, and the cause is not logged.
+  - The TUI now appends the cause to an internal error (TestRPCErrorShowsInternalCause). Recorded in ANSWERS.md.
+- **Fixed:** TestConfigChangeVetoesExternalEdit failed in the full suite.
+  - Cause: the session read the refused file while the ConfigChange hook ran (the hook's events arrive before the decision), and such a read became the "prior" settings.
+  - Fix: the prior settings are frozen before the hooks run and thawed only when they accept. The test passes 10/10.
+- **Full suite:** that test was the only failure. Packages rerun after the fix: application, extensions/module and settings all pass. A settings netenv test timed out once at load ≈ 50 and passed on rerun.
+- **In flight:** wave 3 round 1, four agents on Fable:
+  - 3A permissions/sandbox/shell (`worktree-agent-perms3`);
+  - 3B skills/plugins/MCP (`worktree-agent-skills3`);
+  - 3C headless/config/launch (`worktree-agent-launch3`);
+  - 3D wire/memory/tools/code review (`worktree-agent-wire3`).
+
 ## 2026-12-09 CET: v0.1.55, agents and rendering as Claude Code's (wave 2D); wave 2 complete
 
 - **Merged `worktree-agent-agents2`** (7f692f96; AGENT-01/04/06/07/08/09/10/11/15/18, MEM-04, CMD-25, REND-14, SESS-16, TOOL-52):

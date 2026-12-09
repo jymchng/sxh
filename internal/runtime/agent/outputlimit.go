@@ -43,12 +43,6 @@ const (
 	OutputLimitRestateShorter = "Output token limit hit again. Your caller does not receive an answer in pieces. If you were giving your final answer, give the whole answer in at most half the length of your last attempt: keep every item and cut the detail. Do not shorten text that must stay exact, such as code, data or translations. If it cannot be made that short, say so in your first line, then give what fits. If you were not giving your final answer, continue the work in smaller pieces."
 )
 
-// LowerEffortHint follows OutputLimitError when the cut response was
-// thinking only and the effort is not the lowest (Claude Code; an
-// interactive client names the key: " Lower the effort level with <key>
-// to leave room for a reply.").
-const LowerEffortHint = " Lower the effort level to leave room for a reply."
-
 // OutputLimitError is Claude Code's message of a response cut at the
 // output limit once the continuations are spent (S1o; "API Error" is gf).
 func OutputLimitError(maxTokens int) string {

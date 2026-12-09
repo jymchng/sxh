@@ -484,10 +484,10 @@
     "notes": "Owner report 2026-12-07: Claude Code reads `◯ Goal not yet met… continuing`, sxh read `◯ Goal not met yet: <reason>`. Study and captures: docs/cc-parity/goal-deferral.md (Status rows), docs/cc-parity/captures/goal-rows/. Not in sxh: Claude Code's failed state (`✘ Goal couldn't be achieved (…)` with the reason under it, when its evaluator answers impossible); the sxh evaluator has no such verdict. The /goal status dialog still formats the duration as `1m 1s`. The goal indicator (BG-26) was checked against 2.1.337: unchanged."
   },
   "CFG-01": {
-    "impl": "Daemon: internal/settings (scopes managed > flag > local > project > user > global, diagnostics with file/line/column, atomic writes keeping unknown keys, hot reload); settings.get/settings.update (internal/server/routes_settings.go, docs/protocol/settings.md); docs/config.md | TUI: internal/tui/prefs (Store: user settings through settings.get/settings.update, ~/.sxh.json globals, local scope; never writes daemon or project files directly), cmd/sxh/config.go configFrom; keybindings.json and themes/ under ~/.sxh; tui.json is no longer read (cmd/sxh/config.go); invalid settings: internal/tui/app/settings_errors.go dialog, /doctor (CONF-80) | internal/settings (env allowlist of an untrusted folder, source labels `cli flag` and `project, gitignored`, diagnostics status_only), internal/application/messaging.go (crossSessionInbound), internal/usage/model_pricing.go (modelPricing), internal/application/brief_advisor.go (advisorModel)",
+    "impl": "Daemon: internal/settings (scopes managed > flag > local > project > user > global, diagnostics with file/line/column, atomic writes keeping unknown keys, hot reload); settings.get/settings.update (internal/server/routes_settings.go, docs/protocol/settings.md); docs/config.md | TUI: internal/tui/prefs (Store: user settings through settings.get/settings.update, ~/.sxh.json globals, local scope; never writes daemon or project files directly), cmd/sxh/config.go configFrom; keybindings.json and themes/ under ~/.sxh; tui.json is no longer read (cmd/sxh/config.go); invalid settings: internal/tui/app/settings_errors.go dialog, /doctor (CONF-80) | internal/settings (env allowlist of an untrusted folder, source labels `cli flag` and `project, gitignored`, diagnostics status_only), internal/application/messaging.go (crossSessionInbound), internal/usage/model_pricing.go (modelPricing), internal/application/brief_advisor.go (advisorModel) | wave 3C: CLAUDE_CODE_EXTRA_BODY merged into model request bodies (internal/providers/extrabody.go); ANTHROPIC_DEFAULT_<FAMILY>_MODEL_NAME/_DESCRIPTION label the pinned model (internal/usage/picker.go applyFamilyNames)",
     "notes": "Refreshed 2026-12-08: partial -> done. Interface preferences now live where Claude Code keeps them (user settings.json, ~/.sxh.json, sxhTui object for sxh's own: differences-from-cc.md §4b, storage owner decision 2026-12-07); the TUI edits them only through sxh-daemon. Keys that are stored but not acted on are listed per key in docs/config.md and knowledge 09 (not this requirement).",
     "status": "done",
-    "tests": "internal/tui/prefs: TestEachPlaceWritesItsFile, TestMergedValueWins, TestFailures, TestOptimisticOverride; cmd/sxh: TestConfigFromSettings, TestLoadTUIConfig; internal/tui/app: TestConfigStartupSettings, TestSettingsErrorDialogAtStart, TestDoctorInvalidSettings; internal/settings: TestDiagnosticsWithLocation, TestUpdatePreservesUnknownKeys, TestL3SettingsGet; tests/tui: TestConfigWritesTheUserSettings; settings TestUntrustedEnvAllowlist, server TestCrossSessionInbound, usage TestManagedModelPricing"
+    "tests": "internal/tui/prefs: TestEachPlaceWritesItsFile, TestMergedValueWins, TestFailures, TestOptimisticOverride; cmd/sxh: TestConfigFromSettings, TestLoadTUIConfig; internal/tui/app: TestConfigStartupSettings, TestSettingsErrorDialogAtStart, TestDoctorInvalidSettings; internal/settings: TestDiagnosticsWithLocation, TestUpdatePreservesUnknownKeys, TestL3SettingsGet; tests/tui: TestConfigWritesTheUserSettings; settings TestUntrustedEnvAllowlist, server TestCrossSessionInbound, usage TestManagedModelPricing; providers TestWithExtraBody, usage TestFamilyModelNames"
   },
   "CFG-02": {
     "impl": "internal/tui/dialogs/config (search line, Bool/Enum/Menu/Text rows, tab bar, Claude Code's hints); internal/tui/app/cmd_config.go (rows from internal/tui/prefs over settings.get/settings.update; each row's scope; higher scopes lock a row; /config key=value)",
@@ -1600,10 +1600,10 @@
     "tests": "TestPermissionModeFlags; internal/permissions TestL3DefaultModeFromConfig | internal/permissions/l3_test.go:TestL3DefaultModeFromConfig"
   },
   "LAUNCH-10": {
-    "impl": "cmd/sxh/launchflags.go (--safe-mode: session config extensions=off and SXH_SAFE_MODE=1; --bare: flag settings disableAllHooks, autoMemoryEnabled=false, env SXH_SIMPLE=1; --restricted: deny rules for Bash, Monitor, WebFetch unless --tools names them, permissions.disableBypassPermissionsMode=disable, refusal with bypass), cmd/sxh/profile.go (--restricted: setting_sources none); internal/extensions/module/module.go (extensions=off disables custom commands, skills, hooks, MCP, plugins and their agents/styles/themes) | cmd/sxh/launchflags.go (reduced modes as Claude Code 2.1.339: session config reduced_mode bare|safe, env SXH_SIMPLE/SXH_SAFE_MODE/SXH_RESTRICTED and CLAUDE_CODE_ names), internal/extensions/module (reduced_mode), internal/tui/app (safe mode notice, built-in themes and keys only)",
+    "impl": "cmd/sxh/launchflags.go (--safe-mode: session config extensions=off and SXH_SAFE_MODE=1; --bare: flag settings disableAllHooks, autoMemoryEnabled=false, env SXH_SIMPLE=1; --restricted: deny rules for Bash, Monitor, WebFetch unless --tools names them, permissions.disableBypassPermissionsMode=disable, refusal with bypass), cmd/sxh/profile.go (--restricted: setting_sources none); internal/extensions/module/module.go (extensions=off disables custom commands, skills, hooks, MCP, plugins and their agents/styles/themes) | cmd/sxh/launchflags.go (reduced modes as Claude Code 2.1.339: session config reduced_mode bare|safe, env SXH_SIMPLE/SXH_SAFE_MODE/SXH_RESTRICTED and CLAUDE_CODE_ names), internal/extensions/module (reduced_mode), internal/tui/app (safe mode notice, built-in themes and keys only) | wave 3C: safe mode loads no instruction file (internal/application/instruction_controls.go)",
     "notes": "Wave 3C: --bare, --safe-mode and --restricted behave as captured from Claude Code 2.1.339 (docs/cli.md, Reduced modes).",
     "status": "done",
-    "tests": "internal/extensions/module: TestExtensionsOff; cmd/sxh: TestCLIPermissionRules (rule source of --restricted's denials); internal/tui/app: tui4_ext_test (\"Extensions are off for this session (--bare)\"); cmd/sxh TestReducedModesAndSettingSources, TestReducedModeFlags, tests/tui TestSafeModeNotice"
+    "tests": "internal/extensions/module: TestExtensionsOff; cmd/sxh: TestCLIPermissionRules (rule source of --restricted's denials); internal/tui/app: tui4_ext_test (\"Extensions are off for this session (--bare)\"); cmd/sxh TestReducedModesAndSettingSources, TestReducedModeFlags, tests/tui TestSafeModeNotice; server TestSafeModeLoadsNoInstructionFiles"
   },
   "LAUNCH-11": {
     "impl": "session.create_worktree (internal/workspace/worktree.go, internal/application/workspace.go) | internal/tui (TUI-4): cmd/sxh -w/--worktree [name] (session.create_worktree, gate worktree_sessions)",
@@ -1673,9 +1673,9 @@
   },
   "MEM-02": {
     "impl": "internal/instructions imports",
-    "notes": "Depth 4 as Claude Code (files at depth 1 to 4 below a discovered file; jjs=5) and as the row; a deeper import is depth_exceeded. Imports leaving the repository or the session roots are never loaded (external_import_untrusted); Claude Code asks for approval instead, sxh has no workspace-trust override yet. A file already loaded is skipped (first occurrence wins).",
+    "notes": "Depth 4 as Claude Code (files at depth 1 to 4 below a discovered file; jjs=5) and as the row; a deeper import is depth_exceeded. Imports leaving the repository or the session roots are never loaded (external_import_untrusted); Claude Code asks for approval instead, sxh has no workspace-trust override yet. A file already loaded is skipped (first occurrence wins). Wave 3D (2026-12-09): the @import token rules are Claude Code 2.1.337's (TestImportTokensAsClaudeCode), and a non-text import is skipped (TestNonTextImportSkipped).",
     "status": "done",
-    "tests": "internal/instructions: TestImports, TestImportDepthLimit, TestImportsCannotEscapeTheRepository; internal/server: TestInstructionsChainImportsRulesAndInitPrompt, TestInstructionsUntrustedImportAndCaps"
+    "tests": "internal/instructions: TestImports, TestImportDepthLimit, TestImportsCannotEscapeTheRepository; internal/server: TestInstructionsChainImportsRulesAndInitPrompt, TestInstructionsUntrustedImportAndCaps; internal/instructions: TestImportTokensAsClaudeCode, TestNonTextImportSkipped"
   },
   "MEM-03": {
     "impl": "AfterToolCall hook activateOnTouch; instruction_activations table (migration 0009)",
@@ -1691,9 +1691,9 @@
   },
   "MEM-05": {
     "impl": "internal/instructions caps (Budget, cutChars, excludedBy); config instructions.max_file_bytes / max_total_bytes / exclude; history.Module.ContextWindow; instructions.list budget_bytes/budget_source | internal/tui/dialogs/memory (budget in the summary, diagnostics detail)",
-    "notes": "HTML comments stripped; >4 MiB skipped (too_large); per-file cap 64 KiB and, for on-demand files, 40,000 characters (truncated), each with the note '[truncated: read the rest of <path> with the file tools]'; bundle cap = 20% of the model's context window at 4 bytes per token (budget_exceeded), replaced by instructions.max_total_bytes when set; instructions.exclude globs on absolute paths (excluded; the managed file is exempt). All codes reach instructions.list and the /memory Diagnostics view. Extra codes beyond the row: budget_exceeded, import_not_found. The 40,000 cap is not scaled with the window (Claude Code raises it on 1M windows).",
+    "notes": "HTML comments stripped; >4 MiB skipped (too_large); per-file cap 64 KiB and, for on-demand files, 40,000 characters (truncated), each with the note '[truncated: read the rest of <path> with the file tools]'; bundle cap = 20% of the model's context window at 4 bytes per token (budget_exceeded), replaced by instructions.max_total_bytes when set; instructions.exclude globs on absolute paths (excluded; the managed file is exempt). All codes reach instructions.list and the /memory Diagnostics view. Extra codes beyond the row: budget_exceeded, import_not_found. The 40,000 cap is not scaled with the window (Claude Code raises it on 1M windows). Wave 3D (2026-12-09): the on-demand cap follows the context window as Claude Code's (instructions.OnDemandCap, TestOnDemandCapByWindow); path-scoped rules have Claude Code's glob budget (TestRuleGlobBudget); SXH_DISABLE_CLAUDE_MDS, SXH_SIMPLE (--bare) and SXH_DISABLE_AUTO_MEMORY (and their CLAUDE_CODE_ names) are applied (internal/application/instruction_controls.go; TestInstructionControls, internal/server TestInstructionControlsFromEnvironment).",
     "status": "done",
-    "tests": "internal/instructions: TestCaps, TestBudgetFromContextWindow, TestOnDemandFilesAreCappedInCharacters, TestExclude, TestEveryDiagnosticCode; internal/server: TestInstructionsBudgetExcludeAndOnDemandCap, TestInstructionsUntrustedImportAndCaps; internal/tui/dialogs/memory: TestEveryDiagnosticCodeIsShown"
+    "tests": "internal/instructions: TestCaps, TestBudgetFromContextWindow, TestOnDemandFilesAreCappedInCharacters, TestExclude, TestEveryDiagnosticCode; internal/server: TestInstructionsBudgetExcludeAndOnDemandCap, TestInstructionsUntrustedImportAndCaps; internal/tui/dialogs/memory: TestEveryDiagnosticCodeIsShown; internal/instructions: TestRuleGlobBudget, TestOnDemandCapByWindow, TestInstructionControls; internal/server: TestInstructionControlsFromEnvironment"
   },
   "MEM-06": {
     "impl": "Bundle.Render delimits each file in an <instructions> block and states that they cannot grant permissions; memory section likewise",
@@ -1750,10 +1750,10 @@
     "tests": "TestGoldenRemember, TestRememberSavesToTheProjectByDefault, TestRememberUserScope, TestRememberUsageErrorsAndGate, TestRememberTypeAndNearDuplicates, TestDaemonRememberThenMemory | internal/memory: TestRememberLine, TestRememberTypedLine, TestNearDuplicates; internal/server: TestMemoryMethodsEventsTraversalAndAuthorization"
   },
   "MEM-15": {
-    "impl": "partial: system-prompt staleness sentence only (internal/memory/index.go, internal/ccprompt/agentmemory.go)",
-    "notes": "Claude Code 2.1.337 does not check claims; it adds an age warning instead: a memory file older than 1 day, when Read (FileReadTool result) or surfaced as a recalled memory (`Memory: <path>:` header), is prefixed `This memory is N days old. Memories are point-in-time observations, not live state — claims about code behavior or file:line citations may be outdated. Verify against current code before asserting as fact.` (bundle: ZJt/eZt/iQ; Read result via p2o/e2o when the path is an auto-memory path). The system-prompt sentence `Recalled memories ... verify it still exists before recommending it.` is already in sxh (internal/memory/index.go). sxh has no age header and no recall. Owner question pending (stale-memory claims): adopt Claude Code's age header and drop this row's path-claim checker, or keep both. Owner decision 2026-12-09 (remaining.md, question 1): as Claude Code: build the age reminder, drop the claim checker.",
-    "status": "gap",
-    "tests": ""
+    "status": "done",
+    "impl": "internal/memory/stamp.go (AgeNotice, AgeReminder, RecallHeader); internal/application/memory_files.go (memoryFileHook: the reminder leads the Read result of an auto-memory file older than one day); internal/application/memory_recall.go (recalled memories carry the same header)",
+    "tests": "internal/memory: TestAgeReminderAsClaudeCode; internal/server: TestMemoryFilesUnderFileTools, TestMemoryRecall",
+    "notes": "Owner decision 2026-12-09 (remaining.md, question 1): Claude Code's age reminder (2.1.337 ZJt/eZt/iQ) replaces this row's path-claim checker, which is dropped."
   },
   "MEM-16": {
     "impl": "instructions and memory are system-prompt sections rebuilt on every model call, never history items",
@@ -1763,7 +1763,7 @@
   },
   "MEM-17": {
     "impl": "internal/tui (TUI-4): app/cmd_memory.go (the TUI viewer part); internal/cli/msgmem.go: `sxh memory list|show|search|save|edit|forget|export|import` over memory.list/get/put/delete/remember (save takes --type; edit uses $VISUAL/$EDITOR; export/import are JSON), `sxh instructions show` (instructions.list)",
-    "notes": "CLI done except `restore` and `verify`, refused (no revisions). Missing: a full-screen viewer with revisions, type filter and `written in session X`; no `--no-memory` per session (Claude Code's equivalents: CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, --bare, autoMemoryEnabled setting; sxh has memory.disabled / autoMemoryEnabled).",
+    "notes": "CLI done except `restore` and `verify`, refused (no revisions). Missing: a full-screen viewer with revisions, type filter and `written in session X`; no `--no-memory` per session (Claude Code's equivalents: CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, --bare, autoMemoryEnabled setting; sxh has memory.disabled / autoMemoryEnabled). Wave 3D (2026-12-09): CLAUDE_CODE_DISABLE_AUTO_MEMORY / SXH_DISABLE_AUTO_MEMORY and --bare (SXH_SIMPLE) now turn auto memory off for the session.",
     "status": "partial",
     "tests": "internal/cli: TestMemoryAndInstructionsCommands (save, list, show, search, export, forget, import, restore refused, instructions show); TestGoldenMemoryInstructions, TestMemoryEditOpensEditorAndRereads"
   },
@@ -3142,9 +3142,9 @@
   },
   "TOOL-72": {
     "status": "done",
-    "impl": "internal/application/worktree_session.go (runningTaskIn)",
-    "tests": "go test ./internal/agents -run TestExitWorktreeRefusesWhileTaskRuns",
-    "notes": "docs/cc-parity/tool-audit.md §2.13a."
+    "impl": "internal/application/worktree_session.go (runningTaskIn, otherSessionIn)",
+    "tests": "go test ./internal/agents -run 'TestExitWorktreeRefusesWhileTaskRuns|TestExitWorktreeRefusesWhileAnotherSessionIsThere'",
+    "notes": "docs/cc-parity/tool-audit.md §2.13a. Wave 3D (2026-12-09): `remove` is also refused, even with discard_changes, while another live session (a client attached, or a turn running or queued) works in the worktree: Claude Code 2.1.337 ExitWorktree error 8, `Another … session (…) is running in this worktree, though it may be idle, so this tool will not remove …, even with discard_changes.`"
   },
   "TOOL-73": {
     "status": "done",
@@ -4400,7 +4400,8 @@
   "PROMPT-14": {
     "impl": "internal/application/permissions.go (planReferenceNotice); internal/extensions/module/skills.go (invokedSkillsNotice), mcp_toolsearch.go (onSessionCompacted, unloadedToolsNotice); internal/history/forkagent.go (latestCompaction)",
     "status": "done",
-    "tests": "internal/extensions/module: TestInvokedSkillsAfterCompaction, TestCompactionUnloadsSearchedTools"
+    "tests": "internal/extensions/module: TestInvokedSkillsAfterCompaction, TestCompactionKeepsSearchedTools",
+    "notes": "Wave 3D (2026-12-09): the tools ToolSearch loaded stay loaded across a compaction (Claude Code's compactMetadata.preCompactDiscoveredTools); the next request still names them with Claude Code's text. A not-loaded deferred tool's call runs when its input fits the schema (Claude Code zZn/Lwo/kYe; internal/runtime/agent Hooks.LateTools, mcp_toolsearch.go notLoadedRuns, notLoadedFailed; TestBuiltinDeferral, TestNotLoadedText)."
   },
   "PROMPT-15": {
     "impl": "internal/tools/builtin/task.go (HeadlessAgentDefinition); internal/application/permissions_settings.go",
@@ -5347,10 +5348,10 @@
     "tests": "internal/sxhhome: TestAccountStorageIsUnwired, TestTelemetryStatsigAndServedSettings"
   },
   "HEAD-21": {
-    "impl": "internal/runtime/agent/loop.go (LowerEffortHint after a thinking-only cut), internal/tui/transcript/items.go lowerEffortKey (names the key)",
-    "notes": "Wave 3C: Claude Code's sentence follows the output-limit error when the reply was thinking only and the effort is not the lowest.",
-    "status": "done",
-    "tests": "agent TestOutputLimitLowerEffortHint, transcript TestLowerEffortKeyHint"
+    "status": "n.a.",
+    "impl": "",
+    "tests": "",
+    "notes": "Checked 2026-12-09 (wave 3D): in Claude Code 2.1.337 the hint ` Lower the effort level to leave room for a reply.` sits behind a server flag that is off by default, and the text is absent from 2.1.339. sxh sends nothing to Anthropic and reads no server flag, so the hint never shows in Claude Code as sxh runs it; not built."
   },
   "AGENT-35": {
     "impl": "internal/application subagentRunsInBackground; internal/tools/builtin/task.go (AgentTool, RunInBackground)",
@@ -5507,5 +5508,59 @@
     "impl": "internal/application/sandbox.go (confFor, sandboxFromSettings, per-network proxies), sandbox_update.go; internal/config/sandboxsettings.go (SandboxWith); internal/settings/file.go (sandbox no longer daemon-level); internal/tui/app/cmd_sandbox.go",
     "tests": "go test ./internal/server -run TestSandboxUpdate; go test ./internal/config -run TestSandboxWith",
     "notes": "owner decision 2026-12-09; docs/protocol/sandbox.md"
+  },
+  "W3D-01": {
+    "status": "done",
+    "impl": "internal/providers/anthropic/anthropic.go, betas.go, cache.go; internal/providers/provider.go",
+    "tests": "internal/providers/anthropic: TestWireShapeMatchesClaudeCode, TestRefusedBetaIsDropped",
+    "notes": "Nothing is sent to Anthropic by the tests: the requests are compared with recorded Claude Code 2.1.339 requests."
+  },
+  "W3D-02": {
+    "status": "done",
+    "impl": "internal/providers/anthropic/anthropic.go; internal/providers/models.go; internal/usage/thinking.go",
+    "tests": "internal/providers/anthropic: TestAnthropicBudgetEffortMapping, TestEffortClampedWithoutThinking; internal/providers: TestEffortDowngradePerModel",
+    "notes": "The output-limit hint of HEAD-21 is not applicable (server flag, off by default)."
+  },
+  "W3D-03": {
+    "status": "done",
+    "impl": "internal/memory/stamp.go; internal/application/memory_files.go; internal/tools/builtin/filestate.go",
+    "tests": "internal/memory: TestStampAsClaudeCode, TestIndexSizeNoticeAsClaudeCode; internal/server: TestMemoryFilesUnderFileTools",
+    "notes": ""
+  },
+  "W3D-04": {
+    "status": "done",
+    "impl": "internal/memory/recall.go; internal/application/memory_recall.go, workspace.go",
+    "tests": "internal/server: TestMemoryRecall",
+    "notes": "Off by default, as in a Claude Code that asks no server. Owner question (wave 3D report): default on?"
+  },
+  "W3D-05": {
+    "status": "done",
+    "impl": "internal/application/memory_files.go (DataMemoryActivity); internal/tui/transcript/group.go, items.go",
+    "tests": "internal/tui/transcript: TestGroupMemoryFileTools, TestGroupMemoryWording",
+    "notes": "The activity is read from the tool result, so a call counts as memory activity once it has ended. Claude Code's `Saved N memories` notice belongs to its cloud extraction and is not applicable."
+  },
+  "W3D-06": {
+    "status": "done",
+    "impl": "internal/tools/builtin/edit_match.go, fs.go, edit_hunks.go",
+    "tests": "internal/tools/builtin: TestEditFindsActualString",
+    "notes": ""
+  },
+  "W3D-07": {
+    "status": "done",
+    "impl": "internal/tools/builtin/grep.go (grepTimeLimit, grepTimeoutError)",
+    "tests": "internal/tools/builtin: TestGrepTimeLimit",
+    "notes": ""
+  },
+  "W3D-08": {
+    "status": "done",
+    "impl": "internal/scheduler/scheduler.go (CreatedByAgentDurable, SessionOnly, Recover); internal/tools/builtin/cron.go; internal/tui/hub/cron.go; docs/protocol/schedules.md",
+    "tests": "internal/scheduler: TestRecoverEndsSessionOnlyCronJobs; internal/server: TestBGCronCreateDurable",
+    "notes": "Claude Code's session-only job dies with the claude process; in sxh the daemon holds the session, so it dies with the daemon (owner question in the wave 3D report)."
+  },
+  "W3D-09": {
+    "status": "done",
+    "impl": "internal/codereview/codereview.go (ParseArgs)",
+    "tests": "internal/codereview: TestIncludeFlags, TestPromptsOfClaudeCode339",
+    "notes": "2.1.339's new description sentence, the nit / pre-existing filter and the second look are switched on from Anthropic's server and are off without it (checked live, docs/cc-parity/diff-2.1.337-2.1.339.md); not built."
   }
 }

@@ -16,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -237,7 +238,15 @@ type RPCError struct {
 	Data any
 }
 
-func (e *RPCError) Error() string { return e.Message }
+func (e *RPCError) Error() string {
+	// An internal error's message is the bare "internal error"; its data
+	// carries the cause (a provider's refusal, a failed read), which is
+	// what the user needs to see.
+	if d, ok := e.Data.(string); ok && e.Code == CodeInternal && strings.TrimSpace(d) != "" && d != e.Message {
+		return e.Message + ": " + strings.TrimSpace(d)
+	}
+	return e.Message
+}
 
 // JSON-RPC application codes (docs/protocol.md).
 const (
@@ -248,6 +257,7 @@ const (
 	CodeDenied         = -32004
 	CodeUnavailable    = -32005
 	CodeMethodNotFound = -32601
+	CodeInternal       = -32603
 )
 
 // IsCode reports whether err is an RPCError with code.

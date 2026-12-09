@@ -158,3 +158,54 @@ func TestRemember(t *testing.T) {
 		}
 	}
 }
+
+// The /code-review prompts of Claude Code 2.1.339, captured from
+// `claude -p "/code-review <args>" --model <model>` against a local
+// stand-in for the Messages API (isolated configuration directory,
+// CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, medium remembered as the
+// level typed last). They are the 2.1.337 prompts: what 2.1.339 adds
+// (the description's sentence on nits, the second look, the two flags in
+// the argument hint) is switched on from Anthropic's server and stays
+// off in a Claude Code that asks no server. The flags themselves are
+// read and kept out of the target.
+func TestPromptsOfClaudeCode339(t *testing.T) {
+	b, err := os.ReadFile("testdata/captures-2.1.339.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var caps []struct {
+		Model, Args string
+		SHA256      string `json:"sha256"`
+		Len         int
+	}
+	if err := json.Unmarshal(b, &caps); err != nil {
+		t.Fatal(err)
+	}
+	if len(caps) != 40 {
+		t.Fatalf("%d captures", len(caps))
+	}
+	for _, c := range caps {
+		got := Prompt(c.Args, Env{Model: c.Model, Agent: true, LastLevel: "medium"})
+		sum := sha256.Sum256([]byte(got))
+		if hex.EncodeToString(sum[:]) != c.SHA256 || len(got) != c.Len {
+			t.Errorf("%s %q: prompt differs from the capture (%d bytes, want %d)", c.Model, c.Args, len(got), c.Len)
+		}
+	}
+}
+
+func TestIncludeFlags(t *testing.T) {
+	for _, c := range []struct {
+		args, level, target string
+		nits, pre           bool
+	}{
+		{"medium --include-nits", "medium", "", true, false},
+		{"--include-pre-existing low foo.go", "low", "foo.go", false, true},
+		{"high main --include-nits --include-pre-existing", "high", "main", true, true},
+		{"--include-nitsx", "", "--include-nitsx", false, false},
+	} {
+		a := ParseArgs(c.args)
+		if a.Explicit != c.level || a.Target != c.target || a.IncludeNits != c.nits || a.IncludePreExisting != c.pre {
+			t.Errorf("ParseArgs(%q) = %+v", c.args, a)
+		}
+	}
+}

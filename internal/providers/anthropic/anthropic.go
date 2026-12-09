@@ -67,6 +67,10 @@ type Adapter struct {
 	// deferRefused: the API refused deferred tool loading (defer.go);
 	// loaded tools are sent inline from then on.
 	deferRefused atomic.Bool
+	// refused: betas the endpoint refused (betas.go); displayRefused:
+	// it refused thinking.display.
+	refused        refusedBetas
+	displayRefused atomic.Bool
 }
 
 // New builds an adapter.
@@ -287,7 +291,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	if !providers.AcceptsMidConversationSystem(model, lookup) {
 		msgs = providers.SystemAsReminders(msgs)
 	}
-	budgetMode := req.Thinking == providers.ThinkingBudget && (req.Effort != "" || req.ThinkingBudget > 0)
+	budgetMode := req.Thinking == providers.ThinkingBudget && (req.Effort != "" || req.ThinkingBudget > 0 || req.ThinkingAlways)
 	var marked [][2]int // the caller's own cache breakpoints (cache.go)
 	toolNames := providers.ToolNames(msgs)
 	for _, m := range msgs {
@@ -349,7 +353,16 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		body.Tools = append(body.Tools, anthropicTool{Name: t.Name, Description: t.Description, InputSchema: schema})
 	}
 
-	a.applyEffort(&body, req, budgetMode)
+	experimental := !providers.EnvTruthy(lookup, envDisableExperimentalBetas)
+	facts := wireFacts{
+		model: model, experimental: experimental, firstParty: firstParty,
+		interleaved:       interleavedThinking(model) && !providers.EnvTruthy(lookup, envDisableInterleaved),
+		contextManagement: !strings.HasPrefix(strings.ToLower(model), "claude-3-"),
+		midConversation:   providers.AcceptsMidConversationSystem(model, lookup),
+		inlineTools:       !envFalse(lookup, envInlineTools),
+	}
+	display, updates := a.resolveDisplay(req, facts, lookup)
+	a.applyEffort(&body, req, budgetMode, display)
 	if len(req.OutputSchema) > 0 {
 		if body.OutputConfig == nil {
 			body.OutputConfig = &outputConfig{}
@@ -363,7 +376,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		body.Speed = req.Speed
 		req.Betas = append(append([]string(nil), req.Betas...), providers.BetaFastMode)
 	}
-	contextBeta := a.applyContextManagement(&body, model, lookup)
+	a.applyContextManagement(&body, model, lookup)
 	layoutTools := req.Tools
 	var undoDefer *deferUndo
 	if a.deferWire(req) {
@@ -377,9 +390,19 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		if err != nil {
 			return nil, fmt.Errorf("anthropic: encode request: %w", err)
 		}
-		scopeBeta := firstParty && !a.betaRefused.Load()
+		payload = providers.WithExtraBody(payload, lookup)
+		f := facts
+		f.scopeBeta = !a.betaRefused.Load()
+		f.contextManagement = facts.contextManagement && !a.contextRefused.Load()
+		f.toolSearch = undoDefer != nil
+		f.effort = body.OutputConfig != nil && body.OutputConfig.Effort != ""
+		f.thinkingDisplayed = body.Thinking != nil && body.Thinking.Display != ""
+		f.updates = body.Thinking != nil && body.Thinking.Display == "updates"
+		head, tail := requestBetas(req, f)
+		names := append(head, cacheBetas(req.Cache, f)...)
+		names = append(append(names, req.Betas...), tail...)
 		resp, err := providers.SendWithKey(ctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
-			httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/v1/messages", bytes.NewReader(payload))
+			httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+messagesPath, bytes.NewReader(payload))
 			if err != nil {
 				return nil, err
 			}
@@ -389,14 +412,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 				httpReq.Header.Set("x-api-key", apiKey)
 			}
 			providers.ApplyHeaders(httpReq, header, "x-api-key", "x-api-key", "Authorization")
-			cacheBetas(httpReq.Header, req.Cache, firstParty, scopeBeta)
-			if contextBeta && body.ContextManagement != nil {
-				addBetas(httpReq, []string{betaContextManagement})
-			}
-			if undoDefer != nil {
-				addBetas(httpReq, []string{betaAdvancedToolUse})
-			}
-			addBetas(httpReq, req.Betas)
+			a.setBetas(httpReq.Header, names)
 			return httpReq, nil
 		})
 		if err != nil {
@@ -429,6 +445,15 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			// One retry of the refused request without the scope.
 			layout = a.systemLayout(firstParty, req.Tools)
 			body.System = systemBlocks(req, layout)
+		case a.refuseBetas(resp.StatusCode, b):
+			// One retry without the refused betas (betas.go).
+			if updates && a.refused.has(betaThinkingDisplayUpdates) && body.Thinking != nil {
+				body.Thinking.Display, _ = a.resolveDisplay(req, facts, lookup)
+			}
+		case body.Thinking != nil && body.Thinking.Display != "" && refusesThinkingDisplay(resp.StatusCode, b):
+			// One retry without a thinking display.
+			a.displayRefused.Store(true)
+			body.Thinking.Display = ""
 		default:
 			return nil, providers.ClassifyResponse(a.name, resp, b)
 		}
@@ -447,6 +472,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	return st, nil
 }
 
+// messagesPath is the Messages endpoint as Claude Code calls it.
+const messagesPath = "/v1/messages?beta=true"
+
 // thinkingBudgets maps effort levels to reasoning token budgets for
 // models that take an explicit budget.
 var thinkingBudgets = map[string]int{
@@ -457,43 +485,75 @@ var thinkingBudgets = map[string]int{
 	providers.EffortMax:    60000,
 }
 
-// thinkingDisplay is thinking.display: "summarized" unless the request
-// asks for the reasoning without its summary (showThinkingSummaries).
-func thinkingDisplay(req providers.Request) string {
-	if req.ThinkingDisplay != "" {
-		return req.ThinkingDisplay
+// thinkingBudget is Claude Code's budget of a budgeted thinking request
+// (bundle 2.1.337, the request builder): the asked budget, else the one
+// of the effort, else everything under max_tokens; clamped to
+// max(1024, min(max_tokens - 1, budget)). max_tokens is never raised.
+func thinkingBudget(req providers.Request, maxTokens int) int {
+	budget := req.ThinkingBudget
+	if budget <= 0 {
+		budget = thinkingBudgets[req.Effort]
 	}
-	return "summarized"
+	if budget <= 0 {
+		budget = maxTokens - 1
+	}
+	return max(1024, min(maxTokens-1, budget))
+}
+
+// disabledEffortCap is the highest effort a model that caps effort
+// without thinking accepts (Claude Code's pzn).
+const disabledEffortCap = providers.EffortHigh
+
+// capsEffortWhenDisabled is Claude Code's thinking_disabled_effort_cap
+// capability (yvi): claude-opus-5 rejects an effort above "high" when
+// thinking is disabled.
+func capsEffortWhenDisabled(model string) bool {
+	return providers.CanonicalClaude(model) == "claude-opus-5"
 }
 
 // applyEffort maps Request.Effort onto the Messages API.
 //
 // Adaptive mode (the default; every current model): thinking is
-// {type:"adaptive", display:"summarized"} and depth is steered with
+// {type:"adaptive", display} and depth is steered with
 // output_config.effort. Thinking blocks are never replayed, which the
 // API accepts (a history without any thinking blocks is valid).
 //
 // Budget mode (models that predate adaptive thinking): thinking is
-// {type:"enabled", budget_tokens}. Those models require a tool-calling
-// response to be replayed with its thinking blocks; the adapter keeps
-// them in memory. When the blocks of the response being continued are
-// not available (daemon restart, another adapter instance), thinking is
-// left off for that request instead of failing it.
+// {type:"enabled", budget_tokens, display} with thinkingBudget. Those
+// models require a tool-calling response to be replayed with its
+// thinking blocks; the adapter keeps them in memory. When the blocks of
+// the response being continued are not available (daemon restart,
+// another adapter instance), thinking is left off for that request
+// instead of failing it.
+//
+// With thinking turned off the effort is still sent, clamped to "high"
+// on a model that rejects a higher effort without thinking (Claude
+// Code: "output_config.effort ... clamped").
 //
 // Sampling parameters are incompatible with thinking and are dropped.
-func (a *Adapter) applyEffort(body *anthropicRequest, req providers.Request, budgetMode bool) {
+func (a *Adapter) applyEffort(body *anthropicRequest, req providers.Request, budgetMode bool, display string) {
 	if req.Thinking == providers.ThinkingDisabled {
+		if req.Effort != "" {
+			effort := req.Effort
+			if capsEffortWhenDisabled(body.Model) && providers.EffortRank(effort) > providers.EffortRank(disabledEffortCap) {
+				effort = disabledEffortCap
+			}
+			body.OutputConfig = &outputConfig{Effort: effort}
+		}
 		return // alwaysThinkingEnabled: false
 	}
 	if req.Effort == "" && !budgetMode {
 		if req.ThinkingAlways && req.Thinking != providers.ThinkingBudget {
-			body.Thinking = &thinkingParam{Type: "adaptive", Display: thinkingDisplay(req)}
+			// No effort chosen ("auto"): Claude Code sends the model's
+			// default effort.
+			body.Thinking = &thinkingParam{Type: "adaptive", Display: display}
+			body.OutputConfig = &outputConfig{Effort: providers.DefaultEffort}
 			body.Temperature = 0
 		}
 		return
 	}
 	if !budgetMode {
-		body.Thinking = &thinkingParam{Type: "adaptive", Display: thinkingDisplay(req)}
+		body.Thinking = &thinkingParam{Type: "adaptive", Display: display}
 		body.OutputConfig = &outputConfig{Effort: req.Effort}
 		body.Temperature = 0
 		return
@@ -501,18 +561,7 @@ func (a *Adapter) applyEffort(body *anthropicRequest, req providers.Request, bud
 	if !continuationHasThinking(body.Messages) {
 		return
 	}
-	budget := req.ThinkingBudget
-	if budget <= 0 {
-		budget = thinkingBudgets[req.Effort]
-	}
-	if budget < 1024 {
-		budget = 1024
-	}
-	// max_tokens must exceed the budget; leave room for the answer.
-	if body.MaxTokens < budget+4096 {
-		body.MaxTokens = budget + 4096
-	}
-	body.Thinking = &thinkingParam{Type: "enabled", BudgetTokens: budget, Display: req.ThinkingDisplay}
+	body.Thinking = &thinkingParam{Type: "enabled", BudgetTokens: thinkingBudget(req, body.MaxTokens), Display: display}
 	body.Temperature = 0
 }
 
@@ -942,32 +991,6 @@ func streamError(name, data string) *providers.Error {
 	return pe
 }
 
-// addBetas adds the request's beta names (Claude Code's --betas) to the
-// anthropic-beta header, after the ones the provider's headers set,
-// without repeating one.
-func addBetas(r *http.Request, betas []string) {
-	if len(betas) == 0 {
-		return
-	}
-	seen := map[string]bool{}
-	var all []string
-	for _, v := range r.Header.Values("anthropic-beta") {
-		for _, b := range strings.Split(v, ",") {
-			if b = strings.TrimSpace(b); b != "" && !seen[b] {
-				seen[b] = true
-				all = append(all, b)
-			}
-		}
-	}
-	for _, b := range betas {
-		if !seen[b] {
-			seen[b] = true
-			all = append(all, b)
-		}
-	}
-	r.Header.Set("anthropic-beta", strings.Join(all, ","))
-}
-
 // SystemTurns implements providers.SystemTurner.
 func (a *Adapter) SystemTurns(ctx context.Context, model string) bool {
 	if model == "" {
@@ -995,14 +1018,14 @@ type contextEdit struct {
 // cached prefix stays the same), under the context-management beta.
 // Claude Code sends it on every model but claude-3-*, through a gateway
 // too, unless experimental betas are off; once the API refused it, it
-// is no longer sent. It reports whether the beta is to be sent.
-func (a *Adapter) applyContextManagement(body *anthropicRequest, model string, lookup func(string) (string, bool)) bool {
+// is no longer sent. The beta goes on every request of such a model
+// (betas.go).
+func (a *Adapter) applyContextManagement(body *anthropicRequest, model string, lookup func(string) (string, bool)) {
 	if body.Thinking == nil || a.contextRefused.Load() || strings.HasPrefix(strings.ToLower(model), "claude-3-") ||
-		providers.EnvTruthy(lookup, "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS") {
-		return false
+		providers.EnvTruthy(lookup, envDisableExperimentalBetas) {
+		return
 	}
 	body.ContextManagement = &contextManagement{Edits: []contextEdit{{Type: "clear_thinking_20251015", Keep: "all"}}}
-	return true
 }
 
 // refusesContextManagement reports whether an API error refuses
