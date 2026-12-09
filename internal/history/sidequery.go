@@ -182,6 +182,20 @@ func (m *Module) SideQuery(ctx context.Context, opts SideQueryOptions) (*SideQue
 		h.RunSideAgentStop(context.WithoutCancel(ctx), opts.SessionID, opts.QueryID, strings.TrimSpace(answer))
 	}
 	out := &SideQueryResult{QueryID: opts.QueryID, Answer: text, Provider: p.ProviderName, Model: p.Model}
+	if usage != nil && !usage.IsZero() {
+		// The tokens count in the session's usage and cost, as every
+		// request of Claude Code's does (purpose: the side query's).
+		purpose := opts.Purpose
+		if purpose == "" {
+			purpose = PurposeSideQuestion
+		}
+		_ = ev.Durable(context.WithoutCancel(ctx), opts.SessionID, event.UsageRecorded, map[string]any{
+			"turn_id": "", "iteration": 0, "provider": p.ProviderName, "model": p.Model,
+			"input_tokens": usage.InputTokens, "output_tokens": usage.OutputTokens,
+			"cache_read_tokens": usage.CacheReadTokens, "cache_write_tokens": usage.CacheWriteTokens, "cache_write_1h_tokens": usage.CacheWrite1hTokens,
+			"stop_reason": "", "purpose": purpose, "query_id": opts.QueryID,
+		})
+	}
 	if usage != nil {
 		out.Usage = &SideQueryUsage{
 			InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens,

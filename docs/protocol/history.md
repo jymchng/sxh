@@ -531,8 +531,10 @@ Result:
 
 Answers from the session's current context (the request the next model
 call would send, without tools being run) with the session model. It is
-**not** stored in the conversation and emits no durable event; the
-answer streams as ephemeral `side_query.delta {session_id, query_id, client_id, delta}`
+**not** stored in the conversation; its only durable event is the
+request's `usage.recorded` (`purpose` the side query's, `query_id`,
+`turn_id` empty), so the session's totals and cost count it as Claude
+Code's do. The answer streams as ephemeral `side_query.delta {session_id, query_id, client_id, delta}`
 (other clients can ignore deltas of other `client_id`s). It works while
 a turn runs (unfinished tool calls are left out of the context). The
 request is the next request's system prompt, tools and messages, then a
@@ -565,8 +567,7 @@ An unknown `purpose` is -32602.
 Cancel with `session.side_query.cancel {session_id, query_id}` →
 `{cancelled}` (controller; pass your own `query_id` to be able to
 cancel), or by closing the connection. A cancelled query answers -32002
-`cancelled`. Gap: the provider usage of a side query is returned to the
-caller but not recorded durably (no event by design).
+`cancelled`.
 
 ## 7. Resume snapshot
 

@@ -718,7 +718,7 @@ func TestL3SideQueryNotPersisted(t *testing.T) {
 	f := e.d.Fake()
 	f.SetSteps(
 		fake.TextStep{Chunks: []string{"main answer"}},
-		fake.TextStep{Chunks: []string{"side ", "answer"}},
+		fake.TextStep{Chunks: []string{"side ", "answer"}, Usage: providers.Usage{InputTokens: 40, OutputTokens: 2}},
 	)
 	e.run(t, "main question")
 	items := len(e.items(t, false))
@@ -756,9 +756,30 @@ func TestL3SideQueryNotPersisted(t *testing.T) {
 			t.Fatalf("deltas = %q", deltas)
 		}
 	}
-	after, _, _ := e.d.App.EventsLatest(context.Background(), e.sid)
-	if after != latest || len(e.items(t, false)) != items {
-		t.Fatalf("side query persisted: events %d->%d", latest, after)
+	// Nothing is stored but the request's usage (CMD-26): one
+	// usage.recorded with the side question's purpose, so the session's
+	// totals and cost count it.
+	if len(e.items(t, false)) != items {
+		t.Fatal("side query persisted items")
+	}
+	evs, err := e.d.App.EventsReplay(context.Background(), e.sid, latest, 100, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	usages := 0
+	for _, ev := range evs {
+		if ev.Type != "usage.recorded" {
+			t.Fatalf("side query stored %s", ev.Type)
+		}
+		var p map[string]any
+		_ = json.Unmarshal(ev.Payload, &p)
+		if p["purpose"] != "side_question" || p["query_id"] != "q1" {
+			t.Fatalf("usage.recorded = %v", p)
+		}
+		usages++
+	}
+	if usages != 1 {
+		t.Fatalf("usage.recorded events: %d", usages)
 	}
 
 	// Cancellation.

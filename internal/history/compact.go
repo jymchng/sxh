@@ -568,7 +568,9 @@ func (m *Module) lastRealInput(ctx context.Context, sessionID string) (tokens in
 	}
 	for _, r := range rows {
 		p := decodeMap(r.Payload)
-		if p == nil || p["purpose"] == "compaction" || p["purpose"] == application.UsagePurposeAutoMode {
+		if purpose, _ := p["purpose"].(string); p == nil || purpose != "" {
+			// Helper calls (compaction, the auto mode classifier, side
+			// queries, the advisor) say nothing of the context's size.
 			continue
 		}
 		n := num(p["input_tokens"]) + num(p["cache_read_tokens"]) + num(p["cache_write_tokens"])
