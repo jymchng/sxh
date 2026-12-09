@@ -26,7 +26,8 @@ func TestAnthropicAdaptiveEffortMapping(t *testing.T) {
 		req.Temperature = 0.7
 		runStream(t, serveSSE(t, stopFixture("end_turn"), &body), req)
 		th, _ := body["thinking"].(map[string]any)
-		if th["type"] != "adaptive" || th["display"] != "summarized" {
+		// A headless call: Claude Code's display "omitted".
+		if th["type"] != "adaptive" || th["display"] != "omitted" {
 			t.Fatalf("effort %s: thinking = %v", effort, body["thinking"])
 		}
 		if _, has := th["budget_tokens"]; has {
@@ -50,7 +51,9 @@ func TestAnthropicAdaptiveEffortMapping(t *testing.T) {
 }
 
 func TestAnthropicBudgetEffortMapping(t *testing.T) {
-	want := map[string]float64{"low": 2048, "medium": 8192, "high": 16384, "xhigh": 32768, "max": 60000}
+	// Claude Code's clamp: max(1024, min(max_tokens - 1, budget)), with
+	// max_tokens (32000 here) left as it is.
+	want := map[string]float64{"low": 2048, "medium": 8192, "high": 16384, "xhigh": 31999, "max": 31999}
 	for effort, budget := range want {
 		var body map[string]any
 		runStream(t, serveSSE(t, stopFixture("end_turn"), &body), effortReq(effort, providers.ThinkingBudget))
@@ -72,6 +75,26 @@ func TestAnthropicBudgetEffortMapping(t *testing.T) {
 	runStream(t, serveSSE(t, stopFixture("end_turn"), &body), req)
 	if th, _ := body["thinking"].(map[string]any); th["budget_tokens"] != float64(5000) {
 		t.Fatalf("explicit budget: %v", body["thinking"])
+	}
+	// The clamp's two ends, and the default budget (everything under
+	// max_tokens) of a model that thinks without an effort.
+	for _, c := range []struct {
+		budget, maxTokens int
+		effort            string
+		want              float64
+	}{
+		{budget: 100, maxTokens: 8000, effort: "low", want: 1024},
+		{budget: 50000, maxTokens: 8000, effort: "low", want: 7999},
+		{budget: 0, maxTokens: 8000, effort: "", want: 7999},
+	} {
+		req := effortReq(c.effort, providers.ThinkingBudget)
+		req.ThinkingBudget, req.MaxTokens, req.ThinkingAlways = c.budget, c.maxTokens, true
+		body = nil
+		runStream(t, serveSSE(t, stopFixture("end_turn"), &body), req)
+		th, _ := body["thinking"].(map[string]any)
+		if th["budget_tokens"] != c.want || body["max_tokens"] != float64(c.maxTokens) {
+			t.Fatalf("clamp %+v: thinking %v max_tokens %v", c, th, body["max_tokens"])
+		}
 	}
 }
 

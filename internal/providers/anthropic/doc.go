@@ -21,7 +21,8 @@
 //
 // # Wire behaviour
 //
-// CreateResponse POSTs to {BaseURL}/v1/messages with stream:true.
+// CreateResponse POSTs to {BaseURL}/v1/messages?beta=true with stream:true
+// and Claude Code's beta set (betas.go).
 // MaxTokens defaults to the model's default output limit
 // (providers.ModelOutputLimit) when the request leaves it unset (the API
 // requires it; the agent loop always sets it). The system prompt goes in the top-level "system" field and

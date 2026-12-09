@@ -91,6 +91,17 @@ residue).
 | 7 | Package-manager redirects in the sandbox | (absent) | `CLAUDE_PACKAGE_INDEX_URL`, `CLAUDE_CONDA_CHANNEL_ALIAS`, `ENABLE_USER_SITE`, `ENABLE_NETWORK`, `CLAUDE_RUNNER_DENY_READ_FILE`, `..._IN_SANDBOX`, `..._REAL_FILE` | sxh sandbox ([../protocol/sandbox.md](../protocol/sandbox.md)) has none | Not now: cloud/runner environment variables. Record in [knowledge/16-env-vars.md](knowledge/16-env-vars.md) when the sandbox is revisited. |
 | 8 | Model picker legacy rows | "Opus 4.7", "Opus 4.8" rows | "Opus 4.7 · Legacy", "Opus 4.8 · Legacy" | sxh model list comes from providers (owner decision §1 of [differences-from-cc.md](../differences-from-cc.md)) | No. |
 
+Rows 1 and 2, checked live on 2026-12-09 (`claude` 2.1.339 against a
+local stand-in for the Messages API, isolated configuration,
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`): with no answer from
+Anthropic's server the description and the argument hint are the 2.1.337
+ones, the review prompts are the 2.1.337 prompts byte for byte (40
+captures, `internal/codereview/testdata/captures-2.1.339.json`), a forked
+review makes one request and its result keeps `nit` and `pre_existing`
+findings. Both rows are server-switched and off by default. Only the
+parsing shows: `--include-nits` and `--include-pre-existing` are taken
+out of the review target, which sxh now does too.
+
 Everything else sxh copies is unchanged: the main system prompt
 (`internal/ccprompt/testdata/main-interactive.txt`), the subagent prompts,
 the title/name prompts, the compaction and partial-compaction prompts

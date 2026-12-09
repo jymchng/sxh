@@ -308,6 +308,10 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 // call to a managed background process (durable process.started with
 // promoted=true). The tool call returns early; output keeps flowing into
 // the process log, which starts at the beginning of the command's output.
+// fgRegisterWait is how long Background waits for a call that has not
+// registered its process yet.
+const fgRegisterWait = 3 * time.Second
+
 func (m *Manager) Background(ctx context.Context, sessionID, callID string) (*Process, error) {
 	return m.BackgroundVia(ctx, sessionID, callID, ViaToolBackground)
 }
@@ -318,16 +322,30 @@ func (m *Manager) BackgroundVia(ctx context.Context, sessionID, callID, via stri
 	if sessionID == "" || callID == "" {
 		return nil, fmt.Errorf("%w: session_id and call_id are required", ErrInvalid)
 	}
-	m.mu.Lock()
-	p := m.fg[fgKey(sessionID, callID)]
-	m.mu.Unlock()
+	// The client sees the call running as soon as the tool starts; the
+	// command registers here a moment later, once its process exists.
+	// A request in that window waits for it rather than failing.
+	deadline := time.Now().Add(fgRegisterWait)
+	var p *proc
+	for {
+		m.mu.Lock()
+		p = m.fg[fgKey(sessionID, callID)]
+		m.mu.Unlock()
+		if p != nil || time.Now().After(deadline) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
 	if p == nil {
 		return nil, fmt.Errorf("%w: no running shell execution for call %s", ErrNotFound, callID)
 	}
 	if err := m.checkLimits(sessionID); err != nil {
 		return nil, err
 	}
-	_ = ctx
 	return m.promote(p, via)
 }
 

@@ -30,6 +30,57 @@ func ValidEffort(e string) bool {
 	return false
 }
 
+// EffortRank is the position of e in EffortLevels, -1 when e is not a
+// level.
+func EffortRank(e string) int {
+	for i, l := range EffortLevels() {
+		if l == e {
+			return i
+		}
+	}
+	return -1
+}
+
+// DefaultEffort is the effort of a model whose session asks for none
+// (Claude Code's "auto": the model's default_effort, "high" when its
+// catalog names none).
+const DefaultEffort = EffortHigh
+
+// noMaxEffort are the models without the "max" effort, noXHighEffort
+// the further ones without "xhigh" (canonical names: canonicalClaude).
+var (
+	noMaxEffort = map[string]bool{
+		"claude-opus-4-0": true, "claude-opus-4-1": true, "claude-opus-4-5": true,
+		"claude-sonnet-4-0": true, "claude-sonnet-4-5": true, "claude-haiku-4-5": true,
+	}
+	noXHighEffort = map[string]bool{"claude-opus-4-6": true, "claude-sonnet-4-6": true}
+)
+
+// SupportsMaxEffort reports whether a model takes the "max" effort
+// (Claude Code's WGe: every model but claude-3-*, opus 4.0, 4.1 and
+// 4.5, sonnet 4.0 and 4.5, haiku 4.5).
+func SupportsMaxEffort(id string) bool {
+	m := canonicalClaude(id)
+	return !strings.Contains(m, "claude-3-") && !noMaxEffort[m]
+}
+
+// SupportsXHighEffort reports whether a model takes the "xhigh" effort
+// (Claude Code's iMt: the SupportsMaxEffort models without opus 4.6 and
+// sonnet 4.6).
+func SupportsXHighEffort(id string) bool {
+	return SupportsMaxEffort(id) && !noXHighEffort[canonicalClaude(id)]
+}
+
+// DowngradeEffort is Claude Code's silent per-model downgrade (yzn): a
+// level the model does not take becomes "high".
+func DowngradeEffort(id, level string) string {
+	switch {
+	case level == EffortMax && !SupportsMaxEffort(id), level == EffortXHigh && !SupportsXHighEffort(id):
+		return EffortHigh
+	}
+	return level
+}
+
 // Thinking modes of a model (ModelInfo.ThinkingMode, Request.Thinking).
 const (
 	// ThinkingNone: the model has no reasoning knob beyond effort.
@@ -153,7 +204,13 @@ func (m ModelInfo) EffortLevels() []string {
 	if !m.SupportsEffort {
 		return nil
 	}
-	return EffortLevels()
+	var out []string
+	for _, l := range EffortLevels() {
+		if DowngradeEffort(m.ID, l) == l {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // GuessCapabilities fills SupportsEffort, SupportsThinking and

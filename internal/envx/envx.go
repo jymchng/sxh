@@ -131,7 +131,9 @@ var Aliases = []Alias{
 	{"SXH_PROMPT_CACHE_TTL", "CLAUDE_CODE_PROMPT_CACHE_TTL", Read, "prompt cache lifetime (5m or 1h) of the main conversation's requests on an anthropic provider; wins over the promptCacheTtl setting"},
 	{"SXH_SUBAGENT_PROMPT_CACHE_TTL", "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL", Read, "prompt cache lifetime (5m or 1h) of subagents' requests; wins over subagentPromptCacheTtl and the agent's experimental.cacheTtl"},
 	{"SXH_MESSAGES_PROMPT_CACHE_TTL", "CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL", Read, "5m keeps the message cache breakpoints at five minutes under a one-hour lifetime"},
-	{"SXH_DISABLE_EXPERIMENTAL_BETAS", "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS", Read, "no extended-cache-ttl, prompt-caching-scope or cache-diagnosis beta header (the 1h lifetime is still written), no global-scope system breakpoint, one message cache breakpoint instead of two and none on a trailing system message"},
+	{"SXH_DISABLE_EXPERIMENTAL_BETAS", "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS", Read, "only the claude-code, interleaved-thinking and effort betas are sent: no extended-cache-ttl, prompt-caching-scope or cache-diagnosis beta header (the 1h lifetime is still written), no thinking.display, no context management, no global-scope system breakpoint, one message cache breakpoint instead of two and none on a trailing system message"},
+	{"SXH_THINKING_DISPLAY_UPDATES", "CLAUDE_CODE_THINKING_DISPLAY_UPDATES", Read, "false: an anthropic provider never asks for thinking.display \"updates\" (and sends no thinking-display-updates beta)"},
+	{"SXH_INLINE_TOOLS", "CLAUDE_CODE_INLINE_TOOLS", Read, "false: an anthropic provider sends no inline-tools beta"},
 	{"SXH_ASSUME_FIRST_PARTY_BASE_URL", "_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL", Read, "treat the anthropic base URL as first party: global-scope cache breakpoint on the static system prompt, prompt-caching-scope and cache-diagnosis betas"},
 	{"SXH_FORCE_MID_CONVERSATION_SYSTEM", "CLAUDE_CODE_FORCE_MID_CONVERSATION_SYSTEM", Read, "send the environment, model, deferred-tool, skill and date notices as mid-conversation system messages to every anthropic model, also those before claude-opus-4-8 (which otherwise get them as <system-reminder> text)"},
 	{"SXH_ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", Read, "the sonnet model DISABLE_PROMPT_CACHING_SONNET names (default claude-sonnet-4-6)"},
@@ -160,6 +162,11 @@ var Aliases = []Alias{
 	{"SXH_SESSION_ATTENDED", "CLAUDE_CODE_SESSION_ATTENDED", Set, "1 when a person drives the session (interactive), 0 for print mode and background sessions, in hook environments"},
 	{"SXH_PID", "CLAUDE_PID", Set, "the process id of sxh-daemon, in hook environments"},
 	{"SXH_SHELL_PREFIX", "CLAUDE_CODE_SHELL_PREFIX", Read, "a command that wraps every command hook: it runs as <prefix> '<command>'"},
+	{"SXH_GLOB_TIMEOUT_SECONDS", "CLAUDE_CODE_GLOB_TIMEOUT_SECONDS", Read, "Grep's time limit in seconds (default 20, 60 under WSL; at most 600)"},
+	// Instruction files and auto memory.
+	{"SXH_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_CLAUDE_MDS", Read, "load no instruction file (AGENTS.md, CLAUDE.md, rules) for the session"},
+	{"SXH_DISABLE_AUTO_MEMORY", "CLAUDE_CODE_DISABLE_AUTO_MEMORY", Read, "1 turns auto memory off; 0 forces it on, over --bare and the autoMemoryEnabled setting"},
+	{"SXH_SIMPLE", "CLAUDE_CODE_SIMPLE", Read, "set by --bare: no instruction file (unless --instruction-dirs names directories, which then load alone) and no auto memory"},
 }
 
 var index = func() map[string]Alias {

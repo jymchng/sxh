@@ -329,7 +329,12 @@ type Hooks struct {
 	// filters removed, before UnavailableTexts: the first non-empty text
 	// wins (a deferred tool that is not loaded answers with Claude Code's
 	// "Load the tool first" text).
-	UnavailableFuncs []func(ctx context.Context, info TurnInfo, name string) string
+	UnavailableFuncs []func(ctx context.Context, info TurnInfo, name string, input json.RawMessage) string
+	// LateTools let a call to a tool the filters removed run after all:
+	// the first function that answers true gives the definition to run
+	// (Claude Code runs a deferred tool that is not loaded when the
+	// call's input fits its schema).
+	LateTools []func(ctx context.Context, info TurnInfo, name string, input json.RawMessage) (tools.Definition, bool)
 	// UnavailableTexts give the error result of a call to a tool the
 	// filters removed, by tool name (default "tool <name> is not
 	// available"): ExitPlanMode outside plan mode answers with Claude
@@ -373,6 +378,7 @@ func (h *Hooks) Merge(o *Hooks) *Hooks {
 		out.ToolFilters = append(out.ToolFilters, x.ToolFilters...)
 		out.FinalToolFilters = append(out.FinalToolFilters, x.FinalToolFilters...)
 		out.UnavailableFuncs = append(out.UnavailableFuncs, x.UnavailableFuncs...)
+		out.LateTools = append(out.LateTools, x.LateTools...)
 		for k, v := range x.UnavailableTexts {
 			if out.UnavailableTexts == nil {
 				out.UnavailableTexts = map[string]string{}
@@ -548,13 +554,13 @@ func (h *Hooks) filterTools(ctx context.Context, info TurnInfo, defs []tools.Def
 }
 
 // unavailableText is the error result of a call to a filtered-out tool.
-func (h *Hooks) unavailableText(ctx context.Context, info TurnInfo, name string) string {
+func (h *Hooks) unavailableText(ctx context.Context, info TurnInfo, name string, input json.RawMessage) string {
 	if h != nil {
 		for _, f := range h.UnavailableFuncs {
 			if f == nil {
 				continue
 			}
-			if msg := f(ctx, info, name); msg != "" {
+			if msg := f(ctx, info, name, input); msg != "" {
 				return msg
 			}
 		}
@@ -563,6 +569,21 @@ func (h *Hooks) unavailableText(ctx context.Context, info TurnInfo, name string)
 		}
 	}
 	return fmt.Sprintf("tool %s is not available", name)
+}
+
+// lateTool is the definition of a filtered-out tool that runs after all.
+func (h *Hooks) lateTool(ctx context.Context, info TurnInfo, name string, input json.RawMessage) (tools.Definition, bool) {
+	if h != nil {
+		for _, f := range h.LateTools {
+			if f == nil {
+				continue
+			}
+			if d, ok := f(ctx, info, name, input); ok {
+				return d, true
+			}
+		}
+	}
+	return tools.Definition{}, false
 }
 
 func (h *Hooks) beforeModel(ctx context.Context, cs *CallState) error {

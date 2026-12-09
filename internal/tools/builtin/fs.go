@@ -160,7 +160,10 @@ type editPlan struct {
 	exists  bool   // the file exists
 	content string // its text
 	n       int    // occurrences of old_string
-	stale   bool   // changed since read, but the edit still applies
+	// old and repl are old_string and new_string as the file writes
+	// them (curly quotes, \uXXXX escapes: edit_match.go).
+	old, repl string
+	stale     bool // changed since read, but the edit still applies
 }
 
 // Validate implements tools.Validator: Claude Code's Edit checks its input
@@ -214,7 +217,11 @@ func (t *editFile) plan(ctx context.Context, loc workspace.Location, a editArgs)
 	if strings.HasSuffix(loc.Abs, ".ipynb") {
 		return p, errEditNotebook
 	}
-	p.n = strings.Count(p.content, a.OldString)
+	p.old, p.repl = a.OldString, a.NewString
+	if actual := findActualString(p.content, a.OldString); actual != "" && actual != a.OldString {
+		p.old, p.repl = actual, adaptNewString(a.OldString, actual, a.NewString)
+	}
+	p.n = strings.Count(p.content, p.old)
 	applies := p.n == 1 || (p.n > 1 && a.ReplaceAll)
 	if cc, _ := tools.CallFrom(ctx); cc.SessionID != "" {
 		r, ok := lastRead(cc.SessionID, loc.Real)
@@ -256,9 +263,9 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	}
 	updated := a.NewString
 	if a.OldString != "" {
-		updated = strings.Replace(p.content, a.OldString, a.NewString, 1)
+		updated = strings.Replace(p.content, p.old, p.repl, 1)
 		if a.ReplaceAll {
-			updated = strings.ReplaceAll(p.content, a.OldString, a.NewString)
+			updated = strings.ReplaceAll(p.content, p.old, p.repl)
 		}
 	}
 	if err := t.ws.WriteFileAt(loc.Real, a.Path, []byte(updated)); err != nil {
@@ -271,7 +278,7 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		return tools.Result{Output: fmt.Sprintf("created %s", a.Path), Data: out}, nil
 	}
 	if a.OldString != "" {
-		if hunks := editHunks(p.content, a.OldString, a.NewString, a.ReplaceAll); hunks != nil {
+		if hunks := editHunks(p.content, p.old, p.repl, a.ReplaceAll); hunks != nil {
 			out["edit"] = editData(a.Path, hunks, p.n)
 		}
 	}

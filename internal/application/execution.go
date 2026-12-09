@@ -88,6 +88,47 @@ func (s *Services) SetModelRefResolver(r ModelRefResolver) {
 	s.ext.modelRef = r
 }
 
+// ModelCanonicalizer maps a model name of a provider (an alias such as
+// "sonnet", or an id) to the id the provider is called with; a name it
+// does not know is returned as it is.
+type ModelCanonicalizer func(ctx context.Context, provider, model string) string
+
+// SetModelCanonicalizer installs the canonicalizer (the models area's
+// catalog). Claude Code keeps an alias in the settings (so "sonnet"
+// follows the newest Sonnet) and sends the model id on every request;
+// sxh keeps the alias in the session's configuration and resolves it in
+// modelSettings, so every request the daemon builds (turns, compaction,
+// /btw, summaries) names the id.
+func (s *Services) SetModelCanonicalizer(c ModelCanonicalizer) {
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.modelCanon = c
+}
+
+func (s *Services) canonicalModel(ctx context.Context, provider, model string) string {
+	s.ext.mu.RLock()
+	c := s.ext.modelCanon
+	s.ext.mu.RUnlock()
+	if model == "" {
+		return model
+	}
+	// Claude Code's aliases (sonnet, opus, haiku, fable): the provider's
+	// own alias, else on an anthropic provider ANTHROPIC_DEFAULT_<ALIAS>_MODEL
+	// or Claude Code's table, as for a subagent's model (aliasModel).
+	if isAgentModelAlias(model) {
+		if id := s.aliasModel(ctx, provider, strings.ToLower(strings.TrimSpace(model))); id != "" {
+			return id
+		}
+	}
+	if c == nil {
+		return model
+	}
+	if id := c(ctx, provider, model); id != "" {
+		return id
+	}
+	return model
+}
+
 func (s *Services) resolveModelRef(ctx context.Context, current, ref string) (provider, model string) {
 	s.ext.mu.RLock()
 	r := s.ext.modelRef
@@ -118,6 +159,7 @@ func (s *Services) modelSettingsNoCache(sess *session.Session) (agent.ModelSetti
 	// model, effort and a system prompt that replaces the base one.
 	sess, agentPrompt := s.withMainAgent(sess)
 	provName, model := s.ModelSelection(sess)
+	model = s.canonicalModel(context.Background(), provName, model)
 	prov, err := s.provReg.Get(provName)
 	if err != nil {
 		return agent.ModelSettings{}, err

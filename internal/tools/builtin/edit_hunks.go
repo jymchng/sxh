@@ -158,6 +158,9 @@ func (t *editFile) Preview(_ context.Context, input json.RawMessage) map[string]
 	if err != nil {
 		return nil
 	}
+	if actual := findActualString(string(data), a.OldString); actual != "" && actual != a.OldString {
+		a.OldString, a.NewString = actual, adaptNewString(a.OldString, actual, a.NewString)
+	}
 	hunks := editHunks(string(data), a.OldString, a.NewString, a.ReplaceAll)
 	if hunks == nil {
 		return nil

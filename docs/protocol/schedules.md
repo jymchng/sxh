@@ -28,7 +28,7 @@ Feature strings (`runtime.capabilities.features`):
   interval_ms?, cron?,          // recurring: exactly one of them
   next_run_at?,                 // absent once ended (or while a one-shot is firing)
   enabled,
-  created_by: "user" | "agent",
+  created_by: "user" | "agent" | "agent_durable",   // "agent" with a cron: a session-only CronCreate job, ended (cancelled) when the daemon restarts; "agent_durable": CronCreate with durable: true
   expires_at?,                  // recurring only; default created_at + 30 days
   max_runs?,                    // 0/absent = unlimited; a one-shot has 1
   run_count, skipped_count?,

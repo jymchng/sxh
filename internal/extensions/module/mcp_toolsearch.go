@@ -101,7 +101,11 @@ type toolSearchState struct {
 	// (what ToolSearch searches), unloaded the ones it left out.
 	defs     map[string][]tools.Definition
 	unloaded map[string]map[string]tools.Definition
-	// dropped are the tools a compaction unloaded, to be named once
+	// hinted marks the sessions whose model was told, after a failed
+	// call, that the tool's schema was not in its prompt.
+	hinted map[string]bool
+	// dropped are the loaded tools whose schemas a compaction took out
+	// of the context, to be named once
 	// (Claude Code's note after a compaction).
 	dropped map[string][]string
 	// decl is the latch of a session's requests: whether they declared
@@ -378,31 +382,97 @@ func (s *toolSearchState) deferredDefs(sessionID string) []tools.Definition {
 	return s.defs[sessionID]
 }
 
-// notLoadedText answers a call to a deferred tool that is not loaded with
-// Claude Code's text (the hint it adds to the InputValidationError of
-// such a call, with the tool's schema for reference).
-func (m *Module) notLoadedText(_ context.Context, info agent.TurnInfo, name string) string {
-	m.search.mu.Lock()
-	m.search.init()
-	d, ok := m.search.unloaded[info.SessionID][name]
-	m.search.mu.Unlock()
+// A call to a deferred tool that is not loaded, as Claude Code 2.1.337
+// (zZn, Lwo, kYe): the input is checked against the tool's schema like
+// any call's. When it fits, the call runs. When it does not, the result
+// is the InputValidationError followed by the "schema was not sent"
+// text. And when an MCP tool called this way runs and fails, its error
+// gets the "input schema was not in your prompt" text, once.
+
+// notLoadedRuns lets a not-loaded deferred tool run when the input fits
+// its schema.
+func (m *Module) notLoadedRuns(_ context.Context, info agent.TurnInfo, name string, input json.RawMessage) (tools.Definition, bool) {
+	d, ok := m.search.notLoaded(info.SessionID, name)
+	if !ok || tools.CheckInput(d.Name, d.InputSchema, input) != "" {
+		return tools.Definition{}, false
+	}
+	return d, true
+}
+
+// notLoadedText answers a not-loaded deferred tool's call whose input
+// does not fit its schema.
+func (m *Module) notLoadedText(_ context.Context, info agent.TurnInfo, name string, input json.RawMessage) string {
+	d, ok := m.search.notLoaded(info.SessionID, name)
 	if !ok {
 		return ""
 	}
-	return NotLoadedText(d)
+	return NotLoadedText(d, input)
 }
 
-// NotLoadedText is the error result of a call to the deferred tool d
-// before ToolSearch loaded it.
-func NotLoadedText(d tools.Definition) string {
-	text := "InputValidationError: " + d.Name + " was called before its schema was loaded.\n\n" +
-		"This tool's schema was not sent to the API — it was not in the discovered-tool set derived from message history. " +
+// notLoaded returns the definition of a deferred tool that the
+// session's last request left out.
+func (s *toolSearchState) notLoaded(sessionID, name string) (tools.Definition, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.init()
+	d, ok := s.unloaded[sessionID][name]
+	return d, ok
+}
+
+// NotLoadedText is the error result of a call to the deferred tool d,
+// before ToolSearch loaded it, with an input that does not fit its
+// schema: the InputValidationError and Claude Code's hint (Lwo).
+func NotLoadedText(d tools.Definition, input json.RawMessage) string {
+	text := tools.CheckInput(d.Name, d.InputSchema, input)
+	if text == "" {
+		text = "InputValidationError: " + d.Name + " failed due to the following issue:\nThe input is invalid"
+	}
+	text += "\n\nThis tool's schema was not sent to the API \u2014 it was not in the discovered-tool set derived from message history. " +
 		"Without the schema in your prompt, typed parameters (arrays, numbers, booleans) get emitted as strings and the client-side parser rejects them. " +
 		"Load the tool first: call " + ToolSearchName + " with query \"select:" + d.Name + "\", then retry this call."
 	if params := compactSchema(d.InputSchema); params != "" {
 		text += " For reference, this tool's input schema is: " + params
 	}
 	return text
+}
+
+// notLoadedSchemaMax is Claude Code's Rve: a longer schema is not
+// quoted in the hint of a failed call.
+const notLoadedSchemaMax = 10000
+
+// notLoadedFailed adds Claude Code's hint (kYe) to the error of an MCP
+// tool that ran without its schema loaded: once, until a compaction
+// takes it out of the context.
+func (m *Module) notLoadedFailed(_ context.Context, call *agent.ToolCallInfo, res *tools.Result) {
+	if res == nil || !res.IsError || res.NotRun || !strings.HasPrefix(call.Name, "mcp__") {
+		return
+	}
+	d, ok := m.search.notLoaded(call.SessionID, call.Name)
+	if !ok {
+		return
+	}
+	m.search.mu.Lock()
+	hinted := m.search.hinted[call.SessionID]
+	if m.search.hinted == nil {
+		m.search.hinted = map[string]bool{}
+	}
+	m.search.hinted[call.SessionID] = true
+	m.search.mu.Unlock()
+	if hinted {
+		return
+	}
+	res.Output += NotLoadedFailureHint(d)
+}
+
+// NotLoadedFailureHint is Claude Code's kYe text for the tool d.
+func NotLoadedFailureHint(d tools.Definition) string {
+	lead := "\n\nThis tool's input schema was not in your prompt when you called it. "
+	load := "call " + ToolSearchName + " with query \"select:" + d.Name + "\" to load the tool, then call it again."
+	schema := compactSchema(d.InputSchema)
+	if schema == "" || len(schema) > notLoadedSchemaMax {
+		return lead + "If the error above is about the input, " + load
+	}
+	return lead + "The input schema is: " + schema + "\nIf your input does not match this schema, correct it and call the tool again. If it matches, the error above has another cause. If the corrected call fails the same way, " + load
 }
 
 func dropNamed(defs []tools.Definition, name string) []tools.Definition {
@@ -742,14 +812,19 @@ func searchTools(defs []tools.Definition, query string, limit int) (matched []to
 	return matched, nil
 }
 
-// onSessionCompacted unloads the tools ToolSearch loaded: as in Claude
-// Code their schemas leave the context with the compacted messages, and
-// the next request names them (unloadedToolsNotice).
+// onSessionCompacted handles the tools ToolSearch loaded at a
+// compaction as Claude Code 2.1.337 does: they stay loaded (its
+// compact_boundary record carries them as preCompactDiscoveredTools, and
+// they stay in the discovered-tool set, so a call still runs), and since
+// their schemas left the context with the compacted messages, the next
+// request names them and asks the model to load a schema again before it
+// calls one (unloadedToolsNotice).
 func (m *Module) onSessionCompacted(_ context.Context, env events.Envelope) {
 	m.search.mu.Lock()
 	defer m.search.mu.Unlock()
 	m.search.init()
 	delete(m.search.decl, env.SessionID)
+	delete(m.search.hinted, env.SessionID)
 	var names []string
 	for n := range m.search.loaded[env.SessionID] {
 		names = append(names, n)
@@ -758,8 +833,6 @@ func (m *Module) onSessionCompacted(_ context.Context, env events.Envelope) {
 		return
 	}
 	sort.Strings(names)
-	delete(m.search.loaded, env.SessionID)
-	delete(m.search.decl, env.SessionID)
 	m.search.scanned[env.SessionID] = true
 	if m.search.dropped == nil {
 		m.search.dropped = map[string][]string{}
@@ -767,8 +840,8 @@ func (m *Module) onSessionCompacted(_ context.Context, env events.Envelope) {
 	m.search.dropped[env.SessionID] = names
 }
 
-// unloadedToolsNotice names, once, the tools a compaction unloaded
-// (Claude Code's text).
+// unloadedToolsNotice names, once, the loaded tools whose schemas a
+// compaction took out of the context (Claude Code's text).
 func (m *Module) unloadedToolsNotice(_ context.Context, info agent.TurnInfo, announced string) (string, string, error) {
 	m.search.mu.Lock()
 	names := m.search.dropped[info.SessionID]
