@@ -189,6 +189,7 @@ func (m *Module) loopHooks() *agent.Hooks {
 		Notices: []agent.Notice{
 			{Kind: "skills", Order: agent.NoticeOrderSkills, Build: m.skillNotice},
 			{Kind: noticeHookStart, Order: agent.NoticeOrderHookStart, Build: m.hookNotice(func(n hookNotes) []string { return n.start })},
+			{Kind: noticeSubagentStart, Order: agent.NoticeOrderHookStart, Build: m.subagentStartNotice},
 			{Kind: noticeHookPrompt, Order: agent.NoticeOrderHookPrompt, Build: m.hookNotice(func(n hookNotes) []string { return n.prompt })},
 			{Kind: "hook_notes", Order: agent.NoticeOrderHookPrompt, Build: m.modelSwitchNotice},
 			{Kind: "async_hook_response", Order: agent.NoticeOrderHookPrompt, Build: func(ctx context.Context, info agent.TurnInfo, _ string) (string, string, error) {
@@ -365,10 +366,12 @@ func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 			return
 		}
 		active, prior := m.stopChain(ctx, end.TurnID)
+		tasks, schedules := m.stopHookWork(ctx, parent, end.SessionID)
 		res := m.run(ctx, snap, hookRun{log: end.SessionID, turnID: end.TurnID},
 			hooks.SubagentStop, agentType, snap.workspace, hooks.Payload{
 				SessionID: parent, TurnID: end.TurnID, StopHookActive: &active, LastMessage: last,
 				AgentID: end.SessionID, AgentType: agentType,
+				BackgroundTasks: &tasks, SessionCrons: &schedules,
 			})
 		m.afterSubagentStop(ctx, end.SessionID, end.TurnID, res, end.Err, prior)
 		return
@@ -391,14 +394,7 @@ func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 	active, prior := m.stopChain(ctx, end.TurnID)
 	// EXT-24: the background work in flight and the schedules that will
 	// wake the session (Claude Code's background_tasks, session_crons).
-	work, crons := m.app.StopHookWork(ctx, end.SessionID)
-	tasks, schedules := make([]hooks.BackgroundTask, len(work)), make([]hooks.SessionCron, len(crons))
-	for i, w := range work {
-		tasks[i] = w
-	}
-	for i, c := range crons {
-		schedules[i] = c
-	}
+	tasks, schedules := m.stopHookWork(ctx, end.SessionID)
 	res := m.run(ctx, snap, hookRun{log: end.SessionID, turnID: end.TurnID},
 		hooks.Stop, "", snap.workspace, hooks.Payload{
 			SessionID: end.SessionID, TurnID: end.TurnID, StopHookActive: &active, LastMessage: last,
@@ -431,20 +427,22 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 		go m.armPluginMonitors(context.WithoutCancel(ctx), t.SessionID, snap, "")
 		m.ensureFileWatch(t.SessionID, snap) // FileChanged hooks
 	}
-	parent, agentType, isSubagent := "", "", false
-	if first {
-		parent, agentType, isSubagent = m.subagentOf(ctx, t.SessionID)
-	}
+	// Claude Code runs SubagentStart hooks every time a subagent starts
+	// running: when it is spawned and each time a message resumes it.
+	// A turn that a blocking SubagentStop hook started continues the
+	// same run.
+	parent, agentType, isSubagent := m.subagentOf(ctx, t.SessionID)
 	switch {
-	case first && isSubagent:
-		if len(hooks.Select(snap.hooks, hooks.SubagentStart, agentType)) > 0 {
+	case isSubagent:
+		if t.Meta[MetaStopHook] == "" && len(hooks.Select(snap.hooks, hooks.SubagentStart, agentType)) > 0 {
 			hr := hr
 			hr.cannotBlock = "SubagentStart hooks cannot block"
 			res := m.run(ctx, snap, hr, hooks.SubagentStart, agentType, t.WorkspacePath, hooks.Payload{
 				SessionID: parent, TurnID: t.TurnID, AgentID: t.SessionID, AgentType: agentType,
 			})
-			// The context goes to the subagent, as in Claude Code.
-			start = append(start, hookTexts(hooks.SubagentStart, "", res)...)
+			// The context goes to the subagent, as in Claude Code, and
+			// stays with it (subagentStartNotice).
+			m.setSubagentStartContext(t.SessionID, hookTexts(hooks.SubagentStart, "", res))
 		}
 	case first && len(hooks.Select(snap.hooks, hooks.SessionStart, "")) > 0:
 		// The current turn may not be stored yet (a fresh submit is

@@ -112,7 +112,7 @@ func TestProxyAllowsOnlyListedHosts(t *testing.T) {
 	// A wildcard entry never reaches a loopback address: an allowed
 	// domain must not become a way into the machine's own services.
 	allowed, denied = []string{"*.localtest.invalid", "*"}, nil
-	if _, _, reason := p.check("127.0.0.1", 80); reason != "" {
+	if _, _, reason, _ := p.check("127.0.0.1", 80); reason != "" {
 		t.Fatalf("check refused a matching host: %s", reason)
 	}
 	resp, err = c.Get("http://127.0.0.1:" + port + "/")

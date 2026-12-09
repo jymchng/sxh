@@ -64,6 +64,9 @@ type Client struct {
 	untrusted map[string]bool
 	// interactive: a person sits at this client (SetInteractive).
 	interactive bool
+	// prefsChanged carries the keys of client.prefs.changed
+	// notifications (PrefsChanges).
+	prefsChanged chan string
 }
 
 // sessionConn is the connection to one session's socket.
@@ -95,8 +98,8 @@ func Dial(ctx context.Context, o Options) (*Client, error) {
 	if o.Quiet <= 0 {
 		o.Quiet = 2 * time.Second
 	}
-	l := &Client{opts: o, attached: map[string]Role{}, sess: map[string]*sessionConn{}}
-	c, err := o.Dial(ctx, o.Socket, client.Options{ClientID: o.ClientID})
+	l := &Client{opts: o, attached: map[string]Role{}, sess: map[string]*sessionConn{}, prefsChanged: make(chan string, 8)}
+	c, err := o.Dial(ctx, o.Socket, client.Options{ClientID: o.ClientID, OnNotification: l.notified})
 	if err != nil {
 		return nil, err
 	}
@@ -336,7 +339,7 @@ func (l *Client) openSession(ctx context.Context, sessionID string, role Role, s
 func (l *Client) connectSession(ctx context.Context, sessionID string, role Role, ss client.SessionSocket) bool {
 	dctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	c, err := l.opts.Dial(dctx, ss.Path, client.Options{ClientID: l.opts.ClientID})
+	c, err := l.opts.Dial(dctx, ss.Path, client.Options{ClientID: l.opts.ClientID, OnNotification: l.notified})
 	if err == nil {
 		err = c.Do(dctx, "runtime.auth", map[string]any{"token": ss.Token}, nil)
 		if err == nil {
@@ -707,7 +710,7 @@ func (l *Client) redialControl(ctx context.Context, reopen bool) error {
 	dial := func() (*client.Client, error) {
 		dctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
-		c, err := l.opts.Dial(dctx, l.opts.Socket, client.Options{ClientID: l.opts.ClientID})
+		c, err := l.opts.Dial(dctx, l.opts.Socket, client.Options{ClientID: l.opts.ClientID, OnNotification: l.notified})
 		if err != nil {
 			return nil, err
 		}

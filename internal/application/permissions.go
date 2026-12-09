@@ -53,6 +53,20 @@ func (permissionsModule) Init(s *Services) error {
 		}
 		return nil
 	})
+	// A launch that makes bypassPermissions available without starting
+	// in it (--allow-dangerously-skip-permissions) says so with this key:
+	// plan mode then runs without prompts, as in Claude Code. It is only
+	// ever set, and only by a caller that may select the mode.
+	s.RegisterConfigValidator(permissions.ConfigBypassStarted, func(ctx context.Context, c ConfigCheck) error {
+		if c.Value != "true" {
+			return fmt.Errorf(`%s can only be set to "true"`, permissions.ConfigBypassStarted)
+		}
+		if caller, _ := CallerFrom(ctx); !s.BypassAllowed(caller.Role) {
+			return NewCodedError(codeDenied, "denied",
+				"bypassPermissions requires an admin attachment or the permissions.allow_bypass configuration")
+		}
+		return nil
+	})
 	s.RegisterConfigValidator(ConfigPlanModeRequired, func(_ context.Context, c ConfigCheck) error {
 		switch c.Value {
 		case "", "true", "false":
@@ -255,13 +269,9 @@ func (s *Services) SetPermissionModeTx(ctx context.Context, tx *sqlite.Tx, sessi
 	}
 	sess.Config[ConfigPermissionMode] = mode
 	changed := map[string]any{ConfigPermissionMode: mode}
-	if parsed == permissions.ModeBypass && sess.Config[permissions.ConfigBypassStarted] != "true" {
-		// The session runs without prompts from here on: plan mode will
-		// not ask either (Claude Code: "Session was started with bypass
-		// permissions, so plan mode won't ask …").
-		sess.Config[permissions.ConfigBypassStarted] = "true"
-		changed[permissions.ConfigBypassStarted] = "true"
-	}
+	// Bypass makes plan mode run without prompts from here on; plan mode
+	// the model entered keeps its prompts (permissions.ModeSideEffects).
+	permissions.ModeSideEffects(sess.Config, parsed, by, changed)
 	sess.Touch()
 	if err := s.repos.Sessions.UpdateTx(ctx, tx, sess); err != nil {
 		return err

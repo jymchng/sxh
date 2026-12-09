@@ -333,7 +333,11 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 		})
 	}
 	if s.classify == nil {
-		return noAnswer("", false, "no classifier is configured")
+		// No classifier runs for this session: Claude Code's words.
+		return blockedWith(s.denials.noVerdict(req.SessionID, req.MessageID, fingerprint), AutoUnavailableLatest,
+			tools.AutoNoCheckMessage(q.Tool), map[string]any{
+				"classifier": map[string]any{"unavailable": true, "model": "", "error": "no classifier is configured"},
+			})
 	}
 	res, cerr := s.classify(ctx, ClassifyRequest{Check: req, Query: q, AskReason: v.Reason})
 	if ctx.Err() != nil {
@@ -429,6 +433,10 @@ func AutoDenialMessage(tool, reason string) string { return tools.AutoDenialMess
 // SubagentTool is the tool that starts a subagent. In auto mode the
 // classifier reviews its calls, as Claude Code's reviews Agent calls.
 const SubagentTool = "Agent"
+
+// MessageTool is the tool that messages another agent or session. In
+// auto mode the classifier reviews its calls, as Claude Code's does.
+const MessageTool = "SendMessage"
 
 // interpreters are the commands whose wildcard allow rules auto mode
 // ignores: such a rule would let arbitrary code past the classifier

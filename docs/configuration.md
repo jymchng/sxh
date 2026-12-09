@@ -363,6 +363,14 @@ the same keys by hand:
 | `<project>/.sxh/settings.local.json` | `outputStyle` |
 | `sxhTui` in `~/.sxh/settings.json` | sxh's own: `motion`, `mouse`, `title`, `footerStatus`, `spinnerVerbs`, `screenReader`, `autostart`, `hyperlinks`, `synchronizedOutput`, `focusView` |
 
+The agents view reads three of the global ones, as Claude Code does:
+`defaultToAgentsView` (true: a plain `sxh` at a terminal, with no
+argument, opens the agents view; `disableAgentView` still wins),
+`leftArrowOpensAgents` (false: `←` on an empty prompt does not lead to the
+agents view and the footer shows no `← …` hint; `/hub` and `sxh agents`
+still open it) and `fleetViewGroupMode` (`state` or `directory`: the
+view's grouping, written by its switch-views key).
+
 ```json
 { "theme": "dark", "editorMode": "vim", "sxhTui": { "motion": "off", "mouse": false } }
 ```

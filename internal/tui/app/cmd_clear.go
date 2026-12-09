@@ -32,10 +32,12 @@ func init() {
 
 // carryLoops moves the live schedules (/loop, cron and wake-ups) of
 // session from to session to: Claude Code's loops are process state and
-// survive /clear. Each is created anew on to (same timing, prompt,
-// remaining runs and expiry; a paused one stays paused) and deleted from
-// from; one that cannot be recreated stays where it was.
-func carryLoops(ctx context.Context, link daemonlink.Link, from, to string) {
+// survive /clear. With schedule.move (move) each keeps its id, author
+// and so its cron jitter; otherwise (an older daemon) each is created
+// anew on to (same timing, prompt, remaining runs and expiry; a paused
+// one stays paused) and deleted from from. One that cannot be moved or
+// recreated stays where it was.
+func carryLoops(ctx context.Context, link daemonlink.Link, from, to string, move bool) {
 	var list struct {
 		Schedules []map[string]any `json:"schedules"`
 	}
@@ -48,6 +50,9 @@ func carryLoops(ctx context.Context, link daemonlink.Link, from, to string) {
 			continue
 		}
 		id, _ := sc["id"].(string)
+		if move && link.Call(ctx, "schedule.move", map[string]any{"schedule_id": id, "session_id": to}, nil) == nil {
+			continue
+		}
 		p := map[string]any{"session_id": to, "prompt": sc["prompt"]}
 		switch {
 		case sc["cron"] != nil && sc["cron"] != "":

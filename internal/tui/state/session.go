@@ -375,10 +375,20 @@ func (s *Session) putApproval(a *Approval) *Approval {
 	return a
 }
 
+// SandboxNetworkTool is the tool name of the sandbox proxy's question
+// about a host (the daemon's permissions.SandboxNetworkTool).
+const SandboxNetworkTool = "SandboxNetworkAccess"
+
 // linkApproval associates an approval with its tool call: by call_id when
 // the daemon sends one, else with the newest unresolved call of the same
-// tool in the same turn (design §2.4.1).
+// tool in the same turn (design §2.4.1). The sandbox's question about a
+// host is not the call's approval: the command already runs, and a
+// refused host leaves it running (Claude Code draws the call as running,
+// then with its result).
 func (s *Session) linkApproval(a *Approval) {
+	if a.Tool == SandboxNetworkTool {
+		return
+	}
 	call := s.calls[a.CallID]
 	if call == nil && a.CallID == "" {
 		call = s.latestOpenCall(a.TurnID, a.Tool)

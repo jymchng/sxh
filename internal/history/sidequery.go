@@ -176,6 +176,11 @@ func (m *Module) SideQuery(ctx context.Context, opts SideQueryOptions) (*SideQue
 	case PurposeAwaySummary:
 		text = capRecap(text)
 	}
+	// Claude Code runs a side question as an agent of its own, whose end
+	// runs the SubagentStop hooks.
+	if h := m.svc.SideAgentHooks(); h != nil {
+		h.RunSideAgentStop(context.WithoutCancel(ctx), opts.SessionID, opts.QueryID, strings.TrimSpace(answer))
+	}
 	out := &SideQueryResult{QueryID: opts.QueryID, Answer: text, Provider: p.ProviderName, Model: p.Model}
 	if usage != nil {
 		out.Usage = &SideQueryUsage{

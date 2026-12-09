@@ -378,6 +378,11 @@ func (m *Model) readLogs(r dialogs.TaskLogsIntent) tea.Cmd {
 	})
 }
 
+// GateAgentCancelAll: agent.cancel_all (one grouped stop notice).
+const GateAgentCancelAll daemonlink.Gate = "agent_cancel_all"
+
+func init() { daemonlink.RegisterGate(GateAgentCancelAll, []string{"agent.cancel_all"}) }
+
 // stopAllAgents cancels every running subagent of the viewed session.
 func (m *Model) stopAllAgents() tea.Cmd {
 	if !m.gate(string(daemonlink.GateAgentCancel)) {
@@ -402,10 +407,24 @@ func (m *Model) stopAllAgents() tea.Cmd {
 	}
 	link, ctx := m.o.Link, m.ctx
 	own, scope := m.agentScope(true)
+	all, parent := m.gate(string(GateAgentCancelAll)), m.panelSession().ID()
 	return async(func() func(*Model) tea.Cmd {
 		failed := 0
 		var last error
+		if all {
+			// Claude Code's chat:killAgents: one request stops them all
+			// and the session's agent is told once ("N background
+			// agents were stopped by the user: …").
+			if err := asAttached(ctx, link, own, scope, daemonlink.RoleController, func() error {
+				return callInto(link, ctx, "agent.cancel_all", map[string]any{"session_id": parent, "passive": false}, nil)
+			}); err != nil {
+				failed, last = len(ids), err
+			}
+		}
 		for _, id := range ids {
+			if all {
+				break
+			}
 			if err := asAttached(ctx, link, own, scope, daemonlink.RoleController, func() error {
 				return callInto(link, ctx, "agent.cancel", map[string]any{"session_id": id}, nil)
 			}); err != nil {

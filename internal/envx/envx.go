@@ -84,7 +84,14 @@ var Aliases = []Alias{
 	{"SXH_TMUX_SESSION", "CLAUDE_CODE_TMUX_SESSION", Set, "the tmux session `sxh -w --tmux` opened this client in; the client shows `tmux session: <name> · detach with <prefix> d` at start"},
 	{"SXH_TMUX_PREFIX", "CLAUDE_CODE_TMUX_PREFIX", Set, "the tmux prefix key of that session (`C-b`), named in the start notice"},
 	{"SXH_TMUX_PREFIX_CONFLICTS", "CLAUDE_CODE_TMUX_PREFIX_CONFLICTS", Set, "1 when the tmux prefix is a key the prompt uses too: the notice says to press the prefix twice"},
-	{"SXH_DISABLE_BACKGROUND_TASKS", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", Read, "run every subagent in the foreground (agents.disable_background_tasks)"},
+	{"SXH_DISABLE_BACKGROUND_TASKS", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", Read, "nothing runs in the background: subagents run in the foreground, Bash has no run_in_background, Ctrl+B (tool.background) answers \"Background tasks are disabled in this session.\", and no command or MCP call is moved (agents.disable_background_tasks; also read from the session's settings env)"},
+	{"SXH_MAX_TOOL_USE_CONCURRENCY", "CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY", Read, "how many tool calls of one turn run at the same time (1 to 10, default 10)"},
+	{"SXH_MCP_AUTO_BACKGROUND_MS", "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS", Read, "milliseconds after which a running MCP tool call of the main conversation moves to the background (0 = never; default 120000; wins over mcp.auto_background)"},
+	{"SXH_AUTO_BACKGROUND_TASKS", "CLAUDE_AUTO_BACKGROUND_TASKS", Read, "lets MCP tool calls move to the background in a session nobody watches (-p, the SDK), where they otherwise never do"},
+	{"SXH_DISABLE_CRON", "CLAUDE_CODE_DISABLE_CRON", Read, "scheduled tasks are off: CronCreate is not offered, no schedule or wake-up of the session fires, CronList says so and CronDelete can still remove jobs"},
+	{"SXH_DISABLE_EXPLORE_PLAN_AGENTS", "CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS", Read, "leave out the built-in Explore and Plan agents (agents.disable_explore_plan)"},
+	{"SXH_AGENT_SDK_DISABLE_BUILTIN_AGENTS", "CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS", Read, "leave out every built-in agent in a non-interactive session (agents.disable_builtin)"},
+	{"SXH_WEB_FETCH_AGENT", "CLAUDE_CODE_WEB_FETCH_AGENT", Read, "add the built-in web-fetch agent (agents.web_fetch_agent); off with SXH_SIMPLE or SXH_DISABLE_WEB_FETCH"},
 	{"SXH_REPORT_FINDINGS", "CLAUDE_CODE_REPORT_FINDINGS", Read, "/code-review runs in the conversation and reports with the ReportFindings tool instead of a forked subagent's reply"},
 	// Compaction and context (internal/history, internal/application).
 	{"SXH_AUTO_COMPACT_WINDOW", "CLAUDE_CODE_AUTO_COMPACT_WINDOW", Read, "auto-compact window in tokens (\"400k\", \"1m\"; at least 100000); wins over the autoCompactWindow settings"},
@@ -116,6 +123,8 @@ var Aliases = []Alias{
 	{"SXH_WORKFLOWS", "CLAUDE_CODE_WORKFLOWS", Read, "0 or false turns dynamic workflows off"},
 	{"SXH_WORKFLOW_MAX_CONCURRENT_AGENTS", "CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS", Read, "agents a workflow runs at once (1 to 256; default min(16, max(2, CPUs-2)))"},
 	{"SXH_WORKFLOW_SUBAGENT_MODEL", "CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL", Read, "model of workflow agents that name none"},
+	{"SXH_WORKFLOW_SIZE_WARNING_AGENTS", "CLAUDE_CODE_WORKFLOW_SIZE_WARNING_AGENTS", Read, "agents a workflow may schedule before the TUI warns `Large workflow · /workflows to stop` (default: the size guideline's 5, 10 or 50, else 25)"},
+	{"SXH_WORKFLOW_SIZE_WARNING_TOKENS", "CLAUDE_CODE_WORKFLOW_SIZE_WARNING_TOKENS", Read, "tokens, spent or projected, before the TUI warns about a large workflow (default 1500000)"},
 	{"SXH_REMOTE", "CLAUDE_CODE_REMOTE", Read, "the session is remote: the MCP sign-in tool asks the user to paste the redirect URL (as over SSH)"},
 	{"SXH_DISABLE_AGENT_PROGRESS_SUMMARIES", "CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES", Read, "no progress labels for background subagents (the 3-5 word label asked of a running child every 30 s)"},
 	// Terminal client.
@@ -197,7 +206,6 @@ var Aliases = []Alias{
 	{"SXH_SHELL_PREFIX", "CLAUDE_CODE_SHELL_PREFIX", Read, "a command that wraps every command hook and the start of every stdio MCP server: it runs as <prefix> '<command>'"},
 	{"SXH_MCP_ALLOWLIST_ENV", "CLAUDE_CODE_MCP_ALLOWLIST_ENV", Read, "1: a stdio MCP server starts with a baseline environment (HOME, LOGNAME, PATH, SHELL, TERM, USER) and its own env, not the daemon's whole environment"},
 	{"SXH_MCP_TOOL_IDLE_TIMEOUT", "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", Read, "milliseconds an MCP tool call may stay without a response or a progress notification (0 disables; default 5 minutes for a remote server, 30 for a stdio one; a server's own timeout wins)"},
-	{"SXH_MCP_AUTO_BACKGROUND_MS", "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS", Read, "milliseconds after which a running MCP tool call of the main conversation moves to the background (0 disables; default 120000)"},
 	{"SXH_MAX_MCP_DESCRIPTION_LENGTH", "CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH", Read, "the longest MCP tool description sent to the model, in characters (default 4096 upfront and 16384 through tool search)"},
 	{"SXH_GLOB_TIMEOUT_SECONDS", "CLAUDE_CODE_GLOB_TIMEOUT_SECONDS", Read, "Grep's time limit in seconds (default 20, 60 under WSL; at most 600)"},
 	// Instruction files and auto memory.

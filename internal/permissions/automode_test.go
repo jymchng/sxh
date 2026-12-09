@@ -57,6 +57,7 @@ func TestEvaluateAutoMode(t *testing.T) {
 		{"read outside", "Read", readFx, "/etc/hosts", outside, prompt},
 		{"question", "AskUserQuestion", agentFx, "", nil, run},
 		{"subagent", SubagentTool, agentFx, "", nil, review},
+		{"message", MessageTool, agentFx, "", nil, review},
 		{"other agent tool", "ListAgents", agentFx, "", nil, run},
 		{"enter plan mode", EnterPlanModeTool, agentFx, "", nil, prompt},
 	}
@@ -218,7 +219,7 @@ func TestCheckAutoModeNoAnswerBlocks(t *testing.T) {
 		install func(*Service)
 		want    string
 	}{
-		"no classifier": {func(*Service) {}, tools.AutoUnavailablePrefix},
+		"no classifier": {func(*Service) {}, "Auto mode is unavailable: its safety check does not run for this session, so Bash was not run."},
 		"unreadable answer": {func(s *Service) {
 			s.SetClassifier(func(context.Context, ClassifyRequest) (ClassifyResult, error) {
 				return ClassifyResult{Model: "m1"}, errors.New("stage 2 gave no verdict")

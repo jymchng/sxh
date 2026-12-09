@@ -238,6 +238,9 @@ func (s *Services) configureShell(c *builtin.ShellConfig, sessionID string) {
 		c.Env = m
 		c.Sandbox = m.describeSandbox(context.Background(), sessionID)
 	}
+	// The background time limit of a session nobody watches (procs.go).
+	c.BackgroundLimit, c.BackgroundMax = s.backgroundLimits(sessionID)
+	c.NoBackground = s.backgroundTasksDisabled(sessionID)
 }
 
 // ---- environment ----
@@ -626,9 +629,15 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	root, _ := sb.privateRoot()
 	var px *sandboxProxy
 	if cfg.Network.HasNetwork() {
-		if px, err = sb.proxyFor(cfg.Network); err != nil {
+		if px, err = m.proxyFor(req.SessionID, cfg.Network, cfg.IgnoreViolations); err != nil {
 			return nil, err
 		}
+	}
+	// tag names this run among the session's violations.
+	tag := newSandboxTag()
+	sb.session(req.SessionID).setCall(req.TurnID, req.CallID)
+	if px != nil {
+		px.run(req.Command, tag)
 	}
 	sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), req.SessionID)
 	if err != nil {
@@ -655,9 +664,18 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 		spec.ReadFiles = append(spec.ReadFiles, snap)
 	}
 	spec.Argv = c.Argv
+	// The monitor of refused file writes (Linux).
+	observe := m.observerFor()
+	if observe != nil {
+		spec.ObserveSocket, spec.ObserveLog, spec.ObserveTag = observe.path, observe.logSuffix, tag
+		observe.expect(tag, req.SessionID, req.Command, cfg.IgnoreViolations)
+	}
 	w, err := sb.backend.Wrap(spec)
 	if err != nil {
 		c.Abandon()
+		if observe != nil {
+			observe.forget(tag)
+		}
 		return nil, err
 	}
 	c.Argv = w.Argv
@@ -665,22 +683,33 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	run := m.shellRun(req, c)
 	run.Sandboxed = true
 	var once sync.Once
-	run.Cleanup = func() { once.Do(func() { sb.releaseGuards(w.Guards) }) }
+	run.Cleanup = func() {
+		once.Do(func() {
+			sb.releaseGuards(w.Guards)
+			if observe != nil {
+				// A background command's observer may still report:
+				// the run is forgotten once its connection is gone.
+				go func() {
+					observe.wait(tag)
+					observe.forget(tag)
+				}()
+			}
+		})
+	}
 	if px != nil && px.p != nil {
 		proxy := px.p
 		since := time.Now()
-		ignore, command := cfg.IgnoreViolations, req.Command
 		run.Blocked = func() []string { return proxy.BlockedSince(since) }
-		run.Violations = func() []string {
-			// sandbox.ignoreViolations leaves some unreported.
-			var out []string
-			for _, line := range proxy.ViolationsSince(since) {
-				if !sandboxViolationIgnored(line, command, ignore) {
-					out = append(out, line)
-				}
-			}
-			return out
+	}
+	// The violations of this run: the hosts its proxy refused and the
+	// file writes the sandbox refused (sandbox.ignoreViolations already
+	// left some out).
+	ss := sb.session(req.SessionID)
+	run.Violations = func() []string {
+		if observe != nil {
+			observe.wait(tag)
 		}
+		return ss.forTag(tag)
 	}
 	return run, nil
 }

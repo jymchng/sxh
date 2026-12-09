@@ -22,6 +22,10 @@ type ScheduleToolOptions struct {
 	// wake-up to check on them only adds turns (side-by-side 2026-12-03
 	// row 11.3).
 	BackgroundAgents func(ctx context.Context, sessionID string) int
+	// Disabled reports a session whose scheduled tasks are off (Claude
+	// Code's CLAUDE_CODE_DISABLE_CRON): CronCreate is not offered, and
+	// CronList and CronDelete only while the session still has jobs.
+	Disabled func(ctx context.Context, sessionID string) bool
 }
 
 // ScheduleTools returns the agent's scheduling tools for one session:
@@ -31,11 +35,17 @@ func ScheduleTools(svc *scheduler.Service, info SessionInfo, opts ScheduleToolOp
 	if svc == nil {
 		return nil
 	}
-	b := cronBase{svc: svc, sessionID: info.SessionID}
-	return []tools.Tool{
-		&scheduleWakeup{svc: svc, sessionID: info.SessionID, agents: opts.BackgroundAgents},
-		&cronCreate{b}, &cronList{b}, &cronDelete{b},
+	b := cronBase{svc: svc, sessionID: info.SessionID, disabled: opts.Disabled}
+	wake := &scheduleWakeup{svc: svc, sessionID: info.SessionID, agents: opts.BackgroundAgents}
+	if b.off(context.Background(), info.SessionID) {
+		// Claude Code's LO() and _Jo(): no CronCreate; the other two
+		// stay while there is a job to list or remove.
+		if list, err := svc.List(context.Background(), info.SessionID, false); err != nil || len(list) == 0 {
+			return []tools.Tool{wake}
+		}
+		return []tools.Tool{wake, &cronList{b}, &cronDelete{b}}
 	}
+	return []tools.Tool{wake, &cronCreate{b}, &cronList{b}, &cronDelete{b}}
 }
 
 // callSession is the session of the call (the tool's own by default).
@@ -121,7 +131,9 @@ func (t *scheduleWakeup) Execute(ctx context.Context, input json.RawMessage) (to
 		if err != nil {
 			return tools.Result{Output: "could not stop the loop: " + err.Error(), IsError: true}, nil
 		}
-		data := map[string]any{"stopped": true, "cancelled_wakeups": len(cancelled)}
+		// The camelCase keys are Claude Code's output fields.
+		data := map[string]any{"stopped": true, "cancelled_wakeups": len(cancelled),
+			"scheduledFor": int64(0), "clampedDelaySeconds": int64(0), "wasClamped": false, "cancelledWakeups": len(cancelled)}
 		if len(cancelled) == 0 {
 			return tools.Result{Output: "Loop stopped \u2014 any dynamic loop in this session is ended; there was no pending wakeup to cancel. " +
 				"If you are running a fixed-interval /loop (a recurring cron), it is NOT stopped by this call \u2014 cancel it with CronDelete. " + wakeupEnd, Data: data}, nil
@@ -167,7 +179,10 @@ func (t *scheduleWakeup) Execute(ctx context.Context, input json.RawMessage) (to
 	if in < 0 {
 		in = 0
 	}
-	data := map[string]any{"schedule_id": sch.ID, "next_run_at": at.UTC().Format(time.RFC3339), "clamped_delay_seconds": delay, "was_clamped": clamped}
+	data := map[string]any{"schedule_id": sch.ID, "next_run_at": at.UTC().Format(time.RFC3339), "clamped_delay_seconds": delay, "was_clamped": clamped,
+		// Claude Code's output fields: when it fires (Unix milliseconds),
+		// the delay in use, and whether the requested one was changed.
+		"scheduledFor": at.UnixMilli(), "clampedDelaySeconds": delay, "wasClamped": clamped}
 	if a.Reason != nil {
 		data["reason"] = *a.Reason
 	}

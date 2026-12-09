@@ -6,4 +6,11 @@ package daemonlink
 // cancel them (BG-32).
 const GateWakeupInterrupt Gate = "wakeup_interrupt"
 
-func init() { RegisterGate(GateWakeupInterrupt, []string{"schedule.wakeups.cancel"}) }
+// GateScheduleMove: schedule.move hands a schedule to another session
+// with its id, so /clear carries a loop over with its jitter.
+const GateScheduleMove Gate = "schedule_move"
+
+func init() {
+	RegisterGate(GateWakeupInterrupt, []string{"schedule.wakeups.cancel"})
+	RegisterGate(GateScheduleMove, []string{"schedule.move"})
+}

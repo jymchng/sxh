@@ -252,7 +252,7 @@ func TestTaskIsolationWorktree(t *testing.T) {
 	res := allToolResults(h.d.Fake())
 	for _, want := range []string{
 		"ExitWorktree cannot be called from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory. This agent is already isolated; use Bash with `cd` for directory changes within it.",
-		"EnterWorktree cannot create a worktree from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory.",
+		"EnterWorktree cannot create a worktree from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory. To switch this agent into an existing worktree managed by Claude Code (under .claude/worktrees/ of this repository), call EnterWorktree with `path`. To work in any other directory, spawn an Agent with `cwd` set to it.",
 	} {
 		if !strings.Contains(res, want) {
 			t.Fatalf("missing %q in:\n%s", want, res)

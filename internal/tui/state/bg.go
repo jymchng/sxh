@@ -215,7 +215,13 @@ const (
 	MarkGoalCleared  = "goal_cleared"
 	// MarkGoalPaused: goal.paused; Detail is the cause (turn_error,
 	// blocked), Text the reason.
-	MarkGoalPaused  = "goal_paused"
+	MarkGoalPaused = "goal_paused"
+	// MarkGoalFailed: the evaluator found the goal impossible (Claude
+	// Code's "Goal couldn't be achieved"); Reason says why.
+	MarkGoalFailed = "goal_failed"
+	// MarkGoalRetry: a turn ended early and a re-prompt is armed
+	// (goal.retry); Notice is Claude Code's line.
+	MarkGoalRetry   = "goal_retry"
 	MarkTaskStopped = "task_stopped"
 )
 
@@ -236,6 +242,9 @@ type Mark struct {
 	Condition, Reason string
 	DurationMs        int64
 	Turns             int
+	// Notice is the daemon's line for the row, as Claude Code words it
+	// (a paused goal, an armed retry, a goal an error cleared).
+	Notice string
 }
 
 // NoteUserStop records that this client asked to stop a process, monitor
@@ -496,7 +505,7 @@ func init() {
 		Register(t, reduceSchedule)
 	}
 	Register("usage.recorded", reduceGoalUsage)
-	for _, t := range []string{"goal.set", "goal.evaluated", "goal.achieved", "goal.cleared", "goal.paused", "goal.resumed"} {
+	for _, t := range []string{"goal.set", "goal.evaluated", "goal.achieved", "goal.cleared", "goal.paused", "goal.resumed", "goal.retry", "goal.reprompt"} {
 		Register(t, reduceGoal)
 	}
 }
@@ -798,8 +807,11 @@ func reduceGoal(s *Session, e Event) Change {
 		Evaluations   int    `json:"evaluations"`
 		Reason        string `json:"reason"`
 		Cause         string `json:"cause"`
+		Detail        string `json:"detail"`
+		Notice        string `json:"notice"`
 		Met           bool   `json:"met"`
 		Blocked       bool   `json:"blocked"`
+		Impossible    bool   `json:"impossible"`
 		Turns         int    `json:"turns"`
 		DurationMs    int64  `json:"duration_ms"`
 		Usage         *struct {
@@ -812,6 +824,8 @@ func reduceGoal(s *Session, e Event) Change {
 	}
 	b := s.Background()
 	switch e.Type {
+	case "goal.retry", "goal.reprompt":
+		// The goal stays active; goal.retry has its notice row below.
 	case "goal.set":
 		b.goal = &Goal{Condition: p.Condition, MaxIterations: p.MaxIterations, SetAt: e.At(), TokensKnown: true}
 	case "goal.evaluated":
@@ -871,8 +885,18 @@ func reduceGoal(s *Session, e Event) Change {
 	if e.Sequence > 0 {
 		switch {
 		case e.Type == "goal.paused":
-			ch = ch.Merge(s.addMark(p.TurnID, Mark{Kind: MarkGoalPaused, Text: p.Reason, Detail: p.Cause, Key: e.ID, At: e.At()}))
-		case e.Type == "goal.evaluated" && !p.Met && p.Error == "" && !p.Blocked:
+			ch = ch.Merge(s.addMark(p.TurnID, Mark{Kind: MarkGoalPaused, Text: p.Reason, Detail: p.Cause, Notice: p.Notice, Key: e.ID, At: e.At()}))
+		case e.Type == "goal.retry" && p.Notice != "":
+			ch = ch.Merge(s.addMark(p.TurnID, Mark{Kind: MarkGoalRetry, Notice: p.Notice, Detail: p.Cause, Key: e.ID, At: e.At()}))
+		case e.Type == "goal.cleared" && p.Reason == "impossible":
+			// Claude Code's failed goal row: "Goal couldn't be achieved".
+			ended := b.lastGoal
+			ch = ch.Merge(s.addMark(p.TurnID, Mark{Kind: MarkGoalFailed, Text: p.Condition, Key: e.ID, At: e.At(),
+				Tokens: ended.Tokens, TokensKnown: ended.TokensKnown,
+				Condition: ended.Condition, Reason: p.Detail, DurationMs: p.DurationMs, Turns: p.Turns}))
+		case e.Type == "goal.cleared" && p.Reason == "error" && p.Notice != "":
+			ch = ch.Merge(s.addMark(p.TurnID, Mark{Kind: MarkGoalCleared, Text: p.Condition, Detail: "error", Notice: p.Notice, Key: e.ID, At: e.At()}))
+		case e.Type == "goal.evaluated" && !p.Met && p.Error == "" && !p.Blocked && !p.Impossible:
 			// A blocked verdict pauses the goal (goal.paused follows):
 			// nothing continues, so there is no "not yet met… continuing"
 			// row, as in Claude Code for a paused goal.

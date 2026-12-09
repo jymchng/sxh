@@ -122,6 +122,7 @@ session resolved from the params with at least the listed role.
 | `monitor.stop` | — | controller (session of `monitor_id`) |
 | `schedule.update/delete` | — | controller (session of `schedule_id`) |
 | `schedule.wakeups.cancel` | — | controller (`session_id`) |
+| `schedule.move` | — | controller (`session_id`, the target, and the session of `schedule_id`) |
 | `workflow.list/get/named` ([workflows](protocol/workflows.md)) | — | — (reads) |
 | `workflow.stop/save/pause/resume`, `workflow.agent.skip/retry` | — | controller (session of `task_id`) |
 | `session.tree/overview/messages/peers`, `agent.definitions.list` ([agents](protocol/agents.md), [messaging](protocol/messaging.md)) | — | — (reads) |
@@ -448,6 +449,13 @@ Key `hub` holds the hub's choices (the shape the TUI writes; the daemon does
 not interpret it): `{pinned: [session_id], order: {group: [session_id]},
 collapsed: [group], group_by: "" | "workspace", seen: {session_id:
 last_activity_at}, warned: [workspace_path]}`.
+The TUI reads it when the agents view opens (with none stored it sends its
+local copy, `<state>/tui/hub.json`, which it keeps as the fallback for a
+daemon without `client_prefs`), writes it on every change (last writer wins)
+and reads it again on `client.prefs.changed`. The grouping itself is the
+machine's, as in Claude Code: `fleetViewGroupMode` (`state` or `directory`)
+in `~/.sxh.json`, read when the view opens and written by its switch-views
+key; `group_by` of the document counts only where that key is unset.
 
 ### workers
 - `worker.list` → `{workers: [Worker]}`

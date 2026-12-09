@@ -118,9 +118,11 @@ func (p *Proxy) serveSOCKS(c net.Conn) {
 	if err != nil {
 		return
 	}
-	ok, literal, reason := p.check(host, port)
+	// The user may be asked: no deadline while the answer is awaited.
+	_ = c.SetDeadline(time.Time{})
+	ok, literal, _ := p.decide(context.Background(), host, port)
+	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
 	if !ok {
-		p.note(host, port, reason)
 		_ = socksReply(c, socksNotAllowed)
 		return
 	}

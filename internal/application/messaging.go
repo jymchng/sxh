@@ -432,6 +432,9 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 		TurnID: turnID, InReplyTo: inReplyTo}
 	res.QueuedMessages, _ = m.msgs.PendingCountTx(ctx, m.s.db.SQL(), toID)
 	res.RecipientStatus = m.recipientStatus(ctx, toID)
+	if outcome == messaging.OutcomeQueued {
+		m.s.watchMessageMove(toID) // a minute-old command moves (sendnow.go)
+	}
 	return res, nil
 }
 
@@ -889,6 +892,17 @@ func (m *AgentsModule) sendFromTool(ctx context.Context, req builtin.SendRequest
 	raw, _ := json.Marshal(res)
 	_ = json.Unmarshal(raw, &data)
 	text := messaging.ResultText(res.Outcome, name, res.QueuedMessages)
+	if res.Outcome == messaging.OutcomeQueued && !res.Duplicate && !res.Replayed && m.runningSubagent(ctx, res.ToSessionID) {
+		// Claude Code's answer for a running subagent: its running
+		// command moves out of the message's way (MSG-03).
+		moved, ran := m.s.forwardAgentMessage(ctx, cc.SessionID, res.ToSessionID)
+		text = messaging.QueuedForAgentText(name, ForwardText(moved, ran))
+		if ran {
+			data["moved_to_background"] = moved
+		} else {
+			data["queuedForAgent"] = true // Claude Code's output field
+		}
+	}
 	if res.Duplicate {
 		text = "Not sent again: an identical message to " + name + " is still waiting to be read (" + res.MessageID + "). " + text
 	}
@@ -1291,4 +1305,11 @@ func (m *AgentsModule) Messages(ctx context.Context, sessionID, direction, state
 func (m *AgentsModule) AgentMessagesRefused(ctx context.Context, sessionID string) bool {
 	run, err := m.runs.GetRunTx(ctx, m.s.db.SQL(), sessionID)
 	return err == nil && run.Status != sqlite.RunRunning && run.StoppedBy == StoppedByClient
+}
+
+// runningSubagent reports a session that is a subagent whose run is
+// running (Claude Code's "agent-live" recipient with a running task).
+func (m *AgentsModule) runningSubagent(ctx context.Context, sessionID string) bool {
+	run, err := m.runs.GetRunTx(ctx, m.s.db.SQL(), sessionID)
+	return err == nil && run.Status == sqlite.RunRunning
 }

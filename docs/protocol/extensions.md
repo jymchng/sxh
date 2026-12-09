@@ -40,6 +40,7 @@ Methods, events, tools and capability strings of the extensions area
 | `hook_handler_types` | hooks of type `http`, `prompt`, `agent` and `mcp_tool` besides `command`; `async`, `asyncRewake`, `onFailure`, `if`, `once`, `args`, `shell` (see [Handler types](#handler-types)); `HookInfo.type` names the type and `command` what it runs |
 | `hook_rows` | `system` items about hooks, with a `subtype` (see [Hook rows](#hook-rows)) |
 | `hook_notifications` | `Notification` hooks of type `permission_prompt` (also for `AskUserQuestion` and `ExitPlanMode` dialogs, after their `PermissionRequest` hooks), `idle_prompt`, `elicitation_dialog`, `elicitation_response`, `agent_needs_input`, `agent_completed` (see [Notifications](#notifications)) |
+| `agent_view_notifications` | `hooks.notify`: the agents view's `agent_needs_input` and `agent_completed` notifications (see [Notifications](#notifications)) |
 | `reload_plugin_counts` | `extensions.reload` counts `plugin_skills`, `plugin_hooks`, `plugin_mcp_servers`, `plugin_lsp_servers`, `plugin_errors` |
 | `model_switch_confirm` | `session.configure {confirm_model_switch}` after a `PreModelSwitch` hook's `ask` (data `reason: "confirm_required"`) |
 | `hook_events_cc35` | the 35 hook events of Claude Code 2.1.337 with its matcher rules (below), and the durable `hook.message_display` |
@@ -709,8 +710,8 @@ again (a resumed session).
 | `PostToolUse` | `AfterToolCall`; `tool_response` is the tool's own result object as Claude Code gives it (Bash `{stdout, stderr, interrupted, …}`, Read `{type, file}`, AskUserQuestion `{questions, answers, annotations?}`, the text for other tools), `duration_ms` | the reason (`PostToolUse:<Tool> hook blocking error from command: …`) and any additional context (`PostToolUse:<Tool> hook additional context: …`) are appended to the result the model sees; `updatedToolOutput` replaces the result; `continue: false` ends the turn after the call |
 | `UserPromptSubmit` | turn-start hook of every turn: user turns, and once per automatic input (monitor event or end, process exit, agent completion, scheduled prompt, peer message; BG-21). For an automatic input the payload's `source` is its trigger (`monitor_event`, `monitor_ended`, `process_exit`, `schedule`, …) or its turn source; a typed prompt has no `source` | the turn ends `CANCELLED` with error `blocked: <reason>`; nothing reaches the model |
 | `Stop` | `OnTurnEnd` of a session that is not a subagent; `stop_hook_active` is true when the ending turn was started by a blocking `Stop` hook | when the turn completed, the session continues: `Stop hook feedback:\n[<command>]: <message>` is queued as its next input (source `system`, turn metadata `stop_hook_blocks` = blocks in a row). After `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` (default 8; `SXH_STOP_HOOK_BLOCK_CAP` wins; ≤ 0 = no cap) blocks in a row the block is overridden and the durable `hook.stop_overridden {turn_id, blocks, message}` carries Claude Code's warning. A cancelled or failed turn is never continued |
-| `SubagentStart` | turn-start hook of the first turn of a subagent session; matcher subject and `agent_type` are the agent type, `agent_id` the child session, `session_id` the parent. No `SessionStart` runs for a subagent | none; stdout / additional context joins the subagent's first turn |
-| `SubagentStop` | `OnTurnEnd` of a subagent session (instead of `Stop`); `agent_id`, `agent_type`, `agent_transcript_path`, `last_assistant_message`; `stop_hook_active` as for `Stop` | when the child's turn completed, the subagent continues: `SubagentStop hook feedback:\n[<command>]: <message>` is queued as the child's next input (source `system`, turn metadata `stop_hook_blocks`) and its run stays open, so the parent gets the result of the continued turn (the foreground `Agent` result or one task notification; no second `subagent.started`). Same block cap and `hook.stop_overridden` (in the child) as `Stop` |
+| `SubagentStart` | turn-start hook of every start of a subagent session, as in Claude Code: its first turn and each turn that resumes it (not a turn a blocking `SubagentStop` hook started); matcher subject and `agent_type` are the agent type, `agent_id` the child session, `session_id` the parent. No `SessionStart` runs for a subagent | none; stdout / additional context goes to the subagent once, and again when a compaction dropped it from its history (a resumed subagent that still holds it is not told twice) |
+| `SubagentStop` | `OnTurnEnd` of a subagent session (instead of `Stop`); `agent_id`, `agent_type`, `agent_transcript_path`, `last_assistant_message`, `background_tasks` and `session_crons` (the parent's and the child's own, as for `Stop`); `stop_hook_active` as for `Stop`. It also runs, without an agent type and without effect on the answer, when a side query of a session ends (`session.side_query`: a side question, a prompt suggestion, a recap), `agent_id` being the query id | when the child's turn completed, the subagent continues: `SubagentStop hook feedback:\n[<command>]: <message>` is queued as the child's next input (source `system`, turn metadata `stop_hook_blocks`) and its run stays open, so the parent gets the result of the continued turn (the foreground `Agent` result or one task notification; no second `subagent.started`). Same block cap and `hook.stop_overridden` (in the child) as `Stop` |
 | `SessionStart` | turn-start hook of the first turn of the session in this daemon run (`source`, also the matcher subject: `startup`, or `resume` when the session already has turns, i.e. after a daemon restart) | none; additional context joins the turn |
 | `PermissionRequest` | listener on `permission.requested`, before `Notification`; matcher subject and `tool_name` are the tool, `tool_input` its input | exit 2 or `decision.behavior: "deny"` denies the request (note: the hook message); `hookSpecificOutput.decision.behavior: "allow"` approves it. Either decision is made by `hook:PermissionRequest` (`resolved_by`), and no `Notification` hook runs. Otherwise the prompt waits for a client |
 | `Notification` | see [Notifications](#notifications); the matcher subject is `notification_type` | none |
@@ -954,6 +955,13 @@ with every provider (Anthropic and OpenAI-compatible alike).
 built-in in full, as before; MCP deferral still follows `mcp.tool_search`.
 
 ### MCP tasks (auto-backgrounding)
+
+The delay follows Claude Code 2.1.337's rule: no call moves when
+background tasks are off (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`), nor
+in a session nobody watches (`-p`, the SDK) unless
+`CLAUDE_AUTO_BACKGROUND_TASKS` is set; `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS`
+in the session's environment (milliseconds, `0` = never) wins over
+`mcp.auto_background`.
 
 An MCP tool call still running after `mcp.auto_background` (default 2 min,
 Claude Code's 120 s) moves to the background: the tool returns at once with
@@ -1204,6 +1212,21 @@ Feature `hook_notifications`. `Notification` hooks get `message` and
 | `elicitation_response` | after the `ElicitationResult` hooks | `Elicitation response for server "<name>": <action>` |
 | `agent_needs_input` | a background agent of the session waits for an approval or an answer | `<description> needs your input[: <what>]` |
 | `agent_completed` | a background agent of the session ended (not one the user stopped) | `<description> finished` or `<description> failed` |
+
+Feature `agent_view_notifications`: `hooks.notify {session_id,
+notification_type, message}` → `{hooks}` (controller) runs the session's
+`Notification` hooks for a notification its client raised. Only
+`agent_needs_input` and `agent_completed` are accepted; `message` is cut
+at 1000 characters; `hooks` is how many hooks matched (they run in the
+background and cannot block). The agents view uses it: while it is
+open it raises, for a listed session that it saw before, `<name> needs
+your input[: <what, at most 120 characters>]` when the session starts to
+wait for the user and `<name> finished` or `<name> failed` when its turn
+ends (nothing for a run the user stopped, a shell job, or a session
+that only waits for its first prompt), as Claude Code's agents view
+does. `session_id` is the session that holds the view, so the hooks'
+`session_id` is the view's own, as in Claude Code. The view also sends
+the message to the terminal by `preferredNotifChannel`.
 
 An `AskUserQuestion` or `ExitPlanMode` dialog first runs the
 `PermissionRequest` hooks (matcher: the tool name; `tool_input`

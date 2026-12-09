@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -58,8 +59,46 @@ type BackgroundProcess struct {
 	// is the call's timeout (both zero for run_in_background).
 	After, Timeout time.Duration
 	// ForMessage is true when the command was moved so that a message
-	// the user sent while it ran reaches the model (send now).
+	// that arrived while it ran reaches the model (send now, a message
+	// from another agent).
 	ForMessage bool
+	// ForAgentReport is true when it was moved after a minute so that a
+	// subagent's message or report is read (Claude Code's
+	// backgroundedForAgentReport).
+	ForAgentReport bool
+	// Limit is the session's background time limit (0 = none): the
+	// command is stopped when it has run this long in the background.
+	Limit time.Duration
+}
+
+// backgroundLimitText is Claude Code's XXr: what a moved command is told
+// about the background time limit; "" without one.
+func backgroundLimitText(limit time.Duration, forMessage bool) string {
+	if limit <= 0 {
+		return ""
+	}
+	plus := ""
+	if forMessage {
+		plus = " (plus the timeout it was started with, up to the background maximum)"
+	}
+	return "If it is still running after " + procs.DurationText(limit) + " in the background" + plus + ", it will be stopped and you will be notified."
+}
+
+// BackgroundParamText is Claude Code's JXr: the run_in_background
+// parameter's description in a session with a background time limit.
+func BackgroundParamText(limit, max time.Duration) string {
+	return fmt.Sprintf("Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default %d ms, max %d ms).", limit.Milliseconds(), max.Milliseconds())
+}
+
+// BackgroundTimeoutText is Claude Code's QXr: what the Bash description
+// adds about `timeout` with run_in_background in such a session.
+func BackgroundTimeoutText(limit, max time.Duration) string {
+	unit := fmt.Sprintf("%d hours", int64(math.Round(max.Hours())))
+	if max < 2*time.Hour {
+		unit = fmt.Sprintf("%d minutes", int64(math.Round(max.Minutes())))
+	}
+	return fmt.Sprintf(" With `run_in_background` the timeout is instead how long the command may run in the background (default %dms / %d minutes, max %dms / %s); at that limit it is stopped and you are notified.",
+		limit.Milliseconds(), int64(math.Round(limit.Minutes())), max.Milliseconds(), unit)
 }
 
 func (t *executeShell) request(cc tools.CallContext, command string, opts execution.Options) ShellRequest {
@@ -83,6 +122,13 @@ func (t *executeShell) startBackground(ctx context.Context, cc tools.CallContext
 	}
 	req := t.request(cc, a.Command, execution.Options{Dir: run.Dir, Env: run.Env})
 	req.Argv, req.Description = run.Argv, a.Description
+	// With run_in_background the call's `timeout` is how long the
+	// command may run in the background (a session with a background
+	// time limit; the runner ignores it otherwise).
+	req.Timeout = 0
+	if a.Timeout > 0 {
+		req.Timeout = time.Duration(a.Timeout) * time.Millisecond
+	}
 	bg, err := t.cfg.Runner.StartBackground(ctx, req)
 	if err != nil {
 		return tools.Result{Output: "could not start the background process: " + err.Error(), IsError: true}, nil
@@ -154,10 +200,23 @@ func backgroundedResult(res execution.Result, bg *BackgroundProcess) tools.Resul
 	}
 }
 
+// withLimit returns bg with the session's background time limit.
+func (t *executeShell) withLimit(bg *BackgroundProcess) *BackgroundProcess {
+	if bg != nil {
+		bg.Limit = t.cfg.BackgroundLimit
+	}
+	return bg
+}
+
 func backgroundedData(bg *BackgroundProcess) map[string]any {
 	data := map[string]any{"process_id": bg.ID, "pid": bg.PID, "backgrounded": true, "auto": bg.Auto, "output_file": bg.LogPath}
 	if bg.ForMessage {
 		data["for_message"] = true
+		// Claude Code's Bash output fields.
+		data["backgroundedToDeliverMessage"] = true
+	}
+	if bg.ForAgentReport {
+		data["backgroundedForAgentReport"] = true
 	}
 	return data
 }
@@ -181,6 +240,9 @@ func backgroundedText(bg *BackgroundProcess, soFar string) string {
 	case !bg.Auto:
 		msg = "Command was manually backgrounded by user with ID: " + bg.ID + "." + where
 		told = false
+		if lt := backgroundLimitText(bg.Limit, false); lt != "" {
+			msg += " " + lt
+		}
 	case bg.After > 0 && bg.Timeout > 0 && bg.After < bg.Timeout:
 		msg = fmt.Sprintf("Command was moved to the background (ID: %s) after running for %ds.%s", bg.ID, roundSeconds(bg.After), where)
 	default:
@@ -191,7 +253,11 @@ func backgroundedText(bg *BackgroundProcess, soFar string) string {
 		msg = fmt.Sprintf("Command did not complete within its %ds timeout and was moved to the background (ID: %s).%s", roundSeconds(limit), bg.ID, where)
 	}
 	if told {
-		msg += " You will be notified when it completes. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with TaskStop."
+		msg += " You will be notified when it completes."
+		if lt := backgroundLimitText(bg.Limit, bg.ForMessage); lt != "" {
+			msg += " " + lt
+		}
+		msg += " It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with TaskStop."
 		if bg.Auto && strings.TrimSpace(soFar) == "" {
 			msg += " No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes."
 		}

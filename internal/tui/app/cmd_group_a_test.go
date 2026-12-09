@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -96,6 +97,43 @@ func TestClearCarriesLoopsOver(t *testing.T) {
 		t.Fatalf("paused loop not paused again: %+v", u)
 	}
 	if d := f.link.CallsTo("schedule.delete"); len(d) != 2 {
+		t.Fatalf("schedule.delete %+v", d)
+	}
+}
+
+// With schedule.move each loop moves with its id, so a job of the cron
+// tools (/loop) keeps its jitter, as Claude Code's loops survive /clear
+// unchanged. A loop the daemon refuses to move is recreated.
+func TestClearMovesLoopsWithTheirIDs(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("schedule.list", map[string]any{"schedules": []map[string]any{
+			{"id": "0a1b2c3d", "session_id": "ses-1", "prompt": "check CI", "kind": "recurring", "cron": "*/10 * * * *", "enabled": true, "run_count": 2},
+			{"id": "sch_b", "session_id": "ses-1", "prompt": "nightly", "kind": "recurring", "cron": "0 3 * * *", "enabled": true},
+		}})
+		l.Handle("schedule.move", func(p any) (any, error) {
+			if m, _ := p.(map[string]any); m["schedule_id"] == "sch_b" {
+				return nil, errors.New("limit")
+			}
+			return map[string]any{"id": "0a1b2c3d"}, nil
+		})
+		l.Respond("schedule.create", map[string]any{"id": "sch_new"})
+		l.Respond("schedule.delete", map[string]any{"deleted": true})
+	}, "schedules", "schedule_move")
+	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-2", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
+	f.command("/clear")
+	mv := f.link.CallsTo("schedule.move")
+	if len(mv) != 2 {
+		t.Fatalf("schedule.move %+v", mv)
+	}
+	var a map[string]any
+	_ = daemonlink.Params(mv[0], &a)
+	if a["schedule_id"] != "0a1b2c3d" || a["session_id"] != "ses-fake" {
+		t.Fatalf("move %v", a)
+	}
+	if cr := f.link.CallsTo("schedule.create"); len(cr) != 1 {
+		t.Fatalf("schedule.create %+v", cr)
+	}
+	if d := f.link.CallsTo("schedule.delete"); len(d) != 1 {
 		t.Fatalf("schedule.delete %+v", d)
 	}
 }
