@@ -151,6 +151,10 @@ type SkillInfo struct {
 	ModelInvocable  bool     `json:"model_invocable"`
 	UserInvocable   bool     `json:"user_invocable"`
 	EstimatedTokens int      `json:"estimated_tokens"`
+	// UsageCount and LastUsedAt (Unix milliseconds) are the skill's runs
+	// on this machine (feature skill_usage).
+	UsageCount int   `json:"usage_count"`
+	LastUsedAt int64 `json:"last_used_at,omitempty"`
 	Override        string   `json:"override,omitempty"`
 	// MenuDescription and Aliases: a bundled skill's (feature
 	// bundled_skills).

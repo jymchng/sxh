@@ -128,14 +128,23 @@ func TestPermissionAmendInputGate(t *testing.T) {
 	}
 }
 
-// PERM-01: MCP tools show "<server> — <tool>: (MCP)"; PERM-18: a child's
+// PERM-01: MCP tools show "<server> — <Tool> Tool: (MCP)" and Claude
+// Code's About block (captured from 2.1.339); PERM-18: a child's
 // request is attributed and Esc denies it without cancelling a turn.
 func TestPermissionMCPAndChildAttribution(t *testing.T) {
 	s := richSession(t, "mcp__github__create_issue", map[string]any{"title": "Bug"}, state.Approval{})
 	e := env(s)
 	p := NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
-	if got := plain(p.View(e, 100, 40)); !strings.Contains(got, "github — create_issue: (MCP)") {
+	if got := plain(p.View(e, 100, 40)); !strings.Contains(got, "github — Create_issue Tool: (MCP)") || strings.Contains(got, "About the") {
 		t.Fatalf("MCP view:\n%s", got)
+	}
+	s.SetExt(MCPAboutKey, map[string]MCPAbout{"mcp__github__create_issue": {Title: "Create Issue", Description: "Opens an issue."}})
+	p = NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
+	about := plain(p.View(e, 100, 40))
+	for _, want := range []string{"github — Create Issue Tool: (MCP)", "About the github — Create Issue Tool:", "│ Opens an issue."} {
+		if !strings.Contains(about, want) {
+			t.Fatalf("lacks %q:\n%s", want, about)
+		}
 	}
 
 	child := state.Approval{ID: "ap-9", SessionID: "ses-child", TurnID: "t9", Tool: "Bash", State: state.ApprovalPending,

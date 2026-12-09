@@ -562,6 +562,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 		return nil
 	}
 	sp := describe(a, p.args(env, a))
+	sp.mcpAbout(env.Session, a.Tool)
 	if a.OutsideReadsChoice() {
 		sp = describeOutsideRead(a, p.args(env, a))
 	}
@@ -618,6 +619,18 @@ func (p *Permission) View(env Env, w, h int) []string {
 		}
 	}
 	body = append(body, Dashed(env, w))
+	if sp.about != "" && sp.aboutText != "" {
+		italic := th.Spec(theme.Text)
+		italic.Italic = true
+		body = append(body, " "+italic.Render(term.Truncate("About the "+sp.about+" Tool:", w-2)))
+		for i, l := range term.Wrap(term.Sanitize(sp.aboutText, term.Prose), max1(w-4)) {
+			if i == 6 {
+				body = append(body, " "+th.Render(theme.Subtle, "│ …"))
+				break
+			}
+			body = append(body, " "+th.Render(theme.Subtle, "│")+" "+l)
+		}
+	}
 	if len(hidden) > 0 {
 		var names []string
 		for _, r := range hidden {
@@ -820,10 +833,13 @@ func escapeLen(s string) int {
 // spec is the tool-specific text of a prompt.
 type spec struct {
 	title, subject, reason, question, noun string
-	intent                                 string // line under the title (MCP: "<server> — <tool>: (MCP)")
-	kind                                   string // "" | "diff"
-	path, old, new                         string
-	create                                 bool
+	intent                                 string // line under the title (MCP: "<server> — <Tool> Tool: (MCP)")
+	// about is the MCP tool's "<server> — <Tool>" and aboutText its
+	// description: Claude Code's "About the <name> Tool:" block.
+	about, aboutText string
+	kind             string // "" | "diff"
+	path, old, new   string
+	create           bool
 	// ownReason: reason replaces the daemon's rule text (Claude Code's
 	// WebFetch/WebSearch description line).
 	ownReason bool
@@ -897,8 +913,13 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 	sp := spec{title: "Tool use", question: "Do you want to proceed?", noun: "request",
 		reason: "This tool requires approval"}
 	if server, tool, ok := mcpTool(a.Tool); ok {
-		// Claude Code cc/03: "<server> — <Tool>: (MCP)", then the arguments.
-		sp.intent = term.Sanitize(server, term.Inline) + " — " + term.Sanitize(tool, term.Inline) + ": (MCP)"
+		// Claude Code 2.1.339 (captured): "<server> — <Tool> Tool: (MCP)",
+		// the arguments, then "About the <server> — <Tool> Tool:" over
+		// the tool's description. <Tool> is the tool's title, or its
+		// name with a capital.
+		_ = server
+		_ = tool
+		sp.mcpAbout(nil, a.Tool)
 		if len(args) > 0 && string(args) != "null" {
 			sp.subject = compactJSON(args)
 		} else {
@@ -1126,4 +1147,39 @@ func workflowMeta(script string) (desc string, phases []string) {
 		}
 	}
 	return desc, phases
+}
+
+// mcpAbout sets the MCP lines of a prompt from what the session knows of
+// the tool (nothing: the tool's name).
+func (sp *spec) mcpAbout(s *state.Session, name string) {
+	server, tool, ok := mcpTool(name)
+	if !ok {
+		return
+	}
+	title, desc := MCPAboutOf(s, name)
+	if title == "" {
+		title = tool
+	}
+	if r := []rune(title); len(r) > 0 {
+		title = strings.ToUpper(string(r[:1])) + string(r[1:])
+	}
+	sp.about = term.Sanitize(server, term.Inline) + " — " + term.Sanitize(title, term.Inline)
+	sp.aboutText = strings.TrimSpace(desc)
+	sp.intent = sp.about + " Tool: (MCP)"
+}
+
+// MCPAboutKey is the session Ext value holding what is known of the MCP
+// tools: map[string]MCPAbout by tool name ("mcp__server__tool").
+const MCPAboutKey = "mcp.tool_about"
+
+// MCPAbout is an MCP tool's title and description (mcp.list).
+type MCPAbout struct{ Title, Description string }
+
+// MCPAboutOf returns a tool's title and description when known.
+func MCPAboutOf(s *state.Session, tool string) (title, description string) {
+	if s == nil {
+		return "", ""
+	}
+	m, _ := s.Ext(MCPAboutKey).(map[string]MCPAbout)
+	return m[tool].Title, m[tool].Description
 }

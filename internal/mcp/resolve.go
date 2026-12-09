@@ -229,8 +229,10 @@ type Result struct {
 	// strongest scope (dynamic > managed > local > project > user >
 	// plugin).
 	Servers []Resolved
-	// Blocked names the servers the policy refused.
-	Blocked []string
+	// Blocked names the servers the policy refused; BlockedServers are
+	// their definitions (`mcp list` shows them as blocked).
+	Blocked        []string
+	BlockedServers []Resolved
 	// Shadowed names "scope:name" definitions replaced by a stronger
 	// scope.
 	Shadowed []string
@@ -345,6 +347,7 @@ func Resolve(in Inputs) Result {
 	for _, s := range res.Servers {
 		if !in.Policy.Allows(s.Name, s.ServerConfig) {
 			res.Blocked = append(res.Blocked, s.Name)
+			res.BlockedServers = append(res.BlockedServers, s)
 			continue
 		}
 		if s.State == "" && (in.Off[s.Name] || s.Disabled) {
