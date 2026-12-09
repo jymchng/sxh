@@ -86,6 +86,10 @@ type Subagent struct {
 	StartedAt  time.Time   `json:"-"`
 	EndedAt    time.Time   `json:"-"`
 	Activity   string      `json:"activity,omitempty"`
+	// LastToolInfo is Claude Code's lastToolInfo (subagent.progress
+	// last_tool_info): "Searching for 2 patterns, reading 3 files…" or
+	// "<tool>: <summary>" of its last ended call.
+	LastToolInfo string `json:"-"`
 	// Summary is the progress label of a running background child
 	// (subagent.summary, Claude Code's agent summary).
 	Summary     string         `json:"summary,omitempty"`
@@ -542,6 +546,7 @@ func reduceSubagentProgress(s *Session, e Event) Change {
 		Command  string `json:"command"`
 		CallID   string `json:"call_id"`
 		Bg       bool   `json:"background"`
+		LastTool string `json:"last_tool_info"`
 	}
 	if e.Decode(&p) != nil || p.ChildID == "" {
 		return Change{}
@@ -552,6 +557,9 @@ func reduceSubagentProgress(s *Session, e Event) Change {
 		return Change{}
 	}
 	c.Activity = p.Activity
+	if p.LastTool != "" {
+		c.LastToolInfo = p.LastTool
+	}
 	c.WaitingSince = time.Time{}
 	if p.Tool != "" && p.Tool != c.Tool {
 		c.ToolCalls = append(c.ToolCalls, p.Tool)

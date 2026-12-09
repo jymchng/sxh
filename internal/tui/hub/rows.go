@@ -231,7 +231,7 @@ func renderTaskCall(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 	if child == nil {
 		return append(out, connector(c)+sub("Starting"+g.Ellipsis)), true
 	}
-	act := clean(child.Activity)
+	act := clean(nonEmpty(child.LastToolInfo, child.Activity))
 	if len(child.Attention) > 0 {
 		at := child.Attention[0]
 		what := "approval"

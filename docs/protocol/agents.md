@@ -863,7 +863,7 @@ log.
 | Event | Payload |
 |---|---|
 | `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, effort?, depth, run, source, color?}` |
-| `subagent.progress` (ephemeral) | `{child_session_id, activity, tool?, phase?, tokens?, command?, call_id?, background?}` |
+| `subagent.progress` (ephemeral) | `{child_session_id, activity, tool?, phase?, tokens?, command?, call_id?, background?, last_tool_info?}` |
 | `subagent.summary` (ephemeral) | `{child_session_id, summary}`: a background child's progress label (§4.1) |
 | `subagent.blocked` (ephemeral) | on every ancestor of the child: the child's `permission.blocked` payload for a call the auto mode classifier blocked (`source: "classifier"`; `classifier.unavailable: true` when it gave no usable answer) plus `child_session_id`. The durable record is the child's `permission.blocked`. A client watching the parent shows Claude Code's notification (`bash blocked by auto mode · /permissions · Auto mode: <reason>`, `Agent's bash not run · auto mode's check had no usable answer`). |
 | `subagent.completed` | `{child_session_id, call_id, child_turn_id, status, result_preview, error?, usage?, background, duration_ms, run}` |
@@ -883,6 +883,12 @@ log.
   for the spawn, +1 for every resume). A resumed run is always reported as
   `background: true`; `source` is the turn source that started the run
   (`subagent` for the spawn, `message` for a wake, `user` for typed input).
+- `subagent.progress.last_tool_info` is Claude Code's lastToolInfo, built
+  from the calls of the child's turn that have ended: when the last ones are
+  two or more searches and reads, `Searching for N patterns, reading M
+  files…`; otherwise `<tool>: <summary>` of the last ended call (absent
+  before the first ends: clients show `Initializing…`). `agent.progress`
+  of phase `tool_call` carries the call's `summary`.
 - `subagent.progress` is rate-limited to one per child every 250 ms unless
   the activity text changed. `phase` is the child's `agent.progress` phase,
   `thinking`, `responding` or `tool_output`.

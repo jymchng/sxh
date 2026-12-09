@@ -211,6 +211,12 @@ type liveActivity struct {
 	at      time.Time
 	emitted time.Time // last subagent.progress sent for it
 	sent    string    // text of the last subagent.progress
+	// calls are the tool calls of the current turn (turn): every one
+	// but the last has ended; lastInfo is Claude Code's lastToolInfo
+	// built from the ended ones (agents_lastinfo.go).
+	turn     string
+	calls    []toolCallMark
+	lastInfo string
 }
 
 // Agents returns the agents module, or nil when it is not loaded.
@@ -1827,6 +1833,9 @@ func (m *AgentsModule) runTap(sub *subscription.Subscription) {
 				bg, _ := p["background"].(bool)
 				shell = &shellCall{command: c, callID: str("call_id"), background: bg}
 			}
+			if phase == "tool_call" {
+				m.noteToolCall(env.SessionID, str("turn_id"), tool, str("summary"), str("command"))
+			}
 			switch phase {
 			case "awaiting_approval":
 				text = "waiting for approval: " + tool
@@ -1883,6 +1892,9 @@ func (m *AgentsModule) recordActivity(sessionID, turnID, text, tool, phase strin
 		return
 	}
 	payload := map[string]any{"child_session_id": sessionID, "activity": text}
+	if info := m.lastToolInfo(sessionID); info != "" {
+		payload["last_tool_info"] = info
+	}
 	if tool != "" {
 		payload["tool"] = tool
 	}

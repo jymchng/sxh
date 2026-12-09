@@ -182,8 +182,8 @@ func renderSpawn(calls []*state.Item, c transcript.RenderCtx) []string {
 			}
 			out = append(out, term.TruncateWith(pipe+sub(g.Gutter+"  ")+th.Render(theme.Warning, "Waiting for "+what+": "+clean(nonEmpty(at.Summary, at.Tool))+" (↓ to manage)"), c.W, g.Ellipsis))
 			continue
-		case r.running && r.child != nil && r.child.Activity != "":
-			status = clean(r.child.Activity)
+		case r.running && r.child != nil && r.child.LastToolInfo != "":
+			status = clean(r.child.LastToolInfo)
 		case r.running:
 			status = "Initializing" + g.Ellipsis
 		case r.failed:

@@ -5,7 +5,7 @@
 ● Running 2 Explore agents… (ctrl+o to expand)
    ├ Inspect long file boundaries
    └ List project functions · 1.8k tokens
-     ⎿  Searching calc.py for def
+     ⎿  Searching for 2 patterns, reading 3 files…
 
 ✽ Tailing… (11s · no response for 11s)
   ⎿  Tip: Use /btw to ask a side question without interrupt…

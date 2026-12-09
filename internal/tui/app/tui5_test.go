@@ -167,7 +167,7 @@ func subagents(f *fixture) {
 	toolResult(f, "turn-1", "it-3", "c1", "started", map[string]any{"child_session_id": "ses-c1", "status": "running", "background": true}, 3)
 	toolCall(f, "turn-1", "it-4", "c2", "Agent", map[string]any{"description": "List project functions", "subagent_type": "Explore"}, 4)
 	f.emit(f.ev("subagent.started", map[string]any{"child_session_id": "ses-c2", "call_id": "c2", "turn_id": "turn-1", "description": "List project functions", "subagent_type": "Explore", "background": false, "depth": 1, "run": 1}))
-	f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "Searching calc.py for def", "tool": "Grep", "tokens": 1800}))
+	f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c2", "activity": "Searching calc.py for def", "tool": "Grep", "tokens": 1800, "last_tool_info": "Searching for 2 patterns, reading 3 files…"}))
 	f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c1", "activity": "Reading long.txt", "tool": "Read"}))
 	f.advance(9 * time.Second)
 }
