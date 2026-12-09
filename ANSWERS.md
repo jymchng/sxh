@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 23:15 CET (changelog; v0.1.68 without ci?; recording the rule)
+
+**Owner:** Is this in the changelog? v0.1.68 looks like it was released without passing the ci. Have you recorded this new rule?
+
+**Answer:**
+- **Changelog:** yes. CHANGELOG.md opens with the v0.1.69 section for the whole gaps wave.
+- **v0.1.68:** main's ci run for its commit (798da6b7) was cancelled two minutes in, because an ANSWERS.md push followed the tag. But under the old process the release ran the full ci on the tagged commit: run 48374979776 shows all 11 ci jobs passing before the build. So the code passed the full suite, inside the release rather than on main. The new gate would have refused it.
+- **v0.1.67 is the real breach:** main's ci on its commit failed (the intermittent `TestTranscriptFactRows`) while the release ci passed. The new gate would have refused it, and the test now reports what it saw when it fails.
+- **Rule recorded:** keep main quiet between a release commit's push and its tag. Nothing is pushed to main in that window (ANSWERS.md and PROGRESS.md included); such commits are made locally and pushed after the tag. This is in CLAUDE.md, AGENTS.md and the memory.
+
 ## 2026-12-09 22:30 CET (how long ci and the release take)
 
 **Owner:** How long does the ci take, and how long does the release take?

@@ -33,6 +33,11 @@ These rules apply to every human or AI contributor, including subagents.
      `v<version>` and push that tag to `origin` (for example,
      `git tag v0.1.1` and `git push origin v0.1.1`). If `ci` fails, fix the
      cause on `main` first; the version is tagged on the fixed commit.
+     Keep `main` quiet until then (owner, 2026-12-09): `ci` cancels a
+     running check of `main` when a newer push arrives, and the gate
+     refuses a cancelled run, so nothing is pushed to `main` (ANSWERS.md,
+     PROGRESS.md included) between the release commit's push and its tag.
+     Such commits are made locally and pushed after the tag.
   4. Check that `.github/workflows/release.yml` succeeds and publishes the
      GitHub release. The tag push triggers it. It does not run `ci` again:
      its gate (`scripts/release-gate.sh`) checks that `ci` passed on `main`
