@@ -1,0 +1,549 @@
+// A complete example of sxh's user settings file, ~/.sxh/settings.json.
+//
+// Copy it, delete what you do not need and change the rest:
+//
+//   mkdir -p ~/.sxh && cp examples/settings.json ~/.sxh/settings.json
+//
+// sxh reads settings files as strict JSON: comments are NOT accepted in
+// a real settings file. This annotated copy is for reading; the same
+// content without comments is examples/settings.json. A test
+// (internal/config/settings_example_test.go) parses both with sxh's own
+// loaders and fails on any key sxh does not know, so they stay current.
+//
+// Where settings live (highest precedence first; lists add up, objects
+// merge, single values come from the highest file):
+//
+//   managed   /etc/sxh/managed-settings.json (+ managed-settings.d/*.json)
+//             macOS: /Library/Application Support/sxh/managed-settings.json
+//   flag      sxh --settings <file-or-json>
+//   local     <project>/.sxh/settings.local.json   (git-ignored)
+//   project   <project>/.sxh/settings.json         (checked in)
+//   user      ~/.sxh/settings.json                 (this file)
+//
+// Keys marked "user, flag or managed only" are ignored (with a warning)
+// in project and local files. The daemon-level keys (providers, daemon,
+// apiKeyHelper) are read by sxh-daemon when it starts: run
+// `sxh daemon restart` after changing them. `sxh doctor` checks the files.
+//
+// Secrets never go in this file: API keys are named by their environment
+// variable (apiKeyEnv) or printed by a helper command (apiKeyHelper).
+//
+// Every key: docs/config.md (session keys) and docs/daemon-settings.md
+// (daemon keys). The guide: docs/configuration.md.
+{
+  // Editor support only: the JSON Schema of the file. No program reads it.
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+
+  // ---------------------------------------------------------------------
+  // Models and providers
+  // ---------------------------------------------------------------------
+
+  // The model providers of the daemon, by name (sxh's own key; user, flag
+  // or managed only). `type` is "anthropic" or "openai" (any
+  // OpenAI-compatible endpoint). Without any provider sxh falls back to
+  // $ANTHROPIC_API_KEY, then $OPENAI_API_KEY.
+  "providers": {
+    "anthropic": {
+      "type": "anthropic",
+      // The NAME of the environment variable that holds the API key.
+      "apiKeyEnv": "ANTHROPIC_API_KEY",
+      // List the models of the endpoint (GET /v1/models), cached in
+      // ~/.sxh/cache/models/.
+      "discoverModels": true
+    },
+    "gateway": {
+      "type": "openai",
+      // An OpenAI-compatible endpoint: a gateway (LiteLLM, OpenRouter, ...)
+      // or a local server (vLLM, Ollama, llama.cpp). Ends in /v1.
+      "baseUrl": "http://localhost:4000/v1",
+      "apiKeyEnv": "GATEWAY_API_KEY",
+      // The models you name, with aliases usable in /model and --model.
+      "models": [
+        { "id": "qwen3-coder", "aliases": ["coder"], "contextWindow": 262144 }
+      ],
+      // Also list what the endpoint's /models offers...
+      "discoverModels": true,
+      // ...but keep only the models that match these patterns.
+      "allowedModels": ["qwen3-*", "gpt-*"],
+      // The provider's default model (`gateway/` selects it).
+      "model": "qwen3-coder",
+      // Limit for the response headers of one request.
+      "timeout": "10m"
+    }
+  },
+
+  // The default model: "provider/model", "provider/" (that provider's
+  // default), an alias, or a bare model id.
+  "model": "anthropic/claude-opus-5-5",
+
+  // Models tried in order when the main model stays overloaded.
+  "fallbackModel": ["gateway/qwen3-coder"],
+
+  // The models /model offers. With enforceAvailableModels the list is
+  // also enforced for --model and the model setting.
+  "availableModels": ["anthropic/claude-opus-5-5", "gateway/qwen3-coder"],
+  "enforceAvailableModels": false,
+
+  // Extra rows of the /model picker (user, flag or managed only).
+  "modelPicker": {
+    "options": [
+      { "model": "gateway/qwen3-coder", "label": "Qwen3 Coder", "description": "Local gateway model" }
+    ],
+    // true: show only these rows instead of adding them.
+    "replaceBuiltInOptions": false
+  },
+
+  // Shell command that prints the API key of the default provider when
+  // that provider names no apiKeyEnv or apiKeyHelper of its own
+  // (daemon-level). Example: a password manager.
+  "apiKeyHelper": "pass show llm/anthropic-api-key",
+
+  // Reasoning effort: low, medium, high or xhigh; maxEffortLevel caps
+  // what /effort may select (adds "max").
+  "effortLevel": "high",
+  "maxEffortLevel": "xhigh",
+
+  // Per-model overrides, by model id.
+  "modelSettings": {
+    "claude-opus-5-5": { "effortLevel": "high", "autoCompactWindow": "auto" }
+  },
+
+  // Extended thinking on by default (false turns it off).
+  "alwaysThinkingEnabled": true,
+  // Show summaries of the model's thinking in the transcript.
+  "showThinkingSummaries": false,
+  // Ultracode: standing dynamic-workflow orchestration in every turn.
+  "ultracode": false,
+  // Fast mode (/fast) and whether its choice lasts for one session only.
+  "fastMode": false,
+  "fastModePerSessionOptIn": false,
+  // Model of the Advisor tool; setting it offers the tool.
+  "advisorModel": "anthropic/claude-opus-5-5",
+  // Prompt cache lifetime requested for the main session and for
+  // subagents: "5m" or "1h".
+  "promptCacheTtl": "5m",
+  "subagentPromptCacheTtl": "5m",
+
+  // Context window (tokens) at which auto-compaction triggers; at least
+  // 100000.
+  "autoCompactWindow": 200000,
+  // Compact automatically when the context fills up.
+  "autoCompactEnabled": true,
+  // Write the compaction summary in the background before it is needed,
+  // and compact a long conversation while the session is idle.
+  "precomputeCompactionEnabled": true,
+  "idleCompaction": false,
+
+  // Preferred language of the replies.
+  "language": "english",
+
+  // Output style: "default", "Explanatory", "Learning", or the name of a
+  // style in ~/.sxh/output-styles/ or .sxh/output-styles/.
+  "outputStyle": "default",
+
+  // ---------------------------------------------------------------------
+  // Permissions
+  // ---------------------------------------------------------------------
+
+  "permissions": {
+    // Tool calls that run without asking. Rules are Tool or
+    // Tool(specifier); Bash rules match commands (`*` wildcard), file rules
+    // match gitignore-style paths (`//abs`, `~/home`, `/project-root`).
+    "allow": [
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(go test *)",
+      "Read(~/notes/**)",
+      "WebFetch(domain:pkg.go.dev)"
+    ],
+    // Tool calls that always ask, even after "don't ask again".
+    "ask": ["Bash(git push *)"],
+    // Tool calls that are refused. A deny rule beats every allow rule.
+    // Cd rules limit where /cd may move a session.
+    "deny": [
+      "Read(./.env)",
+      "Read(~/.ssh/**)",
+      "Bash(curl *)",
+      "Cd(~/secret/**)"
+    ],
+    // The mode a session starts in: default, acceptEdits, plan, auto,
+    // dontAsk or bypassPermissions (bypassPermissions only from the user
+    // and managed files).
+    "defaultMode": "default",
+    // Folders the file tools may use besides the workspace.
+    "additionalDirectories": ["~/notes"],
+    // Refuse reads or writes outside the working directories instead of
+    // asking.
+    "blockReadsOutsideWorkingDirectories": false,
+    "blockWritesOutsideWorkingDirectories": false,
+    // Refuse what would ask (user, flag or managed only).
+    "denyInsteadOfPrompting": false,
+    // "disable" removes bypassPermissions mode from Shift+Tab and
+    // --dangerously-skip-permissions.
+    "disableBypassPermissionsMode": "disable"
+    // "disableAutoMode": "disable"   would remove auto mode the same way.
+  },
+
+  // Auto mode's classifier: prose rules about your environment (user, flag
+  // or managed only). /auto-mode-setup drafts them for you.
+  "autoMode": {
+    "environment": ["Go monorepo; CI runs on GitHub Actions", "Deploys only via `make release`"],
+    "allow": ["Running the test suite and linters"],
+    "soft_deny": ["Pushing to any branch other than the current one"],
+    "hard_deny": ["Deleting files outside the repository"],
+    // Send every shell command to the classifier, not only risky ones.
+    "classifyAllShell": false
+  },
+  // false: plan mode does not send what it would ask about to auto
+  // mode's classifier.
+  "useAutoModeDuringPlan": true,
+  // The one-time auto mode notice, and the bypassPermissions warning,
+  // were already accepted.
+  "skipAutoPermissionPrompt": false,
+  "skipDangerousModePermissionPrompt": false,
+  // "disableAutoMode": "disable",   (top-level form of the same switch)
+
+  // ---------------------------------------------------------------------
+  // Sandbox (Linux: bubblewrap; macOS: sandbox-exec)
+  // ---------------------------------------------------------------------
+
+  "sandbox": {
+    // Run Bash commands in the OS sandbox. Off by default.
+    "enabled": false,
+    // Refuse shell commands when the sandbox cannot start, instead of
+    // running them unsandboxed.
+    "failIfUnavailable": false,
+    // Sandboxed commands run without a permission prompt.
+    "autoAllowBashIfSandboxed": true,
+    // Offer the model `dangerously_disable_sandbox` (always asks).
+    "allowUnsandboxedCommands": true,
+    // Commands that run outside the sandbox, through normal permissions.
+    "excludedCommands": ["docker *"],
+    "network": {
+      // Hosts sandboxed commands may reach; others are asked about.
+      "allowedDomains": ["github.com", "*.golang.org", "proxy.golang.org"],
+      "deniedDomains": ["evil.example"],
+      // true: refuse every host off the list instead of asking.
+      "strictAllowlist": false,
+      "allowUnixSockets": ["/var/run/docker.sock"],
+      "allowAllUnixSockets": false,
+      "allowLocalBinding": true
+    },
+    "filesystem": {
+      // Extra writable folders (absolute or ~/), such as build caches.
+      "allowWrite": ["~/.cache/go-build", "~/go/pkg/mod"],
+      "denyWrite": ["~/.bashrc"],
+      "denyRead": ["~/.aws"],
+      "allowRead": ["~/.aws/config"]
+    },
+    // Credentials hidden from sandboxed commands.
+    "credentials": {
+      "files": [{ "path": "~/.netrc", "mode": "deny" }],
+      "envVars": [{ "name": "GITHUB_TOKEN", "mode": "deny" }]
+    },
+    // Violations not to report, by command pattern ("*": every command).
+    "ignoreViolations": { "*": ["/dev/tty"] },
+    "enableWeakerNestedSandbox": false
+  },
+
+  // ---------------------------------------------------------------------
+  // Environment, hooks, status line
+  // ---------------------------------------------------------------------
+
+  // Variables of the commands a session runs (values are strings).
+  // Provider and network variables also govern the daemon's requests.
+  "env": {
+    "EDITOR": "vim",
+    "GOFLAGS": "-mod=mod",
+    "BASH_DEFAULT_TIMEOUT_MS": "300000"
+  },
+
+  // Hooks, in Claude Code's format: event -> [{matcher, hooks: [...]}].
+  // Each command gets the event as JSON on stdin.
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          { "type": "command", "command": "test -x .sxh/hooks/format.sh && .sxh/hooks/format.sh || true", "timeout": 30 }
+        ]
+      }
+    ],
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "git status --short 2>/dev/null | head -20" }] }
+    ]
+  },
+  // true turns every hook (and the status line command) off.
+  "disableAllHooks": false,
+  // URLs and variables that "http" hooks may use.
+  "allowedHttpHookUrls": ["http://127.0.0.1:*"],
+  "httpHookAllowedEnvVars": ["HOOK_TOKEN"],
+
+  // The status line below the prompt: a command that reads the session
+  // as JSON on stdin and prints one line.
+  "statusLine": {
+    "type": "command",
+    "command": "git branch --show-current 2>/dev/null",
+    "padding": 0,
+    // Run it again every N seconds (at least 1), besides after each event.
+    "refreshInterval": 5,
+    "hideVimModeIndicator": false
+  },
+  // The same for the rows of subagents in the agents panel.
+  "subagentStatusLine": { "type": "command", "command": "echo subagent" },
+
+  // The command behind @ file completion (prints one path per line).
+  "fileSuggestion": { "type": "command", "command": "git ls-files" },
+  // false: @ completion also lists git-ignored files.
+  "respectGitignore": true,
+
+  // ---------------------------------------------------------------------
+  // MCP servers, plugins, skills, agents
+  // ---------------------------------------------------------------------
+  // MCP servers themselves are not settings keys: they live in ~/.sxh.json
+  // ("mcpServers", user scope), in a project's .mcp.json, or come from
+  // plugins. Add them with `sxh mcp add` or /mcp.
+
+  // Approve every server of a project's .mcp.json, or name them.
+  "enableAllProjectMcpServers": false,
+  "enabledMcpjsonServers": ["github"],
+  "disabledMcpjsonServers": ["experimental-db"],
+  // Allow and deny lists of MCP servers: by name, command or URL.
+  "allowedMcpServers": [{ "serverName": "github" }, { "serverName": "filesystem" }],
+  "deniedMcpServers": [{ "serverUrl": "https://mcp.untrusted.example/*" }],
+
+  // Plugins by "plugin@marketplace": true enables, false disables.
+  "enabledPlugins": {
+    "code-review@my-marketplace": true
+  },
+  // Marketplaces known besides the ones added with /plugin.
+  "extraKnownMarketplaces": {
+    "my-marketplace": { "source": { "source": "github", "repo": "example-org/sxh-plugins" } }
+  },
+  // Options of a plugin, by plugin id.
+  "pluginConfigs": {
+    "code-review@my-marketplace": { "options": { "strictness": "high" } }
+  },
+
+  // Skills: "on", "name-only", "user-invocable-only" or "off", by name.
+  "skillOverrides": { "pdf": "off" },
+  // true: do not load the skills sxh ships with.
+  "disableBundledSkills": false,
+  // true: skills may not run `!command` shell lines.
+  "disableSkillShellExecution": false,
+  // Size of the skill listing given to the model.
+  "skillListingMaxDescChars": 1536,
+  "skillListingBudgetFraction": 0.01,
+
+  // Run the main session as this agent (from ~/.sxh/agents/ or
+  // .sxh/agents/). Unset: the default agent.
+  // "agent": "code-reviewer",
+
+  // Worktrees of EnterWorktree, --worktree and isolated subagents.
+  "worktree": {
+    // Where a new worktree branch starts: "fresh" (origin's default
+    // branch) or "head" (the current commit).
+    "baseRef": "head",
+    // Folders linked into each worktree instead of copied.
+    "symlinkDirectories": ["node_modules"],
+    // Sparse checkout of a large repository.
+    "sparsePaths": ["cmd/", "internal/"],
+    // Background agents get their own worktree ("worktree") or not.
+    "bgIsolation": "worktree"
+  },
+
+  // Workflows (dynamic multi-agent runs) and the "ultracode" keyword.
+  "enableWorkflows": true,
+  "disableWorkflows": false,
+  "workflowKeywordTriggerEnabled": true,
+  "workflowSizeGuideline": "unrestricted",
+
+  // Artifacts (pages the Artifact tool publishes).
+  "enableArtifact": true,
+  "disableArtifact": false,
+
+  // Memory: the auto memory and its folder, and "dreaming" (background
+  // consolidation of memories).
+  "autoMemoryEnabled": true,
+  "autoMemoryDirectory": "~/.sxh/memory",
+  "autoDreamEnabled": false,
+  // CLAUDE.md / SXH.md files not to load (glob patterns).
+  "claudeMdExcludes": ["**/vendor/**"],
+
+  // Where plan files go, relative to the project root.
+  "plansDirectory": ".sxh/plans",
+
+  // What happens to messages from your other sessions: accept, hold or
+  // refuse.
+  "crossSessionInbound": "accept",
+  // How long a question waits before continuing with the answers so far
+  // (user, flag or managed only), and how long a forwarded dialog waits.
+  "askUserQuestionTimeout": "never",
+  "dialogExpiry": "10m",
+  // Goals the model proposes: auto, alwaysAsk or disabled (user, flag or
+  // managed only).
+  "modelProposedGoals": "alwaysAsk",
+  // true: the model treats a task as done only once its change is merged,
+  // a resume is armed, or it hands you a self-contained next step.
+  "doneMeansMerged": false,
+
+  // A "<total_tokens>N tokens left</total_tokens>" note for the model:
+  // off, infinite, fixed, countdown or padded-countdown.
+  "totalTokensReminder": "off",
+  "totalTokensReminderBudget": 500000,
+  "totalTokensReminderAfterUserTurn": false,
+
+  // ---------------------------------------------------------------------
+  // Tools
+  // ---------------------------------------------------------------------
+
+  // Diff the files a Bash command changed and show it to the model and
+  // to PostToolUse hooks (default on only in auto and bypass modes).
+  "bashEditDiffEnabled": true,
+  // Characters of a shell command's output sent inline (4000-128000);
+  // longer output is saved to a file and the model gets a preview.
+  "bashOutputMaxChars": 30000,
+  // The model answers after a `!` command typed at the prompt runs.
+  "respondToBashCommands": false,
+  // true skips WebFetch's domain safety check (a request to Anthropic
+  // naming the host, made before each new host is fetched).
+  "skipWebFetchPreflight": false,
+  // Keep file versions so that /rewind can restore code.
+  "fileCheckpointingEnabled": true,
+  // false: the TUI does not draw the task panel (the model keeps its
+  // tools).
+  "todoFeatureEnabled": true,
+  // Link of the pull request badge in the footer ({host}, {owner},
+  // {repo}, {number}, {url}).
+  "prUrlTemplate": "https://github.com/{owner}/{repo}/pull/{number}",
+  // Extra footer badges for text that matches in a turn's output (user,
+  // flag or managed only; at most 5).
+  "footerLinksRegexes": ["https://ci\\.example\\.com/\\S+"],
+
+  // ---------------------------------------------------------------------
+  // Terminal UI
+  // ---------------------------------------------------------------------
+
+  // Colour theme: auto, dark, light, dark-daltonized, light-daltonized,
+  // dark-ansi, light-ansi, or a custom theme name.
+  "theme": "auto",
+  // Claude Code's renderer choice, "default" or "fullscreen" (sxh has one
+  // full-screen renderer; --linear gives the plain layout).
+  "tui": "default",
+  // Start in the chat or the transcript view; viewMode is "default",
+  // "verbose" or "focus"; verbose shows full tool output.
+  "defaultView": "chat",
+  "viewMode": "default",
+  "verbose": false,
+  // Prompt editing: "normal" or "vim", with INSERT-mode remaps.
+  "editorMode": "normal",
+  "vimInsertModeRemaps": { "jj": "<Esc>" },
+  // How to notify when a turn ends or a request waits.
+  "preferredNotifChannel": "auto",
+  "inputNeededNotifEnabled": true,
+  "agentPushNotifEnabled": false,
+  // Spinner: tips, and extra (or replacement) verbs.
+  "spinnerTipsEnabled": true,
+  "spinnerVerbs": { "mode": "append", "verbs": ["Compiling", "Linting"] },
+  "spinnerTipsOverride": {
+    "tips": ["Run `make check` before you push."],
+    "excludeDefault": false
+  },
+  // Display.
+  "syntaxHighlightingDisabled": false,
+  "maxProseWidth": 100,
+  "prefersReducedMotion": false,
+  "autoScrollEnabled": true,
+  "wheelScrollAccelerationEnabled": true,
+  "showTurnDuration": true,
+  "showMessageTimestamps": false,
+  "terminalProgressBarEnabled": true,
+  "terminalTitleFromRename": true,
+  "showClearContextOnPlanAccept": true,
+  "promptSuggestionEnabled": true,
+  "emojiCompletionEnabled": true,
+  "awaySummaryEnabled": true,
+  "axScreenReader": false,
+  "disableAgentView": false,
+  // Clock: auto, 12-hour, 24-hour, 24-hour-utc, or a strftime pattern.
+  "timeFormat": "24-hour",
+  "timeZone": "Europe/Berlin",
+  // Lines shown at start-up.
+  "companyAnnouncements": ["Welcome! Docs: https://wiki.example.com/sxh"],
+  // Spell checking of the prompt (user, flag or managed only).
+  "spellcheck": { "enabled": false, "language": "en_US" },
+
+  // sxh's own terminal preferences (no Claude Code equivalent).
+  "sxhTui": {
+    "motion": "full",
+    "mouse": true,
+    "title": true,
+    "footerStatus": true,
+    "spinnerVerbs": "whimsical",
+    "screenReader": false,
+    "autostart": true,
+    "approvalNotify": "bell",
+    "approvalTitleBadge": true,
+    "highContrast": false,
+    "synchronizedOutput": true
+  },
+
+  // ---------------------------------------------------------------------
+  // Sessions and updates
+  // ---------------------------------------------------------------------
+
+  // Sessions without activity for this many days are deleted (default 30;
+  // daemon-wide: the user and managed files count).
+  "cleanupPeriodDays": 30,
+
+  // `sxh update`: release channel ("latest" or "stable"; sxh publishes one
+  // line), and the oldest version it may install.
+  "autoUpdatesChannel": "latest",
+  "minimumVersion": "0.1.67",
+
+  // Push notifications (PushNotification tool, "Push when actions
+  // required"): an ntfy topic or a webhook; the secret comes from the
+  // environment variable named here (user, flag or managed only).
+  "pushNotifications": {
+    "webhook": { "url": "http://127.0.0.1:8090/sxh", "headerName": "Authorization", "headerEnv": "SXH_PUSH_TOKEN" }
+  },
+
+  // Optional sxh features, left off here:
+  //   "artifacts":   { "publishDir": "~/public_html/sxh", "baseUrl": "https://example.com/sxh" }
+  //   "designSync":  { "dir": "~/.sxh/design" }
+  //   "defaultProfile": "work"      (a profile in ~/.sxh/profiles/)
+
+  // ---------------------------------------------------------------------
+  // The daemon (sxh's own key; user, flag or managed only)
+  // ---------------------------------------------------------------------
+  // Every key, with its SXH_* environment variable: docs/daemon-settings.md.
+  "daemon": {
+    "log": { "level": "info", "format": "json" },
+    // HTTP/WebSocket transport: off by default; needs a bearer token.
+    "http": { "enabled": false, "listen": "127.0.0.1:7600" },
+    "workers": {
+      // Turns that run at once, and the limit of model calls per turn
+      // (0 = none).
+      "embedded": 4,
+      "maxTurnIterations": 0,
+      "approvalWaitTimeout": "5m"
+    },
+    "tools": { "shellTimeout": "2m", "maxOutputBytes": 1048576 },
+    "network": { "maxRetries": 10, "apiTimeout": "10m" },
+    "mcp": { "startupTimeout": "30s", "callTimeout": "10m" },
+    "processes": { "maxRunning": 64, "quietCheckin": "0s" },
+    "goals": { "maxIterations": 0 },
+    "agents": { "maxParallel": 20 },
+    "history": { "snapshotRetention": 100 },
+    // Refuse sessions in folders nobody has trusted.
+    "workspace": { "requireTrust": true },
+    "worktree": { "baseRef": "fresh" }
+  }
+
+  // Keys only the managed file reads (for administrators), not shown here:
+  // allowManagedHooksOnly, allowManagedPermissionRulesOnly,
+  // allowManagedMcpServersOnly, managedMcpServers, strictPluginOnlyCustomization,
+  // availableModelsMatch, deniedModels, modelPricing, parentSettingsBehavior,
+  // claudeMd, requiredMinimumVersion, requiredMaximumVersion,
+  // downloadsMirrorUrl, strictKnownMarketplaces, blockedMarketplaces.
+}

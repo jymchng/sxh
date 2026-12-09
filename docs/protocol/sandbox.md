@@ -5,9 +5,10 @@ daemon runs the model's `Bash` commands, foreground and
 `run_in_background`, inside an operating-system sandbox. A sandboxed command
 reads the whole file system, except the daemon's own state, but writes only
 below the session's workspace roots, its private `$TMPDIR` and the
-directories in `sandbox.filesystem.allow_write`. It has no network, or only
-the hosts in `sandbox.network.allowed_domains`, through a filtering proxy in
-the daemon.
+directories in `sandbox.filesystem.allow_write`. Its network goes through a filtering proxy in the daemon: the hosts in
+`sandbox.network.allowed_domains` pass, others are asked about, and with
+`sandbox.network.strict_allowlist` (Claude Code's `strictAllowlist`) they
+are refused.
 
 Shell permission rules match command text and are not a security boundary
 (see [shell](shell.md)); the sandbox is. It follows Claude Code's sandbox
@@ -77,8 +78,9 @@ Mounts are applied from the shallowest path to the deepest, so a workspace
 inside the data directory stays usable and a hidden directory inside a
 workspace stays hidden.
 
-Network: with no allowed domain the command has no network at all (only its
-own loopback). With allowed domains the daemon serves an HTTP proxy on a Unix
+Network: with `strictAllowlist` and no allowed domain the command has no
+network at all (only its own loopback). Otherwise (allowed domains, or
+hosts to ask about) the daemon serves an HTTP proxy on a Unix
 socket; a small bridge (the daemon binary, re-executed inside the sandbox)
 listens on `127.0.0.1:3128` in the sandbox and forwards to it, and the
 command gets `HTTP_PROXY`, `HTTPS_PROXY`, `http_proxy` and `https_proxy`

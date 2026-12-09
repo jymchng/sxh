@@ -215,8 +215,11 @@ connection decides). Result:
     session**, requested by `skill:<name>` or `command:<name>`, in order:
     the permission rules, mode, sandbox and audit events
     (`tool.execution.started/completed/failed`, `permission.requested` with
-    an empty `turn_id`) are those of a call made by the model. A command
-    that needs an approval makes the request wait for the decision. The
+    an empty `turn_id`) are those of a call made by the model. Nobody is
+    asked: the call is checked with the skill's `allowed-tools` added, and
+    a command the rules do not allow fails the request ("Shell command
+    permission check failed for pattern …"). `PreSkillShellCommand` hooks
+    can block a command. The
     command's output replaces the expansion and `shell_ran` lists what ran.
     A denied or failing command fails the request with `conflict`; the
     remaining commands do not run.
@@ -1150,11 +1153,11 @@ What an enabled plugin's components do:
 | `agent` | an agent definition `<plugin>:<name>` (source `plugin`) for the `Agent` tool, `@agent` mentions and `agent.definitions.list`; its `permissionMode` is ignored (plugins never widen permissions) |
 | `hook`, `mcp_server` | run as the plugin's hooks and servers (`plugin_<plugin>_<server>`) |
 | `output_style` | selectable as `<plugin>:<name>` ([workspace.md](workspace.md)) |
-| `theme` | listed only: the terminal client does not load plugin themes |
+| `theme` | loaded by the terminal client into `/theme` |
+| `monitor` | started as the plugin's monitors (feature `plugin_monitors`) |
 
-LSP servers and monitors in a manifest are not supported (the daemon has no
-LSP client; monitors are started by the model, not declared); `plugin.validate`
-warns about the keys.
+LSP servers in a manifest are not supported (the daemon has no LSP
+client); `plugin.validate` warns about the key.
 
 ### `plugin.enable {name, scope, session_id?, digest?}`
 

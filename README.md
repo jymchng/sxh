@@ -1,8 +1,21 @@
+<div align="center">
+
 # sxh
+
+**A Go reimplementation of Claude Code that runs on a daemon, serves many clients at once, and talks to any model provider.**
 
 [![CI](https://github.com/jymchng/sxh/actions/workflows/ci.yml/badge.svg)](https://github.com/jymchng/sxh/actions/workflows/ci.yml)
 [![Go 1.27.4](https://img.shields.io/badge/go-1.27.4-00ADD8?logo=go&logoColor=white)](go.mod)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+[Quick start](#quick-start) ·
+[Usage](#usage) ·
+[Configuration](#configuration) ·
+[Architecture](#architecture) ·
+[Documentation](#documentation) ·
+[Development](#development)
+
+</div>
 
 > [!WARNING]
 > **Known bug in v0.1.57 – v0.1.66: Anthropic API keys are refused.** With an
@@ -12,273 +25,412 @@
 > later** (`sxh update`, or download the release). After upgrading, run
 > `sxh daemon stop` and start sxh again, so the daemon runs the new version.
 
-**sxh** is a lightweight, production-quality, event-driven coding-agent
-platform in Go: a headless daemon that runs durable, multi-client
-autonomous coding sessions. Clients observe, control and approve sessions
-through a JSON-RPC 2.0 protocol (Unix socket, HTTP, WebSocket) — they
-never own session state.
+## What is sxh?
 
-```
-CLIENTS (TUI / CLI / SDK)
-   │  JSON-RPC 2.0
-TRANSPORTS  unix socket · http · websocket
-   │
-CONTROL PLANE  session actors · agent actors · worker supervisor ·
-   │           permission actors · connection actors
-EVENT SYSTEM  durable event store (SQLite) · transactional outbox ·
-   │          dispatcher · ephemeral pub/sub · replay-to-live
-EXECUTION PLANE  agent runtime · providers · tools · process supervision
-   │
-STORAGE  SQLite (WAL) + filesystem artifacts
-```
+sxh is a coding agent for the terminal. It aims at parity with
+[Claude Code](https://code.claude.com): the same screen, slash commands,
+tools, permission modes, settings files, hooks, skills, subagents, MCP
+servers and plugins, and the same flags for `-p` print mode. The
+differences are listed, one by one, in
+[docs/differences-from-cc.md](docs/differences-from-cc.md).
 
-## Status (v0.1.0)
+It is built differently:
 
-Implemented per the PRD: actor runtime (bounded mailboxes, Ask/Tell,
-one-for-one supervision with restart budget/backoff), domain state
-machines, SQLite persistence with versioned migrations, durable events
-with per-session monotonic sequences, transactional outbox + dispatcher,
-ephemeral bus, race-free replay-to-live, multi-client attachments with
-roles, durable approvals (survive restarts), worker leases with fencing
-tokens, agent loop with streaming + tool calls + checkpoints,
-fake/OpenAI/Anthropic providers, 12 built-in tools, JSON-RPC over
-unix/http/ws, Go SDK, CLI, terminal UI, graceful shutdown, recovery.
+- **Daemon-based.** Sessions belong to `sxh-daemon`, not to the terminal.
+  Quit the UI and the session keeps running; attach to it again from
+  another terminal. Sessions, approvals and events are stored in SQLite
+  and survive a daemon restart.
+- **Multi-client.** Several clients can watch and drive one session at
+  once over JSON-RPC 2.0: the terminal UI, the CLI, the
+  [Go SDK](docs/sdk.md), or your own program over the Unix socket,
+  HTTP or WebSocket.
+- **Any provider.** Anthropic, OpenAI, or any OpenAI-compatible endpoint
+  (LiteLLM, OpenRouter, vLLM, Ollama, ...), several at once, chosen per
+  session with `/model`.
+- **Nothing sent to Anthropic** unless your provider is Anthropic: sxh
+  has no account sign-in, no telemetry and no cloud services. Claude
+  Code commands that need Anthropic's services say so instead of running.
+  The one exception is Claude Code's own: before `WebFetch` opens a page
+  it asks Anthropic's domain safety service about the host;
+  `"skipWebFetchPreflight": true` turns that off.
 
-**Known gap:** union statement coverage is **84.7%** (strict per-package
-73.9%); the PRD gate is >90%. The gate (`make check-coverage`,
-`scripts/check-coverage.sh`, CI `COVERAGE_THRESHOLD`) is armed; CI runs
-with `COVERAGE_THRESHOLD=80` until the remaining error-branch tests land
-(see docs/development.md "Closing the coverage gap"). The threshold
-default in the Makefile stays at 90 per the PRD.
+## Features
 
-## Install
+| | |
+|---|---|
+| **Terminal UI** | Claude Code's screen: prompt, transcript, spinner, permission panes, `/` commands with completion, `@` file mentions, vim mode, themes, status line |
+| **Tools** | Bash (with background commands), Read, Edit, Write, Glob, Grep, WebFetch, WebSearch, NotebookEdit, todo lists, plan mode, worktrees, monitors and scheduled wake-ups |
+| **Permissions** | Allow, ask and deny rules; the modes `default`, `acceptEdits`, `plan`, `auto` (a classifier reviews risky actions), `dontAsk` and `bypassPermissions`; durable approvals |
+| **Sandbox** | Bash commands confined with bubblewrap on Linux: writes limited to the project, network limited to allowed hosts |
+| **Extensibility** | Hooks, skills, custom slash commands, subagents, output styles, MCP servers, plugins and marketplaces |
+| **Background work** | `sxh --bg`, `sxh agents`, `sxh attach`; background subagents; `/autofix-pr` watches a pull request and pushes fixes |
+| **Sessions** | Resume, fork, rewind (`/rewind`), compaction, transcripts in Claude Code's format under `~/.sxh/projects` |
+| **Headless** | `sxh -p` with `text`, `json` and `stream-json` output, for scripts and CI |
+
+## Quick start
+
+### 1. Install
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/jymchng/sxh/main/install.sh | sh
 ```
 
-The script detects your OS and CPU (Linux or macOS, amd64 or arm64),
-downloads the latest release archive, verifies its SHA-256 checksum and
-installs two binaries into `~/.local/bin`, without sudo:
+The script picks the release archive for your machine, verifies its
+SHA-256 checksum, and installs two binaries into `~/.local/bin` without
+sudo. Releases are built for:
+
+| | amd64 | arm64 |
+|---|:---:|:---:|
+| **Linux** | ✅ | ✅ |
+| **macOS** | ✅ | ✅ |
+
+There is no Windows build (use WSL). If `~/.local/bin` is not on your
+`PATH`, the script prints the line to add.
 
 | Binary | What it is |
 |---|---|
-| `sxh` | the terminal UI (the default action) and the command-line client (`sxh daemon …`, `sxh session …`) |
-| `sxh-daemon` | the daemon; `sxh` starts it on demand |
+| `sxh` | the terminal UI (the default) and the command-line client (`sxh daemon …`, `sxh agents`, `sxh mcp …`) |
+| `sxh-daemon` | the daemon; `sxh` starts it when it is not running |
 
-If `~/.local/bin` is not on your `PATH`, the script prints the line to
-add. Options are environment variables:
+<details>
+<summary>Installer options, manual download, building from source, uninstalling</summary>
+
+The installer reads these environment variables:
 
 | Variable | Meaning |
 |---|---|
-| `SXH_VERSION` | install this release (`v0.2.0` or `0.2.0`) instead of the latest |
+| `SXH_VERSION` | install this release (`v0.1.68` or `0.1.68`) instead of the latest |
 | `SXH_INSTALL_DIR` | install here instead of `~/.local/bin` |
 | `SXH_DOWNLOAD_BASE` | release base URL, for a mirror (default `https://github.com/jymchng/sxh/releases`) |
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jymchng/sxh/main/install.sh | SXH_VERSION=v0.2.0 sh
+curl -fsSL https://raw.githubusercontent.com/jymchng/sxh/main/install.sh | SXH_VERSION=v0.1.68 sh
 ```
 
-**Upgrade:** run the same command again; it replaces both binaries. A
-daemon that is already running keeps the old version until you stop it:
-`sxh daemon stop` (the next `sxh` starts the new one; sessions are kept).
+**Manual download.** Each [release](https://github.com/jymchng/sxh/releases)
+has `sxh_<version>_<os>_<arch>.tar.gz` (os `linux` or `darwin`, arch
+`amd64` or `arm64`) and `checksums.txt`. Unpack it and put `sxh` and
+`sxh-daemon` in the same directory on your `PATH`.
 
-**Uninstall:** `sxh daemon stop; rm ~/.local/bin/sxh ~/.local/bin/sxh-daemon`.
-Sessions, logs and settings live in `~/.sxh`, with the state file
-`~/.sxh.json`; remove them to erase everything.
-
-**From source** (Go 1.22+, tested on 1.27; git for the git tools):
+**From source** (Go 1.27.4, see `go.mod`; no CGO):
 
 ```sh
 git clone https://github.com/jymchng/sxh && cd sxh
 make build          # ./bin/sxh and ./bin/sxh-daemon
 ```
 
-No CGO, no external services: one daemon and one SQLite file. There is
-no Windows build (use WSL) and no Homebrew formula yet.
-
-## Quick start
+**Uninstall:**
 
 ```sh
-export ANTHROPIC_API_KEY=...      # or OPENAI_API_KEY=...
-cd your/project
-sxh                               # opens the terminal UI
-sxh "explain this repository"     # ...with a first prompt
-sxh -c                            # continue the latest session here
-sxh -p "list the TODOs"           # headless: print the answer and exit
+sxh daemon stop
+rm ~/.local/bin/sxh ~/.local/bin/sxh-daemon
+rm -rf ~/.sxh ~/.sxh.json      # sessions, settings, logs: only to erase everything
 ```
 
-`sxh` starts `sxh-daemon` in the background when it is not running.
-Sessions belong to the daemon: quitting the UI never stops them, and
-`sxh --resume <id>` reattaches. See [docs/tui/README.md](docs/tui/README.md).
+</details>
 
-### Model provider
+### 2. Update
 
-sxh needs a model provider. The daemon picks one in this order:
+```sh
+sxh update
+sxh daemon restart        # the running daemon keeps the old version until then
+```
 
-1. the provider configured in the configuration file (below);
-2. `ANTHROPIC_API_KEY` in its environment: Anthropic, model `claude-opus-5-5`;
-3. `OPENAI_API_KEY`: OpenAI, model `gpt-5` (`OPENAI_BASE_URL` and
-   `ANTHROPIC_BASE_URL` are honoured; `SXH_PROVIDER_MODEL` picks another model).
+`sxh update` downloads the latest release and replaces both binaries
+side by side. Running the install script again does the same.
+Sessions are kept across a daemon restart.
 
-With none of these, `sxh` still starts and tells you what to set; it does
-not answer prompts and never falls back to a fake model. API keys are
-only ever referenced by the name of their environment variable
-(`apiKeyEnv`) or printed by a helper command (`apiKeyHelper`); sxh does
-not write them to disk.
+### 3. Pick a provider
 
-sxh is configured like Claude Code: `~/.sxh/settings.json` for you,
-`<project>/.sxh/settings.json` and `settings.local.json` for a project
-([how to write them](docs/configuration.md)). A minimal user file for an
-OpenAI-compatible endpoint (a gateway, a local server):
+sxh needs a model provider. The quickest way is an environment variable
+in the shell that starts sxh:
+
+```sh
+export ANTHROPIC_API_KEY=sk-ant-...     # Anthropic, model claude-opus-5-5
+# or
+export OPENAI_API_KEY=sk-...            # OpenAI, model gpt-5
+```
+
+`ANTHROPIC_BASE_URL` and `OPENAI_BASE_URL` move the endpoint, and
+`SXH_PROVIDER_MODEL` picks another model. For anything more, name your
+providers in `~/.sxh/settings.json`. For example, any OpenAI-compatible
+gateway or local server:
 
 ```json
 {
-  "model": "main/your-model",
+  "model": "gateway/your-model",
   "providers": {
-    "main": {
+    "gateway": {
       "type": "openai",
       "baseUrl": "http://localhost:4000/v1",
-      "apiKeyEnv": "OPENAI_API_KEY"
+      "apiKeyEnv": "GATEWAY_API_KEY",
+      "discoverModels": true
     }
   }
 }
 ```
 
-`type` is `anthropic` or `openai`. You can name any number of providers,
-each with models from its `/models` endpoint (`"discoverModels": true`),
-from a list you write (`"models"`), or both; `/model` and
-`--model provider/model` pick among them
-([providers](docs/configuration.md#providers)). The daemon reads the
-providers and the environment when it starts: after changing either, run
-`sxh daemon restart`. `sxh doctor` checks the files.
+`type` is `anthropic` or `openai`. API keys never go in the file:
+`apiKeyEnv` names the environment variable that holds the key, or
+`apiKeyHelper` names a command that prints it. You can name several
+providers and switch with `/model` or `--model provider/model`
+([Providers](docs/configuration.md#providers)).
 
-### Commands
+> [!IMPORTANT]
+> The daemon reads the providers and its environment when it starts. After
+> changing either, run `sxh daemon restart`. `sxh doctor` checks the settings
+> files.
+
+Without any provider, `sxh` still starts and tells you what to set; it
+never falls back to a fake model.
+
+### 4. First run
 
 ```sh
-sxh daemon start|stop|status
-sxh session create --name demo --workspace /tmp/project
-sxh session list
-sxh session attach --id ses_... --role controller
-sxh turn submit --session ses_... --input "list the files and summarise"
-sxh events replay --session ses_...
-sxh permission list
-sxh message send alpha "the build is green"
-sxh peers
-sxh memory list
-sxh doctor
-sxh version
+cd your/project
+sxh
 ```
 
-The first argument selects a command; anything else is the terminal UI.
-To send a prompt that is also a command name, put `--` first:
-`sxh -- session`. `sxh --help` lists the commands and the UI flags.
+sxh asks whether you trust the folder, starts `sxh-daemon` in the
+background, and opens the terminal UI. Type a request, or `/` for the
+commands. `/help` lists them and `/model` switches models.
 
-### Migrating from 0.1
+## Usage
 
-| Before | Now |
-|---|---|
-| `sxh-tui` | `sxh` |
-| `sxhd` | `sxh-daemon` |
-| `sxh daemon …`, `sxh session …` and the other CLI commands | unchanged: they are subcommands of the same `sxh` |
-
-Environment variables (`SXH_*`) are unchanged, except `SXH_CONFIG_DIR`,
-which now names sxh's own directory (it was an alias of
-`CLAUDE_CONFIG_DIR`). Settings, state and the
-daemon's data moved from the XDG directories (`~/.config/sxh`,
-`~/.local/state/sxh`, `~/.local/share/sxh`) into `~/.sxh`: sxh does not
-read the old directories, so move the files by hand once
-([old and new paths, commands](docs/cc-parity/claude-storage.md#7-moving-from-the-xdg-directories-by-hand)).
-Sessions without activity for 30 days are now deleted unless
-`cleanupPeriodDays` in `~/.sxh/settings.json` says otherwise. The
-default socket is now `sxh.sock` in a private
-[runtime directory](docs/daemon-settings.md#runtime-directory); an explicit
-`socket.path`, `SXH_SOCKET_PATH` or `--socket` works as before. Two more
-things behave differently: `config.json`, `--config` and `$SXH_CONFIG`
-are gone (the daemon reads the settings files:
-[coming from config.json](docs/configuration.md#coming-from-configjson)),
-and the deterministic `fake` provider is no longer the built-in default.
-It is used only when a settings file defines a provider of type `fake`,
-as the tests do.
-
-## Transports and security
-
-The Unix socket (`sxh.sock` in a private [runtime directory](docs/daemon-settings.md#runtime-directory),
-for example `$XDG_RUNTIME_DIR/sxh/<id>/`) is the local transport;
-`sxh` (the terminal UI and its subcommands) and the SDK use it without configuration. The
-HTTP/WebSocket transport is **off by default** (`http.enabled`). When
-enabled it requires a bearer token on every request, also on loopback:
-a token from `auth.tokens`, or the one the daemon generates in
-`~/.sxh/http.token` (mode 0600). It also checks the `Host`
-header and refuses browser origins that are not in
-`http.allowed_origins`. See
-[docs/protocol/transport.md](docs/protocol/transport.md).
+### Terminal UI
 
 ```sh
-SXH_HTTP_ENABLED=true ./bin/sxh-daemon
+sxh                               # a new session in this folder
+sxh "explain this repository"     # ...with a first prompt
+sxh -c                            # continue the latest session here
+sxh --resume                      # pick a session to resume
+sxh --model gateway/your-model    # choose the model
+sxh --permission-mode plan        # start in plan mode
+```
+
+Quitting the UI does not stop the session: it belongs to the daemon.
+More in [docs/tui/README.md](docs/tui/README.md).
+
+### Print mode
+
+```sh
+sxh -p "list the TODOs in this repository"
+git diff | sxh -p "review this diff"
+sxh -p --output-format json "summarise README.md" | jq -r .result
+sxh -p --output-format stream-json --verbose "fix the failing test"
+```
+
+`-p` runs one request without the UI and prints the answer, as
+`claude -p` does. The folder's trust dialog is skipped.
+
+### Background sessions
+
+```sh
+sxh --bg "upgrade the dependencies and run the tests"   # prints the session id
+sxh agents                 # list background sessions
+sxh attach <id|name>       # open one in this terminal (← returns to the list)
+sxh logs <id|name>         # print its recent output
+sxh stop <id>              # stop it; the conversation is kept
+```
+
+Inside the UI, `/tasks` shows the session's background work and
+`/autofix-pr` starts an agent that watches the branch's pull request and
+pushes fixes.
+
+<details>
+<summary>All commands</summary>
+
+`sxh --help` lists every flag and command; the reference is
+[docs/cli.md](docs/cli.md).
+
+| Command | What it does |
+|---|---|
+| `sxh daemon start\|stop\|status\|restart` | manage the local daemon |
+| `sxh doctor` | check the installation, the settings files and the daemon |
+| `sxh update` | install the latest release (`sxh install <version>` for another) |
+| `sxh agents`, `attach`, `logs`, `stop`, `rm`, `respawn` | background sessions |
+| `sxh mcp …` | configure MCP servers |
+| `sxh plugin …` | install and manage plugins and marketplaces |
+| `sxh profile …` | settings profiles |
+| `sxh auto-mode …` | inspect or reset auto mode's configuration |
+| `sxh purge [path]` | delete a project's sxh data from this computer |
+| `sxh session …`, `turn …`, `events …`, `permission …` | drive the daemon from scripts (JSON output) |
+| `sxh memory …`, `message …`, `peers`, `instructions`, `worker` | memory store, messages between sessions, diagnostics |
+| `sxh version` | print the version |
+
+The first argument selects a command; anything else starts the UI. To
+send a prompt that is also a command name, put `--` first:
+`sxh -- session`.
+
+</details>
+
+## Configuration
+
+sxh reads settings files as Claude Code does, with `.sxh` in place of
+`.claude`:
+
+| Scope | File | Shared |
+|---|---|---|
+| Managed | `/etc/sxh/managed-settings.json` (macOS: `/Library/Application Support/sxh/`) | by an administrator |
+| Command line | `sxh --settings <file-or-json>` | this run |
+| Local | `<project>/.sxh/settings.local.json` | no (git-ignored) |
+| Project | `<project>/.sxh/settings.json` | with the team (checked in) |
+| User | `~/.sxh/settings.json` | all your projects |
+
+Higher scopes win; lists such as permission rules add up and objects
+merge. The daemon-level keys (`providers`, `daemon`, `apiKeyHelper`)
+are read from the user, command-line and managed files only, and
+`SXH_*` environment variables override them.
+
+📄 **[A complete, commented settings file](docs/settings.example.jsonc)** covers
+every key you can set, with safe example values; copy the plain
+version, [`examples/settings.json`](examples/settings.json), and edit it.
+Settings files are strict JSON: comments are not allowed in them.
+
+```json
+{
+  "model": "anthropic/claude-opus-5-5",
+  "providers": {
+    "anthropic": { "type": "anthropic", "apiKeyEnv": "ANTHROPIC_API_KEY", "discoverModels": true }
+  },
+  "permissions": {
+    "allow": ["Bash(go test *)", "Bash(git diff *)"],
+    "deny": ["Read(./.env)", "Read(~/.ssh/**)"],
+    "defaultMode": "acceptEdits"
+  },
+  "env": { "EDITOR": "vim" },
+  "theme": "dark"
+}
+```
+
+| Where | What |
+|---|---|
+| `~/.sxh/` | settings, sessions database, transcripts (`projects/`), skills, agents, plugins, logs |
+| `~/.sxh.json` | state: trusted folders, user MCP servers, UI choices |
+| `<project>/.sxh/` | project settings, skills, agents, commands |
+| `<project>/.mcp.json` | project MCP servers |
+| `SXH.md`, `CLAUDE.md` (`AGENTS.md` where a project has no `CLAUDE.md`) | instructions loaded into every session |
+
+`SXH_CONFIG_DIR` moves `~/.sxh`. Sessions without activity for 30 days
+are deleted; `cleanupPeriodDays` changes that.
+
+<details>
+<summary>Exposing the daemon over HTTP or WebSocket</summary>
+
+The Unix socket (`sxh.sock` in a private
+[runtime directory](docs/daemon-settings.md#runtime-directory)) is the
+local transport, and needs no configuration. The HTTP/WebSocket transport
+is **off by default**. When enabled it requires a bearer token on every
+request, also on loopback: one from `daemon.auth.tokens`, or the one the
+daemon generates in `~/.sxh/http.token` (mode 0600). It checks the
+`Host` header and refuses browser origins that are not in
+`daemon.http.allowedOrigins`
+([transport security](docs/protocol/transport.md)).
+
+```sh
+SXH_HTTP_ENABLED=true sxh daemon restart
 curl -H "Authorization: Bearer $(cat ~/.sxh/http.token)" \
      -H 'Content-Type: application/json' \
      -d '{"jsonrpc":"2.0","id":1,"method":"runtime.health","params":{}}' \
      http://127.0.0.1:7600/rpc
 ```
 
-## Configuration
+</details>
 
-Settings files as in Claude Code, highest first: managed
-(`/etc/sxh/managed-settings.json`) > `--settings` > `.sxh/settings.local.json`
-> `.sxh/settings.json` > `~/.sxh/settings.json`; lists add up, objects
-merge, single values come from the highest file. The daemon's own keys
-(`providers`, `daemon`, `sandbox`) are read from the user and managed
-files and from `sxh-daemon --settings`; `SXH_*` environment variables and
-flags win over the files.
+<details>
+<summary>Upgrading from sxh 0.1.27 or older</summary>
 
-- [docs/configuration.md](docs/configuration.md): how to write the files,
-  with worked examples (several providers, models from `/models`, a
-  whitelist with aliases, key helpers);
-- [docs/config.md](docs/config.md): every settings key;
-- [docs/daemon-settings.md](docs/daemon-settings.md): every daemon key
-  and environment variable;
-- [docs/differences-from-cc.md](docs/differences-from-cc.md): where sxh
-  departs from Claude Code.
+| Before | Now |
+|---|---|
+| `sxh-tui` | `sxh` |
+| `sxhd` | `sxh-daemon` |
+| `config.json`, `--config`, `$SXH_CONFIG` | the settings files ([coming from config.json](docs/configuration.md#coming-from-configjson)) |
+| `~/.config/sxh`, `~/.local/state/sxh`, `~/.local/share/sxh` | `~/.sxh` (move the files by hand once: [old and new paths](docs/cc-parity/claude-storage.md#7-moving-from-the-xdg-directories-by-hand)) |
+| socket in the data directory | `sxh.sock` in a private [runtime directory](docs/daemon-settings.md#runtime-directory); `--socket`, `SXH_SOCKET_PATH` and `daemon.socket.path` still work |
+| the `fake` provider as the default | used only when a settings file defines a provider of type `fake` |
+
+`SXH_CONFIG_DIR` now names sxh's own directory (it was an alias of
+`CLAUDE_CONFIG_DIR`).
+
+</details>
+
+## Architecture
+
+```
+ CLIENTS          terminal UI · sxh CLI · Go SDK · your program
+                       │  JSON-RPC 2.0
+ TRANSPORTS       Unix socket · HTTP · WebSocket
+                       │
+ CONTROL PLANE    session, agent, permission and connection actors
+                  worker supervisor
+                       │
+ EVENT SYSTEM     durable event store · transactional outbox · dispatcher
+                  ephemeral pub/sub · replay-to-live
+                       │
+ EXECUTION PLANE  agent runtime · providers · tools · sandbox · processes
+                       │
+ STORAGE          SQLite (WAL) · transcripts and artifacts on disk
+```
+
+Clients never own session state: they observe, control and approve
+sessions that live in the daemon. Every change is a durable event with a
+per-session sequence number, so a client that reconnects replays what
+it missed and then follows live. Details:
+[docs/architecture.md](docs/architecture.md) and
+[docs/protocol.md](docs/protocol.md).
+
+## Documentation
+
+| Guide | |
+|---|---|
+| [Getting started](docs/getting-started.md) | first session and provider setup |
+| [Installation](docs/installation.md) | releases, source builds, upgrades |
+| [Configuration guide](docs/configuration.md) | how to write the settings files, providers, worked examples |
+| [Settings example](docs/settings.example.jsonc) | every key, commented |
+| [Settings reference](docs/config.md) | every session key, with what sxh does with it |
+| [Daemon settings](docs/daemon-settings.md) | every `daemon` and `providers` key and `SXH_*` variable |
+| [Command line](docs/cli.md) | flags and commands |
+| [Permissions](docs/permissions.md) | rules, modes, approvals |
+| [Extensions](docs/extensions.md) · [Adding skills](docs/adding-skills.md) | skills, commands, agents, hooks, MCP, plugins |
+| [Tools](docs/tools.md) | the built-in tools |
+| [Differences from Claude Code](docs/differences-from-cc.md) | where sxh departs, and why |
+| [Troubleshooting](docs/troubleshooting.md) | common setup and session problems |
+
+| Reference | |
+|---|---|
+| [Architecture](docs/architecture.md) | actors, events, durability, recovery, guarantees |
+| [Protocol](docs/protocol.md) · [by area](docs/protocol/) | JSON-RPC methods, events, errors, capabilities |
+| [Transport security](docs/protocol/transport.md) | socket modes, HTTP tokens, Host and Origin checks |
+| [Go SDK](docs/sdk.md) | connect a Go program to the daemon |
+| [Providers](docs/providers.md) | writing a provider adapter |
+| [Development](docs/development.md) | layout, tests, coverage, CI |
 
 ## Development
 
 ```sh
-make fmt vet build     # hygiene
-make test              # all packages
-make race              # race detector
-make coverage          # union coverage report (coverage.merged.out)
-make check-coverage    # gate (COVERAGE_THRESHOLD=90 by default)
-make check             # fmt + vet + lint + test + race
+make build          # ./bin/sxh and ./bin/sxh-daemon
+make fmt vet        # gofmt and go vet
+make test           # all packages
+make race           # with the race detector
+make check          # fmt + vet + lint + test + race
+make tui-e2e-tmux   # terminal end-to-end scenarios in tmux
 ```
 
-See [docs/development.md](docs/development.md) for the layout, testing
-strategy and coverage methodology (multi-binary union merge).
+> [!NOTE]
+> **CI is the production gate.** The full suite (all tests in shards, race
+> detector, coverage gate, terminal end-to-end tests on two backends, a
+> macOS portability job) runs in [GitHub Actions](.github/workflows/ci.yml)
+> on `main`, and a release is published only for a commit whose ci run on
+> `main` passed. A green CI run is what "ready to ship" means; locally, run the packages you changed
+> ([development guide](docs/development.md#ci-is-the-production-gate)).
 
-## Documentation
-
-- [Getting started](docs/getting-started.md) — first session and provider setup
-- [Installation](docs/installation.md) — releases, source builds and upgrades
-- [Adding skills](docs/adding-skills.md) — create and use reusable instructions
-- [Troubleshooting](docs/troubleshooting.md) — diagnose common setup and session problems
-- [Go SDK](docs/sdk.md) — connect a Go application to the daemon
-- [docs/architecture.md](docs/architecture.md) — actors, events,
-  durability, recovery, delivery semantics, guarantees and limits
-- [docs/protocol.md](docs/protocol.md) — methods, DTOs, error codes,
-  subscription and replay semantics
-- [docs/protocol/transport.md](docs/protocol/transport.md) — transport
-  security: HTTP/WS opt-in, token file, Host and Origin checks
-- [docs/configuration.md](docs/configuration.md) — how to write the
-  settings files (guide); [docs/config.md](docs/config.md) and
-  [docs/daemon-settings.md](docs/daemon-settings.md) — every key + env var
-- [docs/cli.md](docs/cli.md) — command-line flags and commands
-- [docs/differences-from-cc.md](docs/differences-from-cc.md) — where sxh
-  departs from Claude Code
-- [docs/providers.md](docs/providers.md) — adapter guide + error model
-- [docs/tools.md](docs/tools.md) — tool interface + built-ins
-- [docs/permissions.md](docs/permissions.md) — policy engine + approvals
-- [docs/development.md](docs/development.md) — testing, coverage, CI
+See [docs/development.md](docs/development.md) for the layout, the
+testing strategy and the coverage method, and [CHANGELOG.md](CHANGELOG.md)
+for what changed in each release.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
+
+sxh is an independent project. It is not affiliated with or endorsed by
+Anthropic; "Claude" and "Claude Code" are Anthropic's trademarks.

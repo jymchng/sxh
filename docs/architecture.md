@@ -1,7 +1,7 @@
 # Architecture
 
 Normative rules from the PRD are marked **(N)**. This document describes
-what is implemented in v0.1.0 and where each guarantee lives.
+what is implemented (v0.1.68) and where each guarantee lives.
 
 ## Deployment shape
 
@@ -181,18 +181,19 @@ never unlinks a socket a live daemon answers on (or a non-socket file).
 `runtime.shutdown` stops the process like SIGTERM (B17).
 
 On start `application.Recover` performs, in order: reset `delivering`
-outbox rows → mark every turn that held a slot (`RUNNING`, `PENDING`,
-`WAITING_FOR_APPROVAL`) `INTERRUPTED` with error `daemon restart` (**N**
-— external operations are never blindly re-run; safe resumption from
-checkpoints is a recorded follow-up) → cancel every `PENDING` approval
+outbox rows → keep the turns that were running (`RUNNING`,
+`WAITING_FOR_APPROVAL`) for resumption (feature `turn_resume`; external
+operations are never blindly re-run: a tool call cut off without a
+result gets an "Interrupted" error result, and the turn continues from
+its committed items with `turn.suspended` / `turn.resumed`,
+[protocol/turns.md](protocol/turns.md)) → cancel every `PENDING` approval
 (reason `"daemon restart"`; the execution that waited for it is gone, so
 a later decision could never take effect) → free sessions left active →
 fail workers left `BUSY` → drop expired leases → expire lapsed
 approvals → clean expired idempotency keys → module `Recover` → drain
-each session's `QUEUED` turns. An `INTERRUPTED` turn can be cancelled
-(or failed) explicitly; it never resumes by itself.
+each session's `QUEUED` turns → resume the kept turns.
 
-## Guarantees and limitations (v0.1.0)
+## Guarantees and limitations
 
 Guaranteed: durable per-session event ordering; atomic state+event
 commits; outbox delivery across restarts; race-free, gap-healing
@@ -204,8 +205,8 @@ graceful shutdown draining modules → workers → actors → dispatcher →
 listeners → storage.
 
 Not guaranteed (documented limits): exactly-once in-memory actor
-delivery; global ordering across sessions; resuming a mid-provider-call
-turn from a checkpoint (turns are marked INTERRUPTED and re-submitted);
+delivery; global ordering across sessions; re-running a tool call cut off by a
+crash (it gets an error result, and the model decides);
 live event delivery to disconnected clients (they replay from their
 cursor); in-process event listeners are best-effort (see below).
 
