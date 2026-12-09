@@ -4,10 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/procs"
+	"github.com/sxh-io/sxh/internal/scheduler"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
 
 	"github.com/sxh-io/sxh/internal/providers"
 )
@@ -159,4 +164,87 @@ func (s *Services) BackgroundAgentLabel(ctx context.Context, childID string) (la
 		label = "Agent"
 	}
 	return label, true
+}
+
+// hookTextCap is where Claude Code cuts a description, a command or a
+// prompt in a Stop hook's background_tasks and session_crons.
+const hookTextCap = 1000
+
+func capHookText(s string) string {
+	r := []rune(s)
+	if len(r) <= hookTextCap {
+		return s
+	}
+	return string(r[:hookTextCap]) + "… [+" + strconv.Itoa(len(r)-hookTextCap) + " chars]"
+}
+
+// StopHookWork lists what a Stop hook is told about the session
+// (Claude Code 2.1.337's background_tasks and session_crons): the
+// background work in flight ({id, type, status, description} with a
+// shell's command and a subagent's agent_type) and the schedules that
+// will wake the session ({id, schedule, recurring, prompt}). Both are
+// empty lists, never nil, when there is none.
+func (s *Services) StopHookWork(ctx context.Context, sessionID string) (tasks, crons []map[string]any) {
+	tasks, crons = []map[string]any{}, []map[string]any{}
+	if pm, ok := s.Module(ProcsModuleName).(*ProcsModule); ok && pm.Manager() != nil {
+		monitored := map[string]bool{}
+		if mons, err := pm.Manager().ListMonitors(ctx, sessionID); err == nil {
+			for _, mo := range mons {
+				if mo.State != procs.MonitorActive {
+					continue
+				}
+				monitored[mo.ProcessID] = true
+				t := map[string]any{"id": mo.ID, "type": "monitor", "status": "running", "description": capHookText(mo.Description)}
+				if mo.Command != "" {
+					t["command"] = capHookText(mo.Command)
+				}
+				tasks = append(tasks, t)
+			}
+		}
+		if list, err := pm.Manager().List(ctx, sessionID); err == nil {
+			for _, p := range list {
+				if p.Status != procs.StatusRunning || monitored[p.ID] {
+					continue
+				}
+				desc := p.Name
+				if desc == "" {
+					desc = p.Command
+				}
+				tasks = append(tasks, map[string]any{"id": p.ID, "type": "shell", "status": "running",
+					"description": capHookText(desc), "command": capHookText(p.Command)})
+			}
+		}
+	}
+	if am := s.Agents(); am != nil {
+		if runs, err := am.runs.RunsByParentTx(ctx, s.db.SQL(), sessionID); err == nil {
+			for _, r := range runs {
+				if r.Background && r.Status == sqlite.RunRunning {
+					tasks = append(tasks, map[string]any{"id": r.ChildSessionID, "type": "subagent", "status": "running",
+						"description": capHookText(r.Description), "agent_type": r.SubagentType})
+				}
+			}
+		}
+	}
+	if sm, ok := s.Module(SchedulerModuleName).(*SchedulerModule); ok && sm.Service() != nil {
+		if list, err := sm.Service().List(ctx, sessionID, false); err == nil {
+			for _, sch := range list {
+				if !sch.Enabled {
+					continue
+				}
+				spec := sch.Cron
+				switch {
+				case spec != "":
+				case sch.IntervalMS > 0:
+					spec = "@every " + (time.Duration(sch.IntervalMS) * time.Millisecond).String()
+				case sch.NextRunAt != nil:
+					// A one-shot wake-up: the cron fields of its fire time.
+					t := sch.NextRunAt.Local()
+					spec = fmt.Sprintf("%d %d %d %d *", t.Minute(), t.Hour(), t.Day(), int(t.Month()))
+				}
+				crons = append(crons, map[string]any{"id": sch.ID, "schedule": spec,
+					"recurring": sch.Kind == scheduler.KindRecurring, "prompt": capHookText(sch.Prompt)})
+			}
+		}
+	}
+	return tasks, crons
 }

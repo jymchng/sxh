@@ -362,9 +362,20 @@ func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 		return
 	}
 	active, prior := m.stopChain(ctx, end.TurnID)
+	// EXT-24: the background work in flight and the schedules that will
+	// wake the session (Claude Code's background_tasks, session_crons).
+	work, crons := m.app.StopHookWork(ctx, end.SessionID)
+	tasks, schedules := make([]hooks.BackgroundTask, len(work)), make([]hooks.SessionCron, len(crons))
+	for i, w := range work {
+		tasks[i] = w
+	}
+	for i, c := range crons {
+		schedules[i] = c
+	}
 	res := m.run(ctx, snap, hookRun{log: end.SessionID, turnID: end.TurnID},
 		hooks.Stop, "", snap.workspace, hooks.Payload{
 			SessionID: end.SessionID, TurnID: end.TurnID, StopHookActive: &active, LastMessage: last,
+			BackgroundTasks: &tasks, SessionCrons: &schedules,
 		})
 	m.afterStop(ctx, end.SessionID, end.TurnID, res, end.Err, prior)
 }

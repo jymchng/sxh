@@ -1,5 +1,58 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Hooks as Claude Code 2.1.337's.** Hook handlers of type `http`,
+  `prompt`, `agent` and `mcp_tool` besides `command`; `async` and
+  `asyncRewake` (a background hook that exits with code 2 wakes the
+  session), `onFailure: "block"`, `if`, `once`, `args` (exec form) and
+  `shell`. Matching hooks of one event run in parallel and identical
+  ones run once. http hooks follow Claude Code's trust model, with the
+  managed `allowedHttpHookUrls` and `httpHookAllowedEnvVars`. Skills and
+  agent definitions may declare `hooks:` in their frontmatter.
+- **Hook answers**: `PreToolUse` `permissionDecision`
+  allow / deny / ask / defer and `updatedInput`; `PermissionRequest`
+  `updatedInput`, `updatedPermissions` and `interrupt`; `PostToolUse`
+  `updatedToolOutput`; `sessionTitle`, `reloadSkills`,
+  `initialUserMessage`; a `PreCompact` hook's stdout joins the summary
+  instructions; `terminalSequence` (OSC 0/1/2/9/99/777 and BEL only).
+- **Hook inputs**: `prompt_id`, `permission_mode`, `effort`,
+  `scratchpad_dir`, the tools' own result objects in `tool_response`
+  (AskUserQuestion's `{questions, answers}` included),
+  `permission_suggestions`; `Stop` gets `background_tasks` and
+  `session_crons`, a resumed `SessionStart` the seconds since the last
+  response, the context tokens and whether the prompt cache likely
+  expired. Command hooks get `CLAUDE_EFFORT`.
+- **Hooks show in the transcript** the way Claude Code shows them:
+  `PostToolUse:Bash hook error` with `Failed with non-blocking status
+  code: …`, `… hook returned blocking error`, `<hook> says: …` for a
+  `systemMessage`, `… hook stopped Claude`, and `Ran N stop hooks` with
+  the errors of the turn's Stop hooks. The `~/.sxh/projects` transcript
+  writes Claude Code's hook attachments and its `stop_hook_summary` row.
+- **Notification hooks** for a question or plan dialog nobody answers
+  (`permission_prompt`), an idle session (`idle_prompt`), an MCP
+  elicitation dialog (`elicitation_dialog`), and background agents
+  (`agent_needs_input`, `agent_completed`). `PermissionRequest` hooks run
+  for `AskUserQuestion` and `ExitPlanMode` and may answer them.
+
+### Changed
+- Settings files are read leniently, as Claude Code reads them: an
+  unknown hook event or a handler that does not fit is dropped with a
+  warning and the rest of the file loads (before, the whole file failed).
+- A `Stop` hook that answers `continue: false` ends the turn; it no
+  longer continues the session with `Stop hook feedback`.
+- A `ConfigChange` hook can refuse a settings file edited outside sxh:
+  the session keeps its settings.
+- The permission and idle notifications read `Claude needs your
+  permission` and `Claude is waiting for your input` (Claude Code's
+  texts, owner decision 2026-12-09).
+- Hook commands no longer inherit `OTEL_*` variables or an effort
+  variable from the daemon's environment.
+
+### Fixed
+- An `asyncRewake` hook that exited with code 2 never woke the session.
+
 ## v0.1.51 — 2026-12-09 — slash commands as Claude Code's
 
 ### Changed

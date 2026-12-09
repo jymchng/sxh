@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -274,5 +275,66 @@ func TestAsyncRewakeHook(t *testing.T) {
 		if !strings.Contains(txt, want) {
 			t.Fatalf("the wake-up lacks %q: %s", want, txt)
 		}
+	}
+}
+
+// TestHookUsageFields (EXT-24): a Stop hook is told the background work
+// in flight and the schedules that will wake the session
+// (background_tasks, session_crons: empty lists when there is none); a
+// SessionStart hook of a resumed session gets the seconds since the last
+// response, the context in tokens and whether the prompt cache likely
+// expired.
+func TestHookUsageFields(t *testing.T) {
+	logf := filepath.Join(t.TempDir(), "hooks.jsonl")
+	logCmd := `cat >> '` + logf + `'; echo >> '` + logf + `'`
+	e := fullEnv(t, nil, func(c *config.Config) {
+		c.Hooks.Stop = hookList(config.HookSpec{Command: logCmd})
+		c.Hooks.SessionStart = hookList(config.HookSpec{Command: logCmd})
+	})
+	read := func(event string) []map[string]any {
+		b, _ := os.ReadFile(logf)
+		var out []map[string]any
+		for _, l := range strings.Split(string(b), "\n") {
+			var m map[string]any
+			if json.Unmarshal([]byte(l), &m) == nil && m["hook_event_name"] == event {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
+	sid := e.session(e.c, "controller")
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"one"}, Usage: providers.Usage{InputTokens: 1200, OutputTokens: 34}})
+	if tr := e.run(e.c, sid, "first"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	waitFor(t, "the Stop hook", func() bool { return len(read("Stop")) == 1 })
+	stop := read("Stop")[0]
+	if tasks, ok := stop["background_tasks"].([]any); !ok || len(tasks) != 0 {
+		t.Fatalf("background_tasks = %#v", stop["background_tasks"])
+	}
+	if crons, ok := stop["session_crons"].([]any); !ok || len(crons) != 0 {
+		t.Fatalf("session_crons = %#v", stop["session_crons"])
+	}
+	if start := read("SessionStart"); len(start) != 1 || start[0]["source"] != "startup" || start[0]["seconds_since_last_response"] != nil {
+		t.Fatalf("SessionStart at startup = %v", start)
+	}
+
+	e.d.Restart(t)
+	e.c = e.d.Client(t)
+	if _, err := e.c.SessionAttach(context.Background(), sid, "controller"); err != nil {
+		t.Fatal(err)
+	}
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"two"}})
+	if tr := e.run(e.c, sid, "second"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn after the restart = %+v", tr)
+	}
+	waitFor(t, "the SessionStart hook of the resumed session", func() bool { return len(read("SessionStart")) == 2 })
+	resume := read("SessionStart")[1]
+	if resume["source"] != "resume" {
+		t.Fatalf("SessionStart after a restart = %v", resume)
+	}
+	secs, ok := resume["seconds_since_last_response"].(float64)
+	if expired, has := resume["prompt_cache_likely_expired"].(bool); !ok || secs < 0 || !has || expired || resume["context_tokens"] != float64(1234) {
+		t.Fatalf("resume fields = %v (usage.recorded: %d)", resume, len(e.events(sid, "usage.recorded")))
 	}
 }
