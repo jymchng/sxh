@@ -21,8 +21,10 @@ type History struct {
 	SummaryMaxTokens int `json:"summary_max_tokens,omitempty"`
 	// SnapshotMaxFileBytes caps one file pre-image (default 8 MiB).
 	SnapshotMaxFileBytes int64 `json:"snapshot_max_file_bytes,omitempty"`
-	// SnapshotRetention bounds the snapshot rows kept per session
-	// (default 5000; oldest dropped first).
+	// SnapshotRetention is the number of checkpoints kept per session:
+	// the file pre-images of the newest N turns (default 100, Claude
+	// Code's limit; those of older turns are dropped and their files can
+	// no longer be restored).
 	SnapshotRetention int `json:"snapshot_retention,omitempty"`
 	// TailBytes and TailCalls bound the in-memory live output tails
 	// (defaults 64 KiB per call, 256 calls).
@@ -35,7 +37,9 @@ const (
 	DefaultAutoCompactRatio     = 0.9
 	DefaultContextWindow        = 1000000
 	DefaultSnapshotMaxFileBytes = 8 << 20
-	DefaultSnapshotRetention    = 5000
+	// DefaultSnapshotRetention is Claude Code's rewind limit: 100
+	// checkpoints per session (one per prompt).
+	DefaultSnapshotRetention = 100
 )
 
 // AutoCompactEnabled reports the daemon-wide automatic compaction switch.
@@ -65,7 +69,7 @@ func (h History) EffectiveSnapshotMaxFileBytes() int64 {
 	return DefaultSnapshotMaxFileBytes
 }
 
-// EffectiveSnapshotRetention returns the per-session snapshot row bound.
+// EffectiveSnapshotRetention returns the checkpoints kept per session.
 func (h History) EffectiveSnapshotRetention() int {
 	if h.SnapshotRetention > 0 {
 		return h.SnapshotRetention

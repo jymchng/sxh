@@ -142,6 +142,24 @@ func (SnapshotRepo) PruneTx(ctx context.Context, r Runner, sessionID string, kee
 	return res.RowsAffected()
 }
 
+// PruneCheckpointsTx keeps the snapshot rows of the session's newest
+// keep turns and deletes those of older turns, returning how many rows
+// were removed. A turn is a checkpoint in Claude Code's sense: it makes
+// one per prompt and keeps the newest 100 of a session. Rows whose turn
+// is not stored are left alone.
+func (SnapshotRepo) PruneCheckpointsTx(ctx context.Context, r Runner, sessionID string, keep int) (int64, error) {
+	if keep <= 0 {
+		return 0, nil
+	}
+	res, err := r.ExecContext(ctx, `DELETE FROM file_snapshots WHERE session_id=? AND turn_id IN (
+		SELECT id FROM turns WHERE session_id=? ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?)`,
+		sessionID, sessionID, keep)
+	if err != nil {
+		return 0, fmt.Errorf("sqlite: prune checkpoints: %w", err)
+	}
+	return res.RowsAffected()
+}
+
 func querySnapshots(ctx context.Context, r Runner, q string, args ...any) ([]*FileSnapshot, error) {
 	rows, err := r.QueryContext(ctx, q, args...)
 	if err != nil {
