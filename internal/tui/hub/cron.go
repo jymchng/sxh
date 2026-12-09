@@ -94,6 +94,10 @@ func cronListRows(call, result *state.Item, c transcript.RenderCtx) []string {
 		if rec {
 			kind = " (recurring)"
 		}
+		// Claude Code marks a job that is not durable.
+		if durable, ok := m["durable"].(bool); ok && !durable {
+			kind += " [session-only]"
+		}
 		detail := clean(human) + kind + nextRunText(m["next_run_at"], c)
 		if prompt != "" {
 			detail += ": " + cutRunes(clean(prompt), 60)

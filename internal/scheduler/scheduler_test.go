@@ -805,3 +805,35 @@ func TestExpandAtFire(t *testing.T) {
 		t.Fatalf("input %q", got)
 	}
 }
+
+// Claude Code's CronCreate makes a session-only job unless durable is
+// true ("dies when Claude exits"): such a job ends when the daemon
+// restarts, a durable one stays.
+func TestRecoverEndsSessionOnlyCronJobs(t *testing.T) {
+	h := newHarness(t, nil)
+	ctx := context.Background()
+	only, err := h.svc.Create(ctx, CreateSpec{SessionID: "ses_1", Prompt: "a", Cron: "*/5 * * * *", CreatedBy: CreatedByAgent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := h.svc.Create(ctx, CreateSpec{SessionID: "ses_1", Prompt: "b", Cron: "*/5 * * * *", CreatedBy: CreatedByAgentDurable})
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, _ := h.svc.Create(ctx, CreateSpec{SessionID: "ses_1", Prompt: "c", Cron: "*/5 * * * *"})
+	wake, _ := h.svc.Wakeup(ctx, "ses_1", 3*time.Hour, "later")
+	if !only.SessionOnly() || kept.SessionOnly() || user.SessionOnly() || wake.SessionOnly() {
+		t.Fatalf("session-only: %v %v %v %v", only.SessionOnly(), kept.SessionOnly(), user.SessionOnly(), wake.SessionOnly())
+	}
+	if err := h.svc.Recover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if o := h.get(only.ID); o.EndReason != EndCancelled || o.EndDetail != DetailSessionOnly {
+		t.Fatalf("session-only job after a restart: %+v", o)
+	}
+	for _, id := range []string{kept.ID, user.ID, wake.ID} {
+		if s := h.get(id); s.Ended() {
+			t.Fatalf("%s ended: %+v", id, s)
+		}
+	}
+}
