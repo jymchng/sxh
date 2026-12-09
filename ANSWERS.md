@@ -3,6 +3,30 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 14:30 CET (CI as the production gate)
+
+**Owner:** "how long did the ci took vs local?"
+
+**Answer:** CI took about 2½ minutes to run the tests (v0.1.60: the test step 2 min 20 s, the verify job 3½ min, the whole release about 9 min). Locally the full suite takes about 20 minutes on the shared machine; `internal/server` alone takes 7–8½ minutes, and `internal/agents` and `internal/server` hit the 10-minute limit at load average ~99. But CI ran `go test -short`, which skips the long tests in 18 test files, mostly the terminal end-to-end scenarios. So part of the gap was CI running fewer tests.
+
+**Owner:** "Yes drop -short, run full suite on CI, when CI passes it MUST mean sxh is production ready, note this down"
+
+**Answer:** Done and written into CLAUDE.md and AGENTS.md. `ci` now runs the full suite with no `-short`: unit tests in 4 parallel shards, the race detector, coverage, both end-to-end backends and macOS. The release workflow runs the whole `ci` workflow on the tag and builds nothing unless it passes. Doing this showed that `ci` on main had failed on every push since 2026-12-08. Two end-to-end tests failed every time: `TestWorkflowsDialog` on tmux, and `TestQueuedCommandAndShellRunAfterTurn` in most runs. Releases still went out only because the release check used `-short`. An agent is fixing them at the cause; no skips and no retries.
+
+**Owner:** "can rsap work on 3 or 4 machines?" (read as: can the CI suite run on 3 or 4 machines)
+
+**Answer:** Yes. The unit and integration tests now run on 4 GitHub runners at once, each with a quarter of the packages; the slowest packages are dealt out one per runner. The end-to-end, race, coverage and macOS jobs already run in parallel on their own runners.
+
+**Owner:** "even though they failed on CI but did they pass locally?"
+
+**Answer:** Yes, but locally they were never tested the way CI tests them. `TestWorkflowsDialog` fails only on the tmux backend; a plain local `go test ./...` uses the pty backend, and I had not run `make tui-e2e-tmux`. `TestQueuedCommandAndShellRunAfterTurn` passed in all 9 local full runs and fails on CI's smaller machines: a timing race. The local v0.1.60 run also took the end-to-end result from Go's test cache (`(cached)`), because it ran without `-count=1`.
+
+## 2026-12-09 13:50 CET (release checks)
+
+**Owner:** "Just push and let the CI determine, let's not double do work." / "we don't run full suite here and run it again on CI"
+
+**Answer:** Agreed. From now on, before a release I run the quick local checks: gofmt, vet, build, and the tests of the packages a merge changed. The full suite runs only in the release workflow's verify job. If verify fails, I fix the cause and release again. v0.1.60, the git 2.56 worktree-sweep fix, was pushed this way.
+
 ## 2026-12-09 12:40 CET (sandbox credentials and violations, from wave 3A)
 
 **Owner (answers to two questions):**
