@@ -36,6 +36,11 @@ var ErrConflict = errors.New("application: conflict")
 
 // Services is the assembled control plane.
 type Services struct {
+	// describer returns skill descriptions for the session title
+	// request (SetCommandDescriber).
+	describerMu sync.Mutex
+	describer   CommandDescriber
+
 	cfg      Config
 	log      LoggerX
 	metrics  MetricsX

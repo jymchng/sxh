@@ -2,6 +2,8 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
+	"github.com/sxh-io/sxh/internal/tui/state"
 	"sort"
 	"strconv"
 	"strings"
@@ -47,6 +49,24 @@ type reloadResult struct {
 const gateReloadPluginCounts = "reload_plugin_counts"
 
 func init() {
+	// The model was sent a changed skill listing: Claude Code's line
+	// under the user row.
+	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
+		if ev.Type != "skills.announced" {
+			return nil
+		}
+		var p struct {
+			Count int `json:"count"`
+		}
+		if ev.Decode(&p) == nil && p.Count > 0 {
+			noun := "skills"
+			if p.Count == 1 {
+				noun = "skill"
+			}
+			m.addNotice(fmt.Sprintf("⎿  %d %s available", p.Count, noun))
+		}
+		return nil
+	})
 	commands.Register(&commands.Command{
 		Name:        "skills",
 		Description: "List available skills",

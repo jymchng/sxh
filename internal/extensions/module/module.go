@@ -285,6 +285,14 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterSkillSources(m.skillSources)
 	s.SetTurnRules(m.turnRules)
 	s.SetUserInteraction(m.requiresUserInteraction)
+	s.SetCommandDescriber(func(ctx context.Context, sessionID, name string) string {
+		if snap := m.sessionView(ctx, sessionID); snap != nil && !snap.off {
+			if sk, ok := snap.skill(name); ok {
+				return sk.Description
+			}
+		}
+		return ""
+	})
 	s.AddHooks(&agent.Hooks{
 		// Deferral runs after every other filter: only the tools the
 		// model may use are deferred and announced.

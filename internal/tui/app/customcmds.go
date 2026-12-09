@@ -97,7 +97,9 @@ type skillRunMsg struct {
 	// agent is the subagent's name (code-review-2 when code-review is
 	// taken); result the skill's output when it ran in the foreground.
 	agent, result string
-	err           error
+	// childID is the subagent's session (Claude Code's agentId).
+	childID string
+	err     error
 }
 
 func init() {
@@ -381,15 +383,16 @@ func (m *Model) runSkill(name, args, notice string) tea.Cmd {
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
 	return func() tea.Msg {
 		var res struct {
-			Name   string `json:"name"`
-			Result string `json:"result"`
+			Name    string `json:"name"`
+			Result  string `json:"result"`
+			ChildID string `json:"child_session_id"`
 		}
 		err := link.Call(ctx, "skills.run", map[string]any{"session_id": sid, "name": name, "arguments": args}, &res)
 		agent := res.Name
 		if agent == "" {
 			agent = name
 		}
-		return skillRunMsg{name: name, args: args, notice: notice, agent: agent, result: res.Result, err: err}
+		return skillRunMsg{name: name, args: args, notice: notice, agent: agent, result: res.Result, childID: res.ChildID, err: err}
 	}
 }
 
@@ -412,8 +415,26 @@ func (m *Model) skillRan(r skillRunMsg) tea.Cmd {
 	out := "Running in the background as @" + r.agent
 	if r.result != "" {
 		out = r.result
+		return m.recordWithNotice(r.name, r.args, out, r.notice, toast)
 	}
-	return m.recordWithNotice(r.name, r.args, out, r.notice, toast)
+	// The model also reads Claude Code's launch record of the fork:
+	// <forked-skill-launch>{"agentId","skillName","description"}</forked-skill-launch>.
+	return m.recordFull(r.name, r.args, out, r.notice, recUser, []string{forkedSkillLaunch(r.childID, r.agent, r.name, r.args)}, toast)
+}
+
+// forkedSkillLaunch is Claude Code's record of a skill started in a
+// background subagent; description is the line the user typed.
+func forkedSkillLaunch(agentID, skill, name, args string) string {
+	line := "/" + name
+	if a := strings.TrimSpace(args); a != "" {
+		line += " " + a
+	}
+	b, _ := json.Marshal(struct {
+		AgentID     string `json:"agentId"`
+		SkillName   string `json:"skillName"`
+		Description string `json:"description"`
+	}{agentID, skill, line})
+	return "<forked-skill-launch>" + string(b) + "</forked-skill-launch>"
 }
 
 // customFailed reports a failed command and puts its line back.

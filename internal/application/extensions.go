@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -499,6 +500,28 @@ func (s *Services) SkillModel(ctx context.Context, sessionID, choice string) str
 		return ""
 	}
 	return s.agentModel(ctx, sess, sess.Config, choice)
+}
+
+// CommandDescriber returns the description of a skill of a session ("":
+// not a skill, or it has none).
+type CommandDescriber func(ctx context.Context, sessionID, name string) string
+
+// SetCommandDescriber installs the source of the skill descriptions the
+// session title request reads.
+func (s *Services) SetCommandDescriber(f CommandDescriber) {
+	s.describerMu.Lock()
+	s.describer = f
+	s.describerMu.Unlock()
+}
+
+func (s *Services) commandDescription(ctx context.Context, sessionID, name string) string {
+	s.describerMu.Lock()
+	f := s.describer
+	s.describerMu.Unlock()
+	if f == nil {
+		return ""
+	}
+	return strings.TrimSpace(f(ctx, sessionID, name))
 }
 
 // SetTurnRules installs the source of the rules a turn's skills add
