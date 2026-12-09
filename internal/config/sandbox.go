@@ -117,9 +117,9 @@ type SandboxNetwork struct {
 	// DeniedDomains are always blocked, even when an allowed entry
 	// matches.
 	DeniedDomains []string `json:"denied_domains"`
-	// StrictAllowlist denies hosts that are not allowed without asking.
-	// sxh's proxy never asks, so the key only decides which settings
-	// files supply the allowed domains (the project's are left out).
+	// StrictAllowlist denies hosts that are not allowed without asking
+	// (without it the proxy puts such a host to the user), and leaves
+	// the project's settings files out of the allowed domains.
 	StrictAllowlist bool `json:"strict_allowlist,omitempty"`
 	// AllowManagedDomainsOnly counts only the allowed domains of the
 	// managed settings (and of the daemon's configuration).

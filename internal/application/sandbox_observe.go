@@ -20,9 +20,13 @@ import (
 // sends one line per write the sandbox's mounts refused; each becomes a
 // violation "deny <syscall> <path>" of the run's session.
 type sandboxObserver struct {
-	m    *shellModule
-	path string
-	ln   net.Listener
+	m *shellModule
+	// path and ln: the socket (Linux). logSuffix and stopLog: the
+	// system log's follower (macOS).
+	path      string
+	ln        net.Listener
+	logSuffix string
+	stopLog   func()
 
 	mu   sync.Mutex
 	runs map[string]*observedRun
@@ -51,6 +55,9 @@ func newSandboxTag() string {
 // platform has no monitor or the socket cannot be made).
 func (m *shellModule) observerFor() *sandboxObserver {
 	sb := m.sb
+	if sandbox.LogMonitorSupported() {
+		return m.logObserver()
+	}
 	if !sandbox.ObserveSupported() {
 		return nil
 	}
@@ -77,7 +84,44 @@ func (m *shellModule) observerFor() *sandboxObserver {
 	return o
 }
 
-func (o *sandboxObserver) close() { _ = o.ln.Close() }
+// logObserver starts the follower of the system log on first use.
+func (m *shellModule) logObserver() *sandboxObserver {
+	sb := m.sb
+	sb.mu.Lock()
+	defer sb.mu.Unlock()
+	if sb.observer != nil {
+		return sb.observer
+	}
+	if sb.observerFailed {
+		return nil
+	}
+	o := &sandboxObserver{m: m, logSuffix: "_" + newSandboxTag() + "_SXH", runs: map[string]*observedRun{}}
+	stop, err := sandbox.StartLogMonitor(o.logSuffix, func(line, tag string) {
+		o.mu.Lock()
+		run := o.runs[tag]
+		o.mu.Unlock()
+		if run != nil {
+			m.recordViolation(run.sessionID, line, run.command, tag, run.ignore)
+		}
+	})
+	if err != nil {
+		sb.observerFailed = true
+		m.s.log.Warn("sandbox: violation monitor", "error", err.Error())
+		return nil
+	}
+	o.stopLog = stop
+	sb.observer = o
+	return o
+}
+
+func (o *sandboxObserver) close() {
+	if o.ln != nil {
+		_ = o.ln.Close()
+	}
+	if o.stopLog != nil {
+		o.stopLog()
+	}
+}
 
 // expect registers a run before its command starts.
 func (o *sandboxObserver) expect(tag, sessionID, command string, ignore map[string][]string) {
@@ -107,6 +151,11 @@ func (o *sandboxObserver) wait(tag string) {
 	}
 	o.mu.Unlock()
 	if idle == nil {
+		return
+	}
+	if o.stopLog != nil {
+		// The system log trails the command by a moment.
+		time.Sleep(100 * time.Millisecond)
 		return
 	}
 	select {

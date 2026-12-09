@@ -28,7 +28,7 @@ func init() {
 	RegisterFeatures("session_name_source")
 	// session.configure keys for Claude Code's --system-prompt,
 	// --append-system-prompt and --tools (docs/protocol/turns.md).
-	RegisterFeatures("system_prompt_flags", "session_tools", "session_betas", "thinking_display", "ignore_persisted_trust", "plan_mode_flags", "subagent_system_prompt", "exclude_dynamic_sections", "session_entrypoint", "structured_output", "session_agents", "system_prompt_snapshot", "project_config_flags", "brief_mode", "advisor", "session_pr_links", "cli_permission_rules", "approval_updated_input", "permission_amend", "permission_local_grants", "thinking_toggle", "ultracode_toggle", "workflow_keyword_ignore", "plan_bypass_available")
+	RegisterFeatures("system_prompt_flags", "session_tools", "session_betas", "thinking_display", "ignore_persisted_trust", "plan_mode_flags", "subagent_system_prompt", "exclude_dynamic_sections", "session_entrypoint", "structured_output", "session_agents", "system_prompt_snapshot", "project_config_flags", "brief_mode", "advisor", "session_pr_links", "cli_permission_rules", "approval_updated_input", "permission_amend", "permission_local_grants", "thinking_toggle", "ultracode_toggle", "workflow_keyword_ignore", "plan_bypass_available", "sandbox_ask", "sandbox_violations")
 	// The model-facing tools have Claude Code 2.1.337's names, schemas and
 	// texts (tools.list, tool events, approvals); the Agent tool's
 	// subagent_type "fork" copies the conversation (TOOL-88, TOOL-90).

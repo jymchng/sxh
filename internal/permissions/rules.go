@@ -668,6 +668,21 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		return finish(Ask, SourceDefault, "", EnterPlanModePrompt)
 	}
 
+	// The sandbox proxy's question about a host off its lists: the mode
+	// decides, never a rule (Claude Code 2.1.337 `Ako`: bypass, and plan
+	// mode with bypass available, allow; dontAsk refuses; auto mode has
+	// its classifier review the request; else the user is asked). The
+	// allow and deny lists were applied by the proxy before it asked.
+	if q.Tool == SandboxNetworkTool {
+		switch {
+		case q.Mode == ModeBypass:
+			return set(Allow, SourceMode, "", bypassReason)
+		case q.Mode == ModePlan && q.BypassStarted:
+			return set(Allow, SourceMode, "", planBypassReason)
+		}
+		return finish(Ask, SourceDefault, "", SandboxNetworkTitle)
+	}
+
 	// 2. plan mode.
 	if q.Mode == ModePlan && mutates(q.Effects) {
 		readOnlyShell := isShellTool(q.Effects) && !hasClass(q.Effects, EffectClassWrite) && ReadOnlyShellCommand(q.Resource)

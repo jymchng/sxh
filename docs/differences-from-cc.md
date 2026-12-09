@@ -329,11 +329,15 @@ mirror).
     project's `.sxh` folder or in `~/.sxh` offers `Yes, and allow sxh to
     edit files in this project's .sxh folder for this session` (Claude
     Code's answer for its `.claude` folders).
-  - **Plan mode after bypass.** Claude Code's plan mode does not ask in a
-    session *started* with bypass permissions. sxh offers bypass in every
-    session's mode cycle (owner decision 2026-12-08), so the rule applies
-    to a session that started in or entered bypass; plan mode still
-    denies writes there.
+  - **Plan mode after bypass.** As in Claude Code 2.1.339, plan mode
+    does not ask while bypass mode is available in the session, and asks
+    again once the model entered plan mode itself (`EnterPlanMode`).
+    Claude Code's bypass is available only when the session was launched
+    with it; sxh offers bypass in every session's mode cycle (owner
+    decision 2026-12-08), so "available" means the session was launched
+    with `--dangerously-skip-permissions` or
+    `--allow-dangerously-skip-permissions`, or entered bypass mode once.
+    Plan mode still denies writes there.
   - **`/diff`** is a panel above the composer, which stays usable (typed
     text goes to the composer, Esc returns to the panel). Claude Code
     2.1.339 draws the diff beside the conversation.
@@ -345,14 +349,17 @@ mirror).
     same on macOS and Windows), and `network.tlsTerminate` has no effect:
     sxh's proxy does not terminate TLS or put credentials into requests.
     Owner decision (2026-12-09): kept fail-closed.
-  - **The proxy never asks.** A host off the allow list is refused, with
-    or without `network.strictAllowlist`; the key only decides which
-    settings files supply the list. Owner decision (2026-12-09): build
-    Claude Code's prompt (wave 3 round 2, group 3F).
   - **`filesystem.disabled`** keeps the daemon's own state hidden.
-  - **Violations** are reported for refused hosts only; there is no
-    monitor of refused file writes. Owner decision (2026-12-09): build
-    it as Claude Code (wave 3 round 2, group 3F).
+  - **The question about a host off the allow list** is an approval of
+    the session (any attached approver can answer it, and auto mode's
+    classifier reviews it), with Claude Code's title, texts and answers.
+    "Yes, and don't ask again for <host>" writes `WebFetch(domain:<host>)`
+    to the project's local settings, as Claude Code does.
+  - **Refused file writes** are observed on Linux through a seccomp user
+    notification, as in Claude Code, and judged by the mount the path lies
+    on. The macOS monitor reads the system log as Claude Code's does and
+    is untested, like the macOS backend. The violation list of transcript
+    mode is not drawn on Linux (Claude Code draws it on macOS only).
   - **`windows`, `ripgrep`, `socatPath`** are accepted and not applied.
 
 ### Headless, configuration and launch (wave 3C, 2026-12-09)

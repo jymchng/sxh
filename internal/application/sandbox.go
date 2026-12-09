@@ -78,7 +78,8 @@ type sandboxState struct {
 	sessions map[string]*sandboxSession
 	// observer hears the file writes the sandbox refused (Linux,
 	// sandbox_observe.go).
-	observer *sandboxObserver
+	observer       *sandboxObserver
+	observerFailed bool
 }
 
 // sandboxProxy is one filtering proxy and where it listens.

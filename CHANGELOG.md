@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased — agents, background and sandbox leftovers (wave 3F)
+
+### Changed
+- **The sandbox asks about a host off the allow list**, as Claude Code
+  does: "Network request outside of sandbox", with "Yes", "Yes, and don't
+  ask again for <host>" (saved as `WebFetch(domain:<host>)` in the
+  project's local settings) and "No, and tell Claude what to do
+  differently (esc)". Bypass mode allows the host, `dontAsk` refuses it,
+  auto mode has its classifier review it. Before, every unlisted host was
+  refused. Set `sandbox.network.strictAllowlist` to keep that. A sandbox
+  without allowed domains now has a network: each host is asked about.
+- **Refused file writes are reported** (Linux, kernel 5.5 or later): the
+  command's result lists them in `<sandbox_violations>` as
+  `deny openat /path`, next to the refused hosts. The TUI shows "⧈ Sandbox
+  blocked N operations · ctrl+o for details · /sandbox to disable" for
+  five seconds. `sandbox.status` returns the session's violations, and the
+  new event `sandbox.violation` carries each one.
+- **Plan mode after a bypass session** follows Claude Code: plan mode does
+  not ask when bypass mode is available in the session
+  (`--allow-dangerously-skip-permissions`, or the session entered bypass
+  mode), and it asks again when the model entered plan mode itself with
+  `EnterPlanMode`.
+- **`EnterWorktree` in an agent pinned to a directory** refuses with both
+  of Claude Code's endings (inside the repository: "call EnterWorktree
+  with `path`"; elsewhere: "spawn an Agent with `cwd`").
+
 ## v0.1.59 — 2026-12-09 — headless, configuration and launch as Claude Code's (wave 3C)
 
 ### Changed

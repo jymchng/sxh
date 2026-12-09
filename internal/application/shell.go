@@ -664,7 +664,7 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	// The monitor of refused file writes (Linux).
 	observe := m.observerFor()
 	if observe != nil {
-		spec.ObserveSocket, spec.ObserveTag = observe.path, tag
+		spec.ObserveSocket, spec.ObserveLog, spec.ObserveTag = observe.path, observe.logSuffix, tag
 		observe.expect(tag, req.SessionID, req.Command, cfg.IgnoreViolations)
 	}
 	w, err := sb.backend.Wrap(spec)
