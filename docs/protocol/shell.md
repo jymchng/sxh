@@ -24,6 +24,7 @@ Feature strings (`runtime.capabilities.features`):
 | `shell_launch_env` | `session.create` accepts `env`; `session.env.set`, `shell.env_changed` |
 | `shell_output_file` | output above the limit is saved to a file the model is told about |
 | `session_move` | `session.move` (the whole session moves; `/cd`) |
+| `cd_rules` | `session.move` obeys the `Cd` permission rules ([permissions](permissions.md#cd-rules)) |
 
 ## The `Bash` tool
 
@@ -525,6 +526,21 @@ stay. `path` is absolute or relative to the working directory. Refusals
 cwd, changed}`; `changed: false` when the session is already there. `check:
 true` runs the checks and moves nothing (the TUI then asks for trust when
 `workspace.trust.get` says the directory is not trusted).
+
+With feature `cd_rules` the move is checked against the session's `Cd`
+rules ([permissions](permissions.md#cd-rules)) after the "already there"
+case, with or without `check`. A refused move is `-32602` with Claude
+Code's text and moves nothing:
+
+- `Can't move to x — /cd is turned off by the Cd rule in <source>. Update the rule in /permissions to move between directories again.`
+- `Can't move to x — it's excluded by the Cd(p) rule in <source>. Pick a directory outside that rule, or update it in /permissions.`
+- `Can't move to x — /cd is limited to directories matching p1, p2. Pick a matching directory, or add a Cd rule in /permissions.`
+
+`x` is the resolved directory, with the daemon user's home written `~`;
+`<source>` names the rule's settings file as a prompt does (`user
+settings`, `shared project settings`, `project local settings`,
+`enterprise managed settings`, `command line arguments`), or `daemon
+configuration`, `workspace rules`, `current session`.
 
 ## Events
 

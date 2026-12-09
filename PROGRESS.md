@@ -4,6 +4,22 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: v0.1.68, commands as Claude Code's (wave 3H)
+
+- **Merged `worktree-agent-cmds3h`** (6dda60a0). Its branch ci, run 48367607060, passed every job.
+  - `/auto-mode-setup` and `/autofix-pr`. The autofix watcher is local: a background agent plus `sxh-daemon autofix-watch` polling gh, with nothing sent to Anthropic.
+  - The full command list diff (docs/cc-parity/commands-audit.md §10): 27 missing names, each given a treatment.
+  - Cd rule roots.
+  - `agent.cancel` stops a waiting agent's shells.
+- **README:** a warning about the v0.1.57–v0.1.66 Anthropic API key bug.
+- **New 3E item (owner):** study the latest Claude Code's run-time screen and animations, and align sxh's.
+
+## 2026-12-09 CET: v0.1.67, Anthropic API keys work again
+
+- **Owner report:** "credit balance too low" with a working key. Bisected against the live API: the `claude-code-20250219` beta (added in v0.1.57) makes Anthropic refuse the key. It is no longer sent to api.anthropic.com.
+- **Print mode:** the unknown-model line only shows for a complete list; dated ids match.
+- **New 3E item:** the working line shows the running tool's description, as Claude Code 2.1.339+ does.
+
 ## 2026-12-09 CET: v0.1.66, storage and sessions as Claude Code's (wave 3G)
 
 - **Merged `worktree-agent-store3g`** (40259688). Its branch ci, run 48356881783, passed all 11 jobs.

@@ -41,6 +41,7 @@ const (
 	menuSlashMid          // "/cmd" in the middle of a prompt (COMP-15)
 	menuMention           // "@path", "@agent-x", "@server:uri" (COMP-17/18)
 	menuEmoji             // ":smi" shortcodes (COMP-21)
+	menuArg               // the arguments of a slash command (argmenu.go)
 )
 
 // token is the completable word at the caret: buf[start:end) with the
@@ -58,6 +59,7 @@ type menuRow struct {
 	unavailable string
 	insert      string // replaces the token on accept
 	slash       *MenuItem
+	arg         *ArgRow
 }
 
 // AddMenuSource adds slash-menu items from another source (daemon custom
@@ -103,6 +105,9 @@ func (m *Model) activeToken() token {
 	}
 	if q, ok := m.menuQuery(); ok {
 		return token{kind: menuSlash, start: 0, end: m.firstTokenEnd(), query: q}
+	}
+	if in, ok := m.argDraft(); ok {
+		return token{kind: menuArg, start: 0, end: len(m.buf), query: in}
 	}
 	// The word ending at the caret (the caret must end it).
 	if m.cur < len(m.buf) && !unicode.IsSpace(m.buf[m.cur]) {
@@ -169,7 +174,7 @@ func (m *Model) MenuOpen() bool {
 	switch t.kind {
 	case menuSlash, menuMention:
 		return true
-	case menuSlashMid, menuEmoji:
+	case menuSlashMid, menuEmoji, menuArg:
 		return len(m.rowsFor(t)) > 0
 	}
 	return false
@@ -201,6 +206,8 @@ func (m *Model) rowsFor(t token) []menuRow {
 		return m.mentionRows(t.query)
 	case menuEmoji:
 		return emojiRows(t.query)
+	case menuArg:
+		return argRows(m.argList())
 	}
 	return nil
 }
@@ -270,6 +277,11 @@ func (m *Model) noSelection(t token, rows []menuRow) bool {
 	if m.menuMoved || len(rows) == 0 {
 		return false
 	}
+	if t.kind == menuArg {
+		// Argument values open unselected; directory rows open with the
+		// first one marked.
+		return !m.argList().SelectFirst
+	}
 	if t.kind == menuMention && !m.opts.MentionSelectFirst {
 		// Claude Code's "@" list opens with no row selected
 		// (selectedSuggestion -1): Enter sends the prompt, an arrow key
@@ -328,6 +340,18 @@ func (m *Model) moveMenu(delta int) {
 // (mentionPrefix): "@docs/cc" → "@docs/cc-parity/", menu still open.
 func (m *Model) acceptMenu(tab bool) bool {
 	r, t, ok := m.selectedRow()
+	if t.kind == menuArg {
+		if !ok && tab && !m.menuDismissed {
+			if rows := m.rowsFor(t); len(rows) > 0 {
+				r, ok = rows[0], true // Tab with no row selected takes the first
+			}
+		}
+		if !ok {
+			return false
+		}
+		m.acceptArg(r)
+		return true
+	}
 	if !ok && tab && !m.menuDismissed && t.kind == menuMention {
 		// Tab with no row selected takes the first one.
 		if rows := m.rowsFor(t); len(rows) > 0 {

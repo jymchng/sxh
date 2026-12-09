@@ -717,7 +717,15 @@ func unknownModelLine(ml client.ModelList) string {
 		}
 	}
 	for _, p := range ml.Providers {
-		if p.Name == provider && p.Discovery != nil && p.Discovery.State != "" && p.Discovery.State != "ready" {
+		if p.Name != provider {
+			continue
+		}
+		if p.Discovery != nil && p.Discovery.State != "" && p.Discovery.State != "ready" {
+			return ""
+		}
+		// A list that is not complete (no configured or discovered
+		// models: only the default model) cannot say a model is unknown.
+		if !p.Authoritative {
 			return ""
 		}
 	}

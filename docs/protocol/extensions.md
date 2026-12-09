@@ -568,8 +568,10 @@ Claude Code's names are replaced: "Claude Code" by sxh, the assistant by
 Not applicable in sxh (Anthropic-only in Claude Code): the
 `allow_insights` policy gate, remote and organization-scoped transcript
 storage (sessions left out, privacy labels, the live-session variant),
-telemetry, the "Feedback for Other Teams" section (always empty in Claude
-Code), and the `/auto-mode-setup` recommendation (no such daemon command).
+telemetry, and the "Feedback for Other Teams" section (always empty in
+Claude Code). The `/auto-mode-setup` recommendation is made as in Claude
+Code: when no settings scope sets `autoMode.environment` and auto mode is
+available to the session (`/auto-mode-setup` runs then).
 
 ### `extensions.reload {session_id}`
 

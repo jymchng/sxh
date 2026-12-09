@@ -332,6 +332,10 @@ var cdBold = []*regexp.Regexp{
 	regexp.MustCompile(`^Couldn't find a directory at (.+)\.$`),
 	regexp.MustCompile(`^(.+) isn't a directory\. Did you mean (.+)\?$`),
 	regexp.MustCompile(`^Couldn't move to (.+?): its settings can't be checked from here\.`),
+	// The Cd rules (CMD-41): the directory, and the rule or the patterns.
+	regexp.MustCompile(`^Can't move to (.+?) — /cd is turned off by the (.+?) rule in `),
+	regexp.MustCompile(`^Can't move to (.+?) — it's excluded by the (.+?) rule in `),
+	regexp.MustCompile(`^Can't move to (.+?) — /cd is limited to directories matching (.+?)\. Pick a matching directory`),
 	regexp.MustCompile(`^Couldn't move to (.+?)\. The directory may no longer exist, or the session couldn't be moved\. Staying in (.+)\.$`),
 }
 

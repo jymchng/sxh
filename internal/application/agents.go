@@ -1871,6 +1871,14 @@ func (m *AgentsModule) Cancel(ctx context.Context, childID string) (cancelled bo
 		if err == nil {
 			status = run.Status
 		}
+		// A run waiting on its own background work (§2.4; an /autofix-pr
+		// agent waits on its PR watcher) is stopped by stopping that work:
+		// the run then finishes as soon as nothing runs.
+		if err == nil && run.Status == sqlite.RunRunning {
+			if stopped := m.stopWaitingWork(ctx, childID); stopped {
+				return true, agents.StatusRunning, nil
+			}
+		}
 		return false, status, nil
 	}
 	if err := m.s.db.WithTx(ctx, func(tx *sqlTx) error {

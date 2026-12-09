@@ -5563,6 +5563,24 @@
     "tests": "internal/codereview: TestIncludeFlags, TestPromptsOfClaudeCode339",
     "notes": "2.1.339's new description sentence, the nit / pre-existing filter and the second look are switched on from Anthropic's server and are off without it (checked live, docs/cc-parity/diff-2.1.337-2.1.339.md); not built."
   },
+  "CMD-74": {
+    "status": "done",
+    "impl": "internal/automodesetup (recon scan, prompt, proposal checks, settings merge); internal/application/automode_setup.go; internal/server/routes_automode_setup.go (permission.auto_mode.setup.status|propose|cancel|write, feature auto_mode_setup); internal/tui/app/cmd_auto_mode_setup.go (command, scan task, offer); internal/tui/dialogs/automode_setup.go (consent, existing entries, review, flagged rules, pick list, scan detail), tasks.go (scan row); internal/extensions/module/builtin_insights.go (recommendation)",
+    "tests": "go test ./internal/automodesetup; go test ./internal/tui/app -run TestAutoModeSetup; go test ./internal/tui/dialogs -run TestSetup; go test ./tests/tui -run TestAutoModeSetupWizard",
+    "notes": "/auto-mode-setup as Claude Code 2.1.339 (live capture 2026-12-09): owner decision 2026-12-09, the proposal comes from the session's own model; nothing goes to Anthropic. docs/cc-parity/commands-audit.md §9."
+  },
+  "CMD-75": {
+    "status": "done",
+    "impl": "internal/application/autofix_pr.go (checks, agent start, watcher); internal/autofixpr (gh poller, sxh-daemon autofix-watch); internal/server/routes_autofix_pr.go (agent.autofix_pr, feature autofix_pr); internal/application/agents.go + agents_waiting.go (agent.cancel stops a waiting run's shells); internal/tui/app/cmd_autofix_pr.go; internal/tui/dialogs/autofix_pr.go",
+    "tests": "go test ./internal/autofixpr; go test ./internal/agents -run TestAutofixPR; go test ./internal/tui/app -run TestAutofixPR",
+    "notes": "/autofix-pr as Claude Code 2.1.339 (bundle autofix-pr chunk: name, description, notice, progress pane, checks and texts); owner decision 2026-12-09: a background agent in the user's daemon on the user's model, watched with gh, instead of the cloud session. Cloud-only parts in docs/differences-from-cc.md."
+  },
+  "CMD-76": {
+    "status": "done",
+    "impl": "internal/tui/app/cmd_unknown.go (ccServiceCommands: login, mobile/ios/android, passes, pro-trial-expired, setup-bedrock, setup-vertex, claude-api, plugin-authoring); internal/tui/app/cmd_workflow_launch.go (hidden stub)",
+    "tests": "go test ./internal/tui/app -run 'TestAnthropicOnlyCommandsNotice|TestWorkflowLaunchExecStub|TestServiceCommandNotice'",
+    "notes": "Command list diff against Claude Code 2.1.339 (live menu, live checks, registry): docs/cc-parity/commands-audit.md §10."
+  },
   "CFG-16": {
     "impl": "internal/config/settingsfile.go (ManagedSettingsOverride), internal/settings/paths.go, internal/mcp/scopes.go, internal/shellenv/env.go (refused)",
     "notes": "Trust model in docs/daemon-settings.md.",

@@ -28,12 +28,24 @@ These rules apply to every human or AI contributor, including subagents.
      version and ensure the corresponding `v<version>` tag does not exist.
   2. Run the acceptance checks, commit the version increment on `main`, and
      push `main` to the remote.
-  3. Tag the resulting commit as `v<version>` and push that tag to `origin`
-     (for example, `git tag v0.1.1` and `git push origin v0.1.1`). Never move
-     or force-push an existing tag.
+  3. Wait for the `ci` run of that push of `main` to pass (owner instruction,
+     2026-12-09). Tag only a commit whose `ci` passed: tag it as
+     `v<version>` and push that tag to `origin` (for example,
+     `git tag v0.1.1` and `git push origin v0.1.1`). If `ci` fails, fix the
+     cause on `main` first; the version is tagged on the fixed commit.
   4. Check that `.github/workflows/release.yml` succeeds and publishes the
-     GitHub release; investigate and report any failure. The tag push triggers
-     builds for Linux and macOS on amd64 and arm64.
+     GitHub release. The tag push triggers it. It does not run `ci` again:
+     its gate (`scripts/release-gate.sh`) checks that `ci` passed on `main`
+     for the tagged commit, with no failed attempt behind a re-run, then it
+     builds for Linux and macOS on amd64 and arm64 (owner decision,
+     2026-12-09).
+  5. If the release workflow fails (owner instruction, 2026-12-09): delete
+     the tag on `origin` and locally, and the GitHub release if one was
+     made (`gh release delete v<version> --cleanup-tag`). Fix the cause on
+     `main`, wait for its `ci` to pass, and tag the same version again on
+     the fixed commit. Never force-push a tag over another commit: delete
+     it first. A published release whose workflow succeeded is never
+     deleted or moved.
 - The local clone uses `core.fileMode=false`; file permission bits are not
   part of commits.
 

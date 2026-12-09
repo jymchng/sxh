@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -71,8 +72,85 @@ type Command struct {
 	// (type "prompt": /init, /statusline, bundled skills): the "/" menu
 	// lists those after the local commands, as Claude Code does.
 	Prompt bool
+	// Enabled, when set, is the command's state predicate (Claude Code's
+	// isEnabled): while it reports false the command does not exist for
+	// this client. It is not listed, and typing it is an unknown command.
+	Enabled func(h Host) bool
+	// Complete, when set, lists the completions of the argument being
+	// typed (Claude Code's getArgumentCompletions): args are the complete
+	// words before it and partial is the word at the caret ("" after a
+	// space). The composer shows them above the prompt.
+	Complete func(h Host, args []string, partial string) []Completion
 	// Run executes the command; args is the text after the name, trimmed.
 	Run func(h Host, args string) tea.Cmd
+}
+
+// Completion is one argument completion of a command.
+type Completion struct {
+	Value       string
+	Description string
+	// Final marks a value that completes the argument: accepting it adds
+	// no space and Enter on it runs the command. A value that is not
+	// final (a "key=" prefix) leaves the list open for more.
+	Final bool
+	// NoSpace keeps a non-final value from being followed by a space.
+	NoSpace bool
+}
+
+// unsafeValue reports what Claude Code keeps out of completion values
+// (control and format characters, line and paragraph separators).
+func unsafeValue(s string) bool {
+	for _, r := range s {
+		if unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) {
+			return true
+		}
+	}
+	return false
+}
+
+// PrefixCompletions is Claude Code's hdi: the items whose value starts
+// with partial, case ignored; nothing when every one that remains is
+// final and is exactly what was typed.
+func PrefixCompletions(items []Completion, partial string) []Completion {
+	p := strings.ToLower(partial)
+	var out []Completion
+	done := true
+	for _, it := range items {
+		if !strings.HasPrefix(strings.ToLower(it.Value), p) || unsafeValue(it.Value) {
+			continue
+		}
+		out = append(out, it)
+		if !it.Final || it.Value != partial {
+			done = false
+		}
+	}
+	if done {
+		return nil
+	}
+	return out
+}
+
+// FixedCompletions is Claude Code's _xt: a fixed list of values for the
+// first argument only, each of them final.
+func FixedCompletions(items []Completion, args []string, partial string) []Completion {
+	if len(args) > 0 {
+		return nil
+	}
+	final := make([]Completion, len(items))
+	for i, it := range items {
+		it.Final = true
+		final[i] = it
+	}
+	return PrefixCompletions(final, partial)
+}
+
+// Values makes completions of plain values.
+func Values(vals ...string) []Completion {
+	out := make([]Completion, len(vals))
+	for i, v := range vals {
+		out[i] = Completion{Value: v}
+	}
+	return out
 }
 
 // Entry is a command plus its availability on the current daemon.

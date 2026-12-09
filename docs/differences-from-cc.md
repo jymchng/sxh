@@ -498,6 +498,38 @@ Owner decisions on the command audit (2026-12-09):
   merged settings: project and local files included, with Claude Code's
   precedence.
 
+Re-measure against Claude Code 2.1.339 (wave 3H, 2026-12-09), following
+the owner's rule "as Claude Code, except that nothing is sent to
+Anthropic and account, login and telemetry stay unwired":
+
+- **`/heapdump` writes Go heap profiles.** Claude Code dumps its
+  JavaScript heap (`.heapsnapshot`, opened in Chrome DevTools). sxh is
+  two Go processes: it writes a pprof profile of the client and one of
+  sxh-daemon, with the same file placement and the same form of answer.
+- **Commands that need Anthropic's services** (`/skill-doctor`,
+  `/upgrade`, `/desktop`, `/voice`, `/remote-control` and the others of
+  Claude Code's availability table) answer `/<name> isn't available with
+  <provider>. See https://code.claude.com/docs/en/feature-availability`.
+  Claude Code has three wordings (provider, environment variable,
+  sign-in); only the provider one can apply to sxh.
+- **`/radio` and `/stickers` stay hidden stubs**: in 2.1.339 they open
+  Anthropic's radio page and ask Anthropic for the sticker stock.
+- **`/auto-mode-setup` asks the session's own model** for its proposal
+  (Claude Code asks its default model through Anthropic's API); the
+  wizard, the scan and the write are Claude Code's.
+- **`/autofix-pr` runs a background agent in your own daemon** (owner
+  decision 2026-12-09), on the session's model, instead of Claude Code's
+  cloud session: its name, description, first-use notice, progress pane,
+  checks and their texts are Claude Code's; its watcher polls the PR with
+  `gh` every 60 s (CI results of the head commit, reviews, comments,
+  inline review comments, merge conflicts) where Claude Code is woken by
+  GitHub. Left out because they exist only in Anthropic's cloud: the
+  Claude GitHub app webhook (the "install the Claude GitHub app" notes),
+  the PR Steward labels and their messages, the claude.ai session link
+  (sxh names the agent, listed in `/tasks`), and "archive" (an agent is
+  stopped with `/tasks` instead). The command is not limited to a Claude
+  subscription. The agent pushes fixes to the PR branch and never merges.
+
 Defaults kept after the audit (each owner question answered "keep"):
 
 - **`/vim`**: hidden, and redirects to Editor mode in `/config` (Claude

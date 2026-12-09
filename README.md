@@ -4,6 +4,14 @@
 [![Go 1.27.4](https://img.shields.io/badge/go-1.27.4-00ADD8?logo=go&logoColor=white)](go.mod)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+> [!WARNING]
+> **Known bug in v0.1.57 – v0.1.66: Anthropic API keys are refused.** With an
+> Anthropic API key, every request fails with *"Your credit balance is too low
+> to access the Anthropic API"*, even when the account has credits. sxh sent a
+> request header that makes Anthropic refuse such keys. **Upgrade to v0.1.67 or
+> later** (`sxh update`, or download the release). After upgrading, run
+> `sxh daemon stop` and start sxh again, so the daemon runs the new version.
+
 **sxh** is a lightweight, production-quality, event-driven coding-agent
 platform in Go: a headless daemon that runs durable, multi-client
 autonomous coding sessions. Clients observe, control and approve sessions

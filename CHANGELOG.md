@@ -83,6 +83,92 @@
   `--plugin-dir`: `tools.list` takes an optional `session_id` (feature
   `session_tools_list`) and `plugin.list` lists a session's own plugins
   at scope `session`.
+## v0.1.68 — 2026-12-09 — commands as Claude Code's (wave 3H)
+
+### Added
+- **`/autofix-pr`** ("Monitor and autofix any issues with the current
+  PR"), with Claude Code 2.1.339's notice, progress pane, checks and
+  texts: a background agent of the session, on your own model, watches
+  the branch's PR with `gh` (CI results, reviews, comments, conflicts)
+  and pushes fixes to it; it never merges. It shows in `/tasks` and
+  stops like any background agent. Daemon method `agent.autofix_pr`
+  (feature `autofix_pr`); `agent.cancel` now stops a waiting agent's
+  background shells.
+- **Every command of Claude Code 2.1.339 is accounted for**
+  (docs/cc-parity/commands-audit.md §10): `/login`, `/mobile` (`/ios`,
+  `/android`), `/passes`, `/pro-trial-expired`, `/setup-bedrock`,
+  `/setup-vertex`, `/claude-api` and `/plugin-authoring` answer `isn't
+  available with <provider>`, as Claude Code's do; `/workflow-launch-exec`
+  is a hidden stub with Claude Code's answer.
+- **Slash commands complete their arguments**, as in Claude Code: `/cd`
+  and `/add-dir` list the folders of the path being typed, `/resume
+  <text>` the sessions whose title holds the text, and `/color`, `/tui`,
+  `/effort`, `/model`, `/config` (`key=` then `key=value`) and `/mcp`
+  (`reconnect|enable|disable`, then the servers) their values. Tab takes
+  the first row (or the selected one); Enter runs what was typed unless a
+  row was chosen with the arrows.
+- **`Cd` permission rules** limit where `/cd` may move a session: a deny
+  rule `Cd` turns `/cd` off, `Cd(~/secret/**)` excludes folders, and
+  allow rules such as `Cd(~/code/**)` make an allowlist. The refusals are
+  Claude Code's (`Can't move to … — it's excluded by the Cd(…) rule in
+  user settings. …`). Capability string `cd_rules`.
+- **`/heapdump`** (hidden, as in Claude Code) writes a heap profile of
+  sxh and of sxh-daemon (`<session>.heap.pprof`,
+  `<session>-sxh-daemon.heap.pprof`, each with a `-diagnostics.json`) to
+  `~/Desktop`, or to the home directory on Linux without a Desktop
+  folder, and prints the memory split. Open the files with `go tool
+  pprof`. New method `runtime.heapdump`, capability string `heap_dump`.
+
+- **`/auto-mode-setup`** ("Teach auto mode about your environment"), as
+  in Claude Code 2.1.339: a consent form (how you use sxh here, and
+  whether to also scan the shell history and your other repositories),
+  a scan that runs as a background task (`auto-mode scan`) and keeps
+  names only, a proposal drafted by the session's own model, its review,
+  and the write to `autoMode` of `~/.sxh/settings.json` (add to the
+  existing entries or start fresh). Broad `permissions.allow` rules that
+  skip auto mode's checks can be removed in the same step. After five
+  blocks in auto mode sxh offers the setup once, and `/insights`
+  recommends it. Nothing is sent to Anthropic. New methods
+  `permission.auto_mode.setup.status|propose|cancel|write`, capability
+  string `auto_mode_setup`.
+- **`Cd(/x)` rules** are rooted at their own source, as in Claude Code: a
+  project or local settings rule at the project root, a user, managed or
+  flag settings rule at the folder of its settings file.
+
+### Changed
+- **An unknown command is a notice row in the conversation**, as in
+  Claude Code 2.1.339: `∷ Unknown command: /x. Did you mean /y?` (it was
+  a `●` line above the prompt that the next key removed).
+- **Commands of Claude Code that need Anthropic's services say so**
+  instead of being unknown: `/upgrade`, `/desktop`,
+  `/chrome`, `/voice`, `/schedule`, `/remote-control`, `/teleport`,
+  `/ultrareview`, `/usage-credits`, `/privacy-settings`,
+  `/install-github-app`, `/install-slack-app`,
+  `/remote-env`, `/web-setup`, `/import`, `/advisor`, `/logout` answer
+  `∷ /<name> isn't available with <provider>. See
+  https://code.claude.com/docs/en/feature-availability`.
+- **`/tasks` and `/workflows` have Claude Code's descriptions** ("View
+  and manage this session's background work", "Browse running and
+  completed workflows"); `/effort`'s hint lists `ultracode [on|off]` when
+  the model takes it; `/config`'s help and completions list `theme`.
+- **`/scroll-speed` is not offered in a JetBrains terminal** (not listed,
+  and typing it is an unknown command), as in Claude Code.
+
+## v0.1.67 — 2026-12-09 — Anthropic API keys work again
+
+### Fixed
+- Anthropic: requests to api.anthropic.com no longer carry the
+  `claude-code-20250219` beta. Since v0.1.57 it was sent there, and
+  Anthropic refused an API key's requests with "Your credit balance is
+  too low…" although the same request without it is accepted (owner's
+  report; reproduced and bisected against the live API). Gateways at
+  another base URL still get Claude Code's exact beta list.
+- Print mode no longer says it doesn't recognize a model when the
+  provider's model list is not complete (an Anthropic provider without a
+  configured or discovered list holds only its default model). A dated
+  id in a list (`claude-haiku-4-5-20251001`) now matches its undated
+  name.
+
 ## v0.1.66 — 2026-12-09 — storage and sessions as Claude Code's (wave 3G)
 
 ### Changed

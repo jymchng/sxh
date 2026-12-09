@@ -204,6 +204,32 @@ A rule is `{tool_pattern, resource_pattern?, effect}`.
   test`). A pattern without wildcards matches only that exact command.
 - An allow grant must name a tool with at least one literal character.
 
+### Cd rules
+
+Capability string: `cd_rules`. `Cd` is not a tool of the model: its rules
+say where `session.move` (the `/cd` command) may move a session, as in
+Claude Code 2.1.337.
+
+- A deny rule `Cd` turns `/cd` off. A deny rule `Cd(pattern)` excludes
+  the directories the pattern matches; it is tried against the path as
+  given and against the resolved one.
+- When any allow rule `Cd(pattern)` exists, `/cd` is limited to the
+  directories that match one of them (the resolved path only). An allow
+  rule `Cd` allows every directory. A deny rule wins over an allow rule.
+- Ask rules do not apply, and neither do rules that are not in effect
+  (`allowManagedPermissionRulesOnly`).
+
+A pattern is rooted like a file rule's: `//abs` at the filesystem root,
+`~/x` at the daemon user's home, `/x` at the root of the rule's source
+(the project root for a project or local settings rule, the folder of the
+settings file for a user, managed or flag settings rule, the session's
+primary root for any other rule), and anything else at the session's
+working directory. Below its root, `*` is
+one path segment, a leading `**/` any number of folders, a trailing `/**`
+the folder and everything below it, and `**` anything; letter case is
+ignored. Examples: `Cd(~/code/*)` (the folders directly in `~/code`),
+`Cd(~/code/**)` (`~/code` and everything below).
+
 ### Settings that tighten the policy
 
 Three keys of the [settings files](../config.md) tighten the evaluation
@@ -852,6 +878,62 @@ it has an `autoMode` section, `members` that section in the file's order
 true` the section is removed, every other member of the file kept, and
 the rules in use follow at once. `sxh auto-mode reset` shows the members,
 asks, and applies.
+
+### Auto mode setup: `permission.auto_mode.setup.*`
+
+Feature `auto_mode_setup`. `/auto-mode-setup` ("Teach auto mode about
+your environment", Claude Code 2.1.339): the daemon scans the project,
+the recorded sessions and, when the user opts in, the shell history and
+the other git repositories under the home directory, keeping names only
+(command words, hosts, bucket and secret names; never raw command lines
+or values). It sends that recon to the session's own model with Claude
+Code's prompt and a JSON schema, checks the answer, and writes an
+accepted proposal to `autoMode` of the user settings
+(`~/.sxh/settings.json`). Nothing goes to Anthropic.
+
+`permission.auto_mode.setup.status` — role: read. Params `{session_id}`.
+Result `{available, has_existing, running, has_environment}`:
+`available` is false where auto mode is turned off for the session;
+`has_existing` says the user settings' `autoMode` has a non-empty
+`environment`, `allow`, `soft_deny` or `hard_deny` (the dialog then asks
+"add to them, or start fresh"); `running` that a scan of the session is in
+progress; `has_environment` that some settings scope auto mode reads sets
+`autoMode.environment` (the offer after repeated blocks is then not made).
+
+`permission.auto_mode.setup.propose` — role: approver. Params
+`{session_id, posture, depth, scope?, env?}`: `posture` is `enterprise`,
+`open-source`, `personal` or `mixed` ("How you use sxh here": Work, Open
+source, Hobby, Mixed); `depth` is `here`, `shell` (also the shell
+history), `repos` (also the other repositories) or `both`; `scope`
+defaults to `project`; `env` `{histfile, xdg_data_home, appdata}` names
+the client's shell history locations. The call answers when the
+proposal is ready (up to 15 minutes): `{ok: true, proposal:
+{environment, allow, soft_deny, hard_deny, remove_from_permissions_allow,
+notes, mode}}`, or `{ok: false, code, reason}` with Claude Code's codes
+(`recon_failed`, `aborted`, `no_model`, `truncated`, `refused`,
+`unexpected_stop`, `api_failed`, `parse_failed`, `invalid_proposal`,
+`unknown_removal`) and texts, for instance `autoMode.environment must not
+contain "$defaults". …`. A second scan of the same session is refused
+while one runs. The model's usage is recorded with purpose
+`auto_mode_setup`.
+
+`permission.auto_mode.setup.cancel` — role: approver. Params
+`{session_id}`. Result `{cancelled}`. Stops the session's scan; its
+`propose` call answers `{ok: false, code: "aborted"}`. Cancelling the
+`propose` request itself has the same effect.
+
+`permission.auto_mode.setup.write` — role: approver. Params `{session_id,
+mode?, autoMode?, removeFromPermissionsAllow?}`. `autoMode` `{environment,
+allow?, soft_deny?, hard_deny?}` is written with `mode` `append` (the
+existing environment entries are kept first; the default) or `replace`;
+`removeFromPermissionsAllow` takes the listed rules out of
+`permissions.allow` of the same file. Every other member of the file is
+kept. Result `{ok: true, result: {filePath, autoModeKeysWritten,
+environmentEntriesPreserved, permissionsAllowRemoved,
+permissionsAllowNotFound, permissionsAllowSkipped, warnings},
+config_command: "sxh auto-mode config"}` or `{ok: false, code, reason}`
+(`no_user_settings_path`, `settings_file_invalid`, `write_failed`, and
+the checks of the proposal). The rules in use follow at once.
 
 ## Workspace trust
 

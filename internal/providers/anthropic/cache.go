@@ -109,6 +109,12 @@ func globalScope(baseURL string, lookup func(string) (string, bool)) bool {
 	return err == nil && u.Scheme == "https" && strings.EqualFold(u.Hostname(), firstPartyHost)
 }
 
+// anthropicHost reports whether baseURL is Anthropic's own API host.
+func anthropicHost(baseURL string) bool {
+	u, err := url.Parse(baseURL)
+	return err == nil && strings.EqualFold(u.Hostname(), firstPartyHost)
+}
+
 // systemLayout is the system prompt layout of a request: on a
 // first-party base URL the global-scope one, unless the request sends MCP
 // tools inline (Claude Code's tool_based layout) or the API refused the

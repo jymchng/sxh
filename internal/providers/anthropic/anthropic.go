@@ -357,7 +357,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 
 	experimental := !providers.EnvTruthy(lookup, envDisableExperimentalBetas)
 	facts := wireFacts{
-		model: model, experimental: experimental, firstParty: firstParty,
+		model: model, experimental: experimental, firstParty: firstParty, anthropicHost: anthropicHost(baseURL),
 		interleaved:       interleavedThinking(model) && !providers.EnvTruthy(lookup, envDisableInterleaved),
 		contextManagement: !strings.HasPrefix(strings.ToLower(model), "claude-3-"),
 		midConversation:   providers.AcceptsMidConversationSystem(model, lookup),
