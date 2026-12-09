@@ -71,6 +71,9 @@ type Module struct {
 	// requests is what was written about each session's model requests
 	// (requests.go), under mu.
 	requests map[string]*requestState
+	// eventMark is how far each session's events were read for fact
+	// rows (transcript.go syncLocked), under mu.
+	eventMark map[string]int64
 
 	// now is the clock (tests replace it).
 	now func() time.Time
@@ -99,6 +102,7 @@ func (m *Module) Init(s *application.Services) error {
 	m.now = time.Now
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	m.requests = map[string]*requestState{}
+	m.eventMark = map[string]int64{}
 	if !m.layout.Valid() {
 		return nil
 	}

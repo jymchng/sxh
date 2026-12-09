@@ -337,6 +337,7 @@ func (m *Module) sessionDeleted(ctx context.Context, sess *session.Session) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.requests, sess.ID)
+	delete(m.eventMark, sess.ID)
 	m.removeSessionFiles(sess.ID, sess.WorkspacePath, "")
 }
 

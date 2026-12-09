@@ -526,6 +526,7 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string, ended *endedT
 		// The request records went with the file: the next request is
 		// recorded in full.
 		delete(m.requests, sessionID)
+		delete(m.eventMark, sessionID)
 	}
 	rc := rowContext{sessionID: sess.ID, cwd: sess.WorkspacePath, model: sess.Config[application.ConfigModel], branch: gitBranch(sess.WorkspacePath)}
 	names := map[string]string{} // call ID -> tool name, of the calls written in this pass
@@ -565,9 +566,15 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string, ended *endedT
 		// Claude Code opens a session's file with its mode rows.
 		w.modeFacts(mode)
 	}
+	// The events not looked at yet. Most have no row, so how far the
+	// events were read is kept in memory (eventMark) and the state names
+	// the last event that had one: a session's events are not read
+	// again on every pass.
 	var events []factEvent
+	var latest int64
 	if !sub {
-		events = m.factEvents(ctx, sessionID, st.facts.EventSeq)
+		latest = m.latestEvent(ctx, sessionID)
+		events = m.factEvents(ctx, sessionID, max(st.facts.EventSeq, m.eventMark[sessionID]), latest)
 	}
 	wrote := false
 	var prev *string // the item before the one being written
@@ -622,6 +629,7 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string, ended *endedT
 		w.sessionFacts(mode, idle || (fresh && wrote))
 	}
 	if buf.Len() == 0 && st.known {
+		m.readEvents(sessionID, latest)
 		return nil
 	}
 	if buf.Len() > 0 {
@@ -632,7 +640,18 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string, ended *endedT
 	if sub {
 		m.writeSubagentMeta(ctx, sess, st.path)
 	}
-	return m.saveState(ctx, sessionID, st)
+	if err := m.saveState(ctx, sessionID, st); err != nil {
+		return err
+	}
+	m.readEvents(sessionID, latest)
+	return nil
+}
+
+// readEvents records that the session's events were read up to seq.
+func (m *Module) readEvents(sessionID string, seq int64) {
+	if seq > m.eventMark[sessionID] {
+		m.eventMark[sessionID] = seq
+	}
 }
 
 // parentOf is the uuid a row made from the item at seq hangs under: the

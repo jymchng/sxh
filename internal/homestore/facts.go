@@ -104,11 +104,22 @@ type factEvent struct {
 	payload json.RawMessage
 }
 
-// factEvents loads the session's events after seq that have a row.
-func (m *Module) factEvents(ctx context.Context, sessionID string, seq int64) []factEvent {
+// latestEvent is the sequence of the session's last stored event.
+func (m *Module) latestEvent(ctx context.Context, sessionID string) int64 {
+	var seq int64
+	_ = m.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(sequence), 0) FROM events WHERE session_id=?`, sessionID).Scan(&seq)
+	return seq
+}
+
+// factEvents loads the session's events after seq, up to through, that
+// have a row.
+func (m *Module) factEvents(ctx context.Context, sessionID string, seq, through int64) []factEvent {
+	if through <= seq {
+		return nil
+	}
 	rows, err := m.db.QueryContext(ctx, `SELECT sequence, type, occurred_at, payload FROM events
-		WHERE session_id=? AND sequence>? AND type IN (?,?,?,?,?) ORDER BY sequence`,
-		sessionID, seq, event.TurnQueued, event.TurnStarted, event.TurnQueuedDelivered, event.TurnCancelled, event.InstructionsLoaded)
+		WHERE session_id=? AND sequence>? AND sequence<=? AND type IN (?,?,?,?,?) ORDER BY sequence`,
+		sessionID, seq, through, event.TurnQueued, event.TurnStarted, event.TurnQueuedDelivered, event.TurnCancelled, event.InstructionsLoaded)
 	if err != nil {
 		return nil
 	}
