@@ -81,6 +81,11 @@ type Skill struct {
 	// Prompt: its prompt is generated per session (extensions module).
 	MenuDescription string
 	Aliases         []string
+	// MCPServer and MCPURI name the MCP server that serves the skill and
+	// the address of its SKILL.md (ScopeMCP). Body is empty until the
+	// skill is loaded from the server.
+	MCPServer string
+	MCPURI    string
 }
 
 // Bundled reports a skill that ships with sxh.

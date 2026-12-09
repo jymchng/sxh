@@ -31,7 +31,51 @@ const (
 const (
 	MetaErrorCode      = "error_code"
 	MetaErrorRetryable = "error_retryable"
+	// Claude Code's API error message of a turn a provider failure
+	// ended (providers.DescribeAPIError): the text the user reads
+	// (turn.failed error_message), Claude Code's error class and
+	// apiError, the HTTP status, the request id and the raw error kept
+	// as errorDetails.
+	MetaErrorMessage   = "error_message"
+	MetaErrorClass     = "error_class"
+	MetaErrorAPI       = "error_api"
+	MetaErrorStatus    = "error_status"
+	MetaErrorRequestID = "error_request_id"
+	MetaErrorDetails   = "error_details"
 )
+
+// setTurnAPIError records Claude Code's API error message of a failed
+// turn.
+func setTurnAPIError(tr *turn.Turn, m *providers.APIErrorMessage) {
+	if m == nil || m.Text == "" {
+		return
+	}
+	if tr.Metadata == nil {
+		tr.Metadata = map[string]string{}
+	}
+	set := func(k, v string) {
+		if v != "" {
+			tr.Metadata[k] = v
+		}
+	}
+	set(MetaErrorMessage, m.Text)
+	set(MetaErrorClass, m.Error)
+	set(MetaErrorAPI, m.APIError)
+	set(MetaErrorRequestID, m.RequestID)
+	set(MetaErrorDetails, m.Details)
+	if m.Status != 0 {
+		tr.Metadata[MetaErrorStatus] = strconv.Itoa(m.Status)
+	}
+}
+
+// TurnErrorMessage is Claude Code's API error message of a failed turn
+// ("" when a provider failure did not end it).
+func TurnErrorMessage(tr *turn.Turn) string {
+	if tr == nil || tr.Status != turn.Failed {
+		return ""
+	}
+	return tr.Metadata[MetaErrorMessage]
+}
 
 // ClassifyTurnError maps the error that ended a turn onto an error code
 // and whether submitting the same prompt again may succeed (the loop has

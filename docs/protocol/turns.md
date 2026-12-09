@@ -14,6 +14,7 @@ Capability strings (`runtime.capabilities.features`):
 | `edit_hunks` | ephemeral `tool.preview`; `edit` in `Edit` results (§2, "Edit hunks") |
 | `usage_estimates` | ephemeral `usage.estimated` while a response streams |
 | `provider_retry_events` | ephemeral `provider.retrying` before each retry of a model call |
+| `turn_error_messages` | a turn a provider failure ended carries Claude Code's text of it: `error_message` in `turn.failed` and `Turn`, `error_*` metadata (§5.1) |
 | `queue_mid_turn` | queued user prompts are delivered to the running turn at its next tool-round boundary (`turn.queued_delivered`); `turn.submit {delivery}` |
 | `notice_mid_turn` | queued task notifications (process exit, monitor event/end, subagent completion) are taken at the next tool round too, unwrapped, with `source` on the item; queued ones start together as one turn (BG-29) |
 | `turn_send_now` | `turn.send_now`: the queued prompts go to the running turn at once (running shells and subagents move to the background, else the turn is interrupted); ephemeral `turn.send_now` |
@@ -443,7 +444,7 @@ the same connection.
 A turn that ends `FAILED` carries a classification (feature
 `turn_error_codes`, HUB-07):
 
-- `turn.failed {turn_id, session_id, status, error, error_code, retryable}`;
+- `turn.failed {turn_id, session_id, status, error, error_code, retryable, error_message?}` (§5.1);
 - `Turn` (`turn.get`, `turn.list`, snapshots): `error_code` and
   `retryable` (also kept in `metadata` as `error_code` /
   `error_retryable`);
@@ -470,6 +471,44 @@ turn fails. Codes:
 
 Turns that failed before the daemon recorded codes have neither field.
 `CANCELLED` and `INTERRUPTED` turns carry no code.
+
+### 5.1 Claude Code's text of a provider failure
+
+A turn that a provider failure ended also carries the text Claude Code
+shows for it (feature `turn_error_messages`): its API error message, as
+Claude Code 2.1.339 words it for every provider
+(`providers.DescribeAPIError`).
+
+- `turn.failed {…, error_message}`;
+- `Turn` (`turn.get`, `turn.list`, snapshots): `error_message`;
+- `metadata` of the turn: `error_message`, `error_class` (Claude Code's
+  `error`: `rate_limit`, `server_error`, `invalid_request`,
+  `authentication_failed`, `billing_error`, `model_not_found`,
+  `unknown`), `error_api` (Claude Code's `apiError`:
+  `prompt_too_long`, `request_too_large`, `request_timeout`,
+  `no_response`, `network_edge_blocked`, `connection_failed`, …),
+  `error_status` (the HTTP status), `error_request_id` (the server's
+  request id) and `error_details` (the raw error, where Claude Code
+  keeps it as `errorDetails`: a prompt too long, a request too large).
+
+`error` keeps the raw error (with the request id); a client shows
+`error_message` when it is there, as Claude Code does, and never prints
+the request id. Examples:
+
+| Failure | `error_message` |
+|---|---|
+| credit balance too low (400) | `Credit balance is too low` (Claude Code's TUI draws `Credit balance too low · Add funds: https://platform.claude.com/settings/billing`) |
+| prompt too long | `Prompt is too long` (drawn `Context limit reached · /compact or /clear to continue`) |
+| `x-api-key` refused (401) | `Invalid API key · Fix external API key` |
+| other 401/403 | `Fix external API key · API Error: 401 <message>` |
+| 429 | `API Error: Request rejected (429) · <message>` |
+| 529 three times in a row (Opus, Fable, Mythos without a fallback) | `API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check https://status.claude.com.` |
+| 5xx | `API Error: 500 <message>. This is a server-side issue, usually temporary — try again in a moment. If it persists, check https://status.claude.com.` (a gateway: `check your inference gateway (<host>)`) |
+| 413 | `Request too large (max 32MB). Accumulated images and attachments …` |
+| 404 | `There's an issue with the selected model (<model>). It may not exist or you may not have access to it. Run /model to pick a different model.` |
+| other HTTP refusal | `API Error: <status> <message>` (`API Error: 400 Output blocked by content filtering policy`, `API Error: 422 Request rejected as unprocessable …`) |
+| timeout | `Request timed out` (with Claude Code's advice on `API_TIMEOUT_MS` or `CLAUDE_STREAM_IDLE_TIMEOUT_MS` when one of those timeouts fired) |
+| no connection | `API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)`, `API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)`, … |
 
 ## 6. Turns across daemon restarts
 

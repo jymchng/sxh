@@ -41,6 +41,12 @@ type Settings struct {
 	// (CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION).
 	DisableResponseCompression bool
 
+	// ProxyAuthHelper is the command that prints the Proxy-Authorization
+	// value of the proxy ("" = none), ProxyAuthTTL how long a value is
+	// kept (proxyauth.go).
+	ProxyAuthHelper string
+	ProxyAuthTTL    time.Duration
+
 	// Warnings are problems that did not stop the configuration (an
 	// unreadable CA file, a repaired proxy URL). The daemon logs them.
 	Warnings []string
@@ -56,6 +62,11 @@ type Config struct {
 	ClientCert             string
 	ClientKey              string
 	ClientKeyPassphraseEnv string
+	// ProxyAuthHelper is the top-level "proxyAuthHelper" of the daemon's
+	// settings (user, flag, managed): a shell command that prints the
+	// Proxy-Authorization value. It runs only when
+	// CLAUDE_CODE_ENABLE_PROXY_AUTH_HELPER is true.
+	ProxyAuthHelper string
 }
 
 // Lookup reads one environment variable (os.LookupEnv in production).
@@ -102,6 +113,16 @@ func FromEnv(lookup Lookup, cfg Config) (Settings, error) {
 			s.Warnings = append(s.Warnings, fmt.Sprintf("%s has no scheme; using %s (write the proxy as a full URL)", src, Redact(u)))
 		}
 		s.Proxy, s.ProxySource = u, src
+		if v, _ := get(EnvEnableProxyAuthHelper); truthy(v) && strings.TrimSpace(cfg.ProxyAuthHelper) != "" {
+			if repaired {
+				s.Warnings = append(s.Warnings, "proxyAuthHelper was not run: HTTPS_PROXY (or https_proxy) was set as host:port, with no http:// or https://, when sxh started, so its credential would go to the proxy unencrypted. Requests may fail with 407. Set the variable to a full URL and restart sxh: https://host:port if the proxy takes TLS on that port; http://host:port sends the proxy credential unencrypted.")
+			} else {
+				s.ProxyAuthHelper, s.ProxyAuthTTL = strings.TrimSpace(cfg.ProxyAuthHelper), DefaultProxyAuthTTL
+				if d, ok := Millis(lookup, EnvProxyAuthHelperTTL); ok && d > 0 {
+					s.ProxyAuthTTL = d
+				}
+			}
+		}
 	}
 	s.NoProxy = mergeNoProxy(lookup, cfg.NoProxy)
 

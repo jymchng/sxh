@@ -66,6 +66,11 @@ func (m *Module) onSkillLoaded(ctx context.Context, env events.Envelope) {
 			sk = &snap.skills[i]
 		}
 	}
+	if sk != nil {
+		if plugin := pluginOf(sk.Source); plugin != "" {
+			m.notePluginUsed(ctx, env.SessionID, plugin)
+		}
+	}
 	if sk == nil || len(sk.Hooks) == 0 {
 		return
 	}

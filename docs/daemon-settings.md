@@ -14,6 +14,37 @@ The daemon reads these keys from three places only:
 | flag | `sxh-daemon --settings <file-or-json>`, `sxh daemon start --settings`, `sxh --daemon-settings`, or `$SXH_DAEMON_SETTINGS` |
 | managed | `/etc/sxh/managed-settings.json` and `/etc/sxh/managed-settings.d/*.json` |
 
+**Moving the managed folder.** `CLAUDE_CODE_MANAGED_SETTINGS_PATH` (or
+`SXH_MANAGED_SETTINGS_PATH`) names a folder that replaces the machine's
+policy folder: its `managed-settings.json`, `managed-settings.d/*.json`,
+`managed-mcp.json`, `.claude/skills` and `.claude/agents` are read instead
+of `/etc/sxh`'s, and Claude Code's `/etc/claude-code` file is not read. A
+value that names a `.json` file is that managed file. A relative path is
+ignored. Trust model: managed settings win over every other scope, so the
+variable is read only from the process environment of `sxh-daemon` (and
+of the `sxh` command, for what it reads itself), which only the user who
+starts it controls. A settings file's `env` never sets it, a client's
+launch environment refuses it, and no session setting consults it.
+Whoever sets the daemon's environment can already change what the daemon
+runs, so the variable adds no power; it keeps project files, the model and
+other clients from moving the policy. A daemon already running keeps the
+folder it started with: `sxh daemon restart` after changing it. Built
+from a best guess ([differences-from-cc.md](differences-from-cc.md#built-from-a-best-guess)).
+
+**Policy helpers.** `policyHelper` and `policyHelpers` in the managed
+settings name a program that computes the managed settings. sxh-daemon
+runs it when it starts and every `refreshIntervalMs`; it must print one
+JSON object, `{"managedSettings": {...}}`, within `timeoutMs` (default
+30 s). Its `managedSettings` replace the managed files (or, with
+`"outputBehavior": "merge"`, merge over them) for the daemon's keys and
+for every session. A helper that fails falls back to the entry's
+`defaultSettings` or the map's `default`; with neither, `"onFailure":
+"refuse"` (the default) stops the daemon from starting, naming the
+failure, and `"continue"` starts it on the managed files with a warning
+in `/status`. A refresh that fails keeps the last good output. The
+exchange is a best guess
+([differences-from-cc.md](differences-from-cc.md#built-from-a-best-guess)).
+
 Precedence: **defaults < user < flag < managed < `SXH_*` environment <
 command-line flags**. A project's `.sxh/settings.json` cannot set them:
 one daemon serves every project, and a checked-in file must not move the
@@ -434,8 +465,11 @@ Also read from the environment:
   `SXH_ANTHROPIC_CUSTOM_HEADERS`) fill the unset `baseUrl`,
   `apiKeyEnv` and `customHeadersEnv` of every `anthropic` provider
   (configured values win).
-- `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT` (milliseconds) and
-  `MCP_OAUTH_CALLBACK_PORT`: see [mcp](#mcp).
+- `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT`, `MCP_CONNECT_TIMEOUT_MS`
+  (milliseconds), `MCP_CONNECTION_NONBLOCKING`,
+  `MCP_SERVER_CONNECTION_BATCH_SIZE`,
+  `MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE`, `MCP_PROTOCOL_NEGOTIATION`
+  and `MCP_OAUTH_CALLBACK_PORT`: see [mcp](#mcp).
 - `MAX_MCP_OUTPUT_TOKENS` (default 25000, 4 characters a token): the
   size limit of one MCP tool result, as Claude Code. A larger text
   result is saved in the session's tool-results directory and the model
@@ -572,7 +606,8 @@ the source uses a Claude Code name that has no entry.
 | `SXH_OVERLOADED_RETRY_MAX_DELAY_MS` | `CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS` | reads | backoff cap of overloaded retries, milliseconds |
 | `SXH_STREAM_IDLE_TIMEOUT_MS` | `CLAUDE_STREAM_IDLE_TIMEOUT_MS` | reads | stream idle timeout in milliseconds (raised to 5 min, no upper limit); SXH_STREAM_IDLE_TIMEOUT (a duration, taken as is) wins over both |
 | `SXH_DISABLE_RESPONSE_COMPRESSION` | `CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION` | reads | ask servers for uncompressed responses |
-| `SXH_DISABLE_NONESSENTIAL_TRAFFIC` | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | reads | accepted; sxh sends no non-essential traffic |
+| `SXH_DISABLE_NONESSENTIAL_TRAFFIC` | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | reads | accepted; sxh sends no non-essential traffic; plugin installs leave the plugin's dependencies out, as Claude Code does |
+| `SXH_PLUGIN_CACHE_DIR` | `CLAUDE_CODE_PLUGIN_CACHE_DIR` | reads | the user's plugins folder (installed_plugins.json, known_marketplaces.json, cache/, marketplaces/, data/) instead of &lt;user dir&gt;/plugins |
 | `SXH_HTTPS_PROXY` | `CLAUDE_CODE_HTTPS_PROXY` | reads | last-resort HTTPS proxy of the proxy variables derived for shell commands (npm, Yarn, JVM, ...) |
 | `SXH_HTTP_PROXY` | `CLAUDE_CODE_HTTP_PROXY` | reads | last-resort HTTP proxy of the proxy variables derived for shell commands |
 | `SXH_CERT_STORE` | `CLAUDE_CODE_CERT_STORE` | reads | trust sources ("bundled", "system"); both mean the system store |
@@ -666,6 +701,22 @@ the source uses a Claude Code name that has no entry.
 | `SXH_MCP_SERVER_NAME` | `CLAUDE_CODE_MCP_SERVER_NAME` | sets | name of the MCP server a headersHelper command runs for |
 | `SXH_MCP_SERVER_URL` | `CLAUDE_CODE_MCP_SERVER_URL` | sets | URL of the MCP server a headersHelper command runs for |
 | `SXH_TMUX_TRUECOLOR` | `CLAUDE_CODE_TMUX_TRUECOLOR` | reads | keep 24-bit colour in sxh mcp output inside tmux or screen |
+| `SXH_EXTRA_METADATA` | `CLAUDE_CODE_EXTRA_METADATA` | reads | a JSON object that becomes the "metadata" of every request of an anthropic provider (anything else is ignored with a warning; best guess) |
+| `SXH_STREAM_FIRST_BYTE_TIMEOUT_MS` | `CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS` | reads | milliseconds a model request waits for its response headers when shorter than API_TIMEOUT_MS; the attempt then fails as a timeout and is retried (best guess) |
+| `SXH_SLOW_FIRST_BYTE_MS` | `CLAUDE_SLOW_FIRST_BYTE_MS` | reads | milliseconds without response headers after which the daemon logs that the model response is slow (best guess) |
+| `SXH_ENABLE_STREAM_WATCHDOG` | `CLAUDE_ENABLE_STREAM_WATCHDOG` | reads | 1 or true: a streamed model response must deliver an event other than a ping within the stream idle timeout (best guess; off by default) |
+| `SXH_ENABLE_BYTE_WATCHDOG` | `CLAUDE_ENABLE_BYTE_WATCHDOG` | reads | 0 or false turns the byte idle timeout of model responses off (best guess; on by default) |
+| `SXH_AUTO_MODE_MODEL` | `CLAUDE_CODE_AUTO_MODE_MODEL` | reads | model of the auto mode classifier (an alias, a model id or provider/model), over auto_mode.model |
+| `SXH_HOOK_HEARTBEAT_INTERVAL_MS` | `CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS` | reads | milliseconds between hook.progress heartbeats (heartbeat, elapsed_ms) while an event's hooks run; unset: none (best guess) |
+| `SXH_ENABLE_PROXY_AUTH_HELPER` | `CLAUDE_CODE_ENABLE_PROXY_AUTH_HELPER` | reads | run the proxyAuthHelper of the user, flag or managed settings: its output is the Proxy-Authorization of requests through the proxy (best guess) |
+| `SXH_PROXY_AUTH_HELPER_TTL_MS` | `CLAUDE_CODE_PROXY_AUTH_HELPER_TTL_MS` | reads | how long a value printed by proxyAuthHelper is kept, milliseconds (default 300000) |
+| `SXH_ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES` | `ANTHROPIC_DEFAULT_OPUS_MODEL_SUPPORTED_CAPABILITIES` | reads | comma-separated capabilities (effort, xhigh_effort, max_effort, thinking, adaptive_thinking, interleaved_thinking) of the model ANTHROPIC_DEFAULT_OPUS_MODEL pins on an anthropic provider, in place of sxh's guess (best guess) |
+| `SXH_ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES` | `ANTHROPIC_DEFAULT_SONNET_MODEL_SUPPORTED_CAPABILITIES` | reads | comma-separated capabilities (effort, xhigh_effort, max_effort, thinking, adaptive_thinking, interleaved_thinking) of the model ANTHROPIC_DEFAULT_SONNET_MODEL pins on an anthropic provider, in place of sxh's guess (best guess) |
+| `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES` | `ANTHROPIC_DEFAULT_HAIKU_MODEL_SUPPORTED_CAPABILITIES` | reads | comma-separated capabilities (effort, xhigh_effort, max_effort, thinking, adaptive_thinking, interleaved_thinking) of the model ANTHROPIC_DEFAULT_HAIKU_MODEL pins on an anthropic provider, in place of sxh's guess (best guess) |
+| `SXH_ANTHROPIC_DEFAULT_FABLE_MODEL_SUPPORTED_CAPABILITIES` | `ANTHROPIC_DEFAULT_FABLE_MODEL_SUPPORTED_CAPABILITIES` | reads | comma-separated capabilities (effort, xhigh_effort, max_effort, thinking, adaptive_thinking, interleaved_thinking) of the model ANTHROPIC_DEFAULT_FABLE_MODEL pins on an anthropic provider, in place of sxh's guess (best guess) |
+| `SXH_ANTHROPIC_CUSTOM_MODEL_OPTION` | `ANTHROPIC_CUSTOM_MODEL_OPTION` | reads | a model id; read only for ANTHROPIC_CUSTOM_MODEL_OPTION_SUPPORTED_CAPABILITIES (sxh's model picker lists the provider's models) |
+| `SXH_ANTHROPIC_CUSTOM_MODEL_OPTION_SUPPORTED_CAPABILITIES` | `ANTHROPIC_CUSTOM_MODEL_OPTION_SUPPORTED_CAPABILITIES` | reads | the same for the model ANTHROPIC_CUSTOM_MODEL_OPTION names |
+| `SXH_MANAGED_SETTINGS_PATH` | `CLAUDE_CODE_MANAGED_SETTINGS_PATH` | reads | folder of the managed settings (managed-settings.json, managed-settings.d, managed-mcp.json, .claude/skills, .claude/agents) in place of the machine's policy folder, or a managed .json file; read only from the environment of sxh-daemon and of the sxh command, never from settings files or a client's launch environment (best guess, docs/differences-from-cc.md) |
 | `SXH_AFK_TIMEOUT_MS` | `CLAUDE_AFK_TIMEOUT_MS` | reads | idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over the askUserQuestionTimeout setting |
 | `SXH_AFK_COUNTDOWN_MS` | `CLAUDE_AFK_COUNTDOWN_MS` | reads | how long before that the countdown line shows, milliseconds (default 20000, at most the timeout) |
 | `SXH_CONFIG_DIR` | `CLAUDE_CONFIG_DIR` | counterpart | not an alias: `SXH_CONFIG_DIR` is sxh's own directory (default `~/.sxh`, with `~/.sxh.json` beside it), laid out as Claude Code's `~/.claude`; `CLAUDE_CONFIG_DIR` stays Claude Code's directory, which sxh reads only for its settings.json env |
@@ -884,6 +935,11 @@ change.
 | `daemon.mcp.servers` | — | `{}` (map of server name to definition) |
 | `daemon.mcp.startupTimeout` | `SXH_MCP_STARTUP_TIMEOUT`, `MCP_TIMEOUT` (ms) | `30s` (connect, handshake and listing) |
 | `daemon.mcp.callTimeout` | `SXH_MCP_CALL_TIMEOUT`, `MCP_TOOL_TIMEOUT` (ms, at least 1 s) | `100000000ms`, about 27.8 hours, as Claude Code (one tool call, prompt or resource read; a server's `timeout` of at least 1000 ms wins; a silent call ends at the idle limit, `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`) |
+| — | `MCP_CONNECT_TIMEOUT_MS` (ms) | `5000`, as Claude Code (how long a turn waits for servers still connecting before it goes on; the model gets `WaitForMcpServers`) |
+| — | `MCP_CONNECTION_NONBLOCKING` | on, as Claude Code (`0`, `false`, `no` or `off`: a turn waits for every server up to the start-up timeout) |
+| — | `MCP_SERVER_CONNECTION_BATCH_SIZE` | `3` (stdio servers connecting at once) |
+| — | `MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE` | `20` (remote servers connecting at once) |
+| — | `MCP_PROTOCOL_NEGOTIATION` | `auto` (`legacy`: no `server/discover` probe, always `initialize`) |
 | `daemon.mcp.toolSearch` | `ENABLE_TOOL_SEARCH` (wins); `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` turns it off unless `force` | `true`, as Claude Code (`auto`, `auto:N`, `false`) |
 | `daemon.mcp.autoBackground` | — | `2m` (`off` disables) |
 | `daemon.mcp.backgroundTimeout` | — | `30m` |
