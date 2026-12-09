@@ -74,6 +74,18 @@
   and /plugin shows it as the Log line.
 
 ### Fixed
+- A failed turn shows Claude Code's text for the API error, for every
+  provider: credit balance, invalid key, prompt too long (the "Context
+  limit reached · /compact or /clear to continue" row), 413, 404 model,
+  429, 5xx with a status page or gateway hint, the "Repeated 529" cutoff
+  on Opus/Fable/Mythos, timeouts with their API_TIMEOUT_MS or
+  CLAUDE_STREAM_IDLE_TIMEOUT_MS advice, and connection and TLS errors,
+  drawn as Claude Code draws them (a red "∷" row, or a "⎿" row for the
+  special cases); Claude Code's "Please run /login" reads "Fix external
+  API key". The daemon sends the text as `error_message` in `turn.failed`
+  and on `Turn` (feature `turn_error_messages`). The transcript keeps the
+  raw error, the request id and the status in Claude Code's API error
+  row; the request id is never printed (owner report).
 - `sxh --worktree "#N"` fetches the pull request with the user's git
   configuration and credential helper, so private repositories work;
   only that fetch gets the user's environment (owner decision

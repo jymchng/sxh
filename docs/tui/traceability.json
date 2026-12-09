@@ -5646,5 +5646,11 @@
     "notes": "Other daemon git commands keep the clean environment.",
     "status": "done",
     "tests": "internal/workspace: TestPullRequestFetchUsesCredentialHelper, TestUserGitEnv"
+  },
+  "NET-29": {
+    "status": "done",
+    "impl": "internal/providers/apierror.go DescribeAPIError; internal/runtime/agent/loop.go repeated-529 cutoff; internal/application/turnerror.go (error_* metadata, turn.failed error_message); dto Turn.error_message; feature turn_error_messages; docs/protocol/turns.md §5.1; internal/tui/transcript/failure.go apiErrorRows; internal/homestore/facts.go apiErrorRow; cmd/sxh/headless.go",
+    "tests": "internal/providers: TestDescribeAPIError, TestDescribeAPIErrorOthers, TestDisabledOrganization, TestConnectionDroppedBehindProxy, TestRepeated529, TestFormatBytesAndWait; internal/tui/transcript: TestAPIErrorRows, TestAPIErrorMessageReduced; internal/homestore: TestAPIErrorMessageRow; internal/runtime/agent: TestLoopRepeated529; cmd/sxh: TestHeadlessTurnFailedAPIErrorText",
+    "notes": "The 413 text is 2.1.337's (2.1.339's ending could not be recovered); the 404 row shows the model id, not a display name; no ' · auto-compact is off' suffix (the TUI lacks that state)."
   }
 }
