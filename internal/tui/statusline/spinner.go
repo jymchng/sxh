@@ -39,6 +39,10 @@ type SpinnerRow struct {
 	Compacting bool
 }
 
+// TimerAfter is how long a turn runs before the row shows its elapsed
+// time with no tokens and no phrase (Claude Code 2.1.339: 16 s).
+const TimerAfter = 16 * time.Second
+
 // Render draws the row in at most w cells.
 func (r SpinnerRow) Render(w int) string {
 	th, g := r.Theme, r.Glyphs
@@ -105,6 +109,13 @@ func (r SpinnerRow) Render(w int) string {
 		if f.StalledFor >= anim.StallWords && !thinking {
 			parts = append(parts, "no response for "+anim.FormatElapsed(f.StalledFor.Truncate(time.Second)))
 		}
+		if !(r.TokensKnown && r.Tokens > 0) && phrase == "" && f.StalledFor < anim.StallWords && f.Elapsed <= TimerAfter {
+			// Nothing but the time: Claude Code 2.1.339 shows the
+			// parenthesis only once output came ("Swirling…", then
+			// "Swirling… (3s · ↓ 38 tokens)"), a phrase applies, or
+			// the turn has run for 16 s (its RDl).
+			return ""
+		}
 		head := "(" + strings.Join(parts, " "+g.Sep+" ")
 		if phrase == "" || !withPhrase {
 			return sub.Render(head + ")")
@@ -117,13 +128,19 @@ func (r SpinnerRow) Render(w int) string {
 		}
 		return sub.Render(head+" "+g.Sep+" ") + ps.Render(phrase) + sub.Render(")")
 	}
-	lead := b.String() + " "
-	row := lead + tail(true, true)
+	lead := b.String()
+	with := func(t string) string {
+		if t == "" {
+			return lead
+		}
+		return lead + " " + t
+	}
+	row := with(tail(true, true))
 	if term.Width(row) > w {
-		row = lead + tail(false, true)
+		row = with(tail(false, true))
 	}
 	if term.Width(row) > w {
-		row = lead + tail(false, false)
+		row = with(tail(false, false))
 	}
 	if term.Width(row) > w {
 		row = term.Truncate(row, w)

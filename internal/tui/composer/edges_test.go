@@ -179,11 +179,6 @@ func TestEdgesNeedFreeArrows(t *testing.T) {
 	if m.UpEdge(key("up"), "") || m.DownEdge(key("down"), "") {
 		t.Fatal("disabled composer")
 	}
-	m.SetDisabled("")
-	m.Do(ActionSearch)
-	if !m.Searching() || m.UpEdge(key("up"), "") || m.DownEdge(key("down"), "") {
-		t.Fatal("history search owns the arrows")
-	}
 }
 
 // V1 / V3: vim NORMAL `k` on the first logical line is Up (history);

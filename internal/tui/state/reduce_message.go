@@ -165,6 +165,8 @@ func reduceProgress(s *Session, e Event) Change {
 		Tool       string `json:"tool"`
 		CallID     string `json:"call_id"`
 		ApprovalID string `json:"approval_id"`
+		Attempt    int    `json:"attempt"`
+		Limit      int    `json:"limit"`
 	}
 	_ = e.Decode(&p)
 	turnID := p.TurnID
@@ -184,6 +186,7 @@ func reduceProgress(s *Session, e Event) Change {
 			st.ThinkingEnd = now
 		}
 		st.Phase, st.Tool = p.Phase, p.Tool
+		st.Attempt, st.Limit = p.Attempt, p.Limit
 		st.LastActivity = now
 		st.Rev = s.nextRev()
 		ch.Stream = true

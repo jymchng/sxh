@@ -1,4 +1,4 @@
-────────────────────────────────────────
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Help  General   Commands   Custom com…
 
   sxh understands your codebase, makes
@@ -6,7 +6,7 @@
   commands — right from your terminal.
   Shortcuts
   / for commands
-  pgup/pgdn to scroll
-  ctrl+r to search prompts
+  esc twice to clear input
+  shift+tab to cycle modes
 
   ←/→ to switch · Esc to close

@@ -181,6 +181,9 @@ type QuestionAnswer struct {
 	// input (Claude Code's afkTimeoutMs). Answers then holds what was
 	// selected so far and may be empty.
 	AFKTimeoutMs int64 `json:"afk_timeout_ms,omitempty"`
+	// Images are pasted images (feature question_images): blocks
+	// {"type":"image","media_type","data"} or {"type":"image","image_id"}.
+	Images []map[string]any `json:"images,omitempty"`
 }
 
 // OtherAnswer is a free-text answer to a question.

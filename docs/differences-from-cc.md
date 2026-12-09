@@ -338,9 +338,6 @@ mirror).
     with `--dangerously-skip-permissions` or
     `--allow-dangerously-skip-permissions`, or entered bypass mode once.
     Plan mode still denies writes there.
-  - **`/diff`** is a panel above the composer, which stays usable (typed
-    text goes to the composer, Esc returns to the panel). Claude Code
-    2.1.339 draws the diff beside the conversation.
 - **The command sandbox** applies the keys of Claude Code's sandbox
   settings ([protocol/sandbox.md](protocol/sandbox.md#configuration)).
   It differs in the following ways:
@@ -554,7 +551,11 @@ Defaults kept after the audit (each owner question answered "keep"):
   when it sends nothing to Anthropic.
 - **`/feedback`** says to attach the report to a GitHub issue.
 - **Keybindings**: the `$schema` and `$docs` URLs stay Claude Code's.
-- **`/diff`** keeps sxh's Tab and `a` keys, without footer hints.
+- **`/diff`**: the panel's "this session" mode shows the uncommitted
+  changes (sxh has no per-turn selector in the panel).
+- **AskUserQuestion**: an image cannot be attached to the "Type
+  something else" field (the `Attachments` key context exists and binds
+  nothing yet).
 - **Prompt texts that name things sxh lacks** stay as Claude Code wrote
   them:
   - `/powerup` lessons mention `/remote-control`, `/teleport` and

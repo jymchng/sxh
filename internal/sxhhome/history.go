@@ -44,6 +44,11 @@ type HistoryPrompt struct {
 	Project   string
 	SessionID string
 	Text      string
+	// Display and Pastes are set for a prompt with collapsed pastes: the
+	// text as typed (with its `[Pasted text #N +L lines]` placeholders)
+	// and the pasted texts by number.
+	Display string
+	Pastes  map[int]string
 }
 
 var pastePlaceholder = regexp.MustCompile(`\[Pasted text #(\d+) \+\d+ lines?\]`)
@@ -114,6 +119,7 @@ func DecodeHistory(pasteDir string, line []byte) (HistoryPrompt, bool) {
 		return HistoryPrompt{}, false
 	}
 	text := rec.Display
+	var pastes map[int]string
 	if len(rec.PastedContents) > 0 {
 		text = pastePlaceholder.ReplaceAllStringFunc(text, func(tok string) string {
 			m := pastePlaceholder.FindStringSubmatch(tok)
@@ -121,19 +127,31 @@ func DecodeHistory(pasteDir string, line []byte) (HistoryPrompt, bool) {
 			if !ok {
 				return tok
 			}
+			content := pc.Content
 			if pc.ContentHash != "" && pasteDir != "" && !strings.ContainsAny(pc.ContentHash, `/\.`) {
-				if b, err := os.ReadFile(filepath.Join(pasteDir, pc.ContentHash+".txt")); err == nil {
-					return string(b)
+				b, err := os.ReadFile(filepath.Join(pasteDir, pc.ContentHash+".txt"))
+				if err != nil {
+					return tok
 				}
+				content = string(b)
+			}
+			if content == "" {
 				return tok
 			}
-			if pc.Content != "" {
-				return pc.Content
+			if n, err := strconv.Atoi(m[1]); err == nil {
+				if pastes == nil {
+					pastes = map[int]string{}
+				}
+				pastes[n] = content
 			}
-			return tok
+			return content
 		})
 	}
-	return HistoryPrompt{Time: time.UnixMilli(rec.Timestamp).UTC(), Project: rec.Project, SessionID: rec.SessionID, Text: text}, true
+	p := HistoryPrompt{Time: time.UnixMilli(rec.Timestamp).UTC(), Project: rec.Project, SessionID: rec.SessionID, Text: text}
+	if len(pastes) > 0 {
+		p.Display, p.Pastes = rec.Display, pastes
+	}
+	return p, true
 }
 
 // WriteFileAtomic writes data to path through a temporary file in the

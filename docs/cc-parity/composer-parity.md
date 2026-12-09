@@ -120,9 +120,9 @@ async*readForProject(e,{withClearedDrafts:r=!1}={}){let s=Sr(),o=j(),l=[],d=0,�
 the current project root. So Up walks **only this project's prompts, this
 session's first (newest first), then the other sessions' (newest first)**.
 
-Ctrl+R: the inline search (`search prompts:` / `no matching prompt:`)
-reads `readEntries`, every entry of the file (all projects), newest first,
-deduplicated. The picker variant (`Search prompts · <scope>`) starts at
+Ctrl+R: the older inline search (`search prompts:` / `no matching prompt:`)
+read `readEntries`, every entry of the file (all projects), newest first,
+deduplicated. Claude Code 2.1.339 opens the picker instead (`Search prompts · <scope>`) starts at
 `everywhere` and Ctrl+S cycles `["session","project","everywhere"]`.
 
 sxh before: Up walked every prompt of the workspace newest first, so in a
@@ -130,9 +130,10 @@ second session the first Up showed the other session's last prompt (the
 owner's "all sessions share the same history"); Ctrl+R started at "this
 workspace". Now: Up puts this session's prompts first, then the
 workspace's other prompts, from a window of the 100 newest; other
-workspaces never show. Ctrl+R starts everywhere (`search prompts: q`,
-`no matching prompt: q`) and Ctrl+S cycles session → project →
-everywhere, shown as `search prompts (session): q` (COMP-05, COMP-06).
+workspaces never show (COMP-05). Ctrl+R was the inline search until
+2026-12-09; it is now Claude Code 2.1.339's picker, `Search prompts ·
+everywhere`, Ctrl+S cycling session → project → everywhere (COMP-06,
+[research/history-picker.md](research/history-picker.md)).
 The workspace is the TUI's `--workspace` (Claude Code's project root);
 after the hub switches to a session of another workspace that session's
 own prompts still come first.

@@ -66,11 +66,13 @@ type footLinksState struct {
 	prAt    time.Time
 	prBusy  bool
 	prKnown bool
+	pr      prStatusMsg // the badge's pull request (prKnown)
 }
 
 type prStatusMsg struct {
 	number         int
 	url, state, rv string
+	draft          bool
 	ok             bool
 }
 
@@ -397,7 +399,7 @@ func (m *Model) checkPR(force bool) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), prCheckTimeout)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, gh, "pr", "view", "--json", "number,url,state,reviewDecision")
+		cmd := exec.CommandContext(ctx, gh, "pr", "view", "--json", "number,url,state,reviewDecision,isDraft")
 		cmd.Dir = ws
 		cmd.Env = append(os.Environ(), "GH_PROMPT_DISABLED=1", "GIT_TERMINAL_PROMPT=0")
 		out, err := cmd.Output()
@@ -409,11 +411,12 @@ func (m *Model) checkPR(force bool) tea.Cmd {
 			URL            string `json:"url"`
 			State          string `json:"state"`
 			ReviewDecision string `json:"reviewDecision"`
+			IsDraft        bool   `json:"isDraft"`
 		}
 		if json.Unmarshal(out, &pr) != nil || pr.Number <= 0 || pr.URL == "" {
 			return prStatusMsg{}
 		}
-		return prStatusMsg{number: pr.Number, url: pr.URL, state: pr.State, rv: pr.ReviewDecision, ok: true}
+		return prStatusMsg{number: pr.Number, url: pr.URL, state: pr.State, rv: pr.ReviewDecision, draft: pr.IsDraft, ok: true}
 	}
 }
 
@@ -436,7 +439,7 @@ func prLink(prURL, tmpl string) string {
 
 func (m *Model) setPRBadge(r prStatusMsg) {
 	st := footLinks(m)
-	st.prBusy, st.prKnown = false, r.ok
+	st.prBusy, st.prKnown, st.pr = false, r.ok, r
 	var rest []footLink
 	for _, l := range st.links {
 		if l.key != footLinkPRKey {

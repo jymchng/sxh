@@ -191,8 +191,11 @@ func New(l List) *Dialog {
 		Choose:   d.choose,
 		Parent:   d.parent,
 		Hint:     d.hint,
-		Watch:    kit.ExtRevKey,
-		Changed:  func() tea.Cmd { return func() tea.Msg { return Refresh{} } },
+		// Claude Code 2.1.339: `    PreToolUse  before tool execution`,
+		// then `  ❯ [Project] <command>   Bash · command`.
+		GroupIndent: 2, GroupGap: 2, DetailGap: 3,
+		Watch:   kit.ExtRevKey,
+		Changed: func() tea.Cmd { return func() tea.Msg { return Refresh{} } },
 	}
 	return d
 }
@@ -415,6 +418,11 @@ func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 		return nil
 	}
 	var out []kit.Row
+	// The source labels share a column (`[User]    `, `[Project] `).
+	labelW := 0
+	for _, h := range d.list.Hooks {
+		labelW = max(labelW, term.Width(h.source().inline)+2)
+	}
 	for _, e := range d.events() {
 		head := kit.Row{Text: kit.Clean(e)}
 		if in, ok := info(e); ok {
@@ -429,7 +437,7 @@ func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 			if h.Matcher != "" {
 				meta = kit.Clean(h.Matcher) + " · " + meta
 			}
-			out = append(out, kit.Row{Key: strconv.Itoa(i), Text: "[" + h.source().inline + "] " + kit.FirstLine(h.Command), Detail: meta})
+			out = append(out, kit.Row{Key: strconv.Itoa(i), Text: term.PadRight("["+h.source().inline+"]", labelW) + " " + kit.FirstLine(h.Command), Detail: meta})
 		}
 	}
 	out = append(out, kit.Row{Text: ""}, kit.Row{Key: eventsKey, Text: "All events"})
@@ -568,11 +576,35 @@ func (d *Dialog) hookDoc(env dialogs.Env, w int, h Hook) kit.Doc {
 	if s := strings.TrimSpace(h.StatusMessage); s != "" {
 		rows = append(rows, [2]string{"Status message", kit.Clean(s)})
 	}
-	head := kit.Columns(env, rows, w, 2)
+	head := fields(env, rows, w)
 	rule := "  " + env.Theme.Render(theme.Subtle, strings.Repeat(env.Glyphs.Dashed, max(w-4, 4)))
 	head = append(head, "", "  "+kit.Dim(env, h.contentLabel()), rule)
 	head = append(head, kit.Para(env, h.Command, w, 3, theme.Text)...)
 	head = append(head, rule, "")
 	head = append(head, kit.Para(env, h.footer(), w, 2, theme.Subtle)...)
 	return kit.Doc{Title: h.title(), Subtitle: sub, Head: head, Top: true}
+}
+
+// fields lays "Label:  value" rows out as Claude Code's hook view: bold
+// labels, the values in a column two cells after the longest label
+// (`Source:          Project settings (.claude/settings.json)` over
+// `Status message:  Guarding`).
+func fields(env dialogs.Env, rows [][2]string, w int) []string {
+	labelW := 0
+	for _, r := range rows {
+		labelW = max(labelW, term.Width(r[0])+1)
+	}
+	var out []string
+	for _, r := range rows {
+		label := env.Theme.Render(theme.TextStrong, r[0]+":") + strings.Repeat(" ", labelW-term.Width(r[0])-1+2)
+		pad := strings.Repeat(" ", 2+labelW+2)
+		for i, l := range term.Wrap(r[1], max(w-len(pad), 10)) {
+			if i == 0 {
+				out = append(out, "  "+label+l)
+			} else {
+				out = append(out, pad+l)
+			}
+		}
+	}
+	return out
 }

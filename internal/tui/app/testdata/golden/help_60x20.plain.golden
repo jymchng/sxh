@@ -1,4 +1,4 @@
-────────────────────────────────────────────────────────────
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Help  General   Commands   Custom commands
 
   sxh understands your codebase, makes edits with your
@@ -6,15 +6,15 @@
   terminal.
   Shortcuts
   / for commands
-  pgup/pgdn to scroll
-  ctrl+r to search prompts
-  ctrl+end to jump to bottom
-  esc esc to clear input
+  esc twice to clear input
+  shift+tab to cycle modes
   ctrl+o to see full transcript
-  \ then enter for newline
-  ctrl+s to stash prompt
+  backslash (\) then enter to add a line
   ctrl+shift+_ to undo
   ctrl+z to suspend
+  ctrl+s to stash prompt
   ctrl+g to edit in $EDITOR
+  /keybindings to customize
+
 
   ←/→ to switch · Esc to close

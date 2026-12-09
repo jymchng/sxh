@@ -144,7 +144,7 @@ func (m *Model) saveDraftsWith(withDraft bool) error {
 	rec := all[m.opts.SessionID]
 	if withDraft {
 		rec.Draft = nil
-		if d := m.capture(); !d.empty() && m.search == nil {
+		if d := m.capture(); !d.empty() {
 			rec.Draft = d
 		}
 	}

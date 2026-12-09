@@ -192,8 +192,8 @@ func TestApplyJSONClaudeCodeContextNames(t *testing.T) {
 	if a := resolve(t, k, HistorySearch, "alt+n"); a != HistoryNext {
 		t.Errorf("case-insensitive context: %q", a)
 	}
-	if a := resolve(t, k, Select, "alt+k"); a != SelectPrev {
-		t.Errorf("ModelPicker alias: %q", a)
+	if a := resolve(t, k, ModelPicker, "alt+k"); a != SelectPrev {
+		t.Errorf("ModelPicker context: %q", a)
 	}
 }
 

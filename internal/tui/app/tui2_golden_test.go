@@ -28,7 +28,6 @@ var tui2Scenarios = []struct {
 		for i, p := range []string{"run the unit tests", "fix the flaky test in calc_test.py", "write the README"} {
 			_ = h.Append(composer.HistoryEntry{TS: fixedNow.Add(time.Duration(i-10) * time.Minute), Workspace: "/home/dev/src/calc", SessionID: "ses-1", Text: p})
 		}
-		f.typeText("my draft")
 		f.key("ctrl+r")
 		f.typeText("test")
 	}},

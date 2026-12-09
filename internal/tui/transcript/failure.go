@@ -141,7 +141,7 @@ func failureRows(msg string, c RenderCtx) []sline {
 	var rows []sline
 	if f.Kind == FailureContextLimit {
 		// Claude Code: "Context limit reached · /compact or /clear to continue".
-		spans := []span{{text: head, sp: errSp}, tokSpan(th, theme.Subtle, " "+g.Sep+" "+f.hint(g.Sep))}
+		spans := []span{{text: head, sp: errSp}, tokSpan(th, theme.Subtle, " "+g.Sep+" "+f.hint(g.Sep)+autoCompactOff(c, g.Sep))}
 		rows = wrapSpans(spans, c.W-ResultIndent, c.W-ResultIndent)
 		if c.O.Detailed && f.Message != "" {
 			detail := strings.Split(strings.TrimRight(term.Sanitize(f.Message, term.ToolOutput), "\n"), "\n")
@@ -200,7 +200,7 @@ func apiErrorRows(text string, c RenderCtx) []sline {
 	switch {
 	case text == apiTextPromptTooLong:
 		// Claude Code's Ch: the whole row in the error colour.
-		return inResult("Context limit reached " + g.Sep + " /compact or /clear to continue")
+		return inResult("Context limit reached " + g.Sep + " /compact or /clear to continue" + autoCompactOff(c, g.Sep))
 	case strings.HasPrefix(text, apiTextPromptTooLong+" · "):
 		return inResult(text + " · /clear to start fresh")
 	case text == apiTextCreditBalance:
@@ -233,4 +233,13 @@ func apiErrorRows(text string, c RenderCtx) []sline {
 		}
 	}
 	return rows
+}
+
+// autoCompactOff is what Claude Code 2.1.339's context limit row adds
+// when the user turned auto-compact off (its Ch and ixa).
+func autoCompactOff(c RenderCtx, sep string) string {
+	if !c.O.AutoCompactOff {
+		return ""
+	}
+	return " " + sep + " auto-compact is off " + sep + " /config to turn it on"
 }

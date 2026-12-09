@@ -622,6 +622,11 @@ func (d *Dialog) HandleAction(env dialogs.Env, a keymap.Action, k string) (bool,
 		d.inst.showDisabled = !d.inst.showDisabled
 		return true, nil
 	}
+	if (k == "j" || k == "k") && d.Search != "" && d.Opened() == "" {
+		// j and k are letters of the search, not moves (Claude Code
+		// 2.1.339 types them in the /plugin search box).
+		return d.HandleKey(env, tea.KeyPressMsg{Code: rune(k[0]), Text: k})
+	}
 	tab := d.Tabs.Index
 	ok, cmd := d.Browser.HandleAction(env, a, k)
 	defer d.track(env)

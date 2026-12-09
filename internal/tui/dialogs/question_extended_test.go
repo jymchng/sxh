@@ -24,7 +24,7 @@ func extendedPane(t *testing.T) (*QuestionPane, Env) {
 func TestQuestionExtended(t *testing.T) {
 	q, e := extendedPane(t)
 	got := plain(q.View(e, 80, 40))
-	for _, want := range []string{"Before I build your deck", "What is the deck about?", "One line is enough.", "1. e.g. Q3 results", "2. Chat about this"} {
+	for _, want := range []string{"Before I build your deck", "What is the deck about?", "One line is enough.", "1. e.g. Q3 results"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in\n%s", want, got)
 		}
@@ -48,7 +48,7 @@ func TestQuestionExtended(t *testing.T) {
 	// The choice question is left unanswered: Tab to the review tab.
 	act(t, e, q, key("tab"))
 	got = plain(q.View(e, 80, 40))
-	if !strings.Contains(got, "(skipped)") {
+	if !strings.Contains(got, "Not answered") {
 		t.Fatalf("review:\n%s", got)
 	}
 	msg := act(t, e, q, key("enter"))

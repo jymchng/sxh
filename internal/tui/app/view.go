@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/hub"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/layout"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
@@ -23,6 +24,14 @@ func (m *Model) View() tea.View {
 	v := tea.View{AltScreen: true, ReportFocus: true}
 	if m.o.Term.Mouse {
 		v.MouseMode = tea.MouseModeCellMotion
+		if m.dlg.Get(hub.ID) != nil {
+			// Claude Code's agents view asks for every motion (?1003h).
+			v.MouseMode = tea.MouseModeAllMotion
+		} else if d, ok := m.dlg.Top().(interface{ MouseMotion() bool }); ok && d.MouseMotion() {
+			// So does a dialog that follows the mouse (the Ctrl+R
+			// picker's hover preview), while it is open.
+			v.MouseMode = tea.MouseModeAllMotion
+		}
 	}
 	// CLAUDE_CODE_DISABLE_TERMINAL_TITLE (SXH_DISABLE_TERMINAL_TITLE)
 	// leaves the terminal's title alone.
@@ -60,7 +69,8 @@ func (m *Model) trOptions() transcript.Options {
 		Header: m.o.Header, Clock: m.o.TimeFormat, Timestamps: m.prefs.Bool(prefs.Timestamps, false), MaxProseWidth: m.maxProseWidth(), PlainVerbs: m.o.PlainVerbs,
 		Hyperlinks: m.o.Term.Hyperlinks, NoSyntax: m.o.NoSyntax, Focus: m.ti.focusView && !m.verbose, Chat: m.briefMode(),
 		HideTurnDuration: display(m).hideTurnDuration, BackgroundHint: m.backgroundHint(),
-		Workspace: m.s.Cwd(),
+		AutoCompactOff: !m.prefs.Bool(prefs.AutoCompact, true),
+		Workspace:      m.s.Cwd(),
 	}
 }
 
@@ -84,6 +94,11 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 
 	pane := m.dlg.TopAt(dialogs.Pane)
 	env := m.env()
+	// The side diff panel takes its columns from everything above the
+	// composer's rule (or above a pane); cw is what the conversation
+	// keeps.
+	side := m.dockWidth(w)
+	cw := w - side
 	warning := statusline.WarningRow(m.statusCtx(), w)
 	if warning == "" {
 		warning = m.startupWarningRow(w) // LAUNCH-18
@@ -93,12 +108,16 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		// A modal pane replaces the composer, its rules and the footer.
 		ph := pane.Height(env, w)
 		maxH := h - 3 - 1 // keep 3 transcript rows and the blank above
+		k, keep := pane.(interface{ KeepRows() int })
+		if keep {
+			maxH = h - k.KeepRows() // the Ctrl+R picker keeps 3 rows, as Claude Code
+		}
 		if warning != "" {
 			maxH--
 		}
 		if ph > maxH {
 			ph = max(maxH, 1)
-			if pane.Height(env, w) > h/2 && h < 24 {
+			if !keep && pane.Height(env, w) > h/2 && h < 24 {
 				ph = h // full screen below ~24 rows
 				if warning != "" {
 					ph--
@@ -110,7 +129,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		if warning != "" {
 			bottom = append(bottom, warning)
 		}
-		live := m.liveArea(w, true)
+		live := m.liveArea(cw, true)
 		transH := h - len(bottom) - len(live)
 		if transH < 3 {
 			live = nil
@@ -118,10 +137,15 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		}
 		top := []string{}
 		if transH > 0 {
-			top = m.tr.View(m.s, w, transH, m.trOptions())
+			top = m.tr.View(m.s, cw, transH, m.trOptions())
 		}
-		m.ti.lay = screenLayout{transH: len(top), compTop: -1}
-		out := append(append(top, live...), bottom...)
+		m.ti.lay = screenLayout{transH: len(top), compTop: -1, paneTop: len(top) + len(live)}
+		upper := append(top, live...)
+		if side > 0 {
+			upper = m.joinDock(upper, cw, side)
+			m.ti.lay.dockX, m.ti.lay.dockW, m.ti.lay.dockH = cw, side, len(upper)
+		}
+		out := append(upper, bottom...)
 		// A pane with a text field (the question's "Type something.")
 		// places the terminal cursor on its caret.
 		var paneCur *[2]int
@@ -149,9 +173,6 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	} else if m.comp.MenuOpen() && !m.comp.SlashMenuOpen() {
 		below = m.comp.MenuView(w, max(h/2-1, 3))
 	}
-	if len(below) == 0 && m.comp.Searching() {
-		below = []string{m.comp.SearchLine(w)} // `search prompts: <query>`
-	}
 	footToast, noteToast := m.toastsByRow()
 	if len(below) == 0 {
 		if footToast != "" {
@@ -167,10 +188,10 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 			below = append(below, fn(m, w)...)
 		}
 	}
-	live := m.liveArea(w, false)
+	live := m.liveArea(cw, false)
 	// The notifications row (Claude Code 2.1.336): notices and the goal
 	// indicator, right-aligned, on the blank row right above the composer.
-	if notes := statusline.NoticeRows(m.statusCtx(), noteToast, w); len(notes) > 0 {
+	if notes := statusline.NoticeRows(m.statusCtx(), noteToast, cw); len(notes) > 0 {
 		if n := len(live); n > 0 && live[n-1] == "" {
 			live = live[:n-1]
 		}
@@ -181,7 +202,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	var panel []string
 	if d := m.dlg.TopAt(dialogs.Panel); d != nil {
 		room := max(h-(2+len(compLines)+len(below)+len(live))-3, 3)
-		panel = d.View(env, w, min(d.Height(env, w), room))
+		panel = d.View(env, cw, min(d.Height(env, cw), room))
 	}
 
 	// Shed rows until the transcript keeps 3 (design §2.1 allocation).
@@ -216,9 +237,13 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 
 	live = append(live, panel...)
 	transH := h - len(bottom) - len(live)
-	top := m.tr.View(m.s, w, max(transH, 0), m.trOptions())
+	top := m.tr.View(m.s, cw, max(transH, 0), m.trOptions())
 	m.ti.lay = screenLayout{transH: len(top), compTop: len(top) + len(live) + 1, compH: len(compLines), compMax: compMax, panelH: len(panel)}
 	upper := append(top, live...)
+	if side > 0 {
+		upper = m.joinDock(upper, cw, side)
+		m.ti.lay.dockX, m.ti.lay.dockW, m.ti.lay.dockH = cw, side, len(upper)
+	}
 	// The slash menu overlays the rows right above the composer, as
 	// Claude Code's fullscreen renderer draws it (composer/slashview.go).
 	if ov := m.comp.SlashMenuView(w); len(ov) > 0 && m.dlg.TopAt(dialogs.Below) == nil {
@@ -264,7 +289,11 @@ func (m *Model) composerRule(w int) string {
 		}
 	}
 	rule := layout.TitledRule(w, m.g.Rule, title)
-	if label := m.comp.RuleLabel(); label != "" && w-term.Width(title) >= term.Width(label)+12 {
+	label := m.comp.RuleLabel()
+	if sl := m.cfg.sl.cfg; sl.Enabled() && sl.HideVimModeIndicator {
+		label = "" // statusLine.hideVimModeIndicator: the script shows vim.mode
+	}
+	if label != "" && w-term.Width(title) >= term.Width(label)+12 {
 		// "── -- INSERT -- ─────── calc-mod ─"
 		lead := m.g.Rule + m.g.Rule + " " + label + " "
 		rule = lead + layout.TitledRule(w-term.Width(lead), m.g.Rule, title)

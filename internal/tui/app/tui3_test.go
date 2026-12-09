@@ -267,7 +267,7 @@ func TestQuestionInteractionFlow(t *testing.T) {
 	withCaps(f, tui3Features...)
 	f.link.CallFn = func(method string, params, result any) error { return nil }
 	questionRequested(f, "int-q", "ses-1")
-	if s := f.screen(); !strings.Contains(s, "☐ Filename") || !strings.Contains(s, "4. Chat about this") {
+	if s := f.screen(); !strings.Contains(s, "Ask · Filename") || !strings.Contains(s, "3. Type something else") {
 		t.Fatalf("question pane:\n%s", s)
 	}
 	f.key("2")
@@ -277,7 +277,7 @@ func TestQuestionInteractionFlow(t *testing.T) {
 		t.Fatalf("answer = %s", b)
 	}
 	f.emit(f.ev("interaction.answered", map[string]any{"interaction_id": "int-q", "kind": "question", "state": "ANSWERED", "answered_by": "laptop"}))
-	if s := f.screen(); strings.Contains(s, "☐ Filename") || !strings.Contains(s, "Question answered by laptop") {
+	if s := f.screen(); strings.Contains(s, "Ask · Filename") || !strings.Contains(s, "Question answered by laptop") {
 		t.Fatalf("after answer:\n%s", s)
 	}
 
@@ -286,7 +286,7 @@ func TestQuestionInteractionFlow(t *testing.T) {
 	}
 	questionRequested(f, "int-q2", "ses-1")
 	f.key("1")
-	if s := f.screen(); strings.Contains(s, "☐ Filename") || !strings.Contains(s, "Question was already answered") {
+	if s := f.screen(); strings.Contains(s, "Ask · Filename") || !strings.Contains(s, "Question was already answered") {
 		t.Fatalf("conflict:\n%s", s)
 	}
 }

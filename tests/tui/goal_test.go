@@ -53,7 +53,7 @@ func TestGoalIndicator(t *testing.T) {
 
 const goalRowsScript = "testdata/scripts/goal_rows.json"
 
-var goalAchievedRow = regexp.MustCompile(`✔ Goal achieved \(\d+s · 2 turns · [\d.]+k? tokens\) \(ctrl\+o to expand\)`)
+var goalAchievedRow = regexp.MustCompile(`✔ Goal achieved \(\d+s · 2 turns · [\d.]+k? tokens\)`)
 
 // BG-31: the /goal status rows read as Claude Code 2.1.337's. A goal
 // that is not met after its first turn shows `◯ Goal not yet met…
@@ -73,9 +73,14 @@ func TestGoalStatusRows(t *testing.T) {
 		term.WaitFlat("Goal achieved")
 		s := term.WaitFor(harness.Not("/goal active"))
 		term.Checkpoint("goal-rows")
-		notMet := s.Row("◯ Goal not yet met… continuing (ctrl+o to expand)")
+		notMet := s.Row("◯ Goal not yet met… continuing")
 		if notMet < 0 {
 			t.Fatalf("no not-met row:\n%s", s.Framed())
+		}
+		// Claude Code's fullscreen renderer (sxh's only one) shows no
+		// expand hint on the row.
+		if s.Contains("(ctrl+o to expand)") {
+			t.Errorf("expand hint on a goal row:\n%s", s.Framed())
 		}
 		if !goalAchievedRow.MatchString(s.String()) {
 			t.Errorf("achieved row differs:\n%s", s.Framed())

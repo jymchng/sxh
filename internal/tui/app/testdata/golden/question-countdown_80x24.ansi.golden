@@ -1,24 +1,24 @@
+[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxh-daemon v0.1.0[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246m~/src/calc[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m
 
 
 [38;5;252;48;5;235m❯ add a mod() function to calc.py next to div(), then run the tests             [m
 
-  [38;5;246mRead [m[1;38;5;246m1[m[38;5;246m file (ctrl+o to expand)[m
+  [38;5;246mRead [m[1;38;5;246m1[m[38;5;246m file[m
 
 [38;5;246m●[m [1mQuestion[m(Colour +1)
   [38;5;246m⎿[m  [38;5;246mWaiting…[m
 
 [38;5;244m────────────────────────────────────────────────────────────────────────────────[m
-[38;5;244m←[m [38;5;231;48;5;24m ☐ Colour [m ☐ Size  ✔ Submit  →
+  [1mAsk[m [1;7m Colour [m  Size   Submit
 
-Which colour do you prefer?
+  Which colour do you prefer?
+  [38;5;153m❯[m [38;5;246m1. [m[38;5;153mRed[m
+  [38;5;246m     Choose red.[m
+    [38;5;246m2. [mBlue
+  [38;5;246m     Choose blue.[m
+    [38;5;246m3. [m[38;5;246mType something else[m
 
-[38;5;153m❯[m [38;5;246m1. [m[38;5;153mRed[m
-[38;5;246m     Choose red.[m
-  [38;5;246m2. [mBlue
-[38;5;246m     Choose blue.[m
-  [38;5;246m3. [m[38;5;246mType something.[m
-[38;5;244m────────────────────────────────────────────────────────────────────────────────[m
-  [38;5;246m4. [mChat about this
-
-[38;5;246mEnter to select · Tab/Arrow keys to navigate · Esc to cancel[m
+  [38;5;246m↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to cancel[m
                                           [38;5;246mauto-continue in 12s · any key to stay[m

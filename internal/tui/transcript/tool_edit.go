@@ -175,7 +175,18 @@ func editBody(call, result *state.Item, c RenderCtx) []string {
 		head = "No changes"
 	}
 	out := fitLines(resultBlock(wrapSpans([]span{plainSpan(head)}, c.W-ResultIndent, c.W-ResultIndent), c), c.W)
-	return append(out, diffGroupRows(groups, c)...)
+	return append(out, diffGroupRows(groups, editLang(call, c), c)...)
+}
+
+// editLang is the syntax language of an edit's diff rows: the edited
+// file's name ("" with highlighting off), which chroma matches to a
+// lexer (REND-04).
+func editLang(call *state.Item, c RenderCtx) string {
+	if c.O.NoSyntax {
+		return ""
+	}
+	_, _, args := toolCall(call)
+	return argString(args, "path")
 }
 
 // editDenied renders a rejected edit (tui/44): "  ⎿  Rejected update to
@@ -186,12 +197,12 @@ func editDenied(call, result *state.Item, c RenderCtx) []string {
 	sub := c.O.Theme.Spec(theme.Subtle)
 	out := fitLines(resultBlock(wrapSpans([]span{{text: txt, sp: sub}}, c.W-ResultIndent, c.W-ResultIndent), c), c.W)
 	groups, _, _ := editDiff(editHunksFor(call, result, c))
-	return append(out, diffGroupRows(groups, c)...)
+	return append(out, diffGroupRows(groups, editLang(call, c), c)...)
 }
 
 // diffGroupRows renders the groups as numbered rows, the first
 // editPreviewRows of them when collapsed, with "..." between groups.
-func diffGroupRows(groups []diffGroup, c RenderCtx) []string {
+func diffGroupRows(groups []diffGroup, lang string, c RenderCtx) []string {
 	maxN, total := 1, 0
 	for _, g := range groups {
 		total += len(g.ops)
@@ -214,11 +225,31 @@ func diffGroupRows(groups []diffGroup, c RenderCtx) []string {
 			sep := sline{indentSpan(numberIndent), tokSpan(c.O.Theme, theme.Subtle, strings.Repeat(" ", max(digits-3, 0))+"...")}
 			out = append(out, fitLines([]sline{sep}, c.W)...)
 		}
+		// The group's added and context lines are highlighted as one
+		// hunk, off the render path (hl.go); plain until ready.
+		var code []string
+		for _, op := range g.ops {
+			if op.kind != '-' {
+				code = append(code, op.text)
+			}
+		}
+		var hi [][]span
+		if lang != "" && len(code) > 0 {
+			hi, _ = hunkSpans(code, lang, c.O.Theme)
+		}
+		ci := 0
 		for _, op := range g.ops {
 			if shown >= limit {
 				break
 			}
-			out = append(out, diffRows(op, g.lineNumber(op), digits, c)...)
+			var spans []span
+			if op.kind != '-' {
+				if ci < len(hi) {
+					spans = hi[ci]
+				}
+				ci++
+			}
+			out = append(out, diffRows(op, g.lineNumber(op), digits, spans, c)...)
 			shown++
 		}
 	}
@@ -238,15 +269,18 @@ func (g diffGroup) lineNumber(op diffOp) int {
 }
 
 // diffRows renders one diff line: "      16 +text" on the added or removed
-// band, changed words emphasised.
-func diffRows(op diffOp, n, digits int, c RenderCtx) []string {
+// band. As in Claude Code 2.1.339 the code of an added or context line
+// is syntax-highlighted by the file's language (code, its highlighted
+// spans; nil: plain) and an added line's changed words stand on the
+// brighter band; a removed line is plain text on its band.
+func diffRows(op diffOp, n, digits int, code []span, c RenderCtx) []string {
 	th := c.O.Theme
 	var band, mark, word theme.Spec
 	switch op.kind {
 	case '+':
 		band, mark, word = th.Spec(theme.DiffAddedBg), th.Spec(theme.DiffAddedMarker), th.Spec(theme.DiffAddedWord)
 	case '-':
-		band, mark, word = th.Spec(theme.DiffRemovedBg), th.Spec(theme.DiffRemovedMarker), th.Spec(theme.DiffRemovedWord)
+		band, mark = th.Spec(theme.DiffRemovedBg), th.Spec(theme.DiffRemovedMarker)
 	default:
 		mark = th.Spec(theme.DiffContext)
 	}
@@ -254,17 +288,71 @@ func diffRows(op diffOp, n, digits int, c RenderCtx) []string {
 		indentSpan(numberIndent),
 		{text: term.PadLeft(itoa(n), digits) + " " + string(op.kind), sp: mark},
 	}
-	var text []span
-	pos := 0
-	for _, r := range op.words {
-		if r[0] > pos {
-			text = append(text, plainSpan(op.text[pos:r[0]]))
+	text := []span{plainSpan(op.text)}
+	if op.kind != '-' {
+		if code != nil {
+			text = code
 		}
-		text = append(text, span{text: op.text[r[0]:r[1]], sp: word})
-		pos = r[1]
-	}
-	if pos < len(op.text) {
-		text = append(text, plainSpan(op.text[pos:]))
+		if op.kind == '+' {
+			text = overlaySpans(text, op.words, word)
+		}
 	}
 	return numberedRows(prefix, text, band, c)
+}
+
+// diffCodeSpans is one line of code highlighted for a diff row: lang is
+// the file's name ("" = plain).
+func diffCodeSpans(line, lang string, th *theme.Theme) []span {
+	if lang == "" {
+		return []span{plainSpan(line)}
+	}
+	return lineSpans(line, diffLexerName(lang), th)
+}
+
+// overlaySpans merges sp into the byte ranges of the spans' text (the
+// changed words of an added line keep their syntax colour).
+func overlaySpans(spans []span, ranges [][2]int, sp theme.Spec) []span {
+	if len(ranges) == 0 {
+		return spans
+	}
+	var out []span
+	pos := 0
+	for _, s := range spans {
+		start, end := pos, pos+len(s.text)
+		pos = end
+		cur := start
+		for _, r := range ranges {
+			lo, hi := max(r[0], start), min(r[1], end)
+			if lo >= hi {
+				continue
+			}
+			if lo > cur {
+				out = append(out, span{text: s.text[cur-start : lo-start], sp: s.sp, link: s.link})
+			}
+			out = append(out, span{text: s.text[lo-start : hi-start], sp: s.sp.Merge(sp), link: s.link})
+			cur = hi
+		}
+		if cur < end {
+			out = append(out, span{text: s.text[cur-start:], sp: s.sp, link: s.link})
+		}
+	}
+	return out
+}
+
+// Segment is a piece of a highlighted line.
+type Segment struct {
+	Text string
+	Spec theme.Spec
+}
+
+// HighlightLine is one line of code highlighted for a diff row outside
+// the transcript (the side diff panel): file is the file's name ("" =
+// plain).
+func HighlightLine(line, file string, th *theme.Theme) []Segment {
+	spans := diffCodeSpans(line, file, th)
+	out := make([]Segment, 0, len(spans))
+	for _, s := range spans {
+		out = append(out, Segment{Text: s.text, Spec: s.sp})
+	}
+	return out
 }

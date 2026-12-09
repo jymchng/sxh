@@ -254,11 +254,21 @@ func TestFooterRowD5DownWithDraft(t *testing.T) {
 	if fc := f.m.focus(); fc == nil || fc.Pill != hub.PillTasks {
 		t.Fatalf("down with a draft: focus = %+v", fc)
 	}
-	f.has("enter to view tasks")
+	// Claude Code 2.1.339 shows no key hint while the draft has text.
+	if strings.Contains(f.screen(), "enter to view tasks") {
+		t.Fatal("hint shown with a draft")
+	}
 	f.key("esc")
 	if f.m.focus() != nil || f.m.comp.Value() != "text" {
 		t.Fatalf("esc: focus %+v draft %q", f.m.focus(), f.m.comp.Value())
 	}
+	// Ctrl+N (history:next) on the last row, outside history, goes where
+	// Down goes, as in Claude Code 2.1.339.
+	f.key("ctrl+n")
+	if fc := f.m.focus(); fc == nil || fc.Pill != hub.PillTasks {
+		t.Fatalf("ctrl+n with a draft: focus = %+v", fc)
+	}
+	f.key("esc")
 
 	f.m.comp.SetValue("one\ntwo")
 	f.key("up")

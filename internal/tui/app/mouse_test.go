@@ -52,7 +52,7 @@ func TestClickExpandsAndCollapses(t *testing.T) {
 	f.m.o.Term.Mouse, f.m.o.Term.MouseClicks = true, true
 	longToolTurn(f)
 	// The shell command folds into a group (REND-24); a click expands it.
-	const group = "Ran 1 shell command (ctrl+o to expand)"
+	const group = "Ran 1 shell command"
 	y := rowOf(f, group)
 	if y < 0 {
 		t.Fatalf("collapsed group expected:\n%s", f.screen())

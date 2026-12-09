@@ -18,6 +18,7 @@ const (
 	queuedRowMark       = "Queued"
 	footerTasksFocused  = "enter to view tasks"
 	footerTasksUnfocus  = "↓ to manage"
+	tasksDialogHint     = "Esc to close"
 	backgroundDoneMark  = "Background-started-marker."
 	streamFirstChunk    = "First-chunk-visible."
 	streamCompleteMark  = "Stream-complete-marker."
@@ -127,7 +128,9 @@ func TestComposerHistoryWalkAndDraftRestore(t *testing.T) {
 }
 
 // Down on the last row focuses the footer pill of a background shell,
-// also with text in the composer; Esc returns to the composer.
+// also with text in the composer (Claude Code 2.1.339 then shows no key
+// hint: the focus is the reversed pill, and Enter opens the tasks);
+// Esc returns to the composer. Ctrl+N goes where Down goes.
 func TestComposerDownToFooterPill(t *testing.T) {
 	f := newFixture(t, harness.DaemonOptions{Rules: []harness.Rule{harness.Allow("Bash")}})
 	term := f.start(classic)
@@ -138,15 +141,16 @@ func TestComposerDownToFooterPill(t *testing.T) {
 
 	term.Type("keep-this-draft")
 	term.WaitFor("keep-this-draft")
-	term.Send(harness.KeyDown)
-	s := term.WaitFor(footerTasksFocused)
-	if !s.Contains("keep-this-draft") {
-		t.Fatalf("focusing the footer lost the draft:\n%s", s.Framed())
-	}
-	term.Checkpoint("footer-focused")
-	term.Send(harness.KeyEsc)
-	s = term.WaitGone(footerTasksFocused)
-	if !s.Contains("keep-this-draft") {
-		t.Fatalf("Esc from the footer lost the draft:\n%s", s.Framed())
+	term.WaitGone("shell · " + footerTasksUnfocus) // no hint with a draft
+	for _, k := range []harness.Key{harness.KeyDown, harness.Ctrl('n')} {
+		term.Send(k)
+		term.Send(harness.KeyEnter) // on the focused pill: the tasks dialog
+		term.WaitFor(tasksDialogHint)
+		term.Checkpoint("footer-focused")
+		term.Send(harness.KeyEsc)
+		s := term.WaitGone(tasksDialogHint)
+		if !s.Contains("keep-this-draft") {
+			t.Fatalf("Esc from the tasks lost the draft:\n%s", s.Framed())
+		}
 	}
 }

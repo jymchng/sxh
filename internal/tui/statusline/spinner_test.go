@@ -20,6 +20,10 @@ func row(start time.Time, at time.Duration) SpinnerRow {
 }
 
 func TestSpinnerRowFormat(t *testing.T) {
+	// Before output, a phrase or 16 s: the verb alone (Claude Code 2.1.339).
+	if got := ansi.Strip(row(now, 3*time.Second).Render(80)); !strings.HasSuffix(got, "Whittling…") {
+		t.Fatalf("early: %q", got)
+	}
 	r := row(now, 41*time.Second)
 	if got := ansi.Strip(r.Render(80)); !strings.HasSuffix(got, "Whittling… (41s)") {
 		t.Fatalf("no data: %q", got)
@@ -51,7 +55,7 @@ func TestSpinnerRowThinkingPhraseAndRamp(t *testing.T) {
 	}
 	r.EffortSuffix = ""
 	r.Anim.ThinkingFrom = now.Add(-30 * time.Second) // 55s
-	if got := ansi.Strip(r.Render(80)); !strings.HasSuffix(got, "thinking very hard (55s))") {
+	if got := ansi.Strip(r.Render(80)); !strings.HasSuffix(got, "deep in thought)") {
 		t.Fatalf("long thinking: %q", got)
 	}
 	// From 18.6 s the glyph and verb are the last ramp colour (220 bold).

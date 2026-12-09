@@ -343,6 +343,11 @@ func launch(o *options) int {
 		fmt.Fprintln(os.Stderr, "sxh: warning: preferences not read:", perr)
 	}
 	tc := configFrom(pv, os.Getenv)
+	// CLAUDE_AX_SCREEN_READER, when set, replaces the axScreenReader
+	// setting (A11Y-03): a falsy value turns the settings' mode off.
+	if on, set := term.ScreenReaderEnv(term.OSEnv); set {
+		tc.ScreenReader = on
+	}
 
 	stdoutTTY := isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd())
 	tcaps := term.Probe(term.OSEnv, stdoutTTY, o.linear || tc.ScreenReader)
@@ -422,7 +427,8 @@ func launch(o *options) int {
 	hubHolder := hubStart && !o.cont && !o.resume.set && !o.worktree.set && !o.forkSession && o.name == "" && len(o.args) == 0 &&
 		caps.Gate(daemonlink.GateOverview)
 	sel := selection{cont: o.cont || (hubStart && !o.worktree.set && !hubHolder), resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
-		fork: o.forkSession, worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate}
+		fork: o.forkSession, worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate,
+		created: &app.WorktreeInfo{}}
 	interactive := !tcaps.Linear && stdoutTTY
 	// Claude Code skips the trust dialog when stdout is not a terminal
 	// (piped or redirected output), as with -p.
@@ -691,6 +697,7 @@ func launch(o *options) int {
 		BypassInCycle: true,
 		SafeMode:      safe,
 		SafeModeExit:  safeExit,
+		Worktree:      sel.created,
 	}, tea.WithContext(context.Background()))
 	if info.Err != nil && !errors.Is(info.Err, tea.ErrInterrupted) {
 		writeCrash(info.Err)

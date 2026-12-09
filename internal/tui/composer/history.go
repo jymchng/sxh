@@ -35,6 +35,7 @@ type History struct {
 	path    string
 	entries []HistoryEntry
 	loaded  bool
+	failed  bool // the file exists but could not be read
 }
 
 // historyLimit bounds the entries kept in memory (the newest win).
@@ -62,12 +63,14 @@ func (h *History) load() {
 	}
 	f, err := os.Open(h.path)
 	if err != nil {
+		h.failed = !os.IsNotExist(err)
 		return
 	}
 	defer f.Close()
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64*1024), 4<<20)
 	dir := h.pasteDir()
+	defer func() { h.failed = h.failed || sc.Err() != nil }()
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if line == "" {
@@ -77,7 +80,7 @@ func (h *History) load() {
 		if !ok {
 			continue
 		}
-		h.entries = append(h.entries, HistoryEntry{TS: p.Time, Workspace: p.Project, SessionID: p.SessionID, Text: p.Text})
+		h.entries = append(h.entries, HistoryEntry{TS: p.Time, Workspace: p.Project, SessionID: p.SessionID, Text: p.Text, Display: p.Display, Pastes: p.Pastes})
 	}
 	if len(h.entries) > historyLimit {
 		h.entries = h.entries[len(h.entries)-historyLimit:]
@@ -89,7 +92,6 @@ func (h *History) load() {
 func (h *History) Append(e HistoryEntry) error {
 	h.load()
 	display, pastes := e.Display, e.Pastes
-	e.Display, e.Pastes = "", nil
 	h.entries = append(h.entries, e)
 	if h.path == "" {
 		return nil
@@ -116,6 +118,13 @@ func (h *History) Append(e HistoryEntry) error {
 // browseOrder).
 func (h *History) Browse(workspace string) []string {
 	return browseOrder(h.Entries(), workspace, "")
+}
+
+// Failed reports a history file that exists but could not be read
+// (Claude Code's picker then says "Couldn't read prompt history").
+func (h *History) Failed() bool {
+	h.load()
+	return h.failed
 }
 
 // Entries returns all entries, oldest first.

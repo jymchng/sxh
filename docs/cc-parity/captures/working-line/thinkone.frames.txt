@@ -1,0 +1,699 @@
+=== 8890 ms
+❯ wl-one wl-think-first go
+✶ Manifesting…
+=== 8987 ms
+❯ wl-one wl-think-first go
+✻ Manifesting…
+=== 9076 ms
+❯ wl-one wl-think-first go
+✻ Manifesting… (0s · thinking)
+=== 9091 ms
+❯ wl-one wl-think-first go
+✽ Manifesting… (0s · ↓ 2 tokens · thinking)
+=== 9181 ms
+❯ wl-one wl-think-first go
+✽ Manifesting… (0s · ↓ 3 tokens · thinking)
+=== 9495 ms
+❯ wl-one wl-think-first go
+✻ Manifesting… (1s · ↓ 3 tokens · thinking)
+=== 9685 ms
+❯ wl-one wl-think-first go
+✶ Manifesting… (1s · ↓ 5 tokens · thinking)
+=== 9777 ms
+❯ wl-one wl-think-first go
+* Manifesting… (1s · ↓ 7 tokens · thinking)
+=== 9882 ms
+❯ wl-one wl-think-first go
+✢ Manifesting… (1s · ↓ 8 tokens · thinking)
+=== 9985 ms
+❯ wl-one wl-think-first go
+✢ Manifesting… (1s · ↓ 10 tokens · thinking)
+=== 10094 ms
+❯ wl-one wl-think-first go
+· Manifesting… (1s · ↓ 12 tokens · thinking)
+=== 10178 ms
+❯ wl-one wl-think-first go
+· Manifesting… (1s · ↓ 14 tokens · thinking)
+=== 10280 ms
+❯ wl-one wl-think-first go
+· Manifesting… (1s · ↓ 15 tokens · thinking)
+=== 10402 ms
+❯ wl-one wl-think-first go
+· Manifesting… (2s · ↓ 17 tokens · thinking)
+=== 10493 ms
+❯ wl-one wl-think-first go
+✢ Manifesting… (2s · ↓ 19 tokens · thinking)
+=== 10682 ms
+❯ wl-one wl-think-first go
+* Manifesting… (2s · ↓ 20 tokens · thinking)
+=== 10778 ms
+❯ wl-one wl-think-first go
+✶ Manifesting… (2s · ↓ 22 tokens · thinking)
+=== 10881 ms
+❯ wl-one wl-think-first go
+✻ Manifesting… (2s · ↓ 23 tokens · thinking)
+=== 11000 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Running 1 shell command…
+  ⎿  $ sleep 7
+✻ Manifesting… (2s · ↓ 23 tokens)
+=== 11091 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✻ Manifesting… (2s · ↓ 23 tokens)
+=== 11106 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✽ Manifesting… (2s · ↓ 86 tokens · thought for 2s)
+=== 11177 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✽ Manifesting… (2s · ↓ 111 tokens · thought for 2s)
+=== 11277 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✽ Manifesting… (2s · ↓ 136 tokens · thought for 2s)
+=== 11395 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✽ Manifesting… (3s · ↓ 173 tokens · thought for 2s)
+=== 11578 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✻ Manifesting… (3s · ↓ 198 tokens · thought for 2s)
+=== 11612 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✶ Manifesting… (3s · ↓ 223 tokens · thought for 2s)
+=== 11778 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+* Manifesting… (3s · ↓ 248 tokens · thought for 2s)
+=== 11879 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✢ Manifesting… (3s · ↓ 273 tokens · thought for 2s)
+=== 11977 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✢ Manifesting… (3s · ↓ 305 tokens · thought for 2s)
+=== 12077 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+· Manifesting… (3s · ↓ 315 tokens · thought for 2s)
+=== 12182 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+· Manifesting… (3s · ↓ 322 tokens · thought for 2s)
+=== 12295 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+· Manifesting… (3s · ↓ 326 tokens · thought for 2s)
+=== 12378 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+· Manifesting… (3s · ↓ 326 tokens · thought for 2s)
+=== 12409 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✢ Manifesting… (4s · ↓ 328 tokens · thought for 2s)
+=== 12509 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✢ Manifesting… (4s · ↓ 329 tokens · thought for 2s)
+=== 12625 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+* Manifesting… (4s · ↓ 331 tokens · thought for 2s)
+=== 12742 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✶ Manifesting… (4s · ↓ 332 tokens · thought for 2s)
+=== 12880 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✻ Manifesting… (4s · ↓ 335 tokens · thought for 2s)
+=== 12978 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✻ Manifesting… (4s · ↓ 336 tokens · thought for 2s)
+=== 13078 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✽ Manifesting… (4s · ↓ 338 tokens · thought for 2s)
+=== 13095 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✽ Manifesting… (4s · ↓ 338 tokens)
+=== 13195 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✽ Manifesting… (4s · ↓ 339 tokens)
+=== 13295 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 2s
+  ⎿  $ sleep 7
+✽ Manifesting… (4s · ↓ 340 tokens)
+=== 13476 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 2s
+  ⎿  $ sleep 7
+✻ Manifesting… (5s · ↓ 340 tokens)
+=== 13579 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 2s
+  ⎿  $ sleep 7
+✻ Manifesting… (5s · ↓ 340 tokens)
+=== 13679 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 2s
+  ⎿  $ sleep 7
+✶ Manifesting… (5s · ↓ 340 tokens)
+=== 13780 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 2s
+  ⎿  $ sleep 7
+* Manifesting… (5s · ↓ 340 tokens)
+=== 13878 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 2s
+  ⎿  $ sleep 7
+✢ Manifesting… (5s · ↓ 340 tokens)
+=== 14080 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 2s
+  ⎿  $ sleep 7
+· Manifesting… (5s · ↓ 340 tokens)
+=== 14178 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 2s
+  ⎿  $ sleep 7
+· Manifesting… (5s · ↓ 340 tokens)
+=== 14310 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 3s
+  ⎿  $ sleep 7
+· Manifesting… (5s · ↓ 340 tokens)
+=== 14401 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 3s
+  ⎿  $ sleep 7 (3s)
+     (ctrl+b to run in background)
+· Manifesting… (5s · ↓ 340 tokens)
+=== 14419 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 3s
+  ⎿  $ sleep 7 (3s)
+     (ctrl+b to run in background)
+✢ Manifesting… (6s · ↓ 340 tokens)
+=== 14677 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 3s
+  ⎿  $ sleep 7 (3s)
+     (ctrl+b to run in background)
+* Manifesting… (6s · ↓ 340 tokens)
+=== 14778 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 3s
+  ⎿  $ sleep 7 (3s)
+     (ctrl+b to run in background)
+✶ Manifesting… (6s · ↓ 340 tokens)
+=== 14794 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 3s
+  ⎿  $ sleep 7 (3s)
+     (ctrl+b to run in background)
+✶ Manifesting… (6s · ↓ 340 tokens)
+=== 14895 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 3s
+  ⎿  $ sleep 7 (3s)
+     (ctrl+b to run in background)
+✻ Manifesting… (6s · ↓ 340 tokens)
+=== 15098 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 3s
+  ⎿  $ sleep 7 (3s)
+     (ctrl+b to run in background)
+✽ Manifesting… (6s · ↓ 340 tokens)
+=== 15310 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 4s
+  ⎿  $ sleep 7 (3s)
+     (ctrl+b to run in background)
+✽ Manifesting… (6s · ↓ 340 tokens)
+=== 15397 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 4s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+✽ Manifesting… (6s · ↓ 340 tokens)
+=== 15411 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 4s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+✽ Manifesting… (6s · ↓ 340 tokens)
+=== 15431 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 4s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+✻ Manifesting… (7s · ↓ 340 tokens)
+=== 15674 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 4s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+✶ Manifesting… (7s · ↓ 340 tokens)
+=== 15780 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 4s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+* Manifesting… (7s · ↓ 340 tokens)
+=== 15881 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 4s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+✢ Manifesting… (7s · ↓ 340 tokens)
+=== 16012 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 4s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+✢ Manifesting… (7s · ↓ 340 tokens)
+=== 16094 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 4s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+· Manifesting… (7s · ↓ 340 tokens)
+=== 16379 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 5s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+· Manifesting… (7s · ↓ 340 tokens)
+=== 16398 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 5s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+· Manifesting… (7s · ↓ 340 tokens)
+=== 16480 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 5s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+✢ Manifesting… (8s · ↓ 340 tokens)
+=== 16609 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 5s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+✢ Manifesting… (8s · ↓ 340 tokens)
+=== 16679 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 5s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+* Manifesting… (8s · ↓ 340 tokens)
+=== 16779 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 5s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+✶ Manifesting… (8s · ↓ 340 tokens)
+=== 16883 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 5s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+✻ Manifesting… (8s · ↓ 340 tokens)
+=== 16996 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 5s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+✽ Manifesting… (8s · ↓ 340 tokens)
+=== 17228 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 5s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+✽ Manifesting… (8s · ↓ 340 tokens)
+=== 17326 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 6s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+✽ Manifesting… (8s · ↓ 340 tokens)
+=== 17396 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 6s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+✽ Manifesting… (8s · ↓ 340 tokens)
+=== 17480 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 6s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+✻ Manifesting… (9s · ↓ 340 tokens)
+=== 17677 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 6s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+✶ Manifesting… (9s · ↓ 340 tokens)
+=== 17777 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 6s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+* Manifesting… (9s · ↓ 340 tokens)
+=== 17825 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 6s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+* Manifesting… (9s · ↓ 340 tokens)
+=== 17895 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 6s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+✢ Manifesting… (9s · ↓ 340 tokens)
+=== 18012 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 6s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+· Manifesting… (9s · ↓ 340 tokens)
+=== 18382 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 7s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+· Manifesting… (9s · ↓ 340 tokens)
+=== 18401 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Verifying live with no warning, then clean up · 7s
+  ⎿  $ sleep 7 (7s)
+     (ctrl+b to run in background)
+· Manifesting… (9s · ↓ 340 tokens)
+=== 18487 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up · 7s
+  ⎿  $ sleep 7 (7s)
+     (ctrl+b to run in background)
+✢ Manifesting… (10s · ↓ 340 tokens)
+=== 18688 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✢ Manifesting… (10s · ↓ 340 tokens)
+=== 18782 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+* Manifesting… (10s · ↓ 340 tokens)
+=== 18798 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✶ Manifesting… (10s · ↓ 340 tokens)
+=== 18894 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+● Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✻ Manifesting… (10s · ↓ 341 tokens)
+=== 18910 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Ran 1 shell command
+●
+✻ Manifesting… (10s · ↓ 341 tokens)
+=== 19079 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Ran 1 shell command
+●
+✽ Manifesting… (10s · ↓ 341 tokens)
+=== 19381 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Ran 1 shell command
+●
+✽ Manifesting… (10s · ↓ 343 tokens)
+=== 19481 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Ran 1 shell command
+●
+✻ Manifesting… (11s · ↓ 345 tokens)
+=== 19579 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Ran 1 shell command
+●
+✶ Manifesting… (11s · ↓ 346 tokens)
+=== 19679 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Ran 1 shell command
+●
+✶ Manifesting… (11s · ↓ 348 tokens)
+=== 19799 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Ran 1 shell command
+●
+* Manifesting… (11s · ↓ 350 tokens)
+=== 19910 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Ran 1 shell command
+●
+✢ Manifesting… (11s · ↓ 352 tokens)
+=== 20078 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Ran 1 shell command
+●
+· Manifesting… (11s · ↓ 353 tokens)
+=== 20178 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Ran 1 shell command
+●
+· Manifesting… (11s · ↓ 355 tokens)
+=== 20281 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Ran 1 shell command
+●
+· Manifesting… (11s · ↓ 356 tokens)
+=== 20377 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Ran 1 shell command
+●
+· Manifesting… (11s · ↓ 358 tokens)
+=== 20477 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Ran 1 shell command
+●
+✢ Manifesting… (12s · ↓ 360 tokens)
+=== 20505 ms
+❯ wl-one wl-think-first go
+  Thought for 2s
+● Starting.
+  Ran 1 shell command
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Churned for 12s · done 7:42 PM

@@ -49,6 +49,8 @@ type Env struct {
 	Gate func(name string) bool
 	// Clock is how times are shown (timeFormat, timeZone).
 	Clock anim.TimeFormat
+	// NoSyntax: syntax highlighting is off (the /theme toggle).
+	NoSyntax bool
 }
 
 // HasGate is a nil-safe Gate call.

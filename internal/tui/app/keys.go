@@ -33,6 +33,9 @@ func (m *Model) stack() []keymap.Context {
 	for _, c := range m.comp.Contexts() {
 		out = append(out, keymap.Context(c))
 	}
+	if dockUI(m).open {
+		out = append(out, keymap.DiffPanel) // ctrl+x b
+	}
 	return out
 }
 
@@ -146,6 +149,29 @@ func isGlobal(a keymap.Action) bool {
 	return false
 }
 
+// historyHint is Claude Code's hint for someone walking the prompt
+// history: the second step back in a row shows `ctrl+r to search
+// history` on the notifications row for five seconds. was is the
+// history index before the key (-1: not browsing).
+func (m *Model) historyHint(was int) {
+	now := m.comp.HistoryIndex()
+	if now <= was {
+		if now != was || now < 0 {
+			m.histSteps = 0
+		}
+		return
+	}
+	m.histSteps++
+	if m.histSteps != 2 {
+		return
+	}
+	keys := m.keys.KeysFor(keymap.Composer, keymap.HistorySearchAction)
+	if len(keys) == 0 {
+		return
+	}
+	m.toast(keymap.FormatKeys(keys[0])+" to search history", 5*time.Second)
+}
+
 func (m *Model) action(a keymap.Action, key string, msg tea.KeyPressMsg) tea.Cmd {
 	cmd, _ := m.tryAction(a, key, msg)
 	return cmd
@@ -199,6 +225,14 @@ func (m *Model) tryAction(a keymap.Action, key string, msg tea.KeyPressMsg) (tea
 		return m.unavailable("the todo list", "todos"), true
 	case keymap.AppToggleThinking:
 		return m.toggleThinking(), true
+	case keymap.AppFastMode:
+		// Claude Code's Alt+O (chat:fastMode) shows the /fast panel. The
+		// binding is live only where fast mode is (the daemon's
+		// session.fast_mode); elsewhere the key is the composer's.
+		if !m.gate(gateFastMode) || m.dlg.Get("fast") != nil {
+			return nil, false
+		}
+		return m.openFastPanel(), true
 	}
 	if strings.HasPrefix(string(a), "command:") {
 		return m.runCommand(strings.TrimPrefix(string(a), "command:"), ""), true
@@ -254,10 +288,6 @@ func (m *Model) ctrlC() tea.Cmd {
 		return quit
 	}
 	if !m.tooSmall() {
-		if m.comp.Searching() {
-			m.comp.Escape() // Ctrl+C cancels a history search
-			return nil
-		}
 		if t := m.s.ActiveTurn(); t != nil && m.o.Role.CanSubmit() {
 			m.ctrlCAt = m.now
 			m.noteStopKey()

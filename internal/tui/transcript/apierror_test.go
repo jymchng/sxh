@@ -59,10 +59,18 @@ func TestAPIErrorRows(t *testing.T) {
 			}
 		})
 	}
-	// The detailed transcript (ctrl+o) shows a long text whole.
+	// Auto-compact turned off by the user: Claude Code 2.1.339 says so.
 	m, f := finishedTurn(t)
-	failAPI(f, "raw", long)
+	failAPI(f, "raw", providers.TextPromptTooLong)
 	o := opts()
+	o.AutoCompactOff = true
+	if scr := screenText(m, f.s, 120, 30, o); !strings.Contains(scr, "  ⎿  Context limit reached · /compact or /clear to continue · auto-compact is off · /config to turn it on") {
+		t.Errorf("auto-compact off:\n%s", scr)
+	}
+	// The detailed transcript (ctrl+o) shows a long text whole.
+	m, f = finishedTurn(t)
+	failAPI(f, "raw", long)
+	o = opts()
 	o.Detailed = true
 	if scr := screenText(m, f.s, 120, 40, o); strings.Contains(scr, "(ctrl+o to expand)") || strings.Count(scr, "x") < 1200 {
 		t.Errorf("detailed long text:\n%s", scr)

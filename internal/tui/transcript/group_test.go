@@ -88,9 +88,9 @@ func TestGroupShellWording(t *testing.T) {
 	scr := screenText(m, f.s, 120, 20, o)
 	for _, want := range []string{
 		// Order, plurals, a file read twice counted once, failures.
-		"  Searched for 2 patterns, read 1 file, listed 2 directories, ran 3 shell commands · 1 failed (ctrl+o to expand)",
+		"  Searched for 2 patterns, read 1 file, listed 2 directories, ran 3 shell commands · 1 failed",
 		// Assistant text ends a group; one call is a group of one.
-		"  Ran 1 shell command (ctrl+o to expand)",
+		"  Ran 1 shell command",
 	} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)
@@ -112,11 +112,11 @@ func TestGroupShellWording(t *testing.T) {
 	f.toolStarted("T1", "c2", "Grep")
 	o = opts()
 	scr = screenText(m, f.s, 80, 12, o)
-	if !strings.Contains(scr, "Searching for 2 patterns… (ctrl+o to expand)") || !strings.Contains(scr, `  ⎿  "hay"`) {
+	if !strings.Contains(scr, "Searching for hay") || !strings.Contains(scr, `  ⎿  "hay"`) {
 		t.Fatalf("running group under 2 s:\n%s", scr)
 	}
 	o.Now = t0.Add(3 * time.Second)
-	if scr = screenText(m, f.s, 80, 12, o); !strings.Contains(scr, "Searching for 2 patterns · 4s… (ctrl+o to expand)") {
+	if scr = screenText(m, f.s, 80, 12, o); !strings.Contains(scr, "Searching for hay · 4s") {
 		t.Fatalf("running group elapsed:\n%s", scr)
 	}
 	if !m.Animating(f.s, o) {
@@ -137,7 +137,7 @@ func TestGroupBackgroundShellKeepsRow(t *testing.T) {
 	f.runTool("T1", "c2", "Bash", map[string]any{"command": "make"}, "ok", false)
 	f.finish("T1", state.TurnCompleted, "")
 	scr := screenText(m, f.s, 80, 20, opts())
-	if !strings.Contains(scr, "● Bash(npm run dev)") || !strings.Contains(scr, "  Ran 1 shell command (ctrl+o to expand)") {
+	if !strings.Contains(scr, "● Bash(npm run dev)") || !strings.Contains(scr, "  Ran 1 shell command") {
 		t.Fatalf("a background shell keeps its row:\n%s", scr)
 	}
 }
@@ -163,8 +163,8 @@ func TestGroupMCPWording(t *testing.T) {
 	f.finish("T1", state.TurnCompleted, "")
 	scr := screenText(m, f.s, 120, 20, opts())
 	for _, want := range []string{
-		"  Read 1 file, called github, linear 3 times, ran 1 shell command (ctrl+o to expand)",
-		"  Called github (ctrl+o to expand)",
+		"  Read 1 file, called github, linear 3 times, ran 1 shell command",
+		"  Called github",
 	} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)
@@ -179,7 +179,7 @@ func TestGroupMCPWording(t *testing.T) {
 	f.call("T1", "c2", "mcp__github__get_issue", map[string]any{"id": 7})
 	f.toolStarted("T1", "c2", "mcp__github__get_issue")
 	scr = screenText(m, f.s, 80, 12, opts())
-	if !strings.Contains(scr, "Calling github 2 times… (ctrl+o to expand)") || !strings.Contains(scr, `  ⎿  "flaky test"`) {
+	if !strings.Contains(scr, "Calling github 2 times…") || !strings.Contains(scr, `  ⎿  "flaky test"`) {
 		t.Fatalf("running MCP group:\n%s", scr)
 	}
 }
@@ -223,8 +223,8 @@ func TestGroupMemoryWording(t *testing.T) {
 	f.finish("T1", state.TurnCompleted, "")
 	scr := screenText(m, f.s, 120, 20, opts())
 	for _, want := range []string{
-		"  Read 1 file, recalled 2 memories, searched memories, wrote 1 memory (ctrl+o to expand)",
-		"  Wrote 1 memory (ctrl+o to expand)",
+		"  Read 1 file, recalled 2 memories, searched memories, wrote 1 memory",
+		"  Wrote 1 memory",
 	} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)
@@ -239,7 +239,7 @@ func TestGroupMemoryWording(t *testing.T) {
 	f.call("T1", "c2", "memory", map[string]any{"command": "view", "path": "/memories/user/prefs.md"})
 	f.toolStarted("T1", "c2", "memory")
 	scr = screenText(m, f.s, 80, 12, opts())
-	if !strings.Contains(scr, "Reading 1 file, recalling 1 memory… (ctrl+o to expand)") || !strings.Contains(scr, "  ⎿  notes.txt") {
+	if !strings.Contains(scr, "Reading 1 file, recalling 1 memory…") || !strings.Contains(scr, "  ⎿  notes.txt") {
 		t.Fatalf("running memory group (the hint stays on the last file read):\n%s", scr)
 	}
 }
@@ -257,7 +257,7 @@ func TestGroupUnknownMCPToolPopsOut(t *testing.T) {
 	f.assistant("T1", "done")
 	f.finish("T1", state.TurnCompleted, "")
 	scr := screenText(m, f.s, 120, 20, opts())
-	if strings.Count(scr, "  Called probe (ctrl+o to expand)") != 2 || !strings.Contains(scr, "⎿  Error: No such tool available: mcp__ghost__thing") ||
+	if strings.Count(scr, "  Called probe") != 2 || !strings.Contains(scr, "⎿  Error: No such tool available: mcp__ghost__thing") ||
 		strings.Contains(scr, "failed") || strings.Contains(scr, "ghost - thing") {
 		t.Fatalf("screen:\n%s", scr)
 	}
@@ -291,7 +291,7 @@ func TestGroupMemoryFileTools(t *testing.T) {
 	f.finish("T1", state.TurnCompleted, "")
 	scr := screenText(m, f.s, 120, 20, opts())
 	for _, want := range []string{
-		"  Read 1 file, recalled 1 memory, searched memories, wrote 2 memories (ctrl+o to expand)",
+		"  Read 1 file, recalled 1 memory, searched memories, wrote 2 memories",
 		"  Recalled 2 memories",
 	} {
 		if !strings.Contains(scr, want) {

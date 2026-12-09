@@ -20,7 +20,7 @@ func TestUsageAccumulates(t *testing.T) {
 		"cache_read_tokens": 1000, "duration_ms": 500}))
 	u := s.Usage()
 	want := Usage{Known: true, Input: 2300, Output: 120, CacheRead: 1200, CacheWrite: 10, Calls: 2, DurationMs: 2000,
-		LastInput: 2300, LastModel: "m-2", LastProvide: "anthropic"}
+		LastInput: 2300, LastModel: "m-2", LastProvide: "anthropic", LastCallInput: 1300, LastCallOutput: 70, LastCallCacheRead: 1000}
 	if u != want {
 		t.Errorf("session usage = %+v\nwant %+v", u, want)
 	}

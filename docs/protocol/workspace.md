@@ -26,6 +26,7 @@ Conventions used below:
 | `workspace_files` | `workspace.files` |
 | `workspace_files_ignored` | `workspace.files` accepts `respect_gitignore` |
 | `workspace_git` | `workspace.git_status`, `workspace.git_diff` |
+| `workspace_git_base` | `workspace.git_diff` accepts `base: "branch"` |
 | `workspace_roots` | `workspace.roots`, `session.add_dir`, `session.remove_dir`, event `workspace.roots_changed` |
 | `add_dir_check` | `session.add_dir {check: true}` |
 | `worktree_sessions` | `session.create_worktree` |
@@ -196,6 +197,7 @@ Role: observer.
 | `path` | string | limit to one file or directory (relative to the root, or absolute inside it) |
 | `stat_only` | bool | return `files` without the patch text |
 | `max_bytes` | int | cap of the patch text, default 1 MiB, at most 8 MiB |
+| `base` | string | `"branch"`: diff the work tree against the merge base of HEAD and the remote's default branch (`origin/HEAD`, else `origin/main`, else `origin/master`), so the result holds the branch's changes, committed or not; the result's `base` is then that branch (`origin/main`). Without such a branch the diff is against HEAD and `base` stays `HEAD`. Feature `workspace_git_base` |
 
 ```json
 {

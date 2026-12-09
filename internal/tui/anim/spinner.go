@@ -1,6 +1,7 @@
 package anim
 
 import (
+	"strconv"
 	"strings"
 	"time"
 )
@@ -236,20 +237,31 @@ func StallLevel(quiet time.Duration) float64 {
 }
 
 // ThinkingPhrase is the escalating wording for reasoning that has lasted
-// d (design §4.3): thinking, still thinking (10 s), thinking hard (20 s),
-// thinking very hard (30 s), and from 45 s with the time.
+// d, as Claude Code 2.1.339 words it (its nF): thinking, still thinking
+// (10 s), thinking more (20 s), thinking some more (30 s) and deep in
+// thought (45 s).
 func ThinkingPhrase(d time.Duration) string {
 	switch {
-	case d < 10*time.Second:
-		return "thinking"
-	case d < 20*time.Second:
+	case d >= 45*time.Second:
+		return "deep in thought"
+	case d >= 30*time.Second:
+		return "thinking some more"
+	case d >= 20*time.Second:
+		return "thinking more"
+	case d >= 10*time.Second:
 		return "still thinking"
-	case d < 30*time.Second:
-		return "thinking hard"
-	case d < 45*time.Second:
-		return "thinking very hard"
 	}
-	return "thinking very hard (" + FormatElapsed(d.Truncate(time.Second)) + ")"
+	return "thinking"
+}
+
+// RecoveryPhrase is the spinner's wording while a response that hit the
+// output limit is being continued (Claude Code's rF): "picking the
+// thought back up", with "(n of m)" from the second attempt.
+func RecoveryPhrase(attempt, limit int) string {
+	if attempt > 1 {
+		return "picking the thought back up (" + strconv.Itoa(attempt) + " of " + strconv.Itoa(limit) + ")"
+	}
+	return "picking the thought back up"
 }
 
 // ResolveMotion applies the motion settings in precedence order: the

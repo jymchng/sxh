@@ -34,7 +34,7 @@ const ID = "config"
 // Keymap context and actions of the dialog. Letters and digits are not
 // bound, so they type into the search box.
 const (
-	Context    keymap.Context = "config"
+	Context    keymap.Context = keymap.Settings  // Claude Code's Settings context ("config" is accepted too)
 	ActToggle  keymap.Action  = "config:toggle"  // space
 	ActNextTab keymap.Action  = "config:nextTab" // tab
 	ActPrevTab keymap.Action  = "config:prevTab" // shift+tab

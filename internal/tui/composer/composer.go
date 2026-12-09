@@ -156,9 +156,7 @@ type Model struct {
 	// (the next Up on the empty composer restores it first).
 	clearedPending bool
 
-	search      *searchState
-	searchScope Scope
-	stash       *stashed
+	stash *stashed
 
 	// Paste placeholders: number → content.
 	pastes map[int]string
@@ -313,9 +311,6 @@ func (m *Model) Contexts() []string {
 	if m.disabled != "" {
 		return []string{CtxComposer}
 	}
-	if m.search != nil {
-		return []string{CtxHistorySearch}
-	}
 	var out []string
 	if m.MenuOpen() {
 		out = append(out, CtxAutocomplete)
@@ -333,14 +328,12 @@ func (m *Model) Contexts() []string {
 	return out
 }
 
-// Mode names the input mode for the footer: "search", "shell",
+// Mode names the input mode for the footer: "shell",
 // "vim-insert", "vim-normal", "vim-visual" or "".
 func (m *Model) Mode() string {
 	switch {
 	case m.disabled != "":
 		return ""
-	case m.search != nil:
-		return "search"
 	case m.shell:
 		return "shell"
 	case m.vim != nil:
@@ -368,14 +361,10 @@ func (m *Model) RuleTitle() string {
 	return fmt.Sprintf("History %d/%d", len(m.browse)-m.histIdx, len(m.browse))
 }
 
-// Escape runs the composer's part of the Esc stack (design §5.5): cancel
-// a history search, close a menu, or leave shell mode on an empty
-// command. It reports whether it consumed the key.
+// Escape runs the composer's part of the Esc stack (design §5.5): close
+// a menu, or leave shell mode on an empty command. It reports whether it consumed the key.
 func (m *Model) Escape() bool {
 	switch {
-	case m.search != nil:
-		m.cancelSearch()
-		return true
 	case m.MenuOpen():
 		m.CloseMenu()
 		return true
@@ -456,6 +445,10 @@ func (m *Model) Clear() {
 	m.changed()
 }
 
+// HistoryIndex is how many steps back in the prompt history the draft
+// is (-1: not browsing).
+func (m *Model) HistoryIndex() int { return m.histIdx }
+
 // HistoryPosition reports the browsing position for the "History 26/26"
 // rule title (pos counts from the oldest; total is the browse list size).
 func (m *Model) HistoryPosition() (pos, total int, browsing bool) {
@@ -476,15 +469,6 @@ func (m *Model) Do(action string) Result {
 			return Result{Handled: true}
 		}
 		return Result{}
-	}
-	if m.search != nil {
-		if r, ok := m.searchDo(action); ok {
-			return r
-		}
-		m.acceptSearch()
-		if action == ActionSubmit {
-			return Result{Handled: true} // Enter accepts without submitting
-		}
 	}
 	switch action {
 	case ActionMenuAccept, ActionMenuPrev, ActionMenuNext:
@@ -520,6 +504,16 @@ func (m *Model) Do(action string) Result {
 	case ActionHistoryPrev:
 		return Result{Handled: m.up()}
 	case ActionHistoryNext:
+		// Ctrl+N past the last row, outside history, goes where Down
+		// goes (the footer), as in Claude Code 2.1.339.
+		if !m.Browsing() && m.arrowsFree() && m.OnLastRow() {
+			down := tea.KeyPressMsg{Code: tea.KeyDown}
+			for _, fn := range m.interceptors {
+				if r, ok := fn(m, down); ok {
+					return r
+				}
+			}
+		}
 		return Result{Handled: m.down()}
 	case ActionMenuAccept:
 		if !m.MenuOpen() {
@@ -547,8 +541,6 @@ func (m *Model) Do(action string) Result {
 		return Result{Handled: true}
 	case ActionStash:
 		return m.toggleStash()
-	case ActionSearch:
-		return m.startSearch()
 	case ActionVimNormal:
 		if m.vim == nil || m.vim.mode == vimNormal {
 			return Result{}
@@ -566,11 +558,6 @@ func (m *Model) HandleKey(msg tea.KeyPressMsg) Result {
 	}
 	for _, fn := range m.interceptors {
 		if r, ok := fn(m, msg); ok {
-			return r
-		}
-	}
-	if m.search != nil {
-		if r, ok := m.searchKey(msg); ok {
 			return r
 		}
 	}
@@ -773,9 +760,6 @@ func (m *Model) expandPaste() Result {
 func (m *Model) HandlePaste(content string) Result {
 	if m.disabled != "" {
 		return Result{Handled: true}
-	}
-	if m.search != nil {
-		m.acceptSearch()
 	}
 	s, removed := sanitizePasteCount(content)
 	note := ""

@@ -2,15 +2,15 @@
 
 \e[38;5;114m●\e[m \e[1mUpdate\e[m(calc.py)
   \e[38;5;246m⎿\e[m  Added 4 lines
-      \e[2m1  \e[m    return a * b
+      \e[2m1  \e[m    \e[94mreturn\e[m a * b
       \e[2m2\e[m
       \e[2m3\e[m
-      \e[38;5;77;48;5;22m4 +\e[m\e[48;5;22mdef mod(a, b):\e[m
-      \e[38;5;77;48;5;22m5 +\e[m\e[48;5;22m    return a % b\e[m
+      \e[38;5;77;48;5;22m4 +\e[m\e[94;48;5;22mdef\e[m\e[48;5;22m \e[m\e[33;48;5;22mmod\e[m\e[48;5;22m(a, b):\e[m
+      \e[38;5;77;48;5;22m5 +\e[m\e[48;5;22m    \e[m\e[94;48;5;22mreturn\e[m\e[48;5;22m a % b\e[m
       \e[38;5;77;48;5;22m6 +\e[m
       \e[38;5;77;48;5;22m7 +\e[m
-      \e[2m8  \e[mdef div(a, b):
-      \e[2m9  \e[m    if b == 0:
+      \e[2m8  \e[m\e[94mdef\e[m \e[33mdiv\e[m(a, b):
+      \e[2m9  \e[m    \e[94mif\e[m b == \e[32m0\e[m:
 
 \e[38;5;114m●\e[m \e[1mUpdate\e[m(README.md)
   \e[38;5;246m⎿\e[m  Added 1 line, removed 1 line

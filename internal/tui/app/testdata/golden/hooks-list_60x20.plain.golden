@@ -1,4 +1,5 @@
-────────────────────────────────────────────────────────────
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Hooks
   3 hooks on 2 events
 
@@ -7,13 +8,12 @@
   https://github.com/jymchng/sxh/blob/main/docs/extensions
   .md#hooks
 
-  PreToolUse before tool execution
-    [User] ~/.config/sxh/hooks/ch…  Bash · command
-  ❯ [Project] ./scripts/guard.sh …  command
+    PreToolUse  before tool execution
+    [User]    ~/.config/sxh/hooks…   Bash · command
+  ❯ [Project] ./scripts/guard.sh …   command
 
-  UserPromptSubmit when the user submits a prompt
-    [Plugin] echo prompt >> log.t…  command
-
+    UserPromptSubmit  when the user submits a prompt
+    [Plugin]  echo prompt >> log.…   command
 
     All events
 

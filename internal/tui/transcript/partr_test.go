@@ -196,37 +196,38 @@ func TestFailureNotices(t *testing.T) {
 	}
 }
 
-// REND-10 (tui/21): after about 15 s a running command shows the hint to
+// REND-10 (tui/21): after about 3 s (Claude Code 2.1.339, research
+// working-line.md) a running command shows the hint to
 // move it to the background on its own row; the text is the caller's (the
 // key comes from the keymap). Claude Code draws the hint outside the tool
 // row, so a command folded into a group (REND-24) shows it under the
 // group's hint line; the call's own row (detailed view, expanded group)
 // shows it under "Running…".
-func TestBackgroundHintAfterFifteenSeconds(t *testing.T) {
+func TestBackgroundHintAfterThreeSeconds(t *testing.T) {
 	m := New()
 	f := newFx(t).withModel(m)
-	f.at = t0.Add(-9 * time.Second)
+	f.at = t0.Add(-2 * time.Second)
 	f.startTurn("T1", "wait")
 	f.call("T1", "c1", "Bash", map[string]any{"command": "sleep 20 && echo finished", "timeout": 30})
 	f.toolStarted("T1", "c1", "Bash")
 	collapsed := opts()
 	collapsed.BackgroundHint = "ctrl+b ctrl+b (twice) to run in background"
-	if scr := screenText(m, f.s, 80, 10, collapsed); strings.Contains(scr, "run in background") || !strings.Contains(scr, "  ⎿  $ sleep 20 && echo finished (9s)") {
-		t.Fatalf("collapsed, no hint before 15 s:\n%s", scr)
+	if scr := screenText(m, f.s, 80, 10, collapsed); strings.Contains(scr, "run in background") || !strings.Contains(scr, "  ⎿  $ sleep 20 && echo finished (2s)") {
+		t.Fatalf("collapsed, no hint before 3 s:\n%s", scr)
 	}
-	collapsed.Now = t0.Add(6 * time.Second)
-	if scr := screenText(m, f.s, 80, 10, collapsed); !strings.Contains(scr, "Running 1 shell command · 15s… (ctrl+o to expand)\n  ⎿  $ sleep 20 && echo finished (15s)\n     (ctrl+b ctrl+b (twice) to run in background)") {
+	collapsed.Now = t0.Add(time.Second)
+	if scr := screenText(m, f.s, 80, 10, collapsed); !strings.Contains(scr, "Running sleep 20 && echo finished · 3s\n  ⎿  $ sleep 20 && echo finished (3s)\n     (ctrl+b ctrl+b (twice) to run in background)") {
 		t.Fatalf("collapsed tui/21 hint rows:\n%s", scr)
 	}
 	o := opts()
 	o.Detailed = true
 	o.BackgroundHint = "ctrl+b ctrl+b (twice) to run in background"
-	if scr := screenText(m, f.s, 80, 10, o); strings.Contains(scr, "run in background") || !strings.Contains(scr, "Running… (9s · timeout 30s)") {
-		t.Fatalf("no hint before 15 s:\n%s", scr)
+	if scr := screenText(m, f.s, 80, 10, o); strings.Contains(scr, "run in background") || !strings.Contains(scr, "Running… (2s · timeout 30s)") {
+		t.Fatalf("no hint before 3 s:\n%s", scr)
 	}
-	o.Now = t0.Add(6 * time.Second) // 15 s after the start
+	o.Now = t0.Add(time.Second) // 3 s after the start
 	scr := screenText(m, f.s, 80, 10, o)
-	if !strings.Contains(scr, "  ⎿  Running… (15s · timeout 30s)\n     (ctrl+b ctrl+b (twice) to run in background)") {
+	if !strings.Contains(scr, "  ⎿  Running… (3s · timeout 30s)\n     (ctrl+b ctrl+b (twice) to run in background)") {
 		t.Fatalf("tui/21 hint rows:\n%s", scr)
 	}
 	// Another key, outside tmux.
@@ -247,7 +248,7 @@ func TestBackgroundHintAfterFifteenSeconds(t *testing.T) {
 		t.Fatalf("hint above the tail:\n%s", scr)
 	}
 	collapsed.BackgroundHint = o.BackgroundHint
-	if scr := screenText(m, f.s, 80, 10, collapsed); !strings.Contains(scr, "  ⎿  $ sleep 20 && echo finished (15s · 1 line)\n     (ctrl+b to run in background)") || strings.Contains(scr, "tick 1") {
+	if scr := screenText(m, f.s, 80, 10, collapsed); !strings.Contains(scr, "  ⎿  $ sleep 20 && echo finished (3s · 1 line)\n     (ctrl+b to run in background)") || strings.Contains(scr, "tick 1") {
 		t.Fatalf("collapsed hint with output (the tail shows expanded):\n%s", scr)
 	}
 	f.result("T1", "c1", "finished", false)
@@ -338,7 +339,7 @@ func TestShellResultNotes(t *testing.T) {
 		"timed_out": true, "timeout_ms": 600000, "timeout_clamped": true, "sandbox_note": "bubblewrap is not installed",
 		"sandbox_blocked_hosts": []string{"example.com"}, "output_bytes": 2 << 20, "output_file": "/tmp/out.txt"})
 	f.toolEnded("T1", "c1", "Bash", true)
-	if scr := screenText(m, f.s, 100, 30, opts()); !strings.Contains(scr, "  Ran 1 shell command · 1 failed (ctrl+o to expand)") || strings.Contains(scr, "[") {
+	if scr := screenText(m, f.s, 100, 30, opts()); !strings.Contains(scr, "  Ran 1 shell command · 1 failed") || strings.Contains(scr, "[") {
 		t.Fatalf("collapsed:\n%s", scr)
 	}
 	o := opts()

@@ -45,7 +45,7 @@ func TestL2QuestionAnswer(t *testing.T) {
 		"options": []map[string]any{{"label": "SQLite", "description": "Embedded"}, {"label": "Postgres", "description": "Server"}}}}}
 	x.link.Emit(x.link.Event("interaction.requested", map[string]any{"interaction_id": "int-1", "session_id": "ses-1",
 		"kind": "question", "state": "PENDING", "payload": payload, "required_role": "controller"}))
-	x.waitFor("☐ Database")
+	x.waitFor("Ask · Database")
 	x.key('2', 0)
 	calls := x.waitCall("interaction.answer", 1)
 	p := calls[0].Args[0].(map[string]any)
@@ -54,5 +54,5 @@ func TestL2QuestionAnswer(t *testing.T) {
 		t.Fatalf("answer %+v", p)
 	}
 	x.link.Emit(x.link.Event("interaction.answered", map[string]any{"interaction_id": "int-1", "kind": "question", "state": "ANSWERED", "answered_by": x.link.ClientID()}))
-	x.waitGone("☐ Database")
+	x.waitGone("Ask · Database")
 }

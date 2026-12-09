@@ -1,6 +1,6 @@
 \e[38;5;252;48;5;235m❯ show red text evil and a bell^G                                                                                       \e[m
 
-  \e[38;5;246mRan \e[m\e[1;38;5;246m1\e[m\e[38;5;246m shell command (ctrl+o to expand)\e[m
+  \e[38;5;246mRan \e[m\e[1;38;5;246m1\e[m\e[38;5;246m shell command\e[m
 
 \e[38;5;231m●\e[m A fake link, an entity [2J, \e[4;94mbad\e[m, \e]8;;https://ok.example/a\e[4;94mok\e[m\e]8;; and reversed text.
 

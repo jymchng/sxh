@@ -35,7 +35,7 @@ func (m *Model) shellReason() string {
 
 // shellBang handles "!" typed at the start of an empty draft.
 func (m *Model) shellBang() (Result, bool) {
-	if m.shell || len(m.buf) != 0 || m.search != nil {
+	if m.shell || len(m.buf) != 0 {
 		return Result{}, false
 	}
 	if why := m.shellReason(); why != "" {

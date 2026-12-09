@@ -18,6 +18,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
@@ -60,6 +61,9 @@ var readClipboardImage = systemClipboardImage
 type imagePasteMsg struct {
 	data []byte
 	err  error
+	// question is the question interaction whose "Type something else"
+	// field takes the image ("" = the draft).
+	question string
 }
 
 type imagePasteState struct {
@@ -78,12 +82,18 @@ func (m *Model) pasteImage() tea.Cmd {
 	if m.comp.Disabled() != "" {
 		return nil
 	}
+	return m.readImage("")
+}
+
+// readImage reads the clipboard's image for the draft, or for question
+// interaction question's field.
+func (m *Model) readImage(question string) tea.Cmd {
 	ctx := m.ctx
 	return func() tea.Msg {
 		cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		data, err := readClipboardImage(cctx)
-		return imagePasteMsg{data: data, err: err}
+		return imagePasteMsg{data: data, err: err, question: question}
 	}
 }
 
@@ -97,6 +107,17 @@ func (m *Model) imagePasted(msg imagePasteMsg) tea.Cmd {
 		m.toasts.Show(imageNoneText, m.now, 4*time.Second)
 	case msg.err != nil:
 		m.toasts.Show(imageFailedText, m.now, 4*time.Second)
+	case msg.question != "":
+		p, _ := m.dlg.Get(dialogs.QuestionID(msg.question)).(*dialogs.QuestionPane)
+		mt := imageMediaType(msg.data)
+		switch {
+		case p == nil || !p.AcceptsImage():
+		case mt == "" || len(msg.data) > imageReadLimit:
+			m.toasts.Show(imageNoneText, m.now, 4*time.Second)
+		default:
+			m.comp.EnsureImageBase(transcriptImageMax(m.s))
+			p.AddImage(m.comp.NextImageNumber(), mt, msg.data)
+		}
 	default:
 		if !m.addImage(msg.data) {
 			m.toasts.Show(imageNoneText, m.now, 4*time.Second)
@@ -321,6 +342,14 @@ func isWSL() bool {
 
 func init() {
 	RegisterActionHandler(keymap.ComposerPasteImage, func(m *Model, _ string) tea.Cmd { return m.pasteImage() })
+	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
+		if _, ok := msg.(dialogs.QuestionPasteImageIntent); !ok {
+			return nil
+		}
+		return func(m *Model, msg tea.Msg) tea.Cmd {
+			return m.readImage(msg.(dialogs.QuestionPasteImageIntent).InteractionID)
+		}
+	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		if _, ok := msg.(imagePasteMsg); ok {
 			return func(m *Model, msg tea.Msg) tea.Cmd { return m.imagePasted(msg.(imagePasteMsg)) }

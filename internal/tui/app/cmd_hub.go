@@ -65,6 +65,10 @@ type parkedSession struct {
 	draft string
 }
 
+// agentsHintFor is how long a new session's footer shows `← for agents`
+// (Claude Code: about ten seconds, other sessions or not).
+var agentsHintFor = 10 * time.Second
+
 func hubUI(m *Model) *hubState {
 	s := feature[hubState](m, "tui5.hub")
 	if s.parked == nil {
@@ -76,7 +80,7 @@ func hubUI(m *Model) *hubState {
 func init() {
 	RegisterSetupHook(func(m *Model) tea.Cmd {
 		hubUI(m)
-		foot(m).showUntil = m.now.Add(10 * time.Second)
+		foot(m).showUntil = m.now.Add(agentsHintFor)
 		if m.o.Hub {
 			m.openHub(true)
 		}

@@ -1,6 +1,6 @@
 ❯ run the slow job                                                              
 
-  No result recorded for 1 call (ctrl+o to expand)
+  No result recorded for 1 call
   ⎿  $ sleep 20 && echo finished
   ⎿  Interrupted · What should the agent do instead?
 

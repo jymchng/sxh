@@ -13,7 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
-// PLAN-06: the "Type something." row draws its caret as an inverse cell
+// PLAN-06: the "Type something else" row draws its caret as an inverse cell
 // with the terminal cursor hidden (Claude Code 2.1.336, live capture
 // 2026-12-05), the hint names the editor as Claude Code does (a capital
 // first letter, "Vim" for vi), and ctrl+g runs $EDITOR on the typed
@@ -51,18 +51,18 @@ func TestQuestionOtherCursorAndEditor(t *testing.T) {
 	f.key("3")
 	row := -1
 	for i, l := range strings.Split(f.screen(), "\n") {
-		if strings.Contains(l, "3. ") && strings.Contains(l, "Type something.") {
+		if strings.Contains(l, "3. ") && strings.Contains(l, "Type something else") {
 			row = i
 		}
 	}
-	if x, y, ok := caret(); !ok || x != 5 || y != row {
-		t.Fatalf("caret %d,%d,%v, want 5,%d\n%s", x, y, ok, row, f.screen())
+	if x, y, ok := caret(); !ok || x != 7 || y != row {
+		t.Fatalf("caret %d,%d,%v, want 7,%d\n%s", x, y, ok, row, f.screen())
 	}
 	if s := f.screen(); !strings.Contains(s, "ctrl+g to edit in Ed.sh · Esc to cancel") || strings.Contains(s, "▏") {
 		t.Fatalf("hint or drawn bar caret:\n%s", s)
 	}
 	f.typeText("abc")
-	if x, y, ok := caret(); !ok || x != 8 || y != row {
+	if x, y, ok := caret(); !ok || x != 10 || y != row {
 		t.Fatalf("caret after typing %d,%d,%v", x, y, ok)
 	}
 	f.key("ctrl+g")

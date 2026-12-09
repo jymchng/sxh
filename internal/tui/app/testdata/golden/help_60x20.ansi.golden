@@ -1,4 +1,4 @@
-[38;5;244m────────────────────────────────────────────────────────────[m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [38;5;179mHelp[m [38;5;231;48;5;24m General [m  Commands   Custom commands  
 
   sxh understands your codebase, makes edits with your
@@ -6,15 +6,15 @@
   terminal.
   [38;5;231mShortcuts[m
   / for commands
-  pgup/pgdn to scroll
-  ctrl+r to search prompts
-  ctrl+end to jump to bottom
-  esc esc to clear input
+  esc twice to clear input
+  shift+tab to cycle modes
   ctrl+o to see full transcript
-  \ then enter for newline
-  ctrl+s to stash prompt
+  backslash (\) then enter to add a line
   ctrl+shift+_ to undo
   ctrl+z to suspend
+  ctrl+s to stash prompt
   ctrl+g to edit in $EDITOR
+  /keybindings to customize
+
 
   [38;5;246m←/→ to switch · Esc to close[m

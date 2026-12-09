@@ -27,7 +27,7 @@ func TestDecodeOrderAndLabels(t *testing.T) {
 	}
 	env := dialogs.Env{Theme: theme.Default(), Glyphs: term.Unicode, Keys: keymap.Default()}
 	s := term.StripANSI(strings.Join(d.View(env, 100, 40), "\n"))
-	for _, want := range []string{"3 hooks on 3 events", "[User] ~/.config/sxh/hooks/check.sh", "Bash · command", "[Plugin] b", "[other] c", "All events"} {
+	for _, want := range []string{"3 hooks on 3 events", "[User]   ~/.config/sxh/hooks/check.sh", "Bash · command", "[Plugin] b", "[other]  c", "All events"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("lacks %q:\n%s", want, s)
 		}
