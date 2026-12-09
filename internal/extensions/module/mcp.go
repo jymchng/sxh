@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/event"
@@ -152,27 +151,6 @@ func (m *Module) announceApprovals(ctx context.Context, sessionID string, snap *
 	}
 }
 
-// connectAll starts every runnable server of a snapshot that is not
-// connected yet and waits for them (each bounded by the pool's startup
-// timeout). Failures are reflected in the pool state, not returned.
-func (m *Module) connectAll(ctx context.Context, snap *snapshot) {
-	var wg sync.WaitGroup
-	for _, e := range snap.servers {
-		if e.gate != "" {
-			continue
-		}
-		if st, ok := m.pool.State(snap.key, e.cfg.Name); ok && st.Status == mcp.StatusConnected {
-			continue
-		}
-		wg.Add(1)
-		go func(name string) {
-			defer wg.Done()
-			_, _ = m.pool.Ensure(ctx, snap.key, name)
-		}(e.cfg.Name)
-	}
-	wg.Wait()
-}
-
 // kick starts idle servers in the background (used by list methods
 // called by a client that may drive the session, so the slash menu
 // fills in without waiting).
@@ -207,12 +185,18 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 		return nil, nil
 	}
 	var out []tools.Tool
+	m.connectForTurn(ctx, snap)
+	// The skills of the servers that just connected join the view.
+	snap = m.withMCPSkills(snap)
 	// The bundled skills make the tool always present, as in Claude
 	// Code, unless something shadows every one of them.
 	if len(snap.skills) > 0 || len(pluginCommandSkills(snap)) > 0 {
 		out = append(out, builtin.NewSkillTool(&skillLoader{m: m, sessionID: info.SessionID, snap: snap}))
 	}
-	m.connectAll(ctx, snap)
+	// Servers still connecting: the model may wait for them.
+	if len(m.pendingServers(snap)) > 0 {
+		out = append(out, &waitMCPTool{m: m, snap: snap})
+	}
 	seen := map[string]bool{}
 	var mcpTools []*mcpTool
 	for _, st := range m.pool.States(snap.key) {

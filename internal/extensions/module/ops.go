@@ -315,6 +315,19 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		out.Prompt = prompt
 		out.Notice = m.bundledNotice(ctx, sessionID, snap, e.skill.Name)
 	case e.skill != nil:
+		if e.skill.MCPServer != "" {
+			sk, err := m.resolveMCPSkill(ctx, snap, *e.skill)
+			if err != nil {
+				return dto.CommandRender{}, conflict("%v", err)
+			}
+			if out.Prompt, err = extensions.SkillInvocationPrompt(sk, arguments, extensions.NoShell); !o.Invocation && err == nil {
+				out.Prompt, err = extensions.SkillPromptWith(sk, arguments, extensions.NoShell)
+			}
+			if err != nil {
+				return dto.CommandRender{}, renderError(ctx, err)
+			}
+			break
+		}
 		out.ShellExpansion = extensions.HasShellExpansion(e.skill.Body)
 		m.armPluginMonitors(ctx, sessionID, snap, e.skill.Name) // BG-20: on-skill-invoke
 		out.Effort, out.Agent = m.effortOf(*e.skill), e.skill.Agent

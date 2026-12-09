@@ -131,6 +131,11 @@ type Module struct {
 	// mcpWasConnected holds the MCP servers (workspace, name) whose last
 	// reported status was connected (the disconnect notice).
 	mcpWasConnected map[string]bool
+	// mcpInflight holds the connections started in the background
+	// ("<key>\x00<server>" -> closed when done); the slots bound how
+	// many connect at once (mcp_modern.go).
+	mcpInflight                   map[string]chan struct{}
+	mcpLocalSlots, mcpRemoteSlots chan struct{}
 	// started marks sessions whose SessionStart hooks ran in this
 	// daemon run.
 	started map[string]bool
@@ -559,6 +564,7 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 		m.announceApprovals(ctx, sessionID, snap)
 	}
 	snap = m.withSessionSkills(ctx, sessionID, snap, sessionConfig)
+	snap = m.withMCPSkills(snap)
 	snap = m.withBundledSkills(ctx, sessionID, snap)
 	// A subagent's frontmatter hooks come with its session's hooks
 	// (hooks_frontmatter.go), from its definition.
