@@ -37,14 +37,20 @@ func TestWorkflowsDialog(t *testing.T) {
 		}
 		term.Checkpoint("workflows-detail")
 		term.Send(harness.KeyEnter)
+		term.WaitFor("f filter")
 		term.Send(harness.KeyEnter)
-		s = term.WaitFor("Outcome")
+		s = term.WaitFor(harness.All("Outcome", "switch agent"))
 		if !s.Contains("hello") || !s.Contains("TASK-A say hi") {
 			t.Fatalf("agent card:\n%s", s.Framed())
 		}
 		term.Checkpoint("workflows-agent")
+		// One Esc per level, each awaited: a terminal without the kitty
+		// keyboard protocol (tmux before 3.5) sends Esc as the byte ESC,
+		// and several of them read at once are one key press.
 		term.Send(harness.KeyEsc)
+		term.WaitFor(harness.All("f filter", harness.Not("switch agent")))
 		term.Send(harness.KeyEsc)
+		term.WaitFor("esc close")
 		term.Send(harness.KeyEsc)
 		term.WaitFor("Dynamic workflows dialog dismissed")
 	})
