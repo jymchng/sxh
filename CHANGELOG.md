@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.69 — 2026-12-09 — best-guess features, /plugin Installed tab, PR worktree credentials, Claude Code's API error texts
 
 ### Added
 - Features of Claude Code that cannot be checked offline, built from a
