@@ -418,6 +418,29 @@ mirror).
   and Run (background or foreground). Removing a session that has a git
   worktree asks whether the worktree goes too.
 
+### Agents and background work (wave 3F, 2026-12-09)
+
+- **`sxh agents --json`** reports `waitingFor` as `permission prompt`,
+  `sandbox request`, `input needed` or `worker request`. Claude Code's
+  `goal proposal` and `dialog open` describe dialogs of its one terminal
+  process; the daemon does not know which dialog a client has open.
+- **Background-work switches that Claude Code decides on its servers**
+  are settings, off by default as in the bundle: the quiet check-in of a
+  background command (`processes.quiet_checkin`), the move of a command
+  for an agent's report (`processes.move_for_agent_report`) and of a
+  sleeping command for a message (`processes.move_sleeping_for_message`),
+  and the `web-fetch` agent (`agents.web_fetch_agent`).
+- **Cron jitter** applies to the jobs of the cron tools. `schedule.create`
+  and `/loop` interval schedules run at their exact times.
+- **Durable cron jobs** live in the daemon's store; there is no
+  `.claude/scheduled_tasks.json` copy.
+- **The budget limit of a headless tree** (`max_budget_usd`) is applied by
+  the daemon, which stops the background agents; Claude Code does it in
+  the print loop.
+- **The agents view's notification title** is "sxh".
+- **A subagent gets no list of its siblings at start**: Claude Code
+  2.1.337 has no such text outside agent teams, which sxh does not have.
+
 ## 9. Slash commands
 
 The audit of every command, Claude Code 2.1.337 against sxh, is
