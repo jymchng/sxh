@@ -28,6 +28,7 @@ func init() {
 		Name: "plugin", Aliases: []string{"plugins", "marketplace"},
 		Description: "Manage sxh plugins",
 		Gate:        string(daemonlink.GatePlugins),
+		Complete:    pluginCompletions,
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {

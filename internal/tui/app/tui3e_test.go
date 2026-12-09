@@ -17,6 +17,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	mcpdlg "github.com/sxh-io/sxh/internal/tui/dialogs/mcp"
+	plugdlg "github.com/sxh-io/sxh/internal/tui/dialogs/plugins"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -397,5 +398,21 @@ func TestArgumentCompletionOverlay(t *testing.T) {
 	}
 	if got := mcpCompletions(host{f.m}, "enable o"); len(got) != 1 || got[0].Value != "off" {
 		t.Fatalf("mcp enable: %+v", got)
+	}
+	feature[pluginNames](f.m, "pluginnames").plugins = []plugdlg.Plugin{
+		{Contents: plugdlg.Contents{Name: "lint", Version: "1.2.0"}, Status: "enabled"},
+		{Contents: plugdlg.Contents{Name: "format"}, Status: "disabled"},
+	}
+	if got := pluginCompletions(host{f.m}, "disable "); len(got) != 1 || got[0] != (commands.Completion{Value: "lint", Description: "v1.2.0"}) {
+		t.Fatalf("plugin disable: %+v", got)
+	}
+	if got := pluginCompletions(host{f.m}, "able"); len(got) != 2 || got[0].Value != "enable" {
+		t.Fatalf("plugin verbs: %+v", got)
+	}
+	if got := configCompletions(host{f.m}, "verb"); len(got) != 1 || got[0] != (commands.Completion{Value: "verbose=", Description: "true | false"}) {
+		t.Fatalf("config keys: %+v", got)
+	}
+	if got := configCompletions(host{f.m}, "theme=dark verbose=t"); len(got) != 1 || got[0].Value != "verbose=true" {
+		t.Fatalf("config values: %+v", got)
 	}
 }

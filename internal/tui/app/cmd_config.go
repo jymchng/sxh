@@ -462,6 +462,7 @@ func init() {
 	})
 	commands.Register(&commands.Command{
 		Name: "config", Aliases: []string{"settings"}, ArgHint: "[key=value]",
+		Complete:    configCompletions,
 		Description: "Open settings",
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)

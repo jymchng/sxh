@@ -896,10 +896,12 @@ func TestPluginEnableRefusedIsShownAndListReread(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/plugin enable toolkit")
 	f.mustContain("Enable plugin toolkit 1.2.0?")
+	// Typing "/plugin " also reads the list, for the argument completions.
+	before := len(f.link.CallsTo("plugin.list"))
 	f.key("1")
 	f.mustContain("plugin.enable failed: conflict: plugin changed since reviewed", "◯ disabled")
-	if n := len(f.link.CallsTo("plugin.list")); n != 2 {
-		t.Fatalf("plugin.list calls %d, want a re-read after the refusal", n)
+	if n := len(f.link.CallsTo("plugin.list")); n != before+1 {
+		t.Fatalf("plugin.list calls %d after the refusal, want %d (a re-read)", n, before+1)
 	}
 }
 

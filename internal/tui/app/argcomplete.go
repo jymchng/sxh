@@ -10,7 +10,9 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 	mcpdlg "github.com/sxh-io/sxh/internal/tui/dialogs/mcp"
+	plugdlg "github.com/sxh-io/sxh/internal/tui/dialogs/plugins"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -86,22 +88,38 @@ type mcpNames struct {
 
 func init() {
 	RegisterUpdateHook(func(m *Model, _ tea.Msg) tea.Cmd {
-		if !strings.HasPrefix(m.comp.Value(), "/mcp ") || !m.gate(string(daemonlink.GateMCP)) {
-			return nil
-		}
-		st := feature[mcpNames](m, "mcpnames")
-		if st.loading || (st.sid == m.sid() && m.now.Sub(st.at) < 5*time.Second) {
-			return nil
-		}
-		st.loading = true
-		return call(m, "mcp.list", map[string]any{"session_id": m.sid()}, func(m *Model, l mcpdlg.List, err error) tea.Cmd {
+		v := m.comp.Value()
+		switch {
+		case strings.HasPrefix(v, "/mcp ") && m.gate(string(daemonlink.GateMCP)):
 			st := feature[mcpNames](m, "mcpnames")
-			st.loading, st.at, st.sid = false, m.now, m.sid()
-			if err == nil {
-				st.servers = l.Servers
+			if st.loading || (st.sid == m.sid() && m.now.Sub(st.at) < 5*time.Second) {
+				return nil
 			}
-			return nil
-		})
+			st.loading = true
+			return call(m, "mcp.list", map[string]any{"session_id": m.sid()}, func(m *Model, l mcpdlg.List, err error) tea.Cmd {
+				st := feature[mcpNames](m, "mcpnames")
+				st.loading, st.at, st.sid = false, m.now, m.sid()
+				if err == nil {
+					st.servers = l.Servers
+				}
+				return nil
+			})
+		case (strings.HasPrefix(v, "/plugin ") || strings.HasPrefix(v, "/plugins ")) && m.gate(string(daemonlink.GatePlugins)):
+			st := feature[pluginNames](m, "pluginnames")
+			if st.loading || (st.sid == m.sid() && m.now.Sub(st.at) < 5*time.Second) {
+				return nil
+			}
+			st.loading = true
+			return call(m, "plugin.list", map[string]any{"session_id": m.sid()}, func(m *Model, l plugdlg.List, err error) tea.Cmd {
+				st := feature[pluginNames](m, "pluginnames")
+				st.loading, st.at, st.sid = false, m.now, m.sid()
+				if err == nil {
+					st.plugins = l.Plugins
+				}
+				return nil
+			})
+		}
+		return nil
 	})
 }
 
@@ -145,4 +163,144 @@ func mcpCompletions(h commands.Host, args string) []commands.Completion {
 		all.Description = "Servers that failed or need sign-in"
 	}
 	return commands.Prefixed(append(out, all), words[1])
+}
+
+// configCompletions is Claude Code's getConfigArgumentCompletions for
+// `/config key=value …`: the keys that have values ("key=", with up to
+// four of them as the description), then, after "=", the key's values.
+func configCompletions(h commands.Host, args string) []commands.Completion {
+	m := modelOf(h)
+	if m == nil {
+		return nil
+	}
+	word := args[strings.LastIndex(args, " ")+1:]
+	type key struct {
+		id   string
+		vals []string
+	}
+	var keys []key
+	for _, r := range configRows() {
+		if (r.hidden != nil && r.hidden(m)) || r.panelOnly {
+			continue
+		}
+		kind := r.kind
+		if r.kindOf != nil {
+			kind = r.kindOf(m)
+		}
+		var vals []string
+		switch kind {
+		case cfgdlg.Bool:
+			vals = []string{"true", "false"}
+		case cfgdlg.Enum, cfgdlg.Menu:
+			for _, o := range m.rowOptions(r) {
+				vals = append(vals, o.Value)
+			}
+		}
+		if len(vals) > 0 {
+			keys = append(keys, key{r.id, vals})
+		}
+	}
+	id, val, hasEq := strings.Cut(word, "=")
+	var out []commands.Completion
+	if !hasEq {
+		slices.SortFunc(keys, func(a, b key) int { return strings.Compare(a.id, b.id) })
+		for _, k := range keys {
+			if strings.HasPrefix(strings.ToLower(k.id), strings.ToLower(word)) {
+				out = append(out, commands.Completion{Value: k.id + "=", Description: strings.Join(k.vals[:min(4, len(k.vals))], " | ")})
+			}
+		}
+		return out
+	}
+	for _, k := range keys {
+		if strings.EqualFold(k.id, id) {
+			for _, v := range k.vals {
+				if strings.HasPrefix(strings.ToLower(v), strings.ToLower(val)) {
+					out = append(out, commands.Completion{Value: k.id + "=" + v})
+				}
+			}
+		}
+	}
+	return out
+}
+
+// pluginNames caches plugin.list for /plugin's completions (as mcpNames).
+type pluginNames struct {
+	sid     string
+	at      time.Time
+	loading bool
+	plugins []plugdlg.Plugin
+}
+
+// pluginSubcommands are Claude Code 2.1.339's first words of /plugin
+// that sxh has (no marketplace: sxh-daemon installs no plugins).
+var pluginSubcommands = []commands.Completion{
+	{Value: "list", Description: "List installed plugins"},
+	{Value: "enable", Description: "Turn on an installed plugin"},
+	{Value: "disable", Description: "Turn off an installed plugin"},
+	{Value: "uninstall", Description: "Remove an installed plugin"},
+}
+
+// pluginListFlags are Claude Code's completions after /plugin list.
+var pluginListFlags = []commands.Completion{
+	{Value: "--enabled", Description: "Show only plugins that are on"},
+	{Value: "--disabled", Description: "Show only plugins that are off"},
+}
+
+// pluginMatch is Claude Code's filter of /plugin completions: the values
+// that start with the word, then those that contain it.
+func pluginMatch(cs []commands.Completion, word string) []commands.Completion {
+	if word == "" {
+		return cs
+	}
+	w := strings.ToLower(word)
+	var pre, in []commands.Completion
+	for _, c := range cs {
+		v := strings.ToLower(c.Value)
+		switch {
+		case strings.HasPrefix(v, w):
+			pre = append(pre, c)
+		case strings.Contains(v, w):
+			in = append(in, c)
+		}
+	}
+	return append(pre, in...)
+}
+
+// pluginCompletions is Claude Code's getPluginArgumentCompletions for the
+// verbs sxh has: the verb, then the installed plugins it applies to
+// (enable: the ones off; disable: the ones on) with their version, or
+// list's filters.
+func pluginCompletions(h commands.Host, args string) []commands.Completion {
+	words := strings.Split(args, " ")
+	word := words[len(words)-1]
+	if len(words) == 1 {
+		return pluginMatch(pluginSubcommands, word)
+	}
+	if len(words) != 2 {
+		return nil
+	}
+	switch verb := strings.ToLower(words[0]); verb {
+	case "list", "ls":
+		return pluginMatch(pluginListFlags, word)
+	case "enable", "disable", "uninstall":
+		m := modelOf(h)
+		if m == nil {
+			return nil
+		}
+		var out []commands.Completion
+		for _, p := range feature[pluginNames](m, "pluginnames").plugins {
+			on := p.Status == "enabled"
+			if (verb == "enable" && on) || (verb == "disable" && !on) {
+				continue
+			}
+			c := commands.Completion{Value: p.Name}
+			if p.Version != "" && p.Version != "unknown" {
+				c.Description = "v" + p.Version
+			}
+			out = append(out, c)
+		}
+		slices.SortFunc(out, func(a, b commands.Completion) int { return strings.Compare(a.Value, b.Value) })
+		return pluginMatch(out, word)
+	}
+	return nil
 }
