@@ -499,6 +499,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		var followups []string
 		var batch []ToolBatchCall
 		rejected, deferred := false, false
+		hookStop := "" // a PostToolUse hook's continue: false
 		for i, use := range uses {
 			if rejected {
 				// Claude Code's result for the calls after a refusal in
@@ -575,6 +576,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			results = append(results, providers.ToolResultBlock{CallID: use.CallID, Content: output, IsError: out.IsError, Parts: resultParts(out.Parts)})
 			batch = append(batch, ToolBatchCall{Name: use.Name, CallID: use.CallID, Input: use.Input, Output: output, IsError: out.IsError})
 			rejected = rejected || out.Output == tools.UserRejected
+			if r, _ := out.Data[DataHookStopped].(string); r != "" && hookStop == "" {
+				hookStop = r
+			}
 			if out.Followup != "" {
 				followups = append(followups, out.Followup)
 			}
@@ -621,11 +625,15 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			// The turn ends interrupted, as Claude Code's does.
 			return "", ErrInterrupted
 		}
+		stopEvent := "PostToolBatch"
+		if hookStop != "" && batchStop == nil {
+			batchStop, stopEvent = &ToolBatchOutcome{Stop: true, Message: hookStop}, "PostToolUse"
+		}
 		if batchStop != nil {
 			// A PostToolBatch hook stopped the loop: the turn ends here
 			// (Claude Code's hook_stopped; Stop hooks still run).
 			l.store.Ephemeral(ctx, tr.SessionID, event.AgentProgress, map[string]any{
-				"phase": "hook_stopped", "turn_id": tr.TurnID, "hook_event": "PostToolBatch", "message": batchStop.Message,
+				"phase": "hook_stopped", "turn_id": tr.TurnID, "hook_event": stopEvent, "message": batchStop.Message,
 			})
 			break
 		}

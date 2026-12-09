@@ -1,0 +1,205 @@
+package extmodule
+
+import (
+	"encoding/json"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/hooks"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/tools"
+)
+
+// maxHookResponse bounds the output copied into tool_response.
+const maxHookResponse = 64 << 10
+
+// toolResponse is a call's tool_response as Claude Code 2.1.337 gives it
+// to PostToolUse hooks: the tool's result object (Bash's {stdout, stderr,
+// interrupted, …}, Read's {type, file}, …), the text for other tools.
+func toolResponse(call *agent.ToolCallInfo, result *tools.Result) any {
+	out := clipText(result.Output, maxHookResponse)
+	var in map[string]any
+	_ = json.Unmarshal(call.Input, &in)
+	str := func(k string) string { s, _ := in[k].(string); return s }
+	path := str("file_path")
+	if path == "" {
+		path = str("path")
+	}
+	lines := func(s string) int {
+		if s == "" {
+			return 0
+		}
+		return strings.Count(strings.TrimRight(s, "\n"), "\n") + 1
+	}
+	interrupted, _ := result.Data["interrupted"].(bool)
+	switch call.Name {
+	case "Bash":
+		r := map[string]any{"stdout": out, "stderr": "", "interrupted": interrupted, "isImage": false, "noOutputExpected": false}
+		if d, ok := result.Data["bashEditDiff"]; ok && d != nil {
+			r["bashEditDiff"] = d
+		}
+		return r
+	case "Read":
+		start := 1
+		if v, ok := in["offset"].(float64); ok && v > 0 {
+			start = int(v)
+		}
+		n := lines(out)
+		return map[string]any{"type": "text", "file": map[string]any{
+			"filePath": path, "content": out, "numLines": n, "startLine": start, "totalLines": start - 1 + n,
+		}}
+	case "Write":
+		typ := "create"
+		if strings.Contains(strings.ToLower(out), "updated") {
+			typ = "update"
+		}
+		return map[string]any{"type": typ, "filePath": path, "content": str("content"), "structuredPatch": []any{}, "originalFile": nil}
+	case "Edit":
+		replaceAll, _ := in["replace_all"].(bool)
+		return map[string]any{"filePath": path, "oldString": str("old_string"), "newString": str("new_string"),
+			"originalFile": nil, "structuredPatch": []any{}, "userModified": false, "replaceAll": replaceAll}
+	case "Glob":
+		files := nonEmptyLines(out)
+		return map[string]any{"durationMs": durationOf(result), "numFiles": len(files), "filenames": files, "truncated": false}
+	case "Grep":
+		mode := str("output_mode")
+		if mode == "" {
+			mode = "files_with_matches"
+		}
+		r := map[string]any{"mode": mode}
+		if mode == "files_with_matches" {
+			files := nonEmptyLines(out)
+			r["numFiles"], r["filenames"] = len(files), files
+		} else {
+			r["numFiles"], r["filenames"], r["content"], r["numLines"] = 0, []string{}, out, lines(out)
+		}
+		return r
+	case "WebFetch":
+		return map[string]any{"bytes": len(out), "code": 200, "codeText": "OK", "result": out, "durationMs": durationOf(result), "url": str("url")}
+	}
+	if strings.HasPrefix(call.Name, "mcp__") {
+		return []map[string]any{{"type": "text", "text": out}}
+	}
+	return out
+}
+
+func nonEmptyLines(s string) []string {
+	out := []string{}
+	for _, l := range strings.Split(s, "\n") {
+		if strings.TrimSpace(l) != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func durationOf(r *tools.Result) int64 {
+	switch v := r.Data["duration_ms"].(type) {
+	case int64:
+		return v
+	case int:
+		return int64(v)
+	case float64:
+		return int64(v)
+	}
+	return 0
+}
+
+// updatedOutputText reads a PostToolUse hook's updatedToolOutput as the
+// text the model gets: a string as it is, a tool's result object by the
+// tool's shape (Bash's stdout and stderr, Read's file.content, Grep's
+// content or filenames, Glob's filenames, WebFetch's result), an MCP
+// content array by its text blocks. ok is false when it does not fit.
+func updatedOutputText(tool string, raw json.RawMessage) (string, bool) {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s, true
+	}
+	if strings.HasPrefix(tool, "mcp__") {
+		var blocks []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		}
+		if json.Unmarshal(raw, &blocks) == nil {
+			var parts []string
+			for _, b := range blocks {
+				if b.Type == "text" {
+					parts = append(parts, b.Text)
+				}
+			}
+			return strings.Join(parts, "\n"), true
+		}
+		var obj struct {
+			Content json.RawMessage `json:"content"`
+		}
+		if json.Unmarshal(raw, &obj) == nil && len(obj.Content) > 0 {
+			return updatedOutputText(tool, obj.Content)
+		}
+		return "", false
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return "", false
+	}
+	get := func(k string) (string, bool) {
+		var v string
+		if r, ok := m[k]; ok && json.Unmarshal(r, &v) == nil {
+			return v, true
+		}
+		return "", false
+	}
+	list := func(k string) (string, bool) {
+		var v []string
+		if r, ok := m[k]; ok && json.Unmarshal(r, &v) == nil {
+			return strings.Join(v, "\n"), true
+		}
+		return "", false
+	}
+	switch tool {
+	case "Bash":
+		out, ok := get("stdout")
+		if !ok {
+			return "", false
+		}
+		if e, _ := get("stderr"); e != "" {
+			out = strings.TrimRight(out, "\n") + "\n" + e
+		}
+		return out, true
+	case "Read":
+		var f struct {
+			File *struct {
+				Content *string `json:"content"`
+			} `json:"file"`
+		}
+		if json.Unmarshal(raw, &f) == nil && f.File != nil && f.File.Content != nil {
+			return *f.File.Content, true
+		}
+	case "Grep":
+		if c, ok := get("content"); ok {
+			return c, true
+		}
+		return list("filenames")
+	case "Glob":
+		return list("filenames")
+	case "WebFetch":
+		return get("result")
+	}
+	return "", false
+}
+
+// postToolUseFeedback is what the model gets from PostToolUse hooks
+// after the result, as Claude Code words it: each blocking error
+// ("<hook> hook blocking error from command: \"<command>\": <error>")
+// and the additional context ("<hook> hook additional context: …"), in
+// system reminders.
+func postToolUseFeedback(name string, res hooks.Result) []string {
+	var out []string
+	for _, o := range res.Outcomes {
+		if o.Blocked {
+			out = append(out, "<system-reminder>\n"+name+" hook blocking error from command: \""+o.Hook.Label()+"\": "+o.Message+"\n</system-reminder>")
+		}
+	}
+	if len(res.Context) > 0 {
+		out = append(out, "<system-reminder>\n"+name+" hook additional context: "+strings.Join(res.Context, "\n")+"\n</system-reminder>")
+	}
+	return out
+}

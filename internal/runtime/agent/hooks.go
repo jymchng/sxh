@@ -187,6 +187,10 @@ type ToolCallInfo struct {
 // deferred; its value is the hook's name.
 const DataHookDeferred = "hook_deferred"
 
+// DataHookStopped marks (tools.Result.Data) a call after which a hook
+// stopped the turn (continue: false); its value is the stop reason.
+const DataHookStopped = "hook_stopped"
+
 func keepCtx(ctx context.Context) context.Context { return context.WithoutCancel(ctx) }
 
 // TurnEnd reports how a turn's loop ended.

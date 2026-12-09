@@ -275,25 +275,48 @@ func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, resu
 	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.PostToolUse, call.Name)) == 0 {
 		return
 	}
-	response := map[string]any{"output": clipText(result.Output, 64<<10), "is_error": result.IsError}
-	// bashEditDiffEnabled: the files a Bash command changed (Claude Code
-	// passes them in tool_response).
-	if d, ok := result.Data["bashEditDiff"]; ok && d != nil {
-		response["bashEditDiff"] = d
+	var dur *int64
+	if d := durationOf(result); d > 0 {
+		dur = &d
 	}
 	res := m.run(ctx, snap, hookRun{log: call.SessionID, turnID: call.TurnID, tool: call.Name, callID: call.CallID},
 		hooks.PostToolUse, call.Name, call.WorkspacePath, hooks.Payload{
 			SessionID: call.SessionID, TurnID: call.TurnID,
 			ToolName: call.Name, ToolInput: call.Input, ToolUseID: call.CallID,
-			ToolResponse: response,
+			ToolResponse: toolResponse(call, result), DurationMS: dur,
 		})
-	var extra []string
-	if res.Blocked {
-		extra = append(extra, res.Reason)
+	name := hooks.HookName(hooks.PostToolUse, call.Name)
+	var notes []string
+	// updatedToolOutput: the last hook's wins; one that does not fit the
+	// tool's output keeps the original, with Claude Code's note.
+	for i := len(res.Outcomes) - 1; i >= 0; i-- {
+		o := res.Outcomes[i]
+		if len(o.UpdatedToolOutput) == 0 {
+			continue
+		}
+		if text, ok := updatedOutputText(call.Name, o.UpdatedToolOutput); ok {
+			result.Output, result.Parts = text, nil
+		} else {
+			notes = append(notes, "<system-reminder>\nPostToolUse hook returned updatedToolOutput that does not match "+call.Name+"'s output shape; using original output.\n</system-reminder>")
+		}
+		break
 	}
-	extra = append(extra, res.Context...)
-	if len(extra) > 0 {
-		result.Output = strings.TrimRight(result.Output, "\n") + "\n\n[hook] " + strings.Join(extra, "\n[hook] ")
+	notes = append(notes, postToolUseFeedback(name, res)...)
+	for _, o := range res.Outcomes {
+		if o.Stopped {
+			if result.Data == nil {
+				result.Data = map[string]any{}
+			}
+			result.Data[agent.DataHookStopped] = nonEmpty(o.StopReason, "Execution stopped by PostToolUse hook")
+			break
+		}
+	}
+	if len(notes) > 0 {
+		f := strings.Join(notes, "\n")
+		if result.Followup != "" {
+			f = result.Followup + "\n" + f
+		}
+		result.Followup = f
 	}
 }
 

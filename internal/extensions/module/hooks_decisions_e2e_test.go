@@ -163,3 +163,56 @@ func TestNotificationHookTexts(t *testing.T) {
 		t.Fatalf("idle notification = %v", n)
 	}
 }
+
+// TestPostToolUseHookOutputs: Claude Code's PostToolUse. tool_response
+// is the tool's result object (Read's {type, file}); updatedToolOutput
+// replaces what the model reads; additionalContext reaches it as
+// "PostToolUse:Read hook additional context: …"; continue: false ends
+// the turn after the call.
+func TestPostToolUseHookOutputs(t *testing.T) {
+	t.Parallel()
+	logf := filepath.Join(t.TempDir(), "post.jsonl")
+	script := `in=$(cat); printf '%s\n' "$in" >> '` + logf + `'; case "$in" in ` +
+		`*'other.txt'*) echo '{"continue":false,"stopReason":"enough"}';; ` +
+		`*'"tool_name":"Read"'*) echo '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"CTX-NOTE","updatedToolOutput":{"type":"text","file":{"filePath":"x","content":"REPLACED-CONTENT"}}}}';; ` +
+		`esac`
+	e := newEnv(t, envOpts{
+		files: map[string]string{"notes.txt": "ORIGINAL-CONTENT", "other.txt": "OTHER"},
+		configure: func(c *config.Config) {
+			c.Hooks.PostToolUse = hookList(config.HookSpec{Command: script})
+		},
+	})
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "p1", Tool: "Read", Args: json.RawMessage(`{"file_path":"` + e.path("notes.txt") + `"}`)},
+		fake.ToolCallStep{CallID: "p2", Tool: "Read", Args: json.RawMessage(`{"file_path":"` + e.path("other.txt") + `"}`)},
+		fake.TextStep{Chunks: []string{"never"}},
+	)
+	if tr := e.run(e.c, sid, "read"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	reqs := e.d.Fake().Requests()
+	if len(reqs) != 2 {
+		t.Fatalf("the turn went on after continue: false: %d requests", len(reqs))
+	}
+	txt := reqText(reqs[1])
+	if !strings.Contains(txt, "REPLACED-CONTENT") || strings.Contains(txt, "ORIGINAL-CONTENT") ||
+		!strings.Contains(txt, "PostToolUse:Read hook additional context: CTX-NOTE") {
+		t.Fatalf("model input: %s", txt)
+	}
+	b, _ := os.ReadFile(logf)
+	var in struct {
+		ToolResponse struct {
+			Type string `json:"type"`
+			File struct {
+				Content string `json:"content"`
+			} `json:"file"`
+		} `json:"tool_response"`
+	}
+	if err := json.Unmarshal([]byte(strings.SplitN(string(b), "\n", 2)[0]), &in); err != nil {
+		t.Fatal(err)
+	}
+	if in.ToolResponse.Type != "text" || !strings.Contains(in.ToolResponse.File.Content, "ORIGINAL-CONTENT") {
+		t.Fatalf("tool_response = %+v", in.ToolResponse)
+	}
+}
