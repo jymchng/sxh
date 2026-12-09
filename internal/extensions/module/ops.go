@@ -595,6 +595,7 @@ func (m *Module) serverInfo(ws string, e serverEntry) dto.MCPServerInfo {
 	info.Error = st.Error
 	info.ServerName, info.ServerVersion, info.Instructions = st.Server.Name, st.Server.Version, st.Server.Instructions
 	info.Restarts = st.Restarts
+	info.LogPath = st.LogPath
 	if !st.NextRetry.IsZero() {
 		info.NextRetryAt = st.NextRetry.UTC().Format(time.RFC3339)
 	}

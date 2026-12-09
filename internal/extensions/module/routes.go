@@ -58,6 +58,9 @@ var Features = []string{
 	// last_used_num_startups (Claude Code's pluginUsage) and the client's
 	// num_startups, for /plugin's "Not used recently" group.
 	"plugin_usage",
+	// mcp.list carries each server's log_path: its JSONL log of
+	// connection events and stderr lines (Claude Code's mcp-logs).
+	"mcp_log",
 	// URL-mode MCP elicitation (interaction payload mode "url") and the
 	// mcp.elicitation_complete event.
 	"mcp_elicitation_url",

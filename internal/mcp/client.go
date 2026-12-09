@@ -206,6 +206,9 @@ type Handlers struct {
 	// (absolute paths). When it is nil the client does not declare the
 	// roots capability and refuses the request.
 	Roots func() []string
+	// Stderr, when set, receives each stderr line of a stdio server
+	// (the server's log). It must not block.
+	Stderr func(line string)
 }
 
 // RootURI is the file URI of a root folder.

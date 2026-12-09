@@ -49,6 +49,8 @@ type stdioTransport struct {
 	stdin  io.WriteCloser
 	stdout io.ReadCloser
 	stderr *tailBuffer
+	// onStderr, when set, also receives each stderr line.
+	onStderr func(string)
 
 	writeMu sync.Mutex
 
@@ -91,6 +93,9 @@ func (t *stdioTransport) start(handle func([]byte)) error {
 		return err
 	}
 	t.cmd.Stderr = t.stderr
+	if t.onStderr != nil {
+		t.cmd.Stderr = io.MultiWriter(t.stderr, &lineWriter{line: t.onStderr})
+	}
 	if err := t.cmd.Start(); err != nil {
 		return fmt.Errorf("mcp: start %s: %w", t.cmd.Path, err)
 	}

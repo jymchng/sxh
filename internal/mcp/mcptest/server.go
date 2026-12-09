@@ -41,6 +41,10 @@ func MaybeServeStdio() {
 		s.Skills = DefaultSkills()
 	}
 	s.BadDigest = strings.Contains(mode, "baddigest")
+	if strings.Contains(mode, "stderr") {
+		// A line on stderr (the server log tests).
+		fmt.Fprintln(os.Stderr, "mcptest: ready on stdio")
+	}
 	if strings.Contains(mode, "slowstart") {
 		// A server that takes a while to start (connection tests).
 		time.Sleep(1500 * time.Millisecond)

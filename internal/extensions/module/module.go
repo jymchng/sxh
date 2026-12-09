@@ -261,6 +261,7 @@ func (m *Module) Init(s *application.Services) error {
 		OnChange:       m.onMCPChange,
 		OnRequest:      m.onMCPRequest,
 		OnNotification: m.onMCPNotification,
+		LogDir:         m.mcpLogDir(),
 	})
 
 	s.RegisterConfigValidator(ConfigKey, func(_ context.Context, c application.ConfigCheck) error {
@@ -1006,4 +1007,13 @@ func (m *Module) skillRootsFrom(workspace string, user, project bool) []extensio
 		roots = append(roots, extensions.ProjectSkillRoots(workspace)...)
 	}
 	return roots
+}
+
+// mcpLogDir is the root of the MCP servers' JSONL logs, ~/.sxh/cache
+// (Claude Code: ~/.cache/claude-cli-nodejs); "" without a home.
+func (m *Module) mcpLogDir() string {
+	if !m.Home.Valid() {
+		return ""
+	}
+	return m.Home.Join(sxhhome.CacheDir)
 }

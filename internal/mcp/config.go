@@ -211,7 +211,11 @@ func dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientIn
 			env = append(env, "SXH_PROJECT_DIR="+workspace, "CLAUDE_PROJECT_DIR="+workspace)
 		}
 		peer = "stdio\x00" + dir + "\x00" + cfg.Command + "\x00" + strings.Join(cfg.Args, "\x00") + "\x00" + strings.Join(env, "\x00")
-		mk = func() transport { return newStdioTransport(cfg.Command, cfg.Args, env, dir) }
+		mk = func() transport {
+			t := newStdioTransport(cfg.Command, cfg.Args, env, dir)
+			t.onStderr = h.Stderr
+			return t
+		}
 	}
 	c, err := newClient(mk(), h)
 	if err != nil {

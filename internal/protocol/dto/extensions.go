@@ -328,6 +328,11 @@ type MCPServerInfo struct {
 	// NextRetryAt is when a failed server is retried automatically
 	// (RFC 3339; absent when no retry is scheduled).
 	NextRetryAt string `json:"next_retry_at,omitempty"`
+	// LogPath is the server's JSONL log: connection events and the
+	// stderr lines of a stdio server, under ~/.sxh/cache/<workspace
+	// slug>/mcp-logs-<server>/ (feature mcp_log; absent before the
+	// first connection).
+	LogPath string `json:"log_path,omitempty"`
 	// Auth is the OAuth state of a remote server: "none" (no grant
 	// stored), "needs_auth" (the server refused sxh: status is
 	// needs_auth), "signing_in" (mcp.authenticate is waiting for the

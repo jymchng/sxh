@@ -59,6 +59,7 @@ Methods, events, tools and capability strings of the extensions area
 | `plugin_marketplaces` | `plugin.install`, `plugin.update`, `plugin.marketplace.list` / `.add` / `.remove` / `.update`; `plugin.list` `marketplaces`; plugin ids `name@marketplace` in `plugin.enable`, `plugin.disable`, `plugin.uninstall` (see [Marketplaces](#marketplaces)) |
 | `skill_usage` | `skills.list` `usage_count` and `last_used_at` |
 | `plugin_usage` | `plugin.list` `usage_count`, `last_used_at`, `last_used_num_startups` per plugin and `num_startups` (see [plugin usage](#plugin-usage)) |
+| `mcp_log` | `mcp.list` `log_path` per server: its JSONL log of connection events and stderr lines (see [`mcp.list`](#mcplist-session_id)) |
 | `mcp_elicitation_url` | URL-mode MCP elicitation (payload `mode: "url"`) and the `mcp.elicitation_complete` event ([interactions.md](interactions.md#elicitation)) |
 | `builtin_prompts` | `commands.builtin_prompt`: the prompts of the built-in prompt commands `/team-onboarding` and `/insights` (`/security-review` is a bundled skill, rendered by `commands.render`) |
 
@@ -828,6 +829,7 @@ Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
   "prompts": [{"name": "greet", "command": "mcp__test__greet", "description": "...", "arguments": [{"name": "who", "required": true}]}],
   "resources": [{"server": "test", "uri": "test://hello", "name": "hello", "mime_type": "text/plain", "mention": "@test:test://hello"}],
   "restarts": 0, "next_retry_at": "",
+  "log_path": "/home/me/.sxh/cache/-abs-ws/mcp-logs-test/2026-12-09T16-54-56-604Z.jsonl",
   "auth": "", "auth_url": "", "auth_error": ""
 }
 ```
@@ -852,6 +854,18 @@ Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
   `open_world_hint` annotations and its `input_schema` (the JSON Schema
   of the arguments) when the server gives them: the `/mcp` tool view
   shows them as Claude Code does (Behavior, Parameters).
+- `log_path` (feature `mcp_log`): the server's JSONL log, as Claude Code
+  keeps `~/.cache/claude-cli-nodejs/<cwd slug>/mcp-logs-<server>/`. sxh
+  writes `~/.sxh/cache/<workspace slug>/mcp-logs-<server>/<start>.jsonl`
+  (slug: every character other than a letter, digit, `_` or `.` made
+  `-`; start: the first connection's UTC time, `:` and `.` made `-`).
+  One object per line: `{"debug": "...", "timestamp", "cwd"}` for the
+  connection events ("Starting connection with timeout of 30000ms",
+  "Successfully connected (transport: stdio) in 12ms", "Connection
+  established with capabilities: {...}", "Server stderr: <line>",
+  "Closing connection") and `{"error": "..."}` for a failed or dropped
+  connection. Absent before the first connection. `/mcp` and `/plugin`
+  show it as the server view's Log line.
 
 ### `mcp.restart {session_id, name}`
 
