@@ -228,43 +228,196 @@ func parseShell(cmd string) shellParse {
 }
 
 // stripWrappers removes command wrappers that only change how the wrapped
-// command runs (timeout, nohup, time, nice), so rules and allow-lists see
-// the real command.
+// command runs, so rules and allow-lists see the real command. The set and
+// the accepted option forms are Claude Code 2.1.339's (its wrapper
+// patterns, for example `^stdbuf(?:[ \t]+-[ioe][LN0-9]+)+[ \t]+(?:--[ \t]+)?`
+// and `^command(?:[ \t]+-p+)*(?:[ \t]+--)?[ \t]+(?!-)`): timeout, time,
+// nice, nohup, stdbuf, command, builtin, noglob and xargs. A wrapper with
+// an option outside those forms is left in place, so the command is
+// matched as written.
 func stripWrappers(argv []string) []string {
 	for len(argv) > 1 {
-		switch argv[0] {
-		case "nohup", "time":
-			argv = argv[1:]
-		case "timeout":
-			i := 1
-			for i < len(argv) && strings.HasPrefix(argv[i], "-") {
-				if argv[i] == "-k" || argv[i] == "-s" || argv[i] == "--kill-after" || argv[i] == "--signal" {
-					i++
-				}
-				i++
-			}
-			i++ // the duration
-			if i >= len(argv) {
-				return argv
-			}
-			argv = argv[i:]
-		case "nice":
-			i := 1
-			for i < len(argv) && strings.HasPrefix(argv[i], "-") {
-				if argv[i] == "-n" || argv[i] == "--adjustment" {
-					i++
-				}
-				i++
-			}
-			if i >= len(argv) {
-				return argv
-			}
-			argv = argv[i:]
-		default:
+		rest, ok := stripOneWrapper(argv)
+		if !ok || len(rest) == 0 {
 			return argv
 		}
+		argv = rest
 	}
 	return argv
+}
+
+// timeoutValue matches the value of timeout's -k and -s options.
+func timeoutValue(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || strings.ContainsRune("_.+-", r)) {
+			return false
+		}
+	}
+	return true
+}
+
+// timeoutDuration matches `\d+(?:\.\d+)?[smhd]?`.
+func timeoutDuration(s string) bool {
+	if s != "" && strings.ContainsRune("smhd", rune(s[len(s)-1])) {
+		s = s[:len(s)-1]
+	}
+	whole, frac, dotted := strings.Cut(s, ".")
+	if !isDigits(whole) {
+		return false
+	}
+	return !dotted || isDigits(frac)
+}
+
+// skipDashDash drops one leading "--".
+func skipDashDash(argv []string) []string {
+	if len(argv) > 0 && argv[0] == "--" {
+		return argv[1:]
+	}
+	return argv
+}
+
+// stripOneWrapper removes the wrapper at argv[0] with its options. ok is
+// false when argv[0] is no wrapper or its options are not in Claude Code's
+// accepted forms.
+func stripOneWrapper(argv []string) (rest []string, ok bool) {
+	switch argv[0] {
+	case "nohup", "time":
+		return skipDashDash(argv[1:]), true
+	case "timeout":
+		i := 1
+		for i < len(argv) {
+			a := argv[i]
+			switch {
+			case a == "--foreground" || a == "--preserve-status" || a == "--verbose" || a == "-v":
+				i++
+			case strings.HasPrefix(a, "--kill-after=") || strings.HasPrefix(a, "--signal="):
+				if _, v, _ := strings.Cut(a, "="); !timeoutValue(v) {
+					return nil, false
+				}
+				i++
+			case a == "--kill-after" || a == "--signal" || a == "-k" || a == "-s":
+				if i+1 >= len(argv) || !timeoutValue(argv[i+1]) {
+					return nil, false
+				}
+				i += 2
+			case len(a) > 2 && (strings.HasPrefix(a, "-k") || strings.HasPrefix(a, "-s")) && timeoutValue(a[2:]):
+				i++
+			default:
+				goto duration
+			}
+		}
+	duration:
+		rest = skipDashDash(argv[i:])
+		if len(rest) < 2 || !timeoutDuration(rest[0]) {
+			return nil, false
+		}
+		return rest[1:], true
+	case "nice":
+		rest = argv[1:]
+		switch {
+		case len(rest) >= 2 && rest[0] == "-n" && isDigits(strings.TrimPrefix(rest[1], "-")):
+			rest = rest[2:]
+		case len(rest) >= 1 && len(rest[0]) > 1 && rest[0][0] == '-' && isDigits(rest[0][1:]):
+			rest = rest[1:]
+		}
+		return skipDashDash(rest), true
+	case "stdbuf":
+		i := 1
+		for i < len(argv) && stdbufOption(argv[i]) {
+			i++
+		}
+		if i == 1 {
+			return nil, false
+		}
+		return skipDashDash(argv[i:]), true
+	case "command":
+		i := 1
+		for i < len(argv) && len(argv[i]) > 1 && strings.Trim(argv[i], "p") == "-" {
+			i++
+		}
+		rest = skipDashDash(argv[i:])
+		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
+			return nil, false
+		}
+		return rest, true
+	case "builtin":
+		rest = skipDashDash(argv[1:])
+		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
+			return nil, false
+		}
+		return rest, true
+	case "noglob":
+		if strings.HasPrefix(argv[1], "-") {
+			return nil, false
+		}
+		return argv[1:], true
+	case "xargs":
+		return stripXargs(argv)
+	}
+	return nil, false
+}
+
+// stdbufOption matches `-[ioe][LN0-9]+`.
+func stdbufOption(a string) bool {
+	if len(a) < 3 || a[0] != '-' || !strings.ContainsRune("ioe", rune(a[1])) {
+		return false
+	}
+	for _, r := range a[2:] {
+		if r != 'L' && r != 'N' && (r < '0' || r > '9') {
+			return false
+		}
+	}
+	return true
+}
+
+// stripXargs removes xargs and its options; the wrapped command is the
+// rest. The options are the ones Claude Code accepts for xargs: -I and -E
+// with a word, -n, -P, -L and -s with a number, -d with one character, and
+// the switches -0, -t, -r and -x. -i and -e (optional arguments) and any
+// other option keep xargs in place.
+func stripXargs(argv []string) (rest []string, ok bool) {
+	i := 1
+	for i < len(argv) && strings.HasPrefix(argv[i], "-") && argv[i] != "-" {
+		a := argv[i]
+		if a == "--" {
+			i++
+			break
+		}
+		if len(a) < 2 || a[1] == '-' {
+			return nil, false
+		}
+		// A bundle of switches, optionally ending in an option with a value.
+		j := 1
+		for ; j < len(a); j++ {
+			c := a[j]
+			if strings.IndexByte("0trx", c) >= 0 {
+				continue
+			}
+			if strings.IndexByte("IEnPLsd", c) < 0 {
+				return nil, false
+			}
+			val := a[j+1:]
+			if val == "" {
+				i++
+				if i >= len(argv) {
+					return nil, false
+				}
+				val = argv[i]
+			}
+			if strings.IndexByte("nPLs", c) >= 0 && !isDigits(val) {
+				return nil, false
+			}
+			break
+		}
+		i++
+	}
+	if i >= len(argv) {
+		return nil, false
+	}
+	return argv[i:], true
 }
 
 func anyArg(args []string, bad func(string) bool) bool {
