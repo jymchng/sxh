@@ -32,9 +32,15 @@ Retryable}`. Classification (`providers.Classify`):
 | 401/403 | auth | no |
 | 429 | rate_limit | yes |
 | 408 | timeout | yes |
+| 409 | server | yes |
 | other 4xx | bad_request | no |
-| 5xx | server | yes |
-| transport errors | network | yes |
+| 503, 529 | overloaded | yes |
+| other 5xx | server | yes |
+| TLS certificate error | network | no |
+| other transport errors | network | yes |
+
+A response's `x-should-retry: true|false` header overrides the retry
+decision, as in Claude Code.
 
 The agent loop retries **only retryable** kinds (`RetryAttempts`,
 `RetryBackoff`); auth and bad requests fail the turn immediately. Error

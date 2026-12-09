@@ -98,7 +98,36 @@
   more`, `thinking some more`, `deep in thought`);
   `CLAUDE_AX_SCREEN_READER` turns the screen reader mode on.
 
-## v0.1.69 — 2026-12-09 — best-guess features, /plugin Installed tab, PR worktree credentials, Claude Code's API error texts
+## v0.1.69 — 2026-12-09 — best-guess features, /plugin Installed tab, PR worktree credentials, Claude Code's API error texts, documentation refresh
+
+### Added
+- **A complete settings example**: `docs/settings.example.jsonc` comments
+  every key of a user settings file (providers, model, permissions,
+  sandbox, hooks, env, status line, MCP, plugins, skills, worktrees,
+  auto mode, TUI preferences, `sxhTui`, the `daemon` section), and
+  `examples/settings.json` is the same content as plain JSON to copy
+  (settings files take no comments). `TestSettingsExample`
+  (internal/config) parses both with sxh's own loaders and fails on any
+  key sxh does not know.
+
+### Changed
+- **README rewritten**: what sxh is and how it relates to Claude Code,
+  features, quick start (install, `sxh update`, provider, first run),
+  usage (TUI, `-p`, background sessions), configuration, architecture,
+  the docs map and development.
+- **Documentation matches v0.1.68**: daemon examples sit under
+  `"daemon"` (top-level `network`, `web`, `mcp`, `auth`, `http` were
+  refused); the sandbox asks about hosts off the list; `Cd` and
+  `Skill(name)` rules; the daemon's permission rules and defaults; goals,
+  agents, history and instruction keys; `processes.logCapBytes`;
+  `sxh update` and `sxh install`; plugins and marketplaces; skill
+  locations, precedence and frontmatter; hook events; tools; CI jobs;
+  turn resumption after a restart.
+### Changed
+- A failed turn's "There's an issue with the selected model" row names
+  a model the catalog knows by its display name, as Claude Code does,
+  and any other model by its id.
+
 
 ### Added
 - Features of Claude Code that cannot be checked offline, built from a

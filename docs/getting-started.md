@@ -74,13 +74,17 @@ To use an OpenAI-compatible server, create `~/.sxh/settings.json`
     "main": {
       "type": "openai",
       "baseUrl": "http://localhost:4000/v1",
-      "apiKeyEnv": "OPENAI_API_KEY"
+      "apiKeyEnv": "OPENAI_API_KEY",
+      "discoverModels": true
     }
   }
 }
 ```
 
-Set the named environment variable as required by your provider. Run
+A provider needs a model: `discoverModels` lists the endpoint's
+`/models`; without it name the models (`"models": ["your-model"]`) or a
+default (`"model": "your-model"`). Set the named environment variable as
+required by your provider. Run
 `sxh doctor`, then `sxh daemon restart`. The same file takes several
 providers, models listed by the endpoint or by you, aliases and key
 helpers: see [Writing sxh configuration](configuration.md), the guide to
