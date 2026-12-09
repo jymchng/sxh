@@ -112,7 +112,13 @@ func tmuxLaunch(ctx context.Context, link daemonlink.Link, sid string, stderr io
 		return cmd.Run()
 	}
 	exists := exec.Command("tmux", "has-session", "-t", name).Run() == nil
-	for _, step := range tmuxSteps(os.Getenv("TMUX") != "", exists, name, sess.WorkspacePath, self, sid) {
+	prefix := "C-b"
+	if out, err := exec.Command("tmux", "show-options", "-g", "prefix").Output(); err == nil {
+		if f := strings.Fields(string(out)); len(f) >= 2 && f[0] == "prefix" {
+			prefix = f[1]
+		}
+	}
+	for _, step := range tmuxSteps(os.Getenv("TMUX") != "", exists, name, sess.WorkspacePath, self, sid, prefix) {
 		if err := tmux(true, step...); err != nil {
 			fmt.Fprintln(stderr, "sxh: tmux:", err)
 			return exitError
@@ -125,8 +131,17 @@ func tmuxLaunch(ctx context.Context, link daemonlink.Link, sid string, stderr io
 // Code runs them: outside tmux `new-session -A -s <name>` (attach when
 // it exists); inside tmux a detached `new-session -d` unless it exists,
 // then `switch-client`.
-func tmuxSteps(insideTmux, exists bool, name, dir, self, sid string) [][]string {
-	run := []string{"-c", dir, "--", self, "--resume", sid}
+//
+// The client inside is told its tmux session and prefix key (Claude
+// Code's CLAUDE_CODE_TMUX_SESSION, _PREFIX and _PREFIX_CONFLICTS), which
+// it shows at start (tmuxSessionNotice).
+func tmuxSteps(insideTmux, exists bool, name, dir, self, sid, prefix string) [][]string {
+	conflicts := ""
+	if tmuxPrefixConflicts[prefix] {
+		conflicts = "1"
+	}
+	run := []string{"-c", dir, "--", "env", "SXH_TMUX_SESSION=" + name, "SXH_TMUX_PREFIX=" + prefix,
+		"SXH_TMUX_PREFIX_CONFLICTS=" + conflicts, self, "--resume", sid}
 	if !insideTmux {
 		return [][]string{append([]string{"new-session", "-A", "-s", name}, run...)}
 	}
@@ -135,4 +150,26 @@ func tmuxSteps(insideTmux, exists bool, name, dir, self, sid string) [][]string 
 		steps = append(steps, append([]string{"new-session", "-d", "-s", name}, run...))
 	}
 	return append(steps, []string{"switch-client", "-t", name})
+}
+
+// tmuxPrefixConflicts are the tmux prefix keys the prompt uses itself
+// (Claude Code's list).
+var tmuxPrefixConflicts = map[string]bool{
+	"C-b": true, "C-c": true, "C-d": true, "C-t": true, "C-o": true,
+	"C-r": true, "C-s": true, "C-g": true, "C-e": true,
+}
+
+// tmuxSessionNotice is Claude Code's start notice of a client running
+// in the tmux session of its worktree ("" outside one):
+// `tmux session: <name> · detach with C-a d`, or, when the prefix is a
+// key the prompt uses, `… C-b C-b d (press prefix twice - sxh uses C-b)`.
+func tmuxSessionNotice(getenv func(string) string) string {
+	name, prefix := getenv("SXH_TMUX_SESSION"), getenv("SXH_TMUX_PREFIX")
+	if name == "" {
+		return ""
+	}
+	if getenv("SXH_TMUX_PREFIX_CONFLICTS") != "" {
+		return fmt.Sprintf("tmux session: %s · detach with %s %s d (press prefix twice - sxh uses %s)", name, prefix, prefix, prefix)
+	}
+	return fmt.Sprintf("tmux session: %s · detach with %s d", name, prefix)
 }

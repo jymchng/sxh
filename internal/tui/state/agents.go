@@ -92,17 +92,21 @@ type Subagent struct {
 	LastToolInfo string `json:"-"`
 	// Summary is the progress label of a running background child
 	// (subagent.summary, Claude Code's agent summary).
-	Summary     string         `json:"summary,omitempty"`
-	Tool        string         `json:"-"`
-	Tokens      int64          `json:"-"` // from subagent.progress (0 = unknown)
-	Progress    time.Time      `json:"-"` // last progress (local receive time)
-	Descendants int            `json:"-"` // live descendants (session.tree)
-	Queued      int            `json:"-"` // undelivered messages to the child
-	Unread      bool           `json:"-"` // a message from the child arrived since it was viewed
-	StoppedBy   string         `json:"-"`
-	Attention   []ChildRequest `json:"-"` // open requests (state requested)
-	ToolCalls   []string       `json:"-"` // recent tool calls from progress (newest last)
-	lastUseCall string         // the call of the newest ToolCalls entry
+	Summary string `json:"summary,omitempty"`
+	Tool    string `json:"-"`
+	Tokens  int64  `json:"-"` // from subagent.progress (0 = unknown)
+	// OutputTokens is the output of the child's run so far
+	// (subagent.progress output_tokens, then the run's usage): a
+	// foreground child's counts in the parent's spinner (REND-14).
+	OutputTokens int64          `json:"-"`
+	Progress     time.Time      `json:"-"` // last progress (local receive time)
+	Descendants  int            `json:"-"` // live descendants (session.tree)
+	Queued       int            `json:"-"` // undelivered messages to the child
+	Unread       bool           `json:"-"` // a message from the child arrived since it was viewed
+	StoppedBy    string         `json:"-"`
+	Attention    []ChildRequest `json:"-"` // open requests (state requested)
+	ToolCalls    []string       `json:"-"` // recent tool calls from progress (newest last)
+	lastUseCall  string         // the call of the newest ToolCalls entry
 	// ToolUseCount counts the tool calls of the run seen in progress
 	// (the detail's `N tools` before the run's usage is known).
 	ToolUseCount int `json:"-"`
@@ -555,6 +559,7 @@ func reduceSubagentProgress(s *Session, e Event) Change {
 		Tool     string `json:"tool"`
 		Phase    string `json:"phase"`
 		Tokens   *int64 `json:"tokens"`
+		Output   int64  `json:"output_tokens"`
 		Command  string `json:"command"`
 		CallID   string `json:"call_id"`
 		Bg       bool   `json:"background"`
@@ -595,6 +600,9 @@ func reduceSubagentProgress(s *Session, e Event) Change {
 	c.Tool, c.Phase = p.Tool, p.Phase
 	if p.Tokens != nil && *p.Tokens > 0 {
 		c.Tokens = *p.Tokens
+	}
+	if p.Output > 0 {
+		c.OutputTokens = p.Output
 	}
 	c.Progress = e.At()
 	c.Rev = s.nextRev()
@@ -638,6 +646,9 @@ func reduceSubagentCompleted(s *Session, e Event) Change {
 	c.ResultPrev, c.Error, c.StoppedBy = p.Preview, p.Error, p.StoppedBy
 	if p.Usage != nil {
 		c.Usage = p.Usage
+		if p.Usage.OutputTokens > 0 {
+			c.OutputTokens = p.Usage.OutputTokens
+		}
 	}
 	c.DurationMs = p.DurationMs
 	c.EndedAt = e.At()
@@ -747,4 +758,21 @@ func (it *Item) Inbound() InboundMessage {
 	var m InboundMessage
 	_ = json.Unmarshal(it.Content, &m)
 	return m
+}
+
+// ForegroundOutput sums the output tokens of the foreground children the
+// turn started: Claude Code's `↓ N tokens` counts what a foreground
+// agent streams (REND-14). A child moved to the background leaves the
+// count.
+func (a *Agents) ForegroundOutput(turnID string) int64 {
+	if a == nil || turnID == "" {
+		return 0
+	}
+	var n int64
+	for _, c := range a.byID {
+		if c.TurnID == turnID && !c.Background {
+			n += c.OutputTokens
+		}
+	}
+	return n
 }

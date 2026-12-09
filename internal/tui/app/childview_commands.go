@@ -13,7 +13,7 @@ import (
 
 // Slash commands typed in a subagent's view, as Claude Code 2.1.339
 // (docs "Observe and steer running forks"; live capture 2026-12-09,
-// docs/cc-parity/research/agents-panel-live.md §7): messages and skills
+// docs/cc-parity/research/agents-panel-live.md §8): messages and skills
 // go to the viewed agent and /btw answers from its transcript; every
 // other built-in command goes to the main conversation, with two
 // safeguards:

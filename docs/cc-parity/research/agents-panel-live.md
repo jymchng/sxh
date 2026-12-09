@@ -251,3 +251,134 @@ Still open:
   feed (250 ms debounce), with a 30 s overview poll as the safety net.
   Claude Code polls every 10 s while other sessions are live. The feed
   makes sxh at least as fresh, so the poll interval is not changed.
+
+## 8. Agent detail, tasks rows and commands in an agent's view (live, 2026-12-09)
+
+Claude Code 2.1.339 driven in tmux on 2026-12-09 (a scratch project, a
+`general-purpose` agent running one long Bash call), plus the bundle of
+2.1.337 where a text is quoted from code. sxh follows all of it (branch
+`worktree-agent-agents2`).
+
+### 8.1 `/tasks`
+
+- **One running agent and nothing else**: `/tasks` opens that agent's
+  detail directly, not the list.
+- **Nothing running**:
+
+  ```
+  Background
+  No tasks currently running
+  ❯ Earlier in this session (3)
+  Enter to show · Esc to close
+  ```
+
+- **Rows of ended agents** (under "Earlier in this session"):
+  `Sleep job   general-purpose · started 4m ago · last active 3m ago`,
+  `Long job    stopped · general-purpose · started 3m ago`. A failed one
+  reads `failed · <type> · started …`.
+- **Rows of running agents**: `running · <model>`; `needs input` while
+  the agent waits for an approval or an answer.
+
+### 8.2 Agent detail
+
+```
+Long job
+general-purpose · 32s · 22.5k tokens · 1 tool · Haiku 5.5
+
+Progress
+› Bash(python3 -c "import time; time.sleep(280)")
+
+Prompt
+<the prompt, two lines>
+
+← to go back · x to stop · f to foreground · Enter/Space to close · Esc to close
+```
+
+- The stats line is `type · elapsed · tokens · N tools · model`; the
+  branch follows for an agent isolated in a worktree.
+- `Progress` lists the last five tool calls as `Tool(argument)`, the
+  newest marked `›`, older ones indented.
+- A finished agent shows its result and the hint `← to go back ·
+  Enter/Space to close · Esc to close`.
+- Enter and Space close the detail (they do not open the agent's view).
+- After a stop: the transcript notice `● Agent "Long job" was stopped by
+  user` and the footer hint `↓ to resume subagent`.
+
+### 8.3 An agent's view
+
+- Composer placeholder `Message @general-purpose…`; panel hints `enter
+  to view · x to stop` and `↑/↓ to select`.
+- **Commands typed in the view** (also in the documentation, "Observe and
+  steer running forks"):
+  - `/btw`, `/back`, skills and custom commands stay in the view.
+  - `/model` and `/fast` are not run: a notice says `/model changes the
+    main conversation's model, not this agent's` (`/fast`: `… fast mode,
+    not this agent's`), and the typed text stays in the composer.
+  - `/compact`, `/clear` and `/rewind` ask first:
+
+    ```
+    /compact acts on the main conversation, not this agent
+      Run /compact on the main conversation
+    ❯ No, cancel
+    Enter to confirm · Esc to cancel
+    ```
+
+  - Every other built-in command (`/context`, `/help`, …) leaves the view
+    and runs on the main conversation.
+
+### 8.4 Waiting notice (bundle 2.1.337, `enqueueAgentNotification`)
+
+A background agent that stops while a shell of its own still runs is
+announced to the parent model with a `<task-notification>` whose summary
+is `Agent "<description>" is waiting on its own background work`, status
+`completed`, and the note `This agent stopped with background work of its
+own still running. It may resume on its own when that work completes or
+reports, and the same task-id notifies again if it does; the result below
+may be interim.` The transcript row is `● Agent "<description>" is waiting
+on its own background work · <elapsed>`.
+
+### 8.5 Fork rules and the fork gate (bundle 2.1.337)
+
+- A fork that forks: `Fork is not available inside a forked worker.
+  Complete your task directly using your tools.`
+- A fork with `isolation: "remote"`: `Fork cannot use isolation: "remote"
+  — a remote session cannot inherit the conversation context. Omit
+  isolation (or use "worktree"), or spawn a named agent type for remote
+  work.`
+- `CLAUDE_CODE_FORK_SUBAGENT=0` removes `fork` from the Agent tool: the
+  description says `When using the Agent tool, specify a subagent_type
+  parameter to select which agent type to use. If omitted, the
+  general-purpose agent is used.`, and interactive sessions offer
+  `run_in_background` again.
+- `/subtask` is started by the user and is not counted against the limit
+  of running agents.
+
+### 8.6 `--worktree --tmux` (bundle 2.1.337, `gca`, `Oi`, `XWr`)
+
+- Errors before anything is created: `Error: --tmux requires --worktree`;
+  `Error: tmux is not installed.` followed by the install hint of the
+  platform (`Install tmux with: brew install tmux`; `Install tmux with:
+  sudo apt install tmux (Debian/Ubuntu) or sudo dnf install tmux
+  (Fedora/RHEL)`).
+- Without a worktree name one is made up:
+  `<swift|bright|calm|keen|bold>-<fox|owl|elm|oak|ray>-<4 base36>`.
+- The tmux session is named `<repo folder>_<worktree branch>` with `/`,
+  `.` and `#` replaced by `_`. Outside tmux: `tmux new-session -A -s
+  <name> -c <worktree> -- <command>`; inside tmux: a detached
+  `new-session -d` unless `has-session` finds it, then `switch-client`.
+- ExitWorktree works on the session's worktree whether `--worktree` or
+  EnterWorktree made it (one store, `ui()`). `keep` appends ` Tmux
+  session <name> is still running; reattach with \`tmux attach -t\` and
+  that name.`; `remove` runs `tmux kill-session -t <name>`.
+- From a subagent with its own worktree both tools refuse:
+  `ExitWorktree cannot be called from a subagent with a cwd override
+  (isolation: "worktree" or explicit cwd) — it would mutate the parent
+  session's process-wide working directory. This agent is already
+  isolated; use Bash with \`cd\` for directory changes within it.`
+- The client inside gets `CLAUDE_CODE_TMUX_SESSION`, `_PREFIX` (from `tmux
+  show-options -g prefix`) and `_PREFIX_CONFLICTS` (the prefix is one of
+  C-b C-c C-d C-t C-o C-r C-s C-g C-e) and shows at start `tmux session:
+  <name> · detach with <prefix> d`, or `… <prefix> <prefix> d (press
+  prefix twice - Claude uses <prefix>)`. sxh: `SXH_TMUX_*`, a start toast.
+- Not taken over: iTerm2 native panes (`tmux -CC`), which sxh does not
+  have (`--tmux=classic` is its only mode).

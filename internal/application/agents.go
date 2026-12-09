@@ -164,6 +164,10 @@ type AgentsModule struct {
 	stalled    map[string]stallMark
 	// turnTokens sums the usage of running turns (subagent.progress).
 	turnTokens map[string]int64
+	// turnOutput is the output of running turns: what usage.recorded
+	// reported for their finished model calls, and the estimate of the
+	// call streaming now (subagent.progress output_tokens, REND-14).
+	turnOutput map[string]turnOutput
 	// results caches the final assistant text of completed turns, by
 	// turn id, for session.overview (agents_hub.go turnResult).
 	results map[string]string
@@ -238,6 +242,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	m.toolAllow = map[string]toolFilter{}
 	m.activity = map[string]liveActivity{}
 	m.turnTokens = map[string]int64{}
+	m.turnOutput = map[string]turnOutput{}
 	m.results = map[string]string{}
 	m.prompts = map[string]string{}
 	m.wakeLocks = map[string]*sync.Mutex{}
@@ -1681,6 +1686,7 @@ func (m *AgentsModule) onTurnEnded(ctx context.Context, env events.Envelope) {
 	m.mu.Lock()
 	delete(m.activity, env.SessionID)
 	delete(m.turnTokens, p.TurnID)
+	delete(m.turnOutput, p.TurnID)
 	m.mu.Unlock()
 	if m.subagentParent(ctx, env.SessionID) != "" {
 		m.finishRun(ctx, env.SessionID, p.TurnID, false)
@@ -1834,7 +1840,31 @@ func (m *AgentsModule) onUsage(ctx context.Context, env events.Envelope) {
 	}
 	m.mu.Lock()
 	m.turnTokens[p.TurnID] += p.In + p.Out
+	o := m.turnOutput[p.TurnID]
+	o.recorded, o.estimated = o.recorded+p.Out, 0
+	m.turnOutput[p.TurnID] = o
 	m.mu.Unlock()
+}
+
+// turnOutput is the output of a running turn, in tokens.
+type turnOutput struct{ recorded, estimated int64 }
+
+// noteEstimate records the daemon's estimate of the model call a
+// session streams now (usage.estimated) and forwards it to the parent
+// with the session's current activity.
+func (m *AgentsModule) noteEstimate(sessionID, turnID string, tokens int64) {
+	if turnID == "" || tokens <= 0 {
+		return
+	}
+	m.mu.Lock()
+	o := m.turnOutput[turnID]
+	o.estimated = tokens
+	m.turnOutput[turnID] = o
+	a := m.activity[sessionID]
+	m.mu.Unlock()
+	if a.text != "" {
+		m.recordActivity(sessionID, turnID, a.text, a.tool, a.phase, nil, nil)
+	}
 }
 
 // runTap follows every session's ephemeral events: it keeps the live
@@ -1903,6 +1933,10 @@ func (m *AgentsModule) runTap(sub *subscription.Subscription) {
 		case event.ToolOutput:
 			tool = str("tool")
 			text, phase = "running "+tool, "tool_output"
+		case event.UsageEstimated:
+			n, _ := p["output_tokens"].(float64)
+			m.noteEstimate(env.SessionID, str("turn_id"), int64(n))
+			continue
 		default:
 			m.touchProgress(env.SessionID)
 			continue
@@ -1935,6 +1969,7 @@ func (m *AgentsModule) recordActivity(sessionID, turnID, text, tool, phase strin
 		a.sent, a.emitted = text, now
 	}
 	tokens := m.turnTokens[turnID]
+	out := m.turnOutput[turnID].recorded + m.turnOutput[turnID].estimated
 	m.activity[sessionID] = a
 	m.mu.Unlock()
 	if !emit {
@@ -1956,6 +1991,10 @@ func (m *AgentsModule) recordActivity(sessionID, turnID, text, tool, phase strin
 	}
 	if tokens > 0 {
 		payload["tokens"] = tokens
+	}
+	if out > 0 {
+		// The turn's output so far, the call streaming now estimated.
+		payload["output_tokens"] = out
 	}
 	if use != nil {
 		payload["tool_use"], payload["call_id"] = use.label, use.callID

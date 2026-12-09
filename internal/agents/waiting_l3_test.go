@@ -151,7 +151,7 @@ func TestChildShellsReportedToParent(t *testing.T) {
 	ctx, cancel := context.WithTimeout(h.ctx, 30*time.Second)
 	defer cancel()
 	var seen []float64
-	progressCmd := false
+	progressCmd, toolUse, output := false, false, false
 	for len(seen) < 2 {
 		env, ok := st.Next(ctx)
 		if !ok {
@@ -162,8 +162,14 @@ func TestChildShellsReportedToParent(t *testing.T) {
 				Command    string `json:"command"`
 				CallID     string `json:"call_id"`
 				Background bool   `json:"background"`
+				ToolUse    string `json:"tool_use"`
+				Output     int64  `json:"output_tokens"`
 			}
 			_ = json.Unmarshal(env.Payload, &p)
+			// AGENT-08: the call as the agent detail's Progress lists
+			// it; REND-14: the child's output so far.
+			toolUse = toolUse || (p.ToolUse == "Bash(sleep 1)" && p.CallID == "s1")
+			output = output || p.Output > 0
 			if p.Command == "sleep 1" && p.CallID == "s1" && p.Background {
 				progressCmd = true
 			}
@@ -191,6 +197,9 @@ func TestChildShellsReportedToParent(t *testing.T) {
 	}
 	if !progressCmd {
 		t.Fatal("no subagent.progress with the shell call's command")
+	}
+	if !toolUse || !output {
+		t.Fatalf("subagent.progress: tool_use %v, output_tokens %v", toolUse, output)
 	}
 	if seen[0] != 1 || seen[1] != 0 {
 		t.Fatalf("subagent.shells %v, want [1 0]", seen)

@@ -423,7 +423,7 @@ func monStatus(m *state.Monitor) string {
 }
 
 // agentStatus is the text after an agent's row, as Claude Code 2.1.339
-// (live captures, docs/cc-parity/research/agents-panel-live.md §7):
+// (live captures, docs/cc-parity/research/agents-panel-live.md §8):
 // `running · <model>` while it runs; under Earlier `<type> · started 4m
 // ago`, with `stopped · ` or `failed · ` first when it did not finish.
 // `needs input` replaces `running` while a request of the agent waits

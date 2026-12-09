@@ -133,20 +133,33 @@ func TestBackgroundedText(t *testing.T) {
 	if got := backgroundedText("93132ea8"); got != want {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
-	if a := tmuxSteps(false, false, "calc_worktree-feat", "/w", "/bin/sxh", "ses"); len(a) != 1 || strings.Join(a[0], " ") != "new-session -A -s calc_worktree-feat -c /w -- /bin/sxh --resume ses" {
+	if a := tmuxSteps(false, false, "calc_worktree-feat", "/w", "/bin/sxh", "ses", "C-a"); len(a) != 1 || strings.Join(a[0], " ") != "new-session -A -s calc_worktree-feat -c /w -- env SXH_TMUX_SESSION=calc_worktree-feat SXH_TMUX_PREFIX=C-a SXH_TMUX_PREFIX_CONFLICTS= /bin/sxh --resume ses" {
 		t.Fatalf("tmux steps %q", a)
 	}
 	// Inside tmux, as Claude Code: a detached session, then switch-client;
 	// an existing session is only switched to.
-	if a := tmuxSteps(true, false, "n", "/w", "/bin/sxh", "ses"); len(a) != 2 || strings.Join(a[0], " ") != "new-session -d -s n -c /w -- /bin/sxh --resume ses" || strings.Join(a[1], " ") != "switch-client -t n" {
+	if a := tmuxSteps(true, false, "n", "/w", "/bin/sxh", "ses", "C-b"); len(a) != 2 || strings.Join(a[0], " ") != "new-session -d -s n -c /w -- env SXH_TMUX_SESSION=n SXH_TMUX_PREFIX=C-b SXH_TMUX_PREFIX_CONFLICTS=1 /bin/sxh --resume ses" || strings.Join(a[1], " ") != "switch-client -t n" {
 		t.Fatalf("tmux steps inside tmux %q", a)
 	}
-	if a := tmuxSteps(true, true, "n", "/w", "/bin/sxh", "ses"); len(a) != 1 || a[0][0] != "switch-client" {
+	if a := tmuxSteps(true, true, "n", "/w", "/bin/sxh", "ses", "C-b"); len(a) != 1 || a[0][0] != "switch-client" {
 		t.Fatalf("tmux steps for an existing session %q", a)
 	}
 	// Claude Code's XWr: <repo>_<branch> with / . # replaced.
 	if n := tmuxSessionName("/src/my.repo", "worktree-feat/x#1"); n != "my_repo_worktree-feat_x_1" {
 		t.Fatalf("tmux session name %q", n)
+	}
+	// Claude Code's start notice inside the tmux session.
+	env := map[string]string{"SXH_TMUX_SESSION": "calc_worktree-feat", "SXH_TMUX_PREFIX": "C-a"}
+	get := func(k string) string { return env[k] }
+	if n := tmuxSessionNotice(get); n != "tmux session: calc_worktree-feat · detach with C-a d" {
+		t.Fatalf("notice %q", n)
+	}
+	env["SXH_TMUX_PREFIX"], env["SXH_TMUX_PREFIX_CONFLICTS"] = "C-b", "1"
+	if n := tmuxSessionNotice(get); n != "tmux session: calc_worktree-feat · detach with C-b C-b d (press prefix twice - sxh uses C-b)" {
+		t.Fatalf("notice %q", n)
+	}
+	if tmuxSessionNotice(func(string) string { return "" }) != "" {
+		t.Fatal("a notice outside tmux")
 	}
 	if n := tmuxWorktreeName(); !regexp.MustCompile(`^(swift|bright|calm|keen|bold)-(fox|owl|elm|oak|ray)-[0-9a-z]{4}$`).MatchString(n) {
 		t.Fatalf("worktree name %q", n)

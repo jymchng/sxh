@@ -535,6 +535,9 @@ func launch(o *options) int {
 	if tcaps.InTmux {
 		warnings = term.TmuxWarnings(term.OSEnv, term.ExecTmux)
 	}
+	if n := tmuxSessionNotice(envx.Get); n != "" {
+		warnings = append(warnings, n)
+	}
 	if tc.Mouse != nil {
 		tcaps.Mouse = tcaps.Mouse && *tc.Mouse
 	}

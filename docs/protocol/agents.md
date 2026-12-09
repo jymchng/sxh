@@ -21,7 +21,10 @@ Agent tool's `isolation: "remote"`) and `remote_agent_host` (§2.5,
 `agent.remote_start` and `agent.remote_finish`), `remote_approvals`
 (§2.5, a remote agent's prompts relayed here) and
 `subagent_no_small_models` (§2) and `agent_fork_directive` (§3,
-`agent.fork`).
+`agent.fork`), `agent_worktree` (§3.2c, `agent.worktree`, and
+`subagent.started` `worktree_path`/`worktree_branch`) and
+`subagent_tool_use` (`subagent.progress` `tool_use` and `output_tokens`,
+§4).
 Messaging is in
 [`messaging.md`](messaging.md).
 
@@ -113,7 +116,16 @@ parallel), again when the list changes.
 the child session starts with a copy of the caller's conversation up to the
 forking call (the call itself and the other calls of that response are left
 out), and runs with the caller's model, effort, system prompt, tool lists
-and memory; it always runs in the background.
+and memory; it always runs in the background. As in Claude Code 2.1.337,
+a fork cannot fork again (`Fork is not available inside a forked worker.
+Complete your task directly using your tools.`) and cannot take
+`isolation: "remote"` (`Fork cannot use isolation: "remote" — a remote
+session cannot inherit the conversation context. …`). With
+`agents.disable_fork` (§6; `SXH_FORK_SUBAGENT=0`, Claude Code's
+`CLAUDE_CODE_FORK_SUBAGENT`) the tool does not offer `fork`: the
+description has no fork sentences, `subagent_type: "fork"` is an unknown
+type, and an interactive session offers `run_in_background` as a `-p`
+session does.
 
 `isolation: "worktree"` (Claude Code's isolation, TOOL-53) runs the child in
 its own new git worktree of the parent's repository; the worktree is removed
@@ -265,6 +277,18 @@ started without exit notification) finishes the waiting run as soon as
 nothing else runs. A failed or cancelled turn finishes the run at once.
 Input typed by a user or a message starts a new run as before. After a
 daemon restart a waiting run is finished like any other open run (§2.3).
+
+The parent **model** is told as well, as Claude Code does
+(`enqueueAgentNotification` with `waiting`): when a background child
+stops with only shells of its own still running (no subagent of its own),
+the parent gets one `<task-notification>` with `<status>completed</status>`,
+the summary `Agent "<description>" is waiting on its own background work`,
+the child's interim text as `<result>`, its `<usage>` and the note `This
+agent stopped with background work of its own still running. It may resume
+on its own when that work completes or reports, and the same task-id
+notifies again if it does; the result below may be interim.` The notice
+turn's metadata carries `status: "waiting"`. The run's real completion
+notifies again with the same task id.
 
 `session.tree` shows the state: `status: "running"`, `activity:
 "waiting on 1 shell · <description>"` and `waiting {shells, agents,
@@ -431,6 +455,7 @@ handlers (git over the network may take minutes).
 | `session.tree` | `{session_id}` | `{root: Node}` | observer |
 | `agent.cancel` | `{session_id}` (the child) | `{session_id, cancelled: bool, status}` | controller on the child **or** on an ancestor |
 | `agent.background` | `{session_id}` (the child) | `{session_id, backgrounded: bool, status}` | controller on the child **or** on an ancestor |
+| `agent.worktree` | `{session_id}` (the child) | `{session_id, isolated, worktree_path?, worktree_branch?, exists, files, commits}` | any connection |
 | `agent.fork` | `{session_id, directive, extra_messages?: [{role: "user"\|"assistant", text}], origin?}`, or `{session_id, task}` (/subtask) | `{child_session_id, child_turn_id, name}`; with `task`: `{started, refused?, name?, description?, child_session_id?, child_turn_id?}` | controller (`session_id`) |
 | `agent.definitions.list` | `{session_id}` | `{definitions[], shadowed[], diagnostics[], workspace_trusted, project_skipped}` | observer |
 | `session.overview` | `{workspace_path?, include_archived?}` | `{sessions: OverviewEntry[], generated_at}` | observer |
@@ -513,6 +538,19 @@ when the child had no active turn; `status` is then the run status (`completed`,
 
 Errors: not found (unknown session), invalid params (not a subagent session),
 unauthorized/denied (no controller attachment on the child or any ancestor).
+
+### 3.2c `agent.worktree`
+
+Feature `agent_worktree`. What the worktree of a child isolated with
+`isolation: "worktree"` holds now: `files` uncommitted files (untracked
+included) and `commits` commits since the worktree was made; `exists` is
+false once it was removed; `isolated: false` (and nothing else) for a child
+that shares its parent's checkout. Clients ask before stopping an agent
+whose worktree holds work (the TUI's `Stop this agent?`), since a stopped
+agent's changed worktree is kept on disk.
+
+Errors: not found (unknown session), invalid params (not a subagent
+session).
 
 ### 3.2a `agent.background` and `agent.foreground`
 
@@ -899,8 +937,8 @@ log.
 
 | Event | Payload |
 |---|---|
-| `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, effort?, depth, run, source, color?}` |
-| `subagent.progress` (ephemeral) | `{child_session_id, activity, tool?, phase?, tokens?, command?, call_id?, background?, last_tool_info?}` |
+| `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, effort?, depth, run, source, color?, worktree_path?, worktree_branch?}` |
+| `subagent.progress` (ephemeral) | `{child_session_id, activity, tool?, phase?, tokens?, output_tokens?, command?, call_id?, background?, last_tool_info?, tool_use?}` |
 | `subagent.summary` (ephemeral) | `{child_session_id, summary}`: a background child's progress label (§4.1) |
 | `subagent.blocked` (ephemeral) | on every ancestor of the child: the child's `permission.blocked` payload for a call the auto mode classifier blocked (`source: "classifier"`; `classifier.unavailable: true` when it gave no usable answer) plus `child_session_id`. The durable record is the child's `permission.blocked`. A client watching the parent shows Claude Code's notification (`bash blocked by auto mode · /permissions · Auto mode: <reason>`, `Agent's bash not run · auto mode's check had no usable answer`). |
 | `subagent.completed` | `{child_session_id, call_id, child_turn_id, status, result_preview, error?, usage?, background, duration_ms, run}` |
@@ -944,6 +982,18 @@ log.
   promote it to a process.
   Clients count them with the parent's own shells (the footer's
   background-tasks pill; Claude Code counts a subagent's shells there).
+- `subagent.started.worktree_path` and `worktree_branch` name the worktree
+  of a child isolated in one (feature `agent_worktree`); clients show the
+  branch beside the agent (`… · worktree-agent-1a2b3c4d`).
+- `subagent.progress.tool_use` (feature `subagent_tool_use`) is the call a
+  child starts, as Claude Code's agent detail lists it under `Progress`:
+  `Bash(<command>)`, `Read(<summary>)`, or the bare tool name; it comes
+  with `call_id` and is always sent (never rate-limited away).
+- `subagent.progress.output_tokens` is the output of the child's turn so
+  far: what `usage.recorded` reported for its finished model calls plus the
+  daemon's estimate (`usage.estimated`) of the call streaming now. Clients
+  add a **foreground** child's figure to the parent turn's `↓ N tokens`,
+  as Claude Code counts a foreground agent's output (REND-14).
 - `subagent.progress.tokens` is the child's input+output token total and is
   present only when usage was recorded. `activity` is a short text such as
   `running Bash` or `waiting for approval`.
