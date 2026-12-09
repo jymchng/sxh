@@ -102,7 +102,7 @@ func TestPluginMarketplaceInstallAndSkillUsage(t *testing.T) {
 		t.Fatalf("usage = %+v", sk)
 	}
 	// pluginUsage (Claude Code's key): seeded when listed enabled, counted
-	// when the plugin's skill runs.
+	// when the plugin's skill runs: the typed run and the model's.
 	usage := func() (int, int64) {
 		var res struct {
 			Plugins []struct {
@@ -121,10 +121,10 @@ func TestPluginMarketplaceInstallAndSkillUsage(t *testing.T) {
 		}
 		return -1, 0
 	}
-	waitFor(t, "the plugin's use is counted", func() bool { n, at := usage(); return n == 1 && at > 0 })
+	waitFor(t, "the plugin's use is counted", func() bool { n, at := usage(); return n == 2 && at > 0 })
 	g, err := sxhhome.Default().ReadGlobal()
 	var stored map[string]struct{ UsageCount int }
-	if err != nil || json.Unmarshal(g.Raw("pluginUsage"), &stored) != nil || stored["alpha@local-mkt"].UsageCount != 1 {
+	if err != nil || json.Unmarshal(g.Raw("pluginUsage"), &stored) != nil || stored["alpha@local-mkt"].UsageCount != 2 {
 		t.Fatalf("pluginUsage = %s, %v", g.Raw("pluginUsage"), err)
 	}
 }
