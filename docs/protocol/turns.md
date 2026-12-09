@@ -21,6 +21,7 @@ Capability strings (`runtime.capabilities.features`):
 | `goal_mid_turn` | a goal set while a turn runs: its first prompt (`source: system`, `trigger: goal_start`) is taken by the running turn at its next tool round, unwrapped, and the goal is checked when that turn stops |
 | `send_now_cut` | a turn that `turn.send_now` interrupted ends with `metadata.interrupted_by = "send_now"` and `interrupted_by` in `turn.cancelled` |
 | `tool_result_media` | `tool_result` items may carry `parts` (text, image and document blocks the model received), `read` (a `Read` summary) and `notebook` (a `NotebookEdit` summary) (§2, "Media and read summaries") |
+| `mention_attachments` | the files, folders and MCP resources a prompt names with `@` are read into the turn; `user_message` items carry `attachments` (§8.2) |
 | `image_input` | `turn.submit {input}` takes `{type: "image"}` blocks, inline or sent before with `input.image.upload`; the model gets them as image blocks of the user message (§8.1) |
 | `input_blocks` | `turn.submit {input}` takes an array of text blocks; the turn's user message reaches the model as one text block each (§8) |
 | `turn_resume` | a turn whose execution a planned restart or a crash cut off is resumed by the next daemon: durable `turn.suspended` and `turn.resumed`; a crash loop ends with `turn.interrupted {interrupted_by: "daemon_crash"}` (§6) |
@@ -613,3 +614,47 @@ pasted images:
   public `Turn` never carries the images.
 - The text keeps the client's `[Image #N]` markers; the daemon does not
   read them.
+
+### 8.2 `@` mentions
+
+Feature `mention_attachments`. As in Claude Code 2.1.337, when a prompt
+the user typed starts a turn the daemon reads what its `@` mentions
+name: `@path`, `@"path with spaces"`, `@path#L10-20` (lines 10 to 20)
+and `@server:uri` (an MCP resource). Paths are relative to the session's
+working directory; `~/` is the home directory; `@agent-<name>` is not a
+file mention. At most 50 mentions are read, each once.
+
+The model gets what was read before the prompt's text, in the same user
+message, one text block each, in Claude Code's words:
+
+```
+<system-reminder>
+Called the Read tool with the following input: {"file_path":"/ws/a.txt"}
+</system-reminder>
+<system-reminder>
+Result of calling the Read tool:
+<the Read tool's result>
+</system-reminder>
+```
+
+- A file is read by the Read tool itself (same result text, limits and
+  read state, so an Edit of it may follow), and only when a Read call of
+  it would go through unasked: a deny rule, a file outside the working
+  directories in a mode that asks, or a missing file leave the mention
+  as the text the user typed. A file too large for one Read is cut to
+  its first 2000 lines and a third block says so (`Note: The file <path>
+  was too large and has been truncated to the first 2000 lines. ...`).
+  An image file is attached as an image block.
+- A folder: `Called the Bash tool with the following input:
+  {"command":"ls <path>","description":"Lists files in <path>"}` and
+  `Result of calling the Bash tool:` with its entries.
+- An MCP resource of a connected server: `Full contents of resource:`,
+  the text, and `Do NOT read this resource again unless you think it may
+  have changed, since you already have the full contents.`; binary
+  content is `[Binary content: <mime type>]`; an empty resource is
+  `<mcp-resource server="..." uri="...">(No content)</mcp-resource>`.
+
+The `user_message` item keeps them as `attachments` (a list of the text
+blocks) and, for image files, in `images`; `text` stays the prompt as
+typed, which is all clients show. Command turns and prompts delivered
+to a running turn carry no attachments.
