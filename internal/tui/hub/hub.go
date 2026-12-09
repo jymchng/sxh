@@ -143,6 +143,8 @@ type (
 		Shell               bool
 		Text                string
 		Attach              bool
+		// Name is the session's title when the form gave one.
+		Name string
 	}
 	// ReplyIntent sends peek reply text: Mode is "steer" (running),
 	// "queue" (busy, no steering), "submit" (idle) or "shell" (a `!`
@@ -164,7 +166,9 @@ type (
 	StopIntent struct{ SessionID, TurnID, ShellID string }
 	// DeleteIntent deletes a session for good (Ctrl+X twice, as Claude
 	// Code: session.archive then session.delete).
-	DeleteIntent struct{ SessionID string }
+	// Worktree is the answer about the session's git worktree: "" (not
+	// asked yet), WorktreeKeep, WorktreeRemove or WorktreeDiscard.
+	DeleteIntent struct{ SessionID, Worktree string }
 	// ArchiveIntent archives a session (/archive in the peek reply:
 	// reversible, history kept).
 	ArchiveIntent struct{ SessionID string }
@@ -193,6 +197,7 @@ type (
 	DeleteManyIntent struct {
 		SessionIDs []string
 		Label      string
+		Worktree   string // as DeleteIntent's
 	}
 	// SessionsIntent opens the sessions browser (TUI-4's picker).
 	SessionsIntent struct{}
@@ -203,6 +208,19 @@ type (
 )
 
 func emit(m tea.Msg) tea.Cmd { return func() tea.Msg { return m } }
+
+// The answers about a removed session's git worktree (SESS-16).
+const (
+	WorktreeKeep    = "keep"
+	WorktreeRemove  = "remove"
+	WorktreeDiscard = "discard" // remove with work that is on no remote
+)
+
+// Confirm asks a yes/no question on the hub's bottom line: y emits yes,
+// n emits no, anything else cancels.
+func (h *Hub) Confirm(text string, yes, no tea.Msg) {
+	h.confirm = &confirmation{text: text, run: func() tea.Cmd { return emit(yes) }, no: func() tea.Cmd { return emit(no) }}
+}
 
 // Options configure the hub.
 type Options struct {
@@ -268,6 +286,11 @@ type Defaults struct {
 	Model, Effort, Mode string
 	Isolate             string // "shared" (default), "worktree" or "ask"
 	Workspace           string // "" = the hub's workspace
+	// Title names the next session (one dispatch; "" = named after its
+	// task). Foreground opens every dispatched session instead of
+	// leaving it in the background (SESS-04).
+	Title      string
+	Foreground bool
 }
 
 // PeekData is what the peek panel shows.
@@ -1855,7 +1878,8 @@ func (h *Hub) dispatch(attach bool) tea.Cmd {
 	if t, ok := take(h.in); ok {
 		text = strings.TrimSpace(t)
 	}
-	in := DispatchIntent{Text: text, Attach: attach, Shell: shell, Model: h.def.Model, Effort: h.def.Effort, Mode: h.def.Mode}
+	in := DispatchIntent{Text: text, Attach: attach || h.def.Foreground, Shell: shell, Model: h.def.Model, Effort: h.def.Effort, Mode: h.def.Mode, Name: h.def.Title}
+	h.def.Title = "" // the title is the next session's only
 	in.Workspace, in.Text = h.dispatchWorkspace(in.Text)
 	if in.Workspace == "" {
 		in.Workspace = h.def.Workspace
@@ -4505,16 +4529,27 @@ func nonEmpty(s, d string) string {
 
 // newForm edits every default of the next sessions at once.
 type newForm struct {
-	field int // 0 model, 1 effort, 2 mode, 3 isolation, 4 workspace
+	field int // 0 model, 1 effort, 2 mode, 3 isolation, 4 workspace, 5 title, 6 run
 	model *composer.Model
-	vals  [5]int // choice index of fields 1..4
+	title *composer.Model
+	vals  [formFields]int // choice index of the choice fields
 }
+
+// formFields counts the form's fields; formTitle and formRun are the
+// two after the workspace (SESS-04: the next session's title and
+// whether it opens or stays in the background).
+const (
+	formFields = 7
+	formTitle  = 5
+	formRun    = 6
+)
 
 var (
 	formEfforts  = []string{"auto", "low", "medium", "high", "xhigh", "max"}
 	formModes    = []string{"default", "acceptEdits", "plan", "bypassPermissions", "dontAsk"}
 	formIsolates = []string{"shared", "worktree", "ask"}
-	formLabels   = []string{"Model", "Effort", "Permission mode", "Isolation", "Workspace"}
+	formRuns     = []string{"background", "foreground"}
+	formLabels   = []string{"Model", "Effort", "Permission mode", "Isolation", "Workspace", "Title", "Run"}
 )
 
 func indexOf(list []string, v string) int {
@@ -4528,10 +4563,16 @@ func indexOf(list []string, v string) int {
 
 // openForm opens the /new form on the current defaults.
 func (h *Hub) openForm() {
-	f := &newForm{model: newInput()}
+	f := &newForm{model: newInput(), title: newInput()}
 	f.model.SetValue(h.def.Model)
-	f.vals[1] = indexOf(formEfforts, nonEmpty(h.def.Effort, "auto"))
-	f.vals[2] = indexOf(formModes, nonEmpty(h.def.Mode, "default"))
+	f.title.SetValue(h.def.Title)
+	// Unset defaults show what a new session gets from the settings
+	// (the effort and the permission mode the hub was opened with).
+	f.vals[1] = indexOf(formEfforts, nonEmpty(h.def.Effort, nonEmpty(h.o.Effort, "auto")))
+	f.vals[2] = indexOf(formModes, nonEmpty(h.def.Mode, nonEmpty(h.o.Mode, "default")))
+	if h.def.Foreground {
+		f.vals[formRun] = 1
+	}
 	f.vals[3] = indexOf(formIsolates, nonEmpty(h.def.Isolate, "shared"))
 	f.vals[4] = indexOf(h.workspaces(), nonEmpty(h.def.Workspace, filepath.Clean(nonEmpty(h.o.Workspace, "."))))
 	h.form, h.mode = f, "form"
@@ -4552,6 +4593,8 @@ func (h *Hub) choices(field int) []string {
 		return formIsolates
 	case 4:
 		return h.workspaces()
+	case formRun:
+		return formRuns
 	}
 	return nil
 }
@@ -4568,13 +4611,15 @@ func (h *Hub) formAction(a keymap.Action, key string, msg *tea.KeyPressMsg) tea.
 	case a == ActOpen || a == ActDispOpen || key == "enter":
 		h.def.Model = strings.TrimSpace(f.model.Value())
 		h.def.Effort = formEfforts[f.vals[1]]
-		if h.def.Effort == "auto" {
+		if h.def.Effort == nonEmpty(h.o.Effort, "auto") {
 			h.def.Effort = ""
 		}
 		h.def.Mode = formModes[f.vals[2]]
-		if h.def.Mode == "default" {
+		if h.def.Mode == nonEmpty(h.o.Mode, "default") {
 			h.def.Mode = ""
 		}
+		h.def.Title = strings.TrimSpace(f.title.Value())
+		h.def.Foreground = f.vals[formRun] == 1
 		h.def.Isolate = h.choices(3)[min(f.vals[3], len(h.choices(3))-1)]
 		h.def.Workspace = ""
 		if ws := h.choices(4); len(ws) > 0 && ws[f.vals[4]] != filepath.Clean(nonEmpty(h.o.Workspace, ".")) {
@@ -4584,24 +4629,24 @@ func (h *Hub) formAction(a keymap.Action, key string, msg *tea.KeyPressMsg) tea.
 		h.say("next sessions: " + h.defaultsText(" · "))
 		return nil
 	case key == "up" || key == "shift+tab":
-		f.field = (f.field + 4) % 5
+		f.field = (f.field + formFields - 1) % formFields
 		return nil
 	case key == "down" || key == "tab":
-		f.field = (f.field + 1) % 5
+		f.field = (f.field + 1) % formFields
 		return nil
 	}
-	if f.field == 0 {
+	if in := f.input(); in != nil {
 		if t := printableKey(key); t != "" && len([]rune(key)) == 1 || key == "space" {
-			f.model.InsertText(t)
+			in.InsertText(t)
 			return nil
 		}
 		switch {
 		case msg != nil:
-			f.model.HandleKey(*msg)
+			in.HandleKey(*msg)
 		case key == "left" || key == "right" || key == "home" || key == "end":
-			f.model.HandleKey(keyPress(key))
+			in.HandleKey(keyPress(key))
 		}
-		f.model.CloseMenu()
+		in.CloseMenu()
 		return nil
 	}
 	n := len(h.choices(f.field))
@@ -4613,6 +4658,17 @@ func (h *Hub) formAction(a keymap.Action, key string, msg *tea.KeyPressMsg) tea.
 		f.vals[f.field] = (f.vals[f.field] + 1) % n
 	case "left", "h":
 		f.vals[f.field] = (f.vals[f.field] + n - 1) % n
+	}
+	return nil
+}
+
+// input is the text field under the cursor (nil on a choice field).
+func (f *newForm) input() *composer.Model {
+	switch f.field {
+	case 0:
+		return f.model
+	case formTitle:
+		return f.title
 	}
 	return nil
 }
@@ -4631,11 +4687,15 @@ func (h *Hub) formView(env dialogs.Env, w, room int) ([]string, int, int) {
 		}
 		head := marker + term.PadRight(label, 16)
 		var val string
-		if i == 0 {
-			f.model.SetTheme(th)
-			f.model.SetGlyphs(g)
-			f.model.SetPlaceholder(nonEmpty(h.o.Model, "default model"))
-			lines, x, _ := f.model.View(max(w-term.Width(head)-2, 8), 1)
+		if i == 0 || i == formTitle {
+			in, hint := f.model, nonEmpty(h.o.Model, "default model")
+			if i == formTitle {
+				in, hint = f.title, "named after the task"
+			}
+			in.SetTheme(th)
+			in.SetGlyphs(g)
+			in.SetPlaceholder(hint)
+			lines, x, _ := in.View(max(w-term.Width(head)-2, 8), 1)
 			if len(lines) > 0 {
 				val = lines[0]
 			}

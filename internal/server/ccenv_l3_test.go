@@ -56,3 +56,40 @@ func TestBashEnvVariables(t *testing.T) {
 		t.Fatalf("the working directory stayed at %q, want the project %q", out, home)
 	}
 }
+
+// CFG-01 (stored keys): crossSessionInbound of the receiving session.
+// refuse turns a message from another session away; hold queues it
+// without waking the model; unset delivers as before.
+func TestCrossSessionInbound(t *testing.T) {
+	e := startE1(t, nil)
+	ctx := context.Background()
+	other, err := e.c.SessionCreate(ctx, "peer", e.ws, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.c.SessionAttach(ctx, other["id"].(string), "controller"); err != nil {
+		t.Fatal(err)
+	}
+	configure := func(settings map[string]any) {
+		t.Helper()
+		if _, err := e.c.SessionAttach(ctx, e.sid, "approver"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.c.SessionConfigure(ctx, e.sid, client.ConfigureOptions{Settings: settings}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wake := true
+	send := func(text string) (*client.SendMessageResult, error) {
+		return e.c.SendMessage(ctx, e.sid, text, client.SendMessageOptions{FromSessionID: other["id"].(string), Wake: &wake})
+	}
+	configure(map[string]any{"crossSessionInbound": "refuse"})
+	if _, err := send("one"); err == nil || !strings.Contains(err.Error(), "crossSessionInbound: refuse") {
+		t.Fatalf("refuse: %v", err)
+	}
+	configure(map[string]any{"crossSessionInbound": "hold"})
+	res, err := send("two")
+	if err != nil || res.Outcome != "queued" || res.TurnID != "" {
+		t.Fatalf("hold: %+v, %v", res, err)
+	}
+}

@@ -84,7 +84,7 @@ func (m *Module) Init(s *application.Services) error {
 	m.cfg = s.Config()
 	m.turns = map[string]*turnState{}
 	m.catalog = BuildCatalog(m.cfg, nil)
-	m.usage = New(s.DB().SQL(), newPriceTable(m.cfg).lookup)
+	m.usage = New(s.DB().SQL(), m.managedPricer(newPriceTable(m.cfg).lookup))
 	m.obs = newObserver(func() time.Time { return m.usage.now() })
 	m.registerObservers()
 	m.registerMetrics()
@@ -167,6 +167,9 @@ func (m *Module) validateModel(ctx context.Context, c application.ConfigCheck) e
 	}
 	ctx, cancel := context.WithTimeout(ctx, resolveTimeout+time.Second)
 	defer cancel()
+	if c.Value == modelOpusPlan {
+		return m.validateOpusPlan(ctx, m.defaultProvider(c.Effective(application.ConfigProvider)))
+	}
 	return m.catalog.Validate(ctx, m.defaultProvider(c.Effective(application.ConfigProvider)), c.Value)
 }
 
@@ -199,7 +202,11 @@ func (m *Module) SessionModel(ctx context.Context, cfg map[string]string) dto.Se
 	raw := cfg[application.ConfigModel]
 	rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	defer cancel()
-	info, _, _ := m.catalog.Resolve(rctx, prov, raw)
+	resolve := raw
+	if raw == modelOpusPlan {
+		resolve = opusPlanWorking // shown as the execution model
+	}
+	info, _, _ := m.catalog.Resolve(rctx, prov, resolve)
 	out := dto.SessionModel{
 		Provider: prov, Model: info.ID, Effort: cfg[application.ConfigEffort],
 		EffortApplies: info.SupportsEffort, ContextWindow: info.ContextWindow,
@@ -284,7 +291,12 @@ func (m *Module) beforeModelCall(ctx context.Context, cs *agent.CallState) error
 		want = e
 	}
 	rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
-	info, _, _ := m.catalog.Resolve(rctx, cs.ProviderName, cs.Request.Model)
+	model := cs.Request.Model
+	if model == modelOpusPlan {
+		// The plan model in plan mode, the execution model otherwise.
+		model = m.opusPlanModel(ctx, cs.SessionID)
+	}
+	info, _, _ := m.catalog.Resolve(rctx, cs.ProviderName, model)
 	cancel()
 	think := m.thinkingFor(ctx, cs.SessionID, snap)
 	m.apply(cs, cs.ProviderName, info, want, think)

@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/settings"
 	"strings"
 	"sync"
 	"time"
@@ -295,6 +296,22 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 	case to.Status == session.Paused || to.Status.Terminal() || to.Closed():
 		return refuse(messaging.Refuse(messaging.ReasonNotAccepting, "session %s is %s", toID, strings.ToLower(to.Status.String())))
 	}
+	// crossSessionInbound (Claude Code's setting of the receiving
+	// session): refuse opts it out of messages from the user's other
+	// sessions, hold parks them without letting the model act (queued,
+	// never waking it). Unset and accept deliver (owner decision D13).
+	held := false
+	if from != nil && relation == messaging.RelationOther {
+		if snap := m.s.sessionSettings(ctx, to.ID, to.WorkspacePath); snap != nil {
+			switch v, _ := snap.String(settings.KeyCrossSession); v {
+			case "refuse":
+				return refuse(messaging.Refuse(messaging.ReasonNotAccepting,
+					"session %s does not accept messages from other sessions (crossSessionInbound: refuse)", toID))
+			case "hold":
+				held = true
+			}
+		}
+	}
 	run, _ := m.runs.GetRunTx(ctx, m.s.db.SQL(), toID)
 	if from != nil && o.Wake == nil && run != nil && run.Status != sqlite.RunRunning && run.StoppedBy == StoppedByClient {
 		return refuse(messaging.Refuse(messaging.ReasonStopped,
@@ -359,6 +376,9 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 	wake := o.ViaTool || o.notice
 	if o.Wake != nil {
 		wake = *o.Wake
+	}
+	if held {
+		wake = false
 	}
 	msg.State, msg.Wake, msg.Hops, msg.Outcome = sqlite.MessagePending, wake, hops, messaging.OutcomeQueued
 	if ttl := m.s.cfg.Agents.MessageTTL(); ttl > 0 {
