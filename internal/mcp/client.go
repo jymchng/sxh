@@ -81,6 +81,9 @@ type Tool struct {
 	Description string          `json:"description,omitempty"`
 	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
 	Annotations *ToolAnnotation `json:"annotations,omitempty"`
+	// Meta is the tool's _meta (for example
+	// "anthropic/maxResultSizeChars").
+	Meta map[string]json.RawMessage `json:"_meta,omitempty"`
 }
 
 // ToolAnnotation carries the server's (untrusted) hints about a tool.

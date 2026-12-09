@@ -49,7 +49,7 @@ func key(name string, labels []string) (string, error) {
 	}
 	pairs := make([]string, 0, len(labels)/2)
 	for i := 0; i < len(labels); i += 2 {
-		pairs = append(pairs, labels[i]+"="+labels[i+1])
+		pairs = append(pairs, labels[i]+"="+quoteLabel(labels[i+1]))
 	}
 	sort.Strings(pairs)
 	return fmt.Sprintf("%s{%s}", name, strings.Join(pairs, ",")), nil
@@ -119,12 +119,28 @@ func (r *Registry) Snapshot() map[string]float64 {
 		out[k] = v
 	}
 	for k, h := range r.hists {
-		out[k+"_count"] = float64(h.count)
-		out[k+"_sum"] = h.sum
-		for b, c := range h.bins {
-			out[fmt.Sprintf(`%s_bucket{le=%q}`, k, trimFloat(b))] = float64(c)
+		name, labels := k, ""
+		if i := strings.IndexByte(k, '{'); i >= 0 {
+			name, labels = k[:i], strings.TrimSuffix(k[i+1:], "}")
 		}
-		out[fmt.Sprintf(`%s_bucket{le="+Inf"}`, k)] = float64(h.count)
+		withLabels := func(suffix string) string {
+			if labels == "" {
+				return name + suffix
+			}
+			return name + suffix + "{" + labels + "}"
+		}
+		bucket := func(le string) string {
+			if labels == "" {
+				return name + `_bucket{le="` + le + `"}`
+			}
+			return name + "_bucket{" + labels + `,le="` + le + `"}`
+		}
+		out[withLabels("_count")] = float64(h.count)
+		out[withLabels("_sum")] = h.sum
+		for b, c := range h.bins {
+			out[bucket(trimFloat(b))] = float64(c)
+		}
+		out[bucket("+Inf")] = float64(h.count)
 	}
 	return out
 }
@@ -145,6 +161,15 @@ func (r *Registry) RenderText() string {
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+// quoteLabel renders a label value as the Prometheus text format wants it:
+// in double quotes, with backslash, double quote and newline escaped.
+func quoteLabel(v string) string {
+	v = strings.ReplaceAll(v, `\`, `\\`)
+	v = strings.ReplaceAll(v, `"`, `\"`)
+	v = strings.ReplaceAll(v, "\n", `\n`)
+	return `"` + v + `"`
 }
 
 func trimFloat(f float64) string {

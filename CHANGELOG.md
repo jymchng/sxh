@@ -1,5 +1,40 @@
 # Changelog
 
+## v0.1.53 — 2026-12-09 — usage and sessions as Claude Code's
+
+### Added — usage and sessions as Claude Code's (wave 2, group C)
+- **Prompt-cache state.** The daemon follows each conversation's prompt
+  cache (hits, misses with their likely cause, expected rebuilds, warm
+  or cold, lifetime) and reports it as `prompt_cache` in `usage.recorded`
+  and `session.usage`. `/usage` shows Claude Code's `Prompt cache (main):`
+  line and the status line command receives `prompt_cache`.
+- **Provider rate limits.** The rate-limit headers of the providers'
+  responses become `rate_limits` windows: a `Limits` block in `/usage`, a
+  warning notice in the footer, `rate_limits` for the status line
+  command. Nothing is asked of the provider for it.
+- **What's contributing to your usage?** `/usage` attributes the last 24
+  hours and 7 days to behaviours, skills, subagents, plugins, MCP servers
+  and scheduled prompts, with Claude Code's recommendations;
+  `runtime.usage {attribution: true}` also returns the text form
+  (`Approximate · sessions on this machine only · shares overlap`). The
+  figures come from this machine's records only.
+- **`Resume this conversation?`** Resuming a long conversation (100,000
+  tokens or more) whose cache went cold asks first, with Claude Code's
+  dialog, and offers `Start a new conversation`.
+- **MCP output limit.** An MCP tool result over `MAX_MCP_OUTPUT_TOKENS`
+  (25,000) is saved to a file the model is told to read in parts, as
+  Claude Code does; results above 10,000 tokens show `Large MCP response
+  (~N tokens) · can fill context quickly`.
+- **`/context` categories are Claude Code's**: MCP tools, MCP server
+  instructions, deferred tools, Custom agents and Skills beside System
+  prompt, System tools, Memory files and Messages, with their detail
+  sections in `/context all`.
+- **`/metrics`** serves `sxh_tokens_total`, `sxh_cost_usd_total` and
+  `sxh_model_requests_total` by model, provider and session kind.
+
+### Changed
+- The context warning in the footer is read again after a compaction.
+
 ## v0.1.52 — 2026-12-09 — hooks as Claude Code's
 
 ### Added
@@ -52,6 +87,7 @@
 
 ### Fixed
 - An `asyncRewake` hook that exited with code 2 never woke the session.
+
 
 ## v0.1.51 — 2026-12-09 — slash commands as Claude Code's
 

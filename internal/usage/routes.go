@@ -20,7 +20,7 @@ import (
 // Capability strings advertised in runtime.capabilities.features.
 var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback", "model_default_effort",
 	"provider_base_url", "cost_basis", "usage_stats", "model_refresh", "model_ref", "model_picker", "prompt_cache",
-	"api_system_items", "fast_mode"}
+	"api_system_items", "fast_mode", "prompt_cache_state", "rate_limits", "usage_attribution"}
 
 // controllerRole is the role of the session-changing methods.
 const controllerRole = attachment.Controller
@@ -86,13 +86,17 @@ func routes(s *server.Server) []server.RouteSpec {
 			if e != nil {
 				return nil, e
 			}
-			if _, err := s.App().SessionGet(ctx, p.SessionID); err != nil {
+			sess, err := s.App().SessionGet(ctx, p.SessionID)
+			if err != nil {
 				return nil, server.MapError(err)
 			}
 			res, err := m.usage.Session(ctx, p.SessionID, p.IncludeChildren)
 			if err != nil {
 				return nil, server.MapError(err)
 			}
+			res.PromptCache = m.PromptCache(p.SessionID)
+			prov, _ := m.app.ModelSelection(sess)
+			res.RateLimits = RateLimitWindows(m.defaultProvider(prov))
 			return res, nil
 		}},
 		{Method: methods.RuntimeUsage, Role: obs, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
@@ -100,6 +104,10 @@ func routes(s *server.Server) []server.RouteSpec {
 				Since    string `json:"since"`
 				Stats    bool   `json:"stats"`
 				Timezone string `json:"timezone"`
+				// Attribution adds the 24-hour and 7-day breakdown;
+				// SessionID tunes its recommendations to that session.
+				Attribution bool   `json:"attribution"`
+				SessionID   string `json:"session_id"`
 			}
 			if e := server.DecodeParams(params, &p); e != nil {
 				return nil, e
@@ -124,6 +132,20 @@ func routes(s *server.Server) []server.RouteSpec {
 			}
 			if p.Stats {
 				if res.Stats, err = m.usage.Stats(ctx, since, loc); err != nil {
+					return nil, server.MapError(err)
+				}
+			}
+			res.RateLimits = RateLimitWindows("")
+			if p.Attribution {
+				opt := AttributionOptions{}
+				if p.SessionID != "" {
+					sess, err := s.App().SessionGet(ctx, p.SessionID)
+					if err != nil {
+						return nil, server.MapError(err)
+					}
+					opt.Effort = sess.Config[application.ConfigEffort]
+				}
+				if res.Attribution, err = m.usage.Attribution(ctx, opt); err != nil {
 					return nil, server.MapError(err)
 				}
 			}

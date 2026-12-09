@@ -312,6 +312,16 @@ func callResult(server, tool string, res mcp.CallResult, err error) tools.Result
 	return tools.Result{Output: out, IsError: res.IsError, Data: data}
 }
 
+// limited applies the MCP output limit (mcp_output.go) to a call's
+// result; a large output is saved in the session's tool-results folder.
+func (t *mcpTool) limited(cc tools.CallContext, res tools.Result) tools.Result {
+	dir := ""
+	if cc.SessionID != "" {
+		dir = t.m.app.ToolResultsDir(cc.SessionID)
+	}
+	return limitMCPOutput(res, t.tool, t.server, dir)
+}
+
 type callOutcome struct {
 	res mcp.CallResult
 	err error
@@ -330,7 +340,7 @@ func (t *mcpTool) execute(ctx context.Context, input json.RawMessage) (tools.Res
 		if err != nil && ctx.Err() != nil {
 			return tools.Result{}, ctx.Err()
 		}
-		return callResult(t.server, t.tool.Name, res, err), nil
+		return t.limited(cc, callResult(t.server, t.tool.Name, res, err)), nil
 	}
 
 	// The call runs detached from the turn so it can outlive it; the turn
@@ -349,7 +359,7 @@ func (t *mcpTool) execute(ctx context.Context, input json.RawMessage) (tools.Res
 		case r := <-done:
 			cancel()
 			m.calls.end(ref)
-			return callResult(t.server, t.tool.Name, r.res, r.err), nil
+			return t.limited(cc, callResult(t.server, t.tool.Name, r.res, r.err)), nil
 		case <-ctx.Done():
 			cancel()
 			go func() { <-done; m.calls.end(ref) }()

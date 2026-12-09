@@ -31,6 +31,9 @@ free. Line counts exist only for edits whose delta is derivable.
 | `model_ref` | `session.configure {model}` takes `provider/model`, `provider/`, and an id or alias of any provider |
 | `fast_mode` | `session.fast_mode`, the `fast_mode` session key and Request speed per provider (below, "Fast mode") |
 | `cost_basis` | `by_model[].cost_basis` / `multiplier` in `session.usage` and `runtime.usage`; `pricing.multiplier` in `model.list` |
+| `prompt_cache_state` | `prompt_cache` in `usage.recorded` and `session.usage`: the conversation's prompt-cache state (below, "Prompt cache state") |
+| `rate_limits` | `rate_limits` in `usage.recorded`, `session.usage` and `runtime.usage`: the windows the providers report in their rate-limit headers |
+| `usage_attribution` | `runtime.usage {attribution: true, session_id?}` returns `attribution`: what contributed to the usage, by behaviour, skill, agent type, plugin, MCP server and schedule |
 
 `usage_events` (core) only says that `usage.recorded` is emitted.
 
@@ -321,11 +324,103 @@ Usage rows belong to their session: `session.delete` removes them, so
 runtime totals cover the sessions that still exist (archived ones
 included).
 
+### Prompt cache state
+
+Feature `prompt_cache_state` (SESS-20). The daemon follows the cache
+tokens each response reports and keeps, per session, the state Claude
+Code 2.1.337 keeps for its `/usage` line and its status line
+`prompt_cache` object. `usage.recorded` and `session.usage` carry it as
+`prompt_cache` (times in Unix epoch seconds):
+
+```json
+"prompt_cache": {"warm": true, "caching_observed": true, "ttl": "5m",
+  "expires_at": 1796810700, "requests": 12, "hits": 10, "misses": 1,
+  "expected_rebuilds": 0, "cold_starts": 1, "hit_ratio": 0.83,
+  "cache_write_tokens": 21000, "miss_recache_tokens": 4200,
+  "last_miss_at": 1796810100,
+  "last_miss_cause": {"causes": ["tools_changed"], "tools_added": 2, "tools_removed": 0},
+  "miss_causes": {"tools_changed": 1},
+  "recache_tokens_if_cold": 6200, "last_activity_at": 1796810400}
+```
+
+- `warm`: the cached prefix is inside its lifetime (`ttl`, `5m` or `1h`)
+  now; `expires_at` is when it goes cold (null when the last response
+  reported no cache tokens). `caching_observed` is false while no
+  response has reported cache tokens.
+- A miss is a request whose cached prefix shrank materially without a
+  compaction explaining it; `expected_rebuilds` counts those a
+  compaction announced, `cold_starts` the first cached requests.
+  `last_miss_cause.causes` come from Claude Code's set:
+  `system_prompt_changed`, `tools_changed`, `model_changed`,
+  `fast_mode_changed`, `cache_scope_or_ttl_changed`, `betas_changed`,
+  `effort_changed`, `thinking_mode_changed`, `thinking_display_changed`,
+  `extra_body_changed`, `messages_rewritten`, `ttl_expired_5m`,
+  `ttl_expired_1h`, `likely_server_side`, `unknown`.
+- `hit_ratio` is cache reads over all input tokens (null before any
+  input); `recache_tokens_if_cold` is what the next request re-caches if
+  the cache is cold by then (null right after a compaction).
+
+The state lives in the daemon's memory: it starts again when the daemon
+restarts. The TUI shows it as Claude Code's `Prompt cache (main):` line
+of `/usage` and passes it to the status line command as `prompt_cache`.
+
+### Rate limits
+
+Feature `rate_limits` (SESS-26). The adapters read the rate-limit
+headers of each response: Anthropic's `anthropic-ratelimit-unified-*`
+windows (`five_hour`, `seven_day`, `seven_day_overage_included`,
+`overage`) and the per-key `anthropic-ratelimit-*` and
+`x-ratelimit-*` limits (`requests`, `tokens`, `input_tokens`,
+`output_tokens`). `usage.recorded` and `session.usage` carry the windows
+of the session's provider, `runtime.usage` those of every provider:
+
+```json
+"rate_limits": [{"provider": "openai", "name": "tokens", "label": "Tokens",
+  "used_percentage": 81.5, "resets_at": 1796810700, "limit": 200000,
+  "remaining": 37000, "warning": true, "observed_at": 1796810400}]
+```
+
+`warning` is true from 75% used (or when the provider says so).
+Nothing is asked of the provider for this: the windows are what its
+responses said last, kept in memory.
+
+### Usage attribution
+
+Feature `usage_attribution` (SESS-25). `runtime.usage {attribution:
+true, session_id?}` adds `attribution`: what contributed to the usage of
+the sessions on this daemon over the last 24 hours (`day`) and 7 days
+(`week`), as Claude Code's "What's contributing to your usage?". Each
+recorded call is tagged with the skill, MCP server, plugin, agent type
+and schedule at work when it ran; shares are of a weighted usage (cache
+reads, 10 × uncached input, 12.5 × cache writes, 50 × output, times a
+model tier), are approximate and overlap.
+
+```json
+"attribution": {
+  "day": {"total_weight": 1.2e7, "requests": 40, "sessions": 3, "peak_parallel": 2,
+          "behaviors": [{"key": "subagent_heavy", "pct": 41, "count": 12, "weight": 4.9e6}],
+          "agents": [{"name": "Explore", "pct": 30}], "skills": [{"name": "review", "pct": 12}],
+          "plugins": [], "mcp_servers": [{"name": "github", "pct": 8}],
+          "loops": [{"prompt": "check the deploy", "cron": "*/5 * * * *", "runs": 12, "tokens": 90000}],
+          "recommendations": [{…}]},
+  "week": {…},
+  "text": "What's contributing to your usage?\nApproximate · sessions on this machine only · shares overlap\n…"}
+```
+
+`behaviors[].key` is one of `cache_miss`, `long_context`,
+`subagent_heavy`, `high_parallel`, `cron`, `max_effort`, `workflow`,
+`always_on_context`, `large_tool_results`. `text` is the breakdown as
+plain text in Claude Code's wording (its text `/usage`): the `Last 24h`
+and `Last 7d · N requests · M sessions` blocks, each with its
+recommendations and its `Top skills`, `Top subagents`, `Top plugins` and
+`Top MCP servers` lists; it is omitted when there is nothing to show.
+The figures come from this daemon's own records: nothing is fetched.
+
 ## Events
 
 | Type | Kind | Payload |
 |---|---|---|
-| `usage.recorded` | durable | core fields `{turn_id, item_id, iteration, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cache_write_1h_tokens?, duration_ms, stop_reason}` (`cache_write_1h_tokens`: the part of `cache_write_tokens` written with the one-hour lifetime, Anthropic `cache_creation.ephemeral_1h_input_tokens`; feature `prompt_cache`) plus `priced`, `cost_micro_usd` (priced calls only) and `session_totals` (`UsageTotals` of the session including this call; children excluded) |
+| `usage.recorded` | durable | core fields `{turn_id, item_id, iteration, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cache_write_1h_tokens?, duration_ms, stop_reason}` (`cache_write_1h_tokens`: the part of `cache_write_tokens` written with the one-hour lifetime, Anthropic `cache_creation.ephemeral_1h_input_tokens`; feature `prompt_cache`) plus `priced`, `cost_micro_usd` (priced calls only), `session_totals` (`UsageTotals` of the session including this call; children excluded), `prompt_cache` (feature `prompt_cache_state`) and `rate_limits` (feature `rate_limits`) |
 | `model.fallback` | durable | `{turn_id, iteration, from: {provider, model}, to: {provider, model}, reason, error_kind, fallback_reason, notice}` |
 
 - `usage.recorded` is emitted once per model call that reported usage.

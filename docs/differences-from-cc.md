@@ -183,6 +183,16 @@ branch (`<worktree><worktreeBranch>`) and a `<note>` on fetching it; a
 stopped task's summary reads "was stopped"
 ([protocol/agents.md §2.5](protocol/agents.md#25-remote-agents-isolation-remote)).
 
+### Resume size notice without a subscription quota (2026-12-09)
+
+Claude Code shows "Resume this conversation?" when resuming would use a
+large share of the subscription's 5-hour limit. sxh has no login and no
+quota (privacy decision), so the same dialog appears when the
+conversation holds at least 100,000 tokens
+(`CLAUDE_CODE_RESUME_TOKEN_THRESHOLD`), has been idle past the prompt
+cache lifetime, and the cache is not warm. The 5-hour sentence becomes
+"Resuming it will cost about $X." when the model is priced.
+
 ## 7. Releases
 
 `sxh install` and `sxh update` take sxh's releases on GitHub. sxh

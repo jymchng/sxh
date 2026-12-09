@@ -122,6 +122,38 @@ type ContextReport struct {
 	Breakdown     Breakdown `json:"breakdown"`
 	Items         int       `json:"items"`
 	Compactions   int       `json:"compactions"`
+	// The details of Claude Code's /context sections (feature
+	// context_categories): the MCP tools (loaded and deferred), the
+	// custom agent types and the listed skills, largest first.
+	// ToolSearch: tool definitions are loaded on demand.
+	MCPTools   []ContextTool  `json:"mcp_tools,omitempty"`
+	Agents     []ContextAgent `json:"agents,omitempty"`
+	Skills     []ContextSkill `json:"skills,omitempty"`
+	ToolSearch bool           `json:"tool_search,omitempty"`
+}
+
+// ContextTool is one MCP tool of the context report.
+type ContextTool struct {
+	Name   string `json:"name"`
+	Server string `json:"server"`
+	Tokens int64  `json:"tokens"`
+	// Loaded: its definition is sent with the next request.
+	Loaded bool `json:"loaded"`
+}
+
+// ContextAgent is one custom agent type (Source: project, user, plugin…).
+type ContextAgent struct {
+	Name   string `json:"name"`
+	Source string `json:"source"`
+	Tokens int64  `json:"tokens"`
+}
+
+// ContextSkill is one skill of the skills listing.
+type ContextSkill struct {
+	Name string `json:"name"`
+	// Source is the skill's scope: project, user, bundled ("" unknown).
+	Source string `json:"source,omitempty"`
+	Tokens int64  `json:"tokens"`
 }
 
 // Context reports the session's context accounting: an estimate of the
@@ -137,6 +169,17 @@ func (m *Module) Context(ctx context.Context, sessionID string) (*ContextReport,
 		return nil, err
 	}
 	b := breakdownOf(p)
+	var mcpTools []ContextTool
+	var ctxAgents []ContextAgent
+	var ctxSkills []ContextSkill
+	deferred := m.svc.DeferredTools(sessionID)
+	m.categorize(ctx, sess, p, deferred, &b, &mcpTools, &ctxAgents, &ctxSkills)
+	if len(ctxSkills) > 0 {
+		src := m.svc.SkillSources(ctx, sessionID)
+		for i := range ctxSkills {
+			ctxSkills[i].Source = src[ctxSkills[i].Name]
+		}
+	}
 	pol := m.policyFor(ctx, sess, p.ProviderName, p.Model)
 	rep := &ContextReport{
 		SessionID: sessionID, Provider: p.ProviderName, Model: p.Model,
@@ -148,6 +191,7 @@ func (m *Module) Context(ctx context.Context, sessionID string) (*ContextReport,
 		Breakdown:       b, Items: len(p.Items),
 		WarnAt: pol.WarnAt, BlockingLimit: pol.Blocking,
 		Enforced: pol.Enforced, ThresholdSource: pol.Source, CompactDisabled: pol.ManualDisabled,
+		MCPTools: mcpTools, Agents: ctxAgents, Skills: ctxSkills, ToolSearch: len(deferred) > 0,
 	}
 	for _, it := range p.Items {
 		if it.Type == ItemCompaction {

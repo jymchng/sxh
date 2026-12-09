@@ -66,13 +66,13 @@ func TestRegistryCountersGauges(t *testing.T) {
 	r.SetGauge("mailbox_depth", 7, "actor", "session-1")
 
 	snap := r.Snapshot()
-	if got := snap[`messages_total{actor=session-1}`]; got != 2 {
+	if got := snap[`messages_total{actor="session-1"}`]; got != 2 {
 		t.Fatalf("counter = %v, want 2", got)
 	}
-	if got := snap[`bytes_total{actor=session-2}`]; got != 2.5 {
+	if got := snap[`bytes_total{actor="session-2"}`]; got != 2.5 {
 		t.Fatalf("counter = %v, want 2.5", got)
 	}
-	if got := snap[`mailbox_depth{actor=session-1}`]; got != 7 {
+	if got := snap[`mailbox_depth{actor="session-1"}`]; got != 7 {
 		t.Fatalf("gauge = %v, want 7", got)
 	}
 }
@@ -83,17 +83,17 @@ func TestRegistryHistogram(t *testing.T) {
 		r.Observe("duration_seconds", v, "kind", "tool")
 	}
 	snap := r.Snapshot()
-	if got := snap[`duration_seconds{kind=tool}_count`]; got != 4 {
+	if got := snap[`duration_seconds_count{kind="tool"}`]; got != 4 {
 		t.Fatalf("count = %v, want 4", got)
 	}
-	if got := snap[`duration_seconds{kind=tool}_bucket{le="0.01"}`]; got != 1 {
+	if got := snap[`duration_seconds_bucket{kind="tool",le="0.01"}`]; got != 1 {
 		t.Fatalf("small bucket = %v, want 1", got)
 	}
-	if got := snap[`duration_seconds{kind=tool}_bucket{le="+Inf"}`]; got != 4 {
+	if got := snap[`duration_seconds_bucket{kind="tool",le="+Inf"}`]; got != 4 {
 		t.Fatalf("inf bucket = %v, want 4", got)
 	}
 	text := r.RenderText()
-	if !strings.Contains(text, `duration_seconds{kind=tool}_sum`) {
+	if !strings.Contains(text, `duration_seconds_sum{kind="tool"}`) {
 		t.Fatalf("render missing sum:\n%s", text)
 	}
 }

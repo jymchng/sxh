@@ -44,12 +44,16 @@ type Module struct {
 
 	mu    sync.Mutex
 	turns map[string]*turnState
+	obs   *observer
 }
 
 // turnState is the per-turn bookkeeping of the hooks.
 type turnState struct {
 	effortLoaded bool
 	effort       string // per-turn override ("" = session setting)
+	// scheduleID is the schedule that started the turn (turn metadata
+	// schedule_id), read with the effort.
+	scheduleID string
 	// fbs is the overload bookkeeping of each step of the fallback
 	// chain, chain its targets as last resolved (for usage attribution).
 	fbs   []*providers.FallbackState
@@ -81,8 +85,11 @@ func (m *Module) Init(s *application.Services) error {
 	m.turns = map[string]*turnState{}
 	m.catalog = BuildCatalog(m.cfg, nil)
 	m.usage = New(s.DB().SQL(), newPriceTable(m.cfg).lookup)
+	m.obs = newObserver(func() time.Time { return m.usage.now() })
+	m.registerObservers()
+	m.registerMetrics()
 
-	s.Events().RegisterCommitHook(event.UsageRecorded, m.usage.EnrichEvent)
+	s.Events().RegisterCommitHook(event.UsageRecorded, m.enrichUsage)
 	s.Events().RegisterCommitHook(event.MessageCreated, m.recordLines)
 	s.RegisterConfigRewriter(m.rewriteModelRef)
 	s.RegisterConfigRewriter(m.rewriteFastMode)
@@ -95,7 +102,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterConfigValidator(application.ConfigModel, m.validateModel)
 	s.AddHooks(&agent.Hooks{
 		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.beforeModelCall},
-		AfterModelCall:  []func(context.Context, *agent.CallState, *agent.ModelResult){m.afterModelCall},
+		AfterModelCall:  []func(context.Context, *agent.CallState, *agent.ModelResult){m.afterModelCall, m.observeCall},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.afterToolCall},
 		OnTurnEnd:       []func(context.Context, agent.TurnEnd){m.onTurnEnd},
 	})
@@ -246,11 +253,13 @@ func (m *Module) turnEffort(ctx context.Context, st *turnState, turnID string) s
 	if loaded {
 		return effort
 	}
+	schedule := ""
 	if tr, err := m.app.Repos().Turns.GetTx(ctx, m.app.DB().SQL(), turnID); err == nil {
 		effort = tr.Metadata[TurnEffortKey]
+		schedule = tr.Metadata["schedule_id"]
 	}
 	m.mu.Lock()
-	st.effortLoaded, st.effort = true, effort
+	st.effortLoaded, st.effort, st.scheduleID = true, effort, schedule
 	m.mu.Unlock()
 	return effort
 }
@@ -334,6 +343,7 @@ func (m *Module) onTurnEnd(_ context.Context, end agent.TurnEnd) {
 	m.mu.Lock()
 	delete(m.turns, end.TurnID)
 	m.mu.Unlock()
+	m.forgetTurn(end.TurnID)
 }
 
 // deriveLines computes the line delta of a file-writing tool call when
