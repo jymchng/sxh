@@ -89,7 +89,10 @@ func TestQueuedMessageRunsAfterTextOnlyTurn(t *testing.T) {
 // once the turn has ended.
 func TestQueuedCommandAndShellRunAfterTurn(t *testing.T) {
 	f := newFixture(t)
-	term := f.start(classic)
+	// 120x40: the whole /context record and the shell command after it
+	// stay on the screen, so their order is read from the final screen
+	// (at 80x24 the shell output scrolls the record's title away at once).
+	term := f.start(normal)
 	submit(term, "e2e stream")
 	f.d.WaitHeld("stream")
 	term.WaitFlat(streamFirstChunk)
@@ -104,9 +107,6 @@ func TestQueuedCommandAndShellRunAfterTurn(t *testing.T) {
 	}
 	f.d.Release("stream")
 	term.WaitFlat(streamCompleteMark)
-	// /context runs first (its usage is recorded in the transcript, as
-	// in Claude Code's fullscreen renderer); the shell command runs next.
-	term.WaitFlat("Context usage")
 	term.WaitFor(func(s harness.Screen) bool {
 		// " Queued ·", not "Queued": the banner's workspace path holds
 		// the test name.
@@ -115,6 +115,12 @@ func TestQueuedCommandAndShellRunAfterTurn(t *testing.T) {
 	s = waitIdle(term)
 	if s.Contains(" Queued ·") {
 		t.Fatalf("an entry stayed queued:\n%s", s.Framed())
+	}
+	// /context runs first (its usage is recorded in the transcript, as
+	// in Claude Code's fullscreen renderer); the shell command runs next.
+	ctx, sh := s.Row("Context usage"), s.Row("! echo queued-bang")
+	if ctx < 0 || sh < 0 || ctx > sh || !s.Contains("/context all to expand") {
+		t.Fatalf("/context (row %d) did not run before the shell command (row %d):\n%s", ctx, sh, s.Framed())
 	}
 }
 

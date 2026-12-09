@@ -183,7 +183,7 @@ func (m *Module) onEvent(ctx context.Context, env events.Envelope) {
 	case event.SessionCreated, event.SessionUpdated, event.SessionPaused, event.SessionResumed,
 		event.SessionCompleted, event.SessionTerminated, event.SessionArchived, event.SessionFailed,
 		event.TurnStarted, event.TurnCompleted, event.TurnFailed, event.TurnCancelled, event.TurnInterrupted:
-		m.writeJobState(ctx, env.SessionID)
+		m.writeJobState(ctx, env.SessionID, env.Type == event.TurnStarted)
 	}
 }
 

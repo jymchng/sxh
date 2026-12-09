@@ -174,10 +174,20 @@ type jobState struct {
 // writeJobState keeps jobs/<short>/state.json for a session a user
 // owns. Every sxh session lives in the daemon, as a background session
 // of Claude Code does, so each has one.
-func (m *Module) writeJobState(ctx context.Context, sessionID string) {
+//
+// turnStarted says the event at hand is a turn's start. Events are
+// handled after the fact, in order: a short turn may have ended already,
+// and the session row then reads idle again. The session was working
+// when the turn started, so that is what is written; the turn's end
+// event, handled next, writes the idle state. Without this the timeline
+// of a short turn had no "working" line.
+func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarted bool) {
 	sess, err := m.app.SessionGet(ctx, sessionID)
 	if err != nil || sess.Kind == session.KindSubagent || sess.Metadata[session.MetaHubHolder] == "1" {
 		return
+	}
+	if turnStarted && (sess.Status == session.Idle || sess.Status == session.Active) {
+		sess.Status = session.Active
 	}
 	st := jobState{
 		Detail: strings.ToLower(string(sess.Status)), Name: sess.Name, NameSource: "derived",
