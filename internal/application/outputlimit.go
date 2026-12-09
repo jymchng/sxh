@@ -42,3 +42,21 @@ func (s *Services) outputLimit(sess *session.Session, provider, model string) (m
 	// Claude Code's axi: an assumed limit no variable replaces.
 	return lim.MaxTokens(env), lim.Assumed && lim.MaxTokens(env) == lim.Default
 }
+
+// modelDisplay is the catalog's display name of a model it knows ("" for
+// any other), for the 404 row of a failed turn (Claude Code's Jne).
+func (s *Services) modelDisplay(provider, model string) string {
+	cp, ok := s.Module("usage").(catalogProvider)
+	if !ok {
+		return ""
+	}
+	cat := cp.Catalog()
+	if cat == nil {
+		return ""
+	}
+	info, known, _ := cat.Resolve(context.Background(), provider, model)
+	if !known || info.Display == info.ID {
+		return ""
+	}
+	return info.Display
+}

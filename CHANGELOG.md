@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.69 — 2026-12-09 — best-guess features, /plugin Installed tab, PR worktree credentials, Claude Code's API error texts, documentation refresh
 
 ### Added
 - **A complete settings example**: `docs/settings.example.jsonc` comments
@@ -25,8 +25,11 @@
   `sxh update` and `sxh install`; plugins and marketplaces; skill
   locations, precedence and frontmatter; hook events; tools; CI jobs;
   turn resumption after a restart.
+### Changed
+- A failed turn's "There's an issue with the selected model" row names
+  a model the catalog knows by its display name, as Claude Code does,
+  and any other model by its id.
 
-## v0.1.69 — 2026-12-09 — best-guess features, /plugin Installed tab, PR worktree credentials, Claude Code's API error texts
 
 ### Added
 - Features of Claude Code that cannot be checked offline, built from a
