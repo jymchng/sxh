@@ -281,7 +281,7 @@ sxh copies is unchanged.
 - Depends on: usage attribution
 - Owner decision: none
 
-### Project settings from ancestor folders (to confirm)
+### Project settings from ancestor folders (checked 2026-12-09: no change)
 - IDs: CONF (settings sources); 2.1.339 diff #4
 - Claude Code: the `attributionProject` description now says "In a git repository, files in folders above the starting folder, up to the root, can count too, nearest first, unless Claude Code can't confirm that they are safe to read."
 - sxh now: `<cwd>/.sxh/settings*.json` only (internal/settings).
@@ -290,9 +290,11 @@ sxh copies is unchanged.
 - Files: internal/settings
 - Depends on: a live check
 - Owner decision: none
+- Result (headless6, live 2.1.339, 2026-12-09): not confirmed for settings. In a trusted git repository R with `R/.claude/settings.json` `{"model": "gpt-6-luna"}`, `claude -p` started in `R/sub` sent its requests with the default model (the file was not read); the same file in the start folder was applied. The sentence exists only in the `attributionProject` description (which claude.ai Project a session counts toward: account-related, unwired in sxh). Nothing to implement.
 
-### Interjection note and AskUserQuestion classification (to confirm)
+### Interjection note and AskUserQuestion classification (checked 2026-12-09: no change)
 - 2.1.339 adds "The user sent a message while you were working. It comes with this note, and the app already answered it in your voice…" (an app-side quick reply sxh has no counterpart for) and drops `classifyAskUserQuestion` / `CLAUDE_CODE_AUTO_MODE_CLASSIFY_ASK_USER_QUESTION`. Check both with a capture before any work; no change is planned.
+- Result (headless6, 2026-12-09): the interjection note is in the 2.1.339 bundle only (0 hits in 2.1.337) and belongs to the app-side quick reply ("the app already answered it in your voice"), which needs claude.ai's app; in a live capture a message typed during a turn was queued and merged into the next prompt with no note in any request. `classifyAskUserQuestion` and `CLAUDE_CODE_AUTO_MODE_CLASSIFY_ASK_USER_QUESTION` are absent from 2.1.339 (2 hits in 2.1.337) and sxh has neither. No change.
 
 ## Detail sections
 
