@@ -57,6 +57,11 @@
   configuration and credential helper, so private repositories work;
   only that fetch gets the user's environment (owner decision
   2026-12-09).
+- Print mode's `system/init` lists the tools the session is offered
+  (`--tools`, `--disallowedTools`, deny rules) and the plugins of
+  `--plugin-dir`: `tools.list` takes an optional `session_id` (feature
+  `session_tools_list`) and `plugin.list` lists a session's own plugins
+  at scope `session`.
 ## v0.1.66 — 2026-12-09 — storage and sessions as Claude Code's (wave 3G)
 
 ### Changed

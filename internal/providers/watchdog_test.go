@@ -61,7 +61,7 @@ func TestStreamWatchdog(t *testing.T) {
 		fl := w.(http.Flusher)
 		io.WriteString(w, "event: message_start\ndata: {\"type\":\"message_start\"}\n\n")
 		fl.Flush()
-		for i := 0; i < 8; i++ {
+		for i := 0; i < 12; i++ {
 			time.Sleep(100 * time.Millisecond)
 			io.WriteString(w, "event: ping\ndata: {\"type\": \"ping\"}\n\n")
 			fl.Flush()
@@ -82,6 +82,9 @@ func TestStreamWatchdog(t *testing.T) {
 		t.Fatalf("without the stream watchdog: %v", err)
 	}
 	t.Setenv(EnvStreamWatchdog, "1")
+	// The byte watchdog off, so only the stream watchdog can fire (a
+	// ping delayed on a loaded machine would trip the byte one).
+	t.Setenv(EnvByteWatchdog, "0")
 	err := read()
 	var te *TimeoutError
 	if !errors.As(err, &te) || !strings.Contains(te.Msg, "stream watchdog") {

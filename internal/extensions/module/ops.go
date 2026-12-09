@@ -918,11 +918,14 @@ func (m *Module) PluginList(ctx context.Context, sessionID string) (dto.PluginLi
 	var probs []extensions.Problem
 	type scope struct{ parent, name, key string }
 	var scopes []scope
+	var sessionDirs []string
 	if sessionID != "" {
 		sess, err := m.app.SessionGet(ctx, sessionID)
 		if err != nil {
 			return res, err
 		}
+		// The session's own plugins (--plugin-dir), enabled for it only.
+		sessionDirs = append(splitDirs(sess.Config[ConfigPluginDirs]), splitDirs(sess.Config[ConfigPluginDirsNoMCP])...)
 		res.Workspace = sess.WorkspacePath
 		res.Trusted = m.trusted(ctx, sess.WorkspacePath)
 		if res.Trusted {
@@ -945,6 +948,20 @@ func (m *Module) PluginList(ctx context.Context, sessionID string) (dto.PluginLi
 		for _, p := range list {
 			st, ok := states[p.Name]
 			res.Plugins = append(res.Plugins, m.pluginInfo(p, st, ok))
+		}
+	}
+	for _, d := range sessionDirs {
+		list, pp := loadPluginDir(d)
+		for _, p := range pp {
+			probs = append(probs, extensions.Problem{Path: p.Path, Message: p.Message})
+		}
+		for _, p := range list {
+			for i := range res.Plugins {
+				if res.Plugins[i].Name == p.Name && res.Plugins[i].Status == "enabled" {
+					res.Plugins[i].Status = "disabled"
+				}
+			}
+			res.Plugins = append(res.Plugins, m.pluginInfo(p, store.PluginState{Enabled: true, Digest: p.Digest}, true))
 		}
 	}
 	for _, mp := range m.marketPlugins(res.Workspace, res.Trusted) {
