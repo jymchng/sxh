@@ -398,6 +398,17 @@ their names and values describe the daemon's activity, so it is not
 public either. `runtime.health` over the Unix socket is the
 unauthenticated local liveness probe.
 
+`/metrics` series of model usage (HEAD-22), counted from every
+`usage.recorded` event and served only here (nothing is pushed):
+
+| Series | Labels | Counts |
+|---|---|---|
+| `sxh_tokens_total` | `type` (`input`, `output`, `cache_read`, `cache_write`), `model`, `provider`, `session_kind` (`main`, `child`) | tokens |
+| `sxh_cost_usd_total` | `model`, `provider`, `session_kind` | US dollars of priced requests |
+| `sxh_model_requests_total` | `model`, `provider`, `session_kind` | model requests |
+
+The counters start at zero when the daemon starts.
+
 ## Configuration summary
 
 | Key | Env | Default | Meaning |

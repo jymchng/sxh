@@ -436,6 +436,19 @@ Also read from the environment:
   (configured values win).
 - `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT` (milliseconds) and
   `MCP_OAUTH_CALLBACK_PORT`: see [mcp](#mcp).
+- `MAX_MCP_OUTPUT_TOKENS` (default 25000, 4 characters a token): the
+  size limit of one MCP tool result, as Claude Code. A larger text
+  result is saved in the session's tool-results directory and the model
+  reads Claude Code's message naming the file; with
+  `ENABLE_MCP_LARGE_OUTPUT_FILES=false` it is cut instead and ends with
+  `[OUTPUT TRUNCATED - exceeded N token limit]`. A tool may raise its
+  own limit with `_meta["anthropic/maxResultSizeChars"]` (at most
+  500,000 characters). An error result over 11,024 characters keeps its
+  first and last 5,000.
+- `CLAUDE_CODE_RESUME_TOKEN_THRESHOLD` (default 100000) and
+  `CLAUDE_CODE_RESUME_THRESHOLD_MINUTES`: read by the TUI, the size and
+  the idle time from which resuming a conversation asks
+  `Resume this conversation?` first.
 - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` (`SXH_DISABLE_NONESSENTIAL_TRAFFIC`), `DISABLE_TELEMETRY`,
   `DO_NOT_TRACK`, `DISABLE_ERROR_REPORTING`, `DISABLE_AUTOUPDATER`,
   `DISABLE_BUG_COMMAND` are accepted. sxh sends no telemetry, error
