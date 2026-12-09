@@ -242,6 +242,16 @@ func (m *Model) composerRule(w int) string {
 	if n := m.s.Info().Name; title == "" && n != "" {
 		title = term.Sanitize(n, term.Inline)
 	}
+	if m.comp.RuleTitle() == "" {
+		for _, fn := range ruleTexts {
+			if t := fn(m); t != "" && w-term.Width(title)-term.Width(t) >= 12 {
+				if title != "" {
+					title += "  "
+				}
+				title += t
+			}
+		}
+	}
 	rule := layout.TitledRule(w, m.g.Rule, title)
 	if label := m.comp.RuleLabel(); label != "" && w-term.Width(title) >= term.Width(label)+12 {
 		// "── -- INSERT -- ─────── calc-mod ─"
@@ -357,6 +367,15 @@ func RegisterLiveSection(s LiveSection) {
 	liveSections = append(liveSections, s)
 	sort.SliceStable(liveSections, func(i, j int) bool { return liveSections[i].Priority < liveSections[j].Priority })
 }
+
+// RuleText adds a label to the right of the composer's top rule, after
+// the session name (Claude Code's topBorderText: the effort label).
+type RuleText func(m *Model) string
+
+var ruleTexts []RuleText
+
+// RegisterRuleText adds a composer rule label. Call from init().
+func RegisterRuleText(fn RuleText) { ruleTexts = append(ruleTexts, fn) }
 
 // TitleDecorator rewrites the terminal title (extension seam: badges).
 type TitleDecorator func(m *Model, title string) string

@@ -109,8 +109,15 @@ const (
 	ComposerStash          Action = "composer:stash"          // ctrl+s
 	ComposerPasteImage     Action = "composer:pasteImage"     // ctrl+v
 	ComposerExpandPaste    Action = "composer:expandPaste"    // alt+v
-	HistoryPrev            Action = "history:prev"            // ctrl+p
-	HistoryNext            Action = "history:next"            // ctrl+n
+	// ComposerIncreaseEffort and ComposerDecreaseEffort step the
+	// session's effort (Claude Code's chat:increaseEffort and
+	// chat:decreaseEffort); ComposerWorkflowKeyword drops or restores
+	// the draft's ultracode keyword (chat:workflowKeywordToggle).
+	ComposerIncreaseEffort  Action = "composer:increaseEffort"        // shift+up, ctrl+x =, ctrl+x ctrl+=
+	ComposerDecreaseEffort  Action = "composer:decreaseEffort"        // shift+down, ctrl+x -, ctrl+x ctrl+-, ctrl+x ctrl+_
+	ComposerWorkflowKeyword Action = "composer:workflowKeywordToggle" // alt+w
+	HistoryPrev             Action = "history:prev"                   // ctrl+p
+	HistoryNext             Action = "history:next"                   // ctrl+n
 	// HistorySearchAction is "history:search" (ctrl+r). The identifier
 	// HistorySearch is taken by the context of the same name.
 	HistorySearchAction Action = "history:search"

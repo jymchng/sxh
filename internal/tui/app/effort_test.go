@@ -1,0 +1,102 @@
+package app
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+func (f *fixture) effortChanged(level string) {
+	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"effort": level}, "by": "cli"}))
+}
+
+// assistantReply adds an assistant message and its usage (a warm cache
+// for the cache-miss question).
+func (f *fixture) assistantReply(id, turn string, seq int64, out int64) {
+	ev := f.ev("message.created", map[string]any{"item_id": id, "type": state.ItemAssistant})
+	ev.Item = item(id, turn, state.ItemAssistant, seq, map[string]any{"text": "ok"})
+	f.emit(ev)
+	f.emit(f.ev("usage.recorded", map[string]any{"turn_id": turn, "provider": "gateway", "model": "gpt-6-luna", "input_tokens": 100, "output_tokens": out}))
+}
+
+// KEY-15: shift+down and shift+up step the session's effort one level
+// (session.configure effort, never saved); a step up stops below max
+// with Claude Code's notice.
+func TestEffortStepKeys(t *testing.T) {
+	f := modelFixture(t)
+	f.key("shift+down")
+	if ch := configureChanges(t, f.link); ch["effort"] != "medium" {
+		t.Fatalf("shift+down: %v", ch)
+	}
+	f.effortChanged("xhigh")
+	f.key("shift+up")
+	if n := len(f.link.CallsTo("session.configure")); n != 1 {
+		t.Fatalf("stepped to max: %d calls", n)
+	}
+	if got := f.toastText(); got != "shift+up stops below max · /effort max to set it" {
+		t.Fatalf("toast %q", got)
+	}
+	f.key("ctrl+x")
+	f.key("-")
+	if ch := configureChanges(t, f.link); ch["effort"] != "high" {
+		t.Fatalf("ctrl+x -: %v", ch)
+	}
+}
+
+// REND-23: the effort notice "<glyph> <level> · /effort" shows on the
+// notifications row at start and when the level changes; the composer
+// rule carries it while the level is not the model's default.
+func TestEffortNoticeAndRule(t *testing.T) {
+	f := modelFixture(t)
+	f.advance(0)
+	if got := f.toastText(); got != "● high · /effort" {
+		t.Fatalf("start notice %q", got)
+	}
+	f.effortChanged("medium")
+	f.advance(0)
+	if got := f.toastText(); got != "◐ medium · /effort" {
+		t.Fatalf("change notice %q", got)
+	}
+	f.advance(11 * time.Second)
+	if !strings.Contains(f.screen(), "◐ medium · /effort") {
+		t.Fatalf("rule label missing:\n%s", f.screen())
+	}
+}
+
+// SESS-22, CMD-06: a change of effort while the prompt cache may be warm
+// asks Claude Code's question; No keeps the level, Yes applies it and
+// the next change in the same stretch does not ask again.
+func TestEffortCacheMissConfirm(t *testing.T) {
+	f := modelFixture(t)
+	f.assistantReply("a1", "t1", 2, 50)
+	f.command("/effort low")
+	f.mustContain("Change effort level?", "Your next response will be slower and use more tokens",
+		"This conversation is cached for the current effort level. Switching to low", "Yes, switch to low", "No, go back")
+	if n := len(f.link.CallsTo("session.configure")); n != 0 {
+		t.Fatalf("configured before the answer: %d", n)
+	}
+	f.key("down")
+	f.key("enter")
+	if n := len(f.link.CallsTo("session.configure")); n != 0 {
+		t.Fatalf("No applied the level: %d", n)
+	}
+	f.command("/effort low")
+	f.key("enter")
+	if ch := configureChanges(t, f.link); ch["effort"] != "low" {
+		t.Fatalf("yes: %v", ch)
+	}
+	f.command("/effort medium")
+	if ch := configureChanges(t, f.link); ch["effort"] != "medium" {
+		t.Fatalf("asked twice in one stretch: %v (top %q)", ch, f.topID())
+	}
+	// An old reply: the cache has expired, nothing is asked.
+	g := modelFixture(t)
+	g.assistantReply("a1", "t1", 2, 50)
+	g.advance(6 * time.Minute)
+	g.command("/effort low")
+	if ch := configureChanges(t, g.link); ch["effort"] != "low" {
+		t.Fatalf("cold cache asked: %v", ch)
+	}
+}

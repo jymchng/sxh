@@ -160,7 +160,7 @@ func init() {
 		case modelpick.EffortChosen:
 			return func(m *Model, msg tea.Msg) tea.Cmd {
 				c := msg.(modelpick.EffortChosen)
-				return m.setEffortLevel("", c.Level, c.SessionOnly, feature[effortTarget](m, "effort"))
+				return m.setEffortChecked("", c.Level, c.SessionOnly, feature[effortTarget](m, "effort"), true)
 			}
 		}
 		return nil
@@ -525,7 +525,7 @@ func (m *Model) effortCommand(args string) tea.Cmd {
 			*feature[effortTarget](m, "effort") = t
 			return m.Push(modelpick.NewEffort(t.levels, t.current, t.info.DefaultEffort))
 		case "auto", "unset":
-			return m.setEffortLevel(args, "", false, &t)
+			return m.setEffortChecked(args, "", false, &t, false)
 		}
 		if lower == "med" {
 			lower = "medium"
@@ -533,7 +533,40 @@ func (m *Model) effortCommand(args string) tea.Cmd {
 		if !slices.Contains(defaultEffortLevels, lower) {
 			return rec("Unknown option: " + args + ". Options: " + strings.Join(t.levels, ", ") + ", auto")
 		}
-		return m.setEffortLevel(args, lower, false, &t)
+		return m.setEffortChecked(args, lower, false, &t, false)
+	})
+}
+
+// setEffortChecked is setEffortLevel behind Claude Code's cache-miss
+// question: a change of the applied level while the prompt cache may be
+// warm asks first. No records "Kept effort level as <level>" for a typed
+// /effort, and goes back to the slider from the slider.
+func (m *Model) setEffortChecked(args, level string, sessionOnly bool, t *effortTarget, fromSlider bool) tea.Cmd {
+	cur := state.Effort(m.s)
+	applied := func(l string) string {
+		if l == "" {
+			if t != nil && t.info.DefaultEffort != "" {
+				return t.info.DefaultEffort
+			}
+			return "high"
+		}
+		return l
+	}
+	if t == nil || !t.known || !t.info.SupportsEffort || applied(level) == applied(cur) || !m.cacheMissAsks() {
+		return m.setEffortLevel(args, level, sessionOnly, t)
+	}
+	return m.confirmCacheMiss("effort", level, false, func(m *Model) tea.Cmd {
+		return m.setEffortLevel(args, level, sessionOnly, t)
+	}, func(m *Model) tea.Cmd {
+		if fromSlider {
+			return m.Push(modelpick.NewEffort(t.levels, cur, t.info.DefaultEffort))
+		}
+		kept := cur
+		if kept == "" {
+			kept = "auto"
+		}
+		text := "Kept effort level as " + kept
+		return m.record("effort", args, text, recUser, toastFallback(text, 4*time.Second))
 	})
 }
 
@@ -760,6 +793,24 @@ func modelRef(c modelpick.Chosen, defaultProvider string) string {
 
 func (m *Model) applyModelChoice(c modelpick.Chosen) tea.Cmd {
 	from := feature[modelPickState](m, "modelpick").from
+	if (c.ModelChanged || c.EffortChanged) && m.cacheMissAsks() {
+		kind, target := "effort", c.Effort
+		if c.ModelChanged {
+			kind, target = "model", c.Name
+		}
+		return m.confirmCacheMiss(kind, target, false, func(m *Model) tea.Cmd {
+			return m.applyModelChoiceNow(c, from)
+		}, func(m *Model) tea.Cmd {
+			feature[modelPickState](m, "modelpick").from = from
+			return m.openModelPicker()
+		})
+	}
+	return m.applyModelChoiceNow(c, from)
+}
+
+// applyModelChoiceNow applies a picked model (after the cache-miss
+// question, when one was asked).
+func (m *Model) applyModelChoiceNow(c modelpick.Chosen, from pickFrom) tea.Cmd {
 	changes := map[string]any{}
 	if c.ModelChanged || !c.SessionOnly {
 		changes["provider"] = c.Provider
