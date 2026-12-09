@@ -3,11 +3,14 @@ package extmodule
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/hooks"
@@ -134,10 +137,24 @@ func (m *Module) run(ctx context.Context, snap *snapshot, hr hookRun, ev, subjec
 		m.app.Events().Ephemeral(ctx, hr.log, EventHookProgress, p)
 	}
 	total := 0
+	// CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS: while the event's hooks
+	// run, hook.progress is sent again every interval with heartbeat
+	// and elapsed_ms (best guess, docs/differences-from-cc.md).
+	var stopBeat chan struct{}
+	defer func() {
+		if stopBeat != nil {
+			close(stopBeat)
+		}
+	}()
 	res := m.runner.DispatchObserved(ctx, snap.hooks, ev, subject, dir, payload, hooks.Observer{
 		Start: func(index, n int, h hooks.Hook) {
 			total = n
-			progress("running", index, n, clipText(h.StatusText(), 200))
+			status := clipText(h.StatusText(), 200)
+			progress("running", index, n, status)
+			if every := HookHeartbeatInterval(); index == 1 && every > 0 && hr.log != "" {
+				stopBeat = make(chan struct{})
+				go m.hookHeartbeat(ctx, hr, ev, n, status, every, stopBeat)
+			}
 		},
 		Done: func(o hooks.Outcome) {
 			if hr.cannotBlock != "" && o.Blocked {
@@ -1043,4 +1060,48 @@ func promptSource(t application.TurnStart) string {
 		return tr
 	}
 	return t.Source
+}
+
+// EnvHookHeartbeat is Claude Code's CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS
+// (envx alias SXH_HOOK_HEARTBEAT_INTERVAL_MS).
+const EnvHookHeartbeat = "CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS"
+
+// HookHeartbeatInterval is the hook heartbeat interval: the variable in
+// milliseconds (at least 100), 0 (no heartbeat) when unset or invalid.
+func HookHeartbeatInterval() time.Duration {
+	v, ok := envx.Lookup(EnvHookHeartbeat)
+	if !ok {
+		return 0
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil || n <= 0 {
+		return 0
+	}
+	return max(time.Duration(n)*time.Millisecond, 100*time.Millisecond)
+}
+
+// hookHeartbeat sends hook.progress {heartbeat: true, elapsed_ms} every
+// interval until stop is closed.
+func (m *Module) hookHeartbeat(ctx context.Context, hr hookRun, ev string, total int, status string, every time.Duration, stop <-chan struct{}) {
+	start := time.Now()
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		p := map[string]any{"event": ev, "state": "running", "index": 1, "total": total, "status": status,
+			"heartbeat": true, "elapsed_ms": time.Since(start).Milliseconds()}
+		if hr.turnID != "" {
+			p["turn_id"] = hr.turnID
+		}
+		if hr.tool != "" {
+			p["tool"] = hr.tool
+		}
+		m.app.Events().Ephemeral(ctx, hr.log, EventHookProgress, p)
+	}
 }

@@ -20,6 +20,9 @@ var Features = []string{
 	// hook_progress: the hook.progress event. skill_shell: commands.render
 	// run_shell. skill_fork: context: fork skills and skills.run.
 	// skill_paths, skill_effort: the frontmatter fields.
+	// hook_heartbeat: hook.progress {heartbeat, elapsed_ms} every
+	// CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS while hooks run.
+	"hook_heartbeat",
 	"plugin_policy", "hook_progress", "skill_shell", "skill_fork", "skill_fork_foreground", "skill_paths", "skill_effort",
 	// bundled_skills (the skills that ship with sxh: scope "bundled",
 	// CommandInfo.aliases, CommandsRenderResult.notice) is advertised by

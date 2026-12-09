@@ -67,3 +67,16 @@ func TestManagedSettingsOverrideTrust(t *testing.T) {
 		}
 	}
 }
+
+// CLAUDE_CODE_AUTO_MODE_MODEL pins the classifier model over the
+// settings' auto_mode.model.
+func TestAutoModeModelEnv(t *testing.T) {
+	c := Default()
+	c.AutoMode.Model = "from-settings"
+	t.Setenv("SXH_AUTO_MODE_MODEL", "")
+	t.Setenv("CLAUDE_CODE_AUTO_MODE_MODEL", "haiku")
+	applyEnv(&c)
+	if c.AutoMode.Model != "haiku" {
+		t.Fatalf("auto mode model %q", c.AutoMode.Model)
+	}
+}

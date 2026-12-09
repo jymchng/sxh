@@ -4,6 +4,8 @@ import (
 	"math"
 	"sort"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/netx"
 )
 
 // Effort levels accepted by session.configure and turn.submit, weakest
@@ -267,6 +269,50 @@ func GuessCapabilities(providerType, id string) (effort, thinking bool, mode str
 		}
 	}
 	return false, false, ThinkingNone
+}
+
+// Capability declarations of pinned models: ANTHROPIC_DEFAULT_<FAMILY>_MODEL
+// (and ANTHROPIC_CUSTOM_MODEL_OPTION) name a model, and the variable of
+// the same name with _SUPPORTED_CAPABILITIES lists what it supports,
+// comma-separated: effort, xhigh_effort, max_effort, thinking,
+// adaptive_thinking, interleaved_thinking. Best guess
+// (docs/differences-from-cc.md): the bundle holds only the names.
+var capabilityPins = []string{
+	"ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+	"ANTHROPIC_DEFAULT_FABLE_MODEL", "ANTHROPIC_CUSTOM_MODEL_OPTION",
+}
+
+// DeclaredCapabilities returns the capabilities declared for model id by
+// a pin whose _SUPPORTED_CAPABILITIES is set (lookup nil: the process
+// environment, SXH_ aliases included). ok is false when no pin names the
+// model with a declaration; the heuristic then applies.
+func DeclaredCapabilities(lookup netx.Lookup, id string) (effort, thinking bool, mode string, ok bool) {
+	lookup = netx.Aliased(lookup)
+	for _, pin := range capabilityPins {
+		model, _ := lookup(pin)
+		if strings.TrimSpace(model) == "" || strings.TrimSpace(model) != id {
+			continue
+		}
+		list, set := lookup(pin + "_SUPPORTED_CAPABILITIES")
+		if !set {
+			continue
+		}
+		caps := map[string]bool{}
+		for _, c := range strings.Split(list, ",") {
+			caps[strings.ToLower(strings.TrimSpace(c))] = true
+		}
+		effort = caps["effort"] || caps["xhigh_effort"] || caps["max_effort"]
+		switch {
+		case caps["adaptive_thinking"]:
+			thinking, mode = true, ThinkingAdaptive
+		case caps["thinking"] || caps["interleaved_thinking"]:
+			thinking, mode = true, ThinkingBudget
+		default:
+			mode = ThinkingNone
+		}
+		return effort, thinking, mode, true
+	}
+	return false, false, ThinkingNone, false
 }
 
 // SortModels orders models by provider then id.

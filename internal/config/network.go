@@ -46,6 +46,9 @@ type Network struct {
 	// StreamIdleTimeout aborts a model response stream that delivers no
 	// bytes for this long (default 5m, at most 30m; "0" disables it).
 	StreamIdleTimeout *Duration `json:"stream_idle_timeout,omitempty"`
+	// ProxyAuthHelper is the top-level "proxyAuthHelper" of the
+	// settings (user, flag, managed; not a key of this section).
+	ProxyAuthHelper string `json:"-"`
 }
 
 // NetxConfig is the netx fallback configuration of the section.
@@ -53,6 +56,7 @@ func (n Network) NetxConfig() netx.Config {
 	return netx.Config{
 		Proxy: n.Proxy, NoProxy: n.NoProxy, ExtraCACerts: n.ExtraCACerts, CertStore: n.CertStore,
 		ClientCert: n.ClientCert, ClientKey: n.ClientKey, ClientKeyPassphraseEnv: n.ClientKeyPassphraseEnv,
+		ProxyAuthHelper: n.ProxyAuthHelper,
 	}
 }
 

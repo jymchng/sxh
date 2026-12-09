@@ -36,7 +36,7 @@ var statusTable = map[string]keyStatus{
 
 	// Credentials and providers.
 	"apiKeyHelper":               applied("Daemon-level: the key helper of the default provider when that provider names none (user, flag and managed settings; docs/daemon-settings.md)."),
-	"proxyAuthHelper":            stored(whyCloudAuth),
+	"proxyAuthHelper":            applied("Daemon-level (user, flag and managed settings): with CLAUDE_CODE_ENABLE_PROXY_AUTH_HELPER, its output is the Proxy-Authorization of the daemon's requests through the proxy, kept CLAUDE_CODE_PROXY_AUTH_HELPER_TTL_MS (best guess, docs/differences-from-cc.md)."),
 	"awsCredentialExport":        stored(whyCloudAuth),
 	"awsAuthRefresh":             stored(whyCloudAuth),
 	"gcpAuthRefresh":             stored(whyCloudAuth),

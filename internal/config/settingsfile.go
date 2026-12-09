@@ -356,6 +356,9 @@ const (
 	KeySandbox      = "sandbox"
 	KeyMCP          = "mcpServers"
 	KeyAPIKeyHelper = "apiKeyHelper"
+	// KeyProxyAuthHelper is Claude Code's proxyAuthHelper: the command
+	// that prints the proxy's Proxy-Authorization value (netx).
+	KeyProxyAuthHelper = "proxyAuthHelper"
 )
 
 // movedOut names the sections of Config that are not written under
@@ -485,6 +488,11 @@ func applyDocument(cfg *Config, doc json.RawMessage, probe bool) error {
 	if raw, ok := top[KeyAPIKeyHelper]; ok && !isNull(raw) {
 		if json.Unmarshal(raw, &cfg.APIKeyHelper) != nil {
 			return fmt.Errorf("apiKeyHelper: must be a string")
+		}
+	}
+	if raw, ok := top[KeyProxyAuthHelper]; ok && !isNull(raw) {
+		if json.Unmarshal(raw, &cfg.Network.ProxyAuthHelper) != nil {
+			return fmt.Errorf("proxyAuthHelper: must be a string")
 		}
 	}
 	model := ""

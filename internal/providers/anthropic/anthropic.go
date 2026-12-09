@@ -392,6 +392,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		if err != nil {
 			return nil, fmt.Errorf("anthropic: encode request: %w", err)
 		}
+		payload = providers.WithExtraMetadata(payload, lookup)
 		payload = providers.WithExtraBody(payload, lookup)
 		f := facts
 		f.scopeBeta = !a.betaRefused.Load()

@@ -387,19 +387,9 @@ mirror).
   environment of shell commands, hooks and MCP servers. Claude Code also
   forces the default permission mode and isolates the processes with
   bubblewrap; sxh does neither.
-- **Variables of Claude Code that sxh does not read**, because the
-  bundle gives their names and not what they do, or because sxh has no
-  such part: `CLAUDE_CODE_EXTRA_METADATA`,
-  `CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS`, `CLAUDE_SLOW_FIRST_BYTE_MS`,
-  `CLAUDE_ENABLE_STREAM_WATCHDOG`, `CLAUDE_ENABLE_BYTE_WATCHDOG`,
-  `BASH_DEFAULT_BACKGROUND_TIMEOUT_MS`, `TASK_MAX_OUTPUT_LENGTH` (its
-  tool is gone from Claude Code), `MCP_CONNECT_TIMEOUT_MS`,
-  `MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE`,
-  `MCP_CONNECTION_NONBLOCKING`,
-  `ANTHROPIC_DEFAULT_<FAMILY>_MODEL_SUPPORTED_CAPABILITIES`,
-  `CLAUDE_CODE_AUTO_MODE_MODEL`,
-  `CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS`,
-  `CLAUDE_CODE_PLUGIN_CACHE_DIR`, and the proxy auth helper pair.
+- **`TASK_MAX_OUTPUT_LENGTH`** is not read: its tool is gone from
+  Claude Code. The other variables of Claude Code that sxh did not read
+  are now read, several of them from a best guess (section 10).
 - **`crossSessionInbound`**: `refuse` and `hold` are applied. Left
   unset, sxh delivers every message (owner decision D13); Claude Code
   compares the permission modes of the two sessions first. A held
@@ -554,6 +544,54 @@ Nothing here sends anything to Anthropic.
   Remote managed settings, MDM and the managed-settings approval dialog
   are not part of sxh, so only the managed files are read; the Windows
   `pwsh` interpreter is not supported.
+- **`CLAUDE_CODE_EXTRA_METADATA`**: a JSON object that becomes the
+  `metadata` of every request of an anthropic provider (merged over a
+  `metadata` the body has; sxh writes none of its own). Rests on the
+  error "CLAUDE_CODE_EXTRA_METADATA env var must be a JSON object, but
+  was given" (2.1.339 offset 37232793) and the API's `metadata` field.
+- **Stream watchdogs**: `CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS` bounds the
+  wait for response headers when it is shorter than `API_TIMEOUT_MS`
+  (the attempt fails as a timeout and is retried like any timeout);
+  `CLAUDE_SLOW_FIRST_BYTE_MS` logs `Waiting for API response` after that
+  long without headers; `CLAUDE_ENABLE_BYTE_WATCHDOG` (on unless 0 or
+  false) is sxh's existing byte idle timeout; `CLAUDE_ENABLE_STREAM_WATCHDOG`
+  (off unless 1 or true) also requires an event other than a ping within
+  the idle timeout. Rests on the texts "raise API_TIMEOUT_MS or
+  CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS to wait longer" (39971959), "A
+  proxy or gateway that buffers streaming responses can cause this · set
+  CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS to change the first wait"
+  (41318941), the SDK note on the first-byte window (43165410) and the
+  names. Claude Code gives the first-byte retry a cap of its own
+  ("normally one retry"); sxh's usual retry policy applies.
+- **`CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS`**: while an event's hooks
+  run, `hook.progress` is sent again every interval with `heartbeat:
+  true` and `elapsed_ms` (feature `hook_heartbeat`); unset, none. Rests
+  on the name and the bundle's `heartbeat_hook_progress` (35689011).
+- **`ANTHROPIC_DEFAULT_<FAMILY>_MODEL_SUPPORTED_CAPABILITIES`** (and
+  `ANTHROPIC_CUSTOM_MODEL_OPTION_SUPPORTED_CAPABILITIES`): for the model
+  the matching variable pins on an anthropic provider, a comma-separated
+  list (`effort`, `xhigh_effort`, `max_effort`, `thinking`,
+  `adaptive_thinking`, `interleaved_thinking`) replaces sxh's guess of
+  whether it takes effort and how it thinks; a model configured in the
+  provider's `models` keeps its configuration. Rests on the names and
+  the capability names of Claude Code's model configuration documents.
+- **The proxy auth helper pair**: with `CLAUDE_CODE_ENABLE_PROXY_AUTH_HELPER`,
+  the `proxyAuthHelper` command of the user, flag or managed settings
+  runs with `sh -c` (30 s at most); its trimmed output (one line, at most
+  16 KiB) is the `Proxy-Authorization` of every CONNECT to the proxy and
+  of every plain-HTTP request through it, kept
+  `CLAUDE_CODE_PROXY_AUTH_HELPER_TTL_MS` (default 5 minutes, as
+  apiKeyHelper's). A proxy written `host:port` gets no credential. Rests
+  on the setting's description ("Shell command that outputs a
+  Proxy-Authorization header value"), the failure texts
+  ("proxyAuthHelper could not be run", "proxyAuthHelper did not finish
+  within", "proxyAuthHelper was not run: HTTPS_PROXY ... was set as
+  host:port", 36428398, 38160159, 38869847) and the validation texts of
+  the value (40174939).
+- **`CLAUDE_CODE_AUTO_MODE_MODEL`** pins the auto mode classifier's model
+  (an alias, an id or provider/model) over `auto_mode.model`. Rests on
+  "Auto mode classifier: ignoring CLAUDE_CODE_AUTO_MODE_MODEL=" (37441176);
+  sxh has no server-configured classifier model to prefer.
 - **Pull request worktrees** (`--worktree "#N"`): the fetch of the pull
   request runs with the user's git environment (git config, credential
   helper, SSH agent) taken from the daemon's own environment, the only
