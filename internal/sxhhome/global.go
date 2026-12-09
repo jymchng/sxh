@@ -44,9 +44,11 @@ type Global struct {
 	TipLifetimeShownCounts map[string]int `json:"tipLifetimeShownCounts,omitempty"`
 	// Feature use counters.
 	PromptQueueUseCount int `json:"promptQueueUseCount,omitempty"`
-	// MigrationVersion is Claude Code's key for the version its own
-	// one-time migrations reached. sxh has none: it keeps a value it
-	// finds and never writes one.
+	// MigrationVersion is Claude Code's key for the version its one-time
+	// migrations of this file reached. Claude Code 2.1.339 writes 15 at
+	// its first start; sxh's file starts at that level (it has nothing
+	// older to migrate), so RecordStartup writes the same number when
+	// the key is absent and keeps a value it finds.
 	MigrationVersion int `json:"migrationVersion,omitempty"`
 	// Projects is the per-project state, by absolute path.
 	Projects map[string]*Project `json:"projects,omitempty"`
@@ -185,7 +187,7 @@ func (p Project) MarshalJSON() ([]byte, error) {
 
 // lastFigures are the numeric keys of a project's last session.
 var lastFigures = []string{
-	"lastCost", "lastAPIDuration", "lastToolDuration", "lastDuration", "lastLinesAdded", "lastLinesRemoved",
+	"lastCost", "lastAPIDuration", "lastAPIDurationWithoutRetries", "lastToolDuration", "lastDuration", "lastLinesAdded", "lastLinesRemoved",
 	"lastTotalInputTokens", "lastTotalOutputTokens", "lastTotalCacheCreationInputTokens",
 	"lastTotalCacheReadInputTokens", "lastTotalWebSearchRequests",
 }
@@ -209,10 +211,74 @@ func (g *Global) ProjectState(path string) *Project {
 	}
 	p := g.Projects[path]
 	if p == nil {
-		p = &Project{AllowedTools: []string{}}
+		p = &Project{AllowedTools: []string{}, Extra: map[string]json.RawMessage{}}
+		for k, v := range projectDefaults {
+			p.Extra[k] = json.RawMessage(v)
+		}
 		g.Projects[path] = p
 	}
 	return p
+}
+
+// projectDefaults are the keys, beside allowedTools and
+// hasTrustDialogAccepted, of the project object Claude Code 2.1.339
+// writes when it creates one (live: a folder trusted for the first
+// time). An object that is already in the file is not completed.
+var projectDefaults = map[string]string{
+	"mcpContextUris":                          "[]",
+	KeyMCPServers:                             "{}",
+	KeyEnabledMcpjsonServers:                  "[]",
+	KeyDisabledMcpjsonServers:                 "[]",
+	"hasClaudeMdExternalIncludesApproved":     "false",
+	"hasClaudeMdExternalIncludesWarningShown": "false",
+}
+
+// CurrentMigrationVersion is the migrationVersion of Claude Code
+// 2.1.339's global file.
+const CurrentMigrationVersion = 15
+
+// Keys of the global file about the installation, with Claude Code's
+// names: `sxh install` records a native build as Claude Code's installer
+// does ("Set installMethod to "native" and disabled legacy auto-updater
+// for protection").
+const (
+	KeyInstallMethod                 = "installMethod"
+	KeyAutoUpdates                   = "autoUpdates"
+	KeyAutoUpdatesProtectedForNative = "autoUpdatesProtectedForNative"
+	// KeyMessageIdleNotifThresholdMs is how long a session waits for its
+	// user before the idle notification (default 60000).
+	KeyMessageIdleNotifThresholdMs = "messageIdleNotifThresholdMs"
+)
+
+// DefaultMessageIdleNotifThresholdMs is Claude Code's default of
+// messageIdleNotifThresholdMs.
+const DefaultMessageIdleNotifThresholdMs = 60000
+
+// RecordNativeInstall notes in the global file that the native build was
+// installed, with the keys Claude Code's installer writes.
+func (l Layout) RecordNativeInstall() error {
+	return l.UpdateGlobal(func(g *Global) error {
+		g.SetRaw(KeyInstallMethod, json.RawMessage(`"native"`))
+		g.SetRaw(KeyAutoUpdates, json.RawMessage("false"))
+		g.SetRaw(KeyAutoUpdatesProtectedForNative, json.RawMessage("true"))
+		return nil
+	})
+}
+
+// MessageIdleNotifThreshold is the global file's
+// messageIdleNotifThresholdMs (Claude Code's default when the key is
+// absent or not a positive number).
+func (l Layout) MessageIdleNotifThreshold() time.Duration {
+	def := DefaultMessageIdleNotifThresholdMs * time.Millisecond
+	g, err := l.ReadGlobal()
+	if err != nil {
+		return def
+	}
+	var ms float64
+	if raw := g.Raw(KeyMessageIdleNotifThresholdMs); raw == nil || json.Unmarshal(raw, &ms) != nil || ms <= 0 {
+		return def
+	}
+	return time.Duration(ms * float64(time.Millisecond))
 }
 
 // RecordReleaseNotesSeen notes the version whose release notes the user
@@ -364,6 +430,9 @@ func (l Layout) RecordStartup(version string, now time.Time, onboarded bool) (*G
 		if g.FirstStartTime == "" {
 			g.FirstStartTime = now.UTC().Format("2006-01-02T15:04:05.000Z")
 			g.FirstStartVersion = version
+		}
+		if g.MigrationVersion == 0 {
+			g.MigrationVersion = CurrentMigrationVersion
 		}
 		if onboarded && !g.HasCompletedOnboarding {
 			g.HasCompletedOnboarding = true

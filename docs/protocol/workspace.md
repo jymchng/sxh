@@ -73,7 +73,7 @@ and `-32001` (not found) for an unknown session.
 | `user_shell.deferred` | durable | `{shell_id, item_id, turn_id, command, exit_code}` |
 | `local_command.deferred` | durable | `{item_id, turn_id, command, args}` |
 | `message.created` | durable (core) | `{item_id, turn_id, type}`; `type` is `user_shell` or `local_command` (no turn), or `todo_list` |
-| `instructions.loaded` | durable | `{turn_id, trigger, files: [{path, scope, bytes, imported_by?}], touched?, call_id?}` |
+| `instructions.loaded` | durable | `{turn_id, trigger, files: [{path, scope, bytes, imported_by?, globs?}], touched?, call_id?}` |
 | `todo.updated` | durable | `{turn_id, item_id, todos}` |
 | `tasks.updated` | durable | `{task_list_id, tasks}`, to every session working on the list |
 
@@ -286,7 +286,7 @@ worktree. Transport role: controller (same as `session.create`).
 |---|---|---|
 | `name` | string | session name, required |
 | `workspace_path` | string | a directory inside the source repository, required |
-| `worktree.name` | string | label of the worktree; default is generated (`wt-<8 hex>`). With feature `worktree_pull_request`: `#<n>` or a pull request URL (`https://<host>/<owner>/<repo>/pull/<n>`) fetches `pull/<n>/head` from `origin` and creates the worktree `pr-<n>` at that commit (-32602 when the fetch fails) |
+| `worktree.name` | string | label of the worktree; default is generated (`wt-<8 hex>`). With feature `worktree_pull_request`: `#<n>` or a pull request URL (`https://<host>/<owner>/<repo>/pull/<n>`) fetches `pull/<n>/head` from `origin` and creates the worktree `pr-<n>` at that commit (-32602 when the fetch fails). That fetch alone runs with the daemon's own environment, the user's: their git config, credential helper and SSH agent reach a private repository; it never prompts (`GIT_TERMINAL_PROMPT=0`), and every other git command of the daemon keeps its clean environment |
 | `worktree.branch` | string | branch to check out; an existing local branch is reused, otherwise it is created from HEAD. Default `sxh/<name>` |
 | `worktree.path` | string | absolute target directory; must not exist or be empty. Default `<data_dir>/worktrees/<repo>-<id>/<name>` |
 | `idempotency_key` | string | optional; a repeated call with the same key returns the same session and creates no second worktree |
@@ -997,7 +997,8 @@ newly activated files, with `touched` naming the path that matched and
 `call_id` the tool call that touched it). A turn with no instruction files
 emits no event. `imported_by` names the instruction file whose `@path`
 import brought a file in (the InstructionsLoaded hook then reports
-`load_reason: "include"` with `parent_file_path`).
+`load_reason: "include"` with `parent_file_path`). `globs` are the
+`paths:` of a rule.
 
 Clients show each file of a `path` event under its tool call, as Claude
 Code shows its nested_memory attachment: `⎿  Loaded <path>`, the path

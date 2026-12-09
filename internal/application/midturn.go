@@ -70,7 +70,14 @@ const (
 	// MetaDelivery is the turn metadata key set from turn.submit
 	// {delivery}. DeliveryTurnEnd keeps a queued prompt out of mid-turn
 	// delivery.
-	MetaDelivery    = "delivery"
+	MetaDelivery = "delivery"
+	// MetaSubmittedBy is the turn metadata key of the client that sent
+	// the prompt (turn.submit sets it to the connection's client id).
+	// The prompt's user_message carries it as "client", so that every
+	// other client attached to the session can mark the prompt as not
+	// its own (several clients on one session is sxh's design; Claude
+	// Code has one client per session and no such mark).
+	MetaSubmittedBy = "submitted_by"
 	DeliveryMidTurn = agent.DeliveredMidTurn
 	DeliveryTurnEnd = "turn_end"
 	// DeliveryTurnStart marks a queued prompt taken by a turn that
@@ -185,6 +192,9 @@ func midTurnFoldable(t *turn.Turn) bool {
 // and its item records its source.
 func foldedItem(sessionID, turnID string, q *turn.Turn, delivered string, att *mentionRead) (*conversation.Item, providers.Message, error) {
 	content := map[string]any{"text": q.Input, "delivered": delivered, "queued_turn_id": q.ID}
+	if by := q.Metadata[MetaSubmittedBy]; by != "" {
+		content["client"] = by
+	}
 	images := takeInputImages(q)
 	// What the prompt's "@" mentions name (mentions.go), before its text.
 	var pre []providers.ContentBlock

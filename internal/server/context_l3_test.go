@@ -236,8 +236,19 @@ func TestOutputStyleListConfigureAndPromptInjection(t *testing.T) {
 	}
 	submitAndWait(t, d, c, sid, "plain", "COMPLETED")
 	req = lastRequest(t, d)
-	if n := latestSystem(req); !strings.Contains(req.System, ccprompt.OpeningDefault) || !strings.Contains(n, ccprompt.OutputStyleReset) || strings.Contains(n, "output style is active") {
+	// The system prompt is the one recorded on the session's first
+	// request (the snapshot, on by default as in Claude Code): its
+	// opening line stays, and the reset reaches the model as a notice.
+	if n := latestSystem(req); !strings.Contains(req.System, ccprompt.OpeningOutputStyle) || !strings.Contains(n, ccprompt.OutputStyleReset) || strings.Contains(n, "output style is active") {
 		t.Fatalf("a cleared style:\n%s", n)
+	}
+	// Without the snapshot the opening line follows the style.
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "system_prompt_snapshot": "off"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	submitAndWait(t, d, c, sid, "plain again", "COMPLETED")
+	if req = lastRequest(t, d); !strings.Contains(req.System, ccprompt.OpeningDefault) {
+		t.Fatalf("snapshot off: the opening line did not follow the cleared style:\n%.200s", req.System)
 	}
 }
 

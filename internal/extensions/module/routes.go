@@ -20,6 +20,9 @@ var Features = []string{
 	// hook_progress: the hook.progress event. skill_shell: commands.render
 	// run_shell. skill_fork: context: fork skills and skills.run.
 	// skill_paths, skill_effort: the frontmatter fields.
+	// hook_heartbeat: hook.progress {heartbeat, elapsed_ms} every
+	// CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS while hooks run.
+	"hook_heartbeat",
 	"plugin_policy", "hook_progress", "skill_shell", "skill_fork", "skill_fork_foreground", "skill_paths", "skill_effort",
 	// bundled_skills (the skills that ship with sxh: scope "bundled",
 	// CommandInfo.aliases, CommandsRenderResult.notice) is advertised by
@@ -43,6 +46,12 @@ var Features = []string{
 	// ("name@marketplace") in plugin.list, plugin.enable, plugin.disable
 	// and plugin.uninstall.
 	"plugin_marketplaces",
+	// plugin_dependencies: plugin.json "dependencies" — plugin.install
+	// installs them (dependencies, unresolved), plugin.enable turns them
+	// on, plugin.disable refuses a plugin another enabled plugin needs,
+	// and plugin.list has dependencies, dependency_errors and the status
+	// "unsatisfied".
+	"plugin_dependencies",
 	// skills.list carries usage_count and last_used_at.
 	"skill_usage",
 	// plugin.list carries each plugin's usage_count, last_used_at and

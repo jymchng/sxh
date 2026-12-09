@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -114,6 +115,61 @@ func ResolveTimeouts(lookup netx.Lookup, provider, apiTimeout, idle *time.Durati
 	return header, idleOut
 }
 
+// Watchdogs are the first-byte and stream watchdogs of a model request
+// (best guess, docs/differences-from-cc.md: the bundle names the
+// variables and says "raise API_TIMEOUT_MS or
+// CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS to wait longer", "A proxy or
+// gateway that buffers streaming responses can cause this · set
+// CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS to change the first wait").
+type Watchdogs struct {
+	// FirstByte bounds the wait for the response headers of an attempt
+	// when it is shorter than the header timeout
+	// (CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS; 0 = the header timeout
+	// alone). The attempt then fails as a timeout and is retried.
+	FirstByte time.Duration
+	// Slow is how long an attempt waits for headers before the daemon
+	// logs that the response is slow (CLAUDE_SLOW_FIRST_BYTE_MS; 0 =
+	// never).
+	Slow time.Duration
+	// Byte: the idle timeout counts bytes, as it always did
+	// (CLAUDE_ENABLE_BYTE_WATCHDOG; on unless set to 0 or false).
+	Byte bool
+	// Stream: a streamed response must also deliver an event other than
+	// a ping within the idle timeout (CLAUDE_ENABLE_STREAM_WATCHDOG; off
+	// unless set to 1 or true), so keep-alive pings alone do not hold a
+	// stalled stream open.
+	Stream bool
+}
+
+// Watchdog variables (envx aliases SXH_...).
+const (
+	EnvFirstByteTimeout = "CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS"
+	EnvSlowFirstByte    = "CLAUDE_SLOW_FIRST_BYTE_MS"
+	EnvStreamWatchdog   = "CLAUDE_ENABLE_STREAM_WATCHDOG"
+	EnvByteWatchdog     = "CLAUDE_ENABLE_BYTE_WATCHDOG"
+)
+
+// ResolveWatchdogs reads the watchdog variables.
+func ResolveWatchdogs(lookup netx.Lookup) Watchdogs {
+	lookup = netx.Aliased(lookup)
+	w := Watchdogs{Byte: true}
+	if d, ok := netx.Millis(lookup, EnvFirstByteTimeout); ok && d > 0 {
+		w.FirstByte = d
+	}
+	if d, ok := netx.Millis(lookup, EnvSlowFirstByte); ok && d > 0 {
+		w.Slow = d
+	}
+	switch v, _ := lookup(EnvByteWatchdog); strings.ToLower(strings.TrimSpace(v)) {
+	case "0", "false", "no", "off":
+		w.Byte = false
+	}
+	switch v, _ := lookup(EnvStreamWatchdog); strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		w.Stream = true
+	}
+	return w
+}
+
 // TimeoutError is a header or idle timeout of a model request. It is a
 // timeout net.Error and matches context.DeadlineExceeded, so Classify
 // makes it a retryable ErrTimeout.
@@ -139,18 +195,32 @@ func (o HTTPOptions) Send(req *http.Request) (*http.Response, error) {
 	if req.Header.Get("X-Client-Request-Id") == "" {
 		req.Header.Set("X-Client-Request-Id", newRequestID())
 	}
+	w := ResolveWatchdogs(netx.LookupFor(req.Context()))
 	ctx, cancel := context.WithCancelCause(req.Context())
 	req = req.WithContext(ctx)
-	var headerTimer *time.Timer
-	if o.HeaderTimeout > 0 {
-		d := o.HeaderTimeout
+	var headerTimer, slowTimer *time.Timer
+	if d := o.HeaderTimeout; w.FirstByte > 0 && (d == 0 || w.FirstByte < d) {
+		d := w.FirstByte
+		headerTimer = time.AfterFunc(d, func() {
+			cancel(&TimeoutError{Msg: fmt.Sprintf("no response headers within %s (CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS). A proxy or gateway that buffers streaming responses can cause this · raise API_TIMEOUT_MS or CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS to wait longer", d)})
+		})
+	} else if d > 0 {
 		headerTimer = time.AfterFunc(d, func() {
 			cancel(&TimeoutError{Msg: fmt.Sprintf("no response headers within %s (raise API_TIMEOUT_MS or the provider's timeout)", d)})
+		})
+	}
+	if w.Slow > 0 {
+		host := req.URL.Host
+		slowTimer = time.AfterFunc(w.Slow, func() {
+			slog.Warn("Waiting for API response: no response headers yet (CLAUDE_SLOW_FIRST_BYTE_MS)", "after", w.Slow, "host", host)
 		})
 	}
 	resp, err := client.Do(req)
 	if headerTimer != nil {
 		headerTimer.Stop()
+	}
+	if slowTimer != nil {
+		slowTimer.Stop()
 	}
 	if err != nil {
 		cause := context.Cause(ctx)
@@ -161,7 +231,17 @@ func (o HTTPOptions) Send(req *http.Request) (*http.Response, error) {
 		}
 		return nil, err
 	}
-	resp.Body = newIdleBody(resp.Body, ctx, cancel, o.IdleTimeout)
+	idle, stream := o.IdleTimeout, time.Duration(0)
+	if w.Stream && strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
+		stream = idle
+	}
+	if !w.Byte {
+		idle = 0
+	}
+	resp.Body = newIdleBody(resp.Body, ctx, cancel, idle)
+	if stream > 0 {
+		resp.Body = newStreamWatch(resp.Body.(*idleBody), stream)
+	}
 	return resp, nil
 }
 
@@ -221,4 +301,53 @@ func (b *idleBody) Close() error {
 		b.cancel(nil)
 	})
 	return err
+}
+
+// streamWatch cancels a streamed response that delivers no event other
+// than a ping for the idle time (CLAUDE_ENABLE_STREAM_WATCHDOG). It
+// looks at the start of each "data:" line.
+type streamWatch struct {
+	*idleBody
+	idle  time.Duration
+	timer *time.Timer
+	line  []byte // start of the current line (at most 64 bytes)
+}
+
+func newStreamWatch(b *idleBody, idle time.Duration) *streamWatch {
+	w := &streamWatch{idleBody: b, idle: idle}
+	w.timer = time.AfterFunc(idle, func() {
+		b.cancel(&TimeoutError{Msg: fmt.Sprintf("the response stream sent no event for %s (stream watchdog)", idle)})
+	})
+	return w
+}
+
+func (w *streamWatch) Read(p []byte) (int, error) {
+	n, err := w.idleBody.Read(p)
+	for _, c := range p[:n] {
+		if c == '\n' {
+			w.endLine()
+			continue
+		}
+		if len(w.line) < 64 {
+			w.line = append(w.line, c)
+		}
+	}
+	return n, err
+}
+
+func (w *streamWatch) endLine() {
+	l := strings.TrimSpace(string(w.line))
+	w.line = w.line[:0]
+	if !strings.HasPrefix(l, "data:") {
+		return
+	}
+	if d := strings.ReplaceAll(strings.TrimPrefix(l, "data:"), " ", ""); strings.Contains(d, `"type":"ping"`) {
+		return
+	}
+	w.timer.Reset(w.idle)
+}
+
+func (w *streamWatch) Close() error {
+	w.timer.Stop()
+	return w.idleBody.Close()
 }

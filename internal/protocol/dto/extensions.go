@@ -453,6 +453,30 @@ type PluginInfo struct {
 	UsageCount          int   `json:"usage_count,omitempty"`
 	LastUsedAt          int64 `json:"last_used_at,omitempty"`
 	LastUsedNumStartups int   `json:"last_used_num_startups,omitempty"`
+	// Dependencies are the plugins this one declares it needs
+	// (plugin.json "dependencies"); DependencyErrors say which are
+	// missing, off or at a version outside the range (status
+	// "unsatisfied": the plugin does not load).
+	Dependencies     []PluginDependency      `json:"dependencies,omitempty"`
+	DependencyErrors []PluginDependencyError `json:"dependency_errors,omitempty"`
+}
+
+// PluginDependency is one declared dependency of a plugin.
+type PluginDependency struct {
+	// ID is the plugin id the dependency resolves to.
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Version     string `json:"version,omitempty"`
+	Marketplace string `json:"marketplace,omitempty"`
+}
+
+// PluginDependencyError is an unmet dependency: Type is
+// "dependency-unsatisfied" (not installed, or off) or
+// "dependency-version-unsatisfied".
+type PluginDependencyError struct {
+	Type       string `json:"type"`
+	Dependency string `json:"dependency"`
+	Message    string `json:"message"`
 }
 
 // PluginMarketplace is one marketplace of plugin.marketplace.list.
@@ -513,6 +537,11 @@ type PluginInstallResult struct {
 	OldVersion string `json:"old_version,omitempty"`
 	Dir        string `json:"dir,omitempty"`
 	Message    string `json:"message"`
+	// Dependencies are the plugin's dependencies installed or turned on
+	// with it; Unresolved those left out while non-essential traffic is
+	// off (plugin_dependencies).
+	Dependencies []string `json:"dependencies,omitempty"`
+	Unresolved   []string `json:"unresolved,omitempty"`
 }
 
 // PluginListResult is the result of plugin.list.

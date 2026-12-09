@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/cli/cmdline"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/version"
 )
 
@@ -298,6 +299,9 @@ func installRun(w io.Writer, p *cmdline.Parsed) error {
 	if err := installRelease(ctx, tag, dir); err != nil {
 		return err
 	}
+	// Claude Code's installer records the native build in the global
+	// file (installMethod "native", legacy auto-updater off).
+	_ = sxhhome.Default().RecordNativeInstall()
 	fmt.Fprintf(w, "✔ sxh successfully installed!\n\n  Version: %s\n\n  Location: %s\n", ver, filepath.Join(dir, "sxh"))
 	fmt.Fprintln(w, "\nA daemon from an older version keeps running until: sxh daemon restart")
 	return nil

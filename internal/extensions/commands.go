@@ -23,6 +23,9 @@ const (
 	// settings file>/.claude/skills, Claude Code's policy skills), every
 	// workspace; first in precedence.
 	ScopeManaged Scope = "managed"
+	// ScopeMCP: served by a connected MCP server (revision 2026-07-28
+	// skills extension), as "<server>:<skill>".
+	ScopeMCP Scope = "mcp"
 )
 
 // Kind classifies an invocable entry of the command list.

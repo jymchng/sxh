@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -46,6 +47,9 @@ type Network struct {
 	// StreamIdleTimeout aborts a model response stream that delivers no
 	// bytes for this long (default 5m, at most 30m; "0" disables it).
 	StreamIdleTimeout *Duration `json:"stream_idle_timeout,omitempty"`
+	// ProxyAuthHelper is the top-level "proxyAuthHelper" of the
+	// settings (user, flag, managed; not a key of this section).
+	ProxyAuthHelper string `json:"-"`
 }
 
 // NetxConfig is the netx fallback configuration of the section.
@@ -53,6 +57,7 @@ func (n Network) NetxConfig() netx.Config {
 	return netx.Config{
 		Proxy: n.Proxy, NoProxy: n.NoProxy, ExtraCACerts: n.ExtraCACerts, CertStore: n.CertStore,
 		ClientCert: n.ClientCert, ClientKey: n.ClientKey, ClientKeyPassphraseEnv: n.ClientKeyPassphraseEnv,
+		ProxyAuthHelper: n.ProxyAuthHelper,
 	}
 }
 
@@ -76,6 +81,23 @@ func applyMCPEnv(c *Config) {
 		c.MCP.StartupTimeout = Duration(d)
 	} else if d, ok := netx.Millis(os.LookupEnv, "MCP_TIMEOUT"); ok && d > 0 {
 		c.MCP.StartupTimeout = Duration(d)
+	}
+	// Claude Code's connection switches: MCP_CONNECT_TIMEOUT_MS (a
+	// positive millisecond count), MCP_CONNECTION_NONBLOCKING (on unless
+	// set to a false value) and the two batch sizes (positive integers).
+	if d, ok := netx.Millis(os.LookupEnv, "MCP_CONNECT_TIMEOUT_MS"); ok && d > 0 {
+		c.MCP.ConnectWait = Duration(d)
+	}
+	if v, ok := os.LookupEnv("MCP_CONNECTION_NONBLOCKING"); ok {
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "0", "false", "no", "off":
+			c.MCP.Blocking = true
+		}
+	}
+	for name, dst := range map[string]*int{"MCP_SERVER_CONNECTION_BATCH_SIZE": &c.MCP.LocalBatch, "MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE": &c.MCP.RemoteBatch} {
+		if n, err := strconv.Atoi(strings.TrimSpace(os.Getenv(name))); err == nil && n > 0 {
+			*dst = n
+		}
 	}
 	if d, ok := netx.Duration(os.LookupEnv, "SXH_MCP_CALL_TIMEOUT"); ok && d > 0 {
 		c.MCP.CallTimeout = Duration(d)

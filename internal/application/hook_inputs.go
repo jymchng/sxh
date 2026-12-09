@@ -3,7 +3,6 @@ package application
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -107,8 +106,11 @@ func (s *Services) LastResponseUsage(ctx context.Context, sessionID string) (Res
 // AppendHookRow stores a row about the session's hooks in its
 // conversation (a system item the model never reads): Claude Code's hook
 // attachments and its stop_hook_summary. The row joins turnID when that
-// turn is stored, else the session's current or last turn; it is dropped
-// when the session has no turn yet.
+// turn is stored, else the session's current or last turn. A session
+// without a turn yet (the SessionStart hooks of its first prompt run
+// before the turn is stored) keeps the row without a turn, ahead of the
+// first prompt: Claude Code 2.1.339 writes the rows of its SessionStart
+// hooks at the head of the transcript, before the first user row.
 func (s *Services) AppendHookRow(ctx context.Context, sessionID, turnID string, content map[string]any) error {
 	raw, err := json.Marshal(content)
 	if err != nil {
@@ -130,9 +132,6 @@ func (s *Services) AppendHookRow(ctx context.Context, sessionID, turnID string, 
 				turnID = list[0].ID
 			}
 		}
-	}
-	if turnID == "" {
-		return errors.New("application: the session has no turn for a hook row")
 	}
 	item, err := conversation.New(sessionID, turnID, conversation.System, raw)
 	if err != nil {

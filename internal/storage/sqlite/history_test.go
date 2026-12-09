@@ -8,6 +8,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/domain/turn"
 )
 
 func historySession(t *testing.T, db *DB) *session.Session {
@@ -210,5 +211,54 @@ func TestFileSnapshots(t *testing.T) {
 	}
 	if left, _ := repo.ListBySessionTx(ctx, db.inner, sid); len(left) != 1 || left[0].ID != b.ID {
 		t.Fatalf("after prune = %+v", left)
+	}
+}
+
+// Claude Code keeps 100 checkpoints per session, one per prompt: the
+// snapshot rows of the newest turns stay, those of older turns go.
+func TestPruneCheckpointsKeepsTheNewestTurns(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	repo := SnapshotRepo{}
+	sid := historySession(t, db).ID
+	base := time.Now()
+	var turns []string
+	for i := 0; i < 5; i++ {
+		tr := turn.New(sid, "prompt")
+		tr.CreatedAt = base.Add(time.Duration(i) * time.Second)
+		if err := (TurnRepo{}).InsertTx(ctx, db.inner, tr); err != nil {
+			t.Fatal(err)
+		}
+		turns = append(turns, tr.ID)
+		if i == 3 {
+			continue // a turn without file changes is a checkpoint too
+		}
+		for _, p := range []string{"a.txt", "b.txt"} {
+			s := &FileSnapshot{ID: domain.NewID("fsn"), SessionID: sid, TurnID: tr.ID, CallID: "c", Tool: "Write",
+				Path: p, Existed: true, SHA256: "aa", ItemSeq: int64(i), CreatedAt: tr.CreatedAt}
+			if err := repo.InsertTx(ctx, db.inner, s); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// A row of a turn that is not stored is never dropped.
+	orphan := &FileSnapshot{ID: domain.NewID("fsn"), SessionID: sid, TurnID: domain.NewTurnID(), Path: "o.txt", CreatedAt: base}
+	if err := repo.InsertTx(ctx, db.inner, orphan); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := repo.PruneCheckpointsTx(ctx, db.inner, sid, 0); err != nil || n != 0 {
+		t.Fatalf("keep 0 = %d, %v", n, err)
+	}
+	// The newest three turns are 2, 3 and 4: the rows of 0 and 1 go.
+	if n, err := repo.PruneCheckpointsTx(ctx, db.inner, sid, 3); err != nil || n != 4 {
+		t.Fatalf("prune = %d, %v", n, err)
+	}
+	left, _ := repo.ListBySessionTx(ctx, db.inner, sid)
+	got := map[string]int{}
+	for _, s := range left {
+		got[s.TurnID]++
+	}
+	if len(left) != 5 || got[turns[2]] != 2 || got[turns[4]] != 2 || got[orphan.TurnID] != 1 {
+		t.Fatalf("after prune = %v", got)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
@@ -119,6 +120,9 @@ func (m *Module) recordProject(ctx context.Context, sessionID, eventType string)
 		p.LastVersionBase = version.String()
 		p.LastCost = cost
 		p.LastAPIDuration = apiMs
+		// A usage record times the attempt that succeeded, so the same
+		// figure is Claude Code 2.1.339's lastAPIDurationWithoutRetries.
+		p.SetRaw("lastAPIDurationWithoutRetries", json.RawMessage(strconv.FormatInt(apiMs, 10)))
 		p.LastDuration = now.Sub(sess.CreatedAt).Milliseconds()
 		p.LastStartTime = sess.CreatedAt.UnixMilli()
 		p.LastLinesAdded, p.LastLinesRemoved = added, removed
@@ -342,6 +346,8 @@ func linkOrCopy(from, to string) error {
 func (m *Module) sessionDeleted(ctx context.Context, sess *session.Session) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	delete(m.requests, sess.ID)
+	delete(m.eventMark, sess.ID)
 	m.removeSessionFiles(sess.ID, sess.WorkspacePath, "")
 }
 

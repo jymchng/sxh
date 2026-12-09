@@ -285,7 +285,7 @@ func settingsFingerprint(s Settings) string {
 		proxy = s.Proxy.String()
 	}
 	parts := []string{proxy, s.NoProxy, s.ExtraCACerts, s.CertStore, s.ClientCert, s.ClientKey, s.ClientKeyPassphrase,
-		fmt.Sprint(s.InsecureSkipVerify), fmt.Sprint(s.DisableResponseCompression)}
+		fmt.Sprint(s.InsecureSkipVerify), fmt.Sprint(s.DisableResponseCompression), s.ProxyAuthHelper, s.ProxyAuthTTL.String()}
 	h := sha256.New()
 	for _, p := range parts {
 		fmt.Fprintf(h, "%d:%s\n", len(p), p)

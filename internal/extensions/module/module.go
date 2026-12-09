@@ -131,6 +131,11 @@ type Module struct {
 	// mcpWasConnected holds the MCP servers (workspace, name) whose last
 	// reported status was connected (the disconnect notice).
 	mcpWasConnected map[string]bool
+	// mcpInflight holds the connections started in the background
+	// ("<key>\x00<server>" -> closed when done); the slots bound how
+	// many connect at once (mcp_modern.go).
+	mcpInflight                   map[string]chan struct{}
+	mcpLocalSlots, mcpRemoteSlots chan struct{}
 	// started marks sessions whose SessionStart hooks ran in this
 	// daemon run.
 	started map[string]bool
@@ -559,6 +564,7 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 		m.announceApprovals(ctx, sessionID, snap)
 	}
 	snap = m.withSessionSkills(ctx, sessionID, snap, sessionConfig)
+	snap = m.withMCPSkills(snap)
 	snap = m.withBundledSkills(ctx, sessionID, snap)
 	// A subagent's frontmatter hooks come with its session's hooks
 	// (hooks_frontmatter.go), from its definition.
@@ -713,7 +719,7 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 		pluginDirs = append(pluginDirs, scoped{filepath.Join(workspace, ".sxh", "plugins"), plugins.ScopeProject, workspace})
 	}
 	if m.userDir != "" && fromUser && !bare {
-		pluginDirs = append(pluginDirs, scoped{filepath.Join(m.userDir, "plugins"), plugins.ScopeUser, store.UserScope})
+		pluginDirs = append(pluginDirs, scoped{plugins.UserPluginsDir(m.userDir), plugins.ScopeUser, store.UserScope})
 	}
 	var enabled []*plugins.Plugin
 	seenPlugin := map[string]bool{}
@@ -815,6 +821,8 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 		enabled = append(enabled, p)
 		snap.plugins = append(snap.plugins, pluginEntry{p: p, status: "enabled"})
 	}
+	// A plugin whose dependencies are unmet does not load.
+	enabled = dropUnsatisfied(snap, enabled, problem)
 	var probs []extensions.Problem
 	snap.commands, probs = extensions.DiscoverCommands(cmdRoots)
 	snap.problems = append(snap.problems, probs...)

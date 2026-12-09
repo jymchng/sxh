@@ -76,14 +76,17 @@ func (m *briefAdvisorModule) Init(s *Services) error {
 	})
 	s.RegisterToolProvider(m.provider)
 	s.AddHooks(&agent.Hooks{AfterToolCall: []func(context.Context, *agent.ToolCallInfo, *tools.Result){s.prLinkHook}})
-	s.AddHooks(&agent.Hooks{ContextBuilders: []agent.ContextBuilder{func(ctx context.Context, info agent.TurnInfo) (string, error) {
-		sess, err := s.SessionGet(ctx, info.SessionID)
-		if err != nil || s.inheritedConfig(ctx, sess, ConfigBrief) != "true" {
-			return "", nil
-		}
-		return briefSection, nil
-	}}})
+	s.AddHooks(&agent.Hooks{ContextBuilders: []agent.ContextBuilder{s.briefContext}})
 	return nil
+}
+
+// briefContext adds briefSection while the session is in brief mode.
+func (s *Services) briefContext(ctx context.Context, info agent.TurnInfo) (string, error) {
+	sess, err := s.SessionGet(ctx, info.SessionID)
+	if err != nil || s.inheritedConfig(ctx, sess, ConfigBrief) != "true" {
+		return "", nil
+	}
+	return briefSection, nil
 }
 
 func (m *briefAdvisorModule) provider(_ *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {

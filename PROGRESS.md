@@ -4,6 +4,24 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: v0.1.66, storage and sessions as Claude Code's (wave 3G)
+
+- **Merged `worktree-agent-store3g`** (40259688). Its branch ci, run 48356881783, passed all 11 jobs.
+  - Transcript fact rows and request records as Claude Code 2.1.339 writes them.
+  - `compact_boundary` and the instruction, memory and prompt-snapshot attachments.
+  - Global file keys and project defaults.
+  - The system prompt snapshot on by default (removed on `session.delete`).
+  - The client mark on another client's prompt (`prompt_client`).
+  - The rewind limit of 100 checkpoints; hook rows before the first turn.
+  - Migration 0054.
+- **Bugs it fixed:**
+  - A transcript file deleted during a pass was recreated with only that pass's rows.
+  - A settings-cache race could serve a session's old settings for up to 200 ms after `session.configure`.
+- **In flight:**
+  - 3E: re-merging main (23 conflicts), plus the follow-ups.
+  - 3H: commands, `/autofix-pr`, the command-list diff.
+  - Gaps agent: best-guess features, the `/plugin` Installed tab, PR worktree credentials.
+
 ## 2026-12-09 CET: v0.1.65, Anthropic system-message placement (owner report)
 
 - **v0.1.64 published** (run 48351171570, the macOS job on Intel): 10 assets.

@@ -205,6 +205,11 @@ func aliasOf(ms []ModelInfo, name string) bool {
 // synth describes a model nothing was configured for.
 func (c *Catalog) synth(s *ProviderSpec, id, source string) ModelInfo {
 	effort, thinking, mode := GuessCapabilities(s.Type, id)
+	if s.Type == "anthropic" {
+		if e, t, m, ok := DeclaredCapabilities(nil, id); ok {
+			effort, thinking, mode = e, t, m
+		}
+	}
 	return ModelInfo{
 		Provider: s.Name, ID: id, Source: source,
 		SupportsEffort: effort, SupportsThinking: thinking, ThinkingMode: mode,

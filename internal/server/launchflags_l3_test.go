@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/pkg/client"
@@ -32,6 +33,9 @@ func TestLaunchFlagSessionConfig(t *testing.T) {
 			t.Fatalf("configure %v: %v", kv, err)
 		}
 	}
+	// The keys are changed between the turns below: without the snapshot
+	// (on by default) every request renders the prompt from them.
+	set(map[string]any{"system_prompt_snapshot": "off"})
 	set(map[string]any{"system_prompt": "You are a pirate.", "system_prompt_replace": "true",
 		"append_system_prompt": "Always end with ARRR.", "tools": "Read,Bash", "disallowed_tools": "Bash", "betas": "beta-one,beta-two", "thinking_display": "omitted"})
 	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: "hello", Steps: []fakeStep{{Text: []string{"ahoy"}}}}}})
@@ -61,6 +65,24 @@ func TestLaunchFlagSessionConfig(t *testing.T) {
 	joined := " " + strings.Join(names, " ") + " "
 	if !strings.Contains(joined, " Read ") || strings.Contains(joined, "shell") || strings.Contains(joined, "Write") || strings.Contains(joined, "Edit") {
 		t.Fatalf("offered built-in tools %v, want the Read tools only", names)
+	}
+	// tools.list with the session lists what the session is offered
+	// (print mode's system/init); without it, the whole catalogue.
+	var tl struct {
+		Tools []struct{ Name string } `json:"tools"`
+	}
+	if err := c.Do(ctx, "tools.list", map[string]any{"session_id": sid}, &tl); err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]bool{}
+	for _, x := range tl.Tools {
+		listed[x.Name] = true
+	}
+	if !listed["Read"] || listed["Bash"] || listed["Write"] {
+		t.Fatalf("tools.list for the session: %v", tl.Tools)
+	}
+	if err := c.Do(ctx, "tools.list", map[string]any{}, &tl); err != nil || len(tl.Tools) <= len(listed) {
+		t.Fatalf("tools.list without a session: %d tools, %v", len(tl.Tools), err)
 	}
 	// none: no built-in tool; bad values are refused.
 	set(map[string]any{"tools": "none", "disallowed_tools": "", "system_prompt_replace": "false"})
@@ -273,7 +295,7 @@ func TestSystemPromptSnapshot(t *testing.T) {
 	d, _ := startWS(t)
 	ctx := context.Background()
 	c := d.Client(t)
-	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "admin")
 	set := func(kv map[string]any) {
 		kv["session_id"] = sid
 		if err := c.Do(ctx, "session.configure", kv, nil); err != nil {
@@ -299,6 +321,98 @@ func TestSystemPromptSnapshot(t *testing.T) {
 	}
 	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "system_prompt_snapshot": "yes"}, nil); err == nil {
 		t.Fatal("a bad value was accepted")
+	}
+	// The record goes with the session.
+	record := filepath.Join(d.Dir, "system-prompts", sid+".json")
+	if _, err := os.Stat(record); err != nil {
+		t.Fatalf("no record: %v", err)
+	}
+	if err := c.Do(ctx, "session.archive", map[string]any{"session_id": sid}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Do(ctx, "session.delete", map[string]any{"session_id": sid}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(record); !os.IsNotExist(err) {
+		t.Fatalf("the record outlived its session: %v", err)
+	}
+}
+
+// Claude Code 2.1.339 records the system prompt by default ("on (the
+// default, except under --bare ...)"): without the key the first
+// request's prompt is reused, "off" and bare mode render it fresh, and
+// the sections that follow the session's state (the auto mode
+// instructions) still follow it.
+func TestSystemPromptSnapshotDefault(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: ".", Steps: []fakeStep{{Text: []string{"ok"}}}}}})
+	run := func(cfg map[string]any, between func(sid string)) (first, last string) {
+		t.Helper()
+		sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "admin")
+		set := func(kv map[string]any) {
+			kv["session_id"] = sid
+			if err := c.Do(ctx, "session.configure", kv, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cfg["append_system_prompt"] = "FIRST-APPEND"
+		set(cfg)
+		before := len(d.Fake().Requests())
+		for i, in := range []string{"one", "two"} {
+			if i == 1 {
+				set(map[string]any{"append_system_prompt": "SECOND-APPEND"})
+				if between != nil {
+					between(sid)
+				}
+			}
+			tr, err := c.TurnSubmitWith(ctx, sid, in, client.SubmitOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			waitTurn(t, d, sid, tr.ID, "COMPLETED")
+		}
+		reqs := d.Fake().Requests()[before:]
+		return reqs[0].System, reqs[len(reqs)-1].System
+	}
+	// Default: recorded.
+	first, last := run(map[string]any{}, nil)
+	if !strings.Contains(first, "FIRST-APPEND") || last != first {
+		t.Fatalf("default: the recorded prompt was not reused:\n%s", last)
+	}
+	// off: rendered fresh.
+	if _, last := run(map[string]any{"system_prompt_snapshot": "off"}, nil); !strings.Contains(last, "SECOND-APPEND") {
+		t.Fatalf("off: the prompt was not rendered again:\n%s", last)
+	}
+	// Bare mode: off by default, on when asked.
+	if _, last := run(map[string]any{"reduced_mode": "bare"}, nil); !strings.Contains(last, "SECOND-APPEND") {
+		t.Fatalf("bare: the prompt was not rendered again:\n%s", last)
+	}
+	if first, last := run(map[string]any{"reduced_mode": "bare", "system_prompt_snapshot": "on"}, nil); last != first {
+		t.Fatalf("bare with on: the recorded prompt was not reused:\n%s", last)
+	}
+	// A section that follows the session's state is not frozen: the auto
+	// mode instructions come and go with the mode, at their place.
+	toAuto := func(sid string) {
+		if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "permission_mode": "auto"}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, last = run(map[string]any{}, toAuto)
+	if strings.Contains(first, "Auto mode is active") || !strings.Contains(last, "Auto mode is active") ||
+		strings.Contains(last, "SECOND-APPEND") || !strings.Contains(last, "FIRST-APPEND") {
+		t.Fatalf("entering auto mode:\nfirst: %s\nlast: %s", first, last)
+	}
+	fromAuto := func(sid string) {
+		if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "permission_mode": "default"}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, last = run(map[string]any{"permission_mode": "auto"}, fromAuto)
+	if !strings.Contains(first, "Auto mode is active") || strings.Contains(last, "Auto mode is active") ||
+		last != strings.Replace(first, "\n\n"+application.AutoModeInstructions, "", 1) && last != strings.Replace(first, application.AutoModeInstructions+"\n\n", "", 1) {
+		t.Fatalf("leaving auto mode:\nfirst: %s\nlast: %s", first, last)
 	}
 }
 

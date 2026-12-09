@@ -1054,10 +1054,10 @@
     "tests": "internal/tui/app: TestQueueRowE2EmptyEnter, TestQueueSelectHintWithEnterSends, TestSendNowUsesTurnSendNow; internal/history: TestL3SendNowInterrupt"
   },
   "EXT-01": {
-    "impl": "internal/hooks; internal/extensions/module/hooks.go, stophook.go; internal/extensions/module/module.go (skills ConfigChange); internal/history/compact.go (PreCompact/PostCompact calls); internal/application/extensions.go (CompactionHooks, ConfigChange observer) | internal/tui: app/cmd_hooks.go (hook.progress in the activity line) | PART-D: internal/application/agents_continue.go (ContinueRun), agents.go (run continuation, foreground wait follows it), extensions.go + settings.go (ConfigChangeGate before settings.update), sessions.go (SessionArchiveFor reason); internal/extensions/module/stophook.go (afterSubagentStop), hooks.go (gateConfigChange, SessionEnd reason); pkg/client SessionArchive | hooks2 (wave 2 group A): internal/hooks (exec.go, handlers.go, types), internal/extensions/module/hooks_rows.go (hook rows, stop_hook_summary), hooks_runner.go (handler types, async), hooks_notify.go and headless_interactions.go (notification types, dialog PermissionRequest hooks), hooks_posttool.go (tool_response shapes), hooks_session.go; internal/application/hook_inputs.go (AppendHookRow, DeliverHookNotice, StopHookWork); internal/tui/transcript/hook_rows.go; internal/homestore/transcript.go (hook attachments, stop_hook_summary row); wave 3F: SubagentStart on every start of a subagent with its context kept across compaction, SubagentStop with background_tasks and session_crons and for side queries (hooks_subagent.go), hooks.notify for the agents view",
+    "impl": "internal/hooks; internal/extensions/module/hooks.go, stophook.go; internal/extensions/module/module.go (skills ConfigChange); internal/history/compact.go (PreCompact/PostCompact calls); internal/application/extensions.go (CompactionHooks, ConfigChange observer) | internal/tui: app/cmd_hooks.go (hook.progress in the activity line) | PART-D: internal/application/agents_continue.go (ContinueRun), agents.go (run continuation, foreground wait follows it), extensions.go + settings.go (ConfigChangeGate before settings.update), sessions.go (SessionArchiveFor reason); internal/extensions/module/stophook.go (afterSubagentStop), hooks.go (gateConfigChange, SessionEnd reason); pkg/client SessionArchive | hooks2 (wave 2 group A): internal/hooks (exec.go, handlers.go, types), internal/extensions/module/hooks_rows.go (hook rows, stop_hook_summary), hooks_runner.go (handler types, async), hooks_notify.go and headless_interactions.go (notification types, dialog PermissionRequest hooks), hooks_posttool.go (tool_response shapes), hooks_session.go; internal/application/hook_inputs.go (AppendHookRow, DeliverHookNotice, StopHookWork); internal/tui/transcript/hook_rows.go; internal/homestore/transcript.go (hook attachments, stop_hook_summary row); rows of hooks that run before a session's first turn are kept ahead of the first prompt (application.AppendHookRow), hook_success rows and duration_ms (hooks_rows.go; wave 3G); wave 3F: SubagentStart on every start of a subagent with its context kept across compaction, SubagentStop with background_tasks and session_crons and for side queries (hooks_subagent.go), hooks.notify for the agents view",
     "notes": "Events on main since v0.1.49: all 35 of Claude Code 2.1.337 (internal/hooks/hooks.go Events; the 18 added by parity2 are EXT-25); the original 17: PreToolUse, PostToolUse, UserPromptSubmit, Stop, SubagentStart, SubagentStop, SessionStart, SessionEnd, PermissionRequest (answers the prompt: allow/deny, exit 2 denies; resolved_by hook:PermissionRequest), Notification (permission prompt), PreCompact (can block compaction), PostCompact, InstructionsLoaded, ConfigChange, Setup, TaskCreated, TaskCompleted. JSON stdin, exit 2 blocks, JSON decision/additionalContext, durable hook.executed; block wording '<Event>:<subject> hook error: [<command>]: <stderr>'; ephemeral hook.progress drives '<status>… n/m'; user, project (after trust) and plugin scopes; Stop/SubagentStop block continues (cap 8, CLAUDE_CODE_STOP_HOOK_BLOCK_CAP); ConfigChange vetoes settings.update (-32004); SessionEnd reason. Still missing vs CC 2.1.337 within this requirement: (1) payload fields prompt_id, permission_mode and effort.level on every turn-scoped event (sxh sends turn_id), PostToolUse duration_ms, CC's per-tool tool_response shape (sxh sends {output,is_error}), and inside a subagent CC's parent session_id + agent_id/agent_type; (2) PreToolUse JSON answers: permissionDecision allow (skip the prompt), ask, defer, updatedInput are ignored (only deny/block act); PermissionRequest updatedInput/updatedPermissions/interrupt; PostToolUse updatedToolOutput; continue:false as a session stop; systemMessage shown to the user; (3) hooks of one event run one after another and stop at the first block, where CC runs matching handlers in parallel and deduplicates identical ones; (4) a non-blocking failure (exit 1) is only recorded, CC shows '<hook> hook error' / 'Failed with non-blocking status code: <stderr>'; (5) hook texts are clipped at 8 KiB, CC caps at 10,000 chars with a file and 2,000-char preview; (6) Stop hooks also run after an interrupted turn (CC: no Stop on Esc); (7) a ConfigChange hook cannot veto a settings file edited outside sxh-daemon (internal/settings would need the previous snapshot per workspace); (8) unknown handler fields (if, once, async, args, shell, onFailure) or an unknown event fail the whole settings file (config.HookSpec strict decoding), CC drops only the bad entry with a warning. Closed by parity2 (v0.1.49): the 35 events, Claude Code's exact matchers (owner decision, differences-from-cc.md), per-event default timeouts (600 s for command hooks, SessionEnd budget), continue:false as a stop with stopReason and systemMessage (internal/hooks/hooks.go), Interrupt hooks instead of Stop on an interrupted turn and StopFailure on an API error (internal/extensions/module/hooks.go), PostToolUseFailure, agent_id/agent_type inside subagents and duration_ms. Still open from the list above: prompt_id, permission_mode and effort fields; Claude Code's per-tool tool_response shape; PostToolUse updatedToolOutput; parallel runs with deduplication; the non-blocking error display; the 10,000-character cap; strict decoding of unknown fields; PreToolUse allow/ask/defer/updatedInput not re-verified on main. | 2026-12-09 (worktree-agent-hooks2): the open list is closed: prompt_id, permission_mode and effort inputs, CLAUDE_EFFORT for command hooks, Claude Code's per-tool tool_response (AskUserQuestion included), updatedToolOutput, parallel runs with deduplication, lenient decoding, the 10,000-character cap, PreToolUse allow/ask/defer/updatedInput; hook rows in the transcript as Claude Code shows them (hook_non_blocking_error \"Failed with non-blocking status code: \", hook_blocking_error, hook_stopped_continuation, hook_system_message, hook_cancelled, async_hook_response, stop_hook_summary \"Ran N stop hooks\"); a Stop hook continue:false ends the turn; Notification types permission_prompt (also AskUserQuestion and ExitPlanMode dialogs, whose PermissionRequest hooks may answer), idle_prompt, elicitation_dialog, elicitation_response, agent_needs_input, agent_completed. Not applicable: auth_success and auth_storage_failure (no account login, owner privacy rule); elicitation_url_dialog and elicitation_complete need URL-mode elicitation in the MCP client. Capabilities hook_handler_types, hook_rows, hook_notifications; docs/protocol/extensions.md \"Handler types\", \"Hook rows\", \"Notifications\". 2026-12-09: a side question's SubagentStop answer is ignored, as Claude Code's single-turn side agent.",
     "status": "done",
-    "tests": "internal/tui/app TestHookProgressInActivityLine | internal/extensions/module/TestHookBlocksToolCall, TestPromptAndSessionHooks, TestNotificationHook, TestLifecycleHooks, TestPreCompactHookBlocksCompaction, TestHookProgressAndBlockWording, TestStopHookBlockContinues, TestStopHookBlockCap, TestPermissionRequestHookAnswers, TestConfigChangeSkillsSource, TestCommandTurnPromptHook; internal/hooks: TestRunExitCodes, TestRunStdoutJSONDecisions, TestMatch; internal/extensions/module/subagentstop_e2e_test.go:TestSubagentStopHookBlockContinues (foreground, background), hooks_events_e2e_test.go:TestConfigChangeHookVetoes, TestSessionEndReason; internal/extensions/module/hooks_cc35_e2e_test.go: TestToolFailureAndBatchHooks, TestInterruptHook, TestModelSwitchHooks | hooks2: internal/extensions/module TestHookRows, TestQuestionDialogHooks, TestBackgroundAgentNotification, TestAsyncRewakeHook, TestNotificationHookTexts, TestPreToolUseHookDecisions, TestPostToolUseHookOutputs, TestUserPromptSubmitSessionTitle, TestPreCompactHookInstructions, TestSkillFrontmatterHooks, TestConfigChangeVetoesExternalEdit, TestHookOutputs; internal/hooks TestDispatchRunsInParallelAndAggregates, TestPreToolUseDecisionPrecedence, TestHookEffortEnv; internal/tui/transcript TestHookRows; internal/homestore TestHookRowsAsClaudeCode, TestSubagentStartOnEveryStart, TestHooksNotifyFromTheAgentsView, internal/extensions/module TestSideQuestionIgnoresSubagentStopAnswer"
+    "tests": "internal/tui/app TestHookProgressInActivityLine | internal/extensions/module/TestHookBlocksToolCall, TestPromptAndSessionHooks, TestNotificationHook, TestLifecycleHooks, TestPreCompactHookBlocksCompaction, TestHookProgressAndBlockWording, TestStopHookBlockContinues, TestStopHookBlockCap, TestPermissionRequestHookAnswers, TestConfigChangeSkillsSource, TestCommandTurnPromptHook; internal/hooks: TestRunExitCodes, TestRunStdoutJSONDecisions, TestMatch; internal/extensions/module/subagentstop_e2e_test.go:TestSubagentStopHookBlockContinues (foreground, background), hooks_events_e2e_test.go:TestConfigChangeHookVetoes, TestSessionEndReason; internal/extensions/module/hooks_cc35_e2e_test.go: TestToolFailureAndBatchHooks, TestInterruptHook, TestModelSwitchHooks | hooks2: internal/extensions/module TestHookRows, TestQuestionDialogHooks, TestBackgroundAgentNotification, TestAsyncRewakeHook, TestNotificationHookTexts, TestPreToolUseHookDecisions, TestPostToolUseHookOutputs, TestUserPromptSubmitSessionTitle, TestPreCompactHookInstructions, TestSkillFrontmatterHooks, TestConfigChangeVetoesExternalEdit, TestHookOutputs; internal/hooks TestDispatchRunsInParallelAndAggregates, TestPreToolUseDecisionPrecedence, TestHookEffortEnv; internal/tui/transcript TestHookRows; internal/homestore TestHookRowsAsClaudeCode, TestSubagentStartOnEveryStart, TestHooksNotifyFromTheAgentsView, internal/extensions/module TestSideQuestionIgnoresSubagentStopAnswer; internal/extensions/module: TestHookRowsBeforeTheFirstTurn"
   },
   "EXT-02": {
     "impl": "internal/config/extensions.go (HookSpec: type, args, shell, async, asyncRewake, onFailure, if, once, url, headers, allowedEnvVars, prompt, model, continueOnBlock, server, tool, input; lenient decoding); internal/hooks/handlers.go, exec.go, hooks.go (TimeoutOf by type); internal/extensions/module/hooks_runner.go (http with allowedHttpHookUrls and httpHookAllowedEnvVars, prompt, agent, mcp_tool, async and asyncRewake); internal/application/hook_inputs.go (DeliverHookNotice); internal/settings/status.go",
@@ -1138,10 +1138,10 @@
     "tests": "TestGoldenPluginTrustPrompt, TestPluginEnableGoesThroughTrustPromptWithDigest, TestPluginEnableRefusedIsShownAndListReread, TestPluginTrustPromptScrollsOnSmallScreens, TestPluginPolicyIsShownInTheDialog, TestPluginEnableBlockedByPolicyNamesThePolicy, dialogs/plugins TestTrustPromptDefaultsToCancelAndSendsReviewedDigest | internal/extensions/module/TestPlugins, TestPluginRoles, TestPluginManagedAllowList; internal/plugins/TestPolicy"
   },
   "EXT-15": {
-    "impl": "wave 3B: internal/plugins/market (sources, known_marketplaces.json, installed_plugins.json, cache, install/update/uninstall, managed policy), internal/plugins/plugincli (CLI), internal/extensions/module/market_ops.go (plugin.install, plugin.update, plugin.marketplace.*; feature plugin_marketplaces)",
-    "notes": "Wave 3B (2026-12-09, worktree-agent-skills3): owner decision 2026-12-09: follow Claude Code, nothing is sent to Anthropic. Marketplaces are fetched only from the git, URL or folder sources the user adds; files, scopes and texts are Claude Code 2.1.339's (captured). Not done: plugin dependencies, `plugin eval`, the Anthropic directory and built-in plugins. || Earlier: No plugin install, update or marketplace on main: installing code from the network is a supply-chain risk and needs a trust design (signing, pinning, update review). Users copy plugins into the plugins directory or pass --plugin-dir (EXT-19). Owner decision pending (ANSWERS.md 2026-12-08, wave 4: plugin install and marketplace). In flight: worktree-agent-commands (01e51a0b) adds plugin.uninstall, which removes a plugin's directory and state (feature plugin_uninstall) — the clean uninstall half of this row.",
+    "impl": "wave 3B: internal/plugins/market (sources, known_marketplaces.json, installed_plugins.json, cache, install/update/uninstall, managed policy), internal/plugins/plugincli (CLI), internal/extensions/module/market_ops.go (plugin.install, plugin.update, plugin.marketplace.*; feature plugin_marketplaces); internal/plugins/deps.go, semver.go, dir.go; internal/plugins/market/deps.go; internal/extensions/module/plugin_deps.go (feature plugin_dependencies); internal/plugins/plugineval; internal/plugins/plugincli/eval.go",
+    "notes": "Wave 3 gaps (2026-12-09, worktree-agent-gaps3-plug): plugin dependencies, `sxh plugin eval` / `eval init` and CLAUDE_CODE_PLUGIN_CACHE_DIR built from a best guess (owner decision 2026-12-09; docs/differences-from-cc.md). Not done: the Anthropic directory and built-in plugins (nothing is sent to Anthropic). || Wave 3B (2026-12-09, worktree-agent-skills3): owner decision 2026-12-09: follow Claude Code, nothing is sent to Anthropic. Marketplaces are fetched only from the git, URL or folder sources the user adds; files, scopes and texts are Claude Code 2.1.339's (captured). Not done: the Anthropic directory and built-in plugins. || Earlier: No plugin install, update or marketplace on main: installing code from the network is a supply-chain risk and needs a trust design (signing, pinning, update review). Users copy plugins into the plugins directory or pass --plugin-dir (EXT-19). Owner decision pending (ANSWERS.md 2026-12-08, wave 4: plugin install and marketplace). In flight: worktree-agent-commands (01e51a0b) adds plugin.uninstall, which removes a plugin's directory and state (feature plugin_uninstall) — the clean uninstall half of this row.",
     "status": "done",
-    "tests": "wave 3B: go test ./internal/plugins/...; go test ./internal/extensions/module -run TestPluginMarketplaceInstallAndSkillUsage"
+    "tests": "wave 3B: go test ./internal/plugins/...; go test ./internal/extensions/module -run TestPluginMarketplaceInstallAndSkillUsage; go test ./internal/plugins/... (TestRangeMatch, TestDependencyManifestAndCheck, TestInstallDependencies, TestInstallDependencyErrors, TestDependencyGitTags, TestLoadCase, TestGraders, TestRunTwoArms, TestMockServer, TestPluginEvalCLI); go test ./internal/extensions/module -run TestPluginDependencyLoadCheck"
   },
   "EXT-16": {
     "impl": "internal/extensions/module/ops.go (plugin.list/enable/disable) | internal/tui (TUI-4): app/cmd_plugin.go, dialogs/plugins | wave 3B: internal/tui/dialogs/plugins/market.go, plugins.go; internal/tui/app/cmd_plugin.go",
@@ -2338,10 +2338,10 @@
     "tests": "TestResumePickerListsWorkspaceAndAttaches, TestDaemonResumeListsSessions | internal/history (L3, daemontest over the Unix socket): TestL3SnapshotRestoreAfterRestart, TestL3CompactionRoundTrip (restart), TestL3LongHistoryResume | tests/tui: TestResumeAfterExit, TestContinueAfterExit, TestDaemonRestartReconnect, TestPendingApprovalSurvivesDaemonRestart"
   },
   "SESS-02": {
-    "impl": "Daemon: attachments with editor/controller, observer and approver roles (internal/domain/attachment); every attached client receives the same durable event stream; turn.submit is queued FIFO by the daemon; approvals are authorised by role | TUI: every client renders the shared stream; a decision made elsewhere closes the open prompt and reads `Approved by <client>` (internal/tui/daemonlink/link.go, internal/tui/dialogs/permission.go)",
-    "notes": "Two TUIs on one session converge and an approval decided by one closes on the other with the decider named. `--role observer|controller|approver` now exists (cmd/sxh/flags.go; TestParseRoleFlag), so E2E TestObserverCannotSubmit runs. Missing: a user message submitted by another client is not marked with that client in the transcript (no client field on user items in internal/tui/state or transcript).",
-    "status": "partial",
-    "tests": "internal/domain/attachment: TestRolePermissionMatrix; internal/permissions: TestL3ApprovalAuthorizationByRole; internal/application: TestTurnQueueFIFOAndRejectedSubmitLeavesNoTrace; internal/tui/daemonlink: TestAlreadyDecidedMessage; E2E tests/tui: TestTwoClientsApprovalDecidedByOther"
+    "impl": "Daemon: attachments with editor/controller, observer and approver roles (internal/domain/attachment); every attached client receives the same durable event stream; turn.submit is queued FIFO by the daemon; approvals are authorised by role | TUI: every client renders the shared stream; a decision made elsewhere closes the open prompt and reads `Approved by <client>` (internal/tui/daemonlink/link.go, internal/tui/dialogs/permission.go) | Prompt mark: turn.submit records the sender's client id (internal/server/routes_core.go, application.MetaSubmittedBy), the user_message carries it as `client` (internal/application/actors.go userItemWith, midturn.go foldedItem, command_turn.go), and the TUI draws `› from <client>` above a prompt another client sent (internal/tui/transcript/items.go renderUser, Options.ClientID); feature prompt_client",
+    "notes": "Two TUIs on one session converge; an approval decided by one closes on the other with the decider named; a prompt sent by another client is marked `› from <client>` (wave 3G). `--role observer|controller|approver` exists (cmd/sxh/flags.go; TestParseRoleFlag).",
+    "status": "done",
+    "tests": "internal/domain/attachment: TestRolePermissionMatrix; internal/permissions: TestL3ApprovalAuthorizationByRole; internal/application: TestTurnQueueFIFOAndRejectedSubmitLeavesNoTrace; internal/tui/daemonlink: TestAlreadyDecidedMessage; E2E tests/tui: TestTwoClientsApprovalDecidedByOther; internal/server: TestPromptNamesItsClient; internal/tui/transcript: TestPromptFromAnotherClient; E2E tests/tui: TestOtherClientPromptMarked"
   },
   "SESS-03": {
     "impl": "internal/tui (TUI-4): dialogs/resume (picker), app/pick.go (launch picker), app/cmd_resume.go",
@@ -2368,10 +2368,10 @@
     "tests": "TestGoldenRewindPicker, TestGoldenRewindActions, TestEscEscOpensRewind, TestRewindCodeOptionsNeedSnapshots, TestRewindConflictOffersForce, TestGoldenRewindConflict, TestRewindInterruptsARunningTurn | internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork; internal/history: TestBuildCheckpoints"
   },
   "SESS-08": {
-    "impl": "file pre-image snapshots (internal/history/snapshots.go, capture.go; migration 0006), restore through os.Root with conflict detection and force",
+    "impl": "file pre-image snapshots (internal/history/snapshots.go, capture.go; migration 0006), restore through os.Root with conflict detection and force; the last 100 checkpoints (turns with file states) of a session are kept, as in Claude Code (config.DefaultSnapshotRetention, sqlite.SnapshotRepo.PruneCheckpointsTx; wave 3G)",
     "notes": "Shell side effects are listed as not_restorable, never undone.",
     "status": "done",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork, TestL3SnapshotRestoreAfterRestart, TestL3SessionDeleteRemovesHistoryRows; internal/history: TestCaptureAndRestoreRoundTrip, TestRestoreConflictAndForce, TestRestoreIsSymlinkSafe, TestRestoreDetectsCorruptSnapshot, TestCaptureSkipsAndLimits"
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork, TestL3SnapshotRestoreAfterRestart, TestL3SessionDeleteRemovesHistoryRows; internal/history: TestCaptureAndRestoreRoundTrip, TestRestoreConflictAndForce, TestRestoreIsSymlinkSafe, TestRestoreDetectsCorruptSnapshot, TestCaptureSkipsAndLimits; internal/storage/sqlite: TestPruneCheckpointsKeepsTheNewestTurns"
   },
   "SESS-09": {
     "impl": "session.compact {from_turn_id | up_to_turn_id} | internal/tui (TUI-4): app/cmd_rewind.go summarize actions",
@@ -2471,7 +2471,7 @@
   },
   "STANCE-03": {
     "impl": "BE-E1 methods are attachment-role checked; all state changes are durable events seen by every client",
-    "notes": "Two TUIs on one session converge (shared durable stream, FIFO submits, approval decided by one closes on the other with the decider named). `sxh --role observer` now exists (cmd/sxh/tui.go), so E2E TestObserverCannotSubmit runs. Still missing (SESS-02): a user message submitted by another client is not marked with that client in the transcript.",
+    "notes": "Two TUIs on one session converge (shared durable stream, FIFO submits, approval decided by one closes on the other with the decider named). `sxh --role observer` now exists (cmd/sxh/tui.go), so E2E TestObserverCannotSubmit runs. A prompt another client sent is marked `› from <client>` (SESS-02, TestPromptNamesItsClient, TestPromptFromAnotherClient).",
     "status": "partial",
     "tests": "internal/server: TestE1ObserverCannotDriveProcessesSchedulesOrGoals, TestE1MonitorStopByUserIsSilentUntilTheNextUserTurn; E2E tests/tui: TestTwoClientsApprovalDecidedByOther, TestObserverCannotSubmit; internal/tui/daemonlink: TestAlreadyDecidedMessage"
   },
@@ -3363,16 +3363,16 @@
     "notes": "Owner decision 2026-12-07: the new places are enforced; the files are moved by hand."
   },
   "STORE-04": {
-    "impl": "internal/sxhhome/global.go (Global, Project, UpdateGlobal, RecordStartup, RecordReleaseNotesSeen); cmd/sxh/config.go recordStartup; internal/tui/app/cmd_release_notes.go",
+    "impl": "internal/sxhhome/global.go (Global, Project, UpdateGlobal, RecordStartup, RecordReleaseNotesSeen); cmd/sxh/config.go recordStartup; internal/tui/app/cmd_release_notes.go; wave 3G: projectDefaults (Claude Code's default project object), CurrentMigrationVersion written by RecordStartup, RecordNativeInstall (installMethod, autoUpdates, autoUpdatesProtectedForNative; internal/cli/install.go), MessageIdleNotifThreshold read by the idle notification (internal/extensions/module/hooks_notify.go)",
     "notes": "tipsHistory and the hint counters are kept when present; sxh shows no tips, so it never writes them.",
     "status": "done",
-    "tests": "internal/sxhhome: TestGlobalFile"
+    "tests": "internal/sxhhome: TestGlobalFile, TestGlobalFileClaudeCodeKeys"
   },
   "STORE-05": {
-    "impl": "internal/homestore/transcript.go (rowFor, syncSession, writeSubagentMeta, writeCustomTitle), module.go (event listener, backfill); migration 0040 home_transcripts; features home_store, session_transcript_file; docs/protocol/storage.md",
-    "notes": "The database stays the source of truth; a removed file is written again.",
+    "impl": "internal/homestore/transcript.go (rowFor, syncSession, writeSubagentMeta, writeCustomTitle), module.go (event listener, backfill); migration 0040 home_transcripts; features home_store, session_transcript_file; docs/protocol/storage.md; wave 3G: facts.go (fact rows mode, ai-title, agent-name, queue-operation, file-history-snapshot, file-history-delta, tools-used, cost-state; compact_boundary; instructions and nested_memory attachments), requests.go (api-request-route/-shape/-blob, api-request, requestRef, prompt_snapshot attachment); hook_success rows and durationMs (internal/extensions/module/hooks_rows.go); migration 0054 home_transcripts.facts; feature transcript_request_records",
+    "notes": "The database stays the source of truth; a removed file is written again. Request records are written by the running daemon as the calls are made and are not rebuilt from the database. Claude Code's continued-in (background hand-over) and atis-latch rows have no counterpart.",
     "status": "done",
-    "tests": "internal/homestore: TestTranscriptFileHasClaudeCodeRows, TestSubagentTranscriptAndMeta, TestTitleTodosAndJobState, TestBackfillAtStart"
+    "tests": "internal/homestore: TestTranscriptFileHasClaudeCodeRows, TestSubagentTranscriptAndMeta, TestTitleTodosAndJobState, TestBackfillAtStart, TestTranscriptFactRows, TestTranscriptRequestRecords; internal/extensions/module: TestHookRowsBeforeTheFirstTurn"
   },
   "STORE-06": {
     "status": "done",
@@ -3394,7 +3394,7 @@
   },
   "STORE-09": {
     "status": "done",
-    "impl": "internal/homestore/sidefiles.go recordProject (usage_records, usage_line_changes, workspace_trust)",
+    "impl": "internal/homestore/sidefiles.go recordProject (usage_records, usage_line_changes, workspace_trust); lastAPIDurationWithoutRetries (wave 3G)",
     "tests": "internal/homestore: TestGlobalFileProjectState",
     "notes": ""
   },
@@ -3858,9 +3858,9 @@
     "tests": "cmd/sxh: TestResumeAtOptions, TestResumeAtMessage"
   },
   "CONF-151": {
-    "impl": "internal/application/prompt_snapshot.go",
+    "impl": "internal/application/prompt_snapshot.go (on by default as in Claude Code, off under --bare or with `off`; sections that follow session state stay live; wave 3G); cmd/sxh/flags.go (Claude Code's help text)",
     "status": "done",
-    "tests": "internal/server: TestSystemPromptSnapshot"
+    "tests": "internal/server: TestSystemPromptSnapshot, TestSystemPromptSnapshotDefault"
   },
   "CONF-152": {
     "impl": "internal/application/config_root.go; internal/instructions",
@@ -5562,5 +5562,71 @@
     "impl": "internal/codereview/codereview.go (ParseArgs)",
     "tests": "internal/codereview: TestIncludeFlags, TestPromptsOfClaudeCode339",
     "notes": "2.1.339's new description sentence, the nit / pre-existing filter and the second look are switched on from Anthropic's server and are off without it (checked live, docs/cc-parity/diff-2.1.337-2.1.339.md); not built."
+  },
+  "CFG-16": {
+    "impl": "internal/config/settingsfile.go (ManagedSettingsOverride), internal/settings/paths.go, internal/mcp/scopes.go, internal/shellenv/env.go (refused)",
+    "notes": "Trust model in docs/daemon-settings.md.",
+    "status": "done",
+    "tests": "internal/config: TestManagedSettingsOverride, TestManagedSettingsOverrideTrust; internal/settings: managed_override_test.go"
+  },
+  "CFG-17": {
+    "impl": "internal/config/policyhelper.go (PlanPolicy, RunPolicyHelper, retries, refresh), internal/config/settingsfile.go (applyPolicyHelper), internal/settings/store.go (applyPolicyLocked)",
+    "notes": "Best guess.",
+    "status": "done",
+    "tests": "internal/config: TestPlanPolicy, TestRunPolicyHelper, TestPolicyHelperRetries, TestRuntimeSourcesPolicyHelper, TestRuntimeSourcesPolicyHelperFailure, TestPolicyHelperRefresh; internal/settings: TestStorePolicyHelper"
+  },
+  "EXT-26": {
+    "impl": "internal/mcp/modern.go (probe, modernCall, adoptModern, listen), internal/mcp/config.go (dial), internal/mcp/http.go (httpStatusError)",
+    "notes": "Best guess (docs/differences-from-cc.md §10). The stdio probe runs on the connection itself, not on a sibling process.",
+    "status": "done",
+    "tests": "internal/mcp: TestModernStdioDiscoverEnvelopeAndSkills, TestLegacyServerFallsBackAndIsRemembered, TestNegotiationLegacyEnv, TestModernHTTPInputRequiredAndListen, TestModernMissingResultType, TestProbeUnsupportedVersion"
+  },
+  "EXT-27": {
+    "impl": "internal/mcp/skills.go (ParseSkillEntry, ListSkills, ReadSkillMD), internal/mcp/pool.go (State.Skills, ReadSkill), internal/extensions/module/mcp_modern.go (withMCPSkills, resolveMCPSkill)",
+    "notes": "Best guess. Shell expansions never run.",
+    "status": "done",
+    "tests": "internal/mcp: TestParseSkillEntry, TestReadSkillMDChecksDigest, TestPoolKeepsSkills; internal/extensions/module: TestMCPServedSkillLoads"
+  },
+  "EXT-28": {
+    "impl": "internal/extensions/module/mcp_modern.go (waitMCPTool, connectForTurn, startServers, batch), internal/config/network.go (applyMCPEnv)",
+    "notes": "Best guess; first turns no longer wait for slow servers by default.",
+    "status": "done",
+    "tests": "internal/extensions/module: TestWaitForMcpServers; internal/config: TestMCPConnectionEnv"
+  },
+  "EXT-29": {
+    "impl": "internal/extensions/module/hooks.go (hookHeartbeat, HookHeartbeatInterval); feature hook_heartbeat",
+    "notes": "Best guess from the name and heartbeat_hook_progress.",
+    "status": "done",
+    "tests": "internal/extensions/module: TestHookHeartbeat"
+  },
+  "HEAD-23": {
+    "impl": "internal/providers/models.go (DeclaredCapabilities), internal/providers/catalog.go (synth), internal/config/config.go (SXH_AUTO_MODE_MODEL), internal/application/automode.go (autoModeModel)",
+    "notes": "Best guess.",
+    "status": "done",
+    "tests": "internal/providers: TestDeclaredCapabilities; internal/config: TestAutoModeModelEnv"
+  },
+  "NET-25": {
+    "impl": "internal/providers/extrabody.go (WithExtraMetadata), internal/providers/anthropic/anthropic.go",
+    "notes": "Best guess.",
+    "status": "done",
+    "tests": "internal/providers: TestWithExtraMetadata"
+  },
+  "NET-26": {
+    "impl": "internal/providers/send.go (Watchdogs, ResolveWatchdogs, streamWatch), internal/netx/settingsenv.go",
+    "notes": "Best guess.",
+    "status": "done",
+    "tests": "internal/providers: TestResolveWatchdogs, TestFirstByteTimeout, TestStreamWatchdog, TestByteWatchdogOff"
+  },
+  "NET-27": {
+    "impl": "internal/netx/proxyauth.go, internal/netx/settings.go (FromEnv), internal/netx/transport.go, internal/config/settingsfile.go (proxyAuthHelper)",
+    "notes": "Best guess; default TTL 5 minutes.",
+    "status": "done",
+    "tests": "internal/netx: TestProxyAuthHelper, TestProxyAuthHelperValues"
+  },
+  "NET-28": {
+    "impl": "internal/workspace/worktree_pr.go (FetchPullRequest, UserGitEnv)",
+    "notes": "Other daemon git commands keep the clean environment.",
+    "status": "done",
+    "tests": "internal/workspace: TestPullRequestFetchUsesCredentialHelper, TestUserGitEnv"
   }
 }

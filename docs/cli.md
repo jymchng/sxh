@@ -88,7 +88,7 @@ former `sxh config validate`).
 | `--setting-sources <sources>` | `user,project,local`; `Error processing --setting-sources: Invalid setting source: x. Valid options are: user, project, local` |
 | `--tools <tools...>` | session config `tools`: `""`/`none`, `default`, or tool names (`Bash,Read`; the former snake_case names are accepted too) |
 | `--tmux`, `--tmux=classic` | with `--worktree`: the session runs in a tmux session named `<repo folder>_<worktree branch>` (`/`, `.`, `#` become `_`), attached with `new-session -A`; inside tmux it is created detached and switched to. Without a worktree name one is made up (`swift-fox-1a2b`). `ExitWorktree` kills that tmux session on `remove` and leaves it on `keep`. `classic` does the same, sxh has no iTerm2 panes |
-| `-w`, `--worktree [name]` | a git worktree for the session; `"#123"` or a pull request URL fetches that pull request from `origin` and starts the worktree `pr-123` at its head |
+| `-w`, `--worktree [name]` | a git worktree for the session; `"#123"` or a pull request URL fetches that pull request from `origin` (with your git config and credential helper, so private repositories work) and starts the worktree `pr-123` at its head |
 | `--teammate-mode <mode>`, `--task-budget <tokens>`, `--messaging-socket-path <path>` | accepted with Claude Code's checks and without effect: sxh has no agent teams and no task budget, and sessions message through sxh-daemon |
 | `--agents-view-if-allowed` | starts in the agent view unless it is turned off (`disableAgentView`, `SXH_DISABLE_AGENT_VIEW`) |
 | `--handle-uri <uri>`, `--tree-ready-file <path>` | answered with an error: sxh has no deep links; `--tree-ready-file` needs `--project-config-root`, as in Claude Code |
@@ -114,7 +114,7 @@ former `sxh config validate`).
 | `--deep-link-origin`, `--deep-link-cwd-b64`, `--deep-link-repo`, `--deep-link-last-fetch` | Claude Code's deep-link launch: the workspace, and the notice "This session was opened by an external deep link in …" |
 | `--project-config-root <dir>`, `--instruction-dirs <json>` | session config `project_config_root` (project settings, agents and skills come from that folder) and `instruction_dirs` (more folders whose instruction files are read) |
 | `--resume-session-at <message-id>`, `--resume-drops-turn`, `--reply-on-resume`, `--rewind-files` | with `--resume`: `--resume-session-at` keeps the conversation through that message (`session.rewind {to_item_id}`; a tool call keeps its result), `--resume-drops-turn` hides the turn of that message, and `--rewind-files` restores the files to before it and exits; `--reply-on-resume` answers the last prompt again; `Error: --rewind-files requires --resume` |
-| `--system-prompt-snapshot <on\|off>` | session config `system_prompt_snapshot`: `on` keeps the first rendered system prompt until the session compacts (off by default) |
+| `--system-prompt-snapshot <on\|off>` | session config `system_prompt_snapshot`: `on` (the default, except under `--bare`) keeps the first rendered system prompt until the session compacts; `off` renders it fresh every request |
 | `--thinking-display <summarized\|omitted>` | session config `thinking_display`: how the provider returns thinking content |
 | `--ignore-persisted-trust` | session config `ignore_persisted_trust`: remembered permission decisions are not used |
 
