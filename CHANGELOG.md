@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.65 — 2026-12-09 — Anthropic: system notices after a failed turn
 
 ### Changed
 - **The transcript files under `~/.sxh/projects` carry Claude Code
