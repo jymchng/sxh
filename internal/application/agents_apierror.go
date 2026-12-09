@@ -45,7 +45,10 @@ func agentAPIError(tr *turn.Turn) (text string, partial bool) {
 	default:
 		return "", false
 	}
-	msg := tr.Error
+	msg := TurnErrorMessage(tr) // Claude Code's text of the API error
+	if msg == "" {
+		msg = tr.Error
+	}
 	if msg == "" {
 		msg = code
 	}

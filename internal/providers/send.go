@@ -173,7 +173,27 @@ func ResolveWatchdogs(lookup netx.Lookup) Watchdogs {
 // TimeoutError is a header or idle timeout of a model request. It is a
 // timeout net.Error and matches context.DeadlineExceeded, so Classify
 // makes it a retryable ErrTimeout.
-type TimeoutError struct{ Msg string }
+type TimeoutError struct {
+	Msg string
+	// Kind says which timeout fired; Limit is its length, and
+	// Configured whether a variable set it (API_TIMEOUT_MS for the
+	// header timeout, CLAUDE_STREAM_IDLE_TIMEOUT_MS for the idle one).
+	Kind       TimeoutKind
+	Limit      time.Duration
+	Configured bool
+	// HeaderOff: API_TIMEOUT_MS=0 turned the header timeout off.
+	HeaderOff bool
+}
+
+// TimeoutKind names the timeout that fired.
+type TimeoutKind string
+
+// Timeouts of a model request.
+const (
+	TimeoutHeader    TimeoutKind = "header"     // API_TIMEOUT_MS
+	TimeoutFirstByte TimeoutKind = "first_byte" // CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS
+	TimeoutIdle      TimeoutKind = "idle"       // the stream's idle timeout or watchdog
+)
 
 func (e *TimeoutError) Error() string   { return e.Msg }
 func (e *TimeoutError) Timeout() bool   { return true }
@@ -195,18 +215,30 @@ func (o HTTPOptions) Send(req *http.Request) (*http.Response, error) {
 	if req.Header.Get("X-Client-Request-Id") == "" {
 		req.Header.Set("X-Client-Request-Id", newRequestID())
 	}
-	w := ResolveWatchdogs(netx.LookupFor(req.Context()))
+	lookup := netx.Aliased(netx.LookupFor(req.Context()))
+	w := ResolveWatchdogs(lookup)
+	_, headerSet := netx.Millis(lookup, "API_TIMEOUT_MS")
+	if !headerSet {
+		_, headerSet = netx.Duration(lookup, "SXH_API_TIMEOUT")
+	}
+	_, idleSet := netx.Millis(lookup, "CLAUDE_STREAM_IDLE_TIMEOUT_MS")
+	headerOff := false
+	if v, ok := lookup("API_TIMEOUT_MS"); ok && strings.TrimSpace(v) == "0" {
+		headerOff = true
+	}
 	ctx, cancel := context.WithCancelCause(req.Context())
 	req = req.WithContext(ctx)
 	var headerTimer, slowTimer *time.Timer
 	if d := o.HeaderTimeout; w.FirstByte > 0 && (d == 0 || w.FirstByte < d) {
 		d := w.FirstByte
 		headerTimer = time.AfterFunc(d, func() {
-			cancel(&TimeoutError{Msg: fmt.Sprintf("no response headers within %s (CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS). A proxy or gateway that buffers streaming responses can cause this · raise API_TIMEOUT_MS or CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS to wait longer", d)})
+			cancel(&TimeoutError{Msg: fmt.Sprintf("no response headers within %s (CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS). A proxy or gateway that buffers streaming responses can cause this · raise API_TIMEOUT_MS or CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS to wait longer", d),
+				Kind: TimeoutFirstByte, Limit: d, Configured: true})
 		})
 	} else if d > 0 {
 		headerTimer = time.AfterFunc(d, func() {
-			cancel(&TimeoutError{Msg: fmt.Sprintf("no response headers within %s (raise API_TIMEOUT_MS or the provider's timeout)", d)})
+			cancel(&TimeoutError{Msg: fmt.Sprintf("no response headers within %s (raise API_TIMEOUT_MS or the provider's timeout)", d),
+				Kind: TimeoutHeader, Limit: d, Configured: headerSet})
 		})
 	}
 	if w.Slow > 0 {
@@ -238,9 +270,12 @@ func (o HTTPOptions) Send(req *http.Request) (*http.Response, error) {
 	if !w.Byte {
 		idle = 0
 	}
-	resp.Body = newIdleBody(resp.Body, ctx, cancel, idle)
+	ib := newIdleBody(resp.Body, ctx, cancel, idle)
+	ib.configured, ib.headerOff = idleSet, headerOff
+	ib.arm()
+	resp.Body = ib
 	if stream > 0 {
-		resp.Body = newStreamWatch(resp.Body.(*idleBody), stream)
+		resp.Body = newStreamWatch(ib, stream)
 	}
 	return resp, nil
 }
@@ -265,16 +300,28 @@ type idleBody struct {
 	idle   time.Duration
 	once   sync.Once
 	timer  *time.Timer
+	// configured: CLAUDE_STREAM_IDLE_TIMEOUT_MS set the idle time;
+	// headerOff: API_TIMEOUT_MS=0 (both word the timeout's message).
+	configured, headerOff bool
 }
 
 func newIdleBody(rc io.ReadCloser, ctx context.Context, cancel context.CancelCauseFunc, idle time.Duration) *idleBody {
-	b := &idleBody{rc: rc, ctx: ctx, cancel: cancel, idle: idle}
-	if idle > 0 {
+	return &idleBody{rc: rc, ctx: ctx, cancel: cancel, idle: idle}
+}
+
+// arm starts the idle timer.
+func (b *idleBody) arm() {
+	if b.idle > 0 {
+		idle := b.idle
 		b.timer = time.AfterFunc(idle, func() {
-			cancel(&TimeoutError{Msg: fmt.Sprintf("the response stream sent nothing for %s (stream idle timeout)", idle)})
+			b.cancel(b.timeout(fmt.Sprintf("the response stream sent nothing for %s (stream idle timeout)", idle), idle))
 		})
 	}
-	return b
+}
+
+// timeout is the error of an idle stream.
+func (b *idleBody) timeout(msg string, limit time.Duration) *TimeoutError {
+	return &TimeoutError{Msg: msg, Kind: TimeoutIdle, Limit: limit, Configured: b.configured, HeaderOff: b.headerOff}
 }
 
 func (b *idleBody) Read(p []byte) (int, error) {
@@ -316,7 +363,7 @@ type streamWatch struct {
 func newStreamWatch(b *idleBody, idle time.Duration) *streamWatch {
 	w := &streamWatch{idleBody: b, idle: idle}
 	w.timer = time.AfterFunc(idle, func() {
-		b.cancel(&TimeoutError{Msg: fmt.Sprintf("the response stream sent no event for %s (stream watchdog)", idle)})
+		b.cancel(b.timeout(fmt.Sprintf("the response stream sent no event for %s (stream watchdog)", idle), idle))
 	})
 	return w
 }

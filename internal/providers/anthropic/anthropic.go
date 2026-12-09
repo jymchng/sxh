@@ -471,6 +471,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 	providers.ObserveRateLimits(a.name, resp.Header)
 	st := newResponseStream(a.name, resp.Body)
+	if resp.Request != nil && resp.Request.URL != nil {
+		st.host = resp.Request.URL.Host
+	}
 	st.think = a.think
 	return st, nil
 }
@@ -763,6 +766,7 @@ type sseData struct {
 // responseStream consumes Anthropic SSE.
 type responseStream struct {
 	name   string
+	host   string // the endpoint's host, for the stream's errors
 	sse    *providers.SSE
 	closer io.Closer
 	st     streamState
@@ -816,11 +820,15 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 			continue
 		}
 		if err != nil {
-			s.err = providers.Classify(s.name, 0, err)
+			pe := providers.Classify(s.name, 0, err)
+			pe.Host, pe.Anthropic = s.host, true
+			s.err = pe
 			continue
 		}
 		if ev.Event == "error" {
-			s.err = streamError(s.name, ev.Data)
+			pe := streamError(s.name, ev.Data)
+			pe.Host = s.host
+			s.err = pe
 			continue
 		}
 		var d sseData
@@ -976,7 +984,8 @@ func streamError(name, data string) *providers.Error {
 		} `json:"error"`
 	}
 	_ = json.Unmarshal([]byte(data), &e)
-	pe := &providers.Error{Provider: name, Msg: "stream error: " + providers.Sanitize(data, 512)}
+	pe := &providers.Error{Provider: name, Msg: "stream error: " + providers.Sanitize(data, 512),
+		Stream: true, Body: strings.TrimSpace(data), Anthropic: true}
 	switch e.Error.Type {
 	case "overloaded_error":
 		pe.Kind, pe.Retryable, pe.StatusCode = providers.ErrOverloaded, true, 529
