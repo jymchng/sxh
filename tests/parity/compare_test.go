@@ -1,0 +1,77 @@
+package parity
+
+import (
+	"encoding/json"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/tests/parity/stub"
+)
+
+func rec(t *testing.T, beta, body string) stub.Record {
+	t.Helper()
+	return stub.Record{Method: "POST", Path: "/v1/messages", Rule: "main", Status: 200,
+		Headers: map[string]string{"anthropic-beta": beta, "user-agent": "x", "content-length": "9"}, Body: json.RawMessage(body)}
+}
+
+func TestCompareFindsRequestDifferences(t *testing.T) {
+	cc := &Result{Program: ClaudeCode, Run: "r.json", Workspace: "/w/cc/ws", Home: "/w/cc/home", Records: []stub.Record{
+		rec(t, "b,a", `{"model":"m","max_tokens":10,"system":[{"type":"text","text":"You are Claude Code in /w/cc/ws on 2026-12-09"}],"tools":[{"name":"Bash","description":"run"},{"name":"Read","description":"read"}],"messages":[{"role":"user","content":"hi"}]}`),
+	}}
+	sx := &Result{Program: Sxh, Run: "r.json", Workspace: "/w/sx/ws", Home: "/w/sx/home", Records: []stub.Record{
+		rec(t, "a,c", `{"model":"m","max_tokens":20,"system":[{"type":"text","text":"You are sxh in /w/sx/ws on 2026-12-10"}],"tools":[{"name":"Bash","description":"run!"}],"messages":[{"role":"user","content":"hi"}],"extra":true}`),
+		{Method: "GET", Path: "/v1/models", Status: 200, Headers: map[string]string{}},
+	}}
+	ds := Compare(ShapeOf(cc, ModeJSON), ShapeOf(sx, ModeJSON))
+	got := map[string]Diff{}
+	for _, d := range ds {
+		got[d.Field] = d
+	}
+	want := []string{"header.anthropic-beta", "body.max_tokens", "body.tools(names)", "body.tools[Bash].description", "body.extra", "count[GET /v1/models]"}
+	for _, f := range want {
+		if _, ok := got[f]; !ok {
+			t.Errorf("no difference %s; got %v", f, keysOf(got))
+		}
+	}
+	if d := got["header.anthropic-beta"]; !strings.Contains(d.Detail, "only Claude Code: b; only sxh: c") {
+		t.Errorf("beta detail: %q", d.Detail)
+	}
+	if _, ok := got["body.system[0].text"]; ok {
+		t.Errorf("product name, workspace and date are normalized: %+v", got["body.system[0].text"])
+	}
+	if _, ok := got["header.content-length"]; ok {
+		t.Error("content-length is not compared")
+	}
+
+	known := []*Known{{ID: "k1", Field: `^body\.max_tokens$`, Class: "a", Title: "max"}}
+	for _, k := range known {
+		k.field = mustRe(k.Field)
+	}
+	for _, d := range Classify(ds, known) {
+		if d.Field == "body.max_tokens" && (d.Class != "a" || d.Known != "k1") {
+			t.Errorf("classify: %+v", d)
+		}
+		if d.Field == "body.extra" && d.Class != "" {
+			t.Errorf("unmatched difference classified: %+v", d)
+		}
+	}
+}
+
+func TestStreamJSONComparedByMessageKind(t *testing.T) {
+	cc := &Result{Program: ClaudeCode, Stdout: `{"type":"system","subtype":"init","session_id":"a"}
+{"type":"assistant","message":{"content":[{"type":"text","text":"hi"}]}}
+{"type":"result","subtype":"success","is_error":false,"duration_ms":5}`}
+	sx := &Result{Program: Sxh, Stdout: `{"type":"system","subtype":"init","session_id":"b"}
+{"type":"result","subtype":"success","is_error":true,"duration_ms":7}`}
+	ds := Compare(ShapeOf(cc, ModeStreamJSON), ShapeOf(sx, ModeStreamJSON))
+	fields := map[string]bool{}
+	for _, d := range ds {
+		fields[d.Field] = true
+	}
+	if !fields["stdout.sequence"] || !fields["stdout[result/success#1].is_error"] || fields["stdout[result/success#1].duration_ms"] || fields["stdout[system/init#1].session_id"] {
+		t.Errorf("fields: %v", keysOf(fields))
+	}
+}
+
+func mustRe(s string) *regexp.Regexp { return regexp.MustCompile(s) }
