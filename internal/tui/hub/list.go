@@ -14,11 +14,12 @@ import (
 // selectable header, its session rows in a stable order, and the child
 // sessions of the rows expanded with Tab.
 
-// Prefs are the hub choices this client keeps between runs (the app
-// stores them in $XDG_STATE_HOME/sxh/tui/hub.json): pins and their order,
+// Prefs are the hub choices kept between runs: pins and their order,
 // manual order inside a section, collapsed sections, the grouping, and
-// when a failure was looked at. sxhd stores none of this yet (HUB-17:
-// per-principal pins, order and seen markers), so they are per client.
+// when a failure was looked at. The app stores them in sxhd's
+// per-principal document (client.prefs, key "hub"; HUB-18) with
+// $XDG_STATE_HOME/sxh/tui/hub.json as the local copy, and the grouping
+// in fleetViewGroupMode of the global file, as Claude Code does.
 type Prefs struct {
 	Pinned    []string             `json:"pinned,omitempty"`
 	Order     map[string][]string  `json:"order,omitempty"`
