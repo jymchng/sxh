@@ -1293,9 +1293,10 @@ The module is the application module `"extensions"`
   clients that pass it.
 - Skill activation by `paths` is not persisted across a daemon restart.
 - MCP: no sampling; no MCP-served skills and no protocol revision after
-  2025-11-25 (`server/discover`); no channel
-  permission relay; no confidential OAuth clients (a pre-registered client
-  secret); no WebSocket transport.
+  2025-11-25 (`server/discover`); `ReadMcpResourceDirTool` answers
+  "Directory listing is not enabled in this build." as Claude Code
+  2.1.339 does; no `WaitForMcpServers` tool; no channel permission relay;
+  no confidential OAuth clients (a pre-registered client secret).
 - Plugins: no dependency resolution between plugins, no `plugin eval`,
   and none of Claude Code's built-in plugins or its Anthropic directory
   (nothing is fetched from Anthropic).
@@ -1303,8 +1304,8 @@ The module is the application module `"extensions"`
   loaded by the TUI: `/theme` reads the `theme` components' `path` from
   `plugin.list`, same format as a custom theme file, and saves the
   namespaced name `<plugin>:<theme>` as the `theme` setting.)
-- Skill usage is counted per machine (`skillUsage` in the global state
-  file); `/skill-doctor` is not implemented.
+- `/skill-doctor` is not implemented (Claude Code refuses it when
+  non-essential traffic to Anthropic is off, which is sxh's case).
 
 ## ReportFindings
 

@@ -360,9 +360,11 @@ Defaults kept after the audit (each owner question answered "keep"):
 - **`/vim`**: hidden, and redirects to Editor mode in `/config` (Claude
   Code's gate-on stub). Claude Code's default build has no `/vim`.
 - **`/tui classic`** records "sxh only has the fullscreen renderer."
-- **`/plugin`**: Discover, Marketplaces and Stats are left out (no
-  marketplace backend). Enabling keeps sxh's trust prompt, and uninstall
-  always asks.
+- **`/plugin`**: the Discover, Installed, Marketplaces and Errors tabs are
+  Claude Code's. The Built-in tab and the Anthropic directory are left
+  out: sxh fetches marketplaces only from the sources you add and nothing
+  from Anthropic. Enabling a plugin outside a marketplace keeps sxh's
+  trust prompt, and uninstall always asks.
 - **`/feedback`** says to attach the report to a GitHub issue.
 - **Keybindings**: the `$schema` and `$docs` URLs stay Claude Code's.
 - **`/diff`** keeps sxh's Tab and `a` keys, without footer hints.
