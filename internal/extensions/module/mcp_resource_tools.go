@@ -199,6 +199,9 @@ func (t *readResourceTool) Execute(ctx context.Context, input json.RawMessage) (
 	if !st.Server.HasResources {
 		return tools.Result{Output: fmt.Sprintf("Server %q does not support resources", in.Server), IsError: true}, nil
 	}
+	if cc, ok := tools.CallFrom(ctx); ok {
+		t.m.noteServerUsed(ctx, cc.SessionID, t.workspace, in.Server)
+	}
 	contents, err := t.m.pool.ReadResource(ctx, t.workspace, in.Server, in.URI)
 	if err != nil {
 		if ctx.Err() != nil {

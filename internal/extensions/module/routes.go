@@ -20,6 +20,9 @@ var Features = []string{
 	// hook_progress: the hook.progress event. skill_shell: commands.render
 	// run_shell. skill_fork: context: fork skills and skills.run.
 	// skill_paths, skill_effort: the frontmatter fields.
+	// hook_heartbeat: hook.progress {heartbeat, elapsed_ms} every
+	// CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS while hooks run.
+	"hook_heartbeat",
 	"plugin_policy", "hook_progress", "skill_shell", "skill_fork", "skill_fork_foreground", "skill_paths", "skill_effort",
 	// bundled_skills (the skills that ship with sxh: scope "bundled",
 	// CommandInfo.aliases, CommandsRenderResult.notice) is advertised by
@@ -43,8 +46,21 @@ var Features = []string{
 	// ("name@marketplace") in plugin.list, plugin.enable, plugin.disable
 	// and plugin.uninstall.
 	"plugin_marketplaces",
+	// plugin_dependencies: plugin.json "dependencies" — plugin.install
+	// installs them (dependencies, unresolved), plugin.enable turns them
+	// on, plugin.disable refuses a plugin another enabled plugin needs,
+	// and plugin.list has dependencies, dependency_errors and the status
+	// "unsatisfied".
+	"plugin_dependencies",
 	// skills.list carries usage_count and last_used_at.
 	"skill_usage",
+	// plugin.list carries each plugin's usage_count, last_used_at and
+	// last_used_num_startups (Claude Code's pluginUsage) and the client's
+	// num_startups, for /plugin's "Not used recently" group.
+	"plugin_usage",
+	// mcp.list carries each server's log_path: its JSONL log of
+	// connection events and stderr lines (Claude Code's mcp-logs).
+	"mcp_log",
 	// URL-mode MCP elicitation (interaction payload mode "url") and the
 	// mcp.elicitation_complete event.
 	"mcp_elicitation_url",
@@ -344,7 +360,11 @@ func routes(s *server.Server) []server.RouteSpec {
 			Scope     string `json:"scope"`
 			Digest    string `json:"digest"`
 		}) (any, error) {
-			return m.PluginSetEnabled(ctx, p.SessionID, p.Name, p.Scope, p.Digest, true)
+			info, err := m.PluginSetEnabled(ctx, p.SessionID, p.Name, p.Scope, p.Digest, true)
+			if err == nil {
+				m.touchPluginUsage(info)
+			}
+			return info, err
 		})},
 		{Method: methods.PluginDisable, Transport: adm, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`

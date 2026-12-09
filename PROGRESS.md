@@ -4,6 +4,20 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 23:00 CET: v0.1.69, the gaps wave
+
+- **Merged `worktree-agent-gaps3`** (45bf4dba, with its forks -mcp, -plug, -tab and -err). It is the first merge under the new process: no branch ci; the full ci runs on main, and the tag comes after it passes.
+  - **Best-guess features** (differences-from-cc.md §10):
+    - `CLAUDE_CODE_MANAGED_SETTINGS_PATH` (process environment only);
+    - running policy helpers;
+    - plugin dependencies and `sxh plugin eval`;
+    - MCP 2026-07-28 (`server/discover`, MCP-served skills, `WaitForMcpServers`);
+    - the env variables sxh did not read, including `proxyAuthHelper`.
+  - **The /plugin Installed tab** as 2.1.339, with plugin, skill and MCP usage.
+  - **PR worktrees** fetch with the user's git credentials.
+  - **Claude Code's API error texts** for every provider (`providers.DescribeAPIError`, 37 cases): "Credit balance is too low" instead of raw JSON.
+- **Main ci on 0e17b98f passed** (run 48379094012).
+
 ## 2026-12-09 22:30 CET: new release process, wave 6 and the harness started
 
 - **v0.1.67 and v0.1.68 published.** v0.1.68 was the last release that ran ci inside the release workflow.

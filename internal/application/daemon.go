@@ -33,6 +33,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers/anthropic"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/providers/openai"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -657,6 +658,21 @@ func (s *Services) ToolsDefinitions() []tools.Definition {
 	cfg.HideSearchTools = !s.cfg.Tools.SearchToolsOn()
 	cfg.Runner = s.shellRunner()
 	return builtin.DefinitionsWith(cfg, s.toolProviderList()...)
+}
+
+// SessionToolsDefinitions lists the tools the session is offered: the
+// catalogue narrowed by the session's own restrictions (--tools,
+// --disallowedTools, its agent definition, permission deny rules), as
+// Claude Code's system/init lists them.
+func (s *Services) SessionToolsDefinitions(ctx context.Context, sessionID string) []tools.Definition {
+	defs := s.ToolsDefinitions()
+	if h := s.hooks(); h != nil {
+		info := agent.TurnInfo{SessionID: sessionID}
+		for _, f := range h.ToolFilters {
+			defs = f(ctx, info, defs)
+		}
+	}
+	return defs
 }
 
 // ToolDefinition returns one tool descriptor.

@@ -100,6 +100,10 @@ type Turn struct {
 	// error_code / error_retryable; HUB-07).
 	ErrorCode string `json:"error_code,omitempty"`
 	Retryable bool   `json:"retryable,omitempty"`
+	// ErrorMessage is Claude Code's user-facing text of the provider
+	// failure that ended a FAILED turn ("API Error: ...", "Credit
+	// balance is too low"; metadata key error_message).
+	ErrorMessage string `json:"error_message,omitempty"`
 }
 
 // FromTurn converts a domain turn.
@@ -107,7 +111,7 @@ func FromTurn(t *turn.Turn) *Turn {
 	if t == nil {
 		return nil
 	}
-	return &Turn{
+	out := &Turn{
 		ID: t.ID, SessionID: t.SessionID, Input: t.Input, Status: t.Status.String(),
 		Result: t.Result, Error: t.Error, ExecutionID: t.ExecutionID,
 		StartedAt: t.StartedAt, CompletedAt: t.CompletedAt,
@@ -115,6 +119,10 @@ func FromTurn(t *turn.Turn) *Turn {
 		Source:    t.Metadata["source"],
 		ErrorCode: t.Metadata["error_code"], Retryable: t.Metadata["error_retryable"] == "true",
 	}
+	if t.Status == turn.Failed {
+		out.ErrorMessage = t.Metadata["error_message"]
+	}
+	return out
 }
 
 // FromTurns converts a list of turns.

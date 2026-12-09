@@ -2,6 +2,7 @@ package extmodule
 
 import (
 	"encoding/json"
+	"sync"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/sxhhome"
@@ -19,11 +20,29 @@ type SkillUsage struct {
 	LastUsedAt int64 `json:"lastUsedAt"`
 }
 
-// noteSkillUsed counts one run of a skill.
+// skillUsageDebounce: Claude Code writes a skill's usage at most once a
+// minute per skill (2.1.337, skillUsageLastWriteAt, 60000 ms).
+const skillUsageDebounce = time.Minute
+
+var (
+	skillUsageMu    sync.Mutex
+	skillUsageWrite = map[string]time.Time{}
+)
+
+// noteSkillUsed counts one run of a skill or of a prompt command the
+// user typed (Claude Code counts both), at most once a minute per name.
 func (m *Module) noteSkillUsed(name string) {
 	if name == "" || !m.Home.Valid() {
 		return
 	}
+	skillUsageMu.Lock()
+	key := m.Home.Root + "\x00" + name
+	if last, ok := skillUsageWrite[key]; ok && time.Since(last) < skillUsageDebounce {
+		skillUsageMu.Unlock()
+		return
+	}
+	skillUsageWrite[key] = time.Now()
+	skillUsageMu.Unlock()
 	err := m.Home.UpdateGlobal(func(g *sxhhome.Global) error {
 		usage := map[string]SkillUsage{}
 		_ = json.Unmarshal(g.Raw(skillUsageKey), &usage)

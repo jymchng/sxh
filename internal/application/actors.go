@@ -11,6 +11,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 )
@@ -41,6 +42,8 @@ type msgFinishTurn struct {
 	// Code is recorded as ErrCodeInternal.
 	Code      string
 	Retryable bool
+	// APIError is Claude Code's message for a provider failure.
+	APIError *providers.APIErrorMessage
 }
 
 func (msgFinishTurn) Type() string { return "session/finish-turn" }
@@ -493,6 +496,7 @@ func (a *sessionActor) finish(ctx context.Context, m msgFinishTurn) error {
 	}
 	if tr.Status == turn.Failed {
 		setTurnErrorCode(tr, m.Code, m.Retryable)
+		setTurnAPIError(tr, m.APIError)
 	}
 	sess, err := a.loadSession(ctx)
 	if err != nil {
@@ -748,6 +752,9 @@ func turnFinishedEvent(tr *turn.Turn) Event {
 	}
 	if code, retryable, ok := TurnErrorCode(tr); ok {
 		payload["error_code"], payload["retryable"] = code, retryable
+	}
+	if msg := TurnErrorMessage(tr); msg != "" {
+		payload["error_message"] = msg
 	}
 	if by := tr.Metadata[MetaInterruptedBy]; by != "" {
 		payload[MetaInterruptedBy] = by

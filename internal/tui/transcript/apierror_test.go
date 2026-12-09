@@ -1,0 +1,99 @@
+package transcript
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// failAPI ends the fixture's turn with a provider failure as the daemon
+// reports it: the raw error and Claude Code's text of it.
+func failAPI(f *fx, raw, message string) {
+	f.durable("turn.failed", map[string]any{"turn_id": "T1", "status": state.TurnFailed, "error": raw, "error_message": message})
+}
+
+// The turn error row of a provider failure shows Claude Code's text of
+// it (turn.failed error_message), drawn as Claude Code draws it, and
+// never the raw error.
+func TestAPIErrorRows(t *testing.T) {
+	long := "API Error: 400 " + strings.Repeat("x", 1200)
+	cases := []struct {
+		name, message string
+		want          []string
+	}{
+		{"credit balance", providers.TextCreditBalance,
+			[]string{"  ⎿  Credit balance too low · Add funds: https://platform.claude.com/settings/billing"}},
+		{"prompt too long", providers.TextPromptTooLong,
+			[]string{"  ⎿  Context limit reached · /compact or /clear to continue"}},
+		{"request timed out", providers.TextRequestTimedOut,
+			[]string{"  ⎿  Request timed out"}},
+		{"invalid API key", providers.TextInvalidAPIKey,
+			[]string{"  ⎿  Invalid API key · Fix external API key"}},
+		{"rate limit", "API Error: Request rejected (429) · This request would exceed the rate limit for your organization of 50 requests per minute.",
+			[]string{"∷ API Error: Request rejected (429) · This request would exceed the rate limit for your organization of 50", "  requests per minute."}},
+		{"repeated 529", "API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check https://status.claude.com.",
+			[]string{"∷ API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in"}},
+		{"content filtered", "API Error: 400 Output blocked by content filtering policy",
+			[]string{"∷ API Error: 400 Output blocked by content filtering policy"}},
+		{"long text is cut", long,
+			[]string{"∷ API Error: 400", "  xxxx", "x…", "  (ctrl+o to expand)"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m, f := finishedTurn(t)
+			f.tick(4 * time.Second)
+			failAPI(f, `agent: provider anthropic: provider anthropic: bad_request: {"type":"error","error":{"type":"invalid_request_error","message":"raw body"}} (request id: req_011CXYZ)`, tc.message)
+			scr := screenText(m, f.s, 120, 30, opts())
+			for _, w := range append(tc.want, "✻ Failed") {
+				if !strings.Contains(scr, w) {
+					t.Errorf("missing %q:\n%s", w, scr)
+				}
+			}
+			for _, n := range []string{"raw body", "req_011CXYZ", "rejected the request", "send the prompt again", "Error: agent"} {
+				if strings.Contains(scr, n) {
+					t.Errorf("unexpected %q:\n%s", n, scr)
+				}
+			}
+		})
+	}
+	// The detailed transcript (ctrl+o) shows a long text whole.
+	m, f := finishedTurn(t)
+	failAPI(f, "raw", long)
+	o := opts()
+	o.Detailed = true
+	if scr := screenText(m, f.s, 120, 40, o); strings.Contains(scr, "(ctrl+o to expand)") || strings.Count(scr, "x") < 1200 {
+		t.Errorf("detailed long text:\n%s", scr)
+	}
+	// The glyph is in the error colour, the text in red italics.
+	m, f = finishedTurn(t)
+	failAPI(f, "raw", "API Error: 500 Internal server error.")
+	o = opts()
+	var row string
+	for _, l := range m.View(f.s, 100, 20, o) {
+		if strings.Contains(l, "Internal server error") {
+			row = l
+		}
+	}
+	if !strings.Contains(row, "\x1b[3") || !strings.Contains(row, "∷") {
+		t.Errorf("row not styled as Claude Code's: %q", row)
+	}
+	// A failure from an older daemon (no error_message) keeps its row.
+	m, f = finishedTurn(t)
+	f.finish("T1", state.TurnFailed, "agent: provider openai: provider openai: bad_request: 400 unknown parameter")
+	if scr := screenText(m, f.s, 110, 16, opts()); !strings.Contains(scr, "Provider openai rejected the request: 400 unknown parameter") {
+		t.Errorf("legacy failure:\n%s", scr)
+	}
+}
+
+// The daemon's text reaches the TUI from turn.failed and from a fetched
+// turn (turn.get, snapshots).
+func TestAPIErrorMessageReduced(t *testing.T) {
+	_, f := finishedTurn(t)
+	failAPI(f, "raw", providers.TextCreditBalance)
+	if tr := f.s.Turn("T1"); tr == nil || tr.ErrorMessage != providers.TextCreditBalance || tr.Error != "raw" {
+		t.Fatalf("turn = %+v", tr)
+	}
+}

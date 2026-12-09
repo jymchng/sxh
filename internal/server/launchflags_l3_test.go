@@ -66,6 +66,24 @@ func TestLaunchFlagSessionConfig(t *testing.T) {
 	if !strings.Contains(joined, " Read ") || strings.Contains(joined, "shell") || strings.Contains(joined, "Write") || strings.Contains(joined, "Edit") {
 		t.Fatalf("offered built-in tools %v, want the Read tools only", names)
 	}
+	// tools.list with the session lists what the session is offered
+	// (print mode's system/init); without it, the whole catalogue.
+	var tl struct {
+		Tools []struct{ Name string } `json:"tools"`
+	}
+	if err := c.Do(ctx, "tools.list", map[string]any{"session_id": sid}, &tl); err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]bool{}
+	for _, x := range tl.Tools {
+		listed[x.Name] = true
+	}
+	if !listed["Read"] || listed["Bash"] || listed["Write"] {
+		t.Fatalf("tools.list for the session: %v", tl.Tools)
+	}
+	if err := c.Do(ctx, "tools.list", map[string]any{}, &tl); err != nil || len(tl.Tools) <= len(listed) {
+		t.Fatalf("tools.list without a session: %d tools, %v", len(tl.Tools), err)
+	}
 	// none: no built-in tool; bad values are refused.
 	set(map[string]any{"tools": "none", "disallowed_tools": "", "system_prompt_replace": "false"})
 	tr, _ = c.TurnSubmitWith(ctx, sid, "hello", client.SubmitOptions{})

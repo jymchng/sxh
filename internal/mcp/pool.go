@@ -46,6 +46,11 @@ type State struct {
 	Tools     []Tool
 	Prompts   []Prompt
 	Resources []Resource
+	// Skills are the skills the server serves (revision 2026-07-28 and
+	// the skills extension); SkillsDeclined counts the entries not
+	// loaded, by reason (SkillDeclines).
+	Skills         []SkillEntry
+	SkillsDeclined map[string]int
 	// Restarts counts connection attempts after the first success or
 	// failure; NextRetry is when the pool reconnects on its own (zero
 	// when no retry is scheduled).
@@ -56,6 +61,9 @@ type State struct {
 	// Authenticated is true when an OAuth grant is stored for the
 	// server.
 	Authenticated bool
+	// LogPath is the server's JSONL log (PoolOptions.LogDir; "" before
+	// the first connection or without a log).
+	LogPath string
 }
 
 // PoolOptions configures a Pool. Zero values select the defaults.
@@ -89,6 +97,12 @@ type PoolOptions struct {
 	// servers' roots/list requests (and makes every connection declare
 	// the roots capability). nil declares the workspace folder.
 	Roots func(workspace string) []string
+	// LogDir, when set, is the root of the servers' JSONL logs:
+	// <LogDir>/<workspace slug>/mcp-logs-<server>/<start>.jsonl, as
+	// Claude Code keeps them under ~/.cache/claude-cli-nodejs. A log
+	// holds the connection events and the stderr lines of a stdio
+	// server; it starts at the server's first connection.
+	LogDir string
 }
 
 // httpClient is the client of a workspace's remote servers (nil = the
@@ -157,6 +171,7 @@ type entry struct {
 	timer    *time.Timer
 	gen      int // bumped on every (re)connect/stop; stale watchers exit
 	removed  bool
+	log      *serverLog
 }
 
 // Pool keeps one MCP connection per (workspace, server name). Servers
@@ -183,6 +198,7 @@ func (e *entry) snapshot() State {
 	s.Tools = append([]Tool(nil), s.Tools...)
 	s.Prompts = append([]Prompt(nil), s.Prompts...)
 	s.Resources = append([]Resource(nil), s.Resources...)
+	s.Skills = append([]SkillEntry(nil), s.Skills...)
 	if s.Challenge != nil {
 		c := *s.Challenge
 		s.Challenge = &c
@@ -268,9 +284,17 @@ func (p *Pool) stop(e *entry, remove bool) {
 	e.state.Status = StatusIdle
 	e.state.Error = ""
 	e.state.NextRetry = time.Time{}
+	log := e.log
+	if remove {
+		e.log = nil
+	}
 	e.mu.Unlock()
 	if c != nil {
+		log.debug("Closing connection")
 		_ = c.Close()
+	}
+	if remove {
+		log.close()
 	}
 }
 
@@ -394,9 +418,17 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 	e.state.Status = StatusConnecting
 	e.state.Error = ""
 	e.state.NextRetry = time.Time{}
+	if e.log == nil && p.opts.LogDir != "" {
+		dir := WorkspaceDir(workspace)
+		e.log = &serverLog{path: serverLogPath(p.opts.LogDir, dir, name, time.Now()), cwd: dir}
+		e.state.LogPath = e.log.path
+	}
+	log := e.log
 	e.mu.Unlock()
 	p.changed(e)
 
+	began := time.Now()
+	log.debug(fmt.Sprintf("Starting connection with timeout of %dms", p.opts.StartupTimeout.Milliseconds()))
 	startCtx, cancel := context.WithTimeout(ctx, p.opts.StartupTimeout)
 	defer cancel()
 	var auth *authState
@@ -412,6 +444,9 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 			p.opts.OnNotification(workspace, name, method, params)
 		}
 	}}
+	if log != nil {
+		handlers.Stderr = func(line string) { log.debug("Server stderr: " + line) }
+	}
 	if p.opts.OnRequest != nil {
 		handlers.Request = func(ctx context.Context, method string, params json.RawMessage) (any, error) {
 			return p.opts.OnRequest(ctx, workspace, name, method, params)
@@ -432,10 +467,15 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 	var tools []Tool
 	var prompts []Prompt
 	var resources []Resource
+	var skills SkillListing
 	if err == nil {
 		tools, prompts, resources, err = listEverything(startCtx, client)
 		if err != nil {
 			_ = client.Close()
+		} else if info := client.Info(); info.Modern && info.HasSkills {
+			// A failed skills/list skips the server's skills only
+			// (Claude Code: "skipping skill discovery").
+			skills, _ = client.ListSkills(startCtx)
 		}
 	}
 
@@ -449,10 +489,30 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 		return nil, e.snapshot(), fmt.Errorf("mcp: server %s changed while connecting", name)
 	}
 	if err != nil {
+		ms := time.Since(began).Milliseconds()
+		log.debug(fmt.Sprintf("Connection failed after %dms: %v", ms, err))
+		log.error(fmt.Sprintf("Connection failed: %v", err))
 		p.failLocked(e, gen, err)
 		e.mu.Unlock()
 		p.changed(e)
 		return nil, e.snapshot(), fmt.Errorf("mcp: server %s: %w", name, err)
+	}
+	log.debug(fmt.Sprintf("Successfully connected (transport: %s) in %dms", cfg.Transport(), time.Since(began).Milliseconds()))
+	if info := client.Info(); log != nil {
+		caps, _ := json.Marshal(struct {
+			HasTools      bool `json:"hasTools"`
+			HasPrompts    bool `json:"hasPrompts"`
+			HasResources  bool `json:"hasResources"`
+			ServerVersion struct {
+				Name    string `json:"name"`
+				Version string `json:"version"`
+			} `json:"serverVersion"`
+			Negotiated string `json:"negotiatedProtocolVersion"`
+		}{HasTools: info.HasTools, HasPrompts: info.HasPrompts, HasResources: info.HasResources, ServerVersion: struct {
+			Name    string `json:"name"`
+			Version string `json:"version"`
+		}{info.Name, info.Version}, Negotiated: info.ProtocolVersion})
+		log.debug("Connection established with capabilities: " + string(caps))
 	}
 	e.client = client
 	e.failures = 0
@@ -461,6 +521,7 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 	e.state.Challenge = nil
 	e.state.Server = client.Info()
 	e.state.Tools, e.state.Prompts, e.state.Resources = tools, prompts, resources
+	e.state.Skills, e.state.SkillsDeclined = skills.Skills, skills.Declined
 	e.mu.Unlock()
 	p.changed(e)
 
@@ -482,7 +543,7 @@ func (p *Pool) failLocked(e *entry, gen int, err error) {
 		e.state.Status = StatusNeedsAuth
 		e.state.Error = challenge.Error()
 		e.state.Challenge = challenge
-		e.state.Tools, e.state.Prompts, e.state.Resources = nil, nil, nil
+		e.state.Tools, e.state.Prompts, e.state.Resources, e.state.Skills = nil, nil, nil, nil
 		e.state.NextRetry = time.Time{}
 		if e.timer != nil {
 			e.timer.Stop()
@@ -494,7 +555,7 @@ func (p *Pool) failLocked(e *entry, gen int, err error) {
 	e.failures++
 	e.state.Status = StatusFailed
 	e.state.Error = err.Error()
-	e.state.Tools, e.state.Prompts, e.state.Resources = nil, nil, nil
+	e.state.Tools, e.state.Prompts, e.state.Resources, e.state.Skills = nil, nil, nil, nil
 	delay := p.backoff(e.failures)
 	e.state.NextRetry = time.Now().Add(delay)
 	if e.timer != nil {
@@ -539,6 +600,7 @@ func (p *Pool) watch(e *entry, gen int, c *Client) {
 	if err == nil {
 		err = ErrClosed
 	}
+	e.log.error(fmt.Sprintf("Connection closed: %v", err))
 	p.failLocked(e, gen, err)
 	e.mu.Unlock()
 	p.changed(e)
@@ -761,6 +823,19 @@ func (p *Pool) GetPrompt(ctx context.Context, workspace, server, prompt string, 
 	defer cancel()
 	r, err := c.GetPrompt(ctx, prompt, arguments)
 	return r, p.checkAuth(workspace, server, c, err)
+}
+
+// ReadSkill reads and checks the SKILL.md of one of a server's skills
+// (ReadSkillMD). The entry must be one the server listed.
+func (p *Pool) ReadSkill(ctx context.Context, workspace, server string, e SkillEntry) (string, error) {
+	c, err := p.Client(ctx, workspace, server)
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(ctx, p.opts.CallTimeout)
+	defer cancel()
+	text, err := c.ReadSkillMD(ctx, e)
+	return text, p.checkAuth(workspace, server, c, err)
 }
 
 // ReadResource reads a resource of a server.
