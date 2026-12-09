@@ -2,6 +2,7 @@ package extmodule_test
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -81,6 +82,14 @@ func TestPluginMarketplaceInstallAndSkillUsage(t *testing.T) {
 	if !ok || sk.UsageCount != 0 || sk.LastUsedAt != 0 {
 		t.Fatalf("skills.list alpha:hello = %+v (%v)", sk, ok)
 	}
+	// The user types /alpha:hello: counted (Claude Code's
+	// processPromptSlashCommand); the model's run within the minute
+	// is not counted again (one write a minute per skill).
+	var r struct{ Prompt string }
+	if err := e.c.Do(context.Background(), "commands.render", map[string]any{"session_id": sid, "name": "alpha:hello", "invocation": true}, &r); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the typed skill is counted", func() bool { return skillMap(t, e, sid)["alpha:hello"].UsageCount == 1 })
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Name: "use", Match: ".*", Then: "repeat_last", Steps: []fake.ScriptStep{
 		{ToolCalls: []fake.ToolCall{skillCall("s1", "alpha:hello", "")}},
 		{Text: []string{"done"}},
@@ -91,5 +100,31 @@ func TestPluginMarketplaceInstallAndSkillUsage(t *testing.T) {
 	waitFor(t, "the skill run is counted", func() bool { return skillMap(t, e, sid)["alpha:hello"].UsageCount == 1 })
 	if sk := skillMap(t, e, sid)["alpha:hello"]; sk.LastUsedAt == 0 {
 		t.Fatalf("usage = %+v", sk)
+	}
+	// pluginUsage (Claude Code's key): seeded when listed enabled, counted
+	// when the plugin's skill runs: the typed run and the model's.
+	usage := func() (int, int64) {
+		var res struct {
+			Plugins []struct {
+				ID         string
+				UsageCount int   `json:"usage_count"`
+				LastUsedAt int64 `json:"last_used_at"`
+			}
+		}
+		if err := e.c.Do(ctx, "plugin.list", map[string]any{"session_id": sid}, &res); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range res.Plugins {
+			if p.ID == "alpha@local-mkt" {
+				return p.UsageCount, p.LastUsedAt
+			}
+		}
+		return -1, 0
+	}
+	waitFor(t, "the plugin's use is counted", func() bool { n, at := usage(); return n == 2 && at > 0 })
+	g, err := sxhhome.Default().ReadGlobal()
+	var stored map[string]struct{ UsageCount int }
+	if err != nil || json.Unmarshal(g.Raw("pluginUsage"), &stored) != nil || stored["alpha@local-mkt"].UsageCount != 2 {
+		t.Fatalf("pluginUsage = %s, %v", g.Raw("pluginUsage"), err)
 	}
 }

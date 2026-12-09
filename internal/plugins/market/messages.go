@@ -1,6 +1,9 @@
 package market
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Claude Code's result lines (2.1.339). brand is the command name in
 // hints ("claude" in Claude Code).
@@ -15,10 +18,24 @@ func (r Removed) Message() string { return "Successfully removed marketplace: " 
 
 // Message is the line for an install.
 func (r InstallResult) Message() string {
-	if r.Already {
-		return fmt.Sprintf("Plugin %q is already installed (scope: %s) — it loads in place from %s, so edits there take effect at the next session start or /reload-plugins", r.ID, r.Scope, r.ReadFrom)
+	var s string
+	switch {
+	case r.Already && r.MarkedManual:
+		s = fmt.Sprintf("Plugin %q is already installed (scope: %s). It is now marked as manually installed.", r.ID, r.Scope)
+	case r.Already:
+		s = fmt.Sprintf("Plugin %q is already installed (scope: %s) — it loads in place from %s, so edits there take effect at the next session start or /reload-plugins", r.ID, r.Scope, r.ReadFrom)
+	default:
+		s = fmt.Sprintf("Successfully installed plugin: %s (scope: %s)", r.ID, r.Scope)
 	}
-	return fmt.Sprintf("Successfully installed plugin: %s (scope: %s)", r.ID, r.Scope)
+	// The success message lists the dependencies (docs plugins/install);
+	// the wording is sxh's guess.
+	if len(r.Dependencies) > 0 {
+		s += fmt.Sprintf("\nAlso installed and enabled its dependencies: %s", strings.Join(r.Dependencies, ", "))
+	}
+	if len(r.Unresolved) > 0 {
+		s += fmt.Sprintf("\nDependencies still unresolved: %s\nDependencies are not installed while non-essential traffic is turned off.", strings.Join(r.Unresolved, ", "))
+	}
+	return s
 }
 
 // Message is the line for a plugin update.

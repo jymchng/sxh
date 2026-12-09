@@ -4,6 +4,37 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 23:00 CET: v0.1.69, the gaps wave
+
+- **Merged `worktree-agent-gaps3`** (45bf4dba, with its forks -mcp, -plug, -tab and -err). It is the first merge under the new process: no branch ci; the full ci runs on main, and the tag comes after it passes.
+  - **Best-guess features** (differences-from-cc.md §10):
+    - `CLAUDE_CODE_MANAGED_SETTINGS_PATH` (process environment only);
+    - running policy helpers;
+    - plugin dependencies and `sxh plugin eval`;
+    - MCP 2026-07-28 (`server/discover`, MCP-served skills, `WaitForMcpServers`);
+    - the env variables sxh did not read, including `proxyAuthHelper`.
+  - **The /plugin Installed tab** as 2.1.339, with plugin, skill and MCP usage.
+  - **PR worktrees** fetch with the user's git credentials.
+  - **Claude Code's API error texts** for every provider (`providers.DescribeAPIError`, 37 cases): "Credit balance is too low" instead of raw JSON.
+- **Main ci on 0e17b98f passed** (run 48379094012).
+
+## 2026-12-09 22:30 CET: new release process, wave 6 and the harness started
+
+- **v0.1.67 and v0.1.68 published.** v0.1.68 was the last release that ran ci inside the release workflow.
+- **Release process (owner decisions):**
+  - ci runs once, on main after a merge;
+  - agents never run ci on their branch;
+  - a version is tagged only on a commit whose main ci passed;
+  - the release gate (`scripts/release-gate.sh`) checks that instead of running ci again;
+  - a failed release's tag is deleted and the same version retagged after the fix.
+- **Main ci on the v0.1.67 commit** failed once on `TestTranscriptFactRows`. The cause is not found: it passed in the release ci and in 20 local runs. The test now reports the second turn's status, the fact tail and the last rows when it fails.
+- **Agents running:**
+  - 3E: terminal interface, main merge, the spinner description, the newest animations;
+  - the gaps agent with the /plugin tab and API error text helpers;
+  - docs: README, docs refresh, settings example;
+  - new: 6A (agents, sessions, hub), 6B (headless, config, memory, permissions) and the Wave 5 harness.
+- **Parity:** 896 done, 27 n.a., 43 open requirement rows.
+
 ## 2026-12-09 CET: v0.1.68, commands as Claude Code's (wave 3H)
 
 - **Merged `worktree-agent-cmds3h`** (6dda60a0). Its branch ci, run 48367607060, passed every job.

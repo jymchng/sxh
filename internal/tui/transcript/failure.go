@@ -161,3 +161,76 @@ func failureRows(msg string, c RenderCtx) []sline {
 	}
 	return resultBlock(rows, c)
 }
+
+// Claude Code's API error messages (the daemon's turn error_message,
+// providers.DescribeAPIError) and the rows its TUI draws for them
+// (2.1.337 bundle: xh, Ph, Ch, Tm; the same strings in 2.1.339).
+const (
+	apiTextPromptTooLong  = "Prompt is too long"
+	apiTextCreditBalance  = "Credit balance is too low"
+	apiTextRequestTimeout = "Request timed out"
+	apiTextInvalidKey     = "Invalid API key · Fix external API key"
+	// apiCreditRow is Claude Code's row for the credit refusal.
+	apiCreditRow = "Credit balance too low · Add funds: https://platform.claude.com/settings/billing"
+	// apiErrorMaxChars cuts the text outside the detailed transcript
+	// (Claude Code's RLt).
+	apiErrorMaxChars = 1000
+)
+
+// apiErrorRows renders Claude Code's API error message of a failed
+// turn as Claude Code draws it:
+//
+//	⎿  Context limit reached · /compact or /clear to continue
+//	⎿  Credit balance too low · Add funds: https://platform.claude.com/settings/billing
+//	⎿  Request timed out
+//	∷ API Error: Request rejected (429) · …   (glyph red, text red italics)
+//
+// Texts longer than 1000 characters are cut, with "(ctrl+o to expand)",
+// outside the detailed transcript.
+func apiErrorRows(text string, c RenderCtx) []sline {
+	th, g := c.O.Theme, c.O.Glyphs
+	errSp := th.Spec(theme.Error)
+	inResult := func(txt string) []sline {
+		var rows []sline
+		for _, l := range strings.Split(strings.TrimRight(term.Sanitize(txt, term.ToolOutput), "\n"), "\n") {
+			rows = append(rows, wrapSpans([]span{{text: l, sp: errSp}}, max(c.W-ResultIndent, 1), max(c.W-ResultIndent, 1))...)
+		}
+		return resultBlock(rows, c)
+	}
+	switch {
+	case text == apiTextPromptTooLong:
+		// Claude Code's Ch: the whole row in the error colour.
+		return inResult("Context limit reached " + g.Sep + " /compact or /clear to continue")
+	case strings.HasPrefix(text, apiTextPromptTooLong+" · "):
+		return inResult(text + " · /clear to start fresh")
+	case text == apiTextCreditBalance:
+		return inResult(apiCreditRow)
+	case text == apiTextRequestTimeout, text == apiTextInvalidKey, strings.HasPrefix(text, "Not logged in · "):
+		return inResult(text)
+	}
+	txt := strings.TrimSpace(term.Sanitize(text, term.ToolOutput))
+	cut := false
+	if r := []rune(txt); !c.O.Detailed && len(r) > apiErrorMaxChars {
+		txt, cut = string(r[:apiErrorMaxChars])+"…", true
+	}
+	it := errSp.Merge(theme.Spec{Italic: true})
+	glyph := g.Notice
+	hang := max(term.Width(glyph)+1, 2)
+	// Claude Code's column is the terminal's width less 10.
+	w := max(c.W-10, 1)
+	var rows []sline
+	for _, l := range strings.Split(txt, "\n") {
+		rows = append(rows, wrapSpans([]span{{text: l, sp: it}}, w, w)...)
+	}
+	if cut {
+		rows = append(rows, sline{tokSpan(th, theme.Subtle, "(ctrl+o to expand)")})
+	}
+	for i, r := range rows {
+		if i == 0 {
+			rows[i] = r.prefixed(span{text: glyph, sp: errSp}, plainSpan(strings.Repeat(" ", hang-term.Width(glyph))))
+		} else {
+			rows[i] = r.prefixed(plainSpan(strings.Repeat(" ", hang)))
+		}
+	}
+	return rows
+}

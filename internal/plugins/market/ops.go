@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/plugins"
 )
 
 // Added is the result of adding a marketplace.
@@ -340,9 +342,18 @@ type fetched struct {
 
 // fetchPlugin brings the files of a catalog entry to a folder.
 func (m *Market) fetchPlugin(ctx context.Context, e Entry, man *Manifest, k Known) (fetched, error) {
+	return m.fetchPluginAt(ctx, e, man, k, "")
+}
+
+// fetchPluginAt is fetchPlugin at a git ref other than the entry's (a
+// dependency's "<name>--v<version>" tag); "" keeps the entry's.
+func (m *Market) fetchPluginAt(ctx context.Context, e Entry, man *Manifest, k Known, ref string) (fetched, error) {
 	src, err := e.PluginSource(man)
 	if err != nil {
 		return fetched{}, err
+	}
+	if ref != "" {
+		src.Ref, src.SHA = ref, ""
 	}
 	f := fetched{cleanup: func() {}}
 	tmp := filepath.Join(m.cacheDir(), fmt.Sprintf(".tmp-%d-%d", os.Getpid(), m.now().UnixNano()))
@@ -511,6 +522,13 @@ type InstallResult struct {
 	Already  bool
 	ReadFrom string
 	Version  string
+	// Dependencies are the dependencies installed or turned on with the
+	// plugin; Unresolved those left out (non-essential traffic off).
+	Dependencies []string
+	Unresolved   []string
+	// MarkedManual: the plugin had come as a dependency and is now
+	// recorded as installed by the user.
+	MarkedManual bool
 }
 
 // Install installs a plugin ("name" or "name@marketplace") in a scope
@@ -538,21 +556,28 @@ func (m *Market) Install(ctx context.Context, spec, scope string) (InstallResult
 	if err != nil {
 		return res, err
 	}
-	for _, in := range installed[id] {
-		if in.Scope == scope && (scope == ScopeUser || m.applies(in)) {
-			if _, err := os.Stat(in.InstallPath); err == nil {
-				res.Already, res.Version = true, in.Version
-				res.ReadFrom = m.readFrom(id, in)
-				if m.Settings != nil {
-					if v, set := m.enabledIn(scope, id); !set || !v {
-						if err := m.Settings.SetEntry(scope, KeyEnabledPlugins, id, true); err != nil {
-							return res, err
-						}
-					}
+	if in, ok := m.installedAt(installed, id, scope); ok {
+		res.Already, res.Version = true, in.Version
+		res.ReadFrom = m.readFrom(id, in)
+		// Installing again brings the dependencies that are missing, and
+		// a plugin that came as a dependency is the user's from now on.
+		plan, unresolved, err := m.resolveDeps(ctx, id, res.ReadFrom, scope, installed)
+		if err != nil {
+			return res, err
+		}
+		res.MarkedManual = m.markManual(installed, id, scope)
+		if res.Dependencies, err = m.commitDeps(plan, scope, installed); err != nil {
+			return res, err
+		}
+		res.Unresolved = unresolved
+		if m.Settings != nil {
+			if v, set := m.enabledIn(scope, id); !set || !v {
+				if err := m.Settings.SetEntry(scope, KeyEnabledPlugins, id, true); err != nil {
+					return res, err
 				}
-				return res, nil
 			}
 		}
+		return res, nil
 	}
 	f, err := m.fetchPlugin(ctx, e, man, k)
 	defer func() {
@@ -572,6 +597,17 @@ func (m *Market) Install(ctx context.Context, spec, scope string) (InstallResult
 	if scope != ScopeUser {
 		rec.ProjectPath = m.Project
 	}
+	// The dependencies come at the same scope; when one cannot, nothing
+	// is installed.
+	plan, unresolved, err := m.resolveDeps(ctx, id, m.readFrom(id, rec), scope, installed)
+	if err != nil {
+		m.orphanUnused(installed, path)
+		return res, err
+	}
+	if res.Dependencies, err = m.commitDeps(plan, scope, installed); err != nil {
+		return res, err
+	}
+	res.Unresolved = unresolved
 	var kept []Install
 	for _, in := range installed[id] {
 		if in.Scope == scope && (scope == ScopeUser || m.applies(in)) {
@@ -706,6 +742,100 @@ func (m *Market) Uninstall(spec, scope string, keepData bool) (id string, err er
 // the scope of its install. It returns the plugin's id and the scope
 // written.
 func (m *Market) SetEnabled(spec, scope string, on bool) (id, used string, err error) {
+	t, err := m.Toggle(spec, scope, on)
+	return t.ID, t.Scope, err
+}
+
+// Toggled is the result of Toggle.
+type Toggled struct {
+	ID, Scope string
+	// Also lists the dependencies turned on with the plugin.
+	Also []string
+}
+
+// Toggle is SetEnabled with plugin dependencies: turning a plugin on
+// turns on its installed dependencies (and fails when one is not
+// installed); turning off a plugin that another enabled plugin needs is
+// refused.
+func (m *Market) Toggle(spec, scope string, on bool) (Toggled, error) {
+	id, used, err := m.setEnabled(spec, scope, on, true)
+	t := Toggled{ID: id, Scope: used}
+	if err != nil || !on {
+		return t, err
+	}
+	t.Also, err = m.enableDeps(id, used, map[string]bool{id: true})
+	return t, err
+}
+
+// enableDeps turns on, at scope, the installed dependencies of id that
+// are off, transitively.
+func (m *Market) enableDeps(id, scope string, seen map[string]bool) ([]string, error) {
+	var also []string
+	for _, d := range m.depsOfInstalled(id) {
+		_, mk := SplitID(id)
+		did := d.ID(mk)
+		if seen[did] {
+			continue
+		}
+		seen[did] = true
+		if !m.Enabled(did) {
+			if err := m.Settings.SetEntry(scope, KeyEnabledPlugins, did, true); err != nil {
+				return also, err
+			}
+			also = append(also, did)
+		}
+		more, err := m.enableDeps(did, scope, seen)
+		also = append(also, more...)
+		if err != nil {
+			return also, err
+		}
+	}
+	return also, nil
+}
+
+// depsOfInstalled reads the dependencies of an installed plugin.
+func (m *Market) depsOfInstalled(id string) []plugins.Dependency {
+	installed, err := m.Installed()
+	if err != nil {
+		return nil
+	}
+	for _, in := range installed[id] {
+		if m.applies(in) {
+			return DepsOf(m.readFrom(id, in))
+		}
+	}
+	return nil
+}
+
+// missingDeps returns the dependencies of id (transitively) that are
+// not installed in the project.
+func (m *Market) missingDeps(id string, seen map[string]bool) []string {
+	installed, err := m.Installed()
+	if err != nil {
+		return nil
+	}
+	var out []string
+	_, mk := SplitID(id)
+	for _, d := range m.depsOfInstalled(id) {
+		did := d.ID(mk)
+		if seen[did] {
+			continue
+		}
+		seen[did] = true
+		ok := false
+		for _, in := range installed[did] {
+			ok = ok || m.applies(in)
+		}
+		if !ok {
+			out = append(out, did)
+			continue
+		}
+		out = append(out, m.missingDeps(did, seen)...)
+	}
+	return out
+}
+
+func (m *Market) setEnabled(spec, scope string, on, checkDeps bool) (id, used string, err error) {
 	if scope != "" && !ValidScope(scope) {
 		return "", "", fmt.Errorf("Unknown scope %q. Use one of: user, project, local", scope)
 	}
@@ -763,6 +893,21 @@ func (m *Market) SetEnabled(spec, scope string, on bool) (id, used string, err e
 	if v, set := m.enabledIn(ScopeManaged, id); set && v != on {
 		return id, scope, fmt.Errorf("Plugin %q is set by your organization's managed settings and cannot be changed", name)
 	}
+	if checkDeps && on {
+		if missing := m.missingDeps(id, map[string]bool{id: true}); len(missing) > 0 {
+			return id, scope, fmt.Errorf("Dependency %q is not installed. Install it first: sxh plugin install %s", missing[0], missing[0])
+		}
+	}
+	if checkDeps && !on {
+		if deps := m.dependents(id); len(deps) > 0 {
+			var chain []string
+			for _, d := range deps {
+				chain = append(chain, "sxh plugin disable "+d)
+			}
+			chain = append(chain, "sxh plugin disable "+id)
+			return id, scope, fmt.Errorf("Plugin %q is still required by %s. To disable them together, run: %s", id, strings.Join(deps, ", "), strings.Join(chain, " && "))
+		}
+	}
 	return id, scope, m.Settings.SetEntry(scope, KeyEnabledPlugins, id, on)
 }
 
@@ -779,7 +924,7 @@ func (m *Market) DisableAll(scope string) (int, error) {
 			continue
 		}
 		seen[p.ID] = true
-		if _, _, err := m.SetEnabled(p.ID, scope, false); err != nil {
+		if _, _, err := m.setEnabled(p.ID, scope, false, false); err != nil {
 			return n, err
 		}
 		n++

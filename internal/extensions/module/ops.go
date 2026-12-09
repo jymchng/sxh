@@ -289,6 +289,7 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		}
 		return out, nil
 	}
+	m.noteCommandUsed(ctx, sessionID, snap, e, runShell)
 	out := dto.CommandRender{Name: e.info.Name, Kind: e.info.Kind, AllowedTools: e.info.AllowedTools, Model: e.info.Model}
 	switch {
 	case e.command != nil && e.command.Prompt != nil:
@@ -315,6 +316,19 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		out.Prompt = prompt
 		out.Notice = m.bundledNotice(ctx, sessionID, snap, e.skill.Name)
 	case e.skill != nil:
+		if e.skill.MCPServer != "" {
+			sk, err := m.resolveMCPSkill(ctx, snap, *e.skill)
+			if err != nil {
+				return dto.CommandRender{}, conflict("%v", err)
+			}
+			if out.Prompt, err = extensions.SkillInvocationPrompt(sk, arguments, extensions.NoShell); !o.Invocation && err == nil {
+				out.Prompt, err = extensions.SkillPromptWith(sk, arguments, extensions.NoShell)
+			}
+			if err != nil {
+				return dto.CommandRender{}, renderError(ctx, err)
+			}
+			break
+		}
 		out.ShellExpansion = extensions.HasShellExpansion(e.skill.Body)
 		m.armPluginMonitors(ctx, sessionID, snap, e.skill.Name) // BG-20: on-skill-invoke
 		out.Effort, out.Agent = m.effortOf(*e.skill), e.skill.Agent
@@ -352,6 +366,28 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		out.Prompt = promptText(res)
 	}
 	return out, nil
+}
+
+// noteCommandUsed counts the run of a command a plugin delivers: one
+// of its commands or skills (a forked skill is counted by skills.run's
+// skill.loaded), or a prompt of its MCP server.
+func (m *Module) noteCommandUsed(ctx context.Context, sessionID string, snap *snapshot, e *invocable, runShell bool) {
+	// A prompt command the user typed counts in skillUsage, as Claude
+	// Code's processPromptSlashCommand does (a forked skill is counted by
+	// skill.loaded; the per-minute limit keeps it to one).
+	if e.command != nil || e.skill != nil {
+		m.noteSkillUsed(e.info.Name)
+	}
+	switch {
+	case e.command != nil:
+		m.notePluginsUsed(snap, pluginOf(e.command.Source))
+	case e.skill != nil && e.skill.MCPServer != "":
+		m.noteServerUsed(ctx, sessionID, snap.key, e.skill.MCPServer)
+	case e.skill != nil && !(e.skill.Fork && runShell):
+		m.notePluginsUsed(snap, pluginOf(e.skill.Source))
+	case e.server != "":
+		m.noteServerUsed(ctx, sessionID, snap.key, e.server)
+	}
 }
 
 // renderError maps a failed shell expansion onto an RPC error.
@@ -582,6 +618,7 @@ func (m *Module) serverInfo(ws string, e serverEntry) dto.MCPServerInfo {
 	info.Error = st.Error
 	info.ServerName, info.ServerVersion, info.Instructions = st.Server.Name, st.Server.Version, st.Server.Instructions
 	info.Restarts = st.Restarts
+	info.LogPath = st.LogPath
 	if !st.NextRetry.IsZero() {
 		info.NextRetryAt = st.NextRetry.UTC().Format(time.RFC3339)
 	}
@@ -790,6 +827,9 @@ func (m *Module) MCPReadResource(ctx context.Context, sessionID, server, uri str
 	if e.gate != "" {
 		return dto.MCPReadResourceResult{}, conflict("MCP server %s is %s", server, e.gate)
 	}
+	if e.cfg.Plugin != "" {
+		m.notePluginsUsed(snap, e.cfg.Plugin)
+	}
 	contents, err := m.pool.ReadResource(ctx, snap.key, server, uri)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -818,7 +858,7 @@ func (m *Module) pluginScope(ctx context.Context, sessionID, scope string) (pare
 		if m.userDir == "" {
 			return "", "", "", conflict("the daemon has no user extension directory")
 		}
-		return filepath.Join(m.userDir, "plugins"), store.UserScope, "", nil
+		return plugins.UserPluginsDir(m.userDir), store.UserScope, "", nil
 	case plugins.ScopeProject:
 		if sessionID == "" {
 			return "", "", "", invalid("session_id is required for the project scope")
@@ -875,7 +915,8 @@ func (m *Module) pluginInfo(p *plugins.Plugin, st store.PluginState, known bool)
 		Name: p.Name, Version: p.Version, Description: p.Description, Scope: p.Scope, Dir: p.Dir,
 		Status: "disabled", Digest: p.Digest, Components: comps, Counts: r.Counts,
 		Executables: nonNil(r.Executables), Hosts: hosts, UndeclaredHosts: nonNil(r.UndeclaredHosts),
-		Problems: nonNil(append(append([]string(nil), p.Problems...), r.Errors...)),
+		Problems:     nonNil(append(append([]string(nil), p.Problems...), r.Errors...)),
+		Dependencies: dependencyList(p),
 	}
 	if known && st.Enabled {
 		info.EnabledDigest = st.Digest
@@ -904,11 +945,14 @@ func (m *Module) PluginList(ctx context.Context, sessionID string) (dto.PluginLi
 	var probs []extensions.Problem
 	type scope struct{ parent, name, key string }
 	var scopes []scope
+	var sessionDirs []string
 	if sessionID != "" {
 		sess, err := m.app.SessionGet(ctx, sessionID)
 		if err != nil {
 			return res, err
 		}
+		// The session's own plugins (--plugin-dir), enabled for it only.
+		sessionDirs = append(splitDirs(sess.Config[ConfigPluginDirs]), splitDirs(sess.Config[ConfigPluginDirsNoMCP])...)
 		res.Workspace = sess.WorkspacePath
 		res.Trusted = m.trusted(ctx, sess.WorkspacePath)
 		if res.Trusted {
@@ -916,7 +960,7 @@ func (m *Module) PluginList(ctx context.Context, sessionID string) (dto.PluginLi
 		}
 	}
 	if m.userDir != "" {
-		scopes = append(scopes, scope{filepath.Join(m.userDir, "plugins"), plugins.ScopeUser, store.UserScope})
+		scopes = append(scopes, scope{plugins.UserPluginsDir(m.userDir), plugins.ScopeUser, store.UserScope})
 	}
 	db := m.app.DB().SQL()
 	for _, sc := range scopes {
@@ -933,13 +977,29 @@ func (m *Module) PluginList(ctx context.Context, sessionID string) (dto.PluginLi
 			res.Plugins = append(res.Plugins, m.pluginInfo(p, st, ok))
 		}
 	}
+	for _, d := range sessionDirs {
+		list, pp := loadPluginDir(d)
+		for _, p := range pp {
+			probs = append(probs, extensions.Problem{Path: p.Path, Message: p.Message})
+		}
+		for _, p := range list {
+			for i := range res.Plugins {
+				if res.Plugins[i].Name == p.Name && res.Plugins[i].Status == "enabled" {
+					res.Plugins[i].Status = "disabled"
+				}
+			}
+			res.Plugins = append(res.Plugins, m.pluginInfo(p, store.PluginState{Enabled: true, Digest: p.Digest}, true))
+		}
+	}
 	for _, mp := range m.marketPlugins(res.Workspace, res.Trusted) {
 		res.Plugins = append(res.Plugins, m.marketInfo(mp))
 	}
 	sd, sdProbs := m.skillsDirInfos(res.Workspace, res.Trusted)
 	res.Plugins = append(res.Plugins, sd...)
 	probs = append(probs, sdProbs...)
+	listDependencyErrors(res.Plugins)
 	res.Problems = problemsOf(probs)
+	m.withPluginUsage(&res)
 	if sessionID != "" {
 		// The configured marketplaces, for the Discover and Marketplaces
 		// tabs (nothing is fetched: the catalogs on disk).

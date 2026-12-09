@@ -575,6 +575,18 @@ type MCP struct {
 	// (default 120s; SXH_MCP_CALL_TIMEOUT or Claude Code's
 	// MCP_TOOL_TIMEOUT, in ms).
 	CallTimeout Duration `json:"call_timeout,omitempty"`
+	// ConnectWait is MCP_CONNECT_TIMEOUT_MS: how long a turn waits for
+	// the servers still connecting before it goes on without their
+	// tools (default 5s). Blocking is MCP_CONNECTION_NONBLOCKING set to
+	// a false value: a turn waits for every server (up to the start-up
+	// timeout), as sxh did before. LocalBatch and RemoteBatch are
+	// MCP_SERVER_CONNECTION_BATCH_SIZE (stdio servers, default 3) and
+	// MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE (remote servers, default
+	// 20): how many servers connect at once.
+	ConnectWait Duration `json:"-"`
+	Blocking    bool     `json:"-"`
+	LocalBatch  int      `json:"-"`
+	RemoteBatch int      `json:"-"`
 	// ToolSearch defers the definitions of MCP tools and of the rarely
 	// used built-ins behind the ToolSearch tool (Claude Code's
 	// ENABLE_TOOL_SEARCH, ToolSearchMode): "true" (the default, as Claude

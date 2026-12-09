@@ -597,7 +597,9 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 			continue
 		}
 		if ev.Event == "error" {
-			s.err = providers.Classify(s.name, 0, fmt.Errorf("stream error: %s", providers.Sanitize(ev.Data, 512)))
+			pe := providers.Classify(s.name, 0, fmt.Errorf("stream error: %s", providers.Sanitize(ev.Data, 512)))
+			pe.Stream, pe.Body, pe.NetCode = true, strings.TrimSpace(ev.Data), ""
+			s.err = pe
 			continue
 		}
 		var c chunk
