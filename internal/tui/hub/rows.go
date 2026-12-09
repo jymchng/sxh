@@ -708,6 +708,7 @@ var (
 	tnEvent   = regexp.MustCompile(`(?s)<event>(.*?)</event>`)
 	tnTaskID  = regexp.MustCompile(`<task-id>([^<]*)</task-id>`)
 	// The summary of a background agent's notice.
+	tnDuration     = regexp.MustCompile(`<duration_ms>(\d+)</duration_ms>`)
 	agentSummaryRe = regexp.MustCompile(`^Agent "(.*)" (?:finished|failed|was stopped|stopped at|is waiting)`)
 	// The summary of a monitor's <task-notification>: an event, or the
 	// end of its command (Claude Code's Uhn).
@@ -773,6 +774,13 @@ func taskNotificationRows(text string, c transcript.RenderCtx) []string {
 			return nil
 		}
 		attrs["child_session"], attrs["description"] = id[1], am[1]
+		if strings.Contains(summary, "\" is waiting on its own background work") {
+			attrs["status"] = "waiting"
+			if d := tnDuration.FindStringSubmatch(text); d != nil {
+				attrs["duration_ms"] = d[1]
+			}
+			break
+		}
 		switch status {
 		case "failed":
 			attrs["status"] = state.AgentFailed
@@ -797,6 +805,14 @@ func taskNotificationRows(text string, c transcript.RenderCtx) []string {
 		verb, tok = "failed", theme.Error
 	case state.AgentCancelled:
 		verb = "was stopped"
+	case "waiting":
+		// Claude Code: `● Agent "<d>" is waiting on its own background
+		// work · <elapsed>`; the model answers it.
+		row := bullet(c, theme.Text) + "Agent \"" + clean(desc) + "\" is waiting on its own background work"
+		if ms, err := strconv.ParseInt(attrs["duration_ms"], 10, 64); err == nil && ms > 0 {
+			row += " " + g.Sep + " " + anim.FormatElapsed((time.Duration(ms) * time.Millisecond).Truncate(time.Second))
+		}
+		return []string{term.TruncateWith(row, c.W, g.Ellipsis)}
 	}
 	row := bullet(c, tok) + "Agent \"" + clean(desc) + "\" " + verb
 	if child != nil && child.DurationMs > 0 {

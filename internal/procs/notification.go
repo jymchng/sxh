@@ -456,6 +456,10 @@ type AgentNotice struct {
 	Usage          *AgentUsage
 	WorktreePath   string
 	WorktreeBranch string
+	// Waiting: the agent's turn ended while background work it started
+	// still runs (status completed; its result may be interim and a
+	// later notice follows).
+	Waiting bool
 }
 
 // AgentUsage is the <usage> of a subagent's notice.
@@ -485,6 +489,9 @@ func AgentNotification(a AgentNotice) TaskNotification {
 	switch a.Status {
 	case TaskCompleted:
 		ending = "finished"
+		if a.Waiting {
+			ending = "is waiting on its own background work"
+		}
 	case TaskFailed:
 		e := a.Error
 		if e == "" {

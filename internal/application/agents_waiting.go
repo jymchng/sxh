@@ -10,6 +10,7 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/agents"
@@ -115,6 +116,33 @@ func (m *AgentsModule) enterWaiting(ctx context.Context, run *sqlite.SubagentRun
 	if err := m.s.events.Durable(ctx, run.ParentSessionID, event.SubagentWaiting, payload); err != nil {
 		m.s.log.Warn("agents: subagent.waiting", "child", run.ChildSessionID, "err", err)
 	}
+	if !run.Background {
+		return
+	}
+	// Claude Code tells the parent's model too: a completed
+	// <task-notification> whose summary says the agent "is waiting on its
+	// own background work", with the turn's text as an interim result. A
+	// later notice (the next wait, or the end) replaces it.
+	an := procs.AgentNotice{
+		TaskID: run.ChildSessionID, ToolUseID: run.ParentCallID, Description: run.Description,
+		Status: procs.TaskCompleted, Waiting: true,
+		Usage: &procs.AgentUsage{DurationMs: time.Since(run.StartedAt).Milliseconds()},
+	}
+	if tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), turnID); err == nil {
+		an.Result = m.boundedResult(strings.TrimSpace(tr.Result), run.ChildSessionID)
+		if c := tr.Metadata[MetaFromCallID]; c != "" {
+			an.ToolUseID = c
+		}
+	}
+	notice := procs.AgentNotification(an).XML()
+	parentID, childID := run.ParentSessionID, run.ChildSessionID
+	m.goAsync(func(actx context.Context) {
+		if _, err := m.s.deliverNotice(actx, parentID, notice, SourceSubagent, map[string]string{
+			MetaTrigger: TriggerTaskNotification, "child_session_id": childID, "status": "waiting",
+		}); err != nil {
+			m.s.log.Warn("agents: waiting notice not delivered", "parent", parentID, "child", childID, "err", err)
+		}
+	})
 }
 
 // continuesWaitingRun reports whether a turn starting on a child whose
