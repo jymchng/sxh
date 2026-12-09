@@ -101,9 +101,13 @@ var killTmuxSession = func(ctx context.Context, name string) bool {
 // Texts of Claude Code's EnterWorktree and ExitWorktree.
 const (
 	wtAlreadyIn = "Already in a worktree session. Pass `path` to switch into another existing worktree, or use ExitWorktree to leave this one before creating a new worktree."
-	wtLeaveHint = "Use ExitWorktree to leave mid-session."
-	wtNoop      = "No-op: there is no active EnterWorktree session to exit. This tool only operates on worktrees created by EnterWorktree in the current session — it will not touch worktrees created manually or in a previous session. No filesystem changes were made."
-	wtConfirm   = `Confirm with the user, then re-invoke with discard_changes: true — or use action: "keep" to preserve the worktree.`
+	// A subagent isolated in a worktree (Claude Code's refusals for an
+	// agent with a cwd override).
+	wtEnterIsolated = "EnterWorktree cannot create a worktree from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory. To work in a different directory (including a worktree), spawn an Agent with `cwd` set to it."
+	wtExitIsolated  = "ExitWorktree cannot be called from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory. This agent is already isolated; use Bash with `cd` for directory changes within it."
+	wtLeaveHint     = "Use ExitWorktree to leave mid-session."
+	wtNoop          = "No-op: there is no active EnterWorktree session to exit. This tool only operates on worktrees created by EnterWorktree in the current session — it will not touch worktrees created manually or in a previous session. No filesystem changes were made."
+	wtConfirm       = `Confirm with the user, then re-invoke with discard_changes: true — or use action: "keep" to preserve the worktree.`
 	// wtTaskWait follows Claude Code's refusal for a task still running
 	// in the worktree (TOOL-72).
 	wtTaskWait = `Wait for the task to finish, or ask the user before stopping it, then call this tool again — or use action: "keep" to preserve the worktree.`
@@ -130,6 +134,9 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 	sess, err := s.SessionGet(ctx, cc.SessionID)
 	if err != nil {
 		return wtError("EnterWorktree: calling session not found")
+	}
+	if isolated(sess) && req.Path == "" {
+		return wtError("%s", wtEnterIsolated)
 	}
 	prev := worktreeSessionOf(sess)
 	if prev != nil && req.Path == "" {
@@ -226,6 +233,9 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 	sess, err := s.SessionGet(ctx, cc.SessionID)
 	if err != nil {
 		return wtError("ExitWorktree: calling session not found")
+	}
+	if isolated(sess) {
+		return wtError("%s", wtExitIsolated)
 	}
 	st := worktreeSessionOf(sess)
 	if st == nil {

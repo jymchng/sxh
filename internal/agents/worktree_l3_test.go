@@ -237,6 +237,9 @@ func TestTaskIsolationWorktree(t *testing.T) {
 		}},
 		{Name: "clean", Match: "^CLEAN$", Steps: []fake.ScriptStep{
 			calls(toolCall("p1", "Bash", map[string]any{"command": "pwd"})),
+			// The worktree tools refuse an isolated agent, as Claude Code.
+			calls(toolCall("p2", "ExitWorktree", map[string]any{"action": "keep"})),
+			calls(toolCall("p3", "EnterWorktree", map[string]any{"name": "more"})),
 			text("clean ok"),
 		}},
 		{Name: "dirty", Match: "^DIRTY$", Steps: []fake.ScriptStep{
@@ -247,6 +250,14 @@ func TestTaskIsolationWorktree(t *testing.T) {
 	sid := h.headlessSession("p", "controller")
 	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
 	res := allToolResults(h.d.Fake())
+	for _, want := range []string{
+		"ExitWorktree cannot be called from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory. This agent is already isolated; use Bash with `cd` for directory changes within it.",
+		"EnterWorktree cannot create a worktree from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory.",
+	} {
+		if !strings.Contains(res, want) {
+			t.Fatalf("missing %q in:\n%s", want, res)
+		}
+	}
 	if !strings.Contains(res, "Cannot launch remote agent:") {
 		t.Fatalf("remote not refused:\n%s", res)
 	}
