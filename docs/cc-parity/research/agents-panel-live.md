@@ -306,6 +306,17 @@ Prompt
 
 ### 8.3 An agent's view
 
+- The view opens with a subtle `› From main` row right above the agent's
+  prompt (colour 246; the prompt keeps its `❯` and band):
+
+  ```
+  › From main
+  ❯ Run the Bash command python3 -c "import time; time.sleep(90)" …
+
+    Running 1 shell command · 31s…
+    ⎿  $ python3 -c "import time; time.sleep(90)" (29s)
+  ```
+
 - Composer placeholder `Message @general-purpose…`; panel hints `enter
   to view · x to stop` and `↑/↓ to select`.
 - **Commands typed in the view** (also in the documentation, "Observe and
