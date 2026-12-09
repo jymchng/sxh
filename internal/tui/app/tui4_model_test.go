@@ -707,3 +707,29 @@ func TestModelSwitchHookAskConfirms(t *testing.T) {
 		t.Fatalf("toast %q", f.toastText())
 	}
 }
+
+// LAUNCH-17: the header names the effort level set for the session, as
+// Claude Code 2.1.339 ("Opus 5.5 with high effort · API Usage Billing"),
+// follows /effort changes, and has no effort words when none is set
+// (auto).
+func TestHeaderEffort(t *testing.T) {
+	head := func(f *fixture) string {
+		return strings.Join(strings.Split(f.screen(), "\n")[:3], "\n")
+	}
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptModels(l)
+		l.Snap.Session.Config = map[string]string{"effort": "high"}
+	}, "model_switch")
+	if f.m.o.Header.Effort != "high" || !strings.Contains(head(f), "gpt-6-luna with high effort · gateway") {
+		t.Fatalf("header %+v:\n%s", f.m.o.Header, f.screen())
+	}
+	// A change of the session's effort shows at once; auto drops the words.
+	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"effort": "low"}}))
+	if !strings.Contains(head(f), "gpt-6-luna with low effort · gateway") {
+		t.Fatalf("header after /effort low:\n%s", f.screen())
+	}
+	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"effort": ""}}))
+	if f.m.o.Header.Effort != "" || strings.Contains(head(f), "effort") || !strings.Contains(head(f), "gpt-6-luna · gateway") {
+		t.Fatalf("header on auto: %+v\n%s", f.m.o.Header, f.screen())
+	}
+}

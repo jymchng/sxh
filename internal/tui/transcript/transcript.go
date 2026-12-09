@@ -42,6 +42,12 @@ import (
 type Header struct {
 	Version, DaemonVersion, Model, Provider, Cwd string
 	Notice                                       string
+	// Effort is the effort level set for the session (the --effort flag,
+	// /effort, the effortLevel settings, the environment variable); ""
+	// when none is set (the model's default). The model line then reads
+	// "<Model> with <Effort> effort · <Provider>", as Claude Code's
+	// "Opus 5.5 with high effort · API Usage Billing" (LAUNCH-17).
+	Effort string
 	// Announcement is the companyAnnouncements line chosen at start-up.
 	Announcement string
 	// SafeMode is set in a safe-mode session (--safe-mode): the line

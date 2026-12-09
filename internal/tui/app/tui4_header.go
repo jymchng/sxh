@@ -3,6 +3,7 @@ package app
 import (
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 )
@@ -43,4 +44,34 @@ func (m *Model) syncHeader() {
 	if p, model := state.EffectiveModel(m.s); model != "" {
 		m.o.Header.Model, m.o.Header.Provider = model, p
 	}
+	m.o.Header.Effort = m.headerEffort()
+}
+
+// headerEffort is the effort level the header names: the level set for
+// the session (--effort, /effort), else the one saved for its model
+// (modelSettings.<id>.effortLevel) or for every model (effortLevel); ""
+// when nothing sets one, or the model takes no effort (Claude Code
+// 2.1.339: "Opus 5.5 with high effort · …", and no effort words on
+// auto).
+func (m *Model) headerEffort() string {
+	if m.s == nil || !m.s.Loaded() {
+		return ""
+	}
+	info, known := m.currentModelInfo()
+	if known && !info.SupportsEffort {
+		return ""
+	}
+	level := state.Effort(m.s)
+	if level == "" && m.prefs != nil {
+		if known {
+			level = m.prefs.String(prefs.ModelEffort(info.Model))
+		}
+		if level == "" {
+			level = m.prefs.String(prefs.U("effortLevel"))
+		}
+	}
+	if level == "auto" || level == "unset" {
+		return ""
+	}
+	return level
 }

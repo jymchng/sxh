@@ -538,7 +538,7 @@ func launch(o *options) int {
 			}
 			return th
 		}
-		name, ok, cerr := app.RunThemeChooser(ctx, app.ThemeChooserOptions{Term: tcaps, Current: "dark", Resolve: resolve,
+		name, ok, cerr := app.RunThemeChooser(ctx, app.ThemeChooserOptions{Term: tcaps, Current: "auto", Resolve: resolve,
 			Version: version.String(), NoSyntax: ts.noSyntax})
 		if cerr != nil || !ok {
 			return exitOK

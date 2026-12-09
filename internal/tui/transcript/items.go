@@ -527,7 +527,11 @@ func renderHeader(h Header, c RenderCtx) []string {
 	if l := join(ver, dver); l != "" {
 		texts = append(texts, sline{tokSpan(th, theme.TextStrong, l)})
 	}
-	if l := join(term.Sanitize(h.Model, term.Inline), term.Sanitize(h.Provider, term.Inline)); l != "" {
+	model := term.Sanitize(h.Model, term.Inline)
+	if e := term.Sanitize(h.Effort, term.Inline); model != "" && e != "" {
+		model += " with " + e + " effort"
+	}
+	if l := join(model, term.Sanitize(h.Provider, term.Inline)); l != "" {
 		texts = append(texts, sline{tokSpan(th, theme.Subtle, l)})
 	}
 	logoW := 0

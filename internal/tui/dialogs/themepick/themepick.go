@@ -431,7 +431,11 @@ func (p *Picker) View(env dialogs.Env, w, h int) []string {
 				break
 			}
 		}
-		out := append(append(head, list...), tail...)
+		out := append([]string(nil), head...)
+		for _, l := range append(list, tail...) {
+			// Claude Code's first-run screen has a margin of one column.
+			out = append(out, strings.TrimPrefix(l, " "))
+		}
 		if len(out) > h && h > 0 {
 			out = out[:h]
 		}
