@@ -1,5 +1,62 @@
 # Changelog
 
+## Unreleased — permissions, sandbox and shell as Claude Code's (wave 3A)
+
+### Changed
+- **Permission prompts offer Claude Code 2.1.339's answers.** A shell
+  command offers `Yes, and don’t ask again for: <prefix> *`, which is
+  written to `permissions.allow` of the project's
+  `.sxh/settings.local.json` (owner decision: as Claude Code). The
+  session and workspace grant answers are gone from the prompt. Other
+  answers: `Yes, and switch to auto mode`, `Yes, and don't ask again for
+  <host>` (WebFetch), `Yes, and don't ask again for <tool> commands in
+  <cwd>`, a plain `No`. Tab turns `Yes` or `No` into the answer with a
+  note. The key row reads `Tab to amend · Esc to cancel`.
+- **MCP, WebFetch, WebSearch and Agent prompts are laid out as Claude
+  Code's**; an MCP prompt shows the `About the <server> — <tool> Tool:`
+  block with the tool's description.
+- **`ExitPlanMode` without a plan asks `Exit plan mode?`** with `Yes, and
+  switch to default (ask each time) for this session` and `No`.
+- **Plan mode does not ask in a session that used bypass permissions**,
+  and shows Claude Code's notice. It still denies writes.
+- **`/diff` is a panel above the composer.** The composer stays usable:
+  typed text goes to it, Esc returns to the panel, Esc there closes it.
+- **The edit preview is shown for a file outside the working
+  directories.**
+- **The unknown-model warning names the assumed context window.**
+
+### Added
+- **The sandbox applies every key of Claude Code's sandbox settings**
+  (PERM-17): `filesystem.denyRead`, `allowRead`, `denyWrite`, `disabled`
+  and `allowManagedReadPathsOnly`; `credentials` (files hidden, variables
+  unset); `network.allowAllUnixSockets`, `allowUnixSockets`,
+  `allowLocalBinding`, `allowMachLookup`, `httpProxyPort`,
+  `socksProxyPort`, `strictAllowlist`, `allowManagedDomainsOnly`;
+  `ignoreViolations`, `enableWeakerNestedSandbox`,
+  `allowNestedUserNamespaces`, `enableWeakerNetworkIsolation`,
+  `allowAppleEvents`, `allowManagedExcludedCommandsOnly`. Claude Code's
+  rules on which settings files may set which key apply, and
+  `WebFetch(domain:…)`, `Edit(…)` and `Read(…)` rules join the sandbox's
+  lists. `sandbox.status` reports the new values. Not applied: credential
+  masking (a `mask` entry hides the credential as `deny` does) and
+  `network.tlsTerminate`.
+- **Transcript rows carry Claude Code's permission fields**:
+  `permissionDecision`, `toolDenialKind`, `toolDenialBeforeRun` and the
+  `rowSource: "harness"` row after a refused call.
+- **Rule matching strips `stdbuf`, `command`, `builtin`, `noglob` and
+  `xargs`**; the shell path check resolves relative arguments and uses
+  Claude Code's read and write wordings; a whole-tool `Bash` deny also
+  removes `Monitor`.
+- **Auto mode**: a block made because the classifier gave no verdict
+  counts once per model response and is taken back when the call gets its
+  verdict; a dedicated classifier model is asked with 64 tokens and
+  thinking disabled.
+- Protocol: feature `permission_local_grants` (`grant_options` fields
+  `settings_rules`, `add_dir`, `then_mode`, `hint`; scope `local`;
+  `then_mode: "auto"`; approval `about`; session config
+  `permission_bypass_started`); `assumed_context_window` on the session
+  model.
+
 ## v0.1.56 — 2026-12-09 — error causes shown; ConfigChange veto race
 
 ### Fixed

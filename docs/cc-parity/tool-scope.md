@@ -234,24 +234,24 @@ requested permissions to write to …` and `Yes, and always allow access to
 - The prompt names sxh, not Claude. sxh adds the working directories to the
   reason ("It is outside the working directories (…)"), and Claude Code's
   dialog does not.
-- Claude Code's write option ("always allow access to /tmp for this
-  session") adds the directory as a working directory and switches to
-  acceptEdits. sxh grants the tool on that directory (`write_file` on
-  `/tmp/*`), and the user can add the directory with `/add-dir`. A grant
-  covers one tool. Claude Code's `Read(//dir/**)` suggestion covers every
-  read tool.
+- Claude Code's write option (`Yes, and always allow access to <dir> for
+  this session`) adds the directory as a working directory and switches
+  to acceptEdits; so does sxh since wave 3A
+  ([permission-prompts](permission-prompts.md)). The read option is a
+  session rule on the directory.
 - A search outside WD, or a path whose links lead elsewhere, is approved
   once only. Its resource is the query, so no glob grant can name the
   directory.
-- Shell path validation is narrower than Claude Code's. Only absolute and
-  `~` arguments of path commands and output redirections are checked.
-  Relative `../` arguments and `cd` chains are not, because the gate does not
-  know the shell's cwd at run time. Claude Code's read-command wording ("was
-  blocked. For security, Claude Code may only …") is not used; sxh always
-  uses the `needs approval` wording.
-- Claude Code shows the edit diff in the prompt for a file outside WD. sxh
-  computes no `tool.preview` for an outside file before the decision, so
-  nothing is read before the user decides.
+- Shell path validation follows Claude Code 2.1.339 since wave 3A:
+  relative arguments of path commands are resolved against the shell's
+  directory (a `cd` at the start of the command moves it), read commands
+  use the read wording ("was blocked. For security, sxh may only …") and
+  write commands the `needs approval` wording. A command whose directory
+  is not known (no recorded shell directory) is not checked for relative
+  arguments.
+- The edit diff is shown in the prompt for a file outside WD, as in
+  Claude Code, since wave 3A: the preview is computed through the path
+  scoper before the decision.
 - The sxh TUI does not show the shell's cwd reset note for `!` commands
   (Claude Code shows `Shell cwd was reset to <dir>`). The model-facing note
   is `[cwd reset to <dir>: …]`. Its wording belongs to the shell and TUI

@@ -137,6 +137,10 @@ func isGlobal(a keymap.Action) bool {
 	case keymap.AppToggleTranscript, keymap.ScrollTop, keymap.ScrollBottom,
 		keymap.ScrollHalfPageUp, keymap.ScrollHalfPageDown:
 		return true
+	case keymap.AgentsStopAll:
+		// A permission prompt names the key while background agents run
+		// ("ctrl+x ctrl+k twice to stop background agents").
+		return true
 	}
 	return false
 }

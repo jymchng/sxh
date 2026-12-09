@@ -306,7 +306,11 @@ mirror).
   They differ in the following ways:
   - **Protected paths and high-risk commands** can only be approved
     once: the prompt offers `Yes` and `No`, no "don't ask again" answer
-    and no mode switch.
+    and no mode switch. Claude Code offers, for an edit inside the
+    project's `.claude` folder or `~/.claude`, `Yes, and allow Claude to
+    edit files in this project's .claude folder for this session` (a
+    session rule `Edit(/.claude/**)`); sxh's `.sxh` and `.claude` folders
+    are protected paths, so each such edit asks. Owner decision pending.
   - **Plan mode after bypass.** Claude Code's plan mode does not ask in a
     session *started* with bypass permissions. sxh offers bypass in every
     session's mode cycle (owner decision 2026-12-08), so the rule applies
