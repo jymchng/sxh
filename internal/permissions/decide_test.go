@@ -51,13 +51,15 @@ func TestDecideWithScopesGrantsAndInTx(t *testing.T) {
 	svc, db, _ := newTestService(t, 10*time.Second, config.DefaultPermissionRules(), nil)
 	ctx := context.Background()
 	sess := storedSession(t, db, "/work/proj")
+	// A command that reads outside the working directories offers the
+	// session answer "Yes, allow reading from /etc from this project".
 	req := tools.CheckRequest{SessionID: sess.ID, TurnID: "trn_" + hexStr(), Tool: "Bash",
-		Resource: "npm test --watch", Effects: []tools.Effect{tools.EffectShell}, CallID: "c1"}
+		Resource: "cat /etc/hosts", Effects: []tools.Effect{tools.EffectShell}, CallID: "c1"}
 
 	// A rejected in-transaction step rolls the whole decision back.
 	id, done := askFor(t, svc, req)
 	boom := errors.New("boom")
-	if _, err := svc.DecideWith(ctx, id, "alice", DecideOptions{Approved: true, Scope: ScopeWorkspace,
+	if _, err := svc.DecideWith(ctx, id, "alice", DecideOptions{Approved: true, Scope: ScopeSession,
 		InTx: func(context.Context, *sqlite.Tx, *permission.Request) error { return boom }}); !errors.Is(err, boom) {
 		t.Fatalf("InTx error: %v", err)
 	}
@@ -83,10 +85,17 @@ func TestDecideWithScopesGrantsAndInTx(t *testing.T) {
 		t.Fatalf("rule not covering the call: %v", err)
 	}
 
-	// A workspace approval with the offered rule writes the grant and
+	// A scope the request does not offer.
+	for _, scope := range []string{ScopeWorkspace, ScopeLocal} {
+		if _, err := svc.DecideWith(ctx, id, "alice", DecideOptions{Approved: true, Scope: scope}); !errors.Is(err, ErrInvalidDecision) {
+			t.Fatalf("scope %s not offered: %v", scope, err)
+		}
+	}
+
+	// A session approval with the offered rule writes the grant and
 	// the InTx step in the decision's transaction.
 	ranInTx := false
-	p, err := svc.DecideWith(ctx, id, "alice", DecideOptions{Approved: true, Scope: ScopeWorkspace, ThenMode: "acceptEdits",
+	p, err := svc.DecideWith(ctx, id, "alice", DecideOptions{Approved: true, Scope: ScopeSession, ThenMode: "acceptEdits",
 		InTx: func(context.Context, *sqlite.Tx, *permission.Request) error { ranInTx = true; return nil }})
 	if err != nil || !ranInTx || p.State != permission.Approved {
 		t.Fatalf("decide: %v ran=%v %+v", err, ranInTx, p)
@@ -95,7 +104,7 @@ func TestDecideWithScopesGrantsAndInTx(t *testing.T) {
 		t.Fatal("approved call was not allowed")
 	}
 	grants, _ := (sqlite.GrantRepo{}).ActiveForTx(ctx, db.SQL(), sess.ID, sess.WorkspacePath)
-	if len(grants) != 1 || grants[0].Scope != ScopeWorkspace || grants[0].ResourcePattern != "npm test *" || grants[0].SourceApprovalID != id {
+	if len(grants) != 1 || grants[0].Scope != ScopeSession || grants[0].ToolPattern != "Read" || grants[0].ResourcePattern != "/etc/*" || grants[0].SourceApprovalID != id {
 		t.Fatalf("grants = %+v", grants)
 	}
 	d, err := svc.Detail(ctx, id)
@@ -104,17 +113,59 @@ func TestDecideWithScopesGrantsAndInTx(t *testing.T) {
 	}
 	var applied map[string]any
 	_ = json.Unmarshal(d.Applied, &applied)
-	if applied["scope"] != "workspace" || applied["grant_id"] != grants[0].ID || applied["then_mode"] != "acceptEdits" {
+	if applied["scope"] != "session" || applied["grant_id"] != grants[0].ID || applied["then_mode"] != "acceptEdits" {
 		t.Fatalf("applied = %s", d.Applied)
 	}
 	if evs := storeTypes(t, db, sess.ID, event.PermissionGrantAdded); len(evs) != 1 {
 		t.Fatalf("grant_added events = %d", len(evs))
 	}
 
-	// The grant now covers the same command family without asking.
-	req.Resource, req.CallID = "npm test", "c2"
-	if ok, reason, err := svc.Check(ctx, req); err != nil || !ok {
-		t.Fatalf("granted call: %v %v %s", ok, err, reason)
+	// The grant now covers reads in that directory: the next command
+	// there is asked about as any command is, with the rule answer.
+	req.Resource, req.CallID = "cat /etc/passwd", "c2"
+	id, done = askFor(t, svc, req)
+	d, err = svc.Detail(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := offeredOption(d, ScopeLocal); o == nil || o.Label != "Yes, and don’t ask again for: cat *" || offeredOption(d, ScopeSession) != nil {
+		t.Fatalf("offered after the grant: %s", d.GrantOptions)
+	}
+	if _, err := svc.Decide(ctx, id, "alice", true, ""); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+
+	// "Yes, and don't ask again for: npm test *": the decision records
+	// the rules for the project's local settings file (the application
+	// writes them) and adds no grant to the database.
+	req.Resource, req.CallID = "npm test --watch", "c3"
+	id, done = askFor(t, svc, req)
+	d, err = svc.Detail(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := offeredOption(d, ScopeLocal); o == nil || o.Label != "Yes, and don’t ask again for: npm test *" {
+		t.Fatalf("offered %s", d.GrantOptions)
+	}
+	if _, err := svc.DecideWith(ctx, id, "alice", DecideOptions{Approved: true, Scope: ScopeLocal}); err != nil {
+		t.Fatal(err)
+	}
+	if ok := <-done; !ok {
+		t.Fatal("approved call was not allowed")
+	}
+	d, _ = svc.Detail(ctx, id)
+	var local struct {
+		Scope string   `json:"scope"`
+		Rules []string `json:"settings_rules"`
+		Grant string   `json:"grant_id"`
+	}
+	_ = json.Unmarshal(d.Applied, &local)
+	if local.Scope != "local" || len(local.Rules) != 1 || local.Rules[0] != "Bash(npm test *)" || local.Grant != "" {
+		t.Fatalf("applied = %s", d.Applied)
+	}
+	if g, _ := (sqlite.GrantRepo{}).ActiveForTx(ctx, db.SQL(), sess.ID, sess.WorkspacePath); len(g) != 1 {
+		t.Fatalf("a local answer added a grant: %+v", g)
 	}
 }
 

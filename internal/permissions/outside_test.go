@@ -150,7 +150,7 @@ func TestOutsideAllowRules(t *testing.T) {
 	q := pathQ("Read", "/srv/data/a.csv", "/srv/data/a.csv", "", false, true, ModeDefault)
 	// The grant offered for the directory lifts the prompt.
 	opts := GrantOptions(q)
-	if len(opts) != 3 || opts[1].Rule == nil || opts[1].Rule.ResourcePattern != "/srv/data/*" ||
+	if len(opts) != 2 || opts[1].Scope != ScopeSession || opts[1].Rule == nil || opts[1].Rule.ResourcePattern != "/srv/data/*" ||
 		opts[1].Label != "Yes, allow reading from /srv/data during this session" {
 		t.Fatalf("options %+v", opts)
 	}
@@ -329,19 +329,33 @@ func TestShellOutsideToolWideRule(t *testing.T) {
 	}
 }
 
-// An edit outside is medium risk and offers no "switch to acceptEdits"
-// (acceptEdits would still ask for it).
+// An edit outside is medium risk; the switch to acceptEdits comes with
+// the directory, as one session answer (Claude Code 2.1.339's "Yes, and
+// switch to accept edits …; Yes, and always allow access to <dir> for
+// this session (shift+tab)"), not as a plain then_mode.
 func TestOutsideWriteRiskAndThenModes(t *testing.T) {
 	q := pathQ("Write", "/tmp/x", "/tmp/x", "", true, true, ModeDefault)
 	v := Evaluate(q, shipped())
 	if v.Risk != RiskMedium {
 		t.Fatalf("risk %s", v.Risk)
 	}
-	if m := ThenModes("Write", promptDetail("a1", q, v)); len(m) != 0 {
+	d := promptDetail("a1", q, v, RuleSet{})
+	if m := ThenModes("Write", d); len(m) != 0 {
 		t.Fatalf("then_modes %v", m)
 	}
+	o := offeredOption(d, ScopeSession)
+	want := "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session; Yes, and always allow access to /tmp for this session (shift+tab)"
+	if o == nil || o.AddDir != "/tmp" || o.ThenMode != string(ModeAcceptEdits) || o.Rule != nil || o.Label != want {
+		t.Fatalf("outside write option %+v", o)
+	}
+	// In acceptEdits only the directory is offered.
+	qa := pathQ("Write", "/tmp/x", "/tmp/x", "", true, true, ModeAcceptEdits)
+	if opts := GrantOptions(qa); len(opts) != 2 || opts[1].ThenMode != "" || opts[1].AddDir != "/tmp" ||
+		opts[1].Label != "Yes, and always allow access to /tmp for this session (shift+tab)" {
+		t.Fatalf("acceptEdits outside write options %+v", opts)
+	}
 	in := pathQ("Write", "x", "/work/proj/x", "", true, false, ModeDefault)
-	if m := ThenModes("Write", promptDetail("a2", in, Evaluate(in, shipped()))); len(m) != 1 {
+	if m := ThenModes("Write", promptDetail("a2", in, Evaluate(in, shipped()), RuleSet{})); len(m) != 1 {
 		t.Fatalf("inside then_modes %v", m)
 	}
 }

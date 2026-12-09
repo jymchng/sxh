@@ -26,6 +26,7 @@ const (
 	ScopeOnce      = "once"
 	ScopeSession   = "session"
 	ScopeWorkspace = "workspace"
+	ScopeLocal     = "local"
 )
 
 // RuleSpec names the patterns of a permission rule.
@@ -36,9 +37,19 @@ type RuleSpec struct {
 
 // GrantOption is one way the daemon offers to answer an approval.
 type GrantOption struct {
+	// Scope is once, session or local (the rule is written to the
+	// project's local settings file).
 	Scope string    `json:"scope"`
 	Rule  *RuleSpec `json:"rule,omitempty"`
-	Label string    `json:"label"`
+	// SettingsRules are the rules a local answer writes to
+	// permissions.allow; AddDir the directory a session answer adds to
+	// the working directories; ThenMode the mode the answer switches to.
+	SettingsRules []string `json:"settings_rules,omitempty"`
+	AddDir        string   `json:"add_dir,omitempty"`
+	ThenMode      string   `json:"then_mode,omitempty"`
+	Label         string   `json:"label"`
+	// Hint is shown dimmed after the label.
+	Hint string `json:"hint,omitempty"`
 }
 
 // Approval is an approval request with its prompt details.

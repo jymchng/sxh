@@ -245,6 +245,9 @@ func (m *settingsModule) policy(ctx context.Context, sessionID, workspace string
 		v.DisableBypass = true
 	}
 	permissionSettings(snap, &v)
+	// The local settings file of an untrusted workspace is not loaded:
+	// a rule saved there would not apply.
+	v.NoLocalRules = !m.trusted(ctx, workspace) || !sourceOn(snap.Sources, "local")
 	return v
 }
 

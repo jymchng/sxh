@@ -233,7 +233,7 @@ func (s *Service) CheckAmended(ctx context.Context, req tools.CheckRequest) (boo
 }
 
 func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, string, error) {
-	q, v, err := s.evaluate(ctx, req)
+	q, v, rs, err := s.evaluateRules(ctx, req)
 	if err != nil {
 		return false, "", err
 	}
@@ -289,7 +289,7 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 	if len(req.Input) > 0 && json.Valid(req.Input) {
 		p.Input = append(json.RawMessage(nil), req.Input...)
 	}
-	detail := promptDetail(p.ID, q, v)
+	detail := promptDetail(p.ID, q, v, rs)
 	if req.ForRemote {
 		// A relayed prompt of a remote agent adds no rule here.
 		detail.GrantOptions = json.RawMessage(`[{"scope":"once","label":"Yes"}]`)
@@ -502,9 +502,9 @@ func (s *Service) DecideWith(ctx context.Context, approvalID, resolvedBy string,
 		scope = ScopeOnce
 	}
 	switch scope {
-	case ScopeOnce, ScopeSession, ScopeWorkspace, ScopeOutsideReads:
+	case ScopeOnce, ScopeSession, ScopeWorkspace, ScopeLocal, ScopeOutsideReads:
 	default:
-		return nil, fmt.Errorf("%w: scope must be once, session or workspace", ErrInvalidDecision)
+		return nil, fmt.Errorf("%w: scope must be once, session or local", ErrInvalidDecision)
 	}
 	if !o.Approved && (scope != ScopeOnce || o.Rule != nil || o.ThenMode != "") {
 		return nil, fmt.Errorf("%w: scope, rule and then_mode apply to approvals only", ErrInvalidDecision)
@@ -520,7 +520,7 @@ func (s *Service) DecideWith(ctx context.Context, approvalID, resolvedBy string,
 	}
 	outsideChoice := false
 	if scope == ScopeOnce && o.Rule != nil {
-		return nil, fmt.Errorf("%w: a rule needs scope session or workspace", ErrInvalidDecision)
+		return nil, fmt.Errorf("%w: a rule needs scope session", ErrInvalidDecision)
 	}
 	var p *permission.Request
 	err := s.db.WithTx(ctx, func(tx *sqlite.Tx) (err error) {
@@ -555,12 +555,32 @@ func (s *Service) DecideWith(ctx context.Context, approvalID, resolvedBy string,
 				return err
 			}
 		} else if scope != ScopeOnce {
-			g, err := s.grantForDecisionTx(ctx, tx, p, scope, o.Rule, resolvedBy)
-			if err != nil {
-				return err
+			var opt *GrantOption
+			if derr == nil {
+				opt = offeredOption(detail, scope)
 			}
-			applied["grant_id"] = g.ID
-			applied["rule"] = RuleSpec{ToolPattern: g.ToolPattern, ResourcePattern: g.ResourcePattern}
+			switch {
+			case opt != nil && opt.Rule == nil && (scope == ScopeLocal || opt.AddDir != ""):
+				// The caller (the application) writes the settings
+				// rules and adds the directory; the decision records
+				// what the answer was.
+				if o.Rule != nil {
+					return fmt.Errorf("%w: this answer takes no rule", ErrInvalidDecision)
+				}
+				if len(opt.SettingsRules) > 0 {
+					applied["settings_rules"] = opt.SettingsRules
+				}
+				if opt.AddDir != "" {
+					applied["add_dir"] = opt.AddDir
+				}
+			default:
+				g, err := s.grantForDecisionTx(ctx, tx, p, scope, o.Rule, resolvedBy)
+				if err != nil {
+					return err
+				}
+				applied["grant_id"] = g.ID
+				applied["rule"] = RuleSpec{ToolPattern: g.ToolPattern, ResourcePattern: g.ResourcePattern}
+			}
 		}
 		if o.ThenMode != "" {
 			applied["then_mode"] = o.ThenMode

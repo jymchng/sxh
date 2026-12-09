@@ -21,6 +21,10 @@ type shellParse struct {
 	// subshells, here-documents, background jobs, environment
 	// assignments or unbalanced quotes.
 	Opaque bool
+	// AssignOnly: Opaque only because a command starts with an
+	// environment assignment (FOO=1 npm test); the assignment is the
+	// first word of its segment.
+	AssignOnly bool
 	// Redirects lists the targets of output redirections other than
 	// /dev/null and file-descriptor duplication.
 	Redirects []string
@@ -50,6 +54,9 @@ func parseShell(cmd string) shellParse {
 		word    strings.Builder
 		inWord  bool
 		pending = "" // "", ">" (output target expected) or "<" (input target expected)
+		// hard: a construct that cannot be read; assign: a command
+		// starts with VAR=value.
+		hard, assign bool
 	)
 	endWord := func() {
 		if !inWord {
@@ -71,14 +78,14 @@ func parseShell(cmd string) shellParse {
 			return
 		}
 		if len(argv) == 0 && envAssignRe.MatchString(w) {
-			p.Opaque = true
+			assign = true
 		}
 		argv = append(argv, w)
 	}
 	endSegment := func() {
 		endWord()
 		if pending != "" {
-			p.Opaque = true // redirection without a target
+			hard = true // redirection without a target
 			pending = ""
 		}
 		if len(argv) > 0 {
@@ -99,7 +106,7 @@ func parseShell(cmd string) shellParse {
 				j++
 			}
 			if j >= n {
-				p.Opaque = true
+				hard = true
 			}
 			i = j
 		case '"':
@@ -115,7 +122,7 @@ func parseShell(cmd string) shellParse {
 						}
 					}
 				case '$', '`':
-					p.Opaque = true
+					hard = true
 					word.WriteRune(rs[j])
 				default:
 					word.WriteRune(rs[j])
@@ -123,7 +130,7 @@ func parseShell(cmd string) shellParse {
 				j++
 			}
 			if j >= n {
-				p.Opaque = true
+				hard = true
 			}
 			i = j
 		case '\\':
@@ -148,7 +155,7 @@ func parseShell(cmd string) shellParse {
 			}
 			endSegment()
 		case '$', '`', '(', ')':
-			p.Opaque = true
+			hard = true
 			inWord = true
 			word.WriteRune(c)
 		case '|':
@@ -173,7 +180,7 @@ func parseShell(cmd string) shellParse {
 				break
 			}
 			// background job
-			p.Opaque = true
+			hard = true
 			endSegment()
 		case '>':
 			// A digits-only word glued to the operator is a descriptor.
@@ -209,7 +216,7 @@ func parseShell(cmd string) shellParse {
 			}
 			endWord()
 			if i+1 < n && (rs[i+1] == '<' || rs[i+1] == '(' || rs[i+1] == '>') {
-				p.Opaque = true // here-document, process substitution, read-write
+				hard = true // here-document, process substitution, read-write
 				i++
 				break
 			}
@@ -227,6 +234,8 @@ func parseShell(cmd string) shellParse {
 		}
 	}
 	endSegment()
+	p.Opaque = hard || assign
+	p.AssignOnly = assign && !hard
 	return p
 }
 

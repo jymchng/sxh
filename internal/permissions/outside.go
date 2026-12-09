@@ -156,16 +156,6 @@ var shellWriteCommands = map[string]bool{
 // script, not a path.
 var patternFirst = map[string]bool{"grep": true, "egrep": true, "fgrep": true, "rg": true, "sed": true, "awk": true, "jq": true, "tr": true}
 
-// shellOutside is a path outside the working directories that a shell
-// command names.
-type shellOutside struct {
-	// Path is absolute; Cmd is the command naming it, ">" for an output
-	// redirection and "<" for an input redirection.
-	Path, Cmd string
-	// Write: the command creates, changes or removes the path.
-	Write bool
-}
-
 // shellHome expands a leading ~, $HOME or ${HOME}. ok is false for a
 // path that cannot be resolved before the command runs (~user, another
 // variable).
@@ -202,18 +192,32 @@ func globBase(a string) string {
 	return a[:j]
 }
 
-// shellOutsidePaths lists the paths a shell command names (as arguments
-// of a path command, relative ones taken from the shell's directory, or
-// as redirections) that lie outside dirs. /dev/null and the standard
+// shellPath is a path a shell command names: an argument of a path
+// command or a redirection.
+type shellPath struct {
+	// Path is absolute when it could be resolved (not for ~user); Cmd is
+	// the command naming it, ">" for an output redirection and "<" for
+	// an input redirection.
+	Path, Cmd string
+	// Write: the command creates, changes or removes the path.
+	Write bool
+}
+
+// shellOutside is a shellPath outside the working directories.
+type shellOutside = shellPath
+
+// shellPaths lists the paths a shell command names, as arguments of a
+// path command (relative ones taken from the shell's directory cwd; ""
+// leaves them out) or as redirections. /dev/null and the standard
 // streams are not paths. A `cd` earlier in the command moves the
 // directory the later relative arguments are taken from.
-func shellOutsidePaths(cmd string, dirs []string, home, cwd string) []shellOutside {
+func shellPaths(cmd, home, cwd string) []shellPath {
 	p := parseShell(cmd)
-	var out []shellOutside
+	var out []shellPath
 	check := func(a, name string, write bool) string {
 		a, ok := shellHome(a, home)
 		if !ok {
-			out = append(out, shellOutside{Path: a, Cmd: name, Write: write})
+			out = append(out, shellPath{Path: a, Cmd: name, Write: write})
 			return ""
 		}
 		a = globBase(a)
@@ -227,9 +231,7 @@ func shellOutsidePaths(cmd string, dirs []string, home, cwd string) []shellOutsi
 		if c == "/dev/null" || strings.HasPrefix(c, "/dev/std") || strings.HasPrefix(c, "/dev/fd/") || c == "/dev/tty" {
 			return c
 		}
-		if !inWorkingDirs(dirs, c) {
-			out = append(out, shellOutside{Path: c, Cmd: name, Write: write})
-		}
+		out = append(out, shellPath{Path: c, Cmd: name, Write: write})
 		return c
 	}
 	for _, t := range p.Redirects {
@@ -294,6 +296,18 @@ func shellOutsidePaths(cmd string, dirs []string, home, cwd string) []shellOutsi
 		}
 		if name == "cd" && first != "" {
 			cwd = first
+		}
+	}
+	return out
+}
+
+// shellOutsidePaths lists the paths of shellPaths that lie outside dirs
+// (and those that cannot be resolved before the command runs).
+func shellOutsidePaths(cmd string, dirs []string, home, cwd string) []shellOutside {
+	var out []shellOutside
+	for _, sp := range shellPaths(cmd, home, cwd) {
+		if !filepath.IsAbs(sp.Path) || !inWorkingDirs(dirs, sp.Path) {
+			out = append(out, sp)
 		}
 	}
 	return out

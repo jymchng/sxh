@@ -1,10 +1,13 @@
 package permissions
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
 )
 
 func TestParseMode(t *testing.T) {
@@ -426,6 +429,9 @@ func TestRisk(t *testing.T) {
 	}
 }
 
+// The answers and their labels are Claude Code 2.1.339's (measured on
+// the live binary: the dialogs and the permission_suggestions of a
+// PermissionRequest hook).
 func TestGrantOptions(t *testing.T) {
 	find := func(opts []GrantOption, scope string) *GrantOption {
 		for i := range opts {
@@ -435,28 +441,124 @@ func TestGrantOptions(t *testing.T) {
 		}
 		return nil
 	}
-	opts := GrantOptions(q(ModeDefault, "Bash", shellFx, "npm test -- --ci"))
-	if o := find(opts, ScopeWorkspace); o == nil || o.Rule.ResourcePattern != "npm test *" || o.Rule.ToolPattern != "Bash" {
-		t.Fatalf("shell options: %+v", opts)
-	}
-	if find(opts, ScopeOnce) == nil || find(opts, ScopeSession) == nil {
-		t.Fatalf("missing scopes: %+v", opts)
-	}
-	// The offered rule covers the request it was offered for.
-	for _, cmd := range []string{"npm test -- --ci", "ls", "go build ./...", "git commit -m 'x y'", "make"} {
-		o := find(GrantOptions(q(ModeDefault, "Bash", shellFx, cmd)), ScopeSession)
-		if o == nil {
-			t.Fatalf("%q: no session option", cmd)
+	// One rule, written to the project's local settings file.
+	for cmd, want := range map[string]string{
+		"npm test -- --ci":                "npm test *",
+		"npm run build --if-present":      "npm run *",
+		"npm run build:prod -- --x":       "npm run *",
+		"make":                            "make *",
+		"make test":                       "make test *",
+		"npm":                             "npm *",
+		"python3 script.py arg":           "python3 *",
+		"node build.js --prod":            "node *",
+		"npx tsc --noEmit":                "npx tsc *",
+		"curl https://example.com/x":      "curl *",
+		"git push origin main":            "git push *",
+		"git -C sub push":                 "git *",
+		"git commit -m 'x y'":             "git commit *",
+		"docker compose up -d":            "docker compose *",
+		"docker run --rm -it ubuntu bash": "docker run *",
+		"kubectl get pods -n x":           "kubectl get *",
+		"go build ./...":                  "go build *",
+		"pytest -k foo tests/":            "pytest *",
+		"./run.sh a":                      "./run.sh a *",
+		"kill -9 123":                     "kill *",
+		"FOO=1 npm test":                  "FOO=1 npm test *",
+		// Shells and wrappers: the command itself.
+		"bash -c 'npm run x'":   "bash -c 'npm run x'",
+		"env FOO=1 make":        "env FOO=1 make",
+		"nohup npm start":       "nohup npm start",
+		"stdbuf -oL make build": "stdbuf -oL make build",
+	} {
+		opts := GrantOptions(q(ModeDefault, "Bash", shellFx, cmd))
+		o := find(opts, ScopeLocal)
+		if o == nil || len(opts) != 2 {
+			t.Errorf("%q: options %+v", cmd, opts)
+			continue
 		}
-		rs := RuleSet{Default: Ask, Session: []PolicyRule{{ID: "x", Source: SourceSession, ToolPattern: o.Rule.ToolPattern, ResourcePattern: o.Rule.ResourcePattern, Effect: Allow}}}
-		if v := Evaluate(q(ModeDefault, "Bash", shellFx, cmd), rs); v.Effect != Allow {
-			t.Errorf("%q: offered rule %q does not cover it: %+v", cmd, o.Rule.ResourcePattern, v)
+		if o.Label != "Yes, and don’t ask again for: "+want || len(o.SettingsRules) != 1 || o.SettingsRules[0] != "Bash("+want+")" || o.Rule != nil {
+			t.Errorf("%q: option %+v, want rule %q", cmd, o, want)
+			continue
+		}
+		// The saved rule covers the request it was offered for.
+		saved, err := ParseRule(o.SettingsRules[0], Allow, RuleContext{WorkspaceRoot: "/work/proj"})
+		if err != nil {
+			t.Errorf("%q: %v", cmd, err)
+			continue
+		}
+		if v := Evaluate(q(ModeDefault, "Bash", shellFx, cmd), RuleSet{Default: Ask, Settings: saved}); v.Effect != Allow {
+			t.Errorf("%q: saved rule %q does not cover it: %+v", cmd, o.SettingsRules[0], v)
 		}
 	}
-	// Compound or unreadable commands: exact, session only.
-	opts = GrantOptions(q(ModeDefault, "Bash", shellFx, "a && b $X"))
-	if find(opts, ScopeWorkspace) != nil || find(opts, ScopeSession) == nil {
-		t.Fatalf("compound options: %+v", opts)
+	// A compound command: one rule per part, without the parts that
+	// need none (read-only, or allowed already).
+	o := find(GrantOptions(q(ModeDefault, "Bash", shellFx, "npm test && cargo build")), ScopeLocal)
+	if o == nil || o.Label != "Yes, and don't ask again for npm test * and cargo build * commands in /work/proj" ||
+		strings.Join(o.SettingsRules, "|") != "Bash(npm test *)|Bash(cargo build *)" {
+		t.Fatalf("compound option: %+v", o)
+	}
+	allowed, err := ParseRule("Bash(npm test *)", Allow, RuleContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o = find(GrantOptionsWith(q(ModeDefault, "Bash", shellFx, "ls; npm test; cargo build; go vet ./..."), RuleSet{Settings: allowed}), ScopeLocal)
+	if o == nil || o.Label != "Yes, and don't ask again for cargo build * and go vet * commands in /work/proj" {
+		t.Fatalf("compound option with an allowed part: %+v", o)
+	}
+	o = find(GrantOptions(q(ModeDefault, "Bash", shellFx, "npm test; cargo build; go vet ./...")), ScopeLocal)
+	if o == nil || o.Label != "Yes, and don't ask again for npm test *, cargo build *, and go vet * commands in /work/proj" {
+		t.Fatalf("three parts: %+v", o)
+	}
+	o = find(GrantOptions(q(ModeDefault, "Bash", shellFx, "terraform plan -out x && terraform apply x && kubectl rollout status")), ScopeLocal)
+	if o == nil || o.Label != "Yes, and don't ask again for similar commands in /work/proj" || len(o.SettingsRules) != 3 {
+		t.Fatalf("long list: %+v", o)
+	}
+	// A variable in the command: nothing to remember.
+	for _, cmd := range []string{"a && b $X", "echo $FOO && npm test", "npm test $(cat x)"} {
+		if opts := GrantOptions(q(ModeDefault, "Bash", shellFx, cmd)); len(opts) != 1 {
+			t.Errorf("%q: %+v", cmd, opts)
+		}
+	}
+	// A command that reads outside the working directories: a Read rule
+	// on the directory for the session.
+	qo := q(ModeDefault, "Bash", shellFx, "cat ../other/a.txt")
+	qo.Cwd = "/work/proj"
+	opts := GrantOptions(qo)
+	if o := find(opts, ScopeSession); o == nil || len(opts) != 2 || o.Rule == nil || o.Rule.ToolPattern != "Read" || o.Rule.ResourcePattern != "/work/other/*" ||
+		o.Label != "Yes, allow reading from /work/other from this project" {
+		t.Fatalf("outside read options: %+v", opts)
+	}
+	// A command that writes: the directory joins the working directories.
+	for cmd, dir := range map[string]string{
+		"touch ../other/n.txt":   "/work/other",
+		"echo hi > ../other/zz":  "/work/other",
+		"echo hi > x.txt":        "/work/proj",
+		"npm test | tee log.txt": "/work/proj",
+	} {
+		qo.Resource = cmd
+		opts := GrantOptions(qo)
+		if o := find(opts, ScopeSession); o == nil || len(opts) != 2 || o.AddDir != dir || o.Rule != nil ||
+			o.Label != "Yes, and always allow access to "+dir+" from this project" {
+			t.Errorf("%q: options %+v", cmd, opts)
+		}
+	}
+	// The switch to auto mode, last, when the session may switch.
+	qa := q(ModeDefault, "Bash", shellFx, "npm test")
+	qa.AutoAvailable = true
+	opts = GrantOptions(qa)
+	if len(opts) != 3 || opts[2].Scope != ScopeOnce || opts[2].ThenMode != "auto" || opts[2].Label != "Yes, and switch to auto mode" ||
+		opts[2].Hint != "auto mode handles these prompts for you" {
+		t.Fatalf("auto option: %+v", opts)
+	}
+	qa.Resource = "echo $X"
+	if opts := GrantOptions(qa); len(opts) != 2 || opts[1].ThenMode != "auto" {
+		t.Fatalf("auto option with a variable: %+v", opts)
+	}
+	qa.Tool, qa.Effects, qa.Resource = "Edit", writeFx, "src/a.go"
+	for _, o := range GrantOptions(qa) {
+		if o.ThenMode == "auto" {
+			t.Fatalf("auto option on an edit: %+v", o)
+		}
 	}
 	// High risk and protected: once only.
 	for _, qq := range []Query{
@@ -467,19 +569,24 @@ func TestGrantOptions(t *testing.T) {
 			t.Fatalf("%s %q: %+v", qq.Tool, qq.Resource, opts)
 		}
 	}
-	// File edit: tool-wide for the session, directory for the workspace.
+	// File edit: the switch to acceptEdits, no rule.
 	opts = GrantOptions(q(ModeDefault, "Edit", writeFx, "/work/proj/src/a.go"))
-	if o := find(opts, ScopeSession); o == nil || o.Rule.ResourcePattern != "" {
-		t.Fatalf("edit session option: %+v", opts)
+	if len(opts) != 2 || opts[1].Scope != ScopeOnce || opts[1].ThenMode != "acceptEdits" ||
+		opts[1].Label != "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)" {
+		t.Fatalf("edit options: %+v", opts)
 	}
-	if o := find(opts, ScopeWorkspace); o == nil || o.Rule.ResourcePattern != "src/*" {
-		t.Fatalf("edit workspace option: %+v", opts)
+	raw, _ := json.Marshal(opts)
+	if m := ThenModes("Edit", &sqlite.ApprovalDetail{GrantOptions: raw}); len(m) != 1 || m[0] != "acceptEdits" {
+		t.Fatalf("then_modes %v", m)
 	}
-	if o := find(GrantOptions(q(ModeDefault, "Edit", writeFx, "a.go")), ScopeWorkspace); o == nil || o.Rule.ResourcePattern != "a.go" {
-		t.Fatalf("root file option: %+v", o)
-	}
-	if o := find(GrantOptions(q(ModeDefault, "git_commit", writeFx, "m")), ScopeWorkspace); o == nil || o.Rule.ToolPattern != "git_commit" {
+	// Any other tool: its name, in the local settings file.
+	if o := find(GrantOptions(q(ModeDefault, "git_commit", writeFx, "m")), ScopeLocal); o == nil || o.SettingsRules[0] != "git_commit" ||
+		o.Label != "Yes, and don't ask again for git_commit commands in /work/proj" {
 		t.Fatalf("generic option: %+v", o)
+	}
+	if o := find(GrantOptions(q(ModeDefault, "mcp__demo__echo_text", writeFx, "")), ScopeLocal); o == nil || o.SettingsRules[0] != "mcp__demo__echo_text" ||
+		o.Label != "Yes, and don't ask again for demo — echo_text commands in /work/proj" {
+		t.Fatalf("MCP option: %+v", o)
 	}
 }
 
