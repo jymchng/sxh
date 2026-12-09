@@ -430,8 +430,10 @@ mirror).
   for an agent's report (`processes.move_for_agent_report`) and of a
   sleeping command for a message (`processes.move_sleeping_for_message`),
   and the `web-fetch` agent (`agents.web_fetch_agent`).
-- **Cron jitter** applies to the jobs of the cron tools. `schedule.create`
-  and `/loop` interval schedules run at their exact times.
+- **Cron jitter** applies to the jobs of the cron tools, `/loop`'s
+  included (the skill makes its job with `CronCreate`). A schedule a
+  client makes with `schedule.create`, which Claude Code does not have,
+  runs at its exact times.
 - **Durable cron jobs** live in the daemon's store; there is no
   `.claude/scheduled_tasks.json` copy.
 - **The budget limit of a headless tree** (`max_budget_usd`) is applied by

@@ -28,8 +28,10 @@ const (
 var everyNMinutes = regexp.MustCompile(`^\*/\d+ \* \* \* \*$`)
 
 // Jittered reports a job of the cron tools (CronCreate): its run times
-// carry Claude Code's per-job offset. Schedules made through the
-// protocol and /loop run at their exact times.
+// carry Claude Code's per-job offset. /loop is Claude Code's skill and
+// makes its job with CronCreate, so a loop is jittered too. Schedules a
+// client makes through the protocol (schedule.create) run at their
+// exact times.
 func (s *Schedule) Jittered() bool {
 	return s.Cron != "" && (s.CreatedBy == CreatedByAgent || s.CreatedBy == CreatedByAgentDurable)
 }

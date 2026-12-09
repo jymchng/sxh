@@ -217,7 +217,8 @@ A job of the cron tools has Claude Code's id: 8 hexadecimal characters
 `next_run_at` (and Claude Code's `nextFireAt`, Unix milliseconds, in the
 tools' data, with `humanSchedule` and, for a recurring job, `maxAgeMs`)
 is the shifted time; the tools' texts give it to the nearest minute.
-Schedules made with `schedule.create` and `/loop` run at their exact
+`/loop` makes its job with `CronCreate`, so a loop is shifted too.
+Schedules a client makes with `schedule.create` run at their exact
 times.
 
 A recurring job of the cron tools that reached its age limit
