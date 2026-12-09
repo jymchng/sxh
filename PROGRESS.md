@@ -4,6 +4,21 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: v0.1.56, error causes and the ConfigChange veto race
+
+- **Owner report** (sxh v0.1.53 screen): `/btw` answered "Side question failed: internal error".
+  - The daemon sends -32603 with the cause in `data`, but `RPCError.Error()` showed only the message, and the cause is not logged.
+  - The TUI now appends the cause to an internal error (TestRPCErrorShowsInternalCause). Recorded in ANSWERS.md.
+- **Fixed:** TestConfigChangeVetoesExternalEdit failed in the full suite.
+  - Cause: the session read the refused file while the ConfigChange hook ran (the hook's events arrive before the decision), and such a read became the "prior" settings.
+  - Fix: the prior settings are frozen before the hooks run and thawed only when they accept. The test passes 10/10.
+- **Full suite:** that test was the only failure. Packages rerun after the fix: application, extensions/module and settings all pass. A settings netenv test timed out once at load ≈ 50 and passed on rerun.
+- **In flight:** wave 3 round 1, four agents on Fable:
+  - 3A permissions/sandbox/shell (`worktree-agent-perms3`);
+  - 3B skills/plugins/MCP (`worktree-agent-skills3`);
+  - 3C headless/config/launch (`worktree-agent-launch3`);
+  - 3D wire/memory/tools/code review (`worktree-agent-wire3`).
+
 ## 2026-12-09 CET: v0.1.55, agents and rendering as Claude Code's (wave 2D); wave 2 complete
 
 - **Merged `worktree-agent-agents2`** (7f692f96; AGENT-01/04/06/07/08/09/10/11/15/18, MEM-04, CMD-25, REND-14, SESS-16, TOOL-52):
