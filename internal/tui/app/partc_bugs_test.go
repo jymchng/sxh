@@ -15,7 +15,7 @@ import (
 )
 
 // Side-by-side 2026-12-03 B2 / CMD-49: an unknown /command answers with
-// Claude Code's `● Unknown command: /x` line, visible on the screen
+// Claude Code's `∷ Unknown command: /x` line, visible on the screen
 // (the old footer toast was hidden by the suggestion row), leaves the
 // composer empty and makes no daemon call.
 func TestUnknownCommandNotice(t *testing.T) {
@@ -27,8 +27,8 @@ func TestUnknownCommandNotice(t *testing.T) {
 	}
 	f.key("enter")
 	scr := f.screen()
-	if !strings.Contains(scr, "● Unknown command: /nosuchcommand\n") {
-		t.Fatalf("no `● Unknown command` line:\n%s", scr)
+	if !strings.Contains(scr, "∷ Unknown command: /nosuchcommand\n") {
+		t.Fatalf("no `∷ Unknown command` line:\n%s", scr)
 	}
 	if !f.m.comp.Empty() || strings.Contains(scr, "No commands match") {
 		t.Fatalf("the composer keeps the command:\n%s", scr)
@@ -38,7 +38,7 @@ func TestUnknownCommandNotice(t *testing.T) {
 	}
 	// A second Enter changes nothing and still shows the line.
 	f.key("enter")
-	if !strings.Contains(f.screen(), "● Unknown command: /nosuchcommand") {
+	if !strings.Contains(f.screen(), "∷ Unknown command: /nosuchcommand") {
 		t.Fatalf("the notice went away on Enter:\n%s", f.screen())
 	}
 	// Up recalls the text.
@@ -54,7 +54,7 @@ func TestUnknownCommandSuggestion(t *testing.T) {
 	f.typeText("/hlep")
 	f.m.comp.CloseMenu()
 	f.key("enter")
-	if !strings.Contains(f.screen(), "● Unknown command: /hlep. Did you mean /help?") {
+	if !strings.Contains(f.screen(), "∷ Unknown command: /hlep. Did you mean /help?") {
 		t.Fatalf("no suggestion:\n%s", f.screen())
 	}
 }

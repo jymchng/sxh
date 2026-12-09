@@ -98,6 +98,9 @@ type Options struct {
 	// (the hub's box, where Enter picks the workspace or agent). The
 	// session's prompt opens it with no row selected, as Claude Code.
 	MentionSelectFirst bool
+	// CommandArgs lists the completions of the argument at the end of a
+	// "/name args" draft (argmenu.go). nil: no argument completions.
+	CommandArgs func(draft string) ArgList
 }
 
 // Result is what a key, action or paste did.
@@ -253,6 +256,9 @@ func (m *Model) SetSessionPrompts(fn func() []HistoryEntry) { m.opts.SessionProm
 // SetShellCheck sets Options.ShellUnavailable (why "!" shell mode cannot
 // run now; "" when it can).
 func (m *Model) SetShellCheck(fn func() string) { m.opts.ShellUnavailable = fn }
+
+// SetCommandArgs sets the source of slash-command argument completions.
+func (m *Model) SetCommandArgs(fn func(draft string) ArgList) { m.opts.CommandArgs = fn }
 
 // SetPlaceholder sets the dim text shown when the draft is empty.
 func (m *Model) SetPlaceholder(s string) { m.placeholder = s }
@@ -487,7 +493,12 @@ func (m *Model) Do(action string) Result {
 	}
 	switch action {
 	case ActionSubmit:
-		if _, t, ok := m.selectedRow(); ok && t.kind != menuSlash {
+		if _, t, ok := m.selectedRow(); ok && t.kind == menuArg {
+			if m.submitArg() {
+				return Result{Handled: true}
+			}
+			return m.submit(false)
+		} else if ok && t.kind != menuSlash {
 			m.acceptMenu(false) // Enter picks an "@", ":" or mid-prompt "/" completion
 			return Result{Handled: true}
 		}

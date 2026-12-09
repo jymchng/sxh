@@ -39,7 +39,13 @@ func (h host) Commands() []commands.Entry { return h.m.commandEntries() }
 // commandEntries is the registry as this client shows it: availability
 // from the daemon's gates, descriptions from Describe.
 func (m *Model) commandEntries() []commands.Entry {
-	out := commands.Entries(m.gate)
+	all := commands.Entries(m.gate)
+	out := all[:0]
+	for _, e := range all {
+		if m.commandEnabled(e.Command) {
+			out = append(out, e)
+		}
+	}
 	for i, e := range out {
 		if e.Describe != nil || e.Hint != nil {
 			c := *e.Command
@@ -54,6 +60,13 @@ func (m *Model) commandEntries() []commands.Entry {
 	}
 	return out
 }
+
+// commandEnabled is the command's state predicate (Claude Code's
+// isEnabled): a command it turns off is neither listed nor run.
+func (m *Model) commandEnabled(c *commands.Command) bool {
+	return c.Enabled == nil || c.Enabled(host{m})
+}
+
 func (h host) NewSession() tea.Cmd      { return h.m.newSession() }
 func (h host) StatusLines() [][2]string { return h.m.statusLines() }
 

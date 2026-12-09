@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/autofixpr"
 	"github.com/sxh-io/sxh/internal/envx"
 	"os"
 	"os/signal"
@@ -36,6 +37,11 @@ func main() {
 	// outlives the daemon (internal/procs/shim.go).
 	if procs.IsShim(os.Args) {
 		os.Exit(procs.RunShim(os.Args[2:]))
+	}
+	// The /autofix-pr watcher (internal/autofixpr) runs here: a process
+	// of the autofix agent's session, read by its monitor.
+	if len(os.Args) > 1 && os.Args[1] == autofixpr.Command {
+		os.Exit(autofixpr.Main(os.Args[2:], os.Stdout, os.Stderr))
 	}
 	// `sxh plugin …` runs here: validation reads plugins with the
 	// daemon's extension loaders (see internal/plugins/plugincli).

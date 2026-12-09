@@ -29,7 +29,7 @@ func init() {
 	daemonlink.RegisterGate(GateWorkflows, []string{"workflow.list", "workflow.get", "workflow.stop"}, "workflows")
 	RegisterAttachHook(seedWorkflows)
 	commands.Register(&commands.Command{
-		Name: "workflows", Description: "View dynamic workflow runs",
+		Name: "workflows", Description: "Browse running and completed workflows",
 		Gate: string(GateWorkflows),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := h.(host).m

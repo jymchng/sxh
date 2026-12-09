@@ -126,3 +126,20 @@ func TestCdPromptDisclosesAndTellsTheModel(t *testing.T) {
 		t.Fatal("asked about unreadable settings")
 	}
 }
+
+// CMD-41: a move the Cd rules refuse is Claude Code's answer, recorded as
+// /cd's output; nothing is moved.
+func TestCdRefusedByRule(t *testing.T) {
+	const text = "Can't move to /srv/app — /cd is turned off by the Cd rule in user settings. Update the rule in /permissions to move between directories again."
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Handle("session.move", func(any) (any, error) {
+			return nil, &daemonlink.RPCError{Code: -32602, Message: text}
+		})
+	}), append([]string{"session_move"}, recFeatures...)...)
+	f.command("/cd /srv/app")
+	wantRecord(t, f, "cd", "/srv/app", text, "", false)
+	th := f.m.o.Theme
+	if got := styleRecords["cd"](th, text); got == text || !strings.Contains(got, "/srv/app") {
+		t.Fatalf("the directory and the rule are not bold: %q", got)
+	}
+}

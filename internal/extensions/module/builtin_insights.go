@@ -66,8 +66,9 @@ func (m *Module) insightsGates(ctx context.Context, sess *session.Session) insig
 	if snap, err := m.app.SettingsForSession(ctx, sess.ID); err == nil && snap != nil {
 		g.HasAutoModeEnvironment = len(snap.Strings(settings.KeyAutoEnvironment)) > 0
 	}
-	// /auto-mode-setup is not a daemon command: no setup recommendation.
-	g.SetupSkillAvailable = false
+	// /auto-mode-setup runs wherever auto mode may (Claude Code also
+	// asks its server flag, which sxh treats as on).
+	g.SetupSkillAvailable = g.AutoModeAvailable
 	return g
 }
 

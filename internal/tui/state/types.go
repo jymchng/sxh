@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/toolnames"
@@ -455,14 +456,53 @@ func (it *Item) ReasoningText() string {
 // earlier under a snake_case tool name comes back under today's name
 // with today's input fields, so that old sessions render as new ones.
 func (it *Item) ToolCall() (callID, name string, args json.RawMessage) {
+	if len(it.Content) == 0 {
+		return "", "", nil
+	}
+	key := rawKey{&it.Content[0], len(it.Content)}
+	toolCallMemo.mu.Lock()
+	if v, ok := toolCallMemo.m[key]; ok {
+		toolCallMemo.mu.Unlock()
+		return v.callID, v.name, v.args
+	}
+	toolCallMemo.mu.Unlock()
 	var c struct {
 		CallID    string          `json:"call_id"`
 		Name      string          `json:"name"`
 		Arguments json.RawMessage `json:"arguments"`
 	}
 	_ = json.Unmarshal(it.Content, &c)
-	return c.CallID, toolnames.Current(c.Name), toolnames.CurrentInput(c.Name, c.Arguments)
+	v := toolCallDecoded{c.CallID, toolnames.Current(c.Name), toolnames.CurrentInput(c.Name, c.Arguments)}
+	toolCallMemo.mu.Lock()
+	if len(toolCallMemo.m) >= toolCallMemoMax {
+		toolCallMemo.m = map[rawKey]toolCallDecoded{}
+	}
+	toolCallMemo.m[key] = v
+	toolCallMemo.mu.Unlock()
+	return v.callID, v.name, v.args
 }
+
+// rawKey identifies a JSON document by its bytes' address and length:
+// an item's content is never changed in place (an update stores a new
+// slice), so a render decodes each tool call once instead of once per
+// question it asks of it (a 1 MB argument made a frame take seconds,
+// TERM-25).
+type rawKey struct {
+	p *byte
+	n int
+}
+
+type toolCallDecoded struct {
+	callID, name string
+	args         json.RawMessage
+}
+
+const toolCallMemoMax = 4096
+
+var toolCallMemo = struct {
+	mu sync.Mutex
+	m  map[rawKey]toolCallDecoded
+}{m: map[rawKey]toolCallDecoded{}}
 
 // ToolResult decodes a tool_result item. Today's daemon nests the output
 // as {output:{output,is_error}}; newer daemons store a string (contract

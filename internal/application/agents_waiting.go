@@ -50,6 +50,26 @@ func (m *AgentsModule) waitingOf(ctx context.Context, childID string) *agents.Wa
 	return w
 }
 
+// stopWaitingWork stops the background shells a waiting child started
+// (agent.cancel on a run with no active turn), recording the stop as a
+// client's. It reports whether any was stopped.
+func (m *AgentsModule) stopWaitingWork(ctx context.Context, childID string) bool {
+	running := m.childShells(ctx, childID)
+	if len(running) == 0 {
+		return false
+	}
+	_ = m.s.db.WithTx(ctx, func(tx *sqlTx) error {
+		return m.runs.SetRunStoppedByTx(ctx, tx, childID, StoppedByClient)
+	})
+	mgr := ProcsOf(m.s)
+	for _, p := range running {
+		if _, err := mgr.Stop(context.WithoutCancel(ctx), p.ID, "", "stopped with its agent"); err != nil {
+			m.s.log.Warn("agents: stop waiting work", "child", childID, "process", p.ID, "err", err)
+		}
+	}
+	return true
+}
+
 // childShells lists the background shells childID's agent started that
 // still run.
 func (m *AgentsModule) childShells(ctx context.Context, childID string) []*procs.Process {

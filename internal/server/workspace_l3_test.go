@@ -933,3 +933,55 @@ func TestSessionMove(t *testing.T) {
 	err = obs.Do(ctx, "session.move", map[string]any{"session_id": sid, "path": dest}, &r)
 	wantCode(t, err, -32004, "controller move")
 }
+
+// CMD-41: session.move obeys the Cd rules as Claude Code's /cd does: a
+// deny rule excludes directories, allow rules make an allowlist, and the
+// refusals are Claude Code's texts. check refuses the same way.
+func TestSessionMoveCdRules(t *testing.T) {
+	base := t.TempDir()
+	if real, err := filepath.EvalSymlinks(base); err == nil {
+		base = real
+	}
+	for _, sub := range []string{"ok", "no/x"} {
+		if err := os.MkdirAll(filepath.Join(base, sub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	outside := t.TempDir()
+	if real, err := filepath.EvalSymlinks(outside); err == nil {
+		outside = real
+	}
+	pat := "/" + base // "//abs": rooted at the filesystem root
+	d, _ := startWS(t, func(c *config.Config) {
+		c.Permissions.Rules = []config.RuleConfig{
+			{Tools: []string{"Cd"}, Resources: []string{pat + "/no/**"}, Effect: "deny"},
+			{Tools: []string{"Cd"}, Resources: []string{pat + "/**"}, Effect: "allow"},
+		}
+	})
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "approver")
+	var r struct {
+		Primary string
+		Changed bool
+	}
+	for _, check := range []bool{true, false} {
+		err := c.Do(ctx, "session.move", map[string]any{"session_id": sid, "path": filepath.Join(base, "no", "x"), "check": check}, &r)
+		want := "Can't move to " + filepath.Join(base, "no", "x") + " — it's excluded by the Cd(" + pat + "/no/**) rule in daemon configuration. Pick a directory outside that rule, or update it in /permissions."
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("denied (check %v): %v", check, err)
+		}
+		wantCode(t, err, -32602, "denied move")
+		err = c.Do(ctx, "session.move", map[string]any{"session_id": sid, "path": outside, "check": check}, &r)
+		want = "Can't move to " + outside + " — /cd is limited to directories matching " + pat + "/**. Pick a matching directory, or add a Cd rule in /permissions."
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("outside the allowlist (check %v): %v", check, err)
+		}
+	}
+	if ev := replay(t, c, sid, "workspace.moved"); len(ev) != 0 {
+		t.Fatalf("a refused move moved: %+v", ev)
+	}
+	if err := c.Do(ctx, "session.move", map[string]any{"session_id": sid, "path": filepath.Join(base, "ok")}, &r); err != nil || !r.Changed || r.Primary != filepath.Join(base, "ok") {
+		t.Fatalf("allowed move: %v %+v", err, r)
+	}
+}
