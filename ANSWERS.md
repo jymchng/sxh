@@ -3,6 +3,33 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 00:40 CET (two decisions from the parity harness)
+
+**Owner (answering two questions):**
+1. What should sxh send to api.anthropic.com, given that Claude Code sends the `claude-code-20250219` beta with its billing block and identity headers? **None of it.**
+2. Streaming text: like Claude Code (whole lines, no caret), or keep word by word? **Like Claude Code.**
+
+**Answer:** Both are recorded in docs/differences-from-cc.md.
+- **Requests:** sxh keeps v0.1.67's behaviour: no claude-code beta, no billing block, no x-app or x-claude-code headers, no metadata.user_id.
+- **Streaming:** it becomes whole lines, as 2.1.339 draws it (REND-05 changes); the TUI agent builds it.
+- **What the harness found:** 27 differences that are sxh bugs (docs/cc-parity/harness-report.md). Among them:
+  - compaction sends only the first prompt;
+  - the default effort is high instead of medium;
+  - `-p` exits 10 and prints errors on stderr where Claude Code prints the result and exits 1;
+  - a title request is made in every `-p` run;
+  - `/model` text is sent to the model;
+  - `--permission-mode default` is refused.
+
+  Five agents fix them by area, and the harness's CI test (`TestRequestShapes`) keeps them fixed.
+- **Questions the agents raised, settled by the default rule** (follow Claude Code):
+  - exit status 1 on a failed turn (D15 was a plan choice, not an owner decision);
+  - project agent memory in the project's folder (Q19);
+  - no save turn before compaction (Q26 dropped);
+  - MEM-17 amended (no revisions or restore);
+  - `teammateMode` and `keybindingFlavor` built;
+  - agent teams (AGENT-16, MSG-22) built in full;
+  - the Agent tool in the background by default, as 2.1.339 does.
+
 ## 2026-12-09 23:40 CET (agents push regularly; the `dev` branch)
 
 **Owner:** "Agents must always commit and push regularly to remote on their worktree branches." Then: a `dev` branch before main, with no CI, to keep the commits that must reach the remote while main runs its ci, so changes are not lost if this machine goes down.

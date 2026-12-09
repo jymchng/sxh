@@ -679,3 +679,17 @@ Nothing here sends anything to Anthropic.
   user's environment comes from: a daemon started from another terminal
   has that terminal's SSH agent.
 
+
+
+## Requests to api.anthropic.com: no Claude Code identity (owner decision, 2026-12-10)
+
+Claude Code 2.1.339, with a plain API key, sends api.anthropic.com the `claude-code-20250219` beta together with its billing attribution:
+- a first system block `x-anthropic-billing-header: cc_version=…; cc_entrypoint=sdk-cli`;
+- `x-app: cli`, `x-claude-code-session-id` and the request-class headers;
+- `metadata.user_id`.
+
+The parity harness recorded these (docs/cc-parity/harness-report.md). **sxh sends none of them.** sxh identifies as sxh, and its requests are billed as plain API use. History: v0.1.57–v0.1.66 sent the beta alone, and Anthropic refused API keys with "Your credit balance is too low" (owner's report, 2026-12-09). The harness classes `a-betas`, `a-identity-headers` and `b-billing` are this deviation.
+
+## Streaming text (owner decision, 2026-12-10)
+
+sxh follows Claude Code 2.1.339: the model's text appears a whole line at a time, with no caret. The word-by-word stream with a `▍` caret (REND-05, an earlier sxh addition) is dropped.
