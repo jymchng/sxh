@@ -46,6 +46,12 @@ var Features = []string{
 	// ("name@marketplace") in plugin.list, plugin.enable, plugin.disable
 	// and plugin.uninstall.
 	"plugin_marketplaces",
+	// plugin_dependencies: plugin.json "dependencies" — plugin.install
+	// installs them (dependencies, unresolved), plugin.enable turns them
+	// on, plugin.disable refuses a plugin another enabled plugin needs,
+	// and plugin.list has dependencies, dependency_errors and the status
+	// "unsatisfied".
+	"plugin_dependencies",
 	// skills.list carries usage_count and last_used_at.
 	"skill_usage",
 	// URL-mode MCP elicitation (interaction payload mode "url") and the

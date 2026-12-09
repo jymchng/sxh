@@ -309,7 +309,7 @@ func (m *Module) pluginDataDir(p *plugins.Plugin) string {
 	if m.userDir == "" {
 		return ""
 	}
-	return filepath.Join(m.userDir, "plugins", "data", plugins.DataDirName(p.ID()))
+	return filepath.Join(plugins.UserPluginsDir(m.userDir), "data", plugins.DataDirName(p.ID()))
 }
 
 // withVars returns the skill with its rendering variables set.

@@ -719,7 +719,7 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 		pluginDirs = append(pluginDirs, scoped{filepath.Join(workspace, ".sxh", "plugins"), plugins.ScopeProject, workspace})
 	}
 	if m.userDir != "" && fromUser && !bare {
-		pluginDirs = append(pluginDirs, scoped{filepath.Join(m.userDir, "plugins"), plugins.ScopeUser, store.UserScope})
+		pluginDirs = append(pluginDirs, scoped{plugins.UserPluginsDir(m.userDir), plugins.ScopeUser, store.UserScope})
 	}
 	var enabled []*plugins.Plugin
 	seenPlugin := map[string]bool{}
@@ -821,6 +821,8 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 		enabled = append(enabled, p)
 		snap.plugins = append(snap.plugins, pluginEntry{p: p, status: "enabled"})
 	}
+	// A plugin whose dependencies are unmet does not load.
+	enabled = dropUnsatisfied(snap, enabled, problem)
 	var probs []extensions.Problem
 	snap.commands, probs = extensions.DiscoverCommands(cmdRoots)
 	snap.problems = append(snap.problems, probs...)

@@ -23,6 +23,7 @@ Methods, events, tools and capability strings of the extensions area
 | `plugin_uninstall` | `plugin.uninstall` |
 | `extensions_reload` | `extensions.reload` |
 | `plugin_policy` | managed plugin allow-list: `plugin.list` `policy`, status `blocked`, error `plugin_blocked_by_policy` |
+| `plugin_dependencies` | plugin.json `dependencies`: `plugin.install` `dependencies` / `unresolved`, `plugin.list` `dependencies`, `dependency_errors` and status `unsatisfied` (see [Plugin dependencies](#plugin-dependencies)) |
 | `hook_progress` | the ephemeral `hook.progress` event |
 | `hook_heartbeat` | `hook.progress` is sent again with `heartbeat: true` and `elapsed_ms` every `CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS` while an event's hooks run |
 | `skill_shell` | `commands.render {run_shell}` and shell expansions in the `Skill` tool |
@@ -1096,12 +1097,14 @@ returns `policy: {source, allow_list, allowed, blocked, error}` when a
 policy file exists.
 
 `components` lists **every** component of every kind; `counts` has every
-kind, zero included. `digest` is 32 hex characters (SHA-256 over every
+kind, zero included. `dependencies` and `dependency_errors` are described
+in [Plugin dependencies](#plugin-dependencies). `digest` is 32 hex characters (SHA-256 over every
 file's path, executable bits and content). `executables` lists what would
 run with the user's rights: `hook <Event>: <command>`, `mcp server <name>:
 <command line>`, `file <relative path>` (files with an executable bit). `status`: `enabled`, `disabled`, `changed` (enabled
 for a digest that no longer matches the files: not loaded until enabled
-again), or `blocked` (managed policy).
+again), `blocked` (managed policy), or `unsatisfied` (enabled, but a
+dependency is missing, off or out of range: not loaded).
 
 What an enabled plugin's components do:
 
@@ -1172,7 +1175,7 @@ All but `plugin.marketplace.list` need the admin connection.
 | `plugin.marketplace.add` | `{session_id?, source, scope?, sparse?}` — `source` is `owner/repo`, a git URL, a `marketplace.json` URL or a folder; `scope` `user` (default), `project` or `local` | `{name, scope, message}` |
 | `plugin.marketplace.remove` | `{session_id?, name}` | `{name, message, uninstalled}` — its plugins are uninstalled |
 | `plugin.marketplace.update` | `{session_id?, name?}` (every marketplace without `name`) | `{message, updated}` |
-| `plugin.install` | `{session_id?, plugin, scope?}` — `plugin` is `name` or `name@marketplace` | `{id, scope, version, already?, dir, message}` |
+| `plugin.install` | `{session_id?, plugin, scope?}` — `plugin` is `name` or `name@marketplace` | `{id, scope, version, already?, dir, message, dependencies?, unresolved?}` |
 | `plugin.update` | `{session_id?, plugin, scope?}` | `{id, scope, version, old_version?, already?, message}` |
 
 `Marketplace`: `{name, source, source_label, install_location,
@@ -1183,6 +1186,53 @@ alpha@git-mkt (scope: user)`); errors carry Claude Code's text.
 `plugin.list` returns the same `marketplaces` list beside `plugins`, so
 one call fills the `/plugin` dialog. An installed plugin is enabled in
 the settings file of its scope (`enabledPlugins`), as Claude Code does.
+
+### Plugin dependencies
+
+Feature `plugin_dependencies` (Claude Code 2.1.339; built from a best
+guess, see [differences-from-cc.md](../differences-from-cc.md)). A
+plugin's `plugin.json` lists the plugins it needs:
+
+```json
+{"name": "deploy-kit", "version": "3.1.0",
+ "dependencies": ["audit-logger", {"name": "secrets-vault", "version": "~2.1.0"}, "x@other-marketplace"]}
+```
+
+An entry is a name (resolved in the plugin's own marketplace), a
+`name@marketplace` id, or `{name, version?, marketplace?}`; `version` is
+a node-semver range (`~2.1.0`, `^2.0`, `>=1.4`, `=2.1.0`, `1.x`, `a - b`,
+`||`), which matches a pre-release only when it names one of the same
+version (`^2.0.0-0`).
+
+- **`plugin.install`** installs and enables the dependencies at the same
+  scope, transitively, and lists them in `dependencies`. A dependency in
+  another marketplace needs that marketplace in the dependent
+  marketplace's `allowCrossMarketplaceDependenciesOn` (marketplace.json).
+  For a plugin with its own git repository, a range picks the highest
+  `<name>--v<version>` tag that satisfies every range; a relative plugin
+  is installed from the marketplace's copy. When a dependency cannot be
+  installed, nothing is. With `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`
+  set, no dependency is installed: they come back in `unresolved`.
+  Installing again a plugin that came as a dependency marks it as
+  installed by the user. A dependency's install record has
+  `autoInstalled: true` (`installed_plugins.json`).
+- **`plugin.enable`** turns on the installed dependencies that are off,
+  and fails when one is not installed (`Dependency "x@m" is not
+  installed. Install it first: sxh plugin install x@m`).
+- **`plugin.disable`** refuses a plugin another enabled plugin needs, with
+  the commands that disable them in order (`Plugin "x@m" is still
+  required by a@m. To disable them together, run: sxh plugin disable a@m
+  && sxh plugin disable x@m`).
+- **`plugin.uninstall`** leaves the dependencies; `sxh plugin prune`
+  removes the auto-installed ones nothing needs.
+- **Loading.** An enabled plugin whose dependency is missing, off, or at
+  a version outside its range does not load. `plugin.list` gives it
+  `status: "unsatisfied"` and `dependency_errors: [{type, dependency,
+  message}]` (`type` is `dependency-unsatisfied` or
+  `dependency-version-unsatisfied`, Claude Code's names); every row has
+  `dependencies: [{id, name, version?, marketplace?}]`. The messages are
+  Claude Code's: `Dependency "x@m" is not installed`, `Dependency "x@m" is
+  disabled`, `Requires "x@m" ~2.1.0, installed 2.2.0`.
 
 ### Handler types
 
