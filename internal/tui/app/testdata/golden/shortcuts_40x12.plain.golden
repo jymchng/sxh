@@ -5,8 +5,8 @@
 ───────────────────────────── calc-mod ─
 ❯ Try "edit <filepath> to…"
 ────────────────────────────────────────
+  ! for shell mode · needs user_shell
   / for commands
+  @ for file paths · needs workspace_fi…
+  /btw for side question · needs side_q…
   esc twice to clear input
-  shift+tab to cycle modes
-  ctrl+o to see full transcript
-  backslash (\) then enter to add a line

@@ -431,3 +431,21 @@ func TestAvailableModelsAsClaudeCode(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// sxh doctor (Check) resolves `~/` in permission rules against the home
+// directory: Read(~/.ssh/**) is a valid rule, not "no home directory".
+func TestCheckResolvesHomeInRules(t *testing.T) {
+	dir := t.TempDir()
+	user := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(user, []byte(`{"permissions": {"deny": ["Read(~/.ssh/**)"]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, home := range []string{filepath.Join(dir, "home"), ""} {
+		if home == "" {
+			t.Setenv("HOME", filepath.Join(dir, "home2"))
+		}
+		if rep := Check(CheckOptions{Paths: Paths{User: user}, Home: home}); len(rep.Errors) != 0 {
+			t.Fatalf("home %q: %+v", home, rep.Errors)
+		}
+	}
+}

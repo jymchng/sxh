@@ -499,7 +499,7 @@ Durable:
 | `turn.status_changed` | `{turn_id, session_id, from, to, reason?}` — approval window enter/leave |
 | `session.created` | `{session_id, status, name, workspace_path, kind, parent_session_id, parent_turn_id, parent_call_id, forked_from_turn_id}` |
 | `session.config_changed` | `{session_id, changed: {key: value}, by}` (`""` = cleared) |
-| `usage.recorded` | `{turn_id, item_id, iteration, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, duration_ms, stop_reason}` + area fields (e.g. `cost_micro_usd`, `priced`, `session_totals`). `input_tokens` excludes cache reads/writes. `purpose: "auto_mode"` marks a request of the auto mode classifier ([turns](protocol/turns.md)). |
+| `usage.recorded` | `{turn_id, item_id, iteration, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, duration_ms, stop_reason}` + area fields (e.g. `cost_micro_usd`, `priced`, `session_totals`). `input_tokens` excludes cache reads/writes. `purpose: "auto_mode"` marks a request of the auto mode classifier ([turns](protocol/turns.md)); `purpose: "side_question"` (or the side query's purpose) with `query_id` and an empty `turn_id` marks a side query ([history](protocol/history.md)). |
 | `permission.requested` | adds `call_id, input, summary, effects` |
 | `permission.cancelled` | the approval resolution payload (approval fields, `resolved_by`, `note`, `resolved_at`) plus `reason`: `"requesting execution cancelled"` or `"daemon restart"` |
 | `checkpoint.taken` | carries `checkpoint_id` |

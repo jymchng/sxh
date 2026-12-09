@@ -118,6 +118,10 @@ const extBtwRunning = "tui4.btw.running"
 // session id (map[string][]btw.Exchange), oldest first.
 const extBtwHistory = "tui.btw.history"
 
+// extBtwForkAborted marks a /btw fork aborted with Esc or Ctrl+C while
+// agent.fork ran.
+const extBtwForkAborted = "tui.btw.fork_aborted"
+
 // wheelPanel scrolls the /btw answer when the wheel turns over the panel.
 func (m *Model) wheelPanel(msg tea.MouseWheelMsg) bool {
 	p, _ := m.dlg.TopAt(dialogs.Panel).(*btw.Panel)
@@ -239,7 +243,12 @@ func handleBtwMsg(m *Model, msg tea.Msg) tea.Cmd {
 		m.setBtwHistory(append([]btw.Exchange(nil), hist[n:]...))
 		return nil
 	case btw.Closed:
-		// The update hook cancels the query once the panel is gone.
+		// The update hook cancels the query once the panel is gone. A
+		// fork under way is aborted: its agent is stopped when
+		// agent.fork answers, and nothing is recorded.
+		if r.AbortFork {
+			m.s.SetExt(extBtwForkAborted, true)
+		}
 		return nil
 	case btw.Forward:
 		// A key the panel does not take goes where it would have gone
@@ -282,6 +291,7 @@ func (m *Model) btwFork(q, a string) tea.Cmd {
 		closePanel(m)
 		return sys(m, "Couldn't fork: sxh-daemon cannot start a forked agent (agent.fork)", recUser)
 	}
+	m.s.SetExt(extBtwForkAborted, false)
 	params := map[string]any{
 		"session_id": m.sid(), "directive": q, "origin": "btw",
 		"extra_messages": []map[string]string{{"role": "user", "text": q}, {"role": "assistant", "text": a}},
@@ -291,6 +301,13 @@ func (m *Model) btwFork(q, a string) tea.Cmd {
 		Name           string `json:"name"`
 	}, err error) tea.Cmd {
 		closePanel(m)
+		if aborted, _ := m.s.Ext(extBtwForkAborted).(bool); aborted {
+			m.s.SetExt(extBtwForkAborted, false)
+			if err != nil || r.ChildSessionID == "" {
+				return nil
+			}
+			return call(m, "agent.cancel", map[string]any{"session_id": r.ChildSessionID}, func(*Model, map[string]any, error) tea.Cmd { return nil })
+		}
 		if err != nil {
 			msg := errText(err)
 			var re *daemonlink.RPCError

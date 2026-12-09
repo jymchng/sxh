@@ -76,24 +76,40 @@ func canonicalModel(id string) string {
 // maxEffortLevel (the lowest value of any source) and the model's own
 // maxEffortLevel ("max" exempts the model from the top-level one).
 func (s *Snapshot) Effort(model, explicit string) string {
-	e := explicit
+	e, _ := s.EffortSource(model, explicit)
+	return e
+}
+
+// Effort sources reported by EffortSource (model.list's effort_source).
+const (
+	EffortFromSession      = "session"       // the session's own pick (/effort, --effort, the picker)
+	EffortFromModelSetting = "model_setting" // modelSettings.<model>.effortLevel
+	EffortFromSetting      = "setting"       // effortLevel
+	EffortFromCap          = "cap"           // clamped by maxEffortLevel
+)
+
+// EffortSource is Effort with the source of the level: one of the
+// EffortFrom* names, or "" when no level is set (the model's default).
+func (s *Snapshot) EffortSource(model, explicit string) (string, string) {
+	e, src := explicit, EffortFromSession
 	entry := s.modelEntry(model)
 	if e == "" {
 		if v, ok := entry["effortLevel"].(string); ok && effortRank(v) >= 0 {
-			e = v
+			e, src = v, EffortFromModelSetting
 		}
 	}
 	if e == "" {
 		e, _ = s.String(KeyEffort)
+		src = EffortFromSetting
 	}
 	if e == "" {
-		return ""
+		return "", ""
 	}
 	ceiling := s.MaxEffort(model)
 	if r := effortRank(ceiling); r >= 0 && effortRank(e) > r {
-		return ceiling
+		return ceiling, EffortFromCap
 	}
-	return e
+	return e, src
 }
 
 // MaxEffort is the effort ceiling of model ("" = none): the model's own

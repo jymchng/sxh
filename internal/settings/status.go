@@ -20,7 +20,7 @@ func stored(note string) keyStatus  { return keyStatus{StatusStored, note} }
 const (
 	whyAccount   = "Needs an Anthropic account, organization or claude.ai service; sxh signs in to none."
 	whyRemote    = "Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have."
-	whyPlugins   = "sxh has no plugin marketplaces; its plugins are enabled through the daemon (docs/extensions.md)."
+	whyPlugins   = "sxh's plugin marketplaces (internal/plugins/market, /plugin) do not read this key yet."
 	whyCloudAuth = "sxh reaches models through the daemon's providers (docs/daemon-settings.md), which have no AWS, Google Cloud or proxy credential helper."
 	whyClient    = "For clients: served by settings.get; the daemon does not act on it."
 	byTUI        = "For clients: the TUI acts on it (the daemon serves it with settings.get)."
@@ -181,7 +181,7 @@ var statusTable = map[string]keyStatus{
 	"responseComparisonEnabled":        stored(whyAccount),
 	"showClearContextOnPlanAccept":     applied("The TUI's plan pane offers \"Yes, clear context and …\": the plan is implemented in a new session in that mode."),
 	"askUserQuestionTimeout":           applied(byTUI),
-	"dialogExpiry":                     stored(whyRemote),
+	"dialogExpiry":                     stored("Shown and written by /config (Dialog expiry). It times out dialogs parked for a remote client, which sxh does not have; sxh-daemon's own deadline is daemon.permissions.interactionTimeout."),
 	"agent":                            applied("The named agent runs the main thread: its prompt replaces the system prompt, and its model (unless the session set one), effort, memory, tools and disallowedTools apply."),
 	"modelProposedGoals":               applied("SetGoal, GetGoal and PauseGoal are offered in interactive main sessions: auto sets the goal directly, alwaysAsk asks the user first (forced when project or local settings set the key), disabled withholds the tools."),
 	"companyAnnouncements":             applied(byTUI),
@@ -210,18 +210,18 @@ var statusTable = map[string]keyStatus{
 	"axScreenReader":                   applied("The TUI's linear (screen-reader) layout, from the managed, flag, user and daemon settings only."),
 
 	// Plugins and marketplaces.
-	"enabledPlugins":               stored(whyPlugins),
+	"enabledPlugins":               applied("Turns marketplace plugins on or off per scope (internal/plugins/market, /plugin); the cc-plugin-agents-md entry turns that built-in plugin's AGENTS.md loading on or off."),
 	"prependPlugins":               stored(whyPlugins),
 	"appendPlugins":                stored(whyPlugins),
-	"extraKnownMarketplaces":       stored(whyPlugins),
+	"extraKnownMarketplaces":       applied("Marketplaces known in addition to the ones added with /plugin; written by /plugin when a marketplace is added to a settings scope."),
 	"additionalMarketplaces":       stored(whyPlugins),
-	"strictKnownMarketplaces":      stored(whyPlugins),
-	"allowedMarketplaces":          stored(whyPlugins),
-	"blockedMarketplaces":          stored(whyPlugins),
+	"strictKnownMarketplaces":      applied("Managed: only marketplace sources matching an entry may be added or used."),
+	"allowedMarketplaces":          applied("Alias of strictKnownMarketplaces."),
+	"blockedMarketplaces":          applied("Managed: marketplace sources matching an entry may not be added or used."),
 	"disableCommandPluginSources":  stored(whyPlugins),
 	"disableSideloadFlags":         stored(whyPlugins),
 	"pluginSuggestionMarketplaces": stored(whyPlugins),
-	"pluginConfigs":                stored(whyPlugins),
+	"pluginConfigs":                applied("The options of cc-plugin-agents-md (instructionFiles, projectInstructions) choose which AGENTS.md files load; other plugins' options are stored."),
 	"pluginTrustMessage":           stored(whyPlugins),
 	"channelsEnabled":              stored(whyAccount),
 	"allowedChannelPlugins":        stored(whyAccount),
@@ -278,7 +278,7 @@ var statusTable = map[string]keyStatus{
 	"isolatePeerMachines":               stored(whyRemote),
 	"daemonColdStart":                   stored("Names Claude Code's own background daemon; sxh-daemon is started by its service or by the client."),
 	"crossSessionInbound":               applied("Messages from the user's other sessions (SendMessage; not the session's own agents): refuse turns them away, hold queues them without waking the model (they are read at the next turn the user starts), accept and unset deliver them."),
-	"remoteMessageReceipts":             stored(whyRemote),
+	"remoteMessageReceipts":             stored("Shown and written by /config (Delivery notices to and from cloud and Remote Control sessions). It governs notices about cloud and Remote Control sessions, which sxh does not have."),
 	"autoUploadSessions":                stored(whyAccount),
 	"inputNeededNotifEnabled":           applied("A waiting approval or question is pushed to the pushNotifications channels when the user is away from the terminal."),
 	"agentPushNotifEnabled":             applied("PushNotification sends to the pushNotifications channels (ntfy, a webhook); off, it answers that push is disabled in /config."),
@@ -289,6 +289,7 @@ var statusTable = map[string]keyStatus{
 	KeyProviders:   applied(whyDaemon),
 	KeyDaemon:      applied(whyDaemon),
 	KeyPush:        applied("PushNotification and input-needed pushes go to these channels."),
+	KeyTUI:         applied("The terminal's sxh-only preferences (screen reader layout, autostart, …), read and written by the TUI (/config)."),
 	KeyArtifacts:   applied("The Artifact tool's static publish directory and its URL."),
 	KeyDesignSync:  applied("Turns on DesignSync and names its local design store."),
 }

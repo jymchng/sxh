@@ -53,7 +53,12 @@ type Compaction struct {
 	// (Claude Code's tools-used-before-summary); Kept says messages from
 	// before the compaction follow it, kept as they were.
 	ToolsUsed []string `json:"tools_used,omitempty"`
-	Kept      bool     `json:"kept,omitempty"`
+	// MemoriesChanged lists the memory files the compacted part wrote
+	// ("saved <path>" for Write, "updated <path>" for Edit), in order and
+	// once each: the record says a durable note exists and where,
+	// without copying it (MEM-16).
+	MemoriesChanged []string `json:"memories_changed,omitempty"`
+	Kept            bool     `json:"kept,omitempty"`
 	// RestoreFiles are the files the session had read, the most recently
 	// modified first: the next request attaches some of them again
 	// (Claude Code's post-compact file restoration).

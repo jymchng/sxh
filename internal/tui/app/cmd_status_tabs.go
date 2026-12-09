@@ -24,7 +24,7 @@ func init() {
 			x = &statusExtra{}
 		}
 		rows := m.statusReport(x)
-		diag := statusDiagnostics(x, m.o.Term.Home)
+		diag := append(statusDiagnostics(x, m.o.Term.Home), m.keybindingDiagnostics()...)
 		return &linesTab{lines: func(env dialogs.Env, w int) []string {
 			out := kit.Columns(env, rows, w, 2)
 			if len(diag) > 0 {

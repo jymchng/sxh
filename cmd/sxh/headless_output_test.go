@@ -181,6 +181,26 @@ func TestHeadlessJSONErrors(t *testing.T) {
 	if code != exitTurnFailed || !strings.Contains(out, `"subtype":"error_during_execution"`) || !strings.Contains(out, `"errors":["provider unavailable"]`) || !strings.Contains(out, `"terminal_reason":"model_error"`) {
 		t.Fatalf("failed: code %d out %s", code, out)
 	}
+	// A provider failure reads as Claude Code 2.1.339 writes it: subtype
+	// success, is_error, terminal_reason api_error, the API error text
+	// as the result, api_error and the HTTP status.
+	code, out = runHeadlessFormat(t, formatJSON, func(f *daemonlink.FakeLink) {
+		started := turnEvent(f, "turn.started", state.TurnRunning)
+		failed := turnEvent(f, "turn.completed", state.TurnFailed)
+		failed.Turn.Error = "anthropic: 529 overloaded (req_1)"
+		failed.Turn.ErrorMessage = "API Error: Repeated 529 Overloaded errors"
+		failed.Turn.Metadata = map[string]string{"error_api": "overloaded", "error_status": "529"}
+		f.Emit(started, failed)
+	})
+	for _, want := range []string{`"subtype":"success"`, `"is_error":true`, `"terminal_reason":"api_error"`, `"api_error_status":529`,
+		`"api_error":"overloaded"`, `"result":"API Error: Repeated 529 Overloaded errors"`, `"safety_stops":0`, `"result_index":0`, `"written_at":"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("api error result lacks %s: %s", want, out)
+		}
+	}
+	if code != exitTurnFailed || strings.Contains(out, "req_1") {
+		t.Errorf("api error: code %d out %s", code, out)
+	}
 }
 
 // HEAD-01 against sxh-daemon: the json result carries the real reply

@@ -21,6 +21,8 @@ Capability strings (`runtime.capabilities.features`):
 | `side_query` | `session.side_query`, `session.side_query.cancel` |
 | `side_query_purpose` | `session.side_query` accepts `purpose` (`prompt_suggestion`, `away_summary`) |
 | `side_query_retry` | a side query retries retryable failures; ephemeral `side_query.retrying` |
+| `compaction_memories` | `session.compacted` and the compaction record carry `memories_changed` |
+| `side_query_usage` | a side query's model usage is a durable `usage.recorded` with `purpose: "side_question"` (or the query's purpose) and `query_id` |
 | `session_snapshot` | `session.snapshot` |
 
 Error conventions: conflicts use -32002 with a stable snake_case
@@ -281,8 +283,10 @@ configured models read directly when the usage area is not linked
 
 ### Events
 
-Durable `session.compacted {session_id, turn_id, item_id, from_seq, through_seq, tokens_before, tokens_after, tokens_estimated, automatic, scope, anchor_turn_id?, precomputed?, trigger?, notice?}`
-(`trigger`: `"idle"` or `"reactive"`).
+Durable `session.compacted {session_id, turn_id, item_id, from_seq, through_seq, tokens_before, tokens_after, tokens_estimated, automatic, scope, anchor_turn_id?, precomputed?, trigger?, notice?, memories_changed?}`
+(`trigger`: `"idle"` or `"reactive"`; `memories_changed`: the memory
+files the compacted part wrote with Write or Edit, `"saved <path>"` or
+`"updated <path>"`, also kept in the compaction item).
 Ephemeral `session.compacting {session_id, turn_id, automatic, phase: started|failed, error?}`.
 
 ## 2. Context accounting
@@ -529,8 +533,10 @@ Result:
 
 Answers from the session's current context (the request the next model
 call would send, without tools being run) with the session model. It is
-**not** stored in the conversation and emits no durable event; the
-answer streams as ephemeral `side_query.delta {session_id, query_id, client_id, delta}`
+**not** stored in the conversation; its only durable event is the
+request's `usage.recorded` (`purpose` the side query's, `query_id`,
+`turn_id` empty), so the session's totals and cost count it as Claude
+Code's do. The answer streams as ephemeral `side_query.delta {session_id, query_id, client_id, delta}`
 (other clients can ignore deltas of other `client_id`s). It works while
 a turn runs (unfinished tool calls are left out of the context). The
 request is the next request's system prompt, tools and messages, then a
@@ -563,8 +569,7 @@ An unknown `purpose` is -32602.
 Cancel with `session.side_query.cancel {session_id, query_id}` →
 `{cancelled}` (controller; pass your own `query_id` to be able to
 cancel), or by closing the connection. A cancelled query answers -32002
-`cancelled`. Gap: the provider usage of a side query is returned to the
-caller but not recorded durably (no event by design).
+`cancelled`.
 
 ## 7. Resume snapshot
 

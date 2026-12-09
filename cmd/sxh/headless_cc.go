@@ -59,7 +59,13 @@ type ccOut struct {
 	written map[string]bool
 	// init builds the init message (nil once written).
 	init func() any
+	// hooksOpen: the hook_id of a hook whose hook_started was written
+	// from hook.progress, by hookKey, until its hook.executed.
+	hooksOpen map[string]string
 }
+
+// hookKey names the hooks of one event of a turn (and tool).
+func hookKey(event, turnID, tool string) string { return event + "\x00" + turnID + "\x00" + tool }
 
 type ccPendingDenial struct{ tool, reason string }
 
@@ -116,7 +122,7 @@ func earlyHook(v any) bool {
 	}
 	st, _ := m["subtype"].(string)
 	ev, _ := m["hook_event"].(string)
-	return (st == "hook_started" || st == "hook_response") && alwaysHookEvents[ev]
+	return (st == "hook_started" || st == "hook_progress" || st == "hook_response") && alwaysHookEvents[ev]
 }
 
 // emit writes one message of the stream (or keeps it for the array of a
@@ -274,7 +280,53 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 	if r.link.Call(ctx, "output_style.list", sid, &styles) == nil && styles.Current != "" {
 		msg["output_style"] = styles.Current
 	}
+	r.initPlaces(ctx, msg, cwd)
 	return msg
+}
+
+// initPlaces adds the init keys Claude Code 2.1.339 writes about where
+// the session works and what it reports to (captured 2026-12-09): the
+// start folder, the added directories, the memory folder, the sandbox,
+// the commands only an interactive terminal runs, and the fixed answers
+// of a client that sends nothing to Anthropic (analytics and product
+// feedback off, not served by Anthropic).
+func (r headlessRun) initPlaces(ctx context.Context, msg map[string]any, cwd string) {
+	sid := map[string]any{"session_id": r.sid}
+	msg["original_cwd"] = cwd
+	if r.workspace != "" {
+		msg["original_cwd"] = r.workspace
+	}
+	var roots struct {
+		Roots []string `json:"roots"`
+	}
+	msg["additional_directories"] = []string{}
+	if r.link.Call(ctx, "workspace.roots", sid, &roots) == nil && roots.Roots != nil {
+		msg["additional_directories"] = roots.Roots
+	}
+	var mem struct {
+		Roots map[string]string `json:"roots"`
+	}
+	if r.link.Call(ctx, "memory.list", sid, &mem) == nil && mem.Roots["project"] != "" {
+		msg["memory_paths"] = map[string]string{"auto": strings.TrimSuffix(mem.Roots["project"], "/") + "/"}
+	}
+	var sb struct {
+		Enabled bool `json:"enabled"`
+	}
+	msg["sandbox_enabled"] = r.link.Call(ctx, "sandbox.status", sid, &sb) == nil && sb.Enabled
+	terminal := []string{}
+	if slash, ok := msg["slash_commands"].([]string); ok {
+		for _, name := range []string{"doctor", "color", "focus", "reload-plugins"} {
+			if containsString(slash, name) {
+				terminal = append(terminal, name)
+			}
+		}
+	}
+	msg["terminal_slash_commands"] = terminal
+	msg["analytics_disabled"] = true
+	msg["product_feedback_disabled"] = true
+	msg["served_by_anthropic"] = false
+	msg["view_mode"] = "default"
+	msg["written_at"] = ccTime(time.Now())
 }
 
 func containsString(list []string, v string) bool {
@@ -395,6 +447,8 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		r.emit(msg)
 	case "hook.executed":
 		r.ccHook(e)
+	case "hook.progress":
+		r.ccHookProgress(e)
 	default:
 		r.ccTask(s, e)
 	}
@@ -418,6 +472,7 @@ func (r headlessRun) ccHook(e state.Event) {
 		Stdout   string `json:"stdout"`
 		Stderr   string `json:"stderr"`
 		Tool     string `json:"tool"`
+		TurnID   string `json:"turn_id"`
 	}
 	if e.Decode(&p) != nil || p.Event == "" {
 		return
@@ -434,9 +489,16 @@ func (r headlessRun) ccHook(e state.Event) {
 	case p.Event == "SessionStart":
 		name += ":" + r.startSource()
 	}
-	id := ccUUID(r.sid, "hook", fmt.Sprint(e.Sequence), p.Event, p.Command)
-	r.emit(map[string]any{"type": "system", "subtype": "hook_started", "hook_id": id, "hook_name": name, "hook_event": p.Event,
-		"uuid": ccUUID(id, "started"), "session_id": r.sid})
+	key := hookKey(p.Event, p.TurnID, p.Tool)
+	id, open := r.cc.hooksOpen[key]
+	if open {
+		// hook_started was written when the hook began (hook.progress).
+		delete(r.cc.hooksOpen, key)
+	} else {
+		id = ccUUID(r.sid, "hook", fmt.Sprint(e.Sequence), p.Event, p.Command)
+		r.emit(map[string]any{"type": "system", "subtype": "hook_started", "hook_id": id, "hook_name": name, "hook_event": p.Event,
+			"uuid": ccUUID(id, "started"), "session_id": r.sid})
+	}
 	outcome := "success"
 	switch {
 	case p.TimedOut:
@@ -451,6 +513,47 @@ func (r headlessRun) ccHook(e state.Event) {
 	r.emit(map[string]any{"type": "system", "subtype": "hook_response", "hook_id": id, "hook_name": name, "hook_event": p.Event,
 		"output": p.Stdout + stderr, "stdout": p.Stdout, "stderr": stderr, "exit_code": p.ExitCode, "outcome": outcome,
 		"uuid": ccUUID(id, "response"), "session_id": r.sid})
+}
+
+// ccHookProgress follows a hook while it runs (with
+// --include-hook-events, or for SessionStart and Setup): the first
+// hook.progress of a hook writes its hook_started, every one a
+// hook_progress with the hook's status text as output; the hook's
+// hook.executed then writes hook_response with the same hook_id.
+func (r headlessRun) ccHookProgress(e state.Event) {
+	var p struct {
+		Event   string `json:"event"`
+		State   string `json:"state"`
+		Status  string `json:"status"`
+		TurnID  string `json:"turn_id"`
+		Tool    string `json:"tool"`
+		Elapsed int64  `json:"elapsed_ms"`
+	}
+	if e.Decode(&p) != nil || p.Event == "" || p.State != "running" {
+		return
+	}
+	if !r.hookEvents && !alwaysHookEvents[p.Event] {
+		return
+	}
+	name := p.Event
+	if p.Tool != "" {
+		name += ":" + p.Tool
+	} else if p.Event == "SessionStart" {
+		name += ":" + r.startSource()
+	}
+	key := hookKey(p.Event, p.TurnID, p.Tool)
+	id, open := r.cc.hooksOpen[key]
+	if !open {
+		id = ccUUID(r.sid, "hook", fmt.Sprint(e.Sequence), p.Event, p.TurnID, p.Tool)
+		if r.cc.hooksOpen == nil {
+			r.cc.hooksOpen = map[string]string{}
+		}
+		r.cc.hooksOpen[key] = id
+		r.emit(map[string]any{"type": "system", "subtype": "hook_started", "hook_id": id, "hook_name": name, "hook_event": p.Event,
+			"uuid": ccUUID(id, "started"), "session_id": r.sid})
+	}
+	r.emit(map[string]any{"type": "system", "subtype": "hook_progress", "hook_id": id, "hook_name": name, "hook_event": p.Event,
+		"stdout": "", "stderr": "", "output": p.Status, "uuid": ccUUID(id, fmt.Sprint(e.Sequence), fmt.Sprint(p.Elapsed)), "session_id": r.sid})
 }
 
 // ccDenied records a call nobody allowed (a denied or expired prompt, a
@@ -612,6 +715,15 @@ type ccResult struct {
 	ModelUsage    map[string]ccModelUsage `json:"modelUsage"`
 	Denials       []ccDenial              `json:"permission_denials"`
 	Terminal      string                  `json:"terminal_reason,omitempty"`
+	// APIErrorKind is Claude Code's api_error of a turn a provider
+	// failure ended (connection_failed, rate_limit, …).
+	APIErrorKind string `json:"api_error,omitempty"`
+	// Claude Code 2.1.339's counters of the print run: one result, no
+	// queued turn, no safety stop (sxh has none), and when it was written.
+	SafetyStops     int    `json:"safety_stops"`
+	QueuedTurnCount int    `json:"queued_turn_count"`
+	ResultIndex     int    `json:"result_index"`
+	WrittenAt       string `json:"written_at,omitempty"`
 	// Errors: the reasons of an error result (Claude Code's errors list).
 	Errors []string `json:"errors,omitempty"`
 	// StructuredOutput is the input of the turn's successful

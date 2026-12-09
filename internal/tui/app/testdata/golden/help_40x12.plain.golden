@@ -5,8 +5,8 @@
   edits with your permission, and runs
   commands — right from your terminal.
   Shortcuts
+  ! for shell mode · needs user_shell
   / for commands
-  esc twice to clear input
-  shift+tab to cycle modes
+  @ for file paths · needs workspace_fi…
 
   ←/→ to switch · Esc to close

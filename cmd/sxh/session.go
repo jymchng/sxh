@@ -341,6 +341,7 @@ func pick(list []state.SessionInfo, in io.Reader, out io.Writer) (state.SessionI
 // (exit code returned, 0 = go on): the user asked for that mode
 // explicitly, and running in another one would mislead them.
 func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid string, o *options) int {
+	followSessionDebug(ctx, link, sid, o.debug)
 	changes := map[string]any{}
 	if o.model != "" {
 		changes["model"] = o.model

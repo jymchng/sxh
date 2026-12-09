@@ -5,16 +5,16 @@
   permission, and runs commands — right from your
   terminal.
   [38;5;231mShortcuts[m
+  [38;5;246m! for shell mode · needs user_shell[m
   / for commands
+  [38;5;246m@ for file paths · needs workspace_files[m
+  [38;5;246m/btw for side question · needs side_query[m
   esc twice to clear input
   shift+tab to cycle modes
   ctrl+o to see full transcript
+  [38;5;246mctrl+t to toggle tasks · needs todos[m
   backslash (\) then enter to add a line
   ctrl+shift+_ to undo
   ctrl+z to suspend
-  ctrl+s to stash prompt
-  ctrl+g to edit in $EDITOR
-  /keybindings to customize
-
 
   [38;5;246m←/→ to switch · Esc to close[m

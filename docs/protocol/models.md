@@ -24,6 +24,7 @@ free. Line counts exist only for edits whose delta is derivable.
 | `cost` | prices from configuration; `cost_micro_usd` / `priced` fields |
 | `model_fallback` | `fallback_model` configuration, the `fallbackModel` setting (and `--fallback-model`) and the `model.fallback` event with `notice` and `fallback_reason` |
 | `model_default_effort` | `model.list` `models[].default_effort`: the level a call reasons at when no effort is chosen |
+| `effort_source` | `model.list {session_id}` `session.effort_level` and `session.effort_source` |
 | `model_picker` | `model.list` with `session_id` applies the session's `availableModels`, `deniedModels` and `modelPicker` settings and returns `picker` |
 | `provider_base_url` | `model.list` `providers[].base_url` |
 | `usage_stats` | `runtime.usage {stats: true, timezone?}` returns the Stats tab aggregate |
@@ -125,6 +126,12 @@ free. Line counts exist only for edits whose delta is derivable.
   when it was an alias), `effort` the configured session effort, and
   `effort_applies: false` means the model takes no effort (it is then
   not sent). It does not include a pending per-turn override.
+  `effort_level` (feature `effort_source`) is the level the session's
+  calls use after every source and the `maxEffortLevel` cap (absent: the
+  model's default) and `effort_source` where it comes from: `env`
+  (`CLAUDE_CODE_EFFORT_LEVEL`), `session` (`/effort`, `--effort`),
+  `model_setting` (`modelSettings.<model>.effortLevel`), `setting`
+  (`effortLevel`) or `cap` (clamped by `maxEffortLevel`).
 
 #### `picker` and the model settings
 

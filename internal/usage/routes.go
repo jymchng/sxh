@@ -16,10 +16,11 @@ import (
 	"github.com/sxh-io/sxh/internal/protocol/methods"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/server"
+	"github.com/sxh-io/sxh/internal/settings"
 )
 
 // Capability strings advertised in runtime.capabilities.features.
-var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback", "model_default_effort",
+var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback", "model_default_effort", "effort_source",
 	"provider_base_url", "cost_basis", "usage_stats", "model_refresh", "model_ref", "model_picker", "prompt_cache",
 	"api_system_items", "fast_mode", "prompt_cache_state", "rate_limits", "usage_attribution"}
 
@@ -240,8 +241,13 @@ func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, 
 				}
 			}
 		}
+		snap, serr := m.app.SettingsForSession(ctx, sessionID)
+		if serr != nil {
+			snap = nil
+		}
+		sm.EffortLevel, sm.EffortSource = effectiveEffort(snap, sm)
 		out.Session = &sm
-		if snap, err := m.app.SettingsForSession(ctx, sessionID); err == nil && snap != nil {
+		if snap != nil {
 			m.applyPickerSettings(ctx, out, snap)
 			applyFamilyNames(out, m.app.SessionEnvLookup(ctx, sessionID))
 		}
@@ -356,4 +362,30 @@ func modelDTO(mi providers.ModelInfo, isDefault bool, levels []string) dto.Model
 		}
 	}
 	return d
+}
+
+// effectiveEffort is the level a session's calls use and its source
+// (model.list's effort_level and effort_source): the environment
+// override, else the session's pick, the per-model setting or
+// effortLevel, each clamped by maxEffortLevel (source "cap").
+func effectiveEffort(snap *settings.Snapshot, sm dto.SessionModel) (string, string) {
+	if sm.EffortEnv != "" {
+		if sm.EffortEnvLevel == "auto" {
+			return "", "env"
+		}
+		if snap == nil {
+			return sm.EffortEnvLevel, "env"
+		}
+		if e := snap.Effort(sm.Model, sm.EffortEnvLevel); e != sm.EffortEnvLevel {
+			return e, settings.EffortFromCap
+		}
+		return sm.EffortEnvLevel, "env"
+	}
+	if snap == nil {
+		if sm.Effort != "" {
+			return sm.Effort, settings.EffortFromSession
+		}
+		return "", ""
+	}
+	return snap.EffortSource(sm.Model, sm.Effort)
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
 
@@ -101,9 +102,21 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 			text = string(res.StructuredOutput) // Claude Code: the structured output as text
 		}
 		res.Result = &text
-	} else if t := s.Turn(turnID); t != nil && t.Error != "" {
+	} else if t := s.Turn(turnID); t != nil && res.Subtype == "error_during_execution" && t.ErrorMessage != "" {
+		// A provider failure: Claude Code 2.1.339 ends the run with
+		// subtype success, is_error true, terminal_reason api_error, the
+		// API error text as the result and the HTTP status.
+		res.Subtype, res.Terminal = "success", "api_error"
+		msg := t.ErrorMessage
+		res.Result = &msg
+		res.APIErrorKind = t.Metadata["error_api"]
+		if st, err := strconv.Atoi(t.Metadata["error_status"]); err == nil && st > 0 {
+			res.APIError = &st
+		}
+	} else if t != nil && t.Error != "" {
 		res.Errors = []string{t.Error}
 	}
+	res.WrittenAt = ccTime(time.Now())
 	after := r.usageSnap(ctx)
 	if after == nil {
 		return res

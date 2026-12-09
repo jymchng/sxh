@@ -19,7 +19,7 @@ var formerSections = map[string]string{
 	"data_dir": "daemon.dataDir", "shutdown_timeout": "daemon.shutdownTimeout",
 	"database": "daemon.database", "socket": "daemon.socket", "http": "daemon.http",
 	"actor": "daemon.actor", "workers": "daemon.workers", "tools": "daemon.tools",
-	"artifacts": "daemon.artifacts", "log": "daemon.log", "auth": "daemon.auth",
+	"log": "daemon.log", "auth": "daemon.auth",
 	"mcp": "daemon.mcp (servers: mcpServers in ~/.sxh.json)", "agents": "daemon.agents",
 	"workspace": "daemon.workspace", "debug": "daemon.debug", "history": "daemon.history",
 	"instructions": "daemon.instructions", "memory": "daemon.memory",
@@ -46,6 +46,9 @@ var formerKeys = map[string]map[string]string{
 		"bwrap_path": "sandbox.bwrapPath",
 	},
 	"worktree": {"base_ref": "daemon.worktree.baseRef"},
+	// artifacts is also a settings key (publishDir, baseUrl): only
+	// config.json's keys are refused.
+	"artifacts": {"dir": "daemon.artifacts.dir", "max_bytes": "daemon.artifacts.maxBytes"},
 }
 
 // formerGuide is where the hand conversion is described.
