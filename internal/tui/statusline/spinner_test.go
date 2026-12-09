@@ -43,6 +43,13 @@ func TestSpinnerRowThinkingPhraseAndRamp(t *testing.T) {
 	if got := ansi.Strip(r.Render(80)); !strings.HasSuffix(got, "(25s · still thinking)") {
 		t.Fatalf("thinking phrase: %q", got)
 	}
+	// REND-23: the session's effort follows the phrase (Claude Code's
+	// "thinking with high effort").
+	r.EffortSuffix = " with high effort"
+	if got := ansi.Strip(r.Render(80)); !strings.HasSuffix(got, "(25s · still thinking with high effort)") {
+		t.Fatalf("thinking phrase with effort: %q", got)
+	}
+	r.EffortSuffix = ""
 	r.Anim.ThinkingFrom = now.Add(-30 * time.Second) // 55s
 	if got := ansi.Strip(r.Render(80)); !strings.HasSuffix(got, "thinking very hard (55s))") {
 		t.Fatalf("long thinking: %q", got)

@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased — input as Claude Code's (wave 2B)
+
+### Added
+- **Image paste.** Ctrl+V puts the clipboard's image in the prompt as an
+  `[Image #N]` chip (wl-paste on Wayland, xclip on X11, the system
+  clipboard on macOS and WSL); pasting the path of an image file does
+  the same. The images go to the model with the prompt. Protocol:
+  `turn.submit` image blocks and `input.image.upload` (feature
+  `image_input`).
+- **`@` mentions attach their content.** The files, folders and MCP
+  resources a prompt names with `@` are read into the turn the way
+  Claude Code attaches them (feature `mention_attachments`); a file is
+  attached only when reading it needs no permission prompt.
+- **Several skills in one message.** `/a /b /c text` expands the first
+  command and up to five more, each with `text` as its arguments
+  (feature `command_stack`).
+- **Thinking and effort controls**: Alt+T thinking dialog, the thinking
+  environment variables (`MAX_THINKING_TOKENS`,
+  `CLAUDE_CODE_EFFORT_LEVEL` and their `SXH_` names), effort keys
+  (Shift+Up / Shift+Down), the effort notice, `thinking with <level>
+  effort` in the activity row, the confirmation before a change that
+  loses the prompt cache, Ultracode (`/effort ultracode`, Tab in the
+  slider, Alt+W), Ctrl+Enter to send now.
+- A draft over 10,000 characters shows `[...Truncated text #N +L
+  lines...]` for its middle; the prompt is sent whole.
+- An empty prompt at session start shows `Try "<example>"`.
+
+### Changed
+- **Prompt suggestions are off by default**, as in Claude Code; turn
+  them on with `promptSuggestionEnabled` or
+  `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=1`. They are skipped early in a
+  conversation, with a cold cache and after 8 unattended turns.
+- **Amended approvals are checked again**: a command edited in the
+  permission dialog is validated and evaluated against the deny rules
+  before it runs (feature `permission_amend`); the editor has a caret.
+- The `@` menu opens with no row selected; Tab takes the first row.
+
 ## v0.1.52 — 2026-12-09 — hooks as Claude Code's
 
 ### Added
