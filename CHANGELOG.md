@@ -20,6 +20,22 @@
     `CLAUDE_CODE_AUTO_MODE_MODEL`, and the `proxyAuthHelper` setting
     with `CLAUDE_CODE_ENABLE_PROXY_AUTH_HELPER` and
     `CLAUDE_CODE_PROXY_AUTH_HELPER_TTL_MS`. Each has its `SXH_` alias.
+  - Plugin dependencies: `plugin.json` `dependencies` lists other
+    plugins, with optional semver ranges. `sxh plugin install` installs
+    and enables them at the same scope; for a plugin with its own git
+    repository, a range picks the highest `<name>--v<version>` tag.
+    `enable` turns them on; `disable` refuses a plugin another enabled
+    plugin needs; `prune` / `uninstall --prune` remove auto-installed
+    ones nothing needs. A plugin whose dependency is missing, off or out
+    of range does not load (`plugin.list` status `unsatisfied`,
+    `dependency_errors`; feature `plugin_dependencies`).
+  - `sxh plugin eval` and `sxh plugin eval init`, Claude Code's plugin
+    evaluation harness: eval cases in `evals/`, six grader types, a
+    no-plugin baseline arm, MCP mock stand-ins, the summary table,
+    `aggregate-result.json` and an HTML report. Runs are print-mode
+    sessions on your configured provider; the report is never published.
+  - `CLAUDE_CODE_PLUGIN_CACHE_DIR` (`SXH_PLUGIN_CACHE_DIR`) moves the
+    user's plugins folder.
   - MCP protocol revision 2026-07-28: stdio and HTTP servers are probed
     with `server/discover` and, when they support it, used without
     `initialize` (request `_meta` envelope, `resultType`,

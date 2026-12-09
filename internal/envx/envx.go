@@ -80,7 +80,8 @@ var Aliases = []Alias{
 	{"SXH_OVERLOADED_RETRY_MAX_DELAY_MS", "CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS", Read, "backoff cap of overloaded retries, milliseconds"},
 	{"SXH_STREAM_IDLE_TIMEOUT_MS", "CLAUDE_STREAM_IDLE_TIMEOUT_MS", Read, "stream idle timeout in milliseconds (raised to 5 min, no upper limit); SXH_STREAM_IDLE_TIMEOUT (a duration, taken as is) wins over both"},
 	{"SXH_DISABLE_RESPONSE_COMPRESSION", "CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION", Read, "ask servers for uncompressed responses"},
-	{"SXH_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", Read, "accepted; sxh sends no non-essential traffic"},
+	{"SXH_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", Read, "accepted; sxh sends no non-essential traffic; plugin installs leave the plugin's dependencies out, as Claude Code does"},
+	{"SXH_PLUGIN_CACHE_DIR", "CLAUDE_CODE_PLUGIN_CACHE_DIR", Read, "the user's plugins folder (installed_plugins.json, known_marketplaces.json, cache/, marketplaces/, data/) instead of <user dir>/plugins"},
 	// Proxy and TLS.
 	{"SXH_HTTPS_PROXY", "CLAUDE_CODE_HTTPS_PROXY", Read, "last-resort HTTPS proxy of the proxy variables derived for shell commands (npm, Yarn, JVM, ...)"},
 	{"SXH_HTTP_PROXY", "CLAUDE_CODE_HTTP_PROXY", Read, "last-resort HTTP proxy of the proxy variables derived for shell commands"},

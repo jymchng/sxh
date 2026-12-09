@@ -112,7 +112,7 @@ func enabledPluginServers(cfg *config.Config, project string, trusted bool) []mc
 		dirs = append(dirs, scoped{filepath.Join(project, ".sxh", "plugins"), plugins.ScopeProject, project})
 	}
 	if userDir != "" {
-		dirs = append(dirs, scoped{filepath.Join(userDir, "plugins"), plugins.ScopeUser, store.UserScope})
+		dirs = append(dirs, scoped{plugins.UserPluginsDir(userDir), plugins.ScopeUser, store.UserScope})
 	}
 	var policy plugins.Policy
 	if managed := settings.ResolvePaths().Managed; managed != "" {
