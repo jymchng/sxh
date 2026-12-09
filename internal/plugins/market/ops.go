@@ -316,7 +316,7 @@ func (m *Market) find(spec string) (Entry, *Manifest, string, Known, error) {
 				}
 			}
 		}
-		return Entry{}, nil, "", Known{}, fmt.Errorf("Plugin %q not found in marketplace %q. Your local copy may be out of date — try `claude plugin marketplace update %s`.", name, mk, mk)
+		return Entry{}, nil, "", Known{}, fmt.Errorf("Plugin %q not found in marketplace %q. Your local copy may be out of date — try `sxh plugin marketplace update %s`.", name, mk, mk)
 	}
 	for _, n := range KnownNames(known) {
 		man, err := m.catalog(known[n])

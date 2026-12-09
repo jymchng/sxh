@@ -195,18 +195,28 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 		if root.Dir == "" {
 			continue
 		}
-		entries, err := os.ReadDir(root.Dir)
-		if err != nil {
-			continue
-		}
-		for _, e := range entries {
-			dir := filepath.Join(root.Dir, e.Name())
-			if st, err := os.Stat(dir); err != nil || !st.IsDir() || strings.HasPrefix(e.Name(), ".") || e.Name() == SyncedDir {
+		type skillDir struct{ name, dir string }
+		var entries []skillDir
+		if root.Single != "" {
+			entries = []skillDir{{root.Single, root.Dir}}
+		} else {
+			list, err := os.ReadDir(root.Dir)
+			if err != nil {
 				continue
 			}
-			if _, err := os.Stat(filepath.Join(dir, SkillsDirPluginManifest)); err == nil {
-				continue // a plugin "<name>@skills-dir" (SkillsDirPlugins)
+			for _, e := range list {
+				dir := filepath.Join(root.Dir, e.Name())
+				if st, err := os.Stat(dir); err != nil || !st.IsDir() || strings.HasPrefix(e.Name(), ".") || e.Name() == SyncedDir {
+					continue
+				}
+				if _, err := os.Stat(filepath.Join(dir, SkillsDirPluginManifest)); err == nil {
+					continue // a plugin "<name>@skills-dir" (SkillsDirPlugins)
+				}
+				entries = append(entries, skillDir{e.Name(), dir})
 			}
+		}
+		for _, e := range entries {
+			dir := e.dir
 			p := filepath.Join(dir, "SKILL.md")
 			if _, err := os.Stat(p); err != nil {
 				continue
@@ -223,7 +233,7 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 			}
 			name := fm.Get("name")
 			if name == "" {
-				name = e.Name()
+				name = e.name
 			}
 			if !validName(name) {
 				problems = append(problems, Problem{Path: p, Message: fmt.Sprintf("invalid skill name %q (no spaces, ':' or '/')", name)})

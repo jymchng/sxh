@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -202,6 +203,9 @@ func findManifest(dir string) (string, error) {
 // confine resolves rel inside dir and rejects paths that leave it
 // (absolute paths, "..", symlinks pointing outside).
 func confine(dir, rel string) (string, error) {
+	if rel == "./" || rel == "." {
+		return dir, nil // the plugin directory itself ("skills": ["./"])
+	}
 	rel = strings.TrimPrefix(rel, "./")
 	if rel == "" || filepath.IsAbs(rel) {
 		return "", fmt.Errorf("path %q must be relative to the plugin directory", rel)
@@ -296,8 +300,22 @@ func Load(dir, scope string) (*Plugin, error) {
 	for _, d := range paths("commands", m.Commands, "commands") {
 		cmdRoots = append(cmdRoots, extensions.Root{Dir: d, Scope: extScope, Source: source, Namespace: m.Name})
 	}
-	for _, d := range paths("skills", m.Skills, "skills") {
-		skillRoots = append(skillRoots, extensions.Root{Dir: d, Scope: extScope, Source: source, Namespace: m.Name})
+	// Claude Code: the listed skills paths come with the default skills
+	// folder, and a listed folder that holds SKILL.md is one skill (the
+	// plugin's own folder, "./", is the skill named after the plugin).
+	skillPaths := paths("skills", m.Skills, "skills")
+	if def := filepath.Join(dir, "skills"); len(m.Skills) > 0 && exists(def) && !slices.Contains(skillPaths, def) {
+		skillPaths = append(skillPaths, def)
+	}
+	for _, d := range skillPaths {
+		root := extensions.Root{Dir: d, Scope: extScope, Source: source, Namespace: m.Name}
+		if exists(filepath.Join(d, "SKILL.md")) {
+			root.Single = filepath.Base(d)
+			if filepath.Clean(d) == filepath.Clean(dir) {
+				root.Single = m.Name
+			}
+		}
+		skillRoots = append(skillRoots, root)
 	}
 	var probs []extensions.Problem
 	p.Commands, probs = extensions.DiscoverCommands(cmdRoots)

@@ -57,6 +57,9 @@ type Root struct {
 	// Namespace prefixes every name found under Dir ("<ns>:<name>");
 	// plugins use their plugin name.
 	Namespace string
+	// Single: Dir is itself one skill (it holds SKILL.md), as a plugin's
+	// "skills": ["./"] names it; the skill's default name is Single.
+	Single string
 }
 
 // Command is a custom slash command template.

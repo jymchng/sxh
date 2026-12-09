@@ -93,7 +93,7 @@ func TestMarketplaceAndInstallFiles(t *testing.T) {
 	_, err = m.Install(ctx, "nope", "")
 	wantErr(t, err, `Plugin "nope" not found in any configured marketplace`)
 	_, err = m.Install(ctx, "beta@nowhere", "")
-	wantErr(t, err, "Plugin \"beta\" not found in marketplace \"nowhere\". Your local copy may be out of date — try `claude plugin marketplace update nowhere`.")
+	wantErr(t, err, "Plugin \"beta\" not found in marketplace \"nowhere\". Your local copy may be out of date — try `sxh plugin marketplace update nowhere`.")
 	res, err := m.Install(ctx, "alpha", "")
 	if err != nil || res.ID != "alpha@local-mkt" || res.Scope != "user" || res.Version != "1.2.0" || res.Already {
 		t.Fatalf("install = %+v, %v", res, err)
