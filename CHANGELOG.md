@@ -44,6 +44,10 @@
   the user or the retention sweep) could come back holding only the
   rows of that last write, the conversation lost for good. The write
   now finds the file gone and writes it again from the start.
+- **Settings given with `session.configure` could be missed by the next
+  call** for up to 200 ms: a read of the session's settings that began
+  before the change could store the old selection after the change had
+  dropped it. A read that began before a change is no longer kept.
 
 ### Added
 - **A prompt sent by another client of the session is marked**
