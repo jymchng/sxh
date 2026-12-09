@@ -88,8 +88,9 @@ type Service struct {
 	promptHooks PromptHooksFunc
 	stopTurn    StopTurnFunc
 	// turnRules: the rules a turn's skills add (skill_rules.go).
-	turnRules TurnRulesFunc
-	refused   map[string]int
+	turnRules       TurnRulesFunc
+	userInteraction UserInteractionFunc
+	refused         map[string]int
 	// autoWindow replaces AutoBlockWindow in tests (0: the constant).
 	autoWindow time.Duration
 }

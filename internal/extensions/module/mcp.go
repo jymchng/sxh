@@ -224,6 +224,14 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 			out = append(out, mt)
 		}
 	}
+	// Claude Code's resource tools, while a connected server declares
+	// resources.
+	for _, st := range m.pool.States(snap.key) {
+		if st.Status == mcp.StatusConnected && st.Server.HasResources {
+			out = append(out, m.resourceTools(snap.key)...)
+			break
+		}
+	}
 	// ToolSearch is offered per model call by filterDeferred (while a
 	// built-in or MCP tool is deferred); TaskStop stops MCP tasks
 	// (stopTask).

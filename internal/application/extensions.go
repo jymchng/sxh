@@ -505,6 +505,12 @@ func (s *Services) SkillModel(ctx context.Context, sessionID, choice string) str
 // while it runs (permissions.TurnRulesFunc).
 func (s *Services) SetTurnRules(f permissions.TurnRulesFunc) { s.perms.SetTurnRules(f) }
 
+// SetUserInteraction installs the source of the tools that always need
+// the user (MCP tools marked requiresUserInteraction).
+func (s *Services) SetUserInteraction(f permissions.UserInteractionFunc) {
+	s.perms.SetUserInteraction(f)
+}
+
 // RunSubagent runs a subagent for the tool call in ctx (tools.CallFrom),
 // exactly as the task tool does: the child session is spawned under the
 // calling session and, unless req.Background, its result is returned.

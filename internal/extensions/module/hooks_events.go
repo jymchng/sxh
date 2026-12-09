@@ -469,7 +469,7 @@ func (m *Module) elicitationHook(ctx context.Context, req interactions.ElicitReq
 	}
 	res := m.run(ctx, snap, hookRun{log: req.SessionID, turnID: req.TurnID, tool: req.Tool, callID: req.CallID}, hooks.Elicitation, req.Server, snap.workspace, hooks.Payload{
 		SessionID: req.SessionID, TurnID: req.TurnID, MCPServerName: req.Server, Message: req.Message,
-		Mode: mode, RequestedSchema: req.RequestedSchema,
+		Mode: mode, RequestedSchema: req.RequestedSchema, URL: req.URL, ElicitationID: req.ElicitationID,
 	})
 	return elicitAnswer(res, ctx.Err() != nil, nil)
 }

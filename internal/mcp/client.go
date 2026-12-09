@@ -15,6 +15,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,8 +31,10 @@ const (
 	MethodChannel     = "notifications/claude/channel"
 )
 
-// ProtocolVersion is the MCP revision the client offers.
-const ProtocolVersion = "2025-06-18"
+// ProtocolVersion is the MCP revision the client offers in initialize:
+// the one Claude Code 2.1.339 offers (captured). A server answers with
+// the revision it speaks, and the connection uses that one.
+const ProtocolVersion = "2025-11-25"
 
 // ErrClosed is returned by calls on a closed connection.
 var ErrClosed = errors.New("mcp: connection closed")
@@ -190,6 +194,16 @@ type Handlers struct {
 	// does not declare the elicitation capability and refuses the
 	// request with "method not found".
 	Request RequestHandler
+	// Roots returns the folders the server may ask for with roots/list
+	// (absolute paths). When it is nil the client does not declare the
+	// roots capability and refuses the request.
+	Roots func() []string
+}
+
+// RootURI is the file URI of a root folder.
+func RootURI(path string) string {
+	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
+	return u.String()
 }
 
 // ContentText flattens content blocks into model-facing text. Binary
@@ -232,6 +246,8 @@ type Client struct {
 	onNotification func(method string, params json.RawMessage)
 	// onRequest answers server-to-client requests (nil: none).
 	onRequest RequestHandler
+	// roots lists the roots (nil: the capability is not declared).
+	roots func() []string
 	// inbound cancels the server requests being answered, by id.
 	inbound map[string]context.CancelFunc
 
@@ -246,7 +262,7 @@ type ClientInfo struct {
 
 func newClient(t transport, h Handlers) (*Client, error) {
 	c := &Client{t: t, pending: map[string]chan rpcMessage{}, onNotification: h.Notification,
-		onRequest: h.Request, inbound: map[string]context.CancelFunc{}}
+		onRequest: h.Request, roots: h.Roots, inbound: map[string]context.CancelFunc{}}
 	if err := t.start(c.handle); err != nil {
 		return nil, err
 	}
@@ -283,6 +299,13 @@ func (c *Client) handle(raw []byte) {
 		case msg.Method == MethodElicit && c.onRequest != nil:
 			go c.answerRequest(msg)
 			return
+		case msg.Method == "roots/list" && c.roots != nil:
+			// Claude Code's answer: one {uri} per root, no name.
+			list := []map[string]string{}
+			for _, r := range c.roots() {
+				list = append(list, map[string]string{"uri": RootURI(r)})
+			}
+			resp.Result, _ = json.Marshal(map[string]any{"roots": list})
 		default:
 			resp.Error = &RPCError{Code: codeMethodNotFound, Message: "method not supported by sxh: " + msg.Method}
 		}
@@ -478,9 +501,13 @@ func (c *Client) initialize(ctx context.Context, self ClientInfo) error {
 		Instructions string `json:"instructions"`
 	}
 	caps := map[string]any{}
+	// Claude Code 2.1.339's capabilities (captured):
+	// {"roots":{"listChanged":true},"elicitation":{"form":{},"url":{}}}.
+	if c.roots != nil {
+		caps["roots"] = map[string]any{"listChanged": true}
+	}
 	if c.onRequest != nil {
-		// Form-mode elicitation (MCP 2025-06-18), as Claude Code declares.
-		caps["elicitation"] = map[string]any{}
+		caps["elicitation"] = map[string]any{"form": map[string]any{}, "url": map[string]any{}}
 	}
 	err := c.call(ctx, "initialize", map[string]any{
 		"protocolVersion": ProtocolVersion,

@@ -1,0 +1,209 @@
+package extmodule
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/mcp"
+	"github.com/sxh-io/sxh/internal/tools"
+)
+
+// Claude Code's MCP resource tools (2.1.339, captured: names,
+// descriptions, schemas and results): ListMcpResourcesTool and
+// ReadMcpResourceTool. They are offered while a connected server
+// declares resources, deferred behind ToolSearch like the MCP tools.
+// ReadMcpResourceDirTool (`resources/directory/read`) belongs to the
+// MCP revision 2026-07-28, which sxh does not speak, so it is not
+// offered: no server sxh connects to can have declared directory
+// listing.
+
+const (
+	ListMcpResourcesName = "ListMcpResourcesTool"
+	ReadMcpResourceName  = "ReadMcpResourceTool"
+)
+
+const listMcpResourcesDescription = "\nList available resources from configured MCP servers.\nEach returned resource will include all standard MCP resource fields plus a 'server' field \nindicating which server the resource belongs to.\n\nParameters:\n- server (optional): The name of a specific MCP server to get resources from. If not provided,\n  resources from all servers will be returned.\n"
+
+const readMcpResourceDescription = "\nReads a specific resource from an MCP server, identified by server name and resource URI.\n\nParameters:\n- server (required): The name of the MCP server from which to read the resource\n- uri (required): The URI of the resource to read\n"
+
+var (
+	listMcpResourcesSchema = json.RawMessage(`{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"server":{"description":"Optional server name to filter resources by","type":"string"}},"additionalProperties":false}`)
+	readMcpResourceSchema  = json.RawMessage(`{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"server":{"description":"The MCP server name","type":"string"},"uri":{"description":"The resource URI to read","type":"string"}},"required":["server","uri"],"additionalProperties":false}`)
+)
+
+// resourceTools are the two tools of a session's workspace.
+func (m *Module) resourceTools(workspace string) []tools.Tool {
+	return []tools.Tool{&listResourcesTool{m: m, workspace: workspace}, &readResourceTool{m: m, workspace: workspace}}
+}
+
+// resourceServers are the connected servers of a workspace, by name.
+func (m *Module) resourceServers(workspace string) (names []string, states map[string]mcp.State) {
+	states = map[string]mcp.State{}
+	for _, st := range m.pool.States(workspace) {
+		if st.Status != mcp.StatusConnected {
+			continue
+		}
+		names = append(names, st.Name)
+		states[st.Name] = st
+	}
+	return names, states
+}
+
+func serverNotFound(server string, names []string) tools.Result {
+	return tools.Result{Output: fmt.Sprintf("Server %q not found. Available servers: %s", server, strings.Join(names, ", ")), IsError: true}
+}
+
+type listResourcesTool struct {
+	m         *Module
+	workspace string
+}
+
+func (t *listResourcesTool) Definition() tools.Definition {
+	return tools.Definition{
+		Name: ListMcpResourcesName, Description: listMcpResourcesDescription, InputSchema: listMcpResourcesSchema,
+		Effects: []tools.Effect{tools.EffectRead},
+	}
+}
+
+// Summary implements tools.Summarizer.
+func (t *listResourcesTool) Summary(input json.RawMessage) string {
+	var in struct {
+		Server string `json:"server"`
+	}
+	_ = json.Unmarshal(input, &in)
+	if in.Server != "" {
+		return `List MCP resources from server "` + in.Server + `"`
+	}
+	return "List all MCP resources"
+}
+
+func (t *listResourcesTool) Execute(_ context.Context, input json.RawMessage) (tools.Result, error) {
+	var in struct {
+		Server string `json:"server"`
+	}
+	if len(input) > 0 {
+		if err := json.Unmarshal(input, &in); err != nil {
+			return tools.Result{}, fmt.Errorf("invalid input: %w", err)
+		}
+	}
+	names, states := t.m.resourceServers(t.workspace)
+	if in.Server != "" {
+		if _, ok := states[in.Server]; !ok {
+			return serverNotFound(in.Server, names), nil
+		}
+		names = []string{in.Server}
+	}
+	// Claude Code's row: the resource's own fields, then "server".
+	type row struct {
+		Name        string `json:"name,omitempty"`
+		Title       string `json:"title,omitempty"`
+		URI         string `json:"uri"`
+		Description string `json:"description,omitempty"`
+		MimeType    string `json:"mimeType,omitempty"`
+		Server      string `json:"server"`
+	}
+	rows := []row{}
+	for _, n := range names {
+		for _, r := range states[n].Resources {
+			rows = append(rows, row{Name: r.Name, Title: r.Title, URI: r.URI, Description: r.Description, MimeType: r.MimeType, Server: n})
+		}
+	}
+	if len(rows) == 0 {
+		return tools.Result{Output: "No resources found. MCP servers may still provide tools even if they have no resources."}, nil
+	}
+	b, _ := json.Marshal(rows)
+	return tools.Result{Output: string(b), Data: map[string]any{"count": len(rows)}}, nil
+}
+
+type readResourceTool struct {
+	m         *Module
+	workspace string
+}
+
+func (t *readResourceTool) Definition() tools.Definition {
+	return tools.Definition{
+		Name: ReadMcpResourceName, Description: readMcpResourceDescription, InputSchema: readMcpResourceSchema,
+		Effects: []tools.Effect{tools.EffectRead},
+	}
+}
+
+// Summary implements tools.Summarizer.
+func (t *readResourceTool) Summary(input json.RawMessage) string {
+	var in struct {
+		Server, URI string
+	}
+	_ = json.Unmarshal(input, &in)
+	return fmt.Sprintf(`Read resource "%s" from server "%s"`, in.URI, in.Server)
+}
+
+func (t *readResourceTool) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	var in struct {
+		Server string `json:"server"`
+		URI    string `json:"uri"`
+	}
+	if err := json.Unmarshal(input, &in); err != nil {
+		return tools.Result{}, fmt.Errorf("invalid input: %w", err)
+	}
+	if in.Server == "" || in.URI == "" {
+		return tools.Result{}, fmt.Errorf("server and uri are required")
+	}
+	names, states := t.m.resourceServers(t.workspace)
+	st, ok := states[in.Server]
+	if !ok {
+		return serverNotFound(in.Server, names), nil
+	}
+	if !st.Server.HasResources {
+		return tools.Result{Output: fmt.Sprintf("Server %q does not support resources", in.Server), IsError: true}, nil
+	}
+	contents, err := t.m.pool.ReadResource(ctx, t.workspace, in.Server, in.URI)
+	if err != nil {
+		if ctx.Err() != nil {
+			return tools.Result{}, ctx.Err()
+		}
+		return tools.Result{Output: err.Error(), IsError: true}, nil
+	}
+	type content struct {
+		URI      string `json:"uri"`
+		MimeType string `json:"mimeType,omitempty"`
+		Text     string `json:"text,omitempty"`
+		Blob     string `json:"blob,omitempty"`
+	}
+	out := struct {
+		Contents []content `json:"contents"`
+	}{Contents: []content{}}
+	for _, c := range contents {
+		out.Contents = append(out.Contents, content{URI: c.URI, MimeType: c.MimeType, Text: c.Text, Blob: c.Blob})
+	}
+	b, _ := json.Marshal(out)
+	return tools.Result{Output: string(b)}, nil
+}
+
+// metaRequiresUserInteraction is the _meta key of an MCP tool that
+// always needs the user (Claude Code).
+const metaRequiresUserInteraction = "anthropic/requiresUserInteraction"
+
+// requiresUserInteraction reports whether a session's tool is an MCP
+// tool its server marked with _meta["anthropic/requiresUserInteraction"]:
+// its calls ask in every permission mode (permissions.UserInteractionFunc).
+func (m *Module) requiresUserInteraction(ctx context.Context, sessionID, tool string) bool {
+	if !strings.HasPrefix(tool, MCPToolPrefix) {
+		return false
+	}
+	snap := m.sessionView(ctx, sessionID)
+	if snap == nil || snap.off {
+		return false
+	}
+	for _, st := range m.pool.States(snap.key) {
+		if st.Status != mcp.StatusConnected || !strings.HasPrefix(tool, MCPToolPrefix+st.Name+"__") {
+			continue
+		}
+		for _, t := range st.Tools {
+			if MCPName(st.Name, t.Name) == tool {
+				return string(t.Meta[metaRequiresUserInteraction]) == "true"
+			}
+		}
+	}
+	return false
+}

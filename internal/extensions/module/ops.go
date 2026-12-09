@@ -150,6 +150,11 @@ func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) 
 		if !ok || st.Status != mcp.StatusConnected {
 			continue
 		}
+		if st.Name == "anthropic-skills" {
+			// Claude Code hides the prompts of a server of this name:
+			// they are that server's skills, not commands.
+			continue
+		}
 		for _, p := range st.Prompts {
 			name := MCPName(st.Name, p.Name)
 			desc := p.Description

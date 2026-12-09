@@ -78,7 +78,7 @@ var DeferredBuiltins = []string{
 	"CronCreate", "CronDelete", "CronList",
 	"EnterPlanMode", "ExitPlanMode",
 	"EnterWorktree", "ExitWorktree",
-	"DesignSync", "Monitor", "NotebookEdit", "PushNotification", "SendMessage", "TaskStop",
+	"DesignSync", ListMcpResourcesName, "Monitor", "NotebookEdit", ReadMcpResourceName, "PushNotification", "SendMessage", "TaskStop",
 	"TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "TodoWrite",
 	"WebFetch", "WebSearch",
 }

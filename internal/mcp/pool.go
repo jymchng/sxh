@@ -84,6 +84,10 @@ type PoolOptions struct {
 	// OnNotification, when set, receives every server notification
 	// (channels use it). It must not block.
 	OnNotification func(workspace, server, method string, params json.RawMessage)
+	// Roots, when set, lists the root folders of a workspace for the
+	// servers' roots/list requests (and makes every connection declare
+	// the roots capability). nil declares the workspace folder.
+	Roots func(workspace string) []string
 }
 
 // httpClient is the client of a workspace's remote servers (nil = the
@@ -411,6 +415,17 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 		handlers.Request = func(ctx context.Context, method string, params json.RawMessage) (any, error) {
 			return p.opts.OnRequest(ctx, workspace, name, method, params)
 		}
+	}
+	// roots/list: the workspace folder, as Claude Code answers with its
+	// working directory.
+	handlers.Roots = func() []string {
+		if p.opts.Roots != nil {
+			return p.opts.Roots(workspace)
+		}
+		if dir := WorkspaceDir(workspace); dir != "" {
+			return []string{dir}
+		}
+		return []string{}
 	}
 	client, err := dial(startCtx, cfg, WorkspaceDir(workspace), p.opts.Self, p.httpClient(workspace), auth, handlers)
 	var tools []Tool

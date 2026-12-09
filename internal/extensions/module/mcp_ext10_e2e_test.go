@@ -113,6 +113,56 @@ func TestMCPElicitationAccept(t *testing.T) {
 	}
 }
 
+// TestMCPElicitationURLMode: a url-mode elicitation/create (MCP
+// 2025-11-25) is a pending interaction with the URL; accept answers
+// {action: accept} without content, the server's
+// notifications/elicitation/complete reaches the session as
+// mcp.elicitation_complete, and roots/list answers the workspace.
+func TestMCPElicitationURLMode(t *testing.T) {
+	t.Parallel()
+	e := ext10Env(t, false, nil)
+	ctx := context.Background()
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c1", Tool: "mcp__test__ask_url", Args: json.RawMessage(`{"url":"https://example.com/login?state=s1"}`)},
+		fake.ToolCallStep{CallID: "c2", Tool: "mcp__test__roots", Args: json.RawMessage(`{}`)},
+		fake.TextStep{Chunks: []string{"thanks"}},
+	)
+	tr := e.submit(sid, "sign me in")
+	in := e.pendingElicitation(sid)
+	p, err := in.Elicitation()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Server != "test" || p.Mode != "url" || p.URL != "https://example.com/login?state=s1" || p.ElicitationID != "elicit-url-1" || p.Message != "Please sign in to continue" || p.Tool != "ask_url" {
+		t.Fatalf("payload = %+v", p)
+	}
+	if _, err := e.c.InteractionAnswer(ctx, in.ID, client.ElicitationAnswer{Action: "accept", Content: map[string]any{"x": 1}}, ""); rpcCode(err) != -32602 {
+		t.Fatalf("url answer with content: %v", err)
+	}
+	if _, err := e.c.InteractionAnswer(ctx, in.ID, client.ElicitationAnswer{Action: "accept"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.waitTurn(sid, tr.ID); got.Status != "COMPLETED" {
+		t.Fatalf("turn = %s (%s)", got.Status, got.Error)
+	}
+	reqs := e.d.Fake().Requests()
+	var results []string
+	for _, m := range reqs[len(reqs)-1].Messages {
+		for _, b := range m.Blocks {
+			if r, ok := b.(providers.ToolResultBlock); ok {
+				results = append(results, r.Content)
+			}
+		}
+	}
+	if len(results) != 2 || results[0] != `action=accept result={"action":"accept"}` {
+		t.Fatalf("tool results = %q", results)
+	}
+	if want := `{"roots":[{"uri":"file://` + e.ws + `"}]}`; results[1] != want {
+		t.Fatalf("roots = %s, want %s", results[1], want)
+	}
+}
+
 // TestMCPElicitationDeclineAndCancel: decline is an answer; Esc
 // (interaction.cancel) answers the server with action cancel.
 func TestMCPElicitationDeclineAndCancel(t *testing.T) {
@@ -384,6 +434,75 @@ func TestMCPChannels(t *testing.T) {
 		}
 		if txt != "<channel source=\"test\" chat_id=\"42\">\nhello from chat\n</channel>" {
 			t.Fatalf("channel input = %s", txt)
+		}
+	}
+}
+
+// TestMCPRequiresUserInteraction: a tool its server marks with
+// _meta["anthropic/requiresUserInteraction"] asks even when an allow
+// rule covers it (Claude Code: such a tool is never auto-approved).
+func TestMCPRequiresUserInteraction(t *testing.T) {
+	t.Parallel()
+	e := ext10Env(t, false, nil)
+	ctx := context.Background()
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c0", Tool: "mcp__test__echo", Args: json.RawMessage(`{"text":"plain"}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "mcp__test__interactive", Args: json.RawMessage(`{}`)},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	tr := e.submit(sid, "go")
+	ap := pendingApproval(t, e, sid)
+	if ap.Tool != "mcp__test__interactive" {
+		t.Fatalf("approval = %+v", ap)
+	}
+	if _, err := e.c.PermissionDecide(ctx, ap.ID, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.waitTurn(sid, tr.ID); got.Status != "COMPLETED" {
+		t.Fatalf("turn = %s (%s)", got.Status, got.Error)
+	}
+	reqs := e.d.Fake().Requests()
+	if res := lastToolResult(reqs[len(reqs)-1]); res != "interactive ran" {
+		t.Fatalf("result = %q", res)
+	}
+}
+
+// TestMCPResourceTools: ListMcpResourcesTool and ReadMcpResourceTool
+// with Claude Code's result shapes (captured from 2.1.339).
+func TestMCPResourceTools(t *testing.T) {
+	t.Parallel()
+	e := ext10Env(t, false, nil)
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c1", Tool: "ListMcpResourcesTool", Args: json.RawMessage(`{}`)},
+		fake.ToolCallStep{CallID: "c2", Tool: "ListMcpResourcesTool", Args: json.RawMessage(`{"server":"nope"}`)},
+		fake.ToolCallStep{CallID: "c3", Tool: "ReadMcpResourceTool", Args: json.RawMessage(`{"server":"test","uri":"test://hello"}`)},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	if tr := e.run(e.c, sid, "resources"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
+	}
+	reqs := e.d.Fake().Requests()
+	var results []string
+	for _, m := range reqs[len(reqs)-1].Messages {
+		for _, b := range m.Blocks {
+			if r, ok := b.(providers.ToolResultBlock); ok {
+				results = append(results, r.Content)
+			}
+		}
+	}
+	want := []string{
+		`[{"name":"hello","uri":"test://hello","description":"A greeting.","mimeType":"text/plain","server":"test"}]`,
+		`Server "nope" not found. Available servers: test`,
+		`{"contents":[{"uri":"test://hello","mimeType":"text/plain","text":"hello from the test server"}]}`,
+	}
+	if len(results) != len(want) {
+		t.Fatalf("results = %q", results)
+	}
+	for i := range want {
+		if results[i] != want[i] {
+			t.Errorf("result %d = %s\nwant       %s", i, results[i], want[i])
 		}
 	}
 }

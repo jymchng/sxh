@@ -98,6 +98,14 @@ type ElicitationPane struct {
 	sub     int  // cursor in the expanded list
 	sent    bool
 	bad     bool // the schema could not be shown
+	// url is the page of a url-mode request ("" in form mode).
+	url string
+}
+
+// ElicitationOpenURLIntent asks the app to open the page of a url-mode
+// elicitation the user accepted.
+type ElicitationOpenURLIntent struct {
+	Server, URL string
 }
 
 // NewElicitation builds the pane for a pending elicitation interaction.
@@ -106,9 +114,15 @@ func NewElicitation(in *state.Interaction, o ElicitationOptions) *ElicitationPan
 		Server          string          `json:"server"`
 		Message         string          `json:"message"`
 		RequestedSchema json.RawMessage `json:"requested_schema"`
+		Mode            string          `json:"mode"`
+		URL             string          `json:"url"`
 	}
 	_ = json.Unmarshal(in.Payload, &p)
 	e := &ElicitationPane{id: ElicitationID(in.ID), iid: in.ID, o: o, server: p.Server, message: p.Message}
+	if p.Mode == "url" {
+		e.url = p.URL
+		return e
+	}
 	fields, err := parseElicitSchema(p.RequestedSchema)
 	e.fields, e.bad = fields, err != nil
 	if len(e.fields) == 0 {
@@ -564,6 +578,12 @@ func (p *ElicitationPane) submit() tea.Cmd {
 		}
 	}
 	p.sent = true
+	if p.url != "" {
+		return tea.Batch(
+			intent(ElicitationOpenURLIntent{Server: p.server, URL: p.url}),
+			intent(ElicitationAnswerIntent{InteractionID: p.iid, Action: ElicitAccept}),
+		)
+	}
 	return intent(ElicitationAnswerIntent{InteractionID: p.iid, Action: ElicitAccept, Content: content})
 }
 
@@ -611,9 +631,17 @@ func (f *elicitField) display(g *term.GlyphSet) string {
 func (p *ElicitationPane) View(env Env, w, h int) []string {
 	th, g := env.Theme, env.Glyphs
 	title := "MCP server “" + term.Sanitize(p.server, term.Inline) + "” requests your input"
+	if p.url != "" {
+		title = "MCP server “" + term.Sanitize(p.server, term.Inline) + "” wants to open a URL"
+	}
 	head := []string{" " + th.RenderMerged(term.Truncate(title, w-2), theme.Suggestion, theme.TextStrong)}
 	if msg := strings.TrimSpace(term.Sanitize(p.message, term.Prose)); msg != "" {
 		head = append(head, Indent(msg, w, 1)...)
+	}
+	if p.url != "" {
+		// The whole URL, wrapped: the user reviews it before accepting.
+		head = append(head, "")
+		head = append(head, Indent(term.Sanitize(p.url, term.Inline), w, 1)...)
 	}
 	head = append(head, "")
 	var rows []string

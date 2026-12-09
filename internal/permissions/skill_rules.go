@@ -55,3 +55,26 @@ func (s *Service) skillRules(ctx context.Context, sessionID, turnID string, rc R
 	add(allow, Allow)
 	return out
 }
+
+// UserInteractionFunc reports whether a tool of a session always needs
+// the user: an MCP tool whose server marks it with
+// _meta["anthropic/requiresUserInteraction"]. Such a call asks in every
+// permission mode, whatever rule would allow it (a deny rule still
+// denies), as in Claude Code.
+type UserInteractionFunc func(ctx context.Context, sessionID, tool string) bool
+
+// SetUserInteraction installs the source of that mark.
+func (s *Service) SetUserInteraction(f UserInteractionFunc) { s.userInteraction = f }
+
+// FloorUserInteraction is the Verdict.Floor of such a call.
+const FloorUserInteraction = "user_interaction"
+
+// interactionFloor turns a verdict into the prompt such a tool needs.
+func (s *Service) interactionFloor(ctx context.Context, sessionID, tool string, v Verdict) Verdict {
+	if s.userInteraction == nil || v.Effect == Deny || sessionID == "" || !s.userInteraction(ctx, sessionID, tool) {
+		return v
+	}
+	v.Effect, v.Floor, v.Classify = Ask, FloorUserInteraction, false
+	v.Reason = "This MCP tool requires user interaction"
+	return v
+}

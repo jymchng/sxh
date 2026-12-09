@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain"
+	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/interactions"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -110,6 +111,10 @@ type mcpCalls struct {
 	last     map[string]callRef
 	tasks    map[string]*MCPTask
 	order    []string
+	// urlWaits are the accepted url-mode elicitations whose completion
+	// the server has yet to confirm: workspace, server and elicitation
+	// id to the session.
+	urlWaits map[string]string
 }
 
 func (c *mcpCalls) init() {
@@ -560,12 +565,14 @@ func (m *Module) onMCPRequest(ctx context.Context, workspace, server, method str
 		Mode            string          `json:"mode"`
 		Message         string          `json:"message"`
 		RequestedSchema json.RawMessage `json:"requestedSchema"`
+		URL             string          `json:"url"`
+		ElicitationID   string          `json:"elicitationId"`
 	}
 	if err := json.Unmarshal(params, &p); err != nil {
 		return nil, &mcp.RPCError{Code: -32602, Message: "invalid elicitation request: " + err.Error()}
 	}
-	if p.Mode != "" && p.Mode != "form" {
-		return nil, &mcp.RPCError{Code: -32602, Message: "Client does not support URL-mode elicitation requests"}
+	if p.Mode != "" && p.Mode != "form" && p.Mode != "url" {
+		return nil, &mcp.RPCError{Code: -32602, Message: "Unsupported elicitation mode: " + p.Mode}
 	}
 	im := m.interactionsModule()
 	ref, last, ok := m.calls.route(workspace, server)
@@ -573,6 +580,9 @@ func (m *Module) onMCPRequest(ctx context.Context, workspace, server, method str
 		return map[string]any{"action": interactions.ActionCancel}, nil
 	}
 	req := interactions.ElicitRequest{Server: server, Message: p.Message, RequestedSchema: p.RequestedSchema}
+	if p.Mode == "url" {
+		req.Mode, req.URL, req.ElicitationID = "url", p.URL, p.ElicitationID
+	}
 	if ref != nil {
 		m.calls.hold(ref, 1)
 		defer m.calls.hold(ref, -1)
@@ -603,7 +613,74 @@ func (m *Module) onMCPRequest(ctx context.Context, workspace, server, method str
 		}
 		return nil, err
 	}
-	return m.elicitationResultHook(ctx, req, p.Mode, out), nil
+	out = m.elicitationResultHook(ctx, req, p.Mode, out)
+	if p.Mode == "url" && out["action"] == interactions.ActionAccept && p.ElicitationID != "" {
+		// The server tells when the user is done at the URL
+		// (notifications/elicitation/complete).
+		m.calls.urlElicited(workspace, server, p.ElicitationID, req.SessionID)
+	}
+	return out, nil
+}
+
+// MethodElicitationComplete is the server's notice that a url-mode
+// elicitation the user accepted is finished.
+const MethodElicitationComplete = "notifications/elicitation/complete"
+
+// EventElicitationComplete tells a session's clients that an MCP server
+// confirmed the completion of a url-mode elicitation {server,
+// elicitation_id} (ephemeral).
+const EventElicitationComplete = "mcp.elicitation_complete"
+
+// urlElicited remembers an accepted url-mode elicitation.
+func (c *mcpCalls) urlElicited(workspace, server, id, sessionID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.urlWaits == nil {
+		c.urlWaits = map[string]string{}
+	}
+	c.urlWaits[workspace+"\x00"+server+"\x00"+id] = sessionID
+}
+
+// urlCompleted forgets one and returns its session.
+func (c *mcpCalls) urlCompleted(workspace, server, id string) (string, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	key := workspace + "\x00" + server + "\x00" + id
+	sid, ok := c.urlWaits[key]
+	delete(c.urlWaits, key)
+	return sid, ok
+}
+
+// elicitationComplete handles notifications/elicitation/complete: the
+// session's clients are told, and the Notification hooks of type
+// elicitation_complete run.
+func (m *Module) elicitationComplete(workspace, server string, params json.RawMessage) {
+	var p struct {
+		ElicitationID string `json:"elicitationId"`
+	}
+	if json.Unmarshal(params, &p) != nil || p.ElicitationID == "" {
+		return
+	}
+	sid, ok := m.calls.urlCompleted(workspace, server, p.ElicitationID)
+	if !ok || sid == "" {
+		m.app.Logger().Debug("extensions: ignoring completion notification for unknown elicitation", "server", server, "elicitation", p.ElicitationID)
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		m.app.Events().Ephemeral(ctx, sid, EventElicitationComplete, map[string]any{"server": server, "elicitation_id": p.ElicitationID})
+		const kind = "elicitation_complete"
+		snap := m.sessionView(ctx, sid)
+		if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.Notification, kind)) == 0 {
+			return
+		}
+		m.run(ctx, snap, hookRun{log: sid, cannotBlock: "Notification hooks cannot block"},
+			hooks.Notification, kind, snap.workspace, hooks.Payload{
+				SessionID: sid, Message: notifyElicitationComplete(server), NotificationType: kind,
+				MCPServerName: server, ElicitationID: p.ElicitationID,
+			})
+	}()
 }
 
 // ---- channels ----
@@ -622,6 +699,10 @@ func (m *Module) channelEnabled(server string) bool {
 // channel) of a server listed in mcp.channels that declared the
 // capability, as automatic inputs of the workspace's sessions.
 func (m *Module) onMCPNotification(workspace, server, method string, params json.RawMessage) {
+	if method == MethodElicitationComplete {
+		m.elicitationComplete(workspace, server, params)
+		return
+	}
 	if method != mcp.MethodChannel {
 		return
 	}

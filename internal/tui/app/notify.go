@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -94,10 +95,23 @@ func notifyHook(m *Model, _ tea.Msg) tea.Cmd {
 		return nil
 	}
 	fresh := 0
+	elicit := ""
 	for _, k := range keys {
 		if !seen[k] {
 			seen[k] = true
 			fresh++
+			if id, ok := strings.CutPrefix(k, "interaction:"); ok {
+				for _, in := range state.PendingInteractions(m.s) {
+					if in.ID == id && in.Kind == state.KindElicitation {
+						var p struct {
+							Server string `json:"server"`
+						}
+						_ = json.Unmarshal(in.Payload, &p)
+						// Claude Code's status of an MCP input request.
+						elicit = "MCP input: " + p.Server
+					}
+				}
+			}
 		}
 	}
 	if fresh == 0 || m.o.Notify.Mode == "" || m.o.Notify.Mode == NotifyOff {
@@ -107,7 +121,11 @@ func notifyHook(m *Model, _ tea.Msg) tea.Cmd {
 	if name == "" {
 		name = "sxh"
 	}
-	seq := notifySequence(m.o.Notify.Mode, name+": waiting for your approval")
+	text := name + ": waiting for your approval"
+	if elicit != "" && fresh == 1 {
+		text = name + ": " + elicit
+	}
+	seq := notifySequence(m.o.Notify.Mode, text)
 	if seq == "" {
 		return nil
 	}
