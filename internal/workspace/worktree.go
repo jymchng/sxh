@@ -323,7 +323,11 @@ func WorktreeIdle(ctx context.Context, dir, branch string) bool {
 	}
 	args := []string{"rev-list", "--count", "HEAD", "--not"}
 	if b := strings.TrimPrefix(branch, "refs/heads/"); b != "" {
-		args = append(args, "--exclude=refs/heads/"+b)
+		// Git before 2.56 matches --exclude against the full ref name;
+		// 2.56 matches the name --branches gives (without refs/heads/).
+		// Both forms, so the worktree's own branch never counts as
+		// holding its work.
+		args = append(args, "--exclude=refs/heads/"+b, "--exclude="+b)
 	}
 	args = append(args, "--branches", "--remotes", "--tags")
 	n, err := g.run(ctx, args...)

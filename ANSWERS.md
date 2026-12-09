@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 13:50 CET (release checks)
+
+**Owner:** "Just push and let the CI determine, let's not double do work." / "we don't run full suite here and run it again on CI"
+
+**Answer:** Agreed. From now on, before a release I run the quick local checks: gofmt, vet, build, and the tests of the packages a merge changed. The full suite runs only in the release workflow's verify job. If verify fails, I fix the cause and release again. v0.1.60, the git 2.56 worktree-sweep fix, was pushed this way.
+
 ## 2026-12-09 12:40 CET (sandbox credentials and violations, from wave 3A)
 
 **Owner (answers to two questions):**
