@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0                       │                                               ✕
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway                                 │3 files changed +2 -1           /diff to close
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc                                           │
+                                                                      │calc.go                                    +2 -1
+                                                                      │notes/todo.md
+                                                                      │logo.png
+                                                                      │
+                                                                      │────────────────────────────────────────────────
+                                                                      │calc.go                                  [ ask ]
+                                                                      │────────────────────────────────────────────────
+                                                                      │  1  package calc
+                                                                      │  2
+                                                                      │  3 -func Add(a, b int) int { return a - b }
+                                                                      │  3 +// Add returns a+b.
+                                                                      │  4 +func Add(a, b int) int { return a + b }
+                                                                      │
+                                                                      │────────────────────────────────────────────────
+                                                                      │notes/todo.md (untracked)                [ ask ]
+                                                                      │────────────────────────────────────────────────
+                                                                      │New file not yet staged.
+                                                                      │Run `git add :/notes/todo.md` to see line
+                                                                      │counts.
+                                                                      │
+                                                                      │────────────────────────────────────────────────
+                                                                      │logo.png                                 [ ask ]
+                                                                      │────────────────────────────────────────────────
+                                                                      │Binary file - cannot display diff
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─
+❯ Try "edit <filepath> to…"
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ? for shortcuts

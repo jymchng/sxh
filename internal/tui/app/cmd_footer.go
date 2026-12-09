@@ -43,7 +43,7 @@ type footState struct {
 	cleared map[string]bool
 	// needYou counts other sessions waiting for the user and others the
 	// other sessions the overview knows (HUB-14); `← for agents` shows
-	// until showUntil when there are some.
+	// until showUntil.
 	needYou, others int
 	showUntil       time.Time
 	// done is how many other sessions finished a turn successfully at
@@ -161,7 +161,10 @@ func init() {
 		return ""
 	})
 	RegisterStatusValue(hub.ValForAgents, func(m *Model) string {
-		if st := foot(m); st.others > 0 && m.now.Before(st.showUntil) {
+		// Claude Code 2.1.339 shows `← for agents` for the first 10 s of
+		// every session, other sessions or not (isolated config, 160
+		// columns: `⏵⏵ auto mode on (shift+tab to cycle) · ← for agents`).
+		if st := foot(m); m.now.Before(st.showUntil) {
 			return "1"
 		}
 		return ""
@@ -413,15 +416,31 @@ func (d *footerFocus) Sync(env dialogs.Env, ch state.Change) tea.Cmd {
 }
 
 func (d *footerFocus) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	// Claude Code's Footer context: footer:up, down, next, previous,
+	// openSelected, clearSelection and close (keybindings.json rebinds
+	// them).
 	switch a {
-	case keymap.AppEscape:
+	case keymap.AppEscape, keymap.FooterClearSelection:
 		d.m.unfocusFooter()
 		return true, nil
+	case keymap.FooterPrevious:
+		return d.act("left")
+	case keymap.FooterNext:
+		return d.act("right")
+	case keymap.FooterUp:
+		return d.act("up")
+	case keymap.FooterDown:
+		return d.act("down")
+	case keymap.FooterOpenSelected:
+		return d.act("enter")
+	case keymap.FooterClose:
+		return d.act("x")
 	}
 	return false, nil
 }
 
-func (d *footerFocus) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+// act applies one footer move; false leaves the key to the composer.
+func (d *footerFocus) act(move string) (bool, tea.Cmd) {
 	m := d.m
 	f := m.focus()
 	if f == nil {
@@ -438,7 +457,7 @@ func (d *footerFocus) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea
 		return false
 	}
 	rows := m.panelRows()
-	switch msg.Keystroke() {
+	switch move {
 	case "left", "right":
 		// Claude Code moves between the footer's pills with ←/→; sxh has
 		// one (the panel is reached with ↓), so the keys stay here.
@@ -466,7 +485,7 @@ func (d *footerFocus) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea
 			f.Row++
 		}
 		return true, nil
-	case "enter", "space":
+	case "enter":
 		// Enter opens the row in the conversation view; the focus stays
 		// in the panel on the opened row (AGENT-07).
 		switch {
@@ -513,6 +532,20 @@ func (d *footerFocus) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea
 			return true, m.stopTask(dialogs.TaskStopIntent{Kind: dialogs.TaskAgent, ID: a.ChildID, Label: a.Label()})
 		default:
 			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (d *footerFocus) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	m := d.m
+	if m.focus() == nil {
+		m.unfocusFooter()
+		return false, nil
+	}
+	if msg.Keystroke() == "space" {
+		if handled, cmd := d.act("enter"); handled {
+			return true, cmd
 		}
 	}
 	// Anything else goes back to the composer and acts there.

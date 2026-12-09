@@ -33,6 +33,9 @@ func (m *Model) stack() []keymap.Context {
 	for _, c := range m.comp.Contexts() {
 		out = append(out, keymap.Context(c))
 	}
+	if dockUI(m).open {
+		out = append(out, keymap.DiffPanel) // ctrl+x b
+	}
 	return out
 }
 

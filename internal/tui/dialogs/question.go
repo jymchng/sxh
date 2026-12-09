@@ -170,15 +170,9 @@ func (p *QuestionPane) rangeText(i int) string {
 // review reports whether the pane has a review/submit tab: several
 // questions, or a multi-select one.
 func (p *QuestionPane) review() bool {
-	if len(p.qs) > 1 || p.ext {
-		return true
-	}
-	for _, q := range p.qs {
-		if q.MultiSelect {
-			return true
-		}
-	}
-	return false
+	// Claude Code 2.1.339: a single question has no Submit tab, also a
+	// multi-select one (its last row is Submit).
+	return len(p.qs) > 1 || p.ext
 }
 
 func (p *QuestionPane) onReview() bool { return p.tab >= len(p.qs) }
@@ -216,9 +210,24 @@ func (p *QuestionPane) disabled(env Env) bool {
 	return p.sent || !p.o.CanAnswer || env.Session == nil || env.Session.Conn().State != state.ConnConnected
 }
 
-// rows of question i: options, "Type something.", "Chat about this".
+// rows of question i, as Claude Code 2.1.339: the options, "Type
+// something else" and, for a multi-select question, the row that
+// confirms the choice (Next, or Submit when there is one question).
 func (p *QuestionPane) otherRow(i int) int { return len(p.qs[i].Options) }
-func (p *QuestionPane) chatRow(i int) int  { return len(p.qs[i].Options) + 1 }
+
+// lastRow is the last row of question i.
+func (p *QuestionPane) lastRow(i int) int {
+	if p.qs[i].MultiSelect {
+		return len(p.qs[i].Options) + 1
+	}
+	return len(p.qs[i].Options)
+}
+
+// onConfirm reports whether a multi-select question's Next/Submit row
+// has the focus.
+func (p *QuestionPane) onConfirm() bool {
+	return !p.onReview() && p.qs[p.tab].MultiSelect && p.cursor[p.tab] == p.lastRow(p.tab)
+}
 
 func (p *QuestionPane) move(d int) {
 	p.notice = ""
@@ -227,7 +236,7 @@ func (p *QuestionPane) move(d int) {
 		p.subCur = (p.subCur + d + 2) % 2
 		return
 	}
-	n := p.chatRow(p.tab) + 1
+	n := p.lastRow(p.tab) + 1
 	p.cursor[p.tab] = (p.cursor[p.tab] + d + n) % n
 }
 
@@ -325,8 +334,8 @@ func (p *QuestionPane) HandleAction(env Env, a keymap.Action, key string) (bool,
 			p.subCur = n - 1
 			return true, p.accept(env)
 		}
-		if n-1 > p.chatRow(p.tab) {
-			return true, nil
+		if n-1 > p.otherRow(p.tab) {
+			return true, nil // the Next/Submit row has no number
 		}
 		p.cursor[p.tab] = n - 1
 		if n-1 == p.otherRow(p.tab) && strings.TrimSpace(p.other[p.tab]) == "" {
@@ -352,20 +361,23 @@ func (p *QuestionPane) accept(env Env) tea.Cmd {
 			p.sent = true
 			return intent(InteractionCancelIntent{InteractionID: p.iid, Kind: state.KindQuestion, Reason: "user declined to answer"})
 		}
-		for i := range p.qs {
-			if !p.done[i] && !p.ext {
-				p.notice = "Answer every question before submitting"
-				p.tab = i
-				return nil
-			}
-		}
-		return p.submit() // extended: an unanswered question is skipped
+		// Claude Code 2.1.339 submits what was answered: a question
+		// left open reads "Not answered" and is skipped.
+		return p.submit()
 	}
 	i, q, row := p.tab, p.qs[p.tab], p.cursor[p.tab]
 	switch {
-	case row == p.chatRow(i):
-		p.sent = true
-		return intent(InteractionCancelIntent{InteractionID: p.iid, Kind: state.KindQuestion, Reason: "user wants to chat about this instead"})
+	case q.MultiSelect && row == p.lastRow(i):
+		// Next / Submit: the boxes ticked so far are the answer.
+		p.done[i] = anyTrue(p.picked[i]) || strings.TrimSpace(p.other[i]) != ""
+		if !p.review() {
+			if !p.done[i] {
+				return p.cancel(env)
+			}
+			return p.submit()
+		}
+		p.switchTab(1)
+		return nil
 	case row == p.otherRow(i):
 		if strings.TrimSpace(p.other[i]) == "" {
 			if p.ext {
@@ -436,7 +448,7 @@ func (p *QuestionPane) submit() tea.Cmd {
 	ans := map[string]any{}
 	var notes map[string]any
 	for i, q := range p.qs {
-		if p.ext && !p.done[i] {
+		if !p.done[i] {
 			// Claude Code: a question left unanswered is skipped.
 			if notes == nil {
 				notes = map[string]any{}
@@ -644,83 +656,97 @@ func (p *QuestionPane) Sync(env Env, ch state.Change) tea.Cmd {
 // Height implements Dialog.
 func (p *QuestionPane) Height(env Env, w int) int { return len(p.View(env, w, 1<<20)) }
 
-// chips renders the header as Claude Code 2.1.336 does: every chip is
-// ` ☐ Header ` (` ☒ Header ` once answered) and ` ✔ Submit ` for the
-// review tab, the current one highlighted (also for a single question),
-// between `←` and `→` when there is a review tab:
-// `←  ☒ Colour  ☐ Size  ✔ Submit  →`.
-func (p *QuestionPane) chips(env Env, w int) string {
+// header renders the dialog's first row as Claude Code 2.1.339 does:
+// `Ask · Header` for one question, and tabs when there are several,
+// `Ask  Colour ✔   Size   Submit`: the title bold, the current tab bold
+// on reverse video, ` ✔` after an answered question's header.
+func (p *QuestionPane) header(env Env, w int) string {
 	th, g := env.Theme, env.Glyphs
-	var parts []string
-	for i, q := range p.qs {
-		mark := g.Box
+	bold := theme.Spec{Bold: true}
+	label := func(i int) string {
+		l := strings.TrimSpace(term.Sanitize(p.qs[i].Header, term.Inline))
+		if l == "" {
+			l = fmt.Sprintf("Question %d", i+1)
+		}
+		return l
+	}
+	if !p.review() {
+		return term.Truncate(bold.Render("Ask")+th.Render(theme.Subtle, " "+g.Sep+" ")+label(0), w)
+	}
+	var b strings.Builder
+	b.WriteString(bold.Render("Ask") + " ")
+	tab := func(l string, current bool) {
+		if current {
+			b.WriteString(theme.Spec{Bold: true, Reverse: true}.Render(" " + l + " "))
+		} else {
+			b.WriteString(" " + l + " ")
+		}
+		b.WriteString(" ")
+	}
+	for i := range p.qs {
+		l := label(i)
 		if p.done[i] {
-			mark = boxChecked(g)
+			l += " " + g.Check
 		}
-		label := strings.TrimSpace(term.Sanitize(q.Header, term.Inline))
-		if label == "" {
-			label = fmt.Sprintf("Question %d", i+1)
-		}
-		parts = append(parts, p.chip(th, " "+mark+" "+label+" ", i == p.tab))
+		tab(l, i == p.tab)
 	}
-	if p.review() {
-		parts = append(parts, p.chip(th, " "+g.Check+" Submit ", p.onReview()))
-	}
-	row := strings.Join(parts, "")
-	if p.review() {
-		// The arrow at an end is inactive (Claude Code's "inactive" colour).
-		left, right := g.Left, g.Right
-		if p.tab == 0 {
-			left = th.Render(theme.Rule, left)
-		}
-		if p.onReview() {
-			right = th.Render(theme.Rule, right)
-		}
-		row = left + " " + row + " " + right
-	}
-	return term.Truncate(row, w)
+	tab("Submit", p.onReview())
+	return term.Truncate(strings.TrimRight(b.String(), " "), w)
 }
 
-// boxChecked is Claude Code's answered-question mark (☒; [x] in ASCII).
-func boxChecked(g *term.GlyphSet) string {
-	if g.ASCII {
-		return "[x]"
-	}
-	return "☒"
-}
-
-func (p *QuestionPane) chip(th *theme.Theme, s string, current bool) string {
-	if current {
-		return th.RenderMerged(s, theme.SelectionBg, theme.TextStrong)
-	}
-	return s
-}
+// questionMargin is the dialog's left margin (Claude Code 2.1.339).
+const questionMargin = 2
 
 // View implements Dialog.
-func (p *QuestionPane) View(env Env, w, h int) []string {
+func (p *QuestionPane) View(env Env, full, h int) []string {
 	th, g := env.Theme, env.Glyphs
+	w := max1(full - questionMargin)
 	// The idle countdown has its own row under the hint.
-	afk, timed := p.afkRow(env, w)
+	afk, timed := p.afkRow(env, full)
 	if timed && h > 1 {
 		h--
 	}
-	out := []string{p.chips(env, w), ""}
+	out := []string{p.header(env, w), ""}
 	if t := strings.TrimSpace(term.Sanitize(p.title, term.Inline)); t != "" {
 		out = append([]string{th.Render(theme.TextStrong, term.Truncate(t, w))}, out...)
 	}
 	var opts []string
 	if p.onReview() {
-		out = append(out, th.Render(theme.TextStrong, "Review your answers"), "")
+		// `Header:  answer` rows, the labels padded to one column.
+		labels := make([]string, len(p.qs))
+		lw := 0
 		for i, q := range p.qs {
-			out = append(out, term.WrapIndent(term.Sanitize(q.Question, term.Prose), w, " "+g.Bullet+" ", "   ")...)
-			out = append(out, term.WrapIndent(p.answerText(i), w, "   "+g.Right+" ", "     ")...)
+			labels[i] = strings.TrimSpace(term.Sanitize(q.Header, term.Inline))
+			if labels[i] == "" {
+				labels[i] = fmt.Sprintf("Question %d", i+1)
+			}
+			labels[i] += ":"
+			lw = max(lw, term.Width(labels[i]))
+		}
+		lw = min(lw, max1(w/2))
+		for i := range p.qs {
+			l := term.Truncate(labels[i], lw)
+			lead := theme.Spec{Bold: true}.Render(l) + strings.Repeat(" ", lw-term.Width(l)+2)
+			pad := strings.Repeat(" ", lw+2)
+			ans := p.answerText(i)
+			if ans == "" {
+				out = append(out, lead+th.Render(theme.Subtle, "Not answered"))
+			} else {
+				for k, al := range term.Wrap(ans, max1(w-lw-2)) {
+					if k == 0 {
+						out = append(out, lead+al)
+					} else {
+						out = append(out, pad+al)
+					}
+				}
+			}
 			if n := strings.TrimSpace(p.notes[i]); n != "" {
-				for _, l := range term.WrapIndent("Notes: "+term.Sanitize(n, term.Inline), w, "     ", "     ") {
+				for _, l := range term.WrapIndent("Notes: "+term.Sanitize(n, term.Inline), w, pad, pad) {
 					out = append(out, th.Render(theme.Subtle, l))
 				}
 			}
 		}
-		out = append(out, "", "Ready to submit your answers?", "")
+		out = append(out, "")
 		for j, l := range []string{"Submit answers", "Cancel"} {
 			opts = append(opts, p.row(env, j, fmt.Sprintf("%d. ", j+1), l, j == p.subCur, w)...)
 		}
@@ -730,7 +756,7 @@ func (p *QuestionPane) View(env Env, w, h int) []string {
 		out = append(out, "")
 		budget := 0 // rows for the options, preview and notes
 		if h > 0 {
-			budget = h - (Frame{Hint: "-"}).Height(0) - 1 // the chips stay
+			budget = h - (Frame{Hint: "-"}).Height(0) - 1 // the header stays
 		}
 		opts = p.previewView(env, w, budget)
 	} else {
@@ -741,49 +767,72 @@ func (p *QuestionPane) View(env Env, w, h int) []string {
 				out = append(out, th.Render(theme.Subtle, l))
 			}
 		}
-		out = append(out, "")
 		for j, o := range q.Options {
 			label := term.Sanitize(o.Label, term.Inline)
+			num, dpad := fmt.Sprintf("%d. ", j+1), "     "
+			focused := p.cursor[p.tab] == j
 			if q.MultiSelect {
+				// `1. [ ] Red`: the box is not part of the label, a
+				// ticked one is green.
 				box := "[ ] "
 				if p.picked[p.tab][j] {
-					box = "[" + g.Check + "] "
+					box = th.Render(theme.Success, "["+g.Check+"]") + " "
 				}
-				label = box + label
-			} else if p.picked[p.tab][j] {
-				label += " " + g.Check
+				opts = append(opts, p.rowBox(env, num, box, label, focused, w)...)
+				dpad = "         "
+			} else {
+				opts = append(opts, p.row(env, j, num, label, focused, w)...)
 			}
-			opts = append(opts, p.row(env, j, fmt.Sprintf("%d. ", j+1), label, p.cursor[p.tab] == j, w)...)
 			if d := strings.TrimSpace(term.Sanitize(o.Description, term.Inline)); d != "" {
-				for _, l := range term.WrapIndent(d, w, "     ", "     ") {
+				for _, l := range term.WrapIndent(d, w, dpad, dpad) {
 					opts = append(opts, th.Render(theme.Subtle, l))
 				}
 			}
 		}
 		opts = append(opts, p.otherRowView(env, w)...)
-		opts = append(opts, th.Render(theme.Rule, strings.Repeat(g.Rule, w)))
-		opts = append(opts, p.row(env, p.chatRow(p.tab), fmt.Sprintf("%d. ", p.chatRow(p.tab)+1), "Chat about this", p.cursor[p.tab] == p.chatRow(p.tab), w)...)
+		if q.MultiSelect {
+			// The row that confirms the boxes: Next, or Submit when
+			// this is the only question.
+			label, lead := "Next", "       "
+			if !p.review() {
+				label = "Submit"
+			}
+			sp := theme.Spec{Bold: true}
+			if p.onConfirm() && p.o.CanAnswer {
+				lead = th.Render(theme.Suggestion, g.Prompt) + "      "
+				sp = sp.Merge(th.Spec(theme.Suggestion))
+			}
+			opts = append(opts, lead[:len(lead)-2]+sp.Render(label))
+		}
 	}
 	if p.notice != "" {
 		opts = append(opts, th.Render(theme.Warning, term.Truncate(p.notice, w)))
 	}
-	hint := "Enter to select · ↑/↓ to navigate · Esc to cancel"
-	if p.review() {
-		hint = "Enter to select · Tab/Arrow keys to navigate · Esc to cancel"
+	// Claude Code 2.1.339's hints.
+	act := "Enter to select"
+	switch {
+	case p.onReview():
+	case p.onOther():
+		act = "Enter to submit"
+		if p.o.Editor != "" {
+			// The external editor, while the row has the focus.
+			act += " · ctrl+g to edit in " + p.o.Editor
+		}
+	case p.onConfirm():
+		act = "Enter to confirm"
+	case p.qs[p.tab].MultiSelect:
+		act = "Space to toggle"
 	}
-	if q := p.qs; !p.onReview() && len(q) > 0 && q[p.tab].MultiSelect {
-		hint = "Space to toggle · " + hint
+	if p.review() && !p.onOther() {
+		act = "←/→ to switch · " + act
 	}
+	hint := "↑/↓ to navigate · " + act + " · Esc to cancel"
 	if p.previewMode() {
 		// Claude Code's preview layout adds "n to add notes".
 		hint = strings.TrimSuffix(hint, " · Esc to cancel") + " · n to add notes · Esc to cancel"
 		if p.noting {
 			hint = "Enter or Esc to finish the notes"
 		}
-	}
-	if p.onOther() && p.o.Editor != "" {
-		// Claude Code adds the external editor while the row has focus.
-		hint = strings.TrimSuffix(hint, " · Esc to cancel") + " · ctrl+g to edit in " + p.o.Editor + " · Esc to cancel"
 	}
 	switch {
 	case !p.o.CanAnswer:
@@ -793,14 +842,21 @@ func (p *QuestionPane) View(env Env, w, h int) []string {
 	case p.sent:
 		hint = "Sending answer…"
 	}
-	f := Frame{RuleTok: theme.Rule, Margin: 0, Hint: term.Truncate(hint, w)}
+	f := Frame{RuleTok: theme.Rule, Margin: questionMargin, Hint: term.Truncate(hint, w), Prompt: true}
 	// Keep the options: the question text is cut first.
 	if h > 0 {
 		if room := h - f.Height(0) - len(opts); len(out) > room {
 			out = out[:max(room, 1)]
 		}
 	}
-	lines := f.Render(env, append(out, opts...), w, h)
+	body := append(out, opts...)
+	pad := strings.Repeat(" ", questionMargin)
+	for i, l := range body {
+		if l != "" {
+			body[i] = pad + l
+		}
+	}
+	lines := f.Render(env, body, full, h)
 	if timed {
 		lines = append(lines, afk)
 	}
@@ -826,22 +882,28 @@ func (p *QuestionPane) otherRowView(env Env, w int) (lines []string) {
 	}
 	num := fmt.Sprintf("%d. ", p.otherRow(i)+1)
 	iw := 2 + term.Width(num)
-	avail := max1(w - iw)
 	lead := marker + th.Render(theme.Subtle, num)
+	if q.MultiSelect {
+		// `3. [ ] Type something else`: ticked once text is typed.
+		box := "[ ] "
+		if strings.TrimSpace(p.other[i]) != "" {
+			box = th.Render(theme.Success, "["+g.Check+"]") + " "
+		}
+		lead += box
+		iw += 4
+	}
+	avail := max1(w - iw)
 	caret := focused && !p.disabled(env)
 	inv := th.Spec(theme.Text)
 	inv.Reverse = true
 	rs := []rune(p.other[i])
 	if len(rs) == 0 {
-		ph := []rune(term.Truncate("Type something.", avail))
+		ph := []rune(term.Truncate("Type something else", avail))
 		switch {
 		case q.Kind == "text" && q.Placeholder != "":
 			ph = []rune(term.Truncate(term.Sanitize(q.Placeholder, term.Inline), avail))
 		case q.Kind == "number":
 			ph = []rune(term.Truncate(strings.TrimSpace("Enter a number "+p.rangeText(i)), avail))
-		}
-		if q.MultiSelect {
-			ph = []rune(term.Truncate("Type something", avail)) // Claude Code drops the period there
 		}
 		if caret {
 			return []string{lead + inv.Render(string(ph[0])) + th.Render(theme.Subtle, string(ph[1:]))}
@@ -957,13 +1019,19 @@ func caretAt(rs []rune, rows [][2]int, c int) (int, int) {
 
 // row renders one option row: `❯ 1. label` focused, `  1. label` not.
 func (p *QuestionPane) row(env Env, i int, num, label string, focused bool, w int) []string {
+	return p.rowBox(env, num, "", label, focused, w)
+}
+
+// rowBox is row with a multi-select box (four cells, already styled)
+// between the number and the label.
+func (p *QuestionPane) rowBox(env Env, num, box, label string, focused bool, w int) []string {
 	th, g := env.Theme, env.Glyphs
 	marker := "  "
 	inert := !p.o.CanAnswer
 	if focused && !inert {
 		marker = th.Render(theme.Suggestion, g.Prompt) + " "
 	}
-	indent := strings.Repeat(" ", 2+term.Width(num))
+	indent := strings.Repeat(" ", 2+term.Width(num)+term.Width(box))
 	lines := term.Wrap(label, max1(w-term.Width(indent)))
 	var out []string
 	for li, l := range lines {
@@ -974,7 +1042,7 @@ func (p *QuestionPane) row(env Env, i int, num, label string, focused bool, w in
 			l = th.Render(theme.Suggestion, l)
 		}
 		if li == 0 {
-			out = append(out, marker+th.Render(theme.Subtle, num)+l)
+			out = append(out, marker+th.Render(theme.Subtle, num)+box+l)
 		} else {
 			out = append(out, indent+l)
 		}
@@ -983,17 +1051,17 @@ func (p *QuestionPane) row(env Env, i int, num, label string, focused bool, w in
 }
 
 func (p *QuestionPane) answerText(i int) string {
-	if p.ext && !p.done[i] {
-		return "(skipped)"
+	if !p.done[i] {
+		return ""
 	}
 	switch v := p.answer(i).(type) {
 	case nil:
-		return "(not answered)"
+		return ""
 	case string:
 		return term.Sanitize(v, term.Inline)
 	case []string:
 		if len(v) == 0 {
-			return "(not answered)"
+			return ""
 		}
 		return term.Sanitize(strings.Join(v, ", "), term.Inline)
 	case map[string]string:
@@ -1042,8 +1110,6 @@ func (p *QuestionPane) previewView(env Env, w, budget int) []string {
 		}
 	}
 	list = append(list, p.otherRowView(env, listW)...)
-	list = append(list, th.Render(theme.Rule, strings.Repeat(env.Glyphs.Rule, listW)))
-	list = append(list, p.row(env, p.chatRow(i), fmt.Sprintf("%d. ", p.chatRow(i)+1), "Chat about this", p.cursor[i] == p.chatRow(i), listW)...)
 	preview := ""
 	if c := p.cursor[i]; c < len(q.Options) {
 		preview = q.Options[c].Preview

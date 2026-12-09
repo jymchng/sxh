@@ -62,6 +62,9 @@ type Problem struct {
 	Message string `json:"message"`
 }
 
+// browserPage is how many rows select:pageUp and select:pageDown move.
+const browserPage = 10
+
 // Browser is a list-and-detail pane (Placement Pane): grouped rows with a
 // cursor, and a detail view per row with actions. The extension views
 // (/mcp, /hooks, /skills, /plugin) are built on it. Like every dialog it
@@ -100,6 +103,11 @@ type Browser struct {
 	// the rows by label (headings stay over the rows they keep),
 	// Backspace deletes, Esc clears the query before it closes.
 	Search string
+	// GroupIndent, GroupGap and DetailGap lay the list out as Claude
+	// Code's /hooks list: GroupIndent more columns before a group
+	// heading, GroupGap spaces before its dim text (0 = 1) and DetailGap
+	// spaces before a row's detail (0 = 2).
+	GroupIndent, GroupGap, DetailGap int
 
 	query       string
 	cur, offset int
@@ -230,6 +238,14 @@ func (b *Browser) HandleAction(env dialogs.Env, a keymap.Action, key string) (bo
 		b.cur = max(b.cur-1, 0)
 	case keymap.SelectNext:
 		b.cur = min(b.cur+1, max(len(keys)-1, 0))
+	case keymap.SelectFirst:
+		b.cur = 0
+	case keymap.SelectLast:
+		b.cur = max(len(keys)-1, 0)
+	case keymap.SelectPageUp:
+		b.cur = max(b.cur-browserPage, 0)
+	case keymap.SelectPageDown:
+		b.cur = min(b.cur+browserPage, max(len(keys)-1, 0))
 	case keymap.SelectAccept:
 		if b.cur < len(keys) && b.Detail != nil {
 			b.Open(keys[b.cur])
@@ -494,9 +510,9 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 
 	render := func(i int, r Row, focused bool) string {
 		if r.Key == "" {
-			l := "  " + th.Render(theme.TextStrong, r.Text)
+			l := strings.Repeat(" ", 2+b.GroupIndent) + th.Render(theme.TextStrong, r.Text)
 			if r.Detail != "" {
-				l += " " + Dim(env, r.Detail)
+				l += strings.Repeat(" ", max(b.GroupGap, 1)) + Dim(env, r.Detail)
 			}
 			return term.Truncate(l, w)
 		}
@@ -518,9 +534,13 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 			l += th.Render(r.Tok, r.Glyph) + " "
 		}
 		l += text
+		gap := 2
+		if b.DetailGap > 0 {
+			gap = b.DetailGap
+		}
 		used := 4 + textW
-		if avail := w - used - 2; r.Detail != "" && avail > 3 {
-			l += "  " + Dim(env, term.Truncate(r.Detail, avail))
+		if avail := w - used - gap; r.Detail != "" && avail > 3 {
+			l += strings.Repeat(" ", gap) + Dim(env, term.Truncate(r.Detail, avail))
 		}
 		return strings.TrimRight(l, " ")
 	}
@@ -574,6 +594,9 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 		}
 		if r.Key == "" && !tight && len(list) > 0 {
 			list = append(list, "")
+		}
+		if r.Key == "" && r.Text == "" {
+			continue // a gap without a heading
 		}
 		list = append(list, render(i, r, focused))
 	}

@@ -73,7 +73,7 @@ func TestRegistrationSeam(t *testing.T) {
 
 	// Hints: ordered among the defaults; the feature gate applies.
 	got := render(Default().Hints(func(f string) bool { return f == "rename" || designAvail(f) }))
-	want := []string{"/ for commands", "@ for file paths", "& for background", "pgup/pgdn to scroll", "ctrl+r to rename", "ctrl+r to search prompts"}
+	want := []string{"& for background", "ctrl+r to rename", "/ for commands", "@ for file paths", "/btw for side question"}
 	if !slices.Equal(got[:len(want)], want) {
 		t.Errorf("hints = %q", got)
 	}

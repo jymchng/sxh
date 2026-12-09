@@ -73,6 +73,9 @@ type screenLayout struct {
 	compMax int // composer row budget (the composer scrolls beyond it)
 	panelH  int // rows of the Panel dialog right above the composer rule
 	screen  bool
+	// dockX and dockW place the side diff panel (dockW 0: none); dockH
+	// is how many rows it takes from the top.
+	dockX, dockW, dockH int
 }
 
 func init() {

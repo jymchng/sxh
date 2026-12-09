@@ -83,6 +83,13 @@ const (
 	// and briefLabelClaude).
 	BriefLabelYou
 	BriefLabelClaude
+	// Background is the background-tasks pill of the footer (Claude
+	// Code's `background`: rgb(0,204,204) dark, rgb(0,153,153) light,
+	// ANSI bright cyan / cyan).
+	Background
+	// DiffPanelBg is the background of the side diff panel (Claude
+	// Code 2.1.339: 235 on the dark theme).
+	DiffPanelBg
 	numTokens
 )
 
@@ -111,6 +118,7 @@ var tokenNames = [numTokens]string{
 	Agent7: "pink_FOR_SUBAGENTS_ONLY", Agent8: "cyan_FOR_SUBAGENTS_ONLY",
 	RateFill: "rateFill", RateEmpty: "rateEmpty", BashMessageBg: "bashMessageBg",
 	BriefLabelYou: "briefLabelYou", BriefLabelClaude: "briefLabelClaude",
+	Background: "background", DiffPanelBg: "diffPanelBg",
 }
 
 // ThinkRamp lists the thinking escalation steps in order (design §4.3).

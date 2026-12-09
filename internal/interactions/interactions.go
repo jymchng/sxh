@@ -329,7 +329,7 @@ type QuestionAnswer struct {
 const MaxAFKTimeoutMs = 1<<31 - 1
 
 // ParseQuestionAnswer validates raw against the questions asked: every
-// question is answered, labels exist, only a multi-select question takes
+// question is answered or marked unanswered in its annotation, labels exist, only a multi-select question takes
 // several labels, free text is not empty. An answer with afk_timeout_ms
 // (the dialog continued by itself) may leave any question unanswered. It
 // returns the normalised answer.
@@ -344,7 +344,13 @@ func ParseQuestionAnswer(p QuestionPayload, raw json.RawMessage) (QuestionAnswer
 		return a, nil, fmt.Errorf("%w: answer.afk_timeout_ms must be a positive number of milliseconds", ErrInvalid)
 	}
 	afk := a.AFKTimeoutMs > 0
-	if len(a.Answers) == 0 && !afk {
+	skipped := 0
+	for _, an := range a.Annotations {
+		if an.Unanswered != "" {
+			skipped++
+		}
+	}
+	if len(a.Answers) == 0 && !afk && skipped == 0 {
 		return a, nil, fmt.Errorf("%w: answer.answers is required", ErrInvalid)
 	}
 	if a.Answers == nil {
@@ -368,7 +374,7 @@ func ParseQuestionAnswer(p QuestionPayload, raw json.RawMessage) (QuestionAnswer
 			return a, nil, fmt.Errorf("%w: annotation of %q: unanswered must be skipped, replied_in_chat or dismissed", ErrInvalid, q.Question)
 		}
 		if !ok && (an.Unanswered != "" || afk) {
-			continue // an unanswered extended question, or nobody was there
+			continue // left unanswered (Claude Code 2.1.339 submits what was answered), or nobody was there
 		}
 		if !ok {
 			return a, nil, fmt.Errorf("%w: question %q is not answered", ErrInvalid, q.Question)
@@ -440,9 +446,6 @@ func ParseQuestionAnswer(p QuestionPayload, raw json.RawMessage) (QuestionAnswer
 			if !found {
 				return a, nil, fmt.Errorf("%w: annotation preview of %q is not one of its options' previews", ErrInvalid, text)
 			}
-		}
-		if an.Unanswered != "" && q.Kind == "" && !p.extended() {
-			return a, nil, fmt.Errorf("%w: annotation of %q: unanswered applies to extended questions", ErrInvalid, text)
 		}
 		if an == (Annotation{}) {
 			delete(a.Annotations, text)

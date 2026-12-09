@@ -83,6 +83,11 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 
 	pane := m.dlg.TopAt(dialogs.Pane)
 	env := m.env()
+	// The side diff panel takes its columns from everything above the
+	// composer's rule (or above a pane); cw is what the conversation
+	// keeps.
+	side := m.dockWidth(w)
+	cw := w - side
 	warning := statusline.WarningRow(m.statusCtx(), w)
 	if warning == "" {
 		warning = m.startupWarningRow(w) // LAUNCH-18
@@ -109,7 +114,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		if warning != "" {
 			bottom = append(bottom, warning)
 		}
-		live := m.liveArea(w, true)
+		live := m.liveArea(cw, true)
 		transH := h - len(bottom) - len(live)
 		if transH < 3 {
 			live = nil
@@ -117,10 +122,15 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		}
 		top := []string{}
 		if transH > 0 {
-			top = m.tr.View(m.s, w, transH, m.trOptions())
+			top = m.tr.View(m.s, cw, transH, m.trOptions())
 		}
 		m.ti.lay = screenLayout{transH: len(top), compTop: -1}
-		out := append(append(top, live...), bottom...)
+		upper := append(top, live...)
+		if side > 0 {
+			upper = m.joinDock(upper, cw, side)
+			m.ti.lay.dockX, m.ti.lay.dockW, m.ti.lay.dockH = cw, side, len(upper)
+		}
+		out := append(upper, bottom...)
 		// A pane with a text field (the question's "Type something.")
 		// places the terminal cursor on its caret.
 		var paneCur *[2]int
@@ -166,10 +176,10 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 			below = append(below, fn(m, w)...)
 		}
 	}
-	live := m.liveArea(w, false)
+	live := m.liveArea(cw, false)
 	// The notifications row (Claude Code 2.1.336): notices and the goal
 	// indicator, right-aligned, on the blank row right above the composer.
-	if notes := statusline.NoticeRows(m.statusCtx(), noteToast, w); len(notes) > 0 {
+	if notes := statusline.NoticeRows(m.statusCtx(), noteToast, cw); len(notes) > 0 {
 		if n := len(live); n > 0 && live[n-1] == "" {
 			live = live[:n-1]
 		}
@@ -180,7 +190,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	var panel []string
 	if d := m.dlg.TopAt(dialogs.Panel); d != nil {
 		room := max(h-(2+len(compLines)+len(below)+len(live))-3, 3)
-		panel = d.View(env, w, min(d.Height(env, w), room))
+		panel = d.View(env, cw, min(d.Height(env, cw), room))
 	}
 
 	// Shed rows until the transcript keeps 3 (design §2.1 allocation).
@@ -215,9 +225,13 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 
 	live = append(live, panel...)
 	transH := h - len(bottom) - len(live)
-	top := m.tr.View(m.s, w, max(transH, 0), m.trOptions())
+	top := m.tr.View(m.s, cw, max(transH, 0), m.trOptions())
 	m.ti.lay = screenLayout{transH: len(top), compTop: len(top) + len(live) + 1, compH: len(compLines), compMax: compMax, panelH: len(panel)}
 	upper := append(top, live...)
+	if side > 0 {
+		upper = m.joinDock(upper, cw, side)
+		m.ti.lay.dockX, m.ti.lay.dockW, m.ti.lay.dockH = cw, side, len(upper)
+	}
 	// The slash menu overlays the rows right above the composer, as
 	// Claude Code's fullscreen renderer draws it (composer/slashview.go).
 	if ov := m.comp.SlashMenuView(w); len(ov) > 0 && m.dlg.TopAt(dialogs.Below) == nil {

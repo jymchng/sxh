@@ -262,6 +262,12 @@ type DiffOptions struct {
 	StatOnly bool
 	// MaxBytes caps the patch text (default 1 MiB, at most 8 MiB).
 	MaxBytes int64
+	// Branch diffs the work tree against the merge base of HEAD and
+	// the remote's default branch (origin/HEAD, else origin/main, else
+	// origin/master): the changes of the branch, committed or not. The
+	// result's Base names that branch; without one the diff is against
+	// HEAD as usual and Base stays "HEAD".
+	Branch bool
 }
 
 // DiffFile summarises one changed file.
@@ -287,13 +293,30 @@ type DiffResult struct {
 	IsRepo bool
 	Reason string
 	// Base names what the work tree or index was compared with: "HEAD",
-	// or "empty tree" before the first commit.
+	// "empty tree" before the first commit, or the base branch of a
+	// Branch diff ("origin/main").
 	Base  string
 	Diff  string
 	Files []DiffFile
 	// Truncated reports that Diff was cut at MaxBytes, or that the
 	// untracked-file list was cut at its cap.
 	Truncated bool
+}
+
+// baseBranch is the remote's default branch as a short ref name
+// ("origin/main"), or "" when the repository has none.
+func (g *Git) baseBranch(ctx context.Context) string {
+	if out, err := g.run(ctx, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"); err == nil {
+		if ref := strings.TrimSpace(out); ref != "" {
+			return ref
+		}
+	}
+	for _, ref := range []string{"origin/main", "origin/master"} {
+		if _, err := g.run(ctx, "rev-parse", "--verify", "--quiet", "refs/remotes/"+ref); err == nil {
+			return ref
+		}
+	}
+	return ""
 }
 
 // DiffFull returns the uncommitted changes of the repository.
@@ -322,6 +345,13 @@ func (g *Git) DiffFull(ctx context.Context, opts DiffOptions) (DiffResult, error
 	base := "HEAD"
 	if _, err := g.run(ctx, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"); err != nil {
 		base, res.Base = emptyTree, "empty tree"
+	}
+	if opts.Branch && base == "HEAD" && !opts.Staged {
+		if ref := g.baseBranch(ctx); ref != "" {
+			if mb, err := g.run(ctx, "merge-base", "HEAD", ref); err == nil && strings.TrimSpace(mb) != "" {
+				base, res.Base = strings.TrimSpace(mb), ref
+			}
+		}
 	}
 	// --relative limits the diff to the workspace directory and makes
 	// its paths workspace-relative when the workspace is a subdirectory

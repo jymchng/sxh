@@ -180,6 +180,11 @@ var (
 	AutoConnectIDE    = G("autoConnectIde")
 	WorkflowSize      = G("workflowSizeGuideline")
 	DiffTool          = G("diffTool")
+	// DiffSidebarOpen and DiffSidebarBaseMode keep the side diff panel
+	// (/diff) and its mode (session, uncommitted, branch), as Claude
+	// Code's global file does.
+	DiffSidebarOpen     = G("diffSidebarOpen")
+	DiffSidebarBaseMode = G("diffSidebarBaseMode")
 
 	Motion       = TUI("motion")
 	Mouse        = TUI("mouse")

@@ -15,8 +15,8 @@ import (
 // The /goal status rows (BG-31), as Claude Code 2.1.337 draws its
 // goal_status attachment (docs/cc-parity/goal-deferral.md "Status rows"):
 //
-//	◯ Goal not yet met… continuing (ctrl+o to expand)
-//	✔ Goal achieved (1m · 3 turns · 953 tokens) (ctrl+o to expand)
+//	◯ Goal not yet met… continuing
+//	✔ Goal achieved (1m · 3 turns · 953 tokens)
 //
 // and in the detailed transcript (Ctrl+O), without the hint:
 //
@@ -32,10 +32,6 @@ import (
 func init() {
 	transcript.RegisterSummaryLead(goalStatusRows)
 }
-
-// goalExpandHint follows the row outside the detailed transcript (the
-// hint sxh's other expandable rows carry).
-const goalExpandHint = " (ctrl+o to expand)"
 
 // goalStatusRows renders the goal evaluations of turn t, a blank row
 // between two of them.
@@ -147,7 +143,8 @@ func goalStatusRow(c transcript.RenderCtx, ev state.Mark, met bool) []string {
 		segs = append(segs, goalSeg{text: g.RadioOff + " Goal not yet met" + g.Ellipsis + " continuing", tok: theme.Subtle})
 	}
 	if !c.O.Detailed {
-		segs = append(segs, goalSeg{text: goalExpandHint, tok: theme.Subtle})
+		// Claude Code's fullscreen renderer draws the row without the
+		// ` (ctrl+o to expand)` hint of its classic renderer.
 		return wrapGoalSegs(th, segs, c.W)
 	}
 	out := wrapGoalSegs(th, segs, c.W)

@@ -65,8 +65,8 @@ func TestGoalStatusRows(t *testing.T) {
 	goalRun(f)
 	out := f.render(100, false)
 	ls := screenLines(out)
-	notMet := lineIndex(ls, "◯ Goal not yet met… continuing (ctrl+o to expand)")
-	met := lineIndex(ls, "✔ Goal achieved (1m · 2 turns) (ctrl+o to expand)")
+	notMet := lineIndex(ls, "◯ Goal not yet met… continuing")
+	met := lineIndex(ls, "✔ Goal achieved (1m · 2 turns)")
 	if notMet < 0 || met < 0 {
 		t.Fatalf("goal rows missing:\n%s", out)
 	}
@@ -118,12 +118,12 @@ func TestGoalStatusRowStyles(t *testing.T) {
 	sub := func(s string) string { return th.Render(theme.Subtle, s) }
 
 	got := goalStatusRow(c, state.Mark{Kind: state.MarkGoalNotMet, Condition: "tests pass", Reason: "2 fail"}, false)
-	if want := sub("◯ Goal not yet met… continuing") + sub(" (ctrl+o to expand)"); len(got) != 1 || got[0] != want {
+	if want := sub("◯ Goal not yet met… continuing"); len(got) != 1 || got[0] != want {
 		t.Errorf("not met = %q, want %q", got, want)
 	}
 	ev := state.Mark{Kind: state.MarkGoalAchieved, Condition: "tests pass", Reason: "all pass", DurationMs: 65_000, Turns: 3, Tokens: 953, TokensKnown: true}
 	got = goalStatusRow(c, ev, true)
-	want := th.Render(theme.Success, "✔ ") + "Goal achieved" + sub(" (1m · 3 turns · 953 tokens)") + sub(" (ctrl+o to expand)")
+	want := th.Render(theme.Success, "✔ ") + "Goal achieved" + sub(" (1m · 3 turns · 953 tokens)")
 	if len(got) != 1 || got[0] != want {
 		t.Errorf("achieved = %q, want %q", got, want)
 	}
@@ -141,7 +141,7 @@ func TestGoalStatusRowStyles(t *testing.T) {
 		}
 	}
 	// No statistics: no empty parentheses.
-	if got := plain(goalStatusRow(c, state.Mark{Kind: state.MarkGoalAchieved}, true)); got != "✔ Goal achieved (ctrl+o to expand)" {
+	if got := plain(goalStatusRow(c, state.Mark{Kind: state.MarkGoalAchieved}, true)); got != "✔ Goal achieved" {
 		t.Errorf("achieved without statistics = %q", got)
 	}
 
@@ -155,7 +155,7 @@ func TestGoalStatusRowStyles(t *testing.T) {
 		}
 		plainRows = append(plainRows, plain([]string{r}))
 	}
-	if got := strings.Join(plainRows, " "); got != "✔ Goal achieved (1m · 3 turns · 953 tokens) (ctrl+o to expand)" || len(rows) < 2 {
+	if got := strings.Join(plainRows, " "); got != "✔ Goal achieved (1m · 3 turns · 953 tokens)" || len(rows) < 2 {
 		t.Errorf("wrapped rows = %q", plainRows)
 	}
 	if rows[0] != th.Render(theme.Success, "✔ ")+"Goal achieved"+sub(" (1m · 3 turns") {
@@ -223,7 +223,7 @@ func TestGoalStatusRowsWithoutMarks(t *testing.T) {
 	f.timedTurn("t2", "goal_continue", state.TurnCompleted, t0.Add(-30*time.Second), t0)
 	out := f.render(100, false)
 	ls := screenLines(out)
-	row := lineIndex(ls, "◯ Goal not yet met… continuing (ctrl+o to expand)")
+	row := lineIndex(ls, "◯ Goal not yet met… continuing")
 	if row < 0 || ls[row-1] != "" || ls[row-2] != "● Fixed one test." || ls[row+1] != "" || ls[row+2] != "● Fixed the other two." {
 		t.Fatalf("row from the continuation prompt:\n%s", out)
 	}

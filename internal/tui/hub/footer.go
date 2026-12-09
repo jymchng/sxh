@@ -90,16 +90,14 @@ func focusOf(c statusline.Ctx) *Focus {
 	return &Focus{Pill: p, Row: row}
 }
 
-// pill renders the background-tasks pill; focused, it is drawn in
-// reverse video over its text alone, as Claude Code draws it (capture
-// run3-01-down.ansi).
+// pill renders the background-tasks pill in Claude Code's `background`
+// colour (44 on the dark theme); focused, it is drawn in reverse video
+// over its text alone (Claude Code 2.1.339: `1 shell` in 38;5;44, and
+// 7;38;5;44 with the focus).
 func pill(c statusline.Ctx, text string, focused bool) string {
-	if focused {
-		sp := c.Theme.Spec(theme.Suggestion)
-		sp.Reverse = true
-		return sp.Render(text)
-	}
-	return c.Theme.Render(theme.Subtle, text)
+	sp := c.Theme.Spec(theme.Background)
+	sp.Reverse = focused
+	return sp.Render(text)
 }
 
 // agentsSegment is the hint for the other sessions (Claude Code's fleet

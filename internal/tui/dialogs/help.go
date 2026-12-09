@@ -117,7 +117,7 @@ func (d *Help) ID() string           { return "help" }
 func (d *Help) Placement() Placement { return Pane }
 func (d *Help) Modal() bool          { return true }
 func (d *Help) Contexts() []keymap.Context {
-	return []keymap.Context{keymap.Tabs, keymap.Select}
+	return []keymap.Context{keymap.Help, keymap.Tabs, keymap.Select}
 }
 
 func (d *Help) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd) {
@@ -338,6 +338,61 @@ func HelpUsage(name, argHint, description string, aliases []string, builtin bool
 	return strings.Join(out, "\n")
 }
 
+// Claude Code's `?` panel has three columns: the first as wide as its
+// entries plus two cells, the second 35 cells, the third the rest;
+// an entry wider than its column wraps in it (2.1.339 at 160 columns:
+// `backslash (\) then enter to add a` / `line`).
+const (
+	shortcutsSecondW = 35
+	shortcutsThirdW  = 27
+)
+
+// shortcutColumns lays the ? panel out in Claude Code's three columns
+// (nil when the terminal is too narrow for them).
+func shortcutColumns(env Env, w int) []string {
+	if env.Keys == nil {
+		return nil
+	}
+	var cols [3][]string
+	for _, h := range env.Keys.Hints(func(f string) bool { return f == "" || env.HasGate(f) }) {
+		c := keymap.HintColumn(h.Order) - 1
+		cols[c] = append(cols[c], h.Keys+" "+h.Text)
+	}
+	firstW := 0
+	for _, e := range cols[0] {
+		firstW = max(firstW, term.Width(e)+2)
+	}
+	if w < 2+firstW+shortcutsSecondW+shortcutsThirdW {
+		return nil
+	}
+	widths := [3]int{firstW, shortcutsSecondW, w - 2 - firstW - shortcutsSecondW}
+	var cells [3][]string
+	n := 0
+	for c := range cols {
+		for _, e := range cols[c] {
+			cells[c] = append(cells[c], term.Wrap(e, max(widths[c]-2, 1))...)
+		}
+		n = max(n, len(cells[c]))
+	}
+	out := make([]string, n)
+	for r := 0; r < n; r++ {
+		var b strings.Builder
+		b.WriteString("  ")
+		for c := range cells {
+			cell := ""
+			if r < len(cells[c]) {
+				cell = cells[c][r]
+			}
+			if c < 2 {
+				cell = term.PadRight(cell, widths[c])
+			}
+			b.WriteString(cell)
+		}
+		out[r] = strings.TrimRight(b.String(), " ")
+	}
+	return out
+}
+
 // Shortcuts is the `?` panel under the footer (Below, non-modal). The app
 // closes it on the next key that is not `?`.
 type Shortcuts struct{}
@@ -353,7 +408,10 @@ func (Shortcuts) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) { retur
 func (Shortcuts) Sync(env Env, ch state.Change) tea.Cmd                  { return nil }
 func (s Shortcuts) Height(env Env, w int) int                            { return len(s.View(env, w, 1<<20)) }
 func (Shortcuts) View(env Env, w, h int) []string {
-	rows := Columns(ShortcutEntries(env), w, 2)
+	rows := shortcutColumns(env, w)
+	if rows == nil {
+		rows = Columns(ShortcutEntries(env), w, 2)
+	}
 	if len(rows) > h {
 		rows = rows[:h]
 	}

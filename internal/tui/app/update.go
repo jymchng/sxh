@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/diffview"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -83,6 +84,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = m.handlePaste(msg.Content)
 	case tea.MouseWheelMsg:
 		if m.wheelPanel(msg) {
+			break
+		}
+		if l := m.ti.lay; l.dockW > 0 && msg.X >= l.dockX && msg.Y < l.dockH {
+			// The wheel over the side diff panel scrolls its diffs.
+			if msg.Button == tea.MouseWheelUp {
+				dockUI(m).dock.ScrollBody(-diffview.DockListStep)
+			} else if msg.Button == tea.MouseWheelDown {
+				dockUI(m).dock.ScrollBody(diffview.DockListStep)
+			}
 			break
 		}
 		if msg.Button == tea.MouseWheelUp {

@@ -55,6 +55,20 @@ const (
 	VimInsert     Context = "vimInsert"
 	VimNormal     Context = "vimNormal"
 	VimVisual     Context = "vimVisual"
+
+	// Claude Code's contexts of surfaces sxh has: the focused footer
+	// pill and panel, the model picker, the /effort slider, the theme
+	// picker, /help, the rewind list, the side diff panel and the image
+	// chips of an input.
+	Settings        Context = "settings" // the /config dialog
+	Footer          Context = "footer"
+	ModelPicker     Context = "modelPicker"
+	EffortSlider    Context = "effortSlider"
+	ThemePicker     Context = "themePicker"
+	Help            Context = "help"
+	MessageSelector Context = "messageSelector"
+	DiffPanel       Context = "diffPanel"
+	Attachments     Context = "attachments"
 )
 
 // Action is a "<namespace>:<action>" name, or "command:<name>" to run a
@@ -163,9 +177,42 @@ const (
 	SelectCancel Action = "select:cancel" // esc
 	SelectChoose Action = "select:choose" // 1..9 (the digit is Result.Key)
 
-	TabsPrev     Action = "tabs:prev"     // left
-	TabsNext     Action = "tabs:next"     // right
+	// Claude Code's select:pageUp, pageDown, first and last.
+	SelectPageUp   Action = "select:pageUp"   // pgup
+	SelectPageDown Action = "select:pageDown" // pgdown
+	SelectFirst    Action = "select:first"    // home
+	SelectLast     Action = "select:last"     // end
+
+	TabsPrev     Action = "tabs:prev"     // left, shift+tab
+	TabsNext     Action = "tabs:next"     // right, tab
 	ConfirmAmend Action = "confirm:amend" // tab
+
+	// The focused footer (Claude Code's Footer context).
+	FooterUp             Action = "footer:up"             // up, ctrl+p
+	FooterDown           Action = "footer:down"           // down, ctrl+n
+	FooterNext           Action = "footer:next"           // right
+	FooterPrevious       Action = "footer:previous"       // left
+	FooterOpenSelected   Action = "footer:openSelected"   // enter
+	FooterClearSelection Action = "footer:clearSelection" // esc
+	FooterClose          Action = "footer:close"          // x
+
+	// Pickers (Claude Code's ModelPicker, EffortSlider and ThemePicker).
+	ModelPickerDecreaseEffort Action = "modelPicker:decreaseEffort"     // left
+	ModelPickerIncreaseEffort Action = "modelPicker:increaseEffort"     // right
+	ModelPickerSessionOnly    Action = "modelPicker:thisSessionOnly"    // s
+	EffortSliderDecrease      Action = "effortSlider:decreaseEffort"    // left
+	EffortSliderIncrease      Action = "effortSlider:increaseEffort"    // right
+	EffortSliderToggleUltra   Action = "effortSlider:toggleUltracode"   // tab
+	EffortSliderSessionOnly   Action = "effortSlider:thisSessionOnly"   // s
+	ThemeToggleSyntax         Action = "theme:toggleSyntaxHighlighting" // ctrl+t
+	ThemeEditCustom           Action = "theme:editCustom"               // ctrl+e
+	AttachmentsNext           Action = "attachments:next"               // right
+	AttachmentsPrevious       Action = "attachments:previous"           // left
+	AttachmentsRemove         Action = "attachments:remove"             // backspace, delete
+	AttachmentsExit           Action = "attachments:exit"               // down, esc
+	AppCycleDiffBase          Action = "app:cycleDiffBase"              // ctrl+x b (diff panel)
+	AppDiffFileListUp         Action = "app:diffFileListUp"             // ctrl+up, alt+up
+	AppDiffFileListDown       Action = "app:diffFileListDown"           // ctrl+down, alt+down
 )
 
 // Feature gate names used by default hints. The app decides availability
@@ -179,6 +226,8 @@ const (
 	FeatureModelSwitch = "model_switch"    // "alt+p to switch model"
 	FeaturePasteImages = "image_input"     // "ctrl+v to paste images"
 	FeatureShellMode   = "user_shell"      // "! for shell mode"
+	// FeatureSideQuestion gates "/btw for side question".
+	FeatureSideQuestion = "side_query"
 
 	// Client features: always available in this build. They keep their
 	// names for callers that still pass them.
