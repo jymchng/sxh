@@ -169,7 +169,7 @@ func (m *workspaceModule) recallBoundary(ctx context.Context, cs *agent.CallStat
 	picked := run.picked
 	st.mu.Unlock()
 
-	var out []providers.Message
+	var texts []string
 	now := time.Now()
 	for _, c := range picked {
 		real := c.Path
@@ -187,26 +187,31 @@ func (m *workspaceModule) recallBoundary(ctx context.Context, cs *agent.CallStat
 			continue
 		}
 		intro := ""
-		if len(out) == 0 {
+		if len(texts) == 0 {
 			intro = memory.RecallIntro
 		}
-		text := "<system-reminder>\n" + intro + memory.RecallHeader(c.Path, c.Mtime, now) + "\n\n" + content + "\n</system-reminder>"
-		item, err := conversation.NewContext(cs.SessionID, cs.TurnID, text, ContextSourceRecall)
-		if err != nil {
-			return nil, err
-		}
-		if _, err := s.events.Commit(ctx, cs.SessionID, func(tx *sqlTx) error {
-			return s.repos.Items.AppendTx(ctx, tx, item)
-		}, evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": cs.TurnID, "type": string(item.Type)})); err != nil {
-			return nil, err
-		}
+		texts = append(texts, "<system-reminder>\n"+intro+memory.RecallHeader(c.Path, c.Mtime, now)+"\n\n"+content+"\n</system-reminder>")
 		st.mu.Lock()
 		st.surfaced[c.Path] = true
 		st.bytes += len(content)
 		st.mu.Unlock()
-		out = append(out, providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}})
 	}
-	return out, nil
+	if len(texts) == 0 {
+		return nil, nil
+	}
+	// One item for the recall (the transcript shows "Recalled N
+	// memories"); the model reads a reminder per memory.
+	text := strings.Join(texts, "\n")
+	item, err := conversation.NewContext(cs.SessionID, cs.TurnID, text, ContextSourceRecall)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.events.Commit(ctx, cs.SessionID, func(tx *sqlTx) error {
+		return s.repos.Items.AppendTx(ctx, tx, item)
+	}, evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": cs.TurnID, "type": string(item.Type)})); err != nil {
+		return nil, err
+	}
+	return []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}}}, nil
 }
 
 // startRecall starts the selector call of a turn, beside it.

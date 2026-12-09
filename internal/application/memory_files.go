@@ -85,9 +85,20 @@ func (m *workspaceModule) stampMemory(sessionID, path string) {
 	builtin.NoteFileWritten(sessionID, path, []byte(stamped))
 }
 
+// DataMemoryActivity marks (tools.Result.Data) a file tool call in a
+// memory directory: "read", "write" or "search".
+const DataMemoryActivity = "memory"
+
+// memoryToolKinds are the file tools that count as memory activity.
+var memoryToolKinds = map[string]string{"Read": "read", "Write": "write", "Edit": "write", "Grep": "search", "Glob": "search"}
+
 // memoryFileHook is the AfterToolCall hook of the memory files.
 func (m *workspaceModule) memoryFileHook(ctx context.Context, call *agent.ToolCallInfo, res *tools.Result) {
-	if call == nil || res == nil || res.IsError || !touchTools[call.Name] {
+	if call == nil || res == nil || res.IsError {
+		return
+	}
+	kind := memoryToolKinds[call.Name]
+	if kind == "" {
 		return
 	}
 	path := tools.ResourceOf(call.Definition, call.Input)
@@ -104,7 +115,17 @@ func (m *workspaceModule) memoryFileHook(ctx context.Context, call *agent.ToolCa
 	if len(auto) == 0 && agentRoot == "" {
 		return
 	}
+	// The transcript counts the call as memory activity ("recalled 1
+	// memory, wrote 1 memory"), as Claude Code does for its file tools
+	// in the memory directories.
+	if all := append(append([]string(nil), auto...), agentRoot); under(path, all...) || (kind == "search" && under(path+string(filepath.Separator), all...)) {
+		if res.Data == nil {
+			res.Data = map[string]any{}
+		}
+		res.Data[DataMemoryActivity] = kind
+	}
 	switch call.Name {
+	case "Grep", "Glob":
 	case "Read":
 		// Text results only (an image or a PDF carries parts).
 		if len(res.Parts) > 0 || res.Output == "" || !under(path, auto...) {

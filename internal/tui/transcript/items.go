@@ -2,6 +2,8 @@ package transcript
 
 import (
 	"encoding/json"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,6 +25,43 @@ func init() {
 	RegisterItemRenderer(state.ItemSystem, renderSystem)
 	RegisterItemRenderer(state.ItemAPISystem, func(*state.Item, RenderCtx) []string { return nil })
 	RegisterItemOverride(ItemContext, hideModelOnlyContext)
+	RegisterItemOverride(ItemContext, renderRecalled)
+}
+
+// recalledPathRE finds the header of each memory of a recall item.
+var recalledPathRE = regexp.MustCompile(`(?m)^Memory: (.+):$`)
+
+// renderRecalled is the row of a memory recall (the daemon's context
+// item of source "relevant_memories"), as Claude Code shows its
+// relevant_memories attachment: "Recalled N memories", the count in
+// bold, and in the detailed transcript the files below.
+func renderRecalled(it *state.Item, c RenderCtx) ([]string, bool) {
+	var v struct {
+		Text   string `json:"text"`
+		Source string `json:"source"`
+	}
+	if json.Unmarshal(it.Content, &v) != nil || v.Source != "relevant_memories" {
+		return nil, false
+	}
+	found := recalledPathRE.FindAllStringSubmatch(v.Text, -1)
+	if len(found) == 0 {
+		return nil, true
+	}
+	dim := c.O.Theme.Spec(theme.Subtle)
+	bold := dim
+	bold.Bold = true
+	noun := "memories"
+	if len(found) == 1 {
+		noun = "memory"
+	}
+	ls := []sline{{span{text: "  Recalled ", sp: dim}, span{text: strconv.Itoa(len(found)), sp: bold}, span{text: " " + noun, sp: dim}}}
+	if c.O.Detailed {
+		for _, f := range found {
+			l := connector(c).prefixed()
+			ls = append(ls, append(l, span{text: term.Sanitize(f[1], term.Inline), sp: dim}))
+		}
+	}
+	return fitLines(ls, c.W), true
 }
 
 // ItemContext is the daemon's extra-context item ({text, source}).
