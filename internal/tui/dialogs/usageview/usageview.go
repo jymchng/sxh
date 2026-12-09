@@ -316,5 +316,36 @@ func missCause(c *state.MissCause) string {
 	return " — likely cause: " + strings.Join(out, ", ")
 }
 
+// LimitLines are the provider-reported rate-limit windows (SESS-26),
+// one per window as Claude Code lists its plan limits ("Current
+// session: N% used · resets <time>"): "<label>: N% used · resets
+// <time>", the provider named when several report windows.
+func LimitLines(ls []state.RateLimit, now time.Time, resetTime func(at, now time.Time) string) []string {
+	provs := map[string]bool{}
+	for _, l := range ls {
+		provs[l.Provider] = true
+	}
+	var out []string
+	for _, l := range ls {
+		label := kit.Clean(l.Label)
+		if label == "" {
+			label = kit.Clean(strings.ReplaceAll(l.Name, "_", " ")) + " limit"
+		}
+		label = strings.ToUpper(label[:1]) + label[1:]
+		if len(provs) > 1 {
+			label = kit.Clean(l.Provider) + " " + label
+		}
+		line := fmt.Sprintf("%s: %d%% used", label, int64(min(l.UsedPercentage, 100)))
+		if l.Limit > 0 {
+			line += fmt.Sprintf(" (%s of %s left)", kit.Tokens(l.Remaining), kit.Tokens(l.Limit))
+		}
+		if l.ResetsAt != nil {
+			line += " · resets " + resetTime(time.Unix(*l.ResetsAt, 0), now)
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
 // SpendLimit is Claude Code's line when no spend limit is known.
 const SpendLimit = "Spend limit · Shown once your gateway reports one"

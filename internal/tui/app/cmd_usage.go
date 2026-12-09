@@ -15,6 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs/usageview"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/statusline"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
@@ -28,6 +29,10 @@ import (
 
 // gateUsageStats is runtime.usage's stats aggregate (feature usage_stats).
 const gateUsageStats = daemonlink.Gate("usage_stats")
+
+// gateUsageAttribution is runtime.usage's attribution (feature
+// usage_attribution, SESS-25).
+const gateUsageAttribution = daemonlink.Gate("usage_attribution")
 
 func init() {
 	commands.Register(&commands.Command{
@@ -81,6 +86,12 @@ type usageTab struct {
 	u     *usageview.Usage
 	err   error
 	asked bool
+	// attr is runtime.usage's attribution (nil while it loads or without
+	// the gate); week shows the 7-day period.
+	attr    *usageview.Attribution
+	attrErr error
+	week    bool
+	fixed   bool
 }
 
 // Activate loads session.usage the first time the tab shows.
@@ -90,7 +101,7 @@ func (t *usageTab) Activate() tea.Cmd {
 	}
 	t.asked = true
 	p := map[string]any{"session_id": t.m.sid(), "include_children": true}
-	return call(t.m, "session.usage", p, func(m *Model, u usageview.Usage, err error) tea.Cmd {
+	load := call(t.m, "session.usage", p, func(m *Model, u usageview.Usage, err error) tea.Cmd {
 		if err != nil {
 			t.err = err
 			return nil
@@ -98,6 +109,131 @@ func (t *usageTab) Activate() tea.Cmd {
 		t.u = &u
 		return nil
 	})
+	if !t.m.o.Caps.Gate(gateUsageAttribution) {
+		return load
+	}
+	type attrResult struct {
+		Attribution *usageview.Attribution `json:"attribution"`
+	}
+	attr := call(t.m, "runtime.usage", map[string]any{"attribution": true, "session_id": t.m.sid()},
+		func(m *Model, r attrResult, err error) tea.Cmd {
+			t.attrErr = err
+			if err == nil && r.Attribution != nil {
+				t.attr = r.Attribution
+			} else if err == nil {
+				t.attr = &usageview.Attribution{}
+			}
+			return nil
+		})
+	return tea.Batch(load, attr)
+}
+
+// attrShows is Claude Code's U: either period has something to show
+// (the d, w and f keys are active only then).
+func (t *usageTab) attrShows() bool {
+	return t.attr != nil && (t.attr.Day.Shows() || t.attr.Week.Shows())
+}
+
+func (t *usageTab) period() usageview.AttrWindow {
+	if t.week {
+		return t.attr.Week
+	}
+	return t.attr.Day
+}
+
+// fix is Claude Code's settings:fixUsage: the dialog closes, the switch
+// commands run, then the request to fix the rest is sent.
+func (t *usageTab) fix() tea.Cmd {
+	f := usageview.FixFor(t.period().Recommendations)
+	if f == nil || t.fixed {
+		return nil
+	}
+	t.fixed = true
+	cmds := []tea.Cmd{dialogs.Close(cfgdlg.ID, "")}
+	for _, msg := range f.Messages {
+		if strings.HasPrefix(msg, "/") && !strings.Contains(msg, "\n") {
+			name, args, _ := strings.Cut(strings.TrimPrefix(msg, "/"), " ")
+			cmds = append(cmds, t.m.runCommand(name, args))
+			continue
+		}
+		cmds = append(cmds, t.m.sendPrompt(msg, t.m.busy()))
+	}
+	return inOrder(cmds...)
+}
+
+// inOrder runs cmds one after another (each daemon call completes
+// before the next starts: the switch is applied before the request is
+// sent), then delivers their messages in order.
+func inOrder(cmds ...tea.Cmd) tea.Cmd {
+	return func() tea.Msg {
+		var out tea.BatchMsg
+		for _, c := range cmds {
+			if c == nil {
+				continue
+			}
+			msg := c()
+			out = append(out, func() tea.Msg { return msg })
+		}
+		return out
+	}
+}
+
+func (t *usageTab) attrKey(key string) (bool, tea.Cmd) {
+	if !t.attrShows() {
+		return false, nil
+	}
+	switch key {
+	case "d":
+		t.week = false
+		return true, nil
+	case "w":
+		t.week = true
+		return true, nil
+	case "f":
+		return true, t.fix()
+	}
+	return false, nil
+}
+
+func (t *usageTab) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	return t.attrKey(msg.String())
+}
+
+func (t *usageTab) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	if ok, cmd := t.attrKey(key); ok {
+		return true, cmd
+	}
+	return t.linesTab.HandleAction(env, a, key)
+}
+
+// Hint adds Claude Code's "f to fix this · d to show day · w to show
+// week" while attribution shows.
+func (t *usageTab) Hint(multi, narrow bool) string {
+	base := t.linesTab.Hint(multi, narrow)
+	if !t.attrShows() || narrow {
+		return base
+	}
+	var keys []string
+	if f := usageview.FixFor(t.period().Recommendations); f != nil && !t.fixed {
+		keys = append(keys, "f to "+usageview.FixHint(len(f.Keys), len(t.period().Recommendations)))
+	}
+	keys = append(keys, "d to show day", "w to show week")
+	return strings.Join(keys, " · ") + " · " + base
+}
+
+// attributionLines is the attribution section below the Session block.
+func (t *usageTab) attributionLines(env dialogs.Env, w int) []string {
+	switch {
+	case !t.m.o.Caps.Gate(gateUsageAttribution):
+		return nil
+	case t.attrErr != nil:
+		return append(append([]string{""}, usageview.AttrTitle(env, false)...), kit.Para(env, t.attrErr.Error(), w, 2, theme.Subtle)...)
+	case t.attr == nil:
+		return append(append([]string{""}, usageview.AttrTitle(env, true)...), "  "+kit.Dim(env, "Scanning local sessions…"))
+	case !t.attrShows():
+		return nil
+	}
+	return append([]string{""}, usageview.AttributionLines(env, t.period(), t.week, t.m.clock.Now(), w)...)
 }
 
 func (t *usageTab) block() []string {
@@ -129,7 +265,24 @@ func (t *usageTab) render(env dialogs.Env, w int) []string {
 			out = append(out, kit.Para(env, "Couldn't load usage data: "+t.err.Error(), w, 2, theme.Error)...)
 		}
 	}
-	return append(out, "", "  "+kit.Dim(env, usageview.SpendLimit))
+	now := t.m.clock.Now()
+	limits := state.SessionRateLimits(t.m.s, now)
+	if t.u != nil && t.u.RateLimits != nil {
+		limits = limits[:0]
+		for _, l := range t.u.RateLimits {
+			if l.ResetsAt == nil || now.Unix() < *l.ResetsAt {
+				limits = append(limits, l)
+			}
+		}
+	}
+	if lines := usageview.LimitLines(limits, now, func(at, now time.Time) string { return statusline.ResetTime(at, now, true) }); len(lines) > 0 {
+		out = append(out, "", "  "+theme.Spec{Bold: true}.Render("Limits"))
+		for _, l := range lines {
+			out = append(out, kit.Para(env, l, w, 2, theme.Subtle)...)
+		}
+	}
+	out = append(out, "", "  "+kit.Dim(env, usageview.SpendLimit))
+	return append(out, t.attributionLines(env, w)...)
 }
 
 func (t *usageTab) Lines(env dialogs.Env, w, h int) []string {
