@@ -110,7 +110,9 @@ func CheckDependencies(id, mk string, deps []Dependency, available map[string]De
 		if !ok && d.Marketplace == "" && mk == "" {
 			// A plugin without a marketplace takes a dependency of that
 			// name from any marketplace.
-			st, did, ok = byName(available, d.Name)
+			if s, id, found := byName(available, d.Name); found {
+				st, did, ok = s, id, true
+			}
 		}
 		switch {
 		case !ok:
