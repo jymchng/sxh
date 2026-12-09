@@ -293,6 +293,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.OnEvent("permission.requested", m.onPermissionRequested)
 	s.OnEvent("interaction.requested", m.onInteractionRequested)
 	s.OnEvent(event.SessionArchived, m.onSessionArchived)
+	s.OnEvent(EventSkillLoaded, m.onSkillLoaded)
 	for _, typ := range []string{event.SessionArchived, event.SessionTerminated} {
 		s.OnEvent(typ, func(_ context.Context, env events.Envelope) { observability.DisableSessionDebug(env.SessionID) }) // /debug's log
 	}
@@ -511,6 +512,7 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 		m.announceApprovals(ctx, sessionID, snap)
 	}
 	snap = m.withBundledSkills(ctx, sessionID, snap)
+	snap = m.withSessionHooks(ctx, sessionID, snap)
 	snap = m.withSessionSettings(ctx, sessionID, snap)
 	snap = m.withWorkflows(ctx, sessionID, snap)
 	snap = m.withBundled(ctx, sessionID, snap)

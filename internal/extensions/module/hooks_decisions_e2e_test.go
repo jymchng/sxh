@@ -264,3 +264,38 @@ func TestPreCompactHookInstructions(t *testing.T) {
 		t.Fatalf("summary request: %s", txt)
 	}
 }
+
+// TestSkillFrontmatterHooks: a skill's frontmatter hooks run once the
+// skill was invoked, for the rest of the session; a once hook runs a
+// single time (Claude Code 2.1.337). CLAUDE_PLUGIN_ROOT is the skill's
+// directory.
+func TestSkillFrontmatterHooks(t *testing.T) {
+	t.Parallel()
+	logf := filepath.Join(t.TempDir(), "skillhook.log")
+	skill := "---\ndescription: Guarded reads.\nhooks:\n  PreToolUse:\n    - matcher: Read\n      hooks:\n        - type: command\n          command: \"echo \\\"$CLAUDE_PLUGIN_ROOT\\\" >> '" + logf + "'\"\n          once: true\n---\nGUARD-BODY\n"
+	e := fullEnv(t, map[string]string{
+		".sxh/skills/guard/SKILL.md": skill,
+		"notes.txt":                  "NOTES",
+	}, nil)
+	ctx := context.Background()
+	if _, err := e.c.WorkspaceTrustSet(ctx, e.ws, true); err != nil {
+		t.Fatal(err)
+	}
+	sid := e.session(e.c, "admin")
+	read := fake.ToolCall{ID: "r", Name: "Read", Args: json.RawMessage(`{"file_path":"` + e.path("notes.txt") + `"}`)}
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "pre", Match: "^before$", Steps: []fake.ScriptStep{{ToolCalls: []fake.ToolCall{read}}, {Text: []string{"ok"}}}},
+		{Name: "load", Match: "^load$", Steps: []fake.ScriptStep{{ToolCalls: []fake.ToolCall{skillCall("s1", "guard", "")}}, {Text: []string{"ok"}}}},
+		{Name: "after", Match: "^after$", Steps: []fake.ScriptStep{{ToolCalls: []fake.ToolCall{read}}, {ToolCalls: []fake.ToolCall{read}}, {Text: []string{"ok"}}}},
+	}})
+	for _, in := range []string{"before", "load", "after"} {
+		if tr := e.run(e.c, sid, in); tr.Status != "COMPLETED" {
+			t.Fatalf("%s: turn = %+v", in, tr)
+		}
+	}
+	b, _ := os.ReadFile(logf)
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(lines) != 1 || !strings.HasSuffix(lines[0], filepath.Join(".sxh", "skills", "guard")) {
+		t.Fatalf("skill hook runs = %q", b)
+	}
+}

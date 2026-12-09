@@ -425,8 +425,8 @@ func (m *Module) HooksList(ctx context.Context, sessionID string) (dto.HooksList
 	for _, h := range snap.hooks {
 		t := hooks.TimeoutOf(h)
 		res.Hooks = append(res.Hooks, dto.HookInfo{
-			Event: h.Event, Matcher: h.Matcher, Command: h.Command, TimeoutMS: t.Milliseconds(),
-			Scope: h.Scope, Source: h.Source, Type: "command", StatusMessage: h.StatusMessage,
+			Event: h.Event, Matcher: h.Matcher, Command: h.Label(), TimeoutMS: t.Milliseconds(),
+			Scope: h.Scope, Source: h.Source, Type: h.TypeOf(), StatusMessage: h.StatusMessage,
 		})
 	}
 	return res, nil

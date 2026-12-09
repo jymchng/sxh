@@ -1,7 +1,9 @@
 package extensions
 
 import (
+	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/frontyaml"
 	"math"
 	"os"
 	"path/filepath"
@@ -51,11 +53,14 @@ type Skill struct {
 	// cannot take this bundled skill's name (Claude Code's
 	// isNameClosedToRepositories).
 	ClosedToRepositories bool
-	Source               string
-	Scope                Scope
-	Path                 string // the SKILL.md file
-	Dir                  string // the skill directory (scripts and references live here)
-	Body                 string
+	// Hooks is the frontmatter's "hooks" (Claude Code's hooks object, as
+	// JSON): registered for the session when the skill is invoked.
+	Hooks  json.RawMessage
+	Source string
+	Scope  Scope
+	Path   string // the SKILL.md file
+	Dir    string // the skill directory (scripts and references live here)
+	Body   string
 	// MenuDescription is the "/" menu's text of a bundled skill when it
 	// differs from Description (what the model reads); Aliases are its
 	// other names. A skill of internal/bundledskills has neither file nor
@@ -121,6 +126,10 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 				continue
 			}
 			fm, body := ParseFrontmatter(doc)
+			hooksBlock, herr := frontyaml.Block(doc, "hooks")
+			if herr != nil {
+				problems = append(problems, Problem{Path: p, Message: herr.Error() + "; the skill's hooks are ignored"})
+			}
 			name := fm.Get("name")
 			if name == "" {
 				name = e.Name()
@@ -153,6 +162,7 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 				Path:                   p,
 				Dir:                    dir,
 				Body:                   body,
+				Hooks:                  hooksBlock,
 			}
 			switch ctx := strings.ToLower(fm.Get("context")); ctx {
 			case "":
