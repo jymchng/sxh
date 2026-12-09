@@ -1139,3 +1139,51 @@ func TestPluginDialogReloadsOnEvent(t *testing.T) {
 	f.emit(f.eph("extensions.reloaded", obj{"reason": "plugin_enabled"}))
 	f.mustContain("✔ toolkit")
 }
+
+// /plugin opens on Discover when a marketplace offers plugins; installing
+// one closes the dialog with Claude Code 2.1.339's record (captured):
+// "❯ /plugin" / "⎿  ✓ Installed alpha. Plugin is now active.".
+func TestPluginDiscoverInstall(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("plugin.list", obj{"trusted": true, "marketplaces": []obj{{
+			"name": "git-mkt", "source": "directory", "install_location": "/m/git-mkt",
+			"plugins": []obj{{"id": "alpha@git-mkt", "name": "alpha", "description": "Alpha plugin", "version": "1.2.0", "author": "A"}},
+		}}})
+		l.Respond("plugin.install", obj{"id": "alpha@git-mkt", "scope": "user", "version": "1.2.0", "message": "Successfully installed plugin: alpha@git-mkt (scope: user)"})
+	}), append([]string{"plugins", "plugin_marketplaces"}, recFeatures...)...)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
+	f.command("/plugin")
+	f.mustContain("Plugins  Discover   Installed   Marketplaces   Errors", "[ ] alpha", "git-mkt", "Alpha plugin", "Space to toggle")
+	f.key("enter")
+	f.mustContain("Marketplace:  git-mkt", "Version:      1.2.0", "Author:       A", "Install for you (user scope)",
+		"Install for all collaborators on this repository (project scope)", "Install for you, in this repo only (local scope)", "Not now")
+	f.key("enter")
+	var p struct{ Plugin, Scope string }
+	lastParams(t, f.link, "plugin.install", &p)
+	if p.Plugin != "alpha@git-mkt" || p.Scope != "user" {
+		t.Fatalf("plugin.install params %+v", p)
+	}
+	if f.topID() == "plugin" {
+		t.Fatalf("the dialog stayed open:\n%s", f.screen())
+	}
+	wantRecord(t, f, "plugin", "", "✓ Installed alpha. Plugin is now active.", "", false)
+
+	// /plugin install <id> and /plugin marketplace add <source> go to the daemon.
+	g := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("plugin.install", obj{"id": "alpha@git-mkt", "scope": "project", "message": "Successfully installed plugin: alpha@git-mkt (scope: project)"})
+		l.Respond("plugin.marketplace.add", obj{"name": "git-mkt", "message": "Successfully added marketplace: git-mkt"})
+	}, "plugins", "plugin_marketplaces")
+	g.command("/plugin install alpha@git-mkt --scope project")
+	lastParams(t, g.link, "plugin.install", &p)
+	if p.Plugin != "alpha@git-mkt" || p.Scope != "project" {
+		t.Fatalf("slash install params %+v", p)
+	}
+	g.mustContain("Successfully installed plugin: alpha@git-mkt (scope: project)")
+	g.command("/plugin marketplace add owner/repo")
+	var a struct{ Source string }
+	lastParams(t, g.link, "plugin.marketplace.add", &a)
+	if a.Source != "owner/repo" {
+		t.Fatalf("marketplace add params %+v", a)
+	}
+	g.mustContain("Successfully added marketplace: git-mkt")
+}

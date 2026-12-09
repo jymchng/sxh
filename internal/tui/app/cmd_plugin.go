@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -434,11 +435,19 @@ func (m *Model) pluginInstall(ids []string, scope string) tea.Cmd {
 	var step func(i int) tea.Cmd
 	step = func(i int) tea.Cmd {
 		if i == len(ids) {
+			// Claude Code 2.1.339 (captured) closes the dialog with the
+			// record "❯ /plugin" / "⎿  ✓ Installed alpha. Plugin is now
+			// active.".
 			text := "✓ Installed " + strings.Join(done, ", ") + ". Plugin is now active."
 			if len(done) > 1 {
 				text = "✓ Installed " + strings.Join(done, ", ") + ". Plugins are now active."
 			}
-			return m.pluginReload(text, theme.Success)
+			opener := m.takeOpener(plugdlg.ID)
+			closeCmd := dialogs.Close(plugdlg.ID, "")
+			if opener == nil {
+				return tea.Batch(closeCmd, noticeFallback(text)(m))
+			}
+			return tea.Batch(closeCmd, m.record(opener.command, opener.args, text, recUser, noticeFallback(text)))
 		}
 		return call(m, "plugin.install", map[string]any{"session_id": m.sid(), "plugin": ids[i], "scope": scope}, func(m *Model, _ map[string]any, err error) tea.Cmd {
 			if err != nil {
