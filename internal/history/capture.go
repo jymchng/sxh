@@ -81,7 +81,7 @@ func (m *Module) beforeTool(ctx context.Context, c *agent.ToolCallInfo) (*tools.
 		if err := m.snaps.InsertTx(ctx, tx, row); err != nil {
 			return err
 		}
-		_, err := m.snaps.PruneTx(ctx, tx, c.SessionID, m.cfg.EffectiveSnapshotRetention())
+		_, err := m.snaps.PruneCheckpointsTx(ctx, tx, c.SessionID, m.cfg.EffectiveSnapshotRetention())
 		return err
 	}); err != nil {
 		m.svc.Logger().Warn("snapshot: store", "session", c.SessionID, "path", rel, "err", err)

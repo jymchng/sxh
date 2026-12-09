@@ -73,7 +73,7 @@ and `-32001` (not found) for an unknown session.
 | `user_shell.deferred` | durable | `{shell_id, item_id, turn_id, command, exit_code}` |
 | `local_command.deferred` | durable | `{item_id, turn_id, command, args}` |
 | `message.created` | durable (core) | `{item_id, turn_id, type}`; `type` is `user_shell` or `local_command` (no turn), or `todo_list` |
-| `instructions.loaded` | durable | `{turn_id, trigger, files: [{path, scope, bytes, imported_by?}], touched?, call_id?}` |
+| `instructions.loaded` | durable | `{turn_id, trigger, files: [{path, scope, bytes, imported_by?, globs?}], touched?, call_id?}` |
 | `todo.updated` | durable | `{turn_id, item_id, todos}` |
 | `tasks.updated` | durable | `{task_list_id, tasks}`, to every session working on the list |
 
@@ -997,7 +997,8 @@ newly activated files, with `touched` naming the path that matched and
 `call_id` the tool call that touched it). A turn with no instruction files
 emits no event. `imported_by` names the instruction file whose `@path`
 import brought a file in (the InstructionsLoaded hook then reports
-`load_reason: "include"` with `parent_file_path`).
+`load_reason: "include"` with `parent_file_path`). `globs` are the
+`paths:` of a rule.
 
 Clients show each file of a `path` event under its tool call, as Claude
 Code shows its nested_memory attachment: `⎿  Loaded <path>`, the path

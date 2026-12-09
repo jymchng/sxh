@@ -610,7 +610,7 @@ linked and has data.
   "default_context_window": 1000000,
   "summary_max_tokens": 0,
   "snapshot_max_file_bytes": 8388608,
-  "snapshot_retention": 5000,
+  "snapshot_retention": 100,
   "tail_bytes": 65536,
   "tail_calls": 256
 }
@@ -619,8 +619,9 @@ linked and has data.
 Zero values select the defaults shown; `auto_compact_ratio` 0 (unset)
 leaves the threshold to Claude Code's rule (see Automatic compaction), a
 value in (0, 1] lowers it to that share of the effective window.
-`snapshot_retention` bounds the
-snapshot rows kept per session (oldest dropped first; their paths can no
-longer be restored). Session keys `auto_compact` (`"true"`/`"false"`,
+`snapshot_retention` is the number of
+checkpoints kept per session, Claude Code's 100: the file pre-images of
+the newest 100 turns are kept, those of older turns are dropped and
+their files can no longer be restored (the conversation still can). Session keys `auto_compact` (`"true"`/`"false"`,
 `""` = daemon default) and `auto_compact_ratio` (a number in (0, 1], `""`
 = daemon default) are accepted by `session.configure`.

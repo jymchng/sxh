@@ -11,16 +11,28 @@ import (
 
 	"github.com/sxh-io/sxh/internal/domain/permission"
 	"github.com/sxh-io/sxh/internal/hooks"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 )
 
 // Claude Code 2.1.337's notification timing: a permission dialog still
 // open after 6 seconds notifies ("Claude needs your permission"), and a
-// session waiting for its user for 60 seconds (messageIdleNotifThresholdMs)
-// notifies "Claude is waiting for your input". Tests shorten them.
+// session waiting for its user for messageIdleNotifThresholdMs (a key of
+// the global file, 60 seconds when absent) notifies "Claude is waiting
+// for your input". Tests shorten them; IdleNotificationDelay 0 reads the
+// global file.
 var (
 	PermissionNotificationDelay = 6 * time.Second
-	IdleNotificationDelay       = 60 * time.Second
+	IdleNotificationDelay       time.Duration
 )
+
+// idleDelay is how long a session waits for its user before the idle
+// notification.
+func (m *Module) idleDelay() time.Duration {
+	if IdleNotificationDelay > 0 {
+		return IdleNotificationDelay
+	}
+	return sxhhome.For(m.cfg.DataDir).MessageIdleNotifThreshold()
+}
 
 // Notification texts of Claude Code 2.1.337.
 const (
@@ -68,7 +80,7 @@ func (m *Module) notifyPermissionPrompt(ctx context.Context, snap *snapshot, ses
 
 // scheduleIdleNotification runs the idle_prompt Notification hooks when
 // an interactive session's turn ended and nothing happened for
-// IdleNotificationDelay: no new turn, no open prompt, no background
+// the idle delay (idleDelay): no new turn, no open prompt, no background
 // agent at work.
 func (m *Module) scheduleIdleNotification(ctx context.Context, snap *snapshot, sessionID, turnID string) {
 	const kind = "idle_prompt"
@@ -79,8 +91,9 @@ func (m *Module) scheduleIdleNotification(ctx context.Context, snap *snapshot, s
 		return
 	}
 	bg := context.WithoutCancel(ctx)
+	delay := m.idleDelay()
 	go func() {
-		time.Sleep(IdleNotificationDelay)
+		time.Sleep(delay)
 		turns, err := m.app.TurnList(bg, sessionID, 1)
 		if err != nil || len(turns) == 0 || turns[0].ID != turnID || !turns[0].Status.Terminal() {
 			return

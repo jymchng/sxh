@@ -41,6 +41,59 @@
   configuration and credential helper, so private repositories work;
   only that fetch gets the user's environment (owner decision
   2026-12-09).
+## v0.1.66 — 2026-12-09 — storage and sessions as Claude Code's (wave 3G)
+
+### Changed
+- **The transcript files under `~/.sxh/projects` carry Claude Code
+  2.1.339's other rows** (wave 3G): the session facts `mode`,
+  `ai-title`, `agent-name`, `queue-operation`, `file-history-snapshot`,
+  `file-history-delta`, `tools-used` and `cost-state`, written where
+  Claude Code writes them (the mode rows at the head of the file, the
+  facts again after each turn, `last-prompt.leafUuid` naming the last
+  row); the `compact_boundary` system row before a compaction's summary;
+  the `instructions`, `nested_memory` and `prompt_snapshot` attachments;
+  `hook_success` rows and `durationMs` on hook rows; and the request
+  records `api-request-route`, `api-request-shape`, `api-request-blob`
+  and `api-request`, with `requestRef` on assistant rows (feature
+  `transcript_request_records`, docs/protocol/storage.md).
+- **The system prompt snapshot is on by default**, as in Claude Code:
+  a session's first system prompt is reused by its later requests, so a
+  change of settings or instruction files mid-session does not break the
+  prompt cache. It is off under `--bare`, and
+  `--system-prompt-snapshot off` renders the prompt fresh every request.
+  Sections that follow the session's state (auto mode, the brief tool,
+  the agents list, the token budget) still change with it.
+  The record (`<data_dir>/system-prompts/<session>.json`) is removed
+  with its session.
+- **Rewind keeps the last 100 checkpoints of a session** (prompts with
+  file states), as Claude Code does; `history.snapshot_retention` now
+  counts checkpoints (default 100) instead of rows (was 5000).
+- **Hooks that run before a session's first turn keep their rows**: the
+  rows of SessionStart hooks are stored ahead of the first prompt, as in
+  Claude Code's transcript, instead of being dropped.
+- **`~/.sxh.json`**: a new project entry has Claude Code's default
+  object (`mcpContextUris`, `mcpServers`, `enabledMcpjsonServers`,
+  `disabledMcpjsonServers`, `hasClaudeMdExternalIncludesApproved`,
+  `hasClaudeMdExternalIncludesWarningShown`); the file gets
+  `migrationVersion`, the project figures `lastAPIDurationWithoutRetries`,
+  and `sxh install` records `installMethod: "native"`,
+  `autoUpdates: false` and `autoUpdatesProtectedForNative: true`. The
+  idle notification waits `messageIdleNotifThresholdMs` (default 60000).
+
+### Fixed
+- **A transcript file removed while the daemon was writing to it** (by
+  the user or the retention sweep) could come back holding only the
+  rows of that last write, the conversation lost for good. The write
+  now finds the file gone and writes it again from the start.
+- **Settings given with `session.configure` could be missed by the next
+  call** for up to 200 ms: a read of the session's settings that began
+  before the change could store the old selection after the change had
+  dropped it. A read that began before a change is no longer kept.
+
+### Added
+- **A prompt sent by another client of the session is marked**
+  `› from <client>` in the TUI. The `user_message` of a `turn.submit`
+  carries `client`, the sender's client id (feature `prompt_client`).
 
 ## v0.1.65 — 2026-12-09 — Anthropic: system notices after a failed turn
 

@@ -73,6 +73,9 @@ type settingsModule struct {
 	trustGen uint64
 	// sel caches the flag scope selection of sessions (profiles.go).
 	sel map[string]selAnswer
+	// selGen counts the drops of sel (forget): an answer read before a
+	// drop is not kept after it.
+	selGen uint64
 	// last is the settings each session last read; frozen holds those
 	// of a session whose ConfigChange hooks refused an edit made to a
 	// settings file outside sxh: the session keeps them until a change

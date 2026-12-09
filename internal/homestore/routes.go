@@ -17,7 +17,7 @@ import (
 
 // Features are the capability strings advertised in
 // runtime.capabilities.features.
-var Features = []string{"home_store", "session_transcript_file", "retention"}
+var Features = []string{"home_store", "session_transcript_file", "retention", "transcript_request_records"}
 
 func init() {
 	server.RegisterRoutes("storage", routes)
@@ -109,7 +109,7 @@ func (m *Module) StatusFor(ctx context.Context, sessionID string) (Status, error
 	if err != nil {
 		return st, err
 	}
-	m.syncSession(ctx, sessionID)
+	m.syncSession(ctx, sessionID, nil)
 	ts, err := m.loadState(ctx, sessionID)
 	if err != nil {
 		return st, err
@@ -145,7 +145,7 @@ func (m *Module) TranscriptPath(ctx context.Context, sessionID string) string {
 	if err != nil {
 		return ""
 	}
-	m.syncSession(ctx, sessionID)
+	m.syncSession(ctx, sessionID, nil)
 	if ts, err := m.loadState(ctx, sessionID); err == nil && ts.known {
 		return ts.path
 	}

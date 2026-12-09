@@ -6,7 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +16,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/permission"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/toolnames"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -27,7 +28,7 @@ import (
 // made from a conversation item also carries the item's place in the
 // daemon's database under "sxh", so the file loses nothing the database
 // has. Rows without a uuid (custom-title, last-prompt, permission-mode)
-// are session facts, as in Claude Code.
+// are session facts, as in Claude Code (facts.go).
 type Row struct {
 	ParentUUID  *string `json:"parentUuid"`
 	IsSidechain bool    `json:"isSidechain"`
@@ -47,19 +48,34 @@ type Row struct {
 	// skill's instructions are a hidden companion row of the command row
 	// (isMeta, turnCompanion, rowSource "local"), and the assistant rows
 	// of the turn name the skill.
-	TurnCompanion    bool       `json:"turnCompanion,omitempty"`
-	AttributionSkill string     `json:"attributionSkill,omitempty"`
-	IsCompactSummary bool       `json:"isCompactSummary,omitempty"`
-	UUID             string     `json:"uuid"`
-	Timestamp        string     `json:"timestamp"`
-	SessionID        string     `json:"sessionId"`
-	AgentID          string     `json:"agentId,omitempty"`
-	CWD              string     `json:"cwd"`
-	Version          string     `json:"version"`
-	GitBranch        string     `json:"gitBranch,omitempty"`
-	UserType         string     `json:"userType"`
-	Entrypoint       string     `json:"entrypoint"`
-	Sxh              *RowOrigin `json:"sxh,omitempty"`
+	TurnCompanion    bool   `json:"turnCompanion,omitempty"`
+	AttributionSkill string `json:"attributionSkill,omitempty"`
+	IsCompactSummary bool   `json:"isCompactSummary,omitempty"`
+	// IsVisibleInTranscriptOnly marks the summary row of a compaction.
+	IsVisibleInTranscriptOnly bool `json:"isVisibleInTranscriptOnly,omitempty"`
+	// LogicalParentUUID and CompactMetadata are the fields of a
+	// compact_boundary system row: the row starts a new chain
+	// (parentUuid null) and names the row it follows.
+	LogicalParentUUID *string          `json:"logicalParentUuid,omitempty"`
+	CompactMetadata   *CompactMetadata `json:"compactMetadata,omitempty"`
+	// RequestRef is the id of the api-request record of the model call
+	// that produced an assistant row.
+	RequestRef string `json:"requestRef,omitempty"`
+	// DurationMs and MessageCount are the fields of a turn_duration
+	// system row: how long the turn took and how many rows the
+	// conversation had when it ended.
+	DurationMs   *int64     `json:"durationMs,omitempty"`
+	MessageCount int        `json:"messageCount,omitempty"`
+	UUID         string     `json:"uuid"`
+	Timestamp    string     `json:"timestamp"`
+	SessionID    string     `json:"sessionId"`
+	AgentID      string     `json:"agentId,omitempty"`
+	CWD          string     `json:"cwd"`
+	Version      string     `json:"version"`
+	GitBranch    string     `json:"gitBranch,omitempty"`
+	UserType     string     `json:"userType"`
+	Entrypoint   string     `json:"entrypoint"`
+	Sxh          *RowOrigin `json:"sxh,omitempty"`
 	// The permission fields of a tool_result row (Claude Code 2.1.339):
 	// how the call was allowed, or that the user rejected it before it
 	// ran. RowSource is "harness" on the row sxh adds after a rejection
@@ -158,6 +174,9 @@ type rowContext struct {
 	// decision is what the permission system recorded for a call (nil
 	// when nobody was asked).
 	decision func(callID string) *callDecision
+	// requestRef is the api-request record of the session's last model
+	// call ("" when none was written by this daemon).
+	requestRef string
 }
 
 const timeLayout = "2006-01-02T15:04:05.000Z"
@@ -290,7 +309,7 @@ func rowFor(it *conversation.Item, parent *string, rc rowContext) Row {
 		row.Message = &Message{Role: "user", Content: "<bash-input>" + str("command") + "</bash-input>\n" +
 			"<bash-stdout>" + str("output") + "</bash-stdout>"}
 	case conversation.Compaction:
-		row.Type, row.IsCompactSummary = "user", true
+		row.Type, row.IsCompactSummary, row.IsVisibleInTranscriptOnly = "user", true, true
 		row.Message = &Message{Role: "user", Content: str("summary")}
 	default:
 		// Items Claude Code has no row type for (question, plan,
@@ -307,6 +326,9 @@ func rowFor(it *conversation.Item, parent *string, rc rowContext) Row {
 	}
 	if len(c) > 0 {
 		row.Sxh.Extra = c
+	}
+	if row.Type == "assistant" {
+		row.RequestRef = rc.requestRef
 	}
 	return row
 }
@@ -410,6 +432,8 @@ type transcriptState struct {
 	title   string
 	mode    string
 	known   bool
+	// facts is what was written beside the conversation rows.
+	facts transcriptFacts
 }
 
 // storedToolName is the tool name of a session's call written in an
@@ -427,21 +451,29 @@ func (m *Module) storedToolName(ctx context.Context, sessionID, callID string) s
 
 func (m *Module) loadState(ctx context.Context, sessionID string) (transcriptState, error) {
 	var st transcriptState
-	err := m.db.QueryRowContext(ctx, `SELECT path, project, item_seq, title, mode FROM home_transcripts WHERE session_id=?`, sessionID).
-		Scan(&st.path, &st.project, &st.seq, &st.title, &st.mode)
+	var facts string
+	err := m.db.QueryRowContext(ctx, `SELECT path, project, item_seq, title, mode, facts FROM home_transcripts WHERE session_id=?`, sessionID).
+		Scan(&st.path, &st.project, &st.seq, &st.title, &st.mode, &facts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return st, nil
 	}
 	st.known = err == nil
+	if err == nil {
+		_ = json.Unmarshal([]byte(facts), &st.facts)
+	}
 	return st, err
 }
 
 func (m *Module) saveState(ctx context.Context, sessionID string, st transcriptState) error {
-	_, err := m.db.ExecContext(ctx, `
-		INSERT INTO home_transcripts (session_id, path, project, item_seq, title, mode, updated_at) VALUES (?,?,?,?,?,?,?)
+	facts, err := json.Marshal(st.facts)
+	if err != nil {
+		return err
+	}
+	_, err = m.db.ExecContext(ctx, `
+		INSERT INTO home_transcripts (session_id, path, project, item_seq, title, mode, facts, updated_at) VALUES (?,?,?,?,?,?,?,?)
 		ON CONFLICT(session_id) DO UPDATE SET path=excluded.path, project=excluded.project, item_seq=excluded.item_seq,
-			title=excluded.title, mode=excluded.mode, updated_at=excluded.updated_at`,
-		sessionID, st.path, st.project, st.seq, st.title, st.mode, m.now().UnixMilli())
+			title=excluded.title, mode=excluded.mode, facts=excluded.facts, updated_at=excluded.updated_at`,
+		sessionID, st.path, st.project, st.seq, st.title, st.mode, string(facts), m.now().UnixMilli())
 	return err
 }
 
@@ -476,17 +508,35 @@ func (m *Module) place(ctx context.Context, sess *session.Session) (path, projec
 	return m.layout.SubagentTranscript(project, root.ID, sess.ID), project
 }
 
+// endedTurn is a turn of the session that just ended.
+type endedTurn struct {
+	id string
+	// completed: the turn ran to its end (not failed, cancelled or
+	// interrupted).
+	completed bool
+}
+
 // syncSession appends the conversation items a session's transcript
-// does not have yet, and the session facts that changed.
-func (m *Module) syncSession(ctx context.Context, sessionID string) {
+// does not have yet, and the session facts that changed. ended is the
+// turn of the session that just ended, if one did: a completed turn
+// gets Claude Code's turn_duration row, and when the session is idle
+// after it the session's facts are written again, at the tail of the
+// file.
+func (m *Module) syncSession(ctx context.Context, sessionID string, ended *endedTurn) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if err := m.syncLocked(ctx, sessionID); err != nil && ctx.Err() == nil {
+	if err := m.syncLocked(ctx, sessionID, ended); err != nil && ctx.Err() == nil {
 		m.log.Warn("homestore: transcript", "session", sessionID, "err", err)
 	}
 }
 
-func (m *Module) syncLocked(ctx context.Context, sessionID string) error {
+func (m *Module) syncLocked(ctx context.Context, sessionID string, ended *endedTurn) error {
+	return m.syncPass(ctx, sessionID, ended, true)
+}
+
+// syncPass is one pass of syncLocked; retry: the pass may be made again
+// once, when the file went away while it ran.
+func (m *Module) syncPass(ctx context.Context, sessionID string, ended *endedTurn, retry bool) error {
 	sess, err := m.app.SessionGet(ctx, sessionID)
 	if err != nil {
 		return nil // deleted meanwhile
@@ -503,10 +553,16 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string) error {
 	if !st.known {
 		st.path, st.project = m.place(ctx, sess)
 	}
+	fresh := false
 	if _, err := os.Stat(st.path); err != nil {
 		// Never written, or removed (by the user or the retention
 		// sweep): it is written again from the start.
-		st.seq, st.title, st.mode = 0, "", ""
+		st.seq, st.title, st.mode, st.facts = 0, "", "", transcriptFacts{}
+		fresh = true
+		// The request records went with the file: the next request is
+		// recorded in full.
+		delete(m.requests, sessionID)
+		delete(m.eventMark, sessionID)
 	}
 	rc := rowContext{sessionID: sess.ID, cwd: sess.WorkspacePath, model: sess.Config[application.ConfigModel], branch: gitBranch(sess.WorkspacePath)}
 	names := map[string]string{} // call ID -> tool name, of the calls written in this pass
@@ -537,15 +593,41 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string) error {
 		}
 		return decided[callID]
 	}
-	if sess.Kind == session.KindSubagent {
+	sub := sess.Kind == session.KindSubagent
+	if sub {
 		rc.side, rc.agentID = true, sess.ID
 		rc.sessionID = m.rootOf(ctx, sess).ID
 	}
+	if rs := m.requests[sessionID]; rs != nil {
+		rc.requestRef = rs.lastID
+	}
+	// The file versions first, so that the file-history rows name them.
+	m.linkFileHistory(ctx, sess)
 
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	var lastPrompt, lastPromptID string
+	w := &factWriter{m: m, ctx: ctx, sess: sess, st: &st, rc: rc, enc: enc, sub: sub}
+	mode := ""
+	if pm, _, err := m.app.PermissionMode(ctx, sessionID); err == nil {
+		mode = string(pm)
+	}
+	if fresh && !sub {
+		// Claude Code opens a session's file with its mode rows.
+		w.modeFacts(mode)
+	}
+	// The events not looked at yet. Most have no row, so how far the
+	// events were read is kept in memory (eventMark) and the state names
+	// the last event that had one: a session's events are not read
+	// again on every pass.
+	var events []factEvent
+	var latest int64
+	if !sub {
+		latest = m.latestEvent(ctx, sessionID)
+		events = m.factEvents(ctx, sessionID, max(st.facts.EventSeq, m.eventMark[sessionID]), latest)
+	}
+	wrote := false
+	var prev *string // the item before the one being written
 	const page = 500
 	for {
 		items, err := m.app.ConversationList(ctx, sessionID, st.seq, page)
@@ -555,8 +637,14 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string) error {
 		if len(items) == 0 {
 			break
 		}
-		parent := m.parentOf(ctx, sessionID, items[0].Seq)
+		if prev == nil {
+			prev = m.parentOf(ctx, sessionID, items[0].Seq)
+		}
 		for _, it := range items {
+			for len(events) > 0 && !events[0].at.After(it.CreatedAt) {
+				w.event(events[0])
+				events = events[1:]
+			}
 			if it.Type == conversation.ToolCall {
 				var call struct {
 					CallID string `json:"call_id"`
@@ -566,59 +654,63 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string) error {
 					names[call.CallID] = call.Name
 				}
 			}
-			row := rowFor(it, parent, rc)
-			if err := enc.Encode(row); err != nil {
+			if err := w.item(it, prev); err != nil {
 				return err
 			}
 			id := it.ID
-			parent = &id
+			prev = &id
 			st.seq = it.Seq
-			if it.Type == conversation.UserMessage {
-				s, _ := row.Message.Content.(string)
-				if row.RowSource == "local" && row.Sxh != nil {
-					// A command: the line as typed.
-					_ = json.Unmarshal(row.Sxh.Extra["text"], &s)
-				}
-				if strings.TrimSpace(s) != "" {
-					lastPrompt, lastPromptID = s, it.ID
-				}
-			}
+			wrote = true
 		}
 		if len(items) < page {
 			break
 		}
 	}
-	fact := func(v map[string]any) {
-		v["sessionId"] = rc.sessionID
-		_ = enc.Encode(v)
+	for _, ev := range events {
+		w.event(ev)
 	}
-	if lastPrompt != "" {
-		fact(map[string]any{"type": "last-prompt", "lastPrompt": clip(lastPrompt, 400), "leafUuid": lastPromptID})
+	if ended != nil && ended.completed {
+		w.turnDuration(ended.id)
 	}
-	if title := customTitle(sess); title != st.title && sess.Kind != session.KindSubagent {
-		if title != "" {
-			fact(map[string]any{"type": "custom-title", "customTitle": title})
-		}
-		m.writeCustomTitle(st.project, sess, title)
-		st.title = title
-	}
-	if mode, _, err := m.app.PermissionMode(ctx, sessionID); err == nil && string(mode) != st.mode && string(mode) != "" {
-		fact(map[string]any{"type": "permission-mode", "permissionMode": string(mode)})
-		st.mode = string(mode)
+	if !sub {
+		// The facts again once the session is idle: a prompt that was
+		// queued behind the turn follows it at once, as in Claude Code.
+		idle := ended != nil && sess.CurrentTurnID == ""
+		w.sessionFacts(mode, idle || (fresh && wrote))
 	}
 	if buf.Len() == 0 && st.known {
+		m.readEvents(sessionID, latest)
 		return nil
 	}
 	if buf.Len() > 0 {
-		if err := appendFile(st.path, buf.Bytes()); err != nil {
+		write := appendExisting
+		if fresh {
+			write = appendFile
+		}
+		if err := write(st.path, buf.Bytes()); err != nil {
+			if !fresh && errors.Is(err, fs.ErrNotExist) && retry {
+				// Removed since this pass looked: the file is written
+				// again from the start.
+				return m.syncPass(ctx, sessionID, ended, false)
+			}
 			return err
 		}
 	}
-	if sess.Kind == session.KindSubagent {
+	if sub {
 		m.writeSubagentMeta(ctx, sess, st.path)
 	}
-	m.linkFileHistory(ctx, sess)
-	return m.saveState(ctx, sessionID, st)
+	if err := m.saveState(ctx, sessionID, st); err != nil {
+		return err
+	}
+	m.readEvents(sessionID, latest)
+	return nil
+}
+
+// readEvents records that the session's events were read up to seq.
+func (m *Module) readEvents(sessionID string, seq int64) {
+	if seq > m.eventMark[sessionID] {
+		m.eventMark[sessionID] = seq
+	}
 }
 
 // parentOf is the uuid a row made from the item at seq hangs under: the
@@ -660,7 +752,19 @@ func appendFile(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	return appendOpen(path, data, os.O_CREATE)
+}
+
+// appendExisting appends data to a file that must exist: a pass that
+// found a session's file adds to it, and when the file was removed
+// meanwhile (by the user or the retention sweep) the error is
+// fs.ErrNotExist instead of a new file holding only the pass's rows.
+func appendExisting(path string, data []byte) error {
+	return appendOpen(path, data, 0)
+}
+
+func appendOpen(path string, data []byte, flag int) error {
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY|flag, 0o600)
 	if err != nil {
 		return err
 	}
@@ -770,7 +874,7 @@ func (m *Module) refreshSubagentMeta(ctx context.Context, childID string) {
 	if err != nil || sess.Kind != session.KindSubagent {
 		return
 	}
-	if err := m.syncLocked(ctx, childID); err != nil {
+	if err := m.syncLocked(ctx, childID, nil); err != nil {
 		return
 	}
 	if st, err := m.loadState(ctx, childID); err == nil && st.known {
@@ -796,6 +900,7 @@ func hookSystemRow(row *Row, it *conversation.Item, c map[string]json.RawMessage
 		Stdout        string `json:"stdout"`
 		ExitCode      int    `json:"exit_code"`
 		TimeoutMs     int64  `json:"timeout_ms"`
+		DurationMs    *int64 `json:"duration_ms"`
 		HookCount     int    `json:"hook_count"`
 		HookInfos     []struct {
 			Command    string `json:"command"`
@@ -831,6 +936,14 @@ func hookSystemRow(row *Row, it *conversation.Item, c map[string]json.RawMessage
 	switch h.Subtype {
 	case "hook_non_blocking_error":
 		att["stderr"], att["stdout"], att["exitCode"], att["command"] = h.Stderr, h.Stdout, h.ExitCode, h.Command
+		if h.DurationMs != nil {
+			att["durationMs"] = *h.DurationMs
+		}
+	case "hook_success":
+		att["content"], att["stdout"], att["stderr"], att["exitCode"], att["command"] = h.Content, h.Stdout, h.Stderr, h.ExitCode, h.Command
+		if h.DurationMs != nil {
+			att["durationMs"] = *h.DurationMs
+		}
 	case "hook_blocking_error":
 		att["blockingError"] = map[string]any{"blockingError": h.BlockingError, "command": h.Command}
 	case "hook_stopped_continuation":
