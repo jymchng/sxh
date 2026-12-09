@@ -239,7 +239,9 @@ func TestSlashCommandMenu(t *testing.T) {
 		term.Type("mo")
 		// Wait for the typed text too: "/m" alone already shows /model and
 		// hides /help, so a loaded machine could be caught before the "o".
-		s = term.WaitFor(harness.All(slashModel, harness.Not(slashHelp), promptGlyph+" /mo"))
+		// The description names the model once the session's model is
+		// known (it can arrive after the menu opens).
+		s = term.WaitFor(harness.All(slashModel, harness.Not(slashHelp), promptGlyph+" /mo", "Switch model (currently"))
 		if !s.Contains(promptGlyph + " /mo") {
 			t.Fatalf("composer should show the typed filter %q:\n%s", "/mo", s.Framed())
 		}

@@ -293,6 +293,14 @@ mirror).
   apply` in the footer row beside the agent panel; sxh does not
   ([cc-parity/agent-panel.md](cc-parity/agent-panel.md)).
 
+- **Stopping an agent whose worktree holds work** asks "Stop this agent?"
+  first (sxh addition, kept under the 2026-12-09 rule for shipped,
+  harmless additions); Claude Code stops it without asking.
+- **`sxh -w --tmux` session name.** Launch worktrees are on branch
+  `sxh/<name>`, so the tmux session is `<repo>_sxh_<name>` where Claude
+  Code's is `<repo>_worktree-<name>`; the rule that derives the name is
+  Claude Code's.
+
 ## 9. Slash commands
 
 The audit of every command, Claude Code 2.1.337 against sxh, is

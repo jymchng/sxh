@@ -4,6 +4,35 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: v0.1.55, agents and rendering as Claude Code's (wave 2D); wave 2 complete
+
+- **Merged `worktree-agent-agents2`** (7f692f96; AGENT-01/04/06/07/08/09/10/11/15/18, MEM-04, CMD-25, REND-14, SESS-16, TOOL-52):
+  - subagent limits (depth 3, 20 running) and no AskUserQuestion in subagents;
+  - agent memory in the project;
+  - frontmatter keys and the managed source;
+  - agent colours and the spawn block;
+  - the waiting notice;
+  - tasks rows and agent detail;
+  - commands in an agent's view;
+  - worktree branch display and the stale sweep;
+  - fork rules and `/subtask`;
+  - `sxh -w --tmux` and ExitWorktree with tmux;
+  - foreground child tokens in the spinner.
+  - The agent dropped its duplicate of agent-definition `hooks:` in favour of main's (group A).
+- **Fixed during the merge:**
+  - TestShellEscStopsCommand failed about 1 run in 12, also on v0.1.54. Cause: Esc's `session.shell_cancel` could reach the daemon before `session.shell` had tracked the command. The daemon now keeps such a cancel for 30 s and applies it in `trackShell` (TestShellCancelBeforeStart). Result: 0 failures in 24 runs.
+  - TestSlashCommandMenu checked `/model`'s "(currently …)" before the session's model was known; it now waits for it.
+- **Full suite:** those two were the only failures.
+- **Decisions:**
+  - The "Stop this agent?" confirmation is kept as an sxh addition.
+  - The tmux session name follows sxh's `sxh/<name>` branches.
+  - Both are recorded in `docs/differences-from-cc.md` §8.
+  - The Agent tool `cwd` question goes to 3F.
+  - The ExitWorktree other-session check stays in 3D.
+  - TERM-24 stays n.a. (D18).
+- **Wave 2 is complete.** All four groups (A hooks, B input, C usage and sessions, D agents and rendering) are on main. The leftovers each group named are listed in the wave 3 rows of `docs/cc-parity/remaining.md`.
+- **Next:** wave 3, the partials (two rounds of four).
+
 ## 2026-12-09 CET: v0.1.54, input as Claude Code's (wave 2B)
 
 - **Merged `worktree-agent-input2`** (29f389aa; COMP-10/17/18/24/25/30, PERM-05, EXT-06, CMD-48, CMD-55/56, KEY-05/15, SESS-22, REND-23 partial):

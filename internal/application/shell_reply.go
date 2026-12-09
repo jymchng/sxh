@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/procs"
@@ -64,6 +65,12 @@ type shellRun struct {
 	cancelled bool
 }
 
+// earlyCancelTTL is how long a cancel that arrived before its command
+// was tracked waits for it.
+const earlyCancelTTL = 30 * time.Second
+
+func earlyKey(sessionID, idemKey string) string { return sessionID + "\x00" + idemKey }
+
 func (m *workspaceModule) trackShell(shellID string, r *shellRun) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -71,6 +78,19 @@ func (m *workspaceModule) trackShell(shellID string, r *shellRun) {
 		m.running = map[string]*shellRun{}
 	}
 	m.running[shellID] = r
+	// Esc can reach the daemon before session.shell has started the
+	// command (the client draws "Running…" at once): that cancel applies
+	// now.
+	if r.idemKey != "" {
+		k := earlyKey(r.sessionID, r.idemKey)
+		if at, ok := m.early[k]; ok {
+			delete(m.early, k)
+			if time.Since(at) < earlyCancelTTL {
+				r.cancelled = true
+				r.cancel()
+			}
+		}
+	}
 }
 
 // untrackShell forgets a command and reports whether it was cancelled.
@@ -96,6 +116,12 @@ func (s *Services) SessionShellCancel(ctx context.Context, sessionID, shellID, i
 	if _, err := s.SessionGet(ctx, sessionID); err != nil {
 		return false, err
 	}
+	return m.cancelShell(sessionID, shellID, idemKey), nil
+}
+
+// cancelShell stops the session's command named by shell id or
+// idempotency key; a key not tracked yet is kept for trackShell.
+func (m *workspaceModule) cancelShell(sessionID, shellID, idemKey string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for id, r := range m.running {
@@ -104,9 +130,22 @@ func (s *Services) SessionShellCancel(ctx context.Context, sessionID, shellID, i
 		}
 		r.cancelled = true
 		r.cancel()
-		return true, nil
+		return true
 	}
-	return false, nil
+	if shellID == "" {
+		// Not started yet: kept for trackShell, which stops it at once.
+		now := time.Now()
+		for k, at := range m.early {
+			if now.Sub(at) >= earlyCancelTTL {
+				delete(m.early, k)
+			}
+		}
+		if m.early == nil {
+			m.early = map[string]time.Time{}
+		}
+		m.early[earlyKey(sessionID, idemKey)] = now
+	}
+	return false
 }
 
 // flushShellItems appends the session's deferred user_shell items (a

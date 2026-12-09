@@ -80,8 +80,11 @@ type workspaceModule struct {
 	repoKeys map[string]string        // workspace path -> repository key
 	inflight map[string]chan struct{} // idempotent shell calls in progress
 	running  map[string]*shellRun     // shell id -> running user command (shell_reply.go)
-	jobs     map[string]*shellJob     // session id -> its running shell job (shell_jobs.go)
-	terms    map[string]*jobTerm      // session id -> the terminal of its latest shell job (shell_term.go)
+	// early: cancels that arrived before their command was tracked
+	// (session id + idempotency key -> when), applied by trackShell.
+	early map[string]time.Time
+	jobs  map[string]*shellJob // session id -> its running shell job (shell_jobs.go)
+	terms map[string]*jobTerm  // session id -> the terminal of its latest shell job (shell_term.go)
 }
 
 func (m *workspaceModule) Name() string { return workspaceModuleName }

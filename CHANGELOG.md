@@ -70,6 +70,12 @@
   `session.update` `merge_metadata`. Features `agent_worktree`,
   `subagent_tool_use`, `session_merge_metadata`.
 
+### Fixed
+- **Esc stops a `!` command typed a moment earlier.** A cancel that
+  reached the daemon before the command had started was dropped, so the
+  command ran on; the daemon now keeps it and stops the command as soon
+  as it starts.
+
 ## v0.1.54 — 2026-12-09 — input as Claude Code's (wave 2B)
 
 ### Added
