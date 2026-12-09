@@ -2,7 +2,6 @@ package transcript
 
 import (
 	"encoding/json"
-	"github.com/alecthomas/chroma/v2/lexers"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -226,11 +225,31 @@ func diffGroupRows(groups []diffGroup, lang string, c RenderCtx) []string {
 			sep := sline{indentSpan(numberIndent), tokSpan(c.O.Theme, theme.Subtle, strings.Repeat(" ", max(digits-3, 0))+"...")}
 			out = append(out, fitLines([]sline{sep}, c.W)...)
 		}
+		// The group's added and context lines are highlighted as one
+		// hunk, off the render path (hl.go); plain until ready.
+		var code []string
+		for _, op := range g.ops {
+			if op.kind != '-' {
+				code = append(code, op.text)
+			}
+		}
+		var hi [][]span
+		if lang != "" && len(code) > 0 {
+			hi, _ = hunkSpans(code, lang, c.O.Theme)
+		}
+		ci := 0
 		for _, op := range g.ops {
 			if shown >= limit {
 				break
 			}
-			out = append(out, diffRows(op, g.lineNumber(op), digits, lang, c)...)
+			var spans []span
+			if op.kind != '-' {
+				if ci < len(hi) {
+					spans = hi[ci]
+				}
+				ci++
+			}
+			out = append(out, diffRows(op, g.lineNumber(op), digits, spans, c)...)
 			shown++
 		}
 	}
@@ -251,10 +270,10 @@ func (g diffGroup) lineNumber(op diffOp) int {
 
 // diffRows renders one diff line: "      16 +text" on the added or removed
 // band. As in Claude Code 2.1.339 the code of an added or context line
-// is syntax-highlighted by the file's language (lang, a file name) and
-// an added line's changed words stand on the brighter band; a removed
-// line is plain text on its band.
-func diffRows(op diffOp, n, digits int, lang string, c RenderCtx) []string {
+// is syntax-highlighted by the file's language (code, its highlighted
+// spans; nil: plain) and an added line's changed words stand on the
+// brighter band; a removed line is plain text on its band.
+func diffRows(op diffOp, n, digits int, code []span, c RenderCtx) []string {
 	th := c.O.Theme
 	var band, mark, word theme.Spec
 	switch op.kind {
@@ -271,7 +290,9 @@ func diffRows(op diffOp, n, digits int, lang string, c RenderCtx) []string {
 	}
 	text := []span{plainSpan(op.text)}
 	if op.kind != '-' {
-		text = diffCodeSpans(op.text, lang, th)
+		if code != nil {
+			text = code
+		}
 		if op.kind == '+' {
 			text = overlaySpans(text, op.words, word)
 		}
@@ -280,27 +301,12 @@ func diffRows(op diffOp, n, digits int, lang string, c RenderCtx) []string {
 }
 
 // diffCodeSpans is one line of code highlighted for a diff row: lang is
-// the file's name or a language name ("" = plain).
+// the file's name ("" = plain).
 func diffCodeSpans(line, lang string, th *theme.Theme) []span {
-	if lang == "" || strings.TrimSpace(line) == "" {
+	if lang == "" {
 		return []span{plainSpan(line)}
 	}
-	rows := highlight(line, diffLexerName(lang), th)
-	if len(rows) != 1 || len(rows[0]) == 0 {
-		return []span{plainSpan(line)}
-	}
-	return rows[0]
-}
-
-// diffLexerName names the chroma lexer of a file ("" = none).
-func diffLexerName(file string) string {
-	if lx := lexers.Match(file); lx != nil {
-		return lx.Config().Name
-	}
-	if lx := lexers.Get(file); lx != nil {
-		return lx.Config().Name
-	}
-	return ""
+	return lineSpans(line, diffLexerName(lang), th)
 }
 
 // overlaySpans merges sp into the byte ranges of the spans' text (the

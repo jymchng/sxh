@@ -17,12 +17,18 @@ type Segment struct {
 	Spec theme.Spec
 }
 
-// HighlightLine colours one line of code of the file named file ("" =
-// plain). The app sets it to the transcript's highlighter (feature
-// packages do not import each other); the default leaves the line plain.
-var HighlightLine = func(line, file string, th *theme.Theme) []Segment {
-	return []Segment{{Text: line, Spec: th.Spec(theme.Text)}}
+// HighlightHunk colours the lines of one hunk of the file named file,
+// or reports false while they are being highlighted off the render path
+// (the rows are then drawn plain). The app sets it to the transcript's
+// highlighter (feature packages do not import each other); the default
+// leaves the lines plain.
+var HighlightHunk = func(lines []string, file string, th *theme.Theme) ([][]Segment, bool) {
+	return nil, false
 }
+
+// HighlightGen counts the hunks highlighted so far: a file drawn while
+// its hunks waited is drawn again once it changes.
+var HighlightGen = func() uint64 { return 0 }
 
 // The side diff panel (REND-20), as Claude Code 2.1.339 draws /diff: a
 // dock right of the conversation, a `│` divider between them, as tall
@@ -118,6 +124,22 @@ type Dock struct {
 	asks map[int]string
 	// closeRow and bodyRows describe the last view (mouse).
 	bodyRows, bodyH int
+	// rowsCache keeps each file's drawn diff: a frame does not draw
+	// 2,000 diff lines again. A file drawn before its colours came is
+	// drawn again when HighlightGen moves.
+	rowsCache map[string]fileRowsEntry
+}
+
+// fileRowsEntry is a file's drawn diff and what it was drawn from.
+type fileRowsEntry struct {
+	diff     string
+	cw       int
+	th       *theme.Theme
+	gen      uint64
+	noSyntax bool
+	ready    bool
+	hlGen    uint64
+	rows     [][]dockSeg
 }
 
 // dockSeg is a piece of a dock row.
@@ -442,10 +464,18 @@ func (d *Dock) fileRows(env dialogs.Env, f File, cw int) [][]dockSeg {
 	case strings.TrimSpace(f.Diff) == "":
 		return one("No diff content")
 	}
-	out := hunkRows(th, f.Diff, f.Path, cw, env.NoSyntax)
+	hlGen := HighlightGen()
+	if e, ok := d.rowsCache[f.Path]; ok && e.diff == f.Diff && e.cw == cw && e.th == th && e.gen == th.Gen() && e.noSyntax == env.NoSyntax && (e.ready || e.hlGen == hlGen) {
+		return e.rows
+	}
+	out, ready := hunkRows(th, f.Diff, f.Path, cw, env.NoSyntax)
 	if len(out) > dockFileRows {
 		out = append(out[:dockFileRows:dockFileRows], one(g.Ellipsis+" diff truncated (exceeded "+strconv.Itoa(dockFileRows)+" line limit)")...)
 	}
+	if d.rowsCache == nil || len(d.rowsCache) > 2*dockMaxFiles {
+		d.rowsCache = map[string]fileRowsEntry{}
+	}
+	d.rowsCache[f.Path] = fileRowsEntry{f.Diff, cw, th, th.Gen(), env.NoSyntax, ready, hlGen, out}
 	return out
 }
 
@@ -453,57 +483,88 @@ func (d *Dock) fileRows(env dialogs.Env, f File, cw int) [][]dockSeg {
 // in three cells, a blank, the mark, then the code. Context and added
 // lines are syntax-highlighted by the file's language; an added line
 // stands on the added band and a removed line, plain, on the removed
-// band, both as wide as the dock. A blank row parts two hunks.
-func hunkRows(th *theme.Theme, diff, file string, cw int, noSyntax bool) [][]dockSeg {
-	lang := file
-	if noSyntax {
-		lang = ""
-	}
+// band, both as wide as the dock. A blank row parts two hunks. ready is
+// false while a hunk waits for its colours.
+func hunkRows(th *theme.Theme, diff, file string, cw int, noSyntax bool) (out [][]dockSeg, ready bool) {
+	ready = true
 	addBand, addMark := th.Spec(theme.DiffAddedBg), th.Spec(theme.DiffAddedMarker)
 	delBand, delMark := th.Spec(theme.DiffRemovedBg), th.Spec(theme.DiffRemovedMarker)
 	strong := th.Spec(theme.TextStrong)
-	var out [][]dockSeg
-	oldN, newN := 0, 0
-	hunks := 0
+	type line struct {
+		kind byte
+		text string
+	}
+	var hunks [][]line
+	var starts [][2]int
 	for _, l := range strings.Split(strings.TrimRight(diff, "\n"), "\n") {
 		switch {
 		case strings.HasPrefix(l, "@@"):
-			oldN, newN = hunkStarts(l)
-			if hunks++; hunks > 1 {
-				out = append(out, nil)
-			}
+			o, n := hunkStarts(l)
+			hunks, starts = append(hunks, nil), append(starts, [2]int{o, n})
 			continue
-		case hunks == 0, strings.HasPrefix(l, `\`):
+		case len(hunks) == 0, strings.HasPrefix(l, `\`):
 			continue // the file header, "\ No newline at end of file"
 		}
-		kind, text := byte(' '), l
+		kind, t := byte(' '), l
 		if l != "" {
-			kind, text = l[0], l[1:]
+			kind, t = l[0], l[1:]
 		}
-		text = term.Sanitize(strings.ReplaceAll(text, "\t", "  "), term.Inline)
-		switch kind {
-		case '+':
-			row := []dockSeg{{term.PadLeft(strconv.Itoa(newN), 3) + " +", addMark.Merge(addBand)}}
-			for _, s := range HighlightLine(text, lang, th) {
-				row = append(row, dockSeg{s.Text, s.Spec.Merge(addBand)})
+		t = term.Sanitize(strings.ReplaceAll(t, "\t", "  "), term.Inline)
+		hunks[len(hunks)-1] = append(hunks[len(hunks)-1], line{kind, t})
+	}
+	for hi, h := range hunks {
+		if hi > 0 {
+			out = append(out, nil)
+		}
+		oldN, newN := starts[hi][0], starts[hi][1]
+		// The added and context lines are highlighted as one hunk, off
+		// the render path; plain until ready.
+		var code []string
+		for _, l := range h {
+			if l.kind != '-' {
+				code = append(code, l.text)
 			}
-			out = append(out, band(row, addBand, cw))
-			newN++
-		case '-':
-			row := []dockSeg{{term.PadLeft(strconv.Itoa(oldN), 3) + " -", delMark.Merge(delBand)}, {text, strong.Merge(delBand)}}
-			out = append(out, band(row, delBand, cw))
-			oldN++
-		default:
-			row := []dockSeg{{term.PadLeft(strconv.Itoa(newN), 3) + " ", strong}, {text: " "}}
-			for _, s := range HighlightLine(text, lang, th) {
-				row = append(row, dockSeg{s.Text, s.Spec})
+		}
+		var hl [][]Segment
+		if !noSyntax && file != "" && len(code) > 0 {
+			var ok bool
+			if hl, ok = HighlightHunk(code, file, th); !ok {
+				ready = false
 			}
-			out = append(out, row)
-			oldN++
-			newN++
+		}
+		ci := 0
+		segsOf := func(t string) []Segment {
+			defer func() { ci++ }()
+			if ci < len(hl) {
+				return hl[ci]
+			}
+			return []Segment{{Text: t}}
+		}
+		for _, l := range h {
+			switch l.kind {
+			case '+':
+				row := []dockSeg{{term.PadLeft(strconv.Itoa(newN), 3) + " +", addMark.Merge(addBand)}}
+				for _, s := range segsOf(l.text) {
+					row = append(row, dockSeg{s.Text, s.Spec.Merge(addBand)})
+				}
+				out = append(out, band(row, addBand, cw))
+				newN++
+			case '-':
+				row := []dockSeg{{term.PadLeft(strconv.Itoa(oldN), 3) + " -", delMark.Merge(delBand)}, {l.text, strong.Merge(delBand)}}
+				out = append(out, band(row, delBand, cw))
+				oldN++
+			default:
+				row := []dockSeg{{term.PadLeft(strconv.Itoa(newN), 3) + " ", strong}, {text: " "}}
+				for _, s := range segsOf(l.text) {
+					row = append(row, dockSeg{s.Text, s.Spec})
+				}
+				out = append(out, row)
+				oldN++
+				newN++
+			}
 		}
 	}
-	return out
+	return out, ready
 }
 
 // band pads a row to cw on its band.

@@ -22,6 +22,9 @@
   does, and the footer drops its `↓ to manage` hint while the prompt
   holds text, as in Claude Code 2.1.339.
 - The Ctrl+R picker's preview follows the mouse while it is open.
+- Diff syntax highlighting runs in the background, a hunk at a time, and
+  is cached: a large diff no longer stalls each frame of the side diff
+  panel (2,000 lines: about 2 ms a frame once highlighted).
 - **Slash commands complete their arguments** in the `/` overlay, as
   Claude Code's: `/effort` levels with their descriptions, `/color`,
   `/tui`, `/model`, `/config` (`key=` then its values), `/mcp` and

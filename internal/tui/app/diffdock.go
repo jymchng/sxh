@@ -44,14 +44,29 @@ func dockUI(m *Model) *dockState { return feature[dockState](m, "diff_dock") }
 const dockRefresh = time.Second
 
 func init() {
-	diffview.HighlightLine = func(line, file string, th *theme.Theme) []diffview.Segment {
-		segs := transcript.HighlightLine(line, file, th)
-		out := make([]diffview.Segment, len(segs))
-		for i, s := range segs {
-			out[i] = diffview.Segment{Text: s.Text, Spec: s.Spec}
+	diffview.HighlightGen = transcript.HighlightGen
+	diffview.HighlightHunk = func(lines []string, file string, th *theme.Theme) ([][]diffview.Segment, bool) {
+		hl, ok := transcript.HighlightHunk(lines, file, th)
+		if !ok {
+			return nil, false
 		}
-		return out
+		out := make([][]diffview.Segment, len(hl))
+		for i, segs := range hl {
+			row := make([]diffview.Segment, len(segs))
+			for j, s := range segs {
+				row[j] = diffview.Segment{Text: s.Text, Spec: s.Spec}
+			}
+			out[i] = row
+		}
+		return out, true
 	}
+	// Highlighted hunks came in: the View that follows draws them.
+	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
+		if _, ok := msg.(transcript.HighlightReadyMsg); ok {
+			return func(*Model, tea.Msg) tea.Cmd { return nil }
+		}
+		return nil
+	})
 	RegisterActionHandler(keymap.AppCycleDiffBase, func(m *Model, _ string) tea.Cmd {
 		st := dockUI(m)
 		if !st.open {

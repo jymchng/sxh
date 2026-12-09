@@ -373,6 +373,10 @@ func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, 
 		base = append(base, tea.WithFilter(dropSyncOutputReport))
 	}
 	p := tea.NewProgram(m, append(base, popts...)...)
+	// Diff hunks are highlighted off the render path; a finished batch
+	// redraws the frame (REND-04).
+	transcript.SetHighlightNotify(func() { p.Send(transcript.HighlightReadyMsg{}) })
+	defer transcript.SetHighlightNotify(nil)
 	var stop context.CancelFunc
 	m.restream = func(sid string, cursor int64) {
 		if stop != nil {
