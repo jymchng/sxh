@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## v0.1.70 — 2026-12-09 — terminal interface (wave 3E) and agents, sessions, hub (wave 6A)
+
+### Fixed
+- The hint after `--permission-mode bypassPermissions` is refused, and the
+  daemon's error, name the key the daemon accepts:
+  `daemon.permissions.allowBypass` (the old `permissions.allow_bypass`
+  is refused since the settings move).
+
 
 ### Changed
 - **The working line as Claude Code 2.1.339's**: while a tool runs, its
@@ -97,6 +104,30 @@
 - Thinking phrases are Claude Code's (`still thinking`, `thinking
   more`, `thinking some more`, `deep in thought`);
   `CLAUDE_AX_SCREEN_READER` turns the screen reader mode on.
+### Changed (agents, sessions, hub: Claude Code parity)
+- **Subagent type errors are Claude Code's**: `subagent_type is required:
+  the general-purpose agent is not available in this session. Available
+  agents: …` and `Agent type 'X' not found. Available agents: …`; a
+  main-thread agent whose tools list `Agent(a, b)` may only start those
+  types.
+- **A fork runs at its caller's effort**: neither a fork nor the built-in
+  web-fetch agent takes the configured subagent effort.
+- **`daemon.schedules.maxPerSession` is enforced**: `schedule.create`
+  refuses past it and CronCreate answers `Too many scheduled jobs (max N).
+  Cancel one first.`
+- **A foreground subagent's background commands end with its run**, as in
+  Claude Code; a background subagent still waits on its own work.
+- **Agent descriptions warning**: `agent.definitions.list` reports
+  `description_tokens`; past 15,000 the TUI shows Claude Code's start-up
+  warning.
+- **Job state files** (`jobs/<short>/state.json`) carry Claude Code's
+  `tokens`, `inFlight {tasks, kinds}`, `children`, `output.result` and
+  `template` keys.
+- **Hub round trip keeps the draft's caret and collapsed pastes.**
+
+### Removed
+- The `worker.*` and `turn.dequeued` event names, which were never
+  emitted.
 
 ## v0.1.69 — 2026-12-09 — best-guess features, /plugin Installed tab, PR worktree credentials, Claude Code's API error texts, documentation refresh
 

@@ -182,7 +182,9 @@ func (m *Module) onEvent(ctx context.Context, env events.Envelope) {
 	switch env.Type {
 	case event.SessionCreated, event.SessionUpdated, event.SessionPaused, event.SessionResumed,
 		event.SessionCompleted, event.SessionTerminated, event.SessionArchived, event.SessionFailed,
-		event.TurnStarted, event.TurnCompleted, event.TurnFailed, event.TurnCancelled, event.TurnInterrupted:
+		event.TurnStarted, event.TurnCompleted, event.TurnFailed, event.TurnCancelled, event.TurnInterrupted,
+		// inFlight: background subagents and live schedules.
+		event.SubagentStarted, event.SubagentCompleted, "schedule.created", "schedule.deleted", "schedule.ended":
 		m.writeJobState(ctx, env.SessionID, env.Type == event.TurnStarted)
 	}
 }

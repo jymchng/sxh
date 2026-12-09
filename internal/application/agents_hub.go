@@ -541,7 +541,16 @@ type DefinitionsList struct {
 	Diagnostics      []agents.Diagnostic `json:"diagnostics"`
 	WorkspaceTrusted bool                `json:"workspace_trusted"`
 	ProjectSkipped   bool                `json:"project_skipped"`
+	// DescriptionTokens estimates the tokens the custom (not built-in)
+	// agents' "<type>: <description>" lines take in the Agent tool's
+	// listing (Claude Code 2.1.337's Gg); past AgentDescriptionTokenLimit
+	// clients warn at start.
+	DescriptionTokens int `json:"description_tokens"`
 }
+
+// AgentDescriptionTokenLimit is Claude Code's limit on the custom agents'
+// descriptions (Vg = 15000; its "large-agent-descriptions" notice).
+const AgentDescriptionTokenLimit = 15000
 
 // ListDefinitions returns the definitions of a session's workspace.
 func (m *AgentsModule) ListDefinitions(ctx context.Context, sessionID string) (*DefinitionsList, error) {
@@ -558,6 +567,9 @@ func (m *AgentsModule) ListDefinitions(ctx context.Context, sessionID string) (*
 		WorkspaceTrusted: set.WorkspaceTrusted, ProjectSkipped: set.ProjectSkipped}
 	for _, d := range set.Definitions {
 		out.Definitions = append(out.Definitions, view(d))
+		if d.Source != agents.SourceBuiltin {
+			out.DescriptionTokens += (len(d.Name+": "+strings.TrimSpace(d.Description)) + 3) / 4
+		}
 	}
 	for _, d := range set.Shadowed {
 		out.Shadowed = append(out.Shadowed, view(d))

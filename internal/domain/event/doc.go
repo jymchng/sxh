@@ -26,15 +26,13 @@
 //     [ToolExecutionFailed];
 //   - permissions: [PermissionRequested], [PermissionApproved],
 //     [PermissionDenied], [PermissionExpired];
-//   - workers: [WorkerStarted], [WorkerStopped], [WorkerFailed],
-//     [WorkerRecovered];
 //   - agent: [AgentStarted], [AgentCompleted], [AgentFailed];
 //   - other: [CheckpointTaken], [ArtifactStored].
 //
 // # Ephemeral event types
 //
 // [AgentThinking], [MessageDelta], [ToolOutput], [ProcessOutput],
-// [AgentProgress] and [WorkerHeartbeat] are delivered only to currently
+// and [AgentProgress] are delivered only to currently
 // subscribed clients, may be dropped under pressure, are never persisted
 // and carry sequence number 0 on the wire.
 //

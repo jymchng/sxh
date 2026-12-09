@@ -70,6 +70,17 @@ func (m *AgentsModule) stopWaitingWork(ctx context.Context, childID string) bool
 	return true
 }
 
+// stopRunShells stops the background shells childID's agent started
+// that still run (a foreground subagent's run ended).
+func (m *AgentsModule) stopRunShells(ctx context.Context, childID string) {
+	mgr := ProcsOf(m.s)
+	for _, p := range m.childShells(ctx, childID) {
+		if _, err := mgr.Stop(context.WithoutCancel(ctx), p.ID, "", "stopped with its agent"); err != nil {
+			m.s.log.Warn("agents: stop a foreground agent's shell", "child", childID, "process", p.ID, "err", err)
+		}
+	}
+}
+
 // childShells lists the background shells childID's agent started that
 // still run.
 func (m *AgentsModule) childShells(ctx context.Context, childID string) []*procs.Process {

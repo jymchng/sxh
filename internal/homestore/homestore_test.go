@@ -354,6 +354,27 @@ func TestTitleTodosAndJobState(t *testing.T) {
 	if js["sessionId"] != e.sid || js["cwd"] != e.ws || js["nameSource"] != "user" || js["intent"] != "plan it" || js["state"] == "" {
 		t.Fatalf("job state = %s", b)
 	}
+	// Claude Code's other keys: tokens, children null, output.result once
+	// idle, inFlight {tasks, kinds} while a schedule is live.
+	if _, ok := js["tokens"]; !ok {
+		t.Fatalf("no tokens: %s", b)
+	}
+	if c, ok := js["children"]; !ok || c != nil {
+		t.Fatalf("children: %s", b)
+	}
+	if _, err := e.c.ScheduleCreate(ctx(t), e.sid, "check the build", client.ScheduleCreateOptions{Cron: "*/30 * * * *"}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "inFlight with the schedule", func() bool {
+		b, err := os.ReadFile(job)
+		return err == nil && bytes.Contains(b, []byte(`"session_cron"`)) && bytes.Contains(b, []byte(`"tasks": 1`))
+	})
+	b, _ = os.ReadFile(job)
+	js = nil
+	_ = json.Unmarshal(b, &js)
+	if out, _ := js["output"].(map[string]any); js["state"] != "working" && (out == nil || out["result"] == "") {
+		t.Fatalf("no output.result: %s", b)
+	}
 }
 
 // STORE-07: every version of a file kept for rewind has a file under

@@ -169,6 +169,28 @@ type jobState struct {
 	UpdatedAt       string `json:"updatedAt"`
 	Backend         string `json:"backend"`
 	Kind            string `json:"kind"`
+	// Tokens are the session's model tokens so far (input and output).
+	Tokens int64 `json:"tokens"`
+	// InFlight counts the background work that keeps the session busy
+	// (Claude Code's {tasks, kinds}: local_agent for a running background
+	// subagent, session_cron for a live schedule); absent when none.
+	InFlight *jobInFlight `json:"inFlight,omitempty"`
+	// Children is always null: subagents are not hub rows.
+	Children *struct{} `json:"children"`
+	// Output carries the last answer once the session stops working.
+	Output *jobOutput `json:"output,omitempty"`
+	// Template is "exec" for a shell job (`!` in the hub), whose
+	// sessions run no hooks.
+	Template string `json:"template,omitempty"`
+}
+
+type jobInFlight struct {
+	Tasks int      `json:"tasks"`
+	Kinds []string `json:"kinds"`
+}
+
+type jobOutput struct {
+	Result string `json:"result"`
 }
 
 // writeJobState keeps jobs/<short>/state.json for a session a user
@@ -217,11 +239,30 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 		_ = json.Unmarshal([]byte(raw), &c)
 		st.Intent = clip(c.Text, 200)
 	}
-	b, _ := json.MarshalIndent(st, "", "  ")
+	if sess.Metadata[session.MetaShellJob] == "1" {
+		st.Template = "exec"
+	}
+	_ = m.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(input_tokens+output_tokens),0) FROM usage_records WHERE session_id=?`, sessionID).Scan(&st.Tokens)
+	var agentsN, cronsN int
+	_ = m.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM subagent_runs WHERE parent_session_id=? AND background=1 AND status='running'`, sessionID).Scan(&agentsN)
+	_ = m.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schedules WHERE session_id=? AND end_reason=''`, sessionID).Scan(&cronsN)
+	if agentsN+cronsN > 0 {
+		st.InFlight = &jobInFlight{Tasks: agentsN + cronsN, Kinds: []string{}}
+		if agentsN > 0 {
+			st.InFlight.Kinds = append(st.InFlight.Kinds, "local_agent")
+		}
+		if cronsN > 0 {
+			st.InFlight.Kinds = append(st.InFlight.Kinds, "session_cron")
+		}
+	}
 	var answer string
 	if st.State != "working" {
 		answer = m.lastAnswer(ctx, sessionID)
+		if answer != "" {
+			st.Output = &jobOutput{Result: answer}
+		}
 	}
+	b, _ := json.MarshalIndent(st, "", "  ")
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	path := filepath.Join(m.layout.Job(st.DaemonShort), "state.json")

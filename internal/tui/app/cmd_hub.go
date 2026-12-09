@@ -62,7 +62,7 @@ type hubState struct {
 type parkedSession struct {
 	s     *state.Session
 	tr    *transcript.Model
-	draft string
+	draft *composer.Draft
 }
 
 // agentsHintFor is how long a new session's footer shows `← for agents`
@@ -1328,20 +1328,17 @@ func (m *Model) switchTo(id string, after func(m *Model) tea.Cmd) tea.Cmd {
 func (m *Model) showSession(snap state.Snapshot) tea.Cmd {
 	st := hubUI(m)
 	conn := m.s.Conn()
-	outgoing := m.comp.Value()
-	st.parked[m.s.ID()] = &parkedSession{s: m.s, tr: m.tr, draft: outgoing}
-	// The composer keeps drafts per session (drafts.json): SetSession
-	// stores the outgoing draft under the outgoing session and loads the
-	// incoming session's saved draft into an empty composer. A parked
-	// draft is fresher than the saved one.
-	m.comp.SetSession(snap.Session.ID)
+	st.parked[m.s.ID()] = &parkedSession{s: m.s, tr: m.tr, draft: m.comp.CaptureDraft()}
+	// The composer keeps drafts per session (drafts.json): the outgoing
+	// draft is stored under the outgoing session and the incoming
+	// session's draft comes back with its caret and collapsed pastes; a
+	// parked draft is fresher than the saved one (SESS-21).
 	p := st.parked[snap.Session.ID]
-	switch {
-	case p != nil:
-		m.comp.SetValue(p.draft)
-	case outgoing != "":
-		m.comp.SetValue("")
+	var parked *composer.Draft
+	if p != nil {
+		parked = p.draft
 	}
+	m.comp.SwitchSession(snap.Session.ID, parked)
 	var ch state.Change
 	cursor := snap.Cursor
 	if p != nil && p.s.Cursor() <= snap.Cursor {

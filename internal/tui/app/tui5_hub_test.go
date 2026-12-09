@@ -558,3 +558,48 @@ func TestTUI5HubDeleteDropsSubagentRows(t *testing.T) {
 		t.Fatal("older daemon: the removed row is kept or another row left")
 	}
 }
+
+// TestHubRoundTripKeepsCaretPastesAndScroll (SESS-21): a hub round trip
+// gives the session back its draft with the caret where the user left
+// it and its collapsed paste, and the parked transcript (scroll position
+// and expansions) rather than a rebuilt one.
+func TestHubRoundTripKeepsCaretPastesAndScroll(t *testing.T) {
+	f := hubFixture(t)
+	f.typeText("see ")
+	long := strings.Repeat("pasted line\n", 40)
+	f.paste(long)
+	f.typeText(" now")
+	f.key("left")
+	f.key("left")
+	value, caret := f.m.comp.Value(), f.m.comp.Cursor()
+	if !strings.Contains(f.m.comp.Expanded(), "pasted line") || strings.Contains(value, "pasted line\npasted line") {
+		t.Fatalf("the paste was not collapsed: %q", value)
+	}
+	tr := f.m.tr
+	f.m.openHub(false)
+	f.advance(0)
+	f.selectRow("ses-3")
+	f.key("enter")
+	if f.m.s.ID() != "ses-3" || f.m.comp.Value() != "" {
+		t.Fatalf("switch: %s %q", f.m.s.ID(), f.m.comp.Value())
+	}
+	f.m.openHub(false)
+	f.advance(0)
+	f.selectRow("ses-1")
+	f.key("right")
+	if f.m.s.ID() != "ses-1" {
+		t.Fatalf("not back: %s", f.m.s.ID())
+	}
+	if got := f.m.comp.Value(); got != value {
+		t.Fatalf("draft %q, want %q", got, value)
+	}
+	if got := f.m.comp.Cursor(); got != caret {
+		t.Fatalf("caret %d, want %d", got, caret)
+	}
+	if !strings.Contains(f.m.comp.Expanded(), long) {
+		t.Fatalf("the collapsed paste was lost: %q", f.m.comp.Expanded())
+	}
+	if f.m.tr != tr {
+		t.Fatal("the transcript (scroll, expansions) was rebuilt instead of restored")
+	}
+}

@@ -13,7 +13,6 @@ func init() {
 	}
 	Register("turn.status_changed", reduceTurnStatusChanged)
 	Register("turn.queued", reduceTurnQueued)
-	Register("turn.dequeued", reduceTurnStatusChanged)
 	Register("agent.started", reduceAgentStarted)
 	Register("agent.completed", reduceNoop)
 	Register("agent.failed", reduceAgentFailed)

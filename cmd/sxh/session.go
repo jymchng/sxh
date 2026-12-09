@@ -406,7 +406,7 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 			if mode != "" {
 				fmt.Fprintf(os.Stderr, "sxh: cannot start in %s mode: %v\n", mode, err)
 				if mode == "bypassPermissions" {
-					fmt.Fprintln(os.Stderr, `sxh: hint: set "permissions": {"allow_bypass": true} in the sxh-daemon config and restart sxh-daemon`)
+					fmt.Fprintln(os.Stderr, `sxh: hint: set "daemon": {"permissions": {"allowBypass": true}} in ~/.sxh/settings.json and restart sxh-daemon`)
 				}
 				return exitError
 			}

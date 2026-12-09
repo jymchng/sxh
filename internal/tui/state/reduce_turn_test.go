@@ -168,8 +168,8 @@ func TestTurnQueued(t *testing.T) {
 	if s.Turn("t2").QueuePos != 0 || s.ActiveTurn().ID != "t2" {
 		t.Errorf("started turn: %+v", s.Turn("t2"))
 	}
-	// Dequeued (cancelled before running).
-	s.Apply(durable(18, "turn.dequeued", obj{"turn_id": "t4", "to": TurnCancelled, "reason": "user"}))
+	// Dequeued (turn.queue.remove: turn.cancelled, error "dequeued").
+	s.Apply(durable(18, "turn.cancelled", obj{"turn_id": "t4", "status": TurnCancelled, "error": "dequeued"}))
 	ids = nil
 	for _, q := range s.QueuedTurns() {
 		ids = append(ids, q.ID)
@@ -177,7 +177,7 @@ func TestTurnQueued(t *testing.T) {
 	if !slices.Equal(ids, []string{"t3"}) {
 		t.Errorf("after start+dequeue QueuedTurns = %v", ids)
 	}
-	if s.Turn("t4").Status != TurnCancelled || s.Turn("t4").StatusReason != "user" {
+	if s.Turn("t4").Status != TurnCancelled {
 		t.Errorf("dequeued turn = %+v", s.Turn("t4"))
 	}
 }
