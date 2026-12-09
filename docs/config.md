@@ -182,11 +182,13 @@ Claude Code's:
   Claude Code's message.
 
 Claude Code reduces a project's `env` to an allowlist (its section 7.3)
-only in a session that ignores the persisted trust
+in a session that ignores the persisted trust
 (`--ignore-persisted-trust`, `CLAUDE_CODE_IGNORE_PERSISTED_TRUST`) or a
-remote session; sxh has neither, so that case does not arise: a session
-that cannot ask in a folder nobody trusted applies the project's `env`
-as Claude Code's `-p` does.
+remote session. sxh has `--ignore-persisted-trust` (and
+`SXH_IGNORE_PERSISTED_TRUST`): such a session, like a session that
+cannot ask in a folder nobody trusted, reads the project's files and
+applies the project's `env` as Claude Code's `-p` does, without the
+allowlist; sxh has no remote sessions.
 
 ## Keys
 
@@ -596,13 +598,15 @@ A rule is `Tool` or `Tool(specifier)`.
 | `mcp__github` | every tool of the MCP server `github` |
 | `mcp__github__create_issue` | one MCP tool |
 | `Agent(Explore)` | a subagent type |
-| `git_*` | sxh tool names, with `*` wildcards in the name |
+| `Skill(name)`, `Skill(name *)`, `Skill(skill:name)` | one skill (the three forms name the same skill) |
+| `Cd`, `Cd(~/code/**)` | where `/cd` may move a session: a deny rule `Cd` turns `/cd` off, a deny rule with a path excludes those folders, and allow rules make an allowlist (ask rules do not apply). A `/x` path is rooted at the project for a project or local rule and at the settings file's folder for a user, managed or `--settings` rule. |
 
 **Shell rules** match per command. An allow rule covers a compound
 command (`a && b`, pipes) only when every part matches and nothing is
 redirected to a file or hidden in a substitution; a deny or ask rule
-applies as soon as one part matches. Wrappers (`timeout`, `nohup`,
-`time`, `nice`) are stripped before matching. Shell rules match text and
+applies as soon as one part matches. Wrappers (`timeout`, `time`,
+`nice`, `nohup`, `stdbuf`, `command`, `builtin`, `noglob`, `xargs`) are
+stripped before matching. Shell rules match text and
 are not a security boundary.
 
 **File rules** follow `.gitignore`: `*` and `?` stay inside one path
@@ -641,9 +645,10 @@ argument is a query, not a path.
 2. plan mode denies tools that write or execute;
 3. a settings `ask` rule asks;
 4. `bypassPermissions` allows; `acceptEdits` allows file edits;
-5. session grants, then workspace grants ("don't ask again");
-6. a settings `allow` rule allows;
-7. the rules of the daemon configuration file, then its default effect.
+5. a settings `allow` rule allows ("don't ask again" in a prompt writes
+   one to the project's `.sxh/settings.local.json`);
+6. the daemon's own rules (`daemon.permissions.rules`), then its default
+   effect.
 
 Among settings rules there is no "most specific wins": deny beats ask
 beats allow. Protected paths (`.git`, `.sxh`, shell start-up files, …)
@@ -739,7 +744,7 @@ daemon does not know, and keeps the order of keys. It is refused when:
 - the value is invalid, or the file on disk has syntax errors (the daemon
   does not overwrite what it cannot read back);
 - it would make `bypassPermissions` the default without the right to
-  select that mode (an admin attachment, or `permissions.allow_bypass` in
+  select that mode (an admin attachment, or `daemon.permissions.allowBypass` in
   the daemon configuration).
 
 When the daemon creates `settings.local.json` in a git repository it adds

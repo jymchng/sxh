@@ -149,7 +149,7 @@ The keys are Claude Code's. The ones you will use most:
 | `permissions.allow` | list of rules | `[]` | `["Bash(npm test:*)"]` |
 | `permissions.ask` | list of rules | `[]` | `["Bash(git push:*)"]` |
 | `permissions.deny` | list of rules | `[]` | `["Read(.env)"]` |
-| `permissions.defaultMode` | `default`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions` | `default` | `"acceptEdits"` |
+| `permissions.defaultMode` | `default` (also `manual`), `acceptEdits`, `plan`, `auto`, `dontAsk`, `bypassPermissions` | `auto` for an interactive session when auto mode is available, else `default` | `"acceptEdits"` |
 | `permissions.additionalDirectories` | list of directories | `[]` | `["~/notes", "../shared"]` |
 | `env` | object of strings | `{}` | `{"GOFLAGS": "-mod=mod"}` |
 | `hooks` | object: event → list | `{}` | [Hooks](#hooks) |
@@ -158,11 +158,14 @@ The keys are Claude Code's. The ones you will use most:
 | `cleanupPeriodDays` | number | `30` | `90` |
 | `apiKeyHelper` | string | none | `"/usr/local/bin/print-llm-key"` |
 | `providers` | object of providers by name | detected from `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | [Providers](#providers) |
-| `sandbox` | object | on where the system supports it | `{"enabled": true}` |
+| `sandbox` | object | off | `{"enabled": true}` |
+| `autoMode` | object: `environment`, `allow`, `soft_deny`, `hard_deny`, `classifyAllShell` | the built-in rules | written by `/auto-mode-setup`; user, `--settings` and managed files only |
 | `daemon` | object | see the reference | `{"http": {"enabled": true}}` |
 
 Every key, with its type and whether sxh acts on it, is in
-[config.md](config.md). `providers`, `sandbox` and `daemon` are in
+[config.md](config.md). A complete user file with a comment on every
+key is [settings.example.jsonc](settings.example.jsonc); its plain JSON
+copy, ready to edit, is [examples/settings.json](../examples/settings.json). `providers`, `sandbox` and `daemon` are in
 [daemon-settings.md](daemon-settings.md).
 
 ### The `daemon` section
@@ -183,7 +186,7 @@ daemon, has no key for. Keys are camelCase. The sections:
 | `daemon.network` | proxy, CA certificates, client certificate, retries | `{"proxy": "http://proxy.example.com:3128"}` |
 | `daemon.web` | `WebFetch` and `WebSearch` | `{"search": {"backend": "provider"}}` |
 | `daemon.remotes` | the remote sxh daemons of the Agent tool's `isolation: "remote"` | [Remote agents](#remote-agents) |
-| `daemon.workers`, `daemon.actor`, `daemon.tools`, `daemon.processes`, `daemon.monitors`, `daemon.goals`, `daemon.schedules`, `daemon.memory`, `daemon.history`, `daemon.agents`, `daemon.worktree`, `daemon.extensions`, `daemon.instructions`, `daemon.artifacts`, `daemon.database`, `daemon.debug` | limits and switches of those areas | [daemon-settings.md](daemon-settings.md) |
+| `daemon.workers`, `daemon.actor`, `daemon.tools`, `daemon.processes`, `daemon.monitors`, `daemon.goals`, `daemon.schedules`, `daemon.memory`, `daemon.history`, `daemon.agents`, `daemon.worktree`, `daemon.extensions`, `daemon.instructions`, `daemon.artifacts`, `daemon.database`, `daemon.autoMode` | limits and switches of those areas (`daemon.autoMode`: the classifier's provider, model and timeout) | [daemon-settings.md](daemon-settings.md) |
 
 A misspelt key under `daemon`, `providers` or `sandbox` stops the daemon
 at start with the file, the key and the nearest known key:
@@ -770,7 +773,7 @@ key.
 | `models[].context_window`, `max_output`, `supports_effort`, `supports_thinking`, `thinking_mode`, `pricing.input_per_mtok` ... | `contextWindow`, `maxOutput`, `supportsEffort`, `supportsThinking`, `thinkingMode`, `pricing.inputPerMtok` ... |
 | `mcp.servers.<name>` | `mcpServers.<name>` in `~/.sxh.json` (`sxh mcp add --scope user ...`) |
 | `mcp-local.json` `projects["<path>"].mcpServers` | `~/.sxh.json` `projects["<project root>"].mcpServers` (`sxh mcp add ...`, the default scope) |
-| `auto_mode.allow`, `soft_deny`, `hard_deny`, `environment` | top-level `autoMode.allow`, `soft_deny`, `hard_deny`, `environment` (Claude Code's key, user or managed file) |
+| `auto_mode.allow`, `soft_deny`, `hard_deny`, `environment` | top-level `autoMode.allow`, `soft_deny`, `hard_deny`, `environment` (Claude Code's key; user, `--settings` or managed file; `/auto-mode-setup` writes it) |
 | `auto_mode.provider`, `model`, `timeout` | `daemon.autoMode.provider`, `model`, `timeout` |
 | `permissions.disable_auto_mode` | `permissions.disableAutoMode: "disable"` |
 | `mcp.startup_timeout`, `mcp.call_timeout`, other `mcp.*` | `daemon.mcp.startupTimeout`, `daemon.mcp.callTimeout`, `daemon.mcp.*` |
