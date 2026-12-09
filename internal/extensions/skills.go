@@ -20,7 +20,21 @@ type Skill struct {
 	WhenToUse    string
 	ArgumentHint string
 	AllowedTools []string
-	Model        string
+	// DisallowedTools are the frontmatter's "disallowed-tools": tools the
+	// model cannot call while the skill's turn runs.
+	DisallowedTools []string
+	// Arguments are the frontmatter's argument names ("$<name>").
+	Arguments []string
+	// Shell is the frontmatter's "shell" ("bash", the default, or
+	// "powershell"): what runs the skill's shell expansions.
+	Shell string
+	// Background is the frontmatter's "background" of a forked skill
+	// (nil: the default, true).
+	Background *bool
+	// Vars are the "${NAME}" values of this rendering (set by the
+	// caller: CLAUDE_SESSION_ID and the like).
+	Vars  map[string]string
+	Model string
 	// Effort is the reasoning effort while the skill is active ("" keeps
 	// the session's).
 	Effort string
@@ -151,6 +165,9 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 				WhenToUse:              fm.Get("when_to_use"),
 				ArgumentHint:           fm.Get("argument-hint"),
 				AllowedTools:           fm.List("allowed-tools"),
+				DisallowedTools:        fm.List("disallowed-tools"),
+				Arguments:              ArgumentNames(fm),
+				Shell:                  strings.ToLower(fm.Get("shell")),
 				Model:                  fm.Get("model"),
 				Effort:                 strings.ToLower(fm.Get("effort")),
 				Agent:                  fm.Get("agent"),
@@ -163,6 +180,10 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 				Dir:                    dir,
 				Body:                   body,
 				Hooks:                  hooksBlock,
+			}
+			if _, set := fm["background"]; set {
+				bg := fm.Bool("background", true)
+				s.Background = &bg
 			}
 			switch ctx := strings.ToLower(fm.Get("context")); ctx {
 			case "":
@@ -208,7 +229,7 @@ func renderSkill(s Skill, arguments string, run ShellFunc) (string, error) {
 	if s.Prompt != nil {
 		return s.Prompt(arguments), nil
 	}
-	return Render(s.Body, arguments, run)
+	return RenderWith(s.Body, arguments, RenderOptions{Run: run, Names: s.Arguments, Vars: s.Vars})
 }
 
 // SkillInvocationPrompt is the prompt of a skill the user ran as

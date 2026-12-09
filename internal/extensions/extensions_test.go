@@ -270,3 +270,35 @@ func TestNoShellRender(t *testing.T) {
 		t.Fatalf("render = %q, want %q", out, want)
 	}
 }
+
+// TestRenderNamedArgumentsAndVariables: Claude Code 2.1.339's
+// substitutions, as captured from `claude -p "/sub one 'two words' three"`
+// and `/sub one` against a recording endpoint.
+func TestRenderNamedArgumentsAndVariables(t *testing.T) {
+	names := []string{"first", "second"}
+	vars := map[string]string{"CLAUDE_SESSION_ID": "sid", "CLAUDE_SKILL_DIR": "/s", "CLAUDE_EFFORT": "medium", "CLAUDE_PROJECT_DIR": "/p"}
+	cases := []struct{ body, args, want string }{
+		{`A=$ARGUMENTS B=$0 C=$1 D=$2 E=$ARGUMENTS[1] F=$first G=$second H=\$0 I=\$ARGUMENTS J=\$first K=$firstx L=$third`, "one",
+			`A=one B=one C=$1 D=$2 E=$ARGUMENTS[1] F=one G= H=$0 I=$ARGUMENTS J=$first K=$firstx L=$third`},
+		{`S=${CLAUDE_SESSION_ID} DIR=${CLAUDE_SKILL_DIR} EFF=${CLAUDE_EFFORT} PD=${CLAUDE_PROJECT_DIR} PR=${CLAUDE_PLUGIN_ROOT} PDAT=${CLAUDE_PLUGIN_DATA} X=${CLAUDE_OTHER} sd=$CLAUDE_SKILL_DIR $0`, "one",
+			`S=sid DIR=/s EFF=medium PD=/p PR=${CLAUDE_PLUGIN_ROOT} PDAT=${CLAUDE_PLUGIN_DATA} X=${CLAUDE_OTHER} sd=$CLAUDE_SKILL_DIR one`},
+		{`a=\$third b=\$9 c=\\$0 d=\${CLAUDE_SESSION_ID} e=\$ f=$first[0] g=$first.x h=\$ARGUMENTS[0] i=$second j="$1" k=$ARGUMENTSx l=$10 m=\$firstx`, "one 'two words' three",
+			`a=\$third b=$9 c=\\one d=\sid e=\$ f=$first[0] g=one.x h=$ARGUMENTS[0] i=two words j="two words" k=one 'two words' threex l=$10 m=\$firstx`},
+		{`a=\$third b=\$9 c=\\$0 d=\${CLAUDE_SESSION_ID} e=\$ f=$first[0] g=$first.x h=\$ARGUMENTS[0] i=$second j="$1" k=$ARGUMENTSx l=$10 m=\$firstx`, "",
+			`a=\$third b=$9 c=\\$0 d=\sid e=\$ f=$first[0] g=.x h=$ARGUMENTS[0] i= j="$1" k=x l=$10 m=\$firstx`},
+	}
+	for _, c := range cases {
+		got, err := RenderWith(c.body, c.args, RenderOptions{Names: names, Vars: vars})
+		if err != nil || got != c.want {
+			t.Errorf("RenderWith(%q, %q)\n got %q\nwant %q (%v)", c.body, c.args, got, c.want, err)
+		}
+	}
+	fm, _ := ParseFrontmatter("---\narguments: first second 3\n---\n")
+	if got := ArgumentNames(fm); !reflect.DeepEqual(got, names) {
+		t.Fatalf("ArgumentNames(string) = %#v", got)
+	}
+	fm, _ = ParseFrontmatter("---\narguments: [first, second]\n---\n")
+	if got := ArgumentNames(fm); !reflect.DeepEqual(got, names) {
+		t.Fatalf("ArgumentNames(list) = %#v", got)
+	}
+}

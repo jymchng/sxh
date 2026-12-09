@@ -75,7 +75,7 @@ func pluginCommandSkills(snap *snapshot) []extensions.Skill {
 		}
 		out = append(out, extensions.Skill{
 			Name: c.Name, Description: c.Description, ArgumentHint: c.ArgumentHint,
-			AllowedTools: c.AllowedTools, Model: c.Model, Scope: c.Scope, Source: c.Source,
+			AllowedTools: c.AllowedTools, Arguments: c.Arguments, Model: c.Model, Scope: c.Scope, Source: c.Source,
 			Path: c.Path, Dir: filepath.Dir(c.Path), Body: c.Body, UserInvocable: true,
 		})
 	}
@@ -246,6 +246,53 @@ func (m *Module) clearTurnEffort(turnID string) {
 	m.mu.Unlock()
 }
 
+// renderVars are the "${NAME}" values of a skill or command rendered
+// for a session, as Claude Code 2.1.339 substitutes them (captured):
+// CLAUDE_SESSION_ID, CLAUDE_EFFORT (the session's effective effort),
+// CLAUDE_PROJECT_DIR, CLAUDE_SKILL_DIR for a skill with a directory,
+// and CLAUDE_PLUGIN_ROOT / CLAUDE_PLUGIN_DATA for a plugin's component.
+// The others stay as written.
+func (m *Module) renderVars(ctx context.Context, sessionID string, snap *snapshot, skillDir, source string) map[string]string {
+	vars := map[string]string{}
+	if sessionID != "" {
+		vars["CLAUDE_SESSION_ID"] = sessionID
+		if e := m.app.HookEffort(ctx, sessionID); e != "" {
+			vars["CLAUDE_EFFORT"] = e
+		}
+	}
+	if snap != nil && snap.workspace != "" {
+		vars["CLAUDE_PROJECT_DIR"] = snap.workspace
+	}
+	if skillDir != "" {
+		vars["CLAUDE_SKILL_DIR"] = skillDir
+	}
+	if name := pluginOf(source); name != "" && snap != nil {
+		for _, e := range snap.plugins {
+			if e.p.Name == name && e.status == "enabled" {
+				vars["CLAUDE_PLUGIN_ROOT"] = e.p.Dir
+				vars["CLAUDE_PLUGIN_DATA"] = m.pluginDataDir(e.p)
+			}
+		}
+	}
+	return vars
+}
+
+// pluginDataDir is a plugin's persistent data directory
+// (${CLAUDE_PLUGIN_DATA}): <user dir>/plugins/data/<id>, the id with
+// every character outside [A-Za-z0-9_-] as "-", as Claude Code names it.
+func (m *Module) pluginDataDir(p *plugins.Plugin) string {
+	if m.userDir == "" {
+		return ""
+	}
+	return filepath.Join(m.userDir, "plugins", "data", plugins.DataDirName(p.ID()))
+}
+
+// withVars returns the skill with its rendering variables set.
+func (m *Module) withVars(ctx context.Context, sessionID string, snap *snapshot, sk extensions.Skill) extensions.Skill {
+	sk.Vars = m.renderVars(ctx, sessionID, snap, sk.Dir, sk.Source)
+	return sk
+}
+
 // shellRunner returns the function that runs the shell expansions of a
 // command or skill for a session, and the list it records them in.
 // Each command is an Bash call requested by "skill:<name>"
@@ -304,11 +351,12 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 		run = l.m.shellRunner(ctx, l.sessionID, cc.TurnID, cc.CallID, "skill:"+sk.Name, nil)
 	}
 	run = l.snap.shellFor(run)
+	sk = l.m.withVars(ctx, l.sessionID, l.snap, sk)
 	var prompt string
 	var err error
 	if isCommand {
 		// A command has no skill directory: its prompt is the template.
-		prompt, err = extensions.Render(sk.Body, arguments, run)
+		prompt, err = extensions.RenderWith(sk.Body, arguments, extensions.RenderOptions{Run: run, Names: sk.Arguments, Vars: l.m.renderVars(ctx, l.sessionID, l.snap, "", sk.Source)})
 	} else if generated(sk) {
 		// A bundled skill's prompt is generated for this invocation.
 		prompt, _ = l.m.renderBundled(ctx, l.sessionID, l.snap, sk, arguments)
@@ -428,6 +476,7 @@ func (m *Module) SkillsRun(ctx context.Context, sessionID, name, arguments strin
 		return dto.SkillRun{}, invalid("skill %q does not have context: fork; render it with commands.render and submit the prompt", name)
 	}
 	out := dto.SkillRun{Name: sk.Name, Agent: sk.Agent}
+	sk = m.withVars(ctx, sessionID, snap, sk)
 	prompt, err := extensions.SkillPromptWith(sk, arguments, snap.shellFor(m.shellRunner(ctx, sessionID, "", "", "skill:"+sk.Name, &out.ShellRan)))
 	if err != nil {
 		if ctx.Err() != nil {

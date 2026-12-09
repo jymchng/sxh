@@ -63,6 +63,8 @@ type Command struct {
 	Scope        Scope
 	Path         string
 	Body         string
+	// Arguments are the frontmatter's argument names ("$<name>").
+	Arguments []string
 	// DisableModelInvocation keeps a plugin command out of the model's
 	// skill list (frontmatter disable-model-invocation).
 	DisableModelInvocation bool
@@ -221,6 +223,7 @@ func DiscoverCommands(roots []Root) ([]Command, []Problem) {
 				Scope:        root.Scope,
 				Path:         p,
 				Body:         body,
+				Arguments:    ArgumentNames(fm),
 
 				DisableModelInvocation: fm.Bool("disable-model-invocation", false),
 			}
@@ -294,17 +297,81 @@ func RenderTemplate(body, arguments string) string {
 	return out
 }
 
+// Substitution is what a template's placeholders are replaced with.
+type Substitution struct {
+	// Arguments is the raw argument string; Args its words.
+	Arguments string
+	Args      []string
+	// Names are the frontmatter's "arguments": "$<name>" is the argument
+	// at the name's position ("" when it was not given).
+	Names []string
+	// Vars are the "${NAME}" values (CLAUDE_SESSION_ID, CLAUDE_SKILL_DIR,
+	// CLAUDE_EFFORT, CLAUDE_PROJECT_DIR, CLAUDE_PLUGIN_ROOT,
+	// CLAUDE_PLUGIN_DATA); a name without a value stays as written.
+	Vars map[string]string
+}
+
+// nameAt reports the declared argument name that starts s, when it is
+// not followed by "[" or a word character (Claude Code's
+// `\$name(?![\[\w])`).
+func (sub Substitution) nameAt(s string) (idx, n int, ok bool) {
+	for i, name := range sub.Names {
+		if name == "" || !strings.HasPrefix(s, name) {
+			continue
+		}
+		if len(s) > len(name) && (s[len(name)] == '[' || isWordByte(s[len(name)])) {
+			continue
+		}
+		return i, len(name), true
+	}
+	return 0, 0, false
+}
+
 // substitute replaces the argument placeholders of text and reports
-// whether one was replaced.
-func substitute(text, arguments string, args []string) (string, bool) {
+// whether one was replaced. As Claude Code 2.1.339 does (captured):
+// "\$" before a digit, ARGUMENTS or a declared name gives the
+// placeholder as written, without the backslash ("\\$0" is not an
+// escape); "$<name>" is the named argument or ""; "${NAME}" is a
+// variable of Vars.
+func substitute(text string, sub Substitution) (string, bool) {
+	arguments, args := sub.Arguments, sub.Args
 	used := false
 	var b strings.Builder
+	placeholder := func(rest string) bool {
+		if strings.HasPrefix(rest, "ARGUMENTS") || rest != "" && rest[0] >= '0' && rest[0] <= '9' {
+			return true
+		}
+		_, _, ok := sub.nameAt(rest)
+		return ok
+	}
 	for i := 0; i < len(text); i++ {
+		if text[i] == '\\' && i+1 < len(text) && text[i+1] == '$' && (i == 0 || text[i-1] != '\\') && placeholder(text[i+2:]) {
+			b.WriteByte('$')
+			i++
+			continue
+		}
 		if text[i] != '$' {
 			b.WriteByte(text[i])
 			continue
 		}
 		rest := text[i+1:]
+		if idx, n, ok := sub.nameAt(rest); ok {
+			if idx < len(args) {
+				b.WriteString(args[idx])
+			}
+			used = true
+			i += n
+			continue
+		}
+		if strings.HasPrefix(rest, "{") {
+			if end := strings.IndexByte(rest, '}'); end > 1 {
+				if v, ok := sub.Vars[rest[1:end]]; ok {
+					b.WriteString(v)
+					i += end + 1
+					continue
+				}
+			}
+		}
 		if strings.HasPrefix(rest, "ARGUMENTS") {
 			// "$ARGUMENTS[N]": the N-th argument, or as written.
 			if idx, n, ok := bracketIndex(rest[len("ARGUMENTS"):]); ok {
@@ -341,6 +408,25 @@ func substitute(text, arguments string, args []string) (string, bool) {
 		b.WriteByte('$')
 	}
 	return b.String(), used
+}
+
+// ArgumentNames reads the frontmatter's "arguments": a list or a
+// space-separated string of names; empty and all-digit names are
+// dropped, as Claude Code does.
+func ArgumentNames(fm Frontmatter) []string {
+	var out []string
+	for _, v := range fm["arguments"] {
+		for _, n := range strings.FieldsFunc(v, func(r rune) bool { return r == ' ' || r == '\t' || r == ',' }) {
+			digits := true
+			for _, c := range n {
+				digits = digits && c >= '0' && c <= '9'
+			}
+			if n != "" && !digits {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
 }
 
 // bracketIndex parses "[N]" at the start of s: the index and the bytes
@@ -464,7 +550,21 @@ func NoShell(string) (string, error) { return ShellDisabledPlaceholder, nil }
 // a command before it runs, so what run receives is the exact command.
 // With a nil run expansions stay as written.
 func Render(body, arguments string, run ShellFunc) (string, error) {
-	args := SplitArguments(arguments)
+	return RenderWith(body, arguments, RenderOptions{Run: run})
+}
+
+// RenderOptions are Render's options: the shell runner, the names of
+// the frontmatter's "arguments" and the "${NAME}" variables.
+type RenderOptions struct {
+	Run   ShellFunc
+	Names []string
+	Vars  map[string]string
+}
+
+// RenderWith is Render with named arguments and variables.
+func RenderWith(body, arguments string, o RenderOptions) (string, error) {
+	run := o.Run
+	sub := Substitution{Arguments: arguments, Args: SplitArguments(arguments), Names: o.Names, Vars: o.Vars}
 	used := false
 	var b strings.Builder
 	for _, seg := range SplitShell(body) {
@@ -473,12 +573,12 @@ func Render(body, arguments string, run ShellFunc) (string, error) {
 			if seg.Shell {
 				src = seg.Raw
 			}
-			t, u := substitute(src, arguments, args)
+			t, u := substitute(src, sub)
 			used = used || u
 			b.WriteString(t)
 			continue
 		}
-		cmd, u := substitute(seg.Text, arguments, args)
+		cmd, u := substitute(seg.Text, sub)
 		used = used || u
 		out, err := run(cmd)
 		if err != nil {

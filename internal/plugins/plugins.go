@@ -147,6 +147,32 @@ type Plugin struct {
 
 	// Problems are non-fatal findings (unreadable or invalid components).
 	Problems []string
+
+	// Marketplace is the marketplace the plugin was installed from (""
+	// for a plugin directory placed by hand or given with --plugin-dir).
+	Marketplace string
+}
+
+// ID is Claude Code's plugin id: "<name>@<marketplace>", or the name
+// alone for a plugin without a marketplace.
+func (p *Plugin) ID() string {
+	if p.Marketplace == "" {
+		return p.Name
+	}
+	return p.Name + "@" + p.Marketplace
+}
+
+// DataDirName is the folder of a plugin's ${CLAUDE_PLUGIN_DATA} under
+// plugins/data: the id with every character outside [A-Za-z0-9_-] as
+// "-" (Claude Code's rule).
+func DataDirName(id string) string {
+	b := []byte(id)
+	for i, c := range b {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-') {
+			b[i] = '-'
+		}
+	}
+	return string(b)
 }
 
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)

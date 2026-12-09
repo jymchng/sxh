@@ -296,7 +296,7 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 			// left to run; each expansion is Claude Code's placeholder.
 			run, out.ShellExpansion = extensions.NoShell, false
 		}
-		if out.Prompt, err = extensions.Render(e.command.Body, arguments, run); err != nil {
+		if out.Prompt, err = extensions.RenderWith(e.command.Body, arguments, extensions.RenderOptions{Run: run, Names: e.command.Arguments, Vars: m.renderVars(ctx, sessionID, snap, "", e.command.Source)}); err != nil {
 			return dto.CommandRender{}, renderError(ctx, err)
 		}
 	case e.skill != nil && generated(*e.skill):
@@ -326,7 +326,7 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		if o.Invocation {
 			render = extensions.SkillInvocationPrompt
 		}
-		if out.Prompt, err = render(*e.skill, arguments, run); err != nil {
+		if out.Prompt, err = render(m.withVars(ctx, sessionID, snap, *e.skill), arguments, run); err != nil {
 			return dto.CommandRender{}, renderError(ctx, err)
 		}
 	default:
