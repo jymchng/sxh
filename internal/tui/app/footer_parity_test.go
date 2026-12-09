@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/hub"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
 )
@@ -199,4 +200,30 @@ func TestFooterParityGoldens(t *testing.T) {
 		f.configChanged("acceptEdits")
 		shellTurn(f)
 	})
+}
+
+// COMP-35: typing changes the footer only (the hints give way to the
+// draft rule); a notice on the right edge of the notifications row stays
+// where it was (Claude Code 2.1.339, captured 2026-12-09: `● high ·
+// /effort` keeps its column while a prompt is typed).
+func TestNoticeRowStaysWhileTyping(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 24})
+	f.send(toastMsg{text: "draft stashed", d: time.Minute})
+	row := func() string {
+		t.Helper()
+		lines := strings.Split(f.screen(), "\n")
+		for _, l := range lines {
+			if strings.Contains(l, "draft stashed") {
+				return l
+			}
+		}
+		t.Fatalf("no notice row:\n%s", f.screen())
+		return ""
+	}
+	before := row()
+	f.typeText("hello there")
+	if after := row(); after != before {
+		t.Fatalf("the notice moved while typing:\n%q\n%q", before, after)
+	}
 }
