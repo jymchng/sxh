@@ -262,6 +262,8 @@ func (m *Module) Init(s *application.Services) error {
 		})
 	}
 	s.AddHooks(m.loopHooks())
+	s.RegisterDeferredTools(m.search.deferredDefs)
+	s.RegisterSkillSources(m.skillSources)
 	s.AddHooks(&agent.Hooks{
 		// Deferral runs after every other filter: only the tools the
 		// model may use are deferred and announced.

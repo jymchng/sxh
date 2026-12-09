@@ -10,6 +10,7 @@ import (
 	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/usageview"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -433,4 +434,57 @@ func TestUsageShowsPriceMultiplier(t *testing.T) {
 	}, "usage")
 	f.command("/usage")
 	f.mustContain("m1:  1k input", "($0.0008, configured rates ×0.8)", "at your organization's configured rates")
+}
+
+// TestContextCategoriesAsClaudeCode (CMD-13): /context shows Claude
+// Code's categories (MCP tools, MCP server instructions, the deferred
+// definitions, Custom agents, Skills) and their detail sections.
+func TestContextCategoriesAsClaudeCode(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptContext(l)
+		l.Respond("session.context", map[string]any{
+			"session_id": "ses-1", "provider": "gateway", "model": "gpt-6-luna",
+			"context_window": 200000, "estimated_tokens": 42000, "estimated": true,
+			"threshold": 180000, "auto_compact": true,
+			"breakdown": map[string]any{"system": 3000, "instructions": 1500, "memory": 500, "tools": 7000, "messages": 24000,
+				"mcp_tools": 2000, "mcp_instructions": 1000, "custom_agents": 1000, "skills": 2000,
+				"mcp_tools_deferred": 6000, "system_tools_deferred": 4000},
+			"tool_search": true,
+			"mcp_tools": []map[string]any{
+				{"name": "mcp__github__search", "server": "github", "tokens": 2000, "loaded": true},
+				{"name": "mcp__linear__list", "server": "linear", "tokens": 6000, "loaded": false}},
+			"agents": []map[string]any{{"name": "db-migrator", "source": "project", "tokens": 1000}},
+			"skills": []map[string]any{{"name": "deploy", "source": "user", "tokens": 1204}, {"name": "tiny", "source": "bundled", "tokens": 12}},
+		})
+	}, "context_accounting", "instructions", "memory", "model_list")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 60})
+	f.command("/context")
+	f.mustContain("System tools: 7k (4%)", "MCP tools: 2k (1%)", "MCP server instructions: 1k (0.5%)",
+		"MCP tools (deferred): 6k (3%)", "System tools (deferred): 4k (2%)", "Custom agents: 1k (0.5%)",
+		"Skills: 2k (1%)", "Messages: 24k (12%)", "Free space: 138k (69%)",
+		"2 MCP tools (loaded on-demand) · 1 agent · 3 memory files · 2 skills", "/context all to expand")
+	f.key("esc")
+	f.command("/context all")
+	f.mustContain("MCP tools · /mcp (loaded on-demand)", "Loaded", "└ mcp__github__search: 2k tokens", "Available", "└ mcp__linear__list",
+		"Custom agents · .claude/agents/", "Project", "└ db-migrator: 1k tokens",
+		"Skills · /skills", "User", "└ deploy: ~1.2k tokens", "Built-in", "└ tiny: < 20 tokens")
+
+	var c usageview.Context
+	c.ContextWindow, c.EstimatedTokens, c.Model = 200000, 42000, "gpt-6-luna"
+	c.Breakdown = map[string]int64{"mcp_tools": 2000, "mcp_tools_deferred": 6000, "custom_agents": 1000, "skills": 2000, "messages": 24000}
+	c.ToolSearch = true
+	c.MCPTools = []usageview.ContextTool{{Name: "mcp__github__search", Server: "github", Tokens: 2000, Loaded: true},
+		{Name: "mcp__linear__list", Server: "linear", Tokens: 6000}}
+	c.Agents = []usageview.ContextAgent{{Name: "db-migrator", Source: "project", Tokens: 1000}}
+	c.Skills = []usageview.ContextSkill{{Name: "deploy", Source: "user", Tokens: 1204}}
+	meta := usageview.ContextMeta(c, usageview.ContextOptions{})
+	for _, want := range []string{"| MCP tools (deferred) | 6k | 3.0% |",
+		"### MCP Tools\n\n| Tool | Server | Tokens |\n|------|--------|--------|\n| mcp__github__search | github | 2k |\n\n",
+		"### Other MCP tools, by server\n\n| Server | Tools | Tokens if all were loaded |\n|--------|-------|---------------------------|\n| linear | 1 | 6k |\n",
+		"### Custom Agents\n\n| Agent Type | Source | Tokens |\n|------------|--------|--------|\n| db-migrator | Project | 1k |\n",
+		"### Skills\n\n| Skill | Source | Tokens |\n|-------|--------|--------|\n| deploy | User | ~1.2k |\n"} {
+		if !strings.Contains(meta, want) {
+			t.Errorf("meta lacks %q:\n%s", want, meta)
+		}
+	}
 }

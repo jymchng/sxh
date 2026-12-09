@@ -35,6 +35,35 @@ type Context struct {
 	AutoCompactWindowSource string `json:"auto_compact_window_source,omitempty"`
 	Items                   int    `json:"items"`
 	Compactions             int    `json:"compactions"`
+	// The details of feature context_categories: MCP tools (loaded and
+	// deferred), custom agent types, listed skills; ToolSearch: tool
+	// definitions load on demand.
+	MCPTools   []ContextTool  `json:"mcp_tools,omitempty"`
+	Agents     []ContextAgent `json:"agents,omitempty"`
+	Skills     []ContextSkill `json:"skills,omitempty"`
+	ToolSearch bool           `json:"tool_search,omitempty"`
+}
+
+// ContextTool is one MCP tool of session.context.
+type ContextTool struct {
+	Name   string `json:"name"`
+	Server string `json:"server"`
+	Tokens int64  `json:"tokens"`
+	Loaded bool   `json:"loaded"`
+}
+
+// ContextAgent is one custom agent type of session.context.
+type ContextAgent struct {
+	Name   string `json:"name"`
+	Source string `json:"source"`
+	Tokens int64  `json:"tokens"`
+}
+
+// ContextSkill is one listed skill of session.context.
+type ContextSkill struct {
+	Name   string `json:"name"`
+	Source string `json:"source,omitempty"`
+	Tokens int64  `json:"tokens"`
 }
 
 // Usage is the session.usage result (BE-C, docs/protocol/models.md).
