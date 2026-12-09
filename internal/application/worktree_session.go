@@ -5,8 +5,10 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -50,6 +52,8 @@ type worktreeSession struct {
 	// EnteredExisting: the session entered a worktree it did not make
 	// (EnterWorktree with path); ExitWorktree will not remove it.
 	EnteredExisting bool `json:"entered_existing,omitempty"`
+	// launched: the session was started in the worktree (launchWorktreeOf).
+	launched bool
 }
 
 // worktreeSessionOf returns the session's active worktree session.
@@ -62,6 +66,36 @@ func worktreeSessionOf(sess *session.Session) *worktreeSession {
 		return nil
 	}
 	return &st
+}
+
+// MetaTmuxSession is the tmux session a worktree session was opened in
+// (`sxh -w --tmux`): ExitWorktree ends it on remove and names it on
+// keep, as Claude Code's tmuxSessionName.
+const MetaTmuxSession = "tmux_session"
+
+// launchWorktreeOf is the worktree session of a session started in a
+// worktree (`sxh -w`, session.create_worktree) that is still there: as
+// in Claude Code, ExitWorktree leaves it too. A subagent isolated in a
+// worktree is not one (its worktree is settled when its run ends), nor is a remote agent's session.
+func launchWorktreeOf(sess *session.Session) *worktreeSession {
+	if sess == nil || isolated(sess) || sess.Kind == session.KindSubagent || sess.Metadata[MetaRemoteHost] != "" {
+		return nil
+	}
+	path, repo := sess.Metadata[MetaWorktreePath], sess.Metadata[MetaWorktreeRepo]
+	if path == "" || repo == "" || (sess.WorkspacePath != path && !strings.HasPrefix(sess.WorkspacePath, path+string(os.PathSeparator))) {
+		return nil
+	}
+	return &worktreeSession{
+		OriginalPath: repo, WorktreePath: path, Branch: sess.Metadata[MetaWorktreeBranch],
+		BaseCommit: sess.Metadata[MetaWorktreeBase], RepoRoot: repo, launched: true,
+	}
+}
+
+// killTmuxSession ends a tmux session (Claude Code's nDe).
+var killTmuxSession = func(ctx context.Context, name string) bool {
+	cmd := exec.CommandContext(ctx, "tmux", "kill-session", "-t", name)
+	cmd.Dir = "/"
+	return cmd.Run() == nil
 }
 
 // Texts of Claude Code's EnterWorktree and ExitWorktree.
@@ -195,8 +229,12 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 	}
 	st := worktreeSessionOf(sess)
 	if st == nil {
+		st = launchWorktreeOf(sess)
+	}
+	if st == nil {
 		return wtError("%s", wtNoop)
 	}
+	tmuxName := sess.Metadata[MetaTmuxSession]
 	remove := req.Action == "remove"
 	if remove && st.EnteredExisting {
 		return wtError(`This session is not the owner of the worktree at %s — it entered a pre-existing worktree via EnterWorktree({path}) — so this tool will not remove it. Use action: "keep" to return to %s. If no other session is using it, remove it yourself with `+"`git worktree remove`"+`.`, st.WorktreePath, st.OriginalPath)
@@ -209,6 +247,11 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 	files, commits, changesErr := 0, 0, error(nil)
 	if remove {
 		files, commits, changesErr = workspace.WorktreeChanges(ctx, st.WorktreePath, st.BaseCommit)
+		if changesErr == nil && st.launched && st.BaseCommit == "" {
+			// A worktree session of an older daemon: its base is not
+			// recorded, so its commits cannot be counted.
+			changesErr = errors.New("the worktree's base commit is unknown")
+		}
 		if !req.DiscardChanges {
 			if changesErr != nil {
 				return wtError("Could not verify worktree state at %s. %s", st.WorktreePath, wtRefuse)
@@ -248,12 +291,22 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 		"action": req.Action, "original_cwd": st.OriginalPath, "restored_cwd": back,
 		"worktree_path": st.WorktreePath, "worktree_branch": st.Branch,
 	}
+	if tmuxName != "" {
+		data["tmux_session_name"] = tmuxName
+		// The tmux session is this worktree's: once left, the name goes.
+		_, _ = s.askActor(context.WithoutCancel(ctx), sess.ID, msgUpdateSession{Merge: map[string]string{MetaTmuxSession: ""}})
+	}
 	if !remove {
 		onBranch := ""
 		if st.Branch != "" {
 			onBranch = " on branch " + st.Branch
 		}
-		return tools.Result{Output: fmt.Sprintf("Exited worktree. Your work is preserved at %s%s. %s", st.WorktreePath, onBranch, backNote), Data: data}, nil
+		// Claude Code: the tmux session is left running and named.
+		tmuxNote := ""
+		if tmuxName != "" {
+			tmuxNote = " Tmux session " + tmuxName + " is still running; reattach with `tmux attach -t` and that name."
+		}
+		return tools.Result{Output: fmt.Sprintf("Exited worktree. Your work is preserved at %s%s. %s%s", st.WorktreePath, onBranch, backNote, tmuxNote), Data: data}, nil
 	}
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()
@@ -270,6 +323,11 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 		discarded = " Discarded " + workSummary(files, commits, "", true) + "."
 	}
 	data["discarded_files"], data["discarded_commits"] = files, commits
+	if tmuxName != "" {
+		// Claude Code: the tmux session attached to the worktree is
+		// killed on remove.
+		killTmuxSession(rctx, tmuxName)
+	}
 	return tools.Result{Output: fmt.Sprintf("Exited and removed worktree at %s.%s %s", st.WorktreePath, discarded, backNote), Data: data}, nil
 }
 

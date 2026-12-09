@@ -411,3 +411,83 @@ func TestExitWorktreeRefusesWhileTaskRuns(t *testing.T) {
 		}
 	}
 }
+
+// TERM-24: a session started in a worktree with `sxh -w --tmux` records
+// its tmux session; ExitWorktree leaves it running and names it on keep,
+// and kills it on remove, as Claude Code (2.1.337 ExitWorktree:
+// "Tmux session <name> is still running; reattach with `tmux attach -t`
+// and that name.", and `tmux kill-session -t <name>`).
+func TestExitWorktreeAndTmuxSession(t *testing.T) {
+	h := start(t, allowTools)
+	gitRepo(t, h.ws)
+	// A tmux that records its arguments.
+	bin := t.TempDir()
+	log := filepath.Join(bin, "tmux.log")
+	if err := os.WriteFile(filepath.Join(bin, "tmux"), []byte("#!/bin/sh\necho \"$@\" >> "+log+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "keep", Match: "^keep$", Steps: []fake.ScriptStep{
+			calls(toolCall("k1", "ExitWorktree", map[string]any{"action": "keep"})), text("kept"),
+		}},
+		{Name: "remove", Match: "^remove$", Steps: []fake.ScriptStep{
+			calls(toolCall("r1", "ExitWorktree", map[string]any{"action": "remove"})), text("removed"),
+		}},
+	}})
+	open := func(name string) (string, string) {
+		t.Helper()
+		var r struct {
+			ID       string `json:"id"`
+			Worktree struct {
+				Path string `json:"path"`
+			} `json:"worktree"`
+		}
+		if err := h.c.Do(h.ctx, "session.create_worktree", map[string]any{
+			"name": name, "workspace_path": h.ws, "idempotency_key": "k-" + name, "worktree": map[string]any{"name": name},
+		}, &r); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.c.SessionAttach(h.ctx, r.ID, "controller"); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.c.Do(h.ctx, "session.update", map[string]any{"session_id": r.ID, "merge_metadata": map[string]string{"tmux_session": "repo_worktree-" + name}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		return r.ID, r.Worktree.Path
+	}
+
+	sid, wt := open("one")
+	h.waitTurn(sid, h.submit(sid, "keep"), "COMPLETED")
+	res := allToolResults(h.d.Fake())
+	if want := "Exited worktree. Your work is preserved at " + wt + " on branch sxh/one. Session is now back in " + realPath(t, h.ws) + ". Tmux session repo_worktree-one is still running; reattach with `tmux attach -t` and that name."; !strings.Contains(res, want) {
+		t.Fatalf("missing %q in:\n%s", want, res)
+	}
+	if _, err := os.Stat(wt); err != nil {
+		t.Fatalf("kept worktree is gone: %v", err)
+	}
+	if b, _ := os.ReadFile(log); len(b) != 0 {
+		t.Fatalf("keep ran tmux: %s", b)
+	}
+	sess, err := h.d.App.SessionGet(h.ctx, sid)
+	if err != nil || sess.WorkspacePath != realPath(t, h.ws) || sess.Metadata["tmux_session"] != "" {
+		t.Fatalf("session after keep: %v %+v", err, sess)
+	}
+
+	sid, wt = open("two")
+	h.waitTurn(sid, h.submit(sid, "remove"), "COMPLETED")
+	if res := allToolResults(h.d.Fake()); !strings.Contains(res, "Exited and removed worktree at "+wt+".") {
+		t.Fatalf("remove: %s", res)
+	}
+	if _, err := os.Stat(wt); err == nil {
+		t.Fatal("the worktree was not removed")
+	}
+	if b, _ := os.ReadFile(log); strings.TrimSpace(string(b)) != "kill-session -t repo_worktree-two" {
+		t.Fatalf("tmux calls: %q", b)
+	}
+
+	// merge_metadata takes only the keys a client owns.
+	if err := h.c.Do(h.ctx, "session.update", map[string]any{"session_id": sid, "merge_metadata": map[string]string{"worktree_path": "/x"}}, nil); err == nil {
+		t.Fatal("merge_metadata accepted a daemon key")
+	}
+}

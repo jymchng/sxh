@@ -482,6 +482,9 @@ func (s *Services) SessionCreateWorktree(ctx context.Context, opts WorktreeOptio
 		Metadata: map[string]string{
 			MetaWorktreePath: wt.Path, MetaWorktreeBranch: wt.Branch,
 			MetaWorktreeRepo: wt.RepoRoot, MetaWorktreeName: wt.Name,
+			// What the worktree started from: ExitWorktree counts the
+			// commits after it as work.
+			MetaWorktreeBase: workspace.HeadCommit(ctx, wt.Path),
 		},
 	})
 	if err != nil {

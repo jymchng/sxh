@@ -41,6 +41,7 @@ Conventions used below:
 | `local_command_meta` | `session.record_local_command {meta}`: the outcome's meta messages for the model |
 | `session_generate_name` | `session.generate_name` |
 | `session_name_unique` | `session.update {unique}` (see `docs/protocol.md`) |
+| `session_merge_metadata` | `session.update {merge_metadata}` (see `docs/protocol.md`) |
 | `todos` | tool `TodoWrite` (Claude Code's `CLAUDE_CODE_ENABLE_TASKS=false` mode), `session.todos`, item type `todo_list`, event `todo.updated` |
 | `tasks` | tools `TaskCreate`, `TaskGet`, `TaskList`, `TaskUpdate`, `session.tasks`, event `tasks.updated`, the task reminder, hooks `TaskCreated` and `TaskCompleted` |
 | `instructions` | `instructions.list`, `instructions.init_prompt`, event `instructions.loaded` |

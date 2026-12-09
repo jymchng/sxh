@@ -83,12 +83,13 @@ var enterWorktreeSchemaEdits = []string{
 	" — or, on first entry from the launch directory, for a repo nested inside it (multi-repo workspace)", "",
 }
 
-// exitWorktreeEdits: sxh has no worktree hooks, task guard or tmux
-// attachment, and keeps no cwd caches beyond the file-read state.
+// exitWorktreeEdits: sxh has no worktree hooks or task guard, and keeps
+// no cwd caches beyond the file-read state. The tmux sentence stays: a
+// session opened with `sxh -w --tmux` has a tmux session (TERM-24).
 var exitWorktreeEdits = []string{
 	"and its branch too unless a hook made the worktree or git refuses the delete", "and its branch too unless git refuses the delete",
 	" The tool also refuses while a task may be running in the worktree: wait for the task, or ask the user before stopping it, then call the tool again, or use `keep`.", "",
-	"- Clears CWD-dependent caches (system prompt sections, memory files, plans directory) so the session state reflects the original directory\n- If a tmux session was attached to the worktree: killed on `remove`, left running on `keep` (its name is returned so the user can reattach)",
+	"- Clears CWD-dependent caches (system prompt sections, memory files, plans directory) so the session state reflects the original directory",
 	"- Clears CWD-dependent state (file-read state; the system prompt and instruction files are loaded from the original directory from the next turn on)",
 }
 

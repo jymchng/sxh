@@ -32,7 +32,7 @@ func init() {
 	// The model-facing tools have Claude Code 2.1.337's names, schemas and
 	// texts (tools.list, tool events, approvals); the Agent tool's
 	// subagent_type "fork" copies the conversation (TOOL-88, TOOL-90).
-	RegisterFeatures("claude_code_tools", "agent_fork")
+	RegisterFeatures("claude_code_tools", "agent_fork", "session_merge_metadata")
 }
 
 // coreRoutes declares the Phase-0 protocol surface. New areas add their
@@ -185,7 +185,10 @@ func coreRoutes(s *Server) []RouteSpec {
 				SessionID string            `json:"session_id"`
 				Name      string            `json:"name"`
 				Metadata  map[string]string `json:"metadata"`
-				Pause     *bool             `json:"pause"`
+				// MergeMetadata sets single client metadata keys and
+				// keeps the others (feature session_merge_metadata).
+				MergeMetadata map[string]string `json:"merge_metadata"`
+				Pause         *bool             `json:"pause"`
 				// Unique (feature session_name_unique): a name another
 				// live session holds gets a suffix, as Claude Code's
 				// /rename.
@@ -199,6 +202,8 @@ func coreRoutes(s *Server) []RouteSpec {
 			switch {
 			case p.Pause != nil:
 				sess, err = app.SessionPause(ctx, p.SessionID, !*p.Pause)
+			case len(p.MergeMetadata) > 0:
+				sess, err = app.SessionMergeMetadata(ctx, p.SessionID, p.MergeMetadata)
 			case p.Unique && p.Name != "" && p.Metadata == nil:
 				live := map[string]bool{}
 				for _, id := range s.hub.Clients() {

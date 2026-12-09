@@ -2,31 +2,89 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"io"
+	"math/big"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
 
-	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
-// tmuxLaunch runs `sxh -w [name] --tmux`: the worktree session opens in
-// a tmux session of its own (a new window when sxh already runs inside
-// tmux), named after the session, in the worktree's folder. The tmux
-// client runs `sxh --resume <id>`, so quitting it leaves the session in
-// sxh-daemon as any other.
+// `sxh -w [name] --tmux`, as Claude Code 2.1.337's `claude -w --tmux`
+// (bundle gca, Oi): the worktree session opens in a tmux session named
+// `<repo>_<worktree branch>`, in the worktree's folder. The tmux client
+// runs `sxh --resume <id>`, so quitting it leaves the session in
+// sxh-daemon as any other. The session's metadata records the tmux
+// session, so that ExitWorktree ends it on `remove` and names it on
+// `keep`. sxh has no iTerm2 native panes (--tmux=classic is the only
+// mode).
+
+// MetaTmuxSession mirrors application.MetaTmuxSession.
+const metaTmuxSession = "tmux_session"
+
+// tmuxMissingError is Claude Code's error when `tmux -V` fails ("" when
+// tmux runs): `Error: tmux is not installed.` and how to install it.
+func tmuxMissingError() string {
+	if runtime.GOOS == "windows" {
+		return "Error: --tmux is not supported on Windows"
+	}
+	if exec.Command("tmux", "-V").Run() == nil {
+		return ""
+	}
+	hint := "Install tmux using your system package manager."
+	switch runtime.GOOS {
+	case "darwin":
+		hint = "Install tmux with: brew install tmux"
+	case "linux":
+		hint = "Install tmux with: sudo apt install tmux (Debian/Ubuntu) or sudo dnf install tmux (Fedora/RHEL)"
+	}
+	return "Error: tmux is not installed.\n" + hint
+}
+
+// tmuxWorktreeName is the worktree name Claude Code makes up for
+// `-w --tmux` without a name: `<swift|bright|calm|keen|bold>-<fox|owl|
+// elm|oak|ray>-<4 base36>`.
+func tmuxWorktreeName() string {
+	adj := []string{"swift", "bright", "calm", "keen", "bold"}
+	noun := []string{"fox", "owl", "elm", "oak", "ray"}
+	pick := func(n int) int {
+		v, err := rand.Int(rand.Reader, big.NewInt(int64(n)))
+		if err != nil {
+			return 0
+		}
+		return int(v.Int64())
+	}
+	const digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+	tail := make([]byte, 4)
+	for i := range tail {
+		tail[i] = digits[pick(len(digits))]
+	}
+	return adj[pick(len(adj))] + "-" + noun[pick(len(noun))] + "-" + string(tail)
+}
+
+// tmuxSessionName is Claude Code's XWr: `<repo folder>_<branch>` with
+// `/`, `.` and `#` replaced by `_` (the branch is `worktree-<name>`).
+func tmuxSessionName(repoRoot, branch string) string {
+	return strings.NewReplacer("/", "_", ".", "_", "#", "_").Replace(filepath.Base(repoRoot) + "_" + branch)
+}
+
+// tmuxLaunch opens the worktree session sid in its tmux session.
 func tmuxLaunch(ctx context.Context, link daemonlink.Link, sid string, stderr io.Writer) int {
 	var sess struct {
-		WorkspacePath string `json:"workspace_path"`
+		WorkspacePath string            `json:"workspace_path"`
+		Metadata      map[string]string `json:"metadata"`
 	}
 	if err := link.Call(ctx, "session.get", map[string]any{"session_id": sid}, &sess); err != nil {
 		fmt.Fprintln(stderr, "sxh: --tmux:", err)
 		return exitError
 	}
-	tmux, err := exec.LookPath("tmux")
-	if err != nil {
-		fmt.Fprintln(stderr, "Error: --tmux requires tmux to be installed")
+	if msg := tmuxMissingError(); msg != "" {
+		fmt.Fprintln(stderr, msg)
 		return exitError
 	}
 	self, err := os.Executable()
@@ -34,20 +92,47 @@ func tmuxLaunch(ctx context.Context, link daemonlink.Link, sid string, stderr io
 		fmt.Fprintln(stderr, "sxh: --tmux:", err)
 		return exitError
 	}
-	args := tmuxArgs(os.Getenv("TMUX") != "", "sxh-"+runtimedir.SessionShort(sid), sess.WorkspacePath, self, sid)
-	cmd := exec.Command(tmux, args...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, stderr
-	if err := cmd.Run(); err != nil {
-		fmt.Fprintln(stderr, "sxh: tmux:", err)
-		return exitError
+	repo, branch := sess.Metadata["worktree_repo"], sess.Metadata["worktree_branch"]
+	if repo == "" {
+		repo = sess.WorkspacePath
+	}
+	if branch == "" {
+		branch = "worktree-" + filepath.Base(sess.WorkspacePath)
+	}
+	name := tmuxSessionName(repo, branch)
+	// ExitWorktree reads the name from the session (best effort: an
+	// older daemon has no merge_metadata and the tools know no tmux).
+	_ = link.Call(ctx, "session.update", map[string]any{"session_id": sid, "merge_metadata": map[string]string{metaTmuxSession: name}}, nil)
+	tmux := func(interactive bool, args ...string) error {
+		cmd := exec.Command("tmux", args...)
+		cmd.Stderr = stderr
+		if interactive {
+			cmd.Stdin, cmd.Stdout = os.Stdin, os.Stdout
+		}
+		return cmd.Run()
+	}
+	exists := exec.Command("tmux", "has-session", "-t", name).Run() == nil
+	for _, step := range tmuxSteps(os.Getenv("TMUX") != "", exists, name, sess.WorkspacePath, self, sid) {
+		if err := tmux(true, step...); err != nil {
+			fmt.Fprintln(stderr, "sxh: tmux:", err)
+			return exitError
+		}
 	}
 	return exitOK
 }
 
-// tmuxArgs are tmux's arguments for the worktree session.
-func tmuxArgs(insideTmux bool, name, dir, self, sid string) []string {
-	if insideTmux {
-		return []string{"new-window", "-n", name, "-c", dir, self, "--resume", sid}
+// tmuxSteps are the tmux commands for the worktree session, as Claude
+// Code runs them: outside tmux `new-session -A -s <name>` (attach when
+// it exists); inside tmux a detached `new-session -d` unless it exists,
+// then `switch-client`.
+func tmuxSteps(insideTmux, exists bool, name, dir, self, sid string) [][]string {
+	run := []string{"-c", dir, "--", self, "--resume", sid}
+	if !insideTmux {
+		return [][]string{append([]string{"new-session", "-A", "-s", name}, run...)}
 	}
-	return []string{"new-session", "-A", "-s", name, "-c", dir, self, "--resume", sid}
+	var steps [][]string
+	if !exists {
+		steps = append(steps, append([]string{"new-session", "-d", "-s", name}, run...))
+	}
+	return append(steps, []string{"switch-client", "-t", name})
 }

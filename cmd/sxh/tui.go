@@ -359,6 +359,17 @@ func launch(o *options) int {
 		}
 		o.resume = optValue{set: true, val: id}
 	}
+	if o.tmux {
+		// Claude Code checks tmux before it makes the worktree, and
+		// names a worktree given no name.
+		if msg := tmuxMissingError(); msg != "" {
+			fmt.Fprintln(os.Stderr, msg)
+			return exitError
+		}
+		if o.worktree.val == "" {
+			o.worktree.val = tmuxWorktreeName()
+		}
+	}
 	hubStart := o.hub
 	// Plain `sxh agents` has no session of its own, as Claude Code's
 	// agents view (HUB-27): a new session holds the hub, marked so that
