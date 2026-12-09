@@ -41,6 +41,7 @@ func (m *Model) tooSmall() bool { return (layout.Size{W: m.w, H: m.h}).TooSmall(
 
 func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	m.toasts.KeyPressed()
+	msg = mergedEsc(msg)
 	// A modal screen that is a terminal of its own (the output view of a
 	// shell job in the hub) takes every key before the keymap.
 	if d := m.dlg.Top(); d != nil && d.Modal() && !m.tooSmall() {
@@ -412,4 +413,17 @@ func (m *Model) runCommand(name, args string) tea.Cmd {
 	}
 	m.setInvoked(name)
 	return c.Run(host{m}, args)
+}
+
+// mergedEsc reads Alt+Esc as Esc. A terminal without the kitty keyboard
+// protocol (tmux before 3.5, most ssh sessions) sends Esc as the single
+// byte ESC, and Esc pressed again before the first byte was read arrives
+// as "ESC ESC" in one read, which the decoder reports as Alt+Esc: without
+// this the presses were bound to nothing and lost. The number of ESC
+// bytes is not known here, so they count as one press.
+func mergedEsc(msg tea.KeyPressMsg) tea.KeyPressMsg {
+	if msg.Code == tea.KeyEscape && msg.Mod&^(tea.ModAlt|tea.ModMeta) == 0 {
+		msg.Mod = 0
+	}
+	return msg
 }

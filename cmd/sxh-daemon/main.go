@@ -193,6 +193,35 @@ func main() {
 		}
 	}
 
+	// The HTTP transport starts before the control socket: a client
+	// (`sxh daemon start`, the TUI) takes the daemon as started as soon
+	// as the control socket answers, so everything that can still make
+	// the start fail comes first. With the socket first, a daemon whose
+	// HTTP port was taken was reported as started and then exited.
+	var httpT *server.HTTPTransport
+	stopHTTP := func() {
+		if httpT != nil {
+			_ = httpT.Stop(context.Background())
+		}
+	}
+	if cfg.HTTP.Enabled {
+		// The transport refuses to start when the listen address and the
+		// authentication settings do not fit (see docs/protocol/transport.md).
+		t, err := server.NewHTTPTransport(srv, cfg.HTTP.Listen)
+		if err == nil {
+			err = t.Start()
+		}
+		if err != nil {
+			if sessSocks != nil {
+				sessSocks.Stop()
+			}
+			app.Close(context.Background())
+			failed("http transport: %v", err)
+		}
+		httpT = t
+		logger.Info("http transport listening", "addr", httpT.Addr(), "token_file", httpT.TokenFile())
+	}
+
 	unixT := server.NewUnixTransport(srv, cfg.Socket.Path)
 	if ln := inh.Control(cfg.Socket.Path); ln != nil {
 		err = unixT.StartListener(ln)
@@ -200,6 +229,7 @@ func main() {
 		err = unixT.Start()
 	}
 	if err != nil {
+		stopHTTP()
 		if sessSocks != nil {
 			sessSocks.Stop()
 		}
@@ -212,27 +242,11 @@ func main() {
 	pidPath := config.PIDPath(cfg.Socket.Path)
 	if err := os.WriteFile(pidPath, []byte(fmt.Sprintf("%d\n", os.Getpid())), 0o600); err != nil {
 		_ = unixT.Stop(context.Background())
+		stopHTTP()
 		app.Close(context.Background())
 		failed("pid file: %v", err)
 	}
 	logger.Info("sxh daemon listening", "socket", cfg.Socket.Path)
-
-	var httpT *server.HTTPTransport
-	if cfg.HTTP.Enabled {
-		// The transport refuses to start when the listen address and the
-		// authentication settings do not fit (see docs/protocol/transport.md).
-		httpT, err = server.NewHTTPTransport(srv, cfg.HTTP.Listen)
-		if err == nil {
-			err = httpT.Start()
-		}
-		if err != nil {
-			_ = unixT.Stop(context.Background())
-			_ = os.Remove(pidPath)
-			app.Close(context.Background())
-			failed("http transport: %v", err)
-		}
-		logger.Info("http transport listening", "addr", httpT.Addr(), "token_file", httpT.TokenFile())
-	}
 
 	logger.Info("sxh daemon started", "version", version.String(), "pid", os.Getpid(),
 		"config", config.ResolvePath(*cfgPath), "provider", cfg.Providers.Default)

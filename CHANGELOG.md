@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **Esc pressed twice quickly was lost in terminals without the kitty
+  keyboard protocol** (tmux before 3.5, many ssh sessions). Such a
+  terminal sends Esc as the single byte ESC; two or more of them read
+  at once were decoded as Alt+Esc, which is bound to nothing, so a
+  dialog stayed open. Alt+Esc now acts as one Esc.
+- **A refusal followed at once by a cancel was recorded as a cancel**:
+  when a tool call's approval was denied and the turn cancelled right
+  after (as "No, and tell sxh what to do differently" does, or an SDK
+  client), the waiting call could take the cancel instead of the
+  decision already committed. The call's result then read "permission
+  check failed: context canceled", and the transcript lacked the
+  "[Request interrupted by user for tool use]" row. A decision
+  committed before the cancel is now always the call's answer.
+
+- **`sxh daemon start` could report a daemon that then exited**: the
+  daemon opened its control socket before its HTTP transport, so with
+  the HTTP port taken the start was reported as done (exit 0) and the
+  daemon stopped a moment later. The HTTP transport now starts first;
+  the control socket answers only once the daemon is up.
+- **The job timeline of a short turn had no "working" line**
+  (`jobs/<short>/timeline.jsonl`, and `state.json` in between): the
+  state was read from the session after the turn had already ended.
+  The turn's start now writes the working state itself.
+
+### Tests
+- The CI failures are fixed at their cause: `TestWorkflowsDialog` (tmux
+  backend) waits for each level before the next Esc;
+  `TestQueuedCommandAndShellRunAfterTurn` reads the order of the queued
+  `/context` and `!` command from the final 120x40 screen instead of
+  catching the "Context usage" title before the shell output scrolled
+  it away at 80x24.
+
 ## v0.1.60 — 2026-12-09 — stale agent worktree sweep fixed for git 2.56
 
 ### Fixed
