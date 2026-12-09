@@ -216,3 +216,22 @@ func TestPostToolUseHookOutputs(t *testing.T) {
 		t.Fatalf("tool_response = %+v", in.ToolResponse)
 	}
 }
+
+// TestUserPromptSubmitSessionTitle: a UserPromptSubmit hook's
+// sessionTitle renames the session (Claude Code 2.1.337).
+func TestUserPromptSubmitSessionTitle(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, envOpts{configure: func(c *config.Config) {
+		c.Hooks.UserPromptSubmit = hookList(config.HookSpec{Command: `echo '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","sessionTitle":"Fix the parser"}}'`})
+	}})
+	ctx := context.Background()
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"ok"}})
+	if tr := e.run(e.c, sid, "hello"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	waitFor(t, "session title", func() bool {
+		sess, err := e.d.App.SessionGet(ctx, sid)
+		return err == nil && sess.Name == "Fix the parser"
+	})
+}

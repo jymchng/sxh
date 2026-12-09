@@ -2,6 +2,10 @@ package application
 
 import (
 	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/domain/event"
 
 	"github.com/sxh-io/sxh/internal/providers"
 )
@@ -40,4 +44,55 @@ func (s *Services) DeliverHookNotice(ctx context.Context, sessionID, text string
 // subagents (an idle_prompt notification waits for them).
 func (s *Services) RunningBackgroundAgents(ctx context.Context, sessionID string) int {
 	return s.runningBackgroundAgents(ctx, sessionID)
+}
+
+// ResponseUsage is the usage of a session's last model response.
+type ResponseUsage struct {
+	At                                                              time.Time
+	InputTokens, OutputTokens, CacheReadTokens, CacheCreationTokens int64
+	// CacheWriteUSDPerMTok is the model's cache write price (0: none).
+	CacheWriteUSDPerMTok float64
+	// OneHourCache: the response wrote to the one-hour prompt cache.
+	OneHourCache bool
+}
+
+// LastResponseUsage reads the usage of the session's last model
+// response (its last usage.recorded event of the main loop); ok is false
+// when the session has none.
+func (s *Services) LastResponseUsage(ctx context.Context, sessionID string) (ResponseUsage, bool) {
+	rows, err := s.db.SQL().QueryContext(ctx, `SELECT occurred_at, payload FROM events
+		WHERE session_id=? AND type=? ORDER BY sequence DESC LIMIT 20`, sessionID, event.UsageRecorded)
+	if err != nil {
+		return ResponseUsage{}, false
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var at int64
+		var payload string
+		if rows.Scan(&at, &payload) != nil {
+			continue
+		}
+		var p struct {
+			Provider     string `json:"provider"`
+			Model        string `json:"model"`
+			Purpose      string `json:"purpose"`
+			Input        int64  `json:"input_tokens"`
+			Output       int64  `json:"output_tokens"`
+			CacheRead    int64  `json:"cache_read_tokens"`
+			CacheWrite   int64  `json:"cache_write_tokens"`
+			CacheWrite1h int64  `json:"cache_write_1h_tokens"`
+		}
+		if json.Unmarshal([]byte(payload), &p) != nil || p.Purpose != "" {
+			continue
+		}
+		u := ResponseUsage{At: time.Unix(0, at), InputTokens: p.Input, OutputTokens: p.Output,
+			CacheReadTokens: p.CacheRead, CacheCreationTokens: p.CacheWrite, OneHourCache: p.CacheWrite1h > 0}
+		if pm, ok := s.Module("usage").(interface {
+			CacheWritePerMTok(context.Context, string, string) float64
+		}); ok {
+			u.CacheWriteUSDPerMTok = pm.CacheWritePerMTok(ctx, p.Provider, p.Model)
+		}
+		return u, true
+	}
+	return ResponseUsage{}, false
 }

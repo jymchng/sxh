@@ -348,3 +348,15 @@ func ParseSince(v string, now time.Time) (time.Time, error) {
 	}
 	return time.Time{}, fmt.Errorf("since must be an RFC 3339 timestamp or a positive duration such as 24h or 7d")
 }
+
+// CacheWritePerMTok is a model's price of a prompt cache write per
+// million tokens (0 when the model has no price list).
+func (s *Service) CacheWritePerMTok(ctx context.Context, provider, model string) float64 {
+	if s == nil || s.pricer == nil {
+		return 0
+	}
+	if p := s.pricer(ctx, provider, model); p != nil {
+		return p.CacheWritePerMTok
+	}
+	return 0
+}
