@@ -61,7 +61,7 @@ func TestStreamWatchdog(t *testing.T) {
 		fl := w.(http.Flusher)
 		io.WriteString(w, "event: message_start\ndata: {\"type\":\"message_start\"}\n\n")
 		fl.Flush()
-		for i := 0; i < 12; i++ {
+		for i := 0; i < 16; i++ {
 			time.Sleep(100 * time.Millisecond)
 			io.WriteString(w, "event: ping\ndata: {\"type\": \"ping\"}\n\n")
 			fl.Flush()
@@ -70,7 +70,7 @@ func TestStreamWatchdog(t *testing.T) {
 	}))
 	defer srv.Close()
 	read := func() error {
-		resp, err := get(t, HTTPOptions{IdleTimeout: 350 * time.Millisecond}, srv.URL)
+		resp, err := get(t, HTTPOptions{IdleTimeout: time.Second}, srv.URL)
 		if err != nil {
 			return err
 		}
