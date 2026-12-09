@@ -17,7 +17,7 @@ const (
 	envWarnEntries  = 200
 	envWarnBytes    = 50000
 	ruleListsJSON   = 3
-	settingsMaxSize = 8 << 20 // past this the settings file stops loading
+	settingsMaxSize = 4 << 20 // past this the settings file stops loading
 )
 
 // ruleLists are the autoMode rule sections, in the order they are

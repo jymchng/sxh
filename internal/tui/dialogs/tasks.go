@@ -35,7 +35,13 @@ const (
 	// stopped after a confirmation.
 	TaskScheduled = "scheduled"
 	TaskGoal      = "goal"
+	// TaskSetup is the running scan of /auto-mode-setup (a task of this
+	// client: Tasks.Setup reports it).
+	TaskSetup = "setup"
 )
+
+// TaskOpenSetupIntent opens the detail of the /auto-mode-setup scan.
+type TaskOpenSetupIntent struct{}
 
 // taskConfirmTitles are the stop confirmations of Claude Code 2.1.335.
 var taskConfirmTitles = map[string]string{
@@ -144,6 +150,8 @@ type Tasks struct {
 	// confirmed; confirmYes selects "Yes, stop" (default: keep running).
 	confirm    *taskRow
 	confirmYes bool
+	// Setup reports the running scan of /auto-mode-setup (nil: none).
+	Setup func() (started time.Time, running bool)
 }
 
 // NewTasks builds the pane.
@@ -314,8 +322,14 @@ func (d *Tasks) rows(env Env) []taskRow {
 		}
 		goals = append(goals, taskRow{kind: TaskGoal, id: "__goal__", label: gl.Condition, status: when, live: true, pending: when != "active"})
 	}
+	var setup []taskRow
+	if d.Setup != nil {
+		if _, running := d.Setup(); running {
+			setup = append(setup, taskRow{kind: TaskSetup, id: "__setup__", label: SetupScanTitle, status: "running", live: true})
+		}
+	}
 	groups := 0
-	for _, g := range [][]taskRow{shells, mons, agents, scheds, goals} {
+	for _, g := range [][]taskRow{shells, mons, agents, scheds, goals, setup} {
 		if len(g) > 0 {
 			groups++
 		}
@@ -335,6 +349,7 @@ func (d *Tasks) rows(env Env) []taskRow {
 	add("Background agents", agents)
 	add("Scheduled", scheds)
 	add("Goal", goals)
+	add("Auto mode setup", setup)
 	out = append(out, taskRow{earlier: true, label: "Earlier in this session (" + itoa(len(earlier)) + ")"})
 	if d.expanded {
 		out = append(out, earlier...)
@@ -512,6 +527,9 @@ func (d *Tasks) current(env Env) (taskRow, bool) {
 }
 
 func (d *Tasks) open(env Env, r *taskRow) tea.Cmd {
+	if r.kind == TaskSetup {
+		return emitMsg(TaskOpenSetupIntent{})
+	}
 	d.detail, d.scroll = r, 0
 	if (r.kind == TaskShell || r.kind == TaskMonitor) && r.call == "" {
 		pid := r.id
