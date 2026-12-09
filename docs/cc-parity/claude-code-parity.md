@@ -73,7 +73,7 @@ sxh architecture facts that shape many rows: sessions, turns, approvals, process
 | Kill and yank (Ctrl+K/U/W/Y); kill-ring cycle (Alt+Y) | Doc(interactive-mode) | has (WP6) — 16-entry kill ring; Alt+Y right after Ctrl+Y cycles | — | P3 |
 | Bounded composer height with internal scroll | UX §11.1 | has — grows to max(3, rows/3) then scrolls | — | P0 |
 | History per workspace, Up/Down | UX §11.3 | has (WP6) — entries tagged with workspace and session; Up/Down browse this workspace and never lose the draft (property test); kept across runs when the host passes a `PromptHistoryStore` (the CLI does not yet) | CLI: a store | P0 |
-| Reverse history search (Ctrl+R) with scope cycling | T-COMPOSER-01 | has (WP6) — `search prompts (<scope>): <query>`; Ctrl+S cycles this workspace / this session / all sessions | — | P1 |
+| Reverse history search (Ctrl+R) with scope cycling | T-COMPOSER-01 | has — Claude Code 2.1.339's picker (`Search prompts · <scope>`, preview, `⌕ Filter history…`); Ctrl+S cycles session / project / everywhere (COMP-06) | — | P1 |
 | Stash and restore draft (Ctrl+S) | T-COMPOSER-01 | has (WP6) — Ctrl+S in the composer stashes (with cursor and pastes), restores on an empty composer, swaps when both exist; with neither it still opens the sessions overlay | — | P2 |
 | Recover a cleared draft | Doc(interactive-mode) | has — Ctrl+C clears and Up brings it back | — | P1 |
 | Paste collapse to a placeholder; expand | T-COMPOSER-01 | has (WP6) — Claude Code's `[Pasted text #N +L lines]` above 8 lines or 800 bytes, expanded on send, Alt+V expands in place | — | P1 |

@@ -3,6 +3,21 @@
 ## Unreleased
 
 ### Changed
+- **Ctrl+R opens Claude Code 2.1.339's prompt history picker** instead
+  of the inline `search prompts:` search: `Search prompts · everywhere`,
+  the prompts newest at the bottom with their age, a preview box (right
+  of the list from 100 columns, below it otherwise) and a `⌕ Filter
+  history…` field pre-filled with the draft. Typing filters, ↑/↓ (or
+  Ctrl+P/N, Ctrl+R, PgUp/PgDn, the wheel) move, Ctrl+S cycles
+  session → project → everywhere, Enter or Tab (or a click) puts the
+  prompt in the composer without sending it, Esc and Ctrl+C keep the
+  draft.
+- **Images in the question dialog's "Type something else" field**:
+  Ctrl+V adds `[Image #N]` chips under the field; ↓ selects them, ←/→
+  move, Backspace removes, Esc goes back to the text (Claude Code's
+  Attachments keys). The answer carries the images
+  (`interaction.answer` `images`, capability `question_images`).
+- **Alt+O shows the fast mode panel**, as Claude Code's `chat:fastMode`.
 - **`/diff` is a panel beside the conversation**, as in Claude Code
   2.1.339: a dock right of the transcript (45 % of the terminal, at most
   90 columns, hidden under 110) with the changed files, their counts and
@@ -33,8 +48,12 @@
   file's language; removed lines stay plain.
 - The status line command's JSON gains `prompt_id`,
   `cost.total_duration_ms`, `cost.total_lines_added`,
-  `cost.total_lines_removed`, `context_window.current_usage` and
-  `context_window.remaining_percentage`.
+  `cost.total_lines_removed`, `context_window.current_usage`,
+  `context_window.remaining_percentage`, `vim.mode`, `agent.name`, `pr`,
+  `worktree`, `workspace.git_worktree` and `workspace.repo`; it runs
+  again when the vim mode or the terminal size changes.
+  `statusLine.refreshInterval` under 1 is ignored, as Claude Code does,
+  and `statusLine.hideVimModeIndicator` hides the composer's vim label.
 - `/hooks` lists and details are laid out as Claude Code's; a slash
   command's dialog is topped by a `▔` rule; the background-tasks pill
   uses Claude Code's colour; the goal row has no `ctrl+o` hint; a fresh
