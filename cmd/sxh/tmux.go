@@ -27,6 +27,10 @@ import (
 // MetaTmuxSession mirrors application.MetaTmuxSession.
 const metaTmuxSession = "tmux_session"
 
+// tmuxUntrustedError is Claude Code's refusal of `-w --tmux` in a
+// workspace whose trust was not accepted (with sxh's name).
+const tmuxUntrustedError = "Workspace trust not yet accepted. Run `sxh` once in this directory and accept the trust dialog, then retry with --worktree."
+
 // tmuxMissingError is Claude Code's error when `tmux -V` fails ("" when
 // tmux runs): `Error: tmux is not installed.` and how to install it.
 func tmuxMissingError() string {

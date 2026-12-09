@@ -404,6 +404,14 @@ func launch(o *options) int {
 			return true, exitOK
 		}
 		asked = true
+		if o.tmux {
+			// Claude Code's --tmux start asks nothing: it refuses.
+			if _, need, err := app.TrustNeeded(ctx, link, caps, workspace); err == nil && need {
+				fmt.Fprintln(os.Stderr, tmuxUntrustedError)
+				return false, exitError
+			}
+			return true, exitOK
+		}
 		return workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, false, os.Stderr)
 	}
 	if !(sel.resume && sel.id != "") {
@@ -435,6 +443,11 @@ func launch(o *options) int {
 			return code
 		}
 		sid, code, err = selectSession(ctx, link, sel, os.Stdin, os.Stderr)
+	}
+	if untrusted(err) && o.tmux {
+		// Claude Code's --tmux start asks for no trust: it refuses.
+		fmt.Fprintln(os.Stderr, tmuxUntrustedError)
+		return exitError
 	}
 	if untrusted(err) {
 		if ok, code := workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, true, os.Stderr); !ok {

@@ -63,7 +63,11 @@ type Options struct {
 	Timestamps bool
 	// MaxProseWidth is maxProseWidth (0 = the full width; at least 40).
 	MaxProseWidth int
-	PlainVerbs    bool
+	// FromLabel names who sent the first prompt of the viewed agent
+	// ("main"): its view opens with `› From main` above that prompt, as
+	// Claude Code's ("" = not an agent's view).
+	FromLabel  string
+	PlainVerbs bool
 	// Auto tracks the "Allowed by auto mode" rows that show (nil: none).
 	Auto *AutoRows
 	// ShowAll (ctrl+e in transcript mode) also shows what stays summarised

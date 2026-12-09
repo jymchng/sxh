@@ -1,5 +1,75 @@
 # Changelog
 
+## Unreleased — agents and their rendering as Claude Code's (wave 2, group D)
+
+### Changed
+- **Subagent limits are Claude Code's**: three levels of nesting, 20
+  running agents per session tree (`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`,
+  `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` and their `SXH_` names), a shell
+  command backgrounded at its timeout (not `sleep`), a 5 GB output kill.
+  Subagents have no AskUserQuestion.
+- **Agent memory lives in the project**, as Claude Code's:
+  `.claude/agent-memory/<agent>/` and `.claude/agent-memory-local/<agent>/`.
+  Existing memory under `~/.sxh/projects/<slug>/agent-memory` is moved.
+- **Agent definitions read Claude Code's frontmatter keys**: `maxTurns`,
+  `autoCompactWindow`, `skills`, `mcpServers`, `hooks`, `initialPrompt`,
+  `omitClaudeMd`, `isolation`, `color`; managed agents; nested folders.
+- **Agent colours, the spawn block and the activity text are Claude
+  Code's**: per-theme colour values, `● Running N agents…` collapsing to
+  `● N background agents launched (↓ to manage)`, `Searching for 2
+  patterns, reading 3 files…`.
+- **`⎿ Loaded <path>`** shows under the tool call that loaded a nested
+  instruction file or a path-scoped rule.
+- **The `/tasks` dialog and the agent detail are Claude Code 2.1.339's**
+  (captured live). Rows read `running · <model>` or `stopped · <type> ·
+  started 3m ago`. The detail shows `type · elapsed · tokens · N tools ·
+  model`, a `Progress` list of the last five calls (`› Bash(make test)`),
+  two lines of the prompt, and Claude Code's key hints. **Enter and Space
+  now close the detail**; they no longer open the agent's view (use the
+  agent panel for that). `/tasks` opens the detail directly when one agent
+  is the only task.
+- **Commands typed in an agent's view follow Claude Code**: `/btw`,
+  `/back`, skills and custom commands act on the agent; `/model` and
+  `/fast` answer `/model changes the main conversation's model, not this
+  agent's`; `/compact`, `/clear` and `/rewind` ask first (`/compact acts
+  on the main conversation, not this agent`); **every other built-in
+  command now leaves the view and runs on the main conversation**.
+- **An agent's view opens with `› From main`** above its prompt.
+- **A waiting agent is announced to the main model**: when a background
+  agent stops while a shell of its own still runs, the parent gets `Agent
+  "<description>" is waiting on its own background work` with the interim
+  result; the transcript shows the row with the elapsed time.
+- **Fork rules are Claude Code's**: a fork cannot fork again or run
+  remotely; `CLAUDE_CODE_FORK_SUBAGENT=0` (`SXH_FORK_SUBAGENT`,
+  `agents.disable_fork`) takes `fork` out of the Agent tool and brings
+  `run_in_background` back in interactive sessions. `/subtask` is never
+  refused by the limit of running agents.
+- **`sxh -w --tmux` follows Claude Code**: the tmux session is named
+  `<repo>_<branch>` (was `sxh-<id>`), inside tmux it is a session you are
+  switched to (was a new window), a worktree name is made up when none is
+  given (`swift-fox-1a2b`), and the start fails early with Claude Code's
+  messages when tmux is missing or the folder is not trusted. The client
+  shows `tmux session: <name> · detach with C-b d`.
+- **ExitWorktree also leaves a worktree the session was started in
+  (`-w`)**, kills its tmux session on `remove` and names it on `keep`.
+  EnterWorktree and ExitWorktree refuse a subagent isolated in its own
+  worktree, with Claude Code's texts.
+- **`↓ N tokens` counts a foreground agent's output** (`-p`, or fork mode
+  off).
+
+### Added
+- The branch of an agent isolated in a worktree shows beside it (spawn
+  row, Agent row, tasks detail).
+- **Stopping an agent whose worktree holds work asks first** (`Stop this
+  agent?`, an sxh addition): the worktree is kept, and the dialog says how
+  many files and commits it holds.
+- Stale agent worktrees are swept after `cleanupPeriodDays`, never when
+  they hold work; `worktree.baseRef` applies to agent worktrees.
+- Protocol: `agent.worktree`; `subagent.started` `worktree_path` and
+  `worktree_branch`; `subagent.progress` `tool_use` and `output_tokens`;
+  `session.update` `merge_metadata`. Features `agent_worktree`,
+  `subagent_tool_use`, `session_merge_metadata`.
+
 ## v0.1.51 — 2026-12-09 — slash commands as Claude Code's
 
 ### Changed

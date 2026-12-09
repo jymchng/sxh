@@ -1320,6 +1320,7 @@ Statuses describe main at cf0bba63, refreshed for v0.1.49 (parity2 merged) on 20
 - Owner decision: none
 
 ##### /subtask (forked background subagent from the prompt)
+- Status (2026-12-09, branch worktree-agent-agents2): done. A /subtask fork is started by the user and skips the concurrency check (TestSubtaskIsNeverRefusedByTheLimit); fork rules and the fork gate added (TestForkRules).
 - IDs: CMD-25 (also AGENT-01 fork); knowledge: 06-agents-and-background.md: "Forks inherit the whole conversation, …"
 - Claude Code: `/subtask <task>`: "Send a subagent off with your full context; its result comes back here". Replies (system lines): `Usage: /subtask <task>`; `Can't start a subtask yet. Send a message first.`; coordinator: `Subtasks are not available in coordinator sessions. Use /branch instead.`; started `⑂ forked <name> (<last 4 chars of agentId>)`; result returns as a task notification. A /subtask fork always takes a concurrency slot and is never refused (docs A34). (source: commands-audit.md §/subtask on worktree-agent-commands)
 - sxh now: main has the Agent tool's `subagent_type: "fork"` (TOOL-90, internal/agents/fork_l3_test.go TestForkInheritsTheConversation) and the feature name `agent_fork` registered (internal/server/routes_core.go:35), but /subtask is a dimmed stub (internal/tui/app/cmd_agents.go:58 `Planned: true`, "needs an sxh-daemon method to start subagents"); CMD-25's traceability row is stale. In flight: worktree-agent-commands (commit 8d792d32, from cmd-e) adds daemon `agent.fork {session_id, task}` and internal/tui/app/cmd_subtask.go with Claude Code's replies.
@@ -1378,6 +1379,7 @@ Statuses describe main at cf0bba63, refreshed for v0.1.49 (parity2 merged) on 20
 - Owner decision: keep jobs as sessions (current, decided 2026-12-07) — no new question unless the owner wants the session-less model.
 
 ##### tmux mode
+- Status (2026-12-09, branch worktree-agent-agents2): done. (a) done: session name, errors, made-up name, detached + switch-client, ExitWorktree kill/keep, the start notice (research/agents-panel-live.md §8.6). (b) TERM-24 stays with decision D18.
 - IDs: TERM-24
 - Claude Code: no managed `/tmux` mode. What exists: `claude -w [name] --tmux` ("Create a tmux session for the worktree (requires --worktree). Uses iTerm2 native panes when available; use --tmux=classic for traditional tmux."): checks `tmux -V` (error `Error: tmux is not installed. Install tmux with: sudo apt install tmux`), needs accepted workspace trust (`Workspace trust not yet accepted. Run \`claude\` once in this directory and accept the trust dialog, then retry with --worktree.`), a random name `<swift|bright|calm|keen|bold>-<fox|owl|elm|oak|ray>-<4 base36>` when none is given, tmux session name `<repo>_<worktree>` with `/ . #` replaced by `_` (bundle `XWr`), `tmux new-session -d -s <name>`; ExitWorktree `remove` kills the attached tmux session (`tmux kill-session -t <name>`) and `keep` leaves it running and returns its name; `teammateMode` (auto, tmux, iterm2, in-process) for agent teams.
 - sxh now: `sxh -w [name] --tmux` exists (cmd/sxh/tmux.go tmuxLaunch: `new-session -A -s sxh-<short id>` or `new-window` inside tmux, running `sxh --resume <id>`); TERM-24's managed mode is not built and has no Claude Code counterpart (requirements: decision D18 open). Differences in --tmux: session name `sxh-<short id>` vs `<repo>_<worktree>`; no random adjective-noun name; no ExitWorktree kill/keep of the tmux session (internal/tools/builtin/worktree_session.go:86 says sxh has no tmux); no iTerm2 native panes (macOS only).
@@ -1435,6 +1437,7 @@ Statuses describe main at cf0bba63, refreshed for v0.1.49 (parity2 merged) on 20
   - Owner decision: none
 
 ##### Agent worktree isolation leftovers
+- Status (2026-12-09, branch worktree-agent-agents2): done. Sweep, baseRef, branch in the spawn row, Agent row and tasks detail, `Stop this agent?` before stopping an agent with a dirty worktree (agent.worktree).
 - IDs: AGENT-15, AGENT-07
 - Claude Code: worktree branches from the repo default branch unless `worktree.baseRef:"head"`; a sweep removes Claude-created worktrees older than cleanupPeriodDays; dirty worktrees are never removed by force (`removeAgentWorktree: refused forced removal …`).
 - sxh now: TOOL-53 done (create, keep dirty, remove clean, recreate); no sweep; branch from HEAD; the TUI never shows `worktree_branch` from subagent.started; `x` on a child with a dirty worktree does not confirm.
@@ -1454,6 +1457,7 @@ Statuses describe main at cf0bba63, refreshed for v0.1.49 (parity2 merged) on 20
   - Owner decision: none
 
 ##### Child view: confirmations and /btw test
+- Status (2026-12-09, branch worktree-agent-agents2): done. Captured live on 2.1.339 (research/agents-panel-live.md §8.3) and implemented (internal/tui/app/childview_commands.go).
 - IDs: AGENT-08
 - Claude Code: in an agent's view `/compact`, `/clear` and `/rewind` ask for confirmation (requirements source: agent-view docs; the wording was not found in the 2.1.337 bundle, so it must be captured live before implementing).
 - sxh now: /btw already targets the viewed child (child view switches m.s; cmd_btw.go uses m.sid()), untested; no confirmation for /compact, /clear, /rewind in a child view.
@@ -1876,6 +1880,7 @@ Statuses describe main (cf0bba63). Entries that several reviewers found are merg
   - Owner decision: none
 
 ##### Foreground child output in the spinner token count
+- Status (2026-12-09, branch worktree-agent-agents2): done. subagent.progress output_tokens; the spinner adds foreground children (TestSpinnerCountsForegroundChildOutput).
 - IDs: REND-14
 - Claude Code: `↓ N tokens` covers the turn's streamed output
 - sxh now: the daemon's usage.estimated covers the session's own calls only; foreground child sessions are not counted. Since v0.1.49 subagents run in the background in interactive sessions (AGENT-35); `-p` still has foreground children.
@@ -2014,6 +2019,7 @@ Statuses describe main (cf0bba63). Entries that several reviewers found are merg
 - Owner decision: none
 
 ##### Subagent activity short form
+- Status (2026-12-09, branch worktree-agent-agents2): done. subagent.progress last_tool_info (TestLastToolInfoAsClaudeCode).
 - IDs: AGENT-06; knowledge: 14-tui.md: "Subagent activity short form"
 - Claude Code: `Searching for 2 patterns, reading 3 files…` for a running child (bundle `n2s`, `TBr`; research/tool-groups.md §8)
 - sxh now: `running <tool>` / `thinking` / `responding` (internal/application/agents.go recordActivity)
@@ -2124,6 +2130,7 @@ Statuses describe main (cf0bba63). Entries that several reviewers found are merg
 - Owner decision: keep sxh's text (sxh assumes no window and has provider model lists) and record it in differences-from-cc.md, or use CC's text with sxh's assumed window?
 
 ##### Agent spawn block, waiting notice, tasks rows and agent detail
+- Status (2026-12-09, branch worktree-agent-agents2): done. Spawn block (hub/spawn.go), waiting notice to the parent model at each stop with its own shells running (Claude Code notifies at the stop; there is no timer), tasks rows and detail from a live capture (research/agents-panel-live.md §8).
 - IDs: AGENT-04, AGENT-06, AGENT-09, AGENT-11, BG-03; knowledge: 14-tui.md: "Spawn block while launching", "Notices: `● Agent", "Tasks dialog (from the pill", "Agent detail view stats line"
 - Claude Code: `● Running N agents… (ctrl+o to expand)` tree with `⎿  Initializing…`, collapsing to `● N background agents launched (↓ to manage)`; `● Agent "<d>" is waiting on its own background work · <elapsed>` repeated every 2–8 min and answered by the main model; task rows `running · <model>`; detail footer `← to go back · x to stop · f to foreground · Enter/Space to close · ctrl+x ctrl+k to stop all agents · Esc to close`, Progress last 5 with `›`, Prompt 2 lines (research/agents-panel-live.md §1, §6; claude-code-subagents.md)
 - sxh now: one row per Agent call (internal/tui/hub/rows.go); subagent.waiting once, shown only on the panel (internal/application/agents_waiting.go); internal/tui/dialogs/tasks.go agentStatus and detailView differ
@@ -2341,6 +2348,7 @@ Statuses describe main (cf0bba63). Entries that several reviewers found are merg
 - Owner decision: none
 
 ##### Child view opens with `› From main`
+- Status (2026-12-09, branch worktree-agent-agents2): done. Confirmed live on 2.1.339 (subtle `› From main` right above the prompt) and implemented (transcript.Options.FromLabel).
 - IDs: none found; knowledge: 14-tui.md: "Subagents: `● Explore(<desc>)` + `Backgrounded agent…`" (line 308)
 - Claude Code: entering a subagent's view shows the parent's message as a `› From main` row (source: docs/cc-parity study cited on that line)
 - sxh now: the child view shows the child's prompt as a normal `❯` row (app/cmd_agents.go; tui5_child-view goldens); v0.1.49 (background subagents) does not add the row
@@ -2351,6 +2359,7 @@ Statuses describe main (cf0bba63). Entries that several reviewers found are merg
 - Owner decision: none
 
 ##### Path-scoped rule loaded row
+- Status (2026-12-09, branch worktree-agent-agents2): done. Same row as MEM-04 (TestLoadedInstructionRows).
 - IDs: none found; knowledge: 14-tui.md: "MCP: `● Calling <server>… (ctrl+o to expand)`" (line 310)
 - Claude Code: when a `.claude/rules/*.md` rule with `paths:` gets loaded by a file access, the transcript shows `⎿ Loaded .claude/rules/python.md`
 - sxh now: rules load on demand (memory dialog shows `not loaded: on demand for …`) but no transcript row
@@ -2528,6 +2537,7 @@ Statuses describe origin/main cf0bba63. "In flight" names a branch not yet merge
 - Owner decision: none
 
 ##### `⎿ Loaded <path>` for on-demand instructions; InstructionsLoaded "include"
+- Status (2026-12-09, branch worktree-agent-agents2): done. TUI row and the include reason (TestLoadedInstructionRows, TestInstructionsLoadedInclude).
 - IDs: MEM-04; knowledge: 02: "On-demand load when a tool touches a file", "InstructionsLoaded hook reasons"
 - Claude Code: the transcript shows `⎿ Loaded .claude/rules/python.md` (nested_memory attachment). The InstructionsLoaded reasons are session_start, nested_traversal, path_glob_match, include and compact.
 - sxh now: the daemon emits `instructions.loaded {trigger: "path", touched, files}` (internal/application/workspace.go). The TUI renders nothing. Imported files fire session_start, never include (internal/extensions/module/hooks.go).
@@ -2888,6 +2898,7 @@ Statuses describe origin/main cf0bba63. "In flight" names a branch not yet merge
 - Owner decision: none
 
 ##### Worktree tools: other sessions and pinned subagents
+- Status (2026-12-09, branch worktree-agent-agents2): partly done. The tmux kill and the rules for a subagent in its own worktree are in (TestExitWorktreeAndTmuxSession, TestTaskIsolationWorktree); the check for another session working in the worktree is open.
 - IDs: TOOL-52 (notes); knowledge: 03-tools.md: "ExitWorktree refuses `remove` while a task runs", "In a subagent with a pinned cwd"
 - Claude Code: ExitWorktree remove also refuses while another session may work there and kills an attached tmux session; in a subagent with a pinned cwd EnterWorktree needs `path` and ExitWorktree is refused
 - sxh now: only running tasks of the session are checked (internal/application/worktree_session.go runningTaskIn); no pinned-cwd rule although the tool description states it
@@ -2928,6 +2939,7 @@ Statuses describe origin/main cf0bba63. "In flight" names a branch not yet merge
 - Owner decision: none
 
 ##### worktree.baseRef for subagent isolation
+- Status (2026-12-09, branch worktree-agent-agents2): done. ResolveBaseRef in agents_isolation.go.
 - IDs: TOOL-73 (notes); knowledge: 03-tools.md: "`worktree.baseRef`"
 - Claude Code: baseRef applies to every worktree it creates
 - sxh now: EnterWorktree follows it; subagent isolation starts from HEAD

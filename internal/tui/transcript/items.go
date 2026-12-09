@@ -118,7 +118,29 @@ func renderUser(it *state.Item, c RenderCtx) []string {
 	if g, ok := retryOfUser(it); ok {
 		return RetryNotice(g, c)
 	}
-	return UserPrompt(it.Text(), c.W, c.O, UserPromptStyle{Glyph: true})
+	rows := UserPrompt(it.Text(), c.W, c.O, UserPromptStyle{Glyph: true})
+	if c.O.FromLabel != "" && firstUserItem(c.S) == it {
+		// An agent's view opens with who sent its prompt (Claude Code
+		// 2.1.339, live: `› From main`, subtle, right above the prompt).
+		o := c.O.withDefaults()
+		head := sline{tokSpan(o.Theme, theme.Subtle, o.Glyphs.Message+" From "+term.Sanitize(c.O.FromLabel, term.Inline))}
+		rows = append(fitLines([]sline{head}, c.W), rows...)
+	}
+	return rows
+}
+
+// firstUserItem is the first user message of the session (an agent's
+// prompt in its own session).
+func firstUserItem(s *state.Session) *state.Item {
+	if s == nil {
+		return nil
+	}
+	for _, it := range s.Items() {
+		if it.Type == state.ItemUser {
+			return it
+		}
+	}
+	return nil
 }
 
 // UserPromptStyle varies a user prompt drawn outside the transcript.
