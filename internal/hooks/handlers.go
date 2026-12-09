@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"slices"
@@ -15,26 +18,146 @@ import (
 	"github.com/sxh-io/sxh/internal/config"
 )
 
-// HTTPClient sends the requests of http hooks.
-var HTTPClient = &http.Client{}
+// HTTPClient sends the requests of http hooks: no redirects, and a
+// dialer that refuses private and link-local addresses (loopback is
+// allowed for local development).
+var HTTPClient = &http.Client{
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	Transport:     &http.Transport{Proxy: http.ProxyFromEnvironment, DialContext: guardedDial},
+}
+
+// guardedDial resolves the host and refuses an address an http hook may
+// not reach (Claude Code's ERR_HTTP_HOOK_BLOCKED_ADDRESS).
+func guardedDial(ctx context.Context, network, addr string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	for _, ip := range ips {
+		if blockedAddress(ip.IP) {
+			return nil, fmt.Errorf("HTTP hook blocked: %s resolves to %s (private/link-local address). Loopback (127.0.0.1, ::1) is allowed for local dev.", host, ip.IP)
+		}
+	}
+	var d net.Dialer
+	return d.DialContext(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
+}
+
+// blockedAddress reports a private, link-local, metadata or reserved
+// address (loopback passes).
+func blockedAddress(ip net.IP) bool {
+	if ip.IsLoopback() {
+		return false
+	}
+	return ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() ||
+		ip.IsMulticast() || ip.IsInterfaceLocalMulticast() || cgnat.Contains(ip)
+}
+
+var cgnat = func() *net.IPNet { _, n, _ := net.ParseCIDR("100.64.0.0/10"); return n }()
 
 // headerVar is a $VAR or ${VAR} reference in a header value.
-var headerVar = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)`)
+var headerVar = regexp.MustCompile(`\$\{([A-Z_][A-Z0-9_]*)\}|\$([A-Z_][A-Z0-9_]*)`)
+
+// credentialVars are never put into an http hook's headers.
+var credentialVars = map[string]bool{
+	"ANTHROPIC_API_KEY": true, "ANTHROPIC_AUTH_TOKEN": true,
+	"SXH_ANTHROPIC_API_KEY": true, "SXH_ANTHROPIC_AUTH_TOKEN": true,
+	"AWS_SECRET_ACCESS_KEY": true, "AWS_SESSION_TOKEN": true,
+}
 
 // expandHeader replaces the variables of a header value: the names in
-// allowed take their value from the environment, any other is empty.
+// allowed take their value from the environment, any other is empty;
+// CR, LF and NUL are removed.
 func expandHeader(v string, allowed []string) string {
-	return headerVar.ReplaceAllStringFunc(v, func(m string) string {
+	out := headerVar.ReplaceAllStringFunc(v, func(m string) string {
 		name := strings.Trim(m, "${}")
-		if !slices.Contains(allowed, name) {
+		if !slices.Contains(allowed, name) || credentialVars[name] {
 			return ""
 		}
 		return os.Getenv(name)
 	})
+	return strings.NewReplacer("\r", "", "\n", "", "\x00", "").Replace(out)
+}
+
+// MatchHookURL reports whether an allowedHttpHookUrls pattern admits a
+// URL: "*" admits all; otherwise * is a wildcard, the scheme and port
+// must match, the host is compared case-insensitively, and a pattern
+// without a path admits any path.
+func MatchHookURL(pattern, raw string) bool {
+	if pattern == "*" {
+		return true
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	pscheme, rest, ok := strings.Cut(pattern, "://")
+	if !ok {
+		return false
+	}
+	if pscheme != "*" && !strings.EqualFold(pscheme, u.Scheme) {
+		return false
+	}
+	hostport, path := rest, ""
+	if i := strings.IndexAny(rest, "/?"); i >= 0 {
+		hostport, path = rest[:i], rest[i:]
+	}
+	phost, pport := hostport, ""
+	if i := strings.LastIndex(hostport, ":"); i >= 0 && !strings.Contains(hostport[i:], "]") {
+		phost, pport = hostport[:i], hostport[i+1:]
+	}
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	}
+	if pport == "" {
+		pport = map[string]string{"http": "80", "https": "443"}[strings.ToLower(pscheme)]
+	}
+	if pport != "*" && pport != "" && pport != port {
+		return false
+	}
+	if !globMatch(strings.ToLower(strings.TrimSuffix(phost, ".")), strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))) {
+		return false
+	}
+	if path == "" {
+		return true
+	}
+	target := u.EscapedPath()
+	if u.RawQuery != "" {
+		target += "?" + u.RawQuery
+	}
+	return globMatch(path, target)
+}
+
+// globMatch matches s against a pattern whose only wildcard is *.
+func globMatch(pattern, s string) bool {
+	parts := strings.Split(pattern, "*")
+	if len(parts) == 1 {
+		return pattern == s
+	}
+	if !strings.HasPrefix(s, parts[0]) {
+		return false
+	}
+	s = s[len(parts[0]):]
+	for i, p := range parts[1:] {
+		if i == len(parts)-2 {
+			return strings.HasSuffix(s, p)
+		}
+		j := strings.Index(s, p)
+		if j < 0 {
+			return false
+		}
+		s = s[j+len(p):]
+	}
+	return true
 }
 
 // runHTTP POSTs the hook input as JSON; the response body is read like a
-// command's stdout. A status other than 2xx is a non-blocking error.
+// command's JSON stdout. A status other than 2xx, or a body that is not
+// JSON, is a non-blocking error.
 func (r *Runner) runHTTP(ctx context.Context, h Hook, p Payload, input []byte) raw {
 	allowed := h.AllowedEnvVars
 	if r != nil && r.HTTPAllowed != nil {
@@ -54,7 +177,7 @@ func (r *Runner) runHTTP(ctx context.Context, h Hook, p Payload, input []byte) r
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, h.URL, bytes.NewReader(input))
 	if err != nil {
-		return raw{exitCode: -1, failure: "HTTP hook: " + err.Error()}
+		return raw{exitCode: 1, stderr: "HTTP hook error: " + err.Error()}
 	}
 	req.Header.Set("Content-Type", "application/json")
 	for k, v := range h.Headers {
@@ -69,43 +192,82 @@ func (r *Runner) runHTTP(ctx context.Context, h Hook, p Payload, input []byte) r
 		if ctx.Err() != nil {
 			return raw{exitCode: -1}
 		}
-		return raw{exitCode: -1, failure: "HTTP hook request failed: " + err.Error()}
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return raw{exitCode: 1, stderr: err.Error()}
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxOutput))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return raw{exitCode: 1, stderr: fmt.Sprintf("HTTP %d from %s", resp.StatusCode, h.URL)}
 	}
-	return raw{exitCode: 0, stdout: string(body)}
+	text := strings.TrimSpace(string(body))
+	switch {
+	case text == "":
+		text = "{}"
+	case !strings.HasPrefix(text, "{"):
+		preview := []rune(text)
+		more := ""
+		if len(preview) > 200 {
+			preview, more = preview[:200], "…"
+		}
+		return raw{exitCode: 1, stderr: "HTTP hook must return JSON, but got non-JSON response body: " + string(preview) + more}
+	default:
+		var probe map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(text), &probe); err != nil {
+			return raw{exitCode: 1, stderr: "HTTP hook must return valid JSON, but parsing failed: " + err.Error()}
+		}
+	}
+	return raw{exitCode: 0, stdout: text}
 }
 
 // ArgumentsPlaceholder is replaced by the hook input JSON in the prompt
 // of prompt and agent hooks (appended when absent).
 const ArgumentsPlaceholder = "$ARGUMENTS"
 
-// PromptWithArguments puts the input JSON in a hook prompt.
+// PromptWithArguments puts the input JSON in a hook prompt: $ARGUMENTS
+// is replaced, else "ARGUMENTS: <json>" is appended (Claude Code's vQe).
 func PromptWithArguments(prompt string, input []byte) string {
 	if strings.Contains(prompt, ArgumentsPlaceholder) {
 		return strings.ReplaceAll(prompt, ArgumentsPlaceholder, string(input))
 	}
-	return prompt + "\n\n" + string(input)
+	return prompt + "\n\nARGUMENTS: " + string(input)
 }
 
-// runModel runs a prompt or agent hook: the model answers {ok, reason};
-// ok false is a block (with continueOnBlock, a block that lets the turn
-// go on where the event allows it).
+// Verdict is a prompt or agent hook's answer ({"ok", "reason",
+// "impossible"}).
+type Verdict struct {
+	OK         bool   `json:"ok"`
+	Reason     string `json:"reason"`
+	Impossible bool   `json:"impossible"`
+}
+
+// AgentPermissionRequestRefusal is Claude Code's refusal of an agent hook
+// on PermissionRequest.
+const AgentPermissionRequestRefusal = "agent-type hooks are not supported for PermissionRequest events (an agent hook answers ok or not ok, and cannot return the allow / deny decision a permission request needs). Use a command- or http-type hook instead."
+
+// runModel runs a prompt or agent hook as Claude Code 2.1.337 does: ok
+// lets the action go ahead; ok false is a blocking error
+// "[<prompt>]: <reason>" (agent: "Agent hook condition was not met:
+// <reason>") that also ends the turn, except on Stop and SubagentStop
+// and with continueOnBlock; "impossible" on a stop condition passes.
 func (r *Runner) runModel(ctx context.Context, h Hook, p Payload, input []byte, dir string) raw {
+	agent := h.TypeOf() == config.HookAgent
+	if agent && h.Event == PermissionRequest {
+		return raw{exitCode: 1, stderr: AgentPermissionRequestRefusal}
+	}
 	prompt := PromptWithArguments(h.Prompt, input)
 	var (
-		ok     bool
-		reason string
-		err    error
+		v   Verdict
+		err error
 	)
 	switch {
-	case h.TypeOf() == config.HookPrompt && r != nil && r.Prompt != nil:
-		ok, reason, err = r.Prompt(ctx, h, p, prompt)
-	case h.TypeOf() == config.HookAgent && r != nil && r.Agent != nil:
-		ok, reason, err = r.Agent(ctx, h, p, prompt, dir)
+	case !agent && r != nil && r.Prompt != nil:
+		v, err = r.Prompt(ctx, h, p, prompt)
+	case agent && r != nil && r.Agent != nil:
+		v, err = r.Agent(ctx, h, p, prompt, dir)
 	default:
 		return raw{exitCode: -1, failure: h.TypeOf() + " hooks are not available"}
 	}
@@ -113,24 +275,23 @@ func (r *Runner) runModel(ctx context.Context, h Hook, p Payload, input []byte, 
 		if ctx.Err() != nil {
 			return raw{exitCode: -1}
 		}
-		label := "Prompt"
-		if h.TypeOf() == config.HookAgent {
-			label = "Agent"
+		if agent {
+			return raw{exitCode: 1, stderr: "Error executing agent hook: " + err.Error()}
 		}
-		return raw{exitCode: 1, stderr: label + " hook error: " + err.Error()}
+		return raw{exitCode: 1, stderr: "Error executing prompt hook: " + err.Error()}
 	}
-	if ok {
+	stop := h.Event == Stop || h.Event == SubagentStop
+	if v.OK || v.Impossible && stop {
 		return raw{exitCode: 0, stdout: "{}", plainIsJSON: true}
 	}
-	doc := map[string]any{"decision": "block", "reason": reason}
-	if !h.ContinueOnBlock {
-		doc["continue"] = false
-		doc["stopReason"] = reason
+	msg := "[" + h.Prompt + "]: " + v.Reason
+	if agent {
+		msg = "Agent hook condition was not met: " + v.Reason
 	}
-	if h.Event == PreToolUse {
-		doc = map[string]any{"hookSpecificOutput": map[string]any{
-			"hookEventName": PreToolUse, "permissionDecision": "deny", "permissionDecisionReason": reason,
-		}}
+	doc := map[string]any{"decision": "block", "reason": msg}
+	if !agent && !stop && !h.ContinueOnBlock {
+		doc["continue"] = false
+		doc["stopReason"] = v.Reason
 	}
 	b, _ := json.Marshal(doc)
 	return raw{exitCode: 0, stdout: string(b), plainIsJSON: true}

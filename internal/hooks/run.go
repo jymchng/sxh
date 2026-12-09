@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -40,8 +39,10 @@ type Outcome struct {
 	PlainOutput bool
 	Stdout      string
 	Stderr      string
-	// JSON: stdout was a hook JSON document.
-	JSON bool
+	// JSON: stdout was a hook JSON document; Invalid: it looked like one
+	// and was not (a non-blocking error, Message says why).
+	JSON    bool
+	Invalid bool
 
 	// Stopped: the hook answered continue: false (StopReason its
 	// stopReason); SystemMessage is its systemMessage.
@@ -87,7 +88,7 @@ type Outcome struct {
 // code other than 0 and 2, or a failure (Claude Code's "<hook> hook
 // error" row with "Failed with non-blocking status code: …").
 func (o Outcome) NonBlockingError() bool {
-	return !o.Blocked && !o.Async && (o.ExitCode > 0 && o.ExitCode != 2 || o.Failed && !o.cancelled())
+	return !o.Blocked && !o.Async && (o.ExitCode > 0 && o.ExitCode != 2 || o.Invalid || o.Failed && !o.cancelled())
 }
 
 func (o Outcome) cancelled() bool { return o.Message == "hook cancelled" }
@@ -171,14 +172,15 @@ type Runner struct {
 	// If reports whether a hook's "if" rule matches the tool call of a
 	// payload (nil: every rule matches).
 	If func(rule string, p Payload) bool
-	// Overflow stores a hook text over the 10,000-character cap and
-	// returns the file it went to ("" when it could not be stored).
-	Overflow func(sessionID, text string) string
+	// Overflow stores a hook text over the 10,000-character cap (field:
+	// additionalContext, systemMessage, initialUserMessage or stdout) and
+	// returns the file it went to.
+	Overflow func(sessionID, hookID, field, text string) (string, error)
 	// Handlers of the types the daemon provides: prompt and agent hooks
 	// ask a model, mcp_tool hooks call an MCP server, http hooks may be
 	// refused by policy. A nil handler makes the hook fail.
-	Prompt  func(ctx context.Context, h Hook, p Payload, prompt string) (ok bool, reason string, err error)
-	Agent   func(ctx context.Context, h Hook, p Payload, prompt, dir string) (ok bool, reason string, err error)
+	Prompt  func(ctx context.Context, h Hook, p Payload, prompt string) (Verdict, error)
+	Agent   func(ctx context.Context, h Hook, p Payload, prompt, dir string) (Verdict, error)
 	MCPTool func(ctx context.Context, h Hook, p Payload, args json.RawMessage) (text string, isError bool, err error)
 	// HTTPAllowed checks an http hook against the managed allow-lists:
 	// it returns "" when the URL may be called, else the refusal, and the
@@ -298,7 +300,7 @@ func (r *Runner) execute(ctx context.Context, h Hook, dir string, payload Payloa
 
 // failureIgnored lists the events where onFailure "block" does nothing
 // (Claude Code: Stop, SubagentStop, TaskCompleted, TeammateIdle; for
-// mcp_tool also Setup and SessionStart).
+// mcp_tool also Setup and SessionStart; async hooks).
 func failureIgnored(h Hook) bool {
 	switch h.Event {
 	case Stop, SubagentStop, TaskCompleted, TeammateIdle:
@@ -306,23 +308,36 @@ func failureIgnored(h Hook) bool {
 	case Setup, SessionStart:
 		return h.TypeOf() == config.HookMCPTool
 	}
-	return h.Async
+	return h.Async || h.AsyncRewake
 }
 
 // failBlocks reports whether a failure of h blocks: onFailure "block"
-// (for mcp_tool any value but "continue"), and PreModelSwitch, whose
-// failure always blocks the switch.
+// on a command (not async), http or mcp_tool hook (prompt and agent
+// hooks have no onFailure).
 func failBlocks(h Hook) bool {
-	if failureIgnored(h) {
+	if failureIgnored(h) || h.OnFailure != "block" {
 		return false
 	}
-	if h.Event == PreModelSwitch {
+	switch h.TypeOf() {
+	case config.HookCommand, config.HookHTTP, config.HookMCPTool:
 		return true
 	}
-	if h.TypeOf() == config.HookMCPTool {
-		return h.OnFailure != "" && h.OnFailure != "continue"
+	return false
+}
+
+// failureBlockText is Claude Code's message of a failure that blocks
+// because of onFailure: "[<hook>]: failed|timed out; blocking because
+// onFailure is \"block\"", then the stderr.
+func failureBlockText(h Hook, timedOut bool, detail string) string {
+	what := "failed"
+	if timedOut {
+		what = "timed out"
 	}
-	return h.OnFailure == "block"
+	msg := "[" + h.Label() + "]: " + what + "; blocking because onFailure is \"block\""
+	if d := strings.TrimSpace(detail); d != "" {
+		msg += "\n" + d
+	}
+	return msg
 }
 
 // outcome reads what a handler produced.
@@ -334,29 +349,53 @@ func (r *Runner) outcome(h Hook, p Payload, rw raw) Outcome {
 		out.Message = rw.failure
 		if !rw.cancelled && failBlocks(h) {
 			out.Blocked = true
+			out.Message = failureBlockText(h, rw.timedOut, rw.stderr+"\n"+rw.failure)
 		}
 		return out
 	}
 	switch out.ExitCode {
 	case 0:
 		trimmed := strings.TrimSpace(out.Stdout)
-		var doc stdoutDoc
-		if strings.HasPrefix(trimmed, "{") && json.Unmarshal([]byte(trimmed), &doc) == nil {
-			out.JSON = true
-			r.readJSON(&out, h, p, doc)
+		if h.Event == PreCompact {
+			// PreCompact's stdout is compaction instructions as it is; only
+			// a "block" decision is read from JSON.
+			var doc stdoutDoc
+			if strings.HasPrefix(trimmed, "{") && json.Unmarshal([]byte(trimmed), &doc) == nil && strings.EqualFold(doc.Decision, "block") {
+				out.JSON, out.Blocked, out.Decision = true, true, "block"
+				out.Message = nonEmpty(clip(doc.Reason), "Blocked by hook")
+				return out
+			}
+			out.AdditionalContext = PreCompactText(h, trimmed)
+			out.PlainOutput = out.AdditionalContext != ""
 			return out
 		}
-		if strings.HasPrefix(trimmed, "{") && failBlocks(h) {
-			// Invalid JSON counts as a failure of an onFailure "block" hook.
-			out.Blocked, out.Failed = true, true
-			out.Message = "hook output is not valid JSON"
+		if strings.HasPrefix(trimmed, "{") && strings.HasSuffix(trimmed, "}") {
+			var doc stdoutDoc
+			dec := json.NewDecoder(strings.NewReader(trimmed))
+			err := dec.Decode(&doc)
+			if err == nil && dec.More() {
+				break // several JSON documents: plain text
+			}
+			if err == nil {
+				out.JSON = true
+				r.readJSON(&out, h, p, doc)
+				return out
+			}
+			// Claude Code's message for a broken JSON answer (non-blocking;
+			// a failure of an onFailure "block" hook).
+			out.Message = "Hook output looks like a JSON object but is not valid JSON — " + err.Error() +
+				". Emit the payload with a JSON encoder (jq, ConvertTo-Json, json.dumps) rather than string concatenation so backslashes and quotes inside strings are escaped."
+			out.Invalid = true
+			if failBlocks(h) {
+				out.Blocked, out.Failed = true, true
+				out.Message = failureBlockText(h, false, out.Message)
+			}
 			return out
 		}
 		switch h.Event {
-		case UserPromptSubmit, SessionStart, SubagentStart, UserPromptExpansion, PostModelSwitch, PreCompact, Setup:
-			// Plain stdout of these events is context for the model
-			// (PreCompact's: compaction instructions).
-			out.AdditionalContext = r.capText(p.SessionID, trimmed)
+		case UserPromptSubmit, SessionStart, SubagentStart, UserPromptExpansion, PostModelSwitch, Setup:
+			// Plain stdout of these events is context for the model.
+			out.AdditionalContext = r.capText(p, "stdout", trimmed)
 			out.PlainOutput = out.AdditionalContext != ""
 		}
 	case 2:
@@ -371,7 +410,8 @@ func (r *Runner) outcome(h Hook, p Payload, rw raw) Outcome {
 			out.Message = "No stderr output"
 		}
 		if failBlocks(h) {
-			out.Blocked = true
+			out.Blocked, out.Failed = true, true
+			out.Message = failureBlockText(h, false, out.Stderr)
 		}
 	}
 	return out
@@ -417,10 +457,10 @@ func (r *Runner) readJSON(out *Outcome, h Hook, p Payload, doc stdoutDoc) {
 	}
 	if h.Event == SessionStart {
 		out.ReloadSkills = sp.ReloadSkills
-		out.InitialUserMessage = r.capText(p.SessionID, sp.InitialUserMessage)
+		out.InitialUserMessage = r.capText(p, "initialUserMessage", sp.InitialUserMessage)
 	}
 	out.TerminalSequence = TerminalSequence(doc.TerminalSequence)
-	out.SystemMessage = r.capText(p.SessionID, doc.SystemMessage)
+	out.SystemMessage = r.capText(p, "systemMessage", doc.SystemMessage)
 	if doc.Continue != nil && !*doc.Continue {
 		out.Stopped, out.StopReason = true, clip(doc.StopReason)
 		out.Decision = "block"
@@ -428,9 +468,9 @@ func (r *Runner) readJSON(out *Outcome, h Hook, p Payload, doc stdoutDoc) {
 			reason = doc.StopReason
 		}
 	}
-	out.AdditionalContext = r.capText(p.SessionID, doc.AdditionalContext)
+	out.AdditionalContext = r.capText(p, "additionalContext", doc.AdditionalContext)
 	if out.AdditionalContext == "" {
-		out.AdditionalContext = r.capText(p.SessionID, sp.AdditionalContext)
+		out.AdditionalContext = r.capText(p, "additionalContext", sp.AdditionalContext)
 	}
 	switch out.Decision {
 	case "block", "deny":
@@ -481,21 +521,68 @@ func (r *Runner) Dispatch(ctx context.Context, list []Hook, event, subject, dir 
 	return r.DispatchObserved(ctx, list, event, subject, dir, payload, Observer{Done: observe})
 }
 
-// BlockReason words a blocking hook the way Claude Code shows it:
-// "<Event>:<subject> hook error: [<command>]: <message>".
-func BlockReason(event, subject string, o Outcome) string {
-	label := event
+// HookName is Claude Code's name of an event's hooks in messages:
+// "<Event>:<subject>", or the event alone.
+func HookName(event, subject string) string {
 	if subject != "" {
-		label += ":" + subject
+		return event + ":" + subject
 	}
-	return fmt.Sprintf("%s hook error: [%s]: %s", label, o.Hook.Label(), o.Message)
+	return event
 }
 
-// dedupKey identifies identical handlers: the same handler declared in
-// several files runs once (Claude Code dedupes by the handler's content).
+// BlockingError is a blocking hook's error as Claude Code words it: for
+// exit code 2 "[<command>]: <stderr>" (with "This hook comes from the
+// <plugin> plugin." for a plugin's hook), for a JSON decision its reason.
+func BlockingError(o Outcome) string {
+	if o.JSON || o.Failed {
+		return o.Message
+	}
+	msg := "[" + o.Hook.Label() + "]: " + o.Message
+	if o.Hook.Plugin != "" {
+		msg += "\nThis hook comes from the " + o.Hook.Plugin + " plugin."
+	}
+	return msg
+}
+
+// BlockReason words a blocking hook the way Claude Code shows it to the
+// model: "<Event>:<subject> hook error: <blocking error>".
+func BlockReason(event, subject string, o Outcome) string {
+	return HookName(event, subject) + " hook error: " + BlockingError(o)
+}
+
+func nonEmpty(s, fallback string) string {
+	if s == "" {
+		return fallback
+	}
+	return s
+}
+
+// dedupKey identifies identical handlers (Claude Code 2.1.337's rB/wM):
+// the same handler from several settings files runs once; a plugin's or
+// a skill's hooks dedupe only within their own root. Headers are not
+// part of an http hook's key.
 func dedupKey(h Hook) string {
-	b, _ := json.Marshal([]any{h.TypeOf(), h.Command, h.Args, h.Shell, h.If, h.URL, h.Headers, h.Prompt, h.Model, h.Server, h.Tool, string(h.Input), h.PluginRoot})
-	return string(b)
+	var body string
+	switch h.TypeOf() {
+	case config.HookHTTP:
+		body = "http\x00" + h.URL + "\x00" + h.If
+	case config.HookMCPTool:
+		in := string(h.Input)
+		if in == "" || in == "null" {
+			in = "{}"
+		}
+		body = "mcp_tool\x00" + h.Server + "\x00" + h.Tool + "\x00" + in + "\x00" + h.If
+	case config.HookPrompt, config.HookAgent:
+		body = h.TypeOf() + "\x00" + h.Prompt + "\x00" + h.If
+	default:
+		shell := h.Shell
+		if shell == "" {
+			shell = "bash"
+		}
+		args, _ := json.Marshal(h.Args)
+		body = "command\x00" + shell + "\x00" + h.Command + "\x00" + string(args) + "\x00" + h.If
+	}
+	return h.root() + "\x00" + body
 }
 
 // Selected returns the hooks a dispatch would run: those matching the
@@ -505,8 +592,15 @@ func (r *Runner) Selected(list []Hook, event, subject string, payload Payload) [
 	var out []Hook
 	seen := map[string]bool{}
 	for _, h := range Select(list, event, subject) {
-		if h.If != "" && ifEvents[event] && r != nil && r.If != nil && !r.If(h.If, payload) {
-			continue
+		if h.If != "" {
+			// Claude Code evaluates "if" on tool events only; elsewhere the
+			// hook does not run ("cannot be evaluated for non-tool event").
+			if !ifEvents[event] || r != nil && r.If != nil && !r.If(h.If, payload) {
+				continue
+			}
+		}
+		if h.TypeOf() == config.HookHTTP && (event == SessionStart || event == Setup) {
+			continue // HTTP hooks are not supported for SessionStart and Setup
 		}
 		k := dedupKey(h)
 		if seen[k] {
