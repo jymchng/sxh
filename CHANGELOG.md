@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.66 — 2026-12-09 — storage and sessions as Claude Code's (wave 3G)
 
 ### Changed
 - **The transcript files under `~/.sxh/projects` carry Claude Code
