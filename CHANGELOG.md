@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — storage and sessions as Claude Code's (wave 3G)
+## Unreleased
 
 ### Changed
 - **The transcript files under `~/.sxh/projects` carry Claude Code
@@ -40,6 +40,13 @@
   idle notification waits `messageIdleNotifThresholdMs` (default 60000).
 
 ### Fixed
+- Anthropic: a mid-conversation system message is sent only where the
+  API accepts one (right before an assistant message or at the end).
+  After a turn that failed before the model answered, a notice such as
+  the `/model` one sat between two prompts, and every later request was
+  refused with "role 'system' must precede an 'assistant' message or end
+  the array". Such a notice now travels as a system reminder in a user
+  message (owner report).
 - **A transcript file removed while the daemon was writing to it** (by
   the user or the retention sweep) could come back holding only the
   rows of that last write, the conversation lost for good. The write
@@ -53,6 +60,125 @@
 - **A prompt sent by another client of the session is marked**
   `› from <client>` in the TUI. The `user_message` of a `turn.submit`
   carries `client`, the sender's client id (feature `prompt_client`).
+
+## v0.1.64 — 2026-12-09 — agents, background and sandbox leftovers (wave 3F)
+
+v0.1.63 has no published files: GitHub cancelled its macOS ci job three
+times for lack of Apple Silicon runners. The ci macOS job now runs on
+Intel macOS (owner decision); v0.1.63's changes are released here.
+
+### Changed
+- **The sandbox asks about a host off the allow list**, as Claude Code
+  does: "Network request outside of sandbox", with "Yes", "Yes, and don't
+  ask again for <host>" (saved as `WebFetch(domain:<host>)` in the
+  project's local settings) and "No, and tell Claude what to do
+  differently (esc)". Bypass mode allows the host, `dontAsk` refuses it,
+  auto mode has its classifier review it. Before, every unlisted host was
+  refused. Set `sandbox.network.strictAllowlist` to keep that. A sandbox
+  without allowed domains now has a network: each host is asked about.
+- **Refused file writes are reported** (Linux, kernel 5.5 or later): the
+  command's result lists them in `<sandbox_violations>` as
+  `deny openat /path`, next to the refused hosts. The TUI shows "⧈ Sandbox
+  blocked N operations · ctrl+o for details · /sandbox to disable" for
+  five seconds. `sandbox.status` returns the session's violations, and the
+  new event `sandbox.violation` carries each one.
+- **Plan mode after a bypass session** follows Claude Code: plan mode does
+  not ask when bypass mode is available in the session
+  (`--allow-dangerously-skip-permissions`, or the session entered bypass
+  mode), and it asks again when the model entered plan mode itself with
+  `EnterPlanMode`.
+- **`EnterWorktree` in an agent pinned to a directory** refuses with both
+  of Claude Code's endings (inside the repository: "call EnterWorktree
+  with `path`"; elsewhere: "spawn an Agent with `cwd`").
+- **Goals** re-prompt a turn that ended early after 1, 5 and 15 minutes,
+  pause or clear by cause with Claude Code's notices, and the evaluator
+  can declare a goal impossible. It uses the small fast model unless
+  `goals.model` is set.
+- **Background commands**: a warning when one waits for interactive
+  input; a time limit in unattended sessions (30 minutes, 10 for a
+  single-prompt `-p`, at most 2 hours; `BASH_DEFAULT_BACKGROUND_TIMEOUT_MS`);
+  an optional quiet check-in (`processes.quiet_checkin`).
+- **`SendMessage` to a running background subagent** moves its running
+  command to the background and answers as Claude Code does. Moves for
+  agent reports (60 s) and sleeping commands are optional.
+- **`ScheduleWakeup`** results have `scheduledFor`, `clampedDelaySeconds`
+  and `wasClamped`.
+- **Cron tool jobs** have 8-character ids and Claude Code's jitter; an
+  expired recurring job runs one last time with a note;
+  `CLAUDE_CODE_DISABLE_CRON` turns the tools off.
+- **`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`** also covers Bash
+  `run_in_background`, Ctrl+B and MCP calls;
+  `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS` and `CLAUDE_AUTO_BACKGROUND_TASKS`
+  are read.
+- **Agents view**: `defaultToAgentsView`, `leftArrowOpensAgents` and
+  `fleetViewGroupMode` in `~/.sxh.json` work as in Claude Code. Pins,
+  order and seen markers are kept in the daemon (`client.prefs`, key
+  `hub`) and shared between clients. The view notifies when a session
+  needs input or finishes (terminal notification and `Notification` hooks
+  `agent_needs_input` / `agent_completed`; new method `hooks.notify`).
+- **`sxh agents --json`**: `status` is `busy`, `waiting` or `idle`, with
+  `waitingFor`. Before, `status` was the agents view's status; scripts
+  that read it must change.
+- **Large workflows** show `⚠ Large workflow · /workflows to stop` in the
+  footer (25 agents or 1.5M tokens; `SXH_WORKFLOW_SIZE_WARNING_AGENTS`,
+  `SXH_WORKFLOW_SIZE_WARNING_TOKENS`).
+- **`-p --output-format stream-json`** prints Claude Code's task messages
+  (`task_started`, `task_progress`, `task_updated`, `task_notification`,
+  `background_tasks_changed`).
+- **Stopping all agents sends one notice**: the new method
+  `agent.cancel_all` stops every running subagent and tells the session
+  once, in Claude Code's words (`N background agents were stopped by the
+  user: …`). Ctrl+X Ctrl+K twice and `/stop-agents` use it.
+- **Subagent reports are scanned** for instruction-shaped text (harness
+  tags, permission settings, turn markers): matches are neutralised and
+  named in a marker line before the report.
+- **Subagents no longer get** AskUserQuestion, EnterPlanMode,
+  ExitPlanMode (outside plan mode), Workflow, ScheduleWakeup,
+  EndConversation, propose_skills and WaitForMcpServers.
+- **A subagent's provider error reads as Claude Code's**: `Agent
+  terminated early due to an API error: …`, with partial output under
+  the PARTIAL note and a warning when the model was switched. Before,
+  the Agent tool gave sxh's own failure text. The event `subagent.retry`
+  reports retried requests; `-p --output-format stream-json` prints it
+  as `tool_progress` with `subagent_retry`.
+- **Budget**: the session key `max_budget_usd` (set by
+  `--max-budget-usd`). At the limit the Agent tool refuses with `Budget
+  limit reached …`, and a headless tree stops its background agents
+  (`agent.budget_halt`, printed on stderr by `sxh -p`).
+- **Built-in agents**: `web-fetch` (off by default,
+  `agents.web_fetch_agent`), `agents.disable_explore_plan`,
+  `agents.disable_builtin`; Explore and Plan skip CLAUDE.md and the git
+  status.
+- **Hooks**: SubagentStart runs on every start of a subagent and its
+  context survives compaction; SubagentStop gets `background_tasks` and
+  `session_crons` and also runs for side questions.
+- **Messaging**: a `notify_when_idle` request expires after 12 hours
+  with Claude Code's notice; SendMessage is reviewed by auto mode's
+  classifier. The text for auto mode without a classifier changed for
+  every tool: `Auto mode is unavailable: its safety check does not run
+  for this session, so <Tool> was not run. …`.
+- **`CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY`** (`SXH_MAX_TOOL_USE_CONCURRENCY`)
+  limits how many tool calls of one turn run at the same time (1 to 10,
+  default 10).
+- **`sxh agents --json`** reports `waitingFor: "sandbox request"` while
+  the sandbox asks about a host.
+- **Refusing a host in the sandbox prompt** (Esc or "No") refuses the
+  connection only, as Claude Code: the command and the turn go on. The
+  prompt takes no comment (`Enter to confirm · Esc to cancel`), and the
+  Bash call is drawn as running, then with its result, instead of
+  `Not run · rejected`.
+- **`SendMessage` moves nothing** for a subagent that started in the
+  foreground (moved to the background with Ctrl+B) or under
+  `CLAUDE_CODE_SIMPLE` (`--bare`), as Claude Code.
+- **`/clear` keeps a `/loop`'s id and cron jitter**: the new method
+  `schedule.move` (feature `schedule_move`) hands each live schedule to
+  the new session. Before, each was recreated with a new id and ran at
+  exact times.
+- **A side question's SubagentStop hook** is run and its answer ignored
+  (a block or added context changes nothing), as Claude Code's
+  single-turn side agent.
+- **`CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY`** also limits the read-only
+  calls of one response that run in parallel (wave 3B).
 
 ## v0.1.63 — 2026-12-09 — wave 3B released; a test race fixed
 

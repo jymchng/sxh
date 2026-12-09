@@ -64,13 +64,22 @@ type sandboxState struct {
 	probed    atomic.Bool
 	backend   *sandbox.Backend
 
-	mu      sync.Mutex
-	root    string // private directory: per-session TMPDIRs, cwd reports, proxy sockets
-	rootErr error
+	mu       sync.Mutex
+	root     string // private directory: per-session TMPDIRs, cwd reports, proxy sockets
+	rootErr  error
+	proxySeq int
 	// proxies has one filtering proxy per set of domain lists: sessions
 	// of workspaces whose settings allow other hosts get their own.
+	// They are per session: a host off the lists is asked about in the
+	// session whose command reached for it (sandbox_ask.go).
 	proxies map[string]*sandboxProxy
 	guards  map[string]int // guard mount point -> running commands using it
+	// sessions holds the hosts allowed for a session and its violations.
+	sessions map[string]*sandboxSession
+	// observer hears the file writes the sandbox refused (Linux,
+	// sandbox_observe.go).
+	observer       *sandboxObserver
+	observerFailed bool
 }
 
 // sandboxProxy is one filtering proxy and where it listens.
@@ -86,6 +95,23 @@ type sandboxProxy struct {
 	sock string
 	port int
 	err  error
+
+	mu           sync.Mutex
+	command, tag string
+}
+
+// run names the command a proxy's refusals are counted to: the one
+// started last through it.
+func (px *sandboxProxy) run(command, tag string) {
+	px.mu.Lock()
+	px.command, px.tag = command, tag
+	px.mu.Unlock()
+}
+
+func (px *sandboxProxy) current() (command, tag string) {
+	px.mu.Lock()
+	defer px.mu.Unlock()
+	return px.command, px.tag
 }
 
 // close stops the proxy and its relay.
@@ -98,10 +124,10 @@ func (px *sandboxProxy) close() {
 	}
 }
 
-// proxyKey names the proxy of a network configuration.
-func proxyKey(n config.SandboxNetwork) string {
-	return strings.Join(n.AllowedDomains, "\n") + "\x00" + strings.Join(n.DeniedDomains, "\n") +
-		fmt.Sprintf("\x00%d\x00%d", n.HTTPProxyPort, n.SocksProxyPort)
+// proxyKey names the proxy of a session's network configuration.
+func proxyKey(sessionID string, n config.SandboxNetwork) string {
+	return sessionID + "\x00" + strings.Join(n.AllowedDomains, "\n") + "\x00" + strings.Join(n.DeniedDomains, "\n") +
+		fmt.Sprintf("\x00%d\x00%d\x00%t", n.HTTPProxyPort, n.SocksProxyPort, n.Asks())
 }
 
 // conf is the daemon's sandbox configuration: the daemon configuration
@@ -130,6 +156,11 @@ func (m *shellModule) closeSandbox() {
 		px.close()
 	}
 	sb.proxies = map[string]*sandboxProxy{}
+	sb.sessions = nil
+	if sb.observer != nil {
+		sb.observer.close()
+		sb.observer = nil
+	}
 	guards := make([]string, 0, len(sb.guards))
 	for g := range sb.guards {
 		guards = append(guards, g)
@@ -301,28 +332,39 @@ func (sb *sandboxState) removeSessionTmp(sessionID string) {
 	}
 	sb.mu.Lock()
 	root := sb.root
+	for k, px := range sb.proxies {
+		if strings.HasPrefix(k, sessionID+"\x00") {
+			px.close()
+			delete(sb.proxies, k)
+		}
+	}
+	delete(sb.sessions, sessionID)
 	sb.mu.Unlock()
 	if root != "" {
 		_ = os.RemoveAll(filepath.Join(root, "tmp", sessionID))
 	}
 }
 
-// proxyFor starts, on first use, the filtering proxy of a set of domain
-// lists (a session's, confFor) and returns it with its socket path (or
-// TCP port on macOS).
-func (sb *sandboxState) proxyFor(network config.SandboxNetwork) (*sandboxProxy, error) {
+// proxyFor starts, on first use, the filtering proxy of a session with
+// a set of domain lists (confFor) and returns it with its socket path
+// (or TCP port on macOS). The proxy asks about a host off the lists
+// unless network.strictAllowlist is set.
+func (m *shellModule) proxyFor(sessionID string, network config.SandboxNetwork, ignore map[string][]string) (*sandboxProxy, error) {
+	sb := m.sb
 	root, err := sb.privateRoot()
 	if err != nil {
 		return nil, err
 	}
-	key := proxyKey(network)
+	key := proxyKey(sessionID, network)
+	ss := sb.session(sessionID)
 	sb.mu.Lock()
 	defer sb.mu.Unlock()
 	if px := sb.proxies[key]; px != nil {
 		return px, px.err
 	}
 	px := &sandboxProxy{}
-	n := len(sb.proxies)
+	sb.proxySeq++
+	n := sb.proxySeq
 	fail := func(err error) (*sandboxProxy, error) {
 		px.close()
 		px.p, px.relay = nil, nil
@@ -330,10 +372,21 @@ func (sb *sandboxState) proxyFor(network config.SandboxNetwork) (*sandboxProxy, 
 		sb.proxies[key] = px
 		return px, px.err
 	}
-	if len(network.AllowedDomains) > 0 {
+	if len(network.AllowedDomains) > 0 || network.Asks() {
 		allowed := append([]string(nil), network.AllowedDomains...)
 		denied := append([]string(nil), network.DeniedDomains...)
-		px.p = sandbox.NewProxy(func() ([]string, []string) { return allowed, denied })
+		px.p = sandbox.NewProxy(func() ([]string, []string) {
+			// The hosts the user allowed for the session count as
+			// entries of the allow list.
+			return append(ss.allowedHosts(), allowed...), denied
+		})
+		if network.Asks() {
+			px.p.SetAsk(m.askSandboxHost(sessionID))
+		}
+		px.p.OnViolation(func(line string) {
+			command, tag := px.current()
+			m.recordViolation(sessionID, line, command, tag, ignore)
+		})
 		if runtime.GOOS == "darwin" {
 			px.port, err = px.p.ListenTCP()
 		} else {
@@ -578,13 +631,24 @@ func sandboxNetwork(cfg config.Sandbox) string {
 	n := cfg.Network
 	hosts := "network access only to these hosts, through a proxy set in HTTP_PROXY and HTTPS_PROXY: " +
 		strings.Join(n.AllowedDomains, ", ")
+	if n.Asks() {
+		// A host off the list is put to the user by the proxy.
+		hosts = "network access through a proxy set in HTTP_PROXY and HTTPS_PROXY; a connection to a host that is not on this list waits for the user's approval: " +
+			strings.Join(n.AllowedDomains, ", ")
+		if len(n.AllowedDomains) == 0 {
+			hosts = "network access through a proxy set in HTTP_PROXY and HTTPS_PROXY; a connection to any host waits for the user's approval"
+		}
+	}
 	switch {
 	case !n.HasNetwork():
 		return "no network access"
 	case !n.OwnProxy():
 		return hosts
-	case n.HTTPProxyPort > 0 && n.SocksProxyPort > 0, len(n.AllowedDomains) == 0:
+	case n.HTTPProxyPort > 0 && n.SocksProxyPort > 0, len(n.AllowedDomains) == 0 && !n.Asks():
 		return "network access through the user's own proxy, set in HTTP_PROXY and HTTPS_PROXY"
+	}
+	if n.Asks() {
+		return "network access through the user's own proxy, set in HTTP_PROXY and HTTPS_PROXY; other traffic " + strings.TrimPrefix(hosts, "network access ")
 	}
 	return "network access through the user's own proxy, set in HTTP_PROXY and HTTPS_PROXY; other traffic only to these hosts: " +
 		strings.Join(n.AllowedDomains, ", ")
@@ -628,6 +692,11 @@ type SandboxStatus struct {
 		DeniedDomains  []string          `json:"denied_domains"`
 		Proxy          string            `json:"proxy,omitempty"`
 		Blocked        []sandbox.Blocked `json:"blocked"`
+		// Asks: a host off the allow list is put to the user (false
+		// with network.strictAllowlist: it is refused). SessionHosts
+		// are the hosts the user allowed for the named session.
+		Asks         bool     `json:"asks"`
+		SessionHosts []string `json:"session_hosts,omitempty"`
 		// The user's own proxies, and what else the network settings
 		// open.
 		HTTPProxyPort       int      `json:"http_proxy_port,omitempty"`
@@ -657,6 +726,11 @@ type SandboxStatus struct {
 	// Weaker lists the settings that loosen the sandbox
 	// ("enableWeakerNestedSandbox", "allowNestedUserNamespaces", ...).
 	Weaker []string `json:"weaker,omitempty"`
+	// Violations are the operations the sandbox refused in the named
+	// session (the last 100, oldest first) and ViolationsTotal their
+	// count since the session's first sandboxed command.
+	Violations      []SandboxViolation `json:"violations"`
+	ViolationsTotal int                `json:"violations_total"`
 	// Session fields, present when a session is named: where its
 	// sandboxed commands may write.
 	SessionID    string   `json:"session_id,omitempty"`
@@ -692,9 +766,10 @@ func (s *Services) SandboxStatus(ctx context.Context, sessionID string) (Sandbox
 		out.Managed = st.sandboxManaged()
 	}
 	out.Network.Mode = "none"
-	if len(cfg.Network.AllowedDomains) > 0 {
+	if len(cfg.Network.AllowedDomains) > 0 || cfg.Network.Asks() {
 		out.Network.Mode = "proxy"
 	}
+	out.Network.Asks = cfg.Network.Asks()
 	if cfg.Network.OwnProxy() {
 		out.Network.Mode = "own_proxy"
 	}
@@ -718,10 +793,10 @@ func (s *Services) SandboxStatus(ctx context.Context, sessionID string) (Sandbox
 	out.Network.AllowedDomains = orEmpty(cfg.Network.AllowedDomains)
 	out.Network.DeniedDomains = orEmpty(cfg.Network.DeniedDomains)
 	out.Network.Blocked = []sandbox.Blocked{}
-	key := proxyKey(cfg.Network)
+	key := proxyKey(sessionID, cfg.Network)
 	sb.mu.Lock()
 	for k, px := range sb.proxies {
-		if px.p != nil {
+		if px.p != nil && (sessionID == "" || strings.HasPrefix(k, sessionID+"\x00")) {
 			out.Network.Blocked = append(out.Network.Blocked, px.p.Blocked()...)
 		}
 		if k != key || px.err != nil {
@@ -734,6 +809,12 @@ func (s *Services) SandboxStatus(ctx context.Context, sessionID string) (Sandbox
 		}
 	}
 	sb.mu.Unlock()
+	out.Violations = []SandboxViolation{}
+	if sessionID != "" {
+		ss := sb.session(sessionID)
+		out.Network.SessionHosts = ss.allowedHosts()
+		out.Violations, out.ViolationsTotal = ss.list(0)
+	}
 	out.Filesystem.AllowWrite = orEmpty(cfg.Filesystem.AllowWrite)
 	out.Filesystem.Protected = append([]string(nil), protectedInRoot...)
 	hiddenDirs, hiddenFiles := daemonStatePaths(s.cfg)

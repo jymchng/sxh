@@ -318,6 +318,9 @@ func applyEnv(c *Config) {
 	envBool("SXH_SUBAGENT_MODEL_FORCE", &c.Agents.SubagentModelForce)
 	envBool("SXH_SUBAGENT_NO_SMALL_MODELS", &c.Agents.SubagentNoSmallModels)
 	envBool("SXH_DISABLE_BACKGROUND_TASKS", &c.Agents.DisableBackgroundTasks)
+	envBool("SXH_DISABLE_EXPLORE_PLAN_AGENTS", &c.Agents.DisableExplorePlan)
+	envBool("SXH_AGENT_SDK_DISABLE_BUILTIN_AGENTS", &c.Agents.DisableBuiltin)
+	envBool("SXH_WEB_FETCH_AGENT", &c.Agents.WebFetchAgent)
 	// Fork mode is on unless the variable says false (Claude Code:
 	// CLAUDE_CODE_FORK_SUBAGENT=0).
 	forkOn := !c.Agents.DisableFork

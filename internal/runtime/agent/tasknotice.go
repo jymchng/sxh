@@ -86,3 +86,11 @@ func noticeText(source, text string) string {
 	}
 	return text
 }
+
+// IsHumanTurnNotification reports whether text is already a
+// notification in Claude Code's in-human-turn frame
+// (TaskNotificationInHumanTurnText), for example the grouped notice of
+// the agents a user stopped.
+func IsHumanTurnNotification(text string) bool {
+	return strings.HasPrefix(text, reminderOpen+humanTurnNotificationFrame) && strings.HasSuffix(text, reminderClose)
+}

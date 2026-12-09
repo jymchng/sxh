@@ -23,6 +23,9 @@ const (
 	ScheduleGet    = "schedule.get"
 	ScheduleUpdate = "schedule.update"
 	ScheduleDelete = "schedule.delete"
+	// ScheduleMove hands a live schedule to another session, keeping
+	// its id (the TUI's /clear carries loops over).
+	ScheduleMove = "schedule.move"
 	// ScheduleWakeupsCancel cancels a session's pending wake-ups (the
 	// user's interrupt of an idle session).
 	ScheduleWakeupsCancel = "schedule.wakeups.cancel"

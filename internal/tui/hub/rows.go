@@ -905,8 +905,22 @@ func summaryExtra(t *state.Turn, c transcript.RenderCtx) []string {
 		case state.MarkGoalAchieved, state.MarkGoalNotMet:
 			// Drawn above the summary row (goalStatusRows, goalrows.go).
 		case state.MarkGoalPaused:
-			out = append(out, th.Render(theme.Subtle, term.TruncateWith(goalPausedLine(ev.Detail, ev.Text), c.W, g.Ellipsis)))
+			line := goalPausedLine(ev.Detail, ev.Text)
+			if ev.Notice != "" {
+				line = clean(ev.Notice) // the daemon's notice for the cause
+			}
+			out = append(out, th.Render(theme.Subtle, term.TruncateWith(line, c.W, g.Ellipsis)))
+		case state.MarkGoalRetry:
+			// "Goal still active · <cause> · retrying in N min (k/3) ·
+			// send a message to retry now"
+			out = append(out, th.Render(theme.Subtle, term.TruncateWith(clean(ev.Notice), c.W, g.Ellipsis)))
 		case state.MarkGoalCleared:
+			if ev.Notice != "" { // an unrecoverable error cleared the goal
+				for _, l := range term.Wrap(clean(ev.Notice), max(c.W, 1)) {
+					out = append(out, th.Render(theme.Warning, l))
+				}
+				break
+			}
 			if ev.Detail == "" { // a user clear (BG-27), as Claude Code's /goal clear
 				out = append(out, transcript.UserPrompt("/goal clear", c.W, c.O, transcript.UserPromptStyle{Glyph: true})...)
 				out = append(out, elbowRows(c, "Goal cleared: "+clean(ev.Text))...)

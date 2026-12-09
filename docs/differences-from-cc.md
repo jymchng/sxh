@@ -329,11 +329,15 @@ mirror).
     project's `.sxh` folder or in `~/.sxh` offers `Yes, and allow sxh to
     edit files in this project's .sxh folder for this session` (Claude
     Code's answer for its `.claude` folders).
-  - **Plan mode after bypass.** Claude Code's plan mode does not ask in a
-    session *started* with bypass permissions. sxh offers bypass in every
-    session's mode cycle (owner decision 2026-12-08), so the rule applies
-    to a session that started in or entered bypass; plan mode still
-    denies writes there.
+  - **Plan mode after bypass.** As in Claude Code 2.1.339, plan mode
+    does not ask while bypass mode is available in the session, and asks
+    again once the model entered plan mode itself (`EnterPlanMode`).
+    Claude Code's bypass is available only when the session was launched
+    with it; sxh offers bypass in every session's mode cycle (owner
+    decision 2026-12-08), so "available" means the session was launched
+    with `--dangerously-skip-permissions` or
+    `--allow-dangerously-skip-permissions`, or entered bypass mode once.
+    Plan mode still denies writes there.
   - **`/diff`** is a panel above the composer, which stays usable (typed
     text goes to the composer, Esc returns to the panel). Claude Code
     2.1.339 draws the diff beside the conversation.
@@ -345,14 +349,17 @@ mirror).
     same on macOS and Windows), and `network.tlsTerminate` has no effect:
     sxh's proxy does not terminate TLS or put credentials into requests.
     Owner decision (2026-12-09): kept fail-closed.
-  - **The proxy never asks.** A host off the allow list is refused, with
-    or without `network.strictAllowlist`; the key only decides which
-    settings files supply the list. Owner decision (2026-12-09): build
-    Claude Code's prompt (wave 3 round 2, group 3F).
   - **`filesystem.disabled`** keeps the daemon's own state hidden.
-  - **Violations** are reported for refused hosts only; there is no
-    monitor of refused file writes. Owner decision (2026-12-09): build
-    it as Claude Code (wave 3 round 2, group 3F).
+  - **The question about a host off the allow list** is an approval of
+    the session (any attached approver can answer it, and auto mode's
+    classifier reviews it), with Claude Code's title, texts and answers.
+    "Yes, and don't ask again for <host>" writes `WebFetch(domain:<host>)`
+    to the project's local settings, as Claude Code does.
+  - **Refused file writes** are observed on Linux through a seccomp user
+    notification, as in Claude Code, and judged by the mount the path lies
+    on. The macOS monitor reads the system log as Claude Code's does and
+    is untested, like the macOS backend. The violation list of transcript
+    mode is not drawn on Linux (Claude Code draws it on macOS only).
   - **`windows`, `ripgrep`, `socatPath`** are accepted and not applied.
 
 ### Headless, configuration and launch (wave 3C, 2026-12-09)
@@ -380,8 +387,6 @@ mirror).
   environment of shell commands, hooks and MCP servers. Claude Code also
   forces the default permission mode and isolates the processes with
   bubblewrap; sxh does neither.
-- **`CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY`** changes nothing: sxh runs
-  the tool calls of one response in order.
 - **Variables of Claude Code that sxh does not read**, because the
   bundle gives their names and not what they do, or because sxh has no
   such part: `CLAUDE_CODE_EXTRA_METADATA`,
@@ -444,6 +449,32 @@ mirror).
 - **`~/.sxh.json`** has no `changelogLastFetched`,
   `closedIssuesLastChecked` (both come from Anthropic's network) or
   `pluginUsage` of Claude Code's built-in plugins.
+
+### Agents and background work (wave 3F, 2026-12-09)
+
+- **`sxh agents --json`** reports `waitingFor` as `permission prompt`,
+  `sandbox request`, `input needed` or `worker request`. Claude Code's
+  `goal proposal` and `dialog open` describe dialogs of its one terminal
+  process; the daemon does not know which dialog a client has open.
+- **Background-work switches that Claude Code decides on its servers**
+  are settings, off by default as in the bundle: the quiet check-in of a
+  background command (`processes.quiet_checkin`), the move of a command
+  for an agent's report (`processes.move_for_agent_report`) and of a
+  sleeping command for a message (`processes.move_sleeping_for_message`),
+  and the `web-fetch` agent (`agents.web_fetch_agent`).
+- **Cron jitter** applies to the jobs of the cron tools, `/loop`'s
+  included (the skill makes its job with `CronCreate`), also after
+  `/clear`, which moves a loop with its id (`schedule.move`). A schedule
+  a client makes with `schedule.create`, which Claude Code does not
+  have, runs at its exact times.
+- **Durable cron jobs** live in the daemon's store; there is no
+  `.claude/scheduled_tasks.json` copy.
+- **The budget limit of a headless tree** (`max_budget_usd`) is applied by
+  the daemon, which stops the background agents; Claude Code does it in
+  the print loop.
+- **The agents view's notification title** is "sxh".
+- **A subagent gets no list of its siblings at start**: Claude Code
+  2.1.337 has no such text outside agent teams, which sxh does not have.
 
 ## 9. Slash commands
 

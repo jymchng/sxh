@@ -117,9 +117,9 @@ type SandboxNetwork struct {
 	// DeniedDomains are always blocked, even when an allowed entry
 	// matches.
 	DeniedDomains []string `json:"denied_domains"`
-	// StrictAllowlist denies hosts that are not allowed without asking.
-	// sxh's proxy never asks, so the key only decides which settings
-	// files supply the allowed domains (the project's are left out).
+	// StrictAllowlist denies hosts that are not allowed without asking
+	// (without it the proxy puts such a host to the user), and leaves
+	// the project's settings files out of the allowed domains.
 	StrictAllowlist bool `json:"strict_allowlist,omitempty"`
 	// AllowManagedDomainsOnly counts only the allowed domains of the
 	// managed settings (and of the daemon's configuration).
@@ -155,8 +155,17 @@ type SandboxTLSTerminate struct {
 // OwnProxy reports whether one of the user's own proxies is set.
 func (n SandboxNetwork) OwnProxy() bool { return n.HTTPProxyPort > 0 || n.SocksProxyPort > 0 }
 
-// HasNetwork reports whether sandboxed commands reach anything.
-func (n SandboxNetwork) HasNetwork() bool { return len(n.AllowedDomains) > 0 || n.OwnProxy() }
+// HasNetwork reports whether sandboxed commands reach anything: an
+// allowed domain, the user's own proxy, or a host the user is asked
+// about (Asks).
+func (n SandboxNetwork) HasNetwork() bool {
+	return len(n.AllowedDomains) > 0 || n.OwnProxy() || n.Asks()
+}
+
+// Asks reports whether a host off the allow list is put to the user (or
+// to the session's permission mode), as Claude Code's sandbox proxy
+// does. With strictAllowlist such a host is refused outright.
+func (n SandboxNetwork) Asks() bool { return !n.StrictAllowlist }
 
 // SandboxFilesystem configures what sandboxed commands may write besides
 // the session's roots and their private temporary directory.

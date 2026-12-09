@@ -98,9 +98,11 @@ are allowed (the proxy listens on `127.0.0.1:<port>`, there is no bridge).
 Every request is checked on its own (no pooled upstream connections):
 plain `http://` requests and `CONNECT` tunnels (HTTPS and anything else
 tunnelled). A host passes when it matches an allowed entry and no denied
-entry; otherwise the proxy answers `403` with the reason, records the host
-for `sandbox.status`, and the `Bash` result gets a note naming the
-refused hosts. A host name that resolves to a loopback, link-local or
+entry. A host a denied entry matches is refused. A host that no entry
+matches is **asked about** (feature `sandbox_ask`, below), unless
+`sandbox.network.strict_allowlist` is set: then it is refused. A refused
+request gets `403` with the reason, the host is recorded for
+`sandbox.status`, and the `Bash` result names it. A host name that resolves to a loopback, link-local or
 unspecified address is refused unless the allowed entry names that host
 literally (`localhost`, `127.0.0.1`), so an allowed wildcard cannot reach the
 machine's own services or a cloud metadata endpoint.
@@ -109,6 +111,66 @@ Entry syntax (Claude Code's): a host (`github.com`), a wildcard for its
 subdomains (`*.npmjs.org`, which does not match `npmjs.org`), an IP address
 or `localhost`, each with an optional `:port`. A bare `*` is accepted in
 `denied_domains` (deny everything) but not in `allowed_domains`.
+
+### A host off the allow list (feature `sandbox_ask`)
+
+As Claude Code 2.1.337's sandbox proxy, the daemon holds the connection
+and puts the host to the session's permission service as a request of
+the synthetic tool `SandboxNetworkAccess` (operation `connect`, resource
+and `input.host` the host, `input.port` the port, effect `network`,
+`requested_by: "sandbox"`, the `call_id` of the `Bash` call that runs).
+It is decided as any request:
+
+| Session | Answer |
+|---|---|
+| `bypassPermissions`, or plan mode with bypass available (`permission_bypass_started`) | allowed |
+| `dontAsk`, or nobody can answer | refused |
+| `auto` | the classifier reviews `SandboxNetworkAccess {host, port}` |
+| otherwise | an approval: title `Network request outside of sandbox`, grant options `once` ("Yes") and `local` ("Yes, and don't ask again for <host>": the rule `WebFetch(domain:<host>)` goes to the project's local settings; not offered for a host that is not a plain name or address) |
+
+Permission rules for `SandboxNetworkAccess` do not exist in settings
+files; `WebFetch(domain:…)` rules are the allow and deny lists. An approval
+allows the host for the rest of the session (`network.session_hosts` in
+`sandbox.status`) and the held connection goes on; a host the user allowed
+may be a loopback address. Several connections to one host wait for one
+question. With `sandbox.network.allow_managed_domains_only` nothing is
+asked: the host is refused with `the organization's managed allowlist does
+not include this host, and only managed settings can add it`.
+
+The approval is not the `Bash` call's own: a client draws the call as
+running while the question is open. Denying it (`permission.deny`)
+refuses that connection only; the command goes on with the connection
+refused, and so does the turn. The TUI's "No" and Esc deny without
+cancelling the turn and take no comment, as Claude Code's prompt.
+
+Because unlisted hosts are asked about, a sandbox without allowed domains
+still has a network (`network.mode: "proxy"`); with `strict_allowlist` and
+no allowed domains it has none.
+
+### Violations (feature `sandbox_violations`)
+
+A violation is one operation the sandbox refused, as a line in Claude
+Code's form:
+
+- `deny network-outbound <host>:<port> (<reason>)` from the proxy, with the
+  reason `host is on the deny list`, `host is not on the allow list`,
+  `user denied`, `permission prompt failed` or the managed-allowlist text
+  above;
+- `deny <syscall> <path>` for a file write the sandbox's mounts refused
+  (Linux, kernel 5.5 or later): `deny openat /etc/hosts`. The sandboxed
+  command runs below an observer (this binary) that receives the calls
+  which create, change or remove a file through a seccomp user
+  notification, lets each go on unchanged and reports those aimed at a
+  read-only mount. Opening a file for reading is not reported. Where the
+  filter cannot be installed the command runs unobserved;
+- on macOS (untested), the refusals the system log shows for the
+  command's Seatbelt profile: `sh(4242) deny(1) file-write-create /path`.
+
+Each violation is kept for its session (the last 100, with the total;
+`violations` and `violations_total` of `sandbox.status`), appended to the
+command's result in the `<sandbox_violations>` block, and sent as the
+ephemeral event `sandbox.violation`: `{line, at, total, command?}`.
+`sandbox.ignore_violations` leaves matching lines out of all three.
 
 ## Which commands are sandboxed
 
@@ -171,8 +233,9 @@ Result `data` fields:
 | `sandbox_blocked_hosts` | `["host:port"]` the proxy refused while the command ran |
 | `sandbox_note` | why a command ran unsandboxed although the sandbox is enabled |
 
-As in Claude Code 2.1.337, the model-visible text gets the proxy's refusals
-as a block after the output (TOOL-87):
+As in Claude Code 2.1.337, the model-visible text gets the command's
+violations (the proxy's refusals and the refused file writes) as a block
+after the output (TOOL-87):
 
 ```
 <sandbox_violations>
@@ -180,7 +243,9 @@ deny network-outbound example.com:443 (host is not on the allow list)
 </sandbox_violations>
 ```
 
-(`host is on the deny list` for a host a denied entry matches). A command
+(`host is on the deny list` for a host a denied entry matches, `user
+denied` for one the user refused, `deny openat /path` for a refused
+write). A command
 that ran unsandboxed is not marked in the text; `sandbox_note` tells
 clients. Daemons before TOOL-87 wrote `[sandbox: network access to … was
 blocked; …]` and `[not sandboxed: …]`.
@@ -221,6 +286,8 @@ once). Result:
     allowed_domains: [string], denied_domains: [string],
     proxy?: "unix:<path>" | "127.0.0.1:<port>",   // once started
     blocked: [{host, port, reason, at, count}],    // most recent first, at most 50
+    asks: bool,                                    // unlisted hosts are asked about (false with strict_allowlist)
+    session_hosts?: [string],                      // with session_id: hosts the user allowed for the session
     http_proxy_port?, socks_proxy_port?: int,      // the user's own proxies
     allow_all_unix_sockets?: bool, allow_unix_sockets?: [string],
     allow_local_binding?: bool, allow_mach_lookup?: [string]
@@ -236,7 +303,9 @@ once). Result:
   credential_env?: [string],    // unset for sandboxed commands
   weaker?: [string],            // the settings that loosen the sandbox, e.g. "filesystem.disabled"
   // with session_id:
-  session_id, writable_dirs: [string], tmpdir?
+  session_id, writable_dirs: [string], tmpdir?,
+  violations: [{line, command?, at}],   // the session's last 100, oldest first
+  violations_total: int
 }
 ```
 
@@ -298,7 +367,7 @@ See [configuration](../daemon-settings.md#sandbox).
 | `sandbox.filesystem.allow_read` | `[]` | `filesystem.allowRead` | paths inside a denied one that stay readable |
 | `sandbox.filesystem.allow_managed_read_paths_only` | `false` | `filesystem.allowManagedReadPathsOnly` | only the managed settings' `allowRead` counts |
 | `sandbox.filesystem.disabled` | `false` | `filesystem.disabled` | no file-system isolation; network and Unix sockets stay confined, the daemon's state stays hidden |
-| `sandbox.network.strict_allowlist` | `false` | `network.strictAllowlist` | the project's allowed domains and `WebFetch(domain:…)` allow rules are left out (sxh's proxy never asks, so hosts off the list are always refused) |
+| `sandbox.network.strict_allowlist` | `false` | `network.strictAllowlist` | a host off the allow list is refused without a question, and the project's allowed domains and `WebFetch(domain:…)` allow rules are left out |
 | `sandbox.network.allow_managed_domains_only` | `false` | `network.allowManagedDomainsOnly` | only the managed settings' allowed domains and `WebFetch(domain:…)` allow rules count |
 | `sandbox.network.allow_all_unix_sockets` | `false` | `network.allowAllUnixSockets` | Unix sockets are usable (Linux: no seccomp filter is installed) |
 | `sandbox.network.allow_unix_sockets` | `[]` | `network.allowUnixSockets` | macOS: socket paths commands may use; ignored on Linux, as in Claude Code |
@@ -365,8 +434,9 @@ settings.
   (Claude Code degrades the same way on macOS and Windows), and
   `tlsTerminate` has no effect. `credentials.awsPairs`, `sigv4` and
   `allowPlaintextInject` belong to masking and are stored.
-- Violations are reported for refused hosts only; sxh has no monitor of
-  refused file writes.
+- The Linux monitor of refused writes decides by the mount the path lies
+  on (read-only or not), seen from inside the sandbox; Claude Code compares
+  the path with its write lists. The lines are the same.
 - A file that does not exist (`.mcp.json`, `.envrc`) is not guarded: a
   sandboxed command can create it. `.mcp.json` servers still need workspace
   trust and approval.

@@ -346,6 +346,16 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 	if mode != "" {
 		changes["permission_mode"] = mode
 	}
+	if o.allowSkip && mode != "bypassPermissions" && caps.Gate(daemonlink.GateSessionConfigure) {
+		// --allow-dangerously-skip-permissions makes the mode available
+		// without starting in it. Claude Code's plan mode then does not
+		// ask ("Session was started with bypass permissions, …"); the
+		// daemon is told so. A daemon that refuses the mode to this
+		// client leaves the session as it is.
+		if _, err := link.Attach(ctx, sid, daemonlink.RoleController); err == nil {
+			_, _ = link.Configure(ctx, sid, map[string]any{"permission_bypass_started": "true"})
+		}
+	}
 	if len(changes) > 0 {
 		var err error
 		switch {

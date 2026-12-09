@@ -61,6 +61,10 @@ type SandboxStatus struct {
 		DeniedDomains  []string         `json:"denied_domains"`
 		Proxy          string           `json:"proxy,omitempty"`
 		Blocked        []SandboxBlocked `json:"blocked"`
+		// Asks: a host off the allow list is put to the user;
+		// SessionHosts are the hosts allowed for the named session.
+		Asks         bool     `json:"asks"`
+		SessionHosts []string `json:"session_hosts,omitempty"`
 	} `json:"network"`
 	Filesystem struct {
 		AllowWrite []string `json:"allow_write"`
@@ -70,6 +74,18 @@ type SandboxStatus struct {
 	SessionID    string   `json:"session_id,omitempty"`
 	WritableDirs []string `json:"writable_dirs,omitempty"`
 	Tmpdir       string   `json:"tmpdir,omitempty"`
+	// Violations are the named session's last sandbox violations (at
+	// most 100) and ViolationsTotal their count since the session began.
+	Violations      []SandboxViolation `json:"violations,omitempty"`
+	ViolationsTotal int                `json:"violations_total,omitempty"`
+}
+
+// SandboxViolation is one operation the sandbox refused: "deny
+// network-outbound example.com:443 (user denied)", "deny openat /etc/x".
+type SandboxViolation struct {
+	Line    string    `json:"line"`
+	Command string    `json:"command,omitempty"`
+	At      time.Time `json:"at"`
 }
 
 // SandboxStatus reports the command sandbox; with a session id also

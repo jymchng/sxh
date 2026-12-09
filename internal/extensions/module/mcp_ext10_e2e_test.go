@@ -560,3 +560,42 @@ func TestMCPReadOnlyCallsRunInParallel(t *testing.T) {
 		t.Fatalf("three plain calls took %v: not one after another", d)
 	}
 }
+
+// CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY limits the read-only calls of
+// one response that run at the same time, as Claude Code's callSlots.
+func TestMCPReadOnlyCallsHonourConcurrencyLimit(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY", "2")
+	e := ext10Env(t, false, nil)
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "warm", Tool: "mcp__test__echo", Args: json.RawMessage(`{"text":"warm"}`)},
+		fake.TextStep{Chunks: []string{"ok"}},
+	)
+	if tr := e.run(e.c, sid, "warm"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
+	}
+	e.d.Fake().SetSteps(
+		fake.MultiToolCallStep{Calls: []fake.ToolCall{
+			{ID: "r1", Name: "mcp__test__slow_ro", Args: json.RawMessage(`{"ms":700}`)},
+			{ID: "r2", Name: "mcp__test__slow_ro", Args: json.RawMessage(`{"ms":700}`)},
+			{ID: "r3", Name: "mcp__test__slow_ro", Args: json.RawMessage(`{"ms":700}`)},
+		}},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	if tr := e.run(e.c, sid, "three"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
+	}
+	reqs := e.d.Fake().Requests()
+	var got []string
+	for _, m := range reqs[len(reqs)-1].Messages {
+		for _, b := range m.Blocks {
+			if r, ok := b.(providers.ToolResultBlock); ok && strings.HasPrefix(r.Content, "slow_ro done") {
+				got = append(got, r.Content)
+			}
+		}
+	}
+	all := strings.Join(got, "\n")
+	if len(got) != 3 || strings.Contains(all, "(3 at once)") || !strings.Contains(all, "(2 at once)") {
+		t.Fatalf("results with a limit of 2:\n%s", all)
+	}
+}

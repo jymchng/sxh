@@ -77,6 +77,7 @@ func (m *Manager) StartAdopted() int {
 		m.log.Info("procs: background process adopted from the previous daemon", "process", p.rec.ID,
 			"session", p.rec.SessionID, "pid", p.rec.PID)
 		go m.tailAdopted(p)
+		m.watch(p, 0) // its watchdogs start again (watchdog.go)
 	}
 	return len(list)
 }

@@ -206,6 +206,10 @@ type Deps struct {
 	// sentinels such as <<autonomous-loop>>, expanded at fire time). May
 	// be nil.
 	Expand func(ctx context.Context, sessionID, prompt string) string
+	// Disabled reports a session whose scheduled tasks are off (Claude
+	// Code's CLAUDE_CODE_DISABLE_CRON): nothing of it fires; its
+	// schedules stay and can be listed and deleted. May be nil.
+	Disabled func(ctx context.Context, sessionID string) bool
 	// Now is the clock (default time.Now). Tests inject a fake.
 	Now    func() time.Time
 	Logger *slog.Logger
@@ -266,6 +270,9 @@ type CreateSpec struct {
 	// run and the returned schedule carries its LastTurnID). /loop uses
 	// it: the prompt runs now and then on the interval.
 	RunNow bool
+	// ID, when set, is the schedule's id (the cron tools give Claude
+	// Code's 8 hexadecimal characters); otherwise one is generated.
+	ID string
 }
 
 // Create validates and stores a schedule (durable schedule.created).
@@ -296,8 +303,14 @@ func (s *Service) Create(ctx context.Context, spec CreateSpec) (*Schedule, error
 		return nil, fmt.Errorf("%w: unknown created_by %q", ErrInvalid, spec.CreatedBy)
 	}
 	now := s.now()
+	id := spec.ID
+	if id == "" {
+		id = domain.NewID(PrefixSchedule)
+	} else if _, err := s.deps.Store.Get(ctx, id); err == nil {
+		return nil, fmt.Errorf("%w: schedule %s exists", ErrConflict, id)
+	}
 	sch := &Schedule{
-		ID: domain.NewID(PrefixSchedule), SessionID: spec.SessionID, Prompt: spec.Prompt,
+		ID: id, SessionID: spec.SessionID, Prompt: spec.Prompt,
 		Kind: KindRecurring, Enabled: true, CreatedBy: spec.CreatedBy, MaxRuns: spec.MaxRuns,
 		Version: 1, CreatedAt: now, UpdatedAt: now,
 	}
@@ -406,6 +419,9 @@ func (s *Service) nextRun(sch *Schedule, from time.Time) *time.Time {
 		if next.IsZero() {
 			return nil
 		}
+		if sch.Jittered() {
+			next = jitter(sch, c, from, next)
+		}
 	default:
 		return nil
 	}
@@ -499,6 +515,64 @@ func (s *Service) Delete(ctx context.Context, id string) (*Schedule, error) {
 		return nil, err
 	}
 	return sch, nil
+}
+
+// Move hands a live schedule to another session, keeping everything
+// else: its id (so a job of the cron tools keeps its jitter), timing,
+// prompt, author, run count, expiry and pause. Claude Code's loops are
+// process state and survive /clear; the TUI moves them to the session
+// /clear starts. Durable schedule.deleted in the old session (with
+// moved_to) and schedule.created in the new one.
+func (s *Service) Move(ctx context.Context, id, toSessionID string) (*Schedule, error) {
+	if toSessionID == "" {
+		return nil, fmt.Errorf("%w: session_id is required", ErrInvalid)
+	}
+	s.tickMu.Lock() // no run starts between the delete and the insert
+	defer s.tickMu.Unlock()
+	sch, err := s.deps.Store.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if sch.SessionID == toSessionID {
+		return sch, nil
+	}
+	if sch.Ended() {
+		return nil, fmt.Errorf("%w: schedule %s has ended (%s)", ErrConflict, sch.ID, sch.EndReason)
+	}
+	existing, err := s.deps.Store.List(ctx, toSessionID)
+	if err != nil {
+		return nil, err
+	}
+	live := 0
+	for _, e := range existing {
+		if !e.Ended() {
+			live++
+		}
+	}
+	if live >= s.cfg.MaxPerSession {
+		return nil, fmt.Errorf("%w: %d schedules exist in this session", ErrLimit, live)
+	}
+	from := sch.SessionID
+	if err := s.deps.Store.Delete(ctx, sch, Event{Type: EventDeleted, Payload: map[string]any{
+		"schedule_id": sch.ID, "session_id": from, "moved_to": toSessionID,
+	}}); err != nil {
+		return nil, err
+	}
+	moved := *sch
+	moved.SessionID, moved.Version, moved.UpdatedAt = toSessionID, 1, s.now()
+	if err := s.deps.Store.Insert(ctx, &moved, Event{Type: EventCreated, Payload: map[string]any{
+		"schedule_id": moved.ID, "session_id": moved.SessionID, "schedule": &moved, "moved_from": from,
+	}}); err != nil {
+		// Put it back where it was.
+		sch.Version = 1
+		if rerr := s.deps.Store.Insert(ctx, sch, Event{Type: EventCreated, Payload: map[string]any{
+			"schedule_id": sch.ID, "session_id": from, "schedule": sch,
+		}}); rerr != nil {
+			s.log.Warn("scheduler: a schedule lost in a move", "schedule", sch.ID, "err", rerr)
+		}
+		return nil, err
+	}
+	return &moved, nil
 }
 
 // CancelWakeups ends every pending wake-up the agent set for itself in
@@ -755,18 +829,32 @@ func (s *Service) fire(ctx context.Context, id string, now time.Time) bool {
 	// whole, so one due time fires at most once.
 	claimed := false
 	skipped := false
+	final := false // the last run of an aged-out job of the cron tools
 	var prevNext, prevLast *time.Time
 	sch, err := s.mutate(ctx, id, func(sch *Schedule) ([]Event, error) {
-		claimed, skipped = false, false
+		claimed, skipped, final = false, false, false
 		prevNext, prevLast = sch.NextRunAt, sch.LastRunAt
 		if sch.Ended() {
 			return nil, errNoChange
 		}
 		if sch.ExpiresAt != nil && !sch.ExpiresAt.After(now) {
-			// Expiry also ends a paused schedule.
-			return []Event{s.end(sch, EndExpired, "", now)}, nil
+			if !sch.finalRun() {
+				// Expiry also ends a paused schedule.
+				return []Event{s.end(sch, EndExpired, "", now)}, nil
+			}
+			// A recurring job of the cron tools runs one last time at
+			// its next due time, with a note, and ends then (Claude
+			// Code 2.1.337).
+			final = true
 		}
 		if !sch.Enabled || sch.NextRunAt == nil || sch.NextRunAt.After(now) {
+			return nil, errNoChange
+		}
+		if s.deps.SessionOff(ctx, sch.SessionID) {
+			// Scheduled tasks are off in this session: nothing fires.
+			if final {
+				return []Event{s.end(sch, EndExpired, "", now)}, nil
+			}
 			return nil, errNoChange
 		}
 		if sch.Wakeup() && s.deps.SessionBusy != nil && s.deps.SessionBusy(ctx, sch.SessionID) {
@@ -823,6 +911,14 @@ func (s *Service) fire(ctx context.Context, id string, now time.Time) bool {
 		return false
 	}
 
+	if final && enqErr == nil {
+		if _, err := s.deps.Enqueue(ctx, sch.SessionID, FinalRunNotice(sch, s.cfg.DefaultExpiry), SourceSchedule, map[string]string{
+			MetaKind: kind, MetaScheduleID: sch.ID,
+		}); err != nil {
+			s.log.Warn("scheduler: last-run note", "schedule", id, "err", err)
+		}
+	}
+
 	// 3. Record the outcome with its durable event.
 	_, err = s.mutate(ctx, id, func(cur *Schedule) ([]Event, error) {
 		if enqErr != nil {
@@ -838,7 +934,9 @@ func (s *Service) fire(ctx context.Context, id string, now time.Time) bool {
 			"schedule_id": cur.ID, "session_id": cur.SessionID, "turn_id": turnID, "run_count": cur.RunCount,
 		}
 		evs := []Event{{Type: EventFired, Payload: payload}}
-		if !cur.Ended() && cur.MaxRuns > 0 && cur.RunCount >= cur.MaxRuns {
+		if final && !cur.Ended() {
+			evs = append(evs, s.end(cur, EndExpired, DetailFinalRun, now))
+		} else if !cur.Ended() && cur.MaxRuns > 0 && cur.RunCount >= cur.MaxRuns {
 			evs = append(evs, s.end(cur, EndCompleted, "", now))
 		} else if cur.NextRunAt != nil && !cur.Ended() {
 			payload["next_run_at"] = cur.NextRunAt.Format(time.RFC3339Nano)

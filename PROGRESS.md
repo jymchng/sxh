@@ -4,6 +4,20 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: v0.1.64, wave 3F (agents, background, sandbox) and Intel macOS ci
+
+- **v0.1.63 not published:** GitHub cancelled its macOS job three times ("not acquired by Runner … capacity constraints"); the other 10 ci jobs passed. Owner decision: the macOS ci job runs on `macos-15-intel`.
+- **Merged `worktree-agent-bg3f`** (3c29d498):
+  - sandbox: the host prompt ("Network request outside of sandbox"); refused-write reports (seccomp on Linux, `log stream` on macOS); `sandbox.violation`;
+  - plan mode after bypass;
+  - `CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY` limits the parallel MCP calls;
+  - goals re-prompt and the impossible verdict; background command limits; cron ids and jitter, `/loop` jittered and kept across `/clear` (`schedule.move`);
+  - subagents: `agent.cancel_all`, report scanning, API-error texts, budget halt;
+  - agents view preferences.
+  - Its end-to-end tests found and fixed two sandbox bugs: refusing a host cancelled the turn, and the shell call showed "Not run · rejected".
+  - Branch ci (run 48345900790): every job passed except macOS, which was cancelled before it ran; macOS passed on the previous commit.
+- **Fable limit** until 2026-12-12 10:00 Berlin; 3E, 3G and 3H continue on Opus 5.5.
+
 ## 2026-12-09 CET: v0.1.63, wave 3B released; procs test race fixed
 
 - **v0.1.62 release failed in its ci** (run 48339382877):

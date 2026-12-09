@@ -243,3 +243,52 @@ func TestGoalStatusRowsWithoutMarks(t *testing.T) {
 		t.Errorf("prompt without a reason = %q, %q", cond, reason)
 	}
 }
+
+// Claude Code's rows for a goal whose turn ended early (the retry and
+// pause notices the daemon words), one an error cleared, and one the
+// evaluator found impossible: "✘ Goal couldn't be achieved".
+func TestGoalInterruptionAndImpossibleRows(t *testing.T) {
+	t0 := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	f := newFx(t)
+	f.ev("goal.set", map[string]any{"condition": "tests pass"}, nil, nil)
+	f.timedTurn("t1", "goal_start", state.TurnRunning, t0.Add(-20*time.Second), time.Time{})
+	f.item("a1", "t1", state.ItemAssistant, map[string]any{"text": "Working."})
+	f.timedTurn("t1", "goal_start", state.TurnFailed, t0.Add(-20*time.Second), t0)
+	retry := "Goal still active · the server was overloaded · retrying in 1 min (1/3) · send a message to retry now"
+	f.ev("goal.retry", map[string]any{"turn_id": "t1", "condition": "tests pass", "cause": "overloaded", "notice": retry}, nil, nil)
+	if out := f.render(120, false); !strings.Contains(out, retry) || strings.Contains(out, "Goal paused") {
+		t.Errorf("retry notice:\n%s", out)
+	}
+	paused := "Goal paused · retries exhausted · send a message to continue"
+	f.ev("goal.paused", map[string]any{"turn_id": "t1", "condition": "tests pass", "cause": "retries_exhausted", "notice": paused}, nil, nil)
+	if out := f.render(120, false); !strings.Contains(out, paused) {
+		t.Errorf("pause notice:\n%s", out)
+	}
+
+	f = newFx(t)
+	f.ev("goal.set", map[string]any{"condition": "tests pass"}, nil, nil)
+	f.timedTurn("t1", "goal_start", state.TurnRunning, t0.Add(-20*time.Second), time.Time{})
+	f.item("a1", "t1", state.ItemAssistant, map[string]any{"text": "It cannot be done."})
+	f.timedTurn("t1", "goal_start", state.TurnCompleted, t0.Add(-20*time.Second), t0)
+	f.ev("goal.evaluated", map[string]any{"turn_id": "t1", "condition": "tests pass", "met": false, "impossible": true, "reason": "the test suite needs a database that is not installed"}, nil, nil)
+	f.ev("goal.cleared", map[string]any{"turn_id": "t1", "condition": "tests pass", "reason": "impossible",
+		"detail": "the test suite needs a database that is not installed", "turns": 3, "duration_ms": 61000}, nil, nil)
+	out := f.render(120, false)
+	if !strings.Contains(out, "✘ Goal couldn't be achieved (1m · 3 turns") || !strings.Contains(out, "the test suite needs a database that is not installed") ||
+		strings.Contains(out, "Goal not yet met") || strings.Contains(out, "Goal cleared") {
+		t.Errorf("impossible goal:\n%s", out)
+	}
+	if out := f.render(120, true); !strings.Contains(out, "Goal: tests pass") {
+		t.Errorf("impossible goal, detailed:\n%s", out)
+	}
+
+	f = newFx(t)
+	f.ev("goal.set", map[string]any{"condition": "tests pass"}, nil, nil)
+	f.timedTurn("t1", "goal_start", state.TurnRunning, t0.Add(-20*time.Second), time.Time{})
+	f.item("a1", "t1", state.ItemAssistant, map[string]any{"text": "Working."})
+	f.timedTurn("t1", "goal_start", state.TurnFailed, t0.Add(-20*time.Second), t0)
+	f.ev("goal.cleared", map[string]any{"turn_id": "t1", "condition": "tests pass", "reason": "error", "notice": "Goal cleared after an authentication error: tests pass"}, nil, nil)
+	if out := f.render(120, false); !strings.Contains(out, "Goal cleared after an authentication error: tests pass") {
+		t.Errorf("error clear:\n%s", out)
+	}
+}

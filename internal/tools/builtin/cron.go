@@ -2,6 +2,8 @@ package builtin
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,6 +26,24 @@ import (
 type cronBase struct {
 	svc       *scheduler.Service
 	sessionID string
+	disabled  func(ctx context.Context, sessionID string) bool
+}
+
+// off reports scheduled tasks turned off in the session.
+func (b cronBase) off(ctx context.Context, sessionID string) bool {
+	return b.disabled != nil && b.disabled(ctx, sessionID)
+}
+
+// cronOff is Claude Code's line above the list of a session whose
+// scheduled tasks are off.
+const cronOff = "Scheduled tasks are turned off in this session, so these jobs will not run here. CronDelete can remove them.\n"
+
+// newCronID is Claude Code's job id: the first 8 characters of a random
+// UUID (8 hexadecimal characters). The job's jitter comes from it.
+func newCronID() string {
+	var b [4]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }
 
 func (b cronBase) session(ctx context.Context) string { return callSession(ctx, b.sessionID) }
@@ -33,7 +53,8 @@ func cronNextRun(t *time.Time) string {
 	if t == nil {
 		return ""
 	}
-	return t.Local().Format("Jan 2 3:04pm")
+	// To the nearest minute, as Claude Code (WFn).
+	return t.Local().Add(30 * time.Second).Truncate(time.Minute).Format("Jan 2 3:04pm")
 }
 
 // Where a job lives (Claude Code: "Persisted to
@@ -120,7 +141,13 @@ func (t *cronCreate) Execute(ctx context.Context, input json.RawMessage) (tools.
 	if !recurring {
 		spec.MaxRuns = 1
 	}
-	sch, err := t.svc.Create(ctx, spec)
+	var sch *scheduler.Schedule
+	for range 4 { // a taken id is drawn again
+		spec.ID = newCronID()
+		if sch, err = t.svc.Create(ctx, spec); !errors.Is(err, scheduler.ErrConflict) {
+			break
+		}
+	}
 	switch {
 	case errors.Is(err, scheduler.ErrLimit):
 		return tools.Result{Output: fmt.Sprintf("Too many scheduled jobs (max %d). Cancel one first.", t.svc.MaxPerSession()), IsError: true}, nil
@@ -132,12 +159,15 @@ func (t *cronCreate) Execute(ctx context.Context, input json.RawMessage) (tools.
 	if n := cronNextRun(sch.NextRunAt); n != "" {
 		next = " Next run: " + n + "."
 	}
-	data := map[string]any{"id": sch.ID, "cron": sch.Cron, "human_schedule": human, "recurring": recurring, "durable": durable}
+	// The camelCase keys are Claude Code's output fields.
+	data := map[string]any{"id": sch.ID, "cron": sch.Cron, "human_schedule": human, "humanSchedule": human, "recurring": recurring, "durable": durable}
 	if sch.NextRunAt != nil {
 		data["next_run_at"] = sch.NextRunAt.Format(time.RFC3339)
+		data["nextFireAt"] = sch.NextRunAt.UnixMilli()
 	}
 	if sch.ExpiresAt != nil && recurring {
 		data["expires_at"] = sch.ExpiresAt.Format(time.RFC3339)
+		data["maxAgeMs"] = t.svc.Expiry().Milliseconds()
 	}
 	var out string
 	if recurring {
@@ -171,6 +201,7 @@ func (t *cronList) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	}
 	lines := []string{}
 	jobs := []map[string]any{}
+	off := t.off(ctx, sid)
 	for _, sch := range list {
 		human := scheduler.HumanSchedule(sch)
 		recurring := sch.Kind != scheduler.KindOnce && sch.MaxRuns != 1
@@ -185,20 +216,25 @@ func (t *cronList) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		}
 		if !sch.Enabled {
 			line += " [paused]"
-		} else if n := cronNextRun(sch.NextRunAt); n != "" {
+		} else if n := cronNextRun(sch.NextRunAt); n != "" && !off {
 			line += ", next run " + n
 		}
 		lines = append(lines, line+": "+oneLinePrompt(sch.Prompt, 80))
-		job := map[string]any{"id": sch.ID, "human_schedule": human, "recurring": recurring, "prompt": sch.Prompt, "enabled": sch.Enabled, "durable": !sch.SessionOnly()}
-		if sch.NextRunAt != nil {
+		job := map[string]any{"id": sch.ID, "human_schedule": human, "humanSchedule": human, "recurring": recurring, "prompt": sch.Prompt, "enabled": sch.Enabled, "durable": !sch.SessionOnly()}
+		if sch.NextRunAt != nil && !off {
 			job["next_run_at"] = sch.NextRunAt.Format(time.RFC3339)
+			job["nextFireAt"] = sch.NextRunAt.UnixMilli()
 		}
 		jobs = append(jobs, job)
 	}
 	if len(lines) == 0 {
 		return tools.Result{Output: "No scheduled jobs.", Data: map[string]any{"jobs": jobs}}, nil
 	}
-	return tools.Result{Output: strings.Join(lines, "\n"), Data: map[string]any{"jobs": jobs}}, nil
+	head := ""
+	if off {
+		head = cronOff
+	}
+	return tools.Result{Output: head + strings.Join(lines, "\n"), Data: map[string]any{"jobs": jobs}}, nil
 }
 
 func oneLinePrompt(s string, max int) string {

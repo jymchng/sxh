@@ -158,6 +158,26 @@ func (s *Services) CompactionHooks() CompactionHooks {
 	return nil
 }
 
+// SideAgentHooks is implemented by the module that runs SubagentStop
+// hooks (the "extensions" module) for the internal side agents of a
+// session: side questions, prompt suggestions and recaps.
+type SideAgentHooks interface {
+	RunSideAgentStop(ctx context.Context, sessionID, agentID, lastMessage string)
+}
+
+// SideAgentHooks returns the registered side-agent hooks (nil when no
+// module provides them).
+func (s *Services) SideAgentHooks() SideAgentHooks {
+	s.ext.mu.RLock()
+	defer s.ext.mu.RUnlock()
+	for _, m := range s.ext.modules {
+		if h, ok := m.(SideAgentHooks); ok {
+			return h
+		}
+	}
+	return nil
+}
+
 // PermissionRequestHooks is implemented by the module that runs
 // PermissionRequest hooks (the "extensions" module). Where no prompt is
 // raised (permissions.denyInsteadOfPrompting) the permission gate asks

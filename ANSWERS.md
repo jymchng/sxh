@@ -3,6 +3,26 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 18:50 CET (/autofix-pr)
+
+**Owner:** "On claude code there is /autofix-pr but it does not exist in sxh." Then, answering a question: build a local version.
+
+**Answer:** It was missing because the command audit never listed it. In Claude Code 2.1.339, /autofix-pr starts a cloud session on Anthropic's servers that watches a pull request and pushes fixes, with the Claude GitHub app and PR Steward. sxh builds a local version. It keeps the same command, texts and checks (an open PR, not the default branch, no unpushed commits, gh installed). The watcher is a background agent in the user's own sxh daemon, using gh and the user's model, so nothing goes to Anthropic. It never merges. Group 3H builds it. Because this command slipped through, 3H is also diffing every command Claude Code 2.1.339 registers against sxh, and each missing one gets a decision.
+
+## 2026-12-09 18:45 CET (Anthropic errors after a failed turn)
+
+**Owner:** a pasted sxh v0.1.61 session. "hi" was refused with "Your credit balance is too low to access the Anthropic API"; after `/model`, "hi" was refused with "messages.1: role 'system' must precede an 'assistant' message or end the array". "Can you fix this?"
+
+**Answer:**
+- **The first error** is the Anthropic account behind the API key: it has no credits left. sxh cannot fix that; add credits, or use another key or provider.
+- **The second error is an sxh bug, now fixed.** The failed turn left a prompt with no answer, and `/model` added a system notice. sxh then sent that notice as a mid-conversation `system` message between two prompts, and the API accepts one only right before an assistant message or at the end. Such a notice now goes as a `<system-reminder>` in a user message, as sxh already does for models without mid-conversation system support. Test: `TestPlaceSystemMessages`. It ships in the next release, after the full ci.
+
+## 2026-12-09 18:30 CET (macOS runner)
+
+**Owner (answer to a question):** switch the macOS ci job to Intel macOS.
+
+**Answer:** Done. The job runs on `macos-15-intel`. GitHub's Apple Silicon runners cancelled it three times for v0.1.63, which therefore has no published files. The darwin/arm64 binaries are still built, but they are not tested on Apple Silicon before release. v0.1.64 ships v0.1.63's changes plus wave 3F.
+
 ## 2026-12-09 18:00 CET (Ctrl+R screen)
 
 **Owner:** "The key binding Ctrl R screen in claude code looks very different from sxh. is it in the pipeline to align this?"

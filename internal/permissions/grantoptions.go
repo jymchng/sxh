@@ -205,6 +205,12 @@ func GrantOptionsWith(q Query, rs RuleSet) []GrantOption {
 		// allowManagedPermissionRulesOnly no answer adds a rule.
 		return out
 	}
+	if q.Tool == SandboxNetworkTool {
+		if o := sandboxHostOption(q.Resource); o != nil && !q.NoLocalRules {
+			out = append(out, *o)
+		}
+		return out
+	}
 	floor := floorOf(q)
 	once := floor != "" || riskOf(q, floor) == RiskHigh
 	shell := isShellTool(q.Effects)

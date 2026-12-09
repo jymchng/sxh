@@ -9,6 +9,9 @@ const (
 	SessionOverview = "session.overview"
 	// AgentCancel stops a subagent child's active turn.
 	AgentCancel = "agent.cancel"
+	// AgentCancelAll stops every running subagent below a session and
+	// tells the session's agent once (Claude Code's chat:killAgents).
+	AgentCancelAll = "agent.cancel_all"
 	// AgentBackground moves a running foreground child to the background.
 	AgentBackground = "agent.background"
 	// AgentForeground brings a running background child to the foreground.
