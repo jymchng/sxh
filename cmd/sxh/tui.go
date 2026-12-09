@@ -565,6 +565,7 @@ func launch(o *options) int {
 		Workspace: workspace, Version: version.String(), Socket: socket,
 		PlainVerbs: tc.SpinnerVerbs == "plain", TimeFormat: tc.Clock,
 		Title: tc.Title == nil || *tc.Title, ConfigDir: cfgDir, Inbox: inbox, Hub: hubStart, HubHolder: holder,
+		Resumed:    (o.cont || o.resume.set) && !o.forkSession,
 		TurnNotify: ts.notify, Progress: ts.progress, CopyOnSelect: ts.copyOnSelect, NoSyntax: ts.noSyntax,
 		FocusView: ts.focusView, Prefs: store, PrefValues: pv,
 		ReloadTheme: loadTheme, Warnings: append(append(warnings, formerNotes...), deepLinkWarning(o)...), FormerFiles: formerNotes,

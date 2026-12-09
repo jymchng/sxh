@@ -58,17 +58,20 @@ type Category struct {
 	Name   string
 	Tokens int64
 	Tok    theme.Token
-	// Kind is "used", "free" or "buffer".
+	// Kind is "used", "free", "buffer" or "deferred" (definitions that
+	// are not loaded: outside the total and the grid).
 	Kind string
 }
 
 // compactBuffer is Claude Code's reserve with auto-compact off (N4r).
 const compactBuffer = 3000
 
-// Categories maps the breakdown to Claude Code's categories: System
-// prompt, System tools, Memory files (sxh's instruction files and
-// memory, Claude Code's CLAUDE.md and auto memory), Messages (the
-// compaction summary included), then the buffer and Free space.
+// Categories maps the breakdown to Claude Code's categories, in its
+// order: System prompt, System tools, MCP tools, MCP server
+// instructions, MCP tools (deferred), System tools (deferred), Custom
+// agents, Memory files (sxh's instruction files and memory, Claude
+// Code's CLAUDE.md and auto memory), Skills, Messages (the compaction
+// summary included), then the buffer and Free space.
 func Categories(c Context) []Category {
 	b := c.Breakdown
 	var out []Category
@@ -77,13 +80,26 @@ func Categories(c Context) []Category {
 			out = append(out, Category{Name: name, Tokens: n, Tok: tok, Kind: "used"})
 		}
 	}
+	deferred := func(name string, n int64) {
+		if n > 0 {
+			out = append(out, Category{Name: name, Tokens: n, Tok: theme.Subtle, Kind: "deferred"})
+		}
+	}
 	add("System prompt", b["system"], theme.Rule)
 	add("System tools", b["tools"], theme.Subtle)
+	add("MCP tools", b["mcp_tools"], theme.Agent6)
+	add("MCP server instructions", b["mcp_instructions"], theme.Agent3)
+	deferred("MCP tools (deferred)", b["mcp_tools_deferred"])
+	deferred("System tools (deferred)", b["system_tools_deferred"])
+	add("Custom agents", b["custom_agents"], theme.Suggestion)
 	add("Memory files", b["instructions"]+b["memory"], theme.Accent)
+	add("Skills", b["skills"], theme.Warning)
 	add("Messages", b["messages"]+b["compaction_summary"], theme.ModeAcceptEdits)
 	var used int64
 	for _, x := range out {
-		used += x.Tokens
+		if x.Kind == "used" {
+			used += x.Tokens
+		}
 	}
 	win := c.ContextWindow
 	var buf Category
@@ -219,6 +235,58 @@ func memoryItems(o ContextOptions) []struct {
 		}{term.HomeRel(kit.Clean(e.Path), o.Home), "AutoMem", (e.Bytes + 3) / 4})
 	}
 	return out
+}
+
+// sourceLabel is Claude Code's label of a definition's source (HSr).
+func sourceLabel(s string) string {
+	switch s {
+	case "project":
+		return "Project"
+	case "user":
+		return "User"
+	case "local":
+		return "Local"
+	case "managed", "policy":
+		return "Managed"
+	case "plugin":
+		return "Plugin"
+	case "mcp":
+		return "MCP"
+	case "builtin", "bundled", "built-in":
+		return "Built-in"
+	case "":
+		return "Other"
+	}
+	return s
+}
+
+// groupOrder is Claude Code's order of the source groups (et), then the
+// others by name.
+func groupOrder(groups map[string][]string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, l := range []string{"Project", "User", "Managed", "Plugin", "MCP", "Built-in"} {
+		if len(groups[l]) > 0 {
+			out = append(out, l)
+			seen[l] = true
+		}
+	}
+	var rest []string
+	for l := range groups {
+		if !seen[l] {
+			rest = append(rest, l)
+		}
+	}
+	sort.Strings(rest)
+	return append(out, rest...)
+}
+
+// approxTokens is Claude Code's format of a skill's estimate (Dae).
+func approxTokens(n int64) string {
+	if n < 20 {
+		return "< 20"
+	}
+	return "~" + kit.Tokens((n+5)/10*10)
 }
 
 func scopeType(s string) string {
@@ -364,7 +432,7 @@ func ContextLines(env dialogs.Env, c Context, o ContextOptions, w int) []string 
 	legend = append(legend, kit.Dim(env, fmt.Sprintf("%s/%s tokens (%s)", kit.Tokens(total), kit.Tokens(win), pct(total, win))),
 		"", kit.Dim(env, "Estimated tokens by category"))
 	for _, x := range cats {
-		if x.Kind != "used" {
+		if x.Kind != "used" && x.Kind != "deferred" {
 			continue
 		}
 		legend = append(legend, th.Render(x.Tok, g.Used)+" "+x.Name+": "+kit.Dim(env, fmt.Sprintf("%s (%s)", kit.Tokens(x.Tokens), pct(x.Tokens, win))))
@@ -405,23 +473,102 @@ func ContextLines(env dialogs.Env, c Context, o ContextOptions, w int) []string 
 		out = append(out, "", "Auto-compact window: "+v)
 	}
 	items := memoryItems(o)
+	tree := func(rows []string) {
+		for i, r := range rows {
+			branch := "├ "
+			if i == len(rows)-1 {
+				branch = "└ "
+			}
+			out = append(out, kit.Dim(env, branch)+r)
+		}
+	}
+	section := func(title, note string) {
+		out = append(out, "", boldText(title)+kit.Dim(env, " · "+note))
+	}
+	label := func(l string) { out = append(out, "", kit.Dim(env, l)) }
+	valued := func(name, tokens string) string { return kit.Clean(name) + ": " + kit.Dim(env, tokens+" tokens") }
 	if o.All {
-		if len(items) > 0 {
-			out = append(out, "", boldText("Memory files")+kit.Dim(env, " · /memory"))
-			for i, it := range items {
-				branch := "├ "
-				if i == len(items)-1 {
-					branch = "└ "
+		if len(c.MCPTools) > 0 {
+			note := "/mcp"
+			if c.ToolSearch {
+				note += " (loaded on-demand)"
+			}
+			section("MCP tools", note)
+			var loaded, avail []string
+			for _, t := range c.MCPTools {
+				if t.Loaded || !c.ToolSearch {
+					loaded = append(loaded, valued(t.Name, kit.Tokens(t.Tokens)))
+				} else {
+					avail = append(avail, kit.Dim(env, kit.Clean(t.Name)))
 				}
-				out = append(out, kit.Dim(env, branch)+it.path+": "+kit.Dim(env, kit.Tokens(it.tokens)+" tokens"))
+			}
+			if c.ToolSearch {
+				if len(loaded) > 0 {
+					label("Loaded")
+					tree(loaded)
+				}
+				if len(avail) > 0 {
+					label("Available")
+					tree(avail)
+				}
+			} else {
+				tree(loaded)
 			}
 		}
-	} else if len(items) > 0 {
-		noun := "memory files"
-		if len(items) == 1 {
-			noun = "memory file"
+		if len(c.Agents) > 0 {
+			section("Custom agents", ".claude/agents/")
+			groups := map[string][]string{}
+			for _, a := range c.Agents {
+				l := sourceLabel(a.Source)
+				groups[l] = append(groups[l], valued(a.Name, kit.Tokens(a.Tokens)))
+			}
+			for _, l := range groupOrder(groups) {
+				label(l)
+				tree(groups[l])
+			}
 		}
-		out = append(out, "", kit.Dim(env, fmt.Sprintf("%d %s", len(items), noun)), kit.Dim(env, "/context all to expand"))
+		if len(items) > 0 {
+			section("Memory files", "/memory")
+			rows := make([]string, 0, len(items))
+			for _, it := range items {
+				rows = append(rows, it.path+": "+kit.Dim(env, kit.Tokens(it.tokens)+" tokens"))
+			}
+			tree(rows)
+		}
+		if len(c.Skills) > 0 && c.Breakdown["skills"] > 0 {
+			section("Skills", "/skills")
+			groups := map[string][]string{}
+			for _, k := range c.Skills {
+				l := sourceLabel(k.Source)
+				groups[l] = append(groups[l], valued(k.Name, approxTokens(k.Tokens)))
+			}
+			for _, l := range groupOrder(groups) {
+				label(l)
+				tree(groups[l])
+			}
+		}
+	} else {
+		var counts []string
+		count := func(n int, noun, extra string) {
+			if n <= 0 {
+				return
+			}
+			if n != 1 {
+				noun += "s"
+			}
+			counts = append(counts, fmt.Sprintf("%d %s%s", n, noun, extra))
+		}
+		onDemand := ""
+		if c.ToolSearch {
+			onDemand = " (loaded on-demand)"
+		}
+		count(len(c.MCPTools), "MCP tool", onDemand)
+		count(len(c.Agents), "agent", "")
+		count(len(items), "memory file", "")
+		count(len(c.Skills), "skill", "")
+		if len(counts) > 0 {
+			out = append(out, "", kit.Dim(env, strings.Join(counts, " · ")), kit.Dim(env, "/context all to expand"))
+		}
 	}
 	if sug := Suggestions(c, o); len(sug) > 0 {
 		out = append(out, "", boldText("Suggestions"))
@@ -473,7 +620,7 @@ func ContextMeta(c Context, o ContextOptions) string {
 		fmt.Fprintf(&b, "| %s | %s | %.1f%% |\n", x.Name, kit.Tokens(x.Tokens), float64(x.Tokens)*100/float64(win))
 	}
 	for _, x := range cats {
-		if x.Kind == "used" {
+		if x.Kind == "used" || x.Kind == "deferred" {
 			row(x)
 		}
 	}
@@ -485,6 +632,84 @@ func ContextMeta(c Context, o ContextOptions) string {
 		}
 	}
 	b.WriteString("\n")
+	const metaBound = 10
+	deferredShown := c.Breakdown["mcp_tools_deferred"] > 0
+	var mcpRows []ContextTool
+	for _, t := range c.MCPTools {
+		if !deferredShown || t.Loaded {
+			mcpRows = append(mcpRows, t)
+		}
+	}
+	if len(mcpRows) > 0 {
+		sort.SliceStable(mcpRows, func(i, j int) bool { return mcpRows[i].Tokens > mcpRows[j].Tokens })
+		b.WriteString("### MCP Tools\n\n| Tool | Server | Tokens |\n|------|--------|--------|\n")
+		for _, t := range mcpRows[:min(metaBound, len(mcpRows))] {
+			fmt.Fprintf(&b, "| %s | %s | %s |\n", t.Name, t.Server, kit.Tokens(t.Tokens))
+		}
+		if len(mcpRows) > metaBound {
+			var rest int64
+			for _, t := range mcpRows[metaBound:] {
+				rest += t.Tokens
+			}
+			fmt.Fprintf(&b, "| and %d more |  | %s |\n", len(mcpRows)-metaBound, kit.Tokens(rest))
+		}
+		b.WriteString("\n")
+	}
+	if deferredShown {
+		type srv struct {
+			name   string
+			count  int
+			tokens int64
+		}
+		var servers []srv
+		at := map[string]int{}
+		for _, t := range c.MCPTools {
+			if t.Loaded {
+				continue
+			}
+			i, ok := at[t.Server]
+			if !ok {
+				i = len(servers)
+				at[t.Server] = i
+				servers = append(servers, srv{name: t.Server})
+			}
+			servers[i].count++
+			servers[i].tokens += t.Tokens
+		}
+		if len(servers) > 0 {
+			sort.SliceStable(servers, func(i, j int) bool { return servers[i].tokens > servers[j].tokens })
+			b.WriteString("### Other MCP tools, by server\n\n| Server | Tools | Tokens if all were loaded |\n|--------|-------|---------------------------|\n")
+			for _, x := range servers[:min(metaBound, len(servers))] {
+				fmt.Fprintf(&b, "| %s | %d | %s |\n", x.name, x.count, kit.Tokens(x.tokens))
+			}
+			if len(servers) > metaBound {
+				var rest int64
+				for _, x := range servers[metaBound:] {
+					rest += x.tokens
+				}
+				fmt.Fprintf(&b, "| and %d more |  | %s |\n", len(servers)-metaBound, kit.Tokens(rest))
+			}
+			b.WriteString("\n")
+		}
+	}
+	if len(c.Agents) > 0 {
+		b.WriteString("### Custom Agents\n\n| Agent Type | Source | Tokens |\n|------------|--------|--------|\n")
+		for _, a := range c.Agents[:min(metaBound, len(c.Agents))] {
+			l := sourceLabel(a.Source)
+			if l == "Managed" {
+				l = "Policy"
+			}
+			fmt.Fprintf(&b, "| %s | %s | %s |\n", a.Name, l, kit.Tokens(a.Tokens))
+		}
+		if len(c.Agents) > metaBound {
+			var rest int64
+			for _, a := range c.Agents[metaBound:] {
+				rest += a.Tokens
+			}
+			fmt.Fprintf(&b, "| and %d more |  | %s |\n", len(c.Agents)-metaBound, kit.Tokens(rest))
+		}
+		b.WriteString("\n")
+	}
 	if items := memoryItems(o); len(items) > 0 {
 		b.WriteString("### Memory Files\n\n| Type | Path | Tokens |\n|------|------|--------|\n")
 		sort.SliceStable(items, func(i, j int) bool { return items[i].tokens > items[j].tokens })
@@ -498,6 +723,20 @@ func ContextMeta(c Context, o ContextOptions) string {
 				rest += it.tokens
 			}
 			fmt.Fprintf(&b, "| and %d more |  | %s |\n", len(items)-bound, kit.Tokens(rest))
+		}
+		b.WriteString("\n")
+	}
+	if len(c.Skills) > 0 && c.Breakdown["skills"] > 0 {
+		b.WriteString("### Skills\n\n| Skill | Source | Tokens |\n|-------|--------|--------|\n")
+		for _, k := range c.Skills[:min(metaBound, len(c.Skills))] {
+			fmt.Fprintf(&b, "| %s | %s | %s |\n", k.Name, sourceLabel(k.Source), approxTokens(k.Tokens))
+		}
+		if len(c.Skills) > metaBound {
+			var rest int64
+			for _, k := range c.Skills[metaBound:] {
+				rest += k.Tokens
+			}
+			fmt.Fprintf(&b, "| and %d more |  | %s |\n", len(c.Skills)-metaBound, approxTokens(rest))
 		}
 		b.WriteString("\n")
 	}

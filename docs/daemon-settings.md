@@ -436,6 +436,19 @@ Also read from the environment:
   (configured values win).
 - `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT` (milliseconds) and
   `MCP_OAUTH_CALLBACK_PORT`: see [mcp](#mcp).
+- `MAX_MCP_OUTPUT_TOKENS` (default 25000, 4 characters a token): the
+  size limit of one MCP tool result, as Claude Code. A larger text
+  result is saved in the session's tool-results directory and the model
+  reads Claude Code's message naming the file; with
+  `ENABLE_MCP_LARGE_OUTPUT_FILES=false` it is cut instead and ends with
+  `[OUTPUT TRUNCATED - exceeded N token limit]`. A tool may raise its
+  own limit with `_meta["anthropic/maxResultSizeChars"]` (at most
+  500,000 characters). An error result over 11,024 characters keeps its
+  first and last 5,000.
+- `CLAUDE_CODE_RESUME_TOKEN_THRESHOLD` (default 100000) and
+  `CLAUDE_CODE_RESUME_THRESHOLD_MINUTES`: read by the TUI, the size and
+  the idle time from which resuming a conversation asks
+  `Resume this conversation?` first.
 - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` (`SXH_DISABLE_NONESSENTIAL_TRAFFIC`), `DISABLE_TELEMETRY`,
   `DO_NOT_TRACK`, `DISABLE_ERROR_REPORTING`, `DISABLE_AUTOUPDATER`,
   `DISABLE_BUG_COMMAND` are accepted. sxh sends no telemetry, error
@@ -599,6 +612,8 @@ the source uses a Claude Code name that has no entry.
 | `SXH_BUBBLEWRAP` | `CLAUDE_CODE_BUBBLEWRAP` | reads | set (any value) inside a bubblewrap sandbox: the superuser may use --dangerously-skip-permissions |
 | `SXH_DISABLE_DANGEROUS_RM_TIMEOUT` | `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT` | reads | the confirmation of a critical removal waits for an answer in auto and bypass mode, instead of blocking the request after 2 minutes |
 | `SXH_API_KEY_HELPER_TTL_MS` | `CLAUDE_CODE_API_KEY_HELPER_TTL_MS` | reads | how long a key printed by apiKeyHelper is kept, milliseconds (default 300000); a provider's apiKeyHelperTtl wins |
+| `SXH_RESUME_TOKEN_THRESHOLD` | `CLAUDE_CODE_RESUME_TOKEN_THRESHOLD` | reads | conversation size in tokens from which resuming an idle session asks first (default 100000) |
+| `SXH_RESUME_THRESHOLD_MINUTES` | `CLAUDE_CODE_RESUME_THRESHOLD_MINUTES` | reads | idle minutes before the resume size notice applies, when longer than the prompt cache lifetime |
 | `SXH_BASH_EDIT_DIFF` | `CLAUDE_CODE_BASH_EDIT_DIFF` | reads | diff the files a shell command changes for PostToolUse hooks (wins over the bashEditDiffEnabled setting) |
 | `SXH_MCP_SERVER_NAME` | `CLAUDE_CODE_MCP_SERVER_NAME` | sets | name of the MCP server a headersHelper command runs for |
 | `SXH_MCP_SERVER_URL` | `CLAUDE_CODE_MCP_SERVER_URL` | sets | URL of the MCP server a headersHelper command runs for |

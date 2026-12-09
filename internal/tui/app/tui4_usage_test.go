@@ -10,6 +10,7 @@ import (
 	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/usageview"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -36,6 +37,10 @@ func scriptContext(l *daemonlink.FakeLink) {
 		"by_model": []map[string]any{{"provider": "gateway", "model": "gpt-6-luna", "input": 1200, "output": 340, "cache_read": 5000,
 			"cost_micro_usd": 9150, "priced": true, "api_ms": 4210, "requests": 3}},
 		"wall_ms": 9800, "api_ms": 4210, "lines_added": 12, "lines_removed": 3, "include_children": true,
+		"prompt_cache": map[string]any{"warm": true, "caching_observed": true, "ttl": "5m", "requests": 3, "hits": 1, "misses": 1,
+			"hit_ratio": 0.806, "miss_recache_tokens": 4200, "last_miss_at": fixedNow.Unix() - 60,
+			"last_miss_cause":  map[string]any{"causes": []string{"tools_changed"}, "tools_added": 2, "tools_removed": 0},
+			"last_activity_at": fixedNow.Unix() - 120, "expires_at": fixedNow.Unix() + 180, "recache_tokens_if_cold": 6200},
 	})
 	l.Respond("runtime.usage", map[string]any{
 		"totals":   map[string]any{"input": 90000, "output": 12000, "priced": false, "api_ms": 61000, "requests": 40},
@@ -133,7 +138,8 @@ func TestUsageTabsAndAliases(t *testing.T) {
 	f.mustContain("Session", "Estimated cost:        $0.0092", "Total duration (API):  4s",
 		"Total duration (wall): 9s", "Total code changes:    12 lines added, 3 lines removed",
 		"Usage by model:", "         gpt-6-luna:  1.2k input, 340 output, 5k cache read, 0 cache write ($0.0092)",
-		"Prompt cache (main):   3 requests · 81% of input tokens from cache",
+		"Prompt cache (main):   3 requests · 81% of input tokens from cache · 1 miss (last 1m 0s ago — likely cause: tool",
+		"definitions changed (+2/-0), 4.2k tokens re-cached) · warm (5m TTL, last activity 2m 0s ago)",
 		"Spend limit · Shown once your gateway reports one")
 	var p struct {
 		IncludeChildren bool `json:"include_children"`
@@ -379,12 +385,13 @@ func TestStatusUsageTab(t *testing.T) {
 	f := statusFixture(t)
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.emit(f.ev("usage.recorded", map[string]any{"turn_id": "t1", "provider": "gateway", "model": "gpt-6-luna",
-		"input_tokens": 900, "output_tokens": 40, "session_totals": map[string]any{"input": 900, "output": 40, "priced": false, "requests": 1}}))
+		"input_tokens": 900, "output_tokens": 40, "session_totals": map[string]any{"input": 900, "output": 40, "priced": false, "requests": 1},
+		"prompt_cache": map[string]any{"requests": 1, "caching_observed": false, "ttl": "5m", "hit_ratio": 0, "last_activity_at": fixedNow.Unix() - 5}}))
 	f.command("/config")
 	f.key("tab")
 	// Without the usage gate: the totals usage.recorded carries.
 	f.mustContain("Session", "Estimated cost:        $0.0000 (costs may be inaccurate due to usage of unknown models)",
-		"Prompt cache (main):   1 request · no prompt caching reported by the API")
+		"Prompt cache (main):   1 request · 0% of input tokens from cache · no misses · no prompt caching reported by the API")
 }
 
 func compactionItem(automatic bool) *state.Item {
@@ -427,4 +434,57 @@ func TestUsageShowsPriceMultiplier(t *testing.T) {
 	}, "usage")
 	f.command("/usage")
 	f.mustContain("m1:  1k input", "($0.0008, configured rates ×0.8)", "at your organization's configured rates")
+}
+
+// TestContextCategoriesAsClaudeCode (CMD-13): /context shows Claude
+// Code's categories (MCP tools, MCP server instructions, the deferred
+// definitions, Custom agents, Skills) and their detail sections.
+func TestContextCategoriesAsClaudeCode(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptContext(l)
+		l.Respond("session.context", map[string]any{
+			"session_id": "ses-1", "provider": "gateway", "model": "gpt-6-luna",
+			"context_window": 200000, "estimated_tokens": 42000, "estimated": true,
+			"threshold": 180000, "auto_compact": true,
+			"breakdown": map[string]any{"system": 3000, "instructions": 1500, "memory": 500, "tools": 7000, "messages": 24000,
+				"mcp_tools": 2000, "mcp_instructions": 1000, "custom_agents": 1000, "skills": 2000,
+				"mcp_tools_deferred": 6000, "system_tools_deferred": 4000},
+			"tool_search": true,
+			"mcp_tools": []map[string]any{
+				{"name": "mcp__github__search", "server": "github", "tokens": 2000, "loaded": true},
+				{"name": "mcp__linear__list", "server": "linear", "tokens": 6000, "loaded": false}},
+			"agents": []map[string]any{{"name": "db-migrator", "source": "project", "tokens": 1000}},
+			"skills": []map[string]any{{"name": "deploy", "source": "user", "tokens": 1204}, {"name": "tiny", "source": "bundled", "tokens": 12}},
+		})
+	}, "context_accounting", "instructions", "memory", "model_list")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 60})
+	f.command("/context")
+	f.mustContain("System tools: 7k (4%)", "MCP tools: 2k (1%)", "MCP server instructions: 1k (0.5%)",
+		"MCP tools (deferred): 6k (3%)", "System tools (deferred): 4k (2%)", "Custom agents: 1k (0.5%)",
+		"Skills: 2k (1%)", "Messages: 24k (12%)", "Free space: 138k (69%)",
+		"2 MCP tools (loaded on-demand) · 1 agent · 3 memory files · 2 skills", "/context all to expand")
+	f.key("esc")
+	f.command("/context all")
+	f.mustContain("MCP tools · /mcp (loaded on-demand)", "Loaded", "└ mcp__github__search: 2k tokens", "Available", "└ mcp__linear__list",
+		"Custom agents · .claude/agents/", "Project", "└ db-migrator: 1k tokens",
+		"Skills · /skills", "User", "└ deploy: ~1.2k tokens", "Built-in", "└ tiny: < 20 tokens")
+
+	var c usageview.Context
+	c.ContextWindow, c.EstimatedTokens, c.Model = 200000, 42000, "gpt-6-luna"
+	c.Breakdown = map[string]int64{"mcp_tools": 2000, "mcp_tools_deferred": 6000, "custom_agents": 1000, "skills": 2000, "messages": 24000}
+	c.ToolSearch = true
+	c.MCPTools = []usageview.ContextTool{{Name: "mcp__github__search", Server: "github", Tokens: 2000, Loaded: true},
+		{Name: "mcp__linear__list", Server: "linear", Tokens: 6000}}
+	c.Agents = []usageview.ContextAgent{{Name: "db-migrator", Source: "project", Tokens: 1000}}
+	c.Skills = []usageview.ContextSkill{{Name: "deploy", Source: "user", Tokens: 1204}}
+	meta := usageview.ContextMeta(c, usageview.ContextOptions{})
+	for _, want := range []string{"| MCP tools (deferred) | 6k | 3.0% |",
+		"### MCP Tools\n\n| Tool | Server | Tokens |\n|------|--------|--------|\n| mcp__github__search | github | 2k |\n\n",
+		"### Other MCP tools, by server\n\n| Server | Tools | Tokens if all were loaded |\n|--------|-------|---------------------------|\n| linear | 1 | 6k |\n",
+		"### Custom Agents\n\n| Agent Type | Source | Tokens |\n|------------|--------|--------|\n| db-migrator | Project | 1k |\n",
+		"### Skills\n\n| Skill | Source | Tokens |\n|-------|--------|--------|\n| deploy | User | ~1.2k |\n"} {
+		if !strings.Contains(meta, want) {
+			t.Errorf("meta lacks %q:\n%s", want, meta)
+		}
+	}
 }

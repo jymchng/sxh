@@ -33,6 +33,6 @@ func (m *Model) contextPressureRefresh() tea.Cmd {
 			return nil
 		}
 		m.s.SetExt(statusline.ExtContextPressure, p)
-		return nil
+		return m.resumeSizeCheck(p)
 	})
 }

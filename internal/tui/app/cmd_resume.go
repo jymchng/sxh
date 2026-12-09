@@ -211,6 +211,9 @@ func (m *Model) resumeAttach(id string, failed func(m *Model, err error) tea.Cmd
 				return failed(m, err)
 			}
 			m.dlg.Remove(resume.ID)
+			// SESS-17: the size notice once the context report arrives
+			// (showSession's attach hooks read it).
+			feature[resumeSizeState](m, "resume_size").pending = snap.Session.ID
 			cmd := m.showSession(snap)
 			m.toast("Resumed "+kit.Clean(sessionTitle(m.s))+" · the previous session stays in sxh-daemon", 5*time.Second)
 			return cmd

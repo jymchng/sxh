@@ -99,4 +99,22 @@ func TestEffortCacheMissConfirm(t *testing.T) {
 	if ch := configureChanges(t, g.link); ch["effort"] != "low" {
 		t.Fatalf("cold cache asked: %v", ch)
 	}
+	// SESS-22: the daemon's prompt-cache state decides when it reports
+	// one (state.CacheMissNeedsConfirm): a recent reply with a cache it
+	// calls cold does not ask; a warm one asks.
+	h := modelFixture(t)
+	h.assistantReply("a1", "t1", 2, 50)
+	past := h.m.serverNow().Add(-time.Second).Unix()
+	h.m.s.SetExt(state.ExtPromptCache, &state.PromptCache{CachingObserved: true, ExpiresAt: &past})
+	h.command("/effort low")
+	if ch := configureChanges(t, h.link); ch["effort"] != "low" {
+		t.Fatalf("a cache the daemon reports cold asked: %v", ch)
+	}
+	k := modelFixture(t)
+	k.assistantReply("a1", "t1", 2, 50)
+	k.advance(20 * time.Minute) // past the 5 minute estimate
+	future := k.m.serverNow().Add(30 * time.Minute).Unix()
+	k.m.s.SetExt(state.ExtPromptCache, &state.PromptCache{CachingObserved: true, ExpiresAt: &future})
+	k.command("/effort low")
+	k.mustContain("Change effort level?")
 }

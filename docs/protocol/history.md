@@ -12,6 +12,7 @@ Capability strings (`runtime.capabilities.features`):
 | `compaction` | `session.compact`, `session.compacted`, `compaction` items |
 | `auto_compaction` | automatic compaction at a ratio of the context window |
 | `context_accounting` | `session.context` |
+| `context_categories` | `session.context` splits its breakdown into Claude Code's `/context` categories and lists MCP tools, custom agents and skills |
 | `session_fork` | `session.fork` (also `--fork-session`) |
 | `session_rewind` | `session.rewind`, `session.unrewind`, `session.checkpoints`, `conversation.list {include_rewound}` |
 | `file_snapshots` | pre-image snapshots of write tools; `mode: code\|both` rewinds |
@@ -303,8 +304,14 @@ Params: `{session_id}` — role observer (read).
  "enforced": true, "threshold_source": "env|settings|ratio|unknown-model|auto",
  "compact_disabled": false,
  "breakdown": {"system": 900, "instructions": 300, "memory": 0,
-               "tools": 2400, "messages": 8600, "compaction_summary": 145},
- "items": 57, "compactions": 1}
+               "tools": 2400, "messages": 8600, "compaction_summary": 145,
+               "mcp_tools": 700, "mcp_instructions": 120, "custom_agents": 60,
+               "skills": 410, "mcp_tools_deferred": 5200, "system_tools_deferred": 0},
+ "items": 57, "compactions": 1,
+ "tool_search": true,
+ "mcp_tools": [{"name": "mcp__github__search", "server": "github", "tokens": 700, "loaded": true}],
+ "agents": [{"name": "db-migrator", "source": "project", "tokens": 60}],
+ "skills": [{"name": "deploy", "source": "user", "tokens": 48}]}
 ```
 
 `level` (feature `context_level`) is Claude Code's context level for `context_tokens` (the
@@ -330,6 +337,20 @@ request. `instructions` and `memory` count the system-prompt sections
 registered with those kinds; everything else in the system prompt is
 `system`. `items` is the number of items in the model context and
 `compactions` the compaction summaries among them.
+
+With feature `context_categories` the breakdown follows Claude Code's
+`/context` categories: `tools` counts the built-in tools and `mcp_tools`
+the loaded MCP tools (names `mcp__<server>__<tool>`); `skills`,
+`custom_agents` and `mcp_instructions` are the skills listing, the lines
+of the agent types listing that name a definition which is not built in,
+and the MCP server instructions, which sxh sends as notices in the
+conversation: they are taken out of `messages`. `mcp_tools_deferred` and
+`system_tools_deferred` estimate the definitions tool search left
+unloaded in the session's last request; they are not part of
+`estimated_tokens`. `mcp_tools` lists the MCP tools (loaded first),
+`agents` the custom agent types with their source, `skills` the listed
+skills with their scope (`project`, `user`, `bundled`); `tool_search`
+says that definitions load on demand.
 
 
 ### Total tokens reminder

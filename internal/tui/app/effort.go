@@ -55,8 +55,6 @@ const (
 type effortUI struct {
 	shown   string // the effort notice last shown ("" = none yet)
 	pending string // a notice waiting for the notifications row
-	ackedAt int64  // output tokens when a cache miss was last confirmed (-1: never)
-	acked   bool
 	suffix  string // added to the next effort record (" · Ultracode on")
 	capped  string // the next effort record's cap text
 }
@@ -167,11 +165,16 @@ func (m *Model) promptCacheMayBeWarm() bool {
 
 // cacheMissAsks reports whether a change of effort (or model) asks
 // first (Claude Code's fVe/Uqd): output was produced since the last
-// confirmation and the prompt cache may still be warm.
+// confirmation and the prompt cache is warm. The daemon's prompt-cache
+// state decides (state.CacheMissNeedsConfirm, usage.recorded
+// prompt_cache); the time since the last response stands in only when
+// the daemon reports none.
 func (m *Model) cacheMissAsks() bool {
-	out := m.s.Usage().Output
-	st := effortState(m)
-	if out == 0 || (st.acked && st.ackedAt == out) {
+	if state.SessionPromptCache(m.s) != nil {
+		return state.CacheMissNeedsConfirm(m.s, m.serverNow())
+	}
+	out := state.OutputTokens(m.s)
+	if out == 0 || out == state.CacheAckedAt(m.s) {
 		return false
 	}
 	return m.promptCacheMayBeWarm()
@@ -204,8 +207,7 @@ func (m *Model) confirmCacheMiss(kind, target string, overDraft bool, yes, no fu
 			}
 			return tea.Batch(closeCmd, no(m))
 		}
-		st := effortState(m)
-		st.acked, st.ackedAt = true, m.s.Usage().Output
+		state.AckCacheMiss(m.s)
 		return tea.Batch(closeCmd, yes(m))
 	}
 	return m.Push(&kit.Menu{
