@@ -118,10 +118,11 @@ func TestLayered(t *testing.T) {
 }
 
 var nameTables = map[string]bool{
-	"../../internal/settings/env_names.go":    true,
-	"../../internal/settings/env.go":          true,
-	"../../internal/settings/schema_table.go": true,
-	"../../internal/settings/status.go":       true,
+	"../../internal/settings/env_names.go":     true,
+	"../../internal/settings/env.go":           true,
+	"../../internal/settings/schema_table.go":  true,
+	"../../internal/settings/status.go":        true,
+	"../../internal/hooks/credential_names.go": true,
 }
 
 var claudeName = regexp.MustCompile(`\b(?:CLAUDE_[A-Z0-9_]*[A-Z0-9]|ANTHROPIC_[A-Z0-9_]*[A-Z0-9]|CLAUDECODE)\b`)

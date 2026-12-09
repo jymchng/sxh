@@ -193,7 +193,17 @@ User hooks, in the daemon configuration file:
 Project hooks, in `<workspace>/.sxh/settings.json` under the `hooks` key
 (trusted workspaces only), with the same shape. The Claude Code shape
 `{"matcher": "...", "hooks": [{"type": "command", "command": "..."}]}` is
-accepted too. Only command hooks exist.
+accepted too. A handler is a `command` (the default), an `http` request,
+a `prompt` or an `agent` (a model judges the event) or an `mcp_tool`
+call, with Claude Code 2.1.337's fields (`async`, `asyncRewake`,
+`onFailure`, `if`, `once`, `args`, `shell`, `url`, `headers`,
+`allowedEnvVars`, `prompt`, `model`, `server`, `tool`, `input`); the
+table is in [protocol/extensions.md](protocol/extensions.md#handler-types).
+An entry that does not fit is dropped with a warning; the rest of the
+file loads. http hooks follow Claude Code's trust model: project hooks
+run once the workspace is trusted, and the managed settings
+`allowedHttpHookUrls` and `httpHookAllowedEnvVars` limit the URLs and the
+environment variables their headers may read.
 
 Which hooks run follows Claude Code 2.1.337's settings (any settings file
 the session reads: user, project, local, `--settings`, managed):
@@ -223,7 +233,7 @@ key from `settings.get`.
 | `UserPromptSubmit` | When a turn starts, before the first model call: a typed prompt, and each automatic input (monitor event, background-process exit, agent completion, scheduled prompt) with `source` set to its trigger | — | fails the turn; the reason is shown to the user and is not sent to the model |
 | `Stop` | When a turn ends | — | keeps the agent working: the reason is sent as the next input (`Stop hook feedback:`), whose `Stop` hooks get `stop_hook_active: true`; after 8 blocks in a row (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`) the block is overridden |
 | `SessionStart` | The first turn of a session (and the first turn after a daemon restart) | `startup` (`resume` after a restart) | cannot block |
-| `Notification` | When the session needs the user (an approval is requested) | notification type | cannot block |
+| `Notification` | When the session needs the user: a permission prompt, a question or a plan dialog nobody answered for 6 s (`permission_prompt`), a session idle for 60 s (`idle_prompt`), an MCP elicitation (`elicitation_dialog`, `elicitation_response`), a background agent that waits or ended (`agent_needs_input`, `agent_completed`) | notification type | cannot block |
 | `PreCompact` | Before conversation compaction | `manual` or `auto` | cannot block |
 | `PermissionRequest` | When a permission prompt is raised | tool name | denies the request; `{"hookSpecificOutput": {"decision": {"behavior": "allow"}}}` approves it |
 | `TaskCreated` | After `TaskCreate` wrote a task (`task_id`, `task_subject`, `task_description`) | — | undoes the creation; the model gets `TaskCreated hook feedback:` and the reason |
@@ -242,10 +252,19 @@ The hook receives one JSON object on stdin. Field names follow Claude Code:
 }
 ```
 
-`PostToolUse` adds `tool_response` (`{output, is_error}`), `UserPromptSubmit`
-has `prompt`, `Stop` has `last_assistant_message`, `SessionStart` has
-`source`, `Notification` has `message` and `notification_type`, `PreCompact`
-has `trigger`.
+Turn-scoped events add `prompt_id` and `permission_mode` (`default`,
+`acceptEdits`, `plan`, `auto`, …), tool and stop events `effort:
+{"level": …}`; inside a subagent `session_id` is the main session and
+`agent_id` / `agent_type` name the subagent. `PostToolUse` adds
+`duration_ms` and `tool_response`, the tool's own result object as
+Claude Code gives it (Bash `{stdout, stderr, interrupted, …}`, Read
+`{type, file}`, the text for other tools); `PermissionRequest` has
+`permission_suggestions`; `UserPromptSubmit` has `prompt`; `Stop` has
+`last_assistant_message`, `background_tasks` and `session_crons`;
+`SessionStart` has `source` (and, on resume,
+`seconds_since_last_response`, `context_tokens`,
+`prompt_cache_likely_expired`); `Notification` has `message` and
+`notification_type`; `PreCompact` has `trigger`.
 
 The result is read from the exit code and, optionally, JSON on stdout.
 
@@ -253,26 +272,37 @@ The result is read from the exit code and, optionally, JSON on stdout.
 |---|---|
 | exit `0` | Continue. Stdout may be a JSON object (below). |
 | exit `2` | **Block.** Stderr is the reason. |
-| any other exit code, a timeout, a command that cannot start | Continue; the failure is recorded in `hook.executed`. |
+| any other exit code, a timeout, a command that cannot start | Continue (unless the hook sets `"onFailure": "block"`); the transcript shows `<Event>:<tool> hook error` with `Failed with non-blocking status code: <stderr>`, and the failure is recorded in `hook.executed`. |
 
 ```json
 {"decision": "block", "reason": "use the staging database", "additionalContext": "…"}
 ```
 
-- `decision`: `"block"` or `"deny"` blocks like exit 2 with `reason`;
-  `"allow"`/`"approve"` is recorded but **never bypasses the permission
-  system**: a hook can only make a call stricter. The exception is
-  `PermissionRequest`, which runs only when the user would be asked:
+- `decision`: `"block"` or `"deny"` blocks like exit 2 with `reason`.
+- `PreToolUse`: `{"hookSpecificOutput": {"hookEventName": "PreToolUse",
+  "permissionDecision": "allow" | "deny" | "ask" | "defer",
+  "permissionDecisionReason": "…", "updatedInput": {…}}}`. Across hooks
+  deny wins over defer, ask and allow. `allow` skips the permission
+  prompt (deny and ask rules still apply), `ask` forces the prompt,
+  `updatedInput` replaces the call's input.
+- `PermissionRequest` (runs only when the user would be asked):
   `{"hookSpecificOutput": {"hookEventName": "PermissionRequest",
-  "decision": {"behavior": "allow"}}}` answers the prompt for the user
-  (`"deny"` with `"message"` refuses it).
+  "decision": {"behavior": "allow", "updatedInput": {…},
+  "updatedPermissions": […]}}}` answers the prompt for the user;
+  `"deny"` with `"message"` refuses it and `"interrupt": true` also
+  stops the turn. For an `AskUserQuestion` dialog,
+  `updatedInput.answers` answers the questions.
+- `PostToolUse`: `updatedToolOutput` replaces the result the model reads.
 - `additionalContext`: text added for the model (to the tool result for tool
   events, to the system prompt of the turn for `UserPromptSubmit` and
   `SessionStart`). For those two events plain non-JSON stdout is treated as
-  additional context.
-- The Claude Code form `{"hookSpecificOutput": {"permissionDecision":
-  "deny", "permissionDecisionReason": "…"}}` and `{"continue": false,
-  "stopReason": "…"}` are understood.
+  additional context; a `PreCompact` hook's stdout joins the summary
+  instructions.
+- `{"continue": false, "stopReason": "…"}` stops the agent;
+  `systemMessage` is shown to the user; `sessionTitle` (`SessionStart`,
+  `UserPromptSubmit`) renames the session; `reloadSkills` rereads the
+  skills. Texts over 10,000 characters are saved to a file and the model
+  gets a 2,000-character preview.
 
 Example: refuse `rm -rf` in shell commands.
 
@@ -285,6 +315,12 @@ case "$cmd" in
 esac
 exit 0
 ```
+
+The transcript shows what hooks did the way Claude Code does: a hook
+error, a blocking error, `<hook> says: <systemMessage>`, `<hook> hook
+stopped Claude` for `continue: false`, and after the `Stop` hooks of a
+turn `Ran N stop hooks` with their errors (nothing when all went well).
+A `Stop` hook that answers `continue: false` ends the turn.
 
 Every hook run is recorded in the session as a durable `hook.executed` event
 (event, matcher, command, exit code, whether it blocked, duration, message),

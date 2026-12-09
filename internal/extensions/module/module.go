@@ -76,6 +76,13 @@ type Module struct {
 	// hookNotes holds, per session, the hook texts of the turn that ran
 	// them, until the turn's model call announces them.
 	hookNotes map[string]hookNotes
+	// asyncNotes holds, per session, what background hooks said for the
+	// model's next request; onceDone the once hooks that already ran.
+	asyncNotes map[string][]string
+	onceDone   map[string]bool
+	// sessionHooks are the hooks of the skills a session invoked
+	// (frontmatter hooks, registered for the rest of the session).
+	sessionHooks map[string][]hooks.Hook
 	// modelBefore is a session's model before a session.configure that
 	// changes it; modelNotes the PostModelSwitch output for its next
 	// model call (hooks_events.go).
@@ -206,6 +213,7 @@ func (m *Module) Init(s *application.Services) error {
 		}
 		return ""
 	}
+	m.wireRunner(s)
 	if m.PolicyFile == "" {
 		if managed := settings.ResolvePaths().Managed; managed != "" {
 			m.PolicyFile = filepath.Join(filepath.Dir(managed), plugins.PolicyFileName)
@@ -296,7 +304,10 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterSessionAgentProvider(m.sessionPluginAgents)
 	s.OnEvent("permission.requested", m.onPermissionRequested)
 	s.OnEvent("interaction.requested", m.onInteractionRequested)
+	s.OnEvent(event.SubagentCompleted, m.onSubagentCompleted)
+	s.OnEvent(event.SubagentAttention, m.onSubagentAttention)
 	s.OnEvent(event.SessionArchived, m.onSessionArchived)
+	s.OnEvent(EventSkillLoaded, m.onSkillLoaded)
 	for _, typ := range []string{event.SessionArchived, event.SessionTerminated} {
 		s.OnEvent(typ, func(_ context.Context, env events.Envelope) { observability.DisableSessionDebug(env.SessionID) }) // /debug's log
 	}
@@ -515,6 +526,7 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 		m.announceApprovals(ctx, sessionID, snap)
 	}
 	snap = m.withBundledSkills(ctx, sessionID, snap)
+	snap = m.withSessionHooks(ctx, sessionID, snap)
 	snap = m.withSessionSettings(ctx, sessionID, snap)
 	snap = m.withWorkflows(ctx, sessionID, snap)
 	snap = m.withBundled(ctx, sessionID, snap)
@@ -751,9 +763,12 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 		if f.path == "" {
 			continue
 		}
-		list, err := hooks.LoadSettingsFile(f.path, f.scope)
+		list, warnings, err := hooks.LoadSettingsFile(f.path, f.scope)
 		if err != nil {
 			problem(f.path, err.Error())
+		}
+		for _, w := range warnings {
+			problem(f.path, w)
 		}
 		snap.hooks = append(snap.hooks, list...)
 	}

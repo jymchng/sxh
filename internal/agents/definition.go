@@ -9,7 +9,9 @@ package agents
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/frontyaml"
 	"regexp"
 	"sort"
 	"strings"
@@ -39,6 +41,9 @@ const MaxDefinitionBytes = 256 << 10
 type Definition struct {
 	// Name is the subagent_type value (lowercase letters, digits, "-", "_").
 	Name string `json:"name"`
+	// Hooks is the frontmatter's "hooks" (Claude Code's hooks object, as
+	// JSON): they run in the agent's sessions, Stop as SubagentStop.
+	Hooks json.RawMessage `json:"hooks,omitempty"`
 	// Description tells the model when to delegate to this agent.
 	Description string `json:"description"`
 	// Tools is the allow-list of tool names; empty means every tool the
@@ -174,7 +179,13 @@ func ParseDefinition(data []byte) (Definition, error) {
 	if end < 0 {
 		return def, fmt.Errorf("unterminated frontmatter")
 	}
-	fields, err := parseFrontmatter(strings.Join(lines[1:end], "\n"))
+	head := strings.Join(lines[1:end], "\n")
+	hooksBlock, err := frontyaml.Block("---\n"+head+"\n---\n", "hooks")
+	if err != nil {
+		return def, err
+	}
+	def.Hooks = hooksBlock
+	fields, err := parseFrontmatter(frontyaml.StripKey(head, "hooks"))
 	if err != nil {
 		return def, err
 	}

@@ -36,6 +36,9 @@ Methods, events, tools and capability strings of the extensions area
 | `stop_hook_continue` | a blocking `Stop` hook continues the session; `hook.stop_overridden` |
 | `permission_request_hook` | `PermissionRequest` hooks answer permission prompts (`resolved_by` `hook:PermissionRequest`) |
 | `hooks_state` | `hooks.list` `disabled`, `managed_only`, `configured`; `HookInfo` `type`, `status_message` |
+| `hook_handler_types` | hooks of type `http`, `prompt`, `agent` and `mcp_tool` besides `command`; `async`, `asyncRewake`, `onFailure`, `if`, `once`, `args`, `shell` (see [Handler types](#handler-types)); `HookInfo.type` names the type and `command` what it runs |
+| `hook_rows` | `system` items about hooks, with a `subtype` (see [Hook rows](#hook-rows)) |
+| `hook_notifications` | `Notification` hooks of type `permission_prompt` (also for `AskUserQuestion` and `ExitPlanMode` dialogs, after their `PermissionRequest` hooks), `idle_prompt`, `elicitation_dialog`, `elicitation_response`, `agent_needs_input`, `agent_completed` (see [Notifications](#notifications)) |
 | `reload_plugin_counts` | `extensions.reload` counts `plugin_skills`, `plugin_hooks`, `plugin_mcp_servers`, `plugin_lsp_servers`, `plugin_errors` |
 | `model_switch_confirm` | `session.configure {confirm_model_switch}` after a `PreModelSwitch` hook's `ask` (data `reason: "confirm_required"`) |
 | `hook_events_cc35` | the 35 hook events of Claude Code 2.1.337 with its matcher rules (below), and the durable `hook.message_display` |
@@ -659,7 +662,9 @@ disabled, managed_only, configured}`.
  "type": "command", "status_message": "Checking…"}
 ```
 
-With feature `hooks_state`: `type` (`command`) and `status_message` in
+With feature `hooks_state`: `type` (`command`, `http`, `prompt`, `agent`
+or `mcp_tool`; `command` then holds the command with its args, the URL,
+the prompt or `<server>/<tool>`) and `status_message` in
 each hook; `disabled` names the settings that set `disableAllHooks`
 (`settings`, or `managed` for the managed settings; absent when none
 does), `managed_only` is `allowManagedHooksOnly` of the managed
@@ -692,16 +697,16 @@ again (a resumed session).
 | Event | Point | Effect of a block |
 |---|---|---|
 | `PreToolUse` | agent-loop `BeforeToolCall`, before the permission check. A `Monitor` call with a `command` also runs the hooks whose matcher matches `Bash` (and not `Monitor`) with `tool_name: "Bash"`: a monitor command is a shell command (Claude Code fires `Bash` hooks for Monitor; BG-15) | the call is denied: the tool does not run, the model gets the reason as an error tool result (`data.blocked_by = "hook"`), and `hook.executed {blocked: true, tool, call_id}` records it durably |
-| `PostToolUse` | `AfterToolCall` | the reason and any additional context are appended to the result the model sees (`[hook] …`) |
+| `PostToolUse` | `AfterToolCall`; `tool_response` is the tool's own result object as Claude Code gives it (Bash `{stdout, stderr, interrupted, …}`, Read `{type, file}`, AskUserQuestion `{questions, answers, annotations?}`, the text for other tools), `duration_ms` | the reason (`PostToolUse:<Tool> hook blocking error from command: …`) and any additional context (`PostToolUse:<Tool> hook additional context: …`) are appended to the result the model sees; `updatedToolOutput` replaces the result; `continue: false` ends the turn after the call |
 | `UserPromptSubmit` | turn-start hook of every turn: user turns, and once per automatic input (monitor event or end, process exit, agent completion, scheduled prompt, peer message; BG-21). For an automatic input the payload's `source` is its trigger (`monitor_event`, `monitor_ended`, `process_exit`, `schedule`, …) or its turn source; a typed prompt has no `source` | the turn ends `CANCELLED` with error `blocked: <reason>`; nothing reaches the model |
 | `Stop` | `OnTurnEnd` of a session that is not a subagent; `stop_hook_active` is true when the ending turn was started by a blocking `Stop` hook | when the turn completed, the session continues: `Stop hook feedback:\n[<command>]: <message>` is queued as its next input (source `system`, turn metadata `stop_hook_blocks` = blocks in a row). After `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` (default 8; `SXH_STOP_HOOK_BLOCK_CAP` wins; ≤ 0 = no cap) blocks in a row the block is overridden and the durable `hook.stop_overridden {turn_id, blocks, message}` carries Claude Code's warning. A cancelled or failed turn is never continued |
 | `SubagentStart` | turn-start hook of the first turn of a subagent session; matcher subject and `agent_type` are the agent type, `agent_id` the child session, `session_id` the parent. No `SessionStart` runs for a subagent | none; stdout / additional context joins the subagent's first turn |
 | `SubagentStop` | `OnTurnEnd` of a subagent session (instead of `Stop`); `agent_id`, `agent_type`, `agent_transcript_path`, `last_assistant_message`; `stop_hook_active` as for `Stop` | when the child's turn completed, the subagent continues: `SubagentStop hook feedback:\n[<command>]: <message>` is queued as the child's next input (source `system`, turn metadata `stop_hook_blocks`) and its run stays open, so the parent gets the result of the continued turn (the foreground `Agent` result or one task notification; no second `subagent.started`). Same block cap and `hook.stop_overridden` (in the child) as `Stop` |
 | `SessionStart` | turn-start hook of the first turn of the session in this daemon run (`source`, also the matcher subject: `startup`, or `resume` when the session already has turns, i.e. after a daemon restart) | none; additional context joins the turn |
 | `PermissionRequest` | listener on `permission.requested`, before `Notification`; matcher subject and `tool_name` are the tool, `tool_input` its input | exit 2 or `decision.behavior: "deny"` denies the request (note: the hook message); `hookSpecificOutput.decision.behavior: "allow"` approves it. Either decision is made by `hook:PermissionRequest` (`resolved_by`), and no `Notification` hook runs. Otherwise the prompt waits for a client |
-| `Notification` | listener on `permission.requested` (`notification_type` `permission_prompt`) | none |
+| `Notification` | see [Notifications](#notifications); the matcher subject is `notification_type` | none |
 | `SessionEnd` | listener on `session.archived`; `reason` (also the matcher subject) is `session.archive`'s `reason`: `clear`, `resume`, `logout`, `prompt_input_exit` or `other` (the default) | none |
-| `PreCompact` | compaction, before the summary is requested; matcher subject and `trigger` are `manual` or `auto`, `custom_instructions` is the `/compact` text or `null` | the compaction fails with `compaction blocked: <reason>` and the history is unchanged |
+| `PreCompact` | compaction, before the summary is requested; matcher subject and `trigger` are `manual` or `auto`, `custom_instructions` is the `/compact` text or `null` | the compaction fails with `Compaction blocked by PreCompact hook: [<command>]: <stderr>` and the history is unchanged; the stdout of the hooks that succeed is appended to the summary instructions (a blank line apart; over 10,000 characters cut with `[PreCompact hook [<command>] output cut: N characters is over the 10000-character limit]`) |
 | `TaskCreated` | `TaskCreate`, after the task file is written; `task_id`, `task_subject`, `task_description` (a subagent's also `agent_id`, `agent_type`) | the task is deleted again and the call fails with `TaskCreated hook feedback:\n<stderr>` |
 | `TaskCompleted` | `TaskUpdate` with `status: "completed"`, before it is written; same fields | the task is not completed; the result is `TaskCompleted hook feedback:\n<stderr>` |
 | `PostCompact` | compaction, after the summary was committed; `trigger`, `compact_summary` | none |
@@ -1089,6 +1094,94 @@ absolute plugin directory without enabling anything. Result:
 
 There is no installation from the network (no marketplace): see the user
 guide.
+
+### Handler types
+
+Feature `hook_handler_types`. A handler is `{type, …}` (Claude Code
+2.1.337's schema; unknown fields are ignored, an entry that does not fit
+is dropped with a problem and the rest of the file loads):
+
+| `type` | Fields | What runs |
+|---|---|---|
+| `command` (default) | `command`, `args` (exec form: no shell), `shell` (`bash`), `async`, `asyncRewake` | the command, with the JSON input on stdin. `async: true` runs it in the background: it cannot block, and its `systemMessage` / additional context reach the model at its next request. `asyncRewake: true` also wakes the idle session when the hook exits with code 2: its stderr arrives as a `<task-notification>` (summary `Stop hook feedback`, text `Stop hook blocking error from command "<hook>": <stderr>`), a turn of source `system` |
+| `http` | `url`, `headers`, `allowedEnvVars` | `POST` of the JSON input; the response body is read like stdout, a status other than 2xx is a non-blocking error. Headers expand `$VAR` / `${VAR}` only for names in `allowedEnvVars`. The managed-style settings `allowedHttpHookUrls` (URL patterns, `*` wildcard) and `httpHookAllowedEnvVars` gate the URL and the variables, as in Claude Code: project hooks run after the workspace is trusted, with no further prompt |
+| `prompt` | `prompt` (`$ARGUMENTS` is the input JSON, appended when absent), `model`, `continueOnBlock` | one request to the small model, which answers `{"ok": bool, "reason": str}`; `ok: false` blocks with the reason. Default timeout 30 s |
+| `agent` | `prompt`, `model` | a subagent with the read-only tools, at most 50 turns, same verdict. Default timeout 60 s |
+| `mcp_tool` | `server`, `tool`, `input` (`${path}` reads the input JSON) | a call of a tool of one of the session's MCP servers; the text result is read like stdout |
+
+Common fields: `matcher`, `timeout`, `statusMessage`, `if` (one
+permission-rule string such as `Bash(git *)`, read on the tool events
+only), `once` (skill frontmatter: the hook is removed after its first
+run), `onFailure` (`continue`, the default, or `block`: a `command`,
+`http` or `mcp_tool` hook that crashes or times out then blocks with
+`[<hook>]: failed|timed out; blocking because onFailure is "block"`; not
+on `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle`, and not for
+async hooks). The matching handlers of one event run in parallel;
+identical handlers from several files run once; at most 12 `prompt` and
+`agent` hooks run at a time. Command hooks get `CLAUDE_EFFORT` (and
+`SXH_EFFORT`) when the event's input has `effort`.
+
+Hooks in the frontmatter of a skill (`hooks:`) apply to the session once
+the skill was loaded, those of an agent definition to that agent's
+session (`Stop` there means `SubagentStop`); `hooks.list` shows them with
+scope `session`.
+
+### Hook rows
+
+Feature `hook_rows`. What Claude Code shows in its transcript about
+hooks is stored as `system` conversation items (the model never reads
+them), each with a `subtype`, a `text` a client may show as it is, and
+`hook_name` (`PostToolUse:Bash`, `SessionStart:startup`), `hook_event`,
+`command`, `tool_use_id?`:
+
+| `subtype` | When | Other fields | Claude Code's row |
+|---|---|---|---|
+| `hook_non_blocking_error` | a hook exited with a code other than 0 and 2, could not run, timed out, or answered JSON it may not use; also exit code 2 of an event that cannot block. Not for `Stop` and `SubagentStop` (see the summary) | `stderr` (`Failed with non-blocking status code: <stderr or "No stderr output">` for an exit code), `stdout`, `exit_code` | `<hook_name> hook error` (red) with the text under it; `<hook_name> hook failed` in the detailed transcript; a `PreToolUse` exit 127 adds `Exit 127, likely a missing program: The check may not have run. See /hooks.` |
+| `hook_blocking_error` | a hook blocked (`PostToolUse`, `PostToolUseFailure`, `PostToolBatch`, …; a `PreToolUse` block is the call's error, a prompt block the turn's) | `blocking_error` (`[<hook>]: <stderr>`) | `<hook_name> hook returned blocking error` |
+| `hook_stopped_continuation` | a hook answered `continue: false` | `message` (its `stopReason`, else `Execution stopped by <Event> hook`) | `<hook_name> hook stopped Claude` |
+| `hook_system_message` | a hook's `systemMessage` | `content` | `<hook_name> says: <content>` |
+| `hook_cancelled` | a `UserPromptSubmit` hook timed out | `timed_out`, `timeout_ms` | `<hook_name> hook [<command>] timed out after <t>` |
+| `async_hook_response` | an async hook's answer was queued for the model | | `Async hook <Event> completed` (detailed transcript only); `text` is empty |
+| `stop_hook_summary` | after the `Stop` or `SubagentStop` hooks of a turn | `hook_count`, `hook_infos: [{command, duration_ms}]` (user hooks before project hooks), `hook_errors`, `failed_hook_error_indexes`, `hook_additional_context`, `prevented_continuation`, `stop_reason`, `has_output`, `total_duration_ms` | `Ran N stop hook(s)` with `Stop hook error: …` / `Stop hook feedback: …` lines; hidden (empty `text`) when there is no error, no feedback and no stop |
+
+A `Stop` hook that answers `continue: false` ends the turn
+(`prevented_continuation`, `stop_reason` default `Stop hook prevented
+continuation`): no `Stop hook feedback` turn follows. The
+`~/.sxh/projects` transcript writes the rows as Claude Code's
+attachments (`{"type":"attachment","attachment":{"type":"hook_non_blocking_error","hookName",…}}`)
+and its `{"type":"system","subtype":"stop_hook_summary","hookCount","hookInfos":[{command,durationMs}],"hookErrors",…}` row.
+
+### Notifications
+
+Feature `hook_notifications`. `Notification` hooks get `message` and
+`notification_type` (the matcher subject); they cannot block.
+
+| `notification_type` | When | `message` |
+|---|---|---|
+| `permission_prompt` | a permission prompt, an `AskUserQuestion` dialog or an `ExitPlanMode` dialog still open after 6 s (print mode: at once, for a permission prompt) | `Claude needs your permission` (print mode: `Claude needs your permission to use <tool>`) |
+| `idle_prompt` | an interactive session's turn ended and nothing happened for 60 s (no new turn, no open prompt, no background agent at work) | `Claude is waiting for your input` |
+| `elicitation_dialog` | an MCP elicitation dialog still open after 6 s | `Claude Code needs your input` |
+| `elicitation_response` | after the `ElicitationResult` hooks | `Elicitation response for server "<name>": <action>` |
+| `agent_needs_input` | a background agent of the session waits for an approval or an answer | `<description> needs your input[: <what>]` |
+| `agent_completed` | a background agent of the session ended (not one the user stopped) | `<description> finished` or `<description> failed` |
+
+An `AskUserQuestion` or `ExitPlanMode` dialog first runs the
+`PermissionRequest` hooks (matcher: the tool name; `tool_input`
+`{questions}` or `{plan, planFilePath}`): `allow` with
+`updatedInput.answers` (`{"<question>": "<label>"}`) answers the
+questions, `allow` approves the plan, `deny` declines the questions or
+rejects the plan with the hook's message (`answered_by`
+`hook:PermissionRequest`). `auth_success`, `auth_storage_failure`,
+`elicitation_url_dialog` and `elicitation_complete` never fire: sxh has
+no account login and no URL-mode elicitation.
+
+A `Stop` hook's input has `background_tasks` (`[{id, type: shell |
+monitor | subagent, status, description, command?, agent_type?}]`) and
+`session_crons` (`[{id, schedule, recurring, prompt}]`), both empty lists
+when there is none; a `SessionStart` hook of a resumed session has
+`seconds_since_last_response`, `context_tokens`,
+`prompt_cache_likely_expired` and, when the model is priced,
+`estimated_cache_write_usd`.
 
 ## Events
 

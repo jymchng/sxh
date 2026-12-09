@@ -177,8 +177,11 @@ type HookInfo struct {
 	// key or plugin that declared it.
 	Scope  string `json:"scope"`
 	Source string `json:"source"`
-	// Type is the hook type ("command": sxh's hooks are commands);
-	// StatusMessage the hook's statusMessage (feature hooks_state).
+	// Type is the hook type: command, prompt, agent, http or mcp_tool
+	// (feature hook_handler_types); Command is what it runs, as Claude
+	// Code shows it: the command with its args, the prompt, the URL or
+	// "<server>/<tool>". StatusMessage is the hook's statusMessage
+	// (feature hooks_state).
 	Type          string `json:"type,omitempty"`
 	StatusMessage string `json:"status_message,omitempty"`
 }

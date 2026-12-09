@@ -606,11 +606,16 @@ the source uses a Claude Code name that has no entry.
 | `SXH_AFK_TIMEOUT_MS` | `CLAUDE_AFK_TIMEOUT_MS` | reads | idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over the askUserQuestionTimeout setting |
 | `SXH_AFK_COUNTDOWN_MS` | `CLAUDE_AFK_COUNTDOWN_MS` | reads | how long before that the countdown line shows, milliseconds (default 20000, at most the timeout) |
 | `SXH_CONFIG_DIR` | `CLAUDE_CONFIG_DIR` | counterpart | not an alias: `SXH_CONFIG_DIR` is sxh's own directory (default `~/.sxh`, with `~/.sxh.json` beside it), laid out as Claude Code's `~/.claude`; `CLAUDE_CONFIG_DIR` stays Claude Code's directory, which sxh reads only for its settings.json env |
-| `SXH_SESSION_ID` | `CLAUDECODE` | counterpart | set for the commands a session runs; `sxh mcp add` reads either one to tell that it runs inside a session |
+| `SXHCODE` | `CLAUDECODE` | counterpart | 1 in hook environments; `sxh mcp add` reads either one (or `SXH_SESSION_ID`) to tell that it runs inside a session |
 | `SXH_PROJECT_DIR` | `CLAUDE_PROJECT_DIR` | sets | workspace root, in hook, MCP server and monitor environments |
 | `SXH_PLUGIN_ROOT` | `CLAUDE_PLUGIN_ROOT` | sets | plugin directory, in plugin hook and monitor environments and ${...} substitution |
 | `SXH_ENV_FILE` | `CLAUDE_ENV_FILE` | sets | file a SessionStart hook writes export statements to; the session's later shell commands run with what it exports |
-| `SXH_EFFORT` | `CLAUDE_EFFORT` | sets | the session's effective effort level, in shell command environments |
+| `SXH_EFFORT` | `CLAUDE_EFFORT` | sets | the session's effective effort level, in shell command and hook environments (hooks: when the event carries effort) |
+| `SXH_SESSION_ID` | `CLAUDE_CODE_SESSION_ID` | sets | the session id, in hook environments |
+| `SXH_CHILD_SESSION` | `CLAUDE_CODE_CHILD_SESSION` | sets | 1 in hook environments: the process runs inside a session |
+| `SXH_SESSION_ATTENDED` | `CLAUDE_CODE_SESSION_ATTENDED` | sets | 1 when a person drives the session (interactive), 0 for print mode and background sessions, in hook environments |
+| `SXH_PID` | `CLAUDE_PID` | sets | the process id of sxh-daemon, in hook environments |
+| `SXH_SHELL_PREFIX` | `CLAUDE_CODE_SHELL_PREFIX` | reads | a command that wraps every command hook: it runs as <prefix> '<command>' |
 
 Reconciled names: `SXH_MAX_RETRIES`, `SXH_CERT_STORE`, `SXH_CLIENT_CERT`,
 `SXH_CLIENT_KEY`, `SXH_CLIENT_KEY_PASSPHRASE`,

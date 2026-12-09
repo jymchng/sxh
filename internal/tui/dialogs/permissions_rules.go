@@ -82,6 +82,9 @@ type BlockedEntry struct {
 	Reason   string `json:"reason"`
 	Mode     string `json:"mode"`
 	Source   string `json:"source"`
+	// A hook's denial (source "hook"): the event and the hook.
+	HookEvent string `json:"hook_event,omitempty"`
+	Command   string `json:"command,omitempty"`
 }
 
 // BlockedRetryIntent approves calls auto mode blocked for a retry
@@ -540,6 +543,10 @@ func (d *Permissions) activate(env Env) tea.Cmd {
 		if d.cursor >= len(d.blocked) || d.list == nil || d.sent {
 			return nil
 		}
+		if d.blocked[d.cursor].Source == "hook" {
+			// A hook's denial: no rule lifts it, so nothing is prefilled.
+			return nil
+		}
 		if !d.o.CanEdit {
 			d.notice = "Adding rules needs the approver role (attached as " + nonEmptyStr(d.o.Role, "observer") + ")"
 			return nil
@@ -797,12 +804,21 @@ func (d *Permissions) View(env Env, w, h int) []string {
 			body = append(body, "  Commands auto mode recently blocked. Approving adds no rule.", "")
 			list = d.blockedRows(env, w)
 		} else {
-			body = append(body, "  Calls denied without asking (deny rules, plan mode, dontAsk, auto mode), newest first.", "")
+			body = append(body, "  Calls denied without asking (deny rules, plan mode, dontAsk, auto mode, hooks), newest first.", "")
 			for i, b := range d.blocked {
 				line := term.Sanitize(blockedRule(b), term.Inline)
 				why := b.Reason
 				if b.Source == "classifier" && why != "" {
 					why = "Auto mode: " + why // as Claude Code's list reads
+				}
+				if b.Source == "hook" {
+					why = nonEmptyStr(b.HookEvent, "PreToolUse") + " hook"
+					if b.Command != "" {
+						why += " [" + b.Command + "]"
+					}
+					if b.Reason != "" {
+						why += ": " + b.Reason
+					}
 				}
 				if why == "" && b.Mode != "" {
 					why = b.Mode + " mode"
