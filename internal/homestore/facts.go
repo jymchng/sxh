@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/memory"
 	"github.com/sxh-io/sxh/internal/toolnames"
 	"github.com/sxh-io/sxh/internal/version"
 )
@@ -458,9 +460,10 @@ func (w *factWriter) event(ev factEvent) {
 		Error        string `json:"error"`
 		Trigger      string `json:"trigger"`
 		Files        []struct {
-			Path  string `json:"path"`
-			Scope string `json:"scope"`
-			Bytes int    `json:"bytes"`
+			Path  string   `json:"path"`
+			Scope string   `json:"scope"`
+			Bytes int      `json:"bytes"`
+			Globs []string `json:"globs"`
 		} `json:"files"`
 	}
 	_ = json.Unmarshal(ev.payload, &p)
@@ -500,6 +503,12 @@ func (w *factWriter) event(ev factEvent) {
 				sig.WriteString(f.Path + "\x00" + f.Scope + "\x00" + strconv.Itoa(f.Bytes) + "\n")
 				files = append(files, map[string]any{"path": f.Path, "type": instructionType(f.Scope), "content": readInstruction(f.Path)})
 			}
+			// The memory index is part of the instructions: Claude
+			// Code's type AutoMem.
+			if path, content, ok := w.m.memoryIndex(w.ctx, w.sess.ID); ok {
+				sig.WriteString(path + "\x00AutoMem\x00" + strconv.Itoa(len(content)) + "\n")
+				files = append(files, map[string]any{"path": path, "type": "AutoMem", "content": content})
+			}
 			if sig.String() == w.st.facts.Instructions || len(files) == 0 {
 				return
 			}
@@ -507,11 +516,12 @@ func (w *factWriter) event(ev factEvent) {
 			w.chainRow(Row{Type: "attachment", Attachment: map[string]any{"type": "instructions", "files": files}}, ev.at)
 		case "path":
 			for _, f := range p.Files {
-				content := readInstruction(f.Path)
-				w.chainRow(Row{Type: "attachment", Attachment: map[string]any{
-					"type": "nested_memory", "path": f.Path,
-					"content": map[string]any{"path": f.Path, "type": instructionType(f.Scope), "content": content},
-				}}, ev.at)
+				c := map[string]any{"path": f.Path, "type": instructionType(f.Scope), "content": readInstruction(f.Path)}
+				if len(f.Globs) > 0 {
+					// A rule whose paths: matched the touched file.
+					c["globs"], c["isRule"] = f.Globs, true
+				}
+				w.chainRow(Row{Type: "attachment", Attachment: map[string]any{"type": "nested_memory", "path": f.Path, "content": c}}, ev.at)
 			}
 		}
 	}
@@ -535,8 +545,25 @@ func (w *factWriter) dequeued(turnID string, at time.Time) {
 	}
 }
 
+// memoryIndex is the session's memory index (the project's MEMORY.md):
+// its path and content; false when memory is off or there is none.
+func (m *Module) memoryIndex(ctx context.Context, sessionID string) (string, string, bool) {
+	if !m.app.MemoryEnabled() {
+		return "", "", false
+	}
+	content, _, err := m.app.MemoryGet(ctx, sessionID, memory.ScopeProject, memory.IndexFile)
+	if err != nil || strings.TrimSpace(content) == "" {
+		return "", "", false
+	}
+	list, err := m.app.MemoryList(ctx, sessionID)
+	if err != nil || list.Roots[memory.ScopeProject] == "" {
+		return "", "", false
+	}
+	return filepath.Join(list.Roots[memory.ScopeProject], memory.IndexFile), content, true
+}
+
 // instructionType is Claude Code's type of an instruction file (User,
-// Project, Local, Managed) for sxh's scope.
+// Project, Local, Managed) for sxh's scope; the memory index is AutoMem.
 func instructionType(scope string) string {
 	switch scope {
 	case "user", "user_rule":

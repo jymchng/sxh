@@ -57,6 +57,13 @@ func TestTranscriptFactRows(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(e.ws, "f.txt"), []byte("v1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// A rule for text files: it loads when one is touched.
+	if err := os.MkdirAll(filepath.Join(e.ws, ".sxh", "rules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.ws, ".sxh", "rules", "txt.md"), []byte("---\npaths: \"*.txt\"\n---\ntext rule"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	usage := providers.Usage{InputTokens: 120, OutputTokens: 30}
 	e.d.Fake().SetSteps(
 		fake.ToolCallStep{CallID: "r1", Tool: "Read", Args: json.RawMessage(`{"file_path":"f.txt"}`), Usage: usage},
@@ -111,7 +118,7 @@ func TestTranscriptFactRows(t *testing.T) {
 
 	var tools [][]any
 	var ops []string
-	var instructions, costState map[string]any
+	var instructions, costState, nested map[string]any
 	var deltas []map[string]any
 	var tail []string // the fact rows after the last chain row
 	uses := map[string]string{}
@@ -137,6 +144,8 @@ func TestTranscriptFactRows(t *testing.T) {
 			}
 			if att, _ := r["attachment"].(map[string]any); att["type"] == "instructions" {
 				instructions = att
+			} else if att["type"] == "nested_memory" {
+				nested = att
 			}
 			continue
 		}
@@ -191,6 +200,12 @@ func TestTranscriptFactRows(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("instructions attachment: %v", instructions)
+	}
+	// The rule the Read of f.txt loaded.
+	rule := filepath.Join(e.ws, ".sxh", "rules", "txt.md")
+	if c, _ := nested["content"].(map[string]any); nested["path"] != rule || c["type"] != "Project" || c["isRule"] != true ||
+		!strings.Contains(mustJSON(c["globs"]), "*.txt") || !strings.Contains(mustJSON(c["content"]), "text rule") {
+		t.Errorf("nested_memory attachment: %v", nested)
 	}
 	// A file kept before a call: the version file exists; a file the
 	// call created has no backup.

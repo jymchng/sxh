@@ -110,10 +110,11 @@ Rows the daemon makes for the file (no conversation item; `sxh.seq` 0)
 are at the end of the parent chain: `{type: "system", subtype:
 "turn_duration", durationMs, messageCount}` after a turn that ran to
 its end, and the attachments `{type: "instructions",
-files: [{path, type: "User" | "Project" | "Local" | "Managed",
-content}]}` when the session's instruction files change,
-`{type: "nested_memory", path, content: {path, type, content}}` for an
-instruction file a touched path loaded, and `{type: "prompt_snapshot",
+files: [{path, type: "User" | "Project" | "Local" | "Managed" |
+"AutoMem", content}]}` when the session's instruction files (and its
+memory index, `AutoMem`) change, `{type: "nested_memory", path, content:
+{path, type, content, globs?, isRule?}}` for an instruction file a
+touched path loaded, and `{type: "prompt_snapshot",
 systemPrompt: [text], reminderFold, echoWireToolInputs,
 contextRendering}` for the recorded system prompt
 (`system_prompt_snapshot`).

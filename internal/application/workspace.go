@@ -1291,6 +1291,9 @@ func fileRefs(files []instructions.File) []map[string]any {
 		if f.ImportedBy != "" {
 			ref["imported_by"] = f.ImportedBy // an @import of that file
 		}
+		if len(f.Globs) > 0 {
+			ref["globs"] = f.Globs // a rule's paths:
+		}
 		out = append(out, ref)
 	}
 	return out

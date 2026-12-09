@@ -523,6 +523,9 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string, ended *endedT
 		// sweep): it is written again from the start.
 		st.seq, st.title, st.mode, st.facts = 0, "", "", transcriptFacts{}
 		fresh = true
+		// The request records went with the file: the next request is
+		// recorded in full.
+		delete(m.requests, sessionID)
 	}
 	rc := rowContext{sessionID: sess.ID, cwd: sess.WorkspacePath, model: sess.Config[application.ConfigModel], branch: gitBranch(sess.WorkspacePath)}
 	names := map[string]string{} // call ID -> tool name, of the calls written in this pass

@@ -413,6 +413,38 @@ mirror).
   and Run (background or foreground). Removing a session that has a git
   worktree asks whether the worktree goes too.
 
+### Storage and sessions (wave 3G, 2026-12-09)
+
+- **The transcript file is a mirror.** The database stays the source of
+  a session; `~/.sxh/projects/<slug>/<session>.jsonl` is written after
+  the fact in Claude Code 2.1.339's row shapes
+  (docs/protocol/storage.md). Three consequences:
+  - `cost-state` follows a turn that added to the figures. Claude Code
+    writes it when it exits; a session of sxh lives in the daemon and
+    does not exit.
+  - The request records (`api-request-shape`, `api-request-blob`,
+    `api-request`) are written as the calls are made. A file that was
+    removed is written again from the database without them, and after
+    a daemon restart a session's next request is recorded in full.
+  - The session's facts are written again after a turn that leaves the
+    session idle. Claude Code re-appends them at moments of its own
+    choosing; the rows and their order are the same.
+- **`continued-in` and `atis-latch` rows are not written.** The first is
+  the mark of Claude Code handing a session over to a background
+  process, which a daemon session never needs; the second is opaque
+  (`{"atis": ""}` in every capture).
+- **`nested_memory` attachments** have no `rawContent` or
+  `contentDiffersFromDisk`: sxh records the file as it is on disk.
+- **The system prompt snapshot** keeps the sections that follow the
+  session's state (auto mode, the brief tool, the agents list, the
+  token budget) live: they are part of sxh's system prompt, while
+  Claude Code sends that state as reminders in the conversation.
+- **A prompt sent by another client** of the session is marked
+  `› from <client>`. Claude Code has one client per session.
+- **`~/.sxh.json`** has no `changelogLastFetched`,
+  `closedIssuesLastChecked` (both come from Anthropic's network) or
+  `pluginUsage` of Claude Code's built-in plugins.
+
 ## 9. Slash commands
 
 The audit of every command, Claude Code 2.1.337 against sxh, is
