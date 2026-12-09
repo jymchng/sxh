@@ -195,6 +195,10 @@ type AgentsModule struct {
 	// foreground marks running background children a client brought to
 	// the foreground (agent.foreground).
 	foreground map[string]bool
+	// fromForeground marks running children that started in the
+	// foreground and were moved to the background (Background): a
+	// message to one does not move its running command (MSG-03).
+	fromForeground map[string]bool
 	// hops is each session's agent-to-agent message hop count since its
 	// last client input (loop guard; in memory: a restart starts no
 	// turns, so it also ends every chain).
@@ -255,6 +259,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	m.continuing = map[string]string{}
 	m.followed = map[string]string{}
 	m.foreground = map[string]bool{}
+	m.fromForeground = map[string]bool{}
 	m.hops = map[string]int{}
 	m.loopNoticed = map[string]bool{}
 	m.progressAt = map[string]time.Time{}
@@ -1552,6 +1557,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	m.mu.Lock()
 	delete(m.waitNoticed, childID)
 	delete(m.foreground, childID)
+	delete(m.fromForeground, childID)
 	m.mu.Unlock()
 	text := tr.Result
 	errText := ""

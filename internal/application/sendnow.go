@@ -490,19 +490,21 @@ func (s *Services) runningCall(ctx context.Context, sessionID string) (turnID st
 // is running to the background so that the message fromID just queued
 // for it is read at once. ran is false when the rule does not apply
 // (Claude Code then adds nothing to SendMessage's answer): the
-// recipient is not a running background subagent, background tasks are
-// off, nobody watches the session, or the sender is a foreground
-// descendant of the recipient (the recipient waits for it).
+// recipient is not a running background subagent or started in the
+// foreground (moved to the background later), background tasks are
+// off, the session is in bare mode (CLAUDE_CODE_SIMPLE, --bare), nobody
+// watches the session, or the sender is a foreground descendant of the
+// recipient (the recipient waits for it).
 func (s *Services) forwardAgentMessage(ctx context.Context, fromID, toID string) (moved int, ran bool) {
 	am := s.Agents()
 	if am == nil {
 		return 0, false
 	}
 	run, err := am.runs.GetRunTx(ctx, s.db.SQL(), toID)
-	if err != nil || run.Status != sqlite.RunRunning || !run.Background {
+	if err != nil || run.Status != sqlite.RunRunning || !run.Background || am.startedInForeground(toID) {
 		return 0, false
 	}
-	if s.backgroundTasksDisabled(toID) || s.Unattended(ctx, toID) {
+	if s.backgroundTasksDisabled(toID) || s.Unattended(ctx, toID) || s.simpleMode(ctx, toID) {
 		return 0, false
 	}
 	for w, n := fromID, 0; w != "" && n < 64; n++ {
@@ -537,6 +539,12 @@ func (s *Services) forwardAgentMessage(ctx context.Context, fromID, toID string)
 		return 1, true
 	}
 	return 0, true
+}
+
+// simpleMode reports Claude Code's simple mode for a session:
+// CLAUDE_CODE_SIMPLE in its environment, or bare mode (--bare sets it).
+func (s *Services) simpleMode(ctx context.Context, sessionID string) bool {
+	return EnvTruthy(s.SessionEnvLookup(ctx, sessionID), envSimple) || s.ReducedMode(ctx, sessionID) == ReducedBare
 }
 
 // ForwardText is what Claude Code's SendMessage adds to its answer

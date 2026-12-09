@@ -73,6 +73,7 @@ func (m *AgentsModule) Background(ctx context.Context, childID, clientID string)
 	}
 	m.mu.Lock()
 	delete(m.foreground, childID)
+	m.fromForeground[childID] = true
 	m.mu.Unlock()
 	m.signalWaiters(childID) // the parent's task call returns
 	out.Moved, out.Background = true, true
@@ -111,6 +112,14 @@ func (m *AgentsModule) Foreground(ctx context.Context, childID, clientID string)
 	}
 	out.Moved, out.Background = true, false
 	return out, nil
+}
+
+// startedInForeground reports whether a running child started in the
+// foreground and was moved to the background.
+func (m *AgentsModule) startedInForeground(childID string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.fromForeground[childID]
 }
 
 // isForeground reports whether a background child was brought to the

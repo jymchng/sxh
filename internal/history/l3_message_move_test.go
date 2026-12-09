@@ -237,3 +237,80 @@ func TestL3BackgroundTasksDisabled(t *testing.T) {
 		t.Fatalf("the command did not run in the foreground:\n%s", text)
 	}
 }
+
+// moveExclusion runs SendMessage to a running subagent alpha whose
+// command sleeps, in a case where Claude Code moves nothing: the
+// answer has the plain queued sentence (no "Moved …", no "moved
+// nothing …") and the command stays in the foreground. background
+// starts alpha with run_in_background; otherwise it starts in the
+// foreground and agent.background (Ctrl+B) moves it.
+func moveExclusion(t *testing.T, background bool) {
+	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.Agents.UserDir = t.TempDir()
+		c.Agents.DisableFork = true // run_in_background is honoured
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash"}, Effect: "allow"}}
+	}})
+	f := e.d.Fake()
+	task, _ := json.Marshal(map[string]any{"description": "alpha", "prompt": "KID", "run_in_background": background})
+	send, _ := json.Marshal(map[string]any{"to": "alpha", "text": "change of plan", "wake": false})
+	f.SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Agent", Args: task}}}, {Text: []string{"ok"}},
+		}},
+		{Name: "kid", Match: "^KID$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{{ID: "k1", Name: "Bash", Args: json.RawMessage(`{"command":": ; sleep 60; echo kid-done","timeout":120000}`)}}},
+			{Text: []string{"kid read it"}},
+		}},
+		{Name: "tell", Match: "^tell$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{{ID: "s1", Name: "SendMessage", Args: send}}}, {Text: []string{"told"}},
+		}},
+		{Name: "notice", Match: "<task-notification>", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}},
+	}})
+	spawn := e.submit(t, "spawn")
+	var kid string
+	deadline := time.Now().Add(20 * time.Second)
+	for kid == "" {
+		kids, err := e.d.App.SessionListFiltered(context.Background(), application.SessionFilter{ParentSessionID: e.sid, Kind: "subagent"})
+		if err == nil && len(kids) == 1 {
+			kid = kids[0].ID
+		} else if time.Now().After(deadline) {
+			t.Fatalf("children = %+v, %v", kids, err)
+		} else {
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	waitForeground(t, e, kid)
+	if !background {
+		if r, err := e.c.AgentBackground(ctx(t), kid); err != nil || !r.Moved {
+			t.Fatalf("agent.background = %+v, %v", r, err)
+		}
+	}
+	e.wait(t, spawn, "COMPLETED")
+	e.wait(t, e.submit(t, "tell"), "COMPLETED")
+	var got string
+	for _, r := range f.Requests() {
+		if s := requestText(r); strings.Contains(s, "Message queued for delivery to ") {
+			got = s
+		}
+	}
+	want := " at its next tool round. If it finishes first, it is resumed with the message and notifies again, so wait for that notification before resending."
+	if !strings.Contains(got, want) || strings.Contains(got, "Moved 1") || strings.Contains(got, "moved nothing") {
+		t.Fatalf("SendMessage result:\n%s", got)
+	}
+	time.Sleep(time.Second)
+	if n := len(application.ProcsOf(e.d.App).ForegroundCalls(kid)); n != 1 {
+		t.Fatalf("the subagent's foreground calls = %d, want 1 (nothing moves)", n)
+	}
+	_ = e.c.Do(ctx(t), "agent.cancel", map[string]any{"session_id": kid}, nil)
+}
+
+// MSG-03 exclusions, as Claude Code 2.1.339: a subagent that started in
+// the foreground (moved to the background later) is not a target, and
+// CLAUDE_CODE_SIMPLE turns the move off.
+func TestL3SendMessageMoveExclusions(t *testing.T) {
+	t.Run("started in the foreground", func(t *testing.T) { moveExclusion(t, false) })
+	t.Run("CLAUDE_CODE_SIMPLE", func(t *testing.T) {
+		t.Setenv("CLAUDE_CODE_SIMPLE", "1")
+		moveExclusion(t, true)
+	})
+}
