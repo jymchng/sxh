@@ -43,8 +43,8 @@
   unless a deny rule matches, with Claude Code's two error texts and its
   2-minute limit. A skill's `model`, `allowed-tools` and
   `disallowed-tools` hold for its turn.
-- The MCP permission prompt reads `<server> — <Title> Tool: (MCP)` and
-  shows `About the <server> — <Title> Tool:` with the tool's description.
+- An MCP tool without a title is named with a capital in its permission
+  prompt (`probe — Slowrw Tool: (MCP)`), as in Claude Code.
 - A call to a tool that does not exist answers `Error: No such tool
   available: <name>`, and such an MCP call is shown outside its group.
 - `sxh mcp list` shows `✘ Blocked by enterprise managed policy` for a
