@@ -11,18 +11,14 @@
 package hooks
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
@@ -171,17 +167,14 @@ func TimeoutOf(h Hook) time.Duration {
 	if h.Timeout > 0 {
 		return h.Timeout
 	}
+	if t := typeTimeout(h); t > 0 {
+		return t
+	}
 	if t, ok := eventTimeouts[h.Event]; ok {
 		return t
 	}
 	return DefaultTimeout
 }
-
-// maxOutput bounds captured stdout and stderr (each).
-const maxOutput = 64 << 10
-
-// maxMessage bounds the message fed to the model, the user or an event.
-const maxMessage = 8 << 10
 
 // Hook is one configured hook with its origin.
 type Hook struct {
@@ -416,19 +409,43 @@ type Payload struct {
 	// (~/.sxh/projects/<slug>/<session>.jsonl, in Claude Code's row
 	// shape); the runner fills it in.
 	TranscriptPath string `json:"transcript_path,omitempty"`
-	TurnID         string `json:"turn_id,omitempty"`
-	Cwd            string `json:"cwd"`
-	HookEventName  string `json:"hook_event_name"`
+	// TurnID is sxh's turn (an sxh extra); PromptID is Claude Code's
+	// prompt_id, the id of the user prompt the turn serves (absent before
+	// the first input).
+	TurnID   string `json:"turn_id,omitempty"`
+	PromptID string `json:"prompt_id,omitempty"`
+	Cwd      string `json:"cwd"`
+	// ScratchpadDir is the session's scratchpad directory, when it has one.
+	ScratchpadDir string `json:"scratchpad_dir,omitempty"`
+	// PermissionMode is the session's mode in Claude Code's spelling
+	// ("default", "acceptEdits", "plan", "auto", "dontAsk",
+	// "bypassPermissions"), on turn-scoped events.
+	PermissionMode string `json:"permission_mode,omitempty"`
+	// Effort is {"level": …} on tool and Stop events.
+	Effort        *Effort `json:"effort,omitempty"`
+	HookEventName string  `json:"hook_event_name"`
 	// PreToolUse / PostToolUse.
 	ToolName     string          `json:"tool_name,omitempty"`
 	ToolInput    json.RawMessage `json:"tool_input,omitempty"`
 	ToolResponse any             `json:"tool_response,omitempty"`
 	ToolUseID    string          `json:"tool_use_id,omitempty"`
+	// PermissionRequest: the rules the prompt would offer to add.
+	PermissionSuggestions []PermissionSuggestion `json:"permission_suggestions,omitempty"`
 	// UserPromptSubmit.
 	Prompt string `json:"prompt,omitempty"`
 	// Stop.
 	StopHookActive *bool  `json:"stop_hook_active,omitempty"`
 	LastMessage    string `json:"last_assistant_message,omitempty"`
+	// Stop: the session's background tasks and scheduled prompts (always
+	// present, possibly empty, on Stop).
+	BackgroundTasks *[]BackgroundTask `json:"background_tasks,omitempty"`
+	SessionCrons    *[]SessionCron    `json:"session_crons,omitempty"`
+	// SessionStart on resume: how long ago the last response came, and
+	// whether the prompt cache is likely gone (with what rewriting it
+	// costs, when the price is known).
+	SecondsSinceLastResponse *int64   `json:"seconds_since_last_response,omitempty"`
+	PromptCacheLikelyExpired *bool    `json:"prompt_cache_likely_expired,omitempty"`
+	EstimatedCacheWriteUSD   *float64 `json:"estimated_cache_write_usd,omitempty"`
 	// SessionStart ("startup"|"resume") and ConfigChange
 	// ("user_settings"|"project_settings"|"local_settings"|
 	// "policy_settings"|"skills").
@@ -516,6 +533,35 @@ type Payload struct {
 	Delta     *string `json:"delta,omitempty"`
 }
 
+// Effort is the effort field of a hook input.
+type Effort struct {
+	Level string `json:"level"`
+}
+
+// PermissionSuggestion is one entry of permission_suggestions (Claude
+// Code's permission update: {type:"addRules", rules:[{toolName,
+// ruleContent}], behavior, destination}).
+type PermissionSuggestion struct {
+	Type        string           `json:"type"`
+	Rules       []SuggestionRule `json:"rules,omitempty"`
+	Behavior    string           `json:"behavior,omitempty"`
+	Destination string           `json:"destination"`
+	Mode        string           `json:"mode,omitempty"`
+	Directories []string         `json:"directories,omitempty"`
+}
+
+// SuggestionRule is one rule of a permission suggestion.
+type SuggestionRule struct {
+	ToolName    string `json:"toolName"`
+	RuleContent string `json:"ruleContent,omitempty"`
+}
+
+// BackgroundTask is one entry of Stop's background_tasks.
+type BackgroundTask map[string]any
+
+// SessionCron is one entry of Stop's session_crons.
+type SessionCron map[string]any
+
 // BatchCall is one call of a PostToolBatch payload.
 type BatchCall struct {
 	ToolName     string          `json:"tool_name"`
@@ -533,349 +579,4 @@ func (n NullableString) MarshalJSON() ([]byte, error) {
 		return []byte("null"), nil
 	}
 	return json.Marshal(string(n))
-}
-
-// Outcome is the result of running one hook.
-type Outcome struct {
-	Hook     Hook
-	ExitCode int // -1 when the command could not start or was killed
-	// Blocked is true when the hook asked to stop the action: exit code
-	// 2, or stdout JSON with decision "block"/"deny".
-	Blocked  bool
-	TimedOut bool
-	Duration time.Duration
-	// Decision is the stdout JSON decision ("" when absent): "block",
-	// "deny", "allow" or "approve".
-	Decision string
-	// Message explains a block or a failure: the JSON reason, else
-	// stderr (exit 2), else a description of the failure. It is empty
-	// for a quiet success.
-	Message string
-	// AdditionalContext is extra text the hook wants added to the
-	// model's context.
-	AdditionalContext string
-	// PlainOutput: AdditionalContext is the hook's plain stdout (Claude
-	// Code's "hook success" text), not a JSON additionalContext.
-	PlainOutput bool
-	Stdout      string
-	Stderr      string
-
-	// Stopped: the hook answered continue: false (StopReason its
-	// stopReason); SystemMessage is its systemMessage.
-	Stopped       bool
-	StopReason    string
-	SystemMessage string
-	// Event-specific answers (hookSpecificOutput): PermissionDenied's
-	// retry, Elicitation's action and content, MessageDisplay's
-	// displayContent, CwdChanged's and FileChanged's watchPaths,
-	// WorktreeCreate's worktreePath, UserPromptExpansion's
-	// suppressOriginalPrompt, PreSkillShellCommand's updatedInput.
-	Retry                  bool
-	Action                 string
-	Content                json.RawMessage
-	DisplayContent         *string
-	WatchPaths             []string
-	WorktreePath           string
-	SuppressOriginalPrompt bool
-	UpdatedInput           json.RawMessage
-}
-
-type stdoutDoc struct {
-	Decision          string `json:"decision"`
-	Reason            string `json:"reason"`
-	AdditionalContext string `json:"additionalContext"`
-	Continue          *bool  `json:"continue"`
-	StopReason        string `json:"stopReason"`
-	SystemMessage     string `json:"systemMessage"`
-	Specific          struct {
-		PermissionDecision       string `json:"permissionDecision"`
-		PermissionDecisionReason string `json:"permissionDecisionReason"`
-		AdditionalContext        string `json:"additionalContext"`
-		// Decision answers a PermissionRequest.
-		Decision *struct {
-			Behavior string `json:"behavior"`
-			Message  string `json:"message"`
-		} `json:"decision"`
-		Retry                  bool            `json:"retry"`
-		Action                 string          `json:"action"`
-		Content                json.RawMessage `json:"content"`
-		DisplayContent         *string         `json:"displayContent"`
-		WatchPaths             []string        `json:"watchPaths"`
-		WorktreePath           string          `json:"worktreePath"`
-		SuppressOriginalPrompt bool            `json:"suppressOriginalPrompt"`
-		UpdatedInput           json.RawMessage `json:"updatedInput"`
-	} `json:"hookSpecificOutput"`
-}
-
-type capBuffer struct {
-	buf bytes.Buffer
-	max int
-}
-
-func (c *capBuffer) Write(p []byte) (int, error) {
-	if room := c.max - c.buf.Len(); room > 0 {
-		if len(p) > room {
-			c.buf.Write(p[:room])
-		} else {
-			c.buf.Write(p)
-		}
-	}
-	return len(p), nil
-}
-
-func clip(s string) string {
-	s = strings.TrimSpace(s)
-	if len(s) > maxMessage {
-		s = s[:maxMessage] + "… (truncated)"
-	}
-	return s
-}
-
-// Runner executes hook commands.
-type Runner struct {
-	// Shell is the interpreter (default "sh"); it is invoked as
-	// Shell -c <command>.
-	Shell string
-	// Env is appended to the daemon's environment for every hook.
-	Env []string
-	// TranscriptPath returns the transcript file of a session ("" when
-	// there is none). It fills transcript_path, and
-	// agent_transcript_path of SubagentStart and SubagentStop.
-	TranscriptPath func(ctx context.Context, sessionID string) string
-	// EnvFile returns the file the n-th hook (from 0) of an event may
-	// write export statements to, for the session's later shell
-	// commands ("" for an event that has none). The hook finds it in
-	// SXH_ENV_FILE and CLAUDE_ENV_FILE.
-	EnvFile func(sessionID, event string, n int) string
-}
-
-// Run executes one hook in dir with payload on stdin and waits for it,
-// its timeout or ctx. It never returns an error: failures are described
-// by the Outcome (a hook that cannot run does not block).
-func (r *Runner) Run(ctx context.Context, h Hook, dir string, payload Payload) Outcome {
-	return r.run(ctx, h, dir, payload, 0)
-}
-
-// run is Run for the n-th selected hook of a dispatch.
-func (r *Runner) run(ctx context.Context, h Hook, dir string, payload Payload, n int) Outcome {
-	out := Outcome{Hook: h, ExitCode: -1}
-	if r != nil && r.TranscriptPath != nil && payload.SessionID != "" {
-		if payload.TranscriptPath == "" {
-			payload.TranscriptPath = r.TranscriptPath(ctx, payload.SessionID)
-		}
-		if payload.AgentID != "" && payload.AgentTranscriptPath == "" {
-			payload.AgentTranscriptPath = r.TranscriptPath(ctx, payload.AgentID)
-		}
-	}
-	timeout := TimeoutOf(h)
-	input, err := json.Marshal(payload)
-	if err != nil {
-		out.Message = "hook payload: " + err.Error()
-		return out
-	}
-	shell := "sh"
-	if r != nil && r.Shell != "" {
-		shell = r.Shell
-	}
-	runCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-
-	cmd := exec.Command(shell, "-c", h.Command)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(),
-		"SXH_PROJECT_DIR="+dir,
-		"CLAUDE_PROJECT_DIR="+dir,
-		"SXH_HOOK_EVENT="+h.Event,
-		"SXH_SESSION_ID="+payload.SessionID,
-	)
-	if r != nil {
-		cmd.Env = append(cmd.Env, r.Env...)
-		if r.EnvFile != nil && payload.SessionID != "" {
-			if f := r.EnvFile(payload.SessionID, h.Event, n); f != "" {
-				cmd.Env = append(cmd.Env, "SXH_ENV_FILE="+f, "CLAUDE_ENV_FILE="+f)
-			}
-		}
-	}
-	cmd.Stdin = bytes.NewReader(input)
-	stdout := &capBuffer{max: maxOutput}
-	stderr := &capBuffer{max: maxOutput}
-	cmd.Stdout, cmd.Stderr = stdout, stderr
-	// Own process group so a timeout kills the whole tree; WaitDelay
-	// stops Wait from hanging on pipes inherited by grandchildren. It is
-	// also how long Wait lets the output copiers drain after the hook
-	// exits, so it must not be short: under load a 500ms window lost the
-	// stderr reason of an exit-2 block.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.WaitDelay = 2 * time.Second
-
-	start := time.Now()
-	if err := cmd.Start(); err != nil {
-		out.Message = "hook could not start: " + err.Error()
-		return out
-	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
-	var waitErr error
-	select {
-	case waitErr = <-done:
-	case <-runCtx.Done():
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		waitErr = <-done
-		out.TimedOut = errors.Is(runCtx.Err(), context.DeadlineExceeded)
-	}
-	out.Duration = time.Since(start)
-	out.Stdout, out.Stderr = stdout.buf.String(), stderr.buf.String()
-
-	if runCtx.Err() != nil {
-		if out.TimedOut {
-			out.Message = fmt.Sprintf("hook timed out after %s", timeout)
-		} else {
-			out.Message = "hook cancelled"
-		}
-		return out
-	}
-	if waitErr != nil {
-		var ee *exec.ExitError
-		if errors.As(waitErr, &ee) && ee.ExitCode() >= 0 {
-			out.ExitCode = ee.ExitCode()
-		} else {
-			out.Message = "hook failed: " + waitErr.Error()
-			return out
-		}
-	} else {
-		out.ExitCode = 0
-	}
-
-	switch out.ExitCode {
-	case 0:
-		var doc stdoutDoc
-		trimmed := strings.TrimSpace(out.Stdout)
-		if strings.HasPrefix(trimmed, "{") && json.Unmarshal([]byte(trimmed), &doc) == nil {
-			out.Decision = strings.ToLower(doc.Decision)
-			reason := doc.Reason
-			if d := strings.ToLower(doc.Specific.PermissionDecision); d != "" {
-				out.Decision = d
-				if doc.Specific.PermissionDecisionReason != "" {
-					reason = doc.Specific.PermissionDecisionReason
-				}
-			}
-			if dd := doc.Specific.Decision; dd != nil && h.Event == PermissionRequest {
-				out.Decision = strings.ToLower(dd.Behavior)
-				if dd.Message != "" {
-					reason = dd.Message
-				}
-			}
-			sp := doc.Specific
-			out.Retry, out.Action, out.Content = sp.Retry, strings.ToLower(sp.Action), sp.Content
-			out.DisplayContent, out.WatchPaths, out.WorktreePath = sp.DisplayContent, sp.WatchPaths, sp.WorktreePath
-			out.SuppressOriginalPrompt, out.UpdatedInput = sp.SuppressOriginalPrompt, sp.UpdatedInput
-			out.SystemMessage = clip(doc.SystemMessage)
-			if doc.Continue != nil && !*doc.Continue {
-				out.Stopped, out.StopReason = true, clip(doc.StopReason)
-				out.Decision = "block"
-				if reason == "" {
-					reason = doc.StopReason
-				}
-			}
-			out.AdditionalContext = clip(doc.AdditionalContext)
-			if out.AdditionalContext == "" {
-				out.AdditionalContext = clip(doc.Specific.AdditionalContext)
-			}
-			if out.Decision == "block" || out.Decision == "deny" {
-				out.Blocked = true
-				if reason == "" {
-					reason = "blocked by hook"
-				}
-			}
-			out.Message = clip(reason)
-			if out.Message == "" {
-				out.Message = clip(doc.SystemMessage)
-			}
-		} else if h.Event == UserPromptSubmit || h.Event == SessionStart || h.Event == SubagentStart ||
-			h.Event == UserPromptExpansion || h.Event == PostModelSwitch {
-			// Plain stdout of these events is context for the model.
-			out.AdditionalContext = clip(strings.TrimSpace(out.Stdout))
-			out.PlainOutput = out.AdditionalContext != ""
-		}
-	case 2:
-		out.Blocked = true
-		out.Message = clip(out.Stderr)
-		if out.Message == "" {
-			out.Message = "blocked by hook (exit code 2)"
-		}
-	default:
-		out.Message = clip(out.Stderr)
-		if out.Message == "" {
-			out.Message = fmt.Sprintf("hook exited with code %d", out.ExitCode)
-		}
-	}
-	return out
-}
-
-// Result aggregates the hooks run for one event.
-type Result struct {
-	Outcomes []Outcome
-	// Blocked is true when a hook blocked; Reason is its message, with
-	// the label of the hook that blocked.
-	Blocked bool
-	Reason  string
-	// Context collects the additionalContext of every hook that ran.
-	Context []string
-}
-
-// Observer follows a dispatch: Start is called before each hook runs
-// (index is 1-based, total the number of selected hooks), Done after it.
-// Either may be nil.
-type Observer struct {
-	Start func(index, total int, h Hook)
-	Done  func(o Outcome)
-}
-
-// Dispatch runs, in order, the hooks of list that apply to event and
-// subject, stopping at the first one that blocks. observe is called
-// after each hook (may be nil).
-func (r *Runner) Dispatch(ctx context.Context, list []Hook, event, subject, dir string, payload Payload, observe func(Outcome)) Result {
-	return r.DispatchObserved(ctx, list, event, subject, dir, payload, Observer{Done: observe})
-}
-
-// BlockReason words a blocking hook the way Claude Code shows it:
-// "<Event>:<subject> hook error: [<command>]: <message>".
-func BlockReason(event, subject string, o Outcome) string {
-	label := event
-	if subject != "" {
-		label += ":" + subject
-	}
-	return fmt.Sprintf("%s hook error: [%s]: %s", label, o.Hook.Command, o.Message)
-}
-
-// DispatchObserved is Dispatch with a start callback (hook progress).
-func (r *Runner) DispatchObserved(ctx context.Context, list []Hook, event, subject, dir string, payload Payload, obs Observer) Result {
-	var res Result
-	payload.HookEventName = event
-	if payload.Cwd == "" {
-		payload.Cwd = dir
-	}
-	selected := Select(list, event, subject)
-	for i, h := range selected {
-		if ctx.Err() != nil {
-			break
-		}
-		if obs.Start != nil {
-			obs.Start(i+1, len(selected), h)
-		}
-		o := r.run(ctx, h, dir, payload, i)
-		res.Outcomes = append(res.Outcomes, o)
-		if obs.Done != nil {
-			obs.Done(o)
-		}
-		if o.AdditionalContext != "" {
-			res.Context = append(res.Context, o.AdditionalContext)
-		}
-		if o.Blocked {
-			res.Blocked = true
-			res.Reason = BlockReason(event, subject, o)
-			break
-		}
-	}
-	return res
 }

@@ -48,8 +48,8 @@ func TestParseHooksJSONBothShapes(t *testing.T) {
 			{"type":"command","command":"fmt.sh","timeout":"1500ms"},
 			{"type":"command","command":"lint.sh"}]}],
 		"Stop":[{"command":"notify.sh"}]}}`
-	byEvent, err := ParseHooksJSON([]byte(doc), "hooks")
-	if err != nil {
+	byEvent, warns, err := ParseHooksJSON([]byte(doc), "hooks")
+	if err != nil || len(warns) != 0 {
 		t.Fatal(err)
 	}
 	list := FromConfig(byEvent, "project", "/w/.sxh/settings.json")
@@ -69,26 +69,56 @@ func TestParseHooksJSONBothShapes(t *testing.T) {
 		t.Fatalf("Select = %+v", got)
 	}
 
-	for name, bad := range map[string]string{
-		"unknown event": `{"hooks":{"OnWhatever":[{"command":"x"}]}}`,
-		"no command":    `{"hooks":{"Stop":[{"matcher":"x"}]}}`,
-		"bad type":      `{"hooks":{"Stop":[{"type":"http","command":"x"}]}}`,
-		"unknown field": `{"hooks":{"Stop":[{"command":"x","async":true}]}}`,
-		"huge timeout":  `{"hooks":{"Stop":[{"command":"x","timeout":99999}]}}`,
-		"not json":      `{`,
+	// Claude Code 2.1.337 drops a bad entry with a warning and keeps the
+	// rest of the file; unknown fields are stripped.
+	for name, c := range map[string]struct {
+		doc  string
+		warn string
+		kept int
+	}{
+		"unknown event": {`{"hooks":{"OnWhatever":[{"command":"x"}],"Stop":[{"command":"y"}]}}`, "hooks.OnWhatever: unknown hook event; entry ignored", 1},
+		"no command":    {`{"hooks":{"Stop":[{"matcher":"x"},{"command":"y"}]}}`, "hooks.Stop.0: command is required; entry ignored", 1},
+		"bad type":      {`{"hooks":{"Stop":[{"hooks":[{"type":"webhook","command":"x"}]}]}}`, "hooks.Stop.0.hooks.0: hook type \"webhook\"", 0},
+		"bad shell":     {`{"hooks":{"Stop":[{"command":"x","shell":"fish"}]}}`, "shell must be", 0},
 	} {
-		if _, err := ParseHooksJSON([]byte(bad), "hooks"); err == nil {
-			t.Errorf("%s: accepted", name)
+		got, warns, err := ParseHooksJSON([]byte(c.doc), "hooks")
+		n := 0
+		for _, l := range got {
+			n += len(l)
+		}
+		if err != nil || n != c.kept || len(warns) != 1 || !strings.Contains(warns[0], c.warn) {
+			t.Errorf("%s: kept %d, warnings %q, err %v", name, n, warns, err)
 		}
 	}
-	if got, err := ParseHooksJSON([]byte(`{"other":1}`), "hooks"); err != nil || len(got) != 0 {
+	// Fields of the other handler types and of command hooks load.
+	all := `{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[
+		{"type":"command","command":"x","async":true,"if":"Bash(git *)","once":true,"onFailure":"block","shell":"bash","future":1},
+		{"type":"command","command":"/bin/echo","args":["a b"]},
+		{"type":"http","url":"https://h.example/x","headers":{"A":"$T"},"allowedEnvVars":["T"]},
+		{"type":"prompt","prompt":"ok? $ARGUMENTS","model":"m","continueOnBlock":true},
+		{"type":"agent","prompt":"verify"},
+		{"type":"mcp_tool","server":"s","tool":"t","input":{"p":"${tool_input.command}"}}]}]}}`
+	byEvent, warns, err = ParseHooksJSON([]byte(all), "hooks")
+	if err != nil || len(warns) != 0 {
+		t.Fatalf("all types: %v %v", warns, err)
+	}
+	hl := FromConfig(byEvent, "user", "u")
+	if len(hl) != 6 || !hl[0].Async || hl[0].If != "Bash(git *)" || !hl[0].Once || hl[0].OnFailure != "block" ||
+		len(hl[1].Args) != 1 || hl[2].URL == "" || hl[2].Headers["A"] != "$T" || hl[3].Prompt == "" || !hl[3].ContinueOnBlock ||
+		hl[4].TypeOf() != "agent" || hl[5].Server != "s" || string(hl[5].Input) == "" {
+		t.Fatalf("all types = %+v", hl)
+	}
+	if _, _, err := ParseHooksJSON([]byte(`{`), "hooks"); err == nil {
+		t.Error("not json: accepted")
+	}
+	if got, _, err := ParseHooksJSON([]byte(`{"other":1}`), "hooks"); err != nil || len(got) != 0 {
 		t.Fatalf("no hooks key: %v %v", got, err)
 	}
 }
 
 func TestLoadProjectSettings(t *testing.T) {
 	ws := t.TempDir()
-	if list, err := LoadProjectSettings(ws); err != nil || list != nil {
+	if list, _, err := LoadProjectSettings(ws); err != nil || list != nil {
 		t.Fatalf("missing file: %v %v", list, err)
 	}
 	if err := os.MkdirAll(filepath.Join(ws, ".sxh"), 0o755); err != nil {
@@ -98,14 +128,20 @@ func TestLoadProjectSettings(t *testing.T) {
 	if err := os.WriteFile(p, []byte(`{"hooks":{"SessionStart":[{"command":"echo hi"}]}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	list, err := LoadProjectSettings(ws)
+	list, _, err := LoadProjectSettings(ws)
 	if err != nil || len(list) != 1 || list[0].Source != p || list[0].Scope != "project" {
 		t.Fatalf("list = %+v, %v", list, err)
 	}
-	if err := os.WriteFile(p, []byte(`{"hooks":{"Nope":[]}}`), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte(`{"hooks":{"Nope":[],"Stop":[{"command":"y"}]}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadProjectSettings(ws); err == nil || !strings.Contains(err.Error(), p) {
+	if list, warns, err := LoadProjectSettings(ws); err != nil || len(list) != 1 || len(warns) != 1 {
+		t.Fatalf("unknown event: %v %v %v", list, warns, err)
+	}
+	if err := os.WriteFile(p, []byte(`{"hooks":`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := LoadProjectSettings(ws); err == nil || !strings.Contains(err.Error(), p) {
 		t.Fatalf("invalid file error = %v", err)
 	}
 }
@@ -184,7 +220,7 @@ func TestRunStdoutJSONDecisions(t *testing.T) {
 		t.Fatalf("additionalContext: %+v", ctxOut)
 	}
 	allow := run(t, Hook{Event: PreToolUse, Command: `echo '{"decision":"approve"}'`}, Payload{})
-	if allow.Blocked || allow.Decision != "approve" {
+	if allow.Blocked || allow.Decision != "allow" {
 		t.Fatalf("approve: %+v", allow)
 	}
 	stop := run(t, Hook{Event: Stop, Command: `echo '{"continue":false,"stopReason":"halt"}'`}, Payload{})
@@ -230,28 +266,62 @@ func TestRunHonoursContextCancel(t *testing.T) {
 	}
 }
 
-func TestDispatchStopsAtFirstBlockAndCollectsContext(t *testing.T) {
+func TestDispatchRunsInParallelAndAggregates(t *testing.T) {
 	dir := t.TempDir()
 	list := []Hook{
-		{Event: PreToolUse, Matcher: "Bash", Command: `echo '{"additionalContext":"ctx-1"}'`},
+		{Event: PreToolUse, Matcher: "Bash", Command: `sleep 1; echo '{"additionalContext":"ctx-1"}'`},
 		{Event: PreToolUse, Matcher: "Read", Command: "touch wrong-matcher"},
 		{Event: PostToolUse, Matcher: "*", Command: "touch wrong-event"},
-		{Event: PreToolUse, Matcher: "*", Command: "echo denied >&2; exit 2"},
-		{Event: PreToolUse, Matcher: "*", Command: "touch after-block"},
+		{Event: PreToolUse, Matcher: "*", Command: "sleep 1; echo denied >&2; exit 2"},
+		{Event: PreToolUse, Matcher: "*", Command: "sleep 1; touch after-block"},
+		// The same handler from another file runs once.
+		{Event: PreToolUse, Matcher: "Bash", Command: "sleep 1; touch after-block", Scope: "project"},
+		{Event: PreToolUse, Matcher: "*", Command: `echo '{"hookSpecificOutput":{"permissionDecision":"ask"}}'`},
 	}
 	var seen []string
+	start := time.Now()
 	res := (&Runner{}).Dispatch(context.Background(), list, PreToolUse, "Bash", dir, Payload{}, func(o Outcome) {
 		seen = append(seen, o.Hook.Command)
 	})
-	if !res.Blocked || res.Reason != "PreToolUse:Bash hook error: ["+res.Outcomes[len(res.Outcomes)-1].Hook.Command+"]: denied" {
+	if d := time.Since(start); d > 2500*time.Millisecond {
+		t.Fatalf("hooks ran one after another: %s", d)
+	}
+	if !res.Blocked || res.Reason != "PreToolUse:Bash hook error: [sleep 1; echo denied >&2; exit 2]: denied" || res.Decision != "deny" {
 		t.Fatalf("result = %+v", res)
 	}
-	if len(res.Outcomes) != 2 || len(seen) != 2 || len(res.Context) != 1 || res.Context[0] != "ctx-1" {
+	if len(res.Outcomes) != 4 || len(seen) != 4 || len(res.Context) != 1 || res.Context[0] != "ctx-1" {
 		t.Fatalf("outcomes = %+v seen = %v", res.Outcomes, seen)
 	}
-	for _, f := range []string{"wrong-matcher", "wrong-event", "after-block"} {
+	if _, err := os.Stat(filepath.Join(dir, "after-block")); err != nil {
+		t.Fatal("a hook after the blocking one did not run")
+	}
+	for _, f := range []string{"wrong-matcher", "wrong-event"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
 			t.Fatalf("hook %s ran but must not", f)
+		}
+	}
+}
+
+func TestPreToolUseDecisionPrecedence(t *testing.T) {
+	dec := func(d string) Hook {
+		return Hook{Event: PreToolUse, Command: `echo '{"hookSpecificOutput":{"permissionDecision":"` + d + `","permissionDecisionReason":"` + d + `-why"}}'`}
+	}
+	for _, c := range []struct {
+		in   []string
+		want string
+	}{
+		{[]string{"allow", "ask"}, "ask"},
+		{[]string{"allow", "defer", "ask"}, "defer"},
+		{[]string{"defer", "deny", "allow"}, "deny"},
+		{[]string{"allow"}, "allow"},
+	} {
+		var list []Hook
+		for _, d := range c.in {
+			list = append(list, dec(d))
+		}
+		res := (&Runner{}).Dispatch(context.Background(), list, PreToolUse, "Bash", t.TempDir(), Payload{}, nil)
+		if res.Decision != c.want || res.DecisionReason != c.want+"-why" {
+			t.Errorf("%v: decision %q (%q)", c.in, res.Decision, res.DecisionReason)
 		}
 	}
 }

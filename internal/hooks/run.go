@@ -1,0 +1,626 @@
+package hooks
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/config"
+)
+
+// Outcome is the result of running one hook.
+type Outcome struct {
+	Hook     Hook
+	ExitCode int // -1 when the handler could not run or was killed
+	// Blocked is true when the hook asked to stop the action: exit code
+	// 2, stdout JSON with decision "block"/"deny", or a failure of an
+	// onFailure "block" hook.
+	Blocked  bool
+	TimedOut bool
+	// Failed: the hook could not start, timed out, was cancelled, or (for
+	// http) answered with an error status.
+	Failed   bool
+	Duration time.Duration
+	// Decision is the stdout JSON decision ("" when absent): "block",
+	// "deny", "allow", "approve", "ask" or "defer".
+	Decision string
+	// Message explains a block or a failure: the JSON reason, else
+	// stderr (exit 2), else a description of the failure. It is empty
+	// for a quiet success.
+	Message string
+	// AdditionalContext is extra text the hook wants added to the
+	// model's context.
+	AdditionalContext string
+	// PlainOutput: AdditionalContext is the hook's plain stdout (Claude
+	// Code's "hook success" text), not a JSON additionalContext.
+	PlainOutput bool
+	Stdout      string
+	Stderr      string
+	// JSON: stdout was a hook JSON document.
+	JSON bool
+
+	// Stopped: the hook answered continue: false (StopReason its
+	// stopReason); SystemMessage is its systemMessage.
+	Stopped       bool
+	StopReason    string
+	SystemMessage string
+	// TerminalSequence is the allow-listed terminal escape sequence the
+	// hook asked to write (OSC 0/1/2/9/99/777 or BEL; "" when none or
+	// refused).
+	TerminalSequence string
+	// Event-specific answers (hookSpecificOutput): PermissionDenied's
+	// retry, Elicitation's action and content, MessageDisplay's
+	// displayContent, CwdChanged's and FileChanged's watchPaths,
+	// WorktreeCreate's worktreePath, UserPromptExpansion's
+	// suppressOriginalPrompt, PreToolUse's, PermissionRequest's and
+	// PreSkillShellCommand's updatedInput.
+	Retry                  bool
+	Action                 string
+	Content                json.RawMessage
+	DisplayContent         *string
+	WatchPaths             []string
+	WorktreePath           string
+	SuppressOriginalPrompt bool
+	UpdatedInput           json.RawMessage
+	// PermissionRequest: updatedPermissions (Claude Code's permission
+	// updates) and interrupt (end the turn with a denial).
+	UpdatedPermissions json.RawMessage
+	Interrupt          bool
+	// PostToolUse: the result that replaces the tool's (raw JSON: a
+	// string, or a tool's own result object).
+	UpdatedToolOutput json.RawMessage
+	// SessionStart / UserPromptSubmit: the session's new title;
+	// SessionStart: reloadSkills and initialUserMessage (print mode).
+	SessionTitle       string
+	ReloadSkills       bool
+	InitialUserMessage string
+	// Async: the hook was started in the background (its own outcome is
+	// delivered later through Runner.AsyncDone).
+	Async bool
+}
+
+// NonBlockingError reports a hook that failed without blocking: an exit
+// code other than 0 and 2, or a failure (Claude Code's "<hook> hook
+// error" row with "Failed with non-blocking status code: …").
+func (o Outcome) NonBlockingError() bool {
+	return !o.Blocked && !o.Async && (o.ExitCode > 0 && o.ExitCode != 2 || o.Failed && !o.cancelled())
+}
+
+func (o Outcome) cancelled() bool { return o.Message == "hook cancelled" }
+
+type specificDoc struct {
+	PermissionDecision       string `json:"permissionDecision"`
+	PermissionDecisionReason string `json:"permissionDecisionReason"`
+	AdditionalContext        string `json:"additionalContext"`
+	// Decision answers a PermissionRequest.
+	Decision *struct {
+		Behavior           string          `json:"behavior"`
+		Message            string          `json:"message"`
+		UpdatedInput       json.RawMessage `json:"updatedInput"`
+		UpdatedPermissions json.RawMessage `json:"updatedPermissions"`
+		Interrupt          bool            `json:"interrupt"`
+	} `json:"decision"`
+	Retry                  bool            `json:"retry"`
+	Action                 string          `json:"action"`
+	Content                json.RawMessage `json:"content"`
+	DisplayContent         *string         `json:"displayContent"`
+	WatchPaths             []string        `json:"watchPaths"`
+	WorktreePath           string          `json:"worktreePath"`
+	SuppressOriginalPrompt bool            `json:"suppressOriginalPrompt"`
+	UpdatedInput           json.RawMessage `json:"updatedInput"`
+	UpdatedToolOutput      json.RawMessage `json:"updatedToolOutput"`
+	UpdatedMCPToolOutput   json.RawMessage `json:"updatedMCPToolOutput"`
+	SessionTitle           string          `json:"sessionTitle"`
+	ReloadSkills           bool            `json:"reloadSkills"`
+	InitialUserMessage     string          `json:"initialUserMessage"`
+}
+
+type stdoutDoc struct {
+	Decision          string      `json:"decision"`
+	Reason            string      `json:"reason"`
+	AdditionalContext string      `json:"additionalContext"`
+	Continue          *bool       `json:"continue"`
+	StopReason        string      `json:"stopReason"`
+	SystemMessage     string      `json:"systemMessage"`
+	TerminalSequence  string      `json:"terminalSequence"`
+	Specific          specificDoc `json:"hookSpecificOutput"`
+}
+
+// maxOutput bounds captured stdout and stderr (each).
+const maxOutput = 1 << 20
+
+type capBuffer struct {
+	buf bytes.Buffer
+	max int
+}
+
+func (c *capBuffer) Write(p []byte) (int, error) {
+	if room := c.max - c.buf.Len(); room > 0 {
+		if len(p) > room {
+			c.buf.Write(p[:room])
+		} else {
+			c.buf.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+// Runner executes hooks.
+type Runner struct {
+	// Shell, when set, replaces the shell of command hooks (tests); it is
+	// invoked as Shell -c <command>.
+	Shell string
+	// Env is appended to the daemon's environment for every hook.
+	Env []string
+	// TranscriptPath returns the transcript file of a session ("" when
+	// there is none). It fills transcript_path, and
+	// agent_transcript_path of SubagentStart and SubagentStop.
+	TranscriptPath func(ctx context.Context, sessionID string) string
+	// EnvFile returns the file the n-th hook (from 0) of an event may
+	// write export statements to, for the session's later shell
+	// commands ("" for an event that has none). The hook finds it in
+	// SXH_ENV_FILE and CLAUDE_ENV_FILE.
+	EnvFile func(sessionID, event string, n int) string
+	// Enrich fills the common input fields of a session's hook
+	// (prompt_id, permission_mode, effort, scratchpad_dir, agent_id, …).
+	Enrich func(ctx context.Context, event string, p *Payload)
+	// If reports whether a hook's "if" rule matches the tool call of a
+	// payload (nil: every rule matches).
+	If func(rule string, p Payload) bool
+	// Overflow stores a hook text over the 10,000-character cap and
+	// returns the file it went to ("" when it could not be stored).
+	Overflow func(sessionID, text string) string
+	// Handlers of the types the daemon provides: prompt and agent hooks
+	// ask a model, mcp_tool hooks call an MCP server, http hooks may be
+	// refused by policy. A nil handler makes the hook fail.
+	Prompt  func(ctx context.Context, h Hook, p Payload, prompt string) (ok bool, reason string, err error)
+	Agent   func(ctx context.Context, h Hook, p Payload, prompt, dir string) (ok bool, reason string, err error)
+	MCPTool func(ctx context.Context, h Hook, p Payload, args json.RawMessage) (text string, isError bool, err error)
+	// HTTPAllowed checks an http hook against the managed allow-lists:
+	// it returns "" when the URL may be called, else the refusal, and the
+	// environment variables the headers may use (nil: the hook's own
+	// allowedEnvVars).
+	HTTPAllowed func(sessionID string, h Hook) (refusal string, envVars []string)
+	// AsyncDone receives the outcome of a hook started in the background
+	// (async, asyncRewake).
+	AsyncDone func(event string, p Payload, o Outcome)
+	// Once is told when a once hook ran (it is then removed).
+	Once func(h Hook)
+	// AsyncContext gives the context a background hook runs under (its
+	// cancellation kills the hook: print mode's teardown); nil: the
+	// dispatch's context without its cancellation.
+	AsyncContext func(ctx context.Context) context.Context
+
+	asyncMu sync.Mutex
+	asyncWG sync.WaitGroup
+	// agentSlots bounds the prompt and agent hooks that run at once.
+	agentSlots chan struct{}
+	slotsOnce  sync.Once
+}
+
+// maxModelHooks is how many prompt and agent hooks run at once (Claude
+// Code's limit of 12).
+const maxModelHooks = 12
+
+func (r *Runner) slots() chan struct{} {
+	r.slotsOnce.Do(func() { r.agentSlots = make(chan struct{}, maxModelHooks) })
+	return r.agentSlots
+}
+
+// Run executes one hook in dir with payload on stdin and waits for it,
+// its timeout or ctx. It never returns an error: failures are described
+// by the Outcome (a hook that cannot run does not block, unless its
+// onFailure is "block").
+func (r *Runner) Run(ctx context.Context, h Hook, dir string, payload Payload) Outcome {
+	if payload.HookEventName == "" {
+		payload.HookEventName = h.Event
+	}
+	if payload.Cwd == "" {
+		payload.Cwd = dir
+	}
+	r.enrich(ctx, h.Event, &payload)
+	return r.run(ctx, h, dir, payload, 0)
+}
+
+// enrich fills transcript paths and the common fields.
+func (r *Runner) enrich(ctx context.Context, event string, payload *Payload) {
+	if r == nil {
+		return
+	}
+	if r.TranscriptPath != nil && payload.SessionID != "" {
+		if payload.TranscriptPath == "" {
+			payload.TranscriptPath = r.TranscriptPath(ctx, payload.SessionID)
+		}
+		if payload.AgentID != "" && payload.AgentTranscriptPath == "" &&
+			(event == SubagentStart || event == SubagentStop) {
+			payload.AgentTranscriptPath = r.TranscriptPath(ctx, payload.AgentID)
+		}
+	}
+	if r.Enrich != nil {
+		r.Enrich(ctx, event, payload)
+	}
+}
+
+// run is Run for the n-th selected hook of a dispatch.
+func (r *Runner) run(ctx context.Context, h Hook, dir string, payload Payload, n int) Outcome {
+	if h.Async && h.TypeOf() == config.HookCommand {
+		return r.runAsync(ctx, h, dir, payload, n)
+	}
+	start := time.Now()
+	rw := r.execute(ctx, h, dir, payload, n)
+	o := r.outcome(h, payload, rw)
+	o.Duration = time.Since(start)
+	if r != nil && r.Once != nil && h.Once {
+		r.Once(h)
+	}
+	return o
+}
+
+// execute runs the handler of a hook under its timeout.
+func (r *Runner) execute(ctx context.Context, h Hook, dir string, payload Payload, n int) raw {
+	timeout := TimeoutOf(h)
+	input, err := json.Marshal(payload)
+	if err != nil {
+		return raw{exitCode: -1, failure: "hook payload: " + err.Error()}
+	}
+	runCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	var rw raw
+	switch h.TypeOf() {
+	case config.HookHTTP:
+		rw = r.runHTTP(runCtx, h, payload, input)
+	case config.HookPrompt, config.HookAgent:
+		rw = r.runModel(runCtx, h, payload, input, dir)
+	case config.HookMCPTool:
+		rw = r.runMCPTool(runCtx, h, payload, input)
+	default:
+		rw = r.runCommand(runCtx, h, dir, payload, input, n)
+	}
+	if rw.failure == "" && runCtx.Err() != nil && rw.exitCode < 0 {
+		rw.timedOut = ctx.Err() == nil
+		rw.cancelled = !rw.timedOut
+	}
+	switch {
+	case rw.timedOut:
+		rw.failure = describeTimeout(timeout)
+	case rw.cancelled:
+		rw.failure = "hook cancelled"
+	}
+	return rw
+}
+
+// failureIgnored lists the events where onFailure "block" does nothing
+// (Claude Code: Stop, SubagentStop, TaskCompleted, TeammateIdle; for
+// mcp_tool also Setup and SessionStart).
+func failureIgnored(h Hook) bool {
+	switch h.Event {
+	case Stop, SubagentStop, TaskCompleted, TeammateIdle:
+		return true
+	case Setup, SessionStart:
+		return h.TypeOf() == config.HookMCPTool
+	}
+	return h.Async
+}
+
+// failBlocks reports whether a failure of h blocks: onFailure "block"
+// (for mcp_tool any value but "continue"), and PreModelSwitch, whose
+// failure always blocks the switch.
+func failBlocks(h Hook) bool {
+	if failureIgnored(h) {
+		return false
+	}
+	if h.Event == PreModelSwitch {
+		return true
+	}
+	if h.TypeOf() == config.HookMCPTool {
+		return h.OnFailure != "" && h.OnFailure != "continue"
+	}
+	return h.OnFailure == "block"
+}
+
+// outcome reads what a handler produced.
+func (r *Runner) outcome(h Hook, p Payload, rw raw) Outcome {
+	out := Outcome{Hook: h, ExitCode: rw.exitCode, Stdout: rw.stdout, Stderr: rw.stderr, TimedOut: rw.timedOut}
+	if rw.failure != "" {
+		out.ExitCode = -1
+		out.Failed = true
+		out.Message = rw.failure
+		if !rw.cancelled && failBlocks(h) {
+			out.Blocked = true
+		}
+		return out
+	}
+	switch out.ExitCode {
+	case 0:
+		trimmed := strings.TrimSpace(out.Stdout)
+		var doc stdoutDoc
+		if strings.HasPrefix(trimmed, "{") && json.Unmarshal([]byte(trimmed), &doc) == nil {
+			out.JSON = true
+			r.readJSON(&out, h, p, doc)
+			return out
+		}
+		if strings.HasPrefix(trimmed, "{") && failBlocks(h) {
+			// Invalid JSON counts as a failure of an onFailure "block" hook.
+			out.Blocked, out.Failed = true, true
+			out.Message = "hook output is not valid JSON"
+			return out
+		}
+		switch h.Event {
+		case UserPromptSubmit, SessionStart, SubagentStart, UserPromptExpansion, PostModelSwitch, PreCompact, Setup:
+			// Plain stdout of these events is context for the model
+			// (PreCompact's: compaction instructions).
+			out.AdditionalContext = r.capText(p.SessionID, trimmed)
+			out.PlainOutput = out.AdditionalContext != ""
+		}
+	case 2:
+		out.Blocked = true
+		out.Message = clip(out.Stderr)
+		if out.Message == "" {
+			out.Message = "No stderr output"
+		}
+	default:
+		out.Message = clip(out.Stderr)
+		if out.Message == "" {
+			out.Message = "No stderr output"
+		}
+		if failBlocks(h) {
+			out.Blocked = true
+		}
+	}
+	return out
+}
+
+// readJSON applies a hook JSON document to an outcome.
+func (r *Runner) readJSON(out *Outcome, h Hook, p Payload, doc stdoutDoc) {
+	sp := doc.Specific
+	out.Decision = strings.ToLower(doc.Decision)
+	reason := doc.Reason
+	if d := strings.ToLower(sp.PermissionDecision); d != "" && (h.Event == PreToolUse || h.Event == PreSkillShellCommand) {
+		out.Decision = d
+		if sp.PermissionDecisionReason != "" {
+			reason = sp.PermissionDecisionReason
+		}
+	}
+	if dd := sp.Decision; dd != nil && h.Event == PermissionRequest {
+		out.Decision = strings.ToLower(dd.Behavior)
+		if dd.Message != "" {
+			reason = dd.Message
+		}
+		out.UpdatedPermissions, out.Interrupt = dd.UpdatedPermissions, dd.Interrupt
+		if len(dd.UpdatedInput) > 0 && string(dd.UpdatedInput) != "null" {
+			out.UpdatedInput = dd.UpdatedInput
+		}
+	}
+	out.Retry, out.Action, out.Content = sp.Retry, strings.ToLower(sp.Action), sp.Content
+	out.DisplayContent, out.WatchPaths, out.WorktreePath = sp.DisplayContent, sp.WatchPaths, sp.WorktreePath
+	out.SuppressOriginalPrompt = sp.SuppressOriginalPrompt
+	if len(sp.UpdatedInput) > 0 && string(sp.UpdatedInput) != "null" && out.UpdatedInput == nil {
+		out.UpdatedInput = sp.UpdatedInput
+	}
+	if h.Event == PostToolUse {
+		switch {
+		case len(sp.UpdatedToolOutput) > 0 && string(sp.UpdatedToolOutput) != "null":
+			out.UpdatedToolOutput = sp.UpdatedToolOutput
+		case len(sp.UpdatedMCPToolOutput) > 0 && string(sp.UpdatedMCPToolOutput) != "null":
+			out.UpdatedToolOutput = sp.UpdatedMCPToolOutput
+		}
+	}
+	if h.Event == SessionStart || h.Event == UserPromptSubmit {
+		out.SessionTitle = strings.TrimSpace(sp.SessionTitle)
+	}
+	if h.Event == SessionStart {
+		out.ReloadSkills = sp.ReloadSkills
+		out.InitialUserMessage = r.capText(p.SessionID, sp.InitialUserMessage)
+	}
+	out.TerminalSequence = TerminalSequence(doc.TerminalSequence)
+	out.SystemMessage = r.capText(p.SessionID, doc.SystemMessage)
+	if doc.Continue != nil && !*doc.Continue {
+		out.Stopped, out.StopReason = true, clip(doc.StopReason)
+		out.Decision = "block"
+		if reason == "" {
+			reason = doc.StopReason
+		}
+	}
+	out.AdditionalContext = r.capText(p.SessionID, doc.AdditionalContext)
+	if out.AdditionalContext == "" {
+		out.AdditionalContext = r.capText(p.SessionID, sp.AdditionalContext)
+	}
+	switch out.Decision {
+	case "block", "deny":
+		out.Blocked = true
+		if reason == "" {
+			reason = "Blocked by hook"
+		}
+	case "approve":
+		out.Decision = "allow"
+	}
+	out.Message = clip(reason)
+	if out.Message == "" && !out.Blocked {
+		out.Message = clip(doc.SystemMessage)
+	}
+}
+
+// Result aggregates the hooks run for one event.
+type Result struct {
+	Outcomes []Outcome
+	// Blocked is true when a hook blocked; Reason is its message, with
+	// the label of the hook that blocked.
+	Blocked bool
+	Reason  string
+	// Context collects the additionalContext of every hook that ran.
+	Context []string
+	// Decision is the aggregated permission decision of PreToolUse
+	// hooks, by Claude Code's precedence deny > defer > ask > allow ("" when
+	// no hook decided); DecisionReason its reason and DecisionHook the
+	// hook that gave it.
+	Decision       string
+	DecisionReason string
+	DecisionHook   *Outcome
+	// UpdatedInput is the last updatedInput a hook gave.
+	UpdatedInput json.RawMessage
+}
+
+// Observer follows a dispatch: Start is called before each hook runs
+// (index is 1-based, total the number of selected hooks), Done after it.
+// Either may be nil.
+type Observer struct {
+	Start func(index, total int, h Hook)
+	Done  func(o Outcome)
+}
+
+// Dispatch runs the hooks of list that apply to event and subject.
+// observe is called after each hook (may be nil).
+func (r *Runner) Dispatch(ctx context.Context, list []Hook, event, subject, dir string, payload Payload, observe func(Outcome)) Result {
+	return r.DispatchObserved(ctx, list, event, subject, dir, payload, Observer{Done: observe})
+}
+
+// BlockReason words a blocking hook the way Claude Code shows it:
+// "<Event>:<subject> hook error: [<command>]: <message>".
+func BlockReason(event, subject string, o Outcome) string {
+	label := event
+	if subject != "" {
+		label += ":" + subject
+	}
+	return fmt.Sprintf("%s hook error: [%s]: %s", label, o.Hook.Label(), o.Message)
+}
+
+// dedupKey identifies identical handlers: the same handler declared in
+// several files runs once (Claude Code dedupes by the handler's content).
+func dedupKey(h Hook) string {
+	b, _ := json.Marshal([]any{h.TypeOf(), h.Command, h.Args, h.Shell, h.If, h.URL, h.Headers, h.Prompt, h.Model, h.Server, h.Tool, string(h.Input), h.PluginRoot})
+	return string(b)
+}
+
+// Selected returns the hooks a dispatch would run: those matching the
+// event and subject whose "if" rule matches the call, identical handlers
+// once.
+func (r *Runner) Selected(list []Hook, event, subject string, payload Payload) []Hook {
+	var out []Hook
+	seen := map[string]bool{}
+	for _, h := range Select(list, event, subject) {
+		if h.If != "" && ifEvents[event] && r != nil && r.If != nil && !r.If(h.If, payload) {
+			continue
+		}
+		k := dedupKey(h)
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, h)
+	}
+	return out
+}
+
+// ifEvents are the events whose hooks' "if" rule is evaluated (on the
+// others it is ignored).
+var ifEvents = map[string]bool{
+	PreToolUse: true, PostToolUse: true, PostToolUseFailure: true,
+	PermissionRequest: true, PermissionDenied: true, PreSkillShellCommand: true,
+}
+
+// decisionRank is Claude Code's precedence of PreToolUse decisions.
+var decisionRank = map[string]int{"allow": 1, "ask": 2, "defer": 3, "deny": 4, "block": 4}
+
+// DispatchObserved is Dispatch with a start callback (hook progress).
+// The selected hooks run in parallel; their outcomes come back in the
+// order of the list, and the result aggregates them all.
+func (r *Runner) DispatchObserved(ctx context.Context, list []Hook, event, subject, dir string, payload Payload, obs Observer) Result {
+	var res Result
+	payload.HookEventName = event
+	if payload.Cwd == "" {
+		payload.Cwd = dir
+	}
+	r.enrich(ctx, event, &payload)
+	selected := r.Selected(list, event, subject, payload)
+	if len(selected) == 0 || ctx.Err() != nil {
+		return res
+	}
+	outs := make([]Outcome, len(selected))
+	var obsMu sync.Mutex
+	var wg sync.WaitGroup
+	for i, h := range selected {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			model := h.TypeOf() == config.HookPrompt || h.TypeOf() == config.HookAgent
+			if model {
+				select {
+				case r.slots() <- struct{}{}:
+					defer func() { <-r.slots() }()
+				case <-ctx.Done():
+					outs[i] = Outcome{Hook: h, ExitCode: -1, Failed: true, Message: "hook cancelled"}
+					return
+				}
+			}
+			if obs.Start != nil {
+				obsMu.Lock()
+				obs.Start(i+1, len(selected), h)
+				obsMu.Unlock()
+			}
+			o := r.run(ctx, h, dir, payload, i)
+			outs[i] = o
+			if obs.Done != nil {
+				obsMu.Lock()
+				obs.Done(o)
+				obsMu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	res.Outcomes = outs
+	for i := range outs {
+		o := &outs[i]
+		if o.AdditionalContext != "" {
+			res.Context = append(res.Context, o.AdditionalContext)
+		}
+		if len(o.UpdatedInput) > 0 {
+			res.UpdatedInput = o.UpdatedInput
+		}
+		if o.Blocked && !res.Blocked {
+			res.Blocked = true
+			res.Reason = BlockReason(event, subject, *o)
+		}
+		d := o.Decision
+		if o.Blocked {
+			d = "deny"
+		}
+		if decisionRank[d] > decisionRank[res.Decision] {
+			res.Decision, res.DecisionReason, res.DecisionHook = d, o.Message, o
+		}
+	}
+	return res
+}
+
+// Wait waits for the hooks started in the background (print mode's
+// teardown kills them through their context instead).
+func (r *Runner) Wait() { r.asyncWG.Wait() }
+
+// runAsync starts a command hook in the background: it cannot block,
+// and its outcome goes to AsyncDone when it ends.
+func (r *Runner) runAsync(ctx context.Context, h Hook, dir string, payload Payload, n int) Outcome {
+	bg := context.WithoutCancel(ctx)
+	if r != nil && r.AsyncContext != nil {
+		bg = r.AsyncContext(ctx)
+	}
+	r.asyncWG.Add(1)
+	go func() {
+		defer r.asyncWG.Done()
+		start := time.Now()
+		hh := h
+		hh.Async = false
+		rw := r.execute(bg, hh, dir, payload, n)
+		o := r.outcome(hh, payload, rw)
+		o.Duration = time.Since(start)
+		if r.Once != nil && h.Once {
+			r.Once(h)
+		}
+		if r.AsyncDone != nil {
+			r.AsyncDone(h.Event, payload, o)
+		}
+	}()
+	return Outcome{Hook: h, ExitCode: 0, Async: true}
+}
