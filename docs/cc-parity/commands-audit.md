@@ -1165,3 +1165,147 @@ Merge with main v0.1.48 (task tools, /code-review, /simplify,
   (`/review` → `❯ /code-review`, `/checkup` → `❯ /doctor`), as Claude
   Code's command message uses the command's name.
 Fixed: bbf7e85b. Notes: the template keeps Claude Code's `$schema`/`$docs` URLs (sxh reads Claude Code's keybindings format). The file is ~/.sxh/keybindings.json. A file that fails to load still shows the warning row; the problems pane is gone.
+
+## 9. Re-measured against Claude Code 2.1.339 (wave 3H, 2026-12-09)
+
+Method: the 2.1.337 bundle for the logic (2.1.339 ships string tables
+only), the 2.1.339 strings, and the 2.1.339 binary driven in tmux
+(isolated `HOME` and `CLAUDE_CONFIG_DIR`, gateway model `gpt-6-luna`,
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, no other network).
+
+### The "/" menu
+
+The 2.1.339 menu lists 80 commands in this shape. Against sxh's:
+
+| Command | Claude Code 2.1.339 | sxh before | Now |
+|---|---|---|---|
+| `/tasks` | "View and manage this session's background work" | "Show background tasks" | Claude Code's text |
+| `/workflows` | "Browse running and completed workflows" | "View dynamic workflow runs" | Claude Code's text |
+| `/effort` hint | `[low|medium|high|xhigh|max|auto|ultracode [on|off]]` when the model takes ultracode | without the ultracode part | Claude Code's hint |
+| `/scroll-speed` | not enabled in a JetBrains terminal | ran and answered "unknown" itself | `Enabled` predicate: not listed, unknown when typed |
+| `/feedback` | "Send feedback to Anthropic or report a bug" | "Submit feedback about sxh" | kept (owner decision: the report goes to a GitHub issue, nothing to Anthropic) |
+| `/bug` | "Report a bug or share your session", alias `share` | the same | — |
+| `/artifacts` | "Browse your published and shared artifacts"; needs a Claude subscription, so not listed here | sxh's own command and text | kept: sxh lists what the session published, it has no shared artifacts |
+| `/login`, `/logout`, `/mobile`, `/passes`, `/setup-bedrock`, `/fast` "(Opus 5.5)" | listed | not offered, or sxh's provider-neutral text | kept (owner decision: account, login and telemetry stay unwired) |
+| `/radio`, `/stickers` | listed; the Extras plugin opens `https://clau.de/radio` in the browser and asks Anthropic for the sticker stock | hidden; `/<name> comes from Extras, which isn't running in this session.` (2.1.337's stub text) | kept: both are Anthropic promotions that contact Anthropic (owner rule: nothing is sent to Anthropic) |
+| `/auto-mode-setup` | listed: "Teach auto mode about your environment" (in 2.1.337 it was behind the `envOnboarding` flag) | not registered (recorded n/a under CMD-45) | **open question for the owner**, below |
+
+### Unknown and unavailable commands (CMD-49)
+
+2.1.339 answers with a notice row that stays in the conversation (the
+glyph in the warning colour, the text in dim italics):
+
+```
+∷ Unknown command: /foobar
+∷ Unknown command: /stop. Did you mean /loop?
+∷ /skill-doctor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /upgrade needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /install-github-app isn't available while ANTHROPIC_BASE_URL is set.
+```
+
+The reasons come from one table (bundle 2.1.337, next to `I6l`): each
+command needs Anthropic's API, a Claude subscription, or Anthropic's
+feature flags; `I6l` words the reason by what is missing: the provider
+(`/x isn't available with <provider>. See
+https://code.claude.com/docs/en/feature-availability`), a variable, or
+the sign-in.
+
+- **Fixed (3H).** An unknown command is the `∷` row
+  (`transcript.NoticeRowGlyph`, `app/cmd_unknown.go`); it was a `●` line
+  above the prompt. The commands of that table that sxh does not
+  implement (`/skill-doctor`, `/advisor`, `/import`, `/upgrade`,
+  `/desktop`, `/chrome`, `/voice`, `/schedule`, `/remote-control`,
+  `/teleport`, `/ultrareview`, `/usage-credits`, `/privacy-settings`,
+  `/install-github-app`, `/install-slack-app`, `/autofix-pr`,
+  `/remote-env`, `/web-setup`, `/logout`, `/rate-limit-options`,
+  `/design*`, `/slides`) answer with the provider form. Substitution: sxh
+  has no Anthropic sign-in and no such variables, so the sign-in and
+  variable forms cannot occur; `<provider>` is the session's provider
+  name.
+
+### Argument completion (CMD-53, review C item 14)
+
+Claude Code's typeahead (`JRe`) completes arguments three ways:
+
+- `/add-dir`, `/cd`: the folders of the typed path (not those starting
+  with a dot), ten at most, `name/` with the description `directory`, the
+  first row selected; Tab writes the path with a slash and lists the next
+  level; nothing is listed until a path is typed.
+- `/resume <text>`: up to ten sessions whose title contains the text; the
+  row is the title with `<age> · <branch> · <size>`; Tab writes the
+  session id.
+- `getArgumentCompletions` of a command (`Ust`): up to twelve rows, each a
+  value with a description; no row is selected, Tab takes the first, Enter
+  runs what was typed unless a row was arrowed. Providers: `/color`,
+  `/tui`, `/effort` (levels with their descriptions, `auto`,
+  `ultracode`), `/model`, `/config` (`key=` with its values, then
+  `key=value`), `/mcp` (`reconnect`, `enable`, `disable`, then the
+  servers the verb applies to and `all`), `/plugin`, `/advisor`.
+
+- **Fixed (3H).** `commands.Command.Complete` and `Enabled`
+  (`commands/commands.go`), the argument rows of the composer
+  (`composer/argmenu.go`), and the providers (`app/cmd_arg_complete.go`).
+  `/plugin`'s provider belongs to its command (group 3B); `/advisor` does
+  not exist in sxh.
+
+### /cd and Cd rules (CMD-41)
+
+Claude Code checks a move against the `Cd` permission rules (`D7l`):
+a deny rule `Cd` turns `/cd` off, `Cd(pattern)` excludes directories,
+and any allow rule makes an allowlist; `*` is one path segment, `**`
+any number. Its refusals:
+
+- `Can't move to <dir> — /cd is turned off by the Cd rule in <source>. Update the rule in /permissions to move between directories again.`
+- `Can't move to <dir> — it's excluded by the Cd(<p>) rule in <source>. Pick a directory outside that rule, or update it in /permissions.`
+- `Can't move to <dir> — /cd is limited to directories matching <p>, <p>. Pick a matching directory, or add a Cd rule in /permissions.`
+
+- **Fixed (3H).** `permissions.CheckCd`, `session.move` (feature
+  `cd_rules`), the refusals recorded as `/cd`'s output with the directory
+  and the rule in bold. A `/x` pattern is rooted at the session's primary
+  root, as sxh's file rules are.
+
+### /heapdump (CMD-43)
+
+Hidden in Claude Code. Live 2.1.339:
+
+```
+❯ /heapdump
+  ⎿  <home>/<session>.heapsnapshot
+     <home>/<session>-diagnostics.json
+     RSS 0.12 GB (peak 0.12 GB) — most memory is native (NOT in the .heapsnapshot)
+       JS heap           0.01 GB  in snapshot
+       …
+     Open the .heapsnapshot in Chrome DevTools → Memory → Load to inspect retainers.
+```
+
+The files go to the Desktop, or the home directory on Linux without a
+Desktop folder. A failure is `Couldn't create heap dump: <why>`.
+
+- **Fixed (3H).** `/heapdump` (hidden) with the same record shape.
+  Substitution: sxh is two Go processes, so the dumps are pprof heap
+  profiles (`<session>.heap.pprof` of the client,
+  `<session>-sxh-daemon.heap.pprof` of the daemon through
+  `runtime.heapdump`), the split is Go heap / goroutine stacks / outside
+  the heap, and the last line names `go tool pprof`.
+
+### /background (CMD-18) and /scroll-speed (CMD-42)
+
+Both measured live on 2.1.339 and equal to sxh after the commands merge:
+`Nothing to background yet. Send a message first.`, `Moving to the
+background…`, the `backgrounded · <id>` block; the `Scroll speed` dialog
+and its three records. No change needed, except `/scroll-speed`'s
+JetBrains predicate above.
+
+### Open question: /auto-mode-setup
+
+2.1.339 lists `/auto-mode-setup` and runs it without any Anthropic
+service flag (in 2.1.337 `isEnabled` needed `envOnboarding`, which is
+why §4 recorded it as n/a). It opens "Teach auto mode about your
+environment?" (rows `How you use Claude here  Mixed`, `Also scan shell
+history  on`, `Also scan your other repos  off`, `Continue`; `↑/↓ to
+navigate · Space to toggle · Esc to cancel`), scans the project, recent
+sessions and optionally the shell history and other repositories, has the
+model draft `autoMode.environment` entries, and writes them after a
+review. Not built in 3H: it is a model-driven wizard of the auto mode
+area, and the earlier n/a was an owner-visible record. The owner decides
+whether sxh gets it.

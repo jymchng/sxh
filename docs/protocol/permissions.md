@@ -204,6 +204,29 @@ A rule is `{tool_pattern, resource_pattern?, effect}`.
   test`). A pattern without wildcards matches only that exact command.
 - An allow grant must name a tool with at least one literal character.
 
+### Cd rules
+
+Capability string: `cd_rules`. `Cd` is not a tool of the model: its rules
+say where `session.move` (the `/cd` command) may move a session, as in
+Claude Code 2.1.337.
+
+- A deny rule `Cd` turns `/cd` off. A deny rule `Cd(pattern)` excludes
+  the directories the pattern matches; it is tried against the path as
+  given and against the resolved one.
+- When any allow rule `Cd(pattern)` exists, `/cd` is limited to the
+  directories that match one of them (the resolved path only). An allow
+  rule `Cd` allows every directory. A deny rule wins over an allow rule.
+- Ask rules do not apply, and neither do rules that are not in effect
+  (`allowManagedPermissionRulesOnly`).
+
+A pattern is rooted like a file rule's: `//abs` at the filesystem root,
+`~/x` at the daemon user's home, `/x` at the session's primary root, and
+anything else at the session's working directory. Below its root, `*` is
+one path segment, a leading `**/` any number of folders, a trailing `/**`
+the folder and everything below it, and `**` anything; letter case is
+ignored. Examples: `Cd(~/code/*)` (the folders directly in `~/code`),
+`Cd(~/code/**)` (`~/code` and everything below).
+
 ### Settings that tighten the policy
 
 Three keys of the [settings files](../config.md) tighten the evaluation

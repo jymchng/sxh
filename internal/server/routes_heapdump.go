@@ -22,8 +22,16 @@ func init() {
 	RegisterFeatures(FeatureHeapDump)
 }
 
-// heapdumpDir is where the daemon writes its dump (tests replace it).
+// heapdumpDir is where the daemon writes its dump.
 var heapdumpDir = func() string { return heapdump.Dir("") }
+
+// SetHeapdumpDirForTest replaces the folder of the dumps and returns the
+// function that restores it. Tests only.
+func SetHeapdumpDirForTest(fn func() string) (restore func()) {
+	old := heapdumpDir
+	heapdumpDir = fn
+	return func() { heapdumpDir = old }
+}
 
 func heapdumpRoutes(*Server) []RouteSpec {
 	return []RouteSpec{

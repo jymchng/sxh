@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased — commands as Claude Code's (wave 3H)
+
+### Added
+- **Slash commands complete their arguments**, as in Claude Code: `/cd`
+  and `/add-dir` list the folders of the path being typed, `/resume
+  <text>` the sessions whose title holds the text, and `/color`, `/tui`,
+  `/effort`, `/model`, `/config` (`key=` then `key=value`) and `/mcp`
+  (`reconnect|enable|disable`, then the servers) their values. Tab takes
+  the first row (or the selected one); Enter runs what was typed unless a
+  row was chosen with the arrows.
+- **`Cd` permission rules** limit where `/cd` may move a session: a deny
+  rule `Cd` turns `/cd` off, `Cd(~/secret/**)` excludes folders, and
+  allow rules such as `Cd(~/code/**)` make an allowlist. The refusals are
+  Claude Code's (`Can't move to … — it's excluded by the Cd(…) rule in
+  user settings. …`). Capability string `cd_rules`.
+- **`/heapdump`** (hidden, as in Claude Code) writes a heap profile of
+  sxh and of sxh-daemon (`<session>.heap.pprof`,
+  `<session>-sxh-daemon.heap.pprof`, each with a `-diagnostics.json`) to
+  `~/Desktop`, or to the home directory on Linux without a Desktop
+  folder, and prints the memory split. Open the files with `go tool
+  pprof`. New method `runtime.heapdump`, capability string `heap_dump`.
+
+### Changed
+- **An unknown command is a notice row in the conversation**, as in
+  Claude Code 2.1.339: `∷ Unknown command: /x. Did you mean /y?` (it was
+  a `●` line above the prompt that the next key removed).
+- **Commands of Claude Code that need Anthropic's services say so**
+  instead of being unknown: `/skill-doctor`, `/upgrade`, `/desktop`,
+  `/chrome`, `/voice`, `/schedule`, `/remote-control`, `/teleport`,
+  `/ultrareview`, `/usage-credits`, `/privacy-settings`,
+  `/install-github-app`, `/install-slack-app`, `/autofix-pr`,
+  `/remote-env`, `/web-setup`, `/import`, `/advisor`, `/logout` answer
+  `∷ /<name> isn't available with <provider>. See
+  https://code.claude.com/docs/en/feature-availability`.
+- **`/tasks` and `/workflows` have Claude Code's descriptions** ("View
+  and manage this session's background work", "Browse running and
+  completed workflows"); `/effort`'s hint lists `ultracode [on|off]` when
+  the model takes it; `/config`'s help and completions list `theme`.
+- **`/scroll-speed` is not offered in a JetBrains terminal** (not listed,
+  and typing it is an unknown command), as in Claude Code.
+
 ## v0.1.59 — 2026-12-09 — headless, configuration and launch as Claude Code's (wave 3C)
 
 ### Changed

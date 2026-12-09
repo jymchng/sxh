@@ -80,7 +80,7 @@ func init() {
 	RegisterAttachHook(seedBackground)
 
 	commands.Register(&commands.Command{
-		Name: "tasks", Aliases: []string{"bashes"}, Description: "Show background tasks",
+		Name: "tasks", Aliases: []string{"bashes"}, Description: "View and manage this session's background work",
 		Gate: string(GateBackgroundWork),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := h.(host).m

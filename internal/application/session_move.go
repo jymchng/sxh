@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/permissions"
 )
 
 // SessionMoveResult is the result of SessionMove.
@@ -69,6 +70,10 @@ func (s *Services) SessionMove(ctx context.Context, sessionID, dir, by string, c
 		if prev == real && prevCwd == real {
 			return SessionMoveResult{Primary: real, Previous: prev}, nil
 		}
+		// Claude Code's Cd rules (CMD-41), after its "Already in" answer.
+		if text := s.cdRefusal(ctx, sess.ID, prev, prevCwd, dir, real); text != "" {
+			return nil, invalidParams("%s", text)
+		}
 		if check {
 			return SessionMoveResult{Primary: real, Previous: prev, Changed: true}, nil
 		}
@@ -92,4 +97,25 @@ func (s *Services) SessionMove(ctx context.Context, sessionID, dir, by string, c
 		return SessionMoveResult{}, err
 	}
 	return out.(SessionMoveResult), nil
+}
+
+// cdRefusal is Claude Code's answer when the session's Cd rules refuse a
+// move to real, which the caller named as requested ("" when they allow
+// it). A rule set that cannot be read refuses nothing new: the rules of
+// the tools still apply in the new directory.
+func (s *Services) cdRefusal(ctx context.Context, sessionID, workspace, cwd, requested, real string) string {
+	rs, _, err := s.perms.RuleSetFor(ctx, s.db.SQL(), sessionID, workspace)
+	if err != nil {
+		return ""
+	}
+	home, _ := os.UserHomeDir()
+	ch := permissions.CheckCd(requested, real, rs.All(), permissions.CdContext{WorkspaceRoot: workspace, Cwd: cwd, Home: home})
+	if ch.Result == permissions.CdAllowed {
+		return ""
+	}
+	shown := real
+	if home != "" && (real == home || strings.HasPrefix(real, home+string(filepath.Separator))) {
+		shown = "~" + strings.TrimPrefix(real, home)
+	}
+	return permissions.CdRefusal(shown, ch)
 }
