@@ -4,6 +4,18 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: CI is the release gate
+
+- **Owner decision (2026-12-09):** a passing CI must mean sxh is production ready.
+- **`ci` runs the full suite:**
+  - no `-short` anywhere;
+  - unit and integration tests split into 4 shards (`scripts/ci-shard.sh`, the slowest packages one per shard);
+  - race, coverage and macOS without short mode, with longer timeouts.
+- **`release`** calls the whole `ci` workflow (`workflow_call`) on the tag instead of its own lighter verify job.
+- **Rules:** written into CLAUDE.md and AGENTS.md.
+- **Found:** `ci` on main had failed on every push since 2026-12-08 08:55; 27 of the last 40 runs failed and 7 were cancelled. Every failed run had `TestWorkflowsDialog/120x40` (tmux backend), most had `TestQueuedCommandAndShellRunAfterTurn` (pty backend). Releases still shipped because the release workflow ran only `go test -short`, which skips those scenarios. A Fable agent (`worktree-agent-cigreen`) is fixing them at the cause, until ci passes twice in a row.
+- **Wave 3B** (`skills3`, 3deb5888) is merged with v0.1.60 and waits for a green ci.
+
 ## 2026-12-09 CET: v0.1.60, worktree sweep fix for git 2.56
 
 - **v0.1.59 release failed** in CI verify: TestStaleAgentWorktreesSwept. CI has git 2.56, which matches `--exclude` against short branch names, so `WorktreeIdle` did not exclude the worktree's own branch and the sweep removed a worktree with unique commits (a real data-loss bug on newer git). Fixed by passing both forms. v0.1.59 has no release files; its tag stays.
