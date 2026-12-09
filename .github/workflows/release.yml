@@ -18,7 +18,10 @@ jobs:
   # tagged commit (owner decision, 2026-12-09). The push to main already
   # runs ci on that commit, so its result is reused, not run twice:
   # passed -> build; failed -> no release; no result (none, or cancelled,
-  # e.g. no runner) -> run ci here.
+  # e.g. no runner) -> run ci here. Only runs that tested this exact
+  # commit count (push or workflow_dispatch; a pull_request run tests a
+  # merge), and only first attempts: a run made green by re-running its
+  # failed jobs does not count.
   ci-result:
     runs-on: ubuntu-latest
     outputs:
@@ -36,7 +39,7 @@ jobs:
           # the push to main may also register a moment after the tag.
           for i in $(seq 1 90); do
             runs=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=50" \
-              --jq '[.workflow_runs[] | select(.event != "workflow_call") | {status, conclusion, id: .id}]')
+              --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | select(.run_attempt == 1) | {event, status, conclusion, id}]')
             echo "$runs"
             if echo "$runs" | jq -e 'any(.[]; .conclusion == "success")' >/dev/null; then
               echo "passed=true" >> "$GITHUB_OUTPUT"; exit 0

@@ -3,6 +3,20 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 17:00 CET (release timing; nothing runs twice)
+
+**Owner:** "how long did the entire v0.1.61 took?"
+
+**Answer:** The run that published it took 12 min 39 s. The full ci took about 10 min, set by the race detector at 10 min 06 s; the 11 jobs run in parallel. Building the 4 binaries took about 1¼ min and publishing 14 s. Before that, about an hour went to two failed attempts: GitHub had no macOS runner free, then the publish bug with ci's test artifacts. Splitting the race detector into shards, as the unit tests are, would bring a release to about 6–7 min.
+
+**Owner:** "locally it takes 20mins?"
+
+**Answer:** Yes, for `go test ./...` on the shared machine at load average 90–140, and that is less work than CI does. Locally there is no race detector, no coverage, no tmux end-to-end and no macOS. CI does more than twice the work in about half the time.
+
+**Owner:** "its true but running locally then running on ci means running twice on the same thing = stupid"
+
+**Answer:** Agreed, and it is now written as a rule in CLAUDE.md and AGENTS.md. Locally, only what writing the code needs (gofmt, vet, build, the tests of the code being changed); verification is CI's. One real double run remained, in CI itself: the push to main ran ci on a commit, and the release ran the whole ci again on the same tagged commit. The release now reuses main's ci result for that commit. It waits if the run is still going, stops if it failed, and runs ci itself only when there is no result.
+
 ## 2026-12-09 16:30 CET (open questions from the wave 3 agents)
 
 **Owner:** "the subagent asked questions? u can ask me now"
