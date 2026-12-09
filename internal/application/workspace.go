@@ -104,7 +104,7 @@ func (m *workspaceModule) Init(s *Services) error {
 		ContextBuilders: []agent.ContextBuilder{s.doneMeansMergedSection},
 		UserContext:     []agent.ContextBuilder{m.instructionsContext, m.gitStatusContext},
 		Notices:         m.notices(),
-		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch},
+		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch, m.memoryFileHook},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.bgIsolationGuard, s.editDiffBefore},
 		ItemMappers: map[conversation.ItemType]agent.ItemMapper{
 			conversation.UserShell: mapUserShell,
