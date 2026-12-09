@@ -453,8 +453,8 @@ type PluginInfo struct {
 	// UsageCount, LastUsedAt (unix ms) and LastUsedNumStartups are the
 	// plugin's entry of pluginUsage in the global state file, as Claude
 	// Code keeps it: seeded when the plugin is enabled (and for an
-	// enabled plugin without one), counted when its skills or commands
-	// run (feature plugin_usage).
+	// enabled plugin without one), counted when its skills, commands,
+	// agents, hooks or MCP tools run (feature plugin_usage).
 	UsageCount          int   `json:"usage_count,omitempty"`
 	LastUsedAt          int64 `json:"last_used_at,omitempty"`
 	LastUsedNumStartups int   `json:"last_used_num_startups,omitempty"`

@@ -3,6 +3,8 @@ package extmodule
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/protocol/dto"
@@ -14,10 +16,11 @@ import (
 // "lastUsedAt": <unix ms>, "lastUsedNumStartups": <numStartups then>}}.
 // An entry is seeded (lastUsedAt now, usageCount unchanged) when the
 // plugin is enabled and when an enabled plugin has none yet, and counted
-// when one of its skills or commands runs. /plugin's Installed tab lists
-// an enabled plugin under "Not used recently" when it was last used at
-// least 14 days and 10 starts of the terminal client ago (measured live
-// on 2.1.339). A plugin outside a marketplace is keyed by its name.
+// when one of its skills, commands, agents, hooks or MCP tools and
+// resources runs. /plugin's Installed tab lists an enabled plugin under
+// "Not used recently" when it was last used at least 14 days and 10
+// starts of the terminal client ago (measured live on 2.1.339). A
+// plugin outside a marketplace is keyed by its name.
 
 const pluginUsageKey = "pluginUsage"
 
@@ -129,20 +132,26 @@ func (m *Module) withPluginUsage(res *dto.PluginListResult) {
 	}
 }
 
-// notePluginUsed counts one use of the plugin called name (a skill or a
-// command of it ran in the session).
+// notePluginUsed counts one use of the plugin called name in the
+// session's workspace (one of its skills, commands, agents, hooks or MCP
+// tools ran).
 func (m *Module) notePluginUsed(ctx context.Context, sessionID, name string) {
 	if name == "" {
 		return
 	}
-	list, err := m.PluginList(ctx, sessionID)
-	if err != nil {
-		return
+	if snap := m.sessionView(ctx, sessionID); snap != nil {
+		m.notePluginsUsed(snap, name)
 	}
+}
+
+// notePluginsUsed counts one use of each enabled plugin of snap named in
+// names, as Claude Code does whenever a slash command, skill, agent, MCP
+// tool or resource, or hook that a plugin delivers is dispatched.
+func (m *Module) notePluginsUsed(snap *snapshot, names ...string) {
 	var ids []string
-	for _, info := range list.Plugins {
-		if info.Name == name && info.Status == "enabled" {
-			ids = append(ids, pluginUsageID(info))
+	for _, e := range snap.plugins {
+		if e.status == "enabled" && slices.Contains(names, e.p.Name) && !slices.Contains(ids, e.p.ID()) {
+			ids = append(ids, e.p.ID())
 		}
 	}
 	now := time.Now().UnixMilli()
@@ -151,4 +160,21 @@ func (m *Module) notePluginUsed(ctx context.Context, sessionID, name string) {
 		u.LastUsedAt, u.LastUsedNumStartups = now, n
 		return true
 	})
+}
+
+// noteServerUsed counts a use of the plugin whose MCP server was called
+// (a tool or a resource of a plugin-scoped server).
+func (m *Module) noteServerUsed(ctx context.Context, sessionID, workspace, server string) {
+	if st, ok := m.pool.State(workspace, server); ok && st.Plugin != "" {
+		m.notePluginUsed(ctx, sessionID, st.Plugin)
+	}
+}
+
+// pluginOfAgent is the plugin of a plugin agent type ("<plugin>:<agent>").
+func pluginOfAgent(agentType string) string {
+	name, _, ok := strings.Cut(agentType, ":")
+	if !ok {
+		return ""
+	}
+	return name
 }

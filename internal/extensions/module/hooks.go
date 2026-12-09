@@ -146,9 +146,13 @@ func (m *Module) run(ctx context.Context, snap *snapshot, hr hookRun, ev, subjec
 			close(stopBeat)
 		}
 	}()
+	var used []string
 	res := m.runner.DispatchObserved(ctx, snap.hooks, ev, subject, dir, payload, hooks.Observer{
 		Start: func(index, n int, h hooks.Hook) {
 			total = n
+			if h.Plugin != "" {
+				used = append(used, h.Plugin)
+			}
 			status := clipText(h.StatusText(), 200)
 			progress("running", index, n, status)
 			if every := HookHeartbeatInterval(); index == 1 && every > 0 && hr.log != "" {
@@ -170,6 +174,10 @@ func (m *Module) run(ctx context.Context, snap *snapshot, hr hookRun, ev, subjec
 	})
 	if total > 0 {
 		progress("done", len(res.Outcomes), total, "")
+	}
+	if len(used) > 0 {
+		// The hooks of a plugin count as its use (Claude Code).
+		m.notePluginsUsed(snap, used...)
 	}
 	if hr.cannotBlock != "" {
 		res.Blocked, res.Reason = false, ""
@@ -449,6 +457,11 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 	// A turn that a blocking SubagentStop hook started continues the
 	// same run.
 	parent, agentType, isSubagent := m.subagentOf(ctx, t.SessionID)
+	if isSubagent && first && t.Meta[MetaStopHook] == "" {
+		// A plugin's agent starting counts as the plugin's use (Claude
+		// Code), once per spawn.
+		m.notePluginsUsed(snap, pluginOfAgent(agentType))
+	}
 	switch {
 	case isSubagent:
 		if t.Meta[MetaStopHook] == "" && len(hooks.Select(snap.hooks, hooks.SubagentStart, agentType)) > 0 {
@@ -586,9 +599,20 @@ func (m *Module) userPromptSubmit(ctx context.Context, snap *snapshot, t applica
 	if len(hooks.Select(snap.hooks, hooks.UserPromptSubmit, "")) == 0 {
 		return application.TurnStartDecision{}
 	}
-	res := m.runner.Dispatch(ctx, snap.hooks, hooks.UserPromptSubmit, "", t.WorkspacePath, hooks.Payload{
+	var used []string
+	res := m.runner.DispatchObserved(ctx, snap.hooks, hooks.UserPromptSubmit, "", t.WorkspacePath, hooks.Payload{
 		SessionID: t.SessionID, TurnID: t.TurnID, Prompt: t.Input, Source: promptSource(t),
-	}, func(o hooks.Outcome) { m.record(t.SessionID, t.TurnID, "", "", o) })
+	}, hooks.Observer{
+		Start: func(_, _ int, h hooks.Hook) {
+			if h.Plugin != "" {
+				used = append(used, h.Plugin)
+			}
+		},
+		Done: func(o hooks.Outcome) { m.record(t.SessionID, t.TurnID, "", "", o) },
+	})
+	if len(used) > 0 {
+		m.notePluginsUsed(snap, used...)
+	}
 	m.applySessionHookFields(ctx, t, res)
 	if res.Blocked {
 		return application.TurnStartDecision{Block: true, Reason: res.Reason}

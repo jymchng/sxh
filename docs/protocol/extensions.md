@@ -1102,7 +1102,12 @@ then); the result carries `num_startups`, the client's start count now.
 The entry is keyed by the plugin's `id` (`name@marketplace`), else its
 name. It is seeded with the current time when the plugin is enabled and,
 for an enabled plugin without one, by `plugin.list` (Claude Code's
-backfill); a run of one of the plugin's skills counts a use. The
+backfill). One use is counted whenever something the plugin delivers is
+dispatched, as in Claude Code: one of its skills (the Skill tool,
+`skills.run`, `commands.render`), commands (`commands.render`), agents
+(each start of a subagent of a `<plugin>:<agent>` type), hooks (each
+dispatch that runs one of its hooks), or the tools, resources and
+prompts of its MCP servers. The
 `/plugin` Installed tab lists an enabled plugin under "Not used recently"
 ("not used in N days") once it was last used at least 14 days and 10
 client starts ago, the rule measured on Claude Code 2.1.339.

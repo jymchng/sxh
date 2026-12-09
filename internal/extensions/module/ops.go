@@ -289,6 +289,7 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		}
 		return out, nil
 	}
+	m.noteCommandUsed(ctx, sessionID, snap, e, runShell)
 	out := dto.CommandRender{Name: e.info.Name, Kind: e.info.Kind, AllowedTools: e.info.AllowedTools, Model: e.info.Model}
 	switch {
 	case e.command != nil && e.command.Prompt != nil:
@@ -365,6 +366,22 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		out.Prompt = promptText(res)
 	}
 	return out, nil
+}
+
+// noteCommandUsed counts the run of a command a plugin delivers: one
+// of its commands or skills (a forked skill is counted by skills.run's
+// skill.loaded), or a prompt of its MCP server.
+func (m *Module) noteCommandUsed(ctx context.Context, sessionID string, snap *snapshot, e *invocable, runShell bool) {
+	switch {
+	case e.command != nil:
+		m.notePluginsUsed(snap, pluginOf(e.command.Source))
+	case e.skill != nil && e.skill.MCPServer != "":
+		m.noteServerUsed(ctx, sessionID, snap.key, e.skill.MCPServer)
+	case e.skill != nil && !(e.skill.Fork && runShell):
+		m.notePluginsUsed(snap, pluginOf(e.skill.Source))
+	case e.server != "":
+		m.noteServerUsed(ctx, sessionID, snap.key, e.server)
+	}
 }
 
 // renderError maps a failed shell expansion onto an RPC error.
@@ -803,6 +820,9 @@ func (m *Module) MCPReadResource(ctx context.Context, sessionID, server, uri str
 	}
 	if e.gate != "" {
 		return dto.MCPReadResourceResult{}, conflict("MCP server %s is %s", server, e.gate)
+	}
+	if e.cfg.Plugin != "" {
+		m.notePluginsUsed(snap, e.cfg.Plugin)
 	}
 	contents, err := m.pool.ReadResource(ctx, snap.key, server, uri)
 	if err != nil {
