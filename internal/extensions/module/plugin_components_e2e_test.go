@@ -127,7 +127,7 @@ func TestPluginAgentsAndCommandSkills(t *testing.T) {
 		t.Fatalf("turn = %+v", tr)
 	}
 	parent = e.d.Fake().RequestsFor("agent")
-	if txt := reqText(parent[len(parent)-1]); !strings.Contains(txt, `unknown subagent_type \"kit:scout\"`) {
+	if txt := reqText(parent[len(parent)-1]); !strings.Contains(txt, `Agent type 'kit:scout' not found`) {
 		t.Fatalf("task with a disabled plugin's agent: %.300s", txt[strings.Index(txt, `"Messages"`):])
 	}
 }

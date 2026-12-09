@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -857,7 +858,13 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 	// agents_main.go); the setting can change, so nothing is cached.
 	if def, ok := m.s.mainAgent(ctx, sess); ok {
 		if len(def.Tools) > 0 {
-			f.allow = toolNameSet(strings.Join(def.Tools, ","))
+			// `Agent(worker, researcher)` grants the Agent tool; its
+			// types are checked when it launches (mainAgentTypes).
+			f.allow = map[string]bool{}
+			for _, t := range def.Tools {
+				name, _ := agents.ToolEntry(t)
+				maps.Copy(f.allow, toolNameSet(name))
+			}
 		}
 		if len(def.DisallowedTools) > 0 {
 			f.deny = toolNameSet(strings.Join(def.DisallowedTools, ","))
@@ -1012,9 +1019,30 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		return taskError("%s", text)
 	}
 	set := m.SessionDefinitions(ctx, parent.ID, parent.WorkspacePath)
+	allowed := m.mainAgentTypes(ctx, parent)
+	// available lists the types the model may name, as Claude Code's
+	// "Available agents: …" (the fork first when it is on).
+	available := func() string {
+		var names []string
+		if !m.s.cfg.Agents.DisableFork && typeAllowed(allowed, agents.Fork) {
+			names = append(names, agents.Fork)
+		}
+		for _, n := range set.Names() {
+			if typeAllowed(allowed, n) {
+				names = append(names, n)
+			}
+		}
+		return strings.Join(names, ", ")
+	}
 	typ := req.SubagentType
 	if typ == "" {
+		if _, ok := set.Get(agents.GeneralPurpose); !ok || !typeAllowed(allowed, agents.GeneralPurpose) {
+			return taskError("subagent_type is required: the general-purpose agent is not available in this session. Available agents: %s", available())
+		}
 		typ = agents.GeneralPurpose
+	}
+	if !typeAllowed(allowed, typ) {
+		return taskError("Agent type '%s' not found. Available agents: %s", typ, available())
 	}
 	fork := typ == agents.Fork
 	var def agents.Definition
@@ -1023,7 +1051,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		// (an unknown type when off), no fork from a fork, no remote
 		// fork.
 		if m.s.cfg.Agents.DisableFork {
-			return taskError("unknown subagent_type %q; available types: %s", typ, strings.Join(set.Names(), ", "))
+			return taskError("Agent type '%s' not found. Available agents: %s", typ, available())
 		}
 		if req.Isolation == "remote" {
 			return taskError("Fork cannot use isolation: \"remote\" \u2014 a remote session cannot inherit the conversation context. Omit isolation (or use \"worktree\"), or spawn a named agent type for remote work.")
@@ -1050,11 +1078,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 			req.Background = subagentRunsInBackground(parent, m.headlessTree(ctx, parent), m.s.cfg.Agents.DisableFork, def, req.RunInBackground) && !m.s.cfg.Agents.DisableBackgroundTasks
 		}
 	} else {
-		names := set.Names()
-		if !m.s.cfg.Agents.DisableFork {
-			names = append(names, agents.Fork)
-		}
-		return taskError("unknown subagent_type %q; available types: %s", typ, strings.Join(names, ", "))
+		return taskError("Agent type '%s' not found. Available agents: %s", typ, available())
 	}
 
 	m.spawnMu.Lock()
@@ -1119,12 +1143,15 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		}
 	}
 	// Effort (AGENT-19): the task call's, else the definition's, else
-	// agents.subagent_effort, else the parent's (inherited above).
+	// agents.subagent_effort, else the parent's (inherited above). As
+	// Claude Code 2.1.337 (HBr: `n?void 0:tia(t,m)`; tia skips the
+	// built-in web-fetch), a fork and web-fetch never take the default:
+	// they run at the caller's effort.
 	effort, effortFrom := req.Effort, "task"
 	if effort == "" {
 		effort, effortFrom = def.Effort, "definition"
 	}
-	if effort == "" {
+	if effort == "" && !fork && !(def.Source == agents.SourceBuiltin && def.Name == agents.WebFetch) {
 		effort, effortFrom = strings.ToLower(strings.TrimSpace(m.s.cfg.Agents.SubagentEffort)), "config"
 	}
 	if effort != "" {

@@ -443,7 +443,7 @@ func (f frontmatter) list(key string) []string {
 	if v.isList {
 		raw = v.items
 	} else {
-		raw = strings.Split(v.scalar, ",")
+		raw = splitTopLevel(v.scalar)
 	}
 	var out []string
 	seen := map[string]bool{}
@@ -559,4 +559,59 @@ func unquote(s string) string {
 		}
 	}
 	return s
+}
+
+// splitTopLevel splits a comma list, leaving commas inside parentheses
+// alone (`Agent(worker, researcher), Read`).
+func splitTopLevel(s string) []string {
+	var out []string
+	depth, start := 0, 0
+	for i, r := range s {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		case ',':
+			if depth == 0 {
+				out = append(out, s[start:i])
+				start = i + 1
+			}
+		}
+	}
+	return append(out, s[start:])
+}
+
+// ToolEntry splits a `tools` entry into its tool name and the rule
+// content in parentheses (`Agent(worker, researcher)` is "Agent" and
+// "worker, researcher").
+func ToolEntry(entry string) (name, content string) {
+	entry = strings.TrimSpace(entry)
+	if i := strings.IndexByte(entry, '('); i > 0 && strings.HasSuffix(entry, ")") {
+		return strings.TrimSpace(entry[:i]), strings.TrimSpace(entry[i+1 : len(entry)-1])
+	}
+	return entry, ""
+}
+
+// AllowedAgentTypes returns the agent types a main-thread agent's
+// `tools` list lets it launch, as Claude Code 2.1.337 reads
+// `Agent(worker, researcher)`: the types of every Agent(...) entry
+// (nil when no entry names types: every type is allowed). "Task" is the
+// Agent tool's old name.
+func AllowedAgentTypes(tools []string) []string {
+	var out []string
+	for _, t := range tools {
+		name, content := ToolEntry(t)
+		if (name != "Agent" && name != "Task") || content == "" {
+			continue
+		}
+		for _, typ := range strings.Split(content, ",") {
+			if typ = strings.TrimSpace(typ); typ != "" {
+				out = append(out, typ)
+			}
+		}
+	}
+	return out
 }
