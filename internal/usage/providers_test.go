@@ -239,3 +239,49 @@ func TestDaemonFlagSettingsAreTheSystemLayer(t *testing.T) {
 		t.Fatalf("after configure = %+v", l.Session)
 	}
 }
+
+// Claude Code's model order below the session's own choice (docs
+// "Model priority"): ANTHROPIC_MODEL, the model setting, then
+// ANTHROPIC_DEFAULT_MODEL, each read from the session's environment
+// (review C item 16).
+func TestModelEnvOrder(t *testing.T) {
+	e := start(t, func(c *config.Config) {
+		c.Providers.Registry["other"] = config.ProviderConfig{Type: "fake", Model: "other-1",
+			Models: []config.ModelConfig{{ID: "other-1"}, {ID: "other-2", Aliases: []string{"two"}}, {ID: "other-3", Aliases: []string{"three"}}}}
+	})
+	ctx := context.Background()
+	sel := func(settings map[string]any) string {
+		t.Helper()
+		if _, err := e.c.SessionAttach(ctx, e.sid, "approver"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.c.SessionConfigure(ctx, e.sid, client.ConfigureOptions{Settings: settings}); err != nil {
+			t.Fatal(err)
+		}
+		l, err := e.c.ModelList(ctx, e.sid)
+		if err != nil || l.Session == nil {
+			t.Fatalf("model.list: %v %+v", err, l)
+		}
+		return l.Session.Provider + "/" + l.Session.Model
+	}
+	if got := sel(map[string]any{"env": map[string]any{"ANTHROPIC_DEFAULT_MODEL": "two"}}); got != "other/other-2" {
+		t.Fatalf("ANTHROPIC_DEFAULT_MODEL alone: %s", got)
+	}
+	if got := sel(map[string]any{"model": "three", "env": map[string]any{"ANTHROPIC_DEFAULT_MODEL": "two"}}); got != "other/other-3" {
+		t.Fatalf("the model setting is above ANTHROPIC_DEFAULT_MODEL: %s", got)
+	}
+	if got := sel(map[string]any{"model": "three", "env": map[string]any{"ANTHROPIC_MODEL": "other/other-1", "ANTHROPIC_DEFAULT_MODEL": "two"}}); got != "other/other-1" {
+		t.Fatalf("ANTHROPIC_MODEL is above the model setting: %s", got)
+	}
+	// The SXH_ name wins over the Claude Code name.
+	if got := sel(map[string]any{"env": map[string]any{"ANTHROPIC_MODEL": "two", "SXH_ANTHROPIC_MODEL": "three"}}); got != "other/other-3" {
+		t.Fatalf("SXH_ANTHROPIC_MODEL: %s", got)
+	}
+	// The session's own choice wins over all of them.
+	if _, err := e.c.SessionConfigure(ctx, e.sid, client.ConfigureOptions{Model: client.String("fake/sxh-fake-1")}); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := e.c.ModelList(ctx, e.sid); l.Session.Provider != "fake" || l.Session.Model != "sxh-fake-1" {
+		t.Fatalf("after configure = %+v", l.Session)
+	}
+}

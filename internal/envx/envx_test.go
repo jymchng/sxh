@@ -123,6 +123,7 @@ var nameTables = map[string]bool{
 	"../../internal/settings/schema_table.go":  true,
 	"../../internal/settings/status.go":        true,
 	"../../internal/hooks/credential_names.go": true,
+	"../../internal/envx/scrub_names.go":       true,
 }
 
 var claudeName = regexp.MustCompile(`\b(?:CLAUDE_[A-Z0-9_]*[A-Z0-9]|ANTHROPIC_[A-Z0-9_]*[A-Z0-9]|CLAUDECODE)\b`)

@@ -681,3 +681,43 @@ func sortedKeys[V any](m map[string]V) []string {
 	sort.Strings(out)
 	return out
 }
+
+// warnUnknownModel prints print mode's line for a session model its
+// provider's list does not name, as Claude Code 2.1.339 does on stderr
+// (`Claude Code doesn't recognize the model "X", so it assumes a context
+// window of 1m tokens. …`, captured). sxh assumes no window, so the
+// line says that. A list still being fetched says nothing.
+func (r headlessRun) warnUnknownModel(ctx context.Context) {
+	var ml client.ModelList
+	if r.link.Call(ctx, "model.list", map[string]any{"session_id": r.sid}, &ml) != nil || ml.Session == nil {
+		return
+	}
+	if msg := unknownModelLine(ml); msg != "" {
+		fmt.Fprintln(r.errw, msg)
+	}
+}
+
+func unknownModelLine(ml client.ModelList) string {
+	provider, model := ml.Session.Provider, ml.Session.Model
+	if model == "" {
+		return ""
+	}
+	if _, ok := ml.Find(provider, model); ok {
+		return ""
+	}
+	listed := false
+	for _, m := range ml.Models {
+		if m.Provider == provider {
+			listed = true
+		}
+	}
+	for _, p := range ml.Providers {
+		if p.Name == provider && p.Discovery != nil && p.Discovery.State != "" && p.Discovery.State != "ready" {
+			return ""
+		}
+	}
+	if !listed {
+		return ""
+	}
+	return `sxh doesn't recognize the model "` + model + `", so its context window is unknown. /model in an interactive session lists the models.`
+}

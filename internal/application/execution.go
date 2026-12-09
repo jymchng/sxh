@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -47,7 +48,28 @@ func (s *Services) ModelSelection(sess *session.Session) (provider, model string
 	provider = sess.Config[ConfigProvider]
 	model = sess.Config[ConfigModel]
 	if model == "" {
-		if ref := s.settingsDefault(sess, ConfigModel); ref != "" {
+		// Claude Code's order below /model and --model (the session's
+		// own model): ANTHROPIC_MODEL, the model setting, then
+		// ANTHROPIC_DEFAULT_MODEL; each from the session's environment
+		// (the settings' env over the daemon's own), SXH_ names first.
+		var lookup netx.Lookup
+		if e := s.SessionNetEnv(context.Background(), sess); e != nil {
+			lookup = e.Lookup()
+		}
+		if lookup == nil {
+			lookup = netx.Aliased(os.LookupEnv)
+		}
+		env := func(name string) string {
+			v, _ := lookup(name)
+			if v = strings.TrimSpace(v); v == "default" || v == "inherit" {
+				return ""
+			}
+			return v
+		}
+		for _, ref := range []string{env("ANTHROPIC_MODEL"), s.settingsDefault(sess, ConfigModel), env("ANTHROPIC_DEFAULT_MODEL")} {
+			if ref == "" {
+				continue
+			}
 			p, m := s.resolveModelRef(context.Background(), provider, ref)
 			if !s.settingsModelAllowed(sess, m, false) {
 				// availableModels or deniedModels refuse it: the
@@ -61,8 +83,9 @@ func (s *Services) ModelSelection(sess *session.Session) (provider, model string
 			case p == provider:
 				model = m
 			}
-			// A settings model of another provider than the one the
-			// session chose does not apply: that provider's default does.
+			// A model of another provider than the one the session
+			// chose does not apply: that provider's default does.
+			break
 		}
 	}
 	if provider == "" {

@@ -26,6 +26,7 @@ Methods, events, tools and capability strings of the extensions area
 | `hook_progress` | the ephemeral `hook.progress` event |
 | `skill_shell` | `commands.render {run_shell}` and shell expansions in the `Skill` tool |
 | `skill_fork` | `context: fork` skills and `skills.run` |
+| `skill_fork_foreground` | `skills.run {foreground: true}`: the forked skill runs in the foreground (the call returns when its subagent ended, with the subagent's last text in `result`), as Claude Code runs a forked skill in print mode |
 | `command_allowed_tools` | `turn.submit {command: {allowed_tools}}`: the command's allowedTools rules allow matching calls while its turn runs, in the subagents it starts too |
 | `command_stack` | several commands in one message: `commands.render {stack}` (`stacked`, `arguments`, `stack_warnings`), `turn.submit {command: {stacked}}`; `context` items of source `command_stacked` |
 | `command_invocation` | command turns: `turn.submit {command}`, `commands.render {invocation}`; `user_message` items with `slash_command`, `context` items of source `command`; the subagent of `skills.run` is named after the skill |
@@ -1189,7 +1190,7 @@ when there is none; a `SessionStart` hook of a resumed session has
 |---|---|---|
 | `hook.stop_overridden` | durable | `{turn_id, blocks, message}` — `Stop` hooks blocked the end of a turn more times in a row than `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` allows; the block was overridden. `message` is Claude Code's warning. |
 | `hook.message_display` | durable | `{item_id, turn_id, display_content}` — a `MessageDisplay` hook's text for an assistant message, shown instead of it (display only) |
-| `hook.executed` | durable | `{event, matcher, command, scope, source, exit_code, blocked, timed_out, duration_ms, message?, turn_id?, tool?, call_id?}` — one per hook run. `exit_code` is -1 when the command could not run or timed out. `blocked` is true only when the action really was blocked (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `PreCompact`, `Stop`, `PermissionRequest`). `message` is the reason / stderr (≤ 8 KiB). `command` is clipped to 512 bytes. |
+| `hook.executed` | durable | `{event, matcher, command, scope, source, exit_code, blocked, timed_out, duration_ms, message?, turn_id?, tool?, call_id?}` — one per hook run. `exit_code` is -1 when the command could not run or timed out. `blocked` is true only when the action really was blocked (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `PreCompact`, `Stop`, `PermissionRequest`). `message` is the reason / stderr (≤ 8 KiB). `command` is clipped to 512 bytes. | `stdout` and `stderr` carry the command's output, each cut at 8 KiB (print mode's `hook_response` message prints them).
 | `skill.loaded` | durable | `{name, path, turn_id?, call_id?, context?, child_session_id?}` (`context: "fork"` with the subagent's session for a forked skill) |
 | `hook.progress` | ephemeral | `{event, state, index, total, status, turn_id?, tool?}`; `state` is `running` before hook `index` of `total` starts and `done` after the last one; `status` is the hook's `statusMessage` or `running <Event> hooks` |
 | `mcp.server_approval_required` | durable | `{server, workspace, transport, summary, source, fingerprint}` — once per session, server definition and daemon run while the server is pending |

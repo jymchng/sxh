@@ -101,6 +101,12 @@ func (m *AgentsModule) onTurnStartedTitle(ctx context.Context, env events.Envelo
 	if prose == "" {
 		return
 	}
+	// CLAUDE_CODE_DISABLE_TERMINAL_TITLE stops the title requests
+	// (Claude Code: "each takes a model request, and
+	// CLAUDE_CODE_DISABLE_TERMINAL_TITLE stops them").
+	if EnvTruthy(m.s.SessionEnvLookup(ctx, sess.ID), "CLAUDE_CODE_DISABLE_TERMINAL_TITLE") {
+		return
+	}
 	t.mu.Lock()
 	text := titleText{text: prose, left: 2}
 	if len([]rune(prose)) < ccprompt.SessionTitleMinChars {

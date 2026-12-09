@@ -666,3 +666,41 @@ func TestResolvePathsUnderTest(t *testing.T) {
 		t.Fatalf("claude dir: %s", d)
 	}
 }
+
+// Review C item 19: before a folder is trusted its settings files stay
+// out, except the env variables of Claude Code's short list (Gwl) and
+// the truthy-only names with a true value; the others are named in a
+// note.
+func TestUntrustedEnvAllowlist(t *testing.T) {
+	f := newFixture(t)
+	write(t, ProjectPath(f.ws), `{"model": "project-model", "env": {"BASH_DEFAULT_TIMEOUT_MS": "5000", "SXH_MAX_OUTPUT_TOKENS": "9000",
+		"DISABLE_TELEMETRY": "1", "CLAUDE_CODE_DISABLE_CRON": "0", "FOO": "x", "MCP_TIMEOUT": "70000"}}`)
+	un := f.store.Snapshot(f.ws, false)
+	env := un.Map(KeyEnv)
+	for _, k := range []string{"BASH_DEFAULT_TIMEOUT_MS", "SXH_MAX_OUTPUT_TOKENS", "DISABLE_TELEMETRY", "MCP_TIMEOUT"} {
+		if env[k] == "" {
+			t.Errorf("%s of an untrusted project is not applied: %v", k, env)
+		}
+	}
+	for _, k := range []string{"FOO", "CLAUDE_CODE_DISABLE_CRON"} {
+		if _, ok := env[k]; ok {
+			t.Errorf("%s of an untrusted project is applied: %v", k, env)
+		}
+	}
+	if v, _ := un.String(KeyModel); v != "" {
+		t.Fatalf("untrusted workspace loaded the model %q", v)
+	}
+	noted := false
+	for _, d := range un.Diagnostics {
+		if d.Key == KeyEnv && strings.Contains(d.Message, "Ignoring FOO in the env block of .sxh/settings.json") {
+			noted = true
+		}
+	}
+	if !noted {
+		t.Fatalf("no note about the ignored names: %+v", un.Diagnostics)
+	}
+	// Trusted: everything applies.
+	if env := f.store.Snapshot(f.ws, true).Map(KeyEnv); env["FOO"] != "x" {
+		t.Fatalf("trusted: %v", env)
+	}
+}

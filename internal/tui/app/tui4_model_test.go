@@ -733,3 +733,22 @@ func TestHeaderEffort(t *testing.T) {
 		t.Fatalf("header on auto: %+v\n%s", f.m.o.Header, f.screen())
 	}
 }
+
+// HEAD-13: a mistyped model gets the closest listed model as a
+// suggestion, as Claude Code's docs give it: `⚠ Model "<model>" isn't
+// recognized · did you mean "<suggestion>"?`.
+func TestUnknownModelSuggestion(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptModels(l)
+		l.Respond("model.list", map[string]any{
+			"default": map[string]any{"provider": "gateway", "model": "gpt-6-luna"},
+			"models": []map[string]any{
+				{"provider": "gateway", "model": "gpt-6-luna", "context_window": 1000000, "default": true},
+				{"provider": "gateway", "model": "gpt-6-terra"},
+			},
+			"session": map[string]any{"provider": "gateway", "model": "gpt-6-lunna", "configured": "gpt-6-lunna"},
+		})
+	}, "model_switch")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	f.mustContain(`Model "gpt-6-lunna" isn't recognized · did you mean "gpt-6-luna"?`)
+}

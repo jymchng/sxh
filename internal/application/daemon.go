@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/envx"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -289,6 +290,9 @@ func providerTimeoutsFrom(cfg *config.Config, pc config.ProviderConfig, lookup n
 func buildProviders(cfg *config.Config) (*providers.Registry, error) {
 	reg := providers.NewRegistry(cfg.Providers.Default)
 	for name, pc := range cfg.Providers.Registry {
+		// CLAUDE_CODE_SUBPROCESS_ENV_SCRUB also strips the providers'
+		// key variables from subprocess environments.
+		envx.AddScrubbed(pc.APIKeyEnv)
 		switch pc.Type {
 		case "fake":
 			// Registered under its configured name (fake.New always

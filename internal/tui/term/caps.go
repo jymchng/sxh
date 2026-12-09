@@ -67,7 +67,10 @@ func Probe(env Env, stdoutTTY, linearFlag bool) Caps {
 	switch {
 	case linearFlag:
 		c.Linear, c.LinearReason = true, "flag"
-	case truthy("SXH_TUI_SCREEN_READER"):
+	case truthy("SXH_TUI_SCREEN_READER"), truthy("SXH_AX_SCREEN_READER"), truthy("CLAUDE_AX_SCREEN_READER"),
+		truthy("SXH_ACCESSIBILITY"), truthy("CLAUDE_CODE_ACCESSIBILITY"):
+		// Claude Code's CLAUDE_AX_SCREEN_READER and
+		// CLAUDE_CODE_ACCESSIBILITY, and their SXH_ names.
 		c.Linear, c.LinearReason = true, "env"
 	case termName == "" || termName == "dumb":
 		c.Linear, c.LinearReason = true, "TERM=dumb"

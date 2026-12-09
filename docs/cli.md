@@ -66,14 +66,15 @@ former `sxh config validate`).
 | `--append-system-prompt[-file]`, `--system-prompt[-file]` | session config `append_system_prompt`, `system_prompt` + `system_prompt_replace` (one of each pair; both of a pair is Claude Code's error) |
 | `--autocompact <auto\|tokens>` | auto-compact window |
 | `--ax-screen-reader` | flat, append-only output (sxh's `--linear`) |
-| `--bare`, `--safe-mode`, `--restricted` | Claude Code's three reduced modes; `--restricted` refuses `bypassPermissions` |
+| `--bare`, `--safe-mode`, `--restricted` | Claude Code's three reduced modes (also `SXH_SIMPLE`/`CLAUDE_CODE_SIMPLE`, `SXH_SAFE_MODE`/`CLAUDE_CODE_SAFE_MODE`, `SXH_RESTRICTED`/`CLAUDE_CODE_RESTRICTED` set to a true value): see [Reduced modes](#reduced-modes) |
 | `--bg`, `--background` | start in the background: see [Background sessions](#background-sessions) |
 | `-c`, `--continue`, `-r`, `--resume [value]`, `--fork-session`, `--session-id <uuid>` | Claude Code's rules, including `--session-id` only with `--fork-session` when resuming |
 | `-d`, `--debug [filter]`, `--debug-file <path>`, `--verbose` | debug log, categories as Claude Code's |
 | `--effort <level>` | `low`, `medium`, `high`, `xhigh`, `max` and levels the provider registers |
 | `--fallback-model <model>` | models tried in order when the main one is busy |
 | `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` | stream-json output, with Claude Code's preconditions |
-| `--input-format`, `--output-format` | `text`, `json`, `stream-json` |
+| `--input-format`, `--output-format` | `text`, `json`, `stream-json`: Claude Code's messages (`system`/`init`, `assistant`, `user`, `result`, …), see [Print mode output](#print-mode-output) |
+| `--include-sxh-events` | sxh only. `-p --output-format stream-json`: also print sxh-daemon's own events (`{"type":"sxh_event",…}`) between Claude Code's messages |
 | `--max-budget-usd <amount>`, `--max-turns <turns>` | `-p`: stop with `Error: Exceeded USD budget (X)` / `Error: Reached max turns (N)` (subtypes `error_max_budget_usd`, `error_max_turns`), status 1 |
 | `--mcp-config <configs...>`, `--strict-mcp-config` | JSON strings or files, merged in order, with Claude Code's errors (`MCP config file not found: <path>`, `MCP config is not a valid JSON`, `mcpServers: Invalid input: expected record, received ...`); sent as session config `mcp_config` and `strict_mcp_config` |
 | `--model <model>` | `provider/model`, `provider/`, an alias or a model id, resolved by sxh-daemon |
@@ -210,3 +211,47 @@ option's name. `--allowedTools` and
 `--disallowedTools` become session permission rules; the daemon's
 `disallowed_tools` key, which removes tools from the offer, is there for
 other clients.
+
+## Reduced modes
+
+The three modes are Claude Code 2.1.339's (captured live). The session
+config key `reduced_mode` (`bare` or `safe`, feature `reduced_mode`)
+tells sxh-daemon which one applies.
+
+| Mode | What the session gets |
+|---|---|
+| `--bare` | The tools `Bash`, `Edit`, `Read` (unless `--tools` names others); no hooks, no auto memory, no background tasks; no MCP servers except `--mcp-config`; user and project skills, commands and agents are not listed (a command typed by name still runs); bundled and plugin skills stay. No banner. |
+| `--safe-mode` | All tools, but no customization: no user or project skills, commands, agents, hooks, plugins or MCP servers, `--agents` is ignored, no auto memory; the TUI uses the built-in themes and key bindings and only a managed status line. Bundled skills stay. The header shows `⚠ Safe mode: all customizations are off (SXH.md, skills, plugins, hooks, MCP, agents, and more)` and how to leave (`Restart without --safe-mode …` or `Unset SXH_SAFE_MODE …`). |
+| `--restricted` | No `Bash`, `Monitor`, `WebFetch`, `CronCreate` or `Workflow` (Glob and Grep are offered instead); the file tools stay inside the working directories (`permissions.blockReadsOutsideWorkingDirectories` and `blockWritesOutsideWorkingDirectories`); no user or project skills, agents or MCP servers. `--permission-mode bypassPermissions` is refused: `Error: bypassPermissions not supported in restricted mode`. |
+
+`--setting-sources user|project|local` also decides where skills,
+commands, agents and `.mcp.json` servers come from, as in Claude Code.
+
+## Print mode output
+
+`sxh -p --output-format stream-json|json` prints Claude Code's messages,
+with the same member names: `system`/`init` (tools, `mcp_servers`,
+`slash_commands`, `agents`, `skills`, `plugins`, `permissionMode`,
+`output_style`, …), `assistant` and `user` messages with the Anthropic
+content blocks, `system`/`hook_started|hook_response` with
+`--include-hook-events`, `stream_event` with
+`--include-partial-messages`, `system`/`permission_denied` right before
+the denied call's error result, and one `result` (`subtype`
+`success`, `error_max_turns`, `error_max_budget_usd`,
+`error_during_execution`; `num_turns`, `duration_ms`, `usage`,
+`modelUsage`, `permission_denials`, `total_cost_usd` when the model has a
+price). `json` prints the `result` object alone, or the whole list with
+`--verbose`.
+
+Slash commands and skills run in print mode as in Claude Code: `/cost`,
+`/context`, `/compact`, `/fast`, `/output-style`, a custom command or a
+skill by name; a skill with `context: fork` runs in the foreground and
+its messages carry the parent id `forked-command-<name>`. A command that
+needs the terminal answers `/<name> isn't available in this environment.`
+
+Standard input is read up to 10 MiB (`Error: piped stdin input exceeds 10MB. Pass large content as a file path in your prompt instead.`);
+the budget of `--max-budget-usd` counts the cost of subagents.
+
+Differences that remain by design: `claude_code_version` carries the sxh
+version; `total_cost_usd` is left out when the model has no price list;
+`--include-sxh-events` and `--permission-prompts host` are sxh's own.

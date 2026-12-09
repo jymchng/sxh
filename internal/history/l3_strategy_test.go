@@ -30,6 +30,9 @@ type strategyContext struct {
 	Level           string `json:"level"`
 	PercentLeft     int    `json:"percent_left"`
 	CompactDisabled bool   `json:"compact_disabled"`
+
+	ContextWindow       int64  `json:"context_window"`
+	ContextWindowSource string `json:"context_window_source"`
 }
 
 func (e *env) strategy(t *testing.T) strategyContext {
@@ -338,5 +341,25 @@ func TestL3ReactiveCompactionOpenAIRefusals(t *testing.T) {
 				t.Fatalf("request sent again:\n%s", text)
 			}
 		})
+	}
+}
+
+// CLAUDE_CODE_MAX_CONTEXT_TOKENS states the model's window and
+// CLAUDE_CODE_DISABLE_1M_CONTEXT holds a larger one to 200K (review C
+// item 16).
+func TestL3ContextWindowEnvironment(t *testing.T) {
+	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.History.DefaultContextWindow = 50000
+	}})
+	if rep := e.strategy(t); rep.ContextWindow != 50000 {
+		t.Fatalf("window = %d (%s), want the configured 50000", rep.ContextWindow, rep.ContextWindowSource)
+	}
+	t.Setenv("CLAUDE_CODE_MAX_CONTEXT_TOKENS", "1000000")
+	if rep := e.strategy(t); rep.ContextWindow != 1000000 || rep.ContextWindowSource != "env" {
+		t.Fatalf("with CLAUDE_CODE_MAX_CONTEXT_TOKENS: %d (%s)", rep.ContextWindow, rep.ContextWindowSource)
+	}
+	t.Setenv("SXH_DISABLE_1M_CONTEXT", "1")
+	if rep := e.strategy(t); rep.ContextWindow != 200000 {
+		t.Fatalf("with SXH_DISABLE_1M_CONTEXT: %d", rep.ContextWindow)
 	}
 }

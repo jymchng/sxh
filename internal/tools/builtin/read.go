@@ -16,6 +16,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/workspace"
 )
@@ -342,6 +343,13 @@ func (r *reader) record(data []byte, offset, limit int, partial bool) {
 func (r *reader) limits() (maxBytes int64, maxTokens int) {
 	if r.a.AllowLarge {
 		return readLargeBytes, readLargeTokens
+	}
+	// CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS (SXH_FILE_READ_MAX_OUTPUT_TOKENS)
+	// of the session's environment replaces the 25000 tokens.
+	if v, ok := netx.LookupFor(r.ctx)("CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS"); ok {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 {
+			return readMaxSizeBytes, n
+		}
 	}
 	return readMaxSizeBytes, readMaxTokens
 }

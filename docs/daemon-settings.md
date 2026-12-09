@@ -450,9 +450,33 @@ Also read from the environment:
   the idle time from which resuming a conversation asks
   `Resume this conversation?` first.
 - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` (`SXH_DISABLE_NONESSENTIAL_TRAFFIC`), `DISABLE_TELEMETRY`,
-  `DO_NOT_TRACK`, `DISABLE_ERROR_REPORTING`, `DISABLE_AUTOUPDATER`,
-  `DISABLE_BUG_COMMAND` are accepted. sxh sends no telemetry, error
-  reports, update checks or feedback, so they change nothing.
+  `DO_NOT_TRACK`, `DISABLE_ERROR_REPORTING`, `DISABLE_AUTOUPDATER` are
+  accepted. sxh sends no telemetry, error reports or update checks, so
+  they change nothing.
+- `DISABLE_FEEDBACK_COMMAND` and `DISABLE_BUG_COMMAND` (a true value):
+  `/feedback` and `/bug` stay listed and answer `/feedback has been
+  disabled via the DISABLE_FEEDBACK_COMMAND environment variable`.
+  `DISABLE_DOCTOR_COMMAND` removes `/doctor` (`Unknown command:
+  /doctor`). Read by the TUI from the user settings' `env`, then its own
+  environment.
+- `BASH_DEFAULT_TIMEOUT_MS` (default 120000) and `BASH_MAX_TIMEOUT_MS`
+  (default 600000, never below the default): the timeouts of the Bash
+  tool. `BASH_MAX_OUTPUT_LENGTH` (default 30000, at most 150000): the
+  characters of a command's output the model reads; the
+  `bashOutputMaxChars` setting replaces it. These, and the variables of
+  the table below that tune tools, are read from the session's
+  environment: the `env` of its settings files over the daemon's own.
+- `FORCE_HYPERLINK`: `0` or `false` turns OSC 8 links off in the TUI,
+  any other value on (after `SXH_TUI_HYPERLINKS`).
+
+Before a project folder is trusted, its settings files are not read,
+except the `env` variables of Claude Code's short list (220 names:
+`ANTHROPIC_DEFAULT_*`, `ANTHROPIC_MODEL`, `BASH_*`, `MCP_*`, the
+prompt-cache, compaction and timeout variables, …) and the switch
+variables that only turn something off, set to a true value
+(`DISABLE_TELEMETRY=1`, `CLAUDE_CODE_DISABLE_WEB_FETCH=1`, …). The other
+names are listed in a note of `settings.get` (`Ignoring … in the env
+block of .sxh/settings.json: this folder is not trusted …`).
 
 Every model request carries an `X-Client-Request-Id` (UUID), quoted in
 provider error messages, and the User-Agent `sxh/<version> (external,
@@ -631,6 +655,23 @@ the source uses a Claude Code name that has no entry.
 | `SXH_SIMPLE` | `CLAUDE_CODE_SIMPLE` | reads | bare mode for the sessions sxh starts, as --bare: no hooks, auto memory, background commands, installed plugins or instruction-file discovery; only the MCP servers of --mcp-config; tools Bash, Edit and Read |
 | `SXH_SAFE_MODE` | `CLAUDE_CODE_SAFE_MODE` | reads | safe mode for the sessions sxh starts, as --safe-mode: every customization off (instruction files, skills, plugins, hooks, MCP servers, custom commands, agents, output styles, themes, keybindings, status line, auto memory) |
 | `SXH_RESTRICTED` | `CLAUDE_CODE_RESTRICTED` | reads | restricted mode for the sessions sxh starts, as --restricted: no code-running tools or WebFetch, no user, project or local settings, file tools confined to the working directories, no bypassPermissions |
+| `SXH_FILE_READ_MAX_OUTPUT_TOKENS` | `CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS` | reads | most tokens a Read call returns without allow_large (default 25000) |
+| `SXH_BASH_MAINTAIN_PROJECT_WORKING_DIR` | `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR` | reads | put the working directory back to the project after every Bash command |
+| `SXH_DISABLE_AGENT_VIEW` | `CLAUDE_CODE_DISABLE_AGENT_VIEW` | reads | turn the agent view off (sxh agents, --bg, /hub), as the disableAgentView setting |
+| `SXH_AX_SCREEN_READER` | `CLAUDE_AX_SCREEN_READER` | reads | screen-reader output (the linear mode), over the axScreenReader setting; SXH_TUI_SCREEN_READER does the same |
+| `SXH_ACCESSIBILITY` | `CLAUDE_CODE_ACCESSIBILITY` | reads | screen-reader output (the linear mode) |
+| `SXH_IGNORE_PERSISTED_TRUST` | `CLAUDE_CODE_IGNORE_PERSISTED_TRUST` | reads | ignore the stored workspace trust, as --ignore-persisted-trust |
+| `SXH_DISABLE_TERMINAL_TITLE` | `CLAUDE_CODE_DISABLE_TERMINAL_TITLE` | reads | leave the terminal title alone and make no title request |
+| `SXH_SUBPROCESS_ENV_SCRUB` | `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` | reads | strip the model and cloud provider credentials (and the providers api_key_env variables) from the environment of shell commands, hooks and MCP servers |
+| `SXH_SHELL` | `CLAUDE_CODE_SHELL` | reads | the shell of Bash commands; CLAUDE_CODE_SHELL takes only bash or zsh, SXH_SHELL any shell |
+| `SXH_TMPDIR` | `CLAUDE_CODE_TMPDIR` | reads | temporary directory of sxh and of the processes it starts (becomes TMPDIR) |
+| `SXH_DEBUG_LOGS_DIR` | `CLAUDE_CODE_DEBUG_LOGS_DIR` | reads | folder of the --debug logs (default <config dir>/debug) |
+| `SXH_PLUGIN_DIRS` | `CLAUDE_CODE_PLUGIN_DIRS` | reads | more plugin folders for the session, as --plugin-dir (PATH-style list) |
+| `SXH_DISABLE_FILE_CHECKPOINTING` | `CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING` | reads | no file pre-images, so rewind cannot restore files |
+| `SXH_ANTHROPIC_MODEL` | `ANTHROPIC_MODEL` | reads | model of sessions that name none, over the model setting (an alias, a model id or provider/model) |
+| `SXH_ANTHROPIC_DEFAULT_MODEL` | `ANTHROPIC_DEFAULT_MODEL` | reads | model of sessions that name none, below the model setting |
+| `SXH_MAX_CONTEXT_TOKENS` | `CLAUDE_CODE_MAX_CONTEXT_TOKENS` | reads | context window of the session model in tokens, over the catalog (for a model sxh does not know) |
+| `SXH_DISABLE_1M_CONTEXT` | `CLAUDE_CODE_DISABLE_1M_CONTEXT` | reads | hold a context window above 200000 tokens to 200000 |
 | `SXH_PROJECT_DIR` | `CLAUDE_PROJECT_DIR` | sets | workspace root, in hook, MCP server and monitor environments |
 | `SXH_PLUGIN_ROOT` | `CLAUDE_PLUGIN_ROOT` | sets | plugin directory, in plugin hook and monitor environments and ${...} substitution |
 | `SXH_ENV_FILE` | `CLAUDE_ENV_FILE` | sets | file a SessionStart hook writes export statements to; the session's later shell commands run with what it exports |

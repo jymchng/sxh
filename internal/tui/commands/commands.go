@@ -118,13 +118,30 @@ func Lookup(name string) (*Command, bool) {
 	mu.RLock()
 	defer mu.RUnlock()
 	name = strings.ToLower(strings.TrimPrefix(name, "/"))
-	if c, ok := registry[name]; ok {
+	if n, ok := aliases[name]; ok {
+		name = n
+	}
+	if c, ok := registry[name]; ok && !disabled[name] {
 		return c, true
 	}
-	if n, ok := aliases[name]; ok {
-		return registry[n], true
-	}
 	return nil, false
+}
+
+// disabled holds the commands turned off for this process (SetDisabled).
+var disabled = map[string]bool{}
+
+// SetDisabled turns a command off or back on: a disabled command is
+// neither listed nor found, as a command Claude Code leaves out
+// (DISABLE_DOCTOR_COMMAND: "Unknown command: /doctor").
+func SetDisabled(name string, off bool) {
+	mu.Lock()
+	defer mu.Unlock()
+	name = strings.ToLower(strings.TrimPrefix(name, "/"))
+	if off {
+		disabled[name] = true
+	} else {
+		delete(disabled, name)
+	}
 }
 
 // All returns every registered command sorted by name.
@@ -132,8 +149,10 @@ func All() []*Command {
 	mu.RLock()
 	defer mu.RUnlock()
 	out := make([]*Command, 0, len(registry))
-	for _, c := range registry {
-		out = append(out, c)
+	for n, c := range registry {
+		if !disabled[n] {
+			out = append(out, c)
+		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out

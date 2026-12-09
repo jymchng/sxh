@@ -47,7 +47,7 @@ var statusTable = map[string]keyStatus{
 	"policyHelpers":              stored(whyPolicy),
 	"xaaIdp":                     stored("sxh's MCP client has no cross-app access (XAA) sign-in."),
 	"wslInheritsWindowsSettings": stored(whyPolicy),
-	"parentSettingsBehavior":     stored(whyPolicy),
+	"parentSettingsBehavior":     applied("How a session's inline managed settings (--managed-settings) meet the managed files: first-wins (default) drops them, merge puts their restrictions under the files'."),
 	"managedSourcesBehavior":     stored(whyPolicy),
 
 	// Sessions, transcripts, attribution.
@@ -87,7 +87,7 @@ var statusTable = map[string]keyStatus{
 	"additionalDirectoryConfigRoots":                          stored(whyHostOnly),
 
 	// Models.
-	"model":                  applied("Model of sessions that have none set: an alias, a model id or provider/model. Below --model and the ANTHROPIC_MODEL (SXH_MODEL) environment variable."),
+	"model":                  applied("Model of sessions that have none set: an alias, a model id or provider/model. Below /model, --model and the ANTHROPIC_MODEL (SXH_ANTHROPIC_MODEL) environment variable, above ANTHROPIC_DEFAULT_MODEL."),
 	"fallbackModel":          applied("The models a turn switches to, in order, when its model stays overloaded (two consecutive 503/529 or 5xx answers) or is not available (unknown model, no access), with Claude Code's notice (model.fallback notice); \"default\" is the default model, references are provider/model, aliases or ids; models outside availableModels or in deniedModels are skipped. --fallback-model (the flag scope) wins over every file. The next turn tries the main model again. Without it the provider's fallback_model applies."),
 	"availableModels":        applied("The models a session may select: session.configure refuses the others and a settings \"model\" outside the list is ignored. The default model stays available unless enforceAvailableModels is true. A managed value replaces every other source's."),
 	"enforceAvailableModels": applied("With true the default model must be in availableModels too. A managed value replaces every other source's."),
@@ -104,7 +104,7 @@ var statusTable = map[string]keyStatus{
 	"modelSettings.<model>.autoCompactWindow": applied("The auto-compact window of one model, merged as Claude Code merges it (\"auto\" is the model's own window)."),
 	"ultracode":               applied("User turns get the ultracode notices (on, still on, off) and the first loads the workflow-authoring reference (docs/protocol/workflows.md)."),
 	"autoCompactWindow":       applied("Lowers the window of the auto-compact threshold (window - min(max output, 20000) - 13000); CLAUDE_CODE_AUTO_COMPACT_WINDOW wins; below 100000 counts as 100000."),
-	"advisorModel":            stored("sxh has no advisor tool."),
+	"advisorModel":            applied("Model of the Advisor tool of sessions that name none with --advisor: the tool is offered when either is set."),
 	"fastMode":                applied("Fast mode at the start of a session (docs/protocol/models.md, Fast mode); /fast saves it."),
 	"fastModePerSessionOptIn": applied("A saved fastMode is ignored: each session starts without fast mode."),
 	"alwaysThinkingEnabled":   applied("false: model calls request no reasoning (Anthropic: no thinking; OpenAI-compatible: no reasoning_effort). Absent or true: models that support thinking think by default, as Claude Code (Anthropic adaptive thinking even without an effort). --thinking sets it in the flag scope."),

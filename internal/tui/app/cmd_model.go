@@ -1138,6 +1138,19 @@ func (m *Model) warnUnknownModel(l modelList, provider, model string) {
 		return
 	}
 	w := `Model "` + model + `" isn't recognized · context window unknown · /model lists the models`
+	// A mistyped name: the closest listed model (Claude Code's docs:
+	// `⚠ Model "<model>" isn't recognized · did you mean "<suggestion>"?`).
+	best, bestD := "", 3
+	for _, mi := range l.Models {
+		if mi.Provider == provider {
+			if d := modelDistance(strings.ToLower(model), strings.ToLower(mi.Model)); d < bestD {
+				best, bestD = mi.Model, d
+			}
+		}
+	}
+	if best != "" {
+		w = `Model "` + model + `" isn't recognized · did you mean "` + best + `"?`
+	}
 	for _, x := range m.o.Warnings {
 		if x == w {
 			return

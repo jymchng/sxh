@@ -148,6 +148,13 @@ func optionsOf(p *cmdline.Parsed, out io.Writer) (*options, error) {
 	o.theme = p.String("theme")
 	o.linear = p.Has("linear") || p.Has("ax-screen-reader") || p.Has("screen-reader")
 	o.print = p.Has("print")
+	if !o.print && len(p.Args) > 0 {
+		// A first word one letter away from a subcommand is a typo, not
+		// a prompt (Claude Code 2.1.339, captured: `claude updat`).
+		if near := rootCommand().NearCommand(p.Args[0]); near != "" {
+			return nil, usagef("× unknown command %q\n  └ Did you mean sxh %s?\n\nRun sxh --help to list commands, or sxh -p %q to send as a prompt.", p.Args[0], near, p.Args[0])
+		}
+	}
 	o.role = "approver"
 	if p.Has("role") {
 		o.role = p.String("role")
@@ -204,6 +211,7 @@ func helpWidth(out io.Writer) int {
 }
 
 func main() {
+	envx.ApplyTmpDir()
 	os.Exit(dispatch(os.Args[1:]))
 }
 
@@ -314,6 +322,9 @@ func launch(o *options) int {
 
 	stdoutTTY := isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd())
 	tcaps := term.Probe(term.OSEnv, stdoutTTY, o.linear || tc.ScreenReader)
+	if n := screenReaderNotice(pv, o.linear || tc.ScreenReader || tcaps.Linear, config.UserSettingsPath()); n != "" {
+		fmt.Fprintln(os.Stderr, n)
+	}
 	if !o.linear && tc.ScreenReader {
 		tcaps.LinearReason = "config"
 	}
@@ -330,6 +341,7 @@ func launch(o *options) int {
 		}
 	}
 
+	app.ApplyCommandSwitches(pv)
 	if why := app.AgentViewOff(pv, os.Getenv); why != "" && (o.background || o.hub) {
 		what := "--bg"
 		if o.hub {

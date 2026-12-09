@@ -78,6 +78,16 @@ func init() {
 				if m == nil {
 					return nil
 				}
+				// Claude Code 2.1.339: "/feedback has been disabled via
+				// the DISABLE_FEEDBACK_COMMAND environment variable"
+				// (the command stays listed; /bug the same, and
+				// DISABLE_BUG_COMMAND too).
+				for _, n := range []string{"DISABLE_FEEDBACK_COMMAND", "DISABLE_BUG_COMMAND"} {
+					if m.ccEnvTrue(n) {
+						text := "/" + c.name + " has been disabled via the " + n + " environment variable"
+						return m.record(c.name, args, text, recUser, toastFallback(text, 6*time.Second))
+					}
+				}
 				m.openedBy(feedbackID, c.name, args)
 				return m.Push(m.newFeedback(c.name, strings.TrimSpace(args)))
 			},

@@ -181,7 +181,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	f.noSlash = p.Has("disable-slash-commands")
 	f.planRequired = p.Has("plan-mode-required")
 	f.planInstructions = p.String("plan-mode-instructions")
-	f.ignoreTrust = p.Has("ignore-persisted-trust") || (os.Getenv("SXH_IGNORE_PERSISTED_TRUST") != "" && truthy(os.Getenv("SXH_IGNORE_PERSISTED_TRUST")))
+	f.ignoreTrust = p.Has("ignore-persisted-trust") || modeEnvOn("CLAUDE_CODE_IGNORE_PERSISTED_TRUST")
 	if p.Has("prefill-b64") {
 		v := strings.TrimRight(p.String("prefill-b64"), "=")
 		b, err := base64.RawURLEncoding.DecodeString(v)
@@ -234,7 +234,10 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 		}
 		f.agents = a
 	}
-	if f.pluginDirs, err = pluginDirs(p.Strings("plugin-dir")); err != nil {
+	// CLAUDE_CODE_PLUGIN_DIRS (SXH_PLUGIN_DIRS): more plugin folders, as
+	// --plugin-dir, separated like PATH.
+	envDirs := filepath.SplitList(envx.Get("CLAUDE_CODE_PLUGIN_DIRS"))
+	if f.pluginDirs, err = pluginDirs(append(p.Strings("plugin-dir"), envDirs...)); err != nil {
 		return err
 	}
 	urls, err := pluginURLs(p.Strings("plugin-url"))

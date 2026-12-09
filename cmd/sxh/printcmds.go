@@ -313,14 +313,15 @@ func (r headlessRun) printOutputStyle(ctx context.Context, args string) (string,
 		if d := printStyleDescriptions[s.Name]; d != "" {
 			s.Description = d
 		}
-		switch {
-		case strings.EqualFold(s.Name, l.Current):
-			lines = append(lines, "- "+s.Name+" (current)")
-		case s.Description != "":
-			lines = append(lines, "- "+s.Name+": "+s.Description)
-		default:
-			lines = append(lines, "- "+s.Name)
+		// Claude Code: "- Concise (current): <description>", "- default".
+		line := "- " + s.Name
+		if strings.EqualFold(s.Name, l.Current) {
+			line += " (current)"
 		}
+		if s.Description != "" {
+			line += ": " + s.Description
+		}
+		lines = append(lines, line)
 	}
 	lines = append(lines, "", "Usage: /output-style <style>")
 	return strings.Join(lines, "\n"), true
