@@ -122,6 +122,7 @@ session resolved from the params with at least the listed role.
 | `monitor.stop` | — | controller (session of `monitor_id`) |
 | `schedule.update/delete` | — | controller (session of `schedule_id`) |
 | `schedule.wakeups.cancel` | — | controller (`session_id`) |
+| `schedule.move` | — | controller (`session_id`, the target, and the session of `schedule_id`) |
 | `workflow.list/get/named` ([workflows](protocol/workflows.md)) | — | — (reads) |
 | `workflow.stop/save/pause/resume`, `workflow.agent.skip/retry` | — | controller (session of `task_id`) |
 | `session.tree/overview/messages/peers`, `agent.definitions.list` ([agents](protocol/agents.md), [messaging](protocol/messaging.md)) | — | — (reads) |

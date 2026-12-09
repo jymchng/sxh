@@ -20,6 +20,7 @@ Feature strings (`runtime.capabilities.features`):
 | `goal_impossible` | the evaluator's `impossible` verdict clears the goal (`goal.cleared {reason: "impossible"}`) |
 | `cron_jitter` | jobs of the cron tools have 8-character ids and run with Claude Code's per-job offset |
 | `cron_disable` | `CLAUDE_CODE_DISABLE_CRON` turns a session's scheduled tasks off |
+| `schedule_move` | `schedule.move` hands a live schedule to another session with its id, so a `/loop` job keeps its cron jitter across `/clear` |
 
 ## Schedules
 
@@ -60,6 +61,7 @@ A schedule is **live** while `end_reason` is absent. `completed`:
 | `schedule.update` | `{schedule_id, enabled?, prompt?}` | `Schedule` | controller (session of `schedule_id`) |
 | `schedule.delete` | `{schedule_id}` | `{deleted: true, schedule: Schedule}` | controller (session of `schedule_id`) |
 | `schedule.wakeups.cancel` | `{session_id}` | `{cancelled: N, schedules: [Schedule], turn_ids?: [id]}` | controller (`session_id`) |
+| `schedule.move` | `{schedule_id, session_id}` | `Schedule` | controller of `session_id` and of the schedule's session |
 
 - `schedule.create` takes exactly one of `interval_ms` (≥ 10 000,
   `schedules.min_interval`; ≤ one year), `cron` (five fields `m h dom mon
@@ -77,6 +79,14 @@ A schedule is **live** while `end_reason` is absent. `completed`:
 - `schedule.update`: `enabled: false` pauses, `true` resumes; runs
   missed while paused are not made up (the next run is computed from
   now). Updating an ended schedule → -32002.
+- **`schedule.move`** (feature `schedule_move`) hands a live schedule to
+  the session `session_id` unchanged: same id, author (`created_by`),
+  timing, run count, expiry and pause, so a job of the cron tools keeps
+  its jitter. The old session gets `schedule.deleted` with `moved_to`,
+  the new one `schedule.created` with `moved_from`. The TUI's `/clear`
+  moves the loops of the old session this way (Claude Code's loops are
+  process state and survive `/clear`); an ended schedule → -32002, the
+  limit of the new session → -32002.
 - `schedule.list` hides ended schedules unless `include_ended: true`;
   ended schedules are pruned 24 h after they end.
 

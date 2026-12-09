@@ -97,6 +97,23 @@
   default 10).
 - **`sxh agents --json`** reports `waitingFor: "sandbox request"` while
   the sandbox asks about a host.
+- **Refusing a host in the sandbox prompt** (Esc or "No") refuses the
+  connection only, as Claude Code: the command and the turn go on. The
+  prompt takes no comment (`Enter to confirm · Esc to cancel`), and the
+  Bash call is drawn as running, then with its result, instead of
+  `Not run · rejected`.
+- **`SendMessage` moves nothing** for a subagent that started in the
+  foreground (moved to the background with Ctrl+B) or under
+  `CLAUDE_CODE_SIMPLE` (`--bare`), as Claude Code.
+- **`/clear` keeps a `/loop`'s id and cron jitter**: the new method
+  `schedule.move` (feature `schedule_move`) hands each live schedule to
+  the new session. Before, each was recreated with a new id and ran at
+  exact times.
+- **A side question's SubagentStop hook** is run and its answer ignored
+  (a block or added context changes nothing), as Claude Code's
+  single-turn side agent.
+- **`CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY`** also limits the read-only
+  calls of one response that run in parallel (wave 3B).
 
 ## v0.1.62 — 2026-12-09 — skills, plugins and MCP as Claude Code's (wave 3B)
 

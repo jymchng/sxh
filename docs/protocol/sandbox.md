@@ -137,6 +137,12 @@ question. With `sandbox.network.allow_managed_domains_only` nothing is
 asked: the host is refused with `the organization's managed allowlist does
 not include this host, and only managed settings can add it`.
 
+The approval is not the `Bash` call's own: a client draws the call as
+running while the question is open. Denying it (`permission.deny`)
+refuses that connection only; the command goes on with the connection
+refused, and so does the turn. The TUI's "No" and Esc deny without
+cancelling the turn and take no comment, as Claude Code's prompt.
+
 Because unlisted hosts are asked about, a sandbox without allowed domains
 still has a network (`network.mode: "proxy"`); with `strict_allowlist` and
 no allowed domains it has none.
