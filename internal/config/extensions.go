@@ -572,8 +572,9 @@ type MCP struct {
 	// SXH_MCP_STARTUP_TIMEOUT or Claude Code's MCP_TIMEOUT, in ms).
 	StartupTimeout Duration `json:"startup_timeout,omitempty"`
 	// CallTimeout bounds one tools/call, prompts/get or resources/read
-	// (default 120s; SXH_MCP_CALL_TIMEOUT or Claude Code's
-	// MCP_TOOL_TIMEOUT, in ms).
+	// (default 100,000,000 ms, about 27.8 hours, Claude Code's
+	// MCP_TOOL_TIMEOUT default; SXH_MCP_CALL_TIMEOUT or MCP_TOOL_TIMEOUT,
+	// in ms). A stuck call ends sooner through the pool's idle limit.
 	CallTimeout Duration `json:"call_timeout,omitempty"`
 	// ConnectWait is MCP_CONNECT_TIMEOUT_MS: how long a turn waits for
 	// the servers still connecting before it goes on without their

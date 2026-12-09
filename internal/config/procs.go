@@ -86,8 +86,10 @@ type Schedules struct {
 
 // Goals configures the /goal evaluator.
 type Goals struct {
-	// Provider and Model select the evaluator model; empty means the
-	// session's provider and model.
+	// Provider and Model select the evaluator model. An empty Provider
+	// means the session's provider; an empty Model means that provider's
+	// small, fast model (Claude Code's goal check is a prompt hook, which
+	// runs on it), else the session's model.
 	Provider      string   `json:"provider"`
 	Model         string   `json:"model"`
 	MaxIterations uint64   `json:"max_iterations"` // 0 (default) = no limit

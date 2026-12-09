@@ -235,6 +235,7 @@ func TestFormerConfigKeysRefused(t *testing.T) {
 		`{"permissions": {"default_mode": "plan"}}`:            `permissions.defaultMode`,
 		`{"sandbox": {"auto_allow": true}}`:                    `sandbox.autoAllowBashIfSandboxed`,
 		`{"mcp": {"servers": {}}}`:                             `mcpServers in ~/.sxh.json`,
+		`{"artifacts": {"max_bytes": 5}}`:                      `daemon.artifacts.maxBytes`,
 	} {
 		dir := isolate(t)
 		writeFile(t, filepath.Join(dir, "settings.json"), body)
@@ -248,6 +249,13 @@ func TestFormerConfigKeysRefused(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "settings.json"), `{"providers": {"default": {"type": "fake"}, "registry": {"type": "fake"}}}`)
 	if cfg, err := LoadRuntime("", nil); err != nil || len(cfg.Providers.Registry) != 2 {
 		t.Fatalf("providers named default and registry: %v", err)
+	}
+	// artifacts is also a settings key (the Artifact tool's publishDir
+	// and baseUrl): it does not stop the daemon.
+	dir = isolate(t)
+	writeFile(t, filepath.Join(dir, "settings.json"), `{"artifacts": {"publishDir": "/srv/www", "baseUrl": "https://example.test/a"}}`)
+	if _, err := LoadRuntime("", nil); err != nil {
+		t.Fatalf("settings artifacts key refused: %v", err)
 	}
 	// A config.json left in the directory is not read; a note says so.
 	dir = isolate(t)

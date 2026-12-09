@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -146,12 +147,19 @@ type CheckOptions struct {
 	// text.
 	Sources string
 	Inline  string
+	// Home resolves `~/` in permission rules (default: the current
+	// account's home directory).
+	Home string
 }
 
 // Check reads and validates the settings files without a daemon (sxh
 // doctor) and returns their report.
 func Check(o CheckOptions) Report {
-	st := NewStore(o.Paths, nil, "")
+	home := o.Home
+	if home == "" {
+		home, _ = os.UserHomeDir()
+	}
+	st := NewStore(o.Paths, nil, home)
 	return st.SnapshotFor(Request{Workspace: o.Workspace, Trusted: o.Trusted, Sources: o.Sources, Inline: o.Inline}).Report()
 }
 

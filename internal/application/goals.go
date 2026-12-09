@@ -217,8 +217,8 @@ func (m *GoalsModule) backgroundWork(ctx context.Context, sessionID string) ([]g
 }
 
 // complete makes the evaluator's model call: tool-less, one user
-// message, on goals.provider/goals.model or the session's provider and
-// model.
+// message, on goals.provider/goals.model, else the session's provider
+// and its small, fast model.
 func (m *GoalsModule) complete(ctx context.Context, sessionID, system, user string) (goals.Completion, error) {
 	sess, err := m.s.SessionGet(ctx, sessionID)
 	if err != nil {

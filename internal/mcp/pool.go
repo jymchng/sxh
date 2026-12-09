@@ -70,7 +70,7 @@ type State struct {
 type PoolOptions struct {
 	Self           ClientInfo
 	StartupTimeout time.Duration // connect + initialize + listing (30s, Claude Code's MCP_TIMEOUT default)
-	CallTimeout    time.Duration // one call (120s)
+	CallTimeout    time.Duration // one call (DefaultCallTimeout)
 	BackoffBase    time.Duration // first retry delay (1s), doubling
 	BackoffMax     time.Duration // retry delay cap (60s)
 	// MaxAutoRestarts bounds automatic reconnects after a failure (5);
