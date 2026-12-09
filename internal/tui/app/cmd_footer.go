@@ -330,7 +330,7 @@ func (m *Model) footerIntercept(msg tea.KeyPressMsg) (composer.Result, bool) {
 	case "down":
 		// Down past the last row of the draft, outside history, whatever
 		// the draft holds (Claude Code; composer-keys.md row D4).
-		if m.comp.Browsing() || m.comp.Searching() || !m.comp.OnLastRow() {
+		if m.comp.Browsing() || !m.comp.OnLastRow() {
 			return composer.Result{}, false
 		}
 		if m.focusFooter() {

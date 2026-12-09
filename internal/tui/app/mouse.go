@@ -71,6 +71,11 @@ func handleMouseMsg(m *Model, msg tea.Msg) tea.Cmd {
 			_, cmd := m.dockClick(msg.X-l.dockX, msg.Y)
 			return cmd
 		}
+		if d := m.dlg.Top(); d != nil && d.Modal() && m.ti.lay.paneTop > 0 && msg.Y >= m.ti.lay.paneTop {
+			if c, ok := d.(interface{ Click(x, y int) tea.Cmd }); ok {
+				return c.Click(msg.X, msg.Y-m.ti.lay.paneTop) // a row of the Ctrl+R picker
+			}
+		}
 		if msg.Mod&tea.ModCtrl != 0 && m.inTranscriptRows(msg.Y) {
 			return m.ctrlClick(msg.X, msg.Y) // TERM-06 (opener.go)
 		}

@@ -108,11 +108,11 @@ var defaultBindings = []defaultBinding{
 	{ctx: Autocomplete, action: AutocompleteDismiss, keys: []string{"esc"}, desc: "Close the suggestions and keep the text"},
 
 	// Ctrl+R reverse search (§5.4).
-	{ctx: HistorySearch, action: HistorySearchNext, keys: []string{"ctrl+r"}, desc: "Next older match"},
-	{ctx: HistorySearch, action: HistorySearchPrev, desc: "Next newer match"},
-	{ctx: HistorySearch, action: HistorySearchScope, keys: []string{"ctrl+s"}, desc: "Cycle the scope: this workspace, this session, all sessions"},
-	{ctx: HistorySearch, action: HistorySearchAccept, keys: []string{"enter", "tab"}, desc: "Put the match in the composer"},
-	{ctx: HistorySearch, action: HistorySearchCancel, keys: []string{"esc"}, desc: "Cancel and restore the draft"},
+	{ctx: HistorySearch, action: HistorySearchNext, keys: []string{"ctrl+r"}, desc: "Older prompt"},
+	{ctx: HistorySearch, action: HistorySearchPrev, desc: "Newer prompt"},
+	{ctx: HistorySearch, action: HistorySearchScope, keys: []string{"ctrl+s"}, desc: "Change scope: session, project, everywhere"},
+	{ctx: HistorySearch, action: HistorySearchAccept, keys: []string{"enter", "tab"}, desc: "Use the prompt (put it in the composer)"},
+	{ctx: HistorySearch, action: HistorySearchCancel, keys: []string{"esc"}, desc: "Close the picker, keep the draft"},
 
 	// Vim mode (§5.8): Esc leaves INSERT and VISUAL; NORMAL Esc is the Esc
 	// stack. Motions and operators are fixed keys.

@@ -1,0 +1,13 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Search prompts · everywhere
+    ↓ 2 more                                                   ╭─────────────────────────────────────────────────────╮
+  ❯ 3d ago   Explain the build system of this repository in …  │ Explain the build system of this repository in      │
+    2d ago   fix the flaky test in parser_test.go              │ detail, including how the Makefile targets relate   │
+    1d ago   what does alpha/main.go do?                       │ to the CI jobs and which ones run on every push     │
+    1d ago   /model                                            │                                                     │
+    5h ago   line one of a multi-line prompt                   │                                                     │
+    40m ago  rename the helper to parseConfig                  │                                                     │
+    1m ago   Reply with the word apple only                    ╰─────────────────────────────────────────────────────╯
+  ⌕ Filter history…
+
+  ↑/↓ to navigate · ctrl+s to change scope · Enter to use · Esc to cancel

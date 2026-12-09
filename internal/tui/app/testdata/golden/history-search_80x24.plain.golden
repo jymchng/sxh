@@ -1,24 +1,24 @@
 ▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  ~/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-───────────────────────────────────────────────────────────────────── calc-mod ─
-❯ fix the flaky test in calc_test.py
 ────────────────────────────────────────────────────────────────────────────────
-  search prompts: test
+  Search prompts · everywhere
+
+
+
+
+
+
+    10m ago  run the unit tests
+  ❯ 9m ago   fix the flaky test in calc_test.py
+  ╭──────────────────────────────────────────────────────────────────────────╮
+  │ fix the flaky test in calc_test.py                                       │
+  │                                                                          │
+  │                                                                          │
+  │                                                                          │
+  │                                                                          │
+  │                                                                          │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+  ⌕ test
+
+  ↑/↓ to navigate · ctrl+s to change scope · Enter to use · Esc to cancel

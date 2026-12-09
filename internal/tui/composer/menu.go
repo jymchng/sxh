@@ -98,7 +98,7 @@ func (m *Model) MenuItems() []MenuItem {
 
 // activeToken finds the completable token at the caret.
 func (m *Model) activeToken() token {
-	if m.disabled != "" || m.search != nil || len(m.buf) == 0 || m.shell || (m.vim != nil && m.vim.mode != vimInsert) {
+	if m.disabled != "" || len(m.buf) == 0 || m.shell || (m.vim != nil && m.vim.mode != vimInsert) {
 		return token{}
 	}
 	if q, ok := m.menuQuery(); ok {

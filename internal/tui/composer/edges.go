@@ -71,7 +71,7 @@ func (m *Model) DownEdge(msg tea.KeyPressMsg, action string) bool {
 }
 
 func (m *Model) arrowsFree() bool {
-	return m.disabled == "" && m.search == nil && !m.MenuOpen()
+	return m.disabled == "" && !m.MenuOpen()
 }
 
 // isArrow matches the arrow key or its action, except where vim owns the

@@ -102,12 +102,16 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		// A modal pane replaces the composer, its rules and the footer.
 		ph := pane.Height(env, w)
 		maxH := h - 3 - 1 // keep 3 transcript rows and the blank above
+		k, keep := pane.(interface{ KeepRows() int })
+		if keep {
+			maxH = h - k.KeepRows() // the Ctrl+R picker keeps 3 rows, as Claude Code
+		}
 		if warning != "" {
 			maxH--
 		}
 		if ph > maxH {
 			ph = max(maxH, 1)
-			if pane.Height(env, w) > h/2 && h < 24 {
+			if !keep && pane.Height(env, w) > h/2 && h < 24 {
 				ph = h // full screen below ~24 rows
 				if warning != "" {
 					ph--
@@ -129,7 +133,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		if transH > 0 {
 			top = m.tr.View(m.s, cw, transH, m.trOptions())
 		}
-		m.ti.lay = screenLayout{transH: len(top), compTop: -1}
+		m.ti.lay = screenLayout{transH: len(top), compTop: -1, paneTop: len(top) + len(live)}
 		upper := append(top, live...)
 		if side > 0 {
 			upper = m.joinDock(upper, cw, side)
@@ -162,9 +166,6 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		below = d.View(env, w, max(h/2-1, 3))
 	} else if m.comp.MenuOpen() && !m.comp.SlashMenuOpen() {
 		below = m.comp.MenuView(w, max(h/2-1, 3))
-	}
-	if len(below) == 0 && m.comp.Searching() {
-		below = []string{m.comp.SearchLine(w)} // `search prompts: <query>`
 	}
 	footToast, noteToast := m.toastsByRow()
 	if len(below) == 0 {

@@ -339,3 +339,38 @@ func TestQuestionOtherImages(t *testing.T) {
 		t.Fatalf("uploads %d, answer = %s", uploads, b)
 	}
 }
+
+// COMP-06: Ctrl+R is Claude Code 2.1.339's history picker, pre-filled
+// with the draft; Enter puts the prompt in the composer without
+// submitting it, Esc and Ctrl+C leave the draft alone.
+func TestCtrlRHistoryPicker(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	h := f.m.comp.History()
+	for i, p := range []string{"run the unit tests", "fix the flaky test in calc_test.py", "write the README"} {
+		_ = h.Append(composer.HistoryEntry{TS: fixedNow.Add(time.Duration(i-10) * time.Minute), Workspace: "/elsewhere", SessionID: "ses-9", Text: p})
+	}
+	f.typeText("flaky")
+	f.key("ctrl+r")
+	f.mustContain("Search prompts · everywhere", "❯ 9m ago   fix the flaky test in calc_test.py", "⌕ flaky", "Enter to use · Esc to cancel")
+	f.key("esc")
+	if f.m.dlg.Get("history-search") != nil || f.m.comp.Value() != "flaky" {
+		t.Fatalf("esc: draft %q", f.m.comp.Value())
+	}
+	f.key("ctrl+r")
+	f.key("ctrl+u")
+	f.key("up")
+	f.key("ctrl+s") // session: none of these prompts
+	f.mustContain("Search prompts · session", "No prompts yet", "ctrl+s to change scope · Esc to cancel")
+	f.key("ctrl+s")
+	f.key("ctrl+s")
+	f.key("up")
+	f.key("enter")
+	if f.m.dlg.Get("history-search") != nil || f.m.comp.Value() != "fix the flaky test in calc_test.py" {
+		t.Fatalf("enter: draft %q", f.m.comp.Value())
+	}
+	f.key("ctrl+r")
+	f.key("ctrl+c")
+	if f.m.dlg.Get("history-search") != nil || f.m.comp.Value() != "fix the flaky test in calc_test.py" {
+		t.Fatalf("ctrl+c: draft %q", f.m.comp.Value())
+	}
+}

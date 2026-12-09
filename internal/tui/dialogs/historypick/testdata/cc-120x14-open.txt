@@ -1,0 +1,11 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Search prompts · everywhere
+    ↑ 4 more                                   ╭─────────────────────────────────────────────────────────────────────╮
+    5h ago   line one of a multi-line prompt   │ Reply with the word cherry only                                     │
+    43m ago  rename the helper to parseConfig  │                                                                     │
+    4m ago   Reply with the word apple only    │                                                                     │
+    4m ago   Reply with the word banana only   │                                                                     │
+  ❯ 4m ago   Reply with the word cherry only   ╰─────────────────────────────────────────────────────────────────────╯
+  ⌕ Filter history…
+
+  ↑/↓ to navigate · ctrl+s to change scope · Enter to use · Esc to cancel

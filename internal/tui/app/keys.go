@@ -288,10 +288,6 @@ func (m *Model) ctrlC() tea.Cmd {
 		return quit
 	}
 	if !m.tooSmall() {
-		if m.comp.Searching() {
-			m.comp.Escape() // Ctrl+C cancels a history search
-			return nil
-		}
 		if t := m.s.ActiveTurn(); t != nil && m.o.Role.CanSubmit() {
 			m.ctrlCAt = m.now
 			m.noteStopKey()

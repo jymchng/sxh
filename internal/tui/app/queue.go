@@ -144,7 +144,7 @@ func (m *Model) canSendNow() bool {
 // queueKeys handles the composer keys that act on queued prompts, before
 // the composer sees them (composer-keys.md §3).
 func queueKeys(m *Model, msg tea.KeyPressMsg, a keymap.Action) (tea.Cmd, bool) {
-	if !m.o.Role.CanSubmit() || m.comp.Disabled() != "" || m.comp.Searching() {
+	if !m.o.Role.CanSubmit() || m.comp.Disabled() != "" {
 		return nil, false
 	}
 	st := queueUI(m)

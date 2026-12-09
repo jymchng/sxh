@@ -88,6 +88,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.wheelPanel(msg) {
 			break
 		}
+		if d := m.dlg.Top(); d != nil && d.Modal() {
+			if wh, ok := d.(interface{ Wheel(up bool) }); ok {
+				// A modal list that scrolls (the Ctrl+R picker).
+				if msg.Button == tea.MouseWheelUp || msg.Button == tea.MouseWheelDown {
+					wh.Wheel(msg.Button == tea.MouseWheelUp)
+				}
+				break
+			}
+		}
 		if l := m.ti.lay; l.dockW > 0 && msg.X >= l.dockX && msg.Y < l.dockH {
 			// The wheel over the side diff panel scrolls its diffs.
 			if msg.Button == tea.MouseWheelUp {

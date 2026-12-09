@@ -140,7 +140,7 @@ func (m *Model) View(w, maxH int) (lines []string, cursorX, cursorY int) {
 	}
 	if len(m.buf) == 0 {
 		line := prompt
-		if m.placeholder != "" && !m.shell && m.search == nil {
+		if m.placeholder != "" && !m.shell {
 			line += th.Render(theme.Subtle, term.Truncate(m.placeholder, avail))
 		}
 		return []string{line}, pw, 0
@@ -226,9 +226,6 @@ func (m *Model) marks() []mark {
 	}
 	for _, sp := range m.chipSpans() {
 		out = append(out, mark{sp.start, sp.end, theme.Suggestion, nil})
-	}
-	if hl := m.searchHighlight(); hl.end > hl.start {
-		out = append(out, mark{hl.start, hl.end, theme.SearchCurrent, nil})
 	}
 	if v := m.vim; v != nil && (v.mode == vimVisual || v.mode == vimVisualLine) {
 		from, to := min(v.anchor, m.cur), max(v.anchor, m.cur)

@@ -76,6 +76,7 @@ type screenLayout struct {
 	compH   int // composer rows drawn
 	compMax int // composer row budget (the composer scrolls beyond it)
 	panelH  int // rows of the Panel dialog right above the composer rule
+	paneTop int // first row of a modal pane (0: none)
 	screen  bool
 	// dockX and dockW place the side diff panel (dockW 0: none); dockH
 	// is how many rows it takes from the top.

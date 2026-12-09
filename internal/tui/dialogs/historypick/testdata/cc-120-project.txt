@@ -1,0 +1,13 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Search prompts · project
+                                               ╭─────────────────────────────────────────────────────────────────────╮
+                                               │ Reply with the word cherry only                                     │
+    1d ago   what does alpha/main.go do?       │                                                                     │
+    1d ago   /model                            │                                                                     │
+    41m ago  rename the helper to parseConfig  │                                                                     │
+    2m ago   Reply with the word apple only    │                                                                     │
+    1m ago   Reply with the word banana only   │                                                                     │
+  ❯ 1m ago   Reply with the word cherry only   ╰─────────────────────────────────────────────────────────────────────╯
+  ⌕ Filter history…
+
+  ↑/↓ to navigate · ctrl+s to change scope · Enter to use · Esc to cancel
