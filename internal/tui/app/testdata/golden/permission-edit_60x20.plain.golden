@@ -15,6 +15,6 @@
       edits and common file commands) for this session
       (shift+tab)
    3. Yes, allow all edits during this session
-   4. No, and tell sxh what to do differently (esc)
+   4. No
 
- Esc to cancel · Tab to amend
+ Tab to amend · Esc to cancel

@@ -3,7 +3,10 @@ package tui
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,6 +74,50 @@ func TestToolApprovalApprove(t *testing.T) {
 			st := f.turnStatuses(id)
 			return len(st) == 1 && st[0] == "COMPLETED"
 		})
+	})
+}
+
+// Scenario 3a': "Yes, and don't ask again for: …" (Claude Code's second
+// answer of a shell prompt) writes the rule to the project's
+// .sxh/settings.local.json, and the same command then runs without a
+// prompt.
+func TestToolApprovalDontAskAgain(t *testing.T) {
+	atSizes(t, []size{normal}, func(t *testing.T, sz size) {
+		f := newFixture(t)
+		// The local settings file counts in a trusted folder only, and
+		// the answer is offered only where it would count.
+		f.do("workspace.trust.set", map[string]any{"path": f.workspace, "trusted": true})
+		term := f.start(sz)
+		askShell(t, term)
+		id := f.sessionID()
+		f.pendingApproval(id)
+
+		term.Send(harness.KeyDown)
+		term.WaitFor(regexp.MustCompile(`❯ 2\. Yes, and don.t ask again for: echo`))
+		term.Checkpoint("dont-ask-again")
+		term.Send(harness.KeyEnter)
+		term.WaitFlat("Approved-follow-up-marker.")
+		waitIdle(term)
+		f.waitApprovalState(id, "APPROVED")
+
+		local := filepath.Join(f.workspace, ".sxh", "settings.local.json")
+		eventually(t, "the rule in "+local, func() bool {
+			b, err := os.ReadFile(local)
+			return err == nil && strings.Contains(string(b), `"Bash(echo`)
+		})
+
+		// The same command again: no prompt, the turn completes.
+		submit(term, "e2e shell")
+		eventually(t, "the second turn to complete without a prompt", func() bool {
+			st := f.turnStatuses(id)
+			return len(st) == 2 && st[1] == "COMPLETED"
+		})
+		if n := len(f.approvals(id, "")); n != 1 {
+			t.Fatalf("approval requests = %d, want the first one only", n)
+		}
+		if s := waitIdle(term); s.Contains(permissionQuestion) {
+			t.Fatalf("the command asked again:\n%s", s.Framed())
+		}
 	})
 }
 
