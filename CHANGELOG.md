@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased — headless, settings, memory and permissions parity (headless6)
+
+### Fixed
+- The `artifacts` settings key no longer stops the daemon (only the former
+  `artifacts.dir` / `artifacts.max_bytes` keys are refused, naming
+  `daemon.artifacts.*`).
+- `sxh doctor` resolves `~/` in permission rules against the home folder
+  instead of reporting each one invalid.
+- `/config` key status: plugin keys, `sxhTui`, `dialogExpiry` and
+  `remoteMessageReceipts` are labelled as the code treats them
+  (docs/config.md regenerated); comments on the goals model and the MCP
+  call timeout corrected.
+
+### Changed
+- **Print mode as Claude Code 2.1.339**: a provider failure ends with
+  `subtype` `success`, `is_error`, `terminal_reason` `api_error`,
+  `api_error` and `api_error_status`; `system/init` adds `original_cwd`,
+  `additional_directories`, `memory_paths`, `sandbox_enabled`,
+  `terminal_slash_commands`, `analytics_disabled`,
+  `product_feedback_disabled`, `served_by_anthropic`, `view_mode` and
+  `written_at`; hooks stream as `hook_started`, `hook_progress` and
+  `hook_response` with one `hook_id`.
+- `-d`/`--debug` logs the session's daemon activity under Claude Code's
+  categories (`api`, `hooks`, `mcp`, `tools`, `permissions`, `session`,
+  `agents`).
+- `model.list` reports the session's effective effort and its source
+  (`effort_level`, `effort_source`; feature `effort_source`).
+- Compaction records the memory files the summarised turns saved
+  (`memories_changed`; feature `compaction_memories`).
+- `/btw`: a side question's usage counts in `/usage` (`usage.recorded`,
+  purpose `side_question`; feature `side_query_usage`); closing the panel
+  while a fork starts cancels the fork.
+- `/status` lists keybindings.json problems in its diagnostics, as Claude
+  Code; the `?` panel lists the hints of features the daemon lacks,
+  dimmed, with `· needs <gate>`.
+
 ## v0.1.70 — 2026-12-09 — terminal interface (wave 3E) and agents, sessions, hub (wave 6A)
 
 ### Fixed

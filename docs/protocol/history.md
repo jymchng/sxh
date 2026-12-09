@@ -21,6 +21,8 @@ Capability strings (`runtime.capabilities.features`):
 | `side_query` | `session.side_query`, `session.side_query.cancel` |
 | `side_query_purpose` | `session.side_query` accepts `purpose` (`prompt_suggestion`, `away_summary`) |
 | `side_query_retry` | a side query retries retryable failures; ephemeral `side_query.retrying` |
+| `compaction_memories` | `session.compacted` and the compaction record carry `memories_changed` |
+| `side_query_usage` | a side query's model usage is a durable `usage.recorded` with `purpose: "side_question"` (or the query's purpose) and `query_id` |
 | `session_snapshot` | `session.snapshot` |
 
 Error conventions: conflicts use -32002 with a stable snake_case

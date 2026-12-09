@@ -20,7 +20,7 @@ import (
 )
 
 // Capability strings advertised in runtime.capabilities.features.
-var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback", "model_default_effort",
+var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback", "model_default_effort", "effort_source",
 	"provider_base_url", "cost_basis", "usage_stats", "model_refresh", "model_ref", "model_picker", "prompt_cache",
 	"api_system_items", "fast_mode", "prompt_cache_state", "rate_limits", "usage_attribution"}
 

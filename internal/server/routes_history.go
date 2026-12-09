@@ -27,6 +27,11 @@ func init() {
 		// side_query_retry: a side query retries retryable failures and
 		// announces each retry (ephemeral side_query.retrying).
 		"side_query_retry",
+		// compaction_memories: session.compacted and the compaction
+		// record carry memories_changed; side_query_usage: a side
+		// question's usage is a durable usage.recorded (purpose
+		// side_question).
+		"compaction_memories", "side_query_usage",
 	)
 }
 
