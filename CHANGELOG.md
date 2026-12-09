@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.71 — 2026-12-10 — the side-by-side parity harness (wave 5); headless, configuration, memory, permissions (wave 6B)
 
 ### Added
 - **Side-by-side parity harness (wave 5).** `scripts/parity/run.sh`
