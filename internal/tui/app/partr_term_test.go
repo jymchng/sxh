@@ -170,20 +170,6 @@ func TestCtrlClickOpens(t *testing.T) {
 	}
 }
 
-// TERM-19: /terminal-setup explains Shift+Enter for this terminal and,
-// inside tmux, the extended-keys fix with its current value.
-func TestTerminalSetupCommand(t *testing.T) {
-	prev := tmuxRun
-	tmuxRun = func(args ...string) (string, error) { return "off", nil }
-	t.Cleanup(func() { tmuxRun = prev })
-	f := newFixtureWith(t, fixtureOpts{})
-	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
-	f.m.o.Term.InTmux = true
-	f.typeText("/terminal-setup")
-	f.key("enter")
-	f.mustContain("Terminal setup", "set -s extended-keys on", "(now: off)", "tmux source-file ~/.tmux.conf", "Ctrl+J")
-}
-
 // TERM-05: with mouse capture on, the ? panel says Shift+drag gives the
 // terminal's own selection; without capture it does not.
 func TestShortcutPanelShiftDragHint(t *testing.T) {

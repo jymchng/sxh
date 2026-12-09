@@ -17,24 +17,24 @@
 
 
 
-
-
-
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  MCP servers · 5 servers
+  MCP servers
+  5 servers
 
-  Project MCPs (/home/dev/src/calc/.mcp.json)
-    ✔ test               2 tools · connected
-  ❯ ⚠ db                 pending approval
+    Project MCPs (/home/dev/src/calc/.mcp.json)
+    ⚠ db                 needs approval
+  ❯ ✔ test               2 tools
 
-  User MCPs (config:mcp.servers)
-    ✘ github             failed · connect: connection refused
-    ◯ notes              disabled
+    User MCPs (config:mcp.servers)
+    ✘ github             retrying
+    ◯ notes
 
-  Plugin MCPs (plugin:toolkit)
+    Plugin MCPs (/plugin to manage)
     ◯ plugin_toolkit_db  not started
 
   Problems
     ⚠ 1 problem          files sxh-daemon could not load
 
-  Enter for details · Esc to close
+  Learn more: https://github.com/jymchng/sxh/blob/main/docs/extensions.md#mcp-servers
+
+  ↑/↓ to navigate · Enter to view · Esc to close

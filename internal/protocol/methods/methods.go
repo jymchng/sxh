@@ -13,11 +13,13 @@ const ProtocolVersion = "1.0"
 
 // Session methods.
 const (
-	SessionCreate  = "session.create"
-	SessionList    = "session.list"
-	SessionGet     = "session.get"
-	SessionUpdate  = "session.update"
-	SessionArchive = "session.archive"
+	SessionCreate = "session.create"
+	SessionList   = "session.list"
+	SessionGet    = "session.get"
+	SessionUpdate = "session.update"
+	// SessionGenerateName names a session from its conversation.
+	SessionGenerateName = "session.generate_name"
+	SessionArchive      = "session.archive"
 	// ClientPrefsGet / ClientPrefsSet read and write per-principal client
 	// preferences (HUB-18).
 	ClientPrefsGet = "client.prefs.get"

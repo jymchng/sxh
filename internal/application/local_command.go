@@ -62,12 +62,19 @@ type LocalCommandOptions struct {
 	Args      string
 	Stdout    *string
 	Stderr    *string
-	// Display is "user" (the default) or "system".
+	// Display is "user" (the default), "system" or "displayOnly".
 	Display        string
 	IdempotencyKey string
 	// Retry makes the record a retry grant of /permissions (internal:
 	// no protocol method sets it; PermissionBlockedRetry does).
 	Retry *RetryGrant
+	// Meta are Claude Code's metaMessages of the outcome (feature
+	// local_command_meta, e.g. /rename's "The user named this session
+	// …"): hidden from the transcript, sent to the model after the
+	// record, each in a <system-reminder>. For a "displayOnly" record
+	// (feature local_command_display_only, /context) the model reads them
+	// in place of the record, as plain text.
+	Meta []string
 	// Notice is shown under the command line, above the output, and
 	// never sent to the model (/code-review reusing the level typed
 	// last, Claude Code's system notice).
@@ -98,17 +105,32 @@ type localCommandContent struct {
 	Args    string  `json:"args"`
 	Stdout  *string `json:"stdout,omitempty"`
 	Stderr  *string `json:"stderr,omitempty"`
-	// Display "system": sent to the model without the caveat.
+	// Display "system": sent to the model without the caveat;
+	// "displayOnly": shown only, the model reads Meta.
 	Display string `json:"display,omitempty"`
 	// Retry: a retry grant (RetryGrant); the model reads its text only.
 	Retry *RetryGrant `json:"retry,omitempty"`
+	// Meta: the outcome's meta messages for the model.
+	Meta []string `json:"meta,omitempty"`
 	// Notice: shown to the user only.
 	Notice string `json:"notice,omitempty"`
 }
 
+// Limits of a record's meta messages.
+const (
+	maxLocalCommandMeta     = 8
+	maxLocalCommandMetaSize = 16 << 10
+)
+
 // LocalCommandDisplaySystem is the display of a record Claude Code keeps
 // as system local_command messages.
 const LocalCommandDisplaySystem = "system"
+
+// LocalCommandDisplayOnly is Claude Code's onDone({display:
+// "displayOnly", metaMessages}) (/context): the command and its output
+// are shown in the transcript only; the model reads the meta text, as a
+// user message, in their place (feature local_command_display_only).
+const LocalCommandDisplayOnly = "displayOnly"
 
 // SessionRecordLocalCommand records a slash command that ran in a client
 // and its output. When a turn is active the item waits, as a deferred
@@ -133,8 +155,8 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 		return nil, invalidParams("notice exceeds %d bytes", maxLocalCommandArgs)
 	case (opts.Stdout == nil) == (opts.Stderr == nil):
 		return nil, invalidParams("exactly one of stdout and stderr is required")
-	case opts.Display != "" && opts.Display != "user" && opts.Display != LocalCommandDisplaySystem:
-		return nil, invalidParams(`display must be "user" or "system"`)
+	case opts.Display != "" && opts.Display != "user" && opts.Display != LocalCommandDisplaySystem && opts.Display != LocalCommandDisplayOnly:
+		return nil, invalidParams(`display must be "user", "system" or "displayOnly"`)
 	}
 	out := opts.Stdout
 	if out == nil {
@@ -142,6 +164,25 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 	}
 	if len(*out) > maxLocalCommandOutput {
 		return nil, invalidParams("output exceeds %d bytes", maxLocalCommandOutput)
+	}
+	if len(opts.Meta) > maxLocalCommandMeta {
+		return nil, invalidParams("meta has more than %d messages", maxLocalCommandMeta)
+	}
+	metaSize := maxLocalCommandMetaSize
+	if opts.Display == LocalCommandDisplayOnly {
+		metaSize = maxLocalCommandOutput // /context's whole report
+	}
+	blank := 0
+	for _, m := range opts.Meta {
+		if strings.TrimSpace(m) == "" {
+			blank++
+		}
+		if len(m) > metaSize || strings.ContainsRune(m, 0) {
+			return nil, invalidParams("a meta message is larger than %d bytes or contains a NUL byte", metaSize)
+		}
+	}
+	if len(opts.Meta) > 0 && blank == len(opts.Meta) {
+		return nil, invalidParams("meta has no message: every one is blank")
 	}
 	for _, v := range []string{name, opts.Args, *out} {
 		if strings.ContainsRune(v, 0) {
@@ -167,10 +208,19 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 	}
 
 	content := localCommandContent{Command: name, Args: strings.ToValidUTF8(opts.Args, "�")}
-	if opts.Display == LocalCommandDisplaySystem {
+	switch opts.Display {
+	case LocalCommandDisplaySystem:
 		content.Display = LocalCommandDisplaySystem
+	case LocalCommandDisplayOnly:
+		content.Display = LocalCommandDisplayOnly
 	}
 	content.Retry = opts.Retry
+	for _, m := range opts.Meta {
+		if strings.TrimSpace(m) == "" {
+			continue // blank messages are dropped
+		}
+		content.Meta = append(content.Meta, strings.ToValidUTF8(m, "�"))
+	}
 	content.Notice = strings.ToValidUTF8(opts.Notice, "�")
 	v := strings.ToValidUTF8(*out, "�")
 	if opts.Stdout != nil {
@@ -246,9 +296,23 @@ func mapLocalCommand(it conversation.Item) ([]providers.Message, bool) {
 	if c.Retry != nil && c.Retry.Text != "" {
 		return []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: c.Retry.Text}}}}, true
 	}
+	if c.Display == LocalCommandDisplayOnly {
+		// Shown only: the model reads the meta texts, if any.
+		if len(c.Meta) == 0 {
+			return nil, false
+		}
+		var blocks []providers.ContentBlock
+		for _, m := range c.Meta {
+			blocks = append(blocks, providers.TextBlock{Text: m})
+		}
+		return []providers.Message{{Role: providers.RoleUser, Blocks: blocks}}, true
+	}
 	texts := LocalCommandBlocks(c.Command, c.Args, c.Stdout, c.Stderr)
 	if c.Display == LocalCommandDisplaySystem {
 		texts = texts[1:]
+	}
+	for _, m := range c.Meta {
+		texts = append(texts, "<system-reminder>\n"+m+"\n</system-reminder>")
 	}
 	var blocks []providers.ContentBlock
 	for _, t := range texts {

@@ -47,9 +47,12 @@ type Host interface {
 
 // Command is one slash command.
 type Command struct {
-	Name        string   // without the slash, lowercase
-	Aliases     []string // alternative names (also without the slash)
-	ArgHint     string   // e.g. "[name]"
+	Name    string   // without the slash, lowercase
+	Aliases []string // alternative names (also without the slash)
+	ArgHint string   // e.g. "[name]"
+	// Hint, when set, gives the argument hint from the host's state
+	// (Claude Code's argumentHint getters, e.g. /effort's levels).
+	Hint        func(h Host) string
 	Description string
 	// Describe, when set, gives the description from the host's state
 	// (Claude Code's description getters, e.g. /fast's model).
@@ -64,6 +67,10 @@ type Command struct {
 	Planned bool
 	// Hidden commands run but are not listed.
 	Hidden bool
+	// Prompt marks a command that, in Claude Code, is a prompt command
+	// (type "prompt": /init, /statusline, bundled skills): the "/" menu
+	// lists those after the local commands, as Claude Code does.
+	Prompt bool
 	// Run executes the command; args is the text after the name, trimmed.
 	Run func(h Host, args string) tea.Cmd
 }

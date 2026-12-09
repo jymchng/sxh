@@ -8,17 +8,17 @@
 
 
 
+
+
+
+
+
+  ❯ /cd               Move this session to a new working directory
+    /copy             Copy the last response to clipboard (/copy 2 for the one
+                      before)
+    /clear            Start a new session with empty context; loops carry
+                      over, and the old one stays in /resume
 ───────────────────────────────────────────────────────────────────── calc-mod ─
 ❯ /c
 ────────────────────────────────────────────────────────────────────────────────
-❯ /cd                     Move this session to another directory; the
-                          conversation stays
-  /clear                  Start a new session in this workspace; the old one ke…
-  /color                  Set the prompt bar colour for this session
-  /compact                Free up context by summarising the conversation so fa…
-  /config                 Open config panel
-  /context                Show context usage (needs daemon context support)
-  /copy                   Copy the last reply (or the Nth-latest) to the clipbo…
-  /resume (continue)      Resume another session (picker without an argument) (…
-  /rewind (checkpoint)    Restore the conversation and/or code to an earlier po…
-  ↓ 7 more
+

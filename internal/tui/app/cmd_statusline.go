@@ -8,13 +8,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
-	"github.com/sxh-io/sxh/internal/tui/dialogs"
-	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
-	"github.com/sxh-io/sxh/internal/tui/term"
-	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // /statusline and the status line command (CMD-33, CFG-07, CFG-08).
@@ -53,22 +49,19 @@ var statuslineDelay = func(d time.Duration, msg tea.Msg) tea.Cmd {
 var statuslineTimeout = statusline.DefaultTimeout
 
 func init() {
+	// /statusline is a prompt command in Claude Code 2.1.337: the
+	// statusline-setup agent writes the statusLine setting.
 	commands.Register(&commands.Command{
-		Name: "statusline", ArgHint: "[command|off]",
-		Description: "Show or set the status line command",
+		Name:        "statusline",
+		Prompt:      true,
+		Description: "Set up the status line",
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {
 				return nil
 			}
-			args = strings.TrimSpace(args)
-			switch strings.ToLower(args) {
-			case "":
-				return m.Push(m.statuslinePane())
-			case "off", "none", "remove":
-				return m.setStatusline("", args)
-			}
-			return m.setStatusline(args, args)
+			safe := m.s.Info().Config["extensions"] == "off"
+			return m.sendCommandTurnWith("statusline", args, statuslinePrompt(args, safe), "", "", statuslineAllowedTools)
 		},
 	})
 	RegisterAttachHook(func(m *Model) tea.Cmd {
@@ -252,76 +245,24 @@ func (m *Model) statuslineExec() tea.Cmd {
 	}
 }
 
-// setStatusline writes the command into the user settings' statusLine
-// ("" removes it) and starts using it. Claude Code's /statusline is a
-// prompt command (an agent edits settings.json), so it has no outcome
-// text of its own: sxh keeps "/statusline <args>" and its outcome as a
-// local command record, failures as stderr
-// (docs/cc-parity/local-command-records.md).
-func (m *Model) setStatusline(command, args string) tea.Cmd {
-	if m.o.Prefs == nil {
-		const text = "No settings store: the status line command cannot be saved"
-		return m.record("statusline", args, text, recStderr, toastFallback(text, 5*time.Second))
+// statuslinePrompt is Claude Code 2.1.337's /statusline prompt
+// (getPromptForCommand): the model starts the statusline-setup agent,
+// which writes the statusLine setting. In safe mode (session extensions
+// off) the model is told to say the command is unavailable.
+func statuslinePrompt(args string, safeMode bool) string {
+	if safeMode {
+		return "Tell the user: /statusline is unavailable in safe mode. The setup flow saves the status line to the user settings file, " +
+			"but safe mode only displays the managed (policy) status line, so the result would never render. " +
+			"To set up a status line, restart without --safe-mode, then run /statusline again.\n\n" +
+			"Do not run the statusline-setup agent and do not edit any settings files. Simply inform the user."
 	}
-	var value any
-	if command != "" {
-		cfg := m.cfg.sl.cfg // keep padding and refreshInterval
-		cfg.Type, cfg.Command = "command", command
-		value = cfg
+	o := strings.TrimSpace(args)
+	if o == "" {
+		o = "Configure my statusLine from my shell PS1 configuration"
 	}
-	return m.setPrefsThen(func(m *Model, err error) tea.Cmd {
-		if err != nil {
-			text := "statusLine not saved: " + prefError(err)
-			return m.record("statusline", args, text, recStderr, toastFallback(text, 6*time.Second))
-		}
-		text := "Status line command saved to " + m.settingsSource()
-		if command == "" {
-			text = "Status line command removed from " + m.settingsSource()
-		}
-		return tea.Batch(m.record("statusline", args, text, recUser, toastFallback(text, 4*time.Second)), m.statuslineReload())
-	}, prefs.Change{Pref: prefs.StatusLine, Value: value})
+	return `Create an Agent with subagent_type "statusline-setup" and the prompt "` + o + `"`
 }
 
-// statuslinePane is `/statusline` without arguments: the current setup,
-// how to change it and the JSON the command receives.
-func (m *Model) statuslinePane() dialogs.Dialog {
-	sl := m.cfg.sl
-	input, _ := json.MarshalIndent(m.statuslineInput(), "", "  ")
-	source := m.settingsSource()
-	return &kit.TextPane{
-		PaneID: "statusline", Heading: "Status line",
-		Render: func(env dialogs.Env, w int) []string {
-			th := env.Theme
-			rows := [][2]string{{"Command", "none (the footer shows the model and context)"}}
-			switch {
-			case sl.cfgErr != "":
-				rows[0][1] = "invalid: " + sl.cfgErr
-			case sl.cfg.Enabled():
-				rows[0][1] = kit.Clean(sl.cfg.Command)
-				if sl.cfg.RefreshInterval > 0 {
-					rows = append(rows, [2]string{"Refresh", "every " + kit.Duration(int64(sl.cfg.RefreshInterval)*1000) + " and on session changes"})
-				} else {
-					rows = append(rows, [2]string{"Refresh", "on session changes (300 ms debounce)"})
-				}
-				switch {
-				case sl.last == nil:
-					rows = append(rows, [2]string{"Last run", "not finished yet"})
-				case sl.last.Err != "":
-					rows = append(rows, [2]string{"Last run", "failed: " + kit.Clean(sl.last.Err)})
-				default:
-					rows = append(rows, [2]string{"Last output", term.Sanitize(sl.last.Text, term.Inline)})
-				}
-			}
-			rows = append(rows, [2]string{"Stored in", source + ` "statusLine"`})
-			out := kit.Columns(env, rows, w, 2)
-			out = append(out, "")
-			out = append(out, kit.Para(env, "/statusline <command> runs a shell command for the right side of the footer; /statusline off removes it. "+
-				"The command gets this JSON on stdin and its first output line is shown:", w, 2, theme.Subtle)...)
-			out = append(out, "")
-			for _, l := range strings.Split(string(input), "\n") {
-				out = append(out, "  "+th.Render(theme.Subtle, term.Truncate(term.Sanitize(l, term.Inline), max(w-3, 1))))
-			}
-			return out
-		},
-	}
-}
+// statuslineAllowedTools are the command's allowedTools in Claude Code
+// 2.1.337 (~/.claude -> ~/.sxh).
+var statuslineAllowedTools = []string{"Agent", "Read(~/**)", "Edit(~/.sxh/settings.json)"}

@@ -499,7 +499,7 @@ func (m *Module) Fork(ctx context.Context, opts ForkOptions) (*ForkResult, error
 	}
 	name := opts.Name
 	if name == "" {
-		name = src.Name + " (fork)"
+		name = m.branchName(ctx, items)
 	}
 	fork, err := m.svc.SessionCreateWith(ctx, application.CreateOptions{
 		Name: name, WorkspacePath: src.WorkspacePath,
@@ -631,4 +631,61 @@ func (m *Module) Export(ctx context.Context, sessionID string, opts ExportOption
 	opts.Title, opts.SessionID, opts.WorkspacePath = sess.Name, sess.ID, sess.WorkspacePath
 	out, err := Export(items, opts)
 	return out, len(items), err
+}
+
+// branchName is Claude Code 2.1.337's default title of a branch: the
+// first prompt (white space collapsed, at most 100 characters; "Branched
+// session" without one) followed by " (Branch)", or " (Branch N)" with
+// the first N from 2 that no session takes yet.
+func (m *Module) branchName(ctx context.Context, items []conversation.Item) string {
+	base := ""
+	for _, it := range items {
+		if it.Type != conversation.UserMessage {
+			continue
+		}
+		var c struct {
+			Text string `json:"text"`
+		}
+		_ = json.Unmarshal(it.Content, &c)
+		if t := strings.Join(strings.Fields(c.Text), " "); t != "" {
+			r := []rune(t)
+			if len(r) > 100 {
+				r = r[:100]
+			}
+			base = strings.TrimRight(string(r), " ")
+			break
+		}
+	}
+	if base == "" {
+		base = "Branched session"
+	}
+	first := base + " (Branch)"
+	sessions, err := m.svc.SessionList(ctx, nil, 0)
+	if err != nil {
+		return first
+	}
+	taken := map[int]bool{}
+	pre := base + " (Branch"
+	for _, s := range sessions {
+		n, ok := strings.CutPrefix(s.Name, pre)
+		if !ok {
+			continue
+		}
+		if n == ")" {
+			taken[1] = true
+			continue
+		}
+		var k int
+		if _, err := fmt.Sscanf(n, " %d)", &k); err == nil && fmt.Sprintf(" %d)", k) == n {
+			taken[k] = true
+		}
+	}
+	if !taken[1] {
+		return first
+	}
+	k := 2
+	for taken[k] {
+		k++
+	}
+	return fmt.Sprintf("%s (Branch %d)", base, k)
 }

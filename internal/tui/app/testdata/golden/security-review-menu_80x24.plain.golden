@@ -15,10 +15,9 @@
 
 
 
-
-
+  ❯ /security-review   Complete a security review of the pending changes on
+                       the current branch
+    /terminal-setup    Set up Shift+Enter for newlines
 ───────────────────────────────────────────────────────────────────── calc-mod ─
 ❯ /secu
 ────────────────────────────────────────────────────────────────────────────────
-❯ /security-review        Complete a security review of the pending changes on
-                          the current branch

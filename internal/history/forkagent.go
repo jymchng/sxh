@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/turn"
@@ -136,6 +137,20 @@ func (m *Module) copyForAgentFork(ctx context.Context, src, dst, callID string) 
 				Type: conversation.ToolResult, Content: content, Seq: last, CreatedAt: call.CreatedAt}
 			if err := m.hist.InsertCopyTx(ctx, tx, &res); err != nil {
 				return fmt.Errorf("history: fork result: %w", err)
+			}
+		}
+		// A client-started fork's extra messages (/btw's question and
+		// answer) follow the copy.
+		for _, x := range application.ForkExtrasFrom(ctx) {
+			typ := conversation.UserMessage
+			if x.Role == "assistant" {
+				typ = conversation.AssistantMessage
+			}
+			content, _ := json.Marshal(map[string]any{"text": x.Text})
+			last++
+			it := conversation.Item{ID: domain.NewItemID(), SessionID: dst, Type: typ, Content: content, Seq: last, CreatedAt: time.Now().UTC()}
+			if err := m.hist.InsertCopyTx(ctx, tx, &it); err != nil {
+				return fmt.Errorf("history: fork message: %w", err)
 			}
 		}
 		return m.hist.SetItemSequenceTx(ctx, tx, dst, last)

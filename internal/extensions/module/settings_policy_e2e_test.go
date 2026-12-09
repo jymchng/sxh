@@ -31,11 +31,14 @@ func TestHookSettingsPolicies(t *testing.T) {
 		name            string
 		project, manage map[string]any
 		want            []string // scopes of the hooks that ran
+		// hooks_state: disabled, managed_only.
+		disabled    string
+		managedOnly bool
 	}{
 		{name: "none", want: []string{"managed", "plugin", "project", "user", "user"}},
-		{name: "project-disableAllHooks", project: map[string]any{"disableAllHooks": true}, want: []string{"managed"}},
-		{name: "managed-allowManagedHooksOnly", manage: map[string]any{"allowManagedHooksOnly": true}, want: []string{"managed"}},
-		{name: "managed-disableAllHooks", manage: map[string]any{"disableAllHooks": true}, want: nil},
+		{name: "project-disableAllHooks", project: map[string]any{"disableAllHooks": true}, want: []string{"managed"}, disabled: "settings"},
+		{name: "managed-allowManagedHooksOnly", manage: map[string]any{"allowManagedHooksOnly": true}, want: []string{"managed"}, managedOnly: true},
+		{name: "managed-disableAllHooks", manage: map[string]any{"disableAllHooks": true}, want: nil, disabled: "managed"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -84,6 +87,15 @@ func TestHookSettingsPolicies(t *testing.T) {
 			sort.Strings(listed)
 			if strings.Join(listed, ",") != strings.Join(tc.want, ",") {
 				t.Fatalf("hooks.list scopes = %v, want %v", listed, tc.want)
+			}
+			// Every configured hook is counted, whether it runs or not.
+			if hl.Disabled != tc.disabled || hl.ManagedOnly != tc.managedOnly || hl.Configured != 5 {
+				t.Fatalf("hooks.list state disabled %q managed_only %v configured %d", hl.Disabled, hl.ManagedOnly, hl.Configured)
+			}
+			for _, h := range hl.Hooks {
+				if h.Type != "command" {
+					t.Fatalf("hook type %q", h.Type)
+				}
 			}
 
 			e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"ok"}})
@@ -167,7 +179,7 @@ func TestSkillOverridesAndShell(t *testing.T) {
 		t.Fatalf("plugin skill = %+v", s)
 	}
 
-	cl, err := e.c.CommandsList(ctx, sid)
+	cl, err := ownCommands(e.c.CommandsList(ctx, sid))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,8 +257,9 @@ func TestSkillListingBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 100000 tokens * 4 * 0.001 = 400 characters: aa's line fits, bb's
-	// description no longer does, cc's still does.
-	e.write(".sxh/settings.json", `{"skillListingBudgetFraction": 0.001}`)
+	// description no longer does, cc's still does. (No bundled skill: the
+	// model is offered none with the kill switch.)
+	e.write(".sxh/settings.json", `{"skillListingBudgetFraction": 0.001, "disableBundledSkills": true}`)
 	sid := e.session(e.c, "admin")
 	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"ok"}})
 	waitFor(t, "the budgeted listing", func() bool {

@@ -9,14 +9,16 @@ import (
 
 // Mouse-wheel acceleration (wheelScrollAccelerationEnabled, default on),
 // Claude Code 2.1.337's native "window" curve: wheel events less than
-// 40 ms apart ramp the step from the base (3 lines) to twice the base; a
+// 40 ms apart ramp the step from the base (scrollBase: the scroll speed
+// of /scroll-speed, CLAUDE_CODE_SCROLL_SPEED, else 1 line, 3 in an
+// xterm.js terminal or Windows Terminal, 2 in JetBrains') up to six
+// lines (twice the base when that is more); a
 // terminal that sends one event per notch in bursts (wheel mode) gets a
 // decaying multiplier of up to 15 base steps. A reversal waits for a
 // second event in the new direction (a stray flip scrolls nothing).
 // Off, every event scrolls the base step.
 
 const (
-	wheelBase      = 3.0
 	wheelWindow    = 40 * time.Millisecond
 	wheelRamp      = 0.3
 	wheelRampCap   = 6.0
@@ -41,6 +43,7 @@ type wheelAccel struct {
 func (m *Model) wheelStep(dir int) int {
 	w := feature[wheelAccel](m, "wheel_accel")
 	accel := m.prefs.Bool(prefs.WheelAcceleration, true)
+	wheelBase := m.scrollBase()
 	now := m.now
 	if w.mult == 0 {
 		w.mult = wheelBase

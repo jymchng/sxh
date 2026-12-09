@@ -24,6 +24,9 @@ func init() {
 		"session_fork", "session_rewind", "rewind_to_item", "file_snapshots", "session_changes", "session_export",
 		"side_query",
 		"side_query_purpose",
+		// side_query_retry: a side query retries retryable failures and
+		// announces each retry (ephemeral side_query.retrying).
+		"side_query_retry",
 	)
 }
 

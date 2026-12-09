@@ -236,9 +236,12 @@ type Menu struct {
 	PaneID   string
 	Heading  string
 	Subtitle []string // pre-styled rows under the title
-	Footer   []string // pre-styled rows under the options
-	Sel      *dialogs.Select
-	Hint     string
+	// Wrapped, when set, adds rows under Subtitle laid out for the
+	// pane's width (text that wraps).
+	Wrapped func(env dialogs.Env, w int) []string
+	Footer  []string // pre-styled rows under the options
+	Sel     *dialogs.Select
+	Hint    string
 	// HeadingTok and RuleTok colour the title and the top rule (zero:
 	// Accent and Rule); Claude Code's warning dialogs use Warning.
 	HeadingTok, RuleTok theme.Token
@@ -295,6 +298,9 @@ func (d *Menu) body(env dialogs.Env, w int) []string {
 		out[0] = "  " + env.Theme.Render(d.HeadingTok, d.Heading)
 	}
 	out = append(out, d.Subtitle...)
+	if d.Wrapped != nil {
+		out = append(out, d.Wrapped(env, w)...)
+	}
 	out = append(out, "")
 	for _, l := range d.Sel.View(env.Theme, env.Glyphs, w-1) {
 		out = append(out, " "+l)

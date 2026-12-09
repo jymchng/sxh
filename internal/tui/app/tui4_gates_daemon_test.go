@@ -61,10 +61,11 @@ var tui4Gates = map[daemonlink.Gate][]string{
 	daemonlink.GateToolOutput:       {"tool.output_tail"},
 }
 
-// tui4Commands are the slash commands TUI-4 implements.
+// tui4Commands are the slash commands TUI-4 implements (/doctor is now
+// the daemon's bundled skill, CMD-71).
 var tui4Commands = []string{
 	"add-dir", "branch", "btw", "compact", "config", "context", "copy",
-	"diff", "doctor", "effort", "export", "feedback", "fork", "hooks",
+	"diff", "effort", "export", "feedback", "fork", "hooks",
 	"init", "mcp", "memory", "model", "output-style", "plugin",
 	"release-notes", "reload-plugins", "reload-skills", "remember",
 	"remove-dir", "rename", "resume", "rewind", "skills", "status",
@@ -227,9 +228,9 @@ func TestDaemonStatus(t *testing.T) {
 	f := newDaemonFixture(t, nil, nil)
 	f.send(tea.WindowSizeMsg{Width: 140, Height: 60})
 	f.command("/status")
-	f.wait("the Status tab", func() bool { return strings.Contains(f.screen(), "Daemon:") })
+	f.wait("the Status tab", func() bool { return strings.Contains(f.screen(), "Auto mode server:") })
 	scr := f.screen()
-	for _, want := range []string{"Version:", "Session name:", "Session ID:", "cwd:", "Model:", "Attached as:"} {
+	for _, want := range []string{"Version:", "Session name:", "Session ID:", "Session kind:", "cwd:", "Model:", "Auto mode server:"} {
 		if !strings.Contains(scr, want) {
 			t.Errorf("no %q:\n%s", want, scr)
 		}

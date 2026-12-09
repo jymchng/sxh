@@ -56,6 +56,9 @@ const (
 	PluginEnable = "plugin.enable"
 	// PluginDisable disables a plugin for its scope.
 	PluginDisable = "plugin.disable"
+	// PluginUninstall removes a plugin's directory and its stored state
+	// (feature plugin_uninstall).
+	PluginUninstall = "plugin.uninstall"
 	// PluginValidate inspects a plugin directory without enabling it.
 	PluginValidate = "plugin.validate"
 )

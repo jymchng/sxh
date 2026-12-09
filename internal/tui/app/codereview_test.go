@@ -60,7 +60,8 @@ func TestCodeReviewMenuAndAlias(t *testing.T) {
 	})
 	f := newFixtureWith(t, fixtureOpts{link: link})
 	f.typeText("/rev")
-	f.has("/code-review (review)", "Review the current diff or a PR for bugs")
+	// The name column is Claude Code's fixed width: the alias label is cut.
+	f.has("/code-review (r", "Review the current diff or a PR for bugs")
 	f.lacks("(bundled)")
 	f.m.comp.SetValue("")
 
@@ -127,7 +128,7 @@ func TestCodeReviewInlineNotice(t *testing.T) {
 // conversation: commands.render runs its git commands, the prompt is the
 // command turn's.
 func TestSecurityReviewMenuAndRun(t *testing.T) {
-	link := newScriptLink("commands", "skill_shell", "skill_fork", gateCommandInvocation, "local_commands", "bundled_skills", "turn_effort")
+	link := newScriptLink("commands", "skill_shell", "skill_fork", gateCommandInvocation, "local_commands", "bundled_skills", "turn_effort", gateCommandAllowedTools)
 	link.on("commands.list", func(map[string]any) (any, error) {
 		return map[string]any{"commands": []map[string]any{
 			{"name": "security-review", "kind": "skill", "scope": "bundled", "source": "bundled",
@@ -137,7 +138,7 @@ func TestSecurityReviewMenuAndRun(t *testing.T) {
 	var render map[string]any
 	link.on("commands.render", func(p map[string]any) (any, error) {
 		render = p
-		return map[string]any{"name": "security-review", "prompt": "SECURITY-PROMPT"}, nil
+		return map[string]any{"name": "security-review", "prompt": "SECURITY-PROMPT", "allowed_tools": []string{"Bash(git diff *)", "Read"}}, nil
 	})
 	f := newFixtureWith(t, fixtureOpts{link: link})
 	f.typeText("/secu")
@@ -153,7 +154,9 @@ func TestSecurityReviewMenuAndRun(t *testing.T) {
 		t.Fatalf("turn.submit = %+v", calls)
 	}
 	o, _ := calls[0].Args[2].(daemonlink.SubmitOptions)
-	if o.Command == nil || o.Command.Name != "security-review" || o.Command.Prompt != "SECURITY-PROMPT" {
+	// Its allowed tools hold while the turn runs (command_allowed_tools).
+	if o.Command == nil || o.Command.Name != "security-review" || o.Command.Prompt != "SECURITY-PROMPT" ||
+		strings.Join(o.Command.AllowedTools, ",") != "Bash(git diff *),Read" {
 		t.Fatalf("submit = %+v, command %+v", o, o.Command)
 	}
 }

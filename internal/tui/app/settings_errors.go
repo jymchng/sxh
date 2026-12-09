@@ -1,11 +1,9 @@
 package app
 
 import (
-	"context"
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -119,41 +117,6 @@ func toString(v any) string {
 		return strconv.FormatBool(t)
 	}
 	return ""
-}
-
-// settingsDoctorLines are the lines of Claude Code's doctor section
-// "Invalid settings": "- <file> › <key>: <message>", an indented
-// "Suggested fix: …" line, "- <file>: <message>" for a file that is not
-// JSON.
-func settingsDoctorLines(errs []settingsProblem) []string {
-	var out []string
-	for _, e := range errs {
-		f, msg := term.Sanitize(e.File, term.Inline), term.Sanitize(e.Message, term.Inline)
-		if e.Path == "" {
-			out = append(out, "- "+f+": "+msg)
-		} else {
-			out = append(out, "- "+f+" › "+term.Sanitize(e.Path, term.Inline)+": "+msg)
-		}
-		if e.Suggestion != "" {
-			out = append(out, "  Suggested fix: "+term.Sanitize(e.Suggestion, term.Inline))
-		}
-	}
-	return out
-}
-
-// invalidSettings asks the daemon for the session's settings problems
-// (for /doctor); fatal reports a skipped file.
-func invalidSettings(ctx context.Context, link daemonlink.Link, sid string) (lines []string, fatal bool) {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	var r settingsProblems
-	if link.Call(ctx, "settings.get", map[string]any{"session_id": sid}, &r) != nil {
-		return nil, false
-	}
-	for _, e := range r.ValidationErrors {
-		fatal = fatal || e.Severity != "warning"
-	}
-	return settingsDoctorLines(r.ValidationErrors), fatal
 }
 
 // settingsErrorsDialog is the dialog.

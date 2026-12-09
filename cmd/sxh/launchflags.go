@@ -314,7 +314,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	f.trustWorkspace = p.Has("trust-workspace")
 	f.strictMCP = p.Has("strict-mcp-config")
 	mcpValues := p.Strings("mcp-config")
-	if p.Has("ide") {
+	if ideAutoConnect(p.Has("ide"), print) {
 		cwd, _ := os.Getwd()
 		if v := ideMCPConfig(ideDirs(), filepath.Clean(cwd)); v != "" {
 			mcpValues = append(mcpValues, v)

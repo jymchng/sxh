@@ -16,7 +16,7 @@ import (
 func init() {
 	commands.Register(&commands.Command{
 		Name:        "focus",
-		Description: "Show only the current turn (prompt, tool summary, answer)",
+		Description: "Toggle focus view: just your prompt, summary, and response",
 		Run: func(h commands.Host, _ string) tea.Cmd {
 			if hh, ok := h.(host); ok {
 				return hh.m.toggleFocusView()
@@ -50,14 +50,15 @@ func (m *Model) toggleFocusView() tea.Cmd {
 	if m.ti.focusView {
 		txt = "Focus view enabled"
 	}
-	m.toasts.Show(txt, m.now, 3*time.Second)
+	// Claude Code (fullscreen) records the outcome as a system line.
+	rec := m.record("focus", "", txt, recSystem, toastFallback(txt, 3*time.Second))
 	if m.o.Prefs == nil {
-		return nil
+		return rec
 	}
-	return m.setPrefsThen(func(m *Model, err error) tea.Cmd {
+	return tea.Batch(rec, m.setPrefsThen(func(m *Model, err error) tea.Cmd {
 		if err != nil {
 			return func() tea.Msg { return focusSavedMsg{err: err} }
 		}
 		return nil
-	}, prefs.Change{Pref: prefs.FocusView, Value: m.ti.focusView})
+	}, prefs.Change{Pref: prefs.FocusView, Value: m.ti.focusView}))
 }

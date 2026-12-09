@@ -34,6 +34,10 @@ const (
 	ActWorktrees  keymap.Action  = "resume:worktrees"
 	ActBranch     keymap.Action  = "resume:branch"
 	ActPreview    keymap.Action  = "resume:preview"
+	ActArchive    keymap.Action  = "resume:archive"
+	ActArchived   keymap.Action  = "resume:show_archived"
+	ActExpand     keymap.Action  = "resume:expand"
+	ActCollapse   keymap.Action  = "resume:collapse"
 	ActRenameDesc                = "Rename the highlighted session"
 )
 
@@ -52,6 +56,10 @@ func init() {
 		{"ctrl+w", ActWorktrees, "Show worktree sessions of this repository"},
 		{"ctrl+b", ActBranch, "Show only sessions on the current branch"},
 		{"space", ActPreview, "Preview the highlighted session"},
+		{"ctrl+e", ActArchive, "Archive the highlighted session"},
+		{"ctrl+s", ActArchived, "Show or hide archived sessions"},
+		{"right", ActExpand, "Expand a session's forks"},
+		{"left", ActCollapse, "Collapse a session's forks"},
 	} {
 		if b.desc != "" {
 			keymap.RegisterAction(keymap.ActionInfo{Name: b.a, Description: b.desc})
@@ -90,6 +98,8 @@ type (
 	Open struct{ ID string }
 	// Rename asks the app to rename a session (session.update).
 	Rename struct{ ID, Name string }
+	// Archive asks the app to archive a session (session.archive).
+	Archive struct{ ID string }
 	// PreviewReq asks the app for a session's recent messages.
 	PreviewReq struct{ ID string }
 )
@@ -112,6 +122,10 @@ type Options struct {
 	Branch    string // current branch (Ctrl+B), "" when unknown
 	// Standalone pickers (sxh -r) say "Esc to exit".
 	Standalone bool
+	// CanArchive offers Ctrl+E (Claude Code's canArchive).
+	CanArchive bool
+	// Loading: the list is on its way ("Loading sessions…"; SetSessions).
+	Loading bool
 }
 
 // Picker is the session picker pane.
@@ -130,27 +144,107 @@ type Picker struct {
 	prevText []string
 	prevErr  string
 	notice   string
+	loading  bool
+	resuming bool
+	archived bool            // archived sessions shown (Ctrl+S)
+	expanded map[string]bool // fork groups shown whole
 }
 
 // New builds the picker over session.list results.
 func New(list []Session, o Options) *Picker {
-	p := &Picker{o: o, all: list}
+	p := &Picker{o: o, all: list, loading: o.Loading, expanded: map[string]bool{}}
 	p.search.Query = o.Query
+	p.sortAll(list)
+	return p
+}
+
+// SetSessions shows the list once it is loaded.
+func (p *Picker) SetSessions(list []Session) {
+	p.all, p.loading = list, false
+	p.sortAll(list)
+}
+
+func (p *Picker) sortAll(list []Session) {
 	sort.SliceStable(p.all, func(i, j int) bool { return p.all[i].UpdatedAt.After(p.all[j].UpdatedAt) })
-	if len(p.visible()) == 0 && len(list) > 0 && o.Query == "" {
+	if len(p.visible()) == 0 && len(list) > 0 && p.o.Query == "" {
 		p.filter = FilterAll // nothing here: show every workspace
 	}
-	return p
+}
+
+// Archived marks a session archived after the daemon archived it.
+func (p *Picker) Archived(id string) {
+	for i := range p.all {
+		if p.all[i].ID == id {
+			p.all[i].Status = "ARCHIVED"
+		}
+	}
+	p.clamp()
+}
+
+// Resuming reports that a session was chosen.
+func (p *Picker) Resuming() bool { return p.resuming }
+
+func isArchived(s Session) bool { return strings.EqualFold(s.Status, "ARCHIVED") }
+
+// group is the fork group of a session: the session its forks come
+// from (Claude Code groups a session's forks under it).
+func (p *Picker) group(s Session) string {
+	seen := map[string]bool{}
+	for s.Kind == "fork" && s.ParentSessionID != "" && !seen[s.ID] {
+		seen[s.ID] = true
+		parent, ok := p.byID(s.ParentSessionID)
+		if !ok {
+			return s.ParentSessionID
+		}
+		s = parent
+	}
+	return s.ID
+}
+
+func (p *Picker) byID(id string) (Session, bool) {
+	for _, s := range p.all {
+		if s.ID == id {
+			return s, true
+		}
+	}
+	return Session{}, false
 }
 
 func sameDir(a, b string) bool {
 	return a != "" && b != "" && filepath.Clean(a) == filepath.Clean(b)
 }
 
+// visible lists the rows: the filtered sessions, a fork group shown as
+// its newest session unless expanded (its members follow it).
 func (p *Picker) visible() []Session {
+	list := p.filtered()
+	order, members := []string{}, map[string][]Session{}
+	for _, s := range list {
+		g := p.group(s)
+		if _, ok := members[g]; !ok {
+			order = append(order, g)
+		}
+		members[g] = append(members[g], s)
+	}
+	var out []Session
+	for _, g := range order {
+		if p.expanded[g] {
+			out = append(out, members[g]...)
+		} else {
+			out = append(out, members[g][0])
+		}
+	}
+	return out
+}
+
+func (p *Picker) filtered() []Session { return p.filteredWith(p.archived) }
+
+// filteredWith lists the sessions the filters keep, archived ones too
+// when archived.
+func (p *Picker) filteredWith(archived bool) []Session {
 	var out []Session
 	for _, s := range p.all {
-		if strings.EqualFold(s.Status, "ARCHIVED") || strings.EqualFold(s.Status, "DELETED") || s.Kind == "subagent" {
+		if (isArchived(s) && !archived) || strings.EqualFold(s.Status, "DELETED") || s.Kind == "subagent" {
 			continue
 		}
 		switch p.filter {
@@ -193,6 +287,15 @@ func (p *Picker) Modal() bool                  { return true }
 func (p *Picker) Contexts() []keymap.Context   { return []keymap.Context{Context} }
 
 func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	switch {
+	case p.resuming:
+		return true, nil
+	case p.loading:
+		if a == keymap.SelectCancel || a == keymap.AppEscape {
+			return true, dialogs.Close(ID, "Resume cancelled")
+		}
+		return true, nil
+	}
 	if p.renaming != "" {
 		switch a {
 		case keymap.SelectAccept:
@@ -221,9 +324,13 @@ func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 			return true, nil
 		}
 		if s.ID == p.o.Current {
-			return true, dialogs.Close(ID, "Already in this session")
+			return true, dialogs.Close(ID, "")
 		}
-		return true, tea.Batch(dialogs.Close(ID, ""), func() tea.Msg { return Open{ID: s.ID} })
+		if p.o.Standalone {
+			return true, tea.Batch(dialogs.Close(ID, ""), func() tea.Msg { return Open{ID: s.ID} })
+		}
+		p.resuming = true
+		return true, func() tea.Msg { return Open{ID: s.ID} }
 	case keymap.SelectCancel, keymap.AppEscape:
 		return true, dialogs.Close(ID, "Resume cancelled")
 	case ActAll:
@@ -240,6 +347,34 @@ func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 	case ActRename:
 		if s, ok := p.focused(); ok {
 			p.renaming, p.field = s.ID, s.Name
+		}
+	case ActArchive:
+		s, ok := p.focused()
+		if !ok || !p.o.CanArchive || isArchived(s) || s.ID == p.o.Current {
+			return false, nil
+		}
+		return true, func() tea.Msg { return Archive{ID: s.ID} }
+	case ActArchived:
+		if !p.hasArchived() {
+			return false, nil
+		}
+		p.archived = !p.archived
+		p.cur, p.offset = 0, 0
+	case ActExpand, ActCollapse:
+		on, _ := p.expandHint()
+		if on == "" || (a == ActExpand) != (on == "→") {
+			return false, nil
+		}
+		s, _ := p.focused()
+		g := p.group(s)
+		p.expanded[g] = a == ActExpand
+		if a == ActCollapse {
+			for i, v := range p.visible() {
+				if p.group(v) == g {
+					p.cur = i
+					break
+				}
+			}
 		}
 	case ActPreview:
 		p.preview = !p.preview
@@ -276,6 +411,9 @@ func (p *Picker) refreshPreview() tea.Cmd {
 }
 
 func (p *Picker) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	if p.resuming || p.loading {
+		return true, nil
+	}
 	if p.renaming != "" {
 		switch {
 		case msg.Code == tea.KeyBackspace:
@@ -413,18 +551,44 @@ func (p *Picker) title(s Session) string {
 
 func (p *Picker) hint() string {
 	if p.renaming != "" {
-		return "Enter to save · Esc to cancel"
+		return "Esc to cancel"
 	}
+	// Claude Code 2.1.337's picker hints (kLo).
 	parts := []string{}
 	if p.filter == FilterAll {
-		parts = append(parts, "Ctrl+A to show this workspace")
+		parts = append(parts, "Ctrl+A to only show current repo")
 	} else {
-		parts = append(parts, "Ctrl+A to show all workspaces")
+		parts = append(parts, "Ctrl+A to show all projects")
 	}
 	if p.o.Branch != "" {
-		parts = append(parts, "Ctrl+B to only show current branch")
+		if p.branch {
+			parts = append(parts, "Ctrl+B to show all branches")
+		} else {
+			parts = append(parts, "Ctrl+B to only show current branch")
+		}
 	}
-	parts = append(parts, "Ctrl+W for worktrees", "Space to preview", "Ctrl+R to rename", "Type to search", "Enter to resume")
+	if p.filter == FilterWorktrees {
+		parts = append(parts, "Ctrl+W to only show current worktree")
+	} else {
+		parts = append(parts, "Ctrl+W to show all worktrees")
+	}
+	s, ok := p.focused()
+	if ok {
+		parts = append(parts, "Space to preview", "Ctrl+R to rename")
+		if p.o.CanArchive && !isArchived(s) && s.ID != p.o.Current {
+			parts = append(parts, "Ctrl+E to archive")
+		}
+	}
+	if p.hasArchived() {
+		if p.archived {
+			parts = append(parts, "Ctrl+S to hide archived")
+		} else {
+			parts = append(parts, "Ctrl+S to show archived")
+		}
+	}
+	if on, h := p.expandHint(); on != "" {
+		parts = append(parts, on+" to "+h)
+	}
 	if p.o.Standalone {
 		parts = append(parts, "Esc to exit")
 	} else {
@@ -433,12 +597,44 @@ func (p *Picker) hint() string {
 	return strings.Join(parts, " · ")
 }
 
+func (p *Picker) hasArchived() bool {
+	for _, s := range p.all {
+		if isArchived(s) {
+			return true
+		}
+	}
+	return false
+}
+
+// expandHint is Claude Code's fork hint: "→ to expand" on a collapsed
+// group's first row, "← to collapse" in an expanded one ("" outside a
+// group of several sessions).
+func (p *Picker) expandHint() (string, string) {
+	s, ok := p.focused()
+	if !ok {
+		return "", ""
+	}
+	g, n := p.group(s), 0
+	for _, v := range p.filtered() {
+		if p.group(v) == g {
+			n++
+		}
+	}
+	if n < 2 {
+		return "", ""
+	}
+	if p.expanded[g] {
+		return "←", "collapse"
+	}
+	return "→", "expand"
+}
+
 // shortHint is the hint of narrow terminals.
 func (p *Picker) shortHint() string {
 	if p.renaming != "" {
-		return "Enter to save · Esc to cancel"
+		return "Esc to cancel"
 	}
-	return "Enter to resume · Esc · Ctrl+A all"
+	return "Ctrl+A to show all projects · Esc to close"
 }
 
 func (p *Picker) Height(env dialogs.Env, w int) int {
@@ -471,18 +667,24 @@ func (p *Picker) View(env dialogs.Env, w, h int) []string {
 	room := h - 1 - len(head) - len(tail) - len(prev) - 1 - len(hintLines)
 	vis := p.visible()
 	var body []string
-	if len(vis) == 0 {
-		empty := "No sessions in this workspace yet"
+	switch {
+	case p.resuming:
+		body = append(body, "  "+kit.Dim(env, "Resuming session"+env.Glyphs.Ellipsis))
+	case p.loading:
+		body = append(body, "  "+kit.Dim(env, "Loading sessions"+env.Glyphs.Ellipsis))
+	case len(vis) == 0:
+		// Claude Code 2.1.337's empty states.
+		empty := "No sessions in this project yet"
 		switch {
-		case p.search.Query != "":
-			empty = "No sessions match " + `"` + p.search.Query + `"`
+		case strings.TrimSpace(p.search.Query) != "":
+			empty = "No sessions match " + `"` + p.search.Query + `".`
+		case p.hasArchived() && !p.archived && len(p.filteredWith(true)) > 0:
+			empty = "Archived sessions are hidden."
 		case p.filter == FilterAll:
 			empty = "No sessions yet"
-		case p.filter == FilterWorktrees:
-			empty = "No worktree sessions for this repository"
 		}
 		body = append(body, "  "+empty)
-	} else {
+	default:
 		per := 2
 		rows, more := len(vis), false
 		switch {
@@ -502,7 +704,7 @@ func (p *Picker) View(env dialogs.Env, w, h int) []string {
 			marker := "  "
 			title := p.title(s)
 			if s.ID == p.renaming {
-				title = "Rename: " + p.field + "▏"
+				title = "New session name: " + p.field + "▏"
 			}
 			title = term.Truncate(title, max(w-4, 4))
 			if i == p.cur {

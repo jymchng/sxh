@@ -173,6 +173,7 @@ type Model struct {
 	sources       []func() []MenuItem
 	mentions      mentionState
 	menuSel       int
+	menuMoved     bool // an arrow key moved in the menu since the query changed
 	menuQueryLast string
 	menuDismissed bool
 
@@ -929,6 +930,9 @@ func (m *Model) submit(queue bool) Result {
 			}
 			rest := strings.TrimLeft(string(m.buf[m.firstTokenEnd():]), " ")
 			v := "/" + it.Name
+			if r, _, ok := m.selectedRow(); ok && r.insert != "" {
+				v = strings.TrimSpace(r.insert) // the alias the query matched
+			}
 			if rest != "" {
 				v += " " + rest
 			}
@@ -1134,6 +1138,7 @@ func (m *Model) changed() {
 	q := fmt.Sprint(t.kind, ":", t.query)
 	if q != m.menuQueryLast {
 		m.menuSel = 0
+		m.menuMoved = false
 		m.menuQueryLast = q
 	}
 }

@@ -200,6 +200,10 @@ type ExitInfo struct {
 	// Background work that keeps running in sxh-daemon (LAUNCH-14).
 	Shells, Monitors, Agents int
 	Err                      error
+	// Backgrounded: /background sent the session to the background; the
+	// launcher prints Claude Code's "backgrounded · <short>" block in
+	// place of the resume line.
+	Backgrounded bool
 }
 
 // doublePress is the window for Ctrl+C / Ctrl+D / Esc double presses.
@@ -297,10 +301,14 @@ var clientGates = map[string]func(m *Model) bool{}
 // menuItems feeds the composer's slash menu from the command registry.
 func (m *Model) menuItems() []composer.MenuItem {
 	var out []composer.MenuItem
-	for _, e := range m.commandEntries() {
+	// Claude Code's command table order: the "/" menu's ties keep it.
+	es := m.commandEntries()
+	commands.MenuOrder(es)
+	for _, e := range es {
 		out = append(out, composer.MenuItem{
 			Name: e.Name, Aliases: e.Aliases, ArgHint: e.ArgHint,
 			Description: e.Description, Unavailable: e.Unavailable,
+			Prompt: e.Prompt,
 		})
 	}
 	return out

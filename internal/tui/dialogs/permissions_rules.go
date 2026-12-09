@@ -28,6 +28,11 @@ type Rule struct {
 	ToolEffects []string `json:"tool_effects,omitempty"`
 	// AutoOff: an allow rule that answers for nothing in auto mode.
 	AutoOff bool `json:"auto_off,omitempty"`
+	// Settings rules (source "settings"): the rule as written, its
+	// settings scope (user|project|local|managed) and file.
+	Rule  string `json:"rule,omitempty"`
+	Scope string `json:"scope,omitempty"`
+	File  string `json:"file,omitempty"`
 }
 
 // RulesList is the permission.rules.list result.
@@ -92,16 +97,30 @@ type BlockedRetryIntent struct {
 // RulesRefreshIntent asks the app to (re)load the rule list.
 type RulesRefreshIntent struct{}
 
-// RuleAddIntent adds a rule (permission.rules.add).
+// RuleAddIntent adds a rule: to a settings file (Scope local, project
+// or user; settings.update on permissions.<effect>) as Claude Code's
+// "Where should this rule be saved?" does, or as a grant (session,
+// workspace; permission.rules.add).
 type RuleAddIntent struct {
-	Scope           string // session | workspace
+	Scope           string
 	ToolPattern     string
 	ResourcePattern string
 	Effect          string // allow | ask | deny
+	Rule            string // as written: tool or tool(pattern)
 }
 
-// RuleRemoveIntent removes a grant (permission.rules.remove).
-type RuleRemoveIntent struct{ RuleID string }
+// RuleRemoveIntent removes a rule: a grant (permission.rules.remove) or,
+// with Scope set, a rule of that settings file (settings.update).
+type RuleRemoveIntent struct {
+	RuleID, Scope, Rule, Effect string
+}
+
+// DirAddIntent asks the app for the "Add directory to workspace" dialog.
+type DirAddIntent struct{}
+
+// DirRemoveIntent removes an additional working directory
+// (session.remove_dir); the user confirmed it.
+type DirRemoveIntent struct{ Path string }
 
 // GatePermissionBlocked is the recently-blocked list gate.
 const GatePermissionBlocked = "permission_blocked"
@@ -133,6 +152,8 @@ type PermissionsOptions struct {
 	MidTurn func() bool
 	// Editor names the user's editor, for "View in editor (vi)".
 	Editor string
+	// Home shortens paths ("~/…").
+	Home string
 }
 
 // Permissions is the /permissions dialog (capture tui/27, PERM-13): tabs
@@ -149,14 +170,21 @@ type Permissions struct {
 	cursor  int
 	search  string
 	typing  bool // the search box has the focus
-	// add form
+	// add form: the rule field, then "Where should this rule be saved?"
 	adding   bool
 	addText  string
 	addScope string
+	addRule  string // the rule being placed (the picker is open)
+	pick     *Select
 	// remove confirmation
 	confirm string // rule id awaiting confirmation
-	notice  string
-	sent    bool
+	// the Workspace tab: the directory the session started in, the
+	// additional working directories, the one awaiting removal
+	primary    string
+	dirs       []string
+	dirConfirm string
+	notice     string
+	sent       bool
 	// Recently blocked marks, by sequence (BlockedRetry).
 	approved, retry map[int64]bool
 	movedTab        bool
@@ -189,8 +217,24 @@ func NewPermissions(o PermissionsOptions) *Permissions {
 		// Claude Code 2.1.337's tabs with auto mode.
 		labels = []string{"Recently blocked", "Allow", "Ask", "Deny", "Auto mode", "Workspace"}
 	}
-	return &Permissions{o: o, addScope: "session", tabs: Tabs{Title: "Permissions", Labels: labels, Index: tabAllow}}
+	return &Permissions{o: o, addScope: "local", primary: o.Workspace, tabs: Tabs{Title: "Permissions", Labels: labels, Index: tabAllow}}
 }
+
+// SetDirs installs the working directories (workspace.roots).
+func (d *Permissions) SetDirs(primary string, roots []string) {
+	if primary != "" {
+		d.primary = primary
+	}
+	d.dirs = append([]string(nil), roots...)
+	d.clamp()
+}
+
+// Changed adds a line to the record kept when the dialog closes
+// ("Added allow rule X", "Removed directory X from workspace").
+func (d *Permissions) Changed(line string) { d.AutoDone(AutoOutcome{Text: line}) }
+
+// Done ends a pending edit (the app reloads the lists).
+func (d *Permissions) Done() { d.sent = false }
 
 // SetRules installs a loaded rule list (rev is the grant revision it was
 // requested at).
@@ -342,10 +386,6 @@ func (d *Permissions) rows() []Rule {
 	var out []Rule
 	for _, r := range d.list.Rules {
 		switch d.tab() {
-		case tabWorkspace:
-			if r.Source != "workspace" {
-				continue
-			}
 		case tabAllow, tabAsk, tabDeny:
 			if r.Effect != d.effect() {
 				continue
@@ -376,6 +416,9 @@ func (d *Permissions) count() int {
 	if d.tab() == tabAuto {
 		return len(d.autoRows())
 	}
+	if d.tab() == tabWorkspace {
+		return 1 + len(d.dirs)
+	}
 	n := len(d.rows())
 	if d.hasAdd() {
 		n++
@@ -390,8 +433,11 @@ func (d *Permissions) clamp() {
 	}
 }
 
-// ruleText is `tool(resource)` or `tool`.
+// ruleText is `tool(resource)` or `tool` (a settings rule as written).
 func ruleText(r Rule) string {
+	if r.Rule != "" {
+		return r.Rule
+	}
 	t := r.ToolPattern
 	if len(r.ToolEffects) > 0 {
 		t += " [" + strings.Join(r.ToolEffects, ", ") + " tools]"
@@ -430,16 +476,8 @@ func (d *Permissions) HandleAction(env Env, a keymap.Action, key string) (bool, 
 	if d.adding {
 		return d.addAction(a)
 	}
-	if d.confirm != "" {
-		switch a {
-		case keymap.SelectAccept:
-			id := d.confirm
-			d.confirm, d.sent = "", true
-			return true, intent(RuleRemoveIntent{RuleID: id})
-		case keymap.SelectCancel:
-			d.confirm = ""
-		}
-		return true, nil
+	if d.pick != nil {
+		return d.pickAction(a, key)
 	}
 	if d.typing {
 		switch a {
@@ -523,6 +561,20 @@ func (d *Permissions) activate(env Env) tea.Cmd {
 	if d.tab() == tabAuto {
 		return d.autoActivate()
 	}
+	if d.tab() == tabWorkspace {
+		if !d.o.CanEdit {
+			d.notice = "Changing the working directories needs the approver role (attached as " + nonEmptyStr(d.o.Role, "observer") + ")"
+			return nil
+		}
+		if d.cursor == 0 {
+			return intent(DirAddIntent{})
+		}
+		if i := d.cursor - 1; i < len(d.dirs) {
+			d.dirConfirm = d.dirs[i]
+			d.pick = NewSelect([]Option{{Label: "Yes, remove", Value: "yes"}, {Label: "No", Value: "no"}})
+		}
+		return nil
+	}
 	i := d.cursor
 	if d.hasAdd() {
 		if i == 0 {
@@ -540,15 +592,87 @@ func (d *Permissions) activate(env Env) tea.Cmd {
 		return nil
 	}
 	r := rows[i]
+	settings := r.Source == "settings" && r.Scope != "managed" && r.Scope != ""
 	switch {
-	case !r.Removable:
+	case !r.Removable && !settings:
 		d.notice = "Rules from the sxh-daemon configuration cannot be removed here"
+		if r.Source == "settings" {
+			d.notice = "This rule is set by your organization's managed settings and can't be modified here."
+		}
 	case !d.o.CanEdit:
 		d.notice = "Removing rules needs the approver role (attached as " + nonEmptyStr(d.o.Role, "observer") + ")"
 	default:
 		d.confirm = r.ID
+		d.pick = NewSelect([]Option{{Label: "Yes, delete", Value: "yes"}, {Label: "No", Value: "no"}})
 	}
 	return nil
+}
+
+// ruleByID finds a listed rule.
+func (d *Permissions) ruleByID(id string) (Rule, bool) {
+	if d.list != nil {
+		for _, r := range d.list.Rules {
+			if r.ID == id {
+				return r, true
+			}
+		}
+	}
+	return Rule{}, false
+}
+
+// pickAction drives the open choice: where a new rule is saved, or a
+// delete or remove confirmation.
+func (d *Permissions) pickAction(a keymap.Action, key string) (bool, tea.Cmd) {
+	switch d.pick.Action(a, key) {
+	case SelectCancel:
+		d.pick, d.confirm, d.dirConfirm, d.addRule = nil, "", "", ""
+		return true, nil
+	case SelectChosen:
+	default:
+		return true, nil
+	}
+	o, _ := d.pick.Current()
+	d.pick = nil
+	switch {
+	case d.addRule != "":
+		rule := d.addRule
+		d.addRule = ""
+		tool, res, _ := parseRule(rule)
+		d.sent = true
+		return true, intent(RuleAddIntent{Scope: o.Value, ToolPattern: tool, ResourcePattern: res, Effect: d.effect(), Rule: rule})
+	case d.confirm != "":
+		id := d.confirm
+		d.confirm = ""
+		if o.Value != "yes" {
+			return true, nil
+		}
+		r, _ := d.ruleByID(id)
+		in := RuleRemoveIntent{RuleID: id, Effect: r.Effect, Rule: ruleText(r)}
+		if r.Source == "settings" {
+			in.Scope = r.Scope
+		}
+		d.sent = true
+		return true, intent(in)
+	case d.dirConfirm != "":
+		p := d.dirConfirm
+		d.dirConfirm = ""
+		if o.Value != "yes" {
+			return true, nil
+		}
+		d.sent = true
+		return true, intent(DirRemoveIntent{Path: p})
+	}
+	return true, nil
+}
+
+// saveTargets are Claude Code's "Where should this rule be saved?"
+// choices, "~/.claude" and ".claude/" read "~/.sxh" and ".sxh/".
+func saveTargets() []Option {
+	return []Option{
+		{Label: "Project settings (local)", Value: "local", Description: "Saved in .sxh/settings.local.json"},
+		{Label: "Project settings", Value: "project", Description: "Checked in at .sxh/settings.json"},
+		{Label: "User settings", Value: "user", Description: "Saved in ~/.sxh/settings.json"},
+	}
 }
 
 func (d *Permissions) addAction(a keymap.Action) (bool, tea.Cmd) {
@@ -556,21 +680,19 @@ func (d *Permissions) addAction(a keymap.Action) (bool, tea.Cmd) {
 	case keymap.SelectCancel:
 		d.adding, d.notice = false, ""
 		return true, nil
-	case keymap.TabsPrev, keymap.TabsNext:
-		if d.addScope == "session" {
-			d.addScope = "workspace"
-		} else {
-			d.addScope = "session"
-		}
-		return true, nil
 	case keymap.SelectAccept:
 		tool, res, ok := parseRule(d.addText)
 		if !ok {
 			d.notice = "Write the rule as tool or tool(pattern), for example Bash(npm test *)"
 			return true, nil
 		}
-		d.adding, d.sent, d.notice = false, true, ""
-		return true, intent(RuleAddIntent{Scope: d.addScope, ToolPattern: tool, ResourcePattern: res, Effect: d.effect()})
+		rule := tool
+		if res != "" {
+			rule += "(" + res + ")"
+		}
+		d.adding, d.notice, d.addRule = false, "", rule
+		d.pick = NewSelect(saveTargets())
+		return true, nil
 	}
 	return false, nil // text input
 }
@@ -647,15 +769,17 @@ func (d *Permissions) Sync(env Env, ch state.Change) tea.Cmd {
 func (d *Permissions) Height(env Env, w int) int { return len(d.View(env, w, 1<<20)) }
 
 var tabIntro = map[int]string{
-	tabAllow:     "sxh won't ask before using allowed tools.",
-	tabAsk:       "sxh will always ask before using these tools.",
-	tabDeny:      "sxh will never use denied tools.",
-	tabWorkspace: "Rules saved for this workspace apply to every session in it and survive restarts.",
+	tabAllow: "sxh won't ask before using allowed tools.",
+	tabAsk:   "sxh will always ask for confirmation before using these tools.",
+	tabDeny:  "sxh will always reject requests to use denied tools.",
 }
 
 // View implements Dialog.
 func (d *Permissions) View(env Env, w, h int) []string {
 	if rows, ok := d.autoViewRows(env, w, h); ok {
+		return rows
+	}
+	if rows, ok := d.overlayView(env, w, h); ok {
 		return rows
 	}
 	th, g := env.Theme, env.Glyphs
@@ -675,7 +799,7 @@ func (d *Permissions) View(env Env, w, h int) []string {
 		if !env.HasGate(GatePermissionBlocked) {
 			body = append(body, "  "+th.Render(theme.Subtle, "Recently blocked calls need sxh-daemon "+GatePermissionBlocked+" support."))
 		} else if len(d.blocked) == 0 {
-			body = append(body, "  No recent blocks. Calls the rules or the mode deny will appear here.")
+			body = append(body, "  No recent blocks. Commands auto mode blocks will appear here.")
 		} else if d.o.BlockedRetry && d.autoBlocks() > 0 {
 			body = append(body, "  Commands auto mode recently blocked. Approving adds no rule.", "")
 			list = d.blockedRows(env, w)
@@ -705,6 +829,15 @@ func (d *Permissions) View(env Env, w, h int) []string {
 				list = append(list, d.row(env, i, line, w))
 			}
 		}
+	case d.tab() == tabWorkspace:
+		body = append(body, "  "+th.Render(theme.Subtle, "Started in: ")+term.Sanitize(d.showPath(d.primary), term.Inline), "")
+		list = append(list, d.row(env, 0, "Add directory"+g.Ellipsis, w))
+		for i, p := range d.dirs {
+			list = append(list, d.row(env, i+1, term.Sanitize(d.showPath(p), term.Inline), w))
+		}
+		if len(d.dirs) == 0 {
+			list = append(list, "", "  "+th.Render(theme.Subtle, "No additional working directories"))
+		}
 	case d.list == nil && d.err == "":
 		body = append(body, "  "+th.Render(theme.Subtle, "Loading rules…"))
 	case d.tab() == tabAuto:
@@ -725,17 +858,10 @@ func (d *Permissions) View(env Env, w, h int) []string {
 			}
 			body = append(body, m)
 		}
-		if d.tab() == tabWorkspace && d.o.Workspace != "" {
-			body = append(body, "  "+th.Render(theme.Subtle, "Workspace: "+term.Sanitize(d.o.Workspace, term.Inline)))
-		}
 		body = append(body, "")
 		body = append(body, d.searchBox(env, w)...)
 		if d.hasAdd() {
-			label := "Add a new rule…"
-			if d.adding {
-				label = "Add " + d.effect() + " rule: " + d.addText + "▏" + th.Render(theme.Subtle, "  ("+d.addScope+" · ←/→ to change)")
-			}
-			list = append(list, d.row(env, 0, label, w))
+			list = append(list, d.row(env, 0, "Add a new rule"+g.Ellipsis, w))
 		}
 		off := 0
 		if d.hasAdd() {
@@ -743,19 +869,11 @@ func (d *Permissions) View(env Env, w, h int) []string {
 		}
 		rows := d.rows()
 		for i, r := range rows {
-			label := term.Sanitize(ruleText(r), term.Inline) + th.Render(theme.Subtle, " · "+r.Source)
-			if d.confirm == r.ID {
-				label += th.Render(theme.Warning, "  remove? Enter to confirm · Esc to keep")
-			}
+			label := term.Sanitize(ruleText(r), term.Inline) + th.Render(theme.Subtle, " · "+ruleSource(r))
 			list = append(list, d.row(env, i+off, label, w))
 		}
 		if len(rows) == 0 && d.search != "" {
 			list = append(list, "    "+th.Render(theme.Subtle, "No rules match"))
-		}
-		if d.tab() == tabWorkspace && d.list != nil && len(d.list.Protected.Dirs)+len(d.list.Protected.Files) > 0 {
-			prot := append(append([]string{}, d.list.Protected.Dirs...), d.list.Protected.Files...)
-			list = append(list, "")
-			list = append(list, term.WrapIndent(th.Render(theme.Subtle, "Protected paths always ask: "+strings.Join(prot, ", ")), w, "  ", "  ")...)
 		}
 	}
 	if d.err != "" {
@@ -772,8 +890,8 @@ func (d *Permissions) View(env Env, w, h int) []string {
 		hint = "Enter to allow · ←/→ to switch · Esc to close"
 	case d.tab() == tabAuto && !d.sent && d.list != nil:
 		hint = d.autoHint()
-	case d.adding:
-		hint = "Enter to add · ←/→ to change scope · Esc to cancel"
+	case d.tab() == tabWorkspace:
+		hint = "↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to close"
 	case d.typing:
 		hint = "Type to filter · Enter to keep · Esc to clear"
 	case d.sent:
@@ -930,4 +1048,62 @@ func (d *Permissions) searchBox(env Env, w int) []string {
 		"  " + g.BoxV + " " + term.PadRight(term.Truncate(text, inner), inner) + " " + g.BoxV,
 		"  " + g.RoundBL + strings.Repeat(g.BoxH, inner+2) + g.RoundBR,
 	}
+}
+
+// ruleSource names where a rule comes from.
+func ruleSource(r Rule) string {
+	if r.Source == "settings" {
+		switch r.Scope {
+		case "local":
+			return "Project settings (local)"
+		case "project":
+			return "Project settings"
+		case "user":
+			return "User settings"
+		case "managed":
+			return "Managed settings"
+		}
+	}
+	return r.Source
+}
+
+func (d *Permissions) showPath(p string) string { return term.HomeRel(p, d.o.Home) }
+
+// overlayView draws the add-rule field, "Where should this rule be
+// saved?" and the delete and remove confirmations (Claude Code 2.1.337).
+func (d *Permissions) overlayView(env Env, w, h int) ([]string, bool) {
+	th, g := env.Theme, env.Glyphs
+	title := func(t string) string { return "  " + th.Render(theme.Suggestion, t) }
+	var body []string
+	hint := "Enter to confirm · Esc to cancel"
+	switch {
+	case d.adding:
+		body = []string{title("Add " + d.effect() + " permission rule"), ""}
+		body = append(body, "  Permission rule:", "  "+g.Prompt+" "+d.addText+"▏")
+		body = append(body, "  "+th.Render(theme.Subtle, "e.g., WebFetch or Bash(ls:*)"))
+		if d.notice != "" {
+			body = append(body, "", "  "+th.Render(theme.Error, term.Truncate(d.notice, max1(w-2))))
+		}
+		hint = "Enter to submit · Esc to cancel"
+	case d.pick != nil && d.addRule != "":
+		body = []string{title("Add " + d.effect() + " permission rule"), "",
+			"  " + th.Render(theme.TextStrong, term.Sanitize(d.addRule, term.Inline)), "", "  Where should this rule be saved?"}
+	case d.pick != nil && d.confirm != "":
+		r, _ := d.ruleByID(d.confirm)
+		body = []string{title("Delete " + r.Effect + " rule?"), "",
+			"  " + th.Render(theme.TextStrong, term.Sanitize(ruleText(r), term.Inline)), "", "  sxh stops applying this rule."}
+	case d.pick != nil && d.dirConfirm != "":
+		body = []string{title("Remove directory from workspace?"), "",
+			"  " + th.Render(theme.TextStrong, term.Sanitize(d.showPath(d.dirConfirm), term.Inline)), "",
+			"  sxh will no longer have access to files in this directory."}
+	default:
+		return nil, false
+	}
+	if d.pick != nil {
+		body = append(body, "")
+		for _, l := range d.pick.View(th, g, max1(w-1)) {
+			body = append(body, " "+l)
+		}
+	}
+	return Frame{RuleTok: theme.Rule, Margin: 2, Hint: hint}.Render(env, body, w, h), true
 }

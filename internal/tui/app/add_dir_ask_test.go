@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
@@ -45,7 +47,7 @@ func TestAddDirAsksFirst(t *testing.T) {
 
 	f.command("/add-dir /opt/lib")
 	f.key("enter")
-	wantRecord(t, f, "add-dir", "/opt/lib", "Added /opt/lib as a working directory for this session · /remove-dir to remove it", "", false)
+	wantRecord(t, f, "add-dir", "/opt/lib", "Added /opt/lib as a working directory for this session · /permissions to manage", "", false)
 	if len(saved) != 0 {
 		t.Fatal("a session-only addition was saved")
 	}
@@ -53,7 +55,7 @@ func TestAddDirAsksFirst(t *testing.T) {
 	f.command("/add-dir /opt/lib")
 	f.key("down")
 	f.key("enter")
-	wantRecord(t, f, "add-dir", "/opt/lib", "Added /opt/lib as a working directory and saved to local settings", "", false)
+	wantRecord(t, f, "add-dir", "/opt/lib", "Added /opt/lib as a working directory and saved to local settings · /permissions to manage", "", false)
 	if len(saved) != 1 {
 		t.Fatalf("settings.update calls: %v", saved)
 	}
@@ -102,7 +104,50 @@ func TestAddDirDialogTabCompletes(t *testing.T) {
 	f.mustContain("project/", "Tab to complete")
 	f.key("tab")
 	f.mustContain(dir + "/project/")
-	if !strings.Contains(f.screen(), "Directory path: "+dir+"/project/") {
-		t.Fatalf("field not completed:\n%s", f.screen())
+	if !strings.Contains(f.screen(), "Directory path") {
+		t.Fatalf("no field label:\n%s", f.screen())
+	}
+}
+
+// Claude Code asks "Adding a new directory:" before an untrusted
+// directory is added; "No, leave it out" keeps "Did not add <path> as a
+// working directory." with the path as typed.
+func TestAddDirAsksForTrust(t *testing.T) {
+	trusted := false
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Handle("session.add_dir", func(p any) (any, error) {
+			return map[string]any{"primary": "/home/dev/src/calc", "roots": []string{}, "added": p.(map[string]any)["path"]}, nil
+		})
+		l.Handle("workspace.trust.get", func(any) (any, error) {
+			return map[string]any{"path": "/opt/lib", "trusted": trusted, "required": true, "repo_root": "/opt",
+				"disclosures": map[string]any{"allow_rules": map[string]any{"count": 2, "items": []string{"Bash(make *)", "Read"}, "sources": []string{".sxh/settings.json"}},
+					"additional_directories": map[string]any{"count": 0, "items": []string{}, "sources": []string{}},
+					"hook_sources":           []string{".sxh/settings.json"}, "command_helper_sources": []string{}, "settings_files": []string{".sxh/settings.json"}}}, nil
+		})
+		l.Handle("workspace.trust.set", func(any) (any, error) {
+			trusted = true
+			return map[string]any{"path": "/opt/lib", "trusted": true}, nil
+		})
+	}), append([]string{"workspace_roots", "add_dir_check", "workspace_trust"}, recFeatures...)...)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.command("/add-dir /opt/lib")
+	if f.topID() != addDirTrustID {
+		t.Fatalf("top %q", f.topID())
+	}
+	f.mustContain("Adding a new directory:", "/opt/lib", "This directory is part of the repository at /opt.",
+		"Your answer holds for this session.", "This directory pre-approves 2 tool permissions in .sxh/settings.json: Bash(make *) and Read",
+		"This directory configures hooks that run commands, declared in .sxh/settings.json",
+		"These will apply to this session as soon as you move.", "Trusting it loads .sxh/settings.json.", "Security guide",
+		"No, leave it out", "Yes, add it")
+	if strings.Contains(f.screen(), "1. No") {
+		t.Fatalf("the trust options are numbered:\n%s", f.screen())
+	}
+	f.key("enter") // "No, leave it out" has the focus
+	wantRecord(t, f, "add-dir", "/opt/lib", "Did not add /opt/lib as a working directory.", "", false)
+	f.command("/add-dir /opt/lib")
+	f.key("down")
+	f.key("enter")
+	if !trusted || f.topID() != addDirAskID {
+		t.Fatalf("trusted %v top %q", trusted, f.topID())
 	}
 }

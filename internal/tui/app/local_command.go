@@ -3,6 +3,8 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,6 +36,13 @@ const GateLocalCommands daemonlink.Gate = "local_commands"
 
 // GateLocalCommandDisplay opens session.record_local_command {display}.
 const GateLocalCommandDisplay daemonlink.Gate = "local_command_display"
+
+// GateLocalCommandDisplayOnly opens session.record_local_command
+// {display: "displayOnly", meta}.
+const GateLocalCommandDisplayOnly daemonlink.Gate = "local_command_display_only"
+
+// GateLocalCommandMeta is session.record_local_command {meta}.
+const GateLocalCommandMeta daemonlink.Gate = "local_command_meta"
 
 // ItemLocalCommand is the item type of a local command record.
 const ItemLocalCommand = "local_command"
@@ -95,6 +104,9 @@ func (m *Model) recordLocalCommand(command, args, output string, isErr bool, fal
 // recOpts says how a record is kept.
 type recOpts uint8
 
+// gateLocalCommandMeta: session.record_local_command {meta}.
+const gateLocalCommandMeta = "local_command_meta"
+
 const (
 	// recUser is Claude Code's default onDone display: the caveat, the
 	// command and the output as user messages.
@@ -106,6 +118,8 @@ const (
 	// messages, sent to the model without the caveat (feature
 	// local_command_display; an older daemon records it as recUser).
 	recSystem
+	// recDisplayOnly is onDone({display: "displayOnly"}) (recordDisplayOnly).
+	recDisplayOnly
 )
 
 // record keeps "/command args" and its outcome in the conversation as
@@ -113,17 +127,44 @@ const (
 // Without the local_commands feature, or when the daemon refuses the
 // record, fallback reports the outcome the old way (a toast or a notice).
 func (m *Model) record(command, args, output string, o recOpts, fallback func(m *Model) tea.Cmd) tea.Cmd {
-	return m.recordNotice(command, args, output, "", o, fallback)
+	return m.recordFull(command, args, output, "", o, nil, fallback)
+}
+
+// recordMeta is record with Claude Code's metaMessages: texts the model
+// reads after the record, not shown (feature local_command_meta; an
+// older daemon gets the record without them).
+func (m *Model) recordMeta(command, args, output string, o recOpts, fallback func(m *Model) tea.Cmd, meta []string) tea.Cmd {
+	return m.recordFull(command, args, output, "", o, meta, fallback)
+}
+
+// recordDisplayOnly is Claude Code's onDone(output, {display:
+// "displayOnly", metaMessages: [meta]}) (/context): the output is shown
+// only and the model reads meta (feature local_command_display_only);
+// without the feature, fallback.
+func (m *Model) recordDisplayOnly(command, args, output, meta string, fallback func(m *Model) tea.Cmd) tea.Cmd {
+	if !m.gate(string(GateLocalCommandDisplayOnly)) {
+		if fallback == nil {
+			return nil
+		}
+		return fallback(m)
+	}
+	var ms []string
+	if strings.TrimSpace(meta) != "" {
+		ms = []string{meta}
+	}
+	return m.recordFull(command, args, output, "", recDisplayOnly, ms, fallback)
 }
 
 // recordWithNotice records a command whose run told the user something
 // (the notice, under the command line): a forked /code-review that
 // reuses the level typed last.
 func (m *Model) recordWithNotice(command, args, output, notice string, fallback func(m *Model) tea.Cmd) tea.Cmd {
-	return m.recordNotice(command, args, output, notice, recUser, fallback)
+	return m.recordFull(command, args, output, notice, recUser, nil, fallback)
 }
 
-func (m *Model) recordNotice(command, args, output, notice string, o recOpts, fallback func(m *Model) tea.Cmd) tea.Cmd {
+func (m *Model) recordFull(command, args, output, notice string, o recOpts, meta []string, fallback func(m *Model) tea.Cmd) tea.Cmd {
+	// The daemon refuses a blank meta message.
+	meta = slices.DeleteFunc(slices.Clone(meta), func(s string) bool { return strings.TrimSpace(s) == "" })
 	if !m.gate(string(GateLocalCommands)) {
 		if fallback == nil {
 			return nil
@@ -145,8 +186,20 @@ func (m *Model) recordNotice(command, args, output, notice string, o recOpts, fa
 	st.recs = append(st.recs, rec)
 	link, ctx := m.o.Link, m.ctx
 	params := map[string]any{"session_id": m.sid(), "command": command, "args": c.Args, stream: output, "idempotency_key": rec.key}
-	if o&recSystem != 0 && m.gate(string(GateLocalCommandDisplay)) {
+	switch {
+	case o&recDisplayOnly != 0 && m.gate(string(GateLocalCommandDisplayOnly)):
+		// Shown only; the model reads meta, if any (/context), or nothing
+		// (/help <command>).
+		params["display"] = "displayOnly"
+		if len(meta) > 0 {
+			params["meta"] = meta
+		}
+		rec.cmd.Display = "displayOnly"
+	case o&(recSystem|recDisplayOnly) != 0 && m.gate(string(GateLocalCommandDisplay)):
 		params["display"] = "system"
+	}
+	if o&recDisplayOnly == 0 && len(meta) > 0 && m.gate(gateLocalCommandMeta) {
+		params["meta"] = meta
 	}
 	if notice != "" {
 		params["notice"] = notice
@@ -335,6 +388,36 @@ func renderLocalCommand(it *state.Item, c transcript.RenderCtx) []string {
 	return localCommandBlock(localCommandOf(it), c)
 }
 
+// dimRecords says which outputs of a command Claude Code draws dim
+// (its Fe.dim output; the record keeps the plain text).
+var dimRecords = map[string]func(text string) bool{}
+
+// styleRecords style parts of a command's output as Claude Code does
+// (its Fe.bold paths, a dim suffix); the record keeps the plain text.
+// The function gets one output line and returns it styled.
+var styleRecords = map[string]func(th *theme.Theme, line string) string{}
+
+// styleMatches styles the submatches of re in line with bold.
+func styleMatches(th *theme.Theme, re *regexp.Regexp, line string) string {
+	m := re.FindStringSubmatchIndex(line)
+	if m == nil {
+		return line
+	}
+	bold := th.Spec(theme.Text).Merge(theme.Spec{Bold: true})
+	var b strings.Builder
+	at := 0
+	for i := 2; i+1 < len(m); i += 2 {
+		if m[i] < 0 || m[i] < at {
+			continue
+		}
+		b.WriteString(line[at:m[i]])
+		b.WriteString(bold.Render(line[m[i]:m[i+1]]))
+		at = m[i+1]
+	}
+	b.WriteString(line[at:])
+	return b.String()
+}
+
 // localCommandBlock renders a record as Claude Code 2.1.336 does: the
 // command on the user-message band ("❯ /export notes"), then the output
 // under "⎿" in the text colour (stderr in the error colour), wrapped.
@@ -354,16 +437,28 @@ func localCommandBlock(lc localCommand, c transcript.RenderCtx) []string {
 	case lc.Stderr != nil:
 		text, failed = *lc.Stderr, true
 	}
-	text = strings.TrimRight(term.Sanitize(text, term.ToolOutput), "\n")
+	if lc.Display == "displayOnly" {
+		// A display-only record (/context) keeps its colours.
+		text = strings.TrimRight(sanitizeKeepSGR(text), "\n")
+	} else {
+		text = strings.TrimRight(term.Sanitize(text, term.ToolOutput), "\n")
+	}
 	if strings.TrimSpace(text) == "" {
 		return out
 	}
 	avail := max(c.W-transcript.ResultIndent, 1)
+	dim := !failed && dimRecords[lc.Command] != nil && dimRecords[lc.Command](text)
+	style := styleRecords[lc.Command]
 	var rows []string
 	for _, ln := range strings.Split(text, "\n") {
+		if style != nil && !failed && !dim {
+			ln = style(th, ln)
+		}
 		for _, wl := range term.Wrap(ln, avail) {
 			if failed {
 				wl = th.Render(theme.Error, wl)
+			} else if dim {
+				wl = th.Render(theme.Subtle, wl)
 			}
 			rows = append(rows, wl)
 		}

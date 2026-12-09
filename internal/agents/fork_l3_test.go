@@ -63,3 +63,41 @@ func TestForkInheritsTheConversation(t *testing.T) {
 	}
 	h.eventually("notification turn", func() bool { return len(h.d.Fake().RequestsFor("notice")) == 1 })
 }
+
+// agent.fork (feature agent_fork_directive): a client starts a forked
+// subagent, as Claude Code's /btw f (spawnForkFromDirective): the child
+// gets the conversation, the side question and its answer, then the
+// question as its fork directive, and runs in the background.
+func TestClientForkDirective(t *testing.T) {
+	h := start(t)
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "first", Match: "^remember BTWMARK-5$", Steps: []fake.ScriptStep{text("noted BTWMARK")}},
+		{Name: "child", Match: "Your directive: why BTWQ\\?$", Steps: []fake.ScriptStep{text("fork report")}},
+		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}},
+	}})
+	sid := h.session("p", "controller")
+	h.waitTurn(sid, h.submit(sid, "remember BTWMARK-5"), "COMPLETED")
+	var res struct {
+		ChildSessionID string `json:"child_session_id"`
+		Name           string `json:"name"`
+	}
+	err := h.c.Do(h.ctx, "agent.fork", map[string]any{
+		"session_id": sid, "directive": "why BTWQ?", "origin": "btw",
+		"extra_messages": []map[string]string{{"role": "user", "text": "why BTWQ?"}, {"role": "assistant", "text": "because BTWA"}},
+	}, &res)
+	if err != nil || res.ChildSessionID == "" || res.Name != "why BTWQ?" {
+		t.Fatalf("agent.fork %+v %v", res, err)
+	}
+	// The fork runs as a background subagent (Claude Code 2.1.337): wait
+	// for its request, then for the notification turn it reports with.
+	all := requestText(h.req("child", 0))
+	for _, want := range []string{"remember BTWMARK-5", "noted BTWMARK", "because BTWA"} {
+		if !strings.Contains(all, want) {
+			t.Fatalf("the fork lacks %q:\n%s", want, all)
+		}
+	}
+	h.req("notice", 0)
+	if err := h.c.Do(h.ctx, "agent.fork", map[string]any{"session_id": sid, "directive": " "}, nil); err == nil {
+		t.Fatal("an empty directive was accepted")
+	}
+}

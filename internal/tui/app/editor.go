@@ -86,11 +86,7 @@ func (m *Model) editorDone(r editorDoneMsg) tea.Cmd {
 		return m.autoEditorDone(r)
 	}
 	if r.purpose == "keybindings" {
-		if r.err != nil {
-			m.toasts.Show("editor: "+r.err.Error(), m.now, 5*time.Second)
-		}
-		m.reloadKeys(true)
-		return nil
+		return m.keybindingsEdited(r.err)
 	}
 	defer os.Remove(r.path)
 	if r.err != nil {

@@ -190,7 +190,7 @@ func TestNonInteractiveSessionTrustsFolder(t *testing.T) {
 	}})
 	ctx := context.Background()
 	state := func(sid string) string {
-		cmds, err := e.c.CommandsList(ctx, sid)
+		cmds, err := ownCommands(e.c.CommandsList(ctx, sid))
 		if err != nil {
 			t.Fatal(err)
 		}

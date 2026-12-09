@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -16,10 +18,10 @@ func TestDecodeProtocolExamples(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"name": "pdf-tools", "description": "Extract text from PDFs ...", "when_to_use": "",
 	 "argument_hint": "", "scope": "user", "source": "user", "plugin": "",
 	 "path": "/home/u/.config/sxh/skills/pdf/SKILL.md", "dir": "/home/u/.config/sxh/skills/pdf",
-	 "model_invocable": true, "user_invocable": true, "estimated_tokens": 312}`), &s); err != nil {
+	 "model_invocable": true, "user_invocable": true, "estimated_tokens": 312, "override": "name-only"}`), &s); err != nil {
 		t.Fatal(err)
 	}
-	if s.EstimatedTokens != 312 || !s.ModelInvocable || invocation(s) != "" {
+	if s.EstimatedTokens != 312 || !s.ModelInvocable || s.Override != "name-only" || Source(s) != "user" {
 		t.Fatalf("%+v", s)
 	}
 	var c Command
@@ -28,27 +30,50 @@ func TestDecodeProtocolExamples(t *testing.T) {
 	  "allowed_tools": ["Bash"], "model": ""}`), &c); err != nil {
 		t.Fatal(err)
 	}
-	if c.label() != "/git:commit [message]" || c.AllowedTools[0] != "Bash" {
+	if c.AllowedTools[0] != "Bash" {
 		t.Fatalf("%+v", c)
 	}
 }
 
-func TestUsageIsNeverInvented(t *testing.T) {
-	if usage(0) != "" || usage(-1) != "" || usage(3) != "loaded 3× since attach" {
-		t.Fatal("usage wording")
+// Claude Code's token words: "< 20" under 20, else "~N" to the ten.
+func TestTokenText(t *testing.T) {
+	for n, want := range map[int]string{0: "< 20", 19: "< 20", 20: "~20", 24: "~20", 25: "~30", 312: "~310"} {
+		if got := TokenText(n); got != want {
+			t.Fatalf("TokenText(%d) = %q, want %q", n, got, want)
+		}
 	}
-	env := dialogs.Env{Theme: theme.Default(), Glyphs: term.Unicode, Keys: keymap.Default()} // no session: no counts
-	d := New(Data{Skills: SkillList{Skills: []Skill{{Name: "a\x1b[31m", Scope: "user", Source: "user", EstimatedTokens: 40, UserInvocable: true}}},
-		CommandsNote: "why"})
+	if n := ListingTokens(Skill{Name: "abcd", Description: "efg"}); n != 2 { // "abcd efg" = 8 chars
+		t.Fatalf("ListingTokens = %d", n)
+	}
+}
+
+func TestCycleAndSave(t *testing.T) {
+	env := dialogs.Env{Theme: theme.Default(), Glyphs: term.Unicode, Keys: keymap.Default()}
+	d := New(Data{Skills: SkillList{Skills: []Skill{{Name: "a\x1b[31m", Scope: "user", Source: "user", UserInvocable: true}}}})
 	s := term.StripANSI(strings.Join(d.View(env, 100, 30), "\n"))
-	if strings.Contains(s, "used") || strings.Contains(s, "loaded") && !strings.Contains(s, "if all were loaded") {
-		t.Fatalf("usage without data:\n%s", s)
-	}
-	if !strings.Contains(s, "~40 tok · user only") || strings.Contains(s, "[31m") {
+	if !strings.Contains(s, "✔ a") || strings.Contains(s, "[31m") {
 		t.Fatalf("row:\n%s", s)
 	}
-	d.HandleAction(env, keymap.TabsNext, "right")
-	if s = term.StripANSI(strings.Join(d.View(env, 100, 30), "\n")); !strings.Contains(s, "why") {
-		t.Fatalf("commands note:\n%s", s)
+	for _, want := range []string{"name-only", "user-only", ""} {
+		d.HandleKey(env, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+		s = term.StripANSI(strings.Join(d.View(env, 100, 30), "\n"))
+		if want != "" && !strings.Contains(s, want+" · user") {
+			t.Fatalf("want %q:\n%s", want, s)
+		}
+	}
+	if !strings.Contains(s, "◯ a") {
+		t.Fatalf("off:\n%s", s)
+	}
+	_, cmd := d.HandleAction(env, keymap.SelectCancel, "esc")
+	sv, ok := cmd().(Save)
+	if !ok || sv.Changes["a\x1b[31m"] != "off" || sv.Before["a\x1b[31m"] != "on" {
+		t.Fatalf("save = %#v", cmd())
+	}
+	// No skills: Esc closes without a Save.
+	e := New(Data{})
+	if _, cmd := e.HandleAction(env, keymap.SelectCancel, "esc"); cmd == nil {
+		t.Fatal("no close")
+	} else if _, isSave := cmd().(Save); isSave {
+		t.Fatal("Save with no skills")
 	}
 }

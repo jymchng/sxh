@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"github.com/sxh-io/sxh/internal/runtimedir"
 	"io"
 	"os"
 	"path/filepath"
@@ -104,12 +105,14 @@ func TestPrintExitLine(t *testing.T) {
 		info app.ExitInfo
 		want string
 	}{
-		{app.ExitInfo{SessionID: "ses-1"}, "Resume this session with: sxh --resume ses-1\n"},
-		{app.ExitInfo{SessionID: "ses-1", Name: "calc\x1b[31m", Active: true}, "Resume this session with: sxh --resume ses-1 (still running)\n"},
-		{app.ExitInfo{SessionID: "ses-1", Shells: 2, Agents: 1}, "Resume this session with: sxh --resume ses-1\n2 processes and 1 agent keep running in sxh-daemon\n"},
-		{app.ExitInfo{SessionID: "ses-1", Active: true, Monitors: 1}, "Resume this session with: sxh --resume ses-1 (still running)\n1 monitor keeps running in sxh-daemon\n"},
-		{app.ExitInfo{SessionID: "ses-1", Shells: 1, Monitors: 2, Agents: 3}, "Resume this session with: sxh --resume ses-1\n1 process, 2 monitors and 3 agents keep running in sxh-daemon\n"},
+		{app.ExitInfo{SessionID: "ses-1"}, "\nResume this session with:\nsxh --resume ses-1\n\n"},
+		{app.ExitInfo{SessionID: "ses-1", Name: "calc\x1b[31m", Active: true}, "\nResume this session with:\nsxh --resume ses-1 (still running)\n\n"},
+		{app.ExitInfo{SessionID: "ses-1", Shells: 2, Agents: 1}, "\nResume this session with:\nsxh --resume ses-1\n2 processes and 1 agent keep running in sxh-daemon\n\n"},
+		{app.ExitInfo{SessionID: "ses-1", Active: true, Monitors: 1}, "\nResume this session with:\nsxh --resume ses-1 (still running)\n1 monitor keeps running in sxh-daemon\n\n"},
+		{app.ExitInfo{SessionID: "ses-1", Shells: 1, Monitors: 2, Agents: 3}, "\nResume this session with:\nsxh --resume ses-1\n1 process, 2 monitors and 3 agents keep running in sxh-daemon\n\n"},
 		{app.ExitInfo{}, ""},
+		// /background: Claude Code's block in place of the resume line.
+		{app.ExitInfo{SessionID: "93132ea8-0000", Active: true, Backgrounded: true}, backgroundedText(runtimedir.SessionShort("93132ea8-0000"))},
 	} {
 		var b bytes.Buffer
 		printExitLine(&b, tc.info)

@@ -61,17 +61,27 @@ func wantRecord(t *testing.T, f *fixture, command, args, out, display string, st
 
 func TestThemeRecords(t *testing.T) {
 	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
-	f.command("/theme light")
-	wantRecord(t, f, "theme", "light", "Theme set to light", "", false)
-	f.mustContain("❯ /theme light", "⎿  Theme set to light")
-	// Esc keeps "Theme set to <the theme in use>", as Claude Code does.
+	f.command("/theme")
+	f.key("3")
+	wantRecord(t, f, "theme", "", "Theme set to light", "", false)
+	f.mustContain("❯ /theme", "⎿  Theme set to light")
+	// The ANSI theme's value is dark-ansi.
+	f.command("/theme")
+	f.key("6")
+	wantRecord(t, f, "theme", "", "Theme set to dark-ansi", "", false)
+	// Esc is Claude Code's "Theme picker dismissed", dropped in
+	// fullscreen: nothing is kept.
+	n := recordCount(f)
 	f.command("/theme")
 	f.key("down")
 	f.key("esc")
-	wantRecord(t, f, "theme", "", "Theme set to light", "", false)
+	if recordCount(f) != n {
+		t.Fatal("Esc recorded")
+	}
 
 	g := cfgFixture(t, nil, nil)
-	g.command("/theme light")
+	g.command("/theme")
+	g.key("3")
 	if !strings.Contains(g.toastText(), "Theme set to") || recordCount(g) != 0 {
 		t.Fatalf("toast %q records %d", g.toastText(), recordCount(g))
 	}
@@ -104,26 +114,18 @@ func TestModelRecords(t *testing.T) {
 
 func TestMCPRecords(t *testing.T) {
 	f := newTUI4Fixture(t, withRecords(scriptMCP), append([]string{"mcp"}, recFeatures...)...)
-	f.command("/mcp disable notes")
-	wantRecord(t, f, "mcp", "disable notes", `Turned off MCP server "notes"`, "", false)
+	f.command("/mcp disable test")
+	wantRecord(t, f, "mcp", "disable test", `Turned off MCP server "test"`, "", false)
 	f.command("/mcp reconnect github")
-	wantRecord(t, f, "mcp", "reconnect github", "Reconnected to github.", "", false)
-	f.command("/mcp frobnicate x")
-	var p recParams
-	p = recParams{}
-	lastParams(t, f.link, "session.record_local_command", &p)
-	if !strings.HasPrefix(p.out(), "Usage: /mcp") {
-		t.Fatalf("usage record %q", p.out())
-	}
-	// A refusal is the command's (user) output, as Claude Code's
-	// `MCP server "x" not found`.
-	f.link.Handle("mcp.set_enabled", func(any) (any, error) {
-		return nil, &daemonlink.RPCError{Code: -32004, Message: `MCP server "nope" not found`}
-	})
-	f.command("/mcp enable nope")
-	wantRecord(t, f, "mcp", "enable nope", `MCP server "nope" not found`, "", false)
-	// The /mcp dialog keeps nothing when it closes.
+	wantRecord(t, f, "mcp", "reconnect github", "Reconnected to github", "", false)
+	// Unknown arguments open the panel; closing it keeps nothing ("MCP
+	// dialog dismissed" is dropped in fullscreen).
 	n := recordCount(f)
+	f.command("/mcp frobnicate x")
+	if f.topID() != "mcp" {
+		t.Fatalf("top %q", f.topID())
+	}
+	f.key("esc")
 	f.command("/mcp")
 	f.key("esc")
 	if recordCount(f) != n {
@@ -140,19 +142,19 @@ func TestPluginRecords(t *testing.T) {
 	f.key("esc")
 	// "❯ /plugin" with no output ("(no content)" for the model).
 	wantRecord(t, f, "plugin", "", "", "", false)
+	// Unknown arguments open the dialog, as Claude Code's menu.
 	f.command("/plugin frob")
-	var p recParams
-	p = recParams{}
-	lastParams(t, f.link, "session.record_local_command", &p)
-	if p.Args != "frob" || !strings.HasPrefix(p.out(), "Usage: /plugin") {
-		t.Fatalf("record %+v %q", p, p.out())
+	if f.topID() != "plugin" {
+		t.Fatalf("top %q", f.topID())
 	}
+	f.key("esc")
+	wantRecord(t, f, "plugin", "frob", "", "", false)
 	f.command("/plugin disable nosuch")
-	wantRecord(t, f, "plugin", "disable nosuch", "No plugin named nosuch (see /plugin)", "", false)
+	wantRecord(t, f, "plugin", "disable nosuch", `Plugin "nosuch" isn't installed in this project`, "", false)
 
 	g := newTUI4Fixture(t, policyPlugins, "plugins")
-	g.command("/plugin frob")
-	if !strings.Contains(g.toastText(), "Usage: /plugin") {
+	g.command("/plugin disable nosuch")
+	if !strings.Contains(g.toastText()+g.screen(), `Plugin "nosuch" isn't installed in this project`) {
 		t.Fatalf("toast %q", g.toastText())
 	}
 	g.command("/plugin")
@@ -165,7 +167,7 @@ func TestPluginRecords(t *testing.T) {
 func TestConfigRecords(t *testing.T) {
 	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
 	f.command("/config motion=reduced")
-	wantRecord(t, f, "config", "motion=reduced", "Set Motion to reduced", "", false)
+	wantRecord(t, f, "config", "motion=reduced", "Set Motion to reduced", "system", false)
 	// Claude Code: "x isn't a /config setting…" is a system record.
 	f.command("/config nope=1")
 	var p recParams
@@ -209,8 +211,9 @@ func TestResumeRecords(t *testing.T) {
 
 	g := resumeFixture(t)
 	g.command("/resume zzzz-nomatch")
-	if !strings.Contains(g.toastText(), "No session matches") || recordCount(g) != 0 {
-		t.Fatalf("toast %q", g.toastText())
+	g.mustContain("Session zzzz-nomatch was not found.")
+	if recordCount(g) != 0 {
+		t.Fatalf("records %d", recordCount(g))
 	}
 }
 
@@ -248,7 +251,7 @@ func TestFeedbackAndCdRecords(t *testing.T) {
 	}), recFeatures...)
 	f.command("/feedback")
 	f.key("esc")
-	wantRecord(t, f, "feedback", "", "", "", false)
+	wantRecord(t, f, "feedback", "", "Feedback cancelled", "system", false)
 	f.command("/cd")
 	var p recParams
 	p = recParams{}
@@ -287,6 +290,9 @@ func TestCompactRecords(t *testing.T) {
 	}
 	f.emit(f.ev("turn.completed", map[string]any{"turn_id": "turn-c1"}))
 	wantRecord(t, f, "compact", "keep the tests", compactedText, "", false)
+	if f.toastText() != "Conversation compacted (ctrl+o for the summary)" {
+		t.Fatalf("toast %q", f.toastText())
+	}
 	// Another turn's end is not the compaction's.
 	n := recordCount(f)
 	f.emit(f.ev("turn.completed", map[string]any{"turn_id": "turn-c1"}))
@@ -298,13 +304,17 @@ func TestCompactRecords(t *testing.T) {
 		return nil, &daemonlink.RPCError{Code: daemonlink.CodeConflict, Message: "nothing_to_compact"}
 	})
 	f.command("/compact")
-	wantRecord(t, f, "compact", "", "Nothing to compact yet", "", true)
+	var p recParams
+	lastParams(t, f.link, "session.record_local_command", &p)
+	if o := p.out(); (o != "No messages to compact" && o != "Not enough messages to compact.") || p.Stderr == nil {
+		t.Fatalf("refusal %q", o)
+	}
 
 	g := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Handle("session.compact", func(any) (any, error) { return nil, errors.New("boom") })
 	}, "compaction")
 	g.command("/compact")
-	if !strings.Contains(g.toastText(), "Compaction failed: ") {
+	if !strings.Contains(g.toastText(), "Error during compaction: boom") {
 		t.Fatalf("toast %q", g.toastText())
 	}
 }
@@ -320,6 +330,7 @@ func TestSystemRecordWithoutDisplayFeature(t *testing.T) {
 
 func TestBranchAndStatuslineRecords(t *testing.T) {
 	f := newTUI4Fixture(t, withRecords(scriptSessions), append([]string{"session_list", "session_rename", "fork"}, recFeatures...)...)
+	conversation(f, 1)
 	f.link.Respond("session.fork", map[string]any{"id": "ses-fork", "name": "trybranch", "workspace_path": "/home/dev/src/calc", "status": "ACTIVE"})
 	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-fork", Name: "trybranch", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
 	f.command("/branch trybranch")
@@ -333,12 +344,6 @@ func TestBranchAndStatuslineRecords(t *testing.T) {
 		!strings.HasPrefix(p.out(), `Branched session "trybranch". You're now in the new one (ses-fork).`) {
 		t.Fatalf("record %+v %q", p, p.out())
 	}
-
-	g := cfgFixture(t, nil, withRecords(nil), recFeatures...)
-	g.command("/statusline echo hi")
-	wantRecord(t, g, "statusline", "echo hi", "Status line command saved to "+g.m.settingsSource(), "", false)
-	g.command("/statusline off")
-	wantRecord(t, g, "statusline", "off", "Status line command removed from "+g.m.settingsSource(), "", false)
 }
 
 // TOOL-65: /output-style without an argument prints Claude Code's list;
@@ -369,6 +374,16 @@ func TestOutputStyleRecords(t *testing.T) {
 	}
 	f.command("/output-style default")
 	wantRecord(t, f, "output-style", "default", "Output style set to default", "", false)
+	// The help and list words print the listing (Claude Code 2.1.337).
+	listing := "Output style: explanatory\n\nAvailable styles:\n- default: The standard sxh voice\n" +
+		"- explanatory (current): Explains its choices\n\nUsage: /output-style <style>"
+	for _, w := range []string{"help", "--help", "list", "current", "?"} {
+		f.command("/output-style " + w)
+		wantRecord(t, f, "output-style", w, listing, "", false)
+	}
+	f.link.ConfigureErr = &daemonlink.RPCError{Method: "session.configure", Code: -32602, Message: "invalid params", Data: "disk full"}
+	f.command("/output-style default")
+	wantRecord(t, f, "output-style", "default", "Couldn't save output style: disk full", "", false)
 }
 
 // TOOL-66: /add-dir without a path opens Claude Code's dialog; Esc keeps
@@ -393,7 +408,7 @@ func TestAddDirDialogRecords(t *testing.T) {
 	if f.topID() != "add-dir" {
 		t.Fatalf("top %q", f.topID())
 	}
-	f.mustContain("Add directory to workspace", "Directory path:", "../other-project")
+	f.mustContain("Add directory to workspace", "Directory path", "../other-project", "sxh will be able to read files in this directory and make edits when auto-acce")
 	f.key("esc")
 	wantRecord(t, f, "add-dir", "", "Did not add a working directory.", "", false)
 	if len(f.link.CallsTo("workspace.roots")) != 0 {
@@ -401,6 +416,11 @@ func TestAddDirDialogRecords(t *testing.T) {
 	}
 
 	f.command("/add-dir")
+	f.key("enter") // an empty field
+	f.mustContain("Give a directory path.")
+	if f.topID() != "add-dir" || recordCount(f) != 1 {
+		t.Fatalf("an empty path closed the dialog: top %q", f.topID())
+	}
 	f.typeText("/nope")
 	f.key("enter")
 	if f.topID() != "add-dir" || recordCount(f) != 1 {
@@ -424,10 +444,31 @@ func TestAddDirDialogRecords(t *testing.T) {
 	if f.topID() != "" {
 		t.Fatalf("top %q after adding", f.topID())
 	}
-	wantRecord(t, f, "add-dir", "", "Added ~/src/lib as a working directory for this session · /remove-dir to remove it", "", false)
+	wantRecord(t, f, "add-dir", "", "Added ~/src/lib as a working directory for this session · /permissions to manage", "", false)
+
+	// A directory inside the original working directory: Claude Code's
+	// text for it, the dialog closes; one inside an additional directory
+	// stays in the field.
+	f.command("/add-dir")
+	f.typeText("~/src/shared/x")
+	f.key("enter")
+	f.mustContain("~/src/shared/x is already accessible within the additional working") // wrapped
+	if f.topID() != "add-dir" {
+		t.Fatalf("a covered directory closed the dialog: top %q", f.topID())
+	}
+	for range "~/src/shared/x" {
+		f.key("backspace")
+	}
+	f.typeText("~/src/calc/sub")
+	f.key("enter")
+	if f.topID() != "" {
+		t.Fatalf("top %q after a subdirectory of the working directory", f.topID())
+	}
+	inside := "~/src/calc/sub is inside the current working directory ~/src/calc; skills, commands, and agents from additional directories are disabled in this session, so nothing was loaded."
+	wantRecord(t, f, "add-dir", "", inside, "", false)
 
 	f.command("/add-dir sub")
-	wantRecord(t, f, "add-dir", "sub", "~/src/calc/sub is already accessible within the current working directory ~/src/calc.", "", false)
+	wantRecord(t, f, "add-dir", "sub", inside, "", false)
 	f.command("/add-dir ~/src/shared/x")
 	wantRecord(t, f, "add-dir", "~/src/shared/x", "~/src/shared/x is already accessible within the additional working directory ~/src/shared.", "", false)
 

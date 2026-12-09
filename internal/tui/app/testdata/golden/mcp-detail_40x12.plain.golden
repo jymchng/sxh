@@ -1,12 +1,12 @@
 ────────────────────────────────────────
   test
+  MCP server
   ↑ 4 more
-  Server:    test-server 1.0
-  Approval:  approved
+                   1 resource
 
-  ❯ 1. Restart (reconnect now)
-    2. Disable
-    3. Back to the server list
-  ↓ 10 more
+  ❯ View tools
+    Reconnect
+    Disable in this project
+    Back
 
-  Enter select · Esc back
+  ↑/↓ to navigate · Enter to select · Es

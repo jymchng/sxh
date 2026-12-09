@@ -2,19 +2,19 @@
 [38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · gateway[m
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
 
+
+
+
+
+
+
+
+
+
 [38;5;244m────────────────────────────────────────────────────────────[m
-  [38;5;179mFeedback[m
+  [38;5;179mSubmit feedback / bug report[m
 
-  sxh has no feedback service: nothing is sent anywhere.
-  Report problems at
-  [4;94mhttps://github.com/jymchng/sxh/issues[m
+  Describe the issue
+  [38;5;153m│ [m▏
 
-  [38;5;246mA diagnostics bundle is a local file to attach to the[m
-  [38;5;246missue: versions, daemon and terminal capabilities and the[m
-  [38;5;246mtypes of the last events. No prompts, replies or tool[m
-  [38;5;246moutput.[m
-
-  [38;5;153m❯[m [38;5;246m1. [m[38;5;153mWrite a diagnostics bundle[m
-    [38;5;246m2. [mClose
-
-  [38;5;246mEnter to select · Esc to close[m
+  [38;5;246mEnter to continue · Esc to cancel[m

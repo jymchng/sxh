@@ -18,7 +18,7 @@ import (
 func init() {
 	commands.Register(&commands.Command{
 		Name:        "hooks",
-		Description: "Show the hooks that run on tool calls, prompts and session events",
+		Description: "View hook configurations for tool events",
 		Gate:        string(daemonlink.GateHooks),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)

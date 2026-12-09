@@ -28,8 +28,8 @@ const ItemCompaction = "compaction"
 
 func init() {
 	commands.Register(&commands.Command{
-		Name: "compact", ArgHint: "[instructions]",
-		Description: "Free up context by summarising the conversation so far",
+		Name: "compact", ArgHint: "<optional custom summarization instructions>",
+		Description: "Free up context by summarizing the conversation so far",
 		Gate:        string(daemonlink.GateCompaction),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
@@ -60,19 +60,27 @@ func init() {
 		}
 		delete(st.byTurn, p.TurnID)
 		if ev.Type == "turn.completed" {
+			// Claude Code's 8 s notice after the compaction.
+			m.toast("Conversation compacted (ctrl+o for the summary)", 8*time.Second)
 			return m.record("compact", args, compactedText, recUser, nil)
 		}
-		text := "Compaction failed"
-		if e := p.Error; e != "" {
-			text += ": " + e
-		} else if t := m.s.Turn(p.TurnID); t != nil && t.Error != "" {
-			text += ": " + t.Error
-		} else {
-			text += " (" + strings.TrimPrefix(ev.Type, "turn.") + ")"
+		var text string
+		switch {
+		case ev.Type == "turn.cancelled" || ev.Type == "turn.interrupted":
+			text = "API Error: Request was aborted."
+		case p.Error != "":
+			text = "Error during compaction: " + p.Error
+		default:
+			text = "Error during compaction: unknown error"
+			if t := m.s.Turn(p.TurnID); t != nil && t.Error != "" {
+				text = "Error during compaction: " + t.Error
+			}
 		}
 		return m.record("compact", args, text, recStderr, nil)
 	})
 	transcript.RegisterItemRenderer(ItemCompaction, renderCompaction)
+	// Claude Code's success output is dim (Fe.dim).
+	dimRecords["compact"] = func(text string) bool { return strings.HasPrefix(text, "Compacted ") }
 	statusline.RegisterWarning(statusline.Warning{Name: "compaction", Priority: 30, Render: compactionWarning})
 }
 
@@ -90,12 +98,12 @@ type compactRuns struct{ byTurn map[string]string }
 // (docs/cc-parity/local-command-records.md). The daemon runs the
 // compaction as a turn: the record is sent when that turn ends.
 func (m *Model) compactCommand(args string) tea.Cmd {
-	return m.compactThen(map[string]any{"instructions": args}, "Compacting conversation", func(m *Model, t state.Turn, err error) tea.Cmd {
+	return m.compactThen(map[string]any{"instructions": args}, "", func(m *Model, t state.Turn, err error) tea.Cmd {
 		if !m.gate(string(GateLocalCommands)) {
 			return nil
 		}
 		if err != nil {
-			return m.record("compact", args, compactError(err), recStderr, nil)
+			return m.record("compact", args, m.compactError(err), recStderr, nil)
 		}
 		if t.ID != "" {
 			st := feature[compactRuns](m, "compact_runs")
@@ -129,10 +137,12 @@ func (m *Model) compactThen(extra map[string]any, what string, then func(m *Mode
 			if then != nil && m.gate(string(GateLocalCommands)) {
 				return then(m, t, err)
 			}
-			m.toast(compactError(err), 6*time.Second)
+			m.toast(m.compactError(err), 6*time.Second)
 			return nil
 		}
-		m.toast(what+m.g.Ellipsis, 3*time.Second)
+		if what != "" {
+			m.toast(what+m.g.Ellipsis, 3*time.Second)
+		}
 		if then != nil {
 			return then(m, t, nil)
 		}
@@ -140,51 +150,41 @@ func (m *Model) compactThen(extra map[string]any, what string, then func(m *Mode
 	})
 }
 
-// compactError explains the daemon's compaction refusals.
-func compactError(err error) string {
+// compactError explains the daemon's compaction refusals in Claude
+// Code's words.
+func (m *Model) compactError(err error) string {
 	var re *daemonlink.RPCError
 	if errors.As(err, &re) && re.Code == daemonlink.CodeConflict {
 		switch re.Message {
 		case "session_busy":
 			return "Can't compact while a turn is running · wait for it to finish or press Esc to interrupt"
 		case "nothing_to_compact":
-			return "Nothing to compact yet"
+			for _, it := range m.s.Items() {
+				if it.Type == state.ItemUser || it.Type == state.ItemAssistant {
+					return "Not enough messages to compact."
+				}
+			}
+			return "No messages to compact"
 		}
 	}
-	return "Compaction failed: " + err.Error()
+	return "Error during compaction: " + errText(err)
 }
 
-// renderCompaction renders a compaction item: one summary row, and the
-// summary text when the transcript is expanded (ctrl+o).
+// renderCompaction renders a compaction item as Claude Code's boundary:
+// italic dim "✻ Conversation compacted (ctrl+o for the summary)", and
+// the summary text when the transcript is expanded (ctrl+o).
 func renderCompaction(it *state.Item, c transcript.RenderCtx) []string {
 	var cc state.CompactionContent
 	_ = json.Unmarshal(it.Content, &cc)
 	th, g := c.O.Theme, c.O.Glyphs
 	text := "Conversation compacted"
-	if cc.Automatic {
-		text += " automatically"
+	if cc.Summary != "" && !c.O.Detailed {
+		text += " (ctrl+o for the summary)"
 	}
-	if cc.TokensBefore > 0 || cc.TokensAfter > 0 {
-		text += " · " + kit.Tokens(cc.TokensBefore) + " → " + kit.Tokens(cc.TokensAfter) + " tokens"
-		if cc.TokensEstimated {
-			text += " (estimated)"
-		}
-	}
-	switch cc.Scope {
-	case "from":
-		text += " · summarised from a turn on"
-	case "up_to":
-		text += " · summarised up to a turn"
-	}
-	out := []string{th.Render(theme.Subtle, term.Truncate(g.Summary+" "+text, c.W))}
+	italic := th.Spec(theme.Subtle).Merge(theme.Spec{Italic: true})
+	out := []string{th.Render(theme.Subtle, g.Summary+" ") + italic.Render(term.Truncate(text, max(c.W-2, 1)))}
 	if !c.O.Detailed {
-		if cc.Summary != "" {
-			out = append(out, th.Render(theme.Subtle, term.Truncate("  "+g.Gutter+"  ctrl+o to see the summary", c.W)))
-		}
 		return out
-	}
-	if cc.Instructions != "" {
-		out = append(out, th.Render(theme.Subtle, term.Truncate("  "+g.Gutter+"  instructions: "+kit.Clean(cc.Instructions), c.W)))
 	}
 	for i, l := range term.Wrap(term.Sanitize(cc.Summary, term.Prose), max(c.W-5, 10)) {
 		lead := "     "

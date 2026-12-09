@@ -93,7 +93,7 @@ sxh doctor
 lists every settings file that was read and every problem, with the
 file, the key and what is wrong, as Claude Code's `Invalid settings`
 lines (`- <file> › <key>: <message>`, then a suggested fix where there
-is one). `/doctor` in a session shows the same list.
+is one). `sxh doctor` shows the same list.
 
 The rules are Claude Code's:
 

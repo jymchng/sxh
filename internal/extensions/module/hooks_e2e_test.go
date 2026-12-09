@@ -42,9 +42,9 @@ func TestHookBlocksToolCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Events are names from Claude Code 2.1.337's list (35); sxh fires
-	// those it has, TaskCreated and TaskCompleted among them.
-	if len(hl.Hooks) != 3 || len(hl.Events) < 17 || !slices.Contains(hl.Events, "TaskCreated") || !slices.Contains(hl.Events, "TaskCompleted") {
+	// Events are Claude Code 2.1.337's 35 events, DirectoryAdded,
+	// TaskCreated and TaskCompleted among them.
+	if len(hl.Hooks) != 3 || len(hl.Events) != 35 || !slices.Contains(hl.Events, "DirectoryAdded") || !slices.Contains(hl.Events, "TaskCreated") || !slices.Contains(hl.Events, "TaskCompleted") {
 		t.Fatalf("hooks.list = %+v", hl)
 	}
 	if h := hl.Hooks[0]; h.Event != "PreToolUse" || h.Matcher != "Read" || h.Scope != "user" || h.Source != "config:hooks" || h.TimeoutMS != 600000 {

@@ -29,12 +29,12 @@
 
 
 
+
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   Effort
-  How hard gpt-6-luna thinks. Applies to this session from the next turn.
 
-   Default   Low   Medium   High ✔   xHigh   Max
+                                       Faster                             Smarter
+                                       ────────────────────▲─────────────────────
+                                       low     medium     high     xhigh      max
 
-  ◉ High effort ←/→ to adjust
-
-  Enter to apply · Esc to cancel
+  Enter to save · ←/→ to adjust · s to use this session only

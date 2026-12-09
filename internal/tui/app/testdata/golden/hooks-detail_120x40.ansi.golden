@@ -21,20 +21,20 @@
 
 
 
+
+
+
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
-  [38;5;179mPreToolUse hook[m
+  [38;5;179mCommand hook[m
+  [38;5;246mPreToolUse · Bash[m
 
-  Scope:   User
-  Source:  config:hooks
-  Matcher: Bash
-  Type:    command
-  Timeout: 5s
+  Source: User settings (config:hooks)
 
-  [38;5;231mCommand[m
-    ~/.config/sxh/hooks/check.sh
+  [38;5;246mCommand[m
+  [38;5;246m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
+   ~/.config/sxh/hooks/check.sh
+  [38;5;246m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
 
-  [38;5;246mHooks are read-only here. To change or remove this hook, edit the sxh-daemon configuration (hooks.PreToolUse).[m
+  [38;5;246mTo change or remove this hook, edit the sxh-daemon configuration (hooks.PreToolUse) or ask the model.[m
 
-  [38;5;153m❯[m [38;5;246m1. [m[38;5;153mBack to the hook list[m
-
-  [38;5;246mEnter to select · Esc to go back[m
+  [38;5;246mEsc to go back[m

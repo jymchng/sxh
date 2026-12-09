@@ -91,15 +91,20 @@ var Aliases = []Alias{
 	{"SXH_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN", "CLAUDE_CODE_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN", Read, "reminder after each user prompt and re-anchored padded countdown (default on); wins over totalTokensReminderAfterUserTurn"},
 	{"SXH_DISABLE_FAST_MODE", "CLAUDE_CODE_DISABLE_FAST_MODE", Read, "no fast mode: /fast is refused and requests never ask for fast output"},
 	// Dynamic workflows (docs/protocol/workflows.md).
-	{"SXH_DISABLE_BUNDLED_SKILLS", "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS", Read, "no bundled skills (code-review, simplify, security-review, the artifact and design skills) or built-in workflows (deep-research, the workflow-authoring skill)"},
+	{"SXH_DISABLE_BUNDLED_SKILLS", "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS", Read, "no bundled skills (but /doctor; /security-review stays typable but is hidden from the model) or built-in workflows (deep-research, the workflow-authoring skill), as the disableBundledSkills setting"},
 	{"SXH_DISABLE_ARTIFACT", "CLAUDE_CODE_DISABLE_ARTIFACT", Read, "turns the Artifact tool off"},
 	{"SXH_DISABLE_NOTIFICATION_PRESENCE_CHECK", "CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK", Read, "PushNotification skips the terminal focus and recent-keypress check"},
+	{"SXH_AUTO_CONNECT_IDE", "CLAUDE_CODE_AUTO_CONNECT_IDE", Read, "connect to the editor at startup (true) or never (false), over the global autoConnectIde"},
+	{"SXH_SSE_PORT", "CLAUDE_CODE_SSE_PORT", Read, "port of the editor's extension that launched sxh in its terminal: sxh connects to it at startup"},
+	{"SXH_IDE_SKIP_VALID_CHECK", "CLAUDE_CODE_IDE_SKIP_VALID_CHECK", Read, "every running editor counts as valid for /ide, whatever its workspace"},
 	{"SXH_DISABLE_WORKFLOWS", "CLAUDE_CODE_DISABLE_WORKFLOWS", Read, "remove the Workflow tool and /workflows (settings.disableWorkflows)"},
 	{"SXH_WORKFLOWS", "CLAUDE_CODE_WORKFLOWS", Read, "0 or false turns dynamic workflows off"},
 	{"SXH_WORKFLOW_MAX_CONCURRENT_AGENTS", "CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS", Read, "agents a workflow runs at once (1 to 256; default min(16, max(2, CPUs-2)))"},
 	{"SXH_WORKFLOW_SUBAGENT_MODEL", "CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL", Read, "model of workflow agents that name none"},
 	{"SXH_REMOTE", "CLAUDE_CODE_REMOTE", Read, "the session is remote: the MCP sign-in tool asks the user to paste the redirect URL (as over SSH)"},
 	{"SXH_DISABLE_AGENT_PROGRESS_SUMMARIES", "CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES", Read, "no progress labels for background subagents (the 3-5 word label asked of a running child every 30 s)"},
+	// Terminal client.
+	{"SXH_SCROLL_SPEED", "CLAUDE_CODE_SCROLL_SPEED", Read, "lines one mouse-wheel notch scrolls (above 0, at most 20; /scroll-speed saves it in the env of the user settings)"},
 	// Web tools (WebFetch, WebSearch).
 	{"SXH_DISABLE_WEB_FETCH", "CLAUDE_CODE_DISABLE_WEB_FETCH", Read, "remove the WebFetch tool"},
 	{"SXH_WEBFETCH_CACHE_TTL_MS", "CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS", Read, "how long WebFetch reuses a fetched page, milliseconds (default 900000)"},

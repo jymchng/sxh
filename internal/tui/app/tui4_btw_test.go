@@ -20,7 +20,7 @@ func btwFixture(_ bool) func(t *testing.T) *fixture {
 				return map[string]any{"query_id": q.QueryID, "answer": "Add returns a+b; it lives in calc.go.", "model": "sxh-fake-1"}, nil
 			})
 			l.Respond("session.side_query.cancel", map[string]any{"cancelled": true})
-		}, "side_query", "session_fork")
+		}, "side_query", "session_fork", "agent_fork_directive")
 	}
 }
 
@@ -109,21 +109,32 @@ func TestBtwCancelsWhenEscClosesWithDraft(t *testing.T) {
 }
 
 func TestBtwForkAndGates(t *testing.T) {
-	f := btwFixture(false)(t)
-	f.link.Respond("session.fork", map[string]any{"id": "ses-2", "name": "calc-mod (fork)"})
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("session.side_query", map[string]any{"query_id": "q", "answer": "Add returns a+b.", "model": "sxh-fake-1"})
+		l.Respond("agent.fork", map[string]any{"child_session_id": "ses_child9f3a", "name": "what does Add do?"})
+	}), append([]string{"side_query", "agent_fork_directive"}, recFeatures...)...)
+	conversation(f, 1)
 	f.command("/btw what does Add do?")
 	f.key("f")
-	if len(f.link.CallsTo("session.fork")) != 1 || f.m.dlg.Get(btw.ID) != nil {
-		t.Fatalf("fork calls %d", len(f.link.CallsTo("session.fork")))
+	var p struct {
+		Directive string              `json:"directive"`
+		Extra     []map[string]string `json:"extra_messages"`
 	}
+	lastParams(t, f.link, "agent.fork", &p)
+	if p.Directive != "what does Add do?" || len(p.Extra) != 2 || p.Extra[1]["role"] != "assistant" || p.Extra[1]["text"] != "Add returns a+b." {
+		t.Fatalf("agent.fork %+v", p)
+	}
+	if f.m.dlg.Get(btw.ID) != nil {
+		t.Fatal("panel stayed")
+	}
+	wantRecord(t, f, "btw", "", "⑂ forked what does Add do? (9f3a)", "system", false)
+
 	g := newTUI4Fixture(t, nil)
 	g.command("/btw hi")
 	if !strings.Contains(g.toastText(), "side_query") {
 		t.Fatalf("closed gate toast %q", g.toastText())
 	}
-	h := btwFixture(false)(t)
+	h := newTUI4Fixture(t, withRecords(nil), append([]string{"side_query"}, recFeatures...)...)
 	h.command("/btw")
-	if !strings.HasPrefix(h.toastText(), "Usage: /btw <question>") {
-		t.Fatalf("usage toast %q", h.toastText())
-	}
+	wantRecord(t, h, "btw", "", "Usage: /btw <your question>", "system", false)
 }

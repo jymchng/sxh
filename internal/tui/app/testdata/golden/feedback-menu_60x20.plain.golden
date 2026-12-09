@@ -2,19 +2,19 @@
  ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
+
+
+
+
+
+
+
+
+
 ────────────────────────────────────────────────────────────
-  Feedback
+  Submit feedback / bug report
 
-  sxh has no feedback service: nothing is sent anywhere.
-  Report problems at
-  https://github.com/jymchng/sxh/issues
+  Describe the issue
+  │ ▏
 
-  A diagnostics bundle is a local file to attach to the
-  issue: versions, daemon and terminal capabilities and the
-  types of the last events. No prompts, replies or tool
-  output.
-
-  ❯ 1. Write a diagnostics bundle
-    2. Close
-
-  Enter to select · Esc to close
+  Enter to continue · Esc to cancel

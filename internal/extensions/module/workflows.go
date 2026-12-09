@@ -34,7 +34,11 @@ func (m *Module) withWorkflows(ctx context.Context, sessionID string, snap *snap
 		taken[c.Name] = true
 	}
 	for _, s := range snap.skills {
-		taken[s.Name] = true
+		// A bundled skill gives its name up (Claude Code lists the
+		// workflows before the bundled skills; withBundled drops it).
+		if !shipped(s) {
+			taken[s.Name] = true
+		}
 	}
 	if bundled && !taken[workflow.AuthoringSkill] {
 		cp.skills = append(append([]extensions.Skill(nil), snap.skills...), extensions.Skill{
