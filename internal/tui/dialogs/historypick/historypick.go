@@ -87,11 +87,11 @@ type Picker struct {
 	// shows it instead of the focused one until the focus moves (Claude
 	// Code's hovered ?? items[focus]).
 	hovered int
-	dn            int // list rows shown at the last View (0: not drawn yet)
-	listTop       int // first list row in the last View
-	nRows         int
-	listW         int
-	matches       []Item
+	dn      int // list rows shown at the last View (0: not drawn yet)
+	listTop int // first list row in the last View
+	nRows   int
+	listW   int
+	matches []Item
 }
 
 // New opens the picker on "everywhere" with query (the composer's draft,
