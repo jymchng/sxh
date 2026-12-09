@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.61 — 2026-12-09 — CI is the release gate; four bugs it found fixed
 
 ### Fixed
 - **Esc pressed twice quickly was lost in terminals without the kitty
