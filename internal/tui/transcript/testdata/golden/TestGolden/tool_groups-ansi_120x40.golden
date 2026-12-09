@@ -1,10 +1,10 @@
 \e[38;5;252;48;5;235m❯ find the failing test and rerun it                                                                                    \e[m
 
-  \e[38;5;246mSearched for \e[m\e[1;38;5;246m1\e[m\e[38;5;246m pattern, read \e[m\e[1;38;5;246m2\e[m\e[38;5;246m files, listed \e[m\e[1;38;5;246m1\e[m\e[38;5;246m directory, ran \e[m\e[1;38;5;246m2\e[m\e[38;5;246m shell commands · \e[m\e[38;5;211m1 failed\e[m\e[38;5;246m (ctrl+o to expand)\e[m
+  \e[38;5;246mSearched for \e[m\e[1;38;5;246m1\e[m\e[38;5;246m pattern, read \e[m\e[1;38;5;246m2\e[m\e[38;5;246m files, listed \e[m\e[1;38;5;246m1\e[m\e[38;5;246m directory, ran \e[m\e[1;38;5;246m2\e[m\e[38;5;246m shell commands · \e[m\e[38;5;211m1 failed\e[m
 
 \e[38;5;231m●\e[m TestDiv fails on a zero divisor. Rerunning it alone:
 
-\e[38;5;246m \e[m \e[38;5;231mRunning \e[m\e[1;38;5;231m1\e[m\e[38;5;231m shell command\e[m\e[38;5;246m · 7s\e[m\e[38;5;231m…\e[m\e[38;5;246m (ctrl+o to expand)\e[m
+\e[38;5;246m \e[m \e[38;5;231mRunning go test -run TestDiv ./... # verbose go test -v -run TestDiv ./...\e[m\e[38;5;246m · 7s\e[m
   \e[38;5;246m⎿\e[m  \e[38;5;246m$ go test -run TestDiv ./...\e[m
      \e[38;5;246m# verbose\e[m
      \e[38;5;246mgo test -v -run TestDiv ./... (7s · 2 lines)\e[m

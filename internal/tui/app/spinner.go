@@ -75,9 +75,9 @@ func (m *Model) spinner() statusline.SpinnerRow {
 		r.Phase = retryPhrase(st.Retry, now)
 	default:
 		r.Anim.Stallable = t.Status == state.TurnRunning
-		if st != nil && st.Phase == "tool_call" && st.Tool != "" {
-			r.Phase = "running " + transcript.ToolDisplayName(st.Tool)
-		}
+		// No "running <tool>" phrase: Claude Code 2.1.339 names what
+		// runs on the tool's group row ("● Running the tests · 2s"),
+		// not on this row.
 		// A response cut at the output limit is being continued: Claude
 		// Code's "picking the thought back up (2 of 3)".
 		if st != nil && st.Phase == "output_limit_recovery" {
@@ -91,6 +91,9 @@ func (m *Model) spinner() statusline.SpinnerRow {
 	if st != nil {
 		if st.Thinking != "" && st.ThinkingEnd.IsZero() && !st.ThinkingStart.IsZero() && r.Phase == "" {
 			r.Anim.ThinkingFrom = m.toServer(st.ThinkingStart)
+		}
+		if r.Phase == "" {
+			r.Phase = thoughtFor(st, m.now)
 		}
 		if !st.LastActivity.IsZero() {
 			r.Anim.LastActivity = m.toServer(st.LastActivity)
@@ -275,4 +278,24 @@ func init() {
 		}
 		return nil
 	})
+}
+
+// thoughtFor is the phrase "thought for 3s" that follows a reasoning burst
+// (Claude Code 2.1.339's CDl): it appears 2 s after the burst started (at
+// its end if later) and stays 2 s. now is on the local clock, as the
+// stream's stamps.
+func thoughtFor(st *state.Stream, now time.Time) string {
+	if st.Thinking == "" || st.ThinkingStart.IsZero() || st.ThinkingEnd.IsZero() {
+		return ""
+	}
+	took := st.ThinkingEnd.Sub(st.ThinkingStart)
+	from := st.ThinkingEnd
+	if s := st.ThinkingStart.Add(2 * time.Second); s.After(from) {
+		from = s
+	}
+	if now.Before(from) || !now.Before(from.Add(2*time.Second)) {
+		return ""
+	}
+	secs := max(1, int((took+500*time.Millisecond)/time.Second))
+	return "thought for " + strconv.Itoa(secs) + "s"
 }

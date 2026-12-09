@@ -119,8 +119,9 @@ type Options struct {
 }
 
 // BackgroundHintAfter is how long a command runs before the hint to move
-// it to the background appears (Claude Code: about 15 s, tui/21).
-const BackgroundHintAfter = 15 * time.Second
+// it to the background appears (Claude Code 2.1.339: about 3 s, the moment the command row shows its
+// elapsed time; research working-line.md).
+const BackgroundHintAfter = 3 * time.Second
 
 // withDefaults fills a nil theme or glyph set.
 func (o Options) withDefaults() Options {

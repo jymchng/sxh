@@ -401,6 +401,7 @@ type groupState struct {
 	failed   int           // members whose result is an error
 	hint     []string      // hint lines of the running (else newest) call
 	shell    *toolView     // that call, when it is a running shell command
+	activity string        // what the newest running call does ("Running the tests")
 	startAt  time.Time     // start of the newest live member (blink phase)
 	runAt    time.Time     // server start of the newest started call (elapsed)
 
@@ -513,6 +514,11 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 				g.hint, g.shell, hintRank = h, nil, rank
 				if rank == 2 && v.name == "Bash" {
 					g.shell = &v
+				}
+			}
+			if rank == 2 {
+				if a := activityText(v, it); a != "" {
+					g.activity = a
 				}
 			}
 		}
@@ -753,7 +759,6 @@ func (m *Model) renderGroupRows(b *block, c RenderCtx) []string {
 	th, g := c.O.Theme, c.O.Glyphs
 	gs := m.inspectGroup(b, c.O.Now)
 	sub := th.Spec(theme.Subtle)
-	const hint = " (ctrl+o to expand)"
 	flash := m.groupFlashing(b)
 	flashSp := th.Spec(theme.TextStrong)
 	flashSp.Bold = true
@@ -767,7 +772,8 @@ func (m *Model) renderGroupRows(b *block, c RenderCtx) []string {
 		if gs.failed > 0 {
 			spans = append(spans, span{text: " " + g.Sep + " ", sp: sub}, tokSpan(th, theme.Error, itoa(gs.failed)+" failed"))
 		}
-		spans = append(spans, span{text: hint, sp: sub})
+		// Claude Code 2.1.339 (fullscreen) draws no "(ctrl+o to
+		// expand)" after the label.
 		lines := wrapSpans(spans, c.W-2, c.W-2)
 		for i, l := range lines {
 			if i == 0 && flash && term.Width(g.Bullet) == 1 {
@@ -781,7 +787,15 @@ func (m *Model) renderGroupRows(b *block, c RenderCtx) []string {
 		}
 		return append(fitLines(lines, c.W), fitLines(gs.unrunRows(c), c.W)...)
 	}
+	// While a call runs, the row says what it does (Claude Code
+	// 2.1.339: "● Verifying live with no warning · 2s", the description
+	// of the newest running call in the -ing form, else its activity:
+	// "Running sleep 7", "Finding **/*.go"); before any call starts it
+	// counts them: "● Running 2 shell commands…".
 	label := gs.labelSpans(th.Spec(theme.TextStrong))
+	if gs.activity != "" && !gs.thinking {
+		label = []span{{text: gs.activity, sp: th.Spec(theme.TextStrong)}}
+	}
 	if len(label) == 0 {
 		return nil
 	}
@@ -792,9 +806,17 @@ func (m *Model) renderGroupRows(b *block, c RenderCtx) []string {
 		bullet = strings.Repeat(" ", term.Width(g.Bullet))
 	}
 	bw := term.Width(g.Bullet) + 1
-	spans := append(label, span{text: groupElapsed(gs, c.O), sp: sub},
-		span{text: g.Ellipsis, sp: th.Spec(theme.TextStrong)}, span{text: hint, sp: sub})
-	head := wrapSpans(spans, c.W-bw, c.W-bw)
+	var head []sline
+	if gs.activity != "" && !gs.thinking {
+		// One row: the activity, cut to fit, then the elapsed time.
+		el := groupElapsed(gs, c.O)
+		act := truncSpans(sline(label), c.W-bw-term.Width(el), g.Ellipsis)
+		head = []sline{append(act, span{text: el, sp: sub})}
+	} else {
+		spans := append(label, span{text: groupElapsed(gs, c.O), sp: sub},
+			span{text: g.Ellipsis, sp: th.Spec(theme.TextStrong)})
+		head = wrapSpans(spans, c.W-bw, c.W-bw)
+	}
 	for i, l := range head {
 		if i == 0 {
 			head[i] = l.prefixed(span{text: bullet, sp: bsp}, plainSpan(" "))
@@ -994,4 +1016,49 @@ const noSuchToolText = "Error: No such tool available: "
 // noSuchTool reports a failed call to a tool the session does not have.
 func noSuchTool(v toolView) bool {
 	return v.isErr && strings.HasPrefix(strings.TrimSpace(v.output), noSuchToolText)
+}
+
+// activityText is what a running call does, as Claude Code 2.1.339's
+// running group row says it (q1r): the call's description in its running
+// form ("Verify the build" → "Verifying the build"), else the description
+// as written, else the tool's activity ("Running <command>", "Reading
+// <file>", "Finding <pattern>", "Searching for <pattern>"). "" for a call
+// without one (an MCP call): the row then counts the calls.
+func activityText(v toolView, it *state.Item) string {
+	desc := strings.Join(strings.Fields(term.Sanitize(argString(v.args, "description"), term.Inline)), " ")
+	if desc != "" {
+		if r := runningForm(desc); r != "" {
+			return r
+		}
+		return desc
+	}
+	arg := toolArg(it)
+	switch v.name {
+	case "Bash", "PowerShell":
+		cmd := strings.TrimSpace(term.Sanitize(argString(v.args, "command"), term.Inline))
+		if cmd == "" {
+			return "Running command"
+		}
+		return "Running " + strings.Join(strings.Fields(cmd), " ")
+	case "Read":
+		return orElse(arg, "Reading ", "Reading file")
+	case "Glob":
+		return orElse(arg, "Finding ", "Finding files")
+	case "Grep":
+		return orElse(arg, "Searching for ", "Searching")
+	case "list_directory":
+		return orElse(arg, "Listing ", "Listing directory")
+	case "WebFetch":
+		return orElse(arg, "Fetching ", "Fetching web page")
+	case "WebSearch":
+		return orElse(arg, "Searching for ", "Searching the web")
+	}
+	return ""
+}
+
+func orElse(arg, verb, none string) string {
+	if arg == "" {
+		return none
+	}
+	return verb + arg
 }

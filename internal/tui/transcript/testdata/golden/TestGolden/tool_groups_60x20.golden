@@ -1,11 +1,11 @@
 ❯ find the failing test and rerun it                        
 
   Searched for 1 pattern, read 2 files, listed 1 directory,
-  ran 2 shell commands · 1 failed (ctrl+o to expand)
+  ran 2 shell commands · 1 failed
 
 ● TestDiv fails on a zero divisor. Rerunning it alone:
 
-  Running 1 shell command · 7s… (ctrl+o to expand)
+  Running go test -run TestDiv ./... # verbose go test… · 7s
   ⎿  $ go test -run TestDiv ./...
      # verbose
      go test -v -run TestDiv ./... (7s · 2 lines)

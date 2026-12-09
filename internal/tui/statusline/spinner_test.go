@@ -20,6 +20,10 @@ func row(start time.Time, at time.Duration) SpinnerRow {
 }
 
 func TestSpinnerRowFormat(t *testing.T) {
+	// Before output, a phrase or 16 s: the verb alone (Claude Code 2.1.339).
+	if got := ansi.Strip(row(now, 3*time.Second).Render(80)); !strings.HasSuffix(got, "Whittling…") {
+		t.Fatalf("early: %q", got)
+	}
 	r := row(now, 41*time.Second)
 	if got := ansi.Strip(r.Render(80)); !strings.HasSuffix(got, "Whittling… (41s)") {
 		t.Fatalf("no data: %q", got)
