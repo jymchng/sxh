@@ -78,6 +78,9 @@ type Reply struct {
 	// InputTokens and OutputTokens fill the usage (defaults 100, 10).
 	InputTokens  int `json:"input_tokens,omitempty"`
 	OutputTokens int `json:"output_tokens,omitempty"`
+	// DelayMS holds the answer this long before it is sent (a slow
+	// subagent, so the screen shows what happens while it runs).
+	DelayMS int `json:"delay_ms,omitempty"`
 }
 
 // Block is one content block of a reply.
