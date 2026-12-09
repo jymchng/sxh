@@ -423,16 +423,20 @@ func (m *settingsModule) publish(ctx context.Context, workspace string, c settin
 				// An edit made outside sxh: the session's ConfigChange
 				// hooks may refuse it, and the session then keeps the
 				// settings it had.
+				// The session reads its prior settings while the hooks
+				// decide (they may take a while, and the hook's own
+				// events arrive before the answer).
 				m.mu.Lock()
 				prior := m.last[sess.ID]
-				m.mu.Unlock()
-				if blocked, reason := m.s.gateConfigChange(ctx, cc); blocked && prior != nil {
-					m.mu.Lock()
+				_, wasFrozen := m.frozen[sess.ID]
+				if prior != nil && !wasFrozen {
 					if m.frozen == nil {
 						m.frozen = map[string]*settings.Snapshot{}
 					}
 					m.frozen[sess.ID] = prior
-					m.mu.Unlock()
+				}
+				m.mu.Unlock()
+				if blocked, reason := m.s.gateConfigChange(ctx, cc); blocked && prior != nil {
 					payload["blocked_by_hook"] = true
 					payload["reason"] = "blocked"
 					payload["message"] = reason

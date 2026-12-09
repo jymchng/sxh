@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.1.56 — 2026-12-09 — error causes shown; ConfigChange veto race
+
+### Fixed
+- **An internal error shows its cause.** A request that failed inside
+  the daemon showed only "internal error" (for example `/btw`'s "Side
+  question failed: internal error"); the TUI now adds the cause the
+  daemon sends ("internal error: <cause>").
+- **A ConfigChange hook that refuses an outside edit keeps the old
+  settings at once.** The session went on reading the refused file while
+  the hook ran, and a read in that window could make the refused values
+  stick; the prior settings now hold from the moment the edit is seen
+  until the hooks accept it.
+
 ## v0.1.55 — 2026-12-09 — agents and their rendering as Claude Code's (wave 2D)
 
 ### Changed
