@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -92,4 +93,21 @@ func (s *Services) withInitialPrompt(ctx context.Context, sess *session.Session,
 		return def.InitialPrompt
 	}
 	return def.InitialPrompt + "\n\n" + opts.Input
+}
+
+// mainAgentTypes returns the agent types the session's main-thread
+// agent may launch (`tools: Agent(worker, researcher)`; Claude Code
+// honours the list only for the main-thread agent); nil allows every
+// type.
+func (m *AgentsModule) mainAgentTypes(ctx context.Context, sess *session.Session) []string {
+	def, ok := m.s.mainAgent(ctx, sess)
+	if !ok {
+		return nil
+	}
+	return agents.AllowedAgentTypes(def.Tools)
+}
+
+// typeAllowed reports whether typ is in allowed (nil allows all).
+func typeAllowed(allowed []string, typ string) bool {
+	return allowed == nil || slices.Contains(allowed, typ)
 }

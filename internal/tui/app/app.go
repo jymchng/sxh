@@ -45,6 +45,12 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
+// WorktreeInfo describes the worktree of a -w session (Claude Code's
+// status line worktree object).
+type WorktreeInfo struct {
+	Name, Path, Branch, OriginalCwd, OriginalBranch string
+}
+
 // Options configure the root model.
 type Options struct {
 	// SafeMode: a safe-mode session (--safe-mode): only a managed
@@ -55,6 +61,9 @@ type Options struct {
 	// without --safe-mode", "unset SXH_SAFE_MODE"); the safe-mode texts
 	// of /theme and /keybindings end with it.
 	SafeModeExit string
+	// Worktree is the git worktree -w made for this session (its Path
+	// empty otherwise): the status line's worktree object.
+	Worktree *WorktreeInfo
 	// PrintMode: the model runs one slash command without a terminal
 	// (RunPrintCommand, `sxh -p "/name"`).
 	PrintMode bool
@@ -190,8 +199,11 @@ type Model struct {
 	skewKnown bool
 
 	// feat holds feature-file state (feature[T]); initCmds run from Init.
-	feat     map[string]any
-	initCmds []tea.Cmd
+	feat map[string]any
+	// histSteps counts consecutive steps back in the prompt history
+	// (keys.go historyHint).
+	histSteps int
+	initCmds  []tea.Cmd
 
 	exit    ExitInfo
 	quiting bool
@@ -360,6 +372,10 @@ func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, 
 		base = append(base, tea.WithFilter(dropSyncOutputReport))
 	}
 	p := tea.NewProgram(m, append(base, popts...)...)
+	// Diff hunks are highlighted off the render path; a finished batch
+	// redraws the frame (REND-04).
+	transcript.SetHighlightNotify(func() { p.Send(transcript.HighlightReadyMsg{}) })
+	defer transcript.SetHighlightNotify(nil)
 	var stop context.CancelFunc
 	m.restream = func(sid string, cursor int64) {
 		if stop != nil {
@@ -388,6 +404,9 @@ func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, 
 	}()
 	err := withSavedTitle(titleOut, o.Title && !o.Term.Linear, func() error {
 		_, err := p.Run()
+		if !o.Term.Linear {
+			_, _ = io.WriteString(titleOut, "\x1b[?2031l")
+		}
 		return err
 	})
 	cancel()

@@ -1,4 +1,4 @@
-[38;5;244m────────────────────────────────────────────────────────────[m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [38;5;179mHelp[m [38;5;231;48;5;24m General [m  Commands   Custom commands  
 
   sxh understands your codebase, makes edits with your
@@ -8,13 +8,13 @@
   [38;5;246m! for shell mode · needs user_shell[m
   / for commands
   [38;5;246m@ for file paths · needs workspace_files[m
-  pgup/pgdn to scroll
-  ctrl+r to search prompts
-  ctrl+end to jump to bottom
-  esc esc to clear input
+  [38;5;246m/btw for side question · needs side_query[m
+  esc twice to clear input
+  shift+tab to cycle modes
   ctrl+o to see full transcript
   [38;5;246mctrl+t to toggle tasks · needs todos[m
-  \ then enter for newline
-  ctrl+s to stash prompt
+  backslash (\) then enter to add a line
+  ctrl+shift+_ to undo
+  ctrl+z to suspend
 
   [38;5;246m←/→ to switch · Esc to close[m

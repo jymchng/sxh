@@ -1,0 +1,1262 @@
+=== 8606 ms
+❯ wl-two go
+* Cultivating…
+=== 8722 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing
+  ⎿  $ sleep 6
+* Cultivating…
+=== 8803 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing
+  ⎿  $ sleep 6
+✶ Cultivating… (0s · ↓ 25 tokens)
+=== 8821 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing
+  ⎿  $ sleep 6
+✶ Cultivating… (0s · ↓ 50 tokens)
+=== 8931 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing
+  ⎿  $ sleep 6
+✻ Cultivating… (0s · ↓ 75 tokens)
+=== 9086 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing
+  ⎿  $ sleep 6
+✽ Cultivating… (0s · ↓ 100 tokens)
+=== 9189 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing
+  ⎿  $ sleep 6
+✽ Cultivating… (0s · ↓ 138 tokens)
+=== 9283 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing
+  ⎿  $ sleep 6
+✽ Cultivating… (0s · ↓ 163 tokens)
+=== 9315 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing
+  ⎿  $ sleep 6
+✽ Cultivating… (0s · ↓ 163 tokens)
+=== 9389 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing
+  ⎿  $ sleep 6
+✽ Cultivating… (0s · ↓ 188 tokens)
+=== 9499 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing
+  ⎿  $ sleep 6
+✻ Cultivating… (0s · ↓ 213 tokens)
+=== 9622 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing
+  ⎿  $ sleep 6
+✶ Cultivating… (1s · ↓ 250 tokens)
+=== 9715 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing
+  ⎿  $ sleep 6
+* Cultivating… (1s · ↓ 275 tokens)
+=== 9890 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing
+  ⎿  $ sleep 6
+✢ Cultivating… (1s · ↓ 300 tokens)
+=== 9989 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing
+  ⎿  $ sleep 6
+✢ Cultivating… (1s · ↓ 311 tokens)
+=== 10085 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing
+  ⎿  $ sleep 6
+· Cultivating… (1s · ↓ 323 tokens)
+=== 10184 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing
+  ⎿  $ sleep 6
+· Cultivating… (1s · ↓ 324 tokens)
+=== 10284 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing
+  ⎿  $ sleep 6
+· Cultivating… (1s · ↓ 326 tokens)
+=== 10401 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing
+  ⎿  $ sleep 6
+· Cultivating… (1s · ↓ 327 tokens)
+=== 10499 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing
+  ⎿  $ sleep 6
+✢ Cultivating… (1s · ↓ 330 tokens)
+=== 10588 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing
+  ⎿  $ sleep 6
+✢ Cultivating… (1s · ↓ 330 tokens)
+=== 10615 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing
+  ⎿  $ sleep 6
+* Cultivating… (2s · ↓ 331 tokens)
+=== 10732 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing
+  ⎿  $ sleep 6
+✶ Cultivating… (2s · ↓ 333 tokens)
+=== 10887 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing
+  ⎿  $ sleep 6
+✻ Cultivating… (2s · ↓ 334 tokens)
+=== 10985 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing
+  ⎿  $ sleep 6
+✻ Cultivating… (2s · ↓ 336 tokens)
+=== 11084 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing
+  ⎿  $ sleep 6
+✽ Cultivating… (2s · ↓ 338 tokens)
+=== 11190 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing
+  ⎿  $ sleep 6
+✽ Cultivating… (2s · ↓ 339 tokens)
+=== 11289 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing · 2s
+  ⎿  $ sleep 6
+✽ Cultivating… (2s · ↓ 340 tokens)
+=== 11516 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing · 2s
+  ⎿  $ sleep 6
+✻ Cultivating… (3s · ↓ 340 tokens)
+=== 11684 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing · 2s
+  ⎿  $ sleep 6
+✶ Cultivating… (3s · ↓ 340 tokens)
+=== 11787 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing · 2s
+  ⎿  $ sleep 6
+* Cultivating… (3s · ↓ 340 tokens)
+=== 11885 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing · 2s
+  ⎿  $ sleep 6
+✢ Cultivating… (3s · ↓ 340 tokens)
+=== 11906 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing · 2s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+✢ Cultivating… (3s · ↓ 340 tokens)
+=== 12084 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing · 2s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+· Cultivating… (3s · ↓ 340 tokens)
+=== 12301 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+· Cultivating… (3s · ↓ 340 tokens)
+=== 12384 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+· Cultivating… (3s · ↓ 340 tokens)
+=== 12415 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+✢ Cultivating… (3s · ↓ 340 tokens)
+=== 12517 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+✢ Cultivating… (4s · ↓ 340 tokens)
+=== 12684 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+* Cultivating… (4s · ↓ 340 tokens)
+=== 12786 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+✶ Cultivating… (4s · ↓ 340 tokens)
+=== 12886 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+✻ Cultivating… (4s · ↓ 340 tokens)
+=== 12902 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing · 3s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+✻ Cultivating… (4s · ↓ 340 tokens)
+=== 12986 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing · 3s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+✻ Cultivating… (4s · ↓ 340 tokens)
+=== 13084 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing · 3s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+✽ Cultivating… (4s · ↓ 340 tokens)
+=== 13302 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+✽ Cultivating… (4s · ↓ 340 tokens)
+=== 13415 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+✻ Cultivating… (4s · ↓ 340 tokens)
+=== 13586 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+✻ Cultivating… (5s · ↓ 340 tokens)
+=== 13598 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+✻ Cultivating… (5s · ↓ 340 tokens)
+=== 13683 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+✶ Cultivating… (5s · ↓ 340 tokens)
+=== 13784 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+* Cultivating… (5s · ↓ 340 tokens)
+=== 13884 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+✢ Cultivating… (5s · ↓ 340 tokens)
+=== 13901 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing · 4s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+✢ Cultivating… (5s · ↓ 340 tokens)
+=== 14083 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing · 4s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+· Cultivating… (5s · ↓ 340 tokens)
+=== 14185 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing · 4s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+· Cultivating… (5s · ↓ 340 tokens)
+=== 14385 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+· Cultivating… (5s · ↓ 340 tokens)
+=== 14488 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+✢ Cultivating… (5s · ↓ 340 tokens)
+=== 14588 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+✢ Cultivating… (6s · ↓ 340 tokens)
+=== 14648 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+* Cultivating… (6s · ↓ 340 tokens)
+=== 14784 ms
+❯ wl-two go
+● Starting.
+  Checking the first thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+✶ Cultivating… (6s · ↓ 340 tokens)
+=== 14802 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+✶ Cultivating… (6s · ↓ 340 tokens)
+=== 14886 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+✻ Cultivating… (6s · ↓ 340 tokens)
+=== 14902 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing · 5s
+  ⎿  $ sleep 6 (6s)
+     (ctrl+b to run in background)
+✻ Cultivating… (6s · ↓ 340 tokens)
+=== 15006 ms
+❯ wl-two go
+● Starting.
+● Checking the first thing
+  ⎿  $ sleep 6
+✻ Cultivating… (6s · ↓ 340 tokens)
+=== 15205 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✻ Cultivating… (6s · ↓ 340 tokens)
+=== 15221 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✽ Cultivating… (6s · ↓ 403 tokens)
+=== 15315 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✽ Cultivating… (6s · ↓ 428 tokens)
+=== 15400 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✽ Cultivating… (6s · ↓ 428 tokens)
+=== 15431 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✻ Cultivating… (6s · ↓ 453 tokens)
+=== 15594 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✻ Cultivating… (7s · ↓ 478 tokens)
+=== 15689 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✶ Cultivating… (7s · ↓ 515 tokens)
+=== 15783 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+* Cultivating… (7s · ↓ 540 tokens)
+=== 15882 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✢ Cultivating… (7s · ↓ 565 tokens)
+=== 15999 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✢ Cultivating… (7s · ↓ 590 tokens)
+=== 16017 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✢ Cultivating… (7s · ↓ 590 tokens)
+=== 16100 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+· Cultivating… (7s · ↓ 628 tokens)
+=== 16219 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+· Cultivating… (7s · ↓ 646 tokens)
+=== 16386 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+· Cultivating… (7s · ↓ 656 tokens)
+=== 16486 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✢ Cultivating… (7s · ↓ 663 tokens)
+=== 16587 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✢ Cultivating… (8s · ↓ 665 tokens)
+=== 16621 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✢ Cultivating… (8s · ↓ 665 tokens)
+=== 16685 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+* Cultivating… (8s · ↓ 667 tokens)
+=== 16785 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✶ Cultivating… (8s · ↓ 668 tokens)
+=== 16883 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✻ Cultivating… (8s · ↓ 670 tokens)
+=== 16999 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✽ Cultivating… (8s · ↓ 672 tokens)
+=== 17115 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✽ Cultivating… (8s · ↓ 673 tokens)
+=== 17232 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✽ Cultivating… (8s · ↓ 675 tokens)
+=== 17383 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 2s
+  ⎿  $ sleep 6
+✽ Cultivating… (8s · ↓ 676 tokens)
+=== 17486 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 2s
+  ⎿  $ sleep 6
+✻ Cultivating… (8s · ↓ 678 tokens)
+=== 17583 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 2s
+  ⎿  $ sleep 6
+✻ Cultivating… (9s · ↓ 680 tokens)
+=== 17781 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 2s
+  ⎿  $ sleep 6
+✶ Cultivating… (9s · ↓ 680 tokens)
+=== 17787 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 2s
+  ⎿  $ sleep 6
+* Cultivating… (9s · ↓ 680 tokens)
+=== 17884 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 2s
+  ⎿  $ sleep 6
+* Cultivating… (9s · ↓ 680 tokens)
+=== 17899 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 2s
+  ⎿  $ sleep 6
+✢ Cultivating… (9s · ↓ 680 tokens)
+=== 18015 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 2s
+  ⎿  $ sleep 6
+· Cultivating… (9s · ↓ 680 tokens)
+=== 18208 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 2s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+· Cultivating… (9s · ↓ 680 tokens)
+=== 18383 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+· Cultivating… (9s · ↓ 680 tokens)
+=== 18447 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+· Cultivating… (9s · ↓ 680 tokens)
+=== 18484 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+✢ Cultivating… (9s · ↓ 680 tokens)
+=== 18589 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+✢ Cultivating… (10s · ↓ 680 tokens)
+=== 18685 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+* Cultivating… (10s · ↓ 680 tokens)
+=== 18799 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+✶ Cultivating… (10s · ↓ 680 tokens)
+=== 18912 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+✻ Cultivating… (10s · ↓ 680 tokens)
+=== 19025 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+✽ Cultivating… (10s · ↓ 680 tokens)
+=== 19057 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+✽ Cultivating… (10s · ↓ 680 tokens)
+=== 19205 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 3s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+✽ Cultivating… (10s · ↓ 680 tokens)
+=== 19353 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+✽ Cultivating… (10s · ↓ 680 tokens)
+=== 19484 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+✻ Cultivating… (10s · ↓ 680 tokens)
+=== 19583 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+✶ Cultivating… (11s · ↓ 680 tokens)
+=== 19694 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+✶ Cultivating… (11s · ↓ 680 tokens)
+=== 19801 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+* Cultivating… (11s · ↓ 680 tokens)
+=== 19915 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+✢ Cultivating… (11s · ↓ 680 tokens)
+=== 20031 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+· Cultivating… (11s · ↓ 680 tokens)
+=== 20207 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 4s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+· Cultivating… (11s · ↓ 680 tokens)
+=== 20289 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 4s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+· Cultivating… (11s · ↓ 680 tokens)
+=== 20387 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+· Cultivating… (11s · ↓ 680 tokens)
+=== 20482 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+✢ Cultivating… (11s · ↓ 680 tokens)
+=== 20584 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+* Cultivating… (12s · ↓ 680 tokens)
+=== 20814 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+✶ Cultivating… (12s · ↓ 680 tokens)
+=== 20884 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+✶ Cultivating… (12s · ↓ 680 tokens)
+=== 20917 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+✻ Cultivating… (12s · ↓ 680 tokens)
+=== 21084 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+✽ Cultivating… (12s · ↓ 680 tokens)
+=== 21203 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 5s
+  ⎿  $ sleep 6 (6s)
+     (ctrl+b to run in background)
+✽ Cultivating… (12s · ↓ 680 tokens)
+=== 21296 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✽ Cultivating… (12s · ↓ 680 tokens)
+=== 21411 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✽ Cultivating… (12s · ↓ 705 tokens)
+=== 21484 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✻ Cultivating… (12s · ↓ 730 tokens)
+=== 21604 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✶ Cultivating… (13s · ↓ 755 tokens)
+=== 21700 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+* Cultivating… (13s · ↓ 793 tokens)
+=== 21818 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+* Cultivating… (13s · ↓ 818 tokens)
+=== 21987 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✢ Cultivating… (13s · ↓ 843 tokens)
+=== 22086 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+· Cultivating… (13s · ↓ 868 tokens)
+=== 22188 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+· Cultivating… (13s · ↓ 905 tokens)
+=== 22284 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+· Cultivating… (13s · ↓ 930 tokens)
+=== 22386 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+· Cultivating… (13s · ↓ 955 tokens)
+=== 22484 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✢ Cultivating… (13s · ↓ 980 tokens)
+=== 22602 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+* Cultivating… (14s · ↓ 996 tokens)
+=== 22700 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+* Cultivating… (14s · ↓ 996 tokens)
+=== 22718 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✶ Cultivating… (14s · ↓ 1.0k tokens)
+=== 22931 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✻ Cultivating… (14s · ↓ 1.0k tokens)
+=== 23082 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✽ Cultivating… (14s · ↓ 1.0k tokens)
+=== 23300 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✽ Cultivating… (14s · ↓ 1.0k tokens)
+=== 23496 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✻ Cultivating… (14s · ↓ 1.0k tokens)
+=== 23611 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✶ Cultivating… (15s · ↓ 1.0k tokens)
+=== 23724 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+* Cultivating… (15s · ↓ 1.0k tokens)
+=== 23837 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✢ Cultivating… (15s · ↓ 1.0k tokens)
+=== 23918 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✢ Cultivating… (15s · ↓ 1.0k tokens)
+=== 24063 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+· Cultivating… (15s · ↓ 1.0k tokens)
+=== 24399 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 3s
+  ⎿  $ sleep 6
+· Cultivating… (15s · ↓ 1.0k tokens)
+=== 24416 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+· Cultivating… (15s · ↓ 1.0k tokens)
+=== 24500 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+✢ Cultivating… (15s · ↓ 1.0k tokens)
+=== 24517 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+✢ Cultivating… (15s · ↓ 1.0k tokens)
+=== 24616 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+* Cultivating… (16s · ↓ 1.0k tokens)
+=== 24729 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+✶ Cultivating… (16s · ↓ 1.0k tokens)
+=== 24890 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+✻ Cultivating… (16s · ↓ 1.0k tokens)
+=== 25084 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+✽ Cultivating… (16s · ↓ 1.0k tokens)
+=== 25132 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 3s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+✽ Cultivating… (16s · ↓ 1.0k tokens)
+=== 25399 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 4s
+  ⎿  $ sleep 6 (3s)
+     (ctrl+b to run in background)
+✽ Cultivating… (16s · ↓ 1.0k tokens)
+=== 25414 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+✽ Cultivating… (16s · ↓ 1.0k tokens)
+=== 25512 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+✻ Cultivating… (17s · ↓ 1.0k tokens)
+=== 25627 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+✶ Cultivating… (17s · ↓ 1.0k tokens)
+=== 25741 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+* Cultivating… (17s · ↓ 1.0k tokens)
+=== 25853 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+✢ Cultivating… (17s · ↓ 1.0k tokens)
+=== 26083 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+· Cultivating… (17s · ↓ 1.0k tokens)
+=== 26358 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 4s
+  ⎿  $ sleep 6 (4s)
+     (ctrl+b to run in background)
+· Cultivating… (17s · ↓ 1.0k tokens)
+=== 26411 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 4s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+· Cultivating… (17s · ↓ 1.0k tokens)
+=== 26426 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+✢ Cultivating… (17s · ↓ 1.0k tokens)
+=== 26526 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+✢ Cultivating… (18s · ↓ 1.0k tokens)
+=== 26642 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+* Cultivating… (18s · ↓ 1.0k tokens)
+=== 26755 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+✶ Cultivating… (18s · ↓ 1.0k tokens)
+=== 26851 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+✻ Cultivating… (18s · ↓ 1.0k tokens)
+=== 26948 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+✻ Cultivating… (18s · ↓ 1.0k tokens)
+=== 27083 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 5s
+  ⎿  $ sleep 6 (5s)
+     (ctrl+b to run in background)
+✽ Cultivating… (18s · ↓ 1.0k tokens)
+=== 27405 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing · 5s
+  ⎿  $ sleep 6 (6s)
+     (ctrl+b to run in background)
+✽ Cultivating… (18s · ↓ 1.0k tokens)
+=== 27497 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✽ Cultivating… (18s · ↓ 1.0k tokens)
+=== 27518 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✻ Cultivating… (19s · ↓ 1.0k tokens)
+=== 27616 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✻ Cultivating… (19s · ↓ 1.0k tokens)
+=== 27684 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✶ Cultivating… (19s · ↓ 1.1k tokens)
+=== 27785 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+* Cultivating… (19s · ↓ 1.1k tokens)
+=== 27884 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✢ Cultivating… (19s · ↓ 1.1k tokens)
+=== 27984 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✢ Cultivating… (19s · ↓ 1.2k tokens)
+=== 28084 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+· Cultivating… (19s · ↓ 1.2k tokens)
+=== 28182 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+· Cultivating… (19s · ↓ 1.2k tokens)
+=== 28483 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✢ Cultivating… (19s · ↓ 1.3k tokens)
+=== 28590 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✢ Cultivating… (20s · ↓ 1.3k tokens)
+=== 28685 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+* Cultivating… (20s · ↓ 1.3k tokens)
+=== 28792 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✶ Cultivating… (20s · ↓ 1.3k tokens)
+=== 28884 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✻ Cultivating… (20s · ↓ 1.3k tokens)
+=== 29101 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✽ Cultivating… (20s · ↓ 1.3k tokens)
+=== 29316 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✽ Cultivating… (20s · ↓ 1.4k tokens)
+=== 29389 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✽ Cultivating… (20s · ↓ 1.4k tokens)
+=== 29486 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✻ Cultivating… (20s · ↓ 1.4k tokens)
+=== 29584 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✻ Cultivating… (21s · ↓ 1.4k tokens)
+=== 29686 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✶ Cultivating… (21s · ↓ 1.4k tokens)
+=== 29785 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+* Cultivating… (21s · ↓ 1.4k tokens)
+=== 29885 ms
+❯ wl-two go
+● Starting.
+● Checking the second thing
+  ⎿  $ sleep 6
+✢ Cultivating… (21s · ↓ 1.4k tokens)
+=== 29999 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+✢ Cultivating… (21s · ↓ 1.4k tokens)
+=== 30101 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing
+  ⎿  $ sleep 6
+· Cultivating… (21s · ↓ 1.4k tokens)
+=== 30485 ms
+❯ wl-two go
+● Starting.
+  Checking the second thing · 2s
+  ⎿  $ sleep 6
+✢ Cultivating… (21s · ↓ 1.4k tokens)

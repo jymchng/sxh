@@ -82,8 +82,8 @@ func TestStallLevel(t *testing.T) {
 func TestThinkingPhrase(t *testing.T) {
 	cases := map[time.Duration]string{
 		0: "thinking", 9 * time.Second: "thinking", 10 * time.Second: "still thinking",
-		25 * time.Second: "thinking hard", 31 * time.Second: "thinking very hard",
-		ms(47500): "thinking very hard (47s)",
+		25 * time.Second: "thinking more", 31 * time.Second: "thinking some more",
+		ms(47500): "deep in thought",
 	}
 	for d, want := range cases {
 		if got := ThinkingPhrase(d); got != want {

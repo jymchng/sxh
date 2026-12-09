@@ -176,6 +176,11 @@ The line is assembled as (Binary, end of `BM`):
 - **`(ctrl+o to expand)`.** Dim, with the configured key for
   `app:toggleTranscript` (`zh`, Binary @48191505); hidden inside the
   transcript screen itself.
+- **2.1.339 (working-line.md).** The fullscreen renderer draws no
+  `(ctrl+o to expand)` at all (`vg()` is null inside the virtual
+  message list), and a running group shows the activity of its newest
+  running call (`● Verifying the build · 3s`, no `…`); the counting form
+  is left for calls that have not started.
 
 ## 6. The hint line (running only)
 

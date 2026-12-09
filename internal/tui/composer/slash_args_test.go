@@ -1,6 +1,8 @@
 package composer
 
-import "testing"
+import (
+	"testing"
+)
 
 // A slash command's arguments are not a prompt: "/add-dir /h" must not
 // open the mid-prompt command menu (COMP-15 is for prompts), or Enter

@@ -334,6 +334,13 @@ func renderToolCall(it *state.Item, c RenderCtx) []string {
 		// Code: only "⎿  Error: No such tool available: <name>".
 		return fitLines(errorRows(strings.TrimPrefix(strings.TrimSpace(v.output), "Error: "), c), c.W)
 	}
+	if v.phase == phaseOK {
+		if r, ok := toolRenderer(v.name); ok && r.Whole != nil {
+			if rows := r.Whole(it, v.result, c); rows != nil {
+				return fitStrings(rows, c.W)
+			}
+		}
+	}
 	out := fitLines(toolHeader(v, c), c.W)
 	if v.phase == phaseOK {
 		if r, ok := toolRenderer(v.name); ok && r.Body != nil {

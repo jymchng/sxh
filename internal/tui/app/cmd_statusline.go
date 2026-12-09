@@ -4,6 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -41,8 +45,15 @@ type statuslineRun struct {
 	// transcript is the transcript file of session transcriptOf
 	// (storage.status, asked once per session).
 	transcript, transcriptOf string
-	last                     *statusline.CommandState
-	runs                     int
+	// gitWorktree and repo are what git said of directory gitOf.
+	gitOf, gitWorktree string
+	repo               *statusline.InputRepo
+	last               *statusline.CommandState
+	runs               int
+	// seen is the vim mode and terminal size of the last look: Claude
+	// Code runs the command again when either changes (vimMode,
+	// columns, rows among its triggers).
+	seen string
 }
 
 // statuslineTick asks for a run unless a newer one was scheduled.
@@ -82,6 +93,22 @@ func init() {
 			return m.statuslineKick()
 		}
 		return nil
+	})
+	RegisterUpdateHook(func(m *Model, _ tea.Msg) tea.Cmd {
+		sl := &m.cfg.sl
+		if !sl.cfg.Enabled() {
+			return nil
+		}
+		key := m.comp.VimMode() + " " + strconv.Itoa(m.w) + "x" + strconv.Itoa(m.h)
+		if key == sl.seen {
+			return nil
+		}
+		first := sl.seen == ""
+		sl.seen = key
+		if first {
+			return nil
+		}
+		return m.statuslineKick()
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		if _, ok := msg.(statuslineTick); !ok {
@@ -180,6 +207,19 @@ func (m *Model) statuslineInput() statusline.Input {
 			in.Workspace.AddedDirs = roots
 		}
 	}
+	if mode := m.comp.VimModeName(); mode != "" {
+		in.Vim = &statusline.InputVim{Mode: mode}
+	}
+	if a := m.prefs.String(prefs.MainAgent); a != "" {
+		in.Agent = &statusline.InputAgent{Name: a}
+	}
+	if st := footLinks(m); st.prKnown && st.pr.state != "MERGED" && st.pr.state != "CLOSED" {
+		in.PR = &statusline.InputPR{Number: st.pr.number, URL: st.pr.url, ReviewState: prReviewState(st.pr)}
+	}
+	if w := m.o.Worktree; w != nil && w.Path != "" {
+		in.Worktree = &statusline.InputWorktree{Name: w.Name, Path: w.Path, Branch: w.Branch,
+			OriginalCwd: w.OriginalCwd, OriginalBranch: w.OriginalBranch}
+	}
 	in.OutputStyle.Name = m.statuslineStyle()
 	in.FastMode = m.fastModeOn()
 	in.Thinking.Enabled = m.thinkingOn()
@@ -211,15 +251,27 @@ func (m *Model) statuslineInput() statusline.Input {
 			in.Cost = c
 		}
 	}
+	if in.Cost != nil && !info.CreatedAt.IsZero() {
+		// The wall time until session.usage answers with its own.
+		in.Cost.TotalDurationMS = max(m.clock.Now().Sub(info.CreatedAt).Milliseconds(), 0)
+	}
+	if ts := m.s.Turns(); len(ts) > 0 {
+		in.PromptID = ts[len(ts)-1].ID
+	}
 	if u := m.s.Usage(); u.Known {
 		in.Exceeds200k = u.LastInput > 200000
 		cw := &statusline.InputContext{TotalInputTokens: u.Input, TotalOutputTokens: u.Output}
 		if win := state.ContextWindow(m.s); win > 0 {
 			cw.ContextWindowSize = win
 			if u.LastInput > 0 {
-				pct := u.LastInput * 100 / win
-				cw.UsedPercentage = &pct
+				pct := min(u.LastInput*100/win, 100)
+				rest := 100 - pct
+				cw.UsedPercentage, cw.RemainingPercentage = &pct, &rest
 			}
+		}
+		if u.LastInput > 0 {
+			cw.CurrentUsage = &statusline.InputCurrentUsage{InputTokens: u.LastCallInput, OutputTokens: u.LastCallOutput,
+				CacheCreationInputTokens: u.LastCallCacheWrite, CacheReadInputTokens: u.LastCallCacheRead}
 		}
 		in.ContextWindow = cw
 	}
@@ -292,7 +344,42 @@ func (m *Model) statuslineExec() tea.Cmd {
 	in := m.statuslineInput()
 	link, sid := m.o.Link, in.SessionID
 	askPath := sl.transcriptOf != sid && sid != "" && link != nil && m.o.Caps.Methods["storage.status"]
+	askUsage := in.Cost != nil && sid != "" && link != nil && m.o.Caps.Methods["session.usage"]
+	cwd := ""
+	if in.Workspace != nil {
+		cwd = in.Workspace.CurrentDir
+	}
+	askGit := cwd != "" && sl.gitOf != cwd
+	if in.Workspace != nil && !askGit {
+		in.Workspace.GitWorktree, in.Workspace.Repo = sl.gitWorktree, sl.repo
+	}
 	return func() tea.Msg {
+		var gitWT string
+		var repo *statusline.InputRepo
+		if askGit {
+			gitWT, repo = gitIdentity(ctx, cwd)
+			in.Workspace.GitWorktree, in.Workspace.Repo = gitWT, repo
+		}
+		if askUsage {
+			// Claude Code's cost.total_duration_ms and total_lines_*:
+			// the daemon's wall time and line counts of the session.
+			var u struct {
+				WallMS       int64  `json:"wall_ms"`
+				LinesAdded   *int64 `json:"lines_added"`
+				LinesRemoved *int64 `json:"lines_removed"`
+			}
+			if link.Call(ctx, "session.usage", map[string]any{"session_id": sid}, &u) == nil {
+				if u.WallMS > 0 {
+					in.Cost.TotalDurationMS = u.WallMS
+				}
+				if u.LinesAdded != nil {
+					in.Cost.TotalLinesAdded = *u.LinesAdded
+				}
+				if u.LinesRemoved != nil {
+					in.Cost.TotalLinesRemoved = *u.LinesRemoved
+				}
+			}
+		}
 		path := in.TranscriptPath
 		if askPath {
 			var st struct {
@@ -313,6 +400,9 @@ func (m *Model) statuslineExec() tea.Cmd {
 			sl.running, sl.cancel = false, nil
 			if askPath {
 				sl.transcript, sl.transcriptOf = path, sid
+			}
+			if askGit {
+				sl.gitOf, sl.gitWorktree, sl.repo = cwd, gitWT, repo
 			}
 			if sl.cfg != cfg {
 				// The setup changed during the run: its result is stale.
@@ -338,8 +428,8 @@ func (m *Model) statuslineExec() tea.Cmd {
 				sl.dirty = false
 				return m.statuslineKick()
 			}
-			if cfg.RefreshInterval > 0 {
-				return statuslineDelay(time.Duration(cfg.RefreshInterval)*time.Second, statuslineTick{gen: sl.gen})
+			if d := cfg.Refresh(); d > 0 {
+				return statuslineDelay(d, statuslineTick{gen: sl.gen})
 			}
 			// Claude Code runs the command again when a warm cache
 			// reaches expires_at or a rate-limit window its resets_at.
@@ -349,6 +439,77 @@ func (m *Model) statuslineExec() tea.Cmd {
 			return nil
 		})
 	}
+}
+
+// prReviewState is Claude Code's review_state of a pull request: gh's
+// reviewDecision, "draft" for a draft.
+func prReviewState(pr prStatusMsg) string {
+	switch {
+	case pr.draft:
+		return "draft"
+	case pr.rv == "APPROVED":
+		return "approved"
+	case pr.rv == "CHANGES_REQUESTED":
+		return "changes_requested"
+	case pr.rv == "REVIEW_REQUIRED":
+		return "pending"
+	}
+	return ""
+}
+
+// gitIdentity is the linked worktree name and origin remote of dir, as
+// Claude Code puts them in the status line's workspace object. It runs
+// git, off the Update loop.
+func gitIdentity(ctx context.Context, dir string) (worktree string, repo *statusline.InputRepo) {
+	if dir == "" {
+		return "", nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	git := func(args ...string) string {
+		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
+		out, err := cmd.Output()
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if dirs := strings.Split(git("rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"), "\n"); len(dirs) == 2 &&
+		dirs[0] != dirs[1] && filepath.Base(filepath.Dir(dirs[0])) == "worktrees" {
+		worktree = filepath.Base(dirs[0])
+	}
+	return worktree, parseRemote(git("remote", "get-url", "origin"))
+}
+
+// parseRemote reads host, owner and name from a remote URL
+// (https://host/owner/name.git, git@host:owner/name.git,
+// ssh://git@host/owner/name).
+func parseRemote(u string) *statusline.InputRepo {
+	u = strings.TrimSuffix(strings.TrimSuffix(strings.TrimSpace(u), "/"), ".git")
+	if u == "" {
+		return nil
+	}
+	var host, path string
+	if i := strings.Index(u, "://"); i >= 0 {
+		rest := u[i+3:]
+		if at := strings.LastIndex(rest, "@"); at >= 0 && at < strings.Index(rest+"/", "/") {
+			rest = rest[at+1:]
+		}
+		host, path, _ = strings.Cut(rest, "/")
+		if h, _, ok := strings.Cut(host, ":"); ok {
+			host = h
+		}
+	} else if at, colon := strings.Index(u, "@"), strings.Index(u, ":"); colon > 0 && at < colon {
+		host, path = u[at+1:colon], u[colon+1:]
+	} else {
+		return nil
+	}
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	if host == "" || len(parts) < 2 || parts[len(parts)-1] == "" {
+		return nil
+	}
+	return &statusline.InputRepo{Host: host, Owner: strings.Join(parts[:len(parts)-1], "/"), Name: parts[len(parts)-1]}
 }
 
 // statuslinePrompt is Claude Code 2.1.337's /statusline prompt

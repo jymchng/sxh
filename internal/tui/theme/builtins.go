@@ -53,6 +53,8 @@ func darkSpecs() [numTokens]Spec {
 	s[BashMessageBg] = Spec{FG: c(252), BG: c(236)}
 	// Claude Code: rgb(122,180,232) and rgb(215,119,87).
 	s[BriefLabelYou] = Spec{FG: c(110)}
+	s[Background] = Spec{FG: c(44)}
+	s[DiffPanelBg] = Spec{BG: c(235)}
 	s[BriefLabelClaude] = Spec{FG: c(173)}
 	s[SelectionBg] = Spec{BG: c(24)}
 	s[SearchCurrent] = Spec{FG: c(16), BG: c(220)}
@@ -117,6 +119,8 @@ func lightSpecs() [numTokens]Spec {
 	s[BashMessageBg] = Spec{FG: c(237), BG: c(255)}
 	// Claude Code: rgb(37,99,235) and rgb(215,119,87).
 	s[BriefLabelYou] = Spec{FG: c(27)}
+	s[Background] = Spec{FG: c(30)}
+	s[DiffPanelBg] = Spec{BG: c(254)}
 	s[BriefLabelClaude] = Spec{FG: c(173)}
 	s[SelectionBg] = Spec{BG: c(153)}
 	s[SearchCurrent] = Spec{BG: c(220)}
@@ -220,9 +224,13 @@ func ansi16Specs(dark bool) [numTokens]Spec {
 	// light).
 	s[BashMessageBg] = Spec{FG: ansi.White, BG: ansi.Black}
 	s[BriefLabelYou] = Spec{FG: ansi.BrightWhite}
+	s[Background] = Spec{FG: ansi.BrightCyan}
+	s[DiffPanelBg] = Spec{BG: ansi.Black}
 	s[BriefLabelClaude] = Spec{FG: ansi.BrightRed}
 	if !dark {
 		s[BriefLabelYou] = Spec{FG: ansi.Blue}
+		s[Background] = Spec{FG: ansi.Cyan}
+		s[DiffPanelBg] = Spec{BG: ansi.BrightWhite}
 		s[UserMessageBg] = Spec{FG: ansi.Black, BG: ansi.White}
 		s[BashMessageBg] = Spec{FG: ansi.Black, BG: ansi.BrightWhite}
 	}

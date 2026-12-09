@@ -190,13 +190,13 @@ func TestLiveModesTodosQuestion(t *testing.T) {
 	)
 	l.typeText("plan the service")
 	l.key("enter")
-	l.waitText("☐ Database")
+	l.waitText("Ask · Database")
 	if todos := state.Todos(l.m.s); len(todos.Todos) != 3 || todos.Todos[1].ActiveForm != "Adding mod()" {
 		t.Fatalf("todos = %+v", todos)
 	}
 	l.key("2")
 	s := l.waitText("Using Postgres.")
-	if strings.Contains(s, "☐ Database") {
+	if strings.Contains(s, "Ask · Database") {
 		t.Fatalf("question pane still open:\n%s", s)
 	}
 	s = l.waitText("1/3 tasks done")

@@ -70,6 +70,7 @@ type cacheKey struct {
 	auto      int    // AutoRows generation
 	chat      bool   // chat view layout
 	day       int    // chat view: the day its time labels count from
+	hl        uint64 // highlighted hunks that came in (hl.go)
 }
 
 type cacheEntry struct {
@@ -431,6 +432,7 @@ func (m *Model) key(b *block) cacheKey {
 		k.header = m.header
 	case blockItem:
 		k.rev = b.item.Rev
+		k.hl = hlGen.Load()
 		if b.item.Type == state.ItemUserShell {
 			// Only the latest "!" output shows whole (app/shell.go): an
 			// older one is drawn again once a newer one arrives.

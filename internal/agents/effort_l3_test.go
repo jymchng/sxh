@@ -98,3 +98,38 @@ func TestSubagentEffortPrecedence(t *testing.T) {
 		t.Fatalf("process output %q", out)
 	}
 }
+
+// AGENT-19: a fork runs at the caller's effort, as Claude Code 2.1.337
+// (HBr skips the subagent default for a fork): neither the call's
+// `effort` nor agents.subagent_effort applies to it.
+func TestForkRunsAtTheCallersEffort(t *testing.T) {
+	h := start(t, func(c *config.Config) { c.Agents.SubagentEffort = "high" })
+	args, _ := json.Marshal(map[string]any{"description": "fork job", "prompt": "FORKEFFORT go", "subagent_type": "fork", "effort": "max"})
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^fork it$", Steps: []fake.ScriptStep{
+			calls(fake.ToolCall{ID: "f1", Name: "Agent", Args: args}), text("forked"),
+		}},
+		{Name: "child", Match: "FORKEFFORT go$", Steps: []fake.ScriptStep{text("fork report")}},
+		{Name: "notice", Match: "<summary>Agent \"", Then: "repeat_last", Steps: []fake.ScriptStep{text("noted")}},
+	}})
+	sid := h.session("p", "controller")
+	low := "low"
+	if _, err := h.c.SessionConfigure(h.ctx, sid, client.ConfigureOptions{Effort: &low}); err != nil {
+		t.Fatal(err)
+	}
+	h.waitTurn(sid, h.submit(sid, "fork it"), "COMPLETED")
+	kids := h.children(sid)
+	if len(kids) != 1 {
+		t.Fatalf("children = %d", len(kids))
+	}
+	s, err := h.c.SessionGet(h.ctx, kids[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Config["effort"]; got != "low" {
+		t.Fatalf("fork effort %q, want the caller's low", got)
+	}
+	if started := h.events(sid, "subagent.started"); len(started) != 1 || payload(started[0])["effort"] != "low" {
+		t.Fatalf("subagent.started %v", started)
+	}
+}

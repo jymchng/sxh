@@ -298,7 +298,18 @@ func (m *Module) askQuestion(ctx context.Context, input json.RawMessage) (tools.
 			// afkTimeoutMs): not an error, the model goes on.
 			data["afk_timeout_ms"] = a.AFKTimeoutMs
 		}
-		return tools.Result{Output: QuestionResult(p, a), Data: data}, nil
+		res := tools.Result{Output: QuestionResult(p, a), Data: data}
+		if len(a.Images) > 0 {
+			// Claude Code's contentBlocks: the answer's text, then the
+			// images pasted into the dialog.
+			res.Parts = []tools.Part{{Type: tools.PartText, Text: res.Output}}
+			for _, im := range a.Images {
+				res.Parts = append(res.Parts, tools.Part{Type: tools.PartImage, MediaType: im.MediaType, Data: im.Data})
+			}
+			data["images"] = len(a.Images)
+			data["answers"] = PublicAnswer(out.Answer)
+		}
+		return res, nil
 	case sqlite.InteractionExpired:
 		return tools.Result{Output: "Nobody answered the questions in time. Continue with your best judgment and state the assumptions you make.", Data: data, IsError: true}, nil
 	}

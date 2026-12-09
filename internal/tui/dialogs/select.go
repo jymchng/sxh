@@ -104,6 +104,20 @@ func (s *Select) Action(a keymap.Action, key string) SelectResult {
 		}
 		s.Cursor = s.next(s.Cursor, 1)
 		return SelectMoved
+	case keymap.SelectFirst, keymap.SelectPageUp:
+		// Claude Code's select:first and select:pageUp (a list that
+		// shows every option pages to its ends).
+		if s.Editing >= 0 {
+			return SelectNone
+		}
+		s.Cursor = s.next(-1, 1)
+		return SelectMoved
+	case keymap.SelectLast, keymap.SelectPageDown:
+		if s.Editing >= 0 {
+			return SelectNone
+		}
+		s.Cursor = s.next(len(s.Options), -1)
+		return SelectMoved
 	case keymap.SelectAccept:
 		if o, ok := s.Current(); ok && !o.Disabled {
 			return SelectChosen

@@ -24,7 +24,7 @@ func TestClosingRowAfterToolResult(t *testing.T) {
 	scr := screenText(m, f.s, 80, 12, opts())
 	// Claude Code 2.1.337 (BG-32): the denial that stops the turn draws
 	// the call as one that did not run, interrupted; no row follows.
-	if !strings.Contains(scr, "  Did not run 1 call (ctrl+o to expand)\n  ⎿  $ rm scratch.txt\n  ⎿  Interrupted · What should the agent do instead?") ||
+	if !strings.Contains(scr, "  Did not run 1 call\n  ⎿  $ rm scratch.txt\n  ⎿  Interrupted · What should the agent do instead?") ||
 		strings.Contains(scr, "∷") || strings.Contains(scr, "rejected") {
 		t.Fatalf("interrupted row missing after a tool result:\n%s", scr)
 	}
@@ -62,9 +62,9 @@ func TestInterruptedRowsAsClaudeCode(t *testing.T) {
 	f.finish("T3", state.TurnCancelled, "cancelled")
 	scr := screenText(m, f.s, 80, 24, opts())
 	for _, want := range []string{
-		"  No result recorded for 1 call (ctrl+o to expand)\n  ⎿  $ sleep 60\n  ⎿  Interrupted · What should the agent do instead?\n",
+		"  No result recorded for 1 call\n  ⎿  $ sleep 60\n  ⎿  Interrupted · What should the agent do instead?\n",
 		"Once upon a\n\n∷ Interrupted · What should the agent do instead?",
-		"  Read 1 file (ctrl+o to expand)\n\n∷ Interrupted · What should the agent do instead?",
+		"  Read 1 file\n\n∷ Interrupted · What should the agent do instead?",
 	} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)
@@ -107,7 +107,7 @@ func TestDeniedPromptThatStopsTheTurn(t *testing.T) {
 	for _, note := range []string{"", "cancelled by user"} {
 		m, f := deniedFx(t, note, true)
 		scr := screenText(m, f.s, 80, 12, opts())
-		if !strings.Contains(scr, "  Did not run 1 call (ctrl+o to expand)\n  ⎿  $ rm scratch.txt\n  ⎿  Interrupted · What should the agent do instead?\n") {
+		if !strings.Contains(scr, "  Did not run 1 call\n  ⎿  $ rm scratch.txt\n  ⎿  Interrupted · What should the agent do instead?\n") {
 			t.Fatalf("note %q:\n%s", note, scr)
 		}
 		o := opts()
@@ -132,7 +132,7 @@ func TestDeniedPromptWithAComment(t *testing.T) {
 	f.assistant("T1", "OK")
 	f.finish("T1", state.TurnCompleted, "")
 	scr := screenText(m, f.s, 80, 12, opts())
-	if !strings.Contains(scr, "  Did not run 1 call (ctrl+o to expand)\n  ⎿  $ rm scratch.txt\n  ⎿  Not run · rejected\n") {
+	if !strings.Contains(scr, "  Did not run 1 call\n  ⎿  $ rm scratch.txt\n  ⎿  Not run · rejected\n") {
 		t.Fatalf("collapsed:\n%s", scr)
 	}
 	o := opts()
@@ -177,7 +177,7 @@ func TestDeniedPromptsInAGroup(t *testing.T) {
 	f.result("T1", "c2", "permission denied", true)
 	f.finish("T1", state.TurnCancelled, "cancelled")
 	scr := screenText(m, f.s, 80, 12, opts())
-	want := "  Read 1 file, did not run 2 other calls (ctrl+o to expand)\n" +
+	want := "  Read 1 file, did not run 2 other calls\n" +
 		"  ⎿  $ rm a.txt\n" +
 		"  ⎿  Interrupted · What should the agent do instead?\n" +
 		"  ⎿  1 action not run · rejected\n"

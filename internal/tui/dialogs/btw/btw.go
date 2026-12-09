@@ -473,6 +473,9 @@ func (p *Panel) body(env dialogs.Env, w int) []string {
 		}
 		return []string{pad + env.Theme.Render(theme.Warning, g) + " " + env.Theme.Render(theme.Warning, retryLabel(p.Retry.Status)) +
 			env.Theme.Render(theme.Subtle, when+" · attempt "+strconv.Itoa(p.Retry.Attempt)+"/"+strconv.Itoa(p.Retry.MaxRetries))}
+	case p.Answer == "" && p.Done:
+		// Claude Code's text for an empty reply.
+		return []string{pad + env.Theme.Render(theme.Subtle, "No response received")}
 	case p.Answer == "":
 		g := anim.SpinnerGlyph(env.Glyphs.Spinner, env.Now.Sub(p.Started), p.Motion)
 		return []string{pad + env.Theme.Render(theme.Accent, g) + " " + env.Theme.Render(theme.Subtle, "Answering"+env.Glyphs.Ellipsis)}

@@ -3,7 +3,7 @@ package event
 import "testing"
 
 func TestEphemeralClassification(t *testing.T) {
-	for _, e := range []string{AgentThinking, MessageDelta, ToolOutput, ProcessOutput, AgentProgress, WorkerHeartbeat} {
+	for _, e := range []string{AgentThinking, MessageDelta, ToolOutput, ProcessOutput, AgentProgress} {
 		if !IsEphemeral(e) {
 			t.Fatalf("%s must be ephemeral", e)
 		}
@@ -17,7 +17,6 @@ func TestEphemeralClassification(t *testing.T) {
 		MessageCreated, MessageUpdated,
 		ToolExecutionStarted, ToolExecutionCompleted, ToolExecutionFailed,
 		PermissionRequested, PermissionApproved, PermissionDenied, PermissionExpired,
-		WorkerStarted, WorkerStopped, WorkerFailed, WorkerRecovered,
 		AgentStarted, AgentCompleted, AgentFailed,
 		CheckpointTaken, ArtifactStored} {
 		if IsEphemeral(e) {

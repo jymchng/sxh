@@ -66,12 +66,114 @@ var reservedKeys = map[string]bool{
 }
 
 // contextAliases accepts Claude Code's context names (§5.9 table), matched
-// case-insensitively.
+// case-insensitively. Claude Code's contexts that sxh registers under the
+// same name (Footer, ModelPicker, EffortSlider, ThemePicker, Help,
+// MessageSelector, DiffPanel, Attachments, Tabs, Select, …) need no row.
 var contextAliases = map[string]Context{
-	"chat": Composer, "scroll": Transcript, "confirmation": Confirm,
-	"modelpicker": Select, "effortslider": Select, "messageselector": Select,
-	"settings": Tabs, "help": Tabs, "task": Tasks, "footer": Tasks, "pane": Agents,
-	"diffdialog": Diff, "diffpanel": Diff, "abovepromptselect": Question,
+	"chat": Composer, "scroll": Global, "confirmation": Confirm,
+	"config": Settings, "task": Global, "pane": Agents,
+	"diffdialog": Diff, "abovepromptselect": Question,
+	"permissionprompt": Confirm,
+}
+
+// inertContexts are Claude Code's contexts of surfaces sxh does not have
+// (the held-message bar, the feedback survey, plugin panes, the session
+// tab strip, the proactivity menu, the plugin browser's own keys): a
+// block for one is read and dropped, so Claude Code's keybindings.json
+// loads without a diagnostic.
+var inertContexts = map[string]bool{
+	"heldmessage": true, "feedbacksurvey": true, "aboveprompt": true,
+	"abovepromptinput": true, "panefield": true, "sessiontabs": true,
+	"proactivitymenu": true, "plugin": true,
+}
+
+// actionAliases maps Claude Code's action names to sxh's (the names of
+// Claude Code 2.1.337's keybinding table). A name sxh uses unchanged
+// (app:interrupt, history:search, select:accept, footer:up, …) has no
+// row.
+var actionAliases = map[Action]Action{
+	"chat:cancel": AppEscape, "chat:killAgents": AgentsStopAll,
+	"chat:cycleMode": AppCycleMode, "chat:modelPicker": AppModelPicker,
+	"chat:increaseEffort": ComposerIncreaseEffort, "chat:decreaseEffort": ComposerDecreaseEffort,
+	"chat:thinkingToggle": AppToggleThinking, "chat:fastMode": AppFastMode, "chat:workflowKeywordToggle": ComposerWorkflowKeyword,
+	"chat:submit": ComposerSubmit, "chat:queueSubmit": ComposerQueueSubmit,
+	"chat:sendNow": ComposerSendNow, "chat:newline": ComposerNewline,
+	"chat:undo": ComposerUndo, "chat:externalEditor": ComposerExternalEditor,
+	"chat:stash": ComposerStash, "chat:imagePaste": ComposerPasteImage,
+	"chat:clearInput": AppRedraw, "chat:clearScreen": AppRedraw,
+	"history:previous":      HistoryPrev,
+	"autocomplete:previous": AutocompletePrev,
+	"confirm:yes":           SelectAccept, "confirm:no": SelectCancel,
+	"confirm:previous": SelectPrev, "confirm:next": SelectNext,
+	"confirm:nextField":        ConfirmAmend,
+	"tabs:previous":            TabsPrev,
+	"select:previous":          SelectPrev,
+	"historySearch:cycleScope": HistorySearchScope, "historySearch:execute": HistorySearchAccept,
+	"help:dismiss": SelectCancel,
+	"diff:dismiss": SelectCancel, "diff:previousFile": SelectPrev, "diff:nextFile": SelectNext,
+	"diff:previousSource": TabsPrev, "diff:nextSource": TabsNext,
+	"scroll:pageUp": ScrollHalfPageUp, "scroll:pageDown": ScrollHalfPageDown,
+}
+
+// contextActionAliases are the aliases that hold in one context only:
+// Claude Code's scroll:* actions name the transcript's own in Transcript
+// (and in the /diff dialog), while scroll:top, scroll:bottom and the
+// half pages are sxh's names for the conversation's scroll elsewhere.
+var contextActionAliases = map[Context]map[Action]Action{
+	Transcript: {
+		"scroll:lineUp": TranscriptScrollUp, "scroll:lineDown": TranscriptScrollDown,
+		"scroll:halfPageUp": TranscriptHalfPageUp, "scroll:halfPageDown": TranscriptHalfPageDown,
+		"scroll:fullPageUp": TranscriptPageUp, "scroll:fullPageDown": TranscriptPageDown,
+		"scroll:pageUp": TranscriptPageUp, "scroll:pageDown": TranscriptPageDown,
+		"scroll:top": TranscriptTop, "scroll:bottom": TranscriptBottom,
+	},
+}
+
+// inertActions are Claude Code's actions of things sxh does not have
+// (voice, the session strip, plugin panes, the feedback survey, fast
+// model fallback, the brief toggle, the proactivity menu, the selection
+// by keyboard, …). An entry that names one is read and dropped: binding
+// it would only take the key away from what it does in sxh.
+var inertActions = map[Action]bool{}
+
+func init() {
+	for _, a := range strings.Fields(`app:toggleBrief app:toggleReplTab app:toggleDiffNoiseFilter
+		app:toggleDiffPreSession app:closeSession app:toggleTerminal
+		strip:jump1 strip:jump2 strip:jump3 strip:jump4 strip:jump5 strip:jump6 strip:jump7
+		strip:jump8 strip:jump9 strip:next strip:previous strip:tabNext strip:tabPrevious
+		strip:viewAll strip:toggle strip:new chat:cycleProactivity chat:attentionUp
+		chat:attentionDown chat:defaultToNewerModel confirm:previousField
+		confirm:cycleMode confirm:toggle heldMessage:alwaysDeliver
+		permissionPrompt:reportUnwanted permission:toggleDebug task:background
+		proactivityMenu:previousMode proactivityMenu:nextMode footer:dismiss
+		abovePrompt:toggle abovePrompt:focus abovePrompt:next abovePrompt:previous
+		abovePrompt:press abovePrompt:leave abovePrompt:highlightNext
+		abovePrompt:highlightPrevious pane:scrollUp pane:scrollDown pane:pageUp
+		pane:pageDown pane:top pane:bottom pane:grow pane:shrink pane:close pane:next
+		pane:previous diff:back feedbackSurvey:bad feedbackSurvey:fine feedbackSurvey:good
+		effortSlider:adaptive plugin:toggle plugin:install plugin:favorite
+		plugin:cycleMarketplace settings:search settings:retry settings:periodDay
+		settings:periodWeek settings:fixUsage settings:sortByTokens voice:pushToTalk
+		scroll:lineUp scroll:lineDown scroll:fullPageUp scroll:fullPageDown
+		selection:clear selection:extendLeft selection:extendRight selection:extendUp
+		selection:extendDown selection:extendLineStart selection:extendLineEnd
+		agents:switchView agents:togglePin agents:find agents:nextGroup
+		agents:previousGroup agents:rename agents:setGroup`) {
+		inertActions[Action(a)] = true
+	}
+}
+
+// canonicalAction returns sxh's name of an action written in
+// keybindings.json for context ctx, and whether the entry is one of
+// Claude Code's that sxh reads and drops.
+func canonicalAction(ctx Context, a Action) (Action, bool) {
+	if to, ok := contextActionAliases[ctx][a]; ok {
+		return to, false
+	}
+	if to, ok := actionAliases[a]; ok {
+		return to, false
+	}
+	return a, inertActions[a]
 }
 
 // fileShape is keybindings.json.
@@ -92,6 +194,9 @@ type entry struct {
 	action  Action
 	unbind  bool // the value was null
 	noop    bool // binds exactly what the context already binds
+	// inert: one of Claude Code's actions sxh has no surface for; the
+	// entry is valid and binds nothing.
+	inert bool
 }
 
 func (e entry) diag(kind DiagKind, msg string) Diagnostic {
@@ -127,6 +232,9 @@ func (k *Keymap) ApplyJSON(data []byte) []Diagnostic {
 	}
 	var entries []entry
 	for _, block := range f.Bindings {
+		if inertContexts[strings.ToLower(block.Context)] {
+			continue
+		}
 		ctx, ok := k.resolveContext(block.Context)
 		if !ok {
 			msg := fmt.Sprintf("unknown context %q", block.Context)
@@ -147,13 +255,17 @@ func (k *Keymap) ApplyJSON(data []byte) []Diagnostic {
 			}
 		}
 	}
-	seen := map[Context]map[string]bool{}
+	seen := map[Context]map[string]Action{}
 	for _, e := range entries {
 		if e.unbind {
 			continue
 		}
-		if seen[e.ctx][e.keys] {
-			diags = append(diags, e.diag(DiagConflict, "bound more than once in this context; the first one wins"))
+		if first, dup := seen[e.ctx][e.keys]; dup {
+			// Two spellings of one key with one action (Claude Code's
+			// table has ctrl+shift+- and ctrl+shift+_) are no conflict.
+			if first != e.action {
+				diags = append(diags, e.diag(DiagConflict, "bound more than once in this context; the first one wins"))
+			}
 			continue
 		}
 		if !e.noop {
@@ -163,9 +275,9 @@ func (k *Keymap) ApplyJSON(data []byte) []Diagnostic {
 			}
 		}
 		if seen[e.ctx] == nil {
-			seen[e.ctx] = map[string]bool{}
+			seen[e.ctx] = map[string]Action{}
 		}
-		seen[e.ctx][e.keys] = true
+		seen[e.ctx][e.keys] = e.action
 	}
 	return diags
 }
@@ -229,13 +341,29 @@ func (k *Keymap) parseEntry(e *entry, val json.RawMessage) (Diagnostic, bool) {
 		if err := json.Unmarshal(val, &s); err != nil {
 			return e.diag(DiagMalformed, `value must be an action name, "command:<name>" or null`), false
 		}
-		e.action = Action(s)
+		e.action, e.inert = canonicalAction(e.ctx, Action(s))
+	}
+	if _, known := k.actions[e.action]; e.inert && !known {
+		// One of Claude Code's actions without a surface here: valid,
+		// and it binds nothing (its key may be one sxh cannot name,
+		// such as wheelup).
+		e.noop, e.keys = true, "\x00"+e.rawKey
+		return Diagnostic{}, true
 	}
 	keys, err := ParseKeys(e.rawKey)
 	if err != nil {
 		return e.diag(DiagMalformed, err.Error()), false
 	}
 	e.keys = keys
+	if (keys == "ctrl+c" && (e.action == TranscriptExit || e.action == HistorySearchCancel)) ||
+		(keys == "ctrl+d" && e.action == ScrollHalfPageDown) {
+		// Claude Code's own table has these rows on reserved keys
+		// (Ctrl+C in Transcript and HistorySearch, Ctrl+D in Settings).
+		// In sxh the fixed Ctrl+C already leaves transcript mode and
+		// the history search, and Ctrl+D stays the exit key.
+		e.noop = true
+		return Diagnostic{}, true
+	}
 	cur, bound := k.lookup(e.ctx, keys)
 	if bound && !e.unbind && cur.Action == e.action {
 		e.noop = true // already so (e.g. reloading the output of JSON)

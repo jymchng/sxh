@@ -1,0 +1,529 @@
+=== 7298 ms
+❯ wl-nodesc go
+✽ Clauding…
+=== 7599 ms
+❯ wl-nodesc go
+✻ Clauding…
+=== 7879 ms
+❯ wl-nodesc go
+* Clauding…
+=== 8078 ms
+❯ wl-nodesc go
+● Starting.
+● Running 1 shell command…
+  ⎿  $ sleep 7
+✢ Clauding… (1s · ↓ 63 tokens)
+=== 8188 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7
+  ⎿  $ sleep 7
+✢ Clauding… (1s · ↓ 63 tokens)
+=== 8272 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7
+  ⎿  $ sleep 7
+· Clauding… (1s · ↓ 138 tokens)
+=== 8286 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7
+  ⎿  $ sleep 7
+· Clauding… (1s · ↓ 175 tokens)
+=== 8399 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7
+  ⎿  $ sleep 7
+✢ Clauding… (1s · ↓ 200 tokens)
+=== 8491 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7
+  ⎿  $ sleep 7
+* Clauding… (1s · ↓ 225 tokens)
+=== 8684 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7
+  ⎿  $ sleep 7
+✶ Clauding… (1s · ↓ 250 tokens)
+=== 8784 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7
+  ⎿  $ sleep 7
+✶ Clauding… (1s · ↓ 288 tokens)
+=== 8883 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7
+  ⎿  $ sleep 7
+✻ Clauding… (1s · ↓ 306 tokens)
+=== 8975 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7
+  ⎿  $ sleep 7
+✽ Clauding… (2s · ↓ 316 tokens)
+=== 9075 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7
+  ⎿  $ sleep 7
+✽ Clauding… (2s · ↓ 323 tokens)
+=== 9178 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7
+  ⎿  $ sleep 7
+✽ Clauding… (2s · ↓ 325 tokens)
+=== 9275 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7
+  ⎿  $ sleep 7
+✽ Clauding… (2s · ↓ 325 tokens)
+=== 9291 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7
+  ⎿  $ sleep 7
+✽ Clauding… (2s · ↓ 327 tokens)
+=== 9391 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7
+  ⎿  $ sleep 7
+✻ Clauding… (2s · ↓ 328 tokens)
+=== 9576 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7
+  ⎿  $ sleep 7
+✶ Clauding… (2s · ↓ 330 tokens)
+=== 9677 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7
+  ⎿  $ sleep 7
+* Clauding… (2s · ↓ 332 tokens)
+=== 9775 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7
+  ⎿  $ sleep 7
+✢ Clauding… (2s · ↓ 333 tokens)
+=== 9879 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7
+  ⎿  $ sleep 7
+✢ Clauding… (2s · ↓ 335 tokens)
+=== 9976 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7
+  ⎿  $ sleep 7
+· Clauding… (3s · ↓ 336 tokens)
+=== 10186 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 2s
+  ⎿  $ sleep 7
+· Clauding… (3s · ↓ 340 tokens)
+=== 10494 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 2s
+  ⎿  $ sleep 7
+✢ Clauding… (3s · ↓ 340 tokens)
+=== 10772 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 2s
+  ⎿  $ sleep 7
+✶ Clauding… (3s · ↓ 340 tokens)
+=== 10778 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 2s
+  ⎿  $ sleep 7
+✻ Clauding… (3s · ↓ 340 tokens)
+=== 10975 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 2s
+  ⎿  $ sleep 7
+✽ Clauding… (4s · ↓ 340 tokens)
+=== 11075 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 2s
+  ⎿  $ sleep 7
+✽ Clauding… (4s · ↓ 340 tokens)
+=== 11191 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 3s
+  ⎿  $ sleep 7
+✽ Clauding… (4s · ↓ 340 tokens)
+=== 11486 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 3s
+  ⎿  $ sleep 7
+✻ Clauding… (4s · ↓ 340 tokens)
+=== 11574 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 3s
+  ⎿  $ sleep 7
+✶ Clauding… (4s · ↓ 340 tokens)
+=== 11693 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 3s
+  ⎿  $ sleep 7 (3s)
+     (ctrl+b to run in background)
+✶ Clauding… (4s · ↓ 340 tokens)
+=== 11879 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 3s
+  ⎿  $ sleep 7 (3s)
+     (ctrl+b to run in background)
+* Clauding… (4s · ↓ 340 tokens)
+=== 11880 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 3s
+  ⎿  $ sleep 7 (3s)
+     (ctrl+b to run in background)
+✢ Clauding… (5s · ↓ 340 tokens)
+=== 12002 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 3s
+  ⎿  $ sleep 7 (3s)
+     (ctrl+b to run in background)
+· Clauding… (5s · ↓ 340 tokens)
+=== 12197 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 4s
+  ⎿  $ sleep 7 (3s)
+     (ctrl+b to run in background)
+· Clauding… (5s · ↓ 340 tokens)
+=== 12283 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 4s
+  ⎿  $ sleep 7 (3s)
+     (ctrl+b to run in background)
+· Clauding… (5s · ↓ 340 tokens)
+=== 12299 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 4s
+  ⎿  $ sleep 7 (3s)
+     (ctrl+b to run in background)
+✢ Clauding… (5s · ↓ 340 tokens)
+=== 12579 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 4s
+  ⎿  $ sleep 7 (3s)
+     (ctrl+b to run in background)
+* Clauding… (5s · ↓ 340 tokens)
+=== 12679 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 4s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+* Clauding… (5s · ↓ 340 tokens)
+=== 12695 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 4s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+✶ Clauding… (5s · ↓ 340 tokens)
+=== 12774 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 4s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+✻ Clauding… (5s · ↓ 340 tokens)
+=== 12879 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 4s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+✻ Clauding… (5s · ↓ 340 tokens)
+=== 12975 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 4s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+✽ Clauding… (6s · ↓ 340 tokens)
+=== 13286 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 5s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+✽ Clauding… (6s · ↓ 340 tokens)
+=== 13382 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 5s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+✻ Clauding… (6s · ↓ 340 tokens)
+=== 13475 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 5s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+✻ Clauding… (6s · ↓ 340 tokens)
+=== 13575 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 5s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+✶ Clauding… (6s · ↓ 340 tokens)
+=== 13589 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 5s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+✶ Clauding… (6s · ↓ 340 tokens)
+=== 13673 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 5s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+* Clauding… (6s · ↓ 340 tokens)
+=== 13776 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 5s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+✢ Clauding… (6s · ↓ 340 tokens)
+=== 13993 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 5s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+· Clauding… (7s · ↓ 340 tokens)
+=== 14077 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 5s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+· Clauding… (7s · ↓ 340 tokens)
+=== 14292 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 6s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+· Clauding… (7s · ↓ 340 tokens)
+=== 14382 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 6s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+✢ Clauding… (7s · ↓ 340 tokens)
+=== 14575 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 6s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+* Clauding… (7s · ↓ 340 tokens)
+=== 14590 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 6s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+* Clauding… (7s · ↓ 340 tokens)
+=== 14775 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 6s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+✶ Clauding… (7s · ↓ 340 tokens)
+=== 14791 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 6s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+✻ Clauding… (7s · ↓ 340 tokens)
+=== 14891 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 6s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+✻ Clauding… (8s · ↓ 340 tokens)
+=== 14992 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 6s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+✽ Clauding… (8s · ↓ 340 tokens)
+=== 15273 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7 · 7s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+✽ Clauding… (8s · ↓ 340 tokens)
+=== 15392 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 7s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+✻ Clauding… (8s · ↓ 340 tokens)
+=== 15676 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 7s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+✶ Clauding… (8s · ↓ 340 tokens)
+=== 15881 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7 · 7s
+  ⎿  $ sleep 7 (7s)
+     (ctrl+b to run in background)
+✢ Clauding… (8s · ↓ 340 tokens)
+=== 15997 ms
+❯ wl-nodesc go
+● Starting.
+  Running sleep 7
+  ⎿  $ sleep 7
+✢ Clauding… (9s · ↓ 340 tokens)
+=== 16081 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7
+  ⎿  $ sleep 7
+· Clauding… (9s · ↓ 340 tokens)
+=== 16183 ms
+❯ wl-nodesc go
+● Starting.
+● Running sleep 7
+  ⎿  $ sleep 7
+· Clauding… (9s · ↓ 341 tokens)
+=== 16291 ms
+❯ wl-nodesc go
+● Starting.
+  Ran 1 shell command
+●
+· Clauding… (9s · ↓ 341 tokens)
+=== 16375 ms
+❯ wl-nodesc go
+● Starting.
+  Ran 1 shell command
+●
+✢ Clauding… (9s · ↓ 341 tokens)
+=== 16579 ms
+❯ wl-nodesc go
+● Starting.
+  Ran 1 shell command
+●
+* Clauding… (9s · ↓ 341 tokens)
+=== 16683 ms
+❯ wl-nodesc go
+● Starting.
+  Ran 1 shell command
+●
+✶ Clauding… (9s · ↓ 341 tokens)
+=== 16895 ms
+❯ wl-nodesc go
+● Starting.
+  Ran 1 shell command
+●
+✻ Clauding… (9s · ↓ 343 tokens)
+=== 16983 ms
+❯ wl-nodesc go
+● Starting.
+  Ran 1 shell command
+●
+✽ Clauding… (10s · ↓ 344 tokens)
+=== 17185 ms
+❯ wl-nodesc go
+● Starting.
+  Ran 1 shell command
+●
+✽ Clauding… (10s · ↓ 348 tokens)
+=== 17297 ms
+❯ wl-nodesc go
+● Starting.
+  Ran 1 shell command
+●
+✽ Clauding… (10s · ↓ 349 tokens)
+=== 17481 ms
+❯ wl-nodesc go
+● Starting.
+  Ran 1 shell command
+●
+✻ Clauding… (10s · ↓ 351 tokens)
+=== 17493 ms
+❯ wl-nodesc go
+● Starting.
+  Ran 1 shell command
+●
+✻ Clauding… (10s · ↓ 352 tokens)
+=== 17585 ms
+❯ wl-nodesc go
+● Starting.
+  Ran 1 shell command
+●
+✶ Clauding… (10s · ↓ 355 tokens)
+=== 17774 ms
+❯ wl-nodesc go
+● Starting.
+  Ran 1 shell command
+●
+* Clauding… (10s · ↓ 356 tokens)
+=== 17883 ms
+❯ wl-nodesc go
+● Starting.
+  Ran 1 shell command
+●
+✢ Clauding… (10s · ↓ 358 tokens)
+=== 17997 ms
+❯ wl-nodesc go
+● Starting.
+  Ran 1 shell command
+●
+· Clauding… (11s · ↓ 359 tokens)
+=== 18587 ms
+❯ wl-nodesc go
+● Starting.
+  Ran 1 shell command
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Sautéed for 11s · done 7:39 PM

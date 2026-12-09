@@ -32,7 +32,7 @@ func TestGroupReadsAndSearches(t *testing.T) {
 	scr := screenText(m, f.s, 100, 30, o)
 	// CC order (search before read), distinct files, the failed read stays
 	// in the group as "· 1 failed".
-	if !strings.Contains(scr, "  Searched for 1 pattern, read 3 files · 1 failed (ctrl+o to expand)") {
+	if !strings.Contains(scr, "  Searched for 1 pattern, read 3 files · 1 failed") {
 		t.Fatalf("reads and searches should fold into one line:\n%s", scr)
 	}
 	if strings.Contains(scr, "Read(missing.go)") {
@@ -56,7 +56,7 @@ func TestGroupRunningShowsLatest(t *testing.T) {
 	f.call("T1", "c2", "Read", map[string]any{"path": "README.md"})
 	o := opts()
 	scr := screenText(m, f.s, 80, 12, o)
-	if !strings.Contains(scr, "● Reading 2 files… (ctrl+o to expand)") || !strings.Contains(scr, "  ⎿  README.md") {
+	if !strings.Contains(scr, "● Reading 2 files…") || !strings.Contains(scr, "  ⎿  README.md") {
 		t.Fatalf("running group (tui/08):\n%s", scr)
 	}
 	if !m.Animating(f.s, o) {
@@ -79,7 +79,7 @@ func TestThoughtSegments(t *testing.T) {
 	o := opts()
 	o.Now = f.at
 	scr := screenText(m, f.s, 80, 12, o)
-	if !strings.Contains(scr, "Thinking for 7s… (ctrl+o to expand)") {
+	if !strings.Contains(scr, "Thinking for 7s…") {
 		t.Fatalf("live thinking row:\n%s", scr)
 	}
 	o.Detailed = true
@@ -91,7 +91,7 @@ func TestThoughtSegments(t *testing.T) {
 	o.Detailed = false
 	o.Now = f.at
 	scr = screenText(m, f.s, 80, 12, o)
-	if !strings.Contains(scr, "  Thought for 9s (ctrl+o to expand)") || !strings.Contains(scr, "● Because b can be zero.") {
+	if !strings.Contains(scr, "  Thought for 9s") || !strings.Contains(scr, "● Because b can be zero.") {
 		t.Fatalf("finished thinking (tui/11):\n%s", scr)
 	}
 	// A second segment after a shell command folds with it and the first
@@ -103,7 +103,7 @@ func TestThoughtSegments(t *testing.T) {
 	f.finish("T1", state.TurnCompleted, "")
 	o.Now = f.at
 	scr = screenText(m, f.s, 80, 20, o)
-	if strings.Count(scr, "Thought for") != 1 || !strings.Contains(scr, "  Thought for 12s, ran 1 shell command (ctrl+o to expand)") {
+	if strings.Count(scr, "Thought for") != 1 || !strings.Contains(scr, "  Thought for 12s, ran 1 shell command") {
 		t.Fatalf("one group with both reasoning segments expected:\n%s", scr)
 	}
 	o.Detailed = true
@@ -266,7 +266,7 @@ func TestClickExpandsCollapsedTool(t *testing.T) {
 	f.startTurn("T2", "count again")
 	f.runTool("T2", "c2", "Bash", map[string]any{"command": "seq 1 9"}, numbers(9), false)
 	f.finish("T2", state.TurnCompleted, "")
-	h = m.HitTest(rowOf("Ran 1 shell command (ctrl+o to expand)"))
+	h = m.HitTest(rowOf("Ran 1 shell command"))
 	if h.Kind != HitBlock || !h.Collapsible || h.Expanded || !m.Toggle(h.Key) {
 		t.Fatalf("group hit = %+v", h)
 	}
@@ -467,7 +467,7 @@ func TestRunningTailAndTimeout(t *testing.T) {
 	o := opts()
 	// Collapsed, a running command is a group naming it (REND-24).
 	scr := screenText(m, f.s, 80, 10, o)
-	if !strings.Contains(scr, "Running 1 shell command · 9s… (ctrl+o to expand)") || !strings.Contains(scr, "  ⎿  $ sleep 20 (9s)") {
+	if !strings.Contains(scr, "Running sleep 20 · 9s") || !strings.Contains(scr, "  ⎿  $ sleep 20 (9s)") {
 		t.Fatalf("running group:\n%s", scr)
 	}
 	o.Detailed = true
@@ -507,7 +507,7 @@ func TestExitCodeAndReadLines(t *testing.T) {
 	f.result("T1", "c2", "a.go\tfile\t10\nlonger_name.go\tfile\t2000\n", false)
 	o := opts()
 	scr := screenText(m, f.s, 80, 20, o)
-	if !strings.Contains(scr, "  Listed 1 directory, ran 1 shell command · 1 failed (ctrl+o to expand)") {
+	if !strings.Contains(scr, "  Listed 1 directory, ran 1 shell command · 1 failed") {
 		t.Fatalf("collapsed group:\n%s", scr)
 	}
 	o.Detailed = true

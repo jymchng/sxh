@@ -8,5 +8,5 @@
   [38;5;246m! for shell mode · needs user_shell[m
   / for commands
   [38;5;246m@ for file paths · needs workspace_fi…[m
-  pgup/pgdn to scroll
-  ctrl+r to search prompts
+  [38;5;246m/btw for side question · needs side_q…[m
+  esc twice to clear input

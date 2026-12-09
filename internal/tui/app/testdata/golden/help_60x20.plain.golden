@@ -1,4 +1,4 @@
-────────────────────────────────────────────────────────────
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Help  General   Commands   Custom commands
 
   sxh understands your codebase, makes edits with your
@@ -8,13 +8,13 @@
   ! for shell mode · needs user_shell
   / for commands
   @ for file paths · needs workspace_files
-  pgup/pgdn to scroll
-  ctrl+r to search prompts
-  ctrl+end to jump to bottom
-  esc esc to clear input
+  /btw for side question · needs side_query
+  esc twice to clear input
+  shift+tab to cycle modes
   ctrl+o to see full transcript
   ctrl+t to toggle tasks · needs todos
-  \ then enter for newline
-  ctrl+s to stash prompt
+  backslash (\) then enter to add a line
+  ctrl+shift+_ to undo
+  ctrl+z to suspend
 
   ←/→ to switch · Esc to close

@@ -117,67 +117,42 @@ func searchModel(t *testing.T) *Model {
 	return m
 }
 
-func TestSearchScopesHighlightAndCancel(t *testing.T) {
+func TestPromptHistoryScopesAndUse(t *testing.T) {
 	m := searchModel(t)
 	m.opts.Workspace, m.opts.SessionID = "/ws", "s1"
+	_ = m.history.Append(HistoryEntry{TS: m.opts.Now(), Workspace: "/ws", SessionID: "s1", Text: "run the tests"}) // again: shown once, newest
+	m.remember("a cleared draft")                                                                                  // not a prompt
+	texts := func(s Scope) []string {
+		es, failed := m.PromptHistory(s)
+		if failed {
+			t.Fatal("failed")
+		}
+		var out []string
+		for _, e := range es {
+			out = append(out, e.Text)
+		}
+		return out
+	}
+	// Claude Code 2.1.339 readTimestamped: newest first, each prompt once.
+	if got := texts(ScopeAll); !slices.Equal(got, []string{"run the tests", "write docs", "fix the flaky test", "deploy the test cluster"}) {
+		t.Fatalf("everywhere = %q", got)
+	}
+	if got := texts(ScopeSession); !slices.Equal(got, []string{"run the tests", "write docs"}) {
+		t.Fatalf("session = %q", got)
+	}
+	if got := texts(ScopeWorkspace); !slices.Equal(got, []string{"run the tests", "write docs", "fix the flaky test"}) {
+		t.Fatalf("project = %q", got)
+	}
+	// The prompt chosen replaces the draft (not submitted), as typed:
+	// collapsed pastes come back as placeholders; undo restores the draft.
 	typeText(m, "my draft")
-	m.Do(ActionSearch)
-	if !m.Searching() || !slices.Equal(m.Contexts(), []string{CtxHistorySearch}) {
-		t.Fatalf("contexts = %v", m.Contexts())
+	m.UseHistory(HistoryEntry{Text: "see PASTE", Display: "see [Pasted text #3 +4 lines]", Pastes: map[int]string{3: "a\nb\nc\nd"}})
+	if m.Value() != "see [Pasted text #3 +4 lines]" || m.Expanded() != "see a\nb\nc\nd" || caret(m) != "see [Pasted text #3 +4 lines]|" {
+		t.Fatalf("use = %q / %q", m.Value(), m.Expanded())
 	}
-	// Claude Code 2.1.336: Ctrl+R searches every prompt (all projects,
-	// all sessions), newest first.
-	typeText(m, "test")
-	if m.Value() != "fix the flaky test" {
-		t.Fatalf("newest match = %q", m.Value())
-	}
-	if hl := m.searchHighlight(); string([]rune(m.Value())[hl.start:hl.end]) != "test" {
-		t.Fatalf("highlight %+v", hl)
-	}
-	if got := ansi.Strip(m.SearchLine(80)); got != "  search prompts: test" {
-		t.Fatalf("search line %q", got)
-	}
-	m.Do(ActionSearchNext)
-	if m.Value() != "deploy the test cluster" {
-		t.Fatalf("older match (other workspace) = %q", m.Value())
-	}
-	m.Do(ActionSearchScope) // session
-	if got := ansi.Strip(m.SearchLine(80)); got != "  search prompts (session): test" || m.Value() != "run the tests" {
-		t.Fatalf("session scope %q / %q", got, m.Value())
-	}
-	m.Do(ActionSearchScope) // project
-	if !strings.Contains(m.SearchLine(80), "(project)") || m.Value() != "fix the flaky test" {
-		t.Fatalf("project scope newest = %q", m.Value())
-	}
-	m.Do(ActionSearchNext)
-	if m.Value() != "run the tests" {
-		t.Fatalf("project scope older = %q", m.Value())
-	}
-	typeText(m, "zzz")
-	if got := ansi.Strip(m.SearchLine(80)); got != "  no matching prompt (project): testzzz" {
-		t.Fatalf("no-match line %q", got)
-	}
-	m.Do(ActionSearchCancel)
-	if m.Searching() || m.Value() != "my draft" {
-		t.Fatalf("cancel restored %q", m.Value())
-	}
-	// The scope is remembered for the next search; accept keeps the match.
-	m.Do(ActionSearch)
-	if !strings.Contains(m.SearchLine(80), "(project)") {
-		t.Fatalf("scope not remembered: %q", ansi.Strip(m.SearchLine(80)))
-	}
-	m.Do(ActionSearchScope) // back to everywhere
-	if got := ansi.Strip(m.SearchLine(80)); got != "  search prompts: " {
-		t.Fatalf("everywhere again: %q", got)
-	}
-	typeText(m, "docs")
-	m.Do(ActionSearchAccept)
-	if m.Searching() || m.Value() != "write docs" {
-		t.Fatalf("accept = %q", m.Value())
-	}
-	m.Do(ActionUndo) // the search is one undo step
+	m.Do(ActionUndo)
 	if m.Value() != "my draft" {
-		t.Fatalf("undo after accept = %q", m.Value())
+		t.Fatalf("undo after use = %q", m.Value())
 	}
 }
 
@@ -227,17 +202,6 @@ func TestHistoryBrowseWindow(t *testing.T) {
 	got := browseOrder(entries, "/ws", "new")
 	if len(got) != browseWindow || got[0] != fmt.Sprintf("p%d", browseWindow+19) {
 		t.Fatalf("window = %d entries, first %q", len(got), got[0])
-	}
-}
-
-// Any other key accepts the match and then acts (Ctrl+E moves to the end).
-func TestSearchOtherKeyAccepts(t *testing.T) {
-	m := searchModel(t)
-	m.Do(ActionSearch)
-	typeText(m, "flaky")
-	press(m, "ctrl+e")
-	if m.Searching() || caret(m) != "fix the flaky test|" {
-		t.Fatalf("after ctrl+e: searching=%v %q", m.Searching(), caret(m))
 	}
 }
 

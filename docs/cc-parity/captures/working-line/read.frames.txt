@@ -1,0 +1,138 @@
+=== 8108 ms
+❯ wl-read go
+✢ Spinning…
+=== 8213 ms
+❯ wl-read go
+· Spinning…
+=== 8504 ms
+❯ wl-read go
+● Starting.
+  Searching for zzz_nothing
+  ⎿  "zzz_nothing"
+· Spinning… (0s · ↓ 25 tokens)
+=== 8595 ms
+❯ wl-read go
+● Starting.
+  Searching for zzz_nothing
+  ⎿  "zzz_nothing"
+✢ Spinning… (0s · ↓ 113 tokens)
+=== 8902 ms
+❯ wl-read go
+● Starting.
+  Searching for zzz_nothing
+  ⎿  "zzz_nothing"
+* Spinning… (0s · ↓ 138 tokens)
+=== 9100 ms
+❯ wl-read go
+● Starting.
+● Searching for zzz_nothing
+  ⎿  "zzz_nothing"
+✻ Spinning… (1s · ↓ 225 tokens)
+=== 9192 ms
+❯ wl-read go
+● Starting.
+● Searching for zzz_nothing
+  ⎿  "zzz_nothing"
+✽ Spinning… (1s · ↓ 250 tokens)
+=== 9291 ms
+❯ wl-read go
+● Starting.
+  Searched for 1 pattern, read 1 file
+●
+✽ Spinning… (1s · ↓ 250 tokens)
+=== 9390 ms
+❯ wl-read go
+● Starting.
+  Searched for 1 pattern, read 1 file
+●
+✽ Spinning… (1s · ↓ 275 tokens)
+=== 9408 ms
+❯ wl-read go
+● Starting.
+  Searched for 1 pattern, read 1 file
+●
+✽ Spinning… (1s · ↓ 300 tokens)
+=== 9495 ms
+❯ wl-read go
+● Starting.
+  Searched for 1 pattern, read 1 file
+●
+✽ Spinning… (1s · ↓ 316 tokens)
+=== 9613 ms
+❯ wl-read go
+● Starting.
+  Searched for 1 pattern, read 1 file
+●
+✻ Spinning… (1s · ↓ 323 tokens)
+=== 9792 ms
+❯ wl-read go
+● Starting.
+  Searched for 1 pattern, read 1 file
+●
+✶ Spinning… (1s · ↓ 331 tokens)
+=== 9899 ms
+❯ wl-read go
+● Starting.
+  Searched for 1 pattern, read 1 file
+●
+* Spinning… (1s · ↓ 335 tokens)
+=== 9998 ms
+❯ wl-read go
+● Starting.
+  Searched for 1 pattern, read 1 file
+●
+✢ Spinning… (2s · ↓ 337 tokens)
+=== 10192 ms
+❯ wl-read go
+● Starting.
+  Searched for 1 pattern, read 1 file
+●
+✢ Spinning… (2s · ↓ 338 tokens)
+=== 10207 ms
+❯ wl-read go
+● Starting.
+  Searched for 1 pattern, read 1 file
+●
+· Spinning… (2s · ↓ 342 tokens)
+=== 10294 ms
+❯ wl-read go
+● Starting.
+  Searched for 1 pattern, read 1 file
+●
+· Spinning… (2s · ↓ 343 tokens)
+=== 10412 ms
+❯ wl-read go
+● Starting.
+  Searched for 1 pattern, read 1 file
+●
+· Spinning… (2s · ↓ 346 tokens)
+=== 10505 ms
+❯ wl-read go
+● Starting.
+  Searched for 1 pattern, read 1 file
+●
+· Spinning… (2s · ↓ 347 tokens)
+=== 10698 ms
+❯ wl-read go
+● Starting.
+  Searched for 1 pattern, read 1 file
+●
+✢ Spinning… (2s · ↓ 351 tokens)
+=== 10813 ms
+❯ wl-read go
+● Starting.
+  Searched for 1 pattern, read 1 file
+●
+* Spinning… (2s · ↓ 352 tokens)
+=== 10890 ms
+❯ wl-read go
+● Starting.
+  Searched for 1 pattern, read 1 file
+●
+✶ Spinning… (2s · ↓ 354 tokens)
+=== 11095 ms
+❯ wl-read go
+● Starting.
+  Searched for 1 pattern, read 1 file
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Cooked for 3s · done 7:40 PM

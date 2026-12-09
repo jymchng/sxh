@@ -20,7 +20,7 @@ func TestUsageAccumulates(t *testing.T) {
 		"cache_read_tokens": 1000, "duration_ms": 500}))
 	u := s.Usage()
 	want := Usage{Known: true, Input: 2300, Output: 120, CacheRead: 1200, CacheWrite: 10, Calls: 2, DurationMs: 2000,
-		LastInput: 2300, LastModel: "m-2", LastProvide: "anthropic"}
+		LastInput: 2300, LastModel: "m-2", LastProvide: "anthropic", LastCallInput: 1300, LastCallOutput: 70, LastCallCacheRead: 1000}
 	if u != want {
 		t.Errorf("session usage = %+v\nwant %+v", u, want)
 	}
@@ -141,32 +141,6 @@ func TestSessionStatusEvents(t *testing.T) {
 		s.Apply(durable(int64(12+i), typ, obj{"status": status}))
 		if s.Info().Status != status || s.Info().Name != "renamed" {
 			t.Errorf("%s: %+v", typ, s.Info())
-		}
-	}
-}
-
-func TestWorkers(t *testing.T) {
-	s := loaded(t, 10)
-	s.Apply(durable(11, "worker.started", obj{"worker_id": "w2", "type": "agent", "status": "IDLE"}))
-	s.Apply(durable(12, "worker.started", obj{"id": "w1", "status": "BUSY", "current_execution": "x1"}))
-	s.Apply(durable(13, "worker.failed", obj{"worker_id": "w1", "status": "FAILED", "error": "oom"}))
-	ws := s.Workers()
-	if len(ws) != 2 || ws[0].ID != "w1" || ws[1].ID != "w2" {
-		t.Fatalf("workers = %+v", ws)
-	}
-	if w := ws[0]; w.Status != "FAILED" || w.LastError != "oom" || w.CurrentExecution != "" || !w.CreatedAt.Equal(at(12)) || !w.UpdatedAt.Equal(at(13)) {
-		t.Errorf("w1 = %+v", w)
-	}
-	if ws[1].Type != "agent" {
-		t.Errorf("w2 = %+v", ws[1])
-	}
-	if ch := s.Apply(durable(14, "worker.stopped", obj{})); ch.Any() {
-		t.Errorf("worker event without id = %+v", ch)
-	}
-	// Explicitly ignored durable events are handled (no Unhandled flag).
-	for i, typ := range []string{"checkpoint.taken", "artifact.stored", "worker.heartbeat", "process.output", "agent.completed"} {
-		if ch := s.Apply(durable(int64(15+i), typ, obj{})); ch.Unhandled || ch.Any() {
-			t.Errorf("%s = %+v", typ, ch)
 		}
 	}
 }

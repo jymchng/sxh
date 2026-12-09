@@ -30,8 +30,8 @@ var cues = []struct {
 	{"interrupted", regexp.MustCompile(`Interrupted|[Cc]ancelled`)},
 	{"waiting", regexp.MustCompile(`Waiting|waiting`)},
 	// "Running… (12s)" under a tool, or a group header in the present
-	// tense: "● Reading 1 file…", "● Thinking for 5s…".
-	{"running", regexp.MustCompile(`Running…|^● [A-Z][a-z]+ing\b[^(]*…`)},
+	// tense: "● Reading 1 file…", "● Running make slow · 12s".
+	{"running", regexp.MustCompile(`Running…|^● [A-Z][a-z]+ing\b`)},
 	{"expired", regexp.MustCompile(`[Ee]xpired|timed out`)},
 	{"noresult", regexp.MustCompile(`[Nn]o result`)},
 }

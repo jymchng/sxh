@@ -17,12 +17,26 @@ type Frame struct {
 	RuleTok theme.Token
 	Margin  int
 	Hint    string
+	// Prompt marks a pane the model's tool opened (AskUserQuestion): it
+	// keeps the `─` rule. Other panes with the Rule or RuleDashed colour
+	// are slash-command dialogs, which Claude Code 2.1.339 tops with a
+	// full-width `▔` row in the default text colour (/tasks,
+	// /permissions, /theme, /hooks, the rewind list).
+	Prompt bool
+}
+
+// rule is the frame's top row.
+func (f Frame) rule(env Env, w int) string {
+	if !f.Prompt && (f.RuleTok == theme.Rule || f.RuleTok == theme.RuleDashed) {
+		return layout.Rule(w, env.Glyphs.UpperRule)
+	}
+	return env.Theme.Render(f.RuleTok, layout.Rule(w, env.Glyphs.Rule))
 }
 
 // Render draws the frame around body, cutting body (never the rule or the
 // hint) to fit h rows.
 func (f Frame) Render(env Env, body []string, w, h int) []string {
-	out := []string{env.Theme.Render(f.RuleTok, layout.Rule(w, env.Glyphs.Rule))}
+	out := []string{f.rule(env, w)}
 	var tail []string
 	if f.Hint != "" {
 		tail = []string{"", strings.Repeat(" ", f.Margin) + env.Theme.Render(theme.Subtle, f.Hint)}

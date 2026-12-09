@@ -50,7 +50,7 @@ func TestOtherToolLines(t *testing.T) {
 		"● EnterPlanMode\n  ⎿  Entered plan mode",
 		// An MCP call folds into the activity group (REND-24, Claude
 		// Code's "Called <server>"); its own row shows expanded.
-		"  Called github (ctrl+o to expand)",
+		"  Called github",
 	} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)

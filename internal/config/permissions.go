@@ -85,7 +85,7 @@ func validatePermissions(c *Config) error {
 		return fmt.Errorf("config: permissions.default_mode auto contradicts permissions.disable_auto_mode")
 	}
 	if c.Permissions.DefaultMode == "bypassPermissions" && !c.Permissions.AllowBypass {
-		return fmt.Errorf("config: permissions.default_mode bypassPermissions requires permissions.allow_bypass")
+		return fmt.Errorf("config: daemon.permissions.defaultMode bypassPermissions requires daemon.permissions.allowBypass")
 	}
 	if c.Permissions.InteractionTimeout.D() < 0 {
 		return fmt.Errorf("config: permissions.interaction_timeout must not be negative")

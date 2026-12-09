@@ -50,10 +50,7 @@ func init() {
 		return nil
 	})
 	RegisterActionHandler(keymap.SelectionCopy, func(m *Model, _ string) tea.Cmd { return m.copySelection() })
-	// TERM-05: while sxh captures the mouse the terminal's own selection
-	// needs Shift (Option on macOS terminals); the ? panel says so.
 	clientGates[gateMouseCapture] = func(m *Model) bool { return m.o.Term.Mouse }
-	keymap.RegisterHint(keymap.Hint{Keys: "shift+drag", Text: "for native text selection", Feature: gateMouseCapture, Order: 140})
 }
 
 const gateMouseCapture = "tui:mouse_capture"
@@ -70,11 +67,26 @@ func handleMouseMsg(m *Model, msg tea.Msg) tea.Cmd {
 		if msg.Button != tea.MouseLeft {
 			return nil
 		}
+		if l := m.ti.lay; l.dockW > 0 && msg.X >= l.dockX && msg.Y < l.dockH {
+			_, cmd := m.dockClick(msg.X-l.dockX, msg.Y)
+			return cmd
+		}
+		if d := m.dlg.Top(); d != nil && d.Modal() && m.ti.lay.paneTop > 0 && msg.Y >= m.ti.lay.paneTop {
+			if c, ok := d.(interface{ Click(x, y int) tea.Cmd }); ok {
+				return c.Click(msg.X, msg.Y-m.ti.lay.paneTop) // a row of the Ctrl+R picker
+			}
+		}
 		if msg.Mod&tea.ModCtrl != 0 && m.inTranscriptRows(msg.Y) {
 			return m.ctrlClick(msg.X, msg.Y) // TERM-06 (opener.go)
 		}
 		return m.mouseDown(msg.X, msg.Y)
 	case tea.MouseMotionMsg:
+		if d := m.dlg.Top(); msg.Button == tea.MouseNone && d != nil && d.Modal() && m.ti.lay.paneTop > 0 && msg.Y >= m.ti.lay.paneTop {
+			if h, ok := d.(interface{ Hover(x, y int) }); ok {
+				h.Hover(msg.X, msg.Y-m.ti.lay.paneTop) // the Ctrl+R picker's preview
+				return nil
+			}
+		}
 		if msg.Button != tea.MouseLeft || !m.ti.drag.active {
 			return nil
 		}

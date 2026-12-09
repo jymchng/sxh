@@ -1,0 +1,16 @@
+{
+  "rules": [
+    {
+      "name": "workingline",
+      "match": "^e2e workingline",
+      "steps": [
+        {
+          "text": ["Starting."],
+          "tool_calls": [{"id": "call_wl", "name": "Bash", "args": {"command": "sleep 6", "description": "Verify live with no warning, then clean up", "timeout": 60000}}]
+        },
+        {"text": ["Workingline-done-marker."]}
+      ]
+    }
+  ],
+  "on_exhausted": "echo"
+}

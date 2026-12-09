@@ -8,17 +8,17 @@
 
 
 
+
+
+
+
+
+
 [38;5;244m───────────────────────────────────────────────────────────────────── calc-mod ─[m
 [38;5;246m❯[m [38;5;246mTry "edit <filepath> to…"[m
 [38;5;244m────────────────────────────────────────────────────────────────────────────────[m
-  [38;5;246m! for shell mode · needs user_shell[m
-  / for commands
-  [38;5;246m@ for file paths · needs workspace_files[m
-  pgup/pgdn to scroll
-  ctrl+r to search prompts
-  ctrl+end to jump to bottom
-  esc esc to clear input
-  ctrl+o to see full transcript
-  [38;5;246mctrl+t to toggle tasks · needs todos[m
-  \ then enter for newline
-  ctrl+s to stash prompt
+  / for commands  esc twice to clear input           ctrl+shift+_ to undo
+                  shift+tab to cycle modes           ctrl+z to suspend
+                  ctrl+o to see full transcript      ctrl+s to stash prompt
+                  backslash (\) then enter to add a  ctrl+g to edit in $EDITOR
+                  line                               /keybindings to customize

@@ -1,4 +1,5 @@
-[38;5;244m────────────────────────────────────────────────────────────[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [38;5;179mHooks[m
   [38;5;246m3 hooks on 2 events[m
 
@@ -7,14 +8,13 @@
   [38;5;246mhttps://github.com/jymchng/sxh/blob/main/docs/extensions[m
   [38;5;246m.md#hooks[m
 
-  [38;5;231mPreToolUse[m [38;5;246mbefore tool execution[m
-    [User] ~/.config/sxh/hooks/ch…  [38;5;246mBash · command[m
-  [38;5;153m❯[m [38;5;153m[Project] ./scripts/guard.sh …[m  [38;5;246mcommand[m
+    [38;5;231mPreToolUse[m  [38;5;246mbefore tool execution[m
+    [User]    ~/.config/sxh/hooks…   [38;5;246mBash · command[m
+  [38;5;153m❯[m [38;5;153m[Project] ./scripts/guard.sh …[m   [38;5;246mcommand[m
 
-  [38;5;231mUserPromptSubmit[m [38;5;246mwhen the user submits a prompt[m
-    [Plugin] echo prompt >> log.t…  [38;5;246mcommand[m
+    [38;5;231mUserPromptSubmit[m  [38;5;246mwhen the user submits a prompt[m
+    [Plugin]  echo prompt >> log.…   [38;5;246mcommand[m
 
-  
     All events
 
   [38;5;246m↑/↓ to navigate · Enter to view · Esc to close[m

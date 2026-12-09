@@ -139,7 +139,7 @@ func TestForkRules(t *testing.T) {
 		}})
 		sid := h.session("p", "controller")
 		h.waitTurn(sid, h.submit(sid, "fork it"), "COMPLETED")
-		if res := allToolResults(h.d.Fake()); !strings.Contains(res, `unknown subagent_type "fork"; available types: `) || strings.Contains(res, ", fork") {
+		if res := allToolResults(h.d.Fake()); !strings.Contains(res, `Agent type 'fork' not found. Available agents: `) || strings.Contains(res, "agents: fork") {
 			t.Fatalf("fork not refused as an unknown type:\n%s", res)
 		}
 		var desc, schema string

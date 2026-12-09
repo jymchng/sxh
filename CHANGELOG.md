@@ -1,5 +1,134 @@
 # Changelog
 
+## v0.1.70 — 2026-12-09 — terminal interface (wave 3E) and agents, sessions, hub (wave 6A)
+
+### Fixed
+- The hint after `--permission-mode bypassPermissions` is refused, and the
+  daemon's error, name the key the daemon accepts:
+  `daemon.permissions.allowBypass` (the old `permissions.allow_bypass`
+  is refused since the settings move).
+
+
+### Changed
+- **The working line as Claude Code 2.1.339's**: while a tool runs, its
+  group row says what the call does, from its description in the
+  running form (`● Verifying the build · 3s`) or the tool's activity
+  (`● Running sleep 7`, `● Reading notes.md`), with no `…`; group rows
+  no longer end with `(ctrl+o to expand)`. The spinner row drops the
+  `running <tool>` phrase, shows its `(time · tokens)` only once output
+  is counted, a phrase applies or 16 s have passed, and says `thought
+  for 3s` for 2 s after the model reasons. The hint to move a command to
+  the background appears after about 3 s instead of 15 s. Research and
+  frame captures: docs/cc-parity/research/working-line.md.
+- **The context limit row** adds `· auto-compact is off · /config to
+  turn it on` when auto-compact was turned off, as Claude Code's.
+- **`/plugin`'s search box** takes `j` and `k` as letters, as Claude
+  Code's, instead of moving the cursor.
+- **The first-run notice's provider example** names a `model`: the
+  daemon refused the example as shown.
+- **Ctrl+R opens Claude Code 2.1.339's prompt history picker** instead
+  of the inline `search prompts:` search: `Search prompts · everywhere`,
+  the prompts newest at the bottom with their age, a preview box (right
+  of the list from 100 columns, below it otherwise) and a `⌕ Filter
+  history…` field pre-filled with the draft. Typing filters, ↑/↓ (or
+  Ctrl+P/N, Ctrl+R, PgUp/PgDn, the wheel) move, Ctrl+S cycles
+  session → project → everywhere, Enter or Tab (or a click) puts the
+  prompt in the composer without sending it, Esc and Ctrl+C keep the
+  draft.
+- **Images in the question dialog's "Type something else" field**:
+  Ctrl+V adds `[Image #N]` chips under the field; ↓ selects them, ←/→
+  move, Backspace removes, Esc goes back to the text (Claude Code's
+  Attachments keys). The answer carries the images
+  (`interaction.answer` `images`, capability `question_images`).
+- **Alt+O shows the fast mode panel**, as Claude Code's `chat:fastMode`.
+- **Ctrl+N on the last row of the prompt focuses the footer**, as Down
+  does, and the footer drops its `↓ to manage` hint while the prompt
+  holds text, as in Claude Code 2.1.339.
+- The Ctrl+R picker's preview follows the mouse while it is open.
+- Diff syntax highlighting runs in the background, a hunk at a time, and
+  is cached: a large diff no longer stalls each frame of the side diff
+  panel (2,000 lines: about 2 ms a frame once highlighted).
+- **`/plugin` completes its arguments**, as Claude Code's: the verb,
+  then the plugins it applies to (enable: those off, disable: those on,
+  with their version), `list`'s filters, the marketplaces' plugins not
+  installed for `install`, and `marketplace add|remove|update|list` with
+  the known marketplaces.
+- **`/diff` is a panel beside the conversation**, as in Claude Code
+  2.1.339: a dock right of the transcript (45 % of the terminal, at most
+  90 columns, hidden under 110) with the changed files, their counts and
+  each file's diff, syntax-highlighted. `ctrl+x b` walks this session's
+  changes, the uncommitted changes and the branch against its base
+  (`workspace.git_diff` takes `base: "branch"`); `ctrl+up` and
+  `ctrl+down` scroll the file list; a click on `[ ask ]` puts a file's
+  diff in the prompt. The panel and its mode are kept
+  (`diffSidebarOpen`, `diffSidebarBaseMode`); a terminal of 144 columns
+  or more opens it by itself at the session's first edit. The former
+  `/diff` dialog and its per-turn source list are gone.
+- **Key bindings use Claude Code's contexts and action names**:
+  `keybindings.json` accepts Claude Code's context names (`Chat`,
+  `Settings`, `Confirmation`, `Footer`, `ModelPicker`, `ThemePicker`,
+  `DiffPanel`, `Attachments`, …) and its actions (`chat:submit`,
+  `select:pageDown`, `footer:openSelected`, `app:cycleDiffBase`, …);
+  actions of features sxh does not have are accepted and bind nothing.
+  New defaults: page up/down, home and end in lists, `shift+tab` and
+  `tab` between tabs, Claude Code's transcript keys. The `?` panel shows
+  Claude Code's three columns.
+- **The question dialog is Claude Code 2.1.339's**: `Ask · <header>` or
+  tabs `Ask  A   B   Submit`, options at a two-column margin, `Type
+  something else`, a `Next`/`Submit` row for a multi-select question,
+  no `Chat about this` row, and a Submit tab that lists `Header:
+  answer` and submits with questions left `Not answered` (the daemon
+  accepts an `unanswered` annotation for any question).
+- Edit and Write diffs in the transcript are syntax-highlighted by the
+  file's language; removed lines stay plain.
+- The status line command's JSON gains `prompt_id`,
+  `cost.total_duration_ms`, `cost.total_lines_added`,
+  `cost.total_lines_removed`, `context_window.current_usage`,
+  `context_window.remaining_percentage`, `vim.mode`, `agent.name`, `pr`,
+  `worktree`, `workspace.git_worktree` and `workspace.repo`; it runs
+  again when the vim mode or the terminal size changes.
+  `statusLine.refreshInterval` under 1 is ignored, as Claude Code does,
+  and `statusLine.hideVimModeIndicator` hides the composer's vim label.
+- `/hooks` lists and details are laid out as Claude Code's; a slash
+  command's dialog is topped by a `▔` rule; the background-tasks pill
+  uses Claude Code's colour; the goal row has no `ctrl+o` hint; a fresh
+  session shows `← for agents` for ten seconds; the second step back in
+  the prompt history shows `ctrl+r to search history`; an empty `/btw`
+  reply reads `No response received`.
+- The Auto theme follows the terminal's light or dark background, also
+  while sxh runs (DEC mode 2031). Synchronized output (DEC 2026) is not
+  used under tmux unless `synchronizedOutput` is set. The agents view
+  asks the terminal for every mouse motion.
+- With `externalEditorContext`, the external editor opens with the last
+  response as commented lines above the draft.
+- Thinking phrases are Claude Code's (`still thinking`, `thinking
+  more`, `thinking some more`, `deep in thought`);
+  `CLAUDE_AX_SCREEN_READER` turns the screen reader mode on.
+### Changed (agents, sessions, hub: Claude Code parity)
+- **Subagent type errors are Claude Code's**: `subagent_type is required:
+  the general-purpose agent is not available in this session. Available
+  agents: …` and `Agent type 'X' not found. Available agents: …`; a
+  main-thread agent whose tools list `Agent(a, b)` may only start those
+  types.
+- **A fork runs at its caller's effort**: neither a fork nor the built-in
+  web-fetch agent takes the configured subagent effort.
+- **`daemon.schedules.maxPerSession` is enforced**: `schedule.create`
+  refuses past it and CronCreate answers `Too many scheduled jobs (max N).
+  Cancel one first.`
+- **A foreground subagent's background commands end with its run**, as in
+  Claude Code; a background subagent still waits on its own work.
+- **Agent descriptions warning**: `agent.definitions.list` reports
+  `description_tokens`; past 15,000 the TUI shows Claude Code's start-up
+  warning.
+- **Job state files** (`jobs/<short>/state.json`) carry Claude Code's
+  `tokens`, `inFlight {tasks, kinds}`, `children`, `output.result` and
+  `template` keys.
+- **Hub round trip keeps the draft's caret and collapsed pastes.**
+
+### Removed
+- The `worker.*` and `turn.dequeued` event names, which were never
+  emitted.
+
 ## v0.1.69 — 2026-12-09 — best-guess features, /plugin Installed tab, PR worktree credentials, Claude Code's API error texts, documentation refresh
 
 ### Added

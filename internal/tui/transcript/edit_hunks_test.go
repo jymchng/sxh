@@ -229,7 +229,7 @@ func TestInterruptedToolHidesCancellationText(t *testing.T) {
 			got := bottomText(m, f, 80, 24)
 			// Claude Code 2.1.337 (BG-32): the group row of a call
 			// interrupted while it ran, its command, the interrupted row.
-			if !strings.Contains(got, "  No result recorded for 1 call (ctrl+o to expand)\n  ⎿  $ sleep 30 && echo finished\n  ⎿  Interrupted · What should the agent do instead?") {
+			if !strings.Contains(got, "  No result recorded for 1 call\n  ⎿  $ sleep 30 && echo finished\n  ⎿  Interrupted · What should the agent do instead?") {
 				t.Errorf("no interrupted row under the call:\n%s", got)
 			}
 			if strings.Contains(got, "Error") || strings.Contains(got, "context canceled") || strings.Contains(got, "killed") {
@@ -252,7 +252,7 @@ func TestInterruptedToolHidesCancellationText(t *testing.T) {
 	f.finish("T1", state.TurnCancelled, "")
 	// Collapsed, the failure folds into its group as "· 1 failed"
 	// (REND-24); its own row, expanded, keeps the error.
-	if got := bottomText(m, f, 80, 24); !strings.Contains(got, "  Ran 1 shell command · 1 failed (ctrl+o to expand)") {
+	if got := bottomText(m, f, 80, 24); !strings.Contains(got, "  Ran 1 shell command · 1 failed") {
 		t.Errorf("a failed call of a cancelled turn counts as failed:\n%s", got)
 	}
 	o := opts()

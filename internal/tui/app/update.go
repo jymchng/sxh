@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/diffview"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 )
@@ -75,7 +76,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.quiting = true
 		return m, tea.Quit
 	case tea.KeyPressMsg:
+		was := m.comp.HistoryIndex()
 		cmd = m.handleKey(msg)
+		m.historyHint(was)
 		if m.ccEnvTrue("CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT") {
 			cmd = tea.Batch(cmd, tea.ClearScreen)
 		}
@@ -83,6 +86,24 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = m.handlePaste(msg.Content)
 	case tea.MouseWheelMsg:
 		if m.wheelPanel(msg) {
+			break
+		}
+		if d := m.dlg.Top(); d != nil && d.Modal() {
+			if wh, ok := d.(interface{ Wheel(up bool) }); ok {
+				// A modal list that scrolls (the Ctrl+R picker).
+				if msg.Button == tea.MouseWheelUp || msg.Button == tea.MouseWheelDown {
+					wh.Wheel(msg.Button == tea.MouseWheelUp)
+				}
+				break
+			}
+		}
+		if l := m.ti.lay; l.dockW > 0 && msg.X >= l.dockX && msg.Y < l.dockH {
+			// The wheel over the side diff panel scrolls its diffs.
+			if msg.Button == tea.MouseWheelUp {
+				dockUI(m).dock.ScrollBody(-diffview.DockListStep)
+			} else if msg.Button == tea.MouseWheelDown {
+				dockUI(m).dock.ScrollBody(diffview.DockListStep)
+			}
 			break
 		}
 		if msg.Button == tea.MouseWheelUp {

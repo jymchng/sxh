@@ -31,6 +31,7 @@ Permission modes, including plan mode enforcement, are in
 | `question_previews` | Options carry a `preview`; a question answer takes `annotations`. |
 | `extended_questions` | Question payloads may carry extended questions (`title`, `kind`), answers may leave a question unanswered, previews may be HTML. |
 | `question_afk_timeout` | A question answer may carry `afk_timeout_ms` (the client's dialog continued by itself) and then be partial or empty. |
+| `question_images` | A question answer may carry `images`, image blocks as `turn.submit`'s (inline or `image_id` from `input.image.upload`); the tool result gives them to the model after its text. |
 
 ## Lifecycle
 
@@ -118,6 +119,21 @@ unanswered: no answer and the annotation `{"unanswered": "skipped"}` (or
 `replied_in_chat`, `dismissed`), or the answer `[No preference]`. The result
 lists skipped questions as Claude Code does: ` The user skipped question 2;
 a skip is not a yes.`. Without the setting, extended input is refused.
+
+**Questions left open** (Claude Code 2.1.339's Submit tab): with or without
+extended questions, an answer may leave a plain question out when its
+annotation says `{"unanswered": "skipped"}`. Such a question is dropped from
+the result without a word; when nothing was answered the result is `The user
+did not answer the questions.`. `unanswered` on a plain question that has an
+answer is refused.
+
+**Images** (feature `question_images`, Claude Code's image attachments of the
+dialog's free-text field): `answer.images` is a list of `{type: "image",
+media_type, data}` or `{type: "image", image_id}` blocks, at most 100, checked
+and fitted as a prompt's images (`image_input`). The tool result is then the
+answer's text followed by the images as image blocks (Claude Code's
+`contentBlocks`); the `interaction.resolved` event and the result's `data`
+carry the answer without them (`data.images` is their count).
 
 **HTML previews** (`tools.ask_user_question.preview_format: "html"`): the
 description asks for self-contained HTML fragments, and a preview is refused

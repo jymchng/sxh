@@ -42,6 +42,13 @@ func (m *Model) AddImage(mediaType string, data []byte) int {
 	return n
 }
 
+// NextImageNumber takes the next image number for an image kept outside
+// the draft (the question dialog's field).
+func (m *Model) NextImageNumber() int {
+	m.imageN++
+	return m.imageN
+}
+
 // EnsureImageBase makes the next image number greater than n (the
 // highest number the session's transcript already shows).
 func (m *Model) EnsureImageBase(n int) {

@@ -162,7 +162,9 @@ func (p *Picker) Highlighted() (Entry, bool) {
 func (p *Picker) ID() string                   { return ID }
 func (p *Picker) Placement() dialogs.Placement { return dialogs.Pane }
 func (p *Picker) Modal() bool                  { return true }
-func (p *Picker) Contexts() []keymap.Context   { return []keymap.Context{keymap.Select} }
+func (p *Picker) Contexts() []keymap.Context {
+	return []keymap.Context{keymap.ThemePicker, keymap.Select}
+}
 
 // preview is the intent for the highlighted row: its theme, or the theme
 // in use while `New custom theme…` is highlighted.
@@ -193,10 +195,10 @@ func (p *Picker) editCustom() tea.Cmd {
 }
 
 func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
-	if key == "ctrl+t" {
+	switch a {
+	case keymap.ThemeToggleSyntax:
 		return true, func() tea.Msg { return ToggleSyntax{} }
-	}
-	if key == "ctrl+e" {
+	case keymap.ThemeEditCustom:
 		return true, p.editCustom()
 	}
 	n := p.rows()
@@ -228,12 +230,6 @@ func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 }
 
 func (p *Picker) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
-	switch msg.String() {
-	case "ctrl+t":
-		return true, func() tea.Msg { return ToggleSyntax{} }
-	case "ctrl+e":
-		return true, p.editCustom()
-	}
 	return true, nil
 }
 func (p *Picker) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }

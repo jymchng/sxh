@@ -112,7 +112,7 @@ func interactionDTO(in *sqlite.Interaction) *dto.Interaction {
 		out.Payload = in.Payload
 	}
 	if len(in.Answer) > 0 && json.Valid(in.Answer) {
-		out.Answer = in.Answer
+		out.Answer = interactions.PublicAnswer(in.Answer)
 	}
 	return out
 }
@@ -190,6 +190,16 @@ func interactionRoutes(s *Server) []RouteSpec {
 			}
 			if rerr := requireInteractionRole(ctx, in); rerr != nil {
 				return nil, rerr
+			}
+			if in.Kind == string(interactions.KindQuestion) {
+				// Images pasted into the question dialog (feature
+				// question_images): inline data or uploads
+				// (input.image.upload), checked and fitted as a prompt's.
+				ans, rerr := resolveAnswerImages(in.SessionID, p.Answer)
+				if rerr != nil {
+					return nil, rerr
+				}
+				p.Answer = ans
 			}
 			out, err := m.Answer(ctx, p.InteractionID, clientOf(ctx), p.Answer, p.IdempotencyKey)
 			if err != nil {

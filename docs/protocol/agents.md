@@ -460,7 +460,7 @@ handlers (git over the network may take minutes).
 | `agent.background` | `{session_id}` (the child) | `{session_id, backgrounded: bool, status}` | controller on the child **or** on an ancestor |
 | `agent.worktree` | `{session_id}` (the child) | `{session_id, isolated, worktree_path?, worktree_branch?, exists, files, commits}` | any connection |
 | `agent.fork` | `{session_id, directive, extra_messages?: [{role: "user"\|"assistant", text}], origin?}`, or `{session_id, task}` (/subtask) | `{child_session_id, child_turn_id, name}`; with `task`: `{started, refused?, name?, description?, child_session_id?, child_turn_id?}` | controller (`session_id`) |
-| `agent.definitions.list` | `{session_id}` | `{definitions[], shadowed[], diagnostics[], workspace_trusted, project_skipped}` | observer |
+| `agent.definitions.list` | `{session_id}` | `{definitions[], shadowed[], diagnostics[], workspace_trusted, project_skipped, description_tokens}` | observer |
 | `session.overview` | `{workspace_path?, include_archived?}` | `{sessions: OverviewEntry[], generated_at}` | observer |
 | `events.subscribe_all` | `{kinds?: string[], buffer?: int}` | `{subscription_id, kinds[]}` | any connection, streaming transports |
 | `events.unsubscribe_all` | `{subscription_id}` | `{unsubscribed: true}` (not found when unknown) | the subscribing connection |
@@ -735,7 +735,7 @@ source for a client's agents picker and `@agent` mentions.
 - Params: `{session_id}` (required). The session only selects the workspace
   (and so whether project definitions are read, §5); no attachment is needed.
 - Result: `{definitions[], shadowed[], diagnostics[], workspace_trusted,
-  project_skipped}`.
+  project_skipped, description_tokens}`.
   - `definitions`: the effective definitions, one per name, sorted by name.
     Entry: `{name, description, tools?, disallowed_tools?, model?,
     permission_mode?, color?, source: project|user|builtin, path?,
@@ -751,6 +751,11 @@ source for a client's agents picker and `@agent` mentions.
   - `workspace_trusted`: whether project files were read.
     `project_skipped: true` means the workspace is untrusted and project
     agent files exist that were not read; a client can offer trust.
+  - `description_tokens`: the estimated tokens (4 bytes a token) of the
+    custom (not built-in) agents' `<name>: <description>` lines in the
+    Agent tool's listing. Past 15,000 the TUI shows Claude Code's start-up
+    warning `Agent descriptions are over the 15k-token limit (~N tokens) ·
+    ask Claude to trim agent descriptions in .claude/agents/`.
 - The files are read on every call, so edits show up without a restart. The
   agent types notice is rebuilt from the same discovery on every model call.
 - Errors: `-32602` without `session_id`; `-32001` for an unknown session.

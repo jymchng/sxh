@@ -343,7 +343,7 @@ func (p *Picker) ID() string                   { return ID }
 func (p *Picker) Placement() dialogs.Placement { return dialogs.Pane }
 func (p *Picker) Modal() bool                  { return true }
 func (p *Picker) Contexts() []keymap.Context {
-	return []keymap.Context{keymap.Tabs, keymap.Select}
+	return []keymap.Context{keymap.ModelPicker, keymap.Select}
 }
 
 func (p *Picker) move(d int) {
@@ -363,10 +363,14 @@ func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 		p.move(-1)
 	case keymap.SelectNext:
 		p.move(1)
-	case keymap.TabsPrev, keymap.TabsNext:
+	case keymap.ModelPickerSessionOnly:
+		if !p.o.FromConfig {
+			return true, p.choose(true)
+		}
+	case keymap.TabsPrev, keymap.TabsNext, keymap.ModelPickerDecreaseEffort, keymap.ModelPickerIncreaseEffort:
 		r, _ := p.focused()
 		if ls := p.levelsFor(r); len(ls) > 0 {
-			if a == keymap.TabsPrev {
+			if a == keymap.TabsPrev || a == keymap.ModelPickerDecreaseEffort {
 				p.level = max(p.level-1, 0)
 			} else {
 				p.level = min(p.level+1, len(ls)-1)
@@ -430,10 +434,6 @@ func (p *Picker) choose(sessionOnly bool) tea.Cmd {
 
 func (p *Picker) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	switch msg.Text {
-	case "s":
-		if !p.o.FromConfig {
-			return true, p.choose(true)
-		}
 	case "r":
 		if p.o.CanRefresh && !p.refreshing {
 			p.refreshing = true
@@ -774,7 +774,7 @@ func (e *Effort) ID() string                   { return EffortID }
 func (e *Effort) Placement() dialogs.Placement { return dialogs.Pane }
 func (e *Effort) Modal() bool                  { return true }
 func (e *Effort) Contexts() []keymap.Context {
-	return []keymap.Context{keymap.Tabs, keymap.Select}
+	return []keymap.Context{keymap.EffortSlider, keymap.Select}
 }
 
 // Level is the level under the ▲.
@@ -796,10 +796,16 @@ func (e *Effort) choose(sessionOnly bool) tea.Cmd {
 
 func (e *Effort) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
 	switch a {
-	case keymap.TabsPrev, keymap.SelectPrev:
+	case keymap.TabsPrev, keymap.SelectPrev, keymap.EffortSliderDecrease:
 		e.cur = max(e.cur-1, 0)
-	case keymap.TabsNext, keymap.SelectNext:
+	case keymap.TabsNext, keymap.SelectNext, keymap.EffortSliderIncrease:
 		e.cur = min(e.cur+1, len(e.levels)-1)
+	case keymap.EffortSliderSessionOnly:
+		return true, e.choose(true)
+	case keymap.EffortSliderToggleUltra:
+		if e.o.UltracodeAvailable {
+			e.ultra = !e.ultra
+		}
 	case keymap.SelectAccept:
 		return true, e.choose(false)
 	case keymap.SelectCancel, keymap.AppEscape:
@@ -809,12 +815,6 @@ func (e *Effort) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 }
 
 func (e *Effort) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
-	if msg.Text == "s" {
-		return true, e.choose(true)
-	}
-	if msg.String() == "tab" && e.o.UltracodeAvailable {
-		e.ultra = !e.ultra
-	}
 	return true, nil
 }
 

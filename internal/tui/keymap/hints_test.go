@@ -8,21 +8,21 @@ import (
 	"testing"
 )
 
-// designPanel is the ? panel of design §2.4.6 in column-major order.
+// designPanel is Claude Code 2.1.339's ? panel in column-major order
+// (its three columns, without the gated shell-mode and image rows).
 var designPanel = []string{
 	"/ for commands",
 	"@ for file paths",
-	"pgup/pgdn to scroll",
-	"ctrl+r to search prompts",
-	"ctrl+end to jump to bottom",
-	"esc esc to clear input",
+	"/btw for side question",
+	"esc twice to clear input",
+	"shift+tab to cycle modes",
 	"ctrl+o to see full transcript",
 	"ctrl+t to toggle tasks",
-	`\ then enter for newline`,
-	"ctrl+s to stash prompt",
+	`backslash (\) then enter to add a line`,
 	"ctrl+shift+_ to undo",
 	"ctrl+z to suspend",
 	"alt+p to switch model",
+	"ctrl+s to stash prompt",
 	"ctrl+g to edit in $EDITOR",
 	"/keybindings to customize",
 }
@@ -58,6 +58,7 @@ func TestHintsDesignOrder(t *testing.T) {
 
 func TestHintsFeatureFilter(t *testing.T) {
 	off := map[string]bool{FeatureTodos: true, FeatureFileList: true}
+	_ = HintColumn
 	got := render(Default().Hints(func(f string) bool { return designAvail(f) && !off[f] }))
 	for _, h := range got {
 		if strings.Contains(h, "toggle tasks") || strings.Contains(h, "file paths") {
@@ -67,10 +68,10 @@ func TestHintsFeatureFilter(t *testing.T) {
 	if len(got) != len(designPanel)-2 {
 		t.Errorf("got %d hints: %q", len(got), got)
 	}
-	// Client features (history search, stash, $EDITOR, /keybindings) are
-	// never gated: a filter that refuses everything keeps them.
+	// Client features (stash, $EDITOR, /keybindings) are never gated: a
+	// filter that refuses everything keeps them.
 	none := render(Default().Hints(func(string) bool { return false }))
-	for _, want := range []string{"ctrl+r to search prompts", "ctrl+s to stash prompt", "ctrl+g to edit in $EDITOR", "/keybindings to customize"} {
+	for _, want := range []string{"ctrl+s to stash prompt", "ctrl+g to edit in $EDITOR", "/keybindings to customize"} {
 		if !slices.Contains(none, want) {
 			t.Errorf("client hint %q gated: %q", want, none)
 		}
@@ -86,8 +87,7 @@ func TestHintsFollowRebinding(t *testing.T) {
 	  {"context": "global", "bindings": {
 	    "ctrl+o": null, "alt+o": "app:toggleTranscript",
 	    "ctrl+z": null,
-	    "pgdown": null,
-	    "ctrl+end": null, "alt+G": "scroll:bottom"
+	    "alt+P": "chat:modelPicker"
 	  }},
 	  {"context": "composer", "bindings": {"alt+u": "composer:undo", "ctrl+g": "command:diff"}}
 	]}`))
@@ -98,15 +98,13 @@ func TestHintsFollowRebinding(t *testing.T) {
 	want := map[string]bool{
 		"alt+o to see full transcript": true,
 		"alt+u to undo":                true, // user key first
-		"alt+g to jump to bottom":      true, // "alt+G": case-insensitive with alt
+		"alt+p to switch model":        true, // "alt+P": case-insensitive with alt
 	}
 	for _, h := range got {
 		delete(want, h)
 		switch {
 		case strings.HasSuffix(h, "to suspend"):
 			t.Errorf("unbound action still hinted: %q", h)
-		case strings.HasSuffix(h, "to scroll"):
-			t.Errorf("multi-key hint with an unbound action still shown: %q", h)
 		case strings.HasSuffix(h, "in $EDITOR") && h != "ctrl+x ctrl+e to edit in $EDITOR":
 			// ctrl+g went to /diff; the chord still opens the editor.
 			t.Errorf("rebound key still hinted for the old action: %q", h)

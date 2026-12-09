@@ -107,7 +107,9 @@ func New(points []Checkpoint) *Picker {
 func (p *Picker) ID() string                   { return ID }
 func (p *Picker) Placement() dialogs.Placement { return dialogs.Pane }
 func (p *Picker) Modal() bool                  { return true }
-func (p *Picker) Contexts() []keymap.Context   { return []keymap.Context{keymap.Select} }
+func (p *Picker) Contexts() []keymap.Context {
+	return []keymap.Context{keymap.MessageSelector, keymap.Select}
+}
 
 func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
 	switch a {

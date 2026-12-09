@@ -16,6 +16,7 @@ import (
 func TestMain(m *testing.M) {
 	time.Local = time.UTC // goldens print wall-clock times
 	autoNoticeOn = false  // fixtures start in auto mode; one test turns it on
+	agentsHintFor = 0     // the first ten seconds' `← for agents`; one test turns it on
 	os.Exit(m.Run())
 }
 

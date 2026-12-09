@@ -49,6 +49,9 @@ func lineOf(lines []string, s string) int {
 func drawnCaret(lines []string) (x, y int, cell string, ok bool) {
 	sgr := regexp.MustCompile(`\x1b\[([0-9;]*)m`)
 	for i, l := range lines {
+		if strings.HasPrefix(ansi.Strip(l), "  Ask ") {
+			continue // the current tab of the header is reverse video too
+		}
 		for _, m := range sgr.FindAllStringSubmatchIndex(l, -1) {
 			if !slices.Contains(strings.Split(l[m[2]:m[3]], ";"), "7") {
 				continue
@@ -71,7 +74,7 @@ func TestQuestionOtherFocusedEmpty(t *testing.T) {
 	act(t, e, q, key("down"))
 	lines := q.View(e, 80, 40)
 	got := plain(append([]string(nil), lines...))
-	for _, want := range []string{"❯ 3. Type something.", "Enter to select · ↑/↓ to navigate · ctrl+g to edit in Vim · Esc to cancel"} {
+	for _, want := range []string{"  ❯ 3. Type something else", "  ↑/↓ to navigate · Enter to submit · ctrl+g to edit in Vim · Esc to cancel"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in\n%s", want, got)
 		}
@@ -80,20 +83,20 @@ func TestQuestionOtherFocusedEmpty(t *testing.T) {
 		t.Fatalf("a drawn caret:\n%s", got)
 	}
 	x, y, cell, ok := drawnCaret(lines)
-	if !ok || x != 5 || cell != "T" || y != lineOf(lines, "❯ 3. Type something.") {
-		t.Fatalf("caret = %d,%d,%q,%v; want 5,%d,T", x, y, cell, ok, lineOf(lines, "❯ 3. Type something."))
+	if !ok || x != 7 || cell != "T" || y != lineOf(lines, "❯ 3. Type something else") {
+		t.Fatalf("caret = %d,%d,%q,%v; want 7,%d,T", x, y, cell, ok, lineOf(lines, "❯ 3. Type something else"))
 	}
 	// Away from the row: no caret, no ctrl+g hint, placeholder stays.
-	act(t, e, q, key("down"))
+	act(t, e, q, key("up"))
 	lines = q.View(e, 80, 40)
 	got = plain(append([]string(nil), lines...))
-	if _, _, _, ok := drawnCaret(lines); ok || strings.Contains(got, "ctrl+g") || !strings.Contains(got, "  3. Type something.") {
+	if _, _, _, ok := drawnCaret(lines); ok || strings.Contains(got, "ctrl+g") || !strings.Contains(got, "    3. Type something else") {
 		t.Fatalf("unfocused: ok=%v\n%s", ok, got)
 	}
-	// Multi-select questions drop the period (Claude Code).
+	// A multi-select question: boxes, and the row that submits.
 	m, me := otherPane(t, true, 1, "")
-	if got := plain(m.View(me, 80, 40)); !strings.Contains(got, "3. Type something\n") || strings.Contains(got, "Type something.") {
-		t.Fatalf("multi-select placeholder:\n%s", got)
+	if got := plain(m.View(me, 80, 40)); !strings.Contains(got, "    3. [ ] Type something else\n       Submit\n") {
+		t.Fatalf("multi-select rows:\n%s", got)
 	}
 }
 
@@ -109,12 +112,12 @@ func TestQuestionOtherTyping(t *testing.T) {
 	if got := plain(append([]string(nil), lines...)); !strings.Contains(got, "❯ 3. hello world\n") || strings.Contains(got, "Type something") {
 		t.Fatalf("typed:\n%s", got)
 	}
-	if x, _, cell, ok := drawnCaret(lines); !ok || x != 5+11 || cell != " " {
-		t.Fatalf("caret x = %d %q ok=%v, want 16 blank", x, cell, ok)
+	if x, _, cell, ok := drawnCaret(lines); !ok || x != 7+11 || cell != " " {
+		t.Fatalf("caret x = %d %q ok=%v, want 18 blank", x, cell, ok)
 	}
 	act(t, e, q, tea.KeyPressMsg{Code: tea.KeyLeft})
 	act(t, e, q, tea.KeyPressMsg{Code: tea.KeyLeft})
-	if x, _, cell, _ := drawnCaret(q.View(e, 80, 40)); x != 14 || cell != "l" || q.tab != 0 {
+	if x, _, cell, _ := drawnCaret(q.View(e, 80, 40)); x != 16 || cell != "l" || q.tab != 0 {
 		t.Fatalf("after ←←: x=%d %q tab=%d", x, cell, q.tab)
 	}
 	typeText(t, e, q, "X")
@@ -133,28 +136,28 @@ func TestQuestionOtherTyping(t *testing.T) {
 	act(t, e, q, tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
 	act(t, e, q, tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl})
 	typeText(t, e, q, "a long answer that has to wrap past the edge of a narrow pane")
-	lines = q.View(e, 40, 40)
-	checkWidth(t, lines, 40)
+	lines = q.View(e, 42, 40)
+	checkWidth(t, lines, 42)
 	got := plain(append([]string(nil), lines...))
-	for _, want := range []string{"❯ 3. a long answer that has to wrap past\n     the edge of a narrow pane\n"} {
+	for _, want := range []string{"  ❯ 3. a long answer that has to wrap past\n       the edge of a narrow pane\n"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("wrap: missing %q in\n%s", want, got)
 		}
 	}
 	x, y, _, ok := drawnCaret(lines)
-	if !ok || x != 5+len("the edge of a narrow pane") || y != lineOf(lines, "     the edge of a narrow pane") {
+	if !ok || x != 7+len("the edge of a narrow pane") || y != lineOf(lines, "     the edge of a narrow pane") {
 		t.Fatalf("wrapped caret = %d,%d,%v", x, y, ok)
 	}
-	// Enter answers with the text and moves to the next tab; the chip is
-	// checked (☒) and the row shows the text with a ✔ when unfocused.
+	// Enter answers with the text and moves to the next tab; the tab is
+	// marked ✔ and the row shows the text with a ✔ when unfocused.
 	act(t, e, q, key("enter"))
 	if q.tab != 1 {
 		t.Fatalf("enter with text stayed on tab %d", q.tab)
 	}
 	act(t, e, q, shiftTab())
-	act(t, e, q, key("down"))
+	act(t, e, q, key("up"))
 	got = plain(q.View(e, 120, 40))
-	if !strings.Contains(got, "☒ Filename") || !strings.Contains(got, "  3. a long answer that has to wrap past the edge of a narrow pane ✔") {
+	if !strings.Contains(got, "Filename ✔") || !strings.Contains(got, "  3. a long answer that has to wrap past the edge of a narrow pane ✔") {
 		t.Fatalf("answered:\n%s", got)
 	}
 }

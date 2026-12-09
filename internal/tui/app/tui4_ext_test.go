@@ -391,9 +391,9 @@ func TestHooksListAndDetailAreReadOnly(t *testing.T) {
 	}
 	f.mustContain("Hooks", "3 hooks on 2 events",
 		"This menu is read-only. To add or change a hook, edit settings.json or ask the model. Learn more:",
-		"PreToolUse before tool execution", "[User] ~/.config/sxh/hooks/check.sh", "Bash · command",
-		"[Project] ./scripts/guard.sh --strict", "UserPromptSubmit when the user submits a prompt",
-		"[Plugin] echo prompt >> log.txt", "All events", "↑/↓ to navigate · Enter to view · Esc to close")
+		"PreToolUse  before tool execution", "[User]    ~/.config/sxh/hooks/check.sh", "Bash · command",
+		"[Project] ./scripts/guard.sh --strict", "UserPromptSubmit  when the user submits a prompt",
+		"[Plugin]  echo prompt >> log.txt", "All events", "↑/↓ to navigate · Enter to view · Esc to close")
 	if strings.Contains(f.screen(), "[2J") || strings.Contains(f.screen(), "(all)") {
 		t.Fatalf("command not sanitised or matcher shown:\n%s", f.screen())
 	}
@@ -909,10 +909,12 @@ func TestPluginEnableRefusedIsShownAndListReread(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/plugin enable toolkit")
 	f.mustContain("Enable plugin toolkit 1.2.0?")
+	// Typing "/plugin " also reads the list, for the argument completions.
+	before := len(f.link.CallsTo("plugin.list"))
 	f.key("1")
 	f.mustContain("plugin.enable failed: conflict: plugin changed since reviewed", "◯ disabled")
-	if n := len(f.link.CallsTo("plugin.list")); n != 2 {
-		t.Fatalf("plugin.list calls %d, want a re-read after the refusal", n)
+	if n := len(f.link.CallsTo("plugin.list")); n != before+1 {
+		t.Fatalf("plugin.list calls %d after the refusal, want %d (a re-read)", n, before+1)
 	}
 }
 

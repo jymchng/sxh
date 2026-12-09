@@ -126,7 +126,7 @@ func itemContent(in *sqlite.Interaction, overrides map[string]any) json.RawMessa
 	m["kind"] = in.Kind
 	m["state"] = in.State
 	if len(in.Answer) > 0 {
-		m["answer"] = json.RawMessage(in.Answer)
+		m["answer"] = PublicAnswer(in.Answer)
 	}
 	if in.AnsweredBy != "" {
 		m["answered_by"] = in.AnsweredBy
@@ -180,7 +180,7 @@ func resolvedEvent(in *sqlite.Interaction) Event {
 		m["resolved_at"] = in.ResolvedAt.UnixNano()
 	}
 	if in.State == sqlite.InteractionAnswered {
-		m["answer"] = json.RawMessage(rawOrEmpty(in.Answer))
+		m["answer"] = PublicAnswer(json.RawMessage(rawOrEmpty(in.Answer)))
 		m["answered_by"] = in.AnsweredBy
 		return Event{Type: EventAnswered, Payload: m}
 	}

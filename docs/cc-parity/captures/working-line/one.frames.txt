@@ -1,0 +1,515 @@
+=== 7512 ms
+❯ wl-one go
+✽ Swirling…
+=== 9605 ms
+❯ wl-one go
+* Swirling…
+=== 9688 ms
+❯ wl-one go
+✽ Swirling…
+=== 9703 ms
+❯ wl-one go
+✻ Swirling…
+=== 9914 ms
+❯ wl-one go
+✶ Swirling…
+=== 10408 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+* Swirling… (3s · ↓ 38 tokens)
+=== 10514 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+· Swirling… (3s · ↓ 200 tokens)
+=== 10690 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✢ Swirling… (3s · ↓ 225 tokens)
+=== 10710 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✢ Swirling… (3s · ↓ 225 tokens)
+=== 11094 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✻ Swirling… (3s · ↓ 316 tokens)
+=== 11805 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✶ Swirling… (4s · ↓ 332 tokens)
+=== 11912 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+* Swirling… (4s · ↓ 333 tokens)
+=== 12010 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✢ Swirling… (4s · ↓ 335 tokens)
+=== 12091 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✢ Swirling… (4s · ↓ 336 tokens)
+=== 12189 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+· Swirling… (4s · ↓ 339 tokens)
+=== 12303 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+· Swirling… (5s · ↓ 340 tokens)
+=== 12490 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 2s
+  ⎿  $ sleep 7
+· Swirling… (5s · ↓ 340 tokens)
+=== 12691 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 2s
+  ⎿  $ sleep 7
+✢ Swirling… (5s · ↓ 340 tokens)
+=== 12790 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 2s
+  ⎿  $ sleep 7
+* Swirling… (5s · ↓ 340 tokens)
+=== 12889 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 2s
+  ⎿  $ sleep 7
+✶ Swirling… (5s · ↓ 340 tokens)
+=== 13012 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 2s
+  ⎿  $ sleep 7
+✻ Swirling… (5s · ↓ 340 tokens)
+=== 13098 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 2s
+  ⎿  $ sleep 7
+✻ Swirling… (5s · ↓ 340 tokens)
+=== 13205 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 2s
+  ⎿  $ sleep 7
+✽ Swirling… (5s · ↓ 340 tokens)
+=== 13306 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 2s
+  ⎿  $ sleep 7
+✽ Swirling… (6s · ↓ 340 tokens)
+=== 13495 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 3s
+  ⎿  $ sleep 7
+✽ Swirling… (6s · ↓ 340 tokens)
+=== 13589 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 3s
+  ⎿  $ sleep 7
+✻ Swirling… (6s · ↓ 340 tokens)
+=== 13690 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 3s
+  ⎿  $ sleep 7
+✻ Swirling… (6s · ↓ 340 tokens)
+=== 13790 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 3s
+  ⎿  $ sleep 7
+✶ Swirling… (6s · ↓ 340 tokens)
+=== 13889 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 3s
+  ⎿  $ sleep 7
+* Swirling… (6s · ↓ 340 tokens)
+=== 14087 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 3s
+  ⎿  $ sleep 7
+✢ Swirling… (6s · ↓ 340 tokens)
+=== 14206 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 3s
+  ⎿  $ sleep 7
+· Swirling… (6s · ↓ 340 tokens)
+=== 14389 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 3s
+  ⎿  $ sleep 7
+· Swirling… (6s · ↓ 340 tokens)
+=== 14501 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 4s
+  ⎿  $ sleep 7
+· Swirling… (7s · ↓ 340 tokens)
+=== 14691 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 4s
+  ⎿  $ sleep 7
+✢ Swirling… (7s · ↓ 340 tokens)
+=== 15093 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 4s
+  ⎿  $ sleep 7
+✶ Swirling… (7s · ↓ 340 tokens)
+=== 15217 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 4s
+  ⎿  $ sleep 7
+✻ Swirling… (7s · ↓ 340 tokens)
+=== 15587 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 4s
+  ⎿  $ sleep 7
+✽ Swirling… (8s · ↓ 340 tokens)
+=== 15592 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 5s
+  ⎿  $ sleep 7
+✻ Swirling… (8s · ↓ 340 tokens)
+=== 16014 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 5s
+  ⎿  $ sleep 7 (3s)
+     (ctrl+b to run in background)
+✢ Swirling… (8s · ↓ 340 tokens)
+=== 16288 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 5s
+  ⎿  $ sleep 7 (3s)
+     (ctrl+b to run in background)
+✢ Swirling… (8s · ↓ 340 tokens)
+=== 16509 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 5s
+  ⎿  $ sleep 7 (3s)
+     (ctrl+b to run in background)
+· Swirling… (9s · ↓ 340 tokens)
+=== 16597 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 5s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+· Swirling… (9s · ↓ 340 tokens)
+=== 16610 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 6s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+✢ Swirling… (9s · ↓ 340 tokens)
+=== 16810 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 6s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+* Swirling… (9s · ↓ 340 tokens)
+=== 16909 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 6s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+✶ Swirling… (9s · ↓ 340 tokens)
+=== 17087 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 6s
+  ⎿  $ sleep 7 (4s)
+     (ctrl+b to run in background)
+✻ Swirling… (9s · ↓ 340 tokens)
+=== 17105 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 6s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+✻ Swirling… (9s · ↓ 340 tokens)
+=== 17201 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 6s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+✽ Swirling… (9s · ↓ 340 tokens)
+=== 17299 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 6s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+✽ Swirling… (10s · ↓ 340 tokens)
+=== 17401 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 6s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+✽ Swirling… (10s · ↓ 340 tokens)
+=== 17501 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 7s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+✽ Swirling… (10s · ↓ 340 tokens)
+=== 17596 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 7s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+✻ Swirling… (10s · ↓ 340 tokens)
+=== 17789 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 7s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+✶ Swirling… (10s · ↓ 340 tokens)
+=== 17910 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 7s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+* Swirling… (10s · ↓ 340 tokens)
+=== 18089 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 7s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+* Swirling… (10s · ↓ 340 tokens)
+=== 18107 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 7s
+  ⎿  $ sleep 7 (5s)
+     (ctrl+b to run in background)
+✢ Swirling… (10s · ↓ 340 tokens)
+=== 18194 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 7s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+· Swirling… (10s · ↓ 340 tokens)
+=== 18489 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 7s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+· Swirling… (11s · ↓ 340 tokens)
+=== 18504 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 8s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+· Swirling… (11s · ↓ 340 tokens)
+=== 18589 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 8s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+✢ Swirling… (11s · ↓ 340 tokens)
+=== 18888 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 8s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+* Swirling… (11s · ↓ 340 tokens)
+=== 18909 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 8s
+  ⎿  $ sleep 7 (6s)
+     (ctrl+b to run in background)
+✶ Swirling… (11s · ↓ 340 tokens)
+=== 19301 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up · 8s
+  ⎿  $ sleep 7 (7s)
+     (ctrl+b to run in background)
+✻ Swirling… (11s · ↓ 340 tokens)
+=== 19389 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up · 8s
+  ⎿  $ sleep 7 (7s)
+     (ctrl+b to run in background)
+✽ Swirling… (12s · ↓ 340 tokens)
+=== 20105 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✽ Swirling… (12s · ↓ 340 tokens)
+=== 20408 ms
+❯ wl-one go
+● Starting.
+● Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+· Swirling… (13s · ↓ 340 tokens)
+=== 20492 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+· Swirling… (13s · ↓ 340 tokens)
+=== 20614 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+✢ Swirling… (13s · ↓ 340 tokens)
+=== 20714 ms
+❯ wl-one go
+● Starting.
+  Verifying live with no warning, then clean up
+  ⎿  $ sleep 7
+* Swirling… (13s · ↓ 341 tokens)
+=== 20798 ms
+❯ wl-one go
+● Starting.
+  Ran 1 shell command
+●
+* Swirling… (13s · ↓ 341 tokens)
+=== 21009 ms
+❯ wl-one go
+● Starting.
+  Ran 1 shell command
+●
+✶ Swirling… (13s · ↓ 341 tokens)
+=== 21318 ms
+❯ wl-one go
+● Starting.
+  Ran 1 shell command
+●
+✽ Swirling… (14s · ↓ 346 tokens)
+=== 21501 ms
+❯ wl-one go
+● Starting.
+  Ran 1 shell command
+●
+✽ Swirling… (14s · ↓ 347 tokens)
+=== 21699 ms
+❯ wl-one go
+● Starting.
+  Ran 1 shell command
+●
+✻ Swirling… (14s · ↓ 347 tokens)
+=== 21887 ms
+❯ wl-one go
+● Starting.
+  Ran 1 shell command
+●
+✶ Swirling… (14s · ↓ 347 tokens)
+=== 21899 ms
+❯ wl-one go
+● Starting.
+  Ran 1 shell command
+●
+* Swirling… (14s · ↓ 349 tokens)
+=== 22018 ms
+❯ wl-one go
+● Starting.
+  Ran 1 shell command
+●
+* Swirling… (14s · ↓ 350 tokens)
+=== 22192 ms
+❯ wl-one go
+● Starting.
+  Ran 1 shell command
+●
+✢ Swirling… (14s · ↓ 352 tokens)
+=== 22311 ms
+❯ wl-one go
+● Starting.
+  Ran 1 shell command
+●
+· Swirling… (14s · ↓ 354 tokens)
+=== 22388 ms
+❯ wl-one go
+● Starting.
+  Ran 1 shell command
+●
+· Swirling… (15s · ↓ 355 tokens)
+=== 22408 ms
+❯ wl-one go
+● Starting.
+  Ran 1 shell command
+●
+· Swirling… (15s · ↓ 357 tokens)
+=== 22594 ms
+❯ wl-one go
+● Starting.
+  Ran 1 shell command
+●
+· Swirling… (15s · ↓ 359 tokens)
+=== 22611 ms
+❯ wl-one go
+● Starting.
+  Ran 1 shell command
+●
+✢ Swirling… (15s · ↓ 361 tokens)
+=== 23089 ms
+❯ wl-one go
+● Starting.
+  Ran 1 shell command
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Baked for 15s · done 7:39 PM

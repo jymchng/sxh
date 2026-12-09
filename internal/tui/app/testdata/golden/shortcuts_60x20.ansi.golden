@@ -12,9 +12,9 @@
   [38;5;246m! for shell mode · needs user_shell[m
   / for commands
   [38;5;246m@ for file paths · needs workspace_files[m
-  pgup/pgdn to scroll
-  ctrl+r to search prompts
-  ctrl+end to jump to bottom
-  esc esc to clear input
+  [38;5;246m/btw for side question · needs side_query[m
+  esc twice to clear input
+  shift+tab to cycle modes
   ctrl+o to see full transcript
   [38;5;246mctrl+t to toggle tasks · needs todos[m
+  backslash (\) then enter to add a line

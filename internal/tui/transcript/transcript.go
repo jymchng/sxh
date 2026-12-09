@@ -116,11 +116,16 @@ type Options struct {
 	// BackgroundHintAfter, such as "ctrl+b ctrl+b (twice) to run in
 	// background" (the key comes from the keymap); "" shows none.
 	BackgroundHint string
+	// AutoCompactOff: the user turned auto-compact off; the context
+	// limit row says so (Claude Code's " · auto-compact is off · /config
+	// to turn it on").
+	AutoCompactOff bool
 }
 
 // BackgroundHintAfter is how long a command runs before the hint to move
-// it to the background appears (Claude Code: about 15 s, tui/21).
-const BackgroundHintAfter = 15 * time.Second
+// it to the background appears (Claude Code 2.1.339: about 3 s, the moment the command row shows its
+// elapsed time; research working-line.md).
+const BackgroundHintAfter = 3 * time.Second
 
 // withDefaults fills a nil theme or glyph set.
 func (o Options) withDefaults() Options {
@@ -168,6 +173,10 @@ type ToolRenderer struct {
 	// comment is not drawn (it went to the model; Claude Code draws
 	// none). nil, or a nil return, means "Not run · rejected".
 	Denied func(call, result *state.Item, c RenderCtx) []string
+	// Whole, when set, renders a finished call with its header (Claude
+	// Code's `● Answered Claude's questions:`); a nil return means the
+	// usual header and body.
+	Whole func(call, result *state.Item, c RenderCtx) []string
 	// Hidden draws nothing for the tool's calls, in the detailed view
 	// too (Claude Code's ScheduleWakeup: renderToolUseMessage is null).
 	Hidden bool
