@@ -98,8 +98,13 @@ func TestTranscriptFactRows(t *testing.T) {
 	e.waitTurn(t, second.ID)
 	path := filepath.Join(e.d.Dir, "projects", sxhhome.ProjectSlug(e.ws), e.sid+".jsonl")
 	// The facts follow the end of a turn (an event listener writes them).
+	// The session can be idle for a moment between the two turns, so the
+	// same tail may follow the first turn: the second turn's
+	// turn_duration row says its end was written too.
 	eventually(t, "the facts after the second turn", func() bool {
-		return factTail(t, path) == "last-prompt,mode,permission-mode,cost-state"
+		b, _ := os.ReadFile(path)
+		return strings.Contains(string(b), `"turnId":"`+second.ID+`","itemType":"turn_duration"`) &&
+			factTail(t, path) == "last-prompt,mode,permission-mode,cost-state"
 	})
 	if _, err := e.d.App.SessionUpdate(ctx(t), e.sid, "Release work", nil); err != nil {
 		t.Fatal(err)
