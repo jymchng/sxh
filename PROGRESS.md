@@ -4,6 +4,15 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 23:45 CET: v0.1.69 published, the first release under the new process
+
+- **First main ci failed** on 7ba205f3: the /plugin Installed tab e2e under tmux, where two back-to-back Esc keys merge into one Alt+Esc. The test was fixed to wait between them.
+- **Main ci passed** on 74a6b14f (run 48386761723), which also has the docs refresh and the 404 display name.
+- **Tagged v0.1.69 on 74a6b14f.** The release run 48388722899 took under 2 minutes: gate 7 s, four builds ~1 min, publish 15 s, 10 assets.
+- **The `dev` branch** (no CI) now holds every integration commit; main moves forward to it for releases.
+- **Removed worktrees:** gaps3 and its forks, and docs.
+- **Running:** 3E (TUI), 6A (agents and sessions), 6B (headless, config, memory, permissions) and the Wave 5 harness.
+
 ## 2026-12-09 23:00 CET: v0.1.69, the gaps wave
 
 - **Merged `worktree-agent-gaps3`** (45bf4dba, with its forks -mcp, -plug, -tab and -err). It is the first merge under the new process: no branch ci; the full ci runs on main, and the tag comes after it passes.
