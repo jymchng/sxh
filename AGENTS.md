@@ -75,8 +75,11 @@ These rules apply to every human or AI contributor, including subagents.
   `-run` on the end-to-end scenarios of their feature and only the goldens
   whose screens they changed. They never run the full
   `go test ./...` or the whole `tests/tui` suite, and they cancel any such
-  long run. The integration owner runs the full suite once when merging
-  into `main`.
+  long run. The full suite runs only in CI (owner instruction,
+  2026-12-09): before tagging a merge into `main`, the integration owner
+  runs gofmt, vet, build and the tests of the packages the merge
+  changed. The release workflow's verify job runs `go test ./...`, and
+  a verify failure is fixed in the next version.
 - Implementers finish the job (owner instruction, 2026-12-07): every
   difference from Claude Code found in their area is implemented; a final
   report has no "left different" list except explicit owner decisions.

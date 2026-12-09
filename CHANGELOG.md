@@ -53,6 +53,17 @@
 - Session transcripts under `~/.sxh/projects` hold Claude Code's rows for
   a skill's turn (command tags, a hidden companion row with the
   instructions, `attributionSkill` on the answers).
+
+## v0.1.60 — 2026-12-09 — stale agent worktree sweep fixed for git 2.56
+
+### Fixed
+- The sweep of stale agent worktrees could remove a worktree whose
+  branch held commits found nowhere else, with git 2.56 or later: git
+  2.56 matches `rev-list --exclude` against the short branch name, so
+  the worktree's own branch counted as holding its work. Both forms are
+  now excluded. (The v0.1.59 release build failed on this; v0.1.59 has
+  no published files.)
+
 ## v0.1.59 — 2026-12-09 — headless, configuration and launch as Claude Code's (wave 3C)
 
 ### Changed
