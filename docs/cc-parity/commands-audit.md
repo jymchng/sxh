@@ -425,7 +425,7 @@ Then the spinner shows "Moving to the background…". On success the TUI exits a
   - A proposal review, then a write to `autoMode.environment`, with the choices "Add to them (keeps your existing entries)" or "Start fresh (replaces the environment section)".
 - Errors include "/auto-mode-setup doesn't take arguments — run it on its own to open the setup dialog…" and "Discarded — nothing was saved. Re-run /auto-mode-setup anytime." All strings are in `ams_full.js`.
 
-- **n/a, left unregistered** (Anthropic service flag `envOnboarding`).
+- **Built in 3H (owner decision 2026-12-09)**; see §9, "/auto-mode-setup". 2.1.339 runs it without the flag.
 
 #### /insights (prompt)
 - Runs locally; it does not need an Anthropic service.
@@ -1188,7 +1188,7 @@ The 2.1.339 menu lists 80 commands in this shape. Against sxh's:
 | `/artifacts` | "Browse your published and shared artifacts"; needs a Claude subscription, so not listed here | sxh's own command and text | kept: sxh lists what the session published, it has no shared artifacts |
 | `/login`, `/logout`, `/mobile`, `/passes`, `/setup-bedrock`, `/fast` "(Opus 5.5)" | listed | not offered, or sxh's provider-neutral text | kept (owner decision: account, login and telemetry stay unwired) |
 | `/radio`, `/stickers` | listed; the Extras plugin opens `https://clau.de/radio` in the browser and asks Anthropic for the sticker stock | hidden; `/<name> comes from Extras, which isn't running in this session.` (2.1.337's stub text) | kept: both are Anthropic promotions that contact Anthropic (owner rule: nothing is sent to Anthropic) |
-| `/auto-mode-setup` | listed: "Teach auto mode about your environment" (in 2.1.337 it was behind the `envOnboarding` flag) | not registered (recorded n/a under CMD-45) | **open question for the owner**, below |
+| `/auto-mode-setup` | listed: "Teach auto mode about your environment" (in 2.1.337 it was behind the `envOnboarding` flag) | built (CMD-74) | owner decision 2026-12-09: built as Claude Code, below |
 
 ### Unknown and unavailable commands (CMD-49)
 
@@ -1299,16 +1299,67 @@ background…`, the `backgrounded · <id>` block; the `Scroll speed` dialog
 and its three records. No change needed, except `/scroll-speed`'s
 JetBrains predicate above.
 
-### Open question: /auto-mode-setup
+### /auto-mode-setup (built; owner decision 2026-12-09)
 
 2.1.339 lists `/auto-mode-setup` and runs it without any Anthropic
-service flag (in 2.1.337 `isEnabled` needed `envOnboarding`, which is
-why §4 recorded it as n/a). It opens "Teach auto mode about your
-environment?" (rows `How you use Claude here  Mixed`, `Also scan shell
-history  on`, `Also scan your other repos  off`, `Continue`; `↑/↓ to
-navigate · Space to toggle · Esc to cancel`), scans the project, recent
-sessions and optionally the shell history and other repositories, has the
-model draft `autoMode.environment` entries, and writes them after a
-review. Not built in 3H: it is a model-driven wizard of the auto mode
-area, and the earlier n/a was an owner-visible record. The owner decides
-whether sxh gets it.
+service flag (2.1.337's `isEnabled` needed `envOnboarding`). The owner
+decided to build it as Claude Code does: the proposal comes from the
+session's own model, so nothing goes to Anthropic. Measured live on
+2.1.339 (tmux, a local stand-in API serving a canned proposal) and built
+as measured:
+
+- **Consent** under a `▔` rule in the permission colour: `Teach auto mode
+  about your environment?`, the paragraph (`sxh reads this project, your
+  recent sxh sessions, … The model analyzes …`), rows `How you use sxh
+  here  Mixed` (←/→ cycles Work, Open source, Hobby, Mixed, shown `‹ Work
+  ›` while focused), `Also scan shell history  on`, `Also scan your other
+  repos  off`, `Continue`; the focus starts on the shell-history row; the
+  hint `↑/↓ to navigate · Space to toggle · Esc to cancel` (`←/→ to
+  adjust` on the posture row, `Enter to continue` on Continue) loses its
+  navigate part when it does not fit (52 columns and less). Esc records
+  nothing.
+- **Existing entries**: `You already have auto-mode entries — add to them,
+  or start fresh?` (bold, uncoloured), `1. Add to them (keeps your
+  existing entries)`, `2. Start fresh (replaces the environment section)`,
+  `3. Cancel`.
+- **Scan**: `⎿ Gathering data and drafting your auto-mode setup; back
+  soon`; a background task (`auto-mode scan` pill, `scanning for auto-mode
+  setup  running` row after a blank row in the tasks list, `2 background
+  tasks` with a shell); its detail `Auto mode setup scan`, `Ns`, `Status:
+  running`, `Scanning your repo and recent sessions, then drafting an auto
+  mode proposal. The review opens when it’s ready.`, `← to go back · x to
+  stop · Enter/Space to close · Esc to close`. Stopping says nothing.
+  `/auto-mode-setup` again: `An auto-mode setup is already in progress — …`.
+- **The model call**: Claude Code's system prompt and recon sections
+  (`## Pre-gathered recon …`, names only), the JSON schema of six string
+  arrays, thinking off, 4096 tokens; the checks of the answer with
+  Claude Code's failure texts (`Auto-mode setup scan failed:
+  autoMode.environment must not contain "$defaults". …`, `The proposal
+  offered to remove a permissions.allow rule the scan of your settings
+  didn’t flag, …`).
+- **Review** under a `─` rule: `Review proposed auto-mode setup`, bold
+  sections `Environment`, `Allow carve-outs`, `Extra soft blocks`, `Extra
+  hard blocks`, `Notes` (dim), entries `    · entry` wrapping back to the
+  margin, `$defaults` hidden, ` none suggested`; `❯ Looks good — save it`,
+  `Discard and exit`. Esc or Discard: `∷ Auto-mode proposal discarded —
+  nothing was saved. Re-run /auto-mode-setup anytime.`
+- **Write** to `autoMode` of the user settings, in the chosen mode, every
+  other member kept; `∷ Saved to <path> (environment, allow, hard_deny;
+  kept N existing environment entries; removed 1 permissions.allow entry).
+  Run `sxh auto-mode config` to see the effective result.`
+- **Rules that skip checks**: `Review rules that skip checks`, the dim
+  paragraph, `   · Bash(*)`, the restore note, `Remove them all` / `Pick
+  which to remove` / `Leave them`, `Esc to skip`; the pick list `[ ]`,
+  `[✔]` in green, a bold `Remove selected` right under the rules.
+- **The offer** after five blocks in auto mode, from the fifth start, when
+  no scope sets `autoMode.environment` (`autoModeEnvSetup` in the global
+  state; `Not now` waits seven days): `Auto mode works better when it knows
+  your environment. Takes about a minute.` with Yes / Not now / Don't show
+  again. Not reproduced live (it needs real classifier blocks); built from
+  the bundle's texts and state keys.
+
+Daemon methods `permission.auto_mode.setup.status|propose|cancel|write`
+(feature `auto_mode_setup`, docs/protocol/permissions.md); the engine is
+`internal/automodesetup`, the TUI `internal/tui/app/cmd_auto_mode_setup.go`
+and `internal/tui/dialogs/automode_setup.go`. `/insights` recommends the
+command as Claude Code does. Requirement CMD-74.

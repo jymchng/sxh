@@ -23,7 +23,7 @@ func setupFixture(t *testing.T, status map[string]any) *fixture {
 	}), append([]string{string(GateAutoModeSetup), string(daemonlink.GateAutoMode)}, recFeatures...)...)
 }
 
-// CMD-56: arguments are refused with Claude Code's text; nothing reaches
+// CMD-74: arguments are refused with Claude Code's text; nothing reaches
 // the daemon.
 func TestAutoModeSetupArgs(t *testing.T) {
 	f := setupFixture(t, map[string]any{"available": true})
@@ -39,7 +39,7 @@ func TestAutoModeSetupArgs(t *testing.T) {
 	}
 }
 
-// CMD-56: existing entries ask "add to them, or start fresh"; Esc on
+// CMD-74: existing entries ask "add to them, or start fresh"; Esc on
 // the consent form records nothing; the accepted proposal is written in
 // the chosen mode and the saved line counts the kept entries.
 func TestAutoModeSetupFlow(t *testing.T) {
@@ -96,7 +96,7 @@ func TestAutoModeSetupFlow(t *testing.T) {
 	}
 }
 
-// CMD-56: Esc on the review discards the proposal with Claude Code's
+// CMD-74: Esc on the review discards the proposal with Claude Code's
 // notice.
 func TestAutoModeSetupDiscard(t *testing.T) {
 	f := setupFixture(t, map[string]any{"available": true})

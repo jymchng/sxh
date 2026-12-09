@@ -9,7 +9,7 @@ import (
 	"github.com/sxh-io/sxh/tests/tui/harness"
 )
 
-// CMD-56: /auto-mode-setup as Claude Code 2.1.339: the consent form, the
+// CMD-74: /auto-mode-setup as Claude Code 2.1.339: the consent form, the
 // scan as a background task, the review of the proposal, the write to
 // the user settings and the review of the permissions.allow rules that
 // skip checks. The proposal comes from the session's model (the fake

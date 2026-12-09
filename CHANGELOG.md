@@ -22,6 +22,22 @@
   folder, and prints the memory split. Open the files with `go tool
   pprof`. New method `runtime.heapdump`, capability string `heap_dump`.
 
+- **`/auto-mode-setup`** ("Teach auto mode about your environment"), as
+  in Claude Code 2.1.339: a consent form (how you use sxh here, and
+  whether to also scan the shell history and your other repositories),
+  a scan that runs as a background task (`auto-mode scan`) and keeps
+  names only, a proposal drafted by the session's own model, its review,
+  and the write to `autoMode` of `~/.sxh/settings.json` (add to the
+  existing entries or start fresh). Broad `permissions.allow` rules that
+  skip auto mode's checks can be removed in the same step. After five
+  blocks in auto mode sxh offers the setup once, and `/insights`
+  recommends it. Nothing is sent to Anthropic. New methods
+  `permission.auto_mode.setup.status|propose|cancel|write`, capability
+  string `auto_mode_setup`.
+- **`Cd(/x)` rules** are rooted at their own source, as in Claude Code: a
+  project or local settings rule at the project root, a user, managed or
+  flag settings rule at the folder of its settings file.
+
 ### Changed
 - **An unknown command is a notice row in the conversation**, as in
   Claude Code 2.1.339: `∷ Unknown command: /x. Did you mean /y?` (it was

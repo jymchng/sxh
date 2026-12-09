@@ -464,10 +464,9 @@ Anthropic and account, login and telemetry stay unwired":
   sign-in); only the provider one can apply to sxh.
 - **`/radio` and `/stickers` stay hidden stubs**: in 2.1.339 they open
   Anthropic's radio page and ask Anthropic for the sticker stock.
-- **`/auto-mode-setup` is not built.** 2.1.339 offers it without a
-  service flag (2.1.337 hid it behind one). It is a model-driven wizard
-  that writes `autoMode.environment`; whether sxh gets it is an open
-  owner question (commands-audit.md, section 9).
+- **`/auto-mode-setup` asks the session's own model** for its proposal
+  (Claude Code asks its default model through Anthropic's API); the
+  wizard, the scan and the write are Claude Code's.
 
 Defaults kept after the audit (each owner question answered "keep"):
 

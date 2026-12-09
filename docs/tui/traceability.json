@@ -5199,7 +5199,7 @@
   },
   "CMD-45": {
     "impl": "",
-    "notes": "Anthropic account, cloud and product commands. Checked 2026-12-08. In flight: origin/worktree-agent-commands nevertheless implements the locally buildable ones from this list: /ide (abfb8510, lock-file discovery and the ide MCP server), /powerup (a46f3f76), /radio and /stickers (hidden stubs with `/radio comes from Extras, which isn't running in this session.`); /auto-mode-setup stays n.a. (flag envOnboarding). | Re-measured 2026-12-09 on Claude Code 2.1.339 (wave 3H): /auto-mode-setup is now listed and runs without a service flag (a model-driven wizard writing autoMode.environment); not built, open owner question (docs/cc-parity/commands-audit.md §9). /radio and /stickers work there through the Extras plugin and contact Anthropic; sxh keeps the hidden stubs. The other commands of Claude Code's availability table answer `/<name> isn't available with <provider>.` (CMD-49).",
+    "notes": "Anthropic account, cloud and product commands. Checked 2026-12-08. In flight: origin/worktree-agent-commands nevertheless implements the locally buildable ones from this list: /ide (abfb8510, lock-file discovery and the ide MCP server), /powerup (a46f3f76), /radio and /stickers (hidden stubs with `/radio comes from Extras, which isn't running in this session.`); /auto-mode-setup stays n.a. (flag envOnboarding). | Re-measured 2026-12-09 on Claude Code 2.1.339 (wave 3H): /auto-mode-setup is now listed and runs without a service flag (a model-driven wizard writing autoMode.environment); not built, open owner question (docs/cc-parity/commands-audit.md §9). /radio and /stickers work there through the Extras plugin and contact Anthropic; sxh keeps the hidden stubs. The other commands of Claude Code's availability table answer `/<name> isn't available with <provider>.` (CMD-49). | 2026-12-09: /auto-mode-setup built (owner decision; CMD-74).",
     "status": "n.a.",
     "tests": ""
   },
@@ -5562,5 +5562,11 @@
     "impl": "internal/codereview/codereview.go (ParseArgs)",
     "tests": "internal/codereview: TestIncludeFlags, TestPromptsOfClaudeCode339",
     "notes": "2.1.339's new description sentence, the nit / pre-existing filter and the second look are switched on from Anthropic's server and are off without it (checked live, docs/cc-parity/diff-2.1.337-2.1.339.md); not built."
+  },
+  "CMD-74": {
+    "status": "done",
+    "impl": "internal/automodesetup (recon scan, prompt, proposal checks, settings merge); internal/application/automode_setup.go; internal/server/routes_automode_setup.go (permission.auto_mode.setup.status|propose|cancel|write, feature auto_mode_setup); internal/tui/app/cmd_auto_mode_setup.go (command, scan task, offer); internal/tui/dialogs/automode_setup.go (consent, existing entries, review, flagged rules, pick list, scan detail), tasks.go (scan row); internal/extensions/module/builtin_insights.go (recommendation)",
+    "tests": "go test ./internal/automodesetup; go test ./internal/tui/app -run TestAutoModeSetup; go test ./internal/tui/dialogs -run TestSetup; go test ./tests/tui -run TestAutoModeSetupWizard",
+    "notes": "/auto-mode-setup as Claude Code 2.1.339 (live capture 2026-12-09): owner decision 2026-12-09, the proposal comes from the session's own model; nothing goes to Anthropic. docs/cc-parity/commands-audit.md §9."
   }
 }
