@@ -45,6 +45,9 @@ type ccOut struct {
 	// denials are the turn's permission_denials.
 	denials []ccDenial
 	denied  map[string]bool
+	// pendingDenied: denied calls whose permission_denied line waits for
+	// the call's error result.
+	pendingDenied map[string]ccPendingDenial
 	// collected holds the messages of a `json --verbose` run, which
 	// prints them as one array at the end.
 	collected []any
@@ -54,6 +57,8 @@ type ccOut struct {
 	// init builds the init message (nil once written).
 	init func() any
 }
+
+type ccPendingDenial struct{ tool, reason string }
 
 type ccCall struct {
 	name  string
@@ -68,7 +73,8 @@ type ccDenial struct {
 }
 
 func newCCOut(sid string) *ccOut {
-	return &ccOut{sid: sid, calls: map[string]ccCall{}, denied: map[string]bool{}, written: map[string]bool{}}
+	return &ccOut{sid: sid, calls: map[string]ccCall{}, denied: map[string]bool{}, written: map[string]bool{},
+		pendingDenied: map[string]ccPendingDenial{}}
 }
 
 // ccUUID derives a stable UUID from an sxh id (item, event or turn id):
@@ -93,6 +99,7 @@ func ccTime(t time.Time) string {
 func (c *ccOut) newTurn(init func() any) {
 	c.denials, c.lastUsage, c.stopReason = nil, nil, ""
 	c.denied = map[string]bool{}
+	c.pendingDenied = map[string]ccPendingDenial{}
 	if !c.initDone {
 		c.init = init
 	}
@@ -458,7 +465,24 @@ func (r headlessRun) ccDenied(s *state.Session, callID, tool, message string, e 
 		call.input = json.RawMessage(`{}`)
 	}
 	c.denials = append(c.denials, ccDenial{ToolName: call.name, ToolUseID: callID, ToolInput: call.input})
-	r.emit(map[string]any{"type": "system", "subtype": "permission_denied", "tool_name": call.name, "tool_use_id": callID,
+	// The message is what the model reads: the call's error result,
+	// which follows (ccItem writes the line before it).
+	c.pendingDenied[callID] = ccPendingDenial{tool: call.name, reason: message}
+}
+
+// ccFlushDenied writes permission_denied for a denied call: before its
+// tool result (message is the result's text), or at the end of the turn
+// for a call that got none.
+func (r headlessRun) ccFlushDenied(callID, message string) {
+	p, ok := r.cc.pendingDenied[callID]
+	if !ok {
+		return
+	}
+	delete(r.cc.pendingDenied, callID)
+	if message == "" {
+		message = p.reason
+	}
+	r.emit(map[string]any{"type": "system", "subtype": "permission_denied", "tool_name": p.tool, "tool_use_id": callID,
 		"message": message, "uuid": ccUUID(r.sid, "denied", callID), "session_id": r.sid})
 }
 
@@ -517,6 +541,9 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 	case state.ItemToolResult:
 		id, out, isErr := it.ToolResult()
 		c.written[it.ID] = true
+		if parent == nil {
+			r.ccFlushDenied(id, out)
+		}
 		block := map[string]any{"type": "tool_result", "tool_use_id": id, "content": out}
 		result := any(out)
 		if isErr {
@@ -619,6 +646,11 @@ var terminalReasons = map[string]string{
 // result line of stream-json, the result object of json, or the array of
 // every message with `json --verbose`.
 func (r headlessRun) finishCC(res ccResult) {
+	if r.cc != nil {
+		for _, id := range sortedKeys(r.cc.pendingDenied) {
+			r.ccFlushDenied(id, "")
+		}
+	}
 	if c := r.cc; c != nil && !c.initDone && c.init != nil && (r.format == formatStreamJSON || r.verbose) {
 		c.initDone = true
 		init := c.init()
