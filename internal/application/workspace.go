@@ -1239,9 +1239,15 @@ func (s *Services) instructionOptions(ctx context.Context, sess *session.Session
 		legacy, _ := snap.Lookup("pluginConfigs", instructions.AgentsPluginID, "options", "projectInstructions")
 		opts.AgentsMode = instructions.AgentsMode(enabled, files, legacy)
 	}
+	window := s.instructionWindow(ctx, sess, provider, model)
 	if opts.MaxTotalBytes <= 0 {
-		opts.ContextWindow = s.instructionWindow(ctx, sess, provider, model)
+		opts.ContextWindow = window
 	}
+	if model == "" {
+		_, model = s.ModelSelection(sess)
+	}
+	opts.OnDemandMaxChars = instructions.OnDemandCap(window, providers.CanonicalClaude(model))
+	s.instructionControls(ctx, sess, &opts)
 	if home, err := os.UserHomeDir(); err == nil {
 		opts.HomeDir = home
 	}
