@@ -87,6 +87,7 @@ func (m *Module) Init(s *application.Services) error {
 	m.usage = New(s.DB().SQL(), newPriceTable(m.cfg).lookup)
 	m.obs = newObserver(func() time.Time { return m.usage.now() })
 	m.registerObservers()
+	m.registerMetrics()
 
 	s.Events().RegisterCommitHook(event.UsageRecorded, m.enrichUsage)
 	s.Events().RegisterCommitHook(event.MessageCreated, m.recordLines)

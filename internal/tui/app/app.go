@@ -81,6 +81,9 @@ type Options struct {
 	LaunchEnviron []string
 	// Hub opens the agent hub as the first screen (sxh agents).
 	Hub bool
+	// Resumed: the launch continued an existing session (-c, -r); a
+	// long, idle one asks "Resume this conversation?" first (SESS-17).
+	Resumed bool
 	// HubHolder is the session created only to hold that hub (plain `sxh
 	// agents`, HUB-27): hubs never list it, as Claude Code's agents view
 	// has no session of its own; RemoveHubHolder deletes it at exit.
@@ -283,6 +286,9 @@ func (m *Model) Exit() ExitInfo {
 
 // Init implements tea.Model.
 func (m *Model) Init() tea.Cmd {
+	if m.o.Resumed && m.o.Prompt == "" {
+		m.resumeSizePending()
+	}
 	return tea.Batch(append(m.initCmds, m.arm(), m.runAttachHooks())...)
 }
 

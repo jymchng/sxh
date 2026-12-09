@@ -12,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/usageview"
+	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
 )
 
@@ -163,64 +164,63 @@ func TestUsageLoopEvery(t *testing.T) {
 	}
 }
 
-// warmCache makes the session's prompt cache warm, with output so far.
-func warmCache(f *fixture) {
-	now := f.clock.Now().Unix()
-	f.emit(f.ev("usage.recorded", map[string]any{"turn_id": "t1", "provider": "gateway", "model": "gpt-6-luna",
-		"input_tokens": 10, "output_tokens": 50, "cache_read_tokens": 9000,
-		"session_totals": map[string]any{"input": 10, "output": 50, "cache_read": 9000, "requests": 2},
-		"prompt_cache": map[string]any{"warm": true, "caching_observed": true, "ttl": "5m", "requests": 2,
-			"last_activity_at": now, "expires_at": now + 300}}))
+// TestResumeSizeNotice: resuming a long conversation whose cache went
+// cold asks first, as Claude Code 2.1.337's g2i, with the cost of
+// re-reading it in place of the 5-hour-limit share (SESS-17).
+func TestResumeSizeNotice(t *testing.T) {
+	prep := func(tokens int64, idle time.Duration) func(l *daemonlink.FakeLink) {
+		return func(l *daemonlink.FakeLink) {
+			scriptModels(l)
+			l.Respond("session.context", map[string]any{"level": "ok", "percent_left": 40, "auto_compact": true,
+				"enforced": true, "effective_window": 400000, "context_tokens": tokens})
+			l.Snap.Items = []state.Item{{ID: "m1", Type: state.ItemAssistant, CreatedAt: fixedNow.Add(-idle)}}
+		}
+	}
+	resumed := func(tokens int64, idle time.Duration) *fixture {
+		f := newTUI4Fixture(t, prep(tokens, idle), "context", "model_switch")
+		f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
+		f.m.resumeSizePending()
+		f.run(f.m.contextPressureRefresh(), 0)
+		return f
+	}
+	f := resumed(152_300, 125*time.Minute)
+	if f.topID() != resumeSizeID {
+		t.Fatalf("no notice: top %q\n%s", f.topID(), f.screen())
+	}
+	f.mustContain("Resume this conversation?", "This conversation has been inactive for 2h 5m and is 152.3k tokens long.",
+		"1. Resume", "2. Start a new conversation")
+	// Esc resumes: nothing is created.
+	f.key("esc")
+	if f.topID() == resumeSizeID || len(f.link.CallsTo("session.create")) != 0 {
+		t.Fatalf("esc: top %q, creates %d", f.topID(), len(f.link.CallsTo("session.create")))
+	}
+	// It is asked once per resume.
+	f.run(f.m.contextPressureRefresh(), 0)
+	if f.topID() == resumeSizeID {
+		t.Fatal("asked again")
+	}
+	// A short conversation, or one still inside the cache lifetime, does
+	// not ask.
+	if g := resumed(60_000, 125*time.Minute); g.topID() == resumeSizeID {
+		t.Fatal("asked for a short conversation")
+	}
+	if g := resumed(152_300, 2*time.Minute); g.topID() == resumeSizeID {
+		t.Fatal("asked inside the cache lifetime")
+	}
+	// CLAUDE_CODE_RESUME_TOKEN_THRESHOLD moves the size threshold.
+	t.Setenv("CLAUDE_CODE_RESUME_TOKEN_THRESHOLD", "50000")
+	if g := resumed(60_000, 125*time.Minute); g.topID() != resumeSizeID {
+		t.Fatal("the threshold variable is not read")
+	}
 }
 
-// TestWarmCacheConfirm: a model or effort change while the prompt cache
-// may be warm asks first, as Claude Code 2.1.337's JIe (SESS-22).
-func TestWarmCacheConfirm(t *testing.T) {
-	f := modelFixture(t)
-	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
-	warmCache(f)
-	f.command("/model claude-opus-5-5")
-	if f.topID() != cacheWarnID {
-		t.Fatalf("no confirmation: top %q\n%s", f.topID(), f.screen())
-	}
-	f.mustContain("Switch model?", "Your next response will be slower and use more tokens",
-		"This conversation is cached for the current model. Switching to Opus 5.5 means the full history gets re-read.",
-		"1. Yes, switch to Opus 5.5", "2. No, go back")
-	if n := len(f.link.CallsTo("session.configure")); n != 0 {
-		t.Fatalf("switched before the answer: %d", n)
-	}
-	f.key("esc")
-	f.mustContain("Kept model as gpt-6-luna")
-	if n := len(f.link.CallsTo("session.configure")); n != 0 {
-		t.Fatalf("switched after No: %d", n)
-	}
-	// Effort: the same question, with "Kept effort level as high" on No.
-	f.command("/effort low")
-	f.mustContain("Change effort level?", "This conversation is cached for the current effort level. Switching to low means the full history gets re-read.")
-	f.key("esc")
-	f.mustContain("Kept effort level as high")
-	// Yes switches and acknowledges: no second question until more
-	// output is produced.
-	f.command("/model claude-opus-5-5")
-	f.key("enter")
-	if n := len(f.link.CallsTo("session.configure")); n != 1 {
-		t.Fatalf("session.configure after Yes: %d", n)
-	}
-	f.command("/effort low")
-	if f.topID() == cacheWarnID {
-		t.Fatal("asked again without new output")
-	}
-	// A cold cache never asks.
-	g := modelFixture(t)
-	g.command("/model claude-opus-5-5")
-	if g.topID() == cacheWarnID {
-		t.Fatal("asked without a warm cache")
-	}
-	h := modelFixture(t)
-	warmCache(h)
-	h.clock.Advance(6 * time.Minute)
-	h.command("/model claude-opus-5-5")
-	if h.topID() == cacheWarnID {
-		t.Fatal("asked after the TTL")
+func TestCCDuration(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		45 * time.Second: "45s", 5 * time.Minute: "5m", 125 * time.Minute: "2h 5m", 2 * time.Hour: "2h",
+		72 * time.Hour: "3d", 74 * time.Hour: "3d 2h", 74*time.Hour + 5*time.Minute: "3d 2h 5m", 89 * time.Second: "1m",
+	} {
+		if got := ccDuration(d); got != want {
+			t.Errorf("ccDuration(%v) = %q, want %q", d, got, want)
+		}
 	}
 }

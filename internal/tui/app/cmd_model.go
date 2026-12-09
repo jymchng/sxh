@@ -543,30 +543,6 @@ func (m *Model) effortCommand(args string) tea.Cmd {
 // "Set effort level to X (saved as your default for new sessions): …",
 // "Effort level set to auto", or "Couldn't set effort level: …".
 func (m *Model) setEffortLevel(args, level string, sessionOnly bool, t *effortTarget) tea.Cmd {
-	if m.effortChangeLosesCache(t, level) {
-		// SESS-22: the warm cache would be lost; ask first. No keeps
-		// the level (the command's "Kept effort level as X") or goes
-		// back to the slider.
-		tt := *t
-		return m.confirmCacheMiss("effort", level, func(m *Model) tea.Cmd {
-			return m.applyEffortLevel(args, level, sessionOnly, &tt)
-		}, func(m *Model) tea.Cmd {
-			if args == "" {
-				*feature[effortTarget](m, "effort") = tt
-				return m.Push(modelpick.NewEffort(tt.levels, tt.current, tt.info.DefaultEffort))
-			}
-			cur := tt.current
-			if cur == "" {
-				cur = "auto"
-			}
-			text := "Kept effort level as " + cur
-			return m.record("effort", args, text, recUser, toastFallback(text, 5*time.Second))
-		})
-	}
-	return m.applyEffortLevel(args, level, sessionOnly, t)
-}
-
-func (m *Model) applyEffortLevel(args, level string, sessionOnly bool, t *effortTarget) tea.Cmd {
 	if level == "max" || m.o.Prefs == nil {
 		sessionOnly = true
 	}
@@ -625,12 +601,6 @@ func modelNotAvailable(name string) string {
 }
 
 func (m *Model) switchModel(args string, l modelList) tea.Cmd {
-	return m.switchModelConfirmed(args, l, false)
-}
-
-// switchModelConfirmed is switchModel; confirmed skips the warm-cache
-// confirmation (the user already said yes).
-func (m *Model) switchModelConfirmed(args string, l modelList, confirmed bool) tea.Cmd {
 	f := strings.Fields(args)
 	name := f[0]
 	if name == "default" {
@@ -655,22 +625,6 @@ func (m *Model) switchModelConfirmed(args string, l modelList, confirmed bool) t
 			effort = ""
 		}
 		changes["effort"] = effort
-	}
-	if !confirmed {
-		target, shown := name, name
-		var tp string
-		if info, ok := findModelRef(l, name); ok {
-			tp, target, shown = info.Provider, info.Model, displayName(info)
-		}
-		if m.modelSwitchLosesCache(tp, target) {
-			// SESS-22: Claude Code's x6s for /model <name>.
-			return m.confirmCacheMiss("model", shown, func(m *Model) tea.Cmd {
-				return m.switchModelConfirmed(args, l, true)
-			}, func(m *Model) tea.Cmd {
-				text := "Kept model as " + m.currentModelLabel()
-				return m.record("model", args, text, recSystem, toastFallback(text, 5*time.Second))
-			})
-		}
 	}
 	return m.configureThen(changes, func(m *Model) tea.Cmd {
 		shown := name
@@ -878,28 +832,7 @@ func (m *Model) applyModelChoice(c modelpick.Chosen) tea.Cmd {
 		}
 		return tea.Batch(saved, m.record("model", "", rec, recUser, toastFallback(text, 5*time.Second)))
 	}
-	// SESS-22: Claude Code's He: the model, then the effort, may lose
-	// the warm cache; No goes back to the picker.
-	back := func(m *Model) tea.Cmd {
-		feature[modelPickState](m, "modelpick").from = from
-		return m.openModelPicker()
-	}
-	apply := func(m *Model) tea.Cmd { return m.configureThen(changes, applied, failed) }
-	if c.ModelChanged && m.modelSwitchLosesCache(c.Provider, c.Model) {
-		return m.confirmCacheMiss("model", c.Name, apply, back)
-	}
-	if c.EffortChanged {
-		t := effortTarget{current: state.Effort(m.s), known: true}
-		if info, ok := state.FindModel(state.ModelCatalog(m.s), c.Provider, c.Model); ok {
-			t.info = info
-		} else {
-			t.known = false
-		}
-		if m.effortChangeLosesCache(&t, c.Effort) {
-			return m.confirmCacheMiss("effort", c.Effort, apply, back)
-		}
-	}
-	return apply(m)
+	return m.configureThen(changes, applied, failed)
 }
 
 // modelSwitchAsk reports a switch a PreModelSwitch hook asked the user
