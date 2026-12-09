@@ -33,6 +33,9 @@ func TestLaunchFlagSessionConfig(t *testing.T) {
 			t.Fatalf("configure %v: %v", kv, err)
 		}
 	}
+	// The keys are changed between the turns below: without the snapshot
+	// (on by default) every request renders the prompt from them.
+	set(map[string]any{"system_prompt_snapshot": "off"})
 	set(map[string]any{"system_prompt": "You are a pirate.", "system_prompt_replace": "true",
 		"append_system_prompt": "Always end with ARRR.", "tools": "Read,Bash", "disallowed_tools": "Bash", "betas": "beta-one,beta-two", "thinking_display": "omitted"})
 	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: "hello", Steps: []fakeStep{{Text: []string{"ahoy"}}}}}})

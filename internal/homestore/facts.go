@@ -237,7 +237,7 @@ func (w *factWriter) chainRow(row Row, at time.Time) {
 // that ran to its end: how long it took and how many rows the
 // conversation has.
 func (w *factWriter) turnDuration(turnID string) {
-	if turnID == "" || turnID == w.st.facts.Timed || w.st.facts.Leaf == "" {
+	if w.sub || turnID == "" || turnID == w.st.facts.Timed || w.st.facts.Leaf == "" {
 		return
 	}
 	tr, err := w.m.app.TurnLookup(w.ctx, turnID)
@@ -262,9 +262,6 @@ func (w *factWriter) leaf() *string {
 // item writes the row of a conversation item, with the rows that go
 // before it. prev is the item before it in the conversation.
 func (w *factWriter) item(it *conversation.Item, prev *string) error {
-	// The item hangs under the chain's last row when that row follows
-	// the item before it; after a rewind it hangs under the item it was
-	// rewound to, so the file branches there as Claude Code's does.
 	if last := w.st.facts.LastTurn; it.TurnID != "" && last != "" && it.TurnID != last {
 		// The first row of another turn: the turn before it ended (its
 		// row is written here when the next turn began at once, and
@@ -274,6 +271,9 @@ func (w *factWriter) item(it *conversation.Item, prev *string) error {
 	if it.TurnID != "" {
 		w.st.facts.LastTurn = it.TurnID
 	}
+	// The item hangs under the chain's last row when that row follows
+	// the item before it; after a rewind it hangs under the item it was
+	// rewound to, so the file branches there as Claude Code's does.
 	parent := prev
 	if f := &w.st.facts; f.Leaf != "" && ((prev == nil && f.LastItem == "") || (prev != nil && *prev == f.LastItem)) {
 		parent = w.leaf()
