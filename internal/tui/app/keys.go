@@ -105,7 +105,15 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		if res.Action != "" && isGlobal(res.Action) {
 			return m.action(res.Action, res.Key, msg)
 		}
-		return nil
+		if d.Modal() {
+			return nil
+		}
+		// The dialog gave the focus away with this key (the /diff panel
+		// on typed text): the composer gets it.
+		res = m.keys.Resolve(m.stack(), msg, m.now)
+		if res.Pending {
+			return nil
+		}
 	}
 
 	if msg.String() == "enter" {
