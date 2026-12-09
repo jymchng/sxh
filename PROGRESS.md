@@ -4,6 +4,12 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: v0.1.60, worktree sweep fix for git 2.56
+
+- **v0.1.59 release failed** in CI verify: TestStaleAgentWorktreesSwept. CI has git 2.56, which matches `--exclude` against short branch names, so `WorktreeIdle` did not exclude the worktree's own branch and the sweep removed a worktree with unique commits (a real data-loss bug on newer git). Fixed by passing both forms. v0.1.59 has no release files; its tag stays.
+- **Checks:** gofmt, vet, build and the changed packages pass locally. The full suite is left to the CI verify job (owner instruction, 2026-12-09: the full suite is not run locally and again in CI).
+- **In flight:** 3B (merging main), round 2 groups 3E, 3F, 3G, 3H.
+
 ## 2026-12-09 CET: v0.1.59, headless, configuration and launch as Claude Code's (wave 3C)
 
 - **Merged `worktree-agent-launch3`** (4b7589f5):
