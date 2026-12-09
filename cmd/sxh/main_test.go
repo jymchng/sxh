@@ -258,6 +258,21 @@ func TestHeadlessTurnFailed(t *testing.T) {
 	}
 }
 
+// A provider failure reads as Claude Code's text of it, not the raw
+// error.
+func TestHeadlessTurnFailedAPIErrorText(t *testing.T) {
+	code, _, errw := runHeadless(t, func(f *daemonlink.FakeLink) {
+		started := turnEvent(f, "turn.started", state.TurnRunning)
+		failed := turnEvent(f, "turn.failed", state.TurnFailed)
+		failed.Turn.Error = `agent: provider anthropic: provider anthropic: bad_request: 400 {"type":"error"} (request id: req_1)`
+		failed.Turn.ErrorMessage = "Credit balance is too low"
+		f.Emit(started, failed)
+	})
+	if code != exitTurnFailed || !strings.Contains(errw, "sxh: turn failed: Credit balance is too low") || strings.Contains(errw, "req_1") {
+		t.Fatalf("code %d stderr %q", code, errw)
+	}
+}
+
 // CONF-177: axScreenReader from the user settings selects the linear
 // layout.
 func TestAXScreenReaderSetting(t *testing.T) {

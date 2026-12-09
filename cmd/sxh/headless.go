@@ -490,7 +490,11 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				finish("success", nil, "")
 				return exitOK
 			case state.TurnFailed:
-				if t.Error != "" {
+				// A provider failure reads as Claude Code words it; the
+				// raw error stays in the structured result.
+				if msg := t.ErrorMessage; msg != "" {
+					fmt.Fprintln(r.errw, "sxh: turn failed:", term.Sanitize(msg, term.Inline))
+				} else if t.Error != "" {
 					fmt.Fprintln(r.errw, "sxh: turn failed:", term.Sanitize(t.Error, term.Inline))
 				}
 				finish("error_during_execution", nil, t.Error)
