@@ -4,6 +4,29 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: v0.1.52, hooks as Claude Code's (wave 2A)
+
+- **Session restart:** the four wave 2 agents had stopped at the weekly usage limit (04:49). Their uncommitted work was saved as WIP commits on their branches, and all four were relaunched on Fable in the same worktrees.
+- **Claude Code bundle text** for 2.1.337 and 2.1.339 is now kept in `.cc-bundles/` (local, in `.git/info/exclude`; UTF-8 and UTF-16 runs), so agents stop re-extracting it.
+- **Merged `worktree-agent-hooks2`** (69f29751; EXT-01, EXT-02, EXT-03, EXT-24):
+  - http, prompt, agent and mcp_tool handlers; async, asyncRewake and onFailure;
+  - every event's JSON answers; parallel, deduplicated dispatch;
+  - frontmatter hooks; the ConfigChange veto;
+  - hook rows in the transcript and JSONL (`stop_hook_summary` and the rest);
+  - notification types and dialog hooks; CLAUDE_EFFORT; Stop `background_tasks` and `session_crons`.
+- **Fixed during the merge:** two tests outside the agent's `-run` set.
+  - envx's alias scan: the http-hook credential deny list moved to `internal/hooks/credential_names.go` (data, not reads).
+  - The plugins test now expects Claude Code's "Unknown hook event".
+- **Full suite:** the failures were those two plus TestDispatcherIsolation, TestLiveTUI5CtrlBPromotes and TestConfigWritesTheUserSettings. The last three pass alone (load flakes).
+- **Hook decisions (default rule: Claude Code, with sxh's limits):**
+  - URL elicitation notifications go to wave 3B.
+  - Login notifications stay unwired (privacy decision).
+  - `agent_needs_input` and `agent_completed` map to background subagents.
+  - `${CLAUDE_EFFORT}` in skill bodies goes to 3B.
+  - Hook rows before the first turn go to 3G (check Claude Code).
+  - Interval schedules give `@every` (sxh addition).
+- **In flight:** wave 2 input (`worktree-agent-input2`) and agents/rendering (`worktree-agent-agents2`). Usage and sessions (`worktree-agent-usage2`) is finished and merges next as v0.1.53.
+
 ## 2026-12-09 CET: v0.1.51, slash commands as Claude Code's
 
 - **Merged `worktree-agent-commands`** (26d8839d, CMD-60..73; groups A–F under one coordinator):

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.52 — 2026-12-09 — hooks as Claude Code's
 
 ### Added
 - **Hooks as Claude Code 2.1.337's.** Hook handlers of type `http`,
