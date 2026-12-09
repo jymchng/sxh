@@ -46,6 +46,21 @@ type Processes struct {
 	// processes unless asked to). A reap is logged, recorded in the
 	// process detail and held as a notice for the agent (BG-08).
 	IdleReapAfter Duration `json:"idle_reap_after"`
+	// QuietCheckin is the silence after which a background command is
+	// reported to the agent as still running ("… is still running after
+	// …, with no new output for …"), the interval doubling after each
+	// check-in. 0, the default, = off, as Claude Code's flag
+	// (tengu_silent_heron) without its server; values under 10s are off.
+	QuietCheckin Duration `json:"quiet_checkin"`
+	// MoveForAgentReport moves a foreground command that has run for a
+	// minute to the background when a subagent's message or report
+	// waits behind it, so the turn reads it (Claude Code 2.1.337's
+	// rule; off by default, as its flag without its server).
+	MoveForAgentReport bool `json:"move_for_agent_report"`
+	// MoveSleepingForMessage does the same, at once, for a person's
+	// message behind a command that waits by sleeping (off by default,
+	// as Claude Code's flag without its server).
+	MoveSleepingForMessage bool `json:"move_sleeping_for_message"`
 }
 
 // Monitors configures monitors.
@@ -107,6 +122,7 @@ func validateProcsArea(c *Config) error {
 	for name, d := range map[string]Duration{
 		"processes.stop_grace":      c.Processes.StopGrace,
 		"processes.idle_reap_after": c.Processes.IdleReapAfter,
+		"processes.quiet_checkin":   c.Processes.QuietCheckin,
 		"monitors.default_deadline": c.Monitors.DefaultDeadline,
 		"monitors.max_deadline":     c.Monitors.MaxDeadline,
 		"monitors.batch_window":     c.Monitors.BatchWindow,

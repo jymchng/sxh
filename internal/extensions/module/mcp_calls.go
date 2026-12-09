@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -281,7 +282,36 @@ func (c *mcpCalls) all() []*MCPTask {
 
 // ---- configuration ----
 
-func (m *Module) autoBackgroundDelay() time.Duration {
+// Claude Code's variables of the MCP auto-background rule.
+const (
+	envMCPAutoBackgroundMS = "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS"
+	envAutoBackgroundTasks = "CLAUDE_AUTO_BACKGROUND_TASKS"
+	maxAutoBackgroundMS    = 2147483647
+)
+
+// autoBackgroundDelay is after how long a running MCP call of the
+// session moves to the background (0 = never). Claude Code 2.1.337's
+// rule: never when background tasks are off
+// (CLAUDE_CODE_DISABLE_BACKGROUND_TASKS); never in a session nobody
+// watches (-p, the SDK) unless CLAUDE_AUTO_BACKGROUND_TASKS is set;
+// CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS when set (0 = off); else
+// mcp.auto_background (2 minutes).
+func (m *Module) autoBackgroundDelay(ctx context.Context, sessionID string) time.Duration {
+	if sessionID == "" || m.app == nil {
+		return m.cfg.MCP.AutoBackgroundDelay()
+	}
+	if m.app.BackgroundTasksDisabled(sessionID) {
+		return 0
+	}
+	lookup := m.app.SessionEnvLookup(ctx, sessionID)
+	if m.app.Unattended(ctx, sessionID) && !application.EnvTruthy(lookup, envAutoBackgroundTasks) {
+		return 0
+	}
+	if v, ok := lookup(envMCPAutoBackgroundMS); ok {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
+			return time.Duration(min(max(0, n), maxAutoBackgroundMS)) * time.Millisecond
+		}
+	}
 	return m.cfg.MCP.AutoBackgroundDelay()
 }
 
@@ -333,7 +363,7 @@ func (t *mcpTool) execute(ctx context.Context, input json.RawMessage) (tools.Res
 	m := t.m
 	cc, _ := tools.CallFrom(ctx)
 	ref := m.calls.begin(t.workspace, t.server, t.tool.Name, cc)
-	delay := m.autoBackgroundDelay()
+	delay := m.autoBackgroundDelay(ctx, cc.SessionID)
 	if delay <= 0 || cc.SessionID == "" {
 		defer m.calls.end(ref)
 		res, err := m.pool.CallTool(ctx, t.workspace, t.server, t.tool.Name, input)

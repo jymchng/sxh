@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
@@ -96,8 +97,9 @@ func (m *GoalsModule) onTurnEnd(ctx context.Context, env events.Envelope) {
 		return
 	}
 	var p struct {
-		TurnID string `json:"turn_id"`
-		Error  string `json:"error"`
+		TurnID    string `json:"turn_id"`
+		Error     string `json:"error"`
+		ErrorCode string `json:"error_code"`
 	}
 	if json.Unmarshal(env.Payload, &p) != nil || p.TurnID == "" {
 		return
@@ -115,13 +117,55 @@ func (m *GoalsModule) onTurnEnd(ctx context.Context, env events.Envelope) {
 	if end.Cancelled && p.Error == "dequeued" && g.PendingTurnID != p.TurnID {
 		return
 	}
-	if !end.Failed && !end.Cancelled {
+	if !end.Cancelled {
 		if tr, err := m.s.TurnLookup(ctx, p.TurnID); err == nil {
-			end.FinalText = tr.Result
 			end.ByUser = tr.Metadata[metaSource] == SourceUser
+			if !end.Failed {
+				end.FinalText = tr.Result
+				// A response cut at the output limit ends the turn with
+				// that error as its result (the loop's continuations are
+				// spent).
+				if strings.HasPrefix(tr.Result, outputLimitErrorPrefix) {
+					end.ErrorCode, end.Error = goals.CodeOutputLimit, tr.Result
+				}
+			}
+		}
+	}
+	if end.Failed {
+		end.ErrorCode = goalErrorCode(p.ErrorCode, p.Error)
+		if sess, err := m.s.SessionGet(ctx, env.SessionID); err == nil {
+			end.NonInteractive = sess.Config[ConfigEntrypoint] == EntrypointHeadless || sess.Config[ConfigNonInteractive] == "true"
 		}
 	}
 	m.bg.spawn(func(ctx context.Context) { m.svc.OnTurnEnd(ctx, end) })
+}
+
+// outputLimitErrorPrefix starts agent.OutputLimitError's text.
+const outputLimitErrorPrefix = "API Error: Claude's response exceeded the "
+
+var (
+	goalBillingWords  = regexp.MustCompile(`(?i)credit balance is too low|billing|insufficient_quota|payment required`)
+	goalNotFoundWords = regexp.MustCompile(`(?i)model_not_found|model[^.]{0,40}(?:not found|does not exist|not exist)|not_found_error`)
+)
+
+// goalErrorCode refines a failed turn's error code for the goal loop
+// (Claude Code's mR): a request too long for the model is the context
+// limit; a billing refusal and a missing model are unrecoverable.
+func goalErrorCode(code, text string) string {
+	switch code {
+	case ErrCodeBadRequest, ErrCodeProvider:
+		pe := &providers.Error{Kind: providers.ErrBadRequest, Msg: text}
+		if _, ok := providers.PromptTooLong(pe); ok {
+			return goals.CodeContextLimit
+		}
+		if goalBillingWords.MatchString(text) {
+			return goals.CodeBilling
+		}
+		if goalNotFoundWords.MatchString(text) {
+			return goals.CodeModelNotFound
+		}
+	}
+	return code
 }
 
 // backgroundWork lists a session's running background work as Claude
@@ -195,6 +239,10 @@ func (m *GoalsModule) complete(ctx context.Context, sessionID, system, user stri
 	}
 	if c.Model != "" {
 		ms.Model = c.Model
+	} else {
+		// Claude Code's goal check is a prompt hook: without a model of
+		// its own it runs on the small, fast model.
+		ms.Model = m.s.smallFastModel(ctx, ms.Provider, ms.ProviderName, ms.Model)
 	}
 	out := goals.Completion{Provider: ms.ProviderName, Model: ms.Model}
 	stream, err := ms.Provider.CreateResponse(ctx, providers.Request{

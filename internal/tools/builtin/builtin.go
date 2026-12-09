@@ -44,6 +44,17 @@ type ShellConfig struct {
 	// Sandbox, when Enabled, tells the model its commands run inside the
 	// command sandbox (the tool description explains the restrictions).
 	Sandbox ShellSandbox
+	// BackgroundLimit, when set, is how long a background command may
+	// run before it is stopped, and BackgroundMax the longest `timeout`
+	// a background call may ask for (Claude Code's background time
+	// limit of a session nobody watches: -p, SDK). Zero: no limit.
+	BackgroundLimit time.Duration
+	BackgroundMax   time.Duration
+	// NoBackground: background tasks are off in the session (Claude
+	// Code's CLAUDE_CODE_DISABLE_BACKGROUND_TASKS): the tool has no
+	// run_in_background parameter, ignores one that is sent, and does
+	// not block a foreground sleep.
+	NoBackground bool
 }
 
 // ShellSandbox describes the command sandbox to the model.

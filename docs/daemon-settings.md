@@ -462,7 +462,10 @@ Also read from the environment:
   session's settings `env`, then the daemon's environment.
 - `BASH_DEFAULT_TIMEOUT_MS` (default 120000) and `BASH_MAX_TIMEOUT_MS`
   (default 600000, never below the default): the timeouts of the Bash
-  tool. `BASH_MAX_OUTPUT_LENGTH` (default 30000, at most 150000): the
+  tool. `BASH_DEFAULT_BACKGROUND_TIMEOUT_MS` (default 1800000, only
+  raised): how long a background command may run in a session nobody
+  watches (`-p`, the SDK) before it is stopped; at most 2 hours, or
+  `BASH_MAX_TIMEOUT_MS` when that is longer. `BASH_MAX_OUTPUT_LENGTH` (default 30000, at most 150000): the
   characters of a command's output the model reads; the
   `bashOutputMaxChars` setting replaces it. These, and the variables of
   the table below that tune tools, are read from the session's
@@ -587,7 +590,10 @@ the source uses a Claude Code name that has no entry.
 | `SXH_TMUX_SESSION` | `CLAUDE_CODE_TMUX_SESSION` | sets | the tmux session `sxh -w --tmux` opened this client in; the client shows `tmux session: <name> · detach with <prefix> d` at start |
 | `SXH_TMUX_PREFIX` | `CLAUDE_CODE_TMUX_PREFIX` | sets | the tmux prefix key of that session (`C-b`), named in the start notice |
 | `SXH_TMUX_PREFIX_CONFLICTS` | `CLAUDE_CODE_TMUX_PREFIX_CONFLICTS` | sets | 1 when the tmux prefix is a key the prompt uses too: the notice says to press the prefix twice |
-| `SXH_DISABLE_BACKGROUND_TASKS` | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` | reads | run every subagent in the foreground (agents.disable_background_tasks) |
+| `SXH_DISABLE_BACKGROUND_TASKS` | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` | reads | nothing runs in the background: subagents run in the foreground, Bash has no run_in_background, Ctrl+B (tool.background) answers "Background tasks are disabled in this session.", and no command or MCP call is moved (agents.disable_background_tasks; also read from the session's settings env) |
+| `SXH_MCP_AUTO_BACKGROUND_MS` | `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS` | reads | milliseconds after which a running MCP tool call moves to the background (0 = never; wins over mcp.auto_background) |
+| `SXH_AUTO_BACKGROUND_TASKS` | `CLAUDE_AUTO_BACKGROUND_TASKS` | reads | lets MCP tool calls move to the background in a session nobody watches (-p, the SDK), where they otherwise never do |
+| `SXH_DISABLE_CRON` | `CLAUDE_CODE_DISABLE_CRON` | reads | scheduled tasks are off: CronCreate is not offered, no schedule or wake-up of the session fires, CronList says so and CronDelete can still remove jobs |
 | `SXH_REPORT_FINDINGS` | `CLAUDE_CODE_REPORT_FINDINGS` | reads | /code-review runs in the conversation and reports with the ReportFindings tool instead of a forked subagent's reply |
 | `SXH_AUTO_COMPACT_WINDOW` | `CLAUDE_CODE_AUTO_COMPACT_WINDOW` | reads | auto-compact window in tokens ("400k", "1m"; at least 100000); wins over the autoCompactWindow settings |
 | `SXH_DISABLE_COMPACT` | `DISABLE_COMPACT` | reads | turn automatic and manual compaction off (session.compact answers compact_disabled) |
@@ -892,6 +898,9 @@ added for background-task parity:
 | Key | Default | Meaning |
 |---|---|---|
 | `daemon.processes.idleReapAfter` | `0s` (off) | Stop a background process that wrote no output for this long. Off by default: sxh never stops a background process on its own. Monitored processes are exempt. A reap is logged at INFO, recorded in the process detail (`reaped: idle for <d> …`) and held as a notice for the agent's next user turn. |
+| `daemon.processes.quietCheckin` | `0s` (off) | Report a background command to the agent as still running after this long without output (at least `10s`; the interval doubles after each report). Off by default, as Claude Code's flag without its server. |
+| `daemon.processes.moveForAgentReport` | `false` | Move a foreground command that has run for a minute to the background when a subagent's message or report waits behind it. Off by default, as Claude Code's flag without its server. |
+| `daemon.processes.moveSleepingForMessage` | `false` | Move a foreground command that waits by sleeping (`sleep` of 20 s or more, or a loop that sleeps) to the background when a person's message waits behind it. Off by default, as Claude Code's flag without its server. |
 | `daemon.processes.logCapBytes` | `8388608` (8 MiB) | Per-process log cap; older output is dropped and the record says `log_truncated`. |
 | `daemon.monitors.wsAllowPrivate` | `false` | Let `Monitor` `ws` sources connect to private, loopback and link-local addresses (refused by default). |
 

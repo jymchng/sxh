@@ -74,9 +74,20 @@ type Config struct {
 	// IdleReapAfter stops a managed process that wrote no output for
 	// this long (0 = never; see reap.go).
 	IdleReapAfter time.Duration
+	// QuietCheckin is the silence after which a background command is
+	// reported to the agent as still running (Claude Code's
+	// tengu_silent_heron; 0, the default, = off; at least
+	// MinQuietCheckin). The interval doubles after each check-in.
+	QuietCheckin time.Duration
+	// PromptPoll and PromptQuiet tune the interactive-prompt warning
+	// (defaults 5s and 45s, as Claude Code; tests shorten them).
+	PromptPoll  time.Duration
+	PromptQuiet time.Duration
 	// WSAllowPrivate lets WebSocket monitors connect to private,
 	// loopback and link-local addresses (default false; see ws.go).
 	WSAllowPrivate bool
+	// quietCheckinExact (tests) accepts a QuietCheckin under the minimum.
+	quietCheckinExact bool
 	// ShimBinary, when set, runs every child under the shim (shim.go):
 	// the daemon's own binary. Background commands then survive a
 	// daemon restart or crash and the next daemon adopts them
@@ -128,6 +139,15 @@ func (c Config) withDefaults() Config {
 	if c.WaitDelay <= 0 {
 		c.WaitDelay = 2 * time.Second
 	}
+	if c.PromptPoll <= 0 {
+		c.PromptPoll = promptPoll
+	}
+	if c.PromptQuiet <= 0 {
+		c.PromptQuiet = promptQuiet
+	}
+	if c.QuietCheckin > 0 && c.QuietCheckin < MinQuietCheckin && !c.quietCheckinExact {
+		c.QuietCheckin = 0 // below Claude Code's minimum: off
+	}
 	return c
 }
 
@@ -143,7 +163,23 @@ type Deps struct {
 	// TurnQueued reports whether a turn is still waiting in the queue.
 	// Monitors use it for back-pressure. May be nil.
 	TurnQueued func(ctx context.Context, turnID string) bool
-	Logger     *slog.Logger
+	// BackgroundDeadline returns the background time limit of a command
+	// of the session started with the given `timeout` (0 = none asked),
+	// and the session's maximum; limit 0 = no limit (a session someone
+	// watches). May be nil (no limit).
+	BackgroundDeadline func(sessionID string, requested time.Duration) (limit, max time.Duration)
+	// SessionBusy reports a turn of the session running or queued; a
+	// quiet check-in then waits. May be nil.
+	SessionBusy func(sessionID string) bool
+	// LastUserInput is when the user last wrote to the session (zero
+	// when unknown). May be nil.
+	LastUserInput func(sessionID string) time.Time
+	// BackgroundDisabled, when set, reports a session in which nothing
+	// moves to the background (Claude Code's
+	// CLAUDE_CODE_DISABLE_BACKGROUND_TASKS): Background fails with
+	// ErrBackgroundDisabled.
+	BackgroundDisabled func(sessionID string) bool
+	Logger             *slog.Logger
 }
 
 // Input sources and kinds used with Deps.Enqueue.
@@ -182,6 +218,8 @@ type Manager struct {
 	wg       sync.WaitGroup // wait goroutines of processes
 	bg       sync.WaitGroup // deliveries and timers in flight
 
+	quiet quietState // quiet check-ins (watchdog.go)
+
 	// promotedHook, when set (tests), runs in RunForeground after a
 	// promotion is seen and before the call reports it.
 	promotedHook func(done <-chan struct{})
@@ -204,6 +242,7 @@ func NewManager(cfg Config, deps Deps) (*Manager, error) {
 		live: map[string]*proc{}, fg: map[string]*proc{}, monitors: map[string]*monitorRT{},
 	}
 	m.startReaper()
+	m.startQuietCheckins()
 	return m, nil
 }
 
@@ -226,6 +265,7 @@ type proc struct {
 	fg            *fgState
 	virt          *virtualRun   // set for a source without a child process (WebSocket monitor)
 	lastOutput    time.Time     // start, then the last output write (idle reaping)
+	deadlineAt    time.Time     // background time limit (watchdog.go); zero = none
 	stderrBytes   int64         // bytes written to stderr (a monitor's expiry notice)
 	done          chan struct{} // closed after the exit was recorded
 	groupGone     chan struct{} // set by the first Stop; closed when the group is gone
@@ -271,6 +311,10 @@ type StartSpec struct {
 	Argv         []string
 	StartedBy    string
 	NotifyOnExit bool
+	// Timeout is the `timeout` the call asked for (0 = none): in a
+	// session nobody watches it is how long the command may run in the
+	// background (Deps.BackgroundDeadline).
+	Timeout time.Duration
 	// MergeOutput gives the command one pipe for stdout and stderr, so
 	// its output keeps the order it was written in (Claude Code's Bash
 	// tool writes both to one file): every chunk is "stdout".
@@ -319,6 +363,7 @@ func (m *Manager) Start(ctx context.Context, spec StartSpec) (*Process, error) {
 	if err != nil {
 		return nil, err
 	}
+	m.watch(p, spec.Timeout)
 	rec := p.snapshot()
 	return &rec, nil
 }

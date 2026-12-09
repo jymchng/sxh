@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -71,6 +72,7 @@ type sendNowState struct {
 	live  map[string]*livePhase    // session -> phase of its running loop
 	watch map[string]*sendNowWatch // session -> watcher
 	cut   map[string]bool          // turns send now is cancelling
+	auto  map[string]bool          // sessions watched for a message move
 }
 
 type livePhase struct {
@@ -398,8 +400,13 @@ func (s *Services) takeSendNowCut(turnID string) bool {
 // stopping it: a foreground shell becomes a managed process (BG-06), a
 // foreground subagent a background one (agent.background).
 func (s *Services) moveHolder(ctx context.Context, sessionID, callID string) bool {
+	return s.moveHolderVia(ctx, sessionID, callID, procs.ViaSendNow)
+}
+
+// moveHolderVia is moveHolder with the reason of the move.
+func (s *Services) moveHolderVia(ctx context.Context, sessionID, callID, via string) bool {
 	if m := ProcsOf(s); m != nil {
-		_, err := m.BackgroundVia(ctx, sessionID, callID, procs.ViaSendNow)
+		_, err := m.BackgroundVia(ctx, sessionID, callID, via)
 		if err == nil {
 			return true
 		}
@@ -420,7 +427,7 @@ func (s *Services) moveHolder(ctx context.Context, sessionID, callID string) boo
 		if r.ParentCallID != callID || r.Status != sqlite.RunRunning || r.Background {
 			continue
 		}
-		if res, err := am.Background(ctx, r.ChildSessionID, "send_now"); err == nil && res.Moved {
+		if res, err := am.Background(ctx, r.ChildSessionID, via); err == nil && res.Moved {
 			moved = true
 		}
 	}
@@ -431,3 +438,216 @@ func (s *Services) moveHolder(ctx context.Context, sessionID, callID string) boo
 // background once they run: Bash (a managed process) and task
 // (a background subagent).
 func movableTool(name string) bool { return name == "Bash" || name == "Agent" }
+
+// ---- messages that move a running command (MSG-03) ----
+//
+// Claude Code 2.1.337 moves what a turn is running out of the way of a
+// message in three more cases than a person's "send now":
+//
+//   - SendMessage to a running background subagent (the bundle's Fs,
+//     send_message_delivery_forward): the recipient's running tool
+//     call moves to the background at once, without an interrupt, and
+//     the sender is told how many moved;
+//   - a subagent's message or report queued behind a command that has
+//     run for a minute (ari with Hxr; flag tengu_tranquil_gadget, off
+//     without Anthropic's server: processes.move_for_agent_report);
+//   - a person's message queued behind a command that waits by
+//     sleeping (tMe; flag tengu_foamy_pond, off without the server:
+//     processes.move_sleeping_for_message).
+//
+// The moved Bash call returns Claude Code's text ("Command was moved to
+// the background (ID: …) so that a message that arrived while it was
+// running can reach you; it was not interrupted.") and the fields
+// backgroundedToDeliverMessage and, for the last two,
+// backgroundedForAgentReport.
+
+// agentReportAge is how long a command must have run before a
+// subagent's message or report moves it (Claude Code's Hxr).
+const agentReportAge = 60 * time.Second
+
+// messageMoveTick is how often a session with a waiting message is
+// looked at.
+const messageMoveTick = time.Second
+
+// runningCall returns the tool call the session's running agent turn
+// executes ("" when it runs none or is held by a dialog).
+func (s *Services) runningCall(ctx context.Context, sessionID string) (turnID string, ph livePhase, active bool) {
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil || sess.CurrentTurnID == "" {
+		return "", livePhase{}, false
+	}
+	cur, err := s.repos.Turns.GetTx(ctx, s.db.SQL(), sess.CurrentTurnID)
+	if err != nil || !cur.Status.Active() || cur.Kind() != turn.KindAgent {
+		return "", livePhase{}, false
+	}
+	if cur.Status == turn.WaitingForApproval {
+		return cur.ID, livePhase{turnID: cur.ID}, true
+	}
+	return cur.ID, s.phase(sessionID, cur.ID), true
+}
+
+// forwardAgentMessage moves what the running background subagent toID
+// is running to the background so that the message fromID just queued
+// for it is read at once. ran is false when the rule does not apply
+// (Claude Code then adds nothing to SendMessage's answer): the
+// recipient is not a running background subagent, background tasks are
+// off, nobody watches the session, or the sender is a foreground
+// descendant of the recipient (the recipient waits for it).
+func (s *Services) forwardAgentMessage(ctx context.Context, fromID, toID string) (moved int, ran bool) {
+	am := s.Agents()
+	if am == nil {
+		return 0, false
+	}
+	run, err := am.runs.GetRunTx(ctx, s.db.SQL(), toID)
+	if err != nil || run.Status != sqlite.RunRunning || !run.Background {
+		return 0, false
+	}
+	if s.backgroundTasksDisabled(toID) || s.Unattended(ctx, toID) {
+		return 0, false
+	}
+	for w, n := fromID, 0; w != "" && n < 64; n++ {
+		if w == toID {
+			return 0, false
+		}
+		r, err := am.runs.GetRunTx(ctx, s.db.SQL(), w)
+		if err != nil || r.Background {
+			break
+		}
+		w = r.ParentSessionID
+	}
+	_, ph, active := s.runningCall(ctx, toID)
+	if !active || ph.callID == "" {
+		return 0, true
+	}
+	if m := ProcsOf(s); m != nil && ph.tool == "Bash" {
+		if _, _, ok := m.ForegroundCall(toID, ph.callID); !ok {
+			// The command has not registered its process yet: it moves
+			// as soon as it has (the request waits for it).
+			go func() {
+				c := s.execCtx
+				if c == nil {
+					c = context.Background()
+				}
+				_, _ = m.BackgroundVia(c, toID, ph.callID, procs.ViaAgentMessage)
+			}()
+			return 0, true
+		}
+	}
+	if s.moveHolderVia(ctx, toID, ph.callID, procs.ViaAgentMessage) {
+		return 1, true
+	}
+	return 0, true
+}
+
+// ForwardText is what Claude Code's SendMessage adds to its answer
+// after forwardAgentMessage ("" when the rule did not apply).
+func ForwardText(moved int, ran bool) string {
+	switch {
+	case !ran:
+		return ""
+	case moved == 0:
+		return " Sending this moved nothing it is running to the background just now, so the message waits for that round unless something moves sooner."
+	case moved == 1:
+		return " Moved 1 running tool call to the background without stopping it, so that round no longer waits for it."
+	}
+	return fmt.Sprintf(" Moved %d running tool calls to the background without stopping them, so that round no longer waits for them.", moved)
+}
+
+// watchMessageMove looks at a session that just got a message queued
+// behind its running turn, until the turn ends or nothing waits: a
+// subagent's message or report moves a command that has run for a
+// minute, a person's message a command that sleeps. Both rules are off
+// by default (see above). One watcher runs per session.
+func (s *Services) watchMessageMove(sessionID string) {
+	c := s.cfg.Processes
+	if !c.MoveForAgentReport && !c.MoveSleepingForMessage {
+		return
+	}
+	st := s.sendNowState()
+	st.mu.Lock()
+	if st.auto == nil {
+		st.auto = map[string]bool{}
+	}
+	if st.auto[sessionID] {
+		st.mu.Unlock()
+		return
+	}
+	st.auto[sessionID] = true
+	st.mu.Unlock()
+	go func() {
+		defer func() {
+			st.mu.Lock()
+			delete(st.auto, sessionID)
+			st.mu.Unlock()
+		}()
+		ctx := s.execCtx
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		tick := time.NewTicker(messageMoveTick)
+		defer tick.Stop()
+		for !s.messageMoveStep(ctx, sessionID) {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+		}
+	}()
+}
+
+// messageMoveStep runs one check of watchMessageMove; true when the
+// watch is over.
+func (s *Services) messageMoveStep(ctx context.Context, sessionID string) bool {
+	if s.ShuttingDown() || s.backgroundTasksDisabled(sessionID) {
+		return true
+	}
+	_, ph, active := s.runningCall(ctx, sessionID)
+	if !active {
+		return true
+	}
+	fromAgent, fromPerson := s.waitingMessages(ctx, sessionID)
+	if !fromAgent && !fromPerson {
+		return true
+	}
+	m := ProcsOf(s)
+	if m == nil || ph.callID == "" || ph.tool != "Bash" {
+		return false
+	}
+	command, startedAt, ok := m.ForegroundCall(sessionID, ph.callID)
+	if !ok {
+		return false
+	}
+	c := s.cfg.Processes
+	switch {
+	case fromPerson && c.MoveSleepingForMessage && procs.Sleeping(command):
+		_, _ = m.BackgroundVia(ctx, sessionID, ph.callID, procs.ViaSleep)
+	case fromAgent && c.MoveForAgentReport && time.Since(startedAt) >= agentReportAge:
+		_, _ = m.BackgroundVia(ctx, sessionID, ph.callID, procs.ViaAgentReport)
+	}
+	return false
+}
+
+// waitingMessages reports what waits behind the session's running
+// turn: a message or report of an agent (a pending agent message, a
+// queued notification of a subagent), a person's prompt.
+func (s *Services) waitingMessages(ctx context.Context, sessionID string) (fromAgent, fromPerson bool) {
+	queued, err := s.repos.Turns.QueuedBySessionTx(ctx, s.db.SQL(), sessionID)
+	if err != nil {
+		return false, false
+	}
+	for _, q := range queued {
+		switch {
+		case midTurnEligible(q):
+			fromPerson = true
+		case q.Metadata[turn.MetaSource] == SourceSubagent || q.Metadata[turn.MetaSource] == SourceMessage:
+			fromAgent = true
+		}
+	}
+	if am := s.Agents(); am != nil && !fromAgent {
+		if n, err := am.msgs.PendingCountTx(ctx, s.db.SQL(), sessionID); err == nil && n > 0 {
+			fromAgent = true
+		}
+	}
+	return fromAgent, fromPerson
+}

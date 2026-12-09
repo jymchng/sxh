@@ -948,6 +948,13 @@ built-in in full, as before; MCP deferral still follows `mcp.tool_search`.
 
 ### MCP tasks (auto-backgrounding)
 
+The delay follows Claude Code 2.1.337's rule: no call moves when
+background tasks are off (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`), nor
+in a session nobody watches (`-p`, the SDK) unless
+`CLAUDE_AUTO_BACKGROUND_TASKS` is set; `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS`
+in the session's environment (milliseconds, `0` = never) wins over
+`mcp.auto_background`.
+
 An MCP tool call still running after `mcp.auto_background` (default 2 min,
 Claude Code's 120 s) moves to the background: the tool returns at once with
 Claude Code's text (`MCP tool "server/tool" is still running after Ns. It

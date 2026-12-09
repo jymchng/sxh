@@ -61,7 +61,13 @@ type TaskNotification struct {
 	// Body is what follows the summary, already XML: each element on
 	// its own line, with its leading newline (eventElement).
 	Body string
+	// Trailing is text after the closing tag (Claude Code's na
+	// "trailing": a check-in's explanation); an opening
+	// <task-notification inside it is escaped.
+	Trailing string
 }
+
+var nestedNotification = regexp.MustCompile(`(?i)<(task-notification\b)`)
 
 // XML renders the notice as Claude Code's qi does.
 func (n TaskNotification) XML() string {
@@ -77,6 +83,7 @@ func (n TaskNotification) XML() string {
 	}
 	b.WriteString(n.Body)
 	b.WriteString("\n</task-notification>")
+	b.WriteString(nestedNotification.ReplaceAllString(n.Trailing, "&lt;$1"))
 	return b.String()
 }
 
