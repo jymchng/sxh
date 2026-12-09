@@ -4,6 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -117,5 +121,27 @@ func TestSkillRowsAsClaudeCode(t *testing.T) {
 	raw, _ = json.Marshal(rowFor(mk(conversation.Context, `{"text":"x","source":"hook"}`), nil, rc))
 	if !strings.Contains(string(raw), `"type":"attachment"`) || strings.Contains(string(raw), "turnCompanion") {
 		t.Fatalf("context row: %s", raw)
+	}
+}
+
+// A pass that found a session's file adds to it only while it exists: a
+// file removed meanwhile is not recreated with the pass's rows alone
+// (the next pass writes it again from the start).
+func TestAppendExistingDoesNotRecreate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	if err := appendExisting(path, []byte("x\n")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("append to a missing file: %v", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("the file was created: %v", err)
+	}
+	if err := appendFile(path, []byte("a\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := appendExisting(path, []byte("b\n")); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "a\nb\n" {
+		t.Fatalf("file = %q", b)
 	}
 }

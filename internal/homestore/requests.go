@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"net/url"
 	"os"
 	"strings"
@@ -311,8 +313,12 @@ func (m *Module) afterModel(ctx context.Context, cs *agent.CallState, _ *agent.M
 	if buf.Len() == 0 {
 		return
 	}
-	if err := appendFile(st.path, buf.Bytes()); err != nil {
-		m.log.Warn("homestore: request records", "session", cs.SessionID, "err", err)
+	if err := appendExisting(st.path, buf.Bytes()); err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			// (A file removed meanwhile is written again from the
+			// database, without request records.)
+			m.log.Warn("homestore: request records", "session", cs.SessionID, "err", err)
+		}
 		return
 	}
 	if err := m.saveState(ctx, cs.SessionID, st); err != nil {

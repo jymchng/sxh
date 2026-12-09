@@ -39,6 +39,12 @@
   `autoUpdates: false` and `autoUpdatesProtectedForNative: true`. The
   idle notification waits `messageIdleNotifThresholdMs` (default 60000).
 
+### Fixed
+- **A transcript file removed while the daemon was writing to it** (by
+  the user or the retention sweep) could come back holding only the
+  rows of that last write, the conversation lost for good. The write
+  now finds the file gone and writes it again from the start.
+
 ### Added
 - **A prompt sent by another client of the session is marked**
   `› from <client>` in the TUI. The `user_message` of a `turn.submit`

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -530,6 +531,12 @@ func (m *Module) syncSession(ctx context.Context, sessionID string, ended *ended
 }
 
 func (m *Module) syncLocked(ctx context.Context, sessionID string, ended *endedTurn) error {
+	return m.syncPass(ctx, sessionID, ended, true)
+}
+
+// syncPass is one pass of syncLocked; retry: the pass may be made again
+// once, when the file went away while it ran.
+func (m *Module) syncPass(ctx context.Context, sessionID string, ended *endedTurn, retry bool) error {
 	sess, err := m.app.SessionGet(ctx, sessionID)
 	if err != nil {
 		return nil // deleted meanwhile
@@ -676,7 +683,16 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string, ended *endedT
 		return nil
 	}
 	if buf.Len() > 0 {
-		if err := appendFile(st.path, buf.Bytes()); err != nil {
+		write := appendExisting
+		if fresh {
+			write = appendFile
+		}
+		if err := write(st.path, buf.Bytes()); err != nil {
+			if !fresh && errors.Is(err, fs.ErrNotExist) && retry {
+				// Removed since this pass looked: the file is written
+				// again from the start.
+				return m.syncPass(ctx, sessionID, ended, false)
+			}
 			return err
 		}
 	}
@@ -736,7 +752,19 @@ func appendFile(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	return appendOpen(path, data, os.O_CREATE)
+}
+
+// appendExisting appends data to a file that must exist: a pass that
+// found a session's file adds to it, and when the file was removed
+// meanwhile (by the user or the retention sweep) the error is
+// fs.ErrNotExist instead of a new file holding only the pass's rows.
+func appendExisting(path string, data []byte) error {
+	return appendOpen(path, data, 0)
+}
+
+func appendOpen(path string, data []byte, flag int) error {
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY|flag, 0o600)
 	if err != nil {
 		return err
 	}
