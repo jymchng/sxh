@@ -1,7 +1,9 @@
 package app
 
 import (
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -55,6 +57,8 @@ type effortUI struct {
 	pending string // a notice waiting for the notifications row
 	ackedAt int64  // output tokens when a cache miss was last confirmed (-1: never)
 	acked   bool
+	suffix  string // added to the next effort record (" · Ultracode on")
+	capped  string // the next effort record's cap text
 }
 
 func effortState(m *Model) *effortUI { return feature[effortUI](m, "effort_ui") }
@@ -306,3 +310,162 @@ func init() {
 // ultracodeOn reports the session's ultracode switch (session config
 // "ultracode": "true").
 func (m *Model) ultracodeOn() bool { return m.s.Info().Config["ultracode"] == "true" }
+
+// GateUltracode is session.configure ultracode (feature
+// "ultracode_toggle").
+const GateUltracode daemonlink.Gate = "ultracode_toggle"
+
+func init() {
+	daemonlink.RegisterGate(GateUltracode, nil, "ultracode_toggle")
+	RegisterActionHandler(keymap.ComposerWorkflowKeyword, func(m *Model, _ string) tea.Cmd { return m.toggleWorkflowKeyword() })
+}
+
+// ultracodeAvailable is Claude Code's k6(model): dynamic workflows are
+// on and the model takes xhigh effort.
+func (m *Model) ultracodeAvailable(t effortTarget) bool {
+	return m.gate(string(GateUltracode)) && m.gate(string(GateWorkflows)) && slices.Contains(t.levels, "xhigh")
+}
+
+// effortCapped cuts levels at the session's maxEffortLevel for the
+// model (Claude Code's Ct): the levels shown and the cap note.
+func effortCapped(t effortTarget) ([]string, string) {
+	cap := t.info.MaxEffort
+	i := slices.Index(t.levels, cap)
+	if cap == "" || i < 0 || i == len(t.levels)-1 {
+		return t.levels, ""
+	}
+	return t.levels[:i+1], "Higher effort levels are capped by your settings or organization."
+}
+
+// effortCostRatio is Claude Code's fAr: "~2x", "~1.5x", "~0.25x".
+func effortCostRatio(r float64) string {
+	if r < 0.1 {
+		return "~" + strconv.FormatFloat(max(0.01, math.Round(r*100)/100), 'f', 2, 64) + "x"
+	}
+	u := math.Round(r*10) / 10
+	if u == math.Trunc(u) {
+		return "~" + strconv.FormatFloat(u, 'f', 0, 64) + "x"
+	}
+	return "~" + strconv.FormatFloat(u, 'f', 1, 64) + "x"
+}
+
+// effortLevelLine is Claude Code's mo: the slider's line for a level
+// when the model's cost index is known.
+func effortLevelLine(t effortTarget) func(string) string {
+	idx, def := t.info.EffortCostIndex, t.info.DefaultEffort
+	if def == "" {
+		def = "high"
+	}
+	if len(idx) == 0 || idx[def] == 0 {
+		return nil
+	}
+	return func(l string) string {
+		v, ok := idx[l]
+		switch {
+		case l == "max":
+			if !ok {
+				return modelpick.MaxWarning
+			}
+			return modelpick.MaxWarning + " (" + effortCostRatio(v/idx[def]) + ")"
+		case l == def:
+			return "The default effort for this model"
+		case !ok:
+			return ""
+		}
+		return effortCostRatio(v/idx[def]) + " the estimated cost of " + def + " (the default)"
+	}
+}
+
+// effortSlider opens the /effort slider for t.
+func (m *Model) effortSlider(t effortTarget, current string) tea.Cmd {
+	levels, note := effortCapped(t)
+	return m.Push(modelpick.NewEffortWith(levels, current, t.info.DefaultEffort, modelpick.EffortOpts{
+		CapNote: note, LevelLine: effortLevelLine(t),
+		UltracodeAvailable: m.ultracodeAvailable(t), Ultracode: m.ultracodeOn(),
+	}))
+}
+
+// effortChosen applies the slider's choice: the level (behind the
+// cache-miss question) and the Ultracode row, as one message.
+func (m *Model) effortChosen(c modelpick.EffortChosen) tea.Cmd {
+	t := feature[effortTarget](m, "effort")
+	if c.UltracodeChanged && !c.LevelChanged {
+		return m.setUltracode("", c.Ultracode, *t)
+	}
+	if c.UltracodeChanged {
+		effortState(m).suffix = " · Ultracode off"
+		if c.Ultracode {
+			effortState(m).suffix = " · Ultracode on"
+		}
+		return m.configureThen(map[string]any{"ultracode": strconv.FormatBool(c.Ultracode)}, func(m *Model) tea.Cmd {
+			return m.setEffortChecked("", c.Level, c.SessionOnly, t, true)
+		}, func(m *Model, err error) tea.Cmd {
+			effortState(m).suffix = ""
+			text := "Couldn't set effort level: " + errText(err)
+			return m.record("effort", "", text, recUser, toastFallback(text, 6*time.Second))
+		})
+	}
+	return m.setEffortChecked("", c.Level, c.SessionOnly, t, true)
+}
+
+// takeEffortSuffix returns and clears the text added to the next effort
+// record (the slider's " · Ultracode on").
+func (m *Model) takeEffortSuffix() string {
+	st := effortState(m)
+	s := st.suffix
+	st.suffix = ""
+	return s
+}
+
+// setUltracode is /effort ultracode [on|off] (Claude Code's N).
+func (m *Model) setUltracode(args string, on bool, t effortTarget) tea.Cmd {
+	rec := func(text string) tea.Cmd {
+		return m.record("effort", args, text, recUser, toastFallback(text, 5*time.Second))
+	}
+	opts := m.effortOptions(t)
+	if on && !m.gate(string(GateWorkflows)) {
+		return rec("Ultracode needs dynamic workflows turned on (see /config). Options: " + opts)
+	}
+	if on && !slices.Contains(t.levels, "xhigh") {
+		return rec("Ultracode isn't available on " + t.name + ". Options: " + opts)
+	}
+	stays := t.current
+	if stays == "" {
+		stays = "auto"
+	}
+	return m.configureThen(map[string]any{"ultracode": strconv.FormatBool(on)}, func(m *Model) tea.Cmd {
+		if on {
+			return rec("Ultracode on (this session only): " + modelpick.UltracodeDescription + ". Effort stays " + stays + ".")
+		}
+		return rec("Ultracode off. Effort stays " + stays + ".")
+	}, func(m *Model, err error) tea.Cmd {
+		msg := errText(err)
+		if strings.HasPrefix(msg, "Ultracode needs dynamic workflows") {
+			return rec("Ultracode needs dynamic workflows turned on (see /config). Options: " + opts)
+		}
+		return rec("Couldn't set effort level: " + msg)
+	})
+}
+
+// effortOptions is Claude Code's v: "low, medium, high, xhigh, max,
+// auto[, ultracode [on|off]]".
+func (m *Model) effortOptions(t effortTarget) string {
+	s := strings.Join(t.levels, ", ") + ", auto"
+	if m.ultracodeAvailable(t) {
+		s += ", ultracode [on|off]"
+	}
+	return s
+}
+
+// ultracodeArg is Claude Code's P: "ultracode" (on), "ultracode on",
+// "ultracode off"; ok=false for anything else.
+func ultracodeArg(args string) (on, ok bool) {
+	f := strings.Fields(strings.ToLower(args))
+	if len(f) == 0 || f[0] != "ultracode" || len(f) > 2 {
+		return false, false
+	}
+	if len(f) == 1 || f[1] == "on" {
+		return true, true
+	}
+	return false, f[1] == "off"
+}

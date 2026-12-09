@@ -16,6 +16,7 @@ package modelpick
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -94,6 +95,10 @@ type Options struct {
 	// X for this session only (base model: Y). Picking a model here
 	// replaces both."
 	SessionModel, BaseModel string
+	// Ultracode: the session's ultracode is on and dynamic workflows
+	// are available; a model with xhigh shows " · Ultracode on
+	// (/effort)" on its effort row.
+	Ultracode bool
 }
 
 type rowKind uint8
@@ -599,6 +604,9 @@ func (p *Picker) body(env dialogs.Env, w int, compact bool) []string {
 			if l != "" && l == p.defaultEffortOf(r) {
 				label += " (default)"
 			}
+			if p.o.Ultracode && slices.Contains(ls, "xhigh") {
+				label += " · Ultracode on (/effort)"
+			}
 			out = append(out, "", "  "+th.Render(theme.Accent, label)+" "+th.Render(theme.Subtle, "←/→ to adjust"))
 		} else if r.kind != rowHeader {
 			// Claude Code: "Effort not supported for <model>" (dim).
@@ -687,7 +695,26 @@ func (p *Picker) View(env dialogs.Env, w, h int) []string {
 type Effort struct {
 	levels  []string
 	cur     int
+	start   int
 	current string
+	o       EffortOpts
+	ultra   bool
+}
+
+// EffortOpts are the slider's optional parts (Claude Code's Ct and xo).
+type EffortOpts struct {
+	// CapNote is shown under the slider when maxEffortLevel cut the
+	// levels: "Higher effort levels are capped by your settings or
+	// organization."
+	CapNote string
+	// LevelLine is the line under the slider for a level (Claude Code's
+	// mo: "The default effort for this model", "~2x the estimated cost
+	// of high (the default)"); nil or "" draws none.
+	LevelLine func(level string) string
+	// UltracodeAvailable shows the Ultracode row (Tab toggles it);
+	// Ultracode is its state when the slider opens.
+	UltracodeAvailable bool
+	Ultracode          bool
 }
 
 // EffortChosen asks the app to set the session's effort to Level.
@@ -695,7 +722,16 @@ type EffortChosen struct {
 	Level string
 	// SessionOnly: s, or a level Claude Code never saves (max).
 	SessionOnly bool
+	// LevelChanged: the ▲ moved from where it opened.
+	LevelChanged bool
+	// UltracodeChanged: Tab changed the Ultracode row; Ultracode is
+	// its new state.
+	UltracodeChanged bool
+	Ultracode        bool
 }
+
+// UltracodeDescription is Claude Code's fto.
+const UltracodeDescription = "dynamic workflows on every task"
 
 // MaxWarning is Claude Code's warning under the max level (wle).
 const MaxWarning = "May use excessive tokens resulting in long response times or overthinking. Use sparingly for the hardest tasks."
@@ -713,7 +749,12 @@ var sliderGaps = []int{5, 5, 5, 6}
 // NewEffort builds the slider over levels; it opens on current, else on
 // def (the model's default level), else on high.
 func NewEffort(levels []string, current, def string) *Effort {
-	e := &Effort{levels: levels, current: current, cur: min(3, max(len(levels)-1, 0))}
+	return NewEffortWith(levels, current, def, EffortOpts{})
+}
+
+// NewEffortWith is NewEffort with the optional parts.
+func NewEffortWith(levels []string, current, def string, o EffortOpts) *Effort {
+	e := &Effort{levels: levels, current: current, cur: min(3, max(len(levels)-1, 0)), o: o, ultra: o.Ultracode}
 	for _, want := range []string{"high", def, current} {
 		for i, l := range levels {
 			if l == want && want != "" {
@@ -721,6 +762,7 @@ func NewEffort(levels []string, current, def string) *Effort {
 			}
 		}
 	}
+	e.start = e.cur
 	return e
 }
 
@@ -737,8 +779,14 @@ func (e *Effort) Level() string { return e.levels[e.cur] }
 // sessionOnlyLevel: Claude Code saves low, medium, high and xhigh only.
 func sessionOnlyLevel(l string) bool { return l == "max" }
 
+// sessionOnlyChoice: Enter cannot save (max, or only Ultracode changed).
+func (e *Effort) sessionOnlyChoice() bool {
+	return sessionOnlyLevel(e.Level()) || (e.cur == e.start && e.ultra != e.o.Ultracode)
+}
+
 func (e *Effort) choose(sessionOnly bool) tea.Cmd {
-	c := EffortChosen{Level: e.Level(), SessionOnly: sessionOnly || sessionOnlyLevel(e.Level())}
+	c := EffortChosen{Level: e.Level(), SessionOnly: sessionOnly || e.sessionOnlyChoice(),
+		LevelChanged: e.cur != e.start, UltracodeChanged: e.ultra != e.o.Ultracode, Ultracode: e.ultra}
 	return tea.Batch(dialogs.Close(EffortID, ""), func() tea.Msg { return c })
 }
 
@@ -759,6 +807,9 @@ func (e *Effort) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 func (e *Effort) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	if msg.Text == "s" {
 		return true, e.choose(true)
+	}
+	if msg.String() == "tab" && e.o.UltracodeAvailable {
+		e.ultra = !e.ultra
 	}
 	return true, nil
 }
@@ -842,9 +893,41 @@ func (e *Effort) body(env dialogs.Env, w int) []string {
 		}
 	}
 	out = append(out, pad+labels.String())
-	if e.Level() == "max" {
+	if e.o.UltracodeAvailable {
+		var row string
+		if e.ultra {
+			row = th.Render(theme.Accent, "Ultracode  on")
+		} else {
+			row = th.Render(theme.TextStrong, "Ultracode") + "  " + th.Render(theme.Subtle, "off")
+		}
+		out = append(out, "", pad+row+" "+th.Render(theme.Subtle, "tab to toggle"))
+		if e.ultra {
+			out = append(out, pad+th.Render(theme.Subtle, term.Truncate("Ultracode: "+UltracodeDescription, max(w-len(pad)-2, 8))))
+		}
+	}
+	line := ""
+	if e.o.LevelLine != nil {
+		line = e.o.LevelLine(e.Level())
+	}
+	switch {
+	case line != "":
+		out = append(out, "")
+		tok := theme.Subtle
+		if e.Level() == "max" {
+			tok = theme.Warning
+		}
+		for _, l := range term.Wrap(line, max(w-4, 8)) {
+			out = append(out, "  "+th.Render(tok, l))
+		}
+	case e.Level() == "max":
 		out = append(out, "")
 		for _, l := range term.Wrap(MaxWarning, max(w-4, 8)) {
+			out = append(out, "  "+th.Render(theme.Subtle, l))
+		}
+	}
+	if e.o.CapNote != "" {
+		out = append(out, "")
+		for _, l := range term.Wrap(e.o.CapNote, max(w-4, 8)) {
 			out = append(out, "  "+th.Render(theme.Subtle, l))
 		}
 	}
@@ -855,7 +938,7 @@ func (e *Effort) body(env dialogs.Env, w int) []string {
 // to use this session only", or with a level that is not saved "Enter to
 // use this session only · ←/→ to adjust".
 func (e *Effort) hint() string {
-	if len(e.levels) > 0 && sessionOnlyLevel(e.Level()) {
+	if len(e.levels) > 0 && e.sessionOnlyChoice() {
 		return "Enter to use this session only · ←/→ to adjust"
 	}
 	return "Enter to save · ←/→ to adjust · s to use this session only"

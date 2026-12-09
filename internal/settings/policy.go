@@ -89,16 +89,26 @@ func (s *Snapshot) Effort(model, explicit string) string {
 	if e == "" {
 		return ""
 	}
-	ceiling := ""
-	if v, ok := entry["maxEffortLevel"].(string); ok && effortRank(v) >= 0 {
-		ceiling = v
-	} else if v, _ := s.String(KeyMaxEffort); v != "" {
-		ceiling = v
-	}
+	ceiling := s.MaxEffort(model)
 	if r := effortRank(ceiling); r >= 0 && effortRank(e) > r {
 		return ceiling
 	}
 	return e
+}
+
+// MaxEffort is the effort ceiling of model ("" = none): the model's own
+// maxEffortLevel, else maxEffortLevel.
+func (s *Snapshot) MaxEffort(model string) string {
+	if v, ok := s.modelEntry(model)["maxEffortLevel"].(string); ok && effortRank(v) >= 0 {
+		if v == "max" {
+			return ""
+		}
+		return v
+	}
+	if v, _ := s.String(KeyMaxEffort); effortRank(v) >= 0 {
+		return v
+	}
+	return ""
 }
 
 // Language is the "language" setting, trimmed ("" when unset).

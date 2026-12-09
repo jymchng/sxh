@@ -134,6 +134,9 @@ type ModelInfo struct {
 	// to turn it off is not honoured, and the terminal says "Thinking
 	// can't be turned off for <model>".
 	RejectsDisabledThinking bool
+	// EffortCostIndex: the relative cost of each effort level (config
+	// effort_cost_index), nil when unknown.
+	EffortCostIndex map[string]float64
 	// Pricing is nil when no price list is configured (usage is then
 	// recorded as unpriced; cost is never guessed).
 	Pricing *Pricing

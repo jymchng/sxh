@@ -87,6 +87,10 @@ type SubmitOptions struct {
 	// command's expanded prompt, which only the model gets. Only when
 	// the daemon advertises command_invocation.
 	Command *SubmitCommand
+	// IgnoreWorkflowKeyword sends turn.submit workflow_keyword_ignored
+	// (alt+w on a prompt with "ultracode"); only when the daemon
+	// advertises workflow_keyword_ignore.
+	IgnoreWorkflowKeyword bool
 }
 
 // SubmitCommand is the command of a command turn.

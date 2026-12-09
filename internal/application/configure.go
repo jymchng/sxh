@@ -61,6 +61,12 @@ const (
 	// alwaysThinkingEnabled and MAX_THINKING_TOKENS for this session and
 	// is never persisted; "" follows them. Feature "thinking_toggle".
 	ConfigThinking = "thinking"
+	// ConfigUltracode is the session's ultracode switch (Claude Code's
+	// /effort ultracode, the effort slider's Tab): "true" or "false"
+	// wins over the ultracode setting for this session and is never
+	// persisted; "" follows the setting. Turning it on is refused while
+	// dynamic workflows are off. Feature "ultracode_toggle".
+	ConfigUltracode = "ultracode"
 )
 
 // Values of ConfigEntrypoint and ConfigAgentPrompt.
@@ -305,6 +311,20 @@ func (s *Services) registerCoreValidators() {
 			return nil
 		}
 		return fmt.Errorf(`thinking must be "on" or "off"`)
+	})
+	s.RegisterConfigValidator(ConfigUltracode, func(ctx context.Context, c ConfigCheck) error {
+		switch c.Value {
+		case "", "false":
+			return nil
+		case "true":
+			if m := s.Workflows(); m != nil && c.Session != nil {
+				if m.workflowsOff(m.s.sessionSettings(ctx, c.Session.ID, c.Session.WorkspacePath)) != "" {
+					return fmt.Errorf("Ultracode needs dynamic workflows turned on (see /config)")
+				}
+			}
+			return nil
+		}
+		return fmt.Errorf(`ultracode must be "true" or "false"`)
 	})
 	s.RegisterConfigValidator(ConfigBackground, func(_ context.Context, c ConfigCheck) error {
 		switch c.Value {

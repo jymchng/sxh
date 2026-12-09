@@ -70,6 +70,7 @@ func modelInfo(provider, typ, priceTyp string, mc config.ModelConfig) providers.
 		ContextWindow: mc.ContextWindow, MaxOutput: mc.MaxOutput,
 		SupportsEffort: effort, SupportsThinking: thinking, ThinkingMode: mode,
 		RejectsDisabledThinking: mc.RejectsDisabledThinking && thinking,
+		EffortCostIndex:         mc.EffortCostIndex,
 		Pricing:                 pricing(priceTyp, mc.Pricing), Aliases: append([]string(nil), mc.Aliases...),
 		Source: providers.SourceConfig,
 	}

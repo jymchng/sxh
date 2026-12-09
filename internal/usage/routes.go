@@ -305,6 +305,7 @@ func modelDTO(mi providers.ModelInfo, isDefault bool, levels []string) dto.Model
 	if mi.SupportsEffort {
 		d.EffortLevels = append([]string(nil), levels...)
 		d.DefaultEffort = nativeDefaultEffort(mi, levels)
+		d.EffortCostIndex = mi.EffortCostIndex
 	}
 	if p := mi.Pricing; p != nil {
 		d.Pricing = &dto.ModelPricing{

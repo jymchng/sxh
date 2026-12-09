@@ -18,6 +18,9 @@ func (m *Module) applyPickerSettings(ctx context.Context, out *dto.ModelListResu
 	kept := out.Models[:0]
 	for _, mod := range out.Models {
 		isDef := mod.Provider == out.Default.Provider && mod.Model == out.Default.Model
+		if mod.SupportsEffort {
+			mod.MaxEffort = snap.MaxEffort(mod.Model)
+		}
 		if ok, _ := snap.ModelAllowed(mod.Model, isDef); ok {
 			kept = append(kept, mod)
 		}

@@ -159,8 +159,7 @@ func init() {
 			return func(m *Model, _ tea.Msg) tea.Cmd { return m.refreshModels() }
 		case modelpick.EffortChosen:
 			return func(m *Model, msg tea.Msg) tea.Cmd {
-				c := msg.(modelpick.EffortChosen)
-				return m.setEffortChecked("", c.Level, c.SessionOnly, feature[effortTarget](m, "effort"), true)
+				return m.effortChosen(msg.(modelpick.EffortChosen))
 			}
 		}
 		return nil
@@ -385,6 +384,7 @@ func (m *Model) pickerOptions(l modelList) modelpick.Options {
 		Effort: effort, Levels: l.EffortLevels,
 		FromConfig: feature[modelPickState](m, "modelpick").from == pickFromConfig,
 		CanRefresh: m.gate(string(daemonlink.GateModelRefresh)),
+		Ultracode:  m.ultracodeOn() && m.gate(string(GateUltracode)) && m.gate(string(GateWorkflows)),
 	}
 }
 
@@ -502,28 +502,44 @@ func (m *Model) effortCommand(args string) tea.Cmd {
 	}
 	return m.effortModel(func(m *Model, t effortTarget) tea.Cmd {
 		if slices.Contains(helpWords, args) {
-			text := "Usage: /effort [" + strings.Join(t.levels, "|") + "|auto]\n\nEffort levels:\n"
+			ultra := m.ultracodeAvailable(t)
+			text := "Usage: /effort [" + strings.Join(t.levels, "|") + "|auto"
+			if ultra {
+				text += "|ultracode [on|off]"
+			}
+			text += "]\n\nEffort levels:\n"
 			for _, l := range t.levels {
 				text += "- " + l + ": " + effortUsageLines[l] + "\n"
 			}
-			return rec(text + "- auto: Use the default effort level for your model")
+			text += "- auto: Use the default effort level for your model"
+			if ultra {
+				text += "\n\nUltracode (any effort level, this session only):\n- ultracode [on|off]: Dynamic workflows on every task, this session only"
+			}
+			return rec(text)
 		}
 		if t.known && !t.info.SupportsEffort {
 			return rec("Effort is fixed on " + t.name)
 		}
 		lower := strings.ToLower(args)
+		if on, ok := ultracodeArg(lower); ok {
+			return m.setUltracode(args, on, t)
+		}
+		ultra := ""
+		if m.ultracodeOn() && m.ultracodeAvailable(t) {
+			ultra = " · Ultracode on"
+		}
 		switch lower {
 		case "current", "status":
 			if cur := t.current; cur != "" {
-				return rec("Current effort level: " + cur + " (" + effortDescription(cur) + ")")
+				return rec("Current effort level: " + cur + " (" + effortDescription(cur) + ")" + ultra)
 			}
 			if d := t.info.DefaultEffort; d != "" {
-				return rec("Effort level: auto (currently " + d + ")")
+				return rec("Effort level: auto (currently " + d + ")" + ultra)
 			}
-			return rec("Effort level: auto")
+			return rec("Effort level: auto" + ultra)
 		case "":
 			*feature[effortTarget](m, "effort") = t
-			return m.Push(modelpick.NewEffort(t.levels, t.current, t.info.DefaultEffort))
+			return m.effortSlider(t, t.current)
 		case "auto", "unset":
 			return m.setEffortChecked(args, "", false, &t, false)
 		}
@@ -531,7 +547,13 @@ func (m *Model) effortCommand(args string) tea.Cmd {
 			lower = "medium"
 		}
 		if !slices.Contains(defaultEffortLevels, lower) {
-			return rec("Unknown option: " + args + ". Options: " + strings.Join(t.levels, ", ") + ", auto")
+			return rec("Unknown option: " + args + ". Options: " + m.effortOptions(t))
+		}
+		if capped, _ := effortCapped(t); !slices.Contains(capped, lower) && slices.Contains(t.levels, lower) {
+			// Claude Code: the level is clamped to the cap and says so.
+			to := capped[len(capped)-1]
+			effortState(m).capped = "Effort '" + lower + "' exceeds the cap for " + t.name + " set by your settings or organization; set to '" + to + "' instead"
+			lower = to
 		}
 		return m.setEffortChecked(args, lower, false, &t, false)
 	})
@@ -558,8 +580,9 @@ func (m *Model) setEffortChecked(args, level string, sessionOnly bool, t *effort
 	return m.confirmCacheMiss("effort", level, false, func(m *Model) tea.Cmd {
 		return m.setEffortLevel(args, level, sessionOnly, t)
 	}, func(m *Model) tea.Cmd {
+		effortState(m).suffix, effortState(m).capped = "", ""
 		if fromSlider {
-			return m.Push(modelpick.NewEffort(t.levels, cur, t.info.DefaultEffort))
+			return m.effortSlider(*t, cur)
 		}
 		kept := cur
 		if kept == "" {
@@ -585,7 +608,13 @@ func (m *Model) setEffortLevel(args, level string, sessionOnly bool, t *effortTa
 			save = m.setPrefs(effortChange(t.id, level))
 		}
 		var text string
+		capped := effortState(m).capped
+		effortState(m).capped = ""
 		switch {
+		case capped != "" && sessionOnly:
+			text = capped + " (this session only): " + effortDescription(level)
+		case capped != "":
+			text = capped + " (saved as your default for new sessions): " + effortDescription(level)
 		case level == "" && sessionOnly:
 			text = "Effort level set to auto (this session only)"
 		case level == "":
@@ -595,8 +624,10 @@ func (m *Model) setEffortLevel(args, level string, sessionOnly bool, t *effortTa
 		default:
 			text = "Set effort level to " + level + " (saved as your default for new sessions): " + effortDescription(level)
 		}
+		text += m.takeEffortSuffix()
 		return tea.Batch(save, m.record("effort", args, text, recUser, toastFallback(text, 5*time.Second)))
 	}, func(m *Model, err error) tea.Cmd {
+		effortState(m).suffix, effortState(m).capped = "", ""
 		text := "Couldn't set effort level: " + errText(err)
 		return m.record("effort", args, text, recUser, toastFallback(text, 6*time.Second))
 	})
