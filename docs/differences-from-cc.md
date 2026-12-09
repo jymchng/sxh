@@ -399,8 +399,7 @@ mirror).
   `ANTHROPIC_DEFAULT_<FAMILY>_MODEL_SUPPORTED_CAPABILITIES`,
   `CLAUDE_CODE_AUTO_MODE_MODEL`,
   `CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS`,
-  `CLAUDE_CODE_PLUGIN_CACHE_DIR`, `CLAUDE_CODE_MANAGED_SETTINGS_PATH`,
-  and the proxy auth helper pair.
+  `CLAUDE_CODE_PLUGIN_CACHE_DIR`, and the proxy auth helper pair.
 - **`crossSessionInbound`**: `refuse` and `hold` are applied. Left
   unset, sxh delivers every message (owner decision D13); Claude Code
   compares the permission modes of the two sessions first. A held
@@ -511,3 +510,31 @@ Defaults kept after the audit (each owner question answered "keep"):
   - `/loop` names TaskList.
 - **`/cd`** leaves out Claude Code's "Now in a new directory:" backstop
   prompt.
+
+## 10. Built from a best guess (owner decision, 2026-12-09)
+
+These Claude Code features cannot be checked offline: the bundle holds
+their names and a few strings, not their behaviour, and Claude Code's
+documentation does not describe them. sxh builds each one from the most
+plausible reading of that evidence. Each entry says what was guessed and
+what the guess rests on, so it can be corrected when evidence appears.
+Nothing here sends anything to Anthropic.
+
+- **`CLAUDE_CODE_MANAGED_SETTINGS_PATH`** names the managed policy
+  folder (`managed-settings.json`, `managed-settings.d`,
+  `managed-mcp.json`, `.claude/skills`, `.claude/agents`) in place of the
+  machine's; a value ending in `.json` names the file itself. Rests on
+  the 2.1.339 string "this machine's policy folder (or the one
+  CLAUDE_CODE_MANAGED_SETTINGS_PATH names) is not read" (bundle offset
+  38577137) and the variable's name. Trust model (sxh's own): read only
+  from the process environment of sxh-daemon and of the sxh command;
+  settings files' `env` and clients' launch environments cannot set it
+  ([daemon-settings.md](daemon-settings.md)).
+- **Pull request worktrees** (`--worktree "#N"`): the fetch of the pull
+  request runs with the user's git environment (git config, credential
+  helper, SSH agent) taken from the daemon's own environment, the only
+  git command of the daemon that does; Claude Code runs it in the user's
+  shell. Not a guess about Claude Code's behaviour, but about where the
+  user's environment comes from: a daemon started from another terminal
+  has that terminal's SSH agent.
+

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 )
 
@@ -103,19 +104,60 @@ func UserSettingsPath() string {
 }
 
 // ManagedSettingsPath is the managed policy file of this operating
-// system. Under "go test" it is the file $SXH_SETTINGS_MANAGED_FILE
-// names, else "".
+// system, or the one CLAUDE_CODE_MANAGED_SETTINGS_PATH (or
+// SXH_MANAGED_SETTINGS_PATH) names (ManagedSettingsOverride). Under
+// "go test" $SXH_SETTINGS_MANAGED_FILE wins, and with neither variable
+// there is no managed file ("").
 func ManagedSettingsPath() string {
 	if testing.Testing() {
 		if f := os.Getenv(EnvManagedFile); f != "" && filepath.IsAbs(f) {
 			return f
 		}
+	}
+	if f, _, ok := ManagedSettingsOverride(); ok {
+		return f
+	}
+	if testing.Testing() {
 		return ""
 	}
 	if runtime.GOOS == "darwin" {
 		return "/Library/Application Support/sxh/managed-settings.json"
 	}
 	return "/etc/sxh/managed-settings.json"
+}
+
+// EnvManagedSettingsPath names the folder of the managed settings in
+// place of the machine's policy folder (Claude Code's
+// CLAUDE_CODE_MANAGED_SETTINGS_PATH; SXH_MANAGED_SETTINGS_PATH is its
+// alias).
+//
+// Trust model: managed settings override every other scope, so the
+// variable is read only from the environment of the process itself (the
+// daemon's, or the sxh command's for what it reads on its own), which
+// only the user who starts it controls. A settings file's "env" never
+// sets it (it is not a network variable, netx.SettingsEnvKeys), a
+// client's launch environment never carries it (shellenv refuses it),
+// and no session-level layer is consulted. Whoever sets the daemon's
+// environment can already change what the daemon runs, so the variable
+// grants nothing new; it keeps project files, the model and other
+// clients from moving the policy.
+const EnvManagedSettingsPath = "CLAUDE_CODE_MANAGED_SETTINGS_PATH"
+
+// ManagedSettingsOverride resolves EnvManagedSettingsPath: the managed
+// settings file and the folder that holds it (and managed-settings.d,
+// managed-mcp.json, .claude/skills, .claude/agents). The value is a
+// folder, or a file whose name ends in .json; a relative path is
+// ignored. ok is false when the variable is unset or ignored.
+func ManagedSettingsOverride() (file, dir string, ok bool) {
+	v := strings.TrimSpace(envx.Get(EnvManagedSettingsPath))
+	if v == "" || !filepath.IsAbs(v) {
+		return "", "", false
+	}
+	v = filepath.Clean(v)
+	if st, err := os.Stat(v); (err == nil && st.Mode().IsRegular()) || (err != nil && strings.HasSuffix(v, ".json")) {
+		return v, filepath.Dir(v), true
+	}
+	return filepath.Join(v, "managed-settings.json"), v, true
 }
 
 // ManagedDropIns lists the drop-in files beside the managed file

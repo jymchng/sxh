@@ -14,6 +14,23 @@ The daemon reads these keys from three places only:
 | flag | `sxh-daemon --settings <file-or-json>`, `sxh daemon start --settings`, `sxh --daemon-settings`, or `$SXH_DAEMON_SETTINGS` |
 | managed | `/etc/sxh/managed-settings.json` and `/etc/sxh/managed-settings.d/*.json` |
 
+**Moving the managed folder.** `CLAUDE_CODE_MANAGED_SETTINGS_PATH` (or
+`SXH_MANAGED_SETTINGS_PATH`) names a folder that replaces the machine's
+policy folder: its `managed-settings.json`, `managed-settings.d/*.json`,
+`managed-mcp.json`, `.claude/skills` and `.claude/agents` are read instead
+of `/etc/sxh`'s, and Claude Code's `/etc/claude-code` file is not read. A
+value that names a `.json` file is that managed file. A relative path is
+ignored. Trust model: managed settings win over every other scope, so the
+variable is read only from the process environment of `sxh-daemon` (and
+of the `sxh` command, for what it reads itself), which only the user who
+starts it controls. A settings file's `env` never sets it, a client's
+launch environment refuses it, and no session setting consults it.
+Whoever sets the daemon's environment can already change what the daemon
+runs, so the variable adds no power; it keeps project files, the model and
+other clients from moving the policy. A daemon already running keeps the
+folder it started with: `sxh daemon restart` after changing it. Built
+from a best guess ([differences-from-cc.md](differences-from-cc.md#built-from-a-best-guess)).
+
 Precedence: **defaults < user < flag < managed < `SXH_*` environment <
 command-line flags**. A project's `.sxh/settings.json` cannot set them:
 one daemon serves every project, and a checked-in file must not move the
@@ -666,6 +683,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_MCP_SERVER_NAME` | `CLAUDE_CODE_MCP_SERVER_NAME` | sets | name of the MCP server a headersHelper command runs for |
 | `SXH_MCP_SERVER_URL` | `CLAUDE_CODE_MCP_SERVER_URL` | sets | URL of the MCP server a headersHelper command runs for |
 | `SXH_TMUX_TRUECOLOR` | `CLAUDE_CODE_TMUX_TRUECOLOR` | reads | keep 24-bit colour in sxh mcp output inside tmux or screen |
+| `SXH_MANAGED_SETTINGS_PATH` | `CLAUDE_CODE_MANAGED_SETTINGS_PATH` | reads | folder of the managed settings (managed-settings.json, managed-settings.d, managed-mcp.json, .claude/skills, .claude/agents) in place of the machine's policy folder, or a managed .json file; read only from the environment of sxh-daemon and of the sxh command, never from settings files or a client's launch environment (best guess, docs/differences-from-cc.md) |
 | `SXH_AFK_TIMEOUT_MS` | `CLAUDE_AFK_TIMEOUT_MS` | reads | idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over the askUserQuestionTimeout setting |
 | `SXH_AFK_COUNTDOWN_MS` | `CLAUDE_AFK_COUNTDOWN_MS` | reads | how long before that the countdown line shows, milliseconds (default 20000, at most the timeout) |
 | `SXH_CONFIG_DIR` | `CLAUDE_CONFIG_DIR` | counterpart | not an alias: `SXH_CONFIG_DIR` is sxh's own directory (default `~/.sxh`, with `~/.sxh.json` beside it), laid out as Claude Code's `~/.claude`; `CLAUDE_CONFIG_DIR` stays Claude Code's directory, which sxh reads only for its settings.json env |

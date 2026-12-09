@@ -53,6 +53,7 @@ var Aliases = []Alias{
 	{"SXH_MCP_SERVER_NAME", "CLAUDE_CODE_MCP_SERVER_NAME", Set, "name of the MCP server a headersHelper command runs for"},
 	{"SXH_MCP_SERVER_URL", "CLAUDE_CODE_MCP_SERVER_URL", Set, "URL of the MCP server a headersHelper command runs for"},
 	{"SXH_TMUX_TRUECOLOR", "CLAUDE_CODE_TMUX_TRUECOLOR", Read, "keep 24-bit colour in sxh mcp output inside tmux or screen"},
+	{"SXH_MANAGED_SETTINGS_PATH", "CLAUDE_CODE_MANAGED_SETTINGS_PATH", Read, "folder of the managed settings (managed-settings.json, managed-settings.d, managed-mcp.json, .claude/skills, .claude/agents) in place of the machine's policy folder, or a managed .json file; read only from the environment of sxh-daemon and of the sxh command, never from settings files or a client's launch environment (best guess, docs/differences-from-cc.md)"},
 	// Model API (Anthropic provider).
 	{"SXH_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY", Read, "API key of the anthropic provider (discovered provider, or an anthropic provider without api_key_env)"},
 	{"SXH_ANTHROPIC_BASE_URL", "ANTHROPIC_BASE_URL", Read, "base URL of an anthropic provider that configures none"},
