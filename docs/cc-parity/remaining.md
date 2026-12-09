@@ -257,6 +257,8 @@ sxh copies is unchanged.
 - Claude Code: the description adds "On Opus 5.5 and Fable, at every level but max, nits and bugs that predate the change are left out unless you pass --include-nits or --include-pre-existing."; the recipe adds a second look over the hunks no finding touches, with five questions per hunk (text in the diff doc).
 - sxh now: 2.1.337 description in `internal/codereview/codereview.go` (`Description`), 2.1.337 templates in `internal/codereview/templates.go`.
 - Work: the two flags and their filtering by model, the new description, the second-look text; update the goldens (`bundled_e2e_test.go`, `codereview_test.go`).
+- Checked 2026-12-09 (wave 3D) on `claude` 2.1.339 itself, against a local stand-in for the Messages API (isolated `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`; nothing sent to Anthropic): the skill listing and the `/` menu show the 2.1.337 description and argument hint (no sentence on nits, no `[--include-nits] [--include-pre-existing]`), 40 prompts (Fable 5.2, Sonnet 5, Opus 4.8, Haiku 5.5; five levels, targets, `--fix`, `--comment`, `--max-findings`) are the 2.1.337 prompts byte for byte, a forked review on Fable 5.2 at medium makes one request (no second look) and its result keeps `nit` and `pre_existing` findings. So the new description, the filter and the second look are switched on from Anthropic's server and are off in a Claude Code that asks no server, which is the Claude Code sxh copies. One thing shows by default: the two flags are read and taken out of the review target.
+- Done in sxh: `--include-nits` and `--include-pre-existing` are read and kept out of the target (`internal/codereview`: `TestIncludeFlags`, `TestPromptsOfClaudeCode339` with the 40 captures). The description, filter and second look are not built: 2.1.339 ships no readable code for them (only the strings in the diff doc), and they are off without the server. Owner question in the wave 3D report.
 - Size: S–M
 - Files: internal/codereview, internal/tui/app (argument parsing)
 - Depends on: none
@@ -1779,6 +1781,7 @@ Statuses describe main at cf0bba63, refreshed for v0.1.49 (parity2 merged) on 20
 - Owner decision: none
 
 ##### Deferred tools: run a validating call that was not loaded; survive compaction
+- Status (2026-12-09, branch worktree-agent-wire3): done. A not-loaded call runs when its input fits the schema, else the validation error with Claude Code's hint (TestBuiltinDeferral, TestNotLoadedText); loaded tools stay loaded across a compaction (TestCompactionKeepsSearchedTools).
 - IDs: TOOL (deferral); knowledge: 13-toolsearch-and-deferral.md: "Calling a not-loaded deferred tool", "On the Anthropic API: `tool_reference` blocks"
 - Claude Code: a not-loaded deferred tool still runs if its input validates; discovered tools survive compaction (preCompactDiscoveredTools)
 - sxh now: always refused (mcp_toolsearch.go NotLoadedText); loaded tools are unloaded at compaction with a reload notice (TestCompactionUnloadsSearchedTools); v0.1.49 adds tool_reference/defer_loading on the Anthropic adapter
@@ -2899,6 +2902,7 @@ Statuses describe origin/main cf0bba63. "In flight" names a branch not yet merge
 
 ##### Worktree tools: other sessions and pinned subagents
 - Status (2026-12-09, branch worktree-agent-agents2): partly done. The tmux kill and the rules for a subagent in its own worktree are in (TestExitWorktreeAndTmuxSession, TestTaskIsolationWorktree); the check for another session working in the worktree is open.
+- Status (2026-12-09, branch worktree-agent-wire3): done. `remove` is refused, even with discard_changes, while another session with a client attached or a turn running works in the worktree (TestExitWorktreeRefusesWhileAnotherSessionIsThere).
 - IDs: TOOL-52 (notes); knowledge: 03-tools.md: "ExitWorktree refuses `remove` while a task runs", "In a subagent with a pinned cwd"
 - Claude Code: ExitWorktree remove also refuses while another session may work there and kills an attached tmux session; in a subagent with a pinned cwd EnterWorktree needs `path` and ExitWorktree is refused
 - sxh now: only running tasks of the session are checked (internal/application/worktree_session.go runningTaskIn); no pinned-cwd rule although the tool description states it

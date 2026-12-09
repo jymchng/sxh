@@ -173,11 +173,21 @@ type Request struct {
 	// Code's --betas): the Anthropic adapter adds them to the
 	// anthropic-beta header; other adapters ignore them.
 	Betas []string
-	// ThinkingDisplay is how thinking content comes back: "" (adapter
-	// default, summarized), "summarized" or "omitted" (Claude Code's
-	// --thinking-display; ThinkingOmitted also for showThinkingSummaries
-	// false). Only the Anthropic adapter sends it.
+	// ThinkingDisplay is the explicit display of thinking content:
+	// "summarized" or "omitted" (Claude Code's --thinking-display), ""
+	// when none was asked for. Only the Anthropic adapter sends a
+	// display; it decides the default from Interactive and
+	// ThinkingSummaries as Claude Code does (anthropic/betas.go).
 	ThinkingDisplay string
+	// ThinkingSummaries: the showThinkingSummaries setting is true.
+	ThinkingSummaries bool
+	// Interactive: the session is driven from the terminal UI (not
+	// Claude Code's -p). The Anthropic adapter's thinking display and
+	// betas follow it.
+	Interactive bool
+	// Subagent: the call belongs to a subagent, not to the main
+	// conversation.
+	Subagent bool
 	// SystemBlocks cuts System into the blocks a provider with explicit
 	// cache breakpoints sends (cache.go). It is used only when the blocks
 	// add up to System; otherwise System is one block.

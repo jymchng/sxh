@@ -502,3 +502,54 @@ func TestExitWorktreeAndTmuxSession(t *testing.T) {
 		t.Fatal("merge_metadata accepted a daemon key")
 	}
 }
+
+// Claude Code 2.1.337's ExitWorktree refuses `remove`, even with
+// discard_changes, while another live session works in the worktree.
+func TestExitWorktreeRefusesWhileAnotherSessionIsThere(t *testing.T) {
+	h := start(t, allowTools)
+	gitRepo(t, h.ws)
+	root := realPath(t, h.ws)
+	wt := filepath.Join(root, ".sxh-worktrees", "shared")
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "enter", Match: "^enter$", Steps: []fake.ScriptStep{
+			calls(toolCall("e1", "EnterWorktree", map[string]any{"name": "shared"})),
+			text("in"),
+		}},
+		{Name: "leave", Match: "^leave$", Steps: []fake.ScriptStep{
+			calls(toolCall("x1", "ExitWorktree", map[string]any{"action": "remove", "discard_changes": true})),
+			text("refused"),
+		}},
+		{Name: "again", Match: "^again$", Steps: []fake.ScriptStep{
+			calls(toolCall("x2", "ExitWorktree", map[string]any{"action": "remove", "discard_changes": true})),
+			text("gone"),
+		}},
+	}})
+	sid := h.session("owner", "controller")
+	h.waitTurn(sid, h.submit(sid, "enter"), "COMPLETED")
+	// Another session, with a client attached, works in the worktree.
+	created, err := h.c.SessionCreate(h.ctx, "visitor", wt, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := created["id"].(string)
+	if _, err := h.c.SessionAttach(h.ctx, other, "controller"); err != nil {
+		t.Fatal(err)
+	}
+	h.waitTurn(sid, h.submit(sid, "leave"), "COMPLETED")
+	want := "Another sxh session (session " + other + ") is running in this worktree, though it may be idle, so this tool will not remove " + wt + ", even with discard_changes. If the user ends that session, call this tool again. Otherwise use action: \"keep\" to return to " + root + ". Tell the user which session is using the worktree."
+	if res := allToolResults(h.d.Fake()); !strings.Contains(res, want) {
+		t.Fatalf("missing the refusal in:\n%s", res)
+	}
+	if _, err := os.Stat(wt); err != nil {
+		t.Fatalf("the worktree was removed: %v", err)
+	}
+	// Its client leaves: a session nobody is attached to and that runs
+	// nothing does not hold the worktree.
+	if err := h.c.Detach(h.ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	h.waitTurn(sid, h.submit(sid, "again"), "COMPLETED")
+	if _, err := os.Stat(wt); !os.IsNotExist(err) {
+		t.Fatalf("the worktree is still there: %v", err)
+	}
+}

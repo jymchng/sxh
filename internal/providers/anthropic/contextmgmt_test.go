@@ -59,14 +59,16 @@ func TestContextManagement(t *testing.T) {
 	if err := drain(t, a, off); err != nil {
 		t.Fatal(err)
 	}
-	if got[1].cm != "" || strings.Contains(got[1].beta, betaContextManagement) {
+	// Without thinking the edit is left out; the beta stays, as on
+	// Claude Code's helper calls.
+	if got[1].cm != "" || !strings.Contains(got[1].beta, betaContextManagement) {
 		t.Fatalf("thinking off: %+v", got[1])
 	}
 	old := New(Options{BaseURL: srv.URL, Model: "claude-3-7-sonnet-latest", Client: srv.Client()})
 	if err := drain(t, old, req); err != nil {
 		t.Fatal(err)
 	}
-	if got[2].cm != "" {
+	if got[2].cm != "" || strings.Contains(got[2].beta, betaContextManagement) {
 		t.Fatalf("claude-3: %+v", got[2])
 	}
 

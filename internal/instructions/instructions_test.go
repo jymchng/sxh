@@ -378,7 +378,7 @@ func TestPathRulesAndNestedFiles(t *testing.T) {
 	if len(got) != 4 || got[2] != webRule || got[3] != filepath.Join(tr.ws, "web", "AGENTS.md") {
 		t.Fatalf("activated: %v", got)
 	}
-	if b.Files[2].Content != "web rule body" || !b.Files[2].OnDemand || len(b.Files[2].Globs) != 2 {
+	if b.Files[2].Content != "web rule body" || !b.Files[2].OnDemand || strings.Join(b.Files[2].Globs, " ") != "web *.ts *.tsx" {
 		t.Fatalf("rule file: %+v", b.Files[2])
 	}
 	if b.Files[3].Scope != ScopeNested || !b.Files[3].OnDemand {

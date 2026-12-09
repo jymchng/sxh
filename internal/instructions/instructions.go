@@ -207,6 +207,32 @@ type Options struct {
 	// AgentsMode is cc-plugin-agents-md's instructionFiles mode
 	// (AgentsMode; "" = AgentsFallback).
 	AgentsMode string
+	// Disabled loads no instruction file at all (Claude Code's
+	// CLAUDE_CODE_DISABLE_CLAUDE_MDS, and --bare without explicitly
+	// requested directories).
+	Disabled bool
+	// OnlyExplicit loads only the managed files and InstructionDirs
+	// (Claude Code's --bare with explicitly requested directories): no
+	// user file, no file of the workspace or its parent directories.
+	OnlyExplicit bool
+	// OnDemandMaxChars caps one on-demand file in characters (0 =
+	// OnDemandMaxChars; see OnDemandCap).
+	OnDemandMaxChars int
+}
+
+// OnDemandCap is Claude Code's per-file cap of an on-demand file
+// (nested instruction file, path-scoped rule), in characters: 40,000 on
+// a 200K context window; on a 1M window 200,000 for Opus 4.6 and
+// Sonnet 4.6 and 150,000 for later models.
+func OnDemandCap(contextWindow int64, canonicalModel string) int {
+	if contextWindow < 1_000_000 {
+		return OnDemandMaxChars
+	}
+	switch canonicalModel {
+	case "claude-opus-4-6", "claude-sonnet-4-6":
+		return 200000
+	}
+	return 150000
 }
 
 // Bundle is the result of a discovery.
@@ -360,6 +386,12 @@ func Discover(opts Options) Bundle {
 	ld := &loader{opts: opts, seen: map[string]bool{}}
 	ld.opts.MaxTotalBytes, ld.bundle.BudgetSource = Budget(opts)
 	ld.bundle.BudgetBytes = ld.opts.MaxTotalBytes
+	if opts.Disabled {
+		return ld.finish()
+	}
+	if ld.opts.OnDemandMaxChars <= 0 {
+		ld.opts.OnDemandMaxChars = OnDemandMaxChars
+	}
 
 	onDemand := map[string]File{} // valid on-demand rules by path
 	rules := func(root string, scope Scope) {
@@ -382,13 +414,14 @@ func Discover(opts Options) Bundle {
 		rules(managedRules(opts), ScopeManaged)
 	}
 	managedOnly := agentsMode(opts) == AgentsManagedOnly
-	if opts.UserDir != "" && !managedOnly {
+	explicit := opts.OnlyExplicit
+	if opts.UserDir != "" && !managedOnly && !explicit {
 		for _, n := range userNames {
 			ld.load(filepath.Join(opts.UserDir, n), ScopeUser, nil, nil)
 		}
 		rules(filepath.Join(opts.UserDir, "rules"), ScopeUserRule)
 	}
-	if opts.ClaudeUserDir != "" && !managedOnly {
+	if opts.ClaudeUserDir != "" && !managedOnly && !explicit {
 		ld.load(filepath.Join(opts.ClaudeUserDir, "CLAUDE.md"), ScopeUser, nil, nil)
 		rules(filepath.Join(opts.ClaudeUserDir, "rules"), ScopeUserRule)
 	}
@@ -399,7 +432,7 @@ func Discover(opts Options) Bundle {
 	}
 	ld.lay = lay
 	for _, dir := range lay.chain {
-		if managedOnly {
+		if managedOnly || explicit {
 			break
 		}
 		scope := ScopeAncestor
@@ -536,7 +569,7 @@ func ruleFile(p string, scope Scope) File {
 	f := File{Path: p, Scope: scope}
 	if head, err := readHead(p, 8<<10); err == nil {
 		if meta, _ := ParseFrontmatter(head); meta != nil {
-			f.Globs = ruleGlobs(globList(meta["paths"]))
+			f.Globs = ruleGlobs(expandRuleGlobs(meta["paths"]))
 		}
 	}
 	f.OnDemand = len(f.Globs) > 0
@@ -712,8 +745,8 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 	// rest itself.
 	cut, reason := content, ""
 	if f.OnDemand {
-		if c, ok := cutChars(cut, OnDemandMaxChars); ok {
-			cut, reason = c, fmt.Sprintf("the file exceeds %d characters, the cap of an on-demand file", OnDemandMaxChars)
+		if c, ok := cutChars(cut, ld.opts.OnDemandMaxChars); ok {
+			cut, reason = c, fmt.Sprintf("the file exceeds %d characters, the cap of an on-demand file", ld.opts.OnDemandMaxChars)
 		}
 	}
 	if len(cut) > ld.opts.MaxFileBytes {
@@ -743,6 +776,11 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 		}
 		if !exists {
 			ld.diag(target, DiagImportNotFound, "the imported file @"+tok+" does not exist", real)
+			continue
+		}
+		if nonTextImport(target) {
+			// Claude Code: "Skipping non-text file in @include: <path>".
+			ld.diag(target, DiagUnreadable, "Skipping non-text file in @include: "+target, real)
 			continue
 		}
 		if len(next) > MaxImportDepth {
@@ -886,7 +924,7 @@ func (ld *loader) resolveImport(from string, scope Scope, tok string) (target st
 // exist.
 func OnDemandFor(opts Options, touched string) []string {
 	lay, ok := resolveLayout(opts)
-	if !ok || strings.TrimSpace(touched) == "" {
+	if !ok || opts.Disabled || opts.OnlyExplicit || strings.TrimSpace(touched) == "" {
 		return nil
 	}
 	full := touched

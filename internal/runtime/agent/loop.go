@@ -288,6 +288,8 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			Betas:           settings.Betas,
 			Speed:           settings.Speed,
 			ThinkingDisplay: settings.ThinkingDisplay,
+			Interactive:     !settings.Headless,
+			Subagent:        settings.ChildAgent,
 			Cache:           settings.Cache,
 		}
 		cs := &CallState{TurnInfo: info, Provider: settings.Provider, Request: &req}
@@ -665,11 +667,14 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 // tool call. The error is reserved for hook failures that abort the turn.
 func (l *Loop) runTool(ctx context.Context, hooks *Hooks, info TurnInfo, use providers.ToolUseBlock, allowed map[string]tools.Definition) (tools.Result, error) {
 	def, ok := allowed[use.Name]
+	if !ok {
+		def, ok = hooks.lateTool(ctx, info, use.Name, use.Input)
+	}
 	call := &ToolCallInfo{TurnInfo: info, CallID: use.CallID, Name: use.Name, Input: use.Input, Definition: def}
 	var res tools.Result
 	switch {
 	case !ok:
-		res = tools.Result{Output: hooks.unavailableText(ctx, info, use.Name), IsError: true, NotRun: true}
+		res = tools.Result{Output: hooks.unavailableText(ctx, info, use.Name, use.Input), IsError: true, NotRun: true}
 	default:
 		pre, err := hooks.beforeTool(ctx, call)
 		if err != nil {

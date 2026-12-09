@@ -15,8 +15,11 @@ import (
 
 // CronCreate, CronList and CronDelete (BG-22): Claude Code's
 // CronCreate, CronList and CronDelete over the daemon scheduler, with
-// Claude Code's result wording. Jobs are daemon-persisted (CC keeps
-// session-only jobs in its process), so the results say so.
+// Claude Code's result wording. As in Claude Code a job is session-only
+// unless durable is true: Claude Code keeps it in its process, sxh in
+// the daemon, and it ends when the daemon restarts. A durable job
+// survives restarts (Claude Code: .claude/scheduled_tasks.json; sxh: the
+// daemon's store).
 
 type cronBase struct {
 	svc       *scheduler.Service
@@ -33,9 +36,13 @@ func cronNextRun(t *time.Time) string {
 	return t.Local().Format("Jan 2 3:04pm")
 }
 
-// cronKept says where a job lives (CC: "Session-only (not written to
-// disk, dies when Claude exits)").
-const cronKept = "Kept by sxh-daemon (survives restarts; fires while this session can take turns)"
+// Where a job lives (Claude Code: "Persisted to
+// .claude/scheduled_tasks.json" and "Session-only (not written to disk,
+// dies when Claude exits)").
+const (
+	cronDurable     = "Persisted by sxh-daemon (survives restarts)"
+	cronSessionOnly = "Session-only (not kept across a restart, dies when sxh-daemon exits)"
+)
 
 type cronCreate struct{ cronBase }
 
@@ -75,7 +82,7 @@ func (t *cronCreate) Execute(ctx context.Context, input json.RawMessage) (tools.
 		Cron      string `json:"cron"`
 		Prompt    string `json:"prompt"`
 		Recurring *bool  `json:"recurring"`
-		Durable   *bool  `json:"durable"` // Claude Code's; sxh jobs are always kept
+		Durable   *bool  `json:"durable"`
 	}
 	if err := arg(input, &a); err != nil {
 		return tools.Result{}, err
@@ -104,7 +111,12 @@ func (t *cronCreate) Execute(ctx context.Context, input json.RawMessage) (tools.
 	if next := c.Next(now.Local()); next.IsZero() || next.Sub(now) > 366*24*time.Hour {
 		return never, nil
 	}
+	durable := a.Durable != nil && *a.Durable
 	spec := scheduler.CreateSpec{SessionID: sid, Prompt: a.Prompt, Cron: expr, CreatedBy: scheduler.CreatedByAgent}
+	cronKept := cronSessionOnly
+	if durable {
+		spec.CreatedBy, cronKept = scheduler.CreatedByAgentDurable, cronDurable
+	}
 	if !recurring {
 		spec.MaxRuns = 1
 	}
@@ -120,7 +132,7 @@ func (t *cronCreate) Execute(ctx context.Context, input json.RawMessage) (tools.
 	if n := cronNextRun(sch.NextRunAt); n != "" {
 		next = " Next run: " + n + "."
 	}
-	data := map[string]any{"id": sch.ID, "cron": sch.Cron, "human_schedule": human, "recurring": recurring, "durable": true}
+	data := map[string]any{"id": sch.ID, "cron": sch.Cron, "human_schedule": human, "recurring": recurring, "durable": durable}
 	if sch.NextRunAt != nil {
 		data["next_run_at"] = sch.NextRunAt.Format(time.RFC3339)
 	}
@@ -168,13 +180,16 @@ func (t *cronList) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		} else {
 			line += " (one-shot)"
 		}
+		if sch.SessionOnly() {
+			line += " [session-only]"
+		}
 		if !sch.Enabled {
 			line += " [paused]"
 		} else if n := cronNextRun(sch.NextRunAt); n != "" {
 			line += ", next run " + n
 		}
 		lines = append(lines, line+": "+oneLinePrompt(sch.Prompt, 80))
-		job := map[string]any{"id": sch.ID, "human_schedule": human, "recurring": recurring, "prompt": sch.Prompt, "enabled": sch.Enabled}
+		job := map[string]any{"id": sch.ID, "human_schedule": human, "recurring": recurring, "prompt": sch.Prompt, "enabled": sch.Enabled, "durable": !sch.SessionOnly()}
 		if sch.NextRunAt != nil {
 			job["next_run_at"] = sch.NextRunAt.Format(time.RFC3339)
 		}

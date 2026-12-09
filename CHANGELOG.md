@@ -1,5 +1,50 @@
 # Changelog
 
+## Unreleased — wire, memory, tools and code review as Claude Code's (wave 3D)
+
+### Changed
+- **Requests to an Anthropic provider have Claude Code 2.1.339's shape**:
+  `POST /v1/messages?beta=true`, its beta list per kind of call,
+  `thinking.display` as Claude Code decides it. A beta the server refuses
+  is dropped and the request is sent again. The thinking budget is
+  clamped to `max(1024, min(max_tokens - 1, budget))`; `max_tokens` is no
+  longer raised. Effort `auto` is the model's default, and `max` or
+  `xhigh` is lowered for a model that lacks it.
+- **Instruction files**: `CLAUDE_CODE_DISABLE_CLAUDE_MDS` loads none,
+  `--bare` (`CLAUDE_CODE_SIMPLE`) loads none and turns auto memory off,
+  `CLAUDE_CODE_DISABLE_AUTO_MEMORY` turns auto memory off (0 forces it
+  on); each has its `SXH_` name. `@import` tokens are read by Claude
+  Code's rules, a path-scoped rule has Claude Code's glob budget, and the
+  cap of an on-demand file follows the context window.
+- **Memory files**: a memory file written with Write or Edit gets Claude
+  Code's frontmatter stamp (`node_type`, `originSessionId`, `modified`).
+  A `MEMORY.md` near or over 200 lines or 25,000 bytes brings Claude
+  Code's size notice. Reading a memory file older than a day leads with
+  `This memory is N days old. …`. The transcript counts file tools in the
+  memory folders as memory activity (`Recalled 2 memories`, `Wrote 1
+  memory`).
+- **Memory recall** (`SXH_MEMORY_RECALL=1`, off by default as in Claude
+  Code, which switches it on from its server): a small request picks up
+  to five memory files for each prompt, and `MEMORY.md` is then no longer
+  loaded.
+- **Edit** finds `old_string` when the file has curly quotes or the model
+  wrote `\uXXXX` escapes, and keeps the file's quote style.
+- **Grep** has its own time limit (20 s, 60 s under WSL,
+  `CLAUDE_CODE_GLOB_TIMEOUT_SECONDS`) and Claude Code's timeout message.
+- **CronCreate**: a job lasts for the session unless `durable: true`
+  (`Session-only (not kept across a restart, dies when sxh-daemon
+  exits)`); CronList marks `[session-only]` jobs. **A cron job created
+  without `durable` no longer survives a daemon restart.**
+- **ExitWorktree** refuses `remove`, even with `discard_changes`, while
+  another session with a client attached or a turn running works in the
+  worktree.
+- **ToolSearch**: the tools it loaded stay loaded after a compaction; the
+  next request still asks the model to load a schema again before a call.
+  A call to a deferred tool that is not loaded now runs when its input
+  fits the tool's schema; otherwise the result is the validation error
+  with Claude Code's `Load the tool first` text.
+- **/code-review** reads `--include-nits` and `--include-pre-existing`
+  (Claude Code 2.1.339) and keeps them out of the review target.
 ## v0.1.56 — 2026-12-09 — error causes shown; ConfigChange veto race
 
 ### Fixed
