@@ -270,3 +270,15 @@ mirror).
   to the model like the project's, labelled as Claude Code labels
   auto-memory ("user's auto-memory, persists across conversations"),
   before the project's index.
+- **The exit line says what keeps running** (owner decision,
+  2026-12-08). Leaving the TUI (`/exit`, `/quit`, Ctrl+C or Ctrl+D
+  twice) detaches: the session keeps running in sxh-daemon. sxh prints
+  Claude Code's `Resume this session with: sxh --resume <id>` and adds
+  ` (still running)` when a turn is active, then a line counting the
+  background processes, monitors and agents that keep running
+  (`cmd/sxh/tui.go` printExitLine). Claude Code prints only the resume
+  hint, since its exit stops the session.
+- **No update notice beside the agent panel** (owner decision,
+  2026-12-07). Claude Code draws `√ Update installed · /restart to
+  apply` in the footer row beside the agent panel; sxh does not
+  ([cc-parity/agent-panel.md](cc-parity/agent-panel.md)).

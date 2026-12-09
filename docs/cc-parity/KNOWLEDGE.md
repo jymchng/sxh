@@ -20,6 +20,13 @@ and explains how to research Claude Code again.
 - **Deliberate differences** of sxh are decided by the owner and listed in
   [../differences-from-cc.md](../differences-from-cc.md); anything else
   that differs is a defect.
+- **What remains**: [remaining.md](remaining.md) is the single list of
+  every requirement gap and partial, every knowledge fact still partial or
+  gap, the owner questions, and the proposed implementation waves, with
+  the parity figures (refreshed 2026-12-08 against main cf0bba63).
+- **Claude Code 2.1.339**: [diff-2.1.337-2.1.339.md](diff-2.1.337-2.1.339.md)
+  lists what changed since 2.1.337 and how it was measured (2.1.339 ships
+  no JavaScript source, only bytecode and a string table).
 
 ## How to read the facts
 
@@ -37,7 +44,9 @@ and explains how to research Claude Code again.
   the wire or a terminal capture), **[observed]** (seen in a run) and
   **[docs]** (code.claude.com documentation, fetched 2026-12-01 for
   2.1.333). Prefer bundle and captures over docs.
-- **sxh status.** `matching` (sxh does the same), `deviation` (an owner
+- **sxh status** (refreshed for every fact on 2026-12-08 against main
+  cf0bba63; `unknown` marks the few that could not be decided).
+  `matching` (sxh does the same), `deviation` (an owner
   decision, dated), `not applicable` (needs an Anthropic service or has
   no sxh counterpart), `gap`/`differs` (not done yet, or done
   differently without a decision: a defect to fix), `req` (listed as a
@@ -546,12 +555,18 @@ what the code does and a capture wins for what is actually sent.
 ### The binary
 
 - Installed versions live in `/root/.local/share/claude/versions/`
-  (`2.1.333`, `2.1.334`, `2.1.336`, `2.1.337`; about 410-430 MB each).
+  (`2.1.333`, `2.1.334`, `2.1.336`, `2.1.337`, about 410-430 MB each;
+  `2.1.339`, 295 MB).
   The reference is **`/root/.local/share/claude/versions/2.1.337`**.
   Earlier studies used 2.1.334-2.1.336; their minified names differ.
 - It is a Bun single-file executable: the JavaScript sits in the file as
   plain text, starting with `// @bun @bytecode` and
   `// Version: 2.1.337`.
+- **2.1.339 (295 MB) is packaged differently:** it holds no JavaScript
+  source, only bytecode and a deduplicated string table (file offsets
+  98.4-112.7 MB; strings back to back, Latin-1 or UTF-16LE). The
+  extraction below does not work on it; compare strings instead, as in
+  [diff-2.1.337-2.1.339.md](diff-2.1.337-2.1.339.md#how-the-comparison-was-made).
 
 ### Extracting the bundle
 
@@ -706,6 +721,11 @@ The 2026-12-02 isolated hub (lessons-learned §4.2) also set
 
 The studies consolidated here, newest first within each group. Versions
 are those the study was made on.
+
+**2.1.339 and the parity measure (2026-12-08)**
+
+- [diff-2.1.337-2.1.339.md](diff-2.1.337-2.1.339.md): string-table comparison of 2.1.337 and 2.1.339.
+- [remaining.md](remaining.md): wave-1 measure, the remaining work, owner questions and waves.
 
 **2.1.337 studies (2026-12-06 to 2026-12-08)**
 
