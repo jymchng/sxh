@@ -120,7 +120,7 @@ jobs:
             -coverpkg=./internal/...,./pkg/... ./internal/... ./pkg/... ./tests/...
           python3 scripts/merge-coverage.py coverage.out coverage.merged.out
           COVERAGE_THRESHOLD=$COVERAGE_THRESHOLD sh scripts/check-coverage.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: coverage
@@ -142,7 +142,7 @@ jobs:
         run: |
           if [ ! -d tests/tui ]; then echo "::notice::tests/tui not present yet"; exit 0; fi
           make tui-e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: tui-e2e-pty-artifacts
@@ -171,7 +171,7 @@ jobs:
         run: |
           if [ ! -d tests/tui ]; then echo "::notice::tests/tui not present yet"; exit 0; fi
           make tui-e2e-tmux
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: tui-e2e-tmux-captures
