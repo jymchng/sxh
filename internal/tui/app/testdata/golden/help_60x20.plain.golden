@@ -5,16 +5,16 @@
   permission, and runs commands — right from your
   terminal.
   Shortcuts
+  ! for shell mode · needs user_shell
   / for commands
+  @ for file paths · needs workspace_files
   pgup/pgdn to scroll
   ctrl+r to search prompts
   ctrl+end to jump to bottom
   esc esc to clear input
   ctrl+o to see full transcript
+  ctrl+t to toggle tasks · needs todos
   \ then enter for newline
   ctrl+s to stash prompt
-  ctrl+shift+_ to undo
-  ctrl+z to suspend
-  ctrl+g to edit in $EDITOR
 
   ←/→ to switch · Esc to close

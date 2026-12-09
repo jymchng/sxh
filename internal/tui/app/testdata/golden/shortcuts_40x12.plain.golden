@@ -5,8 +5,8 @@
 ───────────────────────────── calc-mod ─
 ❯ Try "edit <filepath> to…"
 ────────────────────────────────────────
+  ! for shell mode · needs user_shell
   / for commands
+  @ for file paths · needs workspace_fi…
   pgup/pgdn to scroll
   ctrl+r to search prompts
-  ctrl+end to jump to bottom
-  esc esc to clear input

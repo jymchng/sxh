@@ -2,23 +2,23 @@
  ▀▀▄   █   █▀▀▄  ~/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀
 
-
-
-
-
 ────────────────────────────────────────────────────────────────────────────────
   Help  General   Commands   Custom commands
 
   sxh understands your codebase, makes edits with your permission, and runs
   commands — right from your terminal.
   Shortcuts
-  / for commands                         \ then enter for newline
-  pgup/pgdn to scroll                    ctrl+s to stash prompt
-  ctrl+r to search prompts               ctrl+shift+_ to undo
-  ctrl+end to jump to bottom             ctrl+z to suspend
-  esc esc to clear input                 ctrl+g to edit in $EDITOR
-  ctrl+o to see full transcript          /keybindings to customize
-
-  For more help: https://github.com/jymchng/sxh/tree/main/docs
+  ! for shell mode · needs user_shell
+  / for commands
+  @ for file paths · needs workspace_files
+  pgup/pgdn to scroll
+  ctrl+r to search prompts
+  ctrl+end to jump to bottom
+  esc esc to clear input
+  ctrl+o to see full transcript
+  ctrl+t to toggle tasks · needs todos
+  \ then enter for newline
+  ctrl+s to stash prompt
+  ctrl+shift+_ to undo
 
   ←/→ to switch · Esc to close

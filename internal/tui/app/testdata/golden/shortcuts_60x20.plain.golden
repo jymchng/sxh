@@ -9,12 +9,12 @@
 ───────────────────────────────────────────────── calc-mod ─
 ❯ Try "edit <filepath> to…"
 ────────────────────────────────────────────────────────────
+  ! for shell mode · needs user_shell
   / for commands
+  @ for file paths · needs workspace_files
   pgup/pgdn to scroll
   ctrl+r to search prompts
   ctrl+end to jump to bottom
   esc esc to clear input
   ctrl+o to see full transcript
-  \ then enter for newline
-  ctrl+s to stash prompt
-  ctrl+shift+_ to undo
+  ctrl+t to toggle tasks · needs todos

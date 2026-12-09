@@ -10,30 +10,30 @@
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   Help  General   Commands   Custom commands
 
   sxh understands your codebase, makes edits with your permission, and runs commands — right from your terminal.
 
   Shortcuts
-  / for commands                         esc esc to clear input                 ctrl+shift+_ to undo
-  pgup/pgdn to scroll                    ctrl+o to see full transcript          ctrl+z to suspend
-  ctrl+r to search prompts               \ then enter for newline               ctrl+g to edit in $EDITOR
-  ctrl+end to jump to bottom             ctrl+s to stash prompt                 /keybindings to customize
+  ! for shell mode · needs user_shell
+  / for commands
+  @ for file paths · needs workspace_files
+  pgup/pgdn to scroll
+  ctrl+r to search prompts
+  ctrl+end to jump to bottom
+  esc esc to clear input
+  ctrl+o to see full transcript
+  ctrl+t to toggle tasks · needs todos
+  \ then enter for newline
+  ctrl+s to stash prompt
+  ctrl+shift+_ to undo
+  ctrl+z to suspend
+  ctrl+v to paste images · needs image_input
+  alt+p to switch model · needs model_switch
+  ctrl+g to edit in $EDITOR
+  shift+drag for native text selection · needs tui:mouse_capture
+  /keybindings to customize
 
   For more help: https://github.com/jymchng/sxh/tree/main/docs
 

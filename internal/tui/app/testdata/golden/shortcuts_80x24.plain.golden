@@ -8,17 +8,17 @@
 
 
 
-
-
-
-
-
 ───────────────────────────────────────────────────────────────────── calc-mod ─
 ❯ Try "edit <filepath> to…"
 ────────────────────────────────────────────────────────────────────────────────
-  / for commands                         \ then enter for newline
-  pgup/pgdn to scroll                    ctrl+s to stash prompt
-  ctrl+r to search prompts               ctrl+shift+_ to undo
-  ctrl+end to jump to bottom             ctrl+z to suspend
-  esc esc to clear input                 ctrl+g to edit in $EDITOR
-  ctrl+o to see full transcript          /keybindings to customize
+  ! for shell mode · needs user_shell
+  / for commands
+  @ for file paths · needs workspace_files
+  pgup/pgdn to scroll
+  ctrl+r to search prompts
+  ctrl+end to jump to bottom
+  esc esc to clear input
+  ctrl+o to see full transcript
+  ctrl+t to toggle tasks · needs todos
+  \ then enter for newline
+  ctrl+s to stash prompt

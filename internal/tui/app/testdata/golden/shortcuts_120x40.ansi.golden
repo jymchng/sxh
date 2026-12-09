@@ -17,24 +17,24 @@
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 [38;5;244m───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─[m
 [38;5;246m❯[m [38;5;246mTry "edit <filepath> to…"[m
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
-  / for commands                         esc esc to clear input                 ctrl+shift+_ to undo
-  pgup/pgdn to scroll                    ctrl+o to see full transcript          ctrl+z to suspend
-  ctrl+r to search prompts               \ then enter for newline               ctrl+g to edit in $EDITOR
-  ctrl+end to jump to bottom             ctrl+s to stash prompt                 /keybindings to customize
+  [38;5;246m! for shell mode · needs user_shell[m
+  / for commands
+  [38;5;246m@ for file paths · needs workspace_files[m
+  pgup/pgdn to scroll
+  ctrl+r to search prompts
+  ctrl+end to jump to bottom
+  esc esc to clear input
+  ctrl+o to see full transcript
+  [38;5;246mctrl+t to toggle tasks · needs todos[m
+  \ then enter for newline
+  ctrl+s to stash prompt
+  ctrl+shift+_ to undo
+  ctrl+z to suspend
+  [38;5;246mctrl+v to paste images · needs image_input[m
+  [38;5;246malt+p to switch model · needs model_switch[m
+  ctrl+g to edit in $EDITOR
+  [38;5;246mshift+drag for native text selection · needs tui:mouse_capture[m
+  /keybindings to customize

@@ -5,8 +5,8 @@
 [38;5;244m───────────────────────────── calc-mod ─[m
 [38;5;246m❯[m [38;5;246mTry "edit <filepath> to…"[m
 [38;5;244m────────────────────────────────────────[m
+  [38;5;246m! for shell mode · needs user_shell[m
   / for commands
+  [38;5;246m@ for file paths · needs workspace_fi…[m
   pgup/pgdn to scroll
   ctrl+r to search prompts
-  ctrl+end to jump to bottom
-  esc esc to clear input

@@ -22,13 +22,23 @@ type HelpCommand struct {
 const HelpIntro = "sxh understands your codebase, makes edits with your permission, and runs commands \u2014 right from your terminal."
 
 // ShortcutEntries returns the `?` panel entries ("<keys> <text>") from the
-// keymap (so rebinding updates them) filtered by daemon gates.
+// keymap (so rebinding updates them). The hint of a feature the daemon
+// does not offer stays listed, dimmed, with the missing capability named
+// (ARCH-05: `<keys> <text> · needs <gate>`).
 func ShortcutEntries(env Env) []string {
 	if env.Keys == nil {
 		return nil
 	}
 	var out []string
-	for _, h := range env.Keys.Hints(func(f string) bool { return f == "" || env.HasGate(f) }) {
+	for _, h := range env.Keys.Hints(nil) {
+		if h.Feature != "" && !env.HasGate(h.Feature) {
+			e := h.Keys + " " + h.Text + " · needs " + h.Feature
+			if env.Theme != nil {
+				e = env.Theme.Render(theme.Subtle, e)
+			}
+			out = append(out, e)
+			continue
+		}
 		out = append(out, h.Keys+" "+h.Text)
 	}
 	return out

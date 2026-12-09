@@ -5,8 +5,8 @@
   edits with your permission, and runs
   commands — right from your terminal.
   [38;5;231mShortcuts[m
+  [38;5;246m! for shell mode · needs user_shell[m
   / for commands
-  pgup/pgdn to scroll
-  ctrl+r to search prompts
+  [38;5;246m@ for file paths · needs workspace_fi…[m
 
   [38;5;246m←/→ to switch · Esc to close[m
