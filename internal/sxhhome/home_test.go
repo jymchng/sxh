@@ -230,3 +230,79 @@ func TestGlobalFile(t *testing.T) {
 		t.Fatalf("file changed: %s", b)
 	}
 }
+
+// STORE-04, STORE-09: the keys Claude Code 2.1.339 writes that sxh has a
+// use for. A project object the file did not have gets Claude Code's
+// default object; one that is there is not completed. The first start
+// writes migrationVersion 15, `sxh install` the installer's three keys,
+// and messageIdleNotifThresholdMs is read with its default of 60000.
+func TestGlobalFileClaudeCodeKeys(t *testing.T) {
+	l := At(filepath.Join(t.TempDir(), "home"))
+	if err := os.MkdirAll(l.Root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	seed := `{"projects": {"/old": {"hasTrustDialogAccepted": true}}}`
+	if err := os.WriteFile(l.GlobalFile(), []byte(seed), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	g, err := l.RecordStartup("1.0.0", time.Now(), false)
+	if err != nil || g.MigrationVersion != 15 {
+		t.Fatalf("migrationVersion = %d, %v", g.MigrationVersion, err)
+	}
+	if err := l.UpdateGlobal(func(g *Global) error {
+		g.MigrationVersion = 12 // a value that is there stays
+		g.ProjectState("/new").HasTrustDialogAccepted = true
+		g.ProjectState("/old").LastSessionID = "ses-1"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if g, _ = l.RecordStartup("1.0.0", time.Now(), false); g.MigrationVersion != 12 {
+		t.Fatalf("migrationVersion = %d, want the stored 12", g.MigrationVersion)
+	}
+	raw, _ := os.ReadFile(l.GlobalFile())
+	var file struct {
+		Projects map[string]map[string]json.RawMessage `json:"projects"`
+	}
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"allowedTools": "[]", "mcpContextUris": "[]", "mcpServers": "{}", "enabledMcpjsonServers": "[]",
+		"disabledMcpjsonServers": "[]", "hasTrustDialogAccepted": "true",
+		"hasClaudeMdExternalIncludesApproved": "false", "hasClaudeMdExternalIncludesWarningShown": "false",
+	}
+	fresh := file.Projects["/new"]
+	if len(fresh) != len(want) {
+		t.Fatalf("new project = %s", raw)
+	}
+	for k, v := range want {
+		if string(fresh[k]) != v {
+			t.Fatalf("new project %s = %s, want %s", k, fresh[k], v)
+		}
+	}
+	old := file.Projects["/old"]
+	if _, ok := old["mcpContextUris"]; ok || string(old["lastAPIDurationWithoutRetries"]) != "0" || string(old["lastSessionId"]) != `"ses-1"` {
+		t.Fatalf("old project = %s", raw)
+	}
+
+	if d := l.MessageIdleNotifThreshold(); d != time.Minute {
+		t.Fatalf("idle threshold = %v, want Claude Code's 60 s", d)
+	}
+	if err := l.RecordNativeInstall(); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.UpdateGlobal(func(g *Global) error {
+		g.SetRaw(KeyMessageIdleNotifThresholdMs, json.RawMessage("1500"))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if d := l.MessageIdleNotifThreshold(); d != 1500*time.Millisecond {
+		t.Fatalf("idle threshold = %v", d)
+	}
+	g, _ = l.ReadGlobal()
+	if string(g.Raw("installMethod")) != `"native"` || string(g.Raw("autoUpdates")) != "false" || string(g.Raw("autoUpdatesProtectedForNative")) != "true" {
+		t.Fatalf("install keys = %s %s %s", g.Raw("installMethod"), g.Raw("autoUpdates"), g.Raw("autoUpdatesProtectedForNative"))
+	}
+}

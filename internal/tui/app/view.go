@@ -54,6 +54,7 @@ func (m *Model) trOptions() transcript.Options {
 	}
 	return transcript.Options{
 		FromLabel: from,
+		ClientID:  m.o.Link.ClientID(),
 		Auto:      m.autoRows,
 		Theme:     m.th, Glyphs: m.g, Now: m.now, Motion: m.motion(), Detailed: m.verbose,
 		Header: m.o.Header, Clock: m.o.TimeFormat, Timestamps: m.prefs.Bool(prefs.Timestamps, false), MaxProseWidth: m.maxProseWidth(), PlainVerbs: m.o.PlainVerbs,

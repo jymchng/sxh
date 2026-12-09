@@ -103,6 +103,9 @@ func renderHookRow(it *state.Item, c RenderCtx) ([]string, bool) {
 			rows = append(rows, wrapSpans([]span{tokSpan(c.O.Theme, theme.Subtle, l)}, max(c.W-ResultIndent, 1), max(c.W-ResultIndent, 1))...)
 		}
 		return fitLines(resultBlock(rows, c), c.W), true
+	case "hook_success":
+		// A hook that ran and succeeded: Claude Code draws nothing.
+		return nil, true
 	case "async_hook_response":
 		// Claude Code shows it in its detailed transcript only.
 		if !c.O.Detailed {

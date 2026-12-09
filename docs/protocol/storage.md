@@ -16,6 +16,7 @@ Features (`runtime.capabilities.features`):
 | `home_store` | `storage.status` and `storage.cleanup` exist; the daemon writes the files below |
 | `session_transcript_file` | every session has `projects/<slug>/<session>.jsonl`; hooks receive it as `transcript_path` |
 | `retention` | `cleanupPeriodDays` is applied |
+| `transcript_request_records` | the transcript carries Claude Code's fact rows and request records (below) |
 
 `<dir>` below is the data directory (default `~/.sxh`; `data_dir`,
 `SXH_DATA_DIR`). `<slug>` is the session's workspace path with every
@@ -88,7 +89,7 @@ item has:
 | `context` with `source: "interrupt"` | `type: "user"`, `rowSource: "harness"`, content `[{type: "text", text: "[Request interrupted by user for tool use]"}]` (the row Claude Code writes after a rejected call) |
 | `system` | `type: "system"`, `subtype: "informational"`, `level: "info"`, `content` |
 | `user_shell` | `type: "user"`, content `<bash-input>…</bash-input>` and `<bash-stdout>…</bash-stdout>` |
-| `compaction` | `type: "user"`, `isCompactSummary: true`, content the summary |
+| `compaction` | a `type: "system"`, `subtype: "compact_boundary"` row (`parentUuid: null`, `logicalParentUuid` the row before, `content: "Conversation compacted"`, `compactMetadata: {trigger: "manual" \| "auto", preTokens, postTokens, preservedSegment?: {headUuid, anchorUuid, tailUuid}}`), then under it `type: "user"`, `isCompactSummary: true`, `isVisibleInTranscriptOnly: true`, content the summary |
 | any other | `type: "attachment"`, `attachment: {type: <item type>, …the item's content}` |
 
 A `tool_result` row also says how its call was decided, with Claude Code
@@ -102,11 +103,56 @@ written to a settings file; a call the user refused has `toolUseResult:
 `toolDenialBeforeRun: true`.
 
 `sxh.extra` holds the keys of the item's content the row has no field
-for. Rows without a `uuid` are session facts: `{"type": "last-prompt",
-"lastPrompt", "leafUuid", "sessionId"}`, `{"type": "custom-title",
-"customTitle", "sessionId"}`, `{"type": "permission-mode",
-"permissionMode", "sessionId"}`; each is appended when its value
-changes.
+for. An `assistant` row has `requestRef`, the id of the `api-request`
+record of the model call that produced it.
+
+Rows the daemon makes for the file (no conversation item; `sxh.seq` 0)
+are at the end of the parent chain: `{type: "system", subtype:
+"turn_duration", durationMs, messageCount}` after a turn that ran to
+its end, and the attachments `{type: "instructions",
+files: [{path, type: "User" | "Project" | "Local" | "Managed" |
+"AutoMem", content}]}` when the session's instruction files (and its
+memory index, `AutoMem`) change, `{type: "nested_memory", path, content:
+{path, type, content, globs?, isRule?}}` for an instruction file a
+touched path loaded, and `{type: "prompt_snapshot",
+systemPrompt: [text], reminderFold, echoWireToolInputs,
+contextRendering}` for the recorded system prompt
+(`system_prompt_snapshot`).
+
+Rows without a `uuid` are session facts, as Claude Code 2.1.339 writes
+them (all carry `sessionId`):
+
+| Row | When |
+|---|---|
+| `{type: "mode", mode: "normal"}`, `{type: "permission-mode", permissionMode}` | at the head of the file, after a turn that leaves the session idle, and when the permission mode changes |
+| `{type: "last-prompt", lastPrompt, leafUuid}` | after a turn that leaves the session idle; `leafUuid` is the last row of the parent chain |
+| `{type: "custom-title", customTitle}` and `{type: "agent-name", agentName}` | when the session is renamed, and after each turn |
+| `{type: "ai-title", aiTitle}` | when the daemon generated the session's title, and after each turn |
+| `{type: "queue-operation", operation: "enqueue" \| "dequeue" \| "remove", timestamp, content?}` | a prompt queued behind a turn, taken by a turn, or taken back |
+| `{type: "file-history-snapshot", messageId, snapshot: {messageId, trackedFileBackups: {<path>: {backupFileName, version, backupTime, realParentDir}}, timestamp}, isSnapshotUpdate: false}` | before each prompt (file checkpointing on) |
+| `{type: "file-history-delta", messageId, snapshotMessageId, trackingPath, backup: {backupFileName \| null, version, backupTime, realParentDir}, timestamp}` | a file kept before a tool call changed it (`null`: the file did not exist) |
+| `{type: "tools-used", tools: [name]}` | a call of a tool the session had not called yet |
+| `{type: "cost-state", totalCostUSD, totalAPIDuration, totalAPIDurationWithoutRetries, totalLinesAdded, totalLinesRemoved, totalDuration, startTime, modelUsage, hasUnknownModelCost}` | after a turn that added to the figures (Claude Code writes it when it exits; a session of sxh does not exit) |
+
+Request records, written as each model call is made (a subagent's go to
+its own file with `agentId`):
+
+| Row | Content |
+|---|---|
+| `api-request-route` | `{provider: "firstParty" \| "customEndpoint", credential: "key"}`, when it changes |
+| `api-request-shape` | `{shapeHash, timestamp, version, shape: {system: [{type: "text", text}], tools: [{name, description, input_schema}]}}`, once per shape |
+| `api-request-blob` | `{hash, message: {role, content}}`: one message in the Messages API shape, once per content |
+| `api-request` | `{id, timestamp, version, querySource, shapeHash, params: {model, max_tokens, …}, thread: {type: "none"}, base?, keep, tail: [hash], cacheControl: [{path, value}], requestDigest}`: the request's messages are the first `keep` messages of request `base`, then the blobs of `tail` |
+
+Hashes are the SHA-256 of the JSON with sorted keys. The records are
+written by the running daemon only: a transcript file written again
+from the database (after it was removed) has the conversation rows and
+fact rows without them, and after a daemon restart a session's next
+request is written in full (`keep: 0`).
+
+Claude Code's `continued-in` row (its hand-over of a session to a
+background process) and its `atis-latch` row have no counterpart in sxh
+and are not written.
 
 ## `storage.status`
 

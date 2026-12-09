@@ -99,7 +99,7 @@ Second round:
 |---|---|---|
 | **3E. TUI leftovers** | Side diff panel (REND-20, L); the Attachments key context for the question dialog's "Other" field (as Claude Code, from wave 2B); keybindings in Claude Code's contexts and action names; footer and dialog key tables; `?` panel entries; immediate commands set; status line JSON and triggers; `/hooks` dialog and detail (EXT-03, after the commands merge); goal row hint; AskUserQuestion review warning; background-tasks pill colour; fresh-session placeholder; `/btw` retry row; terminal modes (DEC 2026 under tmux, 2031); mouse all-motion in the hub; `▔` rule under a dialog; last response in the external editor; `CLAUDE_AX_SCREEN_READER` (A11Y-03); thinking phrases (REND-14); syntax highlighting of diffs (REND-04). | internal/tui (app, transcript, footer, keys) |
 | **3F. Agents and background leftovers** | `CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY` now that read-only calls run in parallel (from 3B/3C); Sandbox violations as Claude Code (owner decision 2026-12-09): a monitor of refused file writes, and the proxy asking about a host off the allow list (`internal/sandbox`); plan mode after a bypass session (sxh applies Claude Code's rule to a session that entered bypass too; check); Agent tool `cwd` parameter: Claude Code's EnterWorktree refusal in an isolated subagent says "spawn an Agent with `cwd`" (check the schema, add `cwd` or cut the sentence; from wave 2D); Goal: API-error re-prompt and the impossible verdict; background shell watchdog texts, time limit and 5 GB kill; grouped notice for stopped agents; subagent report scanning; ScheduleWakeup result shape; subagent tool set and start context; subagent API-error texts and retry progress; built-in agents and their switches; SubagentStart/Stop notifications; agents view settings and `--json` fields; cron jitter, IDs and switches; hub preferences in the daemon; messages that move a long command to the background; large workflow warning. | internal/application (background, goal, cron), internal/runtime/agent |
-| **3G. Storage and sessions** | Transcript fact rows and request records; `compact_boundary` and attachments in `~/.sxh`; global file keys and project defaults; system prompt snapshot on by default (question 18); client mark on another client's message; rewind limit of 100 checkpoints per session (question 21). | internal/homestore, internal/history |
+| **3G. Storage and sessions** (done on worktree-agent-store3g) | Transcript fact rows and request records; `compact_boundary` and attachments in `~/.sxh`; global file keys and project defaults; system prompt snapshot on by default (question 18); client mark on another client's message; rewind limit of 100 checkpoints per session (question 21). | internal/homestore, internal/history |
 | **3H. Commands after the merge** | Re-measure every CMD row once `worktree-agent-commands` is merged (its audit, docs/cc-parity/commands-audit.md, lists what it fixes); then `/heapdump`, `/cd` and `Cd(path)` rules, command registry (completion providers, state predicates, plugin namespacing), `/scroll-speed` (CMD-42), `/background` (CMD-18). | internal/tui/app/cmd_*.go, internal/commands |
 
 ### Wave 4: owner decisions
@@ -1118,7 +1118,7 @@ Statuses describe main at cf0bba63, refreshed for v0.1.49 (parity2 merged) on 20
 ##### Client mark on another client's message
 - IDs: SESS-02
 - Claude Code: n/a (multi-client is sxh's design, STANCE-03).
-- sxh now: user items carry no submitting client.
+- sxh now (done on worktree-agent-store3g): turn.submit records the sender's client id, the prompt's user_message carries it as `client` (feature prompt_client), and the TUI draws `› from <client>` above a prompt another client sent (internal/server/routes_core.go, internal/application/actors.go, internal/tui/transcript/items.go; TestPromptNamesItsClient, TestPromptFromAnotherClient).
 - Work: store the attachment/client label on turn.submit items; show `from <client>` on user messages not sent by this client.
 - Size: S
 - Files: internal/application (turns), internal/domain/conversation, internal/tui/transcript
@@ -1180,7 +1180,7 @@ Statuses describe main at cf0bba63, refreshed for v0.1.49 (parity2 merged) on 20
 ##### Transcript fact rows and request records
 - IDs: STORE-05 (done row, remaining detail); knowledge: 10: "Fact rows without uuid", "Transcripts also keep api-request-shape"
 - Claude Code: rows ai-title, agent-name, mode, queue-operation, file-history-snapshot, file-history-delta, tools-used, cost-state, continued-in; api-request-shape / api-request-blob records addressed by hash.
-- sxh now: internal/homestore/transcript.go writes custom-title, last-prompt, permission-mode only.
+- sxh now (done on worktree-agent-store3g): internal/homestore/facts.go and requests.go write mode, ai-title, agent-name, queue-operation, file-history-snapshot, file-history-delta, tools-used, cost-state, the turn_duration row, hook_success rows and the request records (api-request-route, -shape, -blob, api-request, requestRef), where Claude Code 2.1.339 writes them (live capture docs/cc-parity/captures/storage-3g; TestTranscriptFactRows, TestTranscriptRequestRecords). Not applicable: continued-in (Claude Code's hand-over of a session to a background process) and the opaque atis-latch row.
 - Work: write the remaining fact rows from the daemon's events (title generated -> ai-title, agent name, mode, queue operations, file-history snapshots, tools-used, cost-state, continued-in on fork/compaction); request-shape records if the transcript should rebuild the exact context.
 - Size: M
 - Files: internal/homestore/transcript.go, module.go
@@ -1190,7 +1190,7 @@ Statuses describe main at cf0bba63, refreshed for v0.1.49 (parity2 merged) on 20
 ##### Global file keys and project defaults
 - IDs: STORE-04, STORE-09 (detail); knowledge: 10: "Live first-run keys", "Default per-project object", "Global defaults", "<project>/.claude/ holds"
 - Claude Code: installMethod, autoUpdates, migrationVersion, pluginUsage, changelogLastFetched, closedIssuesLastChecked; per-project defaults mcpContextUris, mcpServers {}, enabled/disabledMcpjsonServers, hasClaudeMdExternalIncludes*; messageIdleNotifThresholdMs 60000; project agent memory in <project>/.claude/agent-memory[-local]/<agent>/.
-- sxh now: internal/sxhhome/global.go writes the onboarding keys and allowedTools/hasTrustDialogAccepted; messageIdleNotifThresholdMs is not read; agent memory for project/local scope under ~/.sxh/projects/<slug>/agent-memory/.
+- sxh now (done on worktree-agent-store3g): internal/sxhhome/global.go writes Claude Code's default project object, migrationVersion, lastAPIDurationWithoutRetries, and from `sxh install` installMethod, autoUpdates and autoUpdatesProtectedForNative; the idle notification waits messageIdleNotifThresholdMs (TestGlobalFileClaudeCodeKeys). Project agent memory is already placed as Claude Code places it (internal/memory/store.go). Not applicable: changelogLastFetched and closedIssuesLastChecked (Anthropic's network), pluginUsage of Claude Code's built-in plugins.
 - Work: write the remaining keys where sxh has the function (installMethod from sxh install, autoUpdates, migrationVersion); project defaults; read messageIdleNotifThresholdMs for the idle notification; agent memory placement per owner decision.
 - Size: S
 - Files: internal/sxhhome/global.go, cmd/sxh/config.go, internal/memory/store.go, internal/tui/app (notifications)
@@ -2472,7 +2472,7 @@ Statuses describe main (cf0bba63). Entries that several reviewers found are merg
 ##### Rewind limits
 - IDs: SESS-08; knowledge: 14-tui.md: "Rewind limits: 100 checkpoints/session" (line 481)
 - Claude Code: 100 checkpoints per session, about 30-day retention, stated in the UI (requirements SESS-08)
-- sxh now: up to 5000 snapshot rows per session (internal/config/history.go), retention follows session cleanup; no limit stated in the rewind UI; in flight: none
+- sxh now (done on worktree-agent-store3g): owner decision 2026-12-09 (question 21): as Claude Code. The last 100 checkpoints of a session are kept (internal/config/history.go, sqlite PruneCheckpointsTx; TestPruneCheckpointsKeepsTheNewestTurns). Claude Code 2.1.339's rewind UI states no limit (no such text in its bundle), so /rewind states none.
 - Work: decide the limit (CC's 100 checkpoints or keep 5000) and state it in /rewind
 - Size: S
 - Files: internal/config/history.go, internal/history/snapshots.go, internal/tui/app/cmd_rewind.go
@@ -2580,7 +2580,7 @@ Statuses describe origin/main cf0bba63. "In flight" names a branch not yet merge
 ##### Another client's prompt marked in the transcript
 - IDs: STANCE-03, SESS-02; knowledge: 19-known-quirks.md: "Two terminals on one session"
 - Claude Code: no multi-client sessions.
-- sxh now: clients converge, and an approval decided by another client is named. A prompt submitted by another client carries no mark.
+- sxh now (done on worktree-agent-store3g): as above: the user item names its client and the TUI marks a prompt that is not its own (TestPromptNamesItsClient, TestPromptFromAnotherClient).
 - Work: carry the submitting client's label on the user item and render it (`from <client>`).
 - Size: S
 - Files: internal/application (turn.submit item meta), internal/tui/transcript, internal/tui/state
@@ -2824,7 +2824,7 @@ Statuses describe origin/main cf0bba63. "In flight" names a branch not yet merge
 ##### compact_boundary record and transcript attachments in ~/.sxh
 - IDs: STORE area; knowledge: 02: "Compaction: a compact_boundary system record", "Observed order: User → Project"
 - Claude Code: compact_boundary system record {trigger, preTokens, postTokens, preservedSegment}; `instructions` and `nested_memory` attachment records.
-- sxh now: internal/homestore/transcript.go writes the summary with isCompactSummary only.
+- sxh now (done on worktree-agent-store3g): internal/homestore/facts.go writes the compact_boundary row (parentUuid null, logicalParentUuid, compactMetadata) with the summary under it, and the instructions, nested_memory and prompt_snapshot attachments (TestTranscriptFactRows, TestTranscriptRequestRecords).
 - Work: write those records.
 - Size: S
 - Files: internal/homestore/transcript.go
@@ -2834,7 +2834,7 @@ Statuses describe origin/main cf0bba63. "In flight" names a branch not yet merge
 ##### System prompt snapshot default
 - IDs: CONF-? (launch flags); knowledge: 02: "`--system-prompt-snapshot on|off`"
 - Claude Code: on by default (except --bare outside cloud/bg).
-- sxh now: off unless the flag says on (internal/application/prompt_snapshot.go).
+- sxh now (done on worktree-agent-store3g): owner decision 2026-12-09 (question 18): on by default, off under --bare; the sections that follow session state stay live (internal/application/prompt_snapshot.go; TestSystemPromptSnapshotDefault).
 - Work: default on, off under --bare.
 - Size: S
 - Files: internal/application/prompt_snapshot.go, cmd/sxh/launchflags.go
