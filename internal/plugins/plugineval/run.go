@@ -513,10 +513,13 @@ func (r *runner) runOne(ctx context.Context, c *Case, j job) RunResult {
 			continue
 		}
 		v := Verdict{Name: g.Name, Type: g.Type, Weight: g.Weight, Scored: !(twoArm && excluded(g))}
-		if g.paid() && r.ceiling() {
+		switch {
+		case g.paid() && (out.Error != "" || out.Aborted):
+			v.Skipped, v.Reason = true, "not run: the run failed"
+		case g.paid() && r.ceiling():
 			v.Skipped, v.Reason = true, "not run: the cost ceiling was reached"
 			out.SkippedPaidGraders = true
-		} else {
+		default:
 			var cost float64
 			v.Passed, v.Reason, cost = grade(ctx, g, view, r.judge)
 			out.CostUSD += cost
