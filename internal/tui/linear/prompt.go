@@ -76,6 +76,7 @@ type asking struct {
 	approval *state.Approval
 	in       interaction
 	scopes   []string       // approval: grant scopes offered as options 2..
+	labels   []string       // approval: the daemon's label of each scope ("" = none)
 	q        int            // question: index of the question being asked
 	answers  map[string]any // question: collected answers
 	other    bool           // the next line is free text for the current question
@@ -95,9 +96,19 @@ func (p *Printer) current(s *state.Session) *asking {
 			return ask
 		}
 		if p.Grants {
+			// The daemon's answers, in its words (Claude Code's "Yes,
+			// and don't ask again for: npm run *"); an older daemon
+			// lists scopes only.
+			for _, g := range a.GrantOptions {
+				if g.Scope != "" && g.Scope != "once" {
+					ask.scopes = append(ask.scopes, g.Scope)
+					ask.labels = append(ask.labels, term.Sanitize(g.Label, term.Inline))
+				}
+			}
 			for _, sc := range a.Scopes {
-				if sc != "" && sc != "once" {
+				if len(a.GrantOptions) == 0 && sc != "" && sc != "once" {
 					ask.scopes = append(ask.scopes, sc)
+					ask.labels = append(ask.labels, "")
 				}
 			}
 		}
@@ -168,7 +179,11 @@ func (p *Printer) printPrompt(s *state.Session) {
 			p.line("", "  "+firstLine(a.Summary))
 		}
 		opts := []string{"Yes"}
-		for _, sc := range ask.scopes {
+		for i, sc := range ask.scopes {
+			if i < len(ask.labels) && ask.labels[i] != "" {
+				opts = append(opts, ask.labels[i])
+				continue
+			}
 			opts = append(opts, "Yes, and don't ask again "+scopeLabel(sc, a.Tool))
 		}
 		opts = append(opts, "No")

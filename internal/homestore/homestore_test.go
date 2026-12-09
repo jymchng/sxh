@@ -1041,3 +1041,119 @@ func TestTranscriptToolResultTexts(t *testing.T) {
 		t.Fatalf("failure toolUseResult: %#v", results["sh2"])
 	}
 }
+
+// Claude Code 2.1.339's permission fields of tool_result rows: a call the
+// rules allowed is {"decision":"accept","source":"config"}; an approval
+// is source "user_temporary" with grantScope "once" (or "session"); a
+// rejection has toolUseResult "User rejected tool use", toolDenialKind
+// "user-rejected", toolDenialBeforeRun true and is followed by the
+// harness row "[Request interrupted by user for tool use]", under which
+// the next rows hang.
+func TestTranscriptPermissionFields(t *testing.T) {
+	e := setup(t, func(c *config.Config) {
+		c.Permissions.Rules = []config.RuleConfig{
+			{Tools: []string{"Bash"}, Effect: "ask"},
+			{Tools: []string{"Bash"}, Resources: []string{"true"}, Effect: "allow"},
+		}
+	})
+	submit := func(input string) string {
+		tr, err := e.c.TurnSubmitWith(ctx(t), e.sid, input, client.SubmitOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tr.ID
+	}
+	pending := func() client.Approval {
+		var a client.Approval
+		eventually(t, "a pending approval", func() bool {
+			list, err := e.c.PermissionList(ctx(t), client.ApprovalListOptions{SessionID: e.sid, State: "PENDING"})
+			if err != nil || len(list) == 0 {
+				return false
+			}
+			a = list[0]
+			return true
+		})
+		return a
+	}
+	done := func(id string) {
+		eventually(t, "the turn to end", func() bool {
+			got, err := e.d.App.TurnGet(context.Background(), e.sid, id)
+			return err == nil && got.Status.Terminal()
+		})
+	}
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "ok1", Tool: "Bash", Args: json.RawMessage(`{"command":"true"}`)},
+		fake.ToolCallStep{CallID: "ask1", Tool: "Bash", Args: json.RawMessage(`{"command":"make zz"}`)},
+		fake.TextStep{Chunks: []string{"ran"}},
+	)
+	tr := submit("run")
+	if _, err := e.c.PermissionApprove(ctx(t), pending().ID, client.ApproveOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	done(tr)
+	e.status(t)
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "no1", Tool: "Bash", Args: json.RawMessage(`{"command":"make yy"}`)},
+		fake.TextStep{Chunks: []string{"unreached"}},
+	)
+	tr = submit("run more")
+	if _, err := e.c.PermissionDeny(ctx(t), pending().ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.c.TurnCancel(ctx(t), e.sid, tr); err != nil {
+		t.Logf("cancel: %v", err)
+	}
+	done(tr)
+	e.status(t)
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"after"}})
+	e.turn(t, "next")
+	e.status(t)
+
+	rows := readRows(t, filepath.Join(e.d.Dir, "projects", sxhhome.ProjectSlug(e.ws), e.sid+".jsonl"))
+	byCall := map[string]map[string]any{}
+	var harness map[string]any
+	var afterHarness string
+	for i, r := range rows {
+		msg, _ := r["message"].(map[string]any)
+		blocks, _ := msg["content"].([]any)
+		for _, b := range blocks {
+			if bm, _ := b.(map[string]any); bm["type"] == "tool_result" {
+				byCall[bm["tool_use_id"].(string)] = r
+			}
+		}
+		if r["rowSource"] == "harness" {
+			harness = r
+			for _, next := range rows[i+1:] {
+				if next["uuid"] != nil {
+					afterHarness, _ = next["parentUuid"].(string)
+					break
+				}
+			}
+		}
+	}
+	dec := func(id string) string {
+		b, _ := json.Marshal(byCall[id]["permissionDecision"])
+		return string(b)
+	}
+	if got := dec("ok1"); got != `{"decision":"accept","source":"config"}` {
+		t.Fatalf("allowed call: %s", got)
+	}
+	if got := dec("ask1"); got != `{"decision":"accept","grantScope":"once","reasonCode":"unknown","source":"user_temporary"}` {
+		t.Fatalf("approved call: %s", got)
+	}
+	no := byCall["no1"]
+	if no == nil || no["toolUseResult"] != "User rejected tool use" || no["toolDenialKind"] != "user-rejected" ||
+		no["toolDenialBeforeRun"] != true || no["permissionDecision"] != nil {
+		t.Fatalf("rejected call: %v", no)
+	}
+	if harness == nil || harness["parentUuid"] != no["uuid"] || harness["type"] != "user" {
+		t.Fatalf("harness row: %v", harness)
+	}
+	hm, _ := harness["message"].(map[string]any)
+	if b, _ := json.Marshal(hm["content"]); string(b) != `[{"text":"[Request interrupted by user for tool use]","type":"text"}]` {
+		t.Fatalf("harness content: %s", b)
+	}
+	if afterHarness != harness["uuid"] {
+		t.Fatalf("the row after the harness row hangs under %q, want %q", afterHarness, harness["uuid"])
+	}
+}

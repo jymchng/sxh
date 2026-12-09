@@ -3,15 +3,18 @@ package homestore
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/domain/permission"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/sxhhome"
@@ -52,9 +55,45 @@ type Row struct {
 	UserType         string          `json:"userType"`
 	Entrypoint       string          `json:"entrypoint"`
 	Sxh              *RowOrigin      `json:"sxh,omitempty"`
+	// The permission fields of a tool_result row (Claude Code 2.1.339):
+	// how the call was allowed, or that the user rejected it before it
+	// ran. RowSource is "harness" on the row sxh adds after a rejection
+	// that stops the turn.
+	PermissionDecision  *PermissionDecision `json:"permissionDecision,omitempty"`
+	ToolDenialKind      string              `json:"toolDenialKind,omitempty"`
+	ToolDenialBeforeRun bool                `json:"toolDenialBeforeRun,omitempty"`
+	RowSource           string              `json:"rowSource,omitempty"`
 	// The fields of a stop_hook_summary system row (Claude Code's
 	// summary of the Stop hooks of a turn).
 	*StopHookSummary
+}
+
+// PermissionDecision is Claude Code's permissionDecision of a tool_result
+// row: {"decision":"accept","source":"config"} for a call the rules or
+// the mode allowed, source "user_temporary" with grantScope "once" or
+// "session" for an approval, "user_permanent" for an approval that saved
+// a rule to the settings.
+type PermissionDecision struct {
+	Decision   string `json:"decision"`
+	Source     string `json:"source"`
+	GrantScope string `json:"grantScope,omitempty"`
+	ReasonCode string `json:"reasonCode,omitempty"`
+}
+
+// Texts and values of Claude Code's rejection rows.
+const (
+	userRejectedResult  = "User rejected tool use"
+	denialUserRejected  = "user-rejected"
+	rowSourceHarness    = "harness"
+	interruptedToolText = "[Request interrupted by user for tool use]"
+)
+
+// callDecision is what the permission system recorded for a call.
+type callDecision struct {
+	approved, denied bool
+	byUser           bool   // decided by a person (not a hook, not the daemon)
+	scope            string // the scope the approval applied
+	tool             string
 }
 
 // StopHookSummary is Claude Code's stop_hook_summary: the Stop (or
@@ -106,6 +145,9 @@ type rowContext struct {
 	// toolName names the tool of a call (by call ID), for the text of
 	// a result without output.
 	toolName func(callID string) string
+	// decision is what the permission system recorded for a call (nil
+	// when nobody was asked).
+	decision func(callID string) *callDecision
 }
 
 const timeLayout = "2006-01-02T15:04:05.000Z"
@@ -169,13 +211,22 @@ func rowFor(it *conversation.Item, parent *string, rc rowContext) Row {
 			block["is_error"] = true
 		}
 		row.Message = &Message{Role: "user", Content: []map[string]any{block}}
+		var d *callDecision
+		if rc.decision != nil {
+			d = rc.decision(callID)
+		}
 		switch {
+		case d != nil && d.denied && d.byUser:
+			// Claude Code's rows of a rejected call.
+			row.ToolUseResult, _ = json.Marshal(userRejectedResult)
+			row.ToolDenialKind, row.ToolDenialBeforeRun = denialUserRejected, true
 		case isErr:
 			// Claude Code's toolUseResult of an error: "Error: <text>".
 			row.ToolUseResult, _ = json.Marshal("Error: " + text)
 		case len(out) > 0 && json.Valid(out):
 			row.ToolUseResult = out
 		}
+		row.PermissionDecision = permissionDecisionOf(d, text, isErr)
 	case conversation.System:
 		if hookSystemRow(&row, it, c) {
 			c = nil
@@ -208,6 +259,95 @@ func rowFor(it *conversation.Item, parent *string, rc rowContext) Row {
 		row.Sxh.Extra = c
 	}
 	return row
+}
+
+// permissionDecisionOf is the permissionDecision of a tool_result row
+// (nil for a call that did not run because it was refused).
+func permissionDecisionOf(d *callDecision, text string, isErr bool) *PermissionDecision {
+	switch {
+	case d != nil && d.denied:
+		return nil
+	case d != nil && d.approved && !d.byUser:
+		return &PermissionDecision{Decision: "accept", Source: "hook"}
+	case d != nil && d.approved:
+		switch d.scope {
+		case "session":
+			return &PermissionDecision{Decision: "accept", Source: "user_temporary", GrantScope: "session", ReasonCode: "unknown"}
+		case "local", "workspace":
+			code := "unknown"
+			if d.tool == "Bash" {
+				code = "bashMiss:no-rule-match"
+			}
+			return &PermissionDecision{Decision: "accept", Source: "user_permanent", ReasonCode: code}
+		}
+		return &PermissionDecision{Decision: "accept", Source: "user_temporary", GrantScope: "once", ReasonCode: "unknown"}
+	}
+	if isErr {
+		for _, refused := range []string{"denied by permission policy", "Permission ", "The user doesn't want to proceed",
+			tools.AutoUnavailablePrefix, "permission check failed"} {
+			if strings.HasPrefix(text, refused) {
+				return nil
+			}
+		}
+	}
+	return &PermissionDecision{Decision: "accept", Source: "config"}
+}
+
+// harnessRow is the row Claude Code writes after a rejection that stops
+// the turn: a user row "[Request interrupted by user for tool use]" with
+// rowSource "harness", under the rejected result. nil for any other row.
+func harnessRow(row Row) *Row {
+	if row.ToolDenialKind != denialUserRejected || row.Message == nil {
+		return nil
+	}
+	blocks, _ := row.Message.Content.([]map[string]any)
+	if len(blocks) != 1 || blocks[0]["content"] != tools.UserRejected {
+		return nil // rejected with a comment: the turn goes on
+	}
+	parent := row.UUID
+	h := Row{
+		ParentUUID: &parent, IsSidechain: row.IsSidechain, Type: "user", RowSource: rowSourceHarness,
+		Message: &Message{Role: "user", Content: []map[string]any{{"type": "text", "text": interruptedToolText}}},
+		UUID:    harnessUUID(row.UUID), Timestamp: row.Timestamp, SessionID: row.SessionID, AgentID: row.AgentID,
+		CWD: row.CWD, Version: row.Version, GitBranch: row.GitBranch, UserType: row.UserType, Entrypoint: row.Entrypoint,
+	}
+	return &h
+}
+
+// harnessUUID derives the harness row's uuid from the rejected row's.
+func harnessUUID(id string) string {
+	sum := sha256.Sum256([]byte("harness:" + id))
+	b := sum[:16]
+	b[6], b[8] = b[6]&0x0f|0x50, b[8]&0x3f|0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+// decisions loads what the permission system recorded for the calls of
+// a session, by call ID.
+func (m *Module) decisions(ctx context.Context, sessionID string) map[string]*callDecision {
+	out := map[string]*callDecision{}
+	list, err := m.app.ApprovalsList(ctx, sessionID, "")
+	if err != nil {
+		return out
+	}
+	for _, p := range list {
+		if p.CallID == "" || (p.State != permission.Approved && p.State != permission.Denied) {
+			continue
+		}
+		d := &callDecision{approved: p.State == permission.Approved, denied: p.State == permission.Denied, tool: p.Tool,
+			byUser: p.ResolvedBy != "" && p.ResolvedBy != "system" && !strings.HasPrefix(p.ResolvedBy, "hook:")}
+		if d.approved {
+			if det := m.app.ApprovalDetail(ctx, p.ID); det != nil {
+				var applied struct {
+					Scope string `json:"scope"`
+				}
+				_ = json.Unmarshal(det.Applied, &applied)
+				d.scope = applied.Scope
+			}
+		}
+		out[p.CallID] = d
+	}
+	return out
 }
 
 // resultModelText is the text the model reads for a tool result, as
@@ -355,6 +495,13 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string) error {
 		}
 		return m.storedToolName(ctx, sessionID, callID)
 	}
+	var decided map[string]*callDecision
+	rc.decision = func(callID string) *callDecision {
+		if decided == nil {
+			decided = m.decisions(ctx, sessionID)
+		}
+		return decided[callID]
+	}
 	if sess.Kind == session.KindSubagent {
 		rc.side, rc.agentID = true, sess.ID
 		rc.sessionID = m.rootOf(ctx, sess).ID
@@ -373,7 +520,7 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string) error {
 		if len(items) == 0 {
 			break
 		}
-		parent := m.parentOf(ctx, sessionID, items[0].Seq)
+		parent := m.parentOf(ctx, sessionID, items[0].Seq, rc)
 		for _, it := range items {
 			if it.Type == conversation.ToolCall {
 				var call struct {
@@ -389,6 +536,13 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string) error {
 				return err
 			}
 			id := it.ID
+			if h := harnessRow(row); h != nil {
+				// The rows after a rejection hang under the harness row.
+				if err := enc.Encode(h); err != nil {
+					return err
+				}
+				id = h.UUID
+			}
 			parent = &id
 			st.seq = it.Seq
 			if it.Type == conversation.UserMessage {
@@ -438,12 +592,20 @@ func (m *Module) syncLocked(ctx context.Context, sessionID string) error {
 // newest item before it that is still part of the conversation. After a
 // rewind that is the item rewound to, so the file branches there as
 // Claude Code's does.
-func (m *Module) parentOf(ctx context.Context, sessionID string, seq int64) *string {
-	var id string
-	err := m.db.QueryRowContext(ctx, `SELECT id FROM conversation_items
-		WHERE session_id=? AND seq<? AND rewound_at IS NULL ORDER BY seq DESC LIMIT 1`, sessionID, seq).Scan(&id)
+func (m *Module) parentOf(ctx context.Context, sessionID string, seq int64, rc rowContext) *string {
+	var id, typ string
+	var content []byte
+	err := m.db.QueryRowContext(ctx, `SELECT id, type, content FROM conversation_items
+		WHERE session_id=? AND seq<? AND rewound_at IS NULL ORDER BY seq DESC LIMIT 1`, sessionID, seq).Scan(&id, &typ, &content)
 	if err != nil || id == "" {
 		return nil
+	}
+	if conversation.ItemType(typ) == conversation.ToolResult {
+		// A rejected result is followed by its harness row.
+		prev := rowFor(&conversation.Item{ID: id, Type: conversation.ToolResult, Content: content}, nil, rc)
+		if h := harnessRow(prev); h != nil {
+			return &h.UUID
+		}
 	}
 	return &id
 }
