@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 17:40 CET (local and CI runs)
+
+**Owner:** "as long as we don't do full suite locally and then do it again on the CI when merging to main, i think its good"
+
+**Answer:** Agreed, and that is how it works now. Locally, only gofmt, vet, build and the tests of the code being changed; the full suite runs only on CI: a branch's ci run before the merge, and the release's ci run on the tag.
+
 ## 2026-12-09 17:30 CET (release gate: back to running ci in the release)
 
 **Owner:** "are you sure it is safe to do that?" / "can you look at your logic more carefully?" / "it is okay, just let release run the ci again"
