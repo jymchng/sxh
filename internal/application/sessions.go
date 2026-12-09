@@ -215,6 +215,11 @@ func (s *Services) SessionCreateWith(ctx context.Context, opts CreateOptions) (*
 	if err := s.EnsureSessionActor(sess.ID); err != nil {
 		return nil, err
 	}
+	if sess.Kind != session.KindSubagent {
+		if am, ok := s.Module(AgentsModuleName).(*AgentsModule); ok {
+			am.sweepStaleWorktrees(sess.WorkspacePath) // agents_sweep.go
+		}
+	}
 	return sess, nil
 }
 

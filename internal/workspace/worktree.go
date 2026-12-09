@@ -311,6 +311,25 @@ func WorktreeChanges(ctx context.Context, dir, base string) (files, commits int,
 	return files, commits, nil
 }
 
+// WorktreeIdle reports whether the worktree at dir holds no work: no
+// uncommitted or untracked file, and no commit that only its own branch
+// holds (every commit of HEAD is on another branch, a remote branch or a
+// tag). An error counts as work.
+func WorktreeIdle(ctx context.Context, dir, branch string) bool {
+	g := NewGit(dir)
+	out, err := g.run(ctx, "status", "--porcelain=v1", "--untracked-files=all")
+	if err != nil || strings.TrimSpace(out) != "" {
+		return false
+	}
+	args := []string{"rev-list", "--count", "HEAD", "--not"}
+	if b := strings.TrimPrefix(branch, "refs/heads/"); b != "" {
+		args = append(args, "--exclude=refs/heads/"+b)
+	}
+	args = append(args, "--branches", "--remotes", "--tags")
+	n, err := g.run(ctx, args...)
+	return err == nil && strings.TrimSpace(n) == "0"
+}
+
 // FindWorktree reports the registered worktree of the repository that
 // dir belongs to whose directory is path (symlinks resolved), with its
 // branch. ok is false when git does not list it.
