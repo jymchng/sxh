@@ -135,3 +135,24 @@ func TestToolPhasesWithoutResult(t *testing.T) {
 		}
 	}
 }
+
+// LAUNCH-10: a safe-mode session shows Claude Code's notice under the
+// header (2.1.339: "⚠ Safe mode: all customizations are off (CLAUDE.md,
+// skills, plugins, hooks, MCP, agents, and more)" and, indented, how to
+// leave it).
+func TestHeaderSafeMode(t *testing.T) {
+	c := RenderCtx{W: 110, O: opts().withDefaults()}
+	h := testHeader
+	h.SafeMode = "Restart without --safe-mode to turn customizations back on"
+	got := strip(renderHeader(h, c))
+	n := len(got)
+	if n < 3 || got[n-3] != "" ||
+		got[n-2] != "⚠ Safe mode: all customizations are off (SXH.md, skills, plugins, hooks, MCP, agents, and more)" ||
+		got[n-1] != "  Restart without --safe-mode to turn customizations back on" {
+		t.Fatalf("safe-mode notice:\n%s", strings.Join(got, "\n"))
+	}
+	// Without the flag there is no notice.
+	if plain := strip(renderHeader(testHeader, c)); len(plain) != n-3 {
+		t.Fatalf("a normal header has %d lines, the safe one %d", len(plain), n)
+	}
+}

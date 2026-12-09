@@ -51,6 +51,11 @@ func (m *Module) offeredSkills(_ context.Context, sessionID string, snap *snapsh
 	active := m.skillActive[sessionID]
 	out := make([]extensions.Skill, 0, len(snap.skills))
 	for _, s := range snap.skills {
+		if snap.reduced == "bare" && !s.Bundled() && pluginOf(s.Source) == "" {
+			// Bare mode: the user's and the project's skills are not
+			// offered to the model (they still run as /name).
+			continue
+		}
 		if len(s.Paths) == 0 || active[s.Name] {
 			out = append(out, s)
 		}

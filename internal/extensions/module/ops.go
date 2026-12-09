@@ -193,6 +193,9 @@ func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.Comman
 	}
 	list, probs := m.invocables(snap)
 	for _, e := range list {
+		if snap.reduced == application.ReducedBare && e.info.Plugin == "" && (e.info.Scope == "user" || e.info.Scope == "project") {
+			e.info.Unlisted = true
+		}
 		res.Commands = append(res.Commands, e.info)
 	}
 	res.Problems = problemsOf(append(append([]extensions.Problem(nil), snap.problems...), probs...))

@@ -628,6 +628,9 @@ the source uses a Claude Code name that has no entry.
 | `SXH_AFK_COUNTDOWN_MS` | `CLAUDE_AFK_COUNTDOWN_MS` | reads | how long before that the countdown line shows, milliseconds (default 20000, at most the timeout) |
 | `SXH_CONFIG_DIR` | `CLAUDE_CONFIG_DIR` | counterpart | not an alias: `SXH_CONFIG_DIR` is sxh's own directory (default `~/.sxh`, with `~/.sxh.json` beside it), laid out as Claude Code's `~/.claude`; `CLAUDE_CONFIG_DIR` stays Claude Code's directory, which sxh reads only for its settings.json env |
 | `SXHCODE` | `CLAUDECODE` | counterpart | 1 in hook environments; `sxh mcp add` reads either one (or `SXH_SESSION_ID`) to tell that it runs inside a session |
+| `SXH_SIMPLE` | `CLAUDE_CODE_SIMPLE` | reads | bare mode for the sessions sxh starts, as --bare: no hooks, auto memory, background commands, installed plugins or instruction-file discovery; only the MCP servers of --mcp-config; tools Bash, Edit and Read |
+| `SXH_SAFE_MODE` | `CLAUDE_CODE_SAFE_MODE` | reads | safe mode for the sessions sxh starts, as --safe-mode: every customization off (instruction files, skills, plugins, hooks, MCP servers, custom commands, agents, output styles, themes, keybindings, status line, auto memory) |
+| `SXH_RESTRICTED` | `CLAUDE_CODE_RESTRICTED` | reads | restricted mode for the sessions sxh starts, as --restricted: no code-running tools or WebFetch, no user, project or local settings, file tools confined to the working directories, no bypassPermissions |
 | `SXH_PROJECT_DIR` | `CLAUDE_PROJECT_DIR` | sets | workspace root, in hook, MCP server and monitor environments |
 | `SXH_PLUGIN_ROOT` | `CLAUDE_PLUGIN_ROOT` | sets | plugin directory, in plugin hook and monitor environments and ${...} substitution |
 | `SXH_ENV_FILE` | `CLAUDE_ENV_FILE` | sets | file a SessionStart hook writes export statements to; the session's later shell commands run with what it exports |

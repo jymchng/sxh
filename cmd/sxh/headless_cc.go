@@ -206,13 +206,17 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 	}
 	var cmds struct {
 		Commands []struct {
-			Name string `json:"name"`
-			Kind string `json:"kind"`
+			Name     string `json:"name"`
+			Kind     string `json:"kind"`
+			Unlisted bool   `json:"unlisted"`
 		} `json:"commands"`
 	}
 	slash, skills := []string{}, []string{}
 	if r.link.Call(ctx, "commands.list", sid, &cmds) == nil {
 		for _, c := range cmds.Commands {
+			if c.Unlisted {
+				continue // bare mode: runs as /name, listed nowhere
+			}
 			slash = append(slash, c.Name)
 			if c.Kind == "skill" {
 				skills = append(skills, c.Name)

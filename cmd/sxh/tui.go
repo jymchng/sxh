@@ -18,6 +18,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"syscall"
+	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -320,6 +321,7 @@ func launch(o *options) int {
 	// First run without a model provider: say so instead of running
 	// prompts that cannot be answered.
 	setup := firstRun(ctx, link, tcaps.Home)
+	firstStart := !onboardingDone()
 	recordStartup(setup == "")
 	if setup != "" && (o.print || tcaps.Linear) {
 		fmt.Fprintln(os.Stderr, setup)
@@ -524,11 +526,42 @@ func launch(o *options) int {
 	if themeName == "" {
 		themeName = tc.Theme
 	}
+	ts := terminalOptions(tc, tcaps, os.Getenv)
+	if themeName == "" && firstStart && !tcaps.Linear && stdoutTTY && isatty.IsTerminal(os.Stdin.Fd()) {
+		// The first start (LAUNCH-16): Claude Code's onboarding step
+		// "Choose the text style that looks best with your terminal".
+		// The choice is saved as the theme setting; Ctrl+C leaves.
+		resolve := func(name string) *theme.Theme {
+			th, err := themeLoader(name, "", tcaps.NoColor, tcaps.Profile == colorprofile.ANSI, ts.highContrast)()
+			if err != nil {
+				return nil
+			}
+			return th
+		}
+		name, ok, cerr := app.RunThemeChooser(ctx, app.ThemeChooserOptions{Term: tcaps, Current: "dark", Resolve: resolve,
+			Version: version.String(), NoSyntax: ts.noSyntax})
+		if cerr != nil || !ok {
+			return exitOK
+		}
+		themeName = name
+		if v, err := store.Set(ctx, prefs.Theme, name); err == nil {
+			pv = v
+			tc = configFrom(pv, os.Getenv)
+		} else {
+			fmt.Fprintln(os.Stderr, "sxh: theme not saved:", err)
+		}
+	}
 	if themeName == "" {
 		themeName = "dark"
 	}
-	ts := terminalOptions(tc, tcaps, os.Getenv)
-	loadTheme := themeLoader(themeName, filepath.Join(cfgDir, "themes"), tcaps.NoColor,
+	// Safe mode (--safe-mode, SXH_SAFE_MODE): no custom theme, no
+	// keybindings file, and only a managed status line, as Claude Code.
+	safe := o.safeMode || snap.Session.Config["reduced_mode"] == "safe"
+	themesDir := filepath.Join(cfgDir, "themes")
+	if safe {
+		themesDir = ""
+	}
+	loadTheme := themeLoader(themeName, themesDir, tcaps.NoColor,
 		tcaps.Profile == colorprofile.ANSI, ts.highContrast) // 16-colour terminals follow the palette
 	th, terr := loadTheme()
 	if terr != nil {
@@ -536,7 +569,10 @@ func launch(o *options) int {
 		th, _ = theme.Resolve("dark", "", tcaps.NoColor)
 	}
 	keysPath := filepath.Join(cfgDir, "keybindings.json")
-	keys, diags := keymap.LoadFile(keysPath)
+	keys, diags := keymap.Default(), []keymap.Diagnostic(nil)
+	if !safe {
+		keys, diags = keymap.LoadFile(keysPath)
+	}
 	for _, d := range diags {
 		fmt.Fprintln(os.Stderr, "sxh: keybindings:", d)
 	}
@@ -562,6 +598,11 @@ func launch(o *options) int {
 		Provider:      snap.Session.Config["provider"],
 		Cwd:           term.HomeRel(snap.Session.WorkspacePath, tcaps.Home),
 		Notice:        setup,
+	}
+	safeExit := ""
+	if safe {
+		safeExit = safeModeExit(o.safeFlag)
+		header.SafeMode = strings.ToUpper(safeExit[:1]) + safeExit[1:] + " to turn customizations back on"
 	}
 	inbox := make(chan tea.Msg, 4)
 	sigs := make(chan os.Signal, 2)
@@ -607,6 +648,8 @@ func launch(o *options) int {
 		// and disableBypassPermissionsMode is not set, and a refused
 		// bypass is skipped.
 		BypassInCycle: true,
+		SafeMode:      safe,
+		SafeModeExit:  safeExit,
 	}, tea.WithContext(context.Background()))
 	if info.Err != nil && !errors.Is(info.Err, tea.ErrInterrupted) {
 		writeCrash(info.Err)
@@ -775,4 +818,34 @@ func rootOutsideSandbox() bool {
 func daemonAllowsBypass(cfgPath string) bool {
 	cfg, err := config.LoadRuntime(config.ResolvePath(cfgPath), nil)
 	return err == nil && cfg.Permissions.AllowBypass
+}
+
+// safeModeExit says how to leave safe mode, by what turned it on
+// (Claude Code: "restart without --safe-mode", "unset
+// CLAUDE_CODE_SAFE_MODE").
+func safeModeExit(flag bool) string {
+	if flag {
+		return "restart without --safe-mode"
+	}
+	name := "SXH_SAFE_MODE"
+	if os.Getenv(name) == "" && os.Getenv("CLAUDE_CODE_SAFE_MODE") != "" {
+		name = "CLAUDE_CODE_SAFE_MODE"
+	}
+	return "unset " + name
+}
+
+// onboardingDone reports whether an earlier start completed the
+// first-run steps (hasCompletedOnboarding in ~/.sxh.json). Under "go
+// test" only an explicit SXH_CONFIG_DIR is read, as recordStartup
+// writes.
+func onboardingDone() bool {
+	if testing.Testing() && !sxhhome.Overridden() {
+		return true
+	}
+	l := sxhhome.Default()
+	if !l.Valid() {
+		return true
+	}
+	g, err := l.ReadGlobal()
+	return err != nil || g.HasCompletedOnboarding
 }

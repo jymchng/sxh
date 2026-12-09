@@ -44,7 +44,19 @@ type Header struct {
 	Notice                                       string
 	// Announcement is the companyAnnouncements line chosen at start-up.
 	Announcement string
+	// SafeMode is set in a safe-mode session (--safe-mode): the line
+	// under the notice that says how to leave it ("Restart without
+	// --safe-mode to turn customizations back on"). The header then
+	// shows Claude Code's two lines:
+	//
+	//	⚠ Safe mode: all customizations are off (SXH.md, skills, plugins, hooks, MCP, agents, and more)
+	//	  Restart without --safe-mode to turn customizations back on
+	SafeMode string
 }
+
+// SafeModeNotice is the first line of the safe-mode notice (Claude Code
+// 2.1.339, with sxh's instruction file name).
+const SafeModeNotice = "Safe mode: all customizations are off (SXH.md, skills, plugins, hooks, MCP, agents, and more)"
 
 // IsZero reports a header with no values.
 func (h Header) IsZero() bool { return h == Header{} }

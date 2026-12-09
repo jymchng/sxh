@@ -37,6 +37,15 @@ func namesSearchTool(cfg map[string]string) bool {
 	if raw := cfg[ConfigCLIPermissionRules]; raw != "" {
 		var l cliRuleLists
 		if json.Unmarshal([]byte(raw), &l) == nil {
+			// Bash removed as a whole (--restricted, --disallowedTools
+			// Bash): nothing else carries the search, so Claude Code
+			// 2.1.339 offers Glob and Grep again (live: its --restricted
+			// tool list has both).
+			for _, r := range l.Deny {
+				if strings.TrimSpace(r) == "Bash" {
+					return true
+				}
+			}
 			for _, r := range l.Allow {
 				name := strings.TrimSpace(r)
 				if i := strings.IndexByte(name, '('); i >= 0 {

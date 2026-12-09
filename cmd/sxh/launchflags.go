@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/envx"
 	"io"
 	"os"
 	"path/filepath"
@@ -64,12 +65,15 @@ type launchFlags struct {
 	replayUser bool
 
 	bare, restricted, safeMode bool
-	background                 bool
-	tmux                       bool
-	tmuxClassic                bool
-	permPrompts                string // host | none
-	inheritMode                string
-	trustWorkspace             bool
+	// safeFlag: safe mode came from --safe-mode (not the environment);
+	// the start screen's hint names how to leave it.
+	safeFlag       bool
+	background     bool
+	tmux           bool
+	tmuxClassic    bool
+	permPrompts    string // host | none
+	inheritMode    string
+	trustWorkspace bool
 
 	// mcpConfig is the --mcp-config values merged into one
 	// {"mcpServers": {...}} object (JSON text, "" = none); strictMCP is
@@ -301,7 +305,12 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	f.includeHooks = p.Has("include-hook-events")
 	f.sxhEvents = p.Has("include-sxh-events")
 	f.replayUser = p.Has("replay-user-messages")
-	f.bare, f.restricted, f.safeMode = p.Has("bare"), p.Has("restricted"), p.Has("safe-mode")
+	// The reduced modes also start from the environment, as Claude
+	// Code's CLAUDE_CODE_SIMPLE, CLAUDE_CODE_SAFE_MODE and
+	// CLAUDE_CODE_RESTRICTED (SXH_SIMPLE, SXH_SAFE_MODE, SXH_RESTRICTED).
+	f.bare = p.Has("bare") || modeEnvOn("CLAUDE_CODE_SIMPLE")
+	f.safeMode, f.safeFlag = p.Has("safe-mode") || modeEnvOn("CLAUDE_CODE_SAFE_MODE"), p.Has("safe-mode")
+	f.restricted = p.Has("restricted") || modeEnvOn("CLAUDE_CODE_RESTRICTED")
 	f.background = p.Has("background")
 	f.tmux = p.Has("tmux")
 	f.tmuxClassic = p.String("tmux") == "classic"
@@ -364,7 +373,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 		return usagef("Error: --replay-user-messages requires both --input-format=stream-json and --output-format=stream-json.")
 	}
 	if f.restricted && (p.Has("dangerously-skip-permissions") || p.String("permission-mode") == "bypassPermissions") {
-		return usagef("Error: --restricted cannot be combined with bypassPermissions.")
+		return usagef("Error: bypassPermissions not supported in restricted mode")
 	}
 	if p.Has("setting-sources") {
 		if _, err := normalizeSources(p.String("setting-sources")); err != nil {
@@ -473,7 +482,7 @@ func (f *launchFlags) before(o *options) (code int, done bool) {
 
 // restrictedTools are the built-in tools --restricted removes unless
 // --tools names them: the ones that run commands or code, and WebFetch.
-var restrictedTools = []string{"Bash", "Monitor", "WebFetch"}
+var restrictedTools = []string{"Bash", "Monitor", "WebFetch", "CronCreate", "Workflow"}
 
 // flagSettings builds the session's flag-scope settings: the --settings
 // object with the settings keys that stand for other options.
@@ -497,6 +506,10 @@ func (f *launchFlags) flagSettings(userSettings json.RawMessage) (json.RawMessag
 	perms := sub("permissions")
 	if f.restricted {
 		perms["disableBypassPermissionsMode"] = json.RawMessage(`"disable"`)
+		// Claude Code: "confines the file tools to the working
+		// directories (--add-dir included)".
+		perms["blockReadsOutsideWorkingDirectories"] = json.RawMessage(`true`)
+		perms["blockWritesOutsideWorkingDirectories"] = json.RawMessage(`true`)
 	}
 	if f.nonInteractive && f.permPrompts != "host" && f.promptTool == "" {
 		// Print mode: nobody answers a permission prompt, so a call that
@@ -546,11 +559,18 @@ func (f *launchFlags) flagSettings(userSettings json.RawMessage) (json.RawMessag
 		env["MAX_THINKING_TOKENS"], _ = json.Marshal(f.maxThinking)
 	}
 	if f.bare {
+		// Claude Code's bare mode: no hooks, no auto memory, no
+		// background commands; SXH_SIMPLE also tells the daemon to
+		// discover no instruction file.
 		set("disableAllHooks", true)
 		set("autoMemoryEnabled", false)
 		env["SXH_SIMPLE"] = json.RawMessage(`"1"`)
+		env["SXH_DISABLE_BACKGROUND_TASKS"] = json.RawMessage(`"1"`)
 	}
 	if f.safeMode {
+		// Safe mode: no auto memory; SXH_SAFE_MODE tells the daemon to
+		// load no instruction file.
+		set("autoMemoryEnabled", false)
 		env["SXH_SAFE_MODE"] = json.RawMessage(`"1"`)
 	}
 	if len(env) > 0 {
@@ -630,8 +650,17 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 			c["tools"] = strings.Join(f.tools, ",")
 		}
 	}
-	if f.safeMode {
-		c["extensions"] = "off"
+	// The reduced modes (session config reduced_mode): the daemon loads
+	// what Claude Code loads in each.
+	switch {
+	case f.safeMode:
+		c["reduced_mode"] = "safe"
+	case f.bare:
+		c["reduced_mode"] = "bare"
+		if !f.toolsSet {
+			// Claude Code's bare tool set (live, 2.1.339).
+			c["tools"] = "Bash,Edit,Read"
+		}
 	}
 	if f.mcpConfig != "" {
 		c["mcp_config"] = f.mcpConfig
@@ -731,6 +760,12 @@ func (f *launchFlags) needs() map[string]string {
 	}
 	if f.toolsSet {
 		n["--tools"] = "session_tools"
+	}
+	if f.safeMode {
+		n["--safe-mode"] = "reduced_mode"
+	}
+	if f.bare {
+		n["--bare"] = "reduced_mode"
 	}
 	if len(f.betas) > 0 {
 		n["--betas"] = "session_betas"
@@ -849,7 +884,7 @@ func applyLaunchConfig(ctx context.Context, link daemonlink.Link, caps daemonlin
 // configFlags names the options behind session.configure keys.
 var configFlags = map[string]string{
 	"system_prompt": "--system-prompt", "system_prompt_replace": "--system-prompt", "append_system_prompt": "--append-system-prompt",
-	"tools": "--tools", "extensions": "--safe-mode", "auto_compact": "--autocompact", "auto_compact_ratio": "--autocompact",
+	"tools": "--tools", "extensions": "--safe-mode", "reduced_mode": "--bare, --safe-mode", "auto_compact": "--autocompact", "auto_compact_ratio": "--autocompact",
 	"permission_mode": "--inherit-permission-mode", "mcp_config": "--mcp-config", "strict_mcp_config": "--strict-mcp-config",
 	"mcp_non_interactive": "--print", "betas": "--betas", "thinking_display": "--thinking-display", "ignore_persisted_trust": "--ignore-persisted-trust", "slash_commands": "--disable-slash-commands",
 	"plan_mode_required": "--plan-mode-required", "plan_mode_instructions": "--plan-mode-instructions",
@@ -973,4 +1008,14 @@ func jsonKind(data []byte) string {
 		return "object"
 	}
 	return "number"
+}
+
+// modeEnvOn reads a switch variable of Claude Code (by either name, envx):
+// set to a true value.
+func modeEnvOn(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(envx.Get(name))) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
 }

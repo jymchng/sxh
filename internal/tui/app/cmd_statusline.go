@@ -60,7 +60,7 @@ func init() {
 			if m == nil {
 				return nil
 			}
-			safe := m.s.Info().Config["extensions"] == "off"
+			safe := m.safeMode()
 			return m.sendCommandTurnWith("statusline", args, statuslinePrompt(args, safe), "", "", statuslineAllowedTools)
 		},
 	})
@@ -134,7 +134,8 @@ func (m *Model) hookCommandSetting(p prefs.Pref) json.RawMessage {
 	if b, ok := m.prefs.In(prefs.AllowManagedHooksOnly, "managed"); ok && string(b) == "true" {
 		managedOnly = true
 	}
-	if managedOnly {
+	if managedOnly || m.safeMode() {
+		// Safe mode displays only the managed (policy) status line.
 		raw, _ := m.prefs.In(p, "managed")
 		return raw
 	}
@@ -318,4 +319,22 @@ func (m *Model) statuslineBoundary(now time.Time) (time.Duration, bool) {
 		return 0, false
 	}
 	return next.Sub(now), true
+}
+
+// safeMode reports a safe-mode session (--safe-mode; session config
+// reduced_mode "safe", or extensions "off" on an older daemon).
+func (m *Model) safeMode() bool {
+	if m.o.SafeMode {
+		return true
+	}
+	c := m.s.Info().Config
+	return c["reduced_mode"] == "safe" || c["extensions"] == "off"
+}
+
+// safeModeExit is how to leave safe mode ("restart without --safe-mode").
+func (m *Model) safeModeExit() string {
+	if m.o.SafeModeExit != "" {
+		return m.o.SafeModeExit
+	}
+	return "restart without --safe-mode"
 }

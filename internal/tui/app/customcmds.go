@@ -68,6 +68,8 @@ type customCmd struct {
 	// line.
 	Aliases         []string `json:"aliases"`
 	MenuDescription string   `json:"menu_description"`
+	// Unlisted: runs when typed, shown in no menu (bare mode).
+	Unlisted bool `json:"unlisted"`
 }
 
 type renderedMsg struct {
@@ -227,6 +229,9 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 				st.aliases[k] = key
 				aliases = append(aliases, a)
 			}
+		}
+		if c.Unlisted {
+			continue // bare mode: the name runs, the menu does not show it
 		}
 		st.items = append(st.items, composer.MenuItem{
 			Name: name, Aliases: aliases, ArgHint: c.ArgumentHint, Description: customLabel(c),

@@ -69,6 +69,17 @@ type mcpSel struct {
 	// noProjectSettings: setting_sources leaves the project settings
 	// out; then nothing is approved without asking.
 	noProjectSettings bool
+	// noUserSettings: setting_sources leaves the user settings out; the
+	// user's skills, commands, plugins and hooks then stay out too, as
+	// the project's do under noProjectSettings (Claude Code's
+	// --setting-sources).
+	noUserSettings bool
+	// noLocalSettings: setting_sources leaves the local settings out.
+	noLocalSettings bool
+	// reduced is application.ConfigReducedMode: "bare" or "safe".
+	reduced string
+	// inheritedNoProject: noProjectSettings comes from an ancestor.
+	inheritedNoProject bool
 	// plugins and pluginsNoMCP are the session's own plugin
 	// directories (ConfigPluginDirs, ConfigPluginDirsNoMCP).
 	plugins, pluginsNoMCP string
@@ -79,7 +90,7 @@ func (s mcpSel) variant() string {
 	if s == (mcpSel{}) {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(s.dynamic + "\x00" + boolText(s.strict) + "\x00" + boolText(s.nonInteractive) + boolText(s.ignoreTrust) + boolText(s.bypass) + boolText(s.noProjectSettings) + "\x00" + s.plugins + "\x00" + s.pluginsNoMCP))
+	sum := sha256.Sum256([]byte(s.dynamic + "\x00" + boolText(s.strict) + "\x00" + boolText(s.nonInteractive) + boolText(s.ignoreTrust) + boolText(s.bypass) + boolText(s.noProjectSettings) + "\x00" + s.plugins + "\x00" + s.pluginsNoMCP + "\x00" + boolText(s.noUserSettings) + boolText(s.noLocalSettings) + s.reduced))
 	return hex.EncodeToString(sum[:8])
 }
 
@@ -133,6 +144,9 @@ func selOf(cfg map[string]string) (mcpSel, bool) {
 		ignoreTrust:       cfg[application.ConfigIgnoreTrust] == "true",
 		bypass:            cfg[application.ConfigPermissionMode] == "bypassPermissions",
 		noProjectSettings: !projectSource(cfg[application.ConfigSettingSources]),
+		noUserSettings:    !application.SourceEnabled(cfg[application.ConfigSettingSources], "user"),
+		noLocalSettings:   !application.SourceEnabled(cfg[application.ConfigSettingSources], "local"),
+		reduced:           cfg[application.ConfigReducedMode],
 		plugins:           cfg[ConfigPluginDirs],
 		pluginsNoMCP:      cfg[ConfigPluginDirsNoMCP],
 	}
@@ -168,7 +182,7 @@ func (m *Module) inheritedSelection(ctx context.Context, sessionID string, cfg m
 		c.sel.nonInteractive = c.sel.nonInteractive || sel.nonInteractive
 		c.sel.ignoreTrust = c.sel.ignoreTrust || sel.ignoreTrust
 		c.sel.bypass = c.sel.bypass || sel.bypass
-		c.sel.noProjectSettings = sel.noProjectSettings
+		c.sel.noProjectSettings = sel.noProjectSettings || c.sel.inheritedNoProject
 		return c.sel
 	}
 	out := sel
@@ -183,6 +197,15 @@ func (m *Module) inheritedSelection(ctx context.Context, sessionID string, cfg m
 			// A subagent of a non-interactive run is one too.
 			out.nonInteractive = out.nonInteractive || psel.nonInteractive
 			out.ignoreTrust = out.ignoreTrust || psel.ignoreTrust
+			// A subagent of a reduced or source-limited run is one too.
+			if out.reduced == "" {
+				out.reduced = psel.reduced
+			}
+			out.noUserSettings = out.noUserSettings || psel.noUserSettings
+			out.noLocalSettings = out.noLocalSettings || psel.noLocalSettings
+			if psel.noProjectSettings {
+				out.noProjectSettings, out.inheritedNoProject = true, true
+			}
 			if has {
 				out.dynamic, out.strict = psel.dynamic, psel.strict
 				out.plugins, out.pluginsNoMCP = psel.plugins, psel.pluginsNoMCP
@@ -322,7 +345,9 @@ func (m *Module) loadServers(ctx context.Context, snap *snapshot, sel mcpSel, en
 			problem(d.File, msg)
 		}
 	}
-	in := mcp.Inputs{Strict: sel.strict, Files: map[string]string{
+	// Bare mode connects only the command line's servers, and safe mode
+	// none (Claude Code's reasons an MCP configuration is ignored).
+	in := mcp.Inputs{Strict: sel.strict || sel.reduced != "", Files: map[string]string{
 		mcp.ScopeUser: st.GlobalPath(), mcp.ScopeLocal: st.DescribeFile(mcp.ScopeLocal), mcp.ScopeProject: mcp.ProjectFilePath(workspace),
 		mcp.ScopeEnterprise: st.EnterprisePath(), mcp.ScopeManaged: mcpsettings.ManagedSourceLabel, mcp.ScopeDynamic: "--mcp-config",
 	}}
@@ -370,7 +395,9 @@ func (m *Module) loadServers(ctx context.Context, snap *snapshot, sel mcpSel, en
 	// A non-interactive session treats the folder as trusted, as
 	// Claude Code's print mode skips the trust dialog (load sets
 	// snap.trusted for it).
-	if snap.trusted {
+	// --setting-sources without "project" leaves .mcp.json out, as
+	// Claude Code does.
+	if snap.trusted && !sel.noProjectSettings {
 		in.Project, diags = st.ProjectScope()
 		userScopes(diags)
 		in.Approval = func(name string) string {
@@ -404,7 +431,7 @@ func (m *Module) loadServers(ctx context.Context, snap *snapshot, sel mcpSel, en
 	if in.EnterprisePresent && (sel.dynamic != "" || sel.strict) {
 		problem("--mcp-config", "an enterprise MCP config (managed-mcp.json) is present and has exclusive control over MCP servers; the servers of --mcp-config are ignored")
 	}
-	if sel.dynamic != "" {
+	if sel.dynamic != "" && sel.reduced != application.ReducedSafe {
 		in.Dynamic, diags = mcp.ParseConfigDocument([]byte(sel.dynamic), mcp.ScopeDynamic, "command line")
 		report(diags)
 	}

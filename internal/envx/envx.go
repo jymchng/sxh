@@ -150,6 +150,9 @@ var Aliases = []Alias{
 	// Terminal client (sxh).
 	{"SXH_AFK_TIMEOUT_MS", "CLAUDE_AFK_TIMEOUT_MS", Read, "idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over askUserQuestionTimeout in tui.json"},
 	{"SXH_AFK_COUNTDOWN_MS", "CLAUDE_AFK_COUNTDOWN_MS", Read, "how long before that the countdown line shows, milliseconds (default 20000, at most the timeout)"},
+	{"SXH_SIMPLE", "CLAUDE_CODE_SIMPLE", Read, "bare mode for the sessions sxh starts, as --bare: no hooks, auto memory, background commands, installed plugins or instruction-file discovery; only the MCP servers of --mcp-config; tools Bash, Edit and Read"},
+	{"SXH_SAFE_MODE", "CLAUDE_CODE_SAFE_MODE", Read, "safe mode for the sessions sxh starts, as --safe-mode: every customization off (instruction files, skills, plugins, hooks, MCP servers, custom commands, agents, output styles, themes, keybindings, status line, auto memory)"},
+	{"SXH_RESTRICTED", "CLAUDE_CODE_RESTRICTED", Read, "restricted mode for the sessions sxh starts, as --restricted: no code-running tools or WebFetch, no user, project or local settings, file tools confined to the working directories, no bypassPermissions"},
 	// Set for child processes.
 	{"SXH_PROJECT_DIR", "CLAUDE_PROJECT_DIR", Set, "workspace root, in hook, MCP server and monitor environments"},
 	{"SXH_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", Set, "plugin directory, in plugin hook and monitor environments and ${...} substitution"},
