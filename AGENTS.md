@@ -87,24 +87,23 @@ These rules apply to every human or AI contributor, including subagents.
   `-run` on the end-to-end scenarios of their feature and only the goldens
   whose screens they changed. They never run the full
   `go test ./...` or the whole `tests/tui` suite, and they cancel any such
-  long run. The full suite runs only in CI (owner instruction,
-  2026-12-09): before tagging a merge into `main`, the integration owner
-  runs gofmt, vet, build and the tests of the packages the merge
-  changed. The release workflow's verify job runs `go test ./...`, and
-  a verify failure is fixed in the next version.
+  long run. They never start the `ci` workflow on their branch either
+  (owner instruction, 2026-12-09): the full suite runs once, in `ci` on
+  `main` after the merge. Before merging, the integration owner runs
+  gofmt, vet, build and the tests of the code the merge changed.
 - **A passing CI means sxh is production ready** (owner decision,
   2026-12-09). The `ci` workflow runs the full suite with no short mode:
   unit and integration tests in four shards, the race detector,
   coverage, the terminal end-to-end scenarios on the pty and tmux
-  backends, and macOS. The release workflow runs the whole `ci`
-  workflow on the tagged commit and builds nothing unless it passes
-  (owner decision, 2026-12-09: the release runs `ci` itself rather than
-  reusing `main`'s result).
+  backends, and macOS. It runs once per change: on the push of `main`
+  after a merge. A version is tagged only on a commit whose `ci` passed,
+  and the release workflow builds nothing unless its gate confirms that
+  (owner decisions, 2026-12-09).
 - **No local re-runs of CI's work** (owner instruction, 2026-12-09).
   Locally, run only what writing the code needs: gofmt, vet, build, and
-  the tests of the code being changed. Verification is CI's job: a
-  branch's `ci` run before its merge, and the release's `ci` run.
-  Hence:
+  the tests of the code being changed and the new tests. Verification
+  is CI's job: one `ci` run on `main` after each merge, which the
+  release gate then requires. Hence:
   - a failing or flaky test is fixed at its cause (product or test),
     never skipped, retried away or hidden behind `-short`;
   - `ci` on `main` stays green; a red `main` is fixed before the next
