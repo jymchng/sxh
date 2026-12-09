@@ -1,10 +1,22 @@
 name: ci
 
+# The ci workflow is the release gate (owner decision, 2026-12-09): when
+# it passes, sxh is production ready. It runs the full suite (no short
+# mode) and the release workflow runs it on the tagged commit before
+# building. A failing or flaky test is fixed, never skipped or retried
+# away.
+
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Commit, branch or tag to check out (the release tag)"
+        type: string
+        required: false
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -19,6 +31,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -38,17 +52,24 @@ jobs:
             echo "::error::docs/tui/traceability.md is stale; run python3 scripts/gen-traceability.py"; exit 1; }
 
   test:
-    name: unit and integration tests
+    name: unit and integration tests (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           check-latest: true
-      - name: Test (short; terminal E2E runs in its own jobs)
-        run: go test -count=1 -short -timeout 900s ./...
+      - name: Test (full suite; terminal E2E runs in its own jobs)
+        run: go test -count=1 -timeout 1800s $(sh scripts/ci-shard.sh 4 ${{ matrix.shard }})
       - name: TUI golden files are up to date
+        if: matrix.shard == 1
         run: |
           if [ ! -d internal/tui ]; then echo "::notice::internal/tui not present yet"; exit 0; fi
           # Only the packages with golden files define -update; any other
@@ -65,6 +86,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -73,7 +96,7 @@ jobs:
         run: |
           pkgs="./internal/actor/... ./internal/events/... ./internal/server/... ./internal/workers/... ./internal/application/... ./internal/runtime/... ./pkg/... ./tests/e2e/... ./tests/resilience/..."
           [ -d internal/tui ] && pkgs="$pkgs ./internal/tui/..."
-          go test -race -count=1 -short -timeout 900s $pkgs
+          go test -race -count=1 -timeout 2700s $pkgs
 
   coverage:
     name: coverage gate
@@ -85,13 +108,15 @@ jobs:
       COVERAGE_THRESHOLD: "80"
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           check-latest: true
       - name: Coverage (union, merged)
         run: |
-          go test -count=1 -short -timeout 900s -coverprofile=coverage.out \
+          go test -count=1 -timeout 2700s -coverprofile=coverage.out \
             -coverpkg=./internal/...,./pkg/... ./internal/... ./pkg/... ./tests/...
           python3 scripts/merge-coverage.py coverage.out coverage.merged.out
           COVERAGE_THRESHOLD=$COVERAGE_THRESHOLD sh scripts/check-coverage.sh
@@ -107,6 +132,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -127,6 +154,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -154,6 +183,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -182,6 +213,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -193,4 +226,4 @@ jobs:
       - name: TUI unit tests (terminal portability)
         run: |
           if [ ! -d internal/tui ]; then echo "::notice::internal/tui not present yet"; exit 0; fi
-          go test -count=1 -short -timeout 600s ./internal/tui/...
+          go test -count=1 -timeout 1800s ./internal/tui/...

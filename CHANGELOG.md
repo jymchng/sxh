@@ -25,6 +25,51 @@
 - **`EnterWorktree` in an agent pinned to a directory** refuses with both
   of Claude Code's endings (inside the repository: "call EnterWorktree
   with `path`"; elsewhere: "spawn an Agent with `cwd`").
+- **Goals** re-prompt a turn that ended early after 1, 5 and 15 minutes,
+  pause or clear by cause with Claude Code's notices, and the evaluator
+  can declare a goal impossible. It uses the small fast model unless
+  `goals.model` is set.
+- **Background commands**: a warning when one waits for interactive
+  input; a time limit in unattended sessions (30 minutes, 10 for a
+  single-prompt `-p`, at most 2 hours; `BASH_DEFAULT_BACKGROUND_TIMEOUT_MS`);
+  an optional quiet check-in (`processes.quiet_checkin`).
+- **`SendMessage` to a running background subagent** moves its running
+  command to the background and answers as Claude Code does. Moves for
+  agent reports (60 s) and sleeping commands are optional.
+- **`ScheduleWakeup`** results have `scheduledFor`, `clampedDelaySeconds`
+  and `wasClamped`.
+- **Cron tool jobs** have 8-character ids and Claude Code's jitter; an
+  expired recurring job runs one last time with a note;
+  `CLAUDE_CODE_DISABLE_CRON` turns the tools off.
+- **`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`** also covers Bash
+  `run_in_background`, Ctrl+B and MCP calls;
+  `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS` and `CLAUDE_AUTO_BACKGROUND_TASKS`
+  are read.
+- **Agents view**: `defaultToAgentsView`, `leftArrowOpensAgents` and
+  `fleetViewGroupMode` in `~/.sxh.json` work as in Claude Code. Pins,
+  order and seen markers are kept in the daemon (`client.prefs`, key
+  `hub`) and shared between clients. The view notifies when a session
+  needs input or finishes (terminal notification and `Notification` hooks
+  `agent_needs_input` / `agent_completed`; new method `hooks.notify`).
+- **`sxh agents --json`**: `status` is `busy`, `waiting` or `idle`, with
+  `waitingFor`. Before, `status` was the agents view's status; scripts
+  that read it must change.
+- **Large workflows** show `⚠ Large workflow · /workflows to stop` in the
+  footer (25 agents or 1.5M tokens; `SXH_WORKFLOW_SIZE_WARNING_AGENTS`,
+  `SXH_WORKFLOW_SIZE_WARNING_TOKENS`).
+- **`-p --output-format stream-json`** prints Claude Code's task messages
+  (`task_started`, `task_progress`, `task_updated`, `task_notification`,
+  `background_tasks_changed`).
+
+## v0.1.60 — 2026-12-09 — stale agent worktree sweep fixed for git 2.56
+
+### Fixed
+- The sweep of stale agent worktrees could remove a worktree whose
+  branch held commits found nowhere else, with git 2.56 or later: git
+  2.56 matches `rev-list --exclude` against the short branch name, so
+  the worktree's own branch counted as holding its work. Both forms are
+  now excluded. (The v0.1.59 release build failed on this; v0.1.59 has
+  no published files.)
 
 ## v0.1.59 — 2026-12-09 — headless, configuration and launch as Claude Code's (wave 3C)
 
