@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 18:50 CET (/autofix-pr)
+
+**Owner:** "On claude code there is /autofix-pr but it does not exist in sxh." Then, answering a question: build a local version.
+
+**Answer:** It was missing because the command audit never listed it. In Claude Code 2.1.339, /autofix-pr starts a cloud session on Anthropic's servers that watches a pull request and pushes fixes, with the Claude GitHub app and PR Steward. sxh builds a local version. It keeps the same command, texts and checks (an open PR, not the default branch, no unpushed commits, gh installed). The watcher is a background agent in the user's own sxh daemon, using gh and the user's model, so nothing goes to Anthropic. It never merges. Group 3H builds it. Because this command slipped through, 3H is also diffing every command Claude Code 2.1.339 registers against sxh, and each missing one gets a decision.
+
 ## 2026-12-09 18:45 CET (Anthropic errors after a failed turn)
 
 **Owner:** a pasted sxh v0.1.61 session. "hi" was refused with "Your credit balance is too low to access the Anthropic API"; after `/model`, "hi" was refused with "messages.1: role 'system' must precede an 'assistant' message or end the array". "Can you fix this?"
