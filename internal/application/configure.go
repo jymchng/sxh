@@ -10,6 +10,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/permissions"
 )
 
 // Session configuration keys settable through session.configure. They
@@ -510,6 +511,11 @@ func (c cmdConfigure) run(ctx context.Context, a *sessionActor) (any, error) {
 			// The event is durable and readable by observers: variable
 			// names only (as shell.env_changed).
 			changed[k], _ = settings.RedactEnv(v)
+		}
+	}
+	if mode, ok := changed[ConfigPermissionMode].(string); ok && mode != "" {
+		if parsed, err := permissions.ParseMode(mode); err == nil {
+			permissions.ModeSideEffects(sess.Config, parsed, c.by, changed)
 		}
 	}
 	if len(changed) == 0 {

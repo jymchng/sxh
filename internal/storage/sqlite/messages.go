@@ -203,6 +203,13 @@ func (MessageRepo) ExpiredDueTx(ctx context.Context, r Runner, toSessionID strin
 	return queryMessages(ctx, r, q+` ORDER BY created_at, id`, args...)
 }
 
+// NotifyExpiredTx lists the messages whose sender asked for an idle
+// notice before the given time and did not get one yet, in send order.
+func (MessageRepo) NotifyExpiredTx(ctx context.Context, r Runner, before time.Time) ([]*SessionMessage, error) {
+	return queryMessages(ctx, r, `SELECT `+messageColumns+` FROM session_messages
+		WHERE notify_when_idle=1 AND created_at<=? ORDER BY created_at, id`, nano(before))
+}
+
 // PruneRefusedTx keeps the newest keep refused rows of a recipient.
 func (MessageRepo) PruneRefusedTx(ctx context.Context, r Runner, toSessionID string, keep int) error {
 	_, err := r.ExecContext(ctx, `DELETE FROM session_messages WHERE to_session_id=? AND state='refused' AND id NOT IN (

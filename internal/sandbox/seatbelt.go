@@ -113,5 +113,16 @@ func profile(s Spec) string {
 			sb.WriteString("(allow mach-lookup (global-name " + sbString(n) + "))\n")
 		}
 	}
-	return sb.String()
+	if s.ObserveTag == "" || s.ObserveLog == "" {
+		return sb.String()
+	}
+	// The monitor of violations (logmonitor.go): every refusal is logged
+	// with the run's message.
+	lines := strings.Split(sb.String(), "\n")
+	for i, l := range lines {
+		if strings.HasPrefix(l, "(deny ") && strings.HasSuffix(l, ")") {
+			lines[i] = l[:len(l)-1] + " (with message " + sbString(logMessage(s.ObserveTag, s.ObserveLog)) + "))"
+		}
+	}
+	return strings.Join(lines, "\n")
 }

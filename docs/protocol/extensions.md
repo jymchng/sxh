@@ -40,6 +40,7 @@ Methods, events, tools and capability strings of the extensions area
 | `hook_handler_types` | hooks of type `http`, `prompt`, `agent` and `mcp_tool` besides `command`; `async`, `asyncRewake`, `onFailure`, `if`, `once`, `args`, `shell` (see [Handler types](#handler-types)); `HookInfo.type` names the type and `command` what it runs |
 | `hook_rows` | `system` items about hooks, with a `subtype` (see [Hook rows](#hook-rows)) |
 | `hook_notifications` | `Notification` hooks of type `permission_prompt` (also for `AskUserQuestion` and `ExitPlanMode` dialogs, after their `PermissionRequest` hooks), `idle_prompt`, `elicitation_dialog`, `elicitation_response`, `agent_needs_input`, `agent_completed` (see [Notifications](#notifications)) |
+| `agent_view_notifications` | `hooks.notify`: the agents view's `agent_needs_input` and `agent_completed` notifications (see [Notifications](#notifications)) |
 | `reload_plugin_counts` | `extensions.reload` counts `plugin_skills`, `plugin_hooks`, `plugin_mcp_servers`, `plugin_lsp_servers`, `plugin_errors` |
 | `model_switch_confirm` | `session.configure {confirm_model_switch}` after a `PreModelSwitch` hook's `ask` (data `reason: "confirm_required"`) |
 | `hook_events_cc35` | the 35 hook events of Claude Code 2.1.337 with its matcher rules (below), and the durable `hook.message_display` |
@@ -53,6 +54,9 @@ Methods, events, tools and capability strings of the extensions area
 | `builtin_tool_search` | the rarely used built-in tools are deferred behind `ToolSearch` too (`tools.defer_builtins`; [Deferred built-in tools](#deferred-built-in-tools)) |
 | `mcp_tasks` | MCP calls running past `mcp.auto_background` move to the background: `mcp.tasks`, `mcp.task_stop`, `mcp.task_started`, `mcp.task_ended`, the `TaskStop` tool |
 | `mcp_channels` | channel messages of the servers listed in `mcp.channels` |
+| `plugin_marketplaces` | `plugin.install`, `plugin.update`, `plugin.marketplace.list` / `.add` / `.remove` / `.update`; `plugin.list` `marketplaces`; plugin ids `name@marketplace` in `plugin.enable`, `plugin.disable`, `plugin.uninstall` (see [Marketplaces](#marketplaces)) |
+| `skill_usage` | `skills.list` `usage_count` and `last_used_at` |
+| `mcp_elicitation_url` | URL-mode MCP elicitation (payload `mode: "url"`) and the `mcp.elicitation_complete` event ([interactions.md](interactions.md#elicitation)) |
 | `builtin_prompts` | `commands.builtin_prompt`: the prompts of the built-in prompt commands `/team-onboarding` and `/insights` (`/security-review` is a bundled skill, rendered by `commands.render`) |
 
 `extensions.preview` is listed in `runtime.capabilities.methods`.
@@ -433,8 +437,13 @@ Result: `{workspace, trusted, off, skills: [SkillInfo], problems}`.
  "argument_hint": "", "scope": "user", "source": "user", "plugin": "",
  "path": "/home/u/.sxh/skills/pdf/SKILL.md", "dir": "/home/u/.sxh/skills/pdf",
  "model_invocable": true, "user_invocable": true, "estimated_tokens": 312,
- "effort": "high", "context": "fork", "agent": "Explore", "paths": ["src/**/*.ts"], "active": false}
+ "effort": "high", "context": "fork", "agent": "Explore", "paths": ["src/**/*.ts"], "active": false,
+ "usage_count": 2, "last_used_at": 1796802117394}
 ```
+
+`usage_count` and `last_used_at` (Unix milliseconds; absent when never
+used) count the skill's runs on this machine: `skillUsage` in the global
+state file, where Claude Code keeps it.
 
 Frontmatter beyond name and description:
 
@@ -701,8 +710,8 @@ again (a resumed session).
 | `PostToolUse` | `AfterToolCall`; `tool_response` is the tool's own result object as Claude Code gives it (Bash `{stdout, stderr, interrupted, …}`, Read `{type, file}`, AskUserQuestion `{questions, answers, annotations?}`, the text for other tools), `duration_ms` | the reason (`PostToolUse:<Tool> hook blocking error from command: …`) and any additional context (`PostToolUse:<Tool> hook additional context: …`) are appended to the result the model sees; `updatedToolOutput` replaces the result; `continue: false` ends the turn after the call |
 | `UserPromptSubmit` | turn-start hook of every turn: user turns, and once per automatic input (monitor event or end, process exit, agent completion, scheduled prompt, peer message; BG-21). For an automatic input the payload's `source` is its trigger (`monitor_event`, `monitor_ended`, `process_exit`, `schedule`, …) or its turn source; a typed prompt has no `source` | the turn ends `CANCELLED` with error `blocked: <reason>`; nothing reaches the model |
 | `Stop` | `OnTurnEnd` of a session that is not a subagent; `stop_hook_active` is true when the ending turn was started by a blocking `Stop` hook | when the turn completed, the session continues: `Stop hook feedback:\n[<command>]: <message>` is queued as its next input (source `system`, turn metadata `stop_hook_blocks` = blocks in a row). After `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` (default 8; `SXH_STOP_HOOK_BLOCK_CAP` wins; ≤ 0 = no cap) blocks in a row the block is overridden and the durable `hook.stop_overridden {turn_id, blocks, message}` carries Claude Code's warning. A cancelled or failed turn is never continued |
-| `SubagentStart` | turn-start hook of the first turn of a subagent session; matcher subject and `agent_type` are the agent type, `agent_id` the child session, `session_id` the parent. No `SessionStart` runs for a subagent | none; stdout / additional context joins the subagent's first turn |
-| `SubagentStop` | `OnTurnEnd` of a subagent session (instead of `Stop`); `agent_id`, `agent_type`, `agent_transcript_path`, `last_assistant_message`; `stop_hook_active` as for `Stop` | when the child's turn completed, the subagent continues: `SubagentStop hook feedback:\n[<command>]: <message>` is queued as the child's next input (source `system`, turn metadata `stop_hook_blocks`) and its run stays open, so the parent gets the result of the continued turn (the foreground `Agent` result or one task notification; no second `subagent.started`). Same block cap and `hook.stop_overridden` (in the child) as `Stop` |
+| `SubagentStart` | turn-start hook of every start of a subagent session, as in Claude Code: its first turn and each turn that resumes it (not a turn a blocking `SubagentStop` hook started); matcher subject and `agent_type` are the agent type, `agent_id` the child session, `session_id` the parent. No `SessionStart` runs for a subagent | none; stdout / additional context goes to the subagent once, and again when a compaction dropped it from its history (a resumed subagent that still holds it is not told twice) |
+| `SubagentStop` | `OnTurnEnd` of a subagent session (instead of `Stop`); `agent_id`, `agent_type`, `agent_transcript_path`, `last_assistant_message`, `background_tasks` and `session_crons` (the parent's and the child's own, as for `Stop`); `stop_hook_active` as for `Stop`. It also runs, without an agent type and without effect on the answer, when a side query of a session ends (`session.side_query`: a side question, a prompt suggestion, a recap), `agent_id` being the query id | when the child's turn completed, the subagent continues: `SubagentStop hook feedback:\n[<command>]: <message>` is queued as the child's next input (source `system`, turn metadata `stop_hook_blocks`) and its run stays open, so the parent gets the result of the continued turn (the foreground `Agent` result or one task notification; no second `subagent.started`). Same block cap and `hook.stop_overridden` (in the child) as `Stop` |
 | `SessionStart` | turn-start hook of the first turn of the session in this daemon run (`source`, also the matcher subject: `startup`, or `resume` when the session already has turns, i.e. after a daemon restart) | none; additional context joins the turn |
 | `PermissionRequest` | listener on `permission.requested`, before `Notification`; matcher subject and `tool_name` are the tool, `tool_input` its input | exit 2 or `decision.behavior: "deny"` denies the request (note: the hook message); `hookSpecificOutput.decision.behavior: "allow"` approves it. Either decision is made by `hook:PermissionRequest` (`resolved_by`), and no `Notification` hook runs. Otherwise the prompt waits for a client |
 | `Notification` | see [Notifications](#notifications); the matcher subject is `notification_type` | none |
@@ -947,6 +956,13 @@ built-in in full, as before; MCP deferral still follows `mcp.tool_search`.
 
 ### MCP tasks (auto-backgrounding)
 
+The delay follows Claude Code 2.1.337's rule: no call moves when
+background tasks are off (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`), nor
+in a session nobody watches (`-p`, the SDK) unless
+`CLAUDE_AUTO_BACKGROUND_TASKS` is set; `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS`
+in the session's environment (milliseconds, `0` = never) wins over
+`mcp.auto_background`.
+
 An MCP tool call still running after `mcp.auto_background` (default 2 min,
 Claude Code's 120 s) moves to the background: the tool returns at once with
 Claude Code's text (`MCP tool "server/tool" is still running after Ns. It
@@ -1098,8 +1114,34 @@ absolute plugin directory without enabling anything. Result:
  "hosts": [...], "undeclared_hosts": ["evil.example.net"], "errors": [], "warnings": [...]}
 ```
 
-There is no installation from the network (no marketplace): see the user
-guide.
+### Marketplaces
+
+Claude Code's plugin marketplaces (2.1.339). A marketplace is a catalog
+(`.claude-plugin/marketplace.json`) in a git repository, at a URL or in a
+local folder; the daemon fetches only the sources the user adds, with
+`git` or an HTTP GET, and sends nothing else anywhere. State lives where
+Claude Code keeps it, under the user extension directory:
+`plugins/known_marketplaces.json`, `plugins/installed_plugins.json`,
+`plugins/marketplaces/<name>/` and `plugins/cache/<marketplace>/<plugin>/<version>/`.
+All but `plugin.marketplace.list` need the admin connection.
+
+| Method | Params | Result |
+|---|---|---|
+| `plugin.marketplace.list` | `{session_id?}` | `{marketplaces: [Marketplace]}` |
+| `plugin.marketplace.add` | `{session_id?, source, scope?, sparse?}` — `source` is `owner/repo`, a git URL, a `marketplace.json` URL or a folder; `scope` `user` (default), `project` or `local` | `{name, scope, message}` |
+| `plugin.marketplace.remove` | `{session_id?, name}` | `{name, message, uninstalled}` — its plugins are uninstalled |
+| `plugin.marketplace.update` | `{session_id?, name?}` (every marketplace without `name`) | `{message, updated}` |
+| `plugin.install` | `{session_id?, plugin, scope?}` — `plugin` is `name` or `name@marketplace` | `{id, scope, version, already?, dir, message}` |
+| `plugin.update` | `{session_id?, plugin, scope?}` | `{id, scope, version, old_version?, already?, message}` |
+
+`Marketplace`: `{name, source, source_label, install_location,
+last_updated?, description?, error?, plugins: [{id, name, description?,
+version?, category?, author?, installed, scope?}]}`. `message` is Claude
+Code's line for the outcome (`Successfully installed plugin:
+alpha@git-mkt (scope: user)`); errors carry Claude Code's text.
+`plugin.list` returns the same `marketplaces` list beside `plugins`, so
+one call fills the `/plugin` dialog. An installed plugin is enabled in
+the settings file of its scope (`enabledPlugins`), as Claude Code does.
 
 ### Handler types
 
@@ -1171,6 +1213,21 @@ Feature `hook_notifications`. `Notification` hooks get `message` and
 | `agent_needs_input` | a background agent of the session waits for an approval or an answer | `<description> needs your input[: <what>]` |
 | `agent_completed` | a background agent of the session ended (not one the user stopped) | `<description> finished` or `<description> failed` |
 
+Feature `agent_view_notifications`: `hooks.notify {session_id,
+notification_type, message}` → `{hooks}` (controller) runs the session's
+`Notification` hooks for a notification its client raised. Only
+`agent_needs_input` and `agent_completed` are accepted; `message` is cut
+at 1000 characters; `hooks` is how many hooks matched (they run in the
+background and cannot block). The agents view uses it: while it is
+open it raises, for a listed session that it saw before, `<name> needs
+your input[: <what, at most 120 characters>]` when the session starts to
+wait for the user and `<name> finished` or `<name> failed` when its turn
+ends (nothing for a run the user stopped, a shell job, or a session
+that only waits for its first prompt), as Claude Code's agents view
+does. `session_id` is the session that holds the view, so the hooks'
+`session_id` is the view's own, as in Claude Code. The view also sends
+the message to the terminal by `preferredNotifChannel`.
+
 An `AskUserQuestion` or `ExitPlanMode` dialog first runs the
 `PermissionRequest` hooks (matcher: the tool name; `tool_input`
 `{questions}` or `{plan, planFilePath}`): `allow` with
@@ -1178,8 +1235,10 @@ An `AskUserQuestion` or `ExitPlanMode` dialog first runs the
 questions, `allow` approves the plan, `deny` declines the questions or
 rejects the plan with the hook's message (`answered_by`
 `hook:PermissionRequest`). `auth_success`, `auth_storage_failure`,
-`elicitation_url_dialog` and `elicitation_complete` never fire: sxh has
-no account login and no URL-mode elicitation.
+`elicitation_url_dialog` fires when a URL-mode elicitation is shown and
+`elicitation_complete` when its server reports the end
+(`notifications/elicitation/complete`). `auth_success` and
+`auth_storage_failure` never fire: sxh has no account login.
 
 A `Stop` hook's input has `background_tasks` (`[{id, type: shell |
 monitor | subagent, status, description, command?, agent_type?}]`) and
@@ -1202,7 +1261,9 @@ when there is none; a `SessionStart` hook of a resumed session has
 | `mcp.server_approval_decided` | durable | `{server, workspace, approved, all, fingerprint, by}` |
 | `mcp.server_state_changed` | durable | `{server, workspace, enabled, by}` |
 | `plugin.state_changed` | durable (only when `session_id` was given) | `{plugin, scope, enabled, digest, by}` |
-| `mcp.status_changed` | ephemeral | `{server, status, error?, tools, prompts, resources}` (counts) to every session of the workspace; re-read `mcp.list` |
+| `mcp.status_changed` | ephemeral | `{server, status, error?, tools, prompts, resources, notice?}` (counts) to every session of the workspace; re-read `mcp.list`. `notice` is Claude Code's line when a connected remote server dropped and is being reconnected |
+| `mcp.elicitation_complete` | ephemeral | `{server, elicitation_id}` — the server of a URL-mode elicitation reported that the user finished in the browser |
+| `skills.announced` | ephemeral | `{count, turn_id}` — the skill listing of the session changed while it runs (a skill file was added); the TUI shows `N skills available` |
 | `mcp.task_started` | durable | `{task_id, server, tool, description, call_id, turn_id, started_at, after_ms}` — a call moved to the background (`started_at` in Unix nanoseconds) |
 | `mcp.task_ended` | durable | `{task_id, server, tool, description, status, error?, by?, duration_ms, output_bytes}` — `status` `completed`, `failed` or `stopped`; `by` is `user` or `agent` for a stop |
 | `extensions.reloaded` | ephemeral | `{reason, workspace, counts}`; `reason`: `reload`, `mcp_approval`, `mcp_server_state`, `plugin_enabled`, `plugin_disabled`, `plugin_uninstalled` |
@@ -1222,8 +1283,8 @@ entries; no hook runs; no MCP tool or skill tool is offered.
 | `extensions.user_dir` | absolute user extension directory (default `~/.sxh`, or `$SXH_CONFIG_DIR` when that is set; env `SXH_EXTENSIONS_USER_DIR`). Under `go test` the default is "none". Older versions used the XDG configuration directory, which is moved into `~/.sxh` automatically ([storage layout](../cc-parity/claude-storage.md)). |
 | `extensions.disabled` | turn every extension off daemon-wide |
 | `hooks.<Event>` | `[{matcher, command, timeout}]` (timeout: seconds or a duration string; default 60 s, max 10 min) |
-| `mcp.startup_timeout` | connect + initialize + listing (default 15 s) |
-| `mcp.call_timeout` | one call (default 120 s); a tool call that may move to the background (`mcp.auto_background` on) is bounded by `mcp.background_timeout` instead |
+| `mcp.startup_timeout` | connect + initialize + listing (default 30 s, Claude Code's `MCP_TIMEOUT`) |
+| `mcp.call_timeout` | one call (default 100,000,000 ms, Claude Code's `MCP_TOOL_TIMEOUT`); a call is also aborted when its server sends neither a response nor a progress notification for the idle limit (`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`, a server's `timeout`; checked every 30 s). A tool call that may move to the background (`mcp.auto_background` on) is bounded by `mcp.background_timeout` instead |
 | `mcp.tool_search` | `auto` (default, 10%), `auto:N`, `true`, `false`: when MCP tool definitions are deferred behind `ToolSearch` |
 | `mcp.auto_background` | delay after which a running MCP call moves to the background (default `2m`; `off` or `0` disables) |
 | `mcp.background_timeout` | bound of a call that may move to the background (default 30 min, at least `call_timeout`) |
@@ -1249,27 +1310,26 @@ The module is the application module `"extensions"`
 
 ## Known gaps
 
-- Shell expansions do not get extra permissions from a skill's
-  `allowed-tools` (Claude Code pre-approves the listed commands): every
-  command goes through the session's own rules. Only the built-in
-  `security-review` has its allowed-tools applied to its own commands.
 - `ConfigChange` cannot veto a settings file edited outside sxh-daemon
   (the daemon reloads it before the hook runs); only `settings.update`
   changes can be vetoed. sxh clients never archive a session for `clear`
   (`/clear` keeps the old session running), so that reason comes only from
   clients that pass it.
 - Skill activation by `paths` is not persisted across a daemon restart.
-- MCP: no sampling or roots; no URL-mode elicitation; no channel
-  permission relay; no confidential OAuth clients (a pre-registered client
-  secret); no WebSocket transport.
-- No plugin installation from the network / marketplace (supply-chain risk;
-  needs a trust design: signing, pinning, update review).
+- MCP: no sampling; no MCP-served skills and no protocol revision after
+  2025-11-25 (`server/discover`); `ReadMcpResourceDirTool` answers
+  "Directory listing is not enabled in this build." as Claude Code
+  2.1.339 does; no `WaitForMcpServers` tool; no channel permission relay;
+  no confidential OAuth clients (a pre-registered client secret).
+- Plugins: no dependency resolution between plugins, no `plugin eval`,
+  and none of Claude Code's built-in plugins or its Anthropic directory
+  (nothing is fetched from Anthropic).
 - Plugin LSP servers are not supported. (Plugin themes are
   loaded by the TUI: `/theme` reads the `theme` components' `path` from
   `plugin.list`, same format as a custom theme file, and saves the
   namespaced name `<plugin>:<theme>` as the `theme` setting.)
-- Skill usage counts are not tracked (`skill.loaded` events are the raw
-  record).
+- `/skill-doctor` answers that it is not available, as Claude Code does
+  when non-essential traffic to Anthropic is off (sxh's case).
 
 ## ReportFindings
 

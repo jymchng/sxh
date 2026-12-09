@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"reflect"
 	"strings"
@@ -191,5 +192,19 @@ func TestCompactionKeepsSearchedTools(t *testing.T) {
 	}
 	if again, _, _ := m.unloadedToolsNotice(context.Background(), agent.TurnInfo{SessionID: "s1"}, ""); again != "" {
 		t.Fatalf("named twice: %q", again)
+	}
+}
+
+// The prompt names an MCP tool by its title, or by its name with a
+// capital (Claude Code 2.1.339, captured: "probe — Peek Title Tool:",
+// "probe — Slowrw Tool:").
+func TestPromptAboutName(t *testing.T) {
+	titled := &mcpTool{server: "probe", tool: mcp.Tool{Name: "peek", Description: " Read-only peek. ", Annotations: &mcp.ToolAnnotation{Title: "Peek Title"}}}
+	if ab := titled.PromptAbout(); ab.Name != "probe — Peek Title" || ab.Description != "Read-only peek." {
+		t.Fatalf("titled = %+v", ab)
+	}
+	plain := &mcpTool{server: "probe", tool: mcp.Tool{Name: "slowrw"}}
+	if ab := plain.PromptAbout(); ab.Name != "probe — Slowrw" {
+		t.Fatalf("untitled = %+v", ab)
 	}
 }

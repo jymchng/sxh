@@ -42,7 +42,11 @@ const (
 	EventSkillLoaded = "skill.loaded"
 )
 
-func init() { event.RegisterEphemeral(EventHookProgress) }
+func init() {
+	event.RegisterEphemeral(EventHookProgress)
+	event.RegisterEphemeral(EventSkillsAnnounced)
+	event.RegisterEphemeral(EventElicitationComplete)
+}
 
 // maxEventCommand bounds the command text copied into events.
 const maxEventCommand = 512
@@ -185,6 +189,7 @@ func (m *Module) loopHooks() *agent.Hooks {
 		Notices: []agent.Notice{
 			{Kind: "skills", Order: agent.NoticeOrderSkills, Build: m.skillNotice},
 			{Kind: noticeHookStart, Order: agent.NoticeOrderHookStart, Build: m.hookNotice(func(n hookNotes) []string { return n.start })},
+			{Kind: noticeSubagentStart, Order: agent.NoticeOrderHookStart, Build: m.subagentStartNotice},
 			{Kind: noticeHookPrompt, Order: agent.NoticeOrderHookPrompt, Build: m.hookNotice(func(n hookNotes) []string { return n.prompt })},
 			{Kind: "hook_notes", Order: agent.NoticeOrderHookPrompt, Build: m.modelSwitchNotice},
 			{Kind: "async_hook_response", Order: agent.NoticeOrderHookPrompt, Build: func(ctx context.Context, info agent.TurnInfo, _ string) (string, string, error) {
@@ -192,7 +197,7 @@ func (m *Module) loopHooks() *agent.Hooks {
 			}},
 		},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.preToolUse},
-		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.skillEffortHook},
+		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.skillEffortHook, m.skillModelHook},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.skillPaths, m.postToolUse, m.permissionDenied},
 		AfterToolBatch:  []func(context.Context, agent.TurnInfo, []agent.ToolBatchCall) agent.ToolBatchOutcome{m.postToolBatch},
 		OnTurnEnd:       []func(context.Context, agent.TurnEnd){m.onTurnEnd},
@@ -205,8 +210,19 @@ func (m *Module) skillNotice(ctx context.Context, info agent.TurnInfo, announced
 	if err != nil || text == announced {
 		return "", announced, err
 	}
+	if announced != "" && text != "" {
+		// The listing changed during the session: Claude Code shows
+		// "⎿  N skills available" under the user row.
+		n := strings.Count(text, "\n- ")
+		m.app.Events().Ephemeral(ctx, info.SessionID, EventSkillsAnnounced, map[string]any{"count": n, "turn_id": info.TurnID})
+	}
 	return text, text, nil
 }
+
+// EventSkillsAnnounced tells a session's clients that the skill listing
+// the model reads changed during the session {count, turn_id}
+// (ephemeral).
+const EventSkillsAnnounced = "skills.announced"
 
 // skillContext lists the session's skills (the skills notice), sized
 // as Claude Code 2.1.337 sizes its listing: each description capped at
@@ -338,6 +354,7 @@ func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, resu
 // the continued turn (stophook.go).
 func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 	m.clearTurnEffort(end.TurnID)
+	m.clearTurnSkill(end.TurnID)
 	snap := m.sessionView(ctx, end.SessionID)
 	if snap == nil || snap.off {
 		return
@@ -349,10 +366,12 @@ func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 			return
 		}
 		active, prior := m.stopChain(ctx, end.TurnID)
+		tasks, schedules := m.stopHookWork(ctx, parent, end.SessionID)
 		res := m.run(ctx, snap, hookRun{log: end.SessionID, turnID: end.TurnID},
 			hooks.SubagentStop, agentType, snap.workspace, hooks.Payload{
 				SessionID: parent, TurnID: end.TurnID, StopHookActive: &active, LastMessage: last,
 				AgentID: end.SessionID, AgentType: agentType,
+				BackgroundTasks: &tasks, SessionCrons: &schedules,
 			})
 		m.afterSubagentStop(ctx, end.SessionID, end.TurnID, res, end.Err, prior)
 		return
@@ -375,14 +394,7 @@ func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 	active, prior := m.stopChain(ctx, end.TurnID)
 	// EXT-24: the background work in flight and the schedules that will
 	// wake the session (Claude Code's background_tasks, session_crons).
-	work, crons := m.app.StopHookWork(ctx, end.SessionID)
-	tasks, schedules := make([]hooks.BackgroundTask, len(work)), make([]hooks.SessionCron, len(crons))
-	for i, w := range work {
-		tasks[i] = w
-	}
-	for i, c := range crons {
-		schedules[i] = c
-	}
+	tasks, schedules := m.stopHookWork(ctx, end.SessionID)
 	res := m.run(ctx, snap, hookRun{log: end.SessionID, turnID: end.TurnID},
 		hooks.Stop, "", snap.workspace, hooks.Payload{
 			SessionID: end.SessionID, TurnID: end.TurnID, StopHookActive: &active, LastMessage: last,
@@ -415,20 +427,22 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 		go m.armPluginMonitors(context.WithoutCancel(ctx), t.SessionID, snap, "")
 		m.ensureFileWatch(t.SessionID, snap) // FileChanged hooks
 	}
-	parent, agentType, isSubagent := "", "", false
-	if first {
-		parent, agentType, isSubagent = m.subagentOf(ctx, t.SessionID)
-	}
+	// Claude Code runs SubagentStart hooks every time a subagent starts
+	// running: when it is spawned and each time a message resumes it.
+	// A turn that a blocking SubagentStop hook started continues the
+	// same run.
+	parent, agentType, isSubagent := m.subagentOf(ctx, t.SessionID)
 	switch {
-	case first && isSubagent:
-		if len(hooks.Select(snap.hooks, hooks.SubagentStart, agentType)) > 0 {
+	case isSubagent:
+		if t.Meta[MetaStopHook] == "" && len(hooks.Select(snap.hooks, hooks.SubagentStart, agentType)) > 0 {
 			hr := hr
 			hr.cannotBlock = "SubagentStart hooks cannot block"
 			res := m.run(ctx, snap, hr, hooks.SubagentStart, agentType, t.WorkspacePath, hooks.Payload{
 				SessionID: parent, TurnID: t.TurnID, AgentID: t.SessionID, AgentType: agentType,
 			})
-			// The context goes to the subagent, as in Claude Code.
-			start = append(start, hookTexts(hooks.SubagentStart, "", res)...)
+			// The context goes to the subagent, as in Claude Code, and
+			// stays with it (subagentStartNotice).
+			m.setSubagentStartContext(t.SessionID, hookTexts(hooks.SubagentStart, "", res))
 		}
 	case first && len(hooks.Select(snap.hooks, hooks.SessionStart, "")) > 0:
 		// The current turn may not be stored yet (a fresh submit is

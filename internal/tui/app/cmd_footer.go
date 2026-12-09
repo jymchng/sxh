@@ -116,13 +116,13 @@ func init() {
 		return ""
 	})
 	RegisterStatusValue(hub.ValNeedYou, func(m *Model) string {
-		if n := foot(m).needYou; n > 0 {
+		if n := foot(m).needYou; n > 0 && m.leftOpensAgents() {
 			return strconv.Itoa(n)
 		}
 		return ""
 	})
 	RegisterStatusValue(hub.ValDone, func(m *Model) string {
-		if st := foot(m); st.done > 0 && st.needYou == 0 && m.now.Before(st.doneUntil) {
+		if st := foot(m); st.done > 0 && st.needYou == 0 && m.now.Before(st.doneUntil) && m.leftOpensAgents() {
 			return strconv.Itoa(st.done)
 		}
 		return ""
@@ -164,7 +164,8 @@ func init() {
 		// Claude Code 2.1.339 shows `← for agents` for the first 10 s of
 		// every session, other sessions or not (isolated config, 160
 		// columns: `⏵⏵ auto mode on (shift+tab to cycle) · ← for agents`).
-		if st := foot(m); m.now.Before(st.showUntil) {
+		// sxh's leftArrowOpensAgents preference can turn the hint off.
+		if st := foot(m); m.now.Before(st.showUntil) && m.leftOpensAgents() {
 			return "1"
 		}
 		return ""
@@ -348,7 +349,7 @@ func (m *Model) footerIntercept(msg tea.KeyPressMsg) (composer.Result, bool) {
 // leftPressed implements the double ← into the hub.
 func (m *Model) leftPressed() composer.Result {
 	st := hubUI(m)
-	if m.agentViewOff() != "" {
+	if !m.leftOpensAgents() {
 		return composer.Result{}
 	}
 	if !st.leftAt.IsZero() && m.now.Sub(st.leftAt) < leftWindow {

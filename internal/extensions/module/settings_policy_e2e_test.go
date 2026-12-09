@@ -2,6 +2,7 @@ package extmodule_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -38,6 +39,7 @@ func TestHookSettingsPolicies(t *testing.T) {
 		{name: "none", want: []string{"managed", "plugin", "project", "user", "user"}},
 		{name: "project-disableAllHooks", project: map[string]any{"disableAllHooks": true}, want: []string{"managed"}, disabled: "settings"},
 		{name: "managed-allowManagedHooksOnly", manage: map[string]any{"allowManagedHooksOnly": true}, want: []string{"managed"}, managedOnly: true},
+		{name: "managed-strict-hooks", manage: map[string]any{"strictPluginOnlyCustomization": []string{"hooks"}}, want: []string{"managed", "plugin"}},
 		{name: "managed-disableAllHooks", manage: map[string]any{"disableAllHooks": true}, want: nil, disabled: "managed"},
 	}
 	for _, tc := range cases {
@@ -270,4 +272,67 @@ func TestSkillListingBudget(t *testing.T) {
 		sys := modelContext(reqs[len(reqs)-1])
 		return strings.Contains(sys, "- aa: AA ") && strings.Contains(sys, "\n- bb\n") && strings.Contains(sys, "- cc: CC short")
 	})
+}
+
+// EXT-13: strictPluginOnlyCustomization of the managed settings locks
+// the skills and agents surfaces to plugins, the managed folder and the
+// built-in ones: the user's and the project's own do not load.
+func TestStrictPluginOnlySkillsAndAgents(t *testing.T) {
+	for _, locked := range []bool{false, true} {
+		t.Run(fmt.Sprint(locked), func(t *testing.T) {
+			dir := t.TempDir()
+			managed := filepath.Join(dir, "managed-settings.json")
+			doc := map[string]any{}
+			if locked {
+				doc["strictPluginOnlyCustomization"] = []string{"skills", "agents"}
+			}
+			writeFile(t, managed, mustJSON(doc))
+			t.Setenv(settings.EnvManagedFile, managed)
+			e := fullEnv(t, map[string]string{
+				".claude/skills/mine/SKILL.md":         "---\ndescription: Mine.\n---\nx\n",
+				".claude/commands/cmd.md":              "x\n",
+				".claude/agents/helper.md":             "---\nname: helper\ndescription: Helps.\n---\nYou help.\n",
+				"~/plugins/kit/plugin.json":            `{"name":"kit"}`,
+				"~/plugins/kit/skills/hammer/SKILL.md": "---\ndescription: Hammer.\n---\nx\n",
+				"~/plugins/kit/agents/smith.md":        "---\nname: smith\ndescription: Forges.\n---\nYou forge.\n",
+			}, nil)
+			ctx := context.Background()
+			if _, err := e.c.WorkspaceTrustSet(ctx, e.ws, true); err != nil {
+				t.Fatal(err)
+			}
+			sid := e.session(e.c, "admin")
+			if _, err := e.c.PluginEnable(ctx, client.PluginEnableOptions{SessionID: sid, Name: "kit", Scope: "user"}); err != nil {
+				t.Fatal(err)
+			}
+			sk := skillMap(t, e, sid)
+			_, mine := sk["mine"]
+			_, hammer := sk["kit:hammer"]
+			_, bundled := sk["simplify"]
+			if mine == locked || !hammer || !bundled {
+				t.Fatalf("locked %v: mine %v, kit:hammer %v, simplify %v", locked, mine, hammer, bundled)
+			}
+			cl, err := e.c.CommandsList(ctx, sid)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hasCmd := false
+			for _, c := range cl.Commands {
+				hasCmd = hasCmd || c.Name == "cmd"
+			}
+			if hasCmd == locked {
+				t.Fatalf("locked %v: the project command is listed: %v", locked, hasCmd)
+			}
+			al, err := e.c.AgentDefinitions(ctx, sid)
+			if err != nil {
+				t.Fatal(err)
+			}
+			names := map[string]bool{}
+			for _, a := range al.Definitions {
+				names[a.Name] = true
+			}
+			if names["helper"] == locked || !names["kit:smith"] {
+				t.Fatalf("locked %v: agents = %v", locked, names)
+			}
+		})
+	}
 }

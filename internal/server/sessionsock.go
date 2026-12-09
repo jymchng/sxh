@@ -31,6 +31,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"net"
 	"os"
 	"path/filepath"
@@ -521,7 +522,18 @@ func (ss *SessionSockets) writeKey(so *sessionSock) error {
 // says what), idle.
 func (ss *SessionSockets) registryStatus(ctx context.Context, sess *session.Session) (status, waitingFor string) {
 	if pend, err := ss.srv.app.ApprovalsList(ctx, sess.ID, "PENDING"); err == nil && len(pend) > 0 {
+		if pend[0].Tool == permissions.SandboxNetworkTool {
+			return "waiting", "sandbox"
+		}
 		return "waiting", "approval"
+	}
+	// An MCP server's input request: Claude Code's "input needed".
+	if e, ok := ss.srv.app.Module("interactions").(interface {
+		PendingElicitation(context.Context, string) (string, bool)
+	}); ok {
+		if _, waiting := e.PendingElicitation(ctx, sess.ID); waiting {
+			return "waiting", "input needed"
+		}
 	}
 	if sess.Status == session.Active {
 		return "busy", ""
@@ -546,6 +558,13 @@ func (ss *SessionSockets) writeRegistry(so *sessionSock, sess *session.Session) 
 	}
 	if waiting != "" {
 		rec["waiting_for"] = waiting
+		// Claude Code's key and value for a pending permission prompt
+		// (2.1.337: waitingFor "permission prompt").
+		rec["waitingFor"] = "permission prompt"
+		if waiting == "sandbox" {
+			// "sandbox request": the sandbox proxy asks about a host.
+			rec["waiting_for"], rec["waitingFor"] = "approval", "sandbox request"
+		}
 	}
 	// The same facts under the keys of Claude Code's sessions/<pid>.json
 	// (status and kind already have its values), for a reader that

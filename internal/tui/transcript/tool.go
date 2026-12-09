@@ -302,6 +302,11 @@ func renderToolCall(it *state.Item, c RenderCtx) []string {
 	if v.phase == phaseAutoBlocked {
 		return fitLines(autoBlockedRows(v, c), c.W)
 	}
+	if noSuchTool(v) && !c.O.Detailed {
+		// A tool that does not exist has no row of its own in Claude
+		// Code: only "⎿  Error: No such tool available: <name>".
+		return fitLines(errorRows(strings.TrimPrefix(strings.TrimSpace(v.output), "Error: "), c), c.W)
+	}
 	if v.phase == phaseOK {
 		if r, ok := toolRenderer(v.name); ok && r.Whole != nil {
 			if rows := r.Whole(it, v.result, c); rows != nil {

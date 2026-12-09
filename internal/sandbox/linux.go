@@ -239,7 +239,14 @@ func (b *bubblewrap) wrap(s Spec) (Wrapped, error) {
 	if seccomp {
 		inner = append([]string{b.self, seccompArg, "--"}, inner...)
 	}
-	if b.self != "" && (seccomp || s.ProxySocket != "") {
+	// The monitor of refused file writes stands above the filter: its
+	// own system calls are not the command's.
+	observe := b.self != "" && s.ObserveSocket != "" && !s.NoFilesystem && ObserveSupported()
+	if observe {
+		ms = append(ms, mount{s.ObserveSocket, []string{"--bind", s.ObserveSocket, s.ObserveSocket}})
+		inner = append([]string{b.self, observeArg, s.ObserveSocket, s.ObserveTag, "--"}, inner...)
+	}
+	if b.self != "" && (seccomp || observe || s.ProxySocket != "") {
 		// The helper must be reachable even inside a hidden directory.
 		ms = append(ms, mount{b.self, []string{"--ro-bind", b.self, b.self}})
 	}

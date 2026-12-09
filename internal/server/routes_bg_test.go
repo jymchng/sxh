@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -80,7 +81,8 @@ func TestBGCronToolsCreateListDelete(t *testing.T) {
 	})))
 	e.submit("schedule it")
 	out := e.lastRequest()
-	if !strings.Contains(out, "Scheduled recurring job sch_") || !strings.Contains(out, "(Every 5 minutes)") ||
+	// Claude Code's job id: 8 hexadecimal characters.
+	if !regexp.MustCompile(`Scheduled recurring job [0-9a-f]{8} \(Every 5 minutes\)\. Next run: `).MatchString(out) ||
 		!strings.Contains(out, " Session-only (not kept across a restart, dies when sxh-daemon exits). ") ||
 		!strings.Contains(out, "Auto-expires after 30 days. Use CronDelete to cancel sooner.") {
 		t.Fatalf("CronCreate result:\n%s", out)
@@ -135,7 +137,7 @@ func TestBGCronCreateOneShot(t *testing.T) {
 		"cron": "30 14 28 2 *", "prompt": "check the deploy", "recurring": false,
 	})))
 	e.submit("remind me")
-	if out := e.lastRequest(); !strings.Contains(out, "Scheduled one-shot task sch_") || !strings.Contains(out, "It will fire once then auto-delete.") {
+	if out := e.lastRequest(); !regexp.MustCompile(`Scheduled one-shot task [0-9a-f]{8} \(`).MatchString(out) || !strings.Contains(out, "It will fire once then auto-delete.") {
 		t.Fatalf("one-shot result:\n%s", out)
 	}
 	list, err := e.c.ScheduleList(context.Background(), e.sid, false)

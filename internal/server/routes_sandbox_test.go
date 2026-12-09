@@ -39,6 +39,9 @@ func TestSandboxConfinesAutoAllowedShellCommands(t *testing.T) {
 		c.Sandbox.Enabled, c.Sandbox.AutoAllow = true, true
 		c.Sandbox.ExcludedCommands = []string{"touch " + outside + "/*"}
 		c.Sandbox.Network.AllowedDomains = []string{"example.invalid"}
+		// Refuse without a question (the question:
+		// TestSandboxProxyAsksAboutHost).
+		c.Sandbox.Network.StrictAllowlist = true
 	})
 	ctx := context.Background()
 	dbPath := e.d.Config.Database.Path
@@ -152,7 +155,7 @@ func TestSandboxDisabledAdvertisesDependencies(t *testing.T) {
 		}
 	}
 	st, err := e.c.SandboxStatus(ctx, "")
-	if err != nil || st.Enabled || st.Active || len(st.Dependencies) == 0 || st.Network.Mode != "none" {
+	if err != nil || st.Enabled || st.Active || len(st.Dependencies) == 0 || st.Network.Mode != "proxy" || !st.Network.Asks {
 		t.Fatalf("sandbox.status: %+v %v", st, err)
 	}
 }

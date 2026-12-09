@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/envx"
 	"net/http"
 	"os"
 	"sort"
@@ -84,6 +85,10 @@ type PoolOptions struct {
 	// OnNotification, when set, receives every server notification
 	// (channels use it). It must not block.
 	OnNotification func(workspace, server, method string, params json.RawMessage)
+	// Roots, when set, lists the root folders of a workspace for the
+	// servers' roots/list requests (and makes every connection declare
+	// the roots capability). nil declares the workspace folder.
+	Roots func(workspace string) []string
 }
 
 // httpClient is the client of a workspace's remote servers (nil = the
@@ -100,7 +105,7 @@ func (o *PoolOptions) defaults() {
 		o.StartupTimeout = 30 * time.Second
 	}
 	if o.CallTimeout <= 0 {
-		o.CallTimeout = 120 * time.Second
+		o.CallTimeout = DefaultCallTimeout
 	}
 	if o.BackoffBase <= 0 {
 		o.BackoffBase = time.Second
@@ -412,6 +417,17 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 			return p.opts.OnRequest(ctx, workspace, name, method, params)
 		}
 	}
+	// roots/list: the workspace folder, as Claude Code answers with its
+	// working directory.
+	handlers.Roots = func() []string {
+		if p.opts.Roots != nil {
+			return p.opts.Roots(workspace)
+		}
+		if dir := WorkspaceDir(workspace); dir != "" {
+			return []string{dir}
+		}
+		return []string{}
+	}
 	client, err := dial(startCtx, cfg, WorkspaceDir(workspace), p.opts.Self, p.httpClient(workspace), auth, handlers)
 	var tools []Tool
 	var prompts []Prompt
@@ -603,6 +619,97 @@ func (p *Pool) onNotification(e *entry, gen int, method string) {
 		e.mu.Unlock()
 		p.changed(e)
 	}()
+}
+
+// DefaultCallTimeout is Claude Code's MCP_TOOL_TIMEOUT default:
+// 100,000,000 ms (about 27.8 hours). What ends a stuck call sooner is
+// the idle limit (IdleLimit).
+const DefaultCallTimeout = 100_000_000 * time.Millisecond
+
+// Idle limits of one call (Claude Code): a server that sends neither
+// the response nor a progress notification for that long is given up.
+const (
+	DefaultIdleRemote = 5 * time.Minute
+	DefaultIdleStdio  = 30 * time.Minute
+)
+
+// IdleLimit is the idle limit of a server's calls: the entry's
+// "timeout" when it sets one (at least one second), else
+// CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT (milliseconds; 0 disables), else 5
+// minutes for a remote server and 30 for a stdio one.
+func IdleLimit(cfg ServerConfig) time.Duration {
+	if cfg.HasTimeout && cfg.TimeoutMS >= 1000 {
+		return time.Duration(cfg.TimeoutMS) * time.Millisecond
+	}
+	if v := strings.TrimSpace(envx.Get("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT")); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 {
+			return time.Duration(n) * time.Millisecond
+		}
+	}
+	if cfg.IsHTTP() || cfg.Transport() != "stdio" {
+		return DefaultIdleRemote
+	}
+	return DefaultIdleStdio
+}
+
+// CallSpec is one tool call through the pool.
+type CallSpec struct {
+	Workspace, Server, Tool string
+	Arguments               json.RawMessage
+	// ToolUseID is the model's id of the call ("" outside a turn).
+	ToolUseID string
+	// Timeout bounds the call (0: the entry's "timeout", else the
+	// pool's call timeout).
+	Timeout time.Duration
+	// Retry repeats the call once when a remote server's connection
+	// failed under it (a tool with readOnlyHint or idempotentHint: the
+	// response is presumed lost and calling again is safe). A stdio
+	// server that ended is not called again, as in Claude Code.
+	Retry bool
+}
+
+// Call runs a tool call: Claude Code's _meta, the idle limit, the
+// per-server timeout and the retry of CallSpec.
+func (p *Pool) Call(ctx context.Context, s CallSpec) (CallResult, error) {
+	res, err := p.callOnce(ctx, s)
+	if err == nil || !s.Retry || ctx.Err() != nil || !errors.Is(err, ErrClosed) {
+		return res, err
+	}
+	if e := p.entry(s.Workspace, s.Server); e != nil {
+		e.mu.Lock()
+		remote := e.cfg.IsHTTP() || e.cfg.Transport() != "stdio"
+		e.mu.Unlock()
+		if !remote {
+			return res, err
+		}
+	}
+	return p.callOnce(ctx, s)
+}
+
+func (p *Pool) callOnce(ctx context.Context, s CallSpec) (CallResult, error) {
+	c, err := p.Client(ctx, s.Workspace, s.Server)
+	if err != nil {
+		return CallResult{}, err
+	}
+	timeout, idle := s.Timeout, time.Duration(0)
+	if e := p.entry(s.Workspace, s.Server); e != nil {
+		e.mu.Lock()
+		cfg := e.cfg
+		e.mu.Unlock()
+		// An entry's "timeout" (milliseconds, at least one second, as in
+		// Claude Code) bounds the calls of that server.
+		if cfg.HasTimeout && cfg.TimeoutMS >= 1000 {
+			timeout = time.Duration(cfg.TimeoutMS) * time.Millisecond
+		}
+		idle = IdleLimit(cfg)
+	}
+	if timeout <= 0 {
+		timeout = p.opts.CallTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	r, err := c.CallToolWith(ctx, s.Tool, s.Arguments, CallOptions{ToolUseID: s.ToolUseID, Idle: idle, Server: s.Server})
+	return r, p.checkAuth(s.Workspace, s.Server, c, err)
 }
 
 // CallTimeout is the configured bound of one call.

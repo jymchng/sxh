@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain"
+	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/interactions"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -110,6 +112,10 @@ type mcpCalls struct {
 	last     map[string]callRef
 	tasks    map[string]*MCPTask
 	order    []string
+	// urlWaits are the accepted url-mode elicitations whose completion
+	// the server has yet to confirm: workspace, server and elicitation
+	// id to the session.
+	urlWaits map[string]string
 }
 
 func (c *mcpCalls) init() {
@@ -281,8 +287,57 @@ func (c *mcpCalls) all() []*MCPTask {
 
 // ---- configuration ----
 
-func (m *Module) autoBackgroundDelay() time.Duration {
+// Claude Code's variables of the MCP auto-background rule.
+const (
+	envMCPAutoBackgroundMS = "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS"
+	envAutoBackgroundTasks = "CLAUDE_AUTO_BACKGROUND_TASKS"
+	maxAutoBackgroundMS    = 2147483647
+)
+
+// autoBackgroundDelay is after how long a running MCP call of the
+// session moves to the background (0 = never). Claude Code 2.1.337's
+// rule: never when background tasks are off
+// (CLAUDE_CODE_DISABLE_BACKGROUND_TASKS); never in a session nobody
+// watches (-p, the SDK) unless CLAUDE_AUTO_BACKGROUND_TASKS is set;
+// CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS when set (0 = off); else
+// mcp.auto_background (2 minutes).
+func (m *Module) autoBackgroundDelay(ctx context.Context, sessionID string) time.Duration {
+	if sessionID == "" || m.app == nil {
+		return m.cfg.MCP.AutoBackgroundDelay()
+	}
+	if m.app.BackgroundTasksDisabled(sessionID) {
+		return 0
+	}
+	lookup := m.app.SessionEnvLookup(ctx, sessionID)
+	if m.app.Unattended(ctx, sessionID) && !application.EnvTruthy(lookup, envAutoBackgroundTasks) {
+		return 0
+	}
+	if v, ok := lookup(envMCPAutoBackgroundMS); ok {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
+			return time.Duration(min(max(0, n), maxAutoBackgroundMS)) * time.Millisecond
+		}
+	}
 	return m.cfg.MCP.AutoBackgroundDelay()
+}
+
+// backgroundDelayFor is the auto-background delay of a session's calls:
+// none for a subagent and for a print-mode session, whose calls stay
+// in the foreground (Claude Code: the main conversation only).
+// CLAUDE_AUTO_BACKGROUND_TASKS lets a print-mode session's calls move
+// too, as autoBackgroundDelay's rule for unattended sessions.
+func (m *Module) backgroundDelayFor(ctx context.Context, sessionID string) time.Duration {
+	delay := m.autoBackgroundDelay(ctx, sessionID)
+	if delay <= 0 || sessionID == "" {
+		return 0
+	}
+	if _, _, sub := m.subagentOf(ctx, sessionID); sub {
+		return 0
+	}
+	if headless, _, _ := m.headlessOf(ctx, sessionID); headless &&
+		(m.app == nil || !application.EnvTruthy(m.app.SessionEnvLookup(ctx, sessionID), envAutoBackgroundTasks)) {
+		return 0
+	}
+	return delay
 }
 
 // backgroundTimeout bounds a call that may move to the background.
@@ -303,7 +358,21 @@ func (m *Module) backgroundTimeout() time.Duration {
 func callResult(server, tool string, res mcp.CallResult, err error) tools.Result {
 	data := map[string]any{"server": server, "tool": tool}
 	if err != nil {
-		return tools.Result{Output: fmt.Sprintf("MCP server %s: %v", server, err), IsError: true, Data: data}
+		// Claude Code's texts (captured): the server's own message for
+		// a JSON-RPC error, "Connection closed" for a server that ended
+		// under the call, and the idle limit's explanation.
+		var rpc *mcp.RPCError
+		var idle *mcp.IdleTimeoutError
+		out := fmt.Sprintf("MCP server %s: %v", server, err)
+		switch {
+		case errors.As(err, &idle):
+			out = idle.Error()
+		case errors.As(err, &rpc):
+			out = rpc.Message
+		case errors.Is(err, mcp.ErrClosed):
+			out = "Connection closed"
+		}
+		return tools.Result{Output: out, IsError: true, Data: data}
 	}
 	out := mcp.ContentText(res.Content)
 	if out == "" && len(res.StructuredContent) > 0 {
@@ -322,6 +391,17 @@ func (t *mcpTool) limited(cc tools.CallContext, res tools.Result) tools.Result {
 	return limitMCPOutput(res, t.tool, t.server, dir)
 }
 
+// spec is the pool call of one tool use: the model's call id, and one
+// retry for a tool its server marks readOnlyHint or idempotentHint.
+func (t *mcpTool) spec(cc tools.CallContext, input json.RawMessage, timeout time.Duration) mcp.CallSpec {
+	a := t.tool.Annotations
+	return mcp.CallSpec{
+		Workspace: t.workspace, Server: t.server, Tool: t.tool.Name, Arguments: input,
+		ToolUseID: cc.CallID, Timeout: timeout,
+		Retry: a != nil && (a.ReadOnlyHint || a.IdempotentHint),
+	}
+}
+
 type callOutcome struct {
 	res mcp.CallResult
 	err error
@@ -333,10 +413,10 @@ func (t *mcpTool) execute(ctx context.Context, input json.RawMessage) (tools.Res
 	m := t.m
 	cc, _ := tools.CallFrom(ctx)
 	ref := m.calls.begin(t.workspace, t.server, t.tool.Name, cc)
-	delay := m.autoBackgroundDelay()
-	if delay <= 0 || cc.SessionID == "" {
+	delay := m.backgroundDelayFor(ctx, cc.SessionID)
+	if delay <= 0 {
 		defer m.calls.end(ref)
-		res, err := m.pool.CallTool(ctx, t.workspace, t.server, t.tool.Name, input)
+		res, err := m.pool.Call(ctx, t.spec(cc, input, 0))
 		if err != nil && ctx.Err() != nil {
 			return tools.Result{}, ctx.Err()
 		}
@@ -349,7 +429,7 @@ func (t *mcpTool) execute(ctx context.Context, input json.RawMessage) (tools.Res
 	done := make(chan callOutcome, 1)
 	started := time.Now()
 	go func() {
-		r, err := m.pool.CallToolWithin(callCtx, t.workspace, t.server, t.tool.Name, input, m.backgroundTimeout())
+		r, err := m.pool.Call(callCtx, t.spec(cc, input, m.backgroundTimeout()))
 		done <- callOutcome{r, err}
 	}()
 	timer := time.NewTimer(delay)
@@ -560,12 +640,14 @@ func (m *Module) onMCPRequest(ctx context.Context, workspace, server, method str
 		Mode            string          `json:"mode"`
 		Message         string          `json:"message"`
 		RequestedSchema json.RawMessage `json:"requestedSchema"`
+		URL             string          `json:"url"`
+		ElicitationID   string          `json:"elicitationId"`
 	}
 	if err := json.Unmarshal(params, &p); err != nil {
 		return nil, &mcp.RPCError{Code: -32602, Message: "invalid elicitation request: " + err.Error()}
 	}
-	if p.Mode != "" && p.Mode != "form" {
-		return nil, &mcp.RPCError{Code: -32602, Message: "Client does not support URL-mode elicitation requests"}
+	if p.Mode != "" && p.Mode != "form" && p.Mode != "url" {
+		return nil, &mcp.RPCError{Code: -32602, Message: "Unsupported elicitation mode: " + p.Mode}
 	}
 	im := m.interactionsModule()
 	ref, last, ok := m.calls.route(workspace, server)
@@ -573,6 +655,9 @@ func (m *Module) onMCPRequest(ctx context.Context, workspace, server, method str
 		return map[string]any{"action": interactions.ActionCancel}, nil
 	}
 	req := interactions.ElicitRequest{Server: server, Message: p.Message, RequestedSchema: p.RequestedSchema}
+	if p.Mode == "url" {
+		req.Mode, req.URL, req.ElicitationID = "url", p.URL, p.ElicitationID
+	}
 	if ref != nil {
 		m.calls.hold(ref, 1)
 		defer m.calls.hold(ref, -1)
@@ -603,7 +688,74 @@ func (m *Module) onMCPRequest(ctx context.Context, workspace, server, method str
 		}
 		return nil, err
 	}
-	return m.elicitationResultHook(ctx, req, p.Mode, out), nil
+	out = m.elicitationResultHook(ctx, req, p.Mode, out)
+	if p.Mode == "url" && out["action"] == interactions.ActionAccept && p.ElicitationID != "" {
+		// The server tells when the user is done at the URL
+		// (notifications/elicitation/complete).
+		m.calls.urlElicited(workspace, server, p.ElicitationID, req.SessionID)
+	}
+	return out, nil
+}
+
+// MethodElicitationComplete is the server's notice that a url-mode
+// elicitation the user accepted is finished.
+const MethodElicitationComplete = "notifications/elicitation/complete"
+
+// EventElicitationComplete tells a session's clients that an MCP server
+// confirmed the completion of a url-mode elicitation {server,
+// elicitation_id} (ephemeral).
+const EventElicitationComplete = "mcp.elicitation_complete"
+
+// urlElicited remembers an accepted url-mode elicitation.
+func (c *mcpCalls) urlElicited(workspace, server, id, sessionID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.urlWaits == nil {
+		c.urlWaits = map[string]string{}
+	}
+	c.urlWaits[workspace+"\x00"+server+"\x00"+id] = sessionID
+}
+
+// urlCompleted forgets one and returns its session.
+func (c *mcpCalls) urlCompleted(workspace, server, id string) (string, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	key := workspace + "\x00" + server + "\x00" + id
+	sid, ok := c.urlWaits[key]
+	delete(c.urlWaits, key)
+	return sid, ok
+}
+
+// elicitationComplete handles notifications/elicitation/complete: the
+// session's clients are told, and the Notification hooks of type
+// elicitation_complete run.
+func (m *Module) elicitationComplete(workspace, server string, params json.RawMessage) {
+	var p struct {
+		ElicitationID string `json:"elicitationId"`
+	}
+	if json.Unmarshal(params, &p) != nil || p.ElicitationID == "" {
+		return
+	}
+	sid, ok := m.calls.urlCompleted(workspace, server, p.ElicitationID)
+	if !ok || sid == "" {
+		m.app.Logger().Debug("extensions: ignoring completion notification for unknown elicitation", "server", server, "elicitation", p.ElicitationID)
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		m.app.Events().Ephemeral(ctx, sid, EventElicitationComplete, map[string]any{"server": server, "elicitation_id": p.ElicitationID})
+		const kind = "elicitation_complete"
+		snap := m.sessionView(ctx, sid)
+		if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.Notification, kind)) == 0 {
+			return
+		}
+		m.run(ctx, snap, hookRun{log: sid, cannotBlock: "Notification hooks cannot block"},
+			hooks.Notification, kind, snap.workspace, hooks.Payload{
+				SessionID: sid, Message: notifyElicitationComplete(server), NotificationType: kind,
+				MCPServerName: server, ElicitationID: p.ElicitationID,
+			})
+	}()
 }
 
 // ---- channels ----
@@ -622,6 +774,10 @@ func (m *Module) channelEnabled(server string) bool {
 // channel) of a server listed in mcp.channels that declared the
 // capability, as automatic inputs of the workspace's sessions.
 func (m *Module) onMCPNotification(workspace, server, method string, params json.RawMessage) {
+	if method == MethodElicitationComplete {
+		m.elicitationComplete(workspace, server, params)
+		return
+	}
 	if method != mcp.MethodChannel {
 		return
 	}

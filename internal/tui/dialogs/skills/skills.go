@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -38,6 +39,10 @@ type Skill struct {
 	ModelInvocable  bool   `json:"model_invocable"`
 	UserInvocable   bool   `json:"user_invocable"`
 	EstimatedTokens int64  `json:"estimated_tokens"`
+	// UsageCount and LastUsedAt (unix ms) are the skill's usage on this
+	// machine (Claude Code's skillUsage).
+	UsageCount int   `json:"usage_count"`
+	LastUsedAt int64 `json:"last_used_at"`
 	// Override is the skillOverrides value that applies ("" = on).
 	Override string `json:"override"`
 }
@@ -285,6 +290,9 @@ func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 			g, tok = env.Glyphs.RadioOff, theme.Subtle
 		}
 		meta := nonEmpty(word(v), Source(s), TokenText(ListingTokens(s))+" tokens")
+		if env.HasGate("skill_usage") {
+			meta = append(meta, UsageText(s.UsageCount, s.LastUsedAt, env.Now))
+		}
 		out = append(out, kit.Row{Key: "s:" + s.Name, Glyph: g, Tok: tok, Text: kit.Clean(s.Name), Detail: strings.Join(meta, " · ")})
 	}
 	return out
@@ -399,4 +407,24 @@ func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd)
 		}
 	}
 	return d.Browser.HandleKey(env, msg)
+}
+
+// UsageText is Claude Code's usage of a skill in /skills and /plugin:
+// "never used", or "<n>× today" ("yesterday", "<d>d ago").
+func UsageText(count int, lastUsedAt int64, now time.Time) string {
+	if count <= 0 || lastUsedAt <= 0 {
+		return "never used"
+	}
+	when := "today"
+	last := time.UnixMilli(lastUsedAt).In(now.Location())
+	y, m, d := now.Date()
+	midnight := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
+	if !now.IsZero() && last.Before(midnight) {
+		days := int(midnight.Sub(last)/(24*time.Hour)) + 1
+		when = strconv.Itoa(days) + "d ago"
+		if days == 1 {
+			when = "yesterday"
+		}
+	}
+	return strconv.Itoa(count) + "× " + when
 }

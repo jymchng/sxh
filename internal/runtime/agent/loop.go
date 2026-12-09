@@ -175,6 +175,7 @@ func (l *Loop) resolve(ctx context.Context, tr TurnRequest) (ModelSettings, erro
 // one tool message carrying all of its results; HistoryToMessages
 // rebuilds exactly that grouping from storage.
 func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error) {
+	ctx = withToolSlots(ctx)
 	hooks := l.cfg.Hooks
 	iteration := 0
 	defer func() {
@@ -515,6 +516,31 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		var batch []ToolBatchCall
 		rejected, deferred := false, false
 		hookStop := "" // a PostToolUse hook's continue: false
+		// Calls that stand next to each other and are all
+		// ConcurrencySafe run at the same time; their results are
+		// recorded in the order of the response.
+		type toolOutcome struct {
+			out tools.Result
+			err error
+		}
+		started := map[int]chan toolOutcome{}
+		startRun := func(from int) {
+			to := from
+			for to < len(uses) && allowed[uses[to].Name].ConcurrencySafe {
+				to++
+			}
+			if to-from < 2 {
+				return
+			}
+			for k := from; k < to; k++ {
+				ch := make(chan toolOutcome, 1)
+				started[k] = ch
+				go func(use providers.ToolUseBlock) {
+					out, err := l.runTool(ctx, hooks, info, use, allowed)
+					ch <- toolOutcome{out, err}
+				}(uses[k])
+			}
+		}
 		for i, use := range uses {
 			if rejected {
 				// Claude Code's result for the calls after a refusal in
@@ -540,7 +566,17 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				"phase": agent.PhaseToolCall, "tool": use.Name, "call_id": use.CallID, "turn_id": tr.TurnID,
 				"summary": ToolUseSummary(use.Name, use.Input),
 			}))
-			out, err := l.runTool(ctx, hooks, info, use, allowed)
+			if _, running := started[i]; !running {
+				startRun(i)
+			}
+			var out tools.Result
+			var err error
+			if ch, running := started[i]; running {
+				r := <-ch
+				out, err = r.out, r.err
+			} else {
+				out, err = l.runTool(ctx, hooks, info, use, allowed)
+			}
 			if err != nil {
 				l.abandonCalls(ctx, tr, uses[i:], "turn aborted: "+err.Error())
 				return fail(fmt.Errorf("agent: before tool call: %w", err))
@@ -666,6 +702,8 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 // runTool authorises (filters + BeforeToolCall hooks) and executes one
 // tool call. The error is reserved for hook failures that abort the turn.
 func (l *Loop) runTool(ctx context.Context, hooks *Hooks, info TurnInfo, use providers.ToolUseBlock, allowed map[string]tools.Definition) (tools.Result, error) {
+	// One of the turn's slots for as long as the call runs (toolslots.go).
+	defer takeToolSlot(ctx)()
 	def, ok := allowed[use.Name]
 	if !ok {
 		def, ok = hooks.lateTool(ctx, info, use.Name, use.Input)
@@ -1164,6 +1202,9 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 			}
 			if pe, ok := providers.AsError(lastErr); ok {
 				retrying["kind"], retrying["error"] = string(pe.Kind), pe.Msg
+				if pe.StatusCode != 0 {
+					retrying["status"] = pe.StatusCode
+				}
 			} else if lastErr != nil {
 				retrying["kind"], retrying["error"] = string(providers.ErrUnknown), lastErr.Error()
 			}

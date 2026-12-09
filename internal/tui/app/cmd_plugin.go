@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -52,7 +53,8 @@ func init() {
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
-		case plugdlg.Enable, plugdlg.Disable, plugdlg.Uninstall, plugdlg.Refresh:
+		case plugdlg.Enable, plugdlg.Disable, plugdlg.Uninstall, plugdlg.Refresh,
+			plugdlg.Install, plugdlg.AddMarketplace, plugdlg.UpdateMarketplace, plugdlg.RemoveMarketplace:
 			return func(m *Model, msg tea.Msg) tea.Cmd { return m.pluginIntent(msg) }
 		}
 		return nil
@@ -136,6 +138,49 @@ func (m *Model) pluginCommand(args string) tea.Cmd {
 			}
 			return then(m, l)
 		})
+	}
+	said := func(m *Model, res struct {
+		Message string `json:"message"`
+	}, err error) tea.Cmd {
+		if err != nil {
+			return user(rpcText(err))
+		}
+		return user(res.Message)
+	}
+	switch verb {
+	case "install", "i":
+		if arg == "" || !m.gate("plugin_marketplaces") {
+			break // the dialog (Discover)
+		}
+		p := map[string]any{"session_id": m.sid(), "plugin": arg}
+		for i, f := range fields {
+			if (f == "--scope" || f == "-s") && i+1 < len(fields) {
+				p["scope"] = fields[i+1]
+			}
+		}
+		return call(m, "plugin.install", p, said)
+	case "update":
+		if arg == "" || !m.gate("plugin_marketplaces") {
+			break
+		}
+		return call(m, "plugin.update", map[string]any{"session_id": m.sid(), "plugin": arg}, said)
+	case "marketplace", "market":
+		if !m.gate("plugin_marketplaces") || len(fields) < 2 {
+			break // the dialog
+		}
+		rest := strings.TrimSpace(strings.Join(fields[2:], " "))
+		switch strings.ToLower(fields[1]) {
+		case "add":
+			if rest != "" {
+				return call(m, "plugin.marketplace.add", map[string]any{"session_id": m.sid(), "source": rest}, said)
+			}
+		case "remove", "rm":
+			if rest != "" {
+				return call(m, "plugin.marketplace.remove", map[string]any{"session_id": m.sid(), "name": rest}, said)
+			}
+		case "update":
+			return call(m, "plugin.marketplace.update", map[string]any{"session_id": m.sid(), "name": rest}, said)
+		}
 	}
 	switch verb {
 	case "help", "--help", "-h":
@@ -314,7 +359,43 @@ func (m *Model) pluginIntent(msg tea.Msg) tea.Cmd {
 			return m.pluginReload(okText, theme.Success)
 		}
 	}
+	// The marketplace calls answer with Claude Code's line for the
+	// outcome (message).
+	said := func(method string) func(m *Model, res struct {
+		Message string `json:"message"`
+	}, err error) tea.Cmd {
+		return func(m *Model, res struct {
+			Message string `json:"message"`
+		}, err error) tea.Cmd {
+			if err != nil {
+				return m.pluginReload(rpcText(err), theme.Error)
+			}
+			return m.pluginReload(res.Message, theme.Success)
+		}
+	}
 	switch v := msg.(type) {
+	case plugdlg.Install:
+		return m.pluginInstall(v.IDs, v.Scope)
+	case plugdlg.AddMarketplace:
+		// Claude Code's "Add marketplace" field.
+		return m.Push(&kit.Input{
+			InputID: "plugin-marketplace-add", Heading: "Add marketplace", Caption: "Marketplace source",
+			Placeholder: "owner/repo",
+			Help: []string{
+				"  GitHub:  owner/repo",
+				"  SSH:     git@github.com:owner/repo.git",
+				"  URL:     https://example.com/marketplace.json",
+				"  Folder:  ./path/to/marketplace",
+			},
+			Hint: "Enter to add · Esc to cancel",
+			Submit: func(value string) tea.Cmd {
+				return call(m, "plugin.marketplace.add", map[string]any{"session_id": m.sid(), "source": strings.TrimSpace(value)}, said("plugin.marketplace.add"))
+			},
+		})
+	case plugdlg.UpdateMarketplace:
+		return call(m, "plugin.marketplace.update", map[string]any{"session_id": m.sid(), "name": v.Name}, said("plugin.marketplace.update"))
+	case plugdlg.RemoveMarketplace:
+		return call(m, "plugin.marketplace.remove", map[string]any{"session_id": m.sid(), "name": v.Name}, said("plugin.marketplace.remove"))
 	case plugdlg.Refresh:
 		return m.pluginReload("", theme.Text)
 	case plugdlg.Enable:
@@ -332,6 +413,53 @@ func (m *Model) pluginIntent(msg tea.Msg) tea.Cmd {
 		})
 	}
 	return nil
+}
+
+// rpcText is a daemon error's own sentence.
+func rpcText(err error) string {
+	var re *daemonlink.RPCError
+	if errors.As(err, &re) && re.Message != "" {
+		return kit.Clean(re.Message)
+	}
+	return err.Error()
+}
+
+// pluginInstall installs marketplace plugins one after another
+// (plugin.install); the dialog closes on Claude Code's record,
+// "✓ Installed <name>. Plugin is now active.", or stays open with the
+// daemon's refusal.
+func (m *Model) pluginInstall(ids []string, scope string) tea.Cmd {
+	if len(ids) == 0 {
+		return nil
+	}
+	var done []string
+	var step func(i int) tea.Cmd
+	step = func(i int) tea.Cmd {
+		if i == len(ids) {
+			// Claude Code 2.1.339 (captured) closes the dialog with the
+			// record "❯ /plugin" / "⎿  ✓ Installed alpha. Plugin is now
+			// active.".
+			text := "✓ Installed " + strings.Join(done, ", ") + ". Plugin is now active."
+			if len(done) > 1 {
+				text = "✓ Installed " + strings.Join(done, ", ") + ". Plugins are now active."
+			}
+			opener := m.takeOpener(plugdlg.ID)
+			closeCmd := dialogs.Close(plugdlg.ID, "")
+			if opener == nil {
+				return tea.Batch(closeCmd, noticeFallback(text)(m))
+			}
+			return tea.Batch(closeCmd, m.record(opener.command, opener.args, text, recUser, noticeFallback(text)))
+		}
+		return call(m, "plugin.install", map[string]any{"session_id": m.sid(), "plugin": ids[i], "scope": scope}, func(m *Model, _ map[string]any, err error) tea.Cmd {
+			if err != nil {
+				return m.pluginReload(rpcText(err), theme.Error)
+			}
+			name, _, _ := strings.Cut(ids[i], "@")
+			done = append(done, kit.Clean(name))
+			return step(i + 1)
+		})
+	}
+	return step(0)
 }
 
 // policyReason returns the managed-policy refusal of a plugin.enable

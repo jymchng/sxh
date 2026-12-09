@@ -2,6 +2,7 @@ package permissions
 
 import (
 	"context"
+	"regexp"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tools"
@@ -24,6 +25,41 @@ type SandboxCall struct {
 	// Escape: the call asked to run outside the sandbox
 	// (dangerously_disable_sandbox) and the configuration lets it.
 	Escape bool
+}
+
+// SandboxNetworkTool is the name under which the sandbox's network proxy
+// asks about a host that is not on its allow list (Claude Code 2.1.337:
+// `var IY="SandboxNetworkAccess"`, the tool name its auto-mode classifier
+// and its permission relays get). The request's resource is the host,
+// its input {"host", "port"}. The session's mode answers as Claude
+// Code's `Ako` does: bypassPermissions allows (and plan mode where it
+// runs without prompts), dontAsk denies, auto mode classifies, any other
+// mode asks.
+const SandboxNetworkTool = "SandboxNetworkAccess"
+
+// SandboxNetworkTitle is the title of that prompt, and
+// SandboxNetworkQuestion its question (Claude Code 2.1.337).
+const (
+	SandboxNetworkTitle    = "Network request outside of sandbox"
+	SandboxNetworkQuestion = "Do you want to allow this connection?"
+)
+
+// plainHostRe is a host Claude Code offers a rule for: a name or an
+// address, no wildcard (`YRe`), nothing a rule would spell differently.
+var plainHostRe = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$`)
+
+// sandboxHostOption is the answer that saves the host: Claude Code's
+// "Yes, and don't ask again for <host>", a WebFetch(domain:<host>) allow
+// rule in the project's local settings file (the sandbox's allow list
+// reads those rules).
+func sandboxHostOption(host string) *GrantOption {
+	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	if !plainHostRe.MatchString(host) {
+		return nil
+	}
+	return &GrantOption{Scope: ScopeLocal,
+		SettingsRules: []string{"WebFetch(" + domainGrantPrefix + host + ")"},
+		Label:         "Yes, and don't ask again for " + host}
 }
 
 // SandboxFunc classifies a shell call. It is consulted for tools with the

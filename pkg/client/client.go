@@ -42,6 +42,10 @@ type Options struct {
 	// stays usable and a late response is discarded. Zero keeps calls
 	// bounded only by their context.
 	RequestTimeout time.Duration
+	// OnNotification, when set, receives every server notification that
+	// is not an event stream frame (for example client.prefs.changed),
+	// on the read loop: it must return quickly and never call the client.
+	OnNotification func(method string, params json.RawMessage)
 }
 
 // ErrClosed is returned after the client is closed. Errors caused by a
@@ -446,6 +450,10 @@ func (c *Client) readLoop() {
 				continue
 			}
 			c.route(n.SubscriptionID, streamItem{kind: itemClosed, sub: n.SubscriptionID, reason: n.Reason})
+		default:
+			if c.opts.OnNotification != nil && probe.Method != "" && probe.ID == nil {
+				c.opts.OnNotification(probe.Method, probe.Params)
+			}
 		}
 	}
 }

@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -97,6 +98,13 @@ type Manifest struct {
 	// Monitors is a path or an inline array (default
 	// monitors/monitors.json; see monitors.go).
 	Monitors json.RawMessage `json:"monitors,omitempty"`
+	// Experimental holds the experimental components (Claude Code
+	// 2.1.129+): themes and monitors belong here; at the top level they
+	// still load, and validation warns.
+	Experimental struct {
+		Themes   PathList        `json:"themes,omitempty"`
+		Monitors json.RawMessage `json:"monitors,omitempty"`
+	} `json:"experimental,omitempty"`
 
 	// Hosts declares the network hosts the plugin contacts ("*.x.com"
 	// wildcards allowed). Validate flags every other host it finds.
@@ -147,6 +155,36 @@ type Plugin struct {
 
 	// Problems are non-fatal findings (unreadable or invalid components).
 	Problems []string
+
+	// Marketplace is the marketplace the plugin was installed from (""
+	// for a plugin directory placed by hand or given with --plugin-dir).
+	Marketplace string
+}
+
+// SkillsDirMarketplace is the marketplace name of a plugin loaded from
+// a skills directory ("<name>@skills-dir").
+const SkillsDirMarketplace = "skills-dir"
+
+// ID is Claude Code's plugin id: "<name>@<marketplace>", or the name
+// alone for a plugin without a marketplace.
+func (p *Plugin) ID() string {
+	if p.Marketplace == "" {
+		return p.Name
+	}
+	return p.Name + "@" + p.Marketplace
+}
+
+// DataDirName is the folder of a plugin's ${CLAUDE_PLUGIN_DATA} under
+// plugins/data: the id with every character outside [A-Za-z0-9_-] as
+// "-" (Claude Code's rule).
+func DataDirName(id string) string {
+	b := []byte(id)
+	for i, c := range b {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-') {
+			b[i] = '-'
+		}
+	}
+	return string(b)
 }
 
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
@@ -172,6 +210,9 @@ func findManifest(dir string) (string, error) {
 // confine resolves rel inside dir and rejects paths that leave it
 // (absolute paths, "..", symlinks pointing outside).
 func confine(dir, rel string) (string, error) {
+	if rel == "./" || rel == "." {
+		return dir, nil // the plugin directory itself ("skills": ["./"])
+	}
 	rel = strings.TrimPrefix(rel, "./")
 	if rel == "" || filepath.IsAbs(rel) {
 		return "", fmt.Errorf("path %q must be relative to the plugin directory", rel)
@@ -223,6 +264,13 @@ func Load(dir, scope string) (*Plugin, error) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return nil, fmt.Errorf("%s: invalid manifest: %w", mp, err)
 	}
+	// The experimental block wins over the same key at the top level.
+	if len(m.Experimental.Themes) > 0 {
+		m.Themes = m.Experimental.Themes
+	}
+	if len(m.Experimental.Monitors) > 0 {
+		m.Monitors = m.Experimental.Monitors
+	}
 	if !ValidName(m.Name) {
 		return nil, fmt.Errorf("%s: plugin name %q is invalid (lowercase letters, digits, '-' and '_')", mp, m.Name)
 	}
@@ -266,8 +314,22 @@ func Load(dir, scope string) (*Plugin, error) {
 	for _, d := range paths("commands", m.Commands, "commands") {
 		cmdRoots = append(cmdRoots, extensions.Root{Dir: d, Scope: extScope, Source: source, Namespace: m.Name})
 	}
-	for _, d := range paths("skills", m.Skills, "skills") {
-		skillRoots = append(skillRoots, extensions.Root{Dir: d, Scope: extScope, Source: source, Namespace: m.Name})
+	// Claude Code: the listed skills paths come with the default skills
+	// folder, and a listed folder that holds SKILL.md is one skill (the
+	// plugin's own folder, "./", is the skill named after the plugin).
+	skillPaths := paths("skills", m.Skills, "skills")
+	if def := filepath.Join(dir, "skills"); len(m.Skills) > 0 && exists(def) && !slices.Contains(skillPaths, def) {
+		skillPaths = append(skillPaths, def)
+	}
+	for _, d := range skillPaths {
+		root := extensions.Root{Dir: d, Scope: extScope, Source: source, Namespace: m.Name}
+		if exists(filepath.Join(d, "SKILL.md")) {
+			root.Single = filepath.Base(d)
+			if filepath.Clean(d) == filepath.Clean(dir) {
+				root.Single = m.Name
+			}
+		}
+		skillRoots = append(skillRoots, root)
 	}
 	var probs []extensions.Problem
 	p.Commands, probs = extensions.DiscoverCommands(cmdRoots)
@@ -561,6 +623,11 @@ type Problem struct {
 	Message string `json:"message"`
 }
 
+// ReservedDirs are the folders of a plugins directory that are not
+// plugins: Claude Code's marketplace clones, install cache and plugin
+// data live there (internal/plugins/market).
+var ReservedDirs = map[string]bool{"cache": true, "data": true, "marketplaces": true, "store": true, "synced": true, "repos": true}
+
 // Discover loads every plugin directory directly under parent
 // (".../plugins/<name>/"). A directory whose manifest name differs from
 // its directory name is rejected so a plugin cannot take another's
@@ -574,7 +641,7 @@ func Discover(parent, scope string) ([]*Plugin, []Problem) {
 	var problems []Problem
 	for _, e := range entries {
 		dir := filepath.Join(parent, e.Name())
-		if st, err := os.Stat(dir); err != nil || !st.IsDir() || strings.HasPrefix(e.Name(), ".") {
+		if st, err := os.Stat(dir); err != nil || !st.IsDir() || strings.HasPrefix(e.Name(), ".") || ReservedDirs[e.Name()] {
 			continue
 		}
 		p, err := Load(dir, scope)

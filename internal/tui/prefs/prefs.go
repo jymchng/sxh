@@ -171,16 +171,19 @@ var (
 	OutputStyle = L("outputStyle")
 	DefaultView = L("defaultView")
 
-	RespectGitignore  = G("respectGitignore")
-	CopyFullResponse  = G("copyFullResponse")
-	CopyOnSelect      = G("copyOnSelect")
-	DefaultToAgents   = G("defaultToAgentsView")
-	LeftArrowAgents   = G("leftArrowOpensAgents")
-	ExternalEditorCtx = G("externalEditorContext")
-	PRStatusFooter    = G("prStatusFooterEnabled")
-	AutoConnectIDE    = G("autoConnectIde")
-	WorkflowSize      = G("workflowSizeGuideline")
-	DiffTool          = G("diffTool")
+	RespectGitignore = G("respectGitignore")
+	CopyFullResponse = G("copyFullResponse")
+	CopyOnSelect     = G("copyOnSelect")
+	DefaultToAgents  = G("defaultToAgentsView")
+	LeftArrowAgents  = G("leftArrowOpensAgents")
+	// FleetViewGroupMode is the agents view's grouping, written by its
+	// switch-views key (Claude Code: "state", "directory" or "group").
+	FleetViewGroupMode = G("fleetViewGroupMode")
+	ExternalEditorCtx  = G("externalEditorContext")
+	PRStatusFooter     = G("prStatusFooterEnabled")
+	AutoConnectIDE     = G("autoConnectIde")
+	WorkflowSize       = G("workflowSizeGuideline")
+	DiffTool           = G("diffTool")
 	// DiffSidebarOpen and DiffSidebarBaseMode keep the side diff panel
 	// (/diff) and its mode (session, uncommitted, branch), as Claude
 	// Code's global file does.

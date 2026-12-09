@@ -16,6 +16,11 @@ Feature strings (`runtime.capabilities.features`):
 | `goals` | `session.goal.*` methods and `goal.*` events |
 | `goal_pause` | a goal blocked on the user pauses (`paused*` fields, `goal.paused`, `goal.resumed`) |
 | `goal_deferral` | the evaluation waits while background work runs, with goal check-ins (`deferred` field, `goal.deferred`, `goal.checkin`, trigger `goal_checkin`) |
+| `goal_reprompt` | a turn that ended early (API error, failed goal check) is re-prompted after 1, 5 and 15 minutes (`goal.retry`, `goal.reprompt`), pauses or clears by cause |
+| `goal_impossible` | the evaluator's `impossible` verdict clears the goal (`goal.cleared {reason: "impossible"}`) |
+| `cron_jitter` | jobs of the cron tools have 8-character ids and run with Claude Code's per-job offset |
+| `cron_disable` | `CLAUDE_CODE_DISABLE_CRON` turns a session's scheduled tasks off |
+| `schedule_move` | `schedule.move` hands a live schedule to another session with its id, so a `/loop` job keeps its cron jitter across `/clear` |
 
 ## Schedules
 
@@ -56,6 +61,7 @@ A schedule is **live** while `end_reason` is absent. `completed`:
 | `schedule.update` | `{schedule_id, enabled?, prompt?}` | `Schedule` | controller (session of `schedule_id`) |
 | `schedule.delete` | `{schedule_id}` | `{deleted: true, schedule: Schedule}` | controller (session of `schedule_id`) |
 | `schedule.wakeups.cancel` | `{session_id}` | `{cancelled: N, schedules: [Schedule], turn_ids?: [id]}` | controller (`session_id`) |
+| `schedule.move` | `{schedule_id, session_id}` | `Schedule` | controller of `session_id` and of the schedule's session |
 
 - `schedule.create` takes exactly one of `interval_ms` (≥ 10 000,
   `schedules.min_interval`; ≤ one year), `cron` (five fields `m h dom mon
@@ -73,6 +79,14 @@ A schedule is **live** while `end_reason` is absent. `completed`:
 - `schedule.update`: `enabled: false` pauses, `true` resumes; runs
   missed while paused are not made up (the next run is computed from
   now). Updating an ended schedule → -32002.
+- **`schedule.move`** (feature `schedule_move`) hands a live schedule to
+  the session `session_id` unchanged: same id, author (`created_by`),
+  timing, run count, expiry and pause, so a job of the cron tools keeps
+  its jitter. The old session gets `schedule.deleted` with `moved_to`,
+  the new one `schedule.created` with `moved_from`. The TUI's `/clear`
+  moves the loops of the old session this way (Claude Code's loops are
+  process state and survive `/clear`); an ended schedule → -32002, the
+  limit of the new session → -32002.
 - `schedule.list` hides ended schedules unless `include_ended: true`;
   ended schedules are pruned 24 h after they end.
 
@@ -160,6 +174,14 @@ child's completion notification starts the next turn by itself, so a
 wake-up to check on them only adds turns. A pending wake-up is cancelled
 by the user's interrupt and held while a turn runs (above).
 
+The result data carries Claude Code's output fields next to sxh's own:
+`scheduledFor` (when it fires, Unix milliseconds), `clampedDelaySeconds`
+(the delay in use) and `wasClamped` (the requested delay was outside
+60 … 3600 seconds); a `stop: true` call answers `scheduledFor: 0,
+clampedDelaySeconds: 0, wasClamped: false, stopped: true,
+cancelledWakeups: N`. sxh's keys stay: `schedule_id`, `next_run_at`,
+`clamped_delay_seconds`, `was_clamped`, `stopped`, `cancelled_wakeups`.
+
 ### Agent tools `CronCreate`, `CronList`, `CronDelete` (BG-22)
 
 Claude Code's CronCreate, CronList and CronDelete over the same
@@ -188,6 +210,46 @@ subagents it started. Feature string: `cron_tools`.
   enabled, next_run_at?}]}`.
 - `CronDelete {id}` (effects: agent) deletes one of the session's
   schedules: `Cancelled job <id>.`, or `No scheduled job with id '<id>'`.
+
+A job of the cron tools has Claude Code's id: 8 hexadecimal characters
+(other schedules keep `sch_…`). Its run times carry Claude Code
+2.1.337's per-job offset, a fixed fraction taken from the id (its first
+8 hexadecimal characters over 2^32), feature string `cron_jitter`:
+
+- a recurring job runs up to half of its period late, at most 30
+  minutes (hourly with fraction 0.5: 15 minutes past the match);
+- a job that runs every 5 minutes (`*/5 * * * *`) runs 15 seconds
+  before the period ends, counted from its last run (4 minutes 45
+  seconds apart), which keeps a 5-minute prompt cache warm;
+- a one-shot job whose match is on minute :00 or :30 runs up to 90
+  seconds early (never before its creation); other one-shots are exact.
+
+`next_run_at` (and Claude Code's `nextFireAt`, Unix milliseconds, in the
+tools' data, with `humanSchedule` and, for a recurring job, `maxAgeMs`)
+is the shifted time; the tools' texts give it to the nearest minute.
+`/loop` makes its job with `CronCreate`, so a loop is shifted too.
+Schedules a client makes with `schedule.create` run at their exact
+times.
+
+A recurring job of the cron tools that reached its age limit
+(`schedules.default_expiry`) runs one last time at its next due time
+and ends then (`schedule.ended {reason: "expired", detail: "last
+run"}`); after the prompt the session gets Claude Code's note
+`Recurring job <id> (cron <cron>) has had its last run, just now, and is
+deleted: a recurring job ends <age> after it is created. Tell the user
+that it has ended, and that they can ask you to create it again. Do not
+create it again unless they ask.` Other schedules end at their expiry
+without a run.
+
+With `CLAUDE_CODE_DISABLE_CRON` (alias `SXH_DISABLE_CRON`) set to a true
+value in the session's environment (the `env` of its settings, then the
+daemon's), scheduled tasks are off for that session (feature string
+`cron_disable`): `CronCreate` is not offered; `CronList` and
+`CronDelete` are offered only while the session has a schedule;
+`CronList` starts with `Scheduled tasks are turned off in this session,
+so these jobs will not run here. CronDelete can remove them.` and names
+no next run; no schedule or wake-up of the session fires (they stay,
+and fire again once the variable is gone).
 
 `<when>` is Claude Code's wording (`Every minute`, `Every 5 minutes`,
 `Every hour at :15`, `Every day at 9:00 AM`, `Weekdays at 9:00 AM`,
@@ -267,12 +329,50 @@ fallback; anything else is an evaluator error, never "met").
   in Claude Code: it is not evaluated, no continuation is sent, and the
   goal stays active; the next turn that ends is evaluated as usual. No
   event is written.
-- A **failed** turn pauses the goal instead of clearing it:
-  `goal.paused {cause: "turn_error", reason: <the turn's error>}`, no
-  continuation; a client renders Claude Code's `Goal paused · the last
-  turn could not finish · send a message to continue` (`… the request
-  was rate limited · send a message to retry` when the error is a rate
-  limit). The user's next turn resumes it (`goal.resumed`).
+- A turn that **ended early** (it failed, or its answer was cut at the
+  output token limit) is handled by its cause, as Claude Code 2.1.337:
+  - **Retry** (the API was unavailable or the connection dropped, an
+    unexpected response, the output token limit, an image that could
+    not be sent, a tool call that could not be read, a goal check that
+    could not complete): `goal.retry {cause, cause_text, attempt,
+    max_attempts: 3, delay_ms, minutes, retry_at, notice}` with the
+    notice `Goal still active · <cause_text> · retrying in N min (k/3)
+    · send a message to retry now`. After 1, 5 and 15 minutes (each up
+    to 20% longer) the daemon queues the re-prompt: a
+    `<task-notification>` with the summary `Goal check-in: continuing
+    after the last turn ended early` (`source: "system"`,
+    `metadata.trigger: "goal_checkin"`, `metadata.checkin: "reprompt"`)
+    and writes `goal.reprompt {turn_id, cause_text}`. A session that
+    runs a turn at that time is looked at again after a minute. After
+    the third retry the goal pauses: `goal.paused {cause:
+    "retries_exhausted", notice: "Goal paused after 3 automatic retries
+    · <cause_text> · send a message to continue"}`. A turn that is
+    evaluated, a turn of the user or an interrupt resets the count. In
+    a session nobody watches (`-p`, the SDK) nothing is retried: the
+    goal pauses with `cause: "turn_error"`.
+  - **Pause**: `goal.paused {cause, reason, notice}` with `cause`
+    `rate_limited` (`Goal paused · the request was rate limited · send
+    a message to retry`), `request_rejected` (`Goal paused · the API
+    rejected the last request · send a message to continue, or run
+    /goal clear`), `hook_stopped` (`Goal paused · a hook ended the turn
+    · send a message to continue`), `goal_check_timeout` (`Goal paused
+    · the goal check timed out · send a message to continue`) or
+    `turn_error` (`Goal paused · the last turn could not finish · send
+    a message to continue`). The user's next turn resumes it
+    (`goal.resumed`).
+  - **Clear**: an error no retry can pass clears the goal: `goal.cleared
+    {reason: "error", cause, error_code, detail, notice}` with `cause`
+    `auth`, `billing`, `context_limit`, `model_unavailable`,
+    `verification_required` or `disk_full`, and the notice `Goal cleared
+    after an unrecoverable error (<detail>): "<condition, 80
+    characters>". Run /goal again to continue.`
+- The evaluator may answer `"impossible": true` (with `"met": false`)
+  when the condition can never be met: `goal.evaluated {impossible:
+  true}` and `goal.cleared {reason: "impossible", detail: <its reason>,
+  turn_id, turns, duration_ms}`; a client renders Claude Code's `✘ Goal
+  couldn't be achieved (<elapsed> · N turns · <tokens> tokens)` with the
+  reason. Without `goals.model` the evaluator is the session's small
+  fast model, as in Claude Code.
 - An **evaluator error** (provider failure, unparsable answer) is
   recorded in `goal.evaluated {error}` and sends nothing; the goal stays
   and is evaluated again after the next turn.
@@ -381,11 +481,13 @@ session's provider and model). Its token usage is reported in
 | `goal.set` | `{session_id, condition, max_iterations, replaced?}` |
 | `goal.evaluated` | `{session_id, turn_id, condition, met, blocked?, reason, iteration, max_iterations, error?, provider?, model?, usage?: {input_tokens, output_tokens, cache_read_tokens, cache_write_tokens}}` |
 | `goal.achieved` | `{session_id, turn_id, condition, reason, iterations, turns, evaluations, duration_ms}` |
-| `goal.paused` | `{session_id, turn_id, condition, cause: "blocked" \| "turn_error", reason, iterations, evaluations}` |
+| `goal.paused` | `{session_id, turn_id, condition, cause: "blocked" \| "turn_error" \| "rate_limited" \| "request_rejected" \| "hook_stopped" \| "goal_check_timeout" \| "retries_exhausted", reason, notice?, iterations, evaluations}` (`notice` is the line a client shows) |
+| `goal.retry` | `{session_id, turn_id?, condition, cause, cause_text, attempt, max_attempts, delay_ms, minutes, retry_at, notice}` (a re-prompt is armed) |
+| `goal.reprompt` | `{session_id, condition, turn_id, cause_text}` (the re-prompt's turn was queued) |
 | `goal.resumed` | `{session_id, turn_id, condition}` (the user's turn that resumed it) |
 | `goal.deferred` | `{session_id, turn_id, condition, deferred_since?, work: [{id, kind: "subagent" \| "shell" \| "monitor", text}]}` (a turn end not evaluated: background work runs) |
 | `goal.checkin` | `{session_id, condition, trigger: "turn_end" \| "idle_timer", turn_id?, deferred_ms, checkins, idle_checkins, idle_cap_reached?, work}` |
-| `goal.cleared` | `{session_id, condition, reason: "user" \| "max_iterations" \| "undeliverable" \| "session_archived", iterations, evaluations, detail?}` (`turn_failed` and `turn_cancelled` appear only in events from older daemons) |
+| `goal.cleared` | `{session_id, condition, reason: "user" \| "max_iterations" \| "undeliverable" \| "session_archived" \| "error" \| "impossible", iterations, evaluations, detail?, cause?, error_code?, notice?, turn_id?, turns?, duration_ms?}` (`turn_failed` and `turn_cancelled` appear only in events from older daemons) |
 
 `turns` in `goal.achieved` counts the start turn plus the
 continuations. For the `✔ Goal achieved (<elapsed> · N turns · <tokens>

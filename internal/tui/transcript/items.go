@@ -446,6 +446,10 @@ func reasoningDuration(it *state.Item) (time.Duration, bool) {
 	return 0, false
 }
 
+// LevelGlyphNotice is the level of a system item drawn as Claude Code's
+// "∷ <text>" notice row.
+const LevelGlyphNotice = "glyph_notice"
+
 // renderSystem renders a system item as dim text indented 2.
 func renderSystem(it *state.Item, c RenderCtx) []string {
 	var lv struct {
@@ -458,6 +462,9 @@ func renderSystem(it *state.Item, c RenderCtx) []string {
 	}
 	if lv.Level == "warning" {
 		return warningLine(it.Text(), c)
+	}
+	if lv.Level == LevelGlyphNotice {
+		return NoticeRow(it.Text(), c)
 	}
 	return dimIndented(it.Text(), c)
 }

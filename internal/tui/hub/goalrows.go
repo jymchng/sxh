@@ -51,6 +51,8 @@ func goalStatusRows(t *state.Turn, c transcript.RenderCtx) []string {
 			rows = goalStatusRow(c, ev, false)
 		case state.MarkGoalAchieved:
 			rows = goalStatusRow(c, ev, true)
+		case state.MarkGoalFailed:
+			rows = goalFailedRow(c, ev)
 		}
 		if len(rows) == 0 {
 			continue
@@ -116,7 +118,7 @@ func goalEndedAfter(rest []state.Mark) bool {
 		switch m.Kind {
 		case state.MarkGoalCleared:
 			return m.Detail != ""
-		case state.MarkGoalNotMet, state.MarkGoalAchieved, state.MarkGoalPaused:
+		case state.MarkGoalNotMet, state.MarkGoalAchieved, state.MarkGoalPaused, state.MarkGoalFailed:
 			return false
 		}
 	}
@@ -158,6 +160,34 @@ func goalStatusRow(c transcript.RenderCtx, ev state.Mark, met bool) []string {
 	}
 	detail("Goal: ", ev.Condition)
 	detail("Reason: ", ev.Reason)
+	return out
+}
+
+// goalFailedRow is Claude Code's row of a goal the evaluator found
+// impossible: `✘ Goal couldn't be achieved (1m · 3 turns)` in the error
+// colour, the evaluator's reason dim under it, and the condition in the
+// detailed transcript.
+func goalFailedRow(c transcript.RenderCtx, ev state.Mark) []string {
+	th, g := c.O.Theme, c.O.Glyphs
+	segs := []goalSeg{{text: g.Cross + " Goal couldn't be achieved", tok: theme.Error}}
+	if stats := goalStats(ev); stats != "" {
+		segs = append(segs, goalSeg{text: " (" + stats + ")", tok: theme.Subtle})
+	}
+	// No ` (ctrl+o to expand)` hint: Claude Code's fullscreen renderer
+	// draws goal rows without it (as goalStatusRows).
+	out := wrapGoalSegs(th, segs, c.W)
+	detail := func(text string) {
+		if text = clean(text); text == "" {
+			return
+		}
+		for _, l := range term.Wrap(text, max(c.W-2, 1)) {
+			out = append(out, "  "+th.Render(theme.Subtle, l))
+		}
+	}
+	detail(ev.Reason)
+	if c.O.Detailed && ev.Condition != "" {
+		detail("Goal: " + ev.Condition)
+	}
 	return out
 }
 

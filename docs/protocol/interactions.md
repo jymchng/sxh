@@ -471,9 +471,10 @@ Timestamps in event payloads are Unix nanoseconds.
 ## Elicitation
 
 An MCP server may ask the user for structured input while one of its tools
-runs (MCP `elicitation/create`, form mode; Claude Code's "MCP server “name”
-requests your input" dialog). sxh-daemon declares the `elicitation`
-capability to every MCP server it connects to.
+runs (MCP `elicitation/create`; Claude Code's "MCP server “name” requests
+your input" dialog), or ask the user to open a URL (URL mode). sxh-daemon
+declares the `elicitation` capability with `form` and `url` to every MCP
+server it connects to.
 
 - **Routing.** MCP connections are shared by the sessions of a workspace, so
   the request goes to the session, turn and call of the server's tool call in
@@ -487,8 +488,14 @@ capability to every MCP server it connects to.
   or `date-time`, `default`), `string` with `enum` (and `enumNames` or
   `oneOf` titles), `number` or `integer` (`minimum`, `maximum`), `boolean`,
   and `array` of string enums (`minItems`, `maxItems`). A request with another
-  shape is refused (`-32602` to the server). URL-mode requests are refused the
-  same way.
+  shape is refused (`-32602` to the server).
+- **URL mode** (feature `mcp_elicitation_url`). Payload `{server, message,
+  mode: "url", url, elicitation_id, tool}`; `url` is http or https (another
+  scheme is refused with `-32602`). The client shows the address, opens it
+  on accept and answers `{action: "accept"}` without `content`. When the
+  server later sends `notifications/elicitation/complete`, the daemon emits
+  `mcp.elicitation_complete {server, elicitation_id}` and runs the
+  `elicitation_complete` notification hooks.
 - **Answer.** `{action: "accept", content}` or `{action: "decline"}`. The
   daemon validates `content` (types, bounds, enums, required fields, no
   unknown fields) and returns `-32602` for an invalid form, leaving the

@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	mcpdlg "github.com/sxh-io/sxh/internal/tui/dialogs/mcp"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
@@ -84,6 +86,21 @@ func init() {
 			return state.Change{Session: true}
 		})
 	}
+	// A remote server dropped and the daemon reconnects: Claude Code's
+	// notice (`MCP server "x" disconnected · still retrying · open /mcp
+	// to reconnect now`), sent with the status change.
+	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
+		if ev.Type != "mcp.status_changed" {
+			return nil
+		}
+		var p struct {
+			Notice string `json:"notice"`
+		}
+		if ev.Decode(&p) == nil && p.Notice != "" {
+			m.toast(term.Sanitize(p.Notice, term.Inline), 8*time.Second)
+		}
+		return nil
+	})
 	// The panel closes with Claude Code's outcome as the command's user
 	// record ("Reconnected to x."); closed otherwise, "MCP dialog
 	// dismissed" is dropped in fullscreen: nothing is kept.

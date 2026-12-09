@@ -53,7 +53,7 @@ const (
 	UsageEstimated = "usage.estimated"
 	// ProviderRetrying reports that a model call failed with a retryable
 	// error and will be tried again. Payload: {turn_id, iteration,
-	// attempt, max_attempts, delay_ms, kind, error}.
+	// attempt, max_attempts, delay_ms, kind, error, status?}.
 	ProviderRetrying = "provider.retrying"
 	// SessionCompacting reports compaction progress. Payload:
 	// {session_id, turn_id, automatic, phase: started|failed, error?}.

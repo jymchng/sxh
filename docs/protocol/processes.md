@@ -17,6 +17,11 @@ Feature strings (`runtime.capabilities.features`):
 | `monitor_filters` | the monitor `pattern` line filter (no turn without a match) |
 | `monitor_ws` | the monitor `ws` source: a WebSocket whose text frames are events (BG-19) |
 | `idle_reaping` | `processes.idle_reap_after` stops idle background processes (BG-08) |
+| `process_prompt_warning` | a background command that waits for interactive input is reported to the agent (`metadata.trigger: "process_stalled"`) |
+| `process_deadline` | the background time limit of a session nobody watches (`detail: "background time limit"`, `metadata.trigger: "process_deadline"`) |
+| `process_checkin` | `processes.quiet_checkin`: a quiet background command is reported as still running (`metadata.trigger: "process_checkin"`) |
+| `background_tasks_disable` | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` turns `run_in_background`, `tool.background` and every automatic move off |
+| `message_moves` | a message can move a running command to the background (`via: "agent_message" \| "agent_report" \| "sleep_for_message"`) |
 
 ## Records
 
@@ -173,6 +178,14 @@ All tools act only on processes and monitors of the calling session.
   (TOOL-33).
   It is authorized exactly like a foreground `Bash` call.
   The property is offered only when the daemon runs the process manager.
+- `process.started` of a promoted call names what moved it in `via`:
+  `tool.background` (Ctrl+B), `auto_background` (its timeout),
+  `send_now` (a person's send now), `agent_message` (a `SendMessage`
+  to a running background subagent), `agent_report` (a subagent's
+  message or report behind a command a minute old) or
+  `sleep_for_message` (a person's message behind a sleeping command).
+  A session's config key `print_single_shot` (`true` for a `-p` run of
+  one text prompt) selects the 10-minute background time limit.
 - A promoted call (Ctrl+B or `processes.auto_background_after`) returns
   `data: {process_id, backgrounded: true, auto, output_file}` with the
   output so far and Claude Code's text (`Command did not complete within
@@ -496,6 +509,55 @@ output.
   Code's `<task-notification>`, quotes no output and does not say so),
   and the TUI detail says `older output dropped (log
   cap)`. With the ring the process is never stopped for its output.
+- **Watchdogs of a background command** (Claude Code 2.1.337), for a
+  command whose exit is reported to the agent and that no monitor
+  watches:
+  - *Interactive prompt*: every 5 seconds the last 1024 bytes of the
+    output are looked at once the command wrote nothing for 45 seconds.
+    When its last line looks like a question (`(y/n)`, `[y/n]`, `(yes/
+    no)`, `Do you …?`, `Would you …?`, `Shall I …?`, `Are you sure …?`,
+    `Ready to …?`, `Press any key`/`Press Enter`, `Continue?`,
+    `Overwrite?`) the daemon queues, once, a `<task-notification>`
+    with the summary `Background command "<description>" appears to be
+    waiting for interactive input`, the output tail, and `The command
+    is likely blocked on an interactive prompt. Kill this task and
+    re-run with piped input (e.g., `echo y | command`) or a
+    non-interactive flag if one exists.` (`source: "system"`,
+    `metadata.trigger: "process_stalled"`). The command keeps running.
+  - *Background time limit*, only in a session nobody watches (`-p`,
+    the SDK; subagents of such a session included): the command is
+    stopped when it has run for its limit, the `timeout` of a
+    `run_in_background` call or else 30 minutes (10 minutes for a
+    single-prompt `-p` run; `BASH_DEFAULT_BACKGROUND_TIMEOUT_MS` raises
+    the 30), never under the Bash default timeout and at most 2 hours
+    (or `BASH_MAX_TIMEOUT_MS` when that is longer). A command moved to
+    the background for a message gets the timeout it was started with
+    on top. The record ends `killed` with `detail: "background time
+    limit"`; the notification's summary is `Background command
+    "<description>" was stopped after reaching its background time
+    limit` and after `</task-notification>` comes `<note>This is the
+    background time limit, not a failure of the command: it applies
+    however the command was moved to the background. A command that
+    needs longer can pass a `timeout` up to <max> ms with
+    `run_in_background`.</note>` (`metadata.trigger:
+    "process_deadline"`). In such a session the `Bash` description and
+    the `run_in_background` parameter state the limit, and a moved
+    command's result says `If it is still running after <d> in the
+    background, it will be stopped and you will be notified.`
+  - *Quiet check-in*, off by default as Claude Code's flag without its
+    server (`processes.quiet_checkin`, at least `10s`): after that long
+    without output, while the session is idle and the user sent nothing
+    since, the summary is `Background command "<description>" is still
+    running after <d>, with no new output for <d>` (`metadata.trigger:
+    "process_checkin"`); the interval doubles after each check-in.
+- **Background tasks off.** With `agents.disable_background_tasks`
+  (`SXH_DISABLE_BACKGROUND_TASKS`) or `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`
+  set to a true value in the session's environment, `Bash` has no
+  `run_in_background` parameter (one that is sent is ignored: the
+  command runs in the foreground) and blocks no foreground `sleep`;
+  `tool.background` (Ctrl+B) fails with a conflict whose message ends
+  `Background tasks are disabled in this session.`; no command moves at
+  its timeout or for a message; MCP calls do not move either.
 - **Idle reaping** is explicit and **off by default** (`idle_reap_after:
   "0s"`): sxh never kills a background process on its own. Set
   `processes.idle_reap_after` to stop a managed process that wrote no

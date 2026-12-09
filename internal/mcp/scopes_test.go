@@ -253,3 +253,26 @@ func TestHeadersHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A plugin server with the endpoint of a configured server, or of an
+// earlier plugin server, is left out (Claude Code 2.1.339, captured).
+func TestResolveDropsDuplicatePluginEndpoints(t *testing.T) {
+	user := defs(t, ScopeUser, `{"mcpServers":{"mine":{"type":"http","url":"https://example.com/mcp"},"tool":{"command":"srv","args":["--x"]}}}`)
+	plugin := []ServerConfig{
+		{Name: "plugin_kit_remote", Scope: ScopePlugin, Plugin: "kit", URL: "https://example.com/mcp/", Type: "http"},
+		{Name: "plugin_kit_local", Scope: ScopePlugin, Plugin: "kit", Command: "srv", Args: []string{"--x"}},
+		{Name: "plugin_kit_other", Scope: ScopePlugin, Plugin: "kit", Command: "srv", Args: []string{"--y"}},
+		{Name: "plugin_two_other", Scope: ScopePlugin, Plugin: "two", Command: "srv", Args: []string{"--y"}},
+	}
+	res := Resolve(Inputs{User: user, Plugin: plugin})
+	var got []string
+	for _, s := range res.Servers {
+		got = append(got, s.Name)
+	}
+	if strings.Join(got, ",") != "plugin_kit_other,mine,tool" {
+		t.Fatalf("servers = %v", got)
+	}
+	if strings.Join(res.Duplicates, ",") != "plugin_kit_remote = mine,plugin_kit_local = tool,plugin_two_other = plugin_kit_other" {
+		t.Fatalf("duplicates = %v", res.Duplicates)
+	}
+}

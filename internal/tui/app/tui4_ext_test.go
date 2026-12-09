@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"github.com/sxh-io/sxh/internal/tui/commands"
 	"reflect"
 	"strings"
 	"testing"
@@ -799,6 +800,7 @@ func TestGoldenPluginErrors(t *testing.T) {
 	goldens(t, "plugin-errors", pluginFixture, func(f *fixture) {
 		f.command("/plugin")
 		f.key("right")
+		f.key("right")
 	})
 }
 
@@ -812,7 +814,7 @@ func TestPluginInstalledTabAndDetailListsEveryComponent(t *testing.T) {
 	if f.topID() != "plugin" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("Plugins  Installed   Errors (3)", "⌕ Search installed items…", "Needs attention", "⚠ lint", "Plugin  project · partly loaded · 1 skill",
+	f.mustContain("Plugins  Discover   Installed   Marketplaces   Errors (3)", "⌕ Search installed items…", "Needs attention", "⚠ lint", "Plugin  project · partly loaded · 1 skill",
 		"⚠ notes", "Plugin  user · changed since enabled · not loaded · 2 commands",
 		"User", "◯ toolkit", "Plugin  user · disabled · 1 command · 1 hook · 1 MCP server · 1 output style")
 	f.key("enter") // lint
@@ -841,6 +843,7 @@ func TestPluginInstalledTabAndDetailListsEveryComponent(t *testing.T) {
 	f.key("esc")
 	f.mustContain("⚠ lint", "◯ toolkit")
 	// Errors (3): what failed to load, the focused one explained.
+	f.key("right")
 	f.key("right")
 	f.mustContain("❯ ✘ lint", "project", "skills/old/SKILL.md: missing description", "✘ lint", "⚠ notes")
 	f.key("down")
@@ -1106,7 +1109,8 @@ Network hosts:
 func TestPluginEmptyListExplained(t *testing.T) {
 	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) { l.Respond("plugin.list", obj{"trusted": false}) }, "plugins")
 	f.command("/plugin")
-	f.mustContain("Plugins  Installed   Errors", "This workspace is not trusted: project plugins are not loaded.", "sxh-daemon installs nothing from the network.")
+	f.mustContain("Plugins  Discover   Installed   Marketplaces   Errors", "This workspace is not trusted: project plugins are not loaded.", "Marketplace plugins are in the Discover tab.")
+	f.key("right")
 	f.key("right")
 	f.mustContain("No plugin errors")
 }
@@ -1137,4 +1141,64 @@ func TestPluginDialogReloadsOnEvent(t *testing.T) {
 	f.link.Respond("plugin.list", pluginList("enabled"))
 	f.emit(f.eph("extensions.reloaded", obj{"reason": "plugin_enabled"}))
 	f.mustContain("✔ toolkit")
+}
+
+// /plugin opens on Discover when a marketplace offers plugins; installing
+// one closes the dialog with Claude Code 2.1.339's record (captured):
+// "❯ /plugin" / "⎿  ✓ Installed alpha. Plugin is now active.".
+func TestPluginDiscoverInstall(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("plugin.list", obj{"trusted": true, "marketplaces": []obj{{
+			"name": "git-mkt", "source": "directory", "install_location": "/m/git-mkt",
+			"plugins": []obj{{"id": "alpha@git-mkt", "name": "alpha", "description": "Alpha plugin", "version": "1.2.0", "author": "A"}},
+		}}})
+		l.Respond("plugin.install", obj{"id": "alpha@git-mkt", "scope": "user", "version": "1.2.0", "message": "Successfully installed plugin: alpha@git-mkt (scope: user)"})
+	}), append([]string{"plugins", "plugin_marketplaces"}, recFeatures...)...)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
+	f.command("/plugin")
+	f.mustContain("Plugins  Discover   Installed   Marketplaces   Errors", "[ ] alpha", "git-mkt", "Alpha plugin", "Space to toggle")
+	f.key("enter")
+	f.mustContain("Marketplace:  git-mkt", "Version:      1.2.0", "Author:       A", "Install for you (user scope)",
+		"Install for all collaborators on this repository (project scope)", "Install for you, in this repo only (local scope)", "Not now")
+	f.key("enter")
+	var p struct{ Plugin, Scope string }
+	lastParams(t, f.link, "plugin.install", &p)
+	if p.Plugin != "alpha@git-mkt" || p.Scope != "user" {
+		t.Fatalf("plugin.install params %+v", p)
+	}
+	if f.topID() == "plugin" {
+		t.Fatalf("the dialog stayed open:\n%s", f.screen())
+	}
+	wantRecord(t, f, "plugin", "", "✓ Installed alpha. Plugin is now active.", "", false)
+
+	// /plugin install <id> and /plugin marketplace add <source> go to the daemon.
+	g := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("plugin.install", obj{"id": "alpha@git-mkt", "scope": "project", "message": "Successfully installed plugin: alpha@git-mkt (scope: project)"})
+		l.Respond("plugin.marketplace.add", obj{"name": "git-mkt", "message": "Successfully added marketplace: git-mkt"})
+	}, "plugins", "plugin_marketplaces")
+	g.command("/plugin install alpha@git-mkt --scope project")
+	lastParams(t, g.link, "plugin.install", &p)
+	if p.Plugin != "alpha@git-mkt" || p.Scope != "project" {
+		t.Fatalf("slash install params %+v", p)
+	}
+	g.mustContain("Successfully installed plugin: alpha@git-mkt (scope: project)")
+	g.command("/plugin marketplace add owner/repo")
+	var a struct{ Source string }
+	lastParams(t, g.link, "plugin.marketplace.add", &a)
+	if a.Source != "owner/repo" {
+		t.Fatalf("marketplace add params %+v", a)
+	}
+	g.mustContain("Successfully added marketplace: git-mkt")
+}
+
+// /skill-doctor answers as Claude Code 2.1.339 does without traffic to
+// Anthropic (captured), and is not in the menu.
+func TestSkillDoctorIsNotAvailable(t *testing.T) {
+	f := newTUI4Fixture(t, nil, "skills")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	f.command("/skill-doctor")
+	f.mustContain("∷ /skill-doctor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.")
+	if c, _ := commands.Lookup("skill-doctor"); c == nil || !c.Hidden {
+		t.Fatalf("skill-doctor command %+v", c)
+	}
 }

@@ -26,3 +26,11 @@ func AgentViewOff(v *prefs.Values, getenv func(string) string) string {
 }
 
 func (m *Model) agentViewOff() string { return AgentViewOff(m.prefs, os.Getenv) }
+
+// leftOpensAgents reports whether ← on an empty composer leads to the
+// agents view: Claude Code 2.1.337 passes
+// `leftArrowOpensAgents: !disableAgentView && getGlobalConfig().leftArrowOpensAgents !== false`
+// to the gesture, and shows the `← for agents` hints under the same rule.
+func (m *Model) leftOpensAgents() bool {
+	return m.agentViewOff() == "" && m.prefs.Bool(prefs.LeftArrowAgents, true)
+}

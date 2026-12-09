@@ -192,6 +192,11 @@ func (m *Model) openHub(root bool) {
 		Terminal:   m.gate(string(daemonlink.GateShellTerminal)),
 		Moved:      !root && !m.o.Hub && !hubUI(m).viaHub[m.s.ID()],
 	}
+	o.DefaultToAgents = m.prefs.Bool(prefs.DefaultToAgents, false)
+	o.SessionCommand = func(name string) bool {
+		_, ok := commands.Lookup(name)
+		return ok
+	}
 	if o.Workspace == "" {
 		o.Workspace = m.o.Workspace
 	}
@@ -310,12 +315,15 @@ func (m *Model) pollHub() tea.Cmd {
 				if h.TakePrefsDirty() {
 					m.saveHubPrefs(h.Prefs())
 				}
+				// The agents view's own notifications (HUB-17).
+				notes := m.hubNotify(h.TakeNotifications())
 				// The peek moved to another row while this overview was
 				// on its way (HUB-23): load it now, the frame hook may
 				// not run again on a quiet screen.
 				if id := h.TakePeekWanted(); id != "" {
-					return m.peek(id)
+					return tea.Batch(notes, m.peek(id))
 				}
+				return notes
 			}
 			return nil
 		}
@@ -1385,16 +1393,18 @@ func (m *Model) hubPrefsPath() string {
 	return filepath.Join(filepath.Dir(m.o.HistoryPath), "tui", "hub.json")
 }
 
-// loadHubPrefs reads the stored hub choices (empty on any error).
+// loadHubPrefs reads the stored hub choices (empty on any error); the
+// grouping comes from fleetViewGroupMode and the daemon's document is
+// read once the hub is open (hubprefs.go).
 func (m *Model) loadHubPrefs() hub.Prefs {
-	var p hub.Prefs
-	path := m.hubPrefsPath()
-	if path == "" {
-		return hubUI(m).prefs
+	p := hubUI(m).prefs
+	if path := m.hubPrefsPath(); path != "" {
+		p = hub.Prefs{}
+		if b, err := os.ReadFile(path); err == nil {
+			_ = json.Unmarshal(b, &p)
+		}
 	}
-	if b, err := os.ReadFile(path); err == nil {
-		_ = json.Unmarshal(b, &p)
-	}
+	m.hubPrefsOpened(&p)
 	return p
 }
 
@@ -1402,19 +1412,6 @@ func (m *Model) loadHubPrefs() hub.Prefs {
 // gone are dropped by the hub before it asks.
 func (m *Model) saveHubPrefs(p hub.Prefs) {
 	hubUI(m).prefs = p
-	path := m.hubPrefsPath()
-	if path == "" {
-		return
-	}
-	b, err := json.MarshalIndent(p, "", "  ")
-	if err != nil {
-		return
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return
-	}
-	tmp := path + ".tmp"
-	if os.WriteFile(tmp, append(b, '\n'), 0o600) == nil {
-		_ = os.Rename(tmp, path)
-	}
+	m.hubPrefsSaved(p)
+	m.writeHubPrefsFile(p)
 }

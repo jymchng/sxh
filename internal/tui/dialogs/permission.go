@@ -180,6 +180,11 @@ func NewPermission(env Env, a *state.Approval, o PermissionOptions) *Permission 
 	if a.Tool == "WebFetch" {
 		no = noLongLabel
 	}
+	if a.Tool == sandboxNetworkTool {
+		// Claude Code's sandbox prompt: "No, and tell Claude what to do
+		// differently (esc)".
+		no = noLongLabel + " (esc)"
+	}
 	opts = append(opts, Option{Label: no, Value: "no"})
 	p.sel = NewSelect(opts)
 	p.high = a.Risk == state.RiskHigh
@@ -307,6 +312,10 @@ func (p *Permission) HandleAction(env Env, a keymap.Action, key string) (bool, t
 			p.sel.Editing, p.sel.Field = -1, ""
 			return true, nil
 		}
+		if ap.Tool == sandboxNetworkTool {
+			// Claude Code's sandbox prompt takes no comment.
+			return true, nil
+		}
 		if o, ok := p.sel.Current(); ok && (o.Value == "yes" || o.Value == "no") {
 			p.sel.Editing = p.sel.Cursor
 			if o.Value == "yes" {
@@ -351,8 +360,11 @@ func (p *Permission) HandleAction(env Env, a keymap.Action, key string) (bool, t
 		}
 		p.sent = true
 		// A child's request: Esc denies that one call without stopping
-		// the child (PERM-18).
-		return true, p.emit(ap, DecideIntent{ApprovalID: ap.ID, TurnID: ap.TurnID, Note: "cancelled by user", CancelTurn: !p.Foreign()}, "", nil)
+		// the child (PERM-18). The sandbox's question about a host only
+		// refuses the connection: the command and the turn go on (Claude
+		// Code resolves the host's requests and interrupts nothing).
+		return true, p.emit(ap, DecideIntent{ApprovalID: ap.ID, TurnID: ap.TurnID, Note: "cancelled by user",
+			CancelTurn: !p.Foreign() && ap.Tool != sandboxNetworkTool}, "", nil)
 	case SelectChosen:
 		return true, p.choose(ap)
 	}
@@ -394,7 +406,7 @@ func (p *Permission) choose(ap *state.Approval) tea.Cmd {
 	case strings.HasPrefix(o.Value, "then:"):
 		d.Approve, thenMode = true, strings.TrimPrefix(o.Value, "then:")
 	default:
-		d.CancelTurn = note == "" && !p.Foreign()
+		d.CancelTurn = note == "" && !p.Foreign() && ap.Tool != sandboxNetworkTool
 	}
 	if d.Approve && p.high && p.armed != p.sel.Cursor {
 		// PERM-15: a high-risk approval needs a second confirmation.
@@ -635,9 +647,13 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if s := strings.TrimSpace(a.Summary); sp.intent == "" && s != "" && s != strings.TrimSpace(sp.subject) && !sp.ownReason && !sp.noSummary {
 		head = append(head, Indent(term.Sanitize(s, term.Prose), w, 1)...)
 	}
-	head = append(head, Dashed(env, w))
+	if !sp.hostLine {
+		head = append(head, Dashed(env, w))
+	}
 	hidden := term.HiddenChars(sp.subject)
 	switch {
+	case sp.hostLine:
+		subj = append(subj, " "+th.Render(theme.Subtle, "Host:")+" "+term.Truncate(term.Sanitize(sp.subject, term.Inline), max1(w-8)))
 	case p.editing:
 		r := []rune(p.edit)
 		at := min(max(p.editPos, 0), len(r))
@@ -671,7 +687,9 @@ func (p *Permission) View(env Env, w, h int) []string {
 			}
 		}
 	}
-	body = append(body, Dashed(env, w))
+	if !sp.hostLine {
+		body = append(body, Dashed(env, w))
+	}
 	if len(hidden) > 0 {
 		var names []string
 		for _, r := range hidden {
@@ -776,7 +794,11 @@ func (p *Permission) View(env Env, w, h int) []string {
 		ask = append(ask, Indent(th.Render(theme.Warning, p.notice), w, 1)...)
 	}
 	var warn []string // the one-line warnings, kept in the compact layout
-	for _, l := range body[1:] {
+	rest := body
+	if !sp.hostLine {
+		rest = body[1:] // after the dashed rule
+	}
+	for _, l := range rest {
 		warn = append(warn, term.Truncate(l, w))
 	}
 
@@ -785,7 +807,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 	// while a comment is typed), and "ctrl+x ctrl+k twice to stop
 	// background agents" while one runs.
 	hint := hintAmend
-	if a.Tool == "WebFetch" {
+	if a.Tool == "WebFetch" || a.Tool == sandboxNetworkTool {
 		hint = hintConfirm
 	}
 	if env.HasGate(GatePermissionAmend) {
@@ -911,7 +933,7 @@ func escapeLen(s string) int {
 // spec is the tool-specific text of a prompt.
 type spec struct {
 	title, subject, reason, question, noun string
-	intent                                 string // line under the title (MCP: "<server> — <tool>: (MCP)")
+	intent                                 string // line under the title (MCP: "<server> — <Tool> Tool: (MCP)")
 	kind                                   string // "" | "diff"
 	path, old, new                         string
 	create                                 bool
@@ -933,7 +955,17 @@ type spec struct {
 	plainLines bool
 	// about, aboutText: the About block of an MCP tool.
 	about, aboutText string
+	// hostLine: the subject is a host, shown as a dim "Host:" and the
+	// host, without the dashed rules (the sandbox's network prompt).
+	hostLine bool
 }
+
+// The sandbox proxy's question about a host (the daemon's
+// permissions.SandboxNetworkTool and its title).
+const (
+	sandboxNetworkTool  = state.SandboxNetworkTool
+	sandboxNetworkTitle = "Network request outside of sandbox"
+)
 
 // aboutMaxLines bounds the description of the About block.
 const aboutMaxLines = 6
@@ -996,6 +1028,20 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 	}
 	if a.Tool == "Workflow" {
 		return describeWorkflow(args)
+	}
+	if a.Tool == sandboxNetworkTool {
+		// Claude Code 2.1.337's question about a host off the sandbox's
+		// allow list: the title, "Host: <host>", the question; no rules
+		// around the host.
+		var net struct {
+			Host string `json:"host"`
+		}
+		_ = json.Unmarshal(args, &net)
+		if net.Host == "" {
+			net.Host = a.Resource
+		}
+		return spec{title: sandboxNetworkTitle, subject: net.Host, hostLine: true, noSummary: true, ownReason: true,
+			question: "Do you want to allow this connection?", noun: "connection"}
 	}
 	if sp, ok := describeWeb(a, args); ok {
 		return sp

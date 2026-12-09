@@ -126,6 +126,11 @@ These answers apply to the 27 questions below:
 - **6. Permission grants:** as Claude Code (the default rule).
 - **7 and 8. Skill `allowed-tools` and `!cmd` expansions:** as Claude Code (pre-approved, no prompt).
 - **Sandbox credentials (2026-12-09, from wave 3A):** `mask` credentials and `network.tlsTerminate` stay fail-closed (no TLS termination, no credential injection); recorded in differences-from-cc.md §8.
+- **Ctrl+R (2026-12-09, owner report):** Claude Code 2.1.339 has a history picker instead of the inline `search prompts:` search sxh matched; COMP-06 is reopened and given to group 3E.
+- **Unverifiable Claude Code features (2026-12-09):** build from a best guess, each marked as a guess in the docs: `CLAUDE_CODE_MANAGED_SETTINGS_PATH`, `policyHelper`/`policyHelpers`, plugin dependencies, `plugin eval`, MCP 2026-07-28 with MCP-served skills and `WaitForMcpServers`, and the unread environment variables listed in differences-from-cc.md.
+- **`/plugin` Installed tab (2026-12-09):** as Claude Code 2.1.339, with MCP servers and skills, their token size and usage.
+- **MCP call limits (2026-12-09):** Claude Code's, kept.
+- **Pull request worktrees (2026-12-09):** fetch with the user's git config and credential helper.
 - **Sandbox violations (2026-12-09, from wave 3A):** as Claude Code: a monitor of refused file writes and the proxy's prompt for a host off the allow list (group 3F).
 - **Slash-command questions (2026-12-08):**
   - the loops pane is removed;
@@ -548,6 +553,10 @@ when two reviews met them; the wave tables above name each once.
 - Owner decision: none
 
 #### Skills, plugins, MCP
+
+- Status (2026-12-09, branch worktree-agent-skills3, wave 3B), checked on `claude` 2.1.339 itself against a local stand-in for the Messages API and a probe MCP server (isolated home, proxy blocked; nothing sent to Anthropic). Done: every item of this section except the ones below; the tests are listed per requirement in `docs/tui/traceability.json` (EXT-04, EXT-05, EXT-08, EXT-10, EXT-13, EXT-15, EXT-16).
+- Captured and found already equal, so nothing changed: the skill listing over budget (whole descriptions while they fit, then names only, no note in the request); a failed MCP call stays in its group (`Called probe 3 times · 1 failed`); `MCP_CONNECT_TIMEOUT_MS` and `MCP_CONNECTION_NONBLOCKING` change nothing observable in print mode (only `MCP_TIMEOUT` does).
+- Not done, with the reason: MCP-served skills and the MCP revision 2026-07-28 (`server/discover`; 2.1.339 falls back to 2025-11-25 against the probe, the newer exchange could not be captured); `WaitForMcpServers` (never offered in the captures); `/skill-doctor` (2.1.339 answers `/skill-doctor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.`); plugin dependencies, `plugin eval`, the Built-in tab and the Anthropic directory of `/plugin` (they need Anthropic's services); LSP servers, UI mods and the channel permission relay (separate owner decisions).
 
 ##### Several skills in one message
 - IDs: EXT-06; knowledge: 07-skills-and-plugins.md: "[docs] Stacked skills: the terminal expands the first skill"

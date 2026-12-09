@@ -270,6 +270,36 @@
           "text": ["Background-started-marker."]
         }
       ]
+    },
+    {
+      "name": "sandbox-net",
+      "match": "^e2e sandbox net",
+      "steps": [
+        {
+          "text": ["Fetching."],
+          "tool_calls": [
+            {"id": "call_sbnet", "name": "Bash", "args": {"command": "curl -s --noproxy '' -o /dev/null -w 'code=%{http_code}' http://127.0.0.1:9/ ; echo sandbox-net-ran"}}
+          ]
+        },
+        {
+          "text": ["Sandbox-net-follow-up-marker."]
+        }
+      ]
+    },
+    {
+      "name": "sandbox-write",
+      "match": "^e2e sandbox write",
+      "steps": [
+        {
+          "text": ["Writing."],
+          "tool_calls": [
+            {"id": "call_sbwrite", "name": "Bash", "args": {"command": "(echo x > /sxh-e2e-refused) 2>/dev/null || echo sandbox-write-refused"}}
+          ]
+        },
+        {
+          "text": ["Sandbox-write-follow-up-marker."]
+        }
+      ]
     }
   ],
   "on_exhausted": "echo"

@@ -20,7 +20,21 @@ type Skill struct {
 	WhenToUse    string
 	ArgumentHint string
 	AllowedTools []string
-	Model        string
+	// DisallowedTools are the frontmatter's "disallowed-tools": tools the
+	// model cannot call while the skill's turn runs.
+	DisallowedTools []string
+	// Arguments are the frontmatter's argument names ("$<name>").
+	Arguments []string
+	// Shell is the frontmatter's "shell" ("bash", the default, or
+	// "powershell"): what runs the skill's shell expansions.
+	Shell string
+	// Background is the frontmatter's "background" of a forked skill
+	// (nil: the default, true).
+	Background *bool
+	// Vars are the "${NAME}" values of this rendering (set by the
+	// caller: CLAUDE_SESSION_ID and the like).
+	Vars  map[string]string
+	Model string
 	// Effort is the reasoning effort while the skill is active ("" keeps
 	// the session's).
 	Effort string
@@ -79,13 +93,87 @@ func (s Skill) EstimatedTokens() int { return (len(s.Body) + 3) / 4 }
 // ProjectSkillRoots lists the skill directories of a workspace in
 // precedence order.
 func ProjectSkillRoots(workspace string) []Root {
-	if workspace == "" {
+	var out []Root
+	for _, dir := range ProjectDirsUp(workspace) {
+		out = append(out, DirSkillRoots(dir)...)
+	}
+	return out
+}
+
+// DirSkillRoots lists the skill directories of one folder (a project
+// folder, an additional directory, a nested folder).
+func DirSkillRoots(dir string) []Root {
+	if dir == "" {
 		return nil
 	}
 	return []Root{
-		{Dir: filepath.Join(workspace, ".sxh", "skills"), Scope: ScopeProject, Source: SourceSxh},
-		{Dir: filepath.Join(workspace, ".claude", "skills"), Scope: ScopeProject, Source: SourceClaude},
+		{Dir: filepath.Join(dir, ".sxh", "skills"), Scope: ScopeProject, Source: SourceSxh},
+		{Dir: filepath.Join(dir, ".claude", "skills"), Scope: ScopeProject, Source: SourceClaude},
 	}
+}
+
+// ManagedSkillRoots lists the managed skill directory of a managed
+// settings file: <its folder>/.claude/skills (Claude Code's
+// /etc/claude-code/.claude/skills).
+func ManagedSkillRoots(managedSettings string) []Root {
+	if managedSettings == "" {
+		return nil
+	}
+	return []Root{{Dir: filepath.Join(filepath.Dir(managedSettings), ".claude", "skills"), Scope: ScopeManaged, Source: SourceManaged}}
+}
+
+// NestedSkillDirs lists the folders between a file and the workspace
+// (the workspace excluded, the nearest first) that hold a skills
+// directory: Claude Code loads the skills of a nested folder
+// ("packages/web/.claude/skills") once a file under it is in play.
+func NestedSkillDirs(workspace, file string) []string {
+	workspace, file = filepath.Clean(workspace), filepath.Clean(file)
+	var out []string
+	for dir := filepath.Dir(file); strings.HasPrefix(dir, workspace+string(filepath.Separator)); dir = filepath.Dir(dir) {
+		for _, r := range DirSkillRoots(dir) {
+			if st, err := os.Stat(r.Dir); err == nil && st.IsDir() {
+				out = append(out, dir)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// SyncedDir is the folder of a skills directory that holds the skills
+// synced from claude.ai; Claude Code never reads it as a skill.
+const SyncedDir = "synced"
+
+// reservedSkillName reports a name Claude Code refuses to load:
+// "anthropic-skills" and everything in that namespace.
+func reservedSkillName(name string) bool {
+	return name == "anthropic-skills" || strings.HasPrefix(name, "anthropic-skills:")
+}
+
+// SkillsDirPluginManifest is the file that makes a folder of a skills
+// directory a plugin ("<name>@skills-dir") instead of a skill.
+var SkillsDirPluginManifest = filepath.Join(".claude-plugin", "plugin.json")
+
+// SkillsDirPlugins lists the folders of the roots that hold a plugin
+// manifest: Claude Code loads each as the plugin "<name>@skills-dir".
+func SkillsDirPlugins(roots []Root) []string {
+	var out []string
+	for _, root := range roots {
+		entries, err := os.ReadDir(root.Dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if strings.HasPrefix(e.Name(), ".") || e.Name() == SyncedDir {
+				continue
+			}
+			dir := filepath.Join(root.Dir, e.Name())
+			if st, err := os.Stat(filepath.Join(dir, SkillsDirPluginManifest)); err == nil && st.Mode().IsRegular() {
+				out = append(out, dir)
+			}
+		}
+	}
+	return out
 }
 
 // UserSkillRoots lists the skill directories of the user config directory.
@@ -107,15 +195,28 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 		if root.Dir == "" {
 			continue
 		}
-		entries, err := os.ReadDir(root.Dir)
-		if err != nil {
-			continue
-		}
-		for _, e := range entries {
-			dir := filepath.Join(root.Dir, e.Name())
-			if st, err := os.Stat(dir); err != nil || !st.IsDir() || strings.HasPrefix(e.Name(), ".") {
+		type skillDir struct{ name, dir string }
+		var entries []skillDir
+		if root.Single != "" {
+			entries = []skillDir{{root.Single, root.Dir}}
+		} else {
+			list, err := os.ReadDir(root.Dir)
+			if err != nil {
 				continue
 			}
+			for _, e := range list {
+				dir := filepath.Join(root.Dir, e.Name())
+				if st, err := os.Stat(dir); err != nil || !st.IsDir() || strings.HasPrefix(e.Name(), ".") || e.Name() == SyncedDir {
+					continue
+				}
+				if _, err := os.Stat(filepath.Join(dir, SkillsDirPluginManifest)); err == nil {
+					continue // a plugin "<name>@skills-dir" (SkillsDirPlugins)
+				}
+				entries = append(entries, skillDir{e.Name(), dir})
+			}
+		}
+		for _, e := range entries {
+			dir := e.dir
 			p := filepath.Join(dir, "SKILL.md")
 			if _, err := os.Stat(p); err != nil {
 				continue
@@ -132,10 +233,18 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 			}
 			name := fm.Get("name")
 			if name == "" {
-				name = e.Name()
+				name = e.name
 			}
 			if !validName(name) {
 				problems = append(problems, Problem{Path: p, Message: fmt.Sprintf("invalid skill name %q (no spaces, ':' or '/')", name)})
+				continue
+			}
+			if !displayableName(name) {
+				problems = append(problems, Problem{Path: p, Message: fmt.Sprintf("skill name %q refused: it holds a hidden, control or private-use character or an angle bracket; rename it", name)})
+				continue
+			}
+			if reservedSkillName(name) {
+				problems = append(problems, Problem{Path: p, Message: fmt.Sprintf("skill name %q is reserved (anthropic-skills)", name)})
 				continue
 			}
 			if root.Namespace != "" {
@@ -151,6 +260,9 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 				WhenToUse:              fm.Get("when_to_use"),
 				ArgumentHint:           fm.Get("argument-hint"),
 				AllowedTools:           fm.List("allowed-tools"),
+				DisallowedTools:        fm.List("disallowed-tools"),
+				Arguments:              ArgumentNames(fm),
+				Shell:                  strings.ToLower(fm.Get("shell")),
 				Model:                  fm.Get("model"),
 				Effort:                 strings.ToLower(fm.Get("effort")),
 				Agent:                  fm.Get("agent"),
@@ -163,6 +275,10 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 				Dir:                    dir,
 				Body:                   body,
 				Hooks:                  hooksBlock,
+			}
+			if _, set := fm["background"]; set {
+				bg := fm.Bool("background", true)
+				s.Background = &bg
 			}
 			switch ctx := strings.ToLower(fm.Get("context")); ctx {
 			case "":
@@ -208,7 +324,7 @@ func renderSkill(s Skill, arguments string, run ShellFunc) (string, error) {
 	if s.Prompt != nil {
 		return s.Prompt(arguments), nil
 	}
-	return Render(s.Body, arguments, run)
+	return RenderWith(s.Body, arguments, RenderOptions{Run: run, Names: s.Arguments, Vars: s.Vars})
 }
 
 // SkillInvocationPrompt is the prompt of a skill the user ran as

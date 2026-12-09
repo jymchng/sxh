@@ -4,6 +4,47 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: v0.1.65, Anthropic system-message placement (owner report)
+
+- **v0.1.64 published** (run 48351171570, the macOS job on Intel): 10 assets.
+- **Fix (owner report):** after a turn that failed before the model answered, `/model`'s notice sat between two prompts as a mid-conversation `system` message, and Anthropic refused every later request. `providers.PlaceSystemMessages` keeps a system message only right before an assistant message or at the end, and turns the others into system reminders. Test: `TestPlaceSystemMessages`.
+- **Owner decision:** `/autofix-pr` gets a local version, built by 3H, which is also diffing Claude Code's whole command list against sxh.
+
+## 2026-12-09 CET: v0.1.64, wave 3F (agents, background, sandbox) and Intel macOS ci
+
+- **v0.1.63 not published:** GitHub cancelled its macOS job three times ("not acquired by Runner … capacity constraints"); the other 10 ci jobs passed. Owner decision: the macOS ci job runs on `macos-15-intel`.
+- **Merged `worktree-agent-bg3f`** (3c29d498):
+  - sandbox: the host prompt ("Network request outside of sandbox"); refused-write reports (seccomp on Linux, `log stream` on macOS); `sandbox.violation`;
+  - plan mode after bypass;
+  - `CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY` limits the parallel MCP calls;
+  - goals re-prompt and the impossible verdict; background command limits; cron ids and jitter, `/loop` jittered and kept across `/clear` (`schedule.move`);
+  - subagents: `agent.cancel_all`, report scanning, API-error texts, budget halt;
+  - agents view preferences.
+  - Its end-to-end tests found and fixed two sandbox bugs: refusing a host cancelled the turn, and the shell call showed "Not run · rejected".
+  - Branch ci (run 48345900790): every job passed except macOS, which was cancelled before it ran; macOS passed on the previous commit.
+- **Fable limit** until 2026-12-12 10:00 Berlin; 3E, 3G and 3H continue on Opus 5.5.
+
+## 2026-12-09 CET: v0.1.63, wave 3B released; procs test race fixed
+
+- **v0.1.62 release failed in its ci** (run 48339382877):
+  - `TestLogCapIsReported` failed in the coverage gate. The test read events right after `Get` said "exited"; the event is stored just after. Fixed in the test, in both tests that had the pattern.
+  - The macOS job was cancelled again for lack of a runner.
+- **Release gate:** an attempt to reuse main's ci result instead of running ci in the release was reverted at the owner's request; doing it safely means reading every attempt of every run. The release runs the whole ci again. Locally only gofmt, vet, build and the changed code's tests.
+
+## 2026-12-09 CET: v0.1.62, skills, plugins and MCP as Claude Code's (wave 3B)
+
+- **Merged `worktree-agent-skills3`** (35cabe80). It failed its own full ci run (48323569646) only on the two tests v0.1.61 fixed.
+  - Skills: arguments, discovery, rule forms, usage counts, transcript rows.
+  - Plugins: marketplaces and the plugin CLI; `/plugin` with four tabs.
+  - MCP: protocol 2025-11-25, URL elicitation, resource tools, parallel read-only calls, Claude Code's call limits.
+  - `/skill-doctor` shows Claude Code's line.
+- **v0.1.61 release:**
+  - The first attempt had the macOS job cancelled (no GitHub macOS runner); rerun, it passed.
+  - Publishing then failed because ci's test artifacts landed in `dist/`; fixed with `pattern: dist-*`.
+  - Republished by `workflow_dispatch` (run 48335976505), the full ci gate included: 10 assets.
+- **Fable limit hit** (resets 2026-12-12 10:00 Berlin). 3E, 3F, 3G and 3H were relaunched on Opus 5.5 in their own worktrees.
+- **Owner answers:** build unverifiable features from a best guess; build the richer `/plugin` Installed tab; keep Claude Code's MCP limits; pull request worktrees fetch with the user's git credentials.
+
 ## 2026-12-09 CET: v0.1.61, ci green with the full suite
 
 - **Merged `worktree-agent-cigreen`** (77413666). Its full `ci` passed 3 times in a row (runs 48322186742, 48323692543, 48325466870; 11/11 jobs each).

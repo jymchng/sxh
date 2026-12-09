@@ -290,6 +290,8 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	msgs := req.Messages
 	if !providers.AcceptsMidConversationSystem(model, lookup) {
 		msgs = providers.SystemAsReminders(msgs)
+	} else {
+		msgs = providers.PlaceSystemMessages(msgs)
 	}
 	budgetMode := req.Thinking == providers.ThinkingBudget && (req.Effort != "" || req.ThinkingBudget > 0 || req.ThinkingAlways)
 	var marked [][2]int // the caller's own cache breakpoints (cache.go)

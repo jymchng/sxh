@@ -301,13 +301,25 @@ func (t *transcriptMode) View(env dialogs.Env, w, h int) []string {
 		bottom = []string{t.footer(w)}
 	}
 	rule := m.th.Render(theme.Rule, layout.Rule(w, m.g.Rule))
-	transH := max(h-1-len(bottom), 1)
+	// Rows under the transcript (the sandbox's violations).
+	var tail []string
+	for _, fn := range tmodeTails {
+		tail = append(tail, fn(m, w)...)
+	}
+	if len(tail) > h/2 {
+		tail = nil
+	}
+	transH := max(h-1-len(bottom)-len(tail), 1)
 	o := m.trOptions()
 	o.Detailed, o.ShowAll, o.Focus = true, t.showAll, false
 	rows := m.tr.View(m.s, w, transH, o)
-	out := append(append(rows, rule), bottom...)
+	out := append(append(append(rows, tail...), rule), bottom...)
 	return layout.Fit(out, w, h)
 }
+
+// tmodeTails render rows between the transcript and the rule of
+// transcript mode (register from init()).
+var tmodeTails []func(m *Model, w int) []string
 
 // footer: "  Showing detailed transcript · ctrl+o to toggle · ctrl+e to
 // show all · ? for shortcuts" (tui/12, TERM-08), the match counter right.

@@ -81,8 +81,11 @@ type options struct {
 	print       bool
 	version     bool
 	// hub starts the terminal UI on the agent hub (`sxh agents`).
-	hub           bool
-	hubIfAllowed  bool // --agents-view-if-allowed: the hub unless the agent view is off
+	hub          bool
+	hubIfAllowed bool // --agents-view-if-allowed: the hub unless the agent view is off
+	// bare: `sxh` was run with no argument at all; only then does
+	// defaultToAgentsView open the agents view (Claude Code 2.1.337).
+	bare          bool
 	args          []string
 	settingsFlags // --profile, --settings, --setting-sources (profile.go)
 	launchFlags   // the rest of Claude Code's options (launchflags.go)
@@ -115,7 +118,11 @@ func parseFlags(args []string, out io.Writer) (*options, error) {
 	if err != nil {
 		return nil, err
 	}
-	return optionsOf(p, out)
+	o, err := optionsOf(p, out)
+	if o != nil {
+		o.bare = len(args) == 0
+	}
+	return o, err
 }
 
 // optionsOf turns the parsed root options into the launch options,
@@ -363,6 +370,9 @@ func launch(o *options) int {
 		}
 	}
 
+	if defaultToAgentsView(o, pv, stdoutTTY && isatty.IsTerminal(os.Stdin.Fd())) {
+		o.hubIfAllowed = true
+	}
 	if o.hubIfAllowed && app.AgentViewOff(pv, os.Getenv) == "" {
 		o.hub = true
 	}
@@ -886,4 +896,14 @@ func onboardingDone() bool {
 	}
 	g, err := l.ReadGlobal()
 	return err != nil || g.HasCompletedOnboarding
+}
+
+// defaultToAgentsView reports whether the global defaultToAgentsView
+// setting opens the agents view at this launch: as Claude Code 2.1.337
+// (`m=getGlobalConfig().defaultToAgentsView===!0, P=J||m&&se===void 0`,
+// behind "no arguments, stdin and stdout are terminals"), only for a
+// plain `sxh` at a terminal. A prompt, a flag or piped input starts a
+// conversation as before; the disableAgentView setting still wins.
+func defaultToAgentsView(o *options, pv *prefs.Values, tty bool) bool {
+	return o.bare && tty && !o.print && !o.background && !o.hub && pv.Bool(prefs.DefaultToAgents, false)
 }

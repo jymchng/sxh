@@ -61,10 +61,23 @@ type stdioTransport struct {
 
 // newStdioTransport prepares (does not start) a child process transport.
 // env entries ("K=V") are added to the daemon's environment.
+//
+// Claude Code's two switches apply:
+//   - CLAUDE_CODE_SHELL_PREFIX wraps the start: the prefix runs with the
+//     command and its arguments joined by spaces as its one argument;
+//   - CLAUDE_CODE_MCP_ALLOWLIST_ENV=1 gives the server a baseline
+//     environment (BaselineEnv) in place of the daemon's whole one.
 func newStdioTransport(command string, args []string, env []string, dir string) *stdioTransport {
+	if prefix := strings.TrimSpace(envx.Get("CLAUDE_CODE_SHELL_PREFIX")); prefix != "" {
+		command, args = prefix, []string{strings.Join(append([]string{command}, args...), " ")}
+	}
 	cmd := exec.Command(command, args...)
 	cmd.Dir = dir
-	cmd.Env = append(envx.Environ(), env...)
+	base := envx.Environ()
+	if envTruthy(envx.Get("CLAUDE_CODE_MCP_ALLOWLIST_ENV")) {
+		base = BaselineEnv(base)
+	}
+	cmd.Env = append(base, env...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	return &stdioTransport{cmd: cmd, stderr: &tailBuffer{}, doneCh: make(chan struct{})}
 }
@@ -252,3 +265,33 @@ func DialPipeWith(ctx context.Context, r io.ReadCloser, w io.WriteCloser, self C
 
 func (t *pipeTransport) done() <-chan struct{} { return t.doneCh }
 func (t *pipeTransport) err() error            { return nil }
+
+// baselineEnvNames are the variables a stdio server inherits under
+// CLAUDE_CODE_MCP_ALLOWLIST_ENV: the MCP SDK's default inherited
+// environment.
+var baselineEnvNames = map[string]bool{
+	"HOME": true, "LOGNAME": true, "PATH": true, "SHELL": true, "TERM": true, "USER": true,
+}
+
+// BaselineEnv keeps the baseline variables of env ("K=V" entries). A
+// value that starts with "()" is a shell function and is dropped, as
+// the SDK does.
+func BaselineEnv(env []string) []string {
+	out := make([]string, 0, len(baselineEnvNames))
+	for _, kv := range env {
+		k, v, ok := strings.Cut(kv, "=")
+		if ok && baselineEnvNames[k] && !strings.HasPrefix(v, "()") {
+			out = append(out, kv)
+		}
+	}
+	return out
+}
+
+// envTruthy reads a switch as Claude Code does: 1, true, yes, on.
+func envTruthy(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}

@@ -224,12 +224,18 @@ func (h *Hub) Confirm(text string, yes, no tea.Msg) {
 
 // Options configure the hub.
 type Options struct {
-	Workspace     string // dispatch workspace (defaults line)
-	Model         string // default model, when known
-	Version       string
-	DaemonVersion string
-	CanSubmit     bool
-	CanApprove    bool
+	// SessionCommand reports a slash command of a conversation (nil:
+	// none is known) and DefaultToAgents the defaultToAgentsView
+	// setting: they pick the hint for a command the agents view does
+	// not run (unavailableCommand).
+	SessionCommand  func(name string) bool
+	DefaultToAgents bool
+	Workspace       string // dispatch workspace (defaults line)
+	Model           string // default model, when known
+	Version         string
+	DaemonVersion   string
+	CanSubmit       bool
+	CanApprove      bool
 	// CameFrom is the session the user left (selected and marked).
 	CameFrom      string
 	CameFromTitle string
@@ -332,7 +338,9 @@ type QuestionIntent struct {
 type Hub struct {
 	o       Options
 	entries map[string]*Entry
-	sel     string // selection key (a session id, a header or a child row)
+	// bandNotes are the agents view's notifications (notify.go).
+	bandNotes bandNoteState
+	sel       string // selection key (a session id, a header or a child row)
 	// The selection is Claude Code's (agents view 2.1.337, `kp.syncRows`
 	// and `clampFocus`): it follows its row by key while the row is
 	// listed, wherever the row moves; selIdx is the row's index in the
@@ -736,6 +744,7 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 	}
 	h.entries = next
 	h.polls++
+	h.noteBands()
 	// HUB-14: a row entering Needs input flashes for 240 ms, one that
 	// lands in Completed with a failure for 400 ms; never on the first overview or with reduced motion (screen
 	// readers use the linear output, which has no hub).
@@ -1995,7 +2004,7 @@ func (h *Hub) hubCommand(name, args, typed string) tea.Cmd {
 		return emit(SessionsIntent{})
 	default:
 		h.restore(typed)
-		h.say("/" + name + " is not a hub command · /model /effort /mode /isolate /new /resume")
+		h.say(h.unavailableCommand(name))
 		return nil
 	}
 	h.say("next sessions: " + h.defaultsText(" "+"·"+" ") + " · the open session is unchanged")

@@ -7,7 +7,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
@@ -29,8 +31,15 @@ func (m *workspaceModule) gitStatusContext(ctx context.Context, info agent.TurnI
 	// A custom system prompt (--system-prompt) also drops the git status
 	// snapshot, as in Claude Code ("--system-prompt in -p also drops…").
 	if m.s != nil && m.s.repos != nil {
-		if sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), info.SessionID); err == nil && sess.Config[ConfigSystemPromptReplace] == "true" {
-			return "", nil
+		if sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), info.SessionID); err == nil {
+			if sess.Config[ConfigSystemPromptReplace] == "true" {
+				return "", nil
+			}
+			// Claude Code's Explore and Plan agents start without the
+			// git status (its subagent documentation).
+			if t := sess.Metadata["subagent_type"]; sess.Kind == session.KindSubagent && (t == agents.Explore || t == agents.Plan) {
+				return "", nil
+			}
 		}
 	}
 	v, ok := gitStatusCache.Load(info.SessionID)

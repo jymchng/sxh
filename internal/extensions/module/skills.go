@@ -3,6 +3,7 @@ package extmodule
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/providers"
@@ -14,8 +15,10 @@ import (
 
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/bundledskills"
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/instructions"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
@@ -40,8 +43,9 @@ import (
 // shellToolName is the tool that runs shell expansions.
 const shellToolName = "Bash"
 
-// pathTools are the tools whose "path" input puts a file in play.
-var pathTools = map[string]bool{"Read": true, "Write": true, "Edit": true}
+// pathTools are the tools whose file input ("file_path", or "path" and
+// "notebook_path") puts a file in play.
+var pathTools = map[string]bool{"Read": true, "Write": true, "Edit": true, "NotebookEdit": true}
 
 // offeredSkills is the skill list a session's model is offered: skills
 // without paths, and skills with paths that a file of the session
@@ -80,7 +84,7 @@ func pluginCommandSkills(snap *snapshot) []extensions.Skill {
 		}
 		out = append(out, extensions.Skill{
 			Name: c.Name, Description: c.Description, ArgumentHint: c.ArgumentHint,
-			AllowedTools: c.AllowedTools, Model: c.Model, Scope: c.Scope, Source: c.Source,
+			AllowedTools: c.AllowedTools, Arguments: c.Arguments, Model: c.Model, Scope: c.Scope, Source: c.Source,
 			Path: c.Path, Dir: filepath.Dir(c.Path), Body: c.Body, UserInvocable: true,
 		})
 	}
@@ -176,6 +180,7 @@ func (m *Module) fileInPlay(sessionID string, snap *snapshot, workspace, path st
 	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
 		return
 	}
+	m.nestedInPlay(sessionID, workspace, path)
 	rel = filepath.ToSlash(rel)
 	for _, s := range snap.skills {
 		if len(s.Paths) == 0 || !s.MatchesPath(rel, instructions.MatchGlob) {
@@ -203,12 +208,19 @@ func (m *Module) skillPaths(ctx context.Context, call *agent.ToolCallInfo, _ *to
 		return
 	}
 	var in struct {
-		Path string `json:"path"`
+		FilePath     string `json:"file_path"`
+		Path         string `json:"path"`
+		NotebookPath string `json:"notebook_path"`
 	}
 	if json.Unmarshal(call.Input, &in) != nil {
 		return
 	}
-	m.fileInPlay(call.SessionID, snap, call.WorkspacePath, in.Path)
+	for _, p := range []string{in.FilePath, in.Path, in.NotebookPath} {
+		if p != "" {
+			m.fileInPlay(call.SessionID, snap, call.WorkspacePath, p)
+			return
+		}
+	}
 }
 
 // skillEffortHook applies the effort of a skill loaded in this turn to
@@ -251,13 +263,78 @@ func (m *Module) clearTurnEffort(turnID string) {
 	m.mu.Unlock()
 }
 
+// renderVars are the "${NAME}" values of a skill or command rendered
+// for a session, as Claude Code 2.1.339 substitutes them (captured):
+// CLAUDE_SESSION_ID, CLAUDE_EFFORT (the session's effective effort),
+// CLAUDE_PROJECT_DIR, CLAUDE_SKILL_DIR for a skill with a directory,
+// and CLAUDE_PLUGIN_ROOT / CLAUDE_PLUGIN_DATA for a plugin's component.
+// The others stay as written.
+func (m *Module) renderVars(ctx context.Context, sessionID string, snap *snapshot, skillDir, source string) map[string]string {
+	vars := map[string]string{}
+	if sessionID != "" {
+		vars["CLAUDE_SESSION_ID"] = sessionID
+		if e := m.app.HookEffort(ctx, sessionID); e != "" {
+			vars["CLAUDE_EFFORT"] = e
+		}
+	}
+	if snap != nil && snap.workspace != "" {
+		vars["CLAUDE_PROJECT_DIR"] = snap.workspace
+	}
+	if skillDir != "" {
+		vars["CLAUDE_SKILL_DIR"] = skillDir
+	}
+	if name := pluginOf(source); name != "" && snap != nil {
+		for _, e := range snap.plugins {
+			if e.p.Name == name && e.status == "enabled" {
+				vars["CLAUDE_PLUGIN_ROOT"] = e.p.Dir
+				vars["CLAUDE_PLUGIN_DATA"] = m.pluginDataDir(e.p)
+			}
+		}
+	}
+	// sxh's own names for the same values (internal/envx).
+	for claude, v := range vars {
+		if a, ok := envx.Find(claude); ok {
+			vars[a.SXH] = v
+		} else if c, ok := envx.Counterparts[claude]; ok {
+			vars[c.SXH] = v
+		}
+	}
+	return vars
+}
+
+// pluginDataDir is a plugin's persistent data directory
+// (${CLAUDE_PLUGIN_DATA}): <user dir>/plugins/data/<id>, the id with
+// every character outside [A-Za-z0-9_-] as "-", as Claude Code names it.
+func (m *Module) pluginDataDir(p *plugins.Plugin) string {
+	if m.userDir == "" {
+		return ""
+	}
+	return filepath.Join(m.userDir, "plugins", "data", plugins.DataDirName(p.ID()))
+}
+
+// withVars returns the skill with its rendering variables set.
+func (m *Module) withVars(ctx context.Context, sessionID string, snap *snapshot, sk extensions.Skill) extensions.Skill {
+	sk.Vars = m.renderVars(ctx, sessionID, snap, sk.Dir, sk.Source)
+	return sk
+}
+
+// shellTimeoutMS is Claude Code's time limit of a shell expansion.
+const shellTimeoutMS = 120000
+
 // shellRunner returns the function that runs the shell expansions of a
 // command or skill for a session, and the list it records them in.
-// Each command is an Bash call requested by "skill:<name>"
-// (or "command:<name>"): the permission gate decides it like a call of
-// the model.
-func (m *Module) shellRunner(ctx context.Context, sessionID, turnID, callID, by string, ran *[]dto.ShellExpansion) extensions.ShellFunc {
+// Each command is a Bash call requested by "skill:<name>" (or
+// "command:<name>"), as Claude Code 2.1.339 runs it (captured): nobody
+// is asked. The call is checked with the skill's allowed-tools added;
+// a verdict other than allow fails the expansion with
+// extensions.ShellFailure{Check: true}, a failing command with its
+// output after "[stderr]". The command has two minutes.
+func (m *Module) shellRunner(ctx context.Context, sessionID, turnID, callID, by string, ran *[]dto.ShellExpansion, allowed ...string) extensions.ShellFunc {
 	n := 0
+	ctx = permissions.WithoutPrompt(ctx)
+	if len(allowed) > 0 {
+		ctx = permissions.WithCommandGrants(ctx, allowed)
+	}
 	return func(command string) (string, error) {
 		n++
 		id := ""
@@ -272,19 +349,44 @@ func (m *Module) shellRunner(ctx context.Context, sessionID, turnID, callID, by 
 			}
 			return "[not run: blocked by hook: " + reason + "]", nil
 		}
-		input, _ := json.Marshal(map[string]any{"command": command, "description": "shell expansion of " + by})
+		input, _ := json.Marshal(map[string]any{"command": command, "description": "shell expansion of " + by, "timeout": shellTimeoutMS})
 		res, err := m.app.RunSessionTool(ctx, sessionID, turnID, id, by, shellToolName, input)
 		if err != nil {
 			return "", err
+		}
+		if res.NotRun {
+			// The permission check did not allow it.
+			reason := strings.TrimPrefix(res.Output, "denied by permission policy: ")
+			if reason == "" {
+				reason = "Permission denied"
+			}
+			return "", &extensions.ShellFailure{Check: true, Message: reason}
 		}
 		if ran != nil {
 			*ran = append(*ran, dto.ShellExpansion{Command: command, IsError: res.IsError})
 		}
 		if res.IsError {
-			return "", fmt.Errorf("shell command `%s` of %s failed: %s", command, by, clipText(res.Output, 2048))
+			return "", &extensions.ShellFailure{Message: shellFailureOutput(res.Output)}
 		}
 		return res.Output, nil
 	}
+}
+
+// shellFailureOutput is what follows "Shell command failed for pattern
+// ...: " in Claude Code: "[stderr]" and the command's output, or
+// nothing for a command without output.
+func shellFailureOutput(out string) string {
+	if first, rest, ok := strings.Cut(out, "\n"); strings.HasPrefix(first, "Exit code ") {
+		out = ""
+		if ok {
+			out = rest
+		}
+	}
+	out = strings.TrimSpace(out)
+	if out == "" || out == "Command failed with no output" {
+		return ""
+	}
+	return "[stderr]\n" + out
 }
 
 // Load implements builtin.SkillLoader: the skill tool of a session.
@@ -293,6 +395,15 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 		return builtin.LoadedSkill{}, false
 	}
 	sk, isCommand, ok := l.m.loadable(l.sessionID, l.snap, name)
+	if !ok && l.sessionID != "" {
+		// A skill that joined the session since this loader was made (a
+		// nested folder's, after a file under it was touched).
+		if cur := l.m.sessionView(ctx, l.sessionID); cur != nil && cur != l.snap {
+			if sk, isCommand, ok = l.m.loadable(l.sessionID, cur, name); ok {
+				l.snap = cur
+			}
+		}
+	}
 	if !ok {
 		return builtin.LoadedSkill{}, false
 	}
@@ -306,14 +417,15 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	cc, inCall := tools.CallFrom(ctx)
 	run := extensions.ShellFunc(nil)
 	if inCall && l.sessionID != "" {
-		run = l.m.shellRunner(ctx, l.sessionID, cc.TurnID, cc.CallID, "skill:"+sk.Name, nil)
+		run = l.m.shellRunner(ctx, l.sessionID, cc.TurnID, cc.CallID, "skill:"+sk.Name, nil, sk.AllowedTools...)
 	}
 	run = l.snap.shellFor(run)
+	sk = l.m.withVars(ctx, l.sessionID, l.snap, sk)
 	var prompt string
 	var err error
 	if isCommand {
 		// A command has no skill directory: its prompt is the template.
-		prompt, err = extensions.Render(sk.Body, arguments, run)
+		prompt, err = extensions.RenderWith(sk.Body, arguments, extensions.RenderOptions{Run: run, Names: sk.Arguments, Vars: l.m.renderVars(ctx, l.sessionID, l.snap, "", sk.Source)})
 	} else if generated(sk) {
 		// A bundled skill's prompt is generated for this invocation.
 		prompt, _ = l.m.renderBundled(ctx, l.sessionID, l.snap, sk, arguments)
@@ -335,7 +447,11 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
-		out.Error = fmt.Sprintf("skill %s was not loaded: %v", sk.Name, err)
+		out.Error = err.Error()
+		var sf *extensions.ShellFailure
+		if !errors.As(err, &sf) {
+			out.Error = fmt.Sprintf("skill %s was not loaded: %v", sk.Name, err)
+		}
 		return out, true
 	}
 	out.Prompt = prompt
@@ -355,6 +471,11 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 		return out, true
 	}
 	l.m.setTurnEffort(cc.TurnID, effort)
+	if inCall {
+		// The skill's model and tool rules hold for the rest of the turn
+		// (Claude Code's contextModifier of the Skill tool).
+		l.m.addTurnSkill(cc.TurnID, sk)
+	}
 	if inCall && l.sessionID != "" {
 		out.Followup = l.m.skillFollowup(ctx, l.sessionID, sk.Name, out.Dir, arguments, prompt)
 	}
@@ -442,7 +563,8 @@ func (m *Module) SkillsRun(ctx context.Context, sessionID, name, arguments strin
 		return dto.SkillRun{}, invalid("skill %q does not have context: fork; render it with commands.render and submit the prompt", name)
 	}
 	out := dto.SkillRun{Name: sk.Name, Agent: sk.Agent}
-	prompt, err := extensions.SkillPromptWith(sk, arguments, snap.shellFor(m.shellRunner(ctx, sessionID, "", "", "skill:"+sk.Name, &out.ShellRan)))
+	sk = m.withVars(ctx, sessionID, snap, sk)
+	prompt, err := extensions.SkillPromptWith(sk, arguments, snap.shellFor(m.shellRunner(ctx, sessionID, "", "", "skill:"+sk.Name, &out.ShellRan, sk.AllowedTools...)))
 	if err != nil {
 		if ctx.Err() != nil {
 			return dto.SkillRun{}, ctx.Err()
@@ -480,7 +602,12 @@ func (m *Module) SkillsRun(ctx context.Context, sessionID, name, arguments strin
 
 // skillSourceLabel is Claude Code's "<source>:<name>" of a skill.
 func skillSourceLabel(sk extensions.Skill) string {
+	if pluginOf(sk.Source) != "" {
+		return "plugin:" + sk.Name
+	}
 	switch sk.Scope {
+	case extensions.ScopeManaged:
+		return "policySettings:" + sk.Name
 	case extensions.ScopeUser:
 		return "userSettings:" + sk.Name
 	case extensions.ScopeProject:

@@ -407,6 +407,9 @@ type ElicitRequest struct {
 	Server, Tool              string
 	Message                   string
 	RequestedSchema           json.RawMessage
+	// Mode "url" asks the user to open URL (ElicitationID names the
+	// request in the server's completion notification).
+	Mode, URL, ElicitationID string
 }
 
 // Elicit raises an elicitation interaction and waits for its outcome. It
@@ -424,6 +427,9 @@ func (m *Module) Elicit(ctx context.Context, req ElicitRequest) (map[string]any,
 		return map[string]any{"action": ActionCancel}, nil
 	}
 	payload := ElicitationPayload{Server: req.Server, Message: req.Message, RequestedSchema: req.RequestedSchema, Mode: "form", Tool: req.Tool}
+	if req.Mode == "url" {
+		payload.Mode, payload.URL, payload.ElicitationID, payload.RequestedSchema = "url", req.URL, req.ElicitationID, nil // no form
+	}
 	if len(payload.RequestedSchema) == 0 || string(payload.RequestedSchema) == "null" {
 		payload.RequestedSchema = json.RawMessage(`{"type":"object","properties":{}}`)
 	}
@@ -441,7 +447,28 @@ func (m *Module) Elicit(ctx context.Context, req ElicitRequest) (map[string]any,
 		}
 		return nil, err
 	}
-	return ElicitationResult(out), nil
+	res := ElicitationResult(out)
+	if req.Mode == "url" {
+		delete(res, "content") // a url-mode answer carries no form
+	}
+	return res, nil
+}
+
+// PendingElicitation reports whether an MCP input request of a session
+// waits for an answer, and the server that asked.
+func (m *Module) PendingElicitation(ctx context.Context, sessionID string) (server string, ok bool) {
+	list, err := m.svc.List(ctx, sessionID, "PENDING")
+	if err != nil {
+		return "", false
+	}
+	for _, in := range list {
+		if in.Kind == string(KindElicitation) {
+			var p ElicitationPayload
+			_ = json.Unmarshal(in.Payload, &p)
+			return p.Server, true
+		}
+	}
+	return "", false
 }
 
 // trimErr drops the package prefix of a validation error for the model.
