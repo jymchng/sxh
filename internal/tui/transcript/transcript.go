@@ -116,6 +116,10 @@ type Options struct {
 	// BackgroundHintAfter, such as "ctrl+b ctrl+b (twice) to run in
 	// background" (the key comes from the keymap); "" shows none.
 	BackgroundHint string
+	// AutoCompactOff: the user turned auto-compact off; the context
+	// limit row says so (Claude Code's " · auto-compact is off · /config
+	// to turn it on").
+	AutoCompactOff bool
 }
 
 // BackgroundHintAfter is how long a command runs before the hint to move
