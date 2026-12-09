@@ -13,8 +13,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 
+	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	mcpdlg "github.com/sxh-io/sxh/internal/tui/dialogs/mcp"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -372,5 +374,28 @@ func TestCtrlRHistoryPicker(t *testing.T) {
 	f.key("ctrl+c")
 	if f.m.dlg.Get("history-search") != nil || f.m.comp.Value() != "fix the flaky test in calc_test.py" {
 		t.Fatalf("ctrl+c: draft %q", f.m.comp.Value())
+	}
+}
+
+// CMD-53: the "/" overlay completes a command's argument (/color p →
+// purple, pink), as Claude Code 2.1.339; Tab takes the first.
+func TestArgumentCompletionOverlay(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.typeText("/color p")
+	f.mustContain("    purple", "    pink")
+	f.key("tab")
+	if got := f.m.comp.Value(); got != "/color purple" {
+		t.Fatalf("tab: %q", got)
+	}
+	if got := commands.Prefixed(mcpSubcommands, "re"); len(got) != 1 || got[0].Value != "reconnect" {
+		t.Fatalf("mcp verbs: %+v", got)
+	}
+	st := feature[mcpNames](f.m, "mcpnames")
+	st.servers = []mcpdlg.Server{{Name: "github", Enabled: true, Status: "failed"}, {Name: "off", Status: "disabled"}}
+	if got := mcpCompletions(host{f.m}, "reconnect "); len(got) != 2 || got[0] != (commands.Completion{Value: "github", Description: "failed"}) || got[1].Description != "Servers that failed or need sign-in" {
+		t.Fatalf("mcp reconnect: %+v", got)
+	}
+	if got := mcpCompletions(host{f.m}, "enable o"); len(got) != 1 || got[0].Value != "off" {
+		t.Fatalf("mcp enable: %+v", got)
 	}
 }

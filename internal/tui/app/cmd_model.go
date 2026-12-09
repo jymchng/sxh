@@ -100,7 +100,8 @@ func init() {
 			}
 			return "Switch model"
 		},
-		Gate: string(daemonlink.GateModelSwitch),
+		Gate:     string(daemonlink.GateModelSwitch),
+		Complete: modelCompletions,
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {
@@ -139,6 +140,7 @@ func init() {
 		},
 		Description: "Set the model's effort level",
 		Gate:        string(daemonlink.GateSessionConfigure),
+		Complete:    effortCompletions,
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {

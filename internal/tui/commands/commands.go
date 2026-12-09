@@ -71,8 +71,51 @@ type Command struct {
 	// (type "prompt": /init, /statusline, bundled skills): the "/" menu
 	// lists those after the local commands, as Claude Code does.
 	Prompt bool
+	// Complete lists the values for the argument word being typed (the
+	// last word of args, the text after the name), filtered (Claude
+	// Code's getArgumentCompletions): the "/" overlay offers them. nil:
+	// none. First wraps a plain list of first-argument values.
+	Complete func(h Host, args string) []Completion
 	// Run executes the command; args is the text after the name, trimmed.
 	Run func(h Host, args string) tea.Cmd
+}
+
+// Completion is one value of a command's argument.
+type Completion struct {
+	Value, Description string
+}
+
+// Values builds completions from plain values.
+func Values(vs ...string) []Completion {
+	out := make([]Completion, len(vs))
+	for i, v := range vs {
+		out[i] = Completion{Value: v}
+	}
+	return out
+}
+
+// First completes a command's first argument from list (Claude Code's
+// _xt): the values that start with the typed word, case-insensitively,
+// and nothing once a second word is typed.
+func First(list func(h Host) []Completion) func(h Host, args string) []Completion {
+	return func(h Host, args string) []Completion {
+		if strings.Contains(args, " ") {
+			return nil
+		}
+		return Prefixed(list(h), args)
+	}
+}
+
+// Prefixed keeps the completions whose value starts with word.
+func Prefixed(cs []Completion, word string) []Completion {
+	w := strings.ToLower(word)
+	var out []Completion
+	for _, c := range cs {
+		if strings.HasPrefix(strings.ToLower(c.Value), w) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // Entry is a command plus its availability on the current daemon.

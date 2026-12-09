@@ -41,7 +41,13 @@ const (
 	menuSlashMid          // "/cmd" in the middle of a prompt (COMP-15)
 	menuMention           // "@path", "@agent-x", "@server:uri" (COMP-17/18)
 	menuEmoji             // ":smi" shortcodes (COMP-21)
+	menuArgs              // "/cmd val": a command's first argument (CMD-53)
 )
+
+// ArgCompletion is one value offered for a slash command's argument.
+type ArgCompletion struct {
+	Value, Description string
+}
 
 // token is the completable word at the caret: buf[start:end) with the
 // query after its sigil.
@@ -103,6 +109,9 @@ func (m *Model) activeToken() token {
 	}
 	if q, ok := m.menuQuery(); ok {
 		return token{kind: menuSlash, start: 0, end: m.firstTokenEnd(), query: q}
+	}
+	if t, ok := m.argToken(); ok {
+		return t
 	}
 	// The word ending at the caret (the caret must end it).
 	if m.cur < len(m.buf) && !unicode.IsSpace(m.buf[m.cur]) {
@@ -169,10 +178,28 @@ func (m *Model) MenuOpen() bool {
 	switch t.kind {
 	case menuSlash, menuMention:
 		return true
-	case menuSlashMid, menuEmoji:
+	case menuSlashMid, menuEmoji, menuArgs:
 		return len(m.rowsFor(t)) > 0
 	}
 	return false
+}
+
+// argToken is the argument word of a slash command being typed at the
+// end of the draft ("/effort h", "/mcp enable gi"): Claude Code
+// completes it when the command has argument completions.
+func (m *Model) argToken() (token, bool) {
+	if m.opts.ArgCompletions == nil || m.buf[0] != '/' || m.cur != len(m.buf) {
+		return token{}, false
+	}
+	end := m.firstTokenEnd()
+	if end < 2 || end >= len(m.buf) || m.buf[end] != ' ' || strings.ContainsAny(string(m.buf), "\t\n") {
+		return token{}, false
+	}
+	start := len(m.buf)
+	for start > end+1 && m.buf[start-1] != ' ' {
+		start--
+	}
+	return token{kind: menuArgs, start: start, end: len(m.buf), query: string(m.buf[start:])}, true
 }
 
 // CloseMenu hides the menu and keeps the text. Editing the draft reopens
@@ -201,6 +228,13 @@ func (m *Model) rowsFor(t token) []menuRow {
 		return m.mentionRows(t.query)
 	case menuEmoji:
 		return emojiRows(t.query)
+	case menuArgs:
+		end := m.firstTokenEnd()
+		var out []menuRow
+		for _, c := range m.opts.ArgCompletions(strings.ToLower(string(m.buf[1:end])), string(m.buf[end+1:])) {
+			out = append(out, menuRow{label: c.Value, desc: c.Description, insert: c.Value})
+		}
+		return out
 	}
 	return nil
 }
@@ -270,6 +304,9 @@ func (m *Model) noSelection(t token, rows []menuRow) bool {
 	if m.menuMoved || len(rows) == 0 {
 		return false
 	}
+	if t.kind == menuArgs {
+		return true // Claude Code: no argument selected until an arrow key
+	}
 	if t.kind == menuMention && !m.opts.MentionSelectFirst {
 		// Claude Code's "@" list opens with no row selected
 		// (selectedSuggestion -1): Enter sends the prompt, an arrow key
@@ -328,7 +365,7 @@ func (m *Model) moveMenu(delta int) {
 // (mentionPrefix): "@docs/cc" → "@docs/cc-parity/", menu still open.
 func (m *Model) acceptMenu(tab bool) bool {
 	r, t, ok := m.selectedRow()
-	if !ok && tab && !m.menuDismissed && t.kind == menuMention {
+	if !ok && tab && !m.menuDismissed && (t.kind == menuMention || t.kind == menuArgs) {
 		// Tab with no row selected takes the first one.
 		if rows := m.rowsFor(t); len(rows) > 0 {
 			r, ok = rows[0], true

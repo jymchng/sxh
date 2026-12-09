@@ -268,6 +268,7 @@ func New(o Options) *Model {
 		SessionID: m.s.ID(), Commands: m.menuItems, Now: m.clock.Now,
 		IsCommand: func(n string) bool { _, ok := commands.Lookup(n); return ok },
 	})
+	m.comp.SetArgCompletions(m.argCompletions)
 	if !o.Role.CanSubmit() {
 		m.comp.SetDisabled("attached as " + string(o.Role) + " · read only")
 	}

@@ -87,6 +87,11 @@ type Options struct {
 	// runs it as typed even when the menu, which does not list hidden
 	// commands, highlights another match ("/back" vs "/feedback").
 	IsCommand func(name string) bool
+	// ArgCompletions lists the completions of the argument word being
+	// typed after a slash command (Claude Code's getArgumentCompletions):
+	// args is everything after the name; the values returned replace
+	// its last word. nil: none.
+	ArgCompletions func(command, args string) []ArgCompletion
 	// SessionPrompts returns the attached session's prompts (its
 	// user_message items, typed by any client), merged into history.
 	SessionPrompts func() []HistoryEntry
@@ -371,6 +376,12 @@ func (m *Model) Escape() bool {
 
 // ---- draft accessors ----
 
+// SetArgCompletions sets the source of slash-command argument
+// completions (Options.ArgCompletions).
+func (m *Model) SetArgCompletions(fn func(command, args string) []ArgCompletion) {
+	m.opts.ArgCompletions = fn
+}
+
 // Value returns the raw draft (placeholders unexpanded).
 func (m *Model) Value() string { return string(m.buf) }
 
@@ -471,7 +482,7 @@ func (m *Model) Do(action string) Result {
 	}
 	switch action {
 	case ActionSubmit:
-		if _, t, ok := m.selectedRow(); ok && t.kind != menuSlash {
+		if _, t, ok := m.selectedRow(); ok && t.kind != menuSlash && t.kind != menuArgs {
 			m.acceptMenu(false) // Enter picks an "@", ":" or mid-prompt "/" completion
 			return Result{Handled: true}
 		}
