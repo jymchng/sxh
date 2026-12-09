@@ -10,6 +10,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/pkg/client"
 )
 
 // TestPreToolUseHookDecisions: Claude Code 2.1.337's PreToolUse answers.
@@ -234,4 +235,32 @@ func TestUserPromptSubmitSessionTitle(t *testing.T) {
 		sess, err := e.d.App.SessionGet(ctx, sid)
 		return err == nil && sess.Name == "Fix the parser"
 	})
+}
+
+// TestPreCompactHookInstructions: a PreCompact hook's stdout joins the
+// summary instructions (Claude Code 2.1.337: "<user>\n\n<hook>").
+func TestPreCompactHookInstructions(t *testing.T) {
+	t.Parallel()
+	e := fullEnv(t, nil, func(c *config.Config) {
+		c.Hooks.PreCompact = hookList(config.HookSpec{Command: `echo "KEEP-THE-API-NOTES"`})
+	})
+	ctx := context.Background()
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "any", Match: ".*", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"reply"}}}},
+	}})
+	if tr := e.run(e.c, sid, "hello"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	ct, err := e.c.SessionCompact(ctx, sid, client.CompactOptions{Instructions: "USER-FOCUS"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tr := e.waitTurn(sid, ct.ID); tr.Status != "COMPLETED" {
+		t.Fatalf("compaction = %+v", tr)
+	}
+	reqs := e.d.Fake().Requests()
+	if txt := reqText(reqs[len(reqs)-1]); !strings.Contains(txt, `USER-FOCUS\n\nKEEP-THE-API-NOTES`) {
+		t.Fatalf("summary request: %s", txt)
+	}
 }

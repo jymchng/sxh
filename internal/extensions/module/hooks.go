@@ -691,16 +691,38 @@ func permissionSuggestions(tool string, grantOptions json.RawMessage, thenModes 
 // decision) cancels the compaction: blocked is true and reason says
 // which hook and why. internal/history calls it through
 // application.CompactionHooks.
-func (m *Module) RunPreCompact(ctx context.Context, sessionID, turnID, trigger, instructions string) (blocked bool, reason string) {
+func (m *Module) RunPreCompact(ctx context.Context, sessionID, turnID, trigger, instructions string) (string, bool, string) {
 	snap := m.sessionView(ctx, sessionID)
 	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.PreCompact, trigger)) == 0 {
-		return false, ""
+		return instructions, false, ""
 	}
 	custom := hooks.NullableString(instructions)
 	res := m.run(ctx, snap, hookRun{log: sessionID, turnID: turnID}, hooks.PreCompact, trigger, snap.workspace, hooks.Payload{
 		SessionID: sessionID, TurnID: turnID, Trigger: trigger, CustomInstructions: &custom,
 	})
-	return res.Blocked, res.Reason
+	if res.Blocked {
+		for _, o := range res.Outcomes {
+			if o.Blocked {
+				return instructions, true, "Compaction blocked by PreCompact hook: " + hooks.BlockingError(o)
+			}
+		}
+	}
+	// The successful hooks' output, a blank line apart, follows the
+	// user's instructions (Claude Code 2.1.337).
+	var added []string
+	for _, o := range res.Outcomes {
+		if o.ExitCode == 0 && !o.Blocked && o.AdditionalContext != "" {
+			added = append(added, o.AdditionalContext)
+		}
+	}
+	if len(added) == 0 {
+		return instructions, false, ""
+	}
+	hook := strings.Join(added, "\n\n")
+	if strings.TrimSpace(instructions) == "" {
+		return hook, false, ""
+	}
+	return instructions + "\n\n" + hook, false, ""
 }
 
 // RunPostCompact runs PostCompact hooks after a compaction was stored.

@@ -318,7 +318,7 @@ func TestPreCompactHookBlocksCompaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	tr := e.waitTurn(sid, ct.ID)
-	if tr.Status != "FAILED" || !strings.Contains(tr.Error, "compaction blocked: PreCompact:manual hook error: [") || !strings.Contains(tr.Error, "not now") {
+	if tr.Status != "FAILED" || !strings.Contains(tr.Error, "Compaction blocked by PreCompact hook: [") || !strings.Contains(tr.Error, "not now") {
 		t.Fatalf("blocked compaction turn = %+v", tr)
 	}
 	if n := len(e.d.Fake().Requests()); n != before {
