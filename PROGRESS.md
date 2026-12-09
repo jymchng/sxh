@@ -4,6 +4,19 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: v0.1.61, ci green with the full suite
+
+- **Merged `worktree-agent-cigreen`** (77413666). Its full `ci` passed 3 times in a row (runs 48322186742, 48323692543, 48325466870; 11/11 jobs each).
+- **Product bugs found by the full suite, fixed:**
+  - Esc read as Alt+Esc when tmux 3.4 delivers several ESC bytes at once; dialogs did not close.
+  - A permission decision committed just before a turn cancel lost to the cancel.
+  - `sxh daemon start` said "started" while the daemon died on a taken HTTP port; the HTTP transport now starts before the control socket.
+  - `timeline.jsonl` missed the "working" line of short turns.
+- **Test bugs fixed:**
+  - `TestWorkflowsDialog` now waits for each dialog level.
+  - `TestQueuedCommandAndShellRunAfterTurn` runs at 120x40, where the output it checks stays on screen.
+- **Checks:** local gofmt, vet and build pass. The full suite is left to `ci` in the release workflow.
+
 ## 2026-12-09 CET: CI is the release gate
 
 - **Owner decision (2026-12-09):** a passing CI must mean sxh is production ready.

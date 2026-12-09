@@ -1456,10 +1456,10 @@
     "tests": "internal/tui/hub: TestHubCtrlCClearsAndClosesPeek, TestHubFindClearsNotice (Ctrl+F and a selection move take a notice away), TestHubFooterSeeMore; scripts/e2e-hub-parity.sh (steps 16, 21 and 22; WITH_CLAUDE=1 compares the cleared line, Ctrl+Y, the peek after Ctrl+C and the footer's row under a refused reply)"
   },
   "KEY-01": {
-    "impl": "internal/tui/keymap/defaults.go (defaultBindings, defaultHints): enter submit; ctrl+j/alt+enter/shift+enter newline; fixed composer editing keys; ctrl+p/ctrl+n and up/down history; esc and ctrl+c interrupt; ctrl+c/ctrl+d twice quit; shift+tab app:cycleMode; ctrl+o app:toggleTranscript; ctrl+t app:toggleTodos; ctrl+s composer:stash; ctrl+r history:search; ? app:shortcuts; ! shell mode hint; esc esc clear hint | internal/tui/app/keys.go (handleKey, tryAction, ctrlC, ctrlD, escape: Esc stack and Esc Esc clear); internal/tui/app/cmd_footer.go (footerIntercept: Down on an empty composer focuses the footer pill)",
+    "impl": "internal/tui/keymap/defaults.go (defaultBindings, defaultHints): enter submit; ctrl+j/alt+enter/shift+enter newline; fixed composer editing keys; ctrl+p/ctrl+n and up/down history; esc and ctrl+c interrupt; ctrl+c/ctrl+d twice quit; shift+tab app:cycleMode; ctrl+o app:toggleTranscript; ctrl+t app:toggleTodos; ctrl+s composer:stash; ctrl+r history:search; ? app:shortcuts; ! shell mode hint; esc esc clear hint | internal/tui/app/keys.go (handleKey, tryAction, ctrlC, ctrlD, escape: Esc stack and Esc Esc clear); internal/tui/app/cmd_footer.go (footerIntercept: Down on an empty composer focuses the footer pill); internal/tui/app/keys.go (mergedEsc: ESC ESC read at once, decoded as Alt+Esc, acts as Esc)",
     "notes": "Every UX §7 default listed in the row is bound; the behaviour of each key is tracked in its own COMP/PERM/SESS/KEY row. The footer focus action (footer:focus) has no default key of its own: Down reaches it through the composer interceptor, as in CC.",
     "status": "done",
-    "tests": "internal/tui/keymap: TestDefaultTables, TestResolvePerContext, TestHintsDesignOrder; internal/tui/dialogs: TestHelpAndShortcuts; internal/tui/composer: TestSubmit, TestNewlineAndBackslashEnter, TestHistoryBrowseNeverLosesDraft, TestSearchScopesHighlightAndCancel, TestStashToggleSwapAndPersist, TestShellMode; internal/tui/app: TestCtrlCClearsAndUpRecovers, TestL2EscInterrupts, TestL2DoubleCtrlCRestoresTerminal, TestModeCycleWaitsForDaemon, TestTranscriptModeOpensAndLeaves, TestTUI5FooterPillsAndFocus"
+    "tests": "internal/tui/keymap: TestDefaultTables, TestResolvePerContext, TestHintsDesignOrder; internal/tui/dialogs: TestHelpAndShortcuts; internal/tui/composer: TestSubmit, TestNewlineAndBackslashEnter, TestHistoryBrowseNeverLosesDraft, TestSearchScopesHighlightAndCancel, TestStashToggleSwapAndPersist, TestShellMode; internal/tui/app: TestCtrlCClearsAndUpRecovers, TestL2EscInterrupts, TestL2DoubleCtrlCRestoresTerminal, TestModeCycleWaitsForDaemon, TestTranscriptModeOpensAndLeaves, TestTUI5FooterPillsAndFocus | internal/tui/app/merged_esc_test.go:TestMergedEscBytesActAsEsc; tests/tui/workflows_test.go:TestWorkflowsDialog (tmux backend: Esc as the byte ESC)"
   },
   "KEY-02": {
     "impl": "internal/tui (TUI-3)",
@@ -1960,10 +1960,10 @@
     "tests": "internal/server/updated_input_l3_test.go:TestApproveUpdatedInput | internal/tui/dialogs: TestPermissionAmendInputGate, TestPermissionAmendFieldView; internal/server: TestApproveUpdatedInputDenied; internal/tui/dialogs: tui3_test.go (amend editor)"
   },
   "PERM-06": {
-    "impl": "first decision wins (-32002), expiry never approves, pending approvals durable and decidable from any approver; resolved_by/resolved_at on events | internal/tui (TUI-3)",
+    "impl": "first decision wins (-32002), expiry never approves, pending approvals durable and decidable from any approver; resolved_by/resolved_at on events | internal/tui (TUI-3) | internal/permissions/service.go (check: a decision committed before the turn's cancel is the call's answer)",
     "notes": "closes when decided elsewhere (Approved by), -32002, expiry, restart cancellation",
     "status": "done",
-    "tests": "TestQuestionInteractionFlow, TestInteractionSeedAndRestartCancel, TestPlanPaneInertAndDecidedElsewhere | internal/permissions/l3_test.go:TestL3ApprovalAuthorizationByRole, TestL3ApprovalCancelledByRestart"
+    "tests": "TestQuestionInteractionFlow, TestInteractionSeedAndRestartCancel, TestPlanPaneInertAndDecidedElsewhere | internal/permissions/l3_test.go:TestL3ApprovalAuthorizationByRole, TestL3ApprovalCancelledByRestart | internal/permissions/decide_cancel_race_test.go:TestDecisionBeforeCancelIsTheAnswer; internal/homestore/homestore_test.go:TestTranscriptPermissionFields"
   },
   "PERM-07": {
     "impl": "modes default|acceptEdits|plan|dontAsk|bypassPermissions as session config permission_mode, enforced in permissions.Service.Check; session.config_changed on every change; bypass needs admin or permissions.allow_bypass; wave 3F: plan mode does not ask while bypass is available and asks again after EnterPlanMode (permissions.PlanWithoutPrompts, ModeSideEffects; plan_entered_by)",
