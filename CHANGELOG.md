@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+### Changed (agents, sessions, hub: Claude Code parity)
+- **Subagent type errors are Claude Code's**: `subagent_type is required:
+  the general-purpose agent is not available in this session. Available
+  agents: …` and `Agent type 'X' not found. Available agents: …`; a
+  main-thread agent whose tools list `Agent(a, b)` may only start those
+  types.
+- **A fork runs at its caller's effort**: neither a fork nor the built-in
+  web-fetch agent takes the configured subagent effort.
+- **`daemon.schedules.maxPerSession` is enforced**: `schedule.create`
+  refuses past it and CronCreate answers `Too many scheduled jobs (max N).
+  Cancel one first.`
+- **A foreground subagent's background commands end with its run**, as in
+  Claude Code; a background subagent still waits on its own work.
+- **Agent descriptions warning**: `agent.definitions.list` reports
+  `description_tokens`; past 15,000 the TUI shows Claude Code's start-up
+  warning.
+- **Job state files** (`jobs/<short>/state.json`) carry Claude Code's
+  `tokens`, `inFlight {tasks, kinds}`, `children`, `output.result` and
+  `template` keys.
+- **Hub round trip keeps the draft's caret and collapsed pastes.**
+
+### Removed
+- The `worker.*` and `turn.dequeued` event names, which were never
+  emitted.
+
 ## v0.1.69 — 2026-12-09 — best-guess features, /plugin Installed tab, PR worktree credentials, Claude Code's API error texts, documentation refresh
 
 ### Added
