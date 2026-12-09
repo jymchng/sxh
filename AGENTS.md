@@ -29,12 +29,24 @@ These rules apply to every human or AI contributor, including subagents.
      version and ensure the corresponding `v<version>` tag does not exist.
   2. Run the acceptance checks, commit the version increment on `main`, and
      push `main` to the remote.
-  3. Tag the resulting commit as `v<version>` and push that tag to `origin`
-     (for example, `git tag v0.1.1` and `git push origin v0.1.1`). Never move
-     or force-push an existing tag.
+  3. Wait for the `ci` run of that push of `main` to pass (owner instruction,
+     2026-12-09). Tag only a commit whose `ci` passed: tag it as
+     `v<version>` and push that tag to `origin` (for example,
+     `git tag v0.1.1` and `git push origin v0.1.1`). If `ci` fails, fix the
+     cause on `main` first; the version is tagged on the fixed commit.
   4. Check that `.github/workflows/release.yml` succeeds and publishes the
-     GitHub release; investigate and report any failure. The tag push triggers
-     builds for Linux and macOS on amd64 and arm64.
+     GitHub release. The tag push triggers it. It does not run `ci` again:
+     its gate (`scripts/release-gate.sh`) checks that `ci` passed on `main`
+     for the tagged commit, with no failed attempt behind a re-run, then it
+     builds for Linux and macOS on amd64 and arm64 (owner decision,
+     2026-12-09).
+  5. If the release workflow fails (owner instruction, 2026-12-09): delete
+     the tag on `origin` and locally, and the GitHub release if one was
+     made (`gh release delete v<version> --cleanup-tag`). Fix the cause on
+     `main`, wait for its `ci` to pass, and tag the same version again on
+     the fixed commit. Never force-push a tag over another commit: delete
+     it first. A published release whose workflow succeeded is never
+     deleted or moved.
 - The local clone uses `core.fileMode=false`; file permission bits are not
   part of commits.
 
@@ -75,24 +87,23 @@ These rules apply to every human or AI contributor, including subagents.
   `-run` on the end-to-end scenarios of their feature and only the goldens
   whose screens they changed. They never run the full
   `go test ./...` or the whole `tests/tui` suite, and they cancel any such
-  long run. The full suite runs only in CI (owner instruction,
-  2026-12-09): before tagging a merge into `main`, the integration owner
-  runs gofmt, vet, build and the tests of the packages the merge
-  changed. The release workflow's verify job runs `go test ./...`, and
-  a verify failure is fixed in the next version.
+  long run. They never start the `ci` workflow on their branch either
+  (owner instruction, 2026-12-09): the full suite runs once, in `ci` on
+  `main` after the merge. Before merging, the integration owner runs
+  gofmt, vet, build and the tests of the code the merge changed.
 - **A passing CI means sxh is production ready** (owner decision,
   2026-12-09). The `ci` workflow runs the full suite with no short mode:
   unit and integration tests in four shards, the race detector,
   coverage, the terminal end-to-end scenarios on the pty and tmux
-  backends, and macOS. The release workflow runs the whole `ci`
-  workflow on the tagged commit and builds nothing unless it passes
-  (owner decision, 2026-12-09: the release runs `ci` itself rather than
-  reusing `main`'s result).
+  backends, and macOS. It runs once per change: on the push of `main`
+  after a merge. A version is tagged only on a commit whose `ci` passed,
+  and the release workflow builds nothing unless its gate confirms that
+  (owner decisions, 2026-12-09).
 - **No local re-runs of CI's work** (owner instruction, 2026-12-09).
   Locally, run only what writing the code needs: gofmt, vet, build, and
-  the tests of the code being changed. Verification is CI's job: a
-  branch's `ci` run before its merge, and the release's `ci` run.
-  Hence:
+  the tests of the code being changed and the new tests. Verification
+  is CI's job: one `ci` run on `main` after each merge, which the
+  release gate then requires. Hence:
   - a failing or flaky test is fixed at its cause (product or test),
     never skipped, retried away or hidden behind `-short`;
   - `ci` on `main` stays green; a red `main` is fixed before the next
