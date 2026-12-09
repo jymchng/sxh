@@ -281,8 +281,10 @@ configured models read directly when the usage area is not linked
 
 ### Events
 
-Durable `session.compacted {session_id, turn_id, item_id, from_seq, through_seq, tokens_before, tokens_after, tokens_estimated, automatic, scope, anchor_turn_id?, precomputed?, trigger?, notice?}`
-(`trigger`: `"idle"` or `"reactive"`).
+Durable `session.compacted {session_id, turn_id, item_id, from_seq, through_seq, tokens_before, tokens_after, tokens_estimated, automatic, scope, anchor_turn_id?, precomputed?, trigger?, notice?, memories_changed?}`
+(`trigger`: `"idle"` or `"reactive"`; `memories_changed`: the memory
+files the compacted part wrote with Write or Edit, `"saved <path>"` or
+`"updated <path>"`, also kept in the compaction item).
 Ephemeral `session.compacting {session_id, turn_id, automatic, phase: started|failed, error?}`.
 
 ## 2. Context accounting

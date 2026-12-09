@@ -243,3 +243,38 @@ func TestReducedModeFlags(t *testing.T) {
 		t.Errorf("SXH_RESTRICTED: %v %v", c, cfg)
 	}
 }
+
+// HEAD-05: in print mode nobody answers a prompt: --permission-prompts
+// none (the default) puts permissions.denyInsteadOfPrompting in the
+// session's flag settings, so a call that would ask is denied and listed
+// in permission_denials; host and --permission-prompt-tool leave the
+// prompt to another answerer.
+func TestPermissionPromptsTarget(t *testing.T) {
+	deny := func(args ...string) bool {
+		t.Helper()
+		o, err := parseFlags(args, io.Discard)
+		if err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		c, err := o.settingsFlags.changesWith(&o.launchFlags, true, func(string) string { return "" })
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := c["settings"].(json.RawMessage)
+		return strings.Contains(string(raw), `"denyInsteadOfPrompting":true`)
+	}
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"-p", "hi"}, true},
+		{[]string{"-p", "--permission-prompts", "none", "hi"}, true},
+		{[]string{"-p", "--permission-prompts", "host", "hi"}, false},
+		{[]string{"-p", "--permission-prompt-tool", "mcp__a__ok", "hi"}, false},
+		{[]string{"hi"}, false},
+	} {
+		if got := deny(tc.args...); got != tc.want {
+			t.Errorf("%v: denyInsteadOfPrompting=%v, want %v", tc.args, got, tc.want)
+		}
+	}
+}

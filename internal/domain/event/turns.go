@@ -22,7 +22,9 @@ const (
 
 	// SessionCompacted reports a stored compaction. Payload: {session_id,
 	// turn_id, item_id, from_seq, through_seq, tokens_before,
-	// tokens_after, tokens_estimated, automatic, scope}.
+	// tokens_after, tokens_estimated, automatic, scope, memories_changed?}:
+	// memories_changed lists the memory files the compacted part wrote
+	// ("saved <path>", "updated <path>").
 	SessionCompacted = "session.compacted"
 	// SessionForked is appended to both the source session and the fork.
 	// Payload: {session_id, parent_session_id, fork_session_id,

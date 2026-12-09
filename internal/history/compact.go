@@ -271,6 +271,7 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	}
 	c.Summary, c.Provider, c.Model = summary, provName, model
 	c.ToolsUsed = toolsUsed(items)
+	c.MemoriesChanged = memoriesChanged(items)
 	if files := builtin.RecentFileReads(sessionID); len(files) > 0 {
 		c.RestoreFiles = files[:min(len(files), restoreCandidates)]
 	}
@@ -304,6 +305,9 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	}
 	if c.Notice != "" {
 		compacted["notice"] = c.Notice
+	}
+	if len(c.MemoriesChanged) > 0 {
+		compacted["memories_changed"] = c.MemoriesChanged
 	}
 	evs := []application.Event{
 		application.NewEvent(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": turnID, "type": string(item.Type)}),
@@ -633,5 +637,57 @@ func toolsUsed(items []conversation.Item) []string {
 		out = append(out, toolnames.Current(c.Name))
 	}
 	sort.Strings(out)
+	return out
+}
+
+// memoriesChanged lists the memory files the items wrote: a Write or
+// Edit whose result is marked as memory activity (data.memory "write",
+// application.DataMemoryActivity), as "saved <path>" or
+// "updated <path>", once each in order.
+func memoriesChanged(items []conversation.Item) []string {
+	type call struct{ name, path string }
+	calls := map[string]call{}
+	seen := map[string]bool{}
+	var out []string
+	for _, it := range items {
+		switch it.Type {
+		case conversation.ToolCall:
+			var c struct {
+				CallID    string `json:"call_id"`
+				Name      string `json:"name"`
+				Arguments struct {
+					FilePath string `json:"file_path"`
+				} `json:"arguments"`
+			}
+			if json.Unmarshal(it.Content, &c) == nil && c.CallID != "" {
+				calls[c.CallID] = call{toolnames.Current(c.Name), c.Arguments.FilePath}
+			}
+		case conversation.ToolResult:
+			var r struct {
+				CallID  string `json:"call_id"`
+				IsError bool   `json:"is_error"`
+				Output  struct {
+					Data struct {
+						Memory string `json:"memory"`
+					} `json:"data"`
+				} `json:"output"`
+			}
+			if json.Unmarshal(it.Content, &r) != nil || r.IsError || r.Output.Data.Memory != "write" {
+				continue
+			}
+			c, ok := calls[r.CallID]
+			if !ok || c.path == "" {
+				continue
+			}
+			line := "updated " + c.path
+			if c.name == "Write" {
+				line = "saved " + c.path
+			}
+			if !seen[line] {
+				seen[line] = true
+				out = append(out, line)
+			}
+		}
+	}
 	return out
 }
