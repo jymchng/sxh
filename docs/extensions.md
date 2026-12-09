@@ -548,7 +548,9 @@ dialog (↑/↓, Space, Enter, Esc).
 
 `roots/list` is answered with the session's working folder, and a server
 may ask the user to open a URL (URL-mode elicitation). The model reads
-resources with `ListMcpResourcesTool` and `ReadMcpResourceTool`.
+resources with `ListMcpResourcesTool` and `ReadMcpResourceTool`
+(`ReadMcpResourceDirTool` is offered too and, as in Claude Code 2.1.339,
+answers that directory listing is not enabled).
 
 Not supported: sampling (the request is answered with "method not
 supported"), answering permission prompts from a channel, OAuth client secrets, and the WebSocket

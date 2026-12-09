@@ -478,6 +478,8 @@ func TestMCPResourceTools(t *testing.T) {
 		fake.ToolCallStep{CallID: "c1", Tool: "ListMcpResourcesTool", Args: json.RawMessage(`{}`)},
 		fake.ToolCallStep{CallID: "c2", Tool: "ListMcpResourcesTool", Args: json.RawMessage(`{"server":"nope"}`)},
 		fake.ToolCallStep{CallID: "c3", Tool: "ReadMcpResourceTool", Args: json.RawMessage(`{"server":"test","uri":"test://hello"}`)},
+		fake.ToolCallStep{CallID: "c4", Tool: "ReadMcpResourceDirTool", Args: json.RawMessage(`{"server":"test","uri":"test://dir"}`)},
+		fake.ToolCallStep{CallID: "c5", Tool: "ReadMcpResourceDirTool", Args: json.RawMessage(`{"server":"nope","uri":"test://dir"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	if tr := e.run(e.c, sid, "resources"); tr.Status != "COMPLETED" {
@@ -496,6 +498,8 @@ func TestMCPResourceTools(t *testing.T) {
 		`[{"name":"hello","uri":"test://hello","description":"A greeting.","mimeType":"text/plain","server":"test"}]`,
 		`Server "nope" not found. Available servers: test`,
 		`{"contents":[{"uri":"test://hello","mimeType":"text/plain","text":"hello from the test server"}]}`,
+		`Directory listing is not enabled in this build.`,
+		`Server "nope" not found. Available servers: test`,
 	}
 	if len(results) != len(want) {
 		t.Fatalf("results = %q", results)

@@ -11,18 +11,59 @@ import (
 )
 
 // Claude Code's MCP resource tools (2.1.339, captured: names,
-// descriptions, schemas and results): ListMcpResourcesTool and
-// ReadMcpResourceTool. They are offered while a connected server
-// declares resources, deferred behind ToolSearch like the MCP tools.
-// ReadMcpResourceDirTool (`resources/directory/read`) belongs to the
-// MCP revision 2026-07-28, which sxh does not speak, so it is not
-// offered: no server sxh connects to can have declared directory
-// listing.
+// descriptions, schemas and results): ListMcpResourcesTool,
+// ReadMcpResourceTool and ReadMcpResourceDirTool. They are offered
+// while a connected server declares resources, deferred behind
+// ToolSearch like the MCP tools. ReadMcpResourceDirTool
+// (`resources/directory/read`) is sent by Claude Code 2.1.339 but
+// answers "Directory listing is not enabled in this build." for every
+// connected server; sxh does the same.
 
 const (
-	ListMcpResourcesName = "ListMcpResourcesTool"
-	ReadMcpResourceName  = "ReadMcpResourceTool"
+	ListMcpResourcesName   = "ListMcpResourcesTool"
+	ReadMcpResourceName    = "ReadMcpResourceTool"
+	ReadMcpResourceDirName = "ReadMcpResourceDirTool"
 )
+
+const readMcpResourceDirDescription = "\nList the direct children of a directory resource on an MCP server (`resources/directory/read`).\n\nParameters:\n- server (required): The name of the MCP server to read from\n- uri (required): The URI of the directory resource\n\nThe listing is not recursive. Each entry carries its own `uri`; subdirectories appear with mimeType \"inode/directory\" \u2014 call this tool again on a subdirectory's `uri` to descend.\n\nOnly usable against a server that has declared support for directory listing; other servers return an error.\n"
+
+var readMcpResourceDirSchema = json.RawMessage(`{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"server":{"description":"The MCP server name","type":"string"},"uri":{"description":"The directory resource URI to list","type":"string"}},"required":["server","uri"],"additionalProperties":false}`)
+
+type readResourceDirTool struct {
+	m         *Module
+	workspace string
+}
+
+func (t *readResourceDirTool) Definition() tools.Definition {
+	return tools.Definition{
+		Name: ReadMcpResourceDirName, Description: readMcpResourceDirDescription, InputSchema: readMcpResourceDirSchema,
+		Effects: []tools.Effect{tools.EffectRead},
+	}
+}
+
+// Summary implements tools.Summarizer.
+func (t *readResourceDirTool) Summary(input json.RawMessage) string {
+	var in struct {
+		Server, URI string
+	}
+	_ = json.Unmarshal(input, &in)
+	return fmt.Sprintf(`List directory "%s" from server "%s"`, in.URI, in.Server)
+}
+
+func (t *readResourceDirTool) Execute(_ context.Context, input json.RawMessage) (tools.Result, error) {
+	var in struct {
+		Server string `json:"server"`
+		URI    string `json:"uri"`
+	}
+	if err := json.Unmarshal(input, &in); err != nil {
+		return tools.Result{}, fmt.Errorf("invalid input: %w", err)
+	}
+	names, states := t.m.resourceServers(t.workspace)
+	if _, ok := states[in.Server]; !ok {
+		return serverNotFound(in.Server, names), nil
+	}
+	return tools.Result{Output: "Directory listing is not enabled in this build.", IsError: true}, nil
+}
 
 const listMcpResourcesDescription = "\nList available resources from configured MCP servers.\nEach returned resource will include all standard MCP resource fields plus a 'server' field \nindicating which server the resource belongs to.\n\nParameters:\n- server (optional): The name of a specific MCP server to get resources from. If not provided,\n  resources from all servers will be returned.\n"
 
@@ -33,9 +74,10 @@ var (
 	readMcpResourceSchema  = json.RawMessage(`{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"server":{"description":"The MCP server name","type":"string"},"uri":{"description":"The resource URI to read","type":"string"}},"required":["server","uri"],"additionalProperties":false}`)
 )
 
-// resourceTools are the two tools of a session's workspace.
+// resourceTools are the three tools of a session's workspace.
 func (m *Module) resourceTools(workspace string) []tools.Tool {
-	return []tools.Tool{&listResourcesTool{m: m, workspace: workspace}, &readResourceTool{m: m, workspace: workspace}}
+	return []tools.Tool{&listResourcesTool{m: m, workspace: workspace}, &readResourceTool{m: m, workspace: workspace},
+		&readResourceDirTool{m: m, workspace: workspace}}
 }
 
 // resourceServers are the connected servers of a workspace, by name.
