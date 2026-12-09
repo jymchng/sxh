@@ -27,9 +27,11 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/events/subscription"
 	"github.com/sxh-io/sxh/internal/messaging"
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
@@ -37,7 +39,9 @@ import (
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
+	"github.com/sxh-io/sxh/internal/web"
 	"github.com/sxh-io/sxh/internal/workspace"
+	"os"
 )
 
 // AgentsModuleName is the name of the subagents/messaging/hub module.
@@ -198,6 +202,9 @@ type AgentsModule struct {
 	// loopNoticed marks sessions shown the loop guard notice since their
 	// last user turn.
 	loopNoticed map[string]bool
+	// groupStopped marks children stopped by agent.cancel_all: their own
+	// notice is left out, the grouped one stands for it (agents_stopall.go).
+	groupStopped map[string]bool
 }
 
 type lineageInfo struct {
@@ -259,6 +266,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	s.RegisterAttachmentResolver(m.resolveAttachment)
 	s.RegisterConfigValidator(ConfigMessagePeers, m.validatePeers)
 	s.RegisterConfigValidator(ConfigHandle, m.validateHandle)
+	s.RegisterConfigValidator(ConfigMaxBudgetUSD, validateMaxBudget)
 	s.RegisterConfigValidator(ConfigAgents, func(_ context.Context, c ConfigCheck) error {
 		if c.Value == "" {
 			return nil
@@ -509,7 +517,32 @@ func (m *AgentsModule) definitions(ctx context.Context, workspaceRoot string, tr
 	return m.s.withPluginAgents(ctx, workspaceRoot, agents.Discover(agents.Locations{
 		WorkspaceRoot: workspaceRoot, UserDir: m.userDir(), Trusted: trusted,
 		ManagedDir: agents.ManagedAgentsDir(settings.ResolvePaths().Managed),
+		Builtins:   m.builtins(false),
 	}))
+}
+
+// builtins are the switches of the built-in agents (Claude Code
+// 2.1.337, bundle `WQe`, `Tqe`, `ote`, `aQ`): no Explore and Plan with
+// CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS; none at all with
+// CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS in a non-interactive session;
+// web-fetch with CLAUDE_CODE_WEB_FETCH_AGENT, unless WebFetch is off.
+func (m *AgentsModule) builtins(nonInteractive bool) agents.Builtins {
+	cfg := m.s.cfg
+	ttl := cfg.Web.Fetch.CacheTTL.D()
+	if d, ok := netx.Millis(netx.Aliased(os.LookupEnv), "SXH_WEBFETCH_CACHE_TTL_MS"); ok {
+		ttl = d
+	}
+	if ttl <= 0 {
+		ttl = web.DefaultCacheTTL
+	}
+	return agents.Builtins{
+		None:          cfg.Agents.DisableBuiltin && nonInteractive,
+		NoExplorePlan: cfg.Agents.DisableExplorePlan,
+		WebFetch: cfg.Agents.WebFetchAgent && !cfg.Web.Fetch.Disabled &&
+			!truthyEnv(envx.Get("SXH_DISABLE_WEB_FETCH")) && !truthyEnv(envx.Get("SXH_SIMPLE")),
+		// Claude Code: Math.max(1, Math.round(ttl / 60000)) minutes.
+		WebFetchCacheMinutes: max(1, int(ttl.Round(time.Minute)/time.Minute)),
+	}
 }
 
 // ConfigNonInteractive marks a session nobody watches ("sxh -p", the
@@ -562,11 +595,16 @@ func (m *AgentsModule) SessionDefinitions(ctx context.Context, sessionID, worksp
 		reduced = m.s.inheritedConfig(ctx, sess, ConfigReducedMode)
 	}
 	var set agents.Set
-	if sources == "" && reduced == "" {
+	nonInteractive := false
+	if sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), sessionID); err == nil {
+		nonInteractive = m.headlessTree(ctx, sess)
+	}
+	builtins := m.builtins(nonInteractive)
+	if sources == "" && reduced == "" && !builtins.None {
 		set = m.definitions(ctx, workspaceRoot, trusted)
 	} else {
 		loc := agents.Locations{WorkspaceRoot: workspaceRoot, Trusted: trusted && SourceEnabled(sources, "project") && reduced == "",
-			ManagedDir: agents.ManagedAgentsDir(settings.ResolvePaths().Managed)}
+			ManagedDir: agents.ManagedAgentsDir(settings.ResolvePaths().Managed), Builtins: builtins}
 		if SourceEnabled(sources, "user") && reduced == "" {
 			loc.UserDir = m.userDir()
 		}
@@ -704,8 +742,18 @@ func (m *AgentsModule) filterTools(ctx context.Context, info agent.TurnInfo, def
 	if f.allow == nil && len(f.deny) == 0 && f.builtin == nil {
 		return defs
 	}
+	// A subagent gets ExitPlanMode only while it is in plan mode (the
+	// mode can change, so it is read for every call).
+	exitPlan := true
+	if f.subagent {
+		mode, _, err := m.s.PermissionMode(ctx, info.SessionID)
+		exitPlan = err == nil && string(mode) == "plan"
+	}
 	out := defs[:0:0]
 	for _, d := range defs {
+		if !exitPlan && d.Name == builtin.ToolExitPlanMode {
+			continue
+		}
 		if f.builtin != nil && !f.builtin[d.Name] && !strings.HasPrefix(d.Name, "mcp__") {
 			continue
 		}
@@ -722,6 +770,20 @@ func (m *AgentsModule) filterTools(ctx context.Context, info agent.TurnInfo, def
 type toolFilter struct {
 	allow, deny map[string]bool
 	builtin     map[string]bool
+	// subagent: the session is a subagent (SubagentWithheldTools are in
+	// deny; ExitPlanMode depends on its mode).
+	subagent bool
+}
+
+// SubagentWithheldTools are the tools Claude Code never gives a
+// subagent (its subagent documentation, 2.1.333: "AskUserQuestion,
+// EndConversation, EnterPlanMode, ExitPlanMode (unless plan mode),
+// propose_skills, ScheduleWakeup, WaitForMcpServers, Workflow, and
+// Agent at the depth limit"). ExitPlanMode is filtered by mode
+// (filterTools) and Agent by depth (toolProvider).
+var SubagentWithheldTools = []string{
+	builtin.ToolAskUserQuestion, "EndConversation", builtin.ToolEnterPlanMode, "propose_skills",
+	"ScheduleWakeup", "WaitForMcpServers", "Workflow",
 }
 
 // validateToolList checks session.configure tools / disallowed_tools.
@@ -803,12 +865,15 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 		}
 	}
 	if sess.Kind == session.KindSubagent {
-		// Claude Code never offers its question tool to a subagent
-		// (owner decision 2026-12-09, question 15).
+		// Claude Code never offers these tools to a subagent (owner
+		// decision 2026-12-09, question 15, for the question tool).
 		if f.deny == nil {
 			f.deny = map[string]bool{}
 		}
-		f.deny[builtin.ToolAskUserQuestion] = true
+		for _, n := range SubagentWithheldTools {
+			f.deny[n] = true
+		}
+		f.subagent = true
 	}
 	if !configurable && sess.Kind == session.KindSubagent {
 		m.mu.Lock()
@@ -882,6 +947,12 @@ func subagentRunsInBackground(parent *session.Session, headless, forkOff bool, d
 	if def.Background {
 		return true
 	}
+	if def.Foreground {
+		// The built-in web-fetch agent: "It runs in the foreground …
+		// send run_in_background: true (where available) only when you
+		// have independent work to do meanwhile".
+		return asked != nil && *asked
+	}
 	if !headless && !forkOff {
 		return true
 	}
@@ -918,6 +989,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	parent, err := m.s.SessionGet(ctx, cc.SessionID)
 	if err != nil {
 		return taskError("task: calling session not found")
+	}
+	if text := m.budgetRefusal(ctx, parent.ID); text != "" {
+		return taskError("%s", text)
 	}
 	set := m.SessionDefinitions(ctx, parent.ID, parent.WorkspacePath)
 	typ := req.SubagentType
@@ -1424,9 +1498,22 @@ func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr 
 			msg = status
 		}
 		data["truncated"] = false
+		if apiErr, partial := agentAPIError(tr); apiErr != "" {
+			// Claude Code: the error itself, or, when the agent had
+			// written something before a rate limit, an overload or a
+			// server error, that text under the cut-off note.
+			if report := m.partialReport(ctx, tr.ID); partial && report != "" {
+				text, truncated := agents.TruncateResult(report, agents.MaxResultBytes, childID)
+				data["truncated"], data["partial"] = truncated, true
+				return tools.Result{Output: apiErr + "\n" + AgentPartialNote + "\n\n" + text + "\n\n" + footer, Data: data}
+			}
+			return tools.Result{Output: apiErr, IsError: true, Data: data}
+		}
 		return tools.Result{Output: fmt.Sprintf("The subagent did not complete (%s): %s\n%s", status, msg, footer), IsError: true, Data: data}
 	}
-	text, _ := messaging.Neutralize(tr.Result)
+	// Claude Code scans a subagent's report before its reader gets it
+	// (agents.SanitizeReport).
+	text := m.modelSwitchNote(ctx, childID, tr.ID) + agents.SanitizeReport(tr.Result)
 	text, truncated := agents.TruncateResult(text, agents.MaxResultBytes, childID)
 	data["truncated"] = truncated
 	if strings.TrimSpace(text) == "" {
@@ -1524,6 +1611,9 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	if m.dreamEnded(ctx, childID, status) {
 		return // a dream reports to nobody (autodream.go)
 	}
+	if m.takeGroupStopped(childID) {
+		return // agent.cancel_all: one grouped notice stands for it
+	}
 	if !run.Background || recovering || status == agents.StatusInterrupted || tr.Metadata["source"] == SourceUser {
 		return
 	}
@@ -1531,7 +1621,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	// (procs.AgentNotification).
 	an := procs.AgentNotice{
 		TaskID: childID, ToolUseID: run.ParentCallID, Description: run.Description,
-		Status: procs.TaskCompleted, Result: m.boundedResult(strings.TrimSpace(tr.Result), childID),
+		Status: procs.TaskCompleted, Result: m.boundedResult(m.modelSwitchNote(ctx, childID, turnID)+agents.SanitizeReport(strings.TrimSpace(tr.Result)), childID),
 	}
 	if c := tr.Metadata[MetaFromCallID]; c != "" {
 		an.ToolUseID = c // resumed by the parent's SendMessage
@@ -1540,6 +1630,12 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	case agents.StatusCompleted:
 	case agents.StatusFailed:
 		an.Status, an.Error = procs.TaskFailed, errText
+		if apiErr, partial := agentAPIError(tr); apiErr != "" {
+			an.Error = apiErr
+			if report := m.partialReport(ctx, tr.ID); partial && report != "" {
+				an.Result = m.boundedResult(apiErr+"\n"+AgentPartialNote+"\n\n"+report, childID)
+			}
+		}
 	default:
 		an.Status = procs.TaskKilled
 		switch nonEmptyStr(stoppedBy, run.StoppedBy) {
@@ -1861,6 +1957,9 @@ func (m *AgentsModule) onUsage(ctx context.Context, env events.Envelope) {
 	if m.subagentParent(ctx, env.SessionID) == "" {
 		return
 	}
+	// A subagent's spending may take its tree over the budget.
+	sessionID := env.SessionID
+	m.goAsync(func(actx context.Context) { m.haltOverBudget(actx, sessionID) })
 	var p struct {
 		TurnID string `json:"turn_id"`
 		In     int64  `json:"input_tokens"`
@@ -1914,8 +2013,8 @@ func (m *AgentsModule) runTap(sub *subscription.Subscription) {
 			m.touchProgress(env.SessionID) // a child's progress is the waiting parent's
 			continue
 		}
-		if env.Type == event.SubagentShells {
-			continue // a count, not progress
+		if env.Type == event.SubagentShells || env.Type == event.SubagentRetry {
+			continue // a count or a parent's copy, not progress
 		}
 		var p map[string]any
 		_ = json.Unmarshal(env.Payload, &p)
@@ -1964,6 +2063,10 @@ func (m *AgentsModule) runTap(sub *subscription.Subscription) {
 		case event.ToolOutput:
 			tool = str("tool")
 			text, phase = "running "+tool, "tool_output"
+		case event.ProviderRetrying:
+			m.forwardRetry(env.SessionID, p)
+			m.touchProgress(env.SessionID)
+			continue
 		case event.UsageEstimated:
 			n, _ := p["output_tokens"].(float64)
 			m.noteEstimate(env.SessionID, str("turn_id"), int64(n))
@@ -2037,6 +2140,27 @@ func (m *AgentsModule) recordActivity(sessionID, turnID, text, tool, phase strin
 		}
 	}
 	m.s.events.Ephemeral(m.ctx, parent, event.SubagentProgress, payload)
+}
+
+// forwardRetry tells a child's parent that the child's model call is
+// being retried (subagent.retry; Claude Code's agent_api_retry).
+func (m *AgentsModule) forwardRetry(childID string, p map[string]any) {
+	parent := m.subagentParent(m.ctx, childID)
+	if parent == "" {
+		return
+	}
+	num := func(k string) int64 { v, _ := p[k].(float64); return int64(v) }
+	payload := map[string]any{
+		"child_session_id": childID, "attempt": num("attempt") - 1, "max_retries": num("max_attempts") - 1,
+		"retry_delay_ms": num("delay_ms"), "error_status": nil, "error_category": p["kind"],
+	}
+	if st := num("status"); st != 0 {
+		payload["error_status"] = st
+	}
+	if run, err := m.runs.GetRunTx(m.ctx, m.s.db.SQL(), childID); err == nil {
+		payload["call_id"], payload["subagent_type"] = run.ParentCallID, run.SubagentType
+	}
+	m.s.events.Ephemeral(m.ctx, parent, event.SubagentRetry, payload)
 }
 
 func (m *AgentsModule) liveActivity(sessionID string) string {

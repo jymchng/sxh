@@ -79,6 +79,8 @@ type Locations struct {
 	// managed settings file>/.claude/agents, Claude Code's policy
 	// agents); "" skips it. Its definitions win over every other source.
 	ManagedDir string
+	// Builtins are the switches of the built-in agents.
+	Builtins Builtins
 }
 
 // ManagedAgentsDir returns the managed agents directory of a managed
@@ -131,7 +133,7 @@ func Discover(loc Locations) Set {
 		ordered = append(ordered, defs...)
 		set.Diagnostics = append(set.Diagnostics, diags...)
 	}
-	ordered = append(ordered, Builtin()...)
+	ordered = append(ordered, BuiltinFor(loc.Builtins)...)
 	seen := map[string]bool{}
 	for _, d := range ordered {
 		if seen[d.Name] {

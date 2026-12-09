@@ -89,6 +89,9 @@ var Aliases = []Alias{
 	{"SXH_MCP_AUTO_BACKGROUND_MS", "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS", Read, "milliseconds after which a running MCP tool call moves to the background (0 = never; wins over mcp.auto_background)"},
 	{"SXH_AUTO_BACKGROUND_TASKS", "CLAUDE_AUTO_BACKGROUND_TASKS", Read, "lets MCP tool calls move to the background in a session nobody watches (-p, the SDK), where they otherwise never do"},
 	{"SXH_DISABLE_CRON", "CLAUDE_CODE_DISABLE_CRON", Read, "scheduled tasks are off: CronCreate is not offered, no schedule or wake-up of the session fires, CronList says so and CronDelete can still remove jobs"},
+	{"SXH_DISABLE_EXPLORE_PLAN_AGENTS", "CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS", Read, "leave out the built-in Explore and Plan agents (agents.disable_explore_plan)"},
+	{"SXH_AGENT_SDK_DISABLE_BUILTIN_AGENTS", "CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS", Read, "leave out every built-in agent in a non-interactive session (agents.disable_builtin)"},
+	{"SXH_WEB_FETCH_AGENT", "CLAUDE_CODE_WEB_FETCH_AGENT", Read, "add the built-in web-fetch agent (agents.web_fetch_agent); off with SXH_SIMPLE or SXH_DISABLE_WEB_FETCH"},
 	{"SXH_REPORT_FINDINGS", "CLAUDE_CODE_REPORT_FINDINGS", Read, "/code-review runs in the conversation and reports with the ReportFindings tool instead of a forked subagent's reply"},
 	// Compaction and context (internal/history, internal/application).
 	{"SXH_AUTO_COMPACT_WINDOW", "CLAUDE_CODE_AUTO_COMPACT_WINDOW", Read, "auto-compact window in tokens (\"400k\", \"1m\"; at least 100000); wins over the autoCompactWindow settings"},

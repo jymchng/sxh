@@ -225,7 +225,7 @@ func (m *ProcsModule) deliverNotices(ctx context.Context, t TurnStart) (TurnStar
 func heldNoticesText(texts []string) string {
 	var tasks, own []string
 	for _, t := range texts {
-		if agent.IsTaskNotification(t) {
+		if agent.IsTaskNotification(t) || agent.IsHumanTurnNotification(t) {
 			tasks = append(tasks, agent.TaskNotificationInHumanTurnText(t))
 		} else {
 			own = append(own, t)

@@ -19,6 +19,7 @@ const (
 	DefaultAgentsMessageBurst    = 20
 	DefaultAgentsMessageDedupe   = 30 * time.Second
 	DefaultAgentsMessageTTL      = 7 * 24 * time.Hour
+	DefaultAgentsIdleNoticeTTL   = 12 * time.Hour
 )
 
 // Depth returns the effective task nesting limit (0 = subagents off).
@@ -105,6 +106,15 @@ func (a Agents) StallAfter() time.Duration {
 		return DefaultAgentsStallAfter
 	}
 	return time.Duration(a.StallAfterSeconds) * time.Second
+}
+
+// IdleNoticeTTL is how long a notify_when_idle request waits for its
+// session to go idle (Claude Code: 12 hours).
+func (a Agents) IdleNoticeTTL() time.Duration {
+	if a.IdleNoticeTTLSeconds <= 0 {
+		return DefaultAgentsIdleNoticeTTL
+	}
+	return time.Duration(a.IdleNoticeTTLSeconds) * time.Second
 }
 
 func (a Agents) MessageTTL() time.Duration {

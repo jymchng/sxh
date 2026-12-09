@@ -48,6 +48,13 @@ func AutoUnavailableMessage(model string) string {
 	return "Auto mode could not evaluate this action and is blocking it for safety — see the sxh-daemon log for details. This is not a judgment that the action is unsafe. This may be transient. Wait briefly and try this action again as-is. Don't rewrite it. If it keeps failing, continue with other tasks that don't require this action. If there are none, or it is essential, stop and tell the user that auto mode got no usable answer from " + model + ". Also tell them that whoever runs the gateway or provider account this session uses can check that requests for " + model + " get normal answers. Note: reading files, searching code, and other read-only operations do not require the classifier and can still be used."
 }
 
+// AutoNoCheckMessage is what the model is told about a call in auto
+// mode when no classifier runs for the session: Claude Code's text.
+// tool is the tool's display name.
+func AutoNoCheckMessage(tool string) string {
+	return "Auto mode is unavailable: its safety check does not run for this session, so " + tool + " was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can switch to another permission mode."
+}
+
 // AutoTemporaryMessage is the text for a classifier whose provider
 // failed (a server error, a timeout): Claude Code's words. tool is the
 // tool's display name.
