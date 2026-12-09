@@ -1022,6 +1022,9 @@ func TestTranscriptToolResultTexts(t *testing.T) {
 	got := map[string]map[string]any{}
 	results := map[string]any{}
 	for _, r := range rows {
+		if r["uuid"] == nil {
+			continue // a request record
+		}
 		msg, _ := r["message"].(map[string]any)
 		blocks, _ := msg["content"].([]any)
 		for _, b := range blocks {
@@ -1114,6 +1117,9 @@ func TestTranscriptPermissionFields(t *testing.T) {
 	var harness map[string]any
 	var afterHarness string
 	for i, r := range rows {
+		if r["uuid"] == nil {
+			continue // a request record
+		}
 		msg, _ := r["message"].(map[string]any)
 		blocks, _ := msg["content"].([]any)
 		for _, b := range blocks {

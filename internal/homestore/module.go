@@ -37,6 +37,7 @@ import (
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 )
 
@@ -67,6 +68,10 @@ type Module struct {
 	// env caches what the sessions' environment files export.
 	env envCache
 
+	// requests is what was written about each session's model requests
+	// (requests.go), under mu.
+	requests map[string]*requestState
+
 	// now is the clock (tests replace it).
 	now func() time.Time
 }
@@ -93,10 +98,12 @@ func (m *Module) Init(s *application.Services) error {
 	m.artifactsDir = cfg.Artifacts.Dir
 	m.now = time.Now
 	m.ctx, m.cancel = context.WithCancel(context.Background())
+	m.requests = map[string]*requestState{}
 	if !m.layout.Valid() {
 		return nil
 	}
 	s.OnEvent("*", m.onEvent)
+	s.AddHooks(&agent.Hooks{AfterModelCall: []func(context.Context, *agent.CallState, *agent.ModelResult){m.afterModel}})
 	s.RegisterSessionDeleteObserver(m.sessionDeleted)
 	s.RegisterShellEnvProvider(m.sessionEnv)
 	return nil
@@ -158,7 +165,12 @@ func (m *Module) onEvent(ctx context.Context, env events.Envelope) {
 	if env.Type == event.SubagentCompleted {
 		m.writeTeam(ctx, env.SessionID)
 	}
-	m.syncSession(ctx, env.SessionID)
+	turnEnd := false
+	switch env.Type {
+	case event.TurnCompleted, event.TurnFailed, event.TurnCancelled, event.TurnInterrupted:
+		turnEnd = true
+	}
+	m.syncSession(ctx, env.SessionID, turnEnd)
 	switch env.Type {
 	case event.SessionCreated, event.SessionUpdated, event.SessionPaused, event.SessionResumed,
 		event.SessionCompleted, event.SessionTerminated, event.SessionArchived, event.SessionFailed,
@@ -198,7 +210,7 @@ func (m *Module) backfill(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		m.syncSession(ctx, id)
+		m.syncSession(ctx, id, false)
 	}
 	if len(ids) > 0 {
 		m.log.Info("homestore: transcripts brought up to date", "sessions", len(ids), "dir", m.layout.Projects())
