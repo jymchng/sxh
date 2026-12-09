@@ -64,6 +64,9 @@ func TestLogCapIsReported(t *testing.T) {
 	if !rec.LogTruncated {
 		t.Fatalf("record: %+v", rec)
 	}
+	// The live record says exited (finish sets it under the process
+	// lock) a moment before the durable process.exited is committed.
+	eventually(t, "process.exited", func() bool { return len(h.store.eventsOf(EventProcessExited)) > 0 })
 	ev := h.store.eventsOf(EventProcessExited)
 	if len(ev) != 1 || ev[0].Payload["log_truncated"] != true {
 		t.Fatalf("process.exited: %v", ev)
