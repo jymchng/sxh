@@ -277,7 +277,7 @@ func TestSystemPromptSnapshot(t *testing.T) {
 	d, _ := startWS(t)
 	ctx := context.Background()
 	c := d.Client(t)
-	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "admin")
 	set := func(kv map[string]any) {
 		kv["session_id"] = sid
 		if err := c.Do(ctx, "session.configure", kv, nil); err != nil {
