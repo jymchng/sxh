@@ -14,18 +14,11 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag || github.ref }}
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          check-latest: true
-      - run: test -z "$(gofmt -l .)"
-      - run: go vet ./...
-      - run: go test -count=1 -short -timeout 900s ./...
+    # The whole ci workflow, full suite, on the tagged commit: a release
+    # is built only when ci passes (owner decision, 2026-12-09).
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ inputs.tag || github.ref }}
 
   build:
     needs: verify
