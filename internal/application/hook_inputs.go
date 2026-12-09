@@ -3,8 +3,10 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
 
 	"github.com/sxh-io/sxh/internal/providers"
@@ -95,4 +97,44 @@ func (s *Services) LastResponseUsage(ctx context.Context, sessionID string) (Res
 		return u, true
 	}
 	return ResponseUsage{}, false
+}
+
+// AppendHookRow stores a row about the session's hooks in its
+// conversation (a system item the model never reads): Claude Code's hook
+// attachments and its stop_hook_summary. The row joins turnID when that
+// turn is stored, else the session's current or last turn; it is dropped
+// when the session has no turn yet.
+func (s *Services) AppendHookRow(ctx context.Context, sessionID, turnID string, content map[string]any) error {
+	raw, err := json.Marshal(content)
+	if err != nil {
+		return err
+	}
+	if turnID != "" {
+		if _, err := s.TurnLookup(ctx, turnID); err != nil {
+			turnID = ""
+		}
+	}
+	if turnID == "" {
+		sess, err := s.SessionGet(ctx, sessionID)
+		if err != nil {
+			return err
+		}
+		turnID = sess.CurrentTurnID
+		if turnID == "" {
+			if list, err := s.TurnList(ctx, sessionID, 1); err == nil && len(list) > 0 {
+				turnID = list[0].ID
+			}
+		}
+	}
+	if turnID == "" {
+		return errors.New("application: the session has no turn for a hook row")
+	}
+	item, err := conversation.New(sessionID, turnID, conversation.System, raw)
+	if err != nil {
+		return err
+	}
+	_, err = s.events.Commit(ctx, sessionID, func(tx *sqlTx) error {
+		return s.repos.Items.AppendTx(ctx, tx, item)
+	}, NewEvent(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": turnID, "type": string(item.Type)}))
+	return err
 }

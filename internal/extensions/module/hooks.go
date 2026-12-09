@@ -142,6 +142,7 @@ func (m *Module) run(ctx context.Context, snap *snapshot, hr hookRun, ev, subjec
 	if hr.cannotBlock != "" {
 		res.Blocked, res.Reason = false, ""
 	}
+	m.hookRows(ctx, hr, ev, subject, res)
 	return res
 }
 

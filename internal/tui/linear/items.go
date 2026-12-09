@@ -45,7 +45,9 @@ func (p *Printer) item(s *state.Session, it *state.Item) {
 			}
 		}
 	case state.ItemSystem:
-		p.line("system:", it.Text())
+		if t := it.Text(); t != "" { // a hook summary with nothing to say has no text
+			p.line("system:", t)
+		}
 	case itemQuestion, itemPlan:
 		in := decodeInteraction(it)
 		if in.State != "PENDING" { // resolved before we saw it (history)
