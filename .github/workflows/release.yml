@@ -11,63 +11,17 @@ on:
 
 permissions:
   contents: write
-  actions: read
 
 jobs:
-  # A release is built only when the whole ci workflow passed on the
-  # tagged commit (owner decision, 2026-12-09). The push to main already
-  # runs ci on that commit, so its result is reused, not run twice:
-  # passed -> build; failed -> no release; no result (none, or cancelled,
-  # e.g. no runner) -> run ci here. Only runs that tested this exact
-  # commit count (push or workflow_dispatch; a pull_request run tests a
-  # merge), and only first attempts: a run made green by re-running its
-  # failed jobs does not count.
-  ci-result:
-    runs-on: ubuntu-latest
-    outputs:
-      passed: ${{ steps.find.outputs.passed }}
-    steps:
-      - id: find
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          REF: ${{ inputs.tag || github.ref_name }}
-        run: |
-          sha=$(gh api "repos/$REPO/commits/$REF" --jq .sha)
-          echo "commit $sha"
-          # Wait (up to 45 min) while a ci run of this commit is pending;
-          # the push to main may also register a moment after the tag.
-          for i in $(seq 1 90); do
-            runs=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=50" \
-              --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | select(.run_attempt == 1) | {event, status, conclusion, id}]')
-            echo "$runs"
-            if echo "$runs" | jq -e 'any(.[]; .conclusion == "success")' >/dev/null; then
-              echo "passed=true" >> "$GITHUB_OUTPUT"; exit 0
-            fi
-            if echo "$runs" | jq -e 'any(.[]; .status != "completed")' >/dev/null; then
-              sleep 30; continue
-            fi
-            if echo "$runs" | jq -e 'any(.[]; .conclusion == "failure")' >/dev/null; then
-              echo "::error::ci failed on $sha; fix it and release the next version"; exit 1
-            fi
-            if [ "$i" -le 4 ] && [ "$runs" = "[]" ]; then sleep 30; continue; fi
-            break
-          done
-          echo "no finished ci result for $sha: running ci in this workflow"
-          echo "passed=false" >> "$GITHUB_OUTPUT"
-
   verify:
-    needs: ci-result
-    if: needs.ci-result.outputs.passed != 'true'
+    # The whole ci workflow, full suite, on the tagged commit: a release
+    # is built only when ci passes (owner decision, 2026-12-09).
     uses: ./.github/workflows/ci.yml
     with:
       ref: ${{ inputs.tag || github.ref }}
 
   build:
-    needs: [ci-result, verify]
-    if: >-
-      always() && needs.ci-result.result == 'success' &&
-      (needs.ci-result.outputs.passed == 'true' || needs.verify.result == 'success')
+    needs: verify
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -109,7 +63,6 @@ jobs:
 
   publish:
     needs: build
-    if: always() && needs.build.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

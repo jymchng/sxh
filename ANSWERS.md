@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 17:30 CET (release gate: back to running ci in the release)
+
+**Owner:** "are you sure it is safe to do that?" / "can you look at your logic more carefully?" / "it is okay, just let release run the ci again"
+
+**Answer:** A careful read found that reusing main's ci result was not safe as written. A failure could be hidden: by starting a new run that passed, by re-running failed jobs (the first-attempt filter then made the release run ci again), or by a `timed_out` run or a cancelled run that already held a failed job, both read as "no result". Doing it right means reading every attempt of every run. As the owner decided, the release now runs the whole ci itself again, as for v0.1.61. Only the earlier fix stays: publish downloads only the binary artifacts. The reuse logic is removed. The rule against re-running CI's work locally stays.
+
 ## 2026-12-09 17:00 CET (release timing; nothing runs twice)
 
 **Owner:** "how long did the entire v0.1.61 took?"
