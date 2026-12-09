@@ -244,6 +244,25 @@ func TestGroupMemoryWording(t *testing.T) {
 	}
 }
 
+// A call to an MCP tool that does not exist pops out of the group, as in
+// Claude Code 2.1.339 (captured): the group splits around its error row.
+func TestGroupUnknownMCPToolPopsOut(t *testing.T) {
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-time.Minute)
+	f.startTurn("T1", "ghost")
+	f.runTool("T1", "c1", "mcp__probe__peek", map[string]any{"q": "a"}, "x", false)
+	f.runTool("T1", "c2", "mcp__ghost__thing", map[string]any{"x": 1}, "Error: No such tool available: mcp__ghost__thing", true)
+	f.runTool("T1", "c3", "mcp__probe__peek", map[string]any{"q": "b"}, "x", false)
+	f.assistant("T1", "done")
+	f.finish("T1", state.TurnCompleted, "")
+	scr := screenText(m, f.s, 120, 20, opts())
+	if strings.Count(scr, "  Called probe (ctrl+o to expand)") != 2 || !strings.Contains(scr, "⎿  Error: No such tool available: mcp__ghost__thing") ||
+		strings.Contains(scr, "failed") || strings.Contains(scr, "ghost - thing") {
+		t.Fatalf("screen:\n%s", scr)
+	}
+}
+
 // Claude Code counts its file tools in the memory directories as memory
 // activity ("recalled 1 memory, wrote 1 memory"); the daemon marks such
 // calls in their result (data.memory). A memory recall shows "Recalled N

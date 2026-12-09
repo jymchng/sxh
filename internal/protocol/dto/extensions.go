@@ -154,6 +154,11 @@ type SkillInfo struct {
 	// EstimatedTokens approximates the cost of loading the body
 	// (bytes/4).
 	EstimatedTokens int `json:"estimated_tokens"`
+	// UsageCount is how often the skill ran on this machine and
+	// LastUsedAt when it last did (unix milliseconds; 0: never), from
+	// skillUsage in the global state file, as Claude Code keeps it.
+	UsageCount int   `json:"usage_count"`
+	LastUsedAt int64 `json:"last_used_at,omitempty"`
 	// MenuDescription is a bundled skill's "/" menu text (Description
 	// is what the model reads); Aliases are its other names.
 	MenuDescription string   `json:"menu_description,omitempty"`
@@ -403,7 +408,18 @@ type PluginUninstallResult struct {
 
 // PluginInfo is one plugin with everything it provides.
 type PluginInfo struct {
-	Name        string `json:"name"`
+	Name string `json:"name"`
+	// ID is Claude Code's plugin id: "<name>@<marketplace>" for a plugin
+	// installed from a marketplace or loaded from a skills directory
+	// ("<name>@skills-dir"), else the name. Marketplace is its second
+	// part. plugin.enable, plugin.disable and plugin.uninstall take the
+	// id as name for such a plugin.
+	ID          string `json:"id,omitempty"`
+	Marketplace string `json:"marketplace,omitempty"`
+	// InstallPath is the cached copy of a marketplace plugin (Dir is the
+	// folder it loads from, which is the marketplace's own folder for a
+	// local marketplace).
+	InstallPath string `json:"install_path,omitempty"`
 	Version     string `json:"version,omitempty"`
 	Description string `json:"description,omitempty"`
 	// Scope is "user" or "project".
@@ -431,6 +447,66 @@ type PluginInfo struct {
 	Problems        []string          `json:"problems"`
 }
 
+// PluginMarketplace is one marketplace of plugin.marketplace.list.
+type PluginMarketplace struct {
+	Name string `json:"name"`
+	// Source is "github", "git", "url", "directory" or "file";
+	// SourceLabel is Claude Code's text for it ("GitHub (owner/repo)").
+	Source          string `json:"source"`
+	SourceLabel     string `json:"source_label"`
+	InstallLocation string `json:"install_location"`
+	LastUpdated     string `json:"last_updated,omitempty"`
+	Description     string `json:"description,omitempty"`
+	// Error is set when the catalog cannot be read.
+	Error   string                 `json:"error,omitempty"`
+	Plugins []PluginMarketplaceRow `json:"plugins"`
+}
+
+// PluginMarketplaceRow is one plugin a marketplace lists.
+type PluginMarketplaceRow struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Version     string `json:"version,omitempty"`
+	Category    string `json:"category,omitempty"`
+	Author      string `json:"author,omitempty"`
+	// Installed: the plugin is installed for this session's project;
+	// Scope is the scope of that install.
+	Installed bool   `json:"installed"`
+	Scope     string `json:"scope,omitempty"`
+}
+
+// PluginMarketplaceListResult is the result of plugin.marketplace.list.
+type PluginMarketplaceListResult struct {
+	Marketplaces []PluginMarketplace `json:"marketplaces"`
+}
+
+// PluginMarketplaceResult is the result of plugin.marketplace.add,
+// .remove and .update. Message is Claude Code's line for the outcome.
+type PluginMarketplaceResult struct {
+	Name    string `json:"name,omitempty"`
+	Scope   string `json:"scope,omitempty"`
+	Message string `json:"message"`
+	// Uninstalled are the plugins a removal uninstalled; Updated the
+	// marketplaces an update refreshed.
+	Uninstalled []string `json:"uninstalled,omitempty"`
+	Updated     []string `json:"updated,omitempty"`
+}
+
+// PluginInstallResult is the result of plugin.install and
+// plugin.update. Message is Claude Code's line for the outcome.
+type PluginInstallResult struct {
+	ID      string `json:"id"`
+	Scope   string `json:"scope"`
+	Version string `json:"version,omitempty"`
+	// Already: the plugin was installed (install) or at the latest
+	// version (update).
+	Already    bool   `json:"already,omitempty"`
+	OldVersion string `json:"old_version,omitempty"`
+	Dir        string `json:"dir,omitempty"`
+	Message    string `json:"message"`
+}
+
 // PluginListResult is the result of plugin.list.
 type PluginListResult struct {
 	Workspace string       `json:"workspace,omitempty"`
@@ -439,6 +515,9 @@ type PluginListResult struct {
 	Problems  []ExtProblem `json:"problems"`
 	// Policy is the managed plugin policy (absent when none is in force).
 	Policy *PluginPolicy `json:"policy,omitempty"`
+	// Marketplaces are the configured marketplaces with the plugins
+	// they list (the /plugin Discover and Marketplaces tabs).
+	Marketplaces []PluginMarketplace `json:"marketplaces,omitempty"`
 }
 
 // PluginPolicy is the managed plugin policy (EXT-14): an administrator's

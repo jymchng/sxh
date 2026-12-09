@@ -354,3 +354,35 @@ func TestSettingsRulesAndProtectedPaths(t *testing.T) {
 		t.Fatalf("an exact allow must lift the floor: %+v", v)
 	}
 }
+
+// Claude Code's Skill rules: a bare Skill covers every skill;
+// Skill(name), Skill(name *) and Skill(skill:name) cover one.
+func TestSkillRuleForms(t *testing.T) {
+	q := func(name string) Query {
+		return Query{Tool: "Skill", Resource: name, Effects: []string{EffectClassAgent}, WorkspaceRoot: "/work/proj", Home: "/home/u"}
+	}
+	for _, tc := range []struct {
+		rule string
+		hit  map[string]bool
+	}{
+		{"Skill", map[string]bool{"deploy": true, "review": true, "plug:deploy": true}},
+		{"Skill(deploy)", map[string]bool{"deploy": true, "deploy2": false, "review": false}},
+		{"Skill(deploy *)", map[string]bool{"deploy": true, "deploy2": false, "review": false}},
+		{"Skill(deploy:*)", map[string]bool{"deploy": true, "review": false}},
+		{"Skill(skill:deploy)", map[string]bool{"deploy": true, "review": false}},
+		{"Skill(plug:deploy)", map[string]bool{"plug:deploy": true, "deploy": false}},
+	} {
+		rules := mustParse(t, tc.rule, Deny)
+		if len(rules) != 1 || rules[0].ToolPattern != "Skill" {
+			t.Fatalf("%s = %+v", tc.rule, rules)
+		}
+		for name, want := range tc.hit {
+			if got := ruleMatches(rules[0], q(name)); got != want {
+				t.Errorf("%s on %q = %v, want %v", tc.rule, name, got, want)
+			}
+		}
+	}
+	if _, err := ParseRule("Skill(skill:)", Deny, testRC); !errors.Is(err, ErrBadRule) {
+		t.Fatalf("empty skill name: %v", err)
+	}
+}

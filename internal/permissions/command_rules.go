@@ -31,6 +31,7 @@ func (s *Service) commandRules(ctx context.Context, sessionID, turnID, workspace
 				}
 			}
 		}
+		out = append(out, s.skillRules(ctx, sessionID, turnID, rc)...)
 		sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), sessionID)
 		if err != nil {
 			break

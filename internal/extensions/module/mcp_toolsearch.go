@@ -78,7 +78,7 @@ var DeferredBuiltins = []string{
 	"CronCreate", "CronDelete", "CronList",
 	"EnterPlanMode", "ExitPlanMode",
 	"EnterWorktree", "ExitWorktree",
-	"DesignSync", "Monitor", "NotebookEdit", "PushNotification", "SendMessage", "TaskStop",
+	"DesignSync", ListMcpResourcesName, "Monitor", "NotebookEdit", ReadMcpResourceDirName, ReadMcpResourceName, "PushNotification", "SendMessage", "TaskStop",
 	"TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "TodoWrite",
 	"WebFetch", "WebSearch",
 }
@@ -306,7 +306,7 @@ func (m *Module) filterDeferred(ctx context.Context, info agent.TurnInfo, defs [
 	if !hasSearch || len(candidates) == 0 || !m.deferActive(ctx, info, candidates) {
 		m.search.setDeferred(info.SessionID, nil, nil)
 		m.search.setDeclared(info.SessionID, false, len(defs) > 0)
-		return dropNamed(defs, ToolSearchName)
+		return upfrontDescriptions(dropNamed(defs, ToolSearchName))
 	}
 	loaded := m.loadedTools(ctx, info.SessionID)
 	out := defs[:0:0]
@@ -325,7 +325,7 @@ func (m *Module) filterDeferred(ctx context.Context, info agent.TurnInfo, defs [
 	}
 	m.search.setDeferred(info.SessionID, deferred, unloaded)
 	m.search.setDeclared(info.SessionID, true, true)
-	return out
+	return upfrontDescriptions(out)
 }
 
 // declared returns the session's latch: whether its last request

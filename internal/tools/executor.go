@@ -174,6 +174,10 @@ func (e *Executor) Allowed(ctx context.Context, c Call) bool {
 	return ok && err == nil
 }
 
+// NoSuchTool starts the result of a call to a tool that does not exist
+// (Claude Code 2.1.339: "Error: No such tool available: <name>").
+const NoSuchTool = "Error: No such tool available: "
+
 // ExecuteCall authorises (when gated) and runs a tool, normalising every
 // failure into a Result with IsError set. The returned error is reserved
 // for infrastructure failures that must abort the turn (e.g. unknown tool
@@ -187,7 +191,8 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	c.Name, c.Input = name, input
 	tool, err := e.reg.Get(name)
 	if err != nil {
-		return Result{Output: fmt.Sprintf("unknown tool %s", name), IsError: true, NotRun: true}, nil
+		// Claude Code's text for a tool the session does not have.
+		return Result{Output: NoSuchTool + name, IsError: true, NotRun: true}, nil
 	}
 	def := tool.Definition()
 	resource := ResourceOf(def, c.Input)

@@ -323,6 +323,13 @@ func (m *Model) memberKind(b *block) groupKind {
 			if k == gkNone || cid == "" || (name == "Bash" && backgroundShell(m.s, cid, args)) {
 				return gkNone
 			}
+			// A call to an MCP tool that does not exist pops out of the
+			// group (Claude Code's popsOutOnError; captured from 2.1.339:
+			// "Called probe" / "⎿  Error: No such tool available: …" /
+			// "Called probe").
+			if k == gkMCP && noSuchTool(inspectTool(m.s, it)) {
+				return gkNone
+			}
 			switch inspectTool(m.s, it).phase {
 			case phaseOK, phaseError, phaseRunning, phasePending, phaseInterrupted:
 				return k
@@ -978,4 +985,13 @@ func isAgentCall(b *block) bool {
 	}
 	_, name, _ := toolCall(b.item)
 	return name == "Agent"
+}
+
+// noSuchToolText starts the result of a call to a tool that does not
+// exist (tools.NoSuchTool).
+const noSuchToolText = "Error: No such tool available: "
+
+// noSuchTool reports a failed call to a tool the session does not have.
+func noSuchTool(v toolView) bool {
+	return v.isErr && strings.HasPrefix(strings.TrimSpace(v.output), noSuchToolText)
 }

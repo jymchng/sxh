@@ -217,76 +217,60 @@ func TestSkillEffort(t *testing.T) {
 	}
 }
 
-// TestSkillShellUnderPermissions: the !`cmd` expansions of a skill run
-// as Bash calls of the session. In the default mode a command
-// needs an approval: denied, the command does not run and the skill
-// fails; approved, its output replaces the expansion. Without run_shell
-// commands.render leaves the expansion as text. Argument text cannot
-// add an expansion (EXT-04).
-func TestSkillShellUnderPermissions(t *testing.T) {
+// TestSkillShellExpansions: the "!`cmd`" expansions of a skill run as
+// Claude Code 2.1.339 runs them (captured from `claude -p /skill`):
+// nobody is asked. A command the session's rules do not allow fails the
+// skill with `Shell command permission check failed for pattern
+// "<expansion>": <why>`; the skill's allowed-tools allow its own
+// commands; a failing command gives `Shell command failed for pattern
+// "<expansion>": [stderr]\n<output>` (EXT-04, owner decision 2026-12-09,
+// question 8).
+func TestSkillShellExpansions(t *testing.T) {
 	t.Parallel()
 	e := fullEnv(t, map[string]string{
-		"~/skills/stamp/SKILL.md": "---\ndescription: Stamp.\n---\nResult: !`touch stamp-$0 && echo SHELL-OUT-$0`\nNote: $1\n",
+		"~/skills/stamp/SKILL.md":   "---\ndescription: Stamp.\n---\nResult: !`touch stamp-$0 && echo SHELL-OUT-$0`\nNote: $1\n",
+		"~/skills/granted/SKILL.md": "---\ndescription: Granted.\nallowed-tools: Bash(touch:*), Bash(echo:*)\n---\nMade: !`touch granted-$0`\nResult: !`echo SHELL-OUT-$0`\nNote: $1\n",
+		"~/skills/failing/SKILL.md": "---\ndescription: Failing.\nallowed-tools: Bash\n---\nOne: !`sh -c 'echo out; echo err >&2; exit 3'`\n",
+		"~/skills/silent/SKILL.md":  "---\ndescription: Silent.\nallowed-tools: Bash\n---\nOne: !`sh -c 'exit 1'`\n",
 	}, nil)
 	ctx := context.Background()
 	sid := e.session(e.c, "admin")
-	stamp := func(n string) bool {
-		_, err := os.Stat(filepath.Join(e.ws, "stamp-"+n))
+	made := func(n string) bool {
+		_, err := os.Stat(filepath.Join(e.ws, n))
 		return err == nil
 	}
 
 	// Plain render: nothing runs.
 	r, err := e.c.CommandsRender(ctx, sid, "stamp", "a")
-	if err != nil || !r.ShellExpansion || !strings.Contains(r.Prompt, "!`touch stamp-a && echo SHELL-OUT-a`") || len(r.ShellRan) != 0 || stamp("a") {
+	if err != nil || !r.ShellExpansion || !strings.Contains(r.Prompt, "!`touch stamp-a && echo SHELL-OUT-a`") || len(r.ShellRan) != 0 || made("stamp-a") {
 		t.Fatalf("plain render = %+v, %v", r, err)
 	}
 
-	type result struct {
-		r   *client.RenderedCommand
-		err error
+	// Not allowed by the rules: no prompt, the render fails with Claude
+	// Code's text and nothing runs.
+	_, err = e.c.CommandsRenderWith(ctx, sid, "stamp", "b", client.RenderOptions{RunShell: true})
+	if rpcCode(err) != -32002 || !strings.Contains(err.Error(), "Shell command permission check failed for pattern \"!`touch stamp-b && echo SHELL-OUT-b`\": ") || made("stamp-b") {
+		t.Fatalf("unallowed render: %v (ran: %v)", err, made("stamp-b"))
 	}
-	render := func(args string) chan result {
-		ch := make(chan result, 1)
-		go func() {
-			r, err := e.c.CommandsRenderWith(ctx, sid, "stamp", args, client.RenderOptions{RunShell: true})
-			ch <- result{r, err}
-		}()
-		return ch
+	if l, _ := e.c.PermissionList(ctx, client.ApprovalListOptions{SessionID: sid, State: "PENDING"}); len(l) != 0 {
+		t.Fatalf("a shell expansion raised a prompt: %+v", l)
 	}
 
-	// Denied: the command does not run and the render fails.
-	ch := render("b")
-	ap := pendingApproval(t, e, sid)
-	if ap.Tool != "Bash" || ap.Resource != "touch stamp-b && echo SHELL-OUT-b" || ap.RequestedBy != "skill:stamp" {
-		t.Fatalf("approval = %+v", ap)
-	}
-	if _, err := e.c.PermissionDeny(ctx, ap.ID, "no"); err != nil {
-		t.Fatal(err)
-	}
-	if res := <-ch; rpcCode(res.err) != -32002 || !strings.Contains(res.err.Error(), "denied") || stamp("b") {
-		t.Fatalf("denied render = %+v, %v (ran: %v)", res.r, res.err, stamp("b"))
-	}
-
-	// Approved: the output replaces the expansion. The second argument
+	// The skill's allowed-tools allow its commands. The second argument
 	// carries an expansion of its own, which stays text.
-	ch = render("c '!`touch stamp-evil`'")
-	ap = pendingApproval(t, e, sid)
-	if _, err := e.c.PermissionApprove(ctx, ap.ID, client.ApproveOptions{}); err != nil {
+	res, err := e.c.CommandsRenderWith(ctx, sid, "granted", "c '!`touch stamp-evil`'", client.RenderOptions{RunShell: true})
+	if err != nil {
 		t.Fatal(err)
 	}
-	res := <-ch
-	if res.err != nil {
-		t.Fatal(res.err)
+	if p := res.Prompt; !strings.Contains(p, "Result: SHELL-OUT-c\n") || !strings.Contains(p, "Note: !`touch stamp-evil`") || strings.Contains(p, "touch granted-c") || !strings.Contains(p, "Made: \nResult") {
+		t.Fatalf("granted render prompt:\n%s", p)
 	}
-	if p := res.r.Prompt; !strings.Contains(p, "Result: SHELL-OUT-c\n") || !strings.Contains(p, "Note: !`touch stamp-evil`") || strings.Contains(p, "touch stamp-c") {
-		t.Fatalf("approved render prompt:\n%s", p)
-	}
-	if len(res.r.ShellRan) != 1 || res.r.ShellRan[0].Command != "touch stamp-c && echo SHELL-OUT-c" || !stamp("c") || stamp("evil") {
-		t.Fatalf("shell_ran = %+v (stamp c %v, evil %v)", res.r.ShellRan, stamp("c"), stamp("evil"))
+	if len(res.ShellRan) != 2 || res.ShellRan[0].Command != "touch granted-c" || res.ShellRan[1].Command != "echo SHELL-OUT-c" || !made("granted-c") || made("stamp-evil") {
+		t.Fatalf("shell_ran = %+v (granted-c %v, evil %v)", res.ShellRan, made("granted-c"), made("stamp-evil"))
 	}
 	ran := false
 	for _, ev := range e.events(sid, "tool.execution.completed") {
-		if ev["tool"] == "Bash" && ev["resource"] == "touch stamp-c && echo SHELL-OUT-c" {
+		if ev["tool"] == "Bash" && ev["resource"] == "touch granted-c" {
 			ran = true
 		}
 	}
@@ -294,40 +278,48 @@ func TestSkillShellUnderPermissions(t *testing.T) {
 		t.Fatal("the shell expansion left no tool.execution.completed event")
 	}
 
-	// The model loads the skill: same gate, inside the turn.
+	// A failing command: Claude Code's text, the output after "[stderr]".
+	_, err = e.c.CommandsRenderWith(ctx, sid, "failing", "", client.RenderOptions{RunShell: true})
+	if want := "Shell command failed for pattern \"!`sh -c 'echo out; echo err >&2; exit 3'`\": [stderr]\nout\nerr"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("failing render: %v\nwant suffix %q", err, want)
+	}
+	_, err = e.c.CommandsRenderWith(ctx, sid, "silent", "", client.RenderOptions{RunShell: true})
+	if want := "Shell command failed for pattern \"!`sh -c 'exit 1'`\": "; err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("silent render: %v\nwant suffix %q", err, want)
+	}
+
+	// The model loads the skill: the same rules, inside the turn, and
+	// still no prompt.
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
-		{Name: "m", Match: "^stamp (d|e)$", Steps: []fake.ScriptStep{
+		{Name: "m", Match: "^stamp d$", Steps: []fake.ScriptStep{
 			{ToolCalls: []fake.ToolCall{skillCall("s1", "stamp", "d")}},
 			{Text: []string{"done"}},
 		}},
+		{Name: "g", Match: "^granted e$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{skillCall("s2", "granted", "e")}},
+			{Text: []string{"done"}},
+		}},
 	}})
-	submit := func(input string, approve bool) *client.Turn {
+	submit := func(input string) *client.Turn {
 		tr, err := e.c.TurnSubmitWith(ctx, sid, input, client.SubmitOptions{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		ap := pendingApproval(t, e, sid)
-		if ap.TurnID != tr.ID || ap.Tool != "Bash" {
-			t.Fatalf("approval in the turn = %+v", ap)
-		}
-		if _, err := e.c.PermissionDecide(ctx, ap.ID, approve, ""); err != nil {
-			t.Fatal(err)
-		}
 		return e.waitTurn(sid, tr.ID)
 	}
-	if tr := submit("stamp d", false); tr.Status != "COMPLETED" || stamp("d") {
-		t.Fatalf("denied turn = %+v (ran %v)", tr, stamp("d"))
+	if tr := submit("stamp d"); tr.Status != "COMPLETED" || made("stamp-d") {
+		t.Fatalf("unallowed turn = %+v (ran %v)", tr, made("stamp-d"))
 	}
 	reqs := e.d.Fake().RequestsFor("m")
-	if txt := reqText(reqs[len(reqs)-1]); !strings.Contains(txt, "skill stamp was not loaded") || !strings.Contains(txt, "denied") || strings.Contains(txt, "Result: SHELL-OUT-d") {
-		t.Fatalf("denied skill result: %.300s", txt)
+	if txt := reqText(reqs[len(reqs)-1]); !strings.Contains(txt, "Shell command permission check failed for pattern ") || !strings.Contains(txt, "!`touch stamp-d \\u0026\\u0026 echo SHELL-OUT-d`") || strings.Contains(txt, "Result: SHELL-OUT-d") {
+		t.Fatalf("unallowed skill result: %.400s", txt)
 	}
-	if tr := submit("stamp e", true); tr.Status != "COMPLETED" || !stamp("d") {
-		t.Fatalf("approved turn = %+v (ran %v)", tr, stamp("d"))
+	if tr := submit("granted e"); tr.Status != "COMPLETED" || !made("granted-e") {
+		t.Fatalf("granted turn = %+v (ran %v)", tr, made("granted-e"))
 	}
-	reqs = e.d.Fake().RequestsFor("m")
-	if txt := reqText(reqs[len(reqs)-1]); !strings.Contains(txt, "Result: SHELL-OUT-d") {
-		t.Fatalf("approved skill result: %.300s", txt)
+	reqs = e.d.Fake().RequestsFor("g")
+	if txt := reqText(reqs[len(reqs)-1]); !strings.Contains(txt, "Result: SHELL-OUT-e") {
+		t.Fatalf("granted skill result: %.300s", txt)
 	}
 }
 

@@ -238,7 +238,11 @@ func (m *PushModule) onInteractionRequested(ctx context.Context, env events.Enve
 	if p.ID == "" {
 		return
 	}
-	go m.inputNeeded(context.WithoutCancel(ctx), env.SessionID, "interaction:"+p.ID, "Claude needs your input", func(ctx context.Context) bool {
+	text := "Claude needs your input"
+	if p.Kind == "elicitation" {
+		text = "An MCP server needs your input" // Claude Code's text for an MCP input request
+	}
+	go m.inputNeeded(context.WithoutCancel(ctx), env.SessionID, "interaction:"+p.ID, text, func(ctx context.Context) bool {
 		return !m.interactionResolved(ctx, env.SessionID, env.Sequence, p.ID)
 	})
 }

@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sxh-io/sxh/internal/plugins"
+	"github.com/sxh-io/sxh/internal/settings"
 )
 
 func writeTestFile(t *testing.T, path, body string, mode os.FileMode) {
@@ -87,10 +91,160 @@ func TestPluginValidateCLI(t *testing.T) {
 	}
 
 	// Usage errors exit 2.
-	for _, args := range [][]string{nil, {"validate"}, {"install", "x"}, {"validate", "--nope", dir}, {"validate", dir, dir}} {
+	for _, args := range [][]string{nil, {"validate"}, {"bogus", "x"}, {"install"}, {"validate", "--nope", dir}, {"validate", dir, dir}} {
 		out.Reset()
 		if code := Run(args, &out, &out); code != 2 {
 			t.Errorf("args %q: exit %d, want 2", args, code)
 		}
+	}
+}
+
+// run runs one `sxh plugin` command in dir.
+func run(t *testing.T, dir string, args ...string) (string, int) {
+	t.Helper()
+	t.Chdir(dir)
+	var out bytes.Buffer
+	code := Run(args, &out, &out)
+	return out.String(), code
+}
+
+// TestPluginManageCLI follows Claude Code 2.1.339's `claude plugin`
+// output through a local marketplace: add, list, install, enable,
+// disable, update, details, uninstall, remove.
+func TestPluginManageCLI(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	t.Setenv("SXH_CONFIG_DIR", home)
+	t.Setenv("HOME", root)
+	t.Setenv(settings.EnvUserFile, filepath.Join(home, "settings.json"))
+	mkt, proj := filepath.Join(root, "mkt"), filepath.Join(root, "proj")
+	writeTestFile(t, filepath.Join(proj, ".keep"), "", 0o644)
+	writeTestFile(t, filepath.Join(mkt, ".claude-plugin", "marketplace.json"),
+		`{"name":"local-mkt","owner":{"name":"me"},"plugins":[{"name":"alpha","source":"./plugins/alpha","description":"Alpha plugin"}]}`, 0o644)
+	writeTestFile(t, filepath.Join(mkt, "plugins", "alpha", ".claude-plugin", "plugin.json"), `{"name":"alpha","version":"1.2.0","description":"Alpha plugin"}`, 0o644)
+	writeTestFile(t, filepath.Join(mkt, "plugins", "alpha", "skills", "hello", "SKILL.md"), "---\ndescription: say hello\n---\nHello.\n", 0o644)
+	writeTestFile(t, filepath.Join(mkt, "plugins", "alpha", "skills", "go", "SKILL.md"), "---\ndescription: go\n---\nGo.\n", 0o644)
+
+	steps := []struct {
+		args []string
+		code int
+		want string
+	}{
+		{[]string{"marketplace", "list"}, 0, "No marketplaces configured\n"},
+		{[]string{"list"}, 0, "No plugins installed. Use `sxh plugin install` to install a plugin.\n"},
+		{[]string{"marketplace", "add", "file://" + mkt}, 1, "Adding marketplace…\n✘ Invalid marketplace source format. Try: owner/repo, https://..., or ./path\n"},
+		{[]string{"marketplace", "add", mkt}, 0, "Adding marketplace…\n✔ Successfully added marketplace: local-mkt (declared in user settings)\n"},
+		{[]string{"marketplace", "list"}, 0, "Configured marketplaces:\n\n  ❯ local-mkt\n    Source: Folder (" + mkt + ")\n\n"},
+		{[]string{"marketplace", "update"}, 0, "Updating marketplaces...\n✔ Successfully updated 1 marketplace\n"},
+		{[]string{"marketplace", "update", "local-mkt"}, 0, "Updating marketplace: local-mkt...\nValidating local marketplace\n✔ Successfully updated marketplace: local-mkt\n"},
+		{[]string{"marketplace", "update", "nope"}, 1, "Updating marketplace: nope...\n✘ Failed to update marketplace(s): Marketplace 'nope' not found. Available marketplaces: local-mkt\n"},
+		{[]string{"install", "nope"}, 1, "Installing plugin \"nope\"...\n✘ Failed to install plugin \"nope\": Plugin \"nope\" not found in any configured marketplace\n"},
+		{[]string{"install", "alpha"}, 0, "Installing plugin \"alpha\"...\n✔ Successfully installed plugin: alpha@local-mkt (scope: user)\n"},
+		{[]string{"i", "alpha@local-mkt"}, 0, "Installing plugin \"alpha\"...\n✔ Plugin \"alpha@local-mkt\" is already installed (scope: user) — it loads in place from " + filepath.Join(mkt, "plugins", "alpha") + ", so edits there take effect at the next session start or /reload-plugins\n"},
+		{[]string{"list"}, 0, "Installed plugins:\n\n  ❯ alpha@local-mkt\n    Version: 1.2.0\n    Read from: " + filepath.Join(mkt, "plugins", "alpha") + "\n    Scope: user\n    Status: ✔ enabled\n\n"},
+		{[]string{"enable", "alpha"}, 1, "✘ Failed to enable plugin \"alpha\": Plugin \"alpha\" is already enabled\n"},
+		{[]string{"disable", "alpha"}, 0, "✔ Successfully disabled plugin: alpha (scope: user)\n"},
+		{[]string{"disable", "alpha"}, 1, "✘ Failed to disable plugin \"alpha\": Plugin \"alpha\" is already disabled\n"},
+		{[]string{"enable", "nope"}, 1, "✘ Failed to enable plugin \"nope\": Plugin \"nope\" not found in any editable settings scope. Use plugin@marketplace format.\n"},
+		{[]string{"enable", "alpha"}, 0, "✔ Successfully enabled plugin: alpha (scope: user)\n"},
+		{[]string{"disable", "-a"}, 0, "✔ Disabled 1 plugin\n"},
+		{[]string{"update", "alpha"}, 0, "Checking for updates for plugin \"alpha\" at user scope…\n✔ alpha is already at the latest version (1.2.0).\n"},
+		{[]string{"update", "nope"}, 1, "Checking for updates for plugin \"nope\" at user scope…\n✘ Failed to update plugin \"nope\": Plugin \"nope\" is not installed\n"},
+		{[]string{"details", "alpha"}, 0, "alpha 1.2.0\n  Description: Alpha plugin\n  Source: alpha@local-mkt\n\nComponent inventory\n  Skills (2)  go, hello\n  Agents (0)\n  Hooks (0)\n  MCP servers (0)\n  LSP servers (0)\n\nProjected token cost\n  Always-on:   ~9 tok   added to every session\n\nPer-component (rounded)\n  component  always-on  on-invoke\n  go              < 20       < 20\n  hello           < 20       < 20\n\n  On-invoke cost is paid each time a skill or agent fires.\n  Token counts are estimates and may differ from actual usage.\n"},
+		{[]string{"details", "nope"}, 1, "✘ Plugin \"nope\" not found. Run `sxh plugin list` to see installed plugins, or pass --plugin-dir <path> to load one from disk.\n"},
+		{[]string{"prune"}, 0, "Nothing to prune (no auto-installed plugins at user scope).\n"},
+		{[]string{"uninstall", "alpha", "-s", "project"}, 1, "✘ Failed to uninstall plugin \"alpha\": Plugin \"alpha\" is not installed in project scope. Use --scope to specify the correct scope.\n"},
+		{[]string{"uninstall", "nope"}, 1, "✘ Failed to uninstall plugin \"nope\": Plugin \"nope\" not found in installed plugins\n"},
+		{[]string{"install", "alpha", "--scope", "project"}, 0, "Installing plugin \"alpha\"...\n✔ Successfully installed plugin: alpha@local-mkt (scope: project)\n"},
+		{[]string{"uninstall", "alpha"}, 0, "✔ Successfully uninstalled plugin: alpha (scope: user)\n"},
+		{[]string{"marketplace", "remove", "local-mkt"}, 0, "✔ Successfully removed marketplace: local-mkt\nAlso uninstalled 1 plugin from this marketplace:\n  alpha@local-mkt\nTo use a plugin again, add the marketplace back and reinstall the plugin.\n"},
+		{[]string{"marketplace", "rm", "local-mkt"}, 1, "✘ Failed to remove marketplace: Marketplace 'local-mkt' not found\n"},
+	}
+	for _, s := range steps {
+		got, code := run(t, proj, s.args...)
+		if code != s.code || got != s.want {
+			t.Fatalf("sxh plugin %s: exit %d\n%s\nwant exit %d\n%s", strings.Join(s.args, " "), code, got, s.code, s.want)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(proj, ".sxh", "settings.json")); strings.Contains(string(b), "alpha@local-mkt") {
+		t.Fatalf("project settings after the marketplace was removed: %s", b)
+	}
+}
+
+// TestPluginInitAndTagCLI: the scaffold of `plugin init` loads as
+// <name>@skills-dir, and `plugin tag` names the release tag.
+func TestPluginInitAndTagCLI(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, ".sxh")
+	t.Setenv("SXH_CONFIG_DIR", home)
+	t.Setenv("HOME", root)
+	t.Setenv(settings.EnvUserFile, filepath.Join(home, "settings.json"))
+	got, code := run(t, root, "init", "demo-kit", "--description", "Demo kit", "--author", "Me", "--author-email", "me@example.com", "--with", "skills", "agents", "hooks", "mcp", "lsp", "output-style")
+	want := "✔ Created plugin \"demo-kit\" at ~/.sxh/skills/demo-kit\n  It will auto-load next session as demo-kit@skills-dir. Run /reload-plugins to load it now.\n  Disable: sxh plugin disable demo-kit@skills-dir. Remove: delete the directory.\n"
+	if code != 0 || got != want {
+		t.Fatalf("init: exit %d\n%s", code, got)
+	}
+	dir := filepath.Join(home, "skills", "demo-kit")
+	manifest, _ := os.ReadFile(filepath.Join(dir, ".claude-plugin", "plugin.json"))
+	if string(manifest) != "{\n  \"$schema\": \"https://anthropic.com/claude-code/plugin.schema.json\",\n  \"name\": \"demo-kit\",\n  \"version\": \"0.1.0\",\n  \"description\": \"Demo kit\",\n  \"author\": {\n    \"name\": \"Me\",\n    \"email\": \"me@example.com\"\n  },\n  \"skills\": [\n    \"./\"\n  ]\n}\n" {
+		t.Fatalf("plugin.json = %s", manifest)
+	}
+	p, err := plugins.Load(dir, plugins.ScopeUser)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, s := range p.Skills {
+		names = append(names, s.Name)
+	}
+	if strings.Join(names, ",") != "demo-kit:demo-kit,demo-kit:example" || len(p.Hooks) != 1 || len(p.MCPServers) != 2 || len(p.Agents) != 1 || len(p.Problems) != 0 {
+		t.Fatalf("the scaffold loads as skills %v, %d hooks, %d servers, %d agents; problems %v", names, len(p.Hooks), len(p.MCPServers), len(p.Agents), p.Problems)
+	}
+	if got, code := run(t, root, "init", "demo-kit"); code != 1 || got != "✘ "+filepath.Join(dir, ".claude-plugin")+" already exists. Use --force to overwrite.\n" {
+		t.Fatalf("second init: exit %d\n%s", code, got)
+	}
+	if got, code := run(t, root, "init", "x", "--with", "bogus"); code != 1 || got != "✘ Unknown --with component \"bogus\". Valid: skills, agents, hooks, mcp, lsp, output-style, channel\n" {
+		t.Fatalf("init --with bogus: exit %d\n%s", code, got)
+	}
+	if got, code := run(t, root, "init", "../up"); code != 1 || !strings.Contains(got, `Invalid plugin name "../up": Plugin name cannot contain path separators`) {
+		t.Fatalf("init ../up: exit %d\n%s", code, got)
+	}
+	// The scaffold shows in `plugin list` and can be turned off.
+	if got, _ := run(t, root, "list"); !strings.Contains(got, "Skills-directory plugins (.claude/skills/*):\n\n  ❯ demo-kit@skills-dir\n    Version: 0.1.0\n") || !strings.Contains(got, "Status: ✔ enabled") {
+		t.Fatalf("list = %s", got)
+	}
+	if got, code := run(t, root, "disable", "demo-kit@skills-dir"); code != 0 || got != "✔ Successfully disabled plugin: demo-kit (scope: user)\n" {
+		t.Fatalf("disable: exit %d\n%s", code, got)
+	}
+
+	// tag
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	repo := filepath.Join(root, "repo")
+	writeTestFile(t, filepath.Join(repo, ".claude-plugin", "plugin.json"), `{"name":"tagme","version":"1.0.1","description":"d","author":{"name":"x"}}`, 0o644)
+	for _, args := range [][]string{{"init", "-q"}, {"config", "user.name", "t"}, {"config", "user.email", "t@example.com"}, {"add", "-A"}, {"commit", "-q", "-m", "init"}} {
+		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	real, _ := filepath.EvalSymlinks(repo)
+	head := "Plugin:  tagme\nVersion: 1.0.1 (from plugin.json)\nTag:     tagme--v1.0.1\n\n"
+	push := "git -C " + real + " push origin refs/tags/tagme--v1.0.1\n"
+	if got, code := run(t, repo, "tag", "--dry-run"); code != 0 || got != head+"✔ Dry run — would create tag tagme--v1.0.1 at HEAD in "+real+"\n  git -C "+real+" tag -a tagme--v1.0.1 -m \"tagme 1.0.1\"\n  "+push {
+		t.Fatalf("tag --dry-run: exit %d\n%s", code, got)
+	}
+	if got, code := run(t, repo, "tag"); code != 0 || got != head+"✔ Created tag tagme--v1.0.1\n  Push with: "+push {
+		t.Fatalf("tag: exit %d\n%s", code, got)
+	}
+	if got, code := run(t, repo, "tag"); code != 1 || got != "✘ Tag \"tagme--v1.0.1\" already exists locally. Bump the version in plugin.json, or re-run with --force to move the tag.\n" {
+		t.Fatalf("second tag: exit %d\n%s", code, got)
+	}
+	writeTestFile(t, filepath.Join(repo, "dirty"), "x", 0o644)
+	if got, code := run(t, repo, "tag"); code != 1 || got != "✘ Uncommitted changes affecting this release — commit them first so the tag points at the version you intend to release (or use --force):   dirty\n" {
+		t.Fatalf("dirty tag: exit %d\n%s", code, got)
+	}
+	if got, code := run(t, root, "tag"); code != 1 || got != "✘ No plugin manifest found. Expected "+filepath.Join(root, ".claude-plugin", "plugin.json")+".\n" {
+		t.Fatalf("tag without a manifest: exit %d\n%s", code, got)
 	}
 }

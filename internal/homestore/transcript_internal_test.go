@@ -83,3 +83,39 @@ func TestHookRowsAsClaudeCode(t *testing.T) {
 		t.Fatalf("plain system row = %s", s)
 	}
 }
+
+// The rows of a skill's turn are Claude Code 2.1.339's (captured): the
+// command row holds the command tags, the skill's instructions are a
+// hidden companion row, and the assistant rows name the skill.
+func TestSkillRowsAsClaudeCode(t *testing.T) {
+	mk := func(typ conversation.ItemType, content string) *conversation.Item {
+		return &conversation.Item{ID: "i1", TurnID: "t1", Type: typ, Content: json.RawMessage(content)}
+	}
+	rc := rowContext{skillOf: func(turnID string) string {
+		if turnID == "t1" {
+			return "dis"
+		}
+		return ""
+	}}
+	raw, _ := json.Marshal(rowFor(mk(conversation.UserMessage, `{"text":"/dis now","slash_command":{"name":"dis","args":"now"}}`), nil, rc))
+	for _, want := range []string{`"content":"\u003ccommand-message\u003edis\u003c/command-message\u003e\n\u003ccommand-name\u003e/dis\u003c/command-name\u003e\n\u003ccommand-args\u003enow\u003c/command-args\u003e"`, `"rowSource":"local"`, `"text":"/dis now"`} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("command row lacks %s:\n%s", want, raw)
+		}
+	}
+	raw, _ = json.Marshal(rowFor(mk(conversation.Context, `{"text":"Base directory for this skill: /x\n\nbody","source":"command"}`), nil, rc))
+	for _, want := range []string{`"type":"user"`, `"isMeta":true`, `"turnCompanion":true`, `"rowSource":"local"`, `"content":[{"text":"Base directory for this skill: /x\n\nbody","type":"text"}]`} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("companion row lacks %s:\n%s", want, raw)
+		}
+	}
+	raw, _ = json.Marshal(rowFor(mk(conversation.AssistantMessage, `{"text":"ok"}`), nil, rc))
+	if !strings.Contains(string(raw), `"attributionSkill":"dis"`) {
+		t.Fatalf("assistant row: %s", raw)
+	}
+	// Another context item stays an attachment.
+	raw, _ = json.Marshal(rowFor(mk(conversation.Context, `{"text":"x","source":"hook"}`), nil, rc))
+	if !strings.Contains(string(raw), `"type":"attachment"`) || strings.Contains(string(raw), "turnCompanion") {
+		t.Fatalf("context row: %s", raw)
+	}
+}
