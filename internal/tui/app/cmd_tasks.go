@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,8 +13,11 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // Background tasks glue (TUI-5): seeding the background and subagent
@@ -80,7 +84,8 @@ func init() {
 		Gate: string(GateBackgroundWork),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := h.(host).m
-			return m.Push(dialogs.NewTasks())
+			d := dialogs.NewTasks()
+			return tea.Batch(m.Push(d), d.OpenOnlyAgent(m.env()))
 		},
 	})
 	commands.Register(&commands.Command{
@@ -265,6 +270,9 @@ func (m *Model) stopTask(r dialogs.TaskStopIntent) tea.Cmd {
 	case dialogs.TaskAgent:
 		if !m.gate(string(daemonlink.GateAgentCancel)) {
 			return m.unavailable("stopping agents", string(daemonlink.GateAgentCancel))
+		}
+		if cmd, asked := m.askDirtyWorktree(r); asked {
+			return cmd
 		}
 		method, params["session_id"] = "agent.cancel", r.ID
 	case dialogs.TaskScheduled:
@@ -556,4 +564,69 @@ func (m *Model) runningShellCall() string {
 		}
 	}
 	return ""
+}
+
+const agentStopConfirmID = "agent-stop-confirm"
+
+// askDirtyWorktree asks before stopping an agent isolated in a worktree
+// that holds work (AGENT-07: uncommitted files or commits of its own;
+// sxh addition, Claude Code shows no branch and does not ask). asked is
+// false when there is nothing to ask and the stop goes on.
+func (m *Model) askDirtyWorktree(r dialogs.TaskStopIntent) (tea.Cmd, bool) {
+	a := m.panelSession().Agents().Get(r.ID)
+	if r.Confirmed || a == nil || a.WorktreeBranch == "" || !a.Live() || !m.gate(string(daemonlink.GateAgentWorktree)) {
+		return nil, false
+	}
+	link, ctx := m.o.Link, m.ctx
+	branch := a.WorktreeBranch
+	return async(func() func(*Model) tea.Cmd {
+		var wt struct {
+			Files   int `json:"files"`
+			Commits int `json:"commits"`
+		}
+		err := callInto(link, ctx, "agent.worktree", map[string]any{"session_id": r.ID}, &wt)
+		return func(m *Model) tea.Cmd {
+			r.Confirmed = true
+			if err != nil || (wt.Files == 0 && wt.Commits == 0) {
+				return m.stopTask(r)
+			}
+			var parts []string
+			if wt.Files > 0 {
+				parts = append(parts, countNoun(wt.Files, "uncommitted file"))
+			}
+			if wt.Commits > 0 {
+				parts = append(parts, countNoun(wt.Commits, "commit"))
+			}
+			env := m.env()
+			sel := dialogs.NewSelect([]dialogs.Option{
+				{Label: "No, keep running", Value: "no"},
+				{Label: "Yes, stop", Value: "yes"},
+			})
+			sel.HideIndexes = true
+			closeIt := func() tea.Cmd { return dialogs.Close(agentStopConfirmID, "") }
+			return m.Push(&kit.Menu{
+				PaneID: agentStopConfirmID, Heading: "Stop this agent?",
+				Subtitle: []string{
+					"  " + env.Theme.Render(theme.Subtle, term.TruncateWith(term.Sanitize(r.Label, term.Inline), max(m.w-4, 10), env.Glyphs.Ellipsis)),
+					"  " + env.Theme.Render(theme.Subtle, term.TruncateWith("Its worktree holds "+strings.Join(parts, " and ")+" on "+term.Sanitize(branch, term.Inline)+"; the worktree is kept.", max(m.w-4, 10), env.Glyphs.Ellipsis)),
+					"",
+				},
+				Sel: sel, Hint: "Enter to confirm · Esc to cancel",
+				Choose: func(o dialogs.Option) tea.Cmd {
+					if o.Value != "yes" {
+						return closeIt()
+					}
+					return tea.Batch(closeIt(), m.stopTask(r))
+				},
+				Cancel: closeIt,
+			})
+		}
+	}), true
+}
+
+func countNoun(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return strconv.Itoa(n) + " " + noun + "s"
 }

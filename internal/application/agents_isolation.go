@@ -108,6 +108,48 @@ func (m *AgentsModule) settleIsolation(ctx context.Context, childID string) {
 	}
 }
 
+// AgentWorktree is the result of agent.worktree: the worktree of an
+// isolated subagent and the work it holds.
+type AgentWorktree struct {
+	SessionID string `json:"session_id"`
+	// Isolated is false for a child that shares its parent's checkout
+	// (every other field is then empty).
+	Isolated bool   `json:"isolated"`
+	Path     string `json:"worktree_path,omitempty"`
+	Branch   string `json:"worktree_branch,omitempty"`
+	// Exists is false once an unchanged worktree was removed.
+	Exists bool `json:"exists"`
+	// Files counts uncommitted files, Commits the commits after the
+	// worktree's base.
+	Files   int `json:"files"`
+	Commits int `json:"commits"`
+}
+
+// Worktree reports the worktree of an isolated subagent (agent.worktree):
+// clients ask before stopping an agent whose worktree holds work
+// (AGENT-07).
+func (m *AgentsModule) Worktree(ctx context.Context, childID string) (*AgentWorktree, error) {
+	sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), childID)
+	if err != nil {
+		return nil, err
+	}
+	out := &AgentWorktree{SessionID: childID}
+	if !isolated(sess) {
+		return out, nil
+	}
+	out.Isolated, out.Path, out.Branch = true, sess.Metadata[MetaWorktreePath], sess.Metadata[MetaWorktreeBranch]
+	if !dirExists(out.Path) {
+		return out, nil
+	}
+	out.Exists = true
+	gctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if files, commits, err := workspace.WorktreeChanges(gctx, out.Path, sess.Metadata[MetaWorktreeBase]); err == nil {
+		out.Files, out.Commits = files, commits
+	}
+	return out, nil
+}
+
 // isolationNote is what a finished isolated subagent's result adds:
 // Claude Code's "worktreePath: …" and "worktreeBranch: …" lines when its
 // worktree was kept, "" otherwise.

@@ -336,6 +336,18 @@ var (
 	shellSeparators = regexp.MustCompile(`\|\||&&|[;|&\n]`)
 )
 
+// StartsWithSleep reports whether the first simple command of a shell
+// command line is sleep (Claude Code's d8i): such a command is not moved
+// to the background at its timeout.
+func StartsWithSleep(command string) bool {
+	for _, p := range shellSeparators.Split(command, -1) {
+		if p = strings.TrimSpace(p); p != "" {
+			return strings.Fields(p)[0] == "sleep"
+		}
+	}
+	return false
+}
+
 // blockedSleep is Claude Code's check of a foreground command that
 // starts by sleeping (the bundle's l8i and u8i): the first simple
 // command is `sleep N` with N of at least 25 seconds. It returns what

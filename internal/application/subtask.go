@@ -121,7 +121,7 @@ func (s *Services) Subtask(ctx context.Context, sessionID, task string) (Subtask
 	desc := SubtaskDescription(task)
 	cctx := tools.WithCall(ctx, tools.CallContext{SessionID: sess.ID, Tool: "Agent"})
 	res, err := s.RunSubagent(cctx, builtin.TaskRequest{
-		Description: desc, Prompt: task, SubagentType: agents.Fork, Background: true, Name: name,
+		Description: desc, Prompt: task, SubagentType: agents.Fork, Background: true, Name: name, UserStarted: true,
 	})
 	if err != nil {
 		return SubtaskResult{}, err

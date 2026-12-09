@@ -359,6 +359,17 @@ func launch(o *options) int {
 		}
 		o.resume = optValue{set: true, val: id}
 	}
+	if o.tmux {
+		// Claude Code checks tmux before it makes the worktree, and
+		// names a worktree given no name.
+		if msg := tmuxMissingError(); msg != "" {
+			fmt.Fprintln(os.Stderr, msg)
+			return exitError
+		}
+		if o.worktree.val == "" {
+			o.worktree.val = tmuxWorktreeName()
+		}
+	}
 	hubStart := o.hub
 	// Plain `sxh agents` has no session of its own, as Claude Code's
 	// agents view (HUB-27): a new session holds the hub, marked so that
@@ -393,6 +404,14 @@ func launch(o *options) int {
 			return true, exitOK
 		}
 		asked = true
+		if o.tmux {
+			// Claude Code's --tmux start asks nothing: it refuses.
+			if _, need, err := app.TrustNeeded(ctx, link, caps, workspace); err == nil && need {
+				fmt.Fprintln(os.Stderr, tmuxUntrustedError)
+				return false, exitError
+			}
+			return true, exitOK
+		}
 		return workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, false, os.Stderr)
 	}
 	if !(sel.resume && sel.id != "") {
@@ -424,6 +443,11 @@ func launch(o *options) int {
 			return code
 		}
 		sid, code, err = selectSession(ctx, link, sel, os.Stdin, os.Stderr)
+	}
+	if untrusted(err) && o.tmux {
+		// Claude Code's --tmux start asks for no trust: it refuses.
+		fmt.Fprintln(os.Stderr, tmuxUntrustedError)
+		return exitError
 	}
 	if untrusted(err) {
 		if ok, code := workspaceTrust(ctx, link, caps, workspace, tcaps, interactive, true, os.Stderr); !ok {
@@ -523,6 +547,9 @@ func launch(o *options) int {
 	var warnings []string
 	if tcaps.InTmux {
 		warnings = term.TmuxWarnings(term.OSEnv, term.ExecTmux)
+	}
+	if n := tmuxSessionNotice(envx.Get); n != "" {
+		warnings = append(warnings, n)
 	}
 	if tc.Mouse != nil {
 		tcaps.Mouse = tcaps.Mouse && *tc.Mouse

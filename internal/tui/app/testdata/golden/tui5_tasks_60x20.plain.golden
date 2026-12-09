@@ -1,20 +1,20 @@
-  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
 
-● Explore(List project functions)
-  ⎿  Searching calc.py for def
-     9s · ↓ 1.8k tokens
+● Running 2 Explore agents… (ctrl+o to expand)
+   ├ Inspect long file boundaries
+   └ List project functions · 1.8k tokens
+     ⎿  Searching for 2 patterns, reading 3 files…
 
 ────────────────────────────────────────────────────────────
   Background
   4 background tasks
 
     Shells
-  ❯ ● make slow           running
+  ❯ ● make slow                         running
     Monitors
-    ● ticker events       running
+    ● ticker events                     running
     Background agents
-    ● Inspect long fil…   Explore · running · started 9s ago
-    ● List project fun…   Explore · running · started 9s ago
+    ● Inspect long file boundaries      running · gpt-6-luna
+    ● List project functions            running
     Earlier in this session (0)
 
   ↑/↓ to navigate · x to stop · Enter to view · Esc to close

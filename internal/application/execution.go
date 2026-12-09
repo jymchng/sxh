@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -221,8 +222,13 @@ func (s *Services) newLoop(sess *session.Session, turnID string, initial agent.M
 		}
 		return s.modelSettings(cur)
 	}
+	var maxTurns uint64
+	if n, err := strconv.ParseUint(sess.Config[ConfigAgentMaxTurns], 10, 64); err == nil {
+		maxTurns = n // the agent definition's maxTurns
+	}
 	return agent.New(initial.Provider, initial.ProviderName, reg, executor, s.events, artifactSink{svc: s}, agent.Config{
 		MaxIterations: s.maxIterations,
+		MaxTurns:      maxTurns,
 		Retry:         s.retryPolicyFor(netx.WithEnv(context.Background(), env)),
 		MaxOutput:     s.maxOutputBytes,
 		Hooks:         s.loopHooks(),

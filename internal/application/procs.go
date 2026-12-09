@@ -109,7 +109,11 @@ func (m *ProcsModule) Init(s *Services) error {
 		return err
 	}
 	m.mgr = mgr
-	s.SetShellRunner(procShellRunner{mgr: mgr, autoAfter: c.Processes.AutoBackgroundAfter.D(), defaultTimeout: c.Tools.ShellTimeout.D()})
+	autoAfter := c.Processes.AutoBackgroundAfter.D()
+	if c.Agents.DisableBackgroundTasks {
+		autoAfter = -1 // Claude Code's CLAUDE_CODE_DISABLE_BACKGROUND_TASKS
+	}
+	s.SetShellRunner(procShellRunner{mgr: mgr, autoAfter: autoAfter, defaultTimeout: c.Tools.ShellTimeout.D()})
 	s.RegisterToolProvider(func(ws *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
 		return builtin.ProcessTools(mgr, ws, info, s.taskStopperList()...), nil
 	})
@@ -481,7 +485,19 @@ type procShellRunner struct {
 // value at or above the default timeout) follows the call's timeout, so
 // a longer timeout the model asked for is not cut short, and a shorter
 // one still backgrounds instead of killing (BG-07).
+//
+// 0 is Claude Code's default: at the call's timeout (its own or the
+// default); negative is off.
 func (r procShellRunner) autoBackgroundAfter(callTimeout time.Duration) time.Duration {
+	if r.autoAfter < 0 {
+		return 0
+	}
+	if r.autoAfter == 0 {
+		if callTimeout > 0 {
+			return callTimeout
+		}
+		return r.defaultTimeout
+	}
 	if r.autoAfter > 0 && r.defaultTimeout > 0 && r.autoAfter >= r.defaultTimeout && callTimeout > r.autoAfter {
 		return callTimeout
 	}
@@ -489,11 +505,17 @@ func (r procShellRunner) autoBackgroundAfter(callTimeout time.Duration) time.Dur
 }
 
 func (r procShellRunner) RunShell(ctx context.Context, req builtin.ShellRequest) (execution.Result, *builtin.BackgroundProcess, error) {
+	autoAfter := r.autoBackgroundAfter(req.Timeout)
+	if builtin.StartsWithSleep(req.Command) {
+		// Claude Code's exemption (the bundle's d8i): a command whose
+		// first word is sleep is stopped at its timeout, never moved.
+		autoAfter = 0
+	}
 	res, err := r.mgr.RunForeground(ctx, procs.ForegroundSpec{
 		SessionID: req.SessionID, TurnID: req.TurnID, CallID: req.CallID, Command: req.Command,
 		Name: req.Description, Argv: req.Argv,
 		Cwd: req.Dir, Env: req.Env, Timeout: req.Timeout, MaxOutputBytes: req.MaxOutputBytes,
-		OnOutput: req.OnOutput, AutoBackgroundAfter: r.autoBackgroundAfter(req.Timeout),
+		OnOutput: req.OnOutput, AutoBackgroundAfter: autoAfter,
 		// One pipe: the model reads the output in the order it was
 		// written, as Claude Code's Bash tool does (TOOL-87).
 		MergeOutput: true,
@@ -505,7 +527,7 @@ func (r procShellRunner) RunShell(ctx context.Context, req builtin.ShellRequest)
 	if bg := res.Backgrounded; bg != nil {
 		after := time.Duration(0)
 		if res.Auto {
-			after = r.autoBackgroundAfter(req.Timeout)
+			after = autoAfter
 		}
 		return out, &builtin.BackgroundProcess{ID: bg.ID, PID: bg.PID, Auto: res.Auto, LogPath: bg.LogPath, After: after, Timeout: req.Timeout,
 			ForMessage: res.Via == procs.ViaSendNow}, nil

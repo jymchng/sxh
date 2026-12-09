@@ -11,11 +11,14 @@ package config
 type Agents struct {
 	// MaxDepth bounds how deep the task tool may nest: 1 lets a primary
 	// session spawn children that cannot spawn themselves. 0 means the
-	// default (1); a negative value disables subagents. See agents.go
-	// for the effective values.
+	// default (3, as Claude Code); a negative value disables subagents
+	// (env SXH_MAX_SUBAGENT_SPAWN_DEPTH; Claude Code
+	// CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH). See agents.go for the
+	// effective values.
 	MaxDepth int `json:"max_depth"`
 	// MaxParallel bounds the running children of one session tree
-	// (0 = default 8).
+	// (0 = default 20, as Claude Code; env SXH_MAX_CONCURRENT_SUBAGENTS;
+	// Claude Code CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS).
 	MaxParallel int `json:"max_parallel"`
 	// SubagentEffort is the default effort level of subagents whose
 	// task call and agent definition give none ("" = the parent's;
@@ -46,6 +49,12 @@ type Agents struct {
 	// Claude Code CLAUDE_CODE_DISABLE_BACKGROUND_TASKS). By default
 	// subagents run in the background.
 	DisableBackgroundTasks bool `json:"disable_background_tasks,omitempty"`
+	// DisableFork turns fork mode off (env SXH_FORK_SUBAGENT=0; Claude
+	// Code CLAUDE_CODE_FORK_SUBAGENT=0): the model cannot start a fork
+	// (subagent_type "fork"), the Agent tool's text drops it, and an
+	// interactive session offers run_in_background. /subtask still
+	// forks.
+	DisableFork bool `json:"disable_fork,omitempty"`
 	// TrustProjectDefinitions is the fallback trust decision for project
 	// agent files (.sxh/agents, .claude/agents) when no "trust" module
 	// is loaded. Default false: project files are not read.

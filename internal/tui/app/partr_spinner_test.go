@@ -210,3 +210,29 @@ func TestCompletionFlashOnLiveEndsOnly(t *testing.T) {
 		}
 	}
 }
+
+// REND-14: a foreground child's output counts in the turn's `↓ N
+// tokens`, as in Claude Code; a child moved to the background leaves it.
+func TestSpinnerCountsForegroundChildOutput(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleController)
+	f.turnStarted("turn-1", "go")
+	f.advance(2 * time.Second)
+	f.emit(f.ev("usage.recorded", map[string]any{"turn_id": "turn-1", "input_tokens": 900, "output_tokens": 60}))
+	f.emit(f.ev("subagent.started", map[string]any{"child_session_id": "c1", "call_id": "t1", "turn_id": "turn-1", "description": "dig"}))
+	f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "c1", "activity": "responding", "phase": "responding", "output_tokens": 140}))
+	if row := f.spin(80); !strings.Contains(row, "↓ 200 tokens") {
+		t.Fatalf("with the child's output: %q", row)
+	}
+	// Its run's usage replaces the estimate.
+	f.emit(f.ev("subagent.completed", map[string]any{"child_session_id": "c1", "call_id": "t1", "status": "completed",
+		"usage": map[string]any{"input_tokens": 500, "output_tokens": 150}}))
+	if row := f.spin(80); !strings.Contains(row, "↓ 210 tokens") {
+		t.Fatalf("after the child ended: %q", row)
+	}
+	// A background child is not the turn's output.
+	f.emit(f.ev("subagent.started", map[string]any{"child_session_id": "c2", "call_id": "t2", "turn_id": "turn-1", "description": "bg", "background": true}))
+	f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "c2", "activity": "responding", "output_tokens": 999}))
+	if row := f.spin(80); !strings.Contains(row, "↓ 210 tokens") {
+		t.Fatalf("background child counted: %q", row)
+	}
+}

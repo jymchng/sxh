@@ -72,3 +72,24 @@ func (s *Services) withMainAgent(sess *session.Session) (*session.Session, strin
 	}
 	return &cp, p
 }
+
+// withInitialPrompt prepends the main-thread agent's initialPrompt to the
+// session's first user input (Claude Code: "Auto-submitted as the first
+// user turn when this agent is the main thread agent ... Prepended to
+// any user-provided prompt").
+func (s *Services) withInitialPrompt(ctx context.Context, sess *session.Session, opts SubmitOptions) string {
+	if opts.Source != SourceUser || opts.Command != nil || sess.Kind == session.KindSubagent {
+		return opts.Input
+	}
+	def, ok := s.mainAgent(ctx, sess)
+	if !ok || strings.TrimSpace(def.InitialPrompt) == "" {
+		return opts.Input
+	}
+	if prev, err := s.repos.Turns.ListBySessionTx(ctx, s.db.SQL(), sess.ID, 1); err != nil || len(prev) > 0 {
+		return opts.Input
+	}
+	if strings.TrimSpace(opts.Input) == "" {
+		return def.InitialPrompt
+	}
+	return def.InitialPrompt + "\n\n" + opts.Input
+}

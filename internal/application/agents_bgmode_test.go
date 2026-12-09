@@ -35,8 +35,13 @@ func TestSubagentRunsInBackgroundAsClaudeCode(t *testing.T) {
 		{"frontmatter background", headless, bg, &no, true},
 		{"frontmatter background child", headlessChild, bg, nil, true},
 	} {
-		if got := subagentRunsInBackground(c.parent, c.parent.Config[ConfigEntrypoint] == EntrypointHeadless, c.def, c.asked); got != c.want {
+		if got := subagentRunsInBackground(c.parent, c.parent.Config[ConfigEntrypoint] == EntrypointHeadless, false, c.def, c.asked); got != c.want {
 			t.Errorf("%s: background = %v, want %v", c.name, got, c.want)
 		}
+	}
+	// Fork mode off (CLAUDE_CODE_FORK_SUBAGENT=0): the interactive
+	// session offers run_in_background.
+	if !subagentRunsInBackground(interactive, false, true, agents.Definition{}, nil) || subagentRunsInBackground(interactive, false, true, agents.Definition{}, &no) {
+		t.Error("fork mode off: an interactive call follows run_in_background")
 	}
 }

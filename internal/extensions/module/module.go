@@ -270,6 +270,8 @@ func (m *Module) Init(s *application.Services) error {
 		})
 	}
 	s.AddHooks(m.loopHooks())
+	// A subagent's preloaded skills (its definition's skills key).
+	s.AddHooks(&agent.Hooks{Notices: []agent.Notice{{Kind: NoticeAgentSkills, Order: agent.NoticeOrderSkills, Build: m.agentSkillsNotice}}})
 	s.RegisterDeferredTools(m.search.deferredDefs)
 	s.RegisterSkillSources(m.skillSources)
 	s.AddHooks(&agent.Hooks{
@@ -528,6 +530,8 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 		m.announceApprovals(ctx, sessionID, snap)
 	}
 	snap = m.withBundledSkills(ctx, sessionID, snap)
+	// A subagent's frontmatter hooks come with its session's hooks
+	// (hooks_frontmatter.go), from its definition.
 	snap = m.withSessionHooks(ctx, sessionID, snap)
 	snap = m.withSessionSettings(ctx, sessionID, snap)
 	snap = m.withWorkflows(ctx, sessionID, snap)

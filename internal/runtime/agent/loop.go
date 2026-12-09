@@ -48,6 +48,11 @@ type Config struct {
 	// MaxIterations caps the model calls of one turn; 0 means no limit
 	// (the default, as in Claude Code's interactive mode).
 	MaxIterations uint64
+	// MaxTurns, when set, caps the model calls of one turn as Claude
+	// Code's agent maxTurns does: reaching it ends the turn normally
+	// (completed, with the last assistant text), after an agent.progress
+	// with phase "max_turns".
+	MaxTurns uint64
 	// Retry is the retry schedule of failed model requests (nil =
 	// providers.DefaultRetryPolicy, Claude Code's). A provider with its
 	// own policy (providers.RetryPolicyProvider, the fake) keeps it.
@@ -243,6 +248,14 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		iteration++
 		if l.cfg.MaxIterations > 0 && uint64(iteration) > l.cfg.MaxIterations {
 			return fail(fmt.Errorf("%w %d reached", ErrIterationLimit, l.cfg.MaxIterations))
+		}
+		if l.cfg.MaxTurns > 0 && uint64(iteration) > l.cfg.MaxTurns {
+			l.store.Ephemeral(ctx, tr.SessionID, event.AgentProgress, map[string]any{
+				"phase": "max_turns", "turn_id": tr.TurnID, "max_turns": l.cfg.MaxTurns,
+			})
+			finalText = lastText
+			iteration--
+			break
 		}
 		if err := ctx.Err(); err != nil {
 			return "", err
@@ -523,6 +536,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			})
 			l.store.Ephemeral(ctx, tr.SessionID, event.AgentProgress, shellProgress(use, map[string]any{
 				"phase": agent.PhaseToolCall, "tool": use.Name, "call_id": use.CallID, "turn_id": tr.TurnID,
+				"summary": ToolUseSummary(use.Name, use.Input),
 			}))
 			out, err := l.runTool(ctx, hooks, info, use, allowed)
 			if err != nil {
@@ -1505,6 +1519,46 @@ func mustJSON(v any) json.RawMessage {
 // in the background to its agent.progress payload: a parent shows a
 // subagent's running shell (Claude Code lists it under Shells and counts
 // it in the footer's pill).
+// ToolUseSummary is the short description of a tool call Claude Code
+// shows after its name (getToolUseSummary): a Bash call's description
+// or command, the file of a file tool, the pattern of a search, the URL
+// or query of a web tool ("" when none).
+func ToolUseSummary(name string, input json.RawMessage) string {
+	var in map[string]any
+	if json.Unmarshal(input, &in) != nil {
+		return ""
+	}
+	str := func(k string) string { v, _ := in[k].(string); return strings.TrimSpace(v) }
+	var out string
+	switch name {
+	case "Bash":
+		out = str("description")
+		if out == "" {
+			out = str("command")
+		}
+	case "Read", "Write", "Edit", "NotebookEdit":
+		out = str("file_path")
+		if out == "" {
+			out = str("notebook_path")
+		}
+	case "Grep", "Glob":
+		out = str("pattern")
+	case "WebFetch":
+		out = str("url")
+	case "WebSearch":
+		out = str("query")
+	default:
+		out = str("description")
+	}
+	if i := strings.IndexByte(out, '\n'); i >= 0 {
+		out = out[:i]
+	}
+	if r := []rune(out); len(r) > 80 {
+		out = string(r[:79]) + "…"
+	}
+	return out
+}
+
 func shellProgress(use providers.ToolUseBlock, payload map[string]any) map[string]any {
 	if use.Name != "Bash" {
 		return payload

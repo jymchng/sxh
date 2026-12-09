@@ -318,6 +318,13 @@ func applyEnv(c *Config) {
 	envBool("SXH_SUBAGENT_MODEL_FORCE", &c.Agents.SubagentModelForce)
 	envBool("SXH_SUBAGENT_NO_SMALL_MODELS", &c.Agents.SubagentNoSmallModels)
 	envBool("SXH_DISABLE_BACKGROUND_TASKS", &c.Agents.DisableBackgroundTasks)
+	// Fork mode is on unless the variable says false (Claude Code:
+	// CLAUDE_CODE_FORK_SUBAGENT=0).
+	forkOn := !c.Agents.DisableFork
+	envBool("SXH_FORK_SUBAGENT", &forkOn)
+	c.Agents.DisableFork = !forkOn
+	envCount("SXH_MAX_SUBAGENT_SPAWN_DEPTH", 8, &c.Agents.MaxDepth)
+	envCount("SXH_MAX_CONCURRENT_SUBAGENTS", 256, &c.Agents.MaxParallel)
 	envDur("SXH_SHUTDOWN_TIMEOUT", &c.ShutdownTimeout)
 	envStr("SXH_DB_PATH", &c.Database.Path)
 	envDur("SXH_DB_BUSY_TIMEOUT", &c.Database.BusyTimeout)
@@ -424,6 +431,21 @@ func envInt(name string, dst *int) {
 			*dst = n
 		}
 	}
+}
+
+// envCount reads a count as Claude Code's digits-only integer variables
+// do (at least 1, digits only, anything else ignored), capped at max (the
+// validator's bound).
+func envCount(name string, max int, dst *int) {
+	v, ok := envx.Lookup(name)
+	if !ok || v == "" || strings.Trim(v, "0123456789") != "" {
+		return
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 {
+		return
+	}
+	*dst = min(n, max)
 }
 
 // envUint64 reads an unsigned limit (0 = none, at most 18446744073709551615).

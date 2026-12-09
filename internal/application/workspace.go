@@ -482,6 +482,9 @@ func (s *Services) SessionCreateWorktree(ctx context.Context, opts WorktreeOptio
 		Metadata: map[string]string{
 			MetaWorktreePath: wt.Path, MetaWorktreeBranch: wt.Branch,
 			MetaWorktreeRepo: wt.RepoRoot, MetaWorktreeName: wt.Name,
+			// What the worktree started from: ExitWorktree counts the
+			// commits after it as work.
+			MetaWorktreeBase: workspace.HeadCommit(ctx, wt.Path),
 		},
 	})
 	if err != nil {
@@ -1262,7 +1265,11 @@ func (s *Services) instructionOptions(ctx context.Context, sess *session.Session
 func fileRefs(files []instructions.File) []map[string]any {
 	out := make([]map[string]any, 0, len(files))
 	for _, f := range files {
-		out = append(out, map[string]any{"path": f.Path, "scope": string(f.Scope), "bytes": f.Bytes})
+		ref := map[string]any{"path": f.Path, "scope": string(f.Scope), "bytes": f.Bytes}
+		if f.ImportedBy != "" {
+			ref["imported_by"] = f.ImportedBy // an @import of that file
+		}
+		out = append(out, ref)
 	}
 	return out
 }
@@ -1326,9 +1333,15 @@ func (m *workspaceModule) instructionsContext(ctx context.Context, info agent.Tu
 				s.log.Warn("workspace: instructions.loaded", "session", info.SessionID, "error", err.Error())
 			}
 		}
+		// omitClaudeMd (agent definition): a subagent without the user,
+		// project and local files; managed ones are kept.
+		omit := sess.Kind == session.KindSubagent && sess.Config[ConfigAgentOmitClaudeMd] == "true"
 		for _, f := range bundle.Files {
 			if onDemand(f) {
 				continue // announced when activated (nestedNotice)
+			}
+			if omit && f.Scope != instructions.ScopeManaged {
+				continue
 			}
 			files = append(files, ccprompt.InstructionFile{Path: f.Path, Kind: instructions.ClaudeKind(f.Scope), Content: f.Content})
 		}
@@ -1392,7 +1405,7 @@ func (m *workspaceModule) activateOnTouch(ctx context.Context, call *agent.ToolC
 		}
 		return nil
 	}, evm(event.InstructionsLoaded, map[string]any{
-		"turn_id": call.TurnID, "trigger": "path", "touched": path, "files": fileRefs(loaded),
+		"turn_id": call.TurnID, "call_id": call.CallID, "trigger": "path", "touched": path, "files": fileRefs(loaded),
 	}))
 	if err != nil && ctx.Err() == nil {
 		s.log.Warn("workspace: activate instructions", "session", sess.ID, "error", err.Error())

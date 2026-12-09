@@ -563,15 +563,15 @@ func (m *AgentsModule) recordRemoteEvent(childID string, env events.Envelope, ou
 	str := func(k string) string { v, _ := p[k].(string); return v }
 	switch env.Type {
 	case event.AgentThinking:
-		m.recordActivity(childID, "", "thinking", "", "thinking", nil)
+		m.recordActivity(childID, "", "thinking", "", "thinking", nil, nil)
 	case event.MessageDelta:
-		m.recordActivity(childID, "", "responding", "", "responding", nil)
+		m.recordActivity(childID, "", "responding", "", "responding", nil, nil)
 	case event.ToolExecutionStarted:
 		if t := str("tool"); t != "" {
-			m.recordActivity(childID, "", "running "+t, t, "tool_call", nil)
+			m.recordActivity(childID, "", "running "+t, t, "tool_call", nil, nil)
 		}
 	case event.PermissionRequested:
-		m.recordActivity(childID, "", "waiting for approval on the remote daemon", str("tool"), "awaiting_approval", nil)
+		m.recordActivity(childID, "", "waiting for approval on the remote daemon", str("tool"), "awaiting_approval", nil, nil)
 	default:
 		m.touchProgress(childID)
 	}

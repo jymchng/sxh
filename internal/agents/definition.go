@@ -13,14 +13,21 @@ import (
 	"fmt"
 	"github.com/sxh-io/sxh/internal/frontyaml"
 	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
 )
 
-// Sources of an agent definition, by decreasing precedence.
+// Sources of an agent definition, by decreasing precedence (the
+// session's --agents JSON, SourceFlag, ranks between managed and
+// project; plugin agents between user and built-in).
 const (
+	SourceManaged = "managed" // <managed settings folder>/.claude/agents, every workspace
 	SourceProject = "project" // <workspace>/.sxh/agents or .claude/agents (trusted workspaces only)
 	SourceUser    = "user"    // ~/.sxh/agents
 	SourceBuiltin = "builtin"
@@ -69,6 +76,29 @@ type Definition struct {
 	// it applies when neither CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL nor
 	// the subagentPromptCacheTtl setting is set.
 	CacheTTL string `json:"cache_ttl,omitempty"`
+	// MaxTurns caps the model calls of each run (Claude Code's
+	// maxTurns; 0 = no cap).
+	MaxTurns int `json:"max_turns,omitempty"`
+	// AutoCompactWindow lowers the window the subagent compacts at
+	// (Claude Code's autoCompactWindow, at least 100000; 0 = inherit).
+	AutoCompactWindow int `json:"auto_compact_window,omitempty"`
+	// Skills are preloaded into the subagent's context (Claude Code's
+	// skills; the first 32 apply).
+	Skills []string `json:"skills,omitempty"`
+	// MCPServers are the agent's own MCP servers: names of configured
+	// servers or inline configurations ({"name": {config}}), as JSON
+	// (Claude Code's mcpServers; not for plugin agents).
+	MCPServers json.RawMessage `json:"mcp_servers,omitempty"`
+	// InitialPrompt is submitted as the first user turn when the agent
+	// is the main-thread agent (Claude Code's initialPrompt; not for
+	// plugin agents).
+	InitialPrompt string `json:"initial_prompt,omitempty"`
+	// OmitClaudeMd runs the agent as a subagent without the user,
+	// project and local instruction files (Claude Code's omitClaudeMd).
+	OmitClaudeMd bool `json:"omit_claude_md,omitempty"`
+	// Isolation is "worktree" (each run in a new git worktree) or
+	// "remote" (Claude Code's isolation; "" = none).
+	Isolation string `json:"isolation,omitempty"`
 	// Background always runs this agent in the background (Claude
 	// Code's `background: true` frontmatter): it matters where a call may
 	// run a subagent in the foreground (-p, or a nested call there).
@@ -87,27 +117,61 @@ type Definition struct {
 	Warnings []string `json:"warnings,omitempty"`
 }
 
-// knownKeys are the frontmatter keys ParseDefinition uses.
+// knownKeys are the frontmatter keys ParseDefinition uses (Claude Code
+// 2.1.337's agent file keys, lowercased).
 var knownKeys = map[string]bool{
 	"name": true, "description": true, "tools": true, "disallowedtools": true, "disallowed_tools": true,
 	"model": true, "permissionmode": true, "permission_mode": true, "color": true, "memory": true,
-	"effort": true, "experimental": true, "background": true,
+	"effort": true, "experimental": true, "background": true, "maxturns": true, "autocompactwindow": true,
+	"skills": true, "mcpservers": true, "hooks": true, "initialprompt": true, "omitclaudemd": true,
+	"isolation": true,
 }
 
 // unsupportedKeys are keys of the agent file format that this daemon
-// does not implement yet; they are reported, not silently dropped.
-var unsupportedKeys = map[string]string{
-	"isolation": "worktree isolation is not supported",
-}
+// does not implement; they are reported, not silently dropped.
+var unsupportedKeys = map[string]string{}
+
+// Colors are Claude Code's agent colours (definition `color`).
+var Colors = []string{"red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"}
+
+// ValidColor reports whether c is one of Colors.
+func ValidColor(c string) bool { return slices.Contains(Colors, c) }
+
+// MinAutoCompactWindow is the smallest autoCompactWindow (Claude Code's
+// 100000).
+const MinAutoCompactWindow = 100000
+
+// MaxPreloadedSkills is how many of an agent's skills are preloaded.
+const MaxPreloadedSkills = 32
 
 // cacheTTLRe reads cacheTtl out of the experimental map, written as a
 // block (folded into one line by parseFrontmatter) or inline.
 var cacheTTLRe = regexp.MustCompile(`(?i)\bcachettl\s*:\s*["']?(5m|1h)["']?\s*(?:[,}]|$)`)
 
-var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+// MaxNameLength is the longest agent name (Claude Code's 256).
+const MaxNameLength = 256
 
-// ValidName reports whether s is a legal agent type name.
-func ValidName(s string) bool { return nameRe.MatchString(s) }
+// ValidName reports whether s is a legal agent type name, by Claude
+// Code's rule: not empty, at most 256 characters, not starting with "-",
+// no ":" (reserved for plugin namespacing), no control character.
+func ValidName(s string) bool { return nameProblem(s) == "" }
+
+// nameProblem is Claude Code's text for an invalid name ("" = valid).
+func nameProblem(s string) string {
+	switch {
+	case strings.TrimSpace(s) == "":
+		return `Missing required "name" field in frontmatter`
+	case strings.HasPrefix(s, "-"):
+		return `Invalid "name": names must not start with "-"`
+	case utf8.RuneCountInString(s) > MaxNameLength:
+		return fmt.Sprintf(`Invalid "name": names must be at most %d characters`, MaxNameLength)
+	case strings.ContainsAny(s, ":\uff1a\ufe55"):
+		return `Invalid "name": names must not contain ":" (reserved for plugin namespacing)`
+	case strings.ContainsFunc(s, unicode.IsControl):
+		return `Invalid "name": names must not contain control characters`
+	}
+	return ""
+}
 
 // Built-in agent type names besides GeneralPurpose (Claude Code
 // 2.1.337's read-only agents and its claude, claude-code-guide and
@@ -199,7 +263,14 @@ func ParseDefinition(data []byte) (Definition, error) {
 	if def.PermissionMode == "" {
 		def.PermissionMode = fields.scalar("permission_mode")
 	}
-	def.Color = fields.scalar("color")
+	def.Description = strings.ReplaceAll(def.Description, `\n`, "\n")
+	switch c := fields.scalar("color"); {
+	case c == "":
+	case ValidColor(c):
+		def.Color = c
+	default:
+		def.Warnings = append(def.Warnings, fmt.Sprintf("frontmatter key \"color\" ignored: %q is not one of %s", c, strings.Join(Colors, ", ")))
+	}
 	def.Effort = strings.ToLower(fields.scalar("effort"))
 	switch mem := strings.ToLower(fields.scalar("memory")); mem {
 	case "", "none", "false":
@@ -222,6 +293,46 @@ func ParseDefinition(data []byte) (Definition, error) {
 	default:
 		def.Warnings = append(def.Warnings, fmt.Sprintf("frontmatter key \"background\" ignored: %q is not true or false", bg))
 	}
+	if v := fields.scalar("maxturns"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			def.MaxTurns = n
+		} else {
+			def.Warnings = append(def.Warnings, fmt.Sprintf("invalid maxTurns '%s'. Must be a positive integer.", v))
+		}
+	}
+	if v := fields.scalar("autocompactwindow"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= MinAutoCompactWindow {
+			def.AutoCompactWindow = n
+		} else {
+			def.Warnings = append(def.Warnings, fmt.Sprintf("invalid autoCompactWindow '%s'. Must be an integer of at least %d.", v, MinAutoCompactWindow))
+		}
+	}
+	def.Skills = fields.list("skills")
+	def.InitialPrompt = strings.TrimSpace(fields.scalar("initialprompt"))
+	switch v := strings.ToLower(fields.scalar("omitclaudemd")); v {
+	case "", "false":
+	case "true":
+		def.OmitClaudeMd = true
+	default:
+		def.Warnings = append(def.Warnings, fmt.Sprintf("frontmatter key \"omitClaudeMd\" ignored: %q is not true or false", v))
+	}
+	switch v := fields.scalar("isolation"); v {
+	case "":
+	case "worktree", "remote":
+		def.Isolation = v
+	default:
+		def.Warnings = append(def.Warnings, fmt.Sprintf("invalid isolation value '%s'. Valid options: worktree, remote", v))
+	}
+	// hooks are read above (frontyaml.Block); mcpServers is nested too.
+	if fields["mcpservers"].scalar != "" || fields["mcpservers"].isList {
+		nested, err := nestedKeys(strings.Join(lines[1:end], "\n"))
+		if err != nil {
+			def.Warnings = append(def.Warnings, "frontmatter key \"mcpServers\" ignored: "+err.Error())
+		} else {
+			def.MCPServers = nested.mcpServers
+			def.Warnings = append(def.Warnings, nested.warnings...)
+		}
+	}
 	def.Tools = fields.list("tools")
 	def.DisallowedTools = fields.list("disallowedtools")
 	if def.DisallowedTools == nil {
@@ -242,14 +353,11 @@ func ParseDefinition(data []byte) (Definition, error) {
 		}
 	}
 	def.SystemPrompt = strings.TrimSpace(strings.Join(lines[end+1:], "\n"))
-	if def.Name == "" {
-		return def, fmt.Errorf("frontmatter: name is required")
-	}
-	if !ValidName(def.Name) {
-		return def, fmt.Errorf("frontmatter: invalid name %q (lowercase letters, digits, '-' and '_')", def.Name)
+	if p := nameProblem(def.Name); p != "" {
+		return def, fmt.Errorf("%s", p)
 	}
 	if def.Description == "" {
-		return def, fmt.Errorf("frontmatter: description is required")
+		return def, fmt.Errorf(`Missing required "description" field in frontmatter`)
 	}
 	return def, nil
 }

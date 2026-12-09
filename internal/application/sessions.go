@@ -215,6 +215,11 @@ func (s *Services) SessionCreateWith(ctx context.Context, opts CreateOptions) (*
 	if err := s.EnsureSessionActor(sess.ID); err != nil {
 		return nil, err
 	}
+	if sess.Kind != session.KindSubagent {
+		if am, ok := s.Module(AgentsModuleName).(*AgentsModule); ok {
+			am.sweepStaleWorktrees(sess.WorkspacePath) // agents_sweep.go
+		}
+	}
 	return sess, nil
 }
 
@@ -253,6 +258,27 @@ func (s *Services) SessionList(ctx context.Context, statuses []string, limit int
 }
 
 // SessionUpdate renames / updates metadata via the session actor.
+// clientMetadataKeys are the metadata keys a client may set one at a
+// time (session.update merge_metadata).
+var clientMetadataKeys = map[string]bool{MetaTmuxSession: true}
+
+// SessionMergeMetadata sets single metadata keys of a session and keeps
+// the others. Only keys a client owns are accepted.
+func (s *Services) SessionMergeMetadata(ctx context.Context, id string, merge map[string]string) (*session.Session, error) {
+	for k, v := range merge {
+		if !clientMetadataKeys[k] {
+			return nil, fmt.Errorf("%w: metadata key %q cannot be set with merge_metadata", ErrInvalidConfig, k)
+		}
+		if len(v) > 256 || strings.ContainsAny(v, "\n\r\x00") {
+			return nil, fmt.Errorf("%w: metadata %q: invalid value", ErrInvalidConfig, k)
+		}
+	}
+	if _, err := s.askActor(ctx, id, msgUpdateSession{Merge: merge}); err != nil {
+		return nil, err
+	}
+	return s.SessionGet(ctx, id)
+}
+
 func (s *Services) SessionUpdate(ctx context.Context, id, name string, metadata map[string]string) (*session.Session, error) {
 	if _, err := s.askActor(ctx, id, msgUpdateSession{SetName: name != "", Name: name, Metadata: metadata}); err != nil {
 		return nil, err

@@ -38,6 +38,7 @@ type block struct {
 	rev     int64 // summary: newest revision of the turn and its items
 	thought *thought
 	members []block // group members
+	spawn   bool    // a group of Agent calls (the spawn block)
 	focus   []*state.Item
 }
 

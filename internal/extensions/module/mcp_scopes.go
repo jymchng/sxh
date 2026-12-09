@@ -150,6 +150,13 @@ type selAnswer struct {
 // those of the nearest ancestor that has them (subagents use their
 // parent's servers).
 func (m *Module) selection(ctx context.Context, sessionID string, cfg map[string]string) mcpSel {
+	sel := m.inheritedSelection(ctx, sessionID, cfg)
+	// A subagent's own servers (its definition's mcpServers).
+	sel.dynamic = withAgentServers(sel.dynamic, cfg[application.ConfigAgentMCPServers])
+	return sel
+}
+
+func (m *Module) inheritedSelection(ctx context.Context, sessionID string, cfg map[string]string) mcpSel {
 	sel, own := selOf(cfg)
 	if own || sessionID == "" {
 		return sel

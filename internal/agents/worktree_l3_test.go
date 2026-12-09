@@ -237,6 +237,9 @@ func TestTaskIsolationWorktree(t *testing.T) {
 		}},
 		{Name: "clean", Match: "^CLEAN$", Steps: []fake.ScriptStep{
 			calls(toolCall("p1", "Bash", map[string]any{"command": "pwd"})),
+			// The worktree tools refuse an isolated agent, as Claude Code.
+			calls(toolCall("p2", "ExitWorktree", map[string]any{"action": "keep"})),
+			calls(toolCall("p3", "EnterWorktree", map[string]any{"name": "more"})),
 			text("clean ok"),
 		}},
 		{Name: "dirty", Match: "^DIRTY$", Steps: []fake.ScriptStep{
@@ -247,6 +250,14 @@ func TestTaskIsolationWorktree(t *testing.T) {
 	sid := h.headlessSession("p", "controller")
 	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
 	res := allToolResults(h.d.Fake())
+	for _, want := range []string{
+		"ExitWorktree cannot be called from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory. This agent is already isolated; use Bash with `cd` for directory changes within it.",
+		"EnterWorktree cannot create a worktree from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory.",
+	} {
+		if !strings.Contains(res, want) {
+			t.Fatalf("missing %q in:\n%s", want, res)
+		}
+	}
 	if !strings.Contains(res, "Cannot launch remote agent:") {
 		t.Fatalf("remote not refused:\n%s", res)
 	}
@@ -286,6 +297,40 @@ func TestTaskIsolationWorktree(t *testing.T) {
 	}
 	if b := gitBranches(t, root); strings.Contains(b, filepath.Base(paths["CLEAN"])) || !strings.Contains(b, branch) {
 		t.Fatalf("branches: %s", b)
+	}
+	// AGENT-15: subagent.started names the branch; agent.worktree says
+	// what the worktree holds (AGENT-07: clients ask before stopping).
+	branches := map[string]bool{}
+	for _, e := range h.events(sid, "subagent.started") {
+		p := payload(e)
+		b, _ := p["worktree_branch"].(string)
+		if b == "" || p["worktree_path"] == "" {
+			t.Fatalf("subagent.started without the worktree: %v", p)
+		}
+		branches[b] = true
+	}
+	if !branches[branch] || len(branches) != 2 {
+		t.Fatalf("started branches %v, want %s", branches, branch)
+	}
+	for _, id := range kids {
+		c, _ := h.d.App.SessionGet(h.ctx, id)
+		wt, err := h.d.App.Agents().Worktree(h.ctx, id)
+		if err != nil || !wt.Isolated {
+			t.Fatalf("agent.worktree %s: %+v %v", c.Name, wt, err)
+		}
+		switch c.Name {
+		case "DIRTY":
+			if !wt.Exists || wt.Files != 1 || wt.Commits != 0 || wt.Branch != branch || wt.Path != paths["DIRTY"] {
+				t.Fatalf("dirty worktree: %+v", wt)
+			}
+		default:
+			if wt.Exists || wt.Files != 0 {
+				t.Fatalf("removed worktree: %+v", wt)
+			}
+		}
+	}
+	if wt, err := h.d.App.Agents().Worktree(h.ctx, sid); err != nil || wt.Isolated {
+		t.Fatalf("the parent is not isolated: %+v %v", wt, err)
 	}
 }
 
@@ -375,5 +420,85 @@ func TestExitWorktreeRefusesWhileTaskRuns(t *testing.T) {
 		if !strings.Contains(res, want) {
 			t.Fatalf("missing %q in tool results:\n%s", want, res)
 		}
+	}
+}
+
+// TERM-24: a session started in a worktree with `sxh -w --tmux` records
+// its tmux session; ExitWorktree leaves it running and names it on keep,
+// and kills it on remove, as Claude Code (2.1.337 ExitWorktree:
+// "Tmux session <name> is still running; reattach with `tmux attach -t`
+// and that name.", and `tmux kill-session -t <name>`).
+func TestExitWorktreeAndTmuxSession(t *testing.T) {
+	h := start(t, allowTools)
+	gitRepo(t, h.ws)
+	// A tmux that records its arguments.
+	bin := t.TempDir()
+	log := filepath.Join(bin, "tmux.log")
+	if err := os.WriteFile(filepath.Join(bin, "tmux"), []byte("#!/bin/sh\necho \"$@\" >> "+log+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "keep", Match: "^keep$", Steps: []fake.ScriptStep{
+			calls(toolCall("k1", "ExitWorktree", map[string]any{"action": "keep"})), text("kept"),
+		}},
+		{Name: "remove", Match: "^remove$", Steps: []fake.ScriptStep{
+			calls(toolCall("r1", "ExitWorktree", map[string]any{"action": "remove"})), text("removed"),
+		}},
+	}})
+	open := func(name string) (string, string) {
+		t.Helper()
+		var r struct {
+			ID       string `json:"id"`
+			Worktree struct {
+				Path string `json:"path"`
+			} `json:"worktree"`
+		}
+		if err := h.c.Do(h.ctx, "session.create_worktree", map[string]any{
+			"name": name, "workspace_path": h.ws, "idempotency_key": "k-" + name, "worktree": map[string]any{"name": name},
+		}, &r); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.c.SessionAttach(h.ctx, r.ID, "controller"); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.c.Do(h.ctx, "session.update", map[string]any{"session_id": r.ID, "merge_metadata": map[string]string{"tmux_session": "repo_worktree-" + name}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		return r.ID, r.Worktree.Path
+	}
+
+	sid, wt := open("one")
+	h.waitTurn(sid, h.submit(sid, "keep"), "COMPLETED")
+	res := allToolResults(h.d.Fake())
+	if want := "Exited worktree. Your work is preserved at " + wt + " on branch sxh/one. Session is now back in " + realPath(t, h.ws) + ". Tmux session repo_worktree-one is still running; reattach with `tmux attach -t` and that name."; !strings.Contains(res, want) {
+		t.Fatalf("missing %q in:\n%s", want, res)
+	}
+	if _, err := os.Stat(wt); err != nil {
+		t.Fatalf("kept worktree is gone: %v", err)
+	}
+	if b, _ := os.ReadFile(log); len(b) != 0 {
+		t.Fatalf("keep ran tmux: %s", b)
+	}
+	sess, err := h.d.App.SessionGet(h.ctx, sid)
+	if err != nil || sess.WorkspacePath != realPath(t, h.ws) || sess.Metadata["tmux_session"] != "" {
+		t.Fatalf("session after keep: %v %+v", err, sess)
+	}
+
+	sid, wt = open("two")
+	h.waitTurn(sid, h.submit(sid, "remove"), "COMPLETED")
+	if res := allToolResults(h.d.Fake()); !strings.Contains(res, "Exited and removed worktree at "+wt+".") {
+		t.Fatalf("remove: %s", res)
+	}
+	if _, err := os.Stat(wt); err == nil {
+		t.Fatal("the worktree was not removed")
+	}
+	if b, _ := os.ReadFile(log); strings.TrimSpace(string(b)) != "kill-session -t repo_worktree-two" {
+		t.Fatalf("tmux calls: %q", b)
+	}
+
+	// merge_metadata takes only the keys a client owns.
+	if err := h.c.Do(h.ctx, "session.update", map[string]any{"session_id": sid, "merge_metadata": map[string]string{"worktree_path": "/x"}}, nil); err == nil {
+		t.Fatal("merge_metadata accepted a daemon key")
 	}
 }

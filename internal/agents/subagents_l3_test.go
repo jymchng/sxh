@@ -76,10 +76,11 @@ func TestForegroundSubagentReturnsResult(t *testing.T) {
 	if !strings.Contains(got, "the answer is 42") || !strings.Contains(got, "[subagent session "+child+", status completed, 10 input tokens") {
 		t.Fatalf("tool result seen by the parent: %q", got)
 	}
-	// The child never saw the parent conversation; its tools exclude task
-	// at the default depth limit, and include SendMessage.
+	// The child never saw the parent conversation; its tools include
+	// Agent (Claude Code nests three levels by default) and SendMessage,
+	// never AskUserQuestion.
 	creq := h.req("child", 0)
-	if len(conversationOf(creq)) != 1 || !hasTool(creq, "SendMessage") || hasTool(creq, "Agent") {
+	if len(conversationOf(creq)) != 1 || !hasTool(creq, "SendMessage") || !hasTool(creq, "Agent") || hasTool(creq, "AskUserQuestion") {
 		t.Fatalf("child request: %d messages, tools %v", len(creq.Messages), toolNames(creq))
 	}
 	if !hasTool(reqs[0], "Agent") {
@@ -484,7 +485,7 @@ func TestParallelLimitRefusesSpawn(t *testing.T) {
 	h.waitTurn(sid, tid, "COMPLETED")
 	r := h.req("parent", 1)
 	got := toolResultText(r.Messages[len(r.Messages)-1])
-	if !strings.Contains(got, "in the background") || !strings.Contains(got, "agents.max_parallel") {
+	if !strings.Contains(got, "in the background") || !strings.Contains(got, "Concurrent subagent limit reached. You can run 1 subagents at once. Do not retry.") {
 		t.Fatalf("results %q", got)
 	}
 	if n := len(h.children(sid)); n != 1 {
@@ -583,14 +584,15 @@ func toolIndex(r providers.Request, name string) int {
 	return -1
 }
 
-// disallowedTools removes tools from the child; unknown or unsupported
-// frontmatter keys are reported as warnings while the definition loads.
+// disallowedTools removes tools from the child; an invalid frontmatter
+// value is reported as a warning while the definition loads (isolation
+// itself is read since the Claude Code key set, AGENT-10).
 func TestDefinitionDisallowedToolsAndWarnings(t *testing.T) {
 	h := start(t)
 	if err := os.MkdirAll(h.userDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	def := "---\nname: safe\ndescription: No shell.\ndisallowedTools: Bash, task\nisolation: worktree\n---\nSAFE PROMPT\n"
+	def := "---\nname: safe\ndescription: No shell.\ndisallowedTools: Bash, task\nisolation: container\n---\nSAFE PROMPT\n"
 	if err := os.WriteFile(filepath.Join(h.userDir, "safe.md"), []byte(def), 0o644); err != nil {
 		t.Fatal(err)
 	}

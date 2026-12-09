@@ -67,14 +67,20 @@ func darkSpecs() [numTokens]Spec {
 	s[PulseHigh] = Spec{FG: c(250)}
 	s[CompactShimmer] = Spec{FG: c(147)}
 	s[CompactShimmerHi] = Spec{FG: c(153)}
-	agents(&s, 167, 75, 114, 185, 141, 215, 211, 80)
+	ccAgents(&s)
 	s[RateFill] = Spec{FG: c(179)}
 	s[RateEmpty] = Spec{FG: c(239)}
 	ansiCode(&s)
 	return s
 }
 
-// agents sets the eight sub-agent name colours.
+// ccAgents sets the agent colours of Claude Code 2.1.337's dark and
+// light themes (the same in both): rgb(220,38,38), rgb(106,155,204),
+// rgb(22,163,74), rgb(202,138,4), rgb(130,125,189), rgb(217,119,87),
+// rgb(196,102,134), rgb(8,145,178), as their nearest 256-colour indexes.
+func ccAgents(s *[numTokens]Spec) { agents(s, 160, 68, 35, 172, 103, 173, 168, 31) }
+
+// agents sets the eight agent colours.
 func agents(s *[numTokens]Spec, idx ...uint8) {
 	for i, n := range idx {
 		s[Agents[i]] = Spec{FG: c(n)}
@@ -124,7 +130,7 @@ func lightSpecs() [numTokens]Spec {
 	s[PulseHigh] = Spec{FG: c(239)}
 	s[CompactShimmer] = Spec{FG: c(98)}
 	s[CompactShimmerHi] = Spec{FG: c(62)}
-	agents(&s, 160, 25, 28, 136, 98, 166, 162, 30)
+	ccAgents(&s)
 	s[RateFill] = Spec{FG: c(136)}
 	s[RateEmpty] = Spec{FG: c(251)}
 	ansiCode(&s)
@@ -158,9 +164,11 @@ func daltonize(s [numTokens]Spec, dark bool) [numTokens]Spec {
 		s[DiffRemovedBg] = Spec{BG: c(94)}
 		s[DiffRemovedMarker] = Spec{FG: c(214)}
 		s[DiffRemovedWord] = Spec{BG: c(130)}
-		// Okabe–Ito: orange, sky blue, bluish green, yellow, blue,
-		// vermillion, reddish purple, grey (no red/green pair).
-		agents(&s, 214, 74, 36, 227, 33, 166, 175, 250)
+		// Claude Code's dark-daltonized agent colours: rgb(255,102,102),
+		// rgb(102,178,255), rgb(102,255,102), rgb(255,255,102),
+		// rgb(178,102,255), rgb(255,178,102), rgb(255,153,204),
+		// rgb(102,204,204).
+		agents(&s, 203, 75, 83, 227, 135, 215, 212, 80)
 		return s
 	}
 	s[Success] = Spec{FG: c(25)}
@@ -173,7 +181,10 @@ func daltonize(s [numTokens]Spec, dark bool) [numTokens]Spec {
 	s[DiffRemovedBg] = Spec{BG: c(223)}
 	s[DiffRemovedMarker] = Spec{FG: c(166)}
 	s[DiffRemovedWord] = Spec{BG: c(216)}
-	agents(&s, 172, 31, 29, 136, 25, 166, 132, 240)
+	// Claude Code's light-daltonized agent colours: rgb(204,0,0),
+	// rgb(0,102,204), rgb(0,204,0), rgb(255,204,0), rgb(128,0,128),
+	// rgb(255,128,0), rgb(255,102,178), rgb(0,178,178).
+	agents(&s, 160, 26, 40, 220, 90, 208, 205, 37)
 	return s
 }
 
@@ -229,7 +240,12 @@ func ansi16Specs(dark bool) [numTokens]Spec {
 	s[PulseHigh] = Spec{FG: ansi.BrightBlack}
 	s[CompactShimmer] = Spec{FG: ansi.Magenta}
 	s[CompactShimmerHi] = Spec{FG: ansi.BrightMagenta}
-	for i, col := range []ansi.BasicColor{ansi.Red, ansi.Blue, ansi.Green, ansi.Yellow, ansi.Magenta, ansi.Cyan, ansi.BrightRed, ansi.BrightBlue} {
+	// Claude Code's dark-ansi and light-ansi agent colours.
+	cols := []ansi.BasicColor{ansi.BrightRed, ansi.BrightBlue, ansi.BrightGreen, ansi.BrightYellow, ansi.BrightMagenta, ansi.BrightRed, ansi.BrightMagenta, ansi.BrightCyan}
+	if !dark {
+		cols = []ansi.BasicColor{ansi.Red, ansi.Blue, ansi.Green, ansi.Yellow, ansi.Magenta, ansi.BrightRed, ansi.BrightMagenta, ansi.Cyan}
+	}
+	for i, col := range cols {
 		s[Agents[i]] = Spec{FG: col}
 	}
 	s[RateFill] = Spec{Bold: true}

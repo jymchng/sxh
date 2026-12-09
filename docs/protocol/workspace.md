@@ -41,6 +41,7 @@ Conventions used below:
 | `local_command_meta` | `session.record_local_command {meta}`: the outcome's meta messages for the model |
 | `session_generate_name` | `session.generate_name` |
 | `session_name_unique` | `session.update {unique}` (see `docs/protocol.md`) |
+| `session_merge_metadata` | `session.update {merge_metadata}` (see `docs/protocol.md`) |
 | `todos` | tool `TodoWrite` (Claude Code's `CLAUDE_CODE_ENABLE_TASKS=false` mode), `session.todos`, item type `todo_list`, event `todo.updated` |
 | `tasks` | tools `TaskCreate`, `TaskGet`, `TaskList`, `TaskUpdate`, `session.tasks`, event `tasks.updated`, the task reminder, hooks `TaskCreated` and `TaskCompleted` |
 | `instructions` | `instructions.list`, `instructions.init_prompt`, event `instructions.loaded` |
@@ -72,7 +73,7 @@ and `-32001` (not found) for an unknown session.
 | `user_shell.deferred` | durable | `{shell_id, item_id, turn_id, command, exit_code}` |
 | `local_command.deferred` | durable | `{item_id, turn_id, command, args}` |
 | `message.created` | durable (core) | `{item_id, turn_id, type}`; `type` is `user_shell` or `local_command` (no turn), or `todo_list` |
-| `instructions.loaded` | durable | `{turn_id, trigger, files: [{path, scope, bytes}], touched?}` |
+| `instructions.loaded` | durable | `{turn_id, trigger, files: [{path, scope, bytes, imported_by?}], touched?, call_id?}` |
 | `todo.updated` | durable | `{turn_id, item_id, todos}` |
 | `tasks.updated` | durable | `{task_list_id, tasks}`, to every session working on the list |
 
@@ -992,8 +993,15 @@ on-demand file activates:
 ```
 
 `trigger` is `turn_start` (the whole loaded bundle) or `path` (only the
-newly activated files, with `touched` naming the path that matched). A turn
-with no instruction files emits no event.
+newly activated files, with `touched` naming the path that matched and
+`call_id` the tool call that touched it). A turn with no instruction files
+emits no event. `imported_by` names the instruction file whose `@path`
+import brought a file in (the InstructionsLoaded hook then reports
+`load_reason: "include"` with `parent_file_path`).
+
+Clients show each file of a `path` event under its tool call, as Claude
+Code shows its nested_memory attachment: `⎿  Loaded <path>`, the path
+relative to the session's working directory and in bold (MEM-04).
 
 ## Task list
 

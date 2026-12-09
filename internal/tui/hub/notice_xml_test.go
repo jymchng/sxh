@@ -62,6 +62,11 @@ func TestAgentTaskNotificationRow(t *testing.T) {
 	if len(rows) != 1 || !strings.Contains(rows[0], `Agent "Calculate 19 plus 23" finished`) {
 		t.Fatalf("rows: %q", rows)
 	}
+	// Claude Code: `● Agent "<d>" is waiting on its own background work · <elapsed>`.
+	rows = taskNotificationRows("<task-notification>\n<task-id>ses_c</task-id>\n<status>completed</status>\n<summary>Agent \"Build it\" is waiting on its own background work</summary>\n<note>…</note>\n<result>started</result>\n<usage><subagent_tokens>10</subagent_tokens><tool_uses>1</tool_uses><duration_ms>76000</duration_ms></usage>\n</task-notification>", c)
+	if len(rows) != 1 || !strings.Contains(term.StripANSI(rows[0]), `Agent "Build it" is waiting on its own background work · 1m 16s`) {
+		t.Fatalf("waiting rows: %q", rows)
+	}
 	rows = taskNotificationRows("<task-notification>\n<task-id>ses_c</task-id>\n<status>failed</status>\n<summary>Agent \"x\" failed: boom</summary>\n</task-notification>", c)
 	if len(rows) != 1 || !strings.Contains(rows[0], `Agent "x" failed`) {
 		t.Fatalf("failed rows: %q", rows)

@@ -442,6 +442,12 @@ func DurationText(d time.Duration) string {
 const AgentNoteText = "A task-notification fires each time this agent stops with no live background children of its own. " +
 	"The user can send it another message and resume it, so the same task-id may notify more than once."
 
+// AgentWaitingNoteText is the <note> of the notice of an agent that
+// stopped while background work it started still runs (Claude Code's
+// enqueueAgentNotification, the Awe(task) branch).
+const AgentWaitingNoteText = "This agent stopped with background work of its own still running. " +
+	"It may resume on its own when that work completes or reports, and the same task-id notifies again if it does; the result below may be interim."
+
 // AgentNotice is what the notice of a background subagent's stop says.
 type AgentNotice struct {
 	TaskID      string // the child session
@@ -456,6 +462,10 @@ type AgentNotice struct {
 	Usage          *AgentUsage
 	WorktreePath   string
 	WorktreeBranch string
+	// Waiting: the agent's turn ended while background work it started
+	// still runs (status completed; its result may be interim and a
+	// later notice follows).
+	Waiting bool
 }
 
 // AgentUsage is the <usage> of a subagent's notice.
@@ -485,6 +495,9 @@ func AgentNotification(a AgentNotice) TaskNotification {
 	switch a.Status {
 	case TaskCompleted:
 		ending = "finished"
+		if a.Waiting {
+			ending = "is waiting on its own background work"
+		}
 	case TaskFailed:
 		e := a.Error
 		if e == "" {
@@ -501,7 +514,11 @@ func AgentNotification(a AgentNotice) TaskNotification {
 			ending = "was stopped"
 		}
 	}
-	body := "\n<note>" + xmlEscape(AgentNoteText) + "</note>"
+	note := AgentNoteText
+	if a.Status == TaskCompleted && a.Waiting {
+		note = AgentWaitingNoteText
+	}
+	body := "\n<note>" + xmlEscape(note) + "</note>"
 	if a.Result != "" {
 		body += "\n<result>" + xmlEscape(a.Result) + "</result>"
 	}

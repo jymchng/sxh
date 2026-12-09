@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +33,7 @@ import (
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
@@ -75,6 +77,26 @@ const ConfigAgentMemory = "agent_memory"
 // prompt cache lifetime from its definition's experimental.cacheTtl
 // ("5m" or "1h"), written at spawn (daemon-managed, prompt-caching.md).
 const ConfigAgentCacheTTL = "agent_cache_ttl"
+
+// Session config keys a subagent gets from its definition at spawn
+// (daemon-managed, Claude Code's agent frontmatter keys):
+const (
+	// ConfigAgentMaxTurns caps the model calls of each of its turns
+	// (maxTurns).
+	ConfigAgentMaxTurns = "agent_max_turns"
+	// ConfigAgentAutoCompact lowers its auto-compact window, in tokens
+	// (autoCompactWindow).
+	ConfigAgentAutoCompact = "agent_auto_compact_window"
+	// ConfigAgentSkills lists the skills preloaded into its context,
+	// comma-separated (skills; the first 32).
+	ConfigAgentSkills = "agent_skills"
+	// ConfigAgentMCPServers holds its MCP servers, a JSON list of names
+	// and {name: config} objects (mcpServers).
+	ConfigAgentMCPServers = "agent_mcp_servers"
+	// ConfigAgentOmitClaudeMd ("true") leaves the user, project and
+	// local instruction files out of its context (omitClaudeMd).
+	ConfigAgentOmitClaudeMd = "agent_omit_claude_md"
+)
 
 // ConfigMessagePeers is the deprecated session config key that listed
 // the sessions outside its tree that the session's SendMessage tool
@@ -140,6 +162,10 @@ type AgentsModule struct {
 	stalled    map[string]stallMark
 	// turnTokens sums the usage of running turns (subagent.progress).
 	turnTokens map[string]int64
+	// turnOutput is the output of running turns: what usage.recorded
+	// reported for their finished model calls, and the estimate of the
+	// call streaming now (subagent.progress output_tokens, REND-14).
+	turnOutput map[string]turnOutput
 	// results caches the final assistant text of completed turns, by
 	// turn id, for session.overview (agents_hub.go turnResult).
 	results map[string]string
@@ -187,6 +213,12 @@ type liveActivity struct {
 	at      time.Time
 	emitted time.Time // last subagent.progress sent for it
 	sent    string    // text of the last subagent.progress
+	// calls are the tool calls of the current turn (turn): every one
+	// but the last has ended; lastInfo is Claude Code's lastToolInfo
+	// built from the ended ones (agents_lastinfo.go).
+	turn     string
+	calls    []toolCallMark
+	lastInfo string
 }
 
 // Agents returns the agents module, or nil when it is not loaded.
@@ -208,6 +240,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	m.toolAllow = map[string]toolFilter{}
 	m.activity = map[string]liveActivity{}
 	m.turnTokens = map[string]int64{}
+	m.turnOutput = map[string]turnOutput{}
 	m.results = map[string]string{}
 	m.prompts = map[string]string{}
 	m.wakeLocks = map[string]*sync.Mutex{}
@@ -475,6 +508,7 @@ func (m *AgentsModule) Definitions(ctx context.Context, workspaceRoot string) ag
 func (m *AgentsModule) definitions(ctx context.Context, workspaceRoot string, trusted bool) agents.Set {
 	return m.s.withPluginAgents(ctx, workspaceRoot, agents.Discover(agents.Locations{
 		WorkspaceRoot: workspaceRoot, UserDir: m.userDir(), Trusted: trusted,
+		ManagedDir: agents.ManagedAgentsDir(settings.ResolvePaths().Managed),
 	}))
 }
 
@@ -617,7 +651,12 @@ func (m *AgentsModule) toolProvider(ws *workspace.Workspace, info builtin.Sessio
 		depth = m.depthOf(ctx, info.SessionID)
 	}
 	if depth < m.s.cfg.Agents.Depth() {
-		out = append(out, builtin.NewTaskTool(builtin.AgentDescription(!m.s.cfg.Agents.DisableBackgroundTasks), m.runTask))
+		bg := !m.s.cfg.Agents.DisableBackgroundTasks
+		if m.s.cfg.Agents.DisableFork {
+			out = append(out, builtin.NewTaskToolWithoutFork(builtin.AgentDescription(bg), bg, m.runTask))
+		} else {
+			out = append(out, builtin.NewTaskTool(builtin.AgentDescription(bg), m.runTask))
+		}
 	}
 	return out, nil
 }
@@ -727,6 +766,14 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 			f.deny[n] = true
 		}
 	}
+	if sess.Kind == session.KindSubagent {
+		// Claude Code never offers its question tool to a subagent
+		// (owner decision 2026-12-09, question 15).
+		if f.deny == nil {
+			f.deny = map[string]bool{}
+		}
+		f.deny[builtin.ToolAskUserQuestion] = true
+	}
 	if !configurable && sess.Kind == session.KindSubagent {
 		m.mu.Lock()
 		m.toolAllow[sessionID] = f
@@ -795,12 +842,17 @@ func narrowMode(parent, def string, accepted []string) (mode, note string) {
 //
 // headless is the entrypoint of the session tree's root (a subagent
 // does not inherit the entrypoint key).
-func subagentRunsInBackground(parent *session.Session, headless bool, def agents.Definition, asked *bool) bool {
+func subagentRunsInBackground(parent *session.Session, headless, forkOff bool, def agents.Definition, asked *bool) bool {
 	if def.Background {
 		return true
 	}
-	if !headless {
+	if !headless && !forkOff {
 		return true
+	}
+	if !headless {
+		// Fork mode off: the interactive session offers
+		// run_in_background, as a -p session does.
+		return asked == nil || *asked
 	}
 	if parent.Kind == session.KindSubagent {
 		return asked != nil && *asked
@@ -838,6 +890,20 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	}
 	fork := typ == agents.Fork
 	var def agents.Definition
+	if fork && req.AgentTool {
+		// Claude Code's fork rules for the model's call: the fork gate
+		// (an unknown type when off), no fork from a fork, no remote
+		// fork.
+		if m.s.cfg.Agents.DisableFork {
+			return taskError("unknown subagent_type %q; available types: %s", typ, strings.Join(set.Names(), ", "))
+		}
+		if req.Isolation == "remote" {
+			return taskError("Fork cannot use isolation: \"remote\" \u2014 a remote session cannot inherit the conversation context. Omit isolation (or use \"worktree\"), or spawn a named agent type for remote work.")
+		}
+		if run, err := m.runs.GetRunTx(ctx, m.s.db.SQL(), parent.ID); err == nil && run.SubagentType == agents.Fork {
+			return taskError("Fork is not available inside a forked worker. Complete your task directly using your tools.")
+		}
+	}
 	if fork {
 		if m.s.agentForkerFn() == nil {
 			return taskError("subagent_type %q is not available in this daemon", agents.Fork)
@@ -849,11 +915,18 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		req.Background = !m.s.cfg.Agents.DisableBackgroundTasks
 	} else if d, ok := set.Get(typ); ok {
 		def = d
+		if req.Isolation == "" && def.Isolation != "" {
+			req.Isolation = def.Isolation // the definition's isolation key
+		}
 		if req.AgentTool {
-			req.Background = subagentRunsInBackground(parent, m.headlessTree(ctx, parent), def, req.RunInBackground) && !m.s.cfg.Agents.DisableBackgroundTasks
+			req.Background = subagentRunsInBackground(parent, m.headlessTree(ctx, parent), m.s.cfg.Agents.DisableFork, def, req.RunInBackground) && !m.s.cfg.Agents.DisableBackgroundTasks
 		}
 	} else {
-		return taskError("unknown subagent_type %q; available types: %s", typ, strings.Join(append(set.Names(), agents.Fork), ", "))
+		names := set.Names()
+		if !m.s.cfg.Agents.DisableFork {
+			names = append(names, agents.Fork)
+		}
+		return taskError("unknown subagent_type %q; available types: %s", typ, strings.Join(names, ", "))
 	}
 
 	m.spawnMu.Lock()
@@ -863,16 +936,19 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		if max == 0 {
 			return taskError("Subagents are disabled in this daemon (agents.max_depth). Do not retry; do the task yourself.")
 		}
-		return taskError("Subagent depth limit reached: this session is at depth %d and agents.max_depth is %d. Do not retry; do the task yourself.", depth, max)
+		// Claude Code 2.1.337's text (depth of the caller of max).
+		return taskError("Subagent nesting limit reached (depth %d of %d). Complete this task directly using your tools instead of spawning another agent. If the user explicitly requested deeper nesting, ask them to raise CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH.", depth, max)
 	}
 	treeRunning, err := m.runningInTree(ctx, m.rootOf(ctx, parent.ID))
 	if err != nil {
 		m.spawnMu.Unlock()
 		return tools.Result{}, err
 	}
-	if max := m.s.cfg.Agents.Parallel(); treeRunning >= max {
+	// A fork a person starts (/subtask) takes a slot and is never refused
+	// (Claude Code).
+	if max := m.s.cfg.Agents.Parallel(); treeRunning >= max && !req.UserStarted {
 		m.spawnMu.Unlock()
-		return taskError("Concurrent subagent limit reached: %d subagents of this session tree are running (agents.max_parallel=%d). Do not retry now; wait for a running subagent to finish or do the task yourself.", treeRunning, max)
+		return taskError("Concurrent subagent limit reached. You can run %d subagents at once. Do not retry. If the user wants more concurrent subagents, ask them to increase CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS.", max)
 	}
 
 	if req.Isolation == "remote" { // REMOTE-01 (agents_remote.go)
@@ -968,6 +1044,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if def.CacheTTL != "" {
 		cfg[ConfigAgentCacheTTL] = def.CacheTTL
 	}
+	agentKeys(cfg, def)
 	model := cfg[ConfigModel]
 	if model == "" {
 		if ms, err := m.s.modelSettings(&session.Session{Config: cfg}); err == nil {
@@ -1024,13 +1101,18 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		Description: req.Description, SubagentType: def.Name, Model: model, Background: req.Background,
 		Status: sqlite.RunRunning, Runs: 1, StartedAt: time.Now().UTC(),
 	}
-	_, err = m.s.events.Commit(ctx, parent.ID, func(tx *sqlTx) error {
-		return m.runs.InsertRunTx(ctx, tx, run)
-	}, NewEvent(event.SubagentStarted, map[string]any{
+	started := map[string]any{
 		"child_session_id": child.ID, "call_id": cc.CallID, "turn_id": cc.TurnID,
 		"description": req.Description, "subagent_type": def.Name, "background": req.Background, "effort": cfg[ConfigEffort],
-		"model": model, "depth": depth + 1, "run": 1, "source": SourceSubagent,
-	}))
+		"model": model, "depth": depth + 1, "run": 1, "source": SourceSubagent, "color": agentColor(def),
+	}
+	if wsPath != parent.WorkspacePath && meta[MetaWorktreeBranch] != "" {
+		// An isolated agent: clients show its branch (AGENT-15).
+		started["worktree_path"], started["worktree_branch"] = wsPath, meta[MetaWorktreeBranch]
+	}
+	_, err = m.s.events.Commit(ctx, parent.ID, func(tx *sqlTx) error {
+		return m.runs.InsertRunTx(ctx, tx, run)
+	}, NewEvent(event.SubagentStarted, started))
 	m.spawnMu.Unlock()
 	if err != nil {
 		return tools.Result{}, fmt.Errorf("task: record run: %w", err)
@@ -1070,6 +1152,36 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		return tools.Result{Output: AsyncLaunchText(child.ID), Data: data}, nil
 	}
 	return m.waitForeground(ctx, child.ID, tr.ID, data)
+}
+
+// agentColor is the colour clients paint a subagent's type with: its
+// definition's color, none for general-purpose (Claude Code's nDt).
+func agentColor(def agents.Definition) string {
+	if def.Name == agents.GeneralPurpose || !agents.ValidColor(def.Color) {
+		return ""
+	}
+	return def.Color
+}
+
+// agentKeys writes a definition's frontmatter keys that shape the
+// subagent session (maxTurns, autoCompactWindow, skills, hooks,
+// mcpServers, omitClaudeMd) into its config.
+func agentKeys(cfg map[string]string, def agents.Definition) {
+	if def.MaxTurns > 0 {
+		cfg[ConfigAgentMaxTurns] = strconv.Itoa(def.MaxTurns)
+	}
+	if def.AutoCompactWindow >= agents.MinAutoCompactWindow {
+		cfg[ConfigAgentAutoCompact] = strconv.Itoa(def.AutoCompactWindow)
+	}
+	if n := len(def.Skills); n > 0 {
+		cfg[ConfigAgentSkills] = strings.Join(def.Skills[:min(n, agents.MaxPreloadedSkills)], ",")
+	}
+	if len(def.MCPServers) > 0 {
+		cfg[ConfigAgentMCPServers] = string(def.MCPServers)
+	}
+	if def.OmitClaudeMd {
+		cfg[ConfigAgentOmitClaudeMd] = "true"
+	}
 }
 
 // AsyncLaunchText is Claude Code 2.1.337's result of an Agent call that
@@ -1569,6 +1681,7 @@ func (m *AgentsModule) onTurnEnded(ctx context.Context, env events.Envelope) {
 	m.mu.Lock()
 	delete(m.activity, env.SessionID)
 	delete(m.turnTokens, p.TurnID)
+	delete(m.turnOutput, p.TurnID)
 	m.mu.Unlock()
 	if m.subagentParent(ctx, env.SessionID) != "" {
 		m.finishRun(ctx, env.SessionID, p.TurnID, false)
@@ -1722,7 +1835,31 @@ func (m *AgentsModule) onUsage(ctx context.Context, env events.Envelope) {
 	}
 	m.mu.Lock()
 	m.turnTokens[p.TurnID] += p.In + p.Out
+	o := m.turnOutput[p.TurnID]
+	o.recorded, o.estimated = o.recorded+p.Out, 0
+	m.turnOutput[p.TurnID] = o
 	m.mu.Unlock()
+}
+
+// turnOutput is the output of a running turn, in tokens.
+type turnOutput struct{ recorded, estimated int64 }
+
+// noteEstimate records the daemon's estimate of the model call a
+// session streams now (usage.estimated) and forwards it to the parent
+// with the session's current activity.
+func (m *AgentsModule) noteEstimate(sessionID, turnID string, tokens int64) {
+	if turnID == "" || tokens <= 0 {
+		return
+	}
+	m.mu.Lock()
+	o := m.turnOutput[turnID]
+	o.estimated = tokens
+	m.turnOutput[turnID] = o
+	a := m.activity[sessionID]
+	m.mu.Unlock()
+	if a.text != "" {
+		m.recordActivity(sessionID, turnID, a.text, a.tool, a.phase, nil, nil)
+	}
 }
 
 // runTap follows every session's ephemeral events: it keeps the live
@@ -1749,12 +1886,28 @@ func (m *AgentsModule) runTap(sub *subscription.Subscription) {
 		str := func(k string) string { v, _ := p[k].(string); return v }
 		var text, tool, phase string
 		var shell *shellCall
+		var use *toolUse
 		switch env.Type {
 		case event.AgentProgress:
 			phase, tool = str("phase"), str("tool")
 			if c := str("command"); c != "" && phase == "tool_call" {
 				bg, _ := p["background"].(bool)
 				shell = &shellCall{command: c, callID: str("call_id"), background: bg}
+			}
+			if phase == "tool_call" && tool != "" {
+				// Claude Code's Progress rows of the agent detail:
+				// `Bash(<command>)`, `Read(<path>)`.
+				arg := str("command")
+				if arg == "" {
+					arg = str("summary")
+				}
+				use = &toolUse{label: tool, callID: str("call_id")}
+				if arg != "" {
+					use.label = tool + "(" + arg + ")"
+				}
+			}
+			if phase == "tool_call" {
+				m.noteToolCall(env.SessionID, str("turn_id"), tool, str("summary"), str("command"))
 			}
 			switch phase {
 			case "awaiting_approval":
@@ -1775,13 +1928,21 @@ func (m *AgentsModule) runTap(sub *subscription.Subscription) {
 		case event.ToolOutput:
 			tool = str("tool")
 			text, phase = "running "+tool, "tool_output"
+		case event.UsageEstimated:
+			n, _ := p["output_tokens"].(float64)
+			m.noteEstimate(env.SessionID, str("turn_id"), int64(n))
+			continue
 		default:
 			m.touchProgress(env.SessionID)
 			continue
 		}
-		m.recordActivity(env.SessionID, str("turn_id"), text, tool, phase, shell)
+		m.recordActivity(env.SessionID, str("turn_id"), text, tool, phase, shell, use)
 	}
 }
+
+// toolUse is a tool call a session starts, as the agent detail's
+// Progress lists it: `Bash(<command>)` and the call.
+type toolUse struct{ label, callID string }
 
 // shellCall is a running Bash call of a session (its command,
 // the call, whether it runs in the background), forwarded to a parent
@@ -1791,17 +1952,19 @@ type shellCall struct {
 	background      bool
 }
 
-func (m *AgentsModule) recordActivity(sessionID, turnID, text, tool, phase string, shell *shellCall) {
+func (m *AgentsModule) recordActivity(sessionID, turnID, text, tool, phase string, shell *shellCall, use *toolUse) {
 	now := time.Now()
 	m.mu.Lock()
 	a := m.activity[sessionID]
 	a.text, a.tool, a.phase, a.at = text, tool, phase, now
 	// A shell call always goes out: the parent lists its command.
-	emit := a.sent != text || shell != nil || now.Sub(a.emitted) >= 250*time.Millisecond
+	// A started call too: the parent's agent detail lists each one.
+	emit := a.sent != text || shell != nil || use != nil || now.Sub(a.emitted) >= 250*time.Millisecond
 	if emit {
 		a.sent, a.emitted = text, now
 	}
 	tokens := m.turnTokens[turnID]
+	out := m.turnOutput[turnID].recorded + m.turnOutput[turnID].estimated
 	m.activity[sessionID] = a
 	m.mu.Unlock()
 	if !emit {
@@ -1812,6 +1975,9 @@ func (m *AgentsModule) recordActivity(sessionID, turnID, text, tool, phase strin
 		return
 	}
 	payload := map[string]any{"child_session_id": sessionID, "activity": text}
+	if info := m.lastToolInfo(sessionID); info != "" {
+		payload["last_tool_info"] = info
+	}
 	if tool != "" {
 		payload["tool"] = tool
 	}
@@ -1820,6 +1986,13 @@ func (m *AgentsModule) recordActivity(sessionID, turnID, text, tool, phase strin
 	}
 	if tokens > 0 {
 		payload["tokens"] = tokens
+	}
+	if out > 0 {
+		// The turn's output so far, the call streaming now estimated.
+		payload["output_tokens"] = out
+	}
+	if use != nil {
+		payload["tool_use"], payload["call_id"] = use.label, use.callID
 	}
 	if shell != nil {
 		payload["command"], payload["call_id"] = shell.command, shell.callID

@@ -59,6 +59,28 @@ const interruptedText = "What should the agent do instead?"
 // renderItem dispatches to the registered renderer. A Missing stub (the
 // content could not be fetched) renders as a dim placeholder.
 func renderItem(it *state.Item, c RenderCtx) []string {
+	ls := renderItemRows(it, c)
+	if it.Type == state.ItemToolCall && !it.Missing && c.S != nil {
+		if cid, _, _ := it.ToolCall(); cid != "" {
+			ls = append(ls, loadedRows(c.S.LoadedBy(cid), c)...)
+		}
+	}
+	return ls
+}
+
+// loadedRows are Claude Code's `⎿  Loaded <path>` rows (MEM-04): the
+// instruction files a tool call loaded, the path in bold.
+func loadedRows(paths []string, c RenderCtx) []string {
+	var out []string
+	for _, p := range paths {
+		l := connector(c).prefixed()
+		l = append(l, plainSpan("Loaded "), span{text: term.Sanitize(p, term.Inline), sp: theme.Spec{Bold: true}})
+		out = append(out, fitLines([]sline{l}, c.W)...)
+	}
+	return out
+}
+
+func renderItemRows(it *state.Item, c RenderCtx) []string {
 	if it.Missing {
 		return renderMissing(c)
 	}
@@ -96,7 +118,29 @@ func renderUser(it *state.Item, c RenderCtx) []string {
 	if g, ok := retryOfUser(it); ok {
 		return RetryNotice(g, c)
 	}
-	return UserPrompt(it.Text(), c.W, c.O, UserPromptStyle{Glyph: true})
+	rows := UserPrompt(it.Text(), c.W, c.O, UserPromptStyle{Glyph: true})
+	if c.O.FromLabel != "" && firstUserItem(c.S) == it {
+		// An agent's view opens with who sent its prompt (Claude Code
+		// 2.1.339, live: `› From main`, subtle, right above the prompt).
+		o := c.O.withDefaults()
+		head := sline{tokSpan(o.Theme, theme.Subtle, o.Glyphs.Message+" From "+term.Sanitize(c.O.FromLabel, term.Inline))}
+		rows = append(fitLines([]sline{head}, c.W), rows...)
+	}
+	return rows
+}
+
+// firstUserItem is the first user message of the session (an agent's
+// prompt in its own session).
+func firstUserItem(s *state.Session) *state.Item {
+	if s == nil {
+		return nil
+	}
+	for _, it := range s.Items() {
+		if it.Type == state.ItemUser {
+			return it
+		}
+	}
+	return nil
 }
 
 // UserPromptStyle varies a user prompt drawn outside the transcript.

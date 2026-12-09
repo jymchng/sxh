@@ -39,6 +39,11 @@ func (m *Model) spinner() statusline.SpinnerRow {
 		if st := m.s.Stream(t.ID); st != nil && st.EstTokens > 0 {
 			r.Tokens, r.TokensKnown = r.Tokens+st.EstTokens, true
 		}
+		// A foreground child's output counts too, as in Claude Code
+		// (REND-14; the daemon's figures, subagent.progress).
+		if n := m.s.Agents().ForegroundOutput(t.ID); n > 0 {
+			r.Tokens, r.TokensKnown = r.Tokens+n, true
+		}
 		// A compaction during the turn starts the count again.
 		if base, ok := tokenBase(m).byTurn[t.ID]; ok {
 			r.Tokens = max(r.Tokens-base, 0)

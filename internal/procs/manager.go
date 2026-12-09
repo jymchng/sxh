@@ -32,8 +32,10 @@ const (
 type Config struct {
 	// Dir holds the process logs (<data_dir>/procs).
 	Dir string
-	// LogCapBytes caps one process log on disk (default 8 MiB). Older
-	// output is dropped; offsets stay stable.
+	// LogCapBytes caps one process log on disk as a ring: older output
+	// is dropped; offsets stay stable. 0 (the default) is Claude Code's
+	// limit instead: the log keeps everything up to 5 GB and a command
+	// that writes more is killed (DefaultOutputCapBytes).
 	LogCapBytes int64
 	// StopGrace is the time between SIGTERM and SIGKILL (default 5s).
 	StopGrace time.Duration
@@ -89,8 +91,9 @@ type Config struct {
 }
 
 func (c Config) withDefaults() Config {
-	if c.LogCapBytes <= 0 {
-		c.LogCapBytes = 8 << 20
+	if c.LogCapBytes == 0 {
+		// Negative: a hard cap (ringLog.hard); tests set a small one.
+		c.LogCapBytes = -DefaultOutputCapBytes
 	}
 	if c.StopGrace <= 0 {
 		c.StopGrace = 5 * time.Second
@@ -536,6 +539,13 @@ func (w procWriter) Write(b []byte) (int, error) {
 		p.m.log.Warn("procs: log write", "process", p.rec.ID, "err", err)
 	}
 	p.outputLocked(w.stream, off, b)
+	if p.log.takeExceeded() {
+		// Claude Code's 5 GB output limit: the command is killed.
+		p.outputLocked(w.stream, off+int64(len(b)), []byte("\n"+OutputCapKilled+"\n"))
+		if pgid := p.rec.PGID; pgid > 1 {
+			go func() { _ = execution.SignalGroup(pgid, syscall.SIGKILL) }()
+		}
+	}
 	return len(b), nil
 }
 

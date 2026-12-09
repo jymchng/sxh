@@ -18,6 +18,7 @@ const (
 	GateGoals            Gate = "goals"             // feature goals | method session.goal.set
 	GateBackgroundAgents Gate = "background_agents" // feature background_agents
 	GateAgentCancel      Gate = "agent_cancel"      // method agent.cancel
+	GateAgentWorktree    Gate = "agent_worktree"    // method agent.worktree (ask before stopping an agent with work in its worktree)
 	GateSessionTree      Gate = "session_tree"      // feature session_tree | method session.tree
 	GateOverview         Gate = "session_overview"  // feature session_overview | method session.overview
 	GateGlobalEvents     Gate = "global_events"     // feature global_events | method events.subscribe_all
@@ -54,6 +55,7 @@ func init() {
 	RegisterGate(GateSubAgents, []string{"agent.cancel"}, "session_tree")
 	RegisterGate(GateBackgroundAgents, nil)
 	RegisterGate(GateAgentCancel, []string{"agent.cancel"})
+	RegisterGate(GateAgentWorktree, []string{"agent.worktree"}, "agent_worktree")
 	RegisterGate(GateSessionTree, []string{"session.tree"}, "subagents")
 	RegisterGate(GateOverview, []string{"session.overview"})
 	RegisterGate(GateGlobalEvents, []string{"events.subscribe_all"})

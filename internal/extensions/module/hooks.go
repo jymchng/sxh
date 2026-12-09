@@ -823,8 +823,9 @@ func (m *Module) onInstructionsLoaded(ctx context.Context, env events.Envelope) 
 		Trigger string `json:"trigger"`
 		Touched string `json:"touched"`
 		Files   []struct {
-			Path  string `json:"path"`
-			Scope string `json:"scope"`
+			Path       string `json:"path"`
+			Scope      string `json:"scope"`
+			ImportedBy string `json:"imported_by"`
 		} `json:"files"`
 	}
 	if json.Unmarshal(env.Payload, &p) != nil || len(p.Files) == 0 {
@@ -838,12 +839,12 @@ func (m *Module) onInstructionsLoaded(ctx context.Context, env events.Envelope) 
 	}
 	compacted := m.instrCompacted[env.SessionID]
 	delete(m.instrCompacted, env.SessionID)
-	type file struct{ path, scope string }
+	type file struct{ path, scope, importedBy string }
 	var fresh []file
 	for _, f := range p.Files {
 		if !seen[f.Path] {
 			seen[f.Path] = true
-			fresh = append(fresh, file{f.Path, f.Scope})
+			fresh = append(fresh, file{f.Path, f.Scope, f.ImportedBy})
 		}
 	}
 	m.mu.Unlock()
@@ -874,6 +875,10 @@ func (m *Module) onInstructionsLoaded(ctx context.Context, env events.Envelope) 
 			payload.TriggerFilePath = p.Touched
 		case compacted:
 			reason = "compact"
+		case f.importedBy != "":
+			// A file another instruction file imports (@path).
+			reason = "include"
+			payload.ParentFilePath = f.importedBy
 		}
 		payload.LoadReason = reason
 		if len(hooks.Select(snap.hooks, hooks.InstructionsLoaded, reason)) == 0 {

@@ -55,10 +55,12 @@ func (h *harness) decidedFrom(sessionID, typ string) string {
 	return v
 }
 
-// A grandchild's question is answered by a controller of the root: an
+// A grandchild's plan is decided by an approver of the root: an
 // observer of the root is denied, an unrelated session's controller is
 // unauthorized, and a weak direct attachment on the grandchild does not
-// hide the root's controller role. The durable decision names the root.
+// hide the root's role. The durable decision names the root. (A
+// subagent is not offered AskUserQuestion, as in Claude Code: its
+// decisions are plans and permissions.)
 func TestRootControllerAnswersGrandchildQuestion(t *testing.T) {
 	h := start(t, func(c *config.Config) { c.Agents.MaxDepth = 2 })
 	caps, err := h.c.Capabilities(h.ctx)
@@ -81,11 +83,14 @@ func TestRootControllerAnswersGrandchildQuestion(t *testing.T) {
 		{Name: "root", Match: "^top$", Steps: []fake.ScriptStep{calls(taskCall("c1", "middle", "MIDDLE", false)), text("x")}},
 		{Name: "middle", Match: "^MIDDLE$", Steps: []fake.ScriptStep{calls(taskCall("c2", "leaf", "ASK", false)), text("y")}},
 		{Name: "leaf", Match: "^ASK$", Steps: []fake.ScriptStep{
-			calls(fake.ToolCall{ID: "q1", Name: "AskUserQuestion", Args: json.RawMessage(childQuestion)}),
+			calls(fake.ToolCall{ID: "q1", Name: "ExitPlanMode", Args: json.RawMessage(`{"plan":"# Plan\n1. Write notes.txt"}`)}),
 			text("answered"),
 		}},
 	}})
-	root := h.session("root", "controller")
+	root := h.session("root", "approver")
+	if _, err := h.c.SessionConfigure(h.ctx, root, client.ConfigureOptions{PermissionMode: client.String(client.ModePlan)}); err != nil {
+		t.Fatal(err)
+	}
 	observer := h.d.Client(t, client.Options{ClientID: "root-observer"})
 	if _, err := observer.SessionAttach(h.ctx, root, "observer"); err != nil {
 		t.Fatal(err)
@@ -100,21 +105,25 @@ func TestRootControllerAnswersGrandchildQuestion(t *testing.T) {
 	}
 	tid := h.submit(root, "top")
 
-	att := h.attention(root, "question")
+	att := h.attention(root, "plan")
 	middle := h.children(root)[0]
+	if hasTool(h.req("leaf", 0), "AskUserQuestion") || hasTool(h.req("middle", 0), "AskUserQuestion") {
+		t.Fatal("a subagent is offered AskUserQuestion")
+	}
 	leaf := h.children(middle)[0]
 	if att["child_session_id"] != leaf || att["via_session_id"] != middle {
 		t.Fatalf("attention %v", att)
 	}
 	id := att["interaction_id"].(string)
+	reject := client.PlanDecision{Approved: false}
 
-	if _, err := observer.InteractionAnswer(h.ctx, id, dbAnswer, ""); rpcCode(err) != -32004 {
+	if _, err := observer.InteractionAnswer(h.ctx, id, reject, ""); rpcCode(err) != -32004 {
 		t.Fatalf("root observer answered: %v", err)
 	}
 	if _, err := observer.InteractionCancel(h.ctx, id, ""); rpcCode(err) != -32004 {
 		t.Fatalf("root observer cancelled: %v", err)
 	}
-	if _, err := stranger.InteractionAnswer(h.ctx, id, dbAnswer, ""); rpcCode(err) != -32000 {
+	if _, err := stranger.InteractionAnswer(h.ctx, id, reject, ""); rpcCode(err) != -32000 {
 		t.Fatalf("unrelated controller answered: %v", err)
 	}
 	// A direct observer attachment on the leaf: the stronger root role
@@ -122,9 +131,9 @@ func TestRootControllerAnswersGrandchildQuestion(t *testing.T) {
 	if _, err := h.c.SessionAttach(h.ctx, leaf, "observer"); err != nil {
 		t.Fatal(err)
 	}
-	got, err := h.c.InteractionAnswer(h.ctx, id, dbAnswer, "")
+	got, err := h.c.InteractionAnswer(h.ctx, id, reject, "")
 	if err != nil || got.State != client.InteractionAnswered {
-		t.Fatalf("root controller: %v %+v", err, got)
+		t.Fatalf("root approver: %v %+v", err, got)
 	}
 	h.waitTurn(root, tid, "COMPLETED")
 
@@ -195,7 +204,7 @@ func TestChildDecisionsDenyForkOriginAndSibling(t *testing.T) {
 			text("spawned"),
 		}},
 		{Name: "sibask", Match: "^SIBASK$", Steps: []fake.ScriptStep{
-			calls(fake.ToolCall{ID: "q2", Name: "AskUserQuestion", Args: json.RawMessage(childQuestion)}),
+			calls(fake.ToolCall{ID: "q2", Name: "ExitPlanMode", Args: json.RawMessage(`{"plan":"# Plan\n1. Write notes.txt"}`)}),
 			text("sibling answered"),
 		}},
 		{Name: "idle", Match: "^IDLE$", Steps: []fake.ScriptStep{text("idle")}},
@@ -237,11 +246,14 @@ func TestChildDecisionsDenyForkOriginAndSibling(t *testing.T) {
 		t.Fatalf("direct decision carries decided_from_session_id %q", v)
 	}
 
-	// Sibling: a controller of one child cannot answer the other's
-	// question; the parent's controller can.
-	parent := h.session("parent", "controller")
+	// Sibling: a controller of one child cannot decide the other's
+	// plan; the parent's approver can.
+	parent := h.session("parent", "approver")
+	if _, err := h.c.SessionConfigure(h.ctx, parent, client.ConfigureOptions{PermissionMode: client.String(client.ModePlan)}); err != nil {
+		t.Fatal(err)
+	}
 	tid := h.submit(parent, "spawn two")
-	att := h.attention(parent, "question")
+	att := h.attention(parent, "plan")
 	asker := att["child_session_id"].(string)
 	var idler string
 	h.eventually("two children", func() bool {
@@ -261,14 +273,15 @@ func TestChildDecisionsDenyForkOriginAndSibling(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := att["interaction_id"].(string)
-	if _, err := sib.InteractionAnswer(h.ctx, id, dbAnswer, ""); rpcCode(err) != -32000 {
+	planNo := client.PlanDecision{Approved: false}
+	if _, err := sib.InteractionAnswer(h.ctx, id, planNo, ""); rpcCode(err) != -32000 {
 		t.Fatalf("sibling controller answered: %v", err)
 	}
 	if _, err := sib.InteractionCancel(h.ctx, id, ""); rpcCode(err) != -32000 {
 		t.Fatalf("sibling controller cancelled: %v", err)
 	}
-	if _, err := h.c.InteractionAnswer(h.ctx, id, dbAnswer, ""); err != nil {
-		t.Fatalf("parent controller: %v", err)
+	if _, err := h.c.InteractionAnswer(h.ctx, id, planNo, ""); err != nil {
+		t.Fatalf("parent approver: %v", err)
 	}
 	h.waitTurn(parent, tid, "COMPLETED")
 	if v := h.decidedFrom(asker, "interaction.answered"); v != parent {

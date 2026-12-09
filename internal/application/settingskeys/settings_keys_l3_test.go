@@ -290,6 +290,19 @@ func TestSettingsMainThreadAgent(t *testing.T) {
 	if !names["Read"] || names["Bash"] || names["Write"] {
 		t.Fatalf("tools not restricted: %v", names)
 	}
+	// initialPrompt (Claude Code): prepended to the session's first
+	// prompt, not to later ones.
+	def = "---\nname: starter\ndescription: Starts\ninitialPrompt: KICKOFF-TEXT\n---\nYou start.\n"
+	if err := os.WriteFile(filepath.Join(dir, "starter.md"), []byte(def), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sid := h.session(map[string]any{"agent": "starter"})
+	if got := r2text(h.turn(sid, "first")); !strings.Contains(got, "KICKOFF-TEXT\n\nfirst") {
+		t.Fatalf("initialPrompt not prepended: %q", got)
+	}
+	if got := r2text(h.turn(sid, "second")); strings.Contains(got, "KICKOFF-TEXT\n\nsecond") {
+		t.Fatalf("initialPrompt prepended twice: %q", got)
+	}
 	// Unknown agent: default behaviour.
 	r = h.turn(h.session(map[string]any{"agent": "nobody"}), "hi")
 	if strings.Contains(r.System, "REVIEWER") || !toolNames(r)["Bash"] {
@@ -535,4 +548,14 @@ func TestSettingsDoneMeansMerged(t *testing.T) {
 	if !strings.Contains(h.turn(h.session(map[string]any{"doneMeansMerged": true}), "hi").System, application.DoneMeansMergedSection) {
 		t.Fatal("section missing")
 	}
+}
+
+// r2text is the text of a request's messages.
+func r2text(r providers.Request) string {
+	var b strings.Builder
+	for _, m := range r.Messages {
+		b.WriteString(m.Text())
+		b.WriteString("\n")
+	}
+	return b.String()
 }

@@ -48,18 +48,33 @@ func TestEveryTokenInEveryTheme(t *testing.T) {
 	}
 }
 
-func TestDaltonizedAgentsAvoidRedGreen(t *testing.T) {
-	dark, _ := Builtin("dark")
-	for _, name := range []string{"dark-daltonized", "light-daltonized"} {
+// AGENT-18: the agent colours are Claude Code 2.1.337's, per theme
+// (red, blue, green, yellow, purple, orange, pink, cyan).
+func TestAgentColoursAsClaudeCode(t *testing.T) {
+	want := map[string][8]ansi.Color{
+		"dark":             {c(160), c(68), c(35), c(172), c(103), c(173), c(168), c(31)},
+		"light":            {c(160), c(68), c(35), c(172), c(103), c(173), c(168), c(31)},
+		"dark-daltonized":  {c(203), c(75), c(83), c(227), c(135), c(215), c(212), c(80)},
+		"light-daltonized": {c(160), c(26), c(40), c(220), c(90), c(208), c(205), c(37)},
+		"dark-ansi":        {ansi.BrightRed, ansi.BrightBlue, ansi.BrightGreen, ansi.BrightYellow, ansi.BrightMagenta, ansi.BrightRed, ansi.BrightMagenta, ansi.BrightCyan},
+		"light-ansi":       {ansi.Red, ansi.Blue, ansi.Green, ansi.Yellow, ansi.Magenta, ansi.BrightRed, ansi.BrightMagenta, ansi.Cyan},
+	}
+	for name, cols := range want {
 		th, _ := Builtin(name)
-		for _, tok := range Agents {
-			if c, ok := th.Spec(tok).FG.(ansi.IndexedColor); ok && (c == 167 || c == 114 || c == 160 || c == 28) {
-				t.Errorf("%s: %s uses red/green %d", name, tok, c)
+		for i, col := range cols {
+			if got := th.Spec(Agents[i]).FG; got != col {
+				t.Errorf("%s %s: %v, want %v", name, AgentColorNames[i], got, col)
 			}
 		}
-		if th.Spec(Agent1) == dark.Spec(Agent1) {
-			t.Errorf("%s keeps the red agent colour", name)
-		}
+	}
+	if tok, ok := AgentColor("purple"); !ok || tok != Agent5 || tok.String() != "purple_FOR_SUBAGENTS_ONLY" {
+		t.Fatalf("purple: %v %v", tok, ok)
+	}
+	if _, ok := AgentColor("teal"); ok {
+		t.Fatal("teal is no agent colour")
+	}
+	if tok, ok := ParseToken("agent3"); !ok || tok != Agent3 {
+		t.Fatal("the old agent3 name no longer parses")
 	}
 }
 
