@@ -70,7 +70,22 @@ const (
 	// ViaSendNow: the run was moved so that a message the user sent
 	// while it ran reaches the model (turn.send_now, COMP-30).
 	ViaSendNow = "send_now"
+	// ViaAgentMessage: moved so that a message another agent sent to
+	// this one is read at once (Claude Code's SendMessage "Moved N
+	// running tool call(s) to the background", 2.1.317).
+	ViaAgentMessage = "agent_message"
+	// ViaAgentReport: moved after a minute so that a subagent's message
+	// or report waiting behind it is read (backgroundedForAgentReport).
+	ViaAgentReport = "agent_report"
+	// ViaSleep: a sleeping command moved so that a person's message
+	// waiting behind it is read.
+	ViaSleep = "sleep_for_message"
 )
+
+// ForMessage reports a promotion made so that a waiting message is read.
+func ForMessage(via string) bool {
+	return via == ViaSendNow || via == ViaAgentMessage || via == ViaAgentReport || via == ViaSleep
+}
 
 // fgState is the capture state of a foreground run. It is guarded by the
 // owning proc's mutex.
@@ -97,6 +112,8 @@ type fgState struct {
 	code     int
 	signal   string
 	via      string // what promoted the run (promote)
+	// timeout is the call's own time limit (ForegroundSpec.Timeout).
+	timeout time.Duration
 }
 
 func (f *fgState) capture(stream string, b []byte) {
@@ -159,7 +176,7 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 		return ForegroundResult{}, err
 	}
 	ss.SessionID = spec.SessionID
-	fg := &fgState{limit: spec.MaxOutputBytes, onOutput: spec.OnOutput, promoted: make(chan struct{})}
+	fg := &fgState{limit: spec.MaxOutputBytes, onOutput: spec.OnOutput, promoted: make(chan struct{}), timeout: spec.Timeout}
 	start := time.Now()
 	p, err := m.spawn(ss, fg, false, nil)
 	if err != nil {
@@ -394,6 +411,14 @@ func (m *Manager) promote(p *proc, via string) (*Process, error) {
 		_, _ = p.ctl.Write([]byte{'P'})
 	}
 	close(p.fg.promoted) // the output is captured until the call returns
+	// The watchdogs of a background command start now (watchdog.go). A
+	// command moved for a message keeps the time its call asked for on
+	// top of the background limit.
+	extra := time.Duration(0)
+	if ForMessage(via) {
+		extra = p.fg.timeout
+	}
+	go m.watchPromoted(p, extra)
 
 	return &rec, nil
 }

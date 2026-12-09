@@ -302,6 +302,15 @@ func (t *executeShell) Definition() tools.Definition {
 		// No process manager: nothing runs in the background.
 		desc = ccReplace("Bash", desc, []string{"\n- `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. No `&` needed. You will be notified when it exits \u2014 do not poll its output file while waiting. Foreground `sleep` is blocked; use Monitor with an until-loop to wait on a condition.", ""})
 	}
+	bgLimit := t.cfg.Runner != nil && t.cfg.BackgroundLimit > 0 && t.cfg.BackgroundMax > 0
+	if bgLimit {
+		// A session nobody watches (-p, SDK): Claude Code's background
+		// time limit (QXr, JXr).
+		const bullet = "Foreground `sleep` is blocked; use Monitor with an until-loop to wait on a condition."
+		desc = ccReplace("Bash", desc, []string{bullet, bullet + BackgroundTimeoutText(t.cfg.BackgroundLimit, t.cfg.BackgroundMax)})
+		param, _ := json.Marshal(BackgroundParamText(t.cfg.BackgroundLimit, t.cfg.BackgroundMax))
+		schemaRepl = append(schemaRepl, `"Set to true to run this command in the background."`, string(param))
+	}
 	if sb := t.cfg.Sandbox; sb.Enabled {
 		desc += "\n\n# Sandbox\n- Commands run inside a sandbox: they can read files anywhere but write only below the session's workspace roots and $TMPDIR (write temporary files there, not to /tmp), and they have " + sb.Network + "."
 		if sb.AllowEscape {
@@ -503,7 +512,7 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 				run.Abandon()
 			}
 			run.Cleanup = nil // the command still runs
-			out := backgroundedResult(res, bg)
+			out := backgroundedResult(res, t.withLimit(bg))
 			out.Output += backgroundCwdHint(a.Command, run.Dir)
 			emit(map[string]any{"stream": "stdout", "chunk": "", "done": true, "backgrounded": true, "process_id": bg.ID})
 			return out, nil

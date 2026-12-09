@@ -238,6 +238,8 @@ func (s *Services) configureShell(c *builtin.ShellConfig, sessionID string) {
 		c.Env = m
 		c.Sandbox = m.describeSandbox(context.Background(), sessionID)
 	}
+	// The background time limit of a session nobody watches (procs.go).
+	c.BackgroundLimit, c.BackgroundMax = s.backgroundLimits(sessionID)
 }
 
 // ---- environment ----

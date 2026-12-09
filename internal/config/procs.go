@@ -46,6 +46,12 @@ type Processes struct {
 	// processes unless asked to). A reap is logged, recorded in the
 	// process detail and held as a notice for the agent (BG-08).
 	IdleReapAfter Duration `json:"idle_reap_after"`
+	// QuietCheckin is the silence after which a background command is
+	// reported to the agent as still running ("… is still running after
+	// …, with no new output for …"), the interval doubling after each
+	// check-in. 0, the default, = off, as Claude Code's flag
+	// (tengu_silent_heron) without its server; values under 10s are off.
+	QuietCheckin Duration `json:"quiet_checkin"`
 }
 
 // Monitors configures monitors.
@@ -107,6 +113,7 @@ func validateProcsArea(c *Config) error {
 	for name, d := range map[string]Duration{
 		"processes.stop_grace":      c.Processes.StopGrace,
 		"processes.idle_reap_after": c.Processes.IdleReapAfter,
+		"processes.quiet_checkin":   c.Processes.QuietCheckin,
 		"monitors.default_deadline": c.Monitors.DefaultDeadline,
 		"monitors.max_deadline":     c.Monitors.MaxDeadline,
 		"monitors.batch_window":     c.Monitors.BatchWindow,

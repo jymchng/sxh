@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/domain"
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/execution"
@@ -93,6 +95,7 @@ func (m *ProcsModule) Init(s *Services) error {
 		MonitorMaxDeadline:     c.Monitors.MaxDeadline.D(),
 		ExitTailLines:          c.Processes.ExitTailLines,
 		IdleReapAfter:          c.Processes.IdleReapAfter.D(),
+		QuietCheckin:           c.Processes.QuietCheckin.D(),
 		WSAllowPrivate:         c.Monitors.WSAllowPrivate,
 		Shell:                  s.shellArgvFor, // the user's shell, snapshot and session env (shell.go)
 		ShimBinary:             processShim,
@@ -101,9 +104,12 @@ func (m *ProcsModule) Init(s *Services) error {
 		Emit: func(sessionID, typ string, payload map[string]any) {
 			s.events.Ephemeral(context.Background(), sessionID, typ, payload)
 		},
-		Enqueue:    s.enqueueOrHold,
-		TurnQueued: s.turnQueued,
-		Logger:     s.log,
+		Enqueue:            s.enqueueOrHold,
+		TurnQueued:         s.turnQueued,
+		BackgroundDeadline: s.backgroundDeadline,
+		SessionBusy:        func(id string) bool { return s.sessionBusy(context.Background(), id) },
+		LastUserInput:      s.lastUserInput,
+		Logger:             s.log,
 	})
 	if err != nil {
 		return err
@@ -530,7 +536,7 @@ func (r procShellRunner) RunShell(ctx context.Context, req builtin.ShellRequest)
 			after = autoAfter
 		}
 		return out, &builtin.BackgroundProcess{ID: bg.ID, PID: bg.PID, Auto: res.Auto, LogPath: bg.LogPath, After: after, Timeout: req.Timeout,
-			ForMessage: res.Via == procs.ViaSendNow}, nil
+			ForMessage: procs.ForMessage(res.Via) && res.Via != procs.ViaAgentReport, ForAgentReport: res.Via == procs.ViaAgentReport}, nil
 	}
 	return out, nil, nil
 }
@@ -540,6 +546,7 @@ func (r procShellRunner) StartBackground(ctx context.Context, req builtin.ShellR
 		SessionID: req.SessionID, TurnID: req.TurnID, CallID: req.CallID, Command: req.Command,
 		Name: req.Description, Argv: req.Argv,
 		Cwd: req.Dir, Env: req.Env, StartedBy: procs.StartedByAgent, NotifyOnExit: true, MergeOutput: true,
+		Timeout: req.Timeout,
 	})
 	if err != nil {
 		return nil, err
@@ -683,4 +690,107 @@ func (b *bgWork) close(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+// Background time limit (Claude Code 2.1.337: fzt, pzt, eje, f9o). In a
+// session nobody watches (-p, the SDK: entrypoint sdk-cli, or a session
+// marked non-interactive) a background command is stopped when it has
+// run for its limit: the call's `timeout`, else 30 minutes
+// (BASH_DEFAULT_BACKGROUND_TIMEOUT_MS raises it; 10 minutes for a
+// single-prompt -p run), never under the Bash default timeout and at
+// most 2 hours (or BASH_MAX_TIMEOUT_MS when that is longer).
+const (
+	bgDefaultLimit    = 30 * time.Minute // lRd
+	bgPrintLimit      = 10 * time.Minute // vn
+	bgMaxLimit        = 2 * time.Hour    // Wci
+	envBashBgTimeout  = "BASH_DEFAULT_BACKGROUND_TIMEOUT_MS"
+	bgMaxMilliseconds = 2147483647
+)
+
+// ConfigPrintSingleShot marks a -p session that runs one text prompt
+// (not --input-format stream-json): its background limit is 10 minutes.
+const ConfigPrintSingleShot = "print_single_shot"
+
+// backgroundLimits returns the default background time limit of the
+// session and its maximum; 0, 0 for a session someone watches.
+func (s *Services) backgroundLimits(sessionID string) (def, max time.Duration) {
+	ctx := context.Background()
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return 0, 0
+	}
+	root := sess
+	if am := s.Agents(); am != nil && sess.Kind == session.KindSubagent {
+		if r, err := s.SessionGet(ctx, am.rootOf(ctx, sess.ID)); err == nil {
+			root = r
+		}
+	}
+	if root.Config[ConfigEntrypoint] != EntrypointHeadless && root.Config[ConfigNonInteractive] != "true" {
+		return 0, 0
+	}
+	lookup := s.SessionEnvLookup(ctx, sessionID)
+	fgDef, fgMax := bashTimeouts(lookup)
+	if fgDef <= 0 {
+		fgDef = s.cfg.Tools.ShellTimeout.D()
+	}
+	if fgDef <= 0 {
+		fgDef = builtin.DefaultShellConfig().Timeout
+	}
+	if fgMax <= 0 {
+		fgMax = s.cfg.Tools.MaxTimeout()
+	}
+	if fgMax < fgDef {
+		fgMax = fgDef
+	}
+	max = bgMaxLimit
+	if fgMax > max {
+		max = fgMax
+	}
+	if max > bgMaxMilliseconds*time.Millisecond {
+		max = bgMaxMilliseconds * time.Millisecond
+	}
+	if root.Config[ConfigPrintSingleShot] == "true" {
+		def = bgPrintLimit
+	} else {
+		def = bgDefaultLimit
+		if n, ok := EnvInt(lookup, envBashBgTimeout, 1, 0); ok && time.Duration(n)*time.Millisecond > def {
+			def = time.Duration(n) * time.Millisecond
+		}
+	}
+	if def < fgDef {
+		def = fgDef
+	}
+	if def > max {
+		def = max
+	}
+	return def, max
+}
+
+// backgroundDeadline is procs.Deps.BackgroundDeadline: the limit of a
+// command started with the given timeout.
+func (s *Services) backgroundDeadline(sessionID string, requested time.Duration) (limit, max time.Duration) {
+	def, max := s.backgroundLimits(sessionID)
+	if def <= 0 {
+		return 0, 0
+	}
+	limit = def
+	if requested > 0 {
+		limit = requested
+	}
+	if limit > max {
+		limit = max
+	}
+	return limit, max
+}
+
+// lastUserInput is when the user last sent input to the session (zero
+// when never or unknown).
+func (s *Services) lastUserInput(sessionID string) time.Time {
+	var at sql.NullInt64 // UnixNano
+	err := s.db.SQL().QueryRowContext(context.Background(),
+		`SELECT MAX(created_at) FROM turns WHERE session_id=? AND json_extract(metadata, '$.source')=?`, sessionID, SourceUser).Scan(&at)
+	if err != nil || !at.Valid || at.Int64 <= 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, at.Int64)
 }
