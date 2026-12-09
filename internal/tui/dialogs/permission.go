@@ -787,7 +787,11 @@ func (p *Permission) View(env Env, w, h int) []string {
 		ask = append(ask, Indent(th.Render(theme.Warning, p.notice), w, 1)...)
 	}
 	var warn []string // the one-line warnings, kept in the compact layout
-	for _, l := range body[1:] {
+	rest := body
+	if !sp.hostLine {
+		rest = body[1:] // after the dashed rule
+	}
+	for _, l := range rest {
 		warn = append(warn, term.Truncate(l, w))
 	}
 
@@ -1029,7 +1033,7 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 		if net.Host == "" {
 			net.Host = a.Resource
 		}
-		return spec{title: sandboxNetworkTitle, subject: net.Host, hostLine: true, noSummary: true,
+		return spec{title: sandboxNetworkTitle, subject: net.Host, hostLine: true, noSummary: true, ownReason: true,
 			question: "Do you want to allow this connection?", noun: "connection"}
 	}
 	if sp, ok := describeWeb(a, args); ok {

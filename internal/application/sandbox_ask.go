@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/domain/event"
 	"strings"
 	"sync"
 	"time"
@@ -27,7 +28,7 @@ import (
 
 // EventSandboxViolation is the ephemeral event of one violation:
 // {line, command?, at, total}.
-const EventSandboxViolation = "sandbox.violation"
+const EventSandboxViolation = event.SandboxViolation
 
 // maxSandboxViolations is the size of a session's violation list
 // (Claude Code: maxSize 100).

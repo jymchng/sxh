@@ -36,6 +36,7 @@ func TestSandboxProxyAsksAboutHost(t *testing.T) {
 	e := startE1(t, func(c *config.Config) {
 		c.Sandbox.Enabled, c.Sandbox.AutoAllow = true, true
 		c.Sandbox.Network.AllowedDomains = []string{"example.invalid"}
+		c.Permissions.AllowBypass = true
 	})
 	ctx := context.Background()
 	apr := e.d.Client(t)
