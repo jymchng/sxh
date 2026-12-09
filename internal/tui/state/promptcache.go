@@ -15,6 +15,9 @@ const (
 
 // PromptCache is the daemon's prompt_cache object (Unix seconds).
 type PromptCache struct {
+	// Model is the model of the response that reported it (the last
+	// main-thread response).
+	Model               string           `json:"-"`
 	Warm                bool             `json:"warm"`
 	CachingObserved     bool             `json:"caching_observed"`
 	TTL                 string           `json:"ttl"`
@@ -43,6 +46,8 @@ type MissCause struct {
 
 // WarmAt reports whether the cached prefix is still inside its lifetime
 // at now (Claude Code's warm, recomputed from expires_at).
+//
+// Claude Code's Ome: the main thread's cache may still be warm.
 func (p *PromptCache) WarmAt(now time.Time) bool {
 	return p != nil && p.CachingObserved && p.ExpiresAt != nil && now.Unix() < *p.ExpiresAt
 }
@@ -80,10 +85,55 @@ func SessionRateLimits(s *Session, now time.Time) []RateLimit {
 	return out
 }
 
-func init() { Register("usage.recorded", reducePromptCache) }
+// ExtCacheAck is the session's output tokens when the user last
+// accepted losing the warm cache (Claude Code's
+// cacheMissAckedAtOutputTokens; -1 or absent = never).
+const ExtCacheAck = "usage.cache_ack"
+
+// OutputTokens is the session's output tokens so far (Claude Code's dT).
+func OutputTokens(s *Session) int64 {
+	if t := SessionTotals(s); t != nil {
+		return t.Output
+	}
+	return s.Usage().Output
+}
+
+// CacheAckedAt returns ExtCacheAck (-1 when never acknowledged).
+func CacheAckedAt(s *Session) int64 {
+	if v, ok := s.Ext(ExtCacheAck).(int64); ok {
+		return v
+	}
+	return -1
+}
+
+// AckCacheMiss records that the user accepted a cache miss now.
+func AckCacheMiss(s *Session) { s.SetExt(ExtCacheAck, OutputTokens(s)) }
+
+// CacheMissNeedsConfirm is Claude Code's shared gate of x6s and Uqd: the
+// cache may be warm and output was produced since the last
+// acknowledgement.
+func CacheMissNeedsConfirm(s *Session, now time.Time) bool {
+	if !SessionPromptCache(s).WarmAt(now) {
+		return false
+	}
+	out := OutputTokens(s)
+	return out != 0 && out != CacheAckedAt(s)
+}
+
+func init() {
+	Register("usage.recorded", reducePromptCache)
+	// A compaction rebuilds the cache anyway: Claude Code acknowledges
+	// the miss then.
+	Register("session.compacted", func(s *Session, e Event) Change {
+		AckCacheMiss(s)
+		return Change{}
+	})
+}
 
 func reducePromptCache(s *Session, e Event) Change {
 	var p struct {
+		Model       string       `json:"model"`
+		Purpose     string       `json:"purpose"`
 		PromptCache *PromptCache `json:"prompt_cache"`
 		RateLimits  []RateLimit  `json:"rate_limits"`
 	}
@@ -91,6 +141,15 @@ func reducePromptCache(s *Session, e Event) Change {
 		return Change{}
 	}
 	if p.PromptCache != nil {
+		p.PromptCache.Model = p.Model
+		if p.Purpose != "" {
+			// A side call (classifier, compaction): the main thread's
+			// last response is still the previous one.
+			p.PromptCache.Model = ""
+			if old := SessionPromptCache(s); old != nil {
+				p.PromptCache.Model = old.Model
+			}
+		}
 		s.SetExt(ExtPromptCache, p.PromptCache)
 	}
 	if p.RateLimits != nil {

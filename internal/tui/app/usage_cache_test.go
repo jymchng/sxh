@@ -162,3 +162,65 @@ func TestUsageLoopEvery(t *testing.T) {
 		t.Error("FixHint")
 	}
 }
+
+// warmCache makes the session's prompt cache warm, with output so far.
+func warmCache(f *fixture) {
+	now := f.clock.Now().Unix()
+	f.emit(f.ev("usage.recorded", map[string]any{"turn_id": "t1", "provider": "gateway", "model": "gpt-6-luna",
+		"input_tokens": 10, "output_tokens": 50, "cache_read_tokens": 9000,
+		"session_totals": map[string]any{"input": 10, "output": 50, "cache_read": 9000, "requests": 2},
+		"prompt_cache": map[string]any{"warm": true, "caching_observed": true, "ttl": "5m", "requests": 2,
+			"last_activity_at": now, "expires_at": now + 300}}))
+}
+
+// TestWarmCacheConfirm: a model or effort change while the prompt cache
+// may be warm asks first, as Claude Code 2.1.337's JIe (SESS-22).
+func TestWarmCacheConfirm(t *testing.T) {
+	f := modelFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
+	warmCache(f)
+	f.command("/model claude-opus-5-5")
+	if f.topID() != cacheWarnID {
+		t.Fatalf("no confirmation: top %q\n%s", f.topID(), f.screen())
+	}
+	f.mustContain("Switch model?", "Your next response will be slower and use more tokens",
+		"This conversation is cached for the current model. Switching to Opus 5.5 means the full history gets re-read.",
+		"1. Yes, switch to Opus 5.5", "2. No, go back")
+	if n := len(f.link.CallsTo("session.configure")); n != 0 {
+		t.Fatalf("switched before the answer: %d", n)
+	}
+	f.key("esc")
+	f.mustContain("Kept model as gpt-6-luna")
+	if n := len(f.link.CallsTo("session.configure")); n != 0 {
+		t.Fatalf("switched after No: %d", n)
+	}
+	// Effort: the same question, with "Kept effort level as high" on No.
+	f.command("/effort low")
+	f.mustContain("Change effort level?", "This conversation is cached for the current effort level. Switching to low means the full history gets re-read.")
+	f.key("esc")
+	f.mustContain("Kept effort level as high")
+	// Yes switches and acknowledges: no second question until more
+	// output is produced.
+	f.command("/model claude-opus-5-5")
+	f.key("enter")
+	if n := len(f.link.CallsTo("session.configure")); n != 1 {
+		t.Fatalf("session.configure after Yes: %d", n)
+	}
+	f.command("/effort low")
+	if f.topID() == cacheWarnID {
+		t.Fatal("asked again without new output")
+	}
+	// A cold cache never asks.
+	g := modelFixture(t)
+	g.command("/model claude-opus-5-5")
+	if g.topID() == cacheWarnID {
+		t.Fatal("asked without a warm cache")
+	}
+	h := modelFixture(t)
+	warmCache(h)
+	h.clock.Advance(6 * time.Minute)
+	h.command("/model claude-opus-5-5")
+	if h.topID() == cacheWarnID {
+		t.Fatal("asked after the TTL")
+	}
+}
