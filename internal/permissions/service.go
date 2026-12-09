@@ -370,8 +370,7 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		}
 	}
 
-	select {
-	case dec := <-ch:
+	decided := func(dec decision) (bool, string, error) {
 		if !dec.cancelled {
 			backToRunning()
 		}
@@ -382,6 +381,11 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 			tools.SetUpdatedInput(ctx, dec.updatedInput)
 		}
 		return dec.approved, dec.reason, nil
+	}
+
+	select {
+	case dec := <-ch:
+		return decided(dec)
 	case <-timer.C:
 		cur, resolved, err := s.resolveSystem(context.Background(), p.ID, permission.Expired, "approval timeout", event.PermissionExpired, nil)
 		if err == nil && !resolved && cur != nil && cur.State == permission.Approved {
@@ -410,8 +414,20 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		// detached context.
 		cctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_, _, _ = s.resolveSystem(cctx, p.ID, permission.Cancelled, ReasonExecutionCancelled,
+		_, resolved, err := s.resolveSystem(cctx, p.ID, permission.Cancelled, ReasonExecutionCancelled,
 			event.PermissionCancelled, map[string]any{"reason": ReasonExecutionCancelled})
+		if err == nil && !resolved {
+			// The approval was decided before the cancel arrived (the
+			// user refused the call and the turn was cancelled right
+			// after, as "No, and tell sxh what to do differently" does):
+			// that decision is the call's answer, not the cancel. The
+			// decider notifies the waiter right after its commit.
+			select {
+			case dec := <-ch:
+				return decided(dec)
+			case <-cctx.Done():
+			}
+		}
 		return false, "approval cancelled", ctx.Err()
 	}
 }

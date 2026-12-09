@@ -79,6 +79,19 @@ These rules apply to every human or AI contributor, including subagents.
   runs gofmt, vet, build and the tests of the packages the merge
   changed. The release workflow's verify job runs `go test ./...`, and
   a verify failure is fixed in the next version.
+- **A passing CI means sxh is production ready** (owner decision,
+  2026-12-09). The `ci` workflow runs the full suite with no short mode:
+  unit and integration tests in four shards, the race detector,
+  coverage, the terminal end-to-end scenarios on the pty and tmux
+  backends, and macOS. The release workflow runs the whole `ci`
+  workflow on the tagged commit and builds nothing unless it passes.
+  Hence:
+  - a failing or flaky test is fixed at its cause (product or test),
+    never skipped, retried away or hidden behind `-short`;
+  - `ci` on `main` stays green; a red `main` is fixed before the next
+    merge;
+  - anything production needs that CI does not check is a gap in CI,
+    to be closed with a test.
 - Implementers finish the job (owner instruction, 2026-12-07): every
   difference from Claude Code found in their area is implemented; a final
   report has no "left different" list except explicit owner decisions.
