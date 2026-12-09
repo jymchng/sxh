@@ -87,7 +87,7 @@ func (m *Module) agentSkillsNotice(ctx context.Context, info agent.TurnInfo, ann
 			m.app.Logger().Warn("agents: a skill named in the agent definition was not found", "session", sess.ID, "skill", name)
 			continue
 		}
-		prompt, err := extensions.SkillPromptWith(sk, "", snap.shellFor(m.shellRunner(ctx, sess.ID, info.TurnID, "", "skill:"+sk.Name, nil)))
+		prompt, err := extensions.SkillPromptWith(m.withVars(ctx, sess.ID, snap, sk), "", snap.shellFor(m.shellRunner(ctx, sess.ID, info.TurnID, "", "skill:"+sk.Name, nil, sk.AllowedTools...)))
 		if err != nil {
 			continue
 		}

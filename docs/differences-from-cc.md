@@ -474,9 +474,21 @@ Defaults kept after the audit (each owner question answered "keep"):
 - **`/vim`**: hidden, and redirects to Editor mode in `/config` (Claude
   Code's gate-on stub). Claude Code's default build has no `/vim`.
 - **`/tui classic`** records "sxh only has the fullscreen renderer."
-- **`/plugin`**: Discover, Marketplaces and Stats are left out (no
-  marketplace backend). Enabling keeps sxh's trust prompt, and uninstall
-  always asks.
+- **`/plugin`**: the Discover, Installed, Marketplaces and Errors tabs are
+  Claude Code's. The Built-in tab and the Anthropic directory are left
+  out: sxh fetches marketplaces only from the sources you add and nothing
+  from Anthropic. Enabling a plugin outside a marketplace keeps sxh's
+  trust prompt, and uninstall always asks. The Installed tab lists
+  plugins; Claude Code's also lists MCP servers and skills with their
+  usage.
+- **Plugins**: dependencies between plugins are not resolved, and there
+  is no `sxh plugin eval` (owner decision 2026-12-09).
+- **`/skill-doctor`** always answers `/skill-doctor isn't available while
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.`, Claude Code's answer
+  when it sends nothing to Anthropic.
+- **MCP**: sxh speaks the revision 2025-11-25. The revision 2026-07-28
+  (`server/discover`) and skills served by an MCP server are not
+  supported; there is no `WaitForMcpServers` tool.
 - **`/feedback`** says to attach the report to a GitHub issue.
 - **Keybindings**: the `$schema` and `$docs` URLs stay Claude Code's.
 - **`/diff`** keeps sxh's Tab and `a` keys, without footer hints.

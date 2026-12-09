@@ -155,7 +155,7 @@ var statusTable = map[string]keyStatus{
 	"taskOutputMaxChars":              stored("Deprecated in Claude Code 2.1.337, which ignores it too (its TaskOutput tool was removed)."),
 	"respondToBashCommands":           applied(byTUI),
 	"skipWebFetchPreflight":           applied("true skips the domain safety check before WebFetch, as the daemon's web.fetch.skip_preflight does."),
-	"strictPluginOnlyCustomization":   applied("Locks MCP to plugin, managed and enterprise servers when the managed settings set true or a list with \"mcp\"; the skills, agents and hooks surfaces are not locked."),
+	"strictPluginOnlyCustomization":   applied("Locks MCP to plugin, managed and enterprise servers when the managed settings set true or a list with \"mcp\"; \"skills\", \"agents\" and \"hooks\" lock those surfaces the same way: the user's, the project's and the local ones do not load."),
 
 	// Status line and display.
 	"statusLine":                       applied(byTUI),

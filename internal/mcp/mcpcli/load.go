@@ -20,6 +20,9 @@ type view struct {
 	// rejectedStatus is the status text of a rejected server.
 	rejectedStatus string
 	off            map[string]bool
+	// blocked are the servers the managed policy refuses
+	// (allowedMcpServers, deniedMcpServers).
+	blocked []mcp.Resolved
 	// locked says that strictPluginOnlyCustomization locks MCP: the
 	// user, project and local scopes are left out.
 	locked bool
@@ -109,6 +112,7 @@ func (e *Env) load() *view {
 		}
 	}
 	v.servers = res.Servers
+	v.blocked = res.BlockedServers
 	return v
 }
 

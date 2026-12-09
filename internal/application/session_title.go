@@ -14,6 +14,7 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/domain/turn"
 	"strings"
 	"sync"
 	"time"
@@ -98,6 +99,14 @@ func (m *AgentsModule) onTurnStartedTitle(ctx context.Context, env events.Envelo
 		return
 	}
 	prose := titleProse(tr.Input)
+	if name := tr.Metadata[turn.MetaCommandName]; prose == "" && name != "" {
+		// A skill the user ran: Claude Code asks for a title from the
+		// command line and the skill's description
+		// ("<session>\n/name\n<description>\n</session>").
+		if d := m.s.commandDescription(ctx, tr.SessionID, name); d != "" {
+			prose = "/" + name + "\n" + d
+		}
+	}
 	if prose == "" {
 		return
 	}

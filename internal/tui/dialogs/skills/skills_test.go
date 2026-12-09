@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -75,5 +76,25 @@ func TestCycleAndSave(t *testing.T) {
 		t.Fatal("no close")
 	} else if _, isSave := cmd().(Save); isSave {
 		t.Fatal("Save with no skills")
+	}
+}
+
+// Claude Code's usage text of a skill: "never used", "2× today".
+func TestUsageText(t *testing.T) {
+	now := time.Date(2026, 12, 9, 15, 0, 0, 0, time.UTC)
+	ms := func(tm time.Time) int64 { return tm.UnixMilli() }
+	for _, tc := range []struct {
+		count int
+		at    int64
+		want  string
+	}{
+		{0, 0, "never used"},
+		{2, ms(now.Add(-time.Hour)), "2× today"},
+		{1, ms(now.Add(-20 * time.Hour)), "1× yesterday"},
+		{5, ms(now.Add(-3 * 24 * time.Hour)), "5× 3d ago"},
+	} {
+		if got := UsageText(tc.count, tc.at, now); got != tc.want {
+			t.Errorf("UsageText(%d) = %q, want %q", tc.count, got, tc.want)
+		}
 	}
 }

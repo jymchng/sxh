@@ -70,6 +70,9 @@ jobs:
           ref: ${{ inputs.tag || github.ref }}
       - uses: actions/download-artifact@v4
         with:
+          # Only the binaries: the ci jobs of the same run upload test
+          # artifacts too (coverage, terminal captures).
+          pattern: dist-*
           path: dist
           merge-multiple: true
       - name: Create or update the GitHub release

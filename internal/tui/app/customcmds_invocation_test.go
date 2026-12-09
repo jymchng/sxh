@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -207,7 +208,7 @@ func TestGoldenSkillInvocation(t *testing.T) {
 // TestForkedSkillRecord: a "context: fork" skill keeps its command line
 // and Claude Code's launch line in the conversation (CMD-59).
 func TestForkedSkillRecord(t *testing.T) {
-	link := newScriptLink("commands", "skill_shell", "skill_fork", gateCommandInvocation, "local_commands")
+	link := newScriptLink("commands", "skill_shell", "skill_fork", gateCommandInvocation, "local_commands", gateLocalCommandMeta)
 	link.on("commands.list", func(map[string]any) (any, error) {
 		return map[string]any{"commands": []map[string]any{{"name": "research", "description": "Research in a subagent", "kind": "skill"}}}, nil
 	})
@@ -225,6 +226,10 @@ func TestForkedSkillRecord(t *testing.T) {
 	f.key("enter")
 	if rec == nil || rec["command"] != "research" || rec["args"] != "tea" || rec["stdout"] != "Running in the background as @research" {
 		t.Fatalf("record = %v", rec)
+	}
+	// The model reads Claude Code's launch record.
+	if want := `[<forked-skill-launch>{"agentId":"ses_child","skillName":"research","description":"/research tea"}</forked-skill-launch>]`; fmt.Sprint(rec["meta"]) != want {
+		t.Fatalf("meta = %q", rec["meta"])
 	}
 	if n := len(f.link.CallsTo("turn.submit")); n != 0 {
 		t.Fatalf("the forked skill was submitted as a turn: %d", n)

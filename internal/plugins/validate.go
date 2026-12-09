@@ -93,7 +93,7 @@ var knownManifestKeys = map[string]bool{
 	"name": true, "version": true, "description": true, "commands": true, "skills": true,
 	"agents": true, "hooks": true, "mcpServers": true, "outputStyles": true, "themes": true,
 	"hosts": true, "author": true, "homepage": true, "repository": true, "license": true, "keywords": true,
-	"monitors": true,
+	"monitors": true, "experimental": true, "$schema": true,
 }
 
 // Validate inspects a plugin directory without enabling anything and
@@ -140,6 +140,25 @@ func Validate(dir string) Report {
 			sort.Strings(unknown)
 			for _, k := range unknown {
 				r.Warnings = append(r.Warnings, fmt.Sprintf("manifest key %q is not supported and is ignored", k))
+			}
+			// Claude Code's warnings for the experimental components.
+			for _, k := range []string{"monitors", "themes"} {
+				if _, top := keys[k]; top {
+					r.Warnings = append(r.Warnings, fmt.Sprintf("%s: '%s' is an experimental component; declare it under 'experimental.%s' instead of at the top level. Top-level still loads for now but will be removed in a future release.", k, k, k))
+				}
+			}
+			var exp map[string]json.RawMessage
+			if json.Unmarshal(keys["experimental"], &exp) == nil {
+				var names []string
+				for k := range exp {
+					if k != "themes" && k != "monitors" {
+						names = append(names, k)
+					}
+				}
+				sort.Strings(names)
+				for _, k := range names {
+					r.Warnings = append(r.Warnings, fmt.Sprintf("experimental.%s: Unknown field '%s'. Claude Code ignores it at load time.", k, k))
+				}
 			}
 		}
 	}

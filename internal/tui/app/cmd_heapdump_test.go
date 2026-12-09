@@ -89,9 +89,9 @@ func TestHeapdumpFailureAndOldDaemon(t *testing.T) {
 func TestServiceCommandNotice(t *testing.T) {
 	f := newTUI4Fixture(t, nil)
 	before := len(f.link.Calls())
-	f.command("/skill-doctor")
+	f.command("/upgrade")
 	scr := strings.Join(strings.Fields(f.screen()), " ")
-	if !strings.Contains(scr, "∷ /skill-doctor isn't available with gateway. See https://code.claude.com/docs/en/feature-availability") {
+	if !strings.Contains(scr, "∷ /upgrade isn't available with gateway. See https://code.claude.com/docs/en/feature-availability") {
 		t.Fatalf("no notice:\n%s", f.screen())
 	}
 	if calls := f.link.Calls()[before:]; len(calls) != 0 {

@@ -27,7 +27,7 @@
   Claude Code 2.1.339: `∷ Unknown command: /x. Did you mean /y?` (it was
   a `●` line above the prompt that the next key removed).
 - **Commands of Claude Code that need Anthropic's services say so**
-  instead of being unknown: `/skill-doctor`, `/upgrade`, `/desktop`,
+  instead of being unknown: `/upgrade`, `/desktop`,
   `/chrome`, `/voice`, `/schedule`, `/remote-control`, `/teleport`,
   `/ultrareview`, `/usage-credits`, `/privacy-settings`,
   `/install-github-app`, `/install-slack-app`, `/autofix-pr`,
@@ -40,6 +40,96 @@
   the model takes it; `/config`'s help and completions list `theme`.
 - **`/scroll-speed` is not offered in a JetBrains terminal** (not listed,
   and typing it is an unknown command), as in Claude Code.
+
+## Unreleased — skills, plugins and MCP as Claude Code's (wave 3B)
+
+### Added
+- **Plugin marketplaces, as in Claude Code 2.1.339.** `sxh plugin
+  marketplace add|list|remove|update`, `sxh plugin install|uninstall|
+  enable|disable|update|list|details|prune|init|tag`, with Claude Code's
+  files (`known_marketplaces.json`, `installed_plugins.json`, the plugin
+  cache) and texts. `/plugin` has the Discover, Installed, Marketplaces
+  and Errors tabs; installing closes the dialog with `✓ Installed <name>.
+  Plugin is now active.`. sxh fetches a marketplace only from the git
+  repository, URL or folder you add; nothing comes from Anthropic, so the
+  Built-in tab and the Anthropic directory are not offered.
+- **MCP URL-mode elicitation, roots and resource tools.** A server may
+  ask you to open a URL; `roots/list` answers with the working folder;
+  the model has `ListMcpResourcesTool`, `ReadMcpResourceTool` and
+  `ReadMcpResourceDirTool`. A tool marked
+  `anthropic/requiresUserInteraction` asks in every permission mode.
+- **Skills**: named arguments (`arguments:`), the `\$` escape, the
+  `${CLAUDE_*}` variables, `Skill(name)` rule forms, the managed skills
+  folder, nested and `--add-dir` skill folders, reserved names. `/skills`
+  shows `never used` or `2× today` per skill. A `N skills available` line
+  appears when a skill is added while the session runs.
+- `/skill-doctor` answers Claude Code's `/skill-doctor isn't available
+  while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.`
+- `plugin.json` `experimental` block; `strictPluginOnlyCustomization`
+  also locks skills, agents and hooks.
+
+### Changed
+- **MCP tool calls follow Claude Code's limits.** The call timeout is
+  100,000,000 ms (was 120 s); a call is aborted when its server stays
+  silent for the idle limit (5 minutes remote, 30 minutes stdio;
+  `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` or a server's `timeout`); a remote
+  request must start its response within 60 s. sxh speaks MCP
+  `2025-11-25`. Calls of read-only tools in one response run in
+  parallel. A 403 from a server with an OAuth grant asks for a sign-in.
+  Error results carry Claude Code's texts (`Connection closed`, the
+  server's own message).
+- **A plugin's MCP server with the command line or URL of another
+  configured server is left out**, as in Claude Code.
+- **Shell expansions of a skill never ask for permission**: they run
+  unless a deny rule matches, with Claude Code's two error texts and its
+  2-minute limit. A skill's `model`, `allowed-tools` and
+  `disallowed-tools` hold for its turn.
+- An MCP tool without a title is named with a capital in its permission
+  prompt (`probe — Slowrw Tool: (MCP)`), as in Claude Code.
+- A call to a tool that does not exist answers `Error: No such tool
+  available: <name>`, and such an MCP call is shown outside its group.
+- `sxh mcp list` shows `✘ Blocked by enterprise managed policy` for a
+  server the managed policy refuses.
+- The `/plugin` tab row is `Discover   Installed   Marketplaces   Errors`.
+- Session transcripts under `~/.sxh/projects` hold Claude Code's rows for
+  a skill's turn (command tags, a hidden companion row with the
+  instructions, `attributionSkill` on the answers).
+
+## v0.1.61 — 2026-12-09 — CI is the release gate; four bugs it found fixed
+
+### Fixed
+- **Esc pressed twice quickly was lost in terminals without the kitty
+  keyboard protocol** (tmux before 3.5, many ssh sessions). Such a
+  terminal sends Esc as the single byte ESC; two or more of them read
+  at once were decoded as Alt+Esc, which is bound to nothing, so a
+  dialog stayed open. Alt+Esc now acts as one Esc.
+- **A refusal followed at once by a cancel was recorded as a cancel**:
+  when a tool call's approval was denied and the turn cancelled right
+  after (as "No, and tell sxh what to do differently" does, or an SDK
+  client), the waiting call could take the cancel instead of the
+  decision already committed. The call's result then read "permission
+  check failed: context canceled", and the transcript lacked the
+  "[Request interrupted by user for tool use]" row. A decision
+  committed before the cancel is now always the call's answer.
+
+- **`sxh daemon start` could report a daemon that then exited**: the
+  daemon opened its control socket before its HTTP transport, so with
+  the HTTP port taken the start was reported as done (exit 0) and the
+  daemon stopped a moment later. The HTTP transport now starts first;
+  the control socket answers only once the daemon is up.
+- **The job timeline of a short turn had no "working" line**
+  (`jobs/<short>/timeline.jsonl`, and `state.json` in between): the
+  state was read from the session after the turn had already ended.
+  The turn's start now writes the working state itself.
+
+### Tests
+- The CI failures are fixed at their cause: `TestWorkflowsDialog` (tmux
+  backend) waits for each level before the next Esc;
+  `TestQueuedCommandAndShellRunAfterTurn` reads the order of the queued
+  `/context` and `!` command from the final 120x40 screen instead of
+  catching the "Context usage" title before the shell output scrolled
+  it away at 80x24.
+
 ## v0.1.60 — 2026-12-09 — stale agent worktree sweep fixed for git 2.56
 
 ### Fixed

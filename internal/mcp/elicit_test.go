@@ -3,9 +3,11 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/mcp/mcptest"
 )
@@ -107,5 +109,123 @@ func TestChannelCapabilityAndNotification(t *testing.T) {
 	p := <-got
 	if !strings.Contains(string(p), `"content":"hi there"`) {
 		t.Fatalf("params = %s", p)
+	}
+}
+
+// Claude Code 2.1.339's initialize (captured): revision 2025-11-25 and
+// capabilities {"roots":{"listChanged":true},"elicitation":{"form":{},"url":{}}}.
+// roots/list is answered with one {uri} per root.
+func TestRootsAndURLElicitationCapabilities(t *testing.T) {
+	srv := mcptest.NewServer()
+	srv.Extended = true
+	var got struct {
+		Mode, URL, ElicitationID string
+	}
+	done := make(chan string, 1)
+	c := pipeServer(t, srv, Handlers{
+		Request: func(ctx context.Context, method string, params json.RawMessage) (any, error) {
+			var p struct {
+				Mode          string `json:"mode"`
+				URL           string `json:"url"`
+				ElicitationID string `json:"elicitationId"`
+			}
+			_ = json.Unmarshal(params, &p)
+			got.Mode, got.URL, got.ElicitationID = p.Mode, p.URL, p.ElicitationID
+			return map[string]any{"action": "accept"}, nil
+		},
+		Roots: func() []string { return []string{"/work/my project"} },
+		Notification: func(method string, params json.RawMessage) {
+			if method == "notifications/elicitation/complete" {
+				done <- string(params)
+			}
+		},
+	})
+	if want := `{"elicitation":{"form":{},"url":{}},"roots":{"listChanged":true}}`; string(srv.ClientCaps) != want {
+		t.Fatalf("client capabilities = %s, want %s", srv.ClientCaps, want)
+	}
+	res, err := c.CallTool(ctxT(t), "roots", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := ContentText(res.Content); out != `{"roots":[{"uri":"file:///work/my%20project"}]}` {
+		t.Fatalf("roots = %s", out)
+	}
+	res, err = c.CallTool(ctxT(t), "ask_url", json.RawMessage(`{"url":"https://example.com/a"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := ContentText(res.Content); out != `action=accept result={"action":"accept"}` {
+		t.Fatalf("ask_url = %s", out)
+	}
+	if got.Mode != "url" || got.URL != "https://example.com/a" || got.ElicitationID != "elicit-url-1" {
+		t.Fatalf("request = %+v", got)
+	}
+	select {
+	case p := <-done:
+		if p != `{"elicitationId":"elicit-url-1"}` {
+			t.Fatalf("completion = %s", p)
+		}
+	case <-ctxT(t).Done():
+		t.Fatal("no completion notification")
+	}
+}
+
+// A tools/call carries Claude Code's _meta (captured from 2.1.339:
+// {"claudecode/toolUseId": id, "progressToken": n}); a server that sends
+// neither a response nor progress past the idle limit is given up with
+// Claude Code's text.
+func TestCallMetaAndIdleLimit(t *testing.T) {
+	srv := mcptest.NewServer()
+	srv.Extended = true
+	c := pipeServer(t, srv, Handlers{})
+	res, err := c.CallToolWith(ctxT(t), "meta", nil, CallOptions{ToolUseID: "toolu_1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := ContentText(res.Content); out != `{"claudecode/toolUseId":"toolu_1","progressToken":1}` {
+		t.Fatalf("_meta = %s", out)
+	}
+	_, err = c.CallToolWith(ctxT(t), "slow", json.RawMessage(`{"ms":3000}`), CallOptions{Idle: 50 * time.Millisecond, Tick: 20 * time.Millisecond, Server: "probe"})
+	var idle *IdleTimeoutError
+	if !errors.As(err, &idle) {
+		t.Fatalf("err = %v", err)
+	}
+	want := `MCP server "probe" tool "slow" sent no response or progress for 0s; aborting. If this server is configured in your MCP settings, set a per-server "timeout" (ms) to allow longer silent runs for just this server; otherwise set CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT (ms) globally (0 disables).`
+	if err.Error() != want {
+		t.Fatalf("text = %s", err)
+	}
+	// Progress notifications keep a call alive.
+	res, err = c.CallToolWith(ctxT(t), "progress", json.RawMessage(`{"ms":400}`), CallOptions{Idle: 150 * time.Millisecond, Tick: 20 * time.Millisecond})
+	if err != nil || ContentText(res.Content) != "progress done" {
+		t.Fatalf("progress call = %v, %v", res, err)
+	}
+}
+
+func TestIdleLimitAndBaselineEnv(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "")
+	if d := IdleLimit(ServerConfig{Command: "x"}); d != 30*time.Minute {
+		t.Fatalf("stdio = %v", d)
+	}
+	if d := IdleLimit(ServerConfig{URL: "https://example.com/mcp"}); d != 5*time.Minute {
+		t.Fatalf("remote = %v", d)
+	}
+	if d := IdleLimit(ServerConfig{Command: "x", TimeoutMS: 999, HasTimeout: true}); d != 30*time.Minute {
+		t.Fatalf("timeout under the floor = %v", d)
+	}
+	if d := IdleLimit(ServerConfig{Command: "x", TimeoutMS: 7000, HasTimeout: true}); d != 7*time.Second {
+		t.Fatalf("per-server timeout = %v", d)
+	}
+	t.Setenv("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "0")
+	if d := IdleLimit(ServerConfig{Command: "x"}); d != 0 {
+		t.Fatalf("disabled = %v", d)
+	}
+	t.Setenv("SXH_MCP_TOOL_IDLE_TIMEOUT", "2500")
+	t.Setenv("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "")
+	if d := IdleLimit(ServerConfig{Command: "x"}); d != 2500*time.Millisecond {
+		t.Fatalf("sxh name = %v", d)
+	}
+	got := BaselineEnv([]string{"HOME=/h", "SECRET=1", "PATH=/bin", "SHELL=() { :; }", "USER=u"})
+	if strings.Join(got, " ") != "HOME=/h PATH=/bin USER=u" {
+		t.Fatalf("baseline = %q", got)
 	}
 }

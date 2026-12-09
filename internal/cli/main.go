@@ -616,6 +616,7 @@ const Usage = `Commands:
   sxh memory list|show|search|save|edit|forget|export|import
   sxh instructions show
   sxh plugin validate [--json] <path>
+  sxh plugin install|uninstall|enable|disable|update|list|details|marketplace|init|tag   plugins and marketplaces (sxh plugin help)
   sxh mcp add|add-json|get|list|remove|...   MCP servers (sxh mcp help)
   sxh profile list|show|create|edit|delete   settings profiles (sxh profile help)
   sxh auto-mode defaults|config|critique|reset   the auto mode rules (sxh auto-mode help)

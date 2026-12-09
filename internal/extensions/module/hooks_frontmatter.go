@@ -55,6 +55,7 @@ func (m *Module) onSkillLoaded(ctx context.Context, env events.Envelope) {
 	if json.Unmarshal(env.Payload, &p) != nil || p.Name == "" {
 		return
 	}
+	m.noteSkillUsed(p.Name)
 	snap := m.sessionView(ctx, env.SessionID)
 	if snap == nil {
 		return

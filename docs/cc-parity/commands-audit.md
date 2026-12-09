@@ -1213,12 +1213,14 @@ the sign-in.
 - **Fixed (3H).** An unknown command is the `∷` row
   (`transcript.NoticeRowGlyph`, `app/cmd_unknown.go`); it was a `●` line
   above the prompt. The commands of that table that sxh does not
-  implement (`/skill-doctor`, `/advisor`, `/import`, `/upgrade`,
+  implement (`/advisor`, `/import`, `/upgrade`,
   `/desktop`, `/chrome`, `/voice`, `/schedule`, `/remote-control`,
   `/teleport`, `/ultrareview`, `/usage-credits`, `/privacy-settings`,
   `/install-github-app`, `/install-slack-app`, `/autofix-pr`,
   `/remote-env`, `/web-setup`, `/logout`, `/rate-limit-options`,
-  `/design*`, `/slides`) answer with the provider form. Substitution: sxh
+  `/design*`, `/slides`) answer with the provider form (`/skill-doctor`
+  has its own answer, Claude Code's `isn't available while
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set`, from wave 3B). Substitution: sxh
   has no Anthropic sign-in and no such variables, so the sign-in and
   variable forms cannot occur; `<provider>` is the session's provider
   name.

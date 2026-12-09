@@ -26,6 +26,9 @@ const (
 	statusPending    = "⏸ Pending approval (run `sxh` to approve)"
 	statusNotChecked = "- Not checked (folder not trusted; run `sxh` here)"
 	statusDisabled   = "⊘ Disabled for this project (re-enable via /mcp)"
+	// statusBlocked is a server the managed policy refuses (Claude
+	// Code's text).
+	statusBlocked = "✘ Blocked by enterprise managed policy"
 )
 
 // health is the outcome of a server check.
@@ -181,6 +184,11 @@ func cmdList(ctx context.Context, e *Env) error {
 			shown = append(shown, s)
 		}
 	}
+	isBlocked := map[string]bool{}
+	for _, s := range v.blocked {
+		isBlocked[s.Name] = true
+		shown = append(shown, s)
+	}
 	if len(shown) == 0 {
 		e.ink(e.Stdout, "No MCP servers configured. Use `sxh mcp add` to add a server.")
 		e.printDiagnostics(v)
@@ -197,6 +205,10 @@ func cmdList(ctx context.Context, e *Env) error {
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, batchSize(e))
 	for i, s := range shown {
+		if isBlocked[s.Name] {
+			results[i] = health{status: statusBlocked} // never connected
+			continue
+		}
 		if st := v.state(s.Name); st != "" {
 			results[i] = health{status: st}
 			continue

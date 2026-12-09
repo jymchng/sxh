@@ -53,6 +53,9 @@ Methods, events, tools and capability strings of the extensions area
 | `builtin_tool_search` | the rarely used built-in tools are deferred behind `ToolSearch` too (`tools.defer_builtins`; [Deferred built-in tools](#deferred-built-in-tools)) |
 | `mcp_tasks` | MCP calls running past `mcp.auto_background` move to the background: `mcp.tasks`, `mcp.task_stop`, `mcp.task_started`, `mcp.task_ended`, the `TaskStop` tool |
 | `mcp_channels` | channel messages of the servers listed in `mcp.channels` |
+| `plugin_marketplaces` | `plugin.install`, `plugin.update`, `plugin.marketplace.list` / `.add` / `.remove` / `.update`; `plugin.list` `marketplaces`; plugin ids `name@marketplace` in `plugin.enable`, `plugin.disable`, `plugin.uninstall` (see [Marketplaces](#marketplaces)) |
+| `skill_usage` | `skills.list` `usage_count` and `last_used_at` |
+| `mcp_elicitation_url` | URL-mode MCP elicitation (payload `mode: "url"`) and the `mcp.elicitation_complete` event ([interactions.md](interactions.md#elicitation)) |
 | `builtin_prompts` | `commands.builtin_prompt`: the prompts of the built-in prompt commands `/team-onboarding` and `/insights` (`/security-review` is a bundled skill, rendered by `commands.render`) |
 
 `extensions.preview` is listed in `runtime.capabilities.methods`.
@@ -433,8 +436,13 @@ Result: `{workspace, trusted, off, skills: [SkillInfo], problems}`.
  "argument_hint": "", "scope": "user", "source": "user", "plugin": "",
  "path": "/home/u/.sxh/skills/pdf/SKILL.md", "dir": "/home/u/.sxh/skills/pdf",
  "model_invocable": true, "user_invocable": true, "estimated_tokens": 312,
- "effort": "high", "context": "fork", "agent": "Explore", "paths": ["src/**/*.ts"], "active": false}
+ "effort": "high", "context": "fork", "agent": "Explore", "paths": ["src/**/*.ts"], "active": false,
+ "usage_count": 2, "last_used_at": 1796802117394}
 ```
+
+`usage_count` and `last_used_at` (Unix milliseconds; absent when never
+used) count the skill's runs on this machine: `skillUsage` in the global
+state file, where Claude Code keeps it.
 
 Frontmatter beyond name and description:
 
@@ -1100,8 +1108,34 @@ absolute plugin directory without enabling anything. Result:
  "hosts": [...], "undeclared_hosts": ["evil.example.net"], "errors": [], "warnings": [...]}
 ```
 
-There is no installation from the network (no marketplace): see the user
-guide.
+### Marketplaces
+
+Claude Code's plugin marketplaces (2.1.339). A marketplace is a catalog
+(`.claude-plugin/marketplace.json`) in a git repository, at a URL or in a
+local folder; the daemon fetches only the sources the user adds, with
+`git` or an HTTP GET, and sends nothing else anywhere. State lives where
+Claude Code keeps it, under the user extension directory:
+`plugins/known_marketplaces.json`, `plugins/installed_plugins.json`,
+`plugins/marketplaces/<name>/` and `plugins/cache/<marketplace>/<plugin>/<version>/`.
+All but `plugin.marketplace.list` need the admin connection.
+
+| Method | Params | Result |
+|---|---|---|
+| `plugin.marketplace.list` | `{session_id?}` | `{marketplaces: [Marketplace]}` |
+| `plugin.marketplace.add` | `{session_id?, source, scope?, sparse?}` — `source` is `owner/repo`, a git URL, a `marketplace.json` URL or a folder; `scope` `user` (default), `project` or `local` | `{name, scope, message}` |
+| `plugin.marketplace.remove` | `{session_id?, name}` | `{name, message, uninstalled}` — its plugins are uninstalled |
+| `plugin.marketplace.update` | `{session_id?, name?}` (every marketplace without `name`) | `{message, updated}` |
+| `plugin.install` | `{session_id?, plugin, scope?}` — `plugin` is `name` or `name@marketplace` | `{id, scope, version, already?, dir, message}` |
+| `plugin.update` | `{session_id?, plugin, scope?}` | `{id, scope, version, old_version?, already?, message}` |
+
+`Marketplace`: `{name, source, source_label, install_location,
+last_updated?, description?, error?, plugins: [{id, name, description?,
+version?, category?, author?, installed, scope?}]}`. `message` is Claude
+Code's line for the outcome (`Successfully installed plugin:
+alpha@git-mkt (scope: user)`); errors carry Claude Code's text.
+`plugin.list` returns the same `marketplaces` list beside `plugins`, so
+one call fills the `/plugin` dialog. An installed plugin is enabled in
+the settings file of its scope (`enabledPlugins`), as Claude Code does.
 
 ### Handler types
 
@@ -1180,8 +1214,10 @@ An `AskUserQuestion` or `ExitPlanMode` dialog first runs the
 questions, `allow` approves the plan, `deny` declines the questions or
 rejects the plan with the hook's message (`answered_by`
 `hook:PermissionRequest`). `auth_success`, `auth_storage_failure`,
-`elicitation_url_dialog` and `elicitation_complete` never fire: sxh has
-no account login and no URL-mode elicitation.
+`elicitation_url_dialog` fires when a URL-mode elicitation is shown and
+`elicitation_complete` when its server reports the end
+(`notifications/elicitation/complete`). `auth_success` and
+`auth_storage_failure` never fire: sxh has no account login.
 
 A `Stop` hook's input has `background_tasks` (`[{id, type: shell |
 monitor | subagent, status, description, command?, agent_type?}]`) and
@@ -1204,7 +1240,9 @@ when there is none; a `SessionStart` hook of a resumed session has
 | `mcp.server_approval_decided` | durable | `{server, workspace, approved, all, fingerprint, by}` |
 | `mcp.server_state_changed` | durable | `{server, workspace, enabled, by}` |
 | `plugin.state_changed` | durable (only when `session_id` was given) | `{plugin, scope, enabled, digest, by}` |
-| `mcp.status_changed` | ephemeral | `{server, status, error?, tools, prompts, resources}` (counts) to every session of the workspace; re-read `mcp.list` |
+| `mcp.status_changed` | ephemeral | `{server, status, error?, tools, prompts, resources, notice?}` (counts) to every session of the workspace; re-read `mcp.list`. `notice` is Claude Code's line when a connected remote server dropped and is being reconnected |
+| `mcp.elicitation_complete` | ephemeral | `{server, elicitation_id}` — the server of a URL-mode elicitation reported that the user finished in the browser |
+| `skills.announced` | ephemeral | `{count, turn_id}` — the skill listing of the session changed while it runs (a skill file was added); the TUI shows `N skills available` |
 | `mcp.task_started` | durable | `{task_id, server, tool, description, call_id, turn_id, started_at, after_ms}` — a call moved to the background (`started_at` in Unix nanoseconds) |
 | `mcp.task_ended` | durable | `{task_id, server, tool, description, status, error?, by?, duration_ms, output_bytes}` — `status` `completed`, `failed` or `stopped`; `by` is `user` or `agent` for a stop |
 | `extensions.reloaded` | ephemeral | `{reason, workspace, counts}`; `reason`: `reload`, `mcp_approval`, `mcp_server_state`, `plugin_enabled`, `plugin_disabled`, `plugin_uninstalled` |
@@ -1224,8 +1262,8 @@ entries; no hook runs; no MCP tool or skill tool is offered.
 | `extensions.user_dir` | absolute user extension directory (default `~/.sxh`, or `$SXH_CONFIG_DIR` when that is set; env `SXH_EXTENSIONS_USER_DIR`). Under `go test` the default is "none". Older versions used the XDG configuration directory, which is moved into `~/.sxh` automatically ([storage layout](../cc-parity/claude-storage.md)). |
 | `extensions.disabled` | turn every extension off daemon-wide |
 | `hooks.<Event>` | `[{matcher, command, timeout}]` (timeout: seconds or a duration string; default 60 s, max 10 min) |
-| `mcp.startup_timeout` | connect + initialize + listing (default 15 s) |
-| `mcp.call_timeout` | one call (default 120 s); a tool call that may move to the background (`mcp.auto_background` on) is bounded by `mcp.background_timeout` instead |
+| `mcp.startup_timeout` | connect + initialize + listing (default 30 s, Claude Code's `MCP_TIMEOUT`) |
+| `mcp.call_timeout` | one call (default 100,000,000 ms, Claude Code's `MCP_TOOL_TIMEOUT`); a call is also aborted when its server sends neither a response nor a progress notification for the idle limit (`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`, a server's `timeout`; checked every 30 s). A tool call that may move to the background (`mcp.auto_background` on) is bounded by `mcp.background_timeout` instead |
 | `mcp.tool_search` | `auto` (default, 10%), `auto:N`, `true`, `false`: when MCP tool definitions are deferred behind `ToolSearch` |
 | `mcp.auto_background` | delay after which a running MCP call moves to the background (default `2m`; `off` or `0` disables) |
 | `mcp.background_timeout` | bound of a call that may move to the background (default 30 min, at least `call_timeout`) |
@@ -1251,27 +1289,26 @@ The module is the application module `"extensions"`
 
 ## Known gaps
 
-- Shell expansions do not get extra permissions from a skill's
-  `allowed-tools` (Claude Code pre-approves the listed commands): every
-  command goes through the session's own rules. Only the built-in
-  `security-review` has its allowed-tools applied to its own commands.
 - `ConfigChange` cannot veto a settings file edited outside sxh-daemon
   (the daemon reloads it before the hook runs); only `settings.update`
   changes can be vetoed. sxh clients never archive a session for `clear`
   (`/clear` keeps the old session running), so that reason comes only from
   clients that pass it.
 - Skill activation by `paths` is not persisted across a daemon restart.
-- MCP: no sampling or roots; no URL-mode elicitation; no channel
-  permission relay; no confidential OAuth clients (a pre-registered client
-  secret); no WebSocket transport.
-- No plugin installation from the network / marketplace (supply-chain risk;
-  needs a trust design: signing, pinning, update review).
+- MCP: no sampling; no MCP-served skills and no protocol revision after
+  2025-11-25 (`server/discover`); `ReadMcpResourceDirTool` answers
+  "Directory listing is not enabled in this build." as Claude Code
+  2.1.339 does; no `WaitForMcpServers` tool; no channel permission relay;
+  no confidential OAuth clients (a pre-registered client secret).
+- Plugins: no dependency resolution between plugins, no `plugin eval`,
+  and none of Claude Code's built-in plugins or its Anthropic directory
+  (nothing is fetched from Anthropic).
 - Plugin LSP servers are not supported. (Plugin themes are
   loaded by the TUI: `/theme` reads the `theme` components' `path` from
   `plugin.list`, same format as a custom theme file, and saves the
   namespaced name `<plugin>:<theme>` as the `theme` setting.)
-- Skill usage counts are not tracked (`skill.loaded` events are the raw
-  record).
+- `/skill-doctor` answers that it is not available, as Claude Code does
+  when non-essential traffic to Anthropic is off (sxh's case).
 
 ## ReportFindings
 
