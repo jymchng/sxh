@@ -68,9 +68,23 @@ func TestSubagentStartOnEveryStart(t *testing.T) {
 	// A message resumes the subagent: SubagentStart runs again; the
 	// context its history still holds is not added a second time.
 	child, _ := e.events(sid, "subagent.completed")[0]["child_session_id"].(string)
-	if err := e.c.Do(context.Background(), "session.send_message", map[string]any{"to_session_id": child, "text": "again-please"}, nil); err != nil {
+	if err := e.c.Do(context.Background(), "session.send_message", map[string]any{"to_session_id": child, "text": "again-please", "wake": true}, nil); err != nil {
 		t.Fatal(err)
 	}
+	defer func() {
+		if t.Failed() {
+			for _, r := range e.d.Fake().Requests() {
+				txt := reqText(r)
+				if len(txt) > 300 {
+					txt = txt[len(txt)-300:]
+				}
+				t.Logf("request tail: %s", txt)
+			}
+			t.Logf("start log: %v", lines(startLog))
+			t.Logf("child turns: %v %v", e.events(child, "turn.started"), e.events(child, "turn.failed"))
+			t.Logf("child msgs: %v %v", e.events(child, "message.received"), e.events(child, "message.failed"))
+		}
+	}()
 	waitFor(t, "the resumed run", func() bool { return len(e.d.Fake().RequestsFor("resumed")) == 1 })
 	waitFor(t, "SubagentStart at the resume", func() bool { return len(lines(startLog)) == 2 })
 	if n := strings.Count(reqText(e.d.Fake().RequestsFor("resumed")[0]), "SubagentStart hook additional context: ctx-xyz-77"); n != 1 {
