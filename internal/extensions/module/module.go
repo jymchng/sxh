@@ -73,6 +73,13 @@ type Module struct {
 	// hookNotes holds, per session, the hook texts of the turn that ran
 	// them, until the turn's model call announces them.
 	hookNotes map[string]hookNotes
+	// asyncNotes holds, per session, what background hooks said for the
+	// model's next request; onceDone the once hooks that already ran.
+	asyncNotes map[string][]string
+	onceDone   map[string]bool
+	// sessionHooks are the hooks of the skills a session invoked
+	// (frontmatter hooks, registered for the rest of the session).
+	sessionHooks map[string][]hooks.Hook
 	// modelBefore is a session's model before a session.configure that
 	// changes it; modelNotes the PostModelSwitch output for its next
 	// model call (hooks_events.go).
@@ -203,6 +210,7 @@ func (m *Module) Init(s *application.Services) error {
 		}
 		return ""
 	}
+	m.wireRunner(s)
 	if m.PolicyFile == "" {
 		if managed := settings.ResolvePaths().Managed; managed != "" {
 			m.PolicyFile = filepath.Join(filepath.Dir(managed), plugins.PolicyFileName)

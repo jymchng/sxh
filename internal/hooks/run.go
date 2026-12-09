@@ -248,6 +248,12 @@ func (r *Runner) enrich(ctx context.Context, event string, payload *Payload) {
 	if r.Enrich != nil {
 		r.Enrich(ctx, event, payload)
 	}
+	if !CarriesMode(event) {
+		payload.PermissionMode = ""
+	}
+	if !CarriesEffort(event) {
+		payload.Effort = nil
+	}
 }
 
 // run is Run for the n-th selected hook of a dispatch.
@@ -721,3 +727,26 @@ func (r *Runner) runAsync(ctx context.Context, h Hook, dir string, payload Paylo
 	}()
 	return Outcome{Hook: h, ExitCode: 0, Async: true}
 }
+
+// Which common fields an event's input carries (Claude Code 2.1.337):
+// permission_mode and effort on the tool and stop events, the mode
+// alone on the prompt and task events, effort alone on StopFailure.
+var (
+	modeEvents = map[string]bool{
+		PreToolUse: true, PostToolUse: true, PostToolUseFailure: true, PostToolBatch: true,
+		PermissionDenied: true, PermissionRequest: true, Stop: true, SubagentStop: true,
+		Interrupt: true, PreSkillShellCommand: true,
+		UserPromptSubmit: true, UserPromptExpansion: true, TeammateIdle: true,
+		TaskCreated: true, TaskCompleted: true, Elicitation: true, ElicitationResult: true,
+	}
+	effortEvents = map[string]bool{
+		PreToolUse: true, PostToolUse: true, PostToolUseFailure: true, PostToolBatch: true,
+		PermissionDenied: true, PermissionRequest: true, Stop: true, SubagentStop: true,
+		Interrupt: true, PreSkillShellCommand: true, StopFailure: true,
+	}
+)
+
+// CarriesMode and CarriesEffort report whether an event's input has
+// permission_mode and effort.
+func CarriesMode(event string) bool   { return modeEvents[event] }
+func CarriesEffort(event string) bool { return effortEvents[event] }

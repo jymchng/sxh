@@ -174,6 +174,9 @@ func (m *Module) loopHooks() *agent.Hooks {
 			{Kind: noticeHookStart, Order: agent.NoticeOrderHookStart, Build: m.hookNotice(func(n hookNotes) []string { return n.start })},
 			{Kind: noticeHookPrompt, Order: agent.NoticeOrderHookPrompt, Build: m.hookNotice(func(n hookNotes) []string { return n.prompt })},
 			{Kind: "hook_notes", Order: agent.NoticeOrderHookPrompt, Build: m.modelSwitchNotice},
+			{Kind: "async_hook_response", Order: agent.NoticeOrderHookPrompt, Build: func(ctx context.Context, info agent.TurnInfo, _ string) (string, string, error) {
+				return m.asyncNotice(ctx, info.SessionID), "", nil
+			}},
 		},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.preToolUse},
 		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.skillEffortHook},
