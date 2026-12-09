@@ -43,7 +43,7 @@ func unknownCommandText(name, suggestion string) string {
 // not implement itself.
 var ccServiceCommands = map[string]bool{
 	"advisor": true, "artifact-capabilities": true, "artifact-diagramming": true, "artifacts": true,
-	"autofix-pr": true, "chrome": true, "claude-in-chrome": true, "design": true, "design-login": true,
+	"chrome": true, "claude-in-chrome": true, "design": true, "design-login": true,
 	"design-sync": true, "desktop": true, "import": true, "install-github-app": true,
 	"install-slack-app": true, "logout": true, "privacy-settings": true, "rate-limit-options": true,
 	"remote-control": true, "remote-env": true, "schedule": true, "slides": true,
