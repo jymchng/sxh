@@ -33,7 +33,7 @@ jobs:
           fi
       - uses: actions/checkout@v4
         if: steps.cfg.outputs.enabled == 'true'
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         if: steps.cfg.outputs.enabled == 'true'
         with:
           go-version-file: go.mod
