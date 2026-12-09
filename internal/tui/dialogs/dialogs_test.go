@@ -104,18 +104,16 @@ func TestPermissionBashPane(t *testing.T) {
 		strings.Repeat("╌", 60),
 		" make test",
 		strings.Repeat("╌", 60),
-		" This command requires approval",
-		"",
 		" Do you want to proceed?",
 		" ❯ 1. Yes",
-		"   2. No, and tell sxh what to do differently (esc)",
+		"   2. No",
 		"",
-		" Esc to cancel · Tab to amend",
+		" Tab to amend · Esc to cancel",
 	}, "\n")
 	if got != want {
 		t.Fatalf("pane:\n%s\n--- want\n%s", got, want)
 	}
-	if p.Height(e, 60) != 12 {
+	if p.Height(e, 60) != 10 {
 		t.Fatalf("height %d", p.Height(e, 60))
 	}
 }
@@ -180,16 +178,30 @@ func TestPermissionAmendFieldView(t *testing.T) {
 	s := session(t, "Bash", map[string]any{"command": "ls"}, nil)
 	e := env(s)
 	p := NewPermission(e, s.Approval("ap-1"), PermissionOptions{CanApprove: true})
-	for _, k := range []string{"down", "tab", "x"} {
-		act(t, e, p, key(k))
+	// Claude Code 2.1.339: Tab on Yes shows "Yes, and tell Claude what to
+	// do next" (the placeholder), on No "No, and tell Claude what to do
+	// differently"; the key row is then "Esc to cancel".
+	act(t, e, p, key("tab"))
+	if got := plain(p.View(e, 60, 40)); !strings.Contains(got, "❯ 1. Yes, and tell sxh what to do next\n") ||
+		!strings.Contains(got, "   2. No\n") || !strings.Contains(got, "\n Esc to cancel") || strings.Contains(got, "Tab to amend") {
+		t.Fatalf("amend view on Yes:\n%s", got)
 	}
-	got := plain(p.View(e, 60, 40))
-	if !strings.Contains(got, "❯ 2. No, x▏") || !strings.Contains(got, "Enter to send · Esc to go back") {
-		t.Fatalf("amend view:\n%s", got)
+	// Moving away drops the field.
+	act(t, e, p, key("down"))
+	if got := plain(p.View(e, 60, 40)); !strings.Contains(got, "   1. Yes\n") || !strings.Contains(got, "❯ 2. No\n") {
+		t.Fatalf("after moving away:\n%s", got)
 	}
-	act(t, e, p, key("esc")) // leaves the field, does not deny
-	if got := plain(p.View(e, 60, 40)); !strings.Contains(got, "❯ 2. No, and tell sxh what to do differently (esc)\n") {
-		t.Fatalf("esc should only leave the field:\n%s", got)
+	act(t, e, p, key("tab"))
+	if got := plain(p.View(e, 60, 40)); !strings.Contains(got, "❯ 2. No, and tell sxh what to do differently\n") {
+		t.Fatalf("amend view on No:\n%s", got)
+	}
+	act(t, e, p, key("x"))
+	if got := plain(p.View(e, 60, 40)); !strings.Contains(got, "❯ 2. No, x▏") {
+		t.Fatalf("typed comment:\n%s", got)
+	}
+	// Esc cancels the prompt, comment or not.
+	if d, ok := act(t, e, p, key("esc")).(DecideIntent); !ok || d.Approve || !d.CancelTurn {
+		t.Fatalf("esc while amending = %#v", d)
 	}
 }
 

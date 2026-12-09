@@ -249,6 +249,10 @@ type Query struct {
 	// (allowManagedPermissionRulesOnly): no "don't ask again" option is
 	// offered (managedonly.go).
 	ManagedRulesOnly bool
+	// ToolLabel is the tool's name as its prompt shows it, when it is
+	// not derived from Tool ("demo — Echo Text" for an MCP tool with a
+	// title).
+	ToolLabel string
 	// NoLocalRules: the project's local settings file is not loaded for
 	// the session: no answer that saves a rule there is offered.
 	NoLocalRules bool

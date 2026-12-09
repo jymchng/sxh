@@ -52,6 +52,12 @@ type GrantOption struct {
 	Hint string `json:"hint,omitempty"`
 }
 
+// ToolAbout introduces a tool in its permission prompt.
+type ToolAbout struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+}
+
 // Approval is an approval request with its prompt details.
 type Approval struct {
 	ID             string          `json:"id"`
@@ -86,6 +92,9 @@ type Approval struct {
 	// by itself at ExpiresAt.
 	DenyOptions []DenyOption `json:"deny_options,omitempty"`
 	AutoBlock   bool         `json:"auto_block,omitempty"`
+	// About is what the prompt says about a tool that is not sxh's own
+	// (an MCP tool): its display name and the server's description.
+	About *ToolAbout `json:"about,omitempty"`
 	// Applied is what the decision applied: {scope, grant_id?, rule?,
 	// then_mode?}; empty before a decision.
 	Applied json.RawMessage `json:"applied"`

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/permission"
@@ -172,6 +173,9 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 		Mode: s.defaultMode, Home: s.home, Daemon: s.daemon,
 		WorkingDirs: req.WorkingDirs, Path: req.Path,
 	}
+	if req.About != nil {
+		q.ToolLabel = req.About.Name
+	}
 	sessionID := ""
 	if req.SessionID != "" {
 		sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), req.SessionID)
@@ -235,7 +239,7 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 
 // promptDetail builds what the approval prompt shows for a request. rs
 // are the rules the request was evaluated with.
-func promptDetail(approvalID string, q Query, v Verdict, rs RuleSet) *sqlite.ApprovalDetail {
+func promptDetail(approvalID string, q Query, v Verdict, rs RuleSet, about *tools.About) *sqlite.ApprovalDetail {
 	offered, title := GrantOptionsWith(q, rs), TitleFor(q)
 	if v.OutsideReads {
 		offered, title = outsideReadsOptions(), OutsideReadsTitle
@@ -248,10 +252,50 @@ func promptDetail(approvalID string, q Query, v Verdict, rs RuleSet) *sqlite.App
 	if effects == nil {
 		effects = []string{}
 	}
-	return &sqlite.ApprovalDetail{
-		ApprovalID: approvalID, Title: title, Risk: string(v.Risk), Reason: v.Reason,
+	reason := v.Reason
+	if isShellTool(q.Effects) && genericReason(reason) && hasVariable(q.Resource) {
+		reason = VariableReason
+	}
+	d := &sqlite.ApprovalDetail{
+		ApprovalID: approvalID, Title: title, Risk: string(v.Risk), Reason: reason,
 		Effects: effects, GrantOptions: opts, Applied: json.RawMessage("{}"),
 	}
+	if about != nil {
+		d.About, _ = json.Marshal(about)
+	}
+	return d
+}
+
+// VariableReason is the reason line of a shell prompt whose command uses
+// a variable (Claude Code 2.1.339): no rule can describe the command, so
+// the prompt offers none.
+const VariableReason = "A variable in this command can't be checked before it runs"
+
+// genericReason reports whether a verdict's reason only names the rule
+// or default that asks: Claude Code's prompt shows no reason line then.
+func genericReason(reason string) bool {
+	return reason == "" || reason == "default policy" || strings.HasPrefix(reason, "matched ")
+}
+
+// hasVariable reports whether a shell command expands a variable ($NAME,
+// ${NAME}) outside single quotes.
+func hasVariable(cmd string) bool {
+	single := false
+	rs := []rune(cmd)
+	for i := 0; i < len(rs); i++ {
+		switch c := rs[i]; {
+		case c == '\\' && !single:
+			i++
+		case c == '\'':
+			single = !single
+		case c == '$' && !single && i+1 < len(rs):
+			n := rs[i+1]
+			if n == '{' || n == '_' || (n >= 'a' && n <= 'z') || (n >= 'A' && n <= 'Z') {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ThenModes lists the modes an approval of this request may switch to

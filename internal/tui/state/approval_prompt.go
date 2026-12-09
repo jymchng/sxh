@@ -21,6 +21,15 @@ type ApprovalPrompt struct {
 	DenyOptions []DenyOption `json:"deny_options,omitempty"`
 	// AutoBlock: sxh-daemon blocks the request by itself at ExpiresAt.
 	AutoBlock bool `json:"auto_block,omitempty"`
+	// About introduces a tool that is not sxh's own (an MCP tool).
+	About *ToolAbout `json:"about,omitempty"`
+}
+
+// ToolAbout is a tool's display name ("demo — Echo Text") and the
+// description its server gives.
+type ToolAbout struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
 }
 
 // GrantOption is one way the daemon offers to answer an approval: a scope
@@ -29,7 +38,11 @@ type ApprovalPrompt struct {
 type GrantOption struct {
 	Scope string     `json:"scope"`
 	Rule  *GrantRule `json:"rule,omitempty"`
-	Label string     `json:"label"`
+	// ThenMode is the mode the answer switches to; Hint is shown dimmed
+	// after the label.
+	ThenMode string `json:"then_mode,omitempty"`
+	Label    string `json:"label"`
+	Hint     string `json:"hint,omitempty"`
 }
 
 // DenyOption is one refusal an approval offers: ID is the
@@ -88,6 +101,9 @@ func (p ApprovalPrompt) merge(n ApprovalPrompt) ApprovalPrompt {
 		p.DenyOptions = n.DenyOptions
 	}
 	p.AutoBlock = p.AutoBlock || n.AutoBlock
+	if n.About != nil {
+		p.About = n.About
+	}
 	if len(n.Applied) > 0 && string(n.Applied) != "null" && string(n.Applied) != "{}" {
 		p.Applied = n.Applied
 	}

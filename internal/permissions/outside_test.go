@@ -339,7 +339,7 @@ func TestOutsideWriteRiskAndThenModes(t *testing.T) {
 	if v.Risk != RiskMedium {
 		t.Fatalf("risk %s", v.Risk)
 	}
-	d := promptDetail("a1", q, v, RuleSet{})
+	d := promptDetail("a1", q, v, RuleSet{}, nil)
 	if m := ThenModes("Write", d); len(m) != 0 {
 		t.Fatalf("then_modes %v", m)
 	}
@@ -355,7 +355,7 @@ func TestOutsideWriteRiskAndThenModes(t *testing.T) {
 		t.Fatalf("acceptEdits outside write options %+v", opts)
 	}
 	in := pathQ("Write", "x", "/work/proj/x", "", true, false, ModeDefault)
-	if m := ThenModes("Write", promptDetail("a2", in, Evaluate(in, shipped()), RuleSet{})); len(m) != 1 {
+	if m := ThenModes("Write", promptDetail("a2", in, Evaluate(in, shipped()), RuleSet{}, nil)); len(m) != 1 {
 		t.Fatalf("inside then_modes %v", m)
 	}
 }

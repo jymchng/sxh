@@ -36,7 +36,6 @@ func TestPermissionMonitorPrompt(t *testing.T) {
 		"╌",
 		"tail -f /tmp/dev.log | grep --line-buffered ERROR",
 		"╌",
-		"This command requires approval",
 		"Do you want to proceed?",
 		"❯ 1. Yes",
 		"2. Yes, and don't ask again this session for this exact command",

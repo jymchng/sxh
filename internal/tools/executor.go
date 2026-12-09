@@ -49,6 +49,8 @@ type CheckRequest struct {
 	// touches (nil for tools without one).
 	WorkingDirs []string
 	Path        *PathInfo
+	// About is what the prompt says about the tool (nil for most tools).
+	About *About
 	// ForRemote marks a permission prompt of a remote agent relayed to
 	// this daemon (Claude Code's forRemoteExecution): the parent's mode
 	// decides (acceptEdits and bypassPermissions ask as default does),
@@ -160,7 +162,7 @@ func (e *Executor) Allowed(ctx context.Context, c Call) bool {
 	ok, _, err := e.gate.Check(ctx, CheckRequest{
 		SessionID: c.SessionID, TurnID: c.TurnID, Tool: name, Operation: "execute",
 		Resource: ResourceOf(def, input), RequestedBy: c.RequestedBy, Input: input,
-		Summary: Summarize(tool, input), Effects: effects, WorkingDirs: scope.WorkingDirs, Path: scope.Path,
+		Summary: Summarize(tool, input), About: AboutOf(tool), Effects: effects, WorkingDirs: scope.WorkingDirs, Path: scope.Path,
 	})
 	return ok && err == nil
 }
@@ -245,7 +247,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		approved, reason, err := e.gate.Check(cctx, CheckRequest{
 			SessionID: c.SessionID, TurnID: c.TurnID, Tool: name,
 			Operation: "execute", Resource: resource, RequestedBy: c.RequestedBy,
-			CallID: c.CallID, Input: c.Input, Summary: Summarize(tool, c.Input), Effects: effects,
+			CallID: c.CallID, Input: c.Input, Summary: Summarize(tool, c.Input), About: AboutOf(tool), Effects: effects,
 			WorkingDirs: scope.WorkingDirs, Path: scope.Path,
 		})
 		if err != nil {
@@ -302,7 +304,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 				ok, reason, err := ag.CheckAmended(ctx, CheckRequest{
 					SessionID: c.SessionID, TurnID: c.TurnID, Tool: name,
 					Operation: "execute", Resource: resource, RequestedBy: c.RequestedBy,
-					CallID: c.CallID, Input: c.Input, Summary: Summarize(tool, c.Input), Effects: effects,
+					CallID: c.CallID, Input: c.Input, Summary: Summarize(tool, c.Input), About: AboutOf(tool), Effects: effects,
 					WorkingDirs: scope.WorkingDirs, Path: scope.Path,
 				})
 				if err != nil {

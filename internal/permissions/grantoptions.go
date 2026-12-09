@@ -227,7 +227,7 @@ func GrantOptionsWith(q Query, rs RuleSet) []GrantOption {
 			}
 		default:
 			out = append(out, GrantOption{Scope: ScopeLocal, SettingsRules: []string{q.Tool},
-				Label: "Yes, and don't ask again for " + ToolDisplayName(q.Tool) + " commands in " + q.WorkspaceRoot})
+				Label: "Yes, and don't ask again for " + toolLabel(q) + " commands in " + q.WorkspaceRoot})
 		}
 	}
 	if q.NoLocalRules {
@@ -243,6 +243,14 @@ func GrantOptionsWith(q Query, rs RuleSet) []GrantOption {
 		out = append(out, GrantOption{Scope: ScopeOnce, ThenMode: string(ModeAuto), Label: AutoModeOptionLabel, Hint: AutoModeOptionHint})
 	}
 	return out
+}
+
+// toolLabel is the tool's name in the prompt of q.
+func toolLabel(q Query) string {
+	if q.ToolLabel != "" {
+		return q.ToolLabel
+	}
+	return ToolDisplayName(q.Tool)
 }
 
 // ToolDisplayName is a tool's name as a prompt shows it: "server — tool"

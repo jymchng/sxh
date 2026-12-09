@@ -289,7 +289,7 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 	if len(req.Input) > 0 && json.Valid(req.Input) {
 		p.Input = append(json.RawMessage(nil), req.Input...)
 	}
-	detail := promptDetail(p.ID, q, v, rs)
+	detail := promptDetail(p.ID, q, v, rs, req.About)
 	if req.ForRemote {
 		// A relayed prompt of a remote agent adds no rule here.
 		detail.GrantOptions = json.RawMessage(`[{"scope":"once","label":"Yes"}]`)
@@ -779,6 +779,9 @@ func requestedPayload(p *permission.Request, d *sqlite.ApprovalDetail) json.RawM
 	m["reason"] = d.Reason
 	m["grant_options"] = d.GrantOptions
 	m["then_modes"] = ThenModes(p.Tool, d)
+	if len(d.About) > 0 {
+		m["about"] = d.About
+	}
 	if opts := DenyOptions(d); len(opts) > 0 {
 		m["deny_options"] = opts
 	}
