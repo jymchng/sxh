@@ -448,6 +448,29 @@ Owner decisions on the command audit (2026-12-09):
   merged settings: project and local files included, with Claude Code's
   precedence.
 
+Re-measure against Claude Code 2.1.339 (wave 3H, 2026-12-09), following
+the owner's rule "as Claude Code, except that nothing is sent to
+Anthropic and account, login and telemetry stay unwired":
+
+- **`/heapdump` writes Go heap profiles.** Claude Code dumps its
+  JavaScript heap (`.heapsnapshot`, opened in Chrome DevTools). sxh is
+  two Go processes: it writes a pprof profile of the client and one of
+  sxh-daemon, with the same file placement and the same form of answer.
+- **Commands that need Anthropic's services** (`/skill-doctor`,
+  `/upgrade`, `/desktop`, `/voice`, `/remote-control` and the others of
+  Claude Code's availability table) answer `/<name> isn't available with
+  <provider>. See https://code.claude.com/docs/en/feature-availability`.
+  Claude Code has three wordings (provider, environment variable,
+  sign-in); only the provider one can apply to sxh.
+- **`/radio` and `/stickers` stay hidden stubs**: in 2.1.339 they open
+  Anthropic's radio page and ask Anthropic for the sticker stock.
+- **`/auto-mode-setup` is not built.** 2.1.339 offers it without a
+  service flag (2.1.337 hid it behind one). It is a model-driven wizard
+  that writes `autoMode.environment`; whether sxh gets it is an open
+  owner question (commands-audit.md, section 9).
+- **`Cd(/x)` rules are rooted at the session's primary root**, like
+  sxh's file rules.
+
 Defaults kept after the audit (each owner question answered "keep"):
 
 - **`/vim`**: hidden, and redirects to Editor mode in `/config` (Claude
