@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 18:30 CET (macOS runner)
+
+**Owner (answer to a question):** switch the macOS ci job to Intel macOS.
+
+**Answer:** Done. The job runs on `macos-15-intel`. GitHub's Apple Silicon runners cancelled it three times for v0.1.63, which therefore has no published files. The darwin/arm64 binaries are still built, but they are not tested on Apple Silicon before release. v0.1.64 ships v0.1.63's changes plus wave 3F.
+
 ## 2026-12-09 18:00 CET (Ctrl+R screen)
 
 **Owner:** "The key binding Ctrl R screen in claude code looks very different from sxh. is it in the pipeline to align this?"

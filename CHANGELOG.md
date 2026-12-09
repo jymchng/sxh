@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased — agents, background and sandbox leftovers (wave 3F)
+## v0.1.64 — 2026-12-09 — agents, background and sandbox leftovers (wave 3F)
+
+v0.1.63 has no published files: GitHub cancelled its macOS ci job three
+times for lack of Apple Silicon runners. The ci macOS job now runs on
+Intel macOS (owner decision); v0.1.63's changes are released here.
 
 ### Changed
 - **The sandbox asks about a host off the allow list**, as Claude Code
