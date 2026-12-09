@@ -304,6 +304,20 @@ func TestSystemPromptSnapshot(t *testing.T) {
 	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "system_prompt_snapshot": "yes"}, nil); err == nil {
 		t.Fatal("a bad value was accepted")
 	}
+	// The record goes with the session.
+	record := filepath.Join(d.Dir, "system-prompts", sid+".json")
+	if _, err := os.Stat(record); err != nil {
+		t.Fatalf("no record: %v", err)
+	}
+	if err := c.Do(ctx, "session.archive", map[string]any{"session_id": sid}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Do(ctx, "session.delete", map[string]any{"session_id": sid}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(record); !os.IsNotExist(err) {
+		t.Fatalf("the record outlived its session: %v", err)
+	}
 }
 
 // Claude Code 2.1.339 records the system prompt by default ("on (the

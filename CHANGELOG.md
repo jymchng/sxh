@@ -22,6 +22,8 @@
   `--system-prompt-snapshot off` renders the prompt fresh every request.
   Sections that follow the session's state (auto mode, the brief tool,
   the agents list, the token budget) still change with it.
+  The record (`<data_dir>/system-prompts/<session>.json`) is removed
+  with its session.
 - **Rewind keeps the last 100 checkpoints of a session** (prompts with
   file states), as Claude Code does; `history.snapshot_retention` now
   counts checkpoints (default 100) instead of rows (was 5000).

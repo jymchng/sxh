@@ -90,6 +90,14 @@ func (m *promptSnapshotModule) Init(s *Services) error {
 	s.OnEvent(event.SessionCompacted, func(_ context.Context, env events.Envelope) {
 		m.forget(env.SessionID)
 	})
+	// The snapshot is on by default, so every session has a record: it
+	// goes with the session.
+	s.RegisterSessionDeleteObserver(func(_ context.Context, sess *session.Session) {
+		m.forget(sess.ID)
+		m.mu.Lock()
+		delete(m.pending, sess.ID)
+		m.mu.Unlock()
+	})
 	return nil
 }
 
