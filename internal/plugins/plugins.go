@@ -153,6 +153,10 @@ type Plugin struct {
 	Marketplace string
 }
 
+// SkillsDirMarketplace is the marketplace name of a plugin loaded from
+// a skills directory ("<name>@skills-dir").
+const SkillsDirMarketplace = "skills-dir"
+
 // ID is Claude Code's plugin id: "<name>@<marketplace>", or the name
 // alone for a plugin without a marketplace.
 func (p *Plugin) ID() string {
@@ -587,6 +591,11 @@ type Problem struct {
 	Message string `json:"message"`
 }
 
+// ReservedDirs are the folders of a plugins directory that are not
+// plugins: Claude Code's marketplace clones, install cache and plugin
+// data live there (internal/plugins/market).
+var ReservedDirs = map[string]bool{"cache": true, "data": true, "marketplaces": true, "store": true, "synced": true, "repos": true}
+
 // Discover loads every plugin directory directly under parent
 // (".../plugins/<name>/"). A directory whose manifest name differs from
 // its directory name is rejected so a plugin cannot take another's
@@ -600,7 +609,7 @@ func Discover(parent, scope string) ([]*Plugin, []Problem) {
 	var problems []Problem
 	for _, e := range entries {
 		dir := filepath.Join(parent, e.Name())
-		if st, err := os.Stat(dir); err != nil || !st.IsDir() || strings.HasPrefix(e.Name(), ".") {
+		if st, err := os.Stat(dir); err != nil || !st.IsDir() || strings.HasPrefix(e.Name(), ".") || ReservedDirs[e.Name()] {
 			continue
 		}
 		p, err := Load(dir, scope)

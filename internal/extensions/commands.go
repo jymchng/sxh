@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Scope says where an extension was found.
@@ -18,6 +19,10 @@ const (
 	ScopeUser    Scope = "user"    // the user's sxh config directory
 	ScopeProject Scope = "project" // inside the workspace (trusted workspaces only)
 	ScopeBundled Scope = "bundled" // shipped with sxh (bundled.go)
+	// ScopeManaged: the managed settings folder (<folder of the managed
+	// settings file>/.claude/skills, Claude Code's policy skills), every
+	// workspace; first in precedence.
+	ScopeManaged Scope = "managed"
 )
 
 // Kind classifies an invocable entry of the command list.
@@ -35,6 +40,8 @@ const (
 	SourceSxh    = ".sxh"
 	SourceClaude = ".claude"
 	SourceUser   = "user"
+	// SourceManaged marks the managed settings folder.
+	SourceManaged = "managed"
 	// SourceBundled marks the skills sxh ships (bundled.go).
 	SourceBundled = "bundled"
 )
@@ -82,15 +89,49 @@ type Problem struct {
 }
 
 // ProjectCommandRoots lists the command directories of a workspace in
-// precedence order.
+// precedence order: the workspace's own, then those of each folder
+// above it up to the repository root (ProjectDirsUp).
 func ProjectCommandRoots(workspace string) []Root {
+	var out []Root
+	for _, dir := range ProjectDirsUp(workspace) {
+		out = append(out,
+			Root{Dir: filepath.Join(dir, ".sxh", "commands"), Scope: ScopeProject, Source: SourceSxh},
+			Root{Dir: filepath.Join(dir, ".claude", "commands"), Scope: ScopeProject, Source: SourceClaude})
+	}
+	return out
+}
+
+// ProjectDirsUp lists the folders whose project skills and commands a
+// session started in workspace reads, as Claude Code does: the
+// workspace, then each folder above it up to the root of its git
+// repository (the workspace alone outside a repository). The nearest
+// folder comes first and wins a name clash.
+func ProjectDirsUp(workspace string) []string {
 	if workspace == "" {
 		return nil
 	}
-	return []Root{
-		{Dir: filepath.Join(workspace, ".sxh", "commands"), Scope: ScopeProject, Source: SourceSxh},
-		{Dir: filepath.Join(workspace, ".claude", "commands"), Scope: ScopeProject, Source: SourceClaude},
+	workspace = filepath.Clean(workspace)
+	root := ""
+	for dir := workspace; ; dir = filepath.Dir(dir) {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			root = dir
+			break
+		}
+		if filepath.Dir(dir) == dir {
+			break
+		}
 	}
+	if root == "" || root == workspace {
+		return []string{workspace}
+	}
+	var out []string
+	for dir := workspace; ; dir = filepath.Dir(dir) {
+		out = append(out, dir)
+		if dir == root || filepath.Dir(dir) == dir {
+			break
+		}
+	}
+	return out
 }
 
 // UserCommandRoots lists the command directories of the user config
@@ -110,6 +151,23 @@ func validName(s string) bool {
 	}
 	for _, r := range s {
 		if r <= ' ' || r == ':' || r == '/' || r == '\\' || r == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+// displayableName reports whether a skill or command name can be shown
+// as it is: Claude Code refuses a name with a bidi or other format
+// character (zero-width joiners excepted), a control or private-use
+// character, or an angle bracket.
+func displayableName(s string) bool {
+	for _, r := range s {
+		switch {
+		case r == '<' || r == '>':
+			return false
+		case r == 0x200c || r == 0x200d:
+		case unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Co, r):
 			return false
 		}
 	}

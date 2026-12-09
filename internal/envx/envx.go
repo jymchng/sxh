@@ -153,6 +153,8 @@ var Aliases = []Alias{
 	// Set for child processes.
 	{"SXH_PROJECT_DIR", "CLAUDE_PROJECT_DIR", Set, "workspace root, in hook, MCP server and monitor environments"},
 	{"SXH_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", Set, "plugin directory, in plugin hook and monitor environments and ${...} substitution"},
+	{"SXH_PLUGIN_DATA", "CLAUDE_PLUGIN_DATA", Set, "a plugin's data directory (<user dir>/plugins/data/<id>), in ${...} substitution of its skills and commands"},
+	{"SXH_SKILL_DIR", "CLAUDE_SKILL_DIR", Set, "the directory of a skill, in ${...} substitution of its text"},
 	{"SXH_ENV_FILE", "CLAUDE_ENV_FILE", Set, "file a SessionStart hook writes export statements to; the session's later shell commands run with what it exports"},
 	{"SXH_EFFORT", "CLAUDE_EFFORT", Set, "the session's effective effort level, in shell command and hook environments (hooks: when the event carries effort)"},
 	{"SXH_SESSION_ID", "CLAUDE_CODE_SESSION_ID", Set, "the session id, in hook environments"},
@@ -179,6 +181,7 @@ var index = func() map[string]Alias {
 // reads CLAUDE_CONFIG_DIR only to find Claude Code's settings.json env.
 var Counterparts = map[string]Counterpart{
 	"CLAUDECODE":        {SXH: "SXHCODE", Note: "1 in hook environments; sxh mcp add reads either one (or SXH_SESSION_ID) to tell that it runs inside a session"},
+	"CLAUDE_SESSION_ID": {SXH: "SXH_SKILL_SESSION_ID", Note: "the session id in ${...} substitution of a skill's or command's text (SXH_SESSION_ID is taken: it is the alias of CLAUDE_CODE_SESSION_ID, the session id in hook environments)"},
 	"CLAUDE_CONFIG_DIR": {SXH: "SXH_CONFIG_DIR", Note: "sxh's own directory (default ~/.sxh, with ~/.sxh.json beside it), laid out as Claude Code's ~/.claude; CLAUDE_CONFIG_DIR stays Claude Code's directory, read only for its settings.json env"},
 }
 

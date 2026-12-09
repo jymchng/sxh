@@ -352,7 +352,13 @@ type PluginHost struct {
 
 // Plugin is one plugin with every component it provides.
 type Plugin struct {
-	Name        string `json:"name"`
+	Name string `json:"name"`
+	// ID is "<name>@<marketplace>" for a plugin installed from a
+	// marketplace or loaded from a skills directory (skills-dir);
+	// InstallPath is the cached copy of a marketplace plugin.
+	ID          string `json:"id,omitempty"`
+	Marketplace string `json:"marketplace,omitempty"`
+	InstallPath string `json:"install_path,omitempty"`
 	Version     string `json:"version,omitempty"`
 	Description string `json:"description,omitempty"`
 	Scope       string `json:"scope"` // user | project

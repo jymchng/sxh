@@ -302,3 +302,58 @@ func TestRenderNamedArgumentsAndVariables(t *testing.T) {
 		t.Fatalf("ArgumentNames(list) = %#v", got)
 	}
 }
+
+// TestSkillLocations: Claude Code's skill locations and reserved names:
+// the project folders from the workspace up to the repository root, the
+// managed folder, nested folders; a "synced" folder, a folder with a
+// plugin manifest, "anthropic-skills" and names with hidden characters
+// or angle brackets are not skills.
+func TestSkillLocations(t *testing.T) {
+	repo := t.TempDir()
+	ws := filepath.Join(repo, "apps", "web")
+	write(t, filepath.Join(repo, ".git", "HEAD"), "ref: refs/heads/main\n")
+	write(t, filepath.Join(repo, ".claude/skills/top/SKILL.md"), "---\ndescription: top\n---\nx\n")
+	write(t, filepath.Join(repo, ".claude/skills/both/SKILL.md"), "---\ndescription: from the root\n---\nx\n")
+	write(t, filepath.Join(repo, "apps/.claude/skills/mid/SKILL.md"), "---\ndescription: mid\n---\nx\n")
+	write(t, filepath.Join(ws, ".claude/skills/both/SKILL.md"), "---\ndescription: from the workspace\n---\nx\n")
+	write(t, filepath.Join(ws, ".claude/skills/synced/SKILL.md"), "---\ndescription: synced\n---\nx\n")
+	write(t, filepath.Join(ws, ".claude/skills/plug/SKILL.md"), "---\ndescription: plug\n---\nx\n")
+	write(t, filepath.Join(ws, ".claude/skills/plug/.claude-plugin/plugin.json"), `{"name":"plug"}`)
+	write(t, filepath.Join(ws, ".claude/skills/res/SKILL.md"), "---\nname: anthropic-skills\ndescription: reserved\n---\nx\n")
+	write(t, filepath.Join(ws, ".claude/skills/hid/SKILL.md"), "---\nname: \"a‮b\"\ndescription: bidi\n---\nx\n")
+	write(t, filepath.Join(ws, ".claude/skills/ang/SKILL.md"), "---\nname: a<b>\ndescription: angle\n---\nx\n")
+	write(t, filepath.Join(ws, "pkg/deep/.claude/skills/nested/SKILL.md"), "---\ndescription: nested\n---\nx\n")
+	write(t, filepath.Join(ws, "pkg/deep/src/a.go"), "package a\n")
+
+	if got, want := ProjectDirsUp(ws), []string{ws, filepath.Join(repo, "apps"), repo}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("ProjectDirsUp = %v, want %v", got, want)
+	}
+	if got := ProjectDirsUp(t.TempDir()); len(got) != 1 {
+		t.Fatalf("ProjectDirsUp outside a repository = %v", got)
+	}
+	roots := ProjectSkillRoots(ws)
+	skills, problems := DiscoverSkills(roots)
+	var names []string
+	for _, s := range skills {
+		names = append(names, s.Name+"="+s.Description)
+	}
+	if want := []string{"both=from the workspace", "mid=mid", "top=top"}; !reflect.DeepEqual(names, want) {
+		t.Fatalf("skills = %v, want %v (problems %v)", names, want, problems)
+	}
+	if len(problems) != 4 { // the shadowed "both" and the three refused names
+		t.Fatalf("problems = %+v", problems)
+	}
+	if got := SkillsDirPlugins(roots); len(got) != 1 || got[0] != filepath.Join(ws, ".claude/skills/plug") {
+		t.Fatalf("SkillsDirPlugins = %v", got)
+	}
+	if got := NestedSkillDirs(ws, filepath.Join(ws, "pkg/deep/src/a.go")); len(got) != 1 || got[0] != filepath.Join(ws, "pkg/deep") {
+		t.Fatalf("NestedSkillDirs = %v", got)
+	}
+	if got := NestedSkillDirs(ws, filepath.Join(ws, "main.go")); len(got) != 0 {
+		t.Fatalf("NestedSkillDirs of a workspace file = %v", got)
+	}
+	m := ManagedSkillRoots("/etc/sxh/managed-settings.json")
+	if len(m) != 1 || m[0].Dir != "/etc/sxh/.claude/skills" || m[0].Scope != ScopeManaged {
+		t.Fatalf("ManagedSkillRoots = %+v", m)
+	}
+}

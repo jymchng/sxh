@@ -15,6 +15,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/bundledskills"
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/instructions"
 	"github.com/sxh-io/sxh/internal/permissions"
@@ -42,8 +43,9 @@ import (
 // shellToolName is the tool that runs shell expansions.
 const shellToolName = "Bash"
 
-// pathTools are the tools whose "path" input puts a file in play.
-var pathTools = map[string]bool{"Read": true, "Write": true, "Edit": true}
+// pathTools are the tools whose file input ("file_path", or "path" and
+// "notebook_path") puts a file in play.
+var pathTools = map[string]bool{"Read": true, "Write": true, "Edit": true, "NotebookEdit": true}
 
 // offeredSkills is the skill list a session's model is offered: skills
 // without paths, and skills with paths that a file of the session
@@ -173,6 +175,7 @@ func (m *Module) fileInPlay(sessionID string, snap *snapshot, workspace, path st
 	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
 		return
 	}
+	m.nestedInPlay(sessionID, workspace, path)
 	rel = filepath.ToSlash(rel)
 	for _, s := range snap.skills {
 		if len(s.Paths) == 0 || !s.MatchesPath(rel, instructions.MatchGlob) {
@@ -200,12 +203,19 @@ func (m *Module) skillPaths(ctx context.Context, call *agent.ToolCallInfo, _ *to
 		return
 	}
 	var in struct {
-		Path string `json:"path"`
+		FilePath     string `json:"file_path"`
+		Path         string `json:"path"`
+		NotebookPath string `json:"notebook_path"`
 	}
 	if json.Unmarshal(call.Input, &in) != nil {
 		return
 	}
-	m.fileInPlay(call.SessionID, snap, call.WorkspacePath, in.Path)
+	for _, p := range []string{in.FilePath, in.Path, in.NotebookPath} {
+		if p != "" {
+			m.fileInPlay(call.SessionID, snap, call.WorkspacePath, p)
+			return
+		}
+	}
 }
 
 // skillEffortHook applies the effort of a skill loaded in this turn to
@@ -274,6 +284,14 @@ func (m *Module) renderVars(ctx context.Context, sessionID string, snap *snapsho
 				vars["CLAUDE_PLUGIN_ROOT"] = e.p.Dir
 				vars["CLAUDE_PLUGIN_DATA"] = m.pluginDataDir(e.p)
 			}
+		}
+	}
+	// sxh's own names for the same values (internal/envx).
+	for claude, v := range vars {
+		if a, ok := envx.Find(claude); ok {
+			vars[a.SXH] = v
+		} else if c, ok := envx.Counterparts[claude]; ok {
+			vars[c.SXH] = v
 		}
 	}
 	return vars
@@ -372,6 +390,15 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 		return builtin.LoadedSkill{}, false
 	}
 	sk, isCommand, ok := l.m.loadable(l.sessionID, l.snap, name)
+	if !ok && l.sessionID != "" {
+		// A skill that joined the session since this loader was made (a
+		// nested folder's, after a file under it was touched).
+		if cur := l.m.sessionView(ctx, l.sessionID); cur != nil && cur != l.snap {
+			if sk, isCommand, ok = l.m.loadable(l.sessionID, cur, name); ok {
+				l.snap = cur
+			}
+		}
+	}
 	if !ok {
 		return builtin.LoadedSkill{}, false
 	}
@@ -561,7 +588,12 @@ func (m *Module) SkillsRun(ctx context.Context, sessionID, name, arguments strin
 
 // skillSourceLabel is Claude Code's "<source>:<name>" of a skill.
 func skillSourceLabel(sk extensions.Skill) string {
+	if pluginOf(sk.Source) != "" {
+		return "plugin:" + sk.Name
+	}
 	switch sk.Scope {
+	case extensions.ScopeManaged:
+		return "policySettings:" + sk.Name
 	case extensions.ScopeUser:
 		return "userSettings:" + sk.Name
 	case extensions.ScopeProject:

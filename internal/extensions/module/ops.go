@@ -918,14 +918,28 @@ func (m *Module) PluginList(ctx context.Context, sessionID string) (dto.PluginLi
 			res.Plugins = append(res.Plugins, m.pluginInfo(p, st, ok))
 		}
 	}
+	for _, mp := range m.marketPlugins(res.Workspace, res.Trusted) {
+		res.Plugins = append(res.Plugins, m.marketInfo(mp))
+	}
+	sd, sdProbs := m.skillsDirInfos(res.Workspace, res.Trusted)
+	res.Plugins = append(res.Plugins, sd...)
+	probs = append(probs, sdProbs...)
 	res.Problems = problemsOf(probs)
 	return res, nil
 }
+
+// storeStateOff is the state of a plugin the plugin_states table does
+// not know.
+var storeStateOff store.PluginState
 
 // PluginSetEnabled implements plugin.enable and plugin.disable. digest,
 // when given, must equal the plugin's current digest (the content the
 // caller reviewed).
 func (m *Module) PluginSetEnabled(ctx context.Context, sessionID, name, scope, digest string, enabled bool) (dto.PluginInfo, error) {
+	if strings.Contains(name, "@") {
+		// A marketplace plugin: the enabledPlugins setting decides.
+		return m.marketSetEnabled(ctx, sessionID, name, scope, enabled)
+	}
 	if !plugins.ValidName(name) {
 		return dto.PluginInfo{}, invalid("invalid plugin name %q", name)
 	}
@@ -988,6 +1002,9 @@ func (m *Module) PluginSetEnabled(ctx context.Context, sessionID, name, scope, d
 // (<scope>/plugins/<name>) is removed with its stored state, as Claude
 // Code's /plugin uninstall removes an installed plugin.
 func (m *Module) PluginUninstall(ctx context.Context, sessionID, name, scope string) (dto.PluginUninstallResult, error) {
+	if strings.Contains(name, "@") {
+		return m.marketUninstall(ctx, sessionID, name, scope)
+	}
 	if !plugins.ValidName(name) {
 		return dto.PluginUninstallResult{}, invalid("invalid plugin name %q", name)
 	}

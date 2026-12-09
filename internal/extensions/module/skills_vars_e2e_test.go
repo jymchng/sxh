@@ -130,3 +130,90 @@ func TestSkillTurnModelAndTools(t *testing.T) {
 		t.Fatalf("pending approvals: %+v", l)
 	}
 }
+
+// TestSkillLocationsOfASession: Claude Code's skill locations beyond
+// the workspace's own folder (EXT-04): a nested folder's skills join
+// the session once a file under it is read ("loaded on first touch"),
+// an additional directory's skills come with it, and a folder of a
+// skills directory with .claude-plugin/plugin.json loads as the plugin
+// "<name>@skills-dir".
+func TestSkillLocationsOfASession(t *testing.T) {
+	t.Parallel()
+	extra := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(extra, ".claude/skills/fromdir"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(extra, ".claude/skills/fromdir/SKILL.md"), []byte("---\ndescription: From the added directory.\n---\nFROMDIR-BODY\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e := fullEnv(t, map[string]string{
+		".claude/skills/top/SKILL.md":                   "---\ndescription: Top.\n---\nTOP-BODY\n",
+		"pkg/web/.claude/skills/nested/SKILL.md":        "---\ndescription: Nested.\n---\nNESTED-BODY\n",
+		"pkg/web/src/a.txt":                             "a\n",
+		".claude/skills/kit/.claude-plugin/plugin.json": `{"name":"kit","version":"1.0.0"}`,
+		".claude/skills/kit/skills/hammer/SKILL.md":     "---\ndescription: Hammer.\n---\nHAMMER-BODY\n",
+		".claude/skills/kit/SKILL.md":                   "---\ndescription: Not a skill.\n---\nx\n",
+		".claude/skills/synced/SKILL.md":                "---\ndescription: Synced.\n---\nx\n",
+		".claude/skills/anthropic-skills/SKILL.md":      "---\ndescription: Reserved.\n---\nx\n",
+	}, nil)
+	ctx := context.Background()
+	if _, err := e.c.WorkspaceTrustSet(ctx, e.ws, true); err != nil {
+		t.Fatal(err)
+	}
+	sid := e.session(e.c, "admin")
+
+	sk := skillMap(t, e, sid)
+	if _, ok := sk["top"]; !ok {
+		t.Fatalf("skills = %v", sk)
+	}
+	for _, absent := range []string{"nested", "fromdir", "kit", "synced", "anthropic-skills"} {
+		if _, ok := sk[absent]; ok {
+			t.Fatalf("%s is listed at the start: %+v", absent, sk[absent])
+		}
+	}
+	if h, ok := sk["kit:hammer"]; !ok || h.Plugin != "kit" {
+		t.Fatalf("the skills-dir plugin's skill: %+v (%v)", h, ok)
+	}
+	pl, err := e.c.PluginList(ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, p := range pl.Plugins {
+		if p.Name == "kit" {
+			found = p.Status == "enabled" && p.ID == "kit@skills-dir"
+		}
+	}
+	if !found {
+		t.Fatalf("plugins = %+v", pl.Plugins)
+	}
+
+	// A file under pkg/web is read: its folder's skills join the session.
+	args, _ := json.Marshal(map[string]any{"file_path": filepath.Join(e.ws, "pkg/web/src/a.txt")})
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "touch", Match: "^touch$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{{ID: "r1", Name: "Read", Args: args}}},
+			{ToolCalls: []fake.ToolCall{skillCall("s1", "nested", "")}},
+			{Text: []string{"done"}},
+		}},
+	}})
+	if tr := e.run(e.c, sid, "touch"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	reqs := e.d.Fake().RequestsFor("touch")
+	if txt := reqText(reqs[len(reqs)-1]); !strings.Contains(txt, "NESTED-BODY") {
+		i := strings.Index(txt, "\"s1\"")
+		t.Fatalf("the nested skill did not load: %.900s", txt[max(0, i-300):])
+	}
+	if n, ok := skillMap(t, e, sid)["nested"]; !ok || n.Scope != "project" {
+		t.Fatalf("nested after the read: %+v (%v)", n, ok)
+	}
+
+	// An additional directory brings its skills.
+	if _, err := e.c.SessionAddDir(ctx, sid, extra); err != nil {
+		t.Fatal(err)
+	}
+	if f, ok := skillMap(t, e, sid)["fromdir"]; !ok || f.Description != "From the added directory." {
+		t.Fatalf("fromdir after add-dir: %+v (%v)", f, ok)
+	}
+}

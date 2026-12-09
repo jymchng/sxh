@@ -38,6 +38,11 @@ var Features = []string{
 	// components (plugin_skills, plugin_hooks, plugin_mcp_servers,
 	// plugin_lsp_servers, plugin_errors) for /reload-plugins.
 	"reload_plugin_counts", "hooks_state", "plugin_uninstall",
+	// plugin_marketplaces: plugin.install, plugin.update and
+	// plugin.marketplace.list/add/remove/update; plugin ids
+	// ("name@marketplace") in plugin.list, plugin.enable, plugin.disable
+	// and plugin.uninstall.
+	"plugin_marketplaces",
 	// hook_handler_types: http, prompt, agent and mcp_tool hooks, async
 	// and asyncRewake hooks, onFailure, if, once (HookInfo.type).
 	// hook_rows: the system items about hooks (subtype
@@ -339,6 +344,43 @@ func routes(s *server.Server) []server.RouteSpec {
 			Scope     string `json:"scope"`
 		}) (any, error) {
 			return m.PluginUninstall(ctx, p.SessionID, p.Name, p.Scope)
+		})},
+		{Method: methods.PluginInstall, Transport: adm, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Plugin    string `json:"plugin"`
+			Scope     string `json:"scope"`
+		}) (any, error) {
+			return m.PluginInstall(ctx, p.SessionID, p.Plugin, p.Scope)
+		})},
+		{Method: methods.PluginUpdate, Transport: adm, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Plugin    string `json:"plugin"`
+			Scope     string `json:"scope"`
+		}) (any, error) {
+			return m.PluginUpdate(ctx, p.SessionID, p.Plugin, p.Scope)
+		})},
+		{Method: methods.PluginMarketplaceList, Handler: handler(s, func(ctx context.Context, m *Module, p sessionP) (any, error) {
+			return m.PluginMarketplaceList(ctx, p.SessionID)
+		})},
+		{Method: methods.PluginMarketplaceAdd, Transport: adm, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string   `json:"session_id"`
+			Source    string   `json:"source"`
+			Scope     string   `json:"scope"`
+			Sparse    []string `json:"sparse"`
+		}) (any, error) {
+			return m.PluginMarketplaceAdd(ctx, p.SessionID, p.Source, p.Scope, p.Sparse)
+		})},
+		{Method: methods.PluginMarketplaceRemove, Transport: adm, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Name      string `json:"name"`
+		}) (any, error) {
+			return m.PluginMarketplaceRemove(ctx, p.SessionID, p.Name)
+		})},
+		{Method: methods.PluginMarketplaceUpdate, Transport: adm, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Name      string `json:"name"`
+		}) (any, error) {
+			return m.PluginMarketplaceUpdate(ctx, p.SessionID, p.Name)
 		})},
 		{Method: methods.PluginValidate, Transport: adm, Handler: handler(s, func(_ context.Context, m *Module, p struct {
 			Path string `json:"path"`
