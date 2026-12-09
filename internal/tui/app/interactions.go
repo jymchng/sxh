@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -105,6 +107,7 @@ func (m *Model) openInteractions() {
 				ClientID: m.o.Link.ClientID(), CanAnswer: can, Role: string(m.o.Role),
 				Editor:     editorDisplayName(m.editorArgv()),
 				AFKTimeout: timeout, AFKCountdown: countdown, Opened: m.now,
+				Images: m.gate(gateQuestionImages) && m.gate(string(daemonlink.GateImageInput)),
 			}))
 		}
 		m.comp.CloseMenu()
@@ -119,7 +122,18 @@ type interactionDoneMsg struct {
 
 // interactionCall answers or cancels, attaching first when the request
 // belongs to another session (a child agent's).
+// gateQuestionImages: interaction.answer takes a question's pasted
+// images.
+const gateQuestionImages = "question_images"
+
 func (m *Model) interactionCall(iid, kind, method string, params map[string]any) tea.Cmd {
+	return m.interactionCallImages(iid, kind, method, params, nil)
+}
+
+// interactionCallImages is interactionCall for an answer with pasted
+// images: each is sent first with input.image.upload to the
+// interaction's session, and the answer names them (answer.images).
+func (m *Model) interactionCallImages(iid, kind, method string, params map[string]any, images []dialogs.QuestionImage) tea.Cmd {
 	link, ctx, own := m.o.Link, m.ctx, m.s.ID()
 	sid := own
 	if in := state.InteractionByID(m.s, iid); in != nil && in.SessionID != "" {
@@ -135,6 +149,19 @@ func (m *Model) interactionCall(iid, kind, method string, params map[string]any)
 				return interactionDoneMsg{iid: iid, kind: kind, op: method, err: err}
 			}
 			defer func() { _ = link.Detach(ctx, sid) }()
+		}
+		if len(images) > 0 {
+			var blocks []map[string]any
+			for _, im := range images {
+				id, err := uploadImage(ctx, link, sid, im.Data)
+				if err != nil {
+					return interactionDoneMsg{iid: iid, kind: kind, op: method, err: err}
+				}
+				blocks = append(blocks, map[string]any{"type": "image", "image_id": id})
+			}
+			if ans, ok := params["answer"].(map[string]any); ok {
+				ans["images"] = blocks
+			}
 		}
 		err := link.Call(ctx, method, params, nil)
 		return interactionDoneMsg{iid: iid, kind: kind, op: method, err: err}
@@ -391,8 +418,8 @@ func init() {
 					// The pane continued by itself (question_afk.go).
 					ans["afk_timeout_ms"] = d.AFKTimeoutMs
 				}
-				return m.interactionCall(d.InteractionID, state.KindQuestion, "interaction.answer",
-					map[string]any{"interaction_id": d.InteractionID, "answer": ans, "idempotency_key": newIdemKey()})
+				return m.interactionCallImages(d.InteractionID, state.KindQuestion, "interaction.answer",
+					map[string]any{"interaction_id": d.InteractionID, "answer": ans, "idempotency_key": newIdemKey()}, d.Images)
 			}
 		case dialogs.ElicitationAnswerIntent:
 			return func(m *Model, msg tea.Msg) tea.Cmd {
@@ -525,4 +552,34 @@ func planPrompt(plan, transcript, feedback string) string {
 		b.WriteString(feedback)
 	}
 	return b.String()
+}
+
+// imageUploadChunk is the raw size of one input.image.upload chunk (its
+// base64 stays under the daemon's message limit).
+const imageUploadChunk = 384 << 10
+
+// uploadImage sends image bytes with input.image.upload and returns the
+// image's id.
+func uploadImage(ctx context.Context, link daemonlink.Link, sid string, data []byte) (string, error) {
+	id := ""
+	for off := 0; ; off += imageUploadChunk {
+		end := min(off+imageUploadChunk, len(data))
+		params := map[string]any{"session_id": sid, "data": base64.StdEncoding.EncodeToString(data[off:end])}
+		if id != "" {
+			params["image_id"] = id
+		}
+		if end == len(data) {
+			params["last"] = true
+		}
+		var res struct {
+			ImageID string `json:"image_id"`
+		}
+		if err := link.Call(ctx, "input.image.upload", params, &res); err != nil {
+			return "", err
+		}
+		id = res.ImageID
+		if end == len(data) {
+			return id, nil
+		}
+	}
 }

@@ -27,6 +27,9 @@ type QuestionAnswerIntent struct {
 	// long without input (question_afk.go): Answers is then what was
 	// selected so far.
 	AFKTimeoutMs int64
+	// Images are the images pasted into the "Type something else"
+	// fields (question_images.go), in question order.
+	Images []QuestionImage
 }
 
 // Question pane keys: Tab / Shift+Tab move between questions (Left/Right
@@ -68,6 +71,9 @@ type QuestionOptions struct {
 	// the pane opened: the idle time starts there. See question_afk.go.
 	AFKTimeout, AFKCountdown time.Duration
 	Opened                   time.Time
+	// Images: the daemon takes images with the answer (feature
+	// question_images); Ctrl+V then pastes into "Type something else".
+	Images bool
 }
 
 // QuestionPane is the AskUserQuestion pane (design §2.4.3, captures
@@ -101,6 +107,12 @@ type QuestionPane struct {
 	// the pane answered by itself.
 	idleFrom time.Time
 	afkFired bool
+	// imgs are the images pasted per question; imgSel: the focused
+	// field's chips have the keys, imgIdx the selected one
+	// (question_images.go).
+	imgs   [][]QuestionImage
+	imgSel bool
+	imgIdx int
 }
 
 // QuestionID is the dialog id for a question interaction.
@@ -203,6 +215,9 @@ func (p *QuestionPane) ID() string           { return p.id }
 func (p *QuestionPane) Placement() Placement { return Pane }
 func (p *QuestionPane) Modal() bool          { return true }
 func (p *QuestionPane) Contexts() []keymap.Context {
+	if p.imagesSelected() {
+		return []keymap.Context{keymap.Attachments, keymap.Question, keymap.Tabs, keymap.Select}
+	}
 	return []keymap.Context{keymap.Question, keymap.Tabs, keymap.Select}
 }
 
@@ -304,6 +319,9 @@ func (p *QuestionPane) HandleAction(env Env, a keymap.Action, key string) (bool,
 	}
 	if p.disabled(env) {
 		return true, nil
+	}
+	if handled, cmd := p.imageAction(a, key); handled {
+		return true, cmd
 	}
 	if p.typing(a, key) {
 		return false, nil
@@ -465,7 +483,7 @@ func (p *QuestionPane) submit() tea.Cmd {
 		}
 	}
 	p.sent, p.noting = true, false
-	return intent(QuestionAnswerIntent{InteractionID: p.iid, Answers: ans, Annotations: notes})
+	return intent(QuestionAnswerIntent{InteractionID: p.iid, Answers: ans, Annotations: notes, Images: p.allImages()})
 }
 
 // annotation is Claude Code's annotation of question i: the preview of
@@ -495,6 +513,9 @@ func (p *QuestionPane) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		return false, nil
 	}
 	i := p.tab
+	if p.onOther() && !p.noting && p.imageKey(msg) {
+		return true, nil
+	}
 	if p.noting || p.onOther() {
 		return p.editKey(msg), nil
 	}
@@ -870,7 +891,7 @@ func (p *QuestionPane) View(env Env, full, h int) []string {
 // word-wrapped under the label column, with the caret drawn as an inverse
 // cell (a blank one at the end). The terminal cursor stays hidden.
 // Unfocused, an answered text ends in a green ✔.
-func (p *QuestionPane) otherRowView(env Env, w int) (lines []string) {
+func (p *QuestionPane) otherRowText(env Env, w int) (lines []string) {
 	th, g := env.Theme, env.Glyphs
 	i := p.tab
 	q := p.qs[i]

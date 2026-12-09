@@ -289,3 +289,53 @@ func TestGitIdentity(t *testing.T) {
 		t.Errorf("linked worktree: %q %+v", name, repo)
 	}
 }
+
+// Claude Code's image attachments in the question dialog's "Type
+// something else" field: Ctrl+V pastes a chip below the text, Down
+// selects the chips (Attachments context: ←/→, Backspace, Esc), and the
+// answer carries the images, uploaded first (feature question_images).
+func TestQuestionOtherImages(t *testing.T) {
+	old := readClipboardImage
+	defer func() { readClipboardImage = old }()
+	readClipboardImage = func(context.Context) ([]byte, error) { return tinyPNG, nil }
+	f := newFixture(t, daemonlink.RoleApprover)
+	withCaps(f, append(tui3Features, "image_input", "question_images")...)
+	uploads := 0
+	f.link.CallFn = func(method string, params, result any) error {
+		if method == "input.image.upload" && result != nil {
+			uploads++
+			b, _ := json.Marshal(map[string]any{"image_id": "img_" + string(rune('0'+uploads))})
+			return json.Unmarshal(b, result)
+		}
+		return nil
+	}
+	questionRequested(f, "int-q", "ses-1")
+	f.key("3")
+	f.typeText("look")
+	f.key("ctrl+v")
+	f.key("ctrl+v")
+	s := f.screen()
+	if !strings.Contains(s, "[Image #1] [Image #2] (↓ to select)") {
+		t.Fatalf("chips row:\n%s", s)
+	}
+	f.key("down")
+	if s := f.screen(); !strings.Contains(s, "[Image #1] [Image #2] → to next · ← to prev · backspace to remove") {
+		t.Fatalf("selected chips:\n%s", s)
+	}
+	f.key("right")
+	f.key("backspace") // removes Image #2
+	if s := f.screen(); strings.Contains(s, "[Image #2]") || !strings.Contains(s, "[Image #1] backspace to remove · esc to cancel") {
+		t.Fatalf("after remove:\n%s", s)
+	}
+	f.key("esc") // back to the text, the dialog stays
+	if s := f.screen(); !strings.Contains(s, "[Image #1] (↓ to select)") {
+		t.Fatalf("after esc:\n%s", s)
+	}
+	f.key("enter")
+	p := rpcParams(t, f, "interaction.answer", 0)
+	b, _ := json.Marshal(p["answer"])
+	if uploads != 1 || !strings.Contains(string(b), `"images":[{"image_id":"img_1","type":"image"}]`) ||
+		!strings.Contains(string(b), `{"other":"look"}`) {
+		t.Fatalf("uploads %d, answer = %s", uploads, b)
+	}
+}
