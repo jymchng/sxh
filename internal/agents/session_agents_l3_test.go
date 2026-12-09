@@ -31,9 +31,8 @@ func TestSessionAgents(t *testing.T) {
 	tid := h.submit(sid, "delegate")
 	h.waitTurn(sid, tid, "COMPLETED")
 	parent := h.d.Fake().RequestsFor("parent")
-	child := h.d.Fake().RequestsFor("child")
-	if len(child) == 0 || !strings.Contains(child[0].System, "You are a strict code reviewer.") {
-		t.Fatalf("child requests %d", len(child))
+	if child := h.req("child", 0); !strings.Contains(child.System, "You are a strict code reviewer.") {
+		t.Fatalf("child system prompt %q", child.System)
 	}
 	// The agent types are listed in a system notice, as Claude Code's
 	// agent listing, not in the Agent tool's description.

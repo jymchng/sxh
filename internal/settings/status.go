@@ -251,7 +251,7 @@ var statusTable = map[string]keyStatus{
 	"todoFeatureEnabled":          applied("false: the terminal client does not draw the task panel; the model keeps its tools."),
 	"autoMemoryEnabled":           applied("false at any scope withholds the memory tools and the memory system-prompt section."),
 	"autoMemoryDirectory":         applied("The auto-memory directory (~ expanded); ignored in project settings; relative and UNC paths are rejected."),
-	"autoDreamEnabled":            stored("sxh has no background memory consolidation."),
+	"autoDreamEnabled":            applied("true turns on background memory consolidation (auto-dream; off by default): after a turn, 24 hours and 5 sessions after the last consolidation, a background fork consolidates the memory directory; a permission rule that refuses or asks for memory writes skips it, with Claude Code's notice."),
 	"plansDirectory":              applied("Plan files go to this folder of the workspace; a value outside it (also through symlinks), with a backslash or naming a reserved folder logs Claude Code's error and keeps the default."),
 	"claudeMd":                    applied("The managed text loads as organization-managed instructions, after the managed instruction file and before the managed rules."),
 	"claudeMdExcludes":            applied("picomatch globs (dot, ! negation) on the absolute and resolved path skip user, project and local instruction files; managed files are never excluded."),

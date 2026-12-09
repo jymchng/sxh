@@ -29,6 +29,7 @@ type extensions struct {
 	compactionLookup  CompactionLookup
 	validators        map[string][]ConfigValidator
 	rewriters         []ConfigRewriter
+	worktreeHooks     WorktreeHookProvider
 	modelRef          ModelRefResolver
 	goalApprover      GoalApprover // goals_tools.go
 	permModes         map[string]bool

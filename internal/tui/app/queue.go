@@ -22,15 +22,12 @@ import (
 // has a turn queue, else locally (submit.go).
 //
 // Up on the first row of the composer takes the queued prompts back for
-// editing (turn.queue.remove for daemon turns). Like Claude Code 2.1.335
-// there are two flows:
-//
-//   - the default takes all of them back at once, above the draft;
-//   - with SXH_KB_COHESION_FIXES=1 (Claude Code:
-//     CLAUDE_CODE_KB_COHESION_FIXES) Up selects the newest queued prompt,
-//     Up again an older one, Up on the oldest goes on to history; Down
-//     moves back toward the newest and then leaves; Enter takes the
-//     selected prompt back; Esc or an edit leaves the selection.
+// editing (turn.queue.remove for daemon turns): all of them at once,
+// above the draft. Claude Code 2.1.337 has no other flow: the selection
+// flow of 2.1.335 (behind CLAUDE_CODE_KB_COHESION_FIXES) and its hints
+// are gone (its placeholder function ADe has only "Press up to edit
+// queued messages[, Enter to send them now]", "Taking your message
+// back…" and "Message @<name>…").
 //
 // Ctrl+X Ctrl+S / Alt+S sends the draft, or the queued prompts, to the
 // running turn now (turn.steer, gated on turn_steer): the input shows as
@@ -41,42 +38,23 @@ import (
 // prompts. An Esc interrupt cancels only the active turn: queued turns
 // stay queued and run next.
 
-// The composer placeholders while prompts are queued (Claude Code's
-// strings, composer-keys.md §4).
+// The composer placeholders while prompts are queued (Claude Code
+// 2.1.337's strings).
 const (
-	queuedPlaceholder       = "Press up to edit queued messages"
-	queuedPlaceholderSend   = "Press up to edit queued messages, Enter to send them now"
-	queuedSelectPlaceholder = "Press up to select a queued message, then Enter to edit it"
-	queuedSelectSend        = "Press up to select a queued message to edit, or Enter to send them now"
-	queuedSelectedOlder     = "Press Enter to edit the selected message, or up again for an older one"
-	queuedSelectedOldest    = "Press Enter to edit the selected message, or up again for history"
+	queuedPlaceholder     = "Press up to edit queued messages"
+	queuedPlaceholderSend = "Press up to edit queued messages, Enter to send them now"
 )
 
-// The environment switches of the two opt-in flows.
-const (
-	envQueueSelect     = "SXH_KB_COHESION_FIXES"
-	envQueueEnterSends = "SXH_QUEUE_ENTER_SENDS"
-)
+// envQueueEnterSends is the environment switch of the opt-in Enter flow.
+const envQueueEnterSends = "SXH_QUEUE_ENTER_SENDS"
 
 // localQueueID is queuedRef.id for a prompt in the local queue.
 const localQueueID = ""
 
-// selectionEditKeys leave a queue selection even when they change
-// nothing (Claude Code: Backspace, Delete, Ctrl+K/U/W).
-var selectionEditKeys = map[string]bool{
-	"backspace": true, "ctrl+h": true, "shift+backspace": true, "delete": true,
-	"ctrl+k": true, "ctrl+u": true, "ctrl+w": true,
-}
-
 // queueState is the queue feature's per-model state.
 type queueState struct {
-	selectFlow bool // Up selects one queued prompt instead of taking all
-	enterSends bool // Enter on an empty composer sends the queue now
-	// sel is the selected queued prompt and selDraft the draft when it
-	// was selected: an edit of the draft leaves the selection.
-	sel      *queuedRef
-	selDraft string
-	hint     string // the placeholder this feature set
+	enterSends bool   // Enter on an empty composer sends the queue now
+	hint       string // the placeholder this feature set
 }
 
 func queueUI(m *Model) *queueState { return feature[queueState](m, "compq.queue") }
@@ -92,14 +70,13 @@ func envOn(name string) bool {
 func init() {
 	RegisterSetupHook(func(m *Model) tea.Cmd {
 		st := queueUI(m)
-		st.selectFlow, st.enterSends = envOn(envQueueSelect), envOn(envQueueEnterSends)
+		st.enterSends = envOn(envQueueEnterSends)
 		return nil
 	})
 	RegisterKeyHook(queueKeys)
 	RegisterLiveRows(func(m *Model, w int) []string { return m.steerLiveRows(w) })
 	RegisterActionHandler(keymap.ComposerSendNow, func(m *Model, _ string) tea.Cmd { return m.sendNow() })
 	RegisterUpdateHook(func(m *Model, _ tea.Msg) tea.Cmd {
-		m.queueSelIndex() // drops a stale selection
 		m.syncQueuePlaceholder()
 		return nil
 	})
@@ -132,30 +109,6 @@ func (m *Model) queuedRefs() []queuedRef {
 	return refs
 }
 
-// queueSelIndex is the index of the selected queued prompt in
-// queuedRefs, or -1. The selection ends when its prompt left the queue
-// or the draft changed.
-func (m *Model) queueSelIndex() int {
-	st := queueUI(m)
-	if st.sel == nil {
-		return -1
-	}
-	if m.comp.Value() == st.selDraft {
-		for i, r := range m.queuedRefs() {
-			if r.id == st.sel.id && r.text == st.sel.text && (r.id != localQueueID || r.local == st.sel.local) {
-				return i
-			}
-		}
-	}
-	st.sel = nil
-	return -1
-}
-
-func (m *Model) selectQueued(r queuedRef) {
-	st := queueUI(m)
-	st.sel, st.selDraft = &r, m.comp.Value()
-}
-
 // queuePlaceholder is the hint for the empty composer while prompts are
 // queued ("" when there are none or this client cannot submit).
 func (m *Model) queuePlaceholder() string {
@@ -163,19 +116,8 @@ func (m *Model) queuePlaceholder() string {
 	if m.queuedCount() == 0 || !m.o.Role.CanSubmit() {
 		return ""
 	}
-	switch sel := m.queueSelIndex(); {
-	case sel == 0:
-		return queuedSelectedOldest
-	case sel > 0:
-		return queuedSelectedOlder
-	}
-	switch send := st.enterSends && m.canSendNow(); {
-	case send && st.selectFlow:
-		return queuedSelectSend
-	case send:
+	if st.enterSends && m.canSendNow() {
 		return queuedPlaceholderSend
-	case st.selectFlow:
-		return queuedSelectPlaceholder
 	}
 	return queuedPlaceholder
 }
@@ -207,44 +149,12 @@ func queueKeys(m *Model, msg tea.KeyPressMsg, a keymap.Action) (tea.Cmd, bool) {
 	}
 	st := queueUI(m)
 	refs := m.queuedRefs()
-	sel := m.queueSelIndex()
-	if sel >= 0 {
-		switch {
-		case a == keymap.AppEscape:
-			st.sel = nil
-			return nil, true
-		case a == keymap.ComposerSubmit && !m.comp.MenuOpen():
-			return m.takeBack(refs[sel : sel+1]), true
-		case selectionEditKeys[msg.Keystroke()]:
-			st.sel = nil // an editing key leaves the selection, then acts
-			sel = -1
-		}
-	}
 	switch {
 	case m.comp.UpEdge(msg, string(a)):
 		if len(refs) == 0 || m.comp.ShellMode() || m.comp.ClearedDraftPending() {
 			return nil, false // history; a cleared draft comes back first
 		}
-		if !st.selectFlow {
-			return m.takeBack(refs), true
-		}
-		switch {
-		case sel < 0:
-			m.selectQueued(refs[len(refs)-1])
-		case sel > 0:
-			m.selectQueued(refs[sel-1])
-		default:
-			st.sel = nil
-			return nil, false // past the oldest: on to history
-		}
-		return nil, true
-	case sel >= 0 && m.comp.DownEdge(msg, string(a)):
-		if sel+1 < len(refs) {
-			m.selectQueued(refs[sel+1])
-		} else {
-			st.sel = nil
-		}
-		return nil, true
+		return m.takeBack(refs), true
 	case a == keymap.ComposerSubmit && st.enterSends && len(refs) > 0 && m.comp.Empty() && !m.comp.MenuOpen() && m.canSendNow():
 		if m.gate(string(daemonlink.GateSendNow)) {
 			return m.sendQueuedNow(true), true // Claude Code's empty Enter interrupts (dGt)
@@ -258,7 +168,6 @@ func queueKeys(m *Model, msg tea.KeyPressMsg, a keymap.Action) (tea.Cmd, bool) {
 // per line; the caret keeps its place in the draft), and removes them
 // from the queue: turn.queue.remove for the daemon's queued turns.
 func (m *Model) takeBack(refs []queuedRef) tea.Cmd {
-	queueUI(m).sel = nil
 	var texts []string
 	var local []int
 	remote := false
@@ -379,9 +288,7 @@ func (m *Model) sendNow() tea.Cmd {
 	}
 	var text string
 	var remove []string
-	// A selected queued prompt means the queue, not the draft (Claude
-	// Code's chat:sendNow).
-	if v := strings.TrimSpace(m.comp.Expanded()); v != "" && !m.comp.ShellMode() && m.queueSelIndex() < 0 {
+	if v := strings.TrimSpace(m.comp.Expanded()); v != "" && !m.comp.ShellMode() {
 		text = v
 		_ = m.comp.History().Append(historyEntry(m, v))
 		m.comp.SetValue("")
@@ -393,7 +300,6 @@ func (m *Model) sendNow() tea.Cmd {
 		}
 		parts = append(parts, m.localPrompts()...)
 		m.dropLocalPrompts() // commands and `!` input stay queued
-		queueUI(m).sel = nil
 		text = strings.Join(parts, "\n\n")
 	}
 	if strings.TrimSpace(text) == "" {
@@ -488,9 +394,7 @@ func (m *Model) queuedHint() string {
 // transcript draws a sent one (`❯ text` on the user band, not dimmed), a
 // queued command as `❯ /name args`, queued `!` input as `! command`, a
 // blank row between them, and `⎿  Queued · ctrl+x ctrl+s to send now`
-// under the last. While a queued prompt is selected (COMP-36) it carries
-// the pointer in the selection colour and the others lose theirs and
-// dim. The first prompt of a goal set during the turn (`Goal set:
+// under the last. The first prompt of a goal set during the turn (`Goal set:
 // <condition>`, not editable) is listed after them.
 func (m *Model) queueRows(w int) []string {
 	refs := m.queuedRefs()
@@ -498,7 +402,6 @@ func (m *Model) queueRows(w int) []string {
 	if len(refs) == 0 && len(goals) == 0 {
 		return nil
 	}
-	sel := m.queueSelIndex()
 	o := m.trOptions()
 	var out []string
 	add := func(rows []string) {
@@ -507,16 +410,15 @@ func (m *Model) queueRows(w int) []string {
 		}
 		out = append(out, rows...)
 	}
-	for i, r := range refs {
+	for _, r := range refs {
 		if r.shell {
 			add(m.queuedShellRows(strings.TrimPrefix(r.text, "!"), w))
 			continue
 		}
-		st := transcript.UserPromptStyle{Glyph: sel < 0 || i == sel, Dim: sel >= 0 && i != sel, Selected: i == sel, MaxLines: 2}
-		add(transcript.UserPrompt(r.text, w, o, st))
+		add(transcript.UserPrompt(r.text, w, o, transcript.UserPromptStyle{Glyph: true, MaxLines: 2}))
 	}
 	for _, g := range goals {
-		add(transcript.UserPrompt(g, w, o, transcript.UserPromptStyle{Glyph: sel < 0, Dim: sel >= 0, MaxLines: 2}))
+		add(transcript.UserPrompt(g, w, o, transcript.UserPromptStyle{Glyph: true, MaxLines: 2}))
 	}
 	return append(out, m.th.Render(theme.Subtle, "  "+m.g.Gutter+"  Queued"+m.queuedHint()))
 }

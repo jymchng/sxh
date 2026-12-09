@@ -33,7 +33,7 @@ func TestForegroundSubagentReturnsResult(t *testing.T) {
 			{Text: []string{"the answer is 42"}, Usage: &fake.UsageSpec{Input: 10, Output: 5}},
 		}},
 	}})
-	sid := h.session("p", "controller")
+	sid := h.headlessSession("p", "controller")
 	tid := h.submit(sid, "delegate")
 	h.waitTurn(sid, tid, "COMPLETED")
 
@@ -78,7 +78,7 @@ func TestForegroundSubagentReturnsResult(t *testing.T) {
 	}
 	// The child never saw the parent conversation; its tools exclude task
 	// at the default depth limit, and include SendMessage.
-	creq := h.d.Fake().RequestsFor("child")[0]
+	creq := h.req("child", 0)
 	if len(conversationOf(creq)) != 1 || !hasTool(creq, "SendMessage") || hasTool(creq, "Agent") {
 		t.Fatalf("child request: %d messages, tools %v", len(creq.Messages), toolNames(creq))
 	}
@@ -124,7 +124,7 @@ func TestForegroundChildrenDoNotDeadlockWorkers(t *testing.T) {
 	type pt struct{ sid, tid string }
 	var all []pt
 	for i := 0; i < parents; i++ {
-		sid := h.session(fmt.Sprintf("p%d", i), "controller")
+		sid := h.headlessSession(fmt.Sprintf("p%d", i), "controller")
 		all = append(all, pt{sid, h.submit(sid, fmt.Sprintf("delegate %d", i))})
 	}
 	for _, p := range all {
@@ -203,7 +203,7 @@ func TestCancelCascadesToForegroundDescendants(t *testing.T) {
 		{Name: "middle", Match: "^MIDDLE$", Steps: []fake.ScriptStep{calls(taskCall("c2", "leaf", "LEAF", false)), text("y")}},
 		{Name: "leaf", Match: "^LEAF$", Steps: []fake.ScriptStep{{Text: []string{"never"}, Hold: "leaf-hold"}}},
 	}})
-	sid := h.session("p", "controller")
+	sid := h.headlessSession("p", "controller")
 	tid := h.submit(sid, "top")
 	ctx, cancel := context.WithTimeout(h.ctx, 15*time.Second)
 	defer cancel()
@@ -212,7 +212,7 @@ func TestCancelCascadesToForegroundDescendants(t *testing.T) {
 	}
 	// The middle child is at depth 1 and may spawn (max_depth 2); the leaf
 	// may not.
-	if !hasTool(h.d.Fake().RequestsFor("middle")[0], "Agent") || hasTool(h.d.Fake().RequestsFor("leaf")[0], "Agent") {
+	if !hasTool(h.req("middle", 0), "Agent") || hasTool(h.req("leaf", 0), "Agent") {
 		t.Fatal("depth limit not applied to the tool set")
 	}
 	middle := h.children(sid)[0]
@@ -296,7 +296,7 @@ func TestAgentCancelIsHumanStop(t *testing.T) {
 	})
 	// PROMPT-23: the resumed child reads the parent's message as Claude
 	// Code's coordinator message, with no notice of sxh's own.
-	r := h.d.Fake().RequestsFor("resumed")[0]
+	r := h.req("resumed", 0)
 	n := len(r.Messages)
 	if r.Messages[n-1].Text() != "The coordinator sent a message while you were working:\nkeep going\n\nAddress this before completing your current task." || strings.Contains(requestText(r), "sxh automated notice") {
 		t.Fatalf("resumed request tail: %q", r.Messages[n-1].Text())
@@ -455,10 +455,7 @@ func TestDefinitionsTrustedVsUntrusted(t *testing.T) {
 				}
 				return
 			}
-			if len(h.d.Fake().RequestsFor("child")) == 0 {
-				t.Fatalf("no child request; parent result %q; all %d", result, len(h.d.Fake().Requests()))
-			}
-			creq := h.d.Fake().RequestsFor("child")[0]
+			creq := h.req("child", 0)
 			if !strings.Contains(creq.System, "PROJECT REVIEWER PROMPT") {
 				t.Fatalf("child system prompt %q", creq.System)
 			}
@@ -485,7 +482,7 @@ func TestParallelLimitRefusesSpawn(t *testing.T) {
 	sid := h.session("p", "controller")
 	tid := h.submit(sid, "two")
 	h.waitTurn(sid, tid, "COMPLETED")
-	r := h.d.Fake().RequestsFor("parent")[1]
+	r := h.req("parent", 1)
 	got := toolResultText(r.Messages[len(r.Messages)-1])
 	if !strings.Contains(got, "in the background") || !strings.Contains(got, "agents.max_parallel") {
 		t.Fatalf("results %q", got)
@@ -504,7 +501,7 @@ func TestRestartReportsInterruptedAndStartsNothing(t *testing.T) {
 		{Name: "parent", Match: "^fg$", Steps: []fake.ScriptStep{calls(taskCall("c1", "long", "LONG", false)), text("x")}},
 		{Name: "child", Match: "^LONG$", Steps: []fake.ScriptStep{{Text: []string{"never"}, Hold: "restart-hold"}}},
 	}})
-	sid := h.session("p", "controller")
+	sid := h.headlessSession("p", "controller")
 	tid := h.submit(sid, "fg")
 	ctx, cancel := context.WithTimeout(h.ctx, 15*time.Second)
 	defer cancel()
@@ -514,7 +511,7 @@ func TestRestartReportsInterruptedAndStartsNothing(t *testing.T) {
 	child := h.children(sid)[0]
 	// A queued message for the parent, with wake, must not start a turn
 	// after the restart either.
-	other := h.session("other", "controller")
+	other := h.headlessSession("other", "controller")
 	if _, err := h.c.SendMessage(h.ctx, sid, "hello", client.SendMessageOptions{Wake: boolp(true)}); err != nil {
 		t.Fatal(err)
 	}
@@ -617,7 +614,7 @@ func TestDefinitionDisallowedToolsAndWarnings(t *testing.T) {
 		{Name: "child", Match: "^SAFEJOB$", Steps: []fake.ScriptStep{text("ok")}},
 	}})
 	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
-	creq := h.d.Fake().RequestsFor("child")[0]
+	creq := h.req("child", 0)
 	if hasTool(creq, "Bash") || !hasTool(creq, "Read") || !hasTool(creq, "SendMessage") ||
 		!strings.Contains(creq.System, "SAFE PROMPT") {
 		t.Fatalf("child tools %v", toolNames(creq))
@@ -697,7 +694,7 @@ func TestAgentMentionAsksForDelegation(t *testing.T) {
 		{Name: "unknown", Match: "^@agent-nobody", Steps: []fake.ScriptStep{text("plain")}},
 		{Name: "relay", Match: "relay-mention", Steps: []fake.ScriptStep{text("noted")}},
 	}})
-	sid := h.session("p", "controller")
+	sid := h.headlessSession("p", "controller")
 	h.waitTurn(sid, h.submit(sid, "@agent-reviewer check the diff"), "COMPLETED")
 
 	reqs := h.d.Fake().RequestsFor("mention")
@@ -709,6 +706,7 @@ func TestAgentMentionAsksForDelegation(t *testing.T) {
 			t.Fatalf("request %d system lacks the mention section:\n%s", i, r.System)
 		}
 	}
+	h.req("child", 0)
 	creq := h.d.Fake().RequestsFor("child")
 	if len(creq) != 1 || !strings.Contains(creq[0].System, "REVIEWER PROMPT") || strings.Contains(creq[0].System, "# Requested agents") {
 		t.Fatalf("child requests %d", len(creq))
@@ -723,7 +721,7 @@ func TestAgentMentionAsksForDelegation(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.eventually("relay turn", func() bool { return len(h.d.Fake().RequestsFor("relay")) == 1 })
-	if r := h.d.Fake().RequestsFor("relay")[0]; strings.Contains(r.System, "# Requested agents") {
+	if r := h.req("relay", 0); strings.Contains(r.System, "# Requested agents") {
 		t.Fatal("a message from another session added the section")
 	}
 }

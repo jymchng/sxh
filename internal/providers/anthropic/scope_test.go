@@ -31,7 +31,8 @@ func mcpConversation(names ...string) providers.Request {
 // CACHE-18: a first-party request that sends MCP tools inline goes as the
 // identity line and the rest, both with plain breakpoints (Claude Code's
 // "tool_based" layout); the betas stay. With only built-in tools (the
-// MCP tools deferred behind ToolSearch) the global scope stays.
+// MCP tools deferred behind ToolSearch) the global scope stays, and the
+// tools end with DeferredToolPlaceholder (defer.go).
 func TestFirstPartyScopeWithMCPTools(t *testing.T) {
 	t.Setenv("_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL", "1")
 	cases := []struct {
@@ -57,7 +58,7 @@ beta cache-diagnosis-2026-04-07
 system "You are sxh, an autonomous" -
 system "Stay inside the workspace." ephemeral scope global
 system "Available tools: Bash, Rea" ephemeral
-tools 3, 0 with cache_control
+tools 4, 0 with cache_control
 msg 0 user string "Run it."
 msg 1 system text "# Environment" ephemeral
 `,

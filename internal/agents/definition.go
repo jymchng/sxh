@@ -64,6 +64,10 @@ type Definition struct {
 	// it applies when neither CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL nor
 	// the subagentPromptCacheTtl setting is set.
 	CacheTTL string `json:"cache_ttl,omitempty"`
+	// Background always runs this agent in the background (Claude
+	// Code's `background: true` frontmatter): it matters where a call may
+	// run a subagent in the foreground (-p, or a nested call there).
+	Background bool `json:"background,omitempty"`
 	// SystemPrompt is the file body.
 	SystemPrompt string `json:"system_prompt,omitempty"`
 	// AppendPrompt adds SystemPrompt to the end of the main system
@@ -82,7 +86,7 @@ type Definition struct {
 var knownKeys = map[string]bool{
 	"name": true, "description": true, "tools": true, "disallowedtools": true, "disallowed_tools": true,
 	"model": true, "permissionmode": true, "permission_mode": true, "color": true, "memory": true,
-	"effort": true, "experimental": true,
+	"effort": true, "experimental": true, "background": true,
 }
 
 // unsupportedKeys are keys of the agent file format that this daemon
@@ -199,6 +203,13 @@ func ParseDefinition(data []byte) (Definition, error) {
 		} else {
 			def.Warnings = append(def.Warnings, fmt.Sprintf("frontmatter key \"experimental\" ignored: %q holds no cacheTtl of 5m or 1h", exp))
 		}
+	}
+	switch bg := strings.ToLower(fields.scalar("background")); bg {
+	case "", "false", "no":
+	case "true", "yes":
+		def.Background = true
+	default:
+		def.Warnings = append(def.Warnings, fmt.Sprintf("frontmatter key \"background\" ignored: %q is not true or false", bg))
 	}
 	def.Tools = fields.list("tools")
 	def.DisallowedTools = fields.list("disallowedtools")

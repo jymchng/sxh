@@ -25,6 +25,10 @@ func TestPluginAgentsAndCommandSkills(t *testing.T) {
 	}, nil)
 	ctx := context.Background()
 	sid := e.session(e.c, "admin")
+	// Driven as by -p: the subagent runs in the foreground.
+	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "entrypoint": "sdk-cli"}, nil); err != nil {
+		t.Fatal(err)
+	}
 
 	scout := func() (client.AgentDefinition, bool) {
 		defs, err := e.c.AgentDefinitions(ctx, sid)

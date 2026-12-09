@@ -3,6 +3,7 @@ package agents_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,6 +62,19 @@ func (h *harness) session(name, role string) string {
 	return id
 }
 
+// headlessSession creates a session driven as by -p (entrypoint
+// sdk-cli): Claude Code 2.1.337 offers run_in_background there, and a
+// call may run a subagent in the foreground. In an interactive session
+// every subagent runs in the background.
+func (h *harness) headlessSession(name, role string) string {
+	h.t.Helper()
+	id := h.session(name, role)
+	if err := h.c.Do(h.ctx, "session.configure", map[string]any{"session_id": id, "entrypoint": "sdk-cli"}, nil); err != nil {
+		h.t.Fatal(err)
+	}
+	return id
+}
+
 func (h *harness) submit(sessionID, input string) string {
 	h.t.Helper()
 	tr, err := h.c.TurnSubmitWith(h.ctx, sessionID, input, client.SubmitOptions{})
@@ -102,6 +116,15 @@ func (h *harness) eventually(what string, cond func() bool) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	h.t.Fatalf("timed out waiting for %s", what)
+}
+
+// req waits for the fake's i-th request of a rule and returns it:
+// subagents of an interactive session run in the background (Claude
+// Code 2.1.337), so a child's request may follow the parent's turn.
+func (h *harness) req(rule string, i int) providers.Request {
+	h.t.Helper()
+	h.eventually(fmt.Sprintf("request %d of %s", i, rule), func() bool { return len(h.d.Fake().RequestsFor(rule)) > i })
+	return h.d.Fake().RequestsFor(rule)[i]
 }
 
 // events returns the durable events of a session of the given types.

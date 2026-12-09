@@ -303,3 +303,16 @@ func TestParseDefinitionCacheTTL(t *testing.T) {
 		t.Fatalf("2h: %q %v %v", def.CacheTTL, def.Warnings, err)
 	}
 }
+
+// "background: true" frontmatter (Claude Code's agent definition key):
+// the agent always runs in the background.
+func TestDefinitionBackgroundKey(t *testing.T) {
+	d, err := ParseDefinition([]byte("---\nname: watcher\ndescription: watches\nbackground: true\n---\nWatch.\n"))
+	if err != nil || !d.Background {
+		t.Fatalf("background: %v %+v", err, d)
+	}
+	d, err = ParseDefinition([]byte("---\nname: watcher\ndescription: watches\n---\nWatch.\n"))
+	if err != nil || d.Background {
+		t.Fatalf("default background: %v %+v", err, d)
+	}
+}

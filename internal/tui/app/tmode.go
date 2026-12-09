@@ -319,7 +319,7 @@ func (t *transcriptMode) footer(w int) string {
 		all = "ctrl+e to collapse"
 	}
 	parts := []string{"Showing detailed transcript", "ctrl+o to toggle", all,
-		"v to open in " + m.editorName(), "? for shortcuts"}
+		"v to " + m.editorHint(), "? for shortcuts"}
 	right := ""
 	if q := m.tr.Query(); q != "" {
 		cur, total := m.tr.Matches()
@@ -390,7 +390,7 @@ func (t *transcriptMode) helpRows(w int) []string {
 			k("shift+home/end", actSelHome, actSelEnd) + " to select to the row's edge",
 			k("y", keymap.TranscriptCopyItem) + " to copy the selection"},
 		{k("[", keymap.TranscriptPrint) + " to print to scrollback",
-			k("v", keymap.TranscriptOpenInEditor) + " to open in " + m.editorName(),
+			k("v", keymap.TranscriptOpenInEditor) + " to " + m.editorHint(),
 			k("ctrl+e", keymap.TranscriptToggleShowAll) + " to show all"},
 	}
 	// Fit as many columns as the width allows; the rest wrap below.
@@ -505,7 +505,13 @@ func handleTmodeMsg(m *Model, msg tea.Msg) tea.Cmd {
 			}
 			return nil
 		}
-		argv := append(m.editorArgv(), msg.path)
+		ed := m.editorArgv()
+		if len(ed) == 0 {
+			_ = os.Remove(msg.path)
+			m.toasts.Show("No editor is configured. Set $EDITOR or $VISUAL.", m.now, 5*time.Second)
+			return nil
+		}
+		argv := append(ed, msg.path)
 		c := exec.Command(argv[0], argv[1:]...)
 		path := msg.path
 		return tea.ExecProcess(c, func(err error) tea.Msg { return tmEditorDoneMsg{path: path, err: err} })

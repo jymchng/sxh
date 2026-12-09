@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"io"
 	"os"
@@ -236,8 +237,8 @@ func launch(o *options) int {
 	if code, done := o.launchFlags.before(o); done {
 		return code
 	}
-	if wantsBypass(o) && rootOutsideSandbox() {
-		// Claude Code 2.1.337 refuses the same way (its message).
+	if wantsBypass(o) && rootOutsideSandbox() && !daemonAllowsBypass(o.config) {
+		// Claude Code 2.1.337 refuses the same way (its message, exit 1).
 		fmt.Fprintln(os.Stderr, "--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons")
 		return exitError
 	}
@@ -710,8 +711,22 @@ func wantsBypass(o *options) bool {
 }
 
 // rootOutsideSandbox reports the superuser outside a deliberate sandbox.
-// Claude Code 2.1.337 refuses bypassPermissions there; IS_SANDBOX=1 says
-// the machine is a sandbox, as it does for Claude Code.
+// Claude Code 2.1.337 refuses bypassPermissions there unless IS_SANDBOX=1
+// or CLAUDE_CODE_BUBBLEWRAP is set (getuid()===0 && IS_SANDBOX!=="1" &&
+// !CLAUDE_CODE_BUBBLEWRAP); sxh reads both, also as SXH_IS_SANDBOX and
+// SXH_BUBBLEWRAP.
 func rootOutsideSandbox() bool {
-	return runtime.GOOS != "windows" && os.Geteuid() == 0 && os.Getenv("IS_SANDBOX") != "1"
+	if runtime.GOOS == "windows" || os.Geteuid() != 0 {
+		return false
+	}
+	return envx.Get("IS_SANDBOX") != "1" && envx.Get("CLAUDE_CODE_BUBBLEWRAP") == ""
+}
+
+// daemonAllowsBypass reports daemon.permissions.allowBypass in the
+// settings the daemon reads. Deviation from Claude Code (owner decision
+// 2026-12-08, docs/differences-from-cc.md §8): that explicit opt-in also
+// lifts the refusal under root.
+func daemonAllowsBypass(cfgPath string) bool {
+	cfg, err := config.LoadRuntime(config.ResolvePath(cfgPath), nil)
+	return err == nil && cfg.Permissions.AllowBypass
 }

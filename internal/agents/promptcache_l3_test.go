@@ -31,6 +31,7 @@ func TestSubagentPromptCache(t *testing.T) {
 		{Name: "child", Match: "^CHILD$", Steps: []fake.ScriptStep{text("ok")}},
 	}})
 	h.waitTurn(sid, h.submit(sid, "spawn"), "COMPLETED")
+	h.eventually("child request", func() bool { return len(h.d.Fake().RequestsFor("child")) > 0 })
 	child := h.d.Fake().RequestsFor("child")
 	if len(child) == 0 {
 		t.Fatal("no child request")
@@ -43,7 +44,7 @@ func TestSubagentPromptCache(t *testing.T) {
 	if c.Cache != (providers.PromptCache{On: true, TTL: providers.CacheTTL1h, Key: sid}) {
 		t.Fatalf("child cache %+v", c.Cache)
 	}
-	if p := h.d.Fake().RequestsFor("parent")[0].Cache; p != (providers.PromptCache{On: true, TTL: providers.CacheTTL5m, Key: sid}) {
+	if p := h.req("parent", 0).Cache; p != (providers.PromptCache{On: true, TTL: providers.CacheTTL5m, Key: sid}) {
 		t.Fatalf("parent cache %+v", p)
 	}
 }

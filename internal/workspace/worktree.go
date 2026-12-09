@@ -56,6 +56,9 @@ type WorktreeResult struct {
 	RepoRoot string // top level of the source repository
 	// Created reports whether Branch was created (false = it existed).
 	Created bool
+	// Hook: a WorktreeCreate hook made the worktree (no branch; git
+	// knows nothing of it).
+	Hook bool
 }
 
 var worktreeNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
@@ -65,6 +68,21 @@ var worktreeNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 // ref name, the branch is already checked out elsewhere, or the target
 // path exists and is not empty.
 func CreateSessionWorktree(ctx context.Context, spec WorktreeSpec) (WorktreeResult, error) {
+	if h := worktreeHookFrom(ctx); h != nil {
+		name := spec.Name
+		if name == "" {
+			var b [4]byte
+			_, _ = rand.Read(b[:])
+			name = "wt-" + hex.EncodeToString(b[:])
+		}
+		path, handled, err := h.CreateWorktree(ctx, spec.Repo, name)
+		if err != nil {
+			return WorktreeResult{}, err
+		}
+		if handled {
+			return WorktreeResult{Path: path, Name: name, RepoRoot: spec.Repo, Hook: true}, nil
+		}
+	}
 	g := NewGit(spec.Repo)
 	if st := g.State(ctx); !st.IsRepo {
 		return WorktreeResult{}, fmt.Errorf("workspace: cannot create a worktree: %s", st.Reason)
@@ -323,6 +341,11 @@ func FindWorktree(ctx context.Context, dir, path string) (info WorktreeInfo, ok 
 // (git branch -D; a failure to delete the branch is reported in
 // branchErr, not err). branch must not start with "-".
 func RemoveWorktree(ctx context.Context, repo, path, branch string) (branchErr, err error) {
+	if h := worktreeHookFrom(ctx); h != nil {
+		if handled, err := h.RemoveWorktree(ctx, repo, path); handled || err != nil {
+			return nil, err
+		}
+	}
 	g := NewGit(repo)
 	if err := g.WorktreeRemove(ctx, path); err != nil {
 		return nil, err

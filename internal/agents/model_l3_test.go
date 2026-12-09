@@ -19,23 +19,27 @@ func TestAgentModelAliasL3(t *testing.T) {
 		c.Agents.SubagentModel = "haiku"
 	})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		// One response spawns the three: in an interactive session they
+		// run in the background (Claude Code 2.1.337), and a finished
+		// one's notification would join the parent's next request.
 		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{
-			calls(toolCall("a1", "Agent", map[string]any{"description": "one", "prompt": "ONE", "model": "opus", "run_in_background": false})),
-			calls(toolCall("a2", "Agent", map[string]any{"description": "two", "prompt": "TWO", "model": "sonnet", "run_in_background": false})),
-			calls(toolCall("a3", "Agent", map[string]any{"description": "three", "prompt": "THREE", "run_in_background": false})),
+			calls(toolCall("a1", "Agent", map[string]any{"description": "one", "prompt": "ONE", "model": "opus", "run_in_background": false}),
+				toolCall("a2", "Agent", map[string]any{"description": "two", "prompt": "TWO", "model": "sonnet", "run_in_background": false}),
+				toolCall("a3", "Agent", map[string]any{"description": "three", "prompt": "THREE", "run_in_background": false})),
 			text("done"),
 		}},
 		{Name: "kids", Match: "^(ONE|TWO|THREE)$", Steps: []fake.ScriptStep{text("ok")}},
 	}})
 	sid := h.session("p", "controller")
 	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
-	var models []string
+	h.eventually("three subagents", func() bool { return len(h.events(sid, event.SubagentStarted)) == 3 })
+	models := map[string]string{}
 	for _, env := range h.events(sid, event.SubagentStarted) {
-		models = append(models, payload(env)["model"].(string))
+		p := payload(env)
+		models[p["description"].(string)] = p["model"].(string)
 	}
-	want := []string{"fake-big", "sxh-fake-1", "fake-small"}
-	if len(models) != 3 || models[0] != want[0] || models[1] != want[1] || models[2] != want[2] {
-		t.Fatalf("models %v, want %v", models, want)
+	if models["one"] != "fake-big" || models["two"] != "sxh-fake-1" || models["three"] != "fake-small" {
+		t.Fatalf("models %v, want one fake-big, two sxh-fake-1, three fake-small", models)
 	}
 }
 

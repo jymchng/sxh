@@ -43,7 +43,9 @@ func newTree(t *testing.T) tree {
 }
 
 func (tr tree) opts() Options {
-	return Options{WorkspaceRoot: tr.ws, UserDir: tr.userDir, HomeDir: tr.home}
+	// AGENTS.md beside CLAUDE.md (cc-plugin-agents-md's
+	// claude-md-and-agents-md); agentsmd_test.go covers the modes.
+	return Options{WorkspaceRoot: tr.ws, UserDir: tr.userDir, HomeDir: tr.home, AgentsMode: AgentsBoth}
 }
 
 func loaded(b Bundle) []string {
@@ -81,18 +83,18 @@ func TestDiscoverChainOrderAndScopes(t *testing.T) {
 		filepath.Join(tr.userDir, "AGENTS.md"),
 		filepath.Join(tr.base, "AGENTS.md"),
 		filepath.Join(tr.repo, "CLAUDE.md"),
-		filepath.Join(tr.repo, "AGENTS.md"),
 		filepath.Join(tr.repo, "CLAUDE.local.md"),
+		filepath.Join(tr.repo, "AGENTS.md"),
 		filepath.Join(tr.repo, "pkg", "CLAUDE.md"),
-		filepath.Join(tr.ws, "AGENTS.md"),
 		filepath.Join(tr.ws, ".sxh", "AGENTS.md"),
 		filepath.Join(tr.ws, "CLAUDE.local.md"),
+		filepath.Join(tr.ws, "AGENTS.md"),
 	}
 	b.Files = treeOnly(tr, b.Files)
 	if got := loaded(b); !reflect.DeepEqual(got, want) {
 		t.Fatalf("order:\n got %v\nwant %v", got, want)
 	}
-	scopes := []Scope{ScopeUser, ScopeAncestor, ScopeAncestor, ScopeAncestor, ScopeLocal, ScopeAncestor, ScopeProject, ScopeProject, ScopeLocal}
+	scopes := []Scope{ScopeUser, ScopeAncestor, ScopeAncestor, ScopeLocal, ScopeAncestor, ScopeAncestor, ScopeProject, ScopeLocal, ScopeProject}
 	for i, f := range b.Files {
 		if f.Scope != scopes[i] {
 			t.Errorf("%s: scope %s, want %s", f.Path, f.Scope, scopes[i])
@@ -143,7 +145,7 @@ func TestDiscoverOutsideRepositoryReadsParents(t *testing.T) {
 	write(t, filepath.Join(base, "plain", "AGENTS.md"), "parent, not a repository")
 	write(t, filepath.Join(ws, "CLAUDE.md"), "here")
 	var got []string
-	for _, p := range loaded(Discover(Options{WorkspaceRoot: ws})) {
+	for _, p := range loaded(Discover(Options{WorkspaceRoot: ws, AgentsMode: AgentsBoth})) {
 		if strings.HasPrefix(p, base) {
 			got = append(got, p)
 		}
@@ -328,7 +330,7 @@ func TestPathRulesAndNestedFiles(t *testing.T) {
 
 	o := tr.opts()
 	b := Discover(o)
-	if got := loaded(b); len(got) != 2 || got[1] != filepath.Join(rules, "always.md") || b.Files[1].Scope != ScopeRule {
+	if got := loaded(b); len(got) != 2 || got[0] != filepath.Join(rules, "always.md") || b.Files[0].Scope != ScopeRule {
 		t.Fatalf("unscoped rule must load at start: %v", got)
 	}
 	if len(b.Available) != 3 {

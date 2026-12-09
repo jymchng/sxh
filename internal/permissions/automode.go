@@ -25,9 +25,18 @@ import (
 //     next blocked call asks the user instead of being denied, with the
 //     classifier's reason;
 //   - no verdict (no classifier, the model call failed, an unreadable
-//     answer): the call asks the user, as it would in default mode.
-//     Claude Code denies here ("fail closed") and tells the model to
-//     retry; asking is as safe and does not stall an attended session.
+//     answer): the call is blocked ("fails closed"), as in Claude Code
+//     2.1.337: the row reads "Not run · auto mode's check had no usable
+//     answer", PermissionDenied hooks get reason "Classifier
+//     unavailable", and the model is told "Auto mode could not evaluate
+//     this action and is blocking it for safety …" (tools.AutoUnavailableMessage)
+//     or, when the provider failed, "… is temporarily unavailable (server
+//     error) …" (tools.AutoTemporaryMessage). These blocks count towards
+//     the denial limits like classifier blocks.
+//
+// The classifier is built in the client, as Claude Code builds it (its
+// xml_2stage/xml_fast/xml_thinking stages): only the model call goes to
+// the provider (internal/permissions/automode).
 
 // ClassifyRequest is one call for the auto mode classifier.
 type ClassifyRequest struct {

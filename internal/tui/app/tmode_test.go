@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -482,5 +483,45 @@ func TestCompanyAnnouncements(t *testing.T) {
 	f.m.runPrefHooks()
 	if !strings.Contains(f.screen(), "Deploy freeze until Friday") {
 		t.Fatalf("no announcement:\n%s", f.screen())
+	}
+}
+
+// Claude Code 2.1.337's editor of the detailed transcript: $VISUAL,
+// $EDITOR, else code (-w), vi or nano on PATH; the footer names it when
+// the name has at most 8 characters, else reads `v to open in editor`.
+func TestTranscriptEditorHintAsClaudeCode(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	old := editorLookPath
+	t.Cleanup(func() { editorLookPath = old })
+	onPath := map[string]bool{}
+	editorLookPath = func(n string) (string, error) {
+		if onPath[n] {
+			return "/usr/bin/" + n, nil
+		}
+		return "", errors.New("not found")
+	}
+	for _, c := range []struct {
+		env  map[string]string
+		path []string
+		argv string
+		hint string
+	}{
+		{map[string]string{"VISUAL": "/opt/bin/emacsclient -t"}, nil, "/opt/bin/emacsclient -t", "open in editor"},
+		{map[string]string{"EDITOR": "hx"}, nil, "hx", "open in hx"},
+		{nil, []string{"vi", "nano"}, "vi", "open in vi"},
+		{nil, []string{"code", "vi"}, "code -w", "open in code"},
+		{nil, nil, "", "open in editor"},
+	} {
+		onPath = map[string]bool{}
+		for _, p := range c.path {
+			onPath[p] = true
+		}
+		f.m.o.Term.Env = term.MapEnv(c.env)
+		if got := strings.Join(f.m.editorArgv(), " "); got != c.argv {
+			t.Errorf("%v %v: argv %q, want %q", c.env, c.path, got, c.argv)
+		}
+		if got := f.m.editorHint(); got != c.hint {
+			t.Errorf("%v %v: hint %q, want %q", c.env, c.path, got, c.hint)
+		}
 	}
 }

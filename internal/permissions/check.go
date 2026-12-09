@@ -179,6 +179,7 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 			} else {
 				q.MemoryDirs = s.memoryDirsOf(sess.ID)
 			}
+			q.MemoryAgentDir = s.memoryAgentDirOf(sess.ID)
 			if q.Mode == ModeAuto || q.Mode == ModePlan {
 				q.ClassifyAllShell = as.ClassifyAllShell
 				q.PlanAuto = as.PlanAuto && !as.Disabled && s.classify != nil

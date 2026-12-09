@@ -101,9 +101,11 @@ var errNoop = errors.New("agents: no-op")
 // AgentsModule implements subagents, inter-session messaging and the hub
 // reads. Look it up with Services.Agents().
 type AgentsModule struct {
-	s    *Services
-	runs sqlite.AgentRepo
-	msgs sqlite.MessageRepo
+	s *Services
+	// dream is the auto-dream state (autodream.go).
+	dream dreamState
+	runs  sqlite.AgentRepo
+	msgs  sqlite.MessageRepo
 	// listCursors are ListAgents' page cursors.
 	listCursors listCursors
 
@@ -244,6 +246,7 @@ func (m *AgentsModule) Init(s *Services) error {
 		ToolFilters:     []agent.ToolFilter{m.filterTools},
 		ItemMappers:     map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){neutralizeToolOutput},
+		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.dreamGate},
 		AfterModelCall:  []func(context.Context, *agent.CallState, *agent.ModelResult){m.summaryAfterCall},
 	}
 	// Message delivery at tool-round boundaries (after core steering).
@@ -264,6 +267,10 @@ func (m *AgentsModule) Init(s *Services) error {
 		s.Events().RegisterCommitHook(typ, m.stampDecider)
 	}
 	s.OnEvent(event.UsageRecorded, m.onUsage)
+	s.OnEvent(event.TurnCompleted, func(ctx context.Context, env events.Envelope) {
+		go m.maybeAutoDream(context.WithoutCancel(ctx), env)
+	})
+	s.perms.SetMemoryAgentDir(m.dreamMemoryDir)
 	s.OnEvent(event.TurnStarted, m.onTurnStartedTitle)
 	s.OnEvent(event.ProcessExited, m.onChildProcessExited)
 	s.OnEvent(event.ProcessStarted, m.onChildShells)
@@ -769,6 +776,48 @@ func narrowMode(parent, def string, accepted []string) (mode, note string) {
 	return parent, fmt.Sprintf("permissionMode %q would widen the parent's mode %q; the parent's mode is kept", def, parent)
 }
 
+// subagentRunsInBackground decides where an Agent call runs, as Claude
+// Code 2.1.337 does (bundle `dr`: shouldRunAsync, with forceAsync and
+// callerIsHeadlessSubagent):
+//
+//   - an interactive session offers no run_in_background (the fork
+//     subagent is on, so `LMn()` is true): every subagent runs in the
+//     background, whatever the call says;
+//   - a headless session (-p, sdk-cli) offers it: background unless the
+//     call passes run_in_background: false;
+//   - a subagent of a headless session runs its own subagents in the
+//     foreground unless the call passes run_in_background: true;
+//   - an agent defined with `background: true` always runs in the
+//     background.
+//
+// agents.disable_background_tasks (CLAUDE_CODE_DISABLE_BACKGROUND_TASKS)
+// overrides all of these; the caller applies it.
+//
+// headless is the entrypoint of the session tree's root (a subagent
+// does not inherit the entrypoint key).
+func subagentRunsInBackground(parent *session.Session, headless bool, def agents.Definition, asked *bool) bool {
+	if def.Background {
+		return true
+	}
+	if !headless {
+		return true
+	}
+	if parent.Kind == session.KindSubagent {
+		return asked != nil && *asked
+	}
+	return asked == nil || *asked
+}
+
+// headlessTree reports whether the root of a session's tree is driven
+// as by -p (entrypoint sdk-cli).
+func (m *AgentsModule) headlessTree(ctx context.Context, s *session.Session) bool {
+	if s.Kind != session.KindSubagent {
+		return s.Config[ConfigEntrypoint] == EntrypointHeadless
+	}
+	root, err := m.s.SessionGet(ctx, m.rootOf(ctx, s.ID))
+	return err == nil && root.Config[ConfigEntrypoint] == EntrypointHeadless
+}
+
 // runTask implements the `task` tool.
 func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (tools.Result, error) {
 	if m.s.cfg.Agents.DisableBackgroundTasks {
@@ -800,6 +849,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		req.Background = !m.s.cfg.Agents.DisableBackgroundTasks
 	} else if d, ok := set.Get(typ); ok {
 		def = d
+		if req.AgentTool {
+			req.Background = subagentRunsInBackground(parent, m.headlessTree(ctx, parent), def, req.RunInBackground) && !m.s.cfg.Agents.DisableBackgroundTasks
+		}
 	} else {
 		return taskError("unknown subagent_type %q; available types: %s", typ, strings.Join(append(set.Names(), agents.Fork), ", "))
 	}
@@ -828,12 +880,15 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		return m.runRemoteTask(ctx, cc, parent, def, req, depth)
 	}
 	cfg := map[string]string{}
-	inherited := []string{ConfigProvider, ConfigModel, ConfigEffort}
+	// The entrypoint goes to every child: a subagent of a -p session is
+	// headless too (Claude Code's Agent tool and Bash texts, the
+	// run_in_background rule above).
+	inherited := []string{ConfigProvider, ConfigModel, ConfigEffort, ConfigEntrypoint}
 	if fork {
 		// The fork sends its parent's system prompt (Claude Code's fork
 		// reuses the rendered prompt): the keys that shape it.
 		inherited = append(inherited, ConfigSystemPrompt, ConfigAgentTools, ConfigAgentDisallowedTools, ConfigAgentMemory, ConfigAgentCacheTTL,
-			ConfigAgentPrompt, ConfigEntrypoint, ConfigOutputStyle)
+			ConfigAgentPrompt, ConfigOutputStyle)
 	}
 	for _, k := range inherited {
 		if v := parent.Config[k]; v != "" {
@@ -920,9 +975,13 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		}
 	}
 	wsPath, meta := parent.WorkspacePath, map[string]string{"subagent_type": def.Name, "description": req.Description}
+	dream := dreamSpawn(ctx)
+	if dream != nil {
+		meta[MetaAutoDream] = dream.dir
+	}
 	if req.Isolation == "worktree" { // TOOL-53 (agents_isolation.go)
 		psnap := m.s.sessionSettings(ctx, parent.ID, parent.WorkspacePath)
-		path, wtMeta, err := isolationWorktree(ctx, parent.WorkspacePath, func(spec workspace.WorktreeSpec) workspace.WorktreeSpec {
+		path, wtMeta, err := isolationWorktree(m.s.worktreeCtx(ctx, parent.ID, parent.WorkspacePath), parent.WorkspacePath, func(spec workspace.WorktreeSpec) workspace.WorktreeSpec {
 			return m.s.worktreeSpecFor(ctx, psnap, spec)
 		})
 		if err != nil {
@@ -952,10 +1011,13 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		m.spawnMu.Unlock()
 		if wsPath != parent.WorkspacePath {
 			cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
-			_, _ = workspace.RemoveWorktree(cctx, meta[MetaWorktreeRepo], wsPath, meta[MetaWorktreeBranch])
+			_, _ = workspace.RemoveWorktree(m.s.worktreeCtx(cctx, parent.ID, parent.WorkspacePath), meta[MetaWorktreeRepo], wsPath, meta[MetaWorktreeBranch])
 			cancel()
 		}
 		return taskError("task: could not create the subagent session: %v", err)
+	}
+	if dream != nil {
+		m.registerDream(child.ID, dream)
 	}
 	run := &sqlite.SubagentRun{
 		ChildSessionID: child.ID, ParentSessionID: parent.ID, ParentTurnID: cc.TurnID, ParentCallID: cc.CallID,
@@ -981,7 +1043,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		}
 	}
 	input := req.Prompt
-	if fork {
+	if fork && dream == nil {
 		input = ccprompt.ForkDirective(req.Prompt)
 	}
 	tr, err := m.s.TurnSubmitWith(ctx, SubmitOptions{
@@ -1311,6 +1373,9 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		return
 	}
 	m.signalWaiters(childID)
+	if m.dreamEnded(ctx, childID, status) {
+		return // a dream reports to nobody (autodream.go)
+	}
 	if !run.Background || recovering || status == agents.StatusInterrupted || tr.Metadata["source"] == SourceUser {
 		return
 	}
