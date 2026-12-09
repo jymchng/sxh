@@ -106,23 +106,32 @@ func (m *Model) dropLocalPrompts() {
 }
 
 // midTurnCommands are the commands that run at once while a turn runs:
-// Claude Code 2.1.336's `immediate` commands, for its inline (classic)
-// screen, mapped onto sxh's names (nil: always; else when it returns
-// true for the arguments). The sxh-only commands that act on the running
-// turn, its queue or other sessions run at once too. Every other
-// command, every custom command and every skill waits for the turn's end.
+// Claude Code 2.1.337's `immediate` commands as its fullscreen renderer
+// (sxh's only one) has them, mapped onto sxh's names (nil: always; else
+// when it returns true for the arguments). The sxh-only commands that act
+// on the running turn, its queue or other sessions run at once too. Every
+// other command, every custom command and every skill waits for the
+// turn's end.
 var midTurnCommands = map[string]func(args string) bool{
 	// Claude Code: immediate: true.
-	"btw": nil, "color": nil, "effort": nil, "exit": nil, "feedback": nil, "focus": nil,
-	"goal": nil, "hooks": nil, "mcp": nil, "model": nil, "permissions": nil, "plugin": nil,
-	"rename": nil, "skills": nil, "status": nil, "tasks": nil, "usage": nil,
-	// Claude Code: immediate when given arguments (add-dir, config).
-	"add-dir": hasArgs, "remove-dir": hasArgs, "config": hasArgs,
+	"autocompact": nil, "btw": nil, "color": nil, "effort": nil, "exit": nil, "fast": nil,
+	"feedback": nil, "bug": nil, "focus": nil, "goal": nil, "hooks": nil, "mcp": nil,
+	"model": nil, "permissions": nil, "plugin": nil, "rename": nil, "skills": nil,
+	"status": nil, "tasks": nil, "usage": nil, "workflows": nil,
+	// Claude Code, fullscreen: immediate (add-dir, config, theme, diff
+	// always; help without arguments; background without arguments;
+	// sandbox unless installing).
+	"add-dir": nil, "config": nil, "theme": nil, "diff": nil,
+	"help": noArgs, "background": noArgs,
+	"sandbox": func(args string) bool { return strings.TrimSpace(args) != "install" },
 	// sxh only: they act on the running turn, the queue, the approvals,
 	// background agents, other sessions or the view.
-	"interrupt": nil, "steer": nil, "unqueue": nil, "approvals": nil, "stop-agents": nil,
+	"remove-dir": hasArgs,
+	"interrupt":  nil, "steer": nil, "unqueue": nil, "approvals": nil, "stop-agents": nil,
 	"agents": nil, "todos": nil, "hub": nil, "back": nil, "msg": nil, "profile": nil,
 }
+
+func noArgs(args string) bool { return strings.TrimSpace(args) == "" }
 
 func hasArgs(args string) bool { return strings.TrimSpace(args) != "" }
 

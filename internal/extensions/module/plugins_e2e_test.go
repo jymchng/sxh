@@ -96,7 +96,7 @@ func TestPlugins(t *testing.T) {
 	if !strings.Contains(mustJSON(pl.Problems), "broken") {
 		t.Fatalf("broken plugin not reported: %+v", pl.Problems)
 	}
-	if cl, _ := e.c.CommandsList(ctx, sid); len(own(cl)) != 0 {
+	if cl, _ := ownCommands(e.c.CommandsList(ctx, sid)); len(cl.Commands) != 0 {
 		t.Fatalf("disabled plugin contributes commands: %+v", cl.Commands)
 	}
 
@@ -120,7 +120,7 @@ func TestPlugins(t *testing.T) {
 		t.Fatalf("plugin.state_changed = %v", ev)
 	}
 
-	cl, _ := e.c.CommandsList(ctx, sid)
+	cl, _ := ownCommands(e.c.CommandsList(ctx, sid))
 	cmds := commandMap(cl)
 	if c := cmds["toolkit:deploy"]; c.Plugin != "toolkit" || c.Source != "plugin:toolkit" {
 		t.Fatalf("plugin command = %+v (all: %+v)", c, cl.Commands)
@@ -160,13 +160,13 @@ func TestPlugins(t *testing.T) {
 	if pl.Plugins[0].Status != "changed" || pl.Plugins[0].EnabledDigest != rep.Digest {
 		t.Fatalf("changed plugin = %+v", pl.Plugins[0])
 	}
-	if cl, _ := e.c.CommandsList(ctx, sid); len(own(cl)) != 0 {
+	if cl, _ := ownCommands(e.c.CommandsList(ctx, sid)); len(cl.Commands) != 0 {
 		t.Fatalf("changed plugin still loaded: %+v", cl.Commands)
 	}
 	if _, err := e.c.PluginEnable(ctx, client.PluginEnableOptions{Name: "toolkit", Scope: "user"}); err != nil {
 		t.Fatal(err)
 	}
-	if cl, _ := e.c.CommandsList(ctx, sid); len(cl.Commands) == 0 {
+	if cl, _ := ownCommands(e.c.CommandsList(ctx, sid)); len(cl.Commands) == 0 {
 		t.Fatal("re-enabled plugin not loaded")
 	}
 
@@ -174,7 +174,7 @@ func TestPlugins(t *testing.T) {
 	if err != nil || p.Status != "disabled" {
 		t.Fatalf("disable = %+v %v", p, err)
 	}
-	if cl, _ := e.c.CommandsList(ctx, sid); len(own(cl)) != 0 {
+	if cl, _ := ownCommands(e.c.CommandsList(ctx, sid)); len(cl.Commands) != 0 {
 		t.Fatalf("disabled plugin still loaded: %+v", cl.Commands)
 	}
 }
@@ -196,9 +196,30 @@ func TestProjectPlugin(t *testing.T) {
 	if _, err := e.c.PluginEnable(ctx, client.PluginEnableOptions{SessionID: sid, Name: "pp", Scope: "project"}); err != nil {
 		t.Fatal(err)
 	}
-	cl, _ := e.c.CommandsList(ctx, sid)
-	if names := commandMap(cl); len(own(cl)) != 2 || names["pp:go"].Scope != "project" {
+	cl, _ := ownCommands(e.c.CommandsList(ctx, sid))
+	if names := commandMap(cl); len(names) != 2 || names["pp:go"].Scope != "project" {
 		t.Fatalf("project plugin commands = %+v", cl.Commands)
+	}
+	// plugin.uninstall removes the directory and the plugin's state.
+	var out struct{ Name, Scope, Dir string }
+	if err := e.c.Do(ctx, "plugin.uninstall", map[string]any{"session_id": sid, "name": "../pp", "scope": "project"}, &out); rpcCode(err) != -32602 {
+		t.Fatalf("uninstall with a bad name: %v", err)
+	}
+	if err := e.c.Do(ctx, "plugin.uninstall", map[string]any{"session_id": sid, "name": "pp", "scope": "project"}, &out); err != nil || out.Name != "pp" {
+		t.Fatalf("uninstall = %+v %v", out, err)
+	}
+	if _, err := os.Stat(out.Dir); !os.IsNotExist(err) {
+		t.Fatalf("plugin directory still there: %v", err)
+	}
+	if cl, _ := e.c.CommandsList(ctx, sid); cl != nil {
+		for _, c := range cl.Commands {
+			if c.Plugin != "" || c.Scope != "bundled" {
+				t.Fatalf("uninstalled plugin still loaded: %+v", cl.Commands)
+			}
+		}
+	}
+	if err := e.c.Do(ctx, "plugin.uninstall", map[string]any{"session_id": sid, "name": "pp", "scope": "project"}, &out); rpcCode(err) != -32001 {
+		t.Fatalf("second uninstall: %v", err)
 	}
 }
 

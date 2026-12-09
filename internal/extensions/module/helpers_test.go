@@ -295,3 +295,30 @@ func modelContext(req providers.Request) string {
 	}
 	return out
 }
+
+// ownCommands drops the bundled skills (bundled_test.go covers them)
+// from a commands.list result.
+func ownCommands(list *client.CommandList, err error) (*client.CommandList, error) {
+	if list == nil {
+		return list, err
+	}
+	cp := *list
+	cp.Commands = nil
+	for _, c := range list.Commands {
+		if c.Scope != "bundled" && c.Source != "workflow" && c.Source != "bundled" {
+			cp.Commands = append(cp.Commands, c)
+		}
+	}
+	return &cp, err
+}
+
+// ownSkills drops the bundled skills from a skills.list result.
+func ownSkills(list []client.SkillInfo) []client.SkillInfo {
+	var out []client.SkillInfo
+	for _, s := range list {
+		if s.Scope != "bundled" {
+			out = append(out, s)
+		}
+	}
+	return out
+}

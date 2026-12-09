@@ -1,9 +1,11 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -40,18 +42,25 @@ type workspaceRoots struct {
 // keeps "Did not add a working directory.". /remove-dir is sxh's own.
 
 // addDirID is the id of the /add-dir dialog, addDirAskID the id of the
-// confirmation /add-dir <path> asks first.
+// confirmation /add-dir <path> asks first, addDirTrustID the id of the
+// trust prompt before an untrusted directory is added.
 const (
-	addDirID    = "add-dir"
-	addDirAskID = "add-dir-ask"
+	addDirID      = "add-dir"
+	addDirAskID   = "add-dir-ask"
+	addDirTrustID = "add-dir-trust"
+	// addDirManage follows every success text, dim (Claude Code
+	// 2.1.337's `${text} ${dim("· /permissions to manage")}`).
+	addDirManage = " · /permissions to manage"
+	// addDirHelp is the dialogs' help line.
+	addDirHelp = "sxh will be able to read files in this directory and make edits when auto-accept edits is on."
 	// featureAddDirCheck is session.add_dir {check: true}.
 	featureAddDirCheck = "add_dir_check"
 )
 
 func init() {
 	commands.Register(&commands.Command{
-		Name: "add-dir", ArgHint: "[path]",
-		Description: "Add a new working directory",
+		Name: "add-dir", ArgHint: "<path>",
+		Description: "Add a working directory",
 		Gate:        string(daemonlink.GateRoots),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
@@ -67,12 +76,15 @@ func init() {
 			}
 			return call(m, "session.add_dir", map[string]any{"session_id": m.sid(), "path": path}, func(m *Model, r workspaceRoots, err error) tea.Cmd {
 				text := m.addDirOutcome(path, r, err)
+				if t, ok := m.insideCwdText(path, r); ok && err == nil && r.Added == "" {
+					text = t
+				}
 				fallback := noticeFallback(text)
 				if err != nil {
 					// Claude Code: "Path x was not found." as a user record.
 					fallback = func(m *Model) tea.Cmd { return m.failed("session.add_dir", err) }
 				}
-				return m.record("add-dir", args, text, recUser, fallback)
+				return tea.Batch(m.record("add-dir", args, text, recUser, fallback))
 			})
 		},
 	})
@@ -140,28 +152,54 @@ func (m *Model) rootsLine(r workspaceRoots) string {
 }
 
 // openAddDir opens the /add-dir dialog: a directory path field, as
-// Claude Code's "Add directory to workspace".
+// Claude Code's "Add directory to workspace". Enter on an empty field
+// says "Give a directory path."; a refusal, or a directory already
+// covered by a working directory other than the original one, stays in
+// the field as an error; a subdirectory of the original working
+// directory closes with Claude Code's text for it.
 func (m *Model) openAddDir() tea.Cmd {
 	d := &kit.Input{
 		InputID: addDirID, Heading: "Add directory to workspace",
-		Help:        []string{"  " + kit.Dim(m.env(), "sxh will be able to read files in this directory and make edits when accept edits is on.")},
-		Label:       "Directory path: ",
+		Help:        []string{"  " + kit.Dim(m.env(), addDirHelp)},
+		Caption:     "Directory path",
 		Placeholder: "../other-project",
 		Hint:        "Enter to add · Esc to cancel",
 		Stay:        true,
+		EmptyErr:    "Give a directory path.",
 		Suggest:     m.dirSuggestions,
 	}
 	d.Submit = func(v string) tea.Cmd {
 		path := m.resolveDir(v)
-		return call(m, "session.add_dir", map[string]any{"session_id": m.sid(), "path": path}, func(m *Model, r workspaceRoots, err error) tea.Cmd {
-			// Claude Code keeps a refusal, or an exact match of a
-			// working directory, in the dialog; the user edits the path.
-			if err != nil || (r.Added == "" && m.exactRoot(path, r)) {
-				d.Err = m.addDirOutcome(path, r, err)
-				return nil
+		add := func(m *Model) tea.Cmd {
+			return call(m, "session.add_dir", map[string]any{"session_id": m.sid(), "path": path}, func(m *Model, r workspaceRoots, err error) tea.Cmd {
+				if err != nil {
+					d.Err = m.addDirOutcome(path, r, err)
+					return nil
+				}
+				if r.Added == "" {
+					if text, ok := m.insideCwdText(path, r); ok {
+						return tea.Batch(dialogs.Close(addDirID, ""), m.record("add-dir", "", text, recUser, noticeFallback(text)))
+					}
+					d.Err = m.addDirOutcome(path, r, nil)
+					return nil
+				}
+				text := m.addDirOutcome(path, r, nil)
+				return tea.Batch(dialogs.Close(addDirID, ""), m.record("add-dir", "", text, recUser, noticeFallback(text)))
+			})
+		}
+		if !m.gate(featureAddDirCheck) {
+			return add(m)
+		}
+		// Check first: an untrusted directory asks before it is added.
+		return call(m, "session.add_dir", map[string]any{"session_id": m.sid(), "path": path, "check": true}, func(m *Model, r workspaceRoots, err error) tea.Cmd {
+			if err != nil || r.Added == "" {
+				return add(m)
 			}
-			text := m.addDirOutcome(path, r, nil)
-			return tea.Batch(dialogs.Close(addDirID, ""), m.record("add-dir", "", text, recUser, noticeFallback(text)))
+			abs := r.Added
+			return m.addDirTrust(abs, func(m *Model) tea.Cmd { return add(m) }, func(m *Model) tea.Cmd {
+				text := "Did not add " + m.showPath(abs) + " as a working directory."
+				return tea.Batch(dialogs.Close(addDirID, ""), m.record("add-dir", "", text, recUser, toastFallback(text, 4*time.Second)))
+			})
 		})
 	}
 	d.Cancel = func() tea.Cmd {
@@ -171,13 +209,69 @@ func (m *Model) openAddDir() tea.Cmd {
 	return m.Push(d)
 }
 
+// addDirTrustMsg carries the trust check of an /add-dir target.
+type addDirTrustMsg struct {
+	dir     string
+	ask     bool
+	info    dialogs.TrustInfo
+	yes, no func(m *Model) tea.Cmd
+}
+
+// addDirTrust asks Claude Code's "Adding a new directory:" before an
+// untrusted directory is added (its EJt), then runs yes or no; a trusted
+// directory (or a daemon without workspace trust) goes on at once.
+func (m *Model) addDirTrust(dir string, yes, no func(m *Model) tea.Cmd) tea.Cmd {
+	link, caps := m.o.Link, m.o.Caps
+	return async(func() func(*Model) tea.Cmd {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		info, need, _ := TrustNeeded(ctx, link, caps, dir)
+		msg := addDirTrustMsg{dir: dir, ask: need, info: info, yes: yes, no: no}
+		return func(m *Model) tea.Cmd { return m.addDirTrusted(msg) }
+	})
+}
+
+func (m *Model) addDirTrusted(msg addDirTrustMsg) tea.Cmd {
+	if !msg.ask {
+		return msg.yes(m)
+	}
+	return m.Push(m.dirTrustMenu(dirTrust{
+		id: addDirTrustID, dir: msg.dir, info: msg.info, adding: true,
+		yes: func() tea.Cmd {
+			// The answer holds for this session: trusting is recorded as
+			// /cd does (a failure to save it only logs there too).
+			return tea.Batch(dialogs.Close(addDirTrustID, ""), call(m, "workspace.trust.set", map[string]any{"path": msg.dir, "trusted": true},
+				func(m *Model, _ json.RawMessage, _ error) tea.Cmd { return msg.yes(m) }))
+		},
+		no: func() tea.Cmd { return tea.Batch(dialogs.Close(addDirTrustID, ""), msg.no(m)) },
+	}))
+}
+
+// insideCwdText is Claude Code's text for a directory inside the
+// original working directory (its e2o). sxh loads skills, commands and
+// agents only from the session's primary directory, so nothing is
+// loaded from a subdirectory: Claude Code's text for that case.
+func (m *Model) insideCwdText(path string, r workspaceRoots) (string, bool) {
+	p := filepath.Clean(path)
+	if m.exactRoot(path, r) || !within(r.Primary, p) {
+		return "", false
+	}
+	for _, root := range r.Roots {
+		if within(root, p) {
+			return "", false
+		}
+	}
+	return m.showPath(path) + " is inside the current working directory " + m.showPath(r.Primary) +
+		"; skills, commands, and agents from additional directories are disabled in this session, so nothing was loaded.", true
+}
+
 // addDirOutcome is Claude Code's text for an /add-dir result.
 func (m *Model) addDirOutcome(path string, r workspaceRoots, err error) string {
 	if err != nil {
 		return errText(err)
 	}
 	if r.Added != "" {
-		return "Added " + m.showPath(r.Added) + " as a working directory for this session · /remove-dir to remove it"
+		return "Added " + m.showPath(r.Added) + " as a working directory for this session" + addDirManage
 	}
 	p := filepath.Clean(path)
 	switch {
@@ -223,6 +317,11 @@ func (m *Model) addDirAsk(args, path string) tea.Cmd {
 	return call(m, "session.add_dir", map[string]any{"session_id": m.sid(), "path": path, "check": true}, func(m *Model, r workspaceRoots, err error) tea.Cmd {
 		if err != nil || r.Added == "" {
 			text := m.addDirOutcome(path, r, err)
+			if err == nil {
+				if t, ok := m.insideCwdText(path, r); ok {
+					text = t
+				}
+			}
 			fallback := noticeFallback(text)
 			if err != nil {
 				fallback = func(m *Model) tea.Cmd { return m.failed("session.add_dir", err) }
@@ -234,6 +333,17 @@ func (m *Model) addDirAsk(args, path string) tea.Cmd {
 			text := "Did not add " + m.showPath(abs) + " as a working directory."
 			return m.record("add-dir", args, text, recUser, toastFallback(text, 4*time.Second))
 		}
+		return m.addDirTrust(abs, func(m *Model) tea.Cmd { return m.addDirAskMenu(args, abs, declined) }, func(m *Model) tea.Cmd {
+			// Claude Code names the path as typed here.
+			text := "Did not add " + strings.TrimSpace(args) + " as a working directory."
+			return m.record("add-dir", args, text, recUser, toastFallback(text, 4*time.Second))
+		})
+	})
+}
+
+// addDirAskMenu is /add-dir <path>'s "Add directory to workspace" menu.
+func (m *Model) addDirAskMenu(args, abs string, declined func() tea.Cmd) tea.Cmd {
+	{
 		opts := []dialogs.Option{
 			{Label: "Yes, for this session", Value: "yes-session"},
 			{Label: "Yes, and remember this directory", Value: "yes-remember"},
@@ -243,7 +353,7 @@ func (m *Model) addDirAsk(args, path string) tea.Cmd {
 			PaneID: addDirAskID, Heading: "Add directory to workspace",
 			Subtitle: []string{
 				"  " + m.env().Theme.Render(theme.Suggestion, m.showPath(abs)),
-				"  " + kit.Dim(m.env(), "sxh will be able to read files in this directory and make edits when accept edits is on."),
+				"  " + kit.Dim(m.env(), addDirHelp),
 			},
 			Sel:  dialogs.NewSelect(opts),
 			Hint: "Enter to select · Esc to cancel",
@@ -256,7 +366,7 @@ func (m *Model) addDirAsk(args, path string) tea.Cmd {
 			},
 			Cancel: func() tea.Cmd { return tea.Batch(dialogs.Close(addDirAskID, ""), declined()) },
 		})
-	})
+	}
 }
 
 // addDirConfirmed adds abs and, when remember is set, appends it to the
@@ -271,7 +381,7 @@ func (m *Model) addDirConfirmed(args, abs string, remember bool) tea.Cmd {
 			if err != nil {
 				fallback = func(m *Model) tea.Cmd { return m.failed("session.add_dir", err) }
 			}
-			return m.record("add-dir", args, text, recUser, fallback)
+			return tea.Batch(m.record("add-dir", args, text, recUser, fallback))
 		}
 		added := r.Added
 		if added == "" {
@@ -280,11 +390,11 @@ func (m *Model) addDirConfirmed(args, abs string, remember bool) tea.Cmd {
 		return call(m, "settings.update", map[string]any{
 			"session_id": m.sid(), "scope": "local", "key": "permissions.additionalDirectories", "op": "add", "value": []string{added},
 		}, func(m *Model, _ json.RawMessage, serr error) tea.Cmd {
-			text := "Added " + m.showPath(added) + " as a working directory and saved to local settings"
+			text := "Added " + m.showPath(added) + " as a working directory and saved to local settings" + addDirManage
 			if serr != nil {
-				text = "Added " + m.showPath(added) + " as a working directory. Couldn't save it to local settings: " + errText(serr)
+				text = "Added " + m.showPath(added) + " as a working directory. Couldn't save it to local settings: " + errText(serr) + addDirManage
 			}
-			return m.record("add-dir", args, text, recUser, noticeFallback(text))
+			return tea.Batch(m.record("add-dir", args, text, recUser, noticeFallback(text)))
 		})
 	})
 }
@@ -335,4 +445,30 @@ func dirSuggest(value, base, home string) []kit.Suggestion {
 		}
 	}
 	return out
+}
+
+// Claude Code prints the directories of /add-dir's texts in bold and
+// "· /permissions to manage" dim.
+var addDirBold = []*regexp.Regexp{
+	regexp.MustCompile(`^Added (.+?) as a working directory`),
+	regexp.MustCompile(`^Did not add (.+) as a working directory\.$`),
+	regexp.MustCompile(`^(.+?) is inside the current working directory (.+?);`),
+	regexp.MustCompile(`^Path (.+) was not found\.$`),
+	regexp.MustCompile(`^(.+) is not a directory\. Did you mean to add the parent directory (.+)\?$`),
+}
+
+func init() {
+	styleRecords["add-dir"] = func(th *theme.Theme, line string) string {
+		suffix := ""
+		if l, ok := strings.CutSuffix(line, addDirManage); ok {
+			line, suffix = l, " "+th.Render(theme.Subtle, strings.TrimPrefix(addDirManage, " "))
+		}
+		for _, re := range addDirBold {
+			if re.MatchString(line) {
+				line = styleMatches(th, re, line)
+				break
+			}
+		}
+		return line + suffix
+	}
 }

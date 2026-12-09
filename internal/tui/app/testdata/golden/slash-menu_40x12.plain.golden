@@ -2,11 +2,11 @@
  ▀▀▄   █   █▀▀▄  ~/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀
 
+  ❯ /cd             Move this session
+                    to a new working…
+    /copy           Copy the last
+                    response to clipb…
 ───────────────────────────── calc-mod ─
 ❯ /c
 ────────────────────────────────────────
-❯ /cd               Move this session to
-                    another directory;…
-  /clear            Start a new session…
-  /color            Set the prompt bar…
-  ↓ 13 more
+

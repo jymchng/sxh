@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -93,7 +94,7 @@ func TestResumePickerEscAndEmptyState(t *testing.T) {
 		l.Respond("session.list", map[string]any{"sessions": []any{}})
 	}, "session_list")
 	g.command("/resume")
-	g.mustContain("No sessions in this workspace yet")
+	g.mustContain("No sessions in this project yet")
 }
 
 func TestResumePickerRenameAndPreview(t *testing.T) {
@@ -128,13 +129,12 @@ func TestResumeWithArgument(t *testing.T) {
 	}
 	g := resumeFixture(t)
 	g.command("/resume nothing-like-this")
-	if !strings.Contains(g.toastText(), "No session matches") {
-		t.Fatalf("toast %q", g.toastText())
-	}
+	g.mustContain("Session nothing-like-this was not found.")
 	h := resumeFixture(t)
-	h.command("/resume ses-") // ambiguous prefix -> picker with the query
-	if h.topID() != resume.ID {
-		t.Fatalf("ambiguous: top %q", h.topID())
+	h.command("/resume ses-") // an id prefix does not match (Claude Code)
+	h.mustContain("Session ses- was not found.")
+	if h.topID() == resume.ID {
+		t.Fatal("picker opened")
 	}
 }
 
@@ -150,12 +150,13 @@ func TestRenameCommand(t *testing.T) {
 		t.Fatalf("params %+v", p)
 	}
 	f.mustContain("⎿  Session renamed to: better name")
-	// Without an argument a name field opens.
+	// Without an argument a daemon that cannot generate a name gets a
+	// name field.
 	f.command("/rename")
 	if f.topID() != "rename" {
 		t.Fatalf("top %q", f.topID())
 	}
-	f.mustContain("Rename session", "Name: calc-mod")
+	f.mustContain("Rename session", "New session name:")
 	f.key("esc")
 	// Gate closed: listed with its reason.
 	g := newTUI4Fixture(t, nil)
@@ -208,6 +209,7 @@ func TestRenameUpdatesMirror(t *testing.T) {
 
 func TestBranchSwitchesToFork(t *testing.T) {
 	f := resumeFixture(t)
+	conversation(f, 1)
 	f.link.Respond("session.fork", map[string]any{"id": "ses-fork", "name": "trybranch", "workspace_path": "/home/dev/src/calc", "status": "ACTIVE"})
 	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-fork", Name: "trybranch", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
 	f.command("/branch trybranch")
@@ -222,11 +224,12 @@ func TestBranchSwitchesToFork(t *testing.T) {
 	if f.m.s.ID() != "ses-fork" {
 		t.Fatalf("not switched: %s", f.m.s.ID())
 	}
-	f.mustContain(`Branched session "trybranch". You're now in the new one (ses-fork).`, "/resume ses-1")
+	f.mustContain(`Branched session "trybranch". You're now in the new one (ses-fork).`, `/resume ses-1 ("calc-mod")`, "`sxh -r ses-1`")
 }
 
 func TestGoldenBranchResult(t *testing.T) {
 	goldens(t, "branch-result", resumeFixture, func(f *fixture) {
+		conversation(f, 1)
 		f.link.Respond("session.fork", map[string]any{"id": "ses-fork", "name": "trybranch"})
 		f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-fork", Name: "trybranch", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
 		f.command("/branch trybranch")
@@ -235,29 +238,62 @@ func TestGoldenBranchResult(t *testing.T) {
 
 func TestForkInBackgroundWithPrompt(t *testing.T) {
 	f := resumeFixture(t)
-	f.link.Respond("session.fork", map[string]any{"id": "ses-fork-1234567890", "name": "long.txt chunk synopsis"})
+	conversation(f, 1)
+	f.link.Respond("session.fork", map[string]any{"id": "ses_fork1234567890", "name": "calc-mod"})
 	f.command("/fork summarise the chunks")
 	if f.m.s.ID() != "ses-1" {
 		t.Fatal("/fork must keep the user in the current session")
 	}
+	// The copy keeps the session's name, as Claude Code's /fork.
+	var fp struct {
+		Name string `json:"name"`
+	}
+	lastParams(t, f.link, "session.fork", &fp)
+	if fp.Name != "calc-mod" {
+		t.Fatalf("fork name %q", fp.Name)
+	}
 	subs := f.link.CallsTo("turn.submit")
-	if len(subs) != 1 || subs[0].Args[0] != "ses-fork-1234567890" || subs[0].Args[1] != "summarise the chunks" {
+	if len(subs) != 1 || subs[0].Args[0] != "ses_fork1234567890" || subs[0].Args[1] != "summarise the chunks" {
 		t.Fatalf("submit %+v", subs)
 	}
-	f.mustContain("⎿  session running · long.txt chunk synopsis · ses-fork-123")
+	f.mustContain("session running · calc-mod · fork1234 · edits this checkout")
 	// Without a prompt: no turn.
 	g := resumeFixture(t)
+	conversation(g, 1)
 	g.link.Respond("session.fork", map[string]any{"id": "ses-f2", "name": "copy"})
 	g.command("/fork")
 	if len(g.link.CallsTo("turn.submit")) != 0 {
 		t.Fatal("/fork without a prompt must not start a turn")
 	}
-	g.mustContain("session idle · copy · ses-f2")
-	// The notice closes when the conversation moves on.
-	g.key("esc")
-	if g.topID() != "" {
-		t.Fatalf("notice not closed by Esc: %q", g.topID())
+	g.mustContain("session waiting for a prompt · copy · ses-f2 · edits this checkout")
+	// Nothing to copy yet.
+	h := resumeFixture(t)
+	h.command("/fork")
+	if h.toastText() != "Nothing to fork yet. Send a message first." || len(h.link.CallsTo("session.fork")) != 0 {
+		t.Fatalf("empty fork: toast %q", h.toastText())
 	}
+}
+
+func TestForkAndBranchRecords(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(scriptSessions), append([]string{"session_list", "session_rename", "fork"}, recFeatures...)...)
+	f.command("/branch")
+	wantRecord(t, f, "branch", "", "Couldn't branch the session: No messages to branch", "", false)
+	f.command("/fork")
+	wantRecord(t, f, "fork", "", "Nothing to fork yet. Send a message first.", "", false)
+	conversation(f, 1)
+	f.link.Handle("session.fork", func(any) (any, error) { return nil, errors.New("disk full") })
+	f.command("/fork go on")
+	wantRecord(t, f, "fork", "go on", "Couldn't fork: disk full. This session is unaffected; try again.", "", false)
+	f.command("/branch")
+	wantRecord(t, f, "branch", "", "Couldn't branch the session: disk full", "", false)
+	f.link.Respond("session.fork", map[string]any{"id": "ses_abcdef0123", "name": "calc-mod"})
+	f.command("/fork")
+	wantRecord(t, f, "fork", "", "session waiting for a prompt · calc-mod · abcdef01 · edits this checkout", "system", false)
+	// /branch without a name: the name is not quoted.
+	f.link.Respond("session.fork", map[string]any{"id": "ses-fork", "name": "question 1 (Branch)"})
+	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-fork", Name: "question 1 (Branch)", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
+	f.command("/branch")
+	wantRecord(t, f, "branch", "", "Branched session. You're now in the new one (ses-fork). Back to the original: /resume ses-1 (\"calc-mod\"), or `sxh -r ses-1` in a new terminal.", "system", false)
 }
 
 func TestBranchGateClosed(t *testing.T) {
@@ -290,7 +326,8 @@ func TestClearKeepsTheOldSessionResumable(t *testing.T) {
 			t.Fatalf("/clear called %s", m)
 		}
 	}
-	if !strings.Contains(f.toastText(), "the previous one stays in sxh-daemon") {
+	// Claude Code's /clear shows nothing.
+	if f.toastText() != "" {
 		t.Fatalf("toast %q", f.toastText())
 	}
 }

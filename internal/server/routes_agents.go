@@ -6,6 +6,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/attachment"
@@ -16,7 +17,7 @@ import (
 func init() {
 	RegisterRoutes("agents", agentRoutes)
 	RegisterFeatures("subagents", "background_agents", "agent_definitions", "session_tree", "hub_child_decisions", "agent_mentions",
-		"subagent_waiting", "agent_tool_counts", "agent_background", "agent_foreground", "subagent_effort", "subagent_shells")
+		"subagent_waiting", "agent_tool_counts", "agent_background", "agent_foreground", "subagent_effort", "subagent_shells", "agent_fork_directive")
 }
 
 // agentsModule returns the loaded agents module or an unavailable error.
@@ -84,6 +85,43 @@ func agentRoutes(s *Server) []RouteSpec {
 		}},
 		{Method: methods.AgentForeground, Role: attachment.Controller, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			return agentMove(ctx, s, params, false)
+		}},
+		{Method: methods.AgentFork, Role: attachment.Controller, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string                  `json:"session_id"`
+				Directive string                  `json:"directive"`
+				Extra     []application.ForkExtra `json:"extra_messages"`
+				Origin    string                  `json:"origin"`
+				// Task is /subtask's form: Claude Code's subtask naming
+				// and its {started, refused} answer.
+				Task string `json:"task"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			if p.Directive == "" && p.Task != "" {
+				if p.SessionID == "" {
+					return nil, jsonrpc.InvalidParams("session_id is required")
+				}
+				res, err := s.App().Subtask(ctx, p.SessionID, p.Task)
+				if err != nil {
+					return nil, MapError(err)
+				}
+				return res, nil
+			}
+			m, rerr := agentsModule(s)
+			if rerr != nil {
+				return nil, rerr
+			}
+			res, err := m.ForkDirective(ctx, p.SessionID, p.Directive, p.Extra)
+			var fr *application.ForkRefusedError
+			if errors.As(err, &fr) {
+				return nil, jsonrpc.Conflict(fr.Text)
+			}
+			if err != nil {
+				return nil, agentsErr(err)
+			}
+			return res, nil
 		}},
 		{Method: methods.AgentDefinitionsList, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {

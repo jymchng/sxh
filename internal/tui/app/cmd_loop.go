@@ -1,55 +1,33 @@
 package app
 
 import (
-	"regexp"
-	"strconv"
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
-	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
-// /loop, /goal, /peers (/list-agents) and /msg (BG-22, BG-25, MSG-10,
-// MSG-12; BE-E1 schedules.md, BE-E2 messaging.md).
-
-// defaultLoopInterval is /loop's interval when none is given.
-const defaultLoopInterval = 10 * time.Minute
-
-var intervalRe = regexp.MustCompile(`^(\d+)(s|m|h|d)$`)
-
-// parseLoop splits `/loop [interval] [prompt]`.
-func parseLoop(args string) (time.Duration, string, bool) {
-	args = strings.TrimSpace(args)
-	first, rest, _ := strings.Cut(args, " ")
-	if m := intervalRe.FindStringSubmatch(strings.ToLower(first)); m != nil {
-		n, _ := strconv.Atoi(m[1])
-		unit := map[string]time.Duration{"s": time.Second, "m": time.Minute, "h": time.Hour, "d": 24 * time.Hour}[m[2]]
-		return time.Duration(n) * unit, strings.TrimSpace(rest), true
-	}
-	return defaultLoopInterval, args, false
-}
+// /goal, /peers (/list-agents) and /msg (BG-25, MSG-10, MSG-12; BE-E2
+// messaging.md). /loop is the daemon's bundled skill (internal/
+// bundledskills, as Claude Code 2.1.337's): the model schedules with
+// CronCreate or ScheduleWakeup.
 
 func init() {
 	commands.Register(&commands.Command{
-		Name: "loop", ArgHint: "[interval] [prompt]", Description: "Run a prompt now and on a schedule (no args: list loops)",
-		Gate: string(daemonlink.GateSchedules),
-		Run:  func(h commands.Host, args string) tea.Cmd { return h.(host).m.loop(args) },
-	})
-	commands.Register(&commands.Command{
-		Name: "goal", ArgHint: "[condition|clear]", Description: "Keep working until a condition holds (no args: show the goal)",
+		Name: "goal", ArgHint: "[<condition> | clear]", Description: "Set a goal the model checks before stopping",
 		Gate: string(daemonlink.GateGoals),
 		Run:  func(h commands.Host, args string) tea.Cmd { return h.(host).m.goal(args) },
 	})
 	commands.Register(&commands.Command{
-		Name: "list-agents", Aliases: []string{"peers"}, Description: "List the sessions this session can message",
+		Name: "list-agents", Aliases: []string{"peers"}, Description: "List subagents, teammates, and other sxh sessions you can message",
 		Gate: string(daemonlink.GatePeers),
-		Run:  func(h commands.Host, args string) tea.Cmd { return h.(host).m.openPeers() },
+		Run:  func(h commands.Host, args string) tea.Cmd { return h.(host).m.listAgents(args) },
 	})
 	commands.Register(&commands.Command{
 		Name: "msg", ArgHint: "<session> <text>", Description: "Send a message to another session",
@@ -58,94 +36,43 @@ func init() {
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
-		case dialogs.ScheduleIntent, dialogs.PrefillIntent:
+		case dialogs.PrefillIntent:
 		default:
 			return nil
 		}
 		return func(m *Model, msg tea.Msg) tea.Cmd {
-			switch r := msg.(type) {
-			case dialogs.ScheduleIntent:
-				return m.scheduleOp(r)
-			case dialogs.PrefillIntent:
-				m.comp.SetValue(r.Text)
-			}
+			m.comp.SetValue(msg.(dialogs.PrefillIntent).Text)
 			return nil
 		}
 	})
 }
 
-// loop runs /loop.
-func (m *Model) loop(args string) tea.Cmd {
-	d, prompt, explicit := parseLoop(args)
-	if prompt == "" {
-		if explicit {
-			m.toasts.Show("usage: /loop [interval] <prompt>", m.now, 4*time.Second)
-			return nil
-		}
-		return m.Push(dialogs.NewSchedules())
-	}
-	// The daemon enforces its minimum interval (schedules.min_interval).
-	if !m.o.Role.CanSubmit() {
-		m.toasts.Show("/loop needs a controller role", m.now, 3*time.Second)
-		return nil
-	}
-	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
-	return async(func() func(*Model) tea.Cmd {
-		var sc state.Schedule
-		err := link.Call(ctx, "schedule.create", map[string]any{
-			"session_id": sid, "prompt": prompt, "interval_ms": d.Milliseconds(), "run_now": true,
-		}, &sc)
-		return func(m *Model) tea.Cmd {
-			if err != nil {
-				m.toasts.Show("/loop failed: "+rpcErrText(err), m.now, 6*time.Second)
-				return nil
-			}
-			// Short enough to fit the footer at 80 columns.
-			txt := "Scheduled " + sc.ID + " every " + anim.FormatElapsed(d)
-			if sc.NextRunAt != nil {
-				txt += " · next " + anim.FormatClock(*sc.NextRunAt, m.o.TimeFormat)
-			}
-			m.toasts.Show(txt, m.now, 6*time.Second)
-			return nil
-		}
-	})
-}
+// goalClearWords are Claude Code's words that clear the goal.
+var goalClearWords = []string{"clear", "stop", "off", "reset", "none", "cancel"}
 
-// scheduleOp pauses, resumes or deletes a schedule.
-func (m *Model) scheduleOp(r dialogs.ScheduleIntent) tea.Cmd {
-	method, params := "schedule.update", map[string]any{"schedule_id": r.ID}
-	switch r.Op {
-	case "pause":
-		params["enabled"] = false
-	case "resume":
-		params["enabled"] = true
-	case "delete":
-		method = "schedule.delete"
-	}
-	link, ctx := m.o.Link, m.ctx
-	return async(func() func(*Model) tea.Cmd {
-		err := link.Call(ctx, method, params, nil)
-		return func(m *Model) tea.Cmd {
-			if err != nil {
-				m.toasts.Show(r.Op+" failed: "+rpcErrText(err), m.now, 5*time.Second)
-			}
-			return nil
-		}
-	})
-}
+// goalMaxLen is Claude Code's limit on a goal condition.
+const goalMaxLen = 4000
 
-// goal runs /goal.
+// goal runs /goal, as Claude Code 2.1.337: no argument opens the panel;
+// a clear word clears the goal (`Goal cleared: <condition>` is the
+// transcript's row, `No goal set` a system record); otherwise the
+// condition is set (`Goal set: <condition>` is the transcript's row).
+// Refusals are system records.
 func (m *Model) goal(args string) tea.Cmd {
+	raw := args
 	args = strings.TrimSpace(args)
 	if args == "" {
 		return m.Push(dialogs.NewGoal())
+	}
+	sys := func(m *Model, text string) tea.Cmd {
+		return m.record("goal", raw, text, recSystem, toastFallback(text, 5*time.Second))
 	}
 	if !m.o.Role.CanSubmit() {
 		m.toasts.Show("/goal needs a controller role", m.now, 3*time.Second)
 		return nil
 	}
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
-	if strings.EqualFold(args, "clear") {
+	if slices.Contains(goalClearWords, strings.ToLower(args)) {
 		return async(func() func(*Model) tea.Cmd {
 			var r struct {
 				Cleared bool `json:"cleared"`
@@ -154,23 +81,24 @@ func (m *Model) goal(args string) tea.Cmd {
 			return func(m *Model) tea.Cmd {
 				switch {
 				case err != nil:
-					m.toasts.Show("/goal clear failed: "+rpcErrText(err), m.now, 5*time.Second)
+					return sys(m, errText(err))
 				case !r.Cleared:
-					m.toasts.Show("No goal is set", m.now, 3*time.Second)
-				default:
-					// The transcript's `⎿  Goal cleared: <condition>` says
-					// it (as in Claude Code); no notice.
+					return sys(m, "No goal set")
 				}
+				// The transcript's `⎿  Goal cleared: <condition>` says
+				// it (as in Claude Code).
 				return nil
 			}
 		})
+	}
+	if n := jsLen(args); n > goalMaxLen {
+		return sys(m, fmt.Sprintf("Goal condition is limited to %d characters (got %d)", goalMaxLen, n))
 	}
 	return async(func() func(*Model) tea.Cmd {
 		err := link.Call(ctx, "session.goal.set", map[string]any{"session_id": sid, "condition": args}, nil)
 		return func(m *Model) tea.Cmd {
 			if err != nil {
-				m.toasts.Show("/goal failed: "+rpcErrText(err), m.now, 6*time.Second)
-				return nil
+				return sys(m, errText(err))
 			}
 			// No toast: the transcript's `⎿  Goal set: <condition>` row
 			// says it, as in Claude Code, and a toast would push the
@@ -180,24 +108,22 @@ func (m *Model) goal(args string) tea.Cmd {
 	})
 }
 
-// openPeers opens /peers.
-func (m *Model) openPeers() tea.Cmd {
-	d := dialogs.NewPeers(true)
+// listAgents is /list-agents (/peers), as Claude Code 2.1.337: the
+// listing is the command's output, kept as a user record.
+func (m *Model) listAgents(args string) tea.Cmd {
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
-	return tea.Batch(m.Push(d), async(func() func(*Model) tea.Cmd {
+	return async(func() func(*Model) tea.Cmd {
 		var r dialogs.PeersResult
 		err := link.Call(ctx, "session.peers", map[string]any{"session_id": sid}, &r)
 		return func(m *Model) tea.Cmd {
-			if d, ok := m.dlg.Get(dialogs.PeersID).(*dialogs.Peers); ok {
-				if err != nil {
-					d.Set(nil, rpcErrText(err))
-				} else {
-					d.Set(&r, "")
-				}
+			res := &r
+			if err != nil {
+				res = nil
 			}
-			return nil
+			text := dialogs.ListAgentsText(res, m.now)
+			return m.record("list-agents", args, text, recUser, noticeFallback(text))
 		}
-	}))
+	})
 }
 
 // msgCommand runs `/msg <session> <text>`: the target is a session id, or

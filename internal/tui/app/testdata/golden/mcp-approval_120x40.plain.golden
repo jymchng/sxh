@@ -20,21 +20,21 @@
 
 
 
+
+
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   db
+  MCP server
 
-  Status:    ⚠ pending approval
-  Scope:     Project
-  Source:    /home/dev/src/calc/.mcp.json
-  Transport: stdio · ./tools/db-mcp --readonly
-  Approval:  pending
+  Status:          ⚠ pending approval
+  Command:         ./tools/db-mcp --readonly
+  Config location: /home/dev/src/calc/.mcp.json
+
   MCP servers may execute code or access system resources. This project server runs only after you approve it.
 
-    1. Use this MCP server
-    2. Use this and all future MCP servers in this project
-  ❯ 3. Continue without using this MCP server
-    4. Back to the server list
+  ❯ Use this MCP server
+    Use this and all future MCP servers in this project
+    Continue without using this MCP server
+    Back
 
-  Tools, prompts and resources are listed once the server is connected.
-
-  Enter to select · Esc to go back
+  ↑/↓ to navigate · Enter to select · Esc to go back

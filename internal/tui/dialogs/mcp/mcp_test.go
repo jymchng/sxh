@@ -72,10 +72,11 @@ func TestDeniedServerCanStillBeApproved(t *testing.T) {
 	d.View(e, 100, 40)
 	d.HandleAction(e, keymap.SelectAccept, "enter")
 	s := screen(d, e)
-	if !strings.Contains(s, "1. Use this MCP server") || strings.Contains(s, "Continue without") || strings.Contains(s, "Restart") {
+	if !strings.Contains(s, "Use this MCP server") || strings.Contains(s, "Continue without") || strings.Contains(s, "Restart") {
 		t.Fatalf("denied detail:\n%s", s)
 	}
-	_, cmd := d.HandleAction(e, keymap.SelectChoose, "2")
+	d.HandleAction(e, keymap.SelectNext, "down")
+	_, cmd := d.HandleAction(e, keymap.SelectAccept, "enter")
 	if cmd == nil {
 		t.Fatal("no intent")
 	}
@@ -86,7 +87,7 @@ func TestDeniedServerCanStillBeApproved(t *testing.T) {
 	d.HandleAction(e, keymap.SelectCancel, "esc")
 	d.HandleAction(e, keymap.SelectAccept, "enter")
 	d.Set(List{})
-	if s := screen(d, e); !strings.Contains(s, "MCP servers · 0 servers") {
+	if s := screen(d, e); !strings.Contains(s, "0 servers") {
 		t.Fatalf("stale detail:\n%s", s)
 	}
 }

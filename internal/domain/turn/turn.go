@@ -113,11 +113,24 @@ const (
 	MetaCommandName   = "command_name"
 	MetaCommandArgs   = "command_args"
 	MetaCommandPrompt = "command_prompt"
+	// MetaCommandAllowedTools lists the command's allowedTools rules
+	// (Claude Code's command_permissions), one per line: while the
+	// turn runs they allow matching calls of the turn and of the
+	// subagents it starts.
+	MetaCommandAllowedTools = "command_allowed_tools"
 	// MetaCommandNotice is what the user is told about the run, shown
 	// under the command line and never sent to the model (/code-review
 	// reusing the level typed last).
 	MetaCommandNotice = "command_notice"
 )
+
+// CommandAllowedTools returns the command's allowedTools rules.
+func (t *Turn) CommandAllowedTools() []string {
+	if t == nil || t.Metadata[MetaCommandAllowedTools] == "" {
+		return nil
+	}
+	return strings.Split(t.Metadata[MetaCommandAllowedTools], "\n")
+}
 
 // Command reports the command a turn runs (ok false for a plain prompt).
 func (t *Turn) Command() (name, args string, ok bool) {

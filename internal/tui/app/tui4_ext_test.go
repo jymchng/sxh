@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -21,7 +22,8 @@ func mcpServers() []obj {
 			"status": "connected", "enabled": true, "approval": "approved", "server_name": "test-server", "server_version": "1.0",
 			"tools": []obj{
 				{"name": "echo", "tool_name": "mcp__test__echo", "description": "Echo text"},
-				{"name": "sum", "tool_name": "mcp__test__sum", "description": "Add numbers", "read_only_hint": true},
+				{"name": "sum", "tool_name": "mcp__test__sum", "description": "Add numbers", "read_only_hint": true,
+					"input_schema": obj{"type": "object", "properties": obj{"a": obj{"type": "number"}, "b": obj{"type": "number", "description": "second"}}, "required": []string{"a"}}},
 			},
 			"prompts":   []obj{{"name": "greet", "command": "mcp__test__greet", "description": "Greet someone", "arguments": []obj{{"name": "who", "required": true}}}},
 			"resources": []obj{{"server": "test", "uri": "test://hello", "name": "hello", "mime_type": "text/plain", "mention": "@test:test://hello"}}},
@@ -69,6 +71,7 @@ func TestGoldenMCPList(t *testing.T) {
 func TestGoldenMCPDetail(t *testing.T) {
 	goldens(t, "mcp-detail", mcpFixture, func(f *fixture) {
 		f.command("/mcp")
+		f.key("down")
 		f.key("enter")
 	})
 }
@@ -76,21 +79,26 @@ func TestGoldenMCPDetail(t *testing.T) {
 func TestGoldenMCPApproval(t *testing.T) {
 	goldens(t, "mcp-approval", mcpFixture, func(f *fixture) {
 		f.command("/mcp")
-		f.key("down")
 		f.key("enter")
 	})
 }
 
+// The panel as Claude Code 2.1.337 draws it: "MCP servers", "N servers",
+// groups "Project MCPs (<path>)", "User MCPs (<path>)", "Plugin MCPs
+// (/plugin to manage)", rows "✔ name  N tools", "Learn more: <docs>".
 func TestMCPListGroupsServersByScope(t *testing.T) {
 	f := mcpFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 	f.command("/mcp")
 	if f.topID() != "mcp" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("MCP servers · 5 servers",
-		"Project MCPs (/home/dev/src/calc/.mcp.json)", "✔ test", "2 tools · connected", "⚠ db", "pending approval",
-		"User MCPs (config:mcp.servers)", "✘ github", "failed · connect: connection refused", "◯ notes", "disabled",
-		"Plugin MCPs (plugin:toolkit)", "plugin_toolkit_db", "not started", "1 problem")
+	f.mustContain("MCP servers", "5 servers",
+		"Project MCPs (/home/dev/src/calc/.mcp.json)", "✔ test", "2 tools", "⚠ db", "needs approval",
+		"User MCPs (config:mcp.servers)", "✘ github", "retrying", "◯ notes",
+		"Plugin MCPs (/plugin to manage)", "plugin_toolkit_db", "not started", "1 problem",
+		"Learn more: https://github.com/jymchng/sxh/blob/main/docs/extensions.md#mcp-servers",
+		"↑/↓ to navigate · Enter to view · Esc to close")
 	if strings.Contains(f.screen(), "\x1b") || strings.Contains(f.screen(), "[31m") {
 		t.Fatalf("daemon text not sanitised:\n%s", f.screen())
 	}
@@ -107,23 +115,36 @@ func TestMCPListGroupsServersByScope(t *testing.T) {
 	}
 }
 
+// A server's view: Status, Command, Config location, Capabilities; View
+// tools, Reconnect, Disable in this project, Back; the tools list and a
+// tool's view (Full name, Description, Parameters).
 func TestMCPDetailShowsToolsAndRestarts(t *testing.T) {
-	f := mcpFixture(t)
+	f := newTUI4Fixture(t, withRecords(scriptMCP), append([]string{"mcp"}, recFeatures...)...)
 	f.send(tea.WindowSizeMsg{Width: 100, Height: 50})
 	f.command("/mcp")
-	f.key("enter") // test
-	f.mustContain("test-server 1.0", "stdio · ./tools/mcp --stdio", "✔ connected", "Tools (2)", "echo", "Echo text", "read-only hint",
-		"Prompts (1)", "/mcp__test__greet <who>", "Resources (1)", "@test:test://hello", "1. Restart (reconnect now)", "2. Disable", "3. Back")
+	f.key("down")
+	f.key("enter") // test (servers are sorted by name: db, test)
+	f.mustContain("test", "MCP server", "Status:", "✔ connected", "Command:", "./tools/mcp --stdio",
+		"Config location:", "/home/dev/src/calc/.mcp.json", "Capabilities:", "2 tools · 1 prompt · 1 resource",
+		"❯ View tools", "Reconnect", "Disable in this project", "Back", "↑/↓ to navigate · Enter to select · Esc to go back")
+	f.key("enter") // View tools
+	f.mustContain("Tools for test", "2 tools", "❯ echo", "sum")
+	f.key("down")
+	f.key("enter") // sum
+	f.mustContain("Full name:", "mcp__test__sum", "Behavior:", "read-only", "Description", "Add numbers", "Parameters", "a (required): number", "Esc to go back")
+	f.key("esc")
+	f.mustContain("Tools for test")
+	f.key("esc")
+	f.mustContain("Capabilities:")
 	f.key("esc") // back to the list, not closed
 	if f.topID() != "mcp" {
 		t.Fatal("Esc in the detail closed the dialog")
 	}
-	f.mustContain("MCP servers · 5 servers")
-	f.key("j")
 	f.key("j") // github (failed)
 	f.key("enter")
-	f.mustContain("Error: connect: connection refused", "3 restarts · next retry 2026-12-02T10:00:08Z")
-	f.key("enter") // Restart
+	f.mustContain("✘ failed", "Issue:", "connect: connection refused", "URL:", "https://mcp.example.com", "Auth:", "not authenticated")
+	f.key("down")
+	f.key("enter") // Reconnect
 	var p struct {
 		SessionID, Name string
 	}
@@ -131,24 +152,26 @@ func TestMCPDetailShowsToolsAndRestarts(t *testing.T) {
 	if p.Name != "github" {
 		t.Fatalf("restart params %+v", p)
 	}
-	f.mustContain("github: connected · 1 tool")
-	if n := len(f.link.CallsTo("mcp.list")); n != 2 {
-		t.Fatalf("mcp.list calls %d, want a reload after the action", n)
+	// Connected: the panel closes with Claude Code's record.
+	if f.topID() == "mcp" {
+		t.Fatalf("panel still open:\n%s", f.screen())
 	}
+	wantRecord(t, f, "mcp", "", "Reconnected to github.", "", false)
 }
 
 func TestMCPEnableDisableFromDetail(t *testing.T) {
 	f := mcpFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 	f.command("/mcp")
 	for i := 0; i < 3; i++ {
 		f.key("down")
 	}
-	f.key("enter") // notes (disabled): no restart action
-	f.mustContain("1. Enable", "2. Back")
-	if strings.Contains(f.screen(), "Restart") {
-		t.Fatalf("restart offered for a gated server:\n%s", f.screen())
+	f.key("enter") // notes (disabled; after db, test, github): Enable, Back
+	f.mustContain("❯ Enable", "Back")
+	if strings.Contains(f.screen(), "Reconnect") {
+		t.Fatalf("reconnect offered for a disabled server:\n%s", f.screen())
 	}
-	f.key("1")
+	f.key("enter")
 	var p struct {
 		Name    string
 		Enabled bool
@@ -157,7 +180,11 @@ func TestMCPEnableDisableFromDetail(t *testing.T) {
 	if p.Name != "notes" || !p.Enabled {
 		t.Fatalf("params %+v", p)
 	}
-	f.mustContain("notes: not started")
+	// Back to the list, as Claude Code does.
+	f.mustContain("MCP servers", "Learn more:")
+	if strings.Contains(f.screen(), "Status:") {
+		t.Fatalf("still in the detail:\n%s", f.screen())
+	}
 }
 
 func TestMCPApprovalChoices(t *testing.T) {
@@ -165,15 +192,15 @@ func TestMCPApprovalChoices(t *testing.T) {
 		keys          []string
 		approved, all bool
 	}{
-		{[]string{"enter"}, false, false}, // default: continue without
-		{[]string{"1"}, true, false},
-		{[]string{"up", "enter"}, true, true},
+		{[]string{"enter"}, true, false}, // the first choice is focused
+		{[]string{"down", "enter"}, true, true},
+		{[]string{"down", "down", "enter"}, false, false},
 	} {
 		f := mcpFixture(t)
+		f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 		f.command("/mcp")
-		f.key("down")
 		f.key("enter") // db (pending approval)
-		f.mustContain("1. Use this MCP server", "2. Use this and all future MCP servers in this project", "❯ 3. Continue without using this MCP server")
+		f.mustContain("❯ Use this MCP server", "Use this and all future MCP servers in this project", "Continue without using this MCP server")
 		for _, k := range tc.keys {
 			f.key(k)
 		}
@@ -193,80 +220,109 @@ func TestMCPActionErrorIsShown(t *testing.T) {
 		scriptMCP(l)
 		l.Handle("mcp.restart", func(any) (any, error) { return nil, errors.New("forbidden: controller role required") })
 	}, "mcp")
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 	f.command("/mcp")
-	f.key("enter")
-	f.key("enter")
-	f.mustContain("mcp.restart failed: forbidden: controller role required")
-	if n := len(f.link.CallsTo("mcp.list")); n != 1 {
-		t.Fatalf("list reloaded after a failed action (%d calls)", n)
-	}
+	f.key("down")
+	f.key("enter") // test
+	f.key("down")
+	f.key("enter") // Reconnect
+	f.mustContain("✘ forbidden: controller role required")
 	f.key("down") // the message goes with the next key
-	if strings.Contains(f.screen(), "mcp.restart failed") {
+	if strings.Contains(f.screen(), "forbidden") {
 		t.Fatal("flash not cleared")
 	}
 }
 
+// /mcp arguments as Claude Code 2.1.337, kept as user records.
 func TestMCPSubcommands(t *testing.T) {
-	f := mcpFixture(t)
+	f := newTUI4Fixture(t, withRecords(scriptMCP), append([]string{"mcp"}, recFeatures...)...)
 	f.command("/mcp reconnect github")
 	var p struct {
 		Name    string
 		Enabled *bool
 	}
 	lastParams(t, f.link, "mcp.restart", &p)
-	if p.Name != "github" || f.topID() != "notice" {
-		t.Fatalf("params %+v top %q", p, f.topID())
+	if p.Name != "github" {
+		t.Fatalf("params %+v", p)
 	}
-	f.mustContain("⎿  MCP server github: connected · 1 tool")
+	wantRecord(t, f, "mcp", "reconnect github", "Reconnected to github", "", false)
+	f.command("/mcp reconnect nosuch")
+	wantRecord(t, f, "mcp", "reconnect nosuch", `MCP server "nosuch" not found`, "", false)
+	f.command("/mcp reconnect notes")
+	wantRecord(t, f, "mcp", "reconnect notes", `"notes" is disabled — enable it in /mcp first`, "", false)
 	f.command("/mcp enable notes")
 	lastParams(t, f.link, "mcp.set_enabled", &p)
 	if p.Name != "notes" || p.Enabled == nil || !*p.Enabled {
 		t.Fatalf("enable params %+v", p)
 	}
+	wantRecord(t, f, "mcp", "enable notes", `Turned on MCP server "notes"`, "", false)
+	f.command("/mcp enable test")
+	wantRecord(t, f, "mcp", "enable test", `MCP server "test" is already on`, "", false)
 	f.command("/mcp disable notes")
-	lastParams(t, f.link, "mcp.set_enabled", &p)
-	if *p.Enabled {
-		t.Fatalf("disable params %+v", p)
-	}
-	for _, bad := range []string{"/mcp reconnect", "/mcp frobnicate x"} {
-		f.command(bad)
-		if !strings.Contains(f.toastText(), "Usage: /mcp") {
-			t.Fatalf("%s: toast %q", bad, f.toastText())
+	wantRecord(t, f, "mcp", "disable notes", `MCP server "notes" is already off`, "", false)
+	f.command("/mcp disable nope")
+	wantRecord(t, f, "mcp", "disable nope", `MCP server "nope" not found`, "", false)
+	// all: every server whose state differs.
+	f.command("/mcp disable all")
+	wantRecord(t, f, "mcp", "disable all", "Turned off 4 MCP servers", "", false)
+	f.command("/mcp enable all")
+	wantRecord(t, f, "mcp", "enable all", "Turned on 1 MCP server", "", false)
+	// reconnect all: the servers that are not connected.
+	f.command("/mcp reconnect all")
+	wantRecord(t, f, "mcp", "reconnect all", "Reconnected 1 of 1 MCP server", "", false)
+	// Anything else opens the panel.
+	for _, other := range []string{"/mcp reconnect", "/mcp frobnicate x"} {
+		f.command(other)
+		if f.topID() != "mcp" {
+			t.Fatalf("%s: top %q", other, f.topID())
 		}
+		f.key("esc")
 	}
 }
 
 func TestMCPSubcommandFailures(t *testing.T) {
-	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
-		l.Handle("mcp.set_enabled", func(any) (any, error) { return nil, errors.New("not found: no such server") })
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		scriptMCP(l)
+		l.Handle("mcp.set_enabled", func(any) (any, error) { return nil, errors.New("forbidden: approver role required") })
 		l.Respond("mcp.restart", obj{"name": "github", "status": "failed", "error": "exit status 1"})
-	}, "mcp")
-	f.command("/mcp disable nope")
-	if !strings.Contains(f.toastText(), "mcp.set_enabled failed: not found: no such server") || f.topID() != "" {
-		t.Fatalf("toast %q top %q", f.toastText(), f.topID())
-	}
-	// A failed reconnect is a result, not an RPC error: reported as failed.
+	}), append([]string{"mcp"}, recFeatures...)...)
+	f.command("/mcp enable notes")
+	wantRecord(t, f, "mcp", "enable notes", "forbidden: approver role required", "", false)
+	f.command("/mcp disable all")
+	wantRecord(t, f, "mcp", "disable all", "Turned off 0 MCP servers (4 couldn't be changed · run /mcp to check)", "", false)
+	// A failed reconnect is a result, not an RPC error.
 	f.command("/mcp reconnect github")
-	f.mustContain("MCP server github: failed · exit status 1")
+	wantRecord(t, f, "mcp", "reconnect github", "Couldn't reconnect to github", "", false)
+	f.command("/mcp reconnect all")
+	wantRecord(t, f, "mcp", "reconnect all", "Reconnected 0 of 1 MCP server (1 still not connected · run /mcp to check)", "", false)
 	// mcp.list itself failing opens nothing.
-	f.command("/mcp")
-	if f.topID() == "mcp" || !strings.Contains(f.toastText(), "mcp.list failed") {
-		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
+	g := newTUI4Fixture(t, nil, "mcp")
+	g.command("/mcp")
+	if g.topID() == "mcp" || !strings.Contains(g.toastText(), "mcp.list failed") {
+		t.Fatalf("top %q toast %q", g.topID(), g.toastText())
 	}
 }
 
+// No server: Claude Code's "No MCP servers loaded. …" record; with
+// extensions off or an untrusted workspace the panel says why.
 func TestMCPEmptyListExplained(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) { l.Respond("mcp.list", obj{"trusted": true}) }), append([]string{"mcp"}, recFeatures...)...)
+	f.command("/mcp")
+	if f.topID() == "mcp" {
+		t.Fatal("panel opened with no server")
+	}
+	wantRecord(t, f, "mcp", "", "No MCP servers loaded. If you just added one, restart sxh. If you declined a project's server, run `sxh mcp reset-project-choices` first. `sxh doctor` finds config problems. To add one, run `sxh mcp --help` or see https://github.com/jymchng/sxh/blob/main/docs/extensions.md#mcp-servers", "", false)
 	for _, tc := range []struct {
 		state obj
 		want  string
 	}{
 		{obj{"trusted": false, "off": false}, "This workspace is not trusted: project servers (.mcp.json) are not loaded."},
 		{obj{"trusted": true, "off": true}, "Extensions are off for this session (--bare): nothing is loaded."},
-		{obj{"trusted": true, "off": false}, "No MCP servers are configured."},
 	} {
 		f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) { l.Respond("mcp.list", tc.state) }, "mcp")
+		f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 		f.command("/mcp")
-		f.mustContain("MCP servers · 0 servers", tc.want)
+		f.mustContain("MCP servers", "0 servers", tc.want)
 		f.key("enter") // nothing to open
 		f.key("down")
 		if f.topID() != "mcp" {
@@ -280,7 +336,7 @@ func TestMCPFollowsStatusEvents(t *testing.T) {
 	f.command("/mcp")
 	f.link.Respond("mcp.list", obj{"trusted": true, "servers": []obj{{"name": "test", "scope": "project", "status": "failed", "enabled": true, "error": "pipe closed"}}})
 	f.emit(f.eph("mcp.status_changed", obj{"server": "test", "status": "failed", "error": "pipe closed"}))
-	f.mustContain("MCP servers · 1 server", "✘ test", "failed · pipe closed")
+	f.mustContain("1 server", "✘ test")
 }
 
 func TestMCPGateClosed(t *testing.T) {
@@ -322,33 +378,48 @@ func TestGoldenHooksDetail(t *testing.T) {
 	})
 }
 
+// /hooks as Claude Code 2.1.337: "Hooks", "N hooks on M events", the
+// read-only line, event headings with their summary, rows "[Source]
+// command  matcher · type", "All events"; a hook's view "Command hook".
 func TestHooksListAndDetailAreReadOnly(t *testing.T) {
 	f := hooksFixture(t)
-	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/hooks")
 	if f.topID() != "hooks" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("Hooks", "3 hooks on 2 events", "PreToolUse", "[User] ~/.config/sxh/hooks/check.sh", "Bash · command",
-		"[Project] ./scripts/guard.sh --strict", "(all) · command", "UserPromptSubmit", "[Plugin] echo prompt >> log.txt")
-	if strings.Contains(f.screen(), "[2J") {
-		t.Fatalf("command not sanitised:\n%s", f.screen())
+	f.mustContain("Hooks", "3 hooks on 2 events",
+		"This menu is read-only. To add or change a hook, edit settings.json or ask the model. Learn more:",
+		"PreToolUse before tool execution", "[User] ~/.config/sxh/hooks/check.sh", "Bash · command",
+		"[Project] ./scripts/guard.sh --strict", "UserPromptSubmit when the user submits a prompt",
+		"[Plugin] echo prompt >> log.txt", "All events", "↑/↓ to navigate · Enter to view · Esc to close")
+	if strings.Contains(f.screen(), "[2J") || strings.Contains(f.screen(), "(all)") {
+		t.Fatalf("command not sanitised or matcher shown:\n%s", f.screen())
 	}
 	f.key("down")
 	f.key("enter")
-	f.mustContain("PreToolUse hook", "Scope:", "Project", "Source:", ".sxh/settings.json", "Matcher:", "(all)", "Timeout:", "1m 0s",
-		"Command", "./scripts/guard.sh --strict", "To change or remove this hook, edit .sxh/settings.json in this",
-		"1. Back to the hook list")
-	f.key("enter") // Back
+	f.mustContain("Command hook", "PreToolUse · matches everything", "Source:", "Project settings (.sxh/settings.json)",
+		"Command", "./scripts/guard.sh --strict", "To change or remove this hook, edit .sxh/settings.json or ask the model.",
+		"Esc to go back")
+	for _, gone := range []string{"Scope:", "Timeout:", "Back to the hook list"} {
+		if strings.Contains(f.screen(), gone) {
+			t.Fatalf("%q shown:\n%s", gone, f.screen())
+		}
+	}
+	f.key("esc")
 	f.mustContain("3 hooks on 2 events")
 	f.key("down")
 	f.key("enter")
-	f.mustContain("UserPromptSubmit hook", "edit the plugin that provides it")
+	f.mustContain("UserPromptSubmit", "Plugin hooks (~/.sxh/plugins/*/hooks/hooks.json)", "Plugin:", "toolkit",
+		"This hook comes from the toolkit plugin and stops running when that plugin is off (/plugin).")
+	if strings.Contains(f.screen(), "UserPromptSubmit · ") {
+		t.Fatalf("matcher shown for an event without matchers:\n%s", f.screen())
+	}
 	f.key("esc")
 	f.key("up")
 	f.key("up")
 	f.key("enter")
-	f.mustContain("edit the sxh-daemon configuration", "Timeout:", "5s")
+	f.mustContain("PreToolUse · Bash", "User settings (config:hooks)", "edit the sxh-daemon configuration (hooks.PreToolUse) or ask the model.")
 	f.key("esc")
 	f.key("esc")
 	if f.topID() != "" {
@@ -361,13 +432,71 @@ func TestHooksListAndDetailAreReadOnly(t *testing.T) {
 	}
 }
 
+// "All events": every event with its hook count and summary; an event
+// lists its matchers ("[User] Bash  1 hook"), a matcher its hooks.
+func TestHooksAllEvents(t *testing.T) {
+	f := hooksFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 60})
+	f.command("/hooks")
+	for i := 0; i < 3; i++ {
+		f.key("down")
+	}
+	f.key("enter")
+	f.mustContain("Hook events", "7 events · 2 with hooks", "❯ PreToolUse", "2 hooks", "Before tool execution",
+		"UserPromptSubmit", "1 hook", "When the user submits a prompt", "Stop", "Right before the model concludes its response")
+	f.key("enter") // PreToolUse
+	f.mustContain("PreToolUse", "Input to command is JSON of tool call arguments.", "Exit code 2 - show stderr to model and block tool call",
+		"[User] Bash", "1 hook", "[Project] (all)")
+	f.key("enter") // Bash
+	f.mustContain("PreToolUse - Matcher: Bash", "❯ ~/.config/sxh/hooks/check.sh", "command", "User settings", "Enter to view · Esc to go back")
+	f.key("enter")
+	f.mustContain("Command hook", "PreToolUse · Bash")
+	f.key("esc")
+	f.mustContain("PreToolUse - Matcher: Bash")
+	f.key("esc")
+	f.mustContain("[Project] (all)")
+	f.key("esc")
+	f.mustContain("Hook events")
+	f.key("down")
+	f.key("down") // Notification: no hooks
+	f.key("enter")
+	f.mustContain("Notification", "No hooks for this event yet", "To add hooks, edit settings.json directly or ask the model")
+	f.key("esc")
+	f.key("esc")
+	f.mustContain("3 hooks on 2 events")
+}
+
+// disableAllHooks: "off · N hooks not running" and how to turn them on.
+func TestHooksDisabledBySettings(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("hooks.list", obj{"trusted": true, "disabled": "settings", "configured": 2, "events": []string{"PreToolUse"}})
+	}, "hooks")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.command("/hooks")
+	f.mustContain("Hooks", "off · 2 hooks not running",
+		"While hooks are off, no hook command runs, the status line isn't shown, and tools run without hook checks.",
+		`To turn hooks back on, remove "disableAllHooks" from settings.json or ask the model.`, "Esc to close")
+	if strings.Contains(f.screen(), "All events") {
+		t.Fatalf("list shown while hooks are off:\n%s", f.screen())
+	}
+	g := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("hooks.list", obj{"trusted": true, "disabled": "managed", "configured": 0})
+	}, "hooks")
+	g.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	g.command("/hooks")
+	g.mustContain("turned off by your organization")
+	if strings.Contains(g.screen(), "To turn hooks back on") || strings.Contains(g.screen(), "not running") {
+		t.Fatalf("managed off view:\n%s", g.screen())
+	}
+}
+
 func TestHooksEmptyGateAndError(t *testing.T) {
 	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Respond("hooks.list", obj{"trusted": false, "events": []string{"PreToolUse", "Stop"}})
 	}, "hooks")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.command("/hooks")
-	f.mustContain("0 hooks on 0 events", "This workspace is not trusted: project hooks (.sxh/settings.json) are not",
-		"No hooks are configured. Events: PreToolUse, Stop.")
+	f.mustContain("no hooks yet", "This workspace is not trusted: project hooks (.sxh/settings.json) are not", "All events")
 
 	g := newTUI4Fixture(t, nil)
 	g.command("/hooks")
@@ -381,6 +510,14 @@ func TestHooksEmptyGateAndError(t *testing.T) {
 	e.command("/hooks")
 	if e.topID() != "" || !strings.Contains(e.toastText(), "hooks.list failed: not found: unknown session") {
 		t.Fatalf("error: top %q toast %q", e.topID(), e.toastText())
+	}
+	// Closing records nothing ("Hooks dialog dismissed" is dropped in
+	// fullscreen).
+	h := newTUI4Fixture(t, withRecords(scriptHooks), append([]string{"hooks"}, recFeatures...)...)
+	h.command("/hooks")
+	h.key("esc")
+	if recordCount(h) != 0 {
+		t.Fatal("closing /hooks recorded")
 	}
 }
 
@@ -428,86 +565,81 @@ func TestGoldenSkillsList(t *testing.T) {
 	})
 }
 
-func TestGoldenSkillsCommands(t *testing.T) {
-	goldens(t, "skills-commands", skillsFixture, func(f *fixture) {
-		f.command("/skills")
-		f.key("right")
-	})
-}
-
-func TestGoldenSkillsDetail(t *testing.T) {
-	goldens(t, "skills-detail", skillsFixture, func(f *fixture) {
-		f.command("/skills")
-		f.key("enter")
-	})
-}
-
-func TestSkillsListSourceCostAndRealUsage(t *testing.T) {
-	f := skillsFixture(t)
+// /skills as Claude Code 2.1.337: "Skills", "N skills", "⌕ Search
+// skills…", one flat list with state, source and listing cost; Space
+// (or Enter) cycles on → name-only → user-only → off, t sorts by tokens,
+// and the close writes the local settings' skillOverrides and records
+// "Updated N skills in this project" (system).
+func TestSkillsListCycleSortSearchAndSave(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		scriptSkills(l)
+		l.Respond("settings.update", obj{"changed": true})
+	}), append([]string{"skills", "custom_commands", "settings"}, recFeatures...)...)
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.command("/skills")
 	if f.topID() != "skills" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("Skills", "Commands", "3 skills · ~2.2k tokens if all were loaded (estimate)",
-		"Project skills (.sxh)", "release-notes", "~1.8k tok · Draft release notes from the git log",
-		"User skills", "pdf-tools", "~312 tok · user only · Extract text from PDFs",
-		"Plugin toolkit skills", "toolkit:deploy-check", "~95 tok", "1 problem")
-	// Usage is never invented: nothing is said until sxh-daemon reports a load.
-	if s := f.screen(); strings.Contains(s, "used") || strings.Contains(s, "loaded 1") {
-		t.Fatalf("usage shown without data:\n%s", s)
+	f.mustContain("Skills", "3 skills", "⌕ Search skills…", "❯ ✔ toolkit:deploy-check", "plugin · < 20 tokens",
+		"✔ release-notes", "project · ~20 tokens", "✔ pdf-tools", "user · < 20 tokens",
+		"Plugin skills are managed via /plugin", "Space to change · / to search · t to sort · Esc to close")
+	if s := f.screen(); strings.Contains(s, "Commands") || strings.Contains(s, "if all were loaded") {
+		t.Fatalf("Commands tab or summary:\n%s", s)
 	}
-	f.emit(f.ev("skill.loaded", obj{"name": "pdf-tools", "path": "/x", "turn_id": "t1", "call_id": "c1"}))
-	f.emit(f.ev("skill.loaded", obj{"name": "pdf-tools", "path": "/x", "turn_id": "t2", "call_id": "c2"}))
-	f.mustContain("~312 tok · loaded 2× since attach · user only")
+	f.key("space") // a plugin's skill follows the plugin
+	f.mustContain("❯ ✔ toolkit:deploy-check  plugin · < 20 tokens")
+	f.key("t")
+	f.mustContain("3 skills · sorted by tokens", "❯ ✔ release-notes")
+	f.key("space")
+	f.mustContain("name-only · project · ~20 tokens")
+	f.key("enter")
+	f.mustContain("user-only · project · ~20 tokens")
 	f.key("down")
-	f.key("enter")
-	f.mustContain("pdf-tools", "Context cost:", "~312 tokens when loaded (estimate)", "Usage:", "loaded 2× since attach",
-		"Invocable by:", "user only", "Arguments:", "<file>", "File:", "skills/pdf/SKILL.md", "Extract text from PDFs")
-	f.key("1") // Back
-	f.mustContain("3 skills")
-	for i := 0; i < 5; i++ {
-		f.key("down")
+	f.key("down") // pdf-tools
+	f.key("space")
+	f.key("space")
+	f.key("space")
+	f.mustContain("◯ pdf-tools", "user · < 20 tokens")
+	f.typeText("pdf")
+	f.mustContain("1 of 3 skills · sorted by tokens", "⌕ pdf▏")
+	f.typeText("x")
+	f.mustContain(`No skills match "pdfx"`, "/ to search · Esc to close")
+	f.key("esc") // clears the search
+	f.mustContain("3 skills · sorted by tokens")
+	if len(f.link.CallsTo("settings.update")) != 0 {
+		t.Fatal("saved before the dialog closed")
 	}
-	f.key("enter") // problems
-	f.mustContain("1 problem", ".sxh/skills/broken/SKILL.md", "missing description")
-}
-
-func TestSkillsCommandsTabListsOneName(t *testing.T) {
-	f := skillsFixture(t)
-	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
-	f.command("/skills")
-	f.key("right")
-	f.mustContain("4 commands", "Custom commands", "/git:commit [message]", "Commit staged changes (project)", "/hello", "Say hello (user)",
-		"Skills", "/pdf-tools <file>", "MCP prompts", "/mcp__test__greet <who>", "Greet someone (MCP test)")
-	f.key("enter")
-	f.mustContain("/git:commit [message]", "Kind:", "custom command", "Source:", "project · .sxh", "File:", "commands/git/commit.md",
-		"Model:", "big-model", "Allowed tools:", "Bash")
 	f.key("esc")
-	f.key("left")
-	f.mustContain("3 skills")
-	f.key("left") // wraps to Commands
-	f.mustContain("4 commands")
-}
-
-func TestSkillsCommandsTabUnavailableOrFailing(t *testing.T) {
-	// commands gate closed: the tab says so, the skills still list.
-	f := newTUI4Fixture(t, scriptSkills, "skills")
-	f.command("/skills")
-	f.mustContain("3 skills")
-	f.key("right")
-	f.mustContain("Listing custom commands needs daemon support (commands).")
-	if len(f.link.CallsTo("commands.list")) != 0 {
-		t.Fatal("commands.list called behind a closed gate")
+	if f.topID() != "" {
+		t.Fatalf("top %q", f.topID())
 	}
-	// commands.list failing is shown, not hidden.
-	g := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
-		scriptSkills(l)
-		l.Handle("commands.list", func(any) (any, error) { return nil, errors.New("internal error") })
-	}, "skills", "custom_commands")
+	got := map[string]any{}
+	for i := 0; i < 2; i++ {
+		p := rpcParams(t, f, "settings.update", i)
+		if p["scope"] != "local" || p["op"] != "set" {
+			t.Fatalf("settings.update = %v", p)
+		}
+		got[p["key"].(string)] = p["value"]
+	}
+	if !reflect.DeepEqual(got, map[string]any{"skillOverrides.pdf-tools": "off", "skillOverrides.release-notes": "user-invocable-only"}) {
+		t.Fatalf("overrides = %v", got)
+	}
+	wantRecord(t, f, "skills", "", "Updated 2 skills in this project", "system", false)
+
+	// A skill back to on writes "on"; a failed write is the record.
+	g := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("skills.list", obj{"trusted": true, "skills": []obj{{"name": "x", "scope": "user", "source": "user", "override": "off"}}})
+		l.Handle("settings.update", func(any) (any, error) { return nil, errors.New("settings file is broken") })
+	}), append([]string{"skills", "settings"}, recFeatures...)...)
 	g.command("/skills")
-	g.key("right")
-	g.mustContain("commands.list failed: internal error")
+	g.mustContain("◯ x")
+	g.key("space")
+	g.mustContain("✔ x")
+	g.key("esc")
+	if p := rpcParams(t, g, "settings.update", 0); p["key"] != "skillOverrides.x" || p["value"] != "on" {
+		t.Fatalf("settings.update = %v", p)
+	}
+	wantRecord(t, g, "skills", "", "Couldn't save skill settings: settings file is broken", "system", false)
 }
 
 func TestSkillsGateEmptyAndError(t *testing.T) {
@@ -527,7 +659,14 @@ func TestSkillsGateEmptyAndError(t *testing.T) {
 		l.Respond("skills.list", obj{"trusted": true, "off": true})
 	}, "skills")
 	e.command("/skills")
-	e.mustContain("0 skills", "Extensions are off for this session (--bare): nothing is loaded.")
+	e.mustContain("No skills yet", "Create skills in .sxh/skills/ or ~/.sxh/skills/", "Extensions are off for this session (--bare): nothing is loaded.")
+	if s := e.screen(); strings.Contains(s, "Search skills") {
+		t.Fatalf("search box with no skills:\n%s", s)
+	}
+	e.key("esc")
+	if e.topID() != "" {
+		t.Fatalf("top %q", e.topID())
+	}
 
 	x := newTUI4Fixture(t, nil, "skills")
 	x.command("/skills")
@@ -536,31 +675,41 @@ func TestSkillsGateEmptyAndError(t *testing.T) {
 	}
 }
 
+// /reload-skills as Claude Code 2.1.337: a user record of the skills
+// available after the reload and how many were added or removed.
 func TestReloadSkillsReportsReturnedCounts(t *testing.T) {
-	f := skillsFixture(t)
+	f := newTUI4Fixture(t, withRecords(scriptSkills), append([]string{"skills", "custom_commands", "extensions_reload"}, recFeatures...)...)
 	f.command("/reload-skills")
 	var p struct {
 		SessionID string `json:"session_id"`
 	}
 	lastParams(t, f.link, "extensions.reload", &p)
-	if p.SessionID != "ses-1" || f.topID() != "notice" {
-		t.Fatalf("params %+v top %q", p, f.topID())
+	if p.SessionID != "ses-1" {
+		t.Fatalf("params %+v", p)
 	}
-	f.mustContain("⎿  Reloaded: 3 skills · 4 commands · 1 problem")
+	wantRecord(t, f, "reload-skills", "", "Reloaded skills: 5 skills available (none added or removed).", "", false)
+
+	// One skill removed, two added.
+	f.link.Handle("extensions.reload", func(any) (any, error) {
+		f.link.Respond("skills.list", obj{"trusted": true, "skills": []obj{{"name": "release-notes"}, {"name": "new-one"}, {"name": "new-two"}}})
+		return obj{"trusted": true, "counts": obj{"skills": 3}}, nil
+	})
+	f.command("/reload-skills")
+	wantRecord(t, f, "reload-skills", "", "Reloaded skills: 6 skills available (2 added, 1 removed).", "", false)
+
+	// --bare: Claude Code's safe-mode suffix.
+	f.link.Respond("extensions.reload", obj{"trusted": true, "off": true})
+	f.command("/reload-skills")
+	wantRecord(t, f, "reload-skills", "", "Reloaded skills: 6 skills available (none added or removed; custom skills are disabled in safe mode).", "", false)
 
 	e := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptSkills(l)
 		l.Handle("extensions.reload", func(any) (any, error) { return nil, errors.New("forbidden: controller role required") })
-	}, "extensions_reload")
+	}, "skills", "extensions_reload")
 	e.command("/reload-skills")
 	if e.topID() != "" || !strings.Contains(e.toastText(), "extensions.reload failed: forbidden") {
 		t.Fatalf("top %q toast %q", e.topID(), e.toastText())
 	}
-
-	u := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
-		l.Respond("extensions.reload", obj{"trusted": false, "counts": obj{"skills": 1}})
-	}, "extensions_reload")
-	u.command("/reload-skills")
-	u.mustContain("Reloaded: 1 skill · 0 commands", "This workspace is not trusted: project extensions are not loaded.")
 }
 
 func TestSkillsDialogReloadsOnEvent(t *testing.T) {
@@ -635,6 +784,7 @@ func TestGoldenPluginDetail(t *testing.T) {
 	goldens(t, "plugin-detail", pluginFixture, func(f *fixture) {
 		f.command("/plugin")
 		f.key("down")
+		f.key("down")
 		f.key("enter")
 	})
 }
@@ -645,36 +795,64 @@ func TestGoldenPluginTrustPrompt(t *testing.T) {
 	})
 }
 
-func TestGoldenPluginValidate(t *testing.T) {
-	goldens(t, "plugin-validate", pluginFixture, func(f *fixture) {
-		f.command("/plugin validate plugins/toolkit")
+func TestGoldenPluginErrors(t *testing.T) {
+	goldens(t, "plugin-errors", pluginFixture, func(f *fixture) {
+		f.command("/plugin")
+		f.key("right")
 	})
 }
 
-func TestPluginListByScopeAndDetailListsEveryComponent(t *testing.T) {
+// /plugin as Claude Code 2.1.337: "Plugins" with the Installed and
+// Errors (N) tabs; Installed groups "Needs attention", "Project", "User"
+// and searches as you type.
+func TestPluginInstalledTabAndDetailListsEveryComponent(t *testing.T) {
 	f := pluginFixture(t)
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/plugins") // alias
 	if f.topID() != "plugin" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("Plugins · 3 plugins", "Project plugins", "✔ lint 0.3.0", "enabled · 1 skill",
-		"User plugins", "◯ toolkit 1.2.0", "disabled · 1 command · 1 hook · 1 MCP server · 1 output style",
-		"⚠ notes", "changed since enabled · not loaded · 2 commands")
+	f.mustContain("Plugins  Installed   Errors (3)", "⌕ Search installed items…", "Needs attention", "⚠ lint", "Plugin  project · partly loaded · 1 skill",
+		"⚠ notes", "Plugin  user · changed since enabled · not loaded · 2 commands",
+		"User", "◯ toolkit", "Plugin  user · disabled · 1 command · 1 hook · 1 MCP server · 1 output style")
 	f.key("enter") // lint
-	f.mustContain("lint 0.3.0", "✔ enabled", "Project linters", "1. Disable plugin", "Components (1)", "skill lint:fix", "Fix lint errors",
+	f.mustContain("lint 0.3.0", "Plugin", "⚠ partly loaded", "Project linters", "1. Disable plugin", "2. Uninstall", "Components (1)", "skill lint:fix", "Fix lint errors",
 		"Runs with your rights (0)", "nothing", "Problems (2)", "skills/old/SKILL.md: missing description", "plugin.json: no author")
 	f.key("esc")
 	f.key("down")
+	f.key("enter") // notes (changed)
+	f.mustContain("The files changed since this plugin was enabled", "1. Review and enable again", "2. Disable plugin", "3. Uninstall")
+	f.key("esc")
+	f.key("down")
 	f.key("enter") // toolkit
-	f.mustContain("Digest:", "3f9a1c2b4d5e…", "1. Review and enable", "Components (4)", "command toolkit:deploy", "Deploy the app",
+	f.mustContain("Digest:", "3f9a1c2b4d5e…", "1. Enable plugin", "2. Uninstall", "Components (4)", "command toolkit:deploy", "Deploy the app",
 		"hook PreToolUse", "MCP server plugin_toolkit_db", "output style toolkit:terse",
 		"Runs with your rights (3)", "file bin/deploy", "mcp server plugin_toolkit_db: ./db-mcp",
 		"Network hosts (1)", "api.example.com", "declared · commands/deploy.md", "Undeclared hosts (1)", "evil.example.net")
 	f.key("esc")
+	// Typing searches; Esc clears the search before it closes.
+	f.typeText("tool")
+	f.mustContain("⌕ tool▏", "◯ toolkit")
+	if s := f.screen(); strings.Contains(s, "lint") || strings.Contains(s, "Needs attention") {
+		t.Fatalf("search kept other rows:\n%s", s)
+	}
+	f.typeText("zz")
+	f.mustContain(`No installed items match "toolzz"`)
+	f.key("esc")
+	f.mustContain("⚠ lint", "◯ toolkit")
+	// Errors (3): what failed to load, the focused one explained.
+	f.key("right")
+	f.mustContain("❯ ✘ lint", "project", "skills/old/SKILL.md: missing description", "✘ lint", "⚠ notes")
 	f.key("down")
-	f.key("enter") // notes (changed)
-	f.mustContain("The files changed since this plugin was enabled", "1. Review and enable again", "2. Disable plugin")
+	f.key("down")
+	f.mustContain("The files changed since this plugin was enabled, so sxh-daemon does not load it.", "Review it and enable it again.")
+	f.key("enter")
+	f.mustContain("1. Review and enable again")
+	f.key("esc")
+	f.key("esc")
+	if f.topID() != "" {
+		t.Fatalf("Esc left %q", f.topID())
+	}
 }
 
 func TestPluginEnableGoesThroughTrustPromptWithDigest(t *testing.T) {
@@ -682,8 +860,9 @@ func TestPluginEnableGoesThroughTrustPromptWithDigest(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/plugin")
 	f.key("down")
+	f.key("down")
 	f.key("enter")
-	f.key("enter") // Review and enable
+	f.key("enter") // Enable plugin
 	f.mustContain("Enable plugin toolkit 1.2.0?", "A plugin runs code with your rights", "never lets a plugin approve tools or change permissions",
 		"Components (4)", "Runs with your rights (3)", "Undeclared hosts (1)", "evil.example.net", "Digest 3f9a1c2b4d5e… (user scope)",
 		"1. Enable toolkit", "❯ 2. Cancel")
@@ -694,7 +873,7 @@ func TestPluginEnableGoesThroughTrustPromptWithDigest(t *testing.T) {
 	if len(f.link.CallsTo("plugin.enable")) != 0 {
 		t.Fatal("Cancel enabled the plugin")
 	}
-	f.mustContain("1. Review and enable")
+	f.mustContain("1. Enable plugin")
 	f.key("enter")
 	f.key("up")
 	f.key("enter") // Enable toolkit
@@ -753,7 +932,7 @@ func TestPluginTrustPromptScrollsOnSmallScreens(t *testing.T) {
 	f.key("pgdown")
 	f.mustContain("❯ 2. Cancel")
 	f.key("esc")
-	f.mustContain("Plugins · 3 plugins")
+	f.mustContain("toolkit 1.2.0", "1. Enable plugin")
 }
 
 func TestPluginDisable(t *testing.T) {
@@ -768,41 +947,109 @@ func TestPluginDisable(t *testing.T) {
 	}
 	f.mustContain("Disabled lint")
 
+	// /plugin disable <name> opens the plugin and turns it off there.
 	g := pluginFixture(t)
 	g.command("/plugin disable lint")
 	lastParams(t, g.link, "plugin.disable", &p)
-	if p.Name != "lint" || p.Scope != "project" || g.topID() != "notice" {
+	if p.Name != "lint" || p.Scope != "project" || g.topID() != "plugin" {
 		t.Fatalf("params %+v top %q", p, g.topID())
 	}
-	g.mustContain("Disabled plugin lint (project scope) · status disabled")
+	g.mustContain("lint 0.3.0", "Disabled lint")
+
+	// Space toggles the focused plugin: off directly, on through the
+	// trust prompt.
+	h := pluginFixture(t)
+	h.send(tea.WindowSizeMsg{Width: 120, Height: 50})
+	h.command("/plugin")
+	h.mustContain("Space to toggle · / to search")
+	h.key("space")
+	lastParams(t, h.link, "plugin.disable", &p)
+	if p.Name != "lint" {
+		t.Fatalf("params %+v", p)
+	}
+	h.key("down")
+	h.key("down")
+	h.key("space")
+	h.mustContain("Enable plugin toolkit 1.2.0?")
+	// The Errors tab has no search box.
+	h.key("esc")
+	h.key("esc")
+	h.key("right")
+	if strings.Contains(h.screen(), "Search installed items") {
+		t.Fatal("search box on the Errors tab")
+	}
 }
 
-func TestPluginSubcommandErrors(t *testing.T) {
-	f := pluginFixture(t)
+// /plugin uninstall <name> asks "Uninstall <name>?"; Yes, uninstall
+// sends plugin.uninstall and reads the list again.
+func TestPluginUninstall(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptPlugins(l)
+		l.Handle("plugin.uninstall", func(any) (any, error) {
+			l.Respond("plugin.list", obj{"trusted": true, "plugins": []obj{}})
+			return obj{"name": "toolkit", "scope": "user", "dir": "/home/dev/.config/sxh/plugins/toolkit"}, nil
+		})
+	}, "plugins", "plugin_uninstall")
+	f.command("/plugin uninstall toolkit")
+	f.mustContain("Uninstall toolkit?", "sxh-daemon deletes /home/dev/.config/sxh/plugins/toolkit and everything in it.", "Yes, uninstall", "❯ No, cancel")
+	f.key("enter") // No, cancel
+	if len(f.link.CallsTo("plugin.uninstall")) != 0 {
+		t.Fatal("No, cancel uninstalled")
+	}
+	f.mustContain("toolkit 1.2.0", "2. Uninstall")
+	f.key("2")
+	f.key("up")
+	f.key("enter")
+	var p struct{ Name, Scope string }
+	lastParams(t, f.link, "plugin.uninstall", &p)
+	if p.Name != "toolkit" || p.Scope != "user" {
+		t.Fatalf("params %+v", p)
+	}
+	f.mustContain("Successfully uninstalled plugin: toolkit (scope: user)", "No plugins installed yet.")
+}
+
+// The subcommands as Claude Code 2.1.337 answers them; anything else
+// opens the dialog.
+func TestPluginSubcommands(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(scriptPlugins), append([]string{"plugins", "local_command_display_only"}, recFeatures...)...)
+	f.command("/plugin help")
+	wantRecord(t, f, "plugin", "help", pluginHelp, "displayOnly", false)
+	if !strings.Contains(pluginHelp, " /plugin list [--enabled|--disabled] - List installed plugins") || strings.Contains(pluginHelp, "install") && !strings.Contains(pluginHelp, "Uninstall") {
+		t.Fatal(pluginHelp)
+	}
 	for cmd, want := range map[string]string{
-		"/plugin enable nope":  "No plugin named nope",
-		"/plugin enable lint":  "Plugin lint is already enabled",
-		"/plugin install x":    "Usage: /plugin",
-		"/plugin validate":     "Usage: /plugin",
-		"/plugin disable nope": "No plugin named nope",
+		"/plugin list":              "Installed plugins:\n  • lint (0.3.0, project) ⚠ partly loaded\n  • notes (user) ⚠ not loaded\n  • toolkit (1.2.0, user) ○ off",
+		"/plugin ls --enabled":      "Installed plugins:\n  • lint (0.3.0, project) ⚠ partly loaded",
+		"/plugin list --disabled":   "Installed plugins:\n  • notes (user) ⚠ not loaded\n  • toolkit (1.2.0, user) ○ off",
+		"/plugin enable nope":       `Plugin "nope" isn't installed in this project`,
+		"/plugin uninstall nope":    `Plugin "nope" isn't installed in this project`,
+		"/plugin configure toolkit": `Plugin "toolkit" has no options.`,
+		"/plugin validate":          pluginValidateUsage,
 	} {
 		f.command(cmd)
-		if !strings.Contains(f.toastText(), want) || f.topID() != "" {
-			t.Fatalf("%s: toast %q top %q", cmd, f.toastText(), f.topID())
+		_, args, _ := strings.Cut(cmd, " ")
+		wantRecord(t, f, "plugin", args, want, "", false)
+	}
+	for _, cmd := range []string{"/plugin install x", "/plugin marketplace add y", "/plugin stats", "/plugin frobnicate", "/plugin manage", "/plugin enable"} {
+		f.command(cmd)
+		if f.topID() != "plugin" {
+			t.Fatalf("%s: top %q", cmd, f.topID())
 		}
+		f.key("esc")
 	}
-	e := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
-		l.Respond("plugin.list", pluginList("disabled"))
-		l.Handle("plugin.disable", func(any) (any, error) { return nil, errors.New("forbidden: admin connection required") })
-	}, "plugins")
-	e.command("/plugin disable lint")
-	if !strings.Contains(e.toastText(), "plugin.disable failed: forbidden: admin connection required") {
-		t.Fatalf("toast %q", e.toastText())
-	}
-	e.command("/plugin validate /tmp/x")
-	if !strings.Contains(e.toastText(), "plugin.validate failed") || e.topID() != "" {
-		t.Fatalf("toast %q top %q", e.toastText(), e.topID())
-	}
+	f.command("/plugin manage toolkit")
+	f.mustContain("toolkit 1.2.0", "1. Enable plugin")
+	f.key("esc")
+	f.key("esc")
+	f.command("/plugin enable lint")
+	f.mustContain("lint 0.3.0", "Plugin lint is already enabled")
+	f.key("esc")
+	f.key("esc")
+
+	e := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) { l.Respond("plugin.list", obj{"trusted": true}) }), append([]string{"plugins"}, recFeatures...)...)
+	e.command("/plugin list")
+	wantRecord(t, e, "plugin", "list", "No plugins installed yet. Add one with /plugin install.", "", false)
+
 	x := newTUI4Fixture(t, nil, "plugins")
 	x.command("/plugin")
 	if x.topID() != "" || !strings.Contains(x.toastText(), "plugin.list failed") {
@@ -810,50 +1057,76 @@ func TestPluginSubcommandErrors(t *testing.T) {
 	}
 }
 
-func TestPluginValidateListsComponentsAndProblems(t *testing.T) {
-	f := pluginFixture(t)
-	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
+// /plugin validate <path>: Claude Code's report, ending with
+// "✓ Validation passed" (" with warnings") or "✗ Validation failed".
+func TestPluginValidateReport(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(scriptPlugins), append([]string{"plugins"}, recFeatures...)...)
 	f.command("/plugin validate plugins/toolkit")
 	var p struct{ Path string }
 	lastParams(t, f.link, "plugin.validate", &p)
 	if p.Path != "/home/dev/src/calc/plugins/toolkit" { // relative to the workspace
 		t.Fatalf("path %q", p.Path)
 	}
-	if f.topID() != "plugin-validate" {
-		t.Fatalf("top %q", f.topID())
-	}
-	f.mustContain("Plugin validation", "✔ Valid plugin with 2 warnings", "toolkit 1.2.0", "Warnings (2)", "plugin.json: no author", "README.md: missing",
-		"Components (4)", "output style toolkit:terse", "Runs with your rights (3)", "Undeclared hosts (1)", "evil.example.net")
-	f.key("esc")
-	if f.topID() != "" {
-		t.Fatalf("Esc left %q", f.topID())
-	}
+	wantRecord(t, f, "plugin", "validate plugins/toolkit", `Validating plugin manifest: /home/dev/src/calc/plugins/toolkit/plugin.json
 
-	g := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+Found 2 warnings:
+
+  ❯ plugin.json: no author
+  ❯ README.md: missing
+
+Provides:
+
+  ❯ command toolkit:deploy
+  ❯ hook PreToolUse
+  ❯ mcp server plugin_toolkit_db
+  ❯ output style toolkit:terse
+
+Runs:
+
+  ❯ file bin/deploy
+  ❯ hook PreToolUse: /home/dev/.config/sxh/plugins/toolkit/check.sh
+  ❯ mcp server plugin_toolkit_db: ./db-mcp
+
+Network hosts:
+
+  ❯ api.example.com
+  ❯ evil.example.net (not declared)
+
+✓ Validation passed with warnings`, "", false)
+
+	g := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
 		l.Respond("plugin.validate", obj{"path": "/abs/bad", "valid": false, "errors": []string{"plugin.json: not found"}})
-	}, "plugins")
+	}), append([]string{"plugins"}, recFeatures...)...)
 	g.command("/plugin validate /abs/bad")
-	g.mustContain("✘ Not a valid plugin", "Errors (1)", "plugin.json: not found")
-	g.key("enter") // Close
-	if g.topID() != "" {
-		t.Fatalf("Close left %q", g.topID())
-	}
+	wantRecord(t, g, "plugin", "validate /abs/bad", "Validating plugin manifest: /abs/bad/plugin.json\n\nFound 1 error:\n\n  ❯ plugin.json: not found\n\n✗ Validation failed", "", false)
 }
 
 func TestPluginEmptyListExplained(t *testing.T) {
 	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) { l.Respond("plugin.list", obj{"trusted": false}) }, "plugins")
 	f.command("/plugin")
-	f.mustContain("Plugins · 0 plugins", "This workspace is not trusted: project plugins are not loaded.", "sxh-daemon installs nothing from the network.")
+	f.mustContain("Plugins  Installed   Errors", "This workspace is not trusted: project plugins are not loaded.", "sxh-daemon installs nothing from the network.")
+	f.key("right")
+	f.mustContain("No plugin errors")
 }
 
+// /reload-plugins as Claude Code 2.1.337: a user record of the enabled
+// plugins' components, and the load errors.
 func TestReloadPluginsReportsReturnedCounts(t *testing.T) {
-	f := pluginFixture(t)
+	f := newTUI4Fixture(t, withRecords(scriptPlugins), append([]string{"plugins", "extensions_reload", "reload_plugin_counts"}, recFeatures...)...)
+	f.link.Respond("extensions.reload", obj{"trusted": true, "counts": obj{"commands": 4, "skills": 3, "hooks": 2, "mcp_servers": 1, "plugins": 1, "agents": 1,
+		"plugin_skills": 2, "plugin_hooks": 1, "plugin_mcp_servers": 1, "plugin_lsp_servers": 0, "plugin_errors": 2}})
 	f.command("/reload-plugins --force")
-	if len(f.link.CallsTo("extensions.reload")) != 1 || f.topID() != "notice" {
-		t.Fatalf("calls %v top %q", methodNames(f.link), f.topID())
+	if len(f.link.CallsTo("extensions.reload")) != 1 {
+		t.Fatalf("calls %v", methodNames(f.link))
 	}
-	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
-	f.mustContain("Reloaded: 1 plugin · 3 skills · 4 commands · 1 agent · 2 hooks · 1 MCP server · 0 output styles · 0 themes")
+	wantRecord(t, f, "reload-plugins", "--force",
+		"Reloaded: 1 plugin · 2 skills · 1 agent · 1 hook · 1 plugin MCP server · 0 plugin LSP servers\n2 errors during load. Run /plugin for details.", "", false)
+
+	// An older daemon: the session's totals.
+	g := pluginFixture(t)
+	g.command("/reload-plugins")
+	g.send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	g.mustContain("Reloaded: 1 plugin · 7 skills · 1 agent · 2 hooks · 1 plugin MCP server · 0 plugin LSP servers")
 }
 
 func TestPluginDialogReloadsOnEvent(t *testing.T) {
@@ -861,5 +1134,5 @@ func TestPluginDialogReloadsOnEvent(t *testing.T) {
 	f.command("/plugin")
 	f.link.Respond("plugin.list", pluginList("enabled"))
 	f.emit(f.eph("extensions.reloaded", obj{"reason": "plugin_enabled"}))
-	f.mustContain("✔ toolkit 1.2.0")
+	f.mustContain("✔ toolkit")
 }

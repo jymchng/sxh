@@ -3,7 +3,6 @@ package extmodule_test
 import (
 	"context"
 	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
 
@@ -40,7 +39,7 @@ func TestCustomCommands(t *testing.T) {
 	ctx := context.Background()
 	sid := e.session(e.c, "controller")
 
-	list, err := e.c.CommandsList(ctx, sid)
+	list, err := ownCommands(e.c.CommandsList(ctx, sid))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,8 +61,8 @@ func TestCustomCommands(t *testing.T) {
 	if c := cmds["fix"]; c.Source != ".claude" || c.Scope != "project" {
 		t.Fatalf("fix = %+v", c)
 	}
-	if c := cmds["standup"]; c.Kind != "command" || c.Scope != "user" || c.Description != "Write a standup" {
-		t.Fatalf("standup = %+v (the command wins over the skill)", c)
+	if c := cmds["standup"]; c.Kind != "skill" || c.Scope != "user" || c.Description != "clashes with the command" {
+		t.Fatalf("standup = %+v (the skill wins over the command, as in Claude Code)", c)
 	}
 	probs := mustJSON(list.Problems)
 	for _, want := range []string{"shadowed", "invalid command name"} {
@@ -163,7 +162,7 @@ func TestSkillTool(t *testing.T) {
 		t.Fatalf("internal = %+v", i)
 	}
 
-	cl, err := e.c.CommandsList(ctx, sid)
+	cl, err := ownCommands(e.c.CommandsList(ctx, sid))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,9 +187,8 @@ func TestSkillTool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Four of the workspace and the three bundled skills every session
-	// has (/code-review, /security-review, /simplify).
-	if rl.Counts.Skills != 4+3 {
+	// Four of the workspace; bundled skills are not counted.
+	if rl.Counts.Skills != 4 {
 		t.Fatalf("reload counts = %+v", rl.Counts)
 	}
 }
@@ -214,15 +212,15 @@ func TestUntrustedWorkspace(t *testing.T) {
 	ctx := context.Background()
 	sid := e.session(e.c, "admin")
 
-	cl, err := e.c.CommandsList(ctx, sid)
+	cl, err := ownCommands(e.c.CommandsList(ctx, sid))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cl.Trusted || len(own(cl)) != 1 || own(cl)[0].Name != "mine" {
 		t.Fatalf("untrusted commands = %+v", cl)
 	}
-	if sl, _ := e.c.SkillsList(ctx, sid); sl == nil || slices.ContainsFunc(sl.Skills, func(s client.SkillInfo) bool { return s.Source != "bundled" }) {
-		t.Fatalf("untrusted skills = %+v", sl.Skills)
+	if sl, _ := e.c.SkillsList(ctx, sid); len(ownSkills(sl.Skills)) != 0 {
+		t.Fatalf("untrusted skills = %+v", ownSkills(sl.Skills))
 	}
 	if hl, _ := e.c.HooksList(ctx, sid); len(hl.Hooks) != 0 {
 		t.Fatalf("untrusted hooks = %+v", hl.Hooks)
@@ -275,8 +273,8 @@ func TestUntrustedWorkspace(t *testing.T) {
 	if _, err := e.c.ExtensionsReload(ctx, sid); err != nil {
 		t.Fatal(err)
 	}
-	cl, _ = e.c.CommandsList(ctx, sid)
-	if !cl.Trusted || len(own(cl)) != 3 {
+	cl, _ = ownCommands(e.c.CommandsList(ctx, sid))
+	if !cl.Trusted || len(cl.Commands) != 3 {
 		t.Fatalf("trusted commands = %+v", cl.Commands)
 	}
 	tr := e.run(e.c, sid, "hello again")
@@ -293,7 +291,7 @@ func TestNoTrustModuleMeansUntrusted(t *testing.T) {
 		".sxh/commands/proj.md": "project command\n",
 	}})
 	sid := e.session(e.c, "controller")
-	cl, err := e.c.CommandsList(context.Background(), sid)
+	cl, err := ownCommands(e.c.CommandsList(context.Background(), sid))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,7 +332,7 @@ func TestExtensionsOff(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cl, err := e.c.CommandsList(ctx, sid)
+	cl, err := ownCommands(e.c.CommandsList(ctx, sid))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,7 +370,7 @@ func TestExtensionsOff(t *testing.T) {
 	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "extensions": "on"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if cl, _ := e.c.CommandsList(ctx, sid); cl.Off || len(cl.Commands) == 0 {
+	if cl, _ := ownCommands(e.c.CommandsList(ctx, sid)); cl.Off || len(cl.Commands) == 0 {
 		t.Fatalf("commands when on = %+v", cl)
 	}
 }

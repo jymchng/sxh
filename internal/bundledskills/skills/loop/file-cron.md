@@ -1,0 +1,17 @@
+# /loop — schedule loop.md tasks
+
+The user invoked `/loop` with no prompt (input was empty or just the interval `{{IV}}`) and has a loop-tasks file at `{{PATH}}`. Schedule a recurring cron that runs those tasks each tick, then run the first tick immediately.
+
+## Action
+
+1. Convert `{{IV}}` to a 5-field cron expression. Supported suffixes: `s` → ceil to nearest minute, `m` (minutes), `h` (hours), `d` (days). Examples: `5m` → `*/5 * * * *`, `1h` → `0 * * * *`, `1d` → `0 0 * * *`. If the interval doesn't cleanly divide its unit, round to the nearest clean interval and tell the user what you rounded to.
+2. Call CronCreate with:
+   - `cron`: the expression from step 1
+   - `prompt`: the literal string `<<loop.md>>` — it expands at fire time to the full loop.md contents on first delivery (and whenever loop.md has been edited since last fire), and to a short reminder on subsequent unchanged fires. The long instructions stay in the cached message-prefix.
+   - `recurring`: `true`
+3. Briefly confirm: what's scheduled, the cron expression, the human-readable cadence, that it's running tasks from `{{PATH}}`, that recurring tasks auto-expire after {{DAYS}} days, and that the user can cancel sooner with CronDelete (include the job ID).
+4. **Then immediately run the loop.md tasks now**, following the instructions inlined below. Don't wait for the first cron fire.
+
+## Loop tasks (from {{PATH}})
+
+{{CONTENT}}

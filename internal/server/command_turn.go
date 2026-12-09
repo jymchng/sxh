@@ -14,19 +14,29 @@ import (
 // (docs/protocol/extensions.md "Running a command").
 const FeatureCommandInvocation = "command_invocation"
 
-// FeatureBundledSkills advertises the bundled /code-review and
-// /simplify skills, their aliases, menu lines and notices, and the
+// FeatureCommandAllowedTools advertises turn.submit {command:
+// {allowed_tools}}: the command's allowedTools rules allow matching calls
+// while its turn runs, in its subagents too (docs/protocol/extensions.md).
+const FeatureCommandAllowedTools = "command_allowed_tools"
+
+// FeatureBundledSkills advertises the bundled skills (/code-review,
+// /simplify, /loop, ...), their aliases, menu lines and notices, and the
 // ReportFindings tool (docs/protocol/extensions.md).
 const FeatureBundledSkills = "bundled_skills"
 
-func init() { RegisterFeatures(FeatureCommandInvocation, FeatureBundledSkills) }
+func init() {
+	RegisterFeatures(FeatureCommandInvocation, FeatureCommandAllowedTools, FeatureBundledSkills)
+}
 
 // commandParam is turn.submit's command.
 type commandParam struct {
 	Name   string `json:"name"`
 	Args   string `json:"args"`
 	Prompt string `json:"prompt"`
-	Notice string `json:"notice"`
+	// AllowedTools: rules in the settings syntax (feature
+	// command_allowed_tools).
+	AllowedTools []string `json:"allowed_tools"`
+	Notice       string   `json:"notice"`
 }
 
 // line is the command line used as the turn's input when the client
@@ -39,5 +49,5 @@ func (c *commandParam) invocation() *application.CommandInvocation {
 	if c == nil {
 		return nil
 	}
-	return &application.CommandInvocation{Name: c.Name, Args: c.Args, Prompt: c.Prompt, Notice: c.Notice}
+	return &application.CommandInvocation{Name: c.Name, Args: c.Args, Prompt: c.Prompt, AllowedTools: c.AllowedTools, Notice: c.Notice}
 }

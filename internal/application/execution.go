@@ -289,7 +289,7 @@ func (s *Services) sessionExecutor(sess *session.Session, turnID string) (*tools
 	if err != nil {
 		return nil, nil, err
 	}
-	builtin.ConfigureShell(reg, s.configureShell) // user shell, cwd, launch env and limits (shell.go)
+	builtin.ConfigureShell(reg, func(c *builtin.ShellConfig) { s.configureShell(c, sess.ID) }) // user shell, cwd, launch env, limits and sandbox (shell.go)
 	if n := s.bashOutputLimit(sess.ID); n > 0 {
 		// bashOutputMaxChars of the session's settings wins over the
 		// daemon's tools.shell_output_limit.

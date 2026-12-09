@@ -6,15 +6,15 @@
 
 
 
+
+
+
+
+  ❯ /cd               Move this session to a new working
+                      directory
+    /copy             Copy the last response to clipboard
+                      (/copy 2 for the one before)
 ───────────────────────────────────────────────── calc-mod ─
 ❯ /c
 ────────────────────────────────────────────────────────────
-❯ /cd               Move this session to another directory;
-                    the conversation stays
-  /clear            Start a new session in this workspace;…
-  /color            Set the prompt bar colour for this sess…
-  /compact          Free up context by summarising the conv…
-  /config           Open config panel
-  /context          Show context usage (needs daemon contex…
-  /copy             Copy the last reply (or the Nth-latest)…
-  ↓ 9 more
+

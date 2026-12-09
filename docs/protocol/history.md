@@ -19,6 +19,7 @@ Capability strings (`runtime.capabilities.features`):
 | `session_export` | `session.export` |
 | `side_query` | `session.side_query`, `session.side_query.cancel` |
 | `side_query_purpose` | `session.side_query` accepts `purpose` (`prompt_suggestion`, `away_summary`) |
+| `side_query_retry` | a side query retries retryable failures; ephemeral `side_query.retrying` |
 | `session_snapshot` | `session.snapshot` |
 
 Error conventions: conflicts use -32002 with a stable snake_case
@@ -517,6 +518,14 @@ question to answer without tools, and the question. As in Claude Code, it
 places one prompt cache breakpoint, on the message before the question
 ([cc-parity/prompt-caching.md](../cc-parity/prompt-caching.md)). The
 method runs concurrently on its connection (see turns.md §4).
+
+A retryable provider failure before any text streamed is sent again on the
+provider's retry schedule (feature `side_query_retry`, the turn's default:
+10 retries, exponential backoff). Each retry is announced first with the
+ephemeral `side_query.retrying {session_id, query_id, client_id, attempt,
+max_retries, retry_delay_ms, error_status?, kind, error}` (`attempt` counts
+retries from 1); the /btw panel shows Claude Code's `API overloaded ·
+retrying in 3s · attempt 1/10`.
 
 `purpose` (feature `side_query_purpose`) runs one of the client helpers of
 Claude Code 2.1.337 on the same fork of the context, with the daemon's own

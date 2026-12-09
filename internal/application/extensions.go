@@ -335,6 +335,26 @@ func (s *Services) PlanFile(sessionID string) (string, bool) { return s.planFile
 // subagent_type "fork").
 type AgentForker func(ctx context.Context, src, dst, callID string) error
 
+// ForkExtra is a message a client-started fork gets after the copied
+// conversation (Claude Code's extraMessages: /btw's question and answer).
+type ForkExtra struct {
+	Role string `json:"role"` // "user" or "assistant"
+	Text string `json:"text"`
+}
+
+type forkExtrasKey struct{}
+
+// WithForkExtras makes the next fork copy append extras.
+func WithForkExtras(ctx context.Context, extras []ForkExtra) context.Context {
+	return context.WithValue(ctx, forkExtrasKey{}, extras)
+}
+
+// ForkExtrasFrom returns the messages a fork copy appends.
+func ForkExtrasFrom(ctx context.Context) []ForkExtra {
+	x, _ := ctx.Value(forkExtrasKey{}).([]ForkExtra)
+	return x
+}
+
 // SetAgentForker installs the conversation copy behind subagent_type
 // "fork" (the history module).
 func (s *Services) SetAgentForker(f AgentForker) {

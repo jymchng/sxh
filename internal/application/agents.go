@@ -1874,3 +1874,48 @@ func (m *AgentsModule) stopFromTool(ctx context.Context, sessionID, id string) (
 	}
 	return tools.Result{}, false
 }
+
+// ForkRefusedError is a fork the agents module would not start (its
+// reason, as the Agent tool would report it).
+type ForkRefusedError struct{ Text string }
+
+func (e *ForkRefusedError) Error() string { return e.Text }
+
+// ForkDirectiveResult is agent.fork's result.
+type ForkDirectiveResult struct {
+	ChildSessionID string `json:"child_session_id"`
+	ChildTurnID    string `json:"child_turn_id,omitempty"`
+	Name           string `json:"name"`
+}
+
+// ForkDirective starts a forked subagent of sessionID from a client:
+// Claude Code 2.1.337's spawnForkFromDirective (/btw's f). The child gets
+// the session's conversation, then extras (the side question and its
+// answer), then directive as its fork directive; it runs in the
+// background and reports to the session as any background subagent.
+func (m *AgentsModule) ForkDirective(ctx context.Context, sessionID, directive string, extras []ForkExtra) (*ForkDirectiveResult, error) {
+	directive = strings.TrimSpace(directive)
+	if directive == "" {
+		return nil, fmt.Errorf("%w: directive is required", errInvalid)
+	}
+	for _, x := range extras {
+		if x.Role != "user" && x.Role != "assistant" {
+			return nil, fmt.Errorf("%w: extra_messages role must be user or assistant", errInvalid)
+		}
+	}
+	name := strings.Join(strings.Fields(directive), " ")
+	if r := []rune(name); len(r) > 60 {
+		name = string(r[:59]) + "…"
+	}
+	cctx := tools.WithCall(WithForkExtras(ctx, extras), tools.CallContext{SessionID: sessionID})
+	res, err := m.runTask(cctx, builtin.TaskRequest{Description: name, Prompt: directive, SubagentType: agents.Fork, Background: true})
+	if err != nil {
+		return nil, err
+	}
+	if res.IsError {
+		return nil, &ForkRefusedError{Text: res.Output}
+	}
+	child, _ := res.Data["child_session_id"].(string)
+	turnID, _ := res.Data["child_turn_id"].(string)
+	return &ForkDirectiveResult{ChildSessionID: child, ChildTurnID: turnID, Name: name}, nil
+}

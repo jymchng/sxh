@@ -1,12 +1,12 @@
 ────────────────────────────────────────
-  Memory  Instructions   Memories
-  5 files loaded · 66.9KB in the prompt…
+  Memory
 
-  User instructions
-    ~/.config/sxh/AGENT…  412B · loaded
-  Project instructions
-  ❯ AGENTS.md             2.2KB · loaded
-    L docs/style.md       64KB · loaded…
-    ↓ 7 more
+    Auto-memory           on
 
-  ←/→ tabs · Enter · e edit · Esc
+  ❯ User instructions     Saved in ~/.s…
+    Project instructions  Checked in at…
+    L ./docs/style.md     @-imported
+    ↓ 3 more
+  Learn more: https://github.com/jymchng
+
+  ↑/↓ to navigate · Enter to select · Es

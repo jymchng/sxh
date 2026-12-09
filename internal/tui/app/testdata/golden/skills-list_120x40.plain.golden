@@ -21,20 +21,20 @@
 
 
 
+
+
+
+
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Skills   Commands
-  3 skills · ~2.2k tokens if all were loaded (estimate)
+  Skills
+  3 skills
 
-  Project skills (.sxh)
-    release-notes         ~1.8k tok · Draft release notes from the git log
+  ⌕ Search skills…
 
-  User skills
-  ❯ pdf-tools             ~312 tok · user only · Extract text from PDFs
+    ✔ toolkit:deploy-check  plugin · < 20 tokens
+  ❯ ✔ release-notes         project · ~20 tokens
+    ✔ pdf-tools             user · < 20 tokens
 
-  Plugin toolkit skills
-    toolkit:deploy-check  ~95 tok · Check a deployment
+  Plugin skills are managed via /plugin
 
-  Problems
-    ⚠ 1 problem           files sxh-daemon could not load
-
-  ←/→ to switch · Enter for details · Esc to close
+  Space to change · / to search · t to sort · Esc to close

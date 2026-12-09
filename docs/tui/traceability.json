@@ -398,7 +398,7 @@
     "impl": "scheduler (internal/scheduler), schedule.create (run_now)/list/get/update/delete, schedules table (migration 0012); TUI (TUI-5): /loop [interval] [prompt] (schedule.create run_now), bare /loop lists loops with x to cancel (dialogs/schedules.go), `Running scheduled task` rows | model tools cron_create (5-field cron, recurring or one-shot, 30-day expiry, CC result and error wording), cron_list and cron_delete (`Cancelled job <id>.`), scoped to the calling session, on the shared scheduler (internal/tools/builtin/cron.go; schedtext.HumanCron; docs/protocol/schedules.md; feature cron_tools); TUI rows CronCreate / CronList / CronDelete (hub/cron.go)",
     "notes": "Every clause done: /loop runs now and recurs, activity label, listed and cancellable by the user and the model, persisted, 30-day expiry. Model tools carry Claude Code's names (CronCreate/CronList/CronDelete -> cron_create/cron_list/cron_delete); the interim schedule_create/schedule_list/schedule_delete set was folded into them (interval and run_now remain /loop and schedule.create features).",
     "status": "done",
-    "tests": "internal/server: TestE1ScheduleRunNowFiresAndEnds, TestE1SchedulePauseUpdateDelete, TestE1RestartNeverStartsATurn; internal/scheduler: TestRunNowMaxRunsAndCompletion, TestRecoverNeverFiresMissedRuns, TestShutdownGivesTheRunBack; internal/tui/app: TestTUI5LoopGoalCommands, TestTUI5LoopParse, TestTUI5GoldenLoopAndGoal, TestLiveTUI5Loop; internal/tui/dialogs: TestSchedulesPane; internal/tui/hub: TestRowsScheduleAndGoal; internal/server: TestE1RecurringScheduleTools; internal/server: TestBGCronToolsCreateListDelete, TestBGCronCreateOneShot; internal/schedtext: TestHumanCron; internal/tui/hub: TestRowsCronTools"
+    "tests": "internal/server: TestE1ScheduleRunNowFiresAndEnds, TestE1SchedulePauseUpdateDelete, TestE1RestartNeverStartsATurn; internal/scheduler: TestRunNowMaxRunsAndCompletion, TestRecoverNeverFiresMissedRuns, TestShutdownGivesTheRunBack; internal/tui/app: TestTUI5GoalCommands, TestBundledSkillCommands, TestTUI5GoldenGoal, TestLiveTUI5Loop; internal/tui/hub: TestRowsScheduleAndGoal; internal/server: TestE1RecurringScheduleTools; internal/server: TestBGCronToolsCreateListDelete, TestBGCronCreateOneShot; internal/schedtext: TestHumanCron; internal/tui/hub: TestRowsCronTools"
   },
   "BG-23": {
     "impl": "schedule_wakeup tool (internal/tools/builtin/schedule.go)",
@@ -415,7 +415,7 @@
     "impl": "goals service (internal/goals), session.goal.set/get/clear, evaluator call on turn end (internal/application/goals.go); TUI (TUI-5): /goal <condition> (session.goal.set, the turn starts at once), /goal clear, bare /goal panel as cc capture 23 (`<elapsed> · N turns · <tokens> tokens`, state, condition, `/goal <condition> to set another goal`, `Esc to close`), `Goal set` / `Continuing toward the goal` rows, `✔ Goal achieved (<elapsed> · N turns · <tokens> tokens)`",
     "notes": "Daemon side done: a turn starts at once; a tool-less evaluator call (goals.provider/goals.model or the session model) checks the condition after each turn; goal.achieved gives duration_ms and turns; evaluator usage is in goal.evaluated.usage (turn tokens come from the usage events). TUI (TUI-5): numbers come from the daemon: goal.achieved duration_ms and turns, set_at and 1 + iterations while active; tokens are usage.recorded of the goal's turns (and turns created after goal.set) plus goal.evaluated.usage, shown only when the mirror saw goal.set and every record since (a goal read with goal.get or joined midway shows no count). Claude Code parity (2026-12-04): a cancelled turn leaves the goal active and unevaluated (no goal.cleared); a failed turn pauses it (goal.paused cause turn_error, `Goal paused · the last turn could not finish · send a message to continue`); `Goal set:` renders only for the goal's own prompt, not for messages delivered mid-turn or steered into the goal's turn.",
     "status": "done",
-    "tests": "internal/server: TestE1GoalAchieved, TestE1GoalContinuesUntilTheIterationCap, TestE1GoalClearByUser; internal/goals: TestGoalAchieved, TestGoalIterationCap; internal/tui/state: TestBackgroundSchedulesAndGoal, TestGoalTokensAndElapsed; internal/tui/dialogs: TestGoalPane; internal/tui/app: TestTUI5GoldenLoopAndGoal, TestTUI5LoopGoalCommands, TestLiveTUI5Goal; internal/tui/hub: TestRowsScheduleAndGoal; internal/goals: TestGoalSurvivesCancelledTurn, TestGoalPausesOnFailedTurn; internal/tui/app: TestGoalSetOnlyForTheGoalPrompt, TestGoalPausedNotice"
+    "tests": "internal/server: TestE1GoalAchieved, TestE1GoalContinuesUntilTheIterationCap, TestE1GoalClearByUser; internal/goals: TestGoalAchieved, TestGoalIterationCap; internal/tui/state: TestBackgroundSchedulesAndGoal, TestGoalTokensAndElapsed; internal/tui/dialogs: TestGoalPane; internal/tui/app: TestTUI5GoldenGoal, TestTUI5GoalCommands, TestLiveTUI5Goal; internal/tui/hub: TestRowsScheduleAndGoal; internal/goals: TestGoalSurvivesCancelledTurn, TestGoalPausesOnFailedTurn; internal/tui/app: TestGoalSetOnlyForTheGoalPrompt, TestGoalPausedNotice"
   },
   "BG-26": {
     "impl": "internal/tui/statusline/goal.go (indicator, text, breathing frames, deadline), internal/tui/statusline/notice.go (NoticeRows: the notifications row above the composer, notices then the goal), internal/tui/app/view.go (the row replaces the blank row above the composer; footer-only exit toasts), internal/tui/app/goal_indicator.go (clock, motion and true-colour gating) | PART-D daemon: paused goals (internal/goals: evaluator verdict \"blocked\" pauses the goal, goal.paused / goal.resumed, the user's next turn resumes it; goals.paused_at/paused_reason, migration 0016; session.goal.get paused/paused_at/paused_reason; feature goal_pause; docs/protocol/schedules.md); TUI state reduces goal.paused/goal.resumed into Goal.Paused",
@@ -480,7 +480,7 @@
   "BG-31": {
     "status": "done",
     "impl": "internal/tui/hub/goalrows.go (goalStatusRows: the not-met and achieved rows, statistics with the duration's largest unit, the expand hint, `Goal:` and `Reason:` lines in the detailed transcript, word wrap; registered with transcript.RegisterSummaryLead), internal/tui/hub/rows.go (the goal_continue prompt is a hidden row; summaryExtra keeps the paused and cleared rows), internal/tui/transcript/goalrun.go (goalContinues, goalRunStart: one summary row per goal run, timed from its first turn), transcript.go and model.go (summary leads above the summary row, a blank row apart), internal/tui/state/bg.go (Mark.Condition, Reason, DurationMs, Turns; no not-met mark for a blocked verdict)",
-    "tests": "go test ./internal/tui/hub -run 'TestGoalStatusRows|TestGoalStatusRowsDetailed|TestGoalStatusRowStyles|TestGoalStatusRowsWhenNothingContinues|TestGoalStatusRowsWithoutMarks|TestRowsScheduleAndGoal'; go test ./internal/tui/state -run TestBackgroundSchedulesAndGoal; go test ./internal/tui/app -run 'TestGoalRowsGolden|TestTUI5GoldenLoopAndGoal' (goldens tui5_goal-rows_*, tui5_goal-rows-detailed_*, tui5_goal_*); go test ./tests/tui -run TestGoalStatusRows (pty and tmux, script testdata/scripts/goal_rows.json)",
+    "tests": "go test ./internal/tui/hub -run 'TestGoalStatusRows|TestGoalStatusRowsDetailed|TestGoalStatusRowStyles|TestGoalStatusRowsWhenNothingContinues|TestGoalStatusRowsWithoutMarks|TestRowsScheduleAndGoal'; go test ./internal/tui/state -run TestBackgroundSchedulesAndGoal; go test ./internal/tui/app -run 'TestGoalRowsGolden|TestTUI5GoldenGoal' (goldens tui5_goal-rows_*, tui5_goal-rows-detailed_*, tui5_goal_*); go test ./tests/tui -run TestGoalStatusRows (pty and tmux, script testdata/scripts/goal_rows.json)",
     "notes": "Owner report 2026-12-07: Claude Code reads `◯ Goal not yet met… continuing`, sxh read `◯ Goal not met yet: <reason>`. Study and captures: docs/cc-parity/goal-deferral.md (Status rows), docs/cc-parity/captures/goal-rows/. Not in sxh: Claude Code's failed state (`✘ Goal couldn't be achieved (…)` with the reason under it, when its evaluator answers impossible); the sxh evaluator has no such verdict. The /goal status dialog still formats the duration as `1m 1s`. The goal indicator (BG-26) was checked against 2.1.337: unchanged."
   },
   "CFG-01": {
@@ -499,7 +499,7 @@
     "impl": "internal/tui (TUI-6): built-ins dark, light, dark-daltonized, light-daltonized, ansi16 (16-colour terminals follow the palette); custom themes/<name>.json {base, overrides} with validation and token-name suggestions; hot reload on focus; NO_COLOR; high-contrast overlay | internal/tui (TUI-4): dialogs/themepick (/theme picker with live preview, New custom theme…)",
     "notes": "TUI-6: built-in themes, custom theme files, hot reload. TUI-4: the /theme picker lists Auto (match terminal), Dark, Light, the colourblind-friendly and ANSI-only themes and custom files under <config>/themes.",
     "status": "done",
-    "tests": "dialogs/themepick TestEveryBuiltinRowResolves, TestTemplateIsAValidThemeFile, TestThemeNewCustom | TestBuiltinsResolve, TestFullThemesComplete, TestEveryTokenInEveryTheme, TestDaltonizedAvoidsRedGreen, TestDaltonizedAgentsAvoidRedGreen, TestHighContrastOverlay, TestLoadCustom, TestLoadErrors, TestLoadSuggestsTokenNames, TestResolve, TestThemeLoader, TestThemeReloadOnFocus"
+    "tests": "dialogs/themepick TestEveryBuiltinRowResolves, TestThemeNewCustom, TestThemeNewCustom | TestBuiltinsResolve, TestFullThemesComplete, TestEveryTokenInEveryTheme, TestDaltonizedAvoidsRedGreen, TestDaltonizedAgentsAvoidRedGreen, TestHighContrastOverlay, TestLoadCustom, TestLoadErrors, TestLoadSuggestsTokenNames, TestResolve, TestThemeLoader, TestThemeReloadOnFocus"
   },
   "CFG-04": {
     "impl": "internal/tui (TUI-4): dialogs/themepick, app/cmd_theme.go",
@@ -697,7 +697,7 @@
     "impl": "daemon data: session.tree, agent.definitions.list (with source), session.peers; TUI (TUI-5): /agents (session.tree children with state, agent.definitions.list with source; closed gates shown dimmed) and /list-agents (/peers) from session.peers",
     "notes": "TUI (TUI-5): done. | Sampled 2026-12-08: done on main. In flight: origin/worktree-agent-commands (1ab28254) turns /list-agents into Claude Code's text record (`This session: …`, `Subagents (N):`, `Other sxh sessions (N):`).",
     "status": "done",
-    "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/subagents_l3_test.go:TestDefinitionsTrustedVsUntrusted, internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList, internal/agents/subagents_l3_test.go:TestDefinitionsListPicker; internal/tui/dialogs: TestAgentsPane, TestPeersPane; internal/tui/app: TestTUI5AgentsPane, TestTUI5GoldenAgentsPane, TestTUI5GoldenPeers, TestLiveTUI5Subagents"
+    "tests": "internal/agents/subagents_l3_test.go:TestForegroundSubagentReturnsResult, internal/agents/subagents_l3_test.go:TestDefinitionsTrustedVsUntrusted, internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList, internal/agents/subagents_l3_test.go:TestDefinitionsListPicker; internal/tui/dialogs: TestAgentsRemovedText, TestListAgentsIsARecord; internal/tui/app: TestAgentsRemovedText, TestAgentsRemovedText, TestTUI5GoldenPeers, TestLiveTUI5Subagents"
   },
   "CMD-25": {
     "impl": "TUI (TUI-5): listed dimmed: `needs an sxh-daemon method to start subagents`",
@@ -715,13 +715,13 @@
     "impl": "session.goal.set/get/clear (BG-25); TUI (TUI-5): /goal [condition|clear]",
     "notes": "Daemon methods done. TUI (TUI-5): done. | Sampled 2026-12-08: tests exist on main; In flight: origin/worktree-agent-commands aligns the /goal records with Claude Code (TestGoalRecordsAsClaudeCode).",
     "status": "done",
-    "tests": "internal/server: TestE1GoalAchieved, TestE1GoalClearByUser; internal/tui/app: TestTUI5LoopGoalCommands, TestLiveTUI5Goal, TestLiveTUI5Loop"
+    "tests": "internal/server: TestE1GoalAchieved, TestE1GoalClearByUser; internal/tui/app: TestTUI5GoalCommands, TestLiveTUI5Goal, TestLiveTUI5Loop"
   },
   "CMD-28": {
     "impl": "schedule.create with run_now (BG-22); TUI (TUI-5): /loop [interval] [prompt]",
     "notes": "Daemon methods done. TUI (TUI-5): done.",
     "status": "done",
-    "tests": "internal/server: TestE1ScheduleRunNowFiresAndEnds; internal/tui/app: TestTUI5LoopGoalCommands, TestTUI5LoopParse, TestLiveTUI5Loop"
+    "tests": "internal/server: TestE1ScheduleRunNowFiresAndEnds; internal/tui/app: TestTUI5GoalCommands, TestBundledSkillCommands, TestLiveTUI5Loop"
   },
   "CMD-30": {
     "impl": "internal/tui (TUI-4): app/cmd_config.go, dialogs/config (writes Claude Code's settings files: TestConfigWritesWhereClaudeCodeWrites)",
@@ -733,7 +733,7 @@
     "impl": "internal/tui (TUI-4): app/cmd_theme.go, dialogs/themepick",
     "notes": "/theme opens CFG-04 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /theme: \"Theme set to <name>\", also on Esc (the theme in use) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice. | Sampled 2026-12-08: tests exist; In flight: origin/worktree-agent-commands adds TestThemeIgnoresArguments.",
     "status": "done",
-    "tests": "TestGoldenTheme, TestThemePickerPreviewSaveAndCancel, TestThemeByName, TestThemeNewCustom, TestThemeRecords"
+    "tests": "TestGoldenTheme, TestThemePickerPreviewSaveAndCancel, TestThemeIgnoresArguments, TestThemeNewCustom, TestThemeRecords"
   },
   "CMD-32": {
     "impl": "internal/tui/app/keybindings.go (/keybindings: lists keybindings.json problems first, else opens the file in $EDITOR, creating it from keymap.Template; reload on focus and key press)",
@@ -745,7 +745,7 @@
     "impl": "internal/tui (TUI-4): app/cmd_statusline.go",
     "notes": "/statusline [command] sets statusLine.command in tui.json 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /statusline <command|off>: its outcome (sxh-specific; Claude Code’s /statusline is a prompt command) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
-    "tests": "TestGoldenStatuslineInfo, TestStatuslineSetShowAndRemove, TestStatuslineInvalidConfigAndNoConfigDir, TestBranchAndStatuslineRecords"
+    "tests": "TestStatuslineIsAPromptCommand, TestStatuslineIsAPromptCommand, TestStatuslineInvalidConfigAndNoConfigDir, TestBranchAndStatuslineRecords"
   },
   "CMD-34": {
     "impl": "output_style.list; session.configure key output_style (validator in internal/application/workspace.go) | internal/tui (TUI-4): app/cmd_output_style.go, dialogs/outputstyle (list text; the picker was removed for TOOL-65)",
@@ -769,13 +769,13 @@
     "impl": "internal/extensions/module/ops.go (skills.list, extensions.reload) | internal/tui (TUI-4): app/cmd_skills.go (/skills, /reload-skills), dialogs/skills",
     "notes": "/skills and /reload-skills | daemon: Backend for /skills and /reload-skills done. 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /skills: \"No changes\" (system) when it closes kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice. | Sampled 2026-12-08: tests exist; In flight: origin/worktree-agent-commands adds TestSkillsAndMemoryRecords.",
     "status": "done",
-    "tests": "TestGoldenSkillsList, TestSkillsListSourceCostAndRealUsage, TestReloadSkillsReportsReturnedCounts | internal/extensions/module/TestSkillTool, TestSkillsAndMemoryRecords"
+    "tests": "TestGoldenSkillsList, TestSkillsListCycleSortSearchAndSave, TestReloadSkillsReportsReturnedCounts | internal/extensions/module/TestSkillTool, TestSkillsAndMemoryRecords"
   },
   "CMD-38": {
     "impl": "internal/extensions/module/ops.go (plugin.*, extensions.reload) | internal/tui (TUI-4): app/cmd_plugin.go (/plugin, /reload-plugins), dialogs/plugins",
     "notes": "/plugin list, enable (trust prompt), disable, validate; /reload-plugins | daemon: Backend for /plugin and /reload-plugins done (no --force semantics: reload always rescans). 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /plugin: \"❯ /plugin\" with no output when the dialog closes, /plugin <args> outcomes as user records kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
-    "tests": "TestGoldenPluginList, TestPluginListByScopeAndDetailListsEveryComponent, TestReloadPluginsReportsReturnedCounts | internal/extensions/module/TestPlugins, TestPluginRecords"
+    "tests": "TestGoldenPluginList, TestPluginInstalledTabAndDetailListsEveryComponent, TestReloadPluginsReportsReturnedCounts | internal/extensions/module/TestPlugins, TestPluginRecords"
   },
   "CMD-39": {
     "impl": "internal/extensions/module/ops.go (mcp.list, mcp.restart, mcp.set_enabled) | internal/tui (TUI-4): app/cmd_mcp.go, dialogs/mcp",
@@ -799,7 +799,7 @@
     "impl": "internal/tui (TUI-4): app/cmd_doctor.go (dialogs/doctor), cmd_release_notes.go (CHANGELOG.md embedded), cmd_feedback.go",
     "notes": "/doctor (daemon, capabilities, socket, config validation, terminal caps, fixes), /release-notes, /feedback (issue URL and a local bundle, nothing uploaded). Gap: /debug (no debug log toggle in sxh) 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /feedback: \"❯ /feedback\" with no output when it closes, the bundle path when one is written kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice. | Checked 2026-12-08: still no /debug and no /heapdump on main. Claude Code 2.1.337: /debug is a bundled skill (`Turn on debug logging and investigate problems`), /heapdump is hidden (`Dump the JS heap to the Desktop; on Linux with no Desktop folder, the home directory`, policy allow_heap_dump). In flight: origin/worktree-agent-commands adds /debug as a bundled skill (session debug log ~/.sxh/debug/<session>.txt), replaces the local /doctor pane with Claude Code's /doctor prompt skill (alias checkup), and the bundle-mode /feedback (2ee0157f). Remaining after it: /heapdump (a Go heap profile).",
     "status": "partial",
-    "tests": "TestGoldenDoctor, TestDoctorReportsProblemsWithFixes, TestDoctorVersionMismatch, TestReleaseNotes, TestReleaseNotesEmbedTheRepositoryChangelog, TestFeedbackWritesALocalBundle, TestFeedbackAndCdRecords"
+    "tests": "TestBundledSkills, TestDoctorListsInvalidSettings, TestBundledSkills, TestReleaseNotes, TestReleaseNotesParseTheRepositoryChangelog, TestFeedbackWritesALocalBundle, TestFeedbackAndCdRecords"
   },
   "CMD-46": {
     "impl": "internal/extensions/module/ops.go (commands.list, commands.render); internal/tui/app/customcmds.go",
@@ -1081,7 +1081,7 @@
     "impl": "internal/extensions/module/ops.go (skills.list, extensions.reload) | internal/tui (TUI-4): app/cmd_skills.go, dialogs/skills",
     "notes": "source, estimated tokens, usage only from real skill.loaded records; /reload-skills | daemon: Daemon: skills.list with source, scope and estimated_tokens; extensions.reload. Usage counts are not tracked (skill.loaded events are the raw record).",
     "status": "done",
-    "tests": "TestGoldenSkillsList, TestGoldenSkillsDetail, TestSkillsListSourceCostAndRealUsage, TestReloadSkillsReportsReturnedCounts, TestSkillsDialogReloadsOnEvent, dialogs/skills TestUsageIsNeverInvented | internal/extensions/module/TestSkillTool"
+    "tests": "TestGoldenSkillsList, TestGoldenSkillsList, TestSkillsListCycleSortSearchAndSave, TestReloadSkillsReportsReturnedCounts, TestSkillsDialogReloadsOnEvent, dialogs/skills TestSkillsListCycleSortSearchAndSave | internal/extensions/module/TestSkillTool"
   },
   "EXT-06": {
     "impl": "",
@@ -1093,7 +1093,7 @@
     "impl": "internal/extensions/commands.go; internal/extensions/module/ops.go | internal/tui (TUI-4): TUI-2 menu (customcmds.go) + TUI-4 /skills Commands tab",
     "notes": "commands.list in the slash menu and the /skills Commands tab with source | daemon: Daemon: .sxh/commands, .claude/commands, user commands; dir:name; frontmatter; commands.list with scope/source; commands.render with $ARGUMENTS and $1..$9; shadowing reported. !`cmd` runs under the session permissions with commands.render run_shell (EXT-04); without it the text is left as written (shell_expansion flag).",
     "status": "done",
-    "tests": "TestCustomCommands, TestGoldenSkillsCommands, TestSkillsCommandsTabListsOneName, TestSkillsCommandsTabUnavailableOrFailing | internal/extensions/module/TestCustomCommands"
+    "tests": "TestCustomCommands, TestGoldenSkillsList, TestSkillsListCycleSortSearchAndSave, TestSkillsGateEmptyAndError | internal/extensions/module/TestCustomCommands"
   },
   "EXT-08": {
     "impl": "internal/mcp (http.go, sse.go, oauth.go, pool.go, config.go LoadLocalFile); internal/extensions/module/mcp.go, mcp_auth.go | internal/tui: dialogs/permission.go (MCP prompt title)",
@@ -1117,7 +1117,7 @@
     "impl": "internal/extensions/module/ops.go (invocables) | internal/tui (TUI-4): TUI-2 menu + TUI-4 /skills Commands tab (one name)",
     "notes": "mcp__<server>__<prompt> is the one name shown, inserted and run | daemon: Daemon: one name mcp__<server>__<prompt> in commands.list and commands.render, with argument hint.",
     "status": "done",
-    "tests": "TestSkillsCommandsTabListsOneName, TestCustomCommands | internal/extensions/module/TestMCPPromptsAndResources"
+    "tests": "TestSkillsListCycleSortSearchAndSave, TestCustomCommands | internal/extensions/module/TestMCPPromptsAndResources"
   },
   "EXT-12": {
     "impl": "internal/outputstyles; internal/application/workspace.go (output_style.list, session.configure output_style, identity rewrite); internal/extensions/module/module.go (plugin styles) | internal/tui (TUI-4): app/cmd_output_style.go, dialogs/outputstyle (list text; the picker was removed for TOOL-65)",
@@ -1147,7 +1147,7 @@
     "impl": "internal/extensions/module/ops.go (plugin.list/enable/disable) | internal/tui (TUI-4): app/cmd_plugin.go, dialogs/plugins",
     "notes": "Main: installed plugins by scope, every component in the detail, enable/disable/validate; a managed policy and blocked plugins are shown | daemon: plugin.list lists every component kind with status (enabled/disabled/changed/blocked), problems listed; disable. Remaining: Claude Code 2.1.337's tab dialog (Discover, Installed, Built-in, Marketplaces, Stats, Errors (N); commands-audit.md /plugin) and the Update / Uninstall actions. In flight: worktree-agent-commands (a4fe3084, 01e51a0b) adds the Installed and Errors (N) tabs with search and Space toggle, help, list, manage, configure, uninstall and the validate report; Discover, Marketplaces, Stats and Update wait for the owner's marketplace decision (EXT-15).",
     "status": "partial",
-    "tests": "TestGoldenPluginList, TestGoldenPluginDetail, TestPluginListByScopeAndDetailListsEveryComponent, TestPluginDisable, TestPluginValidateListsComponentsAndProblems, TestPluginEmptyListExplained | internal/extensions/module/TestPlugins"
+    "tests": "TestGoldenPluginList, TestGoldenPluginDetail, TestPluginInstalledTabAndDetailListsEveryComponent, TestPluginDisable, TestPluginValidateReport, TestPluginEmptyListExplained | internal/extensions/module/TestPlugins"
   },
   "EXT-17": {
     "impl": "internal/extensions/module/ops.go (extensions.reload) | internal/tui (TUI-4): app/cmd_plugin.go /reload-plugins",
@@ -1531,7 +1531,7 @@
     "impl": "internal/tui/keymap/defaults.go: select context up/down, ctrl+p/ctrl+n, k/j, digits 1-9 (select:choose), enter, esc; tabs context left/right; internal/tui/dialogs/question.go (tab/shift+tab between questions, space toggles a multi-select option); dialogs/tasks.go (pgup/pgdown); hub/hub.go (home/end, pgup/pgdown); key hint rows in the dialog frames (`←/→ to switch · Esc to close` in help.go, `↑/↓ to navigate · … · Esc to close` in agents.go, schedules.go)",
     "notes": "Gap: Tab/Shift+Tab switch tabs only in the question dialog (the tabs context binds Left/Right only); PgUp/PgDn and Home/End are bound only in the tasks pane and the hub, not in the shared select context; Space toggles only where a dialog handles it (question multi-select, schedules pause). | Checked 2026-12-08 against Claude Code 2.1.337: Tabs context binds tab/shift+tab and right/left; Select binds up/down, j/k, ctrl+n/ctrl+p, pageup/pagedown (select:pageUp/pageDown), home/end (select:first/last), enter, escape. sxh's select context lacks pageup/pagedown/home/end and its tabs context lacks tab/shift+tab (internal/tui/keymap/defaults.go:133-139).",
     "status": "partial",
-    "tests": "internal/tui/keymap: TestResolvePerContext, TestResolveSelectChooseDigit; internal/tui/dialogs: TestHelpAndShortcuts, TestQuestionPaneTabsMultiSelectReview, TestTasksPaneSizesAndKeys, TestSchedulesPane, TestAgentsPane"
+    "tests": "internal/tui/keymap: TestResolvePerContext, TestResolveSelectChooseDigit; internal/tui/dialogs: TestHelpAndShortcuts, TestQuestionPaneTabsMultiSelectReview, TestTasksPaneSizesAndKeys, TestAgentsRemovedText"
   },
   "KEY-14": {
     "impl": "internal/tui (TUI-2)",
@@ -1729,7 +1729,7 @@
     "impl": "memory.list/get/put/delete, instructions.list | internal/tui (TUI-4): app/cmd_memory.go, dialogs/memory",
     "notes": "owner decision 2026-12-03: D12 file store kept. Instructions tab (tree, scope, diagnostics, not-loaded reasons) and Memory files tab (content, delete with confirm); local files open in $EDITOR, files on the sxh-daemon host say so | daemon: Daemon side covers the instruction tree with diagnostics and memory files per scope (list, open, edit, delete). No search, revisions, claim results or auto-memory settings. Since PART-X the agent scope of a subagent with memory: is listed too. Remaining (needs MEM-08): search, revisions, claim results, auto-memory settings.",
     "status": "n.a.",
-    "tests": "TestGoldenMemoryInstructions, TestGoldenMemoryInstructionDetail, TestGoldenMemoryMemories, TestMemoryInstructionsTab, TestMemoryMemoriesTabReadsContent, TestMemoryDeleteAsksFirst, TestMemoryEditOpensEditorAndRereads, TestMemoryFilesOnTheDaemonHost, TestMemoryDisabledHidesTheMemoriesTab, TestMemoryUpdatedEventRereadsTheLists, TestDaemonRememberThenMemory, TestDaemonMemoryDisabled | internal/server: TestMemoryMethodsEventsTraversalAndAuthorization, TestInstructionsChainImportsRulesAndInitPrompt"
+    "tests": "TestGoldenMemoryInstructions, TestGoldenMemoryInstructions, TestGoldenMemoryInstructions, TestMemoryInstructionsTab, TestMemoryEditOpensEditorAndRereads, TestMemoryMissingFilesAreOffered, TestMemoryEditOpensEditorAndRereads, TestMemoryFilesOnTheDaemonHost, TestMemoryDisabledHidesTheMemoriesTab, TestMemoryUpdatedEventRereadsTheLists, TestDaemonRememberThenMemory, TestDaemonMemoryDisabled | internal/server: TestMemoryMethodsEventsTraversalAndAuthorization, TestInstructionsChainImportsRulesAndInitPrompt"
   },
   "MEM-12": {
     "impl": "instructions.init_prompt (internal/instructions/init_prompt.go) | internal/tui (TUI-4): app/cmd_init.go",
@@ -1765,7 +1765,7 @@
     "impl": "internal/tui (TUI-4): app/cmd_memory.go (the TUI viewer part); internal/cli/msgmem.go: `sxh memory list|show|search|save|edit|forget|export|import` over memory.list/get/put/delete/remember (save takes --type; edit uses $VISUAL/$EDITOR; export/import are JSON), `sxh instructions show` (instructions.list)",
     "notes": "CLI done except `restore` and `verify`, refused (no revisions). Missing: a full-screen viewer with revisions, type filter and `written in session X`; no `--no-memory` per session (Claude Code's equivalents: CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, --bare, autoMemoryEnabled setting; sxh has memory.disabled / autoMemoryEnabled).",
     "status": "partial",
-    "tests": "internal/cli: TestMemoryAndInstructionsCommands (save, list, show, search, export, forget, import, restore refused, instructions show); TestGoldenMemoryMemories, TestMemoryMemoriesTabReadsContent"
+    "tests": "internal/cli: TestMemoryAndInstructionsCommands (save, list, show, search, export, forget, import, restore refused, instructions show); TestGoldenMemoryInstructions, TestMemoryEditOpensEditorAndRereads"
   },
   "MEM-18": {
     "impl": "memory content is sent only in the session's model requests and memory.get; memory.updated carries no content; no automatic import",
@@ -1837,7 +1837,7 @@
     "impl": "list_agents tool and session.peers {session_id, scope?} → {self, parent, children, tree, siblings, peers, sessions (scope all)} with id, handle, title, relation, kind, state, workspace, description, queued count, last activity (computed per call); TUI (TUI-5): /list-agents (/peers) pane; PART-X: the pane and /msg use handles; 2026-12-03: peers lists every other live session (relation other, most recent first); Peer.ref on colliding names; list_agents rows `- @<name>[ [ref]] \"title\" (<id>): <relation>, <status>, workspace, last active` (other sessions capped at 50)",
     "notes": "scope: addressable (default) | all. list_agents lines carry @handle. Claude Code 2.1.335 ListAgents lists other local sessions with `name [ref]` rows; sxh lists every other live session of the daemon the same way. scope all's sessions list is now always empty. Adapted: no gating, D13. TUI /peers groups them as 'Other sessions'.",
     "status": "done",
-    "tests": "internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList, internal/agents/messaging2_l3_test.go:TestHandlesAndTargetResolution; internal/tui/dialogs: TestPeersPane, TestPeersPaneUsesDaemonHandles; internal/tui/app: TestTUI5GoldenPeers, TestLiveTUI5Subagents, internal/agents/messaging_any_l3_test.go:TestUnrelatedRootSessionsTalk, internal/agents/messaging_any_l3_test.go:TestCollidingNamesUseRefs, internal/agents/messaging2_l3_test.go:TestHandlesAndTargetResolution; tests/tui: TestPeersListsOtherRootSessions (e2e)"
+    "tests": "internal/agents/messaging_l3_test.go:TestPeersReflectTreeAndAllowList, internal/agents/messaging2_l3_test.go:TestHandlesAndTargetResolution; internal/tui/dialogs: TestListAgentsIsARecord, TestListAgentsText; internal/tui/app: TestTUI5GoldenPeers, TestLiveTUI5Subagents, internal/agents/messaging_any_l3_test.go:TestUnrelatedRootSessionsTalk, internal/agents/messaging_any_l3_test.go:TestCollidingNamesUseRefs, internal/agents/messaging2_l3_test.go:TestHandlesAndTargetResolution; tests/tui: TestPeersListsOtherRootSessions (e2e)"
   },
   "MSG-11": {
     "impl": "send_message and list_agents: effect agent, allowed by default; result texts (Queued/Delivered/Resumed/message refused: <reason>)",
@@ -2365,7 +2365,7 @@
     "impl": "session.checkpoints (prompt or file changes per row, files_changed, unrestorable) | internal/tui (TUI-4): app/cmd_rewind.go, dialogs/rewind; Esc Esc on an empty idle composer",
     "notes": "turn list from session.checkpoints; restore code and conversation / conversation / code, summarize, never mind; conflicts offer force | daemon: Daemon side done.",
     "status": "done",
-    "tests": "TestGoldenRewindPicker, TestGoldenRewindActions, TestEscEscOpensRewind, TestRewindCodeOptionsNeedSnapshots, TestRewindConflictOffersForce, TestGoldenRewindConflict, TestRewindBusyRefused | internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork; internal/history: TestBuildCheckpoints"
+    "tests": "TestGoldenRewindPicker, TestGoldenRewindActions, TestEscEscOpensRewind, TestRewindCodeOptionsNeedSnapshots, TestRewindConflictOffersForce, TestGoldenRewindConflict, TestRewindInterruptsARunningTurn | internal/history (L3, daemontest over the Unix socket): TestL3RewindAndFork; internal/history: TestBuildCheckpoints"
   },
   "SESS-08": {
     "impl": "file pre-image snapshots (internal/history/snapshots.go, capture.go; migration 0006), restore through os.Root with conflict detection and force",
@@ -2658,7 +2658,7 @@
     "impl": "internal/tui (TUI-6): kitty keyboard and modifyOtherKeys detection (KeyboardEnhancementsMsg) so Shift+Enter inserts a newline where distinguishable; the `\\ then enter` fallback is the composer's (TUI-2); PART-R: /terminal-setup (app/cmd_terminal_setup.go) says whether this terminal reports Shift+Enter, the fallbacks (\\ then Enter, Ctrl+J), and inside tmux the extended-keys lines to add with the current value; the start-up tmux toast points to it. sxh does not write terminal or tmux configuration (Claude Code edits VS Code/iTerm2 settings)",
     "notes": "Done. Differs from Claude Code on purpose: explains instead of writing other programs' configuration.",
     "status": "done",
-    "tests": "TestKeyboardEnhancementDetection, TestTmuxWarnings, TestTerminalSetupCommand"
+    "tests": "TestKeyboardEnhancementDetection, TestTmuxWarnings, TestTerminalSetupAsClaudeCode"
   },
   "TERM-20": {
     "impl": "internal/tui (TUI-6) with bubbletea: restoration on normal exit, error, panic (term.Go recovers goroutine panics), SIGINT/SIGTERM/SIGHUP, and around $EDITOR (tea.ExecProcess)",
@@ -3671,7 +3671,7 @@
   "CONF-80": {
     "impl": "internal/tui/app/settings_errors.go (dialog, /doctor Invalid settings), cmd_doctor.go; internal/tui/dialogs/doctor/doctor.go (Facts.InvalidSettings)",
     "status": "done",
-    "tests": "internal/tui/app: TestSettingsErrorDialogAtStart, TestSettingsErrorDialogFixSendsPrompt, TestSettingsErrorDialogEscExits, TestSettingsWarningDialog, TestSettingsErrorDialogNotShown, TestDoctorInvalidSettings"
+    "tests": "internal/tui/app: TestSettingsErrorDialogAtStart, TestSettingsErrorDialogFixSendsPrompt, TestSettingsErrorDialogEscExits, TestSettingsWarningDialog, TestSettingsErrorDialogNotShown, TestDoctorListsInvalidSettings"
   },
   "CONF-70": {
     "impl": "internal/usage/fallback_chain.go, module.go; internal/providers/fallback.go (FallbackReason, hand-over); internal/settings/policy.go (FallbackModels); docs/protocol/models.md",
@@ -4069,12 +4069,12 @@
   "CONF-135": {
     "impl": "internal/tui/dialogs/doctor/doctor.go (Settings line, Old files checks, Text); internal/tui/app/cmd_doctor.go; cmd/sxh/config.go (formerFileNotes)",
     "status": "done",
-    "tests": "internal/tui/dialogs/doctor: TestSettingsAndOldFilesInTheReport, TestEveryProblemHasAFix; internal/tui/app: TestDoctorReportsProblemsWithFixes, TestGoldenDoctor, TestGoldenDoctorProblems"
+    "tests": "internal/tui/dialogs/doctor: TestSettingsAndOldFilesInTheReport, TestEveryProblemHasAFix; internal/tui/app: TestDoctorListsInvalidSettings, TestBundledSkills, TestDoctorListsInvalidSettings"
   },
   "CONF-136": {
     "impl": "internal/tui/app/cmd_doctor.go (/doctor [focus]: notice line, then a checkup turn with the local report; the pane when no turn can run)",
     "status": "done",
-    "tests": "internal/tui/app: TestDoctorIsACheckupTurn, TestDoctorVersionMismatch"
+    "tests": "internal/tui/app: TestBundledSkillCommands, TestBundledSkills"
   },
   "CONF-137": {
     "impl": "internal/tui/app/model_fallback.go (model.fallback reducer: notice, or Claude Code's words from the reason); internal/tui/state/session.go (PutLocalItem); internal/tui/transcript/items.go (warning system line); read back on attach with events.replay types [model.fallback] (internal/tui/app/model_fallback.go replayFallbacks)",
@@ -5423,5 +5423,89 @@
     "notes": "Claude Code 2.1.337 (bundle, 2026-12-08); merged into main in v0.1.49 (105b1a30).",
     "status": "done",
     "tests": "internal/tui/hub/hub_list_test.go; internal/tui/app/compq_test.go; tests/tui/composer_keys_test.go"
+  },
+  "CMD-60": {
+    "status": "done",
+    "impl": "internal/tui/composer/slashview.go; internal/tui/app/view.go",
+    "tests": "go test ./internal/tui/composer -run TestMenuView",
+    "notes": "The / menu as Claude Code 2.1.337's fullscreen overlay: above the composer, blank row, 5 rows, name column longest+6 (cap 40%), two-line descriptions, suggestion/dim colours, bold query letters, No commands match."
+  },
+  "CMD-61": {
+    "status": "done",
+    "impl": "internal/tui/composer/cmdmatch.go; internal/tui/commands/order.go",
+    "tests": "go test ./internal/tui/composer -run 'TestRankSlashCC|TestUnfilteredOrderCC|TestSelectsFirst'",
+    "notes": "Claude Code's ranking (bitap index, threshold 0.3, weights), unfiltered order (local by name, then user/project/managed prompts, then others), table-order ties, selection rule."
+  },
+  "CMD-62": {
+    "status": "done",
+    "impl": "internal/tui/composer/menu.go; internal/tui/composer/composer.go",
+    "tests": "go test ./internal/tui/composer -run TestMenuFilterNavigateAccept",
+    "notes": "Alias rows '/exit (quit)' complete the alias; turned-off commands are not listed."
+  },
+  "CMD-63": {
+    "status": "done",
+    "impl": "internal/tui/app/cmd_*.go registrations; internal/tui/app/host.go (Describe, Hint); internal/tui/commands/commands.go",
+    "tests": "go test ./internal/tui/app -run TestCommandDescriptionsCC",
+    "notes": "Descriptions, argument hints and aliases of Claude Code 2.1.337; /model 'Switch model (currently X)', /effort hint from the model's levels."
+  },
+  "CMD-64": {
+    "status": "done",
+    "impl": "internal/tui/app/customcmds.go (customLabel)",
+    "tests": "go test ./internal/tui/app -run TestCustomCommands",
+    "notes": "Custom command labels: (user), (project), (project, gitignored), (managed), (plugin) desc; MCP and bundled plain."
+  },
+  "CMD-65": {
+    "status": "done",
+    "impl": "internal/tui/app/midturn.go",
+    "tests": "go test ./internal/tui/app -run TestMidTurnImmediateCommandRunsAtOnce",
+    "notes": "Claude Code's fullscreen immediates (add-dir, config, theme, diff always; help, background without args)."
+  },
+  "CMD-66": {
+    "status": "done",
+    "impl": "internal/tui/app/cmd_{add_dir,branch,btw,cd,clear,color,compact,export,focus,loop,exit}.go; daemon agent.fork, trust disclosures, side_query.retrying",
+    "tests": "go test ./internal/tui/app -run 'TestGoalRecordsAsClaudeCode|TestListAgentsIsARecord|TestAddDirAsksForTrust|TestCdPromptDisclosesAndTellsTheModel|TestForkTellsTheModelHowToReachTheCopy|TestRetryRow'; go test ./internal/server -run TestRecordLocalCommandMeta",
+    "notes": "docs/cc-parity/commands-audit.md"
+  },
+  "CMD-67": {
+    "status": "done",
+    "impl": "internal/tui/app/cmd_{model,fast,config,status,status_tabs,usage,theme,output_style,vim,context}.go; dialogs modelpick, themepick, usageview",
+    "tests": "go test ./internal/tui/app -run 'TestVimRedirectRecord|TestStatusDiagnosticsAndBaseURL|TestStats|TestContextDisplayOnlyRecord|TestConfigKeyValueAsClaudeCode'; go test ./internal/server -run TestRecordLocalCommandDisplayOnly",
+    "notes": "docs/cc-parity/commands-audit.md"
+  },
+  "CMD-68": {
+    "status": "done",
+    "impl": "internal/tui/app/cmd_{mcp,memory,permissions,hooks,plugin,skills,help}.go; daemon plugin.uninstall, hooks_state",
+    "tests": "go test ./internal/tui/app -run 'TestPermissionsChangesAreOneRecord|TestPluginUninstall|TestPluginSubcommands|TestMemoryAutoMemoryToggle|TestSkillsListCycleSortSearchAndSave'; go test ./internal/extensions/module -run TestProjectPlugin",
+    "notes": "docs/cc-parity/commands-audit.md"
+  },
+  "CMD-69": {
+    "status": "done",
+    "impl": "internal/tui/app/cmd_{resume,rewind,release_notes,terminal_setup,statusline,init,agents,feedback,diff,plan}.go, keybindings.go; daemon session.generate_name, session.update {unique}, command_allowed_tools",
+    "tests": "go test ./internal/tui/app -run 'TestTerminalSetupAsClaudeCode|TestStatuslineIsAPromptCommand|TestAgentsRemovedText|TestRewindInterruptsARunningTurn|TestReleaseNotes'; go test ./internal/server -run 'TestGenerateNameAndRecordMeta|TestRenameUniqueAmongLiveSessions'",
+    "notes": "docs/cc-parity/commands-audit.md"
+  },
+  "CMD-70": {
+    "status": "done",
+    "impl": "internal/tui/app/cmd_{autocompact,background,recap,tui,sandbox,scroll_speed,subtask,ide,powerup}.go; internal/insights; daemon sandbox.update, agent.fork {task}",
+    "tests": "go test ./internal/tui/app -run 'TestSubtaskCommand|TestIDE'; go test ./internal/agents -run TestAgentForkSubtask; go test ./internal/ide",
+    "notes": "docs/cc-parity/commands-audit.md"
+  },
+  "CMD-71": {
+    "status": "done",
+    "impl": "internal/bundledskills; internal/extensions/module/bundled.go",
+    "tests": "go test ./internal/bundledskills; go test ./internal/extensions/module -run 'TestBundled'; go test ./internal/tui/app -run Bundled",
+    "notes": "docs/cc-parity/commands-audit.md"
+  },
+  "CMD-72": {
+    "status": "done",
+    "impl": "internal/extensions/module/module.go (root order), ops.go (invocables), bundled.go (withBundled), workflows.go; internal/tui/composer/menu.go; internal/tui/app/customcmds.go",
+    "tests": "go test ./internal/extensions/module -run 'TestSkillPrecedenceCC|TestBundledSkills|TestCustomCommands'; go test ./internal/tui/app -run TestCustomCommands",
+    "notes": "owner decision 2026-12-09; docs/differences-from-cc.md §9"
+  },
+  "CMD-73": {
+    "status": "done",
+    "impl": "internal/application/sandbox.go (confFor, sandboxFromSettings, per-network proxies), sandbox_update.go; internal/config/sandboxsettings.go (SandboxWith); internal/settings/file.go (sandbox no longer daemon-level); internal/tui/app/cmd_sandbox.go",
+    "tests": "go test ./internal/server -run TestSandboxUpdate; go test ./internal/config -run TestSandboxWith",
+    "notes": "owner decision 2026-12-09; docs/protocol/sandbox.md"
   }
 }

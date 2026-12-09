@@ -1,12 +1,12 @@
 ────────────────────────────────────────
   Context usage
 
-  ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁
-  ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁
-  ⛁ ⛁ ⛁ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
-  ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
-  ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
-  ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
-  ↓ 25 more
+  ⛀ ⛁ ⛀ ⛁ ⛁  gpt-6-luna
+  ⛁ ⛀ ⛶ ⛶ ⛶  42k/200k tokens (21%)
+  ⛶ ⛶ ⛶ ⛶ ⛶
+  ⛶ ⛶ ⛶ ⛶ ⛶  Estimated tokens by catego…
+  ⛶ ⛶ ⛝ ⛝ ⛝  ⛁ System prompt: 3k (2%)
+             ⛁ System tools: 9k (5%)
+  ↓ 7 more
 
   Esc to close

@@ -170,7 +170,7 @@ var (
 	exitHint = regexp.MustCompile(`(?i)ctrl.c again to exit`)
 
 	// Exit line on the main screen:
-	// "Resume this session with: sxh --resume <id> (still running)"
+	// "Resume this session with:" then "sxh --resume <id> (still running)"
 	// matched with white space removed (resumeID); ids are "ses_<hex>".
 	resumeLineFlat = regexp.MustCompile(`sxh--resume(ses_[0-9A-Za-z]+)`)
 
@@ -185,8 +185,10 @@ var (
 	// Paste collapse placeholder (plan D4): "[Pasted text #1 +5 lines]".
 	pastedPlaceholder = regexp.MustCompile(`\[Pasted text #\d+ \+\d+ lines\]`)
 
-	// Slash menu rows: "  /help    Show help…", the selected row with a
-	// "❯ " marker. The composer row ("❯ /mo") has no description column.
+	// Slash menu rows: "    /help    Show help…", the selected row with a
+	// "❯ " marker (Claude Code 2.1.337's overlay above the composer, five
+	// rows, no "more" line). The composer row ("❯ /mo") has no description
+	// column.
 	slashRow   = regexp.MustCompile(`(?m)^\s*(❯ )?/[a-z][a-z-]*\s{2,}\S`)
 	slashHelp  = regexp.MustCompile(`(?m)^\s*(❯ )?/help\s{2,}\S`)
 	slashModel = regexp.MustCompile(`(?m)^\s*(❯ )?/model\s{2,}\S`)

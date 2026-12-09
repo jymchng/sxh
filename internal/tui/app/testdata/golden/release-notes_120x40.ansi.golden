@@ -15,26 +15,26 @@
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
   [38;5;179mRelease notes[m
 
-  [38;5;179mUnreleased[m
+  [38;5;153m❯[m [38;5;153mAll versions[m[38;5;246m · 2 versions[m
+    Version 0.0.2[38;5;246m · 1 item[m
+    Version 0.0.1[38;5;246m · 1 item[m
 
-  [38;5;231mAdded[m
-  - The terminal client sxh: sessions, model picker, settings and themes.
-  - `/doctor` checks the daemon connection.
-
-  [38;5;231mFixed[m
-  - Restart cancels orphaned approvals.
-
-  [38;5;179m0.1.0[m
-
-  First release.
-
-  [38;5;179m0.0.2[m
-
-  - Second.
-
-  [38;5;246m1 earlier section in CHANGELOG.md[m
-
-  [38;5;246mEsc to close[m
+  [38;5;246mEnter to view · Esc to close[m

@@ -95,7 +95,7 @@ session resolved from the params with at least the listed role.
 | `session.archive/delete`, `session.terminate` | — | admin (`session_id`) |
 | `workspace.files/git_status/git_diff/roots`, `session.todos`, `instructions.list/init_prompt`, `output_style.list`, `memory.list/get` ([workspace](protocol/workspace.md), [memory](protocol/memory.md)) | — | — (reads) |
 | `session.create_worktree` | controller | — |
-| `session.add_dir/remove_dir`, `session.shell`, `session.shell_cancel`, `session.shell_input`, `session.shell_background`, `session.record_local_command`, `memory.put/delete/remember` | — | controller (`session_id`) |
+| `session.add_dir/remove_dir`, `session.shell`, `session.shell_cancel`, `session.shell_input`, `session.shell_background`, `session.record_local_command`, `session.generate_name`, `memory.put/delete/remember` | — | controller (`session_id`) |
 | `session.shell_output` ([workspace](protocol/workspace.md#the-terminal-of-a-shell-job-sessionshell_output-sessionshell_input)) | — | — (read) |
 | `shell.status` ([shell](protocol/shell.md)) | — | — (read) |
 | `shell.snapshot.refresh` | controller | — |
@@ -187,7 +187,7 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
   ([protocol/permissions.md](protocol/permissions.md#enforcement)).
 - `session.list {status?, kind?, parent_session_id?, workspace_path?, limit?}` → `{sessions: [Session]}`
 - `session.get {session_id}` → `Session`
-- `session.update {session_id, name?, metadata?, pause?}` → `Session` — resuming a session without an active turn makes it `IDLE`; with feature `session_name_source` a `name` set here records metadata `name_source: "user"` (unless the call's `metadata` names `name_source`), and a metadata update that leaves `name_source` out keeps it: clients tell a name the user chose from the one given at creation, and prefill a rename only with the former (`session.overview` entries carry `name_source`, [agents](protocol/agents.md#35-sessionoverview))
+- `session.update {session_id, name?, metadata?, pause?, unique?}` → `Session` — with feature `session_name_unique`, `unique: true` and a `name` (no `metadata`) gives the session `<name>-<adjective>-<noun>` instead when another live session (not archived or deleted, with a connected client) holds the name, compared as Claude Code 2.1.337 does (case and whitespace folded); the result's `name` tells which name the session took. resuming a session without an active turn makes it `IDLE`; with feature `session_name_source` a `name` set here records metadata `name_source: "user"` (unless the call's `metadata` names `name_source`), and a metadata update that leaves `name_source` out keeps it: clients tell a name the user chose from the one given at creation, and prefill a rename only with the former (`session.overview` entries carry `name_source`, [agents](protocol/agents.md#35-sessionoverview))
   With feature `hub_holder` (HUB-27) the metadata key `hub_holder` marks
   the session a root agent hub sits on; it is kept the same way (only an
   update whose `metadata` names it changes it, an empty value clears it)
@@ -272,8 +272,9 @@ with `kind ∈ primary | fork | subagent`.
   turn is stored `QUEUED` and starts when the session is free (FIFO).
   `input` may be an array of text blocks (feature `input_blocks`,
   [turns.md §8](protocol/turns.md#8-input-blocks)); a string still works.
-  `command: {name, args?, prompt}` makes it a **command turn** (feature
-  `command_invocation`): `input` is the line the user typed (`/name args`)
+  `command: {name, args?, prompt, allowed_tools?}` makes it a **command
+  turn** (feature `command_invocation`; `allowed_tools`, feature
+  `command_allowed_tools`, allows the rules' calls while the turn runs): `input` is the line the user typed (`/name args`)
   and stays the user message, `prompt` is the command's expanded prompt,
   which only the model gets
   ([extensions](protocol/extensions.md#running-a-command-command-turns)).

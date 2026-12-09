@@ -529,15 +529,32 @@ func TestPermissionsDialog(t *testing.T) {
 		t.Fatalf("search:\n%s", got)
 	}
 	act(t, e, d, key("esc"))
-	// Remove: Enter on a removable rule asks, Enter confirms.
+	// Remove: Enter on a removable rule asks (Claude Code's "Delete
+	// allow rule?"), Yes, delete confirms.
 	act(t, e, d, key("down"))
 	act(t, e, d, key("down"))
 	act(t, e, d, key("enter"))
-	if got := plain(d.View(e, 80, 30)); !strings.Contains(got, "remove? Enter to confirm") {
+	if got := plain(d.View(e, 80, 30)); !strings.Contains(got, "Delete allow rule?") || !strings.Contains(got, "Bash(npm test *)") ||
+		!strings.Contains(got, "sxh stops applying this rule.") || !strings.Contains(got, "❯ 1. Yes, delete") || !strings.Contains(got, "2. No") {
 		t.Fatalf("confirm:\n%s", got)
 	}
-	if r, ok := act(t, e, d, key("enter")).(RuleRemoveIntent); !ok || r.RuleID != "r2" {
+	if r, ok := act(t, e, d, key("enter")).(RuleRemoveIntent); !ok || r.RuleID != "r2" || r.Effect != "allow" || r.Rule != "Bash(npm test *)" || r.Scope != "" {
 		t.Fatalf("remove = %#v", r)
+	}
+	// A settings rule is removed from its file.
+	l := rulesList()
+	l.Rules = append(l.Rules, Rule{ID: "s1", Source: "settings", Rule: "WebFetch", ToolPattern: "WebFetch", Scope: "project", Effect: "allow"})
+	d.SetRules(l, 0)
+	d.cursor = 3
+	act(t, e, d, key("enter"))
+	act(t, e, d, key("down"))
+	if c := act(t, e, d, key("enter")); c != nil {
+		t.Fatalf("No: %#v", c)
+	}
+	d.cursor = 3
+	act(t, e, d, key("enter"))
+	if r, ok := act(t, e, d, key("enter")).(RuleRemoveIntent); !ok || r.Scope != "project" || r.Rule != "WebFetch" {
+		t.Fatalf("settings remove = %#v", r)
 	}
 	// A config rule cannot be removed.
 	d.SetRules(rulesList(), 0)
@@ -551,11 +568,23 @@ func TestPermissionsDialog(t *testing.T) {
 	act(t, e, d, tea.KeyPressMsg{Code: tea.KeyRight})
 	d.cursor = 0
 	act(t, e, d, key("enter"))
+	if got := plain(d.View(e, 80, 30)); !strings.Contains(got, "Add deny permission rule") || !strings.Contains(got, "e.g., WebFetch or Bash(ls:*)") {
+		t.Fatalf("add:\n%s", got)
+	}
 	for _, r := range "Bash(curl *)" {
 		act(t, e, d, key(string(r)))
 	}
+	act(t, e, d, key("enter"))
+	got = plain(d.View(e, 80, 30))
+	for _, want := range []string{"Where should this rule be saved?", "❯ 1. Project settings (local)", "Saved in .sxh/settings.local.json",
+		"2. Project settings", "Checked in at .sxh/settings.json", "3. User settings", "Saved in ~/.sxh/settings.json"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in\n%s", want, got)
+		}
+	}
+	act(t, e, d, key("down"))
 	a, ok := act(t, e, d, key("enter")).(RuleAddIntent)
-	if !ok || a.Effect != "deny" || a.ToolPattern != "Bash" || a.ResourcePattern != "curl *" || a.Scope != "session" {
+	if !ok || a.Effect != "deny" || a.ToolPattern != "Bash" || a.ResourcePattern != "curl *" || a.Scope != "project" || a.Rule != "Bash(curl *)" {
 		t.Fatalf("add = %#v", a)
 	}
 	// Observers cannot edit; the blocked tab shows its gate.
@@ -641,8 +670,23 @@ func TestPermissionsDialogAutoMode(t *testing.T) {
 		}
 	}
 	act(t, e, d, key("right"))
-	if got := plain(d.View(e, 100, 30)); !strings.Contains(got, "Workspace: /home/dev/src/calc") {
+	if got := plain(d.View(e, 100, 30)); !strings.Contains(got, "Started in: /home/dev/src/calc") || !strings.Contains(got, "❯ Add directory…") ||
+		!strings.Contains(got, "No additional working directories") {
 		t.Fatalf("workspace tab:\n%s", got)
+	}
+	// Additional directories: Enter asks "Remove directory from workspace?".
+	d.SetDirs("/home/dev/src/calc", []string{"/home/dev/src/lib"})
+	if _, ok := act(t, e, d, key("enter")).(DirAddIntent); !ok {
+		t.Fatal("Add directory…: no intent")
+	}
+	act(t, e, d, key("down"))
+	act(t, e, d, key("enter"))
+	if got := plain(d.View(e, 100, 30)); !strings.Contains(got, "Remove directory from workspace?") || !strings.Contains(got, "/home/dev/src/lib") ||
+		!strings.Contains(got, "sxh will no longer have access to files in this directory.") || !strings.Contains(got, "1. Yes, remove") {
+		t.Fatalf("remove dir:\n%s", got)
+	}
+	if r, ok := act(t, e, d, key("enter")).(DirRemoveIntent); !ok || r.Path != "/home/dev/src/lib" {
+		t.Fatalf("remove dir = %#v", r)
 	}
 	// Recently blocked.
 	d.SetBlocked([]BlockedEntry{{Tool: "Bash", Resource: "git push --force origin main", Source: "classifier", Mode: "auto",

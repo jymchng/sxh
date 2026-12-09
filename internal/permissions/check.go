@@ -214,6 +214,9 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 	if err != nil {
 		return q, Verdict{}, fmt.Errorf("permissions: load rules: %w", err)
 	}
+	if sessionID != "" {
+		rs.Session = append(rs.Session, s.commandRules(ctx, req.SessionID, req.TurnID, q.WorkspaceRoot)...)
+	}
 	return q, s.applySandbox(ctx, req, q, rs, Evaluate(q, rs)), nil
 }
 

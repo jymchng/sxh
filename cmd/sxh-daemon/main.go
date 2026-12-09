@@ -113,6 +113,8 @@ func main() {
 			failed("logger: %v", err)
 		}
 	}
+	// /debug copies a session's records to its debug log.
+	logger = observability.WithSessionDebug(logger)
 	for _, a := range envApplied {
 		logger.Info("network variable from settings env", "name", a.Name, "source", a.Source)
 	}

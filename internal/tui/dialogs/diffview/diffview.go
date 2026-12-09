@@ -82,6 +82,7 @@ type File struct {
 type Source struct {
 	Label   string // "Current", "T1", …
 	Title   string // dialog title for the source
+	Sub     string // dim subtitle: "(git diff HEAD)", `"<prompt>"`
 	TurnID  string // "" for the working tree
 	Prompt  string // turn prompt preview
 	Files   []File
@@ -250,21 +251,12 @@ func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd)
 
 func (d *Dialog) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
 
-func (d *Dialog) hint(narrow bool) string {
+// hint is Claude Code 2.1.337's footer.
+func (d *Dialog) hint(bool) string {
 	if d.detail {
-		if narrow {
-			return "↑/↓ · ← back · a ask"
-		}
-		return "↑/↓ to scroll · PgUp/PgDn · ←/Esc to go back · a to attach to the prompt"
+		return "↑/↓ to scroll · Esc to back"
 	}
-	if narrow {
-		return "Enter · Tab source · Esc"
-	}
-	parts := []string{"Enter to view"}
-	if len(d.Sources) > 1 {
-		parts = append(parts, "Tab to change source")
-	}
-	return strings.Join(append(parts, "a to attach", "Esc to close"), " · ")
+	return "↑/↓ to select · Enter to view · Esc to close"
 }
 
 func (d *Dialog) Height(env dialogs.Env, w int) int {
@@ -279,11 +271,11 @@ func badge(env dialogs.Env, f File) string {
 	if f.Status != "" && f.Status != "modified" {
 		b = append(b, f.Status)
 	}
+	// Claude Code's row note: "untracked" or "Binary file".
 	if f.Untracked {
 		b = append(b, "untracked")
-	}
-	if f.Binary {
-		b = append(b, "binary")
+	} else if f.Binary {
+		b = append(b, "Binary file")
 	}
 	if f.Truncated {
 		b = append(b, "truncated")
@@ -307,24 +299,22 @@ func counts(env dialogs.Env, f File) string {
 
 func (d *Dialog) head(env dialogs.Env, w int) []string {
 	s := d.Sources[d.src]
-	out := []string{kit.Title(env, term.Truncate(s.Title, max(w-4, 4)))}
+	title := kit.Title(env, s.Title)
+	if s.Sub != "" {
+		title += " " + kit.Dim(env, s.Sub)
+	}
+	out := []string{term.Truncate(title, max(w-2, 4))}
 	var sum string
 	switch {
-	case s.Err != "":
-		sum = env.Theme.Render(theme.Error, s.Err)
-	case s.Reason != "":
-		sum = kit.Dim(env, s.Reason)
+	case s.Err != "" || s.Reason != "":
 	case !s.Loaded:
-		sum = kit.Dim(env, "Loading"+env.Glyphs.Ellipsis)
-	default:
+		sum = kit.Dim(env, "Loading diff"+env.Glyphs.Ellipsis)
+	case len(s.Files) > 0:
 		a, r := 0, 0
 		for _, f := range s.Files {
 			a, r = a+f.Added, r+f.Removed
 		}
-		sum = kit.Plural(len(s.Files), "file") + " changed"
-		if a > 0 || r > 0 {
-			sum += " · " + counts(env, File{Added: a, Removed: r})
-		}
+		sum = kit.Dim(env, kit.Plural(len(s.Files), "file")+" changed") + " " + counts(env, File{Added: a, Removed: r})
 		if s.Trunc {
 			sum += kit.Dim(env, " · list truncated")
 		}
@@ -350,8 +340,18 @@ func (d *Dialog) View(env dialogs.Env, w, h int) []string {
 	room := h - f.Height(len(body))
 	fs := d.files()
 	if len(fs) == 0 {
-		if s := d.Sources[d.src]; s.Loaded && s.Reason == "" && s.Err == "" {
-			body = append(body, "  "+kit.Dim(env, "No changes"))
+		// Claude Code 2.1.337's empty states.
+		s := d.Sources[d.src]
+		switch {
+		case s.Err != "":
+			body = append(body, "  Diff unavailable", "  "+kit.Dim(env, "Couldn't read the git diff — it will retry on the next change"))
+		case s.Reason != "":
+			body = append(body, kit.Para(env, s.Reason, w, 2, theme.Subtle)...)
+		case !s.Loaded:
+		case s.TurnID != "":
+			body = append(body, "  No file changes in this turn")
+		default:
+			body = append(body, "  No uncommitted changes")
 		}
 		return f.Render(env, body, w, h)
 	}
@@ -365,7 +365,7 @@ func (d *Dialog) View(env dialogs.Env, w, h int) []string {
 	}
 	d.offset = kit.Window(len(fs), d.cur, d.offset, rows)
 	if more && d.offset > 0 {
-		body = append(body, kit.More(env, true, d.offset, 4))
+		body = append(body, moreFiles(env, true, d.offset))
 	}
 	end := min(d.offset+rows, len(fs))
 	for i := d.offset; i < end; i++ {
@@ -382,7 +382,7 @@ func (d *Dialog) View(env dialogs.Env, w, h int) []string {
 		body = append(body, "  "+kit.RightAlign(marker+path+badge(env, file), right, max(w-4, 10)))
 	}
 	if more && end < len(fs) {
-		body = append(body, kit.More(env, false, len(fs)-end, 4))
+		body = append(body, moreFiles(env, false, len(fs)-end))
 	}
 	return f.Render(env, body, w, h)
 }
@@ -400,15 +400,18 @@ func (d *Dialog) detailBody(env dialogs.Env, w, h int, f dialogs.Frame) []string
 	case file.Err != "":
 		lines = []string{"  " + env.Theme.Render(theme.Error, kit.Clean(file.Err))}
 	case !file.Loaded:
-		lines = []string{"  " + kit.Dim(env, "Loading"+env.Glyphs.Ellipsis)}
+		lines = []string{"  " + kit.Dim(env, "Loading diff"+env.Glyphs.Ellipsis)}
+	case file.Untracked && strings.TrimSpace(file.Diff) == "":
+		// Claude Code 2.1.337's detail texts.
+		lines = []string{"  New file not yet staged.", "  " + kit.Dim(env, "Run `git add :/"+kit.Clean(file.Path)+"` to see line counts.")}
 	case file.Binary:
-		lines = []string{"  " + kit.Dim(env, "Binary file: no text diff")}
+		lines = []string{"  Binary file - cannot display diff"}
 	case strings.TrimSpace(file.Diff) == "":
-		lines = []string{"  " + kit.Dim(env, "No textual changes")}
+		lines = []string{"  No diff content"}
 	default:
 		lines = Render(env, file.Diff, w-2)
 		if file.Truncated {
-			lines = append(lines, "  "+kit.Dim(env, "… diff truncated by sxh-daemon"))
+			lines = append(lines, "  "+kit.Dim(env, "… diff truncated"))
 		}
 	}
 	room := h - f.Height(len(head))
@@ -503,6 +506,15 @@ func hunkStarts(h string) (int, int) {
 		}
 	}
 	return o, n
+}
+
+// moreFiles is Claude Code's scroll row: " ↑ N more files".
+func moreFiles(env dialogs.Env, up bool, n int) string {
+	g := env.Glyphs.Down
+	if up {
+		g = env.Glyphs.Up
+	}
+	return "   " + kit.Dim(env, g+" "+strings.Replace(kit.Plural(n, "file"), " ", " more ", 1))
 }
 
 // truncLeft keeps the end of a path: "…/pkg/file.go".

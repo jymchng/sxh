@@ -1,5 +1,81 @@
 # Changelog
 
+## Unreleased — slash commands as Claude Code's
+
+### Changed
+- **The `/` menu is Claude Code 2.1.337's.** It opens right above the
+  prompt (not below the footer), shows five rows with no "more" line, and
+  every description may wrap to a second line. Commands are ranked as
+  Claude Code ranks them (fuzzy match on names, parts and aliases, then
+  description words), listed in its order when nothing is typed, and an
+  alias match reads `/exit (quit)`. Commands this daemon cannot run are
+  no longer listed.
+- **Descriptions, argument hints and aliases are Claude Code's.** `/model`
+  names the current model (`Switch model (currently gpt-6-luna)`),
+  `/effort`'s hint lists the model's levels, `/rename` gains the alias
+  `/name`, `/plugin` `/marketplace`.
+- **Custom command labels are Claude Code's**: `(user)`, `(project)`,
+  `(project, gitignored)`, `(managed)`, `(plugin) description`; MCP
+  prompts and bundled skills carry no label.
+- **Commands that run at once while a turn runs** follow Claude Code's
+  fullscreen renderer: `/config`, `/add-dir`, `/theme`, `/diff` always,
+  `/help` without arguments.
+- The audit of every command is in
+  `docs/cc-parity/commands-audit.md`.
+- **Skill and command names follow Claude Code's precedence**: a user
+  skill beats a project skill, any skill beats a command file, and your
+  own skill or command replaces a bundled skill (the artifact companions
+  included) or a built-in command of its name (its aliases still reach
+  the built-in). Before, project files won over user files, a command
+  over a skill, and a bundled skill over yours.
+- **`/sandbox` writes `.sxh/settings.local.json`**, as Claude Code writes
+  `.claude/settings.local.json`, and a session reads its sandbox from its
+  project and local settings too (Claude Code's precedence; lists add up;
+  under the strict sandbox only trusted scopes' exclusions count).
+  Sessions with different allowed domains get their own proxy.
+- **The loops pane is gone** (Claude Code has none).
+- `--forward-subagent-text` waits for the subagents it forwards, which now
+  run in the background, before writing the result.
+- **Every command behaves as Claude Code's**: outputs, records under
+  `❯ /cmd`, dialogs and errors (worktree-agent-cmd-a..f). Highlights:
+  `/model help|list|default`, `/effort` slider and texts, `/config
+  key=value` parsing, `/status`/`/usage`/`/stats` as the Settings tabs,
+  `/context` recorded inline (the model reads its markdown), `/copy`
+  picker, `/fork` and `/btw f` forks, `/goal` panel, `/list-agents` as a
+  record, `/add-dir` and `/cd` trust prompts, `/rename` generated names,
+  `/rewind` actions, `/resume` matching, `/diff` panel, `/plan open`,
+  `/release-notes` picker, `/keybindings` template, `/terminal-setup`
+  installers, `/feedback` bundle, `/memory`, `/permissions`, `/hooks`,
+  `/plugin` tabs and subcommands, `/skills` toggles, `/help <command>`.
+  `/statusline` and `/init` are prompt commands; `/agents` prints Claude
+  Code's removal note; `/vim` (hidden) points to Editor mode in `/config`.
+
+### Added
+- **Claude Code's commands sxh lacked**: `/autocompact`, `/background`
+  (`/bg`), `/recap`, `/tui`, `/sandbox`, `/scroll-speed`, `/subtask`,
+  `/ide`, `/powerup`, `/insights`, `/team-onboarding`, and
+  `/radio`/`/stickers` (hidden, "isn't running").
+- **Claude Code's bundled skills**: `/batch`, `/debug`, `/simplify`,
+  `/doctor` (`/checkup`), `/fewer-permission-prompts`, `/update-config`,
+  `/verify`, `/run`, `/run-skill-generator`, `/dataviz`, `/loop`
+  (`/proactive`), served by sxh-daemon; they replace the TUI's local
+  `/doctor` and `/loop`. `disableBundledSkills` turns them off (but
+  `/doctor`).
+- **Merged with v0.1.48**: one `/simplify` (the bundled skill, its prompt
+  from `internal/codereview`, golden-tested against Claude Code 2.1.337;
+  its 4-agent or single-pass text follows the session's `Agent` tool),
+  one `/security-review` (v0.1.48's run-built bundled skill; the TUI's
+  `commands.builtin_prompt` entry is gone), shown once in the `/` menu;
+  a rendered command's `allowed_tools` (`/security-review`'s git
+  commands, a custom command's frontmatter, `/team-onboarding`'s) hold
+  while its turn runs (`command_allowed_tools`); a bundled skill's notice
+  (`/doctor`, `/code-review`) shows under the command line; typing an
+  alias (`/checkup`, `/review`) runs the command under its name.
+- Daemon: `agent.fork`, `plugin.uninstall`, `sandbox.update`,
+  `session.generate_name`, `session.update {unique}`,
+  `session.record_local_command {display: "displayOnly", meta}`,
+  features documented in `docs/protocol/`.
+
 ## v0.1.50 — 2026-12-09 — parity measured (docs)
 
 - Every requirement and knowledge-base fact re-checked against the code: requirements 89.1 % done or n.a. (838/940), knowledge facts 68.9 % matching or approved deviation.

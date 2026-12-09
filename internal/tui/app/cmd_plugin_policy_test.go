@@ -40,7 +40,7 @@ func TestPluginPolicyIsShownInTheDialog(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/plugin")
 	f.mustContain("Managed plugin policy ("+policyPath+"): only lint may be enabled.",
-		"✔ lint", "enabled", "toolkit", "blocked by managed policy")
+		"⚠ lint", "toolkit", "blocked by managed policy")
 	// The detail of a blocked plugin says why and offers no enable action.
 	f.key("down")
 	f.key("enter")
@@ -56,12 +56,11 @@ func TestPluginPolicyIsShownInTheDialog(t *testing.T) {
 
 func TestPluginEnableBlockedByPolicyNamesThePolicy(t *testing.T) {
 	// `/plugin enable <name>` on a plugin the list already marks blocked
-	// does not open the trust prompt.
+	// does not open the trust prompt (Claude Code's text).
 	f := newTUI4Fixture(t, policyPlugins, "plugins")
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/plugin enable toolkit")
-	if f.topID() == "plugin" || !strings.Contains(f.toastText(), "Not enabled: plugin toolkit is not on the managed allow-list") ||
-		!strings.Contains(f.toastText(), policyPath) {
+	if f.topID() == "plugin" || !strings.Contains(f.screen(), `Plugin "toolkit" is blocked by your organization's policy and cannot be enabled`) {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
 

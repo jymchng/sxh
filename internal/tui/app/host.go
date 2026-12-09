@@ -41,9 +41,14 @@ func (h host) Commands() []commands.Entry { return h.m.commandEntries() }
 func (m *Model) commandEntries() []commands.Entry {
 	out := commands.Entries(m.gate)
 	for i, e := range out {
-		if e.Describe != nil {
+		if e.Describe != nil || e.Hint != nil {
 			c := *e.Command
-			c.Description = e.Describe(host{m})
+			if e.Describe != nil {
+				c.Description = e.Describe(host{m})
+			}
+			if e.Hint != nil {
+				c.ArgHint = e.Hint(host{m})
+			}
 			out[i].Command = &c
 		}
 	}
@@ -53,60 +58,49 @@ func (h host) NewSession() tea.Cmd      { return h.m.newSession() }
 func (h host) StatusLines() [][2]string { return h.m.statusLines() }
 
 // statusLines is the /status report from what the TUI already knows, in
-// Claude Code's Status order and wording (version, session name and id,
-// cwd, model, permission mode, features), then sxh's own daemon rows.
-// statusReport adds the facts /status fetches (roots, settings sources,
-// MCP, instruction and memory files).
+// Claude Code 2.1.337's Status order and wording (VNs, qNs).
+// statusReport adds the facts /status fetches (roots, base URL, setting
+// sources, MCP servers).
 func (m *Model) statusLines() [][2]string {
 	return m.statusRows(&statusExtra{})
 }
 
+// statusRows are Claude Code's Status rows: Version, Session name,
+// Session ID, Session kind, cwd (and sxh's additional directories), the
+// base URL; after a gap Model, MCP servers, Setting sources and Auto mode
+// server.
 func (m *Model) statusRows(x *statusExtra) [][2]string {
 	info := m.s.Info()
 	name := kit.Clean(info.Name)
 	if name == "" {
 		name = "/rename to add a name"
 	}
-	version := "sxh " + m.o.Version + " (daemon " + nonEmpty(m.o.Caps.Version, "unknown") + ")"
 	rows := [][2]string{
-		{"Version", version},
+		{"Version", m.o.Version},
 		{"Session name", name},
 		{"Session ID", info.ID},
+		{"Session kind", "interactive"},
 		{"cwd", info.WorkspacePath},
 	}
 	if len(x.roots) > 0 {
 		rows = append(rows, [2]string{"Additional directories", strings.Join(x.roots, ", ")})
 	}
-	provider, model := state.EffectiveModel(m.s)
-	if provider != "" {
-		// The provider's base URL would follow (Claude Code's "Anthropic
-		// base URL" row); sxh-daemon does not report it (CMD-05 gap).
-		rows = append(rows, [2]string{"Provider", kit.Clean(provider)})
+	if x.baseURL != "" {
+		rows = append(rows, [2]string{x.baseLabel, kit.Clean(x.baseURL)})
 	}
 	rows = append(rows, [2]string{"", ""})
-	if model != "" {
-		rows = append(rows, [2]string{"Model", kit.Clean(model)})
+	if name := m.currentModelLabel(); name != "" {
+		rows = append(rows, [2]string{"Model", kit.Clean(name)})
 	}
-	if mode := m.s.PermissionMode(); mode != "" {
-		rows = append(rows, [2]string{"Permission mode", permissionModeName(mode)})
-	}
+	rows = append(rows, statusExtraRows(x)...)
 	if len(x.sources) > 0 {
 		rows = append(rows, [2]string{"Setting sources", strings.Join(x.sources, ", ")})
 	}
-	if x.profile != "" {
-		rows = append(rows, [2]string{"Profile", x.profile})
+	auto := "Disabled"
+	if m.gate(string(daemonlink.GateAutoMode)) {
+		auto = "Enabled"
 	}
-	rows = append(rows, statusExtraRows(x)...)
-	if f := m.unavailableFeatures(); f != "" {
-		rows = append(rows, [2]string{"Features", f})
-	}
-	rows = append(rows, [2]string{"", ""},
-		[2]string{"Daemon", m.s.Conn().State.String() + " · " + nonEmpty(m.o.Socket, "unknown socket")},
-		[2]string{"Attached as", string(m.o.Role)})
-	if m.verbose {
-		rows = append(rows, [2]string{"Client ID", m.o.Link.ClientID()},
-			[2]string{"Capabilities", strings.Join(m.o.Caps.FeatureList(), ", ")})
-	}
+	rows = append(rows, [2]string{"Auto mode server", auto})
 	return rows
 }
 
@@ -186,6 +180,7 @@ type newSessionMsg struct {
 	// prompt is sent once the new session is attached (a plan
 	// approved with "clear context").
 	prompt string
+	opts   newSessionOpts
 }
 
 // newSession creates a session in the same workspace, attaches with the
@@ -196,6 +191,24 @@ func (m *Model) newSession() tea.Cmd { return m.newSessionWith("", "") }
 // newSessionWith is newSession in permission mode mode ("" = the
 // current one), sending prompt once attached ("" = none).
 func (m *Model) newSessionWith(mode, prompt string) tea.Cmd {
+	return m.newSessionReq(newSessionOpts{mode: mode, prompt: prompt})
+}
+
+// newSessionOpts says how newSessionReq starts the new session.
+type newSessionOpts struct {
+	mode, prompt string
+	// name names the new session ("" = the default name).
+	name string
+	// clear is /clear (args: its arguments): the old session's loops
+	// move to the new one and a failure is the command's record.
+	clear     bool
+	clearArgs string
+}
+
+// newSessionReq creates and attaches the new session.
+func (m *Model) newSessionReq(o newSessionOpts) tea.Cmd {
+	mode, prompt := o.mode, o.prompt
+	carry := o.clear && m.gate(string(daemonlink.GateSchedules))
 	link, ctx, role := m.o.Link, m.ctx, m.o.Role
 	ws := m.s.Info().WorkspacePath
 	old := m.s.ID()
@@ -207,9 +220,9 @@ func (m *Model) newSessionWith(mode, prompt string) tea.Cmd {
 		mode = m.s.PermissionMode()
 	}
 	return func() tea.Msg {
-		info, err := link.CreateSession(ctx, "", ws, newIdemKey())
+		info, err := link.CreateSession(ctx, o.name, ws, newIdemKey())
 		if err != nil {
-			return newSessionMsg{err: err}
+			return newSessionMsg{err: err, opts: o}
 		}
 		if environ != nil {
 			// The launch environment (SHELL-1); a failure leaves the
@@ -218,15 +231,18 @@ func (m *Model) newSessionWith(mode, prompt string) tea.Cmd {
 		}
 		snap, err := link.Attach(ctx, info.ID, role)
 		if err != nil {
-			return newSessionMsg{err: err}
+			return newSessionMsg{err: err, opts: o}
 		}
 		if mode != "" && mode != "default" && mode != snap.Session.Config["permission_mode"] && caps.Gate(daemonlink.GateSessionConfigure) {
 			if si, err := link.Configure(ctx, info.ID, map[string]any{"permission_mode": mode}); err == nil && si.ID == info.ID {
 				snap.Session.Config = si.Config
 			}
 		}
+		if carry {
+			carryLoops(ctx, link, old, info.ID)
+		}
 		_ = link.Detach(ctx, old)
-		return newSessionMsg{snap: snap, prompt: prompt}
+		return newSessionMsg{snap: snap, prompt: prompt, opts: o}
 	}
 }
 
@@ -238,6 +254,10 @@ func init() {
 		return func(m *Model, msg tea.Msg) tea.Cmd {
 			r := msg.(newSessionMsg)
 			if r.err != nil {
+				if r.opts.clear {
+					return m.record("clear", r.opts.clearArgs, "Not cleared · "+errText(r.err), recStderr,
+						toastFallback("Not cleared · "+errText(r.err), 6*time.Second))
+				}
 				m.toasts.Show("new session failed: "+r.err.Error(), m.now, 6*time.Second)
 				return nil
 			}
@@ -266,7 +286,7 @@ func (m *Model) swapSession(snap state.Snapshot) tea.Cmd {
 	m.tr.SetAutoScroll(m.prefs.Bool(prefs.AutoScroll, true))
 	m.autoRows = newAutoRows()
 	m.tr.Sync(m.s, ch)
-	m.toasts.Show("New session · the previous one stays in sxh-daemon", m.now, 4*time.Second)
+	// No notice: Claude Code's /clear shows nothing (its output is empty).
 	if m.restream != nil {
 		m.restream(m.s.ID(), m.s.Cursor())
 	}

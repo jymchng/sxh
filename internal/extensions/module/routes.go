@@ -21,6 +21,9 @@ var Features = []string{
 	// run_shell. skill_fork: context: fork skills and skills.run.
 	// skill_paths, skill_effort: the frontmatter fields.
 	"plugin_policy", "hook_progress", "skill_shell", "skill_fork", "skill_paths", "skill_effort",
+	// bundled_skills (the skills that ship with sxh: scope "bundled",
+	// CommandInfo.aliases, CommandsRenderResult.notice) is advertised by
+	// internal/server (FeatureBundledSkills).
 	// hook_events_cc35: Claude Code 2.1.337's 35 hook events and matcher
 	// rules; hook.message_display (MessageDisplay hooks).
 	"hook_events_cc35",
@@ -31,6 +34,10 @@ var Features = []string{
 	// fields of mcp.list. mcp_sse: the legacy SSE transport. mcp_local:
 	// local-scope servers (projects[<path>].mcpServers of ~/.sxh.json).
 	"mcp_oauth", "mcp_sse", "mcp_local",
+	// reload_plugin_counts: extensions.reload counts the enabled plugins'
+	// components (plugin_skills, plugin_hooks, plugin_mcp_servers,
+	// plugin_lsp_servers, plugin_errors) for /reload-plugins.
+	"reload_plugin_counts", "hooks_state", "plugin_uninstall",
 	// disable_slash_commands: session config slash_commands "off"
 	// (--disable-slash-commands).
 	"disable_slash_commands", "session_plugins", "permission_prompt_tool", "setup_hooks", "session_channels",
@@ -311,6 +318,13 @@ func routes(s *server.Server) []server.RouteSpec {
 			Scope     string `json:"scope"`
 		}) (any, error) {
 			return m.PluginSetEnabled(ctx, p.SessionID, p.Name, p.Scope, "", false)
+		})},
+		{Method: methods.PluginUninstall, Transport: adm, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Name      string `json:"name"`
+			Scope     string `json:"scope"`
+		}) (any, error) {
+			return m.PluginUninstall(ctx, p.SessionID, p.Name, p.Scope)
 		})},
 		{Method: methods.PluginValidate, Transport: adm, Handler: handler(s, func(_ context.Context, m *Module, p struct {
 			Path string `json:"path"`

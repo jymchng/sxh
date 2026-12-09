@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/domain"
 	"github.com/sxh-io/sxh/internal/domain/event"
@@ -121,11 +122,47 @@ func (m *Module) SideQuery(ctx context.Context, opts SideQueryOptions) (*SideQue
 		Cache: cache,
 	}
 	ev := m.svc.Events()
-	answer, usage, err := Complete(qctx, p.Provider, req, func(d string) {
-		ev.Ephemeral(ctx, opts.SessionID, event.SideQueryDelta, map[string]any{
-			"session_id": opts.SessionID, "query_id": opts.QueryID, "client_id": opts.ClientID, "delta": d,
+	// A retryable failure before any text streamed is sent again on the
+	// provider's retry schedule, each retry announced (Claude Code's /btw
+	// "retrying in Ns · attempt N/M").
+	policy := providers.DefaultRetryPolicy()
+	if pol, ok := providers.PolicyOf(p.Provider); ok {
+		policy = pol
+	}
+	var (
+		answer   string
+		usage    *providers.Usage
+		streamed bool
+	)
+	for attempt := 0; ; attempt++ {
+		answer, usage, err = Complete(qctx, p.Provider, req, func(d string) {
+			streamed = true
+			ev.Ephemeral(ctx, opts.SessionID, event.SideQueryDelta, map[string]any{
+				"session_id": opts.SessionID, "query_id": opts.QueryID, "client_id": opts.ClientID, "delta": d,
+			})
 		})
-	})
+		pe, ok := providers.AsError(err)
+		if err == nil || streamed || qctx.Err() != nil || !ok || !pe.Retryable || attempt >= policy.MaxRetries {
+			break
+		}
+		delay, ok := policy.Delay(attempt+1, err)
+		if !ok {
+			break
+		}
+		retrying := map[string]any{
+			"session_id": opts.SessionID, "query_id": opts.QueryID, "client_id": opts.ClientID,
+			"attempt": attempt + 1, "max_retries": policy.MaxRetries, "retry_delay_ms": delay.Milliseconds(),
+			"kind": string(pe.Kind), "error": pe.Msg,
+		}
+		if pe.StatusCode > 0 {
+			retrying["error_status"] = pe.StatusCode
+		}
+		ev.Ephemeral(ctx, opts.SessionID, event.SideQueryRetrying, retrying)
+		select {
+		case <-qctx.Done():
+		case <-time.After(delay):
+		}
+	}
 	if err != nil {
 		if qctx.Err() != nil {
 			return nil, ErrSideQueryCancelled

@@ -1,12 +1,12 @@
 ────────────────────────────────────────
   db
-  ↑ 10 more
-    1. Use this MCP server
-    2. Use this and all future MCP
-       servers in this project
-  ❯ 3. Continue without using this MCP
-       server
-    4. Back to the server list
-  ↓ 2 more
+  MCP server
+  ↑ 9 more
+  ❯ Use this MCP server
+    Use this and all future MCP servers
+    in this project
+    Continue without using this MCP
+    server
+    Back
 
-  Enter select · Esc back
+  ↑/↓ to navigate · Enter to select · Es

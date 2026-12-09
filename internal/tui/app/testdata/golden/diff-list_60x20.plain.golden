@@ -6,15 +6,15 @@
 
 
 
-
-
+❯ /diff
+  ⎿  Diff panel shown
 
 ────────────────────────────────────────────────────────────
   Uncommitted changes (git diff HEAD)
-  3 files changed · +5 -1                source: Current ▾
+  3 files changed +5 -1                  source: Current ▾
 
   ❯ calc.go                                          +2 -1
     notes/todo.md untracked                          +3 -0
-    logo.png binary
+    logo.png Binary file
 
-  Enter · Tab source · Esc
+  ↑/↓ to select · Enter to view · Esc to close

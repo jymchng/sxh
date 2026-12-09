@@ -44,7 +44,7 @@ var Builtins = [][2]string{
 	{"light", "Light mode"},
 	{"dark-daltonized", "Dark mode (colorblind-friendly)"},
 	{"light-daltonized", "Light mode (colorblind-friendly)"},
-	{"ansi16", "Dark mode (ANSI colors only)"},
+	{"dark-ansi", "Dark mode (ANSI colors only)"},
 	{"light-ansi", "Light mode (ANSI colors only)"},
 }
 
@@ -67,7 +67,7 @@ type Chosen struct{ Name string }
 // Cancelled asks the app to restore the theme in use before the picker.
 type Cancelled struct{}
 
-// NewCustom asks the app to write a custom theme template.
+// NewCustom asks the app to open the custom theme editor.
 type NewCustom struct{}
 
 // ToggleSyntax asks the app to turn code highlighting on or off (Ctrl+T,
@@ -82,7 +82,28 @@ type Picker struct {
 	canCreate bool   // show `New custom theme…`
 	syntaxOff bool   // code highlighting is off (the preview's code is plain)
 	offset    int
+	// syntaxName is Claude Code's syntax theme of the theme in use
+	// (SyntaxThemeName).
+	syntaxName string
 }
+
+// SyntaxThemeName is Claude Code's syntax theme for a theme (Le): "ansi"
+// for the ANSI themes, "Monokai Extended" for the dark ones, else
+// "GitHub".
+func SyntaxThemeName(t *theme.Theme) string {
+	switch {
+	case t == nil:
+		return "Monokai Extended"
+	case t.ANSI16 || strings.Contains(t.Name, "ansi"):
+		return "ansi"
+	case t.Dark:
+		return "Monokai Extended"
+	}
+	return "GitHub"
+}
+
+// SetSyntaxTheme names the syntax theme of the theme in use.
+func (p *Picker) SetSyntaxTheme(name string) { p.syntaxName = name }
 
 // New builds the picker with the highlight on current. canCreate adds the
 // `New custom theme…` row (it needs a config directory).
@@ -140,9 +161,22 @@ func (p *Picker) accept() tea.Cmd {
 	return tea.Batch(dialogs.Close(ID, ""), func() tea.Msg { return msg })
 }
 
+// editCustom is ctrl+e on a custom theme (Claude Code's
+// theme:editCustom).
+func (p *Picker) editCustom() tea.Cmd {
+	e, ok := p.Highlighted()
+	if !ok || !e.Custom {
+		return nil
+	}
+	return tea.Batch(dialogs.Close(ID, ""), func() tea.Msg { return EditCustom{Name: e.Name} })
+}
+
 func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
 	if key == "ctrl+t" {
 		return true, func() tea.Msg { return ToggleSyntax{} }
+	}
+	if key == "ctrl+e" {
+		return true, p.editCustom()
 	}
 	n := p.rows()
 	switch a {
@@ -173,8 +207,11 @@ func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 }
 
 func (p *Picker) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
-	if msg.String() == "ctrl+t" {
+	switch msg.String() {
+	case "ctrl+t":
 		return true, func() tea.Msg { return ToggleSyntax{} }
+	case "ctrl+e":
+		return true, p.editCustom()
 	}
 	return true, nil
 }
@@ -305,6 +342,10 @@ func (p *Picker) body(env dialogs.Env, w, level int) (head, list, tail []string)
 		head = append(head, kit.Para(env, "Choose the text style that looks best with your terminal", w, 2, theme.Text)...)
 		head = append(head, "")
 	}
+	if e, ok := p.Highlighted(); ok && e.Custom {
+		// Claude Code's hint row on a custom theme: "ctrl+e to edit".
+		head = append(head, "  "+env.Theme.Render(theme.Subtle, "ctrl+e to edit"), "")
+	}
 	list = p.listRows(env, w)
 	if level < 3 {
 		t := p.shown(env)
@@ -313,9 +354,12 @@ func (p *Picker) body(env dialogs.Env, w, level int) (head, list, tail []string)
 		if level < 2 {
 			tail = append(tail, sampleRow(env, t, w, !p.syntaxOff))
 		}
-		// Claude Code: "Syntax theme: <name> (ctrl+t to disable)"; sxh's
-		// code colours belong to the theme, so the row names the state.
-		syn := "Syntax highlighting on (ctrl+t to disable)"
+		// Claude Code: "Syntax theme: <name> (ctrl+t to disable)".
+		name := p.syntaxName
+		if name == "" {
+			name = SyntaxThemeName(env.Theme)
+		}
+		syn := "Syntax theme: " + name + " (ctrl+t to disable)"
 		if p.syntaxOff {
 			syn = "Syntax highlighting disabled (ctrl+t to enable)"
 		}
@@ -373,14 +417,3 @@ func (p *Picker) View(env dialogs.Env, w, h int) []string {
 	body := append(append(head, list...), tail...)
 	return f.Render(env, body, w, h)
 }
-
-// Template is the custom theme file written by `New custom theme…`.
-const Template = `{
-  "base": "dark",
-  "overrides": {
-    "accent": "#d77757",
-    "suggestion": "ansi256(153)",
-    "subtle": { "fg": "ansi256(246)" }
-  }
-}
-`

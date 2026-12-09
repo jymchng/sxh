@@ -36,6 +36,17 @@ func init() {
 	// "system"} records what Claude Code keeps as system local_command
 	// messages (sent to the model without the caveat).
 	RegisterFeatures(FeatureLocalCommandDisplay)
+	// local_command_display_only: session.record_local_command {display:
+	// "displayOnly", meta} records output shown only; the model reads meta
+	// (Claude Code's /context).
+	RegisterFeatures(FeatureLocalCommandDisplayOnly)
+	// local_command_meta: session.record_local_command {meta} sends the
+	// outcome's meta messages (Claude Code's metaMessages) to the model.
+	// session_generate_name: session.generate_name names a session from
+	// its conversation (Claude Code's /rename without a name).
+	// session_name_unique: session.update {name, unique: true} gives a
+	// name another live session holds a suffix (Claude Code's /rename).
+	RegisterFeatures(FeatureLocalCommandMeta, FeatureSessionGenerateName, FeatureSessionNameUnique)
 	// shell_async: session.shell {async: true} returns once the command
 	// has started and runs it as the session's shell job (Claude Code's
 	// `!` job of the agents view). overview_shell: session.overview
@@ -87,6 +98,19 @@ const FeatureLocalCommands = "local_commands"
 // FeatureLocalCommandDisplay advertises session.record_local_command
 // {display}.
 const FeatureLocalCommandDisplay = "local_command_display"
+
+// FeatureLocalCommandDisplayOnly advertises session.record_local_command
+// {display: "displayOnly", meta}.
+const FeatureLocalCommandDisplayOnly = "local_command_display_only"
+
+// FeatureLocalCommandMeta advertises session.record_local_command {meta}.
+const FeatureLocalCommandMeta = "local_command_meta"
+
+// FeatureSessionGenerateName advertises session.generate_name.
+const FeatureSessionGenerateName = "session_generate_name"
+
+// FeatureSessionNameUnique advertises session.update {unique}.
+const FeatureSessionNameUnique = "session_name_unique"
 
 // sessionIDParam decodes and requires params.session_id.
 func sessionIDParam(params json.RawMessage, v any) *jsonrpc.Error {
@@ -360,26 +384,40 @@ func workspaceRoutes(s *Server) []RouteSpec {
 		}},
 		{Method: methods.SessionRecordLocalCommand, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
-				SessionID      string  `json:"session_id"`
-				Command        string  `json:"command"`
-				Args           string  `json:"args"`
-				Stdout         *string `json:"stdout"`
-				Stderr         *string `json:"stderr"`
-				Display        string  `json:"display"`
-				IdempotencyKey string  `json:"idempotency_key"`
-				Notice         string  `json:"notice"`
+				SessionID      string   `json:"session_id"`
+				Command        string   `json:"command"`
+				Args           string   `json:"args"`
+				Stdout         *string  `json:"stdout"`
+				Stderr         *string  `json:"stderr"`
+				Display        string   `json:"display"`
+				Meta           metaList `json:"meta"`
+				IdempotencyKey string   `json:"idempotency_key"`
+				Notice         string   `json:"notice"`
 			}
 			if rerr := sessionIDParam(params, &p); rerr != nil {
 				return nil, rerr
 			}
 			res, err := app.SessionRecordLocalCommand(ctx, application.LocalCommandOptions{
 				SessionID: p.SessionID, Command: p.Command, Args: p.Args, Stdout: p.Stdout, Stderr: p.Stderr,
-				Display: p.Display, IdempotencyKey: p.IdempotencyKey, Notice: p.Notice,
+				Display: p.Display, Meta: []string(p.Meta), IdempotencyKey: p.IdempotencyKey, Notice: p.Notice,
 			})
 			if err != nil {
 				return nil, MapError(err)
 			}
 			return res, nil
+		}},
+		{Method: methods.SessionGenerateName, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+			}
+			if rerr := sessionIDParam(params, &p); rerr != nil {
+				return nil, rerr
+			}
+			name, err := app.SessionGenerateName(ctx, p.SessionID)
+			if err != nil {
+				return nil, MapError(err)
+			}
+			return map[string]any{"name": name}, nil
 		}},
 		{Method: methods.SessionTodos, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
@@ -425,3 +463,23 @@ const FeatureShellRespond = "shell_respond"
 // output persistence for user commands (docs/protocol/workspace.md
 // "User shell").
 const FeatureShellBackground = "shell_background"
+
+// metaList is session.record_local_command's meta: an array of strings,
+// or one string (the first local_command_display_only clients).
+type metaList []string
+
+func (l *metaList) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		if s != "" {
+			*l = metaList{s}
+		}
+		return nil
+	}
+	var a []string
+	if err := json.Unmarshal(b, &a); err != nil {
+		return err
+	}
+	*l = a
+	return nil
+}

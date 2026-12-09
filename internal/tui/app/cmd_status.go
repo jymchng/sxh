@@ -9,21 +9,24 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/usageview"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
-// /status (CMD-05, CMD-51): Claude Code's Status tab — version, session
-// name and id, cwd, additional directories, provider, model, permission
-// mode, setting sources, MCP servers, instruction and memory files, the
-// features this daemon lacks in words — then sxh's daemon rows (daemon
-// connection and socket, attachment role). Usage is the Usage tab. It
-// opens while a turn runs.
+// /status (CMD-05, CMD-51): the Settings dialog on Claude Code 2.1.337's
+// Status tab — version, session name, id and kind, cwd, the base URL,
+// model, MCP servers, setting sources, auto mode server — then Claude
+// Code's "System diagnostics" (instruction files too large, a missing
+// profile). It opens while a turn runs; closing it keeps nothing (Claude
+// Code's "Settings dialog dismissed" is dropped in fullscreen).
 
 func init() {
 	commands.Register(&commands.Command{
 		Name:        "status",
-		Description: "Show version, session, model, settings and daemon status",
+		Description: "Show version, account, model, MCP servers, and setup warnings",
 		Run: func(h commands.Host, _ string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {
@@ -44,17 +47,27 @@ type statusExtra struct {
 	mem     []usageview.MemoryEntry
 	hasIns  bool
 	hasMem  bool
+	// baseURL is the session provider's endpoint (model.list), baseLabel
+	// its row name.
+	baseURL, baseLabel string
+	// contextWindow is the session model's window (instruction limits).
+	contextWindow int64
 }
 
 type mcpCount struct {
-	total, connected, failed, pending, disabled int
+	total, connected, needsAuth, failed, pending, disabled int
 }
 
-func (m *Model) openStatus() tea.Cmd {
+func (m *Model) openStatus() tea.Cmd { return m.openSettings("status", "Status") }
+
+// openSettings fetches the Status facts and opens the Settings dialog on
+// tab, opened by /command (its changes are kept when it closes).
+func (m *Model) openSettings(command, tab string) tea.Cmd {
 	x := &statusExtra{}
 	show := func(m *Model) tea.Cmd {
 		m.s.SetExt(extStatusExtra, x)
-		return m.OpenConfig("Status")
+		m.openedBy(cfgdlg.ID, command, "")
+		return m.OpenConfig(tab)
 	}
 	afterFiles := func(m *Model) tea.Cmd {
 		if !m.o.Caps.Gate(daemonlink.GateMCP) {
@@ -74,7 +87,9 @@ func (m *Model) openStatus() tea.Cmd {
 						c.connected++
 					case "failed":
 						c.failed++
-					case "pending_approval":
+					case "needs_auth", "auth_required", "needs-auth":
+						c.needsAuth++
+					case "pending_approval", "pending", "connecting":
 						c.pending++
 					case "disabled":
 						c.disabled++
@@ -83,6 +98,27 @@ func (m *Model) openStatus() tea.Cmd {
 				x.mcp = c
 			}
 			return show(m)
+		})
+	}
+	afterModels := afterFiles
+	afterFiles = func(m *Model) tea.Cmd {
+		if !m.gate(string(daemonlink.GateModelSwitch)) {
+			return afterModels(m)
+		}
+		return m.loadModels(func(m *Model, l modelList) tea.Cmd {
+			p, mod := state.EffectiveModel(m.s)
+			if l.Session != nil && l.Session.Provider != "" {
+				p = l.Session.Provider
+			}
+			for _, pr := range l.Providers {
+				if pr.Name == p {
+					x.baseURL, x.baseLabel = baseURLRow(pr.Name, pr.Kind, pr.BaseURL)
+				}
+			}
+			if info, ok := state.FindModel(l.Models, p, mod); ok {
+				x.contextWindow = info.ContextWindow
+			}
+			return afterModels(m)
 		})
 	}
 	afterSettings := func(m *Model) tea.Cmd {
@@ -156,40 +192,102 @@ func settingSources(scopes []settingsScope) []string {
 	return out
 }
 
+// baseURLRow is Claude Code's "Anthropic base URL" row (shown when
+// ANTHROPIC_BASE_URL is set): sxh shows the endpoint of the session's
+// provider when it is not the vendor default, named after the provider
+// ("Anthropic base URL" for an Anthropic provider, "OpenAI base URL"...).
+func baseURLRow(name, kind, url string) (string, string) {
+	switch strings.TrimSuffix(url, "/") {
+	case "", "https://api.anthropic.com", "https://api.anthropic.com/v1", "https://api.openai.com/v1":
+		return "", ""
+	}
+	label := kind
+	if label == "" {
+		label = name
+	}
+	switch strings.ToLower(label) {
+	case "anthropic":
+		label = "Anthropic"
+	case "openai", "openai_compatible", "openai-compatible":
+		label = "OpenAI"
+	}
+	return url, label + " base URL"
+}
+
+// statusExtraRows is Claude Code's MCP servers row: "N connected, N
+// need auth, N pending, N disabled, N failed · /mcp".
 func statusExtraRows(x *statusExtra) [][2]string {
-	var rows [][2]string
-	if x.mcp != nil {
-		c := x.mcp
-		v := fmt.Sprintf("%d server(s)", c.total)
-		var parts []string
-		if c.connected > 0 {
-			parts = append(parts, fmt.Sprintf("%d connected", c.connected))
-		}
-		if c.failed > 0 {
-			parts = append(parts, fmt.Sprintf("%d failed", c.failed))
-		}
-		if c.pending > 0 {
-			parts = append(parts, fmt.Sprintf("%d awaiting approval", c.pending))
-		}
-		if c.disabled > 0 {
-			parts = append(parts, fmt.Sprintf("%d disabled", c.disabled))
-		}
-		if len(parts) > 0 {
-			v += " · " + strings.Join(parts, " · ")
-		}
-		rows = append(rows, [2]string{"MCP servers", v + " · /mcp"})
+	if x.mcp == nil || x.mcp.total == 0 {
+		return nil
 	}
-	if x.hasIns {
-		loaded := 0
-		for _, f := range x.instr {
-			if f.Loaded {
-				loaded++
-			}
+	c := x.mcp
+	var parts []string
+	for _, p := range []struct {
+		n    int
+		word string
+	}{{c.connected, "connected"}, {c.needsAuth, "need auth"}, {c.pending, "pending"}, {c.disabled, "disabled"}, {c.failed, "failed"}} {
+		if p.n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", p.n, p.word))
 		}
-		rows = append(rows, [2]string{"Instruction files", fmt.Sprintf("%d loaded of %d", loaded, len(x.instr))})
 	}
-	if x.hasMem {
-		rows = append(rows, [2]string{"Memory files", fmt.Sprintf("%d · /memory", len(x.mem))})
+	return [][2]string{{"MCP servers", strings.Join(parts, ", ") + " · /mcp"}}
+}
+
+// Claude Code's instruction file limits (Ajt, qKr): a file is large past
+// max(40000, 5% of the context window in characters); all of them past
+// max(120000, that).
+const (
+	instructionFileMin  = 40000
+	instructionTotalMin = 120000
+)
+
+// statusDiagnostics are Claude Code's "System diagnostics" warnings.
+func statusDiagnostics(x *statusExtra, home string) []string {
+	var out []string
+	limit := int64(instructionFileMin)
+	if x.contextWindow > 0 {
+		limit = max(limit, x.contextWindow*4*5/100)
 	}
-	return rows
+	total := max(int64(instructionTotalMin), limit)
+	var sum int64
+	n := 0
+	for _, f := range x.instr {
+		if !f.Loaded {
+			continue
+		}
+		n++
+		if f.Bytes <= limit {
+			sum += f.Bytes
+		}
+	}
+	if sum > total {
+		out = append(out, fmt.Sprintf("Instruction files will impact performance: %d files, %s chars in total > %s", n, commas(sum), commas(total)))
+	}
+	for _, f := range x.instr {
+		if f.Loaded && f.Bytes > limit {
+			out = append(out, fmt.Sprintf("Large %s will impact performance (%s chars > %s)", term.HomeRel(f.Path, home), commas(f.Bytes), commas(limit)))
+		}
+	}
+	if x.profile != "" {
+		out = append(out, "Profile "+x.profile)
+	}
+	return out
+}
+
+// commas writes n with thousands separators (Claude Code's Hf).
+func commas(n int64) string {
+	s := fmt.Sprint(n)
+	neg := strings.HasPrefix(s, "-")
+	s = strings.TrimPrefix(s, "-")
+	var b strings.Builder
+	for i, r := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(r)
+	}
+	if neg {
+		return "-" + b.String()
+	}
+	return b.String()
 }

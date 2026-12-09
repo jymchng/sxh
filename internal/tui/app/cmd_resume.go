@@ -2,17 +2,19 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/resume"
 	"github.com/sxh-io/sxh/internal/tui/state"
-	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // /resume and /rename (SESS-03, CMD-04, CMD-19): the session picker over
@@ -20,8 +22,8 @@ import (
 
 func init() {
 	commands.Register(&commands.Command{
-		Name: "resume", Aliases: []string{"continue"}, ArgHint: "[session]",
-		Description: "Resume another session (picker without an argument)",
+		Name: "resume", Aliases: []string{"continue"}, ArgHint: "[session ID or search term]",
+		Description: "Resume a previous session",
 		Gate:        string(daemonlink.GateSessionList),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
@@ -32,34 +34,27 @@ func init() {
 		},
 	})
 	commands.Register(&commands.Command{
-		Name: "rename", ArgHint: "<name>", Description: "Rename this session",
+		Name: "rename", Aliases: []string{"name"}, ArgHint: "[name]", Description: "Rename the current conversation",
 		Gate: string(daemonlink.GateRename),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {
 				return nil
 			}
-			if name := strings.TrimSpace(args); name != "" {
-				return m.renameSession(m.sid(), name)
-			}
-			return m.Push(&kit.Input{
-				InputID: "rename", Heading: "Rename session", Label: "Name: ",
-				Field:  m.s.Info().Name,
-				Submit: func(v string) tea.Cmd { return m.renameSession(m.sid(), v) },
-			})
+			return m.renameCommand(args)
 		},
 	})
 	RegisterEventHook(refreshOnSessionUpdated)
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
-		case resume.Open, resume.Rename, resume.PreviewReq:
+		case resume.Open, resume.Rename, resume.PreviewReq, resume.Archive:
 			return handleResumeMsg
 		}
 		return nil
 	})
 }
 
-// The /resume picker (Claude Code 2.1.336): Esc keeps "Resume cancelled"
+// The /resume picker (Claude Code 2.1.337): Esc keeps "Resume cancelled"
 // as a system record; resuming keeps nothing in the session left (the
 // toast says where the user went).
 func init() {
@@ -77,7 +72,18 @@ func init() {
 func handleResumeMsg(m *Model, msg tea.Msg) tea.Cmd {
 	switch r := msg.(type) {
 	case resume.Open:
-		return m.resumeSession(r.ID, "Resumed")
+		return m.resumeFromPicker(r.ID)
+	case resume.Archive:
+		return call(m, "session.archive", map[string]any{"session_id": r.ID}, func(m *Model, _ json.RawMessage, err error) tea.Cmd {
+			if p, ok := m.dlg.Get(resume.ID).(*resume.Picker); ok {
+				if err != nil {
+					p.Notice("Couldn't archive the session. Try again.")
+				} else {
+					p.Archived(r.ID)
+				}
+			}
+			return nil
+		})
 	case resume.Rename:
 		return m.renameSession(r.ID, r.Name)
 	case resume.PreviewReq:
@@ -116,86 +122,277 @@ func (m *Model) resumeOptions(query string) resume.Options {
 		ws = m.o.Workspace
 	}
 	return resume.Options{
-		Workspace: ws, Current: m.sid(), Home: m.o.Term.Home, Query: query,
+		Workspace: ws, Current: m.sid(), Home: m.o.Term.Home, Query: query, CanArchive: true,
 		Branch: m.s.Info().Metadata["worktree_branch"],
 	}
 }
 
-// resumeCommand opens the picker, or attaches to the session named by arg
-// (an id, a unique id prefix or a unique name; several matches open the
-// picker filtered by arg).
+// resumeCommand is Claude Code 2.1.337's /resume [arg]: without an
+// argument the picker ("Loading sessions…" until the list arrives); with
+// one, the session whose id or title is exactly arg. Several titles:
+// "Found N sessions matching <arg>. Run /resume to pick one."; none:
+// "Session <arg> was not found.".
 func (m *Model) resumeCommand(arg string) tea.Cmd {
+	if arg == "" {
+		o := m.resumeOptions("")
+		o.Loading = true
+		m.openedBy(resume.ID, "resume", "")
+		push := m.Push(resume.New(nil, o))
+		return tea.Batch(push, call(m, "session.list", map[string]any{"limit": 500}, func(m *Model, r struct {
+			Sessions []resume.Session `json:"sessions"`
+		}, err error) tea.Cmd {
+			p, ok := m.dlg.Get(resume.ID).(*resume.Picker)
+			if !ok {
+				return nil // closed meanwhile
+			}
+			if err != nil {
+				const text = "Couldn't load sessions. Run /resume to try again"
+				return tea.Batch(dialogs.Close(resume.ID, ""), m.record("resume", "", text, recUser, noticeFallback(text)))
+			}
+			p.SetSessions(withoutHubHolders(r.Sessions))
+			return nil
+		}))
+	}
 	return m.sessionList(func(m *Model, list []resume.Session) tea.Cmd {
-		if arg == "" {
-			m.openedBy(resume.ID, "resume", "")
-			return m.Push(resume.New(list, m.resumeOptions("")))
-		}
-		var hits []resume.Session
-		for _, s := range list {
+		var byID *resume.Session
+		var titled []resume.Session
+		for i, s := range list {
 			if s.ID == arg {
-				hits = []resume.Session{s}
+				byID = &list[i]
 				break
 			}
-			if strings.HasPrefix(s.ID, arg) || strings.EqualFold(s.Name, arg) {
-				hits = append(hits, s)
+			if s.Name == arg {
+				titled = append(titled, s)
 			}
 		}
-		switch len(hits) {
-		case 0:
-			return m.record("resume", arg, "Session "+kit.Clean(arg)+" was not found.", recUser, toastFallback("No session matches "+arg, 5*time.Second))
-		case 1:
-			if hits[0].ID == m.sid() {
-				return m.record("resume", arg, "Already in this session", recUser, toastFallback("Already in this session", 3*time.Second))
-			}
-			return m.resumeSession(hits[0].ID, "Resumed")
+		if byID == nil && len(titled) == 1 {
+			byID = &titled[0]
 		}
-		o := m.resumeOptions(arg)
-		p := resume.New(list, o)
-		m.openedBy(resume.ID, "resume", arg)
-		return m.Push(p)
+		switch {
+		case byID != nil:
+			if byID.ID == m.sid() {
+				return nil
+			}
+			return m.resumeAttach(byID.ID, func(m *Model, err error) tea.Cmd {
+				text := "Failed to resume: " + rpcErrText(err)
+				return m.record("resume", arg, text, recUser, noticeFallback(text))
+			})
+		case len(titled) > 1:
+			text := fmt.Sprintf("Found %d sessions matching %s. Run /resume to pick one.", len(titled), kit.Clean(arg))
+			return m.record("resume", arg, text, recUser, noticeFallback(text))
+		}
+		text := "Session " + kit.Clean(arg) + " was not found."
+		return m.record("resume", arg, text, recUser, noticeFallback(text))
 	})
 }
 
-// resumeSession opens another session through the hub's switchTo (the
-// current one is parked and detached, and keeps running in sxh-daemon) and says
-// so once it is shown.
-func (m *Model) resumeSession(id, verb string) tea.Cmd {
-	return m.switchTo(id, func(m *Model) tea.Cmd {
-		m.toast(verb+" "+kit.Clean(sessionTitle(m.s))+" · the previous session stays in sxh-daemon", 5*time.Second)
-		return nil
+// resumeFromPicker opens the session chosen in the picker, which shows
+// "Resuming session…" meanwhile; a failure closes it with Claude Code's
+// "Couldn't resume the session. Run /resume to try again".
+func (m *Model) resumeFromPicker(id string) tea.Cmd {
+	return m.resumeAttach(id, func(m *Model, err error) tea.Cmd {
+		const text = "Couldn't resume the session. Run /resume to try again"
+		return tea.Batch(dialogs.Close(resume.ID, ""), m.record("resume", "", text, recUser, noticeFallback(text)))
 	})
 }
 
-// renameSession renames a session (session.update {name}). The mirror's
-// name follows the daemon's session.updated event.
+// resumeAttach opens another session as the hub's switchTo does (the
+// current one is parked and detached, and keeps running in sxh-daemon),
+// closing the picker; failed reports an error.
+func (m *Model) resumeAttach(id string, failed func(m *Model, err error) tea.Cmd) tea.Cmd {
+	link, ctx, role, old := m.o.Link, m.ctx, m.o.Role, m.s.ID()
+	return async(func() func(*Model) tea.Cmd {
+		snap, err := link.Attach(ctx, id, role)
+		if err == nil && old != id {
+			_ = link.Detach(ctx, old)
+		}
+		return func(m *Model) tea.Cmd {
+			if err != nil {
+				return failed(m, err)
+			}
+			m.dlg.Remove(resume.ID)
+			cmd := m.showSession(snap)
+			m.toast("Resumed "+kit.Clean(sessionTitle(m.s))+" · the previous session stays in sxh-daemon", 5*time.Second)
+			return cmd
+		}
+	})
+}
+
+// renameSession renames a session from the /resume picker
+// (session.update {name}). The mirror's name follows the daemon's
+// session.updated event.
 func (m *Model) renameSession(id, name string) tea.Cmd {
 	return call(m, "session.update", map[string]any{"session_id": id, "name": name}, func(m *Model, s state.SessionInfo, err error) tea.Cmd {
 		p, _ := m.dlg.Get(resume.ID).(*resume.Picker)
 		if err == nil && id == m.sid() {
-			// The mirror follows the rename at once (the daemon's answer is
-			// the renamed session); session.updated confirms it later.
-			if s.ID == "" {
-				s = m.s.Info()
-				s.Name = name
-			}
-			ch := m.s.RefreshInfo(s)
-			m.tr.Sync(m.s, ch)
-			m.syncDialogs(ch)
-		}
-		if err != nil {
-			if p != nil {
-				p.Notice("rename failed: " + err.Error())
-				return nil
-			}
-			return m.failed("rename", err)
+			m.renamedMirror(s, name)
 		}
 		if p != nil {
+			if err != nil {
+				p.Notice("Couldn't rename the session. Try again.")
+				return nil
+			}
 			p.Renamed(id, name)
 			return nil
 		}
-		return m.Push(kit.NewNotice("notice", theme.Text, "Session renamed to: "+name))
+		if err != nil {
+			return m.failed("rename", err)
+		}
+		return nil
 	})
 }
+
+// renamedMirror updates the mirror at once (the daemon's answer is the
+// renamed session); session.updated confirms it later.
+func (m *Model) renamedMirror(s state.SessionInfo, name string) {
+	if s.ID == "" {
+		s = m.s.Info()
+		s.Name = name
+	}
+	ch := m.s.RefreshInfo(s)
+	m.tr.Sync(m.s, ch)
+	m.syncDialogs(ch)
+}
+
+// Claude Code 2.1.337's /rename texts (u4s).
+const (
+	renameNoConversation = "Couldn't generate a name: no conversation yet. Usage: /rename <name>"
+	renameEmpty          = "That name is empty once invisible characters are removed. Usage: /rename <name>"
+)
+
+// gateSessionGenerateName: session.generate_name; gateSessionNameUnique:
+// session.update {unique}.
+const (
+	gateSessionGenerateName = "session_generate_name"
+	gateSessionNameUnique   = "session_name_unique"
+)
+
+// renameCommand is Claude Code 2.1.337's /rename [name] (u4s, jxc): every
+// outcome is a system record. Without a name it generates one from the
+// conversation; a name only of invisible characters is refused; a name
+// another live session holds gets a suffix; the model reads a meta
+// message naming the session (not for a generated name).
+func (m *Model) renameCommand(args string) tea.Cmd {
+	if strings.TrimSpace(args) == "" {
+		if !m.gate(gateSessionGenerateName) {
+			// An older daemon cannot generate a name: ask for one.
+			return m.Push(&kit.Input{
+				InputID: "rename", Heading: "Rename session", Label: "New session name: ",
+				Submit: func(v string) tea.Cmd { return m.renameCommand(v) },
+			})
+		}
+		return call(m, "session.generate_name", map[string]any{"session_id": m.sid()}, func(m *Model, r struct {
+			Name string `json:"name"`
+		}, err error) tea.Cmd {
+			name := cleanSessionName(r.Name)
+			if err != nil || name == "" {
+				return m.record("rename", args, renameNoConversation, recSystem, noticeFallback(renameNoConversation))
+			}
+			return m.renameTo(args, name, true)
+		})
+	}
+	name := cleanSessionName(args)
+	if name == "" {
+		return m.record("rename", args, renameEmpty, recSystem, noticeFallback(renameEmpty))
+	}
+	return m.renameTo(args, name, false)
+}
+
+// renameTo renames this session to name (asked: the user's words, or a
+// generated name).
+func (m *Model) renameTo(args, name string, generated bool) tea.Cmd {
+	params := map[string]any{"session_id": m.sid(), "name": name}
+	unique := m.gate(gateSessionNameUnique)
+	if unique {
+		params["unique"] = true
+	}
+	return call(m, "session.update", params, func(m *Model, s state.SessionInfo, err error) tea.Cmd {
+		if err != nil {
+			return m.failed("rename", err)
+		}
+		m.renamedMirror(s, name)
+		got := name
+		if unique && s.Name != "" {
+			got = s.Name // another live session held name
+		}
+		text := "Session renamed to: " + got
+		if got != name {
+			text += " (\"" + name + "\" is held by another live session on this machine)"
+		}
+		var meta []string
+		if !generated {
+			meta = []string{renameMeta(got, name)}
+		}
+		return m.recordMeta("rename", args, text, recSystem, noticeFallback(text), meta)
+	})
+}
+
+// renameMeta is Claude Code's meta message of a rename (Qhc).
+func renameMeta(name, requested string) string {
+	n, r := escapeMetaName(name), escapeMetaName(requested)
+	if name == requested {
+		return "The user named this session \"" + n + "\". This may indicate the session's focus or intent."
+	}
+	return "The user asked to name this session \"" + r + "\"; another live session on this machine already holds that name, so this session is \"" + n + "\". The requested name may indicate the session's focus or intent."
+}
+
+// escapeMetaName is Claude Code's N5: &, < and > as entities, control
+// characters and line separators as numeric references.
+func escapeMetaName(s string) string {
+	s = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
+	var b strings.Builder
+	for _, r := range s {
+		if r < 0x20 || (r >= 0x7f && r <= 0x9f) || r == 0x2028 || r == 0x2029 {
+			fmt.Fprintf(&b, "&#%d;", r)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// cleanSessionName is Claude Code's Fl: trimmed, at most 200 characters,
+// runs of control and format characters as one space (a lone zero-width
+// joiner between non-ASCII letters is kept), trimmed again.
+func cleanSessionName(s string) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) > 200 {
+		r = r[:200]
+	}
+	invisible := func(c rune) bool {
+		return unicode.IsControl(c) || unicode.Is(unicode.Cf, c) || c == 0x2028 || c == 0x2029
+	}
+	var b strings.Builder
+	for i := 0; i < len(r); {
+		if !invisible(r[i]) {
+			b.WriteRune(r[i])
+			i++
+			continue
+		}
+		j := i
+		joiner := rune(0)
+		for j < len(r) && invisible(r[j]) {
+			if r[j] == 0x200C || r[j] == 0x200D {
+				if joiner == 0 {
+					joiner = r[j]
+				} else {
+					joiner = -1
+				}
+			}
+			j++
+		}
+		keep := joiner > 0 && i > 0 && j < len(r) && (nonASCIILetter(r[i-1]) || nonASCIILetter(r[j]))
+		if keep {
+			b.WriteRune(joiner)
+		} else {
+			b.WriteRune(' ')
+		}
+		i = j
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func nonASCIILetter(c rune) bool { return c > 0x7f && !unicode.IsSpace(c) }
 
 // loadPreview fetches the recent messages of a session for the picker.
 func (m *Model) loadPreview(id string) tea.Cmd {
