@@ -4,6 +4,12 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: v0.1.65, Anthropic system-message placement (owner report)
+
+- **v0.1.64 published** (run 48351171570, the macOS job on Intel): 10 assets.
+- **Fix (owner report):** after a turn that failed before the model answered, `/model`'s notice sat between two prompts as a mid-conversation `system` message, and Anthropic refused every later request. `providers.PlaceSystemMessages` keeps a system message only right before an assistant message or at the end, and turns the others into system reminders. Test: `TestPlaceSystemMessages`.
+- **Owner decision:** `/autofix-pr` gets a local version, built by 3H, which is also diffing Claude Code's whole command list against sxh.
+
 ## 2026-12-09 CET: v0.1.64, wave 3F (agents, background, sandbox) and Intel macOS ci
 
 - **v0.1.63 not published:** GitHub cancelled its macOS job three times ("not acquired by Runner … capacity constraints"); the other 10 ci jobs passed. Owner decision: the macOS ci job runs on `macos-15-intel`.

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.65 — 2026-12-09 — Anthropic: system notices after a failed turn
 
 ### Fixed
 - Anthropic: a mid-conversation system message is sent only where the
