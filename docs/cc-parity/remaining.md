@@ -1781,6 +1781,7 @@ Statuses describe main at cf0bba63, refreshed for v0.1.49 (parity2 merged) on 20
 - Owner decision: none
 
 ##### Deferred tools: run a validating call that was not loaded; survive compaction
+- Status (2026-12-09, branch worktree-agent-wire3): done. A not-loaded call runs when its input fits the schema, else the validation error with Claude Code's hint (TestBuiltinDeferral, TestNotLoadedText); loaded tools stay loaded across a compaction (TestCompactionKeepsSearchedTools).
 - IDs: TOOL (deferral); knowledge: 13-toolsearch-and-deferral.md: "Calling a not-loaded deferred tool", "On the Anthropic API: `tool_reference` blocks"
 - Claude Code: a not-loaded deferred tool still runs if its input validates; discovered tools survive compaction (preCompactDiscoveredTools)
 - sxh now: always refused (mcp_toolsearch.go NotLoadedText); loaded tools are unloaded at compaction with a reload notice (TestCompactionUnloadsSearchedTools); v0.1.49 adds tool_reference/defer_loading on the Anthropic adapter
@@ -2901,6 +2902,7 @@ Statuses describe origin/main cf0bba63. "In flight" names a branch not yet merge
 
 ##### Worktree tools: other sessions and pinned subagents
 - Status (2026-12-09, branch worktree-agent-agents2): partly done. The tmux kill and the rules for a subagent in its own worktree are in (TestExitWorktreeAndTmuxSession, TestTaskIsolationWorktree); the check for another session working in the worktree is open.
+- Status (2026-12-09, branch worktree-agent-wire3): done. `remove` is refused, even with discard_changes, while another session with a client attached or a turn running works in the worktree (TestExitWorktreeRefusesWhileAnotherSessionIsThere).
 - IDs: TOOL-52 (notes); knowledge: 03-tools.md: "ExitWorktree refuses `remove` while a task runs", "In a subagent with a pinned cwd"
 - Claude Code: ExitWorktree remove also refuses while another session may work there and kills an attached tmux session; in a subagent with a pinned cwd EnterWorktree needs `path` and ExitWorktree is refused
 - sxh now: only running tasks of the session are checked (internal/application/worktree_session.go runningTaskIn); no pinned-cwd rule although the tool description states it
