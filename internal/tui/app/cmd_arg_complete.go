@@ -11,7 +11,6 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/composer"
-	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	mcpdlg "github.com/sxh-io/sxh/internal/tui/dialogs/mcp"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/modelpick"
@@ -172,40 +171,14 @@ func (m *Model) modelCompletions() []commands.Completion {
 // keys /config key=value takes that start with what was typed, each with
 // its first four values ("true | false"); after "key=", its values.
 func (m *Model) configCompletions(partial string) []commands.Completion {
-	type key struct {
-		id   string
-		opts []string
-	}
-	var keys []key
-	for _, r := range configRows() {
-		if (r.hidden != nil && r.hidden(m)) || r.panelOnly {
-			continue
-		}
-		kind := r.kind
-		if r.kindOf != nil {
-			kind = r.kindOf(m)
-		}
-		switch kind {
-		case cfgdlg.Bool:
-			keys = append(keys, key{r.id, []string{"true", "false"}})
-		case cfgdlg.Enum, cfgdlg.Menu:
-			var vs []string
-			for _, o := range m.rowOptions(r) {
-				vs = append(vs, o.Value)
-			}
-			if len(vs) > 0 {
-				keys = append(keys, key{r.id, vs})
-			}
-		}
-	}
+	keys := m.configKeys()
 	k, v, hasValue := strings.Cut(partial, "=")
 	if !hasValue {
 		p := strings.ToLower(partial)
-		sort.Slice(keys, func(i, j int) bool { return keys[i].id < keys[j].id })
 		var out []commands.Completion
 		for _, x := range keys {
 			if strings.HasPrefix(strings.ToLower(x.id), p) {
-				out = append(out, commands.Completion{Value: x.id + "=", Description: strings.Join(x.opts[:min(4, len(x.opts))], " | "), NoSpace: true})
+				out = append(out, commands.Completion{Value: x.id + "=", Description: strings.Join(x.vals[:min(4, len(x.vals))], " | "), NoSpace: true})
 			}
 		}
 		return out
@@ -215,7 +188,7 @@ func (m *Model) configCompletions(partial string) []commands.Completion {
 		if !strings.EqualFold(x.id, k) {
 			continue
 		}
-		for _, o := range x.opts {
+		for _, o := range x.vals {
 			if strings.HasPrefix(strings.ToLower(o), strings.ToLower(v)) {
 				out = append(out, commands.Completion{Value: x.id + "=" + o, Final: true})
 			}

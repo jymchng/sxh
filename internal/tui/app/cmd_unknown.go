@@ -1,19 +1,28 @@
 package app
 
 import (
+	"encoding/json"
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/composer"
-	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
-	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
-// Unknown slash commands (CMD-49). Claude Code 2.1.335 answers locally
-// with a `●` notice line and never contacts the model (capture tui/35;
-// binary: `Unknown command: /${name}. Did you mean /${suggestion}?` or
-// `Unknown command: /${name}`).
+// Commands that cannot run (CMD-49). Claude Code 2.1.339 answers locally
+// with a notice row in the conversation and never contacts the model
+// (live capture 2026-12-09; bundle 2.1.337 `It(text,"notice")`, I6l):
+//
+//	∷ Unknown command: /foobar
+//	∷ Unknown command: /stop. Did you mean /loop?
+//	∷ /skill-doctor isn't available with <provider>. See https://code.claude.com/docs/en/feature-availability
+//
+// The glyph is in the warning colour, the text in dim italics; the rows
+// stay in the transcript.
 
 // unknownCommandText is Claude Code's wording.
 func unknownCommandText(name, suggestion string) string {
@@ -23,29 +32,83 @@ func unknownCommandText(name, suggestion string) string {
 	return "Unknown command: /" + name
 }
 
-// bulletNotice is a local `● <text>` notice above the composer (a
-// kit.Notice with the bullet in place of the result gutter). It goes
-// away at the next transcript item, like every local notice.
-type bulletNotice struct{ *kit.Notice }
+// ccServiceCommands are the commands of Claude Code's availability table
+// (bundle 2.1.337, `m` next to I6l): each needs Anthropic's API, a Claude
+// subscription or Anthropic's feature flags. Claude Code names why one
+// cannot run instead of calling it unknown; with another provider than
+// Anthropic's own every one of them answers "/<name> isn't available with
+// <provider>. See …/feature-availability". sxh has none of those
+// services (nothing is sent to Anthropic, and account, login and
+// telemetry stay unwired), so it gives that answer for the names it does
+// not implement itself.
+var ccServiceCommands = map[string]bool{
+	"advisor": true, "artifact-capabilities": true, "artifact-diagramming": true, "artifacts": true,
+	"autofix-pr": true, "chrome": true, "claude-in-chrome": true, "design": true, "design-login": true,
+	"design-sync": true, "desktop": true, "import": true, "install-github-app": true,
+	"install-slack-app": true, "logout": true, "privacy-settings": true, "rate-limit-options": true,
+	"remote-control": true, "remote-env": true, "schedule": true, "skill-doctor": true, "slides": true,
+	"teleport": true, "ultrareview": true, "upgrade": true, "usage-credits": true, "voice": true,
+	"web-setup": true,
+}
 
-func (n bulletNotice) Height(env dialogs.Env, w int) int { return len(n.View(env, w, 1<<20)) }
+// featureAvailabilityURL is Claude Code's page on what each provider
+// offers.
+const featureAvailabilityURL = "https://code.claude.com/docs/en/feature-availability"
 
-func (n bulletNotice) View(env dialogs.Env, w, h int) []string {
-	var out []string
-	for _, t := range n.Text {
-		out = append(out, term.WrapIndent(term.Sanitize(t, term.Prose), w, env.Theme.Render(theme.Subtle, env.Glyphs.Bullet)+" ", "  ")...)
+// serviceCommandText is Claude Code's reason for a command of its
+// availability table ("" for any other name).
+func (m *Model) serviceCommandText(name string) string {
+	if !ccServiceCommands[name] {
+		return ""
 	}
-	if len(out) > h {
-		out = out[len(out)-h:]
+	provider, _ := state.EffectiveModel(m.s)
+	provider = kit.Clean(provider)
+	if provider == "" {
+		provider = "this provider"
 	}
-	return out
+	return "/" + name + " isn't available with " + provider + ". See " + featureAvailabilityURL
+}
+
+// itemCommandNotice is the subtype of the local notice rows.
+const itemCommandNotice = "command_notice"
+
+func init() {
+	transcript.RegisterItemOverride(state.ItemSystem, func(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
+		var v struct {
+			Text    string `json:"text"`
+			Subtype string `json:"subtype"`
+		}
+		if json.Unmarshal(it.Content, &v) != nil || v.Subtype != itemCommandNotice {
+			return nil, false
+		}
+		return transcript.NoticeRowGlyph(v.Text, theme.Warning, c), true
+	})
+}
+
+// commandNotice adds Claude Code's notice row to the transcript. It is a
+// row of this client only: nothing is sent to the daemon or the model.
+func (m *Model) commandNotice(text string) {
+	var seq int64
+	if items := m.s.Items(); len(items) > 0 {
+		seq = items[len(items)-1].Seq
+	}
+	content, _ := json.Marshal(map[string]string{"text": text, "subtype": itemCommandNotice})
+	it := state.Item{ID: "command-notice-" + newQueryID(), SessionID: m.sid(), Type: state.ItemSystem,
+		Content: content, Seq: seq, CreatedAt: m.now}
+	m.tr.Sync(m.s, m.s.PutLocalItem(&it))
+	m.tr.Bottom()
 }
 
 // unknownCommand reports a submitted /name that no command, custom
 // command or skill answers to. Nothing is sent to the daemon; the
 // composer is left empty (Up recalls the text from history).
 func (m *Model) unknownCommand(sub composer.Submission) tea.Cmd {
-	text := unknownCommandText(sub.Command, composer.Suggest(sub.Command, m.comp.MenuItems()))
+	name := strings.ToLower(sub.Command)
+	text := m.serviceCommandText(name)
+	if text == "" {
+		text = unknownCommandText(sub.Command, composer.Suggest(sub.Command, m.comp.MenuItems()))
+	}
 	m.comp.CloseMenu()
-	return m.Push(bulletNotice{kit.NewNotice("notice", theme.Text, text)})
+	m.commandNotice(text)
+	return nil
 }

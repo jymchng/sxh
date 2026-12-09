@@ -649,7 +649,7 @@ var controlOnly = map[string]bool{
 	methods.SessionCreate: true, methods.SessionList: true, methods.SessionDelete: true,
 	methods.SessionOverview: true, methods.SessionTree: true, methods.SessionPeers: true,
 	methods.SessionSendMessage: true, methods.EventsSubscribeAll: true, methods.EventsUnsubscribeAll: true,
-	methods.RuntimeShutdown: true, methods.RuntimeRestart: true,
+	methods.RuntimeShutdown: true, methods.RuntimeRestart: true, methods.RuntimeHeapdump: true,
 }
 
 // scopeErr is the error of a request a session socket does not serve.
