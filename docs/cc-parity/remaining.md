@@ -112,6 +112,23 @@ The side-by-side harness of the plan. The 2.1.339 diff showed that the
 string table cannot reveal numbers or gate defaults; the harness's request
 captures are the way to compare them.
 
+## Owner decisions (2026-12-09)
+
+These answers apply to the 27 questions below:
+
+- **Default rule:** every question below that is not listed here follows Claude Code exactly. This covers questions 1, 3, 4 and 9–27; for example, 1 becomes the age reminder and drops MEM-15's checker. The exceptions:
+  - sxh additions with no Claude Code counterpart (12 `@` handles and message hooks, 24 palette, 25 completions) are dropped, unless they are already shipped and harmless; in that case they are recorded as sxh additions.
+  - The privacy constraints still hold: nothing is sent to Anthropic, and account, login and telemetry stay unwired.
+- **2. Plugin install and marketplaces:** as Claude Code (its marketplaces and install flow).
+- **5. http hooks:** Claude Code's model: after trust, with the managed `allowedHttpHookUrls` and `httpHookAllowedEnvVars`.
+- **6. Permission grants:** as Claude Code (the default rule).
+- **7 and 8. Skill `allowed-tools` and `!cmd` expansions:** as Claude Code (pre-approved, no prompt).
+- **Slash-command questions (2026-12-08):**
+  - the loops pane is removed;
+  - `/exit` keeps sxh's "(still running)" and "keeps running" lines (deviation);
+  - skill name clashes follow Claude Code's precedence;
+  - `/sandbox` writes project-local settings, as Claude Code.
+
 ## Questions for the owner
 
 Each question gives Claude Code's behaviour, sxh's, and the options. The
