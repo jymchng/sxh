@@ -18,6 +18,10 @@
   Attachments keys). The answer carries the images
   (`interaction.answer` `images`, capability `question_images`).
 - **Alt+O shows the fast mode panel**, as Claude Code's `chat:fastMode`.
+- **Slash commands complete their arguments** in the `/` overlay, as
+  Claude Code's: `/effort` levels with their descriptions, `/color`,
+  `/tui`, `/model` and `/mcp` (the verb, then the servers it applies
+  to). ↓ selects, Tab completes, Enter sends what was typed.
 - **`/diff` is a panel beside the conversation**, as in Claude Code
   2.1.339: a dock right of the transcript (45 % of the terminal, at most
   90 columns, hidden under 110) with the changed files, their counts and
