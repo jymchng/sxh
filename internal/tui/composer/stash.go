@@ -55,6 +55,41 @@ func (m *Model) restore(s *stashed) {
 	m.changed()
 }
 
+// Draft is a composer draft as the user left it: text, caret, collapsed
+// pastes and shell mode (SESS-21: a session switch keeps all of them).
+type Draft = stashed
+
+// CaptureDraft returns the current draft (nil when the composer is empty).
+func (m *Model) CaptureDraft() *Draft {
+	if d := m.capture(); !d.empty() {
+		return d
+	}
+	return nil
+}
+
+// SwitchSession moves the composer to session id: the outgoing draft and
+// stash are saved under the outgoing session, the composer is emptied,
+// and the incoming session's draft comes back with its caret and pastes,
+// from parked (the draft it had when the user left it in this process)
+// or else from drafts.json.
+func (m *Model) SwitchSession(id string, parked *Draft) {
+	if id != m.opts.SessionID {
+		_ = m.SaveDraft()
+		m.opts.SessionID = id
+		m.stash = nil
+	}
+	m.pushUndo(false)
+	m.endBrowse()
+	m.clearedPending = false
+	m.buf, m.cur, m.shell = nil, 0, false
+	m.loadDrafts()
+	if !parked.empty() {
+		m.buf = nil
+		m.restore(parked)
+	}
+	m.changed()
+}
+
 // toggleStash implements composer:stash.
 func (m *Model) toggleStash() Result {
 	cur := m.capture()
