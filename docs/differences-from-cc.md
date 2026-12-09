@@ -508,8 +508,12 @@ Defaults kept after the audit (each owner question answered "keep"):
   out: sxh fetches marketplaces only from the sources you add and nothing
   from Anthropic. Enabling a plugin outside a marketplace keeps sxh's
   trust prompt, and uninstall always asks. The Installed tab lists
-  plugins; Claude Code's also lists MCP servers and skills with their
-  usage.
+  plugins, MCP servers and skills as Claude Code's does; a plugin is
+  turned on or off at once, through the trust prompt (owner decision),
+  and there is no built-in plugins row. The MCP server logs are under
+  `~/.sxh/cache/<workspace slug>/mcp-logs-<server>/` in place of
+  `~/.cache/claude-cli-nodejs/`, and their lines carry no `sessionId`
+  (sxh's servers are shared per workspace, not per session).
 - **`/skill-doctor`** always answers `/skill-doctor isn't available while
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.`, Claude Code's answer
   when it sends nothing to Anthropic.

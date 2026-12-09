@@ -52,6 +52,27 @@
     `MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE` (20) limit how many servers
     connect at once.
 
+- /plugin: the Installed tab lists the session's MCP servers and skills
+  next to the plugins, as Claude Code 2.1.339 does: failed servers under
+  "Needs attention", a plugin's servers under it (else "· from
+  <plugin>"), skills with "~N tok" and their usage ("1× today", "never
+  used"), plugin rows with their marketplace, favorites ("f", saved as
+  favoritePlugins in ~/.sxh.json) under "Favorites", plugins last used 14
+  days and 10 starts ago under "Not used recently", and turned-off
+  plugins and servers under "Show disabled (N)". Enter opens the
+  server's /mcp view or the skill's view (Source, Usage, Path, State);
+  Space turns a server off or on and cycles a skill's state (local
+  skillOverrides). plugin.list carries Claude Code's pluginUsage (feature
+  plugin_usage), counted whenever a plugin's commands, skills, agents,
+  hooks or MCP tools, resources and prompts run. A skill or prompt
+  command the user types counts in skillUsage, at most once a minute,
+  as Claude Code.
+- MCP: each server keeps a JSONL log of its connection events and stderr
+  lines, as Claude Code's mcp-logs
+  (`~/.sxh/cache/<workspace slug>/mcp-logs-<server>/`); mcp.list gives
+  its `log_path` (feature `mcp_log`), and a failed server's view in /mcp
+  and /plugin shows it as the Log line.
+
 ### Fixed
 - `sxh --worktree "#N"` fetches the pull request with the user's git
   configuration and credential helper, so private repositories work;

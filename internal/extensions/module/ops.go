@@ -372,6 +372,12 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 // of its commands or skills (a forked skill is counted by skills.run's
 // skill.loaded), or a prompt of its MCP server.
 func (m *Module) noteCommandUsed(ctx context.Context, sessionID string, snap *snapshot, e *invocable, runShell bool) {
+	// A prompt command the user typed counts in skillUsage, as Claude
+	// Code's processPromptSlashCommand does (a forked skill is counted by
+	// skill.loaded; the per-minute limit keeps it to one).
+	if e.command != nil || e.skill != nil {
+		m.noteSkillUsed(e.info.Name)
+	}
 	switch {
 	case e.command != nil:
 		m.notePluginsUsed(snap, pluginOf(e.command.Source))
