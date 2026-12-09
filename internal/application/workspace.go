@@ -85,6 +85,8 @@ type workspaceModule struct {
 	early map[string]time.Time
 	jobs  map[string]*shellJob // session id -> its running shell job (shell_jobs.go)
 	terms map[string]*jobTerm  // session id -> the terminal of its latest shell job (shell_term.go)
+	// recalls: session id -> its memory recall state (memory_recall.go).
+	recalls map[string]*recallState
 }
 
 func (m *workspaceModule) Name() string { return workspaceModuleName }
@@ -100,12 +102,13 @@ func (m *workspaceModule) Init(s *Services) error {
 		// prompt's session sections; the instruction files, the git
 		// status (no attribution: an owner decision) at the start of the first user
 		// message; the output style and the language in notices.
-		Sections:        []agent.Section{{Kind: "memory", Build: agent.DynamicSection(m.memorySection)}},
-		ContextBuilders: []agent.ContextBuilder{s.doneMeansMergedSection},
-		UserContext:     []agent.ContextBuilder{m.instructionsContext, m.gitStatusContext},
-		Notices:         m.notices(),
-		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch, m.memoryFileHook},
-		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.bgIsolationGuard, s.editDiffBefore},
+		Sections:            []agent.Section{{Kind: "memory", Build: agent.DynamicSection(m.memorySection)}},
+		ContextBuilders:     []agent.ContextBuilder{s.doneMeansMergedSection},
+		UserContext:         []agent.ContextBuilder{m.instructionsContext, m.gitStatusContext},
+		Notices:             m.notices(),
+		AfterToolCall:       []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch, m.memoryFileHook},
+		AtToolRoundBoundary: []agent.RoundBoundaryHook{m.recallBoundary},
+		BeforeToolCall:      []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.bgIsolationGuard, s.editDiffBefore},
 		ItemMappers: map[conversation.ItemType]agent.ItemMapper{
 			conversation.UserShell: mapUserShell,
 			ItemLocalCommand:       mapLocalCommand,
@@ -1355,7 +1358,13 @@ func (m *workspaceModule) instructionsContext(ctx context.Context, info agent.Tu
 			files = append(files, ccprompt.InstructionFile{Path: f.Path, Kind: instructions.ClaudeKind(f.Scope), Content: f.Content})
 		}
 	}
-	if !s.cfg.Memory.Disabled && info.WorkspacePath != "" && s.autoMemoryEnabled(ctx, info.SessionID, info.WorkspacePath) {
+	// With memory recall on, Claude Code leaves the index out: the
+	// selector brings the memories that matter.
+	recall := false
+	if sess, err := s.SessionGet(ctx, info.SessionID); err == nil {
+		recall = s.memoryRecallOn(ctx, sess)
+	}
+	if !recall && !s.cfg.Memory.Disabled && info.WorkspacePath != "" && s.autoMemoryEnabled(ctx, info.SessionID, info.WorkspacePath) {
 		for _, idx := range m.storeForSession(ctx, info.SessionID, info.WorkspacePath).Indexes() {
 			files = append(files, ccprompt.InstructionFile{Path: idx.Path, Kind: ccprompt.InstructionsAutoMem, Content: idx.Content})
 		}

@@ -156,6 +156,13 @@ func recordRead(sessionID, path string, data []byte, offset, limit int, partial 
 	withSessionFiles(sessionID, func(s *sessionFiles) { s.set(path, r) })
 }
 
+// FileWasRead reports whether the session holds a read of the file at
+// path (symlink-free, absolute).
+func FileWasRead(sessionID, path string) bool {
+	_, ok := lastRead(sessionID, path)
+	return ok
+}
+
 // NoteFileWritten records that the session wrote data to the file at
 // path (symlink-free, absolute) outside Write and Edit: the daemon
 // stamps a memory file after the model wrote it, and the model may edit
