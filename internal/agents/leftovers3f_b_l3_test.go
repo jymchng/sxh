@@ -244,10 +244,10 @@ func TestBudgetLimitRefusesAgents(t *testing.T) {
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "first", Match: "^spawn$", Steps: []fake.ScriptStep{
 			calls(taskCall("c1", "long job", "CHILD long", true)),
-			text("started"),
+			{Text: []string{"started"}, Usage: &fake.UsageSpec{Input: 100, Output: 10}},
 		}},
 		{Name: "child", Match: "^CHILD long$", Steps: []fake.ScriptStep{
-			{Text: []string{"working"}, ToolCalls: []fake.ToolCall{{ID: "x1", Name: "NoSuchTool", Args: []byte(`{}`)}}, Hold: "budget-hold"},
+			{Text: []string{"working"}, ToolCalls: []fake.ToolCall{{ID: "x1", Name: "NoSuchTool", Args: []byte(`{}`)}}, Hold: "budget-hold", Usage: &fake.UsageSpec{Input: 100, Output: 10}},
 			{Text: []string{"never"}, Hold: "budget-hold-2"},
 		}},
 		{Name: "second", Match: "^more$", Steps: []fake.ScriptStep{
@@ -275,8 +275,12 @@ func TestBudgetLimitRefusesAgents(t *testing.T) {
 		t.Fatalf("requests %d", len(reqs))
 	}
 	got := toolResultText(reqs[1].Messages[len(reqs[1].Messages)-1])
+	got = strings.TrimSpace(got)
 	if !strings.HasPrefix(got, "Budget limit reached ($") ||
 		!strings.HasSuffix(got, " spent of the $0.01 maximum). New agents cannot be started. Complete the remaining work directly with your tools, or wrap up with the results you already have.") {
+		for _, e := range h.events(sid, "usage.recorded") {
+			t.Logf("usage.recorded %v", payload(e))
+		}
 		t.Fatalf("Agent result %q", got)
 	}
 	if n := len(h.children(sid)); n != 1 {
