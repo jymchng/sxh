@@ -86,7 +86,7 @@ var Aliases = []Alias{
 	{"SXH_TMUX_PREFIX_CONFLICTS", "CLAUDE_CODE_TMUX_PREFIX_CONFLICTS", Set, "1 when the tmux prefix is a key the prompt uses too: the notice says to press the prefix twice"},
 	{"SXH_DISABLE_BACKGROUND_TASKS", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", Read, "nothing runs in the background: subagents run in the foreground, Bash has no run_in_background, Ctrl+B (tool.background) answers \"Background tasks are disabled in this session.\", and no command or MCP call is moved (agents.disable_background_tasks; also read from the session's settings env)"},
 	{"SXH_MAX_TOOL_USE_CONCURRENCY", "CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY", Read, "how many tool calls of one turn run at the same time (1 to 10, default 10)"},
-	{"SXH_MCP_AUTO_BACKGROUND_MS", "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS", Read, "milliseconds after which a running MCP tool call moves to the background (0 = never; wins over mcp.auto_background)"},
+	{"SXH_MCP_AUTO_BACKGROUND_MS", "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS", Read, "milliseconds after which a running MCP tool call of the main conversation moves to the background (0 = never; default 120000; wins over mcp.auto_background)"},
 	{"SXH_AUTO_BACKGROUND_TASKS", "CLAUDE_AUTO_BACKGROUND_TASKS", Read, "lets MCP tool calls move to the background in a session nobody watches (-p, the SDK), where they otherwise never do"},
 	{"SXH_DISABLE_CRON", "CLAUDE_CODE_DISABLE_CRON", Read, "scheduled tasks are off: CronCreate is not offered, no schedule or wake-up of the session fires, CronList says so and CronDelete can still remove jobs"},
 	{"SXH_DISABLE_EXPLORE_PLAN_AGENTS", "CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS", Read, "leave out the built-in Explore and Plan agents (agents.disable_explore_plan)"},
@@ -206,7 +206,6 @@ var Aliases = []Alias{
 	{"SXH_SHELL_PREFIX", "CLAUDE_CODE_SHELL_PREFIX", Read, "a command that wraps every command hook and the start of every stdio MCP server: it runs as <prefix> '<command>'"},
 	{"SXH_MCP_ALLOWLIST_ENV", "CLAUDE_CODE_MCP_ALLOWLIST_ENV", Read, "1: a stdio MCP server starts with a baseline environment (HOME, LOGNAME, PATH, SHELL, TERM, USER) and its own env, not the daemon's whole environment"},
 	{"SXH_MCP_TOOL_IDLE_TIMEOUT", "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", Read, "milliseconds an MCP tool call may stay without a response or a progress notification (0 disables; default 5 minutes for a remote server, 30 for a stdio one; a server's own timeout wins)"},
-	{"SXH_MCP_AUTO_BACKGROUND_MS", "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS", Read, "milliseconds after which a running MCP tool call of the main conversation moves to the background (0 disables; default 120000)"},
 	{"SXH_MAX_MCP_DESCRIPTION_LENGTH", "CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH", Read, "the longest MCP tool description sent to the model, in characters (default 4096 upfront and 16384 through tool search)"},
 	{"SXH_GLOB_TIMEOUT_SECONDS", "CLAUDE_CODE_GLOB_TIMEOUT_SECONDS", Read, "Grep's time limit in seconds (default 20, 60 under WSL; at most 600)"},
 	// Instruction files and auto memory.

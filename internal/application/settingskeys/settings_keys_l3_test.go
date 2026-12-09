@@ -221,7 +221,9 @@ func TestSettingsPlansDirectory(t *testing.T) {
 	if err := h.c.Do(context.Background(), "plan.update", map[string]any{"session_id": sid, "content": "# Plan"}, &plan); err != nil {
 		t.Fatal(err)
 	}
-	if strings.HasPrefix(plan.Path, h.ws) || strings.Contains(plan.Path, "out") {
+	// (The plan's random slug may itself contain "out", as
+	// robust-sprouting-volcano does: look at the directory only.)
+	if strings.HasPrefix(plan.Path, h.ws) || filepath.Base(filepath.Dir(plan.Path)) == "out" {
 		t.Fatalf("plan at %s", plan.Path)
 	}
 }
