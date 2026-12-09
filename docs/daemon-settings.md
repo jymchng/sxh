@@ -606,6 +606,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_DISABLE_EXPERIMENTAL_BETAS` | `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` | reads | only the claude-code, interleaved-thinking and effort betas are sent: no extended-cache-ttl, prompt-caching-scope or cache-diagnosis beta header (the 1h lifetime is still written), no thinking.display, no context management, no global-scope system breakpoint, one message cache breakpoint instead of two and none on a trailing system message |
 | `SXH_THINKING_DISPLAY_UPDATES` | `CLAUDE_CODE_THINKING_DISPLAY_UPDATES` | reads | false: an anthropic provider never asks for thinking.display "updates" (and sends no thinking-display-updates beta) |
 | `SXH_INLINE_TOOLS` | `CLAUDE_CODE_INLINE_TOOLS` | reads | false: an anthropic provider sends no inline-tools beta |
+| `SXH_GLOB_TIMEOUT_SECONDS` | `CLAUDE_CODE_GLOB_TIMEOUT_SECONDS` | reads | Grep's time limit in seconds (default 20, 60 under WSL; at most 600) |
 | `SXH_DISABLE_CLAUDE_MDS` | `CLAUDE_CODE_DISABLE_CLAUDE_MDS` | reads | load no instruction file (AGENTS.md, CLAUDE.md, rules) for the session |
 | `SXH_DISABLE_AUTO_MEMORY` | `CLAUDE_CODE_DISABLE_AUTO_MEMORY` | reads | 1 turns auto memory off; 0 forces it on, over --bare and the autoMemoryEnabled setting |
 | `SXH_SIMPLE` | `CLAUDE_CODE_SIMPLE` | reads | set by --bare: no instruction file (unless --instruction-dirs names directories, which then load alone) and no auto memory |

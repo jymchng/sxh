@@ -162,6 +162,7 @@ var Aliases = []Alias{
 	{"SXH_SESSION_ATTENDED", "CLAUDE_CODE_SESSION_ATTENDED", Set, "1 when a person drives the session (interactive), 0 for print mode and background sessions, in hook environments"},
 	{"SXH_PID", "CLAUDE_PID", Set, "the process id of sxh-daemon, in hook environments"},
 	{"SXH_SHELL_PREFIX", "CLAUDE_CODE_SHELL_PREFIX", Read, "a command that wraps every command hook: it runs as <prefix> '<command>'"},
+	{"SXH_GLOB_TIMEOUT_SECONDS", "CLAUDE_CODE_GLOB_TIMEOUT_SECONDS", Read, "Grep's time limit in seconds (default 20, 60 under WSL; at most 600)"},
 	// Instruction files and auto memory.
 	{"SXH_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_CLAUDE_MDS", Read, "load no instruction file (AGENTS.md, CLAUDE.md, rules) for the session"},
 	{"SXH_DISABLE_AUTO_MEMORY", "CLAUDE_CODE_DISABLE_AUTO_MEMORY", Read, "1 turns auto memory off; 0 forces it on, over --bare and the autoMemoryEnabled setting"},
