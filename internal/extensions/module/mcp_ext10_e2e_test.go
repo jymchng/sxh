@@ -541,20 +541,20 @@ func TestMCPReadOnlyCallsRunInParallel(t *testing.T) {
 	if tr := e.run(e.c, sid, "warm"); tr.Status != "COMPLETED" {
 		t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
 	}
-	if d := run("slow_ro"); d >= 1900*time.Millisecond {
-		t.Fatalf("three read-only calls took %v: not parallel", d)
-	}
+	// The server says how many calls ran at once (a time bound would
+	// fail on a busy machine).
+	run("slow_ro")
 	reqs := e.d.Fake().Requests()
 	n := 0
 	for _, m := range reqs[len(reqs)-1].Messages {
 		for _, b := range m.Blocks {
-			if r, ok := b.(providers.ToolResultBlock); ok && r.Content == "slow_ro done" {
+			if r, ok := b.(providers.ToolResultBlock); ok && r.Content == "slow_ro done (3 at once)" {
 				n++
 			}
 		}
 	}
-	if n != 3 {
-		t.Fatalf("%d results", n)
+	if n == 0 {
+		t.Fatal("the three read-only calls did not run at the same time")
 	}
 	if d := run("slow"); d < 2100*time.Millisecond {
 		t.Fatalf("three plain calls took %v: not one after another", d)

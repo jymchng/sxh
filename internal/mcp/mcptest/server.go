@@ -101,12 +101,15 @@ const ElicitSchema = `{"type":"object","properties":{` +
 //   - prompts: greet {who} ("Say hello to <who>.");
 //   - resources: test://hello ("hello from the test server").
 type Server struct {
-	mu       sync.Mutex
-	extra    bool
-	Calls    []string // method names received, in order
-	notify   func(method string)
-	OnCrash  func()
-	Paginate bool // tools/list returns one tool per page
+	mu    sync.Mutex
+	extra bool
+	// slowRO counts the slow_ro calls in flight; slowROPeak is the most
+	// there were at once.
+	slowRO, slowROPeak int
+	Calls              []string // method names received, in order
+	notify             func(method string)
+	OnCrash            func()
+	Paginate           bool // tools/list returns one tool per page
 
 	// Extended adds the tools ask (elicitation), slow and channel.
 	Extended bool
@@ -244,8 +247,20 @@ func (s *Server) handle(req request) *response {
 		case "meta":
 			resp.Result = text(string(p.Meta))
 		case "slow_ro":
+			// The answer says how many slow_ro calls ran at once, so a
+			// test sees parallel calls without measuring time.
+			s.mu.Lock()
+			s.slowRO++
+			if s.slowRO > s.slowROPeak {
+				s.slowROPeak = s.slowRO
+			}
+			s.mu.Unlock()
 			time.Sleep(time.Duration(p.Arguments.Ms) * time.Millisecond)
-			resp.Result = text("slow_ro done")
+			s.mu.Lock()
+			s.slowRO--
+			peak := s.slowROPeak
+			s.mu.Unlock()
+			resp.Result = text(fmt.Sprintf("slow_ro done (%d at once)", peak))
 		case "progress":
 			var m struct {
 				Token json.RawMessage `json:"progressToken"`
