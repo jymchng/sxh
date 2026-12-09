@@ -19,16 +19,27 @@ These rules apply to every human or AI contributor, including subagents.
   of work. Never leave work uncommitted or unpushed while continuing.
   Implementers push their worktree branch: `git push -u origin HEAD`
   after the first commit, then `git push` after every commit. Never
-  force-push.
-- Implementers never push to or merge into `main`. The integration owner
-  reviews each branch, merges it into `main`, runs the full checks, and
-  **commits and pushes `main` to the remote regularly**.
+  force-push. Agents always commit and push their worktree branch
+  regularly to the remote (owner instruction, 2026-12-09), so no work
+  is lost if this machine goes down.
+- Implementers never push to or merge into `main` or `dev`. The
+  integration owner reviews each branch, merges it, runs the checks, and
+  **commits and pushes to the remote regularly**.
+- **The `dev` branch** (owner instruction, 2026-12-09) sits before
+  `main` and has no CI (`ci` runs on pushes to `main` only). It holds
+  the integration owner's commits so that none is only on this machine
+  if it goes down. Every integration commit (merges, fixes, version
+  increments, ANSWERS.md, PROGRESS.md) is pushed to `origin/dev` right
+  after it is made. `main` only moves forward to `dev`
+  (`git push origin dev:main`, always a fast-forward) when a commit is
+  to be checked by `ci` and released. While `main`'s `ci` runs, commits
+  go to `dev` only.
 - For every merge into `main`, the integration owner must:
   1. Increment the project version, keeping `VERSION` and the default in
      `internal/version/version.go` in sync. Use the next appropriate semantic
      version and ensure the corresponding `v<version>` tag does not exist.
-  2. Run the acceptance checks, commit the version increment on `main`, and
-     push `main` to the remote.
+  2. Run the acceptance checks, commit the version increment, push it to
+     `dev`, then move `main` to it (`git push origin dev:main`).
   3. Wait for the `ci` run of that push of `main` to pass (owner instruction,
      2026-12-09). Tag only a commit whose `ci` passed: tag it as
      `v<version>` and push that tag to `origin` (for example,
@@ -38,7 +49,8 @@ These rules apply to every human or AI contributor, including subagents.
      running check of `main` when a newer push arrives, and the gate
      refuses a cancelled run, so nothing is pushed to `main` (ANSWERS.md,
      PROGRESS.md included) between the release commit's push and its tag.
-     Such commits are made locally and pushed after the tag.
+     Such commits are pushed to `dev` meanwhile, and reach `main` after
+     the tag.
   4. Check that `.github/workflows/release.yml` succeeds and publishes the
      GitHub release. The tag push triggers it. It does not run `ci` again:
      its gate (`scripts/release-gate.sh`) checks that `ci` passed on `main`

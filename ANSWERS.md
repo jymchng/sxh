@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 23:40 CET (agents push regularly; the `dev` branch)
+
+**Owner:** "Agents must always commit and push regularly to remote on their worktree branches." Then: a `dev` branch before main, with no CI, to keep the commits that must reach the remote while main runs its ci, so changes are not lost if this machine goes down.
+
+**Answer:**
+- **Agents:** already a rule (commit every step, push after every commit, at least every ~15 minutes). It is now stated again with the reason in CLAUDE.md and AGENTS.md, and every running agent was reminded.
+- **`dev`:** created on origin. ci runs only on pushes to main, so dev has no CI. Every integration commit (merges, fixes, version bumps, ANSWERS.md, PROGRESS.md) goes to `origin/dev` right after it is made. main moves forward to dev (`git push origin dev:main`, always a fast-forward) only when a commit is to be checked and released. While main's ci runs, commits go to dev only. Recorded in CLAUDE.md, AGENTS.md and the memory.
+- **Meanwhile:** v0.1.69's main ci failed on the new /plugin end-to-end test under tmux. Two Esc keys sent back to back arrive in one read and decode as one Alt+Esc. The test now waits for the list before the second Esc; it passes locally on both backends. v0.1.69 also takes in the docs refresh and the 404 display-name change. It is tagged only when main's ci passes.
+- **`/tmp` was full** (12 GB tmpfs at 97%) from leftover test binaries and Go build folders. 2.1 GB of this user's stale files were deleted (nobody else's), and builds now use a temp folder on the main disk.
+
 ## 2026-12-09 23:20 CET (is the whole release process recorded?)
 
 **Owner:** "is the whole new release process recorded?"
