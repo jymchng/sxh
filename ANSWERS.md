@@ -3,6 +3,32 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 17:40 CET (local and CI runs)
+
+**Owner:** "as long as we don't do full suite locally and then do it again on the CI when merging to main, i think its good"
+
+**Answer:** Agreed, and that is how it works now. Locally, only gofmt, vet, build and the tests of the code being changed; the full suite runs only on CI: a branch's ci run before the merge, and the release's ci run on the tag.
+
+## 2026-12-09 17:30 CET (release gate: back to running ci in the release)
+
+**Owner:** "are you sure it is safe to do that?" / "can you look at your logic more carefully?" / "it is okay, just let release run the ci again"
+
+**Answer:** A careful read found that reusing main's ci result was not safe as written. A failure could be hidden: by starting a new run that passed, by re-running failed jobs (the first-attempt filter then made the release run ci again), or by a `timed_out` run or a cancelled run that already held a failed job, both read as "no result". Doing it right means reading every attempt of every run. As the owner decided, the release now runs the whole ci itself again, as for v0.1.61. Only the earlier fix stays: publish downloads only the binary artifacts. The reuse logic is removed. The rule against re-running CI's work locally stays.
+
+## 2026-12-09 17:00 CET (release timing; nothing runs twice)
+
+**Owner:** "how long did the entire v0.1.61 took?"
+
+**Answer:** The run that published it took 12 min 39 s. The full ci took about 10 min, set by the race detector at 10 min 06 s; the 11 jobs run in parallel. Building the 4 binaries took about 1¼ min and publishing 14 s. Before that, about an hour went to two failed attempts: GitHub had no macOS runner free, then the publish bug with ci's test artifacts. Splitting the race detector into shards, as the unit tests are, would bring a release to about 6–7 min.
+
+**Owner:** "locally it takes 20mins?"
+
+**Answer:** Yes, for `go test ./...` on the shared machine at load average 90–140, and that is less work than CI does. Locally there is no race detector, no coverage, no tmux end-to-end and no macOS. CI does more than twice the work in about half the time.
+
+**Owner:** "its true but running locally then running on ci means running twice on the same thing = stupid"
+
+**Answer:** Agreed, and it is now written as a rule in CLAUDE.md and AGENTS.md. Locally, only what writing the code needs (gofmt, vet, build, the tests of the code being changed); verification is CI's. One real double run remained, in CI itself: the push to main ran ci on a commit, and the release ran the whole ci again on the same tagged commit. The release now reuses main's ci result for that commit. It waits if the run is still going, stops if it failed, and runs ci itself only when there is no result.
+
 ## 2026-12-09 16:30 CET (open questions from the wave 3 agents)
 
 **Owner:** "the subagent asked questions? u can ask me now"
