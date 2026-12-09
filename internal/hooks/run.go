@@ -94,6 +94,7 @@ func (o Outcome) NonBlockingError() bool {
 func (o Outcome) cancelled() bool { return o.Message == "hook cancelled" }
 
 type specificDoc struct {
+	HookEventName            string `json:"hookEventName"`
 	PermissionDecision       string `json:"permissionDecision"`
 	PermissionDecisionReason string `json:"permissionDecisionReason"`
 	AdditionalContext        string `json:"additionalContext"`
@@ -426,9 +427,15 @@ func (r *Runner) outcome(h Hook, p Payload, rw raw) Outcome {
 // readJSON applies a hook JSON document to an outcome.
 func (r *Runner) readJSON(out *Outcome, h Hook, p Payload, doc stdoutDoc) {
 	sp := doc.Specific
+	if sp.HookEventName != "" && sp.HookEventName != h.Event {
+		// Claude Code refuses the whole answer (a non-blocking error).
+		out.JSON, out.Invalid = false, true
+		out.Message = "Hook returned incorrect event name: expected '" + h.Event + "' but got '" + sp.HookEventName + "'. Full stdout: " + clip(out.Stdout)
+		return
+	}
 	out.Decision = strings.ToLower(doc.Decision)
 	reason := doc.Reason
-	if d := strings.ToLower(sp.PermissionDecision); d != "" && (h.Event == PreToolUse || h.Event == PreSkillShellCommand) {
+	if d := strings.ToLower(sp.PermissionDecision); d != "" && (h.Event == PreToolUse || h.Event == PreSkillShellCommand || h.Event == PreModelSwitch) {
 		out.Decision = d
 		if sp.PermissionDecisionReason != "" {
 			reason = sp.PermissionDecisionReason
@@ -645,6 +652,12 @@ func (r *Runner) DispatchObserved(ctx context.Context, list []Hook, event, subje
 	outs := make([]Outcome, len(selected))
 	var obsMu sync.Mutex
 	var wg sync.WaitGroup
+	if obs.Start != nil {
+		// Every hook starts at once; they are announced in list order.
+		for i, h := range selected {
+			obs.Start(i+1, len(selected), h)
+		}
+	}
 	for i, h := range selected {
 		wg.Add(1)
 		go func() {
@@ -658,11 +671,6 @@ func (r *Runner) DispatchObserved(ctx context.Context, list []Hook, event, subje
 					outs[i] = Outcome{Hook: h, ExitCode: -1, Failed: true, Message: "hook cancelled"}
 					return
 				}
-			}
-			if obs.Start != nil {
-				obsMu.Lock()
-				obs.Start(i+1, len(selected), h)
-				obsMu.Unlock()
 			}
 			o := r.run(ctx, h, dir, payload, i)
 			outs[i] = o

@@ -42,23 +42,25 @@ func TestHookSettingsPolicies(t *testing.T) {
 			dir := t.TempDir()
 			managed := filepath.Join(dir, "managed-settings.json")
 			user := filepath.Join(dir, "user-settings.json")
-			mdoc := map[string]any{"hooks": map[string]any{"UserPromptSubmit": ccHook("true")}}
+			// Distinct commands: identical ones would run once (Claude
+			// Code's deduplication).
+			mdoc := map[string]any{"hooks": map[string]any{"UserPromptSubmit": ccHook("true managed")}}
 			for k, v := range tc.manage {
 				mdoc[k] = v
 			}
-			pdoc := map[string]any{"hooks": map[string]any{"UserPromptSubmit": ccHook("true")}}
+			pdoc := map[string]any{"hooks": map[string]any{"UserPromptSubmit": ccHook("true project")}}
 			for k, v := range tc.project {
 				pdoc[k] = v
 			}
 			writeFile(t, managed, mustJSON(mdoc))
-			writeFile(t, user, mustJSON(map[string]any{"hooks": map[string]any{"UserPromptSubmit": ccHook("true")}}))
+			writeFile(t, user, mustJSON(map[string]any{"hooks": map[string]any{"UserPromptSubmit": ccHook("true user")}}))
 			t.Setenv(settings.EnvManagedFile, managed)
 			t.Setenv(settings.EnvUserFile, user)
 
 			e := fullEnv(t, map[string]string{
 				".sxh/settings.json":                 mustJSON(pdoc),
 				"~/plugins/hooky/plugin.json":        `{"name":"hooky"}`,
-				"~/plugins/hooky/hooks/hooks.json":   mustJSON(map[string]any{"hooks": map[string]any{"UserPromptSubmit": ccHook("true")}}),
+				"~/plugins/hooky/hooks/hooks.json":   mustJSON(map[string]any{"hooks": map[string]any{"UserPromptSubmit": ccHook("true plugin")}}),
 				"~/plugins/hooky/commands/unused.md": "x\n",
 			}, func(c *config.Config) {
 				c.Hooks.UserPromptSubmit = hookList(config.HookSpec{Command: "true"})

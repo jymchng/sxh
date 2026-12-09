@@ -254,14 +254,7 @@ func (m *Module) preToolUse(ctx context.Context, call *agent.ToolCallInfo) (*too
 			return nil, ctx.Err()
 		}
 	}
-	if res.Blocked {
-		return &tools.Result{
-			Output:  res.Reason,
-			IsError: true,
-			Data:    map[string]any{"blocked_by": "hook", "hook_event": hooks.PreToolUse},
-		}, nil
-	}
-	return nil, nil
+	return m.applyPreToolUse(ctx, call, res)
 }
 
 // postToolUse runs PostToolUse hooks. The tool already ran, so a block

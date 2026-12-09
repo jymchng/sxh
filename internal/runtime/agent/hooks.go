@@ -174,7 +174,20 @@ type ToolCallInfo struct {
 	// Definition is the registry definition (zero when the tool is
 	// unknown or filtered out).
 	Definition tools.Definition
+	// HookDecision is the permission decision of the PreToolUse hooks
+	// (allow or ask), handed to the permission check.
+	HookDecision *tools.HookDecision
+	// EndTurn, set by a BeforeToolCall hook with its result, ends the
+	// turn after this call without another model request (a PreToolUse
+	// hook's "defer" in print mode).
+	EndTurn bool
 }
+
+// DataHookDeferred marks (tools.Result.Data) a call a PreToolUse hook
+// deferred; its value is the hook's name.
+const DataHookDeferred = "hook_deferred"
+
+func keepCtx(ctx context.Context) context.Context { return context.WithoutCancel(ctx) }
 
 // TurnEnd reports how a turn's loop ended.
 type TurnEnd struct {
