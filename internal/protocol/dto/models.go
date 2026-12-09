@@ -156,6 +156,14 @@ type SessionModel struct {
 	// the level it means ("auto" for the model's default).
 	EffortEnv      string `json:"effort_env,omitempty"`
 	EffortEnvLevel string `json:"effort_env_level,omitempty"`
+	// EffortLevel is the level the session's calls use after every
+	// source and the cap ("" = the model's default), and EffortSource
+	// where it comes from: "env" (CLAUDE_CODE_EFFORT_LEVEL), "session"
+	// (the session's pick), "model_setting"
+	// (modelSettings.<model>.effortLevel), "setting" (effortLevel), "cap"
+	// (clamped by maxEffortLevel), or "" for the model's default.
+	EffortLevel  string `json:"effort_level,omitempty"`
+	EffortSource string `json:"effort_source,omitempty"`
 	// EffortApplies is false when the model takes no effort setting
 	// (the configured effort is then not sent).
 	EffortApplies bool `json:"effort_applies"`

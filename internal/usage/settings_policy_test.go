@@ -192,3 +192,33 @@ func TestManagedSettingsSessionKey(t *testing.T) {
 		t.Fatalf("refusal: %#v", err)
 	}
 }
+
+// CFG-10: model.list reports the session's effective effort and where it
+// comes from (setting, per-model setting, session pick, cap).
+func TestModelListEffortSource(t *testing.T) {
+	e := start(t, fakeModels)
+	ctx := context.Background()
+	m := usage.FromServices(e.d.App)
+	check := func(step, level, source string) {
+		t.Helper()
+		l, err := m.ModelList(ctx, e.sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if l.Session == nil || l.Session.EffortLevel != level || l.Session.EffortSource != source {
+			t.Fatalf("%s: %+v, want %q from %q", step, l.Session, level, source)
+		}
+	}
+	check("nothing set", "", "")
+	e.sessionSettings(t, map[string]any{"effortLevel": "medium"})
+	check("effortLevel", "medium", "setting")
+	e.sessionSettings(t, map[string]any{"effortLevel": "medium", "modelSettings": map[string]any{"sxh-fake-1": map[string]any{"effortLevel": "low"}}})
+	check("per model", "low", "model_setting")
+	high := "high"
+	if _, err := e.c.SessionConfigure(ctx, e.sid, client.ConfigureOptions{Effort: &high}); err != nil {
+		t.Fatal(err)
+	}
+	check("session pick", "high", "session")
+	e.sessionSettings(t, map[string]any{"maxEffortLevel": "medium"})
+	check("cap", "medium", "cap")
+}
