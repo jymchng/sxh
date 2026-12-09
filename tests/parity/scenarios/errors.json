@@ -37,7 +37,7 @@
           "preset": "ask"
         },
         {
-          "wait": "credit balance",
+          "wait": "(?i)credit balance",
           "timeout": 90
         },
         {

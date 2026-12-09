@@ -127,11 +127,7 @@ func main() {
 		writeJSON(*jsonPath, rep)
 	}
 	if *reportPath != "" {
-		intro := ""
-		if b, err := os.ReadFile(filepath.Join(*scenarios, "..", "report-intro.md")); err == nil {
-			intro = string(b)
-		}
-		check(os.WriteFile(*reportPath, []byte(rep.Markdown(intro)), 0o644))
+		check(os.WriteFile(*reportPath, []byte(rep.Markdown(parity.Intro+parity.Findings)), 0o644))
 	}
 	unclassified := 0
 	for _, d := range rep.Diffs {

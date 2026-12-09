@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Side-by-side parity harness (wave 5).** `scripts/parity/run.sh`
+  drives Claude Code 2.1.339 and sxh through the same scenarios (plain
+  prompt, Bash with and without permission, Read/Edit/Write, parallel
+  tool calls, a subagent, TodoWrite, thinking and effort levels, model
+  selection, API errors 400/401/429/500/529, output formats, slash
+  commands in `-p`, compaction, long outputs), in `-p` mode and
+  interactively in tmux, against a recording stand-in for the Messages
+  API (`tests/parity/stub`, also an HTTPS proxy so what is sent to
+  api.anthropic.com itself can be seen). It compares the requests
+  (headers, betas, body fields, system blocks, tools, thinking,
+  cache_control), the output, exit codes and screens, and writes
+  docs/cc-parity/harness-report.md with every difference classified.
+- **CI guard on request shapes:** `go test ./tests/parity` replays the CI
+  scenarios with sxh alone and fails on any difference from Claude Code's
+  stored captures that `tests/parity/known.json` does not classify (a
+  beta header sent to api.anthropic.com, a dropped body field, a changed
+  tool schema).
+
 ## v0.1.68 — 2026-12-09 — commands as Claude Code's (wave 3H)
 
 ### Added

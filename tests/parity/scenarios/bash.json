@@ -72,7 +72,7 @@
       ],
       "args": [
         "--permission-mode",
-        "default"
+        "manual"
       ],
       "tui": [
         {
@@ -113,6 +113,16 @@
         "auto"
       ],
       "ci": false
+    },
+    {
+      "name": "mode-default",
+      "args": [
+        "--permission-mode",
+        "default"
+      ],
+      "modes": [
+        "text"
+      ]
     }
   ]
 }
