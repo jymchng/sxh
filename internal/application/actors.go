@@ -330,7 +330,7 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 			if midTurnEligible(orig) {
 				delivered = DeliveryTurnStart
 			}
-			it, _, err := foldedItem(tr.SessionID, tr.ID, &q, delivered)
+			it, _, err := foldedItem(tr.SessionID, tr.ID, &q, delivered, a.svc.mentionAttachments(ctx, sess, &q))
 			if err != nil {
 				return err
 			}

@@ -656,5 +656,6 @@ Result of calling the Read tool:
 
 The `user_message` item keeps them as `attachments` (a list of the text
 blocks) and, for image files, in `images`; `text` stays the prompt as
-typed, which is all clients show. Command turns and prompts delivered
-to a running turn carry no attachments.
+typed, which is all clients show. A queued prompt that joins a turn (at
+its start or at a tool round) is read the same way when it is delivered.
+Command turns carry no attachments.

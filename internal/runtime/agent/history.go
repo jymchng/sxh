@@ -169,22 +169,27 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 					}
 				}
 			}
+			// What the prompt's "@" mentions name comes before its text.
+			var pre []providers.ContentBlock
+			if content.Command == nil {
+				for _, a := range content.Attachments {
+					pre = append(pre, providers.TextBlock{Text: a})
+				}
+			}
 			if content.Command != nil && content.Command.Name != "" {
 				out = append(out, providers.Message{Role: providers.RoleUser,
 					Blocks: []providers.ContentBlock{providers.TextBlock{Text: CommandText(content.Command.Name, content.Command.Args)}}})
 			} else if content.Delivered == DeliveredMidTurn && (content.Source == "" || content.Source == "user") {
-				out = append(out, MidTurnMessage(content.Text))
+				mm := MidTurnMessage(content.Text)
+				mm.Blocks = append(pre, mm.Blocks...)
+				out = append(out, mm)
 			} else if last := len(out) - 1; last >= 0 && (endsInterrupted(out[last]) ||
 				out[last].Role == providers.RoleTool && strings.HasPrefix(content.Text, "<fork-boilerplate>")) {
 				// The prompt after a refusal that ended the turn, and a
 				// fork's directive after the forking call's results, join
 				// the message before them, as in Claude Code's requests.
-				out[last].Blocks = append(out[last].Blocks, userBlocks(content.Source, content.Text, content.Blocks)...)
+				out[last].Blocks = append(append(out[last].Blocks, pre...), userBlocks(content.Source, content.Text, content.Blocks)...)
 			} else {
-				var pre []providers.ContentBlock
-				for _, a := range content.Attachments {
-					pre = append(pre, providers.TextBlock{Text: a})
-				}
 				out = append(out, providers.Message{Role: providers.RoleUser, Blocks: append(pre, userBlocks(content.Source, content.Text, content.Blocks)...)})
 			}
 			images()
