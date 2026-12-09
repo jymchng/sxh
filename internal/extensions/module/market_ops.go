@@ -3,7 +3,6 @@ package extmodule
 import (
 	"context"
 	"encoding/json"
-	"path/filepath"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/extensions"
@@ -30,7 +29,7 @@ func (m *Module) marketFor(workspace string, trusted bool) *market.Market {
 	if trusted {
 		project = workspace
 	}
-	return &market.Market{Dir: filepath.Join(m.userDir, "plugins"), Settings: market.NewFileSettings(project), Project: project}
+	return &market.Market{Dir: plugins.UserPluginsDir(m.userDir), Settings: market.NewFileSettings(project), Project: project}
 }
 
 // marketOfSession is marketFor for a session's workspace ("" = the user

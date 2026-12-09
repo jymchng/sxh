@@ -818,7 +818,7 @@ func (m *Module) pluginScope(ctx context.Context, sessionID, scope string) (pare
 		if m.userDir == "" {
 			return "", "", "", conflict("the daemon has no user extension directory")
 		}
-		return filepath.Join(m.userDir, "plugins"), store.UserScope, "", nil
+		return plugins.UserPluginsDir(m.userDir), store.UserScope, "", nil
 	case plugins.ScopeProject:
 		if sessionID == "" {
 			return "", "", "", invalid("session_id is required for the project scope")
@@ -875,7 +875,8 @@ func (m *Module) pluginInfo(p *plugins.Plugin, st store.PluginState, known bool)
 		Name: p.Name, Version: p.Version, Description: p.Description, Scope: p.Scope, Dir: p.Dir,
 		Status: "disabled", Digest: p.Digest, Components: comps, Counts: r.Counts,
 		Executables: nonNil(r.Executables), Hosts: hosts, UndeclaredHosts: nonNil(r.UndeclaredHosts),
-		Problems: nonNil(append(append([]string(nil), p.Problems...), r.Errors...)),
+		Problems:     nonNil(append(append([]string(nil), p.Problems...), r.Errors...)),
+		Dependencies: dependencyList(p),
 	}
 	if known && st.Enabled {
 		info.EnabledDigest = st.Digest
@@ -916,7 +917,7 @@ func (m *Module) PluginList(ctx context.Context, sessionID string) (dto.PluginLi
 		}
 	}
 	if m.userDir != "" {
-		scopes = append(scopes, scope{filepath.Join(m.userDir, "plugins"), plugins.ScopeUser, store.UserScope})
+		scopes = append(scopes, scope{plugins.UserPluginsDir(m.userDir), plugins.ScopeUser, store.UserScope})
 	}
 	db := m.app.DB().SQL()
 	for _, sc := range scopes {
@@ -939,6 +940,7 @@ func (m *Module) PluginList(ctx context.Context, sessionID string) (dto.PluginLi
 	sd, sdProbs := m.skillsDirInfos(res.Workspace, res.Trusted)
 	res.Plugins = append(res.Plugins, sd...)
 	probs = append(probs, sdProbs...)
+	listDependencyErrors(res.Plugins)
 	res.Problems = problemsOf(probs)
 	if sessionID != "" {
 		// The configured marketplaces, for the Discover and Marketplaces

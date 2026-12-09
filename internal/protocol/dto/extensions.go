@@ -445,6 +445,30 @@ type PluginInfo struct {
 	Hosts           []PluginHost      `json:"hosts"`
 	UndeclaredHosts []string          `json:"undeclared_hosts"`
 	Problems        []string          `json:"problems"`
+	// Dependencies are the plugins this one declares it needs
+	// (plugin.json "dependencies"); DependencyErrors say which are
+	// missing, off or at a version outside the range (status
+	// "unsatisfied": the plugin does not load).
+	Dependencies     []PluginDependency      `json:"dependencies,omitempty"`
+	DependencyErrors []PluginDependencyError `json:"dependency_errors,omitempty"`
+}
+
+// PluginDependency is one declared dependency of a plugin.
+type PluginDependency struct {
+	// ID is the plugin id the dependency resolves to.
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Version     string `json:"version,omitempty"`
+	Marketplace string `json:"marketplace,omitempty"`
+}
+
+// PluginDependencyError is an unmet dependency: Type is
+// "dependency-unsatisfied" (not installed, or off) or
+// "dependency-version-unsatisfied".
+type PluginDependencyError struct {
+	Type       string `json:"type"`
+	Dependency string `json:"dependency"`
+	Message    string `json:"message"`
 }
 
 // PluginMarketplace is one marketplace of plugin.marketplace.list.

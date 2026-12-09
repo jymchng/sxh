@@ -25,6 +25,8 @@ type Fetcher interface {
 	Pull(ctx context.Context, dir, ref string) (commit string, err error)
 	// Get downloads a URL.
 	Get(ctx context.Context, url string) ([]byte, error)
+	// Tags lists the tag names of a git repository.
+	Tags(ctx context.Context, url string) ([]string, error)
 }
 
 func (m *Market) fetcher() Fetcher {
@@ -107,6 +109,22 @@ func (gitFetcher) Pull(ctx context.Context, dir, ref string) (string, error) {
 		return "", err
 	}
 	return git(ctx, dir, "rev-parse", "HEAD")
+}
+
+func (gitFetcher) Tags(ctx context.Context, url string) ([]string, error) {
+	out, err := git(ctx, "", "ls-remote", "--tags", "--refs", "--", url)
+	if err != nil {
+		return nil, err
+	}
+	var tags []string
+	for _, line := range strings.Split(out, "\n") {
+		if _, ref, ok := strings.Cut(line, "\t"); ok {
+			if t, ok := strings.CutPrefix(ref, "refs/tags/"); ok {
+				tags = append(tags, t)
+			}
+		}
+	}
+	return tags, nil
 }
 
 // maxDownload bounds a downloaded marketplace.json.

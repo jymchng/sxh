@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/mattn/go-isatty"
 
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/plugins"
@@ -183,7 +184,7 @@ func runManage(args []string, stdout, stderr io.Writer) int {
 	if c.userDir == "" {
 		return c.fail("The user directory is unknown: set SXH_CONFIG_DIR or HOME")
 	}
-	c.mk = &market.Market{Dir: filepath.Join(c.userDir, "plugins"), Settings: market.NewFileSettings(cwd), Project: cwd}
+	c.mk = &market.Market{Dir: plugins.UserPluginsDir(c.userDir), Settings: market.NewFileSettings(cwd), Project: cwd}
 	rest := args[1:]
 	switch args[0] {
 	case "marketplace":
@@ -350,7 +351,7 @@ func (c *cli) install(args []string) int {
 func (c *cli) uninstall(args []string) int {
 	o, err := parse(args, with(scopeSpec, "--keep-data", "keep", "-y", "yes", "--yes", "yes", "--prune", "prune"))
 	if err != nil || o.bools["help"] || len(o.pos) != 1 {
-		return c.usage("Usage: sxh plugin uninstall|remove [options] <plugin>\n\nUninstall an installed plugin\n\nOptions:\n  -h, --help           Display help for command\n  --keep-data          Preserve the plugin's persistent data directory (~/.sxh/plugins/data/{id}/)\n  -s, --scope <scope>  Uninstall from scope: user, project, or local (default: \"user\")\n  -y, --yes            Skip the confirmation prompt")
+		return c.usage("Usage: sxh plugin uninstall|remove [options] <plugin>\n\nUninstall an installed plugin\n\nOptions:\n  -h, --help           Display help for command\n  --keep-data          Preserve the plugin's persistent data directory (~/.sxh/plugins/data/{id}/)\n  --prune              Also remove auto-installed dependencies that are no longer needed (requires -y in non-interactive contexts)\n  -s, --scope <scope>  Uninstall from scope: user, project, or local (default: \"user\")\n  -y, --yes            Skip the --prune confirmation prompt (required when input or output is piped or redirected)")
 	}
 	scope := o.vals["scope"]
 	if scope == "" {
@@ -360,7 +361,11 @@ func (c *cli) uninstall(args []string) int {
 	if _, err := c.mk.Uninstall(o.pos[0], scope, o.bools["keep"]); err != nil {
 		return c.fail("Failed to uninstall plugin %q: %v", name, err)
 	}
-	return c.ok("Successfully uninstalled plugin: %s (scope: %s)", name, scope)
+	c.ok("Successfully uninstalled plugin: %s (scope: %s)", name, scope)
+	if o.bools["prune"] {
+		return c.pruneAt(scope, false, o.bools["yes"])
+	}
+	return 0
 }
 
 func (c *cli) setEnabled(args []string, on bool) int {
@@ -388,11 +393,14 @@ func (c *cli) setEnabled(args []string, on bool) int {
 		return c.ok("Disabled %d plugin%s", n, plural(n))
 	}
 	name, _ := market.SplitID(o.pos[0])
-	_, scope, err := c.mk.SetEnabled(o.pos[0], o.vals["scope"], on)
+	t, err := c.mk.Toggle(o.pos[0], o.vals["scope"], on)
 	if err != nil {
 		return c.fail("Failed to %s plugin %q: %v", verb, name, err)
 	}
-	return c.ok("Successfully %s plugin: %s (scope: %s)", done, name, scope)
+	if len(t.Also) > 0 {
+		return c.ok("Successfully %s plugin: %s (scope: %s)\nAlso enabled its dependencies: %s", done, name, t.Scope, strings.Join(t.Also, ", "))
+	}
+	return c.ok("Successfully %s plugin: %s (scope: %s)", done, name, t.Scope)
 }
 
 func (c *cli) update(args []string) int {
@@ -445,6 +453,7 @@ func (c *cli) list(args []string) int {
 		return c.fail("%v", err)
 	}
 	sd := c.skillsDirPlugins()
+	states := c.mk.DependencyStates()
 	if o.bools["json"] {
 		rows := []map[string]any{}
 		for _, p := range list {
@@ -457,6 +466,15 @@ func (c *cli) list(args []string) int {
 			}
 			if p.ProjectPath != "" {
 				row["projectPath"] = p.ProjectPath
+			}
+			if errs := c.mk.DependencyErrors(p, states); len(errs) > 0 {
+				var msgs []string
+				var details []map[string]any
+				for _, e := range errs {
+					msgs = append(msgs, e.Message)
+					details = append(details, map[string]any{"type": e.Type, "message": e.Message, "dependency": e.Dependency})
+				}
+				row["errors"], row["errorDetails"] = msgs, details
 			}
 			rows = append(rows, row)
 		}
@@ -512,7 +530,11 @@ func (c *cli) list(args []string) int {
 			if p.ReadFrom != p.InstallPath {
 				fmt.Fprintf(c.out, "    Read from: %s\n", p.ReadFrom)
 			}
-			fmt.Fprintf(c.out, "    Scope: %s\n    Status: %s\n\n", p.Scope, status(p.Enabled))
+			fmt.Fprintf(c.out, "    Scope: %s\n    Status: %s\n", p.Scope, status(p.Enabled))
+			for _, e := range c.mk.DependencyErrors(p, states) {
+				fmt.Fprintf(c.out, "    Error: %s\n", e.Message)
+			}
+			fmt.Fprintln(c.out)
 		}
 	}
 	if len(sd) > 0 {
@@ -642,12 +664,61 @@ func (c *cli) prune(args []string) int {
 	if !market.ValidScope(scope) {
 		return c.fail("Unknown scope %q. Use one of: user, project, local", scope)
 	}
-	// sxh installs no plugin on its own (a plugin's dependencies are not
-	// installed for it), so no install is ever an auto-installed one;
-	// what is left to remove are cached versions orphaned long ago.
-	if !o.bools["dry"] {
-		c.mk.Prune(orphanRetentionMs)
+	return c.pruneAt(scope, o.bools["dry"], o.bools["yes"])
+}
+
+// interactive reports whether a confirmation can be asked.
+var interactive = func() bool {
+	return isatty.IsTerminal(os.Stdin.Fd()) && isatty.IsTerminal(os.Stdout.Fd())
+}
+
+// confirmIn is where a confirmation answer is read.
+var confirmIn io.Reader = os.Stdin
+
+// pruneAt removes the auto-installed dependencies at scope that nothing
+// needs any more (Claude Code's `plugin prune`), then the cached
+// versions orphaned long ago. The list is shown first; without -y a
+// terminal is asked, and piped input or output removes nothing.
+func (c *cli) pruneAt(scope string, dry, yes bool) int {
+	list, err := c.mk.Prunable(scope)
+	if err != nil {
+		return c.fail("%v", err)
 	}
-	fmt.Fprintf(c.out, "Nothing to prune (no auto-installed plugins at %s scope).\n", scope)
-	return 0
+	if len(list) == 0 {
+		if !dry {
+			c.mk.Prune(orphanRetentionMs)
+		}
+		fmt.Fprintf(c.out, "Nothing to prune (no auto-installed plugins at %s scope).\n", scope)
+		return 0
+	}
+	ids := make([]string, 0, len(list))
+	for _, p := range list {
+		ids = append(ids, p.ID)
+	}
+	fmt.Fprintf(c.out, "%d auto-installed plugin%s no longer needed: %s\n", len(ids), plural(len(ids)), strings.Join(ids, ", "))
+	if dry {
+		return 0
+	}
+	if !yes {
+		if !interactive() {
+			return c.fail("Not removed: input or output is not a terminal. Run `sxh plugin prune --scope %s -y` to remove.", scope)
+		}
+		fmt.Fprint(c.out, "Remove them? (y/N) ")
+		var answer string
+		_, _ = fmt.Fscanln(confirmIn, &answer)
+		if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
+			fmt.Fprintln(c.out, "Nothing was removed.")
+			return 0
+		}
+	}
+	status := 0
+	for _, id := range ids {
+		if _, err := c.mk.Uninstall(id, scope, false); err != nil {
+			status = c.fail("Failed to uninstall plugin %q: %v", id, err)
+			continue
+		}
+		c.ok("Successfully uninstalled plugin: %s (scope: %s)", id, scope)
+	}
+	c.mk.Prune(orphanRetentionMs)
+	return status
 }
