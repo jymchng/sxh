@@ -1,3 +1,5 @@
+
+
 ❯ Use two Explore agents to inspect long.txt and list
   functions
 
@@ -11,10 +13,8 @@
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
  wc -l long.txt
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
- This command requires approval
-
  Do you want to proceed?
  ❯ 1. Yes
-   2. No, and tell sxh what to do differently (esc)
+   2. No
 
- Esc to cancel · Tab to amend
+ Tab to amend · Esc to cancel

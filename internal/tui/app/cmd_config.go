@@ -842,8 +842,8 @@ func init() {
 
 // themesDir holds the custom theme files.
 func (m *Model) themesDir() string {
-	if m.o.ConfigDir == "" {
-		return ""
+	if m.o.ConfigDir == "" || m.safeMode() {
+		return "" // safe mode: no custom themes
 	}
 	return filepath.Join(m.o.ConfigDir, "themes")
 }

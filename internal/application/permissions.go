@@ -254,6 +254,14 @@ func (s *Services) SetPermissionModeTx(ctx context.Context, tx *sqlite.Tx, sessi
 		sess.Config = map[string]string{}
 	}
 	sess.Config[ConfigPermissionMode] = mode
+	changed := map[string]any{ConfigPermissionMode: mode}
+	if parsed == permissions.ModeBypass && sess.Config[permissions.ConfigBypassStarted] != "true" {
+		// The session runs without prompts from here on: plan mode will
+		// not ask either (Claude Code: "Session was started with bypass
+		// permissions, so plan mode won't ask …").
+		sess.Config[permissions.ConfigBypassStarted] = "true"
+		changed[permissions.ConfigBypassStarted] = "true"
+	}
 	sess.Touch()
 	if err := s.repos.Sessions.UpdateTx(ctx, tx, sess); err != nil {
 		return err
@@ -264,7 +272,7 @@ func (s *Services) SetPermissionModeTx(ctx context.Context, tx *sqlite.Tx, sessi
 	_, err = s.repos.Events.AppendTx(ctx, tx, sessionID, events.NewEvent{
 		Type: event.SessionConfigChanged, Version: 1,
 		Payload: marshalPayload(map[string]any{
-			"session_id": sessionID, "changed": map[string]any{ConfigPermissionMode: mode}, "by": by,
+			"session_id": sessionID, "changed": changed, "by": by,
 		}),
 	})
 	return err
@@ -298,13 +306,30 @@ type ApprovalDecision struct {
 // ErrInvalidConfig (invalid params); a decided approval is ErrConflict.
 func (s *Services) ApprovalDecideWith(ctx context.Context, id, by string, d ApprovalDecision) (*permission.Request, *sqlite.ApprovalDetail, error) {
 	switch d.ThenMode {
-	case "", string(permissions.ModeAcceptEdits), string(permissions.ModeDefault):
+	case "", string(permissions.ModeAcceptEdits), string(permissions.ModeDefault), string(permissions.ModeAuto):
 	default:
-		return nil, nil, fmt.Errorf("%w: then_mode must be acceptEdits or default", ErrInvalidConfig)
+		return nil, nil, fmt.Errorf("%w: then_mode must be acceptEdits, default or auto", ErrInvalidConfig)
 	}
 	cur, err := s.perms.Get(ctx, id)
 	if err != nil {
 		return nil, nil, ErrNotFound
+	}
+	if d.ThenMode == string(permissions.ModeAuto) && !s.perms.OffersThenMode(ctx, id, d.ThenMode) {
+		return nil, nil, fmt.Errorf("%w: this request does not offer the switch to auto mode", ErrInvalidConfig)
+	}
+	// The answer of the prompt that changes what is asked later (Claude
+	// Code's permission update): rules written to the project's local
+	// settings file, a directory added to the session's working
+	// directories, a mode switch that comes with it.
+	if d.Approved && cur.State == permission.Pending && d.Scope != "" && d.Scope != permissions.ScopeOnce && d.Rule == nil {
+		if opt := s.perms.OfferedOption(ctx, id, d.Scope); opt != nil {
+			if err := s.applyGrantOption(ctx, cur, opt, by); err != nil {
+				return nil, nil, err
+			}
+			if opt.ThenMode != "" && d.ThenMode == "" {
+				d.ThenMode = opt.ThenMode
+			}
+		}
 	}
 	opts := permissions.DecideOptions{Approved: d.Approved, Note: d.Note, Scope: d.Scope, Rule: d.Rule, ThenMode: d.ThenMode, UpdatedInput: d.UpdatedInput}
 	if d.BlockOutsideReads {
@@ -351,6 +376,34 @@ func (s *Services) ApprovalDecideWith(ctx context.Context, id, by string, d Appr
 	p := out.(*permission.Request)
 	detail, _ := s.perms.Detail(ctx, p.ID)
 	return p, detail, nil
+}
+
+// applyGrantOption does what an answer of a prompt promises beyond the
+// approval itself: it writes the answer's rules to permissions.allow of
+// the project's local settings file (.sxh/settings.local.json; Claude
+// Code's destination localSettings) and adds its directory to the
+// session's working directories. A rule that cannot be saved fails the
+// decision: the prompt stays open and says why.
+func (s *Services) applyGrantOption(ctx context.Context, p *permission.Request, opt *permissions.GrantOption, by string) error {
+	if len(opt.SettingsRules) > 0 {
+		raw, err := json.Marshal(opt.SettingsRules)
+		if err != nil {
+			return err
+		}
+		if _, _, err := s.SettingsUpdate(ctx, SettingsUpdateRequest{SessionID: p.SessionID, Scope: string(settings.ScopeLocal),
+			Key: settings.KeyAllow, Op: string(settings.OpAdd), Value: raw, By: by}); err != nil {
+			return err
+		}
+		s.log.Info("permissions: rule saved to the local settings", "rules", opt.SettingsRules, "by", by, "session", p.SessionID)
+	}
+	if opt.AddDir != "" {
+		// A directory that is a working directory already (Claude Code
+		// offers the answer for a write inside them too) adds nothing.
+		if _, err := s.SessionAddDir(ctx, p.SessionID, opt.AddDir, by); err != nil {
+			s.log.Info("permissions: directory not added", "dir", opt.AddDir, "error", err.Error(), "session", p.SessionID)
+		}
+	}
+	return nil
 }
 
 // ApprovalDetail returns the prompt details of an approval (nil when the

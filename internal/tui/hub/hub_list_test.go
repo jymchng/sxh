@@ -766,6 +766,40 @@ func TestHubNewForm(t *testing.T) {
 	}
 }
 
+// SESS-04: the form has a title for the next session and a choice of
+// running it in the foreground; an unset effort and permission mode
+// show what the hub was opened with.
+func TestHubNewFormTitleAndRun(t *testing.T) {
+	h, e := newHub(Options{Workspace: "/src/web", Effort: "high", Mode: "plan"})
+	h.SetOverview(entries(), "", t0, false)
+	typeIn(h, e, "/new")
+	kx(h, e, "enter")
+	out := plain(h.View(e, 100, 30))
+	for _, want := range []string{"Title", "named after the task", "Run", "background", "high", "plan"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("form lacks %q:\n%s", want, out)
+		}
+	}
+	for i := 0; i < 5; i++ {
+		kx(h, e, "down")
+	}
+	typeIn(h, e, "Fix the build")
+	kx(h, e, "down")
+	kx(h, e, "right") // foreground
+	kx(h, e, "enter")
+	if d := h.Defaults(); d.Title != "Fix the build" || !d.Foreground || d.Effort != "" || d.Mode != "" {
+		t.Fatalf("defaults %+v", d)
+	}
+	typeIn(h, e, "run the build")
+	m, ok := kx(h, e, "enter").(DispatchIntent)
+	if !ok || m.Name != "Fix the build" || !m.Attach {
+		t.Fatalf("dispatch %#v", m)
+	}
+	if h.Defaults().Title != "" || !h.Defaults().Foreground {
+		t.Fatalf("after the dispatch: %+v", h.Defaults())
+	}
+}
+
 // HUB-10: "/" lists the hub commands; without worktree support /isolate
 // worktree is refused.
 func TestHubSlashMenu(t *testing.T) {

@@ -573,3 +573,29 @@ func (p *Parsed) WithParent() *Parsed {
 	}
 	return out
 }
+
+// NearCommand is the subcommand of c one edit away from word, ignoring
+// case ("" when none or when word is a command itself). Claude Code
+// refuses such a word as a mistyped command instead of sending it as a
+// prompt.
+func (c *Command) NearCommand(word string) string {
+	w := strings.ToLower(word)
+	if w == "" || strings.ContainsAny(w, " \t\n") {
+		return ""
+	}
+	best := ""
+	for _, sub := range c.Commands {
+		if sub.Hidden {
+			continue
+		}
+		for _, n := range append([]string{sub.Name}, sub.Aliases...) {
+			if n == w {
+				return ""
+			}
+		}
+		if best == "" && editDistance(w, sub.Name) <= 1 {
+			best = sub.Name
+		}
+	}
+	return best
+}

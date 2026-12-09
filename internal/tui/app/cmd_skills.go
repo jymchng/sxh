@@ -309,3 +309,20 @@ func reloadPluginsText(r reloadResult, pluginCounts bool) string {
 	}
 	return text
 }
+
+// skillDoctorOff is Claude Code 2.1.339's answer to /skill-doctor when
+// non-essential traffic to Anthropic is off (captured). sxh never sends
+// that traffic, so this is always the answer (owner decision 2026-12-09).
+const skillDoctorOff = "/skill-doctor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set."
+
+func init() {
+	commands.Register(&commands.Command{
+		Name:        "skill-doctor",
+		Description: "Check your skills",
+		Hidden:      true,
+		Run: func(h commands.Host, _ string) tea.Cmd {
+			h.(host).m.addGlyphNotice(skillDoctorOff)
+			return nil
+		},
+	})
+}

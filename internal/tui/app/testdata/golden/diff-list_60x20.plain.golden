@@ -2,10 +2,6 @@
  ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
-
-
-
-
 ❯ /diff
   ⎿  Diff panel shown
 
@@ -18,3 +14,7 @@
     logo.png Binary file
 
   ↑/↓ to select · Enter to view · Esc to close
+───────────────────────────────────────────────── calc-mod ─
+❯ Try "edit <filepath> to…"
+────────────────────────────────────────────────────────────
+  ? for shortcuts

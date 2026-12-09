@@ -22,6 +22,8 @@
   folder, nested and `--add-dir` skill folders, reserved names. `/skills`
   shows `never used` or `2× today` per skill. A `N skills available` line
   appears when a skill is added while the session runs.
+- `/skill-doctor` answers Claude Code's `/skill-doctor isn't available
+  while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.`
 - `plugin.json` `experimental` block; `strictPluginOnlyCustomization`
   also locks skills, agents and hooks.
 
@@ -51,6 +53,153 @@
 - Session transcripts under `~/.sxh/projects` hold Claude Code's rows for
   a skill's turn (command tags, a hidden companion row with the
   instructions, `attributionSkill` on the answers).
+## v0.1.59 — 2026-12-09 — headless, configuration and launch as Claude Code's (wave 3C)
+
+### Changed
+- **`sxh -p --output-format stream-json|json` prints Claude Code's
+  messages** (`system`/`init`, `assistant`, `user`, `result`,
+  `permission_denied` before the denied call's result, hook and partial
+  messages), with its member names. sxh-daemon's own events need the new
+  `--include-sxh-events`. Scripts that parsed the former sxh event lines
+  must switch to Claude Code's shape or pass that flag.
+- **Slash commands and skills run in print mode**: `/cost`, `/context`,
+  `/compact`, `/fast`, `/output-style`, custom commands and skills; a
+  `context: fork` skill runs in the foreground. Piped stdin is capped at
+  10 MB; `--max-budget-usd` counts subagents.
+- **`--bare`, `--safe-mode` and `--restricted` behave as in Claude Code
+  2.1.339** (docs/cli.md, "Reduced modes"), also through
+  `SXH_SIMPLE`, `SXH_SAFE_MODE`, `SXH_RESTRICTED` and their
+  `CLAUDE_CODE_` names. Safe mode shows its notice under the header and
+  turns instruction files, custom themes, key bindings and the status
+  line off.
+  `--setting-sources` now also decides where skills, commands, agents
+  and `.mcp.json` servers come from.
+- **`--system-prompt` leaves the git status out** of the first message.
+- **The first start shows Claude Code's theme chooser** ("Let's get
+  started."), and the choice is saved as the `theme` setting.
+- **The welcome header names the effort level** when one is set:
+  `<model> with high effort · <provider>`.
+- **The status line command** gets `transcript_path`,
+  `workspace.added_dirs`, `output_style.name`, `exceeds_200k_tokens`,
+  `fast_mode` and `thinking.enabled`, the live effort level, and a newer
+  update now cancels a script that still runs.
+- **A mistyped model name is answered with a suggestion**: `Model "X"
+  isn't recognized · did you mean "Y"?`.
+- **Settings messages use Claude Code's source names** (`cli flag`,
+  `project, gitignored`); diagnostics carry `status_only`. A project
+  that asks for the screen reader mode gets Claude Code's notice
+  (`Screen reader mode is off: project settings can't turn it on …`).
+- **Before a folder is trusted, the `env` variables of Claude Code's
+  short list in its settings files already apply** (review C item 19);
+  the others are named in a note.
+
+- **A mistyped subcommand is refused** as Claude Code refuses it (`sxh
+  mcpp`: `× unknown command "mcpp"` and `Did you mean sxh mcp?`) instead
+  of being sent as a prompt; `sxh -p "mcpp"` still sends it. A
+  `--settings` file over 2 MiB is refused.
+- **Removing a session with a git worktree from the hub asks about the
+  worktree** (`y remove · n keep`), and names unpushed commits and
+  uncommitted changes before discarding them. The hub's `/new` form has
+  a Title and a Run (background or foreground) field.
+- **`--worktree "#123"`** (or a pull request URL) starts the worktree
+  `pr-123` at the pull request's head; `--resume` takes a transcript
+  file; `--fallback-model` keeps at most three models; the flags Claude
+  Code reads outside its option table (`--teammate-mode`,
+  `--task-budget`, `--agents-view-if-allowed`, …) are accepted or
+  answered as there.
+- **`opusplan` works**: the provider's model with the alias `opus` in
+  plan mode, the one with the alias `sonnet` otherwise.
+- **Settings keys now applied**: `crossSessionInbound` (`refuse`,
+  `hold`), managed `modelPricing` (overrides, `longPrompt`, multiplier),
+  `advisorModel`.
+- **`--prompt-suggestions`** prints a `prompt_suggestion` message after
+  the result (stream-json with `--verbose`).
+
+### Added
+- **Environment variables of Claude Code, each with its `SXH_` name**
+  (docs/daemon-settings.md): `BASH_DEFAULT_TIMEOUT_MS`,
+  `BASH_MAX_TIMEOUT_MS`, `BASH_MAX_OUTPUT_LENGTH`,
+  `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR`,
+  `CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS`, `ANTHROPIC_MODEL`,
+  `ANTHROPIC_DEFAULT_MODEL`, `CLAUDE_CODE_MAX_CONTEXT_TOKENS`,
+  `CLAUDE_CODE_DISABLE_1M_CONTEXT`,
+  `CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING`,
+  `CLAUDE_CODE_DISABLE_TERMINAL_TITLE`, `CLAUDE_CODE_DISABLE_AGENT_VIEW`,
+  `CLAUDE_AX_SCREEN_READER`, `CLAUDE_CODE_ACCESSIBILITY`,
+  `CLAUDE_CODE_IGNORE_PERSISTED_TRUST`,
+  `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` (credentials are stripped from the
+  environment of shell commands, hooks and MCP servers),
+  `CLAUDE_CODE_SHELL`, `CLAUDE_CODE_TMPDIR`,
+  `CLAUDE_CODE_DEBUG_LOGS_DIR`, `CLAUDE_CODE_PLUGIN_DIRS`,
+  `CLAUDE_CODE_EXIT_AFTER_STOP_DELAY`,
+  `CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT`, `CLAUDE_CODE_EXTRA_BODY`,
+  `ANTHROPIC_DEFAULT_<FAMILY>_MODEL_NAME` and `_DESCRIPTION`,
+  `DISABLE_FEEDBACK_COMMAND`, `DISABLE_BUG_COMMAND`,
+  `DISABLE_DOCTOR_COMMAND`, `FORCE_HYPERLINK`.
+
+## v0.1.58 — 2026-12-09 — permissions, sandbox and shell as Claude Code's (wave 3A)
+
+### Changed
+- **Permission prompts offer Claude Code 2.1.339's answers.** A shell
+  command offers `Yes, and don’t ask again for: <prefix> *`, which is
+  written to `permissions.allow` of the project's
+  `.sxh/settings.local.json` (owner decision: as Claude Code). The
+  session and workspace grant answers are gone from the prompt. Other
+  answers: `Yes, and switch to auto mode`, `Yes, and don't ask again for
+  <host>` (WebFetch), `Yes, and don't ask again for <tool> commands in
+  <cwd>`, a plain `No`. Tab turns `Yes` or `No` into the answer with a
+  note. The key row reads `Tab to amend · Esc to cancel`.
+- **An edit in the project's `.sxh` folder or in `~/.sxh` offers `Yes,
+  and allow sxh to edit files in this project's .sxh folder for this
+  session`**, as Claude Code does for its `.claude` folders. Other
+  protected paths keep `Yes` and `No`.
+- **The detailed view shows a refused write with its absolute path**, and
+  `ctrl+x ctrl+k` stops background agents while a permission prompt is
+  open.
+- **MCP, WebFetch, WebSearch and Agent prompts are laid out as Claude
+  Code's**; an MCP prompt shows the `About the <server> — <tool> Tool:`
+  block with the tool's description.
+- **`ExitPlanMode` without a plan asks `Exit plan mode?`** with `Yes, and
+  switch to default (ask each time) for this session` and `No`.
+- **Plan mode does not ask in a session that used bypass permissions**,
+  and shows Claude Code's notice. It still denies writes.
+- **`/diff` is a panel above the composer.** The composer stays usable:
+  typed text goes to it, Esc returns to the panel, Esc there closes it.
+- **The edit preview is shown for a file outside the working
+  directories.**
+- **The unknown-model warning names the assumed context window.**
+
+### Added
+- **The sandbox applies every key of Claude Code's sandbox settings**
+  (PERM-17): `filesystem.denyRead`, `allowRead`, `denyWrite`, `disabled`
+  and `allowManagedReadPathsOnly`; `credentials` (files hidden, variables
+  unset); `network.allowAllUnixSockets`, `allowUnixSockets`,
+  `allowLocalBinding`, `allowMachLookup`, `httpProxyPort`,
+  `socksProxyPort`, `strictAllowlist`, `allowManagedDomainsOnly`;
+  `ignoreViolations`, `enableWeakerNestedSandbox`,
+  `allowNestedUserNamespaces`, `enableWeakerNetworkIsolation`,
+  `allowAppleEvents`, `allowManagedExcludedCommandsOnly`. Claude Code's
+  rules on which settings files may set which key apply, and
+  `WebFetch(domain:…)`, `Edit(…)` and `Read(…)` rules join the sandbox's
+  lists. `sandbox.status` reports the new values. Not applied: credential
+  masking (a `mask` entry hides the credential as `deny` does) and
+  `network.tlsTerminate`.
+- **Transcript rows carry Claude Code's permission fields**:
+  `permissionDecision`, `toolDenialKind`, `toolDenialBeforeRun` and the
+  `rowSource: "harness"` row after a refused call.
+- **Rule matching strips `stdbuf`, `command`, `builtin`, `noglob` and
+  `xargs`**; the shell path check resolves relative arguments and uses
+  Claude Code's read and write wordings; a whole-tool `Bash` deny also
+  removes `Monitor`.
+- **Auto mode**: a block made because the classifier gave no verdict
+  counts once per model response and is taken back when the call gets its
+  verdict; a dedicated classifier model is asked with 64 tokens and
+  thinking disabled.
+- Protocol: feature `permission_local_grants` (`grant_options` fields
+  `settings_rules`, `add_dir`, `then_mode`, `hint`; scope `local`;
+  `then_mode: "auto"`; approval `about`; session config
+  `permission_bypass_started`); `assumed_context_window` on the session
+  model.
 
 ## v0.1.57 — 2026-12-09 — wire, memory, tools and code review as Claude Code's (wave 3D)
 

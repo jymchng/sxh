@@ -50,7 +50,7 @@ func TestPermissionGrantOptionsAndThenMode(t *testing.T) {
 		"❯ 1. Yes",
 		"2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)",
 		"3. Yes, allow all edits during this session",
-		"4. No, and tell sxh what to do differently (esc)",
+		"4. No",
 		"Do you want to make this edit to calc.py?",
 	} {
 		if !strings.Contains(got, want) {
@@ -71,7 +71,7 @@ func TestPermissionGrantOptionsAndThenMode(t *testing.T) {
 	// Without the gate, only Yes / No.
 	e = env(s)
 	p = NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
-	if got := plain(p.View(e, 120, 40)); strings.Contains(got, "accept edits") || !strings.Contains(got, "2. No, and tell sxh") {
+	if got := plain(p.View(e, 120, 40)); strings.Contains(got, "accept edits") || !strings.Contains(got, "2. No\n") {
 		t.Fatalf("ungated options:\n%s", got)
 	}
 }
@@ -135,16 +135,40 @@ func TestPermissionMCPAndChildAttribution(t *testing.T) {
 	s := richSession(t, "mcp__github__create_issue", map[string]any{"title": "Bug"}, state.Approval{})
 	e := env(s)
 	p := NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
-	if got := plain(p.View(e, 100, 40)); !strings.Contains(got, "github — Create_issue Tool: (MCP)") || strings.Contains(got, "About the") {
+	if got := plain(p.View(e, 100, 40)); !strings.Contains(got, "github — create_issue Tool: (MCP)") || strings.Contains(got, "About the") {
 		t.Fatalf("MCP view:\n%s", got)
 	}
-	s.SetExt(MCPAboutKey, map[string]MCPAbout{"mcp__github__create_issue": {Title: "Create Issue", Description: "Opens an issue."}})
+	// Claude Code 2.1.339: the tool's title names it and the server's
+	// description stands in an About block before the question.
+	s = richSession(t, "mcp__demo__echo_text", map[string]any{"text": "hi"}, state.Approval{ApprovalPrompt: state.ApprovalPrompt{
+		Title: "Tool use",
+		About: &state.ToolAbout{Name: "demo — Echo Text", Description: "Echoes the given text back to the caller. Use it to test the connection."},
+		GrantOptions: []state.GrantOption{{Scope: "once", Label: "Yes"},
+			{Scope: "local", Label: "Yes, and don't ask again for demo — Echo Text commands in /w"}},
+	}})
+	e = env(s, GateGrantScopes)
 	p = NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
-	about := plain(p.View(e, 100, 40))
-	for _, want := range []string{"github — Create Issue Tool: (MCP)", "About the github — Create Issue Tool:", "│ Opens an issue."} {
-		if !strings.Contains(about, want) {
-			t.Fatalf("lacks %q:\n%s", want, about)
-		}
+	want := strings.Join([]string{
+		" Tool use",
+		" demo — Echo Text Tool: (MCP)",
+		strings.Repeat("╌", 100),
+		` text: "hi"`,
+		strings.Repeat("╌", 100),
+		" About the demo — Echo Text Tool:",
+		" │ Echoes the given text back to the caller. Use it to test the connection.",
+		"",
+		" Do you want to proceed?",
+		" ❯ 1. Yes",
+		"   2. Yes, and don't ask again for demo — Echo Text commands in /w",
+		"   3. No",
+		"",
+		" Tab to amend · Esc to cancel",
+	}, "\n")
+	if got := plain(p.View(e, 100, 40)); !strings.HasSuffix(got, want) {
+		t.Fatalf("MCP view with About:\n%s\n--- want\n%s", got, want)
+	}
+	if d, ok := act(t, e, p, key("2")).(DecideIntent); !ok || !d.Approve || d.Scope != "local" {
+		t.Fatalf("local answer = %#v", d)
 	}
 
 	child := state.Approval{ID: "ap-9", SessionID: "ses-child", TurnID: "t9", Tool: "Bash", State: state.ApprovalPending,
@@ -965,5 +989,104 @@ func TestPermissionOutsideReadsChoice(t *testing.T) {
 	}
 	if d, ok := answer(4).(DecideIntent); !ok || !d.Approve || d.Scope != "" {
 		t.Fatalf("yes once: %+v", answer(4))
+	}
+}
+
+// Claude Code 2.1.339's Bash answers come from the daemon in its order:
+// the rule answer, then "Yes, and switch to auto mode" with its dim tip;
+// a variable in the command is the one reason line; shift+tab picks the
+// answer whose label says so (a write outside the working directories),
+// never the switch to auto mode.
+func TestPermissionAnswersAsClaudeCode(t *testing.T) {
+	s := richSession(t, "Bash", map[string]any{"command": "make zz"}, state.Approval{Resource: "make zz", ApprovalPrompt: state.ApprovalPrompt{
+		Title: "Bash command", Reason: `matched config rule "Bash"`,
+		ThenModes: []string{"auto"},
+		GrantOptions: []state.GrantOption{{Scope: "once", Label: "Yes"},
+			{Scope: "local", Label: "Yes, and don’t ask again for: make zz *"},
+			{Scope: "once", ThenMode: "auto", Label: "Yes, and switch to auto mode", Hint: "auto mode handles these prompts for you"}},
+	}})
+	e := env(s, GateGrantScopes)
+	p := NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
+	want := strings.Join([]string{
+		" Bash command",
+		strings.Repeat("╌", 100),
+		" make zz",
+		strings.Repeat("╌", 100),
+		" Do you want to proceed?",
+		" ❯ 1. Yes",
+		"   2. Yes, and don’t ask again for: make zz *",
+		"   3. Yes, and switch to auto mode · auto mode handles these prompts for you",
+		"   4. No",
+		"",
+		" Tab to amend · Esc to cancel",
+	}, "\n")
+	if got := plain(p.View(e, 100, 40)); !strings.HasSuffix(got, want) {
+		t.Fatalf("Bash prompt:\n%s\n--- want\n%s", got, want)
+	}
+	if m := act(t, e, p, shiftTab()); m != nil {
+		t.Fatalf("shift+tab chose %#v", m)
+	}
+	if x, ok := act(t, e, p, key("3")).(DecideExIntent); !ok || !x.Approve || x.ThenMode != "auto" || x.Scope != "" {
+		t.Fatalf("option 3 = %#v", x)
+	}
+
+	s = richSession(t, "Bash", map[string]any{"command": "echo $FOO"}, state.Approval{Resource: "echo $FOO", ApprovalPrompt: state.ApprovalPrompt{
+		Title: "Bash command", Reason: "A variable in this command can't be checked before it runs",
+		GrantOptions: []state.GrantOption{{Scope: "once", Label: "Yes"}},
+	}})
+	e = env(s, GateGrantScopes)
+	p = NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
+	if got := plain(p.View(e, 100, 40)); !strings.Contains(got, "\n A variable in this command can't be checked before it runs\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n") {
+		t.Fatalf("variable prompt:\n%s", got)
+	}
+
+	label := "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session; Yes, and always allow access to /tmp for this session (shift+tab)"
+	s = richSession(t, "Write", map[string]any{"path": "/tmp/x.txt", "content": "x\n"}, state.Approval{Resource: "/tmp/x.txt", ApprovalPrompt: state.ApprovalPrompt{
+		Title: "Create file", ThenModes: []string{},
+		GrantOptions: []state.GrantOption{{Scope: "once", Label: "Yes"}, {Scope: "session", ThenMode: "acceptEdits", Label: label}},
+	}})
+	e = env(s, GateGrantScopes)
+	p = NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
+	if got := plain(p.View(e, 200, 40)); !strings.Contains(got, "   2. "+label+"\n   3. No\n") {
+		t.Fatalf("outside write prompt:\n%s", got)
+	}
+	if d, ok := act(t, e, p, shiftTab()).(DecideIntent); !ok || !d.Approve || d.Scope != "session" {
+		t.Fatalf("shift+tab = %#v", d)
+	}
+}
+
+// Claude Code 2.1.339 with no plan written: "Exit plan mode?" / "Claude
+// wants to exit plan mode" / "1. Yes, and switch to default (ask each
+// time) for this session" / "2. No", "Enter to confirm · Esc to cancel".
+func TestPlanPaneWithoutPlanAsksToExitPlanMode(t *testing.T) {
+	s := interactionSession(t, state.KindPlan, map[string]any{"plan": ""}, "approver")
+	e := env(s)
+	p := NewPlan(e, state.InteractionByID(s, "int-1"), PlanOptions{CanAnswer: true})
+	want := strings.Join([]string{
+		strings.Repeat("─", 80),
+		" Exit plan mode?",
+		"",
+		" sxh wants to exit plan mode",
+		"",
+		" ❯ 1. Yes, and switch to default (ask each time) for this session",
+		"   2. No",
+		"",
+		" Enter to confirm · Esc to cancel",
+	}, "\n")
+	if got := plain(p.View(e, 80, 60)); got != want {
+		t.Fatalf("pane:\n%s\n--- want\n%s", got, want)
+	}
+	if a, ok := act(t, e, p, key("enter")).(PlanAnswerIntent); !ok || !a.Approved || a.NextMode != "default" {
+		t.Fatalf("yes = %#v", a)
+	}
+	for _, k := range []string{"2", "esc"} {
+		p = NewPlan(e, state.InteractionByID(s, "int-1"), PlanOptions{CanAnswer: true})
+		if c, ok := act(t, e, p, key(k)).(InteractionCancelIntent); !ok || c.Kind != state.KindPlan {
+			t.Fatalf("%s = %#v", k, c)
+		}
+	}
+	p = NewPlan(e, state.InteractionByID(s, "int-1"), PlanOptions{CanAnswer: true})
+	if m := act(t, e, p, key("shift+tab")); m != nil {
+		t.Fatalf("shift+tab answered: %#v", m)
 	}
 }

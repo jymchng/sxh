@@ -48,7 +48,7 @@ func TestParseCommandConfig(t *testing.T) {
 
 func TestInputOmitsWhatIsUnknown(t *testing.T) {
 	raw, _ := json.Marshal(Input{SessionID: "ses-1"})
-	if string(raw) != `{"session_id":"ses-1"}` {
+	if string(raw) != `{"session_id":"ses-1","output_style":{"name":""},"exceeds_200k_tokens":false,"fast_mode":false,"thinking":{"enabled":false}}` {
 		t.Fatalf("%s", raw)
 	}
 	pct, usd := int64(12), 0.5
@@ -61,7 +61,7 @@ func TestInputOmitsWhatIsUnknown(t *testing.T) {
 		ContextWindow: &InputContext{ContextWindowSize: 1000, UsedPercentage: &pct, TotalInputTokens: 120, TotalOutputTokens: 7},
 		Sxh:           &InputSxh{SessionState: "ACTIVE", Connection: "connected"},
 	})
-	for _, want := range []string{`"model":{"id":"m","display_name":"M"}`, `"effort":{"level":"high"}`, `"workspace":{"current_dir":"/w","project_dir":"/p"}`,
+	for _, want := range []string{`"model":{"id":"m","display_name":"M"}`, `"effort":{"level":"high"}`, `"workspace":{"current_dir":"/w","project_dir":"/p","added_dirs":null}`,
 		`"cost":{"total_cost_usd":0.5,"total_api_duration_ms":900}`, `"used_percentage":12`, `"pending_approvals":0`} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("input lacks %s: %s", want, raw)

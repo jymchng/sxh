@@ -87,3 +87,39 @@ func (m *Module) applyPickerSettings(ctx context.Context, out *dto.ModelListResu
 	}
 	out.Models = append(builtIn, rows...)
 }
+
+// applyFamilyNames labels the models the ANTHROPIC_DEFAULT_<FAMILY>_MODEL
+// variables pin, as Claude Code does in its /model picker:
+// ANTHROPIC_DEFAULT_<FAMILY>_MODEL_NAME is the row's name and
+// ANTHROPIC_DEFAULT_<FAMILY>_MODEL_DESCRIPTION its description (each
+// under its SXH_ name too).
+func applyFamilyNames(out *dto.ModelListResult, lookup func(string) (string, bool)) {
+	if lookup == nil {
+		return
+	}
+	get := func(name string) string {
+		v, _ := lookup(name)
+		return strings.TrimSpace(v)
+	}
+	for _, fam := range []string{"OPUS", "SONNET", "HAIKU", "FABLE"} {
+		id := get("SXH_ANTHROPIC_DEFAULT_" + fam + "_MODEL")
+		if id == "" {
+			continue
+		}
+		name, desc := get("SXH_ANTHROPIC_DEFAULT_"+fam+"_MODEL_NAME"), get("SXH_ANTHROPIC_DEFAULT_"+fam+"_MODEL_DESCRIPTION")
+		if name == "" && desc == "" {
+			continue
+		}
+		for i := range out.Models {
+			if out.Models[i].Model != id {
+				continue
+			}
+			if name != "" {
+				out.Models[i].Display = name
+			}
+			if desc != "" {
+				out.Models[i].Description = desc
+			}
+		}
+	}
+}

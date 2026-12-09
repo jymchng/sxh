@@ -446,6 +446,10 @@ func reasoningDuration(it *state.Item) (time.Duration, bool) {
 	return 0, false
 }
 
+// LevelGlyphNotice is the level of a system item drawn as Claude Code's
+// "∷ <text>" notice row.
+const LevelGlyphNotice = "glyph_notice"
+
 // renderSystem renders a system item as dim text indented 2.
 func renderSystem(it *state.Item, c RenderCtx) []string {
 	var lv struct {
@@ -458,6 +462,9 @@ func renderSystem(it *state.Item, c RenderCtx) []string {
 	}
 	if lv.Level == "warning" {
 		return warningLine(it.Text(), c)
+	}
+	if lv.Level == LevelGlyphNotice {
+		return NoticeRow(it.Text(), c)
 	}
 	return dimIndented(it.Text(), c)
 }
@@ -566,7 +573,11 @@ func renderHeader(h Header, c RenderCtx) []string {
 	if l := join(ver, dver); l != "" {
 		texts = append(texts, sline{tokSpan(th, theme.TextStrong, l)})
 	}
-	if l := join(term.Sanitize(h.Model, term.Inline), term.Sanitize(h.Provider, term.Inline)); l != "" {
+	model := term.Sanitize(h.Model, term.Inline)
+	if e := term.Sanitize(h.Effort, term.Inline); model != "" && e != "" {
+		model += " with " + e + " effort"
+	}
+	if l := join(model, term.Sanitize(h.Provider, term.Inline)); l != "" {
 		texts = append(texts, sline{tokSpan(th, theme.Subtle, l)})
 	}
 	logoW := 0
@@ -586,7 +597,7 @@ func renderHeader(h Header, c RenderCtx) []string {
 	if useLogo {
 		n = max(n, len(g.Logo))
 	}
-	if n == 0 && h.Notice == "" && h.Announcement == "" {
+	if n == 0 && h.Notice == "" && h.Announcement == "" && h.SafeMode == "" {
 		return nil
 	}
 	out := make([]sline, n)
@@ -604,7 +615,24 @@ func renderHeader(h Header, c RenderCtx) []string {
 		}
 		out[i] = trimRightSpaces(l)
 	}
-	lines := append(fitLines(out, c.W), headerNotice(h.Notice, len(out) > 0, c)...)
+	lines := fitLines(out, c.W)
+	if h.SafeMode != "" {
+		// Claude Code's safe-mode notice: the warning sign and the
+		// sentence in the warning colour, the way out dimmed under it.
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		var sl []sline
+		for i, l := range term.WrapIndent("⚠ "+SafeModeNotice, c.W, "", "  ") {
+			_ = i
+			sl = append(sl, sline{tokSpan(th, theme.Warning, l)})
+		}
+		for _, l := range term.WrapIndent(term.Sanitize(h.SafeMode, term.Inline), c.W, "  ", "  ") {
+			sl = append(sl, sline{tokSpan(th, theme.Subtle, l)})
+		}
+		lines = append(lines, fitLines(sl, c.W)...)
+	}
+	lines = append(lines, headerNotice(h.Notice, len(lines) > 0, c)...)
 	if a := strings.TrimSpace(term.Sanitize(h.Announcement, term.Inline)); a != "" {
 		// companyAnnouncements: the chosen line under the header.
 		if len(lines) > 0 {

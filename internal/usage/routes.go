@@ -243,6 +243,7 @@ func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, 
 		out.Session = &sm
 		if snap, err := m.app.SettingsForSession(ctx, sessionID); err == nil && snap != nil {
 			m.applyPickerSettings(ctx, out, snap)
+			applyFamilyNames(out, m.app.SessionEnvLookup(ctx, sessionID))
 		}
 	}
 	return out, nil

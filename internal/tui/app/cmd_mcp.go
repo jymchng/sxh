@@ -85,37 +85,6 @@ func init() {
 			return state.Change{Session: true}
 		})
 	}
-	// An MCP tool asks for approval: the prompt shows the tool's title
-	// and description (Claude Code's About block), read from mcp.list.
-	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
-		if ev.Type != "permission.requested" {
-			return nil
-		}
-		var p struct {
-			Tool string `json:"tool"`
-		}
-		if ev.Decode(&p) != nil || !strings.HasPrefix(p.Tool, "mcp__") {
-			return nil
-		}
-		if known, _ := m.s.Ext(dialogs.MCPAboutKey).(map[string]dialogs.MCPAbout); known != nil {
-			if _, ok := known[p.Tool]; ok {
-				return nil
-			}
-		}
-		return call(m, "mcp.list", map[string]any{"session_id": m.sid()}, func(m *Model, l mcpdlg.List, err error) tea.Cmd {
-			if err != nil {
-				return nil
-			}
-			about := map[string]dialogs.MCPAbout{}
-			for _, s := range l.Servers {
-				for _, t := range s.Tools {
-					about[t.ToolName] = dialogs.MCPAbout{Title: t.Title, Description: t.Description}
-				}
-			}
-			m.s.SetExt(dialogs.MCPAboutKey, about)
-			return nil
-		})
-	})
 	// A remote server dropped and the daemon reconnects: Claude Code's
 	// notice (`MCP server "x" disconnected · still retrying · open /mcp
 	// to reconnect now`), sent with the status change.

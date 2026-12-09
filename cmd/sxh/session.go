@@ -143,6 +143,7 @@ func forkSession(ctx context.Context, link daemonlink.Link, sel selection, id st
 func chooseSession(ctx context.Context, link daemonlink.Link, sel selection, in io.Reader, out io.Writer) (string, int, error) {
 	switch {
 	case sel.resume && sel.id != "":
+		sel.id = resumeIDOfTranscript(sel.id)
 		s, err := findSession(ctx, link, sel.id)
 		var amb *ambiguousError
 		if errors.As(err, &amb) && sel.picker != nil {
@@ -514,4 +515,14 @@ func runSetupHooks(ctx context.Context, link daemonlink.Link, caps daemonlink.Ca
 		return exitError
 	}
 	return 0
+}
+
+// resumeIDOfTranscript turns a transcript path given to --resume
+// (Claude Code accepts `<session id>.jsonl` files) into its session id:
+// the file is named after the session.
+func resumeIDOfTranscript(v string) string {
+	if strings.HasSuffix(v, ".jsonl") {
+		return strings.TrimSuffix(filepath.Base(v), ".jsonl")
+	}
+	return v
 }

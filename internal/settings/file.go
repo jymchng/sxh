@@ -57,6 +57,10 @@ type Diagnostic struct {
 	// the file is fixed (sxh's daemon outlives one edit; a Claude Code
 	// process reads the file again at its next start).
 	KeptLastValid bool `json:"kept_last_valid,omitempty"`
+	// StatusOnly marks a problem that belongs in the status report only
+	// (Claude Code's statusOnly): a note about a value that was dropped
+	// or adjusted, not an invalid file.
+	StatusOnly bool `json:"status_only,omitempty"`
 }
 
 func (d Diagnostic) String() string {
@@ -336,7 +340,7 @@ func parseAs(scope, as Scope, path string, data []byte) *File {
 		return f
 	}
 	note := func(key, msg string) {
-		diag(Diagnostic{Key: key, Severity: SeverityWarning, Kind: KindNote, Message: msg}, key, -1)
+		diag(Diagnostic{Key: key, Severity: SeverityWarning, Kind: KindNote, Message: msg, StatusOnly: true}, key, -1)
 	}
 	// Keys this source may not set are ignored, with a warning.
 	for _, k := range entryKeys {
@@ -411,7 +415,11 @@ func (k *Key) path() []string {
 func sourceLabel(scope Scope) string {
 	switch scope {
 	case ScopeFlag:
-		return "session settings (--settings)"
+		// Claude Code's display names: "cli flag" for the command line's
+		// settings, "project, gitignored" for the local file.
+		return "cli flag"
+	case ScopeLocal:
+		return "project, gitignored"
 	case ScopeProfile:
 		return "profile settings"
 	case ScopeSystem:

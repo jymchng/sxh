@@ -88,9 +88,9 @@ decision 2026-12-09, question 12); the 2.1.339 /usage approximate view joins gro
 
 | Group | Items | Main files |
 |---|---|---|
-| **3A. Permissions, sandbox, shell** | Sandbox keys Claude Code applies and sxh only stores; permission prompt options and texts as Claude Code (one option written to `.claude/settings.local.json`, question 6); plan and mode texts; transcript JSONL permission fields; hook denials in Recently blocked; outside-file edit preview; shell wrappers stripped before matching; shell path check for relative arguments; Monitor removed with a Bash deny; auto-mode classifier details. | internal/permissions, internal/sandbox, internal/tools/builtin/bash*.go |
+| **3A. Permissions, sandbox, shell** (done in v0.1.58) | Sandbox keys Claude Code applies and sxh only stores; permission prompt options and texts as Claude Code (one option written to `.claude/settings.local.json`, question 6); plan and mode texts; transcript JSONL permission fields; hook denials in Recently blocked; outside-file edit preview; shell wrappers stripped before matching; shell path check for relative arguments; Monitor removed with a Bash deny; auto-mode classifier details. | internal/permissions, internal/sandbox, internal/tools/builtin/bash*.go |
 | **3B. Skills, plugins, MCP** | Skill frontmatter and substitutions; skill discovery and precedence (precedence done on worktree-agent-commands: CMD-72); listing budget and announcements; forked-skill records; skill shell expansions without a prompt and skill `allowed-tools` pre-approval (questions 7 and 8); plugin install and marketplaces as Claude Code (question 2); `/sandbox` writes project-local settings and sessions read project/local sandbox keys (done on worktree-agent-commands: CMD-73); skill name clashes in Claude Code's precedence (done: CMD-72); MCP output limits and annotations; elicitation URL mode, roots, status texts; connection details (403, timeouts, reconnect notice, protocol revision); resources tools; `/mcp` empty-state text; plugin.json keys; `/skills` toggles, `/plugin` texts and `/reload-plugins` record after the commands merge. | internal/extensions/module/skills*.go, internal/mcp, internal/plugins |
-| **3C. Headless, configuration, launch** | stream-json and json output in Claude Code's shape; slash commands and skills in `-p`; print-mode details (stdin cap, budget with subagents, permission_denials); reduced modes `--bare`, `--safe-mode`, `--restricted` and `SXH_SIMPLE`/`SXH_SAFE_MODE` (read nowhere today); git status with `--system-prompt`; Claude Code env variables sxh does not read (C-input 16, 17; E-config "Command line leftovers", "Env variables of the TUI"); settings diagnostics and labels (`status.go` "stored" labels); stored keys sxh could act on; first-run theme chooser (LAUNCH-16); effort in the welcome header; new-session form; status line cancel and input fields; **2.1.339: project settings from ancestor folders** (live check first). | cmd/sxh, internal/settings, internal/runtime/agent/loop.go (user context), internal/tui/app (launch) |
+| **3C. Headless, configuration, launch** (done in v0.1.59) | stream-json and json output in Claude Code's shape; slash commands and skills in `-p`; print-mode details (stdin cap, budget with subagents, permission_denials); reduced modes `--bare`, `--safe-mode`, `--restricted` and `SXH_SIMPLE`/`SXH_SAFE_MODE` (read nowhere today); git status with `--system-prompt`; Claude Code env variables sxh does not read (C-input 16, 17; E-config "Command line leftovers", "Env variables of the TUI"); settings diagnostics and labels (`status.go` "stored" labels); stored keys sxh could act on; first-run theme chooser (LAUNCH-16); effort in the welcome header; new-session form; status line cancel and input fields; **2.1.339: project settings from ancestor folders** (live check first). | cmd/sxh, internal/settings, internal/runtime/agent/loop.go (user context), internal/tui/app (launch) |
 | **3D. Wire, memory, tools, code review** (done in v0.1.57) | Request wire shape (`?beta=true`, default betas, `thinking.display`, redact-thinking); thinking budget clamp; effort `auto`, per-model downgrade, clamp and the output-limit "Lower the effort level" hint (HEAD-21); instruction controls (`CLAUDE_CODE_DISABLE_CLAUDE_MDS`, `--bare`), @import parsing, rule glob budget; memory index size error and frontmatter stamping; memory activity rows; memory recall and the stale-memory age reminder (question 1: Claude Code's reminder; MEM-15's claim checker dropped); Edit curly-quote matching; Grep time limit; PDF text mode; CronCreate `durable`; ExitWorktree checks; deferred tools that survive compaction; **2.1.339: /code-review `--include-nits` / `--include-pre-existing` and the second-look pass**. | internal/provider/anthropic, internal/memory, internal/ccprompt, internal/tools/builtin, internal/codereview |
 
 Second round:
@@ -98,7 +98,7 @@ Second round:
 | Group | Items | Main files |
 |---|---|---|
 | **3E. TUI leftovers** | Side diff panel (REND-20, L); the Attachments key context for the question dialog's "Other" field (as Claude Code, from wave 2B); keybindings in Claude Code's contexts and action names; footer and dialog key tables; `?` panel entries; immediate commands set; status line JSON and triggers; `/hooks` dialog and detail (EXT-03, after the commands merge); goal row hint; AskUserQuestion review warning; background-tasks pill colour; fresh-session placeholder; `/btw` retry row; terminal modes (DEC 2026 under tmux, 2031); mouse all-motion in the hub; `▔` rule under a dialog; last response in the external editor; `CLAUDE_AX_SCREEN_READER` (A11Y-03); thinking phrases (REND-14); syntax highlighting of diffs (REND-04). | internal/tui (app, transcript, footer, keys) |
-| **3F. Agents and background leftovers** | Agent tool `cwd` parameter: Claude Code's EnterWorktree refusal in an isolated subagent says "spawn an Agent with `cwd`" (check the schema, add `cwd` or cut the sentence; from wave 2D); Goal: API-error re-prompt and the impossible verdict; background shell watchdog texts, time limit and 5 GB kill; grouped notice for stopped agents; subagent report scanning; ScheduleWakeup result shape; subagent tool set and start context; subagent API-error texts and retry progress; built-in agents and their switches; SubagentStart/Stop notifications; agents view settings and `--json` fields; cron jitter, IDs and switches; hub preferences in the daemon; messages that move a long command to the background; large workflow warning. | internal/application (background, goal, cron), internal/runtime/agent |
+| **3F. Agents and background leftovers** | `CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY` now that read-only calls run in parallel (from 3B/3C); Sandbox violations as Claude Code (owner decision 2026-12-09): a monitor of refused file writes, and the proxy asking about a host off the allow list (`internal/sandbox`); plan mode after a bypass session (sxh applies Claude Code's rule to a session that entered bypass too; check); Agent tool `cwd` parameter: Claude Code's EnterWorktree refusal in an isolated subagent says "spawn an Agent with `cwd`" (check the schema, add `cwd` or cut the sentence; from wave 2D); Goal: API-error re-prompt and the impossible verdict; background shell watchdog texts, time limit and 5 GB kill; grouped notice for stopped agents; subagent report scanning; ScheduleWakeup result shape; subagent tool set and start context; subagent API-error texts and retry progress; built-in agents and their switches; SubagentStart/Stop notifications; agents view settings and `--json` fields; cron jitter, IDs and switches; hub preferences in the daemon; messages that move a long command to the background; large workflow warning. | internal/application (background, goal, cron), internal/runtime/agent |
 | **3G. Storage and sessions** | Transcript fact rows and request records; `compact_boundary` and attachments in `~/.sxh`; global file keys and project defaults; system prompt snapshot on by default (question 18); client mark on another client's message; rewind limit of 100 checkpoints per session (question 21). | internal/homestore, internal/history |
 | **3H. Commands after the merge** | Re-measure every CMD row once `worktree-agent-commands` is merged (its audit, docs/cc-parity/commands-audit.md, lists what it fixes); then `/heapdump`, `/cd` and `Cd(path)` rules, command registry (completion providers, state predicates, plugin namespacing), `/scroll-speed` (CMD-42), `/background` (CMD-18). | internal/tui/app/cmd_*.go, internal/commands |
 
@@ -125,6 +125,8 @@ These answers apply to the 27 questions below:
 - **5. http hooks:** Claude Code's model: after trust, with the managed `allowedHttpHookUrls` and `httpHookAllowedEnvVars`.
 - **6. Permission grants:** as Claude Code (the default rule).
 - **7 and 8. Skill `allowed-tools` and `!cmd` expansions:** as Claude Code (pre-approved, no prompt).
+- **Sandbox credentials (2026-12-09, from wave 3A):** `mask` credentials and `network.tlsTerminate` stay fail-closed (no TLS termination, no credential injection); recorded in differences-from-cc.md §8.
+- **Sandbox violations (2026-12-09, from wave 3A):** as Claude Code: a monitor of refused file writes and the proxy's prompt for a host off the allow list (group 3F).
 - **Slash-command questions (2026-12-08):**
   - the loops pane is removed;
   - `/exit` keeps sxh's "(still running)" and "keeps running" lines (deviation);
@@ -434,6 +436,7 @@ when two reviews met them; the wave tables above name each once.
 #### Permissions
 
 ##### Amend before approve: re-validate and enable in the TUI
+- Status (2026-12-09, branch worktree-agent-perms3): verified done (v0.1.54). The amended input is evaluated again and a stricter verdict refuses it (TestApproveUpdatedInput, TestApproveUpdatedInputDenied); the gates approval_updated_input and permission_amend are advertised; TestPermissionAmendInputGate, TestPermissionAmendFieldView.
 - IDs: PERM-05
 - Claude Code: the prompt's `Tab to amend` adds feedback text to Yes/No (bundle `yesInputMode`, `noInputMode`, `editablePrefix` for the Bash rule prefix); hooks and SDK `updatedInput` replace the input. The sxh requirement asks to edit the command itself, then approve the amended version, both recorded.
 - sxh now: permission.approve {updated_input} (feature approval_updated_input; internal/server/routes_permissions.go, internal/permissions/service.go, internal/tools/updated_input.go; TestApproveUpdatedInput) is recorded with the decision but is not re-evaluated; the TUI's Ctrl+E is gated on `permission_amend`, which no daemon advertises (internal/tui/daemonlink/gates_permissions.go).
@@ -444,6 +447,7 @@ when two reviews met them; the wave tables above name each once.
 - Owner decision: none
 
 ##### Hook denials in Recently blocked
+- Status (2026-12-09, branch worktree-agent-perms3): verified done (v0.1.52). internal/extensions/module/hooks_blocked.go records permission.blocked {source: "hook", hook_event, command}; the dialog lists it (TestPreToolUseHookDecisions, TestPermissionsRecentlyBlockedAsClaudeCode).
 - IDs: PERM-14
 - Claude Code: Recently blocked lists auto-mode denials only (adapted requirement asks for policy, hook and dontAsk denials too).
 - sxh now: permission.blocked records deny rules, plan, dontAsk, denyInsteadOfPrompting and classifier blocks; a PreToolUse/PermissionRequest hook denial is only an error tool result (internal/extensions/module/hooks.go preToolUse, permissionHooks). PermissionDenied hooks run since v0.1.49 (not the record).
@@ -456,18 +460,18 @@ when two reviews met them; the wave tables above name each once.
 ##### Sandbox keys Claude Code applies and sxh only stores
 - IDs: PERM-17
 - Claude Code: 2.1.337 applies sandbox.network.allowUnixSockets / allowAllUnixSockets / allowLocalBinding / allowMachLookup / strictAllowlist / allowManagedDomainsOnly / httpProxyPort / socksProxyPort / tlsTerminate, sandbox.filesystem.denyWrite / denyRead / allowRead / allowManagedReadPathsOnly / disabled, ignoreViolations, enableWeakerNestedSandbox, enableWeakerNetworkIsolation, allowManagedExcludedCommandsOnly, credentials (source: internal/config/sandboxsettings.go sandboxStored, copied from CC's schema).
-- sxh now: those keys are accepted and not applied (internal/config/sandboxsettings.go); macOS sandbox-exec backend compiles but is untested.
-- Work: implement in internal/sandbox (bubblewrap binds: --ro-bind/--tmpfs for denyRead, deny-write overlays, unix-socket allow list in the seccomp filter, local binding, fixed proxy ports, managed-only lists); test the darwin backend on macOS CI.
+- sxh now (done on worktree-agent-perms3): every key is read into the session's sandbox (internal/config/sandbox.go, sandboxsettings.go) with Claude Code's rules on which settings files may set which key (internal/application/sandbox_scopes.go) and applied: denyRead/allowRead/denyWrite/disabled, credentials (files hidden, variables unset), allowAllUnixSockets, the weaker-isolation switches and --unsetenv in the bubblewrap backend (internal/sandbox/linux.go), the macOS keys in the Seatbelt profile (internal/sandbox/seatbelt.go, text tested on Linux), httpProxyPort/socksProxyPort through a relay (internal/sandbox/relay.go), ignoreViolations on the <sandbox_violations> block, WebFetch/Edit/Read rules merged into the lists; tests TestSandboxSettingsKeysApplied, TestBubblewrapDenyAndAllowRead, TestBubblewrapFilesystemDisabled, TestBubblewrapAllowAllUnixSockets, TestBubblewrapWeakerArguments, TestRelaySendsTrafficToTheUsersProxies, TestSeatbeltProfileKeys, TestSandboxSettingsKeysConfineCommands, TestSandboxSettingsKeysScopes. Not done: credential masking (mode mask hides as deny does) and network.tlsTerminate (accepted, no effect); windows, ripgrep and socatPath stay stored.
+- Work: owner decision on credential masking and TLS termination (below); run the darwin backend on a macOS machine.
 - Size: L
 - Files: internal/sandbox (linux.go, seccomp_linux.go, proxy.go, darwin.go), internal/config/sandbox.go, sandboxsettings.go, internal/application/sandbox.go
 - Depends on: none
-- Owner decision: none (tlsTerminate and credentials may need one: TLS interception and credential injection are security-sensitive; ask whether to support them)
+- Owner decision: needed. Claude Code's credential masking (credentials mode `mask`, `awsPairs`, `sigv4`, `allowPlaintextInject`) and `network.tlsTerminate` make the sandbox proxy terminate TLS with its own CA and put real credentials into requests on the way out. sxh hides a masked credential as a denied one (fail closed) and ignores tlsTerminate. Options: (a) implement TLS termination and masking in the daemon's proxy; (b) keep the fail-closed behaviour and record it in docs/differences-from-cc.md.
 
 ##### Permission prompt options and texts as Claude Code 2.1.337
 - IDs: PERM-01/02 area (done rows); knowledge: 04-permissions-and-modes.md: "Bash in manual mode", "Outside-read dialog", "Outside-write dialog in acceptEdits", "Reasons:", "2.1.337 prompt key row", "Prompt footer:", "[docs] \"Don't ask again\" choices", "`\"Don't ask again\"` for Bash"
 - Claude Code: Bash `1. Yes / 2. Yes, and don't ask again for: <prefix> * / 3. Yes, and switch to auto mode / 4. No`, tip `· auto mode handles these prompts for you` (bundle `showEnableAutoModeOption`, `enableAutoModeDescription`); don't-ask-again writes `Bash(<prefix> *)` to the project's `.claude/settings.local.json`; plain `No`; reason `A variable in this command can't be checked before it runs`; key row adds `ctrl+x ctrl+k twice to stop background agents` while one runs; Agent prompt `Tool use` / `Launch a new agent`; outside write option adds the directory as a working directory and switches to acceptEdits.
-- sxh now: session and workspace grant options stored in sxh-daemon's database (internal/permissions/rules.go, grants.go), `No, and tell sxh what to do differently (esc)` (internal/tui/dialogs/permission.go noLabel), outside-read adds a workspace option, outside-write grants the tool on `<dir>/*`; no switch-to-auto option, no variable reason, no background-agent hint, no Agent subtitle.
-- Work: decide the option set; if aligning: one don't-ask-again option persisted as a localSettings rule (settings.update to the project local file), `Yes, and switch to auto mode` (then_mode auto) with the tip when auto is available, plain `No`, the variable reason from the shell parser, the background-agent hint, Agent subtitle, outside-write = add working dir + acceptEdits.
+- sxh now (done on worktree-agent-perms3): owner decision 2026-12-09 (question 6): as Claude Code. The answers are Claude Code 2.1.339's (docs/cc-parity/permission-prompts.md): one "don't ask again" answer written to .sxh/settings.local.json (scope local), `Yes, and switch to auto mode` with its tip, plain `No`, the amend placeholders and key rows, the variable reason, the background-agent hint, the web, Agent and MCP layouts with the About block (internal/permissions/grantoptions.go, internal/application/permissions.go, internal/tui/dialogs/permission.go; TestGrantOptions*, TestL3GrantScopesAcrossRestart, TestPermissionAnswersAsClaudeCode).
+- Work: none.
 - Size: M
 - Files: internal/permissions/rules.go, grants.go, shell.go; internal/application/permissions.go; internal/tui/dialogs/permission.go
 - Depends on: none
@@ -476,8 +480,8 @@ when two reviews met them; the wave tables above name each once.
 ##### Transcript JSONL permission fields
 - IDs: (SESS/STORE area); knowledge: 04-permissions-and-modes.md: "Rejection JSONL:", "Approval JSONL:", "The JSONL records a model-invoked Skill"
 - Claude Code: tool_result rows carry `toolUseResult:"User rejected tool use"`, `toolDenialKind:"user-rejected"`, `toolDenialBeforeRun:true`, then a `rowSource:"harness"` user row; approvals carry `permissionDecision:{decision, source (user_temporary|config|…), grantScope, reasonCode}`.
-- sxh now: internal/homestore/transcript.go Row has none of these fields.
-- Work: carry the approval decision (source, scope) and denial kind from permission events into the rows written by homestore.
+- sxh now (done on worktree-agent-perms3): internal/homestore/transcript.go writes permissionDecision, toolDenialKind, toolDenialBeforeRun and the harness row (TestTranscriptPermissionFields).
+- Work: none.
 - Size: S
 - Files: internal/homestore/transcript.go and its row builder
 - Depends on: none
@@ -486,8 +490,8 @@ when two reviews met them; the wave tables above name each once.
 ##### Plan and mode texts still missing
 - IDs: none (PERM-27 done); knowledge: 04: "ExitPlanMode dialog without auto", "Long mode names", "2.1.337 transcript notices", "Plan approval:"
 - Claude Code: `Exit plan mode?` / `Claude wants to exit plan mode` / `1. Yes, and switch to default (ask each time) for this session` / `2. No` (bundle near "wants to exit plan mode", the `dn` branch); long mode names table `Zs` (`default (ask each time)`, `auto (no routine prompts; a reviewer model screens actions)`, …); notice `∷ Session was started with bypass permissions, so plan mode won't ask before most edits or commands…`; unknown model warning `⚠ Model "<m>" isn't recognized · context assumed to be 1m tokens · …`; the rejected plan kept in a rounded box.
-- sxh now: only `Ready to code?` (internal/tui/dialogs/plan.go); no long names; internal/tui/app/cmd_model.go words the model warning differently; no bypass-plan notice.
-- Work: add the `Exit plan mode?` variant (find CC's `dn` condition first), use the long names where CC does (mode picker / config), the bypass-plan notice, the rejected-plan box; align or record the model warning.
+- sxh now (done on worktree-agent-perms3): `Exit plan mode?` for an empty plan (internal/tui/dialogs/plan.go, internal/interactions/service.go; TestPlanPaneWithoutPlanAsksToExitPlanMode), the long mode name in its consent row (the only place 2.1.339 shows one), the bypass-plan notice and plan mode that does not ask in such a session (permission_bypass_started; TestPlanModeAfterBypassDoesNotAsk), the unknown-model warning with the assumed window (internal/tui/app/cmd_model.go); the rejected plan was already kept in a box.
+- Work: none.
 - Size: M
 - Files: internal/tui/dialogs/plan.go, internal/tui/app/interactions.go, cmd_model.go, internal/tui/transcript
 - Depends on: none
@@ -496,8 +500,8 @@ when two reviews met them; the wave tables above name each once.
 ##### /diff placement
 - IDs: none; knowledge: 04: "Only `/diff` and `/btw` draw above the composer"
 - Claude Code: /diff draws above the composer and leaves it usable.
-- sxh now: internal/tui/dialogs/diffview/diffview.go Placement Pane (replaces the composer).
-- Work: make /diff a Panel with its own focus handling.
+- sxh now (done on worktree-agent-perms3): the dialog is a Panel above the composer (internal/tui/dialogs/diffview/diffview.go): it holds the keys while focused, typed text goes to the composer, Esc there returns to the panel (TestDiffPanelLeavesTheComposerUsable). Claude Code 2.1.339 shows the diff beside the conversation: that is "Side diff panel" (REND-20) below.
+- Work: none.
 - Size: S
 - Files: internal/tui/dialogs/diffview/diffview.go, internal/tui/app
 - Depends on: none
@@ -506,8 +510,8 @@ when two reviews met them; the wave tables above name each once.
 ##### Outside-file edit preview
 - IDs: PERM-22 (done, listed difference); knowledge: 04: "The edit-diff preview is shown for outside files"
 - Claude Code: the edit diff preview shows for a file outside the working directories.
-- sxh now: no tool.preview for an outside file before the decision (docs/cc-parity/tool-scope.md §4).
-- Work: compute the preview through the path scoper's read before approval.
+- sxh now (done on worktree-agent-perms3): the preview is computed for a file outside the working directories too (internal/tools/executor.go, internal/tools/builtin/edit_hunks.go; TestEditFilePreview).
+- Work: none.
 - Size: S
 - Files: internal/tools/builtin/fs.go, internal/tools/scope.go
 - Depends on: none
@@ -516,8 +520,8 @@ when two reviews met them; the wave tables above name each once.
 ##### Auto-mode classifier details
 - IDs: PERM-24/25 (done); knowledge: 04: "Denial-tracking state", "Dedicated-model request"
 - Claude Code: rewrite-denial tracking (bundle wOn/FHe: lastRewriteMessageId, lastRewriteFingerprint, rewriteDenials subtracted when the rewritten call passes); dedicated classifier model request max_tokens 64, `thinking:{type:"disabled"}`.
-- sxh now: internal/permissions/automode.go denials has consecutive/total only; a dedicated model uses Stage1MaxTokens 2112 (internal/permissions/automode/classify.go).
-- Work: add rewrite-denial tracking; check CC's dedicated-model parameters in the bundle and mirror them.
+- sxh now (done on worktree-agent-perms3): blocks without a verdict count once per model response and are taken back when the call gets its verdict or is allowed (internal/permissions/automode.go; TestDenialsWithoutVerdictAreProvisional); a dedicated classifier model gets stage 1 with max_tokens 64 and thinking disabled (internal/application/automode.go; TestL3AutoModeClassifierUsageAndFallback).
+- Work: none.
 - Size: S
 - Files: internal/permissions/automode.go, automode/classify.go, internal/application/automode.go
 - Depends on: none
@@ -536,8 +540,8 @@ when two reviews met them; the wave tables above name each once.
 ##### Shell wrappers stripped before matching
 - IDs: none (PERM rule matching); knowledge: 04: "[docs] Read-only Bash commands that never prompt"
 - Claude Code: strips timeout, time, nice, nohup, stdbuf, command, builtin, noglob, xargs before matching.
-- sxh now: internal/permissions/shell.go stripWrappers handles timeout, time, nice, nohup only.
-- Work: add stdbuf (with -i/-o/-e options), command, builtin, noglob, xargs (with its options; the wrapped command is the rest) and tests.
+- sxh now (done on worktree-agent-perms3): internal/permissions/shell.go strips stdbuf, command, builtin, noglob and xargs too (policy_test.go).
+- Work: none.
 - Size: S
 - Files: internal/permissions/shell.go, policy_test.go
 - Depends on: none
@@ -670,6 +674,7 @@ when two reviews met them; the wave tables above name each once.
 - Owner decision: how to run mod code (options: out-of-process sandboxed mods with a declarative UI protocol / WASM in the TUI / never, record a deviation)
 
 ##### MCP permission prompt "About" block and collapsed-group pop-out
+- Status (2026-12-09, branch worktree-agent-perms3): the About block is done (approval `about` from the tool description: internal/tools/about.go, internal/extensions/module/mcp_about.go, internal/tui/dialogs/permission.go; TestPermissionAnswersAsClaudeCode). The pop-out rule of the collapsed group is not part of this branch.
 - IDs: EXT-08 (1), (6); knowledge: 08: "Collapsed group: MCP calls fold"
 - Claude Code: the prompt shows `About the <server> — <Tool Title>:` and the tool description; a failed call of an unknown server pops out of the collapsed group (bundle `popsOutOnError`)
 - sxh now: title and arguments only (internal/tui/dialogs/permission.go); failed calls stay in the group (internal/tui/transcript/group.go)
@@ -2087,6 +2092,7 @@ Statuses describe main (cf0bba63). Entries that several reviewers found are merg
 - Owner decision: none (parity2 recorded the gateway fallback)
 
 ##### Permission dialog options and Write dialog last option
+- Status (2026-12-09, branch worktree-agent-perms3): done, both findings. Plain `No` until Tab, the placeholders `and tell sxh what to do next` / `and tell sxh what to do differently`, `Yes, and switch to auto mode` with its tip, Claude Code 2.1.339's labels (docs/cc-parity/permission-prompts.md), the absolute path of a refused write in the detailed view (internal/tui/transcript/tool_write.go; TestRejectedEditNoteAndRejectedWrite).
 - Finding "Permission dialog options and Write dialog last option":
   - IDs: PERM-01..06; knowledge: 14-tui.md: "Bash permission dialog options", "Write dialog:", "Write dialog Esc or No"
   - Claude Code: `Yes`, `Yes, and always allow access to <dir> from this project`, `Yes, and switch to auto mode · auto mode handles these prompts for you`, `No` (Tab turns it into `No, and tell Claude what to do differently`); Write: `3. No`; verbose rejected write uses the absolute path (captures p1-dialog, p5-amend, e1-write-dialog, e3-write-esc-verbose)
@@ -2127,6 +2133,7 @@ Statuses describe main (cf0bba63). Entries that several reviewers found are merg
   - Owner decision: none
 
 ##### Unknown model notice text
+- Status (2026-12-09, branch worktree-agent-perms3): done with Claude Code's text and sxh's assumed window (`assumed_context_window` on the session model; internal/tui/app/cmd_model.go).
 - IDs: LAUNCH (model warnings); knowledge: 14-tui.md: "Startup notice for an unknown model"
 - Claude Code: `⚠ Model "<m>" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the docs`
 - sxh now: `… · context window unknown · /model lists the models` (internal/tui/app/cmd_model.go)
@@ -2427,6 +2434,7 @@ Statuses describe main (cf0bba63). Entries that several reviewers found are merg
 - Owner decision: none
 
 ##### MCP permission prompt `About the … Tool:` line
+- Status (2026-12-09, branch worktree-agent-perms3): done. Claude Code draws it in the permission prompt (`About the <server> — <tool> Tool:` and the description, docs/cc-parity/permission-prompts.md); sxh does the same.
 - IDs: PERM-01; knowledge: 14-tui.md: "MCP prompt title" (l.457)
 - Claude Code: for an MCP tool an italic `About the <name> Tool:` line (bundle: `t.isMcp&&…["About the ",…," Tool:"]`)
 - sxh now: only the `<server> — <tool>: (MCP)` line (internal/tui/dialogs/permission.go)
@@ -2847,8 +2855,8 @@ Statuses describe origin/main cf0bba63. "In flight" names a branch not yet merge
 ##### Shell path check: relative arguments and the read-command wording
 - IDs: none (TOOL-01x permission area); knowledge: 03-tools.md: "Path validation for path commands", "Read-command wording"
 - Claude Code: resolves every path argument of a path command (relative ones against the cwd) and, for read commands outside the working directories, asks with `<cmd> in '<p>' was blocked. For security, Claude Code may only <verb> the allowed working directories for this session: <dirs>.` (bundle `$Br` verb table, the `was blocked. For security` template; writes use `NCn` `needs approval. The path is outside …`)
-- sxh now: internal/permissions/outside.go ShellOutsidePath checks only absolute and ~ arguments and redirections; shellOutsideReason always uses the NCn wording
-- Work: resolve relative arguments (../x) against the shell cwd; pick the read wording with the per-command verb for read operations; input redirection `Input redirection from '<p>' was blocked …`
+- sxh now (done on worktree-agent-perms3): internal/permissions/outside.go resolves relative arguments against the shell's directory and uses Claude Code's read and write wordings and command set.
+- Work: none.
 - Size: M
 - Files: internal/permissions/outside.go, check.go (+ tests)
 - Depends on: none
@@ -2939,8 +2947,8 @@ Statuses describe origin/main cf0bba63. "In flight" names a branch not yet merge
 ##### Monitor removed with a Bash deny
 - IDs: BG-15; knowledge: 03-tools.md: "Monitor permission prompt"
 - Claude Code: a whole-tool Bash deny also removes Monitor
-- sxh now: internal/application/settings.go filterDenied removes only the matching tool names
-- Work: drop Monitor when Bash is denied as a whole
+- sxh now (done on worktree-agent-perms3): a whole-tool Bash deny also removes Monitor (internal/application/settings.go).
+- Work: none.
 - Size: S
 - Files: internal/application/settings.go
 - Depends on: none

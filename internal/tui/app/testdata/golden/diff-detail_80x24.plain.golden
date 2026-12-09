@@ -3,10 +3,6 @@
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
 
-
-
-
-
 ❯ /diff
   ⎿  Diff panel shown
 
@@ -22,3 +18,7 @@
   4 + func Add(a, b int) int { return a + b }
 
   ↑/↓ to scroll · Esc to back
+───────────────────────────────────────────────────────────────────── calc-mod ─
+❯ Try "edit <filepath> to…"
+────────────────────────────────────────────────────────────────────────────────
+  ? for shortcuts

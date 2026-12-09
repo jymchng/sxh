@@ -150,7 +150,7 @@ func TestOutsideAllowRules(t *testing.T) {
 	q := pathQ("Read", "/srv/data/a.csv", "/srv/data/a.csv", "", false, true, ModeDefault)
 	// The grant offered for the directory lifts the prompt.
 	opts := GrantOptions(q)
-	if len(opts) != 3 || opts[1].Rule == nil || opts[1].Rule.ResourcePattern != "/srv/data/*" ||
+	if len(opts) != 2 || opts[1].Scope != ScopeSession || opts[1].Rule == nil || opts[1].Rule.ResourcePattern != "/srv/data/*" ||
 		opts[1].Label != "Yes, allow reading from /srv/data during this session" {
 		t.Fatalf("options %+v", opts)
 	}
@@ -227,8 +227,30 @@ func TestShellOutsidePath(t *testing.T) {
 		"ls 2>/dev/null":              "",
 		"sed -n 1p --file=/etc/s.sed": "/etc/s.sed",
 		"python /opt/x.py":            "",
+		// Relative arguments are taken from the shell's directory.
+		"cat ../../x.py":            "/x.py",
+		"cat ../proj/a.txt":         "",
+		"cat sub/../../other/a":     "/work/other/a",
+		"wc -l < ../o.txt":          "/work/o.txt",
+		"echo hi >> ../o.txt":       "/work/o.txt",
+		"cat ../out/*.txt":          "/work/out",
+		"cat $HOME/x":               "/home/u/x",
+		"env cat ../o.txt":          "/work/o.txt",
+		"nohup cat ../o.txt":        "/work/o.txt",
+		"grep -f ../pats a.txt":     "/work/pats",
+		"cd sub && cat ../a.txt":    "",
+		"cd .. && cat a.txt":        "/work",
+		"cd sub && cat ../../a.txt": "/work/a.txt",
+		"stdbuf -oL cat ../o.txt":   "/work/o.txt",
+		"find . | xargs cat ../o":   "/work/o",
+		// Claude Code 2.1.339 does not check these commands' paths.
+		"du ../out":            "",
+		"tree ../out":          "",
+		"chmod 600 ../out/o":   "",
+		"git -C ../out status": "",
+		"less ../out/o":        "",
 	} {
-		if got, _ := ShellOutsidePath(cmd, dirs, "/home/u"); got != want {
+		if got, _ := ShellOutsidePath(cmd, dirs, "/home/u", "/work/proj"); got != want {
 			t.Errorf("%q: %q, want %q", cmd, got, want)
 		}
 	}
@@ -237,7 +259,7 @@ func TestShellOutsidePath(t *testing.T) {
 	q := Query{Tool: "Bash", Resource: "cat /etc/passwd", Effects: []string{EffectClassShell}, Mode: ModeDefault,
 		WorkspaceRoot: "/work/proj", WorkingDirs: dirs}
 	v := Evaluate(q, rs)
-	want := "cat in '/etc/passwd' needs approval. The path is outside the working directories for this session (/work/proj). Allowing runs the command as written."
+	want := "cat in '/etc/passwd' was blocked. For security, sxh may only concatenate files from the allowed working directories for this session: '/work/proj'."
 	if v.Effect != Ask || v.Reason != want {
 		t.Fatalf("grant over an outside path = %+v", v)
 	}
@@ -255,6 +277,44 @@ func TestShellOutsidePath(t *testing.T) {
 	}
 }
 
+// The reasons are Claude Code 2.1.339's, measured on the live binary
+// (headless refusals): reads "were blocked" with the command's verb,
+// writes and output redirections "need approval", and the working
+// directories are listed in quotes.
+func TestShellOutsideReasons(t *testing.T) {
+	dirs := []string{"/work/proj", "/work/extra"}
+	q := Query{Tool: "Bash", Effects: []string{EffectClassShell}, Mode: ModeDefault,
+		WorkspaceRoot: "/work/proj", WorkingDirs: dirs, Home: "/home/u", Cwd: "/work/proj/sub"}
+	listed := "'/work/proj', '/work/extra'"
+	for cmd, want := range map[string]string{
+		"cat ../../o.txt":       "cat in '/work/o.txt' was blocked. For security, sxh may only concatenate files from the allowed working directories for this session: " + listed + ".",
+		"ls ~":                  "ls in '/home/u' was blocked. For security, sxh may only list files in the allowed working directories for this session: " + listed + ".",
+		"sed -n 1p ../../o.txt": "sed in '/work/o.txt' was blocked. For security, sxh may only edit files in the allowed working directories for this session: " + listed + ".",
+		"sed -i s/a/b/ /o.txt":  "sed in '/o.txt' needs approval. The path is outside the working directories for this session (" + listed + "). Allowing runs the command as written.",
+		"touch ../../zz":        "touch in '/work/zz' needs approval. The path is outside the working directories for this session (" + listed + "). Allowing runs the command as written.",
+		"wc -l < /etc/hosts":    "Input redirection from '/etc/hosts' was blocked. For security, sxh may only read files in the allowed working directories for this session: " + listed + ".",
+		"echo hi > ../../zz":    "Output redirection to '/work/zz' needs approval. The path is outside the working directories for this session (" + listed + "). Allowing runs the command as written.",
+		"cat ../a.txt":          "",
+		"cat ../../extra/e.txt": "",
+	} {
+		q.Resource = cmd
+		if got := shellOutsideReason(q, RuleSet{}); got != want {
+			t.Errorf("%q:\n got %q\nwant %q", cmd, got, want)
+		}
+	}
+	// A Read rule naming the directory covers a read command there, not
+	// a write.
+	rs := RuleSet{Session: []PolicyRule{{ID: "g", Source: SourceSession, ToolPattern: "Read", ResourcePattern: "/work/out/*", Effect: Allow}}}
+	q.Resource = "cat /work/out/o.txt"
+	if got := shellOutsideReason(q, rs); got != "" {
+		t.Errorf("read under a Read rule: %q", got)
+	}
+	q.Resource = "touch /work/out/o.txt"
+	if got := shellOutsideReason(q, rs); got == "" {
+		t.Error("a Read rule must not cover a write")
+	}
+}
+
 // A rule on the whole shell tool covers commands naming outside paths
 // (Claude Code: a bare Bash allow rule).
 func TestShellOutsideToolWideRule(t *testing.T) {
@@ -269,19 +329,33 @@ func TestShellOutsideToolWideRule(t *testing.T) {
 	}
 }
 
-// An edit outside is medium risk and offers no "switch to acceptEdits"
-// (acceptEdits would still ask for it).
+// An edit outside is medium risk; the switch to acceptEdits comes with
+// the directory, as one session answer (Claude Code 2.1.339's "Yes, and
+// switch to accept edits …; Yes, and always allow access to <dir> for
+// this session (shift+tab)"), not as a plain then_mode.
 func TestOutsideWriteRiskAndThenModes(t *testing.T) {
 	q := pathQ("Write", "/tmp/x", "/tmp/x", "", true, true, ModeDefault)
 	v := Evaluate(q, shipped())
 	if v.Risk != RiskMedium {
 		t.Fatalf("risk %s", v.Risk)
 	}
-	if m := ThenModes("Write", promptDetail("a1", q, v)); len(m) != 0 {
+	d := promptDetail("a1", q, v, RuleSet{}, nil)
+	if m := ThenModes("Write", d); len(m) != 0 {
 		t.Fatalf("then_modes %v", m)
 	}
+	o := offeredOption(d, ScopeSession)
+	want := "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session; Yes, and always allow access to /tmp for this session (shift+tab)"
+	if o == nil || o.AddDir != "/tmp" || o.ThenMode != string(ModeAcceptEdits) || o.Rule != nil || o.Label != want {
+		t.Fatalf("outside write option %+v", o)
+	}
+	// In acceptEdits only the directory is offered.
+	qa := pathQ("Write", "/tmp/x", "/tmp/x", "", true, true, ModeAcceptEdits)
+	if opts := GrantOptions(qa); len(opts) != 2 || opts[1].ThenMode != "" || opts[1].AddDir != "/tmp" ||
+		opts[1].Label != "Yes, and always allow access to /tmp for this session (shift+tab)" {
+		t.Fatalf("acceptEdits outside write options %+v", opts)
+	}
 	in := pathQ("Write", "x", "/work/proj/x", "", true, false, ModeDefault)
-	if m := ThenModes("Write", promptDetail("a2", in, Evaluate(in, shipped()))); len(m) != 1 {
+	if m := ThenModes("Write", promptDetail("a2", in, Evaluate(in, shipped()), RuleSet{}, nil)); len(m) != 1 {
 		t.Fatalf("inside then_modes %v", m)
 	}
 }

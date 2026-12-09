@@ -510,10 +510,10 @@ func TestUnknownModelWarning(t *testing.T) {
 			"models": []map[string]any{
 				{"provider": "gateway", "model": "gpt-6-luna", "context_window": 1000000, "default": true},
 			},
-			"session": map[string]any{"provider": "gateway", "model": "gpt-9-nova", "configured": "gpt-9-nova"},
+			"session": map[string]any{"provider": "gateway", "model": "gpt-9-nova", "configured": "gpt-9-nova", "assumed_context_window": 1000000},
 		})
 	}, "model_switch")
-	want := `Model "gpt-9-nova" isn't recognized · context window unknown · /model lists the models`
+	want := `Model "gpt-9-nova" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs`
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
 	f.mustContain(want)
 	f.command("/model")
@@ -706,4 +706,49 @@ func TestModelSwitchHookAskConfirms(t *testing.T) {
 	if f.toastText() != ask.Message {
 		t.Fatalf("toast %q", f.toastText())
 	}
+}
+
+// LAUNCH-17: the header names the effort level set for the session, as
+// Claude Code 2.1.339 ("Opus 5.5 with high effort · API Usage Billing"),
+// follows /effort changes, and has no effort words when none is set
+// (auto).
+func TestHeaderEffort(t *testing.T) {
+	head := func(f *fixture) string {
+		return strings.Join(strings.Split(f.screen(), "\n")[:3], "\n")
+	}
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptModels(l)
+		l.Snap.Session.Config = map[string]string{"effort": "high"}
+	}, "model_switch")
+	if f.m.o.Header.Effort != "high" || !strings.Contains(head(f), "gpt-6-luna with high effort · gateway") {
+		t.Fatalf("header %+v:\n%s", f.m.o.Header, f.screen())
+	}
+	// A change of the session's effort shows at once; auto drops the words.
+	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"effort": "low"}}))
+	if !strings.Contains(head(f), "gpt-6-luna with low effort · gateway") {
+		t.Fatalf("header after /effort low:\n%s", f.screen())
+	}
+	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"effort": ""}}))
+	if f.m.o.Header.Effort != "" || strings.Contains(head(f), "effort") || !strings.Contains(head(f), "gpt-6-luna · gateway") {
+		t.Fatalf("header on auto: %+v\n%s", f.m.o.Header, f.screen())
+	}
+}
+
+// HEAD-13: a mistyped model gets the closest listed model as a
+// suggestion, as Claude Code's docs give it: `⚠ Model "<model>" isn't
+// recognized · did you mean "<suggestion>"?`.
+func TestUnknownModelSuggestion(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		scriptModels(l)
+		l.Respond("model.list", map[string]any{
+			"default": map[string]any{"provider": "gateway", "model": "gpt-6-luna"},
+			"models": []map[string]any{
+				{"provider": "gateway", "model": "gpt-6-luna", "context_window": 1000000, "default": true},
+				{"provider": "gateway", "model": "gpt-6-terra"},
+			},
+			"session": map[string]any{"provider": "gateway", "model": "gpt-6-lunna", "configured": "gpt-6-lunna"},
+		})
+	}, "model_switch")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	f.mustContain(`Model "gpt-6-lunna" isn't recognized · did you mean "gpt-6-luna"?`)
 }

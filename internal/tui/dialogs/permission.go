@@ -68,9 +68,25 @@ func init() {
 // thenAcceptEditsLabel is Claude Code's approve-and-switch option (tui/13).
 const thenAcceptEditsLabel = "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)"
 
-// noLabel is the deny option: it stops the turn so the user can say what
-// to do instead (Tab turns it into a comment that lets the turn go on).
-const noLabel = "No, and tell sxh what to do differently (esc)"
+// shiftTabSuffix ends the label of the answer Shift+Tab picks.
+const shiftTabSuffix = "(shift+tab)"
+
+// The deny option, as Claude Code 2.1.339 words it: a plain "No" that
+// stops the turn. Tab turns it into a comment that lets the turn go on:
+// "No, " and the dim placeholder "and tell Claude what to do
+// differently" (here "sxh"); on "Yes" the placeholder is "and tell
+// Claude what to do next". The WebFetch prompt has no Tab: its last
+// option is the long form from the start.
+const (
+	noLabel           = "No"
+	noLongLabel       = "No, and tell sxh what to do differently"
+	amendYesHolder    = "and tell sxh what to do next"
+	amendNoHolder     = "and tell sxh what to do differently"
+	hintAmend         = "Tab to amend · Esc to cancel"
+	hintConfirm       = "Enter to confirm · Esc to cancel"
+	hintAmending      = "Esc to cancel"
+	hintStopAgentsFmt = "%s twice to stop background agents"
+)
 
 // PermissionOptions configure a permission prompt.
 type PermissionOptions struct {
@@ -119,21 +135,36 @@ func NewPermission(env Env, a *state.Approval, o PermissionOptions) *Permission 
 		opts[0].Label = "Yes, run it" // Claude Code's workflow prompt
 	}
 	if env.HasGate(GateGrantScopes) {
-		for _, m := range a.ThenModes {
-			if m == "acceptEdits" {
-				opts = append(opts, Option{Label: thenAcceptEditsLabel, Value: "then:" + m})
+		// A daemon that words Claude Code 2.1.339's answers sends the
+		// mode switches among its grant options, in the order to show
+		// them ("Yes, and switch to auto mode" comes after the rule
+		// answer); an older one lists them in then_modes only.
+		carried := false
+		for _, g := range a.GrantOptions {
+			carried = carried || g.ThenMode != ""
+		}
+		if !carried {
+			for _, m := range a.ThenModes {
+				if m == "acceptEdits" {
+					opts = append(opts, Option{Label: thenAcceptEditsLabel, Value: "then:" + m})
+				}
 			}
 		}
 		if len(a.GrantOptions) > 0 {
 			for _, g := range a.GrantOptions {
-				if g.Scope == "" || g.Scope == "once" {
+				once := g.Scope == "" || g.Scope == "once"
+				if once && g.ThenMode == "" {
 					continue
 				}
 				label := term.Sanitize(g.Label, term.Inline)
 				if label == "" {
 					label = "Yes, and don't ask again (" + g.Scope + ")"
 				}
-				opts = append(opts, Option{Label: label, Value: "scope:" + g.Scope})
+				o := Option{Label: label, Value: "scope:" + g.Scope, Detail: term.Sanitize(g.Hint, term.Inline)}
+				if once {
+					o.Value = "then:" + g.ThenMode
+				}
+				opts = append(opts, o)
 			}
 		} else {
 			for _, sc := range a.Scopes {
@@ -145,7 +176,11 @@ func NewPermission(env Env, a *state.Approval, o PermissionOptions) *Permission 
 			}
 		}
 	}
-	opts = append(opts, Option{Label: noLabel, Value: "no"})
+	no := noLabel
+	if a.Tool == "WebFetch" {
+		no = noLongLabel
+	}
+	opts = append(opts, Option{Label: no, Value: "no"})
 	p.sel = NewSelect(opts)
 	p.high = a.Risk == state.RiskHigh
 	if p.high {
@@ -237,10 +272,17 @@ func (p *Permission) disabled(env Env) bool {
 	return p.sent || env.Session == nil || env.Session.Conn().State != state.ConnConnected
 }
 
-// thenOption returns the index of the approve-and-switch option (-1).
+// thenOption returns the index of the answer Shift+Tab picks (-1): the
+// one whose label says so ("… for this session (shift+tab)"), else the
+// switch to acceptEdits.
 func (p *Permission) thenOption() int {
 	for i, o := range p.sel.Options {
-		if strings.HasPrefix(o.Value, "then:") {
+		if strings.HasSuffix(o.Label, shiftTabSuffix) {
+			return i
+		}
+	}
+	for i, o := range p.sel.Options {
+		if o.Value == "then:acceptEdits" {
 			return i
 		}
 	}
@@ -268,9 +310,9 @@ func (p *Permission) HandleAction(env Env, a keymap.Action, key string) (bool, t
 		if o, ok := p.sel.Current(); ok && (o.Value == "yes" || o.Value == "no") {
 			p.sel.Editing = p.sel.Cursor
 			if o.Value == "yes" {
-				p.sel.FieldLabel = "Yes, "
+				p.sel.FieldLabel, p.sel.FieldPlaceholder = "Yes, ", amendYesHolder
 			} else {
-				p.sel.FieldLabel = "No, "
+				p.sel.FieldLabel, p.sel.FieldPlaceholder = "No, ", amendNoHolder
 			}
 		}
 		return true, nil
@@ -288,9 +330,10 @@ func (p *Permission) HandleAction(env Env, a keymap.Action, key string) (bool, t
 		}
 		return true, p.startEdit(env, ap)
 	}
-	if a == keymap.SelectCancel && p.sel.Editing >= 0 {
+	if (a == keymap.SelectPrev || a == keymap.SelectNext) && (key == "up" || key == "down") && p.sel.Editing >= 0 && !p.disabled(env) {
+		// Moving away drops the comment, as Claude Code does; Esc
+		// cancels the prompt whether a comment is being typed or not.
 		p.sel.Editing, p.sel.Field = -1, ""
-		return true, nil
 	}
 	if p.disabled(env) && a != keymap.SelectCancel {
 		return a == keymap.SelectAccept || a == keymap.SelectChoose || a == keymap.SelectPrev || a == keymap.SelectNext, nil
@@ -562,24 +605,34 @@ func (p *Permission) View(env Env, w, h int) []string {
 		return nil
 	}
 	sp := describe(a, p.args(env, a))
-	sp.mcpAbout(env.Session, a.Tool)
 	if a.OutsideReadsChoice() {
 		sp = describeOutsideRead(a, p.args(env, a))
 	}
 
 	var head, subj, body []string
 	title := sp.title
-	if a.Title != "" && sp.title != "Monitor" && a.Tool != "Workflow" { // an older daemon titles a monitor "Bash command"
+	if a.Title != "" && sp.title != "Monitor" && a.Tool != "Workflow" && !sp.ownTitle { // an older daemon titles a monitor "Bash command"
 		title = term.Sanitize(a.Title, term.Inline)
 	}
 	if p.o.Agent != "" {
 		title += " · from the " + term.Sanitize(p.o.Agent, term.Inline) + " agent"
 	}
 	head = append(head, " "+th.RenderMerged(term.Truncate(title, w-2), theme.Suggestion, theme.TextStrong))
-	if sp.intent != "" {
-		// The file path (edits) or "<server> — <tool>: (MCP)".
+	switch {
+	case sp.intent != "" && sp.barIntent:
+		// What the tool does, behind a dim bar ("│ Launch a new agent").
+		for _, wl := range term.Wrap(term.Sanitize(sp.intent, term.Inline), max1(w-3)) {
+			head = append(head, " "+theme.Spec{Faint: true}.Render(g.Bar)+" "+wl)
+		}
+	case sp.intent != "" && sp.intentTail != "":
+		// "<server> — <tool> Tool:" in bold, " (MCP)" dim.
+		head = append(head, " "+theme.Spec{Bold: true}.Render(term.Truncate(term.Sanitize(sp.intent, term.Inline), max1(w-2-term.Width(sp.intentTail))))+
+			th.Render(theme.Subtle, sp.intentTail))
+	case sp.intent != "":
+		// The file path (edits) or the host a fetch reads.
 		head = append(head, " "+term.Truncate(term.Sanitize(sp.intent, term.Inline), w-2))
-	} else if s := strings.TrimSpace(a.Summary); s != "" && s != strings.TrimSpace(sp.subject) && !sp.ownReason && !sp.noSummary {
+	}
+	if s := strings.TrimSpace(a.Summary); sp.intent == "" && s != "" && s != strings.TrimSpace(sp.subject) && !sp.ownReason && !sp.noSummary {
 		head = append(head, Indent(term.Sanitize(s, term.Prose), w, 1)...)
 	}
 	head = append(head, Dashed(env, w))
@@ -604,7 +657,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 				wrapped = true
 			}
 		}
-		if wrapped || len(lines) > 1 {
+		if (wrapped || len(lines) > 1) && !sp.plainLines {
 			gutter = th.Render(theme.Subtle, "│") + " "
 		}
 		const maxLines = 12
@@ -619,18 +672,6 @@ func (p *Permission) View(env Env, w, h int) []string {
 		}
 	}
 	body = append(body, Dashed(env, w))
-	if sp.about != "" && sp.aboutText != "" {
-		italic := th.Spec(theme.Text)
-		italic.Italic = true
-		body = append(body, " "+italic.Render(term.Truncate("About the "+sp.about+" Tool:", w-2)))
-		for i, l := range term.Wrap(term.Sanitize(sp.aboutText, term.Prose), max1(w-4)) {
-			if i == 6 {
-				body = append(body, " "+th.Render(theme.Subtle, "│ …"))
-				break
-			}
-			body = append(body, " "+th.Render(theme.Subtle, "│")+" "+l)
-		}
-	}
 	if len(hidden) > 0 {
 		var names []string
 		for _, r := range hidden {
@@ -645,8 +686,11 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if p.high {
 		body = append(body, Indent(th.Render(theme.Warning, g.Warning+" High risk: this "+sp.noun+" can destroy data or change protected files"), w, 1)...)
 	}
+	// Claude Code shows a reason line only when there is something to
+	// say (an ask rule, a hook, auto mode, a variable in the command):
+	// a reason that only names the rule or default that asks is left out.
 	reason := sp.reason
-	if a.Reason != "" && !sp.ownReason {
+	if !genericReason(a.Reason) && !sp.ownReason {
 		reason = term.Sanitize(a.Reason, term.Inline)
 	}
 	// A prompt the daemon answers by itself counts down, as Claude Code
@@ -709,6 +753,22 @@ func (p *Permission) View(env Env, w, h int) []string {
 		}
 		extra = append(extra, "")
 	}
+	if sp.about != "" && sp.aboutText != "" {
+		// Claude Code's About block of an MCP tool: "About the <server>
+		// — <tool> Tool:" in italics with the name in bold, then the
+		// server's description behind a dim bar.
+		it := theme.Spec{Italic: true}
+		extra = append(extra, " "+it.Render("About the ")+theme.Spec{Italic: true, Bold: true}.Render(term.Truncate(sp.about, max1(w-18)))+it.Render(" Tool:"))
+		bar := " " + theme.Spec{Faint: true}.Render(g.Bar) + " "
+		for i, wl := range term.Wrap(term.Sanitize(sp.aboutText, term.Inline), max1(w-3)) {
+			if i == aboutMaxLines {
+				extra = append(extra, bar+th.Render(theme.Subtle, g.Ellipsis))
+				break
+			}
+			extra = append(extra, bar+th.Spec(theme.Subtle).Merge(theme.Spec{Italic: true}).Render(wl))
+		}
+		extra = append(extra, "")
+	}
 	var ask []string
 	ask = append(ask, Indent(sp.question, w, 1)...)
 	ask = append(ask, p.sel.View(th, g, w)...)
@@ -720,9 +780,21 @@ func (p *Permission) View(env Env, w, h int) []string {
 		warn = append(warn, term.Truncate(l, w))
 	}
 
-	hint := "Esc to cancel · Tab to amend"
+	// Claude Code 2.1.339's key row: "Tab to amend · Esc to cancel"
+	// ("Enter to confirm · Esc to cancel" for a fetch, "Esc to cancel"
+	// while a comment is typed), and "ctrl+x ctrl+k twice to stop
+	// background agents" while one runs.
+	hint := hintAmend
+	if a.Tool == "WebFetch" {
+		hint = hintConfirm
+	}
 	if env.HasGate(GatePermissionAmend) {
-		hint += " · ctrl+e to edit"
+		if a.Tool == "Bash" {
+			hint += " · ctrl+e to edit"
+		}
+	}
+	if env.Session != nil && p.o.Foreign == nil && env.Session.Agents().Running() > 0 {
+		hint += " · " + fmt.Sprintf(hintStopAgentsFmt, stopAllKeys(env))
 	}
 	switch {
 	case !p.o.CanApprove:
@@ -738,7 +810,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 	case p.editing:
 		hint = "Enter to approve the edited command · Esc to go back"
 	case p.sel.Editing >= 0:
-		hint = "Enter to send · Esc to go back"
+		hint = hintAmending
 	}
 	f := Frame{RuleTok: theme.Suggestion, Margin: 1, Hint: hint}
 	// When the pane does not fit, the subject shrinks first, then the
@@ -780,6 +852,12 @@ func (p *Permission) View(env Env, w, h int) []string {
 		all = append(all, part...)
 	}
 	return f.Render(env, all, w, h)
+}
+
+// genericReason reports whether the daemon's reason only names the rule
+// or default that asks ("matched config rule …", "default policy").
+func genericReason(reason string) bool {
+	return reason == "" || reason == "default policy" || strings.HasPrefix(reason, "matched ")
 }
 
 func max1(n int) int {
@@ -834,19 +912,31 @@ func escapeLen(s string) int {
 type spec struct {
 	title, subject, reason, question, noun string
 	intent                                 string // line under the title (MCP: "<server> — <Tool> Tool: (MCP)")
-	// about is the MCP tool's "<server> — <Tool>" and aboutText its
-	// description: Claude Code's "About the <name> Tool:" block.
-	about, aboutText string
-	kind             string // "" | "diff"
-	path, old, new   string
-	create           bool
+	kind                                   string // "" | "diff"
+	path, old, new                         string
+	create                                 bool
 	// ownReason: reason replaces the daemon's rule text (Claude Code's
 	// WebFetch/WebSearch description line).
 	ownReason bool
 	// noSummary: no line under the title (the choice about reads outside
 	// the working directories names the read once, as `Read(<path>)`).
 	noSummary bool
+	// barIntent: the intent line stands behind a dim bar ("│ Launch a
+	// new agent"); intentTail is dim text after a bold intent (" (MCP)").
+	barIntent  bool
+	intentTail string
+	// ownTitle: the title is the dialog's, whatever the daemon sends
+	// (WebSearch is "Tool use" in Claude Code).
+	ownTitle bool
+	// plainLines: a subject of several lines has no gutter ("url: …" /
+	// "prompt: …").
+	plainLines bool
+	// about, aboutText: the About block of an MCP tool.
+	about, aboutText string
 }
+
+// aboutMaxLines bounds the description of the About block.
+const aboutMaxLines = 6
 
 // shellCommand returns the command of a shell request.
 func shellCommand(a *state.Approval, args json.RawMessage) (string, bool) {
@@ -892,10 +982,10 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 			if desc == "" {
 				desc, _, _ = strings.Cut(strings.TrimPrefix(a.Summary, "Monitor: "), "\n")
 			}
-			return spec{title: "Monitor", intent: desc, subject: cmd, reason: "This command requires approval",
+			return spec{title: "Monitor", intent: desc, subject: cmd,
 				question: "Do you want to proceed?", noun: "command"}
 		}
-		return spec{title: "Bash command", subject: cmd, reason: "This command requires approval",
+		return spec{title: "Bash command", subject: cmd,
 			question: "Do you want to proceed?", noun: "command"}
 	case "Edit":
 		return spec{title: "Edit file", kind: "diff", subject: in.OldString + "\n" + in.NewString, path: path, intent: path,
@@ -910,16 +1000,29 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 	if sp, ok := describeWeb(a, args); ok {
 		return sp
 	}
-	sp := spec{title: "Tool use", question: "Do you want to proceed?", noun: "request",
-		reason: "This tool requires approval"}
+	sp := spec{title: "Tool use", question: "Do you want to proceed?", noun: "request"}
+	if a.Tool == "Agent" {
+		// Claude Code: "Tool use" / "│ Launch a new agent" /
+		// "Agent(<description>)".
+		var ag struct {
+			Description string `json:"description"`
+		}
+		_ = json.Unmarshal(args, &ag)
+		sp.intent, sp.barIntent = "Launch a new agent", true
+		if ag.Description != "" {
+			sp.subject = "Agent(" + ag.Description + ")"
+			return sp
+		}
+	}
 	if server, tool, ok := mcpTool(a.Tool); ok {
-		// Claude Code 2.1.339 (captured): "<server> — <Tool> Tool: (MCP)",
-		// the arguments, then "About the <server> — <Tool> Tool:" over
-		// the tool's description. <Tool> is the tool's title, or its
-		// name with a capital.
-		_ = server
-		_ = tool
-		sp.mcpAbout(nil, a.Tool)
+		// Claude Code 2.1.339: "<server> — <Tool title> Tool: (MCP)",
+		// the arguments, then the About block with the description.
+		name := term.Sanitize(server, term.Inline) + " — " + term.Sanitize(tool, term.Inline)
+		if a.About != nil && a.About.Name != "" {
+			name = term.Sanitize(a.About.Name, term.Inline)
+			sp.about, sp.aboutText = name, a.About.Description
+		}
+		sp.intent, sp.intentTail = name+" Tool:", " (MCP)"
 		if len(args) > 0 && string(args) != "null" {
 			sp.subject = compactJSON(args)
 		} else {
@@ -962,8 +1065,9 @@ func describeOutsideRead(a *state.Approval, args json.RawMessage) spec {
 // allow sxh to fetch this content?".
 func describeWeb(a *state.Approval, args json.RawMessage) (spec, bool) {
 	var in struct {
-		URL   string `json:"url"`
-		Query string `json:"query"`
+		URL    string `json:"url"`
+		Prompt string `json:"prompt"`
+		Query  string `json:"query"`
 	}
 	_ = json.Unmarshal(args, &in)
 	switch a.Tool {
@@ -971,17 +1075,26 @@ func describeWeb(a *state.Approval, args json.RawMessage) (spec, bool) {
 		if in.URL == "" {
 			in.URL = a.Resource
 		}
-		reason := "sxh wants to fetch content from this URL"
+		// Claude Code 2.1.339: "Fetch" / "Claude wants to fetch content
+		// from <host>" / "url: …" and "prompt: …" between the rules.
+		what := "sxh wants to fetch content from this URL"
 		if u, err := url.Parse(in.URL); err == nil && u.Hostname() != "" {
-			reason = "sxh wants to fetch content from " + u.Hostname()
+			what = "sxh wants to fetch content from " + u.Hostname()
 		}
-		return spec{title: "Fetch", subject: in.URL, reason: reason, ownReason: true,
+		subject := "url: " + in.URL
+		if in.Prompt != "" {
+			subject += "\nprompt: " + in.Prompt
+		}
+		return spec{title: "Fetch", subject: subject, intent: what, plainLines: true,
 			question: "Do you want to allow sxh to fetch this content?", noun: "request"}, true
 	case "WebSearch":
 		if in.Query == "" {
 			in.Query = a.Resource
 		}
-		return spec{title: "Web Search", subject: in.Query, reason: "sxh wants to search the web for: " + in.Query, ownReason: true,
+		// Claude Code 2.1.339: "Tool use" / "│ Claude wants to search the
+		// web for: <query>" / `Web Search("<query>")`.
+		return spec{title: "Tool use", ownTitle: true, subject: "Web Search(" + strconv.Quote(in.Query) + ")",
+			intent: "sxh wants to search the web for: " + in.Query, barIntent: true,
 			question: "Do you want to proceed?", noun: "request"}, true
 	}
 	return spec{}, false
@@ -1147,39 +1260,4 @@ func workflowMeta(script string) (desc string, phases []string) {
 		}
 	}
 	return desc, phases
-}
-
-// mcpAbout sets the MCP lines of a prompt from what the session knows of
-// the tool (nothing: the tool's name).
-func (sp *spec) mcpAbout(s *state.Session, name string) {
-	server, tool, ok := mcpTool(name)
-	if !ok {
-		return
-	}
-	title, desc := MCPAboutOf(s, name)
-	if title == "" {
-		title = tool
-	}
-	if r := []rune(title); len(r) > 0 {
-		title = strings.ToUpper(string(r[:1])) + string(r[1:])
-	}
-	sp.about = term.Sanitize(server, term.Inline) + " — " + term.Sanitize(title, term.Inline)
-	sp.aboutText = strings.TrimSpace(desc)
-	sp.intent = sp.about + " Tool: (MCP)"
-}
-
-// MCPAboutKey is the session Ext value holding what is known of the MCP
-// tools: map[string]MCPAbout by tool name ("mcp__server__tool").
-const MCPAboutKey = "mcp.tool_about"
-
-// MCPAbout is an MCP tool's title and description (mcp.list).
-type MCPAbout struct{ Title, Description string }
-
-// MCPAboutOf returns a tool's title and description when known.
-func MCPAboutOf(s *state.Session, tool string) (title, description string) {
-	if s == nil {
-		return "", ""
-	}
-	m, _ := s.Ext(MCPAboutKey).(map[string]MCPAbout)
-	return m[tool].Title, m[tool].Description
 }

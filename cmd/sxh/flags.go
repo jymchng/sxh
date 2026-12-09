@@ -45,6 +45,14 @@ func numberArg(v string) error {
 	return nil
 }
 
+// taskBudgetArg is Claude Code's check of --task-budget.
+func taskBudgetArg(v string) error {
+	if n, err := strconv.Atoi(strings.TrimSpace(v)); err != nil || n <= 0 {
+		return errors.New("--task-budget must be a positive integer")
+	}
+	return nil
+}
+
 func budgetArg(v string) error {
 	if f, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err != nil || math.IsNaN(f) || f <= 0 {
 		return errors.New("--max-budget-usd must be a number greater than 0")
@@ -125,7 +133,7 @@ func rootOptions() []*cmdline.Option {
 		{Flags: "--autocompact <auto|tokens>", Desc: "Auto-compact window size (auto, or at least 100k tokens)", Check: autocompactArg},
 		opt("--ax-screen-reader", "Render screen-reader friendly output (flat text, no decorative borders or animations)."),
 		opt("--bg, --background", "Start the session in the background and return immediately. Prints the id that `sxh attach`, `logs`, `stop` and `rm` take; `sxh agents` lists them. With --resume <session-id>, continues that session in the background under the same ID"),
-		opt("--bare", "Minimal mode: skip hooks, plugin sync, auto-memory and SXH.md auto-discovery, and load no user, project or local settings file. Sets SXH_SIMPLE=1 for the session's commands. Skills still resolve via /skill-name. Explicitly provide context via: --system-prompt[-file], --append-system-prompt[-file], --add-dir, --mcp-config, --settings, --agents, --plugin-dir."),
+		opt("--bare", "Minimal mode: skip hooks (those defined in settings and by installed plugins), plugin sync, auto-memory, background commands, and SXH.md auto-discovery. Sets SXH_SIMPLE=1. Only the MCP servers of --mcp-config connect, and the tools are Bash, Edit and Read unless --tools names others. Skills still resolve via /skill-name. Explicitly provide context via: --system-prompt[-file], --append-system-prompt[-file], --add-dir (SXH.md dirs), --mcp-config, --settings, --agents, --plugin-dir."),
 		opt("--betas <betas...>", "Beta headers to include in requests to Anthropic providers"),
 		opt("--brief", "Turn on the SendUserMessage tool, which the model uses to message you"),
 		opt("--chrome", "Not available in sxh (there is no browser extension)"),
@@ -147,6 +155,7 @@ func rootOptions() []*cmdline.Option {
 		opt("--from-pr [value]", "Resume a session linked to a PR by number or URL, or pick from a list (optionally with a search term)"),
 		opt("--ide", "Automatically connect to IDE on startup if exactly one valid IDE is available"),
 		opt("--include-hook-events", "Include all hook lifecycle events in the output stream (only works with --output-format=stream-json)"),
+		opt("--include-sxh-events", "Include sxh-daemon's own session events in the output stream as {\"type\":\"event\"} lines, next to Claude Code's messages (only works with --print and --output-format=stream-json; sxh only)"),
 		opt("--include-partial-messages", "Include partial message chunks as they arrive (only works with --print and --output-format=stream-json)"),
 		choice("--input-format <format>", `Input format (only works with --print): "text" (default), or "stream-json" (realtime streaming input)`, "text", "stream-json"),
 		opt("--json-schema <schema>", `JSON Schema for structured output validation (only works with --print). Example: {"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}`),
@@ -167,9 +176,9 @@ func rootOptions() []*cmdline.Option {
 		opt("--remote-control [name]", "Not available in sxh (attach another terminal with `sxh attach <id>`, or another machine through sxh-daemon's HTTP transport)"),
 		opt("--remote-control-session-name-prefix <prefix>", "Not available in sxh (see --remote-control)"),
 		opt("--replay-user-messages", "Re-emit user messages from stdin back on stdout for acknowledgment (only works with --input-format=stream-json and --output-format=stream-json)"),
-		opt("--restricted", "Restricted mode: removes the built-in tools that run commands or code (Bash and the other code-running tools) and WebFetch unless --tools names them, and ignores user, project and local settings files (managed settings and --settings still apply; add --strict-mcp-config to skip MCP servers too). Also refuses bypassPermissions."),
+		opt("--restricted", "Restricted mode: removes the built-in tools that run commands or code (Bash and the other code-running tools) and WebFetch unless --tools names them, and ignores user, project and local settings files (managed settings and --settings still apply; add --strict-mcp-config to skip MCP servers too). Also confines the file tools to the working directories (--add-dir included) and refuses bypassPermissions."),
 		opt("-r, --resume [value]", "Resume a conversation by session ID or name, or pick from a list (optionally with a search term)"),
-		opt("--safe-mode", "Start with all customizations (SXH.md, skills, installed plugins, hooks, MCP servers, custom commands and agents, output styles, custom themes, keybindings, and more) disabled — useful for troubleshooting a broken configuration. Admin-managed (policy) settings still apply. Auth, model selection, built-in tools, and permissions work normally. Sets SXH_SAFE_MODE=1 for the session's commands."),
+		opt("--safe-mode", "Start with all customizations (SXH.md, skills, installed plugins, hooks, MCP servers, custom commands and agents, output styles, custom themes, keybindings, and more) disabled — useful for troubleshooting a broken configuration. Admin-managed (policy) settings still apply. Auth, model selection, built-in tools and skills, and permissions work normally. Sets SXH_SAFE_MODE=1."),
 		opt("--session-id <uuid>", "Use a specific session ID for the conversation (must be a valid UUID)"),
 		opt("--setting-sources <sources>", "Comma-separated list of setting sources to load (user, project, local)."),
 		opt("--settings <file-or-json>", "Settings file or JSON string to load more settings from"),
@@ -255,6 +264,13 @@ func rootOptions() []*cmdline.Option {
 		hidden("--prefill <text>"),
 		hidden("--prefill-b64 <b64>"),
 		hidden("--project-config-root <dir>"),
+		// Claude Code scans these in argv (2.1.339, answers captured).
+		{Flags: "--teammate-mode <mode>", Hidden: true, Choices: []string{"auto", "tmux", "iterm2", "in-process"}},
+		{Flags: "--task-budget <tokens>", Hidden: true, Check: taskBudgetArg},
+		hidden("--messaging-socket-path <path>"),
+		hidden("--tree-ready-file <path>"),
+		hidden("--agents-view-if-allowed"),
+		hidden("--handle-uri <uri>"),
 		hidden("--rc [name]"),
 		hidden("--ref <ref>"),
 		hidden("--remote [description|session_id|url]"),

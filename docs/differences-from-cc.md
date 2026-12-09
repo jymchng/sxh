@@ -320,6 +320,99 @@ mirror).
   second look (its `--include-nits` and `--include-pre-existing` flags
   are read and change nothing).
 
+- **Permission prompts** follow Claude Code 2.1.339
+  ([cc-parity/permission-prompts.md](cc-parity/permission-prompts.md)).
+  They differ in the following ways:
+  - **Protected paths and high-risk commands** can only be approved
+    once: the prompt offers `Yes` and `No`, no "don't ask again" answer
+    and no mode switch. One exception, as in Claude Code: an edit in the
+    project's `.sxh` folder or in `~/.sxh` offers `Yes, and allow sxh to
+    edit files in this project's .sxh folder for this session` (Claude
+    Code's answer for its `.claude` folders).
+  - **Plan mode after bypass.** Claude Code's plan mode does not ask in a
+    session *started* with bypass permissions. sxh offers bypass in every
+    session's mode cycle (owner decision 2026-12-08), so the rule applies
+    to a session that started in or entered bypass; plan mode still
+    denies writes there.
+  - **`/diff`** is a panel above the composer, which stays usable (typed
+    text goes to the composer, Esc returns to the panel). Claude Code
+    2.1.339 draws the diff beside the conversation.
+- **The command sandbox** applies the keys of Claude Code's sandbox
+  settings ([protocol/sandbox.md](protocol/sandbox.md#configuration)).
+  It differs in the following ways:
+  - **No credential masking.** A `credentials` entry of mode `mask` hides
+    the file or unsets the variable, as `deny` does (Claude Code does the
+    same on macOS and Windows), and `network.tlsTerminate` has no effect:
+    sxh's proxy does not terminate TLS or put credentials into requests.
+    Owner decision (2026-12-09): kept fail-closed.
+  - **The proxy never asks.** A host off the allow list is refused, with
+    or without `network.strictAllowlist`; the key only decides which
+    settings files supply the list. Owner decision (2026-12-09): build
+    Claude Code's prompt (wave 3 round 2, group 3F).
+  - **`filesystem.disabled`** keeps the daemon's own state hidden.
+  - **Violations** are reported for refused hosts only; there is no
+    monitor of refused file writes. Owner decision (2026-12-09): build
+    it as Claude Code (wave 3 round 2, group 3F).
+  - **`windows`, `ripgrep`, `socatPath`** are accepted and not applied.
+
+### Headless, configuration and launch (wave 3C, 2026-12-09)
+
+- **Print mode output** carries the sxh version in `claude_code_version`
+  (and `sxh_version`), leaves `total_cost_usd` out for a model without a
+  price list, and has two flags of its own: `--include-sxh-events`
+  (sxh-daemon's events between Claude Code's messages) and
+  `--permission-prompts host`.
+- **An unknown model** is reported as `Model "X" isn't recognized ·
+  context window unknown · /model lists the models` (or `· did you mean
+  "Y"?`), where Claude Code assumes a window (`context assumed to be 1m
+  tokens`). Print mode prints `sxh doesn't recognize the model "X", so
+  its context window is unknown. …` on stderr. sxh does not guess a
+  window.
+- **`opusplan`** is provider-neutral: the plan model is the provider's
+  model with the alias `opus`, the execution model the one with the
+  alias `sonnet` (`models[].aliases`). A provider without both refuses
+  the name.
+- **Interrupted turns resume by themselves.** sxh-daemon continues a
+  turn that was running when it stopped, so
+  `CLAUDE_CODE_RESUME_INTERRUPTED_TURN`, its `_MAX_AGE_MS` and
+  `CLAUDE_CODE_RESUME_SHOWS_CUT_OFF_CALLS` have nothing to switch.
+- **`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`** strips the credentials from the
+  environment of shell commands, hooks and MCP servers. Claude Code also
+  forces the default permission mode and isolates the processes with
+  bubblewrap; sxh does neither.
+- **`CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY`** changes nothing: sxh runs
+  the tool calls of one response in order.
+- **Variables of Claude Code that sxh does not read**, because the
+  bundle gives their names and not what they do, or because sxh has no
+  such part: `CLAUDE_CODE_EXTRA_METADATA`,
+  `CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS`, `CLAUDE_SLOW_FIRST_BYTE_MS`,
+  `CLAUDE_ENABLE_STREAM_WATCHDOG`, `CLAUDE_ENABLE_BYTE_WATCHDOG`,
+  `BASH_DEFAULT_BACKGROUND_TIMEOUT_MS`, `TASK_MAX_OUTPUT_LENGTH` (its
+  tool is gone from Claude Code), `MCP_CONNECT_TIMEOUT_MS`,
+  `MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE`,
+  `MCP_CONNECTION_NONBLOCKING`,
+  `ANTHROPIC_DEFAULT_<FAMILY>_MODEL_SUPPORTED_CAPABILITIES`,
+  `CLAUDE_CODE_AUTO_MODE_MODEL`,
+  `CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS`,
+  `CLAUDE_CODE_PLUGIN_CACHE_DIR`, `CLAUDE_CODE_MANAGED_SETTINGS_PATH`,
+  and the proxy auth helper pair.
+- **`crossSessionInbound`**: `refuse` and `hold` are applied. Left
+  unset, sxh delivers every message (owner decision D13); Claude Code
+  compares the permission modes of the two sessions first. A held
+  message is queued without waking the model; there is no review dialog.
+- **`modelPricing`** (managed settings): an `overrides` row replaces the
+  provider's price of that model; `multiplier` scales the models without
+  a row; a `longPrompt` row prices the calls whose prompt is above its
+  `abovePromptTokens`.
+- **`policyHelper` / `policyHelpers`** are stored and not run: the
+  helper's exchange with Claude Code is not documented.
+- **Project settings of ancestor folders** are not read. Checked live
+  with Claude Code 2.1.339 (a repository with `.claude/settings.json` at
+  the root, started from a subfolder): it does not read them either.
+- **The hub's `/new` form** has two fields of sxh's own design, Title
+  and Run (background or foreground). Removing a session that has a git
+  worktree asks whether the worktree goes too.
+
 ## 9. Slash commands
 
 The audit of every command, Claude Code 2.1.337 against sxh, is
@@ -364,7 +457,17 @@ Defaults kept after the audit (each owner question answered "keep"):
   Claude Code's. The Built-in tab and the Anthropic directory are left
   out: sxh fetches marketplaces only from the sources you add and nothing
   from Anthropic. Enabling a plugin outside a marketplace keeps sxh's
-  trust prompt, and uninstall always asks.
+  trust prompt, and uninstall always asks. The Installed tab lists
+  plugins; Claude Code's also lists MCP servers and skills with their
+  usage.
+- **Plugins**: dependencies between plugins are not resolved, and there
+  is no `sxh plugin eval` (owner decision 2026-12-09).
+- **`/skill-doctor`** always answers `/skill-doctor isn't available while
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.`, Claude Code's answer
+  when it sends nothing to Anthropic.
+- **MCP**: sxh speaks the revision 2025-11-25. The revision 2026-07-28
+  (`server/discover`) and skills served by an MCP server are not
+  supported; there is no `WaitForMcpServers` tool.
 - **`/feedback`** says to attach the report to a GitHub issue.
 - **Keybindings**: the `$schema` and `$docs` URLs stay Claude Code's.
 - **`/diff`** keeps sxh's Tab and `a` keys, without footer hints.

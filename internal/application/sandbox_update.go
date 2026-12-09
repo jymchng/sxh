@@ -73,6 +73,11 @@ func (s *Services) SandboxUpdate(ctx context.Context, req SandboxUpdateRequest) 
 		return SandboxUpdateResult{}, err
 	}
 	snap := st.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath)
+	if req.Exclude != "" && sh.confFor(ctx, sess.ID).AllowManagedExcludedCommandsOnly {
+		// Claude Code's managed_only refusal
+		// (sandbox.allowManagedExcludedCommandsOnly).
+		return SandboxUpdateResult{}, NewCodedError(codeDenied, `Can't exclude "`+req.Exclude+`". Your admin manages this list. Ask them to add it.`, map[string]any{"reason": "managed_only"})
+	}
 	if st.sandboxManaged() || sandboxLocked(snap) {
 		return SandboxUpdateResult{}, NewCodedError(codeDenied, errSandboxLocked, map[string]any{"reason": "managed"})
 	}

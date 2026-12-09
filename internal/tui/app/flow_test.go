@@ -58,7 +58,7 @@ func TestFlowSubmitStreamToolApprove(t *testing.T) {
 	status := f.ev("turn.completed", map[string]any{"turn_id": "turn-1", "status": state.TurnWaitingForApproval})
 	f.emit(call, perm, status)
 	scr = f.screen()
-	for _, want := range []string{"Bash(ls -la)", "Bash command", "ls -la", "Do you want to proceed?", "❯ 1. Yes", "2. No", "Esc to cancel · Tab to amend"} {
+	for _, want := range []string{"Bash(ls -la)", "Bash command", "ls -la", "Do you want to proceed?", "❯ 1. Yes", "2. No", "Tab to amend · Esc to cancel"} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("permission pane missing %q:\n%s", want, scr)
 		}

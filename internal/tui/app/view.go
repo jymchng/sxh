@@ -24,7 +24,9 @@ func (m *Model) View() tea.View {
 	if m.o.Term.Mouse {
 		v.MouseMode = tea.MouseModeCellMotion
 	}
-	if m.o.Title {
+	// CLAUDE_CODE_DISABLE_TERMINAL_TITLE (SXH_DISABLE_TERMINAL_TITLE)
+	// leaves the terminal's title alone.
+	if m.o.Title && !m.ccEnvTrue("CLAUDE_CODE_DISABLE_TERMINAL_TITLE") {
 		v.WindowTitle = m.windowTitle()
 	}
 	v.ProgressBar = m.progressBar()
@@ -57,6 +59,7 @@ func (m *Model) trOptions() transcript.Options {
 		Header: m.o.Header, Clock: m.o.TimeFormat, Timestamps: m.prefs.Bool(prefs.Timestamps, false), MaxProseWidth: m.maxProseWidth(), PlainVerbs: m.o.PlainVerbs,
 		Hyperlinks: m.o.Term.Hyperlinks, NoSyntax: m.o.NoSyntax, Focus: m.ti.focusView && !m.verbose, Chat: m.briefMode(),
 		HideTurnDuration: display(m).hideTurnDuration, BackgroundHint: m.backgroundHint(),
+		Workspace: m.s.Cwd(),
 	}
 }
 

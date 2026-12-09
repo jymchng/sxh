@@ -108,6 +108,9 @@ func (m *Model) openThemePicker() tea.Cmd {
 	p := themepick.New(entries, m.themeName(), m.themesDir() != "")
 	p.SetSyntax(!m.o.NoSyntax)
 	p.SetSyntaxTheme(themepick.SyntaxThemeName(m.th))
+	if m.safeMode() {
+		p.SetSafeMode(m.safeModeExit())
+	}
 	return m.Push(p)
 }
 

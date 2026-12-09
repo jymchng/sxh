@@ -42,7 +42,7 @@ type raw struct {
 // root; every Claude Code name comes with its SXH_ alias.
 func (r *Runner) hookEnv(h Hook, dir string, payload Payload, n int) []string {
 	var env []string
-	for _, kv := range os.Environ() {
+	for _, kv := range envx.Environ() { // without credentials under CLAUDE_CODE_SUBPROCESS_ENV_SCRUB
 		if strings.HasPrefix(kv, "OTEL_") || strings.HasPrefix(kv, "CLAUDE_CODE_OTEL_") {
 			continue
 		}

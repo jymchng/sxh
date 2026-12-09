@@ -107,6 +107,31 @@ func configFrom(v *prefs.Values, getenv func(string) string) tuiConfig {
 	return c
 }
 
+// screenReaderNotice is Claude Code's notice when only a project file
+// asks for the screen reader mode (2.1.339): "Screen reader mode is off:
+// project settings can't turn it on. To turn it on, start Claude Code
+// with --ax-screen-reader, or add "axScreenReader": true to your own
+// settings file at <path>". "" when nothing is to be said.
+func screenReaderNotice(v *prefs.Values, on bool, userFile string) string {
+	if on {
+		return ""
+	}
+	asked := false
+	for _, scope := range []string{"project", "local"} {
+		if raw, ok := v.In(prefs.AXScreenReader, scope); ok && string(raw) == "true" {
+			asked = true
+		}
+	}
+	if !asked {
+		return ""
+	}
+	msg := "Screen reader mode is off: project settings can't turn it on. To turn it on, start sxh with --ax-screen-reader"
+	if userFile != "" {
+		return msg + `, or add "axScreenReader": true to your own settings file at ` + userFile
+	}
+	return msg + "."
+}
+
 // editorMode is the configured composer editing mode ("vim" or "").
 func (c tuiConfig) editorMode() string {
 	if strings.EqualFold(strings.TrimSpace(c.EditorMode), "vim") {

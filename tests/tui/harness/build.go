@@ -248,5 +248,23 @@ func baseEnv(home string) []string {
 //
 // COLORTERM and NO_COLOR are unset, so the colour profile follows TERM.
 func HermeticEnv(home string, extra ...string) []string {
+	markOnboarded(home)
 	return MergeEnv(baseEnv(home), []string{"TERM=xterm-256color"}, extra)
+}
+
+// markOnboarded writes <home>/.sxh.json saying the first-run steps are
+// done, unless the file exists: a scenario starts at the prompt, not at
+// the first-run theme chooser (LAUNCH-16). A scenario of the first run
+// writes its own file before it builds the environment.
+func markOnboarded(home string) {
+	if home == "" {
+		return
+	}
+	p := filepath.Join(home, ".sxh.json")
+	if _, err := os.Stat(p); err == nil {
+		return
+	}
+	if os.MkdirAll(home, 0o700) == nil {
+		_ = os.WriteFile(p, []byte(`{"hasCompletedOnboarding":true}`+"\n"), 0o600)
+	}
 }

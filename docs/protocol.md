@@ -263,6 +263,22 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
   connection identity on first use; role dominance applies under auth
 - `session.detach {session_id, client_id?}` → `{detached}`
 
+- **Reduced modes** (feature `reduced_mode`): the session config key
+  `reduced_mode` is `bare` (Claude Code's `--bare`) or `safe`
+  (`--safe-mode`); any other value is refused. In a `bare` session the
+  user and project skills, commands and agents are not offered to the
+  model and `commands.list` marks them `unlisted: true` (they still run
+  by name), hooks and plugins do not load and only the MCP servers of
+  the session's own configuration connect. In a `safe` session nothing
+  of the user's or the project's loads (skills, commands, agents, hooks,
+  plugins, MCP servers, the `agents` session key). Bundled skills stay
+  in both. See [cli.md](cli.md#reduced-modes).
+- `settings.get` diagnostics carry `status_only: true` for a note about
+  a value that was dropped or adjusted (Claude Code's `statusOnly`), next
+  to `expected`, `invalid_value` and `suggestion`. The labels of the
+  sources in messages are Claude Code's: `cli flag` for the session's
+  own settings and `project, gitignored` for the local file.
+
 `Session = {id, name, workspace_path, status, kind, parent_session_id?, parent_turn_id?, parent_call_id?, forked_from_turn_id?, current_turn_id?, config, metadata, version, created_at, updated_at}`
 with `kind ∈ primary | fork | subagent`.
 

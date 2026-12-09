@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 12:40 CET (sandbox credentials and violations, from wave 3A)
+
+**Owner (answers to two questions):**
+- Credential masking and `network.tlsTerminate`: keep fail-closed. A `mask` credential stays hidden as with `deny`, and sxh's proxy does not decrypt HTTPS. Recorded as an owner decision in differences-from-cc.md §8.
+- Sandbox violations: build both as Claude Code, the monitor of refused file writes and the proxy's prompt for a host off the allow list. They are in wave 3 round 2, group 3F.
+
 ## 2026-12-09 11:30 CET (/compact fails with "model: sonnet")
 
 **Owner:** Looks like model aliases cause errors in compaction, align to Claude Code behaviour. (Pasted: "Error during compaction: ... not_found_error ... model: sonnet".)

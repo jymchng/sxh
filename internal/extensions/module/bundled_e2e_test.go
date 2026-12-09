@@ -457,3 +457,33 @@ func TestBundledSkillsDisabled(t *testing.T) {
 		t.Fatal("/security-review is not typable")
 	}
 }
+
+// Review C item 17: DISABLE_DOCTOR_COMMAND (the settings' env) leaves
+// /doctor out of the commands, as Claude Code 2.1.339 answers `Unknown
+// command: /doctor`.
+func TestDoctorCommandSwitch(t *testing.T) {
+	t.Parallel()
+	e := fullEnv(t, map[string]string{
+		"~/settings.json": `{"env": {"DISABLE_DOCTOR_COMMAND": "1"}}`,
+	}, nil)
+	ctx := context.Background()
+	if _, err := e.c.WorkspaceTrustSet(ctx, e.ws, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(e.ws, ".sxh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e.write(".sxh/settings.json", `{"env": {"DISABLE_DOCTOR_COMMAND": "1"}}`)
+	sid := e.session(e.c, "admin")
+	cl, err := e.c.CommandsList(ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := commandMap(cl)
+	if _, ok := m["doctor"]; ok {
+		t.Fatal("/doctor is listed under DISABLE_DOCTOR_COMMAND")
+	}
+	if _, ok := m["simplify"]; !ok {
+		t.Fatal("the other bundled skills went too")
+	}
+}

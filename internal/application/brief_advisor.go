@@ -100,7 +100,14 @@ func (m *briefAdvisorModule) provider(_ *workspace.Workspace, info builtin.Sessi
 	if m.s.inheritedConfig(ctx, sess, ConfigBrief) == "true" {
 		out = append(out, sendUserMessageTool{})
 	}
-	if model := m.s.inheritedConfig(ctx, sess, ConfigAdvisorModel); model != "" {
+	model := m.s.inheritedConfig(ctx, sess, ConfigAdvisorModel)
+	if model == "" {
+		// The advisorModel setting, below --advisor (Claude Code).
+		if snap := m.s.sessionSettings(ctx, sess.ID, sess.WorkspacePath); snap != nil {
+			model, _ = snap.String("advisorModel")
+		}
+	}
+	if model != "" {
 		out = append(out, &advisorTool{m: m, sessionID: info.SessionID, turnID: info.TurnID, model: model})
 	}
 	return out, nil

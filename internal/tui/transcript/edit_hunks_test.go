@@ -188,6 +188,14 @@ func TestRejectedEditNoteAndRejectedWrite(t *testing.T) {
 	if strings.Contains(got, "Wrote 2 lines") {
 		t.Errorf("a rejected write must not read as written:\n%s", got)
 	}
+	// The detailed view names the refused file by its absolute path, as
+	// Claude Code's (capture e3-write-esc-verbose).
+	o := opts()
+	o.Detailed, o.Workspace = true, "/home/dev/src/calc"
+	m.Bottom()
+	if detailed := strings.Join(strip(m.View(f.s, 80, 24, o)), "\n"); !strings.Contains(detailed, "  ⎿  Rejected write to /home/dev/src/calc/n.txt\n") {
+		t.Errorf("detailed view:\n%s", detailed)
+	}
 	if strings.Contains(got, "use z instead") {
 		t.Errorf("the comment is drawn:\n%s", got)
 	}

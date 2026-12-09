@@ -42,6 +42,9 @@ type ApprovalPrompt struct {
 	// parameter to set ("" for the plain refusal). Empty for an ordinary
 	// prompt.
 	DenyOptions []DenyOption `json:"deny_options,omitempty"`
+	// About is what the prompt says about a tool that is not sxh's own
+	// (an MCP tool): {name, description}. Absent for the other tools.
+	About json.RawMessage `json:"about,omitempty"`
 	// AutoBlock: the daemon blocks the request by itself at expires_at
 	// (a prompt that must not hold up an unattended session).
 	AutoBlock bool `json:"auto_block,omitempty"`

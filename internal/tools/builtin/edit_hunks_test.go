@@ -3,6 +3,8 @@ package builtin
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -106,6 +108,16 @@ func TestEditFilePreviewAndResultData(t *testing.T) {
 	}
 	if pv.Preview(context.Background(), json.RawMessage(`{"path":"p.txt","old_string":"absent","new_string":"x"}`)) != nil {
 		t.Fatal("preview of an edit that does not apply must be nil")
+	}
+	// A file outside the working directories has its preview too, as
+	// Claude Code shows the diff in that prompt (PERM-22).
+	outside := filepath.Join(t.TempDir(), "o.txt")
+	if err := os.WriteFile(outside, []byte("a\nb\nc\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	oin, _ := json.Marshal(map[string]any{"path": outside, "old_string": "b", "new_string": "B"})
+	if e, _ := pv.Preview(context.Background(), oin)["edit"].(map[string]any); e == nil || e["path"] != outside || e["replacements"] != 1 {
+		t.Fatalf("outside preview = %v", pv.Preview(context.Background(), oin))
 	}
 	res, err := tool.Execute(context.Background(), in)
 	if err != nil || res.IsError {

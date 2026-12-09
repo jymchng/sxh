@@ -36,16 +36,17 @@ func TestWebFetchPermissions(t *testing.T) {
 		t.Fatalf("plan mode: %+v", v)
 	}
 
+	// Claude Code 2.1.339: one answer, WebFetch(domain:<host>) in the
+	// project's local settings file.
 	opts := GrantOptions(q("https://example.com/a/b?c=1"))
-	var labels []string
-	for _, o := range opts {
-		labels = append(labels, o.Label)
-		if o.Rule != nil && o.Rule.ResourcePattern != "domain:example.com" {
-			t.Fatalf("grant pattern %q", o.Rule.ResourcePattern)
-		}
+	if len(opts) != 2 || opts[0].Label != "Yes" || opts[1].Scope != ScopeLocal ||
+		opts[1].Label != "Yes, and don't ask again for example.com" ||
+		len(opts[1].SettingsRules) != 1 || opts[1].SettingsRules[0] != "WebFetch(domain:example.com)" {
+		t.Fatalf("options %+v", opts)
 	}
-	if strings.Join(labels, "|") != "Yes|Yes, and don't ask again this session for example.com|Yes, and don't ask again for example.com" {
-		t.Fatalf("labels %q", labels)
+	saved, err := ParseRule(opts[1].SettingsRules[0], Allow, RuleContext{})
+	if err != nil || len(saved) == 0 || !ruleMatches(saved[0], q("https://example.com/other")) {
+		t.Fatalf("the saved rule does not cover the host: %v %+v", err, saved)
 	}
 	g := grantRule(&sqlite.Grant{ID: "g", Scope: sqlite.GrantScopeWorkspace, ToolPattern: "WebFetch", ResourcePattern: "domain:example.com", Effect: string(Allow)})
 	if !ruleMatches(g, q("https://example.com/other")) || ruleMatches(g, q("https://evil.com/?x=example.com")) {

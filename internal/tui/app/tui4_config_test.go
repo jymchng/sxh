@@ -632,9 +632,17 @@ func TestStatuslineCommandGetsSessionJSON(t *testing.T) {
 		t.Fatalf("input: %s", raw)
 	}
 	// Unknown data is omitted, not invented.
-	for _, k := range []string{`"cost"`, `"context_window"`, `"effort"`} {
+	for _, k := range []string{`"cost"`, `"context_window"`, `"transcript_path"`} {
 		if strings.Contains(string(raw), k) {
 			t.Errorf("input has %s without data: %s", k, raw)
+		}
+	}
+	// Claude Code 2.1.339's fields that are always sent, and the live
+	// effort level of a model that takes one (CFG-07).
+	for _, k := range []string{`"effort":{"level":"high"}`, `"added_dirs":[]`, `"output_style":{"name":"default"}`,
+		`"exceeds_200k_tokens":false`, `"fast_mode":false`, `"thinking":{"enabled":true}`} {
+		if !strings.Contains(string(raw), k) {
+			t.Errorf("input lacks %s: %s", k, raw)
 		}
 	}
 
@@ -653,6 +661,46 @@ func TestStatuslineCommandGetsSessionJSON(t *testing.T) {
 	}
 	if in.Cost == nil || in.Cost.TotalAPIDurationMS == 0 {
 		t.Fatalf("cost: %s", raw)
+	}
+	if !in.Exceeds200k {
+		t.Fatalf("exceeds_200k_tokens with 250000 input tokens: %s", raw)
+	}
+
+	// The session's style, fast mode, thinking switch and added
+	// directories follow its configuration.
+	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"output_style": "Concise", "fast_mode": "true",
+		"thinking": "off", "effort": "low", "workspace_roots": `["/home/dev/src/lib"]`}}))
+	f.send(statuslineTick{gen: f.m.cfg.sl.gen})
+	raw, _ = os.ReadFile(out)
+	for _, k := range []string{`"effort":{"level":"low"}`, `"added_dirs":["/home/dev/src/lib"]`, `"output_style":{"name":"Concise"}`,
+		`"fast_mode":true`, `"thinking":{"enabled":false}`} {
+		if !strings.Contains(string(raw), k) {
+			t.Errorf("input lacks %s: %s", k, raw)
+		}
+	}
+}
+
+// transcript_path comes from storage.status, asked once per session.
+func TestStatuslineTranscriptPath(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "in.json")
+	cfg, _ := json.Marshal(map[string]any{"statusLine": map[string]any{"type": "command", "command": "cat > " + out + "; echo ready"}})
+	f := cfgFixture(t, map[string]string{"settings.json": string(cfg)}, func(l *daemonlink.FakeLink) {
+		scriptModels(l)
+		l.Caps.Methods["storage.status"] = true
+		l.Respond("storage.status", map[string]any{"session": map[string]any{"transcript_path": "/home/dev/.sxh/projects/calc/ses-1.jsonl"}})
+	}, "model_switch")
+	f.mustContain("ready")
+	raw, _ := os.ReadFile(out)
+	if !strings.Contains(string(raw), `"transcript_path":"/home/dev/.sxh/projects/calc/ses-1.jsonl"`) {
+		t.Fatalf("input: %s", raw)
+	}
+	f.send(statuslineTick{gen: f.m.cfg.sl.gen})
+	if n := len(f.link.CallsTo("storage.status")); n != 1 {
+		t.Fatalf("storage.status asked %d times, want 1", n)
+	}
+	raw, _ = os.ReadFile(out)
+	if !strings.Contains(string(raw), `"transcript_path":"/home/dev/.sxh/projects/calc/ses-1.jsonl"`) {
+		t.Fatalf("second input: %s", raw)
 	}
 }
 
@@ -710,20 +758,50 @@ func TestStatuslineDebounceAndRefresh(t *testing.T) {
 	}
 }
 
-func TestStatuslineRunsOneAtATime(t *testing.T) {
-	f := slFixture("echo n")(t)
+// CFG-07: one run at a time, and a newer update cancels the running
+// script (Claude Code): its output is dropped and the command starts
+// over with the new input.
+func TestStatuslineNewerUpdateCancelsTheRun(t *testing.T) {
+	dir := t.TempDir()
+	slow, mark := filepath.Join(dir, "slow"), filepath.Join(dir, "started")
+	// The run that finds "slow" waits; the runs after it answer at once.
+	f := slFixture("if [ -e " + slow + " ]; then rm " + slow + "; touch " + mark + "; sleep 30; echo stale; " +
+		"elif [ -e " + mark + " ]; then echo fresh; else echo first; fi")(t)
+	f.mustContain("first")
+	if err := os.WriteFile(slow, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	var ticks []tea.Msg
 	statuslineDelay = func(d time.Duration, msg tea.Msg) tea.Cmd { ticks = append(ticks, msg); return nil }
+	runs := f.m.cfg.sl.runs
 	cmd := f.m.statuslineExec() // started, not finished
 	if cmd == nil || !f.m.cfg.sl.running {
 		t.Fatal("run did not start")
 	}
+	done := make(chan tea.Msg, 1)
+	go func() { done <- cmd() }()
+	for i := 0; i < 500; i++ {
+		if _, err := os.Stat(mark); err == nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	if again := f.m.statuslineExec(); again != nil || !f.m.cfg.sl.dirty {
 		t.Fatal("a second run started while one was running")
 	}
-	f.run(cmd, 0)
-	if f.m.cfg.sl.running || f.m.cfg.sl.dirty || len(ticks) != 1 {
-		t.Fatalf("after the run: running=%v dirty=%v ticks=%d", f.m.cfg.sl.running, f.m.cfg.sl.dirty, len(ticks))
+	var msg tea.Msg
+	select {
+	case msg = <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the running script was not cancelled")
+	}
+	f.send(msg)
+	if f.m.cfg.sl.running || f.m.cfg.sl.dirty || f.m.cfg.sl.runs != runs+2 {
+		t.Fatalf("after the cancelled run: running=%v dirty=%v runs=%d (want %d)", f.m.cfg.sl.running, f.m.cfg.sl.dirty, f.m.cfg.sl.runs, runs+2)
+	}
+	st, _ := f.m.s.Ext(statusline.ExtCommand).(*statusline.CommandState)
+	if st == nil || st.Text != "fresh" || st.Err != "" {
+		t.Fatalf("status line after the cancel: %+v", st)
 	}
 }
 

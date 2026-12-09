@@ -145,6 +145,9 @@ type ApprovalDetail struct {
 	Effects      []string
 	GrantOptions json.RawMessage // JSON array
 	Applied      json.RawMessage // JSON object, "{}" until decided
+	// About is the JSON object {name, description} a prompt shows about
+	// a tool that is not sxh's own (an MCP tool); empty otherwise.
+	About json.RawMessage
 	// AutoBlock is not stored: the permission service sets it on the
 	// details of a pending approval it blocks by itself at the deadline
 	// (a pending approval does not outlive the daemon process).
@@ -171,11 +174,11 @@ func (ApprovalDetailRepo) PutTx(ctx context.Context, r Runner, d *ApprovalDetail
 	if err != nil {
 		return err
 	}
-	_, err = r.ExecContext(ctx, `INSERT INTO approval_details (approval_id, title, risk, reason, effects, grant_options, applied)
-		VALUES(?,?,?,?,?,?,?)
+	_, err = r.ExecContext(ctx, `INSERT INTO approval_details (approval_id, title, risk, reason, effects, grant_options, applied, about)
+		VALUES(?,?,?,?,?,?,?,?)
 		ON CONFLICT(approval_id) DO UPDATE SET title=excluded.title, risk=excluded.risk, reason=excluded.reason,
-			effects=excluded.effects, grant_options=excluded.grant_options, applied=excluded.applied`,
-		d.ApprovalID, d.Title, d.Risk, d.Reason, string(fx), rawOr(d.GrantOptions, "[]"), rawOr(d.Applied, "{}"))
+			effects=excluded.effects, grant_options=excluded.grant_options, applied=excluded.applied, about=excluded.about`,
+		d.ApprovalID, d.Title, d.Risk, d.Reason, string(fx), rawOr(d.GrantOptions, "[]"), rawOr(d.Applied, "{}"), rawOr(d.About, ""))
 	if err != nil {
 		return fmt.Errorf("sqlite: put approval detail %s: %w", d.ApprovalID, err)
 	}
@@ -196,9 +199,9 @@ func (ApprovalDetailRepo) SetAppliedTx(ctx context.Context, r Runner, approvalID
 // (created before migration 0003) yields empty details, not an error.
 func (ApprovalDetailRepo) GetTx(ctx context.Context, r Runner, approvalID string) (*ApprovalDetail, error) {
 	d := &ApprovalDetail{ApprovalID: approvalID, Effects: []string{}, GrantOptions: json.RawMessage("[]"), Applied: json.RawMessage("{}")}
-	var fx, opts, applied string
-	err := r.QueryRowContext(ctx, `SELECT title, risk, reason, effects, grant_options, applied FROM approval_details WHERE approval_id=?`,
-		approvalID).Scan(&d.Title, &d.Risk, &d.Reason, &fx, &opts, &applied)
+	var fx, opts, applied, about string
+	err := r.QueryRowContext(ctx, `SELECT title, risk, reason, effects, grant_options, applied, about FROM approval_details WHERE approval_id=?`,
+		approvalID).Scan(&d.Title, &d.Risk, &d.Reason, &fx, &opts, &applied, &about)
 	if errors.Is(err, sql.ErrNoRows) {
 		return d, nil
 	}
@@ -211,5 +214,8 @@ func (ApprovalDetailRepo) GetTx(ctx context.Context, r Runner, approvalID string
 	}
 	d.GrantOptions = json.RawMessage(rawOr(json.RawMessage(opts), "[]"))
 	d.Applied = json.RawMessage(rawOr(json.RawMessage(applied), "{}"))
+	if about != "" && json.Valid([]byte(about)) {
+		d.About = json.RawMessage(about)
+	}
 	return d, nil
 }

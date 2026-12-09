@@ -565,7 +565,43 @@ func (m *AgentsModule) DefinitionsFor(ctx context.Context, sessionID string) (ag
 func (m *AgentsModule) SessionDefinitions(ctx context.Context, sessionID, workspaceRoot string) agents.Set {
 	runTrusted, ignored := m.s.RunTrust(ctx, sessionID)
 	trusted := !ignored && (runTrusted || m.trusted(ctx, workspaceRoot))
-	set := m.s.withSessionAgents(ctx, sessionID, workspaceRoot, m.definitions(ctx, workspaceRoot, trusted))
+	// Claude Code 2.1.339 (live): --setting-sources also decides whose
+	// agent files load; bare mode discovers no custom agent, and safe
+	// mode none either, with --agents ignored and without the built-in
+	// statusline-setup agent (its status line never shows there).
+	sources, reduced := "", ""
+	if sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), sessionID); err == nil {
+		sources = m.s.inheritedConfig(ctx, sess, ConfigSettingSources)
+		reduced = m.s.inheritedConfig(ctx, sess, ConfigReducedMode)
+	}
+	var set agents.Set
+	if sources == "" && reduced == "" {
+		set = m.definitions(ctx, workspaceRoot, trusted)
+	} else {
+		loc := agents.Locations{WorkspaceRoot: workspaceRoot, Trusted: trusted && SourceEnabled(sources, "project") && reduced == "",
+			ManagedDir: agents.ManagedAgentsDir(settings.ResolvePaths().Managed)}
+		if SourceEnabled(sources, "user") && reduced == "" {
+			loc.UserDir = m.userDir()
+		}
+		set = agents.Discover(loc)
+		if reduced == "" {
+			set = m.s.withPluginAgents(ctx, workspaceRoot, set)
+		}
+	}
+	if reduced == ReducedSafe {
+		kept := set.Definitions[:0:0]
+		for _, d := range set.Definitions {
+			if d.Name != "statusline-setup" {
+				kept = append(kept, d)
+			}
+		}
+		set.Definitions = kept
+		if m.sessionAgents(ctx, sessionID) != "" {
+			set.Diagnostics = append(set.Diagnostics, agents.Diagnostic{Path: "--agents", Reason: "ignored in safe mode (user-supplied custom agents are disabled)"})
+		}
+		return set
+	}
+	set = m.s.withSessionAgents(ctx, sessionID, workspaceRoot, set)
 	raw := m.sessionAgents(ctx, sessionID)
 	if raw == "" {
 		return set

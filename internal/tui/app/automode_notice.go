@@ -61,3 +61,47 @@ func (m *Model) autoModeEntryNotice() tea.Cmd {
 	m.tr.Sync(m.s, m.s.PutLocalItem(&it))
 	return m.setPref(prefs.SeenAutoEntryWarning, true)
 }
+
+// planBypassNotice is Claude Code 2.1.339's notice when a session that
+// started in bypass permissions enters plan mode (sxh: a session that
+// started in bypassPermissions or has been in it; sxh-daemon then does
+// not ask in plan mode either).
+const planBypassNotice = "Session was started with bypass permissions, so plan mode won't ask before most edits or commands. Start a new session without bypass permissions for prompts in plan mode."
+
+// configBypassStarted is permissions.ConfigBypassStarted.
+const configBypassStarted = "permission_bypass_started"
+
+type planBypassState struct{ shown bool }
+
+func init() {
+	RegisterAttachHook(func(m *Model) tea.Cmd { return m.planBypassEntryNotice() })
+	RegisterChangeHook(func(m *Model, ch state.Change) tea.Cmd {
+		if !ch.Session && !ch.Reset {
+			return nil
+		}
+		return m.planBypassEntryNotice()
+	})
+}
+
+// planBypassEntryNotice adds the notice each time the session enters
+// plan mode after bypass permissions.
+func (m *Model) planBypassEntryNotice() tea.Cmd {
+	st := feature[planBypassState](m, "plan_bypass_notice")
+	if m.s.PermissionMode() != ModePlan {
+		st.shown = false
+		return nil
+	}
+	if st.shown || m.s.Config(configBypassStarted) != "true" {
+		return nil
+	}
+	st.shown = true
+	var seq int64
+	if items := m.s.Items(); len(items) > 0 {
+		seq = items[len(items)-1].Seq
+	}
+	content, _ := json.Marshal(map[string]string{"text": planBypassNotice, "subtype": "notice"})
+	it := state.Item{ID: "plan-bypass-notice-" + newQueryID(), SessionID: m.sid(), Type: state.ItemSystem,
+		Content: content, Seq: seq, CreatedAt: m.now}
+	m.tr.Sync(m.s, m.s.PutLocalItem(&it))
+	return nil
+}

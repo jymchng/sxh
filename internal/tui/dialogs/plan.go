@@ -80,7 +80,20 @@ type Plan struct {
 	sent   bool
 	notice string
 	fb     string // feedback typed on option 3
+	// empty: no plan was written. Claude Code 2.1.339 then asks "Exit
+	// plan mode?" / "Claude wants to exit plan mode" with "Yes, and
+	// switch to default (ask each time) for this session" and "No".
+	empty bool
 }
+
+// The empty-plan prompt.
+const (
+	exitPlanTitle = "Exit plan mode?"
+	exitPlanWhat  = "sxh wants to exit plan mode"
+	exitPlanYes   = "Yes, and switch to default (ask each time) for this session"
+	exitPlanMode  = "default (ask each time)"
+	exitPlanNo    = "No"
+)
 
 // PlanID is the dialog id for a plan interaction.
 func PlanID(interactionID string) string { return "plan:" + interactionID }
@@ -95,6 +108,12 @@ func NewPlan(env Env, in *state.Interaction, o PlanOptions) *Plan {
 		if p.path == "" {
 			p.path = pf.Path
 		}
+	}
+	if strings.TrimSpace(text) == "" {
+		p.empty = true
+		p.sel = NewSelect([]Option{{Label: exitPlanYes, Value: "default"}, {Label: exitPlanNo, Value: "no"}})
+		p.sel.Inert = !o.CanAnswer
+		return p
 	}
 	first := Option{Label: "Yes, auto-accept edits", Value: "acceptEdits"}
 	if in.PlanOffersAuto() {
@@ -135,11 +154,20 @@ func (p *Plan) answer(value string) PlanAnswerIntent {
 	return a
 }
 
-// feedbackIndex is the cursor of the feedback option.
-func (p *Plan) feedbackIndex() int { return len(p.sel.Options) - 1 }
+// feedbackIndex is the cursor of the feedback option (-1 for the
+// empty-plan prompt, which has none).
+func (p *Plan) feedbackIndex() int {
+	if p.empty {
+		return -1
+	}
+	return len(p.sel.Options) - 1
+}
 
 // SetContent replaces the plan shown (after plan.get).
 func (p *Plan) SetContent(text, path string) {
+	if p.empty && strings.TrimSpace(text) == "" {
+		return
+	}
 	p.text = text
 	if path != "" {
 		p.path = path
@@ -182,6 +210,9 @@ func (p *Plan) typing(a keymap.Action, key string) bool {
 
 // HandleAction implements Dialog.
 func (p *Plan) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	if p.empty {
+		return p.emptyAction(env, a, key)
+	}
 	switch a {
 	case ActionPlanEdit:
 		if !env.HasGate(GatePlanFiles) {
@@ -251,9 +282,68 @@ func (p *Plan) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd
 	return false, nil
 }
 
+// emptyAction handles the keys of the empty-plan prompt: Yes leaves plan
+// mode for the default mode, No (or Esc) rejects.
+func (p *Plan) emptyAction(env Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	reject := func() tea.Cmd {
+		p.sent = true
+		return intent(InteractionCancelIntent{InteractionID: p.iid, Kind: state.KindPlan, Reason: "plan rejected"})
+	}
+	if a == keymap.SelectCancel {
+		if p.disabled(env) {
+			if p.sel.Inert {
+				return true, Close(p.id, "")
+			}
+			return true, nil
+		}
+		return true, reject()
+	}
+	if p.disabled(env) {
+		return a == keymap.SelectAccept || a == keymap.SelectChoose || a == keymap.SelectPrev || a == keymap.SelectNext, nil
+	}
+	switch p.sel.Action(a, key) {
+	case SelectMoved:
+		return true, nil
+	case SelectChosen:
+		if o, _ := p.sel.Current(); o.Value == "no" {
+			return true, reject()
+		}
+		p.sent = true
+		return true, intent(PlanAnswerIntent{InteractionID: p.iid, Approved: true, NextMode: "default"})
+	}
+	return a == keymap.AppCycleMode || a == keymap.ConfirmAmend || a == ActionPlanEdit, nil
+}
+
+// emptyView draws the empty-plan prompt.
+func (p *Plan) emptyView(env Env, w, h int) []string {
+	th, g := env.Theme, env.Glyphs
+	body := []string{" " + th.RenderMerged(exitPlanTitle, theme.Suggestion, theme.TextStrong), ""}
+	body = append(body, Indent(exitPlanWhat, w, 1)...)
+	body = append(body, "")
+	opts := p.sel.View(th, g, w)
+	// The mode's name is bold in the first option, as in Claude Code.
+	if len(opts) > 0 && strings.Contains(opts[0], exitPlanMode) && p.sel.Cursor == 0 && !p.sel.Inert {
+		sug := th.Spec(theme.Suggestion)
+		opts[0] = strings.Replace(opts[0], sug.Render(exitPlanYes),
+			sug.Render("Yes, and switch to ")+sug.Merge(theme.Spec{Bold: true}).Render(exitPlanMode)+sug.Render(" for this session"), 1)
+	}
+	body = append(body, opts...)
+	hint := "Enter to confirm · Esc to cancel"
+	switch {
+	case p.sel.Inert:
+		hint = "Waiting for an approver · you are attached as " + nonEmptyStr(p.o.Role, "observer")
+	case env.Session != nil && env.Session.Conn().State != state.ConnConnected:
+		hint = "Answers are disabled while disconnected from sxh-daemon"
+	case p.sent:
+		hint = "Sending answer…"
+	}
+	f := Frame{RuleTok: theme.Suggestion, Margin: 1, Hint: term.Truncate(hint, max1(w-1))}
+	return f.Render(env, body, w, h)
+}
+
 // HandleKey implements Dialog: typing on option 3 writes the feedback.
 func (p *Plan) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
-	if p.disabled(env) || p.sel.Cursor != p.feedbackIndex() {
+	if p.disabled(env) || p.empty || p.sel.Cursor != p.feedbackIndex() {
 		return false, nil
 	}
 	switch msg.String() {
@@ -276,7 +366,7 @@ func (p *Plan) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 
 // Paste adds pasted text to the feedback field.
 func (p *Plan) Paste(text string) bool {
-	if p.sel.Inert || p.sel.Cursor != p.feedbackIndex() {
+	if p.sel.Inert || p.empty || p.sel.Cursor != p.feedbackIndex() {
 		return false
 	}
 	p.fb += term.Sanitize(text, term.Inline)
@@ -337,6 +427,9 @@ func (p *Plan) Height(env Env, w int) int { return len(p.View(env, w, 1<<20)) }
 
 // View implements Dialog.
 func (p *Plan) View(env Env, w, h int) []string {
+	if p.empty {
+		return p.emptyView(env, w, h)
+	}
 	th, g := env.Theme, env.Glyphs
 	head := []string{
 		" " + th.RenderMerged("Ready to code?", theme.Suggestion, theme.TextStrong),

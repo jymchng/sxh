@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"github.com/sxh-io/sxh/internal/tui/commands"
 	"reflect"
 	"strings"
 	"testing"
@@ -1186,4 +1187,16 @@ func TestPluginDiscoverInstall(t *testing.T) {
 		t.Fatalf("marketplace add params %+v", a)
 	}
 	g.mustContain("Successfully added marketplace: git-mkt")
+}
+
+// /skill-doctor answers as Claude Code 2.1.339 does without traffic to
+// Anthropic (captured), and is not in the menu.
+func TestSkillDoctorIsNotAvailable(t *testing.T) {
+	f := newTUI4Fixture(t, nil, "skills")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	f.command("/skill-doctor")
+	f.mustContain("∷ /skill-doctor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.")
+	if c, _ := commands.Lookup("skill-doctor"); c == nil || !c.Hidden {
+		t.Fatalf("skill-doctor command %+v", c)
+	}
 }

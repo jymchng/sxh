@@ -85,7 +85,28 @@ type Picker struct {
 	// syntaxName is Claude Code's syntax theme of the theme in use
 	// (SyntaxThemeName).
 	syntaxName string
+	// safeExit is set in safe mode: how to leave it ("restart without
+	// --safe-mode"); the picker then says custom themes are disabled.
+	safeExit string
+	// onboarding: the first-run chooser (LAUNCH-16).
+	onboarding bool
 }
+
+// SetOnboarding makes the picker the first-run chooser (LAUNCH-16,
+// Claude Code 2.1.339's onboarding step):
+//
+//	Let's get started.
+//
+//	Choose the text style that looks best with your terminal   (bold)
+//	To change this later, run /theme                           (dim)
+//
+// then the list, the preview and the syntax theme line; no title, no
+// hint row, and no `New custom theme…` row.
+func (p *Picker) SetOnboarding() { p.onboarding, p.canCreate = true, false }
+
+// SetSafeMode marks a safe-mode session: Claude Code's line "Custom
+// themes are disabled in safe mode — <exit> to create or edit them".
+func (p *Picker) SetSafeMode(exit string) { p.safeExit = exit }
 
 // SyntaxThemeName is Claude Code's syntax theme for a theme (Le): "ansi"
 // for the ANSI themes, "Monokai Extended" for the dark ones, else
@@ -337,9 +358,26 @@ func sampleRow(env dialogs.Env, t *theme.Theme, w int, syntax bool) string {
 // body builds the pane at a detail level: 0 everything, 1 without the
 // subtitle, 2 also without the sample row, 3 the list only.
 func (p *Picker) body(env dialogs.Env, w, level int) (head, list, tail []string) {
-	head = []string{kit.Title(env, "Theme"), ""}
-	if level < 1 {
+	if p.onboarding {
+		head = []string{" Let's get started.", ""}
+		for _, l := range term.Wrap("Choose the text style that looks best with your terminal", max(w-1, 1)) {
+			head = append(head, " "+env.Theme.Spec(theme.Text).Merge(theme.Spec{Bold: true}).Render(l))
+		}
+		for _, l := range term.Wrap("To change this later, run /theme", max(w-1, 1)) {
+			head = append(head, " "+env.Theme.Render(theme.Subtle, l))
+		}
+		head = append(head, "")
+		if level >= 1 {
+			head = head[2:]
+		}
+	} else {
+		head = []string{kit.Title(env, "Theme"), ""}
+	}
+	if level < 1 && !p.onboarding {
 		head = append(head, kit.Para(env, "Choose the text style that looks best with your terminal", w, 2, theme.Text)...)
+		if p.safeExit != "" {
+			head = append(head, kit.Para(env, "Custom themes are disabled in safe mode — "+p.safeExit+" to create or edit them", w, 2, theme.Subtle)...)
+		}
 		head = append(head, "")
 	}
 	if e, ok := p.Highlighted(); ok && e.Custom {
@@ -384,6 +422,25 @@ func (p *Picker) Height(env dialogs.Env, w int) int {
 }
 
 func (p *Picker) View(env dialogs.Env, w, h int) []string {
+	if p.onboarding {
+		// The chooser is the whole screen: no frame, no hint row.
+		var head, list, tail []string
+		for level := 0; level <= 3; level++ {
+			head, list, tail = p.body(env, w, level)
+			if len(head)+len(list)+len(tail) <= h {
+				break
+			}
+		}
+		out := append([]string(nil), head...)
+		for _, l := range append(list, tail...) {
+			// Claude Code's first-run screen has a margin of one column.
+			out = append(out, strings.TrimPrefix(l, " "))
+		}
+		if len(out) > h && h > 0 {
+			out = out[:h]
+		}
+		return out
+	}
 	f := dialogs.Frame{RuleTok: theme.Rule, Margin: 2, Hint: p.hint(w)}
 	var head, list, tail []string
 	for level := 0; level <= 3; level++ {

@@ -53,6 +53,10 @@ type CommandInfo struct {
 	// skills: /code-review is also /review).
 	Aliases         []string `json:"aliases,omitempty"`
 	MenuDescription string   `json:"menu_description,omitempty"`
+	// Unlisted: the command runs when typed as /name but belongs in no
+	// list or menu (a user or project skill or command in bare mode, as
+	// Claude Code's --bare: "Skills still resolve via /skill-name").
+	Unlisted bool `json:"unlisted,omitempty"`
 }
 
 // CommandsListResult is the result of commands.list.

@@ -217,16 +217,24 @@ once). Result:
   excluded_commands: [string],
   managed: bool,              // the managed settings set the sandbox
   network: {
-    mode: "none" | "proxy",
+    mode: "none" | "proxy" | "own_proxy",          // own_proxy: the user's own proxy carries the traffic
     allowed_domains: [string], denied_domains: [string],
     proxy?: "unix:<path>" | "127.0.0.1:<port>",   // once started
-    blocked: [{host, port, reason, at, count}]     // most recent first, at most 50
+    blocked: [{host, port, reason, at, count}],    // most recent first, at most 50
+    http_proxy_port?, socks_proxy_port?: int,      // the user's own proxies
+    allow_all_unix_sockets?: bool, allow_unix_sockets?: [string],
+    allow_local_binding?: bool, allow_mach_lookup?: [string]
   },
   filesystem: {
     allow_write: [string],
+    deny_write?: [string], deny_read?: [string], allow_read?: [string],   // as written in the settings
+    disabled?: bool,          // no file-system isolation
     protected: [string],      // read-only inside each root
     hidden: [string]          // the daemon's paths commands cannot see
   },
+  credential_files?: [string],  // hidden from sandboxed commands
+  credential_env?: [string],    // unset for sandboxed commands
+  weaker?: [string],            // the settings that loosen the sandbox, e.g. "filesystem.disabled"
   // with session_id:
   session_id, writable_dirs: [string], tmpdir?
 }
@@ -285,29 +293,80 @@ See [configuration](../daemon-settings.md#sandbox).
 | `sandbox.network.denied_domains` | `[]` | `network.deniedDomains` | hosts always refused |
 | `sandbox.filesystem.allow_write` | `[]` | `filesystem.allowWrite` | extra writable directories (absolute or `~/`) |
 | `sandbox.bwrap_path` | PATH | — | the bubblewrap binary |
+| `sandbox.filesystem.deny_write` | `[]` | `filesystem.denyWrite` | paths commands cannot write, also inside a writable directory; one that does not exist yet cannot be created |
+| `sandbox.filesystem.deny_read` | `[]` | `filesystem.denyRead` | paths commands cannot read (a directory reads as empty, a file as empty); a glob names every match |
+| `sandbox.filesystem.allow_read` | `[]` | `filesystem.allowRead` | paths inside a denied one that stay readable |
+| `sandbox.filesystem.allow_managed_read_paths_only` | `false` | `filesystem.allowManagedReadPathsOnly` | only the managed settings' `allowRead` counts |
+| `sandbox.filesystem.disabled` | `false` | `filesystem.disabled` | no file-system isolation; network and Unix sockets stay confined, the daemon's state stays hidden |
+| `sandbox.network.strict_allowlist` | `false` | `network.strictAllowlist` | the project's allowed domains and `WebFetch(domain:…)` allow rules are left out (sxh's proxy never asks, so hosts off the list are always refused) |
+| `sandbox.network.allow_managed_domains_only` | `false` | `network.allowManagedDomainsOnly` | only the managed settings' allowed domains and `WebFetch(domain:…)` allow rules count |
+| `sandbox.network.allow_all_unix_sockets` | `false` | `network.allowAllUnixSockets` | Unix sockets are usable (Linux: no seccomp filter is installed) |
+| `sandbox.network.allow_unix_sockets` | `[]` | `network.allowUnixSockets` | macOS: socket paths commands may use; ignored on Linux, as in Claude Code |
+| `sandbox.network.allow_local_binding` | `false` | `network.allowLocalBinding` | macOS: commands may bind and reach localhost ports |
+| `sandbox.network.allow_mach_lookup` | `[]` | `network.allowMachLookup` | macOS: more Mach services (`com.example.*` matches a prefix) |
+| `sandbox.network.http_proxy_port`, `socks_proxy_port` | none | `network.httpProxyPort`, `socksProxyPort` | the user's own proxy on 127.0.0.1, used instead of the daemon's for that kind of traffic |
+| `sandbox.network.tls_terminate` | none | `network.tlsTerminate` | accepted; no effect (see "Not covered") |
+| `sandbox.ignore_violations` | `{}` | `ignoreViolations` | violations left out of a command's `<sandbox_violations>` block: command pattern (`*` for all) to the texts of the violations |
+| `sandbox.enable_weaker_nested_sandbox` | `false` | `enableWeakerNestedSandbox` | Linux: bind the host's `/proc` instead of mounting a fresh one, and do not disable user namespaces |
+| `sandbox.allow_nested_user_namespaces` | `false` | `allowNestedUserNamespaces` | Linux: commands may create user namespaces |
+| `sandbox.enable_weaker_network_isolation` | `false` | `enableWeakerNetworkIsolation` | macOS: allow `com.apple.trustd.agent` |
+| `sandbox.allow_apple_events` | `false` | `allowAppleEvents` | macOS: allow Apple Events and `open` |
+| `sandbox.allow_managed_excluded_commands_only` | `false` | `allowManagedExcludedCommandsOnly` | only the managed settings' excluded commands count; `sandbox.update` refuses an exclusion |
+| — (settings files only) | none | `credentials.files`, `credentials.envVars` | credential files are hidden and credential variables unset for sandboxed commands (`deny` and `mask` alike, see "Not covered") |
 
 A session's sandbox is read, as Claude Code reads it, from its merged
 settings (managed, `--settings`, local, project, user: a scalar of the
 highest scope that sets it wins, lists add up) over the daemon
 configuration (`config.json` and the user settings it started with).
-Under the strict sandbox (`allowUnsandboxedCommands: false` in the
-managed or `--settings` scope) only the managed, `--settings` and user
-scopes' `excludedCommands` count. Sessions whose network lists differ get
-their own proxy. `sandbox.status` with a `session_id` reports that
-session's values; without one, the daemon's. `bwrap_path` is daemon-wide.
+Sessions whose network settings differ get their own proxy.
+`sandbox.status` with a `session_id` reports that session's values;
+without one, the daemon's. `bwrap_path` is daemon-wide.
+
+Paths are absolute, start with `~/`, or are taken from the session's
+workspace. The permission rules of the settings files join the lists, as
+in Claude Code: `WebFetch(domain:…)` allow rules the allowed domains and
+deny rules the denied ones, `Edit(…)` allow rules `allowWrite` and deny
+rules `denyWrite`, `Read(…)` deny rules `denyRead` (a rule that names one
+path or `dir/**`).
+
+### Which settings files count
+
+As the notes of Claude Code 2.1.337's settings schema. The project's
+files are `.sxh/settings.json` and `.sxh/settings.local.json`; the
+trusted ones are the managed settings, `--settings` and the user
+settings.
+
+| Keys | Rule |
+|---|---|
+| `allowManagedDomainsOnly`, `allowManagedReadPathsOnly`, `allowManagedExcludedCommandsOnly` | count only when the managed settings set them |
+| `strictAllowlist`, `tlsTerminate`, `allowAppleEvents` | trusted files only |
+| `allowNestedUserNamespaces` | `true` from the project's files is ignored |
+| `filesystem.disabled` | trusted files only; the managed settings alone once they set any `sandbox.filesystem` key or deny a credential file |
+| `excludedCommands`, `allowedDomains`, `allowUnixSockets`, `allowMachLookup`, `ignoreViolations` | under the strict sandbox (`allowUnsandboxedCommands: false` in the managed or `--settings` scope) or `allowManagedDomainsOnly`, the project's values are ignored |
+| `allowAllUnixSockets`, `allowLocalBinding`, `enableWeakerNestedSandbox`, `enableWeakerNetworkIsolation` | under the same condition, `true` from the project's files is ignored |
+| `allowedDomains` | with `strictAllowlist` the project's are left out; with `allowManagedDomainsOnly` only the managed ones count |
+| `httpProxyPort`, `socksProxyPort` | the project's values are ignored under the strict sandbox, with `strictAllowlist`, or when the managed or `--settings` scope denies a domain; with `allowManagedDomainsOnly` only the managed settings set them |
+| `allowRead`, `allowWrite` | a value of the project's files at or under a path the trusted files deny reading, or written as a glob while they deny one, is ignored |
+| `deniedDomains`, `denyRead`, `denyWrite` | every file counts |
 
 ## Not covered
 
-- The macOS backend is untested.
-- No `allowUnixSockets` or `allowLocalBinding`: on Linux sandboxed commands
-  cannot create Unix sockets at all (Claude Code's Linux sandbox cannot allow
-  one by path either), and local ports they open live in their private
-  network namespace. Debuggers (`strace`, `gdb`) do not work inside the
-  sandbox (no `ptrace`).
-- No `filesystem.denyRead`: reads are allowed everywhere except the daemon's
-  own state.
-- Non-HTTP protocols reach allowed hosts only through tools that speak HTTP
-  `CONNECT` to `HTTPS_PROXY`; there is no SOCKS proxy.
+- The macOS backend is untested (its profile text is tested on every
+  platform).
+- On Linux `allowUnixSockets` is ignored (the filter cannot see paths; so
+  in Claude Code) and `allowLocalBinding` does not apply: local ports
+  commands open live in their private network namespace. Debuggers
+  (`strace`, `gdb`) do not work inside the sandbox (no `ptrace`) unless
+  `allowAllUnixSockets` removes the filter.
+- No credential masking: Claude Code's `mask` mode shows sandboxed
+  commands a placeholder and its proxy puts the real value back on the
+  way out, which needs TLS termination (`network.tlsTerminate`). In sxh a
+  masked file is hidden and a masked variable unset, as a denied one is
+  (Claude Code degrades the same way on macOS and Windows), and
+  `tlsTerminate` has no effect. `credentials.awsPairs`, `sigv4` and
+  `allowPlaintextInject` belong to masking and are stored.
+- Violations are reported for refused hosts only; sxh has no monitor of
+  refused file writes.
 - A file that does not exist (`.mcp.json`, `.envrc`) is not guarded: a
   sandboxed command can create it. `.mcp.json` servers still need workspace
   trust and approval.

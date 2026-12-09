@@ -76,6 +76,7 @@ type asking struct {
 	approval *state.Approval
 	in       interaction
 	scopes   []string       // approval: grant scopes offered as options 2..
+	labels   []string       // approval: the daemon's label of each scope ("" = none)
 	q        int            // question: index of the question being asked
 	answers  map[string]any // question: collected answers
 	other    bool           // the next line is free text for the current question
@@ -95,9 +96,19 @@ func (p *Printer) current(s *state.Session) *asking {
 			return ask
 		}
 		if p.Grants {
+			// The daemon's answers, in its words (Claude Code's "Yes,
+			// and don't ask again for: npm run *"); an older daemon
+			// lists scopes only.
+			for _, g := range a.GrantOptions {
+				if g.Scope != "" && g.Scope != "once" {
+					ask.scopes = append(ask.scopes, g.Scope)
+					ask.labels = append(ask.labels, term.Sanitize(g.Label, term.Inline))
+				}
+			}
 			for _, sc := range a.Scopes {
-				if sc != "" && sc != "once" {
+				if len(a.GrantOptions) == 0 && sc != "" && sc != "once" {
 					ask.scopes = append(ask.scopes, sc)
+					ask.labels = append(ask.labels, "")
 				}
 			}
 		}
@@ -168,12 +179,21 @@ func (p *Printer) printPrompt(s *state.Session) {
 			p.line("", "  "+firstLine(a.Summary))
 		}
 		opts := []string{"Yes"}
-		for _, sc := range ask.scopes {
+		for i, sc := range ask.scopes {
+			if i < len(ask.labels) && ask.labels[i] != "" {
+				opts = append(opts, ask.labels[i])
+				continue
+			}
 			opts = append(opts, "Yes, and don't ask again "+scopeLabel(sc, a.Tool))
 		}
 		opts = append(opts, "No")
 		p.menu(opts)
 		p.line("", fmt.Sprintf("Type 1-%d and Enter (y or n also work).", len(opts)))
+	case ask.in.Kind == itemPlan && strings.TrimSpace(ask.in.Plan) == "":
+		// Claude Code's prompt when no plan was written.
+		p.line("plan:", "Exit plan mode? sxh wants to exit plan mode")
+		p.menu([]string{"Yes, and switch to default (ask each time) for this session", "No"})
+		p.line("", "Type 1-2 and Enter.")
 	case ask.in.Kind == itemPlan:
 		p.line("plan:", "Ready to code? Here is the plan:")
 		for _, l := range strings.Split(strings.TrimRight(term.Sanitize(ask.in.Plan, term.Prose), "\n"), "\n") {
@@ -348,6 +368,17 @@ func (p *Printer) inputPlan(line string) *Reply {
 	ask := p.ask
 	if ask.feedback {
 		return &Reply{Kind: ReplyAnswer, ID: ask.in.ID, Answer: map[string]any{"approved": false, "feedback": line}}
+	}
+	if strings.TrimSpace(ask.in.Plan) == "" {
+		// "Exit plan mode?": 1 leaves plan mode, 2 stays.
+		switch strings.ToLower(line) {
+		case "1", "y", "yes":
+			return &Reply{Kind: ReplyAnswer, ID: ask.in.ID, Answer: map[string]any{"approved": true, "next_mode": "default"}}
+		case "2", "n", "no":
+			return &Reply{Kind: ReplyAnswer, ID: ask.in.ID, Answer: map[string]any{"approved": false}}
+		}
+		p.invalid(2)
+		return nil
 	}
 	switch line {
 	case "1":

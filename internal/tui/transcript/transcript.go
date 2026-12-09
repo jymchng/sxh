@@ -42,9 +42,27 @@ import (
 type Header struct {
 	Version, DaemonVersion, Model, Provider, Cwd string
 	Notice                                       string
+	// Effort is the effort level set for the session (the --effort flag,
+	// /effort, the effortLevel settings, the environment variable); ""
+	// when none is set (the model's default). The model line then reads
+	// "<Model> with <Effort> effort · <Provider>", as Claude Code's
+	// "Opus 5.5 with high effort · API Usage Billing" (LAUNCH-17).
+	Effort string
 	// Announcement is the companyAnnouncements line chosen at start-up.
 	Announcement string
+	// SafeMode is set in a safe-mode session (--safe-mode): the line
+	// under the notice that says how to leave it ("Restart without
+	// --safe-mode to turn customizations back on"). The header then
+	// shows Claude Code's two lines:
+	//
+	//	⚠ Safe mode: all customizations are off (SXH.md, skills, plugins, hooks, MCP, agents, and more)
+	//	  Restart without --safe-mode to turn customizations back on
+	SafeMode string
 }
+
+// SafeModeNotice is the first line of the safe-mode notice (Claude Code
+// 2.1.339, with sxh's instruction file name).
+const SafeModeNotice = "Safe mode: all customizations are off (SXH.md, skills, plugins, hooks, MCP, agents, and more)"
 
 // IsZero reports a header with no values.
 func (h Header) IsZero() bool { return h == Header{} }
@@ -87,6 +105,9 @@ type Options struct {
 	// showTurnDuration). Failures, interruptions and "N shells still
 	// running" still show.
 	HideTurnDuration bool
+	// Workspace is the session's working directory: the detailed view
+	// shows a refused write with its absolute path, as Claude Code's.
+	Workspace string
 	// BackgroundHint is the hint under a command that has run for
 	// BackgroundHintAfter, such as "ctrl+b ctrl+b (twice) to run in
 	// background" (the key comes from the keymap); "" shows none.

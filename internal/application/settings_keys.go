@@ -23,6 +23,11 @@ func (s *Services) FileCheckpointingEnabled(ctx context.Context, sessionID strin
 	if err != nil {
 		return true
 	}
+	// CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING (SXH_DISABLE_FILE_CHECKPOINTING)
+	// of the session's environment turns checkpointing off.
+	if EnvTruthy(s.SessionEnvLookup(ctx, sess.ID), "CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING") {
+		return false
+	}
 	e := s.sessionSettings(ctx, sess.ID, sess.WorkspacePath).Entry("fileCheckpointingEnabled")
 	if e == nil || !e.Set {
 		return true

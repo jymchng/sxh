@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/netx"
 	"reflect"
 	"sort"
 	"strconv"
@@ -497,6 +498,31 @@ func (m *Module) catalog() *providers.Catalog {
 // contextWindowFor returns the model's context window and where it came
 // from (provider, config, default).
 func (m *Module) contextWindowFor(ctx context.Context, provider, model string) (int64, string) {
+	w, src := m.contextWindowBase(ctx, provider, model)
+	lookup := netx.LookupFor(ctx)
+	// CLAUDE_CODE_MAX_CONTEXT_TOKENS (SXH_MAX_CONTEXT_TOKENS) states the
+	// model's real window; CLAUDE_CODE_DISABLE_1M_CONTEXT
+	// (SXH_DISABLE_1M_CONTEXT) holds a larger window to 200K, as Claude
+	// Code holds its 1M models.
+	if v, ok := lookup("CLAUDE_CODE_MAX_CONTEXT_TOKENS"); ok {
+		if n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil && n > 0 {
+			w, src = n, "env"
+		}
+	}
+	if v, _ := lookup("CLAUDE_CODE_DISABLE_1M_CONTEXT"); w > standardContextWindow {
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "1", "true", "yes", "on":
+			w, src = standardContextWindow, "env"
+		}
+	}
+	return w, src
+}
+
+// standardContextWindow is the window CLAUDE_CODE_DISABLE_1M_CONTEXT
+// keeps.
+const standardContextWindow = 200000
+
+func (m *Module) contextWindowBase(ctx context.Context, provider, model string) (int64, string) {
 	if w, ok := lookupWindowSource(provider, model); ok {
 		return w, "provider"
 	}

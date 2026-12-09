@@ -55,6 +55,11 @@ func (m *Module) offeredSkills(_ context.Context, sessionID string, snap *snapsh
 	active := m.skillActive[sessionID]
 	out := make([]extensions.Skill, 0, len(snap.skills))
 	for _, s := range snap.skills {
+		if snap.reduced == "bare" && !s.Bundled() && pluginOf(s.Source) == "" {
+			// Bare mode: the user's and the project's skills are not
+			// offered to the model (they still run as /name).
+			continue
+		}
 		if len(s.Paths) == 0 || active[s.Name] {
 			out = append(out, s)
 		}
@@ -525,6 +530,15 @@ func (l *skillLoader) Names() []string {
 	return out
 }
 
+// skillForegroundKey marks a skills.run {foreground: true} call: the
+// skill's subagent runs in the foreground and its result is returned.
+type skillForegroundKey struct{}
+
+func skillForeground(ctx context.Context) bool {
+	on, _ := ctx.Value(skillForegroundKey{}).(bool)
+	return on
+}
+
 // SkillsRun implements skills.run: the user ran a "context: fork" skill
 // as /name. The skill starts in a background subagent of the session;
 // its result is delivered to the session like any background subagent's
@@ -565,7 +579,7 @@ func (m *Module) SkillsRun(ctx context.Context, sessionID, name, arguments strin
 		line += " " + a
 	}
 	res, err := m.app.RunSubagent(tools.WithCall(ctx, tools.CallContext{SessionID: sessionID, Tool: builtin.SkillToolName}), builtin.TaskRequest{
-		Description: line, Name: sk.Name, Prompt: prompt, SubagentType: sk.Agent, Model: sk.Model, Effort: m.effortOf(sk), Background: true,
+		Description: line, Name: sk.Name, Prompt: prompt, SubagentType: sk.Agent, Model: sk.Model, Effort: m.effortOf(sk), Background: !skillForeground(ctx),
 	})
 	if err != nil {
 		return dto.SkillRun{}, err

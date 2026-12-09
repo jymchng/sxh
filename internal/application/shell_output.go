@@ -235,6 +235,11 @@ func (s *Services) bashOutputLimit(sessionID string) int {
 	}
 	n, ok := snap.Int(settings.KeyBashOutputMax)
 	if !ok || n <= 0 {
+		// BASH_MAX_OUTPUT_LENGTH applies when the setting is not set
+		// (Claude Code: the setting replaces the variable).
+		if n, ok := EnvInt(s.SessionEnvLookup(context.Background(), sessionID), envBashMaxOutput, 1, bashMaxOutputCap); ok {
+			return n
+		}
 		return 0
 	}
 	return min(max(n, bashOutputMinSetting), bashOutputMaxSetting)

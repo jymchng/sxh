@@ -107,7 +107,10 @@ type (
 	Ask struct{ Path, Diff string }
 )
 
-// Dialog is the /diff pane.
+// Dialog is the /diff panel. As in Claude Code it leaves the composer
+// usable: it sits above the composer and holds the keys while it has the
+// focus; typing text moves the focus to the composer, and Esc there
+// returns it to the panel.
 type Dialog struct {
 	Sources []Source
 	src     int
@@ -117,15 +120,29 @@ type Dialog struct {
 	scroll  int
 	room    int
 	n       int
+	// blurred: the composer has the focus.
+	blurred bool
 }
 
 // New builds the dialog; sources[0] is the working tree.
 func New(sources []Source) *Dialog { return &Dialog{Sources: sources} }
 
 func (d *Dialog) ID() string                   { return ID }
-func (d *Dialog) Placement() dialogs.Placement { return dialogs.Pane }
-func (d *Dialog) Modal() bool                  { return true }
-func (d *Dialog) Contexts() []keymap.Context   { return []keymap.Context{Context} }
+func (d *Dialog) Placement() dialogs.Placement { return dialogs.Panel }
+
+// Modal reports whether the panel has the focus.
+func (d *Dialog) Modal() bool { return !d.blurred }
+
+// Focused reports whether the panel holds the keys.
+func (d *Dialog) Focused() bool { return !d.blurred }
+
+// Escape is the app's Esc while the composer has the focus: the focus
+// returns to the panel (Esc there closes it).
+func (d *Dialog) Escape() (bool, tea.Cmd) {
+	d.blurred = false
+	return true, nil
+}
+func (d *Dialog) Contexts() []keymap.Context { return []keymap.Context{Context} }
 
 // Source returns the shown source index.
 func (d *Dialog) Source() int { return d.src }
@@ -247,12 +264,24 @@ func (d *Dialog) detailAction(a keymap.Action) (bool, tea.Cmd) {
 	return true, nil
 }
 
-func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) { return true, nil }
+// HandleKey takes the keys the panel does not bind: text moves the focus
+// to the composer, which receives the key (the app passes a key a
+// non-modal dialog did not handle on); every other key is swallowed.
+func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	if msg.Text != "" {
+		d.blurred = true
+		return false, nil
+	}
+	return true, nil
+}
 
 func (d *Dialog) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
 
 // hint is Claude Code 2.1.337's footer.
 func (d *Dialog) hint(bool) string {
+	if d.blurred {
+		return "Esc to return to the diff · /diff to close"
+	}
 	if d.detail {
 		return "↑/↓ to scroll · Esc to back"
 	}
@@ -414,10 +443,11 @@ func (d *Dialog) detailBody(env dialogs.Env, w, h int, f dialogs.Frame) []string
 			lines = append(lines, "  "+kit.Dim(env, "… diff truncated"))
 		}
 	}
-	room := h - f.Height(len(head))
+	// Above the composer the panel can get very few rows.
+	room := max(h-f.Height(len(head)), 0)
 	d.room, d.n = room, len(lines)
 	d.scroll = min(d.scroll, max(len(lines)-room, 0))
-	end := min(d.scroll+room, len(lines))
+	end := max(min(d.scroll+room, len(lines)), d.scroll)
 	body := append(head, lines[d.scroll:end]...)
 	if end < len(lines) && room > 2 {
 		body[len(body)-1] = kit.More(env, false, len(lines)-end+1, 2)

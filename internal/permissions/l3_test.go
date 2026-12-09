@@ -242,16 +242,30 @@ func TestL3ApprovalAuthorizationByRole(t *testing.T) {
 	waitTurn(t, d, sid, tr, "COMPLETED")
 }
 
-// A workspace grant ("don't ask again") is listed, survives a restart,
-// covers other sessions of the workspace and can be removed; a session
-// grant covers only its session.
+// "Yes, and don't ask again" writes the rule to the project's local
+// settings file, as Claude Code does (.claude/settings.local.json there):
+// it survives a restart and covers other sessions of the workspace. A
+// session answer (a directory read) covers only its session. A workspace
+// rule of the daemon's database is no longer offered with a prompt;
+// permission.rules.add still creates one, and it can be removed.
 func TestL3GrantScopesAcrossRestart(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{})
 	ctx := context.Background()
 	ws := filepath.Join(d.Dir, "ws")
-	d.Fake().SetSteps(shellStep("c1", "echo hi"), text("one"))
+	outside := filepath.Join(d.Dir, "outside")
+	if err := os.MkdirAll(outside, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outside, "o.txt"), []byte("far\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d.Fake().SetSteps(shellStep("c1", "npm run nothing --if-present"), text("one"))
 	c := d.Client(t, client.Options{ClientID: "tui-1"})
 	sid := newSession(t, d, c, ws, "approver")
+	// The local settings file loads in a trusted workspace only.
+	if _, err := c.WorkspaceTrustSet(ctx, ws, true); err != nil {
+		t.Fatal(err)
+	}
 
 	tr := submit(t, c, sid, "run")
 	a := pendingApproval(t, c, sid)
@@ -260,29 +274,47 @@ func TestL3GrantScopesAcrossRestart(t *testing.T) {
 	}
 	var offered *client.GrantOption
 	for i := range a.GrantOptions {
-		if a.GrantOptions[i].Scope == client.ScopeWorkspace {
+		if a.GrantOptions[i].Scope == client.ScopeWorkspace || a.GrantOptions[i].Scope == client.ScopeSession {
+			t.Fatalf("a daemon grant is offered: %+v", a.GrantOptions)
+		}
+		if a.GrantOptions[i].Scope == client.ScopeLocal {
 			offered = &a.GrantOptions[i]
 		}
 	}
-	if offered == nil || offered.Rule == nil || offered.Rule.ResourcePattern != "echo hi *" {
-		t.Fatalf("workspace option = %+v", a.GrantOptions)
+	if offered == nil || offered.Label != "Yes, and don’t ask again for: npm run *" || len(offered.SettingsRules) != 1 || offered.SettingsRules[0] != "Bash(npm run *)" {
+		t.Fatalf("local option = %+v", a.GrantOptions)
 	}
-	got, err := c.PermissionApprove(ctx, a.ID, client.ApproveOptions{Scope: client.ScopeWorkspace})
+	if _, err := c.PermissionApprove(ctx, a.ID, client.ApproveOptions{Scope: client.ScopeWorkspace}); err == nil {
+		t.Fatal("a scope that is not offered was accepted")
+	}
+	got, err := c.PermissionApprove(ctx, a.ID, client.ApproveOptions{Scope: client.ScopeLocal})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var applied struct {
-		Scope   string `json:"scope"`
-		GrantID string `json:"grant_id"`
+		Scope   string   `json:"scope"`
+		GrantID string   `json:"grant_id"`
+		Rules   []string `json:"settings_rules"`
 	}
 	_ = json.Unmarshal(got.Applied, &applied)
-	if applied.Scope != "workspace" || applied.GrantID == "" {
+	if applied.Scope != "local" || applied.GrantID != "" || len(applied.Rules) != 1 {
 		t.Fatalf("applied = %s", got.Applied)
 	}
 	waitTurn(t, d, sid, tr, "COMPLETED")
-	added := replay(t, c, sid, "permission.grant_added")
-	if len(added) != 1 || added[0].Payload["grant_id"] != applied.GrantID || added[0].Payload["source_approval_id"] != a.ID {
+	if added := replay(t, c, sid, "permission.grant_added"); len(added) != 0 {
 		t.Fatalf("grant_added = %+v", added)
+	}
+	raw, err := os.ReadFile(filepath.Join(ws, ".sxh", "settings.local.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Permissions struct {
+			Allow []string `json:"allow"`
+		} `json:"permissions"`
+	}
+	if err := json.Unmarshal(raw, &file); err != nil || len(file.Permissions.Allow) != 1 || file.Permissions.Allow[0] != "Bash(npm run *)" {
+		t.Fatalf("settings.local.json = %s (%v)", raw, err)
 	}
 
 	d.Restart(t)
@@ -291,37 +323,40 @@ func TestL3GrantScopesAcrossRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rules.Mode != client.ModeDefault || rules.ModeSource != "default" || rules.Rules[0].ID != applied.GrantID ||
-		rules.Rules[0].Source != "workspace" || !rules.Rules[0].Removable || rules.Rules[0].ResourcePattern != "echo hi *" {
-		t.Fatalf("rules = %+v", rules)
-	}
-	sawConfig := false
+	sawConfig, sawLocal := false, false
 	for _, r := range rules.Rules {
 		sawConfig = sawConfig || (r.Source == "config" && r.ToolPattern == "Bash" && !r.Removable)
+		sawLocal = sawLocal || (r.Source == "settings" && r.ResourcePattern == "npm run *")
 	}
-	if !sawConfig || len(rules.Protected.Dirs) == 0 {
-		t.Fatalf("config rules / protected missing: %+v", rules)
+	if rules.Mode != client.ModeDefault || rules.ModeSource != "default" || !sawConfig || !sawLocal || len(rules.Protected.Dirs) == 0 {
+		t.Fatalf("rules = %+v", rules)
 	}
 
 	// Another session of the same workspace runs the command unasked.
-	d.Fake().SetSteps(shellStep("c2", "echo hi there"), text("two"))
+	d.Fake().SetSteps(shellStep("c2", "timeout 20 npm run nothing --if-present --silent"), text("two"))
 	sid2 := newSession(t, d, c, ws, "approver")
 	tr2 := submit(t, c, sid2, "run again")
 	waitTurn(t, d, sid2, tr2, "COMPLETED")
 	noApprovals(t, c, sid2)
-	if res := toolResult(t, d.Fake(), "c2"); res.IsError || !strings.Contains(res.Content, "hi there") {
-		t.Fatalf("granted command result = %+v", res)
-	}
 
-	// A session grant covers its own session only.
-	d.Fake().SetSteps(shellStep("c3", "echo bye"), text("three"), shellStep("c4", "echo bye"), text("four"))
-	tr3 := submit(t, c, sid2, "bye")
+	// A session answer covers its own session only: "Yes, allow reading
+	// from <dir> from this project".
+	read := "cat " + filepath.Join(outside, "o.txt")
+	d.Fake().SetSteps(shellStep("c3", read), text("three"), shellStep("c4", read), text("four"))
+	tr3 := submit(t, c, sid2, "far")
 	a3 := pendingApproval(t, c, sid2)
+	if len(a3.GrantOptions) < 2 || a3.GrantOptions[1].Scope != client.ScopeSession ||
+		a3.GrantOptions[1].Label != "Yes, allow reading from "+outside+" from this project" {
+		t.Fatalf("outside read options = %+v", a3.GrantOptions)
+	}
 	if _, err := c.PermissionApprove(ctx, a3.ID, client.ApproveOptions{Scope: client.ScopeSession}); err != nil {
 		t.Fatal(err)
 	}
 	waitTurn(t, d, sid2, tr3, "COMPLETED")
-	tr4 := submit(t, c, sid, "bye in the first session")
+	if res := toolResult(t, d.Fake(), "c3"); res.IsError || !strings.Contains(res.Content, "far") {
+		t.Fatalf("granted command result = %+v", res)
+	}
+	tr4 := submit(t, c, sid, "far in the first session")
 	a4 := pendingApproval(t, c, sid)
 	if a4.CallID != "c4" {
 		t.Fatalf("approval = %+v", a4)
@@ -331,26 +366,37 @@ func TestL3GrantScopesAcrossRestart(t *testing.T) {
 	}
 	waitTurn(t, d, sid, tr4, "COMPLETED")
 
-	// Removing the workspace grant makes the command ask again.
+	// A workspace rule added through permission.rules.add is listed and
+	// can be removed; a configuration rule cannot.
+	g, err := c.PermissionRuleAdd(ctx, sid2, client.ScopeWorkspace, client.RuleSpec{ToolPattern: "Bash", ResourcePattern: "echo hi *"}, "allow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Fake().SetSteps(shellStep("c5", "echo hi there"), text("five"))
+	tr5 := submit(t, c, sid2, "hi")
+	waitTurn(t, d, sid2, tr5, "COMPLETED")
+	if res := toolResult(t, d.Fake(), "c5"); res.IsError || !strings.Contains(res.Content, "hi there") {
+		t.Fatalf("workspace rule result = %+v", res)
+	}
 	if _, err := c.PermissionRuleRemove(ctx, sid, "config:0"); !client.IsNotFound(err) {
 		t.Fatalf("removing a config rule: %v", err)
 	}
-	if _, err := c.PermissionRuleRemove(ctx, sid2, applied.GrantID); err != nil {
+	if _, err := c.PermissionRuleRemove(ctx, sid2, g.ID); err != nil {
 		t.Fatal(err)
 	}
 	if removed := replay(t, c, sid2, "permission.grant_removed"); len(removed) != 1 || removed[0].Payload["removed_by"] != "tui-1" {
 		t.Fatalf("grant_removed = %+v", removed)
 	}
-	d.Fake().SetSteps(shellStep("c5", "echo hi"), text("five"))
-	tr5 := submit(t, c, sid2, "again")
-	a5 := pendingApproval(t, c, sid2)
-	if a5.CallID != "c5" {
-		t.Fatalf("approval = %+v", a5)
+	d.Fake().SetSteps(shellStep("c6", "echo hi"), text("six"))
+	tr6 := submit(t, c, sid2, "again")
+	a6 := pendingApproval(t, c, sid2)
+	if a6.CallID != "c6" {
+		t.Fatalf("approval = %+v", a6)
 	}
-	if _, err := c.PermissionDeny(ctx, a5.ID, ""); err != nil {
+	if _, err := c.PermissionDeny(ctx, a6.ID, ""); err != nil {
 		t.Fatal(err)
 	}
-	waitTurn(t, d, sid2, tr5, "CANCELLED")
+	waitTurn(t, d, sid2, tr6, "CANCELLED")
 }
 
 // Plan mode denies writers outright (no prompt, reason names
@@ -576,5 +622,55 @@ func TestL3RefusalTextsAsClaudeCode(t *testing.T) {
 	}
 	if len(texts) < 2 || texts[0] != "[Request interrupted by user for tool use]\n" || texts[len(texts)-1] != "next" {
 		t.Fatalf("last message texts = %q", texts)
+	}
+}
+
+// "Yes, and allow sxh to edit files in this project's .sxh folder for
+// this session": the answer of an edit in the project's settings folder
+// (Claude Code's .claude folder answer). Later edits there do not ask;
+// another protected path still does.
+func TestL3SettingsFolderSessionAnswer(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	d.Fake().SetSteps(writeStep("c1", ".sxh/commands/a.md"), text("one"),
+		writeStep("c2", ".sxh/commands/b.md"), text("two"),
+		writeStep("c3", ".vscode/settings.json"), text("three"))
+	c := d.Client(t)
+	ws := filepath.Join(d.Dir, "ws")
+	sid := newSession(t, d, c, ws, "approver")
+
+	tr := submit(t, c, sid, "write a")
+	a := pendingApproval(t, c, sid)
+	var opt *client.GrantOption
+	for i := range a.GrantOptions {
+		if a.GrantOptions[i].Scope == client.ScopeSession {
+			opt = &a.GrantOptions[i]
+		}
+	}
+	if opt == nil || opt.Label != "Yes, and allow sxh to edit files in this project's .sxh folder for this session" {
+		t.Fatalf("grant options = %+v", a.GrantOptions)
+	}
+	if got, err := c.PermissionApprove(ctx, a.ID, client.ApproveOptions{Scope: client.ScopeSession}); err != nil || got.State != "APPROVED" {
+		t.Fatalf("approve: %v %+v", err, got)
+	}
+	waitTurn(t, d, sid, tr, "COMPLETED")
+
+	tr2 := submit(t, c, sid, "write b")
+	waitTurn(t, d, sid, tr2, "COMPLETED")
+	if _, err := os.Stat(filepath.Join(ws, ".sxh", "commands", "b.md")); err != nil {
+		t.Fatalf("the second edit in .sxh did not run: %v", err)
+	}
+	if list, _ := c.PermissionList(ctx, client.ApprovalListOptions{SessionID: sid}); len(list) != 1 {
+		t.Fatalf("the second edit asked: %d approvals", len(list))
+	}
+
+	tr3 := submit(t, c, sid, "write c")
+	waitTurn(t, d, sid, tr3, "WAITING_FOR_APPROVAL")
+	b := pendingApproval(t, c, sid)
+	if b.Resource != ".vscode/settings.json" || len(b.GrantOptions) != 1 {
+		t.Fatalf("another protected path: %+v", b)
+	}
+	if _, err := c.PermissionDeny(ctx, b.ID, "no"); err != nil {
+		t.Fatal(err)
 	}
 }

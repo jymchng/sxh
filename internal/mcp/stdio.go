@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"github.com/sxh-io/sxh/internal/envx"
 	"io"
-	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -74,7 +73,7 @@ func newStdioTransport(command string, args []string, env []string, dir string) 
 	}
 	cmd := exec.Command(command, args...)
 	cmd.Dir = dir
-	base := os.Environ()
+	base := envx.Environ()
 	if envTruthy(envx.Get("CLAUDE_CODE_MCP_ALLOWLIST_ENV")) {
 		base = BaselineEnv(base)
 	}

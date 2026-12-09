@@ -336,6 +336,7 @@ func (a *Adapter) send(ctx context.Context, body *chatRequest, req providers.Req
 	if err != nil {
 		return nil, fmt.Errorf("openai: encode request: %w", err)
 	}
+	payload = providers.WithExtraBody(payload, netx.LookupFor(ctx))
 	resp, err := providers.SendWithKey(ctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
 		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/chat/completions", bytes.NewReader(payload))
 		if err != nil {

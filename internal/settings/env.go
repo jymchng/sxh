@@ -1,7 +1,9 @@
 package settings
 
 import (
+	"github.com/sxh-io/sxh/internal/envx"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 )
@@ -136,4 +138,49 @@ func EnvRefused(name, value, file string) (string, bool) {
 		return name + " in " + file + ` is ignored: a project's settings can only turn off the upload of the runtime's crash reports, with "0", "false", "no" or "off" and no spaces. Set any other value in ~/.sxh/settings.json or managed settings.`, true
 	}
 	return name + " in " + file + " is ignored — project-scoped settings can't set this key. Set it in ~/.sxh/settings.json or managed settings instead.", true
+}
+
+var (
+	envUntrustedOnce sync.Once
+	envUntrustedSet  map[string]bool
+)
+
+// EnvUntrustedAllowed reports whether a folder nobody has trusted may
+// set the variable to value in its settings files, as Claude Code
+// decides it: the names of its allowlist (under either name of a pair),
+// and the truthy-only names with a true value.
+func EnvUntrustedAllowed(name, value string) bool {
+	envUntrustedOnce.Do(func() {
+		envUntrustedSet = make(map[string]bool, len(envUntrustedNames))
+		for _, n := range envUntrustedNames {
+			envUntrustedSet[n] = true
+		}
+	})
+	canon := name
+	if a, ok := envx.Find(name); ok {
+		canon = a.Claude
+	}
+	if envUntrustedSet[canon] {
+		return true
+	}
+	return envOffOnly[canon] && envTruthy(value)
+}
+
+// untrustedEnv is the part of a project file's env block that applies
+// before the folder is trusted, and the names left out (sorted).
+func untrustedEnv(tree map[string]any) (kept map[string]any, ignored []string) {
+	env, _ := tree[KeyEnv].(map[string]any)
+	for name, v := range env {
+		val, _ := v.(string)
+		if EnvUntrustedAllowed(name, val) {
+			if kept == nil {
+				kept = map[string]any{}
+			}
+			kept[name] = v
+		} else {
+			ignored = append(ignored, name)
+		}
+	}
+	sort.Strings(ignored)
+	return kept, ignored
 }

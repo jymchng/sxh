@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/envx"
 	"os"
 	"os/exec"
 	"sync"
@@ -115,7 +116,7 @@ func RunPTY(ctx context.Context, name string, args []string, opts PTYOptions) (P
 	if opts.ReplaceEnv {
 		cmd.Env = append([]string{}, opts.Env...)
 	} else {
-		cmd.Env = append(os.Environ(), opts.Env...)
+		cmd.Env = append(envx.Environ(), opts.Env...)
 	}
 	f, tty, err := pty.Open()
 	if err != nil {

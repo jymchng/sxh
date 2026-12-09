@@ -115,6 +115,9 @@ func (m *Model) reloadKeys(announce bool) {
 	}
 	st.lastCheck = m.now
 	st.stamp = fileStamp(st.path)
+	if m.safeMode() {
+		return // safe mode keeps the default keys
+	}
 	k, diags := keymap.LoadFile(st.path)
 	m.keys = k
 	st.diags = diags
@@ -181,6 +184,14 @@ func (m *Model) keybindingsEdited(err error) tea.Cmd {
 		text = "Created " + path + " with template. Opened in your editor."
 	default:
 		text = "Opened " + path + " in your editor."
+	}
+	if m.safeMode() {
+		// Claude Code's note: the file is not read in safe mode.
+		text += " (Safe mode: custom keybindings are disabled this session — changes take effect after you " + m.safeModeExit() + ".)"
+	}
+	if m.safeMode() {
+		// Claude Code's note: the file is not read in safe mode.
+		text += " (Safe mode: custom keybindings are disabled this session — changes take effect after you " + m.safeModeExit() + ".)"
 	}
 	return m.record("keybindings", "", text, recUser, toastFallback(text, 5*time.Second))
 }

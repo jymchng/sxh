@@ -15,6 +15,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 |---|---|
 | `permission_modes` | `permission_mode` is enforced for every tool call; `runtime.capabilities.permission_modes` lists the accepted modes. |
 | `permission_grants` | `permission.approve` accepts `scope`, `rule` and `then_mode`; approvals carry `title`, `risk`, `reason`, `effects`, `grant_options`, `then_modes` and `applied`. |
+| `permission_local_grants` | Claude Code 2.1.339's answers: `grant_options` entries carry `settings_rules`, `add_dir`, `then_mode` and `hint`; the scope `local` writes the rule to the project's `.sxh/settings.local.json`; `then_mode` accepts `auto`; approvals carry `about`; the session config key `permission_bypass_started`. |
 | `permission_amend` | the input of `permission.approve {updated_input}` is evaluated again before the call runs: the tool's schema, its resource, path and effects, then the policy (deny rules, protected paths, the working-directory blocks, the daemon's own state). A deny refuses the call (an error result for the model, a `permission.blocked` entry) although the approval was given; allow and ask pass, since the approver answered for this input. A client offers editing a command before approving only with this feature. |
 | `approval_updated_input` | `permission.approve` accepts `updated_input` (a JSON object): the approved call runs with that input instead of the model's (Claude Code's `updatedInput`), in the spelling of the tool the model called; the tool's own validation runs on it again. `applied.updated_input` records it. Any other value is -32602. |
 | `permission_rules` | `permission.rules.list`, `permission.rules.add` and `permission.rules.remove` exist. |
@@ -382,6 +383,14 @@ them. In `auto` and `bypassPermissions` that prompt answers itself
 Such requests have `risk: "high"` and can only be approved once (no grant is
 offered). `permission.rules.list` returns the protected names in `protected`.
 
+One exception, as in Claude Code: a file edit in the project's `.sxh` folder
+or in `~/.sxh` also offers a `session` answer (`Yes, and allow sxh to edit
+files in this project's .sxh folder for this session`, or `… in its ~/.sxh
+folder …`) with the rule `{tool_pattern: "Edit", resource_pattern:
+"<folder>/*"}`. The grant it leaves allows every file edit tool in that
+folder for the session, in every mode except `plan`; a settings ask rule
+still asks.
+
 ## Approvals
 
 `permission.requested` (durable) and the approval objects returned by
@@ -396,7 +405,8 @@ offered). `permission.rules.list` returns the protected names in `protected`.
 | `risk` | `low`\|`medium`\|`high` | High risk: protected or critical path, `sudo`, `rm -r/-f`, `git push --force`, `git reset --hard`, `git clean`, `chmod -R`, a download piped into a shell. A high-risk prompt should focus `No`. |
 | `reason` | string | Why the request asks (the rule, the default policy, or the protected path). |
 | `effects` | string[] | The tool's declared effects (`read`, `write`, `shell`, `network`, `agent`). |
-| `grant_options` | object[] | The scopes the daemon offers: `{scope, rule?: {tool_pattern, resource_pattern?}, label}`. Always contains `once`. Clients offer these and do not invent patterns. |
+| `grant_options` | object[] | The answers the daemon offers, in the order to show them, with Claude Code 2.1.339's texts ([permission-prompts](../cc-parity/permission-prompts.md)): `{scope, rule?: {tool_pattern, resource_pattern?}, label, settings_rules?, add_dir?, then_mode?, hint?}`. Always contains `once`. `scope` is `once`, `session` (a grant kept for the session) or `local` (the rules of `settings_rules`, as written in a settings file, are added to `permissions.allow` of the project's `.sxh/settings.local.json`: Claude Code's "Yes, and don't ask again for: …"). `add_dir` is a directory the answer adds to the session's working directories; `then_mode` the mode it switches to (`acceptEdits`, `auto`); `hint` a second line for the option. A client sends back `scope` and `then_mode` only; it does not invent patterns. `local` is not offered in an untrusted workspace or when the local settings are turned off. |
+| `about` | object | `{name, description}` of the tool when its prompt explains it: an MCP tool's `<server> — <title>` and its description (Claude Code's "About the … Tool:" block). |
 | `then_modes` | string[] | The "approve and switch" option to show: `["acceptEdits"]` for a low-risk file edit, else empty (not for a protected path or a path outside the working directories, which acceptEdits would still ask for). |
 | `applied` | object | After a decision: `{scope, grant_id?, rule?, then_mode?}`. `{}` before. |
 | `escalated` | bool | On `permission.requested` only, present when the ask is more than the default question: an ask rule the user wrote, a protected path, a path outside the working directories, a sandbox escape (Claude Code's matched ask rule or decision reason). A daemon following this session as a remote agent does not relay such a prompt ([agents.md §2.5](agents.md#25-remote-agents-isolation-remote)). |
@@ -423,9 +433,9 @@ Params:
 |---|---|---|
 | `approval_id` | string | Required. |
 | `note` | string | Optional comment passed to the model. |
-| `scope` | `once`\|`session`\|`workspace`\|`outside_reads` | Default `once`. `session` and `workspace` also create a grant. `outside_reads` only where the request offers it. |
+| `scope` | `once`\|`session`\|`local`\|`workspace`\|`outside_reads` | Default `once`. `session` and `workspace` also create a grant; `local` writes the offered `settings_rules` to `.sxh/settings.local.json` (refused when the request does not offer it). `outside_reads` only where the request offers it. `workspace` is no longer offered in `grant_options`; it stays for clients that send it. |
 | `rule` | `{tool_pattern, resource_pattern?}` | The grant's rule (`session` and `workspace` only). Omitted: the rule the daemon offered for that scope in `grant_options`. A given rule must match the approved call. |
-| `then_mode` | `acceptEdits`\|`default` | Approve and switch the session's permission mode. Any other value (including `bypassPermissions`) is `-32602`. |
+| `then_mode` | `acceptEdits`\|`default`\|`auto` | Approve and switch the session's permission mode (`auto` only where auto mode is available and the request offers it). Any other value (including `bypassPermissions`) is `-32602`. |
 
 The decision, the grant (with `permission.grant_added`) and the mode change
 (with `session.config_changed {changed: {permission_mode}, by}`) are committed
@@ -712,6 +722,15 @@ explicit request, send nothing to places the user did not name, and do not
 work around a block.
 
 ### Plan mode
+
+A session that was started with `bypassPermissions`, or that entered it,
+keeps the session config key `permission_bypass_started: "true"`
+(`session.config_changed` announces it). In plan mode such a session is
+not asked about the calls plan mode does not deny: they run, as Claude
+Code's plan mode does in a session started with bypass permissions, and
+clients show its notice ("Session was started with bypass permissions,
+so plan mode won't ask before most edits or commands. …"). Plan mode
+still denies writes.
 
 With auto mode available, plan mode uses the same checks for the calls it
 does not deny, for an interactive session whose default mode is `auto` or

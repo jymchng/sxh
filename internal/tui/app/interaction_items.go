@@ -201,6 +201,11 @@ func renderPlanItem(it *state.Item, c transcript.RenderCtx) []string {
 	}
 	th, g := c.O.Theme, c.O.Glyphs
 	plan, _ := in.Plan()
+	if strings.TrimSpace(plan) == "" {
+		// "Exit plan mode?" had no plan to keep: the call's line
+		// ("Exited plan mode") says it all, as in Claude Code.
+		return nil
+	}
 	var ans struct {
 		Approved bool   `json:"approved"`
 		NextMode string `json:"next_mode"`
@@ -269,6 +274,9 @@ func planCallBody(call, _ *state.Item, c transcript.RenderCtx) []string {
 		text = "User rejected the plan"
 		if ans.Approved {
 			text = "User approved the plan"
+			if plan, _ := in.Plan(); strings.TrimSpace(plan) == "" {
+				text = "Exited plan mode" // Claude Code's line for "Exit plan mode?"
+			}
 		}
 	}
 	return gutterRow(c, text, theme.Subtle)

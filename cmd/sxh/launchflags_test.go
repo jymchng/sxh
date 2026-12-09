@@ -17,6 +17,7 @@ import (
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/pkg/client"
 )
 
 // CONF-48: --mcp-config takes JSON strings or files (several, merged),
@@ -173,25 +174,45 @@ func usageEvent(turn, stop string, micro float64) state.Event {
 
 // CONF-52: --max-turns and --max-budget-usd stop a print run.
 func TestPrintLimits(t *testing.T) {
-	r := headlessRun{maxTurns: 2}
+	ctx := context.Background()
+	link := daemonlink.NewFake()
+	r := headlessRun{maxTurns: 2, link: link}
 	calls, cost := 0, 0.0
-	if sub, _ := r.limitHit(usageEvent("t1", "tool_use", 0), "t1", &calls, &cost); sub != "" {
+	if sub, _, _ := r.limitHit(ctx, usageEvent("t1", "tool_use", 0), "t1", &calls, &cost, nil); sub != "" {
 		t.Fatal("stopped after one call")
 	}
-	if sub, _ := r.limitHit(usageEvent("other", "tool_use", 0), "t1", &calls, &cost); sub != "" || calls != 1 {
+	if sub, _, _ := r.limitHit(ctx, usageEvent("other", "tool_use", 0), "t1", &calls, &cost, nil); sub != "" || calls != 1 {
 		t.Fatal("another turn counted")
 	}
-	if sub, msg := r.limitHit(usageEvent("t1", "tool_use", 0), "t1", &calls, &cost); sub != "error_max_turns" || msg != "Error: Reached max turns (2)" {
-		t.Fatalf("max turns: %q %q", sub, msg)
+	if sub, msg, reason := r.limitHit(ctx, usageEvent("t1", "tool_use", 0), "t1", &calls, &cost, nil); sub != "error_max_turns" || msg != "Error: Reached max turns (2)" || reason != "Reached maximum number of turns (2)" {
+		t.Fatalf("max turns: %q %q %q", sub, msg, reason)
 	}
 	calls = 0
-	if sub, _ := r.limitHit(usageEvent("t1", "end_turn", 0), "t1", &calls, &cost); sub != "" {
+	if sub, _, _ := r.limitHit(ctx, usageEvent("t1", "end_turn", 0), "t1", &calls, &cost, nil); sub != "" {
 		t.Fatal("a final answer is not stopped")
 	}
-	r = headlessRun{maxBudget: 0.5}
+	r = headlessRun{maxBudget: 0.5, link: link}
 	calls, cost = 0, 0
-	if sub, msg := r.limitHit(usageEvent("t1", "tool_use", 600000), "t1", &calls, &cost); sub != "error_max_budget_usd" || msg != "Error: Exceeded USD budget (0.5)" {
-		t.Fatalf("budget: %q %q", sub, msg)
+	if sub, msg, reason := r.limitHit(ctx, usageEvent("t1", "tool_use", 600000), "t1", &calls, &cost, nil); sub != "error_max_budget_usd" || msg != "Error: Exceeded USD budget (0.5)" || reason != "Reached maximum budget ($0.5)" {
+		t.Fatalf("budget: %q %q %q", sub, msg, reason)
+	}
+	// HEAD-03: the budget counts the turn's subagents (session.usage
+	// with children), not only the main loop's calls.
+	spent := int64(700000)
+	link.CallFn = func(method string, _, result any) error {
+		if method != "session.usage" {
+			return nil
+		}
+		b, _ := json.Marshal(client.SessionUsage{Totals: client.UsageTotals{CostMicroUSD: &spent, Priced: true, Requests: 3}})
+		return json.Unmarshal(b, result)
+	}
+	calls, cost = 0, 0
+	if sub, _, _ := r.limitHit(ctx, usageEvent("t1", "tool_use", 1000), "t1", &calls, &cost, nil); sub != "error_max_budget_usd" {
+		t.Fatalf("budget with children: %q", sub)
+	}
+	done := state.Event{Envelope: events.Envelope{Type: "subagent.completed", Payload: []byte(`{"child_session_id":"c1"}`)}}
+	if sub, _, _ := r.limitHit(ctx, done, "t1", &calls, &cost, nil); sub != "error_max_budget_usd" {
+		t.Fatalf("budget at a subagent's end: %q", sub)
 	}
 }
 
