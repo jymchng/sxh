@@ -436,3 +436,11 @@ func (f filter) match(e *Entry, g Group, pinned bool) bool {
 	}
 	return true
 }
+
+// SetPrefs replaces the hub's choices with a stored document that
+// another client of the same user changed (client.prefs.changed); the
+// selection follows its row.
+func (h *Hub) SetPrefs(p Prefs) {
+	h.prefs = p.clone()
+	h.prefsDirty = false
+}

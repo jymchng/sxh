@@ -258,6 +258,20 @@ the denied call's error result, and one `result` (`subtype`
 price). `json` prints the `result` object alone, or the whole list with
 `--verbose`.
 
+`stream-json` also carries Claude Code's task messages for the session's
+subagents (`task_type` `local_agent`), background commands (`local_bash`)
+and dynamic workflows (`local_workflow`): `system`/`task_started`
+(`task_id`, `tool_use_id`, `description`, `subagent_type`,
+`is_backgrounded`, `spawn_depth`, `task_type`, `workflow_name`, `prompt`),
+`system`/`task_progress` for a working subagent (`usage {total_tokens,
+tool_uses, duration_ms}`, `last_tool_name`, `summary`),
+`system`/`task_updated` (`patch` with `status`, `end_time`, `error` or
+`is_backgrounded`), `system`/`task_notification` when a task ends
+(`status` `completed`, `failed` or `stopped`, `summary`, `output_file`,
+`usage`, `duration_ms`), and `system`/`background_tasks_changed` with
+every live background task after each change. `task_id` is the child
+session's id, the process id or the workflow's task id.
+
 Slash commands and skills run in print mode as in Claude Code: `/cost`,
 `/context`, `/compact`, `/fast`, `/output-style`, a custom command or a
 skill by name; a skill with `context: fork` runs in the foreground and

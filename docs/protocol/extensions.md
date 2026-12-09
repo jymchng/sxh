@@ -40,6 +40,7 @@ Methods, events, tools and capability strings of the extensions area
 | `hook_handler_types` | hooks of type `http`, `prompt`, `agent` and `mcp_tool` besides `command`; `async`, `asyncRewake`, `onFailure`, `if`, `once`, `args`, `shell` (see [Handler types](#handler-types)); `HookInfo.type` names the type and `command` what it runs |
 | `hook_rows` | `system` items about hooks, with a `subtype` (see [Hook rows](#hook-rows)) |
 | `hook_notifications` | `Notification` hooks of type `permission_prompt` (also for `AskUserQuestion` and `ExitPlanMode` dialogs, after their `PermissionRequest` hooks), `idle_prompt`, `elicitation_dialog`, `elicitation_response`, `agent_needs_input`, `agent_completed` (see [Notifications](#notifications)) |
+| `agent_view_notifications` | `hooks.notify`: the agents view's `agent_needs_input` and `agent_completed` notifications (see [Notifications](#notifications)) |
 | `reload_plugin_counts` | `extensions.reload` counts `plugin_skills`, `plugin_hooks`, `plugin_mcp_servers`, `plugin_lsp_servers`, `plugin_errors` |
 | `model_switch_confirm` | `session.configure {confirm_model_switch}` after a `PreModelSwitch` hook's `ask` (data `reason: "confirm_required"`) |
 | `hook_events_cc35` | the 35 hook events of Claude Code 2.1.337 with its matcher rules (below), and the durable `hook.message_display` |
@@ -1170,6 +1171,21 @@ Feature `hook_notifications`. `Notification` hooks get `message` and
 | `elicitation_response` | after the `ElicitationResult` hooks | `Elicitation response for server "<name>": <action>` |
 | `agent_needs_input` | a background agent of the session waits for an approval or an answer | `<description> needs your input[: <what>]` |
 | `agent_completed` | a background agent of the session ended (not one the user stopped) | `<description> finished` or `<description> failed` |
+
+Feature `agent_view_notifications`: `hooks.notify {session_id,
+notification_type, message}` → `{hooks}` (controller) runs the session's
+`Notification` hooks for a notification its client raised. Only
+`agent_needs_input` and `agent_completed` are accepted; `message` is cut
+at 1000 characters; `hooks` is how many hooks matched (they run in the
+background and cannot block). The agents view uses it: while it is
+open it raises, for a listed session that it saw before, `<name> needs
+your input[: <what, at most 120 characters>]` when the session starts to
+wait for the user and `<name> finished` or `<name> failed` when its turn
+ends (nothing for a run the user stopped, a shell job, or a session
+that only waits for its first prompt), as Claude Code's agents view
+does. `session_id` is the session that holds the view, so the hooks'
+`session_id` is the view's own, as in Claude Code. The view also sends
+the message to the terminal by `preferredNotifChannel`.
 
 An `AskUserQuestion` or `ExitPlanMode` dialog first runs the
 `PermissionRequest` hooks (matcher: the tool name; `tool_input`

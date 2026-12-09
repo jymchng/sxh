@@ -35,7 +35,8 @@ const (
 // AgentSession is one entry of `sxh agents --json`, Claude Code's
 // shape: `id` is the short id, `sessionId` the full one, `kind`
 // "interactive" while a client is attached and "background" otherwise,
-// `state` "working" or "stopped", `status` the hub status.
+// `state` "working" or "stopped", `status` "busy", "waiting" or "idle",
+// and `waitingFor` what a waiting session waits for (jsonStatus).
 type AgentSession struct {
 	PID       int    `json:"pid"`
 	ID        string `json:"id"`
@@ -46,6 +47,39 @@ type AgentSession struct {
 	Name      string `json:"name"`
 	Status    string `json:"status"`
 	State     string `json:"state"`
+	// WaitingFor is left out unless the status is "waiting", as Claude
+	// Code leaves out an undefined waitingFor.
+	WaitingFor string `json:"waitingFor,omitempty"`
+}
+
+// Claude Code 2.1.337's waitingFor values (its table `dxn`:
+// "permission prompt", "sandbox request", "worker request", "goal
+// proposal", "input needed", "dialog open").
+const (
+	waitingPermission = "permission prompt"
+	waitingWorker     = "worker request"
+	waitingInput      = "input needed"
+)
+
+// jsonStatus maps an overview entry to the `status` and `waitingFor`
+// of Claude Code's `claude agents --json`: "busy" while a turn runs or
+// is queued, "waiting" while the session needs its user (a permission
+// prompt of its own, one of a subagent: Claude Code's worker request,
+// or a question, plan or other dialog), else "idle".
+func jsonStatus(e client.OverviewEntry) (status, waitingFor string) {
+	switch {
+	case e.PendingApprovals > 0:
+		return "waiting", waitingPermission
+	case e.PendingInteractions > 0:
+		return "waiting", waitingInput
+	case e.ChildrenNeedInput > 0:
+		return "waiting", waitingWorker
+	case e.Status == "needs_input" || e.NeedsInput:
+		return "waiting", waitingInput
+	case e.Status == "running" || e.Status == "queued":
+		return "busy", ""
+	}
+	return "idle", ""
 }
 
 // active reports a session the list shows without --all: one that runs,
@@ -139,8 +173,9 @@ func agentSessions(ctx context.Context, c *client.Client, all bool, cwd string) 
 		}
 		s := AgentSession{
 			PID: pid, ID: runtimedir.SessionShort(e.SessionID), Cwd: e.WorkspacePath, Kind: "background",
-			StartedAt: e.CreatedAt.UnixMilli(), SessionID: e.SessionID, Name: entryName(e), Status: e.Status, State: "working",
+			StartedAt: e.CreatedAt.UnixMilli(), SessionID: e.SessionID, Name: entryName(e), State: "working",
 		}
+		s.Status, s.WaitingFor = jsonStatus(e)
 		if e.AttachedClients > 0 {
 			s.Kind = "interactive"
 		}

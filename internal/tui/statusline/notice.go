@@ -34,6 +34,9 @@ func NoticeRows(c Ctx, toast string, w int) []string {
 		// The context warning is a lasting notice: a toast shows over
 		// it (Claude Code queues it at medium priority).
 		warn = ContextWarning(c)
+		if warn == "" {
+			warn = LargeWorkflowWarning(c)
+		}
 	}
 	if t == "" && goal == "" && warn == "" {
 		return nil
@@ -118,4 +121,22 @@ func right(s string, w int) string {
 		return term.Truncate(s, w)
 	}
 	return strings.Repeat(" ", pad) + s
+}
+
+// ValLargeWorkflow is "1" while a running dynamic workflow of the
+// session is over a size cap (the app computes it).
+const ValLargeWorkflow = "workflows.large"
+
+// LargeWorkflowText is Claude Code 2.1.337's notice (`$Te`).
+const LargeWorkflowText = "Large workflow · /workflows to stop"
+
+// LargeWorkflowWarning is the lasting notice of a large workflow: a
+// pinned warning of medium priority in Claude Code (key
+// workflow-size-warning), so a toast and the context warning show over
+// it. "" when no run is large.
+func LargeWorkflowWarning(c Ctx) string {
+	if c.Val(ValLargeWorkflow) != "1" {
+		return ""
+	}
+	return c.Theme.Render(theme.Warning, LargeWorkflowText)
 }
