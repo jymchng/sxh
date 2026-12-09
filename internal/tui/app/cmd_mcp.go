@@ -61,7 +61,6 @@ func init() {
 		Name: "mcp", ArgHint: "[reconnect|enable|disable (<server>|all)]",
 		Description: "Manage MCP servers",
 		Gate:        string(daemonlink.GateMCP),
-		Complete:    mcpCompletions,
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {

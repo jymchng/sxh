@@ -25,10 +25,11 @@
 - Diff syntax highlighting runs in the background, a hunk at a time, and
   is cached: a large diff no longer stalls each frame of the side diff
   panel (2,000 lines: about 2 ms a frame once highlighted).
-- **Slash commands complete their arguments** in the `/` overlay, as
-  Claude Code's: `/effort` levels with their descriptions, `/color`,
-  `/tui`, `/model`, `/config` (`key=` then its values), `/mcp` and
-  `/plugin` (the verb, then the servers or plugins it applies to). ↓ selects, Tab completes, Enter sends what was typed.
+- **`/plugin` completes its arguments**, as Claude Code's: the verb,
+  then the plugins it applies to (enable: those off, disable: those on,
+  with their version), `list`'s filters, the marketplaces' plugins not
+  installed for `install`, and `marketplace add|remove|update|list` with
+  the known marketplaces.
 - **`/diff` is a panel beside the conversation**, as in Claude Code
   2.1.339: a dock right of the transcript (45 % of the terminal, at most
   90 columns, hidden under 110) with the changed files, their counts and
@@ -80,6 +81,187 @@
 - Thinking phrases are Claude Code's (`still thinking`, `thinking
   more`, `thinking some more`, `deep in thought`);
   `CLAUDE_AX_SCREEN_READER` turns the screen reader mode on.
+
+## v0.1.69 — 2026-12-09 — best-guess features, /plugin Installed tab, PR worktree credentials, Claude Code's API error texts
+
+### Added
+- Features of Claude Code that cannot be checked offline, built from a
+  best guess (owner decision 2026-12-09; each one and what it rests on is
+  listed in docs/differences-from-cc.md, "Built from a best guess"):
+  - `CLAUDE_CODE_MANAGED_SETTINGS_PATH` moves the managed settings folder
+    or file. Only the user's or the daemon's environment may set it:
+    settings files never apply it and client launches never forward it.
+  - Managed `policyHelper` and `policyHelpers` now run: their output
+    becomes the managed settings, with retries, a refresh interval and
+    `onFailure` (`refuse` stops the daemon from starting).
+  - `CLAUDE_CODE_EXTRA_METADATA`, the stream watchdogs
+    (`CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS`, `CLAUDE_SLOW_FIRST_BYTE_MS`,
+    `CLAUDE_ENABLE_STREAM_WATCHDOG`, `CLAUDE_ENABLE_BYTE_WATCHDOG`),
+    `CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS` (`hook.progress` heartbeats,
+    feature `hook_heartbeat`), `ANTHROPIC_DEFAULT_<FAMILY>_MODEL_SUPPORTED_CAPABILITIES`,
+    `CLAUDE_CODE_AUTO_MODE_MODEL`, and the `proxyAuthHelper` setting
+    with `CLAUDE_CODE_ENABLE_PROXY_AUTH_HELPER` and
+    `CLAUDE_CODE_PROXY_AUTH_HELPER_TTL_MS`. Each has its `SXH_` alias.
+  - Plugin dependencies: `plugin.json` `dependencies` lists other
+    plugins, with optional semver ranges. `sxh plugin install` installs
+    and enables them at the same scope; for a plugin with its own git
+    repository, a range picks the highest `<name>--v<version>` tag.
+    `enable` turns them on; `disable` refuses a plugin another enabled
+    plugin needs; `prune` / `uninstall --prune` remove auto-installed
+    ones nothing needs. A plugin whose dependency is missing, off or out
+    of range does not load (`plugin.list` status `unsatisfied`,
+    `dependency_errors`; feature `plugin_dependencies`).
+  - `sxh plugin eval` and `sxh plugin eval init`, Claude Code's plugin
+    evaluation harness: eval cases in `evals/`, six grader types, a
+    no-plugin baseline arm, MCP mock stand-ins, the summary table,
+    `aggregate-result.json` and an HTML report. Runs are print-mode
+    sessions on your configured provider; the report is never published.
+  - `CLAUDE_CODE_PLUGIN_CACHE_DIR` (`SXH_PLUGIN_CACHE_DIR`) moves the
+    user's plugins folder.
+  - MCP protocol revision 2026-07-28: stdio and HTTP servers are probed
+    with `server/discover` and, when they support it, used without
+    `initialize` (request `_meta` envelope, `resultType`,
+    `input_required` rounds, `subscriptions/listen`); 2025-11-25 servers
+    fall back to `initialize`, and `MCP_PROTOCOL_NEGOTIATION=legacy`
+    skips the probe. Skills served by MCP servers (the
+    `io.modelcontextprotocol/skills` extension) are offered as
+    `<server>:<skill>`, checked against their digest and never run shell
+    expansions. MCP connections no longer block a turn: it waits at most
+    `MCP_CONNECT_TIMEOUT_MS` (5 s) and the model gets the
+    `WaitForMcpServers` tool while a server is still connecting
+    (`MCP_CONNECTION_NONBLOCKING=0` restores the wait);
+    `MCP_SERVER_CONNECTION_BATCH_SIZE` (3) and
+    `MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE` (20) limit how many servers
+    connect at once.
+
+- /plugin: the Installed tab lists the session's MCP servers and skills
+  next to the plugins, as Claude Code 2.1.339 does: failed servers under
+  "Needs attention", a plugin's servers under it (else "· from
+  <plugin>"), skills with "~N tok" and their usage ("1× today", "never
+  used"), plugin rows with their marketplace, favorites ("f", saved as
+  favoritePlugins in ~/.sxh.json) under "Favorites", plugins last used 14
+  days and 10 starts ago under "Not used recently", and turned-off
+  plugins and servers under "Show disabled (N)". Enter opens the
+  server's /mcp view or the skill's view (Source, Usage, Path, State);
+  Space turns a server off or on and cycles a skill's state (local
+  skillOverrides). plugin.list carries Claude Code's pluginUsage (feature
+  plugin_usage), counted whenever a plugin's commands, skills, agents,
+  hooks or MCP tools, resources and prompts run. A skill or prompt
+  command the user types counts in skillUsage, at most once a minute,
+  as Claude Code.
+- MCP: each server keeps a JSONL log of its connection events and stderr
+  lines, as Claude Code's mcp-logs
+  (`~/.sxh/cache/<workspace slug>/mcp-logs-<server>/`); mcp.list gives
+  its `log_path` (feature `mcp_log`), and a failed server's view in /mcp
+  and /plugin shows it as the Log line.
+
+### Fixed
+- A failed turn shows Claude Code's text for the API error, for every
+  provider: credit balance, invalid key, prompt too long (the "Context
+  limit reached · /compact or /clear to continue" row), 413, 404 model,
+  429, 5xx with a status page or gateway hint, the "Repeated 529" cutoff
+  on Opus/Fable/Mythos, timeouts with their API_TIMEOUT_MS or
+  CLAUDE_STREAM_IDLE_TIMEOUT_MS advice, and connection and TLS errors,
+  drawn as Claude Code draws them (a red "∷" row, or a "⎿" row for the
+  special cases); Claude Code's "Please run /login" reads "Fix external
+  API key". The daemon sends the text as `error_message` in `turn.failed`
+  and on `Turn` (feature `turn_error_messages`). The transcript keeps the
+  raw error, the request id and the status in Claude Code's API error
+  row; the request id is never printed (owner report).
+- `sxh --worktree "#N"` fetches the pull request with the user's git
+  configuration and credential helper, so private repositories work;
+  only that fetch gets the user's environment (owner decision
+  2026-12-09).
+- Print mode's `system/init` lists the tools the session is offered
+  (`--tools`, `--disallowedTools`, deny rules) and the plugins of
+  `--plugin-dir`: `tools.list` takes an optional `session_id` (feature
+  `session_tools_list`) and `plugin.list` lists a session's own plugins
+  at scope `session`.
+## v0.1.68 — 2026-12-09 — commands as Claude Code's (wave 3H)
+
+### Added
+- **`/autofix-pr`** ("Monitor and autofix any issues with the current
+  PR"), with Claude Code 2.1.339's notice, progress pane, checks and
+  texts: a background agent of the session, on your own model, watches
+  the branch's PR with `gh` (CI results, reviews, comments, conflicts)
+  and pushes fixes to it; it never merges. It shows in `/tasks` and
+  stops like any background agent. Daemon method `agent.autofix_pr`
+  (feature `autofix_pr`); `agent.cancel` now stops a waiting agent's
+  background shells.
+- **Every command of Claude Code 2.1.339 is accounted for**
+  (docs/cc-parity/commands-audit.md §10): `/login`, `/mobile` (`/ios`,
+  `/android`), `/passes`, `/pro-trial-expired`, `/setup-bedrock`,
+  `/setup-vertex`, `/claude-api` and `/plugin-authoring` answer `isn't
+  available with <provider>`, as Claude Code's do; `/workflow-launch-exec`
+  is a hidden stub with Claude Code's answer.
+- **Slash commands complete their arguments**, as in Claude Code: `/cd`
+  and `/add-dir` list the folders of the path being typed, `/resume
+  <text>` the sessions whose title holds the text, and `/color`, `/tui`,
+  `/effort`, `/model`, `/config` (`key=` then `key=value`) and `/mcp`
+  (`reconnect|enable|disable`, then the servers) their values. Tab takes
+  the first row (or the selected one); Enter runs what was typed unless a
+  row was chosen with the arrows.
+- **`Cd` permission rules** limit where `/cd` may move a session: a deny
+  rule `Cd` turns `/cd` off, `Cd(~/secret/**)` excludes folders, and
+  allow rules such as `Cd(~/code/**)` make an allowlist. The refusals are
+  Claude Code's (`Can't move to … — it's excluded by the Cd(…) rule in
+  user settings. …`). Capability string `cd_rules`.
+- **`/heapdump`** (hidden, as in Claude Code) writes a heap profile of
+  sxh and of sxh-daemon (`<session>.heap.pprof`,
+  `<session>-sxh-daemon.heap.pprof`, each with a `-diagnostics.json`) to
+  `~/Desktop`, or to the home directory on Linux without a Desktop
+  folder, and prints the memory split. Open the files with `go tool
+  pprof`. New method `runtime.heapdump`, capability string `heap_dump`.
+
+- **`/auto-mode-setup`** ("Teach auto mode about your environment"), as
+  in Claude Code 2.1.339: a consent form (how you use sxh here, and
+  whether to also scan the shell history and your other repositories),
+  a scan that runs as a background task (`auto-mode scan`) and keeps
+  names only, a proposal drafted by the session's own model, its review,
+  and the write to `autoMode` of `~/.sxh/settings.json` (add to the
+  existing entries or start fresh). Broad `permissions.allow` rules that
+  skip auto mode's checks can be removed in the same step. After five
+  blocks in auto mode sxh offers the setup once, and `/insights`
+  recommends it. Nothing is sent to Anthropic. New methods
+  `permission.auto_mode.setup.status|propose|cancel|write`, capability
+  string `auto_mode_setup`.
+- **`Cd(/x)` rules** are rooted at their own source, as in Claude Code: a
+  project or local settings rule at the project root, a user, managed or
+  flag settings rule at the folder of its settings file.
+
+### Changed
+- **An unknown command is a notice row in the conversation**, as in
+  Claude Code 2.1.339: `∷ Unknown command: /x. Did you mean /y?` (it was
+  a `●` line above the prompt that the next key removed).
+- **Commands of Claude Code that need Anthropic's services say so**
+  instead of being unknown: `/upgrade`, `/desktop`,
+  `/chrome`, `/voice`, `/schedule`, `/remote-control`, `/teleport`,
+  `/ultrareview`, `/usage-credits`, `/privacy-settings`,
+  `/install-github-app`, `/install-slack-app`,
+  `/remote-env`, `/web-setup`, `/import`, `/advisor`, `/logout` answer
+  `∷ /<name> isn't available with <provider>. See
+  https://code.claude.com/docs/en/feature-availability`.
+- **`/tasks` and `/workflows` have Claude Code's descriptions** ("View
+  and manage this session's background work", "Browse running and
+  completed workflows"); `/effort`'s hint lists `ultracode [on|off]` when
+  the model takes it; `/config`'s help and completions list `theme`.
+- **`/scroll-speed` is not offered in a JetBrains terminal** (not listed,
+  and typing it is an unknown command), as in Claude Code.
+
+## v0.1.67 — 2026-12-09 — Anthropic API keys work again
+
+### Fixed
+- Anthropic: requests to api.anthropic.com no longer carry the
+  `claude-code-20250219` beta. Since v0.1.57 it was sent there, and
+  Anthropic refused an API key's requests with "Your credit balance is
+  too low…" although the same request without it is accepted (owner's
+  report; reproduced and bisected against the live API). Gateways at
+  another base URL still get Claude Code's exact beta list.
+- Print mode no longer says it doesn't recognize a model when the
+  provider's model list is not complete (an Anthropic provider without a
+  configured or discovered list holds only its default model). A dated
+  id in a list (`claude-haiku-4-5-20251001`) now matches its undated
+  name.
 
 ## v0.1.66 — 2026-12-09 — storage and sessions as Claude Code's (wave 3G)
 

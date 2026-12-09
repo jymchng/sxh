@@ -462,7 +462,6 @@ func init() {
 	})
 	commands.Register(&commands.Command{
 		Name: "config", Aliases: []string{"settings"}, ArgHint: "[key=value]",
-		Complete:    configCompletions,
 		Description: "Open settings",
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
@@ -705,10 +704,16 @@ func (m *Model) matchRow(k string) (r configRow, ok bool, matches []string) {
 	return configRow{}, false, matches
 }
 
-// configHelp is Claude Code's /config help: the usage line and the keys
-// with their values ("  verbose=true|false"), sorted.
-func (m *Model) configHelp() string {
-	var keys []string
+// configKey is a key `/config key=value` takes, with its values.
+type configKey struct {
+	id   string
+	vals []string
+}
+
+// configKeys lists the keys of `/config key=value` that have a fixed set
+// of values, sorted by id.
+func (m *Model) configKeys() []configKey {
+	var keys []configKey
 	for _, r := range configRows() {
 		if (r.hidden != nil && r.hidden(m)) || r.panelOnly {
 			continue
@@ -717,22 +722,32 @@ func (m *Model) configHelp() string {
 		if r.kindOf != nil {
 			kind = r.kindOf(m)
 		}
-		var vals string
-		switch kind {
-		case cfgdlg.Bool:
-			vals = "true|false"
-		case cfgdlg.Enum, cfgdlg.Menu:
-			var vs []string
+		var vs []string
+		switch {
+		case kind == cfgdlg.Bool:
+			vs = []string{"true", "false"}
+		case kind == cfgdlg.Enum || kind == cfgdlg.Menu:
 			for _, o := range m.rowOptions(r) {
 				vs = append(vs, o.Value)
 			}
-			vals = strings.Join(vs, "|")
+		case r.id == "theme":
+			vs = themeSettingNames
 		}
-		if vals != "" {
-			keys = append(keys, "  "+r.id+"="+vals)
+		if len(vs) > 0 {
+			keys = append(keys, configKey{r.id, vs})
 		}
 	}
-	sort.Strings(keys)
+	sort.Slice(keys, func(i, j int) bool { return keys[i].id < keys[j].id })
+	return keys
+}
+
+// configHelp is Claude Code's /config help: the usage line and the keys
+// with their values ("  verbose=true|false"), sorted.
+func (m *Model) configHelp() string {
+	var keys []string
+	for _, k := range m.configKeys() {
+		keys = append(keys, "  "+k.id+"="+strings.Join(k.vals, "|"))
+	}
 	return "Run /config to open settings, or /config key=value to set one directly.\n" + strings.Join(keys, "\n")
 }
 

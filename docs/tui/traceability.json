@@ -1138,16 +1138,16 @@
     "tests": "TestGoldenPluginTrustPrompt, TestPluginEnableGoesThroughTrustPromptWithDigest, TestPluginEnableRefusedIsShownAndListReread, TestPluginTrustPromptScrollsOnSmallScreens, TestPluginPolicyIsShownInTheDialog, TestPluginEnableBlockedByPolicyNamesThePolicy, dialogs/plugins TestTrustPromptDefaultsToCancelAndSendsReviewedDigest | internal/extensions/module/TestPlugins, TestPluginRoles, TestPluginManagedAllowList; internal/plugins/TestPolicy"
   },
   "EXT-15": {
-    "impl": "wave 3B: internal/plugins/market (sources, known_marketplaces.json, installed_plugins.json, cache, install/update/uninstall, managed policy), internal/plugins/plugincli (CLI), internal/extensions/module/market_ops.go (plugin.install, plugin.update, plugin.marketplace.*; feature plugin_marketplaces)",
-    "notes": "Wave 3B (2026-12-09, worktree-agent-skills3): owner decision 2026-12-09: follow Claude Code, nothing is sent to Anthropic. Marketplaces are fetched only from the git, URL or folder sources the user adds; files, scopes and texts are Claude Code 2.1.339's (captured). Not done: plugin dependencies, `plugin eval`, the Anthropic directory and built-in plugins. || Earlier: No plugin install, update or marketplace on main: installing code from the network is a supply-chain risk and needs a trust design (signing, pinning, update review). Users copy plugins into the plugins directory or pass --plugin-dir (EXT-19). Owner decision pending (ANSWERS.md 2026-12-08, wave 4: plugin install and marketplace). In flight: worktree-agent-commands (01e51a0b) adds plugin.uninstall, which removes a plugin's directory and state (feature plugin_uninstall) — the clean uninstall half of this row.",
+    "impl": "wave 3B: internal/plugins/market (sources, known_marketplaces.json, installed_plugins.json, cache, install/update/uninstall, managed policy), internal/plugins/plugincli (CLI), internal/extensions/module/market_ops.go (plugin.install, plugin.update, plugin.marketplace.*; feature plugin_marketplaces); internal/plugins/deps.go, semver.go, dir.go; internal/plugins/market/deps.go; internal/extensions/module/plugin_deps.go (feature plugin_dependencies); internal/plugins/plugineval; internal/plugins/plugincli/eval.go",
+    "notes": "Wave 3 gaps (2026-12-09, worktree-agent-gaps3-plug): plugin dependencies, `sxh plugin eval` / `eval init` and CLAUDE_CODE_PLUGIN_CACHE_DIR built from a best guess (owner decision 2026-12-09; docs/differences-from-cc.md). Not done: the Anthropic directory and built-in plugins (nothing is sent to Anthropic). || Wave 3B (2026-12-09, worktree-agent-skills3): owner decision 2026-12-09: follow Claude Code, nothing is sent to Anthropic. Marketplaces are fetched only from the git, URL or folder sources the user adds; files, scopes and texts are Claude Code 2.1.339's (captured). Not done: the Anthropic directory and built-in plugins. || Earlier: No plugin install, update or marketplace on main: installing code from the network is a supply-chain risk and needs a trust design (signing, pinning, update review). Users copy plugins into the plugins directory or pass --plugin-dir (EXT-19). Owner decision pending (ANSWERS.md 2026-12-08, wave 4: plugin install and marketplace). In flight: worktree-agent-commands (01e51a0b) adds plugin.uninstall, which removes a plugin's directory and state (feature plugin_uninstall) — the clean uninstall half of this row.",
     "status": "done",
-    "tests": "wave 3B: go test ./internal/plugins/...; go test ./internal/extensions/module -run TestPluginMarketplaceInstallAndSkillUsage"
+    "tests": "wave 3B: go test ./internal/plugins/...; go test ./internal/extensions/module -run TestPluginMarketplaceInstallAndSkillUsage; go test ./internal/plugins/... (TestRangeMatch, TestDependencyManifestAndCheck, TestInstallDependencies, TestInstallDependencyErrors, TestDependencyGitTags, TestLoadCase, TestGraders, TestRunTwoArms, TestMockServer, TestPluginEvalCLI); go test ./internal/extensions/module -run TestPluginDependencyLoadCheck"
   },
   "EXT-16": {
-    "impl": "internal/extensions/module/ops.go (plugin.list/enable/disable) | internal/tui (TUI-4): app/cmd_plugin.go, dialogs/plugins | wave 3B: internal/tui/dialogs/plugins/market.go, plugins.go; internal/tui/app/cmd_plugin.go",
-    "notes": "Wave 3B (2026-12-09, worktree-agent-skills3): tabs Discover, Installed, Marketplaces, Errors with Claude Code 2.1.339's rows, hints, plugin view (three scopes), Add marketplace field, update and remove; an install closes the dialog with `✓ Installed <name>. Plugin is now active.` (all captured). Left out by the owner's decision (nothing from Anthropic): the Built-in tab and the Anthropic directory rows. Claude Code 2.1.339's Installed tab also lists MCP servers and skills with `~N tok · 1× today`; sxh's Installed tab lists plugins. || Earlier: Main: installed plugins by scope, every component in the detail, enable/disable/validate; a managed policy and blocked plugins are shown | daemon: plugin.list lists every component kind with status (enabled/disabled/changed/blocked), problems listed; disable. Remaining: Claude Code 2.1.337's tab dialog (Discover, Installed, Built-in, Marketplaces, Stats, Errors (N); commands-audit.md /plugin) and the Update / Uninstall actions. In flight: worktree-agent-commands (a4fe3084, 01e51a0b) adds the Installed and Errors (N) tabs with search and Space toggle, help, list, manage, configure, uninstall and the validate report; Discover, Marketplaces, Stats and Update wait for the owner's marketplace decision (EXT-15).",
+    "impl": "internal/extensions/module/ops.go (plugin.list/enable/disable) | internal/tui (TUI-4): app/cmd_plugin.go, dialogs/plugins | wave 3B: internal/tui/dialogs/plugins/market.go, plugins.go; internal/tui/app/cmd_plugin.go | 2026-12-09 (worktree-agent-gaps3-tab): internal/tui/dialogs/plugins/installed.go, internal/tui/app/plugin_installed.go (mcp.list, skills.list, mcp.restart, mcp.set_enabled, settings.update skillOverrides, favoritePlugins in ~/.sxh.json), internal/extensions/module/plugin_usage.go (pluginUsage, feature plugin_usage), internal/mcp/serverlog.go (mcp_log), kit Row.Spacer/Row.Tight/Doc.NoGap",
+    "notes": "Wave 3B (2026-12-09, worktree-agent-skills3): tabs Discover, Installed, Marketplaces, Errors with Claude Code 2.1.339's rows, hints, plugin view (three scopes), Add marketplace field, update and remove; an install closes the dialog with `✓ Installed <name>. Plugin is now active.` (all captured). Left out by the owner's decision (nothing from Anthropic): the Built-in tab and the Anthropic directory rows. The Installed tab follows Claude Code 2.1.339 (captured: docs/cc-parity/captures/plugin-installed/README.md): Needs attention, Favorites (f, favoritePlugins), Not used recently (14 days and 10 starts, measured), scope groups with a plugin's servers nested, Skills with ~N tok and usage, Show disabled (N); plugin rows show the marketplace; Enter opens the /mcp server view (with the Log line of a failed server) or the skill view; Space toggles a server and cycles a skill's state. || Earlier: Main: installed plugins by scope, every component in the detail, enable/disable/validate; a managed policy and blocked plugins are shown | daemon: plugin.list lists every component kind with status (enabled/disabled/changed/blocked), problems listed; disable. Remaining: Claude Code 2.1.337's tab dialog (Discover, Installed, Built-in, Marketplaces, Stats, Errors (N); commands-audit.md /plugin) and the Update / Uninstall actions. In flight: worktree-agent-commands (a4fe3084, 01e51a0b) adds the Installed and Errors (N) tabs with search and Space toggle, help, list, manage, configure, uninstall and the validate report; Discover, Marketplaces, Stats and Update wait for the owner's marketplace decision (EXT-15).",
     "status": "done",
-    "tests": "TestGoldenPluginList, TestGoldenPluginDetail, TestPluginInstalledTabAndDetailListsEveryComponent, TestPluginDisable, TestPluginValidateReport, TestPluginEmptyListExplained | internal/extensions/module/TestPlugins | wave 3B: go test ./internal/tui/dialogs/plugins -run TestDiscoverAndMarketplacesTabs; go test ./internal/tui/app -run 'TestPluginDiscoverInstall|TestGoldenPlugin|TestPluginInstalledTabAndDetailListsEveryComponent'"
+    "tests": "TestGoldenPluginList, TestGoldenPluginDetail, TestPluginInstalledTabAndDetailListsEveryComponent, TestPluginDisable, TestPluginValidateReport, TestPluginEmptyListExplained | internal/extensions/module/TestPlugins | wave 3B: go test ./internal/tui/dialogs/plugins -run TestDiscoverAndMarketplacesTabs; go test ./internal/tui/app -run 'TestPluginDiscoverInstall|TestGoldenPlugin|TestPluginInstalledTabAndDetailListsEveryComponent' | go test ./internal/tui/dialogs/plugins -run TestInstalled; go test ./internal/tui/app -run 'TestPluginInstalledTab|TestGoldenPlugin'; go test ./internal/extensions/module -run 'TestPluginMarketplaceInstallAndSkillUsage|TestPluginUsageCountsEveryKind'; go test ./internal/mcp -run 'TestPoolWritesServerLog|TestPoolLogsFailedStart|TestServerLogPathAsClaudeCode'; go test ./internal/tui/dialogs/mcp -run TestFailedServerShowsLog; tests/tui TestPluginInstalledTabServersAndSkills"
   },
   "EXT-17": {
     "impl": "internal/extensions/module/ops.go (extensions.reload) | internal/tui (TUI-4): app/cmd_plugin.go /reload-plugins",
@@ -5562,5 +5562,95 @@
     "impl": "internal/codereview/codereview.go (ParseArgs)",
     "tests": "internal/codereview: TestIncludeFlags, TestPromptsOfClaudeCode339",
     "notes": "2.1.339's new description sentence, the nit / pre-existing filter and the second look are switched on from Anthropic's server and are off without it (checked live, docs/cc-parity/diff-2.1.337-2.1.339.md); not built."
+  },
+  "CMD-74": {
+    "status": "done",
+    "impl": "internal/automodesetup (recon scan, prompt, proposal checks, settings merge); internal/application/automode_setup.go; internal/server/routes_automode_setup.go (permission.auto_mode.setup.status|propose|cancel|write, feature auto_mode_setup); internal/tui/app/cmd_auto_mode_setup.go (command, scan task, offer); internal/tui/dialogs/automode_setup.go (consent, existing entries, review, flagged rules, pick list, scan detail), tasks.go (scan row); internal/extensions/module/builtin_insights.go (recommendation)",
+    "tests": "go test ./internal/automodesetup; go test ./internal/tui/app -run TestAutoModeSetup; go test ./internal/tui/dialogs -run TestSetup; go test ./tests/tui -run TestAutoModeSetupWizard",
+    "notes": "/auto-mode-setup as Claude Code 2.1.339 (live capture 2026-12-09): owner decision 2026-12-09, the proposal comes from the session's own model; nothing goes to Anthropic. docs/cc-parity/commands-audit.md §9."
+  },
+  "CMD-75": {
+    "status": "done",
+    "impl": "internal/application/autofix_pr.go (checks, agent start, watcher); internal/autofixpr (gh poller, sxh-daemon autofix-watch); internal/server/routes_autofix_pr.go (agent.autofix_pr, feature autofix_pr); internal/application/agents.go + agents_waiting.go (agent.cancel stops a waiting run's shells); internal/tui/app/cmd_autofix_pr.go; internal/tui/dialogs/autofix_pr.go",
+    "tests": "go test ./internal/autofixpr; go test ./internal/agents -run TestAutofixPR; go test ./internal/tui/app -run TestAutofixPR",
+    "notes": "/autofix-pr as Claude Code 2.1.339 (bundle autofix-pr chunk: name, description, notice, progress pane, checks and texts); owner decision 2026-12-09: a background agent in the user's daemon on the user's model, watched with gh, instead of the cloud session. Cloud-only parts in docs/differences-from-cc.md."
+  },
+  "CMD-76": {
+    "status": "done",
+    "impl": "internal/tui/app/cmd_unknown.go (ccServiceCommands: login, mobile/ios/android, passes, pro-trial-expired, setup-bedrock, setup-vertex, claude-api, plugin-authoring); internal/tui/app/cmd_workflow_launch.go (hidden stub)",
+    "tests": "go test ./internal/tui/app -run 'TestAnthropicOnlyCommandsNotice|TestWorkflowLaunchExecStub|TestServiceCommandNotice'",
+    "notes": "Command list diff against Claude Code 2.1.339 (live menu, live checks, registry): docs/cc-parity/commands-audit.md §10."
+  },
+  "CFG-16": {
+    "impl": "internal/config/settingsfile.go (ManagedSettingsOverride), internal/settings/paths.go, internal/mcp/scopes.go, internal/shellenv/env.go (refused)",
+    "notes": "Trust model in docs/daemon-settings.md.",
+    "status": "done",
+    "tests": "internal/config: TestManagedSettingsOverride, TestManagedSettingsOverrideTrust; internal/settings: managed_override_test.go"
+  },
+  "CFG-17": {
+    "impl": "internal/config/policyhelper.go (PlanPolicy, RunPolicyHelper, retries, refresh), internal/config/settingsfile.go (applyPolicyHelper), internal/settings/store.go (applyPolicyLocked)",
+    "notes": "Best guess.",
+    "status": "done",
+    "tests": "internal/config: TestPlanPolicy, TestRunPolicyHelper, TestPolicyHelperRetries, TestRuntimeSourcesPolicyHelper, TestRuntimeSourcesPolicyHelperFailure, TestPolicyHelperRefresh; internal/settings: TestStorePolicyHelper"
+  },
+  "EXT-26": {
+    "impl": "internal/mcp/modern.go (probe, modernCall, adoptModern, listen), internal/mcp/config.go (dial), internal/mcp/http.go (httpStatusError)",
+    "notes": "Best guess (docs/differences-from-cc.md §10). The stdio probe runs on the connection itself, not on a sibling process.",
+    "status": "done",
+    "tests": "internal/mcp: TestModernStdioDiscoverEnvelopeAndSkills, TestLegacyServerFallsBackAndIsRemembered, TestNegotiationLegacyEnv, TestModernHTTPInputRequiredAndListen, TestModernMissingResultType, TestProbeUnsupportedVersion"
+  },
+  "EXT-27": {
+    "impl": "internal/mcp/skills.go (ParseSkillEntry, ListSkills, ReadSkillMD), internal/mcp/pool.go (State.Skills, ReadSkill), internal/extensions/module/mcp_modern.go (withMCPSkills, resolveMCPSkill)",
+    "notes": "Best guess. Shell expansions never run.",
+    "status": "done",
+    "tests": "internal/mcp: TestParseSkillEntry, TestReadSkillMDChecksDigest, TestPoolKeepsSkills; internal/extensions/module: TestMCPServedSkillLoads"
+  },
+  "EXT-28": {
+    "impl": "internal/extensions/module/mcp_modern.go (waitMCPTool, connectForTurn, startServers, batch), internal/config/network.go (applyMCPEnv)",
+    "notes": "Best guess; first turns no longer wait for slow servers by default.",
+    "status": "done",
+    "tests": "internal/extensions/module: TestWaitForMcpServers; internal/config: TestMCPConnectionEnv"
+  },
+  "EXT-29": {
+    "impl": "internal/extensions/module/hooks.go (hookHeartbeat, HookHeartbeatInterval); feature hook_heartbeat",
+    "notes": "Best guess from the name and heartbeat_hook_progress.",
+    "status": "done",
+    "tests": "internal/extensions/module: TestHookHeartbeat"
+  },
+  "HEAD-23": {
+    "impl": "internal/providers/models.go (DeclaredCapabilities), internal/providers/catalog.go (synth), internal/config/config.go (SXH_AUTO_MODE_MODEL), internal/application/automode.go (autoModeModel)",
+    "notes": "Best guess.",
+    "status": "done",
+    "tests": "internal/providers: TestDeclaredCapabilities; internal/config: TestAutoModeModelEnv"
+  },
+  "NET-25": {
+    "impl": "internal/providers/extrabody.go (WithExtraMetadata), internal/providers/anthropic/anthropic.go",
+    "notes": "Best guess.",
+    "status": "done",
+    "tests": "internal/providers: TestWithExtraMetadata"
+  },
+  "NET-26": {
+    "impl": "internal/providers/send.go (Watchdogs, ResolveWatchdogs, streamWatch), internal/netx/settingsenv.go",
+    "notes": "Best guess.",
+    "status": "done",
+    "tests": "internal/providers: TestResolveWatchdogs, TestFirstByteTimeout, TestStreamWatchdog, TestByteWatchdogOff"
+  },
+  "NET-27": {
+    "impl": "internal/netx/proxyauth.go, internal/netx/settings.go (FromEnv), internal/netx/transport.go, internal/config/settingsfile.go (proxyAuthHelper)",
+    "notes": "Best guess; default TTL 5 minutes.",
+    "status": "done",
+    "tests": "internal/netx: TestProxyAuthHelper, TestProxyAuthHelperValues"
+  },
+  "NET-28": {
+    "impl": "internal/workspace/worktree_pr.go (FetchPullRequest, UserGitEnv)",
+    "notes": "Other daemon git commands keep the clean environment.",
+    "status": "done",
+    "tests": "internal/workspace: TestPullRequestFetchUsesCredentialHelper, TestUserGitEnv"
+  },
+  "NET-29": {
+    "status": "done",
+    "impl": "internal/providers/apierror.go DescribeAPIError; internal/runtime/agent/loop.go repeated-529 cutoff; internal/application/turnerror.go (error_* metadata, turn.failed error_message); dto Turn.error_message; feature turn_error_messages; docs/protocol/turns.md §5.1; internal/tui/transcript/failure.go apiErrorRows; internal/homestore/facts.go apiErrorRow; cmd/sxh/headless.go",
+    "tests": "internal/providers: TestDescribeAPIError, TestDescribeAPIErrorOthers, TestDisabledOrganization, TestConnectionDroppedBehindProxy, TestRepeated529, TestFormatBytesAndWait; internal/tui/transcript: TestAPIErrorRows, TestAPIErrorMessageReduced; internal/homestore: TestAPIErrorMessageRow; internal/runtime/agent: TestLoopRepeated529; cmd/sxh: TestHeadlessTurnFailedAPIErrorText",
+    "notes": "The 413 text is 2.1.337's (2.1.339's ending could not be recovered); the 404 row shows the model id, not a display name; no ' · auto-compact is off' suffix (the TUI lacks that state)."
   }
 }

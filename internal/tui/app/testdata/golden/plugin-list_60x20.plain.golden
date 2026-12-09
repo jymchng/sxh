@@ -5,16 +5,16 @@
 
 
 
-▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+
+────────────────────────────────────────────────────────────
   Plugins  Discover   Installed   Marketplaces   Errors (3)…
 
   ⌕ Search installed items…
 
   Needs attention
-    ⚠ lint     Plugin  project · partly loaded · 1 skill
-  ❯ ⚠ notes    Plugin  user · changed since enabled · not l…
+    ⚠ lint             Plugin  partly loaded · project
+  ❯ ⚠ notes            Plugin  changed since enabled · not …
 
-  User
-    ◯ toolkit  Plugin  user · disabled · 1 command · 1 hook…
+    Show disabled (1)
 
-  ↑/↓ to navigate · ←/→ to switch · Space to toggle · / to s
+  ↑/↓ to navigate · ←/→ to switch · Space to toggle · f to f

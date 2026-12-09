@@ -1190,6 +1190,26 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 	prov, name := cs.Provider, cs.ProviderName
 	policy := l.retryPolicy(prov)
 	var lastErr error
+	// The model a failure names (Claude Code's 404 message), and the
+	// overloaded answers so far: an Opus, Fable or Mythos model without
+	// a fallback gives up after Repeated529Limit of them, as Claude
+	// Code's does ("Repeated 529 Overloaded errors").
+	model := ""
+	if cs.Request != nil {
+		model = cs.Request.Model
+	}
+	_, hasFallback := prov.(*providers.WithFallback)
+	overloads := 0
+	giveUp := func(err error) bool {
+		if pe, ok := providers.AsError(err); ok && pe.Model == "" {
+			pe.Model = model
+		}
+		if hasFallback || !providers.IsOverloaded529(err) {
+			return false
+		}
+		overloads++
+		return overloads >= providers.Repeated529Limit && providers.GivesUpOnRepeated529(model)
+	}
 	for attempt := 0; attempt <= policy.MaxRetries; attempt++ {
 		if attempt > 0 {
 			delay, ok := policy.Delay(attempt, lastErr)
@@ -1219,6 +1239,9 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 		stream, err := prov.CreateResponse(ctx, *cs.Request)
 		if err != nil {
 			lastErr = err
+			if giveUp(err) {
+				return nil, fmt.Errorf("agent: provider %s: %w", name, &providers.Repeated529Error{Err: err})
+			}
 			if pe, ok := providers.AsError(err); ok && pe.Retryable {
 				l.logger.Warn("provider call failed (retrying)", "provider", name, "attempt", attempt+1, "err", err)
 				continue
@@ -1312,11 +1335,15 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 		}
 		if re, ok := consumeErr.(errRetry); ok && ctx.Err() == nil {
 			lastErr = re.err
+			if giveUp(re.err) {
+				return nil, fmt.Errorf("agent: stream: %w", &providers.Repeated529Error{Err: re.err})
+			}
 			l.logger.Warn("provider stream failed (retrying)", "provider", name, "attempt", attempt+1, "err", re.err)
 			continue
 		} else if ok {
 			consumeErr = re.err
 		}
+		giveUp(consumeErr) // names the model in the failure
 		return nil, fmt.Errorf("agent: stream: %w", consumeErr)
 	}
 	return nil, fmt.Errorf("agent: provider %s exhausted retries: %w", name, lastErr)

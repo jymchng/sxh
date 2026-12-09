@@ -2,13 +2,14 @@
 // EXT-16) as Claude Code draws it: "Plugins" with the tabs Discover,
 // Installed, Marketplaces and Errors (N) (market.go has the two
 // marketplace tabs, captured from 2.1.339). Installed searches the plugins ("⌕ Search
-// installed items…") grouped as "Needs attention", "Project" and "User";
+// installed items…") grouped as "Needs attention", "Project" and "User",
+// with the session's MCP servers and skills (installed.go);
 // a plugin's view lists every component, what would run with the user's
 // rights and the network hosts, with Enable/Disable plugin and Uninstall.
 // Enabling goes through a trust prompt that shows all of that and sends
 // the digest the user reviewed, so sxh-daemon refuses when the files
 // changed since. Errors lists what failed to load, ending with "No plugin
-// errors". Data: plugin.list (docs/protocol/extensions.md).
+// errors". Data: plugin.list, mcp.list, skills.list (docs/protocol/extensions.md).
 package plugins
 
 import (
@@ -90,6 +91,9 @@ type Contents struct {
 // Plugin is the protocol's PluginInfo.
 type Plugin struct {
 	Contents
+	// ID is "<name>@<marketplace>" for a marketplace plugin.
+	ID            string `json:"id"`
+	Marketplace   string `json:"marketplace"`
 	Scope         string `json:"scope"`
 	Dir           string `json:"dir"`
 	Status        string `json:"status"`
@@ -98,6 +102,11 @@ type Plugin struct {
 	// Policy is "allowed" or "blocked" under a managed plugin policy.
 	Policy       string `json:"policy"`
 	PolicyReason string `json:"policy_reason"`
+	// UsageCount, LastUsedAt (unix ms) and LastUsedNumStartups are the
+	// plugin's pluginUsage entry (feature plugin_usage).
+	UsageCount          int   `json:"usage_count"`
+	LastUsedAt          int64 `json:"last_used_at"`
+	LastUsedNumStartups int   `json:"last_used_num_startups"`
 }
 
 // Policy is the managed plugin policy of plugin.list (EXT-14).
@@ -132,6 +141,8 @@ type List struct {
 	// Marketplaces are the configured marketplaces (Discover and
 	// Marketplaces tabs).
 	Marketplaces []Marketplace `json:"marketplaces"`
+	// NumStartups is the client's start count (feature plugin_usage).
+	NumStartups int `json:"num_startups"`
 }
 
 // Validation is the plugin.validate result.
@@ -281,6 +292,8 @@ type Dialog struct {
 	onMarket string
 	// picked are the Discover rows ticked with Space ("name@marketplace").
 	picked map[string]bool
+	// inst are the MCP servers and skills of the Installed tab.
+	inst installed
 }
 
 // New builds the dialog over a plugin.list result (Installed tab).
@@ -432,39 +445,27 @@ func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 	case tabMarkets:
 		return d.marketRows(env)
 	}
-	var out []kit.Row
-	add := func(label string, keep func(Plugin) bool) {
-		first := true
-		for _, p := range d.list.Plugins {
-			if !keep(p) {
-				continue
-			}
-			if first {
-				out = append(out, kit.Row{Text: label})
-				first = false
-			}
-			g, tok, word := status(env, p)
-			meta := []string{kit.Clean(p.Scope)}
-			if p.Status != "enabled" || attention(p) {
-				meta = append(meta, word)
-			}
-			if c := p.CountSummary(); c != "" {
-				meta = append(meta, c)
-			}
-			out = append(out, kit.Row{Key: key(p), Glyph: g, Tok: tok, Text: kit.Clean(p.Name), Detail: "Plugin  " + kit.Join(meta...)})
-		}
+	return d.installedRows(env)
+}
+
+// pluginRow is a plugin's row in the Installed tab, as Claude Code's:
+// its state when it is not simply on, the marketplace it came from (the
+// scope for a plugin of a plugins directory), and "not used in N days".
+func (d *Dialog) pluginRow(env dialogs.Env, p Plugin) kit.Row {
+	g, tok, word := status(env, p)
+	var meta []string
+	if p.Status != "enabled" || attention(p) {
+		meta = append(meta, word)
 	}
-	add("Needs attention", attention)
-	scopes := []string{"project", "user"}
-	for _, p := range d.list.Plugins {
-		if p.Scope != "project" && p.Scope != "user" && !slicesContains(scopes, p.Scope) {
-			scopes = append(scopes, p.Scope)
-		}
+	if p.Marketplace != "" {
+		meta = append(meta, kit.Clean(p.Marketplace))
+	} else {
+		meta = append(meta, kit.Clean(p.Scope))
 	}
-	for _, scope := range scopes {
-		add(scopeLabel(scope), func(p Plugin) bool { return p.Scope == scope && !attention(p) })
+	if days, ok := d.unusedDays(env, p); ok {
+		meta = append(meta, "not used in "+kit.Plural(days, "day"))
 	}
-	return out
+	return kit.Row{Key: key(p), Glyph: g, Tok: tok, Text: kit.Clean(p.Name), Detail: kindPlugin + kit.Join(meta...)}
 }
 
 func slicesContains(l []string, s string) bool {
@@ -530,6 +531,11 @@ func (d *Dialog) focusedError(env dialogs.Env) (pluginError, bool) {
 }
 
 func (d *Dialog) notes(env dialogs.Env, w int) []string {
+	// The hint, drawn next, offers "f to favorite" on an item.
+	d.inst.focused = ""
+	if d.Tabs.Index == tabInstalled && d.Opened() == "" {
+		d.inst.focused = d.Current(env)
+	}
 	switch d.Tabs.Index {
 	case tabDiscover:
 		return d.discoverNotes(env, w)
@@ -553,7 +559,7 @@ func (d *Dialog) notes(env dialogs.Env, w int) []string {
 		return out
 	}
 	empty := ""
-	if len(d.list.Plugins) == 0 {
+	if len(d.list.Plugins) == 0 && len(d.inst.servers) == 0 && len(d.listedSkills()) == 0 {
 		empty = "No plugins installed yet. Put a plugin directory under plugins/ in ~/.sxh or under .sxh/plugins/ in the workspace; check one with /plugin validate <path>. Marketplace plugins are in the Discover tab."
 	} else if q := strings.ToLower(d.Query()); q != "" && !d.matches(q) {
 		empty = "No installed items match \"" + kit.Clean(d.Query()) + "\""
@@ -571,7 +577,7 @@ func (d *Dialog) matches(q string) bool {
 			return true
 		}
 	}
-	return false
+	return d.installedMatches(q)
 }
 
 func (d *Dialog) hint(w int, detail bool) string {
@@ -598,6 +604,9 @@ func (d *Dialog) hint(w int, detail bool) string {
 		}
 		return "↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to close"
 	}
+	if d.favoriteOf(d.inst.focused) != "" {
+		return "↑/↓ to navigate · ←/→ to switch · Space to toggle · f to favorite · / to search · Enter to select · Esc to close"
+	}
 	return "↑/↓ to navigate · ←/→ to switch · Space to toggle · / to search · Enter to select · Esc to close"
 }
 
@@ -608,6 +617,15 @@ const searchHint = "Search installed items…"
 func (d *Dialog) HandleAction(env dialogs.Env, a keymap.Action, k string) (bool, tea.Cmd) {
 	if a == keymap.SelectAccept && d.Tabs.Index == tabMarkets && d.Opened() == "" && d.Current(env) == addMarketKey {
 		return true, func() tea.Msg { return AddMarketplace{} }
+	}
+	if a == keymap.SelectAccept && d.Tabs.Index == tabInstalled && d.Opened() == "" && d.Current(env) == disabledKey {
+		d.inst.showDisabled = !d.inst.showDisabled
+		return true, nil
+	}
+	if (k == "j" || k == "k") && d.Search != "" && d.Opened() == "" {
+		// j and k are letters of the search, not moves (Claude Code
+		// 2.1.339 types them in the /plugin search box).
+		return d.HandleKey(env, tea.KeyPressMsg{Code: rune(k[0]), Text: k})
 	}
 	tab := d.Tabs.Index
 	ok, cmd := d.Browser.HandleAction(env, a, k)
@@ -628,7 +646,15 @@ func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd)
 			return true, cmd
 		}
 	}
+	if msg.String() == "f" && d.Opened() == "" && d.Tabs.Index == tabInstalled && d.Query() == "" {
+		if id := d.favoriteOf(d.Current(env)); id != "" {
+			return true, d.toggleFavorite(id)
+		}
+	}
 	if msg.String() == "space" && d.Opened() == "" && d.Tabs.Index == tabInstalled {
+		if cmd, mine := d.installedSpace(env); mine {
+			return true, cmd
+		}
 		p, ok := d.find(d.Current(env))
 		if !ok {
 			return true, nil
@@ -647,6 +673,9 @@ func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd)
 // parent: the trust prompt and the uninstall question return to the
 // plugin's view.
 func (d *Dialog) parent(k string) string {
+	if p, mine := d.installedParent(k); mine {
+		return p
+	}
 	for _, pre := range []string{enablePrefix, uninstallPrefix} {
 		if rest, ok := strings.CutPrefix(k, pre); ok {
 			return rest
@@ -660,6 +689,9 @@ func (d *Dialog) parent(k string) string {
 
 func (d *Dialog) detail(env dialogs.Env, w int, k string) (kit.Doc, bool) {
 	if doc, ok, mine := d.marketDetail(env, w, k); mine {
+		return doc, ok
+	}
+	if doc, ok, mine := d.installedDetail(env, w, k); mine {
 		return doc, ok
 	}
 	if k == kit.ProblemsKey {
@@ -740,7 +772,11 @@ func (d *Dialog) detail(env dialogs.Env, w int, k string) (kit.Doc, bool) {
 	default:
 		doc.Actions = []dialogs.Option{{Label: "Enable plugin", Value: "review"}}
 	}
-	doc.Actions = append(doc.Actions, dialogs.Option{Label: "Uninstall", Value: "ask-uninstall"}, kit.Back("Back to the plugin list"))
+	fav := dialogs.Option{Label: "Add to favorites", Value: "favorite"}
+	if d.IsFavorite(PluginFavorite(p)) {
+		fav.Label = "Remove from favorites"
+	}
+	doc.Actions = append(doc.Actions, fav, dialogs.Option{Label: "Uninstall", Value: "ask-uninstall"}, kit.Back("Back to the plugin list"))
 	doc.Tail = p.review(env, w)
 	if len(p.Problems) > 0 {
 		doc.Tail = append(doc.Tail, "", kit.Section(env, "Problems", len(p.Problems)))
@@ -768,6 +804,9 @@ func (d *Dialog) choose(k string, o dialogs.Option) tea.Cmd {
 	if cmd, mine := d.marketChoose(k, o); mine {
 		return cmd
 	}
+	if cmd, mine := d.installedChoose(k, o); mine {
+		return cmd
+	}
 	if rest := d.parent(k); rest != "" {
 		k = rest
 	}
@@ -788,6 +827,8 @@ func (d *Dialog) choose(k string, o dialogs.Option) tea.Cmd {
 		return func() tea.Msg { return Enable{Name: p.Name, Scope: p.Scope, Digest: p.Digest} }
 	case "disable":
 		return func() tea.Msg { return Disable{Name: p.Name, Scope: p.Scope} }
+	case "favorite":
+		return d.toggleFavorite(PluginFavorite(p))
 	case "ask-uninstall":
 		d.AskUninstall(p)
 	case "uninstall":

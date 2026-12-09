@@ -84,6 +84,15 @@ type Row struct {
 	ToolDenialKind      string              `json:"toolDenialKind,omitempty"`
 	ToolDenialBeforeRun bool                `json:"toolDenialBeforeRun,omitempty"`
 	RowSource           string              `json:"rowSource,omitempty"`
+	// The fields of Claude Code's API error message (an assistant row
+	// for a turn a provider failure ended): requestId, apiErrorStatus,
+	// error, apiError, errorDetails, isApiErrorMessage.
+	RequestID         string `json:"requestId,omitempty"`
+	APIErrorStatus    int    `json:"apiErrorStatus,omitempty"`
+	Error             string `json:"error,omitempty"`
+	APIError          string `json:"apiError,omitempty"`
+	ErrorDetails      string `json:"errorDetails,omitempty"`
+	IsAPIErrorMessage bool   `json:"isApiErrorMessage,omitempty"`
 	// The fields of a stop_hook_summary system row (Claude Code's
 	// summary of the Stop hooks of a turn).
 	*StopHookSummary
@@ -671,6 +680,9 @@ func (m *Module) syncPass(ctx context.Context, sessionID string, ended *endedTur
 	}
 	if ended != nil && ended.completed {
 		w.turnDuration(ended.id)
+	}
+	if ended != nil && !ended.completed {
+		w.apiErrorRow(ended.id)
 	}
 	if !sub {
 		// The facts again once the session is idle: a prompt that was

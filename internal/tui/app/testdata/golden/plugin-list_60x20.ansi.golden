@@ -5,16 +5,16 @@
 
 
 
-▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+
+[38;5;244m────────────────────────────────────────────────────────────[m
   [38;5;179mPlugins[m  Discover  [38;5;231;48;5;24m Installed [m  Marketplaces   Errors (3)…
 
   ⌕ [38;5;246mSearch installed items…[m
 
   [38;5;231mNeeds attention[m
-    [38;5;220m⚠[m lint     [38;5;246mPlugin  project · partly loaded · 1 skill[m
-  [38;5;153m❯[m [38;5;220m⚠[m [38;5;153mnotes  [m  [38;5;246mPlugin  user · changed since enabled · not l…[m
+    [38;5;220m⚠[m lint             [38;5;246mPlugin  partly loaded · project[m
+  [38;5;153m❯[m [38;5;220m⚠[m [38;5;153mnotes          [m  [38;5;246mPlugin  changed since enabled · not …[m
 
-  [38;5;231mUser[m
-    [38;5;246m◯[m toolkit  [38;5;246mPlugin  user · disabled · 1 command · 1 hook…[m
+    Show disabled (1)
 
-  [38;5;246m↑/↓ to navigate · ←/→ to switch · Space to toggle · / to s[m
+  [38;5;246m↑/↓ to navigate · ←/→ to switch · Space to toggle · f to f[m

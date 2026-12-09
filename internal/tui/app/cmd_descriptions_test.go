@@ -17,6 +17,7 @@ import (
 // Code plugins" → "sxh plugins", CLAUDE.md → AGENTS.md for /init.
 var ccCommands = map[string][3]string{
 	"add-dir":        {"Add a working directory", "<path>", ""},
+	"background":     {"Send this session to the background and free the terminal", "[prompt]", "bg"},
 	"branch":         {"Create a branch of the current conversation at this point", "[name]", ""},
 	"btw":            {"Ask a side question without interrupting the model", "[question]", ""},
 	"cd":             {"Move this session to a new working directory", "<path>", ""},
@@ -54,6 +55,7 @@ var ccCommands = map[string][3]string{
 	"skills":         {"List available skills", "", ""},
 	"status":         {"Show version, account, model, MCP servers, and setup warnings", "", ""},
 	"statusline":     {"Set up the status line", "", ""},
+	"tasks":          {"View and manage this session's background work", "", "bashes"},
 	"theme":          {"Change the theme", "", ""},
 	"usage":          {"Show session cost, plan usage, and activity stats", "", "cost stats"},
 }

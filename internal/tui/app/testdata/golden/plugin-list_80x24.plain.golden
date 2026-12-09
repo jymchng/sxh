@@ -9,16 +9,16 @@
 
 
 
-▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+
+────────────────────────────────────────────────────────────────────────────────
   Plugins  Discover   Installed   Marketplaces   Errors (3)
 
   ⌕ Search installed items…
 
   Needs attention
-    ⚠ lint     Plugin  project · partly loaded · 1 skill
-  ❯ ⚠ notes    Plugin  user · changed since enabled · not loaded · 2 commands
+    ⚠ lint             Plugin  partly loaded · project
+  ❯ ⚠ notes            Plugin  changed since enabled · not loaded · user
 
-  User
-    ◯ toolkit  Plugin  user · disabled · 1 command · 1 hook · 1 MCP server · 1 …
+    Show disabled (1)
 
-  ↑/↓ to navigate · ←/→ to switch · Space to toggle · / to search · Enter to sel
+  ↑/↓ to navigate · ←/→ to switch · Space to toggle · f to favorite · / to searc

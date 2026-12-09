@@ -29,7 +29,6 @@ func init() {
 		Name: "plugin", Aliases: []string{"plugins", "marketplace"},
 		Description: "Manage sxh plugins",
 		Gate:        string(daemonlink.GatePlugins),
-		Complete:    pluginCompletions,
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {
@@ -100,7 +99,7 @@ Examples:
   /plugin validate /path/to/plugin-directory`
 
 func (m *Model) pluginReload(flash string, tok theme.Token) tea.Cmd {
-	return extReload[plugdlg.List, *plugdlg.Dialog](m, plugdlg.ID, "plugin.list", flash, tok)
+	return tea.Batch(extReload[plugdlg.List, *plugdlg.Dialog](m, plugdlg.ID, "plugin.list", flash, tok), m.pluginLoadInstalled())
 }
 
 func (m *Model) pluginParams(name, scope string) map[string]any {
@@ -112,7 +111,7 @@ func (m *Model) pluginOpen(args string, l plugdlg.List, then func(d *plugdlg.Dia
 	m.openedBy(plugdlg.ID, "plugin", args)
 	d := plugdlg.New(l)
 	d.Baseline(m.s.Ext(kit.ExtRevKey))
-	cmd := m.Push(d)
+	cmd := tea.Batch(m.Push(d), m.pluginLoadInstalled())
 	if then != nil {
 		return tea.Batch(cmd, then(d))
 	}
@@ -257,7 +256,7 @@ func (m *Model) pluginCommand(args string) tea.Cmd {
 	// stats, directory, tag, anything else): the dialog, as Claude Code
 	// opens its menu.
 	m.openedBy(plugdlg.ID, "plugin", args)
-	return extOpen(m, "plugin.list", plugdlg.New)
+	return m.pluginOpenList()
 }
 
 // pluginListText is Claude Code's `/plugin list`: "Installed plugins:"

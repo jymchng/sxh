@@ -43,7 +43,13 @@ func New(s Settings) *Network {
 		ExpectContinueTimeout: time.Second,
 		DisableCompression:    s.DisableResponseCompression,
 	}
-	n := &Network{settings: s, base: t, rt: userAgent{t}}
+	var rt http.RoundTripper = userAgent{t}
+	if s.ProxyAuthHelper != "" && s.Proxy != nil {
+		pa := newProxyAuth(s.ProxyAuthHelper, s.ProxyAuthTTL)
+		t.GetProxyConnectHeader = pa.connectHeader
+		rt = proxyAuthRT{next: rt, pa: pa, settings: s}
+	}
+	n := &Network{settings: s, base: t, rt: rt}
 	n.warnings = append(append([]string{}, s.Warnings...), tlsWarnings...)
 	return n
 }

@@ -297,7 +297,16 @@ func (m *Model) pillText() string {
 			agents++
 		}
 	}
-	return hub.PillText(shells, b.ActiveMonitors(), agents, s.RunningWorkflows())
+	text := hub.PillText(shells, b.ActiveMonitors(), agents, s.RunningWorkflows())
+	if autoSetup(m).running {
+		// The scan of /auto-mode-setup is a background task of this
+		// client: alone it names itself, as in Claude Code.
+		if text == "" {
+			return dialogs.SetupPillText
+		}
+		return hub.PillText(shells, b.ActiveMonitors(), agents+1, s.RunningWorkflows())
+	}
+	return text
 }
 
 // panelRowOf is the focus row of a child ("" = main).
@@ -481,7 +490,7 @@ func (d *footerFocus) act(move string) (bool, tea.Cmd) {
 			// Nothing under the pill: ↓ opens the tasks pane (Claude
 			// Code).
 			m.unfocusFooter()
-			return true, m.Push(dialogs.NewTasks())
+			return true, m.openTasks()
 		case f.Row < len(rows):
 			f.Row++
 		}
@@ -496,7 +505,7 @@ func (d *footerFocus) act(move string) (bool, tea.Cmd) {
 			return true, tea.Batch(seedWorkflows(m), m.Push(dialogs.NewWorkflows()))
 		case f.Pill == hub.PillTasks:
 			m.unfocusFooter()
-			return true, m.Push(dialogs.NewTasks())
+			return true, m.openTasks()
 		case f.Row == 0:
 			if m.viewing() == "" {
 				return true, nil // main is shown
@@ -514,7 +523,7 @@ func (d *footerFocus) act(move string) (bool, tea.Cmd) {
 		switch {
 		case f.Pill == hub.PillTasks:
 			m.unfocusFooter()
-			return true, m.Push(dialogs.NewTasks())
+			return true, m.openTasks()
 		case f.Row > 0 && f.Row <= len(rows):
 			a := rows[f.Row-1]
 			if a.ChildID == m.viewing() {

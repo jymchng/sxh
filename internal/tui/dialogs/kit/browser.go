@@ -32,6 +32,10 @@ type Row struct {
 	Tok    theme.Token // glyph colour
 	Text   string      // label; sanitised by the caller
 	Detail string      // dim text after the label; sanitised by the caller
+	// Tight: a heading drawn without the blank line before it.
+	Tight bool
+	// Spacer: a row that is only one blank line (Key and Text unused).
+	Spacer bool
 }
 
 // Doc is a Browser detail view: pre-styled Head lines, numbered Actions,
@@ -48,8 +52,10 @@ type Doc struct {
 	// DetailColumn puts the actions' Detail in a column after the labels.
 	DetailColumn bool
 	Head         []string
-	Actions      []dialogs.Option
-	Default      int // action focused when the view opens
+	// NoGap puts the actions right under Head, without a blank line.
+	NoGap   bool
+	Actions []dialogs.Option
+	Default int // action focused when the view opens
 	// Top keeps a long document at its first line when it opens (text to
 	// read before choosing); otherwise it opens at the actions.
 	Top  bool
@@ -482,7 +488,9 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 	nKeys, groups, textW := 0, 0, 0
 	for _, r := range rows {
 		if r.Key == "" {
-			groups++
+			if !r.Spacer && !r.Tight {
+				groups++
+			}
 			continue
 		}
 		nKeys++
@@ -596,7 +604,13 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 		if i < start || i >= end {
 			continue
 		}
-		if r.Key == "" && !tight && len(list) > 0 {
+		if r.Spacer {
+			if !tight && len(list) > 0 {
+				list = append(list, "")
+			}
+			continue
+		}
+		if r.Key == "" && !tight && !r.Tight && len(list) > 0 {
 			list = append(list, "")
 		}
 		if r.Key == "" && r.Text == "" {
@@ -634,7 +648,7 @@ func (b *Browser) docView(env dialogs.Env, d Doc, w, h int, layout bool) []strin
 	sel.HideIndexes = d.HideIndexes
 	sel.DetailColumn = d.DetailColumn
 	lines := append([]string(nil), d.Head...)
-	if len(lines) > 0 && len(d.Actions) > 0 {
+	if len(lines) > 0 && len(d.Actions) > 0 && !d.NoGap {
 		lines = append(lines, "")
 	}
 	actStart := len(lines)

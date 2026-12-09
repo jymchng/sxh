@@ -43,9 +43,6 @@ func init() {
 		Name:        "color",
 		ArgHint:     "[" + strings.Join(ccColorOrder, "|") + "|default]",
 		Description: "Set the prompt bar color for this session",
-		Complete: commands.First(func(commands.Host) []commands.Completion {
-			return commands.Values(append(append([]string(nil), ccColorOrder...), "default")...)
-		}),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := h.(host).m
 			return m.setSessionColor(args)

@@ -479,6 +479,10 @@ func EffortGlyph(l string, ascii bool) string {
 
 // describe is a model row's description: its name, context window and
 // prices.
+// Describe is a model's description in the picker (display name,
+// context window, prices, aliases).
+func Describe(m state.ModelInfo) string { return describe(m) }
+
 func describe(m state.ModelInfo) string {
 	var parts []string
 	if m.Display != "" && m.Display != m.Model {

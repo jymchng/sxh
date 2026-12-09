@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/tui/anim"
@@ -282,16 +283,42 @@ func compactArgs(args json.RawMessage) string {
 
 // argString reads a string field of tool arguments.
 func argString(args json.RawMessage, key string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	// A render asks for the same argument many times (the hint, the
+	// kind, the group): each document is decoded once (TERM-25).
+	k := argKey{&args[0], len(args), key}
+	argMemo.mu.Lock()
+	if v, ok := argMemo.m[k]; ok {
+		argMemo.mu.Unlock()
+		return v
+	}
+	argMemo.mu.Unlock()
 	var m map[string]json.RawMessage
-	if json.Unmarshal(args, &m) != nil {
-		return ""
-	}
 	var s string
-	if json.Unmarshal(m[key], &s) != nil {
-		return ""
+	if json.Unmarshal(args, &m) == nil && json.Unmarshal(m[key], &s) != nil {
+		s = ""
 	}
+	argMemo.mu.Lock()
+	if len(argMemo.m) >= 4096 {
+		argMemo.m = map[argKey]string{}
+	}
+	argMemo.m[k] = s
+	argMemo.mu.Unlock()
 	return s
 }
+
+type argKey struct {
+	p   *byte
+	n   int
+	key string
+}
+
+var argMemo = struct {
+	mu sync.Mutex
+	m  map[argKey]string
+}{m: map[argKey]string{}}
 
 // headerHang is the continuation indent of a wrapped tool header.
 const headerHang = 6

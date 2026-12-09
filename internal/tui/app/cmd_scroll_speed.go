@@ -13,7 +13,6 @@ import (
 
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/tui/commands"
-	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/scrollspeed"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 )
@@ -104,13 +103,12 @@ func (m *Model) scrollBase() float64 {
 func init() {
 	commands.Register(&commands.Command{
 		Name: "scroll-speed", Description: "Adjust mouse wheel scroll speed",
+		// Claude Code's isEnabled: not in a JetBrains terminal.
+		Enabled: func(commands.Host) bool { return !jetBrainsTerminal() },
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {
 				return nil
-			}
-			if jetBrainsTerminal() {
-				return m.unknownCommand(composer.Submission{Command: "scroll-speed", Args: args})
 			}
 			return m.openScrollSpeed()
 		},

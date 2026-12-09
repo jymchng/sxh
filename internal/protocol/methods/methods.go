@@ -92,6 +92,9 @@ const (
 	RuntimeShutdown     = "runtime.shutdown"
 	RuntimeRestart      = "runtime.restart"
 	RuntimeCapabilities = "runtime.capabilities"
+	// RuntimeHeapdump writes a heap profile of the daemon (feature
+	// heap_dump; the /heapdump command).
+	RuntimeHeapdump = "runtime.heapdump"
 )
 
 // Notification methods pushed by the daemon.

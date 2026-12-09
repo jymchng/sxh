@@ -27,7 +27,7 @@ func (m *Model) SlashMenuOpen() bool {
 		return false
 	}
 	switch m.activeToken().kind {
-	case menuSlash, menuSlashMid, menuArgs:
+	case menuSlash, menuSlashMid, menuArg:
 		return true
 	}
 	return false
@@ -68,13 +68,10 @@ func (m *Model) SlashMenuView(w int) []string {
 		sel = clamp(m.menuSel, 0, len(rows)-1)
 	}
 	F := m.slashNameWidth()
-	if t.kind == menuArgs {
-		// The value column: the longest value shown + 5 (the pointer and
-		// a three-column gap), as Claude Code draws /effort's levels.
-		F = 0
-		for _, r := range rows {
-			F = max(F, term.Width(r.label)+5)
-		}
+	query := t.query
+	if t.kind == menuArg {
+		F = argNameWidth(rows)
+		query = trimArgQuery(m.argList().Query)
 	}
 	if r := w * 4 / 10; F > r {
 		F = r + min(2, max(w-r-4-1, 0))
@@ -90,7 +87,7 @@ func (m *Model) SlashMenuView(w int) []string {
 	start, end := slashWindow(heights, sel)
 	out := []string{""}
 	for i := start; i < end; i++ {
-		out = append(out, m.slashRow(rows[i], i == sel, t.query, F, descW, w)...)
+		out = append(out, m.slashRow(rows[i], i == sel, query, F, descW, w)...)
 	}
 	return out
 }

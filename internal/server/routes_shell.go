@@ -18,7 +18,7 @@ import (
 func init() {
 	RegisterRoutes("shell", shellRoutes)
 	RegisterFeatures("shell_user", "shell_snapshot", "shell_cwd", "shell_call_timeout", "shell_description",
-		"shell_launch_env", "shell_output_file", "sandbox", "session_move", "sandbox_update")
+		"shell_launch_env", "shell_output_file", "sandbox", "session_move", "sandbox_update", "cd_rules")
 	RegisterFeatures(FeatureShellOneStream)
 }
 

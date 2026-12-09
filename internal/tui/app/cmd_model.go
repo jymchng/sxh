@@ -100,8 +100,7 @@ func init() {
 			}
 			return "Switch model"
 		},
-		Gate:     string(daemonlink.GateModelSwitch),
-		Complete: modelCompletions,
+		Gate: string(daemonlink.GateModelSwitch),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {
@@ -129,18 +128,24 @@ func init() {
 	})
 	commands.Register(&commands.Command{
 		Name: "effort", ArgHint: "[low|medium|high|xhigh|max|auto]",
-		// Claude Code 2.1.337: `[${levels of the model}|auto]`.
+		// Claude Code 2.1.339 (a8n): `[${levels of the model}|auto]`,
+		// with `|ultracode [on|off]` when the model takes ultracode.
 		Hint: func(h commands.Host) string {
 			if m := modelOf(h); m != nil {
-				if lv := m.currentEffortLevels(); len(lv) > 0 {
-					return "[" + strings.Join(lv, "|") + "|auto]"
+				lv := m.currentEffortLevels()
+				if len(lv) == 0 {
+					lv = defaultEffortLevels
 				}
+				ultra := ""
+				if m.ultracodeAvailable(effortTarget{levels: lv}) {
+					ultra = "|ultracode [on|off]"
+				}
+				return "[" + strings.Join(lv, "|") + "|auto" + ultra + "]"
 			}
 			return "[low|medium|high|xhigh|max|auto]"
 		},
 		Description: "Set the model's effort level",
 		Gate:        string(daemonlink.GateSessionConfigure),
-		Complete:    effortCompletions,
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {

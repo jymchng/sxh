@@ -786,6 +786,8 @@ func TestGoldenPluginDetail(t *testing.T) {
 		f.command("/plugin")
 		f.key("down")
 		f.key("down")
+		f.key("enter") // Show disabled (1)
+		f.key("down")
 		f.key("enter")
 	})
 }
@@ -814,20 +816,26 @@ func TestPluginInstalledTabAndDetailListsEveryComponent(t *testing.T) {
 	if f.topID() != "plugin" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("Plugins  Discover   Installed   Marketplaces   Errors (3)", "⌕ Search installed items…", "Needs attention", "⚠ lint", "Plugin  project · partly loaded · 1 skill",
-		"⚠ notes", "Plugin  user · changed since enabled · not loaded · 2 commands",
-		"User", "◯ toolkit", "Plugin  user · disabled · 1 command · 1 hook · 1 MCP server · 1 output style")
+	f.mustContain("Plugins  Discover   Installed   Marketplaces   Errors (3)", "⌕ Search installed items…", "Needs attention", "⚠ lint", "Plugin  partly loaded · project",
+		"⚠ notes", "Plugin  changed since enabled · not loaded · user",
+		"Show disabled (1)")
+	if strings.Contains(f.screen(), "toolkit") {
+		t.Fatalf("a disabled plugin is listed before Show disabled is chosen:\n%s", f.screen())
+	}
 	f.key("enter") // lint
-	f.mustContain("lint 0.3.0", "Plugin", "⚠ partly loaded", "Project linters", "1. Disable plugin", "2. Uninstall", "Components (1)", "skill lint:fix", "Fix lint errors",
+	f.mustContain("lint 0.3.0", "Plugin", "⚠ partly loaded", "Project linters", "1. Disable plugin", "2. Add to favorites", "3. Uninstall", "Components (1)", "skill lint:fix", "Fix lint errors",
 		"Runs with your rights (0)", "nothing", "Problems (2)", "skills/old/SKILL.md: missing description", "plugin.json: no author")
 	f.key("esc")
 	f.key("down")
 	f.key("enter") // notes (changed)
-	f.mustContain("The files changed since this plugin was enabled", "1. Review and enable again", "2. Disable plugin", "3. Uninstall")
+	f.mustContain("The files changed since this plugin was enabled", "1. Review and enable again", "2. Disable plugin", "3. Add to favorites", "4. Uninstall")
 	f.key("esc")
 	f.key("down")
+	f.key("enter") // Show disabled (1)
+	f.mustContain("Hide disabled (1)", "User", "◯ toolkit", "Plugin  disabled · user")
+	f.key("down")
 	f.key("enter") // toolkit
-	f.mustContain("Digest:", "3f9a1c2b4d5e…", "1. Enable plugin", "2. Uninstall", "Components (4)", "command toolkit:deploy", "Deploy the app",
+	f.mustContain("Digest:", "3f9a1c2b4d5e…", "1. Enable plugin", "2. Add to favorites", "3. Uninstall", "Components (4)", "command toolkit:deploy", "Deploy the app",
 		"hook PreToolUse", "MCP server plugin_toolkit_db", "output style toolkit:terse",
 		"Runs with your rights (3)", "file bin/deploy", "mcp server plugin_toolkit_db: ./db-mcp",
 		"Network hosts (1)", "api.example.com", "declared · commands/deploy.md", "Undeclared hosts (1)", "evil.example.net")
@@ -863,6 +871,8 @@ func TestPluginEnableGoesThroughTrustPromptWithDigest(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/plugin")
 	f.key("down")
+	f.key("down")
+	f.key("enter") // Show disabled (1)
 	f.key("down")
 	f.key("enter")
 	f.key("enter") // Enable plugin
@@ -966,13 +976,15 @@ func TestPluginDisable(t *testing.T) {
 	h := pluginFixture(t)
 	h.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	h.command("/plugin")
-	h.mustContain("Space to toggle · / to search")
+	h.mustContain("Space to toggle · f to favorite · / to search")
 	h.key("space")
 	lastParams(t, h.link, "plugin.disable", &p)
 	if p.Name != "lint" {
 		t.Fatalf("params %+v", p)
 	}
 	h.key("down")
+	h.key("down")
+	h.key("enter") // Show disabled (1)
 	h.key("down")
 	h.key("space")
 	h.mustContain("Enable plugin toolkit 1.2.0?")
@@ -1001,8 +1013,8 @@ func TestPluginUninstall(t *testing.T) {
 	if len(f.link.CallsTo("plugin.uninstall")) != 0 {
 		t.Fatal("No, cancel uninstalled")
 	}
-	f.mustContain("toolkit 1.2.0", "2. Uninstall")
-	f.key("2")
+	f.mustContain("toolkit 1.2.0", "3. Uninstall")
+	f.key("3")
 	f.key("up")
 	f.key("enter")
 	var p struct{ Name, Scope string }

@@ -31,9 +31,6 @@ func init() {
 	commands.Register(&commands.Command{
 		Name: "tui", ArgHint: "[classic|fullscreen]",
 		Description: "Set the terminal UI renderer (classic | fullscreen)",
-		Complete: commands.First(func(commands.Host) []commands.Completion {
-			return commands.Values("classic", "fullscreen")
-		}),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
 			if m == nil {

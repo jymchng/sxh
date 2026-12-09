@@ -154,3 +154,28 @@ func TestDiscoverAndMarketplacesTabs(t *testing.T) {
 		t.Fatalf("empty dialog opens on tab %d", e.Tabs.Index)
 	}
 }
+
+// j and k type into the /plugin search, as Claude Code 2.1.339's: they
+// do not move the cursor (the arrows do).
+func TestSearchTypesJAndK(t *testing.T) {
+	l := List{Marketplaces: []Marketplace{{Name: "m", Plugins: []Offer{
+		{ID: "jakarta@m", Name: "jakarta"}, {ID: "kiwi@m", Name: "kiwi"},
+	}}}}
+	d := New(l)
+	env := dialogs.Env{Theme: theme.Default(), Glyphs: term.Unicode, Keys: keymap.Default()}
+	d.View(env, 110, 40)
+	for _, k := range []string{"j", "a", "k"} {
+		msg := tea.KeyPressMsg{Code: rune(k[0]), Text: k}
+		if res := env.Keys.Resolve(d.Contexts(), msg, time.Time{}); res.Action != "" {
+			d.HandleAction(env, res.Action, k)
+		} else {
+			d.HandleKey(env, msg)
+		}
+	}
+	if env.Keys.Resolve(d.Contexts(), tea.KeyPressMsg{Code: 'j', Text: "j"}, time.Time{}).Action == "" {
+		t.Fatal("j is no longer a move: the test checks nothing")
+	}
+	if d.Query() != "jak" {
+		t.Fatalf("query %q, want jak", d.Query())
+	}
+}

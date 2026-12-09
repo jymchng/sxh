@@ -87,11 +87,6 @@ type Options struct {
 	// runs it as typed even when the menu, which does not list hidden
 	// commands, highlights another match ("/back" vs "/feedback").
 	IsCommand func(name string) bool
-	// ArgCompletions lists the completions of the argument word being
-	// typed after a slash command (Claude Code's getArgumentCompletions):
-	// args is everything after the name; the values returned replace
-	// its last word. nil: none.
-	ArgCompletions func(command, args string) []ArgCompletion
 	// SessionPrompts returns the attached session's prompts (its
 	// user_message items, typed by any client), merged into history.
 	SessionPrompts func() []HistoryEntry
@@ -103,6 +98,9 @@ type Options struct {
 	// (the hub's box, where Enter picks the workspace or agent). The
 	// session's prompt opens it with no row selected, as Claude Code.
 	MentionSelectFirst bool
+	// CommandArgs lists the completions of the argument at the end of a
+	// "/name args" draft (argmenu.go). nil: no argument completions.
+	CommandArgs func(draft string) ArgList
 }
 
 // Result is what a key, action or paste did.
@@ -257,6 +255,9 @@ func (m *Model) SetSessionPrompts(fn func() []HistoryEntry) { m.opts.SessionProm
 // run now; "" when it can).
 func (m *Model) SetShellCheck(fn func() string) { m.opts.ShellUnavailable = fn }
 
+// SetCommandArgs sets the source of slash-command argument completions.
+func (m *Model) SetCommandArgs(fn func(draft string) ArgList) { m.opts.CommandArgs = fn }
+
 // SetPlaceholder sets the dim text shown when the draft is empty.
 func (m *Model) SetPlaceholder(s string) { m.placeholder = s }
 
@@ -376,12 +377,6 @@ func (m *Model) Escape() bool {
 
 // ---- draft accessors ----
 
-// SetArgCompletions sets the source of slash-command argument
-// completions (Options.ArgCompletions).
-func (m *Model) SetArgCompletions(fn func(command, args string) []ArgCompletion) {
-	m.opts.ArgCompletions = fn
-}
-
 // Value returns the raw draft (placeholders unexpanded).
 func (m *Model) Value() string { return string(m.buf) }
 
@@ -482,7 +477,12 @@ func (m *Model) Do(action string) Result {
 	}
 	switch action {
 	case ActionSubmit:
-		if _, t, ok := m.selectedRow(); ok && t.kind != menuSlash && t.kind != menuArgs {
+		if _, t, ok := m.selectedRow(); ok && t.kind == menuArg {
+			if m.submitArg() {
+				return Result{Handled: true}
+			}
+			return m.submit(false)
+		} else if ok && t.kind != menuSlash {
 			m.acceptMenu(false) // Enter picks an "@", ":" or mid-prompt "/" completion
 			return Result{Handled: true}
 		}

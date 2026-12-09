@@ -80,11 +80,14 @@ func init() {
 	RegisterAttachHook(seedBackground)
 
 	commands.Register(&commands.Command{
-		Name: "tasks", Aliases: []string{"bashes"}, Description: "Show background tasks",
+		Name: "tasks", Aliases: []string{"bashes"}, Description: "View and manage this session's background work",
 		Gate: string(GateBackgroundWork),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := h.(host).m
-			d := dialogs.NewTasks()
+			if m.pillText() == dialogs.SetupPillText {
+				return m.openSetupScan(false)
+			}
+			d := m.newTasks()
 			return tea.Batch(m.Push(d), d.OpenOnlyAgent(m.env()))
 		},
 	})
@@ -263,6 +266,8 @@ func (m *Model) stopTask(r dialogs.TaskStopIntent) tea.Cmd {
 	}
 	method, params := "", map[string]any{}
 	switch r.Kind {
+	case dialogs.TaskSetup:
+		return m.setupStop()
 	case dialogs.TaskShell:
 		method, params["process_id"] = "process.stop", r.ID
 	case dialogs.TaskMonitor:

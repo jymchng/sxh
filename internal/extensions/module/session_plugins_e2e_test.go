@@ -57,6 +57,21 @@ func TestSessionPluginDirs(t *testing.T) {
 	if !found {
 		t.Fatalf("agents: %+v", defs.Definitions)
 	}
+	// plugin.list lists the session's plugins, enabled, at scope
+	// "session" (the print-mode system/init lists them).
+	var pl struct {
+		Plugins []struct{ Name, Scope, Status string } `json:"plugins"`
+	}
+	if err := e.c.Do(ctx, "plugin.list", map[string]any{"session_id": sid}, &pl); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]string{}
+	for _, p := range pl.Plugins {
+		seen[p.Name] = p.Scope + "/" + p.Status
+	}
+	if seen["one"] != "session/enabled" || seen["two"] != "session/enabled" {
+		t.Fatalf("plugin.list: %+v", pl.Plugins)
+	}
 	other := e.session(e.c, "controller")
 	if l, _ := e.c.CommandsList(ctx, other); l != nil {
 		for _, c := range l.Commands {

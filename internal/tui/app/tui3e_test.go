@@ -16,7 +16,6 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
-	mcpdlg "github.com/sxh-io/sxh/internal/tui/dialogs/mcp"
 	plugdlg "github.com/sxh-io/sxh/internal/tui/dialogs/plugins"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -378,43 +377,27 @@ func TestCtrlRHistoryPicker(t *testing.T) {
 	}
 }
 
-// CMD-53: the "/" overlay completes a command's argument (/color p →
-// purple, pink), as Claude Code 2.1.339; Tab takes the first.
-func TestArgumentCompletionOverlay(t *testing.T) {
+// CMD-53: /plugin completes its verbs, then the installed plugins a
+// verb applies to (disable: those on, with their version), as Claude
+// Code 2.1.339's getPluginArgumentCompletions.
+func TestPluginArgumentCompletions(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
-	f.typeText("/color p")
-	f.mustContain("    purple", "    pink")
-	f.key("tab")
-	if got := f.m.comp.Value(); got != "/color purple" {
-		t.Fatalf("tab: %q", got)
-	}
-	if got := commands.Prefixed(mcpSubcommands, "re"); len(got) != 1 || got[0].Value != "reconnect" {
-		t.Fatalf("mcp verbs: %+v", got)
-	}
-	st := feature[mcpNames](f.m, "mcpnames")
-	st.servers = []mcpdlg.Server{{Name: "github", Enabled: true, Status: "failed"}, {Name: "off", Status: "disabled"}}
-	if got := mcpCompletions(host{f.m}, "reconnect "); len(got) != 2 || got[0] != (commands.Completion{Value: "github", Description: "failed"}) || got[1].Description != "Servers that failed or need sign-in" {
-		t.Fatalf("mcp reconnect: %+v", got)
-	}
-	if got := mcpCompletions(host{f.m}, "enable o"); len(got) != 1 || got[0].Value != "off" {
-		t.Fatalf("mcp enable: %+v", got)
-	}
 	feature[pluginNames](f.m, "pluginnames").plugins = []plugdlg.Plugin{
 		{Contents: plugdlg.Contents{Name: "lint", Version: "1.2.0"}, Status: "enabled"},
 		{Contents: plugdlg.Contents{Name: "format"}, Status: "disabled"},
 	}
-	if got := pluginCompletions(host{f.m}, "disable "); len(got) != 1 || got[0] != (commands.Completion{Value: "lint", Description: "v1.2.0"}) {
+	if got := plugComplete(f.m, "disable "); len(got) != 1 || got[0] != (commands.Completion{Value: "lint", Description: "v1.2.0", Final: true}) {
 		t.Fatalf("plugin disable: %+v", got)
 	}
-	if got := pluginCompletions(host{f.m}, "able"); len(got) != 2 || got[0].Value != "enable" {
+	if got := plugComplete(f.m, "able"); len(got) != 2 || got[0].Value != "enable" {
 		t.Fatalf("plugin verbs: %+v", got)
 	}
-	if got := configCompletions(host{f.m}, "verb"); len(got) != 1 || got[0] != (commands.Completion{Value: "verbose=", Description: "true | false"}) {
-		t.Fatalf("config keys: %+v", got)
-	}
-	if got := configCompletions(host{f.m}, "theme=dark verbose=t"); len(got) != 1 || got[0].Value != "verbose=true" {
-		t.Fatalf("config values: %+v", got)
-	}
+}
+
+// plugComplete runs /plugin's provider on the text after "/plugin ".
+func plugComplete(m *Model, s string) []commands.Completion {
+	w := strings.Split(s, " ")
+	return pluginCompletions(host{m}, w[:len(w)-1], w[len(w)-1])
 }
 
 // The Ctrl+R picker asks for every mouse motion while it is open and its
@@ -476,23 +459,23 @@ func TestCtrlRPickerHoverPreview(t *testing.T) {
 // marketplaces with their source.
 func TestPluginMarketplaceCompletions(t *testing.T) {
 	f := newTUI4Fixture(t, scriptPlugins, "plugins", "plugin_marketplaces")
-	if got := pluginCompletions(host{f.m}, "i"); len(got) != 4 || got[0].Value != "install" {
+	if got := plugComplete(f.m, "i"); len(got) != 4 || got[0].Value != "install" {
 		t.Fatalf("plugin verbs: %+v", got)
 	}
 	feature[pluginNames](f.m, "pluginnames").markets = []plugdlg.Marketplace{{
 		Name: "team", SourceLabel: "acme/plugins",
 		Plugins: []plugdlg.Offer{{ID: "zeta@team", Description: "Zeta tools"}, {ID: "lint@team", Installed: true}, {ID: "alpha@team"}},
 	}}
-	if got := pluginCompletions(host{f.m}, "install "); len(got) != 2 || got[0].Value != "alpha@team" || got[1] != (commands.Completion{Value: "zeta@team", Description: "Zeta tools"}) {
+	if got := plugComplete(f.m, "install "); len(got) != 2 || got[0].Value != "alpha@team" || got[1] != (commands.Completion{Value: "zeta@team", Description: "Zeta tools", Final: true}) {
 		t.Fatalf("plugin install: %+v", got)
 	}
-	if got := pluginCompletions(host{f.m}, "install ./x"); got != nil {
+	if got := plugComplete(f.m, "install ./x"); got != nil {
 		t.Fatalf("plugin install path: %+v", got)
 	}
-	if got := pluginCompletions(host{f.m}, "marketplace r"); len(got) != 1 || got[0].Value != "remove" {
+	if got := plugComplete(f.m, "marketplace r"); len(got) != 1 || got[0].Value != "remove" {
 		t.Fatalf("marketplace verbs: %+v", got)
 	}
-	if got := pluginCompletions(host{f.m}, "marketplace update "); len(got) != 1 || got[0] != (commands.Completion{Value: "team", Description: "acme/plugins"}) {
+	if got := plugComplete(f.m, "marketplace update "); len(got) != 1 || got[0] != (commands.Completion{Value: "team", Description: "acme/plugins", Final: true}) {
 		t.Fatalf("marketplace names: %+v", got)
 	}
 }

@@ -61,6 +61,25 @@ func TestUnknownModelLine(t *testing.T) {
 	if got := unknownModelLine(ml); got != "" {
 		t.Errorf("a provider without a list: %q", got)
 	}
+	// Owner's report (2026-12-09): an Anthropic provider without a
+	// configured or discovered list holds only its default model, so it
+	// cannot call claude-haiku-4-5 unknown.
+	ml = client.ModelList{
+		Models:    []client.Model{{Provider: "anthropic", Model: "claude-opus-5-5"}},
+		Providers: []client.ModelProvider{{Name: "anthropic", Authoritative: false}},
+		Session:   &client.SessionModel{Provider: "anthropic", Model: "claude-haiku-4-5"},
+	}
+	if got := unknownModelLine(ml); got != "" {
+		t.Errorf("incomplete list: %q", got)
+	}
+	ml.Providers[0].Authoritative = true
+	if got := unknownModelLine(ml); got == "" {
+		t.Error("complete list: no line")
+	}
+	ml.Models = append(ml.Models, client.Model{Provider: "anthropic", Model: "claude-haiku-4-5-20251001"})
+	if got := unknownModelLine(ml); got != "" {
+		t.Errorf("dated id listed: %q", got)
+	}
 }
 
 // LAUNCH-19: the flags Claude Code reads from argv outside its option
