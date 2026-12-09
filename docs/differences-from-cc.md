@@ -387,8 +387,6 @@ mirror).
   environment of shell commands, hooks and MCP servers. Claude Code also
   forces the default permission mode and isolates the processes with
   bubblewrap; sxh does neither.
-- **`CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY`** changes nothing: sxh runs
-  the tool calls of one response in order.
 - **Variables of Claude Code that sxh does not read**, because the
   bundle gives their names and not what they do, or because sxh has no
   such part: `CLAUDE_CODE_EXTRA_METADATA`,

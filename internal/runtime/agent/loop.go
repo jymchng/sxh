@@ -175,6 +175,7 @@ func (l *Loop) resolve(ctx context.Context, tr TurnRequest) (ModelSettings, erro
 // one tool message carrying all of its results; HistoryToMessages
 // rebuilds exactly that grouping from storage.
 func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error) {
+	ctx = withToolSlots(ctx)
 	hooks := l.cfg.Hooks
 	iteration := 0
 	defer func() {
@@ -666,6 +667,8 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 // runTool authorises (filters + BeforeToolCall hooks) and executes one
 // tool call. The error is reserved for hook failures that abort the turn.
 func (l *Loop) runTool(ctx context.Context, hooks *Hooks, info TurnInfo, use providers.ToolUseBlock, allowed map[string]tools.Definition) (tools.Result, error) {
+	// One of the turn's slots for as long as the call runs (toolslots.go).
+	defer takeToolSlot(ctx)()
 	def, ok := allowed[use.Name]
 	if !ok {
 		def, ok = hooks.lateTool(ctx, info, use.Name, use.Input)

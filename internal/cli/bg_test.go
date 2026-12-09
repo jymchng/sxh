@@ -179,6 +179,7 @@ func TestAgentsJSONStatusAndWaitingFor(t *testing.T) {
 		{client.OverviewEntry{Status: "failed"}, "idle", ""},
 		{client.OverviewEntry{Status: "needs_input", NeedsInput: true, PendingApprovals: 2}, "waiting", "permission prompt"},
 		{client.OverviewEntry{Status: "needs_input", NeedsInput: true, PendingInteractions: 1}, "waiting", "input needed"},
+		{client.OverviewEntry{Status: "needs_input", NeedsInput: true, PendingApprovals: 1, Activity: "waiting for approval: SandboxNetworkAccess"}, "waiting", "sandbox request"},
 		{client.OverviewEntry{Status: "needs_input", NeedsInput: true, ChildrenNeedInput: 1}, "waiting", "worker request"},
 		{client.OverviewEntry{Status: "needs_input", NeedsInput: true}, "waiting", "input needed"},
 	} {

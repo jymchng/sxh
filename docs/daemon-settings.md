@@ -591,6 +591,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_TMUX_PREFIX` | `CLAUDE_CODE_TMUX_PREFIX` | sets | the tmux prefix key of that session (`C-b`), named in the start notice |
 | `SXH_TMUX_PREFIX_CONFLICTS` | `CLAUDE_CODE_TMUX_PREFIX_CONFLICTS` | sets | 1 when the tmux prefix is a key the prompt uses too: the notice says to press the prefix twice |
 | `SXH_DISABLE_BACKGROUND_TASKS` | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` | reads | nothing runs in the background: subagents run in the foreground, Bash has no run_in_background, Ctrl+B (tool.background) answers "Background tasks are disabled in this session.", and no command or MCP call is moved (agents.disable_background_tasks; also read from the session's settings env) |
+| `SXH_MAX_TOOL_USE_CONCURRENCY` | `CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY` | reads | how many tool calls of one turn run at the same time (1 to 10, default 10) |
 | `SXH_MCP_AUTO_BACKGROUND_MS` | `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS` | reads | milliseconds after which a running MCP tool call moves to the background (0 = never; wins over mcp.auto_background) |
 | `SXH_AUTO_BACKGROUND_TASKS` | `CLAUDE_AUTO_BACKGROUND_TASKS` | reads | lets MCP tool calls move to the background in a session nobody watches (-p, the SDK), where they otherwise never do |
 | `SXH_DISABLE_CRON` | `CLAUDE_CODE_DISABLE_CRON` | reads | scheduled tasks are off: CronCreate is not offered, no schedule or wake-up of the session fires, CronList says so and CronDelete can still remove jobs |

@@ -114,6 +114,11 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	if o.initOnly {
 		return exitOK // --init-only: the Setup and SessionStart hooks ran
 	}
+	if !streamIn && caps.Features["process_deadline"] {
+		// One text prompt: Claude Code limits this run's background
+		// commands to 10 minutes, not 30 (docs/protocol/processes.md).
+		_, _ = link.Configure(ctx, sid, map[string]any{"print_single_shot": "true"})
+	}
 	if code, done := applyResumeAt(ctx, link, caps, sid, o, os.Stdout, os.Stderr); done || code != 0 {
 		return code
 	}

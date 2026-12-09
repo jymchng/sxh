@@ -40,7 +40,7 @@ func goalContinues(s *state.Session, t *state.Turn) bool {
 	last := ""
 	for _, m := range b.MarksFor(t.ID) {
 		switch m.Kind {
-		case state.MarkGoalNotMet, state.MarkGoalAchieved, state.MarkGoalCleared, state.MarkGoalPaused:
+		case state.MarkGoalNotMet, state.MarkGoalAchieved, state.MarkGoalCleared, state.MarkGoalPaused, state.MarkGoalFailed:
 			last = m.Kind
 		}
 	}

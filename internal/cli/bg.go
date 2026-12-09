@@ -59,6 +59,9 @@ const (
 	waitingPermission = "permission prompt"
 	waitingWorker     = "worker request"
 	waitingInput      = "input needed"
+	waitingSandbox    = "sandbox request"
+	// sandboxNetworkTool is permissions.SandboxNetworkTool.
+	sandboxNetworkTool = "SandboxNetworkAccess"
 )
 
 // jsonStatus maps an overview entry to the `status` and `waitingFor`
@@ -68,6 +71,9 @@ const (
 // or a question, plan or other dialog), else "idle".
 func jsonStatus(e client.OverviewEntry) (status, waitingFor string) {
 	switch {
+	case e.PendingApprovals > 0 && strings.HasSuffix(e.Activity, ": "+sandboxNetworkTool):
+		// The sandbox proxy's question about a host.
+		return "waiting", waitingSandbox
 	case e.PendingApprovals > 0:
 		return "waiting", waitingPermission
 	case e.PendingInteractions > 0:
