@@ -209,7 +209,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest]
+        # Intel macOS (owner decision, 2026-12-09): GitHub's Apple
+        # Silicon runners (macos-latest) were often not available, and
+        # the job was cancelled after ~16 min. The release still builds
+        # darwin/arm64 binaries; they are not tested on Apple Silicon.
+        os: [macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
