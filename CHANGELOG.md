@@ -60,6 +60,43 @@
 - **`-p --output-format stream-json`** prints Claude Code's task messages
   (`task_started`, `task_progress`, `task_updated`, `task_notification`,
   `background_tasks_changed`).
+- **Stopping all agents sends one notice**: the new method
+  `agent.cancel_all` stops every running subagent and tells the session
+  once, in Claude Code's words (`N background agents were stopped by the
+  user: …`). Ctrl+X Ctrl+K twice and `/stop-agents` use it.
+- **Subagent reports are scanned** for instruction-shaped text (harness
+  tags, permission settings, turn markers): matches are neutralised and
+  named in a marker line before the report.
+- **Subagents no longer get** AskUserQuestion, EnterPlanMode,
+  ExitPlanMode (outside plan mode), Workflow, ScheduleWakeup,
+  EndConversation, propose_skills and WaitForMcpServers.
+- **A subagent's provider error reads as Claude Code's**: `Agent
+  terminated early due to an API error: …`, with partial output under
+  the PARTIAL note and a warning when the model was switched. Before,
+  the Agent tool gave sxh's own failure text. The event `subagent.retry`
+  reports retried requests; `-p --output-format stream-json` prints it
+  as `tool_progress` with `subagent_retry`.
+- **Budget**: the session key `max_budget_usd` (set by
+  `--max-budget-usd`). At the limit the Agent tool refuses with `Budget
+  limit reached …`, and a headless tree stops its background agents
+  (`agent.budget_halt`, printed on stderr by `sxh -p`).
+- **Built-in agents**: `web-fetch` (off by default,
+  `agents.web_fetch_agent`), `agents.disable_explore_plan`,
+  `agents.disable_builtin`; Explore and Plan skip CLAUDE.md and the git
+  status.
+- **Hooks**: SubagentStart runs on every start of a subagent and its
+  context survives compaction; SubagentStop gets `background_tasks` and
+  `session_crons` and also runs for side questions.
+- **Messaging**: a `notify_when_idle` request expires after 12 hours
+  with Claude Code's notice; SendMessage is reviewed by auto mode's
+  classifier. The text for auto mode without a classifier changed for
+  every tool: `Auto mode is unavailable: its safety check does not run
+  for this session, so <Tool> was not run. …`.
+- **`CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY`** (`SXH_MAX_TOOL_USE_CONCURRENCY`)
+  limits how many tool calls of one turn run at the same time (1 to 10,
+  default 10).
+- **`sxh agents --json`** reports `waitingFor: "sandbox request"` while
+  the sandbox asks about a host.
 
 ## v0.1.60 — 2026-12-09 — stale agent worktree sweep fixed for git 2.56
 

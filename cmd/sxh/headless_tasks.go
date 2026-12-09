@@ -87,6 +87,35 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 	}
 	ts := c.taskState()
 	switch e.Type {
+	case "subagent.retry":
+		// Claude Code's tool_progress with subagent_retry: a subagent's
+		// model request is being retried.
+		var p struct {
+			ChildID      string `json:"child_session_id"`
+			CallID       string `json:"call_id"`
+			SubagentType string `json:"subagent_type"`
+			Attempt      int    `json:"attempt"`
+			MaxRetries   int    `json:"max_retries"`
+			DelayMs      int64  `json:"retry_delay_ms"`
+			Status       *int   `json:"error_status"`
+			Category     string `json:"error_category"`
+		}
+		if e.Decode(&p) != nil || p.ChildID == "" {
+			return
+		}
+		elapsed := 0
+		if a := s.Agents().Get(p.ChildID); a != nil && !a.StartedAt.IsZero() {
+			elapsed = max(int(e.At().Sub(a.StartedAt).Seconds()), 0)
+		}
+		msg := map[string]any{"type": "tool_progress", "tool_use_id": p.CallID, "tool_name": "Agent", "parent_tool_use_id": nil,
+			"elapsed_time_seconds": elapsed, "task_id": p.ChildID,
+			"uuid": ccUUID(r.sid, "subagent_retry", p.ChildID, fmt.Sprint(p.Attempt), ccTime(e.At())), "session_id": r.sid,
+			"subagent_retry": map[string]any{"agent_id": p.ChildID, "attempt": p.Attempt, "max_retries": p.MaxRetries,
+				"retry_delay_ms": p.DelayMs, "error_status": p.Status, "error_category": p.Category}}
+		if p.SubagentType != "" {
+			msg["subagent_type"] = p.SubagentType
+		}
+		r.emit(msg)
 	case "subagent.started":
 		var p struct {
 			ChildID       string `json:"child_session_id"`

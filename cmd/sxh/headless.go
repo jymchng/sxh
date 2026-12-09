@@ -114,6 +114,11 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	if o.initOnly {
 		return exitOK // --init-only: the Setup and SessionStart hooks ran
 	}
+	if o.maxBudget > 0 && caps.Features["agent_max_budget"] {
+		// The daemon refuses new agents at the limit and stops the
+		// background ones (docs/protocol/agents.md).
+		_, _ = link.Configure(ctx, sid, map[string]any{"max_budget_usd": strconv.FormatFloat(o.maxBudget, 'f', -1, 64)})
+	}
 	if !streamIn && caps.Features["process_deadline"] {
 		// One text prompt: Claude Code limits this run's background
 		// commands to 10 minutes, not 30 (docs/protocol/processes.md).
@@ -405,6 +410,16 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					r.streamEvents([]state.Event{e})
 				}
 				r.ccEvent(s, e, turn.ID)
+				if e.Type == "agent.budget_halt" {
+					// Claude Code's stderr line: "Budget limit reached ($X
+					// of $Y); stopping background agents."
+					var p struct {
+						Message string `json:"message"`
+					}
+					if e.Decode(&p) == nil && p.Message != "" {
+						fmt.Fprintln(r.errw, p.Message)
+					}
+				}
 				if r.forwardSub && r.format == formatStreamJSON && (e.Type == "subagent.started" || e.Type == "subagent.completed") {
 					var p struct {
 						Child string `json:"child_session_id"`

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -74,5 +75,40 @@ func TestStreamJSONTaskMessages(t *testing.T) {
 	}
 	if tasks := lines[10]["tasks"].([]any); len(tasks) != 0 {
 		t.Fatalf("no live task left: %v", lines[10])
+	}
+}
+
+// A subagent's retried model request is Claude Code's tool_progress
+// message with subagent_retry.
+func TestStreamJSONSubagentRetry(t *testing.T) {
+	link := daemonlink.NewFake()
+	s := state.New()
+	var out bytes.Buffer
+	r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1")}
+	e := link.Event("subagent.retry", map[string]any{"child_session_id": "ses-c1", "call_id": "call-1", "subagent_type": "Explore",
+		"attempt": 1, "max_retries": 10, "retry_delay_ms": 2000, "error_status": 529, "error_category": "overloaded"})
+	s.Apply(e)
+	r.ccEvent(s, e, "")
+	var msg struct {
+		Type, ToolUseID, ToolName, SubagentType string
+		Retry                                   struct {
+			AgentID    string `json:"agent_id"`
+			Attempt    int    `json:"attempt"`
+			MaxRetries int    `json:"max_retries"`
+			DelayMs    int    `json:"retry_delay_ms"`
+			Status     *int   `json:"error_status"`
+			Category   string `json:"error_category"`
+		} `json:"subagent_retry"`
+	}
+	raw := map[string]json.RawMessage{}
+	if err := json.Unmarshal(bytes.TrimSpace(out.Bytes()), &raw); err != nil {
+		t.Fatalf("%v: %s", err, out.String())
+	}
+	_ = json.Unmarshal(out.Bytes(), &msg)
+	if string(raw["type"]) != `"tool_progress"` || string(raw["tool_use_id"]) != `"call-1"` || string(raw["tool_name"]) != `"Agent"` ||
+		string(raw["parent_tool_use_id"]) != "null" || string(raw["subagent_type"]) != `"Explore"` ||
+		msg.Retry.AgentID != "ses-c1" || msg.Retry.Attempt != 1 || msg.Retry.MaxRetries != 10 || msg.Retry.DelayMs != 2000 ||
+		msg.Retry.Status == nil || *msg.Retry.Status != 529 || msg.Retry.Category != "overloaded" {
+		t.Fatalf("tool_progress: %s", out.String())
 	}
 }
