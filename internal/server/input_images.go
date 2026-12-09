@@ -172,6 +172,38 @@ func resolveInputImages(sessionID string, blocks []inputImage) ([]turn.InputImag
 	return out, nil
 }
 
+// FeatureQuestionImages: interaction.answer of a question takes
+// answer.images, image blocks as turn.submit's.
+const FeatureQuestionImages = "question_images"
+
+// resolveAnswerImages replaces the image blocks of a question answer by
+// the checked and fitted images ({media_type, data}).
+func resolveAnswerImages(sessionID string, answer json.RawMessage) (json.RawMessage, *jsonrpc.Error) {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(answer, &fields) != nil || len(fields["images"]) == 0 {
+		return answer, nil
+	}
+	var blocks []inputImage
+	if err := json.Unmarshal(fields["images"], &blocks); err != nil {
+		return nil, jsonrpc.InvalidParams("answer.images must be a list of image blocks")
+	}
+	ims, rerr := resolveInputImages(sessionID, blocks)
+	if rerr != nil {
+		return nil, rerr
+	}
+	if len(ims) == 0 {
+		delete(fields, "images")
+	} else {
+		b, _ := json.Marshal(ims)
+		fields["images"] = b
+	}
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return nil, jsonrpc.InvalidParams("answer: " + err.Error())
+	}
+	return out, nil
+}
+
 func inputImageRoutes(_ *Server) []RouteSpec {
 	return []RouteSpec{
 		{Method: methods.InputImageUpload, Role: attachment.Controller, Session: SessionParam, Handler: func(_ context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
@@ -206,5 +238,5 @@ func inputImageRoutes(_ *Server) []RouteSpec {
 
 func init() {
 	RegisterRoutes("input_images", inputImageRoutes)
-	RegisterFeatures("mention_attachments", FeatureImageInput)
+	RegisterFeatures("mention_attachments", FeatureImageInput, FeatureQuestionImages)
 }

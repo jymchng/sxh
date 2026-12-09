@@ -12,6 +12,8 @@
 package interactions
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -323,7 +325,48 @@ type QuestionAnswer struct {
 	// holds what the user had selected so far, possibly nothing. Absent
 	// on every answer a human gave.
 	AFKTimeoutMs int64 `json:"afk_timeout_ms,omitempty"`
+	// Images are the images pasted into the dialog's free-text fields
+	// (Claude Code's imageAttachments): the tool result carries them
+	// after its text. The daemon's route has checked and fitted them
+	// (feature question_images).
+	Images []QuestionImage `json:"images,omitempty"`
 }
+
+// QuestionImage is one image of an answer, base64 data.
+type QuestionImage struct {
+	MediaType string `json:"media_type"`
+	Data      string `json:"data"`
+}
+
+// PublicAnswer is an answer as clients see it (events, items, results'
+// data): pasted images go to the model only, so "images" is replaced
+// by "image_count".
+func PublicAnswer(raw json.RawMessage) json.RawMessage {
+	if !bytes.Contains(raw, []byte(`"images"`)) {
+		return raw
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return raw
+	}
+	var ims []json.RawMessage
+	if json.Unmarshal(fields["images"], &ims) != nil {
+		return raw
+	}
+	delete(fields, "images")
+	fields["image_count"], _ = json.Marshal(len(ims))
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return raw
+	}
+	return out
+}
+
+// MaxQuestionImages bounds the images of one answer (the API's limit of
+// a request).
+const MaxQuestionImages = 100
+
+var questionImageTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true}
 
 // MaxAFKTimeoutMs bounds afk_timeout_ms (Claude Code: a positive int).
 const MaxAFKTimeoutMs = 1<<31 - 1
@@ -456,6 +499,17 @@ func ParseQuestionAnswer(p QuestionPayload, raw json.RawMessage) (QuestionAnswer
 	}
 	if len(a.Annotations) == 0 {
 		a.Annotations = nil
+	}
+	if len(a.Images) > MaxQuestionImages {
+		return a, nil, fmt.Errorf("%w: at most %d images in one answer", ErrInvalid, MaxQuestionImages)
+	}
+	for i, im := range a.Images {
+		if !questionImageTypes[im.MediaType] {
+			return a, nil, fmt.Errorf("%w: image %d: media_type must be image/png, image/jpeg, image/gif or image/webp", ErrInvalid, i+1)
+		}
+		if raw, err := base64.StdEncoding.DecodeString(im.Data); err != nil || len(raw) == 0 {
+			return a, nil, fmt.Errorf("%w: image %d: data must be base64", ErrInvalid, i+1)
+		}
 	}
 	norm, err := json.Marshal(a)
 	if err != nil {

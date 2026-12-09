@@ -1,11 +1,16 @@
 package interactions_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/png"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -965,4 +970,57 @@ func TestL3PlanApprovalNamesSession(t *testing.T) {
 	if req == nil || messagesText(*req) != ccprompt.SessionNameUser("Context: add returns a - b.\nPlan: return a + b.")+"\n" || string(req.OutputSchema) != ccprompt.SessionNameSchema {
 		t.Fatalf("name request = %+v", req)
 	}
+}
+
+// Images pasted into the question dialog (feature question_images) go to
+// the model after the answer's text, as Claude Code's contentBlocks;
+// clients see their count only.
+func TestL3QuestionAnswerImages(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c1", Tool: "AskUserQuestion", Args: json.RawMessage(questionArgs)},
+		fake.TextStep{Chunks: []string{"ok"}},
+	)
+	c := d.Client(t)
+	caps, err := c.Capabilities(ctx)
+	if err != nil || !slices.Contains(caps.Features, "question_images") {
+		t.Fatalf("question_images not advertised: %v", err)
+	}
+	sid := session(t, d, c, "controller")
+	tr, err := c.TurnSubmitWith(ctx, sid, "q", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := pending(t, c, sid)
+	bad := client.QuestionAnswer{Answers: map[string]any{"Which database?": "SQLite"},
+		Images: []map[string]any{{"type": "image", "media_type": "image/png", "data": "not base64!"}}}
+	if _, err := c.InteractionAnswer(ctx, in.ID, bad, ""); rpcCode(err) != -32602 {
+		t.Fatalf("bad image: %v", err)
+	}
+	png := base64.StdEncoding.EncodeToString(tinyPNG(t))
+	got, err := c.InteractionAnswer(ctx, in.ID, client.QuestionAnswer{Answers: map[string]any{"Which database?": client.OtherAnswer{Other: "see the picture"}},
+		Images: []map[string]any{{"type": "image", "media_type": "image/png", "data": png}}}, "")
+	if err != nil || got.State != client.InteractionAnswered {
+		t.Fatalf("answer: %v %+v", err, got)
+	}
+	if strings.Contains(string(got.Answer), png) || !strings.Contains(string(got.Answer), `"image_count":1`) {
+		t.Fatalf("clients see the image data: %s", got.Answer)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	res := toolResult(t, d.Fake(), "c1")
+	if len(res.Parts) != 2 || res.Parts[0].Type != "text" || !strings.Contains(res.Parts[0].Text, "see the picture") ||
+		res.Parts[1].Type != "image" || res.Parts[1].MediaType != "image/png" || res.Parts[1].Data == "" {
+		t.Fatalf("tool result parts = %+v", res.Parts)
+	}
+}
+
+func tinyPNG(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
 }
