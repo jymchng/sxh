@@ -379,6 +379,12 @@ type RateLimitWindow struct {
 type UsageAttribution struct {
 	Day  UsageBehaviors `json:"day"`
 	Week UsageBehaviors `json:"week"`
+	// Text is the breakdown as plain text, in Claude Code's wording
+	// ("What's contributing to your usage?" / "Approximate · sessions on
+	// this machine only · shares overlap", then the "Last 24h" and "Last
+	// 7d" blocks with their Top skills, subagents, plugins and MCP
+	// servers lists); "" when there is nothing to show.
+	Text string `json:"text,omitempty"`
 }
 
 // UsageBehaviors is one window of the attribution. Shares are of the

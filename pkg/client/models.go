@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
 
@@ -187,6 +188,36 @@ type RuntimeUsage struct {
 	Sessions int64        `json:"sessions"`
 	// Stats is set by RuntimeStats (runtime.usage {stats: true}).
 	Stats *UsageStats `json:"stats,omitempty"`
+	// RateLimits are the provider-reported rate-limit windows (feature
+	// rate_limits); Attribution is set by RuntimeAttribution
+	// (runtime.usage {attribution: true}; feature usage_attribution).
+	// Both are in the wire shape of docs/protocol/models.md.
+	RateLimits  json.RawMessage   `json:"rate_limits,omitempty"`
+	Attribution *UsageAttribution `json:"attribution,omitempty"`
+}
+
+// UsageAttribution is runtime.usage's attribution: Text is the plain
+// text report in Claude Code's wording; Day and Week are the windows as
+// documented in docs/protocol/models.md.
+type UsageAttribution struct {
+	Text string          `json:"text,omitempty"`
+	Day  json.RawMessage `json:"day"`
+	Week json.RawMessage `json:"week"`
+}
+
+// RuntimeAttribution is RuntimeUsage plus the usage breakdown of the
+// last 24 hours and 7 days. sessionID ("" = none) tunes the
+// recommendations to that session.
+func (c *Client) RuntimeAttribution(ctx context.Context, sessionID string) (*RuntimeUsage, error) {
+	params := map[string]any{"attribution": true}
+	if sessionID != "" {
+		params["session_id"] = sessionID
+	}
+	var out RuntimeUsage
+	if err := c.Do(ctx, "runtime.usage", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // UsageStats is the Stats tab aggregate (SESS-24); see

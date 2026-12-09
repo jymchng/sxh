@@ -346,7 +346,95 @@ func (s *Service) Attribution(ctx context.Context, opt AttributionOptions) (*dto
 	out := &dto.UsageAttribution{Day: day.report(), Week: week.report()}
 	out.Day.Recommendations = recommendations(out.Day, opt)
 	out.Week.Recommendations = recommendations(out.Week, opt)
+	out.Text = AttributionText(out)
 	return out, nil
+}
+
+// AttributionTitle and AttributionSubtitle head the text report (Claude
+// Code 2.1.339's /usage text for a session without a subscription).
+const (
+	AttributionTitle    = "What's contributing to your usage?"
+	AttributionSubtitle = "Approximate · sessions on this machine only · shares overlap"
+)
+
+// AttributionText is Claude Code's formatBehaviors: the breakdown as
+// plain text, for clients without the Usage tab (print mode, scripts).
+// "" when neither window has a recommendation or a top list.
+//
+//	What's contributing to your usage?
+//	Approximate · sessions on this machine only · shares overlap
+//
+//	Last 24h · 12 requests · 2 sessions
+//	  34%  Compact before you step away · 3 cache misses
+//	  Top skills: /review 12%, /deploy 4%
+//	  Top MCP servers: github 9%
+//
+//	Last 7d · …
+func AttributionText(a *dto.UsageAttribution) string {
+	if a == nil {
+		return ""
+	}
+	var blocks []string
+	for _, w := range []struct {
+		label string
+		b     dto.UsageBehaviors
+	}{{"Last 24h", a.Day}, {"Last 7d", a.Week}} {
+		if t := attributionBlock(w.label, w.b); t != "" {
+			blocks = append(blocks, t)
+		}
+	}
+	if len(blocks) == 0 {
+		return ""
+	}
+	return strings.Join([]string{AttributionTitle, AttributionSubtitle, "", strings.Join(blocks, "\n\n")}, "\n")
+}
+
+func plural(n int64, noun string) string {
+	if n == 1 {
+		return noun
+	}
+	return noun + "s"
+}
+
+// attributionBlock is Claude Code's h.
+func attributionBlock(label string, b dto.UsageBehaviors) string {
+	var lists []string
+	for _, l := range []struct {
+		title  string
+		rows   []dto.UsageShare
+		prefix string
+	}{{"Top skills", b.Skills, "/"}, {"Top subagents", b.Agents, ""}, {"Top plugins", b.Plugins, ""}, {"Top MCP servers", b.MCPServers, ""}} {
+		if len(l.rows) == 0 {
+			continue
+		}
+		var parts []string
+		for i, r := range l.rows {
+			if i == AttrMaxRows {
+				break
+			}
+			parts = append(parts, fmt.Sprintf("%s%s %d%%", l.prefix, r.Name, r.Pct))
+		}
+		line := l.title + ": " + strings.Join(parts, ", ")
+		if more := len(l.rows) - AttrMaxRows; more > 0 {
+			line += fmt.Sprintf(", +%d more", more)
+		}
+		lists = append(lists, line)
+	}
+	if len(b.Recommendations) == 0 && len(lists) == 0 {
+		return ""
+	}
+	out := []string{fmt.Sprintf("%s · %d %s · %d %s", label, b.Requests, plural(b.Requests, "request"), b.Sessions, plural(b.Sessions, "session"))}
+	for _, r := range b.Recommendations {
+		line := fmt.Sprintf("  %2d%%  %s", r.Pct, r.Title)
+		if r.Detail != "" {
+			line += " · " + r.Detail
+		}
+		out = append(out, line)
+	}
+	for _, l := range lists {
+		out = append(out, "  "+l)
+	}
+	return strings.Join(out, "\n")
 }
 
 // attrNameRe is Claude Code's check (R) that a name is safe to quote.
