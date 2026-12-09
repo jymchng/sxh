@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -162,6 +163,8 @@ func (m *Model) recordWithNotice(command, args, output, notice string, fallback 
 }
 
 func (m *Model) recordFull(command, args, output, notice string, o recOpts, meta []string, fallback func(m *Model) tea.Cmd) tea.Cmd {
+	// The daemon refuses a blank meta message.
+	meta = slices.DeleteFunc(slices.Clone(meta), func(s string) bool { return strings.TrimSpace(s) == "" })
 	if !m.gate(string(GateLocalCommands)) {
 		if fallback == nil {
 			return nil

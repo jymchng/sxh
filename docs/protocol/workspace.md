@@ -738,7 +738,7 @@ returns the first result. `display` (feature `local_command_display`) is
 `local_command` messages (cancellations, dismissals and some errors, such
 as `Kept model as …` or `Resume cancelled`); the model sees such a record
 without the caveat. Both are drawn the same way. `meta` (feature
-`local_command_meta`, at most 8 non-empty strings of at most 16 KiB) are
+`local_command_meta`, at most 8 strings of at most 16 KiB) are
 Claude Code's `metaMessages` of the outcome, such as /rename's `The user
 named this session "X". This may indicate the session's focus or intent.`
 or /cd's move notice: not shown, sent to the model after the record's
@@ -783,8 +783,8 @@ record: `> /export notes` then `  ⎿  <output>` in text, a `## Command`
 section in markdown.
 
 Errors: `-32602` for a missing or invalid command, oversized fields, a NUL
-byte, not exactly one of `stdout`/`stderr`, another `display`, or `meta`
-without `displayOnly`; `-32002` (conflict) for an
+byte, not exactly one of `stdout`/`stderr`, another `display`, or a `meta`
+whose messages are all blank (a blank one among others is dropped); `-32002` (conflict) for an
 archived or deleted session; `-32004` below controller.
 
 ### `session.generate_name`

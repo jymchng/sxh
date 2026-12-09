@@ -172,10 +172,17 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 	if opts.Display == LocalCommandDisplayOnly {
 		metaSize = maxLocalCommandOutput // /context's whole report
 	}
+	blank := 0
 	for _, m := range opts.Meta {
+		if strings.TrimSpace(m) == "" {
+			blank++
+		}
 		if len(m) > metaSize || strings.ContainsRune(m, 0) {
 			return nil, invalidParams("a meta message is larger than %d bytes or contains a NUL byte", metaSize)
 		}
+	}
+	if len(opts.Meta) > 0 && blank == len(opts.Meta) {
+		return nil, invalidParams("meta has no message: every one is blank")
 	}
 	for _, v := range []string{name, opts.Args, *out} {
 		if strings.ContainsRune(v, 0) {

@@ -104,9 +104,9 @@ func TestQueuedCommandAndShellRunAfterTurn(t *testing.T) {
 	}
 	f.d.Release("stream")
 	term.WaitFlat(streamCompleteMark)
-	// /context runs first (its pane opens); the shell command runs next.
+	// /context runs first (its usage is recorded in the transcript, as
+	// in Claude Code's fullscreen renderer); the shell command runs next.
 	term.WaitFlat("Context usage")
-	term.Send(harness.KeyEsc)
 	term.WaitFor(func(s harness.Screen) bool {
 		// " Queued ·", not "Queued": the banner's workspace path holds
 		// the test name.
