@@ -1,0 +1,635 @@
+=== 8782 ms
+❯ wl-par go
+· Warping…
+=== 8992 ms
+❯ wl-par go
+* Warping…
+=== 9493 ms
+❯ wl-par go
+● Starting.
+● Searching for 1 pattern, running 2 shell commands…
+  ⎿  "**/*.nothing"
+✶ Warping… (1s · ↓ 38 tokens)
+=== 9696 ms
+❯ wl-par go
+● Starting.
+● Finding **/*.nothing
+  ⎿  "**/*.nothing"
+✶ Warping… (1s · ↓ 38 tokens)
+=== 9787 ms
+❯ wl-par go
+● Starting.
+  Finding **/*.nothing
+  ⎿  "**/*.nothing"
+✽ Warping… (1s · ↓ 200 tokens)
+=== 9895 ms
+❯ wl-par go
+● Starting.
+  Finding **/*.nothing
+  ⎿  "**/*.nothing"
+✻ Warping… (2s · ↓ 225 tokens)
+=== 10289 ms
+❯ wl-par go
+● Starting.
+  Building the release binary
+  ⎿  $ sleep 9
+* Warping… (2s · ↓ 288 tokens)
+=== 10299 ms
+❯ wl-par go
+● Starting.
+  Building the release binary
+  ⎿  $ sleep 9
+✢ Warping… (2s · ↓ 306 tokens)
+=== 10485 ms
+❯ wl-par go
+● Starting.
+● Building the release binary
+  ⎿  $ sleep 9
+· Warping… (2s · ↓ 324 tokens)
+=== 10580 ms
+❯ wl-par go
+● Starting.
+● Building the release binary
+  ⎿  $ sleep 9
+· Warping… (2s · ↓ 325 tokens)
+=== 10702 ms
+❯ wl-par go
+● Starting.
+● Building the release binary
+  ⎿  $ sleep 9
+· Warping… (2s · ↓ 327 tokens)
+=== 10787 ms
+❯ wl-par go
+● Starting.
+● Building the release binary
+  ⎿  $ sleep 9
+· Warping… (2s · ↓ 328 tokens)
+=== 10986 ms
+❯ wl-par go
+● Starting.
+● Building the release binary
+  ⎿  $ sleep 9
+✢ Warping… (3s · ↓ 330 tokens)
+=== 11000 ms
+❯ wl-par go
+● Starting.
+  Building the release binary
+  ⎿  $ sleep 9
+✢ Warping… (3s · ↓ 330 tokens)
+=== 11175 ms
+❯ wl-par go
+● Starting.
+  Building the release binary
+  ⎿  $ sleep 9
+* Warping… (3s · ↓ 332 tokens)
+=== 11180 ms
+❯ wl-par go
+● Starting.
+  Building the release binary
+  ⎿  $ sleep 9
+✶ Warping… (3s · ↓ 333 tokens)
+=== 11278 ms
+❯ wl-par go
+● Starting.
+  Building the release binary
+  ⎿  $ sleep 9
+✻ Warping… (3s · ↓ 335 tokens)
+=== 11385 ms
+❯ wl-par go
+● Starting.
+  Building the release binary
+  ⎿  $ sleep 9
+✻ Warping… (3s · ↓ 337 tokens)
+=== 11492 ms
+❯ wl-par go
+● Starting.
+  Building the release binary
+  ⎿  $ sleep 9
+✽ Warping… (3s · ↓ 339 tokens)
+=== 11577 ms
+❯ wl-par go
+● Starting.
+● Building the release binary
+  ⎿  $ sleep 9
+✽ Warping… (3s · ↓ 340 tokens)
+=== 11884 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 2s
+  ⎿  $ sleep 9
+✽ Warping… (4s · ↓ 340 tokens)
+=== 11904 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 2s
+  ⎿  $ sleep 9
+✻ Warping… (4s · ↓ 340 tokens)
+=== 12084 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 2s
+  ⎿  $ sleep 9
+✶ Warping… (4s · ↓ 340 tokens)
+=== 12294 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 2s
+  ⎿  $ sleep 9
+✢ Warping… (4s · ↓ 340 tokens)
+=== 12484 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 2s
+  ⎿  $ sleep 9
+· Warping… (4s · ↓ 340 tokens)
+=== 12696 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 3s
+  ⎿  $ sleep 9
+· Warping… (4s · ↓ 340 tokens)
+=== 12791 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 3s
+  ⎿  $ sleep 9
+· Warping… (4s · ↓ 340 tokens)
+=== 12810 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 3s
+  ⎿  $ sleep 9
+✢ Warping… (5s · ↓ 340 tokens)
+=== 13179 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 3s
+  ⎿  $ sleep 9
+✶ Warping… (5s · ↓ 340 tokens)
+=== 13482 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 3s
+  ⎿  $ sleep 9
+✽ Warping… (5s · ↓ 340 tokens)
+=== 13580 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 3s
+  ⎿  $ sleep 9 (3s)
+     (ctrl+b to run in background)
+✽ Warping… (5s · ↓ 340 tokens)
+=== 13877 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 4s
+  ⎿  $ sleep 9 (3s)
+     (ctrl+b to run in background)
+✽ Warping… (5s · ↓ 340 tokens)
+=== 13997 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 4s
+  ⎿  $ sleep 9 (3s)
+     (ctrl+b to run in background)
+✻ Warping… (6s · ↓ 340 tokens)
+=== 14079 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 4s
+  ⎿  $ sleep 9 (3s)
+     (ctrl+b to run in background)
+✻ Warping… (6s · ↓ 340 tokens)
+=== 14096 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 4s
+  ⎿  $ sleep 9 (3s)
+     (ctrl+b to run in background)
+✶ Warping… (6s · ↓ 340 tokens)
+=== 14184 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 4s
+  ⎿  $ sleep 9 (3s)
+     (ctrl+b to run in background)
+* Warping… (6s · ↓ 340 tokens)
+=== 14284 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 4s
+  ⎿  $ sleep 9 (3s)
+     (ctrl+b to run in background)
+✢ Warping… (6s · ↓ 340 tokens)
+=== 14478 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 4s
+  ⎿  $ sleep 9 (3s)
+     (ctrl+b to run in background)
+· Warping… (6s · ↓ 340 tokens)
+=== 14493 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 4s
+  ⎿  $ sleep 9 (4s)
+     (ctrl+b to run in background)
+· Warping… (6s · ↓ 340 tokens)
+=== 14578 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 4s
+  ⎿  $ sleep 9 (4s)
+     (ctrl+b to run in background)
+· Warping… (6s · ↓ 340 tokens)
+=== 14781 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 5s
+  ⎿  $ sleep 9 (4s)
+     (ctrl+b to run in background)
+· Warping… (6s · ↓ 340 tokens)
+=== 14884 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 5s
+  ⎿  $ sleep 9 (4s)
+     (ctrl+b to run in background)
+✢ Warping… (7s · ↓ 340 tokens)
+=== 15083 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 5s
+  ⎿  $ sleep 9 (4s)
+     (ctrl+b to run in background)
+* Warping… (7s · ↓ 340 tokens)
+=== 15179 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 5s
+  ⎿  $ sleep 9 (4s)
+     (ctrl+b to run in background)
+✶ Warping… (7s · ↓ 340 tokens)
+=== 15195 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 5s
+  ⎿  $ sleep 9 (4s)
+     (ctrl+b to run in background)
+✶ Warping… (7s · ↓ 340 tokens)
+=== 15377 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 5s
+  ⎿  $ sleep 9 (4s)
+     (ctrl+b to run in background)
+✻ Warping… (7s · ↓ 340 tokens)
+=== 15494 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 5s
+  ⎿  $ sleep 9 (4s)
+     (ctrl+b to run in background)
+✽ Warping… (7s · ↓ 340 tokens)
+=== 15677 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 5s
+  ⎿  $ sleep 9 (5s)
+     (ctrl+b to run in background)
+✽ Warping… (7s · ↓ 340 tokens)
+=== 15789 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 6s
+  ⎿  $ sleep 9 (5s)
+     (ctrl+b to run in background)
+✽ Warping… (7s · ↓ 340 tokens)
+=== 15892 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 6s
+  ⎿  $ sleep 9 (5s)
+     (ctrl+b to run in background)
+✽ Warping… (7s · ↓ 340 tokens)
+=== 15991 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 6s
+  ⎿  $ sleep 9 (5s)
+     (ctrl+b to run in background)
+✻ Warping… (8s · ↓ 340 tokens)
+=== 16077 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 6s
+  ⎿  $ sleep 9 (5s)
+     (ctrl+b to run in background)
+✶ Warping… (8s · ↓ 340 tokens)
+=== 16179 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 6s
+  ⎿  $ sleep 9 (5s)
+     (ctrl+b to run in background)
+* Warping… (8s · ↓ 340 tokens)
+=== 16280 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 6s
+  ⎿  $ sleep 9 (5s)
+     (ctrl+b to run in background)
+✢ Warping… (8s · ↓ 340 tokens)
+=== 16687 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 6s
+  ⎿  $ sleep 9 (5s)
+     (ctrl+b to run in background)
+✢ Warping… (8s · ↓ 340 tokens)
+=== 16689 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 6s
+  ⎿  $ sleep 9 (6s)
+     (ctrl+b to run in background)
+· Warping… (8s · ↓ 340 tokens)
+=== 16794 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 7s
+  ⎿  $ sleep 9 (6s)
+     (ctrl+b to run in background)
+· Warping… (9s · ↓ 340 tokens)
+=== 17081 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 7s
+  ⎿  $ sleep 9 (6s)
+     (ctrl+b to run in background)
+✢ Warping… (9s · ↓ 340 tokens)
+=== 17097 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 7s
+  ⎿  $ sleep 9 (6s)
+     (ctrl+b to run in background)
+* Warping… (9s · ↓ 340 tokens)
+=== 17186 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 7s
+  ⎿  $ sleep 9 (6s)
+     (ctrl+b to run in background)
+✶ Warping… (9s · ↓ 340 tokens)
+=== 17295 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 7s
+  ⎿  $ sleep 9 (6s)
+     (ctrl+b to run in background)
+✻ Warping… (9s · ↓ 340 tokens)
+=== 17489 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 7s
+  ⎿  $ sleep 9 (6s)
+     (ctrl+b to run in background)
+✽ Warping… (9s · ↓ 340 tokens)
+=== 18000 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 8s
+  ⎿  $ sleep 9 (7s)
+     (ctrl+b to run in background)
+✻ Warping… (10s · ↓ 340 tokens)
+=== 18177 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 8s
+  ⎿  $ sleep 9 (7s)
+     (ctrl+b to run in background)
+✶ Warping… (10s · ↓ 340 tokens)
+=== 18199 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 8s
+  ⎿  $ sleep 9 (7s)
+     (ctrl+b to run in background)
+* Warping… (10s · ↓ 340 tokens)
+=== 18282 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 8s
+  ⎿  $ sleep 9 (7s)
+     (ctrl+b to run in background)
+* Warping… (10s · ↓ 340 tokens)
+=== 18297 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 8s
+  ⎿  $ sleep 9 (7s)
+     (ctrl+b to run in background)
+✢ Warping… (10s · ↓ 340 tokens)
+=== 18480 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 8s
+  ⎿  $ sleep 9 (7s)
+     (ctrl+b to run in background)
+· Warping… (10s · ↓ 340 tokens)
+=== 18783 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 9s
+  ⎿  $ sleep 9 (7s)
+     (ctrl+b to run in background)
+· Warping… (10s · ↓ 340 tokens)
+=== 19292 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 9s
+  ⎿  $ sleep 9 (8s)
+     (ctrl+b to run in background)
+✢ Warping… (11s · ↓ 340 tokens)
+=== 19302 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 9s
+  ⎿  $ sleep 9 (8s)
+     (ctrl+b to run in background)
+✶ Warping… (11s · ↓ 340 tokens)
+=== 19399 ms
+❯ wl-par go
+● Starting.
+● Building the release binary · 9s
+  ⎿  $ sleep 9 (8s)
+     (ctrl+b to run in background)
+✻ Warping… (11s · ↓ 340 tokens)
+=== 19485 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 9s
+  ⎿  $ sleep 9 (8s)
+     (ctrl+b to run in background)
+✽ Warping… (11s · ↓ 340 tokens)
+=== 19790 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 10s
+  ⎿  $ sleep 9 (8s)
+     (ctrl+b to run in background)
+✽ Warping… (11s · ↓ 340 tokens)
+=== 19893 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 10s
+  ⎿  $ sleep 9 (9s)
+     (ctrl+b to run in background)
+✽ Warping… (11s · ↓ 340 tokens)
+=== 19977 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 10s
+  ⎿  $ sleep 9 (9s)
+     (ctrl+b to run in background)
+✻ Warping… (12s · ↓ 340 tokens)
+=== 19987 ms
+❯ wl-par go
+● Starting.
+  Building the release binary · 10s
+  ⎿  $ sleep 9 (9s)
+     (ctrl+b to run in background)
+✶ Warping… (12s · ↓ 340 tokens)
+=== 20475 ms
+❯ wl-par go
+● Starting.
+  Finding **/*.nothing
+  ⎿  "**/*.nothing"
+✶ Warping… (12s · ↓ 340 tokens)
+=== 20579 ms
+❯ wl-par go
+● Starting.
+● Finding **/*.nothing
+  ⎿  "**/*.nothing"
+✢ Warping… (12s · ↓ 340 tokens)
+=== 20594 ms
+❯ wl-par go
+● Starting.
+● Finding **/*.nothing
+  ⎿  "**/*.nothing"
+· Warping… (12s · ↓ 340 tokens)
+=== 20677 ms
+❯ wl-par go
+● Starting.
+  Finding **/*.nothing
+  ⎿  "**/*.nothing"
+· Warping… (12s · ↓ 341 tokens)
+=== 20703 ms
+❯ wl-par go
+● Starting.
+  Searched for 1 pattern, ran 2 shell commands
+●
+· Warping… (12s · ↓ 341 tokens)
+=== 20981 ms
+❯ wl-par go
+● Starting.
+  Searched for 1 pattern, ran 2 shell commands
+●
+✢ Warping… (13s · ↓ 341 tokens)
+=== 20984 ms
+❯ wl-par go
+● Starting.
+  Searched for 1 pattern, ran 2 shell commands
+●
+* Warping… (13s · ↓ 341 tokens)
+=== 21289 ms
+❯ wl-par go
+● Starting.
+  Searched for 1 pattern, ran 2 shell commands
+●
+✶ Warping… (13s · ↓ 343 tokens)
+=== 21377 ms
+❯ wl-par go
+● Starting.
+  Searched for 1 pattern, ran 2 shell commands
+●
+✻ Warping… (13s · ↓ 345 tokens)
+=== 21492 ms
+❯ wl-par go
+● Starting.
+  Searched for 1 pattern, ran 2 shell commands
+●
+✽ Warping… (13s · ↓ 346 tokens)
+=== 21579 ms
+❯ wl-par go
+● Starting.
+  Searched for 1 pattern, ran 2 shell commands
+●
+✽ Warping… (13s · ↓ 348 tokens)
+=== 21678 ms
+❯ wl-par go
+● Starting.
+  Searched for 1 pattern, ran 2 shell commands
+●
+✽ Warping… (13s · ↓ 349 tokens)
+=== 21885 ms
+❯ wl-par go
+● Starting.
+  Searched for 1 pattern, ran 2 shell commands
+●
+✽ Warping… (14s · ↓ 349 tokens)
+=== 21896 ms
+❯ wl-par go
+● Starting.
+  Searched for 1 pattern, ran 2 shell commands
+●
+✻ Warping… (14s · ↓ 351 tokens)
+=== 22080 ms
+❯ wl-par go
+● Starting.
+  Searched for 1 pattern, ran 2 shell commands
+●
+✶ Warping… (14s · ↓ 352 tokens)
+=== 22095 ms
+❯ wl-par go
+● Starting.
+  Searched for 1 pattern, ran 2 shell commands
+●
+* Warping… (14s · ↓ 354 tokens)
+=== 22279 ms
+❯ wl-par go
+● Starting.
+  Searched for 1 pattern, ran 2 shell commands
+●
+* Warping… (14s · ↓ 356 tokens)
+=== 22377 ms
+❯ wl-par go
+● Starting.
+  Searched for 1 pattern, ran 2 shell commands
+●
+✢ Warping… (14s · ↓ 357 tokens)
+=== 22477 ms
+❯ wl-par go
+● Starting.
+  Searched for 1 pattern, ran 2 shell commands
+●
+· Warping… (14s · ↓ 358 tokens)
+=== 22580 ms
+❯ wl-par go
+● Starting.
+  Searched for 1 pattern, ran 2 shell commands
+●
+· Warping… (14s · ↓ 360 tokens)
+=== 22684 ms
+❯ wl-par go
+● Starting.
+  Searched for 1 pattern, ran 2 shell commands
+●
+· Warping… (14s · ↓ 362 tokens)
+=== 22997 ms
+❯ wl-par go
+● Starting.
+  Searched for 1 pattern, ran 2 shell commands
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Crunched for 14s · done 7:40 PM

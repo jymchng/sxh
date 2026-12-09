@@ -1,0 +1,603 @@
+=== 9792 ms
+❯ wl-think go
+✽ Composing…
+=== 9892 ms
+❯ wl-think go
+✻ Composing…
+=== 9910 ms
+❯ wl-think go
+* Composing…
+=== 10098 ms
+❯ wl-think go
+✢ Composing… (1s · ↓ 3 tokens)
+=== 10196 ms
+❯ wl-think go
+✢ Composing… (1s · ↓ 3 tokens · thinking)
+=== 10201 ms
+❯ wl-think go
+· Composing… (1s · ↓ 3 tokens · thinking)
+=== 10685 ms
+❯ wl-think go
+✢ Composing… (1s · ↓ 6 tokens · thinking)
+=== 10782 ms
+❯ wl-think go
+* Composing… (1s · ↓ 6 tokens · thinking)
+=== 10894 ms
+❯ wl-think go
+✶ Composing… (1s · ↓ 6 tokens · thinking)
+=== 10982 ms
+❯ wl-think go
+✻ Composing… (1s · ↓ 6 tokens · thinking)
+=== 11185 ms
+❯ wl-think go
+✽ Composing… (2s · ↓ 9 tokens · thinking)
+=== 11381 ms
+❯ wl-think go
+✽ Composing… (2s · ↓ 11 tokens · thinking)
+=== 11390 ms
+❯ wl-think go
+✽ Composing… (2s · ↓ 12 tokens · thinking)
+=== 11681 ms
+❯ wl-think go
+✻ Composing… (2s · ↓ 12 tokens · thinking)
+=== 11792 ms
+❯ wl-think go
+✶ Composing… (2s · ↓ 12 tokens · thinking)
+=== 11887 ms
+❯ wl-think go
+* Composing… (2s · ↓ 12 tokens · thinking)
+=== 11982 ms
+❯ wl-think go
+✢ Composing… (2s · ↓ 14 tokens · thinking)
+=== 12099 ms
+❯ wl-think go
+✢ Composing… (3s · ↓ 15 tokens · thinking)
+=== 12185 ms
+❯ wl-think go
+· Composing… (3s · ↓ 17 tokens · thinking)
+=== 12386 ms
+❯ wl-think go
+· Composing… (3s · ↓ 18 tokens · thinking)
+=== 12506 ms
+❯ wl-think go
+✢ Composing… (3s · ↓ 18 tokens · thinking)
+=== 12681 ms
+❯ wl-think go
+✢ Composing… (3s · ↓ 20 tokens · thinking)
+=== 12784 ms
+❯ wl-think go
+* Composing… (3s · ↓ 22 tokens · thinking)
+=== 12886 ms
+❯ wl-think go
+✶ Composing… (3s · ↓ 22 tokens · thinking)
+=== 12997 ms
+❯ wl-think go
+✻ Composing… (4s · ↓ 22 tokens · thinking)
+=== 13298 ms
+❯ wl-think go
+✽ Composing… (4s · ↓ 26 tokens · thinking)
+=== 13503 ms
+❯ wl-think go
+✽ Composing… (4s · ↓ 27 tokens · thinking)
+=== 13582 ms
+❯ wl-think go
+✻ Composing… (4s · ↓ 27 tokens · thinking)
+=== 13793 ms
+❯ wl-think go
+✶ Composing… (4s · ↓ 27 tokens · thinking)
+=== 13892 ms
+❯ wl-think go
+* Composing… (4s · ↓ 29 tokens · thinking)
+=== 13988 ms
+❯ wl-think go
+✢ Composing… (4s · ↓ 30 tokens · thinking)
+=== 14099 ms
+❯ wl-think go
+✢ Composing… (5s · ↓ 31 tokens · thinking)
+=== 14183 ms
+❯ wl-think go
+· Composing… (5s · ↓ 31 tokens · thinking)
+=== 14481 ms
+❯ wl-think go
+· Composing… (5s · ↓ 33 tokens · thinking)
+=== 14585 ms
+❯ wl-think go
+✢ Composing… (5s · ↓ 35 tokens · thinking)
+=== 14683 ms
+❯ wl-think go
+✢ Composing… (5s · ↓ 36 tokens · thinking)
+=== 15084 ms
+❯ wl-think go
+✻ Composing… (6s · ↓ 40 tokens · thinking)
+=== 15199 ms
+❯ wl-think go
+✽ Composing… (6s · ↓ 40 tokens · thinking)
+=== 15585 ms
+❯ wl-think go
+✻ Composing… (6s · ↓ 42 tokens · thinking)
+=== 15685 ms
+❯ wl-think go
+✻ Composing… (6s · ↓ 44 tokens · thinking)
+=== 15784 ms
+❯ wl-think go
+✶ Composing… (6s · ↓ 45 tokens · thinking)
+=== 15886 ms
+❯ wl-think go
+* Composing… (6s · ↓ 45 tokens · thinking)
+=== 15987 ms
+❯ wl-think go
+✢ Composing… (6s · ↓ 45 tokens · thinking)
+=== 16098 ms
+❯ wl-think go
+✢ Composing… (7s · ↓ 45 tokens · thinking)
+=== 16198 ms
+❯ wl-think go
+· Composing… (7s · ↓ 47 tokens · thinking)
+=== 16313 ms
+❯ wl-think go
+· Composing… (7s · ↓ 48 tokens · thinking)
+=== 16485 ms
+❯ wl-think go
+· Composing… (7s · ↓ 49 tokens · thinking)
+=== 16590 ms
+❯ wl-think go
+✢ Composing… (7s · ↓ 49 tokens · thinking)
+=== 16789 ms
+❯ wl-think go
+* Composing… (7s · ↓ 51 tokens · thinking)
+=== 16885 ms
+❯ wl-think go
+✶ Composing… (7s · ↓ 53 tokens · thinking)
+=== 16984 ms
+❯ wl-think go
+✻ Composing… (7s · ↓ 54 tokens · thinking)
+=== 17099 ms
+❯ wl-think go
+✽ Composing… (8s · ↓ 54 tokens · thinking)
+=== 17582 ms
+❯ wl-think go
+✻ Composing… (8s · ↓ 54 tokens · thinking)
+=== 17685 ms
+❯ wl-think go
+✻ Composing… (8s · ↓ 56 tokens · thinking)
+=== 17786 ms
+❯ wl-think go
+✶ Composing… (8s · ↓ 58 tokens · thinking)
+=== 17883 ms
+❯ wl-think go
+* Composing… (8s · ↓ 59 tokens · thinking)
+=== 18000 ms
+❯ wl-think go
+✢ Composing… (9s · ↓ 60 tokens · thinking)
+=== 18105 ms
+❯ wl-think go
+· Composing… (9s · ↓ 60 tokens · thinking)
+=== 18284 ms
+❯ wl-think go
+· Composing… (9s · ↓ 62 tokens · thinking)
+=== 18384 ms
+❯ wl-think go
+· Composing… (9s · ↓ 64 tokens · thinking)
+=== 18484 ms
+❯ wl-think go
+· Composing… (9s · ↓ 65 tokens · thinking)
+=== 18585 ms
+❯ wl-think go
+✢ Composing… (9s · ↓ 66 tokens · thinking)
+=== 18789 ms
+❯ wl-think go
+* Composing… (9s · ↓ 68 tokens · thinking)
+=== 18905 ms
+❯ wl-think go
+✶ Composing… (9s · ↓ 69 tokens · thinking)
+=== 19080 ms
+❯ wl-think go
+✻ Composing… (10s · ↓ 69 tokens · thinking)
+=== 19191 ms
+❯ wl-think go
+✽ Composing… (10s · ↓ 69 tokens · thinking)
+=== 19582 ms
+❯ wl-think go
+✻ Composing… (10s · ↓ 71 tokens · thinking)
+=== 19779 ms
+❯ wl-think go
+✶ Composing… (10s · ↓ 73 tokens · thinking)
+=== 19784 ms
+❯ wl-think go
+✶ Composing… (10s · ↓ 74 tokens · thinking)
+=== 19897 ms
+❯ wl-think go
+* Composing… (10s · ↓ 75 tokens · thinking)
+=== 20083 ms
+❯ wl-think go
+✢ Composing… (11s · ↓ 75 tokens · thinking)
+=== 20195 ms
+❯ wl-think go
+· Composing… (11s · ↓ 75 tokens · still thinking)
+=== 20479 ms
+❯ wl-think go
+· Composing… (11s · ↓ 77 tokens · still thinking)
+=== 20490 ms
+❯ wl-think go
+· Composing… (11s · ↓ 78 tokens · still thinking)
+=== 20594 ms
+❯ wl-think go
+✢ Composing… (11s · ↓ 80 tokens · still thinking)
+=== 20694 ms
+❯ wl-think go
+* Composing… (11s · ↓ 81 tokens · still thinking)
+=== 20990 ms
+❯ wl-think go
+✶ Composing… (11s · ↓ 83 tokens · still thinking)
+=== 21081 ms
+❯ wl-think go
+✻ Composing… (12s · ↓ 84 tokens · still thinking)
+=== 21200 ms
+❯ wl-think go
+✽ Composing… (12s · ↓ 85 tokens · still thinking)
+=== 21600 ms
+❯ wl-think go
+✻ Composing… (12s · ↓ 87 tokens · still thinking)
+=== 21786 ms
+❯ wl-think go
+✶ Composing… (12s · ↓ 89 tokens · still thinking)
+=== 21808 ms
+❯ wl-think go
+* Composing… (12s · ↓ 90 tokens · still thinking)
+=== 22087 ms
+❯ wl-think go
+✢ Composing… (13s · ↓ 90 tokens · still thinking)
+=== 22183 ms
+❯ wl-think go
+· Composing… (13s · ↓ 92 tokens · still thinking)
+=== 22303 ms
+❯ wl-think go
+· Composing… (13s · ↓ 93 tokens · still thinking)
+=== 22492 ms
+❯ wl-think go
+· Composing… (13s · ↓ 94 tokens · still thinking)
+=== 22594 ms
+❯ wl-think go
+✢ Composing… (13s · ↓ 94 tokens · still thinking)
+=== 22696 ms
+❯ wl-think go
+* Composing… (13s · ↓ 94 tokens · still thinking)
+=== 22894 ms
+❯ wl-think go
+✶ Composing… (13s · ↓ 96 tokens · still thinking)
+=== 22987 ms
+❯ wl-think go
+✶ Composing… (13s · ↓ 98 tokens · still thinking)
+=== 23278 ms
+❯ wl-think go
+✽ Composing… (14s · ↓ 99 tokens · still thinking)
+=== 23388 ms
+❯ wl-think go
+✽ Composing… (14s · ↓ 101 tokens · still thinking)
+=== 23481 ms
+❯ wl-think go
+✽ Composing… (14s · ↓ 103 tokens · still thinking)
+=== 23679 ms
+❯ wl-think go
+✻ Composing… (14s · ↓ 103 tokens · still thinking)
+=== 23795 ms
+❯ wl-think go
+✶ Composing… (14s · ↓ 103 tokens · still thinking)
+=== 23882 ms
+❯ wl-think go
+* Composing… (14s · ↓ 103 tokens · still thinking)
+=== 23983 ms
+❯ wl-think go
+✢ Composing… (14s · ↓ 103 tokens · still thinking)
+=== 24084 ms
+❯ wl-think go
+✢ Composing… (15s · ↓ 105 tokens · still thinking)
+=== 24184 ms
+❯ wl-think go
+· Composing… (15s · ↓ 106 tokens · still thinking)
+=== 24281 ms
+❯ wl-think go
+· Composing… (15s · ↓ 108 tokens · still thinking)
+=== 24796 ms
+❯ wl-think go
+* Composing… (15s · ↓ 108 tokens · still thinking)
+=== 24881 ms
+❯ wl-think go
+✶ Composing… (15s · ↓ 110 tokens · still thinking)
+=== 25111 ms
+❯ wl-think go
+✻ Composing… (16s · ↓ 112 tokens · still thinking)
+=== 25207 ms
+❯ wl-think go
+✽ Composing… (16s · ↓ 112 tokens · still thinking)
+=== 25589 ms
+❯ wl-think go
+✽ Composing… (16s · ↓ 114 tokens · still thinking)
+=== 25680 ms
+❯ wl-think go
+✻ Composing… (16s · ↓ 115 tokens · still thinking)
+=== 25884 ms
+❯ wl-think go
+* Composing… (16s · ↓ 119 tokens · still thinking)
+=== 26083 ms
+❯ wl-think go
+✢ Composing… (17s · ↓ 120 tokens · still thinking)
+=== 26183 ms
+❯ wl-think go
+· Composing… (17s · ↓ 120 tokens · still thinking)
+=== 26283 ms
+❯ wl-think go
+· Composing… (17s · ↓ 122 tokens · still thinking)
+=== 26483 ms
+❯ wl-think go
+· Composing… (17s · ↓ 123 tokens · still thinking)
+=== 26503 ms
+❯ wl-think go
+✢ Composing… (17s · ↓ 123 tokens · still thinking)
+=== 26783 ms
+❯ wl-think go
+* Composing… (17s · ↓ 123 tokens · still thinking)
+=== 27081 ms
+❯ wl-think go
+✶ Composing… (17s · ↓ 125 tokens · still thinking)
+=== 27082 ms
+❯ wl-think go
+✻ Composing… (18s · ↓ 126 tokens · still thinking)
+=== 27090 ms
+❯ wl-think go
+✻ Composing… (18s · ↓ 128 tokens · still thinking)
+=== 27188 ms
+❯ wl-think go
+✽ Composing… (18s · ↓ 129 tokens · still thinking)
+=== 27402 ms
+❯ wl-think go
+✽ Composing… (18s · ↓ 131 tokens · still thinking)
+=== 27591 ms
+❯ wl-think go
+✻ Composing… (18s · ↓ 132 tokens · still thinking)
+=== 27885 ms
+❯ wl-think go
+* Composing… (18s · ↓ 132 tokens · still thinking)
+=== 27984 ms
+❯ wl-think go
+✢ Composing… (18s · ↓ 132 tokens · still thinking)
+=== 28082 ms
+❯ wl-think go
+✢ Composing… (19s · ↓ 134 tokens · still thinking)
+=== 28188 ms
+❯ wl-think go
+· Composing… (19s · ↓ 136 tokens · still thinking)
+=== 28301 ms
+❯ wl-think go
+· Composing… (19s · ↓ 137 tokens · still thinking)
+=== 28482 ms
+❯ wl-think go
+· Composing… (19s · ↓ 138 tokens · still thinking)
+=== 28592 ms
+❯ wl-think go
+✢ Composing… (19s · ↓ 140 tokens · still thinking)
+=== 28682 ms
+❯ wl-think go
+✢ Composing… (19s · ↓ 141 tokens · still thinking)
+=== 28786 ms
+❯ wl-think go
+* Composing… (19s · ↓ 141 tokens · still thinking)
+=== 28987 ms
+❯ wl-think go
+✻ Composing… (19s · ↓ 141 tokens · still thinking)
+=== 29103 ms
+❯ wl-think go
+✻ Composing… (20s · ↓ 141 tokens · still thinking)
+=== 29202 ms
+❯ wl-think go
+✽ Composing… (20s · ↓ 143 tokens · still thinking)
+=== 29495 ms
+❯ wl-think go
+✽ Composing… (20s · ↓ 144 tokens · still thinking)
+=== 29502 ms
+❯ wl-think go
+✽ Composing… (20s · ↓ 146 tokens · still thinking)
+=== 29583 ms
+❯ wl-think go
+✻ Composing… (20s · ↓ 147 tokens · still thinking)
+=== 29782 ms
+❯ wl-think go
+✶ Composing… (20s · ↓ 147 tokens · still thinking)
+=== 29907 ms
+❯ wl-think go
+* Composing… (20s · ↓ 149 tokens · still thinking)
+=== 30003 ms
+❯ wl-think go
+✢ Composing… (21s · ↓ 150 tokens · still thinking)
+=== 30098 ms
+❯ wl-think go
+✢ Composing… (21s · ↓ 150 tokens · thinking more)
+=== 30199 ms
+❯ wl-think go
+· Composing… (21s · ↓ 150 tokens · thinking more)
+=== 30483 ms
+❯ wl-think go
+· Composing… (21s · ↓ 152 tokens · thinking more)
+=== 30583 ms
+❯ wl-think go
+✢ Composing… (21s · ↓ 154 tokens · thinking more)
+=== 30691 ms
+❯ wl-think go
+✢ Composing… (21s · ↓ 155 tokens · thinking more)
+=== 30782 ms
+❯ wl-think go
+* Composing… (21s · ↓ 156 tokens · thinking more)
+=== 30902 ms
+❯ wl-think go
+✶ Composing… (21s · ↓ 156 tokens · thinking more)
+=== 30984 ms
+❯ wl-think go
+✻ Composing… (21s · ↓ 158 tokens · thinking more)
+=== 31099 ms
+❯ wl-think go
+✽ Composing… (22s · ↓ 159 tokens · thinking more)
+=== 31589 ms
+❯ wl-think go
+✻ Composing… (22s · ↓ 161 tokens · thinking more)
+=== 31689 ms
+❯ wl-think go
+✻ Composing… (22s · ↓ 162 tokens · thinking more)
+=== 31800 ms
+❯ wl-think go
+✶ Composing… (22s · ↓ 164 tokens · thinking more)
+=== 31882 ms
+❯ wl-think go
+* Composing… (22s · ↓ 165 tokens · thinking more)
+=== 32002 ms
+❯ wl-think go
+✢ Composing… (23s · ↓ 165 tokens · thinking more)
+=== 32105 ms
+❯ wl-think go
+· Composing… (23s · ↓ 165 tokens · thinking more)
+=== 32281 ms
+❯ wl-think go
+· Composing… (23s · ↓ 167 tokens · thinking more)
+=== 32381 ms
+❯ wl-think go
+· Composing… (23s · ↓ 168 tokens · thinking more)
+=== 32583 ms
+❯ wl-think go
+✢ Composing… (23s · ↓ 168 tokens · thinking more)
+=== 32783 ms
+❯ wl-think go
+* Composing… (23s · ↓ 170 tokens · thinking more)
+=== 32898 ms
+❯ wl-think go
+✶ Composing… (23s · ↓ 172 tokens · thinking more)
+=== 33000 ms
+❯ wl-think go
+✻ Composing… (24s · ↓ 173 tokens · thinking more)
+=== 33183 ms
+❯ wl-think go
+✽ Composing… (24s · ↓ 174 tokens · thinking more)
+=== 33481 ms
+❯ wl-think go
+✽ Composing… (24s · ↓ 176 tokens · thinking more)
+=== 33582 ms
+❯ wl-think go
+✻ Composing… (24s · ↓ 177 tokens · thinking more)
+=== 33689 ms
+❯ wl-think go
+✶ Composing… (24s · ↓ 177 tokens · thinking more)
+=== 33897 ms
+❯ wl-think go
+* Composing… (24s · ↓ 177 tokens · thinking more)
+=== 34081 ms
+❯ wl-think go
+✢ Composing… (25s · ↓ 179 tokens · thinking more)
+=== 34185 ms
+❯ wl-think go
+· Composing… (25s · ↓ 181 tokens · thinking more)
+=== 34289 ms
+❯ wl-think go
+· Composing… (25s · ↓ 182 tokens · thinking more)
+=== 34382 ms
+❯ wl-think go
+· Composing… (25s · ↓ 183 tokens · thinking more)
+=== 34584 ms
+❯ wl-think go
+✢ Composing… (25s · ↓ 185 tokens · thinking more)
+=== 34682 ms
+❯ wl-think go
+* Composing… (25s · ↓ 186 tokens · thinking more)
+=== 34914 ms
+❯ wl-think go
+✶ Composing… (25s · ↓ 186 tokens · thinking more)
+=== 35017 ms
+❯ wl-think go
+✻ Composing… (26s · ↓ 186 tokens · thinking more)
+=== 35131 ms
+❯ wl-think go
+✽ Composing… (26s · ↓ 188 tokens · thinking more)
+=== 35285 ms
+❯ wl-think go
+✽ Composing… (26s · ↓ 190 tokens · thinking more)
+=== 35381 ms
+❯ wl-think go
+✽ Composing… (26s · ↓ 191 tokens · thinking more)
+=== 35481 ms
+❯ wl-think go
+✽ Composing… (26s · ↓ 192 tokens · thinking more)
+=== 35582 ms
+❯ wl-think go
+✻ Composing… (26s · ↓ 192 tokens · thinking more)
+=== 35699 ms
+❯ wl-think go
+✶ Composing… (26s · ↓ 194 tokens · thinking more)
+=== 35801 ms
+❯ wl-think go
+* Composing… (26s · ↓ 195 tokens · thinking more)
+=== 36033 ms
+❯ wl-think go
+✢ Composing… (27s · ↓ 195 tokens · thinking more)
+=== 36133 ms
+❯ wl-think go
+· Composing… (27s · ↓ 197 tokens · thinking more)
+=== 36246 ms
+❯ wl-think go
+· Composing… (27s · ↓ 198 tokens · thinking more)
+=== 36382 ms
+❯ wl-think go
+· Composing… (27s · ↓ 200 tokens · thinking more)
+=== 36482 ms
+❯ wl-think go
+· Composing… (27s · ↓ 201 tokens · thinking more)
+=== 36586 ms
+❯ wl-think go
+✢ Composing… (27s · ↓ 201 tokens · thinking more)
+=== 36700 ms
+❯ wl-think go
+* Composing… (27s · ↓ 203 tokens · thinking more)
+=== 36813 ms
+❯ wl-think go
+✶ Composing… (27s · ↓ 204 tokens · thinking more)
+=== 37086 ms
+❯ wl-think go
+✻ Composing… (28s · ↓ 204 tokens · thinking more)
+=== 37185 ms
+❯ wl-think go
+✽ Composing… (28s · ↓ 204 tokens · thinking more)
+=== 37384 ms
+❯ wl-think go
+✽ Composing… (28s · ↓ 206 tokens · thinking more)
+=== 37483 ms
+❯ wl-think go
+✽ Composing… (28s · ↓ 208 tokens · thinking more)
+=== 37600 ms
+❯ wl-think go
+✻ Composing… (28s · ↓ 209 tokens · thinking more)
+=== 37714 ms
+❯ wl-think go
+✶ Composing… (28s · ↓ 210 tokens · thinking more)
+=== 37815 ms
+❯ wl-think go
+* Composing… (28s · ↓ 210 tokens · thinking more)
+=== 37931 ms
+❯ wl-think go
+✢ Composing… (28s · ↓ 212 tokens · thinking more)
+=== 38083 ms
+❯ wl-think go
+✢ Composing… (29s · ↓ 213 tokens · thinking more)
+=== 38185 ms
+❯ wl-think go
+· Composing… (29s · ↓ 213 tokens · thinking more)
+=== 38499 ms
+❯ wl-think go
+· Composing… (29s · ↓ 215 tokens · thinking more)
+=== 38598 ms
+❯ wl-think go
+✢ Composing… (29s · ↓ 216 tokens · thinking more)
+=== 38714 ms
+❯ wl-think go
+* Composing… (29s · ↓ 218 tokens · thinking more)
+=== 38830 ms
+❯ wl-think go
+✶ Composing… (29s · ↓ 219 tokens · thinking more)
+=== 38983 ms
+❯ wl-think go
+✻ Composing… (29s · ↓ 219 tokens · thinking more)

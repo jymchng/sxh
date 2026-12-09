@@ -1,0 +1,295 @@
+=== 8984 ms
+❯ wl-agent go
+* Razzmatazzing…
+=== 9894 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+✶ Razzmatazzing… (1s · ↓ 50 tokens)
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+✻ Razzmatazzing… (1s · ↓ 213 tokens)
+=== 9898 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+✶ Razzmatazzing… (1s · ↓ 250 tokens)
+=== 9982 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+* Razzmatazzing… (1s · ↓ 275 tokens)
+=== 10183 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+✢ Razzmatazzing… (1s · ↓ 300 tokens)
+=== 10201 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+✢ Razzmatazzing… (1s · ↓ 312 tokens)
+=== 10284 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+●
+✢ Razzmatazzing… (1s · ↓ 312 tokens)
+=== 10305 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+●
+· Razzmatazzing… (1s · ↓ 323 tokens)
+=== 10391 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+●
+· Razzmatazzing… (1s · ↓ 327 tokens)
+=== 11206 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+●
+✶ Razzmatazzing… (2s · ↓ 337 tokens)
+=== 11285 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+●
+✻ Razzmatazzing… (2s · ↓ 341 tokens)
+=== 11300 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+●
+✽ Razzmatazzing… (2s · ↓ 343 tokens)
+=== 11482 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+●
+✽ Razzmatazzing… (2s · ↓ 344 tokens)
+=== 11688 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+●
+✽ Razzmatazzing… (3s · ↓ 346 tokens)
+=== 11705 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+●
+✽ Razzmatazzing… (3s · ↓ 348 tokens)
+=== 11791 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+●
+✻ Razzmatazzing… (3s · ↓ 349 tokens)
+=== 11882 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+●
+✶ Razzmatazzing… (3s · ↓ 351 tokens)
+=== 12106 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+●
+* Razzmatazzing… (3s · ↓ 352 tokens)
+=== 12200 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Waiting for 1 background agent to finish
+=== 17911 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Waiting for 1 background agent to finish
+✶ Contemplating…
+=== 18015 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Waiting for 1 background agent to finish
+● Agent "Survey the test layout" finished · 8s
+* Contemplating…
+=== 18184 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Waiting for 1 background agent to finish
+● Agent "Survey the test layout" finished · 8s
+✢ Contemplating… (0s · ↓ 1 tokens)
+=== 18197 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Waiting for 1 background agent to finish
+● Agent "Survey the test layout" finished · 8s
+●
+✢ Contemplating… (0s · ↓ 1 tokens)
+=== 18288 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Waiting for 1 background agent to finish
+● Agent "Survey the test layout" finished · 8s
+●
+· Contemplating… (0s · ↓ 1 tokens)
+=== 18682 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Waiting for 1 background agent to finish
+● Agent "Survey the test layout" finished · 8s
+●
+✢ Contemplating… (0s · ↓ 3 tokens)
+=== 18785 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Waiting for 1 background agent to finish
+● Agent "Survey the test layout" finished · 8s
+●
+✢ Contemplating… (0s · ↓ 4 tokens)
+=== 18897 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Waiting for 1 background agent to finish
+● Agent "Survey the test layout" finished · 8s
+●
+* Contemplating… (1s · ↓ 6 tokens)
+=== 19080 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Waiting for 1 background agent to finish
+● Agent "Survey the test layout" finished · 8s
+●
+✶ Contemplating… (1s · ↓ 8 tokens)
+=== 19182 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Waiting for 1 background agent to finish
+● Agent "Survey the test layout" finished · 8s
+●
+✻ Contemplating… (1s · ↓ 9 tokens)
+=== 19286 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Waiting for 1 background agent to finish
+● Agent "Survey the test layout" finished · 8s
+●
+✽ Contemplating… (1s · ↓ 11 tokens)
+=== 19386 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Waiting for 1 background agent to finish
+● Agent "Survey the test layout" finished · 8s
+●
+✽ Contemplating… (1s · ↓ 13 tokens)
+=== 19483 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Waiting for 1 background agent to finish
+● Agent "Survey the test layout" finished · 8s
+●
+✽ Contemplating… (1s · ↓ 15 tokens)
+=== 19583 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Waiting for 1 background agent to finish
+● Agent "Survey the test layout" finished · 8s
+●
+✽ Contemplating… (1s · ↓ 16 tokens)
+=== 19687 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Waiting for 1 background agent to finish
+● Agent "Survey the test layout" finished · 8s
+●
+✻ Contemplating… (1s · ↓ 18 tokens)
+=== 19802 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Waiting for 1 background agent to finish
+● Agent "Survey the test layout" finished · 8s
+●
+✶ Contemplating… (1s · ↓ 20 tokens)
+=== 19983 ms
+❯ wl-agent go
+● Starting.
+● Agent(Survey the test layout)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Waiting for 1 background agent to finish
+● Agent "Survey the test layout" finished · 8s
+● All done. More words. More words. More words. More words. More words. More words. More words. More words.
+✻ Cooked for 11s · done 7:47 PM

@@ -1,0 +1,81 @@
+=== 8706 ms
+❯ wl-stream go
+✶ Embellishing…
+=== 8877 ms
+❯ wl-stream go
+✶ Embellishing… (0s · ↓ 2 tokens)
+=== 8894 ms
+❯ wl-stream go
+●
+✶ Embellishing… (0s · ↓ 2 tokens)
+=== 8984 ms
+❯ wl-stream go
+●
+✻ Embellishing… (0s · ↓ 2 tokens)
+=== 9080 ms
+❯ wl-stream go
+●
+✽ Embellishing… (0s · ↓ 2 tokens)
+=== 9294 ms
+❯ wl-stream go
+●
+✽ Embellishing… (0s · ↓ 4 tokens)
+=== 9379 ms
+❯ wl-stream go
+●
+✽ Embellishing… (0s · ↓ 5 tokens)
+=== 9497 ms
+❯ wl-stream go
+●
+✻ Embellishing… (1s · ↓ 5 tokens)
+=== 9586 ms
+❯ wl-stream go
+● First line of the answer.
+=== 13180 ms
+❯ wl-stream go
+● First line of the answer.
+  Second paragraph starts here and goes on for a while with many words in it. First line of the answer.
+=== 16978 ms
+❯ wl-stream go
+● First line of the answer.
+  Second paragraph starts here and goes on for a while with many words in it. First line of the answer.
+  Second paragraph starts here and goes on for a while with many words in it. First line of the answer.
+=== 20086 ms
+❯ wl-stream go
+● First line of the answer.
+  Second paragraph starts here and goes on for a while with many words in it. First line of the answer.
+  Second paragraph starts here and goes on for a while with many words in it. First line of the answer.
+  Second paragraph starts here and goes on for a while with many words in it.
+=== 20290 ms
+❯ wl-stream go
+● First line of the answer.
+  Second paragraph starts here and goes on for a while with many words in it. First line of the answer.
+  Second paragraph starts here and goes on for a while with many words in it. First line of the answer.
+  Second paragraph starts here and goes on for a while with many words in it.
+  -
+=== 20681 ms
+❯ wl-stream go
+● First line of the answer.
+  Second paragraph starts here and goes on for a while with many words in it. First line of the answer.
+  Second paragraph starts here and goes on for a while with many words in it. First line of the answer.
+  Second paragraph starts here and goes on for a while with many words in it.
+  - a list item
+  -
+=== 21078 ms
+❯ wl-stream go
+● First line of the answer.
+  Second paragraph starts here and goes on for a while with many words in it. First line of the answer.
+  Second paragraph starts here and goes on for a while with many words in it. First line of the answer.
+  Second paragraph starts here and goes on for a while with many words in it.
+  - a list item
+  - another item
+=== 21313 ms
+❯ wl-stream go
+● First line of the answer.
+  Second paragraph starts here and goes on for a while with many words in it. First line of the answer.
+  Second paragraph starts here and goes on for a while with many words in it. First line of the answer.
+  Second paragraph starts here and goes on for a while with many words in it.
+  - a list item
+  - another item
+  The end.
+✻ Sautéed for 12s · done 7:47 PM

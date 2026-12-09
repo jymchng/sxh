@@ -255,7 +255,7 @@ func TestL2SubmitStreamToolApprove(t *testing.T) {
 	x.link.Emit(res)
 	// The finished listing folds into a group (REND-24); ctrl+o shows the
 	// call with its result.
-	x.waitFor("Listed 1 directory (ctrl+o to expand)")
+	x.waitFor("Listed 1 directory")
 	x.key('o', tea.ModCtrl)
 	scr = x.waitFor("main.go")
 	if !strings.Contains(scr, "⎿  go.mod") {

@@ -14,12 +14,12 @@ OpenAI-compatible endpoint:
    "providers": {"main": {
      "type": "openai",
      "baseUrl": "http://localhost:4000/v1",
+     "model": "your-model",
      "apiKeyEnv": "OPENAI_API_KEY"}}}
 
-"type" is "anthropic" or "openai"; the key is read from the variable
-named by "apiKeyEnv" and is never written to disk.
-
-
+"type" is "anthropic" or "openai"; a provider names its "model" (or
+lists "models", or sets "discoverModels": true). The key is read
+from the variable named by "apiKeyEnv" and is never written to disk.
 
 
 

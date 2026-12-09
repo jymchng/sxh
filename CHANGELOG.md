@@ -3,6 +3,22 @@
 ## Unreleased
 
 ### Changed
+- **The working line as Claude Code 2.1.339's**: while a tool runs, its
+  group row says what the call does, from its description in the
+  running form (`● Verifying the build · 3s`) or the tool's activity
+  (`● Running sleep 7`, `● Reading notes.md`), with no `…`; group rows
+  no longer end with `(ctrl+o to expand)`. The spinner row drops the
+  `running <tool>` phrase, shows its `(time · tokens)` only once output
+  is counted, a phrase applies or 16 s have passed, and says `thought
+  for 3s` for 2 s after the model reasons. The hint to move a command to
+  the background appears after about 3 s instead of 15 s. Research and
+  frame captures: docs/cc-parity/research/working-line.md.
+- **The context limit row** adds `· auto-compact is off · /config to
+  turn it on` when auto-compact was turned off, as Claude Code's.
+- **`/plugin`'s search box** takes `j` and `k` as letters, as Claude
+  Code's, instead of moving the cursor.
+- **The first-run notice's provider example** names a `model`: the
+  daemon refused the example as shown.
 - **Ctrl+R opens Claude Code 2.1.339's prompt history picker** instead
   of the inline `search prompts:` search: `Search prompts · everywhere`,
   the prompts newest at the bottom with their age, a preview box (right

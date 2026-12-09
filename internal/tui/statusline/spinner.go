@@ -109,7 +109,7 @@ func (r SpinnerRow) Render(w int) string {
 		if f.StalledFor >= anim.StallWords && !thinking {
 			parts = append(parts, "no response for "+anim.FormatElapsed(f.StalledFor.Truncate(time.Second)))
 		}
-		if len(parts) == 1 && (phrase == "" || !withPhrase) && f.Elapsed <= TimerAfter {
+		if !(r.TokensKnown && r.Tokens > 0) && phrase == "" && f.StalledFor < anim.StallWords && f.Elapsed <= TimerAfter {
 			// Nothing but the time: Claude Code 2.1.339 shows the
 			// parenthesis only once output came ("Swirling…", then
 			// "Swirling… (3s · ↓ 38 tokens)"), a phrase applies, or
@@ -129,15 +129,18 @@ func (r SpinnerRow) Render(w int) string {
 		return sub.Render(head+" "+g.Sep+" ") + ps.Render(phrase) + sub.Render(")")
 	}
 	lead := b.String()
-	if t := tail(true, true); t != "" {
-		lead += " "
+	with := func(t string) string {
+		if t == "" {
+			return lead
+		}
+		return lead + " " + t
 	}
-	row := lead + tail(true, true)
+	row := with(tail(true, true))
 	if term.Width(row) > w {
-		row = lead + tail(false, true)
+		row = with(tail(false, true))
 	}
 	if term.Width(row) > w {
-		row = lead + tail(false, false)
+		row = with(tail(false, false))
 	}
 	if term.Width(row) > w {
 		row = term.Truncate(row, w)

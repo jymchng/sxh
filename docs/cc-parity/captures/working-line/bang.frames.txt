@@ -1,0 +1,31 @@
+=== 8705 ms
+! sleep 4
+  ⎿  Running…
+=== 9895 ms
+! sleep 4
+  ⎿  Running… (1s)
+=== 10822 ms
+! sleep 4
+  ⎿  Running… (2s)
+     (ctrl+b to run in background)
+=== 11816 ms
+! sleep 4
+  ⎿  Running… (3s)
+     (ctrl+b to run in background)
+=== 12814 ms
+! sleep 4
+  ⎿  Running… (4s)
+     (ctrl+b to run in background)
+=== 12915 ms
+! sleep 4
+  ⎿  (Bash completed with no output)
+✻ Onioning…
+=== 13118 ms
+! sleep 4
+  ⎿  (Bash completed with no output)
+✽ Onioning…
+=== 13398 ms
+! sleep 4
+  ⎿  (Bash completed with no output)
+● All done.
+✻ Sautéed for 4s · done 7:43 PM
