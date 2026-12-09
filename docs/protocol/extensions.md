@@ -771,6 +771,46 @@ a `context` item of the turn.
 - Prompts: commands named `mcp__<server>__<prompt>`.
 - Resources: mentioned as `@<server>:<uri>`.
 
+### Protocol revisions and connections
+
+- sxh speaks MCP revision 2026-07-28 and the earlier ones. For stdio and
+  streamable HTTP servers it first sends `server/discover` (id
+  `server-discover-probe-1`, timeout 3 s for stdio and 5 s for HTTP,
+  at most a third of the start-up timeout). A server that answers with
+  `2026-07-28` among its `supportedVersions` is used without
+  `initialize`: every request carries the `_meta` envelope
+  (`io.modelcontextprotocol/protocolVersion`, `/clientInfo`,
+  `/clientCapabilities`), every result must carry `resultType`
+  (`input_required` rounds are answered with the elicitation and roots
+  handlers), and list changes arrive on a `subscriptions/listen`
+  request held open. Any other answer (method not found, an
+  unsupported-version error naming only earlier revisions, HTTP errors,
+  a stdio server that exits or stays silent) falls back to
+  `initialize` (2025-11-25); the verdict is remembered for the
+  daemon's lifetime. `MCP_PROTOCOL_NEGOTIATION=legacy` skips the probe.
+  SSE and WebSocket servers always use `initialize`.
+- Connections do not block a turn (`MCP_CONNECTION_NONBLOCKING`, on by
+  default): a turn starts the session's servers and waits at most
+  `MCP_CONNECT_TIMEOUT_MS` (5000) for them. While a server is still
+  connecting the model gets the `WaitForMcpServers` tool (input
+  `{servers?: string[]}`; it waits up to 5 s and reports `ready`,
+  connected, failed, still connecting, needing authentication, disabled
+  and unknown servers, as Claude Code does). With
+  `MCP_CONNECTION_NONBLOCKING=0` a turn waits for every server up to the
+  start-up timeout. At most `MCP_SERVER_CONNECTION_BATCH_SIZE` (3) stdio
+  and `MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE` (20) remote servers
+  connect at once.
+- MCP-served skills: a 2026-07-28 server that declares the
+  `io.modelcontextprotocol/skills` extension has its `skills/list` read
+  on connect. Each valid entry is a skill named `<server>:<skill>` with
+  `scope: "mcp"` and `source: "mcp:<server>"` in `skills.list` and
+  `commands.list` (kind `skill`), offered to the Skill tool. Its
+  SKILL.md is read with `resources/read` when it is loaded and checked
+  against the listing (size, `sha256` digest, `name` and `description`);
+  a failure is reported with Claude Code's text ("The skill … from MCP
+  server … was not loaded, …"). Shell expansions in an MCP skill never
+  run, and its `allowed-tools`, `model` and hooks are ignored.
+
 ### `mcp.list {session_id}`
 
 Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
@@ -1316,10 +1356,10 @@ The module is the application module `"extensions"`
   (`/clear` keeps the old session running), so that reason comes only from
   clients that pass it.
 - Skill activation by `paths` is not persisted across a daemon restart.
-- MCP: no sampling; no MCP-served skills and no protocol revision after
-  2025-11-25 (`server/discover`); `ReadMcpResourceDirTool` answers
-  "Directory listing is not enabled in this build." as Claude Code
-  2.1.339 does; no `WaitForMcpServers` tool; no channel permission relay;
+- MCP: no sampling; the stdio version probe runs on the connection
+  itself, not on a disposable sibling process as in Claude Code;
+  `ReadMcpResourceDirTool` answers "Directory listing is not enabled in
+  this build." as Claude Code 2.1.339 does; no channel permission relay;
   no confidential OAuth clients (a pre-registered client secret).
 - Plugins: no dependency resolution between plugins, no `plugin eval`,
   and none of Claude Code's built-in plugins or its Anthropic directory
