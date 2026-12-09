@@ -78,6 +78,7 @@ var Aliases = []Alias{
 	{"SXH_SUBAGENT_MODEL_FORCE", "CLAUDE_CODE_SUBAGENT_MODEL_FORCE", Read, "the default subagent model wins over the Agent call's model and the agent definition's (agents.subagent_model_force)"},
 	{"SXH_MAX_SUBAGENT_SPAWN_DEPTH", "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH", Read, "how many levels of subagents may nest below the main session (agents.max_depth, default 3; 1 disables nesting; digits only)"},
 	{"SXH_MAX_CONCURRENT_SUBAGENTS", "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS", Read, "running subagents of one session tree (agents.max_parallel, default 20; digits only)"},
+	{"SXH_FORK_SUBAGENT", "CLAUDE_CODE_FORK_SUBAGENT", Read, "0 turns fork mode off: the model cannot start a fork and an interactive session offers run_in_background (agents.disable_fork); /subtask still forks"},
 	{"SXH_DISABLE_BACKGROUND_TASKS", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", Read, "run every subagent in the foreground (agents.disable_background_tasks)"},
 	{"SXH_REPORT_FINDINGS", "CLAUDE_CODE_REPORT_FINDINGS", Read, "/code-review runs in the conversation and reports with the ReportFindings tool instead of a forked subagent's reply"},
 	// Compaction and context (internal/history, internal/application).

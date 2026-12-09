@@ -648,7 +648,12 @@ func (m *AgentsModule) toolProvider(ws *workspace.Workspace, info builtin.Sessio
 		depth = m.depthOf(ctx, info.SessionID)
 	}
 	if depth < m.s.cfg.Agents.Depth() {
-		out = append(out, builtin.NewTaskTool(builtin.AgentDescription(!m.s.cfg.Agents.DisableBackgroundTasks), m.runTask))
+		bg := !m.s.cfg.Agents.DisableBackgroundTasks
+		if m.s.cfg.Agents.DisableFork {
+			out = append(out, builtin.NewTaskToolWithoutFork(builtin.AgentDescription(bg), bg, m.runTask))
+		} else {
+			out = append(out, builtin.NewTaskTool(builtin.AgentDescription(bg), m.runTask))
+		}
 	}
 	return out, nil
 }
@@ -834,12 +839,17 @@ func narrowMode(parent, def string, accepted []string) (mode, note string) {
 //
 // headless is the entrypoint of the session tree's root (a subagent
 // does not inherit the entrypoint key).
-func subagentRunsInBackground(parent *session.Session, headless bool, def agents.Definition, asked *bool) bool {
+func subagentRunsInBackground(parent *session.Session, headless, forkOff bool, def agents.Definition, asked *bool) bool {
 	if def.Background {
 		return true
 	}
-	if !headless {
+	if !headless && !forkOff {
 		return true
+	}
+	if !headless {
+		// Fork mode off: the interactive session offers
+		// run_in_background, as a -p session does.
+		return asked == nil || *asked
 	}
 	if parent.Kind == session.KindSubagent {
 		return asked != nil && *asked
@@ -877,6 +887,20 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	}
 	fork := typ == agents.Fork
 	var def agents.Definition
+	if fork && req.AgentTool {
+		// Claude Code's fork rules for the model's call: the fork gate
+		// (an unknown type when off), no fork from a fork, no remote
+		// fork.
+		if m.s.cfg.Agents.DisableFork {
+			return taskError("unknown subagent_type %q; available types: %s", typ, strings.Join(set.Names(), ", "))
+		}
+		if req.Isolation == "remote" {
+			return taskError("Fork cannot use isolation: \"remote\" \u2014 a remote session cannot inherit the conversation context. Omit isolation (or use \"worktree\"), or spawn a named agent type for remote work.")
+		}
+		if run, err := m.runs.GetRunTx(ctx, m.s.db.SQL(), parent.ID); err == nil && run.SubagentType == agents.Fork {
+			return taskError("Fork is not available inside a forked worker. Complete your task directly using your tools.")
+		}
+	}
 	if fork {
 		if m.s.agentForkerFn() == nil {
 			return taskError("subagent_type %q is not available in this daemon", agents.Fork)
@@ -892,10 +916,14 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 			req.Isolation = def.Isolation // the definition's isolation key
 		}
 		if req.AgentTool {
-			req.Background = subagentRunsInBackground(parent, m.headlessTree(ctx, parent), def, req.RunInBackground) && !m.s.cfg.Agents.DisableBackgroundTasks
+			req.Background = subagentRunsInBackground(parent, m.headlessTree(ctx, parent), m.s.cfg.Agents.DisableFork, def, req.RunInBackground) && !m.s.cfg.Agents.DisableBackgroundTasks
 		}
 	} else {
-		return taskError("unknown subagent_type %q; available types: %s", typ, strings.Join(append(set.Names(), agents.Fork), ", "))
+		names := set.Names()
+		if !m.s.cfg.Agents.DisableFork {
+			names = append(names, agents.Fork)
+		}
+		return taskError("unknown subagent_type %q; available types: %s", typ, strings.Join(names, ", "))
 	}
 
 	m.spawnMu.Lock()
@@ -913,7 +941,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		m.spawnMu.Unlock()
 		return tools.Result{}, err
 	}
-	if max := m.s.cfg.Agents.Parallel(); treeRunning >= max {
+	// A fork a person starts (/subtask) takes a slot and is never refused
+	// (Claude Code).
+	if max := m.s.cfg.Agents.Parallel(); treeRunning >= max && !req.UserStarted {
 		m.spawnMu.Unlock()
 		return taskError("Concurrent subagent limit reached. You can run %d subagents at once. Do not retry. If the user wants more concurrent subagents, ask them to increase CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS.", max)
 	}

@@ -49,6 +49,12 @@ type Agents struct {
 	// Claude Code CLAUDE_CODE_DISABLE_BACKGROUND_TASKS). By default
 	// subagents run in the background.
 	DisableBackgroundTasks bool `json:"disable_background_tasks,omitempty"`
+	// DisableFork turns fork mode off (env SXH_FORK_SUBAGENT=0; Claude
+	// Code CLAUDE_CODE_FORK_SUBAGENT=0): the model cannot start a fork
+	// (subagent_type "fork"), the Agent tool's text drops it, and an
+	// interactive session offers run_in_background. /subtask still
+	// forks.
+	DisableFork bool `json:"disable_fork,omitempty"`
 	// TrustProjectDefinitions is the fallback trust decision for project
 	// agent files (.sxh/agents, .claude/agents) when no "trust" module
 	// is loaded. Default false: project files are not read.

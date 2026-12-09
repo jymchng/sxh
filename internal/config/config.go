@@ -318,6 +318,11 @@ func applyEnv(c *Config) {
 	envBool("SXH_SUBAGENT_MODEL_FORCE", &c.Agents.SubagentModelForce)
 	envBool("SXH_SUBAGENT_NO_SMALL_MODELS", &c.Agents.SubagentNoSmallModels)
 	envBool("SXH_DISABLE_BACKGROUND_TASKS", &c.Agents.DisableBackgroundTasks)
+	// Fork mode is on unless the variable says false (Claude Code:
+	// CLAUDE_CODE_FORK_SUBAGENT=0).
+	forkOn := !c.Agents.DisableFork
+	envBool("SXH_FORK_SUBAGENT", &forkOn)
+	c.Agents.DisableFork = !forkOn
 	envCount("SXH_MAX_SUBAGENT_SPAWN_DEPTH", 8, &c.Agents.MaxDepth)
 	envCount("SXH_MAX_CONCURRENT_SUBAGENTS", 256, &c.Agents.MaxParallel)
 	envDur("SXH_SHUTDOWN_TIMEOUT", &c.ShutdownTimeout)

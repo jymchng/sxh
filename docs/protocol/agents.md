@@ -1076,6 +1076,7 @@ is read before every model call.
 | `agents.max_depth` | `3` | how deep `Agent` may nest below the main session, as Claude Code (env `SXH_MAX_SUBAGENT_SPAWN_DEPTH` / `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`). 1: a primary session may spawn children, children may not spawn. Refusal: `Subagent nesting limit reached (depth D of N). …` |
 | `agents.max_parallel` | `20` | running children per session tree, as Claude Code (env `SXH_MAX_CONCURRENT_SUBAGENTS` / `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`). Refusal: `Concurrent subagent limit reached. You can run N subagents at once. Do not retry. …` |
 | `agents.auto_name` | `true` | title each session at its first prompt with Claude Code's title request (§3.8); `false`: no title requests |
+| `agents.disable_fork` | `false` | fork mode off (env `SXH_FORK_SUBAGENT=0`, Claude Code's `CLAUDE_CODE_FORK_SUBAGENT=0`): `subagent_type: "fork"` is an unknown type for the model, the Agent tool's text and schema are Claude Code's without the fork (an interactive session offers `run_in_background`); `agent.fork` (/subtask) still forks |
 | `agents.disable_background_tasks` | `false` | every subagent runs in the foreground; `run_in_background` is ignored (env `SXH_DISABLE_BACKGROUND_TASKS`) |
 | `agents.subagent_effort` | `""` | default effort of subagents without their own (env `SXH_SUBAGENT_EFFORT`; `""` = the parent's) |
 | `agents.subagent_no_small_models` | `false` | no subagent runs on a small model (§2, env `SXH_SUBAGENT_NO_SMALL_MODELS`) |

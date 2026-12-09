@@ -44,6 +44,10 @@ type TaskRequest struct {
 	// Name, when set, is the child session's title, so that SendMessage
 	// can address it by name (Claude Code's name parameter).
 	Name string
+	// UserStarted: a person started the subagent (/subtask): it takes a
+	// slot but the concurrency limit never refuses it, and it forks
+	// whether or not fork mode is on (Claude Code).
+	UserStarted bool
 }
 
 // TaskRunner runs a task call for the calling session (the session, turn
@@ -115,6 +119,51 @@ func AgentDescription(background bool) string {
 	return ClaudeCodeDescription(TaskToolName, edits...)
 }
 
+// Claude Code 2.1.337's Agent text with the fork gate off
+// (CLAUDE_CODE_FORK_SUBAGENT=0; the bundle's description builder with
+// `_e` false): no "fork" type, no fork paragraph.
+const (
+	agentForkSentence   = "When using the Agent tool, specify a subagent_type to select an agent: `\"fork\"` forks yourself (the fork inherits your full conversation context and always runs on your model \u2014 a `model` override is ignored); any other type \u2014 or omitting it \u2014 starts a fresh agent (general-purpose by default)."
+	agentNoForkSentence = "When using the Agent tool, specify a subagent_type parameter to select which agent type to use. If omitted, the general-purpose agent is used."
+	agentForkException  = ` (except subagent_type: "fork", which inherits your context)`
+)
+
+// NoForkAgentDefinition is the Agent tool with the fork gate off: def
+// without the fork texts. Without the fork an interactive session offers
+// run_in_background as a -p session does (Claude Code's forceAsync is
+// the fork's), so the sdk-cli bullet and parameter join unless
+// background is off.
+func NoForkAgentDefinition(def tools.Definition, background bool) tools.Definition {
+	desc := strings.Replace(def.Description, agentForkSentence, agentNoForkSentence, 1)
+	desc = strings.Replace(desc, agentForkException, "", 1)
+	for _, para := range []string{agentInteractiveFork, agentHeadlessFork, agentForegroundEdits[1]} {
+		desc = strings.Replace(desc, "\n\n"+para, "", 1)
+	}
+	def.Description = desc
+	if !background || strings.Contains(desc, agentHeadlessBullet) {
+		return def
+	}
+	if i := strings.Index(desc, "- `isolation: \"worktree\"`"); i >= 0 {
+		if j := strings.Index(desc[i:], "\n"); j >= 0 {
+			desc = desc[:i+j+1] + agentHeadlessBullet + "\n" + desc[i+j+1:]
+		} else {
+			desc += "\n" + agentHeadlessBullet
+		}
+	}
+	if sch := string(def.InputSchema); !strings.Contains(sch, `"run_in_background"`) {
+		if k := strings.Index(sch, `"isolation":`); k >= 0 {
+			def.InputSchema = json.RawMessage(sch[:k] + `"run_in_background":` + agentRunInBackground + "," + sch[k:])
+		}
+	}
+	def.Description = desc
+	return def
+}
+
+// NewTaskToolWithoutFork is NewTaskTool with the fork gate off.
+func NewTaskToolWithoutFork(description string, background bool, run TaskRunner) tools.Tool {
+	return &taskTool{description: description, run: run, noFork: true, background: background}
+}
+
 // agentSchemaEdits: none. The model enum (sonnet, opus, haiku, fable)
 // and both isolation modes are Claude Code's (owner decision
 // 2026-12-08): an alias maps onto the session's provider
@@ -137,16 +186,23 @@ func enumError(param, got string, values []string) string {
 type taskTool struct {
 	description string
 	run         TaskRunner
+	// noFork: the fork gate is off (NoForkAgentDefinition); background
+	// is whether subagents may run in the background then.
+	noFork, background bool
 }
 
 func (t *taskTool) Definition() tools.Definition {
-	return tools.Definition{
+	def := tools.Definition{
 		Name:        TaskToolName,
 		Description: t.description,
 		InputSchema: ClaudeCodeSchema(TaskToolName, agentSchemaEdits...),
 		Effects:     []tools.Effect{tools.EffectAgent},
 		ResourceKey: "subagent_type",
 	}
+	if t.noFork {
+		def = NoForkAgentDefinition(def, t.background)
+	}
+	return def
 }
 
 // WaitsForUser opts out of the executor timeout (tools.UserWaiter): a
