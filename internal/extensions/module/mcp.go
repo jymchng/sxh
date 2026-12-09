@@ -281,6 +281,9 @@ func (t *mcpTool) Definition() tools.Definition {
 		// Server-provided hints (readOnlyHint, ...) are untrusted, so
 		// every MCP tool is a network tool: never auto-approved.
 		Effects: []tools.Effect{tools.EffectNetwork},
+		// Claude Code runs the calls of a readOnlyHint tool in parallel
+		// (the hint changes nothing else: the tool still asks).
+		ConcurrencySafe: t.tool.Annotations != nil && t.tool.Annotations.ReadOnlyHint,
 	}
 }
 

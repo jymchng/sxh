@@ -506,3 +506,53 @@ func TestMCPResourceTools(t *testing.T) {
 		}
 	}
 }
+
+// TestMCPReadOnlyCallsRunInParallel: the calls of one response to a
+// tool with readOnlyHint run at the same time; other tools one after
+// another (captured from Claude Code 2.1.339 with two 3 s calls).
+func TestMCPReadOnlyCallsRunInParallel(t *testing.T) {
+	t.Parallel()
+	e := ext10Env(t, false, nil)
+	sid := e.session(e.c, "admin")
+	run := func(tool string) time.Duration {
+		e.d.Fake().SetSteps(
+			fake.MultiToolCallStep{Calls: []fake.ToolCall{
+				{ID: tool + "1", Name: "mcp__test__" + tool, Args: json.RawMessage(`{"ms":700}`)},
+				{ID: tool + "2", Name: "mcp__test__" + tool, Args: json.RawMessage(`{"ms":700}`)},
+				{ID: tool + "3", Name: "mcp__test__" + tool, Args: json.RawMessage(`{"ms":700}`)},
+			}},
+			fake.TextStep{Chunks: []string{"done"}},
+		)
+		start := time.Now()
+		if tr := e.run(e.c, sid, tool); tr.Status != "COMPLETED" {
+			t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
+		}
+		return time.Since(start)
+	}
+	// The first call starts the server: not measured.
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "warm", Tool: "mcp__test__echo", Args: json.RawMessage(`{"text":"warm"}`)},
+		fake.TextStep{Chunks: []string{"ok"}},
+	)
+	if tr := e.run(e.c, sid, "warm"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
+	}
+	if d := run("slow_ro"); d >= 1900*time.Millisecond {
+		t.Fatalf("three read-only calls took %v: not parallel", d)
+	}
+	reqs := e.d.Fake().Requests()
+	n := 0
+	for _, m := range reqs[len(reqs)-1].Messages {
+		for _, b := range m.Blocks {
+			if r, ok := b.(providers.ToolResultBlock); ok && r.Content == "slow_ro done" {
+				n++
+			}
+		}
+	}
+	if n != 3 {
+		t.Fatalf("%d results", n)
+	}
+	if d := run("slow"); d < 2100*time.Millisecond {
+		t.Fatalf("three plain calls took %v: not one after another", d)
+	}
+}

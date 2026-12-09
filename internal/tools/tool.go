@@ -27,6 +27,12 @@ type Definition struct {
 	// marked does not take the global cache scope away (CACHE-18). Set
 	// per request by the tool search filter; never by a tool.
 	Deferred bool `json:"-"`
+	// ConcurrencySafe marks a tool whose calls change nothing: the calls
+	// of one model response that stand next to each other and are all
+	// ConcurrencySafe run at the same time (Claude Code runs the calls
+	// of an MCP tool with readOnlyHint in parallel; captured from
+	// 2.1.339).
+	ConcurrencySafe bool `json:"-"`
 }
 
 // Result is the structured outcome of one tool execution.
