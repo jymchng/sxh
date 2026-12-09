@@ -224,7 +224,7 @@ func TestForegroundChildShellEndsWithItsRun(t *testing.T) {
 		}},
 		{Name: "notice", Match: "Background command|<summary>", Then: "repeat_last", Steps: []fake.ScriptStep{text("noted")}},
 	}})
-	sid := h.session("p", "approver")
+	sid := h.headlessSession("p", "approver")
 	tid := h.submit(sid, "spawn")
 	var apID, child string
 	h.eventually("the child's Bash approval", func() bool {
@@ -247,9 +247,7 @@ func TestForegroundChildShellEndsWithItsRun(t *testing.T) {
 	if n := len(h.events(sid, "subagent.waiting")); n != 0 {
 		t.Fatalf("a foreground run waited on its shell (%d waiting events)", n)
 	}
-	if n := len(h.events(sid, "subagent.completed")); n != 1 {
-		t.Fatalf("completions = %d", n)
-	}
+	h.eventually("one completion", func() bool { return len(h.events(sid, "subagent.completed")) == 1 })
 	h.eventually("the shell stopped", func() bool {
 		ps, err := h.c.ProcessList(context.Background(), client.ProcessListOptions{SessionID: child})
 		if err != nil {
