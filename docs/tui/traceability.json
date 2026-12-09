@@ -5508,5 +5508,59 @@
     "impl": "internal/application/sandbox.go (confFor, sandboxFromSettings, per-network proxies), sandbox_update.go; internal/config/sandboxsettings.go (SandboxWith); internal/settings/file.go (sandbox no longer daemon-level); internal/tui/app/cmd_sandbox.go",
     "tests": "go test ./internal/server -run TestSandboxUpdate; go test ./internal/config -run TestSandboxWith",
     "notes": "owner decision 2026-12-09; docs/protocol/sandbox.md"
+  },
+  "W3D-01": {
+    "status": "done",
+    "impl": "internal/providers/anthropic/anthropic.go, betas.go, cache.go; internal/providers/provider.go",
+    "tests": "internal/providers/anthropic: TestWireShapeMatchesClaudeCode, TestRefusedBetaIsDropped",
+    "notes": "Nothing is sent to Anthropic by the tests: the requests are compared with recorded Claude Code 2.1.339 requests."
+  },
+  "W3D-02": {
+    "status": "done",
+    "impl": "internal/providers/anthropic/anthropic.go; internal/providers/models.go; internal/usage/thinking.go",
+    "tests": "internal/providers/anthropic: TestAnthropicBudgetEffortMapping, TestEffortClampedWithoutThinking; internal/providers: TestEffortDowngradePerModel",
+    "notes": "The output-limit hint of HEAD-21 is not applicable (server flag, off by default)."
+  },
+  "W3D-03": {
+    "status": "done",
+    "impl": "internal/memory/stamp.go; internal/application/memory_files.go; internal/tools/builtin/filestate.go",
+    "tests": "internal/memory: TestStampAsClaudeCode, TestIndexSizeNoticeAsClaudeCode; internal/server: TestMemoryFilesUnderFileTools",
+    "notes": ""
+  },
+  "W3D-04": {
+    "status": "done",
+    "impl": "internal/memory/recall.go; internal/application/memory_recall.go, workspace.go",
+    "tests": "internal/server: TestMemoryRecall",
+    "notes": "Off by default, as in a Claude Code that asks no server. Owner question (wave 3D report): default on?"
+  },
+  "W3D-05": {
+    "status": "done",
+    "impl": "internal/application/memory_files.go (DataMemoryActivity); internal/tui/transcript/group.go, items.go",
+    "tests": "internal/tui/transcript: TestGroupMemoryFileTools, TestGroupMemoryWording",
+    "notes": "The activity is read from the tool result, so a call counts as memory activity once it has ended. Claude Code's `Saved N memories` notice belongs to its cloud extraction and is not applicable."
+  },
+  "W3D-06": {
+    "status": "done",
+    "impl": "internal/tools/builtin/edit_match.go, fs.go, edit_hunks.go",
+    "tests": "internal/tools/builtin: TestEditFindsActualString",
+    "notes": ""
+  },
+  "W3D-07": {
+    "status": "done",
+    "impl": "internal/tools/builtin/grep.go (grepTimeLimit, grepTimeoutError)",
+    "tests": "internal/tools/builtin: TestGrepTimeLimit",
+    "notes": ""
+  },
+  "W3D-08": {
+    "status": "done",
+    "impl": "internal/scheduler/scheduler.go (CreatedByAgentDurable, SessionOnly, Recover); internal/tools/builtin/cron.go; internal/tui/hub/cron.go; docs/protocol/schedules.md",
+    "tests": "internal/scheduler: TestRecoverEndsSessionOnlyCronJobs; internal/server: TestBGCronCreateDurable",
+    "notes": "Claude Code's session-only job dies with the claude process; in sxh the daemon holds the session, so it dies with the daemon (owner question in the wave 3D report)."
+  },
+  "W3D-09": {
+    "status": "done",
+    "impl": "internal/codereview/codereview.go (ParseArgs)",
+    "tests": "internal/codereview: TestIncludeFlags, TestPromptsOfClaudeCode339",
+    "notes": "2.1.339's new description sentence, the nit / pre-existing filter and the second look are switched on from Anthropic's server and are off without it (checked live, docs/cc-parity/diff-2.1.337-2.1.339.md); not built."
   }
 }

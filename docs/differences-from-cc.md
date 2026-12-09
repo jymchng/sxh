@@ -300,6 +300,25 @@ mirror).
   `sxh/<name>`, so the tmux session is `<repo>_sxh_<name>` where Claude
   Code's is `<repo>_worktree-<name>`; the rule that derives the name is
   Claude Code's.
+- **Session-only cron jobs** (CronCreate without `durable`) end when
+  sxh-daemon restarts, where Claude Code's end with the `claude` process:
+  the daemon holds the session. A durable job is kept by the daemon, not
+  in `.claude/scheduled_tasks.json`. The result texts say so
+  (`Session-only (not kept across a restart, dies when sxh-daemon
+  exits)`, `Persisted by sxh-daemon (survives restarts)`).
+- **ExitWorktree and another session.** Claude Code refuses `remove`
+  while another live `claude` process is in the worktree. sxh sessions
+  outlive their clients, so the other session counts while a client is
+  attached to it or it has a turn running or queued; the refusal names
+  the session id where Claude Code names the process.
+- **Memory recall** is switched by `SXH_MEMORY_RECALL` (off by default);
+  Claude Code switches it from its server (off by default).
+- **Features Claude Code switches on from its server** and that are off
+  without it are not built: the output-limit hint `Lower the effort
+  level to leave room for a reply.`, the PDF text mode of Read, and
+  2.1.339's /code-review filter of nits and pre-existing bugs with its
+  second look (its `--include-nits` and `--include-pre-existing` flags
+  are read and change nothing).
 
 ## 9. Slash commands
 

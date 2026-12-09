@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 100 | 9 | 0 | 0 | 0 | 109 |
-| P1 | 525 | 24 | 1 | 0 | 3 | 553 |
-| P2 | 184 | 20 | 2 | 0 | 4 | 210 |
+| P1 | 529 | 24 | 1 | 0 | 3 | 557 |
+| P2 | 189 | 20 | 2 | 0 | 4 | 215 |
 | P3 | 50 | 6 | 5 | 0 | 20 | 81 |
-| all | 859 | 59 | 8 | 0 | 27 | 953 |
+| all | 868 | 59 | 8 | 0 | 27 | 962 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1080,6 +1080,15 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | ART-15 | P2 | tui | /config shows the Artifacts row only when the feature is available (sxh can serve the session's pages). | done | internal/server/routes_pages.go (page.list available), internal/tui/app/cmd_config.go, cmd_artifacts.go | internal/tui/app: TestConfigRowsAndKeysAsClaudeCode; internal/server: TestL3ArtifactRoundTripThroughDaemonHTTP |  |
 | DSYNC-07 | P1 | daemon | Bundled /design-sync skill with its converter files, adapted to the local store, offered with DesignSync, use… | done | internal/bundledskills (design-sync and its files), internal/application/design.go (gate), internal/design/tool.go (get_project dir) | internal/application: TestCloudToolsOffered; internal/design: TestRoundTrip |  |
 | BUNDLED-01 | P1 | daemon | Bundled skills: per-session gates, files written to their own folder, closed names, disableBundledSkills and … | done | internal/extensions/bundled.go, internal/extensions/module/bundled.go | internal/extensions/module: TestBundledSkills |  |
+| W3D-01 | P1 | daemon | A request to an Anthropic provider has Claude Code 2.1.339's shape: `POST /v1/messages?beta=true`, its beta l… | done | internal/providers/anthropic/anthropic.go, betas.go, cache.go; internal/providers/provider.go | internal/providers/anthropic: TestWireShapeMatchesClaudeCode, TestRefusedBetaIsDropped | Nothing is sent to Anthropic by the tests: the requests are compared with recorded Claude Code 2.1.339 requests. |
+| W3D-02 | P1 | daemon | The thinking budget is `max(1024, min(max_tokens - 1, budget))` and `max_tokens` is not raised; effort `auto`… | done | internal/providers/anthropic/anthropic.go; internal/providers/models.go; internal/usage/thinking.go | internal/providers/anthropic: TestAnthropicBudgetEffortMapping, TestEffortClampedWithoutThinking; internal/providers: TestEffortDowngradePerModel | The output-limit hint of HEAD-21 is not applicable (server flag, off by default). |
+| W3D-03 | P1 | daemon | Memory files as Claude Code: the frontmatter stamp of a memory file written with Write or Edit (`node_type: m… | done | internal/memory/stamp.go; internal/application/memory_files.go; internal/tools/builtin/filestate.go | internal/memory: TestStampAsClaudeCode, TestIndexSizeNoticeAsClaudeCode; internal/server: TestMemoryFilesUnderFileTools |  |
+| W3D-04 | P2 | daemon | Memory recall as Claude Code's sidecar: a small request picks up to five memory files for the prompt (its sys… | done | internal/memory/recall.go; internal/application/memory_recall.go, workspace.go | internal/server: TestMemoryRecall | Off by default, as in a Claude Code that asks no server. Owner question (wave 3D report): default on? |
+| W3D-05 | P2 | both | File tools in the auto-memory folders count as memory activity in the transcript (`Recalled N memories`, `Wro… | done | internal/application/memory_files.go (DataMemoryActivity); internal/tui/transcript/group.go, items.go | internal/tui/transcript: TestGroupMemoryFileTools, TestGroupMemoryWording | The activity is read from the tool result, so a call counts as memory activity once it has ended. Claude Code's `Saved N memories` notice belongs to its cloud extraction and is not applicable. |
+| W3D-06 | P1 | daemon | Edit finds `old_string` through curly quotes and `\uXXXX` escapes and keeps the file's quote style in `new_st… | done | internal/tools/builtin/edit_match.go, fs.go, edit_hunks.go | internal/tools/builtin: TestEditFindsActualString |  |
+| W3D-07 | P2 | daemon | Grep has its own time limit (20 s, 60 s under WSL, `CLAUDE_CODE_GLOB_TIMEOUT_SECONDS`) and Claude Code's time… | done | internal/tools/builtin/grep.go (grepTimeLimit, grepTimeoutError) | internal/tools/builtin: TestGrepTimeLimit |  |
+| W3D-08 | P2 | daemon | CronCreate `durable`: a job without it is session-only and ends at a daemon restart; the result and CronList … | done | internal/scheduler/scheduler.go (CreatedByAgentDurable, SessionOnly, Recover); internal/tools/builtin/cron.go; internal/tui/hub/cron.go; docs/protocol/schedules.md | internal/scheduler: TestRecoverEndsSessionOnlyCronJobs; internal/server: TestBGCronCreateDurable | Claude Code's session-only job dies with the claude process; in sxh the daemon holds the session, so it dies with the daemon (owner question in the wave 3D report). |
+| W3D-09 | P2 | daemon | /code-review reads Claude Code 2.1.339's `--include-nits` and `--include-pre-existing` and keeps them out of … | done | internal/codereview/codereview.go (ParseArgs) | internal/codereview: TestIncludeFlags, TestPromptsOfClaudeCode339 | 2.1.339's new description sentence, the nit / pre-existing filter and the second look are switched on from Anthropic's server and are off without it (checked live, docs/cc-parity/diff-2.1.337-2.1.339… |
 
 ## STANCE
 
