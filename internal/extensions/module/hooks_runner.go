@@ -12,10 +12,10 @@ import (
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/permissions"
-		"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/settings"
 )
 
