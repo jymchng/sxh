@@ -17,6 +17,16 @@
   "[Request interrupted by user for tool use]" row. A decision
   committed before the cancel is now always the call's answer.
 
+- **`sxh daemon start` could report a daemon that then exited**: the
+  daemon opened its control socket before its HTTP transport, so with
+  the HTTP port taken the start was reported as done (exit 0) and the
+  daemon stopped a moment later. The HTTP transport now starts first;
+  the control socket answers only once the daemon is up.
+- **The job timeline of a short turn had no "working" line**
+  (`jobs/<short>/timeline.jsonl`, and `state.json` in between): the
+  state was read from the session after the turn had already ended.
+  The turn's start now writes the working state itself.
+
 ### Tests
 - The CI failures are fixed at their cause: `TestWorkflowsDialog` (tmux
   backend) waits for each level before the next Esc;
