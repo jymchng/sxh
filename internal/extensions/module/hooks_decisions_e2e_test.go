@@ -299,3 +299,53 @@ func TestSkillFrontmatterHooks(t *testing.T) {
 		t.Fatalf("skill hook runs = %q", b)
 	}
 }
+
+// TestConfigChangeVetoesExternalEdit: a ConfigChange hook that refuses
+// an edit made to a settings file outside sxh keeps the session on the
+// settings it had (Claude Code 2.1.337); a later edit it accepts
+// applies.
+func TestConfigChangeVetoesExternalEdit(t *testing.T) {
+	t.Parallel()
+	e := fullEnv(t, nil, func(c *config.Config) {
+		c.Hooks.ConfigChange = hookList(config.HookSpec{Matcher: "local_settings",
+			Command: `cat > /dev/null; grep -q Concise .sxh/settings.local.json 2>/dev/null && { echo "no concise" >&2; exit 2; }; exit 0`})
+	})
+	ctx := context.Background()
+	if _, err := e.c.WorkspaceTrustSet(ctx, e.ws, true); err != nil {
+		t.Fatal(err)
+	}
+	sid := e.session(e.c, "admin")
+	style := func() any {
+		snap, err := e.d.App.SettingsForSession(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, _ := snap.Lookup("outputStyle")
+		return v
+	}
+	if style() != nil {
+		t.Fatalf("outputStyle = %v before the edit", style())
+	}
+	local := filepath.Join(e.ws, ".sxh", "settings.local.json")
+	if err := os.MkdirAll(filepath.Dir(local), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(local, []byte(`{"outputStyle":"Concise"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the refused edit", func() bool {
+		for _, ev := range e.events(sid, "hook.executed") {
+			if ev["event"] == "ConfigChange" && ev["blocked"] == true {
+				return true
+			}
+		}
+		return false
+	})
+	if v := style(); v != nil {
+		t.Fatalf("outputStyle = %v after a refused edit", v)
+	}
+	if err := os.WriteFile(local, []byte(`{"outputStyle":"Explanatory"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the accepted edit", func() bool { return style() == "Explanatory" })
+}

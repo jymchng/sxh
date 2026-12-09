@@ -138,6 +138,25 @@ func (m *settingsModule) forget() {
 // its workspace plus its flag scope. sessionID "" gives the workspace's
 // files only.
 func (m *settingsModule) sessionSnapshot(ctx context.Context, sessionID, workspace string) *settings.Snapshot {
+	m.mu.Lock()
+	frozen := m.frozen[sessionID]
+	m.mu.Unlock()
+	if frozen != nil {
+		return frozen // a ConfigChange hook refused the newer files
+	}
+	snap := m.readSessionSnapshot(ctx, sessionID, workspace)
+	if sessionID != "" && snap != nil {
+		m.mu.Lock()
+		if m.last == nil {
+			m.last = map[string]*settings.Snapshot{}
+		}
+		m.last[sessionID] = snap
+		m.mu.Unlock()
+	}
+	return snap
+}
+
+func (m *settingsModule) readSessionSnapshot(ctx context.Context, sessionID, workspace string) *settings.Snapshot {
 	sel := m.selection(ctx, sessionID)
 	if sel == (sessionSel{}) {
 		return m.snapshot(ctx, workspace)
