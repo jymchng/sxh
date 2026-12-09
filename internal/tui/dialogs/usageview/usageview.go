@@ -7,6 +7,7 @@ package usageview
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -48,6 +49,12 @@ type Usage struct {
 	LinesPartial    bool              `json:"lines_partial,omitempty"`
 	IncludeChildren bool              `json:"include_children"`
 	Children        []string          `json:"children,omitempty"`
+	// PromptCache is the conversation's cache state (feature
+	// prompt_cache_state); RateLimits its provider's windows.
+	PromptCache *state.PromptCache `json:"prompt_cache,omitempty"`
+	RateLimits  []state.RateLimit  `json:"rate_limits,omitempty"`
+	// Now is the time the report is drawn at (zero: time.Now()).
+	Now time.Time `json:"-"`
 }
 
 // ModelUsage is one by_model row.
@@ -147,7 +154,11 @@ func SessionBlock(u Usage) []string {
 		"Total code changes:    " + changes,
 	}
 	out = append(out, modelBlock(u.ByModel)...)
-	if l := promptCache(t); l != "" {
+	now := u.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	if l := PromptCacheLine(u.PromptCache, now); l != "" {
 		out = append(out, l)
 	}
 	return out
@@ -209,21 +220,100 @@ func modelBlock(rows []ModelUsage) []string {
 	return out
 }
 
-// promptCache is Claude Code's "Prompt cache (main):" line from the
-// session totals: the requests, the share of input read from the cache,
-// or that the API reported no caching ("" before the first request).
-func promptCache(t state.UsageTotals) string {
-	if t.Requests == 0 {
+// cacheCauses are Claude Code's labels of the miss causes (qhd).
+var cacheCauses = map[string]string{
+	"system_prompt_changed":      "system prompt changed",
+	"tools_changed":              "tool definitions changed",
+	"model_changed":              "model changed",
+	"fast_mode_changed":          "fast mode toggled",
+	"cache_scope_or_ttl_changed": "cache scope or TTL changed",
+	"betas_changed":              "beta headers changed",
+	"effort_changed":             "effort changed",
+	"thinking_mode_changed":      "thinking toggled",
+	"thinking_display_changed":   "thinking display changed",
+	"auto_mode_changed":          "auto mode toggled",
+	"overage_changed":            "usage-limit state changed",
+	"extra_body_changed":         "extra request fields changed",
+	"defer_loading_changed":      "deferred tool loading changed",
+	"messages_rewritten":         "earlier messages changed",
+	"ttl_expired_5m":             "idle past the 5m TTL",
+	"ttl_expired_1h":             "idle past the 1h TTL",
+	"likely_server_side":         "prompt unchanged — likely server-side",
+	"unknown":                    "unknown",
+}
+
+// PromptCacheLine is Claude Code's "Prompt cache (main):" line (r6s,
+// s6s) from the daemon's prompt-cache state ("" before its first
+// request).
+func PromptCacheLine(p *state.PromptCache, now time.Time) string {
+	if p == nil || p.Requests == 0 || p.LastActivityAt == nil {
 		return ""
 	}
-	parts := []string{plural(t.Requests, "request", "requests")}
-	in := t.Input + t.CacheRead + t.CacheWrite
-	if t.CacheRead+t.CacheWrite == 0 {
+	since := func(at int64) string { return kit.Duration(max(now.Unix()-at, 0) * 1000) }
+	parts := []string{plural(p.Requests, "request", "requests")}
+	if p.HitRatio != nil {
+		parts = append(parts, fmt.Sprintf("%d%% of input tokens from cache", int64(*p.HitRatio*100+0.5)))
+	}
+	if p.Misses == 0 {
+		parts = append(parts, "no misses")
+	} else {
+		last := now.Unix()
+		if p.LastMissAt != nil {
+			last = *p.LastMissAt
+		}
+		parts = append(parts, fmt.Sprintf("%s (last %s ago%s, %s tokens re-cached)",
+			plural(p.Misses, "miss", "misses"), since(last), missCause(p.LastMissCause), kit.Tokens(p.MissRecacheTokens)))
+	}
+	if p.ExpectedRebuilds > 0 {
+		parts = append(parts, fmt.Sprintf("%s (compaction or tool-result clearing)",
+			plural(p.ExpectedRebuilds, "expected rebuild", "expected rebuilds")))
+	}
+	idle := since(*p.LastActivityAt)
+	switch {
+	case !p.CachingObserved:
 		parts = append(parts, "no prompt caching reported by the API")
-	} else if in > 0 {
-		parts = append(parts, fmt.Sprintf("%d%% of input tokens from cache", (t.CacheRead*100+in/2)/in))
+	case p.WarmAt(now):
+		parts = append(parts, fmt.Sprintf("warm (%s TTL, last activity %s ago)", p.TTL, idle))
+	case p.RecacheTokensIfCold == nil:
+		parts = append(parts, "cold — idle "+idle+", next turn re-caches the compacted prompt")
+	default:
+		parts = append(parts, fmt.Sprintf("cold — idle %s, next turn re-caches ~%s tokens", idle, kit.Tokens(*p.RecacheTokensIfCold)))
 	}
 	return "Prompt cache (main):   " + strings.Join(parts, " · ")
+}
+
+// missCause is s6s: " — likely cause: <causes>".
+func missCause(c *state.MissCause) string {
+	if c == nil || len(c.Causes) == 0 {
+		return ""
+	}
+	out := make([]string, 0, len(c.Causes))
+	for _, k := range c.Causes {
+		label, ok := cacheCauses[k]
+		if !ok {
+			label = kit.Clean(k)
+		}
+		switch {
+		case k == "tools_changed" && c.ToolsAdded != nil:
+			var r int64
+			if c.ToolsRemoved != nil {
+				r = *c.ToolsRemoved
+			}
+			label += fmt.Sprintf(" (+%d/-%d)", *c.ToolsAdded, r)
+		case k == "system_prompt_changed" && c.SystemCharDelta != nil && *c.SystemCharDelta != 0:
+			d := *c.SystemCharDelta
+			sign := ""
+			if d > 0 {
+				sign = "+"
+			} else {
+				sign = "-"
+				d = -d
+			}
+			label += fmt.Sprintf(" (%s%s chars)", sign, kit.Tokens(d))
+		}
+		out = append(out, label)
+	}
+	return " — likely cause: " + strings.Join(out, ", ")
 }
 
 // SpendLimit is Claude Code's line when no spend limit is known.

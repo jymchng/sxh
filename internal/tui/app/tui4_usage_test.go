@@ -36,6 +36,10 @@ func scriptContext(l *daemonlink.FakeLink) {
 		"by_model": []map[string]any{{"provider": "gateway", "model": "gpt-6-luna", "input": 1200, "output": 340, "cache_read": 5000,
 			"cost_micro_usd": 9150, "priced": true, "api_ms": 4210, "requests": 3}},
 		"wall_ms": 9800, "api_ms": 4210, "lines_added": 12, "lines_removed": 3, "include_children": true,
+		"prompt_cache": map[string]any{"warm": true, "caching_observed": true, "ttl": "5m", "requests": 3, "hits": 1, "misses": 1,
+			"hit_ratio": 0.806, "miss_recache_tokens": 4200, "last_miss_at": fixedNow.Unix() - 60,
+			"last_miss_cause":  map[string]any{"causes": []string{"tools_changed"}, "tools_added": 2, "tools_removed": 0},
+			"last_activity_at": fixedNow.Unix() - 120, "expires_at": fixedNow.Unix() + 180, "recache_tokens_if_cold": 6200},
 	})
 	l.Respond("runtime.usage", map[string]any{
 		"totals":   map[string]any{"input": 90000, "output": 12000, "priced": false, "api_ms": 61000, "requests": 40},
@@ -133,7 +137,8 @@ func TestUsageTabsAndAliases(t *testing.T) {
 	f.mustContain("Session", "Estimated cost:        $0.0092", "Total duration (API):  4s",
 		"Total duration (wall): 9s", "Total code changes:    12 lines added, 3 lines removed",
 		"Usage by model:", "         gpt-6-luna:  1.2k input, 340 output, 5k cache read, 0 cache write ($0.0092)",
-		"Prompt cache (main):   3 requests · 81% of input tokens from cache",
+		"Prompt cache (main):   3 requests · 81% of input tokens from cache · 1 miss (last 1m 0s ago — likely cause: tool",
+		"definitions changed (+2/-0), 4.2k tokens re-cached) · warm (5m TTL, last activity 2m 0s ago)",
 		"Spend limit · Shown once your gateway reports one")
 	var p struct {
 		IncludeChildren bool `json:"include_children"`
@@ -379,12 +384,13 @@ func TestStatusUsageTab(t *testing.T) {
 	f := statusFixture(t)
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.emit(f.ev("usage.recorded", map[string]any{"turn_id": "t1", "provider": "gateway", "model": "gpt-6-luna",
-		"input_tokens": 900, "output_tokens": 40, "session_totals": map[string]any{"input": 900, "output": 40, "priced": false, "requests": 1}}))
+		"input_tokens": 900, "output_tokens": 40, "session_totals": map[string]any{"input": 900, "output": 40, "priced": false, "requests": 1},
+		"prompt_cache": map[string]any{"requests": 1, "caching_observed": false, "ttl": "5m", "hit_ratio": 0, "last_activity_at": fixedNow.Unix() - 5}}))
 	f.command("/config")
 	f.key("tab")
 	// Without the usage gate: the totals usage.recorded carries.
 	f.mustContain("Session", "Estimated cost:        $0.0000 (costs may be inaccurate due to usage of unknown models)",
-		"Prompt cache (main):   1 request · no prompt caching reported by the API")
+		"Prompt cache (main):   1 request · 0% of input tokens from cache · no misses · no prompt caching reported by the API")
 }
 
 func compactionItem(automatic bool) *state.Item {

@@ -102,13 +102,17 @@ func (t *usageTab) Activate() tea.Cmd {
 
 func (t *usageTab) block() []string {
 	if t.u != nil {
-		return usageview.SessionBlock(*t.u)
+		u := *t.u
+		u.Now = t.m.clock.Now()
+		return usageview.SessionBlock(u)
 	}
 	// Without session.usage: the totals usage.recorded carries.
 	u := usageview.Usage{}
 	if tot := state.SessionTotals(t.m.s); tot != nil {
 		u.Totals, u.APIMS = *tot, tot.APIMS
 	}
+	u.PromptCache = state.SessionPromptCache(t.m.s)
+	u.Now = t.m.clock.Now()
 	return usageview.SessionBlock(u)
 }
 
