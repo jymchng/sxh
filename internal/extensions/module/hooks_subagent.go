@@ -76,7 +76,14 @@ func (m *Module) stopHookWork(ctx context.Context, sessionIDs ...string) ([]hook
 // RunSideAgentStop runs the SubagentStop hooks for an internal side
 // agent of a session: a side question (/btw), a prompt suggestion or a
 // recap, which Claude Code runs as agents of their own, without an
-// agent type. Nothing a hook answers changes the side agent's result.
+// agent type. Nothing a hook answers changes the side agent's result,
+// as in Claude Code 2.1.337: the three run as forks with maxTurns: 1
+// (/btw, `G` prompt_suggestion, away_summary), so a blocking hook meets
+// the turn limit (`if(I&&lt>I)` yields max_turns_reached and ends, the
+// block is dropped: "[stop-hooks] Turn-end reaction hook block
+// discarded"), continue: false ends a run whose answer is already
+// written (reason stop_hook_prevented), and additional context is
+// attached to a conversation no model call follows.
 // It implements application.SideAgentHooks.
 func (m *Module) RunSideAgentStop(ctx context.Context, sessionID, agentID, lastMessage string) {
 	snap := m.sessionView(ctx, sessionID)
