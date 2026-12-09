@@ -228,36 +228,17 @@ func applyPromptCache(body *anthropicRequest, req providers.Request, marked [][2
 	stampMessages(body.Messages, req.Cache, marked)
 }
 
-// cacheBetas adds the beta headers of the cache: extended-cache-ttl for
-// one-hour breakpoints; prompt-caching-scope (scopeBeta: unless the API
-// rejected it) and cache-diagnosis on a first-party base URL, as Claude
-// Code sends them on every request there, MCP tools inline or not. A
-// configured anthropic-beta header (ApplyHeaders ran before) keeps its
-// values.
-func cacheBetas(h http.Header, cache providers.PromptCache, firstParty, scopeBeta bool) {
+// cacheBetas lists the betas of the cache, in Claude Code's order
+// after the effort beta: extended-cache-ttl for one-hour breakpoints,
+// then the first-party thinking-binding-controls and cache-diagnosis
+// (prompt-caching-scope sits earlier in the list: requestBetas).
+func cacheBetas(cache providers.PromptCache, f wireFacts) []string {
+	var out []string
 	if cache.On && !cache.NoBetas && cache.SystemTTL() == providers.CacheTTL1h {
-		addBeta(h, providers.BetaExtendedCacheTTL)
+		out = append(out, providers.BetaExtendedCacheTTL)
 	}
-	if firstParty {
-		if scopeBeta {
-			addBeta(h, betaPromptCachingScope)
-		}
-		addBeta(h, betaCacheDiagnosis)
+	if f.firstParty {
+		out = append(out, betaThinkingBindingControls, betaCacheDiagnosis)
 	}
+	return out
 }
-
-func addBeta(h http.Header, beta string) {
-	cur := h.Get("anthropic-beta")
-	for _, v := range strings.Split(cur, ",") {
-		if strings.TrimSpace(v) == beta {
-			return
-		}
-	}
-	if cur != "" {
-		cur += ","
-	}
-	h.Set("anthropic-beta", cur+beta)
-}
-
-// CacheBreakpoints implements providers.CacheBreakpointer.
-func (a *Adapter) CacheBreakpoints() bool { return true }

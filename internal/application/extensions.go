@@ -35,6 +35,7 @@ type extensions struct {
 	skillSources      func(ctx context.Context, sessionID string) map[string]string
 	worktreeHooks     WorktreeHookProvider
 	modelRef          ModelRefResolver
+	modelCanon        ModelCanonicalizer
 	goalApprover      GoalApprover // goals_tools.go
 	permModes         map[string]bool
 	efforts           []string

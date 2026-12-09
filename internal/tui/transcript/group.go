@@ -158,6 +158,43 @@ func toolGroupKind(name string, args json.RawMessage) groupKind {
 	return groupTools[name]
 }
 
+// toolKind is a tool call's group kind in a session: a Read, Write,
+// Edit, Grep or Glob in a memory directory is memory activity, as in
+// Claude Code ("recalled 1 memory, wrote 1 memory"). The daemon marks
+// such a call in its result (data.memory: read, write or search).
+func toolKind(s *state.Session, callID, name string, args json.RawMessage) groupKind {
+	if k := memoryActivity(s, callID); k != gkNone {
+		return k
+	}
+	return toolGroupKind(name, args)
+}
+
+func memoryActivity(s *state.Session, callID string) groupKind {
+	if s == nil || callID == "" {
+		return gkNone
+	}
+	res := s.ToolResult(callID)
+	if res == nil {
+		return gkNone
+	}
+	var r struct {
+		Data   struct{ Memory string } `json:"data"`
+		Output struct {
+			Data struct{ Memory string } `json:"data"`
+		} `json:"output"`
+	}
+	_ = json.Unmarshal(res.Content, &r)
+	switch r.Data.Memory + r.Output.Data.Memory {
+	case "read":
+		return gkMemRead
+	case "write":
+		return gkMemWrite
+	case "search":
+		return gkMemSearch
+	}
+	return gkNone
+}
+
 // thought is a reasoning segment observed on the live stream. The daemon
 // does not persist reasoning, so these exist only for turns this client
 // watched (their duration uses the receive times of the deltas).
@@ -282,7 +319,7 @@ func (m *Model) memberKind(b *block) groupKind {
 			return gkThought
 		case state.ItemToolCall:
 			cid, name, args := toolCall(it)
-			k := toolGroupKind(name, args)
+			k := toolKind(m.s, cid, name, args)
 			if k == gkNone || cid == "" || (name == "Bash" && backgroundShell(m.s, cid, args)) {
 				return gkNone
 			}
@@ -410,7 +447,7 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 				continue
 			}
 			v := inspectTool(m.s, it)
-			k := toolGroupKind(v.name, v.args)
+			k := toolKind(m.s, v.callID, v.name, v.args)
 			g.calls++
 			if v.phase == phaseInterrupted || v.phase == phaseDenied {
 				switch {
@@ -430,13 +467,17 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 				continue
 			}
 			g.counts[k]++
-			if v.name == "Read" {
+			if v.name == "Read" && k != gkMemRead {
 				if p := toolArg(it); p != "" && !slices.Contains(g.paths, p) {
 					g.paths = append(g.paths, p)
 				}
 			}
 			if k == gkMemRead {
-				if p := argString(v.args, "path"); !slices.Contains(g.memPaths, p) {
+				p := argString(v.args, "path")
+				if v.name == "Read" {
+					p = toolArg(it)
+				}
+				if !slices.Contains(g.memPaths, p) {
 					g.memPaths = append(g.memPaths, p)
 				}
 			}

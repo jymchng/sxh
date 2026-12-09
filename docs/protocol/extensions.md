@@ -909,17 +909,22 @@ definitions out of the model request:
 - A tool returned by `ToolSearch` is loaded for the rest of the session: its
   definition is sent with every following model call. After a daemon
   restart the loaded set is rebuilt from the session's `ToolSearch` results.
-  Calling a deferred tool that is not loaded fails with Claude Code's text:
-  `InputValidationError: <name> was called before its schema was
-  loaded.`, a blank line, then `This tool's schema was not sent to the API —
+  A call to a deferred tool that is not loaded is checked against the
+  tool's schema, as in Claude Code. When the input fits, the call runs
+  (it does not load the tool). When it does not, the result is the
+  `InputValidationError: <name> failed due to the following issue: …`
+  text, a blank line, then `This tool's schema was not sent to the API —
   it was not in the discovered-tool set derived from message history.
   Without the schema in your prompt, typed parameters (arrays, numbers,
   booleans) get emitted as strings and the client-side parser rejects them.
   Load the tool first: call ToolSearch with query "select:<name>", then
-  retry this call. For reference, this tool's input schema is: {…}`. (Claude
-  Code adds this hint to the input validation error of such a call; sxh
-  does not validate schemas, so the call is refused and the first line is
-  sxh's.)
+  retry this call. For reference, this tool's input schema is: {…}`. When
+  an MCP tool called this way runs and fails, its error ends, once per
+  context, with `This tool's input schema was not in your prompt when you
+  called it. The input schema is: {…}` and what to do next.
+- The loaded tools stay loaded across a compaction (Claude Code's
+  `preCompactDiscoveredTools`); the next request names them and asks the
+  model to load a schema again before it calls one.
 
 `mcp.tool_search` (daemon configuration) selects when: `auto` (default:
 when the MCP definitions take at least 10% of the model's context window,

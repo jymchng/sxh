@@ -98,6 +98,14 @@ func (m *Module) Init(s *application.Services) error {
 		defer cancel()
 		return m.catalog.ResolveRef(ctx, current, ref)
 	})
+	s.SetModelCanonicalizer(func(ctx context.Context, provider, model string) string {
+		ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
+		defer cancel()
+		if info, known, _ := m.catalog.Resolve(ctx, provider, model); known && info.ID != "" {
+			return info.ID
+		}
+		return model
+	})
 	s.RegisterConfigValidator(application.ConfigProvider, m.validateProvider)
 	s.RegisterConfigValidator(application.ConfigModel, m.validateModel)
 	s.AddHooks(&agent.Hooks{
@@ -217,6 +225,9 @@ func (m *Module) effortFor(provider string, info providers.ModelInfo, want strin
 	if want == "" || !info.SupportsEffort {
 		return ""
 	}
+	// A level the model does not take is silently downgraded (Claude
+	// Code's yzn: max and xhigh become high).
+	want = providers.DowngradeEffort(info.ID, want)
 	if pc, ok := m.cfg.Providers.Registry[provider]; ok {
 		if v, mapped := pc.EffortMap[want]; mapped {
 			return v

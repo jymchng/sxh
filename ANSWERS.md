@@ -3,6 +3,22 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 11:30 CET (/compact fails with "model: sonnet")
+
+**Owner:** Looks like model aliases cause errors in compaction, align to Claude Code behaviour. (Pasted: "Error during compaction: ... not_found_error ... model: sonnet".)
+
+- Cause: a session whose model is an alias kept the alias as its model (it can come from a main-thread agent's `model: sonnet` or from the settings). Ordinary turns resolved it just before each call, but compaction, `/btw` and summaries build their request directly and sent "sonnet" to the API.
+- Claude Code keeps the alias in its settings (so "sonnet" follows the newest Sonnet) and sends the model id on every request. sxh now does the same: the alias is resolved once where every request takes its model. The order is the provider's own alias, else on an anthropic provider `ANTHROPIC_DEFAULT_<ALIAS>_MODEL`, else Claude Code's table (sonnet → claude-sonnet-5-5, opus → claude-opus-5-5, haiku, fable).
+- Released in v0.1.57.
+
+## 2026-12-09 09:10 CET (/btw "Side question failed: internal error")
+
+**Owner:** What is this error? (A pasted sxh v0.1.53 screen: during a long Bash call, `/btw where is the page?` answered "Side question failed: internal error".)
+
+- It is sxh's text, not Claude Code's. The daemon's `session.side_query` failed with an error it has no code for (in practice the model provider's error, after retries), so it answered JSON-RPC -32603 with the message "internal error" and the real cause in the error's `data`. The TUI printed only the message and dropped the cause, which is also not logged, so this occurrence cannot be explained after the fact.
+- Fixed in v0.1.56: the TUI now shows an internal error's cause ("internal error: <cause>"), for `/btw` and every other request.
+- On the pasted Bash call: `gh auth refresh ... 2>&1 | head -12` showed no output, probably because `head` writing to a non-terminal holds its output until it has 12 lines or the command ends, which kept back gh's one-time code and URL. The page is https://github.com/login/device; to see the code, run the command without `| head` (or press Ctrl+B and read the output).
+
 ## 2026-12-09 05:20 CET (permissions on the repository; Claude Code bundle extracts)
 
 **Owner:** You have permissions on this directory?

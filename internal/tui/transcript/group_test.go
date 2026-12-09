@@ -262,3 +262,43 @@ func TestGroupUnknownMCPToolPopsOut(t *testing.T) {
 		t.Fatalf("screen:\n%s", scr)
 	}
 }
+
+// Claude Code counts its file tools in the memory directories as memory
+// activity ("recalled 1 memory, wrote 1 memory"); the daemon marks such
+// calls in their result (data.memory). A memory recall shows "Recalled N
+// memories".
+func TestGroupMemoryFileTools(t *testing.T) {
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-time.Minute)
+	f.startTurn("T1", "remember")
+	mem := func(callID, name, path, kind string) {
+		f.call("T1", callID, name, map[string]any{"file_path": path})
+		f.toolStarted("T1", callID, name)
+		f.item("T1", state.ItemToolResult, map[string]any{
+			"call_id": callID, "output": map[string]any{"output": "x", "is_error": false, "data": map[string]any{"memory": kind}},
+		})
+		f.toolEnded("T1", callID, name, false)
+	}
+	f.runTool("T1", "c1", "Read", map[string]any{"file_path": "a.go"}, "x", false)
+	mem("c2", "Read", "/m/memory/build.md", "read")
+	mem("c3", "Grep", "/m/memory", "search")
+	mem("c4", "Write", "/m/memory/new.md", "write")
+	mem("c5", "Edit", "/m/memory/MEMORY.md", "write")
+	f.item("T1", ItemContext, map[string]any{"source": "relevant_memories",
+		"text": "<system-reminder>\nMemory: /m/memory/a.md:\n\nA\n</system-reminder>\n<system-reminder>\nThis memory is 3 days old.\n\nMemory: /m/memory/b.md:\n\nB\n</system-reminder>"})
+	f.assistant("T1", "Noted.")
+	f.finish("T1", state.TurnCompleted, "")
+	scr := screenText(m, f.s, 120, 20, opts())
+	for _, want := range []string{
+		"  Read 1 file, recalled 1 memory, searched memories, wrote 2 memories (ctrl+o to expand)",
+		"  Recalled 2 memories",
+	} {
+		if !strings.Contains(scr, want) {
+			t.Fatalf("missing %q:\n%s", want, scr)
+		}
+	}
+	if strings.Contains(scr, "/m/memory/a.md") || strings.Contains(scr, "system-reminder") {
+		t.Fatalf("the recalled text is shown:\n%s", scr)
+	}
+}

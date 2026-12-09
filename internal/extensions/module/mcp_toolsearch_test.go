@@ -173,15 +173,16 @@ func TestMCPSelectionAutoApproval(t *testing.T) {
 	}
 }
 
-// PROMPT: a compaction unloads the tools ToolSearch loaded, and the next
-// request names them with Claude Code's text, once.
-func TestCompactionUnloadsSearchedTools(t *testing.T) {
+// PROMPT: the tools ToolSearch loaded survive a compaction (Claude Code's
+// preCompactDiscoveredTools), and the next request names them with
+// Claude Code's text, once: their schemas left the context.
+func TestCompactionKeepsSearchedTools(t *testing.T) {
 	m := &Module{}
 	m.search.init()
 	m.search.markLoaded("s1", []string{"WebFetch", "mcp__demo__echo", "ExitPlanMode"})
 	m.onSessionCompacted(context.Background(), events.Envelope{SessionID: "s1"})
-	if len(m.search.loaded["s1"]) != 0 {
-		t.Fatalf("still loaded: %v", m.search.loaded["s1"])
+	if len(m.search.loaded["s1"]) != 3 {
+		t.Fatalf("loaded after the compaction: %v", m.search.loaded["s1"])
 	}
 	text, _, _ := m.unloadedToolsNotice(context.Background(), agent.TurnInfo{SessionID: "s1"}, "")
 	want := "The following tools were loaded earlier in this conversation, but their schemas are no longer in your context. A call without the schema can have wrong or missing input. Before you call one of them, use ToolSearch with query \"select:<name>[,<name>...]\" to load its schema. Load only the tools that you need. The tools are:\nExitPlanMode\nWebFetch\nmcp__demo__echo"

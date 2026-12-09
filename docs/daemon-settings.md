@@ -603,7 +603,13 @@ the source uses a Claude Code name that has no entry.
 | `SXH_PROMPT_CACHE_TTL` | `CLAUDE_CODE_PROMPT_CACHE_TTL` | reads | prompt cache lifetime (5m or 1h) of the main conversation's requests on an anthropic provider; wins over the promptCacheTtl setting |
 | `SXH_SUBAGENT_PROMPT_CACHE_TTL` | `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` | reads | prompt cache lifetime (5m or 1h) of subagents' requests; wins over subagentPromptCacheTtl and the agent's experimental.cacheTtl |
 | `SXH_MESSAGES_PROMPT_CACHE_TTL` | `CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL` | reads | 5m keeps the message cache breakpoints at five minutes under a one-hour lifetime |
-| `SXH_DISABLE_EXPERIMENTAL_BETAS` | `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` | reads | no extended-cache-ttl, prompt-caching-scope or cache-diagnosis beta header (the 1h lifetime is still written), no global-scope system breakpoint, one message cache breakpoint instead of two and none on a trailing system message |
+| `SXH_DISABLE_EXPERIMENTAL_BETAS` | `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` | reads | only the claude-code, interleaved-thinking and effort betas are sent: no extended-cache-ttl, prompt-caching-scope or cache-diagnosis beta header (the 1h lifetime is still written), no thinking.display, no context management, no global-scope system breakpoint, one message cache breakpoint instead of two and none on a trailing system message |
+| `SXH_THINKING_DISPLAY_UPDATES` | `CLAUDE_CODE_THINKING_DISPLAY_UPDATES` | reads | false: an anthropic provider never asks for thinking.display "updates" (and sends no thinking-display-updates beta) |
+| `SXH_INLINE_TOOLS` | `CLAUDE_CODE_INLINE_TOOLS` | reads | false: an anthropic provider sends no inline-tools beta |
+| `SXH_GLOB_TIMEOUT_SECONDS` | `CLAUDE_CODE_GLOB_TIMEOUT_SECONDS` | reads | Grep's time limit in seconds (default 20, 60 under WSL; at most 600) |
+| `SXH_DISABLE_CLAUDE_MDS` | `CLAUDE_CODE_DISABLE_CLAUDE_MDS` | reads | load no instruction file (AGENTS.md, CLAUDE.md, rules) for the session |
+| `SXH_DISABLE_AUTO_MEMORY` | `CLAUDE_CODE_DISABLE_AUTO_MEMORY` | reads | 1 turns auto memory off; 0 forces it on, over --bare and the autoMemoryEnabled setting |
+| `SXH_SIMPLE` | `CLAUDE_CODE_SIMPLE` | reads | set by --bare: no instruction file (unless --instruction-dirs names directories, which then load alone) and no auto memory |
 | `SXH_ASSUME_FIRST_PARTY_BASE_URL` | `_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL` | reads | treat the anthropic base URL as first party: global-scope cache breakpoint on the static system prompt, prompt-caching-scope and cache-diagnosis betas |
 | `SXH_FORCE_MID_CONVERSATION_SYSTEM` | `CLAUDE_CODE_FORCE_MID_CONVERSATION_SYSTEM` | reads | send the environment, model, deferred-tool, skill and date notices as mid-conversation system messages to every anthropic model, also those before claude-opus-4-8 (which otherwise get them as <system-reminder> text) |
 | `SXH_ENABLE_TODO_TOOLS` | `CLAUDE_CODE_ENABLE_TODO_TOOLS` | reads | offer the task list tools (TaskCreate, TaskGet, TaskList, TaskUpdate) to every model; by default only to Claude models before claude-opus-4-8, background sessions and sessions whose tools.opt_in names one of them |
@@ -659,6 +665,15 @@ Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
 `SXH_CONFIG_DIR` was an alias that named Claude Code's directory. `SXH_EXTRA_CA_CERTS` and
 `SXH_TLS_REJECT_UNAUTHORIZED` pair with Node's `NODE_EXTRA_CA_CERTS` and
 `NODE_TLS_REJECT_UNAUTHORIZED` (not Claude Code names).
+
+`SXH_MEMORY_RECALL` has no Claude Code name. Claude Code turns its memory
+recall on from its server (flag `tengu_moth_copse`, off by default); sxh
+asks no server, so this variable is the switch. When it is true (in the
+daemon's environment or the `env` of the settings), each prompt starts a
+small request that picks up to five auto-memory files relevant to it, their
+text is added to the conversation at the next tool round ("Recalled N
+memories"), and the `MEMORY.md` index is no longer loaded, as in Claude
+Code. Off by default.
 
 ## tools
 

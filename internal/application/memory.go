@@ -102,6 +102,16 @@ func (s *Services) autoMemoryEnabled(ctx context.Context, sessionID, workspacePa
 	if sessionID == "" {
 		return true
 	}
+	// CLAUDE_CODE_DISABLE_AUTO_MEMORY and bare mode come first (Claude
+	// Code's aA and nFe).
+	if sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), sessionID); err == nil {
+		switch autoMemorySwitch(s.sessionLookup(ctx, sess)) {
+		case "off":
+			return false
+		case "forced_on":
+			return true
+		}
+	}
 	on, set := s.sessionSettings(ctx, sessionID, workspacePath).Bool("autoMemoryEnabled")
 	return on || !set
 }

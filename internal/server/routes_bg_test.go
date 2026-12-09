@@ -81,6 +81,7 @@ func TestBGCronToolsCreateListDelete(t *testing.T) {
 	e.submit("schedule it")
 	out := e.lastRequest()
 	if !strings.Contains(out, "Scheduled recurring job sch_") || !strings.Contains(out, "(Every 5 minutes)") ||
+		!strings.Contains(out, " Session-only (not kept across a restart, dies when sxh-daemon exits). ") ||
 		!strings.Contains(out, "Auto-expires after 30 days. Use CronDelete to cancel sooner.") {
 		t.Fatalf("CronCreate result:\n%s", out)
 	}
@@ -92,7 +93,7 @@ func TestBGCronToolsCreateListDelete(t *testing.T) {
 
 	e.d.Fake().SetScript(toolScript("list", "^list them", toolCall("call_c2", "CronList", map[string]any{})))
 	e.submit("list them")
-	if out := e.lastRequest(); !strings.Contains(out, id+" — Every 5 minutes (recurring), next run ") || !strings.Contains(out, ": check the build") {
+	if out := e.lastRequest(); !strings.Contains(out, id+" — Every 5 minutes (recurring) [session-only], next run ") || !strings.Contains(out, ": check the build") {
 		t.Fatalf("CronList result:\n%s", out)
 	}
 
@@ -140,5 +141,22 @@ func TestBGCronCreateOneShot(t *testing.T) {
 	list, err := e.c.ScheduleList(context.Background(), e.sid, false)
 	if err != nil || len(list) != 1 || list[0].MaxRuns != 1 {
 		t.Fatalf("one-shot schedule: %+v %v", list, err)
+	}
+}
+
+// Claude Code's CronCreate durable: true keeps the job across restarts;
+// without it the job is session-only.
+func TestBGCronCreateDurable(t *testing.T) {
+	e := startE1(t, nil)
+	e.d.Fake().SetScript(toolScript("cron", "^keep it", toolCall("call_d1", "CronCreate", map[string]any{
+		"cron": "0 9 * * *", "prompt": "daily report", "durable": true,
+	})))
+	e.submit("keep it")
+	if out := e.lastRequest(); !strings.Contains(out, " Persisted by sxh-daemon (survives restarts). Auto-expires after 30 days.") {
+		t.Fatalf("CronCreate result:\n%s", out)
+	}
+	list, err := e.c.ScheduleList(context.Background(), e.sid, false)
+	if err != nil || len(list) != 1 || list[0].CreatedBy != "agent_durable" {
+		t.Fatalf("schedules: %+v %v", list, err)
 	}
 }
