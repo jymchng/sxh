@@ -47,10 +47,13 @@ import (
 
 // Options configure the root model.
 type Options struct {
-	Link     daemonlink.Link
-	Caps     daemonlink.Capabilities
-	Role     daemonlink.Role
-	Snapshot state.Snapshot // attached session, loaded before the program starts
+	// PrintMode: the model runs one slash command without a terminal
+	// (RunPrintCommand, `sxh -p "/name"`).
+	PrintMode bool
+	Link      daemonlink.Link
+	Caps      daemonlink.Capabilities
+	Role      daemonlink.Role
+	Snapshot  state.Snapshot // attached session, loaded before the program starts
 
 	Term        term.Caps
 	Theme       *theme.Theme

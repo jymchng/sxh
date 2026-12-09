@@ -59,7 +59,9 @@ type launchFlags struct {
 
 	includePartial bool
 	includeHooks   bool
-	replayUser     bool
+	// sxhEvents is --include-sxh-events (-p, stream-json).
+	sxhEvents  bool
+	replayUser bool
 
 	bare, restricted, safeMode bool
 	background                 bool
@@ -209,9 +211,8 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 		f.subagentAppend = ""
 	}
 	if js := strings.TrimSpace(p.String("json-schema")); js != "" && print {
-		var obj map[string]any
-		if err := json.Unmarshal([]byte(js), &obj); err != nil {
-			return fmt.Errorf("Error: Invalid JSON schema provided to --json-schema: %v", err)
+		if err := checkJSONSchemaFlag(js); err != nil {
+			return err
 		}
 		f.jsonSchema = js
 	}
@@ -298,12 +299,13 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	}
 	f.includePartial = p.Has("include-partial-messages")
 	f.includeHooks = p.Has("include-hook-events")
+	f.sxhEvents = p.Has("include-sxh-events")
 	f.replayUser = p.Has("replay-user-messages")
 	f.bare, f.restricted, f.safeMode = p.Has("bare"), p.Has("restricted"), p.Has("safe-mode")
 	f.background = p.Has("background")
 	f.tmux = p.Has("tmux")
 	f.tmuxClassic = p.String("tmux") == "classic"
-	f.permPrompts = "host"
+	f.permPrompts = ""
 	if p.Has("permission-prompts") {
 		f.permPrompts = p.String("permission-prompts")
 	}
@@ -495,6 +497,12 @@ func (f *launchFlags) flagSettings(userSettings json.RawMessage) (json.RawMessag
 	perms := sub("permissions")
 	if f.restricted {
 		perms["disableBypassPermissionsMode"] = json.RawMessage(`"disable"`)
+	}
+	if f.nonInteractive && f.permPrompts != "host" && f.promptTool == "" {
+		// Print mode: nobody answers a permission prompt, so a call that
+		// would prompt is denied at once and the model is told (Claude
+		// Code's print mode, and what --permission-prompts none says).
+		perms["denyInsteadOfPrompting"] = json.RawMessage(`true`)
 	}
 	addRules := func(key string, rules []string) {
 		if len(rules) == 0 {

@@ -46,7 +46,7 @@ func TestJSONSchemaResult(t *testing.T) {
 	if code := r.run(ctx, "compute", make(chan os.Signal)); code != exitOK {
 		t.Fatalf("exit %d: %s", code, out.String())
 	}
-	var res headlessResult
+	var res ccResult
 	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
 		t.Fatal(err)
 	}

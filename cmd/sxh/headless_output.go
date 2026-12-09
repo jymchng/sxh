@@ -11,9 +11,9 @@ import (
 )
 
 // Headless output formats (HEAD-01): text prints the answer only; json
-// prints one result object at the end; stream-json prints one JSON
-// object per line: an init line, every session event as it arrives,
-// then the same result object.
+// prints one result object at the end (with --verbose, every message as
+// one array); stream-json prints one JSON object per line: Claude Code's
+// messages (headless_cc.go), ending with the same result object.
 
 const (
 	formatText       = "text"
@@ -25,45 +25,11 @@ func validOutputFormat(f string) bool {
 	return f == formatText || f == formatJSON || f == formatStreamJSON
 }
 
-// headlessResult is Claude Code's result object (`type: "result"`), with
-// sxh's snake_case model_usage. Cost, API time and model_usage cover
-// this run only (the session.usage difference across the run, children
-// included); usage and num_turns are the main loop's turn.
-type headlessResult struct {
-	Type          string                     `json:"type"`
-	Subtype       string                     `json:"subtype"`
-	IsError       bool                       `json:"is_error"`
-	Result        string                     `json:"result"`
-	SessionID     string                     `json:"session_id"`
-	TurnID        string                     `json:"turn_id,omitempty"`
-	NumTurns      int64                      `json:"num_turns"`
-	DurationMS    int64                      `json:"duration_ms"`
-	DurationAPIMS int64                      `json:"duration_api_ms"`
-	TotalCostUSD  *float64                   `json:"total_cost_usd,omitempty"`
-	Usage         headlessUsage              `json:"usage"`
-	ModelUsage    map[string]headlessModelUs `json:"model_usage"`
-	Error         string                     `json:"error,omitempty"`
-	// StructuredOutput is the input of the turn's successful
-	// StructuredOutput call (--json-schema).
-	StructuredOutput json.RawMessage `json:"structured_output,omitempty"`
-	// PendingApprovals: calls this run left waiting for a human (sxh
-	// leaves them pending for another client instead of denying them).
-	PendingApprovals []headlessApproval `json:"pending_approvals,omitempty"`
-}
-
 type headlessUsage struct {
 	InputTokens              int64 `json:"input_tokens"`
 	OutputTokens             int64 `json:"output_tokens"`
 	CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
 	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
-}
-
-type headlessModelUs struct {
-	headlessUsage
-	CostUSD       *float64 `json:"cost_usd,omitempty"`
-	CostBasis     string   `json:"cost_basis"` // priced | partly_priced | unpriced
-	ContextWindow int      `json:"context_window,omitempty"`
-	Requests      int64    `json:"requests"`
 }
 
 type headlessApproval struct {
@@ -89,14 +55,10 @@ func (r headlessRun) writeLine(v any) {
 	_, _ = r.out.Write(append(b, '\n'))
 }
 
-// streamInit is the first stream-json line.
-func (r headlessRun) streamInit(turnID string) {
-	r.writeLine(map[string]any{"type": "system", "subtype": "init", "session_id": r.sid, "turn_id": turnID})
-}
-
-// streamEvents writes one line per event. Partial message chunks
-// (message.delta) need --include-partial-messages and hook events
-// (hook.*) --include-hook-events, as in Claude Code.
+// streamEvents writes sxh-daemon's own events, one line each
+// (--include-sxh-events). Partial message chunks (message.delta) need
+// --include-partial-messages and hook events (hook.*)
+// --include-hook-events.
 func (r headlessRun) streamEvents(evs []state.Event) {
 	for _, e := range evs {
 		if e.Type == "message.delta" && !r.partial {
@@ -109,21 +71,38 @@ func (r headlessRun) streamEvents(evs []state.Event) {
 	}
 }
 
-// result builds the result object at the end of the run.
-func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subtype string, start time.Time, before *client.SessionUsage) headlessResult {
-	res := headlessResult{
-		Type: "result", Subtype: subtype, IsError: subtype != "success",
-		Result: replyText(s, turnID), SessionID: r.sid, TurnID: turnID,
-		DurationMS: time.Since(start).Milliseconds(), ModelUsage: map[string]headlessModelUs{},
+// result builds the result message at the end of the run.
+func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subtype string, start time.Time, before *client.SessionUsage) ccResult {
+	res := ccResult{
+		Type: "result", Subtype: subtype, SessionID: r.sid, TurnID: turnID,
+		DurationMS: time.Since(start).Milliseconds(), ModelUsage: map[string]ccModelUsage{},
+		Denials: []ccDenial{}, UUID: ccUUID(r.sid, turnID, "result"),
 	}
-	if t := s.Turn(turnID); t != nil && t.Error != "" {
-		res.Error = t.Error
+	if r.cc != nil {
+		if len(r.cc.denials) > 0 {
+			res.Denials = r.cc.denials
+		}
+		if r.cc.stopReason != "" {
+			stop := r.cc.stopReason
+			res.StopReason = &stop
+		}
 	}
 	res.StructuredOutput = structuredOutput(s, turnID)
 	if r.schema && subtype == "success" && res.StructuredOutput == nil {
 		// The model never gave a valid structured output (Claude Code
 		// stops after the retries with this subtype).
-		res.Subtype, res.IsError = "error_max_structured_output_retries", true
+		res.Subtype = "error_max_structured_output_retries"
+	}
+	res.IsError = res.Subtype != "success"
+	res.Terminal = terminalReasons[res.Subtype]
+	if !res.IsError {
+		text := replyText(s, turnID)
+		if res.StructuredOutput != nil {
+			text = string(res.StructuredOutput) // Claude Code: the structured output as text
+		}
+		res.Result = &text
+	} else if t := s.Turn(turnID); t != nil && t.Error != "" {
+		res.Errors = []string{t.Error}
 	}
 	after := r.usageSnap(ctx)
 	if after == nil {
@@ -139,7 +118,7 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		res.TotalCostUSD = &usd
 	}
 	// usage and num_turns are the main loop's (this turn of this
-	// session); cost and model_usage include the child sessions.
+	// session); cost and modelUsage include the child sessions.
 	for _, bt := range after.ByTurn {
 		if bt.TurnID == turnID && bt.SessionID == r.sid {
 			res.NumTurns = bt.Requests
@@ -158,7 +137,8 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		if d.Requests == 0 && d.Input == 0 && d.Output == 0 {
 			continue
 		}
-		mu := headlessModelUs{headlessUsage: usageOf(d), Requests: d.Requests, ContextWindow: windows[m.Provider+"/"+m.Model]}
+		mu := ccModelUsage{InputTokens: d.Input, OutputTokens: d.Output, CacheReadInputTokens: d.CacheRead,
+			CacheCreationInputTokens: d.CacheWrite, ContextWindow: windows[m.Provider+"/"+m.Model], Provider: m.Provider}
 		switch usd, ok := d.CostUSD(); {
 		case ok && d.Priced:
 			mu.CostUSD, mu.CostBasis = &usd, "priced"

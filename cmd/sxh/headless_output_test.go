@@ -17,6 +17,9 @@ import (
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
+// verboseJSON makes the next runHeadlessFormat runs `--verbose`.
+var verboseJSON bool
+
 func runHeadlessFormat(t *testing.T, format string, script func(f *daemonlink.FakeLink)) (int, string) {
 	t.Helper()
 	f := daemonlink.NewFake()
@@ -52,7 +55,7 @@ func runHeadlessFormat(t *testing.T, format string, script func(f *daemonlink.Fa
 		return nil
 	}
 	var out, errw bytes.Buffer
-	r := headlessRun{link: f, sid: "ses-1", out: &out, errw: &errw, format: format}
+	r := headlessRun{link: f, sid: "ses-1", out: &out, errw: &errw, format: format, cc: newCCOut("ses-1"), verbose: verboseJSON}
 	done := make(chan int, 1)
 	go func() { done <- r.run(context.Background(), "list files", make(chan os.Signal)) }()
 	for len(f.CallsTo("turn.submit")) == 0 || !f.Streaming() {
@@ -98,24 +101,33 @@ func TestHeadlessJSONResult(t *testing.T) {
 	if u["input_tokens"] != 250.0 || u["output_tokens"] != 40.0 || u["cache_read_input_tokens"] != 30.0 || u["cache_creation_input_tokens"] != 5.0 {
 		t.Errorf("usage = %v", u)
 	}
-	mu := res["model_usage"].(map[string]any)
+	// Claude Code's key names: modelUsage with camelCase members.
+	mu := res["modelUsage"].(map[string]any)
 	m1, m2 := mu["m1"].(map[string]any), mu["m2"].(map[string]any)
-	if m1["input_tokens"] != 200.0 || m1["context_window"] != 200000.0 || m1["cost_basis"] != "priced" || m1["cost_usd"] != 0.002 {
+	if m1["inputTokens"] != 200.0 || m1["contextWindow"] != 200000.0 || m1["costBasis"] != "priced" || m1["costUSD"] != 0.002 {
 		t.Errorf("m1 = %v", m1)
 	}
-	if m2["requests"] != 1.0 || m2["cost_usd"] != 0.001 {
+	if m2["outputTokens"] != 20.0 || m2["costUSD"] != 0.001 {
 		t.Errorf("m2 = %v", m2)
+	}
+	if d, ok := res["permission_denials"].([]any); !ok || len(d) != 0 {
+		t.Errorf("permission_denials = %v", res["permission_denials"])
+	}
+	if res["terminal_reason"] != "completed" || res["uuid"] == nil {
+		t.Errorf("terminal_reason %v uuid %v", res["terminal_reason"], res["uuid"])
 	}
 }
 
-// HEAD-01: stream-json is NDJSON: init, one line per event, the result.
+// HEAD-01, HEAD-04: stream-json is NDJSON in Claude Code's shape: init,
+// the assistant message, the result; --include-sxh-events adds the
+// daemon's events.
 func TestHeadlessStreamJSON(t *testing.T) {
 	code, out := runHeadlessFormat(t, formatStreamJSON, func(f *daemonlink.FakeLink) {
 		f.Emit(turnEvent(f, "turn.started", state.TurnRunning), assistant(f, "two files"))
 		f.Emit(turnEvent(f, "turn.completed", state.TurnCompleted))
 	})
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if code != exitOK || len(lines) < 5 {
+	if code != exitOK || len(lines) != 3 {
 		t.Fatalf("code %d out %q", code, out)
 	}
 	var types []string
@@ -125,14 +137,28 @@ func TestHeadlessStreamJSON(t *testing.T) {
 			t.Fatalf("not JSON: %q", l)
 		}
 		typ := m["type"].(string)
-		if typ == "event" {
-			typ += ":" + m["event"].(map[string]any)["type"].(string)
+		if st, _ := m["subtype"].(string); st != "" {
+			typ += "/" + st
 		}
 		types = append(types, typ)
 	}
 	got := strings.Join(types, " ")
-	if got != "system event:turn.started event:message.created event:turn.completed result" {
+	if got != "system/init assistant result/success" {
 		t.Fatalf("lines: %s", got)
+	}
+	var a struct {
+		Message struct {
+			Role    string `json:"role"`
+			Content []struct {
+				Type, Text string
+			} `json:"content"`
+		} `json:"message"`
+		Parent    any    `json:"parent_tool_use_id"`
+		SessionID string `json:"session_id"`
+	}
+	if err := json.Unmarshal([]byte(lines[1]), &a); err != nil || a.Message.Role != "assistant" || len(a.Message.Content) != 1 ||
+		a.Message.Content[0].Type != "text" || a.Message.Content[0].Text != "two files" || a.Parent != nil || a.SessionID != "ses-1" {
+		t.Fatalf("assistant line %s (%v)", lines[1], err)
 	}
 }
 
@@ -152,7 +178,7 @@ func TestHeadlessJSONErrors(t *testing.T) {
 		failed.Turn.Error = "provider unavailable"
 		f.Emit(started, failed)
 	})
-	if code != exitTurnFailed || !strings.Contains(out, `"subtype":"error_during_execution"`) || !strings.Contains(out, `"error":"provider unavailable"`) {
+	if code != exitTurnFailed || !strings.Contains(out, `"subtype":"error_during_execution"`) || !strings.Contains(out, `"errors":["provider unavailable"]`) || !strings.Contains(out, `"terminal_reason":"model_error"`) {
 		t.Fatalf("failed: code %d out %s", code, out)
 	}
 }
@@ -181,12 +207,12 @@ func TestHeadlessJSONAgainstDaemon(t *testing.T) {
 	if code := r.run(ctx, "say hello", make(chan os.Signal)); code != exitOK {
 		t.Fatalf("exit %d: %s", code, out.String())
 	}
-	var res headlessResult
+	var res ccResult
 	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
 		t.Fatalf("%v: %s", err, out.String())
 	}
 	// The fake provider reports no usage, so the counts stay zero here.
-	if res.Result != "hello from the daemon" || res.SessionID != info.ID || res.IsError || res.Type != "result" || res.ModelUsage == nil {
+	if res.Result == nil || *res.Result != "hello from the daemon" || res.SessionID != info.ID || res.IsError || res.Type != "result" || res.ModelUsage == nil {
 		t.Fatalf("result %+v", res)
 	}
 }

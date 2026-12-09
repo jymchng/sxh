@@ -147,6 +147,7 @@ func rootOptions() []*cmdline.Option {
 		opt("--from-pr [value]", "Resume a session linked to a PR by number or URL, or pick from a list (optionally with a search term)"),
 		opt("--ide", "Automatically connect to IDE on startup if exactly one valid IDE is available"),
 		opt("--include-hook-events", "Include all hook lifecycle events in the output stream (only works with --output-format=stream-json)"),
+		opt("--include-sxh-events", "Include sxh-daemon's own session events in the output stream as {\"type\":\"event\"} lines, next to Claude Code's messages (only works with --print and --output-format=stream-json; sxh only)"),
 		opt("--include-partial-messages", "Include partial message chunks as they arrive (only works with --print and --output-format=stream-json)"),
 		choice("--input-format <format>", `Input format (only works with --print): "text" (default), or "stream-json" (realtime streaming input)`, "text", "stream-json"),
 		opt("--json-schema <schema>", `JSON Schema for structured output validation (only works with --print). Example: {"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}`),

@@ -526,7 +526,7 @@ func (m *Module) runBundledFork(ctx context.Context, sessionID string, sk extens
 		line += " " + a
 	}
 	res, err := m.app.RunSubagent(tools.WithCall(ctx, tools.CallContext{SessionID: sessionID, Tool: builtin.SkillToolName}), builtin.TaskRequest{
-		Description: line, Name: name, Prompt: r.prompt, Effort: r.effort, Background: true,
+		Description: line, Name: name, Prompt: r.prompt, Effort: r.effort, Background: !skillForeground(ctx),
 	})
 	if err != nil {
 		return dto.SkillRun{}, err
