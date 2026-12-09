@@ -59,7 +59,13 @@ type ccOut struct {
 	written map[string]bool
 	// init builds the init message (nil once written).
 	init func() any
+	// hooksOpen: the hook_id of a hook whose hook_started was written
+	// from hook.progress, by hookKey, until its hook.executed.
+	hooksOpen map[string]string
 }
+
+// hookKey names the hooks of one event of a turn (and tool).
+func hookKey(event, turnID, tool string) string { return event + "\x00" + turnID + "\x00" + tool }
 
 type ccPendingDenial struct{ tool, reason string }
 
@@ -116,7 +122,7 @@ func earlyHook(v any) bool {
 	}
 	st, _ := m["subtype"].(string)
 	ev, _ := m["hook_event"].(string)
-	return (st == "hook_started" || st == "hook_response") && alwaysHookEvents[ev]
+	return (st == "hook_started" || st == "hook_progress" || st == "hook_response") && alwaysHookEvents[ev]
 }
 
 // emit writes one message of the stream (or keeps it for the array of a
@@ -395,6 +401,8 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		r.emit(msg)
 	case "hook.executed":
 		r.ccHook(e)
+	case "hook.progress":
+		r.ccHookProgress(e)
 	default:
 		r.ccTask(s, e)
 	}
@@ -418,6 +426,7 @@ func (r headlessRun) ccHook(e state.Event) {
 		Stdout   string `json:"stdout"`
 		Stderr   string `json:"stderr"`
 		Tool     string `json:"tool"`
+		TurnID   string `json:"turn_id"`
 	}
 	if e.Decode(&p) != nil || p.Event == "" {
 		return
@@ -434,9 +443,16 @@ func (r headlessRun) ccHook(e state.Event) {
 	case p.Event == "SessionStart":
 		name += ":" + r.startSource()
 	}
-	id := ccUUID(r.sid, "hook", fmt.Sprint(e.Sequence), p.Event, p.Command)
-	r.emit(map[string]any{"type": "system", "subtype": "hook_started", "hook_id": id, "hook_name": name, "hook_event": p.Event,
-		"uuid": ccUUID(id, "started"), "session_id": r.sid})
+	key := hookKey(p.Event, p.TurnID, p.Tool)
+	id, open := r.cc.hooksOpen[key]
+	if open {
+		// hook_started was written when the hook began (hook.progress).
+		delete(r.cc.hooksOpen, key)
+	} else {
+		id = ccUUID(r.sid, "hook", fmt.Sprint(e.Sequence), p.Event, p.Command)
+		r.emit(map[string]any{"type": "system", "subtype": "hook_started", "hook_id": id, "hook_name": name, "hook_event": p.Event,
+			"uuid": ccUUID(id, "started"), "session_id": r.sid})
+	}
 	outcome := "success"
 	switch {
 	case p.TimedOut:
@@ -451,6 +467,47 @@ func (r headlessRun) ccHook(e state.Event) {
 	r.emit(map[string]any{"type": "system", "subtype": "hook_response", "hook_id": id, "hook_name": name, "hook_event": p.Event,
 		"output": p.Stdout + stderr, "stdout": p.Stdout, "stderr": stderr, "exit_code": p.ExitCode, "outcome": outcome,
 		"uuid": ccUUID(id, "response"), "session_id": r.sid})
+}
+
+// ccHookProgress follows a hook while it runs (with
+// --include-hook-events, or for SessionStart and Setup): the first
+// hook.progress of a hook writes its hook_started, every one a
+// hook_progress with the hook's status text as output; the hook's
+// hook.executed then writes hook_response with the same hook_id.
+func (r headlessRun) ccHookProgress(e state.Event) {
+	var p struct {
+		Event   string `json:"event"`
+		State   string `json:"state"`
+		Status  string `json:"status"`
+		TurnID  string `json:"turn_id"`
+		Tool    string `json:"tool"`
+		Elapsed int64  `json:"elapsed_ms"`
+	}
+	if e.Decode(&p) != nil || p.Event == "" || p.State != "running" {
+		return
+	}
+	if !r.hookEvents && !alwaysHookEvents[p.Event] {
+		return
+	}
+	name := p.Event
+	if p.Tool != "" {
+		name += ":" + p.Tool
+	} else if p.Event == "SessionStart" {
+		name += ":" + r.startSource()
+	}
+	key := hookKey(p.Event, p.TurnID, p.Tool)
+	id, open := r.cc.hooksOpen[key]
+	if !open {
+		id = ccUUID(r.sid, "hook", fmt.Sprint(e.Sequence), p.Event, p.TurnID, p.Tool)
+		if r.cc.hooksOpen == nil {
+			r.cc.hooksOpen = map[string]string{}
+		}
+		r.cc.hooksOpen[key] = id
+		r.emit(map[string]any{"type": "system", "subtype": "hook_started", "hook_id": id, "hook_name": name, "hook_event": p.Event,
+			"uuid": ccUUID(id, "started"), "session_id": r.sid})
+	}
+	r.emit(map[string]any{"type": "system", "subtype": "hook_progress", "hook_id": id, "hook_name": name, "hook_event": p.Event,
+		"stdout": "", "stderr": "", "output": p.Status, "uuid": ccUUID(id, fmt.Sprint(e.Sequence), fmt.Sprint(p.Elapsed)), "session_id": r.sid})
 }
 
 // ccDenied records a call nobody allowed (a denied or expired prompt, a

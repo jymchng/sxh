@@ -112,3 +112,52 @@ func TestStreamJSONSubagentRetry(t *testing.T) {
 		t.Fatalf("tool_progress: %s", out.String())
 	}
 }
+
+// HEAD-04: SessionStart hooks are streamed before init without
+// --include-hook-events (hook_started, hook_progress, hook_response
+// with one hook_id for started and response); other hooks only with it;
+// a retried model request is system/api_retry.
+func TestStreamJSONHookAndRetryMessages(t *testing.T) {
+	link := daemonlink.NewFake()
+	for _, include := range []bool{false, true} {
+		s := state.New()
+		var out bytes.Buffer
+		r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1"), hookEvents: include}
+		r.cc.newTurn(func() any { return map[string]any{"type": "system", "subtype": "init", "session_id": "ses-1"} })
+		for _, e := range []state.Event{
+			link.Event("hook.progress", map[string]any{"event": "SessionStart", "state": "running", "index": 1, "total": 1, "status": "running SessionStart hooks"}),
+			link.Event("hook.executed", map[string]any{"event": "SessionStart", "command": "echo hi", "exit_code": 0, "stdout": "hi\n"}),
+			link.Event("hook.progress", map[string]any{"event": "PreToolUse", "state": "running", "index": 1, "total": 1, "status": "checking", "tool": "Bash"}),
+			link.Event("hook.executed", map[string]any{"event": "PreToolUse", "command": "guard", "exit_code": 2, "blocked": true, "stderr": "no", "tool": "Bash"}),
+			link.Event("provider.retrying", map[string]any{"attempt": 1, "max_attempts": 10, "delay_ms": 500, "kind": "rate_limit", "status": 429}),
+		} {
+			s.Apply(e)
+			r.ccEvent(s, e, "")
+		}
+		lines := ndjson(t, out.String())
+		want := "system/hook_started system/hook_progress system/hook_response system/init system/api_retry"
+		if include {
+			want = "system/hook_started system/hook_progress system/hook_response system/init system/hook_started system/hook_progress system/hook_response system/api_retry"
+		}
+		if got := kinds(lines); got != want {
+			t.Fatalf("include=%v: %s\n%s", include, got, out.String())
+		}
+		started, resp := lines[0], lines[2]
+		if started["hook_id"] != resp["hook_id"] || resp["hook_name"] != "SessionStart:startup" || resp["outcome"] != "success" || resp["stdout"] != "hi\n" {
+			t.Errorf("SessionStart lines: %v %v", started, resp)
+		}
+		if lines[1]["output"] != "running SessionStart hooks" || lines[1]["hook_event"] != "SessionStart" || lines[1]["hook_id"] != started["hook_id"] {
+			t.Errorf("hook_progress: %v", lines[1])
+		}
+		retry := lines[len(lines)-1]
+		if retry["attempt"] != float64(1) || retry["max_retries"] != float64(10) || retry["retry_delay_ms"] != float64(500) ||
+			retry["error_status"] != float64(429) || retry["error"] != "rate_limit" {
+			t.Errorf("api_retry: %v", retry)
+		}
+		if include {
+			if r := lines[6]; r["hook_name"] != "PreToolUse:Bash" || r["outcome"] != "error" || r["exit_code"] != float64(2) {
+				t.Errorf("PreToolUse response: %v", r)
+			}
+		}
+	}
+}
