@@ -101,7 +101,8 @@ type toolSearchState struct {
 	// (what ToolSearch searches), unloaded the ones it left out.
 	defs     map[string][]tools.Definition
 	unloaded map[string]map[string]tools.Definition
-	// dropped are the tools a compaction unloaded, to be named once
+	// dropped are the loaded tools whose schemas a compaction took out
+	// of the context, to be named once
 	// (Claude Code's note after a compaction).
 	dropped map[string][]string
 	// decl is the latch of a session's requests: whether they declared
@@ -742,9 +743,13 @@ func searchTools(defs []tools.Definition, query string, limit int) (matched []to
 	return matched, nil
 }
 
-// onSessionCompacted unloads the tools ToolSearch loaded: as in Claude
-// Code their schemas leave the context with the compacted messages, and
-// the next request names them (unloadedToolsNotice).
+// onSessionCompacted handles the tools ToolSearch loaded at a
+// compaction as Claude Code 2.1.337 does: they stay loaded (its
+// compact_boundary record carries them as preCompactDiscoveredTools, and
+// they stay in the discovered-tool set, so a call still runs), and since
+// their schemas left the context with the compacted messages, the next
+// request names them and asks the model to load a schema again before it
+// calls one (unloadedToolsNotice).
 func (m *Module) onSessionCompacted(_ context.Context, env events.Envelope) {
 	m.search.mu.Lock()
 	defer m.search.mu.Unlock()
@@ -758,8 +763,6 @@ func (m *Module) onSessionCompacted(_ context.Context, env events.Envelope) {
 		return
 	}
 	sort.Strings(names)
-	delete(m.search.loaded, env.SessionID)
-	delete(m.search.decl, env.SessionID)
 	m.search.scanned[env.SessionID] = true
 	if m.search.dropped == nil {
 		m.search.dropped = map[string][]string{}
@@ -767,8 +770,8 @@ func (m *Module) onSessionCompacted(_ context.Context, env events.Envelope) {
 	m.search.dropped[env.SessionID] = names
 }
 
-// unloadedToolsNotice names, once, the tools a compaction unloaded
-// (Claude Code's text).
+// unloadedToolsNotice names, once, the loaded tools whose schemas a
+// compaction took out of the context (Claude Code's text).
 func (m *Module) unloadedToolsNotice(_ context.Context, info agent.TurnInfo, announced string) (string, string, error) {
 	m.search.mu.Lock()
 	names := m.search.dropped[info.SessionID]

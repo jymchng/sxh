@@ -4400,7 +4400,7 @@
   "PROMPT-14": {
     "impl": "internal/application/permissions.go (planReferenceNotice); internal/extensions/module/skills.go (invokedSkillsNotice), mcp_toolsearch.go (onSessionCompacted, unloadedToolsNotice); internal/history/forkagent.go (latestCompaction)",
     "status": "done",
-    "tests": "internal/extensions/module: TestInvokedSkillsAfterCompaction, TestCompactionUnloadsSearchedTools"
+    "tests": "internal/extensions/module: TestInvokedSkillsAfterCompaction, TestCompactionKeepsSearchedTools"
   },
   "PROMPT-15": {
     "impl": "internal/tools/builtin/task.go (HeadlessAgentDefinition); internal/application/permissions_settings.go",
