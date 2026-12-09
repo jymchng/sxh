@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 CET (subagents test only what they edit)
+
+**Owner:** Tell the subagents to test only what they edit.
+
+- I relayed the instruction to both running wave-2 implementers (hooks, agents and rendering). They run only the specific tests covering the code they edited (`go test ./<pkg> -run '<Tests>'`), not whole packages, plus `-run` on their own end-to-end scenarios and only the goldens whose screens they changed, and they cancel any broader run.
+- CLAUDE.md and AGENTS.md now say this (tightening the 2026-12-07 rule, which allowed whole packages). Every new brief carries it.
+- The integration owner still runs the full suite once at each merge.
+
 ## 2026-12-09 CET (wave 1 results and owner decisions)
 
 **Wave 1 results** (after merging v0.1.49):
