@@ -282,3 +282,27 @@ func TestPrintStdinCapAndSchemaErrors(t *testing.T) {
 		t.Fatalf("nested: %v", err)
 	}
 }
+
+// HEAD-03: --prompt-suggestions with stream-json and --verbose prints a
+// prompt_suggestion message after the result, as Claude Code.
+func TestPrintPromptSuggestion(t *testing.T) {
+	d, link, caps, sid, ws := printDaemon(t)
+	d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "turn", Match: "^say hi$", Steps: []fake.ScriptStep{{Text: []string{"hi"}}}},
+		{Name: "suggest", Match: ".", Steps: []fake.ScriptStep{{Text: []string{"run the tests"}}}},
+	}})
+	var out bytes.Buffer
+	r := headlessRun{link: link, caps: caps, sid: sid, out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, verbose: true, suggest: true,
+		denyPrompts: true, workspace: ws, cc: newCCOut(sid)}
+	if code := r.run(context.Background(), "say hi", make(chan os.Signal)); code != exitOK {
+		t.Fatalf("exit %d: %s", code, out.String())
+	}
+	lines := ndjson(t, out.String())
+	last := lines[len(lines)-1]
+	if last["type"] != "prompt_suggestion" || last["suggestion"] != "run the tests" || last["session_id"] != sid || last["uuid"] == "" {
+		t.Fatalf("last line %v\n%s", last, kinds(lines))
+	}
+	if prev := lines[len(lines)-2]; prev["type"] != "result" {
+		t.Fatalf("the suggestion does not follow the result: %s", kinds(lines))
+	}
+}

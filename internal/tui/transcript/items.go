@@ -420,7 +420,7 @@ func renderSystem(it *state.Item, c RenderCtx) []string {
 	if lv.Level == "warning" {
 		return warningLine(it.Text(), c)
 	}
-	return dimIndented(it.Text(), c)
+	return dimIndented(lowerEffortKey(it.Text(), c.O.EffortKey), c)
 }
 
 // recapLine is the session recap as Claude Code 2.1.337 draws it:
@@ -936,4 +936,17 @@ func trimRightSpaces(l sline) sline {
 		l = l[:len(l)-1]
 	}
 	return l
+}
+
+// lowerEffortHint is the daemon's sentence after an output-limit error
+// whose reply was thinking only (agent.LowerEffortHint).
+const lowerEffortHint = " Lower the effort level to leave room for a reply."
+
+// lowerEffortKey names the key in that sentence, as Claude Code's
+// interactive session does.
+func lowerEffortKey(text, key string) string {
+	if key == "" || !strings.HasSuffix(text, lowerEffortHint) {
+		return text
+	}
+	return strings.TrimSuffix(text, lowerEffortHint) + " Lower the effort level with " + key + " to leave room for a reply."
 }

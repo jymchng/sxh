@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -720,4 +721,23 @@ func unknownModelLine(ml client.ModelList) string {
 		return ""
 	}
 	return `sxh doesn't recognize the model "` + model + `", so its context window is unknown. /model in an interactive session lists the models.`
+}
+
+// promptSuggestion prints Claude Code's prompt_suggestion message after
+// a turn: what the user might send next, asked from the model as a side
+// query (the TUI's suggestion). Nothing is printed without an answer.
+func (r headlessRun) promptSuggestion(ctx context.Context) {
+	if !r.suggest {
+		return
+	}
+	var res struct {
+		Answer string `json:"answer"`
+	}
+	id := ccUUID(r.sid, "suggest", strconv.FormatInt(time.Now().UnixNano(), 36))
+	if r.link.Call(ctx, "session.side_query", map[string]any{"session_id": r.sid, "query_id": id, "purpose": "prompt_suggestion"}, &res) != nil {
+		return
+	}
+	if text := strings.TrimSpace(res.Answer); text != "" {
+		r.writeLine(map[string]any{"type": "prompt_suggestion", "suggestion": text, "uuid": id, "session_id": r.sid})
+	}
 }

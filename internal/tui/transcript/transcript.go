@@ -74,6 +74,9 @@ type Options struct {
 	Now      time.Time // views are pure: all time comes from here
 	Motion   anim.Motion
 	Detailed bool // ctrl+o: every item expanded (full tool output, reasoning text, diffs untruncated)
+	// EffortKey names the key that lowers the effort; the output-limit
+	// error's hint quotes it (HEAD-21).
+	EffortKey string
 	Header   Header
 	Clock    anim.TimeFormat
 	// Timestamps is showMessageTimestamps: a dim arrival time above

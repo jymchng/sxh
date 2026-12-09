@@ -318,7 +318,7 @@ func (r headlessRun) printOutputStyle(ctx context.Context, args string) (string,
 		if strings.EqualFold(s.Name, l.Current) {
 			line += " (current)"
 		}
-		if s.Description != "" {
+		if s.Description != "" && !strings.EqualFold(s.Name, "default") {
 			line += ": " + s.Description
 		}
 		lines = append(lines, line)

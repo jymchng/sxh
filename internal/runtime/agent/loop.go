@@ -454,6 +454,11 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			// Code's error, which is also its result (the last assistant
 			// message of the run).
 			msg := OutputLimitError(req.MaxTokens)
+			if len(res.Message.Blocks) == 0 && strings.TrimSpace(res.Reasoning) != "" && req.Effort != "low" && req.Effort != "minimal" {
+				// The reply was thinking only and the effort can go
+				// lower (Claude Code's BR).
+				msg += LowerEffortHint
+			}
 			if item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.System, mustJSON(map[string]any{
 				"text": msg, "level": "error", "kind": "api_error", "error": "max_output_tokens",
 			})); err == nil {

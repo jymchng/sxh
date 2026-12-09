@@ -124,6 +124,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	r := headlessRun{link: link, caps: caps, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat,
 		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts != "host",
 		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, schema: o.jsonSchema != "", promptTool: o.promptTool != "",
+		suggest: o.promptSuggest != nil && *o.promptSuggest && o.outputFormat == formatStreamJSON && o.verbose,
 		verbose: o.verbose, sxhEvents: o.sxhEvents, noSlash: o.noSlash, resumed: o.cont || o.resume.set, workspace: workspace,
 		cc: newCCOut(sid)}
 	r.warnUnknownModel(ctx)
@@ -175,6 +176,10 @@ type headlessRun struct {
 	promptTool bool
 	// verbose: `json --verbose` prints every message as one array.
 	verbose bool
+	// suggest asks for a prompt suggestion after every turn and prints
+	// it as a prompt_suggestion message (--prompt-suggestions with
+	// stream-json and --verbose, as Claude Code).
+	suggest bool
 	// sxhEvents adds sxh-daemon's own events to stream-json as
 	// {"type":"event"} lines (--include-sxh-events).
 	sxhEvents bool
@@ -364,6 +369,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				res.Errors = []string{reason}
 			}
 			r.finishCC(res)
+			if subtype == "success" {
+				r.promptSuggestion(ctx)
+			}
 		}
 		if note := backgroundNote(s, r.sid); note != "" {
 			fmt.Fprintln(r.errw, note)

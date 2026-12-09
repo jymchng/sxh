@@ -52,7 +52,12 @@ func (m *Model) trOptions() transcript.Options {
 		// first prompt is the user's, not main's.
 		from = "main"
 	}
+	effortKey := ""
+	if ks := m.keys.KeysFor(keymap.Composer, keymap.ComposerDecreaseEffort); len(ks) > 0 {
+		effortKey = ks[0]
+	}
 	return transcript.Options{
+		EffortKey: effortKey,
 		FromLabel: from,
 		Auto:      m.autoRows,
 		Theme:     m.th, Glyphs: m.g, Now: m.now, Motion: m.motion(), Detailed: m.verbose,

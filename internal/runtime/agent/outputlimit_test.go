@@ -282,3 +282,30 @@ func TestOutputLimitRecoveryOpenAI(t *testing.T) {
 		t.Fatalf("continuation %v", last)
 	}
 }
+
+// HEAD-21: when every cut response was thinking only and the effort is
+// not the lowest, the error ends with Claude Code's hint to lower it.
+func TestOutputLimitLowerEffortHint(t *testing.T) {
+	run := func(effort string) string {
+		providers.ForgetMaxTokens()
+		env := newP0Env(t)
+		var steps []fake.Step
+		for i := 0; i < 4; i++ {
+			steps = append(steps, fake.MultiToolCallStep{Reasoning: "thinking a lot", StopReason: providers.StopMaxTokens})
+		}
+		f := fake.New("fake-1", steps...)
+		loop := env.loop(f, Config{Resolve: resolveWith(ModelSettings{Model: "claude-sonnet-4-5", MaxTokens: 32000, Effort: effort})})
+		env.store.addUser(t, "trn_o9", "go")
+		final, err := loop.Run(context.Background(), env.turn("trn_o9"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return final
+	}
+	if got := run("high"); !strings.HasSuffix(got, "environment variable. Lower the effort level to leave room for a reply.") {
+		t.Fatalf("high: %q", got)
+	}
+	if got := run("low"); strings.Contains(got, "Lower the effort") {
+		t.Fatalf("low: %q", got)
+	}
+}
