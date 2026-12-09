@@ -2,18 +2,15 @@ package state
 
 import "time"
 
-// Usage, workers and events the TUI records but does not render.
+// Usage and events the TUI records but does not render.
 
 func init() {
 	Register("usage.recorded", reduceUsage)
 	Register("usage.estimated", reduceUsageEstimated)
 	Register("provider.retrying", reduceProviderRetrying)
-	for _, typ := range []string{"worker.started", "worker.stopped", "worker.failed", "worker.recovered"} {
-		Register(typ, reduceWorker)
-	}
 	// Known durable events with nothing to mirror (explicit ignore list for
 	// the contract test).
-	for _, typ := range []string{"checkpoint.taken", "artifact.stored", "worker.heartbeat", "process.output"} {
+	for _, typ := range []string{"checkpoint.taken", "artifact.stored", "process.output"} {
 		Register(typ, reduceNoop)
 	}
 }
@@ -99,41 +96,4 @@ func reduceProviderRetrying(s *Session, e Event) Change {
 	st.Retry = &Retry{Attempt: p.Attempt, Max: p.Max, Delay: time.Duration(p.DelayMs) * time.Millisecond, Kind: p.Kind, Error: p.Error, At: e.At()}
 	st.Rev = s.nextRev()
 	return Change{Stream: true}
-}
-
-// reduceWorker handles worker.* {worker_id|id, status, current_execution}.
-func reduceWorker(s *Session, e Event) Change {
-	var p struct {
-		WorkerID         string `json:"worker_id"`
-		ID               string `json:"id"`
-		Type             string `json:"type"`
-		Status           string `json:"status"`
-		CurrentExecution string `json:"current_execution"`
-		Error            string `json:"error"`
-	}
-	_ = e.Decode(&p)
-	id := p.WorkerID
-	if id == "" {
-		id = p.ID
-	}
-	if id == "" {
-		return Change{}
-	}
-	w := s.workers[id]
-	if w == nil {
-		w = &Worker{ID: id, CreatedAt: e.At()}
-		s.workers[id] = w
-	}
-	if p.Type != "" {
-		w.Type = p.Type
-	}
-	if p.Status != "" {
-		w.Status = p.Status
-	}
-	w.CurrentExecution = p.CurrentExecution
-	if p.Error != "" {
-		w.LastError = p.Error
-	}
-	w.UpdatedAt = e.At()
-	return Change{Workers: true}
 }

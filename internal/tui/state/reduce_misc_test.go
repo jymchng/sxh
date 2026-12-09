@@ -145,32 +145,6 @@ func TestSessionStatusEvents(t *testing.T) {
 	}
 }
 
-func TestWorkers(t *testing.T) {
-	s := loaded(t, 10)
-	s.Apply(durable(11, "worker.started", obj{"worker_id": "w2", "type": "agent", "status": "IDLE"}))
-	s.Apply(durable(12, "worker.started", obj{"id": "w1", "status": "BUSY", "current_execution": "x1"}))
-	s.Apply(durable(13, "worker.failed", obj{"worker_id": "w1", "status": "FAILED", "error": "oom"}))
-	ws := s.Workers()
-	if len(ws) != 2 || ws[0].ID != "w1" || ws[1].ID != "w2" {
-		t.Fatalf("workers = %+v", ws)
-	}
-	if w := ws[0]; w.Status != "FAILED" || w.LastError != "oom" || w.CurrentExecution != "" || !w.CreatedAt.Equal(at(12)) || !w.UpdatedAt.Equal(at(13)) {
-		t.Errorf("w1 = %+v", w)
-	}
-	if ws[1].Type != "agent" {
-		t.Errorf("w2 = %+v", ws[1])
-	}
-	if ch := s.Apply(durable(14, "worker.stopped", obj{})); ch.Any() {
-		t.Errorf("worker event without id = %+v", ch)
-	}
-	// Explicitly ignored durable events are handled (no Unhandled flag).
-	for i, typ := range []string{"checkpoint.taken", "artifact.stored", "worker.heartbeat", "process.output", "agent.completed"} {
-		if ch := s.Apply(durable(int64(15+i), typ, obj{})); ch.Unhandled || ch.Any() {
-			t.Errorf("%s = %+v", typ, ch)
-		}
-	}
-}
-
 func TestConn(t *testing.T) {
 	s := New()
 	if s.Conn().State != ConnConnecting {

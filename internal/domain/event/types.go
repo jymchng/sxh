@@ -42,11 +42,6 @@ const (
 	PermissionDenied    = "permission.denied"
 	PermissionExpired   = "permission.expired"
 
-	WorkerStarted   = "worker.started"
-	WorkerStopped   = "worker.stopped"
-	WorkerFailed    = "worker.failed"
-	WorkerRecovered = "worker.recovered"
-
 	AgentStarted   = "agent.started"
 	AgentCompleted = "agent.completed"
 	AgentFailed    = "agent.failed"
@@ -60,12 +55,11 @@ const (
 // currently subscribed clients; they are never persisted and never
 // required to reconstruct authoritative state.
 const (
-	AgentThinking   = "agent.thinking"
-	MessageDelta    = "message.delta"
-	ToolOutput      = "tool.output"
-	ProcessOutput   = "process.output"
-	AgentProgress   = "agent.progress"
-	WorkerHeartbeat = "worker.heartbeat"
+	AgentThinking = "agent.thinking"
+	MessageDelta  = "message.delta"
+	ToolOutput    = "tool.output"
+	ProcessOutput = "process.output"
+	AgentProgress = "agent.progress"
 )
 
 // ephemeral maps the known ephemeral type names. It is load-bearing: the
@@ -75,12 +69,11 @@ const (
 var (
 	ephemeralMu sync.RWMutex
 	ephemeral   = map[string]bool{
-		AgentThinking:   true,
-		MessageDelta:    true,
-		ToolOutput:      true,
-		ProcessOutput:   true,
-		AgentProgress:   true,
-		WorkerHeartbeat: true,
+		AgentThinking: true,
+		MessageDelta:  true,
+		ToolOutput:    true,
+		ProcessOutput: true,
+		AgentProgress: true,
 	}
 )
 
