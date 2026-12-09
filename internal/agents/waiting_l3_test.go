@@ -14,7 +14,8 @@ import (
 // started still runs stays alive (one durable subagent.waiting in the
 // parent, session.tree shows `waiting on 1 shell · <description>`). The
 // shell's exit notice continues the same run, which then finishes once:
-// one subagent.started, one subagent.completed, one parent notification.
+// one subagent.started, one subagent.completed; the parent's model gets
+// Claude Code's waiting notice, then the completion notice.
 func TestChildWaitsOnItsShellThenFinishesOnce(t *testing.T) {
 	h := start(t)
 	sh, _ := json.Marshal(map[string]any{"command": "sleep 2", "description": "Wait for the build", "run_in_background": true})
@@ -86,7 +87,20 @@ func TestChildWaitsOnItsShellThenFinishesOnce(t *testing.T) {
 	if n := len(h.events(sid, "subagent.started")); n != 1 {
 		t.Fatalf("%d subagent.started, want 1 (the exit notice continues the run)", n)
 	}
-	h.eventually("one notification", func() bool { return len(h.d.Fake().RequestsFor("notice")) >= 1 })
+	// Claude Code notifies the parent's model twice: the waiting notice
+	// (interim result, its own note), then the end of the run.
+	h.eventually("two notifications", func() bool { return len(h.d.Fake().RequestsFor("notice")) >= 2 })
+	var notices []string
+	for _, r := range h.d.Fake().RequestsFor("notice") {
+		notices = append(notices, r.Messages[len(r.Messages)-1].Text())
+	}
+	child := h.children(sid)[0]
+	if n := notices[0]; !strings.Contains(n, "<task-id>"+child+"</task-id>\n<tool-use-id>c1</tool-use-id>\n<status>completed</status>\n<summary>Agent \"builder\" is waiting on its own background work</summary>\n<note>This agent stopped with background work of its own still running. It may resume on its own when that work completes or reports, and the same task-id notifies again if it does; the result below may be interim.</note>\n<result>build started</result>\n<usage><subagent_tokens>") {
+		t.Fatalf("waiting notice %q", n)
+	}
+	if n := notices[len(notices)-1]; !strings.Contains(n, "\" finished</summary>\n<note>A task-notification fires each time") || !strings.Contains(n, "<result>build finished</result>") {
+		t.Fatalf("final notice %q", n)
+	}
 	time.Sleep(300 * time.Millisecond)
 	if n := len(h.events(sid, "subagent.completed")); n != 1 {
 		t.Fatalf("%d completions", n)
