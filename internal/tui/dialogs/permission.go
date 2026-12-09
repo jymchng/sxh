@@ -312,6 +312,10 @@ func (p *Permission) HandleAction(env Env, a keymap.Action, key string) (bool, t
 			p.sel.Editing, p.sel.Field = -1, ""
 			return true, nil
 		}
+		if ap.Tool == sandboxNetworkTool {
+			// Claude Code's sandbox prompt takes no comment.
+			return true, nil
+		}
 		if o, ok := p.sel.Current(); ok && (o.Value == "yes" || o.Value == "no") {
 			p.sel.Editing = p.sel.Cursor
 			if o.Value == "yes" {
@@ -356,8 +360,11 @@ func (p *Permission) HandleAction(env Env, a keymap.Action, key string) (bool, t
 		}
 		p.sent = true
 		// A child's request: Esc denies that one call without stopping
-		// the child (PERM-18).
-		return true, p.emit(ap, DecideIntent{ApprovalID: ap.ID, TurnID: ap.TurnID, Note: "cancelled by user", CancelTurn: !p.Foreign()}, "", nil)
+		// the child (PERM-18). The sandbox's question about a host only
+		// refuses the connection: the command and the turn go on (Claude
+		// Code resolves the host's requests and interrupts nothing).
+		return true, p.emit(ap, DecideIntent{ApprovalID: ap.ID, TurnID: ap.TurnID, Note: "cancelled by user",
+			CancelTurn: !p.Foreign() && ap.Tool != sandboxNetworkTool}, "", nil)
 	case SelectChosen:
 		return true, p.choose(ap)
 	}
@@ -399,7 +406,7 @@ func (p *Permission) choose(ap *state.Approval) tea.Cmd {
 	case strings.HasPrefix(o.Value, "then:"):
 		d.Approve, thenMode = true, strings.TrimPrefix(o.Value, "then:")
 	default:
-		d.CancelTurn = note == "" && !p.Foreign()
+		d.CancelTurn = note == "" && !p.Foreign() && ap.Tool != sandboxNetworkTool
 	}
 	if d.Approve && p.high && p.armed != p.sel.Cursor {
 		// PERM-15: a high-risk approval needs a second confirmation.
@@ -800,7 +807,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 	// while a comment is typed), and "ctrl+x ctrl+k twice to stop
 	// background agents" while one runs.
 	hint := hintAmend
-	if a.Tool == "WebFetch" {
+	if a.Tool == "WebFetch" || a.Tool == sandboxNetworkTool {
 		hint = hintConfirm
 	}
 	if env.HasGate(GatePermissionAmend) {
@@ -956,7 +963,7 @@ type spec struct {
 // The sandbox proxy's question about a host (the daemon's
 // permissions.SandboxNetworkTool and its title).
 const (
-	sandboxNetworkTool  = "SandboxNetworkAccess"
+	sandboxNetworkTool  = state.SandboxNetworkTool
 	sandboxNetworkTitle = "Network request outside of sandbox"
 )
 
