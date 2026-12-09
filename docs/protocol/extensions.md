@@ -1254,7 +1254,7 @@ entries; no hook runs; no MCP tool or skill tool is offered.
 | `extensions.user_dir` | absolute user extension directory (default `~/.sxh`, or `$SXH_CONFIG_DIR` when that is set; env `SXH_EXTENSIONS_USER_DIR`). Under `go test` the default is "none". Older versions used the XDG configuration directory, which is moved into `~/.sxh` automatically ([storage layout](../cc-parity/claude-storage.md)). |
 | `extensions.disabled` | turn every extension off daemon-wide |
 | `hooks.<Event>` | `[{matcher, command, timeout}]` (timeout: seconds or a duration string; default 60 s, max 10 min) |
-| `mcp.startup_timeout` | connect + initialize + listing (default 15 s) |
+| `mcp.startup_timeout` | connect + initialize + listing (default 30 s, Claude Code's `MCP_TIMEOUT`) |
 | `mcp.call_timeout` | one call (default 100,000,000 ms, Claude Code's `MCP_TOOL_TIMEOUT`); a call is also aborted when its server sends neither a response nor a progress notification for the idle limit (`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`, a server's `timeout`; checked every 30 s). A tool call that may move to the background (`mcp.auto_background` on) is bounded by `mcp.background_timeout` instead |
 | `mcp.tool_search` | `auto` (default, 10%), `auto:N`, `true`, `false`: when MCP tool definitions are deferred behind `ToolSearch` |
 | `mcp.auto_background` | delay after which a running MCP call moves to the background (default `2m`; `off` or `0` disables) |
