@@ -191,7 +191,7 @@ func TestValidateErrors(t *testing.T) {
 		t.Fatalf("broken plugin: %+v", r)
 	}
 	joined := strings.Join(r.Errors, "\n")
-	for _, want := range []string{"leaves the plugin directory", "must be relative", "nope does not exist", "unknown hook event", "bad name"} {
+	for _, want := range []string{"leaves the plugin directory", "must be relative", "nope does not exist", "Unknown hook event", "bad name"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("errors lack %q:\n%s", want, joined)
 		}

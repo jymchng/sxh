@@ -52,6 +52,8 @@ type Call struct {
 	CacheWrite1hTokens int64
 	DurationMS         int64
 	StopReason         string
+	// Attribution says what the call worked for (SESS-25).
+	Attribution sqlite.UsageAttribution
 }
 
 // Recorded is the outcome of recording a call.
@@ -74,7 +76,7 @@ func (s *Service) RecordTx(ctx context.Context, r sqlite.Runner, c Call) (Record
 		Provider: c.Provider, Model: c.Model,
 		InputTokens: c.InputTokens, OutputTokens: c.OutputTokens,
 		CacheReadTokens: c.CacheReadTokens, CacheWriteTokens: c.CacheWriteTokens,
-		DurationMS: c.DurationMS, StopReason: c.StopReason,
+		DurationMS: c.DurationMS, StopReason: c.StopReason, Attribution: c.Attribution,
 	}
 	var out Recorded
 	if s.pricer != nil {
@@ -117,6 +119,9 @@ func (s *Service) EnrichEvent(ctx context.Context, r sqlite.Runner, sessionID st
 		StopReason:       str(payload["stop_reason"]),
 
 		CacheWrite1hTokens: num(payload["cache_write_1h_tokens"]),
+	}
+	if a, ok := payload[attributionKey].(sqlite.UsageAttribution); ok {
+		c.Attribution = a
 	}
 	rec, err := s.RecordTx(ctx, r, c)
 	if err != nil {
@@ -347,4 +352,16 @@ func ParseSince(v string, now time.Time) (time.Time, error) {
 		return now.Add(-d), nil
 	}
 	return time.Time{}, fmt.Errorf("since must be an RFC 3339 timestamp or a positive duration such as 24h or 7d")
+}
+
+// CacheWritePerMTok is a model's price of a prompt cache write per
+// million tokens (0 when the model has no price list).
+func (s *Service) CacheWritePerMTok(ctx context.Context, provider, model string) float64 {
+	if s == nil || s.pricer == nil {
+		return 0
+	}
+	if p := s.pricer(ctx, provider, model); p != nil {
+		return p.CacheWritePerMTok
+	}
+	return 0
 }

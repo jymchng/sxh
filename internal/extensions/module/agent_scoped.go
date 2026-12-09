@@ -7,33 +7,13 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/extensions"
-	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
 // A subagent's own extensions, from its agent definition (Claude Code's
-// agent frontmatter keys hooks, mcpServers and skills; the agents module
-// writes them into the subagent session's config at spawn).
-
-// withAgentHooks adds a subagent's frontmatter hooks to its view; its
-// Stop hooks run as SubagentStop, as in Claude Code.
-func withAgentHooks(cfg map[string]string, snap *snapshot) *snapshot {
-	raw := cfg[application.ConfigAgentHooks]
-	if raw == "" || snap == nil || snap.off {
-		return snap
-	}
-	byEvent, err := hooks.ParseHooksJSON([]byte(raw), "")
-	if err != nil || len(byEvent) == 0 {
-		return snap
-	}
-	if stop, ok := byEvent[hooks.Stop]; ok {
-		byEvent[hooks.SubagentStop] = append(byEvent[hooks.SubagentStop], stop...)
-		delete(byEvent, hooks.Stop)
-	}
-	cp := *snap
-	cp.hooks = append(append([]hooks.Hook(nil), snap.hooks...), hooks.FromConfig(byEvent, "agent", "agent frontmatter")...)
-	return &cp
-}
+// agent frontmatter keys mcpServers and skills; the agents module writes
+// them into the subagent session's config at spawn; its hooks are in
+// hooks_frontmatter.go).
 
 // withAgentServers adds a subagent's inline MCP servers (the
 // {name: config} items of its mcpServers) to its dynamic scope; a name

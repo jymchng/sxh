@@ -1,5 +1,3 @@
-[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxh-daemon v0.1.0[m
-[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · gateway[m
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
 [38;5;244m────────────────────────────────────────────────────────────[m
   [38;5;179mSettings[m  Status   Config  [38;5;231;48;5;24m Usage [m 
@@ -13,7 +11,9 @@
   [38;5;246m          gpt-6-luna:  1.2k input, 340 output, 5k cache[m
   [38;5;246mread, 0 cache write ($0.0092)[m
   [38;5;246mPrompt cache (main):   3 requests · 81% of input tokens[m
-  [38;5;246mfrom cache[m
+  [38;5;246mfrom cache · 1 miss (last 1m 0s ago — likely cause: tool[m
+  [38;5;246mdefinitions changed (+2/-0), 4.2k tokens re-cached) · warm[m
+  [38;5;246m(5m TTL, last activity 2m 0s ago)[m
 
   [38;5;246mSpend limit · Shown once your gateway reports one[m
 

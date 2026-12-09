@@ -29,6 +29,8 @@ type extensions struct {
 	compactionLookup  CompactionLookup
 	validators        map[string][]ConfigValidator
 	rewriters         []ConfigRewriter
+	deferredTools     func(sessionID string) []tools.Definition
+	skillSources      func(ctx context.Context, sessionID string) map[string]string
 	worktreeHooks     WorktreeHookProvider
 	modelRef          ModelRefResolver
 	goalApprover      GoalApprover // goals_tools.go
@@ -131,9 +133,10 @@ func (s *Services) notifyConfigChange(c ConfigChange) {
 // PostCompact hooks (the "extensions" module). The compaction code looks
 // it up with Services.CompactionHooks.
 type CompactionHooks interface {
-	// RunPreCompact runs before the summary call; blocked cancels the
-	// compaction.
-	RunPreCompact(ctx context.Context, sessionID, turnID, trigger, instructions string) (blocked bool, reason string)
+	// RunPreCompact runs before the summary call: it returns the
+	// summary instructions with what the hooks added; blocked cancels
+	// the compaction.
+	RunPreCompact(ctx context.Context, sessionID, turnID, trigger, instructions string) (newInstructions string, blocked bool, reason string)
 	// RunPostCompact runs after the compaction item was stored.
 	RunPostCompact(ctx context.Context, sessionID, turnID, trigger, summary string)
 }
@@ -494,4 +497,46 @@ func (s *Services) RunSubagent(ctx context.Context, req builtin.TaskRequest) (to
 		return tools.Result{Output: "subagents are not available in this daemon", IsError: true}, nil
 	}
 	return m.runTask(ctx, req)
+}
+
+// RegisterDeferredTools sets the source of a session's deferred tool
+// definitions (tool search): the definitions its last request left to be
+// loaded on demand. session.context reports them (Claude Code's "MCP
+// tools (deferred)" and "System tools (deferred)").
+func (s *Services) RegisterDeferredTools(fn func(sessionID string) []tools.Definition) {
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.deferredTools = fn
+}
+
+// DeferredTools returns the session's deferred tool definitions (nil
+// when tool search is off or no request was built yet).
+func (s *Services) DeferredTools(sessionID string) []tools.Definition {
+	s.ext.mu.RLock()
+	fn := s.ext.deferredTools
+	s.ext.mu.RUnlock()
+	if fn == nil {
+		return nil
+	}
+	return fn(sessionID)
+}
+
+// RegisterSkillSources sets the source of a session's skill sources: the
+// scope of each skill by name ("project", "user", "bundled", "plugin").
+// session.context groups its Skills section by them.
+func (s *Services) RegisterSkillSources(fn func(ctx context.Context, sessionID string) map[string]string) {
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.skillSources = fn
+}
+
+// SkillSources returns the scope of the session's skills by name.
+func (s *Services) SkillSources(ctx context.Context, sessionID string) map[string]string {
+	s.ext.mu.RLock()
+	fn := s.ext.skillSources
+	s.ext.mu.RUnlock()
+	if fn == nil {
+		return nil
+	}
+	return fn(ctx, sessionID)
 }

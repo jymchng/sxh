@@ -436,6 +436,19 @@ Also read from the environment:
   (configured values win).
 - `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT` (milliseconds) and
   `MCP_OAUTH_CALLBACK_PORT`: see [mcp](#mcp).
+- `MAX_MCP_OUTPUT_TOKENS` (default 25000, 4 characters a token): the
+  size limit of one MCP tool result, as Claude Code. A larger text
+  result is saved in the session's tool-results directory and the model
+  reads Claude Code's message naming the file; with
+  `ENABLE_MCP_LARGE_OUTPUT_FILES=false` it is cut instead and ends with
+  `[OUTPUT TRUNCATED - exceeded N token limit]`. A tool may raise its
+  own limit with `_meta["anthropic/maxResultSizeChars"]` (at most
+  500,000 characters). An error result over 11,024 characters keeps its
+  first and last 5,000.
+- `CLAUDE_CODE_RESUME_TOKEN_THRESHOLD` (default 100000) and
+  `CLAUDE_CODE_RESUME_THRESHOLD_MINUTES`: read by the TUI, the size and
+  the idle time from which resuming a conversation asks
+  `Resume this conversation?` first.
 - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` (`SXH_DISABLE_NONESSENTIAL_TRAFFIC`), `DISABLE_TELEMETRY`,
   `DO_NOT_TRACK`, `DISABLE_ERROR_REPORTING`, `DISABLE_AUTOUPDATER`,
   `DISABLE_BUG_COMMAND` are accepted. sxh sends no telemetry, error
@@ -599,6 +612,8 @@ the source uses a Claude Code name that has no entry.
 | `SXH_BUBBLEWRAP` | `CLAUDE_CODE_BUBBLEWRAP` | reads | set (any value) inside a bubblewrap sandbox: the superuser may use --dangerously-skip-permissions |
 | `SXH_DISABLE_DANGEROUS_RM_TIMEOUT` | `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT` | reads | the confirmation of a critical removal waits for an answer in auto and bypass mode, instead of blocking the request after 2 minutes |
 | `SXH_API_KEY_HELPER_TTL_MS` | `CLAUDE_CODE_API_KEY_HELPER_TTL_MS` | reads | how long a key printed by apiKeyHelper is kept, milliseconds (default 300000); a provider's apiKeyHelperTtl wins |
+| `SXH_RESUME_TOKEN_THRESHOLD` | `CLAUDE_CODE_RESUME_TOKEN_THRESHOLD` | reads | conversation size in tokens from which resuming an idle session asks first (default 100000) |
+| `SXH_RESUME_THRESHOLD_MINUTES` | `CLAUDE_CODE_RESUME_THRESHOLD_MINUTES` | reads | idle minutes before the resume size notice applies, when longer than the prompt cache lifetime |
 | `SXH_BASH_EDIT_DIFF` | `CLAUDE_CODE_BASH_EDIT_DIFF` | reads | diff the files a shell command changes for PostToolUse hooks (wins over the bashEditDiffEnabled setting) |
 | `SXH_MCP_SERVER_NAME` | `CLAUDE_CODE_MCP_SERVER_NAME` | sets | name of the MCP server a headersHelper command runs for |
 | `SXH_MCP_SERVER_URL` | `CLAUDE_CODE_MCP_SERVER_URL` | sets | URL of the MCP server a headersHelper command runs for |
@@ -606,11 +621,16 @@ the source uses a Claude Code name that has no entry.
 | `SXH_AFK_TIMEOUT_MS` | `CLAUDE_AFK_TIMEOUT_MS` | reads | idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over the askUserQuestionTimeout setting |
 | `SXH_AFK_COUNTDOWN_MS` | `CLAUDE_AFK_COUNTDOWN_MS` | reads | how long before that the countdown line shows, milliseconds (default 20000, at most the timeout) |
 | `SXH_CONFIG_DIR` | `CLAUDE_CONFIG_DIR` | counterpart | not an alias: `SXH_CONFIG_DIR` is sxh's own directory (default `~/.sxh`, with `~/.sxh.json` beside it), laid out as Claude Code's `~/.claude`; `CLAUDE_CONFIG_DIR` stays Claude Code's directory, which sxh reads only for its settings.json env |
-| `SXH_SESSION_ID` | `CLAUDECODE` | counterpart | set for the commands a session runs; `sxh mcp add` reads either one to tell that it runs inside a session |
+| `SXHCODE` | `CLAUDECODE` | counterpart | 1 in hook environments; `sxh mcp add` reads either one (or `SXH_SESSION_ID`) to tell that it runs inside a session |
 | `SXH_PROJECT_DIR` | `CLAUDE_PROJECT_DIR` | sets | workspace root, in hook, MCP server and monitor environments |
 | `SXH_PLUGIN_ROOT` | `CLAUDE_PLUGIN_ROOT` | sets | plugin directory, in plugin hook and monitor environments and ${...} substitution |
 | `SXH_ENV_FILE` | `CLAUDE_ENV_FILE` | sets | file a SessionStart hook writes export statements to; the session's later shell commands run with what it exports |
-| `SXH_EFFORT` | `CLAUDE_EFFORT` | sets | the session's effective effort level, in shell command environments |
+| `SXH_EFFORT` | `CLAUDE_EFFORT` | sets | the session's effective effort level, in shell command and hook environments (hooks: when the event carries effort) |
+| `SXH_SESSION_ID` | `CLAUDE_CODE_SESSION_ID` | sets | the session id, in hook environments |
+| `SXH_CHILD_SESSION` | `CLAUDE_CODE_CHILD_SESSION` | sets | 1 in hook environments: the process runs inside a session |
+| `SXH_SESSION_ATTENDED` | `CLAUDE_CODE_SESSION_ATTENDED` | sets | 1 when a person drives the session (interactive), 0 for print mode and background sessions, in hook environments |
+| `SXH_PID` | `CLAUDE_PID` | sets | the process id of sxh-daemon, in hook environments |
+| `SXH_SHELL_PREFIX` | `CLAUDE_CODE_SHELL_PREFIX` | reads | a command that wraps every command hook: it runs as <prefix> '<command>' |
 
 Reconciled names: `SXH_MAX_RETRIES`, `SXH_CERT_STORE`, `SXH_CLIENT_CERT`,
 `SXH_CLIENT_KEY`, `SXH_CLIENT_KEY_PASSPHRASE`,

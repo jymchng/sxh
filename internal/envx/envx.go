@@ -47,6 +47,8 @@ type Alias struct {
 var Aliases = []Alias{
 	// Settings, MCP and terminal.
 	{"SXH_API_KEY_HELPER_TTL_MS", "CLAUDE_CODE_API_KEY_HELPER_TTL_MS", Read, "how long a key printed by apiKeyHelper is kept, milliseconds (default 300000); a provider's apiKeyHelperTtl wins"},
+	{"SXH_RESUME_TOKEN_THRESHOLD", "CLAUDE_CODE_RESUME_TOKEN_THRESHOLD", Read, "conversation size in tokens from which resuming an idle session asks first (default 100000)"},
+	{"SXH_RESUME_THRESHOLD_MINUTES", "CLAUDE_CODE_RESUME_THRESHOLD_MINUTES", Read, "idle minutes before the resume size notice applies, when longer than the prompt cache lifetime"},
 	{"SXH_BASH_EDIT_DIFF", "CLAUDE_CODE_BASH_EDIT_DIFF", Read, "diff the files a shell command changes for PostToolUse hooks (wins over the bashEditDiffEnabled setting)"},
 	{"SXH_MCP_SERVER_NAME", "CLAUDE_CODE_MCP_SERVER_NAME", Set, "name of the MCP server a headersHelper command runs for"},
 	{"SXH_MCP_SERVER_URL", "CLAUDE_CODE_MCP_SERVER_URL", Set, "URL of the MCP server a headersHelper command runs for"},
@@ -145,7 +147,12 @@ var Aliases = []Alias{
 	{"SXH_PROJECT_DIR", "CLAUDE_PROJECT_DIR", Set, "workspace root, in hook, MCP server and monitor environments"},
 	{"SXH_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", Set, "plugin directory, in plugin hook and monitor environments and ${...} substitution"},
 	{"SXH_ENV_FILE", "CLAUDE_ENV_FILE", Set, "file a SessionStart hook writes export statements to; the session's later shell commands run with what it exports"},
-	{"SXH_EFFORT", "CLAUDE_EFFORT", Set, "the session's effective effort level, in shell command environments"},
+	{"SXH_EFFORT", "CLAUDE_EFFORT", Set, "the session's effective effort level, in shell command and hook environments (hooks: when the event carries effort)"},
+	{"SXH_SESSION_ID", "CLAUDE_CODE_SESSION_ID", Set, "the session id, in hook environments"},
+	{"SXH_CHILD_SESSION", "CLAUDE_CODE_CHILD_SESSION", Set, "1 in hook environments: the process runs inside a session"},
+	{"SXH_SESSION_ATTENDED", "CLAUDE_CODE_SESSION_ATTENDED", Set, "1 when a person drives the session (interactive), 0 for print mode and background sessions, in hook environments"},
+	{"SXH_PID", "CLAUDE_PID", Set, "the process id of sxh-daemon, in hook environments"},
+	{"SXH_SHELL_PREFIX", "CLAUDE_CODE_SHELL_PREFIX", Read, "a command that wraps every command hook: it runs as <prefix> '<command>'"},
 }
 
 var index = func() map[string]Alias {
@@ -164,7 +171,7 @@ var index = func() map[string]Alias {
 // its own data in the same layout under SXH_CONFIG_DIR (~/.sxh), and
 // reads CLAUDE_CONFIG_DIR only to find Claude Code's settings.json env.
 var Counterparts = map[string]Counterpart{
-	"CLAUDECODE":        {SXH: "SXH_SESSION_ID", Note: "set for the commands a session runs; sxh mcp add reads either one to tell that it runs inside a session"},
+	"CLAUDECODE":        {SXH: "SXHCODE", Note: "1 in hook environments; sxh mcp add reads either one (or SXH_SESSION_ID) to tell that it runs inside a session"},
 	"CLAUDE_CONFIG_DIR": {SXH: "SXH_CONFIG_DIR", Note: "sxh's own directory (default ~/.sxh, with ~/.sxh.json beside it), laid out as Claude Code's ~/.claude; CLAUDE_CONFIG_DIR stays Claude Code's directory, read only for its settings.json env"},
 }
 

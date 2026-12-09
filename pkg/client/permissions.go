@@ -273,6 +273,10 @@ type Blocked struct {
 	Mode       string   `json:"mode"`
 	Risk       string   `json:"risk"`
 	Effects    []string `json:"effects"`
+	// HookEvent and Command name the hook of a hook's denial (source
+	// "hook").
+	HookEvent string `json:"hook_event,omitempty"`
+	Command   string `json:"command,omitempty"`
 }
 
 // PermissionBlocked lists a session's recent policy denials, newest

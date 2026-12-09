@@ -320,6 +320,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
 		return nil, providers.ClassifyResponse(a.name, resp, b)
 	}
+	providers.ObserveRateLimits(a.name, resp.Header)
 	return newResponseStream(a.name, resp.Body), nil
 }
 

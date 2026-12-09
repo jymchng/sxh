@@ -542,3 +542,17 @@ func truncateSkill(s string) string {
 	}
 	return s[:n] + skillTruncated
 }
+
+// skillSources is the scope of each of the session's skills by name
+// (session.context's Skills section).
+func (m *Module) skillSources(ctx context.Context, sessionID string) map[string]string {
+	snap := m.sessionView(ctx, sessionID)
+	if snap == nil || snap.off {
+		return nil
+	}
+	out := make(map[string]string, len(snap.skills))
+	for _, s := range snap.skills {
+		out[s.Name] = string(s.Scope)
+	}
+	return out
+}

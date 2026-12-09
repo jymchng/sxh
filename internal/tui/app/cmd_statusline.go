@@ -194,6 +194,29 @@ func (m *Model) statuslineInput() statusline.Input {
 		}
 		in.ContextWindow = cw
 	}
+	now := m.clock.Now()
+	for _, l := range state.SessionRateLimits(m.s, now) {
+		if in.RateLimits == nil {
+			in.RateLimits = map[string]statusline.InputRateLimit{}
+		}
+		in.RateLimits[l.Name] = statusline.InputRateLimit{UsedPercentage: l.UsedPercentage, ResetsAt: l.ResetsAt}
+	}
+	if p := state.SessionPromptCache(m.s); p != nil {
+		pc := &statusline.InputPromptCache{
+			Warm: p.WarmAt(now), CachingObserved: p.CachingObserved, TTL: p.TTL, ExpiresAt: p.ExpiresAt,
+			Requests: p.Requests, Misses: p.Misses, ExpectedRebuilds: p.ExpectedRebuilds, HitRatio: p.HitRatio,
+			CacheWriteTokens: p.CacheWriteTokens, MissRecacheTokens: p.MissRecacheTokens, LastMissAt: p.LastMissAt,
+			MissCauses: p.MissCauses, RecacheTokensIfCold: p.RecacheTokensIfCold,
+		}
+		if pc.MissCauses == nil {
+			pc.MissCauses = map[string]int64{}
+		}
+		if c := p.LastMissCause; c != nil {
+			pc.LastMissCause = &statusline.InputMissCause{Causes: c.Causes, ToolsAdded: c.ToolsAdded,
+				ToolsRemoved: c.ToolsRemoved, SystemCharDelta: c.SystemCharDelta}
+		}
+		in.PromptCache = pc
+	}
 	in.Sxh = &statusline.InputSxh{
 		SessionState: info.Status, PermissionMode: m.s.PermissionMode(),
 		PendingApprovals: len(m.s.PendingApprovals()),
@@ -240,6 +263,11 @@ func (m *Model) statuslineExec() tea.Cmd {
 			if cfg.RefreshInterval > 0 {
 				return statuslineDelay(time.Duration(cfg.RefreshInterval)*time.Second, statuslineTick{gen: sl.gen})
 			}
+			// Claude Code runs the command again when a warm cache
+			// reaches expires_at or a rate-limit window its resets_at.
+			if d, ok := m.statuslineBoundary(m.clock.Now()); ok {
+				return statuslineDelay(d, statuslineTick{gen: sl.gen})
+			}
 			return nil
 		})
 	}
@@ -266,3 +294,28 @@ func statuslinePrompt(args string, safeMode bool) string {
 // statuslineAllowedTools are the command's allowedTools in Claude Code
 // 2.1.337 (~/.claude -> ~/.sxh).
 var statuslineAllowedTools = []string{"Agent", "Read(~/**)", "Edit(~/.sxh/settings.json)"}
+
+// statuslineBoundary is the wait until the next change of the status
+// line input that no event announces: a warm prompt cache going cold
+// (expires_at) or a rate-limit window resetting (resets_at).
+func (m *Model) statuslineBoundary(now time.Time) (time.Duration, bool) {
+	var next time.Time
+	consider := func(unix int64) {
+		at := time.Unix(unix, 0)
+		if at.After(now) && (next.IsZero() || at.Before(next)) {
+			next = at
+		}
+	}
+	if p := state.SessionPromptCache(m.s); p != nil && p.ExpiresAt != nil && p.WarmAt(now) {
+		consider(*p.ExpiresAt)
+	}
+	for _, l := range state.SessionRateLimits(m.s, now) {
+		if l.ResetsAt != nil {
+			consider(*l.ResetsAt)
+		}
+	}
+	if next.IsZero() {
+		return 0, false
+	}
+	return next.Sub(now), true
+}

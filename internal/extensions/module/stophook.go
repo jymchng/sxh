@@ -72,12 +72,24 @@ func hookFeedback(event string, res hooks.Result) string {
 	return event + " hook feedback:\n" + strings.Join(lines, "\n")
 }
 
+// stopPrevented reports a Stop hook that answered continue: false:
+// Claude Code then ends the turn ("Stop hook prevented continuation")
+// whatever the other hooks said.
+func stopPrevented(res hooks.Result) bool {
+	for _, o := range res.Outcomes {
+		if o.Stopped {
+			return true
+		}
+	}
+	return false
+}
+
 // afterStop continues the session when its Stop hooks blocked a turn
 // that completed (a cancelled or failed turn is never continued).
 // prior is the number of blocks that led to this turn. The input is
 // queued from a goroutine: the turn's session is still busy ending it.
 func (m *Module) afterStop(ctx context.Context, sessionID, turnID string, res hooks.Result, ended error, prior int) {
-	if !res.Blocked || ended != nil {
+	if !res.Blocked || ended != nil || stopPrevented(res) {
 		return
 	}
 	n := prior + 1
@@ -101,7 +113,7 @@ func (m *Module) afterStop(ctx context.Context, sessionID, turnID string, res ho
 // continued turn (Claude Code: a blocking SubagentStop hook makes the
 // subagent continue). Same block cap as Stop hooks.
 func (m *Module) afterSubagentStop(ctx context.Context, childID, turnID string, res hooks.Result, ended error, prior int) {
-	if !res.Blocked || ended != nil {
+	if !res.Blocked || ended != nil || stopPrevented(res) {
 		return
 	}
 	n := prior + 1

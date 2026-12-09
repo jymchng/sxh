@@ -90,8 +90,6 @@ const (
 	// ConfigAgentSkills lists the skills preloaded into its context,
 	// comma-separated (skills; the first 32).
 	ConfigAgentSkills = "agent_skills"
-	// ConfigAgentHooks holds its hooks, settings-format JSON (hooks).
-	ConfigAgentHooks = "agent_hooks"
 	// ConfigAgentMCPServers holds its MCP servers, a JSON list of names
 	// and {name: config} objects (mcpServers).
 	ConfigAgentMCPServers = "agent_mcp_servers"
@@ -1177,9 +1175,6 @@ func agentKeys(cfg map[string]string, def agents.Definition) {
 	}
 	if n := len(def.Skills); n > 0 {
 		cfg[ConfigAgentSkills] = strings.Join(def.Skills[:min(n, agents.MaxPreloadedSkills)], ",")
-	}
-	if len(def.Hooks) > 0 {
-		cfg[ConfigAgentHooks] = string(def.Hooks)
 	}
 	if len(def.MCPServers) > 0 {
 		cfg[ConfigAgentMCPServers] = string(def.MCPServers)

@@ -200,6 +200,16 @@ func (m *shellModule) pruneOutput() {
 	}
 }
 
+// ToolResultsDir is where a session's tool output that is too long for
+// the conversation is saved for the model
+// (projects/<slug>/<session>/tool-results/); "" without the shell module.
+func (s *Services) ToolResultsDir(sessionID string) string {
+	if m := s.shellMod(); m != nil {
+		return m.outputDir(sessionID)
+	}
+	return ""
+}
+
 func (s *Services) shellMod() *shellModule {
 	m, _ := s.Module(shellModuleName).(*shellModule)
 	return m

@@ -73,7 +73,11 @@ func EstimateTools(defs []providers.ToolDef) int64 {
 }
 
 // Breakdown splits a context estimate by origin. Every figure is an
-// estimate (4 bytes per token).
+// estimate (4 bytes per token). The fields from MCPTools on are Claude
+// Code's /context categories (feature context_categories): Tools counts
+// the built-in tools only and Messages excludes the notices counted as
+// Skills, CustomAgents and MCPInstructions. The two deferred figures are
+// tool definitions that are not loaded: they are not part of the total.
 type Breakdown struct {
 	System            int64 `json:"system"`
 	Instructions      int64 `json:"instructions"`
@@ -81,11 +85,19 @@ type Breakdown struct {
 	Messages          int64 `json:"messages"`
 	CompactionSummary int64 `json:"compaction_summary"`
 	Memory            int64 `json:"memory"`
+
+	MCPTools            int64 `json:"mcp_tools"`
+	MCPInstructions     int64 `json:"mcp_instructions"`
+	CustomAgents        int64 `json:"custom_agents"`
+	Skills              int64 `json:"skills"`
+	MCPToolsDeferred    int64 `json:"mcp_tools_deferred"`
+	SystemToolsDeferred int64 `json:"system_tools_deferred"`
 }
 
-// Total sums the breakdown.
+// Total sums the breakdown (the deferred figures are not in it).
 func (b Breakdown) Total() int64 {
-	return b.System + b.Instructions + b.Tools + b.Messages + b.CompactionSummary + b.Memory
+	return b.System + b.Instructions + b.Tools + b.Messages + b.CompactionSummary + b.Memory +
+		b.MCPTools + b.MCPInstructions + b.CustomAgents + b.Skills
 }
 
 // ShouldCompact reports whether tokens crossed ratio of the context

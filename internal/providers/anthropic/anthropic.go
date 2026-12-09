@@ -439,6 +439,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			return nil, providers.ClassifyResponse(a.name, resp, b)
 		}
 	}
+	providers.ObserveRateLimits(a.name, resp.Header)
 	st := newResponseStream(a.name, resp.Body)
 	st.think = a.think
 	return st, nil

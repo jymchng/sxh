@@ -73,6 +73,11 @@ type settingsModule struct {
 	trustGen uint64
 	// sel caches the flag scope selection of sessions (profiles.go).
 	sel map[string]selAnswer
+	// last is the settings each session last read; frozen holds those
+	// of a session whose ConfigChange hooks refused an edit made to a
+	// settings file outside sxh: the session keeps them until a change
+	// it accepts (Claude Code 2.1.337 keeps the previous settings).
+	last, frozen map[string]*settings.Snapshot
 }
 
 func (m *settingsModule) Name() string { return SettingsModuleName }
@@ -404,9 +409,35 @@ func (m *settingsModule) publish(ctx context.Context, workspace string, c settin
 			if c.By != "" {
 				payload["by"] = c.By
 			}
+			cc := ConfigChange{SessionID: sess.ID, Workspace: ws, Scopes: c.Scopes, Files: c.Files, Reason: c.Reason,
+				Gated: c.Gated != "" && c.Gated == sess.ID}
+			if c.Reason == "file" {
+				// An edit made outside sxh: the session's ConfigChange
+				// hooks may refuse it, and the session then keeps the
+				// settings it had.
+				m.mu.Lock()
+				prior := m.last[sess.ID]
+				m.mu.Unlock()
+				if blocked, reason := m.s.gateConfigChange(ctx, cc); blocked && prior != nil {
+					m.mu.Lock()
+					if m.frozen == nil {
+						m.frozen = map[string]*settings.Snapshot{}
+					}
+					m.frozen[sess.ID] = prior
+					m.mu.Unlock()
+					payload["blocked_by_hook"] = true
+					payload["reason"] = "blocked"
+					payload["message"] = reason
+					m.s.events.Ephemeral(ctx, sess.ID, event.SettingsChanged, payload)
+					continue
+				}
+				cc.Gated = true // the hooks ran
+			}
+			m.mu.Lock()
+			delete(m.frozen, sess.ID)
+			m.mu.Unlock()
 			m.s.events.Ephemeral(ctx, sess.ID, event.SettingsChanged, payload)
-			m.s.notifyConfigChange(ConfigChange{SessionID: sess.ID, Workspace: ws, Scopes: c.Scopes, Files: c.Files, Reason: c.Reason,
-				Gated: c.Gated != "" && c.Gated == sess.ID})
+			m.s.notifyConfigChange(cc)
 		}
 	}
 }

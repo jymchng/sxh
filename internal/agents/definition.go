@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/frontyaml"
 	"regexp"
 	"slices"
 	"sort"
@@ -47,6 +48,9 @@ const MaxDefinitionBytes = 256 << 10
 type Definition struct {
 	// Name is the subagent_type value (lowercase letters, digits, "-", "_").
 	Name string `json:"name"`
+	// Hooks is the frontmatter's "hooks" (Claude Code's hooks object, as
+	// JSON): they run in the agent's sessions, Stop as SubagentStop.
+	Hooks json.RawMessage `json:"hooks,omitempty"`
 	// Description tells the model when to delegate to this agent.
 	Description string `json:"description"`
 	// Tools is the allow-list of tool names; empty means every tool the
@@ -85,10 +89,6 @@ type Definition struct {
 	// servers or inline configurations ({"name": {config}}), as JSON
 	// (Claude Code's mcpServers; not for plugin agents).
 	MCPServers json.RawMessage `json:"mcp_servers,omitempty"`
-	// Hooks are the agent's own hooks in the settings format, as JSON;
-	// they apply while the agent runs, its Stop hooks as SubagentStop
-	// (Claude Code's hooks; not for plugin agents).
-	Hooks json.RawMessage `json:"hooks,omitempty"`
 	// InitialPrompt is submitted as the first user turn when the agent
 	// is the main-thread agent (Claude Code's initialPrompt; not for
 	// plugin agents).
@@ -243,7 +243,13 @@ func ParseDefinition(data []byte) (Definition, error) {
 	if end < 0 {
 		return def, fmt.Errorf("unterminated frontmatter")
 	}
-	fields, err := parseFrontmatter(strings.Join(lines[1:end], "\n"))
+	head := strings.Join(lines[1:end], "\n")
+	hooksBlock, err := frontyaml.Block("---\n"+head+"\n---\n", "hooks")
+	if err != nil {
+		return def, err
+	}
+	def.Hooks = hooksBlock
+	fields, err := parseFrontmatter(frontyaml.StripKey(head, "hooks"))
 	if err != nil {
 		return def, err
 	}
@@ -317,12 +323,13 @@ func ParseDefinition(data []byte) (Definition, error) {
 	default:
 		def.Warnings = append(def.Warnings, fmt.Sprintf("invalid isolation value '%s'. Valid options: worktree, remote", v))
 	}
-	if _, ok := fields["hooks"]; ok || fields["mcpservers"].scalar != "" || fields["mcpservers"].isList {
+	// hooks are read above (frontyaml.Block); mcpServers is nested too.
+	if fields["mcpservers"].scalar != "" || fields["mcpservers"].isList {
 		nested, err := nestedKeys(strings.Join(lines[1:end], "\n"))
 		if err != nil {
-			def.Warnings = append(def.Warnings, "frontmatter keys \"hooks\" and \"mcpServers\" ignored: "+err.Error())
+			def.Warnings = append(def.Warnings, "frontmatter key \"mcpServers\" ignored: "+err.Error())
 		} else {
-			def.Hooks, def.MCPServers = nested.hooks, nested.mcpServers
+			def.MCPServers = nested.mcpServers
 			def.Warnings = append(def.Warnings, nested.warnings...)
 		}
 	}

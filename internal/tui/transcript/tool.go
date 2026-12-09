@@ -546,6 +546,10 @@ func toolRows(v toolView, c RenderCtx) []sline {
 			// of `(No output)`.
 			body = resultBlock([]sline{{tokSpan(c.O.Theme, theme.Subtle, en)}}, c)
 		}
+		if warn := largeMCPWarning(v.name, out, c); warn != nil {
+			txt := strings.TrimRight(term.Sanitize(term.AlignTabColumns(out), term.ToolOutput), "\n ")
+			body = resultBlock(append([]sline{warn}, previewRows(strings.Split(txt, "\n"), 3, theme.Spec{}, c)...), c)
+		}
 		return append(append(append(body, note...), timeoutRows(v, c)...), notes...)
 	case phaseError:
 		out, note := v.fullOutput(c)
@@ -568,6 +572,25 @@ func toolRows(v toolView, c RenderCtx) []sline {
 	default:
 		return one(span{text: "(No result)", sp: sub})
 	}
+}
+
+// largeMCPTokens is Claude Code's hl: an MCP result estimated above it
+// (four characters a token) carries a warning row.
+const largeMCPTokens = 10000
+
+// largeMCPWarning is Claude Code's `⚠ Large MCP response (~12.3k tokens)
+// · can fill context quickly` above the result of an MCP tool (nil for
+// other tools and smaller results).
+func largeMCPWarning(name, out string, c RenderCtx) sline {
+	if !strings.HasPrefix(name, "mcp__") {
+		return nil
+	}
+	tokens := (int64(len([]rune(out))) + 2) / 4
+	if tokens <= largeMCPTokens {
+		return nil
+	}
+	g := c.O.Glyphs
+	return sline{tokSpan(c.O.Theme, theme.Warning, g.Warning+" Large MCP response (~"+anim.FormatTokens(tokens)+" tokens) "+g.Sep+" can fill context quickly")}
 }
 
 // rejectedRows is `⎿  Not run · rejected` for the only call of a group

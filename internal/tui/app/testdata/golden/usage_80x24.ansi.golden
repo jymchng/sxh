@@ -4,8 +4,6 @@
 
 
 
-
-
 [38;5;244m────────────────────────────────────────────────────────────────────────────────[m
   [38;5;179mSettings[m  Status   Config  [38;5;231;48;5;24m Usage [m 
 
@@ -17,7 +15,9 @@
   [38;5;246mUsage by model:[m
   [38;5;246m          gpt-6-luna:  1.2k input, 340 output, 5k cache read, 0 cache write[m
   [38;5;246m($0.0092)[m
-  [38;5;246mPrompt cache (main):   3 requests · 81% of input tokens from cache[m
+  [38;5;246mPrompt cache (main):   3 requests · 81% of input tokens from cache · 1 miss[m
+  [38;5;246m(last 1m 0s ago — likely cause: tool definitions changed (+2/-0), 4.2k tokens[m
+  [38;5;246mre-cached) · warm (5m TTL, last activity 2m 0s ago)[m
 
   [38;5;246mSpend limit · Shown once your gateway reports one[m
 
