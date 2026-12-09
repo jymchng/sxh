@@ -408,8 +408,6 @@ mirror).
   provider's price of that model; `multiplier` scales the models without
   a row; a `longPrompt` row prices the calls whose prompt is above its
   `abovePromptTokens`.
-- **`policyHelper` / `policyHelpers`** are stored and not run: the
-  helper's exchange with Claude Code is not documented.
 - **Project settings of ancestor folders** are not read. Checked live
   with Claude Code 2.1.339 (a repository with `.claude/settings.json` at
   the root, started from a subfolder): it does not read them either.
@@ -530,6 +528,32 @@ Nothing here sends anything to Anthropic.
   from the process environment of sxh-daemon and of the sxh command;
   settings files' `env` and clients' launch environments cannot set it
   ([daemon-settings.md](daemon-settings.md)).
+- **`policyHelper` / `policyHelpers`**: sxh-daemon runs the helper the
+  managed settings name when it starts (and every `refreshIntervalMs`).
+  The configuration follows Claude Code's schema and validation texts:
+  per-OS entries (`macos`, `linux`, `windows`, `wsl` then `linux`) with
+  a `path` or an inline `script` for `sh`, `timeoutMs`, `retries` (at
+  most 5, backoff from 250 ms doubling to 4 s), `onFailure` (`refuse` by
+  default: the daemon does not start; `continue`), `outputBehavior`
+  (`replace` by default, or `merge`), a static `defaultSettings` per
+  entry and a map-wide `default` payload; the singular `policyHelper`
+  (path only, always replace and refuse, run once). Guessed, because the
+  bundle does not show it: the exchange. The helper gets no arguments
+  and no input (a script is its own stdin), runs in `/` with the daemon's
+  environment less the loader and shell-startup variables and
+  `PATH=/usr/bin:/bin:/usr/sbin:/sbin`, and prints one JSON object whose
+  `managedSettings` object is the settings (at most 1 MiB); the default
+  `timeoutMs` is 30 s. Rests on the 2.1.339 strings "a static payload
+  is the managedSettings SUBTREE, not the helper's stdout envelope;
+  paste the object your helper emits UNDER \"managedSettings\"" (offset
+  111024792), "invalid envelope: stdout is not a JSON object",
+  "policyHelper stdout: subprocess stdout exceeded" (38212700), the fixed
+  `PATH` and the stripped-variable pattern beside the helper's
+  PowerShell wrapper (35398389), and the `policyHelpers`, `onFailure`,
+  `retries` and `outputBehavior` descriptions (112031790, 112035071).
+  Remote managed settings, MDM and the managed-settings approval dialog
+  are not part of sxh, so only the managed files are read; the Windows
+  `pwsh` interpreter is not supported.
 - **Pull request worktrees** (`--worktree "#N"`): the fetch of the pull
   request runs with the user's git environment (git config, credential
   helper, SSH agent) taken from the daemon's own environment, the only

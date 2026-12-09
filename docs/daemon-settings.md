@@ -31,6 +31,20 @@ other clients from moving the policy. A daemon already running keeps the
 folder it started with: `sxh daemon restart` after changing it. Built
 from a best guess ([differences-from-cc.md](differences-from-cc.md#built-from-a-best-guess)).
 
+**Policy helpers.** `policyHelper` and `policyHelpers` in the managed
+settings name a program that computes the managed settings. sxh-daemon
+runs it when it starts and every `refreshIntervalMs`; it must print one
+JSON object, `{"managedSettings": {...}}`, within `timeoutMs` (default
+30 s). Its `managedSettings` replace the managed files (or, with
+`"outputBehavior": "merge"`, merge over them) for the daemon's keys and
+for every session. A helper that fails falls back to the entry's
+`defaultSettings` or the map's `default`; with neither, `"onFailure":
+"refuse"` (the default) stops the daemon from starting, naming the
+failure, and `"continue"` starts it on the managed files with a warning
+in `/status`. A refresh that fails keeps the last good output. The
+exchange is a best guess
+([differences-from-cc.md](differences-from-cc.md#built-from-a-best-guess)).
+
 Precedence: **defaults < user < flag < managed < `SXH_*` environment <
 command-line flags**. A project's `.sxh/settings.json` cannot set them:
 one daemon serves every project, and a checked-in file must not move the

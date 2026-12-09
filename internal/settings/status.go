@@ -25,7 +25,7 @@ const (
 	whyClient    = "For clients: served by settings.get; the daemon does not act on it."
 	byTUI        = "For clients: the TUI acts on it (the daemon serves it with settings.get)."
 	whyVoice     = "sxh has no voice input."
-	whyPolicy    = "sxh's managed policy is one file (/etc/sxh/managed-settings.json): no policy helper, MDM source or Windows registry."
+	whyPolicy    = "sxh's managed policy is one folder (/etc/sxh/managed-settings.json and managed-settings.d, or CLAUDE_CODE_MANAGED_SETTINGS_PATH): no MDM source or Windows registry."
 	whyHostOnly  = "Read by Claude Code only from the program that starts it (the desktop app, the SDK); sxh has no such host."
 	whyUnlisted  = "Stored: validated, merged and served by settings.get."
 	whyDaemon    = "Daemon-level: read by sxh-daemon from the user, flag and managed settings (docs/daemon-settings.md), not per session; ignored with a warning in a project, local or profile file."
@@ -43,8 +43,8 @@ var statusTable = map[string]keyStatus{
 	"otelHeadersHelper":          stored("sxh exports no OpenTelemetry data."),
 	"allowedProviders":           stored("Names Anthropic's provider kinds; sxh's providers are the entries of the daemon's `providers` key."),
 	"processWrapper":             stored("sxh starts no background supervisor through a corporate launcher."),
-	"policyHelper":               stored(whyPolicy),
-	"policyHelpers":              stored(whyPolicy),
+	"policyHelper":               applied("Run by sxh-daemon from the managed settings at start and every refreshIntervalMs; its output's managedSettings replace the managed tier (best guess of the helper's exchange, docs/differences-from-cc.md)."),
+	"policyHelpers":              applied("Per-OS policy helpers (path, or an inline sh script), with retries, onFailure, outputBehavior and static defaultSettings / default payloads, run by sxh-daemon from the managed settings (best guess of the helper's exchange, docs/differences-from-cc.md)."),
 	"xaaIdp":                     stored("sxh's MCP client has no cross-app access (XAA) sign-in."),
 	"wslInheritsWindowsSettings": stored(whyPolicy),
 	"parentSettingsBehavior":     applied("How a session's inline managed settings (--managed-settings) meet the managed files: first-wins (default) drops them, merge puts their restrictions under the files'."),

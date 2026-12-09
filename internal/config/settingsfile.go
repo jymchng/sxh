@@ -295,6 +295,7 @@ func RuntimeSources(flag string) ([]Source, error) {
 		}
 	}
 	if p := ManagedSettingsPath(); p != "" {
+		first := len(out)
 		if err := add(readSource(SourceManaged, p, false)); err != nil {
 			return nil, err
 		}
@@ -303,8 +304,47 @@ func RuntimeSources(flag string) ([]Source, error) {
 				return nil, err
 			}
 		}
+		var err error
+		if out, err = applyPolicyHelper(out, first); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
+}
+
+// applyPolicyHelper runs the policy helpers the managed sources
+// (out[first:]) name: their output replaces those sources, or is merged
+// over them. A helper that must succeed and failed is an error: the
+// daemon does not start.
+func applyPolicyHelper(out []Source, first int) ([]Source, error) {
+	doc := map[string]any{}
+	for _, s := range out[first:] {
+		var m map[string]any
+		if json.Unmarshal(s.Doc, &m) != nil {
+			continue
+		}
+		for _, k := range []string{"policyHelper", "policyHelpers"} {
+			if v, ok := m[k]; ok {
+				doc[k] = v
+			}
+		}
+	}
+	res := ManagedPolicy(doc)
+	if res.Refused {
+		return nil, errors.New(res.Notice)
+	}
+	if res.Settings == nil {
+		return out, nil
+	}
+	raw, err := json.Marshal(res.Settings)
+	if err != nil {
+		return out, nil
+	}
+	helper := Source{Label: SourceManaged, Path: res.From, Doc: raw}
+	if !res.Merge {
+		out = out[:first]
+	}
+	return append(out, helper), nil
 }
 
 // daemonOnlyTop are the top-level keys a settings document may hold for

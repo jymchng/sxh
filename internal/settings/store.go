@@ -2,6 +2,7 @@ package settings
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/config"
 )
 
 // maxFileSize bounds a settings file.
@@ -39,6 +42,10 @@ type Store struct {
 	snaps map[snapKey]*Snapshot
 	// dropIns is the last listing of the managed drop-in files.
 	dropIns []string
+	// policyGen and policyFile are the policy helper's output in force
+	// (config.ManagedPolicy) and its generation.
+	policyGen  uint64
+	policyFile *File
 }
 
 type snapKey struct {
@@ -338,6 +345,12 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 				}
 			}
 		}
+		if scope == ScopeManaged {
+			var replaced bool
+			if files, replaced = st.applyPolicyLocked(files, fi); replaced && fi.Loaded {
+				fi.Loaded, fi.Skipped = false, SkippedPolicyHelper
+			}
+		}
 		if scope == ScopeManaged && strings.TrimSpace(req.Managed) != "" {
 			// The parent tier: under the managed files when they say
 			// "merge", alone when there are none, else left out.
@@ -372,6 +385,9 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 		if fi := &files[i]; fi.Loaded && fi.Rejected && len(fi.Stale) == 0 {
 			fi.Loaded, fi.Skipped = false, SkippedInvalid
 		}
+	}
+	if pr := config.CurrentPolicy(); pr.Notice != "" && st.paths.Managed != "" {
+		extra = append(extra, Diagnostic{Scope: ScopeManaged, File: config.PolicyHelperPath, Severity: SeverityWarning, Kind: KindNote, Message: pr.Notice})
 	}
 	s := mergeWith(workspace, trusted, files, st.system, st.home, st.GlobalFile)
 	s.Profile = req.Profile
@@ -496,10 +512,66 @@ func (st *Store) Refresh() []Change {
 			out = append(out, Change{Scope: ScopeManaged, Path: strings.TrimSuffix(st.paths.Managed, ".json") + ".d"})
 		}
 	}
+	// A policy helper refresh that changed the managed tier.
+	if st.policyGen != 0 && config.PolicyGeneration() != st.policyGen {
+		out = append(out, Change{Scope: ScopeManaged, Path: config.PolicyHelperPath})
+	}
 	if len(out) > 0 {
 		st.snaps = map[snapKey]*Snapshot{}
 	}
 	return out
+}
+
+// SkippedPolicyHelper is FileInfo.Skipped of a managed file whose
+// settings the policy helper's output replaces.
+const SkippedPolicyHelper = "replaced by the policy helper's output"
+
+// applyPolicyLocked runs the policy helpers the managed files name
+// (config.ManagedPolicy) and puts their output in the managed tier:
+// above the managed files, which it replaces unless the entry says
+// "merge". files ends with the managed drop-ins (highest first); base is
+// the managed file, not yet in files. replaced reports that the output
+// replaces the managed files: the drop-ins are marked skipped here, the
+// caller marks base.
+func (st *Store) applyPolicyLocked(files []FileInfo, base FileInfo) (out []FileInfo, replaced bool) {
+	n := len(st.dropIns)
+	if n > len(files) {
+		n = len(files)
+	}
+	admin := append(append([]FileInfo{}, files[len(files)-n:]...), base)
+	doc := map[string]any{}
+	for i := len(admin) - 1; i >= 0; i-- { // lowest first
+		if fi := admin[i]; fi.File != nil && fi.Loaded && fi.Tree != nil {
+			for _, k := range []string{"policyHelper", "policyHelpers"} {
+				if v, ok := fi.Tree[k]; ok {
+					doc[k] = v
+				}
+			}
+		}
+	}
+	res := config.ManagedPolicy(doc)
+	if res.Settings == nil {
+		st.policyGen, st.policyFile = res.Generation, nil
+		return files, false
+	}
+	if st.policyFile == nil || st.policyGen != res.Generation {
+		data, err := json.Marshal(res.Settings)
+		if err != nil {
+			return files, false
+		}
+		f := Parse(ScopeManaged, res.From, data)
+		f.Exists = true
+		st.policyFile, st.policyGen = f, res.Generation
+	}
+	helper := FileInfo{File: st.policyFile, Loaded: true}
+	out = append(append([]FileInfo{}, files[:len(files)-n]...), helper)
+	for _, fi := range files[len(files)-n:] {
+		if !res.Merge && fi.Loaded {
+			fi.Loaded, fi.Skipped = false, SkippedPolicyHelper
+		}
+		out = append(out, fi)
+	}
+	return out, !res.Merge
 }
 
 // Workspaces lists the watched workspaces.
