@@ -191,7 +191,8 @@ socket)".
 `{pid, session_id, cwd, started_at, version, kind, socket_path, name,
 status, waiting_for?, updated_at}`; `pid` is the daemon's, `status` is
 `busy` (a turn runs), `waiting` (`waiting_for: "approval"`, and Claude
-Code's `waitingFor: "permission prompt"`) or `idle`,
+Code's `waitingFor: "permission prompt"`, or `"sandbox request"` when
+the sandbox asks about a host) or `idle`,
 refreshed every 2 seconds. The key file holds
 `{token, session_id, socket_path, pid}`.
 
