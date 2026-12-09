@@ -124,6 +124,13 @@ func (m *ProcsModule) Init(s *Services) error {
 	s.RegisterToolProvider(func(ws *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
 		return builtin.ProcessTools(mgr, ws, info, s.taskStopperList()...), nil
 	})
+	s.RegisterConfigValidator(ConfigPrintSingleShot, func(_ context.Context, c ConfigCheck) error {
+		switch c.Value {
+		case "", "true", "false":
+			return nil
+		}
+		return NewCodedError(-32602, "invalid params", ConfigPrintSingleShot+" must be true or false")
+	})
 	s.AddHooks(&agent.Hooks{BeforeToolCall: []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.monitorGate}})
 	s.RegisterTurnStartHook(m.deliverNotices)
 	s.OnEvent(event.SessionArchived, func(ctx context.Context, env events.Envelope) {

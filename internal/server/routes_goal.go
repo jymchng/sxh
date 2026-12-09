@@ -16,7 +16,7 @@ import (
 // Session goals, /goal (docs/protocol/schedules.md).
 func init() {
 	RegisterRoutes("goal", goalRoutes)
-	RegisterFeatures("goals", "goal_pause", "goal_deferral")
+	RegisterFeatures("goals", "goal_pause", "goal_deferral", "goal_reprompt", "goal_impossible")
 }
 
 func goalSvc(s *Server) (*goals.Service, *jsonrpc.Error) {

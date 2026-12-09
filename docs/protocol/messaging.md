@@ -200,6 +200,27 @@ The tool result text tells the model what happened, and the structured data
 is the same object as the method result:
 
 - `Queued for <name> (N waiting). It is read at the recipient's next tool round, or at its next turn if it is idle. Do not resend.`
+- for a subagent whose run is running, Claude Code 2.1.337's answer:
+  `Message queued for delivery to <name> at its next tool round.<moved>
+  If it finishes first, it is resumed with the message and notifies
+  again, so wait for that notification before resending.` When the
+  recipient runs in the background, the tool call it is running (a
+  `Bash` command, a foreground subagent) moves to the background at
+  once, without an interrupt, so that round ends and the message is
+  read; `<moved>` is then ` Moved N running tool call(s) to the
+  background without stopping it/them, so that round no longer waits
+  for it/them.` or ` Sending this moved nothing it is running to the
+  background just now, so the message waits for that round unless
+  something moves sooner.`, and the data has `moved_to_background: N`.
+  Nothing is moved (and `<moved>` is empty, data `queuedForAgent:
+  true`) when the recipient runs in the foreground, the sender is a
+  foreground subagent below the recipient, background tasks are off, or
+  nobody watches the session (`-p`, the SDK). The moved `Bash` call
+  returns `Command was moved to the background (ID: <id>) so that a
+  message that arrived while it was running can reach you; it was not
+  interrupted. …` with data `for_message: true` and Claude Code's
+  `backgroundedToDeliverMessage: true`; the process record has `via:
+  "agent_message"`.
 - `Delivered: <name> was idle and started a turn with your message. …`
 - `Resumed <name> with your message. Its answer arrives as a notification; …`
 - `Answered <client>. The message came from a client without a session, …`

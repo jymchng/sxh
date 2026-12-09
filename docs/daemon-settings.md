@@ -462,7 +462,10 @@ Also read from the environment:
   session's settings `env`, then the daemon's environment.
 - `BASH_DEFAULT_TIMEOUT_MS` (default 120000) and `BASH_MAX_TIMEOUT_MS`
   (default 600000, never below the default): the timeouts of the Bash
-  tool. `BASH_MAX_OUTPUT_LENGTH` (default 30000, at most 150000): the
+  tool. `BASH_DEFAULT_BACKGROUND_TIMEOUT_MS` (default 1800000, only
+  raised): how long a background command may run in a session nobody
+  watches (`-p`, the SDK) before it is stopped; at most 2 hours, or
+  `BASH_MAX_TIMEOUT_MS` when that is longer. `BASH_MAX_OUTPUT_LENGTH` (default 30000, at most 150000): the
   characters of a command's output the model reads; the
   `bashOutputMaxChars` setting replaces it. These, and the variables of
   the table below that tune tools, are read from the session's
@@ -893,6 +896,9 @@ added for background-task parity:
 | Key | Default | Meaning |
 |---|---|---|
 | `daemon.processes.idleReapAfter` | `0s` (off) | Stop a background process that wrote no output for this long. Off by default: sxh never stops a background process on its own. Monitored processes are exempt. A reap is logged at INFO, recorded in the process detail (`reaped: idle for <d> …`) and held as a notice for the agent's next user turn. |
+| `daemon.processes.quietCheckin` | `0s` (off) | Report a background command to the agent as still running after this long without output (at least `10s`; the interval doubles after each report). Off by default, as Claude Code's flag without its server. |
+| `daemon.processes.moveForAgentReport` | `false` | Move a foreground command that has run for a minute to the background when a subagent's message or report waits behind it. Off by default, as Claude Code's flag without its server. |
+| `daemon.processes.moveSleepingForMessage` | `false` | Move a foreground command that waits by sleeping (`sleep` of 20 s or more, or a loop that sleeps) to the background when a person's message waits behind it. Off by default, as Claude Code's flag without its server. |
 | `daemon.processes.logCapBytes` | `8388608` (8 MiB) | Per-process log cap; older output is dropped and the record says `log_truncated`. |
 | `daemon.monitors.wsAllowPrivate` | `false` | Let `Monitor` `ws` sources connect to private, loopback and link-local addresses (refused by default). |
 
