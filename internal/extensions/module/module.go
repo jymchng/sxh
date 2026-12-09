@@ -698,13 +698,15 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 	enabled = m.sessionPlugins(snap, sel, enabled, problem)
 
 	// --- commands and skills ---
-	var cmdRoots, skillRoots []extensions.Root
+	// Claude Code 2.1.337's order, first wins: the user's folders, then
+	// the project's (managed, user, project, additional; legacy commands
+	// after every skill: invocables).
+	cmdRoots := extensions.UserCommandRoots(m.userDir)
+	skillRoots := extensions.UserSkillRoots(m.userDir)
 	if snap.trusted {
 		cmdRoots = append(cmdRoots, extensions.ProjectCommandRoots(workspace)...)
 		skillRoots = append(skillRoots, extensions.ProjectSkillRoots(workspace)...)
 	}
-	cmdRoots = append(cmdRoots, extensions.UserCommandRoots(m.userDir)...)
-	skillRoots = append(skillRoots, extensions.UserSkillRoots(m.userDir)...)
 	var probs []extensions.Problem
 	snap.commands, probs = extensions.DiscoverCommands(cmdRoots)
 	snap.problems = append(snap.problems, probs...)

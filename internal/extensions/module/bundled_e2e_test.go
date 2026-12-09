@@ -18,7 +18,8 @@ import (
 // bundled skills) are in commands.list with scope bundled, their menu
 // text and aliases; skills.list gives the model's description; the
 // model's listing has those it may invoke, in Claude Code's order after
-// the user's skills; a bundled skill shadows a user skill of its name;
+// the user's skills; a user skill of a bundled skill's name wins and the
+// bundled one is left out (Claude Code 2.1.337's order);
 // aliases render; /doctor carries its notice; /debug turns the session's
 // debug log on.
 func TestBundledSkills(t *testing.T) {
@@ -35,7 +36,7 @@ func TestBundledSkills(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmds := commandMap(cl)
-	for _, name := range []string{"batch", "dataviz", "debug", "doctor", "fewer-permission-prompts", "loop", "run", "run-skill-generator", "simplify", "update-config", "verify"} {
+	for _, name := range []string{"batch", "dataviz", "debug", "doctor", "fewer-permission-prompts", "loop", "run", "run-skill-generator", "update-config", "verify"} {
 		if c := cmds[name]; c.Kind != "skill" || c.Scope != "bundled" || c.Source != "bundled" || c.Path != "" {
 			t.Errorf("%s = %+v", name, c)
 		}
@@ -48,7 +49,10 @@ func TestBundledSkills(t *testing.T) {
 	if c := cmds["doctor"]; strings.Join(c.Aliases, ",") != "checkup" || c.ArgumentHint != "[prompt-audit [<path>]]" {
 		t.Errorf("doctor = %+v", c)
 	}
-	if !strings.Contains(mustJSON(cl.Problems), `skill \"simplify\" is shadowed by the bundled skill`) {
+	if c := cmds["simplify"]; c.Kind != "skill" || c.Scope != "user" || c.Description != "My simplify." {
+		t.Errorf("simplify = %+v (the user's skill wins over the bundled one)", c)
+	}
+	if strings.Contains(mustJSON(cl.Problems), "simplify") {
 		t.Errorf("problems %s", mustJSON(cl.Problems))
 	}
 	sk := skillMap(t, e, sid)
@@ -106,11 +110,11 @@ func TestBundledSkills(t *testing.T) {
 	}
 	// Claude Code's registration order, /code-review included; its
 	// built-in /security-review after the skills.
-	if got := strings.Join(order, ","); !strings.HasSuffix(got, "mine,dataviz,update-config,code-review,simplify,fewer-permission-prompts,loop,workflow-authoring,run,security-review") &&
-		!strings.HasSuffix(got, "mine,dataviz,update-config,code-review,simplify,fewer-permission-prompts,loop,run,security-review") {
+	if got := strings.Join(order, ","); !strings.HasSuffix(got, "mine,simplify,dataviz,update-config,code-review,fewer-permission-prompts,loop,workflow-authoring,run,security-review") &&
+		!strings.HasSuffix(got, "mine,simplify,dataviz,update-config,code-review,fewer-permission-prompts,loop,run,security-review") {
 		t.Errorf("listing order %s\n%s", got, sys)
 	}
-	for _, hidden := range []string{"- debug:", "- doctor:", "- batch:", "- verify:", "- run-skill-generator:", "MY-SIMPLIFY"} {
+	for _, hidden := range []string{"- debug:", "- doctor:", "- batch:", "- verify:", "- run-skill-generator:", "MY-SIMPLIFY", "- simplify: Review the changed code"} {
 		if strings.Contains(sys, hidden) {
 			t.Errorf("listing has %q", hidden)
 		}

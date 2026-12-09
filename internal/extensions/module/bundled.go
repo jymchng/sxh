@@ -32,8 +32,12 @@ import (
 // offered to the model like Claude Code 2.1.337's (those without
 // disable-model-invocation), and rendered per invocation.
 //
-// As in Claude Code a bundled skill wins over a user, project or plugin
-// skill of the same name. disableBundledSkills (settings) or
+// As in Claude Code 2.1.337 (getCommands lists the skill folders, then
+// workflows and plugins, then the bundled skills, and the first command
+// of a name answers), a user, project or plugin skill or command of the
+// same name wins over a bundled skill, which is left out; only a
+// bundled skill closed to repositories keeps its name from a project
+// skill (withBundledSkills). disableBundledSkills (settings) or
 // CLAUDE_CODE_DISABLE_BUNDLED_SKILLS / SXH_DISABLE_BUNDLED_SKILLS (the
 // session's settings env, then the daemon's environment) remove them
 // all but /doctor (Claude Code's survivesBundledKillSwitch).
@@ -82,35 +86,37 @@ func truthy(v string) bool {
 
 // withBundled returns the session's view with the bundled skills: after
 // the user, project and plugin skills, in Claude Code's registration
-// order; a skill of the same name is dropped (reported as shadowed).
+// order. A bundled skill (these, and those of withBundledSkills and
+// withWorkflows) whose name a user, project or plugin skill or command
+// already has is left out, as in Claude Code.
 func (m *Module) withBundled(ctx context.Context, sessionID string, snap *snapshot) *snapshot {
 	if snap == nil || snap.off {
 		return snap
 	}
 	off := bundledOff(m.sessionSettings(ctx, sessionID))
-	var add []extensions.Skill
-	names := map[string]bool{}
-	for _, b := range bundledskills.All() {
-		if off && !b.SurvivesKillSwitch {
-			continue
-		}
-		add = append(add, bundledSkill(b))
-		names[b.Name] = true
+	taken := map[string]bool{}
+	for _, c := range snap.commands {
+		taken[c.Name] = true
 	}
-	if len(add) == 0 {
-		return snap
+	for _, s := range snap.skills {
+		if !shipped(s) {
+			taken[s.Name] = true
+		}
 	}
 	cp := *snap
-	cp.skills = make([]extensions.Skill, 0, len(snap.skills)+len(add))
-	cp.problems = append([]extensions.Problem(nil), snap.problems...)
+	cp.skills = make([]extensions.Skill, 0, len(snap.skills)+len(bundledskills.All()))
 	for _, s := range snap.skills {
-		if names[s.Name] {
-			cp.problems = append(cp.problems, extensions.Problem{Path: s.Path, Message: "skill \"" + s.Name + "\" is shadowed by the bundled skill of the same name"})
+		if shipped(s) && taken[s.Name] {
 			continue
 		}
 		cp.skills = append(cp.skills, s)
 	}
-	cp.skills = append(cp.skills, add...)
+	for _, b := range bundledskills.All() {
+		if (off && !b.SurvivesKillSwitch) || taken[b.Name] {
+			continue
+		}
+		cp.skills = append(cp.skills, bundledSkill(b))
+	}
 	// Every bundled skill (these and those of withBundledSkills and
 	// withWorkflows) after the others, in Claude Code's registration
 	// order, then by name.

@@ -61,8 +61,8 @@ func TestCustomCommands(t *testing.T) {
 	if c := cmds["fix"]; c.Source != ".claude" || c.Scope != "project" {
 		t.Fatalf("fix = %+v", c)
 	}
-	if c := cmds["standup"]; c.Kind != "command" || c.Scope != "user" || c.Description != "Write a standup" {
-		t.Fatalf("standup = %+v (the command wins over the skill)", c)
+	if c := cmds["standup"]; c.Kind != "skill" || c.Scope != "user" || c.Description != "clashes with the command" {
+		t.Fatalf("standup = %+v (the skill wins over the command, as in Claude Code)", c)
 	}
 	probs := mustJSON(list.Problems)
 	for _, want := range []string{"shadowed", "invalid command name"} {

@@ -98,9 +98,11 @@ type invocable struct {
 	prompt  mcp.Prompt
 }
 
-// invocables builds the one command namespace of a snapshot: custom
-// commands first, then user-invocable skills, then MCP prompts of
-// connected servers. A later entry with a name already taken is
+// invocables builds the one command namespace of a snapshot, in Claude
+// Code 2.1.337's order: user-invocable skills first (a bundled one only
+// when no skill or command has its name: withBundled), then custom
+// commands (Claude Code's legacy commands, read after the skills), then
+// MCP prompts of connected servers. A later entry with a name already taken is
 // reported as shadowed, so every name means exactly one thing.
 func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) {
 	var out []invocable
@@ -113,14 +115,6 @@ func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) 
 		}
 		seen[e.info.Name] = path
 		out = append(out, e)
-	}
-	for i := range snap.commands {
-		c := &snap.commands[i]
-		add(invocable{command: c, info: dto.CommandInfo{
-			Name: c.Name, Kind: string(extensions.KindCommand), Description: c.Description,
-			ArgumentHint: c.ArgumentHint, Scope: string(c.Scope), Source: c.Source, Path: c.Path,
-			Plugin: pluginOf(c.Source), AllowedTools: c.AllowedTools, Model: c.Model,
-		}}, c.Path)
 	}
 	for i := range snap.skills {
 		s := &snap.skills[i]
@@ -139,6 +133,14 @@ func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) 
 			Plugin: pluginOf(s.Source), AllowedTools: s.AllowedTools, Model: s.Model, Aliases: s.Aliases,
 			MenuDescription: s.MenuDescription,
 		}}, s.Path)
+	}
+	for i := range snap.commands {
+		c := &snap.commands[i]
+		add(invocable{command: c, info: dto.CommandInfo{
+			Name: c.Name, Kind: string(extensions.KindCommand), Description: c.Description,
+			ArgumentHint: c.ArgumentHint, Scope: string(c.Scope), Source: c.Source, Path: c.Path,
+			Plugin: pluginOf(c.Source), AllowedTools: c.AllowedTools, Model: c.Model,
+		}}, c.Path)
 	}
 	for _, e := range snap.servers {
 		if e.gate != "" {

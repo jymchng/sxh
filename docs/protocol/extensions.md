@@ -145,8 +145,13 @@ Result: `{workspace, trusted, off, commands: [CommandInfo], problems}`.
   and the name `commands.render` takes are the same string. Subdirectories
   namespace with `:` (`git/commit.md` → `git:commit`), plugin components
   are `<plugin>:<name>`, MCP prompts are `mcp__<server>__<prompt>`.
-- One namespace: commands, then skills, then MCP prompts; a later entry
-  whose name is taken is not listed and is reported in `problems`.
+- One namespace, in Claude Code 2.1.337's order (the first of a name
+  answers): the skills (the user's, then the project's), then the
+  commands (the user's, then the project's: Claude Code's legacy
+  commands, read after every skill), then the bundled skills, then MCP
+  prompts. A later skill or command whose name is taken is not listed and
+  is reported in `problems`; a bundled skill whose name is taken is left
+  out silently, as in Claude Code.
 - MCP prompts appear only once their server is connected.
 - Bundled skills (feature `bundled_skills`): `scope` and `source`
   `bundled`, listed after the other skills and shadowed by a command or
@@ -254,13 +259,15 @@ registration order after the user, project and plugin skills:
   once per daemon run under `<tmp>/sxh-<uid>/bundled-skills/<version>/<random>/<name>`
   (directories 0700, files 0600) and its prompt starts with
   `Base directory for this skill: <dir>`.
-- A bundled skill wins over a user, project or plugin skill of the same
-  name; that one is reported in `problems` as shadowed.
+- A user, project or plugin skill or command of a bundled skill's name
+  wins; the bundled skill is left out (Claude Code lists the skill
+  folders, workflows and plugins before its bundled skills). Only a name
+  closed to repositories (the Artifact companions) is kept from a project
+  skill.
 - The Artifact and DesignSync companions (`artifact-design`,
   `artifact-diagramming`, `design-sync`) and `workflow-authoring` are
   bundled skills too, offered per their gates and listed by name with the
-  others; a user or project skill of their name wins, except over a name
-  closed to repositories.
+  others, under the same rule.
 - `disableBundledSkills: true` (settings) or
   `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` / `SXH_DISABLE_BUNDLED_SKILLS`
   (the session's settings `env`, then the daemon's environment) removes
@@ -594,9 +601,10 @@ skills are listed by name only.
   (`<plugin>:<command>`); the output is the rendered template. A command
   with `disable-model-invocation: true` is left out (the user can still
   run it).
-- Skills are read from `.sxh/skills/` and `.claude/skills/` of a trusted
-  workspace (`.sxh` wins on equal names), the user directory and enabled
-  plugins.
+- Skills are read from the user directory, then `.sxh/skills/` and
+  `.claude/skills/` of a trusted workspace (`.sxh` wins on equal names),
+  and enabled plugins; on equal names the user's skill wins, as in Claude
+  Code 2.1.337.
 
 ## Hooks
 
