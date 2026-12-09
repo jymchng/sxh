@@ -246,6 +246,18 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 	}
 	tmuxName := sess.Metadata[MetaTmuxSession]
 	remove := req.Action == "remove"
+	if remove {
+		// Claude Code refuses while another live session is in the
+		// worktree, even with discard_changes (2.1.337 ExitWorktree,
+		// error 8).
+		if other := m.otherSessionIn(ctx, sess, st.WorktreePath); other != "" {
+			lead := "If the user ends that session, call this tool again. Otherwise use"
+			if st.EnteredExisting {
+				lead = "Use"
+			}
+			return wtError(`Another sxh session (session %s) is running in this worktree, though it may be idle, so this tool will not remove %s, even with discard_changes. %s action: "keep" to return to %s. Tell the user which session is using the worktree. Do not end that session yourself, and do not remove the worktree with a shell command while it is running.`, other, st.WorktreePath, lead, st.OriginalPath)
+		}
+	}
 	if remove && st.EnteredExisting {
 		return wtError(`This session is not the owner of the worktree at %s — it entered a pre-existing worktree via EnterWorktree({path}) — so this tool will not remove it. Use action: "keep" to return to %s. If no other session is using it, remove it yourself with `+"`git worktree remove`"+`.`, st.WorktreePath, st.OriginalPath)
 	}
@@ -471,6 +483,47 @@ func excludeWorktreeDir(ctx context.Context, top string) {
 		_, _ = f.WriteString("\n")
 	}
 	_, _ = f.WriteString(line + "\n")
+}
+
+// otherSessionIn returns the id of another live session working in the
+// worktree at dir ("" when none): a session that is not closed or
+// archived, whose workspace lies in the worktree, and that a client is
+// attached to or that has a turn running or queued. Claude Code counts
+// its live processes; sxh sessions outlive their clients, so a session
+// nobody is attached to and that runs nothing does not hold the
+// worktree. The caller's own subagents are tasks (runningTaskIn).
+func (m *workspaceModule) otherSessionIn(ctx context.Context, sess *session.Session, dir string) string {
+	s := m.s
+	live := []string{string(session.Created), string(session.Active), string(session.Idle), string(session.Paused), string(session.Interrupted)}
+	list, err := s.repos.Sessions.ListFilteredTx(ctx, s.db.SQL(), sqlite.SessionFilter{Statuses: live})
+	if err != nil {
+		return ""
+	}
+	attached, _ := sqlite.AgentRepo{}.AttachedClientsTx(ctx, s.db.SQL())
+	for _, o := range list {
+		if o.ID == sess.ID || !workspace.Within(dir, o.WorkspacePath) || m.descendsFrom(ctx, o, sess.ID) {
+			continue
+		}
+		if len(attached[o.ID]) > 0 || s.sessionBusy(ctx, o.ID) {
+			return o.ID
+		}
+	}
+	return ""
+}
+
+// descendsFrom reports whether a session is a subagent below ancestor.
+func (m *workspaceModule) descendsFrom(ctx context.Context, sess *session.Session, ancestor string) bool {
+	for cur, i := sess, 0; i < 32 && cur.ParentSessionID != ""; i++ {
+		if cur.ParentSessionID == ancestor {
+			return true
+		}
+		p, err := m.s.SessionGet(ctx, cur.ParentSessionID)
+		if err != nil {
+			return false
+		}
+		cur = p
+	}
+	return false
 }
 
 // runningTaskIn returns the id of a task of the session that is still
