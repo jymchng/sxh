@@ -30,6 +30,32 @@ type ringLog struct {
 	// far (advance).
 	view    bool
 	viewEnd int64
+	// hard: the cap is Claude Code's output limit (5 GB) instead of a
+	// ring: output past it is dropped, the log ends with Claude Code's
+	// truncation line, and the owner kills the command (takeExceeded).
+	hard, exceeded, reported bool
+}
+
+// DefaultOutputCapBytes is Claude Code 2.1.337's limit of a command's
+// output file (5 GB, "Command killed: output file exceeded 5GB").
+const DefaultOutputCapBytes int64 = 5 << 30
+
+// outputCapLine ends a log cut at the hard cap (Claude Code's text).
+const outputCapLine = "\n[output truncated: exceeded 5GB disk cap]\n"
+
+// OutputCapKilled is the line a command killed at the hard cap reports
+// (Claude Code's text).
+const OutputCapKilled = "Command killed: output file exceeded 5GB"
+
+// takeExceeded reports, once, that the hard cap was just reached.
+func (l *ringLog) takeExceeded() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.exceeded && !l.reported {
+		l.reported = true
+		return true
+	}
+	return false
 }
 
 // viewRingLog opens the log of a process whose shim writes it; end
@@ -48,6 +74,10 @@ func (l *ringLog) advance(end int64) {
 }
 
 func openRingLog(path string, capBytes int64) (*ringLog, error) {
+	hard := capBytes < 0 // a negative cap is a hard cap (see ringLog.hard)
+	if hard {
+		capBytes = -capBytes
+	}
 	if capBytes < 4096 {
 		capBytes = 4096
 	}
@@ -56,7 +86,7 @@ func openRingLog(path string, capBytes int64) (*ringLog, error) {
 		return nil, fmt.Errorf("procs: open log: %w", err)
 	}
 	_ = os.Remove(path + ".base")
-	return &ringLog{path: path, f: f, cap: capBytes}, nil
+	return &ringLog{path: path, f: f, cap: capBytes, hard: hard}, nil
 }
 
 // write appends p and returns the logical offset of its first byte.
@@ -66,6 +96,18 @@ func (l *ringLog) write(p []byte) (int64, error) {
 	off := l.base + l.size
 	if l.f == nil {
 		return off, errors.New("procs: log closed")
+	}
+	if l.hard {
+		if l.exceeded {
+			return off, nil
+		}
+		if l.size+int64(len(p)) > l.cap {
+			l.exceeded = true
+			p = append(p[:l.cap-l.size:l.cap-l.size], outputCapLine...)
+		}
+		n, err := l.f.Write(p)
+		l.size += int64(n)
+		return off, err
 	}
 	// A single write larger than the cap keeps only its tail.
 	if int64(len(p)) > l.cap {

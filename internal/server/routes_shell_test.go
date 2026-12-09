@@ -255,6 +255,18 @@ func TestShellUserCommandsShareTheWorkingDirectory(t *testing.T) {
 	}
 }
 
+// BG-07: by default (Claude Code) a command still running at its timeout
+// moves to the background, while one that starts with sleep is stopped.
+func TestShellTimeoutBackgroundsByDefaultExceptSleep(t *testing.T) {
+	e := startE1(t, nil)
+	if out := e.shell(map[string]any{"command": "echo begun; sleep 30", "timeout": 300}); !strings.Contains(out, "Command did not complete within its 1s timeout and was moved to the background") {
+		t.Fatalf("default at the timeout: %q", out)
+	}
+	if out := e.shell(map[string]any{"command": "sleep 3; echo late", "timeout": 300}); out != "\nExit code 143\nCommand timed out after 300ms" {
+		t.Fatalf("sleep exempt: %q", out)
+	}
+}
+
 func TestShellCallTimeoutIsClampedAndAutoBackgrounds(t *testing.T) {
 	e := startE1(t, func(c *config.Config) {
 		c.Tools.ShellTimeout = config.Duration(20 * time.Second)
@@ -287,7 +299,8 @@ func TestShellCallTimeoutIsClampedAndAutoBackgrounds(t *testing.T) {
 }
 
 func TestShellTimeoutKillsWithoutAutoBackground(t *testing.T) {
-	e := startE1(t, nil)
+	// Auto-background is on by default (Claude Code); negative turns it off.
+	e := startE1(t, func(c *config.Config) { c.Processes.AutoBackgroundAfter = config.Duration(-1) })
 	out := e.shell(map[string]any{"command": "echo begun; sleep 30", "timeout": 300})
 	if out != "\nExit code 143\nCommand timed out after 300ms\nbegun" {
 		t.Fatalf("timed out: %q", out)

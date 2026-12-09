@@ -484,7 +484,7 @@ func TestParallelLimitRefusesSpawn(t *testing.T) {
 	h.waitTurn(sid, tid, "COMPLETED")
 	r := h.req("parent", 1)
 	got := toolResultText(r.Messages[len(r.Messages)-1])
-	if !strings.Contains(got, "in the background") || !strings.Contains(got, "agents.max_parallel") {
+	if !strings.Contains(got, "in the background") || !strings.Contains(got, "Concurrent subagent limit reached. You can run 1 subagents at once. Do not retry.") {
 		t.Fatalf("results %q", got)
 	}
 	if n := len(h.children(sid)); n != 1 {

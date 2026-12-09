@@ -305,9 +305,10 @@ before the stop (what the command writes once it got SIGTERM, a trap's
 output say, is not part of the result: Claude Code makes the result when
 the stop begins). Output the command wrote before the stop is kept even when
 sxh had not read it from the pipe yet: the stop drains the pipes, then cuts. A cancelled command (the turn interrupted) is stopped the
-same way. When `processes.auto_background_after` is at or above
-`tools.shell_timeout`, the command is moved to the background at its timeout
-instead (see [processes](processes.md)); this follows the call's own timeout.
+same way. By default (Claude Code's rule) the command is moved to the background at
+its timeout instead, unless its first word is `sleep`; this follows the
+call's own timeout, and a negative `processes.auto_background_after` turns
+it off (see [processes](processes.md)).
 
 ### Description
 

@@ -204,12 +204,20 @@ func RunShim(args []string) int {
 	var (
 		out     execution.OutputReader
 		forward = true
+		capKill = func() {}
 	)
 	sink := func(kind byte) func([]byte) {
 		return func(b []byte) {
 			off, _ := rl.write(b)
 			if forward && writeFrame(os.Stdout, kind, off, b) != nil {
 				forward = false // the daemon went away: the log goes on
+			}
+			if rl.takeExceeded() {
+				// Claude Code's 5 GB output limit: the command is killed.
+				if forward {
+					_ = writeFrame(os.Stdout, kind, off+int64(len(b)), []byte("\n"+OutputCapKilled+"\n"))
+				}
+				capKill()
 			}
 		}
 	}
@@ -234,6 +242,12 @@ func RunShim(args []string) int {
 		rl.close()
 		_ = writeShimStatus(statusPath, shimStatus{ExitCode: 127, OutputBytes: rl.end(), EndedAt: time.Now().UTC(), Error: err.Error()})
 		return 0
+	}
+	capKill = func() {
+		// The group's other members get SIGTERM (the shim ignores it),
+		// the command SIGKILL.
+		_ = syscall.Kill(-syscall.Getpgrp(), syscall.SIGTERM)
+		_ = cmd.Process.Kill()
 	}
 	out.Start()
 

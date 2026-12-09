@@ -11,7 +11,10 @@ import (
 
 // Processes configures managed background processes.
 type Processes struct {
-	// LogCapBytes caps one process log on disk (default 8 MiB).
+	// LogCapBytes caps one process log on disk as a ring that drops
+	// older output. 0, the default, is Claude Code's limit instead: the
+	// log keeps everything up to 5 GB and a command that writes more is
+	// killed ("Command killed: output file exceeded 5GB").
 	LogCapBytes int64 `json:"log_cap_bytes"`
 	// StopGrace is the time between SIGTERM and SIGKILL (default 5s).
 	StopGrace Duration `json:"stop_grace"`
@@ -26,9 +29,13 @@ type Processes struct {
 	// MaxPerSession per session (default 16).
 	MaxRunning    int `json:"max_running"`
 	MaxPerSession int `json:"max_per_session"`
-	// AutoBackgroundAfter promotes a foreground Bash call that
-	// runs longer than this to the background (0 = off; >= the shell
-	// timeout = at the timeout instead of killing it).
+	// AutoBackgroundAfter promotes a foreground Bash call that runs
+	// longer than this to the background (>= the shell timeout = at the
+	// timeout instead of killing it). 0, the default, is Claude Code's
+	// rule: at the call's timeout, except a command that starts with
+	// sleep; negative turns promotion off (so does
+	// agents.disable_background_tasks, as Claude Code's
+	// CLAUDE_CODE_DISABLE_BACKGROUND_TASKS).
 	AutoBackgroundAfter Duration `json:"auto_background_after"`
 	// ExitTailLines is accepted and ignored: an exit notice is Claude
 	// Code's <task-notification>, which quotes no output (the model
@@ -99,7 +106,6 @@ func validateProcsArea(c *Config) error {
 	}
 	for name, d := range map[string]Duration{
 		"processes.stop_grace":            c.Processes.StopGrace,
-		"processes.auto_background_after": c.Processes.AutoBackgroundAfter,
 		"processes.idle_reap_after":       c.Processes.IdleReapAfter,
 		"monitors.default_deadline":       c.Monitors.DefaultDeadline,
 		"monitors.max_deadline":           c.Monitors.MaxDeadline,

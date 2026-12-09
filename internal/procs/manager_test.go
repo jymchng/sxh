@@ -1031,3 +1031,22 @@ func TestForegroundStopKeepsOutputStillInThePipe(t *testing.T) {
 		})
 	}
 }
+
+// BG-08: Claude Code's output limit: the log keeps everything up to the
+// cap (5 GB by default; a negative cap selects it in tests), ends with
+// Claude Code's truncation line, and the command is killed.
+func TestHardOutputCapKillsCommand(t *testing.T) {
+	if c := (Config{}).withDefaults(); c.LogCapBytes != -DefaultOutputCapBytes || DefaultOutputCapBytes != 5<<30 {
+		t.Fatalf("default cap %d", c.LogCapBytes)
+	}
+	h := newHarness(t, func(c *Config) { c.LogCapBytes = -8192 })
+	rec := h.start(`yes 0123456789012345678901234567890123456789`, nil)
+	done := h.waitStatus(rec.ID, StatusExited)
+	raw, err := os.ReadFile(done.LogPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(string(raw), "\n[output truncated: exceeded 5GB disk cap]\n") || len(raw) != 8192+len("\n[output truncated: exceeded 5GB disk cap]\n") {
+		t.Fatalf("log size %d, tail %q", len(raw), raw[max(0, len(raw)-60):])
+	}
+}

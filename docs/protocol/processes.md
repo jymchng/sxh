@@ -98,8 +98,8 @@ TUI shows `lost` as *interrupted*.
   Offsets are **byte offsets of the process's whole output** and stay
   valid after a restart. `offset` (default 0) reads forward;
   `tail_lines` (> 0) returns the last N lines instead. `max_bytes`
-  defaults to 64 KiB (max 1 MiB). The log is a ring capped at
-  `processes.log_cap_bytes` (8 MiB): when older output was dropped,
+  defaults to 64 KiB (max 1 MiB). With a positive
+  `processes.log_cap_bytes` the log is a ring of that size: when older output was dropped,
   `offset` in the result is greater than the requested offset and
   `truncated` is true. `end` is the total bytes written so far; `eof` is
   true when the process has ended and the chunk reaches `end`. Page with
@@ -446,7 +446,7 @@ the daemon been up).
 ```json
 {
   "processes": {
-    "log_cap_bytes": 8388608,
+    "log_cap_bytes": 0,
     "stop_grace": "5s",
     "shutdown": "stop",
     "keep_orphans": false,
@@ -471,19 +471,31 @@ Zero values select the defaults shown. `processes.shutdown` is `stop`
 (default) or `leave`. `processes.auto_background_after` > 0 promotes a
 foreground `Bash` call that runs longer than that instead of
 waiting further; a value ≥ `tools.shell_timeout` promotes the call at
-its timeout instead of killing it. `processes.exit_tail_lines` is accepted and
+its timeout instead of killing it. 0 (the default) is Claude Code's rule:
+the call is promoted at its own timeout, except a command whose first word
+is `sleep`, which is stopped; a negative value (or
+`agents.disable_background_tasks`, Claude Code's
+`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`) turns promotion off.
+`processes.log_cap_bytes` 0 (the default) is Claude Code's output limit: a
+log keeps all output up to 5 GB; a command that writes more is killed, the
+log ends with `[output truncated: exceeded 5GB disk cap]` and the output
+read by the caller with `Command killed: output file exceeded 5GB`. A
+positive value keeps sxh's ring log of that size (older output dropped,
+offsets kept). `processes.exit_tail_lines` is accepted and
 ignored: the exit notice (Claude Code's `<task-notification>`) quotes no
 output.
 
 ### Output cap and idle reaping (BG-08)
 
-- **Output cap**: one process log keeps at most `processes.log_cap_bytes`
-  (8 MiB; Claude Code: 5 GB). Older output is dropped, offsets stay
+- **Output cap**: by default (Claude Code's limit) a log keeps all output
+  up to 5 GB and a command writing more is killed (see above). With a
+  positive `processes.log_cap_bytes` a log keeps at most that much as a
+  ring. Older output is dropped, offsets stay
   valid, `process.logs` says `truncated`, the record and
   `process.exited` carry `log_truncated: true` (the exit notice, Claude
   Code's `<task-notification>`, quotes no output and does not say so),
   and the TUI detail says `older output dropped (log
-  cap)`. The process itself is never stopped for its output.
+  cap)`. With the ring the process is never stopped for its output.
 - **Idle reaping** is explicit and **off by default** (`idle_reap_after:
   "0s"`): sxh never kills a background process on its own. Set
   `processes.idle_reap_after` to stop a managed process that wrote no

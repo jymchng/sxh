@@ -727,6 +727,14 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 			f.deny[n] = true
 		}
 	}
+	if sess.Kind == session.KindSubagent {
+		// Claude Code never offers its question tool to a subagent
+		// (owner decision 2026-12-09, question 15).
+		if f.deny == nil {
+			f.deny = map[string]bool{}
+		}
+		f.deny[builtin.ToolAskUserQuestion] = true
+	}
 	if !configurable && sess.Kind == session.KindSubagent {
 		m.mu.Lock()
 		m.toolAllow[sessionID] = f
@@ -863,7 +871,8 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		if max == 0 {
 			return taskError("Subagents are disabled in this daemon (agents.max_depth). Do not retry; do the task yourself.")
 		}
-		return taskError("Subagent depth limit reached: this session is at depth %d and agents.max_depth is %d. Do not retry; do the task yourself.", depth, max)
+		// Claude Code 2.1.337's text (depth of the caller of max).
+		return taskError("Subagent nesting limit reached (depth %d of %d). Complete this task directly using your tools instead of spawning another agent. If the user explicitly requested deeper nesting, ask them to raise CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH.", depth, max)
 	}
 	treeRunning, err := m.runningInTree(ctx, m.rootOf(ctx, parent.ID))
 	if err != nil {
@@ -872,7 +881,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	}
 	if max := m.s.cfg.Agents.Parallel(); treeRunning >= max {
 		m.spawnMu.Unlock()
-		return taskError("Concurrent subagent limit reached: %d subagents of this session tree are running (agents.max_parallel=%d). Do not retry now; wait for a running subagent to finish or do the task yourself.", treeRunning, max)
+		return taskError("Concurrent subagent limit reached. You can run %d subagents at once. Do not retry. If the user wants more concurrent subagents, ask them to increase CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS.", max)
 	}
 
 	if req.Isolation == "remote" { // REMOTE-01 (agents_remote.go)

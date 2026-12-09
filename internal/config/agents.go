@@ -7,8 +7,12 @@ import (
 
 // Defaults of the agents area (applied when the field is 0).
 const (
-	DefaultAgentsMaxDepth        = 1
-	DefaultAgentsMaxParallel     = 8
+	// Claude Code 2.1.337: three levels below the main session
+	// (CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH) and 20 running subagents
+	// (CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS); owner decision 2026-12-09,
+	// question 13.
+	DefaultAgentsMaxDepth        = 3
+	DefaultAgentsMaxParallel     = 20
 	DefaultAgentsMessageQueueCap = 50
 	DefaultAgentsMessageHopLimit = 20
 	DefaultAgentsMessageMaxBytes = 64 << 10

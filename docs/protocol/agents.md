@@ -1026,8 +1026,8 @@ is read before every model call.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `agents.max_depth` | `1` | how deep `Agent` may nest. 1: a primary session may spawn children, children may not spawn |
-| `agents.max_parallel` | `8` | running children per session tree |
+| `agents.max_depth` | `3` | how deep `Agent` may nest below the main session, as Claude Code (env `SXH_MAX_SUBAGENT_SPAWN_DEPTH` / `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`). 1: a primary session may spawn children, children may not spawn. Refusal: `Subagent nesting limit reached (depth D of N). …` |
+| `agents.max_parallel` | `20` | running children per session tree, as Claude Code (env `SXH_MAX_CONCURRENT_SUBAGENTS` / `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`). Refusal: `Concurrent subagent limit reached. You can run N subagents at once. Do not retry. …` |
 | `agents.auto_name` | `true` | title each session at its first prompt with Claude Code's title request (§3.8); `false`: no title requests |
 | `agents.disable_background_tasks` | `false` | every subagent runs in the foreground; `run_in_background` is ignored (env `SXH_DISABLE_BACKGROUND_TASKS`) |
 | `agents.subagent_effort` | `""` | default effort of subagents without their own (env `SXH_SUBAGENT_EFFORT`; `""` = the parent's) |

@@ -11,11 +11,14 @@ package config
 type Agents struct {
 	// MaxDepth bounds how deep the task tool may nest: 1 lets a primary
 	// session spawn children that cannot spawn themselves. 0 means the
-	// default (1); a negative value disables subagents. See agents.go
-	// for the effective values.
+	// default (3, as Claude Code); a negative value disables subagents
+	// (env SXH_MAX_SUBAGENT_SPAWN_DEPTH; Claude Code
+	// CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH). See agents.go for the
+	// effective values.
 	MaxDepth int `json:"max_depth"`
 	// MaxParallel bounds the running children of one session tree
-	// (0 = default 8).
+	// (0 = default 20, as Claude Code; env SXH_MAX_CONCURRENT_SUBAGENTS;
+	// Claude Code CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS).
 	MaxParallel int `json:"max_parallel"`
 	// SubagentEffort is the default effort level of subagents whose
 	// task call and agent definition give none ("" = the parent's;
