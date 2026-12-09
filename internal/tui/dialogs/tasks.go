@@ -47,6 +47,9 @@ var taskConfirmTitles = map[string]string{
 // (monitor.stop) or a subagent (agent.cancel).
 type TaskStopIntent struct {
 	Kind, ID, Label string
+	// Confirmed: the person already confirmed the stop (an agent whose
+	// worktree holds work).
+	Confirmed bool
 	// Session is the child session that runs a subagent's shell ("" =
 	// the viewed session); Call is the Bash call of a
 	// subagent's foreground command (promoted with tool.background, then
@@ -175,6 +178,39 @@ func (d *Tasks) OpenDetail(env Env, kind, id string) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+// OpenOnlyAgent opens the detail at once when the only running task is
+// one agent, as Claude Code's /tasks does (live capture 2026-12-09; its
+// docs: "If a detail view opens, press the key it labels go back").
+func (d *Tasks) OpenOnlyAgent(env Env) tea.Cmd {
+	var only *taskRow
+	var owners []string
+	at := 0
+	for i, r := range d.rows(env) {
+		if !r.live || r.header != "" || r.earlier {
+			continue
+		}
+		if r.kind == TaskShell && r.child != "" {
+			owners = append(owners, r.child) // the agent's own command
+			continue
+		}
+		if only != nil || r.kind != TaskAgent {
+			return nil
+		}
+		rr := r
+		only, at = &rr, i
+	}
+	if only == nil {
+		return nil
+	}
+	for _, o := range owners {
+		if o != only.id {
+			return nil
+		}
+	}
+	d.sel = at // ← goes back to the list on the agent's row
+	return d.open(env, only)
 }
 
 // Detail returns the open detail (kind, id), if any.
@@ -386,17 +422,32 @@ func monStatus(m *state.Monitor) string {
 	return orBlank(m.State, "ended")
 }
 
+// agentStatus is the text after an agent's row, as Claude Code 2.1.339
+// (live captures, docs/cc-parity/research/agents-panel-live.md §7):
+// `running · <model>` while it runs; under Earlier `<type> · started 4m
+// ago`, with `stopped · ` or `failed · ` first when it did not finish.
+// `needs input` replaces `running` while a request of the agent waits
+// (sxh's subagent.attention).
 func agentStatus(c *state.Subagent, now time.Time) string {
-	parts := []string{c.TypeName()}
+	var parts []string
 	if c.Live() {
+		st := "running"
 		if len(c.Attention) > 0 {
-			parts = append(parts, "needs input")
-		} else {
-			parts = append(parts, "running")
+			st = "needs input"
 		}
-	} else {
-		parts = append(parts, orBlank(c.Status, "done"))
+		parts = append(parts, st)
+		if c.Model != "" {
+			parts = append(parts, c.Model)
+		}
+		return strings.Join(parts, " · ")
 	}
+	switch c.Status {
+	case state.AgentCancelled:
+		parts = append(parts, "stopped")
+	case state.AgentFailed:
+		parts = append(parts, "failed")
+	}
+	parts = append(parts, c.TypeName())
 	if !c.StartedAt.IsZero() {
 		parts = append(parts, "started "+ago(now.Sub(c.StartedAt))+" ago")
 	}
@@ -593,9 +644,8 @@ func (d *Tasks) detailAction(env Env, a keymap.Action) (bool, tea.Cmd) {
 	case TaskBack:
 		d.detail = nil
 	case keymap.SelectAccept, TaskClose:
-		if r.kind == TaskAgent && a == keymap.SelectAccept {
-			return true, emitMsg(TaskViewAgentIntent{ChildID: r.id})
-		}
+		// Claude Code: Enter/Space close the detail (`f` opens the
+		// agent's transcript).
 		return true, Close(TasksID, "")
 	case keymap.SelectCancel, keymap.AppEscape:
 		return true, Close(TasksID, "")
@@ -863,9 +913,28 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 		if c == nil {
 			break
 		}
-		hint = "← to go back · Enter to view transcript · x to stop · Esc to close"
-		if !c.Live() {
-			hint = "← to go back · Enter to view transcript · Esc to close"
+		// Claude Code 2.1.339's agent detail (live capture 2026-12-09):
+		//
+		//	Long job
+		//	general-purpose · 32s · 22.5k tokens · 1 tool · Haiku 5.5
+		//
+		//	Progress
+		//	› Bash(python3 -c "import time; time.sleep(280)")
+		//
+		//	Prompt
+		//	<the delegation prompt, two lines>
+		//
+		//	← to go back · x to stop · f to foreground · Enter/Space to close · Esc to close
+		//
+		// `ctrl+x ctrl+k to stop all agents` joins while more than one
+		// agent runs (claude-code-subagents.md B12).
+		hint = "← to go back · Enter/Space to close · Esc to close"
+		if c.Live() {
+			hint = "← to go back · x to stop · f to foreground · Enter/Space to close · "
+			if s.Agents().Running() > 1 {
+				hint += stopAllKeys(env) + " to stop all agents · "
+			}
+			hint += "Esc to close"
 		}
 		body = append(body, "  "+th.Render(theme.TextStrong, term.TruncateWith(term.Sanitize(c.Label(), term.Inline), w-2, g.Ellipsis)))
 		end := env.Now
@@ -878,25 +947,31 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 		}
 		if c.Usage != nil && c.Usage.ToolCalls > 0 {
 			meta = append(meta, plural(c.Usage.ToolCalls, "tool"))
-		} else if c.Usage != nil && c.Usage.ModelCalls > 0 {
-			meta = append(meta, plural(c.Usage.ModelCalls, "model call"))
+		} else if n := c.ToolUseCount; n > 0 {
+			meta = append(meta, plural(n, "tool"))
 		}
 		if c.Model != "" {
 			meta = append(meta, c.Model)
 		}
-		body = append(body, "  "+th.Render(theme.Subtle, term.TruncateWith(term.Sanitize(strings.Join(meta, " · "), term.Inline), w-2, g.Ellipsis)), "")
-		status := orBlank(c.Status, "running")
-		if len(c.Attention) > 0 {
-			status = "waiting for " + map[bool]string{true: "an answer", false: "approval"}[c.Attention[0].Kind == "interaction"]
+		if c.WorktreeBranch != "" {
+			// sxh addition (AGENT-15): the branch of an isolated agent.
+			meta = append(meta, c.WorktreeBranch)
 		}
-		kv("Status", status)
-		if c.Activity != "" && c.Live() {
-			kv("Activity", c.Activity)
+		body = append(body, "  "+th.Render(theme.Subtle, term.TruncateWith(term.Sanitize(strings.Join(meta, " · "), term.Inline), w-2, g.Ellipsis)))
+		if len(c.Attention) > 0 {
+			// sxh: a request of the agent waits for the person.
+			body = append(body, "")
+			kv("Status", "waiting for "+map[bool]string{true: "an answer", false: "approval"}[c.Attention[0].Kind == "interaction"])
 		}
 		if len(c.ToolCalls) > 0 {
 			body = append(body, "", "  "+th.Render(theme.TextStrong, "Progress"))
-			for _, t := range c.ToolCalls {
-				body = append(body, "  "+th.Render(theme.Subtle, g.Message)+" "+term.Sanitize(t, term.Inline))
+			for i, t := range c.ToolCalls {
+				row := term.TruncateWith(term.Sanitize(t, term.Inline), w-4, g.Ellipsis)
+				if i == len(c.ToolCalls)-1 {
+					body = append(body, "  "+g.Message+" "+row) // the newest call
+				} else {
+					body = append(body, "    "+th.Render(theme.Subtle, row))
+				}
 			}
 		}
 		if c.ResultPrev != "" && !c.Live() {
@@ -911,10 +986,10 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 		if c.Prompt != "" {
 			body = append(body, "", "  "+th.Render(theme.TextStrong, "Prompt"))
 			for i, l := range term.Wrap(term.Sanitize(c.Prompt, term.Prose), w-4) {
-				if i == 4 {
+				if i == 2 {
 					break
 				}
-				body = append(body, "  "+th.Render(theme.Subtle, l))
+				body = append(body, "  "+l)
 			}
 		}
 	}

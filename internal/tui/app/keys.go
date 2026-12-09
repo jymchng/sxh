@@ -356,6 +356,11 @@ func (m *Model) submit(sub composer.Submission) tea.Cmd {
 	}
 	if sub.Command != "" {
 		if c, ok := commands.Lookup(sub.Command); ok {
+			// In a subagent's view built-ins act on the main
+			// conversation (childview_commands.go).
+			if cmd, handled := m.childViewCommand(c, sub); handled {
+				return cmd
+			}
 			// A command that is not immediate waits for the running
 			// turn's end (midturn.go).
 			if !runsMidTurn(c, sub.Args) && commands.Availability(c, m.gate) == "" &&

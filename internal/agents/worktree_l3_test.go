@@ -287,6 +287,40 @@ func TestTaskIsolationWorktree(t *testing.T) {
 	if b := gitBranches(t, root); strings.Contains(b, filepath.Base(paths["CLEAN"])) || !strings.Contains(b, branch) {
 		t.Fatalf("branches: %s", b)
 	}
+	// AGENT-15: subagent.started names the branch; agent.worktree says
+	// what the worktree holds (AGENT-07: clients ask before stopping).
+	branches := map[string]bool{}
+	for _, e := range h.events(sid, "subagent.started") {
+		p := payload(e)
+		b, _ := p["worktree_branch"].(string)
+		if b == "" || p["worktree_path"] == "" {
+			t.Fatalf("subagent.started without the worktree: %v", p)
+		}
+		branches[b] = true
+	}
+	if !branches[branch] || len(branches) != 2 {
+		t.Fatalf("started branches %v, want %s", branches, branch)
+	}
+	for _, id := range kids {
+		c, _ := h.d.App.SessionGet(h.ctx, id)
+		wt, err := h.d.App.Agents().Worktree(h.ctx, id)
+		if err != nil || !wt.Isolated {
+			t.Fatalf("agent.worktree %s: %+v %v", c.Name, wt, err)
+		}
+		switch c.Name {
+		case "DIRTY":
+			if !wt.Exists || wt.Files != 1 || wt.Commits != 0 || wt.Branch != branch || wt.Path != paths["DIRTY"] {
+				t.Fatalf("dirty worktree: %+v", wt)
+			}
+		default:
+			if wt.Exists || wt.Files != 0 {
+				t.Fatalf("removed worktree: %+v", wt)
+			}
+		}
+	}
+	if wt, err := h.d.App.Agents().Worktree(h.ctx, sid); err != nil || wt.Isolated {
+		t.Fatalf("the parent is not isolated: %+v %v", wt, err)
+	}
 }
 
 // TestLiveWorktree drives EnterWorktree and ExitWorktree with a live

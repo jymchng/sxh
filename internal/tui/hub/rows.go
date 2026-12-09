@@ -199,6 +199,10 @@ func renderTaskCall(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 	if child != nil && child.Model != "" && c.W >= 60 {
 		head += " " + th.Render(theme.Subtle, clean(child.Model))
 	}
+	if child != nil && child.WorktreeBranch != "" && c.W >= 60 {
+		// sxh addition (AGENT-15): the isolated agent's branch.
+		head += " " + th.Render(theme.Subtle, g.Sep+" "+clean(child.WorktreeBranch))
+	}
 	out := []string{term.TruncateWith(head, c.W, g.Ellipsis)}
 	sub := func(s string) string { return th.Render(theme.Subtle, s) }
 	switch {
@@ -266,6 +270,11 @@ func statsLine(a *state.Subagent, now time.Time) string {
 	if a.Unread {
 		// MSG-16's unread marker, in words (no envelope glyph in every set).
 		parts = append(parts, "new message")
+	}
+	if a.WorktreeBranch != "" {
+		// sxh addition (AGENT-15): the branch of an isolated agent, in
+		// the panel and under its running row.
+		parts = append(parts, clean(a.WorktreeBranch))
 	}
 	return strings.Join(parts, " · ")
 }

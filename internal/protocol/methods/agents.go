@@ -13,6 +13,9 @@ const (
 	AgentBackground = "agent.background"
 	// AgentForeground brings a running background child to the foreground.
 	AgentForeground = "agent.foreground"
+	// AgentWorktree reports the worktree of an isolated subagent and the
+	// work it holds.
+	AgentWorktree = "agent.worktree"
 	// AgentFork starts a forked subagent of a session from a client
 	// (Claude Code's spawnForkFromDirective: /btw's f).
 	AgentFork = "agent.fork"

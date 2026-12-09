@@ -101,7 +101,14 @@ type Subagent struct {
 	Unread      bool           `json:"-"` // a message from the child arrived since it was viewed
 	StoppedBy   string         `json:"-"`
 	Attention   []ChildRequest `json:"-"` // open requests (state requested)
-	ToolCalls   []string       `json:"-"` // recent tools from progress (newest last)
+	ToolCalls   []string       `json:"-"` // recent tool calls from progress (newest last)
+	lastUseCall string         // the call of the newest ToolCalls entry
+	// ToolUseCount counts the tool calls of the run seen in progress
+	// (the detail's `N tools` before the run's usage is known).
+	ToolUseCount int `json:"-"`
+	// WorktreeBranch is the branch of an agent isolated in a worktree
+	// (subagent.started worktree_branch).
+	WorktreeBranch string `json:"-"`
 	// WaitingSince is set while the child's turn has ended but its run
 	// waits on background work it started (subagent.waiting, AGENT-11).
 	WaitingSince time.Time `json:"-"`
@@ -412,6 +419,7 @@ func reduceSubagentStarted(s *Session, e Event) Change {
 		Run         int    `json:"run"`
 		Prompt      string `json:"prompt"`
 		Color       string `json:"color"`
+		Branch      string `json:"worktree_branch"`
 		// WorkflowRunID marks an agent() of a dynamic workflow: the
 		// /workflows dialog shows it, not the agents panel (as Claude
 		// Code's workflow agents).
@@ -436,6 +444,10 @@ func reduceSubagentStarted(s *Session, e Event) Change {
 	c.Model = firstNonEmpty(p.Model, c.Model)
 	c.Prompt = firstNonEmpty(p.Prompt, c.Prompt)
 	c.Color = firstNonEmpty(p.Color, c.Color)
+	c.WorktreeBranch = firstNonEmpty(p.Branch, c.WorktreeBranch)
+	if p.Run <= 1 {
+		c.ToolCalls, c.lastUseCall, c.ToolUseCount = nil, "", 0
+	}
 	c.Background = p.Background
 	c.Depth, c.Run = p.Depth, max(p.Run, 1)
 	c.Status = AgentRunning
@@ -547,6 +559,7 @@ func reduceSubagentProgress(s *Session, e Event) Change {
 		CallID   string `json:"call_id"`
 		Bg       bool   `json:"background"`
 		LastTool string `json:"last_tool_info"`
+		ToolUse  string `json:"tool_use"`
 	}
 	if e.Decode(&p) != nil || p.ChildID == "" {
 		return Change{}
@@ -561,11 +574,20 @@ func reduceSubagentProgress(s *Session, e Event) Change {
 		c.LastToolInfo = p.LastTool
 	}
 	c.WaitingSince = time.Time{}
-	if p.Tool != "" && p.Tool != c.Tool {
-		c.ToolCalls = append(c.ToolCalls, p.Tool)
-		if len(c.ToolCalls) > 5 {
-			c.ToolCalls = c.ToolCalls[len(c.ToolCalls)-5:]
+	// The agent detail's Progress: the last five tool calls, as
+	// `Bash(<command>)` (tool_use, one per call; the bare tool name from
+	// a daemon without it).
+	switch {
+	case p.ToolUse != "":
+		if p.CallID == "" || p.CallID != c.lastUseCall {
+			c.ToolCalls, c.lastUseCall = append(c.ToolCalls, p.ToolUse), p.CallID
+			c.ToolUseCount++
 		}
+	case p.Tool != "" && p.Tool != c.Tool && c.lastUseCall == "":
+		c.ToolCalls = append(c.ToolCalls, p.Tool)
+	}
+	if len(c.ToolCalls) > 5 {
+		c.ToolCalls = c.ToolCalls[len(c.ToolCalls)-5:]
 	}
 	if p.Tool != c.Tool || p.Phase == "tool_call" {
 		c.ShellCommand, c.ShellCall, c.ShellBackground = p.Command, p.CallID, p.Bg

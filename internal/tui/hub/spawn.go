@@ -165,6 +165,10 @@ func renderSpawn(calls []*state.Item, c transcript.RenderCtx) []string {
 				name += " · " + anim.FormatTokens(n) + " tokens"
 			}
 		}
+		if r.child != nil && r.child.WorktreeBranch != "" {
+			// sxh addition (AGENT-15): the isolated agent's branch.
+			name += " · " + clean(r.child.WorktreeBranch)
+		}
 		if r.running {
 			name = sub(name)
 		}

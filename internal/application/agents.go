@@ -1068,13 +1068,18 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		Description: req.Description, SubagentType: def.Name, Model: model, Background: req.Background,
 		Status: sqlite.RunRunning, Runs: 1, StartedAt: time.Now().UTC(),
 	}
-	_, err = m.s.events.Commit(ctx, parent.ID, func(tx *sqlTx) error {
-		return m.runs.InsertRunTx(ctx, tx, run)
-	}, NewEvent(event.SubagentStarted, map[string]any{
+	started := map[string]any{
 		"child_session_id": child.ID, "call_id": cc.CallID, "turn_id": cc.TurnID,
 		"description": req.Description, "subagent_type": def.Name, "background": req.Background, "effort": cfg[ConfigEffort],
 		"model": model, "depth": depth + 1, "run": 1, "source": SourceSubagent, "color": agentColor(def),
-	}))
+	}
+	if wsPath != parent.WorkspacePath && meta[MetaWorktreeBranch] != "" {
+		// An isolated agent: clients show its branch (AGENT-15).
+		started["worktree_path"], started["worktree_branch"] = wsPath, meta[MetaWorktreeBranch]
+	}
+	_, err = m.s.events.Commit(ctx, parent.ID, func(tx *sqlTx) error {
+		return m.runs.InsertRunTx(ctx, tx, run)
+	}, NewEvent(event.SubagentStarted, started))
 	m.spawnMu.Unlock()
 	if err != nil {
 		return tools.Result{}, fmt.Errorf("task: record run: %w", err)
@@ -1826,12 +1831,25 @@ func (m *AgentsModule) runTap(sub *subscription.Subscription) {
 		str := func(k string) string { v, _ := p[k].(string); return v }
 		var text, tool, phase string
 		var shell *shellCall
+		var use *toolUse
 		switch env.Type {
 		case event.AgentProgress:
 			phase, tool = str("phase"), str("tool")
 			if c := str("command"); c != "" && phase == "tool_call" {
 				bg, _ := p["background"].(bool)
 				shell = &shellCall{command: c, callID: str("call_id"), background: bg}
+			}
+			if phase == "tool_call" && tool != "" {
+				// Claude Code's Progress rows of the agent detail:
+				// `Bash(<command>)`, `Read(<path>)`.
+				arg := str("command")
+				if arg == "" {
+					arg = str("summary")
+				}
+				use = &toolUse{label: tool, callID: str("call_id")}
+				if arg != "" {
+					use.label = tool + "(" + arg + ")"
+				}
 			}
 			if phase == "tool_call" {
 				m.noteToolCall(env.SessionID, str("turn_id"), tool, str("summary"), str("command"))
@@ -1859,9 +1877,13 @@ func (m *AgentsModule) runTap(sub *subscription.Subscription) {
 			m.touchProgress(env.SessionID)
 			continue
 		}
-		m.recordActivity(env.SessionID, str("turn_id"), text, tool, phase, shell)
+		m.recordActivity(env.SessionID, str("turn_id"), text, tool, phase, shell, use)
 	}
 }
+
+// toolUse is a tool call a session starts, as the agent detail's
+// Progress lists it: `Bash(<command>)` and the call.
+type toolUse struct{ label, callID string }
 
 // shellCall is a running Bash call of a session (its command,
 // the call, whether it runs in the background), forwarded to a parent
@@ -1871,13 +1893,14 @@ type shellCall struct {
 	background      bool
 }
 
-func (m *AgentsModule) recordActivity(sessionID, turnID, text, tool, phase string, shell *shellCall) {
+func (m *AgentsModule) recordActivity(sessionID, turnID, text, tool, phase string, shell *shellCall, use *toolUse) {
 	now := time.Now()
 	m.mu.Lock()
 	a := m.activity[sessionID]
 	a.text, a.tool, a.phase, a.at = text, tool, phase, now
 	// A shell call always goes out: the parent lists its command.
-	emit := a.sent != text || shell != nil || now.Sub(a.emitted) >= 250*time.Millisecond
+	// A started call too: the parent's agent detail lists each one.
+	emit := a.sent != text || shell != nil || use != nil || now.Sub(a.emitted) >= 250*time.Millisecond
 	if emit {
 		a.sent, a.emitted = text, now
 	}
@@ -1903,6 +1926,9 @@ func (m *AgentsModule) recordActivity(sessionID, turnID, text, tool, phase strin
 	}
 	if tokens > 0 {
 		payload["tokens"] = tokens
+	}
+	if use != nil {
+		payload["tool_use"], payload["call_id"] = use.label, use.callID
 	}
 	if shell != nil {
 		payload["command"], payload["call_id"] = shell.command, shell.callID
