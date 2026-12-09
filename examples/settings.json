@@ -1,0 +1,436 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "providers": {
+    "anthropic": {
+      "type": "anthropic",
+      "apiKeyEnv": "ANTHROPIC_API_KEY",
+      "discoverModels": true
+    },
+    "gateway": {
+      "type": "openai",
+      "baseUrl": "http://localhost:4000/v1",
+      "apiKeyEnv": "GATEWAY_API_KEY",
+      "models": [
+        {
+          "id": "qwen3-coder",
+          "aliases": [
+            "coder"
+          ],
+          "contextWindow": 262144
+        }
+      ],
+      "discoverModels": true,
+      "allowedModels": [
+        "qwen3-*",
+        "gpt-*"
+      ],
+      "model": "qwen3-coder",
+      "timeout": "10m"
+    }
+  },
+  "model": "anthropic/claude-opus-5-5",
+  "fallbackModel": [
+    "gateway/qwen3-coder"
+  ],
+  "availableModels": [
+    "anthropic/claude-opus-5-5",
+    "gateway/qwen3-coder"
+  ],
+  "enforceAvailableModels": false,
+  "modelPicker": {
+    "options": [
+      {
+        "model": "gateway/qwen3-coder",
+        "label": "Qwen3 Coder",
+        "description": "Local gateway model"
+      }
+    ],
+    "replaceBuiltInOptions": false
+  },
+  "apiKeyHelper": "pass show llm/anthropic-api-key",
+  "effortLevel": "high",
+  "maxEffortLevel": "xhigh",
+  "modelSettings": {
+    "claude-opus-5-5": {
+      "effortLevel": "high",
+      "autoCompactWindow": "auto"
+    }
+  },
+  "alwaysThinkingEnabled": true,
+  "showThinkingSummaries": false,
+  "ultracode": false,
+  "fastMode": false,
+  "fastModePerSessionOptIn": false,
+  "advisorModel": "anthropic/claude-opus-5-5",
+  "promptCacheTtl": "5m",
+  "subagentPromptCacheTtl": "5m",
+  "autoCompactWindow": 200000,
+  "autoCompactEnabled": true,
+  "precomputeCompactionEnabled": true,
+  "idleCompaction": false,
+  "language": "english",
+  "outputStyle": "default",
+  "permissions": {
+    "allow": [
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(go test *)",
+      "Read(~/notes/**)",
+      "WebFetch(domain:pkg.go.dev)"
+    ],
+    "ask": [
+      "Bash(git push *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(~/.ssh/**)",
+      "Bash(curl *)",
+      "Cd(~/secret/**)"
+    ],
+    "defaultMode": "default",
+    "additionalDirectories": [
+      "~/notes"
+    ],
+    "blockReadsOutsideWorkingDirectories": false,
+    "blockWritesOutsideWorkingDirectories": false,
+    "denyInsteadOfPrompting": false,
+    "disableBypassPermissionsMode": "disable"
+  },
+  "autoMode": {
+    "environment": [
+      "Go monorepo; CI runs on GitHub Actions",
+      "Deploys only via `make release`"
+    ],
+    "allow": [
+      "Running the test suite and linters"
+    ],
+    "soft_deny": [
+      "Pushing to any branch other than the current one"
+    ],
+    "hard_deny": [
+      "Deleting files outside the repository"
+    ],
+    "classifyAllShell": false
+  },
+  "useAutoModeDuringPlan": true,
+  "skipAutoPermissionPrompt": false,
+  "skipDangerousModePermissionPrompt": false,
+  "sandbox": {
+    "enabled": false,
+    "failIfUnavailable": false,
+    "autoAllowBashIfSandboxed": true,
+    "allowUnsandboxedCommands": true,
+    "excludedCommands": [
+      "docker *"
+    ],
+    "network": {
+      "allowedDomains": [
+        "github.com",
+        "*.golang.org",
+        "proxy.golang.org"
+      ],
+      "deniedDomains": [
+        "evil.example"
+      ],
+      "strictAllowlist": false,
+      "allowUnixSockets": [
+        "/var/run/docker.sock"
+      ],
+      "allowAllUnixSockets": false,
+      "allowLocalBinding": true
+    },
+    "filesystem": {
+      "allowWrite": [
+        "~/.cache/go-build",
+        "~/go/pkg/mod"
+      ],
+      "denyWrite": [
+        "~/.bashrc"
+      ],
+      "denyRead": [
+        "~/.aws"
+      ],
+      "allowRead": [
+        "~/.aws/config"
+      ]
+    },
+    "credentials": {
+      "files": [
+        {
+          "path": "~/.netrc",
+          "mode": "deny"
+        }
+      ],
+      "envVars": [
+        {
+          "name": "GITHUB_TOKEN",
+          "mode": "deny"
+        }
+      ]
+    },
+    "ignoreViolations": {
+      "*": [
+        "/dev/tty"
+      ]
+    },
+    "enableWeakerNestedSandbox": false
+  },
+  "env": {
+    "EDITOR": "vim",
+    "GOFLAGS": "-mod=mod",
+    "BASH_DEFAULT_TIMEOUT_MS": "300000"
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "test -x .sxh/hooks/format.sh && .sxh/hooks/format.sh || true",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git status --short 2>/dev/null | head -20"
+          }
+        ]
+      }
+    ]
+  },
+  "disableAllHooks": false,
+  "allowedHttpHookUrls": [
+    "http://127.0.0.1:*"
+  ],
+  "httpHookAllowedEnvVars": [
+    "HOOK_TOKEN"
+  ],
+  "statusLine": {
+    "type": "command",
+    "command": "git branch --show-current 2>/dev/null",
+    "padding": 0,
+    "refreshInterval": 5,
+    "hideVimModeIndicator": false
+  },
+  "subagentStatusLine": {
+    "type": "command",
+    "command": "echo subagent"
+  },
+  "fileSuggestion": {
+    "type": "command",
+    "command": "git ls-files"
+  },
+  "respectGitignore": true,
+  "enableAllProjectMcpServers": false,
+  "enabledMcpjsonServers": [
+    "github"
+  ],
+  "disabledMcpjsonServers": [
+    "experimental-db"
+  ],
+  "allowedMcpServers": [
+    {
+      "serverName": "github"
+    },
+    {
+      "serverName": "filesystem"
+    }
+  ],
+  "deniedMcpServers": [
+    {
+      "serverUrl": "https://mcp.untrusted.example/*"
+    }
+  ],
+  "enabledPlugins": {
+    "code-review@my-marketplace": true
+  },
+  "extraKnownMarketplaces": {
+    "my-marketplace": {
+      "source": {
+        "source": "github",
+        "repo": "example-org/sxh-plugins"
+      }
+    }
+  },
+  "pluginConfigs": {
+    "code-review@my-marketplace": {
+      "options": {
+        "strictness": "high"
+      }
+    }
+  },
+  "skillOverrides": {
+    "pdf": "off"
+  },
+  "disableBundledSkills": false,
+  "disableSkillShellExecution": false,
+  "skillListingMaxDescChars": 1536,
+  "skillListingBudgetFraction": 0.01,
+  "worktree": {
+    "baseRef": "head",
+    "symlinkDirectories": [
+      "node_modules"
+    ],
+    "sparsePaths": [
+      "cmd/",
+      "internal/"
+    ],
+    "bgIsolation": "worktree"
+  },
+  "enableWorkflows": true,
+  "disableWorkflows": false,
+  "workflowKeywordTriggerEnabled": true,
+  "workflowSizeGuideline": "unrestricted",
+  "enableArtifact": true,
+  "disableArtifact": false,
+  "autoMemoryEnabled": true,
+  "autoMemoryDirectory": "~/.sxh/memory",
+  "autoDreamEnabled": false,
+  "claudeMdExcludes": [
+    "**/vendor/**"
+  ],
+  "plansDirectory": ".sxh/plans",
+  "crossSessionInbound": "accept",
+  "askUserQuestionTimeout": "never",
+  "dialogExpiry": "10m",
+  "modelProposedGoals": "alwaysAsk",
+  "doneMeansMerged": false,
+  "totalTokensReminder": "off",
+  "totalTokensReminderBudget": 500000,
+  "totalTokensReminderAfterUserTurn": false,
+  "bashEditDiffEnabled": true,
+  "bashOutputMaxChars": 30000,
+  "respondToBashCommands": false,
+  "skipWebFetchPreflight": false,
+  "fileCheckpointingEnabled": true,
+  "todoFeatureEnabled": true,
+  "prUrlTemplate": "https://github.com/{owner}/{repo}/pull/{number}",
+  "footerLinksRegexes": [
+    "https://ci\\.example\\.com/\\S+"
+  ],
+  "theme": "auto",
+  "tui": "default",
+  "defaultView": "chat",
+  "viewMode": "default",
+  "verbose": false,
+  "editorMode": "normal",
+  "vimInsertModeRemaps": {
+    "jj": "<Esc>"
+  },
+  "preferredNotifChannel": "auto",
+  "inputNeededNotifEnabled": true,
+  "agentPushNotifEnabled": false,
+  "spinnerTipsEnabled": true,
+  "spinnerVerbs": {
+    "mode": "append",
+    "verbs": [
+      "Compiling",
+      "Linting"
+    ]
+  },
+  "spinnerTipsOverride": {
+    "tips": [
+      "Run `make check` before you push."
+    ],
+    "excludeDefault": false
+  },
+  "syntaxHighlightingDisabled": false,
+  "maxProseWidth": 100,
+  "prefersReducedMotion": false,
+  "autoScrollEnabled": true,
+  "wheelScrollAccelerationEnabled": true,
+  "showTurnDuration": true,
+  "showMessageTimestamps": false,
+  "terminalProgressBarEnabled": true,
+  "terminalTitleFromRename": true,
+  "showClearContextOnPlanAccept": true,
+  "promptSuggestionEnabled": true,
+  "emojiCompletionEnabled": true,
+  "awaySummaryEnabled": true,
+  "axScreenReader": false,
+  "disableAgentView": false,
+  "timeFormat": "24-hour",
+  "timeZone": "Europe/Berlin",
+  "companyAnnouncements": [
+    "Welcome! Docs: https://wiki.example.com/sxh"
+  ],
+  "spellcheck": {
+    "enabled": false,
+    "language": "en_US"
+  },
+  "sxhTui": {
+    "motion": "full",
+    "mouse": true,
+    "title": true,
+    "footerStatus": true,
+    "spinnerVerbs": "whimsical",
+    "screenReader": false,
+    "autostart": true,
+    "approvalNotify": "bell",
+    "approvalTitleBadge": true,
+    "highContrast": false,
+    "synchronizedOutput": true
+  },
+  "cleanupPeriodDays": 30,
+  "autoUpdatesChannel": "latest",
+  "minimumVersion": "0.1.67",
+  "pushNotifications": {
+    "webhook": {
+      "url": "http://127.0.0.1:8090/sxh",
+      "headerName": "Authorization",
+      "headerEnv": "SXH_PUSH_TOKEN"
+    }
+  },
+  "daemon": {
+    "log": {
+      "level": "info",
+      "format": "json"
+    },
+    "http": {
+      "enabled": false,
+      "listen": "127.0.0.1:7600"
+    },
+    "workers": {
+      "embedded": 4,
+      "maxTurnIterations": 0,
+      "approvalWaitTimeout": "5m"
+    },
+    "tools": {
+      "shellTimeout": "2m",
+      "maxOutputBytes": 1048576
+    },
+    "network": {
+      "maxRetries": 10,
+      "apiTimeout": "10m"
+    },
+    "mcp": {
+      "startupTimeout": "30s",
+      "callTimeout": "10m"
+    },
+    "processes": {
+      "maxRunning": 16,
+      "quietCheckin": "0s"
+    },
+    "goals": {
+      "maxIterations": 0
+    },
+    "agents": {
+      "maxParallel": 8
+    },
+    "history": {
+      "snapshotRetention": 100
+    },
+    "workspace": {
+      "requireTrust": true
+    },
+    "worktree": {
+      "baseRef": "fresh"
+    }
+  }
+}
