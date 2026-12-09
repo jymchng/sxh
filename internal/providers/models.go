@@ -129,6 +129,11 @@ type ModelInfo struct {
 	SupportsThinking bool
 	// ThinkingMode is how reasoning is requested (Thinking* constants).
 	ThinkingMode string
+	// RejectsDisabledThinking: the model cannot turn thinking off
+	// (Claude Code's rejects_disabled_thinking capability): a request
+	// to turn it off is not honoured, and the terminal says "Thinking
+	// can't be turned off for <model>".
+	RejectsDisabledThinking bool
 	// Pricing is nil when no price list is configured (usage is then
 	// recorded as unpriced; cost is never guessed).
 	Pricing *Pricing

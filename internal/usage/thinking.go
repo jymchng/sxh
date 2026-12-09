@@ -1,0 +1,152 @@
+package usage
+
+import (
+	"context"
+	"strconv"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/netx"
+	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/settings"
+)
+
+// Thinking of a session's model calls, as Claude Code 2.1.337 decides it
+// (its launch code and Aws/vPe):
+//
+//   - the session's switch (session.configure thinking, Alt+T) wins;
+//   - then --thinking (alwaysThinkingEnabled in the flag scope);
+//   - then MAX_THINKING_TOKENS (SXH_MAX_THINKING_TOKENS): above 0 turns
+//     thinking on with that budget, 0 turns it off;
+//   - then alwaysThinkingEnabled: false turns it off;
+//   - else models that support thinking think.
+//
+// CLAUDE_CODE_DISABLE_THINKING (SXH_DISABLE_THINKING) sends no thinking
+// at all, over everything else. A model that rejects disabled thinking
+// keeps thinking when it is turned off otherwise.
+// CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING (SXH_DISABLE_ADAPTIVE_THINKING)
+// makes the 4.6 models (opus-4-6, sonnet-4-6) take a thinking budget
+// instead of adaptive thinking.
+
+// Environment variables of thinking (envx aliases).
+const (
+	EnvMaxThinkingTokens       = "MAX_THINKING_TOKENS"
+	EnvDisableThinking         = "CLAUDE_CODE_DISABLE_THINKING"
+	EnvDisableAdaptiveThinking = "CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING"
+)
+
+// thinking is the thinking decision of a session's calls.
+type thinking struct {
+	off bool // no reasoning (a model that rejects disabling still thinks)
+	// forced: CLAUDE_CODE_DISABLE_THINKING, off for every model.
+	forced bool
+	// noSummary: showThinkingSummaries false, reasoning without its
+	// summary (Claude Code's display "omitted").
+	noSummary bool
+	// budget is MAX_THINKING_TOKENS when above 0 (budget thinking).
+	budget int
+	// noAdaptive: CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING.
+	noAdaptive bool
+}
+
+// envTrue is Claude Code's truthy variable test (1, true, yes, on).
+func envTrue(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
+// thinkingFor resolves the thinking of a session's next call. ctx
+// carries the session's environment (netx.WithEnv).
+func (m *Module) thinkingFor(ctx context.Context, sessionID string, snap *settings.Snapshot) thinking {
+	switchValue := ""
+	if m.app != nil && sessionID != "" {
+		if sess, err := m.app.SessionGet(ctx, sessionID); err == nil && sess != nil {
+			switchValue = sess.Config[application.ConfigThinking]
+		}
+	}
+	return resolveThinking(netx.LookupFor(ctx), switchValue, snap)
+}
+
+// resolveThinking is thinkingFor over its inputs.
+func resolveThinking(lookup netx.Lookup, switchValue string, snap *settings.Snapshot) thinking {
+	var t thinking
+	get := func(name string) string {
+		if lookup == nil {
+			return ""
+		}
+		v, _ := lookup(name)
+		return v
+	}
+	if envTrue(get(EnvDisableThinking)) {
+		t.off, t.forced = true, true
+	}
+	t.noAdaptive = envTrue(get(EnvDisableAdaptiveThinking))
+	if v, set := snap.Bool(settings.KeyThinkingSummaries); set && !v {
+		t.noSummary = true
+	}
+	budget, hasBudget := 0, false
+	if v := strings.TrimSpace(get(EnvMaxThinkingTokens)); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			budget, hasBudget = n, true
+		}
+	}
+	if budget > 0 {
+		t.budget = budget
+	}
+	if t.forced {
+		return t
+	}
+	switch switchValue {
+	case "on":
+		return t
+	case "off":
+		t.off = true
+		return t
+	}
+	if e := snap.Entry(settings.KeyThinking); e != nil && e.Set && e.Scope == settings.ScopeFlag {
+		if v, ok := e.Value.(bool); ok {
+			t.off = !v
+			return t
+		}
+	}
+	if hasBudget {
+		t.off = budget == 0
+		return t
+	}
+	if v, set := snap.Bool(settings.KeyThinking); set && !v {
+		t.off = true
+	}
+	return t
+}
+
+// applyTo writes the decision into a request for model info.
+func (t thinking) applyTo(req *providers.Request, info providers.ModelInfo) {
+	req.ThinkingBudget = 0
+	// --thinking-display (session config) wins over the setting.
+	if t.noSummary && req.ThinkingDisplay == "" {
+		req.ThinkingDisplay = providers.ThinkingOmitted
+	}
+	if t.noAdaptive && req.Thinking == providers.ThinkingAdaptive && adaptiveOptional(info.ID) {
+		req.Thinking = providers.ThinkingBudget
+	}
+	off := t.off && (t.forced || !info.RejectsDisabledThinking)
+	switch {
+	case off:
+		req.Thinking = providers.ThinkingDisabled
+	case info.SupportsThinking:
+		req.ThinkingAlways = true
+		if t.budget > 0 {
+			req.ThinkingBudget = t.budget
+		}
+	}
+}
+
+// adaptiveOptional reports the models CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING
+// moves to budget thinking (Claude Code's O8e: opus-4-6 and sonnet-4-6).
+func adaptiveOptional(id string) bool {
+	l := strings.ToLower(id)
+	return strings.Contains(l, "opus-4-6") || strings.Contains(l, "sonnet-4-6")
+}

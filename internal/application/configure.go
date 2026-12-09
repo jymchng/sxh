@@ -56,6 +56,11 @@ const (
 	// is a subagent definition's prompt: it is sent in Claude Code's
 	// subagent layout. Written at spawn (daemon-managed).
 	ConfigAgentPrompt = "agent_prompt"
+	// ConfigThinking is the session's thinking switch, Claude Code's
+	// Alt+T (set_max_thinking_tokens null|0): "on" or "off" wins over
+	// alwaysThinkingEnabled and MAX_THINKING_TOKENS for this session and
+	// is never persisted; "" follows them. Feature "thinking_toggle".
+	ConfigThinking = "thinking"
 )
 
 // Values of ConfigEntrypoint and ConfigAgentPrompt.
@@ -293,6 +298,13 @@ func (s *Services) registerCoreValidators() {
 			return nil
 		}
 		return fmt.Errorf(`thinking_display must be "summarized" or "omitted"`)
+	})
+	s.RegisterConfigValidator(ConfigThinking, func(_ context.Context, c ConfigCheck) error {
+		switch c.Value {
+		case "", "on", "off":
+			return nil
+		}
+		return fmt.Errorf(`thinking must be "on" or "off"`)
 	})
 	s.RegisterConfigValidator(ConfigBackground, func(_ context.Context, c ConfigCheck) error {
 		switch c.Value {

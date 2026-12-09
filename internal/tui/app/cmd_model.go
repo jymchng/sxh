@@ -985,7 +985,7 @@ func ultrathink(m *Model, text string, o *daemonlink.SubmitOptions) {
 // support, or a level list without xhigh). A model missing from the
 // catalogue is not refused: sxh-daemon validates the level.
 func (m *Model) ultrathinkApplies() bool {
-	if !m.gate(string(daemonlink.GateTurnEffort)) {
+	if !m.gate(string(daemonlink.GateTurnEffort)) || m.ccEnvTrue("CLAUDE_CODE_DISABLE_ULTRATHINK") {
 		return false
 	}
 	switch state.Effort(m.s) {

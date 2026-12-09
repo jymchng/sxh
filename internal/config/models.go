@@ -23,6 +23,9 @@ type ModelConfig struct {
 	// ThinkingMode is "adaptive" or "budget" (Anthropic only): how
 	// reasoning is requested. Empty = decided from the model id.
 	ThinkingMode string `json:"thinking_mode,omitempty"`
+	// RejectsDisabledThinking states that the model cannot turn
+	// thinking off (Claude Code's rejects_disabled_thinking).
+	RejectsDisabledThinking bool `json:"rejects_disabled_thinking,omitempty"`
 	// Pricing enables cost reporting; without it usage is "unpriced".
 	Pricing *ModelPricing `json:"pricing,omitempty"`
 	// Aliases are alternative names accepted wherever a model is named.

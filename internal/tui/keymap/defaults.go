@@ -51,7 +51,7 @@ var defaultBindings = []defaultBinding{
 	{ctx: Global, action: AppCycleMode, keys: []string{"shift+tab"}, desc: "Cycle permission modes"},
 	{ctx: Global, action: AppModelPicker, keys: []string{"alt+p"}, desc: "Open the model picker",
 		help: "to switch model", feature: FeatureModelSwitch, order: 130},
-	{ctx: Global, action: AppToggleThinking, keys: []string{"alt+t"}, desc: "Toggle the reasoning display"},
+	{ctx: Global, action: AppToggleThinking, keys: []string{"alt+t"}, desc: "Turn thinking on or off for this session"},
 	{ctx: Global, action: AppRedraw, keys: []string{"ctrl+l"}, desc: "Clear and redraw the screen"},
 	{ctx: Global, action: AppSuspend, keys: []string{"ctrl+z"}, desc: "Suspend to the shell",
 		help: "to suspend", order: 120},

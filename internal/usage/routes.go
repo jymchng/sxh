@@ -299,7 +299,8 @@ func modelDTO(mi providers.ModelInfo, isDefault bool, levels []string) dto.Model
 		Provider: mi.Provider, Model: mi.ID, Display: mi.Display,
 		ContextWindow: mi.ContextWindow, MaxOutput: mi.MaxOutput,
 		SupportsEffort: mi.SupportsEffort, SupportsThinking: mi.SupportsThinking,
-		Aliases: mi.Aliases, Priced: mi.Priced(), Source: mi.Source, Default: isDefault,
+		RejectsDisabledThinking: mi.RejectsDisabledThinking,
+		Aliases:                 mi.Aliases, Priced: mi.Priced(), Source: mi.Source, Default: isDefault,
 	}
 	if mi.SupportsEffort {
 		d.EffortLevels = append([]string(nil), levels...)

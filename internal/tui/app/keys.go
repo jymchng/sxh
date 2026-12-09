@@ -185,7 +185,7 @@ func (m *Model) tryAction(a keymap.Action, key string, msg tea.KeyPressMsg) (tea
 	case keymap.AppToggleTodos:
 		return m.unavailable("the todo list", "todos"), true
 	case keymap.AppToggleThinking:
-		return m.unavailable("thinking toggles", "thinking"), true
+		return m.toggleThinking(), true
 	}
 	if strings.HasPrefix(string(a), "command:") {
 		return m.runCommand(strings.TrimPrefix(string(a), "command:"), ""), true

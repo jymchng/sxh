@@ -556,6 +556,10 @@ the source uses a Claude Code name that has no entry.
 | `SXH_TOTAL_TOKENS_REMINDER_BUDGET` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER_BUDGET` | reads | starting budget of the padded-countdown reminder, tokens (default 15000000); wins over totalTokensReminderBudget |
 | `SXH_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN` | reads | reminder after each user prompt and re-anchored padded countdown (default on); wins over totalTokensReminderAfterUserTurn |
 | `SXH_DISABLE_FAST_MODE` | `CLAUDE_CODE_DISABLE_FAST_MODE` | reads | no fast mode: /fast is refused and requests never ask for fast output |
+| `SXH_MAX_THINKING_TOKENS` | `MAX_THINKING_TOKENS` | reads | thinking budget of models that take one (above 0 turns thinking on, 0 turns it off); --thinking and the session's Alt+T switch win, it wins over alwaysThinkingEnabled; --max-thinking-tokens sets it |
+| `SXH_DISABLE_THINKING` | `CLAUDE_CODE_DISABLE_THINKING` | reads | no thinking in any model request, over every other thinking control |
+| `SXH_DISABLE_ADAPTIVE_THINKING` | `CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING` | reads | the 4.6 models (opus-4-6, sonnet-4-6) take a thinking budget instead of adaptive thinking |
+| `SXH_DISABLE_ULTRATHINK` | `CLAUDE_CODE_DISABLE_ULTRATHINK` | reads | the ultrathink keyword no longer raises a turn's effort (and is not coloured) |
 | `SXH_DISABLE_BUNDLED_SKILLS` | `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` | reads | no bundled skills (but /doctor; /security-review stays typable but is hidden from the model) or built-in workflows (deep-research, the workflow-authoring skill), as the disableBundledSkills setting |
 | `SXH_DISABLE_ARTIFACT` | `CLAUDE_CODE_DISABLE_ARTIFACT` | reads | turns the Artifact tool off |
 | `SXH_DISABLE_NOTIFICATION_PRESENCE_CHECK` | `CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK` | reads | PushNotification skips the terminal focus and recent-keypress check |

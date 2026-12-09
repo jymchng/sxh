@@ -25,14 +25,17 @@ type ModelPricing struct {
 
 // Model is one entry of model.list. Unknown figures are omitted.
 type Model struct {
-	Provider         string   `json:"provider"`
-	Model            string   `json:"model"`
-	Display          string   `json:"display,omitempty"`
-	ContextWindow    int      `json:"context_window,omitempty"`
-	MaxOutput        int      `json:"max_output,omitempty"`
-	SupportsEffort   bool     `json:"supports_effort"`
-	SupportsThinking bool     `json:"supports_thinking"`
-	EffortLevels     []string `json:"effort_levels,omitempty"`
+	Provider         string `json:"provider"`
+	Model            string `json:"model"`
+	Display          string `json:"display,omitempty"`
+	ContextWindow    int    `json:"context_window,omitempty"`
+	MaxOutput        int    `json:"max_output,omitempty"`
+	SupportsEffort   bool   `json:"supports_effort"`
+	SupportsThinking bool   `json:"supports_thinking"`
+	// RejectsDisabledThinking: the model cannot turn thinking off
+	// (feature thinking_toggle): Alt+T says so instead of asking.
+	RejectsDisabledThinking bool     `json:"rejects_disabled_thinking,omitempty"`
+	EffortLevels            []string `json:"effort_levels,omitempty"`
 	// DefaultEffort is the level a call to the model reasons at when
 	// no effort is chosen (feature model_default_effort): Claude Code's
 	// "(default)" mark in the /model effort row. Empty when unknown.
