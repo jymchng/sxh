@@ -174,7 +174,6 @@ func Dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientIn
 
 // dial is Dial with the server's OAuth grant (nil: none).
 func dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientInfo, httpClient *http.Client, auth *authState, h Handlers) (*Client, error) {
-	var t transport
 	headers := cfg.Headers
 	if cfg.IsHTTP() {
 		h, err := withHelperHeaders(ctx, cfg)
@@ -183,13 +182,19 @@ func dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientIn
 		}
 		headers = h
 	}
-	if cfg.IsWS() {
-		t = newWSTransport(cfg.URL, headers, httpClient)
-	} else if cfg.IsSSE() {
-		t = newSSETransport(cfg.URL, headers, httpClient, auth)
-	} else if cfg.IsHTTP() {
-		t = newHTTPTransport(cfg.URL, headers, httpClient, auth)
-	} else {
+	// peer names what is started or contacted, for the remembered
+	// verdicts of the version probe ("" for transports not probed).
+	var peer string
+	var mk func() transport
+	switch {
+	case cfg.IsWS():
+		mk = func() transport { return newWSTransport(cfg.URL, headers, httpClient) }
+	case cfg.IsSSE():
+		mk = func() transport { return newSSETransport(cfg.URL, headers, httpClient, auth) }
+	case cfg.IsHTTP():
+		peer = "http\x00" + cfg.URL
+		mk = func() transport { return newHTTPTransport(cfg.URL, headers, httpClient, auth) }
+	default:
 		dir := cfg.Cwd
 		switch {
 		case dir == "":
@@ -205,11 +210,38 @@ func dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientIn
 		if workspace != "" {
 			env = append(env, "SXH_PROJECT_DIR="+workspace, "CLAUDE_PROJECT_DIR="+workspace)
 		}
-		t = newStdioTransport(cfg.Command, cfg.Args, env, dir)
+		peer = "stdio\x00" + dir + "\x00" + cfg.Command + "\x00" + strings.Join(cfg.Args, "\x00") + "\x00" + strings.Join(env, "\x00")
+		mk = func() transport { return newStdioTransport(cfg.Command, cfg.Args, env, dir) }
 	}
-	c, err := newClient(t, h)
+	c, err := newClient(mk(), h)
 	if err != nil {
 		return nil, err
+	}
+	c.self = self
+	// Revision 2026-07-28: server/discover first (stdio and streamable
+	// HTTP servers, as Claude Code), unless the server is remembered as
+	// one of an earlier revision.
+	if _, legacy := legacyPeers.Load(peer); peer != "" && !legacy && negotiationAuto() {
+		v, res, err := c.probe(ctx, strings.HasPrefix(peer, "stdio"), probeTimeout(ctx, strings.HasPrefix(peer, "stdio")))
+		switch v {
+		case verdictModern:
+			c.adoptModern(res)
+			return c, nil
+		case verdictError:
+			_ = c.Close()
+			return nil, err
+		case verdictLegacyRestart:
+			// The server closed on the probe: start it again for the
+			// handshake of its revision.
+			legacyPeers.Store(peer, true)
+			_ = c.Close()
+			if c, err = newClient(mk(), h); err != nil {
+				return nil, err
+			}
+			c.self = self
+		default:
+			legacyPeers.Store(peer, true)
+		}
 	}
 	if err := c.initialize(ctx, self); err != nil {
 		_ = c.Close()
