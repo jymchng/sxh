@@ -256,3 +256,26 @@ func TestExpiredTokenIsNotSentAfterFailedRefresh(t *testing.T) {
 		t.Fatalf("after the failed refresh the token is still sent: %q", got)
 	}
 }
+
+// A remote server that does not start its response within the request
+// bound fails that request (Claude Code: 60 s per HTTP request).
+func TestRemoteRequestTimeout(t *testing.T) {
+	old := RequestTimeout
+	RequestTimeout = 150 * time.Millisecond
+	defer func() { RequestTimeout = old }()
+	release := make(chan struct{})
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer hs.Close()
+	defer close(release)
+	cfg := ServerConfig{Name: "slow", MCPServer: config.MCPServer{Type: "http", URL: hs.URL + "/mcp"}}
+	start := time.Now()
+	_, err := Dial(ctxT(t), cfg, "", ClientInfo{Name: "sxh-test"}, hs.Client(), nil)
+	if err == nil || !strings.Contains(err.Error(), "request timed out after 150ms") || time.Since(start) > 5*time.Second {
+		t.Fatalf("Dial = %v after %s", err, time.Since(start))
+	}
+}

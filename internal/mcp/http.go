@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/netx"
@@ -108,7 +109,7 @@ func (t *httpTransport) send(ctx context.Context, msg []byte) error {
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", "application/json, text/event-stream")
-		return t.client.Do(req)
+		return doWithin(t.client, req, cancel)
 	}
 	resp, err := post()
 	if err == nil && resp.StatusCode == http.StatusUnauthorized && t.auth.retryAfter401(ctx) {
@@ -283,4 +284,25 @@ func (t *httpTransport) err() error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.endErr
+}
+
+// RequestTimeout bounds one HTTP request of a remote server until its
+// response starts (Claude Code: 60 s per request for HTTP and SSE
+// servers; the response stream itself is bounded by the call).
+var RequestTimeout = 60 * time.Second
+
+// doWithin sends a request and gives up, through cancel, when no
+// response has started within RequestTimeout.
+func doWithin(client *http.Client, req *http.Request, cancel context.CancelFunc) (*http.Response, error) {
+	var timedOut atomic.Bool
+	timer := time.AfterFunc(RequestTimeout, func() {
+		timedOut.Store(true)
+		cancel()
+	})
+	resp, err := client.Do(req)
+	timer.Stop()
+	if err != nil && timedOut.Load() {
+		return nil, fmt.Errorf("request timed out after %s", RequestTimeout)
+	}
+	return resp, err
 }
