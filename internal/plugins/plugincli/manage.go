@@ -33,6 +33,7 @@ Commands:
   details <name>                       Show a plugin's components and projected token cost
   disable [options] [plugin]           Disable an enabled plugin
   enable [options] <plugin>            Enable a disabled plugin
+  eval [options] [target] [command]    Run eval cases against a plugin and report scored results (sxh plugin eval --help)
   help [command]                       display help for command
   init|new [options] <name>            Scaffold a new plugin at ~/.sxh/skills/<name>/ (auto-loads next session as <name>@skills-dir)
   install|i [options] <plugin>         Install a plugin from available marketplaces (use plugin@marketplace for specific marketplace)
@@ -207,6 +208,8 @@ func runManage(args []string, stdout, stderr io.Writer) int {
 		return c.prune(rest)
 	case "init", "new":
 		return c.init(rest)
+	case "eval":
+		return c.eval(rest)
 	case "tag":
 		return c.tag(rest)
 	}
