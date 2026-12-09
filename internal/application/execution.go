@@ -324,7 +324,7 @@ func (s *Services) reportTurnEnd(jobCtx context.Context, sessID, turnID, final s
 	default:
 		status, errMsg = turn.Failed, runErr.Error()
 		code, retryable = ClassifyTurnError(runErr)
-		if m, ok := providers.DescribeAPIError(runErr); ok {
+		if m, ok := providers.DescribeAPIErrorFor(runErr, s.modelDisplay); ok {
 			apiErr = &m
 		}
 		result = ""

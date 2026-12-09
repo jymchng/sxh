@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- A failed turn's "There's an issue with the selected model" row names
+  a model the catalog knows by its display name, as Claude Code does,
+  and any other model by its id.
+
 ## v0.1.69 — 2026-12-09 — best-guess features, /plugin Installed tab, PR worktree credentials, Claude Code's API error texts
 
 ### Added
