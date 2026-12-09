@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/agents"
 	"io"
 	"mime"
 	"net/http"
@@ -124,6 +125,8 @@ func (m *WebModule) toolProvider(_ *workspace.Workspace, info builtin.SessionInf
 			Summarize: m.summarizer(info.SessionID),
 			SessionID: info.SessionID,
 			TTL:       m.cacheTTL(lookup),
+			// The built-in web-fetch agent reads the page text itself.
+			Raw: sess != nil && sess.Kind == session.KindSubagent && sess.Metadata["subagent_type"] == agents.WebFetch,
 		})
 	}
 	if sess == nil {

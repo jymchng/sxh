@@ -266,6 +266,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	s.RegisterAttachmentResolver(m.resolveAttachment)
 	s.RegisterConfigValidator(ConfigMessagePeers, m.validatePeers)
 	s.RegisterConfigValidator(ConfigHandle, m.validateHandle)
+	s.RegisterConfigValidator(ConfigMaxBudgetUSD, validateMaxBudget)
 	s.RegisterConfigValidator(ConfigAgents, func(_ context.Context, c ConfigCheck) error {
 		if c.Value == "" {
 			return nil
@@ -989,6 +990,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if err != nil {
 		return taskError("task: calling session not found")
 	}
+	if text := m.budgetRefusal(ctx, parent.ID); text != "" {
+		return taskError("%s", text)
+	}
 	set := m.SessionDefinitions(ctx, parent.ID, parent.WorkspacePath)
 	typ := req.SubagentType
 	if typ == "" {
@@ -1494,11 +1498,22 @@ func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr 
 			msg = status
 		}
 		data["truncated"] = false
+		if apiErr, partial := agentAPIError(tr); apiErr != "" {
+			// Claude Code: the error itself, or, when the agent had
+			// written something before a rate limit, an overload or a
+			// server error, that text under the cut-off note.
+			if report := m.partialReport(ctx, tr.ID); partial && report != "" {
+				text, truncated := agents.TruncateResult(report, agents.MaxResultBytes, childID)
+				data["truncated"], data["partial"] = truncated, true
+				return tools.Result{Output: apiErr + "\n" + AgentPartialNote + "\n\n" + text + "\n\n" + footer, Data: data}
+			}
+			return tools.Result{Output: apiErr, IsError: true, Data: data}
+		}
 		return tools.Result{Output: fmt.Sprintf("The subagent did not complete (%s): %s\n%s", status, msg, footer), IsError: true, Data: data}
 	}
 	// Claude Code scans a subagent's report before its reader gets it
 	// (agents.SanitizeReport).
-	text := agents.SanitizeReport(tr.Result)
+	text := m.modelSwitchNote(ctx, childID, tr.ID) + agents.SanitizeReport(tr.Result)
 	text, truncated := agents.TruncateResult(text, agents.MaxResultBytes, childID)
 	data["truncated"] = truncated
 	if strings.TrimSpace(text) == "" {
@@ -1606,7 +1621,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	// (procs.AgentNotification).
 	an := procs.AgentNotice{
 		TaskID: childID, ToolUseID: run.ParentCallID, Description: run.Description,
-		Status: procs.TaskCompleted, Result: m.boundedResult(agents.SanitizeReport(strings.TrimSpace(tr.Result)), childID),
+		Status: procs.TaskCompleted, Result: m.boundedResult(m.modelSwitchNote(ctx, childID, turnID)+agents.SanitizeReport(strings.TrimSpace(tr.Result)), childID),
 	}
 	if c := tr.Metadata[MetaFromCallID]; c != "" {
 		an.ToolUseID = c // resumed by the parent's SendMessage
@@ -1615,6 +1630,12 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	case agents.StatusCompleted:
 	case agents.StatusFailed:
 		an.Status, an.Error = procs.TaskFailed, errText
+		if apiErr, partial := agentAPIError(tr); apiErr != "" {
+			an.Error = apiErr
+			if report := m.partialReport(ctx, tr.ID); partial && report != "" {
+				an.Result = m.boundedResult(apiErr+"\n"+AgentPartialNote+"\n\n"+report, childID)
+			}
+		}
 	default:
 		an.Status = procs.TaskKilled
 		switch nonEmptyStr(stoppedBy, run.StoppedBy) {

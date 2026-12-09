@@ -1,0 +1,148 @@
+package application
+
+// A subagent that ended on an API error, a subagent whose model was
+// switched, and the spending limit of a session tree, with Claude Code
+// 2.1.337's texts (bundle: `Fqe` AgentApiErrorTerminationError, `gia`,
+// `Fu`, the finalize note "This agent switched to", `Ct` in the Agent
+// tool).
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
+)
+
+// AgentAPIErrorHead starts the error of a subagent an API error ended.
+const AgentAPIErrorHead = "Agent terminated early due to an API error"
+
+// AgentPartialNote follows that error when the agent had already
+// written something: the text below it is what it wrote before the
+// error.
+const AgentPartialNote = "Everything below is PARTIAL output recovered from the agent before it was cut off. The agent did NOT finish its task — treat these results as incomplete."
+
+// agentAPIError is Claude Code's text for a child turn that an API
+// error ended ("" when the turn did not fail on one). partial is true
+// for the kinds whose partial output Claude Code hands on (rate_limit,
+// overloaded, server_error).
+func agentAPIError(tr *turn.Turn) (text string, partial bool) {
+	code, _, ok := TurnErrorCode(tr)
+	if !ok {
+		return "", false
+	}
+	switch code {
+	case ErrCodeRateLimit, ErrCodeOverloaded, ErrCodeServer:
+		partial = true
+	case ErrCodeTimeout, ErrCodeNetwork, ErrCodeAuth, ErrCodeBadRequest, ErrCodeProvider:
+	default:
+		return "", false
+	}
+	msg := tr.Error
+	if msg == "" {
+		msg = code
+	}
+	return AgentAPIErrorHead + ": " + msg, partial
+}
+
+// partialReport is the last text a child wrote in a turn that did not
+// complete ("" for none), scanned like a report.
+func (m *AgentsModule) partialReport(ctx context.Context, turnID string) string {
+	rows, err := m.s.db.SQL().QueryContext(ctx,
+		`SELECT content FROM conversation_items WHERE turn_id = ? AND type = ? ORDER BY seq DESC LIMIT 20`,
+		turnID, string(conversation.AssistantMessage))
+	if err != nil {
+		return ""
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var raw string
+		if rows.Scan(&raw) != nil {
+			return ""
+		}
+		var c struct {
+			Text string `json:"text"`
+		}
+		if json.Unmarshal([]byte(raw), &c) == nil && strings.TrimSpace(c.Text) != "" {
+			return agents.SanitizeReport(strings.TrimSpace(c.Text))
+		}
+	}
+	return ""
+}
+
+// modelSwitchNote is Claude Code's line ahead of the report of an agent
+// whose turn fell back to another model ("" when it did not).
+func (m *AgentsModule) modelSwitchNote(ctx context.Context, childID, turnID string) string {
+	evs, err := sqlite.HistoryRepo{}.LatestEventsTx(ctx, m.s.db.SQL(), childID, event.ModelFallback, 8)
+	if err != nil {
+		return ""
+	}
+	for _, ev := range evs { // newest first
+		var p struct {
+			TurnID string `json:"turn_id"`
+			To     struct {
+				Model string `json:"model"`
+			} `json:"to"`
+		}
+		if json.Unmarshal(ev.Payload, &p) == nil && p.TurnID == turnID && p.To.Model != "" {
+			return "⚠ This agent switched to " + p.To.Model + " because its earlier model could not be used.\n"
+		}
+	}
+	return ""
+}
+
+// ConfigMaxBudgetUSD is the session config key holding the spending
+// limit of a session and its subagents, in US dollars (Claude Code's
+// --max-budget-usd; "sxh -p" sets it). At the limit the Agent tool
+// starts no agent.
+const ConfigMaxBudgetUSD = "max_budget_usd"
+
+func validateMaxBudget(_ context.Context, c ConfigCheck) error {
+	if c.Value == "" {
+		return nil
+	}
+	if v, err := strconv.ParseFloat(c.Value, 64); err != nil || v <= 0 {
+		return fmt.Errorf("%s: a positive amount in US dollars", c.Key)
+	}
+	return nil
+}
+
+// budgetRefusal is Claude Code's refusal of an Agent call in a session
+// tree that has spent its budget ("" below the limit or without one).
+func (m *AgentsModule) budgetRefusal(ctx context.Context, sessionID string) string {
+	rootID := m.rootOf(ctx, sessionID)
+	root, err := m.s.SessionGet(ctx, rootID)
+	if err != nil {
+		return ""
+	}
+	raw := strings.TrimSpace(root.Config[ConfigMaxBudgetUSD])
+	max, err := strconv.ParseFloat(raw, 64)
+	if err != nil || max <= 0 {
+		return ""
+	}
+	ids := []string{rootID}
+	if kids, err := m.descendants(ctx, rootID); err == nil {
+		for _, k := range kids {
+			ids = append(ids, k.ID)
+		}
+	}
+	usage, err := m.runs.UsageBySessionTx(ctx, m.s.db.SQL(), ids)
+	if err != nil {
+		return ""
+	}
+	var micro int64
+	for _, u := range usage {
+		micro += u.CostMicroUSD
+	}
+	spent := float64(micro) / 1e6
+	if spent < max {
+		return ""
+	}
+	return fmt.Sprintf("Budget limit reached ($%.2f spent of the $%s maximum). New agents cannot be started. Complete the remaining work directly with your tools, or wrap up with the results you already have.", spent, raw)
+}

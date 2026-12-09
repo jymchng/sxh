@@ -37,6 +37,10 @@ type FetchTool struct {
 	// TTL is the cache lifetime the description mentions.
 	TTL time.Duration
 	Now func() time.Time
+	// Raw returns the page's own text in <fetched-web-content> tags
+	// under a "Fetched" line instead of the small model's answer: the
+	// WebFetch of Claude Code's built-in web-fetch agent (raw.go).
+	Raw bool
 }
 
 type fetchInput struct {
@@ -154,6 +158,13 @@ func (t *FetchTool) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	rest := string(page[offset:])
 	restLen := total - offset
 	preapproved := PreapprovedURL(in.URL)
+	if t.Raw {
+		text, err := t.rawResult(ctx, in, p, offset, preapproved)
+		if err != nil {
+			return tools.Result{}, err
+		}
+		return result(text, p.Bytes, p.Code, p.CodeText), nil
+	}
 	if preapproved && strings.Contains(strings.ToLower(p.ContentType), "text/markdown") && restLen < MaxMarkdownChars {
 		return result(rest, p.Bytes, p.Code, p.CodeText), nil
 	}
