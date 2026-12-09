@@ -30,9 +30,11 @@ sxh --linear          # plain append-only output for screen readers and pipes
 sxh --help            # the subcommands and these flags
 ```
 
-The same binary is the command-line client: when the first argument is
-`daemon`, `session`, `turn`, `events`, `worker`, `permission`, `config`
-or `version`, that subcommand runs instead of the UI. A prompt equal to
+The same binary is the command-line client: when the first argument is a
+command (`daemon`, `doctor`, `agents`, `attach`, `logs`, `stop`, `mcp`,
+`plugin`, `update`, `session`, `turn`, … — `sxh --help` lists them), that
+command runs instead of the UI. A first word one letter away from a
+command is refused (`× unknown command "mcpp"`). A prompt equal to
 one of those names goes after `--` (`sxh -- session`) or after a flag.
 Until 0.1 the UI was a separate `sxh-tui` binary and the daemon was
 `sxhd`; they are now `sxh` and `sxh-daemon`.
@@ -40,8 +42,9 @@ Until 0.1 the UI was a separate `sxh-tui` binary and the daemon was
 ### First run and the model provider
 
 `sxh` finds `sxh-daemon` next to its own executable, then on `PATH`, and
-starts it detached with the resolved configuration file (`--config`, else
-`$SXH_CONFIG`, else `~/.sxh/config.json`) and socket. The daemon's
+starts it detached with the flag settings (`--daemon-settings`, else
+`$SXH_DAEMON_SETTINGS`; the daemon also reads `~/.sxh/settings.json` and
+the managed settings) and the socket. The daemon's
 log is `<data_dir>/daemon.log`.
 
 The daemon chooses the provider (docs/configuration.md): the configured
@@ -57,28 +60,37 @@ Set an API key, then restart the daemon:
   export ANTHROPIC_API_KEY=...    (or OPENAI_API_KEY=...)
   sxh daemon stop && sxh
 
-Or describe a provider in ~/.sxh/config.json, for example an
+Or describe a provider in ~/.sxh/settings.json, for example an
 OpenAI-compatible endpoint:
-  {"providers": {"default": "main", "registry": {"main": {
-    "type": "openai", "model": "your-model",
-    "base_url": "http://localhost:4000/v1",
-    "api_key_env": "OPENAI_API_KEY"}}}}
+  {"model": "main/your-model",
+   "providers": {"main": {
+     "type": "openai",
+     "baseUrl": "http://localhost:4000/v1",
+     "apiKeyEnv": "OPENAI_API_KEY"}}}
+
+"type" is "anthropic" or "openai"; the key is read from the variable
+named by "apiKeyEnv" and is never written to disk.
 ```
+
+(A provider also needs `"discoverModels": true`, `"models"` or its own
+`"model"`; see [configuration](../configuration.md#providers).)
 
 A prompt sent in that state is refused by the daemon and put back into
 the composer; `sxh -p` prints the notice and exits 1. The daemon reads
 its environment when it starts, which is why a running daemon has to be
 stopped (`sxh daemon stop`; sessions are kept) to pick up a new key.
 
-Exit codes: 0 ok, 1 error (including sxh-daemon unreachable), 2 bad flags,
-5 session not found, 10 turn failed, 11 approval pending (headless),
+Exit codes: 0 ok, 1 error (including sxh-daemon unreachable and unknown
+options; the scripting commands `session`, `turn` and `events` exit 2 on
+their own bad flags), 5 session not found, 10 turn failed, 11 approval pending (headless),
 129 SIGHUP, 130 interrupted.
 
 The socket comes from the first of these that is set:
 1. `--socket`;
-2. the daemon config (`SXH_SOCKET_PATH`, `socket.path`).
+2. the daemon settings (`SXH_SOCKET_PATH`, `daemon.socket.path`, also from
+   `--daemon-settings`).
 
-If none is set, it is `sxh.sock` in the runtime directory (for example `$XDG_RUNTIME_DIR/sxh/<id>/`; see [configuration](../configuration.md#runtime-directory)). Client preferences
+If none is set, it is `sxh.sock` in the runtime directory (for example `$XDG_RUNTIME_DIR/sxh/<id>/`; see [daemon settings](../daemon-settings.md#runtime-directory)). Client preferences
 live where Claude Code keeps them, and the TUI reads and writes them
 through sxh-daemon (`settings.get`, `settings.update`): Claude Code's keys
 (`theme`, `editorMode`, `verbose`, `statusLine`, `preferredNotifChannel`,
@@ -94,8 +106,9 @@ is not read: sxh warns at start until it is deleted. Custom themes are
 `~/.sxh/themes/<name>.json`. `statusLine {type: "command", command, padding,
 refreshInterval}` runs a shell command with the session as JSON on stdin; its first output
 line replaces the right side of the footer. Key overrides go in
-`~/.sxh/keybindings.json`. `SXH_CONFIG_DIR` replaces `~/.sxh` for all of these. Older versions used the
-XDG directories; they are moved into `~/.sxh` automatically ([details](../cc-parity/claude-storage.md)).
+`~/.sxh/keybindings.json`. `SXH_CONFIG_DIR` replaces `~/.sxh` for all of these. Versions up to
+0.1.27 used the XDG directories; sxh does not read or move them: move the
+files by hand once ([details](../cc-parity/claude-storage.md#7-moving-from-the-xdg-directories-by-hand)).
 
 ## Packages
 

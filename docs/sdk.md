@@ -97,6 +97,11 @@ Typed helpers decode into the SDK's own structs:
 | permissions | `PermissionList`, `PermissionGet`, `PermissionDecide` |
 | workers, tools | `WorkerList`, `ToolsList` |
 | models, usage | `ModelList`, `SessionUsage`, `RuntimeUsage` ([protocol/models.md](protocol/models.md)) |
+| more | `SubscribeAll`, `AgentCancelAll`, `ScheduleMove`, `SandboxStatus`, `GoalSet`/`GoalGet`/`GoalClear`, `MCPList` and the other `MCP*`, `PluginList`/`PluginEnable`/`PluginDisable`/`PluginValidate`, `Workflow*`, `Profiles*` |
+| session sockets | `DialSession`, `SessionSocketDialer` ([protocol/transport.md](protocol/transport.md#session-sockets)) |
+
+Methods without a typed helper, such as `agent.autofix_pr`,
+`permission.auto_mode.setup.*` and `runtime.heapdump`, go through `Do`.
 
 The first helpers (`Health`, `SessionCreate`, `SessionAttach`,
 `TurnSubmit`, `TurnCancel`, `Approve`, `Deny`) still return

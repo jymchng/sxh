@@ -414,11 +414,12 @@ make tui-e2e-tmux   # terminal end-to-end scenarios in tmux
 ```
 
 > [!NOTE]
-> **CI is the production gate.** The full suite (Linux and macOS, race
-> detector, coverage, terminal end-to-end tests) runs in
-> [GitHub Actions](.github/workflows/ci.yml), and a release runs it again
-> before it publishes. A green CI run is what "ready to ship" means; locally,
-> run the packages you changed.
+> **CI is the production gate.** The full suite (all tests in shards, race
+> detector, coverage gate, terminal end-to-end tests on two backends, a
+> macOS portability job) runs in [GitHub Actions](.github/workflows/ci.yml),
+> and a release runs it again before it publishes. A green CI run is what
+> "ready to ship" means; locally, run the packages you changed
+> ([development guide](docs/development.md#ci-is-the-production-gate)).
 
 See [docs/development.md](docs/development.md) for the layout, the
 testing strategy and the coverage method, and [CHANGELOG.md](CHANGELOG.md)
