@@ -38,6 +38,8 @@ func TestPluginInstalledTabServersAndSkills(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The skill's state is written to the project's local settings.
+	f.do("workspace.trust.set", map[string]any{"path": f.workspace, "trusted": true})
 	term := f.start(normal)
 	submit(term, "/plugin")
 	term.WaitFor(harness.All("Installed", "Needs attention", "✘ broken", "MCP     failed", "Skills", "✔ greet",
@@ -45,13 +47,13 @@ func TestPluginInstalledTabServersAndSkills(t *testing.T) {
 	term.Checkpoint("plugin-installed-tab")
 
 	// Enter on the server: Claude Code's MCP server view.
-	term.Type("broken")
-	term.WaitFor("⌕ broken")
+	term.Type("bro") // no j or k: they move the cursor
+	term.WaitFor("⌕ bro")
 	term.Send(harness.KeyEnter)
 	term.WaitFor(harness.All("MCP server", "✘ failed", "Reconnect", "Disable in this project"))
 	term.Checkpoint("plugin-installed-server")
 	term.Send(harness.KeyEsc)
-	term.WaitFor("⌕ broken")
+	term.WaitFor("⌕ bro")
 
 	// Space turns it off: it moves under Show disabled.
 	term.Send(harness.KeySpace)

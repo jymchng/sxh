@@ -2,13 +2,14 @@
 // EXT-16) as Claude Code draws it: "Plugins" with the tabs Discover,
 // Installed, Marketplaces and Errors (N) (market.go has the two
 // marketplace tabs, captured from 2.1.339). Installed searches the plugins ("⌕ Search
-// installed items…") grouped as "Needs attention", "Project" and "User";
+// installed items…") grouped as "Needs attention", "Project" and "User",
+// with the session's MCP servers and skills (installed.go);
 // a plugin's view lists every component, what would run with the user's
 // rights and the network hosts, with Enable/Disable plugin and Uninstall.
 // Enabling goes through a trust prompt that shows all of that and sends
 // the digest the user reviewed, so sxh-daemon refuses when the files
 // changed since. Errors lists what failed to load, ending with "No plugin
-// errors". Data: plugin.list (docs/protocol/extensions.md).
+// errors". Data: plugin.list, mcp.list, skills.list (docs/protocol/extensions.md).
 package plugins
 
 import (

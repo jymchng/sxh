@@ -1,8 +1,8 @@
 package plugins
 
 // The Installed tab's MCP servers and skills, as Claude Code 2.1.339 lists
-// them next to the plugins (captured live, docs/cc-parity: "/plugin
-// Installed"):
+// them next to the plugins (captured live:
+// docs/cc-parity/captures/plugin-installed/README.md):
 //
 //	  Needs attention
 //	  ✘ echoer             MCP     failed · from hello
@@ -355,7 +355,7 @@ func (d *Dialog) installedRows(env dialogs.Env) []kit.Row {
 	for _, scope := range scopes {
 		var rows []kit.Row
 		for _, p := range d.list.Plugins {
-			if p.Scope == scope && !attention(p) {
+			if p.Scope == scope && !attention(p) && !pluginOff(p) {
 				rows = append(rows, d.pluginRow(env, p))
 				rows = append(rows, d.pluginServers(env, p, func(s mcpdlg.Server) bool { return !serverAttention(s) && !serverOff(s) })...)
 			}
@@ -380,21 +380,35 @@ func (d *Dialog) installedRows(env dialogs.Env) []kit.Row {
 		skills = append(skills, d.skillRow(env, s))
 	}
 	group("Skills", skills)
-	if off := d.offServers(); len(off) > 0 {
+	offPlugins, offServers := d.offPlugins(), d.offServers()
+	if n := len(offPlugins) + len(offServers); n > 0 {
 		word := "Show"
 		if d.inst.showDisabled {
 			word = "Hide"
 		}
-		out = append(out, kit.Row{Key: disabledKey, Text: word + " disabled (" + itoa(len(off)) + ")"})
+		out = append(out, kit.Row{Key: disabledKey, Text: word + " disabled (" + itoa(n) + ")"})
 		if d.inst.showDisabled {
-			var last string
-			for _, s := range off {
-				if g := scopeLabel(serverGroup(s)); g != last {
-					out = append(out, kit.Row{Text: g})
-					last = g
+			for _, scope := range scopes {
+				var rows []kit.Row
+				for _, p := range offPlugins {
+					if p.Scope == scope {
+						rows = append(rows, d.pluginRow(env, p))
+					}
 				}
-				out = append(out, d.serverRow(env, s, false, false))
+				for _, s := range offServers {
+					if serverGroup(s) == scope {
+						rows = append(rows, d.serverRow(env, s, false, false))
+					}
+				}
+				group(scopeLabel(scope), rows)
 			}
+			var rest []kit.Row
+			for _, s := range offServers {
+				if !slicesContains(scopes, serverGroup(s)) {
+					rest = append(rest, d.serverRow(env, s, false, false))
+				}
+			}
+			group("Plugin", rest)
 		}
 	}
 	return out
@@ -432,6 +446,19 @@ func (d *Dialog) pluginServers(env dialogs.Env, p Plugin, keep func(mcpdlg.Serve
 	for _, s := range d.inst.servers {
 		if s.Plugin == p.Name && keep(s) {
 			out = append(out, d.serverRow(env, s, true, false))
+		}
+	}
+	return out
+}
+
+// pluginOff: a disabled plugin is listed under "Show disabled".
+func pluginOff(p Plugin) bool { return p.Status == "disabled" && !attention(p) }
+
+func (d *Dialog) offPlugins() []Plugin {
+	var out []Plugin
+	for _, p := range d.list.Plugins {
+		if pluginOff(p) {
+			out = append(out, p)
 		}
 	}
 	return out

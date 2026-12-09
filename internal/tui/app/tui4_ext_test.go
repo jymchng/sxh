@@ -786,6 +786,8 @@ func TestGoldenPluginDetail(t *testing.T) {
 		f.command("/plugin")
 		f.key("down")
 		f.key("down")
+		f.key("enter") // Show disabled (1)
+		f.key("down")
 		f.key("enter")
 	})
 }
@@ -816,7 +818,10 @@ func TestPluginInstalledTabAndDetailListsEveryComponent(t *testing.T) {
 	}
 	f.mustContain("Plugins  Discover   Installed   Marketplaces   Errors (3)", "⌕ Search installed items…", "Needs attention", "⚠ lint", "Plugin  project · partly loaded · 1 skill",
 		"⚠ notes", "Plugin  user · changed since enabled · not loaded · 2 commands",
-		"User", "◯ toolkit", "Plugin  user · disabled · 1 command · 1 hook · 1 MCP server · 1 output style")
+		"Show disabled (1)")
+	if strings.Contains(f.screen(), "toolkit") {
+		t.Fatalf("a disabled plugin is listed before Show disabled is chosen:\n%s", f.screen())
+	}
 	f.key("enter") // lint
 	f.mustContain("lint 0.3.0", "Plugin", "⚠ partly loaded", "Project linters", "1. Disable plugin", "2. Uninstall", "Components (1)", "skill lint:fix", "Fix lint errors",
 		"Runs with your rights (0)", "nothing", "Problems (2)", "skills/old/SKILL.md: missing description", "plugin.json: no author")
@@ -825,6 +830,9 @@ func TestPluginInstalledTabAndDetailListsEveryComponent(t *testing.T) {
 	f.key("enter") // notes (changed)
 	f.mustContain("The files changed since this plugin was enabled", "1. Review and enable again", "2. Disable plugin", "3. Uninstall")
 	f.key("esc")
+	f.key("down")
+	f.key("enter") // Show disabled (1)
+	f.mustContain("Hide disabled (1)", "User", "◯ toolkit", "Plugin  user · disabled · 1 command · 1 hook · 1 MCP server · 1 output style")
 	f.key("down")
 	f.key("enter") // toolkit
 	f.mustContain("Digest:", "3f9a1c2b4d5e…", "1. Enable plugin", "2. Uninstall", "Components (4)", "command toolkit:deploy", "Deploy the app",
@@ -863,6 +871,8 @@ func TestPluginEnableGoesThroughTrustPromptWithDigest(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/plugin")
 	f.key("down")
+	f.key("down")
+	f.key("enter") // Show disabled (1)
 	f.key("down")
 	f.key("enter")
 	f.key("enter") // Enable plugin
@@ -971,6 +981,8 @@ func TestPluginDisable(t *testing.T) {
 		t.Fatalf("params %+v", p)
 	}
 	h.key("down")
+	h.key("down")
+	h.key("enter") // Show disabled (1)
 	h.key("down")
 	h.key("space")
 	h.mustContain("Enable plugin toolkit 1.2.0?")
