@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/mcp/mcptest"
@@ -226,5 +227,32 @@ func TestPoolForbiddenNeedsAuth(t *testing.T) {
 	st, err := p.Ensure(ctxT(t), "/ws", "remote")
 	if !IsAuthRequired(err) || st.Status != StatusNeedsAuth || !st.NextRetry.IsZero() {
 		t.Fatalf("403 connect: %+v, %v", st, err)
+	}
+}
+
+// An expired token whose refresh fails is not sent: the request goes
+// without a token, as in Claude Code.
+func TestExpiredTokenIsNotSentAfterFailedRefresh(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
+	}))
+	defer ts.Close()
+	store := &FileTokenStore{Path: filepath.Join(t.TempDir(), "mcp-oauth.json")}
+	old := &Token{AccessToken: "old", RefreshToken: "r", ClientID: "c", TokenEndpoint: ts.URL + "/token"}
+	old.ExpiresAt = time.Now().Add(-time.Hour)
+	if err := store.Save("k", old); err != nil {
+		t.Fatal(err)
+	}
+	a := newAuthState(store, "k", ts.Client())
+	req, _ := http.NewRequest("POST", "http://127.0.0.1/mcp", nil)
+	a.apply(req)
+	if req.Header.Get("Authorization") != "Bearer old" {
+		t.Fatalf("before the refresh: %q", req.Header.Get("Authorization"))
+	}
+	a.prepare(ctxT(t))
+	req, _ = http.NewRequest("POST", "http://127.0.0.1/mcp", nil)
+	a.apply(req)
+	if got := req.Header.Get("Authorization"); got != "" {
+		t.Fatalf("after the failed refresh the token is still sent: %q", got)
 	}
 }
