@@ -65,6 +65,9 @@ type modelList struct {
 		FastModel   string `json:"fast_model"`
 		FastPreview bool   `json:"fast_preview"`
 		Effort      string `json:"effort"`
+		// EffortEnv: CLAUDE_CODE_EFFORT_LEVEL when it sets the effort.
+		EffortEnv      string `json:"effort_env"`
+		EffortEnvLevel string `json:"effort_env_level"`
 	} `json:"session"`
 }
 
@@ -450,6 +453,9 @@ type effortTarget struct {
 	known   bool
 	info    state.ModelInfo
 	levels  []string
+	// env and envLevel: CLAUDE_CODE_EFFORT_LEVEL's value and the level it
+	// means ("auto"), when it overrides the session's effort.
+	env, envLevel string
 }
 
 // effortModel resolves the session's model and its effort levels.
@@ -466,6 +472,7 @@ func (m *Model) effortModel(then func(m *Model, t effortTarget) tea.Cmd) tea.Cmd
 		t := effortTarget{id: name, name: name, levels: levels, current: state.Effort(m.s)}
 		if l != nil && l.Session != nil {
 			t.current = l.Session.Effort
+			t.env, t.envLevel = l.Session.EffortEnv, l.Session.EffortEnvLevel
 		}
 		if info, ok := state.FindModel(models, p, name); ok {
 			t.known, t.info, t.name, t.id = true, info, displayName(info), info.Model
@@ -610,7 +617,16 @@ func (m *Model) setEffortLevel(args, level string, sessionOnly bool, t *effortTa
 		var text string
 		capped := effortState(m).capped
 		effortState(m).capped = ""
+		shown := level
+		if shown == "" {
+			shown = "auto"
+		}
 		switch {
+		case t != nil && t.env != "" && t.envLevel != shown && level == "max":
+			// Claude Code's /effort under CLAUDE_CODE_EFFORT_LEVEL.
+			text = "Not applied: CLAUDE_CODE_EFFORT_LEVEL=" + t.env + " overrides effort this session, and " + shown + " is session-only (nothing saved)"
+		case t != nil && t.env != "" && t.envLevel != shown:
+			text = "CLAUDE_CODE_EFFORT_LEVEL=" + t.env + " overrides this session — clear it and " + shown + " takes over"
 		case capped != "" && sessionOnly:
 			text = capped + " (this session only): " + effortDescription(level)
 		case capped != "":

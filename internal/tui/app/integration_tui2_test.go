@@ -175,6 +175,7 @@ func TestLiveMentionFiles(t *testing.T) {
 	if !strings.Contains(menu, "src/main.go") {
 		t.Fatalf("mention menu:\n%s", menu)
 	}
+	f.key("down")
 	f.key("enter")
 	if got := f.m.comp.Value(); got != "see @src/main.go " {
 		t.Fatalf("accepted %q", got)

@@ -458,8 +458,9 @@ func New(o Options) *Hub {
 	h.sel = o.CameFrom
 	h.def = Defaults{Isolate: "shared"}
 	h.in = composer.New(composer.Options{
-		Commands:  hubCommands,
-		IsCommand: func(name string) bool { return hubCommandNames[name] },
+		MentionSelectFirst: true,
+		Commands:           hubCommands,
+		IsCommand:          func(name string) bool { return hubCommandNames[name] },
 		ShellUnavailable: func() string {
 			if h.o.CanShell {
 				return ""

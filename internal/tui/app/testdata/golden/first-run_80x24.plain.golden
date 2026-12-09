@@ -19,6 +19,6 @@ OpenAI-compatible endpoint:
 named by "apiKeyEnv" and is never written to disk.
 
 ───────────────────────────────────────────────────────────────────── calc-mod ─
-❯
+❯ Try "edit <filepath> to…"
 ────────────────────────────────────────────────────────────────────────────────
   ? for shortcuts

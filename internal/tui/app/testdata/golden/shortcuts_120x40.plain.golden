@@ -32,7 +32,7 @@
 
 
 ───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─
-❯
+❯ Try "edit <filepath> to…"
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   / for commands                         esc esc to clear input                 ctrl+shift+_ to undo
   pgup/pgdn to scroll                    ctrl+o to see full transcript          ctrl+z to suspend

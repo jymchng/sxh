@@ -270,7 +270,7 @@ func (m *Model) noSelection(t token, rows []menuRow) bool {
 	if m.menuMoved || len(rows) == 0 {
 		return false
 	}
-	if t.kind == menuMention {
+	if t.kind == menuMention && !m.opts.MentionSelectFirst {
 		// Claude Code's "@" list opens with no row selected
 		// (selectedSuggestion -1): Enter sends the prompt, an arrow key
 		// moves into the list, Tab completes.

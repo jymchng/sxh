@@ -94,6 +94,10 @@ type Options struct {
 	// it can). nil means shell mode is unavailable.
 	ShellUnavailable func() string
 	Now              func() time.Time // injectable clock (tests)
+	// MentionSelectFirst opens the "@" list with its first row selected
+	// (the hub's box, where Enter picks the workspace or agent). The
+	// session's prompt opens it with no row selected, as Claude Code.
+	MentionSelectFirst bool
 }
 
 // Result is what a key, action or paste did.

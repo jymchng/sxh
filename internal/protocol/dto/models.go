@@ -151,6 +151,11 @@ type SessionModel struct {
 	FastPreview bool   `json:"fast_preview,omitempty"`
 	// Effort is the configured effort ("" = provider default).
 	Effort string `json:"effort,omitempty"`
+	// EffortEnv is the value of CLAUDE_CODE_EFFORT_LEVEL (SXH_EFFORT_LEVEL)
+	// when it sets the session's effort, over Effort; EffortEnvLevel is
+	// the level it means ("auto" for the model's default).
+	EffortEnv      string `json:"effort_env,omitempty"`
+	EffortEnvLevel string `json:"effort_env_level,omitempty"`
 	// EffortApplies is false when the model takes no effort setting
 	// (the configured effort is then not sent).
 	EffortApplies bool `json:"effort_applies"`

@@ -3,6 +3,7 @@ package usage
 import (
 	"context"
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/netx"
 	"net/url"
 	"strings"
 	"time"
@@ -203,6 +204,20 @@ func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, 
 	if sessCfg != nil {
 		sm := m.SessionModel(ctx, sessCfg)
 		sm.FastModel, sm.FastPreview = m.fastTarget(ctx, sm.Provider, sm.Model)
+		if sess, err := m.app.SessionGet(ctx, sessionID); err == nil && sess != nil {
+			lookup := netx.Aliased(nil)
+			if e := m.app.SessionNetEnv(ctx, sess); e != nil && e.Lookup() != nil {
+				lookup = netx.Aliased(e.Lookup())
+			}
+			if level, set := envEffort(lookup); set {
+				// CLAUDE_CODE_EFFORT_LEVEL overrides the session's effort.
+				raw, _ := lookup(EnvEffortLevel)
+				sm.EffortEnv, sm.EffortEnvLevel = raw, level
+				if level == "" {
+					sm.EffortEnvLevel = "auto"
+				}
+			}
+		}
 		out.Session = &sm
 		if snap, err := m.app.SettingsForSession(ctx, sessionID); err == nil && snap != nil {
 			m.applyPickerSettings(ctx, out, snap)

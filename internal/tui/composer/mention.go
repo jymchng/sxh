@@ -92,7 +92,7 @@ func (m *Model) MentionWantsMore() bool {
 	if !ok || q != m.mentions.query || !m.mentions.more || m.mentions.loading {
 		return false
 	}
-	return m.menuMoved && m.menuSel >= len(m.mentions.items)-1
+	return (m.menuMoved || m.opts.MentionSelectFirst) && m.menuSel >= len(m.mentions.items)-1
 }
 
 func (m *Model) mentionRows(q string) []menuRow {
