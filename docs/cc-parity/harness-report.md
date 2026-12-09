@@ -72,7 +72,62 @@ requests, a body field dropped or a tool schema changed shows up there.
 After a deliberate change, classify the difference in `known.json` (or
 re-record the captures with `--golden` when Claude Code changed).
 
-Generated 2026-12-09 19:54 UTC from Claude Code 2.1.339 and sxh 0.1.69 (sxh).
+## Findings that need the owner or a decision
+
+1. **The claude-code beta on api.anthropic.com.** In the proxy runs
+   (`plain/api`, `errors/credit-api`) Claude Code 2.1.339, with a plain
+   `ANTHROPIC_API_KEY` and no login, sends `anthropic-beta:
+   claude-code-20250219,…` to api.anthropic.com itself, with
+   `x-app: cli`, `x-claude-code-session-id`, `x-claude-code-request-class:
+   main`, `metadata.user_id`, and a first system block
+   `x-anthropic-billing-header: cc_version=2.1.339.<build>;
+   cc_entrypoint=sdk-cli;`. So the beta alone is not what Claude Code
+   avoids. sxh since v0.1.67 sends the beta only to other base URLs and
+   never sends the billing block, the identification headers or
+   metadata. A plausible reading of the owner's report (unverifiable
+   offline) is that Anthropic accepts the claude-code beta on an API key
+   when the request also carries Claude Code's billing attribution, and
+   refuses it without; sxh's current choice (no beta, no attribution) is
+   the safe one. Decision needed: record it in differences-from-cc.md
+   (known entries `a-betas`, `a-identity-headers`, `b-billing`).
+2. **What Claude Code sends to Anthropic besides the model API.** Even
+   with `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` and only an API key,
+   Claude Code calls `api.anthropic.com/api/claude_code/settings` and
+   `/api/claude_code/policy_limits` with the key at start. Without the
+   variable it also calls GrowthBook (`/api/eval/sdk-…`),
+   `/api/claude_cli/bootstrap`, `/api/directory/server-urls`,
+   `/api/claude_code_penguin_mode`,
+   `/api/claude_code/organizations/metrics_enabled` and
+   `/api/event_logging/v2/batch`. None of these needs a claude.ai login.
+   sxh calls none of them (owner decision: nothing but the model API goes
+   to Anthropic). Every request sxh made went to `/v1/messages`, which
+   Claude Code also calls with an API key; the harness has no claude.ai
+   login to compare the logged-in requests with.
+3. **The workspace trust is not read from `~/.sxh.json`.** Claude Code
+   skips its trust dialog when `projects[<dir>].hasTrustDialogAccepted`
+   is true in its global file; sxh keeps trust in sxh-daemon's database,
+   writes the flag to `~/.sxh.json` as a mirror and never reads it back,
+   so a seeded or copied global file still shows the dialog
+   (internal/homestore/sidefiles.go writes it; the trust module,
+   internal/server/routes_trust.go, does not read it). Class a.
+4. **sxh-daemon's 5 second start limit.** On the loaded machine one
+   interactive and one print run failed with "sxh-daemon did not become
+   healthy within 5s" (internal/tui/daemonlink/autostart.go:151); Claude Code has no
+   such failure. A longer limit, or waiting while the daemon's process is
+   alive, would avoid it. Class a.
+5. **Claude Code facts the harness measured** (for the remaining
+   waves): default effort `medium` for the 5.5 models and `high` for
+   claude-sonnet-4-6 (max_tokens 32000); thinking `adaptive` always,
+   even with `alwaysThinkingEnabled: false` and `MAX_THINKING_TOKENS`;
+   `display: updates` only with stream-json or interactively; 429 is
+   retried 10 times with exponential delays capped near 32 s (the
+   `retry-after: 1` header does not shorten them), 529 three times in
+   `-p`; `x-stainless-retry-count` stays 0 (Claude Code retries above
+   the SDK); the title request uses claude-haiku-5-5 and only
+   interactively; `/context` in `-p` makes 25 `count_tokens` requests;
+   the general-purpose subagent runs asynchronously in `-p` too.
+
+Generated 2026-12-09 20:00 UTC from Claude Code 2.1.339 and sxh 0.1.69 (sxh).
 
 ## Summary
 

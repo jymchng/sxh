@@ -49,10 +49,14 @@ func TestRequestShapes(t *testing.T) {
 	sxh := sxhBinary(t)
 	used := map[string]bool{}
 	var mu sync.Mutex
+	// At most four runs at a time: each starts its own sxh-daemon.
+	sem := make(chan struct{}, 4)
 	t.Run("runs", func(t *testing.T) {
 		for _, r := range runs {
 			t.Run(r.ID(), func(t *testing.T) {
 				t.Parallel()
+				sem <- struct{}{}
+				defer func() { <-sem }()
 				if r.Network == NetProxy && runtime.GOOS != "linux" {
 					t.Skip("the proxy runs trust the stub's authority with SSL_CERT_FILE, which Go reads on Linux only")
 				}
