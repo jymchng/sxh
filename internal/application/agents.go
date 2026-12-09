@@ -1587,6 +1587,12 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		return // a blocking SubagentStop hook continues the run
 	}
 	if status == agents.StatusCompleted && !recovering {
+		// As Claude Code 2.1.337, the background commands a foreground
+		// subagent started end with its run; a background subagent's
+		// outlive its turn.
+		if !run.Background {
+			m.stopRunShells(ctx, childID)
+		}
 		// Background work the child started keeps the run open
 		// (AGENT-11); its completion notice continues the run.
 		if w := m.waitingOf(ctx, childID); w != nil {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/pkg/client"
 )
 
 // AGENT-11: a background child that ends its turn while a shell it
@@ -204,4 +205,61 @@ func TestChildShellsReportedToParent(t *testing.T) {
 	if seen[0] != 1 || seen[1] != 0 {
 		t.Fatalf("subagent.shells %v, want [1 0]", seen)
 	}
+}
+
+// As Claude Code 2.1.337: a background command a foreground subagent
+// started ends with that subagent's run; the run finishes at once
+// instead of waiting on it.
+func TestForegroundChildShellEndsWithItsRun(t *testing.T) {
+	h := start(t)
+	sh, _ := json.Marshal(map[string]any{"command": "sleep 60", "description": "Watch the logs", "run_in_background": true})
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{
+			calls(taskCall("c1", "watcher", "WATCHER go", false)),
+			text("done"),
+		}},
+		{Name: "child", Match: "^WATCHER", Steps: []fake.ScriptStep{
+			calls(fake.ToolCall{ID: "s1", Name: "Bash", Args: sh}),
+			text("watching"),
+		}},
+		{Name: "notice", Match: "Background command|<summary>", Then: "repeat_last", Steps: []fake.ScriptStep{text("noted")}},
+	}})
+	sid := h.session("p", "approver")
+	tid := h.submit(sid, "spawn")
+	var apID, child string
+	h.eventually("the child's Bash approval", func() bool {
+		kids := h.children(sid)
+		if len(kids) != 1 {
+			return false
+		}
+		child = kids[0]
+		evs := h.events(child, "permission.requested")
+		if len(evs) == 0 {
+			return false
+		}
+		apID, _ = payload(evs[0])["approval_id"].(string)
+		return apID != ""
+	})
+	if _, err := h.c.Approve(h.ctx, apID, ""); err != nil {
+		t.Fatal(err)
+	}
+	h.waitTurn(sid, tid, "COMPLETED")
+	if n := len(h.events(sid, "subagent.waiting")); n != 0 {
+		t.Fatalf("a foreground run waited on its shell (%d waiting events)", n)
+	}
+	if n := len(h.events(sid, "subagent.completed")); n != 1 {
+		t.Fatalf("completions = %d", n)
+	}
+	h.eventually("the shell stopped", func() bool {
+		ps, err := h.c.ProcessList(context.Background(), client.ProcessListOptions{SessionID: child})
+		if err != nil {
+			return false
+		}
+		for _, p := range ps {
+			if p.Running() {
+				return false
+			}
+		}
+		return len(ps) == 1
+	})
 }
