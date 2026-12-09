@@ -530,9 +530,9 @@
     "tools": { "shellTimeout": "2m", "maxOutputBytes": 1048576 },
     "network": { "maxRetries": 10, "apiTimeout": "10m" },
     "mcp": { "startupTimeout": "30s", "callTimeout": "10m" },
-    "processes": { "maxRunning": 16, "quietCheckin": "0s" },
+    "processes": { "maxRunning": 64, "quietCheckin": "0s" },
     "goals": { "maxIterations": 0 },
-    "agents": { "maxParallel": 8 },
+    "agents": { "maxParallel": 20 },
     "history": { "snapshotRetention": 100 },
     // Refuse sessions in folders nobody has trusted.
     "workspace": { "requireTrust": true },

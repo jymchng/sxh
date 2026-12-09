@@ -414,14 +414,14 @@
       "callTimeout": "10m"
     },
     "processes": {
-      "maxRunning": 16,
+      "maxRunning": 64,
       "quietCheckin": "0s"
     },
     "goals": {
       "maxIterations": 0
     },
     "agents": {
-      "maxParallel": 8
+      "maxParallel": 20
     },
     "history": {
       "snapshotRetention": 100

@@ -941,6 +941,44 @@ added for background-task parity:
 | `daemon.processes.logCapBytes` | `0` | `0` is Claude Code's limit: the log keeps everything up to 5 GB and a command that writes more is killed. A positive value makes the log a ring of that many bytes: older output is dropped and the record says `log_truncated`. |
 | `daemon.monitors.wsAllowPrivate` | `false` | Let `Monitor` `ws` sources connect to private, loopback and link-local addresses (refused by default). |
 
+
+More keys of [protocol/processes.md](protocol/processes.md#configuration):
+`daemon.processes.stopGrace` (`5s`, SIGTERM to SIGKILL),
+`shutdown` (`stop` or `leave` at daemon exit), `keepOrphans`,
+`maxRunning` (`64`), `maxPerSession` (`16`), `autoBackgroundAfter`
+(`0`: Claude Code's rule); `daemon.monitors.defaultDeadline` (`5m`),
+`maxDeadline` (`30m`), `batchWindow` (`200ms`), `maxLines` (`200`),
+`maxPerSession` (`16`); `daemon.schedules.tick` (`1s`), `minInterval`
+(`10s`), `defaultExpiry` (`720h`), `maxWakeup` (`24h`).
+
+## agents, history and the other areas
+
+| Key | Default | Meaning |
+|---|---|---|
+| `daemon.agents.maxDepth` | `3` | nesting of subagents |
+| `daemon.agents.maxParallel` | `20` | subagents running at once |
+| `daemon.agents.subagentModel`, `subagentEffort` | — | model and effort of subagents that name none; `subagentModelForce` applies the model to every subagent, `subagentNoSmallModels` keeps them off the small, fast model |
+| `daemon.agents.disableBackgroundTasks`, `disableExplorePlan`, `disableBuiltin`, `disableFork`, `webFetchAgent` | `false` | switches of the Agent tool: foreground subagents, no Explore/Plan types, no built-in types, no `fork`, WebFetch through a subagent |
+| `daemon.agents.trustProjectDefinitions` | `false` | load a project's agent definitions without asking |
+| `daemon.agents.userDir` | `~/.sxh/agents` | the user's agent definitions |
+| `daemon.agents.messageQueueCap`, `messageHopLimit`, `messageMaxBytes`, `messageBurst`, `messageDedupeSeconds`, `messageTtlSeconds` | `50`, `20`, `64 KiB`, `20`, `30`, 7 days | limits of messages between sessions |
+| `daemon.agents.idleNoticeTtlSeconds`, `stallAfterSeconds` | 12 h, `120` | idle notices; a running turn without progress for this long is reported as stalled (negative: off) |
+| `daemon.agents.autoName` | `true` | name sessions after their first prompt |
+| `daemon.history.autoCompact` | `true` | compact when the context fills up |
+| `daemon.history.autoCompactRatio` | `0.9` | share of the window that triggers it |
+| `daemon.history.defaultContextWindow` | `1000000` | window of a model whose size is unknown |
+| `daemon.history.summaryMaxTokens` | provider default | output limit of a compaction summary |
+| `daemon.history.snapshotRetention` | `100` | checkpoints (prompts with file states) kept per session for `/rewind` |
+| `daemon.history.snapshotMaxFileBytes` | 8 MiB | largest file pre-image kept |
+| `daemon.history.tailBytes`, `tailCalls` | 64 KiB, `256` | live tool output kept in memory |
+| `daemon.instructions.disabled` | `false` | load no instruction files (`SXH.md`, `CLAUDE.md`, …) |
+| `daemon.instructions.readClaudeUser`, `claudeUserDir` | `false`, `~/.claude` | also read the user's Claude Code `CLAUDE.md` |
+| `daemon.instructions.userDir`, `managedFile` | `~/.sxh`, `/etc/sxh/instructions.md` | user and managed instruction files |
+| `daemon.instructions.maxFileBytes`, `maxTotalBytes`, `exclude` | 64 KiB, 20% of the window, — | limits and excluded files |
+| `daemon.memory.disabled` | `false` | turn the memory off |
+| `daemon.extensions.userDir`, `disabled` | `~/.sxh` (`SXH_EXTENSIONS_USER_DIR`), `false` | the user's commands, skills, agents and plugins; all extensions off |
+| `daemon.autoMode.provider`, `model`, `timeout` | the session's, `60s` | the auto mode classifier's model (the rules are the top-level `autoMode`) |
+
 ## sandbox
 
 ```json

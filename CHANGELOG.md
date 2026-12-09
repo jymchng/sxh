@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **A complete settings example**: `docs/settings.example.jsonc` comments
+  every key of a user settings file (providers, model, permissions,
+  sandbox, hooks, env, status line, MCP, plugins, skills, worktrees,
+  auto mode, TUI preferences, `sxhTui`, the `daemon` section), and
+  `examples/settings.json` is the same content as plain JSON to copy
+  (settings files take no comments). `TestSettingsExample`
+  (internal/config) parses both with sxh's own loaders and fails on any
+  key sxh does not know.
+
+### Changed
+- **README rewritten**: what sxh is and how it relates to Claude Code,
+  features, quick start (install, `sxh update`, provider, first run),
+  usage (TUI, `-p`, background sessions), configuration, architecture,
+  the docs map and development.
+- **Documentation matches v0.1.68**: daemon examples sit under
+  `"daemon"` (top-level `network`, `web`, `mcp`, `auth`, `http` were
+  refused); the sandbox asks about hosts off the list; `Cd` and
+  `Skill(name)` rules; the daemon's permission rules and defaults; goals,
+  agents, history and instruction keys; `processes.logCapBytes`;
+  `sxh update` and `sxh install`; plugins and marketplaces; skill
+  locations, precedence and frontmatter; hook events; tools; CI jobs;
+  turn resumption after a restart.
+
 ## v0.1.68 — 2026-12-09 — commands as Claude Code's (wave 3H)
 
 ### Added

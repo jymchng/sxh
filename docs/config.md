@@ -754,7 +754,10 @@ tracked file changing. New user and local files are created with mode
 
 ## Example
 
-`~/.sxh/settings.json`:
+A complete user file, with a comment on every key, is
+[settings.example.jsonc](settings.example.jsonc); the same file as plain
+JSON, ready to copy, is [examples/settings.json](../examples/settings.json).
+A short one, `~/.sxh/settings.json`:
 
 ```json
 {
