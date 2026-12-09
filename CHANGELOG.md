@@ -76,6 +76,12 @@
   `session.record_local_command {display: "displayOnly", meta}`,
   features documented in `docs/protocol/`.
 
+## v0.1.50 — 2026-12-09 — parity measured (docs)
+
+- Every requirement and knowledge-base fact re-checked against the code: requirements 89.1 % done or n.a. (838/940), knowledge facts 68.9 % matching or approved deviation.
+- `docs/cc-parity/diff-2.1.337-2.1.339.md`: Claude Code 2.1.339 compared with 2.1.337 (every text sxh copies is unchanged).
+- `docs/cc-parity/remaining.md`: the single list of what remains, the wave 2–3 groups and the owner decisions of 2026-12-08/09.
+
 ## v0.1.49 — 2026-12-08 — parity fixes from the knowledge base
 
 ### Changed
