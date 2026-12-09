@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 19:30 CET (credit balance error again)
+
+**Owner:** a pasted sxh session: "hi" refused with Anthropic's "Your credit balance is too low to access the Anthropic API…" error, shown as raw JSON.
+
+**Answer:**
+- **The account:** the Anthropic account behind the API key has no credits left (console.anthropic.com → Plans & Billing). sxh cannot work around that.
+- **The display:** sxh shows the raw JSON, while Claude Code 2.1.339 shows `Credit balance is too low`. Claude Code turns the common API errors into short lines: invalid key, prompt too long, overloaded, rate limit, and so on. The gaps agent now builds that whole mapping for every provider, keeps the full detail in the transcript, and adds a test per case.
+
 ## 2026-12-09 18:50 CET (/autofix-pr)
 
 **Owner:** "On claude code there is /autofix-pr but it does not exist in sxh." Then, answering a question: build a local version.
