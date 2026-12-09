@@ -103,6 +103,16 @@ func renderHookRow(it *state.Item, c RenderCtx) ([]string, bool) {
 			rows = append(rows, wrapSpans([]span{tokSpan(c.O.Theme, theme.Subtle, l)}, max(c.W-ResultIndent, 1), max(c.W-ResultIndent, 1))...)
 		}
 		return fitLines(resultBlock(rows, c), c.W), true
+	case "async_hook_response":
+		// Claude Code shows it in its detailed transcript only.
+		if !c.O.Detailed {
+			return nil, true
+		}
+		dim := c.O.Theme.Spec(theme.Subtle)
+		bold := dim
+		bold.Bold = true
+		row := sline{{text: "Async hook ", sp: dim}, {text: term.Sanitize(r.HookEvent, term.Inline), sp: bold}, {text: " completed", sp: dim}}
+		return fitLines(resultBlock([]sline{row}, c), c.W), true
 	case "stop_hook_summary":
 		if len(r.HookErrors) == 0 && len(r.HookContext) == 0 && !r.Prevented {
 			return nil, true

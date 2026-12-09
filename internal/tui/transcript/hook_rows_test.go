@@ -47,6 +47,9 @@ func TestHookRows(t *testing.T) {
 			"∷ Ran 2 stop hooks\n  Stop hook error: [check.sh]: tests fail\n  Stop hook feedback: remember the changelog"},
 		{"summary, stopped", false, map[string]any{"subtype": "stop_hook_summary", "hook_count": 1, "prevented_continuation": true, "stop_reason": "enough"},
 			"∷ Ran 1 stop hook\n  enough"},
+		{"async, detailed", true, map[string]any{"subtype": "async_hook_response", "hook_event": "PostToolUse", "text": ""},
+			"  ⎿  Async hook PostToolUse completed"},
+		{"async", false, map[string]any{"subtype": "async_hook_response", "hook_event": "PostToolUse", "text": ""}, ""},
 		{"quiet summary", false, map[string]any{"subtype": "stop_hook_summary", "hook_count": 3, "text": ""}, ""},
 	} {
 		if got := strings.TrimRight(render(tc.detailed, tc.content), "\n"); got != tc.want {

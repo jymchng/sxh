@@ -12,7 +12,8 @@ import (
 // about the hooks of one event. Each row is a system item the model
 // never reads; its subtype is Claude Code's attachment type
 // (hook_non_blocking_error, hook_blocking_error,
-// hook_stopped_continuation, hook_system_message, hook_cancelled) or
+// hook_stopped_continuation, hook_system_message, hook_cancelled,
+// async_hook_response) or
 // its stop_hook_summary system message. The TUI draws them
 // (internal/tui/transcript/hook_rows.go) and the ~/.sxh/projects
 // transcript writes them in Claude Code's shape (internal/homestore).
@@ -25,6 +26,7 @@ const (
 	RowHookSystemMessage    = "hook_system_message"
 	RowHookCancelled        = "hook_cancelled"
 	RowStopHookSummary      = "stop_hook_summary"
+	RowAsyncHookResponse    = "async_hook_response"
 )
 
 // nonBlockingPrefix starts the stderr of Claude Code's
@@ -211,6 +213,12 @@ func (m *Module) stopHookSummary(ctx context.Context, hr hookRun, ev string, res
 
 // hookRow stores one row in the session's conversation.
 func (m *Module) hookRow(ctx context.Context, hr hookRun, row map[string]any) {
+	if hr.log == "" {
+		return
+	}
+	if _, ok := row["tool_use_id"]; !ok && hr.callID != "" {
+		row["tool_use_id"] = hr.callID
+	}
 	if err := m.app.AppendHookRow(context.WithoutCancel(ctx), hr.log, hr.turnID, row); err != nil {
 		m.app.Logger().Debug("extensions: hook row not stored", "session", hr.log, "subtype", row["subtype"], "error", err.Error())
 	}

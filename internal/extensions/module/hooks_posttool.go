@@ -73,6 +73,39 @@ func toolResponse(call *agent.ToolCallInfo, result *tools.Result) any {
 			r["numFiles"], r["filenames"], r["content"], r["numLines"] = 0, []string{}, out, lines(out)
 		}
 		return r
+	case "AskUserQuestion":
+		// Claude Code's {questions, answers, annotations?}: each answer
+		// is the chosen label (several joined by ", ") or the text.
+		raw, _ := json.Marshal(result.Data["answers"])
+		var given struct {
+			Answers     map[string]any `json:"answers"`
+			Annotations map[string]any `json:"annotations"`
+		}
+		if json.Unmarshal(raw, &given) != nil || given.Answers == nil {
+			break
+		}
+		answers := map[string]string{}
+		for q, v := range given.Answers {
+			switch a := v.(type) {
+			case string:
+				answers[q] = a
+			case []any:
+				parts := make([]string, 0, len(a))
+				for _, x := range a {
+					if s, ok := x.(string); ok {
+						parts = append(parts, s)
+					}
+				}
+				answers[q] = strings.Join(parts, ", ")
+			case map[string]any: // {"other": "<text>"}
+				answers[q], _ = a["other"].(string)
+			}
+		}
+		r := map[string]any{"questions": in["questions"], "answers": answers}
+		if len(given.Annotations) > 0 {
+			r["annotations"] = given.Annotations
+		}
+		return r
 	case "WebFetch":
 		return map[string]any{"bytes": len(out), "code": 200, "codeText": "OK", "result": out, "durationMs": durationOf(result), "url": str("url")}
 	}

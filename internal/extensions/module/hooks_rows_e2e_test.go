@@ -131,6 +131,7 @@ func TestQuestionDialogHooks(t *testing.T) {
 	e := newEnv(t, envOpts{interactions: true, configure: func(c *config.Config) {
 		c.Hooks.PermissionRequest = hookList(config.HookSpec{Matcher: "AskUserQuestion", Command: script})
 		c.Hooks.Notification = hookList(config.HookSpec{Command: `cat >> '` + logf + `'; echo >> '` + logf + `'`})
+		c.Hooks.PostToolUse = hookList(config.HookSpec{Matcher: "AskUserQuestion", Command: `cat >> '` + logf + `'; echo >> '` + logf + `'`})
 	}})
 	ctx := context.Background()
 	sid := e.session(e.c, "admin")
@@ -191,6 +192,15 @@ func TestQuestionDialogHooks(t *testing.T) {
 	if txt := reqText(all[len(all)-1]); !strings.Contains(txt, `\"Which color?\"=\"Blue\"`) {
 		t.Fatalf("the hook's answer did not reach the model: %s", txt)
 	}
+	// PostToolUse gets Claude Code's result object: {questions, answers}.
+	post := read("PostToolUse")
+	if len(post) != 2 {
+		t.Fatalf("PostToolUse inputs = %v", post)
+	}
+	resp, _ := post[1]["tool_response"].(map[string]any)
+	if answers, _ := resp["answers"].(map[string]any); answers["Which color?"] != "Blue" || resp["questions"] == nil {
+		t.Fatalf("AskUserQuestion tool_response = %v", post[1]["tool_response"])
+	}
 }
 
 // TestBackgroundAgentNotification (EXT-01): a background agent that
@@ -230,5 +240,39 @@ func TestBackgroundAgentNotification(t *testing.T) {
 	})
 	if n["message"] != "look around finished" || n["session_id"] != sid || n["hook_event_name"] != "Notification" {
 		t.Fatalf("notification = %v", n)
+	}
+}
+
+// TestAsyncRewakeHook (EXT-02): an asyncRewake hook runs in the
+// background without holding the tool call; when it exits with code 2
+// its stderr wakes the idle session as a <task-notification> ("Stop
+// hook feedback").
+func TestAsyncRewakeHook(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, envOpts{
+		files: map[string]string{"a.txt": "x"},
+		configure: func(c *config.Config) {
+			c.Hooks.PostToolUse = hookList(config.HookSpec{Matcher: "Read", Command: "sleep 0.5; echo the build broke >&2; exit 2", AsyncRewake: true})
+		},
+	})
+	sid := e.session(e.c, "controller")
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c1", Tool: "Read", Args: json.RawMessage(`{"path":"a.txt"}`)},
+		fake.TextStep{Chunks: []string{"done"}},
+		fake.TextStep{Chunks: []string{"looking at the build"}},
+	)
+	if tr := e.run(e.c, sid, "read it"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	waitFor(t, "the turn the hook woke", func() bool {
+		turns, err := e.c.TurnList(context.Background(), sid, 10)
+		return err == nil && len(turns) == 2 && turns[0].Status == "COMPLETED"
+	})
+	reqs := e.d.Fake().Requests()
+	txt := reqText(reqs[len(reqs)-1])
+	for _, want := range []string{"task-notification", "Stop hook feedback", `Stop hook blocking error from command`, "the build broke"} {
+		if !strings.Contains(txt, want) {
+			t.Fatalf("the wake-up lacks %q: %s", want, txt)
+		}
 	}
 }

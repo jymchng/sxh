@@ -38,7 +38,7 @@ func (s *Services) HookEffort(ctx context.Context, sessionID string) string {
 // hook that exited with code 2) to its session: a turn starts when the
 // session is idle, else it waits for the next one.
 func (s *Services) DeliverHookNotice(ctx context.Context, sessionID, text string) error {
-	_, err := s.deliverNotice(ctx, sessionID, text, "hook", nil)
+	_, err := s.deliverNotice(ctx, sessionID, text, SourceSystem, map[string]string{"trigger": "async_hook_rewake"})
 	return err
 }
 

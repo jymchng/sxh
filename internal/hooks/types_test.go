@@ -245,3 +245,48 @@ func TestIfAndOnceAndAsync(t *testing.T) {
 		t.Fatalf("once = %v", once)
 	}
 }
+
+// TestHookEffortEnv (EXT-01): a command hook of an event that carries
+// effort gets CLAUDE_EFFORT (and SXH_EFFORT), as Claude Code's
+// "if(e.effortLevel!==void 0)o.CLAUDE_EFFORT=e.effortLevel"; an event
+// without effort does not.
+func TestHookEffortEnv(t *testing.T) {
+	r := &Runner{Enrich: func(_ context.Context, _ string, p *Payload) { p.Effort = &Effort{Level: "high"} }}
+	cmd := `echo "{\"systemMessage\":\"$CLAUDE_EFFORT/$SXH_EFFORT\"}"`
+	if o := r.Run(context.Background(), Hook{Event: PreToolUse, Command: cmd}, t.TempDir(), Payload{ToolName: "Bash"}); o.SystemMessage != "high/high" {
+		t.Fatalf("PreToolUse hook effort = %+v", o)
+	}
+	if o := r.Run(context.Background(), Hook{Event: SessionStart, Command: cmd}, t.TempDir(), Payload{}); o.SystemMessage != "/" {
+		t.Fatalf("SessionStart hook effort = %q", o.SystemMessage)
+	}
+}
+
+// TestOnFailureBlock (EXT-02): a command hook that crashes or times out
+// blocks only with onFailure "block" ("[<command>]: failed|timed out;
+// blocking because onFailure is "block""), never on Stop, and never
+// when it is async.
+func TestOnFailureBlock(t *testing.T) {
+	r := &Runner{}
+	ctx := context.Background()
+	crash := Hook{Event: PreToolUse, Command: "echo broken >&2; exit 3"}
+	if o := r.Run(ctx, crash, t.TempDir(), Payload{}); o.Blocked || !o.NonBlockingError() {
+		t.Fatalf("crash without onFailure = %+v", o)
+	}
+	crash.OnFailure = "block"
+	o := r.Run(ctx, crash, t.TempDir(), Payload{})
+	if !o.Blocked || o.Message != "[echo broken >&2; exit 3]: failed; blocking because onFailure is \"block\"\nbroken" {
+		t.Fatalf("crash with onFailure block = %+v", o)
+	}
+	slow := Hook{Event: PreToolUse, Command: "sleep 5", Timeout: 200 * time.Millisecond, OnFailure: "block"}
+	if o := r.Run(ctx, slow, t.TempDir(), Payload{}); !o.Blocked || !o.TimedOut || !strings.HasPrefix(o.Message, "[sleep 5]: timed out; blocking because onFailure is \"block\"") {
+		t.Fatalf("timeout with onFailure block = %+v", o)
+	}
+	slow.OnFailure = ""
+	if o := r.Run(ctx, slow, t.TempDir(), Payload{}); o.Blocked || !o.TimedOut {
+		t.Fatalf("timeout without onFailure = %+v", o)
+	}
+	crash.Event = Stop
+	if o := r.Run(ctx, crash, t.TempDir(), Payload{}); o.Blocked {
+		t.Fatalf("onFailure block on Stop = %+v", o)
+	}
+}

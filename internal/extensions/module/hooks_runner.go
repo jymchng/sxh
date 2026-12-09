@@ -228,7 +228,7 @@ func (m *Module) asyncHookDone(event string, p hooks.Payload, o hooks.Outcome) {
 		text := "<task-notification>\n<summary>" + xmlEscape(summary) + "</summary>\n" +
 			xmlEscape("Stop hook blocking error from command \""+name+"\": "+out) + "\n</task-notification>"
 		if err := m.app.DeliverHookNotice(context.Background(), p.SessionID, text); err != nil {
-			m.app.Logger().Debug("extensions: async hook notice not delivered", "session", p.SessionID, "error", err.Error())
+			m.app.Logger().Warn("extensions: async hook notice not delivered", "session", p.SessionID, "error", err.Error())
 		}
 		return
 	}
@@ -245,6 +245,11 @@ func (m *Module) asyncHookDone(event string, p hooks.Payload, o hooks.Outcome) {
 	if len(texts) == 0 {
 		return
 	}
+	// Claude Code's async_hook_response row ("Async hook <Event>
+	// completed", shown in the detailed transcript only).
+	m.hookRow(context.Background(), hookRun{log: p.SessionID, turnID: p.TurnID, callID: p.ToolUseID}, map[string]any{
+		"subtype": RowAsyncHookResponse, "text": "", "hook_name": name, "hook_event": event,
+	})
 	m.mu.Lock()
 	if m.asyncNotes == nil {
 		m.asyncNotes = map[string][]string{}

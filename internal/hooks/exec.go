@@ -46,6 +46,12 @@ func (r *Runner) hookEnv(h Hook, dir string, payload Payload, n int) []string {
 		if strings.HasPrefix(kv, "OTEL_") || strings.HasPrefix(kv, "CLAUDE_CODE_OTEL_") {
 			continue
 		}
+		// The effort is the turn's, never one the daemon was started
+		// with (Claude Code sets CLAUDE_EFFORT itself, and only when
+		// the event has an effort).
+		if strings.HasPrefix(kv, "CLAUDE_EFFORT=") || strings.HasPrefix(kv, "SXH_EFFORT=") {
+			continue
+		}
 		env = append(env, kv)
 	}
 	pair := func(name, v string) { env = append(env, envx.Pair(name, v)...) }

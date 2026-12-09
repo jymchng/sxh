@@ -652,6 +652,7 @@ func hookSystemRow(row *Row, it *conversation.Item, c map[string]json.RawMessage
 		att["content"] = h.Content
 	case "hook_cancelled":
 		att["command"], att["timedOut"], att["timeoutMs"] = h.Command, true, h.TimeoutMs
+	case "async_hook_response":
 	default:
 		return false
 	}
