@@ -584,14 +584,15 @@ func toolIndex(r providers.Request, name string) int {
 	return -1
 }
 
-// disallowedTools removes tools from the child; unknown or unsupported
-// frontmatter keys are reported as warnings while the definition loads.
+// disallowedTools removes tools from the child; an invalid frontmatter
+// value is reported as a warning while the definition loads (isolation
+// itself is read since the Claude Code key set, AGENT-10).
 func TestDefinitionDisallowedToolsAndWarnings(t *testing.T) {
 	h := start(t)
 	if err := os.MkdirAll(h.userDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	def := "---\nname: safe\ndescription: No shell.\ndisallowedTools: Bash, task\nisolation: worktree\n---\nSAFE PROMPT\n"
+	def := "---\nname: safe\ndescription: No shell.\ndisallowedTools: Bash, task\nisolation: container\n---\nSAFE PROMPT\n"
 	if err := os.WriteFile(filepath.Join(h.userDir, "safe.md"), []byte(def), 0o644); err != nil {
 		t.Fatal(err)
 	}
