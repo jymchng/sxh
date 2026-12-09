@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.1.67 — 2026-12-09 — Anthropic API keys work again
+
+### Fixed
+- Anthropic: requests to api.anthropic.com no longer carry the
+  `claude-code-20250219` beta. Since v0.1.57 it was sent there, and
+  Anthropic refused an API key's requests with "Your credit balance is
+  too low…" although the same request without it is accepted (owner's
+  report; reproduced and bisected against the live API). Gateways at
+  another base URL still get Claude Code's exact beta list.
+- Print mode no longer says it doesn't recognize a model when the
+  provider's model list is not complete (an Anthropic provider without a
+  configured or discovered list holds only its default model). A dated
+  id in a list (`claude-haiku-4-5-20251001`) now matches its undated
+  name.
+
 ## v0.1.66 — 2026-12-09 — storage and sessions as Claude Code's (wave 3G)
 
 ### Changed

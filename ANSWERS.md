@@ -3,6 +3,17 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 20:30 CET ("credit balance too low", but curl works)
+
+**Owner:** curl with the same key works, so how can the credits be low? A daemon restart did not help. "v0.1.56 works." Then: solve it with Haiku and this key (the key will be revoked later). Also: what does the "doesn't recognize the model" warning look like?
+
+**Answer:**
+- **Not the credits; an sxh bug since v0.1.57.** The key works for Haiku 4.5, Sonnet 5.5 and Opus 5.5 by curl. I recorded sxh's request through a local proxy and replayed it to the API, removing one element at a time. The only change that made it pass was removing the `claude-code-20250219` beta header, which v0.1.57 added to copy Claude Code's request exactly. With that header, Anthropic answers this key with "Your credit balance is too low". sxh no longer sends it to api.anthropic.com; gateways at other URLs still get it. Verified live: `sxh -p --model claude-haiku-4-5` answers. Test: `TestClaudeCodeBetaNotSentToAnthropicHost`.
+- **Why the restart did not help:** `sxh daemon restart` hands over to a new daemon that keeps the old daemon's environment. To pick up a new key, run `sxh daemon stop` and start sxh again. (In this case the key was never the problem.)
+- **The warning** is one stderr line in print mode, and the turn still runs: `sxh doesn't recognize the model "claude-haiku-4-5", so its context window is unknown. /model in an interactive session lists the models.` It was wrong here: with no model listing configured, sxh's list holds only the default model. It is now shown only when the list is complete, and a dated id such as `claude-haiku-4-5-20251001` matches `claude-haiku-4-5`.
+- **Spinner text:** Claude Code's working line now shows the running tool's description instead of "Thinking for 15s, running 2 shell commands…". The terminal-interface agent (3E) is studying it and aligning sxh.
+- Revoke the key when convenient; it appears in this conversation's commands. Nothing stored it on disk, and the scratch files were removed.
+
 ## 2026-12-09 19:30 CET (credit balance error again)
 
 **Owner:** a pasted sxh session: "hi" refused with Anthropic's "Your credit balance is too low to access the Anthropic API…" error, shown as raw JSON.

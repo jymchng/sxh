@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -109,7 +110,7 @@ func (l *ModelList) Find(provider, name string) (Model, bool) {
 		if m.Provider != provider {
 			continue
 		}
-		if m.Model == name {
+		if m.Model == name || datedID(m.Model, name) {
 			return m, true
 		}
 		for _, a := range m.Aliases {
@@ -119,6 +120,22 @@ func (l *ModelList) Find(provider, name string) (Model, bool) {
 		}
 	}
 	return Model{}, false
+}
+
+// datedID reports whether id is name with a release date appended, as
+// the Anthropic API lists a model ("claude-haiku-4-5-20251001" for
+// "claude-haiku-4-5").
+func datedID(id, name string) bool {
+	rest, ok := strings.CutPrefix(id, name+"-")
+	if !ok || len(rest) != 8 {
+		return false
+	}
+	for _, c := range rest {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // UsageTotals aggregates model usage. The four token counts are

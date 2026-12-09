@@ -4,6 +4,12 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: v0.1.67, Anthropic API keys work again
+
+- **Owner report:** "credit balance too low" with a working key. Bisected against the live API: the `claude-code-20250219` beta (added in v0.1.57) makes Anthropic refuse the key. It is no longer sent to api.anthropic.com.
+- **Print mode:** the unknown-model line only shows for a complete list; dated ids match.
+- **New 3E item:** the working line shows the running tool's description, as Claude Code 2.1.339+ does.
+
 ## 2026-12-09 CET: v0.1.66, storage and sessions as Claude Code's (wave 3G)
 
 - **Merged `worktree-agent-store3g`** (40259688). Its branch ci, run 48356881783, passed all 11 jobs.

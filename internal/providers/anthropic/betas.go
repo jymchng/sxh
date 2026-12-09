@@ -110,6 +110,14 @@ type wireFacts struct {
 	experimental bool
 	// firstParty: the first-party API with experimental betas.
 	firstParty bool
+	// anthropicHost: the request goes to Anthropic's own API host
+	// (api.anthropic.com), whatever the experimental betas. sxh does not
+	// send claude-code-20250219 there: it marks the request as Claude
+	// Code's, and Anthropic refuses it for an API key whose account does
+	// not cover Claude Code ("Your credit balance is too low", owner's
+	// report 2026-12-09; the same request without it is accepted). A
+	// gateway at another base URL still gets Claude Code's exact list.
+	anthropicHost bool
 	// scopeBeta: prompt-caching-scope was not refused.
 	scopeBeta bool
 	// interleaved: the model takes interleaved thinking and
@@ -133,7 +141,9 @@ type wireFacts struct {
 // before the ones of the cache (cacheBetas), of structured outputs and
 // fast mode, and the caller's own (Request.Betas).
 func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
-	head = append(head, betaClaudeCode)
+	if !f.anthropicHost {
+		head = append(head, betaClaudeCode)
+	}
 	if f.interleaved {
 		head = append(head, betaInterleavedThinking)
 	}
