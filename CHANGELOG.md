@@ -44,7 +44,7 @@
   `› from <client>` in the TUI. The `user_message` of a `turn.submit`
   carries `client`, the sender's client id (feature `prompt_client`).
 
-## Unreleased — skills, plugins and MCP as Claude Code's (wave 3B)
+## v0.1.62 — 2026-12-09 — skills, plugins and MCP as Claude Code's (wave 3B)
 
 ### Added
 - **Plugin marketplaces, as in Claude Code 2.1.339.** `sxh plugin
@@ -97,6 +97,10 @@
 - Session transcripts under `~/.sxh/projects` hold Claude Code's rows for
   a skill's turn (command tags, a hidden companion row with the
   instructions, `attributionSkill` on the answers).
+
+### Fixed (release workflow)
+- The release downloads only the binary artifacts; the ci jobs that now
+  run in the same workflow upload test artifacts of their own.
 
 ## v0.1.61 — 2026-12-09 — CI is the release gate; four bugs it found fixed
 
