@@ -1137,6 +1137,12 @@ func (m *Model) changed() {
 	t := m.activeToken()
 	q := fmt.Sprint(t.kind, ":", t.query)
 	if q != m.menuQueryLast {
+		if t.kind == menuMention && m.menuMoved && strings.HasPrefix(m.menuQueryLast, fmt.Sprint(menuMention, ":")) {
+			// The arrowed "@" row is kept if the next results list it
+			// (SetMentions decides).
+			m.menuQueryLast = q
+			return
+		}
 		m.menuSel = 0
 		m.menuMoved = false
 		m.menuQueryLast = q

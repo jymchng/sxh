@@ -310,6 +310,7 @@ func TestMentionsRowsAndAccept(t *testing.T) {
 	}
 	// Claude Code 2.1.336: a directory row is accepted like a file, with
 	// a space after it, and the menu closes (Tab or Enter).
+	m.Do(ActionMenuNext) // into the list: no row is selected at first
 	m.Do(ActionMenuNext) // the directory
 	m.Do(ActionMenuAccept)
 	if m.Value() != "look at @src/ " || m.MenuOpen() {
@@ -317,6 +318,7 @@ func TestMentionsRowsAndAccept(t *testing.T) {
 	}
 	m.SetValue("look at @src/")
 	m.SetMentions(MentionResults{Query: "src/", Items: []Mention{{Kind: MentionDir, Value: "src/cmd"}, {Kind: MentionFile, Value: "src/main.go"}}})
+	m.Do(ActionMenuNext)
 	if r := m.Do(ActionSubmit); r.Submit != nil {
 		t.Fatal("Enter on a mention row submitted")
 	}
@@ -325,6 +327,7 @@ func TestMentionsRowsAndAccept(t *testing.T) {
 	}
 	m.SetValue("look at @src/")
 	m.SetMentions(MentionResults{Query: "src/", Items: []Mention{{Kind: MentionFile, Value: "src/main.go"}}})
+	m.Do(ActionMenuNext)
 	if r := m.Do(ActionSubmit); r.Submit != nil {
 		t.Fatal("Enter on a mention row submitted")
 	}
@@ -399,6 +402,7 @@ func TestMentionNoteAndPaging(t *testing.T) {
 	if m.MentionWantsMore() {
 		t.Fatal("wants more on the first row")
 	}
+	m.Do(ActionMenuNext)
 	m.Do(ActionMenuNext)
 	if !m.MentionWantsMore() {
 		t.Fatal("no page request at the last loaded row")
@@ -610,5 +614,41 @@ func TestEmojiCompletionOff(t *testing.T) {
 	typeText(m, "ok :tada:")
 	if m.Value() != "ok :tada:" {
 		t.Fatalf("replaced: %q", m.Value())
+	}
+}
+
+// Claude Code's "@" list opens with no row selected: Enter sends the
+// prompt, Down moves to the first row, Tab takes the first row.
+func TestMentionMenuStartsUnselected(t *testing.T) {
+	m := newTest(t)
+	typeText(m, "see @ma")
+	items := []Mention{{Kind: MentionFile, Value: "main.go"}, {Kind: MentionFile, Value: "make.sh"}}
+	m.SetMentions(MentionResults{Query: "ma", Items: items})
+	if view := strings.Join(stripAll(m.MenuView(60, 6)), "\n"); strings.Contains(view, m.glyphs().Prompt+" +") {
+		t.Fatalf("a row is marked:\n%s", view)
+	}
+	if r := m.Do(ActionSubmit); r.Submit == nil || r.Submit.Text != "see @ma" {
+		t.Fatalf("Enter did not send the prompt: %#v", r)
+	}
+	m.SetValue("see @ma")
+	m.SetMentions(MentionResults{Query: "ma", Items: items})
+	m.Do(ActionMenuNext)
+	if view := strings.Join(stripAll(m.MenuView(60, 6)), "\n"); !strings.Contains(view, m.glyphs().Prompt+" + main.go") {
+		t.Fatalf("Down did not mark the first row:\n%s", view)
+	}
+	if r := m.Do(ActionSubmit); r.Submit != nil || m.Value() != "see @main.go " {
+		t.Fatalf("Enter on a row = %q %#v", m.Value(), r)
+	}
+	// Tab with no row selected: the common prefix, then the first row.
+	m.SetValue("see @m")
+	m.SetMentions(MentionResults{Query: "m", Items: items})
+	m.Do(ActionMenuAccept)
+	if m.Value() != "see @ma" {
+		t.Fatalf("Tab prefix = %q", m.Value())
+	}
+	m.SetMentions(MentionResults{Query: "ma", Items: items})
+	m.Do(ActionMenuAccept)
+	if m.Value() != "see @main.go " {
+		t.Fatalf("Tab first row = %q", m.Value())
 	}
 }

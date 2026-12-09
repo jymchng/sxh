@@ -204,6 +204,27 @@ func (s *Service) modelDenial(ctx context.Context, req tools.CheckRequest, reaso
 	return reason
 }
 
+// CheckAmended implements tools.AmendGate: the input an approver put in
+// place of the call's input is evaluated again (deny rules, protected
+// paths, the working-directory blocks, the daemon's own state). A deny
+// refuses the call and is recorded as blocked; allow and ask pass, as
+// the approver answered the prompt for this input.
+func (s *Service) CheckAmended(ctx context.Context, req tools.CheckRequest) (bool, string, error) {
+	q, v, err := s.evaluate(ctx, req)
+	if err != nil {
+		return false, "", err
+	}
+	if v.Effect != Deny {
+		return true, v.Reason, nil
+	}
+	s.recordBlocked(ctx, req, q, v)
+	reason := v.Reason
+	if req.CallID != "" {
+		reason = s.modelDenial(ctx, req, reason)
+	}
+	return false, reason, nil
+}
+
 func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, string, error) {
 	q, v, err := s.evaluate(ctx, req)
 	if err != nil {

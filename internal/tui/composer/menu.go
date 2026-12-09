@@ -267,7 +267,16 @@ func (m *Model) selectedRow() (menuRow, token, bool) {
 // whose best row the query does not start (only a fuzzy or description
 // match), no row is selected until an arrow key moves into the list.
 func (m *Model) noSelection(t token, rows []menuRow) bool {
-	if m.menuMoved || t.kind != menuSlash || t.query == "" || len(rows) == 0 || rows[0].slash == nil {
+	if m.menuMoved || len(rows) == 0 {
+		return false
+	}
+	if t.kind == menuMention {
+		// Claude Code's "@" list opens with no row selected
+		// (selectedSuggestion -1): Enter sends the prompt, an arrow key
+		// moves into the list, Tab completes.
+		return true
+	}
+	if t.kind != menuSlash || t.query == "" || rows[0].slash == nil {
 		return false
 	}
 	return !selectsFirst(t.query, *rows[0].slash)
@@ -319,6 +328,12 @@ func (m *Model) moveMenu(delta int) {
 // (mentionPrefix): "@docs/cc" → "@docs/cc-parity/", menu still open.
 func (m *Model) acceptMenu(tab bool) bool {
 	r, t, ok := m.selectedRow()
+	if !ok && tab && !m.menuDismissed && t.kind == menuMention {
+		// Tab with no row selected takes the first one.
+		if rows := m.rowsFor(t); len(rows) > 0 {
+			r, ok = rows[0], true
+		}
+	}
 	if !ok {
 		return false
 	}
@@ -411,6 +426,10 @@ func (m *Model) MenuView(w, maxRows int) []string {
 		return []string{th.Render(theme.Subtle, m.clip(msg, w))}
 	}
 	sel := clamp(m.menuSel, 0, len(rows)-1)
+	mark := sel // the marked row; -1 while no row is selected
+	if m.noSelection(t, rows) {
+		mark = -1
+	}
 	const indent = 2
 	var nameW int
 	switch t.kind {
@@ -437,7 +456,7 @@ func (m *Model) MenuView(w, maxRows int) []string {
 		nameW = w - indent
 	}
 	rowsFor := func(i int) int {
-		if i == sel && descW > 0 && term.Width(rows[i].desc) > descW {
+		if i == mark && descW > 0 && term.Width(rows[i].desc) > descW {
 			return 2
 		}
 		return 1
@@ -475,14 +494,14 @@ func (m *Model) MenuView(w, maxRows int) []string {
 		r := rows[i]
 		nameCell := term.PadRight(m.clip(r.label, nameW-1), nameW)
 		prefix := strings.Repeat(" ", indent)
-		if i == sel {
+		if i == mark {
 			prefix = term.PadRight(glyph+" ", indent)
 		}
 		if descW == 0 {
-			out = append(out, m.styleRow(prefix+m.clip(r.label, nameW), i == sel, r))
+			out = append(out, m.styleRow(prefix+m.clip(r.label, nameW), i == mark, r))
 			continue
 		}
-		if i == sel && term.Width(r.desc) > descW {
+		if i == mark && term.Width(r.desc) > descW {
 			lines := term.Wrap(r.desc, descW)
 			first := lines[0]
 			rest := strings.Join(lines[1:], " ")
@@ -490,7 +509,7 @@ func (m *Model) MenuView(w, maxRows int) []string {
 			out = append(out, m.styleRow(strings.Repeat(" ", indent+nameW)+m.clip(rest, descW), true, r))
 			continue
 		}
-		out = append(out, m.styleRow(prefix+nameCell+m.clip(r.desc, descW), i == sel, r))
+		out = append(out, m.styleRow(prefix+nameCell+m.clip(r.desc, descW), i == mark, r))
 	}
 	if end < len(rows) || (t.kind == menuMention && m.mentions.more) {
 		more := fmt.Sprintf("  %s %d more", m.glyphs().Down, len(rows)-end)
