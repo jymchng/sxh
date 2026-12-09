@@ -11,8 +11,8 @@ import (
 // Index caps (the limits Claude Code applies to its MEMORY.md index).
 const (
 	IndexMaxLines = 200
-	IndexMaxBytes = 25 << 10
-	listingMax    = 100 // files listed for a scope without an index
+	IndexMaxBytes = 25000 // Claude Code cSt
+	listingMax    = 100   // files listed for a scope without an index
 )
 
 // guidance is Claude Code 2.1.337's memory section of the system prompt
