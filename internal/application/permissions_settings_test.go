@@ -154,3 +154,34 @@ func TestPermissionSettingsSources(t *testing.T) {
 		t.Fatalf("view: %+v", v)
 	}
 }
+
+// A deny of the whole Bash tool removes Monitor from the tool offer too
+// (Claude Code, BG-15); a deny of some commands removes neither.
+func TestBashDenyRemovesMonitor(t *testing.T) {
+	s := newPermissionSettingsServices(t)
+	ctx := context.Background()
+	offered := func(rules string) map[string]bool {
+		t.Helper()
+		work := t.TempDir()
+		sess, err := s.SessionCreateWith(ctx, CreateOptions{Name: "m", WorkspacePath: work, AllowUntrusted: true,
+			Config: map[string]string{ConfigCLIPermissionRules: rules}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defs := []tools.Definition{{Name: "Bash"}, {Name: "Monitor"}, {Name: "Read"}}
+		out := map[string]bool{}
+		for _, d := range s.settingsMod().filterDenied(ctx, agent.TurnInfo{SessionID: sess.ID, WorkspacePath: work}, defs) {
+			out[d.Name] = true
+		}
+		return out
+	}
+	if got := offered(`{"deny": ["Bash"]}`); got["Bash"] || got["Monitor"] || !got["Read"] {
+		t.Errorf("deny Bash: offered %v", got)
+	}
+	if got := offered(`{"deny": ["Bash(curl *)"]}`); !got["Bash"] || !got["Monitor"] {
+		t.Errorf("deny Bash(curl *): offered %v", got)
+	}
+	if got := offered(`{"deny": ["Monitor"]}`); !got["Bash"] || got["Monitor"] {
+		t.Errorf("deny Monitor: offered %v", got)
+	}
+}

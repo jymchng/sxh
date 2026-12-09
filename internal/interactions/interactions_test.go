@@ -566,7 +566,7 @@ func TestAskValidation(t *testing.T) {
 	for _, req := range []Request{
 		{SessionID: "nope", Kind: KindQuestion, Payload: mustJSON(t, twoQuestions)},
 		{SessionID: f.sessID, Kind: "poll", Payload: json.RawMessage(`{}`)},
-		{SessionID: f.sessID, Kind: KindPlan, Payload: json.RawMessage(`{"plan":""}`)},
+		// An empty plan is valid: Claude Code asks "Exit plan mode?".
 		{SessionID: f.sessID, Kind: KindPlan, Payload: json.RawMessage(`[]`)},
 		{SessionID: f.sessID, Kind: KindQuestion, Payload: json.RawMessage(`[]`)},
 	} {

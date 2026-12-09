@@ -192,6 +192,10 @@ func (s *Services) SessionCreateWith(ctx context.Context, opts CreateOptions) (*
 			sess.Config[ConfigPermissionMode] = mode
 		}
 	}
+	if sess.Config[ConfigPermissionMode] == "bypassPermissions" {
+		// permissions.ConfigBypassStarted: plan mode will not ask.
+		sess.Config["permission_bypass_started"] = "true"
+	}
 	if err := sess.Validate(); err != nil {
 		return nil, err
 	}

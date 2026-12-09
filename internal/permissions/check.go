@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/permission"
@@ -55,6 +56,10 @@ type SettingsView struct {
 	// DenyInsteadOfPrompting is permissions.denyInsteadOfPrompting (user,
 	// flag or managed settings).
 	DenyInsteadOfPrompting bool
+	// NoLocalRules: the project's local settings file is not loaded for
+	// this session (an untrusted workspace, --setting-sources without
+	// local): no answer that saves a rule there is offered.
+	NoLocalRules bool
 }
 
 // SettingsSource returns the settings view of a workspace path. It is
@@ -157,10 +162,19 @@ func effectStrings(fx []tools.Effect) []string {
 // evaluate builds the policy query of a tool call (mode, workspace, rule
 // layers of its session) and evaluates it.
 func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, Verdict, error) {
+	q, v, _, err := s.evaluateRules(ctx, req)
+	return q, v, err
+}
+
+// evaluateRules is evaluate that also returns the rules consulted.
+func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Query, Verdict, RuleSet, error) {
 	q := Query{
 		Tool: req.Tool, Resource: req.Resource, Effects: effectStrings(req.Effects),
 		Mode: s.defaultMode, Home: s.home, Daemon: s.daemon,
 		WorkingDirs: req.WorkingDirs, Path: req.Path,
+	}
+	if req.About != nil {
+		q.ToolLabel = req.About.Name
 	}
 	sessionID := ""
 	if req.SessionID != "" {
@@ -169,6 +183,8 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 		case err == nil:
 			sessionID = sess.ID
 			q.WorkspaceRoot = sess.WorkspacePath
+			q.Cwd = sess.Config[ConfigShellCwd]
+			q.BypassStarted = sess.Config[ConfigBypassStarted] == "true"
 			q.Mode, _ = s.ModeOf(ctx, s.db.SQL(), sess)
 			if req.ForRemote {
 				q.Mode = s.remoteMode(ctx, sess, q.Mode)
@@ -185,6 +201,7 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 				q.PlanAuto = as.PlanAuto && !as.Disabled && s.classify != nil
 			}
 			q.BlockOutsideReads, q.BlockSource = as.BlockOutsideReads, as.BlockSource
+			q.AutoAvailable = !as.Disabled && s.classify != nil
 			s.mu.Lock()
 			if s.outsideBlocked[sess.ID] {
 				q.BlockOutsideReads = true
@@ -195,6 +212,7 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 			}
 			view := s.settingsFor(ctx, sess.ID, sess.WorkspacePath)
 			q.ManagedRulesOnly = view.ManagedRulesOnly
+			q.NoLocalRules = view.NoLocalRules
 			q.DenyInsteadOfPrompting = view.DenyInsteadOfPrompting
 			q.BlockOutsideWrites = s.WritesBlocked(ctx, sess.ID, view.BlockOutsideWrites)
 			if req.ForRemote {
@@ -207,22 +225,23 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 		case errors.Is(err, sqlite.ErrNotFound):
 			// No session record: configuration rules and the default mode.
 		default:
-			return q, Verdict{}, fmt.Errorf("permissions: load session: %w", err)
+			return q, Verdict{}, RuleSet{}, fmt.Errorf("permissions: load session: %w", err)
 		}
 	}
 	rs, _, err := s.RuleSetFor(ctx, s.db.SQL(), sessionID, q.WorkspaceRoot)
 	if err != nil {
-		return q, Verdict{}, fmt.Errorf("permissions: load rules: %w", err)
+		return q, Verdict{}, rs, fmt.Errorf("permissions: load rules: %w", err)
 	}
 	if sessionID != "" {
 		rs.Session = append(rs.Session, s.commandRules(ctx, req.SessionID, req.TurnID, q.WorkspaceRoot)...)
 	}
-	return q, s.applySandbox(ctx, req, q, rs, Evaluate(q, rs)), nil
+	return q, s.applySandbox(ctx, req, q, rs, Evaluate(q, rs)), rs, nil
 }
 
-// promptDetail builds what the approval prompt shows for a request.
-func promptDetail(approvalID string, q Query, v Verdict) *sqlite.ApprovalDetail {
-	offered, title := GrantOptions(q), TitleFor(q)
+// promptDetail builds what the approval prompt shows for a request. rs
+// are the rules the request was evaluated with.
+func promptDetail(approvalID string, q Query, v Verdict, rs RuleSet, about *tools.About) *sqlite.ApprovalDetail {
+	offered, title := GrantOptionsWith(q, rs), TitleFor(q)
 	if v.OutsideReads {
 		offered, title = outsideReadsOptions(), OutsideReadsTitle
 	}
@@ -234,26 +253,109 @@ func promptDetail(approvalID string, q Query, v Verdict) *sqlite.ApprovalDetail 
 	if effects == nil {
 		effects = []string{}
 	}
-	return &sqlite.ApprovalDetail{
-		ApprovalID: approvalID, Title: title, Risk: string(v.Risk), Reason: v.Reason,
+	reason := v.Reason
+	if isShellTool(q.Effects) && genericReason(reason) && hasVariable(q.Resource) {
+		reason = VariableReason
+	}
+	d := &sqlite.ApprovalDetail{
+		ApprovalID: approvalID, Title: title, Risk: string(v.Risk), Reason: reason,
 		Effects: effects, GrantOptions: opts, Applied: json.RawMessage("{}"),
 	}
+	if about != nil {
+		d.About, _ = json.Marshal(about)
+	}
+	return d
+}
+
+// VariableReason is the reason line of a shell prompt whose command uses
+// a variable (Claude Code 2.1.339): no rule can describe the command, so
+// the prompt offers none.
+const VariableReason = "A variable in this command can't be checked before it runs"
+
+// genericReason reports whether a verdict's reason only names the rule
+// or default that asks: Claude Code's prompt shows no reason line then.
+func genericReason(reason string) bool {
+	return reason == "" || reason == "default policy" || strings.HasPrefix(reason, "matched ")
+}
+
+// hasVariable reports whether a shell command expands a variable ($NAME,
+// ${NAME}) outside single quotes.
+func hasVariable(cmd string) bool {
+	single := false
+	rs := []rune(cmd)
+	for i := 0; i < len(rs); i++ {
+		switch c := rs[i]; {
+		case c == '\\' && !single:
+			i++
+		case c == '\'':
+			single = !single
+		case c == '$' && !single && i+1 < len(rs):
+			n := rs[i+1]
+			if n == '{' || n == '_' || (n >= 'a' && n <= 'z') || (n >= 'A' && n <= 'Z') {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ThenModes lists the modes an approval of this request may switch to
-// with then_mode: acceptEdits for a low-risk file edit (not a protected
-// path, not outside the working directories, where acceptEdits would
-// still ask).
-//
-// A low-risk edit always offers "don't ask again" grants, except under
-// allowManagedPermissionRulesOnly, where no answer changes the
-// permissions (GrantOptions offers "once" alone): then no mode switch is
-// offered either, as in Claude Code.
+// with then_mode: the "Yes, and switch to …" answers among its grant
+// options. acceptEdits is offered for a low-risk file edit in the
+// default mode (not on a protected path; outside the working directories
+// the switch comes with the directory, as one session answer), auto for
+// a shell command when the session may switch to auto mode. Under
+// allowManagedPermissionRulesOnly no answer changes the permissions and
+// no mode switch is offered either, as in Claude Code.
 func ThenModes(tool string, d *sqlite.ApprovalDetail) []string {
-	if isFileEditTool(tool) && d != nil && d.Risk == string(RiskLow) && !onceOnly(d) {
-		return []string{string(ModeAcceptEdits)}
+	out := []string{}
+	if d == nil {
+		return out
 	}
-	return []string{}
+	var opts []GrantOption
+	_ = json.Unmarshal(d.GrantOptions, &opts)
+	for _, o := range opts {
+		if o.Scope == ScopeOnce && o.ThenMode != "" {
+			out = append(out, o.ThenMode)
+		}
+	}
+	return out
+}
+
+// OfferedOption returns the answer of an approval for a scope other
+// than once (nil when the approval does not offer that scope).
+func (s *Service) OfferedOption(ctx context.Context, approvalID, scope string) *GrantOption {
+	d, err := sqlite.ApprovalDetailRepo{}.GetTx(ctx, s.db.SQL(), approvalID)
+	if err != nil || d == nil {
+		return nil
+	}
+	return offeredOption(d, scope)
+}
+
+func offeredOption(d *sqlite.ApprovalDetail, scope string) *GrantOption {
+	var opts []GrantOption
+	_ = json.Unmarshal(d.GrantOptions, &opts)
+	for i := range opts {
+		if opts[i].Scope == scope && scope != ScopeOnce {
+			return &opts[i]
+		}
+	}
+	return nil
+}
+
+// OffersThenMode reports whether an approval offers the switch to mode
+// with its plain "Yes".
+func (s *Service) OffersThenMode(ctx context.Context, approvalID, mode string) bool {
+	d, err := sqlite.ApprovalDetailRepo{}.GetTx(ctx, s.db.SQL(), approvalID)
+	if err != nil || d == nil {
+		return false
+	}
+	for _, m := range ThenModes("", d) {
+		if m == mode {
+			return true
+		}
+	}
+	return false
 }
 
 // onceOnly reports whether an approval offers no grant beyond "once".

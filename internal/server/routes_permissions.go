@@ -321,6 +321,7 @@ func approvalView(p *permission.Request, d *sqlite.ApprovalDetail) *dto.Approval
 		v.Applied = d.Applied
 	}
 	v.ThenModes = permissions.ThenModes(p.Tool, d)
+	v.About = d.About
 	v.AutoBlock = p.State == permission.Pending && d.AutoBlock
 	for _, o := range permissions.DenyOptions(d) {
 		v.DenyOptions = append(v.DenyOptions, dto.DenyOption{ID: o.ID, Label: o.Label})

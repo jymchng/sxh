@@ -28,6 +28,18 @@ type bubblewrap struct {
 	// seccomp: commands run behind the filter of seccomp_linux.go (no
 	// AF_UNIX sockets).
 	seccomp bool
+	// procBind: a fresh /proc cannot be mounted here; every command gets
+	// the host's (the probe ran with Options.WeakerNested).
+	procBind bool
+}
+
+// procArgs mounts /proc: a fresh one, or the host's for a nested
+// sandbox that cannot mount one.
+func procArgs(bind bool) []string {
+	if bind {
+		return []string{"--bind", "/proc", "/proc"}
+	}
+	return []string{"--proc", "/proc"}
 }
 
 func executable(path string) bool {
@@ -86,10 +98,22 @@ func probe(ctx context.Context, o Options) (Status, platform) {
 	// user namespaces are switched off (a container, a hardened kernel,
 	// an AppArmor policy without a bwrap profile).
 	var stderr bytes.Buffer
-	cmd := exec.CommandContext(pctx, bw.Path, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
-		"--unshare-net", "--unshare-pid", "--die-with-parent", "--", "/bin/sh", "-c", "exit 0")
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	start := func(proc []string) error {
+		stderr.Reset()
+		args := append([]string{"--ro-bind", "/", "/", "--dev", "/dev"}, proc...)
+		cmd := exec.CommandContext(pctx, bw.Path, append(args, "--unshare-net", "--unshare-pid", "--die-with-parent", "--", "/bin/sh", "-c", "exit 0")...)
+		cmd.Stderr = &stderr
+		return cmd.Run()
+	}
+	err := start(procArgs(false))
+	procBind := false
+	if err != nil && o.WeakerNested && start(procArgs(true)) == nil {
+		// sandbox.enableWeakerNestedSandbox: this host (an unprivileged
+		// container) cannot mount a fresh /proc.
+		err, procBind = nil, true
+		st.Warnings = append(st.Warnings, "a fresh /proc cannot be mounted here: sandboxed commands see the host's /proc (sandbox.enableWeakerNestedSandbox)")
+	}
+	if err != nil {
 		msg := strings.TrimSpace(stderr.String())
 		if len(msg) > 300 {
 			msg = msg[:300]
@@ -100,10 +124,10 @@ func probe(ctx context.Context, o Options) (Status, platform) {
 		st.Errors = append(st.Errors, "bubblewrap cannot start a sandbox here (are unprivileged user namespaces allowed?): "+msg)
 		return st, nil
 	}
-	impl := &bubblewrap{path: bw.Path}
+	impl := &bubblewrap{path: bw.Path, procBind: procBind}
 	// --disable-userns needs bubblewrap 0.8.0 or later, not setuid.
-	strict := exec.CommandContext(pctx, bw.Path, "--unshare-user", "--disable-userns", "--ro-bind", "/", "/", "--dev", "/dev",
-		"--proc", "/proc", "--unshare-net", "--unshare-pid", "--die-with-parent", "--", "/bin/sh", "-c", "exit 0")
+	strictArgs := append([]string{"--unshare-user", "--disable-userns", "--ro-bind", "/", "/", "--dev", "/dev"}, procArgs(procBind)...)
+	strict := exec.CommandContext(pctx, bw.Path, append(strictArgs, "--unshare-net", "--unshare-pid", "--die-with-parent", "--", "/bin/sh", "-c", "exit 0")...)
 	if strict.Run() == nil {
 		impl.noUserns = true
 	} else {
@@ -142,37 +166,80 @@ func (b *bubblewrap) wrap(s Spec) (Wrapped, error) {
 		b.path,
 		"--die-with-parent", "--unshare-pid", "--unshare-net", "--unshare-ipc",
 	}
-	if b.noUserns {
+	// As Claude Code: a nested sandbox (the host's /proc) and a command
+	// allowed its own user namespaces run without --disable-userns.
+	weaker := s.WeakerNested || b.procBind
+	if b.noUserns && !weaker && !s.NestedUserns {
 		args = append(args, "--unshare-user", "--disable-userns")
 	}
-	args = append(args, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc")
+	for _, name := range s.UnsetEnv {
+		args = append(args, "--unsetenv", name)
+	}
+	root := "--ro-bind"
+	if s.NoFilesystem {
+		root = "--bind"
+	}
+	args = append(args, root, "/", "/", "--dev", "/dev")
+	args = append(args, procArgs(weaker)...)
 	var ms []mount
+	var late []string
 	for _, d := range s.HideDirs {
 		ms = append(ms, mount{d, []string{"--tmpfs", d}})
 	}
 	for _, f := range s.HideFiles {
 		ms = append(ms, mount{f, []string{"--ro-bind", "/dev/null", f}})
 	}
-	for _, d := range s.WriteDirs {
-		ms = append(ms, mount{d, []string{"--bind", d, d}})
-	}
-	for _, f := range s.WriteFiles {
-		ms = append(ms, mount{f, []string{"--bind", f, f}})
-	}
-	for _, p := range s.ReadOnly {
-		ms = append(ms, mount{p, []string{"--ro-bind", p, p}})
+	if !s.NoFilesystem {
+		for _, d := range s.WriteDirs {
+			ms = append(ms, mount{d, []string{"--bind", d, d}})
+		}
+		for _, f := range s.WriteFiles {
+			ms = append(ms, mount{f, []string{"--bind", f, f}})
+		}
+		for _, p := range s.ReadOnly {
+			ms = append(ms, mount{p, []string{"--ro-bind", p, p}})
+		}
+		for _, p := range s.DenyRead {
+			if st, err := os.Stat(p); err != nil {
+				continue
+			} else if st.IsDir() {
+				// Read-only once the paths opened again inside it are
+				// mounted.
+				ms = append(ms, mount{p, []string{"--tmpfs", p}})
+				late = append(late, "--remount-ro", p)
+			} else {
+				ms = append(ms, mount{p, []string{"--ro-bind", "/dev/null", p}})
+			}
+		}
+		for _, p := range s.AllowRead {
+			// Open again inside a denied path, as it was: writable in a
+			// write directory, unless a read-only path covers it.
+			bind := "--ro-bind"
+			if within(p, s.WriteDirs) && !within(p, s.ReadOnly) {
+				bind = "--bind"
+			}
+			ms = append(ms, mount{p, []string{bind, p, p}})
+		}
+	} else {
+		for _, f := range s.WriteFiles {
+			ms = append(ms, mount{f, []string{"--bind", f, f}})
+		}
 	}
 	for _, f := range s.ReadFiles {
 		ms = append(ms, mount{f, []string{"--ro-bind", f, f}})
 	}
-	for _, d := range s.GuardDirs {
-		ms = append(ms, mount{d, []string{"--tmpfs", d, "--remount-ro", d}})
+	if !s.NoFilesystem {
+		for _, d := range s.GuardDirs {
+			ms = append(ms, mount{d, []string{"--tmpfs", d, "--remount-ro", d}})
+		}
 	}
 	inner := s.Argv
-	if b.seccomp {
+	// sandbox.network.allowAllUnixSockets: no filter, as Claude Code.
+	seccomp := b.seccomp && !s.AllowAllUnixSockets
+	if seccomp {
 		inner = append([]string{b.self, seccompArg, "--"}, inner...)
 	}
-	if b.self != "" && (b.seccomp || s.ProxySocket != "") {
+	if b.self != "" && (seccomp || s.ProxySocket != "") {
 		// The helper must be reachable even inside a hidden directory.
 		ms = append(ms, mount{b.self, []string{"--ro-bind", b.self, b.self}})
 	}
@@ -189,10 +256,15 @@ func (b *bubblewrap) wrap(s Spec) (Wrapped, error) {
 	// operations run from the shallowest path to the deepest: a hidden
 	// directory inside a writable root stays hidden, a writable root
 	// inside a hidden directory is visible. On equal depth the order
-	// above holds (hide, write, read-only, guard).
+	// above holds (hide, write, read-only, deny read, allow read, guard).
 	sort.SliceStable(ms, func(i, j int) bool { return depth(ms[i].path) < depth(ms[j].path) })
 	for _, m := range ms {
 		args = append(args, m.args...)
 	}
-	return Wrapped{Argv: append(append(args, "--"), inner...), Guards: append([]string(nil), s.GuardDirs...)}, nil
+	args = append(args, late...)
+	guards := []string(nil)
+	if !s.NoFilesystem {
+		guards = append(guards, s.GuardDirs...)
+	}
+	return Wrapped{Argv: append(append(args, "--"), inner...), Guards: guards}, nil
 }

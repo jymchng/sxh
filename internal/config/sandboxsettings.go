@@ -14,15 +14,14 @@ var sandboxNames = map[string]string{
 }
 
 // sandboxStored lists the keys of Claude Code's sandbox schema (2.1.337)
-// that sxh's sandbox has no function for yet, by object: they are valid
-// in a settings file and are not applied (the settings reference lists
-// them as stored), so a file written for Claude Code starts the daemon.
+// that sxh's sandbox has no function for, by object: they are valid in a
+// settings file and are not applied (the settings reference lists them
+// as stored), so a file written for Claude Code starts the daemon.
+// "windows" configures a platform sxh does not run on; "ripgrep" and
+// "socatPath" name programs sxh's sandbox does not use. "credentials" is
+// read apart (SandboxCredentials).
 var sandboxStored = map[string][]string{
-	"": {"credentials", "windows", "ignoreViolations", "enableWeakerNestedSandbox", "allowNestedUserNamespaces",
-		"enableWeakerNetworkIsolation", "allowAppleEvents", "allowManagedExcludedCommandsOnly", "ripgrep", "socatPath"},
-	"network": {"strictAllowlist", "allowManagedDomainsOnly", "allowUnixSockets", "allowAllUnixSockets",
-		"allowLocalBinding", "allowMachLookup", "httpProxyPort", "socksProxyPort", "tlsTerminate"},
-	"filesystem": {"denyWrite", "denyRead", "allowRead", "allowManagedReadPathsOnly", "disabled"},
+	"": {"credentials", "windows", "ripgrep", "socatPath"},
 }
 
 // SandboxStoredKeys returns the sandbox keys that are accepted and not
@@ -30,8 +29,12 @@ var sandboxStored = map[string][]string{
 func SandboxStoredKeys() []string {
 	var out []string
 	for _, obj := range []string{"", "network", "filesystem"} {
+		at := KeySandbox
+		if obj != "" {
+			at = joinPath(at, obj)
+		}
 		for _, k := range sandboxStored[obj] {
-			out = append(out, joinPath(joinPath(KeySandbox, obj), k))
+			out = append(out, joinPath(at, k))
 		}
 	}
 	return out
@@ -67,6 +70,13 @@ func applySandboxSettings(cfg *Config, raw json.RawMessage) error {
 	if err != nil {
 		return fmt.Errorf("sandbox: must be an object")
 	}
+	if cr, ok := values["credentials"]; ok && !isNull(cr) {
+		var c SandboxCredentials
+		if err := json.Unmarshal(cr, &c); err != nil {
+			return fmt.Errorf("sandbox.credentials: %v", err)
+		}
+		cfg.Sandbox.Credentials = c
+	}
 	keys = dropStored(keys, values, "")
 	for _, obj := range []string{"network", "filesystem"} {
 		sub, ok := values[obj]
@@ -98,16 +108,38 @@ func applySandboxSettings(cfg *Config, raw json.RawMessage) error {
 // concatenation). base is not changed.
 func SandboxWith(base Sandbox, raw json.RawMessage) (Sandbox, error) {
 	cfg := Config{Sandbox: base}
-	cfg.Sandbox.ExcludedCommands, cfg.Sandbox.Network.AllowedDomains = nil, nil
-	cfg.Sandbox.Network.DeniedDomains, cfg.Sandbox.Filesystem.AllowWrite = nil, nil
+	lists := func(s *Sandbox) []*[]string {
+		return []*[]string{
+			&s.ExcludedCommands, &s.Network.AllowedDomains, &s.Network.DeniedDomains, &s.Network.AllowUnixSockets,
+			&s.Network.AllowMachLookup, &s.Filesystem.AllowWrite, &s.Filesystem.DenyWrite, &s.Filesystem.DenyRead,
+			&s.Filesystem.AllowRead,
+		}
+	}
+	for _, l := range lists(&cfg.Sandbox) {
+		*l = nil
+	}
+	cfg.Sandbox.IgnoreViolations = nil
+	cfg.Sandbox.Credentials = SandboxCredentials{}
 	if err := applySandboxSettings(&cfg, raw); err != nil {
 		return base, err
 	}
 	out := cfg.Sandbox
-	out.ExcludedCommands = UnionStrings(base.ExcludedCommands, out.ExcludedCommands)
-	out.Network.AllowedDomains = UnionStrings(base.Network.AllowedDomains, out.Network.AllowedDomains)
-	out.Network.DeniedDomains = UnionStrings(base.Network.DeniedDomains, out.Network.DeniedDomains)
-	out.Filesystem.AllowWrite = UnionStrings(base.Filesystem.AllowWrite, out.Filesystem.AllowWrite)
+	from, to := lists(&base), lists(&out)
+	for i := range to {
+		*to[i] = UnionStrings(*from[i], *to[i])
+	}
+	if len(base.IgnoreViolations) > 0 {
+		merged := map[string][]string{}
+		for k, v := range base.IgnoreViolations {
+			merged[k] = v
+		}
+		for k, v := range out.IgnoreViolations {
+			merged[k] = UnionStrings(merged[k], v)
+		}
+		out.IgnoreViolations = merged
+	}
+	out.Credentials.Files = append(append([]SandboxCredentialFile(nil), base.Credentials.Files...), out.Credentials.Files...)
+	out.Credentials.EnvVars = append(append([]SandboxCredentialEnv(nil), base.Credentials.EnvVars...), out.Credentials.EnvVars...)
 	return out, nil
 }
 

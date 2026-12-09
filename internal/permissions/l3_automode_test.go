@@ -734,6 +734,13 @@ func TestL3AutoModeClassifierUsageAndFallback(t *testing.T) {
 			}
 			t.Fatalf("classifier requests used models %q", models)
 		}
+		// The dedicated model is asked as Claude Code asks its own
+		// (max_tokens 64, thinking off); the session's model gets stage
+		// 1's ordinary limit.
+		if cls[0].MaxTokens != 64 || cls[0].Thinking != providers.ThinkingDisabled || cls[1].MaxTokens != 2112 || cls[1].Thinking != "" {
+			t.Fatalf("classifier requests: dedicated max_tokens %d thinking %q, session max_tokens %d thinking %q",
+				cls[0].MaxTokens, cls[0].Thinking, cls[1].MaxTokens, cls[1].Thinking)
+		}
 		noApprovals(t, c, sid)
 	})
 }

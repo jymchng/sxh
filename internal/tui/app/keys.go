@@ -105,7 +105,15 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		if res.Action != "" && isGlobal(res.Action) {
 			return m.action(res.Action, res.Key, msg)
 		}
-		return nil
+		if d.Modal() {
+			return nil
+		}
+		// The dialog gave the focus away with this key (the /diff panel
+		// on typed text): the composer gets it.
+		res = m.keys.Resolve(m.stack(), msg, m.now)
+		if res.Pending {
+			return nil
+		}
 	}
 
 	if msg.String() == "enter" {
@@ -128,6 +136,10 @@ func isGlobal(a keymap.Action) bool {
 	switch a {
 	case keymap.AppToggleTranscript, keymap.ScrollTop, keymap.ScrollBottom,
 		keymap.ScrollHalfPageUp, keymap.ScrollHalfPageDown:
+		return true
+	case keymap.AgentsStopAll:
+		// A permission prompt names the key while background agents run
+		// ("ctrl+x ctrl+k twice to stop background agents").
 		return true
 	}
 	return false

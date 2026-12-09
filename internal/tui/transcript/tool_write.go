@@ -2,6 +2,7 @@ package transcript
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -41,6 +42,11 @@ func writeRows(call *state.Item, rejected string, c RenderCtx) []string {
 	lines := splitLines(term.Sanitize(argString(args, "content"), term.Prose))
 	head := plainSpan("Wrote " + plural(len(lines), "line") + " to " + path)
 	if rejected != "" {
+		// Claude Code's detailed view names the refused file by its
+		// absolute path.
+		if c.O.Detailed && c.O.Workspace != "" && path != "" && !filepath.IsAbs(path) && !strings.HasPrefix(path, "~") {
+			path = filepath.Join(c.O.Workspace, path)
+		}
 		head = tokSpan(c.O.Theme, theme.Subtle, rejected+path)
 	}
 	out := fitLines(resultBlock(wrapSpans([]span{head}, c.W-ResultIndent, c.W-ResultIndent), c), c.W)

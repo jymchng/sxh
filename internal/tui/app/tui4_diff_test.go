@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/diffview"
 )
 
@@ -155,5 +156,44 @@ func TestDiffNotARepoAndGates(t *testing.T) {
 	g.command("/diff")
 	if !strings.Contains(g.toastText(), "workspace_git") {
 		t.Fatalf("closed gate toast %q", g.toastText())
+	}
+}
+
+// /diff placement, as Claude Code: the panel sits above the composer and
+// leaves it usable. It holds the keys while it has the focus; typed text
+// goes to the composer, Esc there returns to the panel, Esc in the panel
+// closes it.
+func TestDiffPanelLeavesTheComposerUsable(t *testing.T) {
+	f := diffFixture(t)
+	f.command("/diff")
+	d, _ := f.m.dlg.Get(diffview.ID).(*diffview.Dialog)
+	if d == nil || d.Placement() != dialogs.Panel || !d.Focused() {
+		t.Fatalf("panel: %+v", d)
+	}
+	// The composer is drawn under the panel.
+	s := f.screen()
+	if strings.Index(s, "↑/↓ to select · Enter to view · Esc to close") > strings.LastIndex(s, "❯") || !strings.Contains(s, "❯") {
+		t.Fatalf("the composer is not under the panel:\n%s", s)
+	}
+	// The panel's keys still act: j moves, and nothing is typed.
+	f.key("j")
+	if f.m.comp.Value() != "" {
+		t.Fatalf("a panel key reached the composer: %q", f.m.comp.Value())
+	}
+	// Text goes to the composer; the panel stays.
+	f.typeText("fix it")
+	if f.m.comp.Value() != "fix it" || d.Focused() || f.topID() != diffview.ID {
+		t.Fatalf("typed: %q focused %v top %q", f.m.comp.Value(), d.Focused(), f.topID())
+	}
+	f.mustContain("3 files changed", "Esc to return to the diff · /diff to close", "fix it")
+	// Esc returns to the panel and keeps the text; Esc again closes.
+	f.key("esc")
+	if !d.Focused() || f.m.comp.Value() != "fix it" {
+		t.Fatalf("after Esc: focused %v, composer %q", d.Focused(), f.m.comp.Value())
+	}
+	f.mustContain("↑/↓ to select · Enter to view · Esc to close")
+	f.key("esc")
+	if f.topID() != "" || f.m.comp.Value() != "fix it" {
+		t.Fatalf("after the second Esc: top %q, composer %q", f.topID(), f.m.comp.Value())
 	}
 }

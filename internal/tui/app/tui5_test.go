@@ -1486,3 +1486,29 @@ func TestTUI5TasksListsSubagentShells(t *testing.T) {
 		t.Fatalf("process.stop %+v\n%s", p, f.screen())
 	}
 }
+
+// The permission prompt names the stop key while background agents run
+// (Claude Code: "ctrl+x ctrl+k twice to stop background agents"): the
+// key acts under the prompt, which stays open.
+func TestStopAllAgentsUnderAPermissionPrompt(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(router{"agent.cancel": okv(map[string]any{"cancelled": true}), "session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
+	subagents(f)
+	startTurn(f, "turn-9", "list the files", 50)
+	toolCall(f, "turn-9", "it-90", "c90", "Bash", map[string]any{"command": "ls"}, 51)
+	f.emit(f.ev("permission.requested", map[string]any{"approval_id": "ap-9", "turn_id": "turn-9", "call_id": "c90", "tool": "Bash", "state": "PENDING"}))
+	if !strings.HasPrefix(f.topID(), "permission:") {
+		t.Fatalf("no permission prompt on top: %q", f.topID())
+	}
+	f.has("twice to stop background agents")
+	for range 2 {
+		f.key("ctrl+x")
+		f.key("ctrl+k")
+	}
+	if n := len(f.link.CallsTo("agent.cancel")); n != 2 {
+		t.Fatalf("agent.cancel calls under the prompt = %d", n)
+	}
+	if !strings.HasPrefix(f.topID(), "permission:") || len(f.link.CallsTo("permission.decide")) != 0 {
+		t.Fatalf("the prompt was answered or closed: top %q", f.topID())
+	}
+}

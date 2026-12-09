@@ -147,7 +147,14 @@ func (t *editFile) Preview(_ context.Context, input json.RawMessage) map[string]
 	if a.Path == "" || a.OldString == "" {
 		return nil
 	}
-	data, err := t.ws.ReadFile(a.Path, 0)
+	// The file is read where it is, inside the working directories or
+	// not: Claude Code shows the diff of an outside file in its prompt
+	// too. The preview goes to the approver, never to the model.
+	loc := t.ws.Locate(a.Path)
+	if loc.Real == "" {
+		return nil
+	}
+	data, err := t.ws.ReadFileAt(loc.Real, a.Path, 0)
 	if err != nil {
 		return nil
 	}

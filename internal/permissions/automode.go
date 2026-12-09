@@ -1,7 +1,9 @@
 package permissions
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"path"
 	"strings"
@@ -109,6 +111,35 @@ type denialCount struct {
 	consecutive, total int
 	// timed: this run of blocks already had its prompt with a deadline.
 	timed bool
+	// Blocks made without a verdict (the classifier could not be asked)
+	// are provisional, as in Claude Code (its lastRewriteMessageId,
+	// lastRewriteFingerprint and rewriteDenials): they count once per
+	// model response, and they are taken back when the call they were
+	// made for gets its verdict or is allowed.
+	rewriteDenials         int
+	lastRewriteMessage     string
+	lastRewriteFingerprint string
+}
+
+// settled takes the provisional blocks back when fingerprint is the call
+// they were made for.
+func (c denialCount) settled(fingerprint string) denialCount {
+	if c.lastRewriteFingerprint == "" || c.lastRewriteFingerprint != fingerprint {
+		return c
+	}
+	c.consecutive = max(0, c.consecutive-c.rewriteDenials)
+	c.rewriteDenials, c.lastRewriteMessage, c.lastRewriteFingerprint = 0, "", ""
+	return c
+}
+
+// callFingerprint identifies a call by its tool and input.
+func callFingerprint(req tools.CheckRequest) string {
+	var buf bytes.Buffer
+	if json.Compact(&buf, req.Input) != nil {
+		buf.Reset()
+		buf.Write(req.Input)
+	}
+	return req.Tool + "\x00" + buf.String()
 }
 
 // AutoBlockWindow is how long a prompt that must not hold up an
@@ -137,18 +168,51 @@ type denials struct {
 	removal map[string]int
 }
 
-// blocked records a block and reports the counts after it.
-func (d *denials) blocked(sessionID string) denialCount {
+// blocked records a classifier block of the call with this fingerprint
+// and reports the counts after it. The provisional blocks made for the
+// same call while the classifier gave no verdict are replaced by it.
+func (d *denials) blocked(sessionID, fingerprint string) denialCount {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.by == nil {
+		d.by = map[string]denialCount{}
+	}
+	c := d.by[sessionID].settled(fingerprint)
+	c.consecutive++
+	c.total++
+	d.by[sessionID] = c
+	return c
+}
+
+// noVerdict records a block made without a verdict: one per model
+// response (a response with several calls counts once), remembered with
+// the call's fingerprint so that the verdict it gets later replaces it.
+// An unknown response ("") always counts.
+func (d *denials) noVerdict(sessionID, messageID, fingerprint string) denialCount {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.by == nil {
 		d.by = map[string]denialCount{}
 	}
 	c := d.by[sessionID]
+	if messageID != "" && c.lastRewriteMessage == messageID {
+		return c
+	}
 	c.consecutive++
-	c.total++
+	c.rewriteDenials++
+	c.lastRewriteMessage, c.lastRewriteFingerprint = messageID, fingerprint
 	d.by[sessionID] = c
 	return c
+}
+
+// allowed takes the provisional blocks back when the call they were made
+// for is allowed by a rule or a mode.
+func (d *denials) allowed(sessionID, fingerprint string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if c, ok := d.by[sessionID]; ok && c.lastRewriteFingerprint != "" {
+		d.by[sessionID] = c.settled(fingerprint)
+	}
 }
 
 // limitPrompt settles the counts for the prompt raised over the limit
@@ -191,6 +255,7 @@ func (d *denials) passed(sessionID string) {
 	defer d.mu.Unlock()
 	if c, ok := d.by[sessionID]; ok {
 		c.consecutive, c.timed = 0, false
+		c.rewriteDenials, c.lastRewriteMessage, c.lastRewriteFingerprint = 0, "", ""
 		d.by[sessionID] = c
 	}
 }
@@ -228,8 +293,9 @@ const (
 func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query, v *Verdict) (done, approved bool, reason string, err error) {
 	// blocked counts a call that does not run and decides between the
 	// denial and, over the limit, the confirmation prompt.
-	blocked := func(why, toModel string, extra map[string]any) (bool, bool, string, error) {
-		if c := s.denials.blocked(req.SessionID); c.overLimit() {
+	fingerprint := callFingerprint(req)
+	blockedWith := func(c denialCount, why, toModel string, extra map[string]any) (bool, bool, string, error) {
+		if c.overLimit() {
 			v.Reason = AutoConfirmPrefix + autoSubject(q) + ".\n" + c.limitText() + "\n\nLatest blocked action: " + why
 			v.Source = SourceClassifier
 			if s.denials.limitPrompt(req.SessionID) {
@@ -249,16 +315,20 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 		s.recordBlockedWith(ctx, req, q, bv, extra)
 		return true, false, toModel, nil
 	}
+	blocked := func(why, toModel string, extra map[string]any) (bool, bool, string, error) {
+		return blockedWith(s.denials.blocked(req.SessionID, fingerprint), why, toModel, extra)
+	}
 	// noAnswer: the classifier gave no usable verdict. As Claude Code,
 	// the call is blocked ("fails closed"); such blocks count towards
-	// the denial limits, so a classifier that stays down ends in the
-	// confirmation prompt.
+	// the run of blocks, once per model response, so a classifier that
+	// stays down ends in the confirmation prompt; they are taken back
+	// when the same call gets its verdict.
 	noAnswer := func(model string, callFailed bool, cause string) (bool, bool, string, error) {
 		toModel := tools.AutoUnavailableMessage(model)
 		if callFailed {
 			toModel = tools.AutoTemporaryMessage(model, TitleFor(q))
 		}
-		return blocked(AutoUnavailableLatest, toModel, map[string]any{
+		return blockedWith(s.denials.noVerdict(req.SessionID, req.MessageID, fingerprint), AutoUnavailableLatest, toModel, map[string]any{
 			"classifier": map[string]any{"unavailable": true, "model": model, "error": cause},
 		})
 	}

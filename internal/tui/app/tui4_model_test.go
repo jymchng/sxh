@@ -510,10 +510,10 @@ func TestUnknownModelWarning(t *testing.T) {
 			"models": []map[string]any{
 				{"provider": "gateway", "model": "gpt-6-luna", "context_window": 1000000, "default": true},
 			},
-			"session": map[string]any{"provider": "gateway", "model": "gpt-9-nova", "configured": "gpt-9-nova"},
+			"session": map[string]any{"provider": "gateway", "model": "gpt-9-nova", "configured": "gpt-9-nova", "assumed_context_window": 1000000},
 		})
 	}, "model_switch")
-	want := `Model "gpt-9-nova" isn't recognized · context window unknown · /model lists the models`
+	want := `Model "gpt-9-nova" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs`
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
 	f.mustContain(want)
 	f.command("/model")

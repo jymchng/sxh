@@ -245,11 +245,14 @@ func (m *settingsModule) policy(ctx context.Context, sessionID, workspace string
 		v.DisableBypass = true
 	}
 	permissionSettings(snap, &v)
+	// The local settings file of an untrusted workspace is not loaded:
+	// a rule saved there would not apply.
+	v.NoLocalRules = !m.trusted(ctx, workspace) || !sourceOn(snap.Sources, "local")
 	return v
 }
 
 // filterDenied drops the tools a settings deny rule without a specifier
-// covers.
+// covers, and Monitor with Bash.
 func (m *settingsModule) filterDenied(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
 	if info.WorkspacePath == "" {
 		return defs
@@ -268,15 +271,20 @@ func (m *settingsModule) filterDenied(ctx context.Context, info agent.TurnInfo, 
 	if len(whole) == 0 {
 		return defs
 	}
-	out := make([]tools.Definition, 0, len(defs))
-	for _, d := range defs {
-		denied := false
+	matches := func(name string) bool {
 		for _, pat := range whole {
-			if ok, err := path.Match(pat, d.Name); err == nil && ok {
-				denied = true
-				break
+			if ok, err := path.Match(pat, name); err == nil && ok {
+				return true
 			}
 		}
+		return false
+	}
+	// Monitor runs a shell command: a deny of the whole Bash tool removes
+	// it too, as in Claude Code (BG-15).
+	bashDenied := matches("Bash")
+	out := make([]tools.Definition, 0, len(defs))
+	for _, d := range defs {
+		denied := matches(d.Name) || (bashDenied && d.Name == "Monitor")
 		if !denied {
 			out = append(out, d)
 		}

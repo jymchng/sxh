@@ -487,8 +487,14 @@ func (m *AutoModeModule) completeFor(ctx context.Context, sess *session.Session,
 		ms.Model = c.Model
 	}
 	ctx = m.s.WithSessionEnv(ctx, sess) // the project's settings env (NET-23)
-	call := func(ms agent.ModelSettings) (string, error) {
+	call := func(ms agent.ModelSettings, dedicated bool) (string, error) {
 		start := time.Now()
+		// A dedicated classifier model answers stage 1 without
+		// thinking, in 64 tokens, as Claude Code asks its own.
+		limit, thinking := maxTokens, ""
+		if dedicated && maxTokens == automode.Stage1MaxTokens {
+			limit, thinking = automode.Stage1DedicatedMaxTokens, providers.ThinkingDisabled
+		}
 		// Claude Code's classifier blocks and breakpoints, with the main
 		// conversation's cache lifetime (its "auto_mode" requests count
 		// with the main conversation).
@@ -498,7 +504,7 @@ func (m *AutoModeModule) completeFor(ctx context.Context, sess *session.Session,
 			sysBlocks, userBlocks = automode.CacheBlocks(system, user)
 		}
 		text, usage, err := completeTextUsage(ctx, ms.Provider, providers.Request{
-			Model: ms.Model, System: system, SystemBlocks: sysBlocks, MaxTokens: maxTokens,
+			Model: ms.Model, System: system, SystemBlocks: sysBlocks, MaxTokens: limit, Thinking: thinking,
 			Messages: []providers.Message{{Role: providers.RoleUser, Blocks: userBlocks}},
 			Cache:    m.s.promptCacheFor(ctx, sess, ms.Model, true),
 		})
@@ -514,12 +520,12 @@ func (m *AutoModeModule) completeFor(ctx context.Context, sess *session.Session,
 		}
 		return text, err
 	}
-	text, err := call(ms)
+	text, err := call(ms, dedicated && (ms.ProviderName != own.ProviderName || ms.Model != own.Model))
 	if err != nil && dedicated && ctx.Err() == nil && (ms.ProviderName != own.ProviderName || ms.Model != own.Model) {
 		slog.Warn("auto mode: the classifier model failed; using the session's model",
 			"session_id", sess.ID, "classifier_model", ms.Model, "model", own.Model, "error", err)
 		ms = own
-		text, err = call(ms)
+		text, err = call(ms, false)
 	}
 	return text, ms.Model, err
 }

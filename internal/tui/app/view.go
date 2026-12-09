@@ -57,6 +57,7 @@ func (m *Model) trOptions() transcript.Options {
 		Header: m.o.Header, Clock: m.o.TimeFormat, Timestamps: m.prefs.Bool(prefs.Timestamps, false), MaxProseWidth: m.maxProseWidth(), PlainVerbs: m.o.PlainVerbs,
 		Hyperlinks: m.o.Term.Hyperlinks, NoSyntax: m.o.NoSyntax, Focus: m.ti.focusView && !m.verbose, Chat: m.briefMode(),
 		HideTurnDuration: display(m).hideTurnDuration, BackgroundHint: m.backgroundHint(),
+		Workspace: m.s.Cwd(),
 	}
 }
 

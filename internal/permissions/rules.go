@@ -197,6 +197,10 @@ type Query struct {
 	// directory (critical-path checks).
 	WorkspaceRoot string
 	Home          string
+	// Cwd is the directory the session's shell commands start in ("" =
+	// WorkspaceRoot): relative path arguments of a command are taken
+	// from it (outside.go).
+	Cwd string
 	// Daemon lists the daemon's own paths (nil: none). Writes there are
 	// denied in every mode (daemonstate.go).
 	Daemon *DaemonState
@@ -245,6 +249,20 @@ type Query struct {
 	// (allowManagedPermissionRulesOnly): no "don't ask again" option is
 	// offered (managedonly.go).
 	ManagedRulesOnly bool
+	// ToolLabel is the tool's name as its prompt shows it, when it is
+	// not derived from Tool ("demo — Echo Text" for an MCP tool with a
+	// title).
+	ToolLabel string
+	// BypassStarted: the session started in bypassPermissions, or has
+	// been in it: plan mode does not ask either, as in Claude Code.
+	BypassStarted bool
+	// NoLocalRules: the project's local settings file is not loaded for
+	// the session: no answer that saves a rule there is offered.
+	NoLocalRules bool
+	// AutoAvailable: the session may switch to auto mode (it is not
+	// disabled and a classifier is installed): a shell prompt offers
+	// "Yes, and switch to auto mode".
+	AutoAvailable bool
 }
 
 // RuleSet holds the rule layers consulted for a query.
@@ -421,7 +439,10 @@ func ruleMatches(r PolicyRule, q Query) bool {
 		}
 		return false
 	}
-	if p.Opaque || len(p.Redirects) > 0 || len(p.Segments) == 0 {
+	// A command that starts with VAR=value is matched as written: only a
+	// rule that names the assignment covers it ("FOO=1 npm test *", the
+	// rule Claude Code's prompt offers for it).
+	if (p.Opaque && !p.AssignOnly) || len(p.Redirects) > 0 || len(p.Segments) == 0 {
 		return false
 	}
 	for _, seg := range p.Segments {
@@ -660,6 +681,13 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		return v
 	}
 
+	// "Yes, and allow sxh to edit files in this project's .sxh folder
+	// for this session": the session rule that answer left lifts the
+	// protected-path prompt for the edit tools.
+	if r := settingsFolderGrant(rs.Session, q); r != nil {
+		return set(Allow, r.Source, r.ID, "allowed by "+ruleLabel(r))
+	}
+
 	// The read block: the file tools refuse a read outside the working
 	// directories in every mode, unless an allow rule names the path.
 	if q.BlockOutsideReads && outsideRead(q) {
@@ -675,12 +703,19 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	switch q.Mode {
 	case ModeBypass:
 		return finish(Allow, SourceMode, "", bypassReason)
+	case ModePlan:
+		// Claude Code: "Session was started with bypass permissions, so
+		// plan mode won't ask before most edits or commands." What plan
+		// mode denies stays denied; an ask rule asked above.
+		if q.BypassStarted {
+			return finish(Allow, SourceMode, "", planBypassReason)
+		}
 	case ModeAcceptEdits, ModeAuto:
 		// Edits inside the working directories only, as in Claude Code.
 		// Auto mode has the same fast path (Claude Code runs what
 		// acceptEdits would allow without a classifier request).
 		if (isFileEditTool(q.Tool) && !outsidePath(q)) ||
-			(isShellTool(q.Effects) && WorkspaceFileCommand(q.Resource, q.WorkspaceRoot) && shellOutsideReason(q) == "") {
+			(isShellTool(q.Effects) && WorkspaceFileCommand(q.Resource, q.WorkspaceRoot) && shellOutsideReason(q, rs) == "") {
 			if floor == "" {
 				if q.Mode == ModeAuto {
 					return finish(Allow, SourceMode, "", autoFastReason)
@@ -696,7 +731,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		// A read-only command that names nothing outside the working
 		// directories needs no review.
 		if isShellTool(q.Effects) && !hasClass(q.Effects, EffectClassWrite) && floor == "" &&
-			ReadOnlyShellCommand(q.Resource) && shellOutsideReason(q) == "" {
+			ReadOnlyShellCommand(q.Resource) && shellOutsideReason(q, rs) == "" {
 			if r := bestMatch(rs.All(), q, func(r PolicyRule) bool { return explicitAsk(&r) }); r == nil {
 				return finish(Allow, SourceMode, "", autoFastReason)
 			}
@@ -735,7 +770,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 				if q.BlockOutsideReads && isShellTool(q.Effects) {
 					// The classifier does not answer for a command that
 					// reads where the file tools may not.
-					if why := shellOutsideReason(q); why != "" {
+					if why := shellOutsideReason(q, rs); why != "" {
 						v.Source, v.RuleID, v.Reason = SourceWorkingDirs, "", blockedShellReadReason(why)
 						return v
 					}
@@ -761,7 +796,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		// A command naming a path outside asks unless a rule on the
 		// whole tool allowed it (Claude Code: a bare Bash allow rule).
 		if e == Allow && isShellTool(q.Effects) && (r == nil || (r.ResourcePattern != "" && r.ResourcePattern != "*")) {
-			if why := shellOutsideReason(q); why != "" {
+			if why := shellOutsideReason(q, rs); why != "" {
 				return done(finish(Ask, SourceWorkingDirs, "", why))
 			}
 		}
@@ -796,15 +831,37 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	return decide(def, SourceDefault, nil, "default policy")
 }
 
+// ConfigBypassStarted is the session config key ("true") of a session
+// that started in bypassPermissions or has been in it.
+const ConfigBypassStarted = "permission_bypass_started"
+
+const planBypassReason = "plan mode in a session started with bypass permissions"
+
 // GrantOption is one way an approver may answer a request, offered by the
-// daemon with the request (clients never invent rule patterns).
+// daemon with the request (clients never invent rule patterns). The
+// options and their labels are Claude Code 2.1.339's (grantoptions.go).
 type GrantOption struct {
-	// Scope is once, session or workspace.
+	// Scope is once, session (the answer lasts the session) or local (the
+	// rule is written to the project's local settings file, Claude
+	// Code's destination "localSettings").
 	Scope string `json:"scope"`
-	// Rule is the rule the grant would add (absent for once).
+	// Rule is the session rule the grant would add (scope session).
 	Rule *RuleSpec `json:"rule,omitempty"`
-	// Label is a short human description of the option.
+	// SettingsRules are the rules a local grant writes to
+	// permissions.allow of the project's local settings file, in the
+	// settings files' syntax ("Bash(npm run *)", "mcp__srv__tool").
+	SettingsRules []string `json:"settings_rules,omitempty"`
+	// AddDir is the directory a session grant adds to the session's
+	// working directories (Claude Code's addDirectories).
+	AddDir string `json:"add_dir,omitempty"`
+	// ThenMode is the permission mode the session switches to with the
+	// approval ("auto": "Yes, and switch to auto mode"; "acceptEdits"
+	// with AddDir for a file edit outside the working directories).
+	ThenMode string `json:"then_mode,omitempty"`
+	// Label is the option as the prompt shows it; Hint is the dimmed
+	// text after it ("auto mode handles these prompts for you").
 	Label string `json:"label"`
+	Hint  string `json:"hint,omitempty"`
 }
 
 // RuleSpec is the wire form of a rule's patterns.
@@ -813,120 +870,15 @@ type RuleSpec struct {
 	ResourcePattern string `json:"resource_pattern,omitempty"`
 }
 
-// Grant scopes.
+// Grant scopes. ScopeWorkspace grants (kept in the daemon's database)
+// are no longer offered with a prompt; permission.rules.add still
+// creates them.
 const (
 	ScopeOnce      = "once"
 	ScopeSession   = "session"
 	ScopeWorkspace = "workspace"
+	ScopeLocal     = "local"
 )
-
-// GrantOptions lists the grant scopes offered for a request, each with
-// the rule it would add. A request on a protected or critical path, or a
-// high-risk command, can only be approved once.
-func GrantOptions(q Query) []GrantOption {
-	out := []GrantOption{{Scope: ScopeOnce, Label: "Yes"}}
-	if q.Tool == EnterPlanModeTool || q.ManagedRulesOnly {
-		// EnterPlanMode is asked every time (Evaluate); under
-		// allowManagedPermissionRulesOnly no answer adds a rule.
-		return out
-	}
-	floor := floorOf(q)
-	if floor != "" || riskOf(q, floor) == RiskHigh {
-		return out
-	}
-	both := func(rule RuleSpec, what string) {
-		r1, r2 := rule, rule
-		out = append(out,
-			GrantOption{Scope: ScopeSession, Rule: &r1, Label: "Yes, and don't ask again this session for: " + what},
-			GrantOption{Scope: ScopeWorkspace, Rule: &r2, Label: "Yes, and don't ask again in this workspace for: " + what},
-		)
-	}
-	if outsidePath(q) {
-		return append(out, outsideGrantOptions(q)...)
-	}
-	switch {
-	case isShellTool(q.Effects):
-		cmd := strings.TrimSpace(q.Resource)
-		if cmd == "" {
-			return out
-		}
-		p := parseShell(cmd)
-		if p.Opaque || len(p.Redirects) > 0 || len(p.Segments) != 1 {
-			// Not generalisable: offer the exact command for the session.
-			out = append(out, GrantOption{Scope: ScopeSession,
-				Rule:  &RuleSpec{ToolPattern: q.Tool, ResourcePattern: EscapeGlob(cmd)},
-				Label: "Yes, and don't ask again this session for this exact command"})
-			return out
-		}
-		argv := stripWrappers(p.Segments[0])
-		pat := EscapeGlob(argv[0])
-		if len(argv) > 1 {
-			if sub := argv[1]; !strings.HasPrefix(sub, "-") && !strings.ContainsAny(sub, "/.*?\\=") {
-				pat += " " + sub
-			}
-			pat += " *"
-		}
-		both(RuleSpec{ToolPattern: q.Tool, ResourcePattern: pat}, pat)
-	case webDomainTools[q.Tool] && hostOf(q.Resource) != "":
-		// Claude Code's WebFetch(domain:host) suggestion.
-		host := hostOf(q.Resource)
-		r1 := RuleSpec{ToolPattern: q.Tool, ResourcePattern: domainGrantPrefix + host}
-		r2 := r1
-		out = append(out,
-			GrantOption{Scope: ScopeSession, Rule: &r1, Label: "Yes, and don't ask again this session for " + host},
-			GrantOption{Scope: ScopeWorkspace, Rule: &r2, Label: "Yes, and don't ask again for " + host})
-	case isFileEditTool(q.Tool):
-		r := RuleSpec{ToolPattern: q.Tool}
-		out = append(out, GrantOption{Scope: ScopeSession, Rule: &r, Label: "Yes, allow all " + q.Tool + " calls during this session"})
-		cands := normalizePathResource(q.WorkspaceRoot, q.Resource)
-		rel := cands[len(cands)-1]
-		if rel != "" && !filepath.IsAbs(rel) {
-			dir := path.Dir(rel)
-			pat, what := EscapeGlob(rel), rel
-			if dir != "." {
-				pat, what = EscapeGlob(dir)+"/*", dir+"/"
-			}
-			out = append(out, GrantOption{Scope: ScopeWorkspace,
-				Rule:  &RuleSpec{ToolPattern: q.Tool, ResourcePattern: pat},
-				Label: "Yes, and always allow " + q.Tool + " on " + what + " in this workspace"})
-		}
-	default:
-		both(RuleSpec{ToolPattern: q.Tool}, q.Tool)
-	}
-	return out
-}
-
-// outsideGrantOptions offers, for a call outside the working
-// directories whose resource is its path, a grant for the directory the
-// path is in, labelled as Claude Code labels its options ("Yes, allow
-// reading from /tmp during this session"; for a write "Yes, and always
-// allow access to /tmp for this session"). The grant covers the tool on
-// that directory; Claude Code's write option adds the directory as a
-// working directory instead. A search outside, or a path whose links lead elsewhere, is
-// approved once.
-func outsideGrantOptions(q Query) []GrantOption {
-	if !resourceIsPath(q) || q.Path.Real != q.Path.Abs || q.Path.Abs == "" {
-		return nil
-	}
-	dir := filepath.Dir(q.Path.Abs)
-	if dir == "/" || dir == "." {
-		return nil
-	}
-	pat := EscapeGlob(filepath.ToSlash(dir)) + "/*"
-	label := filepath.ToSlash(dir)
-	session, workspace := "Yes, allow reading from "+label+" during this session",
-		"Yes, and always allow reading from "+label+" in this workspace"
-	if q.Path.Write {
-		session, workspace = "Yes, and always allow access to "+label+" for this session",
-			"Yes, and always allow access to "+label+" in this workspace"
-	}
-	r1 := RuleSpec{ToolPattern: q.Tool, ResourcePattern: pat}
-	r2 := r1
-	return []GrantOption{
-		{Scope: ScopeSession, Rule: &r1, Label: session},
-		{Scope: ScopeWorkspace, Rule: &r2, Label: workspace},
-	}
-}
 
 // TitleFor returns the human title of an approval prompt: "Bash command",
 // "Edit file", "Create file", "Overwrite file", "Read file", "Fetch" or

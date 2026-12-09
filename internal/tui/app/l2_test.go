@@ -238,7 +238,7 @@ func TestL2SubmitStreamToolApprove(t *testing.T) {
 	x.link.Emit(call, perm)
 	x.waitFor("● Bash(ls)")
 	scr := x.waitFor("Do you want to proceed?")
-	for _, want := range []string{"Bash command", "❯ 1. Yes", "Esc to cancel · Tab to amend", "● Bash(ls)"} {
+	for _, want := range []string{"Bash command", "❯ 1. Yes", "Tab to amend · Esc to cancel", "● Bash(ls)"} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)
 		}

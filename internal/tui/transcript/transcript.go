@@ -87,6 +87,9 @@ type Options struct {
 	// showTurnDuration). Failures, interruptions and "N shells still
 	// running" still show.
 	HideTurnDuration bool
+	// Workspace is the session's working directory: the detailed view
+	// shows a refused write with its absolute path, as Claude Code's.
+	Workspace string
 	// BackgroundHint is the hint under a command that has run for
 	// BackgroundHintAfter, such as "ctrl+b ctrl+b (twice) to run in
 	// background" (the key comes from the keymap); "" shows none.

@@ -2,7 +2,6 @@
  ▀▀▄   █   █▀▀▄  gpt-6-luna · gateway
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
-
 ❯ /diff
   ⎿  Diff panel shown
 
@@ -12,9 +11,10 @@
 
   @@ -1,4 +1,5 @@
   1   package calc
-  2
-  3 - func Add(a, b int) int { return a - b }
-  3 + // Add returns a+b.
-  4 + func Add(a, b int) int { return a + b }
+  ↓ 4 more
 
   ↑/↓ to scroll · Esc to back
+───────────────────────────────────────────────── calc-mod ─
+❯ Try "edit <filepath> to…"
+────────────────────────────────────────────────────────────
+  ? for shortcuts

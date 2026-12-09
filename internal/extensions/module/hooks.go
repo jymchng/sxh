@@ -666,31 +666,54 @@ func (m *Module) permissionHooks(ctx context.Context, snap *snapshot, sessionID,
 }
 
 // permissionSuggestions are Claude Code's permission_suggestions of a
-// prompt: the rules its "don't ask again" answers would add (the
-// session's, the project's local settings) and the mode it may switch to.
+// prompt, from the answers it offers: the rules a "don't ask again"
+// answer adds (to the project's local settings, or to the session), the
+// directory it adds to the working directories, and the switch to
+// acceptEdits.
 func permissionSuggestions(tool string, grantOptions json.RawMessage, thenModes []string) []hooks.PermissionSuggestion {
 	var opts []permissions.GrantOption
 	_ = json.Unmarshal(grantOptions, &opts)
 	var out []hooks.PermissionSuggestion
+	setMode := false
 	for _, o := range opts {
-		if o.Rule == nil {
-			continue
+		if o.ThenMode == string(permissions.ModeAcceptEdits) {
+			out = append(out, hooks.PermissionSuggestion{Type: "setMode", Mode: o.ThenMode, Destination: "session"})
+			setMode = true
 		}
+		var rules []hooks.SuggestionRule
 		dest := "session"
-		if o.Scope == permissions.ScopeWorkspace {
+		switch {
+		case len(o.SettingsRules) > 0:
 			dest = "localSettings"
+			for _, text := range o.SettingsRules {
+				r := hooks.SuggestionRule{ToolName: text}
+				if name, rest, ok := strings.Cut(text, "("); ok && strings.HasSuffix(rest, ")") {
+					r.ToolName, r.RuleContent = name, strings.TrimSuffix(rest, ")")
+				}
+				rules = append(rules, r)
+			}
+		case o.Rule != nil:
+			if o.Scope == permissions.ScopeWorkspace {
+				dest = "localSettings"
+			}
+			r := hooks.SuggestionRule{ToolName: o.Rule.ToolPattern}
+			if p := o.Rule.ResourcePattern; p != "" && p != "*" {
+				r.RuleContent = p
+			}
+			if r.ToolName == "" {
+				r.ToolName = tool
+			}
+			rules = append(rules, r)
 		}
-		r := hooks.SuggestionRule{ToolName: o.Rule.ToolPattern}
-		if p := o.Rule.ResourcePattern; p != "" && p != "*" {
-			r.RuleContent = p
+		if len(rules) > 0 {
+			out = append(out, hooks.PermissionSuggestion{Type: "addRules", Rules: rules, Behavior: "allow", Destination: dest})
 		}
-		if r.ToolName == "" {
-			r.ToolName = tool
+		if o.AddDir != "" {
+			out = append(out, hooks.PermissionSuggestion{Type: "addDirectories", Directories: []string{o.AddDir}, Destination: "session"})
 		}
-		out = append(out, hooks.PermissionSuggestion{Type: "addRules", Rules: []hooks.SuggestionRule{r}, Behavior: "allow", Destination: dest})
 	}
 	for _, mode := range thenModes {
-		if mode == string(permissions.ModeAcceptEdits) {
+		if mode == string(permissions.ModeAcceptEdits) && !setMode {
 			out = append(out, hooks.PermissionSuggestion{Type: "setMode", Mode: mode, Destination: "session"})
 		}
 	}

@@ -2,7 +2,6 @@ package permissions
 
 import (
 	"context"
-	"strings"
 
 	"github.com/sxh-io/sxh/internal/tools"
 )
@@ -73,7 +72,7 @@ func (s *Service) refuseWithoutPrompt(ctx context.Context, req tools.CheckReques
 // or, where that only names the rule or default that asks, Claude Code's
 // generic question.
 func askMessage(q Query, v Verdict) string {
-	if v.Reason == "" || v.Reason == "default policy" || strings.HasPrefix(v.Reason, "matched ") {
+	if genericReason(v.Reason) {
 		return "sxh requested permissions to use " + q.Tool + ", but you haven't granted it yet."
 	}
 	return v.Reason

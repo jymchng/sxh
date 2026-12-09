@@ -33,6 +33,9 @@ type Select struct {
 	Field   string
 	// FieldLabel is the label shown while editing, before the typed text.
 	FieldLabel string
+	// FieldPlaceholder is shown dimmed after FieldLabel while the field
+	// is empty ("Yes, " + "and tell sxh what to do next").
+	FieldPlaceholder string
 	// HideIndexes leaves out the "1. " numbers (Claude Code's hideIndexes).
 	HideIndexes bool
 	// DetailColumn shows each Detail in a column after the labels, padded
@@ -162,9 +165,13 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 			marker = th.Render(theme.Suggestion, g.Prompt) + " "
 		}
 		label := term.Sanitize(o.Label, term.Inline)
+		placeholder := false
 		if i == s.Editing {
 			label = s.FieldLabel + s.Field
-			if focused {
+			switch {
+			case s.Field == "" && s.FieldPlaceholder != "":
+				label, placeholder = s.FieldLabel+s.FieldPlaceholder, true
+			case focused:
 				label += "▏"
 			}
 		}
@@ -186,6 +193,19 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 				styled = th.Render(theme.Suggestion, l)
 			default:
 				styled = l
+			}
+			if placeholder {
+				// The typed part keeps the option's colour; the
+				// placeholder is dim.
+				head := ""
+				if li == 0 {
+					head = s.FieldLabel
+				}
+				rest := strings.TrimPrefix(l, head)
+				if focused {
+					head = th.Render(theme.Suggestion, head)
+				}
+				styled = head + th.Render(theme.Subtle, rest)
 			}
 			if li == 0 {
 				row := " " + marker + th.Render(theme.Subtle, num) + styled

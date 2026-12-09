@@ -85,10 +85,21 @@ item has:
 | `reasoning` | `type: "assistant"`, `message.content: [{type: "thinking", thinking}]` |
 | `tool_call` | `type: "assistant"`, `message.content: [{type: "tool_use", id, name, input}]` |
 | `tool_result` | `type: "user"`, `message.content: [{type: "tool_result", tool_use_id, content, is_error}]`, `toolUseResult` |
+| `context` with `source: "interrupt"` | `type: "user"`, `rowSource: "harness"`, content `[{type: "text", text: "[Request interrupted by user for tool use]"}]` (the row Claude Code writes after a rejected call) |
 | `system` | `type: "system"`, `subtype: "informational"`, `level: "info"`, `content` |
 | `user_shell` | `type: "user"`, content `<bash-input>…</bash-input>` and `<bash-stdout>…</bash-stdout>` |
 | `compaction` | `type: "user"`, `isCompactSummary: true`, content the summary |
 | any other | `type: "attachment"`, `attachment: {type: <item type>, …the item's content}` |
+
+A `tool_result` row also says how its call was decided, with Claude Code
+2.1.339's fields: `permissionDecision` is `{decision: "accept", source:
+"config", reasonType?: "mode" | "rule", ruleSource?}` for a call the
+policy allowed, `{decision: "accept", source: "user_temporary",
+grantScope: "once" | "session", reasonCode}` for an approval and
+`{decision: "accept", source: "user_permanent", reasonCode}` for one
+written to a settings file; a call the user refused has `toolUseResult:
+"User rejected tool use"`, `toolDenialKind: "user-rejected"` and
+`toolDenialBeforeRun: true`.
 
 `sxh.extra` holds the keys of the item's content the row has no field
 for. Rows without a `uuid` are session facts: `{"type": "last-prompt",

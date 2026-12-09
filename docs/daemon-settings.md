@@ -855,17 +855,13 @@ Confines the model's `Bash` commands at the operating-system level
 Semantics, backends and the `sandbox.status` method:
 [protocol/sandbox.md](protocol/sandbox.md).
 
-The key names are Claude Code's. The keys of Claude Code's sandbox
-schema that sxh's sandbox has no function for yet are accepted and not
-applied, so a file written for Claude Code starts the daemon:
-`credentials`, `windows`, `ignoreViolations`,
-`enableWeakerNestedSandbox`, `allowNestedUserNamespaces`,
-`enableWeakerNetworkIsolation`, `allowAppleEvents`,
-`allowManagedExcludedCommandsOnly`, `ripgrep`, `socatPath`,
-`network.{strictAllowlist, allowManagedDomainsOnly, allowUnixSockets,
-allowAllUnixSockets, allowLocalBinding, allowMachLookup, httpProxyPort,
-socksProxyPort, tlsTerminate}`, `filesystem.{denyWrite, denyRead,
-allowRead, allowManagedReadPathsOnly, disabled}`. The values read here
+The key names are Claude Code's, and every key of its sandbox schema
+is applied ([protocol/sandbox.md](protocol/sandbox.md#configuration)
+lists them and says which settings files may set which), except
+`windows`, `ripgrep` and `socatPath` (a platform and programs sxh's
+sandbox does not use; accepted and not applied) and credential masking:
+`network.tlsTerminate` is accepted without effect and a `mask` entry of
+`credentials` hides the credential as a `deny` entry does. The values read here
 are the daemon's defaults; as in Claude Code, each session also reads
 the `sandbox` keys of its project and local settings (and its
 `--settings`), merged with Claude Code's precedence

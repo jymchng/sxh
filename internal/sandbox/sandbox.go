@@ -58,6 +58,9 @@ func (s Status) Missing() []string {
 type Options struct {
 	// BwrapPath overrides the search for bwrap on PATH (Linux).
 	BwrapPath string
+	// WeakerNested probes without a fresh /proc mount (Linux,
+	// sandbox.enableWeakerNestedSandbox).
+	WeakerNested bool
 }
 
 // Spec describes one sandboxed command.
@@ -92,6 +95,37 @@ type Spec struct {
 	// ProxyPort is the proxy's loopback TCP port (macOS, where there is
 	// no network namespace to bridge into).
 	ProxyPort int
+
+	// DenyRead are existing paths the command cannot read: a directory
+	// reads as empty, a file as empty. AllowRead are existing paths
+	// inside them that stay readable (and writable where they lie in a
+	// write directory).
+	DenyRead  []string
+	AllowRead []string
+	// NoFilesystem leaves the file system as the daemon's user has it:
+	// only the Hide and Read entries apply (sandbox.filesystem.disabled).
+	NoFilesystem bool
+	// AllowAllUnixSockets lets the command use Unix sockets (on Linux no
+	// seccomp filter is installed). AllowUnixSockets names single socket
+	// paths (macOS only: the Linux filter cannot see paths).
+	AllowAllUnixSockets bool
+	AllowUnixSockets    []string
+	// AllowLocalBinding lets the command bind and reach localhost ports
+	// (macOS; a Linux sandbox has its own loopback).
+	AllowLocalBinding bool
+	// AllowMachLookup are more Mach service names the command may look
+	// up (macOS; a trailing * matches a prefix). WeakerNetwork adds
+	// com.apple.trustd.agent, AppleEvents the Apple Events services.
+	AllowMachLookup []string
+	WeakerNetwork   bool
+	AppleEvents     bool
+	// WeakerNested binds the host's /proc instead of mounting a fresh
+	// one (Linux). NestedUserns lets the command create user namespaces
+	// (Linux).
+	WeakerNested bool
+	NestedUserns bool
+	// UnsetEnv are environment variables removed for the command.
+	UnsetEnv []string
 }
 
 // Wrapped is a confined command: run Argv instead of Spec.Argv.
@@ -211,6 +245,16 @@ func ProxyEnv(addr string) []string {
 		env = append(env, "GIT_SSH_COMMAND=ssh -o ControlMaster=no -o ControlPath=none -o ProxyCommand='"+self+" "+connectArg+" "+addr+" %h %p'")
 	}
 	return env
+}
+
+// within reports whether p is one of dirs or lies below one.
+func within(p string, dirs []string) bool {
+	for _, d := range dirs {
+		if p == d || strings.HasPrefix(p, strings.TrimSuffix(d, "/")+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // depth orders mount operations and profile rules: shallow paths first.

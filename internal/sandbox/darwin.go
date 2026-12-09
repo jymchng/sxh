@@ -4,13 +4,9 @@ package sandbox
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"sort"
 	"strconv"
-	"strings"
 )
 
 // UNTESTED: this backend compiles (GOOS=darwin go build ./...) but has
@@ -48,51 +44,21 @@ func probe(_ context.Context, _ Options) (Status, platform) {
 	return st, &seatbelt{path: path}
 }
 
-func sbString(s string) string {
-	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
-}
-
-func real(p string) string {
-	if r, err := filepath.EvalSymlinks(p); err == nil {
-		return r
-	}
-	return p
-}
-
 func (b *seatbelt) wrap(s Spec) (Wrapped, error) {
-	var sb strings.Builder
-	sb.WriteString("(version 1)\n(allow default)\n(deny file-write*)\n")
-	sb.WriteString("(allow file-write* (literal \"/dev/null\") (literal \"/dev/tty\") (literal \"/dev/dtracehelper\"))\n")
-	// The later of two matching rules wins, so the rules are emitted from
-	// the shallowest path to the deepest, as the Linux backend orders its
-	// mounts: a hidden directory inside a writable root stays hidden, a
-	// writable directory inside a hidden one is usable.
-	type rule struct {
-		path, text string
-	}
-	var rs []rule
-	add := func(paths []string, format string) {
-		for _, p := range paths {
-			r := real(p)
-			rs = append(rs, rule{r, fmt.Sprintf(format, sbString(r))})
+	return Wrapped{Argv: append(b.prefix(s), s.Argv...)}, nil
+}
+
+// prefix is what runs the command confined: env (to unset variables)
+// and sandbox-exec with the profile.
+func (b *seatbelt) prefix(s Spec) []string {
+	var argv []string
+	if len(s.UnsetEnv) > 0 {
+		argv = append(argv, "/usr/bin/env")
+		for _, name := range s.UnsetEnv {
+			argv = append(argv, "-u", name)
 		}
 	}
-	add(s.HideDirs, "(deny file-read* file-write* (subpath %s))\n")
-	add(s.HideFiles, "(deny file-read* file-write* network-outbound (literal %s))\n")
-	add(s.WriteDirs, "(allow file-read* file-write* (subpath %s))\n")
-	add(s.WriteFiles, "(allow file-read* file-write* (literal %s))\n")
-	add(s.ReadOnly, "(deny file-write* (subpath %s))\n")
-	add(s.ReadFiles, "(allow file-read* (literal %s))\n")
-	add(s.GuardDirs, "(deny file-write* (subpath %s))\n")
-	sort.SliceStable(rs, func(i, j int) bool { return depth(rs[i].path) < depth(rs[j].path) })
-	for _, r := range rs {
-		sb.WriteString(r.text)
-	}
-	sb.WriteString("(deny network*)\n")
-	if s.ProxyPort > 0 {
-		fmt.Fprintf(&sb, "(allow network-outbound (remote ip \"localhost:%d\"))\n", s.ProxyPort)
-	}
-	return Wrapped{Argv: append([]string{b.path, "-p", sb.String()}, s.Argv...)}, nil
+	return append(argv, b.path, "-p", profile(s))
 }
 
 func (b *seatbelt) proxyAddr(s Spec) string {

@@ -202,9 +202,8 @@ func validatePayload(kind Kind, raw json.RawMessage) error {
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return fmt.Errorf("%w: plan payload: %v", ErrInvalid, err)
 		}
-		if p.Plan == "" {
-			return fmt.Errorf("%w: plan is empty", ErrInvalid)
-		}
+		// An empty plan is asked about too: Claude Code's "Exit plan
+		// mode?" ("Claude wants to exit plan mode").
 		return nil
 	case KindElicitation:
 		var p ElicitationPayload
