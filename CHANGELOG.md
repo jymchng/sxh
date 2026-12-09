@@ -18,6 +18,10 @@
   Attachments keys). The answer carries the images
   (`interaction.answer` `images`, capability `question_images`).
 - **Alt+O shows the fast mode panel**, as Claude Code's `chat:fastMode`.
+- **Ctrl+N on the last row of the prompt focuses the footer**, as Down
+  does, and the footer drops its `↓ to manage` hint while the prompt
+  holds text, as in Claude Code 2.1.339.
+- The Ctrl+R picker's preview follows the mouse while it is open.
 - **Slash commands complete their arguments** in the `/` overlay, as
   Claude Code's: `/effort` levels with their descriptions, `/color`,
   `/tui`, `/model`, `/config` (`key=` then its values), `/mcp` and

@@ -232,9 +232,11 @@ func tasksSegment(c statusline.Ctx) (string, string) {
 
 // tasksHint is the key hint at the end of the row, shown with the pill
 // or while the panel lists agents: `↓ to manage`, or `enter to view
-// tasks` while the pill is focused.
+// tasks` while the pill is focused. Neither shows while the composer
+// holds a draft (Claude Code 2.1.339: `⏵⏵ auto mode on · 1 shell`, the
+// pill focused or not).
 func tasksHint(c statusline.Ctx) (string, string) {
-	if tasksText(c) == "" && panelCount(c, ValPanel) == 0 {
+	if tasksText(c) == "" && panelCount(c, ValPanel) == 0 || !c.ComposerEmpty {
 		return "", ""
 	}
 	if f := focusOf(c); f != nil && f.Pill == PillTasks {

@@ -504,6 +504,16 @@ func (m *Model) Do(action string) Result {
 	case ActionHistoryPrev:
 		return Result{Handled: m.up()}
 	case ActionHistoryNext:
+		// Ctrl+N past the last row, outside history, goes where Down
+		// goes (the footer), as in Claude Code 2.1.339.
+		if !m.Browsing() && m.arrowsFree() && m.OnLastRow() {
+			down := tea.KeyPressMsg{Code: tea.KeyDown}
+			for _, fn := range m.interceptors {
+				if r, ok := fn(m, down); ok {
+					return r
+				}
+			}
+		}
 		return Result{Handled: m.down()}
 	case ActionMenuAccept:
 		if !m.MenuOpen() {
