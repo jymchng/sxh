@@ -9,7 +9,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
@@ -67,16 +66,11 @@ type MentionContent struct {
 // when the session has no such server or it cannot be read.
 type MentionResourceReader func(ctx context.Context, sessionID, server, uri string) (contents []MentionContent, ok bool)
 
-var mentionResources struct {
-	mu sync.RWMutex
-	fn MentionResourceReader
-}
-
 // RegisterMentionResourceReader sets the reader of "@server:uri".
 func (s *Services) RegisterMentionResourceReader(fn MentionResourceReader) {
-	mentionResources.mu.Lock()
-	defer mentionResources.mu.Unlock()
-	mentionResources.fn = fn
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.mentionResource = fn
 }
 
 // mentionRead is what the mentions of a prompt gave.
@@ -189,7 +183,7 @@ func (s *Services) mentionAttachments(ctx context.Context, sess *session.Session
 			s.attachFile(ctx, ex, sess.ID, tr.ID, abs, ref, out)
 		case mentionMCPRE.MatchString(name):
 			server, uri, _ := strings.Cut(name, ":")
-			attachResource(ctx, sess.ID, server, uri, out)
+			s.attachResource(ctx, sess.ID, server, uri, out)
 		}
 	}
 	if len(out.texts) == 0 && len(out.images) == 0 {
@@ -267,10 +261,10 @@ func (s *Services) attachDir(ctx context.Context, ex *tools.Executor, sessionID,
 		reminder("Result of calling the Bash tool:\n"+strings.Join(names, "\n")))
 }
 
-func attachResource(ctx context.Context, sessionID, server, uri string, out *mentionRead) {
-	mentionResources.mu.RLock()
-	fn := mentionResources.fn
-	mentionResources.mu.RUnlock()
+func (s *Services) attachResource(ctx context.Context, sessionID, server, uri string, out *mentionRead) {
+	s.ext.mu.RLock()
+	fn := s.ext.mentionResource
+	s.ext.mu.RUnlock()
 	if fn == nil {
 		return
 	}
