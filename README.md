@@ -2,7 +2,7 @@
 
 # sxh
 
-**A Go reimplementation of Claude Code that runs on a daemon, talks to any model provider, and sends nothing to Anthropic unless you choose Anthropic as your provider.**
+**A Go reimplementation of Claude Code that runs on a daemon, serves many clients at once, and talks to any model provider.**
 
 [![CI](https://github.com/jymchng/sxh/actions/workflows/ci.yml/badge.svg)](https://github.com/jymchng/sxh/actions/workflows/ci.yml)
 [![Go 1.27.4](https://img.shields.io/badge/go-1.27.4-00ADD8?logo=go&logoColor=white)](go.mod)
@@ -50,6 +50,9 @@ It is built differently:
 - **Nothing sent to Anthropic** unless your provider is Anthropic: sxh
   has no account sign-in, no telemetry and no cloud services. Claude
   Code commands that need Anthropic's services say so instead of running.
+  The one exception is Claude Code's own: before `WebFetch` opens a page
+  it asks Anthropic's domain safety service about the host;
+  `"skipWebFetchPreflight": true` turns that off.
 
 ## Features
 
@@ -306,7 +309,7 @@ Settings files are strict JSON: comments are not allowed in them.
 | `~/.sxh.json` | state: trusted folders, user MCP servers, UI choices |
 | `<project>/.sxh/` | project settings, skills, agents, commands |
 | `<project>/.mcp.json` | project MCP servers |
-| `SXH.md`, `CLAUDE.md`, `AGENTS.md` | instructions loaded into every session |
+| `SXH.md`, `CLAUDE.md` (`AGENTS.md` where a project has no `CLAUDE.md`) | instructions loaded into every session |
 
 `SXH_CONFIG_DIR` moves `~/.sxh`. Sessions without activity for 30 days
 are deleted; `cleanupPeriodDays` changes that.

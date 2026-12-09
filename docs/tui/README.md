@@ -16,7 +16,7 @@ curl -fsSL https://raw.githubusercontent.com/jymchng/sxh/main/install.sh | sh
 ```
 
 installs `sxh` and `sxh-daemon` into `~/.local/bin` (the root
-[README](../../README.md#install) covers options, upgrading and
+[README](../../README.md#1-install) covers options, upgrading and
 uninstalling). From a checkout, `make build` writes `bin/sxh` and
 `bin/sxh-daemon`.
 

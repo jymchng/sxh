@@ -405,7 +405,8 @@
   "bashOutputMaxChars": 30000,
   // The model answers after a `!` command typed at the prompt runs.
   "respondToBashCommands": false,
-  // true skips WebFetch's domain safety check.
+  // true skips WebFetch's domain safety check (a request to Anthropic
+  // naming the host, made before each new host is fetched).
   "skipWebFetchPreflight": false,
   // Keep file versions so that /rewind can restore code.
   "fileCheckpointingEnabled": true,
