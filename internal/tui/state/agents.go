@@ -64,25 +64,28 @@ type ChildRequest struct {
 
 // Subagent is one child session of the viewed session.
 type Subagent struct {
-	ChildID     string      `json:"child_session_id"`
-	CallID      string      `json:"call_id,omitempty"`
-	TurnID      string      `json:"turn_id,omitempty"` // parent turn
-	Name        string      `json:"name,omitempty"`
-	Description string      `json:"description,omitempty"`
-	Type        string      `json:"subagent_type,omitempty"`
-	Model       string      `json:"model,omitempty"`
-	Background  bool        `json:"background,omitempty"`
-	Depth       int         `json:"depth,omitempty"`
-	Run         int         `json:"run,omitempty"`
-	Status      string      `json:"status"`
-	Prompt      string      `json:"-"`
-	ResultPrev  string      `json:"result_preview,omitempty"`
-	Error       string      `json:"error,omitempty"`
-	Usage       *TokenUsage `json:"usage,omitempty"`
-	DurationMs  int64       `json:"duration_ms,omitempty"`
-	StartedAt   time.Time   `json:"-"`
-	EndedAt     time.Time   `json:"-"`
-	Activity    string      `json:"activity,omitempty"`
+	ChildID     string `json:"child_session_id"`
+	CallID      string `json:"call_id,omitempty"`
+	TurnID      string `json:"turn_id,omitempty"` // parent turn
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+	Type        string `json:"subagent_type,omitempty"`
+	Model       string `json:"model,omitempty"`
+	// Color is the agent colour of its type (subagent.started "color":
+	// red … cyan, "" = none), painted as Claude Code does.
+	Color      string      `json:"color,omitempty"`
+	Background bool        `json:"background,omitempty"`
+	Depth      int         `json:"depth,omitempty"`
+	Run        int         `json:"run,omitempty"`
+	Status     string      `json:"status"`
+	Prompt     string      `json:"-"`
+	ResultPrev string      `json:"result_preview,omitempty"`
+	Error      string      `json:"error,omitempty"`
+	Usage      *TokenUsage `json:"usage,omitempty"`
+	DurationMs int64       `json:"duration_ms,omitempty"`
+	StartedAt  time.Time   `json:"-"`
+	EndedAt    time.Time   `json:"-"`
+	Activity   string      `json:"activity,omitempty"`
 	// Summary is the progress label of a running background child
 	// (subagent.summary, Claude Code's agent summary).
 	Summary     string         `json:"summary,omitempty"`
@@ -209,6 +212,16 @@ func (a *Agents) All() []*Subagent {
 
 // Get returns one child.
 func (a *Agents) Get(childID string) *Subagent { return a.byID[childID] }
+
+// ColorOf is the agent colour known for a subagent type ("" = none).
+func (a *Agents) ColorOf(typ string) string {
+	for _, id := range a.order {
+		if c := a.byID[id]; c.Type == typ && c.Color != "" {
+			return c.Color
+		}
+	}
+	return ""
+}
 
 // ForCall returns the child spawned by a task tool call.
 func (a *Agents) ForCall(callID string) *Subagent {
@@ -394,6 +407,7 @@ func reduceSubagentStarted(s *Session, e Event) Change {
 		Depth       int    `json:"depth"`
 		Run         int    `json:"run"`
 		Prompt      string `json:"prompt"`
+		Color       string `json:"color"`
 		// WorkflowRunID marks an agent() of a dynamic workflow: the
 		// /workflows dialog shows it, not the agents panel (as Claude
 		// Code's workflow agents).
@@ -417,6 +431,7 @@ func reduceSubagentStarted(s *Session, e Event) Change {
 	c.Type = firstNonEmpty(p.Type, c.Type)
 	c.Model = firstNonEmpty(p.Model, c.Model)
 	c.Prompt = firstNonEmpty(p.Prompt, c.Prompt)
+	c.Color = firstNonEmpty(p.Color, c.Color)
 	c.Background = p.Background
 	c.Depth, c.Run = p.Depth, max(p.Run, 1)
 	c.Status = AgentRunning

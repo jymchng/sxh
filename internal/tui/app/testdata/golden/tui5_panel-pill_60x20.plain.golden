@@ -1,12 +1,12 @@
 
+
 ❯ Use two Explore agents to inspect long.txt and list
   functions
 
-● Explore(Inspect long file boundaries) gpt-6-luna
-  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
-
-● Explore(List project functions)
-  ⎿  (No result)
+● 1 of 2 Explore agents finished (ctrl+o to expand)
+   ├ Inspect long file boundaries
+   └ List project functions · 1.8k tokens
+     ⎿  Failed
 
 ✻ Waiting for 1 background agent to finish
 

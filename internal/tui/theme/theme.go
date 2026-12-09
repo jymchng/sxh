@@ -64,7 +64,7 @@ const (
 	PulseHigh                      // thinking phrase pulse, high end
 	CompactShimmer                 // compaction spinner and verb
 	CompactShimmerHi               // compaction sweep highlight
-	Agent1                         // sub-agent name colours 1…8
+	Agent1                         // sub-agent colours, Claude Code's order: red, blue, green, yellow, purple, orange, pink, cyan
 	Agent2
 	Agent3
 	Agent4
@@ -106,8 +106,9 @@ var tokenNames = [numTokens]string{
 	ThinkRamp4: "thinkingRamp4", ThinkRamp5: "thinkingRamp5",
 	PulseLow: "pulseLow", PulseHigh: "pulseHigh",
 	CompactShimmer: "compactShimmer", CompactShimmerHi: "compactShimmerHighlight",
-	Agent1: "agent1", Agent2: "agent2", Agent3: "agent3", Agent4: "agent4",
-	Agent5: "agent5", Agent6: "agent6", Agent7: "agent7", Agent8: "agent8",
+	Agent1: "red_FOR_SUBAGENTS_ONLY", Agent2: "blue_FOR_SUBAGENTS_ONLY", Agent3: "green_FOR_SUBAGENTS_ONLY",
+	Agent4: "yellow_FOR_SUBAGENTS_ONLY", Agent5: "purple_FOR_SUBAGENTS_ONLY", Agent6: "orange_FOR_SUBAGENTS_ONLY",
+	Agent7: "pink_FOR_SUBAGENTS_ONLY", Agent8: "cyan_FOR_SUBAGENTS_ONLY",
 	RateFill: "rateFill", RateEmpty: "rateEmpty", BashMessageBg: "bashMessageBg",
 	BriefLabelYou: "briefLabelYou", BriefLabelClaude: "briefLabelClaude",
 }
@@ -115,8 +116,23 @@ var tokenNames = [numTokens]string{
 // ThinkRamp lists the thinking escalation steps in order (design §4.3).
 var ThinkRamp = [5]Token{ThinkRamp1, ThinkRamp2, ThinkRamp3, ThinkRamp4, ThinkRamp5}
 
-// Agents lists the sub-agent name colours in order.
+// Agents lists the sub-agent colours in Claude Code's order.
 var Agents = [8]Token{Agent1, Agent2, Agent3, Agent4, Agent5, Agent6, Agent7, Agent8}
+
+// AgentColorNames are the colours an agent definition's color key may
+// name (Claude Code 2.1.337), in the order of Agents.
+var AgentColorNames = [8]string{"red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"}
+
+// AgentColor returns the token of an agent colour name (ok=false for an
+// unknown name or "").
+func AgentColor(name string) (Token, bool) {
+	for i, n := range AgentColorNames {
+		if n == name {
+			return Agents[i], true
+		}
+	}
+	return 0, false
+}
 
 // String returns the token's config name (camelCase, as in theme files).
 func (t Token) String() string {
@@ -128,6 +144,11 @@ func (t Token) String() string {
 
 // ParseToken maps a config name back to a Token.
 func ParseToken(name string) (Token, bool) {
+	// The agent colours were agent1…agent8 before they took Claude
+	// Code's names.
+	if len(name) == 6 && strings.HasPrefix(strings.ToLower(name), "agent") && name[5] >= '1' && name[5] <= '8' {
+		return Agents[name[5]-'1'], true
+	}
 	for i, n := range tokenNames {
 		if strings.EqualFold(n, name) {
 			return Token(i), true

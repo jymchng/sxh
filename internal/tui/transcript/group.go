@@ -306,6 +306,20 @@ func (m *Model) memberKind(b *block) groupKind {
 func (m *Model) groupBlocks(in []block) []block {
 	out := in[:0:0]
 	for i := 0; i < len(in); {
+		if isAgentCall(&in[i]) {
+			// Claude Code's spawn block: two or more Agent calls in a row.
+			j := i + 1
+			for j < len(in) && in[j].turnID == in[i].turnID && isAgentCall(&in[j]) {
+				j++
+			}
+			if j-i >= 2 && spawnRenderer != nil {
+				g := block{key: "spawn:" + in[i].key, kind: blockGroup, turnID: in[i].turnID, spawn: true}
+				g.members = append(g.members, in[i:j]...)
+				out = append(out, g)
+				i = j
+				continue
+			}
+		}
 		k := m.memberKind(&in[i])
 		if k == gkNone {
 			out = append(out, in[i])
@@ -652,6 +666,13 @@ func shellMeta(v *toolView, o Options) string {
 
 // renderGroup renders a group collapsed, or its members when expanded.
 func (m *Model) renderGroup(b *block, c RenderCtx) []string {
+	if b.spawn && !c.O.Detailed {
+		items := make([]*state.Item, len(b.members))
+		for i := range b.members {
+			items[i] = b.members[i].item
+		}
+		return spawnRenderer(items, c)
+	}
 	if c.O.Detailed {
 		var out []string
 		for i := range b.members {
@@ -856,6 +877,15 @@ func (m *Model) groupAnimating(b *block, o Options) (bool, time.Time) {
 	case blockThought:
 		return b.thought.active(), b.thought.start
 	case blockGroup:
+		if b.spawn {
+			var start time.Time
+			for i := range b.members {
+				if blinks, _, st := m.animation(b.members[i].item); blinks && (start.IsZero() || st.Before(start)) {
+					start = st
+				}
+			}
+			return !start.IsZero(), start
+		}
 		// A running group's bullet blinks with full motion; its elapsed
 		// time ticks once a call has started (a waiting call is static
 		// with reduced motion, as a tool row is).
@@ -863,4 +893,33 @@ func (m *Model) groupAnimating(b *block, o Options) (bool, time.Time) {
 		return gs.thinking || (gs.running && o.Motion == anim.MotionFull) || !gs.runAt.IsZero(), gs.startAt
 	}
 	return false, time.Time{}
+}
+
+// The spawn block (Claude Code 2.1.337's grouped Agent calls):
+//
+//	● Running 2 agents… (ctrl+o to expand)
+//	   ├ Summarise calc.py
+//	   │ ⎿  Initializing…
+//	   └ List tests in test_calc.py
+//	     ⎿  Initializing…
+//
+// collapsing to "● 3 background agents launched (↓ to manage)" once
+// every agent runs in the background. The hub package renders it.
+
+// SpawnRenderer renders a spawn block from its Agent calls.
+type SpawnRenderer func(calls []*state.Item, c RenderCtx) []string
+
+var spawnRenderer SpawnRenderer
+
+// RegisterSpawnRenderer sets the spawn block's renderer (nil: Agent
+// calls are not grouped).
+func RegisterSpawnRenderer(r SpawnRenderer) { spawnRenderer = r }
+
+// isAgentCall reports an Agent tool call block.
+func isAgentCall(b *block) bool {
+	if b.kind != blockItem || b.item == nil || b.item.Missing || b.item.Type != state.ItemToolCall {
+		return false
+	}
+	_, name, _ := toolCall(b.item)
+	return name == "Agent"
 }

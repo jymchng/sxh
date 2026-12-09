@@ -1067,7 +1067,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	}, NewEvent(event.SubagentStarted, map[string]any{
 		"child_session_id": child.ID, "call_id": cc.CallID, "turn_id": cc.TurnID,
 		"description": req.Description, "subagent_type": def.Name, "background": req.Background, "effort": cfg[ConfigEffort],
-		"model": model, "depth": depth + 1, "run": 1, "source": SourceSubagent,
+		"model": model, "depth": depth + 1, "run": 1, "source": SourceSubagent, "color": agentColor(def),
 	}))
 	m.spawnMu.Unlock()
 	if err != nil {
@@ -1108,6 +1108,15 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		return tools.Result{Output: AsyncLaunchText(child.ID), Data: data}, nil
 	}
 	return m.waitForeground(ctx, child.ID, tr.ID, data)
+}
+
+// agentColor is the colour clients paint a subagent's type with: its
+// definition's color, none for general-purpose (Claude Code's nDt).
+func agentColor(def agents.Definition) string {
+	if def.Name == agents.GeneralPurpose || !agents.ValidColor(def.Color) {
+		return ""
+	}
+	return def.Color
 }
 
 // agentKeys writes a definition's frontmatter keys that shape the

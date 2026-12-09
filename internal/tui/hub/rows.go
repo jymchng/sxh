@@ -188,7 +188,14 @@ func renderTaskCall(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 			b = strings.Repeat(" ", term.Width(g.Bullet))
 		}
 	}
-	head := th.Render(tok, b) + " " + th.RenderMerged(clean(typ), theme.TextStrong) + "(" + clean(desc) + ")"
+	color := ""
+	if child != nil {
+		color = child.Color
+	}
+	if color == "" && typ != "general-purpose" {
+		color = a.ColorOf(typ)
+	}
+	head := th.Render(tok, b) + " " + paintType(th, agentLabel(typ), color) + "(" + clean(desc) + ")"
 	if child != nil && child.Model != "" && c.W >= 60 {
 		head += " " + th.Render(theme.Subtle, clean(child.Model))
 	}

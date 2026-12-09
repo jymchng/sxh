@@ -862,7 +862,7 @@ log.
 
 | Event | Payload |
 |---|---|
-| `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, effort?, depth, run, source}` |
+| `subagent.started` | `{child_session_id, call_id, turn_id, child_turn_id?, description, subagent_type, background, model, effort?, depth, run, source, color?}` |
 | `subagent.progress` (ephemeral) | `{child_session_id, activity, tool?, phase?, tokens?, command?, call_id?, background?}` |
 | `subagent.summary` (ephemeral) | `{child_session_id, summary}`: a background child's progress label (§4.1) |
 | `subagent.blocked` (ephemeral) | on every ancestor of the child: the child's `permission.blocked` payload for a call the auto mode classifier blocked (`source: "classifier"`; `classifier.unavailable: true` when it gave no usable answer) plus `child_session_id`. The durable record is the child's `permission.blocked`. A client watching the parent shows Claude Code's notification (`bash blocked by auto mode · /permissions · Auto mode: <reason>`, `Agent's bash not run · auto mode's check had no usable answer`). |
@@ -873,6 +873,10 @@ log.
 | `subagent.shells` (ephemeral) | `{child_session_id, shells, processes: [{id, command, name?, started_at}]}` |
 | `subagent.attention` | `{child_session_id, event, kind, state, approval_id?, interaction_id?, interaction_kind?, tool?, summary?, via_session_id?, decided_from_session_id?}` |
 
+- `subagent.started.color` is the agent colour of the child's type (its
+  definition's `color`: red, blue, green, yellow, purple, orange, pink or
+  cyan; absent for general-purpose and types without one). Clients paint
+  the type with it, as Claude Code does (bold, inverse text on the colour).
 - `subagent.started.turn_id` is the parent turn that spawned the child;
   `child_turn_id` is the child's turn (present for a resumed run; the spawn's
   child turn is in `subagent.completed`). `run` counts runs of the child (1

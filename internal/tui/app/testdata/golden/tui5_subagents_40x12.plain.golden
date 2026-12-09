@@ -1,7 +1,7 @@
-
-  Explore(List project functions)
-  ⎿  Searching calc.py for def
-     9s · ↓ 1.8k tokens
+  Running 2 Explore agents… (ctrl+o to …
+   ├ Inspect long file boundaries
+   └ List project functions · 1.8k toke…
+     ⎿  Searching calc.py for def
 
 ✽ Tailing… (9s)
   ⎿  Tip: Use /btw to ask a side questi…
