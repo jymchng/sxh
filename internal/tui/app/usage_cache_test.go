@@ -224,3 +224,40 @@ func TestCCDuration(t *testing.T) {
 		}
 	}
 }
+
+// TestContextWarningRefresh (SESS-23, COMPACT-05): the context warning
+// follows session.context: it shows at the warning level, and clears
+// after a compaction and after /clear, when sxh-daemon reports the level
+// again.
+func TestContextWarningRefresh(t *testing.T) {
+	level := map[string]any{"level": "warning", "percent_left": 12, "auto_compact": true, "enforced": true,
+		"effective_window": 180000, "context_tokens": 158000}
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Handle("session.context", func(any) (any, error) { return level, nil })
+	}, "context")
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+	f.mustContain("12% until auto-compact")
+	// A model call's usage reads the level again.
+	level = map[string]any{"level": "warning", "percent_left": 4, "auto_compact": true, "enforced": true,
+		"effective_window": 180000, "context_tokens": 172000}
+	f.emit(f.ev("usage.recorded", map[string]any{"turn_id": "t1", "provider": "gateway", "model": "gpt-6-luna", "input_tokens": 172000}))
+	f.mustContain("4% until auto-compact")
+	// A compaction clears it.
+	level = map[string]any{"level": "ok", "percent_left": 97, "auto_compact": true, "enforced": true,
+		"effective_window": 180000, "context_tokens": 2100}
+	f.emit(f.ev("session.compacted", map[string]any{"session_id": "ses-1", "automatic": true, "tokens_before": 172000, "tokens_after": 2100}))
+	f.mustNotContain("until auto-compact")
+	// With auto-compact off, Claude Code's error-coloured text; /clear
+	// (a new session) clears it.
+	level = map[string]any{"level": "error", "percent_left": 3, "auto_compact": false, "enforced": true,
+		"effective_window": 180000, "context_tokens": 175000}
+	f.emit(f.ev("usage.recorded", map[string]any{"turn_id": "t2", "provider": "gateway", "model": "gpt-6-luna", "input_tokens": 175000}))
+	f.mustContain("Context low (3% remaining) · /compact to free up space")
+	level = map[string]any{"level": "ok", "percent_left": 100, "auto_compact": false, "enforced": true, "effective_window": 180000}
+	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-2", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
+	f.command("/clear")
+	if f.m.s.ID() != "ses-2" {
+		t.Fatalf("attached %q", f.m.s.ID())
+	}
+	f.mustNotContain("Context low")
+}

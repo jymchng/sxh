@@ -126,7 +126,9 @@ func init() {
 	// the miss then.
 	Register("session.compacted", func(s *Session, e Event) Change {
 		AckCacheMiss(s)
-		return Change{}
+		// The context shrank: what reads the context level (the context
+		// warning, the status line) reads it again.
+		return Change{Usage: true}
 	})
 }
 
