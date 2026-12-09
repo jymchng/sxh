@@ -3,6 +3,19 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 21:00 CET (README warning, docs, animations, releases)
+
+**Owner:** Put a warning about this bug in README.md. Have an agent update the documentation, make the README look beautiful, and add a complete example settings.json. The terminal-interface agent should study the latest Claude Code screen while commands run, especially the animations. Which release is running and which is next?
+
+**Answer:**
+- **README:** it now opens with a warning. Versions v0.1.57–v0.1.66 refuse Anthropic API keys with "credit balance is too low"; upgrade to v0.1.67 or later, then run `sxh daemon stop` and start sxh again.
+- **Docs agent:** started. It audits README.md and the user docs against the code and fixes what is stale, then rewrites the README and adds `docs/settings.example.jsonc` with every settings key commented. A test loads the example with sxh's own settings loader, so the example cannot drift from the code.
+- **Animations:** handed to the terminal-interface agent (3E). It records frame sequences of the newest Claude Code while tools, subagents, `!` commands and slash commands run, then matches sxh's frames, timings and texts. This includes the working line showing the tool's description.
+- **Releases:**
+  - v0.1.67, the Anthropic API key fix, is published.
+  - v0.1.68 (commands: `/autofix-pr`, `/auto-mode-setup`, the command comparison, the README warning) is running its full ci.
+  - Next comes the terminal interface, then the gaps work (best-guess features, the /plugin tab, PR worktree credentials, Claude Code's API error texts), then the docs.
+
 ## 2026-12-09 20:30 CET ("credit balance too low", but curl works)
 
 **Owner:** curl with the same key works, so how can the credits be low? A daemon restart did not help. "v0.1.56 works." Then: solve it with Haiku and this key (the key will be revoked later). Also: what does the "doesn't recognize the model" warning look like?
