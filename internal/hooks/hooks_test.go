@@ -76,10 +76,12 @@ func TestParseHooksJSONBothShapes(t *testing.T) {
 		warn string
 		kept int
 	}{
-		"unknown event": {`{"hooks":{"OnWhatever":[{"command":"x"}],"Stop":[{"command":"y"}]}}`, "hooks.OnWhatever: unknown hook event; entry ignored", 1},
-		"no command":    {`{"hooks":{"Stop":[{"matcher":"x"},{"command":"y"}]}}`, "hooks.Stop.0: command is required; entry ignored", 1},
-		"bad type":      {`{"hooks":{"Stop":[{"hooks":[{"type":"webhook","command":"x"}]}]}}`, "hooks.Stop.0.hooks.0: hook type \"webhook\"", 0},
-		"bad shell":     {`{"hooks":{"Stop":[{"command":"x","shell":"fish"}]}}`, "shell must be", 0},
+		"unknown event": {`{"hooks":{"OnWhatever":[{"command":"x"}],"Stop":[{"command":"y"}]}}`, `Unknown hook event "OnWhatever" was ignored. Valid events: PreToolUse, PostToolUse,`, 1},
+		"no command":    {`{"hooks":{"Stop":[{"matcher":"x"},{"command":"y"}]}}`, "Invalid command hook (command: Required); entry ignored.", 1},
+		"no type":       {`{"hooks":{"Stop":[{"hooks":[{"command":"x"}]}]}}`, `Hook entry has no "type"; entry ignored. Valid types: command, prompt, agent, http, mcp_tool`, 0},
+		"bad type":      {`{"hooks":{"Stop":[{"hooks":[{"type":"webhook","command":"x"}]}]}}`, `Unknown hook type "webhook"; entry ignored. Valid types:`, 0},
+		"bad shell":     {`{"hooks":{"Stop":[{"command":"x","shell":"fish"}]}}`, "Invalid command hook (shell: Invalid enum value. Expected 'bash' | 'powershell', received 'fish'); entry ignored.", 0},
+		"not a list":    {`{"hooks":{"Stop":{"command":"x"}}}`, `Hook event "Stop" must be an array of matchers; received an object. This entry was ignored.`, 0},
 	} {
 		got, warns, err := ParseHooksJSON([]byte(c.doc), "hooks")
 		n := 0
@@ -107,6 +109,11 @@ func TestParseHooksJSONBothShapes(t *testing.T) {
 		len(hl[1].Args) != 1 || hl[2].URL == "" || hl[2].Headers["A"] != "$T" || hl[3].Prompt == "" || !hl[3].ContinueOnBlock ||
 		hl[4].TypeOf() != "agent" || hl[5].Server != "s" || string(hl[5].Input) == "" {
 		t.Fatalf("all types = %+v", hl)
+	}
+	// A bad entry of a guard event is fatal: nothing of the file applies.
+	if _, _, err := ParseHooksJSON([]byte(`{"hooks":{"PreToolUse":[{"hooks":[{"type":"command"}]}],"Stop":[{"command":"y"}]}}`), "hooks"); err == nil ||
+		!strings.Contains(err.Error(), "Invalid command hook (command: Required); a PreToolUse/PermissionRequest hook that cannot be loaded") {
+		t.Errorf("guard event: %v", err)
 	}
 	if _, _, err := ParseHooksJSON([]byte(`{`), "hooks"); err == nil {
 		t.Error("not json: accepted")

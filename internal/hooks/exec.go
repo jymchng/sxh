@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/envx"
 )
 
 // raw is what a handler produced before its output is read: an exit
@@ -31,46 +33,75 @@ type raw struct {
 	plainIsJSON bool
 }
 
-// hookEnv is the environment of a command hook: the daemon's, without
-// the OpenTelemetry exporter variables (Claude Code drops OTEL_*), plus
-// the project directory, the plugin's directories, the effort and the
-// runner's additions.
+// hookEnv is the environment of a command hook, as Claude Code 2.1.337
+// builds it: the daemon's, without the OpenTelemetry variables (OTEL_*
+// and CLAUDE_CODE_OTEL_DIAG_STDERR), plus the session's (CLAUDECODE,
+// CLAUDE_CODE_SESSION_ID, CLAUDE_CODE_CHILD_SESSION,
+// CLAUDE_CODE_SESSION_ATTENDED, CLAUDE_PID, CLAUDE_EFFORT when the event
+// carries effort), the project directory and the plugin's (or skill's)
+// root; every Claude Code name comes with its SXH_ alias.
 func (r *Runner) hookEnv(h Hook, dir string, payload Payload, n int) []string {
 	var env []string
 	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "OTEL_") {
+		if strings.HasPrefix(kv, "OTEL_") || strings.HasPrefix(kv, "CLAUDE_CODE_OTEL_") {
 			continue
 		}
 		env = append(env, kv)
 	}
-	env = append(env,
-		"SXH_PROJECT_DIR="+dir,
-		"CLAUDE_PROJECT_DIR="+dir,
-		"SXH_HOOK_EVENT="+h.Event,
-		"SXH_SESSION_ID="+payload.SessionID,
-	)
-	if h.PluginRoot != "" {
-		env = append(env, "SXH_PLUGIN_ROOT="+h.PluginRoot, "CLAUDE_PLUGIN_ROOT="+h.PluginRoot)
+	pair := func(name, v string) { env = append(env, envx.Pair(name, v)...) }
+	env = append(env, "CLAUDECODE=1", "SXHCODE=1", "SXH_HOOK_EVENT="+h.Event)
+	if payload.SessionID != "" {
+		pair("CLAUDE_CODE_SESSION_ID", payload.SessionID)
 	}
-	if h.PluginData != "" {
-		env = append(env, "SXH_PLUGIN_DATA="+h.PluginData, "CLAUDE_PLUGIN_DATA="+h.PluginData)
+	pair("CLAUDE_CODE_CHILD_SESSION", "1")
+	attended := "0"
+	if r != nil && r.Attended != nil && r.Attended(payload.SessionID) {
+		attended = "1"
 	}
+	pair("CLAUDE_CODE_SESSION_ATTENDED", attended)
+	pair("CLAUDE_PID", strconv.Itoa(os.Getpid()))
 	if payload.Effort != nil && payload.Effort.Level != "" {
-		env = append(env, "SXH_EFFORT="+payload.Effort.Level, "CLAUDE_EFFORT="+payload.Effort.Level)
+		pair("CLAUDE_EFFORT", payload.Effort.Level)
+	}
+	pair("CLAUDE_PROJECT_DIR", dir)
+	if root := h.root(); root != "" {
+		pair("CLAUDE_PLUGIN_ROOT", root)
 	}
 	if r != nil {
 		env = append(env, r.Env...)
-		if r.EnvFile != nil && payload.SessionID != "" {
+		if r.EnvFile != nil && payload.SessionID != "" && h.Shell != "powershell" {
 			if f := r.EnvFile(payload.SessionID, h.Event, n); f != "" {
-				env = append(env, "SXH_ENV_FILE="+f, "CLAUDE_ENV_FILE="+f)
+				pair("CLAUDE_ENV_FILE", f)
 			}
 		}
 	}
 	return env
 }
 
-// shellPath is the shell of a command hook: "bash" uses the user's
-// $SHELL when it is a POSIX shell (bash, zsh, sh), else bash, else sh.
+// root is the directory ${CLAUDE_PLUGIN_ROOT} names for a hook: its
+// plugin's, or its skill's.
+func (h Hook) root() string {
+	if h.PluginRoot != "" {
+		return h.PluginRoot
+	}
+	return h.SkillRoot
+}
+
+// substPaths replaces the path placeholders of an exec-form argument.
+func substPaths(s string, h Hook, dir string) string {
+	for _, name := range []string{"CLAUDE_PROJECT_DIR", "SXH_PROJECT_DIR"} {
+		s = strings.ReplaceAll(s, "${"+name+"}", dir)
+	}
+	if root := h.root(); root != "" {
+		for _, name := range []string{"CLAUDE_PLUGIN_ROOT", "SXH_PLUGIN_ROOT"} {
+			s = strings.ReplaceAll(s, "${"+name+"}", root)
+		}
+	}
+	return s
+}
+
+// shellPath is the shell of a command hook: Claude Code spawns it with
+// Node's shell option, /bin/sh -c on POSIX; "powershell" runs pwsh.
 func (r *Runner) shellPath(h Hook) (string, error) {
 	if r != nil && r.Shell != "" {
 		return r.Shell, nil
@@ -81,44 +112,46 @@ func (r *Runner) shellPath(h Hook) (string, error) {
 				return p, nil
 			}
 		}
-		return "", errors.New("shell \"powershell\" is not available (pwsh not found)")
+		return "", fmt.Errorf("Hook %q has shell: 'powershell' but no PowerShell executable (pwsh or powershell) was found on PATH. Install PowerShell, or remove \"shell\": \"powershell\" to use bash.", h.Command)
 	}
-	if sh := os.Getenv("SHELL"); sh != "" {
-		switch base := sh[strings.LastIndex(sh, "/")+1:]; base {
-		case "bash", "zsh", "sh":
-			if _, err := os.Stat(sh); err == nil {
-				return sh, nil
-			}
-		}
-	}
-	if p, err := exec.LookPath("bash"); err == nil {
-		return p, nil
-	}
-	return "sh", nil
+	return "/bin/sh", nil
 }
+
+// shellQuote quotes s for a POSIX shell.
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // runCommand runs a command hook with input on stdin.
 func (r *Runner) runCommand(ctx context.Context, h Hook, dir string, payload Payload, input []byte, n int) raw {
 	out := raw{exitCode: -1}
 	var cmd *exec.Cmd
 	if len(h.Args) > 0 {
-		// Exec form: no shell; the command is resolved as an executable.
-		cmd = exec.Command(h.Command, h.Args...)
+		// Exec form: no shell; the command is resolved as an executable
+		// and the path placeholders are substituted in each element.
+		args := make([]string, len(h.Args))
+		for i, a := range h.Args {
+			args[i] = substPaths(a, h, dir)
+		}
+		cmd = exec.Command(substPaths(h.Command, h, dir), args...)
 	} else {
 		shell, err := r.shellPath(h)
 		if err != nil {
 			out.failure = err.Error()
 			return out
 		}
+		command := h.Command
 		if h.Shell == "powershell" && (r == nil || r.Shell == "") {
-			cmd = exec.Command(shell, "-NoProfile", "-NonInteractive", "-Command", h.Command)
+			command = strings.ReplaceAll(command, "${CLAUDE_PROJECT_DIR}", "${env:CLAUDE_PROJECT_DIR}")
+			cmd = exec.Command(shell, "-NoProfile", "-NonInteractive", "-Command", command+"; exit $LASTEXITCODE")
 		} else {
-			cmd = exec.Command(shell, "-c", h.Command)
+			if prefix := strings.TrimSpace(envx.Get("CLAUDE_CODE_SHELL_PREFIX")); prefix != "" {
+				command = prefix + " " + shellQuote(command)
+			}
+			cmd = exec.Command(shell, "-c", command)
 		}
 	}
 	cmd.Dir = dir
 	cmd.Env = r.hookEnv(h, dir, payload, n)
-	cmd.Stdin = bytes.NewReader(input)
+	cmd.Stdin = bytes.NewReader(append(input, '\n'))
 	stdout := &capBuffer{max: maxOutput}
 	stderr := &capBuffer{max: maxOutput}
 	cmd.Stdout, cmd.Stderr = stdout, stderr

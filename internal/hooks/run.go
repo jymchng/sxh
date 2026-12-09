@@ -190,6 +190,9 @@ type Runner struct {
 	AsyncDone func(event string, p Payload, o Outcome)
 	// Once is told when a once hook ran (it is then removed).
 	Once func(h Hook)
+	// Attended reports whether a person drives the session (interactive
+	// client) for CLAUDE_CODE_SESSION_ATTENDED.
+	Attended func(sessionID string) bool
 	// AsyncContext gives the context a background hook runs under (its
 	// cancellation kills the hook: print mode's teardown); nil: the
 	// dispatch's context without its cancellation.

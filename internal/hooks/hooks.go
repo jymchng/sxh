@@ -220,12 +220,12 @@ type Hook struct {
 	Tool   string
 	Input  json.RawMessage
 	// Plugin names the plugin that declared the hook (PluginRoot its
-	// directory, PluginData its data directory); Skill the skill
-	// whose frontmatter declared it; Agent the subagent type.
+	// directory); Skill the skill whose frontmatter declared it
+	// (SkillRoot its directory); Agent the subagent type.
 	Plugin     string
 	PluginRoot string
-	PluginData string
 	Skill      string
+	SkillRoot  string
 	Agent      string
 	// ID identifies a session hook (frontmatter) for its removal.
 	ID string
