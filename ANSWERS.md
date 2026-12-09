@@ -3,6 +3,33 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 CET (wave 1 results and owner decisions)
+
+**Wave 1 results** (after merging v0.1.49):
+- **Requirements:** 89.1 % done or n.a. (838/940).
+- **Knowledge facts:** 68.9 % matching or approved deviation.
+- **Claude Code 2.1.339:** every 2.1.337 text sxh copies is unchanged. New in 2.1.339:
+  - `/code-review --include-nits/--include-pre-existing` and a second-look pass;
+  - a local `/usage` view;
+  - possibly, project settings from parent folders count (to confirm).
+
+**Owner decisions:**
+- **Default:** match Claude Code on every open question.
+- **Plugins:** install and marketplaces as Claude Code.
+- **Skills:** `allowed-tools` pre-approval and `!cmd` expansions without a prompt, as Claude Code.
+- **http hooks:** Claude Code's trust model.
+- **Slash commands:**
+  - remove the loops pane;
+  - keep `/exit`'s "(still running)" lines (deviation);
+  - skill name clashes follow Claude Code;
+  - `/sandbox` writes project-local settings.
+
+**Noted to the owner:** these choices mean installed plugins and skills can run commands without asking, as in Claude Code.
+
+**Status:**
+- The slash-command branch failed 3 tests in the full suite and went back to its agent.
+- Wave 2 (four agents) starts next.
+
 ## 2026-12-08 CET (wave 1 started)
 
 **Owner:** Sure, let's do wave 1.

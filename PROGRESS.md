@@ -4,6 +4,24 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: v0.1.50, wave 1 (measure) merged
+
+- **Merged `worktree-agent-measure`** (173698e3, docs only):
+  - statuses refreshed: requirements 838/940 = 89.1 % done or n.a.; knowledge facts 68.9 % matching or deviation (79.6 % with adapted and n.a.);
+  - the 2.1.339 diff;
+  - remaining.md with the wave 2 and 3 groups.
+- **Owner decisions:**
+  - the default is to match Claude Code;
+  - plugin marketplaces as Claude Code;
+  - skill allowed-tools and `!cmd` as Claude Code;
+  - http hooks with Claude Code's trust model;
+  - the loops pane removed;
+  - `/exit` keeps sxh's lines;
+  - skill clashes follow Claude Code;
+  - `/sandbox` writes project-local settings.
+- **`worktree-agent-commands` not merged yet:** the full suite found 3 real failures (TestForwardSubagentText, TestGenerateNameAndRecordMeta, TestQueuedCommandAndShellRunAfterTurn); the agent is fixing them together with the owner decisions.
+- **Next:** wave 2 (hooks, input, usage and sessions, agents and rendering).
+
 ## 2026-12-08 CET: v0.1.49, parity fixes from the knowledge base
 
 - **Merged `worktree-agent-parity2`** (7d791214):
