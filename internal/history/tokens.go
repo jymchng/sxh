@@ -35,6 +35,8 @@ func EstimateMessage(m providers.Message) int64 {
 		switch v := b.(type) {
 		case providers.TextBlock:
 			n += EstimateText(v.Text)
+		case providers.ImageBlock:
+			n += imageTokens
 		case providers.ToolUseBlock:
 			n += EstimateText(v.Name) + EstimateText(string(v.Input)) + perMessageOverhead
 		case providers.ToolResultBlock:

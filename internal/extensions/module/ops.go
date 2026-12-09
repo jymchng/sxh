@@ -209,10 +209,21 @@ type RenderOptions struct {
 	// with its base directory line, as in Claude Code, without the
 	// "Skill: <name>" line (the turn's command tags name it).
 	Invocation bool
+	// Stack expands the commands stacked at the start of the arguments
+	// ("/a /b text": stack.go).
+	Stack bool
 }
 
 // CommandsRender implements commands.render.
 func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments string, o RenderOptions) (dto.CommandRender, error) {
+	if o.Stack {
+		return m.renderStack(ctx, sessionID, name, arguments, o)
+	}
+	return m.renderOne(ctx, sessionID, name, arguments, o)
+}
+
+// renderOne renders one command.
+func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments string, o RenderOptions) (dto.CommandRender, error) {
 	runShell := o.RunShell
 	name = strings.TrimPrefix(strings.TrimSpace(name), "/")
 	if name == "" {

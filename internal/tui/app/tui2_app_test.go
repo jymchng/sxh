@@ -236,6 +236,7 @@ func TestMentionsWorkspaceFilesPaging(t *testing.T) {
 	if !strings.Contains(scr, "+ src/main.go") {
 		t.Fatalf("menu:\n%s", scr)
 	}
+	f.key("down") // into the list: no row is selected at first
 	f.key("down") // the last loaded row asks for the next page
 	if last := link.callsTo("workspace.files"); last[len(last)-1].params["cursor"] != "c2" {
 		t.Fatalf("no next page: %+v", last)
@@ -277,7 +278,7 @@ func TestMentionsDirectoryAcceptAddsSpace(t *testing.T) {
 	if v := f.m.comp.Value(); v != "see @docs/cc-parity/" || !f.m.comp.MenuOpen() {
 		t.Fatalf("tab 1 = %q open=%v", v, f.m.comp.MenuOpen())
 	}
-	if scr := f.screen(); !strings.Contains(scr, "❯ + docs/cc-parity/\n") && !strings.Contains(scr, "❯ + docs/cc-parity/ ") {
+	if scr := f.screen(); !strings.Contains(scr, "  + docs/cc-parity/\n") && !strings.Contains(scr, "  + docs/cc-parity/ ") {
 		t.Fatalf("directory row not first:\n%s", scr)
 	}
 	f.key("tab")
@@ -287,6 +288,7 @@ func TestMentionsDirectoryAcceptAddsSpace(t *testing.T) {
 	// Enter on the directory row.
 	f.m.comp.SetValue("")
 	f.typeText("see @docs/cc")
+	f.key("down")
 	f.key("enter")
 	if v := f.m.comp.Value(); v != "see @docs/cc-parity/ " || f.m.comp.MenuOpen() || len(f.link.CallsTo("turn.submit")) != 0 {
 		t.Fatalf("enter = %q open=%v", v, f.m.comp.MenuOpen())
@@ -299,6 +301,7 @@ func TestMentionsGatedNote(t *testing.T) {
 	if !strings.Contains(f.screen(), "needs daemon support (workspace_files)") {
 		t.Fatalf("gated note:\n%s", f.screen())
 	}
+	f.key("down")
 	f.key("enter") // the note row inserts nothing, and Enter does not send
 	if f.m.comp.Value() != "@ma" || len(f.link.CallsTo("turn.submit")) != 0 {
 		t.Fatalf("value %q", f.m.comp.Value())
@@ -386,6 +389,7 @@ func TestMentionsAgentsAndMCP(t *testing.T) {
 	if !strings.Contains(scr, "* reviewer") || !strings.Contains(scr, "docs:file:///readme") || !strings.Contains(scr, "file search needs daemon support") {
 		t.Fatalf("menu:\n%s", scr)
 	}
+	f.key("down") // into the list
 	f.key("down") // the MCP resource
 	f.key("tab")
 	if v := f.m.comp.Value(); v != "ask @docs:file:///readme " {

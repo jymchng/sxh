@@ -32,6 +32,14 @@ type ModelInfo struct {
 	MaxOutput      int64    `json:"max_output,omitempty"`
 	SupportsEffort bool     `json:"supports_effort"`
 	EffortLevels   []string `json:"effort_levels,omitempty"`
+	// SupportsThinking: the model can think; RejectsDisabledThinking:
+	// it cannot turn thinking off (Alt+T says so).
+	SupportsThinking        bool `json:"supports_thinking,omitempty"`
+	RejectsDisabledThinking bool `json:"rejects_disabled_thinking,omitempty"`
+	// EffortCostIndex: relative cost per effort level; MaxEffort: the
+	// maxEffortLevel ceiling for the session.
+	EffortCostIndex map[string]float64 `json:"effort_cost_index,omitempty"`
+	MaxEffort       string             `json:"max_effort,omitempty"`
 	// DefaultEffort is the level the model reasons at when no effort is
 	// chosen ("" = unknown; feature model_default_effort).
 	DefaultEffort string        `json:"default_effort,omitempty"`

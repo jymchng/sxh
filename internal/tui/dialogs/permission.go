@@ -100,6 +100,7 @@ type Permission struct {
 	// PERM-05 amend: the input field replacing the subject.
 	editing bool
 	edit    string
+	editPos int // caret, in runes
 }
 
 // NewPermission builds the prompt for approval a. The options are fixed at
@@ -388,6 +389,7 @@ func (p *Permission) startEdit(env Env, ap *state.Approval) tea.Cmd {
 		return nil
 	}
 	p.editing, p.edit, p.notice = true, cmd, ""
+	p.editPos = len([]rune(cmd))
 	return nil
 }
 
@@ -400,7 +402,11 @@ func (p *Permission) editAction(env Env, ap *state.Approval, a keymap.Action) (b
 		if p.disabled(env) || strings.TrimSpace(p.edit) == "" {
 			return true, nil
 		}
-		raw, _ := json.Marshal(map[string]string{"command": p.edit})
+		// The other fields of the input (description, timeout, …) stay.
+		in := map[string]json.RawMessage{}
+		_ = json.Unmarshal(p.args(env, ap), &in)
+		in["command"], _ = json.Marshal(p.edit)
+		raw, _ := json.Marshal(in)
 		p.sent = true
 		return true, p.emit(ap, DecideIntent{ApprovalID: ap.ID, TurnID: ap.TurnID, Approve: true}, "", raw)
 	}
@@ -412,19 +418,36 @@ func intent(m tea.Msg) tea.Cmd { return func() tea.Msg { return m } }
 // HandleKey implements Dialog: text input for the comment and edit fields.
 func (p *Permission) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	if p.editing {
+		r := []rune(p.edit)
+		p.editPos = min(max(p.editPos, 0), len(r))
 		switch msg.String() {
-		case "backspace":
-			if r := []rune(p.edit); len(r) > 0 {
-				p.edit = string(r[:len(r)-1])
+		case "backspace", "ctrl+h":
+			if p.editPos > 0 {
+				p.edit = string(append(r[:p.editPos-1:p.editPos-1], r[p.editPos:]...))
+				p.editPos--
 			}
-			return true, nil
+		case "delete", "ctrl+d":
+			if p.editPos < len(r) {
+				p.edit = string(append(r[:p.editPos:p.editPos], r[p.editPos+1:]...))
+			}
+		case "left", "ctrl+b":
+			p.editPos = max(p.editPos-1, 0)
+		case "right", "ctrl+f":
+			p.editPos = min(p.editPos+1, len(r))
+		case "home", "ctrl+a":
+			p.editPos = 0
+		case "end":
+			p.editPos = len(r)
+		case "ctrl+k":
+			p.edit = string(r[:p.editPos])
+		case "ctrl+u":
+			p.edit, p.editPos = string(r[p.editPos:]), 0
 		case "space":
-			p.edit += " "
-			return true, nil
-		}
-		if msg.Text != "" {
-			p.edit += term.Sanitize(msg.Text, term.Inline)
-			return true, nil
+			p.insertEdit(" ")
+		default:
+			if msg.Text != "" {
+				p.insertEdit(term.Sanitize(msg.Text, term.Inline))
+			}
 		}
 		return true, nil
 	}
@@ -446,10 +469,18 @@ func (p *Permission) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 // Paste adds pasted text to the active field.
 func (p *Permission) Paste(text string) bool {
 	if p.editing {
-		p.edit += term.Sanitize(text, term.Inline)
+		p.insertEdit(term.Sanitize(text, term.Inline))
 		return true
 	}
 	return p.sel.Type(text, false)
+}
+
+// insertEdit puts text at the caret of the edit field.
+func (p *Permission) insertEdit(text string) {
+	r := []rune(p.edit)
+	p.editPos = min(max(p.editPos, 0), len(r))
+	p.edit = string(r[:p.editPos]) + text + string(r[p.editPos:])
+	p.editPos += len([]rune(text))
 }
 
 // Failed re-enables input after a failed decision RPC.
@@ -554,7 +585,9 @@ func (p *Permission) View(env Env, w, h int) []string {
 	hidden := term.HiddenChars(sp.subject)
 	switch {
 	case p.editing:
-		field := p.edit + "▏"
+		r := []rune(p.edit)
+		at := min(max(p.editPos, 0), len(r))
+		field := string(r[:at]) + "▏" + string(r[at:])
 		for _, wl := range term.Wrap(term.Sanitize(field, term.Subject), max1(w-3)) {
 			subj = append(subj, " "+th.Render(theme.Suggestion, "│")+" "+wl)
 		}

@@ -270,14 +270,23 @@ func (m *Module) turnEffort(ctx context.Context, st *turnState, turnID string) s
 func (m *Module) beforeModelCall(ctx context.Context, cs *agent.CallState) error {
 	st := m.turn(cs.TurnID)
 	want := cs.Request.Effort
+	snap, _ := m.app.SettingsForSession(ctx, cs.SessionID)
+	if e, set := envEffortFor(ctx); set {
+		// CLAUDE_CODE_EFFORT_LEVEL wins over the session's effort and the
+		// settings ("auto"/"unset": the model's default), under
+		// maxEffortLevel.
+		want = e
+		if e != "" && snap != nil {
+			want = snap.Effort(cs.Request.Model, e)
+		}
+	}
 	if e := m.turnEffort(ctx, st, cs.TurnID); e != "" {
 		want = e
 	}
 	rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	info, _, _ := m.catalog.Resolve(rctx, cs.ProviderName, cs.Request.Model)
 	cancel()
-	snap, _ := m.app.SettingsForSession(ctx, cs.SessionID)
-	think := thinkingPref(snap)
+	think := m.thinkingFor(ctx, cs.SessionID, snap)
 	m.apply(cs, cs.ProviderName, info, want, think)
 	m.installFallback(ctx, cs, st, snap, info, want, think)
 	return nil
@@ -291,16 +300,7 @@ func (m *Module) apply(cs *agent.CallState, provider string, info providers.Mode
 	cs.Request.Effort = m.effortFor(provider, info, want)
 	cs.Request.Thinking = info.ThinkingMode
 	cs.Request.ThinkingAlways = false
-	// --thinking-display (session config) wins over the setting.
-	if think == thinkingNoSummary && cs.Request.ThinkingDisplay == "" {
-		cs.Request.ThinkingDisplay = providers.ThinkingOmitted
-	}
-	switch {
-	case think == thinkingOff:
-		cs.Request.Thinking = providers.ThinkingDisabled
-	case info.SupportsThinking:
-		cs.Request.ThinkingAlways = true
-	}
+	think.applyTo(cs.Request, info)
 }
 
 // afterModelCall attributes a response served by a fallback model to

@@ -25,14 +25,22 @@ type ModelPricing struct {
 
 // Model is one entry of model.list. Unknown figures are omitted.
 type Model struct {
-	Provider         string   `json:"provider"`
-	Model            string   `json:"model"`
-	Display          string   `json:"display,omitempty"`
-	ContextWindow    int      `json:"context_window,omitempty"`
-	MaxOutput        int      `json:"max_output,omitempty"`
-	SupportsEffort   bool     `json:"supports_effort"`
-	SupportsThinking bool     `json:"supports_thinking"`
-	EffortLevels     []string `json:"effort_levels,omitempty"`
+	Provider         string `json:"provider"`
+	Model            string `json:"model"`
+	Display          string `json:"display,omitempty"`
+	ContextWindow    int    `json:"context_window,omitempty"`
+	MaxOutput        int    `json:"max_output,omitempty"`
+	SupportsEffort   bool   `json:"supports_effort"`
+	SupportsThinking bool   `json:"supports_thinking"`
+	// RejectsDisabledThinking: the model cannot turn thinking off
+	// (feature thinking_toggle): Alt+T says so instead of asking.
+	RejectsDisabledThinking bool `json:"rejects_disabled_thinking,omitempty"`
+	// EffortCostIndex is the relative cost of each effort level, when
+	// configured; MaxEffort is the session's maxEffortLevel ceiling for
+	// the model (session-scoped model.list only).
+	EffortCostIndex map[string]float64 `json:"effort_cost_index,omitempty"`
+	MaxEffort       string             `json:"max_effort,omitempty"`
+	EffortLevels    []string           `json:"effort_levels,omitempty"`
 	// DefaultEffort is the level a call to the model reasons at when
 	// no effort is chosen (feature model_default_effort): Claude Code's
 	// "(default)" mark in the /model effort row. Empty when unknown.
@@ -143,6 +151,11 @@ type SessionModel struct {
 	FastPreview bool   `json:"fast_preview,omitempty"`
 	// Effort is the configured effort ("" = provider default).
 	Effort string `json:"effort,omitempty"`
+	// EffortEnv is the value of CLAUDE_CODE_EFFORT_LEVEL (SXH_EFFORT_LEVEL)
+	// when it sets the session's effort, over Effort; EffortEnvLevel is
+	// the level it means ("auto" for the model's default).
+	EffortEnv      string `json:"effort_env,omitempty"`
+	EffortEnvLevel string `json:"effort_env_level,omitempty"`
 	// EffortApplies is false when the model takes no effort setting
 	// (the configured effort is then not sent).
 	EffortApplies bool `json:"effort_applies"`

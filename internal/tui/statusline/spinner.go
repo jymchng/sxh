@@ -32,6 +32,9 @@ type SpinnerRow struct {
 	// Phase is the trailing phrase ("waiting for approval", "running
 	// Bash"); a thinking turn gets the escalating thinking phrase instead.
 	Phase string
+	// EffortSuffix follows the thinking phrase: " with high effort"
+	// (Claude Code's wzn), "" when the session sets no effort.
+	EffortSuffix string
 	// Compacting uses the compaction colours.
 	Compacting bool
 }
@@ -88,7 +91,7 @@ func (r SpinnerRow) Render(w int) string {
 	phrase := r.Phase
 	thinking := phrase == "" && f.Thinking > 0
 	if thinking {
-		phrase = anim.ThinkingPhrase(f.Thinking)
+		phrase = anim.ThinkingPhrase(f.Thinking) + r.EffortSuffix
 	}
 	phrase = term.Sanitize(phrase, term.Inline)
 	// tail draws "(<elapsed> · ↓ N tokens · <stall> · <phrase>)"; the

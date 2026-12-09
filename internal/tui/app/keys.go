@@ -185,7 +185,7 @@ func (m *Model) tryAction(a keymap.Action, key string, msg tea.KeyPressMsg) (tea
 	case keymap.AppToggleTodos:
 		return m.unavailable("the todo list", "todos"), true
 	case keymap.AppToggleThinking:
-		return m.unavailable("thinking toggles", "thinking"), true
+		return m.toggleThinking(), true
 	}
 	if strings.HasPrefix(string(a), "command:") {
 		return m.runCommand(strings.TrimPrefix(string(a), "command:"), ""), true
@@ -227,6 +227,9 @@ func (m *Model) handlePaste(text string) tea.Cmd {
 			p.Paste(text)
 		}
 		return nil
+	}
+	if m.pasteImagePath(text) {
+		return nil // the path of an image file: an [Image #N] chip
 	}
 	return m.compResult(m.comp.HandlePaste(text))
 }
@@ -371,6 +374,7 @@ func (m *Model) submit(sub composer.Submission) tea.Cmd {
 		return nil
 	}
 	m.rememberPastes(text, sub.Parts)
+	m.rememberImages(text, sub.Images)
 	return m.sendPrompt(text, sub.Queue)
 }
 

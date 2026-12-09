@@ -16,7 +16,10 @@ func TestFileSuggestionCommand(t *testing.T) {
 	dir := t.TempDir()
 	in := filepath.Join(dir, "in.json")
 	link := newScriptLink("workspace_files")
-	link.on("workspace.files", func(map[string]any) (any, error) {
+	link.on("workspace.files", func(p map[string]any) (any, error) {
+		if p["include_dirs"] != true {
+			return map[string]any{}, nil // the file of the `Try "…"` example
+		}
 		t.Error("workspace.files called with a fileSuggestion command")
 		return map[string]any{}, nil
 	})

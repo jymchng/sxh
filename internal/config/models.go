@@ -23,6 +23,13 @@ type ModelConfig struct {
 	// ThinkingMode is "adaptive" or "budget" (Anthropic only): how
 	// reasoning is requested. Empty = decided from the model id.
 	ThinkingMode string `json:"thinking_mode,omitempty"`
+	// RejectsDisabledThinking states that the model cannot turn
+	// thinking off (Claude Code's rejects_disabled_thinking).
+	RejectsDisabledThinking bool `json:"rejects_disabled_thinking,omitempty"`
+	// EffortCostIndex is the relative cost of each effort level (Claude
+	// Code's effort_cost_index): the /effort slider shows "~2x the
+	// estimated cost of <default> (the default)" from it.
+	EffortCostIndex map[string]float64 `json:"effort_cost_index,omitempty"`
 	// Pricing enables cost reporting; without it usage is "unpriced".
 	Pricing *ModelPricing `json:"pricing,omitempty"`
 	// Aliases are alternative names accepted wherever a model is named.

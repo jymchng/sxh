@@ -65,6 +65,9 @@ type modelList struct {
 		FastModel   string `json:"fast_model"`
 		FastPreview bool   `json:"fast_preview"`
 		Effort      string `json:"effort"`
+		// EffortEnv: CLAUDE_CODE_EFFORT_LEVEL when it sets the effort.
+		EffortEnv      string `json:"effort_env"`
+		EffortEnvLevel string `json:"effort_env_level"`
 	} `json:"session"`
 }
 
@@ -159,8 +162,7 @@ func init() {
 			return func(m *Model, _ tea.Msg) tea.Cmd { return m.refreshModels() }
 		case modelpick.EffortChosen:
 			return func(m *Model, msg tea.Msg) tea.Cmd {
-				c := msg.(modelpick.EffortChosen)
-				return m.setEffortLevel("", c.Level, c.SessionOnly, feature[effortTarget](m, "effort"))
+				return m.effortChosen(msg.(modelpick.EffortChosen))
 			}
 		}
 		return nil
@@ -385,6 +387,7 @@ func (m *Model) pickerOptions(l modelList) modelpick.Options {
 		Effort: effort, Levels: l.EffortLevels,
 		FromConfig: feature[modelPickState](m, "modelpick").from == pickFromConfig,
 		CanRefresh: m.gate(string(daemonlink.GateModelRefresh)),
+		Ultracode:  m.ultracodeOn() && m.gate(string(GateUltracode)) && m.gate(string(GateWorkflows)),
 	}
 }
 
@@ -450,6 +453,9 @@ type effortTarget struct {
 	known   bool
 	info    state.ModelInfo
 	levels  []string
+	// env and envLevel: CLAUDE_CODE_EFFORT_LEVEL's value and the level it
+	// means ("auto"), when it overrides the session's effort.
+	env, envLevel string
 }
 
 // effortModel resolves the session's model and its effort levels.
@@ -466,6 +472,7 @@ func (m *Model) effortModel(then func(m *Model, t effortTarget) tea.Cmd) tea.Cmd
 		t := effortTarget{id: name, name: name, levels: levels, current: state.Effort(m.s)}
 		if l != nil && l.Session != nil {
 			t.current = l.Session.Effort
+			t.env, t.envLevel = l.Session.EffortEnv, l.Session.EffortEnvLevel
 		}
 		if info, ok := state.FindModel(models, p, name); ok {
 			t.known, t.info, t.name, t.id = true, info, displayName(info), info.Model
@@ -502,38 +509,94 @@ func (m *Model) effortCommand(args string) tea.Cmd {
 	}
 	return m.effortModel(func(m *Model, t effortTarget) tea.Cmd {
 		if slices.Contains(helpWords, args) {
-			text := "Usage: /effort [" + strings.Join(t.levels, "|") + "|auto]\n\nEffort levels:\n"
+			ultra := m.ultracodeAvailable(t)
+			text := "Usage: /effort [" + strings.Join(t.levels, "|") + "|auto"
+			if ultra {
+				text += "|ultracode [on|off]"
+			}
+			text += "]\n\nEffort levels:\n"
 			for _, l := range t.levels {
 				text += "- " + l + ": " + effortUsageLines[l] + "\n"
 			}
-			return rec(text + "- auto: Use the default effort level for your model")
+			text += "- auto: Use the default effort level for your model"
+			if ultra {
+				text += "\n\nUltracode (any effort level, this session only):\n- ultracode [on|off]: Dynamic workflows on every task, this session only"
+			}
+			return rec(text)
 		}
 		if t.known && !t.info.SupportsEffort {
 			return rec("Effort is fixed on " + t.name)
 		}
 		lower := strings.ToLower(args)
+		if on, ok := ultracodeArg(lower); ok {
+			return m.setUltracode(args, on, t)
+		}
+		ultra := ""
+		if m.ultracodeOn() && m.ultracodeAvailable(t) {
+			ultra = " · Ultracode on"
+		}
 		switch lower {
 		case "current", "status":
 			if cur := t.current; cur != "" {
-				return rec("Current effort level: " + cur + " (" + effortDescription(cur) + ")")
+				return rec("Current effort level: " + cur + " (" + effortDescription(cur) + ")" + ultra)
 			}
 			if d := t.info.DefaultEffort; d != "" {
-				return rec("Effort level: auto (currently " + d + ")")
+				return rec("Effort level: auto (currently " + d + ")" + ultra)
 			}
-			return rec("Effort level: auto")
+			return rec("Effort level: auto" + ultra)
 		case "":
 			*feature[effortTarget](m, "effort") = t
-			return m.Push(modelpick.NewEffort(t.levels, t.current, t.info.DefaultEffort))
+			return m.effortSlider(t, t.current)
 		case "auto", "unset":
-			return m.setEffortLevel(args, "", false, &t)
+			return m.setEffortChecked(args, "", false, &t, false)
 		}
 		if lower == "med" {
 			lower = "medium"
 		}
 		if !slices.Contains(defaultEffortLevels, lower) {
-			return rec("Unknown option: " + args + ". Options: " + strings.Join(t.levels, ", ") + ", auto")
+			return rec("Unknown option: " + args + ". Options: " + m.effortOptions(t))
 		}
-		return m.setEffortLevel(args, lower, false, &t)
+		if capped, _ := effortCapped(t); !slices.Contains(capped, lower) && slices.Contains(t.levels, lower) {
+			// Claude Code: the level is clamped to the cap and says so.
+			to := capped[len(capped)-1]
+			effortState(m).capped = "Effort '" + lower + "' exceeds the cap for " + t.name + " set by your settings or organization; set to '" + to + "' instead"
+			lower = to
+		}
+		return m.setEffortChecked(args, lower, false, &t, false)
+	})
+}
+
+// setEffortChecked is setEffortLevel behind Claude Code's cache-miss
+// question: a change of the applied level while the prompt cache may be
+// warm asks first. No records "Kept effort level as <level>" for a typed
+// /effort, and goes back to the slider from the slider.
+func (m *Model) setEffortChecked(args, level string, sessionOnly bool, t *effortTarget, fromSlider bool) tea.Cmd {
+	cur := state.Effort(m.s)
+	applied := func(l string) string {
+		if l == "" {
+			if t != nil && t.info.DefaultEffort != "" {
+				return t.info.DefaultEffort
+			}
+			return "high"
+		}
+		return l
+	}
+	if t == nil || !t.known || !t.info.SupportsEffort || applied(level) == applied(cur) || !m.cacheMissAsks() {
+		return m.setEffortLevel(args, level, sessionOnly, t)
+	}
+	return m.confirmCacheMiss("effort", level, false, func(m *Model) tea.Cmd {
+		return m.setEffortLevel(args, level, sessionOnly, t)
+	}, func(m *Model) tea.Cmd {
+		effortState(m).suffix, effortState(m).capped = "", ""
+		if fromSlider {
+			return m.effortSlider(*t, cur)
+		}
+		kept := cur
+		if kept == "" {
+			kept = "auto"
+		}
+		text := "Kept effort level as " + kept
+		return m.record("effort", args, text, recUser, toastFallback(text, 4*time.Second))
 	})
 }
 
@@ -552,7 +615,22 @@ func (m *Model) setEffortLevel(args, level string, sessionOnly bool, t *effortTa
 			save = m.setPrefs(effortChange(t.id, level))
 		}
 		var text string
+		capped := effortState(m).capped
+		effortState(m).capped = ""
+		shown := level
+		if shown == "" {
+			shown = "auto"
+		}
 		switch {
+		case t != nil && t.env != "" && t.envLevel != shown && level == "max":
+			// Claude Code's /effort under CLAUDE_CODE_EFFORT_LEVEL.
+			text = "Not applied: CLAUDE_CODE_EFFORT_LEVEL=" + t.env + " overrides effort this session, and " + shown + " is session-only (nothing saved)"
+		case t != nil && t.env != "" && t.envLevel != shown:
+			text = "CLAUDE_CODE_EFFORT_LEVEL=" + t.env + " overrides this session — clear it and " + shown + " takes over"
+		case capped != "" && sessionOnly:
+			text = capped + " (this session only): " + effortDescription(level)
+		case capped != "":
+			text = capped + " (saved as your default for new sessions): " + effortDescription(level)
 		case level == "" && sessionOnly:
 			text = "Effort level set to auto (this session only)"
 		case level == "":
@@ -562,8 +640,10 @@ func (m *Model) setEffortLevel(args, level string, sessionOnly bool, t *effortTa
 		default:
 			text = "Set effort level to " + level + " (saved as your default for new sessions): " + effortDescription(level)
 		}
+		text += m.takeEffortSuffix()
 		return tea.Batch(save, m.record("effort", args, text, recUser, toastFallback(text, 5*time.Second)))
 	}, func(m *Model, err error) tea.Cmd {
+		effortState(m).suffix, effortState(m).capped = "", ""
 		text := "Couldn't set effort level: " + errText(err)
 		return m.record("effort", args, text, recUser, toastFallback(text, 6*time.Second))
 	})
@@ -760,6 +840,24 @@ func modelRef(c modelpick.Chosen, defaultProvider string) string {
 
 func (m *Model) applyModelChoice(c modelpick.Chosen) tea.Cmd {
 	from := feature[modelPickState](m, "modelpick").from
+	if (c.ModelChanged || c.EffortChanged) && m.cacheMissAsks() {
+		kind, target := "effort", c.Effort
+		if c.ModelChanged {
+			kind, target = "model", c.Name
+		}
+		return m.confirmCacheMiss(kind, target, false, func(m *Model) tea.Cmd {
+			return m.applyModelChoiceNow(c, from)
+		}, func(m *Model) tea.Cmd {
+			feature[modelPickState](m, "modelpick").from = from
+			return m.openModelPicker()
+		})
+	}
+	return m.applyModelChoiceNow(c, from)
+}
+
+// applyModelChoiceNow applies a picked model (after the cache-miss
+// question, when one was asked).
+func (m *Model) applyModelChoiceNow(c modelpick.Chosen, from pickFrom) tea.Cmd {
 	changes := map[string]any{}
 	if c.ModelChanged || !c.SessionOnly {
 		changes["provider"] = c.Provider
@@ -985,7 +1083,7 @@ func ultrathink(m *Model, text string, o *daemonlink.SubmitOptions) {
 // support, or a level list without xhigh). A model missing from the
 // catalogue is not refused: sxh-daemon validates the level.
 func (m *Model) ultrathinkApplies() bool {
-	if !m.gate(string(daemonlink.GateTurnEffort)) {
+	if !m.gate(string(daemonlink.GateTurnEffort)) || m.ccEnvTrue("CLAUDE_CODE_DISABLE_ULTRATHINK") {
 		return false
 	}
 	switch state.Effort(m.s) {

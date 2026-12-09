@@ -96,6 +96,32 @@ const (
 // text block each, in one user message.
 const MetaInputBlocks = "input_blocks"
 
+// MetaInputImages holds the images sent with a turn's input (a JSON
+// array of {media_type, data}; turn.submit with image blocks) from
+// submission until the turn starts, when they become the "images" of
+// its user_message item. Like the expanded prompt of a command turn,
+// they are never part of the public Turn.
+const MetaInputImages = "input_images"
+
+// InputImage is one image of a turn's input: MediaType image/png,
+// image/jpeg, image/gif or image/webp, Data base64.
+type InputImage struct {
+	MediaType string `json:"media_type"`
+	Data      string `json:"data"`
+}
+
+// InputImages returns the images of a turn's input (nil for none).
+func (t *Turn) InputImages() []InputImage {
+	if t == nil || t.Metadata == nil || t.Metadata[MetaInputImages] == "" {
+		return nil
+	}
+	var out []InputImage
+	if json.Unmarshal([]byte(t.Metadata[MetaInputImages]), &out) != nil {
+		return nil
+	}
+	return out
+}
+
 // InputBlocks returns the text blocks of a turn's input (nil for a plain
 // input).
 func (t *Turn) InputBlocks() []string {
@@ -113,6 +139,10 @@ const (
 	MetaCommandName   = "command_name"
 	MetaCommandArgs   = "command_args"
 	MetaCommandPrompt = "command_prompt"
+	// MetaCommandStacked holds the commands stacked after the first one
+	// ("/a /b text"), a JSON list of {name, prompt}, from the submission
+	// until the turn starts. Hidden like MetaCommandPrompt.
+	MetaCommandStacked = "command_stacked"
 	// MetaCommandAllowedTools lists the command's allowedTools rules
 	// (Claude Code's command_permissions), one per line: while the
 	// turn runs they allow matching calls of the turn and of the
@@ -141,17 +171,20 @@ func (t *Turn) Command() (name, args string, ok bool) {
 }
 
 // PublicMetadata is the metadata shown to clients: everything but the
-// expanded prompt of a command turn.
+// expanded prompt of a command turn and the images of the input.
 func (t *Turn) PublicMetadata() map[string]string {
 	if t == nil {
 		return nil
 	}
-	if _, ok := t.Metadata[MetaCommandPrompt]; !ok {
+	_, prompt := t.Metadata[MetaCommandPrompt]
+	_, images := t.Metadata[MetaInputImages]
+	_, stacked := t.Metadata[MetaCommandStacked]
+	if !prompt && !images && !stacked {
 		return t.Metadata
 	}
 	out := make(map[string]string, len(t.Metadata))
 	for k, v := range t.Metadata {
-		if k != MetaCommandPrompt {
+		if k != MetaCommandPrompt && k != MetaInputImages && k != MetaCommandStacked {
 			out[k] = v
 		}
 	}

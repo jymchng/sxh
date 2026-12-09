@@ -286,6 +286,18 @@ func (m *Module) Init(s *application.Services) error {
 		},
 	})
 	s.RegisterTurnStartHook(m.onTurnStart)
+	// "@server:uri" in a prompt attaches the resource (COMP-18).
+	s.RegisterMentionResourceReader(func(ctx context.Context, sessionID, server, uri string) ([]application.MentionContent, bool) {
+		res, err := m.MCPReadResource(ctx, sessionID, server, uri)
+		if err != nil {
+			return nil, false
+		}
+		var out []application.MentionContent
+		for _, c := range res.Contents {
+			out = append(out, application.MentionContent{Text: c.Text, Binary: c.Text == "" && c.Blob != "", MimeType: c.MimeType})
+		}
+		return out, true
+	})
 	s.RegisterMidTurnPromptHook(m.onMidTurnPrompt)
 	s.RegisterToolProvider(m.toolProvider)
 	s.RegisterTaskStopper(m.stopTask)

@@ -109,8 +109,15 @@ const (
 	ComposerStash          Action = "composer:stash"          // ctrl+s
 	ComposerPasteImage     Action = "composer:pasteImage"     // ctrl+v
 	ComposerExpandPaste    Action = "composer:expandPaste"    // alt+v
-	HistoryPrev            Action = "history:prev"            // ctrl+p
-	HistoryNext            Action = "history:next"            // ctrl+n
+	// ComposerIncreaseEffort and ComposerDecreaseEffort step the
+	// session's effort (Claude Code's chat:increaseEffort and
+	// chat:decreaseEffort); ComposerWorkflowKeyword drops or restores
+	// the draft's ultracode keyword (chat:workflowKeywordToggle).
+	ComposerIncreaseEffort  Action = "composer:increaseEffort"        // shift+up, ctrl+x =, ctrl+x ctrl+=
+	ComposerDecreaseEffort  Action = "composer:decreaseEffort"        // shift+down, ctrl+x -, ctrl+x ctrl+-, ctrl+x ctrl+_
+	ComposerWorkflowKeyword Action = "composer:workflowKeywordToggle" // alt+w
+	HistoryPrev             Action = "history:prev"                   // ctrl+p
+	HistoryNext             Action = "history:next"                   // ctrl+n
 	// HistorySearchAction is "history:search" (ctrl+r). The identifier
 	// HistorySearch is taken by the context of the same name.
 	HistorySearchAction Action = "history:search"
@@ -170,7 +177,7 @@ const (
 	FeatureFileList    = "workspace_files" // "@ for file paths"
 	FeatureTodos       = "todos"           // "ctrl+t to toggle tasks"
 	FeatureModelSwitch = "model_switch"    // "alt+p to switch model"
-	FeaturePasteImages = "image_input"     // "ctrl+v to paste images" (no daemon image input yet)
+	FeaturePasteImages = "image_input"     // "ctrl+v to paste images"
 	FeatureShellMode   = "user_shell"      // "! for shell mode"
 
 	// Client features: always available in this build. They keep their

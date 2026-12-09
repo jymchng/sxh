@@ -53,6 +53,10 @@ type SubmitOptions struct {
 	// multi-block user messages). Input defaults to the blocks joined by
 	// a blank line.
 	Blocks []string
+	// Images are the images sent with the input (feature image_input):
+	// the model gets them as image blocks after the text, in the same
+	// user message.
+	Images []turn.InputImage
 }
 
 // TurnSubmit creates and starts a turn; a busy session rejects it with a
@@ -94,6 +98,23 @@ func (s *Services) TurnSubmitWith(ctx context.Context, opts SubmitOptions) (*tur
 			}
 			meta[turn.MetaInputBlocks] = string(raw)
 			opts.Meta = meta
+		}
+	}
+	if len(opts.Images) > 0 {
+		raw, _ := json.Marshal(opts.Images)
+		meta := make(map[string]string, len(opts.Meta)+1)
+		for k, v := range opts.Meta {
+			meta[k] = v
+		}
+		meta[turn.MetaInputImages] = string(raw)
+		opts.Meta = meta
+		if strings.TrimSpace(opts.Input) == "" {
+			// Images alone: the chips are the prompt's text.
+			var chips []string
+			for i := range opts.Images {
+				chips = append(chips, fmt.Sprintf("[Image #%d]", i+1))
+			}
+			opts.Input = strings.Join(chips, " ")
 		}
 	}
 	if strings.TrimSpace(opts.Input) == "" {

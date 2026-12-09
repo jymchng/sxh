@@ -127,7 +127,7 @@ func TestConfigRowsAndKeysAsClaudeCode(t *testing.T) {
 		got = append(got, r.Label+"="+r.Shown())
 	}
 	want := []string{"Auto-compact=on", "Auto-compact window=auto", "Idle compaction=on", "Show tips=on", "Reduce motion=off",
-		"Thinking mode=on", "Prompt suggestions=on", "Session recap=on", "Rewind code (checkpoints)=on", "Dynamic workflows=on",
+		"Thinking mode=on", "Prompt suggestions=off", "Session recap=on", "Rewind code (checkpoints)=on", "Dynamic workflows=on",
 		"Ultracode keyword trigger=on", "Dynamic workflow size=medium (default)", "Artifacts=on", "Verbose output=off", "Terminal progress bar=on",
 		"Show turn duration=on", "Time format=auto", "Default permission mode=Auto (default)", "Worktree base ref=fresh",
 		"Use auto mode during plan=on", "Respect .gitignore in file picker=on", "Skip the /copy picker=off", "Copy on select=on",

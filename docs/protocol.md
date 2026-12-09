@@ -82,7 +82,7 @@ session resolved from the params with at least the listed role.
 | `session.create` | controller | — |
 | `session.list/get`, `turn.get/list`, `turn.queue.list`, `conversation.*`, `events.*`, `permission.list/get`, `worker.list/get`, `tools.*` | — | — (reads) |
 | `session.attach/detach` | — | — (role dominance applies) |
-| `session.update`, `session.configure`, `session.fast_mode`, `turn.submit` | — | controller (`session_id`) |
+| `session.update`, `session.configure`, `session.fast_mode`, `turn.submit`, `input.image.upload` | — | controller (`session_id`) |
 | `turn.cancel`, `turn.queue.remove` | — | controller (session of `turn_id`) |
 | `worker.cancel` | — | controller (session of `execution_id`) |
 | `permission.approve/deny` | — | approver (session of `approval_id`) |
@@ -272,6 +272,11 @@ with `kind ∈ primary | fork | subagent`.
   turn is stored `QUEUED` and starts when the session is free (FIFO).
   `input` may be an array of text blocks (feature `input_blocks`,
   [turns.md §8](protocol/turns.md#8-input-blocks)); a string still works.
+  With feature `image_input` the array also takes `{type: "image"}`
+  blocks (pasted images), inline or sent before with
+  `input.image.upload {session_id, data, image_id?, last?}` →
+  `{image_id, complete, …}`
+  ([turns.md §8.1](protocol/turns.md#81-image-blocks)).
   `command: {name, args?, prompt, allowed_tools?}` makes it a **command
   turn** (feature `command_invocation`; `allowed_tools`, feature
   `command_allowed_tools`, allows the rules' calls while the turn runs): `input` is the line the user typed (`/name args`)
@@ -355,7 +360,9 @@ approval, plan files).
 - `permission.approve {approval_id, note?, scope?, rule?, then_mode?, updated_input?}` → `Approval`
   — `updated_input` (feature `approval_updated_input`, a JSON object) is
   the input the tool runs with instead of the model's, Claude Code's
-  `updatedInput`; it is recorded in the approval's `applied`.
+  `updatedInput`; it is recorded in the approval's `applied`. The
+  amended input is checked again before it runs (feature
+  `permission_amend`, docs/protocol/permissions.md).
 - `permission.deny {approval_id, note?, block_outside_reads?}` → `Approval`
 - `permission.rules.list/add/remove`, `permission.blocked.list/retry`,
   `permission.auto_mode.rules/critique/reset`,

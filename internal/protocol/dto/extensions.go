@@ -91,6 +91,14 @@ type CommandRender struct {
 	// .notice) or the record of a forked run (session
 	// .record_local_command notice).
 	Notice string `json:"notice,omitempty"`
+	// With stack (feature command_stack), when the arguments started
+	// with more commands ("/a /b text"): Stacked are those commands,
+	// rendered; Arguments the trailing arguments every one of them got;
+	// StackWarnings what the user is told (a stacked command that failed
+	// to load, more than five of them).
+	Stacked       []CommandRender `json:"stacked,omitempty"`
+	Arguments     string          `json:"arguments,omitempty"`
+	StackWarnings []string        `json:"stack_warnings,omitempty"`
 }
 
 // ShellExpansion is one shell command a command or skill ran while it

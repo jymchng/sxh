@@ -9,8 +9,8 @@ import (
 // the caret and shows what the app found for it: the app fetches files
 // (workspace.files), agent definitions and MCP resources from the daemon,
 // debounced and paged, and hands them over with SetMentions. A mention is
-// sent as plain text ("@path"): the daemon defines no structured
-// reference input yet.
+// sent as plain text ("@path"); the daemon reads what it names into the
+// turn (feature mention_attachments).
 
 // Mention kinds.
 const (
@@ -66,9 +66,22 @@ func (m *Model) MentionQuery() (string, bool) {
 // soon as the new results arrive) so the menu does not flicker.
 func (m *Model) SetMentions(r MentionResults) {
 	keepSel := r.Query == m.mentions.query && len(r.Items) >= len(m.mentions.items)
+	// Claude Code keeps the arrowed row when it is still listed for the
+	// new query; otherwise no row is selected again.
+	selected := ""
+	if m.menuMoved && m.menuSel >= 0 && m.menuSel < len(m.mentions.items) {
+		selected = m.mentions.items[m.menuSel].Kind + "\x00" + m.mentions.items[m.menuSel].Value
+	}
 	m.mentions = mentionState{query: r.Query, items: r.Items, more: r.More, total: r.Total, loading: r.Loading}
-	if !keepSel {
-		m.menuSel = 0
+	if keepSel {
+		return
+	}
+	m.menuSel, m.menuMoved = 0, false
+	for i, it := range r.Items {
+		if selected != "" && it.Kind+"\x00"+it.Value == selected {
+			m.menuSel, m.menuMoved = i, true
+			break
+		}
 	}
 }
 
@@ -79,7 +92,7 @@ func (m *Model) MentionWantsMore() bool {
 	if !ok || q != m.mentions.query || !m.mentions.more || m.mentions.loading {
 		return false
 	}
-	return m.menuSel >= len(m.mentions.items)-1
+	return (m.menuMoved || m.opts.MentionSelectFirst) && m.menuSel >= len(m.mentions.items)-1
 }
 
 func (m *Model) mentionRows(q string) []menuRow {

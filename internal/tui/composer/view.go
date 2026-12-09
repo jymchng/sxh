@@ -224,7 +224,7 @@ func (m *Model) marks() []mark {
 			}
 		}
 	}
-	for _, sp := range placeholderSpans(m.buf, m.pastes) {
+	for _, sp := range m.chipSpans() {
 		out = append(out, mark{sp.start, sp.end, theme.Suggestion, nil})
 	}
 	if hl := m.searchHighlight(); hl.end > hl.start {

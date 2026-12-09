@@ -119,8 +119,11 @@ func TestPermissionAmendInputGate(t *testing.T) {
 	for _, r := range " -k" {
 		act(t, e, p, key(string(r)))
 	}
+	// The caret moves: "x" goes in front, the other input fields stay.
+	act(t, e, p, tea.KeyPressMsg{Code: tea.KeyHome})
+	act(t, e, p, key("x"))
 	x, ok := act(t, e, p, key("enter")).(DecideExIntent)
-	if !ok || !x.Approve || string(x.Input) != `{"command":"make test -k"}` {
+	if !ok || !x.Approve || string(x.Input) != `{"command":"xmake test -k"}` {
 		t.Fatalf("amended = %#v", x)
 	}
 }

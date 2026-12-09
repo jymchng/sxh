@@ -8,13 +8,12 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
-	"github.com/sxh-io/sxh/internal/tui/keymap"
 )
 
 // /steer <text> sends text to the running turn (turn.steer, the command
 // form of Ctrl+X Ctrl+S). /unqueue takes the newest queued prompt out of
-// the queue without editing it (COMP-29). Ctrl+V image paste stays gated
-// on image_input: no daemon accepts image input on turns yet (COMP-10).
+// the queue without editing it (COMP-29). Ctrl+V image paste is in
+// imagepaste.go.
 
 func init() {
 	commands.Register(&commands.Command{
@@ -42,13 +41,6 @@ func init() {
 		Run: func(h commands.Host, _ string) tea.Cmd {
 			return h.(host).m.unqueueNewest()
 		},
-	})
-	RegisterActionHandler(keymap.ComposerPasteImage, func(m *Model, _ string) tea.Cmd {
-		if !m.gate(string(daemonlink.GateImageInput)) {
-			return m.unavailable("image paste", string(daemonlink.GateImageInput))
-		}
-		m.toasts.Show("image paste is not supported by this sxh yet", m.now, 3*time.Second)
-		return nil
 	})
 }
 

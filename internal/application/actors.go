@@ -283,17 +283,19 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 	// A command turn (command_turn.go) writes the command line and, as a
 	// context item after it, the command's prompt.
 	var item, cmdItem *conversation.Item
+	var cmdMore []*conversation.Item // stacked commands
 	switch {
 	case !agentTurn || shellReply:
 	case isCommandTurn(tr):
-		if item, cmdItem, err = commandItemsFor(tr); err != nil {
+		if item, cmdItem, cmdMore, err = commandItemsFor(tr); err != nil {
 			return err
 		}
 	case a.svc.wakeHasMessages(ctx, tr):
 		// A message wake reads its messages as its input, as Claude Code
 		// starts a turn with the message itself: no input item.
 	default:
-		if item, err = userItemFor(tr); err != nil {
+		// What the prompt's "@" mentions name is read into it (mentions.go).
+		if item, err = userItemWith(tr, a.svc.mentionAttachments(ctx, sess, tr)); err != nil {
 			return err
 		}
 	}
@@ -328,7 +330,7 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 			if midTurnEligible(orig) {
 				delivered = DeliveryTurnStart
 			}
-			it, _, err := foldedItem(tr.SessionID, tr.ID, &q, delivered)
+			it, _, err := foldedItem(tr.SessionID, tr.ID, &q, delivered, a.svc.mentionAttachments(ctx, sess, &q))
 			if err != nil {
 				return err
 			}
@@ -364,6 +366,11 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 				return err
 			}
 		}
+		for _, it := range cmdMore {
+			if err := a.svc.repos.Items.AppendTx(ctx, tx, it); err != nil {
+				return err
+			}
+		}
 		if ctxItem != nil {
 			if err := a.svc.repos.Items.AppendTx(ctx, tx, ctxItem); err != nil {
 				return err
@@ -378,7 +385,7 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 			}
 		}
 		return a.svc.repos.Sessions.UpdateTx(ctx, tx, sess)
-	}, append(startEvents(tr, []*conversation.Item{item, cmdItem, ctxItem}, started, sessionStatusEvent(sess, startEvt)), foldEvs...)...); err != nil {
+	}, append(startEvents(tr, append(append([]*conversation.Item{item, cmdItem}, cmdMore...), ctxItem), started, sessionStatusEvent(sess, startEvt)), foldEvs...)...); err != nil {
 		return err
 	}
 	if err := a.svc.startExecution(ctx, sess, tr); err != nil {
@@ -399,13 +406,27 @@ func startEvents(tr *turn.Turn, items []*conversation.Item, started map[string]a
 	return append(evs, status)
 }
 
+// takeInputImages returns the images of a turn's input and takes them
+// out of its metadata: from here on they live in the user_message item.
+func takeInputImages(tr *turn.Turn) []turn.InputImage {
+	images := tr.InputImages()
+	if tr.Metadata != nil {
+		delete(tr.Metadata, turn.MetaInputImages)
+	}
+	return images
+}
+
 // userItemFor builds the conversation item a starting turn contributes.
 // The item records the turn's source so history shows where the input
 // came from (user, monitor, message, schedule, system).
 //
 // A background task's <task-notification> records its source so that
 // the model input frames it as Claude Code does (agent.noticeText).
-func userItemFor(tr *turn.Turn) (*conversation.Item, error) {
+func userItemFor(tr *turn.Turn) (*conversation.Item, error) { return userItemWith(tr, nil) }
+
+// userItemWith is userItemFor with the attachments of the prompt's "@"
+// mentions.
+func userItemWith(tr *turn.Turn, att *mentionRead) (*conversation.Item, error) {
 	if isTaskNotice(tr) && agent.IsTaskNotification(tr.Input) {
 		raw, _ := json.Marshal(map[string]string{"text": tr.Input, "source": tr.Metadata[turn.MetaSource]})
 		return conversation.New(tr.SessionID, tr.ID, conversation.UserMessage, raw)
@@ -413,8 +434,22 @@ func userItemFor(tr *turn.Turn) (*conversation.Item, error) {
 	if isPermissionRetry(tr) {
 		return retryUserItem(tr)
 	}
-	if blocks := tr.InputBlocks(); len(blocks) > 1 {
-		raw, _ := json.Marshal(map[string]any{"text": tr.Input, "blocks": blocks})
+	blocks, images := tr.InputBlocks(), takeInputImages(tr)
+	if att != nil {
+		images = append(images, att.images...)
+	}
+	if len(blocks) > 1 || len(images) > 0 || att != nil && len(att.texts) > 0 {
+		content := map[string]any{"text": tr.Input}
+		if att != nil && len(att.texts) > 0 {
+			content["attachments"] = att.texts
+		}
+		if len(blocks) > 1 {
+			content["blocks"] = blocks
+		}
+		if len(images) > 0 {
+			content["images"] = images
+		}
+		raw, _ := json.Marshal(content)
 		return conversation.New(tr.SessionID, tr.ID, conversation.UserMessage, raw)
 	}
 	return conversation.NewUserMessage(tr.SessionID, tr.ID, tr.Input)

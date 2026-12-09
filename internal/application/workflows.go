@@ -1074,10 +1074,7 @@ func (m *workflowsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnSta
 	if m.workflowsOff(snap) != "" {
 		return TurnStartDecision{}, nil
 	}
-	ultra := false
-	if snap != nil {
-		ultra, _ = snap.Bool("ultracode")
-	}
+	ultra := m.ultracodeFor(ctx, t.SessionID, snap)
 	m.mu.Lock()
 	if m.ultra == nil {
 		m.ultra, m.skillLoaded = map[string]bool{}, map[string]bool{}
@@ -1127,6 +1124,24 @@ func (m *workflowsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnSta
 		parts = append(parts, workflow.SkillLoadingMetadata(), workflow.AuthoringReference())
 	}
 	return TurnStartDecision{AdditionalContext: strings.Join(parts, "\n\n")}, nil
+}
+
+// ultracodeFor is the session's ultracode state: the session switch
+// (session.configure ultracode) wins over the ultracode setting.
+func (m *workflowsModule) ultracodeFor(ctx context.Context, sessionID string, snap *settings.Snapshot) bool {
+	if sess, err := m.s.SessionGet(ctx, sessionID); err == nil && sess != nil {
+		switch sess.Config[ConfigUltracode] {
+		case "true":
+			return true
+		case "false":
+			return false
+		}
+	}
+	if snap == nil {
+		return false
+	}
+	v, _ := snap.Bool("ultracode")
+	return v
 }
 
 // xmlEscapeText is Claude Code's mn (procs.xmlEscape).

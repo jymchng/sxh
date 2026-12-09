@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -81,7 +82,12 @@ type renderedMsg struct {
 	invocation bool     // rendered for a command turn (command_invocation)
 	notice     string   // shown under the command line (commands.render notice)
 	allowed    []string // the command's allowed tools, granted while its turn runs
-	err        error
+	// A stack ("/a /b text", gateCommandStack): the commands after the
+	// first, the trailing arguments all of them got, and the warnings.
+	stacked   []daemonlink.StackedCommand
+	stackArgs string
+	warnings  []string
+	err       error
 }
 
 // skillRunMsg is the result of skills.run (a forked skill).
@@ -271,6 +277,9 @@ const (
 	// gateCommandInvocation: turn.submit {command} and commands.render
 	// {invocation}.
 	gateCommandInvocation = "command_invocation"
+	// gateCommandStack: commands.render {stack} and turn.submit
+	// {command: {stacked}} (several skills in one message).
+	gateCommandStack = "command_stack"
 )
 
 // isCustom reports whether name is a custom command, a skill or an MCP
@@ -315,6 +324,9 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 		builtinProgress[name] = msg
 	}
 	runShell, invocation := m.gate(gateSkillShell), m.gate(gateCommandInvocation)
+	// Several skills in one message: "/a /b text" (Claude Code expands
+	// the first command and up to five more).
+	stack := invocation && m.gate(gateCommandStack) && strings.HasPrefix(strings.TrimSpace(args), "/")
 	return func() tea.Msg {
 		var res struct {
 			Prompt         string            `json:"prompt"`
@@ -324,8 +336,19 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 			Fork           bool              `json:"fork"`
 			Notice         string            `json:"notice"`
 			AllowedTools   []string          `json:"allowed_tools"`
+			Arguments      string            `json:"arguments"`
+			StackWarnings  []string          `json:"stack_warnings"`
+			Stacked        []struct {
+				Name         string   `json:"name"`
+				Prompt       string   `json:"prompt"`
+				Effort       string   `json:"effort"`
+				AllowedTools []string `json:"allowed_tools"`
+			} `json:"stacked"`
 		}
 		params := map[string]any{"session_id": sid, "name": name, "arguments": args}
+		if stack {
+			params["stack"] = true
+		}
 		if runShell {
 			params["run_shell"] = true
 		}
@@ -333,9 +356,23 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 			params["invocation"] = true
 		}
 		err := link.Call(ctx, "commands.render", params, &res)
-		return renderedMsg{seq: seq, name: name, args: args, prompt: res.Prompt, shellExp: res.ShellExpansion,
+		r := renderedMsg{seq: seq, name: name, args: args, prompt: res.Prompt, shellExp: res.ShellExpansion,
 			ranShell: runShell, shellRan: len(res.ShellRan), effort: res.Effort, fork: res.Fork,
 			invocation: invocation, notice: res.Notice, allowed: res.AllowedTools, err: err}
+		for _, sc := range res.Stacked {
+			if strings.TrimSpace(sc.Prompt) == "" {
+				continue
+			}
+			r.stacked = append(r.stacked, daemonlink.StackedCommand{Name: sc.Name, Prompt: sc.Prompt})
+			r.allowed = append(r.allowed, sc.AllowedTools...)
+			if sc.Effort != "" {
+				r.effort = sc.Effort // the last command's effort wins, as in Claude Code
+			}
+		}
+		if len(res.Stacked) > 0 || len(res.StackWarnings) > 0 {
+			r.stackArgs, r.warnings = res.Arguments, res.StackWarnings
+		}
+		return r
 	}
 }
 
@@ -423,6 +460,9 @@ func (m *Model) rendered(r renderedMsg) tea.Cmd {
 		// The notice (Claude Code's onUserTypedArgs: /doctor's "/status
 		// checks your setup if the model can't be reached", /code-review
 		// reusing the level typed last) shows under the command line.
+		if len(r.stacked) > 0 || len(r.warnings) > 0 {
+			return m.sendStackedTurn(r)
+		}
 		return m.sendCommandTurnWith(r.name, r.args, r.prompt, r.effort, r.notice, r.allowed)
 	}
 	// An older daemon: the prompt itself is the turn's input.
@@ -472,6 +512,31 @@ func (m *Model) sendCommandTurnWith(name, args, prompt, effort, notice string, a
 	return m.sendCommandPrompt(line)
 }
 
+// sendStackedTurn submits "/a /b text" as one command turn: the
+// conversation keeps the line as typed, the model gets every command's
+// tags and prompt, each with the trailing text as its arguments. The
+// warnings (a stacked skill that failed to load, more than five) show
+// under the line.
+func (m *Model) sendStackedTurn(r renderedMsg) tea.Cmd {
+	st, line := feature[customCmds](m, "custom"), commandLine(r.name, r.args)
+	if st.invocations == nil {
+		st.invocations = map[string]*daemonlink.SubmitCommand{}
+	}
+	notice := strings.Join(append(slices.DeleteFunc([]string{r.notice}, func(s string) bool { return s == "" }), r.warnings...), "\n")
+	c := &daemonlink.SubmitCommand{Name: r.name, Args: strings.TrimSpace(r.stackArgs), Prompt: r.prompt, Notice: notice, Stacked: r.stacked}
+	if len(r.allowed) > 0 && m.gate(gateCommandAllowedTools) {
+		c.AllowedTools = r.allowed
+	}
+	st.invocations[line] = c
+	if r.effort != "" {
+		if st.efforts == nil {
+			st.efforts = map[string]string{}
+		}
+		st.efforts[line] = r.effort
+	}
+	return m.sendCommandPrompt(line)
+}
+
 // itemContext is the daemon's extra-context item ({text, source}).
 const itemContext = "context"
 
@@ -508,6 +573,9 @@ func hideCommandPrompt(it *state.Item, c transcript.RenderCtx) ([]string, bool) 
 	var v struct {
 		Source string `json:"source"`
 		Text   string `json:"text"`
+	}
+	if json.Unmarshal(it.Content, &v) == nil && v.Source == "command_stacked" {
+		return nil, true // the command tags of a stacked command
 	}
 	if json.Unmarshal(it.Content, &v) != nil || v.Source != "command" {
 		return nil, false

@@ -87,6 +87,20 @@ type SubmitOptions struct {
 	// command's expanded prompt, which only the model gets. Only when
 	// the daemon advertises command_invocation.
 	Command *SubmitCommand
+	// IgnoreWorkflowKeyword sends turn.submit workflow_keyword_ignored
+	// (alt+w on a prompt with "ultracode"); only when the daemon
+	// advertises workflow_keyword_ignore.
+	IgnoreWorkflowKeyword bool
+	// Images are the prompt's pasted images (turn.submit image blocks);
+	// only when the daemon advertises image_input. Each is sent first
+	// with input.image.upload, in chunks.
+	Images []SubmitImage
+}
+
+// SubmitImage is one image of a prompt: its bytes as read.
+type SubmitImage struct {
+	MediaType string
+	Data      []byte
 }
 
 // SubmitCommand is the command of a command turn.
@@ -99,6 +113,10 @@ type SubmitCommand struct {
 	AllowedTools []string `json:"allowed_tools,omitempty"`
 	// Notice is shown under the command line (commands.render notice).
 	Notice string `json:"notice,omitempty"`
+	// Stacked: the commands that followed this one at the start of the
+	// message ("/a /b text"; daemon feature command_stack). Args is then
+	// the trailing text.
+	Stacked []StackedCommand `json:"stacked,omitempty"`
 }
 
 // Link is the daemon adapter the app codes against; FakeLink implements it
@@ -236,4 +254,10 @@ const (
 func IsCode(err error, code int) bool {
 	var re *RPCError
 	return errors.As(err, &re) && re.Code == code
+}
+
+// StackedCommand is one more command of a command turn.
+type StackedCommand struct {
+	Name   string `json:"name"`
+	Prompt string `json:"prompt"`
 }

@@ -107,6 +107,14 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			Command    *CommandRef     `json:"slash_command"`
 			// Blocks: an input of several text blocks (turn.MetaInputBlocks).
 			Blocks []string `json:"blocks"`
+			// Attachments: what the prompt's "@" mentions name, read at
+			// the turn's start; each is a text block before the prompt.
+			Attachments []string `json:"attachments"`
+			// Images: the images sent with a prompt (turn.MetaInputImages).
+			Images []struct {
+				MediaType string `json:"media_type"`
+				Data      string `json:"data"`
+			} `json:"images"`
 		}
 		switch it.Type {
 		case conversation.UserMessage, conversation.AssistantMessage, conversation.ToolCall, conversation.ToolResult,
@@ -152,20 +160,39 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			closeAssistant()
 		case conversation.UserMessage:
 			flush()
+			images := func() {
+				// The images of the prompt follow its text, in the same
+				// user message.
+				for _, im := range content.Images {
+					if last := len(out) - 1; last >= 0 && im.Data != "" {
+						out[last].Blocks = append(out[last].Blocks, providers.ImageBlock{MediaType: im.MediaType, Data: im.Data})
+					}
+				}
+			}
+			// What the prompt's "@" mentions name comes before its text.
+			var pre []providers.ContentBlock
+			if content.Command == nil {
+				for _, a := range content.Attachments {
+					pre = append(pre, providers.TextBlock{Text: a})
+				}
+			}
 			if content.Command != nil && content.Command.Name != "" {
 				out = append(out, providers.Message{Role: providers.RoleUser,
 					Blocks: []providers.ContentBlock{providers.TextBlock{Text: CommandText(content.Command.Name, content.Command.Args)}}})
 			} else if content.Delivered == DeliveredMidTurn && (content.Source == "" || content.Source == "user") {
-				out = append(out, MidTurnMessage(content.Text))
+				mm := MidTurnMessage(content.Text)
+				mm.Blocks = append(pre, mm.Blocks...)
+				out = append(out, mm)
 			} else if last := len(out) - 1; last >= 0 && (endsInterrupted(out[last]) ||
 				out[last].Role == providers.RoleTool && strings.HasPrefix(content.Text, "<fork-boilerplate>")) {
 				// The prompt after a refusal that ended the turn, and a
 				// fork's directive after the forking call's results, join
 				// the message before them, as in Claude Code's requests.
-				out[last].Blocks = append(out[last].Blocks, userBlocks(content.Source, content.Text, content.Blocks)...)
+				out[last].Blocks = append(append(out[last].Blocks, pre...), userBlocks(content.Source, content.Text, content.Blocks)...)
 			} else {
-				out = append(out, providers.Message{Role: providers.RoleUser, Blocks: userBlocks(content.Source, content.Text, content.Blocks)})
+				out = append(out, providers.Message{Role: providers.RoleUser, Blocks: append(pre, userBlocks(content.Source, content.Text, content.Blocks)...)})
 			}
+			images()
 			closeAssistant()
 		case conversation.AssistantMessage:
 			flush()

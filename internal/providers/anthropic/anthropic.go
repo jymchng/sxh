@@ -317,6 +317,8 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 					marked = append(marked, [2]int{len(body.Messages), len(am.Content)})
 				}
 				am.Content = append(am.Content, block{Type: "text", Text: tb.Text})
+			case providers.ImageBlock:
+				am.Content = append(am.Content, block{Type: "image", Source: &mediaSource{Type: "base64", MediaType: tb.MediaType, Data: tb.Data}})
 			case providers.ToolUseBlock:
 				input := tb.Input
 				if input == nil {

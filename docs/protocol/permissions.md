@@ -15,6 +15,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 |---|---|
 | `permission_modes` | `permission_mode` is enforced for every tool call; `runtime.capabilities.permission_modes` lists the accepted modes. |
 | `permission_grants` | `permission.approve` accepts `scope`, `rule` and `then_mode`; approvals carry `title`, `risk`, `reason`, `effects`, `grant_options`, `then_modes` and `applied`. |
+| `permission_amend` | the input of `permission.approve {updated_input}` is evaluated again before the call runs: the tool's schema, its resource, path and effects, then the policy (deny rules, protected paths, the working-directory blocks, the daemon's own state). A deny refuses the call (an error result for the model, a `permission.blocked` entry) although the approval was given; allow and ask pass, since the approver answered for this input. A client offers editing a command before approving only with this feature. |
 | `approval_updated_input` | `permission.approve` accepts `updated_input` (a JSON object): the approved call runs with that input instead of the model's (Claude Code's `updatedInput`), in the spelling of the tool the model called; the tool's own validation runs on it again. `applied.updated_input` records it. Any other value is -32602. |
 | `permission_rules` | `permission.rules.list`, `permission.rules.add` and `permission.rules.remove` exist. |
 | `permission_blocked` | Policy denials are recorded (`permission.blocked`) and listed by `permission.blocked.list`. |

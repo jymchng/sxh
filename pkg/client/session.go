@@ -145,6 +145,15 @@ type SubmitCommand struct {
 	// Notice is shown under the command line, never sent to the model
 	// (RenderedCommand.Notice).
 	Notice string `json:"notice,omitempty"`
+	// Stacked: the commands that followed this one at the start of the
+	// message (feature command_stack); Args is then the trailing text.
+	Stacked []StackedCommand `json:"stacked,omitempty"`
+}
+
+// StackedCommand is one more command of a command turn.
+type StackedCommand struct {
+	Name   string `json:"name"`
+	Prompt string `json:"prompt"`
 }
 
 // TurnSubmitWith submits one user request and returns the typed turn

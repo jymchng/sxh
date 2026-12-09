@@ -142,6 +142,32 @@ func TestMCPPromptsAndResources(t *testing.T) {
 		t.Fatalf("missing resource: %v", err)
 	}
 
+	// COMP-18: "@server:uri" in a prompt attaches the resource, in
+	// Claude Code's words, before the prompt's text.
+	e.d.Fake().SetScript(&fake.Script{Fallback: &fake.Rule{Steps: []fake.ScriptStep{{Text: []string{"ok"}}}, Then: "repeat_last"}})
+	tr, err := e.c.TurnSubmitWith(ctx, sid, "what does @test:test://hello say?", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.waitTurn(sid, tr.ID); got.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", got)
+	}
+	reqs := e.d.Fake().Requests()
+	blocks := userBlocks(t, reqs[len(reqs)-1])
+	all := strings.Join(blocks, "\n")
+	for _, want := range []string{
+		"<system-reminder>\nFull contents of resource:\n</system-reminder>",
+		"hello from the test server",
+		"Do NOT read this resource again unless you think it may have changed, since you already have the full contents.",
+	} {
+		if !strings.Contains(all, want) {
+			t.Fatalf("the request lacks %q:\n%s", want, all)
+		}
+	}
+	if blocks[len(blocks)-1] != "what does @test:test://hello say?" {
+		t.Fatalf("the prompt is not the last block: %q", blocks)
+	}
+
 	// An observer can read but not render or read resources.
 	obs := e.d.Client(t)
 	if _, err := obs.SessionAttach(ctx, sid, "observer"); err != nil {

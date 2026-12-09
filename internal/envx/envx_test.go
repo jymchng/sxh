@@ -70,7 +70,7 @@ func expectedSXH(claude string) string {
 		return "SXH_" + strings.TrimPrefix(claude, "CLAUDE_")
 	case strings.HasPrefix(claude, "ANTHROPIC_"):
 		return "SXH_" + claude
-	case strings.HasPrefix(claude, "DISABLE_"), claude == "IS_SANDBOX": // Claude Code's unprefixed switches (DISABLE_COMPACT, IS_SANDBOX)
+	case strings.HasPrefix(claude, "DISABLE_"), claude == "IS_SANDBOX", claude == "MAX_THINKING_TOKENS": // Claude Code's unprefixed switches (DISABLE_COMPACT, IS_SANDBOX)
 		return "SXH_" + claude
 	}
 	return "?"

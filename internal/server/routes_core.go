@@ -28,7 +28,7 @@ func init() {
 	RegisterFeatures("session_name_source")
 	// session.configure keys for Claude Code's --system-prompt,
 	// --append-system-prompt and --tools (docs/protocol/turns.md).
-	RegisterFeatures("system_prompt_flags", "session_tools", "session_betas", "thinking_display", "ignore_persisted_trust", "plan_mode_flags", "subagent_system_prompt", "exclude_dynamic_sections", "session_entrypoint", "structured_output", "session_agents", "system_prompt_snapshot", "project_config_flags", "brief_mode", "advisor", "session_pr_links", "cli_permission_rules", "approval_updated_input")
+	RegisterFeatures("system_prompt_flags", "session_tools", "session_betas", "thinking_display", "ignore_persisted_trust", "plan_mode_flags", "subagent_system_prompt", "exclude_dynamic_sections", "session_entrypoint", "structured_output", "session_agents", "system_prompt_snapshot", "project_config_flags", "brief_mode", "advisor", "session_pr_links", "cli_permission_rules", "approval_updated_input", "permission_amend", "thinking_toggle", "ultracode_toggle", "workflow_keyword_ignore")
 	// The model-facing tools have Claude Code 2.1.337's names, schemas and
 	// texts (tools.list, tool events, approvals); the Agent tool's
 	// subagent_type "fork" copies the conversation (TOOL-88, TOOL-90).
@@ -369,6 +369,10 @@ func coreRoutes(s *Server) []RouteSpec {
 				// command_invocation, command_turn.go): input is the
 				// line the user typed.
 				Command *commandParam `json:"command"`
+				// WorkflowKeywordIgnored: the user dismissed the prompt's
+				// "ultracode" keyword (alt+w); no workflow reminder is
+				// added (feature workflow_keyword_ignore).
+				WorkflowKeywordIgnored bool `json:"workflow_keyword_ignored"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
@@ -376,8 +380,12 @@ func coreRoutes(s *Server) []RouteSpec {
 			if p.Command != nil && strings.TrimSpace(p.Input.text) == "" && len(p.Input.blocks) == 0 {
 				p.Input.text = p.Command.line()
 			}
-			if strings.TrimSpace(p.Input.text) == "" && len(p.Input.blocks) == 0 {
+			if strings.TrimSpace(p.Input.text) == "" && len(p.Input.blocks) == 0 && len(p.Input.images) == 0 {
 				return nil, jsonrpc.InvalidParams("input is required")
+			}
+			images, ierr := resolveInputImages(p.SessionID, p.Input.images)
+			if ierr != nil {
+				return nil, ierr
 			}
 			if len(p.Input.blocks) > 0 && p.Command != nil {
 				return nil, jsonrpc.InvalidParams("a command turn takes a string input")
@@ -392,6 +400,12 @@ func coreRoutes(s *Server) []RouteSpec {
 			if !application.ValidDelivery(p.Delivery) {
 				return nil, jsonrpc.InvalidParams(fmt.Sprintf("unknown delivery %q (accepted: mid_turn|turn_end)", p.Delivery))
 			}
+			if p.WorkflowKeywordIgnored {
+				if meta == nil {
+					meta = map[string]string{}
+				}
+				meta["workflow_keyword_ignored"] = "true"
+			}
 			if p.Delivery == application.DeliveryTurnEnd {
 				if meta == nil {
 					meta = map[string]string{}
@@ -401,6 +415,7 @@ func coreRoutes(s *Server) []RouteSpec {
 			tr, err := app.TurnSubmitWith(ctx, application.SubmitOptions{
 				SessionID: p.SessionID, Input: p.Input.text, Blocks: p.Input.blocks, IdempotencyKey: p.IdempotencyKey,
 				Queue: p.Queue, Source: application.SourceUser, Meta: meta, Command: p.Command.invocation(),
+				Images: images,
 			})
 			if err != nil {
 				return nil, appErr(err)

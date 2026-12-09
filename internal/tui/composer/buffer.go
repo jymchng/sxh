@@ -2,7 +2,6 @@ package composer
 
 import (
 	"regexp"
-	"strconv"
 	"unicode"
 	"unicode/utf8"
 
@@ -102,8 +101,9 @@ func lineEnd(rs []rune, i int) int {
 	return i
 }
 
-// placeholderRE matches a collapsed paste token.
-var placeholderRE = regexp.MustCompile(`\[Pasted text #(\d+) \+(\d+) lines?\]`)
+// placeholderRE matches a collapsed paste token, or the token that
+// stands for the middle of an over-long draft (truncate.go).
+var placeholderRE = regexp.MustCompile(`\[(?:Pasted text|\.\.\.Truncated text) #(\d+) \+\d+ lines?(?:\.\.\.)?\]`)
 
 // span is a half-open rune range [start, end).
 type span struct{ start, end, n int }
@@ -114,31 +114,7 @@ func placeholderSpans(rs []rune, known map[int]string) []span {
 	if len(known) == 0 {
 		return nil
 	}
-	s := string(rs)
-	locs := placeholderRE.FindAllStringSubmatchIndex(s, -1)
-	if len(locs) == 0 {
-		return nil
-	}
-	// Byte offset → rune index.
-	byteToRune := make(map[int]int, len(rs)+1)
-	b := 0
-	for i, r := range rs {
-		byteToRune[b] = i
-		b += len(string(r))
-	}
-	byteToRune[b] = len(rs)
-	var out []span
-	for _, l := range locs {
-		n, err := strconv.Atoi(s[l[2]:l[3]])
-		if err != nil {
-			continue
-		}
-		if _, ok := known[n]; !ok {
-			continue
-		}
-		out = append(out, span{start: byteToRune[l[0]], end: byteToRune[l[1]], n: n})
-	}
-	return out
+	return spansOf(placeholderRE, rs, func(n int) bool { _, ok := known[n]; return ok })
 }
 
 // displayCol is the display width of rs[from:to].

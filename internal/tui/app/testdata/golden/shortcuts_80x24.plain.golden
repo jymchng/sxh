@@ -14,7 +14,7 @@
 
 
 ───────────────────────────────────────────────────────────────────── calc-mod ─
-❯
+❯ Try "edit <filepath> to…"
 ────────────────────────────────────────────────────────────────────────────────
   / for commands                         \ then enter for newline
   pgup/pgdn to scroll                    ctrl+s to stash prompt

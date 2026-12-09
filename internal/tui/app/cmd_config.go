@@ -181,7 +181,7 @@ func configRows() []configRow {
 				return nil
 			}},
 		{id: "thinking", label: "Thinking mode", kind: cfgdlg.Bool, pref: prefs.AlwaysThinking, def: cfgdlg.On, remove: cfgdlg.On},
-		{id: "promptSuggestionEnabled", label: "Prompt suggestions", kind: cfgdlg.Bool, pref: prefs.PromptSuggest, def: cfgdlg.On, remove: cfgdlg.On},
+		{id: "promptSuggestionEnabled", label: "Prompt suggestions", kind: cfgdlg.Bool, pref: prefs.PromptSuggest, def: promptSuggestDefault(), remove: promptSuggestDefault()},
 		{id: "recap", label: "Session recap", kind: cfgdlg.Bool, pref: prefs.AwaySummary, def: cfgdlg.On, remove: cfgdlg.On},
 		boolRow("checkpoints", "Rewind code (checkpoints)", prefs.Checkpointing, true),
 		{id: "workflows", label: "Dynamic workflows", kind: cfgdlg.Bool, pref: prefs.EnableWorkflows, def: cfgdlg.On,

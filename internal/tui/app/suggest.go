@@ -2,12 +2,16 @@ package app
 
 import (
 	"encoding/json"
+	"path"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/tui/composer"
+	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -21,7 +25,10 @@ import (
 // Prompt suggestion: when a turn completes while the terminal has focus,
 // the predicted next prompt is shown as the empty composer's placeholder.
 // Tab puts it in the composer; Enter on the empty composer sends it.
-// Typing hides it; a new turn drops it.
+// Typing hides it; a new turn drops it. It is off unless the setting or
+// CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION turns it on (owner decision
+// 2026-12-09, question 17), and skipped as Claude Code skips it
+// (suggestSkip).
 //
 // Recap: once the terminal has lost focus and the session is idle for 3
 // minutes, a one-line "※ recap: …" is added to the conversation, when
@@ -34,20 +41,118 @@ type suggestState struct {
 	text    string // the suggestion on show ("" = none)
 	pending string // query id of the call in flight
 	seq     int
+	// unattended counts the completed turns since a key was last
+	// pressed (Claude Code's unattendedTurns).
+	unattended int
+	// last is the usage of the conversation's most recent model call.
+	last    state.UsageRecord
+	hasLast bool
+	// example is the `Try "…"` placeholder of a new session; file is the
+	// workspace file it names ("" = "<filepath>").
+	example string
+	file    string
 }
 
 func suggestUI(m *Model) *suggestState { return feature[suggestState](m, "prompt_suggestion") }
 
+// EnvPromptSuggestion is Claude Code's CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION
+// (envx reads SXH_ENABLE_PROMPT_SUGGESTION first).
+const EnvPromptSuggestion = "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION"
+
+// envPromptSuggestion reads the variable: set=false when it is unset or
+// not a boolean.
+func envPromptSuggestion() (on, set bool) {
+	switch strings.ToLower(strings.TrimSpace(envx.Get(EnvPromptSuggestion))) {
+	case "1", "true", "yes", "on":
+		return true, true
+	case "0", "false", "no", "off":
+		return false, true
+	}
+	return false, false
+}
+
+// promptSuggestionsOn is Claude Code's `promptSuggestionEnabled ??
+// gLr()`: the setting when it is set, else the variable, else off
+// (Claude Code's gate tengu_chomp_inflection defaults to false).
 func (m *Model) promptSuggestionsOn() bool {
-	return m.gate(gateSidePurpose) && m.prefs.Bool(prefs.PromptSuggest, true) && m.o.Role.CanSubmit()
+	if !m.gate(gateSidePurpose) || !m.o.Role.CanSubmit() {
+		return false
+	}
+	if m.prefs.IsSet(prefs.PromptSuggest) {
+		return m.prefs.Bool(prefs.PromptSuggest, false)
+	}
+	on, set := envPromptSuggestion()
+	return set && on
+}
+
+// promptSuggestDefault is /config's value of the row when the setting
+// is not set: what the variable says, else off.
+func promptSuggestDefault() string {
+	if on, set := envPromptSuggestion(); set && on {
+		return cfgdlg.On
+	}
+	return cfgdlg.Off
+}
+
+// Claude Code's limits of a suggestion (bundle M9i, q, U).
+const (
+	suggestMinAssistant = 2     // assistant messages before the first one
+	suggestColdTokens   = 10000 // uncached tokens of the last call
+	suggestUnattended   = 8     // turns without the person
+)
+
+// suggestSkip names why no suggestion is asked for after this turn, as
+// Claude Code's suppression reasons ("" = ask).
+func (m *Model) suggestSkip() string {
+	st := suggestUI(m)
+	switch {
+	case !m.promptSuggestionsOn():
+		return "disabled"
+	case m.ti.blurred:
+		return "unfocused"
+	case m.s.ActiveTurn() != nil:
+		return "busy"
+	}
+	assistants := 0
+	for _, it := range m.s.Items() {
+		if it.Type == state.ItemAssistant {
+			assistants++
+		}
+	}
+	if assistants < suggestMinAssistant {
+		return "early_conversation"
+	}
+	switch {
+	case len(m.s.PendingApprovals()) > 0:
+		return "pending_permission"
+	case len(state.PendingInteractions(m.s)) > 0:
+		return "elicitation_active"
+	case m.s.PermissionMode() == "plan":
+		return "plan_mode"
+	}
+	if st.hasLast {
+		// A cold prompt cache makes the suggestion a full-price call.
+		fresh := st.last.InputTokens + st.last.OutputTokens
+		if fresh > suggestColdTokens || fresh+st.last.CacheWriteTokens > suggestColdTokens {
+			return "cache_cold"
+		}
+	}
+	if on, set := envPromptSuggestion(); !(set && on) {
+		// Turns that run without the person: after 8, only every power
+		// of two asks.
+		st.unattended++
+		if n := st.unattended; n > suggestUnattended && n&(n-1) != 0 {
+			return "not_user_started"
+		}
+	}
+	return ""
 }
 
 // suggestAfterTurn asks for a suggestion after a completed turn.
 func (m *Model) suggestAfterTurn() tea.Cmd {
 	st := suggestUI(m)
 	m.clearSuggestion()
-	if !m.promptSuggestionsOn() || m.ti.blurred || m.s.PermissionMode() == "plan" ||
-		len(m.s.PendingApprovals()) > 0 || m.s.ActiveTurn() != nil {
+	if m.suggestSkip() != "" {
 		return nil
 	}
 	st.seq++
@@ -64,10 +169,102 @@ func (m *Model) suggestAfterTurn() tea.Cmd {
 		if err != nil || text == "" || m.comp.Value() != "" || m.s.ActiveTurn() != nil {
 			return nil
 		}
+		m.clearExample()
 		st.text = text
 		if m.comp.Placeholder() == "" {
 			m.comp.SetPlaceholder(text)
 		}
+		return nil
+	})
+}
+
+// The example of a new session's empty prompt: Claude Code's built-in
+// plugin cc-plugin-example-prompts (`Try "…"`, picked by a hash of the
+// session id).
+
+// exampleOf is the plugin's exampleOf({sessionId, file}).
+func exampleOf(sessionID, file string) string {
+	var e int32
+	for _, c := range utf16.Encode([]rune(sessionID)) {
+		e = (e << 5) - e + int32(c)
+	}
+	if file == "" {
+		file = "<filepath>"
+	}
+	list := []string{
+		"fix lint errors", "fix typecheck errors", "how does " + file + " work?", "refactor " + file,
+		"how do I log an error?", "edit " + file + " to…", "write a test for " + file,
+		"create a util logging.py that…",
+	}
+	abs := uint32(e)
+	if e < 0 {
+		abs = uint32(-int64(e))
+	}
+	return `Try "` + list[int(abs>>8)%len(list)] + `"`
+}
+
+// syncExample shows the example while the session is new (no prompt
+// yet) and the placeholder is free, and takes it away afterwards.
+func (m *Model) syncExample() {
+	st := suggestUI(m)
+	fresh := m.s.ActiveTurn() == nil && m.o.Role.CanSubmit()
+	if fresh {
+		for _, it := range m.s.Items() {
+			if it.Type == state.ItemUser || it.Type == state.ItemAssistant {
+				fresh = false
+				break
+			}
+		}
+	}
+	if !fresh {
+		m.clearExample()
+		return
+	}
+	want := exampleOf(m.sid(), st.file)
+	cur := m.comp.Placeholder()
+	if cur == "" || (cur == st.example && cur != want) {
+		m.comp.SetPlaceholder(want)
+		st.example = want
+	}
+}
+
+// exampleShown reports whether the example is the placeholder.
+func (m *Model) exampleShown() bool {
+	st := suggestUI(m)
+	return st.example != "" && m.comp.Placeholder() == st.example
+}
+
+func (m *Model) clearExample() {
+	st := suggestUI(m)
+	if st.example != "" && m.comp.Placeholder() == st.example {
+		m.comp.SetPlaceholder("")
+	}
+	st.example = ""
+}
+
+// exampleFile asks the daemon for a file of the workspace to name.
+func (m *Model) exampleFile() tea.Cmd {
+	if !m.gate("workspace_files") || m.sid() == "" || m.fileSuggestionCommand() != "" || !m.exampleShown() {
+		return nil
+	}
+	params := map[string]any{"session_id": m.sid(), "query": "", "limit": 20}
+	type files struct {
+		Files []struct {
+			Path string `json:"path"`
+			Dir  bool   `json:"dir"`
+		} `json:"files"`
+	}
+	return call(m, "workspace.files", params, func(m *Model, r files, err error) tea.Cmd {
+		if err != nil {
+			return nil
+		}
+		for _, f := range r.Files {
+			if !f.Dir && f.Path != "" && !strings.HasSuffix(f.Path, "/") {
+				suggestUI(m).file = path.Base(f.Path)
+				break
+			}
+		}
+		m.syncExample()
 		return nil
 	})
 }
@@ -237,6 +434,14 @@ func init() {
 		switch ev.Type {
 		case "turn.started":
 			m.clearSuggestion()
+			m.clearExample()
+			return nil
+		case "usage.recorded":
+			var r state.UsageRecord
+			if json.Unmarshal(ev.Payload, &r) == nil && r.Purpose == "" {
+				st := suggestUI(m)
+				st.last, st.hasLast = r, true
+			}
 			return nil
 		case "turn.completed", "turn.failed", "turn.cancelled", "turn.interrupted":
 			st := recapUI(m)
@@ -249,19 +454,27 @@ func init() {
 		return nil
 	})
 	RegisterUpdateHook(func(m *Model, msg tea.Msg) tea.Cmd {
-		if _, ok := msg.(tea.BlurMsg); ok {
+		switch msg.(type) {
+		case tea.BlurMsg:
 			recapUI(m).armed = true
+		case tea.KeyPressMsg, tea.PasteMsg:
+			suggestUI(m).unattended = 0 // the person is here
 		}
 		return nil
+	})
+	RegisterSetupHook(func(m *Model) tea.Cmd {
+		m.syncExample()
+		return m.exampleFile()
 	})
 	RegisterDeadlineHook(func(m *Model) time.Time { return m.recapDeadline() })
 	RegisterFrameHook(func(m *Model) tea.Cmd { return m.recapFire() })
 	RegisterSubmitHook(func(m *Model, _ composer.Submission) (tea.Cmd, bool) {
 		m.clearSuggestion()
+		m.clearExample()
 		return nil, false
 	})
 	RegisterPrefHook(func(m *Model) {
-		if !m.prefs.Bool(prefs.PromptSuggest, true) {
+		if !m.promptSuggestionsOn() {
 			m.clearSuggestion()
 		}
 	})

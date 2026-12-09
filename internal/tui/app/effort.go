@@ -1,0 +1,473 @@
+package app
+
+import (
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/modelpick"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// Effort on screen and from the keys, as Claude Code 2.1.337:
+//
+//   - chat:increaseEffort (shift+up, ctrl+x =, ctrl+x ctrl+=) and
+//     chat:decreaseEffort (shift+down, ctrl+x -, ctrl+x ctrl+-,
+//     ctrl+x ctrl+_) step the session's effort one level of the model
+//     (never saved). A step up stops below max ("shift+up stops below
+//     max · /effort max to set it"); max flashes an animated "max". The
+//     keys are ignored in bash mode and vim VISUAL, and on models without
+//     effort.
+//   - the effort notice "<glyph> <level>[ · ultracode] · /effort" shows on
+//     the notifications row for 10 s at start and whenever the applied
+//     level changes (its "effort-level" notification); the composer's top
+//     rule carries it while the session's level differs from the model's
+//     default.
+//   - a change that loses a warm prompt cache asks first (JIe): "Change
+//     effort level?" / "Switch model?", "Your next response will be slower
+//     and use more tokens", "This conversation is cached for the current
+//     <effort level|model>. Switching to <X> means the full history gets
+//     re-read.", "Yes, switch to <X>" / "No, go back". Confirming marks the
+//     session's output tokens so the next change in the same stretch does
+//     not ask again.
+
+const (
+	effortNoticeFor   = 10 * time.Second
+	effortMaxBurstFor = 2 * time.Second
+	cacheMissID       = "cache-miss-confirm"
+	// promptCacheTTL is the cache lifetime the warm check assumes
+	// (Claude Code's main-thread TTL; 1h with
+	// CLAUDE_CODE_PROMPT_CACHE_TTL=1h).
+	promptCacheTTL   = 5 * time.Minute
+	promptCacheTTL1h = time.Hour
+)
+
+type effortUI struct {
+	shown   string // the effort notice last shown ("" = none yet)
+	pending string // a notice waiting for the notifications row
+	suffix  string // added to the next effort record (" · Ultracode on")
+	capped  string // the next effort record's cap text
+}
+
+func effortState(m *Model) *effortUI { return feature[effortUI](m, "effort_ui") }
+
+// effortInfo is the session's model as the effort features see it: its
+// levels and default, and whether it takes effort at all (known: the
+// model is in the catalogue).
+func (m *Model) effortInfo() (levels []string, def string, supports, known bool) {
+	info, ok := m.currentModelInfo()
+	if !ok {
+		return defaultEffortLevels, "", true, false
+	}
+	levels = info.EffortLevels
+	if len(levels) == 0 {
+		levels = defaultEffortLevels
+	}
+	return levels, info.DefaultEffort, info.SupportsEffort, true
+}
+
+// appliedEffort is the level the session's calls use: the session's
+// effort, else the model's default, else high (Claude Code's Eue).
+func (m *Model) appliedEffort() (string, bool) {
+	levels, def, supports, known := m.effortInfo()
+	if !known || !supports {
+		return "", false
+	}
+	if e := state.Effort(m.s); e != "" {
+		return e, true
+	}
+	if def != "" && slices.Contains(levels, def) {
+		return def, true
+	}
+	return "high", true
+}
+
+// effortText is Claude Code's CD: "◐ medium · /effort".
+func (m *Model) effortText(level string) string {
+	if level == "" {
+		return ""
+	}
+	ultra := ""
+	if m.ultracodeOn() {
+		ultra = " · ultracode"
+	}
+	return modelpick.EffortGlyph(level, m.g.ASCII) + " " + level + ultra + " · /effort"
+}
+
+// effortNoticeFrame shows the effort notice when the applied level
+// changed (and at start), once the notifications row is free.
+func (m *Model) effortNoticeFrame() tea.Cmd {
+	if m.s == nil || !m.s.Loaded() {
+		return nil
+	}
+	st := effortState(m)
+	level, ok := m.appliedEffort()
+	text := ""
+	if ok {
+		text = m.effortText(level)
+	}
+	prev := st.shown
+	if text != st.shown {
+		st.shown = text
+		st.pending = text
+	}
+	if cur := m.toasts.Current(m.now); st.pending != "" && (cur == "" || cur == prev) {
+		m.toasts.Show(st.pending, m.now, effortNoticeFor)
+		st.pending = ""
+	}
+	return nil
+}
+
+// effortRuleText is the composer rule's effort label: shown while the
+// session's level differs from the model's default and the notice is not
+// on the notifications row.
+func (m *Model) effortRuleText() string {
+	e := state.Effort(m.s)
+	if e == "" {
+		return ""
+	}
+	_, def, supports, known := m.effortInfo()
+	if !known || !supports || e == def || (def == "" && e == "high") {
+		return ""
+	}
+	text := m.effortText(e)
+	if m.toasts.Current(m.now) == text {
+		return ""
+	}
+	return text
+}
+
+// promptCacheMayBeWarm estimates Claude Code's Ome: the last model
+// response came within the prompt cache lifetime.
+func (m *Model) promptCacheMayBeWarm() bool {
+	ttl := promptCacheTTL
+	if v, _ := m.ccEnv("CLAUDE_CODE_PROMPT_CACHE_TTL"); strings.TrimSpace(v) == "1h" {
+		ttl = promptCacheTTL1h
+	}
+	items := m.s.Items()
+	for i := len(items) - 1; i >= 0; i-- {
+		if it := items[i]; it.Type == state.ItemAssistant {
+			return !it.CreatedAt.IsZero() && m.now.Sub(it.CreatedAt) < ttl
+		}
+	}
+	return false
+}
+
+// cacheMissAsks reports whether a change of effort (or model) asks
+// first (Claude Code's fVe/Uqd): output was produced since the last
+// confirmation and the prompt cache is warm. The daemon's prompt-cache
+// state decides (state.CacheMissNeedsConfirm, usage.recorded
+// prompt_cache); the time since the last response stands in only when
+// the daemon reports none.
+func (m *Model) cacheMissAsks() bool {
+	if state.SessionPromptCache(m.s) != nil {
+		return state.CacheMissNeedsConfirm(m.s, m.serverNow())
+	}
+	out := state.OutputTokens(m.s)
+	if out == 0 || out == state.CacheAckedAt(m.s) {
+		return false
+	}
+	return m.promptCacheMayBeWarm()
+}
+
+// confirmCacheMiss is Claude Code's JIe. kind is "effort" or "model";
+// target names the new level or model. overDraft (the step keys) focuses
+// "No, go back" and hides the numbers.
+func (m *Model) confirmCacheMiss(kind, target string, overDraft bool, yes, no func(m *Model) tea.Cmd) tea.Cmd {
+	title, what := "Change effort level?", "effort level"
+	if kind == "model" {
+		title, what = "Switch model?", "model"
+	}
+	if target == "" {
+		target = "auto"
+	}
+	th := m.env().Theme
+	sel := dialogs.NewSelect([]dialogs.Option{
+		{Label: "Yes, switch to " + target, Value: "yes"},
+		{Label: "No, go back", Value: "no"},
+	})
+	if overDraft {
+		sel.Cursor, sel.HideIndexes = 1, true
+	}
+	done := func(ok bool) tea.Cmd {
+		closeCmd := dialogs.Close(cacheMissID, "")
+		if !ok {
+			if no == nil {
+				return closeCmd
+			}
+			return tea.Batch(closeCmd, no(m))
+		}
+		state.AckCacheMiss(m.s)
+		return tea.Batch(closeCmd, yes(m))
+	}
+	return m.Push(&kit.Menu{
+		PaneID: cacheMissID, Heading: title, HeadingTok: theme.Warning, RuleTok: theme.Warning,
+		Subtitle: []string{"  " + th.Render(theme.Subtle, "Your next response will be slower and use more tokens"), ""},
+		Wrapped: func(env dialogs.Env, w int) []string {
+			var out []string
+			for _, l := range term.Wrap("This conversation is cached for the current "+what+". Switching to "+target+" means the full history gets re-read.", max(w-4, 10)) {
+				out = append(out, "  "+l)
+			}
+			return append(out, "")
+		},
+		Sel:    sel,
+		Hint:   "Enter to confirm · Esc to cancel",
+		Choose: func(o dialogs.Option) tea.Cmd { return done(o.Value == "yes") },
+		Cancel: func() tea.Cmd { return done(false) },
+	})
+}
+
+// stepEffort is chat:increaseEffort (dir 1) and chat:decreaseEffort
+// (dir -1).
+func (m *Model) stepEffort(dir int) tea.Cmd {
+	levels, _, _, _ := m.effortInfo()
+	cur, _ := m.appliedEffort()
+	i := slices.Index(levels, cur)
+	if i < 0 {
+		i = slices.Index(levels, "high")
+	}
+	next := i + dir
+	if next < 0 || next >= len(levels) {
+		return nil
+	}
+	target := levels[next]
+	if target == "max" && dir > 0 {
+		// Claude Code stops a step below max (tengu_polished_mountain
+		// off): "<key> stops below max · /effort max to set it".
+		key := "shift+up"
+		if ks := m.keys.KeysFor(keymap.Composer, keymap.ComposerIncreaseEffort); len(ks) > 0 {
+			key = ks[0]
+		}
+		m.toasts.Show(key+" stops below max · /effort max to set it", m.now, 4*time.Second)
+		return nil
+	}
+	apply := func(m *Model) tea.Cmd {
+		return m.configureThen(map[string]any{"effort": target}, func(m *Model) tea.Cmd {
+			if target == "max" {
+				m.toasts.ShowLead("max", theme.Accent, "", m.now, effortMaxBurstFor)
+			}
+			return nil
+		}, func(m *Model, err error) tea.Cmd {
+			m.toasts.Show("Couldn't set effort level: "+errText(err), m.now, 6*time.Second)
+			return nil
+		})
+	}
+	if m.cacheMissAsks() {
+		return m.confirmCacheMiss("effort", target, true, apply, nil)
+	}
+	return apply(m)
+}
+
+// effortKeys routes the step keys: they are left to the composer in
+// bash mode and vim VISUAL, and on a model without effort.
+func effortKeys(m *Model, msg tea.KeyPressMsg, a keymap.Action) (tea.Cmd, bool) {
+	dir := 0
+	switch a {
+	case keymap.ComposerIncreaseEffort:
+		dir = 1
+	case keymap.ComposerDecreaseEffort:
+		dir = -1
+	default:
+		return nil, false
+	}
+	if m.comp.ShellMode() || m.comp.VimMode() == "visual" || !m.gate(string(daemonlink.GateSessionConfigure)) {
+		return nil, true
+	}
+	if _, ok := m.appliedEffort(); !ok {
+		return nil, true
+	}
+	return m.stepEffort(dir), true
+}
+
+func init() {
+	RegisterKeyHook(effortKeys)
+	RegisterFrameHook(func(m *Model) tea.Cmd { return m.effortNoticeFrame() })
+	RegisterDeadlineHook(func(m *Model) time.Time {
+		if m.s == nil || !m.s.Loaded() {
+			return time.Time{}
+		}
+		st := effortState(m)
+		text := ""
+		if level, ok := m.appliedEffort(); ok {
+			text = m.effortText(level)
+		}
+		if text != st.shown || st.pending != "" && (m.toasts.Current(m.now) == "" || m.toasts.Current(m.now) == st.shown) {
+			return m.now
+		}
+		return time.Time{}
+	})
+	RegisterRuleText(func(m *Model) string { return m.effortRuleText() })
+}
+
+// ultracodeOn reports the session's ultracode switch (session config
+// "ultracode": "true").
+func (m *Model) ultracodeOn() bool { return m.s.Info().Config["ultracode"] == "true" }
+
+// GateUltracode is session.configure ultracode (feature
+// "ultracode_toggle").
+const GateUltracode daemonlink.Gate = "ultracode_toggle"
+
+func init() {
+	daemonlink.RegisterGate(GateUltracode, nil, "ultracode_toggle")
+	RegisterActionHandler(keymap.ComposerWorkflowKeyword, func(m *Model, _ string) tea.Cmd { return m.toggleWorkflowKeyword() })
+}
+
+// ultracodeAvailable is Claude Code's k6(model): dynamic workflows are
+// on and the model takes xhigh effort.
+func (m *Model) ultracodeAvailable(t effortTarget) bool {
+	return m.gate(string(GateUltracode)) && m.gate(string(GateWorkflows)) && slices.Contains(t.levels, "xhigh")
+}
+
+// effortCapped cuts levels at the session's maxEffortLevel for the
+// model (Claude Code's Ct): the levels shown and the cap note.
+func effortCapped(t effortTarget) ([]string, string) {
+	cap := t.info.MaxEffort
+	i := slices.Index(t.levels, cap)
+	if cap == "" || i < 0 || i == len(t.levels)-1 {
+		return t.levels, ""
+	}
+	return t.levels[:i+1], "Higher effort levels are capped by your settings or organization."
+}
+
+// effortCostRatio is Claude Code's fAr: "~2x", "~1.5x", "~0.25x".
+func effortCostRatio(r float64) string {
+	if r < 0.1 {
+		return "~" + strconv.FormatFloat(max(0.01, math.Round(r*100)/100), 'f', 2, 64) + "x"
+	}
+	u := math.Round(r*10) / 10
+	if u == math.Trunc(u) {
+		return "~" + strconv.FormatFloat(u, 'f', 0, 64) + "x"
+	}
+	return "~" + strconv.FormatFloat(u, 'f', 1, 64) + "x"
+}
+
+// effortLevelLine is Claude Code's mo: the slider's line for a level
+// when the model's cost index is known.
+func effortLevelLine(t effortTarget) func(string) string {
+	idx, def := t.info.EffortCostIndex, t.info.DefaultEffort
+	if def == "" {
+		def = "high"
+	}
+	if len(idx) == 0 || idx[def] == 0 {
+		return nil
+	}
+	return func(l string) string {
+		v, ok := idx[l]
+		switch {
+		case l == "max":
+			if !ok {
+				return modelpick.MaxWarning
+			}
+			return modelpick.MaxWarning + " (" + effortCostRatio(v/idx[def]) + ")"
+		case l == def:
+			return "The default effort for this model"
+		case !ok:
+			return ""
+		}
+		return effortCostRatio(v/idx[def]) + " the estimated cost of " + def + " (the default)"
+	}
+}
+
+// effortSlider opens the /effort slider for t.
+func (m *Model) effortSlider(t effortTarget, current string) tea.Cmd {
+	levels, note := effortCapped(t)
+	return m.Push(modelpick.NewEffortWith(levels, current, t.info.DefaultEffort, modelpick.EffortOpts{
+		CapNote: note, LevelLine: effortLevelLine(t),
+		UltracodeAvailable: m.ultracodeAvailable(t), Ultracode: m.ultracodeOn(),
+	}))
+}
+
+// effortChosen applies the slider's choice: the level (behind the
+// cache-miss question) and the Ultracode row, as one message.
+func (m *Model) effortChosen(c modelpick.EffortChosen) tea.Cmd {
+	t := feature[effortTarget](m, "effort")
+	if c.UltracodeChanged && !c.LevelChanged {
+		return m.setUltracode("", c.Ultracode, *t)
+	}
+	if c.UltracodeChanged {
+		effortState(m).suffix = " · Ultracode off"
+		if c.Ultracode {
+			effortState(m).suffix = " · Ultracode on"
+		}
+		return m.configureThen(map[string]any{"ultracode": strconv.FormatBool(c.Ultracode)}, func(m *Model) tea.Cmd {
+			return m.setEffortChecked("", c.Level, c.SessionOnly, t, true)
+		}, func(m *Model, err error) tea.Cmd {
+			effortState(m).suffix = ""
+			text := "Couldn't set effort level: " + errText(err)
+			return m.record("effort", "", text, recUser, toastFallback(text, 6*time.Second))
+		})
+	}
+	return m.setEffortChecked("", c.Level, c.SessionOnly, t, true)
+}
+
+// takeEffortSuffix returns and clears the text added to the next effort
+// record (the slider's " · Ultracode on").
+func (m *Model) takeEffortSuffix() string {
+	st := effortState(m)
+	s := st.suffix
+	st.suffix = ""
+	return s
+}
+
+// setUltracode is /effort ultracode [on|off] (Claude Code's N).
+func (m *Model) setUltracode(args string, on bool, t effortTarget) tea.Cmd {
+	rec := func(text string) tea.Cmd {
+		return m.record("effort", args, text, recUser, toastFallback(text, 5*time.Second))
+	}
+	opts := m.effortOptions(t)
+	if on && !m.gate(string(GateWorkflows)) {
+		return rec("Ultracode needs dynamic workflows turned on (see /config). Options: " + opts)
+	}
+	if on && !slices.Contains(t.levels, "xhigh") {
+		return rec("Ultracode isn't available on " + t.name + ". Options: " + opts)
+	}
+	stays := t.current
+	if stays == "" {
+		stays = "auto"
+	}
+	return m.configureThen(map[string]any{"ultracode": strconv.FormatBool(on)}, func(m *Model) tea.Cmd {
+		if on {
+			return rec("Ultracode on (this session only): " + modelpick.UltracodeDescription + ". Effort stays " + stays + ".")
+		}
+		return rec("Ultracode off. Effort stays " + stays + ".")
+	}, func(m *Model, err error) tea.Cmd {
+		msg := errText(err)
+		if strings.HasPrefix(msg, "Ultracode needs dynamic workflows") {
+			return rec("Ultracode needs dynamic workflows turned on (see /config). Options: " + opts)
+		}
+		return rec("Couldn't set effort level: " + msg)
+	})
+}
+
+// effortOptions is Claude Code's v: "low, medium, high, xhigh, max,
+// auto[, ultracode [on|off]]".
+func (m *Model) effortOptions(t effortTarget) string {
+	s := strings.Join(t.levels, ", ") + ", auto"
+	if m.ultracodeAvailable(t) {
+		s += ", ultracode [on|off]"
+	}
+	return s
+}
+
+// ultracodeArg is Claude Code's P: "ultracode" (on), "ultracode on",
+// "ultracode off"; ok=false for anything else.
+func ultracodeArg(args string) (on, ok bool) {
+	f := strings.Fields(strings.ToLower(args))
+	if len(f) == 0 || f[0] != "ultracode" || len(f) > 2 {
+		return false, false
+	}
+	if len(f) == 1 || f[1] == "on" {
+		return true, true
+	}
+	return false, f[1] == "off"
+}

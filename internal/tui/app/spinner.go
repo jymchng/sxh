@@ -19,6 +19,13 @@ func (m *Model) spinner() statusline.SpinnerRow {
 	t := m.s.ActiveTurn()
 	now := m.serverNow()
 	r := statusline.SpinnerRow{Theme: m.th, Glyphs: m.g, Now: now}
+	// "thinking with high effort": only for an effort the session set, on
+	// a model that takes effort (Claude Code's wzn).
+	if e := state.Effort(m.s); e != "" {
+		if _, _, supports, known := m.effortInfo(); supports || !known {
+			r.EffortSuffix = " with " + effortWord(e) + " effort"
+		}
+	}
 	turnID := ""
 	start := now
 	if t != nil {

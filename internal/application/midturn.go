@@ -183,8 +183,23 @@ func midTurnFoldable(t *turn.Turn) bool {
 // notification or a goal's first turn goes as its own text (a background
 // task's <task-notification> in Claude Code's system notification frame)
 // and its item records its source.
-func foldedItem(sessionID, turnID string, q *turn.Turn, delivered string) (*conversation.Item, providers.Message, error) {
+func foldedItem(sessionID, turnID string, q *turn.Turn, delivered string, att *mentionRead) (*conversation.Item, providers.Message, error) {
 	content := map[string]any{"text": q.Input, "delivered": delivered, "queued_turn_id": q.ID}
+	images := takeInputImages(q)
+	// What the prompt's "@" mentions name (mentions.go), before its text.
+	var pre []providers.ContentBlock
+	if att != nil {
+		images = append(images, att.images...)
+		if len(att.texts) > 0 {
+			content["attachments"] = att.texts
+		}
+		for _, t := range att.texts {
+			pre = append(pre, providers.TextBlock{Text: t})
+		}
+	}
+	if len(images) > 0 {
+		content["images"] = images
+	}
 	notice := isTaskNotice(q) || isGoalStart(q)
 	if notice {
 		content["source"] = q.Metadata[turn.MetaSource]
@@ -203,9 +218,20 @@ func foldedItem(sessionID, turnID string, q *turn.Turn, delivered string) (*conv
 			text = agent.TaskNotificationText(text)
 		}
 		return item, providers.Message{Role: providers.RoleUser,
-			Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}}, nil
+			Blocks: append(append(pre, providers.TextBlock{Text: text}), imageBlocks(images)...)}, nil
 	}
-	return item, agent.MidTurnMessage(q.Input), nil
+	msg := agent.MidTurnMessage(q.Input)
+	msg.Blocks = append(append(pre, msg.Blocks...), imageBlocks(images)...)
+	return item, msg, nil
+}
+
+// imageBlocks are the provider blocks of an input's images.
+func imageBlocks(images []turn.InputImage) []providers.ContentBlock {
+	var out []providers.ContentBlock
+	for _, im := range images {
+		out = append(out, providers.ImageBlock{MediaType: im.MediaType, Data: im.Data})
+	}
+	return out
 }
 
 // foldDelivered marks a queued turn taken into turnID and returns the
@@ -325,7 +351,7 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 		if err := q.Transition(turn.Cancelled); err != nil {
 			continue
 		}
-		item, msg, err := foldedItem(a.sessID, tr.ID, q, DeliveryMidTurn)
+		item, msg, err := foldedItem(a.sessID, tr.ID, q, DeliveryMidTurn, s.mentionAttachments(ctx, sess, q))
 		if err != nil {
 			return nil, err
 		}

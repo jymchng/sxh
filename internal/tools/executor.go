@@ -21,6 +21,14 @@ type Gate interface {
 	Check(ctx context.Context, req CheckRequest) (bool, string, error)
 }
 
+// AmendGate is optionally implemented by a Gate: CheckAmended asks the
+// policy about the input an approver put in place of the call's input
+// (updatedInput). Only a deny refuses it: the approver already answered
+// the prompt, so an "ask" passes.
+type AmendGate interface {
+	CheckAmended(ctx context.Context, req CheckRequest) (bool, string, error)
+}
+
 // CheckRequest identifies the execution a gate decision covers.
 type CheckRequest struct {
 	SessionID   string
@@ -125,6 +133,36 @@ func (e *Executor) Registry() *Registry { return e.reg }
 // predate CallContext). See ExecuteCall.
 func (e *Executor) Execute(ctx context.Context, sessionID, turnID, requestedBy, name string, input json.RawMessage) (Result, error) {
 	return e.ExecuteCall(ctx, Call{SessionID: sessionID, TurnID: turnID, RequestedBy: requestedBy, Name: name, Input: input})
+}
+
+// Allowed asks the gate about a call without running it: the tool's
+// resource, path scope and effects are those of a real call. With a gate
+// that never prompts (permissions.Service.Peek) it tells whether the
+// call would go through unasked.
+func (e *Executor) Allowed(ctx context.Context, c Call) bool {
+	name, input := e.reg.Resolve(c.Name, c.Input)
+	tool, err := e.reg.Get(name)
+	if err != nil {
+		return false
+	}
+	if e.gate == nil {
+		return true
+	}
+	def := tool.Definition()
+	var scope Scope
+	if ps, ok := tool.(PathScoper); ok {
+		scope = ps.PathScope(WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, Tool: name}), input)
+	}
+	effects := def.Effects
+	if ce, ok := tool.(CallEffecter); ok {
+		effects = ce.CallEffects(input)
+	}
+	ok, _, err := e.gate.Check(ctx, CheckRequest{
+		SessionID: c.SessionID, TurnID: c.TurnID, Tool: name, Operation: "execute",
+		Resource: ResourceOf(def, input), RequestedBy: c.RequestedBy, Input: input,
+		Summary: Summarize(tool, input), Effects: effects, WorkingDirs: scope.WorkingDirs, Path: scope.Path,
+	})
+	return ok && err == nil
 }
 
 // ExecuteCall authorises (when gated) and runs a tool, normalising every
@@ -241,6 +279,44 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 			// the spelling of the tool the model called.
 			if n, in := e.reg.Resolve(asked, upd); n == name {
 				c.Input = in
+			}
+			// The amended input is not what the gate decided on: its
+			// schema, resource, path and effects are worked out again and
+			// the policy is asked once more (PERM-05). A deny (a deny
+			// rule, a protected path, a blocked directory, the daemon's
+			// own state) refuses the call; nobody is asked twice.
+			if _, own := tool.(OwnInputCheck); !strings.HasPrefix(name, "mcp__") && !own {
+				if refusal := CheckInput(asked, def.InputSchema, c.Input); refusal != "" {
+					audit("tool.execution.failed", map[string]any{"reason": refusal, "is_error": true})
+					return Result{Output: refusal, IsError: true, NotRun: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
+				}
+			}
+			resource = ResourceOf(def, c.Input)
+			if ps, ok := tool.(PathScoper); ok {
+				scope = ps.PathScope(WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name}), c.Input)
+			}
+			if ce, ok := tool.(CallEffecter); ok {
+				effects = ce.CallEffects(c.Input)
+			}
+			if ag, ok := e.gate.(AmendGate); ok {
+				ok, reason, err := ag.CheckAmended(ctx, CheckRequest{
+					SessionID: c.SessionID, TurnID: c.TurnID, Tool: name,
+					Operation: "execute", Resource: resource, RequestedBy: c.RequestedBy,
+					CallID: c.CallID, Input: c.Input, Summary: Summarize(tool, c.Input), Effects: effects,
+					WorkingDirs: scope.WorkingDirs, Path: scope.Path,
+				})
+				if err != nil {
+					audit("tool.execution.failed", map[string]any{"reason": err.Error(), "is_error": true})
+					return Result{Output: "permission check failed: " + err.Error(), IsError: true, NotRun: true}, nil
+				}
+				if !ok {
+					audit("tool.execution.failed", map[string]any{"reason": "denied: " + reason, "is_error": true})
+					out := "denied by permission policy: " + reason
+					if strings.HasPrefix(reason, "Permission ") {
+						out = reason // Claude Code's text, as it is
+					}
+					return Result{Output: out, IsError: true, NotRun: true}, nil
+				}
 			}
 			if v, ok := tool.(Validator); ok {
 				vctx := WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name})
