@@ -659,6 +659,15 @@ Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
 `SXH_TLS_REJECT_UNAUTHORIZED` pair with Node's `NODE_EXTRA_CA_CERTS` and
 `NODE_TLS_REJECT_UNAUTHORIZED` (not Claude Code names).
 
+`SXH_MEMORY_RECALL` has no Claude Code name. Claude Code turns its memory
+recall on from its server (flag `tengu_moth_copse`, off by default); sxh
+asks no server, so this variable is the switch. When it is true (in the
+daemon's environment or the `env` of the settings), each prompt starts a
+small request that picks up to five auto-memory files relevant to it, their
+text is added to the conversation at the next tool round ("Recalled N
+memories"), and the `MEMORY.md` index is no longer loaded, as in Claude
+Code. Off by default.
+
 ## tools
 
 | Key | Env | Default |
