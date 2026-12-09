@@ -6,28 +6,41 @@ ordered; approvals are durable, single-decision and auditable.
 
 ## Policy engine
 
+Settings rules come first: `permissions.allow`, `ask` and `deny` of the
+settings files, the permission mode, and the auto mode classifier
+([config.md, Permission rules](config.md#permission-rules)). Below them
+the daemon has its own rule list, for tool calls no settings rule
+decides:
+
 ```go
 Engine.Evaluate(tool, resource string) Decision{Effect, Reason}
 ```
 
-- Rules are tool-name globs (`Bash`, `write_*`, `git_*`) with an
-  effect; **first match wins**; unmatched tools take
-  `permissions.default_effect`.
-- Defaults: `allow`, with `Bash → ask`.
-- Resource paths are available for rule extension (v0.1 matches on tool
-  name only; resource-aware rules are a planned extension).
+- A rule selects tools by name glob (`tools`), by declared effect
+  (`effects`: `read`, `write`, `shell`, `network`, `agent`), or both,
+  optionally narrowed by `resources` (file path or command patterns),
+  and gives an `effect`; **first match wins**; unmatched tools take
+  `daemon.permissions.defaultEffect`.
+- Defaults: `allow`, with `Bash` → ask, every tool with effect `write`
+  → ask and every tool with effect `network` → ask (Claude Code's
+  defaults).
 
-Recommended baseline for unattended-but-supervised operation:
+A stricter baseline for unattended-but-supervised operation, in
+`~/.sxh/settings.json`:
 
 ```json
 {
-  "default_effect": "deny",
-  "rules": [
-    { "tools": ["Read", "list_directory", "search_files", "search_text",
-                "git_status", "git_diff"], "effect": "allow" },
-    { "tools": ["Write", "Edit", "create_worktree"], "effect": "ask" },
-    { "tools": ["Bash", "git_commit", "remove_worktree"], "effect": "ask" }
-  ]
+  "daemon": {
+    "permissions": {
+      "defaultEffect": "deny",
+      "rules": [
+        { "effects": ["read"], "effect": "allow" },
+        { "effects": ["write"], "effect": "ask" },
+        { "tools": ["Bash"], "effect": "ask" },
+        { "effects": ["network"], "effect": "ask" }
+      ]
+    }
+  }
 }
 ```
 

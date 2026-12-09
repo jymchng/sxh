@@ -23,14 +23,14 @@ The installer supports these environment variables:
 
 | Variable | Purpose |
 | --- | --- |
-| `SXH_VERSION` | Install a specific release, such as `v0.2.0`. |
+| `SXH_VERSION` | Install a specific release, such as `v0.1.68`. |
 | `SXH_INSTALL_DIR` | Change the installation directory. Add it to `PATH`. |
 | `SXH_DOWNLOAD_BASE` | Use a release mirror instead of the default GitHub releases URL. |
 
 For example:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jymchng/sxh/main/install.sh | SXH_VERSION=v0.2.0 sh
+curl -fsSL https://raw.githubusercontent.com/jymchng/sxh/main/install.sh | SXH_VERSION=v0.1.68 sh
 ```
 
 ## Build from source
@@ -50,9 +50,22 @@ so the client can find the daemon. The build does not require CGO.
 
 ## Upgrade or uninstall
 
-Run the installer again to upgrade. Stop an already running daemon with
-`sxh daemon stop` so that the next `sxh` starts the new version; sessions are
-kept. To uninstall, stop the daemon and remove `sxh` and `sxh-daemon` from
+Upgrade with `sxh update` (also `sxh upgrade`): it downloads the latest
+release, checks its checksum and replaces `sxh` and `sxh-daemon` side by
+side in the directory of the running `sxh`. `sxh install <version>` (or
+`stable`, `latest`) installs a given release; running the installer
+again does the same as `sxh update`. Then run `sxh daemon restart`: a
+running daemon keeps the old version until it restarts; sessions are
+kept, and running turns are suspended and resumed (`sxh respawn --all`
+also restarts the background sessions on the new version).
+
+`sxh update` follows `$SXH_DOWNLOAD_BASE`, the managed
+`downloadsMirrorUrl` (https only), and the settings `autoUpdatesChannel`
+(`latest` or `stable`) and `minimumVersion` (it never installs a release
+below it). A development build (one not built by a release) refuses to
+update itself. Managed `requiredMinimumVersion` and
+`requiredMaximumVersion` stop every command except `update`, `install`
+and `doctor` until the version is in range. To uninstall, stop the daemon and remove `sxh` and `sxh-daemon` from
 your installation directory. Session data, logs and settings normally
 remain in `~/.sxh`, with the state file `~/.sxh.json`; remove those
 separately only if you want to erase them.

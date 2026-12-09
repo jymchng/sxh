@@ -3,6 +3,39 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 23:40 CET (agents push regularly; the `dev` branch)
+
+**Owner:** "Agents must always commit and push regularly to remote on their worktree branches." Then: a `dev` branch before main, with no CI, to keep the commits that must reach the remote while main runs its ci, so changes are not lost if this machine goes down.
+
+**Answer:**
+- **Agents:** already a rule (commit every step, push after every commit, at least every ~15 minutes). It is now stated again with the reason in CLAUDE.md and AGENTS.md, and every running agent was reminded.
+- **`dev`:** created on origin. ci runs only on pushes to main, so dev has no CI. Every integration commit (merges, fixes, version bumps, ANSWERS.md, PROGRESS.md) goes to `origin/dev` right after it is made. main moves forward to dev (`git push origin dev:main`, always a fast-forward) only when a commit is to be checked and released. While main's ci runs, commits go to dev only. Recorded in CLAUDE.md, AGENTS.md and the memory.
+- **Meanwhile:** v0.1.69's main ci failed on the new /plugin end-to-end test under tmux. Two Esc keys sent back to back arrive in one read and decode as one Alt+Esc. The test now waits for the list before the second Esc; it passes locally on both backends. v0.1.69 also takes in the docs refresh and the 404 display-name change. It is tagged only when main's ci passes.
+- **`/tmp` was full** (12 GB tmpfs at 97%) from leftover test binaries and Go build folders. 2.1 GB of this user's stale files were deleted (nobody else's), and builds now use a temp folder on the main disk.
+
+## 2026-12-09 23:20 CET (is the whole release process recorded?)
+
+**Owner:** "is the whole new release process recorded?"
+
+**Answer:** Yes. CLAUDE.md and AGENTS.md hold it word for word; the memory files `release-process` and `full-suite-in-ci-only` hold the same rules.
+1. **Agent:** runs only the tests of its changes and its new tests, never ci on its branch (Acceptance checks).
+2. **Merge:** the integration owner merges, runs gofmt, vet, build and the changed code's tests, bumps VERSION, and pushes main (release steps 1–2).
+3. **ci on main:** the full suite, once. A failure is fixed at its cause before anything else; a red main blocks the next merge ("No local re-runs of CI's work").
+4. **Tag:** only a commit whose main ci passed. Main is kept quiet until then: ANSWERS.md and PROGRESS.md commits wait locally (step 3).
+5. **Release:** the gate (`scripts/release-gate.sh`) checks main's ci for the tagged commit, with no failure behind a re-run, then builds and publishes. No second ci (step 4).
+6. **Failed release:** delete the tag and the GitHub release, fix, wait for ci, and retag the same version. A successful release is never touched (step 5).
+7. **The standard:** a passing ci means sxh is production ready, and flaky tests are fixed at the cause, never skipped or retried away.
+
+## 2026-12-09 23:15 CET (changelog; v0.1.68 without ci?; recording the rule)
+
+**Owner:** Is this in the changelog? v0.1.68 looks like it was released without passing the ci. Have you recorded this new rule?
+
+**Answer:**
+- **Changelog:** yes. CHANGELOG.md opens with the v0.1.69 section for the whole gaps wave.
+- **v0.1.68:** main's ci run for its commit (798da6b7) was cancelled two minutes in, because an ANSWERS.md push followed the tag. But under the old process the release ran the full ci on the tagged commit: run 48374979776 shows all 11 ci jobs passing before the build. So the code passed the full suite, inside the release rather than on main. The new gate would have refused it.
+- **v0.1.67 is the real breach:** main's ci on its commit failed (the intermittent `TestTranscriptFactRows`) while the release ci passed. The new gate would have refused it, and the test now reports what it saw when it fails.
+- **Rule recorded:** keep main quiet between a release commit's push and its tag. Nothing is pushed to main in that window (ANSWERS.md and PROGRESS.md included); such commits are made locally and pushed after the tag. This is in CLAUDE.md, AGENTS.md and the memory.
+
 ## 2026-12-09 22:30 CET (how long ci and the release take)
 
 **Owner:** How long does the ci take, and how long does the release take?

@@ -1,6 +1,6 @@
 # Differences from Claude Code
 
-sxh follows Claude Code 2.1.337 in its command line, its configuration
+sxh follows Claude Code 2.1.339 (2.1.337 where a part was not revisited) in its command line, its configuration
 files and its interface. This page lists the places where sxh departs
 from it **on purpose**. Anything not listed here that behaves
 differently is a defect: report it.
@@ -542,10 +542,13 @@ Defaults kept after the audit (each owner question answered "keep"):
   trust prompt, and uninstall always asks. The Installed tab lists
   plugins, MCP servers and skills as Claude Code's does; a plugin is
   turned on or off at once, through the trust prompt (owner decision),
-  and there is no built-in plugins row. The MCP server logs are under
+  and there is no built-in plugins row.
+- **MCP server logs** are under
   `~/.sxh/cache/<workspace slug>/mcp-logs-<server>/` in place of
-  `~/.cache/claude-cli-nodejs/`, and their lines carry no `sessionId`
-  (sxh's servers are shared per workspace, not per session).
+  `~/.cache/claude-cli-nodejs/<cwd slug>/mcp-logs-<server>/`, and their
+  lines carry no `sessionId`: sxh's daemon shares one connection to a
+  server among every session of the workspace, so a line belongs to no
+  one session (owner decision 2026-12-09).
 - **`/skill-doctor`** always answers `/skill-doctor isn't available while
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.`, Claude Code's answer
   when it sends nothing to Anthropic.
@@ -659,6 +662,14 @@ Nothing here sends anything to Anthropic.
 - **Plugin dependencies.** `plugin.json` `dependencies` (a name, `name@marketplace` or `{name, version, marketplace}`, node-semver ranges) are installed and enabled with the plugin, at the same scope; `disable` refuses a plugin an enabled plugin needs; `prune` and `uninstall --prune` remove auto-installed plugins nothing needs; a plugin whose dependency is missing, off or out of range does not load. Rests on the docs pages plugins/dependencies.md, plugins/install.md ("Plugins with dependencies") and plugins/troubleshooting.md ("Dependency errors"); the bundle's error types `dependency-unsatisfied` / `dependency-version-unsatisfied` (2.1.339 offsets 64159233, 208171665, 213251005); the fragments " is still required by " (71437772), " has conflicting version requirements (no version satisfies all of: ", " has an invalid version requirement among: ", " has no git tag satisfying ", " still unresolved: " and "Add the dependency's marketplace, then re-run install." (around 69250875), " It is now marked as manually installed." (71425388) and the uninstall `--prune` / `-y` help (66980394, 66973818). Guessed: the `autoInstalled` field of `installed_plugins.json`; the wording of the install success line, the enable and disable refusals and the prune lines; uninstall does not refuse a plugin others need; the status name `unsatisfied`.
 - **`sxh plugin eval` and `eval init`.** Rests on the docs page plugin-evals.md and the bundle: the command description (212926391), the flag help texts (66974412 to 66980394, "Override LLM-grader model (default: haiku)"), the trust text (66974492), the init interview error (66933750), "Re-run with --keep-temp…" and the summary fragments " case(s) · mean Δ " and " · ⚠ partial (" (212736086). Guessed: how a run is isolated (an `sxh -p` child with `--setting-sources ""`, `dontAsk`, `--tools`, an empty temporary folder, an environment allowlist, `EVAL_*` through `--settings env`); the judge prompt and PASS/FAIL parsing; the agent-mock prompt and `abort_when` as an "ABORT" reply; `history_file` prepended to the prompt; the mock server's tools/list schema; the HTML report layout; the single-arm summary line; result fields beyond the documented ones; the trust record `plugins/eval-trusted.json`. The authoring interview is an interactive sxh session with sxh's own prompt, and `--publish-report` answers "--publish-report isn't available: sxh does not publish eval reports." (nothing is sent to Anthropic).
 - **`CLAUDE_CODE_PLUGIN_CACHE_DIR`** moves the user's plugins folder. Rests on the variable table (33333192), "left in place, because it is in the plugins folder that CLAUDE_CODE_PLUGIN_CACHE_DIR names" (around 41371014) and "(the plugins cache — CLAUDE_CODE_PLUGIN_CACHE_DIR — or the temporary directory — TMPDIR …)" (110971810). Guessed: it replaces the whole plugins folder, not only `cache/`; `~` is expanded; a relative path is resolved from the working folder.
+- **The "Request too large" text (413)** is Claude Code 2.1.337's:
+  "Request too large (max 32MB). Accumulated images and attachments in
+  the conversation pushed the request over the limit. Run /compact, or
+  double press esc to go back and remove attachments." 2.1.339 changes
+  the ending to "Run /compact, or go back and remove attachments · …",
+  whose rest could not be recovered from the binary (owner decision
+  2026-12-09: keep 2.1.337's text). Rests on BOe/Xfn in the 2.1.337
+  bundle.
 - **Pull request worktrees** (`--worktree "#N"`): the fetch of the pull
   request runs with the user's git environment (git config, credential
   helper, SSH agent) taken from the daemon's own environment, the only
