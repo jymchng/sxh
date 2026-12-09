@@ -662,6 +662,22 @@ func TestStatuslineCommandGetsSessionJSON(t *testing.T) {
 	if in.Cost == nil || in.Cost.TotalAPIDurationMS == 0 {
 		t.Fatalf("cost: %s", raw)
 	}
+	// Claude Code 2.1.339's keys: the last call's usage, what is left
+	// of the window, the wall time and the lines changed.
+	cw := in.ContextWindow
+	if cw.RemainingPercentage == nil || *cw.RemainingPercentage != 75 || cw.CurrentUsage == nil ||
+		cw.CurrentUsage.InputTokens != 250000 || cw.CurrentUsage.OutputTokens != 100 {
+		t.Fatalf("context_window: %s", raw)
+	}
+	for _, k := range []string{`"total_duration_ms":`, `"total_lines_added":`, `"total_lines_removed":`,
+		`"cache_creation_input_tokens":0`, `"cache_read_input_tokens":0`} {
+		if !strings.Contains(string(raw), k) {
+			t.Errorf("input lacks %s: %s", k, raw)
+		}
+	}
+	if in.Cost.TotalDurationMS <= 0 {
+		t.Fatalf("total_duration_ms: %s", raw)
+	}
 	if !in.Exceeds200k {
 		t.Fatalf("exceeds_200k_tokens with 250000 input tokens: %s", raw)
 	}

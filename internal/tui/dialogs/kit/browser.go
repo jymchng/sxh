@@ -309,10 +309,14 @@ func (b *Browser) docAction(d Doc, a keymap.Action, key string) tea.Cmd {
 		} else {
 			b.reveal()
 		}
-	case keymap.ScrollHalfPageUp:
+	case keymap.ScrollHalfPageUp, keymap.SelectPageUp:
 		b.docOff -= max(b.docRoom/2, 1)
-	case keymap.ScrollHalfPageDown:
+	case keymap.ScrollHalfPageDown, keymap.SelectPageDown:
 		b.docOff += max(b.docRoom/2, 1)
+	case keymap.SelectFirst:
+		b.docOff = 0
+	case keymap.SelectLast:
+		b.docOff = 1 << 30
 	case keymap.SelectAccept:
 		return choose()
 	case keymap.SelectChoose:

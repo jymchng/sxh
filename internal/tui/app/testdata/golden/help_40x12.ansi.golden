@@ -1,4 +1,4 @@
-[38;5;244m────────────────────────────────────────[m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [38;5;179mHelp[m [38;5;231;48;5;24m General [m  Commands   Custom com…
 
   sxh understands your codebase, makes
@@ -6,7 +6,7 @@
   commands — right from your terminal.
   [38;5;231mShortcuts[m
   / for commands
-  pgup/pgdn to scroll
-  ctrl+r to search prompts
+  esc twice to clear input
+  shift+tab to cycle modes
 
   [38;5;246m←/→ to switch · Esc to close[m

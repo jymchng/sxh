@@ -69,7 +69,7 @@ func answerOf(t *testing.T, f *fixture, n int) string {
 func TestQuestionAutoContinue(t *testing.T) {
 	f := afkFixture(t)
 	twoQuestions(f, "int-1", false)
-	f.mustContain("☐ Colour")
+	f.mustContain("Ask  Colour ")
 	for i := 0; i < 12; i++ {
 		f.advance(time.Minute)
 	}
@@ -98,7 +98,7 @@ func TestQuestionAutoContinue(t *testing.T) {
 	f.advance(7 * time.Second)
 	f.mustContain("auto-continue in 13s · any key to stay")
 	f.key("2") // answers the first question; the idle time starts again
-	if s := f.screen(); strings.Contains(s, "auto-continue") || !strings.Contains(s, "☒ Colour") {
+	if s := f.screen(); strings.Contains(s, "auto-continue") || !strings.Contains(s, "Colour ✔") {
 		t.Fatalf("after a key:\n%s", s)
 	}
 	f.advance(59 * time.Second)
@@ -121,7 +121,7 @@ func TestQuestionAutoContinue(t *testing.T) {
 			t.Fatalf("transcript lacks %q:\n%s", want, s)
 		}
 	}
-	if strings.Contains(s, "☒ Colour") || strings.Contains(s, "away from keyboard") {
+	if strings.Contains(s, "Colour ✔") || strings.Contains(s, "away from keyboard") {
 		t.Fatalf("the pane stayed open:\n%s", s)
 	}
 }

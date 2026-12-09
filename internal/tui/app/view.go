@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/hub"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/layout"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
@@ -23,6 +24,10 @@ func (m *Model) View() tea.View {
 	v := tea.View{AltScreen: true, ReportFocus: true}
 	if m.o.Term.Mouse {
 		v.MouseMode = tea.MouseModeCellMotion
+		if m.dlg.Get(hub.ID) != nil {
+			// Claude Code's agents view asks for every motion (?1003h).
+			v.MouseMode = tea.MouseModeAllMotion
+		}
 	}
 	// CLAUDE_CODE_DISABLE_TERMINAL_TITLE (SXH_DISABLE_TERMINAL_TITLE)
 	// leaves the terminal's title alone.

@@ -9,8 +9,20 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
-	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
+
+// Segment is a piece of a highlighted line.
+type Segment struct {
+	Text string
+	Spec theme.Spec
+}
+
+// HighlightLine colours one line of code of the file named file ("" =
+// plain). The app sets it to the transcript's highlighter (feature
+// packages do not import each other); the default leaves the line plain.
+var HighlightLine = func(line, file string, th *theme.Theme) []Segment {
+	return []Segment{{Text: line, Spec: th.Spec(theme.Text)}}
+}
 
 // The side diff panel (REND-20), as Claude Code 2.1.339 draws /diff: a
 // dock right of the conversation, a `│` divider between them, as tall
@@ -472,7 +484,7 @@ func hunkRows(th *theme.Theme, diff, file string, cw int, noSyntax bool) [][]doc
 		switch kind {
 		case '+':
 			row := []dockSeg{{term.PadLeft(strconv.Itoa(newN), 3) + " +", addMark.Merge(addBand)}}
-			for _, s := range transcript.HighlightLine(text, lang, th) {
+			for _, s := range HighlightLine(text, lang, th) {
 				row = append(row, dockSeg{s.Text, s.Spec.Merge(addBand)})
 			}
 			out = append(out, band(row, addBand, cw))
@@ -483,7 +495,7 @@ func hunkRows(th *theme.Theme, diff, file string, cw int, noSyntax bool) [][]doc
 			oldN++
 		default:
 			row := []dockSeg{{term.PadLeft(strconv.Itoa(newN), 3) + " ", strong}, {text: " "}}
-			for _, s := range transcript.HighlightLine(text, lang, th) {
+			for _, s := range HighlightLine(text, lang, th) {
 				row = append(row, dockSeg{s.Text, s.Spec})
 			}
 			out = append(out, row)

@@ -23,18 +23,18 @@
 
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- ☐ Layout
+  Ask · Layout
 
-Which layout should the dashboard use?
+  Which layout should the dashboard use?
 
-❯ 1. Grid                       ╭──────────────────────────────────────────────────────────────────────────────────────╮
-     Cards in rows              │ +--------+--------+                                                                  │
-  2. List                       │ | Sales  | Users  |                                                                  │
-     One card per row           │ +--------+--------+                                                                  │
-  3. Type something.            │ | Errors | Uptime |                                                                  │
-──────────────────────────────  │ +--------+--------+                                                                  │
-  4. Chat about this            ╰──────────────────────────────────────────────────────────────────────────────────────╯
+  ❯ 1. Grid                       ╭────────────────────────────────────────────────────────────────────────────────────╮
+       Cards in rows              │ +--------+--------+                                                                │
+    2. List                       │ | Sales  | Users  |                                                                │
+       One card per row           │ +--------+--------+                                                                │
+    3. Type something else        │ | Errors | Uptime |                                                                │
+                                  │ +--------+--------+                                                                │
+                                  ╰────────────────────────────────────────────────────────────────────────────────────╯
 
-Notes: press n to add notes
+  Notes: press n to add notes
 
-Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel
+  ↑/↓ to navigate · Enter to select · n to add notes · Esc to cancel

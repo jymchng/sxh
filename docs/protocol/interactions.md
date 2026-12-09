@@ -119,6 +119,13 @@ unanswered: no answer and the annotation `{"unanswered": "skipped"}` (or
 lists skipped questions as Claude Code does: ` The user skipped question 2;
 a skip is not a yes.`. Without the setting, extended input is refused.
 
+**Questions left open** (Claude Code 2.1.339's Submit tab): with or without
+extended questions, an answer may leave a plain question out when its
+annotation says `{"unanswered": "skipped"}`. Such a question is dropped from
+the result without a word; when nothing was answered the result is `The user
+did not answer the questions.`. `unanswered` on a plain question that has an
+answer is refused.
+
 **HTML previews** (`tools.ask_user_question.preview_format: "html"`): the
 description asks for self-contained HTML fragments, and a preview is refused
 with Claude Code's texts when it is a full document, holds `<script>` or

@@ -1,3 +1,4 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  ~/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀
 
@@ -8,17 +9,16 @@
 
 ● I'll add mod() directly under div() with the same zero check. ▍
 
+
+
 ────────────────────────────────────────────────────────────────────────────────
- ☐ Filename
+  Ask · Filename
 
-Should I name the file gamma.txt or delta.txt?
+  Should I name the file gamma.txt or delta.txt?
+  ❯ 1. gamma.txt
+       Use gamma.txt as the filename.
+    2. delta.txt
+       Use delta.txt as the filename.
+    3. Type something else
 
-❯ 1. gamma.txt
-     Use gamma.txt as the filename.
-  2. delta.txt
-     Use delta.txt as the filename.
-  3. Type something.
-────────────────────────────────────────────────────────────────────────────────
-  4. Chat about this
-
-Enter to select · ↑/↓ to navigate · Esc to cancel
+  ↑/↓ to navigate · Enter to select · Esc to cancel

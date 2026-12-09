@@ -170,26 +170,20 @@ func TestCtrlClickOpens(t *testing.T) {
 	}
 }
 
-// TERM-05: with mouse capture on, the ? panel says Shift+drag gives the
-// terminal's own selection; without capture it does not.
+// The ? panel has Claude Code 2.1.339's entries only: it has no row for
+// Shift+drag (the terminal's own selection works as in Claude Code, and
+// neither says so there), with or without mouse capture.
 func TestShortcutPanelShiftDragHint(t *testing.T) {
 	f := newFixtureWith(t, fixtureOpts{})
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
-	has := func() bool {
+	for _, mouse := range []bool{false, true} {
+		f.m.o.Term.Mouse = mouse
 		for _, e := range dialogs.ShortcutEntries(f.m.env()) {
-			if e == "shift+drag for native text selection" {
-				return true
+			if strings.Contains(e, "shift+drag") {
+				t.Fatalf("mouse %v: %q is not in Claude Code's panel", mouse, e)
 			}
 		}
-		return false
-	}
-	if has() {
-		t.Fatal("hint without mouse capture")
-	}
-	f.m.o.Term.Mouse = true
-	if !has() {
-		t.Fatalf("no hint with mouse capture: %v", dialogs.ShortcutEntries(f.m.env()))
 	}
 	f.key("?")
-	f.mustContain("shift+drag for native text selection")
+	f.mustContain("/ for commands", "ctrl+g to edit in $EDITOR")
 }

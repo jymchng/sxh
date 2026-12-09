@@ -140,16 +140,16 @@ func (p *TextPane) HandleAction(env dialogs.Env, a keymap.Action, key string) (b
 	switch a {
 	case keymap.SelectCancel, keymap.AppEscape, keymap.SelectAccept:
 		return true, dialogs.Close(p.PaneID, "")
-	case keymap.SelectPrev, keymap.ScrollHalfPageUp:
+	case keymap.SelectPrev, keymap.ScrollHalfPageUp, keymap.SelectPageUp:
 		step := 1
-		if a == keymap.ScrollHalfPageUp {
+		if a != keymap.SelectPrev {
 			step = max(p.lastRoom/2, 1)
 		}
 		p.offset = max(p.offset-step, 0)
 		return true, nil
-	case keymap.SelectNext, keymap.ScrollHalfPageDown:
+	case keymap.SelectNext, keymap.ScrollHalfPageDown, keymap.SelectPageDown:
 		step := 1
-		if a == keymap.ScrollHalfPageDown {
+		if a != keymap.SelectNext {
 			step = max(p.lastRoom/2, 1)
 		}
 		if p.offset+p.lastRoom < len(p.Lines) {

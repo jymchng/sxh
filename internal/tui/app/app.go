@@ -190,8 +190,11 @@ type Model struct {
 	skewKnown bool
 
 	// feat holds feature-file state (feature[T]); initCmds run from Init.
-	feat     map[string]any
-	initCmds []tea.Cmd
+	feat map[string]any
+	// histSteps counts consecutive steps back in the prompt history
+	// (keys.go historyHint).
+	histSteps int
+	initCmds  []tea.Cmd
 
 	exit    ExitInfo
 	quiting bool
@@ -388,6 +391,9 @@ func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, 
 	}()
 	err := withSavedTitle(titleOut, o.Title && !o.Term.Linear, func() error {
 		_, err := p.Run()
+		if !o.Term.Linear {
+			_, _ = io.WriteString(titleOut, "\x1b[?2031l")
+		}
 		return err
 	})
 	cancel()

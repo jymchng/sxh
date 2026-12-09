@@ -390,9 +390,9 @@ func TestHooksListAndDetailAreReadOnly(t *testing.T) {
 	}
 	f.mustContain("Hooks", "3 hooks on 2 events",
 		"This menu is read-only. To add or change a hook, edit settings.json or ask the model. Learn more:",
-		"PreToolUse before tool execution", "[User] ~/.config/sxh/hooks/check.sh", "Bash · command",
-		"[Project] ./scripts/guard.sh --strict", "UserPromptSubmit when the user submits a prompt",
-		"[Plugin] echo prompt >> log.txt", "All events", "↑/↓ to navigate · Enter to view · Esc to close")
+		"PreToolUse  before tool execution", "[User]    ~/.config/sxh/hooks/check.sh", "Bash · command",
+		"[Project] ./scripts/guard.sh --strict", "UserPromptSubmit  when the user submits a prompt",
+		"[Plugin]  echo prompt >> log.txt", "All events", "↑/↓ to navigate · Enter to view · Esc to close")
 	if strings.Contains(f.screen(), "[2J") || strings.Contains(f.screen(), "(all)") {
 		t.Fatalf("command not sanitised or matcher shown:\n%s", f.screen())
 	}

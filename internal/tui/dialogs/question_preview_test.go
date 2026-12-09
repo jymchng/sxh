@@ -34,30 +34,28 @@ func TestQuestionPreviewSideBySide(t *testing.T) {
 	checkWidth(t, lines, 80)
 	got := plain(lines)
 	want := strings.Join([]string{
-		" ☐ Layout",
+		"  Ask · Layout",
 		"",
-		"Which layout?",
+		"  Which layout?",
 		"",
-		"❯ 1. Grid                       ╭──────────────────────────────────────────────╮",
-		"     Cards in rows              │ +------+------+                              │",
-		"  2. List                       │ | card | card |                              │",
-		"  3. Plain                      │ +------+------+                              │",
-		"  4. Type something.            ╰──────────────────────────────────────────────╯",
-		"──────────────────────────────",
-		"  5. Chat about this",
+		"  ❯ 1. Grid                       ╭────────────────────────────────────────────╮",
+		"       Cards in rows              │ +------+------+                            │",
+		"    2. List                       │ | card | card |                            │",
+		"    3. Plain                      │ +------+------+                            │",
+		"    4. Type something else        ╰────────────────────────────────────────────╯",
 		"",
-		"Notes: press n to add notes",
+		"  Notes: press n to add notes",
 	}, "\n")
 	if !strings.Contains(got, want) {
 		t.Fatalf("view:\n%s\nwant:\n%s", got, want)
 	}
-	if !strings.Contains(got, "Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel") {
+	if !strings.Contains(got, "↑/↓ to navigate · Enter to select · n to add notes · Esc to cancel") {
 		t.Fatalf("hint:\n%s", got)
 	}
 	// Focus follows: List's preview, then none for Plain.
 	act(t, e, q, key("down"))
 	got = plain(q.View(e, 80, 40))
-	if !strings.Contains(got, "     Cards in rows              │ - one") || !strings.Contains(got, "❯ 2. List                       │ - two") {
+	if !strings.Contains(got, "       Cards in rows              │ - one") || !strings.Contains(got, "  ❯ 2. List                       │ - two") {
 		t.Fatalf("list preview:\n%s", got)
 	}
 	act(t, e, q, key("down"))
@@ -73,10 +71,10 @@ func TestQuestionPreviewStacked(t *testing.T) {
 	checkWidth(t, lines, 50)
 	got := plain(lines)
 	want := strings.Join([]string{
-		"  5. Chat about this",
+		"    4. Type something else",
 		"",
-		"╭────────────────────────────────────────────────╮",
-		"│ +------+------+                                │",
+		"  ╭──────────────────────────────────────────────╮",
+		"  │ +------+------+                              │",
 	}, "\n")
 	if !strings.Contains(got, want) {
 		t.Fatalf("stacked view:\n%s", got)

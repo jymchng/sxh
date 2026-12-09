@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/prefs"
@@ -38,6 +39,9 @@ type termState struct {
 	// Synchronized output (DEC 2026): bubbletea queries it at start and
 	// wraps paints itself when supported; the app records the answer.
 	syncKnown, syncOutput bool
+	// lightBG: the terminal reported a light background or colour scheme
+	// (the Auto theme follows it).
+	lightBG bool
 
 	// Per-session scroll memory (tui/94): the viewport is restored when
 	// the session comes back in this process.
@@ -81,7 +85,8 @@ type screenLayout struct {
 func init() {
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
-		case tea.FocusMsg, tea.BlurMsg, tea.KeyboardEnhancementsMsg, tea.ModeReportMsg, themeMsg:
+		case tea.FocusMsg, tea.BlurMsg, tea.KeyboardEnhancementsMsg, tea.ModeReportMsg, themeMsg,
+			tea.BackgroundColorMsg, uv.DarkColorSchemeEvent, uv.LightColorSchemeEvent:
 			return handleTerminalMsg
 		}
 		return nil
@@ -101,6 +106,12 @@ func handleTerminalMsg(m *Model, msg tea.Msg) tea.Cmd {
 		return m.reloadTheme()
 	case tea.BlurMsg:
 		m.ti.blurred, m.ti.blurAt = true, m.now
+	case tea.BackgroundColorMsg:
+		m.followScheme(msg.IsDark())
+	case uv.DarkColorSchemeEvent:
+		m.followScheme(true)
+	case uv.LightColorSchemeEvent:
+		m.followScheme(false)
 	case tea.KeyboardEnhancementsMsg:
 		m.ti.kbdKnown, m.ti.kbdFlags = true, msg.Flags
 		m.o.Term.KittyKeys = msg.SupportsKeyDisambiguation()
@@ -126,10 +137,46 @@ func handleTerminalMsg(m *Model, msg tea.Msg) tea.Cmd {
 	return nil
 }
 
+// The Auto theme ("Auto (match terminal)") follows the terminal, as
+// Claude Code does: the background colour is asked at start, and DEC
+// mode 2031 makes the terminal report every later change of its colour
+// scheme (CSI ? 997 ; 1|2 n).
+func init() {
+	RegisterSetupHook(func(m *Model) tea.Cmd {
+		if m.o.Term.Linear {
+			return nil
+		}
+		return tea.Batch(tea.RequestBackgroundColor, tea.Raw(ansi.SetModeLightDark))
+	})
+}
+
+// followScheme records the terminal's scheme and, on the Auto theme,
+// shows the matching built-in theme.
+func (m *Model) followScheme(dark bool) {
+	auto := strings.EqualFold(strings.TrimSpace(m.themeName()), "auto")
+	m.o.Term.DarkBG, m.ti.lightBG = dark, !dark
+	if !auto {
+		return
+	}
+	if t, _ := m.resolveTheme("auto"); t != nil {
+		m.showTheme(t)
+	}
+}
+
+// underTmux: Claude Code asks for DEC 2026 but never emits it under
+// tmux, whose own redraw already groups a paint.
+func underTmux() bool {
+	v, _ := lookupEnv("TMUX")
+	return v != ""
+}
+
 // reloadTheme re-reads the theme (custom theme files change while the
 // terminal is in the background; design §6.2). The read happens in a
 // command, never in Update or View.
 func (m *Model) reloadTheme() tea.Cmd {
+	if m.ti.lightBG && strings.EqualFold(strings.TrimSpace(m.themeName()), "auto") {
+		return nil // Auto follows the terminal, not a file
+	}
 	load := m.o.ReloadTheme
 	if p, ok := m.findPluginTheme(m.themeName()); ok {
 		load = func() (*theme.Theme, error) { return m.loadPluginTheme(p) } // EXT-13
@@ -399,6 +446,9 @@ func (m *Model) editorArgv() []string {
 func (m *Model) syncOutputAllowed() bool {
 	if v, ok := syncOutputEnv(); ok {
 		return v
+	}
+	if _, set := m.prefs.Raw(prefs.SynchronizedOutput); !set && underTmux() {
+		return false
 	}
 	return m.prefs.Bool(prefs.SynchronizedOutput, true)
 }

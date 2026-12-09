@@ -257,16 +257,18 @@ type Worker struct {
 // Usage is token usage. Known is false until the daemon reports usage;
 // views must omit (never show 0 for) unknown usage (plan D19, ARCH-04).
 type Usage struct {
-	Known       bool
-	Input       int64
-	Output      int64
-	CacheRead   int64
-	CacheWrite  int64
-	Calls       int
-	DurationMs  int64
-	LastInput   int64 // input tokens of the most recent model call (context fill)
-	LastModel   string
-	LastProvide string
+	Known      bool
+	Input      int64
+	Output     int64
+	CacheRead  int64
+	CacheWrite int64
+	Calls      int
+	DurationMs int64
+	LastInput  int64 // input tokens of the most recent model call (context fill)
+	// LastCall* are the most recent model call's own tokens.
+	LastCallInput, LastCallOutput, LastCallCacheRead, LastCallCacheWrite int64
+	LastModel                                                            string
+	LastProvide                                                          string
 }
 
 // Add accumulates one usage record.
@@ -284,6 +286,8 @@ func (u *Usage) Add(r UsageRecord) {
 		return
 	}
 	u.LastInput = r.InputTokens + r.CacheReadTokens + r.CacheWriteTokens
+	u.LastCallInput, u.LastCallOutput = r.InputTokens, r.OutputTokens
+	u.LastCallCacheRead, u.LastCallCacheWrite = r.CacheReadTokens, r.CacheWriteTokens
 	if r.Model != "" {
 		u.LastModel = r.Model
 	}

@@ -41,7 +41,8 @@ func init() {
 			}
 			return s
 		},
-		Body: questionCallBody,
+		Body:  questionCallBody,
+		Whole: questionCallAnswered,
 	})
 	transcript.RegisterTool("ExitPlanMode", transcript.ToolRenderer{Title: "Plan", Body: planCallBody})
 
@@ -153,6 +154,41 @@ func questionCallBody(call, _ *state.Item, c transcript.RenderCtx) []string {
 		return nil
 	}
 	return afkRows(in, c)
+}
+
+// questionCallAnswered is an answered question as Claude Code 2.1.339
+// shows it, all dim under a dim bullet:
+//
+//	● Answered sxh's questions:
+//	  ⎿  · Which file name? → delta.txt
+//	     · Which color? → purple
+//
+// Questions left unanswered are not listed.
+func questionCallAnswered(call, _ *state.Item, c transcript.RenderCtx) []string {
+	callID, _, _ := call.ToolCall()
+	in := interactionOfCall(c.S, callID, state.ItemQuestion)
+	if in == nil || in.State != state.InteractionAnswered || in.AFKTimeoutMs() > 0 {
+		return nil
+	}
+	th, g := c.O.Theme, c.O.Glyphs
+	var ans struct {
+		Answers map[string]json.RawMessage `json:"answers"`
+	}
+	_ = json.Unmarshal(in.Answer, &ans)
+	out := []string{th.Render(theme.Subtle, g.Bullet) + " Answered sxh's questions:"}
+	lead := "  " + g.Gutter + "  "
+	for _, q := range in.Questions() {
+		v, ok := ans.Answers[q.Question]
+		if !ok {
+			continue
+		}
+		row := g.Sep + " " + q.Question + " " + g.Right + " " + answerValue(v)
+		for _, l := range term.Wrap(term.Sanitize(row, term.Inline), max(c.W-5, 1)) {
+			out = append(out, th.Render(theme.Subtle, lead+l))
+			lead = "     "
+		}
+	}
+	return out
 }
 
 // afkRows are the rows of a question nobody answered in time, as Claude

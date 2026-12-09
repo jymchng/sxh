@@ -447,6 +447,9 @@ func ParseQuestionAnswer(p QuestionPayload, raw json.RawMessage) (QuestionAnswer
 				return a, nil, fmt.Errorf("%w: annotation preview of %q is not one of its options' previews", ErrInvalid, text)
 			}
 		}
+		if _, answered := a.Answers[text]; answered && an.Unanswered != "" && q.Kind == "" && !p.extended() {
+			return a, nil, fmt.Errorf("%w: annotation of %q: unanswered on a question that has an answer", ErrInvalid, text)
+		}
 		if an == (Annotation{}) {
 			delete(a.Annotations, text)
 		}
@@ -565,6 +568,11 @@ func QuestionResult(p QuestionPayload, a QuestionAnswer) string {
 		ans := strings.Join(v.Labels, ", ")
 		if v.Other != "" {
 			ans = v.Other
+		}
+		if !ok && an.Unanswered != "" && an.Notes == "" && q.Kind == "" && !p.extended() {
+			// Claude Code drops a plain question left unanswered
+			// without a word.
+			continue
 		}
 		skip := an.Unanswered == "skipped" || ans == NoPreference
 		if skip {

@@ -1,5 +1,56 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **`/diff` is a panel beside the conversation**, as in Claude Code
+  2.1.339: a dock right of the transcript (45 % of the terminal, at most
+  90 columns, hidden under 110) with the changed files, their counts and
+  each file's diff, syntax-highlighted. `ctrl+x b` walks this session's
+  changes, the uncommitted changes and the branch against its base
+  (`workspace.git_diff` takes `base: "branch"`); `ctrl+up` and
+  `ctrl+down` scroll the file list; a click on `[ ask ]` puts a file's
+  diff in the prompt. The panel and its mode are kept
+  (`diffSidebarOpen`, `diffSidebarBaseMode`); a terminal of 144 columns
+  or more opens it by itself at the session's first edit. The former
+  `/diff` dialog and its per-turn source list are gone.
+- **Key bindings use Claude Code's contexts and action names**:
+  `keybindings.json` accepts Claude Code's context names (`Chat`,
+  `Settings`, `Confirmation`, `Footer`, `ModelPicker`, `ThemePicker`,
+  `DiffPanel`, `Attachments`, …) and its actions (`chat:submit`,
+  `select:pageDown`, `footer:openSelected`, `app:cycleDiffBase`, …);
+  actions of features sxh does not have are accepted and bind nothing.
+  New defaults: page up/down, home and end in lists, `shift+tab` and
+  `tab` between tabs, Claude Code's transcript keys. The `?` panel shows
+  Claude Code's three columns.
+- **The question dialog is Claude Code 2.1.339's**: `Ask · <header>` or
+  tabs `Ask  A   B   Submit`, options at a two-column margin, `Type
+  something else`, a `Next`/`Submit` row for a multi-select question,
+  no `Chat about this` row, and a Submit tab that lists `Header:
+  answer` and submits with questions left `Not answered` (the daemon
+  accepts an `unanswered` annotation for any question).
+- Edit and Write diffs in the transcript are syntax-highlighted by the
+  file's language; removed lines stay plain.
+- The status line command's JSON gains `prompt_id`,
+  `cost.total_duration_ms`, `cost.total_lines_added`,
+  `cost.total_lines_removed`, `context_window.current_usage` and
+  `context_window.remaining_percentage`.
+- `/hooks` lists and details are laid out as Claude Code's; a slash
+  command's dialog is topped by a `▔` rule; the background-tasks pill
+  uses Claude Code's colour; the goal row has no `ctrl+o` hint; a fresh
+  session shows `← for agents` for ten seconds; the second step back in
+  the prompt history shows `ctrl+r to search history`; an empty `/btw`
+  reply reads `No response received`.
+- The Auto theme follows the terminal's light or dark background, also
+  while sxh runs (DEC mode 2031). Synchronized output (DEC 2026) is not
+  used under tmux unless `synchronizedOutput` is set. The agents view
+  asks the terminal for every mouse motion.
+- With `externalEditorContext`, the external editor opens with the last
+  response as commented lines above the draft.
+- Thinking phrases are Claude Code's (`still thinking`, `thinking
+  more`, `thinking some more`, `deep in thought`);
+  `CLAUDE_AX_SCREEN_READER` turns the screen reader mode on.
+
 ## v0.1.60 — 2026-12-09 — stale agent worktree sweep fixed for git 2.56
 
 ### Fixed

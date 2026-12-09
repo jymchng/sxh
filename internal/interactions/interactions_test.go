@@ -729,13 +729,30 @@ func TestQuestionPreviewsAndAnnotations(t *testing.T) {
 	}
 
 	for name, bad := range map[string]string{
-		"unknown question": `{"answers":{"Which layout?":"Grid","Which DB?":"SQLite"},"annotations":{"Nope?":{"notes":"x"}}}`,
-		"foreign preview":  `{"answers":{"Which layout?":"Grid","Which DB?":"SQLite"},"annotations":{"Which layout?":{"preview":"made up"}}}`,
-		"long notes":       `{"answers":{"Which layout?":"Grid","Which DB?":"SQLite"},"annotations":{"Which DB?":{"notes":"` + strings.Repeat("n", MaxNotesText+1) + `"}}}`,
-		"unknown field":    `{"answers":{"Which layout?":"Grid","Which DB?":"SQLite"},"annotations":{"Which DB?":{"unanswered":"skipped"}}}`,
+		"unknown question":        `{"answers":{"Which layout?":"Grid","Which DB?":"SQLite"},"annotations":{"Nope?":{"notes":"x"}}}`,
+		"foreign preview":         `{"answers":{"Which layout?":"Grid","Which DB?":"SQLite"},"annotations":{"Which layout?":{"preview":"made up"}}}`,
+		"long notes":              `{"answers":{"Which layout?":"Grid","Which DB?":"SQLite"},"annotations":{"Which DB?":{"notes":"` + strings.Repeat("n", MaxNotesText+1) + `"}}}`,
+		"answered and unanswered": `{"answers":{"Which layout?":"Grid","Which DB?":"SQLite"},"annotations":{"Which DB?":{"unanswered":"skipped"}}}`,
 	} {
 		if _, _, err := ParseQuestionAnswer(p, json.RawMessage(bad)); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+	// Claude Code 2.1.339 submits what was answered: a question left
+	// open is marked unanswered and dropped from the result without a
+	// word; with nothing answered the result says so.
+	some, _, err := ParseQuestionAnswer(p, json.RawMessage(`{"answers":{"Which layout?":"Grid"},"annotations":{"Which DB?":{"unanswered":"skipped"}}}`))
+	if err != nil {
+		t.Fatalf("one question left open: %v", err)
+	}
+	if got, want := QuestionResult(p, some), `Your questions have been answered: "Which layout?"="Grid". You can now continue with these answers in mind.`; got != want {
+		t.Fatalf("result:\n%s\nwant:\n%s", got, want)
+	}
+	none, _, err := ParseQuestionAnswer(p, json.RawMessage(`{"answers":{},"annotations":{"Which layout?":{"unanswered":"skipped"},"Which DB?":{"unanswered":"skipped"}}}`))
+	if err != nil {
+		t.Fatalf("nothing answered: %v", err)
+	}
+	if got := QuestionResult(p, none); got != "The user did not answer the questions." {
+		t.Fatalf("result with nothing answered: %s", got)
 	}
 }

@@ -148,6 +148,29 @@ func isGlobal(a keymap.Action) bool {
 	return false
 }
 
+// historyHint is Claude Code's hint for someone walking the prompt
+// history: the second step back in a row shows `ctrl+r to search
+// history` on the notifications row for five seconds. was is the
+// history index before the key (-1: not browsing).
+func (m *Model) historyHint(was int) {
+	now := m.comp.HistoryIndex()
+	if now <= was {
+		if now != was || now < 0 {
+			m.histSteps = 0
+		}
+		return
+	}
+	m.histSteps++
+	if m.histSteps != 2 {
+		return
+	}
+	keys := m.keys.KeysFor(keymap.Composer, keymap.HistorySearchAction)
+	if len(keys) == 0 {
+		return
+	}
+	m.toast(keymap.FormatKeys(keys[0])+" to search history", 5*time.Second)
+}
+
 func (m *Model) action(a keymap.Action, key string, msg tea.KeyPressMsg) tea.Cmd {
 	cmd, _ := m.tryAction(a, key, msg)
 	return cmd

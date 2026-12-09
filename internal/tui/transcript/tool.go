@@ -302,6 +302,13 @@ func renderToolCall(it *state.Item, c RenderCtx) []string {
 	if v.phase == phaseAutoBlocked {
 		return fitLines(autoBlockedRows(v, c), c.W)
 	}
+	if v.phase == phaseOK {
+		if r, ok := toolRenderer(v.name); ok && r.Whole != nil {
+			if rows := r.Whole(it, v.result, c); rows != nil {
+				return fitStrings(rows, c.W)
+			}
+		}
+	}
 	out := fitLines(toolHeader(v, c), c.W)
 	if v.phase == phaseOK {
 		if r, ok := toolRenderer(v.name); ok && r.Body != nil {

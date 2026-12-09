@@ -147,14 +147,16 @@ type Input struct {
 	SessionID   string `json:"session_id"`
 	SessionName string `json:"session_name,omitempty"`
 	// TranscriptPath is the session's transcript file (storage.status).
-	TranscriptPath string          `json:"transcript_path,omitempty"`
-	Cwd            string          `json:"cwd,omitempty"`
-	Model          *InputModel     `json:"model,omitempty"`
-	Effort         *InputEffort    `json:"effort,omitempty"`
-	Workspace      *InputWorkspace `json:"workspace,omitempty"`
-	Version        string          `json:"version,omitempty"`
-	Cost           *InputCost      `json:"cost,omitempty"`
-	ContextWindow  *InputContext   `json:"context_window,omitempty"`
+	TranscriptPath string `json:"transcript_path,omitempty"`
+	Cwd            string `json:"cwd,omitempty"`
+	// PromptID identifies the prompt being answered (the last turn).
+	PromptID      string          `json:"prompt_id,omitempty"`
+	Model         *InputModel     `json:"model,omitempty"`
+	Effort        *InputEffort    `json:"effort,omitempty"`
+	Workspace     *InputWorkspace `json:"workspace,omitempty"`
+	Version       string          `json:"version,omitempty"`
+	Cost          *InputCost      `json:"cost,omitempty"`
+	ContextWindow *InputContext   `json:"context_window,omitempty"`
 	// OutputStyle, Exceeds200k, FastMode and Thinking are always sent,
 	// as Claude Code 2.1.339 sends them: {"output_style":{"name":
 	// "default"},"exceeds_200k_tokens":false,"fast_mode":false,
@@ -241,16 +243,33 @@ type InputThinking struct {
 
 // InputCost is the session's cost so far, from the daemon's usage totals.
 type InputCost struct {
-	TotalCostUSD       *float64 `json:"total_cost_usd,omitempty"`
-	TotalAPIDurationMS int64    `json:"total_api_duration_ms,omitempty"`
+	TotalCostUSD *float64 `json:"total_cost_usd,omitempty"`
+	// TotalDurationMS is the session's wall time; the lines are those
+	// the session's edits added and removed (session.usage).
+	TotalDurationMS    int64 `json:"total_duration_ms"`
+	TotalAPIDurationMS int64 `json:"total_api_duration_ms"`
+	TotalLinesAdded    int64 `json:"total_lines_added"`
+	TotalLinesRemoved  int64 `json:"total_lines_removed"`
 }
 
 // InputContext is the context window fill, from the last model call.
 type InputContext struct {
-	ContextWindowSize int64  `json:"context_window_size,omitempty"`
-	UsedPercentage    *int64 `json:"used_percentage,omitempty"`
-	TotalInputTokens  int64  `json:"total_input_tokens"`
-	TotalOutputTokens int64  `json:"total_output_tokens"`
+	TotalInputTokens  int64 `json:"total_input_tokens"`
+	TotalOutputTokens int64 `json:"total_output_tokens"`
+	ContextWindowSize int64 `json:"context_window_size,omitempty"`
+	// CurrentUsage is the last model call's usage, as Claude Code
+	// 2.1.339 sends it.
+	CurrentUsage        *InputCurrentUsage `json:"current_usage,omitempty"`
+	UsedPercentage      *int64             `json:"used_percentage,omitempty"`
+	RemainingPercentage *int64             `json:"remaining_percentage,omitempty"`
+}
+
+// InputCurrentUsage is the last model call's token usage.
+type InputCurrentUsage struct {
+	InputTokens              int64 `json:"input_tokens"`
+	OutputTokens             int64 `json:"output_tokens"`
+	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
+	CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
 }
 
 // InputSxh carries sxh-specific facts.

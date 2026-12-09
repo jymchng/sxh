@@ -906,6 +906,9 @@ func (m *Model) resolveTheme(name string) (*theme.Theme, error) {
 	if strings.EqualFold(strings.TrimSpace(name), "auto") && m.o.Term.Profile == colorprofile.ANSI {
 		name = "ansi16"
 	}
+	if strings.EqualFold(strings.TrimSpace(name), "auto") && m.ti.lightBG {
+		name = "light" // Auto on a light terminal (terminal.go followScheme)
+	}
 	return theme.Resolve(name, m.themesDir(), m.o.Term.NoColor)
 }
 

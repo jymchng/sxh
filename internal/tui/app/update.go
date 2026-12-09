@@ -76,7 +76,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.quiting = true
 		return m, tea.Quit
 	case tea.KeyPressMsg:
+		was := m.comp.HistoryIndex()
 		cmd = m.handleKey(msg)
+		m.historyHint(was)
 		if m.ccEnvTrue("CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT") {
 			cmd = tea.Batch(cmd, tea.ClearScreen)
 		}

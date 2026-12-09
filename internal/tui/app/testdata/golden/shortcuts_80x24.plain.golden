@@ -13,12 +13,12 @@
 
 
 
+
 ───────────────────────────────────────────────────────────────────── calc-mod ─
 ❯ Try "edit <filepath> to…"
 ────────────────────────────────────────────────────────────────────────────────
-  / for commands                         \ then enter for newline
-  pgup/pgdn to scroll                    ctrl+s to stash prompt
-  ctrl+r to search prompts               ctrl+shift+_ to undo
-  ctrl+end to jump to bottom             ctrl+z to suspend
-  esc esc to clear input                 ctrl+g to edit in $EDITOR
-  ctrl+o to see full transcript          /keybindings to customize
+  / for commands  esc twice to clear input           ctrl+shift+_ to undo
+                  shift+tab to cycle modes           ctrl+z to suspend
+                  ctrl+o to see full transcript      ctrl+s to stash prompt
+                  backslash (\) then enter to add a  ctrl+g to edit in $EDITOR
+                  line                               /keybindings to customize

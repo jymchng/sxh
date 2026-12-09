@@ -24,17 +24,17 @@
 
 
 
+
+
+
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
-[38;5;231;48;5;24m ☐ Filename [m
+  [1mAsk[m[38;5;246m · [mFilename
 
-Should I name the file gamma.txt or delta.txt?
+  Should I name the file gamma.txt or delta.txt?
+  [38;5;153m❯[m [38;5;246m1. [m[38;5;153mgamma.txt[m
+  [38;5;246m     Use gamma.txt as the filename.[m
+    [38;5;246m2. [mdelta.txt
+  [38;5;246m     Use delta.txt as the filename.[m
+    [38;5;246m3. [m[38;5;246mType something else[m
 
-[38;5;153m❯[m [38;5;246m1. [m[38;5;153mgamma.txt[m
-[38;5;246m     Use gamma.txt as the filename.[m
-  [38;5;246m2. [mdelta.txt
-[38;5;246m     Use delta.txt as the filename.[m
-  [38;5;246m3. [m[38;5;246mType something.[m
-[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
-  [38;5;246m4. [mChat about this
-
-[38;5;246mEnter to select · ↑/↓ to navigate · Esc to cancel[m
+  [38;5;246m↑/↓ to navigate · Enter to select · Esc to cancel[m

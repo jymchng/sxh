@@ -211,15 +211,27 @@ func (m *Model) statuslineInput() statusline.Input {
 			in.Cost = c
 		}
 	}
+	if in.Cost != nil && !info.CreatedAt.IsZero() {
+		// The wall time until session.usage answers with its own.
+		in.Cost.TotalDurationMS = max(m.clock.Now().Sub(info.CreatedAt).Milliseconds(), 0)
+	}
+	if ts := m.s.Turns(); len(ts) > 0 {
+		in.PromptID = ts[len(ts)-1].ID
+	}
 	if u := m.s.Usage(); u.Known {
 		in.Exceeds200k = u.LastInput > 200000
 		cw := &statusline.InputContext{TotalInputTokens: u.Input, TotalOutputTokens: u.Output}
 		if win := state.ContextWindow(m.s); win > 0 {
 			cw.ContextWindowSize = win
 			if u.LastInput > 0 {
-				pct := u.LastInput * 100 / win
-				cw.UsedPercentage = &pct
+				pct := min(u.LastInput*100/win, 100)
+				rest := 100 - pct
+				cw.UsedPercentage, cw.RemainingPercentage = &pct, &rest
 			}
+		}
+		if u.LastInput > 0 {
+			cw.CurrentUsage = &statusline.InputCurrentUsage{InputTokens: u.LastCallInput, OutputTokens: u.LastCallOutput,
+				CacheCreationInputTokens: u.LastCallCacheWrite, CacheReadInputTokens: u.LastCallCacheRead}
 		}
 		in.ContextWindow = cw
 	}
@@ -292,7 +304,28 @@ func (m *Model) statuslineExec() tea.Cmd {
 	in := m.statuslineInput()
 	link, sid := m.o.Link, in.SessionID
 	askPath := sl.transcriptOf != sid && sid != "" && link != nil && m.o.Caps.Methods["storage.status"]
+	askUsage := in.Cost != nil && sid != "" && link != nil && m.o.Caps.Methods["session.usage"]
 	return func() tea.Msg {
+		if askUsage {
+			// Claude Code's cost.total_duration_ms and total_lines_*:
+			// the daemon's wall time and line counts of the session.
+			var u struct {
+				WallMS       int64  `json:"wall_ms"`
+				LinesAdded   *int64 `json:"lines_added"`
+				LinesRemoved *int64 `json:"lines_removed"`
+			}
+			if link.Call(ctx, "session.usage", map[string]any{"session_id": sid}, &u) == nil {
+				if u.WallMS > 0 {
+					in.Cost.TotalDurationMS = u.WallMS
+				}
+				if u.LinesAdded != nil {
+					in.Cost.TotalLinesAdded = *u.LinesAdded
+				}
+				if u.LinesRemoved != nil {
+					in.Cost.TotalLinesRemoved = *u.LinesRemoved
+				}
+			}
+		}
 		path := in.TranscriptPath
 		if askPath {
 			var st struct {

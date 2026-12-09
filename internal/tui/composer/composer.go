@@ -450,6 +450,10 @@ func (m *Model) Clear() {
 	m.changed()
 }
 
+// HistoryIndex is how many steps back in the prompt history the draft
+// is (-1: not browsing).
+func (m *Model) HistoryIndex() int { return m.histIdx }
+
 // HistoryPosition reports the browsing position for the "History 26/26"
 // rule title (pos counts from the oldest; total is the browse list size).
 func (m *Model) HistoryPosition() (pos, total int, browsing bool) {

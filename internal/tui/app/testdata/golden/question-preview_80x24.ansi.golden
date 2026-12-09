@@ -7,18 +7,18 @@
 [38;5;231m●[m I'll add [38;5;153mmod()[m directly under [38;5;153mdiv()[m with the same zero check. [38;5;246m▍[m
 
 [38;5;244m────────────────────────────────────────────────────────────────────────────────[m
-[38;5;231;48;5;24m ☐ Layout [m
+  [1mAsk[m[38;5;246m · [mLayout
 
-Which layout should the dashboard use?
+  Which layout should the dashboard use?
 
-[38;5;153m❯[m [38;5;246m1. [m[38;5;153mGrid[m                       [38;5;244m╭──────────────────────────────────────────────╮[m
-[38;5;246m     Cards in rows[m              [38;5;244m│[m +--------+--------+                          [38;5;244m│[m
-  [38;5;246m2. [mList                       [38;5;244m│[m | Sales  | Users  |                          [38;5;244m│[m
-[38;5;246m     One card per row[m           [38;5;244m│[m +--------+--------+                          [38;5;244m│[m
-  [38;5;246m3. [m[38;5;246mType something.[m            [38;5;244m│[m | Errors | Uptime |                          [38;5;244m│[m
-[38;5;244m──────────────────────────────[m  [38;5;244m│[m +--------+--------+                          [38;5;244m│[m
-  [38;5;246m4. [mChat about this            [38;5;244m╰──────────────────────────────────────────────╯[m
+  [38;5;153m❯[m [38;5;246m1. [m[38;5;153mGrid[m                       [38;5;244m╭────────────────────────────────────────────╮[m
+  [38;5;246m     Cards in rows[m              [38;5;244m│[m +--------+--------+                        [38;5;244m│[m
+    [38;5;246m2. [mList                       [38;5;244m│[m | Sales  | Users  |                        [38;5;244m│[m
+  [38;5;246m     One card per row[m           [38;5;244m│[m +--------+--------+                        [38;5;244m│[m
+    [38;5;246m3. [m[38;5;246mType something else[m        [38;5;244m│[m | Errors | Uptime |                        [38;5;244m│[m
+                                  [38;5;244m│[m +--------+--------+                        [38;5;244m│[m
+                                  [38;5;244m╰────────────────────────────────────────────╯[m
 
-[38;5;246mNotes: press n to add notes[m
+  [38;5;246mNotes: press n to add notes[m
 
-[38;5;246mEnter to select · ↑/↓ to navigate · n to add notes · Esc to cancel[m
+  [38;5;246m↑/↓ to navigate · Enter to select · n to add notes · Esc to cancel[m

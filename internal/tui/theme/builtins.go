@@ -225,10 +225,12 @@ func ansi16Specs(dark bool) [numTokens]Spec {
 	s[BashMessageBg] = Spec{FG: ansi.White, BG: ansi.Black}
 	s[BriefLabelYou] = Spec{FG: ansi.BrightWhite}
 	s[Background] = Spec{FG: ansi.BrightCyan}
+	s[DiffPanelBg] = Spec{BG: ansi.Black}
 	s[BriefLabelClaude] = Spec{FG: ansi.BrightRed}
 	if !dark {
 		s[BriefLabelYou] = Spec{FG: ansi.Blue}
 		s[Background] = Spec{FG: ansi.Cyan}
+		s[DiffPanelBg] = Spec{BG: ansi.BrightWhite}
 		s[UserMessageBg] = Spec{FG: ansi.Black, BG: ansi.White}
 		s[BashMessageBg] = Spec{FG: ansi.Black, BG: ansi.BrightWhite}
 	}

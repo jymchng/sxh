@@ -164,6 +164,10 @@ type ToolRenderer struct {
 	// comment is not drawn (it went to the model; Claude Code draws
 	// none). nil, or a nil return, means "Not run · rejected".
 	Denied func(call, result *state.Item, c RenderCtx) []string
+	// Whole, when set, renders a finished call with its header (Claude
+	// Code's `● Answered Claude's questions:`); a nil return means the
+	// usual header and body.
+	Whole func(call, result *state.Item, c RenderCtx) []string
 	// Hidden draws nothing for the tool's calls, in the detailed view
 	// too (Claude Code's ScheduleWakeup: renderToolUseMessage is null).
 	Hidden bool

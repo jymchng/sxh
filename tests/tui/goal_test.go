@@ -73,9 +73,14 @@ func TestGoalStatusRows(t *testing.T) {
 		term.WaitFlat("Goal achieved")
 		s := term.WaitFor(harness.Not("/goal active"))
 		term.Checkpoint("goal-rows")
-		notMet := s.Row("◯ Goal not yet met… continuing (ctrl+o to expand)")
+		notMet := s.Row("◯ Goal not yet met… continuing")
 		if notMet < 0 {
 			t.Fatalf("no not-met row:\n%s", s.Framed())
+		}
+		// Claude Code's fullscreen renderer (sxh's only one) shows no
+		// expand hint on the row.
+		if s.Contains("(ctrl+o to expand)") {
+			t.Errorf("expand hint on a goal row:\n%s", s.Framed())
 		}
 		if !goalAchievedRow.MatchString(s.String()) {
 			t.Errorf("achieved row differs:\n%s", s.Framed())

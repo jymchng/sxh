@@ -328,9 +328,12 @@ func TestQuestionPaneSingle(t *testing.T) {
 	q := NewQuestion(in, QuestionOptions{CanAnswer: true})
 	got := plain(q.View(e, 80, 40))
 	want := []string{
-		" ☐ Filename", "Should I name the file gamma.txt or delta.txt?",
-		"❯ 1. gamma.txt", "     Use gamma.txt as the filename.", "  2. delta.txt", "  3. Type something.",
-		"  4. Chat about this", "Enter to select · ↑/↓ to navigate · Esc to cancel",
+		// Claude Code 2.1.339's dialog, at a two-column margin.
+		"  Ask · Filename\n\n  Should I name the file gamma.txt or delta.txt?\n  ❯ 1. gamma.txt\n       Use gamma.txt as the filename.\n    2. delta.txt",
+		"    3. Type something else\n\n  ↑/↓ to navigate · Enter to select · Esc to cancel",
+	}
+	if strings.Contains(got, "Chat about this") {
+		t.Fatalf("2.1.339 has no chat row:\n%s", got)
 	}
 	for _, w := range want {
 		if !strings.Contains(got, w) {
@@ -351,10 +354,10 @@ func TestQuestionPaneSingle(t *testing.T) {
 	if o, _ := a.Answers["Should I name the file gamma.txt or delta.txt?"].(map[string]string); !ok || o["other"] != "epsilon 1.txt" {
 		t.Fatalf("other = %#v", a)
 	}
-	// Chat about this and Esc decline.
+	// There is no fourth row; Esc declines.
 	q = NewQuestion(in, QuestionOptions{CanAnswer: true})
-	if c, ok := act(t, e, q, key("4")).(InteractionCancelIntent); !ok || !strings.Contains(c.Reason, "chat") {
-		t.Fatalf("chat = %#v", c)
+	if m := act(t, e, q, key("4")); m != nil {
+		t.Fatalf("4 = %#v", m)
 	}
 	q = NewQuestion(in, QuestionOptions{CanAnswer: true})
 	if c, ok := act(t, e, q, key("esc")).(InteractionCancelIntent); !ok || c.Kind != state.KindQuestion {
@@ -368,13 +371,15 @@ func TestQuestionPaneTabsMultiSelectReview(t *testing.T) {
 	s := interactionSession(t, state.KindQuestion, questionPayload(false, 2), "controller")
 	e := env(s, "questions")
 	q := NewQuestion(state.InteractionByID(s, "int-1"), QuestionOptions{CanAnswer: true})
-	if got := plain(q.View(e, 80, 40)); !strings.Contains(got, "←  ☐ Filename  ☐ Features  ✔ Submit  →") ||
-		!strings.Contains(got, "Tab/Arrow keys to navigate") {
-		t.Fatalf("chips:\n%s", got)
+	if got := plain(q.View(e, 80, 40)); !strings.Contains(got, "  Ask  Filename   Features   Submit\n") ||
+		!strings.Contains(got, "↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to cancel") {
+		t.Fatalf("tabs:\n%s", got)
 	}
 	act(t, e, q, key("1")) // answers Filename, moves to Features
 	got := plain(q.View(e, 80, 40))
-	if !strings.Contains(got, "☒ Filename") || !strings.Contains(got, "Which features?") || !strings.Contains(got, "[ ] auth") {
+	if !strings.Contains(got, "  Ask  Filename ✔   Features   Submit") || !strings.Contains(got, "Which features?") ||
+		!strings.Contains(got, "  ❯ 1. [ ] auth") || !strings.Contains(got, "[ ] Type something else\n       Next\n") ||
+		!strings.Contains(got, "↑/↓ to navigate · ←/→ to switch · Space to toggle · Esc to cancel") {
 		t.Fatalf("second tab:\n%s", got)
 	}
 	act(t, e, q, key("space"))
@@ -386,7 +391,7 @@ func TestQuestionPaneTabsMultiSelectReview(t *testing.T) {
 	}
 	act(t, e, q, key("tab"))
 	got = plain(q.View(e, 80, 40))
-	if !strings.Contains(got, "Review your answers") || !strings.Contains(got, "→ gamma.txt") || !strings.Contains(got, "→ auth, audit") {
+	if !strings.Contains(got, "  Filename:  gamma.txt\n  Features:  auth, audit\n\n  ❯ 1. Submit answers\n    2. Cancel\n") {
 		t.Fatalf("review:\n%s", got)
 	}
 	a, ok := act(t, e, q, key("enter")).(QuestionAnswerIntent)

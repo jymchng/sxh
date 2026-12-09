@@ -62,7 +62,7 @@ func TestInputOmitsWhatIsUnknown(t *testing.T) {
 		Sxh:           &InputSxh{SessionState: "ACTIVE", Connection: "connected"},
 	})
 	for _, want := range []string{`"model":{"id":"m","display_name":"M"}`, `"effort":{"level":"high"}`, `"workspace":{"current_dir":"/w","project_dir":"/p","added_dirs":null}`,
-		`"cost":{"total_cost_usd":0.5,"total_api_duration_ms":900}`, `"used_percentage":12`, `"pending_approvals":0`} {
+		`"cost":{"total_cost_usd":0.5,"total_duration_ms":0,"total_api_duration_ms":900,"total_lines_added":0,"total_lines_removed":0}`, `"used_percentage":12`, `"pending_approvals":0`} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("input lacks %s: %s", want, raw)
 		}

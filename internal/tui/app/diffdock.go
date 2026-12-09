@@ -13,6 +13,8 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // The side diff panel (REND-20), as Claude Code 2.1.339: /diff shows or
@@ -42,6 +44,14 @@ func dockUI(m *Model) *dockState { return feature[dockState](m, "diff_dock") }
 const dockRefresh = time.Second
 
 func init() {
+	diffview.HighlightLine = func(line, file string, th *theme.Theme) []diffview.Segment {
+		segs := transcript.HighlightLine(line, file, th)
+		out := make([]diffview.Segment, len(segs))
+		for i, s := range segs {
+			out[i] = diffview.Segment{Text: s.Text, Spec: s.Spec}
+		}
+		return out
+	}
 	RegisterActionHandler(keymap.AppCycleDiffBase, func(m *Model, _ string) tea.Cmd {
 		st := dockUI(m)
 		if !st.open {
