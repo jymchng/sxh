@@ -432,6 +432,7 @@ when two reviews met them; the wave tables above name each once.
 #### Permissions
 
 ##### Amend before approve: re-validate and enable in the TUI
+- Status (2026-12-09, branch worktree-agent-perms3): verified done (v0.1.54). The amended input is evaluated again and a stricter verdict refuses it (TestApproveUpdatedInput, TestApproveUpdatedInputDenied); the gates approval_updated_input and permission_amend are advertised; TestPermissionAmendInputGate, TestPermissionAmendFieldView.
 - IDs: PERM-05
 - Claude Code: the prompt's `Tab to amend` adds feedback text to Yes/No (bundle `yesInputMode`, `noInputMode`, `editablePrefix` for the Bash rule prefix); hooks and SDK `updatedInput` replace the input. The sxh requirement asks to edit the command itself, then approve the amended version, both recorded.
 - sxh now: permission.approve {updated_input} (feature approval_updated_input; internal/server/routes_permissions.go, internal/permissions/service.go, internal/tools/updated_input.go; TestApproveUpdatedInput) is recorded with the decision but is not re-evaluated; the TUI's Ctrl+E is gated on `permission_amend`, which no daemon advertises (internal/tui/daemonlink/gates_permissions.go).
@@ -442,6 +443,7 @@ when two reviews met them; the wave tables above name each once.
 - Owner decision: none
 
 ##### Hook denials in Recently blocked
+- Status (2026-12-09, branch worktree-agent-perms3): verified done (v0.1.52). internal/extensions/module/hooks_blocked.go records permission.blocked {source: "hook", hook_event, command}; the dialog lists it (TestPreToolUseHookDecisions, TestPermissionsRecentlyBlockedAsClaudeCode).
 - IDs: PERM-14
 - Claude Code: Recently blocked lists auto-mode denials only (adapted requirement asks for policy, hook and dontAsk denials too).
 - sxh now: permission.blocked records deny rules, plan, dontAsk, denyInsteadOfPrompting and classifier blocks; a PreToolUse/PermissionRequest hook denial is only an error tool result (internal/extensions/module/hooks.go preToolUse, permissionHooks). PermissionDenied hooks run since v0.1.49 (not the record).
@@ -664,6 +666,7 @@ when two reviews met them; the wave tables above name each once.
 - Owner decision: how to run mod code (options: out-of-process sandboxed mods with a declarative UI protocol / WASM in the TUI / never, record a deviation)
 
 ##### MCP permission prompt "About" block and collapsed-group pop-out
+- Status (2026-12-09, branch worktree-agent-perms3): the About block is done (approval `about` from the tool description: internal/tools/about.go, internal/extensions/module/mcp_about.go, internal/tui/dialogs/permission.go; TestPermissionAnswersAsClaudeCode). The pop-out rule of the collapsed group is not part of this branch.
 - IDs: EXT-08 (1), (6); knowledge: 08: "Collapsed group: MCP calls fold"
 - Claude Code: the prompt shows `About the <server> — <Tool Title>:` and the tool description; a failed call of an unknown server pops out of the collapsed group (bundle `popsOutOnError`)
 - sxh now: title and arguments only (internal/tui/dialogs/permission.go); failed calls stay in the group (internal/tui/transcript/group.go)
@@ -2080,6 +2083,7 @@ Statuses describe main (cf0bba63). Entries that several reviewers found are merg
 - Owner decision: none (parity2 recorded the gateway fallback)
 
 ##### Permission dialog options and Write dialog last option
+- Status (2026-12-09, branch worktree-agent-perms3): done, both findings. Plain `No` until Tab, the placeholders `and tell sxh what to do next` / `and tell sxh what to do differently`, `Yes, and switch to auto mode` with its tip, Claude Code 2.1.339's labels (docs/cc-parity/permission-prompts.md), the absolute path of a refused write in the detailed view (internal/tui/transcript/tool_write.go; TestRejectedEditNoteAndRejectedWrite).
 - Finding "Permission dialog options and Write dialog last option":
   - IDs: PERM-01..06; knowledge: 14-tui.md: "Bash permission dialog options", "Write dialog:", "Write dialog Esc or No"
   - Claude Code: `Yes`, `Yes, and always allow access to <dir> from this project`, `Yes, and switch to auto mode · auto mode handles these prompts for you`, `No` (Tab turns it into `No, and tell Claude what to do differently`); Write: `3. No`; verbose rejected write uses the absolute path (captures p1-dialog, p5-amend, e1-write-dialog, e3-write-esc-verbose)
@@ -2120,6 +2124,7 @@ Statuses describe main (cf0bba63). Entries that several reviewers found are merg
   - Owner decision: none
 
 ##### Unknown model notice text
+- Status (2026-12-09, branch worktree-agent-perms3): done with Claude Code's text and sxh's assumed window (`assumed_context_window` on the session model; internal/tui/app/cmd_model.go).
 - IDs: LAUNCH (model warnings); knowledge: 14-tui.md: "Startup notice for an unknown model"
 - Claude Code: `⚠ Model "<m>" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see the docs`
 - sxh now: `… · context window unknown · /model lists the models` (internal/tui/app/cmd_model.go)
@@ -2420,6 +2425,7 @@ Statuses describe main (cf0bba63). Entries that several reviewers found are merg
 - Owner decision: none
 
 ##### MCP permission prompt `About the … Tool:` line
+- Status (2026-12-09, branch worktree-agent-perms3): done. Claude Code draws it in the permission prompt (`About the <server> — <tool> Tool:` and the description, docs/cc-parity/permission-prompts.md); sxh does the same.
 - IDs: PERM-01; knowledge: 14-tui.md: "MCP prompt title" (l.457)
 - Claude Code: for an MCP tool an italic `About the <name> Tool:` line (bundle: `t.isMcp&&…["About the ",…," Tool:"]`)
 - sxh now: only the `<server> — <tool>: (MCP)` line (internal/tui/dialogs/permission.go)
