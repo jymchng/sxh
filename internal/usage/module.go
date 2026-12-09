@@ -98,6 +98,14 @@ func (m *Module) Init(s *application.Services) error {
 		defer cancel()
 		return m.catalog.ResolveRef(ctx, current, ref)
 	})
+	s.SetModelCanonicalizer(func(ctx context.Context, provider, model string) string {
+		ctx, cancel := context.WithTimeout(ctx, resolveTimeout)
+		defer cancel()
+		if info, known, _ := m.catalog.Resolve(ctx, provider, model); known && info.ID != "" {
+			return info.ID
+		}
+		return model
+	})
 	s.RegisterConfigValidator(application.ConfigProvider, m.validateProvider)
 	s.RegisterConfigValidator(application.ConfigModel, m.validateModel)
 	s.AddHooks(&agent.Hooks{

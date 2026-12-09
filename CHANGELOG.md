@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — wire, memory, tools and code review as Claude Code's (wave 3D)
+## v0.1.57 — 2026-12-09 — wire, memory, tools and code review as Claude Code's (wave 3D)
 
 ### Changed
 - **Requests to an Anthropic provider have Claude Code 2.1.339's shape**:
@@ -45,6 +45,25 @@
   with Claude Code's `Load the tool first` text.
 - **/code-review** reads `--include-nits` and `--include-pre-existing`
   (Claude Code 2.1.339) and keeps them out of the review target.
+### Fixed
+- **Model aliases work in every request.** A session whose model is an
+  alias ("sonnet", for example from a main-thread agent's `model:` or
+  the settings) sent the alias itself to the provider in compaction,
+  `/btw` and summaries ("not_found_error: model: sonnet"). As in Claude
+  Code, the alias stays in the settings and every request names the
+  model id: the provider's own alias, else on an anthropic provider
+  `ANTHROPIC_DEFAULT_<ALIAS>_MODEL` or Claude Code's alias table.
+- **Ctrl+B right after a Bash call starts moves it to the background.**
+  A request that came before the command's process existed was refused;
+  the daemon now waits up to 3 s for it.
+- **MEMORY.md byte cap is 25,000** as in Claude Code (was 25,600).
+
+### Changed
+- **Session-only scheduled jobs end when the daemon restarts.** A
+  CronCreate job without `durable: true` is session-only, as in Claude
+  Code (where it ends when Claude exits); before, every job survived a
+  restart.
+
 ## v0.1.56 — 2026-12-09 — error causes shown; ConfigChange veto race
 
 ### Fixed
