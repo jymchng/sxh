@@ -52,6 +52,8 @@ type Call struct {
 	CacheWrite1hTokens int64
 	DurationMS         int64
 	StopReason         string
+	// Attribution says what the call worked for (SESS-25).
+	Attribution sqlite.UsageAttribution
 }
 
 // Recorded is the outcome of recording a call.
@@ -74,7 +76,7 @@ func (s *Service) RecordTx(ctx context.Context, r sqlite.Runner, c Call) (Record
 		Provider: c.Provider, Model: c.Model,
 		InputTokens: c.InputTokens, OutputTokens: c.OutputTokens,
 		CacheReadTokens: c.CacheReadTokens, CacheWriteTokens: c.CacheWriteTokens,
-		DurationMS: c.DurationMS, StopReason: c.StopReason,
+		DurationMS: c.DurationMS, StopReason: c.StopReason, Attribution: c.Attribution,
 	}
 	var out Recorded
 	if s.pricer != nil {
@@ -117,6 +119,9 @@ func (s *Service) EnrichEvent(ctx context.Context, r sqlite.Runner, sessionID st
 		StopReason:       str(payload["stop_reason"]),
 
 		CacheWrite1hTokens: num(payload["cache_write_1h_tokens"]),
+	}
+	if a, ok := payload[attributionKey].(sqlite.UsageAttribution); ok {
+		c.Attribution = a
 	}
 	rec, err := s.RecordTx(ctx, r, c)
 	if err != nil {

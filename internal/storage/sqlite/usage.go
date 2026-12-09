@@ -30,6 +30,34 @@ type UsageRecord struct {
 	CostMicroUSD int64
 	StopReason   string
 	CreatedAt    time.Time
+	// Attribution says what the call worked for (migration 0046).
+	Attribution UsageAttribution
+}
+
+// UsageAttribution is what a model call is attributed to (SESS-25).
+type UsageAttribution struct {
+	// AgentType is the child agent type of the session that made the
+	// call ("" for a main conversation).
+	AgentType string
+	// Skill, Plugin and MCPServer name the skill, plugin and MCP server
+	// whose work the call continued ("" when none).
+	Skill     string
+	Plugin    string
+	MCPServer string
+	// ScheduleID is the schedule that started the call's turn.
+	ScheduleID string
+	// Effort is the effort the call was sent with.
+	Effort string
+	// Subagent: the call was made by a child session; Workflow: by a
+	// workflow agent.
+	Subagent bool
+	Workflow bool
+	// AlwaysOnTokens is the size of the context every request of the
+	// session starts with (system prompt, tools, instructions) when it
+	// is over 40,000 tokens; LargeToolResultTokens the tokens of large
+	// tool results (over 10,000) the request carried.
+	AlwaysOnTokens        int64
+	LargeToolResultTokens int64
 }
 
 // UsageTotals aggregates usage records. The four token figures are
@@ -98,12 +126,17 @@ func (UsageRepo) InsertTx(ctx context.Context, r Runner, u *UsageRecord) error {
 	if u.Priced {
 		priced = 1
 	}
+	a := u.Attribution
 	_, err := r.ExecContext(ctx, `INSERT INTO usage_records
 		(id, session_id, turn_id, iteration, provider, model, input_tokens, output_tokens,
-		 cache_read_tokens, cache_write_tokens, duration_ms, priced, cost_micro_usd, stop_reason, created_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		 cache_read_tokens, cache_write_tokens, duration_ms, priced, cost_micro_usd, stop_reason, created_at,
+		 agent_type, skill, plugin, mcp_server, schedule_id, effort, subagent, workflow,
+		 always_on_tokens, large_tool_result_tokens)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		u.ID, u.SessionID, u.TurnID, u.Iteration, u.Provider, u.Model, u.InputTokens, u.OutputTokens,
-		u.CacheReadTokens, u.CacheWriteTokens, u.DurationMS, priced, u.CostMicroUSD, u.StopReason, nano(u.CreatedAt))
+		u.CacheReadTokens, u.CacheWriteTokens, u.DurationMS, priced, u.CostMicroUSD, u.StopReason, nano(u.CreatedAt),
+		a.AgentType, a.Skill, a.Plugin, a.MCPServer, a.ScheduleID, a.Effort, boolInt(a.Subagent), boolInt(a.Workflow),
+		a.AlwaysOnTokens, a.LargeToolResultTokens)
 	if err != nil {
 		return fmt.Errorf("sqlite: insert usage record: %w", err)
 	}

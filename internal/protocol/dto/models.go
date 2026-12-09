@@ -213,6 +213,13 @@ type SessionUsageResult struct {
 	// sessions (subagents) whose usage is rolled into the figures.
 	IncludeChildren bool     `json:"include_children"`
 	Children        []string `json:"children,omitempty"`
+	// PromptCache is the session's own conversation cache state
+	// (feature prompt_cache_state); omitted before its first request
+	// since the daemon started.
+	PromptCache *PromptCacheState `json:"prompt_cache,omitempty"`
+	// RateLimits are the windows of the session's provider (feature
+	// rate_limits).
+	RateLimits []RateLimitWindow `json:"rate_limits,omitempty"`
 }
 
 // RuntimeUsageResult is the result of runtime.usage.
@@ -223,6 +230,11 @@ type RuntimeUsageResult struct {
 	Sessions int64        `json:"sessions"`
 	// Stats is present when the request asked for it (stats: true).
 	Stats *UsageStats `json:"stats,omitempty"`
+	// RateLimits are every provider's windows (feature rate_limits).
+	RateLimits []RateLimitWindow `json:"rate_limits,omitempty"`
+	// Attribution is present when the request asked for it
+	// (attribution: true; feature usage_attribution).
+	Attribution *UsageAttribution `json:"attribution,omitempty"`
 }
 
 // UsageStats is the activity aggregate of the Stats tab (SESS-24). Tokens
@@ -279,4 +291,153 @@ type DayTokens struct {
 type SessionSpan struct {
 	SessionID  string `json:"session_id"`
 	DurationMS int64  `json:"duration_ms"`
+}
+
+// PromptCacheState is the prompt-cache health of a session's
+// conversation (SESS-20; feature prompt_cache_state), in the shape of
+// Claude Code 2.1.337's status line prompt_cache object. Times are Unix
+// epoch seconds.
+type PromptCacheState struct {
+	// Warm: the cached prefix is still inside its lifetime now (false
+	// when the last response reported no cache tokens).
+	Warm bool `json:"warm"`
+	// CachingObserved: some response reported cache tokens (false when
+	// caching is off or the provider reports none).
+	CachingObserved bool `json:"caching_observed"`
+	// TTL is the lifetime the last request wrote ("5m" or "1h").
+	TTL string `json:"ttl"`
+	// ExpiresAt is when the prefix goes cold; null when the last
+	// response reported no cache tokens.
+	ExpiresAt *int64 `json:"expires_at"`
+	// Requests counts the conversation's requests since the daemon
+	// started following the session.
+	Requests int64 `json:"requests"`
+	Hits     int64 `json:"hits"`
+	// Misses counts requests whose cached prefix shrank materially
+	// without a compaction explaining it; ExpectedRebuilds those a
+	// compaction announced; ColdStarts the first cached requests.
+	Misses           int64 `json:"misses"`
+	ExpectedRebuilds int64 `json:"expected_rebuilds"`
+	ColdStarts       int64 `json:"cold_starts"`
+	// HitRatio is cache_read / (cache_read + cache_write + uncached
+	// input), 0-1; null before any input.
+	HitRatio          *float64 `json:"hit_ratio"`
+	CacheWriteTokens  int64    `json:"cache_write_tokens"`
+	MissRecacheTokens int64    `json:"miss_recache_tokens"`
+	LastMissAt        *int64   `json:"last_miss_at"`
+	// LastMissCause is the likely cause of the most recent miss; null
+	// when none was diagnosed.
+	LastMissCause *PromptCacheMissCause `json:"last_miss_cause"`
+	// MissCauses counts the misses per diagnosed cause.
+	MissCauses map[string]int64 `json:"miss_causes"`
+	// RecacheTokensIfCold is what the next request re-caches if the
+	// cache is cold by then; null right after a compaction.
+	RecacheTokensIfCold *int64 `json:"recache_tokens_if_cold"`
+	// LastActivityAt is the time of the last request (sxh: Claude Code
+	// keeps it in memory for its /usage line).
+	LastActivityAt *int64 `json:"last_activity_at"`
+}
+
+// PromptCacheMissCause is the diagnosis of a cache miss. Causes come from
+// Claude Code's closed set: system_prompt_changed, tools_changed,
+// model_changed, fast_mode_changed, cache_scope_or_ttl_changed,
+// betas_changed, effort_changed, thinking_mode_changed,
+// thinking_display_changed, extra_body_changed, messages_rewritten,
+// ttl_expired_5m, ttl_expired_1h, likely_server_side, unknown.
+type PromptCacheMissCause struct {
+	Causes          []string `json:"causes"`
+	ToolsAdded      *int64   `json:"tools_added,omitempty"`
+	ToolsRemoved    *int64   `json:"tools_removed,omitempty"`
+	SystemCharDelta *int64   `json:"system_char_delta,omitempty"`
+}
+
+// RateLimitWindow is one provider-reported rate-limit window (SESS-26;
+// feature rate_limits).
+type RateLimitWindow struct {
+	Provider string `json:"provider"`
+	// Name is five_hour, seven_day, seven_day_overage_included, overage
+	// (Anthropic's unified windows) or requests, tokens, input_tokens,
+	// output_tokens (per-key limits).
+	Name           string  `json:"name"`
+	Label          string  `json:"label"`
+	UsedPercentage float64 `json:"used_percentage"`
+	// ResetsAt is in Unix epoch seconds (omitted when not reported).
+	ResetsAt  *int64 `json:"resets_at,omitempty"`
+	Limit     int64  `json:"limit,omitempty"`
+	Remaining int64  `json:"remaining,omitempty"`
+	Status    string `json:"status,omitempty"`
+	// Warning: the window passed a warning threshold (75% or 95%) or
+	// the provider said so.
+	Warning    bool  `json:"warning"`
+	ObservedAt int64 `json:"observed_at"`
+}
+
+// UsageAttribution is runtime.usage's attribution (SESS-25; feature
+// usage_attribution): what contributed to the usage of every session on
+// the daemon over the last 24 hours and 7 days, approximately (shares
+// overlap), as Claude Code's "What's contributing to your usage?".
+type UsageAttribution struct {
+	Day  UsageBehaviors `json:"day"`
+	Week UsageBehaviors `json:"week"`
+}
+
+// UsageBehaviors is one window of the attribution. Shares are of the
+// window's weighted usage (Claude Code's cost proxy: cache reads, 10 ×
+// uncached input, 12.5 × cache writes and 50 × output, times a model
+// tier).
+type UsageBehaviors struct {
+	TotalWeight  float64 `json:"total_weight"`
+	Requests     int64   `json:"requests"`
+	Sessions     int64   `json:"sessions"`
+	PeakParallel int64   `json:"peak_parallel"`
+	// Behaviors are Claude Code's behaviour buckets (cache_miss,
+	// long_context, subagent_heavy, high_parallel, cron, max_effort,
+	// workflow, always_on_context, large_tool_results), largest first.
+	Behaviors       []UsageBehavior       `json:"behaviors"`
+	Agents          []UsageShare          `json:"agents"`
+	Skills          []UsageShare          `json:"skills"`
+	Plugins         []UsageShare          `json:"plugins"`
+	MCPServers      []UsageShare          `json:"mcp_servers"`
+	Loops           []UsageLoop           `json:"loops"`
+	Recommendations []UsageRecommendation `json:"recommendations"`
+}
+
+// UsageBehavior is one behaviour bucket.
+type UsageBehavior struct {
+	Key    string  `json:"key"`
+	Pct    int64   `json:"pct"`
+	Count  int64   `json:"count"`
+	Weight float64 `json:"weight"`
+}
+
+// UsageShare is one name's share of a window, in percent.
+type UsageShare struct {
+	Name string `json:"name"`
+	Pct  int64  `json:"pct"`
+}
+
+// UsageLoop is one scheduled prompt's usage in a window.
+type UsageLoop struct {
+	Prompt    string `json:"prompt"`
+	Cron      string `json:"cron,omitempty"`
+	IntervalS int64  `json:"interval_s,omitempty"`
+	// Dynamic: a wake-up the model sets each time (ScheduleWakeup).
+	Dynamic   bool  `json:"dynamic,omitempty"`
+	Runs      int64 `json:"runs"`
+	Tokens    int64 `json:"tokens"`
+	LastRunAt int64 `json:"last_run_at,omitempty"`
+}
+
+// UsageRecommendation is one of at most five suggestions. Command is a
+// slash command that applies it (Switch: it changes a setting at once;
+// otherwise "run <command>" is shown); Prompt is a request to the model
+// that applies it.
+type UsageRecommendation struct {
+	Key     string `json:"key"`
+	Pct     int64  `json:"pct"`
+	Title   string `json:"title"`
+	Detail  string `json:"detail,omitempty"`
+	Command string `json:"command,omitempty"`
+	Switch  bool   `json:"switch,omitempty"`
+	Prompt  string `json:"prompt,omitempty"`
 }

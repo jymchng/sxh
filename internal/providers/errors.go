@@ -132,6 +132,7 @@ func Classify(provider string, statusCode int, err error) *Error {
 // overrides the retry decision, as in Claude Code. The request id and
 // the Retry-After wait are kept, and body (truncated) is the message.
 func ClassifyResponse(provider string, resp *http.Response, body []byte) *Error {
+	ObserveRateLimits(provider, resp.Header)
 	pe := Classify(provider, resp.StatusCode, nil)
 	switch strings.ToLower(strings.TrimSpace(resp.Header.Get("x-should-retry"))) {
 	case "true":
