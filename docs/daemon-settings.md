@@ -556,6 +556,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_TOTAL_TOKENS_REMINDER_BUDGET` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER_BUDGET` | reads | starting budget of the padded-countdown reminder, tokens (default 15000000); wins over totalTokensReminderBudget |
 | `SXH_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN` | `CLAUDE_CODE_TOTAL_TOKENS_REMINDER_AFTER_USER_TURN` | reads | reminder after each user prompt and re-anchored padded countdown (default on); wins over totalTokensReminderAfterUserTurn |
 | `SXH_DISABLE_FAST_MODE` | `CLAUDE_CODE_DISABLE_FAST_MODE` | reads | no fast mode: /fast is refused and requests never ask for fast output |
+| `SXH_EFFORT_LEVEL` | `CLAUDE_CODE_EFFORT_LEVEL` | reads | effort of every model call of the session, over the session's /effort and the settings (auto or unset: the model's default), clamped by maxEffortLevel; a per-turn effort (ultrathink) still wins; --effort does not set it |
 | `SXH_MAX_THINKING_TOKENS` | `MAX_THINKING_TOKENS` | reads | thinking budget of models that take one (above 0 turns thinking on, 0 turns it off); --thinking and the session's Alt+T switch win, it wins over alwaysThinkingEnabled; --max-thinking-tokens sets it |
 | `SXH_DISABLE_THINKING` | `CLAUDE_CODE_DISABLE_THINKING` | reads | no thinking in any model request, over every other thinking control |
 | `SXH_DISABLE_ADAPTIVE_THINKING` | `CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING` | reads | the 4.6 models (opus-4-6, sonnet-4-6) take a thinking budget instead of adaptive thinking |

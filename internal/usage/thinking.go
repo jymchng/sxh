@@ -150,3 +150,27 @@ func adaptiveOptional(id string) bool {
 	l := strings.ToLower(id)
 	return strings.Contains(l, "opus-4-6") || strings.Contains(l, "sonnet-4-6")
 }
+
+// EnvEffortLevel is Claude Code's CLAUDE_CODE_EFFORT_LEVEL: the effort of
+// every call of the session ("auto" or "unset": the model's default).
+const EnvEffortLevel = "CLAUDE_CODE_EFFORT_LEVEL"
+
+// envEffort reads CLAUDE_CODE_EFFORT_LEVEL (Claude Code's VE): set=false
+// when it is unset or not a level; level "" for auto.
+func envEffort(lookup netx.Lookup) (level string, set bool) {
+	v, ok := lookup(EnvEffortLevel)
+	v = strings.ToLower(strings.TrimSpace(v))
+	if !ok || v == "" {
+		return "", false
+	}
+	switch v {
+	case "auto", "unset":
+		return "", true
+	case "low", "medium", "high", "xhigh", "max":
+		return v, true
+	}
+	return "", false
+}
+
+// envEffortFor is envEffort in the session's environment.
+func envEffortFor(ctx context.Context) (string, bool) { return envEffort(netx.LookupFor(ctx)) }

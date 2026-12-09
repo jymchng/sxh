@@ -261,13 +261,22 @@ func (m *Module) turnEffort(ctx context.Context, st *turnState, turnID string) s
 func (m *Module) beforeModelCall(ctx context.Context, cs *agent.CallState) error {
 	st := m.turn(cs.TurnID)
 	want := cs.Request.Effort
+	snap, _ := m.app.SettingsForSession(ctx, cs.SessionID)
+	if e, set := envEffortFor(ctx); set {
+		// CLAUDE_CODE_EFFORT_LEVEL wins over the session's effort and the
+		// settings ("auto"/"unset": the model's default), under
+		// maxEffortLevel.
+		want = e
+		if e != "" && snap != nil {
+			want = snap.Effort(cs.Request.Model, e)
+		}
+	}
 	if e := m.turnEffort(ctx, st, cs.TurnID); e != "" {
 		want = e
 	}
 	rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	info, _, _ := m.catalog.Resolve(rctx, cs.ProviderName, cs.Request.Model)
 	cancel()
-	snap, _ := m.app.SettingsForSession(ctx, cs.SessionID)
 	think := m.thinkingFor(ctx, cs.SessionID, snap)
 	m.apply(cs, cs.ProviderName, info, want, think)
 	m.installFallback(ctx, cs, st, snap, info, want, think)

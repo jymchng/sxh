@@ -62,3 +62,27 @@ func TestThinkingResolution(t *testing.T) {
 		})
 	}
 }
+
+// CLAUDE_CODE_EFFORT_LEVEL (and SXH_EFFORT_LEVEL) as Claude Code's VE.
+func TestEnvEffort(t *testing.T) {
+	for v, want := range map[string]struct {
+		level string
+		set   bool
+	}{"": {"", false}, "auto": {"", true}, "Unset": {"", true}, "MAX": {"max", true}, "medium": {"medium", true}, "bogus": {"", false}} {
+		env := map[string]string{}
+		if v != "" {
+			env["CLAUDE_CODE_EFFORT_LEVEL"] = v
+		}
+		l, set := envEffort(netx.Aliased(func(k string) (string, bool) { x, ok := env[k]; return x, ok }))
+		if l != want.level || set != want.set {
+			t.Errorf("%q: %q %v", v, l, set)
+		}
+	}
+	l, _ := envEffort(netx.Aliased(func(k string) (string, bool) {
+		x, ok := map[string]string{"CLAUDE_CODE_EFFORT_LEVEL": "low", "SXH_EFFORT_LEVEL": "high"}[k]
+		return x, ok
+	}))
+	if l != "high" {
+		t.Errorf("SXH_ alias: %q", l)
+	}
+}
