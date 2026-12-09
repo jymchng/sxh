@@ -190,6 +190,12 @@ func (m *Module) policyFor(ctx context.Context, sess *session.Session, provider,
 	if p.Configured > 0 && p.Configured < window {
 		window = p.Configured
 	}
+	// A subagent's definition may lower the window it inherits (Claude
+	// Code's autoCompactWindow frontmatter key).
+	if n, err := strconv.ParseInt(sess.Config["agent_auto_compact_window"], 10, 64); err == nil && n > 0 && n < window {
+		window = n
+		p.Configured, p.ConfiguredSource = n, "agent"
+	}
 	reserve := int64(outputReserveCap)
 	if mo := m.maxOutputFor(ctx, provider, model); mo > 0 && mo < reserve {
 		reserve = mo

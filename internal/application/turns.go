@@ -133,6 +133,7 @@ func (s *Services) TurnSubmitWith(ctx context.Context, opts SubmitOptions) (*tur
 			return nil, fmt.Errorf("%w: %s", ErrConflict, u.Message())
 		}
 	}
+	opts.Input = s.withInitialPrompt(ctx, sess, opts)
 	res, err := s.askActorWithin(ctx, opts.SessionID, cmdSubmit{opts: opts}, s.turnStartAskTimeout())
 	if err != nil {
 		return nil, err

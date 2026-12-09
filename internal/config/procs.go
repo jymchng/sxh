@@ -105,16 +105,16 @@ func validateProcsArea(c *Config) error {
 		}
 	}
 	for name, d := range map[string]Duration{
-		"processes.stop_grace":            c.Processes.StopGrace,
-		"processes.idle_reap_after":       c.Processes.IdleReapAfter,
-		"monitors.default_deadline":       c.Monitors.DefaultDeadline,
-		"monitors.max_deadline":           c.Monitors.MaxDeadline,
-		"monitors.batch_window":           c.Monitors.BatchWindow,
-		"schedules.tick":                  c.Schedules.Tick,
-		"schedules.min_interval":          c.Schedules.MinInterval,
-		"schedules.default_expiry":        c.Schedules.DefaultExpiry,
-		"schedules.max_wakeup":            c.Schedules.MaxWakeup,
-		"goals.eval_timeout":              c.Goals.EvalTimeout,
+		"processes.stop_grace":      c.Processes.StopGrace,
+		"processes.idle_reap_after": c.Processes.IdleReapAfter,
+		"monitors.default_deadline": c.Monitors.DefaultDeadline,
+		"monitors.max_deadline":     c.Monitors.MaxDeadline,
+		"monitors.batch_window":     c.Monitors.BatchWindow,
+		"schedules.tick":            c.Schedules.Tick,
+		"schedules.min_interval":    c.Schedules.MinInterval,
+		"schedules.default_expiry":  c.Schedules.DefaultExpiry,
+		"schedules.max_wakeup":      c.Schedules.MaxWakeup,
+		"goals.eval_timeout":        c.Goals.EvalTimeout,
 	} {
 		if d.D() < 0 {
 			return fmt.Errorf("%s must not be negative", name)

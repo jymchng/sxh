@@ -259,6 +259,8 @@ func (m *Module) Init(s *application.Services) error {
 		})
 	}
 	s.AddHooks(m.loopHooks())
+	// A subagent's preloaded skills (its definition's skills key).
+	s.AddHooks(&agent.Hooks{Notices: []agent.Notice{{Kind: NoticeAgentSkills, Order: agent.NoticeOrderSkills, Build: m.agentSkillsNotice}}})
 	s.AddHooks(&agent.Hooks{
 		// Deferral runs after every other filter: only the tools the
 		// model may use are deferred and announced.
@@ -471,6 +473,7 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 		m.announceApprovals(ctx, sessionID, snap)
 	}
 	snap = m.withBundledSkills(ctx, sessionID, snap)
+	snap = withAgentHooks(sessionConfig, snap)
 	snap = m.withSessionSettings(ctx, sessionID, snap)
 	snap = m.withWorkflows(ctx, sessionID, snap)
 	if sessionConfig[ConfigSlashCommands] == "off" {

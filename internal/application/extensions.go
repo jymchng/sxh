@@ -250,8 +250,18 @@ func (s *Services) withPluginAgents(ctx context.Context, workspaceRoot string, s
 	added := false
 	for _, p := range provs {
 		for _, d := range p(ctx, workspaceRoot) {
-			if _, dup := set.Get(d.Name); dup {
-				set.Shadowed = append(set.Shadowed, d)
+			if old, dup := set.Get(d.Name); dup {
+				if old.Source != agents.SourceBuiltin {
+					set.Shadowed = append(set.Shadowed, d)
+					continue
+				}
+				// Claude Code ranks plugin agents above the built-ins.
+				for i := range set.Definitions {
+					if set.Definitions[i].Name == d.Name {
+						set.Shadowed = append(set.Shadowed, old)
+						set.Definitions[i] = d
+					}
+				}
 				continue
 			}
 			set.Definitions = append(set.Definitions, d)

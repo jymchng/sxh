@@ -23,6 +23,14 @@ type jsonAgent struct {
 	Memory          string          `json:"memory"`
 	Color           string          `json:"color"`
 	Background      bool            `json:"background"`
+	MCPServers      json.RawMessage `json:"mcpServers"`
+	Hooks           json.RawMessage `json:"hooks"`
+	MaxTurns        int             `json:"maxTurns"`
+	AutoCompact     int             `json:"autoCompactWindow"`
+	Skills          []string        `json:"skills"`
+	InitialPrompt   string          `json:"initialPrompt"`
+	OmitClaudeMd    bool            `json:"omitClaudeMd"`
+	Isolation       string          `json:"isolation"`
 }
 
 // ParseJSONAgents parses Claude Code's --agents JSON: an object of agent
@@ -45,8 +53,11 @@ func ParseJSONAgents(data []byte) ([]Definition, error) {
 		if err := json.Unmarshal(raw[name], &a); err != nil {
 			return nil, fmt.Errorf("agent %q: %v", name, err)
 		}
-		if !ValidName(name) {
-			return nil, fmt.Errorf("agent %q: invalid name (lowercase letters, digits, '-' and '_')", name)
+		if strings.HasPrefix(name, "-") {
+			return nil, fmt.Errorf("%s: agent names must not start with '-'", name)
+		}
+		if p := nameProblem(name); p != "" {
+			return nil, fmt.Errorf("agent %q: %s", name, p)
 		}
 		if strings.TrimSpace(a.Description) == "" {
 			return nil, fmt.Errorf("agent %q: description is required", name)
@@ -55,7 +66,40 @@ func ParseJSONAgents(data []byte) ([]Definition, error) {
 			return nil, fmt.Errorf("agent %q: prompt is required", name)
 		}
 		d := Definition{Name: name, Description: a.Description, SystemPrompt: strings.TrimSpace(a.Prompt),
-			Model: a.Model, PermissionMode: a.PermissionMode, Color: a.Color, Background: a.Background, Source: SourceFlag}
+			Model: a.Model, PermissionMode: a.PermissionMode, Background: a.Background, Source: SourceFlag,
+			InitialPrompt: strings.TrimSpace(a.InitialPrompt), OmitClaudeMd: a.OmitClaudeMd}
+		if ValidColor(a.Color) {
+			d.Color = a.Color
+		}
+		if a.MaxTurns < 0 {
+			return nil, fmt.Errorf("agent %q: maxTurns must be a positive integer", name)
+		}
+		d.MaxTurns = a.MaxTurns
+		if a.AutoCompact != 0 && a.AutoCompact < MinAutoCompactWindow {
+			return nil, fmt.Errorf("agent %q: autoCompactWindow must be at least %d", name, MinAutoCompactWindow)
+		}
+		d.AutoCompactWindow = a.AutoCompact
+		d.Skills = a.Skills
+		switch a.Isolation {
+		case "", "worktree", "remote":
+			d.Isolation = a.Isolation
+		default:
+			return nil, fmt.Errorf("agent %q: isolation must be worktree or remote", name)
+		}
+		if len(a.Hooks) > 0 && string(a.Hooks) != "null" {
+			var m map[string]json.RawMessage
+			if json.Unmarshal(a.Hooks, &m) != nil {
+				return nil, fmt.Errorf("agent %q: hooks must be an object of hook events", name)
+			}
+			d.Hooks = a.Hooks
+		}
+		if len(a.MCPServers) > 0 && string(a.MCPServers) != "null" {
+			var l []json.RawMessage
+			if json.Unmarshal(a.MCPServers, &l) != nil {
+				return nil, fmt.Errorf("agent %q: mcpServers must be a list", name)
+			}
+			d.MCPServers = a.MCPServers
+		}
 		if strings.EqualFold(d.Model, "inherit") {
 			d.Model = ""
 		}
@@ -114,6 +158,12 @@ func Overlay(set Set, defs []Definition) Set {
 		replaced := false
 		for i, old := range set.Definitions {
 			if old.Name == d.Name {
+				if old.Source == SourceManaged {
+					// Managed definitions win over --agents (Claude Code).
+					set.Shadowed = append(set.Shadowed, d)
+					replaced = true
+					break
+				}
 				set.Shadowed = append(set.Shadowed, old)
 				set.Definitions[i] = d
 				replaced = true

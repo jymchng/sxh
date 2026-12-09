@@ -1326,9 +1326,15 @@ func (m *workspaceModule) instructionsContext(ctx context.Context, info agent.Tu
 				s.log.Warn("workspace: instructions.loaded", "session", info.SessionID, "error", err.Error())
 			}
 		}
+		// omitClaudeMd (agent definition): a subagent without the user,
+		// project and local files; managed ones are kept.
+		omit := sess.Kind == session.KindSubagent && sess.Config[ConfigAgentOmitClaudeMd] == "true"
 		for _, f := range bundle.Files {
 			if onDemand(f) {
 				continue // announced when activated (nestedNotice)
+			}
+			if omit && f.Scope != instructions.ScopeManaged {
+				continue
 			}
 			files = append(files, ccprompt.InstructionFile{Path: f.Path, Kind: instructions.ClaudeKind(f.Scope), Content: f.Content})
 		}

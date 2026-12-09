@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +33,7 @@ import (
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
@@ -75,6 +77,28 @@ const ConfigAgentMemory = "agent_memory"
 // prompt cache lifetime from its definition's experimental.cacheTtl
 // ("5m" or "1h"), written at spawn (daemon-managed, prompt-caching.md).
 const ConfigAgentCacheTTL = "agent_cache_ttl"
+
+// Session config keys a subagent gets from its definition at spawn
+// (daemon-managed, Claude Code's agent frontmatter keys):
+const (
+	// ConfigAgentMaxTurns caps the model calls of each of its turns
+	// (maxTurns).
+	ConfigAgentMaxTurns = "agent_max_turns"
+	// ConfigAgentAutoCompact lowers its auto-compact window, in tokens
+	// (autoCompactWindow).
+	ConfigAgentAutoCompact = "agent_auto_compact_window"
+	// ConfigAgentSkills lists the skills preloaded into its context,
+	// comma-separated (skills; the first 32).
+	ConfigAgentSkills = "agent_skills"
+	// ConfigAgentHooks holds its hooks, settings-format JSON (hooks).
+	ConfigAgentHooks = "agent_hooks"
+	// ConfigAgentMCPServers holds its MCP servers, a JSON list of names
+	// and {name: config} objects (mcpServers).
+	ConfigAgentMCPServers = "agent_mcp_servers"
+	// ConfigAgentOmitClaudeMd ("true") leaves the user, project and
+	// local instruction files out of its context (omitClaudeMd).
+	ConfigAgentOmitClaudeMd = "agent_omit_claude_md"
+)
 
 // ConfigMessagePeers is the deprecated session config key that listed
 // the sessions outside its tree that the session's SendMessage tool
@@ -475,6 +499,7 @@ func (m *AgentsModule) Definitions(ctx context.Context, workspaceRoot string) ag
 func (m *AgentsModule) definitions(ctx context.Context, workspaceRoot string, trusted bool) agents.Set {
 	return m.s.withPluginAgents(ctx, workspaceRoot, agents.Discover(agents.Locations{
 		WorkspaceRoot: workspaceRoot, UserDir: m.userDir(), Trusted: trusted,
+		ManagedDir: agents.ManagedAgentsDir(settings.ResolvePaths().Managed),
 	}))
 }
 
@@ -857,6 +882,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		req.Background = !m.s.cfg.Agents.DisableBackgroundTasks
 	} else if d, ok := set.Get(typ); ok {
 		def = d
+		if req.Isolation == "" && def.Isolation != "" {
+			req.Isolation = def.Isolation // the definition's isolation key
+		}
 		if req.AgentTool {
 			req.Background = subagentRunsInBackground(parent, m.headlessTree(ctx, parent), def, req.RunInBackground) && !m.s.cfg.Agents.DisableBackgroundTasks
 		}
@@ -977,6 +1005,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if def.CacheTTL != "" {
 		cfg[ConfigAgentCacheTTL] = def.CacheTTL
 	}
+	agentKeys(cfg, def)
 	model := cfg[ConfigModel]
 	if model == "" {
 		if ms, err := m.s.modelSettings(&session.Session{Config: cfg}); err == nil {
@@ -1079,6 +1108,30 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		return tools.Result{Output: AsyncLaunchText(child.ID), Data: data}, nil
 	}
 	return m.waitForeground(ctx, child.ID, tr.ID, data)
+}
+
+// agentKeys writes a definition's frontmatter keys that shape the
+// subagent session (maxTurns, autoCompactWindow, skills, hooks,
+// mcpServers, omitClaudeMd) into its config.
+func agentKeys(cfg map[string]string, def agents.Definition) {
+	if def.MaxTurns > 0 {
+		cfg[ConfigAgentMaxTurns] = strconv.Itoa(def.MaxTurns)
+	}
+	if def.AutoCompactWindow >= agents.MinAutoCompactWindow {
+		cfg[ConfigAgentAutoCompact] = strconv.Itoa(def.AutoCompactWindow)
+	}
+	if n := len(def.Skills); n > 0 {
+		cfg[ConfigAgentSkills] = strings.Join(def.Skills[:min(n, agents.MaxPreloadedSkills)], ",")
+	}
+	if len(def.Hooks) > 0 {
+		cfg[ConfigAgentHooks] = string(def.Hooks)
+	}
+	if len(def.MCPServers) > 0 {
+		cfg[ConfigAgentMCPServers] = string(def.MCPServers)
+	}
+	if def.OmitClaudeMd {
+		cfg[ConfigAgentOmitClaudeMd] = "true"
+	}
 }
 
 // AsyncLaunchText is Claude Code 2.1.337's result of an Agent call that

@@ -129,10 +129,19 @@ func pluginAgentDefs(p *plugins.Plugin) []agents.Definition {
 		}
 		def.Name = p.Name + ":" + def.Name
 		def.Source, def.Path = "plugin", c.Path
-		if def.PermissionMode != "" {
-			def.Warnings = append(def.Warnings, "permissionMode ignored: a plugin agent keeps the session's permission mode")
-			def.PermissionMode = ""
+		// Claude Code ignores these keys in a plugin's agents.
+		for _, k := range []struct {
+			key string
+			set bool
+		}{{"permissionMode", def.PermissionMode != ""}, {"hooks", len(def.Hooks) > 0}, {"mcpServers", len(def.MCPServers) > 0}} {
+			if k.set {
+				def.Warnings = append(def.Warnings, "Plugin agent file "+c.Path+" sets "+k.key+", which is ignored for plugin agents. Use .claude/agents/ for this level of control.")
+			}
 		}
+		if def.InitialPrompt != "" {
+			def.Warnings = append(def.Warnings, "Plugin agent file "+c.Path+" sets initialPrompt, which is ignored for plugin agents. Define the agent in .claude/agents/ to use initialPrompt.")
+		}
+		def.PermissionMode, def.Hooks, def.MCPServers, def.InitialPrompt = "", nil, nil, ""
 		out = append(out, def)
 	}
 	return out

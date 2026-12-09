@@ -75,6 +75,19 @@ type Locations struct {
 	UserDir string
 	// Trusted is the trust decision for WorkspaceRoot.
 	Trusted bool
+	// ManagedDir is the managed agents directory (<folder of the
+	// managed settings file>/.claude/agents, Claude Code's policy
+	// agents); "" skips it. Its definitions win over every other source.
+	ManagedDir string
+}
+
+// ManagedAgentsDir returns the managed agents directory of a managed
+// settings file ("" for "").
+func ManagedAgentsDir(managedSettings string) string {
+	if managedSettings == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(managedSettings), ".claude", "agents")
 }
 
 // ProjectDirs are the project-level agent directories relative to the
@@ -84,14 +97,21 @@ var ProjectDirs = []string{filepath.Join(".sxh", "agents"), filepath.Join(".clau
 // UserAgentsDir returns the default user agents directory.
 func UserAgentsDir() string { return sxhhome.Path(sxhhome.AgentsDir) }
 
-// Discover loads the agent definitions visible to a session: project
-// files (only when loc.Trusted), then user files, then the built-ins.
-// Precedence on equal names: .sxh/agents > .claude/agents > user >
-// builtin. It never fails: unreadable or invalid files become
+// Discover loads the agent definitions visible to a session: managed
+// files, project files (only when loc.Trusted), then user files, then
+// the built-ins. Precedence on equal names, as Claude Code: managed >
+// .sxh/agents > .claude/agents > user > builtin (the session's --agents
+// JSON goes between managed and project, Overlay). Directories are read
+// recursively. It never fails: unreadable or invalid files become
 // diagnostics.
 func Discover(loc Locations) Set {
 	set := Set{WorkspaceTrusted: loc.Trusted}
 	var ordered []Definition
+	if loc.ManagedDir != "" {
+		defs, diags := loadDir(loc.ManagedDir, SourceManaged, "")
+		ordered = append(ordered, defs...)
+		set.Diagnostics = append(set.Diagnostics, diags...)
+	}
 	if loc.WorkspaceRoot != "" {
 		for _, rel := range ProjectDirs {
 			dir := filepath.Join(loc.WorkspaceRoot, rel)
@@ -146,60 +166,81 @@ func hasAgentFiles(dir string) bool {
 	return false
 }
 
-// loadDir reads dir/*.md. When root is set, files whose real path leaves
-// root (symlinks out of the workspace) are refused.
+// loadDir reads dir/**/*.md (subdirectories included, as Claude Code;
+// symlinked directories are not followed). When root is set, files whose
+// real path leaves root (symlinks out of the workspace) are refused.
 func loadDir(dir, source, root string) ([]Definition, []Diagnostic) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, nil // a missing directory is not a problem
-	}
 	var defs []Definition
 	var diags []Diagnostic
-	names := make([]string, 0, len(entries))
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
-			continue
-		}
-		names = append(names, e.Name())
-	}
-	sort.Strings(names)
 	inDir := map[string]string{}
-	for _, name := range names {
-		path := filepath.Join(dir, name)
-		if root != "" {
-			if err := insideRoot(root, path); err != nil {
-				diags = append(diags, Diagnostic{Path: path, Reason: err.Error()})
-				continue
+	var walk func(d string, depth int)
+	walk = func(d string, depth int) {
+		entries, err := os.ReadDir(d)
+		if err != nil || depth > 16 {
+			return // a missing directory is not a problem
+		}
+		var names, subdirs []string
+		for _, e := range entries {
+			switch {
+			case e.IsDir():
+				if !strings.HasPrefix(e.Name(), ".") {
+					subdirs = append(subdirs, e.Name())
+				}
+			case strings.HasSuffix(e.Name(), ".md"):
+				names = append(names, e.Name())
 			}
 		}
-		info, err := os.Stat(path)
-		if err != nil || !info.Mode().IsRegular() {
-			diags = append(diags, Diagnostic{Path: path, Reason: "not a regular file"})
-			continue
+		sort.Strings(names)
+		sort.Strings(subdirs)
+		for _, name := range names {
+			path := filepath.Join(d, name)
+			def, diag, ok := loadFile(path, source, root)
+			if !ok {
+				diags = append(diags, diag)
+				continue
+			}
+			if prev, dup := inDir[def.Name]; dup {
+				diags = append(diags, Diagnostic{Path: path, Reason: fmt.Sprintf("duplicate name %q (already defined by %s)", def.Name, prev)})
+				continue
+			}
+			inDir[def.Name] = path
+			defs = append(defs, def)
 		}
-		if info.Size() > MaxDefinitionBytes {
-			diags = append(diags, Diagnostic{Path: path, Reason: fmt.Sprintf("exceeds %d bytes", MaxDefinitionBytes)})
-			continue
+		for _, sub := range subdirs {
+			walk(filepath.Join(d, sub), depth+1)
 		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			diags = append(diags, Diagnostic{Path: path, Reason: "unreadable: " + err.Error()})
-			continue
-		}
-		def, err := ParseDefinition(data)
-		if err != nil {
-			diags = append(diags, Diagnostic{Path: path, Reason: err.Error()})
-			continue
-		}
-		if prev, dup := inDir[def.Name]; dup {
-			diags = append(diags, Diagnostic{Path: path, Reason: fmt.Sprintf("duplicate name %q (already defined by %s)", def.Name, prev)})
-			continue
-		}
-		inDir[def.Name] = path
-		def.Source, def.Path = source, path
-		defs = append(defs, def)
 	}
+	walk(dir, 0)
 	return defs, diags
+}
+
+// loadFile reads one definition file.
+func loadFile(path, source, root string) (Definition, Diagnostic, bool) {
+	fail := func(reason string) (Definition, Diagnostic, bool) {
+		return Definition{}, Diagnostic{Path: path, Reason: reason}, false
+	}
+	if root != "" {
+		if err := insideRoot(root, path); err != nil {
+			return fail(err.Error())
+		}
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return fail("not a regular file")
+	}
+	if info.Size() > MaxDefinitionBytes {
+		return fail(fmt.Sprintf("exceeds %d bytes", MaxDefinitionBytes))
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fail("unreadable: " + err.Error())
+	}
+	def, err := ParseDefinition(data)
+	if err != nil {
+		return fail(err.Error())
+	}
+	def.Source, def.Path = source, path
+	return def, Diagnostic{}, true
 }
 
 func insideRoot(root, path string) error {

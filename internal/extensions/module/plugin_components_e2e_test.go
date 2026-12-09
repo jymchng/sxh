@@ -50,7 +50,7 @@ func TestPluginAgentsAndCommandSkills(t *testing.T) {
 	}
 	d, ok := scout()
 	if !ok || d.Source != "plugin" || d.Description != "Scouts the code" || d.PermissionMode != "" ||
-		!strings.HasSuffix(d.Path, "agents/scout.md") || !strings.Contains(strings.Join(d.Warnings, "\n"), "permissionMode ignored") {
+		!strings.HasSuffix(d.Path, "agents/scout.md") || !strings.Contains(strings.Join(d.Warnings, "\n"), "sets permissionMode, which is ignored for plugin agents. Use .claude/agents/ for this level of control.") {
 		t.Fatalf("kit:scout = %+v (found %v)", d, ok)
 	}
 

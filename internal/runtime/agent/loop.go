@@ -48,6 +48,11 @@ type Config struct {
 	// MaxIterations caps the model calls of one turn; 0 means no limit
 	// (the default, as in Claude Code's interactive mode).
 	MaxIterations uint64
+	// MaxTurns, when set, caps the model calls of one turn as Claude
+	// Code's agent maxTurns does: reaching it ends the turn normally
+	// (completed, with the last assistant text), after an agent.progress
+	// with phase "max_turns".
+	MaxTurns uint64
 	// Retry is the retry schedule of failed model requests (nil =
 	// providers.DefaultRetryPolicy, Claude Code's). A provider with its
 	// own policy (providers.RetryPolicyProvider, the fake) keeps it.
@@ -243,6 +248,14 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		iteration++
 		if l.cfg.MaxIterations > 0 && uint64(iteration) > l.cfg.MaxIterations {
 			return fail(fmt.Errorf("%w %d reached", ErrIterationLimit, l.cfg.MaxIterations))
+		}
+		if l.cfg.MaxTurns > 0 && uint64(iteration) > l.cfg.MaxTurns {
+			l.store.Ephemeral(ctx, tr.SessionID, event.AgentProgress, map[string]any{
+				"phase": "max_turns", "turn_id": tr.TurnID, "max_turns": l.cfg.MaxTurns,
+			})
+			finalText = lastText
+			iteration--
+			break
 		}
 		if err := ctx.Err(); err != nil {
 			return "", err

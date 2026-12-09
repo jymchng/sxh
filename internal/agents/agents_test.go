@@ -67,7 +67,7 @@ func TestParseDefinitionErrors(t *testing.T) {
 		"no frontmatter": "just text",
 		"unterminated":   "---\nname: a\ndescription: d\n",
 		"no name":        "---\ndescription: d\n---\n",
-		"bad name":       "---\nname: Bad Name\ndescription: d\n---\n",
+		"bad name":       "---\nname: -bad\ndescription: d\n---\n",
 		"no description": "---\nname: a\n---\n",
 		"bad line":       "---\nname: a\nnonsense\n---\n",
 	} {
