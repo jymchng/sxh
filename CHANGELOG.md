@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — permissions, sandbox and shell as Claude Code's (wave 3A)
+## v0.1.58 — 2026-12-09 — permissions, sandbox and shell as Claude Code's (wave 3A)
 
 ### Changed
 - **Permission prompts offer Claude Code 2.1.339's answers.** A shell

@@ -344,13 +344,15 @@ mirror).
     the file or unsets the variable, as `deny` does (Claude Code does the
     same on macOS and Windows), and `network.tlsTerminate` has no effect:
     sxh's proxy does not terminate TLS or put credentials into requests.
-    Owner decision pending.
+    Owner decision (2026-12-09): kept fail-closed.
   - **The proxy never asks.** A host off the allow list is refused, with
     or without `network.strictAllowlist`; the key only decides which
-    settings files supply the list.
+    settings files supply the list. Owner decision (2026-12-09): build
+    Claude Code's prompt (wave 3 round 2, group 3F).
   - **`filesystem.disabled`** keeps the daemon's own state hidden.
   - **Violations** are reported for refused hosts only; there is no
-    monitor of refused file writes.
+    monitor of refused file writes. Owner decision (2026-12-09): build
+    it as Claude Code (wave 3 round 2, group 3F).
   - **`windows`, `ripgrep`, `socatPath`** are accepted and not applied.
 
 ## 9. Slash commands
