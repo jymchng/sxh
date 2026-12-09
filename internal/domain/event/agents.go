@@ -11,6 +11,13 @@ const (
 	// Payload: {child_session_id, activity, tool?, phase?, tokens?,
 	// command?, call_id?, background?} (command for an Bash call).
 	SubagentProgress = "subagent.progress"
+	// SubagentRetry (ephemeral) reports that a running child's model
+	// call failed with a retryable error and will be tried again (Claude
+	// Code's agent_api_retry progress, the SDK's subagent_retry).
+	// Payload: {child_session_id, call_id, subagent_type, attempt,
+	// max_retries, retry_delay_ms, error_status (null when the failure
+	// had no HTTP status), error_category}.
+	SubagentRetry = "subagent.retry"
 	// SubagentSummary (ephemeral) reports a background child's progress
 	// label (Claude Code's agent summary, every 30 s while it runs).
 	// Payload: {child_session_id, summary}.
@@ -79,4 +86,6 @@ const (
 	MessageCancelled = "message.cancelled"
 )
 
-func init() { RegisterEphemeral(SubagentProgress, SubagentSummary, SubagentBlocked, SubagentShells) }
+func init() {
+	RegisterEphemeral(SubagentProgress, SubagentRetry, SubagentSummary, SubagentBlocked, SubagentShells)
+}

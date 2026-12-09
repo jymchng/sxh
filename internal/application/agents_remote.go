@@ -17,7 +17,6 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/events"
-	"github.com/sxh-io/sxh/internal/messaging"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
@@ -659,7 +658,7 @@ func (m *AgentsModule) finishRemote(ctx context.Context, sess *session.Session, 
 		return
 	}
 	m.signalWaiters(sess.ID)
-	result, _ := messaging.Neutralize(strings.TrimSpace(end.result))
+	result := agents.SanitizeReport(strings.TrimSpace(end.result))
 	an := procs.RemoteAgentNotice{
 		TaskID: sess.ID, ToolUseID: run.ParentCallID, OutputFile: m.remoteOutputPath(sess.ID), Description: run.Description,
 		Status: end.status, Blocked: end.blocked, Result: m.boundedResult(result, sess.ID), Error: end.errText,

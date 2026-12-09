@@ -17,7 +17,7 @@ import (
 func init() {
 	RegisterRoutes("agents", agentRoutes)
 	RegisterFeatures("subagents", "background_agents", "agent_definitions", "session_tree", "hub_child_decisions", "agent_mentions",
-		"subagent_waiting", "agent_tool_counts", "agent_background", "agent_foreground", "subagent_effort", "subagent_shells", "agent_fork_directive", "agent_worktree", "subagent_tool_use")
+		"subagent_waiting", "agent_tool_counts", "agent_background", "agent_foreground", "subagent_effort", "subagent_shells", "agent_fork_directive", "agent_worktree", "subagent_tool_use", "agent_cancel_all")
 }
 
 // agentsModule returns the loaded agents module or an unavailable error.
@@ -79,6 +79,24 @@ func agentRoutes(s *Server) []RouteSpec {
 				return nil, agentsErr(err)
 			}
 			return map[string]any{"session_id": p.SessionID, "cancelled": cancelled, "status": status}, nil
+		}},
+		{Method: methods.AgentCancelAll, Role: attachment.Controller, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				Passive   bool   `json:"passive"`
+			}
+			if err := DecodeParams(params, &p); err != nil {
+				return nil, err
+			}
+			m, rerr := agentsModule(s)
+			if rerr != nil {
+				return nil, rerr
+			}
+			out, err := m.CancelAll(ctx, p.SessionID, p.Passive)
+			if err != nil {
+				return nil, agentsErr(err)
+			}
+			return out, nil
 		}},
 		{Method: methods.AgentWorktree, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {

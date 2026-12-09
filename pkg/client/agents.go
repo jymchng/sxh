@@ -207,6 +207,26 @@ func (c *Client) AgentCancel(ctx context.Context, childSessionID string) (*Agent
 	return &out, nil
 }
 
+// AgentCancelAllResult is the result of agent.cancel_all.
+type AgentCancelAllResult struct {
+	SessionID string   `json:"session_id"`
+	Stopped   []string `json:"stopped"`
+	// Notice is the one notice the session's agent gets ("" when no
+	// background agent was stopped).
+	Notice string `json:"notice,omitempty"`
+}
+
+// AgentCancelAll stops every running subagent below a session and tells
+// its agent once (Claude Code's chat:killAgents). passive holds the
+// notice for the session's next turn instead of starting one.
+func (c *Client) AgentCancelAll(ctx context.Context, sessionID string, passive bool) (*AgentCancelAllResult, error) {
+	var out AgentCancelAllResult
+	if err := c.Do(ctx, "agent.cancel_all", map[string]any{"session_id": sessionID, "passive": passive}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // AgentDefinition is one agent type (system prompt not included).
 type AgentDefinition struct {
 	Name           string   `json:"name"`

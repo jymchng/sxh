@@ -1164,6 +1164,9 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 			}
 			if pe, ok := providers.AsError(lastErr); ok {
 				retrying["kind"], retrying["error"] = string(pe.Kind), pe.Msg
+				if pe.StatusCode != 0 {
+					retrying["status"] = pe.StatusCode
+				}
 			} else if lastErr != nil {
 				retrying["kind"], retrying["error"] = string(providers.ErrUnknown), lastErr.Error()
 			}

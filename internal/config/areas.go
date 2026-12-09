@@ -49,6 +49,20 @@ type Agents struct {
 	// Claude Code CLAUDE_CODE_DISABLE_BACKGROUND_TASKS). By default
 	// subagents run in the background.
 	DisableBackgroundTasks bool `json:"disable_background_tasks,omitempty"`
+	// DisableExplorePlan leaves out the built-in Explore and Plan agents
+	// (env SXH_DISABLE_EXPLORE_PLAN_AGENTS; Claude Code
+	// CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS).
+	DisableExplorePlan bool `json:"disable_explore_plan,omitempty"`
+	// DisableBuiltin leaves out every built-in agent in a
+	// non-interactive session (sxh -p; env
+	// SXH_AGENT_SDK_DISABLE_BUILTIN_AGENTS; Claude Code
+	// CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS).
+	DisableBuiltin bool `json:"disable_builtin,omitempty"`
+	// WebFetchAgent adds the built-in web-fetch agent, which reads web
+	// pages for a caller without a WebFetch tool of its own (env
+	// SXH_WEB_FETCH_AGENT; Claude Code CLAUDE_CODE_WEB_FETCH_AGENT, off
+	// by default there too, behind a server flag sxh does not read).
+	WebFetchAgent bool `json:"web_fetch_agent,omitempty"`
 	// DisableFork turns fork mode off (env SXH_FORK_SUBAGENT=0; Claude
 	// Code CLAUDE_CODE_FORK_SUBAGENT=0): the model cannot start a fork
 	// (subagent_type "fork"), the Agent tool's text drops it, and an

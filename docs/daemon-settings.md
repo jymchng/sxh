@@ -588,6 +588,9 @@ the source uses a Claude Code name that has no entry.
 | `SXH_TMUX_PREFIX` | `CLAUDE_CODE_TMUX_PREFIX` | sets | the tmux prefix key of that session (`C-b`), named in the start notice |
 | `SXH_TMUX_PREFIX_CONFLICTS` | `CLAUDE_CODE_TMUX_PREFIX_CONFLICTS` | sets | 1 when the tmux prefix is a key the prompt uses too: the notice says to press the prefix twice |
 | `SXH_DISABLE_BACKGROUND_TASKS` | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` | reads | run every subagent in the foreground (agents.disable_background_tasks) |
+| `SXH_DISABLE_EXPLORE_PLAN_AGENTS` | `CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS` | reads | leave out the built-in Explore and Plan agents (agents.disable_explore_plan) |
+| `SXH_AGENT_SDK_DISABLE_BUILTIN_AGENTS` | `CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS` | reads | leave out every built-in agent in a non-interactive session (agents.disable_builtin) |
+| `SXH_WEB_FETCH_AGENT` | `CLAUDE_CODE_WEB_FETCH_AGENT` | reads | add the built-in web-fetch agent (agents.web_fetch_agent); off with SXH_SIMPLE or SXH_DISABLE_WEB_FETCH |
 | `SXH_REPORT_FINDINGS` | `CLAUDE_CODE_REPORT_FINDINGS` | reads | /code-review runs in the conversation and reports with the ReportFindings tool instead of a forked subagent's reply |
 | `SXH_AUTO_COMPACT_WINDOW` | `CLAUDE_CODE_AUTO_COMPACT_WINDOW` | reads | auto-compact window in tokens ("400k", "1m"; at least 100000); wins over the autoCompactWindow settings |
 | `SXH_DISABLE_COMPACT` | `DISABLE_COMPACT` | reads | turn automatic and manual compaction off (session.compact answers compact_disabled) |

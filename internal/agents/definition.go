@@ -99,6 +99,10 @@ type Definition struct {
 	// Isolation is "worktree" (each run in a new git worktree) or
 	// "remote" (Claude Code's isolation; "" = none).
 	Isolation string `json:"isolation,omitempty"`
+	// Foreground runs this agent in the foreground unless the call asks
+	// for the background (the built-in web-fetch agent: "It runs in the
+	// foreground and its report comes back as this tool's result").
+	Foreground bool `json:"foreground,omitempty"`
 	// Background always runs this agent in the background (Claude
 	// Code's `background: true` frontmatter): it matters where a call may
 	// run a subagent in the foreground (-p, or a nested call there).
@@ -190,7 +194,59 @@ const (
 // guide's and statusline-setup's prompts are built when one is started
 // (the user's setup, sxh's settings folder); their models "haiku" and
 // "sonnet" are resolved then (application.builtinAgentModel).
-func Builtin() []Definition {
+func Builtin() []Definition { return BuiltinFor(Builtins{}) }
+
+// WebFetch is the built-in agent that reads web pages for a caller
+// without a WebFetch tool of its own.
+const WebFetch = "web-fetch"
+
+// Builtins are the switches of the built-in agents (Claude Code
+// 2.1.337, bundle `WQe`).
+type Builtins struct {
+	// None leaves out every built-in agent
+	// (CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS in a non-interactive
+	// session).
+	None bool
+	// NoExplorePlan leaves out Explore and Plan
+	// (CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS).
+	NoExplorePlan bool
+	// WebFetch adds the web-fetch agent (CLAUDE_CODE_WEB_FETCH_AGENT).
+	WebFetch bool
+	// WebFetchCacheMinutes is WebFetch's cache lifetime, for the
+	// web-fetch agent's description (0: 15).
+	WebFetchCacheMinutes int
+}
+
+// BuiltinFor returns the built-in agents the switches leave.
+func BuiltinFor(b Builtins) []Definition {
+	if b.None {
+		return nil
+	}
+	var out []Definition
+	for _, d := range builtinAll() {
+		if b.NoExplorePlan && (d.Name == Explore || d.Name == Plan) {
+			continue
+		}
+		out = append(out, d)
+	}
+	if b.WebFetch {
+		minutes := b.WebFetchCacheMinutes
+		if minutes <= 0 {
+			minutes = 15
+		}
+		// Bundle `dMn`: tools [WebFetch], colour blue, maxTurns 15,
+		// omitClaudeMd, model "haiku" (the small fast model) where it
+		// applies; it runs in the foreground.
+		out = append(out, Definition{
+			Name: WebFetch, Description: ccprompt.WebFetchAgentDescription(minutes),
+			Tools: []string{"WebFetch"}, Model: "haiku", Color: "blue", MaxTurns: 15, OmitClaudeMd: true,
+			Foreground: true, SystemPrompt: ccprompt.WebFetchAgentPrompt, Source: SourceBuiltin,
+		})
+	}
+	return out
+}
+
+func builtinAll() []Definition {
 	return []Definition{{
 		Name: GeneralPurpose, Description: ccprompt.GeneralPurposeDescription,
 		SystemPrompt: ccprompt.GeneralPurposePrompt, Source: SourceBuiltin,
@@ -201,11 +257,11 @@ func Builtin() []Definition {
 	}, {
 		Name: Explore, Description: ccprompt.ExploreDescription,
 		DisallowedTools: append([]string(nil), ccprompt.ReadOnlyAgentDisallowedTools...),
-		SystemPrompt:    ccprompt.ExplorePrompt, Source: SourceBuiltin,
+		SystemPrompt:    ccprompt.ExplorePrompt, Source: SourceBuiltin, OmitClaudeMd: true,
 	}, {
 		Name: Plan, Description: ccprompt.PlanDescription,
 		DisallowedTools: append([]string(nil), ccprompt.ReadOnlyAgentDisallowedTools...),
-		SystemPrompt:    ccprompt.PlanPrompt, Source: SourceBuiltin,
+		SystemPrompt:    ccprompt.PlanPrompt, Source: SourceBuiltin, OmitClaudeMd: true,
 	}, {
 		Name: Guide, Description: ccprompt.GuideDescription(true),
 		Tools: []string{"Glob", "Grep", "Read", "WebFetch", "WebSearch"}, Model: "haiku", PermissionMode: "dontAsk",
