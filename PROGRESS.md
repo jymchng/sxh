@@ -4,6 +4,31 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-09 CET: v0.1.59, headless, configuration and launch as Claude Code's (wave 3C)
+
+- **Merged `worktree-agent-launch3`** (4b7589f5):
+  - `-p` stream-json and json output in Claude Code's shape (sxh events behind `--include-sxh-events`);
+  - slash commands and skills in `-p`;
+  - mistyped subcommand answers; the 2 MiB settings cap;
+  - `--worktree "#N"` / PR URL (`worktree_pull_request`);
+  - the untrusted-project env allowlist;
+  - `advisorModel`, `crossSessionInbound`, managed `modelPricing`, `opusplan`;
+  - safe mode loads no instruction files;
+  - `CLAUDE_CODE_EXTRA_BODY` and other env variables (with aliases);
+  - the first-run theme chooser;
+  - `/model` "did you mean"; the hub `/new` form fields and the worktree question on removal.
+  - Checked live: Claude Code 2.1.339 does not read project settings from ancestor folders (recorded).
+- **Merge:** conflicts in CHANGELOG, differences-from-cc.md and `cmd_model.go`. The unknown-model warning now has 3A's "context assumed to be …" text with 3C's "did you mean" when a listed name is close.
+- **Full suite:** passed with no failures.
+- **Decisions (default rule):**
+  - Unread variables whose behaviour the bundle does not show stay listed as differences.
+  - `CLAUDE_CODE_MANAGED_SETTINGS_PATH` and `policyHelper` stay unbuilt until their semantics can be verified.
+  - `crossSessionInbound` unset keeps D13.
+  - `opusplan` uses the provider aliases.
+  - PR worktrees fetch without the user's git credentials.
+  - `CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY` moves to 3F, now that 3B runs read-only calls in parallel.
+- **Next:** merge 3B (`worktree-agent-skills3`) as v0.1.60.
+
 ## 2026-12-09 CET: v0.1.58, permissions, sandbox and shell as Claude Code's (wave 3A)
 
 - **Merged `worktree-agent-perms3`** (b6584402; PERM-01, 17, 22, 24, 27, 34, REND-20 partial):
