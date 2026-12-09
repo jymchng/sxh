@@ -197,8 +197,13 @@ func TestExitCodeTitleAndCursor(t *testing.T) {
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
-		if out := term.Output(); !strings.Contains(string(out), "demo-tui size=") {
-			t.Fatalf("raw output lacks the program's text (%d bytes)", len(out))
+		// The tmux backend's raw output is copied by pipe-pane into a
+		// file, which can trail the screen: wait for it as for the title.
+		for out := term.Output(); !strings.Contains(string(out), "demo-tui size="); out = term.Output() {
+			if time.Now().After(deadline) {
+				t.Fatalf("raw output lacks the program's text (%d bytes)", len(out))
+			}
+			time.Sleep(20 * time.Millisecond)
 		}
 		term.Type("exit 3")
 		s := term.WaitFor("❯ exit 3")

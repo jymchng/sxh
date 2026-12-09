@@ -14,6 +14,11 @@ import (
 // (docs/protocol/extensions.md "Running a command").
 const FeatureCommandInvocation = "command_invocation"
 
+// FeaturePromptClient advertises the client mark of prompts: the
+// user_message of a turn.submit carries "client", the client id of the
+// connection that sent it.
+const FeaturePromptClient = "prompt_client"
+
 // FeatureCommandAllowedTools advertises turn.submit {command:
 // {allowed_tools}}: the command's allowedTools rules allow matching calls
 // while its turn runs, in its subagents too (docs/protocol/extensions.md).
@@ -25,7 +30,7 @@ const FeatureCommandAllowedTools = "command_allowed_tools"
 const FeatureBundledSkills = "bundled_skills"
 
 func init() {
-	RegisterFeatures(FeatureCommandInvocation, FeatureCommandAllowedTools, FeatureBundledSkills)
+	RegisterFeatures(FeatureCommandInvocation, FeatureCommandAllowedTools, FeatureBundledSkills, FeaturePromptClient)
 }
 
 // commandParam is turn.submit's command.

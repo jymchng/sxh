@@ -173,6 +173,8 @@ func TestTranscriptFileHasClaudeCodeRows(t *testing.T) {
 	if fi, err := os.Stat(want); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("transcript mode: %v %v", fi, err)
 	}
+	// The facts follow the end of the turn (an event listener writes them).
+	eventually(t, "the facts after the turn", func() bool { return strings.HasPrefix(factTail(t, want), "last-prompt,") })
 	rows := readRows(t, want)
 	var types []string
 	var prev string
@@ -1022,6 +1024,9 @@ func TestTranscriptToolResultTexts(t *testing.T) {
 	got := map[string]map[string]any{}
 	results := map[string]any{}
 	for _, r := range rows {
+		if r["uuid"] == nil {
+			continue // a request record
+		}
 		msg, _ := r["message"].(map[string]any)
 		blocks, _ := msg["content"].([]any)
 		for _, b := range blocks {
@@ -1114,6 +1119,9 @@ func TestTranscriptPermissionFields(t *testing.T) {
 	var harness map[string]any
 	var afterHarness string
 	for i, r := range rows {
+		if r["uuid"] == nil {
+			continue // a request record
+		}
 		msg, _ := r["message"].(map[string]any)
 		blocks, _ := msg["content"].([]any)
 		for _, b := range blocks {

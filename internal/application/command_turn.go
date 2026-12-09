@@ -159,6 +159,9 @@ func commandItemsFor(tr *turn.Turn) (user, prompt *conversation.Item, more []*co
 		text = agent.CommandLine(name, args)
 	}
 	content := map[string]any{"text": text, "slash_command": agent.CommandRef{Name: name, Args: args}}
+	if by := tr.Metadata[MetaSubmittedBy]; by != "" {
+		content["client"] = by
+	}
 	if n := tr.Metadata[turn.MetaCommandNotice]; n != "" {
 		content["notice"] = n
 	}

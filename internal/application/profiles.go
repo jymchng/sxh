@@ -81,6 +81,7 @@ func (m *settingsModule) selection(ctx context.Context, sessionID string) sessio
 	}
 	m.mu.Lock()
 	c, ok := m.sel[sessionID]
+	gen := m.selGen
 	m.mu.Unlock()
 	if ok && time.Since(c.at) < selCacheTTL {
 		return c.sel
@@ -121,7 +122,11 @@ func (m *settingsModule) selection(ctx context.Context, sessionID string) sessio
 	if len(m.sel) > 4096 {
 		m.sel = map[string]selAnswer{}
 	}
-	m.sel[sessionID] = selAnswer{sel: sel, at: time.Now()}
+	if gen == m.selGen {
+		// (Read before a session.configure dropped the answers, it may
+		// be the old configuration: not kept.)
+		m.sel[sessionID] = selAnswer{sel: sel, at: time.Now()}
+	}
 	m.mu.Unlock()
 	return sel
 }
@@ -131,6 +136,7 @@ func (m *settingsModule) selection(ctx context.Context, sessionID string) sessio
 func (m *settingsModule) forget() {
 	m.mu.Lock()
 	m.sel = map[string]selAnswer{}
+	m.selGen++
 	m.mu.Unlock()
 }
 

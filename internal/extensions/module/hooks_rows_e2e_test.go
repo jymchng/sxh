@@ -118,6 +118,72 @@ func TestHookRows(t *testing.T) {
 	}
 }
 
+// TestHookRowsBeforeTheFirstTurn: the SessionStart hooks of a session's
+// first prompt run before its turn is stored. Their rows are kept, ahead
+// of the first prompt, as Claude Code 2.1.339 writes the rows of its
+// SessionStart hooks at the head of the transcript (parentUuid null,
+// before the first user row).
+func TestHookRowsBeforeTheFirstTurn(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, envOpts{
+		files: map[string]string{
+			"fail.sh": "echo oops >&2\nexit 1\n",
+			"say.sh":  `echo '{"systemMessage":"hello from hook"}'` + "\n",
+		},
+		configure: func(c *config.Config) {
+			c.Hooks.SessionStart = hookList(
+				config.HookSpec{Command: "sh fail.sh"},
+				config.HookSpec{Command: "sh say.sh"},
+			)
+		},
+	})
+	sid := e.session(e.c, "controller")
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hi"}})
+	if tr := e.run(e.c, sid, "hello first"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	items, err := e.c.ConversationList(context.Background(), sid, 0, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	for _, it := range items {
+		var c map[string]any
+		_ = json.Unmarshal(it.Content, &c)
+		switch {
+		case it.Type == "system" && c["subtype"] != nil:
+			text, _ := c["text"].(string)
+			if c["subtype"] == "hook_success" {
+				// The run itself: no text (no client draws it), with
+				// what the hook printed and how long it ran.
+				if c["duration_ms"] == nil || c["exit_code"] != float64(0) {
+					t.Errorf("hook_success row: %v", c)
+				}
+				text, _ = c["stdout"].(string)
+				text = strings.TrimSpace(text)
+			}
+			order = append(order, c["subtype"].(string)+"|"+c["hook_name"].(string)+"|"+text)
+		case it.Type == "user_message":
+			order = append(order, "user")
+		}
+	}
+	want := []string{
+		"hook_non_blocking_error|SessionStart:startup|SessionStart:startup hook error: Failed with non-blocking status code: oops",
+		`hook_success|SessionStart:startup|{"systemMessage":"hello from hook"}`,
+		"hook_system_message|SessionStart:startup|SessionStart:startup says: hello from hook",
+		"user",
+	}
+	if strings.Join(order, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("rows = %q\nwant %q", order, want)
+	}
+	// The model read none of the rows.
+	for _, req := range e.d.Fake().Requests() {
+		if txt := reqText(req); strings.Contains(txt, "hello from hook") || strings.Contains(txt, "non-blocking status") {
+			t.Fatalf("a hook row reached the model: %s", txt)
+		}
+	}
+}
+
 // TestQuestionDialogHooks (EXT-01): an AskUserQuestion dialog runs the
 // hooks of Claude Code's permission prompt for the tool. A
 // PermissionRequest hook (matcher AskUserQuestion) gets {questions} and

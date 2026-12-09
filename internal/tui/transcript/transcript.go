@@ -84,7 +84,11 @@ type Options struct {
 	// FromLabel names who sent the first prompt of the viewed agent
 	// ("main"): its view opens with `› From main` above that prompt, as
 	// Claude Code's ("" = not an agent's view).
-	FromLabel  string
+	FromLabel string
+	// ClientID is this client's id at the daemon. A prompt another
+	// client of the session sent (its item names that client) opens with
+	// `› from <client>` ("" = no marks).
+	ClientID   string
 	PlainVerbs bool
 	// Auto tracks the "Allowed by auto mode" rows that show (nil: none).
 	Auto *AutoRows
