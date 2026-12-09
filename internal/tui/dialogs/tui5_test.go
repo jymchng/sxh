@@ -79,32 +79,6 @@ func TestTasksPaneLogsGateClosed(t *testing.T) {
 	}
 }
 
-func TestSchedulesPane(t *testing.T) {
-	s := bgSession(t)
-	e := env(s, "schedules")
-	d := NewSchedules()
-	for _, sz := range tui5Sizes {
-		checkWidth(t, d.View(e, sz[0], sz[1]), sz[0])
-	}
-	out := plain(d.View(e, 80, 24))
-	for _, want := range []string{"check the deploy", "every 10m", "nightly summary", "paused"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("missing %q:\n%s", want, out)
-		}
-	}
-	if m, ok := act(t, e, d, key(" ")).(ScheduleIntent); !ok || m.Op != "pause" || m.ID == "" {
-		t.Fatalf("space: %#v", m)
-	}
-	if m, ok := act(t, e, d, key("x")).(ScheduleIntent); !ok || m.Op != "delete" {
-		t.Fatalf("x: %#v", m)
-	}
-	empty := state.New()
-	empty.Load(state.Snapshot{Session: state.SessionInfo{ID: "x"}})
-	if out := plain(NewSchedules().View(env(empty, "schedules"), 80, 24)); !strings.Contains(out, "/loop") {
-		t.Fatalf("empty schedules:\n%s", out)
-	}
-}
-
 func TestGoalPane(t *testing.T) {
 	s := bgSession(t)
 	e := env(s, "goals")

@@ -1121,7 +1121,7 @@ available).
 | /batch | as Claude Code | <instruction> | | no | usage text without arguments; non-git text outside a repository |
 | /fewer-permission-prompts | Pre-approve safe read-only commands based on your usage | | | yes | `.sxh/settings.json` |
 | /doctor | as Claude Code | [prompt-audit [<path>]] | checkup | no | survives the kill switch; notice `/status checks your setup if the model can't be reached`; replaces the TUI's local /doctor pane and turn (`cmd_doctor.go`, `dialogs/doctor` removed); the local health checks are `sxh doctor`'s, which the prompt has the model replicate from local data |
-| /loop | Repeat a prompt or command on an interval (e.g. /loop 5m /foo) | [interval] [prompt] | proactive | yes | replaces the TUI's local /loop (`schedule.create`, loops pane); the model schedules with CronCreate / ScheduleWakeup; `<<autonomous-loop>>` and `<<loop.md>>` sentinels expanded when they fire; loop.md from `.sxh/loop.md`, then `~/.sxh/loop.md` |
+| /loop | Repeat a prompt or command on an interval (e.g. /loop 5m /foo) | [interval] [prompt] | proactive | yes | replaces the TUI's local /loop (`schedule.create`) and its loops pane, both removed (owner decision 2026-12-09: Claude Code has no loops pane); the model schedules with CronCreate / ScheduleWakeup; `<<autonomous-loop>>` and `<<loop.md>>` sentinels expanded when they fire; loop.md from `.sxh/loop.md`, then `~/.sxh/loop.md` |
 | /run | as Claude Code | | | yes | files (examples) |
 | /run-skill-generator | as Claude Code | | | no | files (template, examples) |
 

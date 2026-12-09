@@ -36,40 +36,12 @@ func init() {
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
-		case dialogs.ScheduleIntent, dialogs.PrefillIntent:
+		case dialogs.PrefillIntent:
 		default:
 			return nil
 		}
 		return func(m *Model, msg tea.Msg) tea.Cmd {
-			switch r := msg.(type) {
-			case dialogs.ScheduleIntent:
-				return m.scheduleOp(r)
-			case dialogs.PrefillIntent:
-				m.comp.SetValue(r.Text)
-			}
-			return nil
-		}
-	})
-}
-
-// scheduleOp pauses, resumes or deletes a schedule.
-func (m *Model) scheduleOp(r dialogs.ScheduleIntent) tea.Cmd {
-	method, params := "schedule.update", map[string]any{"schedule_id": r.ID}
-	switch r.Op {
-	case "pause":
-		params["enabled"] = false
-	case "resume":
-		params["enabled"] = true
-	case "delete":
-		method = "schedule.delete"
-	}
-	link, ctx := m.o.Link, m.ctx
-	return async(func() func(*Model) tea.Cmd {
-		err := link.Call(ctx, method, params, nil)
-		return func(m *Model) tea.Cmd {
-			if err != nil {
-				m.toasts.Show(r.Op+" failed: "+rpcErrText(err), m.now, 5*time.Second)
-			}
+			m.comp.SetValue(msg.(dialogs.PrefillIntent).Text)
 			return nil
 		}
 	})
