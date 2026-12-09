@@ -16,9 +16,12 @@ import (
 //     directory);
 //   - ask rules do not apply: /cd is not a model tool.
 //
-// A pattern is rooted as a file rule's: "//abs" at the filesystem root,
-// "~/x" at the home directory, "/x" at the session's workspace root, and
-// anything else at the session's working directory. "*" stands for one
+// A pattern is rooted as Claude Code roots it: "//abs" at the filesystem
+// root, "~/x" at the home directory, "/x" at the root of the rule's
+// source (Kyo: the project root for a project or local settings rule,
+// the folder of the settings file for a user, managed or flag settings
+// rule, the workspace root for any other rule), and anything else at the
+// session's working directory. "*" stands for one
 // path segment, "**" for any number of them; case is ignored.
 
 // CdTool is the tool name of the rules of /cd.
@@ -80,7 +83,7 @@ func CheckCd(requested, canonical string, rules []PolicyRule, c CdContext) CdChe
 		switch r.Effect {
 		case Deny:
 			spec := cdSpec(r)
-			if spec == "" || cdMatchAny(spec, denyPaths, c) {
+			if spec == "" || cdMatchAny(spec, r, denyPaths, c) {
 				return CdCheck{Result: CdBlockedByRule, Rule: &rules[i]}
 			}
 		case Allow:
@@ -93,7 +96,7 @@ func CheckCd(requested, canonical string, rules []PolicyRule, c CdContext) CdChe
 	var patterns []string
 	for _, r := range allows {
 		spec := cdSpec(r)
-		if spec == "" || cdMatchAny(spec, []string{canonical}, c) {
+		if spec == "" || cdMatchAny(spec, r, []string{canonical}, c) {
 			return CdCheck{Result: CdAllowed}
 		}
 		patterns = append(patterns, spec)
@@ -101,8 +104,8 @@ func CheckCd(requested, canonical string, rules []PolicyRule, c CdContext) CdChe
 	return CdCheck{Result: CdOutsideAllowed, AllowedPatterns: patterns}
 }
 
-func cdMatchAny(spec string, paths []string, c CdContext) bool {
-	root, rel := cdRoot(spec, c)
+func cdMatchAny(spec string, r PolicyRule, paths []string, c CdContext) bool {
+	root, rel := cdRoot(spec, r, c)
 	if root == "" {
 		return false
 	}
@@ -130,7 +133,7 @@ func cdMatchAny(spec string, paths []string, c CdContext) bool {
 
 // cdRoot splits a pattern into the directory it is rooted at and the
 // pattern below it ("" root: the pattern cannot be resolved).
-func cdRoot(spec string, c CdContext) (root, rel string) {
+func cdRoot(spec string, r PolicyRule, c CdContext) (root, rel string) {
 	spec = filepath.ToSlash(strings.TrimSpace(spec))
 	switch {
 	case strings.HasPrefix(spec, "//"):
@@ -138,6 +141,12 @@ func cdRoot(spec string, c CdContext) (root, rel string) {
 	case spec == "~" || strings.HasPrefix(spec, "~/"):
 		return c.Home, strings.TrimPrefix(spec, "~")
 	case strings.HasPrefix(spec, "/"):
+		switch r.Scope {
+		case "user", "managed", "flag":
+			if r.File != "" {
+				return filepath.Dir(r.File), spec
+			}
+		}
 		return c.WorkspaceRoot, spec
 	}
 	if c.Cwd != "" {

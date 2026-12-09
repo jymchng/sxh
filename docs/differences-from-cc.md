@@ -468,8 +468,6 @@ Anthropic and account, login and telemetry stay unwired":
   service flag (2.1.337 hid it behind one). It is a model-driven wizard
   that writes `autoMode.environment`; whether sxh gets it is an open
   owner question (commands-audit.md, section 9).
-- **`Cd(/x)` rules are rooted at the session's primary root**, like
-  sxh's file rules.
 
 Defaults kept after the audit (each owner question answered "keep"):
 

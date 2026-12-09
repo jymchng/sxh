@@ -1261,8 +1261,9 @@ any number. Its refusals:
 
 - **Fixed (3H).** `permissions.CheckCd`, `session.move` (feature
   `cd_rules`), the refusals recorded as `/cd`'s output with the directory
-  and the rule in bold. A `/x` pattern is rooted at the session's primary
-  root, as sxh's file rules are.
+  and the rule in bold. A `/x` pattern is rooted as in Claude Code (`Kyo`):
+  the project root for project and local settings, the settings file's
+  folder for user, managed and flag settings.
 
 ### /heapdump (CMD-43)
 

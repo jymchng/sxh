@@ -220,8 +220,11 @@ Claude Code 2.1.337.
   (`allowManagedPermissionRulesOnly`).
 
 A pattern is rooted like a file rule's: `//abs` at the filesystem root,
-`~/x` at the daemon user's home, `/x` at the session's primary root, and
-anything else at the session's working directory. Below its root, `*` is
+`~/x` at the daemon user's home, `/x` at the root of the rule's source
+(the project root for a project or local settings rule, the folder of the
+settings file for a user, managed or flag settings rule, the session's
+primary root for any other rule), and anything else at the session's
+working directory. Below its root, `*` is
 one path segment, a leading `**/` any number of folders, a trailing `/**`
 the folder and everything below it, and `**` anything; letter case is
 ignored. Examples: `Cd(~/code/*)` (the folders directly in `~/code`),

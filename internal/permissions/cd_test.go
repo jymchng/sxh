@@ -78,6 +78,15 @@ func TestCheckCd(t *testing.T) {
 	if got := check("/w/proj/vendor", cdRule("Cd(/vendor)", Deny, "project")); got.Result != CdBlockedByRule {
 		t.Fatalf("workspace-rooted: %+v", got)
 	}
+	// In user settings "/x" is rooted at the folder of the settings file.
+	user := cdRule("Cd(/skills)", Deny, "user")
+	user.File = "/home/u/.sxh/settings.json"
+	if got := check("/home/u/.sxh/skills", user); got.Result != CdBlockedByRule {
+		t.Fatalf("user-settings-rooted: %+v", got)
+	}
+	if got := check("/w/proj/skills", user); got.Result != CdAllowed {
+		t.Fatalf("user-settings rule matched the workspace: %+v", got)
+	}
 	if got := check("/w/proj/a/b", cdRule("Cd(a/**)", Deny, "project")); got.Result != CdBlockedByRule {
 		t.Fatalf("relative: %+v", got)
 	}
