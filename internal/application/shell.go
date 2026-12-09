@@ -222,6 +222,18 @@ func (s *Services) shellMod() *shellModule {
 func (s *Services) configureShell(c *builtin.ShellConfig, sessionID string) {
 	t := s.cfg.Tools
 	c.MaxTimeout, c.OutputLimit, c.Shell = t.MaxTimeout(), t.OutputLimit(), t.Shell
+	// BASH_DEFAULT_TIMEOUT_MS and BASH_MAX_TIMEOUT_MS of the session's
+	// environment, as Claude Code reads them.
+	def, max := bashTimeouts(s.SessionEnvLookup(context.Background(), sessionID))
+	if def > 0 {
+		c.Timeout = def
+	}
+	if max > 0 {
+		c.MaxTimeout = max
+	}
+	if c.Timeout > 0 && c.MaxTimeout < c.Timeout {
+		c.MaxTimeout = c.Timeout
+	}
 	if m := s.shellMod(); m != nil {
 		c.Env = m
 		c.Sandbox = m.describeSandbox(context.Background(), sessionID)
@@ -527,6 +539,11 @@ func (m *shellModule) prepare(ctx context.Context, sessionID, command string, tr
 // one command, never the tool result.
 func (m *shellModule) finish(ctx context.Context, c *shellCommand, extra map[string]any) (dir string, reset bool) {
 	cwd, reset, ok := c.Finish()
+	if ok && cwd != c.Root && EnvTruthy(m.s.SessionEnvLookup(ctx, c.Session.ID), envBashMaintainCwd) {
+		// CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: the working directory
+		// goes back to the project after every command.
+		cwd, reset = c.Root, true
+	}
 	if !ok {
 		if !c.StartReset {
 			return "", false
