@@ -146,3 +146,46 @@ func DescribesSystemTurns(ctx context.Context, p Provider, model string) bool {
 // CanonicalClaude reduces a model id to Claude Code's canonical name
 // (claude-sonnet-4-5-20250929 -> claude-sonnet-4-5).
 func CanonicalClaude(model string) string { return canonicalClaude(model) }
+
+// PlaceSystemMessages keeps a RoleSystem message only where the
+// Anthropic API accepts it: right before an assistant message or at the
+// end of the conversation ("role 'system' must precede an 'assistant'
+// message or end the array"). Any other one, for example a notice after
+// a turn that failed before the model answered, followed by the next
+// user prompt, becomes a system reminder: appended to the user message
+// before it, or else to the user message after it. msgs is not modified.
+func PlaceSystemMessages(msgs []Message) []Message {
+	misplaced := func(i int) bool {
+		for j := i + 1; j < len(msgs); j++ {
+			if msgs[j].Role != RoleSystem {
+				return msgs[j].Role != RoleAssistant
+			}
+		}
+		return false
+	}
+	var out []Message
+	var carry []ContentBlock // reminders waiting for the next user message
+	for i, m := range msgs {
+		if m.Role != RoleSystem || !misplaced(i) {
+			if len(carry) > 0 && m.Role == RoleUser {
+				m.Blocks = append(append([]ContentBlock(nil), m.Blocks...), carry...)
+				carry = nil
+			}
+			out = append(out, m)
+			continue
+		}
+		text := m.Text()
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		block := TextBlock{Text: SystemReminder(text)}
+		if n := len(out) - 1; n >= 0 && out[n].Role == RoleUser {
+			prev := out[n]
+			prev.Blocks = append(append([]ContentBlock(nil), prev.Blocks...), block)
+			out[n] = prev
+			continue
+		}
+		carry = append(carry, block)
+	}
+	return out
+}
