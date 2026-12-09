@@ -1,0 +1,85 @@
+{
+  "name": "longoutput",
+  "description": "A Bash command with a long output (truncated or saved to a file), and a long text answer.",
+  "prompt": "parity long: print many lines",
+  "modes": [
+    "stream-json"
+  ],
+  "ci": true,
+  "args": [
+    "--allowedTools",
+    "Bash"
+  ],
+  "script": {
+    "rules": [
+      {
+        "name": "call",
+        "match": {
+          "prompt": "parity long",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "seq 1 30000",
+                "description": "Print many lines"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity long",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Long output read."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "bash"
+    },
+    {
+      "name": "text",
+      "modes": [
+        "text"
+      ],
+      "ci": false,
+      "script": {
+        "rules": [
+          {
+            "name": "main",
+            "match": {
+              "prompt": "parity long",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "0123456789 parity long text. ",
+                  "repeat": 2000
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

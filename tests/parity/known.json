@@ -1,0 +1,317 @@
+[
+ {
+  "id": "c-retry-timing",
+  "field": "^stdout\\[system/api_retry#\\d+\\]\\.(retry_delay_ms|written_at)$",
+  "class": "c",
+  "title": "Retry delays (jitter)",
+  "run": "^errors/"
+ },
+ {
+  "id": "c-daemon-health",
+  "class": "c",
+  "field": "^(stderr|exit_code)$",
+  "sxh": "(did not become healthy|^1$)",
+  "run": "^thinking/budget",
+  "title": "sxh-daemon did not start within 5 s on the loaded machine",
+  "note": "An environment failure of that run, not a parity difference; rerun it.",
+  "location": ""
+ },
+ {
+  "id": "a-local-command",
+  "class": "a",
+  "field": "^(count\\[.*\\]|body\\..*)$",
+  "run": "^model/switch",
+  "title": "/model's local-command record is sent to the model",
+  "note": "After /model sonnet, sxh's next request starts with the local-command caveat, <command-name>/model</command-name> and its stdout as the first user message; Claude Code 2.1.339 leaves the record out of the request (its first user message is the prompt). sxh also answers \"Set model to `sonnet`\" (Claude Code: \"Set model to Sonnet 5.5\"), shows \"Model \\\"sonnet\\\" isn't recognized · context assumed to be 1m tokens\", and sends 16 tools for claude-sonnet-5-5 where Claude Code sends 13.",
+  "location": "internal/homestore or internal/history (local command records in the model context), internal/tui/app (/model text), internal/providers/models.go (model table)"
+ },
+ {
+  "id": "a-compact",
+  "field": "^body\\.(messages.*|system.*|tools.*|thinking.*|output_config.*|context_management)$",
+  "class": "a",
+  "title": "Compaction request drops the conversation",
+  "where": "summary#",
+  "note": "sxh's /compact request sends [user: first prompt + environment reminder, user: compaction prompt]: the assistant's answers and the system message are missing, and thinking/effort are dropped. Claude Code sends the whole conversation unchanged (same system, tools, thinking, effort) plus the compaction prompt as the last user message.",
+  "location": "internal/history/summarize.go"
+ },
+ {
+  "id": "a-title-body",
+  "field": "^body\\..*$",
+  "class": "a",
+  "title": "Session title request body (sxh's own design)",
+  "where": "unmatched#",
+  "note": "Only sxh sends this request in -p; compared with Claude Code's interactive title request it has a different system prompt and output_config.format.",
+  "location": "internal/ccprompt/title.go"
+ },
+ {
+  "id": "a-permission-mode-default",
+  "field": "^(exit_code|stderr|stdout|count\\[main-[12]\\])$",
+  "class": "a",
+  "title": "--permission-mode default is refused",
+  "run": "^bash/mode-default",
+  "note": "Claude Code 2.1.339 lists manual but still accepts default (it starts in manual mode); sxh answers \"argument 'default' is invalid\" and exits 1.",
+  "location": "cmd/sxh/root.go:202 (permissionModes)"
+ },
+ {
+  "id": "a-fallback",
+  "field": "^(count\\[overloaded\\]|stdout\\.modelUsage\\.(sonnet|claude-sonnet-5-5).*|body\\.context_management)$",
+  "class": "a",
+  "title": "--fallback-model: the alias is sent unresolved",
+  "run": "^model/fallback",
+  "note": "After three 529s Claude Code switches to claude-sonnet-5-5 (alias resolved) with the same thinking and effort; sxh retries the main model twice more and then sends model \"sonnet\" literally, without thinking or effort. The fallback request also lacks context_management.",
+  "location": "internal/usage/fallback_chain.go"
+ },
+ {
+  "id": "a-context-print",
+  "field": "^(stdout|count\\[POST /v1/messages/count_tokens\\]|stdout\\[assistant.*\\]\\.(context_usage|local_command_source|message\\..*))$",
+  "class": "a",
+  "title": "/context in -p: the TUI grid instead of Claude Code's markdown report",
+  "run": "^slash/context",
+  "note": "Claude Code prints \"## Context Usage\" with markdown tables, counts with 25 /v1/messages/count_tokens requests and sizes claude-opus-5-5 at 400k in this report; sxh prints the interactive grid (with ANSI colours) and \"1m tokens (default for an unrecognized model)\" without counting requests.",
+  "location": "cmd/sxh/printcmds.go (context)"
+ },
+ {
+  "id": "a-compact-print",
+  "field": "^(stdout\\.sequence|stdout\\[.*\\]\\..*)$",
+  "class": "a",
+  "title": "/compact in -p: Claude Code's status and compact_boundary messages missing",
+  "run": "^compact/",
+  "note": "Claude Code prints system/status compacting, system/status compact_result success, init, system/compact_boundary (trigger, pre_tokens, post_tokens), the continuation user message and <local-command-stdout>Compacted </local-command-stdout>; sxh prints init, an empty assistant local-command message and the result.",
+  "location": "cmd/sxh/printcmds.go (printCompact)"
+ },
+ {
+  "id": "a-retry-529",
+  "field": "^(count\\[error\\]|stdout\\[system/api_retry#\\d+\\]\\..*)$",
+  "class": "a",
+  "title": "Retries: 529 retried 10 times (Claude Code: 3 in -p), api_retry fields",
+  "run": "^errors/",
+  "note": "A persistent 529: Claude Code gives up after 3 attempts (\"API Error: Repeated 529 Overloaded errors …\"), sxh after 11 with exponential delays. A 429 is retried 10 times by both with similar delays. api_retry: Claude Code numbers attempts from 1 with max_retries 10 and error \"server_error\" for a 500; sxh starts at 2, max_retries 11, error \"server\". A 400 \"text content blocks must be non-empty\" is retried 5 times by Claude Code (it heals the request), once by sxh.",
+  "location": "internal/providers (retry policy), cmd/sxh/headless_cc.go (api_retry)"
+ },
+ {
+  "id": "a-print-errors",
+  "field": "^(exit_code|stderr)$",
+  "class": "a",
+  "title": "-p errors: printed on stderr behind \"sxh: turn failed:\", exit 10 (Claude Code: stdout, exit 1)",
+  "run": "^errors/",
+  "sxh": "(turn failed|^-?1?0$|^0$)",
+  "note": "Since v0.1.69 the texts are Claude Code's (\"Credit balance is too low\", \"Invalid API key · Fix external API key\", \"API Error: Request rejected (429) · …\"), but Claude Code prints them as the result on stdout and exits 1; sxh writes \"sxh: turn failed: …\" to stderr and exits 10 (docs/cli.md lists 10, differences-from-cc.md does not). stream-json: Claude Code's result is subtype success, is_error true, api_error_status 400; sxh's is error_during_execution with api_error_status null.",
+  "location": "cmd/sxh/headless.go, cmd/sxh/headless_cc.go"
+ },
+ {
+  "id": "a-slash-print",
+  "field": "^(stdout|stderr|exit_code)$",
+  "class": "a",
+  "title": "Other slash commands in -p print differently",
+  "run": "^slash/",
+  "note": "See the runs: /model, /cost, /clear, /compact on an empty session.",
+  "location": "cmd/sxh/printcmds.go"
+ },
+ {
+  "id": "a-betas",
+  "field": "^header\\.anthropic-beta$",
+  "class": "a",
+  "title": "anthropic-beta differs from Claude Code's",
+  "note": "base URL: Claude Code adds per-turn-control-2026-07-01 and (stream-json, interactive) thinking-display-updates-2026-08-18; sxh adds inline-tools-2026-09-15 and advisor-tool-2026-03-01, which 2.1.339 does not send by default. api.anthropic.com (proxy runs): Claude Code 2.1.339 DOES send claude-code-20250219 with an API key, plus mid-conversation-system-clear-at-2026-08-21; sxh leaves claude-code-20250219 out on purpose since v0.1.67 (credit-balance report). See the findings section.",
+  "location": "internal/providers/anthropic/betas.go (requestBetas)"
+ },
+ {
+  "id": "a-effort-default",
+  "field": "^body\\.output_config(\\.effort)?$",
+  "class": "a",
+  "title": "Default effort: Claude Code sends medium, sxh high",
+  "note": "With no --effort, Claude Code 2.1.339 sends output_config.effort \"medium\" for claude-opus-5-5, claude-sonnet-5-5 and claude-haiku-5-5 (\"high\" for claude-sonnet-4-6); sxh always \"high\". With thinking off (alwaysThinkingEnabled false) Claude Code still sends effort and adaptive thinking; sxh drops both. The compaction request: Claude Code keeps output_config, sxh drops it.",
+  "location": "internal/providers/models.go (default effort), internal/usage/thinking.go (alwaysThinkingEnabled)"
+ },
+ {
+  "id": "a-per-turn-effort",
+  "field": "^body\\.messages\\[\\d+\\]\\.output_config$",
+  "class": "a",
+  "title": "Per-turn effort on the system message (per-turn-control) missing",
+  "note": "Claude Code puts output_config {effort} on the role:system environment message of each turn (beta per-turn-control-2026-07-01, init field per_turn_effort_active); sxh sends neither.",
+  "location": "internal/providers/anthropic (message builder), internal/ccprompt"
+ },
+ {
+  "id": "a-thinking",
+  "field": "^body\\.(thinking(\\.display)?|context_management)$",
+  "class": "a",
+  "title": "thinking.display: Claude Code sends \"updates\" with stream-json and interactively; sxh \"omitted\"; thinking dropped when alwaysThinkingEnabled is false",
+  "note": "-p --output-format stream-json --verbose and the TUI: {\"type\":\"adaptive\",\"display\":\"updates\"} (with thinking-display-updates beta); text/json: \"omitted\". sxh sends \"omitted\" in every -p mode. With alwaysThinkingEnabled:false Claude Code still sends adaptive thinking; sxh sends none. The compaction request keeps thinking in Claude Code. With thinking off sxh also drops context_management.",
+  "location": "cmd/sxh/headless*.go (session config of -p), internal/providers/anthropic/betas.go, internal/usage/thinking.go"
+ },
+ {
+  "id": "a-attribution",
+  "field": "^body\\.messages\\[\\d+\\]\\.content(\\(len\\)|\\[\\d+\\]\\.(text|cache_control))?$",
+  "class": "a",
+  "title": "First user message: Claude Code's attribution system-reminder block missing; content as a string; cache breakpoints differ",
+  "where": "(main|sub|call|read|edit|write|final|first|error|init|unmatched|calls|overloaded|main-1|main-2)#",
+  "note": "Claude Code sends the prompt as [<system-reminder>Attribution for git commits … Co-Authored-By: Claude Opus 5.5 …</system-reminder>, prompt] (text blocks), sxh as a bare string with no attribution reminder. The environment system message lists Claude Code's built-in skills update-config, keybindings-help, claude-api, plugin-authoring (sxh lacks them) and sxh lists the claude-code-guide agent (Claude Code 2.1.339 does not). Claude Code puts cache_control only on the last tool_result; sxh also on the assistant's last block. The compaction request: see a-compact.",
+  "location": "internal/ccprompt (user context), internal/providers/anthropic (cache breakpoints), internal/skills (built-in list)"
+ },
+ {
+  "id": "a-message-blocks",
+  "field": "^body\\.messages\\[\\d+\\]\\.(content\\[\\d+\\]\\.(is_error|content|input\\.replace_all|cache_control)|content\\[[A-Za-z]+\\]\\.(cache_control|input\\.replace_all)|role)$",
+  "class": "a",
+  "title": "Message blocks: tool_result is_error:false, tool_result content as blocks, Edit input defaults, roles",
+  "note": "Claude Code writes is_error:false on successful tool_results, keeps some tool_result content as text blocks, fills replace_all:false into the replayed Edit input; sxh omits them.",
+  "location": "internal/providers/anthropic (request builder)"
+ },
+ {
+  "id": "a-messages-len",
+  "field": "^body\\.messages\\(len\\)$",
+  "class": "a",
+  "title": "Number of messages differs",
+  "note": "In the compaction and subagent requests (see a-compact and a-subagent).",
+  "location": "internal/history/summarize.go"
+ },
+ {
+  "id": "a-system-text",
+  "field": "^body\\.system(\\[\\d+\\]\\.text|\\(len\\)|\\[\\d+\\]\\.cache_control(\\.scope)?)?$",
+  "class": "a",
+  "title": "System prompt: the games paragraph is missing; system block cache scope",
+  "note": "Claude Code's main block has \"Do build original games, games in a genre or with similar mechanics …\" which sxh lacks. The line \" - Claude Code is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions\" is shortened in sxh (no desktop or web app: differences-from-cc.md §6, class b in substance). On api.anthropic.com Claude Code marks the static blocks cache_control {scope: global} (prompt-caching-scope); sxh sends no scope. The title request's system prompt is sxh's own (see a-title).",
+  "location": "internal/ccprompt/system_text.go, internal/providers/anthropic (cache scope)"
+ },
+ {
+  "id": "a-tool-text",
+  "field": "^body\\.tools(\\(names\\)|\\[[A-Za-z]+\\]\\..*)?$",
+  "class": "a",
+  "title": "Tool descriptions and schemas differ",
+  "note": "Bash: Claude Code's run_in_background sentence is worded differently and it has \"- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present.\" Agent.model: Claude Code adds \"Name a costlier model than your own only when the user, or instructions such as CLAUDE.md or a skill, ask for that model.\" Workflow input_schema differs. With claude-sonnet-4-6 (no tool search) Claude Code's Edit, Read, Write, Skill, ToolSearch, Workflow and Agent descriptions are the long forms. AskUserQuestion (interactive) has an option preview field in sxh only. Subagent tool lists differ (ListAgents in sxh's general-purpose agent).",
+  "location": "internal/tools/builtin (descriptions), internal/ccprompt"
+ },
+ {
+  "id": "a-title",
+  "field": "^(count\\[unmatched\\]|body\\.model)$",
+  "class": "a",
+  "title": "Session title request: sent in -p, and with the main model",
+  "note": "Claude Code 2.1.339 sends no title request in -p; interactively it sends one with claude-haiku-5-5. sxh sends one in every -p run and, behind a base URL, with the session's main model (claude-opus-5-5, max_tokens 128000; json-schema output_config.format). On api.anthropic.com it uses claude-haiku-5-5.",
+  "location": "internal/application/session_title.go, internal/ccprompt/title.go"
+ },
+ {
+  "id": "a-identity-headers",
+  "field": "^header\\.(x-app|x-claude-code-session-id|x-claude-code-agent-id|x-claude-code-prompt-id|x-claude-code-request-class|x-claude-1p-request-class|x-claude-code-sandy-plover)$",
+  "class": "a",
+  "title": "Claude Code's identification headers are not sent (owner decision needed)",
+  "note": "Claude Code sends x-app: cli and x-claude-code-session-id on every request, and on api.anthropic.com x-claude-code-prompt-id, x-claude-code-request-class: main, x-claude-1p-request-class: main, x-claude-code-sandy-plover: []; subagents add x-claude-code-agent-id. sxh sends none. They mark the request as Claude Code's, like the claude-code beta: given the credit-balance report, whether sxh should send them is an owner decision, not listed in differences-from-cc.md yet.",
+  "location": "internal/providers/anthropic"
+ },
+ {
+  "id": "a-print-text",
+  "field": "^(stdout|stdout\\[result/success#\\d+\\]\\.result)$",
+  "class": "a",
+  "title": "-p text and the result hold every assistant text, not the last one",
+  "cc": "^[^{]",
+  "note": "With a tool call in the turn Claude Code's result (and text output) is the final assistant text (\"The marker file is there.\"); sxh joins all texts of the turn (\"I will create it.\\n\\nThe marker file is there.\").",
+  "location": "cmd/sxh/headless_output.go"
+ },
+ {
+  "id": "a-stream-sequence",
+  "field": "^stdout\\.sequence$",
+  "class": "a",
+  "title": "stream-json message sequence differs",
+  "note": "Subagents: Claude Code prints system/task_started, background_tasks_changed, the subagent's messages with parent_tool_use_id, task_notification; sxh's order and kinds differ. Retries, permission denials and partial messages: see the runs.",
+  "location": "cmd/sxh/headless_cc.go"
+ },
+ {
+  "id": "a-stream-init",
+  "field": "^stdout\\[system/init#\\d+\\]\\..*$",
+  "class": "a",
+  "title": "stream-json init: fields and lists differ",
+  "note": "Missing in sxh: additional_directories, analytics_disabled, capabilities, fast_mode_state, fast_mode_disabled_reason, memory_paths, messaging_socket_path, original_cwd, per_turn_effort_active, product_feedback_disabled, sandbox_enabled, served_by_anthropic, terminal_slash_commands, ultrathink_*, view_mode, written_at. apiKeySource is \"none\" although the key came from ANTHROPIC_API_KEY. Lists: tools (Claude Code lists Task, CronCreate…; sxh Agent, AskUserQuestion, EnterPlanMode, goals…), skills, slash_commands, agents (claude-code-guide), plugins (Claude Code's 4 built-in plugins). claude_code_version is sxh's version and sxh adds sxh_version (class b).",
+  "location": "cmd/sxh/headless_cc.go"
+ },
+ {
+  "id": "a-stream-result",
+  "field": "^stdout(\\[result/success#\\d+\\])?\\.(usage.*|fast_mode.*|first_content_frame_ms|time_to_request_ms|ttft.*|written_at|queued_turn_count|result_index|safety_stops|subagent_stats|total_cost_usd|model_usage_since_last_result|turn_id|modelUsage.*|begun_message_ids|api_error_status|num_turns|terminal_reason|stop_reason|permission_denials.*|is_error|subtype|result|duration.*|errors)$",
+  "class": "a",
+  "title": "stream-json/json result: fields missing or different",
+  "note": "Missing in sxh: total_cost_usd (sxh has no price list: costBasis \"unpriced\"), model_usage_since_last_result, fast_mode_state, ttft and timing fields, queued_turn_count, result_index, safety_stops, subagent_stats, usage details (cache_creation, service_tier, speed, server_tool_use, iterations, inference_geo, output_tokens_details, fallback_credit), modelUsage contextWindow/maxOutputTokens/canonicalModel/costUSD/thinkingTokens; provider \"anthropic\" instead of \"firstParty\". sxh adds turn_id. num_turns counts differ for parallel tool calls (Claude Code 4, sxh 2).",
+  "location": "cmd/sxh/headless_cc.go"
+ },
+ {
+  "id": "a-stream-messages",
+  "field": "^stdout\\[(assistant|user|system/[a-z_]+|stream_event)[^\\]]*\\]\\..*$",
+  "class": "a",
+  "title": "stream-json assistant, user, system and stream_event messages: fields differ",
+  "note": "assistant: request_id (the API's), agent_id, subagent_type, task_description, parent_tool_use_id for subagent messages, usage.output_tokens as streamed (1) vs final (10); user: tool_use_result as an object, tool_result_meta, is_error; system/task_started: prompt, run_id; permission_denied message text (Claude Code: \"touch in '<ws>/parity-marker.txt' needs approval. The path is inside the …\"); stream_event: Claude Code starts with message_start and adds api_message_id, thinking_display, ttft_ms.",
+  "location": "cmd/sxh/headless_cc.go"
+ },
+ {
+  "id": "a-tui",
+  "field": "^screen\\..*$",
+  "class": "a",
+  "title": "Interactive screens differ (see the findings and the appendix)",
+  "note": "Trust dialog without the \"Security guide\" line and with \"Starting sxh-daemon…\" above; the auto-mode notice is sxh's older long text, under the turn instead of Claude Code's ▎ notice above; header \"claude-opus-5-5 · anthropic\" vs \"Opus 5.5 · API Usage Billing\"; effort \"● high\" vs \"◐ medium\"; the session name on the divider; prompt placeholder; permission prompt without the command description, with \"expires in …\" and \"ctrl+e to edit\"; tool row \"Bash(cmd) Waiting for approval…\" vs the description and \"$ cmd\"; \"(ctrl+o to expand)\"; API errors shown as raw provider text before v0.1.69.",
+  "location": "internal/tui (dialogs/trust.go, dialogs/permission.go, transcript/tool.go, app/automode_notice.go, header)"
+ },
+ {
+  "id": "b-metadata",
+  "field": "^body\\.(metadata|diagnostics)$",
+  "class": "b",
+  "title": "metadata.user_id and diagnostics are not sent",
+  "note": "Claude Code sends metadata.user_id {device_id, account_uuid, session_id} and, on api.anthropic.com, diagnostics. Owner decision (docs/cc-parity/remaining.md, privacy constraints): account and telemetry data are not sent to Anthropic; internal/providers/anthropic/betas.go records it.",
+  "location": "internal/providers/anthropic/betas.go"
+ },
+ {
+  "id": "b-billing",
+  "field": "^body\\.<billing-header>$",
+  "class": "b",
+  "title": "The x-anthropic-billing-header system block is not sent",
+  "note": "Claude Code's first system block is \"x-anthropic-billing-header: cc_version=2.1.339.<build>; cc_entrypoint=sdk-cli;\" (Anthropic's billing attribution for Claude Code). sxh is not Claude Code and does not claim its billing. See the findings: this block may be what makes claude-code-20250219 acceptable on an API key.",
+  "location": "internal/ccprompt"
+ },
+ {
+  "id": "b-safeguards",
+  "field": "^body\\.safeguards$",
+  "class": "b",
+  "title": "Auto mode: Claude Code's server classifier context (safeguards) is not sent",
+  "note": "In auto mode Claude Code adds a safeguards field (classifier_context) for Anthropic's server-side classifier; sxh's auto mode classifies itself and sends nothing (betas.go: afk-mode and safeguards are never sent).",
+  "location": "internal/providers/anthropic/betas.go"
+ },
+ {
+  "id": "b-anthropic-services",
+  "field": "^count\\[(GET|POST) /api/.*\\]$",
+  "class": "b",
+  "title": "Anthropic service endpoints are not called",
+  "note": "Claude Code calls api.anthropic.com/api/claude_code/settings and /api/claude_code/policy_limits (remote managed settings) with the API key even with CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1; without it also /api/eval/sdk-… (feature flags), /api/claude_cli/bootstrap, /api/directory/server-urls, /api/claude_code_penguin_mode, /api/claude_code/organizations/metrics_enabled and /api/event_logging/v2/batch. Owner decision: nothing but the model API goes to Anthropic."
+ },
+ {
+  "id": "b-daemon",
+  "field": "^stderr$",
+  "class": "b",
+  "title": "sxh-daemon notices on stderr",
+  "sxh": "^Starting <product>-daemon…(\\n<product>: \\d+ agents? keeps? running.*)?$",
+  "note": "\"Starting sxh-daemon…\" and \"sxh: 1 agent keeps running in sxh-daemon\": sxh runs sessions in a daemon (differences-from-cc.md §2).",
+  "location": "cmd/sxh"
+ },
+ {
+  "id": "b-version-field",
+  "field": "^stdout\\[system/init#\\d+\\]\\.(claude_code_version|sxh_version)$",
+  "class": "b",
+  "title": "Version fields name sxh's version",
+  "note": "differences-from-cc.md §3: names and places.",
+  "location": "cmd/sxh/headless_cc.go"
+ },
+ {
+  "id": "c-sdk-headers",
+  "field": "^header\\.(x-stainless-.*|anthropic-dangerous-direct-browser-access|accept|accept-encoding|proxy-connection|x-client-request-id)$",
+  "class": "c",
+  "title": "HTTP client headers (Anthropic's JS SDK vs Go's net/http)",
+  "note": "Claude Code's requests come from Anthropic's TypeScript SDK (x-stainless-*, anthropic-dangerous-direct-browser-access, accept, accept-encoding with br/zstd); sxh uses Go's client (accept-encoding gzip, x-client-request-id)."
+ },
+ {
+  "id": "c-user-agent",
+  "field": "^header\\.user-agent$",
+  "class": "c",
+  "title": "User-Agent entry point",
+  "note": "\"claude-cli/2.1.339 (external, sdk-cli)\" vs \"sxh/<version> (external, daemon)\": product names are normalized; the entry point is sxh's daemon."
+ },
+ {
+  "id": "c-connect",
+  "field": "^count\\[CONNECT .*\\]$",
+  "class": "c",
+  "title": "Number of proxy tunnels (connection reuse)",
+  "note": "Claude Code opens a tunnel per service client; sxh reuses one connection."
+ }
+]

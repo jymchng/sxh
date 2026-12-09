@@ -1,0 +1,65 @@
+{
+  "name": "agent",
+  "description": "The Agent tool starts a general-purpose subagent, which answers with text.",
+  "prompt": "parity agent: delegate the look-around",
+  "modes": [
+    "stream-json"
+  ],
+  "ci": true,
+  "script": {
+    "rules": [
+      {
+        "name": "sub",
+        "match": {
+          "prompt": "parity-sub",
+          "step": 0
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Sub-agent report: nothing to see."
+            }
+          ]
+        }
+      },
+      {
+        "name": "call",
+        "match": {
+          "prompt": "parity agent",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Agent",
+              "input": {
+                "description": "Look around",
+                "prompt": "parity-sub: report what you see in the folder",
+                "subagent_type": "general-purpose"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity agent",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "The agent is done."
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

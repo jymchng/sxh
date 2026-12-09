@@ -1,0 +1,82 @@
+{
+  "name": "plain",
+  "description": "A prompt answered with text: every output format, interactively, and on api.anthropic.com itself (proxy).",
+  "prompt": "parity plain: say hello",
+  "modes": [
+    "text",
+    "json",
+    "stream-json",
+    "tui"
+  ],
+  "ci": true,
+  "script": {
+    "rules": [
+      {
+        "name": "main",
+        "match": {
+          "prompt": "parity plain",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Hello from the stub."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "tui": [
+    {
+      "preset": "start"
+    },
+    {
+      "preset": "ask"
+    },
+    {
+      "wait": "Hello from the stub",
+      "timeout": 60
+    },
+    {
+      "settle": 2000
+    },
+    {
+      "capture": "answered"
+    }
+  ],
+  "variants": [
+    {
+      "name": ""
+    },
+    {
+      "name": "api",
+      "network": "proxy",
+      "modes": [
+        "json",
+        "stream-json"
+      ]
+    },
+    {
+      "name": "api-all-traffic",
+      "network": "proxy",
+      "modes": [
+        "json"
+      ],
+      "env": {
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": ""
+      },
+      "ci": false
+    },
+    {
+      "name": "partial",
+      "modes": [
+        "stream-json"
+      ],
+      "args": [
+        "--include-partial-messages"
+      ]
+    }
+  ]
+}

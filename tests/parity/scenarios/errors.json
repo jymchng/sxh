@@ -1,0 +1,319 @@
+{
+  "name": "errors",
+  "description": "API errors: what each program sends again, prints and exits with.",
+  "prompt": "parity error: trigger the error",
+  "modes": [
+    "text"
+  ],
+  "timeout": 240,
+  "script": {
+    "rules": [
+      {
+        "name": "error",
+        "match": {
+          "prompt": "parity error",
+          "tools": true
+        },
+        "reply": {
+          "status": 400
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "credit",
+      "modes": [
+        "text",
+        "stream-json",
+        "tui"
+      ],
+      "ci": true,
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "preset": "ask"
+        },
+        {
+          "wait": "(?i)credit balance",
+          "timeout": 90
+        },
+        {
+          "settle": 2000
+        },
+        {
+          "capture": "error"
+        }
+      ]
+    },
+    {
+      "name": "credit-api",
+      "network": "proxy",
+      "modes": [
+        "text"
+      ],
+      "ci": true
+    },
+    {
+      "name": "auth",
+      "script": {
+        "rules": [
+          {
+            "name": "error",
+            "match": {
+              "prompt": "parity error",
+              "tools": true
+            },
+            "reply": {
+              "status": 401
+            }
+          }
+        ]
+      },
+      "modes": [
+        "text",
+        "stream-json"
+      ],
+      "ci": true
+    },
+    {
+      "name": "rate-recovers",
+      "script": {
+        "rules": [
+          {
+            "name": "error",
+            "match": {
+              "prompt": "parity error",
+              "tools": true
+            },
+            "reply": {
+              "status": 429,
+              "headers": {
+                "retry-after": "1"
+              }
+            },
+            "times": 2
+          },
+          {
+            "name": "main",
+            "match": {
+              "prompt": "parity error",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Recovered."
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "modes": [
+        "stream-json"
+      ],
+      "ci": true
+    },
+    {
+      "name": "rate-persists",
+      "script": {
+        "rules": [
+          {
+            "name": "error",
+            "match": {
+              "prompt": "parity error",
+              "tools": true
+            },
+            "reply": {
+              "status": 429,
+              "headers": {
+                "retry-after": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "overloaded-recovers",
+      "script": {
+        "rules": [
+          {
+            "name": "error",
+            "match": {
+              "prompt": "parity error",
+              "tools": true
+            },
+            "reply": {
+              "status": 529,
+              "headers": {
+                "retry-after": "1"
+              }
+            },
+            "times": 2
+          },
+          {
+            "name": "main",
+            "match": {
+              "prompt": "parity error",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Recovered."
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "modes": [
+        "stream-json"
+      ],
+      "ci": true
+    },
+    {
+      "name": "overloaded-persists",
+      "script": {
+        "rules": [
+          {
+            "name": "error",
+            "match": {
+              "prompt": "parity error",
+              "tools": true
+            },
+            "reply": {
+              "status": 529,
+              "headers": {
+                "retry-after": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "server-recovers",
+      "script": {
+        "rules": [
+          {
+            "name": "error",
+            "match": {
+              "prompt": "parity error",
+              "tools": true
+            },
+            "reply": {
+              "status": 500,
+              "headers": {
+                "retry-after": "1"
+              }
+            },
+            "times": 1
+          },
+          {
+            "name": "main",
+            "match": {
+              "prompt": "parity error",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Recovered."
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "modes": [
+        "stream-json"
+      ],
+      "ci": true
+    },
+    {
+      "name": "server-persists",
+      "script": {
+        "rules": [
+          {
+            "name": "error",
+            "match": {
+              "prompt": "parity error",
+              "tools": true
+            },
+            "reply": {
+              "status": 500,
+              "headers": {
+                "retry-after": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "stream-overloaded",
+      "script": {
+        "rules": [
+          {
+            "name": "error",
+            "match": {
+              "prompt": "parity error",
+              "tools": true
+            },
+            "reply": {
+              "status": 529,
+              "stream_error": true
+            },
+            "times": 1
+          },
+          {
+            "name": "main",
+            "match": {
+              "prompt": "parity error",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Recovered."
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "invalid",
+      "script": {
+        "rules": [
+          {
+            "name": "error",
+            "match": {
+              "prompt": "parity error",
+              "tools": true
+            },
+            "reply": {
+              "status": 400,
+              "error_type": "invalid_request_error",
+              "message": "messages: text content blocks must be non-empty"
+            }
+          }
+        ]
+      },
+      "ci": true
+    }
+  ]
+}

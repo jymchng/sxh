@@ -1,0 +1,71 @@
+{
+  "name": "parallel",
+  "description": "Three tool calls in one answer: two Reads and a Bash command.",
+  "prompt": "parity parallel: look at both files",
+  "modes": [
+    "stream-json"
+  ],
+  "ci": true,
+  "files": {
+    "a.txt": "file a\n",
+    "b.txt": "file b\n"
+  },
+  "args": [
+    "--allowedTools",
+    "Bash"
+  ],
+  "script": {
+    "rules": [
+      {
+        "name": "calls",
+        "match": {
+          "prompt": "parity parallel",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/a.txt"
+              }
+            },
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/b.txt"
+              }
+            },
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo parallel-ok",
+                "description": "Print a marker"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity parallel",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Both files read."
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

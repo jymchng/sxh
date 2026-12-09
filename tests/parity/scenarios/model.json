@@ -1,0 +1,135 @@
+{
+  "name": "model",
+  "description": "Model selection with --model (aliases and ids) and with /model in a session.",
+  "prompt": "parity model: which model",
+  "modes": [
+    "json"
+  ],
+  "ci": true,
+  "script": {
+    "rules": [
+      {
+        "name": "main",
+        "match": {
+          "prompt": "parity model",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Model answer."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "sonnet",
+      "args": [
+        "--model",
+        "sonnet"
+      ]
+    },
+    {
+      "name": "haiku",
+      "args": [
+        "--model",
+        "haiku"
+      ]
+    },
+    {
+      "name": "opus",
+      "args": [
+        "--model",
+        "opus"
+      ]
+    },
+    {
+      "name": "id",
+      "args": [
+        "--model",
+        "claude-sonnet-4-6"
+      ]
+    },
+    {
+      "name": "fallback",
+      "args": [
+        "--fallback-model",
+        "sonnet"
+      ],
+      "ci": false,
+      "script": {
+        "rules": [
+          {
+            "name": "overloaded",
+            "match": {
+              "prompt": "parity model",
+              "tools": true,
+              "model": "opus"
+            },
+            "reply": {
+              "status": 529,
+              "headers": {
+                "retry-after": "0"
+              }
+            }
+          },
+          {
+            "name": "main",
+            "match": {
+              "prompt": "parity model",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Model answer."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "switch",
+      "modes": [
+        "tui"
+      ],
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "type": "/model sonnet"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "settle": 2000
+        },
+        {
+          "capture": "switched"
+        },
+        {
+          "preset": "ask"
+        },
+        {
+          "wait": "Model answer",
+          "timeout": 60
+        },
+        {
+          "settle": 2000
+        },
+        {
+          "capture": "answered"
+        }
+      ]
+    }
+  ]
+}
