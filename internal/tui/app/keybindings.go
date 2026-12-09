@@ -195,3 +195,34 @@ func (m *Model) keybindingsEdited(err error) tea.Cmd {
 	}
 	return m.record("keybindings", "", text, recUser, toastFallback(text, 5*time.Second))
 }
+
+// keybindingFix is the suggestion of a keybindings.json problem in the
+// /status diagnostics.
+var keybindingFix = map[keymap.DiagKind]string{
+	keymap.DiagFile:           "fix the JSON of keybindings.json (/keybindings opens it)",
+	keymap.DiagVersion:        `set "version": 1`,
+	keymap.DiagUnknownContext: "use a context /keybindings lists",
+	keymap.DiagUnknownAction:  `use an action /keybindings lists, or "command:<name>"`,
+	keymap.DiagMalformed:      "write the key as ctrl+k, shift+tab or a chord such as ctrl+x ctrl+e",
+	keymap.DiagReserved:       "choose another key",
+	keymap.DiagFixed:          "this action keeps its key; remove the binding",
+	keymap.DiagConflict:       "keep one binding for the key",
+	keymap.DiagChordPrefix:    "bind the key alone or as a chord prefix, not both",
+	keymap.DiagChordPrinting:  "start the chord with a modifier key",
+	keymap.DiagNotBound:       "remove the null entry",
+}
+
+// keybindingDiagnostics are the keybindings.json problems as Claude
+// Code's /status lists them: `Keybindings: <message> · <suggestion>`.
+func (m *Model) keybindingDiagnostics() []string {
+	st := feature[keysState](m, "keys")
+	out := make([]string, 0, len(st.diags))
+	for _, d := range st.diags {
+		line := "Keybindings: " + d.String()
+		if fix := keybindingFix[d.Kind]; fix != "" {
+			line += " · " + fix
+		}
+		out = append(out, line)
+	}
+	return out
+}

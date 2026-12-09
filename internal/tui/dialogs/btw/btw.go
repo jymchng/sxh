@@ -105,8 +105,13 @@ type (
 	// answer as context (Claude Code's forked subagent, forkOrigin
 	// "btw"); the app closes the panel when the fork is done.
 	Fork struct{ Question, Answer string }
-	// Closed reports that the panel closed (cancel a running query).
-	Closed struct{ QueryID string }
+	// Closed reports that the panel closed (cancel a running query);
+	// AbortFork: it closed while a fork ran (Esc or Ctrl+C abort the
+	// fork, as in Claude Code).
+	Closed struct {
+		QueryID   string
+		AbortFork bool
+	}
 	// Forward hands a key back to the app (composer or app action).
 	Forward struct{ Key tea.KeyPressMsg }
 	// ClearHistory asks the app to drop these earlier exchanges from the
@@ -248,7 +253,8 @@ func (p *Panel) close() tea.Cmd {
 	if p.Done {
 		q = ""
 	}
-	return tea.Batch(dialogs.Close(ID, ""), func() tea.Msg { return Closed{QueryID: q} })
+	abort := p.forking
+	return tea.Batch(dialogs.Close(ID, ""), func() tea.Msg { return Closed{QueryID: q, AbortFork: abort} })
 }
 
 // ScrollBy moves the answer box by n rows (the mouse wheel uses it).

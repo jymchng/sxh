@@ -453,6 +453,12 @@ func TestKeybindingsWarningReloadAndCommand(t *testing.T) {
 	if !strings.Contains(scr, "keybindings.json: 1 problem") {
 		t.Fatalf("no warning:\n%s", scr)
 	}
+	// STANCE-06: /status lists each problem in its System diagnostics,
+	// as Claude Code: `Keybindings: <message> · <suggestion>`.
+	if got := f.m.keybindingDiagnostics(); len(got) != 1 || !strings.HasPrefix(got[0], `Keybindings: Global "ctrl+q": `) ||
+		!strings.Contains(got[0], " · use an action /keybindings lists") {
+		t.Fatalf("status diagnostics %q", got)
+	}
 	// /keybindings opens the file straight away (no problems pane, as
 	// Claude Code).
 	f.typeText("/keybindings")

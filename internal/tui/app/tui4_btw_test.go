@@ -4,8 +4,12 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/btw"
+	"github.com/sxh-io/sxh/internal/tui/keymap"
 )
 
 // btwFixture scripts session.side_query.
@@ -137,4 +141,60 @@ func TestBtwForkAndGates(t *testing.T) {
 	h := newTUI4Fixture(t, withRecords(nil), append([]string{"side_query"}, recFeatures...)...)
 	h.command("/btw")
 	wantRecord(t, h, "btw", "", "Usage: /btw <your question>", "system", false)
+}
+
+// CMD-26: Esc or Ctrl+C while a fork runs aborts it (Claude Code): the
+// panel reports the abort, the forked agent is stopped when agent.fork
+// answers, and nothing is recorded.
+func TestBtwForkAbort(t *testing.T) {
+	p := btw.New("q1", "q", true)
+	p.Answer, p.Done = "a", true
+	_, cmd := p.HandleAction(dialogs.Env{}, btw.ActFork, "f")
+	if cmd == nil || !p.Forking() {
+		t.Fatal("f did not start a fork")
+	}
+	_, cmd = p.HandleAction(dialogs.Env{}, keymap.AppEscape, "esc")
+	found := false
+	var run func(tea.Cmd)
+	run = func(c tea.Cmd) {
+		if c == nil {
+			return
+		}
+		switch msg := c().(type) {
+		case tea.BatchMsg:
+			for _, sub := range msg {
+				run(sub)
+			}
+		case btw.Closed:
+			found = found || msg.AbortFork
+		}
+	}
+	run(cmd)
+	if !found {
+		t.Fatal("Esc while forking did not abort the fork")
+	}
+
+	var f *fixture
+	f = newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("session.side_query", map[string]any{"query_id": "q", "answer": "Add returns a+b.", "model": "sxh-fake-1"})
+		l.Handle("agent.fork", func(any) (any, error) {
+			// Esc arrives while agent.fork runs.
+			f.m.s.SetExt(extBtwForkAborted, true)
+			return map[string]any{"child_session_id": "ses_child9f3a", "name": "what does Add do?"}, nil
+		})
+		l.Respond("agent.cancel", map[string]any{"cancelled": true})
+	}), append([]string{"side_query", "agent_fork_directive"}, recFeatures...)...)
+	conversation(f, 1)
+	f.command("/btw what does Add do?")
+	f.key("f")
+	var c struct {
+		SessionID string `json:"session_id"`
+	}
+	lastParams(t, f.link, "agent.cancel", &c)
+	if c.SessionID != "ses_child9f3a" {
+		t.Fatalf("agent.cancel %+v", c)
+	}
+	if n := len(f.link.CallsTo("session.record_local_command")); n != 0 {
+		t.Fatalf("an aborted fork was recorded (%d records)", n)
+	}
 }
