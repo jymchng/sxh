@@ -11,17 +11,27 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
-  verify:
-    # The whole ci workflow, full suite, on the tagged commit: a release
-    # is built only when ci passes (owner decision, 2026-12-09).
-    uses: ./.github/workflows/ci.yml
-    with:
-      ref: ${{ inputs.tag || github.ref }}
+  gate:
+    # A version is tagged only after ci passed on main for that commit
+    # (owner decision, 2026-12-09), so the release does not run ci again:
+    # it checks that every ci run of a push to main at the tagged commit
+    # passed, with no failed attempt behind a re-run
+    # (scripts/release-gate.sh).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - name: ci passed on main for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/release-gate.sh "$(git rev-parse HEAD)"
 
   build:
-    needs: verify
+    needs: gate
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -70,8 +80,7 @@ jobs:
           ref: ${{ inputs.tag || github.ref }}
       - uses: actions/download-artifact@v4
         with:
-          # Only the binaries: the ci jobs of the same run upload test
-          # artifacts too (coverage, terminal captures).
+          # Only the binaries (dist-<os>-<arch>).
           pattern: dist-*
           path: dist
           merge-multiple: true

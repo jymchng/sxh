@@ -3,6 +3,19 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-09 21:30 CET (release order; does release run ci?)
+
+**Owner:** A ci link (run 48372301463, shard 2/4 failed). Does the release workflow do everything ci does? Tag only when ci passes. If the release fails, remove the tag and try again. Then, confirming the release runs ci: yes, it should skip ci.
+
+**Answer:**
+- **Until now:** the release's `verify` job *was* `ci.yml`, called on the tag (all 11 jobs; the v0.1.67 release run shows them under `verify /`).
+- **New order, now in CLAUDE.md and AGENTS.md:**
+  1. Push main and wait for its ci to pass.
+  2. Tag only that commit.
+  3. If the release fails, delete the tag and the release (`gh release delete v<x> --cleanup-tag`), fix, wait for ci, and tag the same version again.
+- **The release no longer runs ci.** Its `gate` job (`scripts/release-gate.sh`) checks with the GitHub API that every ci run of a push to main at the tagged commit finished and passed. It also refuses a pass reached by re-running a failed or timed-out attempt, and a cancelled attempt that already had a failed job. Checked on real commits: it refuses v0.1.67 (its main ci failed) and v0.1.64 (its main ci was cancelled), and accepts v0.1.66 and v0.1.65.
+- **The failing test in that link:** `TestTranscriptFactRows`, from the storage work. The release run of the same commit passed, and 20 local runs (12 of them on one CPU) all passed, so the cause is not found yet. The test now prints what it saw (the second turn's status, the fact tail and the last rows) so the next failure shows the cause.
+
 ## 2026-12-09 21:00 CET (README warning, docs, animations, releases)
 
 **Owner:** Put a warning about this bug in README.md. Have an agent update the documentation, make the README look beautiful, and add a complete example settings.json. The terminal-interface agent should study the latest Claude Code screen while commands run, especially the animations. Which release is running and which is next?

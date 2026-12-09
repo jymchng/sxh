@@ -6,10 +6,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers"
@@ -101,11 +103,22 @@ func TestTranscriptFactRows(t *testing.T) {
 	// The session can be idle for a moment between the two turns, so the
 	// same tail may follow the first turn: the second turn's
 	// turn_duration row says its end was written too.
-	eventually(t, "the facts after the second turn", func() bool {
+	var observed string
+	ok := waitFor(20*time.Second, func() bool {
 		b, _ := os.ReadFile(path)
-		return strings.Contains(string(b), `"turnId":"`+second.ID+`","itemType":"turn_duration"`) &&
-			factTail(t, path) == "last-prompt,mode,permission-mode,cost-state"
+		dur := strings.Contains(string(b), `"turnId":"`+second.ID+`","itemType":"turn_duration"`)
+		tail := factTail(t, path)
+		observed = fmt.Sprintf("second turn_duration row: %v, fact tail: %q", dur, tail)
+		return dur && tail == "last-prompt,mode,permission-mode,cost-state"
 	})
+	if !ok {
+		if tr, err := e.d.App.TurnGet(context.Background(), e.sid, second.ID); err == nil {
+			observed += fmt.Sprintf("; second turn %s %q", tr.Status, tr.Error)
+		}
+		b, _ := os.ReadFile(path)
+		lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+		t.Fatalf("never: the facts after the second turn (%s); last rows:\n%s", observed, strings.Join(lines[max(0, len(lines)-8):], "\n"))
+	}
 	if _, err := e.d.App.SessionUpdate(ctx(t), e.sid, "Release work", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -462,6 +475,16 @@ func TestTranscriptRequestRecords(t *testing.T) {
 
 // factTail is the types of the fact rows after the last row of the
 // parent chain (request records left out).
+// waitFor polls cond until it holds or d passes.
+func waitFor(d time.Duration, cond func() bool) bool {
+	for deadline := time.Now().Add(d); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if cond() {
+			return true
+		}
+	}
+	return cond()
+}
+
 func factTail(t *testing.T, path string) string {
 	t.Helper()
 	var tail []string
