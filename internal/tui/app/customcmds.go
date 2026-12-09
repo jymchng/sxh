@@ -109,15 +109,23 @@ func init() {
 		if sub.Command == "" || sub.Shell {
 			return nil, false
 		}
-		if _, ok := commands.Lookup(sub.Command); ok {
-			return nil, false
-		}
+		// A custom command or skill of a built-in command's name
+		// replaces it (Claude Code 2.1.337 lists the skill folders
+		// before the built-in commands); the built-in's aliases still
+		// reach it, as there.
 		st := feature[customCmds](m, "custom")
-		if name, ok := st.aliases[strings.ToLower(sub.Command)]; ok {
-			sub.Command = name
-		}
-		if _, ok := st.kinds[sub.Command]; !ok {
-			return nil, false
+		if _, own := st.kinds[strings.ToLower(sub.Command)]; own {
+			sub.Command = strings.ToLower(sub.Command)
+		} else {
+			if _, ok := commands.Lookup(sub.Command); ok {
+				return nil, false
+			}
+			if name, ok := st.aliases[strings.ToLower(sub.Command)]; ok {
+				sub.Command = name
+			}
+			if _, ok := st.kinds[sub.Command]; !ok {
+				return nil, false
+			}
 		}
 		// Typed while a turn runs it waits in the queue as its line and
 		// is rendered when the turn has ended, as in Claude Code
@@ -268,10 +276,13 @@ const (
 // isCustom reports whether name is a custom command, a skill or an MCP
 // prompt of the session (not a built-in command).
 func (m *Model) isCustom(name string) bool {
+	st := feature[customCmds](m, "custom")
+	if _, own := st.kinds[strings.ToLower(name)]; own {
+		return true // it replaces a built-in command of its name
+	}
 	if _, builtin := commands.Lookup(name); builtin {
 		return false
 	}
-	st := feature[customCmds](m, "custom")
 	_, ok := st.kinds[name]
 	if !ok {
 		_, ok = st.aliases[strings.ToLower(name)]

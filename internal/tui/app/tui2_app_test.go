@@ -312,10 +312,13 @@ func TestCustomCommands(t *testing.T) {
 	link.on("commands.list", func(map[string]any) (any, error) {
 		return map[string]any{"commands": []map[string]any{
 			{"name": "deploy", "description": "Deploy the app\nmore", "argument_hint": "<env>", "source": ".sxh", "scope": "project", "kind": "command"},
-			{"name": "help", "description": "shadowed by the built-in", "kind": "command"},
+			{"name": "help", "description": "My help", "scope": "user", "kind": "skill"},
 		}}, nil
 	})
 	link.on("commands.render", func(p map[string]any) (any, error) {
+		if p["name"] == "help" {
+			return map[string]any{"prompt": "MY HELP"}, nil
+		}
 		if p["name"] != "deploy" || p["arguments"] != "staging" {
 			t.Errorf("render params %v", p)
 		}
@@ -334,6 +337,18 @@ func TestCustomCommands(t *testing.T) {
 		t.Fatalf("turn.submit = %+v", calls)
 	}
 	f.m.pending = nil // that turn is over: a command typed while it ran would wait (midturn.go)
+	// A user skill named like a built-in command replaces it, in the
+	// menu and when run (Claude Code 2.1.337).
+	f.typeText("/help")
+	if scr := f.screen(); !strings.Contains(scr, "My help (user)") || strings.Contains(scr, "Show help and available commands") {
+		t.Fatalf("menu /help:\n%s", scr)
+	}
+	f.m.comp.CloseMenu()
+	f.key("enter")
+	if calls := f.link.CallsTo("turn.submit"); len(calls) != 2 || calls[1].Args[1] != "MY HELP" {
+		t.Fatalf("/help ran the built-in: %+v\n%s", calls, f.screen())
+	}
+	f.m.pending = nil
 	// A render error keeps the command line.
 	link.on("commands.render", func(map[string]any) (any, error) { return nil, errors.New("no such env") })
 	f.typeText("/deploy prod")

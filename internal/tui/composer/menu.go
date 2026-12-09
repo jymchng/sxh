@@ -61,28 +61,18 @@ type menuRow struct {
 }
 
 // AddMenuSource adds slash-menu items from another source (daemon custom
-// commands, skills, MCP prompts). Registry items win over a source item
-// of the same name.
+// commands, skills, MCP prompts). A source item wins over a registry
+// command of the same name, as in Claude Code 2.1.337, where the user's
+// and the project's skills and commands come before the built-in ones.
 func (m *Model) AddMenuSource(fn func() []MenuItem) { m.sources = append(m.sources, fn) }
 
 // MenuItems returns every slash-menu item in Claude Code's index order:
 // the added sources (custom commands, skills, MCP prompts) first, then
-// the registry; a registry command wins over a source item of the same
-// name.
+// the registry; a source item replaces a registry command of the same
+// name (Claude Code: your own skill replaces a built-in command).
 func (m *Model) MenuItems() []MenuItem {
-	var reg []MenuItem
-	seen := map[string]bool{}
-	if m.opts.Commands != nil {
-		for _, it := range m.opts.Commands() {
-			n := strings.ToLower(it.Name)
-			if seen[n] {
-				continue
-			}
-			seen[n] = true
-			reg = append(reg, it)
-		}
-	}
 	var out []MenuItem
+	seen := map[string]bool{}
 	for _, src := range m.sources {
 		for _, it := range src() {
 			n := strings.ToLower(it.Name)
@@ -93,7 +83,17 @@ func (m *Model) MenuItems() []MenuItem {
 			out = append(out, it)
 		}
 	}
-	return append(out, reg...)
+	if m.opts.Commands != nil {
+		for _, it := range m.opts.Commands() {
+			n := strings.ToLower(it.Name)
+			if seen[n] {
+				continue
+			}
+			seen[n] = true
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 // activeToken finds the completable token at the caret.
