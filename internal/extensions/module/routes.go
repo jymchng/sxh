@@ -43,6 +43,11 @@ var Features = []string{
 	// ("name@marketplace") in plugin.list, plugin.enable, plugin.disable
 	// and plugin.uninstall.
 	"plugin_marketplaces",
+	// skills.list carries usage_count and last_used_at.
+	"skill_usage",
+	// URL-mode MCP elicitation (interaction payload mode "url") and the
+	// mcp.elicitation_complete event.
+	"mcp_elicitation_url",
 	// hook_handler_types: http, prompt, agent and mcp_tool hooks, async
 	// and asyncRewake hooks, onFailure, if, once (HookInfo.type).
 	// hook_rows: the system items about hooks (subtype

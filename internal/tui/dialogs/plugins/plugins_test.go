@@ -1,9 +1,11 @@
 package plugins
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
@@ -73,5 +75,82 @@ func TestTrustPromptDefaultsToCancelAndSendsReviewedDigest(t *testing.T) {
 	d.Review(p)
 	if _, cmd := d.HandleAction(env, keymap.SelectCancel, "esc"); cmd != nil {
 		t.Fatal("Esc sent an intent")
+	}
+}
+
+// The Discover and Marketplaces tabs as Claude Code 2.1.339 draws them
+// (captured), and the intents their keys send.
+func TestDiscoverAndMarketplacesTabs(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	l := List{Marketplaces: []Marketplace{{
+		Name: "git-mkt", Source: "directory", InstallLocation: "/m/gitmkt/.claude-plugin/marketplace.json",
+		LastUpdated: now.Add(-2 * time.Hour).Format(time.RFC3339),
+		Plugins: []Offer{
+			{ID: "alpha@git-mkt", Name: "alpha", Description: "Alpha plugin", Version: "1.2.0", Author: "A"},
+			{ID: "beta@git-mkt", Name: "beta", Description: "Beta plugin"},
+			{ID: "gamma@git-mkt", Name: "gamma", Installed: true},
+		},
+	}}}
+	d := New(l)
+	env := dialogs.Env{Theme: theme.Default(), Glyphs: term.Unicode, Keys: keymap.Default(), Now: now}
+	view := func() string { return term.StripANSI(strings.Join(d.View(env, 110, 40), "\n")) }
+	has := func(wants ...string) {
+		t.Helper()
+		s := view()
+		for _, w := range wants {
+			if !strings.Contains(s, w) {
+				t.Fatalf("lacks %q:\n%s", w, s)
+			}
+		}
+	}
+	// It opens on Discover: the plugins that are not installed.
+	has("Discover", "Installed", "Marketplaces", "Errors", "Search plugins…", "[ ] alpha", "git-mkt", "Alpha plugin", "[ ] beta",
+		"↑/↓ to navigate · ←/→ to switch · Space to toggle · / to search · Enter to select · Esc to close")
+	if strings.Contains(view(), "gamma") {
+		t.Fatal("an installed plugin is offered")
+	}
+	key := func(s string) tea.Cmd {
+		t.Helper()
+		code := rune(s[0])
+		if s == "space" {
+			code = ' '
+		}
+		_, cmd := d.HandleKey(env, tea.KeyPressMsg{Code: code, Text: string(code)})
+		return cmd
+	}
+	key("space")
+	has("[✔] alpha", "i to install 1")
+	cmd := key("i")
+	if in, ok := cmd().(Install); !ok || len(in.IDs) != 1 || in.IDs[0] != "alpha@git-mkt" || in.Scope != "user" {
+		t.Fatalf("install intent %#v", cmd())
+	}
+	// Enter: the plugin's view with the three scopes.
+	d.HandleAction(env, keymap.SelectAccept, "enter")
+	has("alpha", "Marketplace:  git-mkt", "Version:      1.2.0", "Author:       A", "Will install:", "Components will be discovered at installation",
+		"Plugins can run code on your computer", "Install for you (user scope)",
+		"Install for all collaborators on this repository (project scope)", "Install for you, in this repo only (local scope)", "Not now")
+	d.HandleAction(env, keymap.SelectNext, "down")
+	_, cmd = d.HandleAction(env, keymap.SelectAccept, "enter")
+	if in, ok := cmd().(Install); !ok || in.Scope != "project" || in.IDs[0] != "alpha@git-mkt" {
+		t.Fatalf("scope intent %#v", cmd())
+	}
+	// Marketplaces.
+	d.Tabs.Index = tabMarkets
+	d.HandleAction(env, keymap.SelectPrev, "up")
+	has("+ Add marketplace", "git-mkt", "3 available · updated 2h ago", "/m/gitmkt/.claude-plugin/marketplace.json")
+	_, cmd = d.HandleAction(env, keymap.SelectAccept, "enter")
+	if _, ok := cmd().(AddMarketplace); !ok {
+		t.Fatalf("add intent %#v", cmd())
+	}
+	d.HandleAction(env, keymap.SelectNext, "down")
+	has("u to update · d to remove")
+	if u, ok := key("u")().(UpdateMarketplace); !ok || u.Name != "git-mkt" {
+		t.Fatal("update intent")
+	}
+	d.HandleAction(env, keymap.SelectAccept, "enter")
+	has("Source:       /m/gitmkt/.claude-plugin/marketplace.json", "Available:    3 plugins", "Browse plugins (3)", "Update marketplace (last updated 12/9/2026)", "Remove marketplace")
+	// Without a marketplace the dialog opens on Installed.
+	if e := New(List{}); e.Tabs.Index != tabInstalled {
+		t.Fatalf("empty dialog opens on tab %d", e.Tabs.Index)
 	}
 }

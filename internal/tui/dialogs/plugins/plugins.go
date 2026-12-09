@@ -1,15 +1,14 @@
 // Package plugins is the /plugin dialog (requirements CMD-38, EXT-14,
-// EXT-16) as Claude Code 2.1.337 draws it: "Plugins" with the tabs
-// Installed and Errors (N). Installed searches the plugins ("⌕ Search
+// EXT-16) as Claude Code draws it: "Plugins" with the tabs Discover,
+// Installed, Marketplaces and Errors (N) (market.go has the two
+// marketplace tabs, captured from 2.1.339). Installed searches the plugins ("⌕ Search
 // installed items…") grouped as "Needs attention", "Project" and "User";
 // a plugin's view lists every component, what would run with the user's
 // rights and the network hosts, with Enable/Disable plugin and Uninstall.
 // Enabling goes through a trust prompt that shows all of that and sends
 // the digest the user reviewed, so sxh-daemon refuses when the files
 // changed since. Errors lists what failed to load, ending with "No plugin
-// errors". There is no marketplace (Discover, Marketplaces and Stats):
-// sxh-daemon installs nothing from the network. Data: plugin.list
-// (docs/protocol/extensions.md).
+// errors". Data: plugin.list (docs/protocol/extensions.md).
 package plugins
 
 import (
@@ -130,6 +129,9 @@ type List struct {
 	Plugins  []Plugin      `json:"plugins"`
 	Problems []kit.Problem `json:"problems"`
 	Policy   *Policy       `json:"policy"`
+	// Marketplaces are the configured marketplaces (Discover and
+	// Marketplaces tabs).
+	Marketplaces []Marketplace `json:"marketplaces"`
 }
 
 // Validation is the plugin.validate result.
@@ -151,6 +153,18 @@ type (
 	Uninstall struct{ Name, Scope string }
 	// Refresh asks the app to read plugin.list again.
 	Refresh struct{}
+	// Install asks for plugin.install of the marketplace plugins IDs
+	// ("name@marketplace") in Scope.
+	Install struct {
+		IDs   []string
+		Scope string
+	}
+	// AddMarketplace asks the app for the "Add marketplace" field.
+	AddMarketplace struct{}
+	// UpdateMarketplace and RemoveMarketplace ask for
+	// plugin.marketplace.update and .remove.
+	UpdateMarketplace struct{ Name string }
+	RemoveMarketplace struct{ Name string }
 )
 
 var kindNouns = []struct{ kind, noun string }{
@@ -263,6 +277,10 @@ func shortDigest(d string) string {
 type Dialog struct {
 	*kit.Browser
 	list List
+	// onMarket is the marketplace the Marketplaces cursor is on.
+	onMarket string
+	// picked are the Discover rows ticked with Space ("name@marketplace").
+	picked map[string]bool
 }
 
 // New builds the dialog over a plugin.list result (Installed tab).
@@ -270,7 +288,7 @@ func New(l List) *Dialog {
 	d := &Dialog{list: l}
 	d.Browser = &kit.Browser{
 		PaneID:  ID,
-		Tabs:    &dialogs.Tabs{Title: "Plugins", Labels: []string{"Installed", "Errors"}},
+		Tabs:    &dialogs.Tabs{Title: "Plugins", Labels: []string{"Discover", "Installed", "Marketplaces", "Errors"}, Index: tabInstalled},
 		Search:  searchHint,
 		Rows:    d.rows,
 		Notes:   d.notes,
@@ -282,20 +300,33 @@ func New(l List) *Dialog {
 		Changed: func() tea.Cmd { return func() tea.Msg { return Refresh{} } },
 	}
 	d.labels()
+	if len(d.discoverable()) > 0 {
+		// Claude Code opens on Discover.
+		d.Tabs.Index = tabDiscover
+	}
+	d.Search = d.searchFor()
 	return d
 }
 
 // Set replaces the list.
-func (d *Dialog) Set(l List) { d.list = l; d.labels() }
+func (d *Dialog) Set(l List) {
+	d.list = l
+	d.labels()
+	for id := range d.picked {
+		if _, _, ok := d.findOffer(id); !ok {
+			delete(d.picked, id)
+		}
+	}
+}
 
 // ShowErrors switches to the Errors tab.
-func (d *Dialog) ShowErrors() { d.Tabs.Index = 1 }
+func (d *Dialog) ShowErrors() { d.Tabs.Index = tabErrors }
 
 func (d *Dialog) labels() {
 	n := len(d.errors())
-	d.Tabs.Labels[1] = "Errors"
+	d.Tabs.Labels[tabErrors] = "Errors"
 	if n > 0 {
-		d.Tabs.Labels[1] = "Errors (" + itoa(n) + ")"
+		d.Tabs.Labels[tabErrors] = "Errors (" + itoa(n) + ")"
 	}
 }
 
@@ -393,8 +424,13 @@ func scopeLabel(scope string) string {
 
 func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 	d.labels()
-	if d.Tabs.Index == 1 {
+	switch d.Tabs.Index {
+	case tabErrors:
 		return d.errorRows(env)
+	case tabDiscover:
+		return d.discoverRows()
+	case tabMarkets:
+		return d.marketRows(env)
 	}
 	var out []kit.Row
 	add := func(label string, keep func(Plugin) bool) {
@@ -494,7 +530,13 @@ func (d *Dialog) focusedError(env dialogs.Env) (pluginError, bool) {
 }
 
 func (d *Dialog) notes(env dialogs.Env, w int) []string {
-	if d.Tabs.Index == 1 {
+	switch d.Tabs.Index {
+	case tabDiscover:
+		return d.discoverNotes(env, w)
+	case tabMarkets:
+		return nil
+	}
+	if d.Tabs.Index == tabErrors {
 		e, ok := d.focusedError(env)
 		if !ok {
 			return []string{"  " + kit.Dim(env, "No plugin errors")}
@@ -512,7 +554,7 @@ func (d *Dialog) notes(env dialogs.Env, w int) []string {
 	}
 	empty := ""
 	if len(d.list.Plugins) == 0 {
-		empty = "No plugins installed yet. Put a plugin directory under plugins/ in ~/.sxh or under .sxh/plugins/ in the workspace; check one with /plugin validate <path>. sxh-daemon installs nothing from the network."
+		empty = "No plugins installed yet. Put a plugin directory under plugins/ in ~/.sxh or under .sxh/plugins/ in the workspace; check one with /plugin validate <path>. Marketplace plugins are in the Discover tab."
 	} else if q := strings.ToLower(d.Query()); q != "" && !d.matches(q) {
 		empty = "No installed items match \"" + kit.Clean(d.Query()) + "\""
 	}
@@ -536,9 +578,23 @@ func (d *Dialog) hint(w int, detail bool) string {
 	if detail {
 		return ""
 	}
-	if d.Tabs.Index == 1 {
+	switch d.Tabs.Index {
+	case tabErrors:
 		if len(d.errors()) == 0 {
 			return "←/→ to switch · Esc to close"
+		}
+		return "↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to close"
+	case tabDiscover:
+		if n := len(d.picked); n > 0 {
+			return "←/→ to switch · Space to toggle · i to install " + itoa(n) + " · / to search · Enter to select · Esc to close"
+		}
+		if len(d.discoverable()) == 0 {
+			return "←/→ to switch · Esc to close"
+		}
+		return "↑/↓ to navigate · ←/→ to switch · Space to toggle · / to search · Enter to select · Esc to close"
+	case tabMarkets:
+		if d.onMarket != "" {
+			return "↑/↓ to navigate · ←/→ to switch · u to update · d to remove · Enter to select · Esc to close"
 		}
 		return "↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to close"
 	}
@@ -550,22 +606,29 @@ const searchHint = "Search installed items…"
 // HandleAction: switching tabs clears the search (the Errors tab has
 // none).
 func (d *Dialog) HandleAction(env dialogs.Env, a keymap.Action, k string) (bool, tea.Cmd) {
+	if a == keymap.SelectAccept && d.Tabs.Index == tabMarkets && d.Opened() == "" && d.Current(env) == addMarketKey {
+		return true, func() tea.Msg { return AddMarketplace{} }
+	}
 	tab := d.Tabs.Index
 	ok, cmd := d.Browser.HandleAction(env, a, k)
+	defer d.track(env)
 	if d.Tabs.Index != tab {
 		d.SetQuery("")
 	}
-	d.Search = ""
-	if d.Tabs.Index == 0 {
-		d.Search = searchHint
-	}
+	d.Search = d.searchFor()
 	return ok, cmd
 }
 
 // HandleKey: Space turns the focused plugin on (through the trust
 // prompt) or off; other keys search.
 func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
-	if msg.String() == "space" && d.Opened() == "" && d.Tabs.Index == 0 {
+	defer d.track(env)
+	if d.Opened() == "" && d.Tabs.Index != tabInstalled {
+		if handled, cmd := d.marketKey(env, msg); handled {
+			return true, cmd
+		}
+	}
+	if msg.String() == "space" && d.Opened() == "" && d.Tabs.Index == tabInstalled {
 		p, ok := d.find(d.Current(env))
 		if !ok {
 			return true, nil
@@ -589,10 +652,16 @@ func (d *Dialog) parent(k string) string {
 			return rest
 		}
 	}
+	if rest, ok := strings.CutPrefix(k, removePrefix); ok {
+		return marketPrefix + rest
+	}
 	return ""
 }
 
 func (d *Dialog) detail(env dialogs.Env, w int, k string) (kit.Doc, bool) {
+	if doc, ok, mine := d.marketDetail(env, w, k); mine {
+		return doc, ok
+	}
 	if k == kit.ProblemsKey {
 		return kit.ProblemsDoc(env, w, d.list.Problems), len(d.list.Problems) > 0
 	}
@@ -696,6 +765,9 @@ func (d *Dialog) trustPrompt(env dialogs.Env, w int, p Plugin) kit.Doc {
 }
 
 func (d *Dialog) choose(k string, o dialogs.Option) tea.Cmd {
+	if cmd, mine := d.marketChoose(k, o); mine {
+		return cmd
+	}
 	if rest := d.parent(k); rest != "" {
 		k = rest
 	}

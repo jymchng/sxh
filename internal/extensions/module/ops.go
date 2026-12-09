@@ -403,6 +403,13 @@ func (m *Module) SkillsList(ctx context.Context, sessionID string) (dto.SkillsLi
 		return dto.SkillsListResult{}, err
 	}
 	res := dto.SkillsListResult{ExtState: stateOf(snap), Skills: []dto.SkillInfo{}, Problems: problemsOf(snap.problems)}
+	usage := m.skillUsage()
+	defer func() {
+		for i, s := range res.Skills {
+			u := usage[s.Name]
+			res.Skills[i].UsageCount, res.Skills[i].LastUsedAt = u.UsageCount, u.LastUsedAt
+		}
+	}()
 	for _, s := range snap.skills {
 		context := ""
 		if s.Fork {
@@ -930,6 +937,13 @@ func (m *Module) PluginList(ctx context.Context, sessionID string) (dto.PluginLi
 	res.Plugins = append(res.Plugins, sd...)
 	probs = append(probs, sdProbs...)
 	res.Problems = problemsOf(probs)
+	if sessionID != "" {
+		// The configured marketplaces, for the Discover and Marketplaces
+		// tabs (nothing is fetched: the catalogs on disk).
+		if mk, err := m.PluginMarketplaceList(ctx, sessionID); err == nil {
+			res.Marketplaces = mk.Marketplaces
+		}
+	}
 	return res, nil
 }
 

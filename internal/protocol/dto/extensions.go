@@ -150,6 +150,11 @@ type SkillInfo struct {
 	// EstimatedTokens approximates the cost of loading the body
 	// (bytes/4).
 	EstimatedTokens int `json:"estimated_tokens"`
+	// UsageCount is how often the skill ran on this machine and
+	// LastUsedAt when it last did (unix milliseconds; 0: never), from
+	// skillUsage in the global state file, as Claude Code keeps it.
+	UsageCount int   `json:"usage_count"`
+	LastUsedAt int64 `json:"last_used_at,omitempty"`
 	// MenuDescription is a bundled skill's "/" menu text (Description
 	// is what the model reads); Aliases are its other names.
 	MenuDescription string   `json:"menu_description,omitempty"`
@@ -460,6 +465,7 @@ type PluginMarketplaceRow struct {
 	Description string `json:"description,omitempty"`
 	Version     string `json:"version,omitempty"`
 	Category    string `json:"category,omitempty"`
+	Author      string `json:"author,omitempty"`
 	// Installed: the plugin is installed for this session's project;
 	// Scope is the scope of that install.
 	Installed bool   `json:"installed"`
@@ -505,6 +511,9 @@ type PluginListResult struct {
 	Problems  []ExtProblem `json:"problems"`
 	// Policy is the managed plugin policy (absent when none is in force).
 	Policy *PluginPolicy `json:"policy,omitempty"`
+	// Marketplaces are the configured marketplaces with the plugins
+	// they list (the /plugin Discover and Marketplaces tabs).
+	Marketplaces []PluginMarketplace `json:"marketplaces,omitempty"`
 }
 
 // PluginPolicy is the managed plugin policy (EXT-14): an administrator's

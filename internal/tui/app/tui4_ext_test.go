@@ -799,6 +799,7 @@ func TestGoldenPluginErrors(t *testing.T) {
 	goldens(t, "plugin-errors", pluginFixture, func(f *fixture) {
 		f.command("/plugin")
 		f.key("right")
+		f.key("right")
 	})
 }
 
@@ -812,7 +813,7 @@ func TestPluginInstalledTabAndDetailListsEveryComponent(t *testing.T) {
 	if f.topID() != "plugin" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("Plugins  Installed   Errors (3)", "⌕ Search installed items…", "Needs attention", "⚠ lint", "Plugin  project · partly loaded · 1 skill",
+	f.mustContain("Plugins  Discover   Installed   Marketplaces   Errors (3)", "⌕ Search installed items…", "Needs attention", "⚠ lint", "Plugin  project · partly loaded · 1 skill",
 		"⚠ notes", "Plugin  user · changed since enabled · not loaded · 2 commands",
 		"User", "◯ toolkit", "Plugin  user · disabled · 1 command · 1 hook · 1 MCP server · 1 output style")
 	f.key("enter") // lint
@@ -841,6 +842,7 @@ func TestPluginInstalledTabAndDetailListsEveryComponent(t *testing.T) {
 	f.key("esc")
 	f.mustContain("⚠ lint", "◯ toolkit")
 	// Errors (3): what failed to load, the focused one explained.
+	f.key("right")
 	f.key("right")
 	f.mustContain("❯ ✘ lint", "project", "skills/old/SKILL.md: missing description", "✘ lint", "⚠ notes")
 	f.key("down")
@@ -1104,7 +1106,8 @@ Network hosts:
 func TestPluginEmptyListExplained(t *testing.T) {
 	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) { l.Respond("plugin.list", obj{"trusted": false}) }, "plugins")
 	f.command("/plugin")
-	f.mustContain("Plugins  Installed   Errors", "This workspace is not trusted: project plugins are not loaded.", "sxh-daemon installs nothing from the network.")
+	f.mustContain("Plugins  Discover   Installed   Marketplaces   Errors", "This workspace is not trusted: project plugins are not loaded.", "Marketplace plugins are in the Discover tab.")
+	f.key("right")
 	f.key("right")
 	f.mustContain("No plugin errors")
 }

@@ -2,6 +2,7 @@ package extmodule
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 
@@ -320,6 +321,7 @@ func (m *Module) PluginMarketplaceList(ctx context.Context, sessionID string) (d
 				scope, has := installed[id]
 				row.Plugins = append(row.Plugins, dto.PluginMarketplaceRow{
 					ID: id, Name: e.Name, Description: e.Description, Version: e.Version, Category: e.Category, Installed: has, Scope: scope,
+					Author: authorName(e.Author),
 				})
 			}
 		}
@@ -401,4 +403,17 @@ func (m *Module) PluginMarketplaceUpdate(ctx context.Context, sessionID, name st
 	res.Message = market.UpdatedMarketplaces(len(res.Updated))
 	m.marketChanged(ctx, "", market.ScopeUser, "marketplace_updated")
 	return res, nil
+}
+
+// authorName reads a catalog entry's author: a string, or {name}.
+func authorName(raw json.RawMessage) string {
+	var name string
+	if json.Unmarshal(raw, &name) == nil {
+		return name
+	}
+	var obj struct {
+		Name string `json:"name"`
+	}
+	_ = json.Unmarshal(raw, &obj)
+	return obj.Name
 }
