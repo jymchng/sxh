@@ -169,6 +169,7 @@ func (s *Service) evaluate(ctx context.Context, req tools.CheckRequest) (Query, 
 		case err == nil:
 			sessionID = sess.ID
 			q.WorkspaceRoot = sess.WorkspacePath
+			q.Cwd = sess.Config[ConfigShellCwd]
 			q.Mode, _ = s.ModeOf(ctx, s.db.SQL(), sess)
 			if req.ForRemote {
 				q.Mode = s.remoteMode(ctx, sess, q.Mode)

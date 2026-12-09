@@ -197,6 +197,10 @@ type Query struct {
 	// directory (critical-path checks).
 	WorkspaceRoot string
 	Home          string
+	// Cwd is the directory the session's shell commands start in ("" =
+	// WorkspaceRoot): relative path arguments of a command are taken
+	// from it (outside.go).
+	Cwd string
 	// Daemon lists the daemon's own paths (nil: none). Writes there are
 	// denied in every mode (daemonstate.go).
 	Daemon *DaemonState
@@ -680,7 +684,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		// Auto mode has the same fast path (Claude Code runs what
 		// acceptEdits would allow without a classifier request).
 		if (isFileEditTool(q.Tool) && !outsidePath(q)) ||
-			(isShellTool(q.Effects) && WorkspaceFileCommand(q.Resource, q.WorkspaceRoot) && shellOutsideReason(q) == "") {
+			(isShellTool(q.Effects) && WorkspaceFileCommand(q.Resource, q.WorkspaceRoot) && shellOutsideReason(q, rs) == "") {
 			if floor == "" {
 				if q.Mode == ModeAuto {
 					return finish(Allow, SourceMode, "", autoFastReason)
@@ -696,7 +700,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		// A read-only command that names nothing outside the working
 		// directories needs no review.
 		if isShellTool(q.Effects) && !hasClass(q.Effects, EffectClassWrite) && floor == "" &&
-			ReadOnlyShellCommand(q.Resource) && shellOutsideReason(q) == "" {
+			ReadOnlyShellCommand(q.Resource) && shellOutsideReason(q, rs) == "" {
 			if r := bestMatch(rs.All(), q, func(r PolicyRule) bool { return explicitAsk(&r) }); r == nil {
 				return finish(Allow, SourceMode, "", autoFastReason)
 			}
@@ -735,7 +739,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 				if q.BlockOutsideReads && isShellTool(q.Effects) {
 					// The classifier does not answer for a command that
 					// reads where the file tools may not.
-					if why := shellOutsideReason(q); why != "" {
+					if why := shellOutsideReason(q, rs); why != "" {
 						v.Source, v.RuleID, v.Reason = SourceWorkingDirs, "", blockedShellReadReason(why)
 						return v
 					}
@@ -761,7 +765,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		// A command naming a path outside asks unless a rule on the
 		// whole tool allowed it (Claude Code: a bare Bash allow rule).
 		if e == Allow && isShellTool(q.Effects) && (r == nil || (r.ResourcePattern != "" && r.ResourcePattern != "*")) {
-			if why := shellOutsideReason(q); why != "" {
+			if why := shellOutsideReason(q, rs); why != "" {
 				return done(finish(Ask, SourceWorkingDirs, "", why))
 			}
 		}

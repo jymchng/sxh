@@ -24,6 +24,8 @@ type shellParse struct {
 	// Redirects lists the targets of output redirections other than
 	// /dev/null and file-descriptor duplication.
 	Redirects []string
+	// Inputs lists the files of input redirections (< file).
+	Inputs []string
 }
 
 var envAssignRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\+?=`)
@@ -65,6 +67,7 @@ func parseShell(cmd string) shellParse {
 			return
 		case "<":
 			pending = ""
+			p.Inputs = append(p.Inputs, w)
 			return
 		}
 		if len(argv) == 0 && envAssignRe.MatchString(w) {
