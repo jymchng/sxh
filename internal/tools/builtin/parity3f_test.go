@@ -74,7 +74,7 @@ func newSched(t *testing.T) *scheduler.Service {
 	return svc
 }
 
-// BG-21: ScheduleWakeup's result carries Claude Code's output fields
+// BG-23: ScheduleWakeup's result carries Claude Code's output fields
 // (scheduledFor in Unix milliseconds, clampedDelaySeconds, wasClamped;
 // on stop also stopped and cancelledWakeups).
 func TestScheduleWakeupResultShape(t *testing.T) {
@@ -184,7 +184,7 @@ func TestBashWithoutBackgroundTasks(t *testing.T) {
 	}
 }
 
-// BG-09: in a session nobody watches the Bash tool states the
+// BG-07, BG-08: in a session nobody watches the Bash tool states the
 // background time limit with Claude Code's sentences.
 func TestBashBackgroundLimitTexts(t *testing.T) {
 	sh := &executeShell{cfg: ShellConfig{Runner: stubRunner{}, BackgroundLimit: 30 * time.Minute, BackgroundMax: 2 * time.Hour}}

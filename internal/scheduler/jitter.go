@@ -1,6 +1,8 @@
 package scheduler
 
 import (
+	"context"
+	"fmt"
 	"regexp"
 	"strconv"
 	"time"
@@ -84,4 +86,43 @@ func jitter(sch *Schedule, c *Cron, from, next time.Time) time.Time {
 		shift = jitterRecurringCap
 	}
 	return next.Add(shift)
+}
+
+// DetailFinalRun is the end detail of a recurring job of the cron tools
+// that ended with its last run.
+const DetailFinalRun = "last run"
+
+// finalRun reports a job that, once expired, runs one last time at its
+// next due time instead of ending at once: an enabled recurring job of
+// the cron tools.
+func (s *Schedule) finalRun() bool {
+	return s.Jittered() && s.MaxRuns != 1 && s.Enabled && s.NextRunAt != nil
+}
+
+// FinalRunNotice is Claude Code 2.1.337's note after the last run of a
+// recurring job that reached its age limit.
+func FinalRunNotice(s *Schedule, age time.Duration) string {
+	if s.ExpiresAt != nil {
+		age = s.ExpiresAt.Sub(s.CreatedAt)
+	}
+	return fmt.Sprintf("Recurring job %s (cron %s) has had its last run, just now, and is deleted: a recurring job ends %s after it is created. Tell the user that it has ended, and that they can ask you to create it again. Do not create it again unless they ask.",
+		s.ID, s.Cron, ageText(age))
+}
+
+// ageText is a duration in its largest whole unit ("30d", "12h").
+func ageText(d time.Duration) string {
+	switch {
+	case d >= 24*time.Hour && d%(24*time.Hour) == 0:
+		return fmt.Sprintf("%dd", d/(24*time.Hour))
+	case d >= time.Hour && d%time.Hour == 0:
+		return fmt.Sprintf("%dh", d/time.Hour)
+	case d >= time.Minute && d%time.Minute == 0:
+		return fmt.Sprintf("%dm", d/time.Minute)
+	}
+	return d.Round(time.Second).String()
+}
+
+// SessionOff reports scheduled tasks turned off in a session.
+func (d Deps) SessionOff(ctx context.Context, sessionID string) bool {
+	return d.Disabled != nil && d.Disabled(ctx, sessionID)
 }

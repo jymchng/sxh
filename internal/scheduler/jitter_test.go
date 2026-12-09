@@ -105,3 +105,38 @@ func TestSchedulesDisabled(t *testing.T) {
 		t.Fatalf("after the switch is cleared: run_count %d, want 1", got.RunCount)
 	}
 }
+
+// A recurring job of the cron tools that reached its age limit runs one
+// last time at its next due time, with Claude Code's note, and ends.
+func TestCronFinalRun(t *testing.T) {
+	h := newHarness(t, func(c *Config) { c.DefaultExpiry = 90 * time.Minute })
+	ctx := context.Background()
+	sch, err := h.svc.Create(ctx, CreateSpec{SessionID: "ses_1", Prompt: "check", Cron: "*/30 * * * *", CreatedBy: CreatedByAgent, ID: "00000000"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Created 10:00:30, expires 11:30:30.
+	h.advance(89 * time.Minute) // 11:29:30: a run, not the last
+	before := h.firedCount()
+	if got := h.get(sch.ID); before != 1 || got.Ended() {
+		t.Fatalf("before the expiry: fired %d, %+v", before, got)
+	}
+	h.advance(time.Minute) // 11:30:30: due and aged out, the last run
+	got := h.get(sch.ID)
+	if !got.Ended() || got.EndReason != EndExpired || got.EndDetail != DetailFinalRun {
+		t.Fatalf("after the last run: %+v", got)
+	}
+	if n := h.firedCount(); n != before+2 {
+		t.Fatalf("the last run delivered %d inputs, want the prompt and the note", n-before)
+	}
+	want := "Recurring job 00000000 (cron */30 * * * *) has had its last run, just now, and is deleted: a recurring job ends 90m after it is created. Tell the user that it has ended, and that they can ask you to create it again. Do not create it again unless they ask."
+	if h.fired[before].input != "check" || h.fired[before+1].input != want {
+		t.Fatalf("last run inputs:\n%q\n%q", h.fired[before].input, h.fired[before+1].input)
+	}
+	// A schedule made through the protocol still ends at its expiry.
+	u, _ := h.svc.Create(ctx, CreateSpec{SessionID: "ses_1", Prompt: "p", Cron: "*/30 * * * *"})
+	h.advance(91 * time.Minute)
+	if got := h.get(u.ID); !got.Ended() || got.EndDetail != "" {
+		t.Fatalf("user schedule after its expiry: %+v", got)
+	}
+}

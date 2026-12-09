@@ -220,6 +220,16 @@ is the shifted time; the tools' texts give it to the nearest minute.
 Schedules made with `schedule.create` and `/loop` run at their exact
 times.
 
+A recurring job of the cron tools that reached its age limit
+(`schedules.default_expiry`) runs one last time at its next due time
+and ends then (`schedule.ended {reason: "expired", detail: "last
+run"}`); after the prompt the session gets Claude Code's note
+`Recurring job <id> (cron <cron>) has had its last run, just now, and is
+deleted: a recurring job ends <age> after it is created. Tell the user
+that it has ended, and that they can ask you to create it again. Do not
+create it again unless they ask.` Other schedules end at their expiry
+without a run.
+
 With `CLAUDE_CODE_DISABLE_CRON` (alias `SXH_DISABLE_CRON`) set to a true
 value in the session's environment (the `env` of its settings, then the
 daemon's), scheduled tasks are off for that session (feature string

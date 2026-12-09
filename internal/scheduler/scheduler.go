@@ -771,22 +771,32 @@ func (s *Service) fire(ctx context.Context, id string, now time.Time) bool {
 	// whole, so one due time fires at most once.
 	claimed := false
 	skipped := false
+	final := false // the last run of an aged-out job of the cron tools
 	var prevNext, prevLast *time.Time
 	sch, err := s.mutate(ctx, id, func(sch *Schedule) ([]Event, error) {
-		claimed, skipped = false, false
+		claimed, skipped, final = false, false, false
 		prevNext, prevLast = sch.NextRunAt, sch.LastRunAt
 		if sch.Ended() {
 			return nil, errNoChange
 		}
 		if sch.ExpiresAt != nil && !sch.ExpiresAt.After(now) {
-			// Expiry also ends a paused schedule.
-			return []Event{s.end(sch, EndExpired, "", now)}, nil
+			if !sch.finalRun() {
+				// Expiry also ends a paused schedule.
+				return []Event{s.end(sch, EndExpired, "", now)}, nil
+			}
+			// A recurring job of the cron tools runs one last time at
+			// its next due time, with a note, and ends then (Claude
+			// Code 2.1.337).
+			final = true
 		}
 		if !sch.Enabled || sch.NextRunAt == nil || sch.NextRunAt.After(now) {
 			return nil, errNoChange
 		}
-		if s.deps.Disabled != nil && s.deps.Disabled(ctx, sch.SessionID) {
+		if s.deps.SessionOff(ctx, sch.SessionID) {
 			// Scheduled tasks are off in this session: nothing fires.
+			if final {
+				return []Event{s.end(sch, EndExpired, "", now)}, nil
+			}
 			return nil, errNoChange
 		}
 		if sch.Wakeup() && s.deps.SessionBusy != nil && s.deps.SessionBusy(ctx, sch.SessionID) {
@@ -843,6 +853,14 @@ func (s *Service) fire(ctx context.Context, id string, now time.Time) bool {
 		return false
 	}
 
+	if final && enqErr == nil {
+		if _, err := s.deps.Enqueue(ctx, sch.SessionID, FinalRunNotice(sch, s.cfg.DefaultExpiry), SourceSchedule, map[string]string{
+			MetaKind: kind, MetaScheduleID: sch.ID,
+		}); err != nil {
+			s.log.Warn("scheduler: last-run note", "schedule", id, "err", err)
+		}
+	}
+
 	// 3. Record the outcome with its durable event.
 	_, err = s.mutate(ctx, id, func(cur *Schedule) ([]Event, error) {
 		if enqErr != nil {
@@ -858,7 +876,9 @@ func (s *Service) fire(ctx context.Context, id string, now time.Time) bool {
 			"schedule_id": cur.ID, "session_id": cur.SessionID, "turn_id": turnID, "run_count": cur.RunCount,
 		}
 		evs := []Event{{Type: EventFired, Payload: payload}}
-		if !cur.Ended() && cur.MaxRuns > 0 && cur.RunCount >= cur.MaxRuns {
+		if final && !cur.Ended() {
+			evs = append(evs, s.end(cur, EndExpired, DetailFinalRun, now))
+		} else if !cur.Ended() && cur.MaxRuns > 0 && cur.RunCount >= cur.MaxRuns {
 			evs = append(evs, s.end(cur, EndCompleted, "", now))
 		} else if cur.NextRunAt != nil && !cur.Ended() {
 			payload["next_run_at"] = cur.NextRunAt.Format(time.RFC3339Nano)

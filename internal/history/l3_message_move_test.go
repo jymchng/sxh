@@ -180,7 +180,7 @@ func bashTool(t *testing.T, f *fake.Fake) (desc, schema string) {
 	return "", ""
 }
 
-// BG-09: in a session nobody watches (-p, the SDK: entrypoint sdk-cli)
+// BG-07, BG-08: in a session nobody watches (-p, the SDK: entrypoint sdk-cli)
 // Bash states Claude Code's background time limit (30 minutes, 10 for a
 // single-prompt -p run, at most 2 hours); a watched session states none.
 func TestL3BackgroundTimeLimitOfUnattendedSession(t *testing.T) {
