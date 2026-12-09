@@ -105,6 +105,10 @@ type Turn struct {
 	CreatedAt   time.Time         `json:"created_at"`
 	UpdatedAt   time.Time         `json:"updated_at"`
 	Metadata    map[string]string `json:"metadata"`
+	// ErrorMessage is Claude Code's text of the provider failure that
+	// ended a failed turn ("API Error: ...", "Credit balance is too
+	// low"); "" from older daemons and for other failures.
+	ErrorMessage string `json:"error_message,omitempty"`
 
 	// Derived from events (never from guesses).
 	QueuePos     int    `json:"-"` // from turn.queued

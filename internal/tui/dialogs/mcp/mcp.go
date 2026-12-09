@@ -10,6 +10,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"os"
 	"sort"
 	"strings"
 
@@ -81,6 +82,9 @@ type Server struct {
 	Resources     []Resource `json:"resources"`
 	Restarts      int        `json:"restarts"`
 	NextRetryAt   string     `json:"next_retry_at"`
+	// LogPath is the server's JSONL log (feature mcp_log), shown as
+	// the Log line beside an Issue.
+	LogPath string `json:"log_path"`
 	// Auth is the OAuth state of a remote server (none, needs_auth,
 	// signing_in, authenticated); AuthURL the sign-in page.
 	Auth      string `json:"auth"`
@@ -273,7 +277,7 @@ func (d *Dialog) heading(g string, first Server) (string, string) {
 }
 
 // Dialog is the /mcp pane: Claude Code's "MCP servers" list, a server
-// view (Status, Issue, Command or URL, Config location or Plugin,
+// view (Status, Issue, Log, Command or URL, Config location or Plugin,
 // Capabilities, Auth; View tools, sign-in actions, Reconnect, Disable in
 // this project / Enable, Back), a server's tools and a tool's view.
 type Dialog struct {
@@ -404,6 +408,10 @@ func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
 	rows := [][2]string{{"Status", statusValue(env, s)}}
 	if (s.Status == "failed" || s.Status == "needs_auth") && s.Error != "" {
 		rows = append(rows, [2]string{"Issue", kit.FirstLine(s.Error)})
+		if s.LogPath != "" {
+			home, _ := os.UserHomeDir()
+			rows = append(rows, [2]string{"Log", term.ElidePath(term.HomeRel(kit.Clean(s.LogPath), home), max(w-22, 10))})
+		}
 	}
 	if s.remote() && s.Status != "needs_auth" || s.Auth == "authenticated" {
 		dot, word := env.Glyphs.RadioOff, "not authenticated"

@@ -412,6 +412,7 @@ type callOutcome struct {
 func (t *mcpTool) execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	m := t.m
 	cc, _ := tools.CallFrom(ctx)
+	m.noteServerUsed(ctx, cc.SessionID, t.workspace, t.server)
 	ref := m.calls.begin(t.workspace, t.server, t.tool.Name, cc)
 	delay := m.backgroundDelayFor(ctx, cc.SessionID)
 	if delay <= 0 {

@@ -670,6 +670,80 @@ Anthropic; Claude Code's built-in plugins and its official directory are
 not offered. Plugins can run code on your computer: install only from
 sources you trust.
 
+The user's plugins folder (`installed_plugins.json`,
+`known_marketplaces.json`, `cache/`, `marketplaces/`, `data/`) is
+`~/.sxh/plugins`, or the folder `CLAUDE_CODE_PLUGIN_CACHE_DIR`
+(`SXH_PLUGIN_CACHE_DIR`) names in the environment of the daemon and of
+`sxh plugin`.
+
+### Plugin dependencies
+
+A plugin lists the plugins it needs in `plugin.json`'s `dependencies`
+(a name, a `name@marketplace` id, or `{"name", "version", "marketplace"}`
+with a semver range such as `~2.1.0`). `sxh plugin install` installs and
+enables them at the same scope and lists them; `sxh plugin enable` turns
+on the installed ones that are off; `sxh plugin disable` refuses a plugin
+another enabled plugin needs and prints the commands that disable both;
+`sxh plugin uninstall` leaves them, and `sxh plugin prune` (or `uninstall
+--prune`) removes the auto-installed ones nothing needs any more. A plugin
+whose dependency is missing, off or outside its range does not load;
+`sxh plugin list` shows why. The details, the error texts and the
+cross-marketplace allowlist are in
+[protocol/extensions.md](protocol/extensions.md#plugin-dependencies).
+
+### Evaluating a plugin
+
+`sxh plugin eval [target]` runs a plugin's eval suite, as Claude Code's
+`claude plugin eval` does: each case's prompt goes to a fresh print-mode
+session (`sxh -p`) that loads only the plugin, in an empty working
+folder, with no settings, instructions, MCP servers or plugins of yours
+or of a project, no permission prompts (`dontAsk`) and only the
+read-only built-in tools (Read, Glob, Grep, Skill, Agent, TodoWrite and
+the task tools) unless the case or `--allow-tools` grants more; shell
+grants run in the sandbox. By default each case also runs without the
+plugin, and the table reports both scores and their difference:
+
+```
+CASE        WITH  W/OUT Δ      RUNS COST    NOTES
+first-case  1.00  0.33  +0.67  6    $0.41
+
+1 case(s) · mean Δ +0.67 · 74s · $0.41
+Report: /path/my-plugin/evals/results/2026-12-09T17-02-11-482Z/report.html
+```
+
+A suite lives in `evals/` (or `experimental.evals` in plugin.json, or
+`--eval-dir`): one folder per case with `prompt.md` (frontmatter `name`,
+`description`, `tags`, `plugins`, `runs` (default 3), `model`,
+`max_turns` (10), `timeout_seconds` (300), `allowed_tools`,
+`disallowed_tools`, `append_system_prompt`, `env` with `EVAL_*` keys;
+the body is the prompt), an optional `case.yaml` (`schema_version:
+"1.1"`, `name`, `context.scaffold_script`, `context.history_file`,
+`context.add_dirs`, `execution.*`, `graders`) and `graders/<name>.md`
+(frontmatter `type`, `weight`, `arm` and the options; the body is a
+regex grader's pattern or an llm grader's rubric). Grader types:
+`regex` (`pattern`, `flags`, `match`: contains, `not_contains`,
+`count:N`; `target`: `last_message`, `trace`, `files`, `{source: file,
+path}`, `mock_calls`), `tool_used` (`tool`, `input_match`, `min`,
+`max`), `tool_order` (`before`, `after`), `file_exists` (`path`,
+`exists`; files the run created), `llm` (`criteria`, `focus`; the judge
+model — `--judge-model`, default `haiku` — votes three times, two PASS
+votes pass) and `baseline` (`baseline_file`, a reference `.jsonl`
+transcript). MCP servers of the plugin are replaced by mocks from
+`evals/mocks/<server>/<tool>.md` (`--mocks record`, the default; a
+server without mocks does not start unless `--allow-real-servers`).
+
+The run writes `aggregate-result.json` (`schemaVersion: 1`, camelCase
+fields), `report.html` and each run's `trace.jsonl` under
+`<eval dir>/results/<timestamp>/` (or `--output-dir`); `--json [path]`
+prints or writes the same document. Exit codes: 0 passed, 1 a case
+below `--threshold` (default 1.0) or a failed load or run, 2 a partial
+run (`--max-cost-usd` reached), 130 interrupted, 143 terminated. The
+first run of a plugin folder asks whether you trust it (`--trust-plugin`
+for CI). `sxh plugin eval init` interviews you in an sxh session and
+writes the cases; `sxh plugin eval init --bare <name>` writes a blank
+case. The runs use your configured provider through sxh-daemon; the
+report is never published (`--publish-report` is not available).
+
 Which components are used today: commands (also offered to the model
 through the skill tool, unless `disable-model-invocation: true`), skills,
 hooks, MCP servers, agents (`<plugin>:<name>` for the task tool; a plugin

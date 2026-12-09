@@ -33,7 +33,8 @@ import (
 // Not sent: afk-mode (it goes with the auto-mode "safeguards" field of
 // Anthropic's server classifier), fallback-credit (claude.ai credits) and
 // the "metadata" and "diagnostics" body fields (account and telemetry
-// data); sxh never sends those.
+// data); sxh never sends those of its own. "metadata" goes out only when
+// the user sets CLAUDE_CODE_EXTRA_METADATA (providers.WithExtraMetadata).
 //
 // A beta the endpoint refuses (HTTP 400 naming it) is dropped for the
 // rest of the process and the request is retried once, as Claude Code

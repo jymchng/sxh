@@ -68,6 +68,9 @@ type Install struct {
 	GitCommitSha string `json:"gitCommitSha,omitempty"`
 	// ProjectPath is the project of a project or local install.
 	ProjectPath string `json:"projectPath,omitempty"`
+	// AutoInstalled marks a plugin installed as another plugin's
+	// dependency; `plugin prune` removes it once nothing needs it.
+	AutoInstalled bool `json:"autoInstalled,omitempty"`
 }
 
 // installedFile is installed_plugins.json (version 2).

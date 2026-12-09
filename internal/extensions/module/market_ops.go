@@ -3,7 +3,6 @@ package extmodule
 import (
 	"context"
 	"encoding/json"
-	"path/filepath"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/extensions"
@@ -30,7 +29,7 @@ func (m *Module) marketFor(workspace string, trusted bool) *market.Market {
 	if trusted {
 		project = workspace
 	}
-	return &market.Market{Dir: filepath.Join(m.userDir, "plugins"), Settings: market.NewFileSettings(project), Project: project}
+	return &market.Market{Dir: plugins.UserPluginsDir(m.userDir), Settings: market.NewFileSettings(project), Project: project}
 }
 
 // marketOfSession is marketFor for a session's workspace ("" = the user
@@ -210,7 +209,8 @@ func (m *Module) PluginInstall(ctx context.Context, sessionID, plugin, scope str
 		return dto.PluginInstallResult{}, marketErr(err)
 	}
 	m.marketChanged(ctx, workspace, res.Scope, "plugin_installed")
-	return dto.PluginInstallResult{ID: res.ID, Scope: res.Scope, Version: res.Version, Already: res.Already, Dir: res.ReadFrom, Message: res.Message()}, nil
+	return dto.PluginInstallResult{ID: res.ID, Scope: res.Scope, Version: res.Version, Already: res.Already, Dir: res.ReadFrom, Message: res.Message(),
+		Dependencies: res.Dependencies, Unresolved: res.Unresolved}, nil
 }
 
 // PluginUpdate implements plugin.update.

@@ -174,6 +174,12 @@ type ServerInfo struct {
 	// HasChannel: the server declared the experimental "claude/channel"
 	// capability (it may push notifications/claude/channel messages).
 	HasChannel bool
+	// Modern: the connection speaks revision 2026-07-28 (it answered
+	// server/discover). HasSkills: the server declared the skills
+	// extension (skills/list, skills/get), which sxh uses only on a
+	// modern connection, as Claude Code does.
+	Modern    bool
+	HasSkills bool
 }
 
 // RequestHandler answers a server-to-client request (elicitation/create).
@@ -200,6 +206,9 @@ type Handlers struct {
 	// (absolute paths). When it is nil the client does not declare the
 	// roots capability and refuses the request.
 	Roots func() []string
+	// Stderr, when set, receives each stderr line of a stdio server
+	// (the server's log). It must not block.
+	Stderr func(line string)
 }
 
 // RootURI is the file URI of a root folder.
@@ -259,6 +268,10 @@ type Client struct {
 	inbound map[string]context.CancelFunc
 
 	info ServerInfo
+	// self is sxh's clientInfo; modern is true on a 2026-07-28
+	// connection (server/discover, no initialize).
+	self   ClientInfo
+	modern bool
 }
 
 // ClientInfo identifies sxh in initialize.
@@ -414,21 +427,44 @@ func (c *Client) answerRequest(msg rpcMessage) {
 }
 
 // call sends a request and waits for its response, ctx or the end of
-// the connection.
+// the connection. On a 2026-07-28 connection the request carries the
+// _meta envelope and the result its resultType (modernCall).
 func (c *Client) call(ctx context.Context, method string, params any, result any) error {
-	id := c.nextID.Add(1)
-	key := strconv.FormatInt(id, 10)
-	msg := rpcMessage{JSONRPC: "2.0", ID: json.RawMessage(key), Method: method}
+	if c.modern {
+		return c.modernCall(ctx, method, params, result)
+	}
+	var raw json.RawMessage
 	if params != nil {
 		b, err := json.Marshal(params)
 		if err != nil {
 			return fmt.Errorf("mcp: encode %s params: %w", method, err)
 		}
-		msg.Params = b
+		raw = b
 	}
-	b, err := json.Marshal(msg)
+	res, err := c.roundTrip(ctx, nil, method, raw, true)
 	if err != nil {
 		return err
+	}
+	if result != nil && len(res) > 0 {
+		if err := json.Unmarshal(res, result); err != nil {
+			return fmt.Errorf("mcp: decode %s result: %w", method, err)
+		}
+	}
+	return nil
+}
+
+// roundTrip sends one request and returns its raw result. id nil takes
+// the next numeric id. cancelNote sends notifications/cancelled when
+// ctx ends first (not for the version probe).
+func (c *Client) roundTrip(ctx context.Context, id json.RawMessage, method string, params json.RawMessage, cancelNote bool) (json.RawMessage, error) {
+	if id == nil {
+		id = json.RawMessage(strconv.FormatInt(c.nextID.Add(1), 10))
+	}
+	key := strings.Trim(string(id), `"`)
+	msg := rpcMessage{JSONRPC: "2.0", ID: id, Method: method, Params: params}
+	b, err := json.Marshal(msg)
+	if err != nil {
+		return nil, err
 	}
 	ch := make(chan rpcMessage, 1)
 	c.mu.Lock()
@@ -442,7 +478,7 @@ func (c *Client) call(ctx context.Context, method string, params any, result any
 	select {
 	case <-c.t.done():
 		drop()
-		return c.closedErr()
+		return nil, c.closedErr()
 	default:
 	}
 	// A server that stopped reading must not block the caller past its
@@ -453,35 +489,42 @@ func (c *Client) call(ctx context.Context, method string, params any, result any
 	case err := <-sent:
 		if err != nil {
 			drop()
-			return fmt.Errorf("mcp: send %s: %w", method, err)
+			// A response that arrived on the stream before it broke.
+			select {
+			case resp := <-ch:
+				return respResult(resp)
+			default:
+			}
+			return nil, fmt.Errorf("mcp: send %s: %w", method, err)
 		}
 	case <-ctx.Done():
 		drop()
-		return ctx.Err()
+		return nil, ctx.Err()
 	case <-c.t.done():
 		drop()
-		return c.closedErr()
+		return nil, c.closedErr()
 	}
 	select {
 	case resp := <-ch:
-		if resp.Error != nil {
-			return resp.Error
-		}
-		if result != nil && len(resp.Result) > 0 {
-			if err := json.Unmarshal(resp.Result, result); err != nil {
-				return fmt.Errorf("mcp: decode %s result: %w", method, err)
-			}
-		}
-		return nil
+		return respResult(resp)
 	case <-ctx.Done():
 		drop()
-		// Tell the server to stop working on it (best effort).
-		c.notify("notifications/cancelled", map[string]any{"requestId": id, "reason": ctx.Err().Error()})
-		return ctx.Err()
+		if cancelNote {
+			// Tell the server to stop working on it (best effort).
+			c.notify("notifications/cancelled", map[string]any{"requestId": id, "reason": ctx.Err().Error()})
+		}
+		return nil, ctx.Err()
 	case <-c.t.done():
 		drop()
-		return c.closedErr()
+		return nil, c.closedErr()
 	}
+}
+
+func respResult(resp rpcMessage) (json.RawMessage, error) {
+	if resp.Error != nil {
+		return nil, resp.Error
+	}
+	return resp.Result, nil
 }
 
 func (c *Client) closedErr() error {
@@ -503,7 +546,27 @@ func (c *Client) notify(method string, params any) {
 	}
 }
 
-// initialize performs the MCP handshake.
+// capabilities is the client's capabilities object. Claude Code
+// 2.1.339's (captured): {"roots":{"listChanged":true},
+// "elicitation":{"form":{},"url":{}}}. skills adds the skills extension
+// (2026-07-28: declared on skills/list and skills/get, as Claude Code
+// does).
+func (c *Client) capabilities(skills bool) map[string]any {
+	caps := map[string]any{}
+	if c.roots != nil {
+		caps["roots"] = map[string]any{"listChanged": true}
+	}
+	if c.onRequest != nil {
+		caps["elicitation"] = map[string]any{"form": map[string]any{}, "url": map[string]any{}}
+	}
+	if skills {
+		caps["extensions"] = map[string]any{SkillsExtension: map[string]any{}}
+	}
+	return caps
+}
+
+// initialize performs the MCP handshake (the revisions before
+// 2026-07-28).
 func (c *Client) initialize(ctx context.Context, self ClientInfo) error {
 	var res struct {
 		ProtocolVersion string `json:"protocolVersion"`
@@ -519,18 +582,10 @@ func (c *Client) initialize(ctx context.Context, self ClientInfo) error {
 		} `json:"serverInfo"`
 		Instructions string `json:"instructions"`
 	}
-	caps := map[string]any{}
-	// Claude Code 2.1.339's capabilities (captured):
-	// {"roots":{"listChanged":true},"elicitation":{"form":{},"url":{}}}.
-	if c.roots != nil {
-		caps["roots"] = map[string]any{"listChanged": true}
-	}
-	if c.onRequest != nil {
-		caps["elicitation"] = map[string]any{"form": map[string]any{}, "url": map[string]any{}}
-	}
+	c.self = self
 	err := c.call(ctx, "initialize", map[string]any{
 		"protocolVersion": ProtocolVersion,
-		"capabilities":    caps,
+		"capabilities":    c.capabilities(false),
 		"clientInfo":      self,
 	}, &res)
 	if err != nil {

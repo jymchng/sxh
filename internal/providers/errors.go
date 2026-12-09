@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -50,6 +51,32 @@ type Error struct {
 	// RetryAfter is the wait the server asked for (retry-after-ms or
 	// Retry-After); 0 when it gave none.
 	RetryAfter time.Duration
+
+	// What DescribeAPIError reads to word the failure as Claude Code
+	// does (apierror.go).
+
+	// Body is the response body of an HTTP refusal (as read, at most
+	// 8 KiB) or the data of a stream's error event.
+	Body string
+	// Stream marks an error event of the response stream (no HTTP
+	// status of its own; StatusCode is the one sxh derived from it).
+	Stream bool
+	// Host is the API endpoint's host ("" when unknown).
+	Host string
+	// Anthropic marks a request to Anthropic's Messages API (sent with
+	// an anthropic-version header), at api.anthropic.com or a gateway.
+	Anthropic bool
+	// Edge marks a 403 that a network edge (Cloudflare) answered: no
+	// request id, a cf-ray or Cloudflare server header.
+	Edge bool
+	// Model is the model of the failed request (set by the agent loop).
+	Model string
+	// NetCode names a transport failure as Node does (ECONNREFUSED,
+	// ENOTFOUND, ...), "" for none.
+	NetCode string
+	// Timeout is the client-side timeout that ended the request, if one
+	// did.
+	Timeout *TimeoutError
 }
 
 func (e *Error) Error() string {
@@ -83,14 +110,18 @@ func Classify(provider string, statusCode int, err error) *Error {
 		pe.Kind, pe.Retryable, pe.Msg = ErrTimeout, true, "request timed out"
 		var te *TimeoutError
 		if errors.As(err, &te) {
-			pe.Msg = te.Msg
+			pe.Msg, pe.Timeout = te.Msg, te
 		}
+		pe.noteRequest(err)
 	case err != nil && netx.IsCertificateError(err):
 		// Claude Code reports a certificate failure on the first
 		// attempt: retrying cannot fix the trust setup.
 		pe.Kind, pe.Retryable, pe.Msg = ErrNetwork, false, "TLS certificate verification failed: "+err.Error()+"; "+netx.CertificateHint
+		pe.noteRequest(err)
 		return pe
 	case err != nil:
+		pe.NetCode = netCode(err)
+		pe.noteRequest(err)
 		var ne net.Error
 		if errors.As(err, &ne) {
 			pe.Kind, pe.Retryable, pe.Msg = ErrNetwork, true, ne.Error()
@@ -148,7 +179,31 @@ func ClassifyResponse(provider string, resp *http.Response, body []byte) *Error 
 	if msg := Sanitize(string(body), 512); msg != "" {
 		pe.Msg = msg
 	}
+	pe.Body = strings.TrimSpace(string(body))
+	if req := resp.Request; req != nil {
+		if req.URL != nil {
+			pe.Host = req.URL.Host
+		}
+		pe.Anthropic = req.Header.Get("anthropic-version") != ""
+	}
+	if resp.StatusCode == http.StatusForbidden && pe.RequestID == "" {
+		server := strings.ToLower(resp.Header.Get("Server"))
+		pe.Edge = resp.Header.Get("cf-ray") != "" || strings.Contains(server, "cloudflare")
+	}
 	return pe
+}
+
+// noteRequest takes the endpoint of a transport failure from the
+// *url.Error in its chain.
+func (pe *Error) noteRequest(err error) {
+	var ue *url.Error
+	if !errors.As(err, &ue) {
+		return
+	}
+	if u, perr := url.Parse(ue.URL); perr == nil {
+		pe.Host = u.Host
+		pe.Anthropic = strings.HasSuffix(strings.TrimRight(u.Path, "/"), "/messages")
+	}
 }
 
 // RequestID returns the server's request id header, if any.

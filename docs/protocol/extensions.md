@@ -23,7 +23,9 @@ Methods, events, tools and capability strings of the extensions area
 | `plugin_uninstall` | `plugin.uninstall` |
 | `extensions_reload` | `extensions.reload` |
 | `plugin_policy` | managed plugin allow-list: `plugin.list` `policy`, status `blocked`, error `plugin_blocked_by_policy` |
+| `plugin_dependencies` | plugin.json `dependencies`: `plugin.install` `dependencies` / `unresolved`, `plugin.list` `dependencies`, `dependency_errors` and status `unsatisfied` (see [Plugin dependencies](#plugin-dependencies)) |
 | `hook_progress` | the ephemeral `hook.progress` event |
+| `hook_heartbeat` | `hook.progress` is sent again with `heartbeat: true` and `elapsed_ms` every `CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS` while an event's hooks run |
 | `skill_shell` | `commands.render {run_shell}` and shell expansions in the `Skill` tool |
 | `skill_fork` | `context: fork` skills and `skills.run` |
 | `skill_fork_foreground` | `skills.run {foreground: true}`: the forked skill runs in the foreground (the call returns when its subagent ended, with the subagent's last text in `result`), as Claude Code runs a forked skill in print mode |
@@ -56,6 +58,8 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_channels` | channel messages of the servers listed in `mcp.channels` |
 | `plugin_marketplaces` | `plugin.install`, `plugin.update`, `plugin.marketplace.list` / `.add` / `.remove` / `.update`; `plugin.list` `marketplaces`; plugin ids `name@marketplace` in `plugin.enable`, `plugin.disable`, `plugin.uninstall` (see [Marketplaces](#marketplaces)) |
 | `skill_usage` | `skills.list` `usage_count` and `last_used_at` |
+| `plugin_usage` | `plugin.list` `usage_count`, `last_used_at`, `last_used_num_startups` per plugin and `num_startups` (see [plugin usage](#plugin-usage)) |
+| `mcp_log` | `mcp.list` `log_path` per server: its JSONL log of connection events and stderr lines (see [`mcp.list`](#mcplist-session_id)) |
 | `mcp_elicitation_url` | URL-mode MCP elicitation (payload `mode: "url"`) and the `mcp.elicitation_complete` event ([interactions.md](interactions.md#elicitation)) |
 | `builtin_prompts` | `commands.builtin_prompt`: the prompts of the built-in prompt commands `/team-onboarding` and `/insights` (`/security-review` is a bundled skill, rendered by `commands.render`) |
 
@@ -773,6 +777,46 @@ a `context` item of the turn.
 - Prompts: commands named `mcp__<server>__<prompt>`.
 - Resources: mentioned as `@<server>:<uri>`.
 
+### Protocol revisions and connections
+
+- sxh speaks MCP revision 2026-07-28 and the earlier ones. For stdio and
+  streamable HTTP servers it first sends `server/discover` (id
+  `server-discover-probe-1`, timeout 3 s for stdio and 5 s for HTTP,
+  at most a third of the start-up timeout). A server that answers with
+  `2026-07-28` among its `supportedVersions` is used without
+  `initialize`: every request carries the `_meta` envelope
+  (`io.modelcontextprotocol/protocolVersion`, `/clientInfo`,
+  `/clientCapabilities`), every result must carry `resultType`
+  (`input_required` rounds are answered with the elicitation and roots
+  handlers), and list changes arrive on a `subscriptions/listen`
+  request held open. Any other answer (method not found, an
+  unsupported-version error naming only earlier revisions, HTTP errors,
+  a stdio server that exits or stays silent) falls back to
+  `initialize` (2025-11-25); the verdict is remembered for the
+  daemon's lifetime. `MCP_PROTOCOL_NEGOTIATION=legacy` skips the probe.
+  SSE and WebSocket servers always use `initialize`.
+- Connections do not block a turn (`MCP_CONNECTION_NONBLOCKING`, on by
+  default): a turn starts the session's servers and waits at most
+  `MCP_CONNECT_TIMEOUT_MS` (5000) for them. While a server is still
+  connecting the model gets the `WaitForMcpServers` tool (input
+  `{servers?: string[]}`; it waits up to 5 s and reports `ready`,
+  connected, failed, still connecting, needing authentication, disabled
+  and unknown servers, as Claude Code does). With
+  `MCP_CONNECTION_NONBLOCKING=0` a turn waits for every server up to the
+  start-up timeout. At most `MCP_SERVER_CONNECTION_BATCH_SIZE` (3) stdio
+  and `MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE` (20) remote servers
+  connect at once.
+- MCP-served skills: a 2026-07-28 server that declares the
+  `io.modelcontextprotocol/skills` extension has its `skills/list` read
+  on connect. Each valid entry is a skill named `<server>:<skill>` with
+  `scope: "mcp"` and `source: "mcp:<server>"` in `skills.list` and
+  `commands.list` (kind `skill`), offered to the Skill tool. Its
+  SKILL.md is read with `resources/read` when it is loaded and checked
+  against the listing (size, `sha256` digest, `name` and `description`);
+  a failure is reported with Claude Code's text ("The skill … from MCP
+  server … was not loaded, …"). Shell expansions in an MCP skill never
+  run, and its `allowed-tools`, `model` and hooks are ignored.
+
 ### `mcp.list {session_id}`
 
 Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
@@ -787,6 +831,7 @@ Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
   "prompts": [{"name": "greet", "command": "mcp__test__greet", "description": "...", "arguments": [{"name": "who", "required": true}]}],
   "resources": [{"server": "test", "uri": "test://hello", "name": "hello", "mime_type": "text/plain", "mention": "@test:test://hello"}],
   "restarts": 0, "next_retry_at": "",
+  "log_path": "/home/me/.sxh/cache/-abs-ws/mcp-logs-test/2026-12-09T16-54-56-604Z.jsonl",
   "auth": "", "auth_url": "", "auth_error": ""
 }
 ```
@@ -811,6 +856,18 @@ Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
   `open_world_hint` annotations and its `input_schema` (the JSON Schema
   of the arguments) when the server gives them: the `/mcp` tool view
   shows them as Claude Code does (Behavior, Parameters).
+- `log_path` (feature `mcp_log`): the server's JSONL log, as Claude Code
+  keeps `~/.cache/claude-cli-nodejs/<cwd slug>/mcp-logs-<server>/`. sxh
+  writes `~/.sxh/cache/<workspace slug>/mcp-logs-<server>/<start>.jsonl`
+  (slug: every character other than a letter, digit, `_` or `.` made
+  `-`; start: the first connection's UTC time, `:` and `.` made `-`).
+  One object per line: `{"debug": "...", "timestamp", "cwd"}` for the
+  connection events ("Starting connection with timeout of 30000ms",
+  "Successfully connected (transport: stdio) in 12ms", "Connection
+  established with capabilities: {...}", "Server stderr: <line>",
+  "Closing connection") and `{"error": "..."}` for a failed or dropped
+  connection. Absent before the first connection. `/mcp` and `/plugin`
+  show it as the server view's Log line.
 
 ### `mcp.restart {session_id, name}`
 
@@ -1039,6 +1096,24 @@ trusted workspace.
 }
 ```
 
+<a id="plugin-usage"></a>**Plugin usage** (feature `plugin_usage`). Each plugin carries its entry
+of `pluginUsage` in the global state file (`~/.sxh.json`), as Claude Code
+keeps it in `~/.claude.json`: `usage_count`, `last_used_at` (Unix
+milliseconds) and `last_used_num_startups` (the client's `numStartups`
+then); the result carries `num_startups`, the client's start count now.
+The entry is keyed by the plugin's `id` (`name@marketplace`), else its
+name. It is seeded with the current time when the plugin is enabled and,
+for an enabled plugin without one, by `plugin.list` (Claude Code's
+backfill). One use is counted whenever something the plugin delivers is
+dispatched, as in Claude Code: one of its skills (the Skill tool,
+`skills.run`, `commands.render`), commands (`commands.render`), agents
+(each start of a subagent of a `<plugin>:<agent>` type), hooks (each
+dispatch that runs one of its hooks), or the tools, resources and
+prompts of its MCP servers. The
+`/plugin` Installed tab lists an enabled plugin under "Not used recently"
+("not used in N days") once it was last used at least 14 days and 10
+client starts ago, the rule measured on Claude Code 2.1.339.
+
 **Managed plugin policy.** An administrator can restrict plugins with the
 file `managed-plugins.json` next to the managed settings file (for example
 `/etc/sxh/managed-plugins.json`):
@@ -1057,12 +1132,14 @@ returns `policy: {source, allow_list, allowed, blocked, error}` when a
 policy file exists.
 
 `components` lists **every** component of every kind; `counts` has every
-kind, zero included. `digest` is 32 hex characters (SHA-256 over every
+kind, zero included. `dependencies` and `dependency_errors` are described
+in [Plugin dependencies](#plugin-dependencies). `digest` is 32 hex characters (SHA-256 over every
 file's path, executable bits and content). `executables` lists what would
 run with the user's rights: `hook <Event>: <command>`, `mcp server <name>:
 <command line>`, `file <relative path>` (files with an executable bit). `status`: `enabled`, `disabled`, `changed` (enabled
 for a digest that no longer matches the files: not loaded until enabled
-again), or `blocked` (managed policy).
+again), `blocked` (managed policy), or `unsatisfied` (enabled, but a
+dependency is missing, off or out of range: not loaded).
 
 What an enabled plugin's components do:
 
@@ -1133,7 +1210,7 @@ All but `plugin.marketplace.list` need the admin connection.
 | `plugin.marketplace.add` | `{session_id?, source, scope?, sparse?}` — `source` is `owner/repo`, a git URL, a `marketplace.json` URL or a folder; `scope` `user` (default), `project` or `local` | `{name, scope, message}` |
 | `plugin.marketplace.remove` | `{session_id?, name}` | `{name, message, uninstalled}` — its plugins are uninstalled |
 | `plugin.marketplace.update` | `{session_id?, name?}` (every marketplace without `name`) | `{message, updated}` |
-| `plugin.install` | `{session_id?, plugin, scope?}` — `plugin` is `name` or `name@marketplace` | `{id, scope, version, already?, dir, message}` |
+| `plugin.install` | `{session_id?, plugin, scope?}` — `plugin` is `name` or `name@marketplace` | `{id, scope, version, already?, dir, message, dependencies?, unresolved?}` |
 | `plugin.update` | `{session_id?, plugin, scope?}` | `{id, scope, version, old_version?, already?, message}` |
 
 `Marketplace`: `{name, source, source_label, install_location,
@@ -1144,6 +1221,53 @@ alpha@git-mkt (scope: user)`); errors carry Claude Code's text.
 `plugin.list` returns the same `marketplaces` list beside `plugins`, so
 one call fills the `/plugin` dialog. An installed plugin is enabled in
 the settings file of its scope (`enabledPlugins`), as Claude Code does.
+
+### Plugin dependencies
+
+Feature `plugin_dependencies` (Claude Code 2.1.339; built from a best
+guess, see [differences-from-cc.md](../differences-from-cc.md)). A
+plugin's `plugin.json` lists the plugins it needs:
+
+```json
+{"name": "deploy-kit", "version": "3.1.0",
+ "dependencies": ["audit-logger", {"name": "secrets-vault", "version": "~2.1.0"}, "x@other-marketplace"]}
+```
+
+An entry is a name (resolved in the plugin's own marketplace), a
+`name@marketplace` id, or `{name, version?, marketplace?}`; `version` is
+a node-semver range (`~2.1.0`, `^2.0`, `>=1.4`, `=2.1.0`, `1.x`, `a - b`,
+`||`), which matches a pre-release only when it names one of the same
+version (`^2.0.0-0`).
+
+- **`plugin.install`** installs and enables the dependencies at the same
+  scope, transitively, and lists them in `dependencies`. A dependency in
+  another marketplace needs that marketplace in the dependent
+  marketplace's `allowCrossMarketplaceDependenciesOn` (marketplace.json).
+  For a plugin with its own git repository, a range picks the highest
+  `<name>--v<version>` tag that satisfies every range; a relative plugin
+  is installed from the marketplace's copy. When a dependency cannot be
+  installed, nothing is. With `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`
+  set, no dependency is installed: they come back in `unresolved`.
+  Installing again a plugin that came as a dependency marks it as
+  installed by the user. A dependency's install record has
+  `autoInstalled: true` (`installed_plugins.json`).
+- **`plugin.enable`** turns on the installed dependencies that are off,
+  and fails when one is not installed (`Dependency "x@m" is not
+  installed. Install it first: sxh plugin install x@m`).
+- **`plugin.disable`** refuses a plugin another enabled plugin needs, with
+  the commands that disable them in order (`Plugin "x@m" is still
+  required by a@m. To disable them together, run: sxh plugin disable a@m
+  && sxh plugin disable x@m`).
+- **`plugin.uninstall`** leaves the dependencies; `sxh plugin prune`
+  removes the auto-installed ones nothing needs.
+- **Loading.** An enabled plugin whose dependency is missing, off, or at
+  a version outside its range does not load. `plugin.list` gives it
+  `status: "unsatisfied"` and `dependency_errors: [{type, dependency,
+  message}]` (`type` is `dependency-unsatisfied` or
+  `dependency-version-unsatisfied`, Claude Code's names); every row has
+  `dependencies: [{id, name, version?, marketplace?}]`. The messages are
+  Claude Code's: `Dependency "x@m" is not installed`, `Dependency "x@m" is
+  disabled`, `Requires "x@m" ~2.1.0, installed 2.2.0`.
 
 ### Handler types
 
@@ -1258,7 +1382,7 @@ when there is none; a `SessionStart` hook of a resumed session has
 | `hook.message_display` | durable | `{item_id, turn_id, display_content}` — a `MessageDisplay` hook's text for an assistant message, shown instead of it (display only) |
 | `hook.executed` | durable | `{event, matcher, command, scope, source, exit_code, blocked, timed_out, duration_ms, message?, turn_id?, tool?, call_id?}` — one per hook run. `exit_code` is -1 when the command could not run or timed out. `blocked` is true only when the action really was blocked (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `PreCompact`, `Stop`, `PermissionRequest`). `message` is the reason / stderr (≤ 8 KiB). `command` is clipped to 512 bytes. | `stdout` and `stderr` carry the command's output, each cut at 8 KiB (print mode's `hook_response` message prints them).
 | `skill.loaded` | durable | `{name, path, turn_id?, call_id?, context?, child_session_id?}` (`context: "fork"` with the subagent's session for a forked skill) |
-| `hook.progress` | ephemeral | `{event, state, index, total, status, turn_id?, tool?}`; `state` is `running` before hook `index` of `total` starts and `done` after the last one; `status` is the hook's `statusMessage` or `running <Event> hooks` |
+| `hook.progress` | ephemeral | `{event, state, index, total, status, turn_id?, tool?}`; `state` is `running` before hook `index` of `total` starts and `done` after the last one; `status` is the hook's `statusMessage` or `running <Event> hooks`. With `CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS` set (milliseconds, at least 100), a `running` event with `heartbeat: true` and `elapsed_ms` (time since the hooks started) follows every interval until `done` (feature `hook_heartbeat`) |
 | `mcp.server_approval_required` | durable | `{server, workspace, transport, summary, source, fingerprint}` — once per session, server definition and daemon run while the server is pending |
 | `mcp.server_approval_decided` | durable | `{server, workspace, approved, all, fingerprint, by}` |
 | `mcp.server_state_changed` | durable | `{server, workspace, enabled, by}` |
@@ -1318,10 +1442,10 @@ The module is the application module `"extensions"`
   (`/clear` keeps the old session running), so that reason comes only from
   clients that pass it.
 - Skill activation by `paths` is not persisted across a daemon restart.
-- MCP: no sampling; no MCP-served skills and no protocol revision after
-  2025-11-25 (`server/discover`); `ReadMcpResourceDirTool` answers
-  "Directory listing is not enabled in this build." as Claude Code
-  2.1.339 does; no `WaitForMcpServers` tool; no channel permission relay;
+- MCP: no sampling; the stdio version probe runs on the connection
+  itself, not on a disposable sibling process as in Claude Code;
+  `ReadMcpResourceDirTool` answers "Directory listing is not enabled in
+  this build." as Claude Code 2.1.339 does; no channel permission relay;
   no confidential OAuth clients (a pre-registered client secret).
 - Plugins: no dependency resolution between plugins, no `plugin eval`,
   and none of Claude Code's built-in plugins or its Anthropic directory

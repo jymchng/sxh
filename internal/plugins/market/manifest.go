@@ -27,6 +27,9 @@ type Manifest struct {
 	} `json:"metadata"`
 	Description string  `json:"description,omitempty"`
 	Plugins     []Entry `json:"plugins"`
+	// AllowCrossMarketplaceDependenciesOn lists the marketplaces this
+	// one's plugins may take dependencies from.
+	AllowCrossMarketplaceDependenciesOn []string `json:"allowCrossMarketplaceDependenciesOn,omitempty"`
 }
 
 // Entry is one plugin of a catalog.
