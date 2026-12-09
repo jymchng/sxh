@@ -94,6 +94,15 @@ func (m *Model) VimMode() string {
 	return "insert"
 }
 
+// VimModeName is Claude Code's name of the vim mode ("INSERT",
+// "NORMAL", "VISUAL", "VISUAL LINE"; "" with vim off).
+func (m *Model) VimModeName() string {
+	if l := m.vimLabel(); l != "" {
+		return strings.TrimSuffix(strings.TrimPrefix(l, "-- "), " --")
+	}
+	return ""
+}
+
 // vimLabel is the rule label of the current mode.
 func (m *Model) vimLabel() string {
 	switch m.VimMode() {

@@ -45,6 +45,12 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
+// WorktreeInfo describes the worktree of a -w session (Claude Code's
+// status line worktree object).
+type WorktreeInfo struct {
+	Name, Path, Branch, OriginalCwd, OriginalBranch string
+}
+
 // Options configure the root model.
 type Options struct {
 	// SafeMode: a safe-mode session (--safe-mode): only a managed
@@ -55,6 +61,9 @@ type Options struct {
 	// without --safe-mode", "unset SXH_SAFE_MODE"); the safe-mode texts
 	// of /theme and /keybindings end with it.
 	SafeModeExit string
+	// Worktree is the git worktree -w made for this session (its Path
+	// empty otherwise): the status line's worktree object.
+	Worktree *WorktreeInfo
 	// PrintMode: the model runs one slash command without a terminal
 	// (RunPrintCommand, `sxh -p "/name"`).
 	PrintMode bool

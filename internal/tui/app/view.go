@@ -282,7 +282,11 @@ func (m *Model) composerRule(w int) string {
 		}
 	}
 	rule := layout.TitledRule(w, m.g.Rule, title)
-	if label := m.comp.RuleLabel(); label != "" && w-term.Width(title) >= term.Width(label)+12 {
+	label := m.comp.RuleLabel()
+	if sl := m.cfg.sl.cfg; sl.Enabled() && sl.HideVimModeIndicator {
+		label = "" // statusLine.hideVimModeIndicator: the script shows vim.mode
+	}
+	if label != "" && w-term.Width(title) >= term.Width(label)+12 {
 		// "── -- INSERT -- ─────── calc-mod ─"
 		lead := m.g.Rule + m.g.Rule + " " + label + " "
 		rule = lead + layout.TitledRule(w-term.Width(lead), m.g.Rule, title)

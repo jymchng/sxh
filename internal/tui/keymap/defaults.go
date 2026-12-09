@@ -62,6 +62,7 @@ var defaultBindings = []defaultBinding{
 	{ctx: Global, action: AppModelPicker, keys: []string{"alt+p"}, desc: "Open the model picker",
 		help: "to switch model", feature: FeatureModelSwitch, order: 340},
 	{ctx: Global, action: AppToggleThinking, keys: []string{"alt+t"}, desc: "Turn thinking on or off for this session"},
+	{ctx: Global, action: AppFastMode, keys: []string{"alt+o"}, desc: "Show or hide the fast mode panel"},
 	{ctx: Global, action: AppRedraw, keys: []string{"ctrl+l"}, desc: "Clear and redraw the screen"},
 	{ctx: Global, action: AppSuspend, keys: []string{"ctrl+z"}, desc: "Suspend to the shell",
 		help: "to suspend", order: 320},

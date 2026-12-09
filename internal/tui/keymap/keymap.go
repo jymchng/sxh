@@ -99,6 +99,7 @@ const (
 	AppCycleMode        Action = "app:cycleMode"        // shift+tab
 	AppModelPicker      Action = "app:modelPicker"      // alt+p
 	AppToggleThinking   Action = "app:toggleThinking"   // alt+t
+	AppFastMode         Action = "app:fastMode"         // alt+o (Claude Code's chat:fastMode)
 	AppRedraw           Action = "app:redraw"           // ctrl+l
 	AppSuspend          Action = "app:suspend"          // ctrl+z
 	AppShortcuts        Action = "app:shortcuts"        // ? (the app honours it on an empty composer only)

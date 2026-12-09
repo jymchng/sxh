@@ -29,10 +29,9 @@ func TestParseCommandConfig(t *testing.T) {
 		t.Fatalf("%+v %v", c, err)
 	}
 	for raw, want := range map[string]string{
-		`{"type": "http", "command": "x"}`:        `statusLine.type: "http" is not supported`,
-		`{"command": "  "}`:                       "statusLine.command: empty",
-		`{"command": "x", "padding": -1}`:         "statusLine.padding",
-		`{"command": "x", "refreshInterval": -2}`: "statusLine.refreshInterval",
+		`{"type": "http", "command": "x"}`:           `statusLine.type: "http" is not supported`,
+		`{"command": "  "}`:                          "statusLine.command: empty",
+		`{"command": "x", "padding": -1}`:            "statusLine.padding",
 		`"echo hi"`:                                  "statusLine:",
 		`{"command": "x", "padding": "wide"}`:        "statusLine:",
 		`{"command": ["x"]}`:                         "statusLine:",
@@ -198,4 +197,28 @@ func TestFooterRightOverride(t *testing.T) {
 	// No session: no override, no panic.
 	c.S = nil
 	Footer(c, "", 80)
+}
+
+// Claude Code drops a refreshInterval under 1 or not a number
+// (number().min(1).optional().catch(undefined)); a fraction is kept.
+func TestRefreshIntervalAsClaudeCode(t *testing.T) {
+	for raw, want := range map[string]time.Duration{
+		`{"command": "x", "refreshInterval": 0}`:      0,
+		`{"command": "x", "refreshInterval": -2}`:     0,
+		`{"command": "x", "refreshInterval": "5"}`:    0,
+		`{"command": "x", "refreshInterval": 1.5}`:    1500 * time.Millisecond,
+		`{"command": "x", "refreshInterval": 10}`:     10 * time.Second,
+		`{"command": "x", "hideVimModeIndicator": 1}`: -1,
+	} {
+		c, err := ParseCommandConfig(json.RawMessage(raw))
+		if want < 0 {
+			if err == nil {
+				t.Errorf("%s: no error", raw)
+			}
+			continue
+		}
+		if err != nil || c.Refresh() != want {
+			t.Errorf("%s: %v %v, want %v", raw, c.Refresh(), err, want)
+		}
+	}
 }

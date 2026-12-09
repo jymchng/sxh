@@ -95,7 +95,7 @@ var actionAliases = map[Action]Action{
 	"chat:cancel": AppEscape, "chat:killAgents": AgentsStopAll,
 	"chat:cycleMode": AppCycleMode, "chat:modelPicker": AppModelPicker,
 	"chat:increaseEffort": ComposerIncreaseEffort, "chat:decreaseEffort": ComposerDecreaseEffort,
-	"chat:thinkingToggle": AppToggleThinking, "chat:workflowKeywordToggle": ComposerWorkflowKeyword,
+	"chat:thinkingToggle": AppToggleThinking, "chat:fastMode": AppFastMode, "chat:workflowKeywordToggle": ComposerWorkflowKeyword,
 	"chat:submit": ComposerSubmit, "chat:queueSubmit": ComposerQueueSubmit,
 	"chat:sendNow": ComposerSendNow, "chat:newline": ComposerNewline,
 	"chat:undo": ComposerUndo, "chat:externalEditor": ComposerExternalEditor,
@@ -142,7 +142,7 @@ func init() {
 		strip:jump1 strip:jump2 strip:jump3 strip:jump4 strip:jump5 strip:jump6 strip:jump7
 		strip:jump8 strip:jump9 strip:next strip:previous strip:tabNext strip:tabPrevious
 		strip:viewAll strip:toggle strip:new chat:cycleProactivity chat:attentionUp
-		chat:attentionDown chat:fastMode chat:defaultToNewerModel confirm:previousField
+		chat:attentionDown chat:defaultToNewerModel confirm:previousField
 		confirm:cycleMode confirm:toggle heldMessage:alwaysDeliver
 		permissionPrompt:reportUnwanted permission:toggleDebug task:background
 		proactivityMenu:previousMode proactivityMenu:nextMode footer:dismiss

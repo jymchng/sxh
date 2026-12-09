@@ -106,8 +106,21 @@ type CommandConfig struct {
 	// Padding is the number of extra columns right of the output.
 	Padding int `json:"padding,omitempty"`
 	// RefreshInterval re-runs the command every N seconds (0 = only when
-	// the session changes).
-	RefreshInterval int `json:"refreshInterval,omitempty"`
+	// the session changes). As in Claude Code 2.1.339 (refreshInterval:
+	// number().min(1).optional().catch(undefined)) a value under 1 or
+	// not a number is dropped, not an error.
+	RefreshInterval float64 `json:"refreshInterval,omitempty"`
+	// HideVimModeIndicator hides the composer's `-- INSERT --` /
+	// `-- VISUAL --` label (a script that renders vim.mode itself).
+	HideVimModeIndicator bool `json:"hideVimModeIndicator,omitempty"`
+}
+
+// Refresh is the re-run period (0: none).
+func (c CommandConfig) Refresh() time.Duration {
+	if c.RefreshInterval < 1 {
+		return 0
+	}
+	return time.Duration(c.RefreshInterval * float64(time.Second))
 }
 
 // ParseCommandConfig decodes and validates a statusLine value. A nil or
@@ -117,8 +130,22 @@ func ParseCommandConfig(raw json.RawMessage) (CommandConfig, error) {
 	if len(bytes.TrimSpace(raw)) == 0 || string(bytes.TrimSpace(raw)) == "null" {
 		return c, nil
 	}
-	if err := json.Unmarshal(raw, &c); err != nil {
+	// refreshInterval is read on its own: a bad value is dropped.
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
 		return CommandConfig{}, fmt.Errorf("statusLine: %w", err)
+	}
+	ri := fields["refreshInterval"]
+	delete(fields, "refreshInterval")
+	rest, _ := json.Marshal(fields)
+	if err := json.Unmarshal(rest, &c); err != nil {
+		return CommandConfig{}, fmt.Errorf("statusLine: %w", err)
+	}
+	if len(ri) > 0 {
+		var v float64
+		if json.Unmarshal(ri, &v) == nil && v >= 1 {
+			c.RefreshInterval = v
+		}
 	}
 	if c.Type == "" {
 		c.Type = "command"
@@ -130,8 +157,6 @@ func ParseCommandConfig(raw json.RawMessage) (CommandConfig, error) {
 		return CommandConfig{}, errors.New("statusLine.command: empty")
 	case c.Padding < 0:
 		return CommandConfig{}, errors.New("statusLine.padding: must be 0 or more")
-	case c.RefreshInterval < 0:
-		return CommandConfig{}, errors.New("statusLine.refreshInterval: must be 0 or more seconds")
 	}
 	return c, nil
 }
@@ -172,7 +197,12 @@ type Input struct {
 	// PromptCache is Claude Code's prompt_cache object (SESS-20),
 	// present after the first response.
 	PromptCache *InputPromptCache `json:"prompt_cache,omitempty"`
-	Sxh         *InputSxh         `json:"sxh,omitempty"`
+	// Vim is the composer's vim mode, present in vim mode only.
+	Vim      *InputVim      `json:"vim,omitempty"`
+	Agent    *InputAgent    `json:"agent,omitempty"`
+	PR       *InputPR       `json:"pr,omitempty"`
+	Worktree *InputWorktree `json:"worktree,omitempty"`
+	Sxh      *InputSxh      `json:"sxh,omitempty"`
 }
 
 // InputRateLimit is one rate-limit window.
@@ -228,6 +258,38 @@ type InputWorkspace struct {
 	// AddedDirs are the directories added with /add-dir or --add-dir
 	// (an empty list when there is none).
 	AddedDirs []string `json:"added_dirs"`
+	// GitWorktree is the linked git worktree's name when the directory
+	// is in one; Repo the origin remote's identity.
+	GitWorktree string     `json:"git_worktree,omitempty"`
+	Repo        *InputRepo `json:"repo,omitempty"`
+}
+
+// InputRepo is the repository named by the origin remote.
+type InputRepo struct {
+	Host  string `json:"host"`
+	Owner string `json:"owner"`
+	Name  string `json:"name"`
+}
+
+// InputAgent names the main agent (--agent, the agent setting).
+type InputAgent struct {
+	Name string `json:"name"`
+}
+
+// InputPR is the open pull request of the branch (the footer badge).
+type InputPR struct {
+	Number      int    `json:"number"`
+	URL         string `json:"url"`
+	ReviewState string `json:"review_state,omitempty"`
+}
+
+// InputWorktree is the worktree of a -w session.
+type InputWorktree struct {
+	Name           string `json:"name"`
+	Path           string `json:"path"`
+	Branch         string `json:"branch,omitempty"`
+	OriginalCwd    string `json:"original_cwd"`
+	OriginalBranch string `json:"original_branch,omitempty"`
 }
 
 // InputOutputStyle names the session's output style ("default" when
@@ -239,6 +301,12 @@ type InputOutputStyle struct {
 // InputThinking says whether extended thinking is on for the session.
 type InputThinking struct {
 	Enabled bool `json:"enabled"`
+}
+
+// InputVim is Claude Code's vim object: {"mode":"INSERT"|"NORMAL"|
+// "VISUAL"|"VISUAL LINE"}.
+type InputVim struct {
+	Mode string `json:"mode"`
 }
 
 // InputCost is the session's cost so far, from the daemon's usage totals.

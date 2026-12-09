@@ -225,6 +225,14 @@ func (m *Model) tryAction(a keymap.Action, key string, msg tea.KeyPressMsg) (tea
 		return m.unavailable("the todo list", "todos"), true
 	case keymap.AppToggleThinking:
 		return m.toggleThinking(), true
+	case keymap.AppFastMode:
+		// Claude Code's Alt+O (chat:fastMode) shows the /fast panel. The
+		// binding is live only where fast mode is (the daemon's
+		// session.fast_mode); elsewhere the key is the composer's.
+		if !m.gate(gateFastMode) || m.dlg.Get("fast") != nil {
+			return nil, false
+		}
+		return m.openFastPanel(), true
 	}
 	if strings.HasPrefix(string(a), "command:") {
 		return m.runCommand(strings.TrimPrefix(string(a), "command:"), ""), true

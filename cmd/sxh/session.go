@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -51,6 +52,9 @@ type selection struct {
 	// sessionID is --session-id <uuid>: the new session answers to it
 	// (--resume <uuid>), recorded as its metadata key MetaSessionUUID.
 	sessionID string
+	// created, when set, receives the worktree -w made (the status
+	// line's worktree object).
+	created *app.WorktreeInfo
 }
 
 // MetaSessionUUID is the session metadata key that holds the UUID given
@@ -103,6 +107,7 @@ func worktreeSession(ctx context.Context, link daemonlink.Link, sel selection) (
 	var r struct {
 		ID       string `json:"id"`
 		Worktree struct {
+			Name   string `json:"name"`
 			Path   string `json:"path"`
 			Branch string `json:"branch"`
 		} `json:"worktree"`
@@ -117,6 +122,10 @@ func worktreeSession(ctx context.Context, link daemonlink.Link, sel selection) (
 	}
 	if r.ID == "" {
 		return "", exitError, errors.New("create worktree session: sxh-daemon returned no session")
+	}
+	if sel.created != nil {
+		*sel.created = app.WorktreeInfo{Name: r.Worktree.Name, Path: r.Worktree.Path, Branch: r.Worktree.Branch,
+			OriginalCwd: sel.workspace, OriginalBranch: currentBranch(ctx, sel.workspace)}
 	}
 	return r.ID, exitOK, nil
 }
@@ -525,4 +534,16 @@ func resumeIDOfTranscript(v string) string {
 		return strings.TrimSuffix(filepath.Base(v), ".jsonl")
 	}
 	return v
+}
+
+// currentBranch is the branch checked out in dir ("" when unknown or
+// detached).
+func currentBranch(ctx context.Context, dir string) string {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "symbolic-ref", "--short", "-q", "HEAD").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }

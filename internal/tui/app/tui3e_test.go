@@ -1,7 +1,11 @@
 package app
 
 import (
+	"context"
+	"encoding/json"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -158,5 +162,130 @@ func TestAnsweredQuestionRow(t *testing.T) {
 	if !strings.Contains(s, "● Answered sxh's questions:\n  ⎿  · Which colour do you prefer? → Blue\n") ||
 		strings.Contains(s, "Which size") || strings.Contains(s, "Question(") {
 		t.Fatalf("answered row:\n%s", s)
+	}
+}
+
+// Claude Code's Alt+O (Chat meta+o chat:fastMode) shows the /fast panel;
+// without fast mode the key is not taken.
+func TestAltOTogglesFastPanel(t *testing.T) {
+	f := newTUI4Fixture(t, scriptFast, "fast_mode")
+	f.key("alt+o")
+	if v := f.screen(); !strings.Contains(v, "High-speed mode for") {
+		t.Fatalf("alt+o did not show the fast panel:\n%s", v)
+	}
+	f.key("esc")
+	if v := f.screen(); strings.Contains(v, "High-speed mode for") {
+		t.Fatalf("esc left the panel up:\n%s", v)
+	}
+	if n := len(f.link.CallsTo("session.fast_mode")); n != 0 {
+		t.Fatalf("session.fast_mode called %d times", n)
+	}
+
+	g := newTUI4Fixture(t, nil)
+	g.key("alt+o")
+	if v := g.screen(); strings.Contains(v, "High-speed mode for") {
+		t.Fatalf("fast panel without fast mode:\n%s", v)
+	}
+}
+
+// Claude Code's status line keys sxh has the data for: vim.mode, the
+// pull request of the footer badge, the worktree of a -w session; the
+// command runs again when the vim mode or the terminal size changes.
+func TestStatuslineVimPRAndWorktree(t *testing.T) {
+	f := slFixture("echo ready")(t)
+	f.mustContain("ready")
+	f.m.comp.SetVim(true, nil)
+	f.m.o.Worktree = &WorktreeInfo{Name: "feat", Path: "/home/dev/src/calc/.wt/feat", Branch: "wt/feat", OriginalCwd: "/home/dev/src/calc", OriginalBranch: "main"}
+	footLinks(f.m).prKnown = true
+	footLinks(f.m).pr = prStatusMsg{number: 7, url: "https://github.com/o/r/pull/7", state: "OPEN", rv: "CHANGES_REQUESTED", ok: true}
+	in := f.m.statuslineInput()
+	raw, _ := json.Marshal(in)
+	for _, k := range []string{`"vim":{"mode":"INSERT"}`,
+		`"pr":{"number":7,"url":"https://github.com/o/r/pull/7","review_state":"changes_requested"}`,
+		`"worktree":{"name":"feat","path":"/home/dev/src/calc/.wt/feat","branch":"wt/feat","original_cwd":"/home/dev/src/calc","original_branch":"main"}`} {
+		if !strings.Contains(string(raw), k) {
+			t.Errorf("input lacks %s: %s", k, raw)
+		}
+	}
+	footLinks(f.m).pr.draft = true
+	if pr := f.m.statuslineInput().PR; pr == nil || pr.ReviewState != "draft" {
+		t.Errorf("draft pr: %+v", pr)
+	}
+
+	gen := f.m.cfg.sl.gen
+	f.key("esc") // vim NORMAL
+	if f.m.comp.VimModeName() != "NORMAL" || f.m.cfg.sl.gen == gen {
+		t.Fatalf("vim mode %q, gen %d (was %d): no new run", f.m.comp.VimModeName(), f.m.cfg.sl.gen, gen)
+	}
+	if v := f.m.statuslineInput().Vim; v == nil || v.Mode != "NORMAL" {
+		t.Fatalf("vim: %+v", v)
+	}
+	gen = f.m.cfg.sl.gen
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+	if f.m.cfg.sl.gen == gen {
+		t.Fatal("a resize did not schedule a run")
+	}
+}
+
+// statusLine.hideVimModeIndicator hides `-- INSERT --` on the rule.
+func TestStatuslineHidesVimIndicator(t *testing.T) {
+	cfg, _ := json.Marshal(map[string]any{"statusLine": map[string]any{"type": "command", "command": "echo ready", "hideVimModeIndicator": true}})
+	f := cfgFixture(t, map[string]string{"settings.json": string(cfg)}, scriptModels, "model_switch")
+	f.mustContain("ready")
+	f.m.comp.SetVim(true, nil)
+	if strings.Contains(f.screen(), "-- INSERT --") {
+		t.Fatalf("indicator shown:\n%s", f.screen())
+	}
+	g := slFixture("echo ready")(t)
+	g.mustContain("ready")
+	g.m.comp.SetVim(true, nil)
+	if !strings.Contains(g.screen(), "-- INSERT --") {
+		t.Fatalf("indicator missing:\n%s", g.screen())
+	}
+}
+
+func TestParseRemote(t *testing.T) {
+	for u, want := range map[string]string{
+		"https://github.com/anthropics/claude-code.git": "github.com anthropics claude-code",
+		"git@github.com:owner/name.git":                 "github.com owner name",
+		"ssh://git@gitlab.example:2222/grp/sub/proj":    "gitlab.example grp/sub proj",
+		"https://user:tok@host.io/o/r/":                 "host.io o r",
+		"":                                              "",
+		"/srv/git/local.git":                            "",
+	} {
+		got := ""
+		if r := parseRemote(u); r != nil {
+			got = r.Host + " " + r.Owner + " " + r.Name
+		}
+		if got != want {
+			t.Errorf("%q: %q, want %q", u, got, want)
+		}
+	}
+}
+
+// The workspace object's git_worktree and repo come from git.
+func TestGitIdentity(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	dir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	run("init", "-q", "-b", "main")
+	run("commit", "-q", "--allow-empty", "-m", "x")
+	run("remote", "add", "origin", "git@github.com:o/r.git")
+	wt := filepath.Join(t.TempDir(), "side")
+	run("worktree", "add", "-q", "-b", "side", wt)
+	if name, repo := gitIdentity(context.Background(), dir); name != "" || repo == nil || repo.Name != "r" {
+		t.Errorf("main checkout: %q %+v", name, repo)
+	}
+	if name, repo := gitIdentity(context.Background(), wt); name != "side" || repo == nil || repo.Owner != "o" {
+		t.Errorf("linked worktree: %q %+v", name, repo)
 	}
 }
