@@ -1,0 +1,242 @@
+[
+ {
+  "model": "claude-fable-5-2",
+  "args": "low",
+  "sha256": "82e8ff9e4dc59c3a8a968116e19d6fe8d5d83ae2cf3716e80dc8b7003500716a",
+  "len": 1562
+ },
+ {
+  "model": "claude-fable-5-2",
+  "args": "medium",
+  "sha256": "6366907a9352d8b7b9a43dedd7003de2f1b52ab64ca39aa1297255f19d6338b8",
+  "len": 6377
+ },
+ {
+  "model": "claude-fable-5-2",
+  "args": "high",
+  "sha256": "6366907a9352d8b7b9a43dedd7003de2f1b52ab64ca39aa1297255f19d6338b8",
+  "len": 6377
+ },
+ {
+  "model": "claude-fable-5-2",
+  "args": "xhigh",
+  "sha256": "737fc658a54e142b6aee205557cd27f3fb6cd9a5f81ac1afe8d75f6094e37378",
+  "len": 8051
+ },
+ {
+  "model": "claude-fable-5-2",
+  "args": "max",
+  "sha256": "5ac5250e0d4101723eb1c8506276e596217e75aa58205fdc55d32d62e9dfa341",
+  "len": 8428
+ },
+ {
+  "model": "claude-fable-5-2",
+  "args": "medium calc.go",
+  "sha256": "cac918c7cc13e0e4779b425acb6a31aba6cc80bd41c8a87be34a8d6ed4d80a4e",
+  "len": 6403
+ },
+ {
+  "model": "claude-fable-5-2",
+  "args": "high --fix",
+  "sha256": "37066ec31cbeefef209d5a973aafa4ae3e1e11e1296a59dfdfe188fff23d4b1d",
+  "len": 6861
+ },
+ {
+  "model": "claude-fable-5-2",
+  "args": "low --comment 12",
+  "sha256": "8804426fca7c866a224e724acea85c40242b2becf824ce8c79207b6aeb69c21e",
+  "len": 3638
+ },
+ {
+  "model": "claude-fable-5-2",
+  "args": "--max-findings 3",
+  "sha256": "c0d309904bf3e7e215eb712e75f4786f97783eab7dcfac5021331c90bbf847fe",
+  "len": 6633
+ },
+ {
+  "model": "claude-fable-5-2",
+  "args": "medium --include-nits --include-pre-existing master",
+  "sha256": "e6853849a719e63f4749ad280353adb3c5cb60e9accb3427d16394a2cfcf1968",
+  "len": 6402
+ },
+ {
+  "model": "claude-sonnet-5",
+  "args": "low",
+  "sha256": "17d08f61da0d865ce04ff5a903b20b6eab5aa8ced00c90e5e35b0fdbe0828032",
+  "len": 1365
+ },
+ {
+  "model": "claude-sonnet-5",
+  "args": "medium",
+  "sha256": "2b21359570ee3318982a82b70ce66f8991bf5bffe54e0eb9598a09aa180080e4",
+  "len": 6102
+ },
+ {
+  "model": "claude-sonnet-5",
+  "args": "high",
+  "sha256": "6a3724cb7c8602cd749669e1a994f23c51508e8115f7e55ffea5f9e3f976484c",
+  "len": 6542
+ },
+ {
+  "model": "claude-sonnet-5",
+  "args": "xhigh",
+  "sha256": "bc366818befc6f1c88bfe26571f275838ab95f7aa0c71cd499a6cfd7d2e9c21c",
+  "len": 7718
+ },
+ {
+  "model": "claude-sonnet-5",
+  "args": "max",
+  "sha256": "83be9fd7fe19ec141df1a20197cc67b801d202fd351209160d98e4e29faa895a",
+  "len": 7713
+ },
+ {
+  "model": "claude-sonnet-5",
+  "args": "medium calc.go",
+  "sha256": "c1470567f7cf6ee3244e877a7d593f332f9d4b0df5f28e222b661c635c33cab1",
+  "len": 6128
+ },
+ {
+  "model": "claude-sonnet-5",
+  "args": "high --fix",
+  "sha256": "16d05873c2c7b7737a92b8f5a8b5023d116c7a849b12467dc22ac28347cdf89b",
+  "len": 7067
+ },
+ {
+  "model": "claude-sonnet-5",
+  "args": "low --comment 12",
+  "sha256": "88edb987a45b53d470d67479f308ed2fed29d3e17eec57e3596faca991f21919",
+  "len": 3278
+ },
+ {
+  "model": "claude-sonnet-5",
+  "args": "--max-findings 3",
+  "sha256": "a623cfcf3aec41bbb5dc03776a8db0b4878e15fbf61bae80fef0cda1c018d556",
+  "len": 6363
+ },
+ {
+  "model": "claude-sonnet-5",
+  "args": "medium --include-nits --include-pre-existing master",
+  "sha256": "ad362c0f201679ce85860af473b18ea23f5d62cfec7737ed0ac8d4c95d56d9b7",
+  "len": 6127
+ },
+ {
+  "model": "claude-opus-4-8",
+  "args": "low",
+  "sha256": "dc81a6b0f471f9ca225b498671b6bc1f40ffad97c84deab5e85a9f274be2a87c",
+  "len": 1186
+ },
+ {
+  "model": "claude-opus-4-8",
+  "args": "medium",
+  "sha256": "71366b15fe36f06bd1a6f46c3be16075ee1b37669b37f5abc223b006a58fa543",
+  "len": 5615
+ },
+ {
+  "model": "claude-opus-4-8",
+  "args": "high",
+  "sha256": "516ccdfb079072491f3958f209669327f6258a7504ca00a8f68b43eecb0387f0",
+  "len": 5658
+ },
+ {
+  "model": "claude-opus-4-8",
+  "args": "xhigh",
+  "sha256": "a2562b061214e5b672d77f950758c160bac6328803d791afd057cc5930dc4163",
+  "len": 7163
+ },
+ {
+  "model": "claude-opus-4-8",
+  "args": "max",
+  "sha256": "83be9fd7fe19ec141df1a20197cc67b801d202fd351209160d98e4e29faa895a",
+  "len": 7713
+ },
+ {
+  "model": "claude-opus-4-8",
+  "args": "medium calc.go",
+  "sha256": "f766537ded376798651b2b38e44e7a786fb8748a5d9138fd6fab9ff92b63cfaf",
+  "len": 5641
+ },
+ {
+  "model": "claude-opus-4-8",
+  "args": "high --fix",
+  "sha256": "2b55688cb1e61a88c2221111de943e6821c4d86bdba8e01c2b5613b7e82ee379",
+  "len": 6183
+ },
+ {
+  "model": "claude-opus-4-8",
+  "args": "low --comment 12",
+  "sha256": "c5ac2e6cc6025d546128749fc68478066041e7d82ba11f327b9937ae137baa5d",
+  "len": 3099
+ },
+ {
+  "model": "claude-opus-4-8",
+  "args": "--max-findings 3",
+  "sha256": "5f61759a6208271a9df3a3409bf2eb081b77be6408f9d6ecbb3b388e9ba5e892",
+  "len": 5875
+ },
+ {
+  "model": "claude-opus-4-8",
+  "args": "medium --include-nits --include-pre-existing master",
+  "sha256": "d0c4f4595b5f06b6805746dd3f5264c84e45c5b19758ccfe8670fa64ecfe7493",
+  "len": 5640
+ },
+ {
+  "model": "claude-haiku-5-5",
+  "args": "low",
+  "sha256": "82e8ff9e4dc59c3a8a968116e19d6fe8d5d83ae2cf3716e80dc8b7003500716a",
+  "len": 1562
+ },
+ {
+  "model": "claude-haiku-5-5",
+  "args": "medium",
+  "sha256": "6366907a9352d8b7b9a43dedd7003de2f1b52ab64ca39aa1297255f19d6338b8",
+  "len": 6377
+ },
+ {
+  "model": "claude-haiku-5-5",
+  "args": "high",
+  "sha256": "6366907a9352d8b7b9a43dedd7003de2f1b52ab64ca39aa1297255f19d6338b8",
+  "len": 6377
+ },
+ {
+  "model": "claude-haiku-5-5",
+  "args": "xhigh",
+  "sha256": "737fc658a54e142b6aee205557cd27f3fb6cd9a5f81ac1afe8d75f6094e37378",
+  "len": 8051
+ },
+ {
+  "model": "claude-haiku-5-5",
+  "args": "max",
+  "sha256": "5ac5250e0d4101723eb1c8506276e596217e75aa58205fdc55d32d62e9dfa341",
+  "len": 8428
+ },
+ {
+  "model": "claude-haiku-5-5",
+  "args": "medium calc.go",
+  "sha256": "cac918c7cc13e0e4779b425acb6a31aba6cc80bd41c8a87be34a8d6ed4d80a4e",
+  "len": 6403
+ },
+ {
+  "model": "claude-haiku-5-5",
+  "args": "high --fix",
+  "sha256": "37066ec31cbeefef209d5a973aafa4ae3e1e11e1296a59dfdfe188fff23d4b1d",
+  "len": 6861
+ },
+ {
+  "model": "claude-haiku-5-5",
+  "args": "low --comment 12",
+  "sha256": "8804426fca7c866a224e724acea85c40242b2becf824ce8c79207b6aeb69c21e",
+  "len": 3638
+ },
+ {
+  "model": "claude-haiku-5-5",
+  "args": "--max-findings 3",
+  "sha256": "c0d309904bf3e7e215eb712e75f4786f97783eab7dcfac5021331c90bbf847fe",
+  "len": 6633
+ },
+ {
+  "model": "claude-haiku-5-5",
+  "args": "medium --include-nits --include-pre-existing master",
+  "sha256": "e6853849a719e63f4749ad280353adb3c5cb60e9accb3427d16394a2cfcf1968",
+  "len": 6402
+ }
+]
