@@ -31,8 +31,8 @@ import (
 // (RFC 8707) and refresh tokens. Grants are kept in a TokenStore (a
 // 0600 file in the daemon's data directory).
 
-// AuthRequiredError is a server's refusal (HTTP 401) of a request that
-// carried no token or a token it no longer accepts.
+// AuthRequiredError is a server's refusal (HTTP 401, or 403) of a
+// request that carried no token or a token it no longer accepts.
 type AuthRequiredError struct {
 	ServerURL string
 	// ResourceMetadata is the protected resource metadata URL from the
@@ -228,6 +228,9 @@ type authState struct {
 
 	mu  sync.Mutex
 	tok *Token
+	// stale is an expired access token whose refresh failed: it is not
+	// sent.
+	stale string
 }
 
 func newAuthState(store TokenStore, key string, client *http.Client) *authState {
@@ -248,9 +251,9 @@ func (a *authState) apply(req *http.Request) {
 		return
 	}
 	a.mu.Lock()
-	t := a.tok
+	t, stale := a.tok, a.stale
 	a.mu.Unlock()
-	if t != nil && t.AccessToken != "" {
+	if t != nil && t.AccessToken != "" && stale != t.AccessToken {
 		req.Header.Set("Authorization", "Bearer "+t.AccessToken)
 	}
 }
@@ -264,7 +267,14 @@ func (a *authState) prepare(ctx context.Context) {
 	t := a.tok
 	a.mu.Unlock()
 	if t != nil && t.expired(time.Now()) && t.RefreshToken != "" {
-		_ = a.refresh(ctx, t)
+		if a.refresh(ctx, t) != nil {
+			// The expired token could not be renewed: the request goes
+			// without it, as in Claude Code (the server then says
+			// whether it needs a sign-in).
+			a.mu.Lock()
+			a.stale = t.AccessToken
+			a.mu.Unlock()
+		}
 	}
 }
 

@@ -194,6 +194,18 @@ func ParseRule(text string, effect Effect, rc RuleContext) ([]PolicyRule, error)
 			r.Match, r.ResourcePattern = MatchPath, pat
 		case isAlias && searchTools[tool]:
 			continue
+		case tool == "Skill":
+			// Claude Code's forms: Skill(name), Skill(name *) (the skill
+			// with any arguments) and Skill(skill:name). The resource of
+			// a Skill call is the skill's name alone, so the three name
+			// the same thing.
+			sk := strings.TrimSpace(strings.TrimPrefix(spec, "skill:"))
+			sk = strings.TrimSuffix(strings.TrimSuffix(sk, ":*"), " *")
+			sk = strings.TrimPrefix(strings.TrimSpace(sk), "/")
+			if sk == "" {
+				return nil, fmt.Errorf("%w: %q needs a skill name", ErrBadRule, text)
+			}
+			r.ResourcePattern = sk
 		default:
 			// Shell commands and named resources. "prefix:*" is the
 			// prefix form: the command itself or the command followed by

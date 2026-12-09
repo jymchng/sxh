@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 	"strconv"
 	"strings"
 	"testing"
@@ -190,12 +191,17 @@ func releaseNotesPicker(m *Model, notes []releaseVersion) dialogs.Dialog {
 // addNotice appends a notice to the conversation, as Claude Code's
 // applyMessageOp(append, notice) does: shown in this client, not sent to
 // the model.
-func (m *Model) addNotice(text string) {
+func (m *Model) addNotice(text string) { m.addNoticeLevel(text, "notice") }
+
+// addGlyphNotice adds Claude Code's "∷ <text>" notice row.
+func (m *Model) addGlyphNotice(text string) { m.addNoticeLevel(text, transcript.LevelGlyphNotice) }
+
+func (m *Model) addNoticeLevel(text, level string) {
 	var seq int64
 	if items := m.s.Items(); len(items) > 0 {
 		seq = items[len(items)-1].Seq
 	}
-	content, _ := json.Marshal(map[string]string{"text": term.Sanitize(text, term.ToolOutput), "level": "notice"})
+	content, _ := json.Marshal(map[string]string{"text": term.Sanitize(text, term.ToolOutput), "level": level})
 	it := state.Item{ID: "notice-" + newQueryID(), SessionID: m.sid(), Type: state.ItemSystem,
 		Content: content, Seq: seq, CreatedAt: m.now}
 	m.tr.Sync(m.s, m.s.PutLocalItem(&it))

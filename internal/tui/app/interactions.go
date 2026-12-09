@@ -394,11 +394,19 @@ func init() {
 				return m.interactionCall(d.InteractionID, state.KindQuestion, "interaction.answer",
 					map[string]any{"interaction_id": d.InteractionID, "answer": ans, "idempotency_key": newIdemKey()})
 			}
+		case dialogs.ElicitationOpenURLIntent:
+			return func(m *Model, msg tea.Msg) tea.Cmd {
+				d := msg.(dialogs.ElicitationOpenURLIntent)
+				openURL(d.URL)
+				// Claude Code's waiting line of the url dialog.
+				m.addNotice("MCP server “" + d.Server + "” — waiting for completion")
+				return nil
+			}
 		case dialogs.ElicitationAnswerIntent:
 			return func(m *Model, msg tea.Msg) tea.Cmd {
 				d := msg.(dialogs.ElicitationAnswerIntent)
 				ans := map[string]any{"action": d.Action}
-				if d.Action == dialogs.ElicitAccept {
+				if d.Action == dialogs.ElicitAccept && d.Content != nil {
 					ans["content"] = d.Content
 				}
 				return m.interactionCall(d.InteractionID, state.KindElicitation, "interaction.answer",

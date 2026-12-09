@@ -101,7 +101,7 @@ func TestExecutorUnknownToolAndFailure(t *testing.T) {
 	reg := NewRegistry()
 	exec := NewExecutor(reg, nil, time.Second, observability.NewNopLogger(), nil)
 	res, err := exec.Execute(context.Background(), "", "", "", "ghost", json.RawMessage(`{}`))
-	if err != nil || !res.IsError || !contains(res.Output, "unknown tool") {
+	if err != nil || !res.IsError || !contains(res.Output, "Error: No such tool available: ") {
 		t.Fatalf("unknown tool: %v %+v", err, res)
 	}
 	_ = reg.Register(&stubTool{fail: true})

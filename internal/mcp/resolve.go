@@ -229,8 +229,13 @@ type Result struct {
 	// strongest scope (dynamic > managed > local > project > user >
 	// plugin).
 	Servers []Resolved
-	// Blocked names the servers the policy refused.
-	Blocked []string
+	// Blocked names the servers the policy refused; BlockedServers are
+	// their definitions (`mcp list` shows them as blocked).
+	Blocked        []string
+	BlockedServers []Resolved
+	// Duplicates names the plugin servers left out because another
+	// server has their endpoint ("<plugin server> = <kept server>").
+	Duplicates []string
 	// Shadowed names "scope:name" definitions replaced by a stronger
 	// scope.
 	Shadowed []string
@@ -341,10 +346,37 @@ func Resolve(in Inputs) Result {
 		addScope(in.Managed, ScopeManaged)
 		addScope(in.Dynamic, ScopeDynamic)
 	}
+	// A plugin's server with the endpoint (command line or URL) of a
+	// server the user configured, or of an earlier plugin server, is
+	// left out, as in Claude Code (captured from 2.1.339: a user server
+	// at a plugin server's URL removes the plugin's from `mcp list`).
+	endpoints := map[string]string{}
+	for _, s := range res.Servers {
+		if s.Scope != ScopePlugin && s.State == "" {
+			if k := endpointKey(s.ServerConfig); k != "" {
+				endpoints[k] = s.Name
+			}
+		}
+	}
+	unique := res.Servers[:0]
+	for _, s := range res.Servers {
+		if s.Scope == ScopePlugin {
+			if k := endpointKey(s.ServerConfig); k != "" {
+				if by, dup := endpoints[k]; dup {
+					res.Duplicates = append(res.Duplicates, s.Name+" = "+by)
+					continue
+				}
+				endpoints[k] = s.Name
+			}
+		}
+		unique = append(unique, s)
+	}
+	res.Servers = unique
 	kept := res.Servers[:0]
 	for _, s := range res.Servers {
 		if !in.Policy.Allows(s.Name, s.ServerConfig) {
 			res.Blocked = append(res.Blocked, s.Name)
+			res.BlockedServers = append(res.BlockedServers, s)
 			continue
 		}
 		if s.State == "" && (in.Off[s.Name] || s.Disabled) {
@@ -420,4 +452,16 @@ func DynamicDefinitions(text string) ([]Definition, []Diagnostic) {
 		return nil, []Diagnostic{{Scope: ScopeDynamic, File: "command line", Message: "MCP config is not a valid JSON", Fatal: true}}
 	}
 	return ParseServerMap(servers, ScopeDynamic, "command line")
+}
+
+// endpointKey identifies what a server connects to: its URL, or its
+// command line. "" when it has neither.
+func endpointKey(c ServerConfig) string {
+	if c.URL != "" {
+		return "url:" + strings.TrimRight(c.URL, "/")
+	}
+	if c.Command == "" {
+		return ""
+	}
+	return "cmd:" + c.Command + "\x00" + strings.Join(c.Args, "\x00")
 }

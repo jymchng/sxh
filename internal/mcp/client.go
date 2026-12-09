@@ -15,10 +15,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // ChannelCapability is the experimental server capability of Claude
@@ -29,8 +32,10 @@ const (
 	MethodChannel     = "notifications/claude/channel"
 )
 
-// ProtocolVersion is the MCP revision the client offers.
-const ProtocolVersion = "2025-06-18"
+// ProtocolVersion is the MCP revision the client offers in initialize:
+// the one Claude Code 2.1.339 offers (captured). A server answers with
+// the revision it speaks, and the connection uses that one.
+const ProtocolVersion = "2025-11-25"
 
 // ErrClosed is returned by calls on a closed connection.
 var ErrClosed = errors.New("mcp: connection closed")
@@ -90,6 +95,7 @@ type Tool struct {
 type ToolAnnotation struct {
 	Title           string `json:"title,omitempty"`
 	ReadOnlyHint    bool   `json:"readOnlyHint,omitempty"`
+	IdempotentHint  bool   `json:"idempotentHint,omitempty"`
 	DestructiveHint bool   `json:"destructiveHint,omitempty"`
 	OpenWorldHint   bool   `json:"openWorldHint,omitempty"`
 }
@@ -190,6 +196,16 @@ type Handlers struct {
 	// does not declare the elicitation capability and refuses the
 	// request with "method not found".
 	Request RequestHandler
+	// Roots returns the folders the server may ask for with roots/list
+	// (absolute paths). When it is nil the client does not declare the
+	// roots capability and refuses the request.
+	Roots func() []string
+}
+
+// RootURI is the file URI of a root folder.
+func RootURI(path string) string {
+	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
+	return u.String()
 }
 
 // ContentText flattens content blocks into model-facing text. Binary
@@ -223,6 +239,8 @@ func ContentText(blocks []Content) string {
 type Client struct {
 	t      transport
 	nextID atomic.Int64
+	// progressSeq numbers the progress tokens of tools/call.
+	progressSeq atomic.Int64
 
 	mu      sync.Mutex
 	pending map[string]chan rpcMessage
@@ -232,6 +250,11 @@ type Client struct {
 	onNotification func(method string, params json.RawMessage)
 	// onRequest answers server-to-client requests (nil: none).
 	onRequest RequestHandler
+	// roots lists the roots (nil: the capability is not declared).
+	roots func() []string
+	// progress holds, by progress token, when the server last sent a
+	// notifications/progress of a running tools/call (unix nanoseconds).
+	progress sync.Map
 	// inbound cancels the server requests being answered, by id.
 	inbound map[string]context.CancelFunc
 
@@ -246,7 +269,7 @@ type ClientInfo struct {
 
 func newClient(t transport, h Handlers) (*Client, error) {
 	c := &Client{t: t, pending: map[string]chan rpcMessage{}, onNotification: h.Notification,
-		onRequest: h.Request, inbound: map[string]context.CancelFunc{}}
+		onRequest: h.Request, roots: h.Roots, inbound: map[string]context.CancelFunc{}}
 	if err := t.start(c.handle); err != nil {
 		return nil, err
 	}
@@ -283,10 +306,29 @@ func (c *Client) handle(raw []byte) {
 		case msg.Method == MethodElicit && c.onRequest != nil:
 			go c.answerRequest(msg)
 			return
+		case msg.Method == "roots/list" && c.roots != nil:
+			// Claude Code's answer: one {uri} per root, no name.
+			list := []map[string]string{}
+			for _, r := range c.roots() {
+				list = append(list, map[string]string{"uri": RootURI(r)})
+			}
+			resp.Result, _ = json.Marshal(map[string]any{"roots": list})
 		default:
 			resp.Error = &RPCError{Code: codeMethodNotFound, Message: "method not supported by sxh: " + msg.Method}
 		}
 		c.reply(resp)
+	case msg.Method == "notifications/progress":
+		var p struct {
+			Token json.RawMessage `json:"progressToken"`
+		}
+		if json.Unmarshal(msg.Params, &p) == nil && len(p.Token) > 0 {
+			if at, ok := c.progress.Load(strings.Trim(string(p.Token), `"`)); ok {
+				at.(*atomic.Int64).Store(time.Now().UnixNano())
+			}
+		}
+		if c.onNotification != nil {
+			c.onNotification(msg.Method, msg.Params)
+		}
 	case msg.Method == "notifications/cancelled":
 		var p struct {
 			RequestID json.RawMessage `json:"requestId"`
@@ -478,9 +520,13 @@ func (c *Client) initialize(ctx context.Context, self ClientInfo) error {
 		Instructions string `json:"instructions"`
 	}
 	caps := map[string]any{}
+	// Claude Code 2.1.339's capabilities (captured):
+	// {"roots":{"listChanged":true},"elicitation":{"form":{},"url":{}}}.
+	if c.roots != nil {
+		caps["roots"] = map[string]any{"listChanged": true}
+	}
 	if c.onRequest != nil {
-		// Form-mode elicitation (MCP 2025-06-18), as Claude Code declares.
-		caps["elicitation"] = map[string]any{}
+		caps["elicitation"] = map[string]any{"form": map[string]any{}, "url": map[string]any{}}
 	}
 	err := c.call(ctx, "initialize", map[string]any{
 		"protocolVersion": ProtocolVersion,
@@ -575,11 +621,87 @@ func (c *Client) ListResources(ctx context.Context) ([]Resource, error) {
 // CallTool invokes a tool. A tool-level failure is a CallResult with
 // IsError set, not an error.
 func (c *Client) CallTool(ctx context.Context, name string, arguments json.RawMessage) (CallResult, error) {
+	return c.CallToolWith(ctx, name, arguments, CallOptions{})
+}
+
+// CallOptions are the details of one tools/call.
+type CallOptions struct {
+	// ToolUseID is the model's id of the call: sent as
+	// _meta["claudecode/toolUseId"], as Claude Code does.
+	ToolUseID string
+	// Idle aborts a call whose server sent neither its response nor a
+	// progress notification for that long (0: no limit). Server names
+	// the server in the error.
+	Idle   time.Duration
+	Server string
+	// Tick is how often the silence is checked (0: IdleTick).
+	Tick time.Duration
+}
+
+// IdleTick is how often a running call's silence is checked (Claude
+// Code's watchdog: 30 s, so a shorter limit is noticed at the tick).
+const IdleTick = 30 * time.Second
+
+// IdleTimeoutError ends a call whose server stayed silent past the idle
+// limit. Its text is Claude Code's (captured from 2.1.339).
+type IdleTimeoutError struct {
+	Server, Tool string
+	Silent       time.Duration
+}
+
+func (e *IdleTimeoutError) Error() string {
+	return fmt.Sprintf(`MCP server "%s" tool "%s" sent no response or progress for %ds; aborting. If this server is configured in your MCP settings, set a per-server "timeout" (ms) to allow longer silent runs for just this server; otherwise set CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT (ms) globally (0 disables).`,
+		e.Server, e.Tool, int(e.Silent.Round(time.Second)/time.Second))
+}
+
+// CallToolWith is CallTool with options. Every call carries a progress
+// token (Claude Code: _meta.progressToken), so a server may report
+// progress, which also keeps a long call from the idle limit.
+func (c *Client) CallToolWith(ctx context.Context, name string, arguments json.RawMessage, o CallOptions) (CallResult, error) {
 	if len(arguments) == 0 || string(arguments) == "null" {
 		arguments = json.RawMessage(`{}`)
 	}
+	token := c.progressSeq.Add(1)
+	key := strconv.FormatInt(token, 10)
+	meta := map[string]any{"progressToken": token}
+	if o.ToolUseID != "" {
+		meta["claudecode/toolUseId"] = o.ToolUseID
+	}
+	last := &atomic.Int64{}
+	last.Store(time.Now().UnixNano())
+	c.progress.Store(key, last)
+	defer c.progress.Delete(key)
+	var idleErr atomic.Pointer[IdleTimeoutError]
+	if o.Idle > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		defer cancel()
+		go func() {
+			every := o.Tick
+			if every <= 0 {
+				every = IdleTick
+			}
+			tick := time.NewTicker(every)
+			defer tick.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-tick.C:
+					if silent := time.Since(time.Unix(0, last.Load())); silent >= o.Idle {
+						idleErr.Store(&IdleTimeoutError{Server: o.Server, Tool: name, Silent: silent})
+						cancel()
+						return
+					}
+				}
+			}
+		}()
+	}
 	var res CallResult
-	err := c.call(ctx, "tools/call", map[string]any{"name": name, "arguments": arguments}, &res)
+	err := c.call(ctx, "tools/call", map[string]any{"name": name, "arguments": arguments, "_meta": meta}, &res)
+	if e := idleErr.Load(); e != nil && err != nil {
+		return res, e
+	}
 	return res, err
 }
 

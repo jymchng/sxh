@@ -153,7 +153,11 @@ type SkillInfo struct {
 	ModelInvocable  bool     `json:"model_invocable"`
 	UserInvocable   bool     `json:"user_invocable"`
 	EstimatedTokens int      `json:"estimated_tokens"`
-	Override        string   `json:"override,omitempty"`
+	// UsageCount and LastUsedAt (Unix milliseconds) are the skill's runs
+	// on this machine (feature skill_usage).
+	UsageCount int    `json:"usage_count"`
+	LastUsedAt int64  `json:"last_used_at,omitempty"`
+	Override   string `json:"override,omitempty"`
 	// MenuDescription and Aliases: a bundled skill's (feature
 	// bundled_skills).
 	MenuDescription string   `json:"menu_description,omitempty"`
@@ -354,7 +358,13 @@ type PluginHost struct {
 
 // Plugin is one plugin with every component it provides.
 type Plugin struct {
-	Name        string `json:"name"`
+	Name string `json:"name"`
+	// ID is "<name>@<marketplace>" for a plugin installed from a
+	// marketplace or loaded from a skills directory (skills-dir);
+	// InstallPath is the cached copy of a marketplace plugin.
+	ID          string `json:"id,omitempty"`
+	Marketplace string `json:"marketplace,omitempty"`
+	InstallPath string `json:"install_path,omitempty"`
 	Version     string `json:"version,omitempty"`
 	Description string `json:"description,omitempty"`
 	Scope       string `json:"scope"` // user | project

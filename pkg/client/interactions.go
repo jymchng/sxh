@@ -85,8 +85,12 @@ type ElicitationPayload struct {
 	Server          string          `json:"server"`
 	Message         string          `json:"message"`
 	RequestedSchema json.RawMessage `json:"requested_schema"`
-	Mode            string          `json:"mode,omitempty"`
-	Tool            string          `json:"tool,omitempty"`
+	// Mode is "form", or "url": the server asks the user to open URL;
+	// the answer is accept (no content) or decline.
+	Mode          string `json:"mode,omitempty"`
+	Tool          string `json:"tool,omitempty"`
+	URL           string `json:"url,omitempty"`
+	ElicitationID string `json:"elicitation_id,omitempty"`
 }
 
 // Elicitation decodes the payload of an elicitation interaction.

@@ -125,6 +125,9 @@ type Module struct {
 	// announced dedupes mcp.server_approval_required per session
 	// ("session\x00server\x00fingerprint").
 	announced map[string]bool
+	// mcpWasConnected holds the MCP servers (workspace, name) whose last
+	// reported status was connected (the disconnect notice).
+	mcpWasConnected map[string]bool
 	// started marks sessions whose SessionStart hooks ran in this
 	// daemon run.
 	started map[string]bool
@@ -138,6 +141,12 @@ type Module struct {
 	// for a turn (skills.go).
 	skillActive map[string]map[string]bool
 	skillEffort map[string]string
+	// turnSkills holds, per running turn, what its skills set: the model
+	// and the allowed and disallowed tools (skills_turn.go).
+	turnSkills map[string]*turnSkill
+	// nestedSkills holds, per session, the nested folders whose skills a
+	// file of the session brought in (skills_session.go).
+	nestedSkills map[string][]string
 	// seenEvents dedupes listener deliveries by envelope id.
 	seenEvents map[string]bool
 	seenOrder  []string
@@ -276,6 +285,16 @@ func (m *Module) Init(s *application.Services) error {
 	s.AddHooks(&agent.Hooks{Notices: []agent.Notice{{Kind: NoticeAgentSkills, Order: agent.NoticeOrderSkills, Build: m.agentSkillsNotice}}})
 	s.RegisterDeferredTools(m.search.deferredDefs)
 	s.RegisterSkillSources(m.skillSources)
+	s.SetTurnRules(m.turnRules)
+	s.SetUserInteraction(m.requiresUserInteraction)
+	s.SetCommandDescriber(func(ctx context.Context, sessionID, name string) string {
+		if snap := m.sessionView(ctx, sessionID); snap != nil && !snap.off {
+			if sk, ok := snap.skill(name); ok {
+				return sk.Description
+			}
+		}
+		return ""
+	})
 	s.AddHooks(&agent.Hooks{
 		// Deferral runs after every other filter: only the tools the
 		// model may use are deferred and announced.
@@ -536,6 +555,7 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 	if sessionID != "" {
 		m.announceApprovals(ctx, sessionID, snap)
 	}
+	snap = m.withSessionSkills(ctx, sessionID, snap, sessionConfig)
 	snap = m.withBundledSkills(ctx, sessionID, snap)
 	// A subagent's frontmatter hooks come with its session's hooks
 	// (hooks_frontmatter.go), from its definition.
@@ -739,6 +759,9 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 			snap.plugins = append(snap.plugins, e)
 		}
 	}
+	// Plugins installed from a marketplace (Claude Code's
+	// installed_plugins.json), on where enabledPlugins says so.
+	enabled = append(enabled, m.loadMarketPlugins(snap, workspace, policy, seenPlugin, problem)...)
 	// The session's own plugins (--plugin-dir): enabled for the session
 	// only, and over the installed plugins of the same name.
 	if !safe {
@@ -749,14 +772,45 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 	// Claude Code 2.1.337's order, first wins: the user's folders, then
 	// the project's (managed, user, project, additional; legacy commands
 	// after every skill: invocables).
-	var cmdRoots, skillRoots []extensions.Root
+	// Skills: the managed folder first (Claude Code's policy skills),
+	// and the project's folders from the workspace up to the root of its
+	// repository. --setting-sources decides the user and project folders.
+	var cmdRoots []extensions.Root
 	if fromUser {
 		cmdRoots = extensions.UserCommandRoots(m.userDir)
-		skillRoots = extensions.UserSkillRoots(m.userDir)
 	}
+	skillRoots := m.skillRootsFrom(workspace, fromUser, fromProject)
 	if fromProject {
 		cmdRoots = append(cmdRoots, extensions.ProjectCommandRoots(workspace)...)
-		skillRoots = append(skillRoots, extensions.ProjectSkillRoots(workspace)...)
+	}
+	// A folder of a skills directory with .claude-plugin/plugin.json is
+	// the plugin "<name>@skills-dir", loaded without an install.
+	for _, dir := range extensions.SkillsDirPlugins(skillRoots) {
+		p, err := plugins.Load(dir, plugins.ScopeUser)
+		if err != nil {
+			problem(dir, err.Error())
+			snap.pluginErrors++
+			continue
+		}
+		p.Marketplace = plugins.SkillsDirMarketplace
+		if mk := m.marketFor(workspace, snap.trusted); mk != nil && !mk.Enabled(p.ID()) {
+			// `plugin disable <name>@skills-dir`: enabledPlugins false.
+			snap.plugins = append(snap.plugins, pluginEntry{p: p, status: "disabled"})
+			continue
+		}
+		if seenPlugin[p.Name] {
+			problem(dir, "plugin "+p.Name+" is shadowed by a plugin of the same name in another scope")
+			continue
+		}
+		if ok, reason := policy.Check(p.Name, p.Digest); !ok {
+			problem(p.Dir, reason)
+			snap.pluginErrors++
+			snap.plugins = append(snap.plugins, pluginEntry{p: p, status: "blocked"})
+			continue
+		}
+		seenPlugin[p.Name] = true
+		enabled = append(enabled, p)
+		snap.plugins = append(snap.plugins, pluginEntry{p: p, status: "enabled"})
 	}
 	var probs []extensions.Problem
 	snap.commands, probs = extensions.DiscoverCommands(cmdRoots)
@@ -921,4 +975,24 @@ func (m *Module) pluginOutputStyles(ctx context.Context, sess *session.Session) 
 		}
 	}
 	return out
+}
+
+// skillRoots are the skills directories of a workspace: the managed
+// folder, the user's, and (trusted) the project's from the workspace up
+// to the root of its repository.
+func (m *Module) skillRoots(workspace string, trusted bool) []extensions.Root {
+	return m.skillRootsFrom(workspace, true, trusted)
+}
+
+// skillRootsFrom is skillRoots with the user's and the project's folders
+// switched by the setting sources of the session.
+func (m *Module) skillRootsFrom(workspace string, user, project bool) []extensions.Root {
+	roots := extensions.ManagedSkillRoots(settings.ResolvePaths().Managed)
+	if user {
+		roots = append(roots, extensions.UserSkillRoots(m.userDir)...)
+	}
+	if project && workspace != "" {
+		roots = append(roots, extensions.ProjectSkillRoots(workspace)...)
+	}
+	return roots
 }

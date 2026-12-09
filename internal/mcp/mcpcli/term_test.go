@@ -260,3 +260,16 @@ func TestStrictPluginOnlyCustomization(t *testing.T) {
 		t.Fatalf("remove: %d %q", code, out)
 	}
 }
+
+// A server the managed policy refuses is listed as Claude Code lists
+// it, and never started.
+func TestListBlockedByPolicy(t *testing.T) {
+	te := newTestEnv(t)
+	te.run("add", "locked", "--", "definitely-not-a-command-xyz")
+	te.values.Policy.Denied = []mcp.PolicyEntry{{ServerName: "locked"}}
+	out, _, _ := te.run("list")
+	if !strings.Contains(out, "locked: definitely-not-a-command-xyz  - ✘ Blocked by enterprise managed policy") &&
+		!strings.Contains(out, "locked: definitely-not-a-command-xyz - ✘ Blocked by enterprise managed policy") {
+		t.Fatalf("list = %q", out)
+	}
+}

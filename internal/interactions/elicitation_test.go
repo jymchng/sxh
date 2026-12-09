@@ -136,6 +136,24 @@ func TestElicitationPayloadValidation(t *testing.T) {
 	p = elicitPayload()
 	p.Mode = "url"
 	if p.Validate() == nil {
-		t.Fatal("url mode accepted")
+		t.Fatal("url mode without a url accepted")
+	}
+	p.URL = "javascript:alert(1)"
+	if p.Validate() == nil {
+		t.Fatal("a url that is not http(s) accepted")
+	}
+	p.URL, p.RequestedSchema = "https://example.com/authorize?x=1", nil
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if _, norm, err := ParseElicitationAnswer(p, json.RawMessage(`{"action":"accept"}`)); err != nil || string(norm) != `{"action":"accept"}` {
+		t.Fatalf("url accept = %s, %v", norm, err)
+	}
+	if _, _, err := ParseElicitationAnswer(p, json.RawMessage(`{"action":"accept","content":{"a":1}}`)); err == nil {
+		t.Fatal("url accept with content accepted")
+	}
+	p.Mode = "sideways"
+	if p.Validate() == nil {
+		t.Fatal("unknown mode accepted")
 	}
 }

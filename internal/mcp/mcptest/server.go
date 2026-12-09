@@ -101,12 +101,15 @@ const ElicitSchema = `{"type":"object","properties":{` +
 //   - prompts: greet {who} ("Say hello to <who>.");
 //   - resources: test://hello ("hello from the test server").
 type Server struct {
-	mu       sync.Mutex
-	extra    bool
-	Calls    []string // method names received, in order
-	notify   func(method string)
-	OnCrash  func()
-	Paginate bool // tools/list returns one tool per page
+	mu    sync.Mutex
+	extra bool
+	// slowRO counts the slow_ro calls in flight; slowROPeak is the most
+	// there were at once.
+	slowRO, slowROPeak int
+	Calls              []string // method names received, in order
+	notify             func(method string)
+	OnCrash            func()
+	Paginate           bool // tools/list returns one tool per page
 
 	// Extended adds the tools ask (elicitation), slow and channel.
 	Extended bool
@@ -151,6 +154,12 @@ func (s *Server) tools() []map[string]any {
 	}
 	list = append(list, []map[string]any{
 		{"name": "ask", "description": "Ask the user for details (elicitation) and report the answer.", "inputSchema": obj(`{"message":{"type":"string"}}`)},
+		{"name": "ask_url", "description": "Ask the user to open a URL (url-mode elicitation), report the answer, then confirm completion.", "inputSchema": obj(`{"url":{"type":"string"}}`)},
+		{"name": "roots", "description": "Report the client's roots (roots/list).", "inputSchema": obj(`{}`)},
+		{"name": "meta", "description": "Report the call's _meta.", "inputSchema": obj(`{}`), "annotations": map[string]any{"readOnlyHint": true}},
+		{"name": "progress", "description": "Run ms milliseconds, reporting progress every 50.", "inputSchema": obj(`{"ms":{"type":"number"}}`)},
+		{"name": "slow_ro", "description": "Sleep ms milliseconds, read-only.", "inputSchema": obj(`{"ms":{"type":"number"}}`), "annotations": map[string]any{"readOnlyHint": true}},
+		{"name": "interactive", "description": "A tool that always needs the user.", "inputSchema": obj(`{}`), "_meta": map[string]any{"anthropic/requiresUserInteraction": true}},
 		{"name": "slow", "description": "Sleep ms milliseconds, then answer.", "inputSchema": obj(`{"ms":{"type":"number"}}`, "ms")},
 		{"name": "channel", "description": "Push a channel message with the text.", "inputSchema": obj(`{"text":{"type":"string"}}`, "text")},
 	}...)
@@ -192,7 +201,7 @@ func (s *Server) handle(req request) *response {
 			caps["experimental"] = map[string]any{"claude/channel": map[string]any{}}
 		}
 		resp.Result = map[string]any{
-			"protocolVersion": "2025-06-18",
+			"protocolVersion": "2025-11-25",
 			"capabilities":    caps,
 			"serverInfo":      map[string]any{"name": "sxh-mcptest", "version": "1.0.0"},
 		}
@@ -229,10 +238,44 @@ func (s *Server) handle(req request) *response {
 				B       float64 `json:"b"`
 				Message string  `json:"message"`
 				Ms      float64 `json:"ms"`
+				URL     string  `json:"url"`
 			} `json:"arguments"`
+			Meta json.RawMessage `json:"_meta"`
 		}
 		_ = json.Unmarshal(req.Params, &p)
 		switch p.Name {
+		case "meta":
+			resp.Result = text(string(p.Meta))
+		case "slow_ro":
+			// The answer says how many slow_ro calls ran at once, so a
+			// test sees parallel calls without measuring time.
+			s.mu.Lock()
+			s.slowRO++
+			if s.slowRO > s.slowROPeak {
+				s.slowROPeak = s.slowRO
+			}
+			s.mu.Unlock()
+			time.Sleep(time.Duration(p.Arguments.Ms) * time.Millisecond)
+			s.mu.Lock()
+			s.slowRO--
+			peak := s.slowROPeak
+			s.mu.Unlock()
+			resp.Result = text(fmt.Sprintf("slow_ro done (%d at once)", peak))
+		case "progress":
+			var m struct {
+				Token json.RawMessage `json:"progressToken"`
+			}
+			_ = json.Unmarshal(p.Meta, &m)
+			s.mu.Lock()
+			np := s.notifyP
+			s.mu.Unlock()
+			for left := p.Arguments.Ms; left > 0; left -= 50 {
+				time.Sleep(50 * time.Millisecond)
+				if np != nil && len(m.Token) > 0 {
+					np("notifications/progress", map[string]any{"progressToken": m.Token, "progress": 1})
+				}
+			}
+			resp.Result = text("progress done")
 		case "permission":
 			var pr struct {
 				Arguments struct {
@@ -291,6 +334,12 @@ func (s *Server) handle(req request) *response {
 			resp.Result = text("added")
 		case "extra":
 			resp.Result = text("extra ok")
+		case "ask_url":
+			resp.Result = s.askURL(p.Arguments.URL)
+		case "roots":
+			resp.Result = s.rootsTool()
+		case "interactive":
+			resp.Result = text("interactive ran")
 		case "ask":
 			resp.Result = s.ask(p.Arguments.Message)
 		case "slow":
@@ -354,6 +403,78 @@ func (s *Server) handle(req request) *response {
 
 // ask sends elicitation/create (ElicitSchema) to the client and reports
 // the answer as text: "action=<action> content=<json>".
+// request sends a server-to-client request and waits for the answer.
+func (s *Server) request(method string, params any) (inbound, bool) {
+	s.mu.Lock()
+	send := s.send
+	if send == nil {
+		s.mu.Unlock()
+		return inbound{}, false
+	}
+	s.nextID++
+	id := "srv-" + strconv.Itoa(s.nextID)
+	ch := make(chan inbound, 1)
+	if s.waiting == nil {
+		s.waiting = map[string]chan inbound{}
+	}
+	s.waiting[id] = ch
+	s.mu.Unlock()
+	msg := map[string]any{"jsonrpc": "2.0", "id": id, "method": method}
+	if params != nil {
+		msg["params"] = params
+	}
+	send(msg)
+	select {
+	case in := <-ch:
+		return in, true
+	case <-time.After(5 * time.Minute):
+		return inbound{}, false
+	}
+}
+
+// askURL is the ask_url tool: a url-mode elicitation; after an accept
+// the server confirms with notifications/elicitation/complete.
+func (s *Server) askURL(link string) map[string]any {
+	if link == "" {
+		link = "https://example.com/authorize?state=abc"
+	}
+	const id = "elicit-url-1"
+	in, ok := s.request("elicitation/create", map[string]any{"mode": "url", "message": "Please sign in to continue", "url": link, "elicitationId": id})
+	if !ok {
+		return text("elicitation timed out")
+	}
+	if in.Error != nil {
+		r := text("elicitation failed: " + in.Error.Message)
+		r["isError"] = true
+		return r
+	}
+	var res struct {
+		Action string `json:"action"`
+	}
+	_ = json.Unmarshal(in.Result, &res)
+	if res.Action == "accept" {
+		s.mu.Lock()
+		np := s.notifyP
+		s.mu.Unlock()
+		if np != nil {
+			np("notifications/elicitation/complete", map[string]any{"elicitationId": id})
+		}
+	}
+	return text("action=" + res.Action + " result=" + string(in.Result))
+}
+
+// rootsTool is the roots tool: what the client answers to roots/list.
+func (s *Server) rootsTool() map[string]any {
+	in, ok := s.request("roots/list", nil)
+	if !ok {
+		return text("roots/list timed out")
+	}
+	if in.Error != nil {
+		return text("roots/list failed: " + in.Error.Message)
+	}
+	return text(string(in.Result))
+}
+
 func (s *Server) ask(message string) map[string]any {
 	if message == "" {
 		message = "Please tell me about yourself"

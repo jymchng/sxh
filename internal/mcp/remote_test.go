@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/mcp/mcptest"
@@ -209,5 +210,72 @@ func TestPoolOAuthSignInRefreshAndClear(t *testing.T) {
 	p.Register("/ws", stdioConfig("local"))
 	if _, err := p.Authenticate(ctxT(t), "/ws", "local"); err == nil {
 		t.Fatal("Authenticate on a stdio server must fail")
+	}
+}
+
+// A 403 flags a remote server like a 401 (Claude Code: "a 401/403
+// response flags the server"): it waits in needs_auth and is not
+// retried on its own.
+func TestPoolForbiddenNeedsAuth(t *testing.T) {
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+	}))
+	defer hs.Close()
+	p := NewPool(PoolOptions{Tokens: &FileTokenStore{Path: filepath.Join(t.TempDir(), "mcp-oauth.json")}})
+	defer p.Close()
+	p.Register("/ws", ServerConfig{Name: "remote", Scope: ScopeUser, MCPServer: config.MCPServer{URL: hs.URL + "/mcp"}})
+	st, err := p.Ensure(ctxT(t), "/ws", "remote")
+	if !IsAuthRequired(err) || st.Status != StatusNeedsAuth || !st.NextRetry.IsZero() {
+		t.Fatalf("403 connect: %+v, %v", st, err)
+	}
+}
+
+// An expired token whose refresh fails is not sent: the request goes
+// without a token, as in Claude Code.
+func TestExpiredTokenIsNotSentAfterFailedRefresh(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
+	}))
+	defer ts.Close()
+	store := &FileTokenStore{Path: filepath.Join(t.TempDir(), "mcp-oauth.json")}
+	old := &Token{AccessToken: "old", RefreshToken: "r", ClientID: "c", TokenEndpoint: ts.URL + "/token"}
+	old.ExpiresAt = time.Now().Add(-time.Hour)
+	if err := store.Save("k", old); err != nil {
+		t.Fatal(err)
+	}
+	a := newAuthState(store, "k", ts.Client())
+	req, _ := http.NewRequest("POST", "http://127.0.0.1/mcp", nil)
+	a.apply(req)
+	if req.Header.Get("Authorization") != "Bearer old" {
+		t.Fatalf("before the refresh: %q", req.Header.Get("Authorization"))
+	}
+	a.prepare(ctxT(t))
+	req, _ = http.NewRequest("POST", "http://127.0.0.1/mcp", nil)
+	a.apply(req)
+	if got := req.Header.Get("Authorization"); got != "" {
+		t.Fatalf("after the failed refresh the token is still sent: %q", got)
+	}
+}
+
+// A remote server that does not start its response within the request
+// bound fails that request (Claude Code: 60 s per HTTP request).
+func TestRemoteRequestTimeout(t *testing.T) {
+	old := RequestTimeout
+	RequestTimeout = 150 * time.Millisecond
+	defer func() { RequestTimeout = old }()
+	release := make(chan struct{})
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer hs.Close()
+	defer close(release)
+	cfg := ServerConfig{Name: "slow", MCPServer: config.MCPServer{Type: "http", URL: hs.URL + "/mcp"}}
+	start := time.Now()
+	_, err := Dial(ctxT(t), cfg, "", ClientInfo{Name: "sxh-test"}, hs.Client(), nil)
+	if err == nil || !strings.Contains(err.Error(), "request timed out after 150ms") || time.Since(start) > 5*time.Second {
+		t.Fatalf("Dial = %v after %s", err, time.Since(start))
 	}
 }

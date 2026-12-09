@@ -549,6 +549,10 @@ when two reviews met them; the wave tables above name each once.
 
 #### Skills, plugins, MCP
 
+- Status (2026-12-09, branch worktree-agent-skills3, wave 3B), checked on `claude` 2.1.339 itself against a local stand-in for the Messages API and a probe MCP server (isolated home, proxy blocked; nothing sent to Anthropic). Done: every item of this section except the ones below; the tests are listed per requirement in `docs/tui/traceability.json` (EXT-04, EXT-05, EXT-08, EXT-10, EXT-13, EXT-15, EXT-16).
+- Captured and found already equal, so nothing changed: the skill listing over budget (whole descriptions while they fit, then names only, no note in the request); a failed MCP call stays in its group (`Called probe 3 times · 1 failed`); `MCP_CONNECT_TIMEOUT_MS` and `MCP_CONNECTION_NONBLOCKING` change nothing observable in print mode (only `MCP_TIMEOUT` does).
+- Not done, with the reason: MCP-served skills and the MCP revision 2026-07-28 (`server/discover`; 2.1.339 falls back to 2025-11-25 against the probe, the newer exchange could not be captured); `WaitForMcpServers` (never offered in the captures); `/skill-doctor` (2.1.339 answers `/skill-doctor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.`); plugin dependencies, `plugin eval`, the Built-in tab and the Anthropic directory of `/plugin` (they need Anthropic's services); LSP servers, UI mods and the channel permission relay (separate owner decisions).
+
 ##### Several skills in one message
 - IDs: EXT-06; knowledge: 07-skills-and-plugins.md: "[docs] Stacked skills: the terminal expands the first skill"
 - Claude Code: the terminal expands the first skill plus up to 5 more at the start of a message; -p/SDK load only the first; `/name` later in the message only permits the model to run it (source: handoff/digest-extensions-partial.md#2; requirements EXT-06)

@@ -546,9 +546,14 @@ dialog (↑/↓, Space, Enter, Esc).
   `"channels": ["chat"]`. Each message reaches the workspace's sessions as
   `<channel source="chat" …>…</channel>`.
 
-Not supported: sampling and roots (server requests for them are answered
-with "method not supported"), URL-mode elicitation, answering permission
-prompts from a channel, OAuth client secrets, and the WebSocket
+`roots/list` is answered with the session's working folder, and a server
+may ask the user to open a URL (URL-mode elicitation). The model reads
+resources with `ListMcpResourcesTool` and `ReadMcpResourceTool`
+(`ReadMcpResourceDirTool` is offered too and, as in Claude Code 2.1.339,
+answers that directory listing is not enabled).
+
+Not supported: sampling (the request is answered with "method not
+supported"), answering permission prompts from a channel, OAuth client secrets, and the WebSocket
 transport.
 
 ## Plugins
@@ -656,10 +661,14 @@ warnings") or `✘ Validation failed` (exit 1). `--json` prints the
   enabling the plugin after reviewing the listing is the approval).
 - `plugin.disable` switches every component off at the next model call.
 
-There is **no installation from the network** and no marketplace: copy or
-clone a plugin into the plugins directory yourself. Installing code from a
-registry needs a trust design (signing, pinning, review of updates) that sxh
-does not have yet.
+Plugins are also installed from **marketplaces**, as in Claude Code: add
+one with `sxh plugin marketplace add <owner/repo | git URL | URL | folder>`
+or in the Marketplaces tab of `/plugin`, then install with `sxh plugin
+install <name>@<marketplace>` or from the Discover tab. sxh fetches only
+the sources you add (with `git` or an HTTP GET) and nothing from
+Anthropic; Claude Code's built-in plugins and its official directory are
+not offered. Plugins can run code on your computer: install only from
+sources you trust.
 
 Which components are used today: commands (also offered to the model
 through the skill tool, unless `disable-model-invocation: true`), skills,

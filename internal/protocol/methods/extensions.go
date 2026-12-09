@@ -59,6 +59,21 @@ const (
 	// PluginUninstall removes a plugin's directory and its stored state
 	// (feature plugin_uninstall).
 	PluginUninstall = "plugin.uninstall"
+	// PluginInstall installs a plugin from a marketplace in a scope and
+	// turns it on there (feature plugin_marketplaces, as the methods
+	// below).
+	PluginInstall = "plugin.install"
+	// PluginUpdate brings an installed plugin to the version its
+	// marketplace lists.
+	PluginUpdate = "plugin.update"
+	// PluginMarketplaceList lists the marketplaces with their plugins.
+	PluginMarketplaceList = "plugin.marketplace.list"
+	// PluginMarketplaceAdd adds a marketplace from a source.
+	PluginMarketplaceAdd = "plugin.marketplace.add"
+	// PluginMarketplaceRemove removes a marketplace and its plugins.
+	PluginMarketplaceRemove = "plugin.marketplace.remove"
+	// PluginMarketplaceUpdate refreshes one marketplace or all.
+	PluginMarketplaceUpdate = "plugin.marketplace.update"
 	// PluginValidate inspects a plugin directory without enabling it.
 	PluginValidate = "plugin.validate"
 )

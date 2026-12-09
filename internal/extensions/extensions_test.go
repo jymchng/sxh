@@ -270,3 +270,90 @@ func TestNoShellRender(t *testing.T) {
 		t.Fatalf("render = %q, want %q", out, want)
 	}
 }
+
+// TestRenderNamedArgumentsAndVariables: Claude Code 2.1.339's
+// substitutions, as captured from `claude -p "/sub one 'two words' three"`
+// and `/sub one` against a recording endpoint.
+func TestRenderNamedArgumentsAndVariables(t *testing.T) {
+	names := []string{"first", "second"}
+	vars := map[string]string{"CLAUDE_SESSION_ID": "sid", "CLAUDE_SKILL_DIR": "/s", "CLAUDE_EFFORT": "medium", "CLAUDE_PROJECT_DIR": "/p"}
+	cases := []struct{ body, args, want string }{
+		{`A=$ARGUMENTS B=$0 C=$1 D=$2 E=$ARGUMENTS[1] F=$first G=$second H=\$0 I=\$ARGUMENTS J=\$first K=$firstx L=$third`, "one",
+			`A=one B=one C=$1 D=$2 E=$ARGUMENTS[1] F=one G= H=$0 I=$ARGUMENTS J=$first K=$firstx L=$third`},
+		{`S=${CLAUDE_SESSION_ID} DIR=${CLAUDE_SKILL_DIR} EFF=${CLAUDE_EFFORT} PD=${CLAUDE_PROJECT_DIR} PR=${CLAUDE_PLUGIN_ROOT} PDAT=${CLAUDE_PLUGIN_DATA} X=${CLAUDE_OTHER} sd=$CLAUDE_SKILL_DIR $0`, "one",
+			`S=sid DIR=/s EFF=medium PD=/p PR=${CLAUDE_PLUGIN_ROOT} PDAT=${CLAUDE_PLUGIN_DATA} X=${CLAUDE_OTHER} sd=$CLAUDE_SKILL_DIR one`},
+		{`a=\$third b=\$9 c=\\$0 d=\${CLAUDE_SESSION_ID} e=\$ f=$first[0] g=$first.x h=\$ARGUMENTS[0] i=$second j="$1" k=$ARGUMENTSx l=$10 m=\$firstx`, "one 'two words' three",
+			`a=\$third b=$9 c=\\one d=\sid e=\$ f=$first[0] g=one.x h=$ARGUMENTS[0] i=two words j="two words" k=one 'two words' threex l=$10 m=\$firstx`},
+		{`a=\$third b=\$9 c=\\$0 d=\${CLAUDE_SESSION_ID} e=\$ f=$first[0] g=$first.x h=\$ARGUMENTS[0] i=$second j="$1" k=$ARGUMENTSx l=$10 m=\$firstx`, "",
+			`a=\$third b=$9 c=\\$0 d=\sid e=\$ f=$first[0] g=.x h=$ARGUMENTS[0] i= j="$1" k=x l=$10 m=\$firstx`},
+	}
+	for _, c := range cases {
+		got, err := RenderWith(c.body, c.args, RenderOptions{Names: names, Vars: vars})
+		if err != nil || got != c.want {
+			t.Errorf("RenderWith(%q, %q)\n got %q\nwant %q (%v)", c.body, c.args, got, c.want, err)
+		}
+	}
+	fm, _ := ParseFrontmatter("---\narguments: first second 3\n---\n")
+	if got := ArgumentNames(fm); !reflect.DeepEqual(got, names) {
+		t.Fatalf("ArgumentNames(string) = %#v", got)
+	}
+	fm, _ = ParseFrontmatter("---\narguments: [first, second]\n---\n")
+	if got := ArgumentNames(fm); !reflect.DeepEqual(got, names) {
+		t.Fatalf("ArgumentNames(list) = %#v", got)
+	}
+}
+
+// TestSkillLocations: Claude Code's skill locations and reserved names:
+// the project folders from the workspace up to the repository root, the
+// managed folder, nested folders; a "synced" folder, a folder with a
+// plugin manifest, "anthropic-skills" and names with hidden characters
+// or angle brackets are not skills.
+func TestSkillLocations(t *testing.T) {
+	repo := t.TempDir()
+	ws := filepath.Join(repo, "apps", "web")
+	write(t, filepath.Join(repo, ".git", "HEAD"), "ref: refs/heads/main\n")
+	write(t, filepath.Join(repo, ".claude/skills/top/SKILL.md"), "---\ndescription: top\n---\nx\n")
+	write(t, filepath.Join(repo, ".claude/skills/both/SKILL.md"), "---\ndescription: from the root\n---\nx\n")
+	write(t, filepath.Join(repo, "apps/.claude/skills/mid/SKILL.md"), "---\ndescription: mid\n---\nx\n")
+	write(t, filepath.Join(ws, ".claude/skills/both/SKILL.md"), "---\ndescription: from the workspace\n---\nx\n")
+	write(t, filepath.Join(ws, ".claude/skills/synced/SKILL.md"), "---\ndescription: synced\n---\nx\n")
+	write(t, filepath.Join(ws, ".claude/skills/plug/SKILL.md"), "---\ndescription: plug\n---\nx\n")
+	write(t, filepath.Join(ws, ".claude/skills/plug/.claude-plugin/plugin.json"), `{"name":"plug"}`)
+	write(t, filepath.Join(ws, ".claude/skills/res/SKILL.md"), "---\nname: anthropic-skills\ndescription: reserved\n---\nx\n")
+	write(t, filepath.Join(ws, ".claude/skills/hid/SKILL.md"), "---\nname: \"a‮b\"\ndescription: bidi\n---\nx\n")
+	write(t, filepath.Join(ws, ".claude/skills/ang/SKILL.md"), "---\nname: a<b>\ndescription: angle\n---\nx\n")
+	write(t, filepath.Join(ws, "pkg/deep/.claude/skills/nested/SKILL.md"), "---\ndescription: nested\n---\nx\n")
+	write(t, filepath.Join(ws, "pkg/deep/src/a.go"), "package a\n")
+
+	if got, want := ProjectDirsUp(ws), []string{ws, filepath.Join(repo, "apps"), repo}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("ProjectDirsUp = %v, want %v", got, want)
+	}
+	if got := ProjectDirsUp(t.TempDir()); len(got) != 1 {
+		t.Fatalf("ProjectDirsUp outside a repository = %v", got)
+	}
+	roots := ProjectSkillRoots(ws)
+	skills, problems := DiscoverSkills(roots)
+	var names []string
+	for _, s := range skills {
+		names = append(names, s.Name+"="+s.Description)
+	}
+	if want := []string{"both=from the workspace", "mid=mid", "top=top"}; !reflect.DeepEqual(names, want) {
+		t.Fatalf("skills = %v, want %v (problems %v)", names, want, problems)
+	}
+	if len(problems) != 4 { // the shadowed "both" and the three refused names
+		t.Fatalf("problems = %+v", problems)
+	}
+	if got := SkillsDirPlugins(roots); len(got) != 1 || got[0] != filepath.Join(ws, ".claude/skills/plug") {
+		t.Fatalf("SkillsDirPlugins = %v", got)
+	}
+	if got := NestedSkillDirs(ws, filepath.Join(ws, "pkg/deep/src/a.go")); len(got) != 1 || got[0] != filepath.Join(ws, "pkg/deep") {
+		t.Fatalf("NestedSkillDirs = %v", got)
+	}
+	if got := NestedSkillDirs(ws, filepath.Join(ws, "main.go")); len(got) != 0 {
+		t.Fatalf("NestedSkillDirs of a workspace file = %v", got)
+	}
+	m := ManagedSkillRoots("/etc/sxh/managed-settings.json")
+	if len(m) != 1 || m[0].Dir != "/etc/sxh/.claude/skills" || m[0].Scope != ScopeManaged {
+		t.Fatalf("ManagedSkillRoots = %+v", m)
+	}
+}

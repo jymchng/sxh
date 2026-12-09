@@ -174,7 +174,7 @@ func (t *sseTransport) send(ctx context.Context, msg []byte) error {
 	}
 	t.setHeaders(req)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := t.client.Do(req)
+	resp, err := doWithin(t.client, req, cancel)
 	if err != nil {
 		return err
 	}

@@ -141,7 +141,8 @@ func (m *Module) withSessionSettings(ctx context.Context, sessionID string, snap
 	overrides := skillOverrides(s)
 	noShell, _ := s.Bool(keyDisableSkillShellExecution)
 	flagHooks := flagScopeHooks(s)
-	if policy == hooksAll && len(overrides) == 0 && !noShell && len(flagHooks) == 0 {
+	lockSkills, lockHooks := s.StrictPluginOnly(settings.StrictSkills), s.StrictPluginOnly(settings.StrictHooks)
+	if policy == hooksAll && len(overrides) == 0 && !noShell && len(flagHooks) == 0 && !lockSkills && !lockHooks {
 		return snap
 	}
 	cp := *snap
@@ -149,8 +150,38 @@ func (m *Module) withSessionSettings(ctx context.Context, sessionID string, snap
 	if len(flagHooks) > 0 {
 		all = append(append([]hooks.Hook(nil), snap.hooks...), flagHooks...)
 	}
+	configured := len(all)
+	if lockHooks {
+		// strictPluginOnlyCustomization "hooks": only the hooks of the
+		// managed settings and of plugins run.
+		var kept []hooks.Hook
+		for _, h := range all {
+			if h.Scope == string(settings.ScopeManaged) || h.Scope == "plugin" {
+				kept = append(kept, h)
+			}
+		}
+		all = kept
+	}
+	if lockSkills {
+		// strictPluginOnlyCustomization "skills": only the skills and
+		// commands of plugins, the managed folder and the bundled ones.
+		var skills []extensions.Skill
+		for _, sk := range snap.skills {
+			if pluginOf(sk.Source) != "" || sk.Scope == extensions.ScopeManaged || sk.Scope == extensions.ScopeBundled {
+				skills = append(skills, sk)
+			}
+		}
+		var cmds []extensions.Command
+		for _, c := range snap.commands {
+			if pluginOf(c.Source) != "" {
+				cmds = append(cmds, c)
+			}
+		}
+		cp.skills, cp.commands = skills, cmds
+		snap = &cp
+	}
 	cp.hooks = filterHooks(all, policy)
-	cp.hooksConfigured = len(all)
+	cp.hooksConfigured = configured
 	cp.hooksOff = hooksOffBy(s)
 	if e := s.Entry(keyAllowManagedHooksOnly); e != nil && e.ByScope[settings.ScopeManaged] == true {
 		cp.hooksManagedOnly = true

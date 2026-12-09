@@ -42,6 +42,12 @@ const (
 	notifyElicitation = "Claude Code needs your input"
 )
 
+// notifyElicitationComplete is the text of an elicitation_complete
+// notification.
+func notifyElicitationComplete(server string) string {
+	return "MCP server \"" + server + "\" confirmed elicitation"
+}
+
 // notifyPermissionPrompt runs the permission_prompt Notification hooks
 // of a prompt nobody answered: in print mode at once, "Claude needs your
 // permission to use <tool>"; in an interactive session once the prompt

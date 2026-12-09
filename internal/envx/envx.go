@@ -186,13 +186,19 @@ var Aliases = []Alias{
 	// Set for child processes.
 	{"SXH_PROJECT_DIR", "CLAUDE_PROJECT_DIR", Set, "workspace root, in hook, MCP server and monitor environments"},
 	{"SXH_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", Set, "plugin directory, in plugin hook and monitor environments and ${...} substitution"},
+	{"SXH_PLUGIN_DATA", "CLAUDE_PLUGIN_DATA", Set, "a plugin's data directory (<user dir>/plugins/data/<id>), in ${...} substitution of its skills and commands"},
+	{"SXH_SKILL_DIR", "CLAUDE_SKILL_DIR", Set, "the directory of a skill, in ${...} substitution of its text"},
 	{"SXH_ENV_FILE", "CLAUDE_ENV_FILE", Set, "file a SessionStart hook writes export statements to; the session's later shell commands run with what it exports"},
 	{"SXH_EFFORT", "CLAUDE_EFFORT", Set, "the session's effective effort level, in shell command and hook environments (hooks: when the event carries effort)"},
 	{"SXH_SESSION_ID", "CLAUDE_CODE_SESSION_ID", Set, "the session id, in hook environments"},
 	{"SXH_CHILD_SESSION", "CLAUDE_CODE_CHILD_SESSION", Set, "1 in hook environments: the process runs inside a session"},
 	{"SXH_SESSION_ATTENDED", "CLAUDE_CODE_SESSION_ATTENDED", Set, "1 when a person drives the session (interactive), 0 for print mode and background sessions, in hook environments"},
 	{"SXH_PID", "CLAUDE_PID", Set, "the process id of sxh-daemon, in hook environments"},
-	{"SXH_SHELL_PREFIX", "CLAUDE_CODE_SHELL_PREFIX", Read, "a command that wraps every command hook: it runs as <prefix> '<command>'"},
+	{"SXH_SHELL_PREFIX", "CLAUDE_CODE_SHELL_PREFIX", Read, "a command that wraps every command hook and the start of every stdio MCP server: it runs as <prefix> '<command>'"},
+	{"SXH_MCP_ALLOWLIST_ENV", "CLAUDE_CODE_MCP_ALLOWLIST_ENV", Read, "1: a stdio MCP server starts with a baseline environment (HOME, LOGNAME, PATH, SHELL, TERM, USER) and its own env, not the daemon's whole environment"},
+	{"SXH_MCP_TOOL_IDLE_TIMEOUT", "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", Read, "milliseconds an MCP tool call may stay without a response or a progress notification (0 disables; default 5 minutes for a remote server, 30 for a stdio one; a server's own timeout wins)"},
+	{"SXH_MCP_AUTO_BACKGROUND_MS", "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS", Read, "milliseconds after which a running MCP tool call of the main conversation moves to the background (0 disables; default 120000)"},
+	{"SXH_MAX_MCP_DESCRIPTION_LENGTH", "CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH", Read, "the longest MCP tool description sent to the model, in characters (default 4096 upfront and 16384 through tool search)"},
 	{"SXH_GLOB_TIMEOUT_SECONDS", "CLAUDE_CODE_GLOB_TIMEOUT_SECONDS", Read, "Grep's time limit in seconds (default 20, 60 under WSL; at most 600)"},
 	// Instruction files and auto memory.
 	{"SXH_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_CLAUDE_MDS", Read, "load no instruction file (AGENTS.md, CLAUDE.md, rules) for the session"},
@@ -216,6 +222,7 @@ var index = func() map[string]Alias {
 // reads CLAUDE_CONFIG_DIR only to find Claude Code's settings.json env.
 var Counterparts = map[string]Counterpart{
 	"CLAUDECODE":        {SXH: "SXHCODE", Note: "1 in hook environments; sxh mcp add reads either one (or SXH_SESSION_ID) to tell that it runs inside a session"},
+	"CLAUDE_SESSION_ID": {SXH: "SXH_SKILL_SESSION_ID", Note: "the session id in ${...} substitution of a skill's or command's text (SXH_SESSION_ID is taken: it is the alias of CLAUDE_CODE_SESSION_ID, the session id in hook environments)"},
 	"CLAUDE_CONFIG_DIR": {SXH: "SXH_CONFIG_DIR", Note: "sxh's own directory (default ~/.sxh, with ~/.sxh.json beside it), laid out as Claude Code's ~/.claude; CLAUDE_CONFIG_DIR stays Claude Code's directory, read only for its settings.json env"},
 }
 

@@ -1,0 +1,949 @@
+package market
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Added is the result of adding a marketplace.
+type Added struct {
+	Name  string
+	Scope string
+	// Already: the marketplace was known from the same source (it was
+	// refreshed).
+	Already bool
+}
+
+// catalog reads the catalog of a known marketplace.
+func (m *Market) catalog(k Known) (*Manifest, error) {
+	switch k.Source.Source {
+	case SourceFile:
+		return ReadManifest(k.Source.Path)
+	case SourceURL:
+		b, err := os.ReadFile(k.InstallLocation)
+		if err != nil {
+			return nil, err
+		}
+		return ParseManifest(b)
+	}
+	return ReadManifest(k.InstallLocation)
+}
+
+// Catalog reads the catalog of a marketplace by name.
+func (m *Market) Catalog(name string) (*Manifest, Known, error) {
+	known, err := m.KnownMarketplaces()
+	if err != nil {
+		return nil, Known{}, err
+	}
+	k, ok := known[name]
+	if !ok {
+		return nil, Known{}, fmt.Errorf("Marketplace '%s' not found", name)
+	}
+	man, err := m.catalog(k)
+	return man, k, err
+}
+
+// materialize fetches a source into the marketplaces folder (git, url)
+// or reads it in place (directory, file). It returns the catalog and
+// where it lives; cleanup removes a fetched copy that is not kept.
+func (m *Market) materialize(ctx context.Context, s Source) (man *Manifest, location string, cleanup func(), err error) {
+	cleanup = func() {}
+	switch s.Source {
+	case SourceDirectory:
+		man, err = ReadManifest(s.Path)
+		return man, s.Path, cleanup, err
+	case SourceFile:
+		man, err = ReadManifest(s.Path)
+		loc := filepath.Dir(s.Path)
+		if filepath.Base(loc) == ".claude-plugin" {
+			loc = filepath.Dir(loc)
+		}
+		return man, loc, cleanup, err
+	case SourceGitHub, SourceGit:
+		tmp := filepath.Join(m.marketplacesDir(), fmt.Sprintf(".tmp-%d-%d", os.Getpid(), m.now().UnixNano()))
+		cleanup = func() { _ = os.RemoveAll(tmp) }
+		if _, err = m.fetcher().Clone(ctx, s.GitURL(), s.Ref, "", tmp, s.SparsePaths); err != nil {
+			return nil, "", cleanup, err
+		}
+		man, err = ReadManifest(tmp)
+		return man, tmp, cleanup, err
+	case SourceURL:
+		var b []byte
+		if b, err = m.fetcher().Get(ctx, s.URL); err != nil {
+			return nil, "", cleanup, err
+		}
+		if man, err = ParseManifest(b); err != nil {
+			return nil, "", cleanup, err
+		}
+		tmp := filepath.Join(m.marketplacesDir(), fmt.Sprintf(".tmp-%d-%d.json", os.Getpid(), m.now().UnixNano()))
+		cleanup = func() { _ = os.Remove(tmp) }
+		if err = os.MkdirAll(m.marketplacesDir(), 0o700); err != nil {
+			return nil, "", cleanup, err
+		}
+		err = os.WriteFile(tmp, b, 0o600)
+		return man, tmp, cleanup, err
+	}
+	return nil, "", cleanup, ErrSourceFormat
+}
+
+// AddMarketplace adds a marketplace from a source and declares it in
+// the settings of a scope (user when ""). Adding a known marketplace
+// again from the same source refreshes it.
+func (m *Market) AddMarketplace(ctx context.Context, s Source, scope string) (Added, error) {
+	if scope == "" {
+		scope = ScopeUser
+	}
+	if !ValidScope(scope) {
+		return Added{}, fmt.Errorf("Unknown scope %q. Use one of: user, project, local", scope)
+	}
+	if err := m.CheckPolicy(s); err != nil {
+		return Added{}, err
+	}
+	man, loc, cleanup, err := m.materialize(ctx, s)
+	if err != nil {
+		cleanup()
+		return Added{}, err
+	}
+	if err := CheckName(man.Name, s); err != nil {
+		cleanup()
+		return Added{}, err
+	}
+	known, err := m.KnownMarketplaces()
+	if err != nil {
+		cleanup()
+		return Added{}, err
+	}
+	prev, had := known[man.Name]
+	if had && !prev.Source.Same(s) {
+		cleanup()
+		return Added{}, fmt.Errorf("Marketplace '%s' is already added from a different source (%s). To use this source instead, remove that marketplace first with /plugin marketplace remove %s", man.Name, prev.Source.Label(), man.Name)
+	}
+	// A fetched copy takes its place under the marketplace's name.
+	switch s.Source {
+	case SourceGitHub, SourceGit:
+		final := filepath.Join(m.marketplacesDir(), man.Name)
+		_ = os.RemoveAll(final)
+		if err := os.Rename(loc, final); err != nil {
+			cleanup()
+			return Added{}, err
+		}
+		loc = final
+	case SourceURL:
+		final := filepath.Join(m.marketplacesDir(), man.Name+".json")
+		if err := os.Rename(loc, final); err != nil {
+			cleanup()
+			return Added{}, err
+		}
+		loc = final
+	}
+	k := Known{Source: s, InstallLocation: loc, LastUpdated: m.stamp(), AutoUpdate: prev.AutoUpdate}
+	known[man.Name] = k
+	if err := m.saveKnown(known); err != nil {
+		return Added{}, err
+	}
+	if m.Settings != nil {
+		if err := m.Settings.SetEntry(scope, KeyExtraKnown, man.Name, map[string]any{"source": s}); err != nil {
+			return Added{}, err
+		}
+	}
+	return Added{Name: man.Name, Scope: scope, Already: had}, nil
+}
+
+// Removed is the result of removing a marketplace.
+type Removed struct {
+	Name string
+	// Uninstalled are the plugin ids that were installed from it.
+	Uninstalled []string
+}
+
+// RemoveMarketplace forgets a marketplace: its entry, its declarations
+// in the user, project and local settings, its fetched copy, and the
+// plugins installed from it.
+func (m *Market) RemoveMarketplace(name string) (Removed, error) {
+	known, err := m.KnownMarketplaces()
+	if err != nil {
+		return Removed{}, err
+	}
+	k, ok := known[name]
+	if !ok {
+		return Removed{}, fmt.Errorf("Marketplace '%s' not found", name)
+	}
+	res := Removed{Name: name}
+	installed, err := m.Installed()
+	if err != nil {
+		return res, err
+	}
+	for _, id := range sortedIDs(installed) {
+		if _, mk := SplitID(id); mk != name {
+			continue
+		}
+		for _, in := range installed[id] {
+			m.orphan(in.InstallPath)
+			if m.Settings != nil && m.scopeWritable(in) {
+				_ = m.Settings.SetEntry(in.Scope, KeyEnabledPlugins, id, nil)
+			}
+		}
+		delete(installed, id)
+		_ = os.RemoveAll(m.DataDir(id))
+		res.Uninstalled = append(res.Uninstalled, id)
+	}
+	if len(res.Uninstalled) > 0 {
+		if err := m.saveInstalled(installed); err != nil {
+			return res, err
+		}
+	}
+	delete(known, name)
+	if err := m.saveKnown(known); err != nil {
+		return res, err
+	}
+	if m.Settings != nil {
+		for _, scope := range []string{ScopeUser, ScopeProject, ScopeLocal} {
+			if _, ok := m.Settings.Record(scope, KeyExtraKnown)[name]; ok {
+				_ = m.Settings.SetEntry(scope, KeyExtraKnown, name, nil)
+			}
+		}
+	}
+	if within(k.InstallLocation, m.marketplacesDir()) {
+		_ = os.RemoveAll(k.InstallLocation)
+	}
+	return res, nil
+}
+
+// scopeWritable reports whether an install's scope file belongs to the
+// bound project (the user scope always does).
+func (m *Market) scopeWritable(in Install) bool {
+	return in.Scope == ScopeUser || (ValidScope(in.Scope) && m.applies(in))
+}
+
+func within(path, dir string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// UpdateMarketplace refreshes one marketplace from its source: a git
+// clone is pulled, a URL downloaded again, a local one read again.
+func (m *Market) UpdateMarketplace(ctx context.Context, name string) error {
+	known, err := m.KnownMarketplaces()
+	if err != nil {
+		return err
+	}
+	k, ok := known[name]
+	if !ok {
+		return fmt.Errorf("Marketplace '%s' not found. Available marketplaces: %s", name, strings.Join(KnownNames(known), ", "))
+	}
+	if err := m.CheckPolicy(k.Source); err != nil {
+		return err
+	}
+	switch k.Source.Source {
+	case SourceGitHub, SourceGit:
+		if _, err := os.Stat(filepath.Join(k.InstallLocation, ".git")); err != nil {
+			_ = os.RemoveAll(k.InstallLocation)
+			if _, err := m.fetcher().Clone(ctx, k.Source.GitURL(), k.Source.Ref, "", k.InstallLocation, k.Source.SparsePaths); err != nil {
+				return err
+			}
+		} else if _, err := m.fetcher().Pull(ctx, k.InstallLocation, k.Source.Ref); err != nil {
+			return err
+		}
+	case SourceURL:
+		b, err := m.fetcher().Get(ctx, k.Source.URL)
+		if err != nil {
+			return err
+		}
+		if _, err := ParseManifest(b); err != nil {
+			return err
+		}
+		if err := os.WriteFile(k.InstallLocation, b, 0o600); err != nil {
+			return err
+		}
+	}
+	man, err := m.catalog(k)
+	if err != nil {
+		return err
+	}
+	if man.Name != name {
+		return fmt.Errorf("Marketplace '%s' now names itself '%s'", name, man.Name)
+	}
+	k.LastUpdated = m.stamp()
+	known[name] = k
+	return m.saveKnown(known)
+}
+
+func sortedIDs(p map[string][]Install) []string {
+	ids := make([]string, 0, len(p))
+	for id := range p {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+// OrphanFile marks a cached plugin version no install uses; it holds
+// the time in milliseconds since the epoch.
+const OrphanFile = ".orphaned_at"
+
+func (m *Market) orphan(installPath string) {
+	if !within(installPath, m.cacheDir()) {
+		return
+	}
+	if _, err := os.Stat(installPath); err != nil {
+		return
+	}
+	_ = os.WriteFile(filepath.Join(installPath, OrphanFile), []byte(strconv.FormatInt(m.now().UnixMilli(), 10)), 0o600)
+}
+
+// find locates a plugin in the known marketplaces: "name@marketplace",
+// or a bare name looked up in every marketplace (by name order).
+func (m *Market) find(spec string) (Entry, *Manifest, string, Known, error) {
+	name, mk := SplitID(spec)
+	known, err := m.KnownMarketplaces()
+	if err != nil {
+		return Entry{}, nil, "", Known{}, err
+	}
+	if mk != "" {
+		k, ok := known[mk]
+		if ok {
+			if man, err := m.catalog(k); err == nil {
+				if e, ok := man.Find(name); ok {
+					return e, man, mk, k, nil
+				}
+			}
+		}
+		return Entry{}, nil, "", Known{}, fmt.Errorf("Plugin %q not found in marketplace %q. Your local copy may be out of date — try `sxh plugin marketplace update %s`.", name, mk, mk)
+	}
+	for _, n := range KnownNames(known) {
+		man, err := m.catalog(known[n])
+		if err != nil {
+			continue
+		}
+		if e, ok := man.Find(name); ok {
+			return e, man, n, known[n], nil
+		}
+	}
+	return Entry{}, nil, "", Known{}, fmt.Errorf("Plugin %q not found in any configured marketplace", name)
+}
+
+// fetched is a plugin's files ready to be cached.
+type fetched struct {
+	dir     string // the plugin folder
+	inPlace bool   // dir is the marketplace's own folder (a local one)
+	commit  string
+	cleanup func()
+}
+
+// fetchPlugin brings the files of a catalog entry to a folder.
+func (m *Market) fetchPlugin(ctx context.Context, e Entry, man *Manifest, k Known) (fetched, error) {
+	src, err := e.PluginSource(man)
+	if err != nil {
+		return fetched{}, err
+	}
+	f := fetched{cleanup: func() {}}
+	tmp := filepath.Join(m.cacheDir(), fmt.Sprintf(".tmp-%d-%d", os.Getpid(), m.now().UnixNano()))
+	switch src.Kind {
+	case PluginRelative:
+		if k.Source.Source == SourceURL {
+			return f, fmt.Errorf("Cannot install local plugin %q without marketplace install location", e.Name)
+		}
+		f.dir = filepath.Join(k.InstallLocation, src.Path)
+		f.inPlace = k.Source.Source == SourceDirectory || k.Source.Source == SourceFile
+		if st, err := os.Stat(f.dir); err != nil || !st.IsDir() {
+			return f, fmt.Errorf("Plugin source not found: %s", f.dir)
+		}
+		if !f.inPlace {
+			if c, err := git(ctx, k.InstallLocation, "rev-parse", "HEAD"); err == nil {
+				f.commit = c
+			}
+		}
+	case PluginGitHub, PluginGitURL, PluginGitSubdir:
+		f.cleanup = func() { _ = os.RemoveAll(tmp) }
+		var sparse []string
+		if src.Kind == PluginGitSubdir {
+			sparse = []string{src.Path}
+		}
+		c, err := m.fetcher().Clone(ctx, src.GitURL(), src.Ref, src.SHA, tmp, sparse)
+		if err != nil {
+			return f, err
+		}
+		f.commit, f.dir = c, tmp
+		if src.Kind == PluginGitSubdir {
+			f.dir = filepath.Join(tmp, src.Path)
+			if st, err := os.Stat(f.dir); err != nil || !st.IsDir() {
+				return f, fmt.Errorf("Plugin source not found: %s in %s", src.Path, src.URL)
+			}
+		}
+	case PluginNPM:
+		f.cleanup = func() { _ = os.RemoveAll(tmp) }
+		dir, err := npmInstall(ctx, src.Package, src.Ref, tmp)
+		if err != nil {
+			return f, err
+		}
+		f.dir = dir
+	}
+	return f, nil
+}
+
+// npmInstall installs an npm package into a scratch folder, without
+// running its scripts, and returns the package folder.
+func npmInstall(ctx context.Context, pkg, version, tmp string) (string, error) {
+	if _, err := exec.LookPath("npm"); err != nil {
+		return "", fmt.Errorf("npm is not installed: the plugin package %q cannot be fetched", pkg)
+	}
+	if err := os.MkdirAll(tmp, 0o700); err != nil {
+		return "", err
+	}
+	spec := pkg
+	if version != "" {
+		spec += "@" + version
+	}
+	c, cancel := context.WithTimeout(ctx, gitTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(c, "npm", "install", "--prefix", tmp, "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "--", spec)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("Failed to install npm package %s: %s", spec, strings.TrimSpace(string(out)))
+	}
+	return filepath.Join(tmp, "node_modules", filepath.FromSlash(pkg)), nil
+}
+
+// pluginManifestPaths are where a plugin keeps its plugin.json.
+func pluginManifest(dir string) string {
+	for _, p := range []string{filepath.Join(dir, ".claude-plugin", "plugin.json"), filepath.Join(dir, "plugin.json")} {
+		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() {
+			return p
+		}
+	}
+	return ""
+}
+
+// versionOf is the version an install is recorded under: plugin.json's,
+// else the catalog entry's, else the first 12 characters of the git
+// commit, else "unknown".
+func versionOf(dir string, e Entry, commit string) string {
+	if p := pluginManifest(dir); p != "" {
+		var v struct {
+			Version string `json:"version"`
+		}
+		if b, err := os.ReadFile(p); err == nil && json.Unmarshal(b, &v) == nil && v.Version != "" {
+			return v.Version
+		}
+	}
+	if e.Version != "" {
+		return e.Version
+	}
+	if len(commit) >= 12 {
+		return commit[:12]
+	}
+	return "unknown"
+}
+
+func plainComponent(s string) bool {
+	return s != "" && s != "." && s != ".." && !strings.ContainsAny(s, `/\`) && !strings.Contains(s, "..")
+}
+
+// entryManifest writes plugin.json for a plugin whose catalog entry is
+// its manifest (strict false, no plugin.json in the folder).
+func entryManifest(dir string, e Entry) error {
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(e.raw, &members); err != nil {
+		return err
+	}
+	for _, k := range []string{"source", "strict", "category", "tags"} {
+		delete(members, k)
+	}
+	b, err := json.MarshalIndent(members, "", "  ")
+	if err != nil {
+		return err
+	}
+	p := filepath.Join(dir, ".claude-plugin", "plugin.json")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(p, b, 0o644)
+}
+
+// cache copies fetched plugin files to cache/<marketplace>/<plugin>/<version>.
+func (m *Market) cache(f fetched, e Entry, marketplace string) (path, version string, err error) {
+	version = versionOf(f.dir, e, f.commit)
+	if !plainComponent(version) {
+		version = "unknown"
+	}
+	if !plainComponent(e.Name) || !plainComponent(marketplace) {
+		return "", "", fmt.Errorf("Plugin %q cannot be cached under that name", e.Name)
+	}
+	path = filepath.Join(m.cacheDir(), marketplace, e.Name, version)
+	_ = os.RemoveAll(path)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return "", "", err
+	}
+	if err := copyTree(f.dir, path); err != nil {
+		_ = os.RemoveAll(path)
+		return "", "", err
+	}
+	if pluginManifest(path) == "" {
+		if e.Strict != nil && !*e.Strict {
+			if err := entryManifest(path, e); err != nil {
+				return "", "", err
+			}
+		} else if err := entryManifest(path, Entry{raw: mustJSON(map[string]any{"name": e.Name, "version": e.Version, "description": e.Description})}); err != nil {
+			return "", "", err
+		}
+	}
+	return path, version, nil
+}
+
+func mustJSON(v any) json.RawMessage {
+	b, _ := json.Marshal(v)
+	return b
+}
+
+// InstallResult is the result of an install.
+type InstallResult struct {
+	ID    string
+	Scope string
+	// Already: the plugin was installed in the scope; ReadFrom is the
+	// folder it loads from.
+	Already  bool
+	ReadFrom string
+	Version  string
+}
+
+// Install installs a plugin ("name" or "name@marketplace") in a scope
+// (user when "") and turns it on there.
+func (m *Market) Install(ctx context.Context, spec, scope string) (InstallResult, error) {
+	if scope == "" {
+		scope = ScopeUser
+	}
+	if !ValidScope(scope) {
+		return InstallResult{}, fmt.Errorf("Unknown scope %q. Use one of: user, project, local", scope)
+	}
+	if scope != ScopeUser && m.Project == "" {
+		return InstallResult{}, fmt.Errorf("The %s scope needs a project folder", scope)
+	}
+	e, man, mk, k, err := m.find(spec)
+	if err != nil {
+		return InstallResult{}, err
+	}
+	if err := m.CheckPolicy(k.Source); err != nil {
+		return InstallResult{}, err
+	}
+	id := e.Name + "@" + mk
+	res := InstallResult{ID: id, Scope: scope}
+	installed, err := m.Installed()
+	if err != nil {
+		return res, err
+	}
+	for _, in := range installed[id] {
+		if in.Scope == scope && (scope == ScopeUser || m.applies(in)) {
+			if _, err := os.Stat(in.InstallPath); err == nil {
+				res.Already, res.Version = true, in.Version
+				res.ReadFrom = m.readFrom(id, in)
+				if m.Settings != nil {
+					if v, set := m.enabledIn(scope, id); !set || !v {
+						if err := m.Settings.SetEntry(scope, KeyEnabledPlugins, id, true); err != nil {
+							return res, err
+						}
+					}
+				}
+				return res, nil
+			}
+		}
+	}
+	f, err := m.fetchPlugin(ctx, e, man, k)
+	defer func() {
+		if f.cleanup != nil {
+			f.cleanup()
+		}
+	}()
+	if err != nil {
+		return res, err
+	}
+	path, version, err := m.cache(f, e, mk)
+	if err != nil {
+		return res, err
+	}
+	now := m.stamp()
+	rec := Install{Scope: scope, InstallPath: path, Version: version, InstalledAt: now, LastUpdated: now, GitCommitSha: f.commit}
+	if scope != ScopeUser {
+		rec.ProjectPath = m.Project
+	}
+	var kept []Install
+	for _, in := range installed[id] {
+		if in.Scope == scope && (scope == ScopeUser || m.applies(in)) {
+			continue
+		}
+		kept = append(kept, in)
+	}
+	installed[id] = append(kept, rec)
+	_ = os.Remove(filepath.Join(path, OrphanFile))
+	if err := m.saveInstalled(installed); err != nil {
+		return res, err
+	}
+	if m.Settings != nil {
+		if err := m.Settings.SetEntry(scope, KeyEnabledPlugins, id, true); err != nil {
+			return res, err
+		}
+	}
+	res.Version, res.ReadFrom = version, m.readFrom(id, rec)
+	return res, nil
+}
+
+// readFrom is the folder an installed plugin loads from: the
+// marketplace's own folder for a plugin of a local marketplace that has
+// its plugin.json (edits there take effect at the next reload), else
+// the cached copy.
+func (m *Market) readFrom(id string, in Install) string {
+	name, mk := SplitID(id)
+	known, err := m.KnownMarketplaces()
+	if err != nil {
+		return in.InstallPath
+	}
+	k, ok := known[mk]
+	if !ok || (k.Source.Source != SourceDirectory && k.Source.Source != SourceFile) {
+		return in.InstallPath
+	}
+	man, err := m.catalog(k)
+	if err != nil {
+		return in.InstallPath
+	}
+	e, ok := man.Find(name)
+	if !ok {
+		return in.InstallPath
+	}
+	src, err := e.PluginSource(man)
+	if err != nil || src.Kind != PluginRelative {
+		return in.InstallPath
+	}
+	dir := filepath.Join(k.InstallLocation, src.Path)
+	if pluginManifest(dir) == "" {
+		return in.InstallPath
+	}
+	return dir
+}
+
+// resolveInstalled finds the id of an installed plugin from "name" or
+// "name@marketplace".
+func resolveInstalled(installed map[string][]Install, spec string) (string, bool) {
+	if _, ok := installed[spec]; ok {
+		return spec, true
+	}
+	if _, mk := SplitID(spec); mk != "" {
+		return "", false
+	}
+	for _, id := range sortedIDs(installed) {
+		if n, _ := SplitID(id); n == spec {
+			return id, true
+		}
+	}
+	return "", false
+}
+
+// Uninstall removes a plugin from a scope (user when ""). keepData
+// keeps its data directory.
+func (m *Market) Uninstall(spec, scope string, keepData bool) (id string, err error) {
+	if scope == "" {
+		scope = ScopeUser
+	}
+	if !ValidScope(scope) {
+		return "", fmt.Errorf("Unknown scope %q. Use one of: user, project, local", scope)
+	}
+	installed, err := m.Installed()
+	if err != nil {
+		return "", err
+	}
+	id, ok := resolveInstalled(installed, spec)
+	if !ok {
+		return "", fmt.Errorf("Plugin %q not found in installed plugins", spec)
+	}
+	name, _ := SplitID(id)
+	var kept []Install
+	var gone *Install
+	for i, in := range installed[id] {
+		if gone == nil && in.Scope == scope && (scope == ScopeUser || m.applies(in)) {
+			gone = &installed[id][i]
+			continue
+		}
+		kept = append(kept, in)
+	}
+	if gone == nil {
+		return id, fmt.Errorf("Plugin %q is not installed in %s scope. Use --scope to specify the correct scope.", name, scope)
+	}
+	stillUsed := false
+	for _, in := range kept {
+		stillUsed = stillUsed || in.InstallPath == gone.InstallPath
+	}
+	if !stillUsed {
+		m.orphan(gone.InstallPath)
+	}
+	if len(kept) == 0 {
+		delete(installed, id)
+		if !keepData {
+			_ = os.RemoveAll(m.DataDir(id))
+		}
+	} else {
+		installed[id] = kept
+	}
+	if err := m.saveInstalled(installed); err != nil {
+		return id, err
+	}
+	if m.Settings != nil {
+		if _, set := m.Settings.Record(scope, KeyEnabledPlugins)[id]; set {
+			if err := m.Settings.SetEntry(scope, KeyEnabledPlugins, id, nil); err != nil {
+				return id, err
+			}
+		}
+	}
+	return id, nil
+}
+
+// SetEnabled turns an installed plugin on or off in a scope. With scope
+// "" it is the most specific scope whose settings name the plugin, else
+// the scope of its install. It returns the plugin's id and the scope
+// written.
+func (m *Market) SetEnabled(spec, scope string, on bool) (id, used string, err error) {
+	if scope != "" && !ValidScope(scope) {
+		return "", "", fmt.Errorf("Unknown scope %q. Use one of: user, project, local", scope)
+	}
+	if m.Settings == nil {
+		return "", "", errors.New("settings are not available")
+	}
+	installed, err := m.Installed()
+	if err != nil {
+		return "", "", err
+	}
+	id, ok := resolveInstalled(installed, spec)
+	if !ok {
+		// A plugin that settings name without an install record.
+		for _, sc := range []string{ScopeLocal, ScopeProject, ScopeUser} {
+			for key := range m.Settings.Record(sc, KeyEnabledPlugins) {
+				if n, _ := SplitID(key); key == spec || n == spec {
+					id, ok = key, true
+				}
+			}
+		}
+	}
+	if _, mk := SplitID(spec); !ok && mk == SkillsDir {
+		id, ok = spec, true
+	}
+	if !ok {
+		return "", "", fmt.Errorf("Plugin %q not found in any editable settings scope. Use plugin@marketplace format.", spec)
+	}
+	name, _ := SplitID(id)
+	if scope == "" {
+		for _, sc := range []string{ScopeLocal, ScopeProject, ScopeUser} {
+			if _, set := m.enabledIn(sc, id); set {
+				scope = sc
+				break
+			}
+		}
+	}
+	if scope == "" {
+		for _, in := range installed[id] {
+			if m.applies(in) && ValidScope(in.Scope) {
+				scope = in.Scope
+				break
+			}
+		}
+	}
+	if scope == "" {
+		scope = ScopeUser
+	}
+	if v, set := m.enabledIn(scope, id); set && v == on || !set && m.Enabled(id) == on {
+		state := "disabled"
+		if on {
+			state = "enabled"
+		}
+		return id, scope, fmt.Errorf("Plugin %q is already %s", name, state)
+	}
+	if v, set := m.enabledIn(ScopeManaged, id); set && v != on {
+		return id, scope, fmt.Errorf("Plugin %q is set by your organization's managed settings and cannot be changed", name)
+	}
+	return id, scope, m.Settings.SetEntry(scope, KeyEnabledPlugins, id, on)
+}
+
+// DisableAll turns off every plugin that is on and returns how many.
+func (m *Market) DisableAll(scope string) (int, error) {
+	list, err := m.List()
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	seen := map[string]bool{}
+	for _, p := range list {
+		if !p.Enabled || seen[p.ID] {
+			continue
+		}
+		seen[p.ID] = true
+		if _, _, err := m.SetEnabled(p.ID, scope, false); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}
+
+// Listed is one installed plugin of List.
+type Listed struct {
+	ID          string
+	Name        string
+	Marketplace string
+	Install
+	// ReadFrom is the folder the plugin loads from.
+	ReadFrom string
+	Enabled  bool
+}
+
+// List returns the installs that count in the project, by id.
+func (m *Market) List() ([]Listed, error) {
+	installed, err := m.Installed()
+	if err != nil {
+		return nil, err
+	}
+	var out []Listed
+	for _, id := range sortedIDs(installed) {
+		name, mk := SplitID(id)
+		for _, in := range installed[id] {
+			if !m.applies(in) {
+				continue
+			}
+			out = append(out, Listed{ID: id, Name: name, Marketplace: mk, Install: in, ReadFrom: m.readFrom(id, in), Enabled: m.Enabled(id)})
+		}
+	}
+	return out, nil
+}
+
+// Active returns the plugins to load in the project: installed there
+// and turned on, one per id (the most specific scope's install).
+func (m *Market) Active() ([]Listed, error) {
+	list, err := m.List()
+	if err != nil {
+		return nil, err
+	}
+	rank := map[string]int{ScopeLocal: 0, ScopeProject: 1, ScopeUser: 2, ScopeManaged: 3}
+	best := map[string]Listed{}
+	for _, p := range list {
+		if !p.Enabled {
+			continue
+		}
+		if cur, ok := best[p.ID]; !ok || rank[p.Scope] < rank[cur.Scope] {
+			best[p.ID] = p
+		}
+	}
+	out := make([]Listed, 0, len(best))
+	for _, p := range best {
+		out = append(out, p)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
+}
+
+// Updated is the result of updating a plugin.
+type Updated struct {
+	ID, Name string
+	Scope    string
+	Old, New string
+	// Current: the plugin already was at the latest version.
+	Current bool
+}
+
+// Update brings an installed plugin to the version its marketplace
+// lists now.
+func (m *Market) Update(ctx context.Context, spec, scope string) (Updated, error) {
+	if scope == "" {
+		scope = ScopeUser
+	}
+	installed, err := m.Installed()
+	if err != nil {
+		return Updated{}, err
+	}
+	id, ok := resolveInstalled(installed, spec)
+	if !ok {
+		return Updated{}, fmt.Errorf("Plugin %q is not installed", spec)
+	}
+	name, mk := SplitID(id)
+	res := Updated{ID: id, Name: name, Scope: scope}
+	idx := -1
+	for i, in := range installed[id] {
+		if in.Scope == scope && (scope == ScopeUser || m.applies(in)) {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return res, fmt.Errorf("Plugin %q is not installed at scope %s", name, scope)
+	}
+	cur := installed[id][idx]
+	res.Old = cur.Version
+	e, man, _, k, err := m.find(id)
+	if err != nil {
+		return res, err
+	}
+	if err := m.CheckPolicy(k.Source); err != nil {
+		return res, err
+	}
+	_ = mk
+	f, err := m.fetchPlugin(ctx, e, man, k)
+	defer func() {
+		if f.cleanup != nil {
+			f.cleanup()
+		}
+	}()
+	if err != nil {
+		return res, err
+	}
+	version := versionOf(f.dir, e, f.commit)
+	if !plainComponent(version) {
+		version = "unknown"
+	}
+	_, statErr := os.Stat(cur.InstallPath)
+	if version == cur.Version && statErr == nil && (f.commit == "" || f.commit == cur.GitCommitSha) {
+		res.New, res.Current = version, true
+		return res, nil
+	}
+	path, version, err := m.cache(f, e, mk)
+	if err != nil {
+		return res, err
+	}
+	old := cur.InstallPath
+	cur.InstallPath, cur.Version, cur.LastUpdated, cur.GitCommitSha = path, version, m.stamp(), f.commit
+	installed[id][idx] = cur
+	_ = os.Remove(filepath.Join(path, OrphanFile))
+	if old != path {
+		used := false
+		for _, in := range installed[id] {
+			used = used || in.InstallPath == old
+		}
+		if !used {
+			m.orphan(old)
+		}
+	}
+	res.New = version
+	return res, m.saveInstalled(installed)
+}
+
+// Prune removes cached plugin versions that were orphaned longer ago
+// than maxAgeMs and returns the folders removed.
+func (m *Market) Prune(maxAgeMs int64) []string {
+	var removed []string
+	marks, _ := filepath.Glob(filepath.Join(m.cacheDir(), "*", "*", "*", OrphanFile))
+	for _, mark := range marks {
+		b, err := os.ReadFile(mark)
+		if err != nil {
+			continue
+		}
+		at, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
+		if err != nil || m.now().UnixMilli()-at < maxAgeMs {
+			continue
+		}
+		dir := filepath.Dir(mark)
+		if os.RemoveAll(dir) == nil {
+			removed = append(removed, dir)
+		}
+	}
+	return removed
+}
