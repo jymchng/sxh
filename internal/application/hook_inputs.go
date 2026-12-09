@@ -35,3 +35,9 @@ func (s *Services) DeliverHookNotice(ctx context.Context, sessionID, text string
 	_, err := s.deliverNotice(ctx, sessionID, text, "hook", nil)
 	return err
 }
+
+// RunningBackgroundAgents counts the session's running background
+// subagents (an idle_prompt notification waits for them).
+func (s *Services) RunningBackgroundAgents(ctx context.Context, sessionID string) int {
+	return s.runningBackgroundAgents(ctx, sessionID)
+}

@@ -11,6 +11,7 @@ import (
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/hooks"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
 )
@@ -332,6 +333,7 @@ func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 		m.stopFailure(ctx, snap, end)
 		return
 	}
+	m.scheduleIdleNotification(ctx, snap, end.SessionID, end.TurnID)
 	if len(hooks.Select(snap.hooks, hooks.Stop, "")) == 0 {
 		return
 	}
@@ -528,7 +530,6 @@ func (m *Module) onPermissionRequested(ctx context.Context, env events.Envelope)
 		return
 	}
 	snap := m.sessionView(ctx, env.SessionID)
-	const kind = "permission_prompt"
 	if snap == nil || snap.off {
 		return
 	}
@@ -540,6 +541,9 @@ func (m *Module) onPermissionRequested(ctx context.Context, env events.Envelope)
 		Input   json.RawMessage `json:"input"`
 		CallID  string          `json:"call_id"`
 		By      string          `json:"requested_by"`
+		// The answers the prompt offers.
+		GrantOptions json.RawMessage `json:"grant_options"`
+		ThenModes    []string        `json:"then_modes"`
 	}
 	_ = json.Unmarshal(env.Payload, &p)
 	if p.By == RemoteAgentRequester {
@@ -547,41 +551,50 @@ func (m *Module) onPermissionRequested(ctx context.Context, env events.Envelope)
 		// Claude Code runs no hook for it (forRemoteExecution).
 		p.ID = ""
 	}
-	if p.ID != "" && m.answerPermission(ctx, snap, env.SessionID, p.ID, p.TurnID, p.Tool, p.Input) {
+	if p.ID != "" && m.answerPermission(ctx, snap, env.SessionID, p.ID, p.TurnID, p.Tool, p.Input, permissionSuggestions(p.Tool, p.GrantOptions, p.ThenModes)) {
 		return // a hook answered: no prompt is shown, so no notification
 	}
 	if p.ID != "" && m.answerByPromptTool(ctx, snap, env.SessionID, p.ID, p.Tool, p.CallID, p.Input) {
 		return // the permission prompt tool answered
 	}
-	if len(hooks.Select(snap.hooks, hooks.Notification, kind)) == 0 {
+	if p.ID == "" {
 		return
 	}
-	msg := "sxh needs your permission to use " + p.Tool
-	if p.Summary != "" {
-		msg += ": " + p.Summary
-	}
-	m.run(ctx, snap, hookRun{log: env.SessionID, turnID: p.TurnID, cannotBlock: "Notification hooks cannot block"},
-		hooks.Notification, kind, snap.workspace, hooks.Payload{
-			SessionID: env.SessionID, TurnID: p.TurnID, Message: msg, NotificationType: kind,
-		})
+	m.notifyPermissionPrompt(ctx, snap, env.SessionID, p.ID, p.TurnID, p.Tool)
 }
 
 // answerPermission runs PermissionRequest hooks for a permission prompt
-// (matcher: the tool name). A hook that answers allow approves the
-// request, deny (or exit code 2) denies it with the hook's message, as
-// Claude Code's PermissionRequest hooks do; the decision is recorded as
-// made by "hook:PermissionRequest". It reports whether the request was
-// answered.
-func (m *Module) answerPermission(ctx context.Context, snap *snapshot, sessionID, approvalID, turnID, tool string, input json.RawMessage) bool {
+// (matcher: the tool name), as Claude Code's PermissionRequest hooks
+// answer it: allow approves the request (with the hook's updatedInput,
+// and its updatedPermissions applied), deny (or exit code 2) denies it
+// with the hook's message, and interrupt also stops the turn. The
+// decision is recorded as made by "hook:PermissionRequest". It reports
+// whether the request was answered.
+func (m *Module) answerPermission(ctx context.Context, snap *snapshot, sessionID, approvalID, turnID, tool string, input json.RawMessage, suggestions []hooks.PermissionSuggestion) bool {
 	if approvalID == "" {
 		return false
 	}
-	decided, approved, note := m.permissionHooks(ctx, snap, sessionID, turnID, tool, input)
-	if !decided {
+	ans := m.permissionHooks(ctx, snap, sessionID, turnID, tool, input, suggestions)
+	if !ans.decided {
 		return false
 	}
-	_, err := m.app.ApprovalDecide(context.WithoutCancel(ctx), approvalID, "hook:PermissionRequest", approved, note)
-	return err == nil
+	d := application.ApprovalDecision{Approved: ans.approved, Note: ans.note}
+	if ans.approved && tools.IsJSONObject(ans.updatedInput) {
+		d.UpdatedInput = ans.updatedInput
+	}
+	bg := context.WithoutCancel(ctx)
+	if _, _, err := m.app.ApprovalDecideWith(bg, approvalID, "hook:PermissionRequest", d); err != nil {
+		return false
+	}
+	if ans.approved {
+		m.applyPermissionUpdates(bg, sessionID, ans.updatedPermissions)
+	}
+	if ans.interrupt && turnID != "" {
+		if _, err := m.app.TurnCancel(bg, sessionID, turnID); err != nil {
+			m.app.Logger().Debug("extensions: PermissionRequest hook interrupt", "session", sessionID, "err", err)
+		}
+	}
+	return true
 }
 
 // RunPermissionRequest runs the PermissionRequest hooks for a call that
@@ -592,37 +605,61 @@ func (m *Module) RunPermissionRequest(ctx context.Context, sessionID, turnID, to
 	if snap == nil || snap.off {
 		return false, false, ""
 	}
-	return m.permissionHooks(ctx, snap, sessionID, turnID, tool, input)
+	ans := m.permissionHooks(ctx, snap, sessionID, turnID, tool, input, nil)
+	if ans.approved {
+		tools.SetUpdatedInput(ctx, ans.updatedInput)
+		m.applyPermissionUpdates(context.WithoutCancel(ctx), sessionID, ans.updatedPermissions)
+	}
+	if ans.interrupt && turnID != "" {
+		_, _ = m.app.TurnCancel(context.WithoutCancel(ctx), sessionID, turnID)
+	}
+	return ans.decided, ans.approved, ans.note
 }
 
 // permissionHooks runs the PermissionRequest hooks of a call and returns
 // their answer (decided false: no hook answered).
-func (m *Module) permissionHooks(ctx context.Context, snap *snapshot, sessionID, turnID, tool string, input json.RawMessage) (decided, approved bool, note string) {
+func (m *Module) permissionHooks(ctx context.Context, snap *snapshot, sessionID, turnID, tool string, input json.RawMessage, suggestions []hooks.PermissionSuggestion) permissionAnswer {
 	if len(hooks.Select(snap.hooks, hooks.PermissionRequest, tool)) == 0 {
-		return false, false, ""
+		return permissionAnswer{}
 	}
 	if len(input) == 0 || !json.Valid(input) {
 		input = json.RawMessage(`{}`)
 	}
 	res := m.run(ctx, snap, hookRun{log: sessionID, turnID: turnID, tool: tool}, hooks.PermissionRequest, tool, snap.workspace,
-		hooks.Payload{SessionID: sessionID, TurnID: turnID, ToolName: tool, ToolInput: input})
-	if res.Blocked {
-		decided, note = true, res.Reason
-	} else {
-		for _, o := range res.Outcomes {
-			if o.Decision == "allow" || o.Decision == "approve" {
-				approved, decided, note = true, true, o.Message
-				break
-			}
+		hooks.Payload{SessionID: sessionID, TurnID: turnID, ToolName: tool, ToolInput: input, PermissionSuggestions: suggestions})
+	return permissionAnswerOf(res)
+}
+
+// permissionSuggestions are Claude Code's permission_suggestions of a
+// prompt: the rules its "don't ask again" answers would add (the
+// session's, the project's local settings) and the mode it may switch to.
+func permissionSuggestions(tool string, grantOptions json.RawMessage, thenModes []string) []hooks.PermissionSuggestion {
+	var opts []permissions.GrantOption
+	_ = json.Unmarshal(grantOptions, &opts)
+	var out []hooks.PermissionSuggestion
+	for _, o := range opts {
+		if o.Rule == nil {
+			continue
+		}
+		dest := "session"
+		if o.Scope == permissions.ScopeWorkspace {
+			dest = "localSettings"
+		}
+		r := hooks.SuggestionRule{ToolName: o.Rule.ToolPattern}
+		if p := o.Rule.ResourcePattern; p != "" && p != "*" {
+			r.RuleContent = p
+		}
+		if r.ToolName == "" {
+			r.ToolName = tool
+		}
+		out = append(out, hooks.PermissionSuggestion{Type: "addRules", Rules: []hooks.SuggestionRule{r}, Behavior: "allow", Destination: dest})
+	}
+	for _, mode := range thenModes {
+		if mode == string(permissions.ModeAcceptEdits) {
+			out = append(out, hooks.PermissionSuggestion{Type: "setMode", Mode: mode, Destination: "session"})
 		}
 	}
-	if !decided {
-		return false, false, ""
-	}
-	if note == "" {
-		note = "approved by a PermissionRequest hook"
-	}
-	return decided, approved, note
+	return out
 }
 
 // RunPreCompact runs PreCompact hooks before a compaction of the

@@ -118,3 +118,48 @@ func TestPreToolUseHookDecisions(t *testing.T) {
 		t.Fatalf("hook input = %s", first)
 	}
 }
+
+// TestNotificationHookTexts: Claude Code's notification texts. A prompt
+// still open after the delay notifies "Claude needs your permission"
+// (permission_prompt, no permission_mode in the input); a session idle
+// after its turn notifies "Claude is waiting for your input"
+// (idle_prompt).
+func TestNotificationHookTexts(t *testing.T) {
+	t.Parallel()
+	logf := filepath.Join(t.TempDir(), "notify.jsonl")
+	e := newEnv(t, envOpts{configure: func(c *config.Config) {
+		c.Hooks.Notification = hookList(config.HookSpec{Command: `cat >> '` + logf + `'; echo >> '` + logf + `'`})
+	}})
+	ctx := context.Background()
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "n1", Tool: "Bash", Args: json.RawMessage(`{"command":"touch notified-file"}`)},
+		fake.TextStep{Chunks: []string{"ok"}},
+	)
+	tr := e.submit(sid, "run it")
+	ap := pendingApproval(t, e, sid)
+	read := func() []map[string]any {
+		b, _ := os.ReadFile(logf)
+		var out []map[string]any
+		for _, l := range strings.Split(string(b), "\n") {
+			var m map[string]any
+			if json.Unmarshal([]byte(l), &m) == nil {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
+	waitFor(t, "permission notification", func() bool { return len(read()) > 0 })
+	n := read()[0]
+	if n["message"] != "Claude needs your permission" || n["notification_type"] != "permission_prompt" || n["permission_mode"] != nil {
+		t.Fatalf("notification = %v", n)
+	}
+	if _, err := e.c.PermissionDecide(ctx, ap.ID, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	e.waitTurn(sid, tr.ID)
+	waitFor(t, "idle notification", func() bool { return len(read()) > 1 })
+	if n := read()[1]; n["message"] != "Claude is waiting for your input" || n["notification_type"] != "idle_prompt" {
+		t.Fatalf("idle notification = %v", n)
+	}
+}
