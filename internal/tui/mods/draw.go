@@ -55,6 +55,32 @@ type Control struct {
 	Role   string
 	// AutoFocus: the element asked for the focus when drawn.
 	AutoFocus bool
+	// Plugin drew it; Client is the key of the Client instance whose
+	// module drew it ("" for a hooks module's element: its handlers are
+	// in the daemon).
+	Plugin string
+	Client string
+}
+
+// Stack puts drawings one under another (the band's rows, one drawing
+// per plugin), offsetting their controls.
+func Stack(ds []*Drawing) *Drawing {
+	out := &Drawing{}
+	for _, d := range ds {
+		if d == nil {
+			continue
+		}
+		for _, c := range d.Controls {
+			c.Y += out.H
+			out.Controls = append(out.Controls, c)
+		}
+		out.Lines = append(out.Lines, d.Lines...)
+		out.Plain = append(out.Plain, d.Plain...)
+		out.Errors = append(out.Errors, d.Errors...)
+		out.H += d.H
+		out.W = max(out.W, d.W)
+	}
+	return out
 }
 
 // Drawing is a laid-out tree.
@@ -787,7 +813,8 @@ func (r *renderer) addControl(n *Node, kind string, x, y, w, h int) {
 	}
 	r.keys[k] = true
 	r.controls = append(r.controls, Control{Key: k, Kind: kind, Node: n, X: x, Y: y, W: w, H: h,
-		Hotkey: n.Str("hotkey"), Action: n.Str("action"), Role: n.Str("role"), AutoFocus: n.Bool("autoFocus")})
+		Hotkey: n.Str("hotkey"), Action: n.Str("action"), Role: n.Str("role"), AutoFocus: n.Bool("autoFocus"),
+		Plugin: r.c.Plugin, Client: n.Str("__client")})
 }
 
 func (r *renderer) drawButton(n *Node, c *Canvas, x, y, w, h int, in theme.Spec) {

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -578,5 +579,42 @@ func (s *Store) InvalidateAll() { s.Invalidate("", "", "") }
 func (s *Store) Reset() {
 	s.cache = map[SiteKey]*cached{}
 	s.Focus = Focus{}
+	s.Gen++
+}
+
+// EventHooked reports an event some loaded mod hooks (a glob counts).
+func (s *Store) EventHooked(ev string) bool {
+	for _, m := range s.Mods {
+		for _, e := range m.Events {
+			if e == ev || e == "*" {
+				return true
+			}
+			if p, ok := strings.CutSuffix(e, ".*"); ok && strings.HasPrefix(ev, p+".") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Rotate brings the next (step 1) or previous (-1) seated pane to the
+// front.
+func (s *Store) Rotate(step int) {
+	var seated []int
+	for i, p := range s.Panes {
+		if p.Seated {
+			seated = append(seated, i)
+		}
+	}
+	if len(seated) < 2 {
+		return
+	}
+	panes := make([]*Pane, len(s.Panes))
+	copy(panes, s.Panes)
+	n := len(seated)
+	for k, i := range seated {
+		j := seated[((k+step)%n+n)%n]
+		s.Panes[i] = panes[j]
+	}
 	s.Gen++
 }

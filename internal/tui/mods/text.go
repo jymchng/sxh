@@ -266,7 +266,9 @@ func trimRight(gs []glyph) []glyph {
 // clean makes a mod's text safe for the terminal: control characters
 // other than newline and tab are dropped (term.Sanitize).
 func clean(s string) string {
-	if !strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 && r != '\n' && r != '\t' || r == 0x7f || r == 0x1b || term.IsBidiControl(r) }) {
+	if !strings.ContainsFunc(s, func(r rune) bool {
+		return r < 0x20 && r != '\n' && r != '\t' || r == 0x7f || r == 0x1b || term.IsBidiControl(r)
+	}) {
 		return s
 	}
 	var b strings.Builder
