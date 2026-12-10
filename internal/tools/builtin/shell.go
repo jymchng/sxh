@@ -310,9 +310,9 @@ func (t *executeShell) Definition() tools.Definition {
 	bgLimit := t.backgrounds() && t.cfg.BackgroundLimit > 0 && t.cfg.BackgroundMax > 0
 	if bgLimit {
 		// A session nobody watches (-p, SDK): Claude Code's background
-		// time limit (QXr, JXr).
-		const bullet = "Foreground `sleep` is blocked; use Monitor with an until-loop to wait on a condition."
-		desc = ccReplace("Bash", desc, []string{bullet, bullet + BackgroundTimeoutText(t.cfg.BackgroundLimit, t.cfg.BackgroundMax)})
+		// time limit (2.1.339's sentence, JXr).
+		const exits = "re-invokes you when it exits."
+		desc = ccReplace("Bash", desc, []string{exits, exits + BackgroundTimeoutText(t.cfg.BackgroundLimit, t.cfg.BackgroundMax)})
 		param, _ := json.Marshal(BackgroundParamText(t.cfg.BackgroundLimit, t.cfg.BackgroundMax))
 		schemaRepl = append(schemaRepl, `"Set to true to run this command in the background."`, string(param))
 	}

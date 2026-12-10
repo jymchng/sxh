@@ -268,7 +268,9 @@ func (m *Module) skillContext(ctx context.Context, info agent.TurnInfo) (string,
 	if listing == "" {
 		return "", nil
 	}
-	return extensions.SkillIndexHead + listing + "\n", nil
+	// No trailing newline: the notices are joined by a blank line
+	// (Claude Code 2.1.339: one blank line before the date).
+	return extensions.SkillIndexHead + listing, nil
 }
 
 // preToolUse runs PreToolUse hooks. A blocking hook denies the call:

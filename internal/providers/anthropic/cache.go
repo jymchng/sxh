@@ -35,14 +35,12 @@ import (
 //     prompt-caching-scope beta), the adapter retries the request once
 //     without it and leaves it off from then on (Claude Code's
 //     scopeRefused).
-//   - message breakpoints, each on the last block of its message: the
-//     last message that can take one, and the one before it that can
-//     take one. A trailing mid-conversation system message takes the
-//     last breakpoint in place of the message before it. A forked
-//     request nobody continues from (PromptCache.SkipWrite) has one, on
-//     the message before the last. Under
-//     CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS only the first, never on a
-//     system message.
+//   - one message breakpoint, on the last block of the last message
+//     that can take one (2.1.339 no longer pins the one before it). A
+//     trailing mid-conversation system message takes it in its place. A
+//     forked request nobody continues from (PromptCache.SkipWrite) has
+//     it on the message before the last. Under
+//     CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS never on a system message.
 //   - a caller that marks blocks itself (TextBlock.CacheBreakpoint) gets
 //     exactly those message breakpoints.
 //   - a breakpoint is {"type":"ephemeral"}; a one-hour one adds
@@ -222,7 +220,9 @@ func stampMessages(msgs []anthropicMessage, cache providers.PromptCache, marked 
 		}
 		return
 	}
-	for _, i := range providers.RequestBreakpoints(cacheSlots(msgs), cache) {
+	// Claude Code 2.1.339 no longer pins the message before the last
+	// (parity harness, 2026-12-09): one message breakpoint.
+	for _, i := range providers.MessageBreakpoints(cacheSlots(msgs), cache.SkipWrite, false, !cache.NoBetas) {
 		content := msgs[i].Content
 		content[len(content)-1].CacheControl = breakpoint(ttl)
 	}

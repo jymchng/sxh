@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
@@ -90,15 +89,12 @@ func BackgroundParamText(limit, max time.Duration) string {
 	return fmt.Sprintf("Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default %d ms, max %d ms).", limit.Milliseconds(), max.Milliseconds())
 }
 
-// BackgroundTimeoutText is Claude Code's QXr: what the Bash description
-// adds about `timeout` with run_in_background in such a session.
+// BackgroundTimeoutText is what Claude Code 2.1.339's Bash description
+// says about `timeout` with run_in_background in such a session, after
+// "re-invokes you when it exits." (parity harness, 2026-12-09).
 func BackgroundTimeoutText(limit, max time.Duration) string {
-	unit := fmt.Sprintf("%d hours", int64(math.Round(max.Hours())))
-	if max < 2*time.Hour {
-		unit = fmt.Sprintf("%d minutes", int64(math.Round(max.Minutes())))
-	}
-	return fmt.Sprintf(" With `run_in_background` the timeout is instead how long the command may run in the background (default %dms / %d minutes, max %dms / %s); at that limit it is stopped and you are notified.",
-		limit.Milliseconds(), int64(math.Round(limit.Minutes())), max.Milliseconds(), unit)
+	return fmt.Sprintf(" With it, `timeout` is how long the command may run in the background (default %d, max %d); at that limit it is stopped and you are re-invoked.",
+		limit.Milliseconds(), max.Milliseconds())
 }
 
 func (t *executeShell) request(cc tools.CallContext, command string, opts execution.Options) ShellRequest {

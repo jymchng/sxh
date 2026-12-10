@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -114,6 +115,9 @@ type block struct {
 	Content   string  `json:"-"`
 	Blocks    []block `json:"-"`
 	IsError   bool    `json:"is_error,omitempty"`
+	// ErrorSet writes is_error even when false (Claude Code's Bash
+	// results carry "is_error": false).
+	ErrorSet bool `json:"-"`
 
 	// tool_reference block (a ToolSearch result, defer.go)
 	ToolName string `json:"tool_name,omitempty"`
@@ -154,10 +158,53 @@ func (b block) MarshalJSON() ([]byte, error) {
 	case b.Content != "":
 		content = b.Content
 	}
+	var isError *bool
+	if b.IsError || b.ErrorSet {
+		isError = &b.IsError
+	}
 	return json.Marshal(struct {
 		plain
-		Content any `json:"content,omitempty"`
-	}{plain(b), content})
+		Content any   `json:"content,omitempty"`
+		IsError *bool `json:"is_error,omitempty"`
+	}{plain(b), content, isError})
+}
+
+// resultShapes is how Claude Code 2.1.339 writes the tool_result of some
+// tools (parity harness, 2026-12-09): Bash always states is_error; the
+// Agent tool's result is a list of text blocks, not a string.
+var resultShapes = map[string]struct{ errorSet, textBlocks bool }{
+	"Bash":  {errorSet: true},
+	"Agent": {textBlocks: true},
+	"Task":  {textBlocks: true},
+}
+
+// toolInputDefaults are the input fields Claude Code's replayed tool_use
+// carries with their defaults filled in (its schema parse): Edit's
+// replace_all false.
+var toolInputDefaults = map[string][2]string{
+	"Edit": {"replace_all", "false"},
+}
+
+// replayInput is a tool_use input as Claude Code replays it: the
+// defaults of toolInputDefaults added when absent.
+func replayInput(name string, input json.RawMessage) json.RawMessage {
+	def, ok := toolInputDefaults[name]
+	if !ok {
+		return input
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(input, &m) != nil || m == nil {
+		return input
+	}
+	if _, has := m[def[0]]; has {
+		return input
+	}
+	m[def[0]] = json.RawMessage(def[1])
+	out, err := json.Marshal(m)
+	if err != nil {
+		return input
+	}
+	return out
 }
 
 // resultBlocks maps a tool result's parts onto content blocks.
@@ -180,6 +227,10 @@ func resultBlocks(parts []providers.ResultPart) []block {
 type anthropicMessage struct {
 	Role    string  `json:"role"`
 	Content []block `json:"content"`
+	// OutputConfig is the per-turn effort statement of a mid-conversation
+	// system message (Claude Code 2.1.339's per-turn-control: the effort
+	// rides inside the conversation, so changing it keeps the cache).
+	OutputConfig *outputConfig `json:"output_config,omitempty"`
 }
 
 // MarshalJSON writes a user or mid-conversation system message that is
@@ -189,9 +240,10 @@ type anthropicMessage struct {
 func (m anthropicMessage) MarshalJSON() ([]byte, error) {
 	if (m.Role == "system" || m.Role == "user") && len(m.Content) == 1 && m.Content[0].Type == "text" && m.Content[0].CacheControl == nil {
 		return json.Marshal(struct {
-			Role    string `json:"role"`
-			Content string `json:"content"`
-		}{m.Role, m.Content[0].Text})
+			Role         string        `json:"role"`
+			Content      string        `json:"content"`
+			OutputConfig *outputConfig `json:"output_config,omitempty"`
+		}{m.Role, m.Content[0].Text, m.OutputConfig})
 	}
 	type plain anthropicMessage
 	return json.Marshal(plain(m))
@@ -200,13 +252,14 @@ func (m anthropicMessage) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON reads both forms MarshalJSON writes.
 func (m *anthropicMessage) UnmarshalJSON(data []byte) error {
 	var raw struct {
-		Role    string          `json:"role"`
-		Content json.RawMessage `json:"content"`
+		Role         string          `json:"role"`
+		Content      json.RawMessage `json:"content"`
+		OutputConfig *outputConfig   `json:"output_config"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
 	}
-	m.Role, m.Content = raw.Role, nil
+	m.Role, m.Content, m.OutputConfig = raw.Role, nil, raw.OutputConfig
 	var text string
 	if json.Unmarshal(raw.Content, &text) == nil {
 		m.Content = []block{{Type: "text", Text: text}}
@@ -330,15 +383,20 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 				if input == nil {
 					input = json.RawMessage("{}")
 				}
-				am.Content = append(am.Content, block{Type: "tool_use", ID: tb.CallID, Name: tb.Name, Input: input})
+				am.Content = append(am.Content, block{Type: "tool_use", ID: tb.CallID, Name: tb.Name, Input: replayInput(tb.Name, input)})
 			case providers.ToolResultBlock:
 				am.Role = "user" // tool results travel in user turns for Anthropic
 				// Never an empty result: the API rejects an empty error
 				// result, and the stored history would repeat it in
 				// every later request (providers.ToolResultBlock.ModelText).
 				rb := block{Type: "tool_result", ToolUseID: tb.CallID, Content: tb.ModelText(toolNames[tb.CallID]), IsError: tb.IsError}
-				if tb.HasMedia() {
+				shape := resultShapes[toolNames[tb.CallID]]
+				rb.ErrorSet = shape.errorSet
+				switch {
+				case tb.HasMedia():
 					rb.Blocks = resultBlocks(tb.Parts)
+				case shape.textBlocks && strings.TrimSpace(rb.Content) != "":
+					rb.Blocks = []block{{Type: "text", Text: rb.Content}}
 				}
 				am.Content = append(am.Content, rb)
 			}
@@ -361,7 +419,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		interleaved:       interleavedThinking(model) && !providers.EnvTruthy(lookup, envDisableInterleaved),
 		contextManagement: !strings.HasPrefix(strings.ToLower(model), "claude-3-"),
 		midConversation:   providers.AcceptsMidConversationSystem(model, lookup),
-		inlineTools:       !envFalse(lookup, envInlineTools),
+		inlineTools:       providers.EnvTruthy(lookup, envInlineTools),
 	}
 	display, updates := a.resolveDisplay(req, facts, lookup)
 	a.applyEffort(&body, req, budgetMode, display)
@@ -371,6 +429,10 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		}
 		body.OutputConfig.Format = &outputFormat{Type: "json_schema", Schema: req.OutputSchema}
 		req.Betas = append(append([]string(nil), req.Betas...), providers.BetaStructuredOutputs)
+	}
+	perTurn := experimental && facts.midConversation && !a.refused.has(betaPerTurnControl)
+	if perTurn {
+		setPerTurnEffort(&body)
 	}
 	if req.Speed != "" {
 		// Fast mode (Claude Code: speed after output_config, with the
@@ -387,6 +449,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	layout := a.systemLayout(firstParty, layoutTools)
 	applyPromptCache(&body, req, marked, layout)
 
+	noTokenCount := false // a blind heal took thinking-token-count out
 	send := func() (*http.Response, error) {
 		payload, err := json.Marshal(body)
 		if err != nil {
@@ -401,7 +464,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		f.effort = body.OutputConfig != nil && body.OutputConfig.Effort != ""
 		f.thinkingDisplayed = body.Thinking != nil && body.Thinking.Display != ""
 		f.updates = body.Thinking != nil && body.Thinking.Display == "updates"
+		f.perTurn = perTurn && !a.refused.has(betaPerTurnControl)
 		head, tail := requestBetas(req, f)
+		if noTokenCount {
+			head = slices.DeleteFunc(head, func(b string) bool { return b == betaThinkingTokenCount })
+		}
 		names := append(head, cacheBetas(req.Cache, f)...)
 		names = append(append(names, req.Betas...), tail...)
 		resp, err := providers.SendWithKey(ctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
@@ -427,7 +494,8 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	if err != nil {
 		return nil, err
 	}
-	if resp.StatusCode != http.StatusOK {
+	var heal blindHeal
+	for resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
 		resp.Body.Close()
 		switch {
@@ -448,6 +516,14 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			// One retry of the refused request without the scope.
 			layout = a.systemLayout(firstParty, req.Tools)
 			body.System = systemBlocks(req, layout)
+		case perTurn && !a.refused.has(betaPerTurnControl) && refusesPerTurn(resp.StatusCode, b):
+			// One retry without the per-turn statements (Claude Code:
+			// "[per-turn-control] server rejected the per-turn
+			// statements — resending without them").
+			a.refused.add(betaPerTurnControl)
+			for i := range body.Messages {
+				body.Messages[i].OutputConfig = nil
+			}
 		case a.refuseBetas(resp.StatusCode, b):
 			// One retry without the refused betas (betas.go).
 			if updates && a.refused.has(betaThinkingDisplayUpdates) && body.Thinking != nil {
@@ -457,16 +533,21 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			// One retry without a thinking display.
 			a.displayRefused.Store(true)
 			body.Thinking.Display = ""
+		case unrecognized400(resp.StatusCode, b) && heal.next(&body, &undoDefer):
+			// A 400 that names nothing: Claude Code's blind heals
+			// (blindHeal). The layout follows the restored tools.
+			if undoDefer == nil {
+				if l := a.systemLayout(firstParty, req.Tools); l != layout {
+					layout = l
+					body.System = systemBlocks(req, layout)
+				}
+			}
 		default:
 			return nil, providers.ClassifyResponse(a.name, resp, b)
 		}
+		noTokenCount = heal.noTokenCount
 		if resp, err = send(); err != nil {
 			return nil, err
-		}
-		if resp.StatusCode != http.StatusOK {
-			defer resp.Body.Close()
-			b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
-			return nil, providers.ClassifyResponse(a.name, resp, b)
 		}
 	}
 	providers.ObserveRateLimits(a.name, resp.Header)
@@ -476,6 +557,96 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 	st.think = a.think
 	return st, nil
+}
+
+// setPerTurnEffort states the request's effort on the first
+// mid-conversation system message (the environment message), as Claude
+// Code 2.1.339 does with per-turn-control: {"role":"system",
+// "content":…, "output_config":{"effort":…}}. Nothing is stated without
+// a top-level effort or a system message.
+func setPerTurnEffort(body *anthropicRequest) {
+	if body.OutputConfig == nil || body.OutputConfig.Effort == "" {
+		return
+	}
+	for i := range body.Messages {
+		if body.Messages[i].Role == "system" {
+			body.Messages[i].OutputConfig = &outputConfig{Effort: body.OutputConfig.Effort}
+			return
+		}
+	}
+}
+
+// blindHeal is Claude Code 2.1.339's answer to an HTTP 400 that names
+// nothing it recognises (parity harness, 2026-12-09: a persistent
+// "messages: text content blocks must be non-empty" is sent six times):
+// the request is sent again without the thinking-token-count beta, then
+// also without the thinking display, then with the deferred tools
+// inline and both back, then again without each. Nothing is remembered
+// for later requests; the error of the last attempt is returned.
+type blindHeal struct {
+	step         int
+	noTokenCount bool
+	display      string // the display taken out, restored with the tools
+}
+
+// next applies the next heal and reports whether there was one.
+func (h *blindHeal) next(body *anthropicRequest, undo **deferUndo) bool {
+	for {
+		h.step++
+		switch h.step {
+		case 1, 4:
+			if !h.noTokenCount {
+				h.noTokenCount = true
+				return true
+			}
+		case 2, 5:
+			if body.Thinking != nil && body.Thinking.Display != "" {
+				h.display, body.Thinking.Display = body.Thinking.Display, ""
+				return true
+			}
+		case 3:
+			if *undo == nil {
+				return false
+			}
+			(*undo).restore(body)
+			*undo = nil
+			h.noTokenCount = false
+			if body.Thinking != nil && h.display != "" {
+				body.Thinking.Display = h.display
+			}
+			return true
+		default:
+			return false
+		}
+	}
+}
+
+// unrecognized400 reports an HTTP 400 invalid request that no other
+// recovery handles: not the credit balance, not a prompt or output over
+// the model's limits, not a field a targeted recovery names.
+func unrecognized400(status int, body []byte) bool {
+	if status != http.StatusBadRequest {
+		return false
+	}
+	t := strings.ToLower(string(body))
+	if !strings.Contains(t, "invalid_request_error") {
+		return false
+	}
+	for _, s := range []string{"credit balance", "prompt is too long", "too long", "exceed", "max_tokens", "context window", "context limit",
+		// Named by the targeted recoveries above (each tried once).
+		"cache_control", "anthropic-beta", "defer_loading", "tool_reference", "context_management", "output_config", "display"} {
+		if strings.Contains(t, s) {
+			return false
+		}
+	}
+	return true
+}
+
+// refusesPerTurn reports whether an HTTP 400 refuses a per-turn
+// statement (an output_config inside messages).
+func refusesPerTurn(status int, body []byte) bool {
+	t := string(body)
+	return status == http.StatusBadRequest && strings.Contains(t, "output_config") && strings.Contains(t, "messages")
 }
 
 // messagesPath is the Messages endpoint as Claude Code calls it.
@@ -553,7 +724,7 @@ func (a *Adapter) applyEffort(body *anthropicRequest, req providers.Request, bud
 			// No effort chosen ("auto"): Claude Code sends the model's
 			// default effort.
 			body.Thinking = &thinkingParam{Type: "adaptive", Display: display}
-			body.OutputConfig = &outputConfig{Effort: providers.DefaultEffort}
+			body.OutputConfig = &outputConfig{Effort: providers.DefaultEffortFor(body.Model)}
 			body.Temperature = 0
 		}
 		return

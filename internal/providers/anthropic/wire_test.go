@@ -51,6 +51,25 @@ next:
 	return strings.Join(out, ",")
 }
 
+// as339 turns a 2.1.337 capture's beta list into 2.1.339's (parity
+// harness, 2026-12-09): no inline-tools or advisor-tool,
+// per-turn-control after mid-conversation-tool-changes, and on the first
+// party mid-conversation-system-clear-at before it.
+func as339(betas string, firstParty bool) string {
+	var out []string
+	for _, b := range strings.Split(without(betas, betaInlineTools, "advisor-tool-2026-03-01"), ",") {
+		if b == betaMidConvToolChanges {
+			if firstParty {
+				out = append(out, betaMidConvSystemClear)
+			}
+			out = append(out, b, betaPerTurnControl)
+			continue
+		}
+		out = append(out, b)
+	}
+	return strings.Join(out, ",")
+}
+
 // wireOf sends req and returns the request URL, the beta header and
 // the body.
 func wireOf(t *testing.T, model string, req providers.Request) (url, betas string, body map[string]any) {
@@ -95,6 +114,7 @@ func TestWireShapeMatchesClaudeCode(t *testing.T) {
 
 	t.Run("headless main call", func(t *testing.T) {
 		wantURL, want := captureBetas(t, "main-turn.txt", 0)
+		want = as339(want, false)
 		url, betas, body := wireOf(t, model, mainCall())
 		if url != wantURL || url != "/v1/messages?beta=true" {
 			t.Fatalf("url %q, want %q", url, wantURL)
@@ -112,6 +132,7 @@ func TestWireShapeMatchesClaudeCode(t *testing.T) {
 
 	t.Run("one-hour cache", func(t *testing.T) {
 		_, want := captureBetas(t, "one-hour.txt", 0)
+		want = as339(want, false)
 		req := mainCall()
 		req.Cache = providers.PromptCache{On: true, TTL: providers.CacheTTL1h}
 		if _, betas, _ := wireOf(t, model, req); betas != want {
@@ -124,7 +145,7 @@ func TestWireShapeMatchesClaudeCode(t *testing.T) {
 		var want string
 		for i := 0; i < 8; i++ {
 			if _, b := captureBetas(t, "interactive.txt", i); strings.Contains(b, betaDangerousToolUse) {
-				want = without(b, "afk-mode-2026-01-31", "fallback-credit-2026-06-01")
+				want = as339(without(b, "afk-mode-2026-01-31", "fallback-credit-2026-06-01"), false)
 				break
 			}
 		}
@@ -164,7 +185,7 @@ func TestWireShapeMatchesClaudeCode(t *testing.T) {
 			OutputSchema: json.RawMessage(`{"type":"object"}`),
 		}
 		_, betas, body := wireOf(t, model, req)
-		if got := without(betas, betaInlineTools, betaAdvisorTool); got != cap.Betas {
+		if got := without(betas, betaPerTurnControl); got != cap.Betas {
 			t.Fatalf("betas\n%s\nwant\n%s", got, cap.Betas)
 		}
 		if _, has := body["thinking"]; has {
@@ -196,6 +217,7 @@ func TestWireShapeMatchesClaudeCode(t *testing.T) {
 	t.Run("first party", func(t *testing.T) {
 		t.Setenv("_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL", "1")
 		_, want := captureBetas(t, "first-party.txt", 0)
+		want = as339(want, true)
 		if _, betas, _ := wireOf(t, model, mainCall()); betas != want {
 			t.Fatalf("betas\n%s\nwant\n%s", betas, want)
 		}

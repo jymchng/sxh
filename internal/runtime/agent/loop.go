@@ -1072,6 +1072,7 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 			Interactive: !settings.Headless, OutputStyle: settings.OutputStyle,
 			SystemTurns: providers.DescribesSystemTurns(ctx, settings.Provider, settings.Model),
 			Skills:      slices.Contains(names, "Skill"),
+			Model:       settings.Model,
 		},
 	}
 	if settings.Subagent || settings.Headless {

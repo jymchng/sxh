@@ -688,7 +688,14 @@ Claude Code 2.1.339, with a plain API key, sends api.anthropic.com the `claude-c
 - `x-app: cli`, `x-claude-code-session-id` and the request-class headers;
 - `metadata.user_id`.
 
-The parity harness recorded these (docs/cc-parity/harness-report.md). **sxh sends none of them.** sxh identifies as sxh, and its requests are billed as plain API use. History: v0.1.57–v0.1.66 sent the beta alone, and Anthropic refused API keys with "Your credit balance is too low" (owner's report, 2026-12-09). The harness classes `a-betas`, `a-identity-headers` and `b-billing` are this deviation.
+The parity harness recorded these (docs/cc-parity/harness-report.md). **sxh sends none of them.** sxh identifies as sxh, and its requests are billed as plain API use. History: v0.1.57–v0.1.66 sent the beta alone, and Anthropic refused API keys with "Your credit balance is too low" (owner's report, 2026-12-09). The harness classes `b-claude-code-beta-api`, `a-identity-headers` and `b-billing` are this deviation.
+
+## Prompt adaptations (owner decisions)
+
+The prompts are Claude Code 2.1.339's word for word, with these exceptions (harness classes `b-attribution` and `b-product-adaptation`):
+- **No attribution** (ANSWERS.md 2026-12-08). Claude Code sends the first prompt with an attribution reminder ("Attribution for git commits and pull requests …", with its own Co-Authored-By line). Its Bash description ends with "- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present." sxh sends the prompt as plain text and leaves out the Bash line.
+- **The product line** is " - sxh is available as a CLI in the terminal." Claude Code's line also names the desktop app, the web app and the IDE extensions, which sxh does not have (§6).
+- **The identity** stays "a CLI for Claude", for example "You are an agent for sxh, a CLI for Claude." Claude Code says "Anthropic's official CLI for Claude".
 
 ## Streaming text (owner decision, 2026-12-10)
 

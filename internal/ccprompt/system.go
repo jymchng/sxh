@@ -6,7 +6,11 @@
 // docs/cc-parity/captures/prompts.
 package ccprompt
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/providers"
+)
 
 // Product is the name that stands for "Claude Code" where a text names
 // the product itself.
@@ -27,6 +31,9 @@ type Main struct {
 	Skills bool
 	// Memory is the "# Memory" section ("" when auto memory is off).
 	Memory string
+	// Model is the session's model: some models' prompts end with
+	// sections of their own (ModelSections).
+	Model string
 }
 
 // Identity returns the identity line: Claude Code's interactive line,
@@ -46,7 +53,9 @@ func Static(m Main) string {
 		opening = OpeningOutputStyle
 	}
 	turns := ReminderTagsNote
-	if m.SystemTurns {
+	// Claude Code 2.1.339 describes reminder tags to claude-opus-4-8
+	// although it sends it system turns (parity harness, 2026-12-10).
+	if m.SystemTurns && providers.CanonicalClaude(m.Model) != "claude-opus-4-8" {
 		turns = SystemTurnsNote
 	}
 	return opening + "\n\n" + Security + "\n\n" + harnessHead + " - " + turns + hooksNote + "\n - " + PastedContentNote + harnessTail
@@ -56,13 +65,17 @@ func Static(m Main) string {
 // tUs U list); the prompt joins them with a blank line.
 func Sections(m Main) []string {
 	out := []string{Pronouns, ActionCaution, Privacy}
+	if intro := ModelIntro(m.Model); intro != "" {
+		out = append(out, intro)
+	}
 	if g := SessionGuidance(m.Interactive, m.Skills); g != "" {
 		out = append(out, g)
 	}
 	if m.Memory != "" {
 		out = append(out, strings.TrimRight(m.Memory, "\n"))
 	}
-	return append(out, Environment(), ContextManagement, ActDontRederive)
+	out = append(out, Environment(), ContextManagement, ActDontRederive)
+	return append(out, ModelSections(m.Model)...)
 }
 
 // SessionGuidance is the "# Session-specific guidance" section (bundle

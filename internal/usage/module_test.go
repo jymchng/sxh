@@ -532,7 +532,8 @@ func TestFallbackModelOnOverload(t *testing.T) {
 		fb.ErrorKind != "overloaded" || fb.TurnID != tr.ID || fb.Iteration != 1 {
 		t.Fatalf("fallback = %+v", fb)
 	}
-	// The primary was tried twice; the second iteration went straight to
+	// The primary was tried three times (Claude Code 2.1.339 falls back
+	// after the third 529); the second iteration went straight to
 	// the fallback.
 	var primary, backup int
 	for _, r := range f.Requests() {
@@ -543,7 +544,7 @@ func TestFallbackModelOnOverload(t *testing.T) {
 			backup++
 		}
 	}
-	if primary != 2 || backup != 2 {
+	if primary != 3 || backup != 2 {
 		t.Fatalf("requests primary=%d backup=%d", primary, backup)
 	}
 	// Usage is attributed to the model that answered, and priced as it.
