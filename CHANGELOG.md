@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Claude Code 2.1.341 (non-mod retarget).** The compaction prompts (full and partial) are 2.1.341's; Bash `run_in_background` has the new text and a timeout over the maximum is cut (`backgroundTimeoutCutToMs`); Read names UTF-32 LE files; TaskCreate without a subject fails with Claude Code's text; accept-edits mode asks before `mv`; a skill, command or agent with over 64 KB of frontmatter is refused; `/code-review`'s REVIEW.md section and `/insights` (a long transcript is sent whole) match captures of 2.1.341.
+- `--allow-account-switch`: `-p --resume` refuses a session that began with another API key (only a 12-digit salted fingerprint is kept; `model.list` `key_fingerprint`, `key_fingerprint_at_start`, feature `api_key_fingerprint`); `--teleport` help as 2.1.341.
+- Settings: `customHeadersHelper` (headers for the default provider, refreshed on 401/403, no redirects), `lockedEffortLevel` (managed only; `effort_source: "locked"`), `sandbox.credentials.preset` (sandboxed commands cannot read SSH, cloud and similar logins), `blockedMarketplaces`/`strictKnownMarketplaces` path spellings, a top-level `"defaultMode": "default"` starts manual mode; the settings texts and the update-config skill are 2.1.341's.
+- TUI: dialog key hints are lower case; typing while "Yes" is selected in plan approval starts the feedback; the agents view keeps finished sessions for 4 hours.
+- MCP OAuth listens on a random high port; `-p "/compact"` with nothing to compact prints "Error: No messages to compact".
+- Fix: the first turn of a session whose provider key comes from an environment variable no longer fails with a storage version conflict.
+
 ## v0.1.78 — 2026-12-10 — @ mentions inside slash-command arguments; mods protocol and daemon-side drawing (area 4)
 
 - **`@` mentions inside a slash command's arguments** (`/goal fix @src/ma`) open the mention list, as in Claude Code; the command's own argument list used to win.

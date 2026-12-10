@@ -109,3 +109,10 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - [docs] `BASH_DEFAULT_TIMEOUT_MS=300000` is recommended so that a long subagent command does not go to the background and let the run exit 0 early<br>source: [handoff/digest-platform-partial.md#Headless](../handoff/digest-platform-partial.md)<br>sxh: not applicable (advice for Claude Code's wait-then-exit; sxh -p ends with the turn and leaves background work to sxh-daemon (D15)); note: BASH_DEFAULT_TIMEOUT_MS itself is read nowhere in sxh
 - [survey] Reporters measured the `sdk-cli` entrypoint (`-p`) using 1.8–3x more of the 5-hour window per token than interactive `cli` (2.1.282, open issue)<br>bundle: `sdk-cli`<br>source: [handoff/survey-sources.md#row 110](../handoff/survey-sources.md)<br>sxh: not applicable (Anthropic subscription usage windows; sxh has none)
 - [survey] In `-p`/stream-json, a `<task-notification>` queued mid-turn is dropped (672 of 1024 in the report). Hook `additionalContext` is lost the same way; notifications that arrive while idle do get through (2.1.296, open)<br>source: [handoff/survey-sources.md#row 105](../handoff/survey-sources.md)<br>sxh: unknown (Claude Code defect report; sxh -p ends with its turn and sxh-daemon keeps later inputs durably, but no test covers a &lt;task-notification&gt; or hook additionalContext queued mid-turn under -p)
+
+
+## Changed in 2.1.340 and 2.1.341 (checked 2026-12-10)
+
+From [diff-2.1.339-2.1.341.md](../diff-2.1.339-2.1.341.md) and the side-by-side captures in [captures/cc-2.1.341/](../captures/cc-2.1.341/).
+
+- 2.1.341: `-p "/compact"` with nothing to compact prints "Error: No messages to compact" (2.1.339 printed a blank line)<br>source: live<br>sxh: matching (retarget 2026-12-10)
