@@ -3,6 +3,7 @@ package render
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"testing"
 
@@ -42,6 +43,14 @@ func TestPaneAskedAcrossSessions(t *testing.T) {
 	if err != nil || isPlaced(t, v) {
 		t.Fatalf("unasked at 120 columns: %v %v", v, err)
 	}
+	if r, _ := jsrt.Field(v, "reason"); r != "unasked below 144 columns (120 now): placed when the person opens it, or when the terminal is widened to 144 columns" {
+		t.Fatalf("reason %q", r)
+	}
+	// Held while it waits unplaced: another plugin's open is refused.
+	if _, err := s1.Open(ctx, "other", PaneArgs{ModPane: modPane("tick")}, true, ""); err == nil ||
+		err.Error() != `other: ui.open: pane "tick" is held by clock: pick another id, or wait until clock closes it (host check)` {
+		t.Fatalf("held pane: %v", err)
+	}
 	if _, err := s1.Open(ctx, "clock", PaneArgs{ModPane: modPane("tick")}, true, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +58,7 @@ func TestPaneAskedAcrossSessions(t *testing.T) {
 	var g map[string]any
 	_ = json.Unmarshal(b, &g)
 	pp, _ := g["pluginPanes"].(map[string]any)
-	if g["numStartups"] != float64(3) || pp["other"] != float64(1) || len(pp["asked"].(map[string]any)["clock"].([]any)) != 1 {
+	if g["numStartups"] != float64(3) || pp["other"] != float64(1) || fmt.Sprint(pp["asked"]) != "[map[id:tick plugin:clock]]" {
 		t.Fatalf("global file = %s", b)
 	}
 
@@ -59,6 +68,12 @@ func TestPaneAskedAcrossSessions(t *testing.T) {
 	}
 	if v, _ := s2.Open(ctx, "clock", PaneArgs{ModPane: modPane("other")}, false, ""); isPlaced(t, v) {
 		t.Fatalf("another id of the plugin is seated: %v", v)
+	}
+	narrow := newSession()
+	narrow.columns = 100
+	v, _ = narrow.Open(ctx, "clock", PaneArgs{ModPane: modPane("tick")}, false, "")
+	if r, _ := jsrt.Field(v, "reason"); r != "unasked below 110 columns (100 now, an id the person opened before): placed when the person opens it, or when the terminal is widened to 110 columns" {
+		t.Fatalf("reason %q", r)
 	}
 	if err := s2.ClosePane("tick", "", "person", nil); err != nil {
 		t.Fatal(err)

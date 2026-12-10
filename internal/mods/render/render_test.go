@@ -578,3 +578,37 @@ export const register = (on) => {
 		t.Fatalf("the hook's own plugin drew with its restyle: %s", j)
 	}
 }
+
+// A $.state write while a drawing that read it is in flight: the stale
+// answer is not kept, and clients are told to ask again (the band that
+// never came back after a turn, live-captures §6).
+func TestStateSetDuringDraw(t *testing.T) {
+	src := `import { atom, read } from 'claude-code'
+const a = atom({ plugin: 'slow', key: 'a' }, 0)
+export const register = (on) => {
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e) => {
+    const v = await read($, a)
+    await $.clock.sleep(200)
+    const { Text } = $.ui.resolve(e)
+    return <Text>v{String(v)}</Text>
+  })
+}`
+	s, _, em := open(t, writeMod(t, "slow", src))
+	ctx := context.Background()
+	go func() {
+		time.Sleep(80 * time.Millisecond)
+		s.OnStateSet(host.StateRef{Plugin: "slow", Key: "a"})
+	}()
+	before := len(em.of("mods.invalidate"))
+	r, err := s.Render(ctx, render.RenderParams{Component: "AbovePrompt", Plugin: "slow", RequestID: "slow"})
+	if err != nil || r.Engine {
+		t.Fatalf("draw: %+v %v", r, err)
+	}
+	r2, _ := s.Render(ctx, render.RenderParams{Component: "AbovePrompt", Plugin: "slow", RequestID: "slow"})
+	if r2.Cached {
+		t.Fatal("the drawing made before the write was kept")
+	}
+	if len(em.of("mods.invalidate")) <= before {
+		t.Fatal("no mods.invalidate for the stale drawing")
+	}
+}
