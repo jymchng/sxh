@@ -7,16 +7,6 @@
   "run": "^errors/"
  },
  {
-  "id": "c-daemon-health",
-  "class": "c",
-  "field": "^(stderr|exit_code)$",
-  "sxh": "(did not become healthy|^1$)",
-  "run": "^thinking/budget",
-  "title": "sxh-daemon did not start within 5 s on the loaded machine",
-  "note": "An environment failure of that run, not a parity difference; rerun it.",
-  "location": ""
- },
- {
   "id": "a-title-body",
   "field": "^body\\..*$",
   "class": "a",
