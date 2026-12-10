@@ -53,12 +53,12 @@ const (
 )
 
 type effortUI struct {
-	shown   string // the effort notice last shown ("" = none yet)
+	shown string // the effort notice last shown ("" = none yet)
 	// displayed is that notice as it showed (effortNoticeText).
 	displayed string
-	pending string // a notice waiting for the notifications row
-	suffix  string // added to the next effort record (" · Ultracode on")
-	capped  string // the next effort record's cap text
+	pending   string // a notice waiting for the notifications row
+	suffix    string // added to the next effort record (" · Ultracode on")
+	capped    string // the next effort record's cap text
 }
 
 func effortState(m *Model) *effortUI { return feature[effortUI](m, "effort_ui") }
