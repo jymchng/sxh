@@ -111,6 +111,13 @@ func writeValidation(w io.Writer, r plugins.Report, manifest string) {
 		}
 		fmt.Fprintln(w)
 	}
+	if r.Module != nil && len(r.Module.Notes) > 0 {
+		fmt.Fprintf(w, "Validating hooks: %s\n\n", r.Module.HooksFile)
+		for _, n := range r.Module.Notes {
+			fmt.Fprintf(w, "  ❯ %s\n", n)
+		}
+		fmt.Fprintln(w)
+	}
 	if len(r.Components) > 0 {
 		fmt.Fprint(w, "Provides:\n\n")
 		for _, c := range r.Components {

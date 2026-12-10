@@ -44,7 +44,7 @@ func TestHooksModuleRefusals(t *testing.T) {
 	write(".claude-plugin/plugin.json", `{"name":"m"}`)
 	for hooks, want := range map[string]string{
 		`{"modules":["./a.ts","./b.ts"]}`: `hooks.json "modules" lists 2 paths; a plugin has one hooks module`,
-		`{"modules":["../../x.ts"]}`:         `the hooks module "../../x.ts" is outside the plugin's folder`,
+		`{"modules":["../../x.ts"]}`:      `the hooks module "../../x.ts" is outside the plugin's folder`,
 		`{"modules":["./a.py"]}`:          `the hooks module "./a.py" is not a code file (.ts .tsx .jsx .js .mjs .cjs .mts .cts)`,
 		`{"modules":["./none.ts"]}`:       `the hooks module "./none.ts" does not exist`,
 	} {
@@ -72,5 +72,19 @@ func TestHooksModuleRefusals(t *testing.T) {
 	}
 	if DevModsDir("/c", "s1") != "/c/dev-mods/s1" {
 		t.Fatal(DevModsDir("/c", "s1"))
+	}
+}
+
+func TestValidateModuleLines(t *testing.T) {
+	r := Validate(filepath.Join(samplesDir(), "probe"))
+	if !r.Valid || r.Module == nil || len(r.Module.Notes) != 9 || len(r.Warnings) != 0 {
+		t.Fatalf("%+v %+v", r, r.Module)
+	}
+	if r.Module.Notes[2] != "./register.tsx gating hook without .catch: tool.run{tool=mcp__probe__echo}" {
+		t.Fatal(r.Module.Notes[2])
+	}
+	bad := Validate(filepath.Join(samplesDir(), "broken-syntax"))
+	if bad.Valid {
+		t.Fatal("broken-syntax validated")
 	}
 }

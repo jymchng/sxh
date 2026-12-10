@@ -43,6 +43,8 @@ type Report struct {
 	UndeclaredHosts []string  `json:"undeclared_hosts"`
 	Errors          []string  `json:"errors"`
 	Warnings        []string  `json:"warnings"`
+	// Module is the hooks module's scan (validate_modules.go).
+	Module *ModuleValidation `json:"module,omitempty"`
 }
 
 var urlRE = regexp.MustCompile(`https?://[A-Za-z0-9._~%:@\[\]-]+`)
@@ -94,6 +96,8 @@ var knownManifestKeys = map[string]bool{
 	"agents": true, "hooks": true, "mcpServers": true, "outputStyles": true, "themes": true,
 	"hosts": true, "author": true, "homepage": true, "repository": true, "license": true, "keywords": true,
 	"monitors": true, "experimental": true, "$schema": true, "dependencies": true,
+	// Read by mods (validate_modules.go).
+	"types": true, "engines": true, "userConfig": true, "network": true,
 }
 
 // Validate inspects a plugin directory without enabling anything and
@@ -170,7 +174,7 @@ func Validate(dir string) Report {
 			}
 		}
 	}
-	if len(r.Components) == 0 {
+	if len(r.Components) == 0 && !hasHooksModule(p) {
 		r.Warnings = append(r.Warnings, "plugin provides no components")
 	}
 
@@ -243,6 +247,9 @@ func Validate(dir string) Report {
 	}
 	if len(r.Executables) > 0 {
 		r.Warnings = append(r.Warnings, "hooks, MCP servers and bundled executables run with your user's rights")
+	}
+	if r.Module = ValidateModule(p); r.Module != nil {
+		r.Errors = append(r.Errors, r.Module.Errors...)
 	}
 	r.Valid = len(r.Errors) == 0
 	return r
