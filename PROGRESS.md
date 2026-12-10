@@ -4,6 +4,25 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-10 22:00 CET
+
+**Landed:**
+- **v0.1.79** (tag on 1be0bf69): mods areas 2–5 and the Claude Code 2.1.341 retarget. ci passed on the first attempt after the envx alias fix; released with 10 assets.
+- **v0.1.80** (7565341d), pushed to main; ci is running, then the tag. It contains:
+  - mods area 3's final work (b7c0a650): session.load at a branch or rewind point, plugin rows reaching the next request, the prompt box only for readers;
+  - the background-hint fix (wlhint): `HintDeadline` looked only at drawn blocks, so a command started in the same Update never armed its 3 s hint. A product bug, older than v0.1.78; 20/20 runs pass on pty and tmux;
+  - mods area 5: the caret as Claude Code 2.1.341 draws it (reverse cell, hidden cursor parked on it; plan A3 rewritten); hub placeholder and empty-state paragraph;
+  - the env vars (owner decision): Claude Code's variables plus `SXH_VERSION` and `AI_AGENT=sxh_<v>_agent` for Bash, hooks, MCP stdio and statusLine (`session.child_env`); one stdio MCP process per session, stopped when the last client detaches or its connection drops (2 s grace); subagent hooks read the main session's id;
+  - the retry notice (owner question): a permanent transcript row in Claude Code too, now placed where /permissions closed; the idle `/permissions` record; the Recently blocked "esc to …" line;
+  - slash commands mid-turn (owner question): studied per command live. No transcript row in Claude Code; the outcome is a notice. Aligned `/diff` and unknown names (queued), dismissal notices, `/model` and `/effort` notices, and one-row cut of long notices.
+  - test hardening: TestCallMetaAndIdleLimit's progress margin.
+
+**In flight:** the `/btw` panel as Claude Code 2.1.341's modal pane (worktree-agent-midturncmd).
+
+**Tests:** gofmt, vet and build are clean; the changed packages and the e2e scenarios pass. `internal/history` and two `internal/agents` tests timed out once at load 86–105 and passed on rerun.
+
+**Decisions:** the owner's description of mid-turn `/model` rows did not reproduce on 2.1.341 or 2.1.337; we asked the owner for a screen. Hub: "New ones default to a git worktree" is left out, because sxh's hub defaults to the shared workspace.
+
 ## 2026-12-10 15:30 CET
 
 **Landed:**
