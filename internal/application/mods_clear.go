@@ -104,12 +104,12 @@ func (s *Services) ModsClientExit(ctx context.Context, sessionID, reason string)
 	r.close(context.WithoutCancel(ctx), reason)
 }
 
-// modsOpenOnAttach loads a root session's mods when a client opens it,
-// as Claude Code loads them when the session starts: status rows and the
-// band show before the first prompt, and session.start still runs before
-// it (the first prompt waits for the load). It runs in the background,
-// so attaching does not wait on it.
-func (s *Services) modsOpenOnAttach(ctx context.Context, sessionID string) {
+// ModsLoad loads a root session's mods when the terminal that runs it
+// opens it (session.attach {load_mods}), as Claude Code loads them when
+// it starts: status rows and the band show before the first prompt, and
+// session.start still runs before it (the first prompt waits for the
+// load). It runs in the background, so attaching does not wait on it.
+func (s *Services) ModsLoad(ctx context.Context, sessionID string) {
 	if s.modsMod() == nil {
 		return
 	}

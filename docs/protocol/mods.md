@@ -330,8 +330,10 @@ through the methods and events above and the session's own ones.
   id. `plugin_dirs` and `plugin_dirs_no_mcp` carry over.
 - A `-p` run's mod load failure is a `system` item with
   `subtype: "mod_notice"` and `stderr: true`.
-- Loading: a client's `session.attach` (any role but observer) loads the
-  session's mods in the background, as Claude Code loads them at startup;
+- Loading: `session.attach {load_mods: true}` (feature
+  `session_attach_load_mods`; any role but observer), which the terminal
+  that runs the session sends, loads the session's mods in the
+  background, as Claude Code loads them at startup;
   `session.start` still runs before the first prompt, which waits for the
   load. `session.detach {reason}` ends them (see docs/protocol.md).
 - `prompt.mention`, `prompt.attachment` (each engine notice, by Claude

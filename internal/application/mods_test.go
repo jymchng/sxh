@@ -594,6 +594,7 @@ export const register = on => {
 	if _, err := app.SessionAttach(ctx, a.ID, "c1", "controller", attachment.Admin); err != nil {
 		t.Fatal(err)
 	}
+	app.ModsLoad(ctx, a.ID) // session.attach {load_mods}
 	waitLog("start;")
 	if _, err := app.SessionDetach(ctx, a.ID, "c1"); err != nil {
 		t.Fatal(err)
@@ -603,6 +604,7 @@ export const register = on => {
 	if _, err := app.SessionAttach(ctx, a.ID, "c2", "controller", attachment.Admin); err != nil {
 		t.Fatal(err)
 	}
+	app.ModsLoad(ctx, a.ID)
 	waitLog("start;prompt_input_exit;start;")
 }
 

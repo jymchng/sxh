@@ -369,6 +369,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.OnEvent(event.SessionCompacted, m.onSessionCompacted)
 	s.OnEvent(event.InstructionsLoaded, m.onInstructionsLoaded)
 	s.OnEvent(event.SessionConfigChanged, m.postModelSwitch)
+	s.OnEvent(event.SessionConfigChanged, m.dropSelection)
 	s.RegisterWorktreeHookProvider(m.worktreeHookFor)
 	m.registerFileHooks(s.OnEvent)
 	s.RegisterConfigValidator(application.ConfigModel, m.preModelSwitch)

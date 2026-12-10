@@ -5877,7 +5877,7 @@
     "tests": "TestScanAsClaudeCode, TestScanEdgesAsClaudeCode, TestModsScanSecretsOffered"
   },
   "MOD-133": {
-    "impl": "internal/application/mods_clear.go ModsClientExit, modsOpenOnAttach; internal/server/routes_core.go; internal/tui/daemonlink/client.go ExitReason",
+    "impl": "internal/application/mods_clear.go ModsClientExit, ModsLoad; internal/server/routes_core.go; internal/tui/daemonlink/client.go ExitReason",
     "notes": "",
     "status": "done",
     "tests": "TestModsOpenAndExit"

@@ -202,7 +202,7 @@ func (m *Model) resumeFromPicker(id string) tea.Cmd {
 func (m *Model) resumeAttach(id string, failed func(m *Model, err error) tea.Cmd) tea.Cmd {
 	link, ctx, role, old := m.o.Link, m.ctx, m.o.Role, m.s.ID()
 	return async(func() func(*Model) tea.Cmd {
-		snap, err := link.Attach(ctx, id, role)
+		snap, err := link.Attach(daemonlink.LoadMods(ctx), id, role)
 		if err == nil && old != id {
 			_ = link.Detach(ctx, old)
 		}

@@ -276,6 +276,17 @@ func ExitReason(ctx context.Context, reason string) context.Context {
 	return context.WithValue(ctx, exitReasonKey{}, reason)
 }
 
+// loadModsKey marks a context whose Attach loads the session's mods.
+type loadModsKey struct{}
+
+// LoadMods marks ctx so that Attach asks the daemon to load the
+// session's mods now (session.attach {load_mods}, feature
+// session_attach_load_mods), as Claude Code loads them when it starts:
+// the terminal that runs the session asks, a viewer does not.
+func LoadMods(ctx context.Context) context.Context {
+	return context.WithValue(ctx, loadModsKey{}, true)
+}
+
 // userNamedKey marks a context whose CreateSession name is the user's.
 type userNamedKey struct{}
 
@@ -351,6 +362,9 @@ func (l *Client) attach(ctx context.Context, sessionID string, role Role) error 
 func (l *Client) attachOn(ctx context.Context, c *client.Client, sessionID string, role Role) (client.SessionSocket, error) {
 	var out map[string]any
 	params := map[string]any{"session_id": sessionID, "client_id": l.opts.ClientID, "role": string(role)}
+	if load, _ := ctx.Value(loadModsKey{}).(bool); load {
+		params["load_mods"] = true
+	}
 	if c == nil {
 		// Never await here: redialControl attaches through this.
 		var err error

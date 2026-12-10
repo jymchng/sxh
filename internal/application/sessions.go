@@ -388,9 +388,6 @@ func (s *Services) SessionAttach(ctx context.Context, sessionID, clientID, roleS
 		return nil, err
 	}
 	s.modsAttached(ctx, sessionID, clientID, true) // mods: session.attach
-	if role != attachment.Observer {
-		s.modsOpenOnAttach(ctx, sessionID) // mods: loaded at session open (a viewer does not run them)
-	}
 	active, err := s.repos.Attachments.ActiveBySessionTx(ctx, s.db.SQL(), sessionID)
 	if err != nil {
 		return nil, err
