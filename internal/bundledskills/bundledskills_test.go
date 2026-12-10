@@ -1,10 +1,13 @@
 package bundledskills
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sxh-io/sxh/internal/instructions"
 )
 
 // testdata/cc holds the prompts Claude Code 2.1.337 sent for each bundled
@@ -23,6 +26,7 @@ type testFacts struct {
 }
 
 func (f *testFacts) Workspace() string  { return f.ws }
+func (f *testFacts) SessionID() string  { return "sid1" }
 func (f *testFacts) UserDir() string    { return f.home }
 func (f *testFacts) GitRepo() bool      { return f.git }
 func (f *testFacts) WorktreeHook() bool { return false }
@@ -80,6 +84,8 @@ func TestPromptsAreClaudeCodes(t *testing.T) {
 		{"verify", "verify_0", ""}, {"verify", "verify_A", "ARGSX"},
 		{"loop", "loop_EMPTY", ""}, {"loop", "loop_5m", "5m"},
 		{"loop", "loop_5m_foo", "5m /foo"}, {"loop", "loop_check_the_deploy", "check the deploy"},
+		{"claude-api", "claude-api_0", ""}, {"claude-api", "claude-api_A", "ARGSX"},
+		{"plugin-authoring", "plugin-authoring_0", ""}, {"plugin-authoring", "plugin-authoring_A", "ARGSX"},
 	} {
 		t.Run(c.capture, func(t *testing.T) {
 			s, ok := Lookup(c.skill)
@@ -152,7 +158,7 @@ func TestRegistration(t *testing.T) {
 	for _, s := range All() {
 		names = append(names, s.Name)
 	}
-	if got := strings.Join(names, ","); got != "dataviz,update-config,verify,debug,simplify,batch,fewer-permission-prompts,doctor,loop,run,run-skill-generator" {
+	if got := strings.Join(names, ","); got != "dataviz,update-config,verify,debug,simplify,batch,fewer-permission-prompts,doctor,loop,run,run-skill-generator,keybindings-help,claude-api,plugin-authoring,init" {
 		t.Fatalf("order %s", got)
 	}
 	want := map[string]struct {
@@ -178,6 +184,16 @@ func TestRegistration(t *testing.T) {
 			s.DisableModelInvocation != w.hidden || s.SurvivesKillSwitch != w.survives {
 			t.Errorf("%s: %+v", name, s)
 		}
+	}
+	if s, _ := Lookup("keybindings-help"); !s.ModelOnly || s.DisableModelInvocation {
+		t.Error("keybindings-help is Claude Code's userInvocable: false skill")
+	}
+	var ranked []string
+	for _, n := range []string{"plugin-authoring", "init", "run-skill-generator", "claude-api", "keybindings-help"} {
+		ranked = append(ranked, fmt.Sprint(Rank(n)))
+	}
+	if got := strings.Join(ranked, ","); got != "14,16,15,11,2" {
+		t.Errorf("ranks %s", got)
 	}
 	if s, ok := Lookup("proactive"); !ok || s.Name != "loop" {
 		t.Error("/proactive is not /loop")
@@ -309,5 +325,74 @@ func TestDoctorPromptAudit(t *testing.T) {
 	got := s.Render("prompt-audit src/prompts", nil)
 	if !strings.HasPrefix(got, "I ran `/doctor prompt-audit`, which hands off to the bundled claude-api skill's prompt audit. That skill is not available in this session") {
 		t.Fatalf("%q", got)
+	}
+}
+
+// TestClaudeAPILanguage checks Claude Code's detected-language section
+// (captured in a workspace with go.mod, and with pyproject.toml).
+func TestClaudeAPILanguage(t *testing.T) {
+	s, _ := Lookup("claude-api")
+	dir, err := Extract(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ file, capture, args string }{
+		{"go.mod", "claude-api_go", ""}, {"go.mod", "claude-api_go_A", "ARGSX"},
+		{"pyproject.toml", "claude-api_python", ""},
+	} {
+		ws := t.TempDir()
+		if err := os.WriteFile(filepath.Join(ws, c.file), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got := strings.ReplaceAll(s.Render(c.args, &testFacts{ws: ws, home: "/home/u/.sxh"}), dir, "{{DIR}}/claude-api")
+		sameText(t, c.capture, got, cc(t, c.capture))
+	}
+}
+
+// TestDetectAPILanguage pins the precedence and markers observed in
+// Claude Code 2.1.339 (top-level names only).
+func TestDetectAPILanguage(t *testing.T) {
+	for _, c := range []struct {
+		files []string
+		want  string
+	}{
+		{nil, ""}, {[]string{"sub/a.go"}, ""}, {[]string{"a.go"}, "go"}, {[]string{"go.mod", "package.json"}, "typescript"},
+		{[]string{"Cargo.toml", "main.rs"}, ""}, {[]string{"a.js"}, ""}, {[]string{"a.kt"}, ""}, {[]string{"a.ts", "b.py"}, "python"},
+		{[]string{"x.csproj"}, "csharp"}, {[]string{"Gemfile"}, "ruby"}, {[]string{"requirements.txt"}, "python"},
+		{[]string{"pom.xml"}, "java"}, {[]string{"composer.json"}, "php"}, {[]string{"a.tsx"}, "typescript"},
+		{[]string{"tsconfig.json"}, "typescript"}, {[]string{"Pipfile"}, "python"}, {[]string{"build.gradle"}, "java"},
+		{[]string{"build.gradle.kts"}, ""}, {[]string{"build.sbt"}, ""}, {[]string{"pom.xml", "go.mod"}, "java"},
+		{[]string{"go.mod", "Gemfile"}, "go"}, {[]string{"Gemfile", "x.csproj"}, "ruby"}, {[]string{"x.csproj", "composer.json"}, "csharp"},
+		{[]string{".x.py"}, "python"}, {[]string{"go.mod/x"}, "go"},
+	} {
+		ws := t.TempDir()
+		for _, f := range c.files {
+			p := filepath.Join(ws, f)
+			if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := DetectAPILanguage(ws); got != c.want {
+			t.Errorf("%v: %q, want %q", c.files, got, c.want)
+		}
+	}
+}
+
+// TestInit: /init is instructions.InitPrompt (AGENTS.md), whatever the
+// arguments, as Claude Code's prompt ignores them.
+func TestInit(t *testing.T) {
+	s, ok := Lookup("init")
+	if !ok {
+		t.Fatal("no init")
+	}
+	want, _ := instructions.InitPrompt("", nil)
+	if s.Render("", nil) != want || s.Render("ARGSX", nil) != want {
+		t.Error("init prompt")
+	}
+	if s.Description != "Initialize a new AGENTS.md file with codebase documentation" {
+		t.Errorf("description %q", s.Description)
 	}
 }

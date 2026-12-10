@@ -64,6 +64,9 @@ type Skill struct {
 	// DisableModelInvocation keeps the skill out of the model's listing
 	// (the user can still run /name).
 	DisableModelInvocation bool
+	// ModelOnly keeps the user from running /name: only the model
+	// invokes the skill (Claude Code's userInvocable: false).
+	ModelOnly bool
 	// SurvivesKillSwitch keeps the skill when disableBundledSkills is
 	// on (Claude Code's survivesBundledKillSwitch: /doctor).
 	SurvivesKillSwitch bool
@@ -148,7 +151,7 @@ type LoopFile struct {
 // All lists the bundled skills in Claude Code's registration order
 // (which is also the order of the model's skill listing).
 func All() []Skill {
-	return []Skill{dataviz(), updateConfig(), verify(), debug(), simplify(), batch(), fewerPermissionPrompts(), doctor(), loop(), run(), runSkillGenerator()}
+	return []Skill{dataviz(), updateConfig(), verify(), debug(), simplify(), batch(), fewerPermissionPrompts(), doctor(), loop(), run(), runSkillGenerator(), keybindingsHelp(), claudeAPI(), pluginAuthoring(), initSkill()}
 }
 
 // registrationOrder is Claude Code 2.1.337's registration order of its
@@ -158,6 +161,7 @@ func All() []Skill {
 var registrationOrder = []string{
 	"dataviz", "update-config", "keybindings-help", "code-review", "verify", "debug", "simplify", "batch",
 	"fewer-permission-prompts", "doctor", "loop", "claude-api", "workflow-authoring", "run", "plugin-authoring", "run-skill-generator",
+	"init",
 }
 
 // Rank is a bundled skill's place in Claude Code's registration order
