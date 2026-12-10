@@ -91,9 +91,9 @@ opened from, and what else showed in those flows.
 | Selected row | marker and name in the selection colour (153); other names dim (246) | same since this change | **Aligned** |
 | Session you came from | bold name | bold name | Same |
 | Unnamed session label | First three words of the prompt and `…` | The prompt (dispatch sets the name) | Difference kept (sxh names the session at dispatch) |
-| Dispatch input | `describe a task for a new session` | `start a task · @ for agent or workspace` | Kept (HUB-10 wording) |
+| Dispatch input | `describe a task for a new session` | `describe a task for a new session` | Matching since 2026-12-10 (was `start a task · @ for agent or workspace`; 2.1.341 capture docs/mods/captures/83) |
 | Footer | `<model> · enter to open · space to reply · ctrl+x to remove · ? for shortcuts` | same words | Aligned in f133dc5 |
-| Empty view | three groups with a line each, a paragraph | same structure, sxh words | Same structure |
+| Empty view | three groups with a line each, a paragraph | same; the paragraph is Claude Code 2.1.341's with "sxh" for "Claude" (2026-12-10); Working's line leaves out "New ones default to a git worktree" | Matching but that sentence: sxh's hub starts new sessions in the shared workspace (`Defaults{Isolate: "shared"}`, internal/tui/hub/hub.go), a worktree only after `/isolate worktree` or the form, so the sentence would be false |
 
 ## 3. Keys and confirmations
 
@@ -325,9 +325,10 @@ Kept by earlier owner decisions or sxh requirements (§7 still applies):
 
 1. **Header lines**: sxh names the client, the daemon, the defaults of new
    sessions and the refresh mode; Claude Code shows its logo block.
-2. **Dispatch placeholder** (HUB-10): `start a task · @ for agent or
-   workspace, ! for a shell job`; Claude Code `describe a task for a new
-   session`.
+2. **Dispatch placeholder** (HUB-10): aligned 2026-12-10 to Claude Code's
+   `describe a task for a new session` (2.1.341, docs/mods/captures/83);
+   sxh's own `start a task · @ for agent or workspace, ! for a shell job`
+   is gone.
 3. **Notice line** (HUB-21): aligned in §10.6. A notice stands in the
    footer's row in both, and the exit line is Claude Code's. What stays
    is how long a notice shows (§10.9 point 1).

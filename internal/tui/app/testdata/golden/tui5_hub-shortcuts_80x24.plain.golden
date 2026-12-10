@@ -15,7 +15,7 @@ new: default model · default effort · /home/dev/src/calc · shared workspace
   ∙ calc-mod         idle                                                    58m
   ∙ flaky test hunt  provider error: rate limited                             1h
 ────────────────────────────────────────────────────────────────────────────────
-❯ start a task · @ for agent or workspace
+❯ describe a task for a new session
 ────────────────────────────────────────────────────────────────────────────────
   shift+↑/↓ to reorder      ctrl+j for newline      esc to return
   ctrl+r to rename          @ to mention            ? to close

@@ -31,7 +31,7 @@ func runLinear(ctx context.Context, link daemonlink.Link, sid string, role daemo
 	if role == "" {
 		role = daemonlink.RoleApprover
 	}
-	snap, err := link.Attach(ctx, sid, role)
+	snap, err := link.Attach(daemonlink.LoadMods(ctx), sid, role)
 	if err != nil {
 		fmt.Fprintln(out, "error: attach:", err)
 		return exitError

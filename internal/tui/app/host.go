@@ -246,7 +246,7 @@ func (m *Model) newSessionReq(o newSessionOpts) tea.Cmd {
 			// daemon's environment, as for the launcher.
 			_, _ = daemonlink.ApplyLaunchEnv(ctx, link, caps, info.ID, environ)
 		}
-		snap, err := link.Attach(ctx, info.ID, role)
+		snap, err := link.Attach(daemonlink.LoadMods(ctx), info.ID, role)
 		if err != nil {
 			return newSessionMsg{err: err, opts: o}
 		}

@@ -65,15 +65,23 @@ func (s *Services) ModsFacts(ctx context.Context, sessionID string) (events.Fact
 // message per user or assistant message, tool calls and results folded
 // in.
 func (s *Services) ModsMessages(ctx context.Context, sessionID, agentID string) ([]events.Message, error) {
+	out, _, err := s.modsMessages(ctx, sessionID, agentID)
+	return out, err
+}
+
+// modsMessages is ModsMessages with each message's last item id (where
+// a branch or rewind through it cuts).
+func (s *Services) modsMessages(ctx context.Context, sessionID, agentID string) ([]events.Message, []string, error) {
 	id := sessionID
 	if agentID != "" {
 		id = agentID
 	}
 	items, err := s.ConversationList(ctx, id, 0, 0)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var out []events.Message
+	var lasts []string
 	last := func(role string) *events.Message {
 		if n := len(out); n > 0 && out[n-1].Role == role {
 			return &out[n-1]
@@ -81,10 +89,23 @@ func (s *Services) ModsMessages(ctx context.Context, sessionID, agentID string) 
 		out = append(out, events.Message{Role: role})
 		return &out[len(out)-1]
 	}
+	mark := func(itemID string) {
+		for len(lasts) < len(out) {
+			lasts = append(lasts, "")
+		}
+		if len(out) > 0 {
+			lasts[len(out)-1] = itemID
+		}
+	}
 	for _, it := range items {
 		var c map[string]any
 		_ = json.Unmarshal(it.Content, &c)
 		text, _ := c["text"].(string)
+		if m, ok := modRowMessage(it); ok {
+			out = append(out, m)
+			mark(it.ID)
+			continue
+		}
 		switch it.Type {
 		case conversation.UserMessage:
 			out = append(out, events.Message{Role: "user", Text: text, UUID: it.ID})
@@ -123,13 +144,14 @@ func (s *Services) ModsMessages(ctx context.Context, sessionID, agentID string) 
 			}
 			m.ToolResults = append(m.ToolResults, events.ToolResult{ToolUseID: id, Text: out, IsError: isErr})
 		}
+		mark(it.ID)
 	}
 	for i := range out {
 		if out[i].ToolUses == nil {
 			out[i].ToolUses = []events.ToolUse{}
 		}
 	}
-	return out, nil
+	return out, lasts, nil
 }
 
 // ModsAbort answers $.turn.abort: the running turn is cancelled, its

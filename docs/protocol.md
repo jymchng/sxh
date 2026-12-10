@@ -270,9 +270,17 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
   listed (hub status `idle`, `session_status: COMPLETED`) until archived;
   history, conversation and events are kept. Calling it on a `COMPLETED` or
   `FAILED` session answers `terminated: false`; on an archived one, -32002.
-- `session.attach {session_id, client_id?, role}` → `Attachment` — binds the
-  connection identity on first use; role dominance applies under auth
-- `session.detach {session_id, client_id?}` → `{detached}`
+- `session.attach {session_id, client_id?, role, load_mods?}` → `Attachment` — binds the
+  connection identity on first use; role dominance applies under auth.
+  `load_mods` (feature `session_attach_load_mods`): the client runs the
+  session, so its mods load now, in the background, as Claude Code's load
+  when it starts (an observer's is ignored)
+- `session.detach {session_id, client_id?, reason?}` → `{detached}`.
+  `reason` (feature `session_detach_reason`), `prompt_input_exit` or
+  `other`, says the client leaves the session for good (an interactive
+  exit, the end of a headless run): when no client stays attached, the
+  session's mods hear `session.end` with it and unload; the next client
+  that attaches loads them again
 
 - **Reduced modes** (feature `reduced_mode`): the session config key
   `reduced_mode` is `bare` (Claude Code's `--bare`) or `safe`

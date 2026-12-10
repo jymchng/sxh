@@ -768,7 +768,7 @@ func TestBackendNounEdges(t *testing.T) {
 		"abortBad":       "ERR: edge: $.turn.abort: takes { turnId }: the id turn.start handed this plugin",
 		"abortUnknown":   "ERR: edge: $.turn.abort: no turn t2",
 		"agents":         "[{\"description\":\"d\",\"id\":\"a1\",\"name\":\"n\",\"parentId\":\"p\",\"status\":\"running\",\"type\":\"general-purpose\"},{\"description\":\"\",\"id\":\"a2\",\"status\":\"done\",\"type\":\"\"}]",
-		"authorize":      "ERR: edge: $.session.authorize: sxh holds no Anthropic account credential (its providers keep their own keys)",
+		"authorize":      "ERR: edge: $.session.authorize: this session has no first-party credential to authorize",
 		"classify":       "Feature",
 		"classifyBad":    "ERR: edge: $.model.classify: takes (text, labels)",
 		"classifyNone":   "true",

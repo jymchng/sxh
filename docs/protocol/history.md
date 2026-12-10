@@ -14,6 +14,7 @@ Capability strings (`runtime.capabilities.features`):
 | `context_accounting` | `session.context` |
 | `context_categories` | `session.context` splits its breakdown into Claude Code's `/context` categories and lists MCP tools, custom agents and skills |
 | `session_fork` | `session.fork` (also `--fork-session`) |
+| `fork_at_item` | `session.fork {at_item_id}` |
 | `session_rewind` | `session.rewind`, `session.unrewind`, `session.checkpoints`, `conversation.list {include_rewound}` |
 | `file_snapshots` | pre-image snapshots of write tools; `mode: code\|both` rewinds |
 | `session_changes` | `session.changes` (per-turn change sources for `/diff`) |
@@ -392,7 +393,7 @@ invalid value is ignored.
 
 ### `session.fork`
 
-Params: `{session_id, at_turn_id?, position?: "after"|"before", name?}`
+Params: `{session_id, at_turn_id? | at_item_id?, position?: "after"|"before", name?}`
 Role: **controller** on the source (and a controller-level connection).
 Result: the new `Session` (`kind: "fork"`, `parent_session_id`,
 `forked_from_turn_id`).
@@ -400,7 +401,11 @@ Result: the new `Session` (`kind: "fork"`, `parent_session_id`,
 Copies the source's visible items (rewound items are left out) through
 the end of `at_turn_id` (`position: "after"`, default) or up to its
 prompt (`"before"`), or everything when `at_turn_id` is absent (the
-TUI's `--fork-session`). Items and their turns get new ids; sequence
+TUI's `--fork-session`). `at_item_id` (feature `fork_at_item`) anchors
+the copy at one message instead, as `session.rewind`'s `to_item_id`:
+`after` keeps it, `before` leaves it out, a tool call never parts from
+its result; items of the running turn up to it are copied too (a
+plugin's `$.session.load` branches as a turn ends). Items and their turns get new ids; sequence
 numbers are kept, so compaction ranges stay valid. Configuration and
 workspace are copied. File snapshots are not: a code rewind in the fork
 covers the fork's own changes. Durable `session.forked` is appended to

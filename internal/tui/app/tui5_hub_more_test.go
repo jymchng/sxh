@@ -213,7 +213,7 @@ func TestTUI5HubDispatchDefaultsWorktreeAndShell(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.m.openHub(false)
 	f.advance(0)
-	f.has("new: default model · default effort", "shared workspace", "! for a shell job")
+	f.has("new: default model · default effort", "shared workspace", "describe a task for a new session")
 	for _, c := range []string{"/model big-model", "/effort high", "/mode plan", "/isolate worktree"} {
 		f.typeText(c)
 		f.key("enter")

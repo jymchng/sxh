@@ -75,7 +75,8 @@ func (c *Client) SessionContext(ctx context.Context, sessionID string) (*Context
 // visible conversation is copied (--fork-session).
 type ForkOptions struct {
 	AtTurnID string `json:"at_turn_id,omitempty"`
-	Position string `json:"position,omitempty"` // after (default) | before
+	AtItemID string `json:"at_item_id,omitempty"` // feature fork_at_item
+	Position string `json:"position,omitempty"`   // after (default) | before
 	Name     string `json:"name,omitempty"`
 }
 

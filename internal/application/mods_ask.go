@@ -75,3 +75,23 @@ func answerLabel(v any) string {
 	}
 	return fmt.Sprint(v)
 }
+
+// askOne asks the person one question with the engine's question
+// dialog (AskUserQuestion) and answers the label picked.
+func (s *Services) askOne(ctx context.Context, sessionID, callID, question, header string, labels []string) (string, error) {
+	opts := make([]any, 0, len(labels))
+	for _, l := range labels {
+		opts = append(opts, jsrt.NewObject("label", l))
+	}
+	q := jsrt.NewObject("question", question, "header", header, "options", opts, "multiSelect", false)
+	e := jsrt.NewObject("input", jsrt.NewObject("questions", []any{q}), "tool_use_id", callID)
+	res, err := s.modsAsk(ctx, sessionID, e)
+	if err != nil {
+		return "", err
+	}
+	r, _ := jsrt.Field(res, "result")
+	a, _ := jsrt.Field(r, "answers")
+	return jsrt.StringField(a, question), nil
+}
+
+func sprintf(format string, args ...any) string { return fmt.Sprintf(format, args...) }

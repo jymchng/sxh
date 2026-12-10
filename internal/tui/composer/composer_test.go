@@ -1024,22 +1024,22 @@ func TestViewCursorCoordinates(t *testing.T) {
 			"wrap-cjk-40",
 			strings.Repeat("你", 20),
 			-1, 40,
-			[]string{"❯ " + strings.Repeat("你", 19), "  你"},
-			4, 1,
+			[]string{"❯ " + strings.Repeat("你", 18), "  你你"},
+			6, 1,
 		},
 		{
-			"exact-fill-40", // 38 columns fill the row: caret moves to a new row
-			strings.Repeat("x", 38),
+			"exact-fill-40", // 36 columns fill the row: the caret stands in the margin
+			strings.Repeat("x", 36),
 			-1, 40,
-			[]string{"❯ " + strings.Repeat("x", 38), "  "},
-			2, 1,
+			[]string{"❯ " + strings.Repeat("x", 36)},
+			38, 0,
 		},
 		{
 			"exact-fill-caret-before-last-40",
-			strings.Repeat("x", 38),
-			37, 40,
-			[]string{"❯ " + strings.Repeat("x", 38), "  "},
-			39, 0,
+			strings.Repeat("x", 36),
+			35, 40,
+			[]string{"❯ " + strings.Repeat("x", 36)},
+			37, 0,
 		},
 		{
 			"wrap-120",
@@ -1049,10 +1049,26 @@ func TestViewCursorCoordinates(t *testing.T) {
 			37, 1,
 		},
 		{
+			// Claude Code 2.1.341 at 100 columns (capture 74 and the h96/h97
+			// probe): 96 columns fit, the caret after them at column 98.
+			"fill-96-at-100",
+			strings.Repeat("x", 96),
+			-1, 100,
+			[]string{"❯ " + strings.Repeat("x", 96)},
+			98, 0,
+		},
+		{
+			"wrap-97-at-100",
+			strings.Repeat("x", 97),
+			-1, 100,
+			[]string{"❯ " + strings.Repeat("x", 96), "  x"},
+			3, 1,
+		},
+		{
 			"hanging-space-40",
-			strings.Repeat("y", 38) + " z",
+			strings.Repeat("y", 36) + " z",
 			-1, 40,
-			[]string{"❯ " + strings.Repeat("y", 38), "  z"},
+			[]string{"❯ " + strings.Repeat("y", 36), "  z"},
 			3, 1,
 		},
 	}

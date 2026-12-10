@@ -2242,10 +2242,10 @@
     "tests": "TestGroupReadsAndSearches, TestGroupRunningShowsLatest, TestThoughtSegments, TestGroupShellWording, TestGroupMCPWording, TestGroupMemoryWording"
   },
   "REND-10": {
-    "impl": "tool.output (per-stream offsets), tool.output_tail with streams, snapshot tool_tails; execute_shell tool.output events carry timeout_ms, cwd and description, with a started and a done event (internal/tools/builtin/shell.go) | internal/tui (TUI-6, PART-R): a running command shows its latest lines live with `Running… (9s · timeout 30s)` ticking each second, then collapses to the 3-line preview; after 15 s `(ctrl+b ctrl+b (twice) to run in background)` on its own row (app/display.go backgroundHint: the key bound to task:background, twice only inside tmux, hidden without tool_background or the role to ask); the detailed view names the call's description and cwd from tool.output; PART-R: the daemon copies execute_shell result data (cwd, cwd_reset, timed_out, timeout_ms, timeout_clamped, sandboxed, sandbox_blocked_hosts, sandbox_note, output_bytes, output_file) into the tool_result item (docs/protocol/turns.md); the TUI renders them the Claude Code way: `in <cwd>` when outside the workspace, the applied timeout only when the call asked for one, and dim rows for timed out, timeout reduced, output saved to a file, sandbox-blocked hosts, not sandboxed, cwd reset | tui7 2026-12-10: the background hint shows at 3 s with motion off too (transcript Model.HintDeadline, block key hint; app/update.go arm)",
+    "impl": "tool.output (per-stream offsets), tool.output_tail with streams, snapshot tool_tails; execute_shell tool.output events carry timeout_ms, cwd and description, with a started and a done event (internal/tools/builtin/shell.go) | internal/tui (TUI-6, PART-R): a running command shows its latest lines live with `Running… (9s · timeout 30s)` ticking each second, then collapses to the 3-line preview; after 15 s `(ctrl+b ctrl+b (twice) to run in background)` on its own row (app/display.go backgroundHint: the key bound to task:background, twice only inside tmux, hidden without tool_background or the role to ask); the detailed view names the call's description and cwd from tool.output; PART-R: the daemon copies execute_shell result data (cwd, cwd_reset, timed_out, timeout_ms, timeout_clamped, sandboxed, sandbox_blocked_hosts, sandbox_note, output_bytes, output_file) into the tool_result item (docs/protocol/turns.md); the TUI renders them the Claude Code way: `in <cwd>` when outside the workspace, the applied timeout only when the call asked for one, and dim rows for timed out, timeout reduced, output saved to a file, sandbox-blocked hosts, not sandboxed, cwd reset | tui7 2026-12-10: the background hint shows at 3 s with motion off too (transcript Model.HintDeadline, block key hint; app/update.go arm); wlhint 2026-12-10: HintDeadline looks at every block, not only those of the last View (arm runs before the View that draws a just-started command)",
     "notes": "Daemon side done (tails are an in-memory cache; after a restart only tool_result remains). TUI done. A shell command folded into a collapsed group (REND-24) shows the background hint and an `in <cwd>` row outside the workspace under the group's `⎿  $ <command> (<elapsed>)` line (Claude Code draws the hint outside the tool row); the timeout, description and live tail show on the call's own row (detailed view, expanded group). 2026-12-09: the background hint appears about 3 s into a command, with the command row's elapsed time, as Claude Code 2.1.339 (captures one/nodesc/bang).",
     "status": "done",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SessionSnapshotWhileBusy (tail); internal/history: TestTailStore; internal/tools/builtin: TestShellDescriptionAndMetadataInEvents | TestRunningTailAndTimeout, TestBackgroundHintAfterThreeSeconds, TestRunningCommandDescriptionAndCwd, TestBackgroundHintKeyAndTmux, TestBackgroundHintOnScreen, TestToolOutputShellMetadata, transcript TestGolden tools, TestRunningCommandOutsideRootAndAppliedTimeout, TestShellResultNotes, TestShellNotesNeedData, internal/history (L3): TestL3ShellResultDataInItem, TestGroupShellWording, e2e TestWorkingLineDescribesTheRunningCall, TestBackgroundHintWithMotionOff, e2e TestWorkingLineHintWithMotionOff"
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SessionSnapshotWhileBusy (tail); internal/history: TestTailStore; internal/tools/builtin: TestShellDescriptionAndMetadataInEvents | TestRunningTailAndTimeout, TestBackgroundHintAfterThreeSeconds, TestRunningCommandDescriptionAndCwd, TestBackgroundHintKeyAndTmux, TestBackgroundHintOnScreen, TestToolOutputShellMetadata, transcript TestGolden tools, TestRunningCommandOutsideRootAndAppliedTimeout, TestShellResultNotes, TestShellNotesNeedData, internal/history (L3): TestL3ShellResultDataInItem, TestGroupShellWording, e2e TestWorkingLineDescribesTheRunningCall, TestBackgroundHintWithMotionOff, TestBackgroundHintDeadlineBeforeTheNextView, e2e TestWorkingLineHintWithMotionOff"
   },
   "REND-11": {
     "impl": "agent.thinking {kind: thinking} | internal/tui (TUI-6): `∴ Thinking…` live from reasoning deltas, `Thought for Ns`, ∴ lines in the detailed view; persisted reasoning replaces observed segments",
@@ -5858,6 +5858,78 @@
     "status": "done",
     "tests": "TestMemoryGuardUnloadsRunawayMod"
   },
+  "MOD-130": {
+    "impl": "internal/application/mods_clear.go; internal/server/routes_core.go; internal/tui/app/host.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsClearMovesHost"
+  },
+  "MOD-131": {
+    "impl": "internal/mods/events/prompt.go SplitSections",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSplitSectionsClaudeCodeIDs"
+  },
+  "MOD-132": {
+    "impl": "internal/mods/secrets; internal/application/mods_scan.go; internal/extensions/module/mcp_instructions.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestScanAsClaudeCode, TestScanEdgesAsClaudeCode, TestModsScanSecretsOffered"
+  },
+  "MOD-133": {
+    "impl": "internal/application/mods_clear.go ModsClientExit, ModsLoad; internal/server/routes_core.go; internal/tui/daemonlink/client.go ExitReason",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsOpenAndExit"
+  },
+  "MOD-134": {
+    "impl": "internal/cli/cmdline/cmdline.go Option.Repeat; cmd/sxh/flags.go; cmd/sxh/launchflags.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPluginDirRepeats"
+  },
+  "MOD-135": {
+    "impl": "internal/application/mods_mention.go; internal/application/mods_offer.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsMentionAndOffer"
+  },
+  "MOD-136": {
+    "impl": "internal/application/mods_attachment.go; internal/runtime/agent NoticeFilters",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsAttachment"
+  },
+  "MOD-137": {
+    "impl": "internal/plugins/plugincli/manage.go; internal/plugins/builtins.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPluginManageCLI"
+  },
+  "MOD-138": {
+    "impl": "internal/mods/nouns/session_more.go, agent.go, prompt.go; internal/application/mods_more.go; internal/mods/engine/tool.go registerJudge; internal/tui/app/mods_calls.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsAppendCallRegister, TestJudgeOriginOfAgentCall"
+  },
+  "MOD-139": {
+    "impl": "internal/mods/nouns/session_more.go loadRows; internal/application/mods_more.go ModsLoadPlan, ModsBranch; internal/history/rewind.go Fork AtItemID; internal/server/routes_history.go; internal/tui/app/mods_load.go, cmd_branch.go enterFork",
+    "notes": "",
+    "status": "done",
+    "tests": "TestForkAtItem, TestModsLoadRowsRewindAndBranch"
+  },
+  "MOD-140": {
+    "impl": "internal/mods/nouns/prompt.go boxShown",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPromptBoxShownToReaders"
+  },
+  "MOD-141": {
+    "impl": "internal/application/mods_more.go modNotesNotice, BareAgentNames; internal/application/mods_turn.go; internal/mods/nouns/session.go authorize",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsAppendMidTurn, TestModsAgentRegisterBareName"
+  },
   "MOD-60": {
     "impl": "internal/server/routes_mods.go; internal/protocol/methods/methods_mods.go; internal/protocol/dto/dto_mods.go; pkg/client/mods.go; docs/protocol/mods.md",
     "notes": "",
@@ -6385,5 +6457,41 @@
     "notes": "Live captures docs/cc-parity/captures/cc-2.1.341/trust/enterwt-ask.",
     "status": "done",
     "tests": "internal/agents: TestEnterNestedWorktreeAsksForTrust; internal/permissions: TestWorktreeTrustAlwaysAsks; internal/tui/dialogs: TestPermissionWorktreeTrust"
+  },
+  "MOD-142": {
+    "impl": "internal/tui/composer/view.go gutter, wrapLine",
+    "notes": "",
+    "status": "done",
+    "tests": "TestViewCursorCoordinates"
+  },
+  "MOD-143": {
+    "impl": "internal/tui/composer/virtual.go vrow.indexAtCol; composer.go moveVisual",
+    "notes": "",
+    "status": "done",
+    "tests": "TestVirtualTextUpDownColumn"
+  },
+  "MOD-144": {
+    "impl": "internal/tui/composer/caret_draw.go, view.go; internal/tui/app/caret_cursor.go, app.go Run; internal/tui/hub/hub.go; internal/tui/dialogs/question_cursor.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestDrawCaretEmptyAndEnd, TestDrawCaretOnVirtualText, TestNoDrawCaret, TestCursorOnInputRowWithHint, TestLaunchWelcome, TestHubMultilineDispatch"
+  },
+  "MOD-145": {
+    "impl": "internal/tui/composer/caret_draw.go caretSpec",
+    "notes": "",
+    "status": "done",
+    "tests": "TestDrawCaretKeepsVisible"
+  },
+  "MOD-146": {
+    "impl": "internal/tui/app/mods_deco.go, mods_calls.go; internal/tui/composer/virtual.go, view.go Mark.Virtual",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsPromptFillDecorations, TestModsPromptPaint, TestModsPromptDecorationOffsets, TestVirtualTextCaretAndControls, TestVirtualTextNewline, TestVirtualTextWraps"
+  },
+  "MOD-147": {
+    "impl": "internal/tui/mods/style.go namedColors",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsPromptFillDecorations"
   }
 }

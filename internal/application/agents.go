@@ -730,7 +730,7 @@ func (m *AgentsModule) typesNotice(ctx context.Context, info agent.TurnInfo, ann
 	if i := strings.Index(prev, "\n\nWhen you launch"); i >= 0 {
 		prev = strings.TrimPrefix(prev[:i], "Available agent types for the Agent tool:\n")
 	}
-	defs := m.SessionDefinitions(ctx, info.SessionID, info.WorkspacePath).Definitions
+	defs := m.s.modsOfferFilter(ctx, info.SessionID, m.SessionDefinitions(ctx, info.SessionID, info.WorkspacePath).Definitions) // mods: agent.offer
 	if m.s.legacyModel(ctx, info) {
 		// Claude Code's older Explore text (ccprompt.ExploreDescriptionLegacy).
 		defs = append([]agents.Definition(nil), defs...)
@@ -1096,7 +1096,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		def = agents.Definition{Name: agents.Fork}
 		req.Model, req.Effort = "", ""
 		req.Background = !m.s.cfg.Agents.DisableBackgroundTasks
-	} else if d, ok := set.Get(typ); ok {
+	} else if d, ok := set.Get(typ); ok && m.s.modsOffered(ctx, parent.ID, d) { // mods: agent.offer at dispatch
 		def = d
 		if req.Isolation == "" && def.Isolation != "" {
 			req.Isolation = def.Isolation // the definition's isolation key

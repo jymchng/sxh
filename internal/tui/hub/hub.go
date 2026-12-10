@@ -489,6 +489,7 @@ func New(o Options) *Hub {
 	h.sel = o.CameFrom
 	h.def = Defaults{Isolate: "shared"}
 	h.in = composer.New(composer.Options{
+		DrawCaret:          true, // the caret is a reverse cell, as Claude Code 2.1.341 draws it (plan A3)
 		MentionSelectFirst: true,
 		Commands:           hubCommands,
 		IsCommand:          func(name string) bool { return hubCommandNames[name] },
@@ -601,7 +602,7 @@ type confirmation struct {
 // newInput builds a hub input: the composer with no history file, no
 // slash or mention sources, and "!" refused (HUB-19).
 func newInput() *composer.Model {
-	return composer.New(composer.Options{ShellUnavailable: func() string { return "! shell jobs are not available in the hub yet" }})
+	return composer.New(composer.Options{DrawCaret: true, ShellUnavailable: func() string { return "! shell jobs are not available in the hub yet" }})
 }
 
 // input returns the focused input: the title being renamed, the filter,
@@ -3485,7 +3486,8 @@ func (h *Hub) emptyView(env dialogs.Env, w, room int) []string {
 		}
 		out = append(out, "")
 	}
-	expl := "Start a task below and it runs in its own session in sxh-daemon. Sessions keep working after you leave; the ones awaiting input are listed first."
+	// Claude Code 2.1.341's paragraph (capture 83), "sxh" for "Claude".
+	expl := "A different way to work with sxh: hand off a bigger task than you would chat through, and sxh organizes it in the sections above so you know when it needs you."
 	if h.loading {
 		expl = "Loading sessions from sxh-daemon…"
 	}
@@ -3872,12 +3874,13 @@ func (h *Hub) inputLines(env dialogs.Env, w, maxH int) ([]string, int, int) {
 	g := env.Glyphs
 	h.in.SetTheme(env.Theme)
 	h.in.SetGlyphs(g)
-	ph := "start a task " + g.Sep + " @ for agent or workspace"
-	if h.o.CanShell {
-		ph += ", ! for a shell job"
-	}
-	h.in.SetPlaceholder(ph)
+	// Claude Code 2.1.341's placeholder (capture 83-2.1.341-agents-hub-
+	// placeholder-caret); `@` is in the ? shortcuts, and a typed `!`
+	// names shell mode in the footer (2.1.337 capture 337-cc-27).
+	h.in.SetPlaceholder("describe a task for a new session")
 	h.inW = w
+	// The caret is drawn where the cursor goes: not under an open peek.
+	h.in.SetDrawCaret(!h.peekOpen && (h.mode == "" || h.mode == "find"))
 	lines, cx, cy := h.in.View(w, maxH)
 	if len(lines) == 0 {
 		return []string{""}, -1, -1
@@ -4705,6 +4708,7 @@ func (h *Hub) formView(env dialogs.Env, w, room int) ([]string, int, int) {
 			in.SetTheme(th)
 			in.SetGlyphs(g)
 			in.SetPlaceholder(hint)
+			in.SetDrawCaret(i == f.field) // the focused field's caret only
 			lines, x, _ := in.View(max(w-term.Width(head)-2, 8), 1)
 			if len(lines) > 0 {
 				val = lines[0]

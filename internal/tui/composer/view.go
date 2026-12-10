@@ -8,28 +8,45 @@ import (
 )
 
 // vrow is one visual row: the rune range [start, end) of the draft.
-type vrow struct{ start, end int }
+// With virtual texts (Mark Virtual): from is the line of the one at start
+// the row begins with, cut ends the row inside the one at end (a newline
+// in it), and tail draws the one at end (the logical line's last row).
+type vrow struct {
+	start, end int
+	from       int
+	cut, tail  bool
+}
 
 // prefixWidth is the width of the "❯ " gutter; continuation rows are
 // indented by the same amount.
 func (m *Model) prefixWidth() int { return term.Width(m.glyphs().Prompt) + 1 }
 
 // gutter returns the prompt gutter width and the text width at w; below
-// pw+1 columns the gutter is dropped.
+// pw+1 columns the gutter is dropped. Claude Code 2.1.341 wraps the text
+// two columns short of the right edge: w-4 after the "❯ " gutter (96 at
+// 100 columns, 56 at 60; captures 74, 76, 77).
 func (m *Model) gutter(w int) (pw, avail int) {
 	pw = m.prefixWidth()
 	if w < pw+1 {
+		m.margin = 0
 		return 0, max(w, 1)
 	}
-	return pw, w - pw
+	// The margin narrows where the text would have no column left.
+	m.margin = max(0, min(promptRightMargin, w-pw-1))
+	return pw, w - pw - m.margin
 }
+
+// promptRightMargin are the columns Claude Code leaves right of the
+// prompt's text.
+const promptRightMargin = 2
 
 // layoutRows soft-wraps the draft into visual rows of at most avail
 // columns. Words wrap at spaces when possible, long words break at
 // grapheme boundaries, and a space that would overflow hangs off the
-// edge (it is not drawn). A logical line that exactly fills its last row
+// edge (it is not drawn). A logical line that fills its last row up to the right margin
 // gets an extra empty row so the caret after it has somewhere to be.
-func layoutRows(rs []rune, avail int) []vrow {
+// Virtual texts count in the width, and a newline in one ends the row.
+func layoutRows(rs []rune, avail, margin int, vts map[int]*virt) []vrow {
 	if avail < 1 {
 		avail = 1
 	}
@@ -37,7 +54,7 @@ func layoutRows(rs []rune, avail int) []vrow {
 	ls := 0
 	for {
 		le := lineEnd(rs, ls)
-		rows = append(rows, wrapLine(rs, ls, le, avail)...)
+		rows = append(rows, wrapLine(rs, ls, le, avail, margin, vts)...)
 		if le >= len(rs) {
 			break
 		}
@@ -46,51 +63,74 @@ func layoutRows(rs []rune, avail int) []vrow {
 	return rows
 }
 
-func wrapLine(rs []rune, ls, le, avail int) []vrow {
+func wrapLine(rs []rune, ls, le, avail, margin int, vts map[int]*virt) []vrow {
 	line := rs[ls:le]
 	bounds := graphemeBounds(line)
 	var rows []vrow
-	start, width, lastSpace := 0, 0, -1
+	start, width, lastSpace, from := 0, 0, -1, 0
+	// cut ends a row at each newline of the virtual text before line[a]
+	// and returns the width of its last line.
+	cut := func(a int) int {
+		v := vts[ls+a]
+		if v == nil {
+			return 0
+		}
+		k := 0
+		if a == start {
+			k = from
+		}
+		for ; k+1 < len(v.lines); k++ {
+			rows = append(rows, vrow{start: ls + start, end: ls + a, from: from, cut: true})
+			start, width, lastSpace, from = a, 0, -1, k+1
+		}
+		return v.width(len(v.lines) - 1)
+	}
 	for k := 0; k+1 < len(bounds); k++ {
 		a, b := bounds[k], bounds[k+1]
+		vw := cut(a)
 		gw := term.Width(string(line[a:b]))
-		if width+gw > avail && a > start {
+		if width+vw+gw > avail && a > start {
 			switch {
 			case line[a] == ' ':
-				rows = append(rows, vrow{ls + start, ls + b})
-				start, width, lastSpace = b, 0, -1
+				rows = append(rows, vrow{start: ls + start, end: ls + b, from: from})
+				start, width, lastSpace, from = b, 0, -1, 0
 				continue
 			case lastSpace > start:
-				rows = append(rows, vrow{ls + start, ls + lastSpace})
-				width = term.Width(string(line[lastSpace:a]))
-				start, lastSpace = lastSpace, -1
-				if width+gw > avail {
-					rows = append(rows, vrow{ls + start, ls + a})
+				rows = append(rows, vrow{start: ls + start, end: ls + lastSpace, from: from})
+				width = spanWidth(line, ls, lastSpace, a, vts)
+				start, lastSpace, from = lastSpace, -1, 0
+				if width+vw+gw > avail {
+					rows = append(rows, vrow{start: ls + start, end: ls + a})
 					start, width = a, 0
 				}
 			default:
-				rows = append(rows, vrow{ls + start, ls + a})
-				start, width = a, 0
+				rows = append(rows, vrow{start: ls + start, end: ls + a, from: from})
+				start, width, from = a, 0, 0
 			}
 		}
-		width += gw
+		width += vw + gw
 		if line[a] == ' ' {
 			lastSpace = b
 		}
 	}
-	rows = append(rows, vrow{ls + start, ls + len(line)})
-	if width >= avail && len(line) > 0 {
-		rows = append(rows, vrow{ls + len(line), ls + len(line)})
+	width += cut(len(line))
+	rows = append(rows, vrow{start: ls + start, end: ls + len(line), from: from, tail: true})
+	// The caret after a full row stands in the right margin (Claude Code
+	// 2.1.341: 96 columns at 100, the caret at column 98); with no margin
+	// the row gets an extra empty row for it.
+	if width >= avail+margin && len(line) > 0 {
+		rows = append(rows, vrow{start: ls + len(line), end: ls + len(line)})
 	}
 	return rows
 }
 
 // caretRow locates the caret in rows: (row, display column within it).
-func caretRow(rs []rune, rows []vrow, cur, avail int) (int, int) {
+// The caret before a virtual text stands on its first cell.
+func caretRow(rs []rune, rows []vrow, cur, avail int, vts map[int]*virt) (int, int) {
 	for i, r := range rows {
 		last := i+1 == len(rows) || rows[i+1].start != r.end || (r.end < len(rs) && rs[r.end] == '\n')
-		if cur >= r.start && (cur < r.end || (cur == r.end && last)) {
-			col := displayCol(rs, r.start, cur)
+		if cur >= r.start && (cur < r.end || (cur == r.end && (last || r.cut))) {
+			col := displayCol(rs, r.start, cur) + r.virtWidth(vts, cur)
 			if col >= avail && i+1 < len(rows) {
 				return i + 1, 0
 			}
@@ -109,7 +149,8 @@ func (m *Model) Height(w, maxH int) int {
 	n := 1
 	if m.disabled == "" && len(m.buf) > 0 {
 		_, avail := m.gutter(w)
-		n = len(layoutRows(m.buf, avail))
+		rows, _ := m.layout(avail)
+		n = len(rows)
 	}
 	return min(n, maxH)
 }
@@ -135,20 +176,32 @@ func (m *Model) View(w, maxH int) (lines []string, cursorX, cursorY int) {
 		indent = strings.Repeat(" ", pw)
 	}
 
+	// A one-line text (the disabled reason, the placeholder) is cut at
+	// the row's end, not at the wrap margin.
+	line1 := avail + m.margin
 	if m.disabled != "" {
-		return []string{prompt + th.Render(theme.Subtle, term.Truncate(m.disabled, avail))}, -1, -1
+		return []string{prompt + th.Render(theme.Subtle, term.Truncate(m.disabled, line1))}, -1, -1
 	}
 	if len(m.buf) == 0 {
 		line := prompt
+		ph := ""
 		if m.placeholder != "" && !m.shell {
-			line += th.Render(theme.Subtle, term.Truncate(m.placeholder, avail))
+			ph = term.Truncate(m.placeholder, line1)
+		}
+		switch {
+		case m.caretOn():
+			// The caret on the placeholder's first cell, or a reverse
+			// space in the empty box (capture 81).
+			line += m.caretFirst(ph, th.Spec(theme.Subtle))
+		case ph != "":
+			line += th.Render(theme.Subtle, ph)
 		}
 		return []string{line}, pw, 0
 	}
 
 	m.lastAvail = avail
-	rows := layoutRows(m.buf, avail)
-	crow, ccol := caretRow(m.buf, rows, m.cur, avail)
+	rows, vts := m.layout(avail)
+	crow, ccol := caretRow(m.buf, rows, m.cur, avail, vts)
 	if len(rows) <= maxH {
 		m.scroll = 0
 	} else {
@@ -168,12 +221,29 @@ func (m *Model) View(w, maxH int) (lines []string, cursorX, cursorY int) {
 		if i == 0 {
 			lead = prompt
 		}
-		line := m.renderRange(r.start, r.end, avail, marks)
-		if i == crow && m.cur == r.end {
+		caret := -1
+		if i == crow && m.caretOn() && m.cur < r.end {
+			caret = max(m.cur, r.start)
+		}
+		line := m.renderRow(r, avail, marks, vts, caret)
+		if i == crow && m.cur >= r.end {
 			room := avail - term.Width(line)
-			if g := m.ghost() + m.shellGhost(); g != "" && term.Width(g) <= room {
-				line += th.Render(theme.Subtle, g)
-			} else {
+			g := m.ghost() + m.shellGhost()
+			switch {
+			case g != "" && term.Width(g) <= room:
+				if m.caretOn() {
+					line += m.caretFirst(g, th.Spec(theme.Subtle))
+				} else {
+					line += th.Render(theme.Subtle, g)
+				}
+			case m.caretOn():
+				// A reverse space after the text, in the right margin
+				// when the row is full.
+				if term.Width(line)+caretCellWidth() <= avail+m.margin {
+					line += m.caretFirst("", theme.Spec{})
+					line += m.argHint(room - caretCellWidth())
+				}
+			default:
 				line += m.argHint(room)
 			}
 		}
@@ -219,7 +289,7 @@ func (m *Model) marks() []mark {
 	var out []mark
 	for _, fn := range m.markers {
 		for _, mk := range fn(m.buf) {
-			if mk.Start >= 0 && mk.End <= len(m.buf) && mk.Start < mk.End {
+			if mk.Virtual == "" && mk.Start >= 0 && mk.End <= len(m.buf) && mk.Start < mk.End {
 				out = append(out, mark{mk.Start, mk.End, mk.Tok, mk.Spec})
 			}
 		}
@@ -237,6 +307,103 @@ func (m *Model) marks() []mark {
 		out = append(out, mark{from, to, theme.SelectionBg, nil})
 	}
 	return out
+}
+
+// renderRow draws row r clipped to avail columns, with the marks
+// applied and the virtual texts it holds.
+// caret, when not -1, is the rune the drawn caret stands on (the first
+// cell of a virtual text before it).
+func (m *Model) renderRow(r vrow, avail int, marks []mark, vts map[int]*virt, caret int) string {
+	if len(vts) == 0 && caret < 0 {
+		return m.renderRange(r.start, r.end, avail, marks)
+	}
+	th := m.theme()
+	var b strings.Builder
+	width := 0
+	full := false
+	// put writes s (styled by draw) as far as it fits.
+	put := func(s string, draw func(string) string) {
+		if full || s == "" {
+			return
+		}
+		if w := term.Width(s); width+w > avail {
+			rs := []rune(s)
+			s = string(rs[:indexAtCol(rs, 0, len(rs), avail-width)])
+			full = true
+		}
+		width += term.Width(s)
+		if s != "" {
+			b.WriteString(draw(s))
+		}
+	}
+	// virtual draws the virtual text at i; atCaret puts the caret on its
+	// first cell (reports whether it did).
+	virtual := func(i int, atCaret bool) bool {
+		v, k := r.virtAt(vts, i)
+		if v == nil {
+			return false
+		}
+		drew := false
+		for _, p := range v.lines[k] {
+			sp := theme.Spec{}
+			switch {
+			case p.spec != nil:
+				sp = *p.spec
+			case th != nil:
+				sp = th.Spec(p.tok)
+			}
+			text := p.s
+			if atCaret && !drew {
+				rs := []rune(text)
+				b := graphemeBounds(rs)
+				cs := caretSpec(th, sp)
+				put(string(rs[:b[1]]), cs.Render)
+				text, drew = string(rs[b[1]:]), true
+			}
+			put(text, sp.Render)
+		}
+		return drew
+	}
+	// A run of graphemes under one mark is drawn at once (the last mark
+	// over a grapheme's first rune wins, as in renderRange).
+	run, runMark := "", -1
+	flush := func() {
+		mi := runMark
+		put(run, func(s string) string {
+			switch {
+			case mi < 0:
+				return s
+			case marks[mi].spec != nil:
+				return marks[mi].spec.Render(s)
+			default:
+				return th.Render(marks[mi].tok, s)
+			}
+		})
+		run = ""
+	}
+	bounds := graphemeBounds(m.buf[r.start:r.end])
+	for k := 0; k+1 < len(bounds); k++ {
+		a, e := r.start+bounds[k], r.start+bounds[k+1]
+		mi := -1
+		for j, mk := range marks {
+			if a >= mk.start && a < mk.end {
+				mi = j
+			}
+		}
+		if vts[a] != nil || mi != runMark || a == caret {
+			flush()
+			runMark = mi
+		}
+		if virtual(a, a == caret) || a != caret {
+			run += string(m.buf[a:e])
+			continue
+		}
+		// The caret's cell: the grapheme reversed in its run's style.
+		put(string(m.buf[a:e]), caretSpec(th, m.markSpec(marks, mi)).Render)
+	}
+	flush()
+	virtual(r.end, false)
+	return b.String()
 }
 
 // renderRange draws rs[from:to] clipped to avail columns, with the marks

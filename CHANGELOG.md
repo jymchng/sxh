@@ -3,6 +3,19 @@
 ## Unreleased
 
 - **Slash commands typed while a turn runs, as Claude Code 2.1.341** (checked live command by command, CMD-79, CMD-80). `/diff` and unknown names now wait in the queue and run after the turn (`∷ Unknown command: /x` is printed then); a dialog dismissed mid-turn shows Claude Code's text on the notifications row (`Settings dialog dismissed`, `Stats dialog dismissed`, `Config dialog dismissed`, `Help dialog dismissed`, `Permissions dialog dismissed`, `Hooks dialog dismissed`, `Theme picker dismissed`); the `/model` notice shows the model name without backticks; `/effort` mid-turn shows only `<glyph> <level> · may wait for your next message`; a notice too long for its row is cut to one row with `…` instead of wrapping. As in Claude Code, an immediate command's row and output never enter the transcript mid-turn.
+- Mods on the terminal (area 5): the prompt draws a plugin's `$.prompt.paint` runs and `$.prompt.fill`'s `decorations` as Claude Code 2.1.341 does: each run in its style keys (a later entry, and a later painting plugin, winning per key), a `virtualText` drawn before its start in its own keys (a tab as four spaces, a newline ending the row, counted in the wrap, the caret on its first cell), all of them gone at the draft's next change; `$.prompt.fill` puts the caret at `cursor`; the box's offsets and caret travel in UTF-16 code units. A mod's colour names (`red`, `blue`, …) draw in Claude Code's 256-colour palette (red 168, blue 68, magenta 169, …), no longer the 16 ANSI colours.
+- The prompt wraps its text two columns short of the right edge (the width less four), as Claude Code 2.1.341 does; the caret after a full row stands in that margin. Up and Down keep the caret's column across a mod's virtual text.
+- The caret is drawn as Claude Code 2.1.341 draws it: a reverse-video cell in the style of the text under it (a colour that would hide it dropped), in the prompt, the agent hub's inputs and the question's "Type something." field; the terminal's cursor stays hidden, parked on the caret for input methods and screen readers, and is shown again on exit. Linear mode keeps the terminal's cursor.
+- The agent hub's input reads `describe a task for a new session`, Claude Code 2.1.341's placeholder (it was sxh's own `start a task · @ for agent or workspace, ! for a shell job`). The empty hub's paragraph is Claude Code's, naming sxh: "A different way to work with sxh: hand off a bigger task than you would chat through, and sxh organizes it in the sections above so you know when it needs you."
+- Mods load when the session opens, before the first prompt, and hear `session.end` with `prompt_input_exit` (interactive exit) or `other` (headless) when the last client leaves; `/clear` keeps them loaded (`session.end` `clear`, `$.state` reset), as in Claude Code 2.1.341.
+- `prompt.mention`, `prompt.attachment` and `agent.offer` are raised; `prompt.compose` sections carry Claude Code's section ids.
+- plugin-authoring's secret scan (`mcp__plugin-authoring__scan_secrets`) as Claude Code ships it.
+- `sxh plugin list` ends with the `Built-in plugins:` section, as `claude plugin list` does.
+- Fixed: repeating `--plugin-dir` kept only the last folder.
+- `$.session.append`, `$.session.load`, `$.agent.call`, `$.agent.register` and `$.prompt.read`/`fill`/`paint` work as in Claude Code 2.1.341.
+- `$.session.load` binds rows: a branch (new session) or a rewind through the rows with handles, rows with no handle sent as the plugin's notes; `session.fork` takes `at_item_id` (feature `fork_at_item`).
+- A plugin's user row appended during a turn reaches the turn's next request; the prompt box is shown only to a plugin that read it; `$.session.authorize` refuses in Claude Code's words.
+- TUI: with motion off, a Bash command that started just before a quiet wait now shows its background hint at 3 s every time; the frame for it was asked for only once the command had been drawn.
 - **The retry notice of `/permissions`, as Claude Code 2.1.341 (live).** When blocked calls are approved (or marked for a retry) while a turn runs, `∷ At your next prompt, sxh will be told it may retry …` now lands at once where the dialog closed, and the turn's later rows come under it, instead of riding under the running turn until it ended. The row stays in the transcript, as in Claude Code: nothing clears it. On an idle session the `❯ /permissions` record follows the notice, and the model reads that record and then the grant. Mid-turn, the grant alone reaches the model with the next prompt. The Recently blocked tab shows `esc to approve N blocked calls` (or `retry`, or `tell sxh about … at your next prompt`) under the list once a row is marked, and its key hint then drops `↑/↓ to navigate`. The parity stub can script Claude Code's server-side auto mode verdicts (`safeguard_results`). PERM-40.
 
 ## v0.1.79 — 2026-12-10 — Mods: tools, commands and services (area 2), session wiring (area 3), the TUI surfaces (area 5), area 4 follow-ups; Claude Code 2.1.341 retarget (wave 11: compaction prompts, lower-case hints, repository trust, auto-mode default dialog)
@@ -14,7 +27,6 @@
 - **Repository trust, as Claude Code 2.1.341.** Trust is recorded for a git repository as well as a folder: the trust dialog in a repository's subfolder names the repository and "Yes, I trust this folder and its repository" trusts it all, its linked worktrees included (a repository holding the home folder can be trusted too). A trusted folder of an untrusted repository with skills or commands higher up is asked "No, continue without trusting the repository"; until then those skills and commands load without allowed-tools, hooks or shell commands. EnterWorktree enters worktrees of a repository nested in the launch directory and asks before it uses an untrusted one (`WorktreeTrust` approval). Protocol feature `repository_trust`. The trust dialog's heading and path are bold, as in Claude Code.
 - "Make auto mode your default permission mode?" is asked once when the user settings start sessions in manual, accept edits or plan mode (feature `auto_default_nudge`).
 - MCP OAuth listens on a random high port; `-p "/compact"` with nothing to compact prints "Error: No messages to compact".
-
 
 - Mods on the terminal (area 5): sxh draws what mods render, as Claude Code 2.1.341 does in fullscreen. Toasts are a rounded box at the top right (a grey line with `place: 'bar'`), status lines are yellow `⚠ <plugin>: text` rows under the prompt, the band above the prompt has its `[-]` fold mark, and panes dock on the right from 110 columns or sit in a rounded box above the prompt below that. `ctrl+x tab` moves the focus prompt → band → panes, `ctrl+x x` closes the focused pane and `ctrl+x ctrl+a` (or a click on `[-]`) folds the band. In a pane, a Box with `overflowY: 'scroll'` takes the rows the rest leaves and scrolls alone, with a `↑ N more · ↓ N more` row while it holds more than shows. The trees use all 12 terminal elements, `Client` modules run in the TUI, and keys a mod hooks wait at most 50 ms. Mods can fill and read the prompt and copy to the clipboard, and the "Turn on the mods Claude writes in this session?" question has its dialog.
 - `/plugin` names the loaded mods (`N mods active · names`) and has a Built-in tab: Example prompts, Spinner tips, Spinner verbs, Tab title mark, Terminal progress, Diff, Extras, AGENTS.md and Plugin authoring, each switchable with space; the Installed tab's group headings sit at four columns, bold, as in Claude Code.
@@ -70,7 +82,6 @@
   whole file's line count (`Read README.md (5 lines)` for
   `@README.md#L2-3`).
 
-
 ## v0.1.76 — 2026-12-10 — read-only shell commands without asking, command results during a turn as notices, request ids, --name, /init (wave 9)
 
 - The away recap ("※ recap: …") starts at column 0, with wrapped lines under column 2, as Claude Code 2.1.339 draws it; it was indented by 2 (4 on wrapped lines).
@@ -109,7 +120,6 @@
 ### Fixed
 - TestL3GrantScopesAcrossRestart no longer depends on the real npm's
   start-up time.
-
 
 ## v0.1.75 — 2026-12-10 — the command line as Claude Code 2.1.339's (wave 8 CLI): --permission-prompt-tool, the new options, plugin and auto-mode commands, parsing and errors
 
@@ -440,7 +450,6 @@
   `daemon.permissions.allowBypass` (the old `permissions.allow_bypass`
   is refused since the settings move).
 
-
 ### Changed
 - **The working line as Claude Code 2.1.339's**: while a tool runs, its
   group row says what the call does, from its description in the
@@ -590,7 +599,6 @@
 - A failed turn's "There's an issue with the selected model" row names
   a model the catalog knows by its display name, as Claude Code does,
   and any other model by its id.
-
 
 ### Added
 - Features of Claude Code that cannot be checked offline, built from a
@@ -1414,7 +1422,6 @@ v0.1.62 has no published files: the release's ci found
   a key typed right after it (Esc closing the panel) cannot overtake the
   change and its "Set … to …" summary line.
 
-
 ## v0.1.53 — 2026-12-09 — usage and sessions as Claude Code's
 
 ### Added — usage and sessions as Claude Code's (wave 2, group C)
@@ -1502,7 +1509,6 @@ v0.1.62 has no published files: the release's ci found
 
 ### Fixed
 - An `asyncRewake` hook that exited with code 2 never woke the session.
-
 
 ## v0.1.51 — 2026-12-09 — slash commands as Claude Code's
 

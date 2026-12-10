@@ -101,6 +101,8 @@ type Options struct {
 	// CommandArgs lists the completions of the argument at the end of a
 	// "/name args" draft (argmenu.go). nil: no argument completions.
 	CommandArgs func(draft string) ArgList
+	// DrawCaret has View draw the caret (SetDrawCaret).
+	DrawCaret bool
 }
 
 // Result is what a key, action or paste did.
@@ -194,6 +196,8 @@ type Model struct {
 	disabled     string
 	scroll       int
 	lastAvail    int // text width of the last View (for visual Up/Down)
+	margin       int // columns right of the text the caret may stand in (gutter)
+	drawCaret    bool
 	interceptors []Interceptor
 	markers      []Marker
 }
@@ -284,6 +288,11 @@ type Mark struct {
 	// Spec, when set, styles the range instead of Tok (a colour of the
 	// user's, an underline).
 	Spec *theme.Spec
+	// Virtual, when set, is a text drawn before rune Start in the mark's
+	// style instead of a range: in no offset, never under the caret,
+	// counted in the soft wrap; a tab is four spaces, a newline ends the
+	// row, other control characters are dropped. None in the empty box.
+	Virtual string
 }
 
 // Marker returns the marks for a draft (for example a keyword the app
@@ -1266,15 +1275,15 @@ func (m *Model) moveVisual(dir int) bool {
 	if avail <= 0 {
 		avail = 1 << 30
 	}
-	rows := layoutRows(m.buf, avail)
-	crow, ccol := caretRow(m.buf, rows, m.cur, avail)
+	rows, vts := m.layout(avail)
+	crow, ccol := caretRow(m.buf, rows, m.cur, avail, vts)
 	t := crow + dir
 	if t < 0 || t >= len(rows) {
 		return false
 	}
 	m.breakGroup()
 	r := rows[t]
-	i := indexAtCol(m.buf, r.start, r.end, ccol)
+	i := r.indexAtCol(m.buf, vts, ccol)
 	lastOfLine := t+1 == len(rows) || rows[t+1].start != r.end || (r.end < len(m.buf) && m.buf[r.end] == '\n')
 	if i == r.end && !lastOfLine && i > r.start {
 		i = prevBound(graphemeBounds(m.buf), i)

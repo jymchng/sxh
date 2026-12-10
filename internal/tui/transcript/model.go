@@ -879,16 +879,18 @@ func (m *Model) Animating(s *state.Session, o Options) bool {
 // (BackgroundHintAfter) appears, zero when none is due. The hint is
 // information rather than animation, so it appears with motion off too,
 // where nothing else repaints a running group.
+//
+// It looks at every block, not only those of the last View: the app
+// arms its frames in Update, before the View that follows, so a command
+// that started in the last batch before a quiet wait is not on the drawn
+// screen yet, and nothing else would ask for its frame. A frame for a
+// command scrolled out of view costs one repaint.
 func (m *Model) HintDeadline(s *state.Session, o Options) time.Time {
 	if s == nil || s != m.s || o.BackgroundHint == "" {
 		return time.Time{}
 	}
 	var next time.Time
-	for _, k := range m.visible {
-		i, ok := m.index[k]
-		if !ok {
-			continue
-		}
+	for i := range m.blocks {
 		if at := m.hintAt(&m.blocks[i], o); at.After(o.Now) && (next.IsZero() || at.Before(next)) {
 			next = at
 		}
@@ -905,6 +907,10 @@ func (m *Model) hintAt(b *block, o Options) time.Time {
 	var at time.Time
 	visit := func(it *state.Item) {
 		if it == nil || it.Type != state.ItemToolCall || it.Missing {
+			return
+		}
+		// Cheap first: only a started, unfinished call can tick.
+		if ts := m.s.Tool(m.callID(it)); ts == nil || ts.StartedAt.IsZero() || !ts.EndedAt.IsZero() {
 			return
 		}
 		if v := inspectTool(m.s, it); v.name == "Bash" && v.ticks() {

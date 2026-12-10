@@ -3,6 +3,21 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 20:30 CET (the "∷ At your next prompt…" retry notice that never disappears; mid-turn slash commands)
+
+**Owner:** the retry notice ("∷ At your next prompt, sxh will be told it may retry … Auto mode checks them again; this adds no rule.") does not disappear, even after `/model`. "Study thoroughly if this is the case in claude code. Recording your findings and align." Later: "where is the fix for notifications not being sent to chat … we need to understand if the behaviour is aligned to claude code". Then: in Claude Code a command such as `/model` can be run mid-turn, and its row and output move up; sxh does not do this. Study ALL commands, not only `/model`.
+
+**Answer (retry notice):** Studied live on Claude Code 2.1.341, with the parity stub sending auto mode's server-side verdicts, so nothing reached Anthropic.
+- **It never disappears in Claude Code either.** It is a permanent transcript row (a `permission_retry` system message), not a notice above the prompt. It stays after `/model`, after the turn ends, after the next prompt, and after the grant is delivered. Its words never change, and Esc does not clear it. So "it does not disappear" matches Claude Code.
+- **What was different was where it sat.** Claude Code places the row at once where `/permissions` closed, and the running turn's later rows come under it. sxh kept it pinned under the running turn, then moved it after the turn's output.
+- **The grant to the model.** Mid-turn, Claude Code sends nothing to the running turn and starts no request when the turn ends, even for `r`. It sends the grant with the next prompt: once, after the turn's answer and before later records such as `/model`. This is why the grant had not reached the model in the owner's example: the next input was `/model`, which is not a prompt.
+- **When idle,** Claude Code adds a `❯ /permissions` row after the notice, and the model receives the `/permissions` record before the grant. With `r`, a request starts at once.
+- **The Recently blocked tab** shows a dim line such as "esc to approve 2 blocked calls" once a row is marked, and its key hint drops "↑/↓ to navigate".
+
+All of these are aligned on branch worktree-agent-retrynote (ed0df40e), with tests, including e2e TestRetryNoticeMidTurnStays. The findings and captures are in docs/cc-parity/knowledge/04-permissions-and-modes.md and docs/cc-parity/captures/cc-2.1.341/retry-notice/. It ships in v0.1.80.
+
+**Answer (mid-turn slash commands):** An agent is studying every built-in slash command, plus custom commands and skills, typed while a turn runs in Claude Code 2.1.341. For each one it records whether it runs at once (with its row moving above the live turn), is queued, is sent to the model, is refused, or opens its dialog. It then aligns sxh command by command, building on the retry-notice branch's mid-turn row placement.
+
 ## 2026-12-10 18:40 CET (opencode "MissingSessionID": adding x-opencode-session)
 
 **Owner:** pasted opencode's error, `Request is missing x-opencode-session and cannot be routed efficiently`, and asked "how do i add this in settings.json?"

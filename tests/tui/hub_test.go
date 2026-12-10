@@ -7,7 +7,7 @@ import (
 	"github.com/sxh-io/sxh/tests/tui/harness"
 )
 
-const hubPlaceholder = "start a task · @ for agent or workspace"
+const hubPlaceholder = "describe a task for a new session"
 
 // Hub (TUI-5, owner request 2026-12-03): the dispatch input takes
 // multi-line text like the conversation's composer. Ctrl+J and Alt+Enter
@@ -40,8 +40,10 @@ func TestHubMultilineDispatch(t *testing.T) {
 	if len(f.sessions()) != 1 {
 		t.Fatalf("a newline key dispatched a task:\n%s", s.Framed())
 	}
-	if c := term.Cursor(); !c.Visible || c.Y != rows[3] {
-		t.Fatalf("cursor %+v, want it on the last input row %d:\n%s", c, rows[3], s.Framed())
+	// The cursor is hidden but parked on the caret (plan A3, Claude Code
+	// 2.1.341 capture 82).
+	if c := term.Cursor(); c.Visible || c.Y != rows[3] {
+		t.Fatalf("cursor %+v, want it hidden on the last input row %d:\n%s", c, rows[3], s.Framed())
 	}
 	term.Checkpoint("hub-multiline")
 	// Up moves the caret to the line above, not the list selection.

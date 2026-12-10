@@ -10,9 +10,11 @@ package app
 import (
 	"encoding/json"
 	"strings"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/term"
 )
@@ -39,28 +41,46 @@ func (m *Model) modsClientCall(c daemonlink.ModsClientCall) tea.Cmd {
 		if dialogUp {
 			return reply(map[string]any{"text": "", "cursor": 0})
 		}
-		return reply(map[string]any{"text": m.comp.Value(), "cursor": m.comp.Cursor()})
+		return reply(m.promptBox(nil))
 	case "prompt.fill":
 		if dialogUp {
 			return reply(map[string]any{"isFilled": false})
 		}
 		text := str("text")
+		old := m.comp.Value()
+		base := 0
 		switch str("mode") {
 		case "append":
-			m.comp.SetValue(m.comp.Value() + text)
+			base = utf8.RuneCountInString(old)
+			m.comp.SetValue(old + text)
 		case "insert":
+			base = m.comp.Cursor()
 			m.comp.InsertText(text)
 		default:
 			m.comp.SetValue(text)
 		}
-		return reply(map[string]any{"isFilled": true, "text": m.comp.Value(), "cursor": m.comp.Cursor()})
-	case "prompt.paint":
-		// sxh's prompt draws no per-plugin decorations yet: the box is
-		// handed back unpainted when the draft moved on.
-		if str("text") != m.comp.Value() {
-			return reply(map[string]any{"isPainted": false, "text": m.comp.Value(), "cursor": m.comp.Cursor()})
+		// cursor: a UTF-16 offset into the whole draft, clamped and
+		// moved to its character's start; left out, by mode.
+		if f, ok := args["cursor"].(float64); ok {
+			v := m.comp.Value()
+			m.comp.SetCursor(graphemeStart(v, runeAt(v, int(f))))
 		}
-		return reply(map[string]any{"isPainted": true})
+		u := modsOf(m)
+		u.deco = nil
+		if decs := parseDecos(args["decorations"], text, base); len(decs) > 0 {
+			u.setDecos(m.comp.Value(), c.Plugin, decs)
+		}
+		return reply(m.promptBox(map[string]any{"isFilled": true}))
+	case "prompt.paint":
+		// Nothing paints unless the box reads exactly the text the runs
+		// were made for (text may be left out only to clear).
+		_, hasText := args["text"]
+		if dialogUp || (hasText && str("text") != m.comp.Value()) {
+			return reply(m.promptBox(map[string]any{"isPainted": false}))
+		}
+		v := m.comp.Value()
+		modsOf(m).setDecos(v, c.Plugin, parseDecos(args["decorations"], v, 0))
+		return reply(m.promptBox(map[string]any{"isPainted": true}))
 	case "prompt.suggest":
 		if !m.comp.Empty() || m.busy() || dialogUp {
 			return reply(map[string]any{"isShown": false})
@@ -109,6 +129,33 @@ func (m *Model) modsClientCall(c daemonlink.ModsClientCall) tea.Cmd {
 	case "ui.blit":
 		modsOf(m).st.Gen++
 		return reply(map[string]any{})
+	case "session.load":
+		// $.session.load: /clear for { messages: [] }, /resume for
+		// { id }; the daemon answers the bound id once the switch is
+		// made. Never under a turn or a dialog. A branch or rewind from
+		// rows waits for the turn to end (mods_load.go).
+		if cmd, ok := m.modsLoadRows(c.Plugin, args); ok {
+			return tea.Batch(cmd, reply(map[string]any{"started": true}))
+		}
+		if dialogUp || m.busy() {
+			return reply(map[string]any{"skip": "a turn or a dialog is running"})
+		}
+		id := str("id")
+		msgs, hasMsgs := args["messages"].([]any)
+		name := ""
+		switch {
+		case id == "" && hasMsgs && len(msgs) == 0:
+			name = "clear"
+		case id != "" && !hasMsgs:
+			name = "resume"
+		default:
+			return reply(map[string]any{"skip": "this client binds no conversation from rows"})
+		}
+		cmd, ok := commands.Lookup(name)
+		if !ok {
+			return reply(map[string]any{"skip": "no /" + name + " here"})
+		}
+		return tea.Batch(cmd.Run(host{m}, id), reply(map[string]any{"started": true}))
 	}
 	return m.modsReply(c.CallID, nil, "no-surface: "+c.Kind)
 }
@@ -159,4 +206,15 @@ func (m *Model) modsFocusCall(plugin string, args map[string]any) map[string]any
 		}
 	}
 	return map[string]any{"deny": "no element " + key}
+}
+
+// promptBox is the box as PromptBox reads it (text, and the caret in
+// UTF-16 code units) over the fields in v.
+func (m *Model) promptBox(v map[string]any) map[string]any {
+	if v == nil {
+		v = map[string]any{}
+	}
+	t := m.comp.Value()
+	v["text"], v["cursor"] = t, utf16At(t, m.comp.Cursor())
+	return v
 }

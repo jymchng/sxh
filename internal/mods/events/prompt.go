@@ -17,7 +17,7 @@ func init() {
 		Validate: validateCompose})
 	host.RegisterEvent(host.EventSpec{Name: "prompt.section", Pinned: []string{"name"}, Validate: validateNullableText})
 	host.RegisterEvent(host.EventSpec{Name: "prompt.context", Validate: validateContext})
-	host.RegisterEvent(host.EventSpec{Name: "prompt.attachment", Validate: ev3Strings("text")})
+	host.RegisterEvent(host.EventSpec{Name: "prompt.attachment", Pinned: []string{"type", "origin", "detail", "agentId"}, Validate: validateAttachment})
 	host.RegisterEvent(host.EventSpec{Name: "prompt.mention", Pinned: []string{"mention", "agentId"}, Validate: validateMention})
 	host.RegisterEvent(host.EventSpec{Name: "skill.prompt", Pinned: []string{"skill", "frontmatter", "frontmatterProblem", "source", "pluginName", "path"},
 		Validate: ev3Strings("text")})
@@ -377,6 +377,22 @@ func PromptMention(mention, path string, offset, limit int, agentID string) *jsr
 		e.Set("limit", float64(limit))
 	}
 	return withAgent(e, agentID)
+}
+
+// validateAttachment: {text: string | null}.
+func validateAttachment(r host.Value) error {
+	if _, ok := r.(*jsrt.Object); !ok {
+		return fmt.Errorf("not an object")
+	}
+	v, ok := jsrt.Field(r, "text")
+	if !ok {
+		return fmt.Errorf("text is missing")
+	}
+	switch v.(type) {
+	case string, nil:
+		return nil
+	}
+	return fmt.Errorf("text is not a string or null")
 }
 
 func validateMention(r host.Value) error {

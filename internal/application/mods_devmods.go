@@ -51,6 +51,7 @@ const (
 // it: Claude Code does this when the plugin-authoring skill loads. It
 // returns the folder ("" when the session has no config home).
 func (s *Services) ModsArmDevMods(ctx context.Context, sessionID string) string {
+	s.armScan(ctx, sessionID) // and offers the secret scan (mods_scan.go)
 	r, _ := s.modRoot(ctx, sessionID, true)
 	if r == nil || r.devDir == "" {
 		return ""
@@ -67,7 +68,7 @@ func (r *modRoot) setHot(ctx context.Context, v string) {
 	r.mu.Lock()
 	r.hot = v
 	r.mu.Unlock()
-	if _, err := r.m.s.SessionMergeMetadata(ctx, r.sid(), map[string]string{MetaModsHotReload: v}); err != nil {
+	if _, err := r.m.s.modsMetadata(ctx, r.sid(), map[string]string{MetaModsHotReload: v}); err != nil {
 		r.m.s.log.Warn("mods: hot-reload answer", "session", r.sid(), "err", err)
 	}
 }

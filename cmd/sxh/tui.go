@@ -559,7 +559,7 @@ func launch(o *options) int {
 		return runLinear(ctx, link, sid, daemonlink.Role(o.role), tcaps, os.Stdin, os.Stdout)
 	}
 
-	snap, err := link.Attach(ctx, sid, daemonlink.Role(o.role))
+	snap, err := link.Attach(daemonlink.LoadMods(ctx), sid, daemonlink.Role(o.role))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sxh: attach:", err)
 		return exitError
