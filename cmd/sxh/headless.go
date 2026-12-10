@@ -195,6 +195,12 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		fmt.Fprintln(os.Stderr, "sxh:", err)
 		return code
 	}
+	if (o.cont || o.resume.set) && !o.forkSession {
+		if msg := keySwitchRefusal(ctx, link, caps, sid, o.allowAccountSwitch, os.LookupEnv); msg != "" {
+			fmt.Fprintln(os.Stderr, msg)
+			return exitError
+		}
+	}
 	// The settings first: --managed-settings and --settings can
 	// restrict the model --model names.
 	if code := applySettingsFlags(ctx, link, caps, sid, o, os.Stderr); code != 0 {

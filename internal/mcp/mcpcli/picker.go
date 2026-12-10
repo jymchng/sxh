@@ -32,7 +32,7 @@ type picker struct {
 // ctrlDWindow is how long "Press Ctrl-D again to cancel" waits.
 const ctrlDWindow = 800 * time.Millisecond
 
-const pickerGuide = "↑/↓ to navigate · Space to toggle · Enter to select · Esc to cancel"
+const pickerGuide = "↑/↓ to navigate · space to toggle · enter to select · esc to cancel"
 
 func (p *picker) isSelected(n string) bool { return slices.Contains(p.selected, n) }
 

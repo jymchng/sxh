@@ -73,6 +73,9 @@ func pluginOption() *node {
 
 // sxhKeys are the keys Claude Code does not have.
 var sxhKeys = []*Key{
+	{Name: KeyTopDefaultMode, Origin: "sxh", Sources: SourceUser | SourceManaged, Lenient: true, schema: str(),
+		SourceNote:  "Honoured in the user and managed settings only.",
+		Description: "The top-level spelling of permissions.defaultMode that some settings files carry. As in Claude Code 2.1.341, only \"default\" counts: interactive sessions then start in manual mode instead of auto mode."},
 	{Name: KeyDefaultProf, Origin: "sxh", Sources: SourceUser | SourceManaged,
 		SourceNote: "Honoured in the user and managed settings only.",
 		schema: str().checked(func(v any) string {

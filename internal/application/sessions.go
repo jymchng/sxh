@@ -199,8 +199,12 @@ func (s *Services) SessionCreateWith(ctx context.Context, opts CreateOptions) (*
 	}
 	if opts.Interactive {
 		sess.Metadata[MetaInteractive] = "true"
-		if mode := s.interactiveStartMode(ctx, sess); mode != "" {
+		mode, nudge := s.interactiveStartMode(ctx, sess)
+		if mode != "" {
 			sess.Config[ConfigPermissionMode] = mode
+		}
+		if nudge != "" {
+			sess.Metadata[MetaAutoDefaultNudge] = nudge
 		}
 	}
 	if sess.Config[ConfigPermissionMode] == "bypassPermissions" {

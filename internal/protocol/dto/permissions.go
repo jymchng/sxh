@@ -155,12 +155,22 @@ type Trust struct {
 	Home bool `json:"home,omitempty"`
 	// Loads lists what trusting the workspace would load.
 	Loads []TrustEntry `json:"loads"`
-	// RepoRoot is the git repository root containing the path, when it
-	// is not the path itself; Disclosures what the project settings
+	// RepoRoot is the git repository containing the path (its main
+	// worktree's folder, or a bare repository's folder), when it is not
+	// the path itself; Disclosures what the project settings
 	// pre-approve (feature trust_disclosures; Claude Code's directory
 	// trust prompt).
 	RepoRoot    string `json:"repo_root,omitempty"`
 	Disclosures any    `json:"disclosures,omitempty"`
+	// Repository trust (feature repository_trust, Claude Code 2.1.341):
+	// RepoTrusted reports a decision trusting the repository's root
+	// (RepoRoot, or the path when it is that root); RepoHoldsHome that
+	// the repository holds the home folder; RepoHigherUp the folders
+	// above the path in the repository that hold skills or commands,
+	// which load restricted while the repository is not trusted.
+	RepoTrusted   bool     `json:"repo_trusted,omitempty"`
+	RepoHoldsHome bool     `json:"repo_holds_home,omitempty"`
+	RepoHigherUp  []string `json:"repo_higher_up,omitempty"`
 }
 
 // AutoMode is the auto permission mode as permission.rules.list reports

@@ -3,15 +3,16 @@ package parity
 // Findings are the observations of the harness runs that the request
 // comparison does not express on its own (or that need a decision),
 // written by hand after the run of 2026-12-09 (Claude Code 2.1.339,
-// sxh 0.1.69).
+// sxh 0.1.69) and checked again on the run of 2026-12-10 (Claude Code
+// 2.1.341).
 const Findings = "\n## Findings that need the owner or a decision\n\n" +
 	"1. **The claude-code beta on api.anthropic.com.** In the proxy runs\n" +
-	"   (`plain/api`, `errors/credit-api`) Claude Code 2.1.339, with a plain\n" +
+	"   (`plain/api`, `errors/credit-api`) Claude Code 2.1.341, with a plain\n" +
 	"   `ANTHROPIC_API_KEY` and no login, sends `anthropic-beta:\n" +
 	"   claude-code-20250219,…` to api.anthropic.com itself, with\n" +
 	"   `x-app: cli`, `x-claude-code-session-id`, `x-claude-code-request-class:\n" +
 	"   main`, `metadata.user_id`, and a first system block\n" +
-	"   `x-anthropic-billing-header: cc_version=2.1.339.<build>;\n" +
+	"   `x-anthropic-billing-header: cc_version=2.1.341.<build>;\n" +
 	"   cc_entrypoint=sdk-cli;`. So the beta alone is not what Claude Code\n" +
 	"   avoids. sxh since v0.1.67 sends the beta only to other base URLs and\n" +
 	"   never sends the billing block, the identification headers or\n" +

@@ -3760,8 +3760,9 @@ func jobStarting(e *Entry, now time.Time) bool {
 
 // retireAfter is how long a finished session keeps its ✻: Claude Code
 // retires a settled worker that is not attached, not pinned and idle for
-// an hour, and the row's glyph is ∙ from then on.
-const retireAfter = time.Hour
+// four hours (2.1.341; one hour before), and the row's glyph is ∙ from
+// then on.
+const retireAfter = 4 * time.Hour
 
 // retired reports a finished session that Claude Code would have retired.
 func (h *Hub) retired(e *Entry, now time.Time) bool {

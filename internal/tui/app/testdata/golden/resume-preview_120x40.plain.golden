@@ -36,5 +36,5 @@
   ❯ fix the flaky test in parser_test.go
   ● The test races on the shared map.
 
-  Ctrl+A to show all projects · Ctrl+W to show all worktrees · Space to preview · Ctrl+R to rename · Ctrl+E to archive ·
-  Ctrl+S to show archived · Esc to close
+  ctrl+a to show all projects · ctrl+w to show all worktrees · space to preview · ctrl+r to rename · ctrl+e to archive ·
+  ctrl+s to show archived · esc to close

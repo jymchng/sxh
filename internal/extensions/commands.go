@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/sxh-io/sxh/internal/frontyaml"
 )
 
 // Scope says where an extension was found.
@@ -63,10 +65,20 @@ type Root struct {
 	// Single: Dir is itself one skill (it holds SKILL.md), as a plugin's
 	// "skills": ["./"] names it; the skill's default name is Single.
 	Single string
+	// Untrusted is the folder the root belongs to when the session does
+	// not trust it: a project folder above the workspace in a repository
+	// that is not trusted (Claude Code 2.1.341: "Skills and commands
+	// higher up in this repository can't run shell commands, pre-approve
+	// tools, or set hooks until you trust the repository"). Its skills
+	// and commands load without allowed-tools and hooks, and their shell
+	// expansions become UntrustedShellText.
+	Untrusted string
 }
 
 // Command is a custom slash command template.
 type Command struct {
+	// Untrusted is Root.Untrusted of the command's folder.
+	Untrusted    string `json:"-"`
 	Name         string
 	Description  string
 	ArgumentHint string
@@ -276,6 +288,11 @@ func DiscoverCommands(roots []Root) ([]Command, []Problem) {
 				problems = append(problems, Problem{Path: p, Message: err.Error()})
 				continue
 			}
+			if (root.Scope == ScopeProject || root.Namespace != "") && frontyaml.TooLarge(doc) {
+				// Claude Code 2.1.340: not loaded, and /status names it.
+				problems = append(problems, Problem{Path: p, Message: frontyaml.OverLimit})
+				continue
+			}
 			fm, body := ParseFrontmatter(doc)
 			c := Command{
 				Name:         name,
@@ -289,8 +306,12 @@ func DiscoverCommands(roots []Root) ([]Command, []Problem) {
 				Path:         p,
 				Body:         body,
 				Arguments:    ArgumentNames(fm),
+				Untrusted:    root.Untrusted,
 
 				DisableModelInvocation: fm.Bool("disable-model-invocation", false),
+			}
+			if c.Untrusted != "" {
+				c.AllowedTools = nil
 			}
 			if c.Description == "" {
 				c.Description = firstLine(body)
@@ -639,16 +660,30 @@ func Render(body, arguments string, run ShellFunc) (string, error) {
 }
 
 // RenderOptions are Render's options: the shell runner, the names of
-// the frontmatter's "arguments" and the "${NAME}" variables.
+// the frontmatter's "arguments" and the "${NAME}" variables. Untrusted
+// is the untrusted folder the template comes from (Root.Untrusted): no
+// command runs, each expansion becomes UntrustedShellText.
 type RenderOptions struct {
-	Run   ShellFunc
-	Names []string
-	Vars  map[string]string
+	Run       ShellFunc
+	Names     []string
+	Vars      map[string]string
+	Untrusted string
+}
+
+// UntrustedShellText replaces a shell expansion of a skill or command
+// from a folder the session does not trust (Claude Code 2.1.341's text,
+// captured live, with sxh's name).
+func UntrustedShellText(dir string) string {
+	return "[shell command not run: this file is in " + dir + ", a folder this session does not trust. Tell the user this output is missing. To let it run, they can add that folder with /add-dir, or start sxh there and accept the trust dialog, which also trusts the folders below it, except separate git repositories.]"
 }
 
 // RenderWith is Render with named arguments and variables.
 func RenderWith(body, arguments string, o RenderOptions) (string, error) {
 	run := o.Run
+	if o.Untrusted != "" {
+		text := UntrustedShellText(o.Untrusted)
+		run = func(string) (string, error) { return text, nil }
+	}
 	sub := Substitution{Arguments: arguments, Args: SplitArguments(arguments), Names: o.Names, Vars: o.Vars}
 	used := false
 	var b strings.Builder

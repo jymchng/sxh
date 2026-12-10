@@ -166,32 +166,71 @@ func (m *AutoModeModule) validateMode(ctx context.Context, c ConfigCheck) error 
 	return nil
 }
 
+// MetaAutoDefaultNudge marks, in a session's metadata, an interactive
+// session that the user's settings started in another mode than auto:
+// the value is that mode (default, acceptEdits or plan). A client asks
+// once, as Claude Code 2.1.341 does, "Make auto mode your default
+// permission mode?" (feature auto_default_nudge).
+const MetaAutoDefaultNudge = "auto_default_nudge"
+
+// startSettings reads the settings a new session starts with (the
+// session is not stored yet: its flag scope is read from the
+// configuration it is created with); nil without the settings module.
+func (s *Services) startSettings(ctx context.Context, sess *session.Session) *settings.Snapshot {
+	sm := s.settingsMod()
+	if sm == nil {
+		return nil
+	}
+	snap := sm.store.SnapshotFor(settings.Request{
+		Workspace: sess.WorkspacePath, Trusted: sm.trusted(ctx, sess.WorkspacePath),
+		Profile: sess.Config[ConfigProfile], Inline: sess.Config[ConfigSettings], Sources: sess.Config[ConfigSettingSources],
+		Managed: sess.Config[ConfigManagedSettings],
+	})
+	return snap
+}
+
+// autoStartPossible reports whether nothing but the settings decides
+// the start mode of an interactive session.
+func (s *Services) autoStartPossible(sess *session.Session) bool {
+	return s.autoMode() != nil && s.cfg.Permissions.DefaultMode == "" && !s.cfg.Permissions.DisableAutoMode &&
+		sess.Config[ConfigPermissionMode] == "" && sess.ParentSessionID == ""
+}
+
 // interactiveStartMode returns the permission mode a new session of an
 // interactive client starts in when nothing chose one: "auto", as in
 // Claude Code, unless a default mode is configured (permissions.default_mode,
 // settings permissions.defaultMode) or auto mode is turned off. "" keeps
-// the daemon's default.
-func (s *Services) interactiveStartMode(ctx context.Context, sess *session.Session) string {
-	if s.autoMode() == nil || s.cfg.Permissions.DefaultMode != "" || s.cfg.Permissions.DisableAutoMode ||
-		sess.Config[ConfigPermissionMode] != "" || sess.ParentSessionID != "" {
-		return ""
+// the daemon's default. nudge is the mode the user's settings chose
+// instead of auto (MetaAutoDefaultNudge), "" for none.
+func (s *Services) interactiveStartMode(ctx context.Context, sess *session.Session) (mode, nudge string) {
+	if !s.autoStartPossible(sess) {
+		return "", ""
 	}
-	if sm := s.settingsMod(); sm != nil {
-		// The session is not stored yet: its flag scope is read from
-		// the configuration it is created with.
-		snap := sm.store.SnapshotFor(settings.Request{
-			Workspace: sess.WorkspacePath, Trusted: sm.trusted(ctx, sess.WorkspacePath),
-			Profile: sess.Config[ConfigProfile], Inline: sess.Config[ConfigSettings], Sources: sess.Config[ConfigSettingSources],
-			Managed: sess.Config[ConfigManagedSettings],
-		})
-		if mode, scope := snap.String(settings.KeyDefaultMode); mode != "" && scope != settings.ScopeSystem {
-			return ""
-		}
-		if off, _, _ := snap.AutoModeDisabled(); off {
-			return ""
-		}
+	snap := s.startSettings(ctx, sess)
+	if snap == nil {
+		return string(permissions.ModeAuto), ""
 	}
-	return string(permissions.ModeAuto)
+	if off, _, _ := snap.AutoModeDisabled(); off {
+		return "", ""
+	}
+	if m, scope := snap.String(settings.KeyDefaultMode); m != "" && scope != settings.ScopeSystem {
+		// Claude Code 2.1.341 (live): a manual, accept edits or plan
+		// default of the user's settings asks; a project's does not.
+		if scope == settings.ScopeUser && (m == string(permissions.ModeDefault) || m == string(permissions.ModeAcceptEdits) || m == string(permissions.ModePlan)) {
+			return "", m
+		}
+		return "", ""
+	}
+	// A top-level "defaultMode": "default" in the user or managed
+	// settings starts the session in manual mode (Claude Code 2.1.341
+	// fix; it started in auto mode before), and the user's asks.
+	if m, scope := snap.String(settings.KeyTopDefaultMode); m == "default" {
+		if scope == settings.ScopeUser {
+			return "", m
+		}
+		return "", ""
+	}
+	return string(permissions.ModeAuto), ""
 }
 
 // AutoModeRules returns the classifier rules of a session: for each

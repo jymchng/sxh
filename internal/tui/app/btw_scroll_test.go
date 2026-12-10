@@ -80,7 +80,7 @@ func TestBtwLongAnswerScrolls(t *testing.T) {
 	f := btwScriptFixture(nil)(t)
 	f.send(tea.WindowSizeMsg{Width: 80, Height: 24})
 	f.command("/btw explain Add")
-	f.mustContain("Add is defined in calc.go", "↑/↓ to scroll · c to copy · f to fork · Esc to close")
+	f.mustContain("Add is defined in calc.go", "↑/↓ to scroll · c to copy · f to fork · esc to close")
 	if s := f.screen(); strings.Contains(s, "step 30") || strings.Contains(s, " lines") {
 		t.Fatalf("first page:\n%s", s)
 	}
@@ -143,7 +143,7 @@ func TestBtwHistoryBrowseClearAndReopen(t *testing.T) {
 	f.key("esc")
 	f.command("/btw third?")
 	f.mustContain("/btw first?", "/btw second?", "/btw third?", "Third answer.",
-		"⇧←/→ to browse · c to copy · f to fork · x to clear history · Esc to close")
+		"⇧←/→ to browse · c to copy · f to fork · x to clear history · esc to close")
 	f.key("[")
 	f.mustContain("Second answer.")
 	if strings.Contains(f.screen(), "f to fork") {

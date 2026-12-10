@@ -34,6 +34,10 @@ type HTTPOptions struct {
 	// requests. Without a session environment the values given at
 	// construction apply.
 	FromEnv func(netx.Lookup) (EnvConfig, error) `json:"-"`
+	// HeaderHelper, when set, supplies headers added to every request
+	// SendWithKey sends (a provider's customHeadersHelper); refresh asks
+	// for new ones after a 401 or 403 answer.
+	HeaderHelper func(ctx context.Context, refresh bool) (http.Header, error) `json:"-"`
 }
 
 // EnvConfig is what a provider takes from its environment.

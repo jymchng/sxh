@@ -158,9 +158,9 @@ func TestImmediateCommandResultIsTransientMidTurn(t *testing.T) {
 	f.d.WaitHeld("stream")
 	term.WaitFlat(streamFirstChunk)
 	submit(term, "/effort")
-	term.WaitFlat("Esc to cancel")
+	term.WaitFlat("esc to cancel")
 	term.Send(harness.KeyEsc)
-	s := term.WaitFor(func(s harness.Screen) bool { return s.Contains("Cancelled") && !s.Contains("Esc to cancel") })
+	s := term.WaitFor(func(s harness.Screen) bool { return s.Contains("Cancelled") && !s.Contains("esc to cancel") })
 	term.Checkpoint("notice")
 	if s.Contains("⎿  Cancelled") || s.ContainsFlat("Effort is fixed on") {
 		t.Fatalf("the result entered the transcript:\n%s", s.Framed())

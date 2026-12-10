@@ -51,7 +51,7 @@ func TestRewindRestoresAndPutsPromptBack(t *testing.T) {
 		"1. Restore code and conversation", "2. Restore conversation", "3. Restore code",
 		"4. Summarize from here: add context (optional)", "5. Summarize up to here: add context (optional)", "6. Never mind",
 		"The conversation goes back to before this message.", "The code will be restored in parse.go.",
-		"Restored files go back whole, losing later changes by anyone.", "Esc to go back")
+		"Restored files go back whole, losing later changes by anyone.", "esc to go back")
 	f.key("down")
 	f.key("down")
 	f.mustContain("The conversation will be unchanged.")

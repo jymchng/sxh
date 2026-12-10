@@ -57,6 +57,10 @@ type ProviderConfig struct {
 	// api_key_env.
 	APIKeyHelper    string   `json:"api_key_helper,omitempty"`
 	APIKeyHelperTTL Duration `json:"api_key_helper_ttl,omitempty"`
+	// CustomHeadersHelper is a shell command that prints a JSON object
+	// of headers to add to the provider's requests (Claude Code's
+	// customHeadersHelper, per provider; headershelper.go).
+	CustomHeadersHelper string `json:"custom_headers_helper,omitempty"`
 	// EffortMap rewrites effort levels before they reach the adapter,
 	// e.g. {"xhigh": "high"} for an endpoint that rejects xhigh. A level
 	// mapped to "" sends no effort.

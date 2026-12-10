@@ -497,8 +497,10 @@ func TestExportLocalCommandRecords(t *testing.T) {
 	}
 }
 
-// PROMPT: the compaction prompt is Claude Code 2.1.337's, as captured
-// (docs/cc-parity/captures/prompts/124-compaction.json).
+// PROMPT: the compaction prompt is Claude Code 2.1.341's, as captured
+// live (`/compact keep it short`, docs/cc-parity/captures/cc-2.1.341/):
+// no <analysis> draft, and the checks paragraph before the user's
+// instructions.
 func TestCompactionPromptMatchesClaudeCode(t *testing.T) {
 	want, err := os.ReadFile("testdata/compact-prompt.txt")
 	if err != nil {
@@ -507,7 +509,7 @@ func TestCompactionPromptMatchesClaudeCode(t *testing.T) {
 	if got := ForkSummaryMarker + "\n\n" + summaryGuide(""); got != string(want) {
 		t.Fatalf("compaction prompt drifted:\n got %q\nwant %q", got, want)
 	}
-	if got := summaryGuide("focus on tests"); !strings.Contains(got, "</example>\n\n\nAdditional Instructions:\nfocus on tests\n\nREMINDER: Do NOT call any tools.") {
+	if got := summaryGuide("focus on tests"); !strings.Contains(got, "</example>\n\nThe next context cannot see what happened here, so record in the summary each check that was run and what it showed, pass or fail, and anything you changed that you did not create.\n\nAdditional Instructions:\nfocus on tests\n\nREMINDER: Do NOT call any tools. Respond with plain text only \u2014 a <summary> block.") {
 		t.Fatalf("instructions: %q", got[len(got)-300:])
 	}
 }

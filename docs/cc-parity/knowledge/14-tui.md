@@ -582,6 +582,7 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 
 From [diff-2.1.339-2.1.341.md](../diff-2.1.339-2.1.341.md) and the side-by-side captures in [captures/cc-2.1.341/](../captures/cc-2.1.341/).
 
-- 2.1.341: key hints in dialogs are lower case: `↑/↓ to navigate · s to use this session only · enter to save · esc to cancel` (/model), `esc to go back`, `esc to clear` (/config), `enter to view · esc to close`. Prose such as "press Enter to retry" keeps its capital<br>source: [key-hints-120x40.txt](../captures/cc-2.1.341/key-hints-120x40.txt); changelog 2.1.341<br>sxh: gap (about 300 hints in `internal/tui`)
-- 2.1.341: typing while "Yes" is selected in plan approval sends the words to Claude as feedback<br>source: changelog 2.1.341<br>sxh: gap
+- 2.1.341: key hints in dialogs are lower case: `↑/↓ to navigate · s to use this session only · enter to save · esc to cancel` (/model), `esc to go back`, `esc to clear` (/config), `enter to view · esc to close`. Prose such as "press Enter to retry" keeps its capital<br>source: [key-hints-120x40.txt](../captures/cc-2.1.341/key-hints-120x40.txt); changelog 2.1.341<br>sxh: matching (retarget 2026-12-10) (mods files excepted: mods area 5)
+- 2.1.341: typing while "Yes" is selected in plan approval sends the words to Claude as feedback<br>source: changelog 2.1.341<br>sxh: matching (retarget 2026-12-10)
+- 2.1.341: the agents view lists a finished session for 4 hours (was 1)<br>source: bundle<br>sxh: matching (retarget 2026-12-10)
 - 2.1.341 (gated, not in the changelog): a built-in `buddy` mod, "A pet beside the prompt, and /buddy to hatch and pick one", fullscreen only<br>source: bundle<br>sxh: owner question (diff Q3)

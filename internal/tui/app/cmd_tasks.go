@@ -635,7 +635,7 @@ func (m *Model) askDirtyWorktree(r dialogs.TaskStopIntent) (tea.Cmd, bool) {
 					"  " + env.Theme.Render(theme.Subtle, term.TruncateWith("Its worktree holds "+strings.Join(parts, " and ")+" on "+term.Sanitize(branch, term.Inline)+"; the worktree is kept.", max(m.w-4, 10), env.Glyphs.Ellipsis)),
 					"",
 				},
-				Sel: sel, Hint: "Enter to confirm · Esc to cancel",
+				Sel: sel, Hint: "enter to confirm · esc to cancel",
 				Choose: func(o dialogs.Option) tea.Cmd {
 					if o.Value != "yes" {
 						return closeIt()

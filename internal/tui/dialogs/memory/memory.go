@@ -257,9 +257,9 @@ func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 
 func (d *Dialog) hint(w int, detail bool) string {
 	if d.Current(d.env) == autoKey {
-		return "↑/↓ to navigate · Space to toggle · Esc to close"
+		return "↑/↓ to navigate · space to toggle · esc to close"
 	}
-	return "↑/↓ to navigate · Enter to select · Esc to close"
+	return "↑/↓ to navigate · enter to select · esc to close"
 }
 
 // choose acts on the focused row.

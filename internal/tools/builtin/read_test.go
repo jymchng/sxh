@@ -41,6 +41,7 @@ func TestReadFileTextLikeClaudeCode(t *testing.T) {
 	putFile(t, root, "three.txt", []byte(strings.Repeat("x\n", 3000)))
 	putFile(t, root, "noext", []byte("\x00\x01\x02abc\xff"))
 	putFile(t, root, "bom.txt", []byte("\ufeffhello\r\nworld\r\n"))
+	putFile(t, root, "u32.txt", []byte("\xff\xfe\x00\x00h\x00\x00\x00"))
 	if err := os.MkdirAll(filepath.Join(root, "sub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +62,9 @@ func TestReadFileTextLikeClaudeCode(t *testing.T) {
 		{`{"path":"missing.txt"}`, fmt.Sprintf("File does not exist. Note: your current working directory is %s.", root), true},
 		{`{"path":"short.md"}`, fmt.Sprintf("File does not exist. Note: your current working directory is %s. Did you mean short.txt?", root), true},
 		{`{"path":"bin.dat"}`, "This tool cannot read binary files. The file appears to be a binary .dat file. Use a skill for this file type if one is available, or a shell command or script that can read the format.", true},
-		{`{"path":"noext"}`, "1\t\x00\x01\x02abc\uFFFD\n\n[This file has NUL bytes in its first 8 KB: binary data, UTF-16/UTF-32 without a byte-order mark, or text with embedded NULs. Edit and Write will refuse it: change it with a shell command that keeps its encoding, or ask the user whether to convert it to UTF-8.]", false},
+		{`{"path":"noext"}`, "1\t\x00\x01\x02abc\uFFFD\n\n[This file has NUL bytes in its first 8 KB: binary data, UTF-32, UTF-16 without a byte-order mark, or text with embedded NULs. Edit and Write will refuse it: change it with a shell command that keeps its encoding, or ask the user whether to convert it to UTF-8.]", false},
+		// Claude Code 2.1.341: UTF-32LE is named, not read as UTF-16LE.
+		{`{"path":"u32.txt"}`, "1\t\uFFFD\x00\x00h\x00\x00\x00\n\n[This file is UTF-32 little-endian (it starts FF FE 00 00), which these tools cannot write. Edit and Write will refuse it: change it with a shell command that keeps its encoding, or ask the user whether to convert it to UTF-8.]", false},
 	}
 	for _, c := range cases {
 		res := run(t, reg, "Read", c.in)

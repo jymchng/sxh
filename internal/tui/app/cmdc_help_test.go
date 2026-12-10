@@ -52,7 +52,7 @@ func TestHelpCommandsTabSearch(t *testing.T) {
 	if !strings.Contains(s, "/exit") || strings.Contains(s, "/model ") {
 		t.Fatalf("filter:\n%s", s)
 	}
-	f.mustContain("Esc to clear")
+	f.mustContain("esc to clear")
 	f.typeText("zzz")
 	f.mustContain(`No commands match "exizzz"`)
 	f.key("esc")

@@ -2,7 +2,7 @@
 // sxh, compares what they did and writes the report. scripts/parity/run.sh
 // is the usual way to call it.
 //
-//	parity-run -cc ~/.local/share/claude/versions/2.1.339 -sxh ./bin/sxh -out /tmp/parity \
+//	parity-run -cc ~/.local/share/claude/versions/2.1.341 -sxh ./bin/sxh -out /tmp/parity \
 //	    -report docs/cc-parity/harness-report.md -golden tests/parity/testdata/golden
 //
 // -compare-only rebuilds the report from the results of an earlier
@@ -27,7 +27,7 @@ import (
 )
 
 func main() {
-	ccBin := flag.String("cc", "/root/.local/share/claude/versions/2.1.339", "Claude Code binary")
+	ccBin := flag.String("cc", defaultCC(), "Claude Code binary")
 	sxhBin := flag.String("sxh", "", "sxh binary (sxh-daemon beside it)")
 	scenarios := flag.String("scenarios", "tests/parity/scenarios", "scenario directory")
 	knownPath := flag.String("known", "tests/parity/known.json", "classified differences")
@@ -183,4 +183,25 @@ func check(err error) {
 		fmt.Fprintln(os.Stderr, "parity-run:", err)
 		os.Exit(1)
 	}
+}
+
+// ccTarget is the Claude Code version sxh follows.
+const ccTarget = "2.1.341"
+
+// defaultCC is the first Claude Code binary of the target version found
+// where the auto-updater keeps it, or where it was installed beside the
+// others by hand.
+func defaultCC() string {
+	home, _ := os.UserHomeDir()
+	cands := []string{
+		filepath.Join(home, ".local/share/claude/versions", ccTarget),
+		filepath.Join("/root/.local/share/claude/versions", ccTarget),
+		filepath.Join(home, ".local/share/claude-versions", ccTarget),
+	}
+	for _, c := range cands {
+		if fi, err := os.Stat(c); err == nil && !fi.IsDir() {
+			return c
+		}
+	}
+	return cands[0]
 }

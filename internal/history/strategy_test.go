@@ -3,6 +3,8 @@ package history
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -125,6 +127,27 @@ func TestPartialGuide(t *testing.T) {
 	}
 	if guideFor(SummaryRequest{Scope: ScopeAll, Instructions: "x"}) != summaryGuide("x") {
 		t.Fatal("full prompt changed")
+	}
+}
+
+// COMPACT-11: both partial prompts are Claude Code 2.1.341's word for
+// word, as captured live with /rewind "Summarize from here" and
+// "Summarize up to here" (with the optional context).
+func TestPartialGuideMatchesClaudeCode(t *testing.T) {
+	for _, c := range []struct {
+		file string
+		req  SummaryRequest
+	}{
+		{"compact-prompt-from.txt", SummaryRequest{Scope: ScopeFrom}},
+		{"compact-prompt-upto.txt", SummaryRequest{Scope: ScopeUpTo, Instructions: "keep the greek letters"}},
+	} {
+		want, err := os.ReadFile(filepath.Join("testdata", c.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ForkSummaryMarker + "\n\n" + guideFor(c.req); got != string(want) {
+			t.Errorf("%s drifted:\n got %q\nwant %q", c.file, got, want)
+		}
 	}
 }
 

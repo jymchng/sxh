@@ -109,6 +109,10 @@ type Config struct {
 	// (Claude Code's key): the helper of the default provider when that
 	// provider names none of its own.
 	APIKeyHelper string `json:"-"`
+	// CustomHeadersHelper is the settings' top-level customHeadersHelper
+	// (user, flag and managed settings): the header helper of the
+	// default provider when that provider names none (headershelper.go).
+	CustomHeadersHelper string `json:"-"`
 	// Sources lists the settings documents the configuration was built
 	// from, lowest precedence first (LoadRuntime).
 	Sources []SourceInfo `json:"-"`

@@ -117,6 +117,7 @@ var (
 	CCTui                = U("tui")
 	SkipAutoPrompt       = U("skipAutoPermissionPrompt")
 	SeenAutoEntryWarning = G("hasSeenAutoModeEntryWarning")
+	SeenAutoDefaultNudge = G("hasSeenAutoDefaultNudge")
 	DisableAgentView     = U("disableAgentView")
 	TeammateMode         = U("teammateMode")
 	WheelAcceleration    = U("wheelScrollAccelerationEnabled")

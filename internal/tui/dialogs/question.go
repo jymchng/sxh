@@ -831,29 +831,29 @@ func (p *QuestionPane) View(env Env, full, h int) []string {
 		opts = append(opts, th.Render(theme.Warning, term.Truncate(p.notice, w)))
 	}
 	// Claude Code 2.1.339's hints.
-	act := "Enter to select"
+	act := "enter to select"
 	switch {
 	case p.onReview():
 	case p.onOther():
-		act = "Enter to submit"
+		act = "enter to submit"
 		if p.o.Editor != "" {
 			// The external editor, while the row has the focus.
 			act += " · ctrl+g to edit in " + p.o.Editor
 		}
 	case p.onConfirm():
-		act = "Enter to confirm"
+		act = "enter to confirm"
 	case p.qs[p.tab].MultiSelect:
-		act = "Space to toggle"
+		act = "space to toggle"
 	}
 	if p.review() && !p.onOther() {
 		act = "←/→ to switch · " + act
 	}
-	hint := "↑/↓ to navigate · " + act + " · Esc to cancel"
+	hint := "↑/↓ to navigate · " + act + " · esc to cancel"
 	if p.previewMode() {
 		// Claude Code's preview layout adds "n to add notes".
-		hint = strings.TrimSuffix(hint, " · Esc to cancel") + " · n to add notes · Esc to cancel"
+		hint = strings.TrimSuffix(hint, " · esc to cancel") + " · n to add notes · esc to cancel"
 		if p.noting {
-			hint = "Enter or Esc to finish the notes"
+			hint = "enter or esc to finish the notes"
 		}
 	}
 	switch {

@@ -21,6 +21,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `permission_rules` | `permission.rules.list`, `permission.rules.add` and `permission.rules.remove` exist. |
 | `permission_blocked` | Policy denials are recorded (`permission.blocked`) and listed by `permission.blocked.list`. |
 | `auto_mode` | The `auto` permission mode exists ([Auto mode](#auto-mode)): `session.create` takes `interactive`, `permission.rules.list` returns `auto_mode`, tool results carry `auto_mode`, `permission.blocked` has the source `classifier`, and a plan may be approved with `next_mode: "auto"`. |
+| `auto_default_nudge` | An interactive session whose permission mode comes from the user's settings (`permissions.defaultMode` `default`, `acceptEdits` or `plan`, or a top-level `"defaultMode": "default"`) while auto mode is available carries `metadata.auto_default_nudge` (that mode). A client asks once, as Claude Code 2.1.341, "Make auto mode your default permission mode?": Yes writes `permissions.defaultMode: "auto"` to the user settings (`settings.update`) and switches the session to `auto`; the client records `hasSeenAutoDefaultNudge` in `~/.sxh.json` either way. A project's default mode does not ask. |
 | `permission_blocked_retry` | `permission.blocked.retry` exists: the user approves calls the auto mode classifier blocked, for a retry, without adding a rule ([`permission.blocked.retry`](#permissionblockedretry)). |
 | `auto_mode_rules` | `permission.rules.list` returns `auto_mode.sections` (the classifier's rule lists with their sources), rules carry `auto_off`, and `permission.auto_mode.critique`, `permission.auto_mode.rules` and `permission.auto_mode.reset` exist. |
 | `permission_outside_reads_choice` | Auto mode's one-time choice about reads outside the working directories: approvals carry `deny_options`, `permission.approve` takes `scope: "outside_reads"`, `permission.deny` takes `block_outside_reads`; approvals the daemon answers by itself carry `auto_block` ([Prompts that answer themselves](#prompts-that-answer-themselves)). |
@@ -33,6 +34,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `permission_settings_policy` | The daemon applies `permissions.blockWritesOutsideWorkingDirectories`, `permissions.denyInsteadOfPrompting` and `allowManagedPermissionRulesOnly` ([Settings that tighten the policy](#settings-that-tighten-the-policy)): `permission.rules.list` rules carry `not_in_effect`, and `permission.blocked` carries `deny_instead_of_prompting`. |
 | `workspace_trust` | `workspace.trust.get` and `workspace.trust.set` exist; `session.create` may fail with `-32006`. |
 | `trust_disclosures` | `workspace.trust.get` reports `repo_root` and `disclosures` (the directory trust prompt of `/cd` and `/add-dir`). |
+| `repository_trust` | Trust is recorded per git repository as well as per folder (Claude Code 2.1.341). `workspace.trust.get` reports `repo_root` as the repository (its main worktree's folder, or a bare repository's folder), `repo_trusted`, `repo_holds_home` and `repo_higher_up`; `workspace.trust.set` on a repository's root covers its folders and its linked worktrees, and is accepted for a repository that holds the home folder. EnterWorktree asks with the `WorktreeTrust` approval before it uses a worktree of an untrusted repository nested in the launch directory. |
 | `session_create_untrusted` | `session.create` and `session.create_worktree` take `untrusted: "allow"` from a client that cannot ask its user; `workspace.trust.get` reports `home`, and the home folder cannot be trusted permanently. |
 
 ## Configuration
@@ -995,9 +997,44 @@ covers the path. `required` mirrors `workspace.require_trust`. `home: true`
 is present when the path is the home folder of the daemon's user or contains
 it (see [The home folder](#the-home-folder)).
 
-`repo_root` (feature `trust_disclosures`) is the git repository root that
+`repo_root` (feature `trust_disclosures`) is the git repository that
 contains the path, when it is not the path itself: trusting the path trusts
-that repository. `disclosures` is what the project settings pre-approve, as
+that repository. With feature `repository_trust` it is the repository's main
+worktree folder (a linked worktree names the repository it belongs to; a
+bare repository's worktree names the bare repository's folder), and three
+fields follow:
+
+- `repo_trusted`: a decision trusts the repository's root (or the path, when
+  it is that root). A trusted repository covers its folders and its linked
+  worktrees elsewhere, but not another repository inside it.
+- `repo_holds_home`: the repository holds the home folder. Its root can be
+  trusted with `workspace.trust.set` (the plain home folder cannot), and the
+  record covers that repository's own folders.
+- `repo_higher_up`: the folders above the path, up to the repository's top,
+  with `.sxh/` or `.claude/` `skills` or `commands`. While the repository is
+  not trusted, a session in a trusted folder below them loads those skills
+  and commands without `allowed-tools` or hooks, and each shell expansion is
+  replaced by "[shell command not run: this file is in <folder>, a folder this
+  session does not trust. ...]".
+
+A client asks as Claude Code 2.1.341 does: an untrusted path whose
+repository is not trusted gets the repository's paragraph and "Yes, I trust
+this folder and its repository", which sets the repository's root; a trusted
+path whose repository is not trusted, with `repo_higher_up`, is asked again
+with "No, continue without trusting the repository", which records nothing.
+The repository's decision also appears under `projects[<root>]` of
+`~/.sxh.json`.
+
+### WorktreeTrust approvals
+
+EnterWorktree, entering with `path` a worktree of a repository nested in the
+launch directory that is not trusted, first raises an approval with `tool`
+`WorktreeTrust`, `operation` `trust`, `resource` the repository and input
+`{"path", "repository"}`. Every mode asks (a PreToolUse hook's allow and
+allow rules do not answer it); `dontAsk` refuses; only "Yes" (once) is
+offered. An approval records the repository as trusted (`decided_by`
+`EnterWorktree`) and the tool goes on; a denial refuses the call, and a
+client stops the turn as for any refusal. `disclosures` is what the project settings pre-approve, as
 Claude Code's directory trust prompt lists it: `{allow_rules: {count, items,
 sources}, additional_directories: {count, items, sources}, hook_sources,
 command_helper_sources, settings_files, unreadable?}`. `allow_rules` are the

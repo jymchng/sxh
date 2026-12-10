@@ -19,7 +19,7 @@ import (
 
 const (
 	pickerTitle = "Search prompts · "
-	pickerHints = "↑/↓ to navigate · ctrl+s to change scope · Enter to use · Esc to cancel"
+	pickerHints = "↑/↓ to navigate · ctrl+s to change scope · enter to use · esc to cancel"
 )
 
 // seedHistory writes prompts to the TUI's history file (~/.sxh), oldest
@@ -63,7 +63,7 @@ func TestHistoryPicker(t *testing.T) {
 	term.Type("draft")
 	term.WaitFor("draft")
 	term.Send(harness.KeyCtrlR)
-	s := term.WaitFor(harness.All(pickerTitle+"everywhere", `No prompts match "draft"`, "⌕ draft", "ctrl+s to change scope · Esc to cancel"))
+	s := term.WaitFor(harness.All(pickerTitle+"everywhere", `No prompts match "draft"`, "⌕ draft", "ctrl+s to change scope · esc to cancel"))
 	term.Checkpoint("no-match")
 	// Esc closes it and keeps the draft.
 	term.Send(harness.KeyEsc)

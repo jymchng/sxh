@@ -306,7 +306,7 @@ func TestPowerup(t *testing.T) {
 	f.command("/powerup")
 	f.mustContain("Power-ups", "0/10 done", "Each power-up teaches one thing sxh can do", "Talk to your codebase", "@ files, line refs", "Dial the model")
 	f.key("enter")
-	f.mustContain("Talk to your codebase", "The model reads it", "◐ demo", "what does", "Enter to mark done · Esc to go back")
+	f.mustContain("Talk to your codebase", "The model reads it", "◐ demo", "what does", "enter to mark done · esc to go back")
 	f.advance(powerup.FrameEvery)
 	f.mustContain("src/auth.ts")
 	f.key("enter")

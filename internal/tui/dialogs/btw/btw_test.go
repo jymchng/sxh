@@ -113,38 +113,38 @@ func TestFooterVariants(t *testing.T) {
 		return term.StripANSI(lines[len(lines)-1])
 	}
 	short := answered("q", "short", 24)
-	if got := foot(short); got != "  c to copy · f to fork · Esc to close" {
+	if got := foot(short); got != "  c to copy · f to fork · esc to close" {
 		t.Errorf("short: %q", got)
 	}
 	long := answered("q", longAnswer(20), 24)
-	if got := foot(long); got != "  ↑/↓ to scroll · c to copy · f to fork · Esc to close" {
+	if got := foot(long); got != "  ↑/↓ to scroll · c to copy · f to fork · esc to close" {
 		t.Errorf("long: %q", got)
 	}
 	hist := answered("q", longAnswer(20), 24, Exchange{"old", "old answer"})
-	if got := foot(hist); got != "  ↑/↓ to scroll · ⇧←/→ to browse · c to copy · f to fork · x to clear history · Esc to close" {
+	if got := foot(hist); got != "  ↑/↓ to scroll · ⇧←/→ to browse · c to copy · f to fork · x to clear history · esc to close" {
 		t.Errorf("history: %q", got)
 	}
 	noFork := answered("q", "short", 24)
 	noFork.CanFork = false
-	if got := foot(noFork); got != "  c to copy · Esc to close" {
+	if got := foot(noFork); got != "  c to copy · esc to close" {
 		t.Errorf("no fork: %q", got)
 	}
 	pending := New("sq", "q", true)
 	pending.Rows = 24
-	if got := foot(pending); got != "  Esc to close" {
+	if got := foot(pending); got != "  esc to close" {
 		t.Errorf("pending: %q", got)
 	}
 	if s := view(pending, 80, 100); !strings.Contains(s, "Answering…") {
 		t.Errorf("pending body:\n%s", s)
 	}
 	act(t, short, ActCopy)
-	if got := foot(short); got != "  Copied to clipboard · f to fork · Esc to close" {
+	if got := foot(short); got != "  Copied to clipboard · f to fork · esc to close" {
 		t.Errorf("copied: %q", got)
 	}
 	e := env()
 	e.Now = t0.Add(CopiedFor + time.Millisecond)
 	lines := short.View(e, 100, 100)
-	if got := term.StripANSI(lines[len(lines)-1]); got != "  c to copy · f to fork · Esc to close" {
+	if got := term.StripANSI(lines[len(lines)-1]); got != "  c to copy · f to fork · esc to close" {
 		t.Errorf("after 2 s: %q", got)
 	}
 	cmd := act(t, short, ActFork)
@@ -238,7 +238,7 @@ func TestCloseKeysAndShortScreen(t *testing.T) {
 	// Given fewer rows than it wants, the panel keeps the question, the
 	// box and the footer.
 	lines := p.View(env(), 80, 8)
-	if len(lines) > 8 || !strings.Contains(term.StripANSI(lines[len(lines)-1]), "Esc to close") {
+	if len(lines) > 8 || !strings.Contains(term.StripANSI(lines[len(lines)-1]), "esc to close") {
 		t.Fatalf("short view:\n%s", plain(lines))
 	}
 }

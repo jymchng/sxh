@@ -74,7 +74,7 @@ func TestQuestionOtherFocusedEmpty(t *testing.T) {
 	act(t, e, q, key("down"))
 	lines := q.View(e, 80, 40)
 	got := plain(append([]string(nil), lines...))
-	for _, want := range []string{"  ❯ 3. Type something else", "  ↑/↓ to navigate · Enter to submit · ctrl+g to edit in Vim · Esc to cancel"} {
+	for _, want := range []string{"  ❯ 3. Type something else", "  ↑/↓ to navigate · enter to submit · ctrl+g to edit in Vim · esc to cancel"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in\n%s", want, got)
 		}

@@ -40,9 +40,9 @@ func TestEffortUltracodeCommand(t *testing.T) {
 func TestEffortSliderUltracode(t *testing.T) {
 	f := ultraFixture(t)
 	f.command("/effort")
-	f.mustContain("▲", "Ultracode  off", "max      Tab to toggle", "Enter to save")
+	f.mustContain("▲", "Ultracode  off", "max      tab to toggle", "enter to save")
 	f.key("tab")
-	f.mustContain("Ultracode  on", "Ultracode: dynamic workflows on every task", "Enter to use this session only")
+	f.mustContain("Ultracode  on", "Ultracode: dynamic workflows on every task", "enter to use this session only")
 	f.key("enter")
 	if ch := configureChanges(t, f.link); ch["ultracode"] != "true" {
 		t.Fatalf("changes %v", ch)

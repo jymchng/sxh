@@ -168,9 +168,9 @@ func (d *Dialog) subtitle() string {
 
 func (d *Dialog) hint() string {
 	if d.o.EnvSet {
-		return "Enter to apply · Esc to cancel"
+		return "enter to apply · esc to cancel"
 	}
-	return "←/→ to adjust · Enter to apply · Esc to cancel"
+	return "←/→ to adjust · enter to apply · esc to cancel"
 }
 
 func (d *Dialog) body(env dialogs.Env, w, rows int) []string {

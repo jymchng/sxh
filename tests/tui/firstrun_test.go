@@ -82,7 +82,7 @@ func TestFirstRunWithoutProvider(t *testing.T) {
 	})
 	// The shipped configuration asks before it works in a folder nobody
 	// trusted (TOOL-82): "No, exit" has the focus, Yes is below it.
-	trust := term.WaitFor(harness.All("Accessing workspace:", "Yes, I trust this folder", "Enter to confirm"))
+	trust := term.WaitFor(harness.All("Accessing workspace:", "Yes, I trust this folder", "enter to confirm"))
 	if !trust.Contains("❯ No, exit") {
 		t.Errorf("trust dialog: \"No, exit\" is not the focused first option:\n%s", trust)
 	}

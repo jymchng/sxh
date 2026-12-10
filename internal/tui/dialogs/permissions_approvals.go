@@ -170,7 +170,7 @@ func (d *Approvals) View(env Env, w, h int) []string {
 		}
 		rows = append(rows, marker+term.PadRight(term.Truncate(text, avail-metaW), avail-metaW)+"  "+th.Render(theme.Subtle, meta))
 	}
-	hint := "Enter to open · ↑/↓ to navigate · Esc to close"
+	hint := "enter to open · ↑/↓ to navigate · esc to close"
 	f := Frame{RuleTok: theme.Rule, Margin: 2, Hint: hint}
 	if h > 0 {
 		if room := h - f.Height(len(body)); len(rows) > room && room > 0 {

@@ -190,9 +190,9 @@ func (p *TextPane) hint() string {
 		return p.Hint
 	}
 	if p.Tabs != nil {
-		return "←/→ to switch · Esc to close"
+		return "←/→ to switch · esc to close"
 	}
-	return "Esc to close"
+	return "esc to close"
 }
 
 func (p *TextPane) View(env dialogs.Env, w, h int) []string {
@@ -316,7 +316,7 @@ func (d *Menu) hint() string {
 	if d.Hint != "" {
 		return d.Hint
 	}
-	return "Enter to select · Esc to cancel"
+	return "enter to select · esc to cancel"
 }
 
 func (d *Menu) Height(env dialogs.Env, w int) int {

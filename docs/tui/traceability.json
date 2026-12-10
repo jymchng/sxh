@@ -5858,60 +5858,6 @@
     "status": "done",
     "tests": "TestMemoryGuardUnloadsRunawayMod"
   },
-  "MOD-130": {
-    "impl": "internal/application/mods_clear.go; internal/server/routes_core.go; internal/tui/app/host.go",
-    "notes": "",
-    "status": "done",
-    "tests": "TestModsClearMovesHost"
-  },
-  "MOD-131": {
-    "impl": "internal/mods/events/prompt.go SplitSections",
-    "notes": "",
-    "status": "done",
-    "tests": "TestSplitSectionsClaudeCodeIDs"
-  },
-  "MOD-132": {
-    "impl": "internal/mods/secrets; internal/application/mods_scan.go; internal/extensions/module/mcp_instructions.go",
-    "notes": "",
-    "status": "done",
-    "tests": "TestScanAsClaudeCode, TestScanEdgesAsClaudeCode, TestModsScanSecretsOffered"
-  },
-  "MOD-133": {
-    "impl": "internal/application/mods_clear.go ModsClientExit, ModsLoad; internal/server/routes_core.go; internal/tui/daemonlink/client.go ExitReason",
-    "notes": "",
-    "status": "done",
-    "tests": "TestModsOpenAndExit"
-  },
-  "MOD-134": {
-    "impl": "internal/cli/cmdline/cmdline.go Option.Repeat; cmd/sxh/flags.go; cmd/sxh/launchflags.go",
-    "notes": "",
-    "status": "done",
-    "tests": "TestPluginDirRepeats"
-  },
-  "MOD-135": {
-    "impl": "internal/application/mods_mention.go; internal/application/mods_offer.go",
-    "notes": "",
-    "status": "done",
-    "tests": "TestModsMentionAndOffer"
-  },
-  "MOD-136": {
-    "impl": "internal/application/mods_attachment.go; internal/runtime/agent NoticeFilters",
-    "notes": "",
-    "status": "done",
-    "tests": "TestModsAttachment"
-  },
-  "MOD-137": {
-    "impl": "internal/plugins/plugincli/manage.go; internal/plugins/builtins.go",
-    "notes": "",
-    "status": "done",
-    "tests": "TestPluginManageCLI"
-  },
-  "MOD-138": {
-    "impl": "internal/mods/nouns/session_more.go, agent.go, prompt.go; internal/application/mods_more.go; internal/mods/engine/tool.go registerJudge; internal/tui/app/mods_calls.go",
-    "notes": "",
-    "status": "done",
-    "tests": "TestModsAppendCallRegister, TestJudgeOriginOfAgentCall"
-  },
   "MOD-60": {
     "impl": "internal/server/routes_mods.go; internal/protocol/methods/methods_mods.go; internal/protocol/dto/dto_mods.go; pkg/client/mods.go; docs/protocol/mods.md",
     "notes": "",
@@ -6289,6 +6235,192 @@
     "notes": "",
     "status": "done",
     "tests": "TestPluginFolderMarkers, TestModuleOptions, TestPluginTestNoModule"
+  },
+  "CMD-77": {
+    "impl": "internal/codereview/reviewmd.go",
+    "notes": "Captures: docs/cc-parity/captures/cc-2.1.341/code-review-reviewmd-sections.json.",
+    "status": "done",
+    "tests": "internal/codereview: TestReviewMDMatchesClaudeCode"
+  },
+  "CMD-78": {
+    "impl": "internal/insights/facets.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/insights: TestLongTranscriptIsSentWhole"
+  },
+  "COMPACT-25": {
+    "impl": "internal/history summarize.go, summarize_partial.go, testdata/compact-prompt.txt",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/history: TestCompactionPromptMatchesClaudeCode, TestPartialGuideMatchesClaudeCode, TestHeadlessCompactNothing"
+  },
+  "CONF-181": {
+    "impl": "internal/config/headershelper.go, discovery.go; internal/providers/keyfunc.go (SendWithKey); internal/settings schema_table.go, file.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/config: TestParseHelperHeaders, TestHelperHeadersCache, TestCustomHeadersHelperServesTheDefaultProvider, TestCustomHeadersHelperNeverMakesAProvider; internal/providers: TestSendWithKeyHeaderHelper"
+  },
+  "CONF-182": {
+    "impl": "internal/settings/policy.go (LockedEffort, EffortFromLocked); internal/usage module.go, routes.go; internal/tui/app cmd_model.go, effort.go",
+    "notes": "The refusal line of /effort is sxh's own text: 2.1.341 has none.",
+    "status": "done",
+    "tests": "internal/usage: TestLockedEffortLevel"
+  },
+  "CONF-183": {
+    "impl": "internal/config/sandbox.go (CredentialStores); internal/application sandbox.go, sandbox_scopes.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/application: TestSandboxCredentialsPreset"
+  },
+  "CONF-184": {
+    "impl": "internal/plugins/market/policy.go; internal/settings/schema_table.go; internal/bundledskills/skills/update-config",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/plugins/market: TestBlockedMarketplacePathSpellings; internal/bundledskills: update-config goldens"
+  },
+  "CONF-185": {
+    "impl": "internal/settings schema_sxh.go, keys.go (KeyTopDefaultMode); internal/application/automode.go (interactiveStartMode)",
+    "notes": "2.1.341 first shows a \"Make auto mode your default permission mode?\" dialog (already in 2.1.339), which sxh lacks.",
+    "status": "done",
+    "tests": "internal/permissions: TestL3TopLevelDefaultModeDefault"
+  },
+  "EXT-30": {
+    "impl": "internal/extensions; internal/agents",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/extensions: TestFrontmatterOverLimit; internal/agents: TestFrontmatterOverLimitAgents"
+  },
+  "HUB-38": {
+    "impl": "internal/tui/hub/hub.go (retireAfter)",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/hub: TestHubFinishedSessionRetires"
+  },
+  "KEY-17": {
+    "impl": "internal/tui/dialogs; internal/tui/app (not mod*/plugin* files); internal/mcp/mcpcli",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/app: TestTUI3Goldens and the other goldens; internal/tui/dialogs tests"
+  },
+  "LAUNCH-23": {
+    "impl": "internal/application/keyfp.go, turns.go (fingerprint on the first turn); cmd/sxh (--allow-account-switch, refusal); model.list key_fingerprint, key_fingerprint_at_start",
+    "notes": "Owner decision on Q2 (API keys stand in for accounts).",
+    "status": "done",
+    "tests": "internal/application: TestKeyFingerprint; internal/application/settingskeys: TestFirstTurnRecordsKeyFingerprint; cmd/sxh: TestKeySwitchRefusal, TestOptionsMatchClaudeCode"
+  },
+  "NET-30": {
+    "impl": "internal/mcp/oauth.go (callbackListener)",
+    "notes": "The range is inferred from live samples (50436–64980).",
+    "status": "done",
+    "tests": "internal/mcp: TestCallbackListenerPort"
+  },
+  "PERM-39": {
+    "impl": "internal/permissions policy",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/permissions: TestWorkspaceFileCommand"
+  },
+  "PLAN-09": {
+    "impl": "internal/tui/dialogs plan pane",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/dialogs: TestPlanPane"
+  },
+  "TOOL-115": {
+    "impl": "internal/tools/ccdefs/tools.json; internal/tools/builtin bash",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestBashBackgroundTimeoutCut, TestBashBackgroundLimitTexts"
+  },
+  "TOOL-116": {
+    "impl": "internal/tools/builtin read",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestReadFileTextLikeClaudeCode"
+  },
+  "TOOL-117": {
+    "impl": "internal/tools/builtin/tasklist.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestTaskCreateBlankSubject, TestTaskToolErrors"
+  },
+  "CONF-186": {
+    "impl": "internal/application/automode.go (interactiveStartMode, MetaAutoDefaultNudge); internal/server routes_permissions.go (feature auto_default_nudge); internal/tui/dialogs/automode_default.go; internal/tui/app/automode_default.go; internal/tui/prefs (hasSeenAutoDefaultNudge)",
+    "notes": "Live captures docs/cc-parity/captures/cc-2.1.341/trust/automode-default.*; managed settings were not checked live (only the user scope asks).",
+    "status": "done",
+    "tests": "internal/permissions: TestL3TopLevelDefaultModeDefault; internal/tui/app: TestAutoDefaultNudge"
+  },
+  "LAUNCH-24": {
+    "impl": "internal/trust/trust.go (Get, nearest, Set), internal/trust/disclosures.go (Repository); internal/server/routes_trust.go (feature repository_trust); internal/tui/dialogs/trust.go; cmd/sxh/trust.go; internal/homestore/sidefiles.go",
+    "notes": "Live captures docs/cc-parity/captures/cc-2.1.341/trust/trust-sub, trust-c1..c5, trust-h9, trust-bw.",
+    "status": "done",
+    "tests": "internal/trust: TestRepository, TestRepositoryTrust, TestRepositoryHoldingHome; internal/tui/dialogs: TestTrustDialogRepository; internal/tui/app: TestTrustModelRepository"
+  },
+  "LAUNCH-25": {
+    "impl": "internal/trust/disclosures.go (HigherUp); internal/extensions (Root.Untrusted, UntrustedShellText); internal/extensions/module (markUntrusted); internal/tui/dialogs/trust.go (OffersContinue); internal/tui/app/trust.go",
+    "notes": "Live captures docs/cc-parity/captures/cc-2.1.341/trust/trust-r2, trust-r3.",
+    "status": "done",
+    "tests": "internal/trust: TestHigherUp; internal/extensions/module: TestUntrustedHigherUpSkills; internal/tui/dialogs: TestTrustDialogRepository; internal/tui/app: TestTrustModelRepository"
+  },
+  "LAUNCH-26": {
+    "impl": "internal/application/worktree_session.go (nestedRepository, askWorktreeTrust); internal/permissions (WorktreeTrustTool); internal/trust/module.go (TrustFolder); internal/tui/dialogs/permission.go (viewWorktreeTrust)",
+    "notes": "Live captures docs/cc-parity/captures/cc-2.1.341/trust/enterwt-ask.",
+    "status": "done",
+    "tests": "internal/agents: TestEnterNestedWorktreeAsksForTrust; internal/permissions: TestWorktreeTrustAlwaysAsks; internal/tui/dialogs: TestPermissionWorktreeTrust"
+  },
+  "MOD-130": {
+    "impl": "internal/application/mods_clear.go; internal/server/routes_core.go; internal/tui/app/host.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsClearMovesHost"
+  },
+  "MOD-131": {
+    "impl": "internal/mods/events/prompt.go SplitSections",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSplitSectionsClaudeCodeIDs"
+  },
+  "MOD-132": {
+    "impl": "internal/mods/secrets; internal/application/mods_scan.go; internal/extensions/module/mcp_instructions.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestScanAsClaudeCode, TestScanEdgesAsClaudeCode, TestModsScanSecretsOffered"
+  },
+  "MOD-133": {
+    "impl": "internal/application/mods_clear.go ModsClientExit, ModsLoad; internal/server/routes_core.go; internal/tui/daemonlink/client.go ExitReason",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsOpenAndExit"
+  },
+  "MOD-134": {
+    "impl": "internal/cli/cmdline/cmdline.go Option.Repeat; cmd/sxh/flags.go; cmd/sxh/launchflags.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPluginDirRepeats"
+  },
+  "MOD-135": {
+    "impl": "internal/application/mods_mention.go; internal/application/mods_offer.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsMentionAndOffer"
+  },
+  "MOD-136": {
+    "impl": "internal/application/mods_attachment.go; internal/runtime/agent NoticeFilters",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsAttachment"
+  },
+  "MOD-137": {
+    "impl": "internal/plugins/plugincli/manage.go; internal/plugins/builtins.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPluginManageCLI"
+  },
+  "MOD-138": {
+    "impl": "internal/mods/nouns/session_more.go, agent.go, prompt.go; internal/application/mods_more.go; internal/mods/engine/tool.go registerJudge; internal/tui/app/mods_calls.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsAppendCallRegister, TestJudgeOriginOfAgentCall"
   },
   "MOD-140": {
     "impl": "internal/tui/app/mods_deco.go, mods_calls.go; internal/tui/composer/virtual.go, view.go Mark.Virtual",

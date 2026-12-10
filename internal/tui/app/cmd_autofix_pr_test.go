@@ -65,7 +65,7 @@ func TestAutofixPRError(t *testing.T) {
 	if f.topID() != dialogs.AutofixProgressID {
 		t.Fatalf("top = %q", f.topID())
 	}
-	f.mustContain("Monitor and autofix any issues with the current PR", "PR #7 is merged. Autofix requires an open PR.", "Enter to close")
+	f.mustContain("Monitor and autofix any issues with the current PR", "PR #7 is merged. Autofix requires an open PR.", "enter to close")
 	f.key("enter")
 	var rec recParams
 	lastParams(t, f.link, "session.record_local_command", &rec)

@@ -10,4 +10,4 @@
 
   ⌕ Filter history…
 
-  ctrl+s to change scope · Esc to cancel
+  ctrl+s to change scope · esc to cancel

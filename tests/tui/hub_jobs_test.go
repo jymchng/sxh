@@ -11,7 +11,7 @@ import (
 // docs/cc-parity/agents-hub-parity.md §10): Enter on a `!` job opens its
 // raw output on the whole screen, the keys typed there are the job's
 // input, Ctrl+C stops it (`That session was stopped`), Ctrl+Z returns; a
-// finished job's output ends with `— done · Ctrl+Z to return —`; a
+// finished job's output ends with `— done · ctrl+z to return —`; a
 // stopped job has none (`Output no longer available`); a reply is
 // written to a running job and refused by an ended one.
 func TestHubJobOutputViewLikeClaudeCode(t *testing.T) {
@@ -68,8 +68,8 @@ func TestHubJobOutputViewLikeClaudeCode(t *testing.T) {
 	term.Send(harness.KeyEnter)
 	term.WaitFor(harness.All("❯ ∙ echo a1; echo…", "2 completed"))
 	term.Send(harness.KeyEnter)
-	s = term.WaitFor("— done · Ctrl+Z to return —")
-	if !strings.HasPrefix(strings.TrimLeft(s.String(), "\n"), "a1\na2\n\n— done · Ctrl+Z to return —") || s.Contains("Completed") {
+	s = term.WaitFor("— done · ctrl+z to return —")
+	if !strings.HasPrefix(strings.TrimLeft(s.String(), "\n"), "a1\na2\n\n— done · ctrl+z to return —") || s.Contains("Completed") {
 		t.Fatalf("a finished job's output:\n%s", s.Framed())
 	}
 	term.Checkpoint("hub-job-output-done")
@@ -106,7 +106,7 @@ func TestHubJobOutputViewLikeClaudeCode(t *testing.T) {
 	}
 	term.Send(harness.KeyEsc)
 	// The peek is closed before the next key: Esc and a key in one read
-	// are Alt+key to a terminal program (seen with tmux on a busy machine,
+	// are alt+key to a terminal program (seen with tmux on a busy machine,
 	// where Esc is a bare 0x1b: the peek stayed open and nothing stopped).
 	term.WaitFor(hubPlaceholder)
 	term.Send(harness.Ctrl('x')) // stop it
@@ -229,7 +229,7 @@ func TestHubJobWaitsForInputLikeClaudeCode(t *testing.T) {
 	}
 	term.Send(harness.KeyEsc)
 	// The peek is closed before the next key: Esc and a key in one read
-	// are Alt+key to a terminal program (seen with tmux on a busy machine,
+	// are alt+key to a terminal program (seen with tmux on a busy machine,
 	// where Esc is a bare 0x1b: the peek stayed open and nothing stopped).
 	term.WaitFor(hubPlaceholder)
 	term.Send(harness.Ctrl('x')) // stop it

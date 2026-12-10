@@ -188,7 +188,7 @@
          "type": "string"
         },
         "run_in_background": {
-         "description": "Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 600000 ms, max 7200000 ms).",
+         "description": "Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 600000 ms, max 7200000 ms). A longer `timeout` is cut to the max. If a command needs longer, say so before starting it, or run it as steps that each fit. The user can raise the longest `timeout` allowed with BASH_MAX_TIMEOUT_MS in \u003cproduct\u003e's environment or settings; exporting it in a shell command has no effect.",
          "type": "boolean"
         },
         "timeout": {
@@ -756,7 +756,7 @@
          "type": "string"
         },
         "run_in_background": {
-         "description": "Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 600000 ms, max 7200000 ms).",
+         "description": "Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 600000 ms, max 7200000 ms). A longer `timeout` is cut to the max. If a command needs longer, say so before starting it, or run it as steps that each fit. The user can raise the longest `timeout` allowed with BASH_MAX_TIMEOUT_MS in \u003cproduct\u003e's environment or settings; exporting it in a shell command has no effect.",
          "type": "boolean"
         },
         "timeout": {

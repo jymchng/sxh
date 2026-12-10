@@ -31,7 +31,7 @@ type Select struct {
 	// Inert renders every option dimmed and ignores input (observers).
 	Inert bool
 	// Editing, when >= 0, replaces that option's label with an inline text
-	// field holding Field (Tab to amend).
+	// field holding Field (tab to amend).
 	Editing int
 	Field   string
 	// FieldLabel is the label shown while editing, before the typed text.

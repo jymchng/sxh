@@ -356,13 +356,13 @@ func TestResumeAsClaudeCode(t *testing.T) {
 	f = renameFixture(t, two)
 	f.send(tea.WindowSizeMsg{Width: 200, Height: 40})
 	f.command("/resume")
-	f.mustContain("Ctrl+A to show all projects", "Ctrl+W to show all worktrees", "Space to preview", "Ctrl+R to rename",
-		"Ctrl+S to show archived", "Esc to close")
+	f.mustContain("ctrl+a to show all projects", "ctrl+w to show all worktrees", "space to preview", "ctrl+r to rename",
+		"ctrl+s to show archived", "esc to close")
 	if strings.Contains(f.screen(), "twin fork") || strings.Contains(f.screen(), "gone") {
 		t.Fatalf("fork or archived shown:\n%s", f.screen())
 	}
 	f.key("down") // ses-2, the fork's parent
-	f.mustContain("→ to expand", "Ctrl+E to archive")
+	f.mustContain("→ to expand", "ctrl+e to archive")
 	f.key("right")
 	f.mustContain("twin fork", "← to collapse")
 	f.key("left")
@@ -370,7 +370,7 @@ func TestResumeAsClaudeCode(t *testing.T) {
 		t.Fatal("not collapsed")
 	}
 	f.key("ctrl+s")
-	f.mustContain("gone", "Ctrl+S to hide archived")
+	f.mustContain("gone", "ctrl+s to hide archived")
 	f.key("ctrl+s")
 	f.key("down")
 	f.key("ctrl+e")
@@ -382,7 +382,7 @@ func TestResumeAsClaudeCode(t *testing.T) {
 		t.Fatalf("archived %q", ar.SessionID)
 	}
 	f.key("ctrl+r")
-	f.mustContain("New session name: ", "Esc to cancel")
+	f.mustContain("New session name: ", "esc to cancel")
 	f.key("esc")
 	f.key("esc")
 	wantRecord(t, f, "resume", "", "Resume cancelled", "system", false)

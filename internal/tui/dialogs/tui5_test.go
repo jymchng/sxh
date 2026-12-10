@@ -94,7 +94,7 @@ func TestGoalPane(t *testing.T) {
 	// Claude Code 2.1.337: `running <largest unit> · <N> turns · <tokens>
 	// tokens`, each only when known and above zero. The evaluator reported
 	// no usage here, so the token count is unknown and left out.
-	for _, want := range []string{"Goal active", "running 2m", "Goal: all tests pass", "Last check: 3 tests fail", "/goal clear to stop this goal early", "Esc to close"} {
+	for _, want := range []string{"Goal active", "running 2m", "Goal: all tests pass", "Last check: 3 tests fail", "/goal clear to stop this goal early", "esc to close"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}

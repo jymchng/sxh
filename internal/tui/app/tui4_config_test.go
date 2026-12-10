@@ -142,11 +142,11 @@ func TestConfigRowsAndKeysAsClaudeCode(t *testing.T) {
 		t.Fatalf("rows:\n%s", strings.Join(got, "\n"))
 	}
 	f.mustContain("Settings", "Status", "Config", "Usage", "⌕ Search settings…", "Auto-compact", "auto ›",
-		"↓ to navigate · ↑ to switch tabs · Esc to go back")
+		"↓ to navigate · ↑ to switch tabs · esc to go back")
 	f.key("down")
-	f.mustContain("❯ Auto-compact", "↑/↓ to navigate · Space to toggle · / to search · Esc to close")
+	f.mustContain("❯ Auto-compact", "↑/↓ to navigate · space to toggle · / to search · esc to close")
 	f.key("down")
-	f.mustContain("↑/↓ to navigate · / to search · Enter to open · Esc to close")
+	f.mustContain("↑/↓ to navigate · / to search · enter to open · esc to close")
 	f.key("esc")
 	if f.topID() != "" {
 		t.Fatalf("Esc did not close: %q", f.topID())
@@ -174,7 +174,7 @@ func TestConfigMessagingGroup(t *testing.T) {
 	}
 	f.mustContain("❯ Messaging")
 	f.key("enter")
-	f.mustContain("Messages from your other sessions", "Delivery notices", "Esc to go back")
+	f.mustContain("Messages from your other sessions", "Delivery notices", "esc to go back")
 	if strings.Contains(f.screen(), "Auto-compact") {
 		t.Fatal("the group shows other rows")
 	}
@@ -264,7 +264,7 @@ func TestConfigSubmenusAndText(t *testing.T) {
 	f.typeText("time format")
 	f.key("down")
 	f.key("enter")
-	f.mustContain("Time format", "❯ ✔ auto", "24-hour-utc", "↑/↓ to navigate · Enter to select · Esc to go back")
+	f.mustContain("Time format", "❯ ✔ auto", "24-hour-utc", "↑/↓ to navigate · enter to select · esc to go back")
 	if strings.Contains(f.screen(), "Search settings") {
 		t.Fatalf("the submenu does not take the pane:\n%s", f.screen())
 	}
@@ -282,7 +282,7 @@ func TestConfigSubmenusAndText(t *testing.T) {
 	f.typeText("language")
 	f.key("down")
 	f.key("enter")
-	f.mustContain("Response and voice language", "> e.g., Japanese", "Leave empty for default (English)", "Enter to save · Esc to go back")
+	f.mustContain("Response and voice language", "> e.g., Japanese", "Leave empty for default (English)", "enter to save · esc to go back")
 	f.typeText("French")
 	f.key("enter")
 	if settingsJSON(t, f)["language"] != "French" {
@@ -410,7 +410,7 @@ type extraTab struct{}
 
 func (extraTab) Lines(env dialogs.Env, w, h int) []string { return []string{"  extra tab body"} }
 func (extraTab) Height(env dialogs.Env, w int) int        { return 1 }
-func (extraTab) Hint(multi, narrow bool) string           { return "←/→ to switch · Esc to close" }
+func (extraTab) Hint(multi, narrow bool) string           { return "←/→ to switch · esc to close" }
 func (extraTab) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
 	return false, nil
 }
@@ -431,9 +431,9 @@ func TestConfigTabSeam(t *testing.T) {
 	f.command("/config")
 	// /config opens on its own tab even when another one sorts first;
 	// ↑ from the search line reaches the tab bar, where ←/→ switch.
-	f.mustContain("Status", "Config", "Search settings…", "↓ to navigate · ↑ to switch tabs · Esc to go back")
+	f.mustContain("Status", "Config", "Search settings…", "↓ to navigate · ↑ to switch tabs · esc to go back")
 	f.key("up")
-	f.mustContain("↓ to navigate · ←/→ to switch · Esc to close")
+	f.mustContain("↓ to navigate · ←/→ to switch · esc to close")
 	f.key("left")
 	f.mustContain("extra tab body")
 	f.key("right")
@@ -904,7 +904,7 @@ func TestReleaseNotes(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 80, Height: 40})
 	f.command("/release-notes")
 	// "Unreleased" and "0.1.0" (no "- " items) are not versions with notes.
-	f.mustContain("Release notes", "All versions", "2 versions", "Version 0.0.2", "1 item", "Version 0.0.1", "Enter to view · Esc to close")
+	f.mustContain("Release notes", "All versions", "2 versions", "Version 0.0.2", "1 item", "Version 0.0.1", "enter to view · esc to close")
 	f.lacks("Unreleased")
 	f.lacks("Version 0.1.0")
 	f.key("down") // Version 0.0.2
@@ -978,7 +978,7 @@ func TestFeedbackWritesALocalBundle(t *testing.T) {
 	if f.topID() != "feedback" {
 		t.Fatalf("top %q", f.topID())
 	}
-	f.mustContain("Submit feedback / bug report", "Describe the issue", "Enter to continue · Esc to cancel")
+	f.mustContain("Submit feedback / bug report", "Describe the issue", "enter to continue · esc to cancel")
 	f.key("enter")
 	f.mustContain("Describe the issue first.")
 	f.typeText("the parser hangs")

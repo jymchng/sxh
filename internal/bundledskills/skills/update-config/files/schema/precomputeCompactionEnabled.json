@@ -1,4 +1,4 @@
 {
-  "description": "Precompute the compaction summary in the background before it is needed. Only applies when auto-compact is on.",
+  "description": "Precompute the compaction summary in the background before it is needed. Only applies when auto-compact is on. Defaults to true, or to false on an Enterprise plan.",
   "type": "boolean"
 }

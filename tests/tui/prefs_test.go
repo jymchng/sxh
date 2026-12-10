@@ -39,7 +39,7 @@ func TestConfigWritesTheUserSettings(t *testing.T) {
 	term.Type("verbose")
 	term.WaitFor("Verbose output")
 	term.Send(harness.KeyDown)
-	term.WaitFor("Space to toggle")
+	term.WaitFor("space to toggle")
 	term.Type(" ")
 	term.Send(harness.KeyEsc)
 	term.WaitFor("Set Verbose output to on")

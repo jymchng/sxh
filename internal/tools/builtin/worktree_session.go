@@ -64,24 +64,20 @@ func NewWorktreeTools(ws *workspace.Workspace, m WorktreeMover) []tools.Tool {
 
 // enterWorktreeEdits turn Claude Code 2.1.337's EnterWorktree text and
 // schema into sxh's: its directory and setting name, and no sentences
-// about what sxh lacks (WorktreeCreate hooks, nested repositories,
-// pinned agents, the exit-time prompt).
+// about what sxh lacks (WorktreeCreate hooks, pinned agents, the
+// exit-time prompt). Worktrees of a repository nested in the launch
+// directory are entered as in Claude Code, after the trust question.
 var enterWorktreeEdits = []string{
 	"- Must be in a git repository, OR have WorktreeCreate/WorktreeRemove hooks configured in settings.json", "- Must be in a git repository",
 	"- In a git repository: creates a new git worktree inside `.claude/worktrees/` on a new branch. The base ref is governed by the `worktree.baseRef` setting",
 	"- Creates a new git worktree inside `" + worktreesDir + "/` of the repository on a new branch (`worktree-<name>`). The base ref is governed by the `worktree.base_ref` setting",
 	"\n- Outside a git repository: delegates to WorktreeCreate/WorktreeRemove hooks for VCS-agnostic isolation", "",
 	" On session exit, if still in the worktree, the user will be prompted to keep or remove it", "",
-	"On first entry from the launch directory, the path must appear in `git worktree list` for the repository that owns it — the current repository or, in a multi-repo workspace, a repository nested inside it; paths registered by neither are rejected.",
-	"The path must appear in `git worktree list` for the current repository; other paths are rejected.",
 	", and from agents whose working directory was pinned at launch (subagent isolation or explicit cwd). In both cases the target must be a worktree under `.claude/worktrees/` of the same repository, and from a pinned agent the switch only affects this agent, not the parent session. After a further switch, previously-visited worktrees are no longer writable — re-issue EnterWorktree with `path` to return to one.",
 	".",
-	" — of the current repository, or (on first entry from the launch directory) of a repository nested inside it. Mutually exclusive", ". Mutually exclusive",
 }
 
-var enterWorktreeSchemaEdits = []string{
-	" — or, on first entry from the launch directory, for a repo nested inside it (multi-repo workspace)", "",
-}
+var enterWorktreeSchemaEdits = []string{}
 
 // exitWorktreeEdits: sxh has no worktree hooks or task guard, and keeps
 // no cwd caches beyond the file-read state. The tmux sentence stays: a

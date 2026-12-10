@@ -36,7 +36,7 @@ func TestBtwAnswerCopyAndClose(t *testing.T) {
 	got := fakeNativeCopy(t, nil)
 	f := btwFixture(false)(t)
 	f.command("/btw what does Add do?")
-	f.mustContain("/btw what does Add do?", "Add returns a+b; it lives in calc.go.", "c to copy · f to fork · Esc to close")
+	f.mustContain("/btw what does Add do?", "Add returns a+b; it lives in calc.go.", "c to copy · f to fork · esc to close")
 	var p struct {
 		SessionID string `json:"session_id"`
 		Question  string `json:"question"`

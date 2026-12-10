@@ -163,7 +163,7 @@ func (m *Model) openAddDir() tea.Cmd {
 		Help:        []string{"  " + kit.Dim(m.env(), addDirHelp)},
 		Caption:     "Directory path",
 		Placeholder: "../other-project",
-		Hint:        "Enter to add · Esc to cancel",
+		Hint:        "enter to add · esc to cancel",
 		Stay:        true,
 		EmptyErr:    "Give a directory path.",
 		Suggest:     m.dirSuggestions,
@@ -356,7 +356,7 @@ func (m *Model) addDirAskMenu(args, abs string, declined func() tea.Cmd) tea.Cmd
 				"  " + kit.Dim(m.env(), addDirHelp),
 			},
 			Sel:  dialogs.NewSelect(opts),
-			Hint: "Enter to select · Esc to cancel",
+			Hint: "enter to select · esc to cancel",
 			Choose: func(o dialogs.Option) tea.Cmd {
 				closeCmd := dialogs.Close(addDirAskID, "")
 				if o.Value == "no" {

@@ -17,4 +17,4 @@
   ❯ fix the flaky test in parser_test.go
   ● The test races on the shared map.
 
-  Ctrl+A to show all projects · Esc to close
+  ctrl+a to show all projects · esc to close

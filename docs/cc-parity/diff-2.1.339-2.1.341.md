@@ -343,6 +343,47 @@ request that `tests/parity` compares.
 - MCP OAuth callback port (T16); `-p` built-in command error output (T17);
   agents view retention (T18).
 
+#### Status after wave 11 (branch `worktree-agent-w11`)
+
+- **T6 done, as captured live** ([captures/cc-2.1.341/trust](captures/cc-2.1.341/trust/)).
+  2.1.341 records trust for a repository (`projects[<repository root>]`,
+  the main worktree's folder; for a bare repository the `*.git` folder). In
+  a subfolder the dialog adds "This folder is part of the repository at:" /
+  the root / "Saying yes trusts that whole repository, …" and the Yes label
+  becomes "Yes, I trust this folder and its repository". The record covers
+  the repository's linked worktrees elsewhere. A repository that holds the
+  home folder says "This repository holds your home folder. …" and its Yes
+  is kept. A folder trusted on its own, in an untrusted repository with
+  skills or commands higher up, is asked again: "review what's in this
+  repository first", the higher-up sentence, "No, continue without trusting
+  the repository" (records nothing; asked at each start). Without
+  higher-up skills or commands there is no dialog. Those skills load, but
+  each shell expansion becomes "[shell command not run: this file is in
+  <folder>, a folder this session does not trust. …]" (a text already in
+  2.1.339). EnterWorktree with `path` to a worktree of an untrusted nested
+  repository asks "Claude Code wants to use a worktree of: …" / "No, don't
+  use it" / "Yes, trust this repository"; No interrupts the turn. sxh
+  follows all of it (LAUNCH-24..26, feature `repository_trust`, the
+  `WorktreeTrust` approval), with its own name in the texts. sxh keeps
+  the record in its database and mirrors it into `~/.sxh.json`
+  `projects[<root>]`.
+- **T6 rows not seen live, so not followed yet:** the 2.1.341 bundle
+  holds more trust-dialog pieces than the captures showed: "Yes lasts
+  for this session only, and some plugins from that folder, with their
+  hooks, might not load." (home folder with plugins), "An earlier Yes
+  doesn't cover this folder, so Claude Code is asking again.", "No,
+  continue without these permissions", and "Allow rules and added
+  directories in .claude/settings.json won't apply in this session, …".
+  Their conditions need a live capture each.
+- **T15 follow-up done:** "Make auto mode your default permission mode?"
+  before a user-settings default of manual, accept edits or plan mode
+  (CONF-186, feature `auto_default_nudge`). A project's default does not
+  ask; `bypassPermissions` has its own warning.
+- **Kept as they are (owner decision, 2026-12-10):** the locked-effort
+  text, which is sxh's own because the bundle has none for that case (T3
+  `lockedEffortLevel`); and the MCP OAuth callback port range, which is
+  inferred, not captured (T16).
+
 ## Open questions
 
 | # | Question | How to settle |
@@ -351,5 +392,5 @@ request that `tests/parity` compares.
 | Q2 | Should sxh stop `-p --resume` of a session started with another API key, as 2.1.341 does for accounts (T10)? | Owner decision. |
 | Q3 | The gated `buddy` built-in mod: follow it or record it as a deliberate difference? | Owner decision. |
 | Q4 | The main-session auto-memory section: its "Step 1 … frontmatter format" sentence is now assembled from pieces; is the text the same? | Capture an interactive session with auto memory on. |
-| Q5 | What 2.1.341 does with a blank TaskCreate subject (T5), and the new trust-dialog rows (T6). | Live. |
+| Q5 | What 2.1.341 does with a blank TaskCreate subject (T5), and the new trust-dialog rows (T6). | Settled live in wave 11 (see the status above). |
 | Q6 | `--dangerously-skip-sandbox` is named for `claude remote-control --only-plugins` (n.a.); no root option. Nothing for sxh unless Remote Control is ever in scope. | — |

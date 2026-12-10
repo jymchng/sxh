@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/frontyaml"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"os"
 	"path/filepath"
@@ -236,6 +237,9 @@ func loadFile(path, source, root string) (Definition, Diagnostic, bool) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return fail("unreadable: " + err.Error())
+	}
+	if source == SourceProject && frontyaml.TooLarge(string(data)) {
+		return fail(frontyaml.OverLimit) // Claude Code 2.1.340
 	}
 	def, err := ParseDefinition(data)
 	if err != nil {

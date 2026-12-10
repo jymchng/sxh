@@ -223,18 +223,19 @@ func TestHubJobStartingUntilFirstSample(t *testing.T) {
 	}
 }
 
-// HUB-32: a finished session's ✻ becomes ∙ an hour after its last
-// activity (Claude Code retires the idle worker); never for the pinned
+// HUB-32: a finished session's ✻ becomes ∙ four hours after its last
+// activity (Claude Code 2.1.341 retires the idle worker; one hour
+// before); never for the pinned
 // row, an attached one or this client's own.
 func TestHubFinishedSessionRetires(t *testing.T) {
 	done := func(id string, ago time.Duration) Entry {
 		return Entry{SessionID: id, Name: id + " title", NameSource: "auto", Intent: "x y z", Status: StatusIdle, TurnID: "t", TurnStatus: "COMPLETED",
 			Activity: "done", CreatedAt: t0.Add(-ago - time.Minute), LastActivityAt: t0.Add(-ago)}
 	}
-	watched := done("watched", 2*time.Hour)
+	watched := done("watched", 5*time.Hour)
 	watched.AttachedClients = 1
 	h := New(Options{Intent: true, Root: true, Attached: "mine"})
-	h.SetOverview([]Entry{done("fresh", 59*time.Minute), done("old", 61*time.Minute), watched, done("mine", 3*time.Hour)}, "", t0, false)
+	h.SetOverview([]Entry{done("fresh", 239*time.Minute), done("old", 241*time.Minute), watched, done("mine", 6*time.Hour)}, "", t0, false)
 	out := plain(h.View(env(term.Unicode), 100, 24))
 	for text, glyph := range map[string]string{"fresh title": "✻", "old title": "∙", "watched title": "✻", "mine title": "✻"} {
 		if r := rowOf(t, out, text); !strings.Contains(r, glyph+" "+text) {
@@ -509,7 +510,7 @@ func TestHubJobOutputEnds(t *testing.T) {
 		h.OpenOutput("run", "shl_run", []byte("up\r\n"), ShellRunning, t0)
 		h.OutputData("run", "shl_run", []byte("end\r\n"), false, state, t0)
 		out := plain(h.View(e, 60, 10))
-		if !strings.HasPrefix(out, "up\nend\n\n— "+word+" · Ctrl+Z to return —\n") || h.OutputRunning() {
+		if !strings.HasPrefix(out, "up\nend\n\n— "+word+" · ctrl+z to return —\n") || h.OutputRunning() {
 			t.Fatalf("%s:\n%s", state, out)
 		}
 		if raw := strings.Join(h.View(e, 60, 10), "\n"); !strings.Contains(raw, "\x1b[2m— "+word) {
@@ -525,7 +526,7 @@ func TestHubJobOutputEnds(t *testing.T) {
 	// Opened after the end: the same line.
 	h := jobHub()
 	h.OpenOutput("done", "shl_done", []byte("a1\r\n"), ShellDone, t0)
-	if out := plain(h.View(e, 60, 10)); !strings.HasPrefix(out, "a1\n\n— done · Ctrl+Z to return —\n") {
+	if out := plain(h.View(e, 60, 10)); !strings.HasPrefix(out, "a1\n\n— done · ctrl+z to return —\n") {
 		t.Fatalf("an ended job's view:\n%s", out)
 	}
 

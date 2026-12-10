@@ -135,7 +135,7 @@ func TestMemoryInstructionsTab(t *testing.T) {
 		"Project instructions", "Checked in at ./AGENTS.md",
 		"L ./docs/style.md", "@-imported", "  L ./docs/naming.md", "./CLAUDE.local.md",
 		"Open auto-memory folder", "Learn more: https://github.com/jymchng/sxh/blob/main/docs/protocol/memory.md",
-		"↑/↓ to navigate · Space to toggle · Esc to close")
+		"↑/↓ to navigate · space to toggle · esc to close")
 	for _, gone := range []string{"Memories", "go.md", "secret.md", "Instructions  "} {
 		if strings.Contains(f.screen(), gone) {
 			t.Fatalf("%q shown:\n%s", gone, f.screen())
@@ -145,7 +145,7 @@ func TestMemoryInstructionsTab(t *testing.T) {
 		t.Fatalf("files out of order:\n%s", s)
 	}
 	f.key("down")
-	f.mustContain("↑/↓ to navigate · Enter to select · Esc to close")
+	f.mustContain("↑/↓ to navigate · enter to select · esc to close")
 }
 
 // Missing user and project files are offered (and created when opened);
