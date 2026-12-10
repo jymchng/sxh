@@ -19,6 +19,6 @@ new: default model · default effort · /home/dev/src/calc · shared workspace
 
 
 ────────────────────────────────────────────────────────────────────────────────
-❯ start a task · @ for agent or workspace
+❯ describe a task for a new session
 ────────────────────────────────────────────────────────────────────────────────
   ctrl+x to confirm

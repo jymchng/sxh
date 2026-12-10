@@ -95,7 +95,8 @@ func TestHubRowLabels(t *testing.T) {
 
 	old := New(Options{CanSubmit: true, Root: true})
 	old.SetOverview(es, "", t0, false)
-	out = plain(old.View(env(term.Unicode), 120, 30))
+	// (the input's placeholder reads "describe a task for a new session")
+	out = strings.ReplaceAll(plain(old.View(env(term.Unicode), 120, 30)), "for a new session", "")
 	if !strings.Contains(out, "ws-1207-1040") || strings.Contains(out, "new session") || strings.Contains(out, "Needs input\n") && strings.Contains(out, "send a prompt") {
 		t.Errorf("an older daemon's rows changed:\n%s", out)
 	}

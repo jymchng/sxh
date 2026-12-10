@@ -19,6 +19,6 @@ new: default model · default effort · /home/dev/src/calc · shared workspace
   keep working after you leave; the ones awaiting input are listed first.
 
 ────────────────────────────────────────────────────────────────────────────────
-❯ start a task · @ for agent or workspace
+❯ describe a task for a new session
 ────────────────────────────────────────────────────────────────────────────────
   ? for shortcuts

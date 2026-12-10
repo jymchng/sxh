@@ -33,7 +33,7 @@ new: default model · default effort · /home/dev/src/calc · shared workspace
 
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-❯ start a task · @ for agent or workspace
+❯ describe a task for a new session
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   shift+↑/↓ to reorder    alt+↑/↓ to jump groups    @ to mention            ctrl+x to stop    f1 for all keys
   ctrl+r to rename        ctrl+s to switch views    ctrl+t to pin to top    esc to return

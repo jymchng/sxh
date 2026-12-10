@@ -3872,11 +3872,10 @@ func (h *Hub) inputLines(env dialogs.Env, w, maxH int) ([]string, int, int) {
 	g := env.Glyphs
 	h.in.SetTheme(env.Theme)
 	h.in.SetGlyphs(g)
-	ph := "start a task " + g.Sep + " @ for agent or workspace"
-	if h.o.CanShell {
-		ph += ", ! for a shell job"
-	}
-	h.in.SetPlaceholder(ph)
+	// Claude Code 2.1.341's placeholder (capture 83-2.1.341-agents-hub-
+	// placeholder-caret); `@` is in the ? shortcuts, and a typed `!`
+	// names shell mode in the footer (2.1.337 capture 337-cc-27).
+	h.in.SetPlaceholder("describe a task for a new session")
 	h.inW = w
 	// The caret is drawn where the cursor goes: not under an open peek.
 	h.in.SetDrawCaret(!h.peekOpen && (h.mode == "" || h.mode == "find"))

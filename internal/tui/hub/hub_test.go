@@ -514,7 +514,7 @@ func TestCursorOnInputRowWithHint(t *testing.T) {
 		h.Toast(hint, t0)
 		lines := h.View(e, 80, 24)
 		_, y, ok := h.Cursor(e, 80, 24)
-		if !ok || !strings.Contains(plain(lines[y:y+1]), "start a task") {
+		if !ok || !strings.Contains(plain(lines[y:y+1]), "describe a task") {
 			t.Fatalf("hint %q: cursor row %d is %q, not the input", hint, y, lines[y])
 		}
 	}

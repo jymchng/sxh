@@ -7,7 +7,7 @@ import (
 	"github.com/sxh-io/sxh/tests/tui/harness"
 )
 
-const hubPlaceholder = "start a task · @ for agent or workspace"
+const hubPlaceholder = "describe a task for a new session"
 
 // Hub (TUI-5, owner request 2026-12-03): the dispatch input takes
 // multi-line text like the conversation's composer. Ctrl+J and Alt+Enter

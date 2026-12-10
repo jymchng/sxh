@@ -393,7 +393,7 @@ func TestHubFind(t *testing.T) {
 	// `enter to open · esc to clear`.
 	kx(h, e, "ctrl+f")
 	out := plain(h.View(e, 100, 30))
-	if !strings.Contains(out, "\n⌕ n:\n") || !strings.Contains(out, "\n  enter to open · esc to clear") || strings.Contains(out, "start a task") {
+	if !strings.Contains(out, "\n⌕ n:\n") || !strings.Contains(out, "\n  enter to open · esc to clear") || strings.Contains(out, "describe a task") {
 		t.Fatalf("ctrl+f:\n%s", out)
 	}
 	if h.Selected() != "b" {
@@ -420,7 +420,7 @@ func TestHubFind(t *testing.T) {
 	}
 	// Esc clears the filter and brings the selection back.
 	kx(h, e, "esc")
-	if out := plain(h.View(e, 100, 30)); strings.Contains(out, "⌕") || !strings.Contains(out, "idle one") || !strings.Contains(out, "start a task") {
+	if out := plain(h.View(e, 100, 30)); strings.Contains(out, "⌕") || !strings.Contains(out, "idle one") || !strings.Contains(out, "describe a task") {
 		t.Fatalf("esc did not clear:\n%s", out)
 	}
 	if h.Selected() != "d" {
@@ -1084,7 +1084,7 @@ func TestHubRenameStartsEmptyForADerivedName(t *testing.T) {
 	lines := h.View(e, 100, 30)
 	out := plain(append([]string(nil), lines...))
 	// The dispatch input keeps its placeholder (sxh's words, HUB-10).
-	for _, want := range []string{"enter to save · esc to cancel", "❯ start a task"} {
+	for _, want := range []string{"enter to save · esc to cancel", "❯ describe a task"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q:\n%s", want, out)
 		}

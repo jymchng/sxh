@@ -33,7 +33,7 @@ new: default model · default effort · /home/dev/src/calc · shared workspace
 
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-❯ start a task · @ for agent or workspace
+❯ describe a task for a new session
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   ctrl+f to find            ctrl+j for newline    esc to return
   alt+↑/↓ to jump groups    @ to mention          ? to close
