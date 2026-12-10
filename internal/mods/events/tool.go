@@ -886,7 +886,9 @@ func registerJudge(*application.Services) {
 		var coreRes permissions.ClassifyResult
 		var coreErr error
 		var writer string
+		ran := false
 		r, err := h.Dispatch(ctx, host.Event{Name: "tool.judge", Input: e, AgentID: agentID, Writer: &writer, Core: func(ctx context.Context, _ host.Value) (host.Value, error) {
+			ran = true
 			coreRes, coreErr = classify(ctx, req)
 			switch {
 			case coreErr != nil:
@@ -905,6 +907,9 @@ func registerJudge(*application.Services) {
 			// A hook's allow is held to what a tool.check allow is: the
 			// classifier still decides (a call this plugin made with
 			// $.agent.call aside, which sxh's engine does not make yet).
+			if !ran {
+				return classify(ctx, req)
+			}
 			if writer != "" {
 				return coreRes, coreErr
 			}
