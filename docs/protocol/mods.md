@@ -160,6 +160,7 @@ Params `{session_id, kind, surface?, plugin?, component, request_id?, …}`.
 | `key` | `ui.key` | `key`, `plugin?`, `action?`, `event?` (more `ClientKeyEvent` fields) | `{key, …, component, requestId, plugin?, action?}` |
 | `message` | `ui.message` | `element`, `event: {module, data}` | `{surface, component, requestId, element, module, data}` |
 | `fault` | `ui.fault` | `element`, `event: {module, phase, reason}` | `{surface, component, requestId, element, module, phase, reason}` |
+| `tip` | `ui.tip` | `event: {candidates}` | `{candidates}`; result `{id, text?, label?}` or `null` (the engine's own pick: the first candidate) |
 | `close` | `ui.close` | `request_id` (the pane id) | `{id, origin: "person"}`: the person closed the pane (its `✕`, `ctrl+x x`, Esc with `closeOnEscape`); a hook answering without `next` keeps it |
 | `pane` | none | `request_id`, `is_placed?`, `is_shown?`, `is_focused?` | what the client seated; `$.ui.panes()` and `mods.list` report it, and `mods.pane` `op: "state"` tells the other clients |
 

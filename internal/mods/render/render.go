@@ -451,8 +451,32 @@ func (s *Session) UIEvent(ctx context.Context, p UIEventParams) (*UIEventResult,
 			s.dropInstance(p.Surface, p.Component, p.Plugin, p.RequestID)
 		}
 		return &UIEventResult{Result: v}, nil
+	case "tip":
+		// ui.tip: the spinner's next tip is due; the engine's own pick is
+		// the first candidate.
+		cands, _ := field(p.Event, "candidates").([]any)
+		e := jsrt.NewObject("candidates", cands)
+		if cands == nil {
+			e.Set("candidates", []any{})
+		}
+		core := func(_ context.Context, e host.Value) (host.Value, error) {
+			l, _ := field(e, "candidates").([]any)
+			if len(l) == 0 {
+				return nil, nil
+			}
+			return jsrt.NewObject("id", field(l[0], "id")), nil
+		}
+		if h == nil || !h.Hooked("ui.tip") {
+			v, _ := core(ctx, e)
+			return &UIEventResult{Result: v}, nil
+		}
+		v, err := h.Dispatch(ctx, host.Event{Name: "ui.tip", Input: e, Core: core})
+		if err != nil {
+			return nil, err
+		}
+		return &UIEventResult{Result: v}, nil
 	}
-	return nil, fmt.Errorf("kind %q is not one of press, input, select, focus, scroll, key, message, fault", p.Kind)
+	return nil, fmt.Errorf("kind %q is not one of press, input, select, focus, scroll, key, message, fault, tip, close, pane", p.Kind)
 }
 
 func intOr(p *int) float64 {

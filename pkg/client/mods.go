@@ -167,8 +167,8 @@ type ModsStatusEvent struct {
 	Remove    bool   `json:"remove,omitempty"`
 }
 
-// ModsPaneEvent is mods.pane: Op "open" (or a retitle of an open id) or
-// "close".
+// ModsPaneEvent is mods.pane: Op "open" (or a retitle of an open id),
+// "close", or "state" (a client reported what it seated).
 type ModsPaneEvent struct {
 	SessionID string  `json:"session_id"`
 	Op        string  `json:"op"`
@@ -311,6 +311,14 @@ const (
 	ModsUIKey     = "key"
 	ModsUIMessage = "message"
 	ModsUIFault   = "fault"
+	// ModsUITip raises ui.tip (Event: {candidates: [{id, text, label?}]});
+	// Result is {id, text?, label?} or null for no tip.
+	ModsUITip = "tip"
+	// ModsUIClose: the person closed the pane RequestID.
+	ModsUIClose = "close"
+	// ModsUIPane reports what the client seated for pane RequestID
+	// (IsPlaced, IsShown, IsFocused).
+	ModsUIPane = "pane"
 )
 
 // ModsUIEventParams is a person's act on a drawing, or a key, raised as
@@ -342,6 +350,10 @@ type ModsUIEventParams struct {
 	// Event carries the ClientKeyEvent fields (key) and the message or
 	// fault fields (module, data, phase, reason) as given.
 	Event json.RawMessage `json:"event,omitempty"`
+	// Pane state (kind "pane").
+	IsPlaced  *bool `json:"is_placed,omitempty"`
+	IsShown   *bool `json:"is_shown,omitempty"`
+	IsFocused *bool `json:"is_focused,omitempty"`
 }
 
 // ModsUIEventResult is what the chain settled on.

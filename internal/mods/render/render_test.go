@@ -336,6 +336,11 @@ func TestKeysAndList(t *testing.T) {
 	if len(l.PromptEvents) != 1 || l.PromptEvents[0] != "prompt.change" {
 		t.Fatalf("prompt events %+v", l.PromptEvents)
 	}
+	cands, _ := jsrt.FromJSON([]byte(`{"candidates":[{"id":"t1","text":"tip one"},{"id":"t2","text":"tip two"}]}`))
+	tip, err := s.UIEvent(ctx, render.UIEventParams{Kind: "tip", Component: "Spinner", Event: cands})
+	if err != nil || jsrt.StringField(tip.Result, "id") != "t1" {
+		t.Fatalf("tip %+v %v", tip, err)
+	}
 	v, err := s.PromptEvent(ctx, "change", jsrt.NewObject("text", "hi", "cursor", float64(2), "origin", jsrt.NewObject("kind", "person")))
 	if err != nil || jsrt.StringField(v, "text") != "hi" {
 		t.Fatalf("prompt.change: %v %v", v, err)
