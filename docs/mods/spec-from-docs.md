@@ -828,3 +828,90 @@ VS Code ignores: Box `position`/offsets, `alignSelf`, `borderDimColor`,
 
 See 5.12. The terminal "keeps its own colors" [interface#change-the-colors-of-the-desktop-app].
 
+## 7. Testing mods [test]
+
+- `claude plugin test` (run in the plugin directory) runs every `*.test.ts`
+  / `*.test.tsx` file anywhere in the plugin; no session, sign-in or network.
+  Exit status 1 on failure. If mods are turned off in that shell it prints a
+  line starting `claude plugin test: hooks modules are turned off` with the
+  reason and exits 1. A file with no `test()` fails with
+  `declares no test(): nothing ran`. Test files may import the mod's files and
+  sibling `.ts` helpers. Default test timeout 5,000 ms
+  (`timed out after 5000 ms`).
+- Output format:
+
+  ```text
+  tests/first-mod.test.ts:
+  (pass) /tally reports the tool calls the mod has seen [22.87ms]
+
+   1 pass
+   0 fail
+  Ran 1 test across 1 file. [0.19s]
+  ```
+
+- `import { expect, test, mock, tier } from 'claude-code/testing'`.
+  `test(name, { timeoutMs?, options?, plugins? }?, async ($, on) => {...})`.
+  `options` = `userConfig` values passed to `register(on, options)` with
+  manifest defaults filled in.
+- The test's `$` **acts as Claude Code**: each method fires the event of the
+  same name through the mod's hooks and resolves to the result:
+  `$.tool.call({ tool, ...args })`, `$.command.run({ command, args })`,
+  `$.prompt.submit`, `$.session.start({ surface, isInteractive, cwd })`,
+  `$.turn.start`, `$.turn.step(...)` (returns an async iterator),
+  `$.turn.complete({ turnId, reason, answer, durationMs, isAborted })`,
+  `$.session.receive({ origin, text })`, `$.classic.<Event>(...)`,
+  `$.ui.mount(...)`. A test cannot fire a mods API call (e.g. `ui.close`)
+  directly.
+- `on(name, stub)` registers **stubs** that answer in Claude Code's place.
+  All stubs must be registered before the first call on `$`
+  (`on("ui.render") after the test first called $`). A stub for a mods API
+  call returns `{ value }` or `{ deny }` (bare values fail:
+  `returned neither { value } nor { deny }`; a stub that throws is skipped);
+  a stub for an event returns that event's result. Missing stub:
+  `no implementation for <name>` (the hook is skipped and the test may still
+  pass; failures list engine errors under `the engine reported:`).
+- `session.start` does not run by itself; each test starts with a freshly
+  loaded module. `$.ui.invalidate`, `$.state`, `$.session.append` need no
+  stub; `$.clock` needs `mock.clock(on)` (`no implementation for clock.now`).
+- Stub table (call → stub): `command.register`/`tool.register`/`ui.toast`/
+  `ui.log`/`ui.status`/`ui.close`/`store.set` → `{ value: undefined }`;
+  `store.get` → `{ value }`; `fs.read` (`e.path` absolute); `ui.open` →
+  `{ value: { isPlaced: true } }`; `$.ui.ask` → a `tool.call` stub for
+  `AskUserQuestion` returning `{ result: { answers: { [question]: label } } }`;
+  `model.complete` → `{ value: { isAnswered, text, usage } }`;
+  `process.run` (`e.argv`, `e.init.cwd`, `e.init.timeoutMs`);
+  `session.start` → `{ cwd }`; `turn.start` → `{ turnId }`; `tool.call` →
+  `{ result }`; `turn.complete` → `{ text: '' }`; `prompt.submit` →
+  `{ text }`; `prompt.fill` → `{ isFilled: true }`; `prompt.read` →
+  `{ value: { text, cursor } }`; `ui.copy` → `{ value: { isCopied: true } }`;
+  `ui.notify` → `{ value: { isSent, channel } }`; `session.messages`;
+  `session.id` → `{ value: 'abc123' }`; `agent.list` → `{ value: [] }`;
+  `session.send` → `{ isDelivered: true }` (`e.to` arrives as a string);
+  `session.receive` → `{ text }`; `ui.render` →
+  `{ type: 'Text', props: {}, children: [...] }` (band stub needs
+  `{ plugin: 'my-mod' }` on v2.1.323+).
+- `turn.step` stubs are async generators yielding pieces such as
+  `{ kind: 'text', index: 0, text: 'ok' }` and returning
+  `{ turnId, index, answer, toolUses, stopReason, usage }`; fire with
+  `$.turn.step({ turnId, index, model, messageCount })`.
+- Mocks: `mock.clock(on, { now }?)` → clock with `advance(ms)`, `set(t)`,
+  `now()`, `settle()`, `sleep(ms)` (inside a stub); `mock.store(on, entries)`;
+  `mock.env(on, vars)`; `mock.session(on)` → `appended()` lists rows added
+  with `$.session.append` (v2.1.293+).
+- `expect(x)` matchers (`toBe`, `toEqual`, `toHaveLength`, `toBeDefined`,
+  `toMatch`, `toThrow`, ...; `.not`, `.resolves`, `.rejects`); full list
+  under `type Matchers` in the types. An `expect` failing in a plain-function
+  stub/hook fails the test (`in the test's store.set hook`).
+- Drawing tests: `const ui = await $.ui.mount({ plugin, component, requestId, surface, viewport, props })`
+  (pane props: `title`, `isFocused`, `bodyColumns`, `placement`,
+  `scroll: { offset, bodyRows }`, `view`); handle methods `press({ key })`,
+  `input({ key, text, kind?: 'change' })`, `select({ key, value })`,
+  `keepsBeneath()` (v2.1.321+), `find({ key } | { type, text })`, `drawn()`,
+  `unmount()`. Mounts share the loaded module.
+- `/clear` test: fire `$.classic.SessionStart({ source: 'clear' })`; each test
+  starts with `$.state` at defaults.
+- Policy tests: `tier('prepend'|'append'|'builtin')` at file top (default
+  `user`); `plugins: [{ name, register, tier? }]` inline mods. A refusal
+  throws at the first `$` call with `runner: hooks module left out by acme-guard ...`
+  (v2.1.326+; `refused by` earlier).
+
