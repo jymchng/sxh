@@ -69,15 +69,15 @@ func (m *modsModule) stateChanged(ctx context.Context, env events.Envelope, typ 
 	}
 	if st[0] == "idle" {
 		// A turn ended while others wait in the queue: still busy.
-		if sess, err := m.s.SessionGet(ctx, r.id); err == nil && sess.CurrentTurnID != "" {
+		if sess, err := m.s.SessionGet(ctx, r.sid()); err == nil && sess.CurrentTurnID != "" {
 			return
 		}
 	}
 	key := st[0] + "/" + st[1]
-	if prev, ok := lastState.Load(r.id); ok && prev == key {
+	if prev, ok := lastState.Load(r.sid()); ok && prev == key {
 		return
 	}
-	lastState.Store(r.id, key)
+	lastState.Store(r.sid(), key)
 	_, _ = r.h.Dispatch(ctx, host.Event{Name: "session.state", Input: modev.SessionState(st[0], st[1]),
 		Core: func(_ context.Context, e host.Value) (host.Value, error) {
 			return jsrt.NewObject("status", jsrt.StringField(e, "status")), nil

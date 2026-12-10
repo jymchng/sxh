@@ -152,7 +152,9 @@ func TestPluginManageCLI(t *testing.T) {
 		want string
 	}{
 		{[]string{"marketplace", "list"}, 0, "No marketplaces configured\n"},
-		{[]string{"list"}, 0, "No plugins installed. Use `sxh plugin install` to install a plugin.\n"},
+		// Claude Code 2.1.341 lists its CLI built-ins also when nothing
+		// is installed.
+		{[]string{"list"}, 0, builtinList},
 		{[]string{"marketplace", "add", "file://" + mkt}, 1, "Adding marketplace…\n✘ Invalid marketplace source format. Try: owner/repo, https://..., or ./path\n"},
 		{[]string{"marketplace", "add", mkt}, 0, "Adding marketplace…\n✔ Successfully added marketplace: local-mkt (declared in user settings)\n"},
 		{[]string{"marketplace", "list"}, 0, "Configured marketplaces:\n\n  ❯ local-mkt\n    Source: Folder (" + mkt + ")\n\n"},
@@ -162,7 +164,7 @@ func TestPluginManageCLI(t *testing.T) {
 		{[]string{"install", "nope"}, 1, "Installing plugin \"nope\"...\n✘ Failed to install plugin \"nope\": Plugin \"nope\" not found in any configured marketplace\n"},
 		{[]string{"install", "alpha"}, 0, "Installing plugin \"alpha\"...\n✔ Successfully installed plugin: alpha@local-mkt (scope: user)\n"},
 		{[]string{"i", "alpha@local-mkt"}, 0, "Installing plugin \"alpha\"...\n✔ Plugin \"alpha@local-mkt\" is already installed (scope: user) — it loads in place from " + filepath.Join(mkt, "plugins", "alpha") + ", so edits there take effect at the next session start or /reload-plugins\n"},
-		{[]string{"list"}, 0, "Installed plugins:\n\n  ❯ alpha@local-mkt\n    Version: 1.2.0\n    Read from: " + filepath.Join(mkt, "plugins", "alpha") + "\n    Scope: user\n    Status: ✔ enabled\n\n"},
+		{[]string{"list"}, 0, "Installed plugins:\n\n  ❯ alpha@local-mkt\n    Version: 1.2.0\n    Read from: " + filepath.Join(mkt, "plugins", "alpha") + "\n    Scope: user\n    Status: ✔ enabled\n\n" + builtinList},
 		{[]string{"enable", "alpha"}, 1, "✘ Failed to enable plugin \"alpha\": Plugin \"alpha\" is already enabled\n"},
 		{[]string{"disable", "alpha"}, 0, "✔ Successfully disabled plugin: alpha (scope: user)\n"},
 		{[]string{"disable", "alpha"}, 1, "✘ Failed to disable plugin \"alpha\": Plugin \"alpha\" is already disabled\n"},
@@ -269,3 +271,7 @@ func TestPluginInitAndTagCLI(t *testing.T) {
 		t.Fatalf("tag without a manifest: exit %d\n%s", code, got)
 	}
 }
+
+// builtinList is the end of `plugin list`: the built-ins Claude Code
+// 2.1.341 shows on the CLI (Privacy is left out of sxh).
+const builtinList = "Built-in plugins:\n\n  ❯ cc-plugin-agents-md@builtin\n    Status: ✔ enabled\n\n  ❯ cc-plugin-plugin-authoring@builtin\n    Status: ✔ enabled\n\n  ❯ cc-plugin-verbs@builtin\n    Status: ✔ enabled\n\n"

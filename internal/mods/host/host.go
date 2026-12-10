@@ -102,6 +102,8 @@ type Host struct {
 
 	state *stateStore
 	store *storeFiles
+
+	sessMu sync.RWMutex // cfg.Session (SetSession)
 }
 
 // New makes a host for a session.
@@ -129,7 +131,19 @@ func New(cfg Config) *Host {
 }
 
 // Session describes the host's session.
-func (h *Host) Session() SessionInfo { return h.cfg.Session }
+func (h *Host) Session() SessionInfo {
+	h.sessMu.RLock()
+	defer h.sessMu.RUnlock()
+	return h.cfg.Session
+}
+
+// SetSession moves the host to another session: Claude Code's /clear
+// keeps the mods loaded while the session id changes (Registry.Move).
+func (h *Host) SetSession(s SessionInfo) {
+	h.sessMu.Lock()
+	h.cfg.Session = s
+	h.sessMu.Unlock()
+}
 
 // Close unloads every mod.
 func (h *Host) Close() {
@@ -520,7 +534,7 @@ func (h *Host) Start(ctx context.Context) error {
 }
 
 func (h *Host) startInput() *jsrt.Object {
-	s := h.cfg.Session
+	s := h.Session()
 	surface := s.Surface
 	e := jsrt.NewObject("cwd", s.Cwd)
 	if surface != "" {
@@ -545,7 +559,7 @@ func (h *Host) startOne(ctx context.Context, m *Mod) {
 	if len(d.links) == 0 {
 		return
 	}
-	cwd := h.cfg.Session.Cwd
+	cwd := h.Session().Cwd
 	d.ev.Core = func(context.Context, Value) (Value, error) { return jsrt.NewObject("cwd", cwd), nil }
 	_, _ = d.from(ctx, 0, h.startInput())
 }
@@ -553,9 +567,10 @@ func (h *Host) startOne(ctx context.Context, m *Mod) {
 // End raises session.end ({reason, sessionId, resume}) under its one
 // wall-clock bound.
 func (h *Host) End(ctx context.Context, reason string) {
-	e := jsrt.NewObject("reason", reason, "sessionId", h.cfg.Session.ID, "resume", false)
+	id := h.Session().ID
+	e := jsrt.NewObject("reason", reason, "sessionId", id, "resume", false)
 	_, _ = h.Dispatch(ctx, Event{Name: "session.end", Input: e, Core: func(context.Context, Value) (Value, error) {
-		return jsrt.NewObject("sessionId", h.cfg.Session.ID), nil
+		return jsrt.NewObject("sessionId", id), nil
 	}})
 }
 
@@ -575,7 +590,7 @@ func (h *Host) Unload(ctx context.Context, name string) bool {
 	}
 	if len(d.links) > 0 {
 		cctx, cancel := context.WithTimeout(ctx, SessionEndBound)
-		_, _ = d.from(cctx, 0, jsrt.NewObject("reason", "unload", "sessionId", h.cfg.Session.ID, "resume", false))
+		_, _ = d.from(cctx, 0, jsrt.NewObject("reason", "unload", "sessionId", h.Session().ID, "resume", false))
 		cancel()
 	}
 	h.removeMod(m)

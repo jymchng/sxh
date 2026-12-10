@@ -369,6 +369,36 @@ sxh's own wording, where the bundle has no text or only pieces:
   number from 1 to <n>`; `Raster columns/rows must be a whole number from
   1 to <n>`; `Image alt must be a string` for an Image with no name.
 
+
+### 8.4 Area 5 (the TUI) on the protocol (2026-12-10)
+
+The TUI (`internal/tui/mods`, `internal/tui/app/mods_*.go`,
+`internal/tui/daemonlink/mods.go`) speaks §8.1 as published, with these
+uses and requests:
+
+- **Built-in plugins.** /plugin's Built-in tab draws sxh's own catalog
+  (live-captures §1.2 rows; Privacy left out) with area 3's ids
+  (`cc-plugin-<x>@builtin`). Its on/off state is the client's
+  `enabledPlugins` entry (on unless `false`); Space sends
+  `plugin.disable` / `plugin.enable {name: <id>, scope: ""}`. It follows
+  Claude Code 2.1.341 (capture 66): no part row under Plugin authoring
+  (2.1.339's `└ plugin-authoring  MCP` was the mod's tool server), and
+  lower-case key hints.
+- **`mods.list`**: `builtins` is not read (the settings answer); `bar`,
+  `statuses`, `panes`, `placed` are read on attach.
+- **Pane close by the person** (`ctrl+x x`, `✕`, Esc with
+  `closeOnEscape`): the TUI sends `mods.ui_event` kind `close`
+  (`request_id` the pane id) and keeps the pane while a hook keeps it
+  (`deny`); seating is reported with kind `pane` (`is_placed`,
+  `is_shown`, `is_focused`).
+- **Panes**: the TUI keeps no `pluginPanes` record; it follows the
+  daemon's `asked` and `is_placed` (the daemon keeps
+  `pluginPanes.asked` in `~/.sxh.json`).
+- **Hot-reload question**: the TUI writes no row of its own; the
+  daemon's durable `mods.notice` row (`∷ Mods: … → Turn them on`)
+  draws it. `mods.hot_reload_answered` closes the question on every
+  client.
+
 ## 9. Area 3's session wiring (published 2026-12-10)
 
 The daemon side lives in `internal/application/mods_*.go` (module

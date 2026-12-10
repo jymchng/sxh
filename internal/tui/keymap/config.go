@@ -173,7 +173,11 @@ func canonicalAction(ctx Context, a Action) (Action, bool) {
 	if to, ok := actionAliases[a]; ok {
 		return to, false
 	}
-	return a, inertActions[a]
+	// An action a feature registered (the mods panels) is live.
+	reg.mu.Lock()
+	_, live := reg.actions[a]
+	reg.mu.Unlock()
+	return a, inertActions[a] && !live
 }
 
 // fileShape is keybindings.json.

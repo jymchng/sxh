@@ -214,7 +214,7 @@ func (m *modsModule) composeSystem(ctx context.Context, r *modRoot, cs *agent.Ca
 	if !compose && !section || cs.Request == nil || cs.Request.System == "" {
 		return nil
 	}
-	secs := events.SplitSections(cs.Request.System)
+	prefix, secs := events.SplitSections(cs.Request.System)
 	if compose {
 		var toolNames []string
 		for _, t := range cs.Request.Tools {
@@ -258,11 +258,7 @@ func (m *modsModule) composeSystem(ctx context.Context, r *modRoot, cs *agent.Ca
 		}
 		secs = kept
 	}
-	var b strings.Builder
-	for _, sc := range secs {
-		b.WriteString(sc.Text)
-	}
-	if sys := b.String(); sys != cs.Request.System {
+	if sys := events.JoinSections(prefix, secs); sys != cs.Request.System {
 		cs.Request.System = sys
 		cs.Request.SystemBlocks = providers.IdentityBlocks(sys)
 	}

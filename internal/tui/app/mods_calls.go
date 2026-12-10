@@ -1,0 +1,162 @@
+package app
+
+// Mods (area 5): what the daemon asks this client to do for a mod
+// (mods.client_call): the prompt box (prompt.read, fill, paint,
+// suggest), the clipboard (ui.copy), the selection (ui.selection), the
+// view (ui.view), a terminal notification (ui.notify), a site's scroll
+// and focus (ui.scroll, ui.focus). Every call is answered with
+// mods.reply.
+
+import (
+	"encoding/json"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/term"
+)
+
+func (m *Model) modsReply(callID string, value any, errText string) tea.Cmd {
+	link, ctx, sid := m.o.Link, m.ctx, m.sid()
+	return func() tea.Msg {
+		_ = daemonlink.ModsReply(ctx, link, sid, callID, value, errText)
+		return nil
+	}
+}
+
+// modsClientCall does one call and answers it.
+func (m *Model) modsClientCall(c daemonlink.ModsClientCall) tea.Cmd {
+	var args map[string]any
+	if len(c.Args) > 0 {
+		_ = json.Unmarshal(c.Args, &args)
+	}
+	str := func(k string) string { s, _ := args[k].(string); return s }
+	reply := func(v any) tea.Cmd { return m.modsReply(c.CallID, v, "") }
+	dialogUp := m.dlg.Top() != nil && m.dlg.Top().Modal()
+	switch c.Kind {
+	case "prompt.read":
+		if dialogUp {
+			return reply(map[string]any{"text": "", "cursor": 0})
+		}
+		return reply(map[string]any{"text": m.comp.Value(), "cursor": m.comp.Cursor()})
+	case "prompt.fill":
+		if dialogUp {
+			return reply(map[string]any{"isFilled": false})
+		}
+		text := str("text")
+		switch str("mode") {
+		case "append":
+			m.comp.SetValue(m.comp.Value() + text)
+		case "insert":
+			m.comp.InsertText(text)
+		default:
+			m.comp.SetValue(text)
+		}
+		return reply(map[string]any{"isFilled": true, "text": m.comp.Value(), "cursor": m.comp.Cursor()})
+	case "prompt.paint":
+		// sxh's prompt draws no per-plugin decorations yet: the box is
+		// handed back unpainted when the draft moved on.
+		if str("text") != m.comp.Value() {
+			return reply(map[string]any{"isPainted": false, "text": m.comp.Value(), "cursor": m.comp.Cursor()})
+		}
+		return reply(map[string]any{"isPainted": true})
+	case "prompt.suggest":
+		if !m.comp.Empty() || m.busy() || dialogUp {
+			return reply(map[string]any{"isShown": false})
+		}
+		st := suggestUI(m)
+		st.text = str("text")
+		m.comp.SetPlaceholder(st.text)
+		return reply(map[string]any{"isShown": true})
+	case "ui.copy":
+		text := str("text")
+		return m.clipboard(text, nil, func(m *Model, how term.CopyMethod, _ any) tea.Cmd {
+			if how == copyNone {
+				return m.modsReply(c.CallID, map[string]any{"isCopied": false, "reason": "no-channel"}, "")
+			}
+			return m.modsReply(c.CallID, map[string]any{"isCopied": true}, "")
+		})
+	case "ui.selection":
+		text := m.tr.SelectedText()
+		if text == "" {
+			return reply(nil)
+		}
+		return reply(map[string]any{"text": text})
+	case "ui.view":
+		if id := str("agentId"); id != "" {
+			return reply(map[string]any{"deny": "no agent view in this client"})
+		}
+		return reply(map[string]any{})
+	case "ui.notify":
+		ch := m.o.TurnNotify
+		if ch == "" || ch == term.NotifyNone {
+			return reply(map[string]any{"isSent": false, "reason": "disabled"})
+		}
+		title := str("title")
+		if title == "" {
+			title = c.Plugin
+		}
+		seq := term.NotifySeq(term.ResolveNotify(ch, m.getenv), title, str("text"), m.o.Term.InTmux)
+		if seq == "" {
+			return reply(map[string]any{"isSent": false, "reason": "no-channel"})
+		}
+		return tea.Batch(tea.Raw(seq), reply(map[string]any{"isSent": true, "channel": "terminal"}))
+	case "ui.scroll":
+		return reply(m.modsScrollCall(c.Plugin, args))
+	case "ui.focus":
+		return reply(m.modsFocusCall(c.Plugin, args))
+	case "ui.blit":
+		modsOf(m).st.Gen++
+		return reply(map[string]any{})
+	}
+	return m.modsReply(c.CallID, nil, "no-surface: "+c.Kind)
+}
+
+// modsScrollCall moves one of the plugin's panes.
+func (m *Model) modsScrollCall(plugin string, args map[string]any) map[string]any {
+	in, _ := args["in"].(string)
+	st := modsOf(m).st
+	p := st.Pane(in)
+	if p == nil || p.Plugin != plugin || !p.Seated {
+		return map[string]any{"deny": "no open pane " + in + " of this plugin"}
+	}
+	switch to, _ := args["to"].(string); to {
+	case "start":
+		p.Scroll = 0
+	case "end":
+		p.Scroll = 1 << 20
+	default:
+		if n, ok := args["to"].(float64); ok {
+			p.Scroll = max(int(n), 0)
+		}
+	}
+	st.Gen++
+	return map[string]any{}
+}
+
+// modsFocusCall moves a site's focus ring onto an element.
+func (m *Model) modsFocusCall(plugin string, args map[string]any) map[string]any {
+	rid, _ := args["requestId"].(string)
+	key, _ := args["key"].(string)
+	st := modsOf(m).st
+	area := "pane"
+	if rid == bandRequestID || strings.EqualFold(rid, "band") {
+		area = "band"
+	}
+	if st.Focus.Area != area || (area == "pane" && st.Focus.Pane != rid) {
+		return map[string]any{"deny": "the site does not hold the keys"}
+	}
+	d := m.modsFocusedDrawing()
+	if d == nil {
+		return map[string]any{"deny": "nothing drawn"}
+	}
+	for _, c := range d.Controls {
+		if c.Key == key && c.Plugin == plugin {
+			st.Focus.Key = key
+			st.Gen++
+			return map[string]any{}
+		}
+	}
+	return map[string]any{"deny": "no element " + key}
+}

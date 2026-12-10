@@ -66,7 +66,8 @@ func init() {
 			if sys == "" {
 				return events.ComposeResult(nil), nil
 			}
-			return events.ComposeResult(events.SplitSections(sys)), nil
+			_, secs := events.SplitSections(sys)
+			return events.ComposeResult(secs), nil
 		}},
 	}})
 }

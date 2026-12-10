@@ -447,6 +447,7 @@ func (m *Model) key(b *block) cacheKey {
 	switch b.kind {
 	case blockHeader:
 		k.header = m.header
+		k.hl = modsGen.Load()
 	case blockItem:
 		k.rev = b.item.Rev
 		k.hl = hlGen.Load()

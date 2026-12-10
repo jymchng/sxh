@@ -816,7 +816,7 @@ func TestPluginInstalledTabAndDetailListsEveryComponent(t *testing.T) {
 	if f.topID() != "plugin" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("Plugins  Discover   Installed   Marketplaces   Errors (3)", "⌕ Search installed items…", "Needs attention", "⚠ lint", "Plugin  partly loaded · project",
+	f.mustContain("Plugins  Discover   Installed   Built-in   Marketplaces   Errors (3)", "⌕ Search installed items…", "Needs attention", "⚠ lint", "Plugin  partly loaded · project",
 		"⚠ notes", "Plugin  changed since enabled · not loaded · user",
 		"Show disabled (1)")
 	if strings.Contains(f.screen(), "toolkit") {
@@ -853,6 +853,7 @@ func TestPluginInstalledTabAndDetailListsEveryComponent(t *testing.T) {
 	// Errors (3): what failed to load, the focused one explained.
 	f.key("right")
 	f.key("right")
+	f.key("right") // past Built-in
 	f.mustContain("❯ ✘ lint", "project", "skills/old/SKILL.md: missing description", "✘ lint", "⚠ notes")
 	f.key("down")
 	f.key("down")
@@ -1121,9 +1122,10 @@ Network hosts:
 func TestPluginEmptyListExplained(t *testing.T) {
 	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) { l.Respond("plugin.list", obj{"trusted": false}) }, "plugins")
 	f.command("/plugin")
-	f.mustContain("Plugins  Discover   Installed   Marketplaces   Errors", "This workspace is not trusted: project plugins are not loaded.", "Marketplace plugins are in the Discover tab.")
+	f.mustContain("Plugins  Discover   Installed   Built-in   Marketplaces   Errors", "This workspace is not trusted: project plugins are not loaded.", "Marketplace plugins are in the Discover tab.")
 	f.key("right")
 	f.key("right")
+	f.key("right") // past Built-in
 	f.mustContain("No plugin errors")
 }
 
@@ -1168,7 +1170,7 @@ func TestPluginDiscoverInstall(t *testing.T) {
 	}), append([]string{"plugins", "plugin_marketplaces"}, recFeatures...)...)
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/plugin")
-	f.mustContain("Plugins  Discover   Installed   Marketplaces   Errors", "[ ] alpha", "git-mkt", "Alpha plugin", "Space to toggle")
+	f.mustContain("Plugins  Discover   Installed   Built-in   Marketplaces   Errors", "[ ] alpha", "git-mkt", "Alpha plugin", "Space to toggle")
 	f.key("enter")
 	f.mustContain("Marketplace:  git-mkt", "Version:      1.2.0", "Author:       A", "Install for you (user scope)",
 		"Install for all collaborators on this repository (project scope)", "Install for you, in this repo only (local scope)", "Not now")
