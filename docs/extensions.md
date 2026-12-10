@@ -532,10 +532,16 @@ dialog (↑/↓, Space, Enter, Esc).
   is stored in the project's local settings; an edited definition keeps it,
   as in Claude Code.
 - **Lazy start, restart.** A server starts when a session of its workspace
-  first needs it. If it fails or exits it is retried with exponential backoff
-  (1 s doubling to 60 s, five automatic attempts, then on next use).
-  `mcp.restart` reconnects immediately. `mcp.status_changed` reports every
-  change.
+  first needs it. A stdio server runs once per session, as in Claude Code (a
+  subagent uses its main session's process), with the session's variables
+  (`CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS`, ...;
+  docs/protocol/shell.md `session.child_env`); the process stops when the
+  session ends or is archived. A remote server keeps one connection for the
+  workspace's sessions. If a server fails or exits it is retried with
+  exponential backoff (1 s doubling to 60 s, five automatic attempts, then on
+  next use). `mcp.restart` reconnects the session's own process (a remote
+  server's shared connection) immediately. `mcp.status_changed` reports
+  every change.
 - **OAuth.** A remote server that answers HTTP 401 is shown as *needs
   authentication* and is not retried on its own. Choose **Authenticate** in
   `/mcp` (or run `/mcp auth <server>`): sxh-daemon discovers the

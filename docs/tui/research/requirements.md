@@ -1265,6 +1265,19 @@ Owner 2026-12-10: mods as Claude Code 2.1.339 (docs/mods/). Area 1 (core runtime
 | MOD-118 | /plugin's Built-in tab lists sxh's built-in features grouped as Claude Code (Interface, Commands, What Claude sees, Skills and agents; Privacy left out), each with ✔ and switchable with Space through `plugin.disable`/`plugin.enable`. | owner decision 2026-12-10; capture 29-plugin-menu-tab2 | decided | applicable | P1 | tui |
 | MOD-119 | A ? panel hint gated on this client's own state (`tui:` features) is left out while that state is off, instead of `· needs <feature>`. | capture 17 (hints appear with a pane) | decided | applicable | P2 | tui |
 
+### 1.23 ENV — environment of the processes a session starts
+
+Owner 2026-12-10: set the variables everywhere Claude Code 2.1.341 does (captured live), under both names (`envx`), with AI_AGENT naming sxh and SXH_VERSION added; one stdio MCP server process per session.
+
+| ID | Requirement | Evidence | Class | Applicability | Pri | Side |
+|---|---|---|---|---|---|---|
+| ENV-01 | A command hook (and a mod's `$.process.hookEnv`) gets CLAUDE_CODE_SESSION_ID, CLAUDECODE, CLAUDE_CODE_ENTRYPOINT (`cli`, `sdk-cli` in -p), AI_AGENT `sxh_<ver>_harness`, SXH_VERSION, CLAUDE_CODE_CHILD_SESSION, CLAUDE_CODE_SESSION_ATTENDED, CLAUDE_PID (sxh-daemon), CLAUDE_EFFORT when the event carries effort, CLAUDE_PROJECT_DIR, COREPACK_ENABLE_AUTO_PIN=0 and NoDefaultCurrentDirectoryInExePath=1, each Claude Code name with its SXH_ alias or counterpart. | live capture 2.1.341 (owner 2026-12-10) | observed | applicable | P1 | daemon |
+| ENV-02 | The model's shell commands (Bash, monitors, `!`) get the session's id (the main session's for a subagent), CLAUDECODE, the entrypoint, AI_AGENT `sxh_<ver>_agent`, SXH_VERSION, CLAUDE_CODE_CHILD_SESSION, CLAUDE_CODE_SESSION_ATTENDED, CLAUDE_PID, CLAUDE_EFFORT, CLAUDE_CODE_EXECPATH (the sxh binary), GIT_EDITOR=true and the two constants; not CLAUDE_PROJECT_DIR. | live capture 2.1.341 (owner 2026-12-10) | observed | applicable | P1 | daemon |
+| ENV-03 | A stdio MCP server gets CLAUDE_CODE_SESSION_ID, CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS, CLAUDECODE, the entrypoint, AI_AGENT `sxh_<ver>_harness`, SXH_VERSION, CLAUDE_PROJECT_DIR and the constants; not CLAUDE_CODE_CHILD_SESSION, CLAUDE_CODE_SESSION_ATTENDED, CLAUDE_PID or CLAUDE_EFFORT. | live capture 2.1.341 (owner 2026-12-10) | observed | applicable | P1 | daemon |
+| ENV-04 | The statusLine command gets the hook set with CLAUDE_EFFORT (no LAUNCHED_BY, EXECPATH or GIT_EDITOR); the terminal UI learns it from the daemon (`session.child_env`, place `statusline`) and links no daemon package. | live capture 2.1.341 (owner 2026-12-10) | observed | applicable | P1 | both |
+| ENV-05 | Each session runs its own process of every stdio MCP server (a subagent shares its main session's); remote servers stay one connection per server set; the processes stop when the session completes, terminates, fails or is archived, and a changed or removed definition stops every session's process. | owner 2026-12-10 (Claude Code: one process per session) | owner | applicable | P1 | daemon |
+| ENV-06 | AI_AGENT names sxh (`sxh_<version, dots as dashes>_agent` in shell commands, `_harness` elsewhere) instead of `claude-code_...`, and SXH_VERSION=<version> is set wherever AI_AGENT is (sxh additions, docs/differences-from-cc.md). | owner 2026-12-10 | owner | applicable | P2 | daemon |
+
 ## 2. Where sxh deliberately differs (matrix §3 stances as requirements)
 
 Each stance is a requirement in its own right and is also folded into the area row named in the last column but one. All come from `claude-code-parity.md` §3. Rows marked `adapted` above for other reasons (UX §15 differences, hub improvements) are not repeated here.

@@ -6235,5 +6235,41 @@
     "notes": "",
     "status": "done",
     "tests": "TestPluginFolderMarkers, TestModuleOptions, TestPluginTestNoModule"
+  },
+  "ENV-01": {
+    "impl": "internal/envx/childenv.go SessionEnv (PlaceHook); internal/hooks/exec.go hookEnv; internal/extensions/module/hooks_runner.go (Entrypoint, Attended); internal/mods/nouns/process.go hookEnv",
+    "notes": "",
+    "status": "done",
+    "tests": "TestHookChildEnvMatchesClaudeCode (internal/hooks), TestProcessNoun"
+  },
+  "ENV-02": {
+    "impl": "internal/application/childenv.go childShellEnv (ShellEnvProvider), ChildSessionVars",
+    "notes": "",
+    "status": "done",
+    "tests": "TestBashChildEnv (internal/server)"
+  },
+  "ENV-03": {
+    "impl": "internal/mcp/pool.go PoolOptions.SessionEnv, config.go dialEnv; internal/extensions/module/module.go (SessionEnv: ChildEnv PlaceMCP)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestMCPStdioServerPerSessionEnv (internal/extensions/module), TestSessionChildEnvRoute"
+  },
+  "ENV-04": {
+    "impl": "session.child_env (internal/server/routes_shell.go, pkg/client SessionChildEnv); internal/tui/app/cmd_statusline.go; internal/tui/statusline RunCommandEnv",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSessionChildEnvRoute (internal/server), TestStatuslineCommandGetsSessionEnv (internal/tui/app), TestClientsDoNotLinkDaemonInternals"
+  },
+  "ENV-05": {
+    "impl": "internal/mcp/pool.go SessionKey, entry (per-session instances), DropSession, DropSessionKey; internal/extensions/module/module.go viewFor, mcpOwner, dropSessionMCP, sessionsOfKey",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPoolRunsStdioServerPerSession (internal/mcp), TestMCPStdioServerPerSessionEnv"
+  },
+  "ENV-06": {
+    "impl": "internal/envx/childenv.go AIAgent, SessionEnv",
+    "notes": "Recorded in docs/differences-from-cc.md.",
+    "status": "done",
+    "tests": "TestHookChildEnvMatchesClaudeCode, TestBashChildEnv, TestSessionChildEnvRoute"
   }
 }

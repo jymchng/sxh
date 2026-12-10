@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 622 | 5 | 1 | 0 | 3 | 631 |
-| P2 | 238 | 5 | 1 | 0 | 4 | 248 |
+| P1 | 627 | 5 | 1 | 0 | 3 | 636 |
+| P2 | 239 | 5 | 1 | 0 | 4 | 249 |
 | P3 | 61 | 3 | 2 | 0 | 20 | 86 |
-| all | 1027 | 16 | 4 | 0 | 27 | 1074 |
+| all | 1033 | 16 | 4 | 0 | 27 | 1080 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1206,6 +1206,17 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | MOD-117 | P2 | tui | A focused pane scrolls with ↑/↓, PgUp/PgDn, Home/End; a hooked `ui.scroll` is told the offset. | done | internal/tui/mods/focus.go HandleKey scroll; internal/tui/app/mods_keys.go modsAreaKey | TestFocusScroll |  |
 | MOD-118 | P1 | tui | /plugin's Built-in tab lists sxh's built-in features grouped as Claude Code (Interface, Commands, What Claude… | done | internal/tui/dialogs/plugins/builtin.go; internal/tui/app/mods_plugin.go modsToggleBuiltin | TestBuiltinTabMatchesCapture, TestBuiltinTabSpaceToggles |  |
 | MOD-119 | P2 | tui | A ? panel hint gated on this client's own state (`tui:` features) is left out while that state is off, instea… | done | internal/tui/dialogs/help.go ShortcutEntries (tui: features) | TestGoldenScreens |  |
+
+## 1.23 ENV — environment of the processes a session starts
+
+| ID | Pri | Side | Requirement | Status | Implementation | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| ENV-01 | P1 | daemon | A command hook (and a mod's `$.process.hookEnv`) gets CLAUDE_CODE_SESSION_ID, CLAUDECODE, CLAUDE_CODE_ENTRYPO… | done | internal/envx/childenv.go SessionEnv (PlaceHook); internal/hooks/exec.go hookEnv; internal/extensions/module/hooks_runner.go (Entrypoint, Attended); internal/mods/nouns/process.go hookEnv | TestHookChildEnvMatchesClaudeCode (internal/hooks), TestProcessNoun |  |
+| ENV-02 | P1 | daemon | The model's shell commands (Bash, monitors, `!`) get the session's id (the main session's for a subagent), CL… | done | internal/application/childenv.go childShellEnv (ShellEnvProvider), ChildSessionVars | TestBashChildEnv (internal/server) |  |
+| ENV-03 | P1 | daemon | A stdio MCP server gets CLAUDE_CODE_SESSION_ID, CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS, CLAUDECODE, the entrypoi… | done | internal/mcp/pool.go PoolOptions.SessionEnv, config.go dialEnv; internal/extensions/module/module.go (SessionEnv: ChildEnv PlaceMCP) | TestMCPStdioServerPerSessionEnv (internal/extensions/module), TestSessionChildEnvRoute |  |
+| ENV-04 | P1 | both | The statusLine command gets the hook set with CLAUDE_EFFORT (no LAUNCHED_BY, EXECPATH or GIT_EDITOR); the ter… | done | session.child_env (internal/server/routes_shell.go, pkg/client SessionChildEnv); internal/tui/app/cmd_statusline.go; internal/tui/statusline RunCommandEnv | TestSessionChildEnvRoute (internal/server), TestStatuslineCommandGetsSessionEnv (internal/tui/app), TestClientsDoNotLinkDaemonInternals |  |
+| ENV-05 | P1 | daemon | Each session runs its own process of every stdio MCP server (a subagent shares its main session's); remote se… | done | internal/mcp/pool.go SessionKey, entry (per-session instances), DropSession, DropSessionKey; internal/extensions/module/module.go viewFor, mcpOwner, dropSessionMCP, sessionsOfKey | TestPoolRunsStdioServerPerSession (internal/mcp), TestMCPStdioServerPerSessionEnv |  |
+| ENV-06 | P2 | daemon | AI_AGENT names sxh (`sxh_<version, dots as dashes>_agent` in shell commands, `_harness` elsewhere) instead of… | done | internal/envx/childenv.go AIAgent, SessionEnv | TestHookChildEnvMatchesClaudeCode, TestBashChildEnv, TestSessionChildEnvRoute | Recorded in docs/differences-from-cc.md. |
 
 ## STANCE
 

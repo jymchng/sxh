@@ -739,6 +739,28 @@ The enforcement text, the 2-space indent of the report, the second-call
 refusal and the SendMessage hint after the no-report notice are
 reconstructed from bundle fragments (docs/protocol/agents.md §2.6).
 
+## Environment of the processes a session starts (owner decision, 2026-12-10)
+
+sxh sets the variables Claude Code 2.1.341 sets in its Bash commands, hooks,
+stdio MCP servers and statusLine command (docs/protocol/shell.md
+`session.child_env`), each under the Claude Code name and its `SXH_` name,
+with these differences:
+
+- `AI_AGENT` names sxh: `sxh_<version with dots as dashes>_agent` in shell
+  commands and `sxh_<version>_harness` in hooks, MCP servers and the
+  statusLine, where Claude Code sets `claude-code_<version>_agent` and
+  `..._harness`.
+- `SXH_VERSION=<version>` is an sxh addition, set wherever `AI_AGENT` is.
+  Claude Code sets no version variable (its version is only inside
+  `AI_AGENT` and the statusLine's input).
+- `CLAUDE_PID` (`SXH_PID`) is sxh-daemon's pid, the process that starts the
+  commands; `CLAUDE_CODE_EXECPATH` (`SXH_EXECPATH`) is the `sxh` binary
+  beside sxh-daemon (else sxh-daemon itself).
+- One stdio MCP server process per session, as Claude Code; a subagent uses
+  its main session's, as Claude Code runs it in the same process. A use of
+  a workspace's servers with no session behind it starts a process of its
+  own without session variables.
+
 ## Streaming text (owner decision, 2026-12-10)
 
 sxh follows Claude Code 2.1.339: the model's text appears a whole line at a time, with no caret. The word-by-word stream with a `▍` caret (REND-05, an earlier sxh addition) is dropped.
