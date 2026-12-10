@@ -1,0 +1,20 @@
+$ claude plugin list
+Built-in plugins:
+
+  ❯ cc-plugin-agents-md@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-plugin-authoring@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-verbs@builtin
+    Status: ✔ enabled
+
+$ claude plugin enable probe@inline
+✔ Successfully enabled plugin: probe
+exit=0
+$ claude plugin details probe@inline
+Plugin "probe@inline" not found. Run `claude plugin list` to see installed plugins, or pass --plugin-dir <path> to load one from disk.

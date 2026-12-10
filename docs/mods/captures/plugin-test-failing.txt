@@ -1,0 +1,18 @@
+Testing the mod in /home/sxh-user1/.cache/modlive/w/tool-calls
+
+hooks/fail.test.ts:
+(fail) fails on purpose [9.62ms]
+  AssertionError: expect(received).toBe()
+  
+  Expected: 3
+  Received: 2
+
+hooks/pane.test.tsx:
+(pass) the pane lists a tool call, on every surface [214.27ms]
+(pass) a value an earlier version stored is declined [83.14ms]
+(pass) a drawing the mod leaves goes to the engine [99.39ms]
+
+ 3 pass
+ 1 fail
+Ran 4 tests across 2 files. [0.84s]
+exit=1

@@ -1,0 +1,281 @@
+{
+  "success": true,
+  "strict": false,
+  "target": "/home/sxh-user1/.cache/modlive/w/probe/.claude-plugin/plugin.json",
+  "manifest": {
+    "file": "/home/sxh-user1/.cache/modlive/w/probe/.claude-plugin/plugin.json",
+    "type": "plugin",
+    "errors": [],
+    "warnings": [
+      {
+        "path": "author",
+        "message": "No author information provided. Consider adding author details for plugin attribution",
+        "code": null
+      }
+    ],
+    "notes": [
+      "types ./types/index.d.ts declares on $: nothing (no EngineInterface member)",
+      "types ./types/index.d.ts declares state: probe.count"
+    ],
+    "gatingHooks": [],
+    "wasm": [],
+    "modules": []
+  },
+  "contents": [
+    {
+      "file": "/home/sxh-user1/.cache/modlive/w/probe/hooks/hooks.json",
+      "type": "hooks",
+      "errors": [],
+      "warnings": [],
+      "notes": [
+        "./register.tsx hooks: session.start, tool.run{tool=mcp__probe__echo}, command.run{command=probe}",
+        "./register.tsx answers its own command: command.run{command=probe}",
+        "./register.tsx gating hook without .catch: tool.run{tool=mcp__probe__echo}",
+        "./register.tsx calls: $.command.register, $.fs.read, $.fs.write, $.http.fetch, $.process.run, $.state.get, $.state.set, $.store.get, $.store.set, $.tool.register, $.ui.ask, $.ui.log, $.ui.notify, $.ui.status, $.ui.toast",
+        "./register.tsx spelled at $.command.register: probe",
+        "./register.tsx spelled at $.tool.register: echo",
+        "./register.tsx may draw a footer line with no plugin name",
+        "./register.tsx state writes: probe.count",
+        "./register.tsx state reads: probe.count"
+      ],
+      "gatingHooks": [
+        {
+          "module": "./register.tsx",
+          "pattern": "tool.run",
+          "hook": "tool.run{tool=mcp__probe__echo}",
+          "hasCatch": false
+        }
+      ],
+      "wasm": [],
+      "modules": [
+        {
+          "module": "./register.tsx",
+          "uses": {
+            "events": [
+              "session.start",
+              "tool.run",
+              "command.run"
+            ],
+            "calls": [
+              "command.register",
+              "fs.read",
+              "fs.write",
+              "http.fetch",
+              "process.run",
+              "state.get",
+              "state.set",
+              "store.get",
+              "store.set",
+              "tool.register",
+              "ui.ask",
+              "ui.log",
+              "ui.notify",
+              "ui.status",
+              "ui.toast"
+            ],
+            "env": {
+              "reads": [],
+              "writes": []
+            },
+            "state": {
+              "reads": [
+                {
+                  "plugin": "probe",
+                  "key": "count"
+                }
+              ],
+              "writes": [
+                {
+                  "plugin": "probe",
+                  "key": "count"
+                }
+              ]
+            },
+            "hosts": {
+              "named": [
+                "127.0.0.1:9"
+              ],
+              "unread": []
+            },
+            "registers": {
+              "command": [
+                "probe"
+              ],
+              "tool": [
+                "echo"
+              ],
+              "agent": [],
+              "unread": []
+            }
+          },
+          "hooks": [
+            {
+              "pattern": "session.start",
+              "matcher": {
+                "has": {}
+              },
+              "defaultKeys": [],
+              "isGate": false,
+              "hasCatch": false
+            },
+            {
+              "pattern": "tool.run",
+              "matcher": {
+                "has": {
+                  "tool": {
+                    "is": "mcp__probe__echo"
+                  }
+                }
+              },
+              "defaultKeys": [],
+              "isGate": true,
+              "hasCatch": false
+            },
+            {
+              "pattern": "command.run",
+              "matcher": {
+                "has": {
+                  "command": {
+                    "is": "probe"
+                  }
+                }
+              },
+              "defaultKeys": [],
+              "isGate": false,
+              "hasCatch": false
+            }
+          ],
+          "nextTo": [],
+          "telemetry": [],
+          "clients": [],
+          "breaksPromptCache": false,
+          "nouns": {
+            "adds": [],
+            "addsUnlessThere": [],
+            "withholds": [],
+            "replaces": []
+          },
+          "shaders": []
+        }
+      ]
+    },
+    {
+      "file": "/home/sxh-user1/.cache/modlive/w/probe/hooks/register.tsx",
+      "type": "hooks",
+      "errors": [],
+      "warnings": [
+        {
+          "path": "line 80, column 9",
+          "message": "error TS2584: Cannot find name 'console'. Do you need to change your target library? Try changing the 'lib' compiler option to include 'dom'.",
+          "code": null
+        },
+        {
+          "path": "line 81, column 9",
+          "message": "error TS2584: Cannot find name 'console'. Do you need to change your target library? Try changing the 'lib' compiler option to include 'dom'.",
+          "code": null
+        }
+      ],
+      "notes": [],
+      "gatingHooks": [],
+      "wasm": [],
+      "modules": []
+    }
+  ],
+  "provides": {
+    "modules": [
+      {
+        "path": "hooks/register.tsx"
+      }
+    ],
+    "hooks": [],
+    "mcpServers": [],
+    "lspServers": [],
+    "monitors": [],
+    "skills": [],
+    "commands": [],
+    "agents": [],
+    "outputStyles": [],
+    "themes": [],
+    "workflows": [],
+    "bin": []
+  },
+  "hosts": {
+    "named": [
+      {
+        "host": "127.0.0.1:9",
+        "sources": [
+          {
+            "type": "module",
+            "path": "hooks/register.tsx"
+          }
+        ]
+      }
+    ],
+    "unread": [
+      {
+        "kind": "modules",
+        "name": "hooks/register.tsx",
+        "reason": "process"
+      }
+    ],
+    "declared": {
+      "plugin": false,
+      "servers": []
+    }
+  },
+  "runs": {
+    "mcpServerEnv": [],
+    "mcpHeadersHelpers": [],
+    "mcpBundlesNotListed": [],
+    "lspServerEnv": [],
+    "skillHooks": [],
+    "inlineShell": [],
+    "subagentStatusLine": [],
+    "optionDefaults": []
+  },
+  "advice": [],
+  "directory": {
+    "profile": null,
+    "findings": [
+      {
+        "code": "README_MISSING",
+        "title": "README missing",
+        "severity": "error",
+        "blocking": true,
+        "hold": false,
+        "file": "README.md",
+        "field": "",
+        "message": "This plugin has no README.md. People who install it and the directory's automated review read the README to learn what it does; the first line of a README in the plugin folder also stands in as the listing summary when plugin.json has no description.",
+        "fix": "Add a README.md to the plugin folder describing what the plugin does, how to use it, and any setup it needs, in at least 40 words. A README at the repository root also counts for a plugin in a sub-folder."
+      },
+      {
+        "code": "LICENSE_MISSING",
+        "title": "License missing",
+        "severity": "error",
+        "blocking": true,
+        "hold": false,
+        "file": "LICENSE",
+        "field": "",
+        "message": "This plugin has no LICENSE file and plugin.json has no `license`. The directory requires one of them.",
+        "fix": "Add a LICENSE file to the plugin folder, or set `license` (an SPDX id) in plugin.json. A LICENSE at the repository root also counts for a plugin in a sub-folder."
+      },
+      {
+        "code": "ICON_MISSING",
+        "title": "No icon",
+        "severity": "warning",
+        "blocking": false,
+        "hold": false,
+        "file": ".claude-plugin/plugin.json",
+        "field": "icon",
+        "message": "No icon found in the plugin. The validator looked for `icon` in plugin.json and for a file at .claude-plugin/icon.png or .svg, assets/icon.png or .svg, or a similar path.",
+        "fix": "Add a square PNG to the plugin folder at .claude-plugin/icon.png, or set `icon` in plugin.json to the path of a square PNG or JPEG in the plugin: 512 to 2048 px on each side, under 2 MB. SVG and WebP are not accepted. That file may become the listing icon only once: the first time the plugin is saved or submitted in the developer portal. Adding or changing it later does not change the icon."
+      }
+    ],
+    "undecided": [],
+    "incomplete": true,
+    "failure": null,
+    "notes": [
+      "hooks/hooks.json names a hooks module (a code file listed under `modules`). The plugin directory has rules of its own for such code, and these checks apply none of them, so passing here does not mean the directory accepts the plugin. The developer portal's own validation applies those rules."
+    ]
+  }
+}

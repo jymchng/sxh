@@ -1,0 +1,1 @@
+{ "name": "probe", "version": "0.1.0", "description": "Exercises the mod runtime from a /probe command", "types": "./types/index.d.ts" }

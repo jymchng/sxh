@@ -1,0 +1,40 @@
+                                                                                                       ╭───────────────╮
+❯ /probe fs                                                                                            │ broken-syntax │
+  ⎿  probe: fs read back: "written by probe\n"; /etc/hostname: "<hostname>\n"                          │ fixed         │
+                                                                                                       ╰───────────────╯
+❯ /probe http
+  ⎿  probe: http: -1 probe: $.http.fetch(http://127.0.0.1:9/nothing) failed: ECONNREFUSED: ECONNREFUSED: Unable to
+     connect. Is the computer a
+
+❯ /probe proc
+  ⎿  probe: proc:
+     {"exitCode":0,"stdout":"from-process\n","stderr":"","isStdoutTruncated":false,"isStderrTruncated":false}
+
+❯ /probe log
+  ⎿  probe: logged
+
+∷ probe: probe: ui.log line
+
+❯ RUNBASH
+
+  Ran 1 shell command
+
+∷ bad-render: tool.call hook skipped: threw Error: bad-render: thrown in tool.call
+
+● OK from stub.
+
+✻ Cooked for 1s · done 8:53 AM
+
+∷ probe: command.run hook skipped: threw Error: probe: thrown on purpose
+
+❯ /probe throw
+  ⎿  probe registered /probe but no answer came back. Check that the plugin is turned on, or tell its author.
+
+∷ broken-syntax: reloaded (1 hook: session.start)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⚠ hello: hello status
+  bare text in a Box
+  ⏸ manual mode on · ? for shortcuts

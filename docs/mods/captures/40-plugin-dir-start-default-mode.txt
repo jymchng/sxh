@@ -1,0 +1,40 @@
+                                                                                                       ╭───────────────╮
+ ▐▛███▛█   Claude Code v2.1.339                                                                        │ hello         │
+▝▜██████▀  Opus 5.5 · API Usage Billing                                                                │ hello: loaded │
+ ▝▝   ▝▝   /home/sxh-user1/.cache/modlive/ws                                                           ╰───────────────╯
+
+▎ Debug mode enabled · logging to /home/sxh-user1/.cache/modlive/debug.log
+
+∷ broken-syntax: hooks module did not load: /home/sxh-user1/.cache/modlive/w2/broken-syntax/hooks/register.ts
+  does not parse: Expected ")" but found end of file (line 3, column 46)
+
+∷ bad-render: ui.render hook skipped: threw Error: bad-render: thrown while drawing
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⚠ hello: hello status
+  bare text in a Box
+  ⏸ manual mode on · ? for shortcuts · ← for agents

@@ -1,0 +1,40 @@
+                                                ╭────────────────────╮│                                               ✕
+                                                │ turn-band          ││done mcp__probe__echo
+❯ RUNMODTOOL now                                │ That turn took 17s ││
+                                                ╰────────────────────╯│
+● probe - echo (MCP)(text: "ping")                                    │
+  ⎿  Error: tool.run step resolved mcp__probe__echo with a result that│
+     does not match its output shape: [                               │
+       {                                                              │
+         "code": "invalid_union",                                     │
+         "errors": [                                                  │
+           [                                                          │
+             {                                                        │
+               "expected": "string",                                  │
+               "code": "invalid_type",                                │
+               "path": [],                                            │
+               "message": "Invalid input: expected string, received   │
+     object"                                                          │
+     … +23 lines                                                      │
+                                                                      │
+∷ Auto mode can't check actions in this session. Its safety           │
+  check runs on the server, and your requests go through              │
+  127.0.0.1:46469, which doesn't pass it through. Actions that        │
+  need the check now ask for your approval. To work without           │
+  these prompts, use another permission mode (shift+tab to            │
+  switch). To use auto mode, ask whoever runs 127.0.0.1:46469         │
+  to pass Claude Code's server-side safety check through:             │
+  https://code.claude.com/docs/en/permission-modes#server-side        │
+  -classifier-review                                                  │
+                                                                      │
+● OK from stub.                                                       │
+                                                                      │
+✻ Brewed for 0s · done 8:48 AM                                        │
+Last turn: 17s, 1 tool calls [ Hide ]                             [-] │
+                                                                      │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⚠ hello: hello status
+  ⚠ paper-look: no attached desktop or mobile client draws themes yet; the theme stands and draws when one attaches
+  ⏵⏵ auto mode on (shift+tab to cycle)

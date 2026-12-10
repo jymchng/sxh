@@ -1,0 +1,177 @@
+2026-12-10T07:52:34.901Z [DEBUG] clearPluginCache: invalidating loadAllPlugins cache (preAction: --plugin-dir inline plugins)
+2026-12-10T07:52:35.200Z [DEBUG] installed_plugins.json doesn't exist, returning empty V2 object
+2026-12-10T07:52:35.200Z [DEBUG] --plugin-dir <B>/w2 is a folder of plugins (nothing at its top marks it as one plugin): loading bad-render, broken-syntax, hello, probe
+2026-12-10T07:52:35.290Z [DEBUG] Read hooks.json for plugin bad-render (enabled=true): <B>/w2/bad-render/hooks/hooks.json
+2026-12-10T07:52:35.290Z [DEBUG] Read hooks.json for plugin probe (enabled=true): <B>/w2/probe/hooks/hooks.json
+2026-12-10T07:52:35.291Z [DEBUG] Read hooks.json for plugin hello (enabled=true): <B>/w2/hello/hooks/hooks.json
+2026-12-10T07:52:35.291Z [DEBUG] Read hooks.json for plugin broken-syntax (enabled=true): <B>/w2/broken-syntax/hooks/hooks.json
+2026-12-10T07:52:35.291Z [DEBUG] Loaded inline plugin from path: bad-render
+2026-12-10T07:52:35.291Z [DEBUG] Loaded inline plugin from path: probe
+2026-12-10T07:52:35.292Z [DEBUG] Loaded inline plugin from path: hello
+2026-12-10T07:52:35.293Z [DEBUG] Loaded inline plugin from path: broken-syntax
+2026-12-10T07:52:35.293Z [DEBUG] Loaded 4 directory-loaded plugins
+2026-12-10T07:52:35.295Z [DEBUG] Found 14 plugins (14 enabled, 0 disabled)
+2026-12-10T07:52:35.306Z [DEBUG] getPluginSkills: Processing 10 enabled plugins
+2026-12-10T07:52:35.499Z [DEBUG] cc-plugin-sec-default@builtin not seated: no managed settings and not a Team or Enterprise organization (none)
+2026-12-10T07:52:35.514Z [DEBUG] getSkills returning: 0 skill dir commands, 0 plugin skills, 32 bundled skills, 1 builtin plugin skills
+2026-12-10T07:52:35.715Z [DEBUG] Creating installed_plugins.json from settings.json files
+2026-12-10T07:52:35.715Z [DEBUG] Looking up plugin probe@inline in marketplace inline
+2026-12-10T07:52:35.907Z [DEBUG] [3P telemetry] Event dropped (no event logger initialized): plugin_loaded
+2026-12-10T07:52:35.911Z [DEBUG] Saved 0 installed plugins to <B>/cfg/plugins/installed_plugins.json
+2026-12-10T07:52:35.911Z [DEBUG] Sync completed: 0 added, 0 updated in installed_plugins.json
+2026-12-10T07:52:35.911Z [DEBUG] Initialized versioned plugins system with 0 plugins
+2026-12-10T07:52:36.292Z [ERROR] hooks module broken-syntax@inline failed to load: broken-syntax: <B>/w2/broken-syntax/hooks/register.ts does not parse: Expected ")" but found end of file (line 3, column 46)
+2026-12-10T07:52:36.293Z [DEBUG] [broken-syntax] $.ui.log: hooks module did not load: <B>/w2/broken-syntax/hooks/register.ts does not parse: Expected ")" but found end of file (line 3, column 46)
+2026-12-10T07:52:36.307Z [DEBUG] plugin cc-plugin-agents-md: no pluginConfigs["agents-md@builtin" or "cc-plugin-agents-md@builtin"].options in user, --settings or managed settings (project settings are not read); every option is its default
+2026-12-10T07:52:36.309Z [DEBUG] plugin cc-plugin-privacy: no pluginConfigs["cc-plugin-privacy@builtin"].options in user, --settings or managed settings (project settings are not read); every option is its default
+2026-12-10T07:52:36.313Z [DEBUG] hooks worker spawned (one for every plugin)
+2026-12-10T07:52:37.004Z [DEBUG] Starting background plugin installations
+2026-12-10T07:52:37.009Z [DEBUG] hooks module bad-render@inline loaded (worker, environment 1, tier user); events: ui.render,tool.call
+2026-12-10T07:52:37.310Z [DEBUG] hooks module hello@inline loaded (worker, environment 2, tier user); events: session.start
+2026-12-10T07:52:37.690Z [DEBUG] hooks module probe@inline loaded (worker, environment 3, tier user); events: session.start,tool.run,command.run
+2026-12-10T07:52:37.690Z [DEBUG] hooks native host made (for the plugins the binary carries)
+2026-12-10T07:52:37.692Z [DEBUG] hooks module cc-plugin-agents-md@builtin loaded (native, environment 4, tier builtin); events: session.start,prompt.context,command.run,session.compact,prompt.submit,turn.start,turn.complete,agent.spawn,tool.call,prompt.mention
+2026-12-10T07:52:37.693Z [DEBUG] hooks module cc-plugin-plugin-authoring@builtin loaded (native, environment 5, tier builtin); events: skill.prompt,tool.check,tool.call
+2026-12-10T07:52:37.694Z [DEBUG] hooks module cc-plugin-tips@builtin loaded (native, environment 6, tier builtin); events: ui.tip
+2026-12-10T07:52:37.702Z [DEBUG] hooks module cc-plugin-diff@builtin loaded (native, environment 7, tier builtin); events: session.start,ui.render,command.run,ui.close,ui.focus,ui.scroll,tool.call,turn.complete,prompt.submit
+2026-12-10T07:52:37.703Z [DEBUG] hooks module cc-plugin-promos@builtin loaded (native, environment 8, tier builtin); events: session.start,command.run
+2026-12-10T07:52:37.710Z [DEBUG] hooks module cc-plugin-title-mark@builtin loaded (native, environment 9, tier builtin); events: ui.title
+2026-12-10T07:52:37.711Z [DEBUG] hooks module cc-plugin-terminal-progress@builtin loaded (native, environment 10, tier builtin); events: ui.title
+2026-12-10T07:52:37.711Z [DEBUG] hooks module cc-plugin-example-prompts@builtin loaded (native, environment 11, tier builtin); events: ui.render
+2026-12-10T07:52:37.712Z [DEBUG] hooks module cc-plugin-verbs@builtin loaded (native, environment 12, tier builtin); events: ui.verbs
+2026-12-10T07:52:37.790Z [DEBUG] hooks module cc-plugin-privacy@builtin loaded (native, environment 13, tier builtin); events: tool.check,session.identity
+2026-12-10T07:52:38.487Z [DEBUG] engine.create: no plugin-provided interfaces; $ built for bad-render,hello,probe,cc-plugin-agents-md,cc-plugin-plugin-authoring,cc-plugin-tips,cc-plugin-diff,cc-plugin-promos,cc-plugin-title-mark,cc-plugin-terminal-progress,cc-plugin-example-prompts,cc-plugin-verbs,cc-plugin-privacy
+2026-12-10T07:52:38.488Z [DEBUG] plugin.register: cc-plugin-agents-md (builtin, cc-plugin-agents-md@builtin), judged by core alone: admitted
+2026-12-10T07:52:38.488Z [DEBUG] plugin.register: cc-plugin-plugin-authoring (builtin, cc-plugin-plugin-authoring@builtin), judged by core alone: admitted
+2026-12-10T07:52:38.489Z [DEBUG] plugin.register: cc-plugin-tips (builtin, cc-plugin-tips@builtin), judged by core alone: admitted
+2026-12-10T07:52:38.489Z [DEBUG] plugin.register: cc-plugin-diff (builtin, cc-plugin-diff@builtin), judged by core alone: admitted
+2026-12-10T07:52:38.497Z [DEBUG] plugin.register: cc-plugin-promos (builtin, cc-plugin-promos@builtin), judged by core alone: admitted
+2026-12-10T07:52:38.497Z [DEBUG] plugin.register: cc-plugin-title-mark (builtin, cc-plugin-title-mark@builtin), judged by core alone: admitted
+2026-12-10T07:52:38.497Z [DEBUG] plugin.register: cc-plugin-terminal-progress (builtin, cc-plugin-terminal-progress@builtin), judged by core alone: admitted
+2026-12-10T07:52:38.497Z [DEBUG] plugin.register: cc-plugin-example-prompts (builtin, cc-plugin-example-prompts@builtin), judged by core alone: admitted
+2026-12-10T07:52:38.498Z [DEBUG] plugin.register: cc-plugin-verbs (builtin, cc-plugin-verbs@builtin), judged by core alone: admitted
+2026-12-10T07:52:38.498Z [DEBUG] plugin.register: cc-plugin-privacy (builtin, cc-plugin-privacy@builtin), judged by core alone: admitted
+2026-12-10T07:52:38.498Z [DEBUG] plugin.register: bad-render (user, bad-render@inline), judged by core alone: admitted
+2026-12-10T07:52:38.498Z [DEBUG] plugin.register: hello (user, hello@inline), judged by core alone: admitted
+2026-12-10T07:52:38.499Z [DEBUG] plugin.register: probe (user, probe@inline), judged by core alone: admitted
+2026-12-10T07:52:38.692Z [DEBUG] plugin-dir watch: watching bad-render, broken-syntax, hello, probe; folders of plugins <B>/w2
+2026-12-10T07:52:39.214Z [DEBUG] getPluginSkills: Processing 14 enabled plugins
+2026-12-10T07:52:39.288Z [ERROR] hook failed: bad-render: errorKind=Error errorChars=32 (ui.render; skipped; what is below it ran in its place)
+2026-12-10T07:52:39.288Z [DEBUG] [bad-render] $.ui.log: ui.render hook skipped: threw Error: bad-render: thrown while drawing
+2026-12-10T07:52:40.688Z [DEBUG] type root of broken-syntax at <B>/w2/broken-syntax/.claude-plugin/types: entries claude-code, claude-code-tools, claude-code-mcp; wrote .claude-plugin/types/claude-code/index.d.ts, .claude-plugin/types/claude-code-tools/index.d.ts, .claude-plugin/types/claude-code-mcp/index.d.ts, .claude-plugin/types/tsconfig.json, .claude-plugin/types/.gitignore, tsconfig.json
+2026-12-10T07:52:40.702Z [DEBUG] type root of hello at <B>/w2/hello/.claude-plugin/types: entries claude-code, claude-code-tools, claude-code-mcp; wrote .claude-plugin/types/claude-code/index.d.ts, .claude-plugin/types/claude-code-tools/index.d.ts, .claude-plugin/types/claude-code-mcp/index.d.ts, .claude-plugin/types/tsconfig.json, .claude-plugin/types/.gitignore, tsconfig.json
+2026-12-10T07:52:40.703Z [DEBUG] type root of probe at <B>/w2/probe/.claude-plugin/types: entries claude-code, claude-code-tools, claude-code-mcp; wrote .claude-plugin/types/claude-code/index.d.ts, .claude-plugin/types/claude-code-tools/index.d.ts, .claude-plugin/types/claude-code-mcp/index.d.ts, .claude-plugin/types/tsconfig.json, .claude-plugin/types/.gitignore, tsconfig.json
+2026-12-10T07:52:40.704Z [DEBUG] type root of bad-render at <B>/w2/bad-render/.claude-plugin/types: entries claude-code, claude-code-tools, claude-code-mcp; wrote .claude-plugin/types/claude-code/index.d.ts, .claude-plugin/types/claude-code-tools/index.d.ts, .claude-plugin/types/claude-code-mcp/index.d.ts, .claude-plugin/types/tsconfig.json, .claude-plugin/types/.gitignore, tsconfig.json
+2026-12-10T07:52:40.704Z [DEBUG] Registered 0 hooks from 14 plugins
+2026-12-10T07:52:40.787Z [DEBUG] settings.read: the engine's merge was raised (the loaded plugins changed) in 82.9 ms; 0 keys answered otherwise than the files.
+2026-12-10T07:52:40.788Z [DEBUG] settings.read: the engine's merge is not raised again (the loaded plugins changed): neither the loaded plugins nor the settings changed.
+2026-12-10T07:52:40.789Z [DEBUG] $.ui.toast (hello): hello: loaded
+2026-12-10T07:52:40.790Z [DEBUG] $.ui.toast: stacked (1 up)
+2026-12-10T07:52:40.790Z [DEBUG] $.ui.status (hello): hello status
+2026-12-10T07:52:40.792Z [DEBUG] [hello] console.log: hello: console.log at session.start
+2026-12-10T07:52:41.003Z [DEBUG] Loaded plugins - Enabled: 14, Disabled: 0, Commands: 0, Agents: 0, Errors: 0
+2026-12-10T07:52:41.003Z [DEBUG] Plugin autoupdate: command-source refresh disabled by tengu_plugin_command_source_refresh (still excluding command-sourced plugins from the regular pass)
+2026-12-10T07:52:42.316Z [DEBUG] MCP server "probe": Connection established with capabilities: {"hasTools":true,"hasPrompts":false,"hasResources":false,"hasResourceSubscribe":false,"serverVersion":{"name":"probe","version":"plugin-tools-1"},"protocolEra":"legacy","negotiatedProtocolVersion":"2025-11-25"}
+2026-12-10T07:52:42.599Z [DEBUG] $.command.register (cc-plugin-diff): /diff listed
+2026-12-10T07:52:42.686Z [DEBUG] $.command.register (cc-plugin-promos): /stickers listed
+2026-12-10T07:52:42.700Z [DEBUG] $.command.register (cc-plugin-promos): /radio listed
+2026-12-10T07:52:47.907Z [DEBUG] cc-plugin-tips (builtin) answered ui.tip without next() in 0.2ms; nothing beneath it ran for this dispatch
+2026-12-10T07:52:57.907Z [DEBUG] cc-plugin-tips (builtin) answered ui.tip without next() 2 more times in the last 10s (the last in 0.3ms)
+2026-12-10T07:52:59.114Z [DEBUG] [probe] console.log: probe: console.log line
+2026-12-10T07:52:59.114Z [DEBUG] [probe] console.error: probe: console.error line
+2026-12-10T07:52:59.186Z [DEBUG] [probe] $.ui.log: probe: ui.log line
+2026-12-10T07:53:01.099Z [DEBUG] $.fs.ancestors (cc-plugin-agents-md): CLAUDE.md, .claude/CLAUDE.md, CLAUDE.local.md found 0 of 5 directories
+2026-12-10T07:53:01.104Z [DEBUG] $.fs.ancestors (cc-plugin-agents-md): AGENTS.md, .claude/AGENTS.md found 0 of 5 directories
+2026-12-10T07:53:01.314Z [ERROR] hook failed: bad-render: errorKind=Error errorChars=31 (tool.call; skipped; what is below it ran in its place)
+2026-12-10T07:53:01.314Z [DEBUG] [bad-render] $.ui.log: tool.call hook skipped: threw Error: bad-render: thrown in tool.call
+2026-12-10T07:53:09.216Z [DEBUG] cc-plugin-tips (builtin) answered ui.tip without next() 1 more times in the last 10s (the last in 0.2ms)
+2026-12-10T07:53:15.024Z [ERROR] hook failed: probe: errorKind=Error errorChars=24 (command.run; skipped; what is below it ran in its place)
+2026-12-10T07:53:15.024Z [DEBUG] [probe] $.ui.log: command.run hook skipped: threw Error: probe: thrown on purpose
+2026-12-10T07:53:15.049Z [DEBUG] cc-plugin-tips (builtin) answered ui.tip without next() in 0.1ms; nothing beneath it ran for this dispatch
+2026-12-10T07:54:04.389Z [DEBUG] plugin.register: broken-syntax (user, broken-syntax@inline), judged by core alone: admitted
+2026-12-10T07:54:04.407Z [DEBUG] engine.create: no plugin-provided interfaces; $ built for broken-syntax
+2026-12-10T07:54:04.599Z [DEBUG] hooks module broken-syntax@inline reloaded in 290.8ms; events: session.start
+2026-12-10T07:54:04.987Z [DEBUG] settings.read: the engine's merge was raised (the loaded plugins changed) in 292.6 ms; 0 keys answered otherwise than the files.
+2026-12-10T07:54:04.995Z [DEBUG] $.ui.toast (broken-syntax): fixed
+2026-12-10T07:54:05.596Z [DEBUG] type root of broken-syntax at <B>/w2/broken-syntax/.claude-plugin/types: entries claude-code, claude-code-tools, claude-code-mcp; wrote .claude-plugin/types/claude-code-mcp/index.d.ts
+2026-12-10T07:54:05.596Z [DEBUG] [broken-syntax] $.ui.log: reloaded (1 hook: session.start)
+2026-12-10T07:54:11.712Z [DEBUG] engine.create: no plugin-provided interfaces; $ built for probe
+2026-12-10T07:54:11.717Z [DEBUG] hooks module probe@inline reloaded in 20.8ms; events: session.start,tool.run,command.run
+2026-12-10T07:54:11.802Z [DEBUG] settings.read: the engine's merge was raised (the loaded plugins changed) in 82.6 ms; 0 keys answered otherwise than the files.
+2026-12-10T07:54:11.912Z [DEBUG] type root of probe at <B>/w2/probe/.claude-plugin/types: entries claude-code, claude-code-tools, claude-code-mcp; wrote .claude-plugin/types/claude-code-mcp/index.d.ts
+2026-12-10T07:54:11.912Z [DEBUG] [probe] $.ui.log: reloaded (3 hooks: session.start, tool.run, command.run)
+2026-12-10T07:54:15.790Z [DEBUG] type root of hello at <B>/w2/hello/.claude-plugin/types: entries claude-code, claude-code-tools, claude-code-mcp; wrote .claude-plugin/types/claude-code-mcp/index.d.ts
+2026-12-10T07:54:15.791Z [DEBUG] [hello] $.ui.log: reload failed, the previous version stays loaded: <B>/w2/hello/hooks/register.ts does not parse: Unexpected end of file (line 11, column 6)
+2026-12-10T07:54:18.695Z [DEBUG] plugin-dir watch on <B>/w2/bad-render: idle, polling every 30000ms
+2026-12-10T07:54:18.695Z [DEBUG] plugin-dir watch on <B>/w2/broken-syntax: idle, polling every 30000ms
+2026-12-10T07:54:18.696Z [DEBUG] plugin-dir watch on <B>/w2/hello: idle, polling every 30000ms
+2026-12-10T07:54:18.696Z [DEBUG] plugin-dir watch on <B>/w2/probe: idle, polling every 30000ms
+2026-12-10T07:54:34.031Z [DEBUG] $.ui.status (cc-plugin-diff): (cleared)
+2026-12-10T07:54:35.115Z [DEBUG] $.tool.register (cc-plugin-plugin-authoring): 1 tool(s) served at 127.0.0.1:40545/cc-plugin-plugin-authoring v1
+2026-12-10T07:54:35.116Z [DEBUG] $.tool.register (cc-plugin-plugin-authoring): mcp__plugin-authoring__scan_secrets (1 tool(s) on server "plugin-authoring"); connecting
+2026-12-10T07:54:35.123Z [DEBUG] MCP server "plugin-authoring": Initializing HTTP transport to http://127.0.0.1:40545/cc-plugin-plugin-authoring?v=REDACTED
+2026-12-10T07:54:35.123Z [DEBUG] MCP server "plugin-authoring": Node version: v26.12.1, Platform: linux
+2026-12-10T07:54:35.123Z [DEBUG] MCP server "plugin-authoring": Environment: {"NODE_OPTIONS":"not set","UV_THREADPOOL_SIZE":"default","HTTP_PROXY":"not set","HTTPS_PROXY":"http://127.0.0.1:9","NO_PROXY":"127.0.0.1,localhost"}
+2026-12-10T07:54:35.123Z [DEBUG] MCP server "plugin-authoring": HTTP transport options: {"url":"http://127.0.0.1:40545/cc-plugin-plugin-authoring?v=REDACTED","headers":{"User-Agent":"claude-code/2.1.339 (cli)","Accept-Encoding":"identity","Authorization":"[REDACTED]"},"hasAuthProvider":false,"timeoutMs":60000}
+2026-12-10T07:54:35.123Z [DEBUG] MCP server "plugin-authoring": HTTP transport created successfully
+2026-12-10T07:54:35.123Z [DEBUG] MCP server "plugin-authoring": Starting connection with timeout of 30000ms
+2026-12-10T07:54:35.124Z [DEBUG] MCP server "plugin-authoring": Testing basic HTTP connectivity to http://127.0.0.1:40545/cc-plugin-plugin-authoring?v=REDACTED
+2026-12-10T07:54:35.124Z [DEBUG] MCP server "plugin-authoring": Parsed URL: host=127.0.0.1, port=40545, protocol=http:
+2026-12-10T07:54:35.124Z [DEBUG] MCP server "plugin-authoring": Using loopback address: 127.0.0.1
+2026-12-10T07:54:35.132Z [DEBUG] MCP server "plugin-authoring": Successfully connected (transport: http) in 10ms
+2026-12-10T07:54:35.132Z [DEBUG] MCP server "plugin-authoring": Connection established with capabilities: {"hasTools":true,"hasPrompts":false,"hasResources":false,"hasResourceSubscribe":false,"serverVersion":{"name":"cc-plugin-plugin-authoring","version":"plugin-tools-1"},"protocolEra":"legacy","negotiatedProtocolVersion":"2025-11-25"}
+2026-12-10T07:54:35.132Z [DEBUG] [MCP] Server "plugin-authoring" connected with subscribe=false
+2026-12-10T07:54:35.136Z [DEBUG] MCP server "plugin-authoring": Channel notifications skipped: server did not declare claude/channel capability
+2026-12-10T07:54:35.217Z [DEBUG] $.tool.register (cc-plugin-plugin-authoring): mcp__plugin-authoring__scan_secrets visible after 101ms
+2026-12-10T07:54:38.695Z [DEBUG] plugin-dir watch on <B>/w2/bad-render: active, polling every 400ms
+2026-12-10T07:54:38.696Z [DEBUG] plugin-dir watch on <B>/w2/broken-syntax: active, polling every 400ms
+2026-12-10T07:54:38.696Z [DEBUG] plugin-dir watch on <B>/w2/hello: active, polling every 400ms
+2026-12-10T07:54:38.696Z [DEBUG] plugin-dir watch on <B>/w2/probe: active, polling every 400ms
+2026-12-10T07:54:44.055Z [DEBUG] cc-plugin-tips (builtin) answered ui.tip without next() 1 more times in the last 10s (the last in 0.3ms)
+2026-12-10T07:54:53.293Z [DEBUG] [Mods] $.ui.log: Turn on the mods Claude writes in this session? → Turn them on
+2026-12-10T07:54:53.311Z [DEBUG] ui.render (AbovePrompt above-prompt): terminal reuses its settled evaluation (one dispatch per draw)
+2026-12-10T07:54:53.311Z [DEBUG] ui.render (StatusLine site:status-line): terminal reuses its settled evaluation (one dispatch per draw)
+2026-12-10T07:54:53.319Z [DEBUG] ui.render (PromptHint prompt-hint): terminal reuses its settled evaluation (one dispatch per draw)
+2026-12-10T07:54:53.331Z [DEBUG] --plugin-dir <B>/cfg/dev-mods/e77d02f9-f93b-4661-b3af-32c52d87cacf is a folder of plugins (nothing at its top marks it as one plugin): loading greeter
+2026-12-10T07:54:53.339Z [DEBUG] Loaded inline plugin from path: greeter
+2026-12-10T07:54:53.340Z [DEBUG] Loaded 5 directory-loaded plugins
+2026-12-10T07:54:53.340Z [DEBUG] Found 15 plugins (15 enabled, 0 disabled)
+2026-12-10T07:54:53.343Z [DEBUG] refreshActivePlugins: clearing all plugin caches
+2026-12-10T07:54:53.388Z [DEBUG] Shell snapshot kept across plugin refresh: plugin bin/ PATH entries unchanged
+2026-12-10T07:54:53.397Z [ERROR] hooks module hello@inline failed to load: hello: <B>/w2/hello/hooks/register.ts does not parse: Unexpected end of file (line 11, column 6)
+2026-12-10T07:54:53.397Z [DEBUG] [hello] $.ui.log: hooks module did not load: <B>/w2/hello/hooks/register.ts does not parse: Unexpected end of file (line 11, column 6); the version loaded before is unloaded
+2026-12-10T07:54:53.416Z [DEBUG] hooks modules kept as loaded, unchanged: bad-render, broken-syntax, probe, cc-plugin-agents-md, cc-plugin-plugin-authoring, cc-plugin-tips, cc-plugin-diff, cc-plugin-promos, cc-plugin-title-mark, cc-plugin-terminal-progress, cc-plugin-example-prompts, cc-plugin-verbs, cc-plugin-privacy
+2026-12-10T07:54:53.417Z [DEBUG] engine.create: no plugin-provided interfaces; $ built for nobody
+2026-12-10T07:54:53.422Z [DEBUG] $.ui.status (hello): (cleared)
+2026-12-10T07:54:53.427Z [DEBUG] plugin-dir watch: watching bad-render, broken-syntax, hello, probe; folders of plugins <B>/w2, <B>/cfg/dev-mods/e77d02f9-f93b-4661-b3af-32c52d87cacf
+2026-12-10T07:54:53.503Z [DEBUG] getPluginSkills: Processing 15 enabled plugins
+2026-12-10T07:54:53.621Z [DEBUG] type root of broken-syntax at <B>/w2/broken-syntax/.claude-plugin/types: entries claude-code, claude-code-tools, claude-code-mcp; wrote nothing
+2026-12-10T07:54:53.621Z [DEBUG] type root of hello at <B>/w2/hello/.claude-plugin/types: entries claude-code, claude-code-tools, claude-code-mcp; wrote nothing
+2026-12-10T07:54:53.621Z [DEBUG] type root of bad-render at <B>/w2/bad-render/.claude-plugin/types: entries claude-code, claude-code-tools, claude-code-mcp; wrote nothing
+2026-12-10T07:54:53.621Z [DEBUG] type root of probe at <B>/w2/probe/.claude-plugin/types: entries claude-code, claude-code-tools, claude-code-mcp; wrote nothing
+2026-12-10T07:54:53.621Z [DEBUG] Registered 0 hooks from 15 plugins
+2026-12-10T07:54:53.622Z [DEBUG] settings.read: the engine's merge was raised (the loaded plugins changed) in 0.4 ms; 0 keys answered otherwise than the files.
+2026-12-10T07:54:53.628Z [DEBUG] [greeter] $.ui.log: This mod is now loaded.
+2026-12-10T07:55:06.310Z [DEBUG] --plugin-dir <B>/w2 is a folder of plugins (nothing at its top marks it as one plugin): loading bad-render, broken-syntax, hello, probe, tool-calls, turn-band
+2026-12-10T07:55:06.387Z [DEBUG] Read hooks.json for plugin tool-calls (enabled=true): <B>/w2/tool-calls/hooks/hooks.json
+2026-12-10T07:55:06.390Z [DEBUG] Read hooks.json for plugin turn-band (enabled=true): <B>/w2/turn-band/hooks/hooks.json
+2026-12-10T07:55:06.400Z [DEBUG] Loaded inline plugin from path: tool-calls
+2026-12-10T07:55:06.401Z [DEBUG] Loaded inline plugin from path: turn-band
+2026-12-10T07:55:06.401Z [DEBUG] Loaded 7 directory-loaded plugins
+2026-12-10T07:55:06.402Z [DEBUG] Found 17 plugins (17 enabled, 0 disabled)
+2026-12-10T07:55:06.800Z [DEBUG] engine.create: no plugin-provided interfaces; $ built for hello
+2026-12-10T07:55:06.813Z [DEBUG] hooks module hello@inline reloaded in 106.2ms; events: session.start
+2026-12-10T07:55:07.716Z [DEBUG] [hello] $.ui.log: reloaded (1 hook: session.start)
+2026-12-10T07:55:07.790Z [DEBUG] hooks module tool-calls@inline loaded (worker, environment 17, tier user); events: session.start,command.run,tool.call,ui.render
+2026-12-10T07:55:07.803Z [DEBUG] hooks module turn-band@inline loaded (worker, environment 18, tier user); events: prompt.submit,tool.call,turn.complete,ui.render
+2026-12-10T07:55:07.804Z [DEBUG] hooks modules kept as loaded, unchanged: bad-render, broken-syntax, hello, probe, cc-plugin-agents-md, cc-plugin-plugin-authoring, cc-plugin-tips, cc-plugin-diff, cc-plugin-promos, cc-plugin-title-mark, cc-plugin-terminal-progress, cc-plugin-example-prompts, cc-plugin-verbs, cc-plugin-privacy
+2026-12-10T07:55:07.812Z [DEBUG] engine.create: no plugin-provided interfaces; $ built for tool-calls,turn-band
+2026-12-10T07:55:07.813Z [DEBUG] plugin.register: tool-calls (user, tool-calls@inline), judged by core alone: admitted
+2026-12-10T07:55:07.813Z [DEBUG] plugin.register: turn-band (user, turn-band@inline), judged by core alone: admitted
+2026-12-10T07:55:07.912Z [DEBUG] plugin-dir watch: watching bad-render, broken-syntax, hello, probe, tool-calls, turn-band; folders of plugins <B>/w2, <B>/cfg/dev-mods/e77d02f9-f93b-4661-b3af-32c52d87cacf
+2026-12-10T07:55:08.200Z [DEBUG] getPluginSkills: Processing 17 enabled plugins
+2026-12-10T07:55:08.995Z [DEBUG] type root of turn-band at <B>/w2/turn-band/.claude-plugin/types: entries claude-code, claude-code-tools, claude-code-mcp; wrote .claude-plugin/types/claude-code/index.d.ts, .claude-plugin/types/claude-code-tools/index.d.ts, .claude-plugin/types/claude-code-mcp/index.d.ts, .claude-plugin/types/tsconfig.json, .claude-plugin/types/.gitignore, tsconfig.json
+2026-12-10T07:55:08.996Z [DEBUG] type root of tool-calls at <B>/w2/tool-calls/.claude-plugin/types: entries claude-code, claude-code-tools, claude-code-mcp; wrote .claude-plugin/types/claude-code/index.d.ts, .claude-plugin/types/claude-code-tools/index.d.ts, .claude-plugin/types/claude-code-mcp/index.d.ts, .claude-plugin/types/tsconfig.json, .claude-plugin/types/.gitignore, tsconfig.json
+2026-12-10T07:55:08.996Z [DEBUG] Registered 0 hooks from 17 plugins
+2026-12-10T07:55:09.002Z [DEBUG] [tool-calls] $.ui.log: loaded (new in w2/)
+2026-12-10T07:55:09.003Z [DEBUG] [turn-band] $.ui.log: loaded (new in w2/)

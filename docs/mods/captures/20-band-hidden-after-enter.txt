@@ -1,0 +1,40 @@
+                                                                      │                                               ✕
+                                                                      │done Bash
+∷ paper-look: This mod is now loaded.                                 │
+                                                                      │
+∷ tool-calls: This mod is now loaded.                                 │
+                                                                      │
+∷ turn-band: This mod is now loaded.                                  │
+                                                                      │
+❯ /tool-calls                                                         │
+  ⎿  tool-calls: Tool calls pane opened.                              │
+                                                                      │
+❯ RUNBASH please                                                      │
+                                                                      │
+● OK from stub.                                                       │
+                                                                      │
+✻ Brewed for 0s · done 8:45 AM                                        │
+                                                                      │
+❯ RUNBASH please                                                      │
+                                                                      │
+● OK from stub.                                                       │
+                                                                      │
+✻ Baked for 0s · done 8:45 AM                                         │
+                                                                      │
+❯ RUNBASH please                                                      │
+                                                                      │
+  Ran 1 shell command                                                 │
+                                                                      │
+● OK from stub.                                                       │
+                                                                      │
+✻ Crunched for 0s · done 8:46 AM                                      │
+                                                                      │
+❯ /probe toast                                                        │
+  ⎿  probe: toasted                                                   │
+                                                                      │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⚠ hello: hello status
+  ⚠ paper-look: no attached desktop or mobile client draws themes yet; the theme stands and draws when one attaches
+  ⏵⏵ auto mode on (shift+tab to cycle)

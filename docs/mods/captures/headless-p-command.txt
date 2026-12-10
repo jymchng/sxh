@@ -1,0 +1,7 @@
+$ claude -p "/probe store" --plugin-dir w2/probe
+probe: store runs=4 (was 3)
+exit=0
+$ claude -p "/probe ask" --plugin-dir w2/probe
+probe: command.run hook skipped: threw probe: $.tool.call: no tool named "AskUserQuestion" in this session
+probe registered /probe but no answer came back. Check that the plugin is turned on, or tell its author.
+exit=0
