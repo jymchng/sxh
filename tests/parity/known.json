@@ -7,34 +7,6 @@
   "run": "^errors/"
  },
  {
-  "id": "c-daemon-health",
-  "class": "c",
-  "field": "^(stderr|exit_code)$",
-  "sxh": "(did not become healthy|^1$)",
-  "run": "^thinking/budget",
-  "title": "sxh-daemon did not start within 5 s on the loaded machine",
-  "note": "An environment failure of that run, not a parity difference; rerun it.",
-  "location": ""
- },
- {
-  "id": "a-local-command",
-  "class": "a",
-  "field": "^(count\\[.*\\]|body\\..*)$",
-  "run": "^model/switch",
-  "title": "/model's local-command record is sent to the model",
-  "note": "After /model sonnet, sxh's next request starts with the local-command caveat, <command-name>/model</command-name> and its stdout as the first user message; Claude Code 2.1.339 leaves the record out of the request (its first user message is the prompt). sxh also answers \"Set model to `sonnet`\" (Claude Code: \"Set model to Sonnet 5.5\"), shows \"Model \\\"sonnet\\\" isn't recognized · context assumed to be 1m tokens\", and sends 16 tools for claude-sonnet-5-5 where Claude Code sends 13.",
-  "location": "internal/homestore or internal/history (local command records in the model context), internal/tui/app (/model text), internal/providers/models.go (model table)"
- },
- {
-  "id": "a-compact",
-  "field": "^body\\.(messages.*|system.*|tools.*|thinking.*|output_config.*|context_management)$",
-  "class": "a",
-  "title": "Compaction request drops the conversation",
-  "where": "summary#",
-  "note": "sxh's /compact request sends [user: first prompt + environment reminder, user: compaction prompt]: the assistant's answers and the system message are missing, and thinking/effort are dropped. Claude Code sends the whole conversation unchanged (same system, tools, thinking, effort) plus the compaction prompt as the last user message.",
-  "location": "internal/history/summarize.go"
- },
- {
   "id": "a-title-body",
   "field": "^body\\..*$",
   "class": "a",
@@ -149,7 +121,7 @@
   "field": "^body\\.messages\\[\\d+\\]\\.content(\\[\\d+\\]\\.text)?$",
   "class": "a",
   "title": "Environment message: the built-in skills and agents listed differ",
-  "where": "(main|sub|call|read|edit|write|final|first|error|init|unmatched|calls|overloaded|main-1|main-2)#",
+  "where": "(main|sub|call|read|edit|write|final|first|error|init|unmatched|calls|overloaded|main-1|main-2|summary)#",
   "note": "The environment system message lists Claude Code's built-in skills keybindings-help, claude-api (with its TRIGGER/SKIP lines), plugin-authoring and init, which sxh does not have, and sxh lists the claude-code-guide agent (built on purpose, owner decision), which Claude Code 2.1.339 does not. The attribution reminder is b-attribution; the cache breakpoints now match (one message breakpoint, wire7).",
   "location": "internal/bundledskills (built-in skills), internal/application/agents* (agent list)"
  },
@@ -166,8 +138,8 @@
   "field": "^body\\.messages\\(len\\)$",
   "class": "a",
   "title": "Number of messages differs",
-  "note": "In the compaction and subagent requests (see a-compact and a-subagent). model/haiku: sxh sends the first total_tokens reminder as a user message after the prompt; Claude Code puts it in the environment system message (before the date), so the per-turn effort lands on messages[1] there (a-per-turn-effort).",
-  "location": "internal/history/summarize.go, internal/application/tokenreminder.go"
+  "note": "In the subagent requests (see a-subagent). model/haiku and model/id: sxh sends the first total_tokens reminder as a user message after the prompt; Claude Code puts it in the environment system message (before the date), so the per-turn effort lands on messages[1] there (a-per-turn-effort). The compaction request now has Claude Code's messages (v0.1.72).",
+  "location": "internal/application (subagent messages), internal/application/tokenreminder.go"
  },
  {
   "id": "b-product-adaptation",
@@ -187,7 +159,6 @@
   "location": "internal/application/agents* (subagent tools), internal/providers/anthropic (blindHeal)"
  },
  {
-  "id": "a-title",
   "field": "^(count\\[unmatched\\]|body\\.model)$",
   "class": "a",
   "title": "Session title request: sent in -p, and with the main model",

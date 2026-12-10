@@ -9,7 +9,8 @@ package application
 // has named it. A failed request is tried again at the next prompt, with
 // that prompt's text or the earlier one; a text whose answer is not a
 // title is given up after two tries. A slash command gives no text.
-// agents.auto_name false turns it off.
+// Only interactive sessions are titled (Claude Code 2.1.339 makes no
+// title request in -p). agents.auto_name false turns it off.
 
 import (
 	"context"
@@ -85,7 +86,10 @@ func (m *AgentsModule) onTurnStartedTitle(ctx context.Context, env events.Envelo
 	if kind == "" {
 		kind = session.KindPrimary
 	}
-	if kind != session.KindPrimary || session.Named(sess.Metadata) || sess.Metadata[session.MetaHubHolder] != "" || sess.Metadata[session.MetaShellJob] != "" {
+	// Claude Code 2.1.339 titles interactive sessions only: -p (the
+	// sdk-cli entrypoint) makes no title request.
+	headless := sess.Config[ConfigEntrypoint] == EntrypointHeadless
+	if kind != session.KindPrimary || headless || session.Named(sess.Metadata) || sess.Metadata[session.MetaHubHolder] != "" || sess.Metadata[session.MetaShellJob] != "" {
 		t.mu.Lock()
 		t.done[env.SessionID] = true
 		t.mu.Unlock()

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 )
 
 // ModuleName is the application module name of workspace trust. Other
@@ -42,6 +43,9 @@ func (m *Module) Name() string { return ModuleName }
 // (application.CreateOptions.AllowUntrusted).
 func (m *Module) Init(s *application.Services) error {
 	m.svc = New(s.DB())
+	if l := sxhhome.For(s.Config().DataDir); l.Valid() {
+		m.svc.SetGlobalFile(l.GlobalFile())
+	}
 	m.required = s.Config().Workspace.RequireTrust
 	if m.required {
 		s.RegisterSessionCreateCheck(m.checkCreate)

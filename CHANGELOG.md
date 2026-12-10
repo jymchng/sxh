@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+### Fixed (sessions, parity with Claude Code 2.1.339)
+- **Compaction keeps the conversation.** `/compact` summarizes the whole
+  conversation, the last answer included, and keeps nothing after the
+  summary; the compaction request has Claude Code's shape (the
+  conversation's system message, thinking, effort and context_management)
+  instead of dropping the last round.
+- **Session titles:** no title request in `-p` (Claude Code makes one only
+  interactively); the small, fast model on an anthropic provider is
+  `claude-haiku-5-5` behind a base URL too (titles, WebFetch, the Explore
+  agent, hooks).
+- **`/model` in a session:** a family alias (opus, sonnet, haiku, fable)
+  resolves to Claude Code's model with the notice "Set model to Sonnet
+  5.5"; the false "isn't recognized · 1m tokens" warning is gone; local
+  command records that open a conversation are not sent to the model.
+- **Workspace trust** also reads `hasTrustDialogAccepted` from
+  `~/.sxh.json` with Claude Code's precedence; a project can never trust
+  itself, and the home folder is never trusted from the file.
+- **Daemon start:** a daemon that is alive but slow is waited for up to
+  two minutes, with a progress line and a clear message at the limit.
+- **Project agent memory** lives in `<project>/.sxh/agent-memory/` (and
+  `agent-memory-local/`); existing memory is moved once from
+  `~/.sxh/projects/<slug>/agent-memory/` and copied from `.claude/`.
+- **Hook inputs** carry `scratchpad_dir` when the session has a scratchpad
+  (`CLAUDE_CODE_SCRATCHPAD_DIR` / `SXH_SCRATCHPAD_DIR`).
+
 ### Changed (wire parity with Claude Code 2.1.339)
 - **Betas:** advisor-tool is no longer sent, and inline-tools only with
   `CLAUDE_CODE_INLINE_TOOLS` (or `SXH_INLINE_TOOLS`). Added per-turn-control (the turn's effort as

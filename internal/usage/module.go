@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/tools"
 )
@@ -290,6 +291,15 @@ func (m *Module) turnEffort(ctx context.Context, st *turnState, turnID string) s
 // session's thinking switch, and installs the fallback chain.
 func (m *Module) beforeModelCall(ctx context.Context, cs *agent.CallState) error {
 	st := m.turn(cs.TurnID)
+	snap, info, want, think := m.selection(ctx, cs, m.turnEffort(ctx, st, cs.TurnID))
+	m.apply(cs, cs.ProviderName, info, want, think)
+	m.installFallback(ctx, cs, st, snap, info, want, think)
+	return nil
+}
+
+// selection resolves the model, effort and thinking of a call of the
+// session: turnEffort, when set, is the turn's own effort override.
+func (m *Module) selection(ctx context.Context, cs *agent.CallState, turnEffort string) (*settings.Snapshot, providers.ModelInfo, string, thinking) {
 	want := cs.Request.Effort
 	snap, _ := m.app.SettingsForSession(ctx, cs.SessionID)
 	if e, set := envEffortFor(ctx); set {
@@ -301,8 +311,8 @@ func (m *Module) beforeModelCall(ctx context.Context, cs *agent.CallState) error
 			want = snap.Effort(cs.Request.Model, e)
 		}
 	}
-	if e := m.turnEffort(ctx, st, cs.TurnID); e != "" {
-		want = e
+	if turnEffort != "" {
+		want = turnEffort
 	}
 	rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	model := cs.Request.Model
@@ -312,10 +322,18 @@ func (m *Module) beforeModelCall(ctx context.Context, cs *agent.CallState) error
 	}
 	info, _, _ := m.catalog.Resolve(rctx, cs.ProviderName, model)
 	cancel()
-	think := m.thinkingFor(ctx, cs.SessionID, snap)
-	m.apply(cs, cs.ProviderName, info, want, think)
-	m.installFallback(ctx, cs, st, snap, info, want, think)
-	return nil
+	return snap, info, want, m.thinkingFor(ctx, cs.SessionID, snap)
+}
+
+// ShapeForkRequest gives a request that forks the session's
+// conversation (a compaction) the model, effort and thinking the
+// session's own calls get, as Claude Code sends its compaction with the
+// conversation's thinking and output_config. req.Model and req.Effort
+// are the session's.
+func (m *Module) ShapeForkRequest(ctx context.Context, sessionID, provider string, req *providers.Request) {
+	cs := &agent.CallState{TurnInfo: agent.TurnInfo{SessionID: sessionID, ProviderName: provider, Model: req.Model}, Request: req}
+	_, info, want, think := m.selection(ctx, cs, "")
+	m.apply(cs, provider, info, want, think)
 }
 
 // apply writes a resolved model selection into the call.

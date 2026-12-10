@@ -28,7 +28,9 @@ type AutostartOptions struct {
 	Disabled bool
 	// Binary overrides the sxh-daemon lookup (tests).
 	Binary string
-	// Wait bounds the health poll after spawning (default 5s).
+	// Wait is how long the health poll after spawning waits before it
+	// says the daemon is slow (default 5s); a daemon whose process is
+	// still alive is waited for up to startCap (2 minutes) in all.
 	Wait time.Duration
 	// Progress is called once when autostart begins ("Starting sxh-daemon…").
 	Progress func(msg string)
@@ -120,8 +122,15 @@ func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
 	if wait <= 0 {
 		wait = 5 * time.Second
 	}
-	deadline := time.Now().Add(wait)
-	gone := false
+	started := time.Now()
+	deadline := started.Add(wait)
+	// Past wait, a daemon whose process is still alive is still starting
+	// (a loaded machine opens its database and binds its sockets
+	// slowly): the wait goes on, up to startCap, with one more progress
+	// line. Only a daemon that exited, or one that is still silent at
+	// the cap, fails the start.
+	limit := max(startCap, wait)
+	gone, slow := false, false
 	for {
 		if err = ping(ctx, o.Socket, o.ClientID); err == nil {
 			return nil
@@ -144,11 +153,23 @@ func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
 			default:
 			}
 		}
+		if now := time.Now(); now.After(deadline) && !gone && ctx.Err() == nil && now.Before(started.Add(limit)) {
+			deadline = started.Add(limit)
+			if !slow && o.Progress != nil {
+				o.Progress("sxh-daemon is still starting (the machine may be busy)…")
+			}
+			slow = true
+		}
 		if time.Now().After(deadline) || ctx.Err() != nil {
 			if gone {
 				return &StartError{Err: errors.New("sxh-daemon exited during start-up"), Hint: hint, Log: logPath}
 			}
-			return &StartError{Err: fmt.Errorf("sxh-daemon did not become healthy within %s: %w", wait, err), Hint: hint, Log: logPath}
+			waited := wait
+			if slow {
+				waited = limit
+				hint = strings.TrimSpace("It is still running and may answer later; try again, or stop it with `sxh daemon stop`. " + hint)
+			}
+			return &StartError{Err: fmt.Errorf("sxh-daemon did not become healthy within %s: %w", waited, err), Hint: hint, Log: logPath}
 		}
 		select {
 		case <-ctx.Done():
@@ -156,6 +177,11 @@ func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
 		}
 	}
 }
+
+// startCap bounds the wait for a spawned daemon whose process is still
+// alive (AutostartOptions.Wait is the wait before it is reported as
+// slow).
+var startCap = 2 * time.Minute
 
 // spawn starts the daemon detached; the returned channel is closed when
 // the process exits.

@@ -218,6 +218,7 @@ var Aliases = []Alias{
 	{"SXH_EFFORT", "CLAUDE_EFFORT", Set, "the session's effective effort level, in shell command and hook environments (hooks: when the event carries effort)"},
 	{"SXH_SESSION_ID", "CLAUDE_CODE_SESSION_ID", Set, "the session id, in hook environments"},
 	{"SXH_CHILD_SESSION", "CLAUDE_CODE_CHILD_SESSION", Set, "1 in hook environments: the process runs inside a session"},
+	{"SXH_SCRATCHPAD_DIR", "CLAUDE_CODE_SCRATCHPAD_DIR", Read, "the session's scratchpad directory (absolute): hook inputs carry it as `scratchpad_dir`; without it a session has no scratchpad and the key is absent"},
 	{"SXH_SESSION_ATTENDED", "CLAUDE_CODE_SESSION_ATTENDED", Set, "1 when a person drives the session (interactive), 0 for print mode and background sessions, in hook environments"},
 	{"SXH_PID", "CLAUDE_PID", Set, "the process id of sxh-daemon, in hook environments"},
 	{"SXH_SHELL_PREFIX", "CLAUDE_CODE_SHELL_PREFIX", Read, "a command that wraps every command hook and the start of every stdio MCP server: it runs as <prefix> '<command>'"},
