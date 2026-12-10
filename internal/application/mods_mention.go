@@ -18,8 +18,8 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/jsrt"
-	"github.com/sxh-io/sxh/internal/mods/host"
 	modev "github.com/sxh-io/sxh/internal/mods/events"
+	"github.com/sxh-io/sxh/internal/mods/host"
 	"github.com/sxh-io/sxh/internal/tools"
 )
 
