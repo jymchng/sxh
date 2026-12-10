@@ -146,10 +146,11 @@ func init() {
 		confirm:cycleMode confirm:toggle heldMessage:alwaysDeliver
 		permissionPrompt:reportUnwanted permission:toggleDebug task:background
 		proactivityMenu:previousMode proactivityMenu:nextMode footer:dismiss
-		abovePrompt:next abovePrompt:previous
+		abovePrompt:toggle abovePrompt:focus abovePrompt:next abovePrompt:previous
 		abovePrompt:press abovePrompt:leave abovePrompt:highlightNext
 		abovePrompt:highlightPrevious pane:scrollUp pane:scrollDown pane:pageUp
-		pane:pageDown pane:top pane:bottom pane:grow pane:shrink diff:back feedbackSurvey:bad feedbackSurvey:fine feedbackSurvey:good
+		pane:pageDown pane:top pane:bottom pane:grow pane:shrink pane:close pane:next
+		pane:previous diff:back feedbackSurvey:bad feedbackSurvey:fine feedbackSurvey:good
 		effortSlider:adaptive plugin:toggle plugin:install plugin:favorite
 		plugin:cycleMarketplace settings:search settings:retry settings:periodDay
 		settings:periodWeek settings:fixUsage settings:sortByTokens voice:pushToTalk
@@ -172,7 +173,11 @@ func canonicalAction(ctx Context, a Action) (Action, bool) {
 	if to, ok := actionAliases[a]; ok {
 		return to, false
 	}
-	return a, inertActions[a]
+	// An action a feature registered (the mods panels) is live.
+	reg.mu.Lock()
+	_, live := reg.actions[a]
+	reg.mu.Unlock()
+	return a, inertActions[a] && !live
 }
 
 // fileShape is keybindings.json.
