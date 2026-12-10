@@ -16,7 +16,19 @@ Sources, all treated as data:
   minified fragments, not readable module source, so it confirms names,
   messages and paths rather than control flow.
 
+Read [spec-from-docs.md](spec-from-docs.md) first: it is the documented
+behaviour (what a mod is, turning mods on and off, built-in mods, the
+documented scan rules, events, diagnostics, security). This file adds what
+only the code shows, and where the two overlap it gives the code
+evidence. The new findings are mainly in §2.1 (how the hooks worker is
+built), §2.2 (transpiling), §2.9 (the full static-scan grammar), §2.8
+(the test reporter) and [event-shapes.md](event-shapes.md) (every
+event's input and result).
+
 Companion files:
+
+- [event-shapes.md](event-shapes.md): every engine event's input and
+  result type with their fields.
 
 - [api-surface.md](api-surface.md): every `$` noun and method, every
   event, every render site and element, grouped into implementation
@@ -89,7 +101,7 @@ There is no new `mods` location: a mod is loaded wherever a plugin is.
 | `--plugin-dir <folder>` (repeatable) | session only, `<name>@inline` provenance | interactive: watched. Headless `-p`: loaded fresh. Long-lived headless (SDK, desktop): watched with `CLAUDE_CODE_PLUGIN_DIR_WATCH=1` |
 | `CLAUDE_CODE_PLUGIN_DIRS` | path-list (`~` allowed) from the process env or `env` of `~/.claude/settings.json` (never project settings); each as `--plugin-dir` | as above |
 | Skills-folder plugin `~/.claude/skills/<name>`, `<project>/.claude/skills/<name>` | auto-loaded | watched, headless too (unless the switch is 0; idle poll up to 30 s) |
-| **Dev-mods folder**, the folder the plugin-authoring skill writes into (`{{MODS}}` in `prompt.md`) | `~/.claude/dev-mods/...`: the regex `\.claude\/+dev-mods(?![\w.-])` (`bundle@73111373`), "the dev-mods root is not a plain directory under the config home" (`bundle@69436982`). Each session has its own folder under that root, recorded in the transcript ("dev mods: dropped a restored dev-mods folder not this session's", `bundle@67742127`; `saveDevModsFolder`). Exact per-session path: confirm live | watched once the person turns mods on (1.4) |
+| **Dev-mods folder**, the folder the plugin-authoring skill writes into (`{{MODS}}` in `prompt.md`) | `~/.claude/dev-mods/<session-id>/<mod-name>/` (spec-from-docs §2.4). Code evidence: the regex `\.claude\/+dev-mods(?![\w.-])` (`bundle@73111373`), "the dev-mods root is not a plain directory under the config home" (`bundle@69436982`, a sandbox check), the folder recorded in the transcript as a `dev-mods` entry ("dev mods: dropped a restored dev-mods folder not this session's", `bundle@67742127`; `saveDevModsFolder`), and edits there treated as mod code ("every path counts as mod code and edits ask", `bundle@67965429`) | watched once the person turns mods on (1.4) |
 
 Enable/disable: an installed mod is enabled/disabled like any plugin
 (`/plugin`, `claude plugin enable|disable`, `enabledPlugins`). An
@@ -99,10 +111,9 @@ to your organization's by policy (allowManagedModsOnly)",
 loads, in every mode, `reference.md` line 104). `--safe-mode` / `--bare`
 (and `CLAUDE_CODE_SAFE_MODE`) load no plugin code.
 
-`CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` exists (`bundle@65756801`) as the
-feature switch for function hooks; its default could not be read from
-the strings. The skill ships in 2.1.339 and examples load "on this build",
-so treat it as on by default. Confirm live.
+`CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` is still in the binary
+(`bundle@65756801`) but ignored from 2.1.287: mods are on by default
+(spec-from-docs §1.2).
 
 ### 1.3 Environment variables
 
@@ -112,7 +123,7 @@ of `CLAUDE_CODE_*` names in the bundle finds none starting `MOD` except
 
 | Variable | Effect |
 |---|---|
-| `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` | feature switch for hooks modules |
+| `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` | former early-access switch, ignored from 2.1.287 |
 | `CLAUDE_CODE_PLUGIN_DIRS` | extra plugin folders, as `--plugin-dir` |
 | `CLAUDE_CODE_PLUGIN_DIR_WATCH=1` | watch `--plugin-dir` folders in long-lived headless sessions |
 | `CLAUDE_CODE_HOOKS_SAME_THREAD` | run hooks modules on the main thread instead of the hooks worker ("same-thread", `bundle@68401744`) |
@@ -211,7 +222,28 @@ From `prompt.md` and `reference.md` ("Developing one"):
   (`options.microtaskMode`, `afterEvaluate`, `contextifiedObject`
   strings at `bundle@68401809`) with a hardening prelude taken "before
   any plugin runs" (`Reflect.isExtensible`, `Reflect.getOwnPropertyDescriptor`,
-  `bundle@67565400`).
+  `bundle@67565400`), and is linked as **`vm.SourceTextModule`s**, with
+  the `claude-code` import served as a synthetic module: the host's
+  names `vmAsyncWrap vmOwns vmClone vmApply vmCall intoEnvironment
+  vmStream hostStreamOps createModuleRecord sourceText SourceTextModule
+  syntheticEvaluationSteps syntheticExportNames` (`bundle@71476628`),
+  and the load error "a top-level await in a file the entry imports; the
+  environment links the entry alone as an async module"
+  (`bundle@68399053`). So: top-level `await` is allowed in the entry
+  file only. Values cross between the host and the context by cloning
+  and frozen wrappers (`vmClone`, `freezeOwn`), which is why `e` is
+  "a plain frozen value".
+- **Two hosts.** Mods the binary carries (the built-ins) load in a
+  "hooks native host" on the main side; every other module "loads in the
+  plugin sandbox, not natively" (`bundle@67557315`: "not a hooks module
+  the binary carries; it loads in the plugin sandbox, not natively").
+  Built-ins are therefore not subject to the worker's isolation and
+  are trusted code; sxh should treat its own built-in mods (if any) the
+  same way, or implement them natively in Go (spec-from-docs §13 item 6).
+- Unawaited rejections are reported per plugin ("hooks worker: a promise
+  a plugin did not await rejected"); a plugin that floods the worker is
+  counted "toward a runaway" and cut off ("a runaway plugin in the hooks
+  worker", `bundle@68401744`).
 - The environment: **no DOM, no Node** (`d.ts:20-23`). Globals: `h`,
   `Fragment`, the JSX namespace, and web APIs (`URL`, `TextEncoder`,
   `AbortController`, `crypto.subtle`, ...). `WebAssembly` only in a
@@ -232,9 +264,20 @@ From `prompt.md` and `reference.md` ("Developing one"):
 
 ### 2.2 Module format and transpiling
 
-- TS/TSX/JSX are transpiled by Bun's runtime transpiler; JSX with
-  `jsxFactory: h`, `jsxFragmentFactory: Fragment`, `jsx: react`
-  (classic runtime) (`d.ts:72-82`).
+- The binary carries the **TypeScript compiler** (`createSourceFile`,
+  `transformTypeScript`, `transformJsx`, `transformES2015`...
+  `transformESNext`, `transpileModule`, at `bundle@64818974` and
+  `bundle@64850449`) and its diagnostics ("Generic type '{0}' requires
+  {1} type argument(s)" next to the scan messages). Bun's own transpiler
+  is also present (Bun runtime strings at `bundle@872060`). Which of the
+  two strips a mod's types at load is not decidable from strings; the
+  scan certainly parses with a TypeScript-capable parser (it reads
+  `.ts`/`.tsx` before any run, and falls back to "ask the JavaScript
+  engine how it reads a "/"" for regex-versus-division ambiguities).
+  The output contract is fixed either way: classic JSX against `h` and
+  `Fragment` (`jsx: react`, `jsxFactory: h`, `d.ts:72-82`), ES module
+  output for `vm.SourceTextModule`. sxh's choice (esbuild) only has to
+  meet that contract.
 - ES module semantics, static imports only between the plugin's own
   files, `'claude-code'` resolved to the engine's helper module. Target
   per the recommended tsconfig: ES2023.
@@ -286,8 +329,8 @@ There is no separate `activate`/`deactivate` export; `register` and
 
 | Limit | Value |
 |---|---|
-| hook budget per dispatch, own time only (waits on `next` and `$` are free, `$.clock.sleep` counts) | **10 s; 40 s in a build with no JIT** |
-| `.catch` grace | 1 s; 15 s with no JIT |
+| hook budget per dispatch, own time only (waits on `next` and `$` are free, `$.clock.sleep` counts) | **40 s in 2.1.339**, which runs hooks with no JIT (spec-from-docs); 10 s in a JIT build |
+| `.catch` grace | 15 s in 2.1.339; 1 s with a JIT |
 | linger after `next.signal` aborted | 5 s |
 | `$` calls inside `ui.render` / `tool.list` hooks | 30 s in all |
 | `$` calls inside `plugin.register` | 10 s (`$.ui.ask` aside) |
@@ -308,8 +351,8 @@ There is no separate `activate`/`deactivate` export; `register` and
 | `Client` props | 100,000 chars |
 | "runaway" | a plugin that floods the worker is reported as "a runaway plugin in the hooks worker" (`bundle@68401744`) |
 
-The no-JIT budget matters for sxh: a pure-Go interpreter is the no-JIT
-case, so sxh should use the 40 s / 15 s values (see sxh-plan.md).
+2.1.339 is itself the no-JIT build, so sxh's parity values are 40 s and
+15 s, which also suit a pure-Go interpreter.
 
 ### 2.6 UI model (JSX)
 
@@ -353,6 +396,15 @@ case, so sxh should use the 40 s / 15 s values (see sxh-plan.md).
 
 ### 2.8 Tests
 
+Runner: Bun's test runner is in the binary (its reporter strings
+`(pass)`, `(skip)`, `(todo)`, `(fail)`, `✗`, snapshot and `--parallel`
+messages at `bundle@868074`), so `claude plugin test` prints bun's
+reporter format: `(pass) <describe> > <name> [<ms>ms]` lines, failures
+with an expected/received diff, then the summary (`N pass`, `N fail`,
+`N expect() calls`, `Ran N tests across M files. [<ms>ms]`). The test
+files run in an environment like the hooks' ("which is no module of it,
+which is outside the kit", `bundle@71476628`).
+
 `claude plugin test <folder>` runs the plugin's `*.test.ts(x)` in an
 environment like the hooks' (no fs, network or process), the plugin
 loaded by the engine's host. API from `'claude-code/testing'`: `test`,
@@ -365,6 +417,111 @@ component, requestId?, props })` returns a drawing with `find`, `press`,
 frame clock (`examples/pane.test.tsx`, `examples/menu.test.tsx`).
 `$.classic.<Event>(...)` raises classic events; `$.tool.call` raises
 `classic.PreToolUse` as a session does.
+
+### 2.9 The static scan (load and `plugin validate`)
+
+`spec-from-docs.md` §2.2 lists the documented rules. The binary's
+messages (`bundle@67557315`, `bundle@68399053-68401809`,
+`bundle@68652704`, `bundle@69532788`) give the full grammar the engine
+enforces at load. A module breaking any rule is refused (not loaded),
+with the message as the reason.
+
+Module shape:
+
+- `register` must be exported by name from the entry:
+  `export function register(on, options) {...}` or an
+  `export const register = <function>`; "register is not exported here
+  by name; what `export *` re-exports from another file is not
+  followed"; "the default export is something other than a function
+  declared at the top of this file"; "no export named register ... was
+  not linked"; "exports no register(on, options) function".
+- Imports: only relative files inside the plugin folder and the bare
+  `claude-code`; a path resolving outside the folder, through a link
+  outside it, with a backslash, or to the main worktree is refused;
+  "a dynamic import(); a hooks module imports its own files with an
+  import declaration"; "a top-level await in a file the entry imports".
+- Size: "a function with more than 1,000 parameters", "code nested too
+  deep to scan" (2,000 scopes per spec-from-docs).
+
+`on` (the first parameter of `register`):
+
+- "the parameter that receives on is not a plain name"; "on is passed
+  into a rest parameter"; "\"arguments\" is read inside a function that
+  holds on"; `on` "is declared again (shadowed)"; `on` "is passed to
+  something other than a function named at the top of this file or
+  imported from one of the module's own files"; "is used other than as
+  a call or an argument to a function of the module's own (bound,
+  spread or read)"; "is passed in a call with a spread argument".
+- Calls: `on(event, hook)` or `on(event, matcher, hook)`; "the event
+  name passed to on() is not a string literal"; an unknown name ("is not
+  an event of the engine's: the module loads only where a mod adds that
+  method to $"); patterns are a name, `*`, `<prefix>.*`, or `!` once
+  before either ("\"!\" negates once", "it selects no event").
+- "on(\"x\") is registered twice without a matcher; the first is at
+  ..."; `on()` after `register()` returned throws ("on() is for
+  register() and a running session.start hook").
+- The hook argument "is not a function literal or the name of one".
+  Streaming events take an `async function*` and others must not ("is
+  not an async generator: <event> streams, so it takes async function*
+  ($, e, next) { ... }"; "only a streaming event named as itself").
+
+The registration (`.catch`):
+
+- "it takes .catch(handler) where it is called and nothing else"; a
+  registration value kept, assigned, passed or returned is refused;
+  ".catch is read without being called"; ".catch(...) is followed by
+  another member"; ".catch() is called with a spread argument";
+  ".catch() takes (handler)".
+
+Hook parameters `($, e, next)`:
+
+- "the first parameter of a hook ($) is not a plain name (a pattern, a
+  rest or a default)"; "a hook takes $, e or next into a rest
+  parameter"; "a parameter of a hook has a default value";
+  "\"arguments\" is read inside a hook (it holds $)"; a name holding `$`
+  "is declared again (shadowed)".
+- `$` use: every use is `$.noun.method(...)` written out: "a computed or
+  optional member access on $", "$ stands alone", "a member access on $
+  that is not a name", "<noun> is used as a value (a noun of $ bound,
+  passed or read) other than as the first argument of read($, source)
+  or update($, target, fn)", "<event> is used as a value (an event of $
+  bound, passed or read) instead of called".
+- Passing `$`: only to a function declaration of the same file, or one
+  imported from the mod's own files ("past an import $ is followed only
+  into a function declaration (function name($) { ... })"), or to the
+  state library's `read`/`update`; refused: "$ is passed to something
+  other than a named function", "$ is passed into a rest parameter",
+  "$ is passed in a call with a spread argument", "a name bound to a
+  function expression, outside the hook's own file", "a name declared
+  again over this call".
+- `next`: destructuring only into an object pattern of plain keys; no
+  computed key; `next.to` only as `next.to(e, "<tier>")` on the hook's
+  own `next`, tier a string literal, not optionally chained, not bound,
+  passed or read; `next` not assigned or bound to another name.
+- Literal arguments the scan must read: `$.env.get/set` name ("takes a
+  literal name as its first argument, so the variables a module reads
+  and writes can be listed"); `$.state` refs ("a reference whose plugin
+  and key are string literals ({ plugin: \"p\", key: \"k\" }, written
+  there or in a const of this file; only id may be computed"), and
+  `lasts: "transcript"` as a literal; `$.ui.render`'s `plugin` and
+  `component` literals (component opens lowercase); `$.wasm.compile` a
+  string literal path or bytes; `Client` drawn from `$.ui.resolve`, not
+  `h("Client", ...)`; a `state.set` matcher on `plugin: "engine"` with
+  literal `key`; telemetry hooks name `to`.
+- `engine.create`: the one form of `reference.md` (spec-from-docs §5.13):
+  `const { ...withheld, ...rest } = await next(e)` with plain keys, const
+  only, no array pattern, no nested pattern/default/computed key; "the
+  value of next(e) at engine.create is spread other than into an object
+  literal"; a destructured noun must stay unread; no matcher, no
+  generator, one per module.
+- A var read among the parameters of a function whose body redeclares
+  it is refused (the scan cannot bind it).
+
+The scan results also drive load-time behaviour, not only the report:
+literal command/tool/agent names (`$.command.register` etc.) decide what
+a `command.run` hook "answers its own command", env reads/writes and
+state reads/writes are listed for `plugin.register` (`e.uses`), and
+gating hooks are those at refusal sites.
 
 ## 3. The API
 

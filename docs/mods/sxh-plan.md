@@ -86,16 +86,23 @@ family Bun's mirrors:
 - Cost: one `api.Build` per module load or reload, a few milliseconds per
   module; cache by content digest.
 
-The static checks the engine enforces at load (literal names at
-`register` calls, literal `Client` module paths, literal `.wasm` paths,
-the one `engine.create` form, no `import()`) run on the source with
-goja's own parser (`github.com/dop251/goja/parser`, ES AST) over the
-esbuild output, or on esbuild's metafile where it suffices.
+The static scan (spec-from-code §2.9: `$` written out, `on`/`next`/
+`.catch` forms, literal names, the `engine.create` form, imports) must
+run on the **source**, before bundling rewrites it, and must read TS and
+TSX. esbuild's AST is not public, so: transform each file alone with
+esbuild (`api.Transform`, TS/JSX stripped, no minify, `KeepNames`,
+syntax kept at ESNext so nothing is lowered yet), parse that output with
+goja's parser (`github.com/dop251/goja/parser`, ESTree-like AST with
+positions; source maps translate lines back), run the scan, then bundle
+and lower for execution. The import graph and `import()` refusal come
+from esbuild's metafile.
 
 ### 2.2 Reuse of `internal/workflow`
 
 `internal/workflow/runtime.go` already has the pieces a mod host needs:
-a goja runtime on one goroutine, a job channel as event loop, a
+a goja runtime on one goroutine, a job channel as event loop
+(mods, like workflow scripts, get no `setTimeout`: timers are `$.clock`
+calls the host serves), a
 `guard` that `Interrupt`s after a sync timeout, Promise polling, error
 text, JSON bridging. It also has what mods must not have: the
 `dateShim` that makes `Date.now()` and `Math.random()` throw (replay
@@ -124,7 +131,8 @@ generators) at load time; the hook budget model (own time, interrupt on
 overrun) maps onto goja's `Interrupt`. Fidelity costs: no JIT (use
 Claude Code's own no-JIT budgets: 40 s per hook, 15 s grace, which the
 `d.ts` defines for exactly this case and which `next.budget.ms` will
-report), no `WebAssembly` (`$.wasm.compile` rejects until a wasm runtime
+report; 2.1.339 itself runs hooks without a JIT, so these are the
+parity values), no `WebAssembly` (`$.wasm.compile` rejects until a wasm runtime
 such as wazero is added, phase 4), error stacks through source maps.
 
 ## 3. Protocol
@@ -172,8 +180,8 @@ leave it.
 
 | Phase | Content | Done when |
 |---|---|---|
-| 0. Spike (1 implementer, short) | `internal/jsrt` + `internal/modjs`: esbuild bundle of the skill's `examples/*.tsx` (with `make-colors.js`), async-generator lowering on goja, own-time budget with `Interrupt`, startup and per-dispatch cost measured | the five examples load and `register` runs |
-| 1. Core and headless | loader (manifest `modules`, discovery in every plugin source, dev-mods folder), chain with tiers, matchers, globs, `.catch`, budgets, `next.*`; `plugin.register`, `engine.create`; `session.start/end`; `$.state`, `$.store`, `$.clock`, `$.fs`, `$.process`, `$.http`, `$.env`, `$.settings`; `tool.call/check/run`, `tool.list/describe/offer`, `$.tool.*`; `command.run/describe`, `$.command.*`; `prompt.submit`; `turn.start/complete`; `classic.*`; `$.ui.toast/status/log` as events; failure lines; `sxh plugin validate` for modules; `sxh plugin test` with `claude-code/testing` (no `ui.mount` yet) | `examples/tool-call.ts` works in `sxh -p` and in the TUI (toast, status) |
+| 0. Spike (1 implementer, short) | `internal/jsrt` + `internal/modjs`: esbuild bundle of the skill's `examples/*.tsx` (with `make-colors.js`) and of the public built-in mods' sources, async-generator lowering on goja, goja parser over esbuild's per-file transform for the scan, own-time budget with `Interrupt`, startup and per-dispatch cost measured | the examples load and `register` runs |
+| 1. Core and headless | loader (manifest `modules`, discovery in every plugin source, dev-mods folder), chain with tiers, matchers, globs, `.catch`, budgets, `next.*`; `plugin.register`, `engine.create`; `session.start/end`; `$.state`, `$.store`, `$.clock`, `$.fs`, `$.process`, `$.http`, `$.env`, `$.settings`; `tool.call/check/run`, `tool.list/describe/offer`, `$.tool.*`; `command.run/describe`, `$.command.*`; `prompt.submit`; `turn.start/complete`; `classic.*`; `$.ui.toast/status/log` as events; failure lines; the static scan (§2.9 grammar, refusal texts verbatim) at load and in `sxh plugin validate` (its report lines per spec-from-docs §2.2); `sxh plugin test` with `claude-code/testing` (no `ui.mount` yet) printing bun's reporter format (`(pass) name [ms]`, `Ran N tests across M files.`) | `examples/tool-call.ts` works in `sxh -p` and in the TUI (toast, status) |
 | 2. Drawing | `mods.render` and the TUI tree renderer for the terminal elements (`Box Text Button Input Select Link Code Markdown Progress`); sites `AbovePrompt(List)`, `Pane`, `StatusLine`, `ToolUse`, `UserMessage`, `AssistantMessage`, `CommandOutput`, `Placeholder`, `Welcome`, `Spinner`, `PromptHint`, `SessionMode`, `CommandRow`, `Ask`, `AskUserQuestion`; `ui.press/input/select/focus/scroll/key`; panes (dock, inline, full); `$.ui.open/close/panes/place/render/invalidate/notice`; `ui.mount` in the test kit | `examples/band.tsx`, `pane.tsx` and their tests pass on `terminal` |
 | 3. Conversation and model | `session.append` (all doors), `prompt.compose/section/context/attachment/mention`, `skill.prompt`, `attribution.text`, `turn.step` (streaming), `session.compact/load/send/receive/measure/state/stop`, `$.model.*`, `$.mcp.*`, `$.agent.*`, `agent.offer/spawn/report`, `vcs.*`, `config.*`, prompt box events and `$.prompt.*` | the full list in api-surface.md areas C, D, E, F |
 | 4. Rest | `Client` modules in the TUI, `Raster`, `Image`, `$.ui.blit`, `Underlay(List)`, `BesidePrompt(List)`, `CodeBlock`, `ToolGroup/ToolResult/ToolProgress/TurnDuration/InfoNotice/AgentRow`, `$.ui.copy/selection/view/notify`, `$.audio`, `$.wasm` (wazero), `ui.tip`, hot-reload question and dev-mods watch, plugin-authoring skill text for sxh | api-surface.md all `T` rows |
@@ -206,11 +214,14 @@ area.
    Code's worker thread) or a separate `mod-host` child process per
    session (protects the daemon from a mod's memory growth; costs IPC and
    startup).
-3. **Budgets**: use Claude Code's no-JIT values (10 s → 40 s hook, 1 s →
-   15 s catch grace), which the `d.ts` defines for interpreters, or the
-   JIT values for strict parity of timing.
-4. **Folders and names**: dev-mods root `~/.sxh/dev-mods/` (sxh's
-   config home) with `~/.claude/dev-mods/` also read, or only one; CLI
+3. **Built-in mods**: Claude Code ships built-ins as mods
+   (`cc-plugin-diff`, `agents-md`, `sec-default`, ...; spec-from-docs
+   §1.3) run in a native host. sxh already implements several natively
+   (`/diff`, AGENTS.md). Decide: keep them native in Go and expose them
+   to mods only through the events they raise, or port the public
+   sources as bundled mods.
+4. **Folders and names**: dev-mods root `~/.sxh/dev-mods/<session-id>/`
+   (sxh's config home) with `~/.claude/dev-mods/` also read, or only one; CLI
    names `sxh plugin test` / `sxh plugin validate` (already sxh's) for
    `claude plugin test` / `validate`; the env names: Claude Code has no
    `CLAUDE_CODE_MOD*` variable, so sxh needs only
