@@ -85,6 +85,12 @@ func TestPromptsAreClaudeCodes(t *testing.T) {
 		{"loop", "loop_EMPTY", ""}, {"loop", "loop_5m", "5m"},
 		{"loop", "loop_5m_foo", "5m /foo"}, {"loop", "loop_check_the_deploy", "check the deploy"},
 		{"claude-api", "claude-api_0", ""}, {"claude-api", "claude-api_A", "ARGSX"},
+		{"claude-api", "claude-api_mao", "managed-agents-onboard"},
+		{"claude-api", "claude-api_maoname", "managed-agents-onboard deep-researcher"},
+		{"claude-api", "claude-api_maourl", "managed-agents-onboard https://example.com/agent"},
+		{"claude-api", "claude-api_multi", "managed-agents-onboard\nsecond line"},
+		{"claude-api", "claude-api_upname", "managed-agents-onboard Deep-Researcher"},
+		{"claude-api", "claude-api_prosename", "managed-agents-onboard build deep-researcher"},
 		{"plugin-authoring", "plugin-authoring_0", ""}, {"plugin-authoring", "plugin-authoring_A", "ARGSX"},
 	} {
 		t.Run(c.capture, func(t *testing.T) {
@@ -339,6 +345,7 @@ func TestClaudeAPILanguage(t *testing.T) {
 	for _, c := range []struct{ file, capture, args string }{
 		{"go.mod", "claude-api_go", ""}, {"go.mod", "claude-api_go_A", "ARGSX"},
 		{"pyproject.toml", "claude-api_python", ""},
+		{"go.mod", "claude-api_goup", "user-profiles"}, {"go.mod", "claude-api_goname", "managed-agents-onboard deep-researcher"},
 	} {
 		ws := t.TempDir()
 		if err := os.WriteFile(filepath.Join(ws, c.file), []byte("x"), 0o600); err != nil {
@@ -394,5 +401,36 @@ func TestInit(t *testing.T) {
 	}
 	if s.Description != "Initialize a new AGENTS.md file with codebase documentation" {
 		t.Errorf("description %q", s.Description)
+	}
+}
+
+// TestClaudeAPISubcommands checks the language section Claude Code
+// 2.1.339 writes for each kind of request when no language is detected
+// (captured: prompt-audit, prompt-audit src/, harness-audit,
+// user-profiles and managed-agents-secure get none; migrate, MIGRATE,
+// upgrade python, cost-optimize, hillclimb, build-eval, api-version,
+// latency-optimize and preserved-thinking-migration the short one;
+// customer-zdr-eligibility and prose the long one).
+func TestClaudeAPISubcommands(t *testing.T) {
+	s, _ := Lookup("claude-api")
+	head := text("claude-api/prompt.md")
+	long := cc(t, "claude-api_A")
+	long = long[strings.Index(long, "No project language"):strings.Index(long, "\n\n## User Request")]
+	const short = "No project language was auto-detected. Ask the user which language they are using (see Language Detection above), then Read the matching `{lang}/claude-api/README.md` (or `curl/examples.md` for cURL/raw HTTP or an unsupported language) from the base directory before anything else."
+	f := &testFacts{ws: "/nonexistent"}
+	for args, section := range map[string]string{
+		"prompt-audit": "", "prompt-audit src/": "", "harness-audit": "", "user-profiles": "", "managed-agents-secure": "",
+		"migrate": short, "MIGRATE": short, "upgrade python": short, "cost-optimize": short, "hillclimb": short,
+		"build-eval": short, "api-version": short, "latency-optimize": short, "preserved-thinking-migration": short,
+		"customer-zdr-eligibility": long, "how do I stream": long,
+	} {
+		want := strings.TrimSuffix(head, "\n\n")
+		if section != "" {
+			want = head + section
+		}
+		want += "\n\n## User Request\n\n" + args
+		if got := s.Prompt(Env{Args: args, Facts: f}); got != want {
+			sameText(t, args, got, want)
+		}
 	}
 }
