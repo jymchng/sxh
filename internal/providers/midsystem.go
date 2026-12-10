@@ -63,6 +63,14 @@ func AcceptsMidConversationSystem(model string, lookup func(string) (string, boo
 	return !strings.Contains(m, "claude-3-") && !olderThanOpus48[m]
 }
 
+// LegacyClaude reports whether model is a Claude model that takes no
+// mid-conversation system message: Claude Code 2.1.339 gives such a
+// model its older system prompt and tool texts, and its notices as
+// <system-reminder> blocks (LegacyReminders).
+func LegacyClaude(model string, lookup func(string) (string, bool)) bool {
+	return strings.HasPrefix(canonicalClaude(model), "claude-") && !AcceptsMidConversationSystem(model, lookup)
+}
+
 // SystemSeparator joins the announcements (text blocks) of a
 // mid-conversation system message into its text.
 const SystemSeparator = "\n\n"

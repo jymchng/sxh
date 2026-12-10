@@ -9,8 +9,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/memory"
+	"github.com/sxh-io/sxh/internal/netx"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/workspace"
@@ -210,10 +213,30 @@ func (m *workspaceModule) memorySection(ctx context.Context, info agent.TurnInfo
 	if sess, err := m.s.SessionGet(ctx, info.SessionID); err == nil && sess.Config[ConfigAgentPrompt] == AgentPromptSubagent {
 		return agentMem, nil
 	}
-	if agentMem != "" {
-		return st.Section() + "\n\n" + agentMem, nil
+	section := st.Section()
+	if m.legacyModel(ctx, info) {
+		// Claude Code 2.1.339's older prompt's "# auto memory".
+		section = ccprompt.LegacyAutoMemory(st.Root(memory.ScopeProject))
 	}
-	return st.Section(), nil
+	if agentMem != "" {
+		return section + "\n\n" + agentMem, nil
+	}
+	return section, nil
+}
+
+// legacyModel reports whether the turn's model gets Claude Code's older
+// prompt (providers.LegacyClaude).
+func (m *workspaceModule) legacyModel(ctx context.Context, info agent.TurnInfo) bool {
+	if info.Model == "" {
+		return false
+	}
+	lookup := netx.Aliased(nil)
+	if sess, err := m.s.SessionGet(ctx, info.SessionID); err == nil {
+		if e := m.s.SessionNetEnv(ctx, sess); e != nil && e.Lookup() != nil {
+			lookup = e.Lookup()
+		}
+	}
+	return providers.LegacyClaude(info.Model, lookup)
 }
 
 // memoryDirs returns the memory directories of a session, where the

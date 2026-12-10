@@ -170,3 +170,48 @@ func WithoutProperties(name string, schema json.RawMessage, props ...string) jso
 	}
 	return json.RawMessage(s)
 }
+
+// legacy.json holds the tool texts Claude Code 2.1.339 sends the Claude
+// models that take no mid-conversation system message (claude-sonnet-4-6,
+// claude-opus-4-6, claude-sonnet-4-5, claude-haiku-4-5, ...; parity
+// harness model/id and model/id-tui, 2026-12-10): the older, longer
+// descriptions of Agent, Bash, Edit, Read and Write, for a headless (-p)
+// and an interactive session. Their schemas are the current ones.
+//
+//go:embed legacy.json
+var legacyJSON []byte
+
+type legacyDef struct {
+	Name        string `json:"name"`
+	Headless    string `json:"headless"`
+	Interactive string `json:"interactive"`
+}
+
+var (
+	legacyOnce  sync.Once
+	legacyTexts map[string]legacyDef
+)
+
+// LegacyDescription returns Claude Code 2.1.339's older description of a
+// tool (legacy.json) for a headless or an interactive session; false
+// when the tool has none.
+func LegacyDescription(name string, headless bool) (string, bool) {
+	legacyOnce.Do(func() {
+		var list []legacyDef
+		if err := json.Unmarshal(legacyJSON, &list); err != nil {
+			panic("ccdefs: legacy.json: " + err.Error())
+		}
+		legacyTexts = make(map[string]legacyDef, len(list))
+		for _, d := range list {
+			legacyTexts[d.Name] = d
+		}
+	})
+	d, ok := legacyTexts[name]
+	if !ok {
+		return "", false
+	}
+	if headless {
+		return d.Headless, true
+	}
+	return d.Interactive, true
+}

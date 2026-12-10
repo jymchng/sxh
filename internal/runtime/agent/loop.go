@@ -17,6 +17,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/agent"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/tools"
 )
@@ -1076,6 +1077,8 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 			SystemTurns: providers.DescribesSystemTurns(ctx, settings.Provider, settings.Model),
 			Skills:      slices.Contains(names, "Skill"),
 			Model:       settings.Model,
+			Legacy:      providers.LegacyClaude(settings.Model, netx.LookupFor(ctx)),
+			Fork:        strings.Contains(asm.allowed["Agent"].Description, `subagent_type: "fork"`),
 		},
 	}
 	if settings.Subagent || settings.Headless || settings.Teammate {
@@ -1493,7 +1496,7 @@ func systemPrompt(spec promptSpec, sections []SystemPart) (string, []SystemPart,
 		}
 		dyn.WriteString(text)
 		kind := "system"
-		if m.Memory != "" && sec == m.Memory {
+		if m.Memory != "" && strings.TrimRight(sec, "\n") == m.Memory {
 			kind = "memory"
 		}
 		parts = addPart(parts, kind, gapText(i, text))

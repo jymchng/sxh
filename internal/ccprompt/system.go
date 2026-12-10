@@ -34,6 +34,13 @@ type Main struct {
 	// Model is the session's model: some models' prompts end with
 	// sections of their own (ModelSections).
 	Model string
+	// Legacy: the model is a Claude model that takes no
+	// mid-conversation system message (providers.LegacyClaude), which
+	// Claude Code 2.1.339 gives its older prompt (legacy_text.go).
+	Legacy bool
+	// Fork: the Agent tool offers the "fork" type (the older prompt's
+	// fork bullet).
+	Fork bool
 }
 
 // Identity returns the identity line: Claude Code's interactive line,
@@ -52,6 +59,9 @@ func Static(m Main) string {
 	if m.OutputStyle {
 		opening = OpeningOutputStyle
 	}
+	if m.Legacy {
+		return opening + LegacyOpeningSuffix + "\n\n" + Security + "\n" + LegacyURLWarning + "\n\n" + legacyBody
+	}
 	turns := ReminderTagsNote
 	// Claude Code 2.1.339 describes reminder tags to claude-opus-4-8
 	// although it sends it system turns (parity harness, 2026-12-10).
@@ -64,6 +74,9 @@ func Static(m Main) string {
 // Sections returns the session's sections in Claude Code's order (bundle
 // tUs U list); the prompt joins them with a blank line.
 func Sections(m Main) []string {
+	if m.Legacy {
+		return legacySections(m)
+	}
 	out := []string{Pronouns, ActionCaution, Privacy}
 	if intro := ModelIntro(m.Model); intro != "" {
 		out = append(out, intro)
@@ -109,4 +122,32 @@ const FastModeNote = "Fast mode for " + Product + " gives faster output on this 
 // "\n\n" + session.
 func MainPrompt(m Main) (static, session string) {
 	return Static(m), strings.Join(Sections(m), "\n\n")
+}
+
+// legacySections are the older prompt's session sections: the auto
+// memory section ends with a blank line of its own.
+func legacySections(m Main) []string {
+	out := []string{Pronouns, Privacy}
+	var bullets []string
+	if m.Interactive {
+		bullets = append(bullets, GuidanceShellEscape)
+	}
+	if m.Fork {
+		if m.Interactive {
+			bullets = append(bullets, LegacyGuidanceForkInteractive)
+		} else {
+			bullets = append(bullets, LegacyGuidanceForkHeadless)
+		}
+	}
+	if m.Skills {
+		bullets = append(bullets, GuidanceSkills)
+	}
+	if len(bullets) > 0 {
+		out = append(out, sessionGuidanceHead+"\n - "+strings.Join(bullets, "\n - "))
+	}
+	if m.Memory != "" {
+		out = append(out, strings.TrimRight(m.Memory, "\n")+"\n\n")
+	}
+	out = append(out, Environment(), ContextManagement, ActDontRederive)
+	return append(out, ModelSections(m.Model)...)
 }
