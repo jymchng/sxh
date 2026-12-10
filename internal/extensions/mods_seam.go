@@ -46,6 +46,9 @@ var (
 	// ModsCommandRunHooked reports whether the session's mods hook
 	// command.run.
 	ModsCommandRunHooked func(ctx context.Context, sessionID string) bool
+	// ModsMCPServers lists the in-process MCP servers that serve the
+	// tools a session's mods registered ("<mod> MCP" in /plugin).
+	ModsMCPServers func(ctx context.Context, sessionID string) []ModServer
 	// SessionCommands lists a session's commands as commands.list does
 	// (set by the extensions module, read by the mods' $.command.list).
 	SessionCommands func(ctx context.Context, sessionID string) ([]CommandDescription, error)
@@ -60,4 +63,16 @@ func SkillPromptForSession(ctx context.Context, sessionID string, s Skill, args,
 		return f(ctx, sessionID, s, args, text)
 	}
 	return text
+}
+
+// ModServer is the in-process MCP server of one mod's tools.
+type ModServer struct {
+	Plugin string
+	Tools  []ModServerTool
+}
+
+// ModServerTool is one tool a mod registered: Name as the mod named it,
+// ToolName the model's (mcp__<mod>__<name>).
+type ModServerTool struct {
+	Name, ToolName, Title, Description string
 }

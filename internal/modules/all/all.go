@@ -17,6 +17,7 @@ import (
 	_ "github.com/sxh-io/sxh/internal/history"
 	_ "github.com/sxh-io/sxh/internal/homestore"
 	_ "github.com/sxh-io/sxh/internal/interactions"
+	_ "github.com/sxh-io/sxh/internal/mods/events"
 	_ "github.com/sxh-io/sxh/internal/trust"
 	_ "github.com/sxh-io/sxh/internal/usage"
 )

@@ -174,7 +174,10 @@ func init() {
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
 		case customCmdsMsg:
-			return func(m *Model, msg tea.Msg) tea.Cmd { m.customCmdsLoaded(msg.(customCmdsMsg)); return nil }
+			return func(m *Model, msg tea.Msg) tea.Cmd {
+				m.customCmdsLoaded(msg.(customCmdsMsg))
+				return m.pushConfigRows() // mods: config.rows at session start
+			}
 		case renderedMsg:
 			return func(m *Model, msg tea.Msg) tea.Cmd { return m.rendered(msg.(renderedMsg)) }
 		case skillRunMsg:

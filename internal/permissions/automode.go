@@ -63,6 +63,18 @@ type ClassifyResult struct {
 // ClassifyFunc reviews one call. An error means no verdict.
 type ClassifyFunc func(ctx context.Context, req ClassifyRequest) (ClassifyResult, error)
 
+// ModsJudge raises tool.judge where the classifier runs (set by
+// internal/mods/events): classify is the classifier's own review.
+var ModsJudge func(ctx context.Context, req ClassifyRequest, classify ClassifyFunc) (ClassifyResult, error)
+
+// ModsJudgeOf runs the classifier under ModsJudge.
+func ModsJudgeOf(ctx context.Context, req ClassifyRequest, classify ClassifyFunc) (ClassifyResult, error) {
+	if f := ModsJudge; f != nil {
+		return f(ctx, req, classify)
+	}
+	return classify(ctx, req)
+}
+
 // SetClassifier installs the auto mode classifier (nil removes it).
 func (s *Service) SetClassifier(f ClassifyFunc) { s.classify = f }
 
@@ -339,7 +351,8 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 				"classifier": map[string]any{"unavailable": true, "model": "", "error": "no classifier is configured"},
 			})
 	}
-	res, cerr := s.classify(ctx, ClassifyRequest{Check: req, Query: q, AskReason: v.Reason})
+	creq := ClassifyRequest{Check: req, Query: q, AskReason: v.Reason}
+	res, cerr := ModsJudgeOf(ctx, creq, s.classify) // mods: tool.judge
 	if ctx.Err() != nil {
 		return true, false, "approval cancelled", ctx.Err()
 	}

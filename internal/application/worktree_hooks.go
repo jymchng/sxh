@@ -25,8 +25,20 @@ func (s *Services) worktreeCtx(ctx context.Context, sessionID, workspacePath str
 	s.ext.mu.RLock()
 	p := s.ext.worktreeHooks
 	s.ext.mu.RUnlock()
-	if p == nil {
+	var h workspace.WorktreeHook
+	if p != nil {
+		h = p(ctx, sessionID, workspacePath)
+	}
+	if f := ModsWorktreeHook; f != nil { // mods: vcs.isolate, vcs.release
+		h = f(ctx, sessionID, workspacePath, h)
+	}
+	if h == nil {
 		return ctx
 	}
-	return workspace.WithWorktreeHook(ctx, p(ctx, sessionID, workspacePath))
+	return workspace.WithWorktreeHook(ctx, h)
 }
+
+// ModsWorktreeHook wraps a session's worktree hooks in the mods'
+// vcs.isolate and vcs.release (set by internal/mods/events); inner is
+// the settings hooks' (nil when none).
+var ModsWorktreeHook func(ctx context.Context, sessionID, workspacePath string, inner workspace.WorktreeHook) workspace.WorktreeHook

@@ -111,6 +111,11 @@ type Event struct {
 	// OnStateRead, when set, hears each $.state value a hook of this
 	// dispatch reads (ui.render subscribes the drawing to it).
 	OnStateRead func(ref StateRef)
+	// Writer, when set, receives the plugin whose hook wrote the result:
+	// the outermost hook whose answer differs from what its next(e)
+	// resolved to ("" while core's answer stands). The engine names it
+	// beside a deny ("guard: …") as Claude Code does.
+	Writer *string
 	// Exclude skips the hooks of one mod (the re-entry rule: a mod's `$`
 	// call is not heard by the hook that made it). Set by the host.
 	exclude *hookRef

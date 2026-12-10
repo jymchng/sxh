@@ -729,6 +729,17 @@ func (m *Module) MCPList(ctx context.Context, sessionID string) (dto.MCPListResu
 	for _, e := range snap.servers {
 		res.Servers = append(res.Servers, m.serverInfo(snap.key, e))
 	}
+	if f := extensions.ModsMCPServers; f != nil && !snap.off { // mods: the servers of their tools
+		for _, sv := range f(ctx, sessionID) {
+			info := dto.MCPServerInfo{Name: sv.Plugin, Scope: "plugin", Source: "plugin:" + sv.Plugin, Plugin: sv.Plugin,
+				Transport: "sdk", Status: "connected", Enabled: true, Approval: "not_required",
+				Tools: []dto.MCPToolInfo{}, Prompts: []dto.MCPPromptInfo{}, Resources: []dto.MCPResourceInfo{}}
+			for _, t := range sv.Tools {
+				info.Tools = append(info.Tools, dto.MCPToolInfo{Name: t.Name, ToolName: t.ToolName, Title: t.Title, Description: t.Description})
+			}
+			res.Servers = append(res.Servers, info)
+		}
+	}
 	return res, nil
 }
 

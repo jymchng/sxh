@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -227,6 +228,7 @@ func (d *dispatch) callHook(ctx context.Context, i int, e Value) (Value, error) 
 	o := d.invoke(ctx, i, e, hk.fn, false, nil, d.budgetOf(hk))
 	run := o.run
 	if o.fail == nil {
+		d.noteWriter(m, run, o.v)
 		return o.v, nil
 	}
 	if errors.Is(ctx.Err(), context.Canceled) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
@@ -240,6 +242,7 @@ func (d *dispatch) callHook(ctx context.Context, i int, e Value) (Value, error) 
 		}
 		c := d.invoke(ctx, i, e, hk.catch, true, run, grace)
 		if c.fail == nil {
+			d.noteWriter(m, c.run, c.v)
 			return c.v, nil
 		}
 		d.h.hookFailed(m, d.ev.Name+" .catch", c.fail)
@@ -251,6 +254,23 @@ func (d *dispatch) callHook(ctx context.Context, i int, e Value) (Value, error) 
 		return lastV, lastErr
 	}
 	return d.from(ctx, i+1, e)
+}
+
+// noteWriter names m as the result's writer when its answer is not what
+// its next(e) resolved to (Event.Writer).
+func (d *dispatch) noteWriter(m *Mod, run *hookRun, v Value) {
+	if d.ev.Writer == nil {
+		return
+	}
+	called, lastV := false, Value(nil)
+	if run != nil {
+		run.mu.Lock()
+		called, lastV = run.called, run.lastV
+		run.mu.Unlock()
+	}
+	if !called || !reflect.DeepEqual(normalize(v), normalize(lastV)) {
+		*d.ev.Writer = m.info.Name
+	}
 }
 
 type invoked struct {
