@@ -19,7 +19,7 @@ func TestLiveQueuedSubagentNoticeIsHidden(t *testing.T) {
 	l.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^spawn an agent$", Steps: []fake.ScriptStep{
 			{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Agent", Args: args}}},
-			{Text: []string{"Parent-still-working. ", "Parent-done-marker."}, Hold: "parent", HoldAt: 1},
+			{Text: []string{"Parent-still-working.\n", "Parent-done-marker."}, Hold: "parent", HoldAt: 1},
 		}},
 		// The child finishes once the parent streams its last step: a
 		// notice that arrived before the parent's next tool round would

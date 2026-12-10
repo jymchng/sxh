@@ -3,8 +3,6 @@ package transcript
 import (
 	"strings"
 
-	"github.com/charmbracelet/x/ansi"
-
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -55,6 +53,14 @@ func streamKeyOf(c RenderCtx) streamKey {
 // renderStream renders the active turn's streaming text as assistant
 // Markdown. Reasoning streamed on the same turn has its own thought block
 // (group.go) placed where it happened.
+//
+// As Claude Code 2.1.339 (owner decision 2026-12-10, REND-05): the text
+// shows a whole row at a time, with no caret. While the text does not
+// end with a newline, the last rendered row is held back (a line
+// appears once its newline arrives, a wrapped line row by row as each
+// row fills; a closing code fence holds back the fence's last line
+// until the fence's own newline). Before any row can show, the bullet
+// stands alone ("●"). The durable item shows everything at the end.
 func (m *Model) renderStream(st *state.Stream, c RenderCtx) []string {
 	if st == nil || strings.TrimSpace(st.Text) == "" {
 		return nil
@@ -77,29 +83,47 @@ func (m *Model) renderStream(st *state.Stream, c RenderCtx) []string {
 		sc.closed = sc.split
 	}
 	open := bulletMD(raw[sc.closed:], c)
+	if !strings.HasSuffix(raw, "\n") && m.streamOpen(st) {
+		// Hold back the row the newline has not finished.
+		open = trimBlankTail(open)
+		if len(open) > 0 {
+			open = trimBlankTail(open[:len(open)-1])
+		}
+	}
 	if len(sc.lines) > 0 && len(open) > 0 {
 		open = append([]sline{{}}, open...)
 	}
 	out := make([]string, 0, len(sc.lines)+len(open)+1)
 	out = append(out, sc.lines...)
-	return withCaret(append(out, bulletLines(open, len(sc.lines) == 0, c)...), c)
+	out = append(out, bulletLines(open, len(sc.lines) == 0, c)...)
+	if len(out) == 0 {
+		// Nothing complete yet: the bullet alone.
+		return []string{c.O.Theme.Render(theme.TextStrong, c.O.Glyphs.Bullet)}
+	}
+	return out
 }
 
-// withCaret ends the open item with the caret (REND-05, an sxh addition:
-// AN §8.9): after the last character when it fits on that row, else on
-// a row of its own at the text's indent. The caret is steady.
-func withCaret(lines []string, c RenderCtx) []string {
-	g := c.O.Glyphs
-	if g.Caret == "" || len(lines) == 0 {
-		return lines
+// trimBlankTail drops empty rows at the end.
+func trimBlankTail(ls []sline) []sline {
+	for len(ls) > 0 && strings.TrimSpace(ls[len(ls)-1].plain()) == "" {
+		ls = ls[:len(ls)-1]
 	}
-	caret := c.O.Theme.Render(theme.Subtle, g.Caret)
-	last := len(lines) - 1
-	if ansi.StringWidth(lines[last])+1+term.Width(g.Caret) <= c.W {
-		lines[last] += " " + caret
-		return lines
+	return ls
+}
+
+// StreamShowsText reports whether the streaming text has a row to show
+// at width w (renderStream holds the unfinished last row back): a
+// finished line, or an unfinished one longer than a row. Claude Code
+// 2.1.339 hides the spinner row while such text streams.
+func StreamShowsText(text string, w int) bool {
+	if strings.TrimSpace(text) == "" {
+		return false
 	}
-	return append(lines, strings.Repeat(" ", term.Width(g.Bullet)+1)+caret)
+	nl := strings.LastIndexByte(text, '\n')
+	if nl >= 0 && strings.TrimSpace(text[:nl]) != "" {
+		return true
+	}
+	return term.Width(strings.TrimSpace(text[nl+1:])) > w-2
 }
 
 // scan reads the whole lines of raw not scanned yet and moves split to
@@ -209,4 +233,20 @@ func fenceOf(s string) string {
 		}
 	}
 	return ""
+}
+
+// streamOpen reports a text block still streaming: no tool call,
+// thinking or retry followed the text (a delta clears the phase), and
+// its turn runs. Claude Code shows a block's last row once the block
+// ends.
+func (m *Model) streamOpen(st *state.Stream) bool {
+	if st.Phase != "" || st.Retry != nil {
+		return false
+	}
+	if m.s != nil {
+		if t := m.s.Turn(st.TurnID); t != nil && t.Status != state.TurnRunning {
+			return false
+		}
+	}
+	return true
 }

@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
-	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // streamDocs are answers whose Markdown crosses the split rules: loose
@@ -102,7 +102,7 @@ func TestStreamIncrementalMatchesWholeRender(t *testing.T) {
 						got := m.renderStream(st, c)
 						want := []string(nil)
 						if strings.TrimSpace(text) != "" {
-							want = withCaret(bulletMarkdown(text, c), c)
+							want = streamWhole(text, c)
 						}
 						if strings.Join(got, "\n") != strings.Join(want, "\n") {
 							t.Fatalf("%s w=%d links=%v max=%d delta %d (%d bytes): incremental render differs\n--- whole\n%s\n--- incremental\n%s",
@@ -138,7 +138,7 @@ func TestStreamCacheResets(t *testing.T) {
 		{"links", &state.Stream{TurnID: "T1", Text: doc}, streamCtx(m, s, 30, true)},
 	} {
 		got := m.renderStream(tc.st, tc.c)
-		if strings.Join(got, "\n") != strings.Join(withCaret(bulletMarkdown(tc.st.Text, tc.c), tc.c), "\n") {
+		if strings.Join(got, "\n") != strings.Join(streamWhole(tc.st.Text, tc.c), "\n") {
 			t.Fatalf("%s: stale cache", tc.name)
 		}
 	}
@@ -162,25 +162,62 @@ func TestStreamRendersOnlyTheOpenBlock(t *testing.T) {
 	}
 }
 
-// REND-05: the open item ends with the caret, on the last row when it
-// fits and on a row of its own otherwise; the durable item has none.
-func TestStreamCaret(t *testing.T) {
+// streamWhole renders the whole streamed text at once, holding back the
+// unfinished last row as renderStream does.
+func streamWhole(text string, c RenderCtx) []string {
+	md := bulletMD(text, c)
+	if !strings.HasSuffix(text, "\n") {
+		md = trimBlankTail(md)
+		if len(md) > 0 {
+			md = trimBlankTail(md[:len(md)-1])
+		}
+	}
+	if out := bulletLines(md, true, c); len(out) > 0 {
+		return out
+	}
+	return []string{c.O.Theme.Render(theme.TextStrong, c.O.Glyphs.Bullet)}
+}
+
+// REND-05 (owner decision 2026-12-10, Claude Code 2.1.339): streaming
+// text shows a whole row at a time and no caret. A line shows once its
+// newline arrives; a wrapped line row by row; the bullet stands alone
+// until a row is complete; a closing code fence holds back the fence's
+// last line until the fence's newline.
+func TestStreamWholeRows(t *testing.T) {
 	m := New()
 	s := state.New()
 	m.s = s
-	c := streamCtx(m, s, 20, false)
-	got := strip(m.renderStream(&state.Stream{TurnID: "T1", Text: "short"}, c))
-	if len(got) != 1 || got[0] != "● short ▍" {
-		t.Fatalf("caret after the text: %q", got)
+	c := streamCtx(m, s, 24, false)
+	render := func(turn, text string) []string {
+		return strip(m.renderStream(&state.Stream{TurnID: turn, Text: text}, c))
 	}
-	got = strip(m.renderStream(&state.Stream{TurnID: "T2", Text: "abcdefghijklmnopqr"}, c))
-	if len(got) != 2 || got[1] != "  ▍" {
-		t.Fatalf("caret on its own row: %q", got)
+	for _, tc := range []struct {
+		text string
+		want []string
+	}{
+		{"Alpha", []string{"●"}},
+		{"Alpha line one.\n", []string{"● Alpha line one."}},
+		{"Alpha line one.\nPartial", []string{"● Alpha line one."}},
+		{"Partial words that wrap past one row", []string{"● Partial words that"}},
+		{"Done.\n\n```\ncode 1\n", []string{"● Done.", "", "  code 1"}},
+		{"Done.\n\n```\ncode 1\ncode 2", []string{"● Done.", "", "  code 1"}},
+		{"Done.\n\n```\ncode 1\ncode 2\n```", []string{"● Done.", "", "  code 1"}},
+		{"Done.\n\n```\ncode 1\ncode 2\n```\n", []string{"● Done.", "", "  code 1", "  code 2"}},
+	} {
+		got := render("T"+tc.text, tc.text)
+		for i := range got {
+			got[i] = strings.TrimRight(got[i], " ")
+		}
+		if strings.Join(got, "\n") != strings.Join(tc.want, "\n") {
+			t.Errorf("%q:\n got %q\nwant %q", tc.text, got, tc.want)
+		}
 	}
-	c.O.Glyphs = term.ASCIIGlyphs
-	m = New()
-	m.s = s
-	if got := strip(m.renderStream(&state.Stream{TurnID: "T1", Text: "short"}, c)); got[0] != "* short _" {
-		t.Fatalf("ASCII caret: %q", got)
+	for _, l := range render("Tc", "no caret at all\n") {
+		if strings.Contains(l, "▍") {
+			t.Fatalf("caret drawn: %q", l)
+		}
+	}
+	if StreamShowsText("Partial", 80) || !StreamShowsText("Line.\nPartial", 80) || !StreamShowsText(strings.Repeat("word ", 30), 80) {
+		t.Fatal("StreamShowsText")
 	}
 }

@@ -5,10 +5,9 @@
 
 [38;5;252;48;5;235m❯ add a mod() function to calc.py next to div(), then run the tests             [m
 
-  [38;5;246mRead [m[1;38;5;246m1[m[38;5;246m file[m
+[38;5;246m●[m [38;5;231mRunning python -m pytest -q --cov=calc --cov-report=term-missing tests/[m
+  [38;5;246m⎿[m  [38;5;246m$ python -m pytest -q --cov=calc --cov-report=term-missing tests/[m
 
-[38;5;246m●[m [1mBash[m(python -m pytest -q --cov=calc --cov-report=term-missing tests/)
-  [38;5;246m⎿[m  [38;5;246mWaiting for approval…[m
 
 
 
@@ -17,6 +16,7 @@
 [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
  python -m pytest -q --cov=calc --cov-report=term-missing tests/
 [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
+
  Do you want to proceed?
  [38;5;153m❯[m [38;5;246m1. [m[38;5;153mYes[m
    [38;5;246m2. [mNo

@@ -622,8 +622,11 @@ func (m *Model) HandleKey(msg tea.KeyPressMsg) Result {
 		if start < m.cur {
 			m.pushUndo(false)
 			m.killText(string(m.buf[start:m.cur]), true, prevKill)
+			n := m.cur - start
 			m.deleteRange(start, m.cur)
-			return Result{Handled: true, Toast: "ctrl+y to paste deleted text", ToastFor: 5 * time.Second}
+			if n >= 3 { // Claude Code 2.1.339: only a kill of 3+ characters
+				return Result{Handled: true, Toast: "ctrl+y to paste deleted text", ToastFor: 5 * time.Second}
+			}
 		}
 	case "ctrl+w":
 		if start := m.wordRubout(bounds, m.cur, true); start < m.cur {

@@ -104,6 +104,7 @@ func TestPermissionBashPane(t *testing.T) {
 		strings.Repeat("╌", 60),
 		" make test",
 		strings.Repeat("╌", 60),
+		"",
 		" Do you want to proceed?",
 		" ❯ 1. Yes",
 		"   2. No",
@@ -113,7 +114,7 @@ func TestPermissionBashPane(t *testing.T) {
 	if got != want {
 		t.Fatalf("pane:\n%s\n--- want\n%s", got, want)
 	}
-	if p.Height(e, 60) != 10 {
+	if p.Height(e, 60) != 11 {
 		t.Fatalf("height %d", p.Height(e, 60))
 	}
 }

@@ -2,6 +2,76 @@
 
 ## Unreleased
 
+### Changed (terminal interface, parity with Claude Code 2.1.339)
+- **Streaming text** appears a whole row at a time, with no `▍` caret
+  (owner decision 2026-12-10): the bullet stands alone until a row is
+  complete, a wrapped line shows row by row, a closing code fence waits
+  for its newline, the last row shows when the text block ends, and the
+  spinner row is hidden while streamed text is on screen.
+- **Turn time:** `✻ Baked for 2s` and the spinner's clock leave out the
+  time a permission prompt or a question waited on the user, as Claude
+  Code pauses its turn clock.
+- **Header:** the model's display name and `API Usage Billing` (Claude
+  Code's name for a Claude model or alias, `Opus 5.5`, when the provider's
+  catalog has none); the
+  auto-mode notice is Claude Code's short four-row notice in the header
+  (`▎` bar), shown once.
+- **Trust dialog:** `sxh'll be able to read, edit, and execute files
+  here.` and the `Security guide` link.
+- **Permission prompt:** the command's description under the title, a
+  blank row after it and before the question, no `expires in` countdown and no
+  `ctrl+e to edit` hint (the key still works); a call waiting for
+  approval shows in its group row (`● Creating the marker file`,
+  `⎿  $ cmd`); a mode-switch answer reads `Yes, and switch to <bold long
+  mode name> for this session`.
+- **Transcript:** no `(ctrl+o to expand)` on thought rows (`Thought for
+  1s`, the duration bold); the session name is on the prompt divider
+  only when the user named the session; an API error hangs under the
+  prompt without a `✻ Failed` row, and the empty prompt then says what
+  to do (`Once fixed, resend your message`, `Resend your message to try
+  again`, `Run /rewind to go back`); no `Try "…"` example placeholder.
+- **Detailed view (ctrl+o):** answers are stamped `10:31 AM <model>`; a
+  call's PreToolUse/PostToolUse hooks are counted under it (`⎿  1
+  PostToolUse hook ran`).
+- **Scheduled tasks:** a run shows `✻ Running scheduled task (Dec 7
+  10:34am)` instead of the prompt.
+- **Composer:** word motions follow readline (`_` separates words;
+  `keybindingFlavor` stays a no-op, as in Claude Code); `ctrl+y to paste
+  deleted text` only after a Ctrl+U kill of three characters or more;
+  `Taking your message back…` while queued prompts are taken back;
+  `Message @<agent>…` cuts the name to 20 cells.
+
+### Fixed
+- With motion off (`sxhTui.motion`, the e2e scenarios), a running
+  command's `(ctrl+b to run in background)` hint appeared only when
+  something else repainted the screen; the TUI now asks for that frame
+  itself.
+- `Once fixed, resend your message` after a credit-balance refusal: the
+  placeholder no longer waits for the turn's error class, which
+  turn.failed does not carry.
+
+- **Agent teams on the lead's screen** as Claude Code 2.1.339 draws
+  them: a teammate's `Agent(...)` call has no row under it; its idle
+  notification reads `● Teammate @mate finished` (the name bold in its
+  colour) with the start of its result two columns in (all of it with
+  ctrl+o) instead of `Another Claude session sent a message:`; `1
+  teammate started` for five seconds on the notifications row; the
+  agents panel keeps an idle teammate (`◯ mate  Look around   idle`);
+  no turn summary row while the session leads a team.
+- **Background agents:** `(↓ to manage · ctrl+o to expand)` stays after
+  the agent ends; the model shows after `Agent(...)` only when the call
+  chose one; a turn that ended with background agents running keeps
+  `✻ Waiting for 1 background agent to finish`; the finished row is
+  `● Agent "<description>" finished · 0s`, without tokens or the
+  report; `/tasks to see subagents` replaces `? for shortcuts`.
+
+### Added
+- **teammateMode (TUI side of agent teams):** a `Teammate mode` row in
+  /config while the session has agent teams; inside tmux each teammate
+  gets a pane running `sxh attach <session>`, split, titled and coloured
+  as Claude Code does, closed when the teammate leaves; elsewhere the
+  teammate runs in the session with Claude Code's fallback notice.
+
 ## v0.1.72 — 2026-12-10 — harness fixes: request shapes (wave 7 wire), compaction, titles, /model, trust (wave 7 sessions), agent teams (wave 7 teams)
 
 ### Added

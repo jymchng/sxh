@@ -36,3 +36,20 @@ func TestRowsWakeupAsClaudeCode(t *testing.T) {
 		t.Fatalf("wake-up time %q, want the form Dec 7 10:34am", got)
 	}
 }
+
+// A scheduled task's run is Claude Code 2.1.339's scheduled_task_fire
+// row `✻ Running scheduled task (Dec 7 10:34am)`, dim, without the
+// prompt.
+func TestRowsScheduledTaskAsClaudeCode(t *testing.T) {
+	f := newFx(t)
+	meta := map[string]string{"source": "schedule", "trigger": "schedule", "schedule_id": "sch_2"}
+	f.turn("t1", meta, state.TurnRunning)
+	f.item("u", "t1", state.ItemUser, map[string]any{"text": "check the deploy"})
+	f.item("a", "t1", state.ItemAssistant, map[string]any{"text": "Deploy is green."})
+	f.turn("t1", meta, state.TurnCompleted)
+	want := "✻ Running scheduled task (" + t0.Add(-10e9).Local().Format("Jan 2 3:04pm") + ")"
+	out := f.render(100, false)
+	if !strings.Contains(out, want+"\n") || strings.Contains(out, "check the deploy") || strings.Contains(out, "Scheduled run") {
+		t.Fatalf("scheduled run rows:\n%s", out)
+	}
+}

@@ -62,7 +62,7 @@ func TestTranscriptModeOpensAndLeaves(t *testing.T) {
 			t.Fatalf("transcript mode missing %q:\n%s", want, scr)
 		}
 	}
-	if !strings.Contains(scr, "12:00:0") {
+	if !strings.Contains(scr, "12:00 PM") { // Claude Code's `10:31 AM` stamp
 		t.Fatalf("detailed stamps missing:\n%s", scr)
 	}
 	if strings.Contains(scr, "❯ \n") && strings.Contains(scr, "────── calc-mod") {

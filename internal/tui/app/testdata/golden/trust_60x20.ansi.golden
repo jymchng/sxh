@@ -8,7 +8,7 @@
  project, or work from your team). If not, take a moment to
  review what's in this folder first.
 
- sxh will be able to read, edit, and execute files here.
+ sxh'll be able to read, edit, and execute files here.
 
 [38;5;220m ⚠ This folder pre-approves tool permissions in[m
    .sxh/permissions.json (3 rules)

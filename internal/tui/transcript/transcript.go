@@ -58,7 +58,19 @@ type Header struct {
 	//	⚠ Safe mode: all customizations are off (SXH.md, skills, plugins, hooks, MCP, agents, and more)
 	//	  Restart without --safe-mode to turn customizations back on
 	SafeMode string
+	// AutoModeNotice adds Claude Code 2.1.339's auto-mode notice under
+	// the header (shown once per install; AutoModeNoticeLines).
+	AutoModeNotice bool
 }
+
+// The auto-mode notice (Claude Code 2.1.339's "auto-mode-default"
+// notification, with sxh's name): a bold first row, the explanation and
+// the documentation link dimmed, each row behind an accent ▎ bar.
+const (
+	AutoModeNoticeTitle = "Auto mode is now sxh's default permission mode."
+	AutoModeNoticeText  = "Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest."
+	AutoModeNoticeURL   = "https://code.claude.com/docs/en/permission-modes"
+)
 
 // SafeModeNotice is the first line of the safe-mode notice (Claude Code
 // 2.1.339, with sxh's instruction file name).

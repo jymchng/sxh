@@ -6,13 +6,15 @@
  Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
  project, or work from your team). If not, take a moment to review what's in this folder first.
 
- sxh will be able to read, edit, and execute files here.
+ sxh'll be able to read, edit, and execute files here.
 
 [38;5;220m ⚠ This folder pre-approves tool permissions in .sxh/permissions.json (3 rules)[m
 [38;5;220m ⚠ This folder configures hooks that can run commands without asking, declared in .sxh/hooks.json (2 hook events)[m
 [38;5;220m ⚠ This folder declares MCP servers in .mcp.json (1 server); each needs its own approval[m
 
  Trusting this folder loads AGENTS.md, .sxh/permissions.json, .sxh/hooks.json, .mcp.json.
+
+ [38;5;246mSecurity guide[m
 
  [38;5;153m❯[m [38;5;153mNo, exit[m
    Yes, I trust this folder

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -160,7 +161,12 @@ func trustWarnings(loads []TrustLoad, root, home string) (warn []string, loaded 
 const (
 	trustHeading = "Accessing workspace:"
 	trustCheck   = "Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source project, or work from your team). If not, take a moment to review what's in this folder first."
-	trustAble    = "sxh will be able to read, edit, and execute files here."
+	trustAble    = "sxh'll be able to read, edit, and execute files here."
+	// trustGuide is the dim link under it (Claude Code 2.1.339: "Security
+	// guide", an OSC 8 link; "Security guide: <url>" where links are not
+	// drawn).
+	trustGuide    = "Security guide"
+	trustGuideURL = "https://code.claude.com/docs/en/security"
 	// trustHome follows trustAble in the home folder (live 2026-12-07,
 	// HOME = the folder).
 	trustHome = " This is your home folder, so Yes lasts for this session only."
@@ -181,7 +187,17 @@ func TrustText(info TrustInfo, home string) []string {
 	if len(loaded) > 0 {
 		out = append(out, "Trusting this folder loads "+strings.Join(loaded, ", ")+".")
 	}
-	return out
+	return append(out, trustGuide+": "+trustGuideURL)
+}
+
+// Link renders text as an OSC 8 hyperlink to url in tok's colour, or as
+// the plain text when the terminal draws no links.
+func Link(env Env, tok theme.Token, text, url string) string {
+	t := env.Theme.Render(tok, text)
+	if !env.Hyperlinks {
+		return t
+	}
+	return ansi.SetHyperlink(url) + t + ansi.ResetHyperlink()
 }
 
 // View implements Dialog.
@@ -217,7 +233,7 @@ func (t *Trust) View(env Env, w, h int) []string {
 		}
 		body = append(body, Indent("Trusting this folder loads "+strings.Join(loaded, ", ")+".", w, 1)...)
 	}
-	body = append(body, "")
+	body = append(body, "", " "+Link(env, theme.Subtle, trustGuide, trustGuideURL), "")
 	body = append(body, t.sel.View(th, g, w)...)
 	if t.err != "" {
 		body = append(body, Indent(th.Render(theme.Error, t.err), w, 1)...)

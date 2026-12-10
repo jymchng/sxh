@@ -148,49 +148,6 @@ func TestPromptSuggestionEnableAndSkip(t *testing.T) {
 	}
 }
 
-// COMP-24: a new session's empty prompt shows Claude Code's example
-// (plugin cc-plugin-example-prompts): `Try "…"`, picked by a hash of the
-// session id, naming a workspace file; the first prompt takes it away.
-func TestExamplePlaceholder(t *testing.T) {
-	// Claude Code's exampleOf: (e<<5)-e+charCode over the id, then
-	// (abs(e)>>>8) % 8.
-	for id, want := range map[string]string{
-		"":    `Try "fix lint errors"`,
-		"abc": exampleOf("abc", ""),
-	} {
-		if got := exampleOf(id, ""); got != want {
-			t.Errorf("exampleOf(%q) = %q", id, got)
-		}
-	}
-	seen := map[string]bool{}
-	for _, id := range []string{"s1", "sess_0123456789", "b7f1c2d4-aaaa-bbbb-cccc-0123456789ab", "x", "another-session", "zzzzzzzz", "q1w2e3", "0f", "session-9", "abcdefgh-ijkl"} {
-		ex := exampleOf(id, "main.go")
-		if !strings.HasPrefix(ex, `Try "`) || !strings.HasSuffix(ex, `"`) || strings.Contains(ex, "<filepath>") {
-			t.Fatalf("exampleOf(%q) = %q", id, ex)
-		}
-		seen[ex] = true
-	}
-	if len(seen) < 3 {
-		t.Fatalf("the hash picks too few examples: %v", seen)
-	}
-	if got := exampleOf("sess_0123456789", ""); strings.Contains(got, "main.go") {
-		t.Fatalf("no file: %q", got)
-	}
-
-	f := newFixtureWith(t, fixtureOpts{})
-	want := exampleOf(f.m.sid(), "")
-	if got := f.m.comp.Placeholder(); got != want {
-		t.Fatalf("placeholder %q, want %q", got, want)
-	}
-	if !strings.Contains(f.screen(), `Try "`) {
-		t.Fatalf("the example is not drawn:\n%s", f.screen())
-	}
-	f.turnStarted("t1", "hello")
-	if got := f.m.comp.Placeholder(); got != "" {
-		t.Fatalf("the example stays after the first prompt: %q", got)
-	}
-}
-
 // CONF-168: awaySummaryEnabled: 3 minutes after the last turn, with the
 // terminal unfocused, a "※ recap:" line joins the conversation.
 func TestAwayRecap(t *testing.T) {

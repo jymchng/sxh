@@ -112,8 +112,9 @@ func TestPermissionAmendInputGate(t *testing.T) {
 	}
 	e = env(s, GatePermissionAmend)
 	p = NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
-	if got := plain(p.View(e, 100, 40)); !strings.Contains(got, "ctrl+e to edit") {
-		t.Fatalf("no ctrl+e hint:\n%s", got)
+	// Claude Code 2.1.339 shows no ctrl+e hint; the key still works.
+	if got := plain(p.View(e, 100, 40)); strings.Contains(got, "ctrl+e to edit") {
+		t.Fatalf("ctrl+e hint shown:\n%s", got)
 	}
 	act(t, e, p, ctrlE)
 	for _, r := range " -k" {
@@ -418,7 +419,7 @@ func TestTrustDialog(t *testing.T) {
 	got := plain(d.View(e, 80, 40))
 	for _, want := range []string{
 		" Accessing workspace:", " /home/dev/src/calc", " Quick safety check: Is this a project you created or one you trust?",
-		"sxh will be able to read, edit, and execute files here.",
+		"sxh'll be able to read, edit, and execute files here.",
 		"⚠ This folder pre-approves tool permissions in .sxh/settings.json (2 rules)",
 		"⚠ This folder configures hooks that can run commands without asking",
 		"⚠ This folder declares MCP servers in .mcp.json (github)",
@@ -447,7 +448,7 @@ func TestTrustDialog(t *testing.T) {
 	// The home folder (Claude Code 2.1.337): Yes lasts for this run only.
 	homeInfo := TrustInfo{Path: "/home/dev", Required: true, Home: true}
 	if got := plain(NewTrust(homeInfo, "/home/dev").View(e, 120, 40)); !strings.Contains(got,
-		"sxh will be able to read, edit, and execute files here. This is your home folder, so Yes lasts for this session only.") {
+		"sxh'll be able to read, edit, and execute files here. This is your home folder, so Yes lasts for this session only.") {
 		t.Fatalf("home folder sentence missing:\n%s", got)
 	}
 	d = NewTrust(info, "/home/dev")
@@ -875,9 +876,9 @@ func TestPermissionAutoBlockCountdown(t *testing.T) {
 	if got := view(); !strings.Contains(got, " ⚠ sxh will automatically block this request in 0:04, to avoid holding up an unattended session\n\n\n Do you want to proceed?") {
 		t.Fatalf("critical removal countdown:\n%s", got)
 	}
-	// Any other prompt keeps its plain expiry note.
+	// Any other prompt shows no expiry (Claude Code 2.1.339).
 	a.AutoBlock = false
-	if got := view(); strings.Contains(got, "automatically block") || !strings.Contains(got, "expires in") {
+	if got := view(); strings.Contains(got, "automatically block") || strings.Contains(got, "expires in") {
 		t.Fatalf("plain prompt:\n%s", got)
 	}
 }
@@ -1017,6 +1018,7 @@ func TestPermissionAnswersAsClaudeCode(t *testing.T) {
 		strings.Repeat("╌", 100),
 		" make zz",
 		strings.Repeat("╌", 100),
+		"",
 		" Do you want to proceed?",
 		" ❯ 1. Yes",
 		"   2. Yes, and don’t ask again for: make zz *",

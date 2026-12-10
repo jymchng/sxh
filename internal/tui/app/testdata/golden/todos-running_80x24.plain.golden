@@ -7,7 +7,7 @@
 
   Read 1 file
 
-● I'll add mod() directly under div() with the same zero check. ▍
+●
 
 
 
@@ -18,7 +18,7 @@
      ◼ Add mod() under div()
      ◻ Run the suite with coverage
 
-───────────────────────────────────────────────────────────────────── calc-mod ─
+────────────────────────────────────────────────────────────────────────────────
 ❯
 ────────────────────────────────────────────────────────────────────────────────
   ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt · ctrl+t to hide…

@@ -5,7 +5,7 @@
       "match": "^e2e midturn",
       "steps": [
         {
-          "text": ["Midturn-working. ", "Calling the tool."],
+          "text": ["Midturn-working.\n", "Calling the tool."],
           "hold": "midturn",
           "hold_at": 1,
           "tool_calls": [{"id": "call_midturn", "name": "Bash", "args": {"command": "echo midturn-tool-ok"}}]

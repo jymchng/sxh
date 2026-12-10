@@ -1,11 +1,10 @@
+
+
 ❯ add a mod() function to calc.py next to div(), then run
   the tests
 
-  Read 1 file
-
-● Bash(python -m pytest -q --cov=calc
-      --cov-report=term-missing tests/)
-  ⎿  Waiting for approval…
+● Running python -m pytest -q --cov=calc --cov-report=term-…
+  ⎿  $ python -m pytest -q --cov=calc --cov-report=term-mis…
 
 ────────────────────────────────────────────────────────────
  Bash command
@@ -13,6 +12,7 @@
  │ python -m pytest -q --cov=calc --cov-report=term-missing
  │ tests/
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
  Do you want to proceed?
  ❯ 1. Yes
    2. No

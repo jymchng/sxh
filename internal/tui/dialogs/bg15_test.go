@@ -54,3 +54,20 @@ func TestPermissionMonitorPrompt(t *testing.T) {
 		t.Fatalf("Monitor prompt titled as Bash:\n%s", strings.Join(lines, "\n"))
 	}
 }
+
+// Claude Code 2.1.339 (live capture, tui7 2026-12-10): "Bash command",
+// the description, a blank row, then the command between dashed rules.
+func TestPermissionBashDescriptionThenBlankRow(t *testing.T) {
+	args := map[string]any{"description": "Create the marker file", "command": "touch m.txt && echo created"}
+	s := richSession(t, "Bash", args, state.Approval{
+		Operation: "execute", Resource: "touch m.txt && echo created",
+		ApprovalPrompt: state.ApprovalPrompt{Title: "Bash command",
+			GrantOptions: []state.GrantOption{{Scope: "once", Label: "Yes"}}},
+	})
+	e := env(s, GateGrantScopes)
+	p := NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
+	v := plain(p.View(e, 100, 30))
+	if !strings.Contains(v, " Bash command\n Create the marker file\n\n╌") {
+		t.Fatalf("no blank row between the description and the command:\n%s", v)
+	}
+}

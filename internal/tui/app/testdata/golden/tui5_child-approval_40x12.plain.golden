@@ -1,10 +1,10 @@
-   └ List project functions · 1.8k toke…
      ⎿  Waiting for approval: wc -l lon…
 ────────────────────────────────────────
  Bash command · from the Explore agent
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
  wc -l long.txt
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
  Do you want to proceed?
  ❯ 1. Yes
    2. No
