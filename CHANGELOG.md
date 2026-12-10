@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.1.78 — 2026-12-10 — @ mentions inside slash-command arguments; mods protocol and daemon-side drawing (area 4)
+
 - **`@` mentions inside a slash command's arguments** (`/goal fix @src/ma`) open the mention list, as in Claude Code; the command's own argument list used to win.
 
 - Mods draw and talk to the person (the daemon side): `$.ui.toast` (with `place: "bar"`, `key`, `priority`, `undefined` to remove), `$.ui.status`, `$.ui.log`, `$.ui.notice`, `$.ui.open`/`close`/`panes`, `$.ui.place`, `$.ui.render`, `$.ui.invalidate`, `$.ui.resolve`, `$.ui.ask` (the question dialog), `$.ui.copy`/`selection`/`scroll`/`focus`/`view`/`notify`/`cancelNotify`/`blit` through the attached client, `$.theme.set` (answers `isDrawn: false` on the terminal, as Claude Code) and `$.audio`. A `ui.render` hook's tree is checked against the terminal's 12 elements, and a press, typed text or pick runs the mod's own handler through `ui.press`, `ui.input` and `ui.select`.
