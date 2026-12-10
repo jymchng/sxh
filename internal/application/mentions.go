@@ -80,7 +80,7 @@ func (s *Services) RegisterMentionResourceReader(fn MentionResourceReader) {
 
 // mentionRead is what the mentions of a prompt gave.
 type mentionRead struct {
-	texts  []string          // <system-reminder> blocks before the prompt
+	texts  []string       // <system-reminder> blocks before the prompt
 	images []mentionImage // mentioned images, before the prompt
 	// notes: the system notes after the prompt (too-large files,
 	// resources, agents, in that order).
