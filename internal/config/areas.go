@@ -63,6 +63,13 @@ type Agents struct {
 	// SXH_WEB_FETCH_AGENT; Claude Code CLAUDE_CODE_WEB_FETCH_AGENT, off
 	// by default there too, behind a server flag sxh does not read).
 	WebFetchAgent bool `json:"web_fetch_agent,omitempty"`
+	// AgentTeams turns Claude Code's agent teams on for interactive
+	// sessions (env SXH_EXPERIMENTAL_AGENT_TEAMS; Claude Code
+	// CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS): the Agent tool's name
+	// spawns a teammate (docs/protocol/agents.md "Agent teams"). A
+	// session also has them when its settings env sets the variable or
+	// its client asks (session config agent_teams).
+	AgentTeams bool `json:"agent_teams,omitempty"`
 	// DisableFork turns fork mode off (env SXH_FORK_SUBAGENT=0; Claude
 	// Code CLAUDE_CODE_FORK_SUBAGENT=0): the model cannot start a fork
 	// (subagent_type "fork"), the Agent tool's text drops it, and an

@@ -68,6 +68,10 @@ const (
 	SchemaMode     = `{"description":"Deprecated; ignored. Subagents inherit the parent session's permission mode; agent-definition frontmatter may override it.","type":"string","enum":["acceptEdits","auto","bypassPermissions","default","dontAsk","plan"]}`
 )
 
+// SchemaMessage is SendMessage's message parameter with agent teams on:
+// plain text, or one of the protocol objects (Claude Code 2.1.339).
+const SchemaMessage = `{"default":"","anyOf":[{"description":"Plain text message content. The recipient's human sees only the FIRST LINE as a one-line preview until they expand it, so make the first line a clear, self-contained sentence saying what this is about — not a greeting, preamble, or bare @-mention.","type":"string"},{"anyOf":[{"type":"object","properties":{"type":{"type":"string","const":"shutdown_request"},"reason":{"type":"string"}},"required":["type"],"additionalProperties":false},{"type":"object","properties":{"type":{"type":"string","const":"shutdown_response"},"request_id":{"type":"string","minLength":1,"allOf":[{"pattern":"^[^\\n\\r]*$"},{"pattern":"^[\\s\\S]{0,300}$"}]},"approve":{"type":"boolean"},"reason":{"type":"string"}},"required":["type","request_id","approve"],"additionalProperties":false},{"type":"object","properties":{"type":{"type":"string","const":"plan_approval_response"},"request_id":{"type":"string","minLength":1,"allOf":[{"pattern":"^[^\\n\\r]*$"},{"pattern":"^[\\s\\S]{0,300}$"}]},"approve":{"type":"boolean"},"feedback":{"type":"string"}},"required":["type","request_id","approve"],"additionalProperties":false}]}]}`
+
 // Envelope is Claude Code's <teammate-message> block.
 func Envelope(from, color, summary, body string) string {
 	open := `<teammate-message teammate_id="` + attr(from) + `"`

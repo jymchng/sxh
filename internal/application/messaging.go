@@ -872,6 +872,11 @@ func (m *AgentsModule) sendFromTool(ctx context.Context, req builtin.SendRequest
 	if !ok || cc.SessionID == "" {
 		return tools.Result{Output: "message refused: no calling session", IsError: true}, nil
 	}
+	if from, err := m.s.SessionGet(ctx, cc.SessionID); err == nil {
+		if res, ok := m.teamSendFromTool(ctx, from, req); ok { // agents_teams.go
+			return res, nil
+		}
+	}
 	o := SendOptions{FromSessionID: cc.SessionID, To: req.To, Text: req.Text, Wake: req.Wake, ViaTool: true, FromTurnID: cc.TurnID,
 		Summary: req.Summary, Kind: req.Kind, InReplyTo: req.InReplyTo, NotifyWhenIdle: req.NotifyWhenIdle}
 	if messaging.TargetKeyword(req.To) == messaging.TargetChildren {

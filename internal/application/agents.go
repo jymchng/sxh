@@ -38,6 +38,7 @@ import (
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
+	"github.com/sxh-io/sxh/internal/teams"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/internal/web"
@@ -210,6 +211,8 @@ type AgentsModule struct {
 	// groupStopped marks children stopped by agent.cancel_all: their own
 	// notice is left out, the grouped one stands for it (agents_stopall.go).
 	groupStopped map[string]bool
+	// team is the agent-team state (agents_teams.go).
+	team teamState
 }
 
 type lineageInfo struct {
@@ -290,7 +293,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	hooks := &agent.Hooks{
 		ContextBuilders: []agent.ContextBuilder{m.mentionContext},
 		Notices:         []agent.Notice{{Kind: NoticeAgentTypes, Order: agent.NoticeOrderAgents, Build: m.typesNotice}},
-		ToolFilters:     []agent.ToolFilter{m.filterTools},
+		ToolFilters:     []agent.ToolFilter{m.filterTools, m.teamToolDefs},
 		ItemMappers:     map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){neutralizeToolOutput},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.dreamGate},
@@ -324,6 +327,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	s.OnEvent(event.ProcessExited, m.onChildShells)
 	s.OnEvent(event.SessionArchived, m.onArchived)
 	s.OnEvent(event.SessionTerminated, m.onTerminated)
+	m.initTeams(s)
 
 	tap := s.Bus().SubscribeAll(subscription.Ephemeral, 4096)
 	m.wg.Add(1)
@@ -1080,6 +1084,16 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	} else {
 		return taskError("Agent type '%s' not found. Available agents: %s", typ, available())
 	}
+	// Agent teams (agents_teams.go): a teammate's own calls are
+	// synchronous and unnamed; the lead's named call spawns a teammate,
+	// which runs on its own (no task notification, mailboxes).
+	if text := m.teammateCall(parent, &req); text != "" {
+		return taskError("%s", text)
+	}
+	teammate := m.teammateSpawn(ctx, parent, req, fork)
+	if teammate {
+		req.Background = true
+	}
 
 	m.spawnMu.Lock()
 	depth := m.depthOf(ctx, parent.ID)
@@ -1200,6 +1214,14 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		cfg[ConfigAgentCacheTTL] = def.CacheTTL
 	}
 	agentKeys(cfg, def)
+	var team *teams.Config
+	var teamColor string
+	if teammate {
+		if team, teamColor, err = m.prepareTeammate(ctx, parent, def, req.Name, cfg); err != nil {
+			m.spawnMu.Unlock()
+			return taskError("%s", err.Error())
+		}
+	}
 	model := cfg[ConfigModel]
 	if model == "" {
 		if ms, err := m.s.modelSettings(&session.Session{Config: cfg}); err == nil {
@@ -1261,6 +1283,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		"description": req.Description, "subagent_type": def.Name, "background": req.Background, "effort": cfg[ConfigEffort],
 		"model": model, "depth": depth + 1, "run": 1, "source": SourceSubagent, "color": agentColor(def),
 	}
+	if teammate {
+		started["teammate"], started["name"], started["team_name"], started["color"] = true, req.Name, team.Name, teamColor
+	}
 	if wsPath != parent.WorkspacePath && meta[MetaWorktreeBranch] != "" {
 		// An isolated agent: clients show its branch (AGENT-15).
 		started["worktree_path"], started["worktree_branch"] = wsPath, meta[MetaWorktreeBranch]
@@ -1283,6 +1308,10 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if fork && dream == nil {
 		input = ccprompt.ForkDirective(req.Prompt)
 	}
+	if teammate {
+		m.joinTeam(ctx, team, child, def, req.Name, teamColor, model)
+		input = teams.Envelope(teams.LeadName, "", req.Description, req.Prompt)
+	}
 	tr, err := m.s.TurnSubmitWith(ctx, SubmitOptions{
 		SessionID: child.ID, Input: input, Source: SourceSubagent,
 		Meta: map[string]string{MetaTrigger: "task_prompt", "parent_session_id": parent.ID, "parent_call_id": cc.CallID},
@@ -1301,6 +1330,11 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	}
 	if modeNote != "" {
 		data["note"] = modeNote
+	}
+	if teammate {
+		agentID := teams.AgentID(req.Name, team.Name)
+		data["status"], data["teammate"], data["name"], data["team_name"], data["agent_id"], data["color"] = agents.StatusRunning, true, req.Name, team.Name, agentID, teamColor
+		return tools.Result{Output: fmt.Sprintf(teams.SpawnedText, child.ID, req.Name), Data: data}, nil
 	}
 	if req.Background {
 		data["status"] = agents.StatusRunning
@@ -1666,6 +1700,9 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	if m.takeGroupStopped(childID) {
 		return // agent.cancel_all: one grouped notice stands for it
 	}
+	if !recovering && m.teammateIdle(ctx, childID, tr, status, errText) {
+		return // a teammate tells its lead through the mailbox (agents_teams.go)
+	}
 	if !run.Background || recovering || status == agents.StatusInterrupted || tr.Metadata["source"] == SourceUser {
 		return
 	}
@@ -1781,6 +1818,7 @@ func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartD
 	if t.Source == SourceUser {
 		m.resetHops(t.SessionID) // client input ends a message chain
 	}
+	m.onTeamTurnStart(ctx, t.SessionID) // agents_teams.go
 	if m.subagentParent(ctx, t.SessionID) == "" {
 		return TurnStartDecision{}, nil
 	}
@@ -1876,6 +1914,7 @@ func (m *AgentsModule) onTurnEnded(ctx context.Context, env events.Envelope) {
 	if tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), p.TurnID); err == nil {
 		m.notifyIfIdle(ctx, env.SessionID, tr)
 	}
+	m.onTeamTurnEnded(ctx, env) // agents_teams.go: mail that came meanwhile
 }
 
 // Cancel stops a subagent child's active turn on behalf of a client
