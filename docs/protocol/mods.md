@@ -351,6 +351,31 @@ The `/config` rows are the client's. It sends them so `config.describe`,
   `set_hooked`. The client writes the value answered, or shows the
   refusal and writes nothing.
 
+### Calls the client runs (`mods.client_call`)
+
+Two more `mods.client_call` kinds ask the attached controller to act for
+a plugin, answered with `mods.reply` like the others:
+
+- `command.run`, args `{ command, args }`: a plugin's `$.command.run` of
+  a built-in command. The client runs it as if typed and answers `{}`
+  (or `error`: no such command, or not available). With no controller
+  attached the call is refused: "/<name> is a built-in the terminal
+  runs, and no terminal is attached".
+- `config.set`, args `{ key, value }`: a plugin's `$.config.set` of a
+  row the client writes (one without `scope`/`setting`). The client sets
+  the row as if the person changed it in `/config` and answers
+  `{ value }`, or `{ deny }` (a locked row, a value the row does not
+  take). With no controller attached the set is refused.
+
+### sxh's git views
+
+`workspace.git_diff` raises `vcs.detect` then `vcs.diff`, and
+`workspace.git_status` raises `vcs.status`, when a hooks module hooks
+them: the diff dock, `/diff` and the status read go through the mods as
+Claude Code's built-in Diff goes through `$.vcs`. The result shapes are
+unchanged; a hook's `VcsDiffResult` or `VcsStatusResult` replaces Git's
+files, patch or changes (`{ unknown }` reads as not a repository).
+
 ### Mod tools in `mcp.list`
 
 The tools a mod registers are served as an in-process MCP server named

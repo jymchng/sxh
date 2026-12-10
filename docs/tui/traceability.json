@@ -5949,16 +5949,16 @@
     "tests": "TestEnvNoun"
   },
   "MOD-24": {
-    "impl": "internal/mods/nouns/settings.go; internal/mods/events/tool.go SettingsLayers",
+    "impl": "internal/mods/nouns/settings.go; internal/mods/events/tool.go SettingsLayers; internal/mods/events/tool.go layersOf; internal/mods/nouns/settings.go settingsRead",
     "notes": "",
     "status": "done",
-    "tests": "TestSettingsNoun"
+    "tests": "TestSettingsNoun, TestPolicyTiers"
   },
   "MOD-25": {
-    "impl": "internal/mods/nouns/vcs.go; internal/mods/events/vcs.go; internal/application/worktree_hooks.go ModsWorktreeHook",
+    "impl": "internal/mods/nouns/vcs.go; internal/mods/events/vcs.go; internal/application/worktree_hooks.go ModsWorktreeHook; internal/mods/events/vcs.go modsGitDiff, modsGitStatus; internal/application/workspace.go ModsGitDiff, ModsGitStatus",
     "notes": "",
     "status": "done",
-    "tests": "TestVcsNoun"
+    "tests": "TestVcsNoun, TestVcsViews"
   },
   "MOD-26": {
     "impl": "internal/mods/nouns/tool.go; internal/mods/events/tool.go modTool, modsMCPServers; internal/extensions/module/ops.go MCPList",
@@ -5991,10 +5991,10 @@
     "tests": "TestToolCheck, TestModTool"
   },
   "MOD-31": {
-    "impl": "internal/permissions/automode.go ModsJudge; internal/mods/events/tool.go registerJudge",
+    "impl": "internal/permissions/automode.go ModsJudge; internal/mods/events/tool.go registerJudge; internal/mods/events/tool.go registerJudge; internal/permissions/automode.go ClassifyResult.Ask",
     "notes": "",
     "status": "done",
-    "tests": "TestSkillOfferJudge"
+    "tests": "TestSkillOfferJudge, TestSkillOfferJudge"
   },
   "MOD-32": {
     "impl": "internal/mods/events/tool.go toolFilter, modsDeferral; internal/extensions/module/mcp_toolsearch.go",
@@ -6009,16 +6009,16 @@
     "tests": "TestRegisterToolAndCommand, TestCommandRun"
   },
   "MOD-34": {
-    "impl": "internal/tui/app/modcmds.go; internal/extensions/module/ops.go; internal/mods/events/command.go",
+    "impl": "internal/tui/app/modcmds.go; internal/extensions/module/ops.go; internal/mods/events/command.go; internal/mods/events/command.go RunCommand; internal/tui/app/modcmds.go modsClientCall; internal/builtincmds",
     "notes": "",
     "status": "done",
-    "tests": "TestCommandRun"
+    "tests": "TestCommandRun, TestForwardedToTheClient, TestBuiltinNamesMatchTheTable, TestClientsDoNotLinkDaemonInternals"
   },
   "MOD-35": {
-    "impl": "internal/mods/nouns/config.go; internal/mods/events/config.go; internal/tui/app/modconfig.go",
+    "impl": "internal/mods/nouns/config.go; internal/mods/events/config.go; internal/tui/app/modconfig.go; internal/mods/events/config.go SetConfig; internal/tui/app/modcmds.go modsClientCall",
     "notes": "",
     "status": "done",
-    "tests": "TestConfigRows"
+    "tests": "TestConfigRows, TestForwardedToTheClient"
   },
   "MOD-36": {
     "impl": "internal/extensions/mods_seam.go SkillPromptForSession; internal/mods/events/skill.go",

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Mods: a plugin's `$.command.run` of a built-in and `$.config.set` of a terminal-written row run in the attached terminal (`mods.client_call`); sxh's diff and status views raise `vcs.detect`, `vcs.diff` and `vcs.status`; a `tool.judge` ask prompts the person and its allow is held to a `tool.check` allow; the built-in command names moved to `internal/builtincmds`.
+- Claude Code 2.1.341: `$.settings` policy read holds `managedTiers` and `administratorPolicy` with several managed tiers; Bash's background start reports `backgroundTimeoutCutToMs` when the timeout is cut to the max.
 - Mods, tools and commands: a mod's `$.tool.register` tool reaches the model as `mcp__<mod>__<tool>`, asks for permission as "<mod> — <Tool> (MCP)", is served by the mod's `tool.run` hooks (a result of the wrong shape goes to the model with Claude Code's text), and `/plugin` lists its server "<mod> MCP". `$.command.register` adds `/<name>`, whose output row reads `<plugin>: <text>`.
 - Mods hook sxh's engine: `tool.call` (a deny reaches the model as `<tool_use_error><plugin>: reason</tool_use_error>`), `tool.check`, `tool.run`, `tool.judge` (where the auto mode classifier runs), `tool.list`, `tool.describe`, `tool.offer`, `command.run` (every typed command, built-ins included), `command.describe`, `config.describe`, `config.set`, `skill.prompt`, `vcs.isolate`, `vcs.release` and `classic.<Event>` for every settings hook event (`classic.PreToolUse` ask and deny show as a settings hook's). `$.ui.notify` runs the Notification hooks.
 - Mods' host services: `$.fs`, `$.http`, `$.process`, `$.env`, `$.settings`, `$.vcs`, `$.tool`, `$.command` and `$.config`, without permission prompts for `$.fs`, `$.http` and `$.process`, as in Claude Code.
