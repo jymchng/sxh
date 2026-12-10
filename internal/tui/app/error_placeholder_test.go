@@ -21,9 +21,11 @@ func TestErrorPlaceholder(t *testing.T) {
 		{map[string]string{"error_message": "x"}, "auth", placeholderFixed},
 		{map[string]string{"error_message": "x", "error_status": "400"}, "bad_request", ""},
 		{map[string]string{}, "", ""},
-		// turn.failed as sxh-daemon sends it for a credit refusal: no class yet.
-		{map[string]string{"error_message": "Credit balance is too low", "error_status": "400"}, "bad_request", placeholderFixed},
-		{map[string]string{"error_message": "Prompt is too long", "error_status": "400"}, "bad_request", placeholderFixed},
+		// turn.failed carries the class (feature turn_error_class): the
+		// message text is never read.
+		{map[string]string{"error_class": "billing_error", "error_message": "Credit balance is too low", "error_status": "400"}, "bad_request", placeholderFixed},
+		{map[string]string{"error_api": "prompt_too_long", "error_class": "invalid_request", "error_message": "Prompt is too long", "error_status": "400"}, "bad_request", placeholderFixed},
+		{map[string]string{"error_message": "Credit balance is too low", "error_status": "400"}, "bad_request", ""},
 	} {
 		if got := errorRemedy(tc.meta, tc.code); got != tc.want {
 			t.Errorf("%v %q: %q, want %q", tc.meta, tc.code, got, tc.want)

@@ -46,17 +46,6 @@ var (
 		"verification_required": placeholderFixed, "billing_error": placeholderFixed, "cloud_credential_error": placeholderFixed,
 		"invalid_request": placeholderFixed, "model_not_found": placeholderFixed,
 	}
-	// classByMessage and apiByMessage read Claude Code's error text
-	// (providers.TextCreditBalance and its kin) when turn.failed comes
-	// before the turn's metadata names the class.
-	classByMessage = map[string]string{
-		"Credit balance is too low":              "billing_error",
-		"Invalid API key · Fix external API key": "authentication_failed",
-	}
-	apiByMessage = map[string]string{
-		"Prompt is too long": "prompt_too_long",
-		"Your ANTHROPIC_API_KEY belongs to a disabled organization · Update or unset the environment variable": "org_disabled_credential",
-	}
 	// remedyByCode reads sxh-daemon's error_code when the turn record
 	// carries no Claude Code class (an older daemon).
 	remedyByCode = map[string]string{
@@ -66,8 +55,9 @@ var (
 )
 
 // errorRemedy picks the placeholder of a failed turn from its metadata
-// (error_api, error_class, error_status) or, failing that, its
-// error_code.
+// (error_api, error_class, error_status: turn.failed carries them,
+// feature turn_error_class) or, failing that, its error_code. It never
+// reads the message text.
 func errorRemedy(meta map[string]string, code string) string {
 	status, _ := strconv.Atoi(meta["error_status"])
 	if status == 451 {
@@ -77,12 +67,6 @@ func errorRemedy(meta map[string]string, code string) string {
 		return remedyByAPIError[api]
 	}
 	class := meta["error_class"]
-	if class == "" {
-		class = classByMessage[meta["error_message"]]
-	}
-	if api := apiByMessage[meta["error_message"]]; api != "" && class == "" {
-		return remedyByAPIError[api]
-	}
 	if class == "" {
 		if meta["error_message"] == "" && code == "" {
 			return ""
