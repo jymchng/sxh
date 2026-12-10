@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.1.72 — 2026-12-10 — harness fixes: request shapes (wave 7 wire), compaction, titles, /model, trust (wave 7 sessions), agent teams (wave 7 teams)
+
 ### Added
 - **Agent teams (AGENT-16, MSG-22),** as Claude Code 2.1.339's
   experimental teams: `sxh --agent-teams`,
