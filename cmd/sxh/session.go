@@ -204,7 +204,7 @@ func chooseSession(ctx context.Context, link daemonlink.Link, sel selection, in 
 		}
 	}
 	idem := "tui-new-" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	s, err := link.CreateSession(ctx, sel.name, sel.workspace, idem)
+	s, err := link.CreateSession(daemonlink.UserNamed(ctx, sel.name != ""), sel.name, sel.workspace, idem)
 	if untrusted(err) && sel.untrustedOK {
 		name := sel.name
 		if name == "" {
@@ -212,6 +212,7 @@ func chooseSession(ctx context.Context, link daemonlink.Link, sel selection, in 
 		}
 		err = link.Call(ctx, "session.create", map[string]any{
 			"name": name, "workspace_path": sel.workspace, "idempotency_key": idem, "untrusted": "allow",
+			"name_source": map[bool]string{true: "user"}[sel.name != ""],
 		}, &s)
 	}
 	if err != nil {

@@ -247,13 +247,31 @@ func (l *Client) Session(ctx context.Context, id string) (state.SessionInfo, err
 	return s, err
 }
 
+// userNamedKey marks a context whose CreateSession name is the user's.
+type userNamedKey struct{}
+
+// UserNamed marks ctx so that CreateSession records its name as the
+// user's own (session.create {name_source: "user"}, feature
+// session_create_name_source): the name given with sxh --name, shown on
+// the prompt box's rule as Claude Code shows it. named false returns ctx.
+func UserNamed(ctx context.Context, named bool) context.Context {
+	if !named {
+		return ctx
+	}
+	return context.WithValue(ctx, userNamedKey{}, true)
+}
+
 // CreateSession creates a session. The daemon requires a name; an empty
 // one becomes DefaultSessionName(workspace).
 func (l *Client) CreateSession(ctx context.Context, name, workspace, idemKey string) (state.SessionInfo, error) {
+	userNamed := name != "" && ctx.Value(userNamedKey{}) != nil
 	if name == "" {
 		name = DefaultSessionName(workspace, time.Now())
 	}
 	params := map[string]any{"name": name, "workspace_path": workspace, "idempotency_key": idemKey}
+	if userNamed {
+		params["name_source"] = "user"
+	}
 	l.mu.Lock()
 	if l.untrusted[workspace] {
 		params["untrusted"] = "allow"

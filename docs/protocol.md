@@ -177,8 +177,12 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 - `runtime.heapdump {name?}` → `{heap_path, diag_path, diagnostics, report}` — feature `heap_dump` (the `/heapdump` command, CMD-43): the daemon writes a pprof heap profile of itself, `<name>-sxh-daemon.heap.pprof` (`sxh-daemon.heap.pprof` without a name), and `…-diagnostics.json` next to it, both mode 0600, in the daemon user's `~/Desktop` (on Linux with no Desktop folder, the home directory). `name` is a label only: path separators in it are replaced, and the folder is never the caller's choice. `diagnostics` holds the memory figures (`rss`, `peak_rss`, `heap_inuse`, `stack_inuse`, `goroutines`, `open_file_descriptors`, `potential_leaks[]`, …) and `report` the same as text lines. `-32005` with `Couldn't create heap dump: <why>` when the files cannot be written. Not served on a session socket.
 
 ### session
-- `session.create {name, workspace_path, idempotency_key?, env?, profile?, settings?, untrusted?, interactive?}` → `Session`
-  (area create checks may reject with a coded error). `interactive: true`
+- `session.create {name, workspace_path, idempotency_key?, env?, profile?, settings?, untrusted?, interactive?, name_source?}` → `Session`
+  (area create checks may reject with a coded error). `name_source: "user"`
+  (feature `session_create_name_source`) records the name as the user's
+  own (metadata `name_source: "user"`, as a rename does): `sxh --name`
+  sends it, so the prompt box's rule shows the name as Claude Code's does;
+  any other value is `invalid params`. `interactive: true`
   (feature `auto_mode`) marks a session a person's terminal created: with
   no configured default mode it starts in the `auto` permission mode
   ([protocol/permissions.md](protocol/permissions.md#auto-mode)). `profile` and

@@ -26,6 +26,9 @@ func init() {
 	// session.update with a name records metadata name_source "user";
 	// session.overview entries carry it (HUB-22).
 	RegisterFeatures("session_name_source")
+	// session.create {name_source: "user"}: a name given at creation
+	// (sxh --name) is recorded as the user's.
+	RegisterFeatures("session_create_name_source")
 	// session.configure keys for Claude Code's --system-prompt,
 	// --append-system-prompt and --tools (docs/protocol/turns.md).
 	RegisterFeatures("system_prompt_flags", "session_tools", "session_tools_list", "session_betas", "thinking_display", "ignore_persisted_trust", "plan_mode_flags", "subagent_system_prompt", "exclude_dynamic_sections", "session_entrypoint", "structured_output", "session_agents", "system_prompt_snapshot", "project_config_flags", "brief_mode", "advisor", "session_pr_links", "cli_permission_rules", "approval_updated_input", "permission_amend", "permission_local_grants", "thinking_toggle", "ultracode_toggle", "workflow_keyword_ignore", "plan_bypass_available", "sandbox_ask", "sandbox_violations", "subagent_handback")
@@ -88,9 +91,16 @@ func coreRoutes(s *Server) []RouteSpec {
 				// then starts in the auto permission mode when nothing
 				// chose a mode (docs/protocol/permissions.md, Auto mode).
 				Interactive bool `json:"interactive"`
+				// NameSource "user": the name is the user's own (sxh
+				// --name), recorded as session.update records a rename
+				// (feature session_create_name_source).
+				NameSource string `json:"name_source"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			if p.NameSource != "" && p.NameSource != session.NameSourceUser {
+				return nil, jsonrpc.InvalidParams(`name_source must be "user"`)
 			}
 			if p.Name == "" || p.WorkspacePath == "" {
 				return nil, jsonrpc.InvalidParams("name and workspace_path are required")
@@ -125,7 +135,7 @@ func coreRoutes(s *Server) []RouteSpec {
 			}
 			sess, err := app.SessionCreateWith(ctx, application.CreateOptions{
 				Name: p.Name, WorkspacePath: p.WorkspacePath, IdempotencyKey: p.IdempotencyKey, Config: envCfg,
-				AllowUntrusted: allow, Interactive: p.Interactive,
+				AllowUntrusted: allow, Interactive: p.Interactive, NameSource: p.NameSource,
 			})
 			if err != nil {
 				return nil, appErr(err)

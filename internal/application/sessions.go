@@ -158,6 +158,9 @@ type CreateOptions struct {
 	// "auto", as Claude Code's does, unless a default mode is configured
 	// or auto mode is turned off (interactiveStartMode).
 	Interactive bool
+	// NameSource "user" records the name as the user's (sxh --name), as
+	// session.update records a rename.
+	NameSource string
 }
 
 // SessionCreateWith creates a session with lineage and initial
@@ -190,6 +193,9 @@ func (s *Services) SessionCreateWith(ctx context.Context, opts CreateOptions) (*
 	}
 	for k, v := range opts.Metadata {
 		sess.Metadata[k] = v
+	}
+	if opts.NameSource != "" {
+		sess.Metadata[session.MetaNameSource] = opts.NameSource
 	}
 	if opts.Interactive {
 		sess.Metadata[MetaInteractive] = "true"
