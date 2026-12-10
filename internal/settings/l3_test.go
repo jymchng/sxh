@@ -315,7 +315,7 @@ func TestL3RulesApplyAndHotReload(t *testing.T) {
 	sid := e.session(t, c, "approver")
 	ch := watch(t, c, sid)
 
-	e.d.Fake().SetSteps(shell("c1", "env echo one"), say("done"))
+	e.d.Fake().SetSteps(shell("c1", "echo one"), say("done"))
 	e.run(t, c, sid, "go", "COMPLETED")
 	if r := toolResult(t, e.d.Fake(), "c1"); r.IsError || !strings.Contains(r.Content, "one") {
 		t.Fatalf("allowed command result: %+v", r)
@@ -346,7 +346,7 @@ func TestL3RulesApplyAndHotReload(t *testing.T) {
 	if p.SessionID != sid || p.WorkspacePath != e.ws || !has(p.Scopes, "user") || !has(p.Files, e.user) || !has(p.Keys, "permissions.allow") || p.Errors != 0 {
 		t.Fatalf("settings.changed: %+v", p)
 	}
-	e.d.Fake().SetSteps(shell("c2", "env echo two"), say("done"))
+	e.d.Fake().SetSteps(shell("c2", "echo two"), say("done"))
 	e.run(t, c, sid, "again", "COMPLETED")
 	if r := toolResult(t, e.d.Fake(), "c2"); !r.IsError || r.Content != "Permission to use Bash with echo:* has been denied." {
 		t.Fatalf("denied command result: %+v", r)
@@ -568,7 +568,7 @@ func TestL3UpdateAuthorizationAndRefusals(t *testing.T) {
 	if p.By != "owner" || !has(p.Keys, "permissions.allow") || !has(p.Scopes, "local") {
 		t.Fatalf("settings.changed: %+v", p)
 	}
-	e.d.Fake().SetSteps(shell("c1", "env echo one"), say("done"))
+	e.d.Fake().SetSteps(shell("c1", "echo one"), say("done"))
 	e.run(t, owner, sid, "go", "COMPLETED")
 	if r := toolResult(t, e.d.Fake(), "c1"); r.IsError || len(approvals(t, owner, sid)) != 0 {
 		t.Fatalf("the written rule is not in effect: %+v", r)
