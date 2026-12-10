@@ -154,4 +154,13 @@ func TestMentionAcceptInserts(t *testing.T) {
 	term.WaitFor("+ my notes.txt")
 	term.Send(harness.KeyTab)
 	term.WaitFor(promptGlyph + ` @"my notes.txt"`)
+
+	// Sent, the prompt shows what the mentions read right under it.
+	term.Send(harness.Ctrl('u'))
+	submit(term, "e2e hello @small.txt and @src")
+	s := term.WaitFor("Listed directory src/")
+	p := s.Row(promptGlyph + " e2e hello @small.txt")
+	if p < 0 || !strings.Contains(s.Lines[p+1], "⎿  Read small.txt (1 line)") || !strings.Contains(s.Lines[p+2], "⎿  Listed directory src/") {
+		t.Fatalf("the mention rows are not under the prompt:\n%s", s.Framed())
+	}
 }
