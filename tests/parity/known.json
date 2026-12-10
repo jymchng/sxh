@@ -17,15 +17,6 @@
   "location": ""
  },
  {
-  "id": "a-local-command",
-  "class": "a",
-  "field": "^(count\\[.*\\]|body\\..*)$",
-  "run": "^model/switch",
-  "title": "/model's local-command record is sent to the model",
-  "note": "After /model sonnet, sxh's next request starts with the local-command caveat, <command-name>/model</command-name> and its stdout as the first user message; Claude Code 2.1.339 leaves the record out of the request (its first user message is the prompt). sxh also answers \"Set model to `sonnet`\" (Claude Code: \"Set model to Sonnet 5.5\"), shows \"Model \\\"sonnet\\\" isn't recognized · context assumed to be 1m tokens\", and sends 16 tools for claude-sonnet-5-5 where Claude Code sends 13.",
-  "location": "internal/homestore or internal/history (local command records in the model context), internal/tui/app (/model text), internal/providers/models.go (model table)"
- },
- {
   "id": "a-title-body",
   "field": "^body\\..*$",
   "class": "a",
