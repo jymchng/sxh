@@ -27,11 +27,11 @@ func TestChildrenShareInstructionsAndAgentMemoryScope(t *testing.T) {
 		args, _ := json.Marshal(map[string]any{"description": typ + " run", "prompt": prompt, "subagent_type": typ, "run_in_background": false})
 		return fake.ToolCall{ID: id, Name: "Agent", Args: args}
 	}
-	// Claude Code's place: <project>/.claude/agent-memory/<agent>/
+	// Claude Code's place, in sxh's project folder: <project>/.sxh/agent-memory/<agent>/
 	// (owner decision 2026-12-09, question 19), written with Write as
 	// Claude Code's memory is.
 	repo, _ := filepath.EvalSymlinks(h.ws)
-	agentDir := filepath.Join(repo, ".claude", "agent-memory", "scribe")
+	agentDir := filepath.Join(repo, ".sxh", "agent-memory", "scribe")
 	write, _ := json.Marshal(map[string]any{"file_path": filepath.Join(agentDir, "MEMORY.md"), "content": "- [Notes](notes.md) — AGENT-FACT-42\n"})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{
@@ -73,7 +73,7 @@ func TestChildrenShareInstructionsAndAgentMemoryScope(t *testing.T) {
 		t.Fatalf("memory write in the agent scope: %q", got)
 	}
 	if _, err := os.Stat(filepath.Join(agentDir, "MEMORY.md")); err != nil {
-		t.Fatalf("agent memory file not under <project>/.claude/agent-memory/scribe/: %v", err)
+		t.Fatalf("agent memory file not under <project>/.sxh/agent-memory/scribe/: %v", err)
 	}
 
 	// A later run of the same agent type sees what an earlier run saved.

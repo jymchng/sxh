@@ -1111,7 +1111,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	// The entrypoint goes to every child: a subagent of a -p session is
 	// headless too (Claude Code's Agent tool and Bash texts, the
 	// run_in_background rule above).
-	inherited := []string{ConfigProvider, ConfigModel, ConfigEffort, ConfigEntrypoint}
+	inherited := []string{ConfigProvider, ConfigModel, ConfigEffort, ConfigEntrypoint, ConfigThinkingDisplay}
 	if fork {
 		// The fork sends its parent's system prompt (Claude Code's fork
 		// reuses the rendered prompt): the keys that shape it.

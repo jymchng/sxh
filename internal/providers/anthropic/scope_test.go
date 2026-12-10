@@ -186,7 +186,8 @@ func TestScopeBetaRefusedRetry(t *testing.T) {
 	}
 }
 
-// Other HTTP 400s are not retried, and the refusal retry happens once:
+// Other recognised HTTP 400s are not retried (an unrecognised one gets
+// the blind heals, blindHeal), and the refusal retry happens once:
 // a second refusal is the turn's error.
 func TestScopeRefusalOtherErrors(t *testing.T) {
 	t.Setenv("_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL", "1")
@@ -196,7 +197,7 @@ func TestScopeRefusalOtherErrors(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		if n == 1 {
-			_, _ = io.WriteString(w, `{"type":"error","error":{"type":"invalid_request_error","message":"messages: at least one message is required"}}`)
+			_, _ = io.WriteString(w, `{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}`)
 			return
 		}
 		_, _ = io.WriteString(w, scopeRefusal)
@@ -217,5 +218,30 @@ func TestScopeNotFirstParty(t *testing.T) {
 	got := capture(t, mcpConversation("Bash", "mcp__linkedin__search_people"))
 	if strings.Contains(got, "scope") || strings.Contains(got, betaPromptCachingScope) {
 		t.Fatalf("scope off the first party:\n%s", got)
+	}
+}
+
+// A persistent 400 that names nothing is sent six times, as Claude Code
+// 2.1.339 does: without thinking-token-count, without the display, with
+// the tools inline, then without each again.
+func TestBlindHeal400(t *testing.T) {
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		seen = append(seen, r.Header.Get("anthropic-beta")+"|"+string(b))
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"type":"error","error":{"type":"invalid_request_error","message":"messages: text content blocks must be non-empty"}}`)
+	}))
+	t.Cleanup(srv.Close)
+	a := New(Options{BaseURL: srv.URL, Model: "claude-opus-5-5", Client: srv.Client()})
+	if err := drain(t, a, mcpConversation("Bash")); err == nil {
+		t.Fatal("want the 400 as the error")
+	}
+	if len(seen) < 2 || len(seen) > 6 {
+		t.Fatalf("requests = %d, want 2..6", len(seen))
+	}
+	if strings.Contains(strings.SplitN(seen[1], "|", 2)[0], betaThinkingTokenCount) {
+		t.Fatalf("second attempt still sends %s: %s", betaThinkingTokenCount, seen[1][:200])
 	}
 }

@@ -21,6 +21,13 @@ import (
 //   - then alwaysThinkingEnabled: false turns it off;
 //   - else models that support thinking think.
 //
+// Claude Code 2.1.339 sends adaptive thinking to the models that always
+// think adaptively (every adaptive model but the 4.6 ones) even with
+// alwaysThinkingEnabled: false or MAX_THINKING_TOKENS=0 (parity harness,
+// 2026-12-09: thinking/off still sends {type:"adaptive"}, the effort and
+// context_management); the session switch, --thinking and
+// CLAUDE_CODE_DISABLE_THINKING still turn it off.
+//
 // CLAUDE_CODE_DISABLE_THINKING (SXH_DISABLE_THINKING) sends no thinking
 // at all, over everything else. A model that rejects disabled thinking
 // keeps thinking when it is turned off otherwise.
@@ -47,6 +54,9 @@ type thinking struct {
 	budget int
 	// noAdaptive: CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING.
 	noAdaptive bool
+	// soft: off comes from alwaysThinkingEnabled or MAX_THINKING_TOKENS=0,
+	// which the always-adaptive models ignore.
+	soft bool
 }
 
 // envTrue is Claude Code's truthy variable test (1, true, yes, on).
@@ -114,10 +124,11 @@ func resolveThinking(lookup netx.Lookup, switchValue string, snap *settings.Snap
 	}
 	if hasBudget {
 		t.off = budget == 0
+		t.soft = t.off
 		return t
 	}
 	if v, set := snap.Bool(settings.KeyThinking); set && !v {
-		t.off = true
+		t.off, t.soft = true, true
 	}
 	return t
 }
@@ -132,6 +143,9 @@ func (t thinking) applyTo(req *providers.Request, info providers.ModelInfo) {
 		req.Thinking = providers.ThinkingBudget
 	}
 	off := t.off && (t.forced || !info.RejectsDisabledThinking)
+	if off && t.soft && info.ThinkingMode == providers.ThinkingAdaptive && !adaptiveOptional(info.ID) {
+		off = false
+	}
 	switch {
 	case off:
 		req.Thinking = providers.ThinkingDisabled

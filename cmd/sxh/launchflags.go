@@ -686,6 +686,10 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	}
 	if f.thinkingDisplay != "" {
 		c["thinking_display"] = f.thinkingDisplay
+	} else if f.nonInteractive && f.outputFormat == formatStreamJSON {
+		// Claude Code 2.1.339 sends thinking.display "updates" when the
+		// output shows thinking (stream-json), "omitted" otherwise.
+		c["thinking_display"] = "updates"
 	}
 	if f.ignoreTrust {
 		c["ignore_persisted_trust"] = "true"

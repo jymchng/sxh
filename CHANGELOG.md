@@ -12,6 +12,72 @@
   - stream-json `result`: `fast_mode_state`, `subagent_stats`, `ttft_ms`, `ttft_stream_ms`, `time_to_request_ms`, `first_content_frame_ms`, `model_usage_since_last_result`, Claude Code's full `usage` keys, `modelUsage` with `maxOutputTokens`, `thinkingTokens`, the 5m/1h cache-write counts, `canonicalModel` and provider `firstParty` for the Anthropic API; `modelUsage` and cost are cumulative over the process; `costBasis` is `list` (or `unknown` without a price); `num_turns` counts one plus one per tool result; the json result has no `written_at` or `model_usage_since_last_result`; an API error result has `stop_reason` `stop_sequence` and no timings; a local command's result has no `api_error_status`; `begun_message_ids` with `--include-partial-messages`.
   - stream-json messages: the subagent fields (`agent_id`, `subagent_type`, `task_description`), `tool_use_result` as Claude Code's objects, `tool_result_meta`, the `stream_event` sequence from `message_start` (after `system/status` `requesting`, each block's assistant message before its `content_block_stop`); the synthetic assistant message of an API error (`error`, `is_api_error_message`); task messages with `written_at`, the Agent prompt and the report as the notification's summary; `served_by_anthropic` for the Anthropic API itself; `system/api_retry` counts retries from 1 (`max_retries` 10) and names `server_error`.
   - `CLAUDE_CODE_FORWARD_SUBAGENT_TEXT` (`SXH_FORWARD_SUBAGENT_TEXT`) works as `--forward-subagent-text`.
+### Fixed (sessions, parity with Claude Code 2.1.339)
+- **Compaction keeps the conversation.** `/compact` summarizes the whole
+  conversation, the last answer included, and keeps nothing after the
+  summary; the compaction request has Claude Code's shape (the
+  conversation's system message, thinking, effort and context_management)
+  instead of dropping the last round.
+- **Session titles:** no title request in `-p` (Claude Code makes one only
+  interactively); the small, fast model on an anthropic provider is
+  `claude-haiku-5-5` behind a base URL too (titles, WebFetch, the Explore
+  agent, hooks).
+- **`/model` in a session:** a family alias (opus, sonnet, haiku, fable)
+  resolves to Claude Code's model with the notice "Set model to Sonnet
+  5.5"; the false "isn't recognized · 1m tokens" warning is gone; local
+  command records that open a conversation are not sent to the model.
+- **Workspace trust** also reads `hasTrustDialogAccepted` from
+  `~/.sxh.json` with Claude Code's precedence; a project can never trust
+  itself, and the home folder is never trusted from the file.
+- **Daemon start:** a daemon that is alive but slow is waited for up to
+  two minutes, with a progress line and a clear message at the limit.
+- **Project agent memory** lives in `<project>/.sxh/agent-memory/` (and
+  `agent-memory-local/`); existing memory is moved once from
+  `~/.sxh/projects/<slug>/agent-memory/` and copied from `.claude/`.
+- **Hook inputs** carry `scratchpad_dir` when the session has a scratchpad
+  (`CLAUDE_CODE_SCRATCHPAD_DIR` / `SXH_SCRATCHPAD_DIR`).
+
+### Changed (wire parity with Claude Code 2.1.339)
+- **Betas:** advisor-tool is no longer sent, and inline-tools only with
+  `CLAUDE_CODE_INLINE_TOOLS` (or `SXH_INLINE_TOOLS`). Added per-turn-control (the turn's effort as
+  `output_config` on the environment system message, dropped once if
+  the API refuses it) and mid-conversation-system-clear-at on the first
+  party. api.anthropic.com still gets no Claude Code identity.
+- **Effort and thinking:**
+  - The default effort is `medium` for claude-opus-5-5, claude-sonnet-5-5,
+    claude-haiku-5-5 and claude-fable-5-2, and stays `high` elsewhere.
+  - `alwaysThinkingEnabled: false` and `MAX_THINKING_TOKENS=0` no longer
+    turn off the adaptive thinking of the 5.5 models.
+  - `sxh -p --output-format stream-json` asks for `thinking.display`
+    `updates` (thinking-display-updates beta).
+- **Requests:**
+  - One message cache breakpoint: the message before the last is no
+    longer pinned.
+  - Replayed Bash results carry `is_error`, Agent results are text
+    blocks, and a replayed Edit input gets `replace_all: false`.
+  - An HTTP 400 that names nothing is retried as Claude Code does:
+    without thinking-token-count, then without the display, then with
+    the tools inline, six requests in all.
+- **Prompts:**
+  - Per-model sections:
+    - claude-opus-5-5: the games paragraph.
+    - claude-haiku-5-5: the autonomy paragraphs.
+    - claude-opus-5: "# Delivering work" and "# Corrections".
+    - claude-fable-5-2: the model's introduction, the games paragraph,
+      "# Finishing work" and "# Memory, notes and feedback".
+    - claude-opus-4-8: the reminder-tags line.
+  - The Write and Edit result texts are Claude Code's ("The file X has
+    been updated successfully.", "File created successfully at: X", with
+    the file-state note).
+  - New Bash text in `-p` for running in the background.
+  - New Agent.model sentence on costlier models.
+  - AskUserQuestion has no option `preview` unless a preview format is
+    set.
+- **Fallback:** `--fallback-model` takes over after the third 529 (it was
+  the second) and sends the alias as the model id (`sonnet` →
+  `claude-sonnet-5-5`), keeping thinking and effort.
+- **`api_retry` (stream-json):** `attempt` counts from 1, `max_retries`
+  is the retry limit, and a 5xx is `server_error`.
 
 ## v0.1.71 — 2026-12-10 — the side-by-side parity harness (wave 5); headless, configuration, memory, permissions (wave 6B)
 

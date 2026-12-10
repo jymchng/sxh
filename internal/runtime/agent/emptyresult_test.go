@@ -248,7 +248,7 @@ func TestStoredEmptyErrorResultsReplayAnthropic(t *testing.T) {
 	want := `[{"content":"Exit code 143","is_error":true,"tool_use_id":"c1","type":"tool_result"},` +
 		`{"content":"Command failed with no output","is_error":true,"tool_use_id":"c2","type":"tool_result"},` +
 		`{"content":"Command failed with no output","is_error":true,"tool_use_id":"c3","type":"tool_result"},` +
-		`{"content":"(Bash completed with no output)","tool_use_id":"c4","type":"tool_result"},` +
+		`{"content":"(Bash completed with no output)","is_error":false,"tool_use_id":"c4","type":"tool_result"},` +
 		`{"content":"Exit code 137\nCommand timed out after 1m 30s","is_error":true,"tool_use_id":"c5","type":"tool_result"}]`
 	if string(raw) != want {
 		t.Fatalf("replayed results:\n%s\nwant\n%s", raw, want)

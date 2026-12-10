@@ -141,7 +141,7 @@ func TestLoopToolCallRoundTrip(t *testing.T) {
 	foundResult := false
 	for _, m := range reqs[2].Messages {
 		for _, b := range m.Blocks {
-			if tr2, ok := b.(providers.ToolResultBlock); ok && strings.Contains(tr2.Content, "wrote") {
+			if tr2, ok := b.(providers.ToolResultBlock); ok && strings.Contains(tr2.Content, "File created successfully at:") {
 				foundResult = true
 			}
 		}

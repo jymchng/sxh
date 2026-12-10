@@ -204,3 +204,24 @@ func TestSessionAutoNameOff(t *testing.T) {
 		t.Fatalf("%d title requests with auto_name off", n)
 	}
 }
+
+// Claude Code 2.1.339 makes no title request in -p: a session driven as
+// by -p (entrypoint sdk-cli) is not titled.
+func TestSessionAutoNameNotInPrintMode(t *testing.T) {
+	d, _ := startWS(t, func(c *configT) { on := true; c.Agents.AutoName = &on })
+	ctx := context.Background()
+	c := d.Client(t)
+	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{
+		{Match: "<session>", Steps: []fakeStep{{Text: []string{`{"title":"calc.py bug"}`}}}, Then: "repeat_last"},
+		{Match: "calc.py", Steps: []fakeStep{{Text: []string{"done"}}}, Then: "repeat_last"},
+	}})
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "entrypoint": "sdk-cli"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	submitAndWait(t, d, c, sid, "Read calc.py and tell me the bug in one sentence.", "COMPLETED")
+	time.Sleep(300 * time.Millisecond)
+	if n := len(titleRequests(d.Fake().Requests())); n != 0 {
+		t.Fatalf("%d title requests in print mode", n)
+	}
+}

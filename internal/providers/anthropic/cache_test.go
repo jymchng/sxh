@@ -189,7 +189,7 @@ msg 1 assistant tool_use Bash -
 msg 2 user tool_result -
 msg 3 assistant tool_use Bash -
 msg 4 user tool_result -
-msg 5 assistant text "done" ephemeral
+msg 5 assistant text "done" -
 msg 6 user text "Now say bye in two words." ephemeral
 `,
 	}, {
@@ -203,7 +203,7 @@ system "Stay inside the workspace." ephemeral
 tools 2, 0 with cache_control
 msg 0 user string "run it"
 msg 1 system string "# Environment"
-msg 2 assistant tool_use Bash ephemeral
+msg 2 assistant tool_use Bash -
 msg 3 user tool_result ephemeral
 `,
 	}, {
@@ -218,7 +218,7 @@ msg 0 user string "Create notes.txt"
 msg 1 system string "# Environment"
 msg 2 assistant tool_use Bash -
 msg 3 user tool_result -
-msg 4 assistant text "done" ephemeral
+msg 4 assistant text "done" -
 msg 5 user text "Now say bye." ephemeral
 `,
 	}, {
@@ -232,7 +232,7 @@ msg 5 user text "Now say bye." ephemeral
 system "Stay inside the workspace." ephemeral
 tools 2, 0 with cache_control
 msg 0 user string "This session is being cont"
-msg 1 assistant text "bye" ephemeral
+msg 1 assistant text "bye" -
 msg 2 user string "Say again."
 msg 3 system text "The following deferred too" ephemeral
 `,
@@ -265,7 +265,7 @@ system "Available tools: Bash, Rea" ephemeral
 tools 2, 0 with cache_control
 msg 0 user string "Run it."
 msg 1 system string "# Environment"
-msg 2 assistant tool_use Bash ephemeral
+msg 2 assistant tool_use Bash -
 msg 3 user tool_result ephemeral
 `,
 	}, {
@@ -323,7 +323,7 @@ msg 0 user text "<system-reminder>" ephemeral
 system "Stay inside the workspace." ephemeral
 tools 2, 0 with cache_control
 msg 0 user string "go"
-msg 1 assistant text "The agent is still running" ephemeral
+msg 1 assistant text "The agent is still running" -
 msg 2 user text "<system-reminder>notificat" ephemeral
 `,
 	}, {
@@ -338,7 +338,7 @@ msg 2 user text "<system-reminder>notificat" ephemeral
 		want: `system "You are sxh, an autonomous" ephemeral
 system "You are a subagent." ephemeral
 msg 0 user string "Run echo sub."
-msg 1 assistant tool_use Bash ephemeral
+msg 1 assistant tool_use Bash -
 msg 2 user tool_result ephemeral
 `,
 	}, {
@@ -414,7 +414,7 @@ system "You are sxh, an autonomous" ephemeral 1h
 system "Stay inside the workspace." ephemeral 1h
 tools 2, 0 with cache_control
 msg 0 user string "run it"
-msg 1 assistant tool_use Bash ephemeral 1h
+msg 1 assistant tool_use Bash -
 msg 2 user tool_result ephemeral 1h
 `,
 	}, {
@@ -466,7 +466,7 @@ system "You are sxh, an autonomous" ephemeral 1h
 system "Stay inside the workspace." ephemeral 1h
 tools 2, 0 with cache_control
 msg 0 user string "run it"
-msg 1 assistant tool_use Bash ephemeral
+msg 1 assistant tool_use Bash -
 msg 2 user tool_result ephemeral
 `,
 	}}
@@ -476,7 +476,7 @@ msg 2 user tool_result ephemeral
 				t.Setenv(k, v)
 			}
 			if got := capture(t, c.req); got != c.want {
-				t.Fatalf("skeleton:\n%s\nwant (Claude Code 2.1.337):\n%s", got, c.want)
+				t.Fatalf("skeleton:\n%s\nwant (Claude Code 2.1.337; 2.1.339 without the pinned breakpoint):\n%s", got, c.want)
 			}
 		})
 	}

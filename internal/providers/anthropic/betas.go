@@ -17,17 +17,19 @@ import (
 //
 //	claude-code-20250219, interleaved-thinking-2025-05-14,
 //	context-management-2025-06-27, mid-conversation-tool-changes-2026-07-01,
-//	inline-tools-2026-09-15, advisor-tool-2026-03-01,
-//	thinking-token-count-2026-05-13, advanced-tool-use-2025-11-20,
-//	effort-2025-11-24
+//	per-turn-control-2026-07-01, thinking-token-count-2026-05-13,
+//	advanced-tool-use-2025-11-20, effort-2025-11-24
 //
-// An interactive call adds thinking-display-updates-2026-08-18 (with
-// thinking.display "updates") and, on the main conversation,
+// (parity harness, 2026-12-09: 2.1.339 sends neither inline-tools nor
+// advisor-tool by default; inline-tools only with CLAUDE_CODE_INLINE_TOOLS
+// set). A call with thinking.display "updates" (stream-json and
+// interactive sessions) adds thinking-display-updates-2026-08-18 and an
+// interactive call on the main conversation
 // dangerous-tool-use-2026-09-03. An interactive call without a thinking
 // display (the one-prompt helpers: title, namer, summary) sends
 // redact-thinking-2026-02-12 after interleaved-thinking. The first-party
-// API adds prompt-caching-scope, thinking-binding-controls and
-// cache-diagnosis. With CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS only
+// API adds prompt-caching-scope, thinking-binding-controls,
+// cache-diagnosis and mid-conversation-system-clear-at. With CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS only
 // claude-code, interleaved-thinking and effort are left.
 //
 // Not sent: afk-mode (it goes with the auto-mode "safeguards" field of
@@ -45,7 +47,8 @@ const (
 	betaRedactThinking          = "redact-thinking-2026-02-12"
 	betaMidConvToolChanges      = "mid-conversation-tool-changes-2026-07-01"
 	betaInlineTools             = "inline-tools-2026-09-15"
-	betaAdvisorTool             = "advisor-tool-2026-03-01"
+	betaPerTurnControl          = "per-turn-control-2026-07-01"
+	betaMidConvSystemClear      = "mid-conversation-system-clear-at-2026-08-21"
 	betaThinkingTokenCount      = "thinking-token-count-2026-05-13"
 	betaEffort                  = "effort-2025-11-24"
 	betaDangerousToolUse        = "dangerous-tool-use-2026-09-03"
@@ -132,7 +135,10 @@ type wireFacts struct {
 	contextManagement bool
 	// midConversation: the model accepts mid-conversation changes.
 	midConversation bool
-	inlineTools     bool
+	// inlineTools: CLAUDE_CODE_INLINE_TOOLS is set to a true value.
+	inlineTools bool
+	// perTurn: per-turn-control was not refused.
+	perTurn bool
 	// toolSearch: the request defers tools behind ToolSearch.
 	toolSearch bool
 	effort     bool
@@ -162,12 +168,18 @@ func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
 			head = append(head, betaPromptCachingScope)
 		}
 		if f.midConversation {
+			if f.firstParty {
+				head = append(head, betaMidConvSystemClear)
+			}
 			head = append(head, betaMidConvToolChanges)
 			if f.inlineTools {
 				head = append(head, betaInlineTools)
 			}
+			if f.perTurn {
+				head = append(head, betaPerTurnControl)
+			}
 		}
-		head = append(head, betaAdvisorTool, betaThinkingTokenCount)
+		head = append(head, betaThinkingTokenCount)
 		if f.toolSearch {
 			head = append(head, betaAdvancedToolUse)
 		}
@@ -217,7 +229,7 @@ func (a *Adapter) setBetas(h http.Header, names []string) {
 // healableBetas are the betas dropped when the endpoint refuses them.
 var healableBetas = []string{
 	betaClaudeCode, betaInterleavedThinking, betaRedactThinking,
-	betaMidConvToolChanges, betaInlineTools, betaAdvisorTool,
+	betaMidConvToolChanges, betaInlineTools, betaPerTurnControl, betaMidConvSystemClear,
 	betaThinkingTokenCount, betaEffort, betaDangerousToolUse,
 	betaThinkingDisplayUpdates, betaThinkingBindingControls,
 }
@@ -266,6 +278,14 @@ func (a *Adapter) resolveDisplay(req providers.Request, f wireFacts, lookup func
 		return "", false
 	}
 	d, explicit := req.ThinkingDisplay, req.ThinkingDisplay != ""
+	if d == providers.ThinkingUpdates {
+		// A headless session whose output shows thinking (-p
+		// --output-format stream-json): "updates", as interactively.
+		if envFalse(lookup, envThinkingDisplayUpdates) || a.refused.has(betaThinkingDisplayUpdates) {
+			return providers.ThinkingOmitted, false
+		}
+		return d, true
+	}
 	if !explicit {
 		switch {
 		case !req.Interactive:
