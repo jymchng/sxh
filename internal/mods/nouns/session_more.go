@@ -13,6 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/jsrt"
 	"github.com/sxh-io/sxh/internal/mods/events"
 	"github.com/sxh-io/sxh/internal/mods/host"
+	"github.com/sxh-io/sxh/internal/mods/render"
 )
 
 // rowNameRE is a plugin's row name after "<plugin>.".
@@ -123,11 +124,18 @@ func sessionMoreMethods() []host.Method {
 			}
 			return e, nil
 		}, Call: func(c *host.Call) (host.Value, error) {
+			if c.Dispatch.Event == "command.run" {
+				// Claude Code 2.1.341's host check (live).
+				return nil, &host.Failed{Text: c.Mod.Name + ": session.load: called from a command.run hook, it would swap the conversation that hook is holding; call it from a later event (turn.complete) (host check)"}
+			}
 			s := session(c)
 			if s == nil {
 				return nil, fmt.Errorf("refused: no terminal draws this session")
 			}
 			before := c.Session.ID
+			if v, ok, err := loadRows(c, s); ok || err != nil {
+				return v, err
+			}
 			v, err := s.ClientCall(c.Ctx, c.Mod.Name, "session.load", c.Input, true)
 			if err != nil {
 				return nil, fmt.Errorf("refused: no terminal draws this session")
@@ -155,4 +163,91 @@ func sessionMoreMethods() []host.Method {
 			return jsrt.NewObject("skip", "the terminal did not bind a new conversation"), nil
 		}},
 	}
+}
+
+// loadRows binds a conversation from rows with handles, as Claude Code
+// 2.1.341 does (live): { id, messages } with id the bound conversation
+// rewinds it through the last row with a handle; { messages } branches
+// it there into a new session the terminal switches to. Rows with no
+// handle are user texts that join as the plugin's notes before the next
+// prompt. The terminal makes the switch once the turn ends; the answer
+// is the conversation's id at once. ok is false for the forms the
+// terminal binds alone (/clear's { messages: [] }, /resume's { id }).
+func loadRows(c *host.Call, s *render.Session) (host.Value, bool, error) {
+	list, _ := field(c.Input, "messages").([]any)
+	id := jsrt.StringField(c.Input, "id")
+	if len(list) == 0 {
+		return nil, false, nil
+	}
+	b, err := backend(c)
+	if err != nil {
+		return nil, true, err
+	}
+	if id != "" && id != c.Session.ID {
+		return jsrt.NewObject("skip", "rows rewind the bound conversation only"), true, nil
+	}
+	rows := make([]map[string]any, 0, len(list))
+	for _, r := range list {
+		m, _ := jsrt.Plain(r).(map[string]any)
+		rows = append(rows, m)
+	}
+	plan, err := b.ModsLoadPlan(c.Ctx, c.Session.ID, rows)
+	if err != nil {
+		return nil, true, err
+	}
+	notes := func(to string) error {
+		for _, t := range plan.Notes {
+			if _, err := b.ModsAppend(c.Ctx, to, events.AppendRow{Plugin: c.Mod.Name, Type: "user", Texts: []string{t}, UUID: newUUID()}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if id == "" && plan.AtItem == "" {
+		// Nothing kept: a new conversation, as /clear, with the notes.
+		v, err := s.ClientCall(c.Ctx, c.Mod.Name, "session.load", jsrt.NewObject("messages", []any{}), true)
+		if err != nil {
+			return nil, true, fmt.Errorf("refused: no terminal draws this session")
+		}
+		if skip := jsrt.StringField(v, "skip"); skip != "" {
+			return jsrt.NewObject("skip", skip), true, nil
+		}
+		h := c.Host()
+		deadline := time.Now().Add(15 * time.Second)
+		for h != nil && time.Now().Before(deadline) {
+			if now := h.Session().ID; now != c.Session.ID {
+				return jsrt.NewObject("id", now), true, notes(now)
+			}
+			select {
+			case <-c.Ctx.Done():
+				return nil, true, c.Ctx.Err()
+			case <-time.After(20 * time.Millisecond):
+			}
+		}
+		return jsrt.NewObject("skip", "the terminal did not bind a new conversation"), true, nil
+	}
+	if id != "" { // rewind
+		args := jsrt.NewObject("session_id", id, "rewind_item", plan.AtItem, "position", "after")
+		if plan.AtItem == "" {
+			if plan.First == "" {
+				return jsrt.NewObject("id", id), true, notes(id) // nothing to cut
+			}
+			args = jsrt.NewObject("session_id", id, "rewind_item", plan.First, "position", "before")
+		}
+		if _, err := s.ClientCall(c.Ctx, c.Mod.Name, "session.load", args, false); err != nil {
+			return nil, true, fmt.Errorf("refused: no terminal draws this session")
+		}
+		return jsrt.NewObject("id", id), true, notes(id)
+	}
+	branch, err := b.ModsBranch(c.Ctx, c.Session.ID, plan.AtItem)
+	if err != nil {
+		return nil, true, err
+	}
+	if err := notes(branch); err != nil {
+		return nil, true, err
+	}
+	if _, err := s.ClientCall(c.Ctx, c.Mod.Name, "session.load", jsrt.NewObject("branch", branch, "from", c.Session.ID), false); err != nil {
+		return nil, true, fmt.Errorf("refused: no terminal draws this session")
+	}
+	return jsrt.NewObject("id", branch), true, nil
 }

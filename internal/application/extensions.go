@@ -28,6 +28,7 @@ type extensions struct {
 	planFiles         PlanFileFunc
 	guideSetup        GuideSetupFunc
 	agentForker       AgentForker
+	sessionBrancher   SessionBrancher
 	compactionLookup  CompactionLookup
 	validators        map[string][]ConfigValidator
 	rewriters         []ConfigRewriter
@@ -398,6 +399,23 @@ func (s *Services) SetAgentForker(f AgentForker) {
 	s.ext.mu.Lock()
 	defer s.ext.mu.Unlock()
 	s.ext.agentForker = f
+}
+
+// SessionBrancher copies a session's conversation through one item into
+// a new session and returns its id (the history module's fork).
+type SessionBrancher func(ctx context.Context, sessionID, atItemID string) (string, error)
+
+// SetSessionBrancher installs the fork behind $.session.load's branch.
+func (s *Services) SetSessionBrancher(f SessionBrancher) {
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.sessionBrancher = f
+}
+
+func (s *Services) sessionBrancherFn() SessionBrancher {
+	s.ext.mu.RLock()
+	defer s.ext.mu.RUnlock()
+	return s.ext.sessionBrancher
 }
 
 func (s *Services) agentForkerFn() AgentForker {

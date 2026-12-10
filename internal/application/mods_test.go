@@ -747,3 +747,71 @@ export const register = on => {
 		}
 	}
 }
+
+// TestModsAppendMidTurn: a user row appended while a turn runs reaches the
+// turn's next request as a system message after the tool results, as
+// Claude Code 2.1.341 sends it (live) (MOD-138).
+func TestModsAppendMidTurn(t *testing.T) {
+	app := newServicesWith(t, nil)
+	f := fakeOf(t, app)
+	f.SetSteps(fake.ToolCallStep{CallID: "c1", Tool: "Read", Args: []byte(`{"file_path":"a.txt"}`)}, fake.TextStep{Chunks: []string{"done"}})
+	dir := modPlugin(t, "mid", `
+export const register = on => {
+  let steps = 0
+  on('turn.step', async function* ($, e, next) {
+    // While the first request streams: the row waits for the second,
+    // after the tool's result (tool.call is the engine's, which this
+    // package's tests run without).
+    if (++steps === 1) await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: 'MID-NOTE' }] } })
+    return yield* next(e)
+  })
+}`)
+	ws := filepath.Join(t.TempDir(), "ws")
+	a, err := app.SessionCreateWith(context.Background(), application.CreateOptions{Name: "mid", WorkspacePath: ws,
+		Config: map[string]string{"plugin_dirs": dir, "permission_mode": "bypassPermissions"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	tr, err := app.TurnSubmit(ctx, a.ID, "read it", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, a.ID, tr.ID)
+	reqs := f.Requests()
+	if len(reqs) < 2 {
+		t.Fatalf("requests: %d", len(reqs))
+	}
+	first, _ := json.Marshal(reqs[0])
+	second, _ := json.Marshal(reqs[1])
+	if strings.Contains(string(first), "MID-NOTE") {
+		t.Error("the note reached the request before the call")
+	}
+	if !strings.Contains(string(second), `Note from the mid plugin, not from the user:\nMID-NOTE`) || strings.Contains(string(second), `<system-reminder>\nNote from the mid`) {
+		t.Errorf("the note is not a bare system text in the next request")
+	}
+}
+
+// TestModsAgentRegisterBareName: a name in BareAgentNames goes without the
+// prefix to the first plugin that registers it; another plugin's is
+// prefixed; any other name, a shipped one included, is prefixed as
+// Claude Code 2.1.341 does (live) (MOD-139).
+func TestModsAgentRegisterBareName(t *testing.T) {
+	application.BareAgentNames["left-to-plugins"] = true
+	t.Cleanup(func() { delete(application.BareAgentNames, "left-to-plugins") })
+	app := newServicesWith(t, nil)
+	a := modSession(t, app)
+	ctx := context.Background()
+	spec := func(n string) map[string]any { return map[string]any{"name": n, "description": "d", "prompt": "p"} }
+	for _, c := range []struct{ plugin, short, want string }{
+		{"one", "left-to-plugins", "left-to-plugins"},
+		{"one", "left-to-plugins", "left-to-plugins"}, // re-registered by its owner
+		{"two", "left-to-plugins", "two:left-to-plugins"},
+		{"one", "Explore", "one:Explore"},
+	} {
+		got, _, err := app.ModsAgentRegister(ctx, a.ID, c.plugin, spec(c.short))
+		if err != nil || got != c.want {
+			t.Errorf("%s registers %s: %q, %v; want %q", c.plugin, c.short, got, err, c.want)
+		}
+	}
+}

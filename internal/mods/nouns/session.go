@@ -44,6 +44,10 @@ type Backend interface {
 	// ModsAgentCall runs a tool as an agent's own call ($.agent.call):
 	// agentID "" is the main conversation.
 	ModsAgentCall(ctx context.Context, sessionID, agentID, tool, callID string, input any) (events.CallResult, error)
+	// ModsLoadPlan reads $.session.load's rows against the session's
+	// conversation; ModsBranch forks it through one item.
+	ModsLoadPlan(ctx context.Context, sessionID string, rows []map[string]any) (events.LoadPlan, error)
+	ModsBranch(ctx context.Context, sessionID, atItem string) (string, error)
 	// ModsAgentRegister defines a plugin's agent type for the session
 	// ($.agent.register): its full name, and what takes it out again.
 	ModsAgentRegister(ctx context.Context, sessionID, plugin string, spec map[string]any) (name string, dispose func(), err error)
@@ -228,7 +232,7 @@ func init() {
 			return jsrt.NewObject("kind", "api-key", "isVerified", false), nil
 		}},
 		{Name: "authorize", Event: host.EventSame, Input: noArgs, Call: func(c *host.Call) (host.Value, error) {
-			return nil, &host.Refusal{Reason: "sxh holds no Anthropic account credential (its providers keep their own keys)"}
+			return nil, &host.Refusal{Reason: "this session has no first-party credential to authorize"}
 		}},
 	}...)})
 }

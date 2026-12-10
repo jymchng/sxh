@@ -14,10 +14,12 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/mods/events"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
 // SubtypeModRow marks the system item of a plugin's named or notice row
@@ -73,8 +75,8 @@ func (s *Services) appendModRow(ctx context.Context, sessionID string, row event
 	return s.AppendHookRow(ctx, sessionID, "", content)
 }
 
-// takeModNotes are a loop's waiting user rows, as the reminders its next
-// request carries before the prompt.
+// takeModNotes are a loop's waiting user rows, each as "Note from the
+// <plugin> plugin, not from the user:\n<text>".
 func takeModNotes(sessionID string) []string {
 	modNotesMu.Lock()
 	notes := modNotes[sessionID]
@@ -84,10 +86,26 @@ func takeModNotes(sessionID string) []string {
 	for _, n := range notes {
 		text := strings.TrimSpace(n.text)
 		text = strings.TrimSuffix(strings.TrimPrefix(text, "<system-reminder>"), "</system-reminder>")
-		out = append(out, reminder("Note from the "+n.plugin+" plugin, not from the user:\n"+strings.Trim(text, "\n")))
+		out = append(out, "Note from the "+n.plugin+" plugin, not from the user:\n"+strings.Trim(text, "\n"))
 	}
 	return out
 }
+
+// NoticeModNotes is the notice kind of the plugin rows that arrive while
+// a turn runs: Claude Code 2.1.341 sends them in the next request of the
+// turn as a system message right after the tool results (live).
+const NoticeModNotes = "mod_notes"
+
+// modNotesNotice is the mid-turn delivery of plugin rows.
+func (m *modsModule) modNotesNotice(_ context.Context, info agent.TurnInfo, _ string) (string, string, error) {
+	notes := takeModNotes(info.SessionID)
+	if len(notes) == 0 {
+		return "", "", nil
+	}
+	return strings.Join(notes, "\n\n"), fmt.Sprintf("%s#%d", info.TurnID, modNotesSeq.Add(1)), nil
+}
+
+var modNotesSeq atomic.Int64
 
 // withModNotes puts a loop's waiting plugin notes first in a starting
 // prompt's reads.
@@ -101,6 +119,9 @@ func withModNotes(sessionID string, read *mentionRead) *mentionRead {
 	}
 	for i := range read.images {
 		read.images[i].At += len(notes)
+	}
+	for i, n := range notes {
+		notes[i] = reminder(n) // before the prompt, in the user turn
 	}
 	read.texts = append(notes, read.texts...)
 	return read
@@ -167,9 +188,19 @@ func (s *Services) ModsAgentCall(ctx context.Context, sessionID, agentID, tool, 
 
 // regAgent is one registered agent type.
 type regAgent struct {
-	def agents.Definition
-	seq int
+	def    agents.Definition
+	seq    int
+	plugin string
 }
+
+// BareAgentNames are the agent names Claude Code ships and leaves to a
+// plugin: the first plugin that registers one, written as a literal,
+// gets it without the "<plugin>:" prefix. Claude Code 2.1.341 leaves
+// none (live: Explore, Plan, general-purpose, claude, statusline-setup,
+// claude-code-guide, fork, verification, web-fetch and others written
+// as literals all came back as "<plugin>:<name>"), so the set is empty;
+// a build that leaves names adds them here.
+var BareAgentNames = map[string]bool{}
 
 var (
 	regAgentsMu  sync.Mutex
@@ -184,7 +215,15 @@ func (s *Services) ModsAgentRegister(ctx context.Context, sessionID, plugin stri
 	if short == "" || strings.ContainsAny(short, ": \t\n") {
 		return "", nil, fmt.Errorf("the spec's name %q is not an agent name", short)
 	}
+	root := s.modsRootOf(ctx, sessionID)
 	name := plugin + ":" + short
+	if BareAgentNames[short] {
+		regAgentsMu.Lock()
+		if cur, ok := regAgents[root][short]; !ok || cur.plugin == plugin {
+			name = short // the first plugin to register it keeps it
+		}
+		regAgentsMu.Unlock()
+	}
 	body := map[string]any{}
 	for k, v := range spec {
 		if k != "name" {
@@ -201,14 +240,13 @@ func (s *Services) ModsAgentRegister(ctx context.Context, sessionID, plugin stri
 	}
 	def := defs[0]
 	def.Name, def.Source = name, agents.SourceRegistered
-	root := s.modsRootOf(ctx, sessionID)
 	regAgentsMu.Lock()
 	regAgentsSeq++
 	seq := regAgentsSeq
 	if regAgents[root] == nil {
 		regAgents[root] = map[string]regAgent{}
 	}
-	regAgents[root][name] = regAgent{def: def, seq: seq}
+	regAgents[root][name] = regAgent{def: def, seq: seq, plugin: plugin}
 	regAgentsMu.Unlock()
 	dispose := func() {
 		regAgentsMu.Lock()
@@ -242,4 +280,48 @@ func dropRegistered(root string) {
 	modNotesMu.Lock()
 	delete(modNotes, root)
 	modNotesMu.Unlock()
+}
+
+// ModsLoadPlan reads $.session.load's rows against the session's
+// conversation: the rows with a handle must be its opening messages, in
+// order (Claude Code binds them as they are); a row with no handle is a
+// user text, sent as the plugin's note.
+func (s *Services) ModsLoadPlan(ctx context.Context, sessionID string, rows []map[string]any) (events.LoadPlan, error) {
+	msgs, lasts, err := s.modsMessages(ctx, sessionID, "")
+	if err != nil {
+		return events.LoadPlan{}, err
+	}
+	var plan events.LoadPlan
+	if len(msgs) > 0 {
+		plan.First = msgs[0].UUID
+	}
+	next := 0
+	for i, r := range rows {
+		handle, _ := r["handle"].(string)
+		if handle == "" {
+			role, _ := r["role"].(string)
+			text, _ := r["text"].(string)
+			if role != "user" || strings.TrimSpace(text) == "" {
+				return events.LoadPlan{}, fmt.Errorf("refused: row %d has no handle and is not a user text", i)
+			}
+			plan.Notes = append(plan.Notes, text)
+			continue
+		}
+		if next >= len(msgs) || msgs[next].UUID != handle {
+			return events.LoadPlan{}, fmt.Errorf("refused: row %d's handle is not the conversation's next message (rows with handles open the conversation, in order)", i)
+		}
+		plan.AtItem = lasts[next]
+		next++
+	}
+	return plan, nil
+}
+
+// ModsBranch copies the session's conversation through atItem into a
+// new session (session.fork {at_item_id}) and returns its id.
+func (s *Services) ModsBranch(ctx context.Context, sessionID, atItem string) (string, error) {
+	f := s.sessionBrancherFn()
+	if f == nil {
+		return "", fmt.Errorf("refused: this daemon branches no conversation")
+	}
+	return f(ctx, sessionID, atItem)
 }

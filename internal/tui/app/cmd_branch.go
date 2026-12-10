@@ -88,35 +88,49 @@ func (m *Model) branch(name string) tea.Cmd {
 		if s.ID == "" {
 			return m.branchFailed(name, "sxh-daemon returned no session")
 		}
-		link, ctx, role := m.o.Link, m.ctx, m.o.Role
-		return func() tea.Msg {
-			snap, aerr := link.Attach(ctx, s.ID, role)
-			return later(func(m *Model) tea.Cmd {
-				if aerr != nil {
-					return m.branchFailed(name, errText(aerr))
-				}
-				cmd := m.swapSession(snap)
-				detach := func() tea.Msg { _ = link.Detach(ctx, old); return nil }
-				m.toasts.Clear()
-				// Claude Code keeps this line in the new session as a
-				// system record; the name is quoted only when given.
-				named, orig := "", ""
-				if name != "" {
-					label := snap.Session.Name
-					if label == "" {
-						label = name
-					}
-					named = fmt.Sprintf(" %q", label)
-				}
-				if title != "" {
-					orig = fmt.Sprintf(" (%q)", title)
-				}
-				text := fmt.Sprintf("Branched session%s. You're now in the new one (%s). Back to the original: /resume %s%s, or `sxh -r %s` in a new terminal.",
-					named, snap.Session.ID, old, orig, old)
-				return tea.Batch(cmd, detach, m.record("branch", name, text, recSystem, noticeFallback(text)))
-			})
-		}
+		return m.enterFork(old, title, name, s.ID, "", func(m *Model, msg string) tea.Cmd { return m.branchFailed(name, msg) })
 	})
+}
+
+// enterFork attaches the fork id and switches to it, with /branch's line
+// in Claude Code 2.1.337's words (a plugin's $.session.load branch shows
+// it as the plugin's notice).
+func (m *Model) enterFork(old, title, name, id, plugin string, failed func(*Model, string) tea.Cmd) tea.Cmd {
+	link, ctx, role := m.o.Link, m.ctx, m.o.Role
+	if plugin != "" {
+		ctx = daemonlink.LoadMods(ctx)
+	}
+	return func() tea.Msg {
+		snap, aerr := link.Attach(ctx, id, role)
+		return later(func(m *Model) tea.Cmd {
+			if aerr != nil {
+				return failed(m, errText(aerr))
+			}
+			cmd := m.swapSession(snap)
+			detach := func() tea.Msg { _ = link.Detach(ctx, old); return nil }
+			m.toasts.Clear()
+			// Claude Code keeps this line in the new session as a
+			// system record; the name is quoted only when given.
+			named, orig := "", ""
+			if name != "" {
+				label := snap.Session.Name
+				if label == "" {
+					label = name
+				}
+				named = fmt.Sprintf(" %q", label)
+			}
+			if title != "" {
+				orig = fmt.Sprintf(" (%q)", title)
+			}
+			text := fmt.Sprintf("Branched session%s. You're now in the new one (%s). Back to the original: /resume %s%s, or `sxh -r %s` in a new terminal.",
+				named, snap.Session.ID, old, orig, old)
+			if plugin != "" {
+				m.modsNotice(plugin, text)
+				return tea.Batch(cmd, detach)
+			}
+			return tea.Batch(cmd, detach, m.record("branch", name, text, recSystem, noticeFallback(text)))
+		})
+	}
 }
 
 // forkShort is the 8-character id /fork shows (Claude Code's short id).

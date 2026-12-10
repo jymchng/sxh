@@ -309,3 +309,12 @@ func AppendMessage(row AppendRow) *jsrt.Object {
 	}
 	return m
 }
+
+// LoadPlan is what $.session.load does with rows: the item a rewind or
+// branch keeps the conversation through ("" when no row has a handle:
+// the cut is before First, the conversation's first message), and the
+// rows with no handle, user texts that join as the plugin's notes.
+type LoadPlan struct {
+	AtItem, First string
+	Notes         []string
+}
