@@ -164,6 +164,8 @@ func TestL2PaintBudget(t *testing.T) {
 		time.Sleep(2 * time.Millisecond)
 	}
 	end := time.Now()
+	// The last row shows once it ends (whole-row streaming, REND-05).
+	x.link.Emit(x.link.Ephemeral("message.delta", map[string]any{"turn_id": "turn-1", "delta": "\n"}))
 	x.waitFor(fmt.Sprintf("w%d", n-1))
 	paints := pc.paints(start, end, 15*time.Millisecond)
 	secs := end.Sub(start).Seconds()

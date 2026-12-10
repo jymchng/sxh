@@ -30,6 +30,8 @@ func (m *Model) spinner() statusline.SpinnerRow {
 	start := now
 	if t != nil {
 		start, turnID = m.turnStart(t), t.ID
+		// Claude Code's clock stops while a prompt waits on the user.
+		start = start.Add(m.s.PausedBetween(start, now))
 		// The turn's output so far: what usage.recorded reported for its
 		// finished model calls plus the daemon's estimate of the call
 		// streaming now (usage.estimated). Never a client-side guess (D19).

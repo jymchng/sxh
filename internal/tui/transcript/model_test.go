@@ -458,7 +458,7 @@ func TestStreamReplacedByDurableItem(t *testing.T) {
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "x")
-	f.delta("T1", "The answer is 42.")
+	f.delta("T1", "The answer is 42.\n")
 	view := strings.Join(strip(m.View(f.s, 80, 24, opts())), "\n")
 	if strings.Count(view, "The answer is 42.") != 1 {
 		t.Fatalf("streamed text should show once:\n%s", view)

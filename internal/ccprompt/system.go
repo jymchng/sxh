@@ -9,7 +9,7 @@ package ccprompt
 import (
 	"strings"
 
-	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 )
 
 // Product is the name that stands for "Claude Code" where a text names
@@ -65,7 +65,7 @@ func Static(m Main) string {
 	turns := ReminderTagsNote
 	// Claude Code 2.1.339 describes reminder tags to claude-opus-4-8
 	// although it sends it system turns (parity harness, 2026-12-10).
-	if m.SystemTurns && providers.CanonicalClaude(m.Model) != "claude-opus-4-8" {
+	if m.SystemTurns && claudemodel.Canonical(m.Model) != "claude-opus-4-8" {
 		turns = SystemTurnsNote
 	}
 	return opening + "\n\n" + Security + "\n\n" + harnessHead + " - " + turns + hooksNote + "\n - " + PastedContentNote + harnessTail

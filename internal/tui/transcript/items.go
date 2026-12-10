@@ -340,7 +340,7 @@ func closeTicks(txt string, from, n int) int {
 }
 
 // renderAssistant renders "● <markdown>" with continuation indent 2. The
-// detailed view stamps it first, right-aligned: "12:58:03 · <model>"
+// detailed view stamps it first, right-aligned: "12:58 PM <model>"
 // (server time, REND-15).
 func renderAssistant(it *state.Item, c RenderCtx) []string {
 	txt := it.Text()
@@ -362,9 +362,10 @@ func renderAssistant(it *state.Item, c RenderCtx) []string {
 	return out
 }
 
-// stampRow is the right-aligned "HH:MM:SS · model" row of the detailed view.
+// stampRow is the right-aligned "10:31 AM gpt-6-luna" row of the
+// detailed view (Claude Code 2.1.339).
 func stampRow(it *state.Item, c RenderCtx) string {
-	stamp := c.O.Clock.FormatSeconds(it.CreatedAt)
+	stamp := c.O.Clock.Format(it.CreatedAt)
 	model := ""
 	if c.S != nil {
 		if t := c.S.Turn(it.TurnID); t != nil && t.Model != "" {
@@ -374,7 +375,7 @@ func stampRow(it *state.Item, c RenderCtx) string {
 		}
 	}
 	if model = term.Sanitize(model, term.Inline); model != "" {
-		stamp += " " + c.O.Glyphs.Sep + " " + model
+		stamp += " " + model
 	}
 	stamp = term.Truncate(stamp, c.W)
 	return c.O.Theme.Render(theme.Subtle, term.PadLeft(stamp, c.W))
@@ -416,11 +417,10 @@ func renderReasoning(it *state.Item, c RenderCtx) []string {
 	th, g := c.O.Theme, c.O.Glyphs
 	sub := th.Spec(theme.Subtle)
 	if !c.O.Detailed {
-		label := g.Reasoning + " Thinking (ctrl+o to expand)"
 		if d, ok := reasoningTime(c.S, it); ok && d >= time.Second {
-			label = "Thought for " + anim.FormatElapsed(d.Truncate(time.Second)) + " (ctrl+o to expand)"
+			return thoughtForRow(anim.FormatElapsed(d.Truncate(time.Second)), c)
 		}
-		return fitLines([]sline{{plainSpan("  "), span{text: label, sp: sub}}}, c.W)
+		return fitLines([]sline{{plainSpan("  "), span{text: g.Reasoning + " Thinking", sp: sub}}}, c.W)
 	}
 	// A persisted reasoning item is complete: "∴ Thought for 5s" when its
 	// duration is known (the live "∴ Thinking…" is a thought block).
@@ -649,6 +649,12 @@ func renderHeader(h Header, c RenderCtx) []string {
 		}
 		lines = append(lines, fitLines(sl, c.W)...)
 	}
+	if h.AutoModeNotice {
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, autoModeNoticeRows(c)...)
+	}
 	lines = append(lines, headerNotice(h.Notice, len(lines) > 0, c)...)
 	if a := strings.TrimSpace(term.Sanitize(h.Announcement, term.Inline)); a != "" {
 		// companyAnnouncements: the chosen line under the header.
@@ -660,6 +666,30 @@ func renderHeader(h Header, c RenderCtx) []string {
 		}
 	}
 	return lines
+}
+
+// autoModeNoticeRows renders the auto-mode notice (Header.AutoModeNotice).
+func autoModeNoticeRows(c RenderCtx) []string {
+	th, g := c.O.Theme, c.O.Glyphs
+	bar := "▎"
+	if g.ASCII {
+		bar = "|"
+	}
+	lead := sline{tokSpan(th, theme.Accent, bar), plainSpan(" ")}
+	bw := term.Width(bar) + 1
+	var out []sline
+	for _, l := range term.Wrap(AutoModeNoticeTitle, max(c.W-bw, 1)) {
+		out = append(out, append(append(sline{}, lead...), span{text: l, sp: theme.Spec{Bold: true}}))
+	}
+	for _, l := range term.Wrap(AutoModeNoticeText, max(c.W-bw, 1)) {
+		out = append(out, append(append(sline{}, lead...), tokSpan(th, theme.Subtle, l)))
+	}
+	link := tokSpan(th, theme.Subtle, AutoModeNoticeURL)
+	if c.O.Hyperlinks {
+		link.link = AutoModeNoticeURL
+	}
+	out = append(out, append(append(sline{}, lead...), link))
+	return fitLines(out, c.W)
 }
 
 // headerNotice renders Header.Notice: wrapped lines under a blank line.
@@ -696,7 +726,9 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 	var out []sline
 	elapsed := ""
 	if started := goalRunStart(s, t); started != nil && t.CompletedAt != nil && !t.CompletedAt.Before(*started) {
-		elapsed = anim.FormatElapsed(t.CompletedAt.Sub(*started))
+		// The time a permission prompt or a question waited on the
+		// user is left out, as Claude Code pauses its turn clock.
+		elapsed = anim.FormatElapsed(t.CompletedAt.Sub(*started) - s.PausedBetween(*started, *t.CompletedAt))
 	}
 	switch t.Status {
 	case state.TurnCompleted:
@@ -710,6 +742,17 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 			// The app's live area reads "Waiting for N background agents
 			// to finish" instead (REND-13).
 			return nil
+		}
+		if s != nil && s.Agents().TeamActive() {
+			// Claude Code 2.1.339 (teams capture): no summary row while
+			// the session leads a team.
+			return nil
+		}
+		if n := bgAtTurnEnd(s, t); n > 0 {
+			// Claude Code 2.1.339 keeps the row it drew when the turn
+			// ended with background agents running.
+			txt := g.Summary + " Waiting for " + plural(n, "background agent") + " to finish"
+			return fitLines(wrapSpans([]span{{text: txt, sp: sub}}, c.W, c.W), c.W)
 		}
 		still := ""
 		if last {
@@ -746,7 +789,9 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 		if msg := strings.TrimSpace(t.ErrorMessage); msg != "" {
 			// A provider failure, worded by the daemon as Claude Code
 			// words it.
-			out = append(out, apiErrorRows(msg, c)...)
+			// Claude Code 2.1.339 adds no summary row: the error hangs
+			// under the prompt (the block has no gap before it).
+			return fitLines(apiErrorRows(msg, c), c.W)
 		} else if msg := strings.TrimSpace(t.Error); msg != "" {
 			out = append(out, failureRows(msg, c)...)
 		}
@@ -1003,4 +1048,19 @@ func trimRightSpaces(l sline) sline {
 		l = l[:len(l)-1]
 	}
 	return l
+}
+
+// bgAtTurnEnd counts the turn's background agents that were still
+// running when it ended.
+func bgAtTurnEnd(s *state.Session, t *state.Turn) int {
+	if s == nil || t == nil || t.CompletedAt == nil {
+		return 0
+	}
+	n := 0
+	for _, a := range s.Agents().All() {
+		if a.TurnID == t.ID && a.Background && !a.Teammate && (a.EndedAt.IsZero() || a.EndedAt.After(*t.CompletedAt)) {
+			n++
+		}
+	}
+	return n
 }

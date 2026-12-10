@@ -63,6 +63,7 @@ type cacheKey struct {
 	blinkOff  bool  // animating block in the off phase of its blink
 	flash     bool  // finished tool in its completion flash
 	sec       int64 // animating block's elapsed seconds
+	hint      bool  // a running command's background hint is due
 	header    Header
 	hideDur   bool
 	bgHint    string
@@ -224,6 +225,14 @@ func (m *Model) rebuild() {
 			if m.ownBlock(it) && !hiddenToolCall(it, m.detailed) {
 				m.blocks = append(m.blocks, block{key: it.ID, kind: blockItem, item: it, turnID: it.TurnID})
 			}
+			if it.TurnID != "" && it.Type == state.ItemUser {
+				// Thoughts of a turn that had no item when they began
+				// follow its prompt.
+				for _, t := range after["turn:"+it.TurnID] {
+					m.blocks = append(m.blocks, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
+				}
+				delete(after, "turn:"+it.TurnID)
+			}
 			for _, t := range after[it.ID] {
 				m.blocks = append(m.blocks, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
 			}
@@ -233,12 +242,20 @@ func (m *Model) rebuild() {
 			if t := s.Turn(it.TurnID); t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted) {
 				m.blocks = append(m.blocks, block{key: "summary:" + t.ID, kind: blockSummary, turnID: t.ID, rev: max(t.Rev, turnRev[t.ID])})
 			}
+			for _, t := range after["turn:"+it.TurnID] {
+				// The turn's prompt is not in the list: at its end.
+				m.blocks = append(m.blocks, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
+			}
+			delete(after, "turn:"+it.TurnID)
 			if active != nil && active.ID == it.TurnID {
 				m.blocks = append(m.blocks, block{key: "stream:" + active.ID, kind: blockStream, turnID: active.ID})
 				streamed = true
 			}
 		}
 		if active != nil && !streamed {
+			for _, t := range after["turn:"+active.ID] {
+				m.blocks = append(m.blocks, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
+			}
 			m.blocks = append(m.blocks, block{key: "stream:" + active.ID, kind: blockStream, turnID: active.ID})
 		}
 		if m.chat {
@@ -483,6 +500,9 @@ func (m *Model) key(b *block) cacheKey {
 			k.rev2 = t.Rev
 		}
 		k.flash = m.groupFlashing(b)
+		if at := m.hintAt(b, o); !at.IsZero() && !o.Now.Before(at) {
+			k.hint = true
+		}
 		if live, start := m.groupAnimating(b, o); live {
 			e := o.Now.Sub(start)
 			k.blinkOff = !anim.BlinkOn(e, o.Motion)
@@ -583,15 +603,33 @@ func (m *Model) gapBefore(i int) int {
 	if len(m.lines(i)) == 0 {
 		return 0
 	}
+	if m.apiErrorSummary(i) || (m.blocks[i].kind == blockItem && hookRanRow(m.blocks[i].item)) {
+		return 0
+	}
 	for j := i - 1; j >= 0; j-- {
 		if len(m.lines(j)) > 0 {
 			if m.blocks[j].kind == blockHeader {
+				if m.header.AutoModeNotice {
+					return 1 // Claude Code: one blank row after its notice
+				}
 				return headerGap
 			}
 			return 1
 		}
 	}
 	return 0
+}
+
+// apiErrorSummary reports the summary block of a turn an API error
+// ended: Claude Code 2.1.339 hangs the error under the prompt
+// ("❯ …" / "  ⎿  Credit balance too low · …"), without a blank row.
+func (m *Model) apiErrorSummary(i int) bool {
+	b := &m.blocks[i]
+	if b.kind != blockSummary || m.s == nil {
+		return false
+	}
+	t := m.s.Turn(b.turnID)
+	return t != nil && t.Status == state.TurnFailed && strings.TrimSpace(t.ErrorMessage) != ""
 }
 
 // slot is the height of block i including the blank rows before it.
@@ -820,6 +858,57 @@ func (m *Model) Animating(s *state.Session, o Options) bool {
 		}
 	}
 	return false
+}
+
+// HintDeadline is the next moment a running command's background hint
+// (BackgroundHintAfter) appears, zero when none is due. The hint is
+// information rather than animation, so it appears with motion off too,
+// where nothing else repaints a running group.
+func (m *Model) HintDeadline(s *state.Session, o Options) time.Time {
+	if s == nil || s != m.s || o.BackgroundHint == "" {
+		return time.Time{}
+	}
+	var next time.Time
+	for _, k := range m.visible {
+		i, ok := m.index[k]
+		if !ok {
+			continue
+		}
+		if at := m.hintAt(&m.blocks[i], o); at.After(o.Now) && (next.IsZero() || at.Before(next)) {
+			next = at
+		}
+	}
+	return next
+}
+
+// hintAt is when the background hint of the block's latest running
+// command shows (zero with no running command).
+func (m *Model) hintAt(b *block, o Options) time.Time {
+	if o.BackgroundHint == "" {
+		return time.Time{}
+	}
+	var at time.Time
+	visit := func(it *state.Item) {
+		if it == nil || it.Type != state.ItemToolCall || it.Missing {
+			return
+		}
+		if v := inspectTool(m.s, it); v.name == "Bash" && v.ticks() {
+			if t := v.ts.StartedAt.Add(BackgroundHintAfter); t.After(at) {
+				at = t
+			}
+		}
+	}
+	switch b.kind {
+	case blockItem:
+		visit(b.item)
+	case blockGroup:
+		for i := range b.members {
+			if b.members[i].kind == blockItem {
+				visit(b.members[i].item)
+			}
+		}
+	}
+	return at
 }
 
 // pill draws the scroll pill over the last row: the new-message count

@@ -37,13 +37,17 @@ func TestFlowSubmitStreamToolApprove(t *testing.T) {
 	user.Item = item("it-1", "turn-1", state.ItemUser, 1, map[string]any{"text": "list the files here"})
 	f.emit(ev, user)
 	f.emit(f.eph("message.delta", map[string]any{"turn_id": "turn-1", "delta": "I'll list "}))
-	f.emit(f.eph("message.delta", map[string]any{"turn_id": "turn-1", "delta": "the files."}))
+	f.emit(f.eph("message.delta", map[string]any{"turn_id": "turn-1", "delta": "the files.\n"}))
 	f.advance(3 * time.Second)
 	scr = f.screen()
-	for _, want := range []string{"❯ list the files here", "I'll list the files.", "✽ Tailing…\n", "  esc to interrupt"} {
+	for _, want := range []string{"❯ list the files here", "I'll list the files.", "  esc to interrupt"} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)
 		}
+	}
+	// Claude Code 2.1.339 drops the spinner row while answer text streams.
+	if strings.Contains(scr, "Tailing…") {
+		t.Fatalf("spinner shown while text streams:\n%s", scr)
 	}
 	// The interrupt hint is a footer segment (design §4.4), and the idle
 	// "? for shortcuts" hint is gone while the turn runs.
@@ -58,7 +62,7 @@ func TestFlowSubmitStreamToolApprove(t *testing.T) {
 	status := f.ev("turn.completed", map[string]any{"turn_id": "turn-1", "status": state.TurnWaitingForApproval})
 	f.emit(call, perm, status)
 	scr = f.screen()
-	for _, want := range []string{"Bash(ls -la)", "Bash command", "ls -la", "Do you want to proceed?", "❯ 1. Yes", "2. No", "Tab to amend · Esc to cancel"} {
+	for _, want := range []string{"Running ls -la", "Bash command", "ls -la", "Do you want to proceed?", "❯ 1. Yes", "2. No", "Tab to amend · Esc to cancel"} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("permission pane missing %q:\n%s", want, scr)
 		}

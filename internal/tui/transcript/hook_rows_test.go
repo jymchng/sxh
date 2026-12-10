@@ -2,6 +2,7 @@ package transcript
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -64,5 +65,32 @@ func TestHookRows(t *testing.T) {
 	// Other system items keep their rendering.
 	if got := render(false, map[string]any{"text": "plain note"}); !strings.Contains(got, "plain note") {
 		t.Errorf("plain system item = %q", got)
+	}
+}
+
+// Claude Code 2.1.339's detailed transcript counts a call's PreToolUse
+// and PostToolUse hooks under it ("⎿  1 PostToolUse hook ran"), and
+// stamps an answer "10:31 AM <model>"; the plain view shows neither.
+func TestHookRanRowsAndStamp(t *testing.T) {
+	m := New()
+	f := newFx(t).withModel(m)
+	f.startTurn("T1", "read it")
+	f.runTool("T1", "c1", "Read", map[string]any{"file_path": "/w/log.txt"}, "hello log\n", false)
+	for i := 0; i < 2; i++ {
+		f.item("T1", state.ItemSystem, map[string]any{"subtype": "hook_success", "hook_name": "PostToolUse:Read", "hook_event": "PostToolUse", "tool_use_id": "c1"})
+	}
+	f.assistant("T1", "It says hello log.")
+	f.finish("T1", state.TurnCompleted, "")
+	o := opts()
+	if scr := screenText(m, f.s, 100, 30, o); strings.Contains(scr, "hook") {
+		t.Fatalf("plain view counts hooks:\n%s", scr)
+	}
+	o.Detailed = true
+	scr := screenText(m, f.s, 100, 30, o)
+	if !strings.Contains(scr, "  ⎿  Read 1 line\n  ⎿  2 PostToolUse hooks ran\n") || strings.Count(scr, "hooks ran") != 1 {
+		t.Fatalf("hook count:\n%s", scr)
+	}
+	if !regexp.MustCompile(`\d+:\d\d [AP]M claude-sonnet-4-5\n● It says`).MatchString(scr) {
+		t.Fatalf("stamp:\n%s", scr)
 	}
 }

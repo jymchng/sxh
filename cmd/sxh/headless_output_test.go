@@ -71,7 +71,8 @@ func runHeadlessFormat(t *testing.T, format string, script func(f *daemonlink.Fa
 	}
 }
 
-// HEAD-01: --output-format json prints one result object for this run:
+// HEAD-01: --output-format json prints one result object for this run
+// (num_turns as Claude Code counts: 1 plus one per tool result):
 // the answer, ids, turn count, durations, cost and usage as the
 // difference across the run, per-model usage with context window and
 // cost basis.
@@ -88,7 +89,7 @@ func TestHeadlessJSONResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]any{"type": "result", "subtype": "success", "is_error": false, "result": "two files",
-		"session_id": "ses-1", "num_turns": 2.0, "duration_api_ms": 1200.0, "total_cost_usd": 0.003}
+		"session_id": "ses-1", "num_turns": 1.0, "duration_api_ms": 1200.0, "total_cost_usd": 0.003}
 	for k, v := range want {
 		if res[k] != v {
 			t.Errorf("%s = %v, want %v", k, res[k], v)
@@ -104,7 +105,7 @@ func TestHeadlessJSONResult(t *testing.T) {
 	// Claude Code's key names: modelUsage with camelCase members.
 	mu := res["modelUsage"].(map[string]any)
 	m1, m2 := mu["m1"].(map[string]any), mu["m2"].(map[string]any)
-	if m1["inputTokens"] != 200.0 || m1["contextWindow"] != 200000.0 || m1["costBasis"] != "priced" || m1["costUSD"] != 0.002 {
+	if m1["inputTokens"] != 200.0 || m1["contextWindow"] != 200000.0 || m1["costBasis"] != "list" || m1["costUSD"] != 0.002 {
 		t.Errorf("m1 = %v", m1)
 	}
 	if m2["outputTokens"] != 20.0 || m2["costUSD"] != 0.001 {
@@ -178,7 +179,7 @@ func TestHeadlessJSONErrors(t *testing.T) {
 		failed.Turn.Error = "provider unavailable"
 		f.Emit(started, failed)
 	})
-	if code != exitTurnFailed || !strings.Contains(out, `"subtype":"error_during_execution"`) || !strings.Contains(out, `"errors":["provider unavailable"]`) || !strings.Contains(out, `"terminal_reason":"model_error"`) {
+	if code != 1 || !strings.Contains(out, `"subtype":"error_during_execution"`) || !strings.Contains(out, `"errors":["provider unavailable"]`) || !strings.Contains(out, `"terminal_reason":"model_error"`) {
 		t.Fatalf("failed: code %d out %s", code, out)
 	}
 	// A provider failure reads as Claude Code 2.1.339 writes it: subtype
@@ -193,12 +194,19 @@ func TestHeadlessJSONErrors(t *testing.T) {
 		f.Emit(started, failed)
 	})
 	for _, want := range []string{`"subtype":"success"`, `"is_error":true`, `"terminal_reason":"api_error"`, `"api_error_status":529`,
-		`"api_error":"overloaded"`, `"result":"API Error: Repeated 529 Overloaded errors"`, `"safety_stops":0`, `"result_index":0`, `"written_at":"`} {
+		`"api_error":"overloaded"`, `"result":"API Error: Repeated 529 Overloaded errors"`, `"safety_stops":0`, `"result_index":0`, `"stop_reason":"stop_sequence"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("api error result lacks %s: %s", want, out)
 		}
 	}
-	if code != exitTurnFailed || strings.Contains(out, "req_1") {
+	// Claude Code's json result has no written_at, no
+	// model_usage_since_last_result, and no timing after an API error.
+	for _, absent := range []string{`"written_at"`, `"model_usage_since_last_result"`, `"ttft_ms"`} {
+		if strings.Contains(out, absent) {
+			t.Errorf("api error result has %s: %s", absent, out)
+		}
+	}
+	if code != 1 || strings.Contains(out, "req_1") {
 		t.Errorf("api error: code %d out %s", code, out)
 	}
 }

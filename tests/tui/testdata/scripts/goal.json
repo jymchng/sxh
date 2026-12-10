@@ -13,7 +13,7 @@
       "match": "^Work toward this goal",
       "steps": [
         {
-          "text": ["Goal-work-started. ", "Goal-work-done-marker."],
+          "text": ["Goal-work-started.\n", "Goal-work-done-marker."],
           "hold": "goal",
           "hold_at": 1,
           "usage": {"input": 800, "output": 150}

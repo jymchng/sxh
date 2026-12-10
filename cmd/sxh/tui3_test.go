@@ -32,6 +32,9 @@ func TestPermissionModeFlags(t *testing.T) {
 		// the default one.
 		{[]string{"--permission-mode", "auto"}, "auto"},
 		{[]string{"--permission-mode", "manual"}, "default"},
+		// Claude Code 2.1.339 still accepts "default" (not listed in
+		// help or the error text) and starts in manual mode.
+		{[]string{"--permission-mode", "default"}, "default"},
 	}
 	for _, c := range cases {
 		o, err := parseFlags(c.args, io.Discard)
@@ -177,7 +180,7 @@ func TestLinearTrustQuestion(t *testing.T) {
 		t.Fatalf("yes: ok=%v code=%d calls=%v", ok, code, f.Calls())
 	}
 	for _, want := range []string{"Accessing workspace:", "/w/calc", "Quick safety check: Is this a project you created or one you trust?",
-		"sxh will be able to read, edit, and execute files here.", "configures hooks that can run commands without asking",
+		"sxh'll be able to read, edit, and execute files here.", "configures hooks that can run commands without asking",
 		"Trusting this folder loads .sxh/hooks.json.", "Type yes to trust it, or press Enter to exit: "} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("question lacks %q:\n%s", want, out)

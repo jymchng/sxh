@@ -49,7 +49,7 @@
       "match": "^e2e stream",
       "steps": [
         {
-          "text": ["First-chunk-visible. ", "Second chunk after the gate. ", "Stream-complete-marker."],
+          "text": ["First-chunk-visible.\n", "Second chunk after the gate. ", "Stream-complete-marker."],
           "hold": "stream",
           "hold_at": 1,
           "usage": {"input": 2400, "output": 60}
@@ -154,7 +154,7 @@
       "match": "^e2e interrupt",
       "steps": [
         {
-          "text": ["Interrupt-first-chunk. ", "This part must never appear: never-shown-marker."],
+          "text": ["Interrupt-first-chunk.\n", "This part must never appear: never-shown-marker."],
           "hold": "interrupt",
           "hold_at": 1
         }
@@ -167,7 +167,7 @@
         {
           "text": [
             "The quick brown fox jumps over the lazy dog while the terminal is being resized. ",
-            "Pack my box with five dozen liquor jugs and keep every word in order. ",
+            "Pack my box with five dozen liquor jugs and keep every word in order.\n",
             "Sphinx of black quartz, judge my vow. ",
             "Resize-complete-marker."
           ],

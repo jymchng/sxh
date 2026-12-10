@@ -1,6 +1,6 @@
 package ccprompt
 
-import "github.com/sxh-io/sxh/internal/providers"
+import "github.com/sxh-io/sxh/internal/claudemodel"
 
 // Per-model paragraphs of the main prompt's session part, as Claude
 // Code 2.1.339 sends them (parity harness, 2026-12-09 and 2026-12-10:
@@ -36,7 +36,7 @@ const FableIntro = "This iteration of Claude is Claude Fable 5.2, the newest mod
 // ModelIntro is the model's introduction, placed after the privacy
 // paragraph ("" for most models).
 func ModelIntro(model string) string {
-	if providers.CanonicalClaude(model) == "claude-fable-5-2" {
+	if claudemodel.Canonical(model) == "claude-fable-5-2" {
 		return FableIntro
 	}
 	return ""
@@ -44,7 +44,7 @@ func ModelIntro(model string) string {
 
 // ModelSections are the closing sections of the main prompt for model.
 func ModelSections(model string) []string {
-	switch providers.CanonicalClaude(model) {
+	switch claudemodel.Canonical(model) {
 	case "claude-opus-5-5":
 		return []string{GamesNote}
 	case "claude-haiku-5-5":

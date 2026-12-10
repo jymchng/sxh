@@ -72,6 +72,8 @@ type ModelProvider struct {
 	// Auth is where the credentials come from: "env", "helper",
 	// "headers" or "".
 	Auth string `json:"auth,omitempty"`
+	// AuthEnv names the variable of an "env" provider.
+	AuthEnv string `json:"auth_env,omitempty"`
 }
 
 // ModelDiscovery is the state of a provider's endpoint listing: State

@@ -74,12 +74,18 @@ func PanelRowsAt(s *state.Session, keep string, now time.Time) []*state.Subagent
 	var out []*state.Subagent
 	for _, a := range s.Agents().All() {
 		lingers := !now.IsZero() && now.Before(lingerUntil(a))
-		if !a.Live() && !lingers && (keep == "" || a.ChildID != keep) {
+		if !a.Live() && !lingers && !teamIdle(a) && (keep == "" || a.ChildID != keep) {
 			continue
 		}
 		out = append(out, a)
 	}
 	return out
+}
+
+// teamIdle reports a teammate between turns: Claude Code 2.1.339 keeps
+// its row (`◯ mate  Look around   idle`) while it is on the team.
+func teamIdle(a *state.Subagent) bool {
+	return a.Teammate && !a.Live() && a.StoppedBy == "" && a.Status != state.AgentFailed && a.Status != state.AgentCancelled
 }
 
 // SubagentsHintFor is how long `/tasks to see subagents` shows after a
@@ -90,7 +96,7 @@ const SubagentsHintFor = 30 * time.Second
 // background agent that completed (Claude Code: a failed or stopped one
 // keeps its row instead).
 func subagentsHinted(a *state.Subagent) bool {
-	return a.Background && a.Status == state.AgentCompleted && !a.EndedAt.IsZero()
+	return a.Background && !a.Teammate && a.Status == state.AgentCompleted && !a.EndedAt.IsZero()
 }
 
 // SubagentsHintAt reports that a background child of s completed within
@@ -192,6 +198,9 @@ func PanelHint(rows []*state.Subagent, sel int, viewing, stopAll string, w int) 
 // lingers, and nothing for a child blocked on its own background work
 // (its activity says since when).
 func panelStatus(a *state.Subagent, now time.Time) string {
+	if teamIdle(a) {
+		return "idle"
+	}
 	if !a.WaitingSince.IsZero() && a.Live() && len(a.Attention) == 0 {
 		return ""
 	}
@@ -239,6 +248,9 @@ func panelActivity(env dialogs.Env, a *state.Subagent) (string, theme.Token) {
 			}
 		}
 		tok = theme.Warning
+	}
+	if teamIdle(a) {
+		act = a.Description
 	}
 	act = nonEmpty(act, a.Label())
 	if !a.WaitingSince.IsZero() && a.Live() && len(a.Attention) == 0 {
@@ -361,6 +373,9 @@ func PanelViewRowsDecorated(env dialogs.Env, rows []*state.Subagent, w, maxRows 
 	nameW, statW := 4, 0
 	for i, a := range rows {
 		names[i] = term.Sanitize(a.TypeName(), term.Inline)
+		if a.Teammate && a.Name != "" {
+			names[i] = term.Sanitize(a.Name, term.Inline) // Claude Code lists a teammate by name
+		}
 		suffix := ""
 		if a.Descendants > 0 {
 			suffix = " (+" + itoa(a.Descendants) + ")"
@@ -378,7 +393,7 @@ func PanelViewRowsDecorated(env dialogs.Env, rows []*state.Subagent, w, maxRows 
 		// The glyph takes the outcome's colour on a finished row.
 		glyphTok := tok
 		switch {
-		case a.Live():
+		case a.Live(), teamIdle(a):
 		case a.Status == state.AgentCompleted:
 			glyphTok = theme.Success
 		default:

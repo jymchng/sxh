@@ -50,6 +50,9 @@ type ContextOptions struct {
 	ModelName, ModelID string
 	// Narrow is a terminal under 80 columns (a 5×5 grid).
 	Narrow bool
+	// Unbounded lists every row of ContextMeta's tables (Claude Code's
+	// print-mode /context report); otherwise ten, then "and N more".
+	Unbounded bool
 }
 
 // Category is one row of the legend: Claude Code's categories, in its
@@ -632,7 +635,10 @@ func ContextMeta(c Context, o ContextOptions) string {
 		}
 	}
 	b.WriteString("\n")
-	const metaBound = 10
+	metaBound := 10
+	if o.Unbounded {
+		metaBound = math.MaxInt
+	}
 	deferredShown := c.Breakdown["mcp_tools_deferred"] > 0
 	var mcpRows []ContextTool
 	for _, t := range c.MCPTools {
@@ -713,7 +719,7 @@ func ContextMeta(c Context, o ContextOptions) string {
 	if items := memoryItems(o); len(items) > 0 {
 		b.WriteString("### Memory Files\n\n| Type | Path | Tokens |\n|------|------|--------|\n")
 		sort.SliceStable(items, func(i, j int) bool { return items[i].tokens > items[j].tokens })
-		const bound = 10
+		bound := metaBound
 		for _, it := range items[:min(bound, len(items))] {
 			fmt.Fprintf(&b, "| %s | %s | %s |\n", it.typ, it.path, kit.Tokens(it.tokens))
 		}

@@ -109,9 +109,35 @@ Frames of `one`:
 
 `stream`: the answer appears a whole line at a time, with no caret:
 `● First line of the answer.` at once, the 15-word paragraph only when
-its line ended, then each list item. (sxh streams word by word with a
-`▍` caret, REND-05, a recorded sxh addition: see the question to the
-owner below.)
+its line ended, then each list item.
+
+### 4.1 Precise capture (tui7, 2026-12-10)
+
+Claude Code 2.1.339 in an isolated tmux (own `CLAUDE_CONFIG_DIR` and
+`HOME`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, a slow local
+Messages stub sending one chunk every 0.6–1 s, the frames merged with
+the stub's chunk times):
+
+- When the text block starts, the `●` bullet stands alone on its row.
+- A line shows when its `\n` arrives, never before; the half-written
+  line stays hidden.
+- A long line that wraps shows each finished screen row; the last,
+  unfinished row is held back.
+- A list item's tail shows `-` alone until the item's text completes
+  (a minor quirk of its Markdown pass); a `# Heading` waits for its
+  newline.
+- In a code block, line N shows once its `\n` arrives. The closing
+  `\n```` without its own newline holds back the last code line until
+  the fence's newline arrives.
+- The last, partial line shows when the text block ends (a tool call,
+  thinking or the end of the stream).
+- The spinner row disappears while streamed text is on screen and comes
+  back when a tool runs or thinking starts.
+
+sxh now does the same (REND-05, owner decision 2026-12-10):
+transcript/stream.go `renderStream` holds the unfinished row back and
+draws the bullet alone, app/view.go `textStreaming` drops the spinner
+row; tests `TestStreamWholeRows`, `TestFlowSubmitStreamToolApprove`.
 
 ## 5. Subagents
 
@@ -136,7 +162,21 @@ duration, the local time).
 | Parenthesis from tokens, a phrase or 16 s | `(0s)` from the start | as Claude Code (statusline `TimerAfter`) |
 | `thought for Ns` for 2 s after a burst | absent | shown (app/spinner.go `thoughtFor`) |
 | Background hint at about 3 s | 15 s | 3 s (`BackgroundHintAfter`) |
+| Streamed text a whole row at a time, no caret, no spinner row while it shows (§4.1) | word by word with a `▍` caret | as Claude Code |
 | Context limit row adds ` · auto-compact is off · /config to turn it on` when the user turned it off | absent | shown |
+
+Turn clock paused while a prompt waits (`_setPaused`, `totalPausedMs`):
+`✻ Baked for 2s` after a 30 s permission wait; sxh said 32 s and now
+leaves the wait out (state `PausedBetween`, spinner and summary row).
+
+The e2e pty harness "not redrawing while a command runs" (tui7, item 6)
+was not a harness bug: the probe sampled the pty screen every 100 ms and
+saw every frame the TUI wrote. The scenarios run with motion "off",
+where by design nothing repaints on the clock, and a running group also
+held back its background hint until something else repainted. The hint
+is information, not animation: the TUI now asks for its frame
+(transcript `HintDeadline`), and the working-line scenario runs with
+reduced motion to check the elapsed time again.
 
 Unchanged because they already matched: the glyph cycle and its 100 ms
 frame, the shimmer steps (200 ms, 50 ms while requesting), the thinking
@@ -145,10 +185,8 @@ row, the shell hint row and the `!` rows.
 
 ## Questions for the owner
 
-- Streaming text: Claude Code 2.1.339 shows a line once it is complete,
-  with no caret; sxh shows each word as it comes with a `▍` caret
-  (REND-05, recorded as an sxh addition). Keep the addition, or show
-  whole lines as Claude Code?
+- Streaming text: answered 2026-12-10, whole lines as Claude Code
+  (§4.1).
 - Subagents: Claude Code 2.1.339 runs the Agent tool in the background
   by default (`Backgrounded agent`, `Waiting for 1 background agent to
   finish`); sxh runs it in the foreground (`⎿  Working…`). This is the

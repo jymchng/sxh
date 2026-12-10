@@ -43,6 +43,7 @@ type hookRow struct {
 	HookContext   []string `json:"hook_additional_context"`
 	Prevented     bool     `json:"prevented_continuation"`
 	StopReason    string   `json:"stop_reason"`
+	ToolUseID     string   `json:"tool_use_id"`
 }
 
 // Texts of Claude Code 2.1.337.
@@ -104,8 +105,10 @@ func renderHookRow(it *state.Item, c RenderCtx) ([]string, bool) {
 		}
 		return fitLines(resultBlock(rows, c), c.W), true
 	case "hook_success":
-		// A hook that ran and succeeded: Claude Code draws nothing.
-		return nil, true
+		// A hook that ran and succeeded: Claude Code draws nothing, but
+		// its detailed transcript counts the PreToolUse and PostToolUse
+		// hooks of a call under it: "⎿  1 PostToolUse hook ran".
+		return hookRanRows(it, r, c), true
 	case "async_hook_response":
 		// Claude Code shows it in its detailed transcript only.
 		if !c.O.Detailed {
@@ -276,4 +279,55 @@ func hookTimeout(ms int64) string {
 		return strconv.FormatInt(s/60, 10) + "m"
 	}
 	return strconv.FormatInt(s/60, 10) + "m " + strconv.FormatInt(s%60, 10) + "s"
+}
+
+// hookRanSubtypes are the rows of one hook run of a tool call.
+var hookRanSubtypes = map[string]bool{"hook_success": true, "hook_non_blocking_error": true, "hook_blocking_error": true}
+
+// hookRanRows is Claude Code 2.1.339's "N PostToolUse hooks ran" (event
+// name bold), dim, under a call in the detailed transcript: drawn by the
+// first row of the call's hooks of that event, counting them all.
+func hookRanRows(it *state.Item, r hookRow, c RenderCtx) []string {
+	if !c.O.Detailed || r.ToolUseID == "" || (r.HookEvent != "PreToolUse" && r.HookEvent != "PostToolUse") || c.S == nil {
+		return nil
+	}
+	n, first := 0, ""
+	for _, o := range c.S.Items() {
+		if o.Type != state.ItemSystem || o.TurnID != it.TurnID {
+			continue
+		}
+		var x hookRow
+		if json.Unmarshal(o.Content, &x) != nil || !hookRanSubtypes[x.Subtype] || x.ToolUseID != r.ToolUseID || x.HookEvent != r.HookEvent {
+			continue
+		}
+		if first == "" && x.Subtype == "hook_success" {
+			first = o.ID
+		}
+		n++
+	}
+	if first != it.ID {
+		return nil
+	}
+	return fitLines(resultBlock([]sline{hookRanLine(n, r.HookEvent, c)}, c), c.W)
+}
+
+func hookRanLine(n int, event string, c RenderCtx) sline {
+	dim := c.O.Theme.Spec(theme.Subtle)
+	bold := dim
+	bold.Bold = true
+	noun := " hooks ran"
+	if n == 1 {
+		noun = " hook ran"
+	}
+	return sline{{text: strconv.Itoa(n) + " ", sp: dim}, {text: event, sp: bold}, {text: noun, sp: dim}}
+}
+
+// hookRanRow reports a block drawn as "⎿  N … hooks ran": it hangs under
+// its call without a blank row.
+func hookRanRow(it *state.Item) bool {
+	if it == nil || it.Type != state.ItemSystem {
+		return false
+	}
+	var r hookRow
+	return json.Unmarshal(it.Content, &r) == nil && r.Subtype == "hook_success"
 }

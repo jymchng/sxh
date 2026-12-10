@@ -1248,3 +1248,40 @@ func TestSubmissionPasteParts(t *testing.T) {
 		t.Fatalf("command %+v", r.Submit)
 	}
 }
+
+// Claude Code 2.1.339 always edits words as Bash (readline) does
+// (keybindingFlavor is a deprecated no-op): an ASCII word is letters and
+// digits, so "_" separates words; Ctrl+W stays whitespace-delimited. The
+// "ctrl+y to paste deleted text" hint follows a Ctrl+U kill of three
+// characters or more.
+func TestReadlineWords(t *testing.T) {
+	m := newTest(t)
+	typeText(m, "run foo_bar.baz")
+	press(m, "alt+b")
+	if got := caret(m); got != "run foo_bar.|baz" {
+		t.Fatalf("alt+b: %q", got)
+	}
+	press(m, "alt+b")
+	if got := caret(m); got != "run foo_|bar.baz" {
+		t.Fatalf("alt+b twice: %q", got)
+	}
+	press(m, "alt+f")
+	if got := caret(m); got != "run foo_bar|.baz" {
+		t.Fatalf("alt+f: %q", got)
+	}
+	press(m, "end", "alt+backspace")
+	if got := caret(m); got != "run foo_bar.|" {
+		t.Fatalf("alt+backspace: %q", got)
+	}
+	press(m, "ctrl+w")
+	if got := caret(m); got != "run |" {
+		t.Fatalf("ctrl+w: %q", got)
+	}
+	if r := press(m, "ctrl+u"); r.Toast != "ctrl+y to paste deleted text" {
+		t.Fatalf("ctrl+u of 4 runes: toast %q", r.Toast)
+	}
+	typeText(m, "ab")
+	if r := press(m, "ctrl+u"); r.Toast != "" || m.Value() != "" {
+		t.Fatalf("ctrl+u of 2 runes: toast %q value %q", r.Toast, m.Value())
+	}
+}

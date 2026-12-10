@@ -931,7 +931,7 @@ func TestTUI5PanelStaysInChildView(t *testing.T) {
 	if fc == nil || fc.Pill != hub.PillAgents || fc.Row != 1 {
 		t.Fatalf("focus after enter = %+v", fc)
 	}
-	f.has("400 lines", "◯ main", "Inspect long file boundaries", "Searching calc.py for def", hub.HintViewed)
+	f.has("400 lines", "◯ main", "Searching calc.py for def", hub.HintViewed)
 	if !strings.Contains(f.screen(), "❯ ● Explore") {
 		t.Fatalf("the viewed, selected row is not `❯ ●`:\n%s", f.screen())
 	}
@@ -945,7 +945,7 @@ func TestTUI5PanelStaysInChildView(t *testing.T) {
 	if fc := f.m.focus(); fc == nil || fc.Row != 2 {
 		t.Fatalf("focus after the second enter = %+v", fc)
 	}
-	f.has("◯ main", "Reading long.txt", "List project functions")
+	f.has("◯ main", "Reading long.txt")
 	// ↑ ↑ to main: `↑/↓ to select · enter to view`; Enter returns.
 	f.key("up")
 	f.key("up")
@@ -1028,7 +1028,7 @@ func TestTUI5PanelKeepsViewedFinishedChild(t *testing.T) {
 	f.run(f.m.viewChild("ses-c1"), 0)
 	f.route(tree("completed"))
 	f.advance(2 * time.Second) // the root tree poll
-	f.has("Inspect long file boundaries")
+	f.has("400 lines")
 	f.lacks("List project functions")
 	if !strings.Contains(f.screen(), "● Explore") {
 		t.Fatalf("the viewed finished child left the panel:\n%s", f.screen())
@@ -1083,7 +1083,7 @@ func TestTUI5ChildViewInputAndReturn(t *testing.T) {
 	if f.m.s.ID() != "ses-c1" || childView(f.m) == nil {
 		t.Fatalf("not viewing the child: %s", f.m.s.ID())
 	}
-	f.has("400 lines", "Inspect long file boundaries", "Message @Explore")
+	f.has("400 lines", "Message @Explore")
 	for _, gone := range []string{"Viewing", "subagent of", "esc to return", "esc to stop"} {
 		f.lacks(gone)
 	}

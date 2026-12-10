@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -231,6 +232,25 @@ func TestHeadlessPrintsReply(t *testing.T) {
 	}
 }
 
+// Claude Code's text output is the turn's final answer: the text after
+// the last tool call, not every text of the turn (finding 15).
+func TestHeadlessPrintsLastText(t *testing.T) {
+	code, out, _ := runHeadless(t, func(f *daemonlink.FakeLink) {
+		item := func(id, typ, content string) state.Event {
+			e := f.Event("message.created", map[string]any{"item_id": id, "turn_id": "turn-1", "type": typ})
+			e.Item = &state.Item{ID: id, SessionID: "ses-1", TurnID: "turn-1", Type: typ, Seq: e.Sequence, Content: []byte(content)}
+			return e
+		}
+		f.Emit(turnEvent(f, "turn.started", state.TurnRunning), item("it-2", state.ItemAssistant, `{"text":"I will create it."}`),
+			item("it-3", state.ItemToolCall, `{"call_id":"c1","name":"Bash","arguments":{"command":"touch x"}}`),
+			item("it-4", state.ItemAssistant, `{"text":"The marker file is there."}`))
+		f.Emit(turnEvent(f, "turn.completed", state.TurnCompleted))
+	})
+	if code != exitOK || out != "The marker file is there.\n" {
+		t.Fatalf("code %d out %q", code, out)
+	}
+}
+
 func TestHeadlessLeavesApprovalPending(t *testing.T) {
 	var fake *daemonlink.FakeLink
 	code, _, errw := runHeadless(t, func(f *daemonlink.FakeLink) {
@@ -246,30 +266,64 @@ func TestHeadlessLeavesApprovalPending(t *testing.T) {
 	}
 }
 
+// A failure that is not the provider's: Claude Code's "Execution
+// error" result on stdout, exit 1; the reason on stderr.
 func TestHeadlessTurnFailed(t *testing.T) {
-	code, _, errw := runHeadless(t, func(f *daemonlink.FakeLink) {
+	code, out, errw := runHeadless(t, func(f *daemonlink.FakeLink) {
 		started := turnEvent(f, "turn.started", state.TurnRunning)
 		failed := turnEvent(f, "turn.completed", state.TurnFailed)
 		failed.Turn.Error = "provider unavailable"
 		f.Emit(started, failed)
 	})
-	if code != exitTurnFailed || !strings.Contains(errw, "provider unavailable") {
-		t.Fatalf("code %d stderr %q", code, errw)
+	if code != 1 || out != "Execution error" || !strings.Contains(errw, "provider unavailable") {
+		t.Fatalf("code %d stdout %q stderr %q", code, out, errw)
 	}
 }
 
-// A provider failure reads as Claude Code's text of it, not the raw
-// error.
+// A provider failure is printed as Claude Code 2.1.339 prints it: its
+// text as the result on stdout (not the raw error), exit 1, nothing on
+// stderr.
 func TestHeadlessTurnFailedAPIErrorText(t *testing.T) {
-	code, _, errw := runHeadless(t, func(f *daemonlink.FakeLink) {
+	code, out, errw := runHeadless(t, func(f *daemonlink.FakeLink) {
 		started := turnEvent(f, "turn.started", state.TurnRunning)
 		failed := turnEvent(f, "turn.failed", state.TurnFailed)
 		failed.Turn.Error = `agent: provider anthropic: provider anthropic: bad_request: 400 {"type":"error"} (request id: req_1)`
 		failed.Turn.ErrorMessage = "Credit balance is too low"
 		f.Emit(started, failed)
 	})
-	if code != exitTurnFailed || !strings.Contains(errw, "sxh: turn failed: Credit balance is too low") || strings.Contains(errw, "req_1") {
-		t.Fatalf("code %d stderr %q", code, errw)
+	if code != 1 || out != "Credit balance is too low\n" || errw != "" {
+		t.Fatalf("code %d stdout %q stderr %q", code, out, errw)
+	}
+}
+
+// SIGINT ends the turn as Claude Code's print mode does: "Execution
+// error" on stdout and status 0; SIGTERM ends the run with 143 and
+// prints nothing.
+func TestHeadlessSignals(t *testing.T) {
+	for _, c := range []struct {
+		sig  os.Signal
+		code int
+		out  string
+	}{{os.Interrupt, 0, "Execution error"}, {syscall.SIGTERM, 143, ""}} {
+		f := daemonlink.NewFake()
+		f.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}}
+		var out, errw bytes.Buffer
+		r := headlessRun{link: f, sid: "ses-1", out: &out, errw: &errw}
+		sigs := make(chan os.Signal, 1)
+		done := make(chan int, 1)
+		go func() { done <- r.run(context.Background(), "list files", sigs) }()
+		for len(f.CallsTo("turn.submit")) == 0 || !f.Streaming() {
+			time.Sleep(time.Millisecond)
+		}
+		sigs <- c.sig
+		select {
+		case code := <-done:
+			if code != c.code || out.String() != c.out || errw.String() != "" || len(f.CallsTo("turn.cancel")) != 1 {
+				t.Errorf("%v: code %d stdout %q stderr %q", c.sig, code, out.String(), errw.String())
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%v: the run did not end", c.sig)
+		}
 	}
 }
 

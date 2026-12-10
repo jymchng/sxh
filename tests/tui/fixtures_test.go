@@ -168,7 +168,7 @@ func TestScenarioScriptGates(t *testing.T) {
 		t.Fatalf("gate did not hold the stream:\n%s", h)
 	}
 	d.Release("stream")
-	s.waitHistory("First-chunk-visible. Second chunk after the gate. Stream-complete-marker.")
+	s.waitHistory(`First-chunk-visible.\nSecond chunk after the gate. Stream-complete-marker.`) // JSON text
 
 	s.submit("e2e resize")
 	d.WaitHeld("resize")

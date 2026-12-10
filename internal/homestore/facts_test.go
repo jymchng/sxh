@@ -109,8 +109,13 @@ func TestTranscriptFactRows(t *testing.T) {
 		dur := strings.Contains(string(b), `"turnId":"`+second.ID+`","itemType":"turn_duration"`)
 		tail := factTail(t, path)
 		observed = fmt.Sprintf("second turn_duration row: %v, fact tail: %q", dur, tail)
-		return dur && tail == "last-prompt,mode,permission-mode,cost-state"
+		// cost-state is written only when the figures changed: when the
+		// first turn's facts were written late, its row already counts
+		// the second turn, and the second turn's facts have none.
+		return dur && (tail == "last-prompt,mode,permission-mode,cost-state" ||
+			tail == "last-prompt,mode,permission-mode" && lastCostInput(t, path) == 720)
 	})
+	costLast := strings.HasSuffix(factTail(t, path), ",cost-state")
 	if !ok {
 		if tr, err := e.d.App.TurnGet(context.Background(), e.sid, second.ID); err == nil {
 			observed += fmt.Sprintf("; second turn %s %q", tr.Status, tr.Error)
@@ -273,7 +278,11 @@ func TestTranscriptFactRows(t *testing.T) {
 		}
 	}
 	// The facts after the turn, then the rename: both names.
-	if strings.Join(tail, ",") != "last-prompt,mode,permission-mode,cost-state,custom-title,agent-name" {
+	wantTail := "last-prompt,mode,permission-mode,cost-state,custom-title,agent-name"
+	if !costLast {
+		wantTail = "last-prompt,mode,permission-mode,custom-title,agent-name"
+	}
+	if strings.Join(tail, ",") != wantTail {
 		t.Errorf("rows after the rename: %v", tail)
 	}
 
@@ -483,6 +492,27 @@ func waitFor(d time.Duration, cond func() bool) bool {
 		}
 	}
 	return cond()
+}
+
+// lastCostInput is the input tokens of the last cost-state row (-1 for
+// none).
+func lastCostInput(t *testing.T, path string) float64 {
+	t.Helper()
+	in := -1.0
+	for _, r := range readRows(t, path) {
+		if r["type"] != "cost-state" {
+			continue
+		}
+		mu, _ := r["modelUsage"].(map[string]any)
+		in = 0
+		for _, v := range mu {
+			if u, ok := v.(map[string]any); ok {
+				f, _ := u["inputTokens"].(float64)
+				in += f
+			}
+		}
+	}
+	return in
 }
 
 func factTail(t *testing.T, path string) string {

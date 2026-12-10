@@ -87,7 +87,7 @@ func TestThoughtSegments(t *testing.T) {
 		t.Fatalf("detailed live thinking:\n%s", scr)
 	}
 	f.tick(2 * time.Second)
-	f.delta("T1", "Because b can be zero.")
+	f.delta("T1", "Because b can be zero.\n")
 	o.Detailed = false
 	o.Now = f.at
 	scr = screenText(m, f.s, 80, 12, o)
@@ -408,7 +408,7 @@ func TestDetailedStampRow(t *testing.T) {
 	o := opts()
 	o.Detailed = true
 	rows := strip(m.View(f.s, 60, 10, o))
-	want := "11:59:00 AM · claude-sonnet-4-5"
+	want := "11:59 AM claude-sonnet-4-5"
 	found := false
 	for _, r := range rows {
 		if strings.HasSuffix(r, want) && strings.HasPrefix(r, " ") {
@@ -419,7 +419,7 @@ func TestDetailedStampRow(t *testing.T) {
 		t.Fatalf("right-aligned stamp %q missing:\n%s", want, strings.Join(rows, "\n"))
 	}
 	o.Clock = anim.Clock24()
-	if scr := screenText(m, f.s, 60, 10, o); !strings.Contains(scr, "11:59:00 · claude-sonnet-4-5") {
+	if scr := screenText(m, f.s, 60, 10, o); !strings.Contains(scr, "11:59 claude-sonnet-4-5") {
 		t.Fatalf("24-hour stamp:\n%s", scr)
 	}
 }

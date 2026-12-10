@@ -41,13 +41,18 @@ import (
 
 // Exit codes (D15).
 const (
-	exitOK          = 0
-	exitError       = 1
-	exitNotFound    = 5
-	exitTurnFailed  = 10
+	exitOK    = 0
+	exitError = 1
+	// exitNotFound: `-c`/`-r` found no session; Claude Code 2.1.339
+	// exits 1 ("No conversation found to continue", captured 2026-12-10).
+	exitNotFound = 1
+	// exitTurnFailed: a -p turn failed; Claude Code prints the error as
+	// the result and exits 1 (D15's 10 is superseded).
+	exitTurnFailed  = 1
 	exitNeedsApprov = 11
-	exitInterrupted = 130
 	exitHangup      = 129
+	// exitTerminated: SIGTERM in -p (Claude Code: 143, no result).
+	exitTerminated = 143
 )
 
 // optValue is an option with an optional value: `-r` alone or `-r <id>`.
@@ -72,14 +77,17 @@ type options struct {
 	skipPerms   bool
 	allowSkip   bool
 	socket      string
-	config      string
-	noAutostart bool
-	reduced     bool
-	motion      string
-	theme       string
-	linear      bool
-	print       bool
-	version     bool
+	// daemonSocket is the socket the client connected to (the init
+	// message's messaging_socket_path in print mode).
+	daemonSocket string
+	config       string
+	noAutostart  bool
+	reduced      bool
+	motion       string
+	theme        string
+	linear       bool
+	print        bool
+	version      bool
 	// hub starts the terminal UI on the agent hub (`sxh agents`).
 	hub          bool
 	hubIfAllowed bool // --agents-view-if-allowed: the hub unless the agent view is off
@@ -287,6 +295,7 @@ func launch(o *options) int {
 	// The file sxh reads paths from is the file an autostarted daemon gets.
 	o.config = config.ResolvePath(o.config)
 	socket, dataDir, perr := daemonPaths(o.config, o.socket)
+	o.daemonSocket = socket
 	if perr != nil {
 		fmt.Fprintln(os.Stderr, "sxh: warning:", perr)
 	}

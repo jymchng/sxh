@@ -26,11 +26,31 @@ func validOutputFormat(f string) bool {
 	return f == formatText || f == formatJSON || f == formatStreamJSON
 }
 
+// headlessUsage is the result's usage, with Claude Code 2.1.339's keys
+// (the details sxh does not count are Claude Code's values for a
+// standard request: no thinking count, no server tools, the standard
+// tier and speed).
 type headlessUsage struct {
 	InputTokens              int64 `json:"input_tokens"`
-	OutputTokens             int64 `json:"output_tokens"`
-	CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
 	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
+	CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
+	OutputTokens             int64 `json:"output_tokens"`
+	OutputTokensDetails      struct {
+		ThinkingTokens int64 `json:"thinking_tokens"`
+	} `json:"output_tokens_details"`
+	ServerToolUse struct {
+		WebSearchRequests int64 `json:"web_search_requests"`
+		WebFetchRequests  int64 `json:"web_fetch_requests"`
+	} `json:"server_tool_use"`
+	ServiceTier   string `json:"service_tier"`
+	CacheCreation struct {
+		Ephemeral1h int64 `json:"ephemeral_1h_input_tokens"`
+		Ephemeral5m int64 `json:"ephemeral_5m_input_tokens"`
+	} `json:"cache_creation"`
+	InferenceGeo   string `json:"inference_geo"`
+	Iterations     []any  `json:"iterations"`
+	Speed          string `json:"speed"`
+	FallbackCredit any    `json:"fallback_credit"`
 }
 
 type headlessApproval struct {
@@ -77,7 +97,8 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 	res := ccResult{
 		Type: "result", Subtype: subtype, SessionID: r.sid, TurnID: turnID,
 		DurationMS: time.Since(start).Milliseconds(), ModelUsage: map[string]ccModelUsage{},
-		Denials: []ccDenial{}, UUID: ccUUID(r.sid, turnID, "result"),
+		Denials: []ccDenial{}, UUID: ccUUID(r.sid, turnID, "result"), Usage: usageOf(client.UsageTotals{}),
+		APIError: json.RawMessage("null"),
 	}
 	if r.cc != nil {
 		if len(r.cc.denials) > 0 {
@@ -96,6 +117,13 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 	}
 	res.IsError = res.Subtype != "success"
 	res.Terminal = terminalReasons[res.Subtype]
+	if res.Subtype == "error_interrupted" {
+		// Claude Code 2.1.339's interrupted print run (captured with
+		// SIGINT): error_during_execution, aborted_streaming, and its
+		// diagnostic of the last message, the interruption.
+		res.Subtype = "error_during_execution"
+		res.Errors = []string{"[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=null"}
+	}
 	if !res.IsError {
 		text := replyText(s, turnID)
 		if res.StructuredOutput != nil {
@@ -112,19 +140,45 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		res.APIErrorKind = t.Metadata["error_api"]
 		res.APIErrorType = t.Metadata["error_type"]
 		if st, err := strconv.Atoi(t.Metadata["error_status"]); err == nil && st > 0 {
-			res.APIError = &st
+			res.APIError = json.RawMessage(strconv.Itoa(st))
+		}
+		stop := "stop_sequence" // Claude Code 2.1.339's api_error result (captured)
+		res.StopReason = &stop
+		if r.structured() {
+			r.ccAPIErrorMessage(t, msg, res.APIError, res.APIErrorType)
 		}
 	} else if t != nil && t.Error != "" {
 		res.Errors = []string{t.Error}
 	}
 	res.WrittenAt = ccTime(time.Now())
+	r.ccResultExtras(&res, s)
+	if res.Terminal == "api_error" {
+		// No content arrived: Claude Code writes no timing.
+		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
+	}
 	after := r.usageSnap(ctx)
 	if after == nil {
 		return res
 	}
+	// Cost, API time and modelUsage cover the whole print run (every
+	// turn of --input-format stream-json), as Claude Code's process
+	// totals; model_usage_since_last_result the part since the previous
+	// result.
+	runBase, lastBase := before, before
+	if r.cc != nil {
+		if r.cc.runBefore != nil {
+			runBase = r.cc.runBefore
+		}
+		if r.cc.lastAfter != nil {
+			lastBase = r.cc.lastAfter
+		} else {
+			lastBase = runBase
+		}
+		r.cc.lastAfter = after
+	}
 	var base client.SessionUsage
-	if before != nil {
-		base = *before
+	if runBase != nil {
+		base = *runBase
 	}
 	tot := diffTotals(after.Totals, base.Totals)
 	res.DurationAPIMS = tot.APIMS
@@ -139,53 +193,150 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 			res.Usage = usageOf(bt.UsageTotals)
 		}
 	}
-	windows := r.contextWindows(ctx)
+	// Claude Code counts one turn and one more per tool result, whether
+	// or not a request succeeded.
+	if r.cc != nil {
+		res.NumTurns = 1 + r.cc.toolResults
+	}
+	facts := r.modelFacts(ctx)
+	res.ModelUsage = modelUsageSince(after, runBase, facts)
+	since := modelUsageSince(after, lastBase, facts)
+	res.ModelUsageSinceLast = &since
+	return res
+}
+
+// ccResultExtras fills the result keys of Claude Code 2.1.339 that do
+// not come from session.usage: fast mode, the subagent stats, the
+// turn's timings and the result's index in the run.
+func (r headlessRun) ccResultExtras(res *ccResult, s *state.Session) {
+	res.FastModeState = "off"
+	if s != nil && s.Config("fast_mode") == "true" {
+		res.FastModeState = "on"
+	} else {
+		// Claude Code's print mode: fast mode needs the SDK's opt-in.
+		res.FastModeDisabledReason = "sdk_opt_in_required"
+	}
+	if res.ModelUsageSinceLast == nil {
+		res.ModelUsageSinceLast = &map[string]ccModelUsage{}
+	}
+	c := r.cc
+	if c == nil {
+		return
+	}
+	res.SubagentStats = c.stats.snapshot()
+	res.BegunMessageIDs = c.begun
+	res.Origin = c.origin
+	res.ResultIndex = c.results
+	c.results++
+	ms := func(t time.Time) *int64 {
+		if t.IsZero() || c.turnStart.IsZero() {
+			return nil
+		}
+		v := max(t.Sub(c.turnStart).Milliseconds(), 0)
+		return &v
+	}
+	res.TimeToRequestMS = ms(c.firstRequest)
+	res.TTFTMS, res.TTFTStreamMS, res.FirstContentFrameMS = ms(c.firstContent), ms(c.firstContent), ms(c.firstContent)
+}
+
+// modelFact is what model.list says of a provider's model.
+type modelFact struct {
+	window, maxOutput int
+	providerType      string
+}
+
+// modelFacts maps provider/model (and the provider name alone, for its
+// type) to what model.list knows.
+func (r headlessRun) modelFacts(ctx context.Context) map[string]modelFact {
+	out := map[string]modelFact{}
+	var l client.ModelList
+	if r.link.Call(ctx, "model.list", map[string]any{"session_id": r.sid}, &l) != nil {
+		return out
+	}
+	types := map[string]string{}
+	for _, p := range l.Providers {
+		types[p.Name] = p.Type
+		out[p.Name] = modelFact{providerType: p.Type}
+	}
+	for _, m := range l.Models {
+		out[m.Provider+"/"+m.Model] = modelFact{window: m.ContextWindow, maxOutput: m.MaxOutput, providerType: types[m.Provider]}
+	}
+	if s := l.Session; s != nil {
+		f := out[s.Provider+"/"+s.Model]
+		if s.ContextWindow > 0 {
+			f.window = s.ContextWindow
+		}
+		if s.MaxOutput > 0 {
+			f.maxOutput = s.MaxOutput
+		}
+		f.providerType = types[s.Provider]
+		out[s.Provider+"/"+s.Model] = f
+	}
+	// A model sxh has no figures for: the window the daemon assumes
+	// for the session (session.context; Claude Code's 1m default).
+	var c struct {
+		ContextWindow int `json:"context_window"`
+	}
+	if r.link.Call(ctx, "session.context", map[string]any{"session_id": r.sid}, &c) == nil {
+		out[""] = modelFact{window: c.ContextWindow}
+	}
+	return out
+}
+
+// modelUsageSince is modelUsage: per model, the usage after less the
+// usage at base.
+func modelUsageSince(after, base *client.SessionUsage, facts map[string]modelFact) map[string]ccModelUsage {
+	out := map[string]ccModelUsage{}
+	if after == nil {
+		return out
+	}
 	for _, m := range after.ByModel {
 		var prev client.UsageTotals
-		for _, b := range base.ByModel {
-			if b.Provider == m.Provider && b.Model == m.Model {
-				prev = b.UsageTotals
+		if base != nil {
+			for _, b := range base.ByModel {
+				if b.Provider == m.Provider && b.Model == m.Model {
+					prev = b.UsageTotals
+				}
 			}
 		}
 		d := diffTotals(m.UsageTotals, prev)
 		if d.Requests == 0 && d.Input == 0 && d.Output == 0 {
 			continue
 		}
+		f := facts[m.Provider+"/"+m.Model]
+		if f.providerType == "" {
+			f.providerType = facts[m.Provider].providerType
+		}
+		if f.window == 0 {
+			f.window = facts[""].window
+		}
+		provider := m.Provider
+		if f.providerType == "anthropic" {
+			provider = "firstParty" // Claude Code's name of the Anthropic API
+		}
 		mu := ccModelUsage{InputTokens: d.Input, OutputTokens: d.Output, CacheReadInputTokens: d.CacheRead,
-			CacheCreationInputTokens: d.CacheWrite, ContextWindow: windows[m.Provider+"/"+m.Model], Provider: m.Provider}
+			CacheCreationInputTokens: d.CacheWrite, CacheCreation5m: d.CacheWrite, ContextWindow: f.window,
+			MaxOutputTokens: f.maxOutput, CanonicalModel: m.Model, Provider: provider}
+		// Claude Code's costBasis: "list" for list prices, "unknown"
+		// for a model without a price.
 		switch usd, ok := d.CostUSD(); {
 		case ok && d.Priced:
-			mu.CostUSD, mu.CostBasis = &usd, "priced"
+			mu.CostUSD, mu.CostBasis = &usd, "list"
 		case ok:
 			mu.CostUSD, mu.CostBasis = &usd, "partly_priced"
 		default:
-			mu.CostBasis = "unpriced"
+			mu.CostBasis = "unknown"
 		}
-		res.ModelUsage[m.Model] = mu
-	}
-	return res
-}
-
-// contextWindows maps provider/model to its context window.
-func (r headlessRun) contextWindows(ctx context.Context) map[string]int {
-	out := map[string]int{}
-	var l client.ModelList
-	if r.link.Call(ctx, "model.list", map[string]any{"session_id": r.sid}, &l) != nil {
-		return out
-	}
-	for _, m := range l.Models {
-		if m.ContextWindow > 0 {
-			out[m.Provider+"/"+m.Model] = m.ContextWindow
-		}
-	}
-	if s := l.Session; s != nil && s.ContextWindow > 0 {
-		out[s.Provider+"/"+s.Model] = s.ContextWindow
+		out[m.Model] = mu
 	}
 	return out
 }
 
 func usageOf(t client.UsageTotals) headlessUsage {
-	return headlessUsage{InputTokens: t.Input, OutputTokens: t.Output, CacheReadInputTokens: t.CacheRead, CacheCreationInputTokens: t.CacheWrite}
+	u := headlessUsage{InputTokens: t.Input, OutputTokens: t.Output, CacheReadInputTokens: t.CacheRead, CacheCreationInputTokens: t.CacheWrite,
+		ServiceTier: "standard", Iterations: []any{}, Speed: "standard"}
+	u.CacheCreation.Ephemeral5m = t.CacheWrite
+	return u
 }
 
 // diffTotals is a − b. Cost: a run is priced when every request it made
@@ -207,12 +358,22 @@ func diffTotals(a, b client.UsageTotals) client.UsageTotals {
 	return d
 }
 
-// replyText is the turn's assistant messages joined by blank lines.
+// replyText is the turn's final answer, as Claude Code's result and
+// text output hold it: the assistant text after the turn's last tool
+// call or result (the texts written before a tool call are left out).
 func replyText(s *state.Session, turnID string) string {
 	var parts []string
 	for _, it := range s.Items() {
-		if it.TurnID == turnID && it.Type == state.ItemAssistant {
-			if t := strings.TrimSpace(it.Text()); t != "" {
+		if it.TurnID != turnID {
+			continue
+		}
+		switch it.Type {
+		case state.ItemToolCall, state.ItemToolResult:
+			parts = nil
+		case state.ItemAssistant:
+			// Claude Code keeps the text as the model wrote it
+			// (a trailing space included).
+			if t := it.Text(); strings.TrimSpace(t) != "" {
 				parts = append(parts, t)
 			}
 		}
@@ -241,4 +402,46 @@ func structuredOutput(s *state.Session, turnID string) json.RawMessage {
 		}
 	}
 	return out
+}
+
+// ccAPIErrorMessage writes Claude Code 2.1.339's synthetic assistant
+// message for a provider failure (captured): the error text, the error
+// category, the HTTP status and the API's error type.
+func (r headlessRun) ccAPIErrorMessage(t *state.Turn, text string, status json.RawMessage, errType string) {
+	st, _ := strconv.Atoi(string(status))
+	msg := map[string]any{"type": "assistant", "message": map[string]any{"id": ccUUID(r.sid, t.ID, "api-error"), "type": "message",
+		"role": "assistant", "model": "<synthetic>", "content": []any{map[string]any{"type": "text", "text": text}},
+		"stop_reason": "stop_sequence", "stop_sequence": "", "diagnostics": nil, "container": nil, "stop_details": nil,
+		"usage": map[string]any{"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
+			"output_tokens_details": nil, "server_tool_use": map[string]any{"web_search_requests": 0, "web_fetch_requests": 0},
+			"service_tier": nil, "cache_creation": map[string]any{"ephemeral_1h_input_tokens": 0, "ephemeral_5m_input_tokens": 0},
+			"inference_geo": nil, "iterations": nil, "speed": nil, "fallback_credit": nil}, "context_management": nil},
+		"parent_tool_use_id": nil, "session_id": r.sid, "uuid": ccUUID(r.sid, t.ID, "api-error-msg"), "timestamp": ccTime(time.Now()),
+		"error": ccAPIErrorCategory(t.Metadata["error_api"], st, text), "is_api_error_message": true}
+	if st > 0 {
+		msg["api_error_status"] = st
+	}
+	if errType != "" {
+		msg["api_error_type"] = errType
+	}
+	r.emit(msg)
+}
+
+// ccAPIErrorCategory is Claude Code's error of an API error message.
+func ccAPIErrorCategory(kind string, status int, text string) string {
+	switch {
+	case strings.Contains(strings.ToLower(text), "credit balance"):
+		return "billing_error"
+	case status == 401 || status == 403 || kind == "auth":
+		return "authentication_failed"
+	case status == 429 || kind == "rate_limit":
+		return "rate_limit"
+	case status == 529 || kind == "overloaded":
+		return "overloaded"
+	case status >= 500 || kind == "server":
+		return "server_error"
+	case status == 400 || kind == "bad_request":
+		return "invalid_request"
+	}
+	return "unknown"
 }

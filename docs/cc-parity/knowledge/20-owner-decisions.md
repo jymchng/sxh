@@ -20,7 +20,7 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - D12 file memory store; `#` not a shortcut (removed upstream); `/remember` | adopts CC file layout; `/remember` is sxh's<br>source: [tui/plan.md#D12](../../tui/plan.md)
 - D13 no inbound gating; `inbound_message` item | deviates (CC has crossSessionInbound gating)<br>source: [tui/plan.md#D13](../../tui/plan.md)
 - D14 notifications off by default; title on | matches CC default behaviour<br>source: [tui/plan.md#D14](../../tui/plan.md)
-- D15 headless exit codes 0/1/5/10/11/130; no wait for background | deviates (CC waits; generic non-zero)<br>source: [tui/plan.md#D15](../../tui/plan.md)
+- D15 headless exit codes 0/1/5/10/11/130; no wait for background | superseded 2026-12-10 for -p: Claude Code 2.1.339's exit codes (1 failure and not found, 0 SIGINT, 143 SIGTERM; 11 kept) and its wait for background work (plan.md D15)<br>source: [tui/plan.md#D15](../../tui/plan.md)
 - D16 bounded composer; `@` workspace-only | deviates<br>source: [tui/plan.md#D16](../../tui/plan.md)
 - D17 no dismissal transcript lines | deviates (CC writes `⎿ … dismissed`)<br>source: [tui/plan.md#D17](../../tui/plan.md)
 - D18 no managed tmux | matches CC (none)<br>source: [tui/plan.md#D18](../../tui/plan.md)

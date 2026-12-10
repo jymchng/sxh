@@ -3,6 +3,25 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 04:00 CET (align the CLI with Claude Code)
+
+**Owner:** "Can you align `sxh` CLI parameters to that of Claude Code?"
+
+**Answer:** The top level is already nearly aligned. I compared Claude Code 2.1.339's `--help` with sxh's:
+- **Missing in sxh:** one option, `--permission-prompt-tool` (the MCP tool that answers permission prompts in `-p`).
+- **Identical:** 40 of the 61 shared options.
+- **Different text:** the other 21 mostly differ only where sxh says "sxh" for "Claude", or says "Not available in sxh" for cloud, desktop and Chrome features (owner decisions).
+- **Only in sxh:** 12 options. They control the daemon (`--socket`, `--no-autostart`, `--daemon-settings`, `--role`, `--workspace`, `--profile`) and the display (`--theme`, `--motion`, `--reduced-motion`, `--linear`), plus `--no-shell-env` and `--include-sxh-events`. Under the owner's rule, shipped, harmless additions stay and are recorded.
+
+An agent (branch `worktree-agent-cli8`) does the full alignment:
+- `--permission-prompt-tool`;
+- Claude Code's hidden options;
+- every subcommand's options and help;
+- the parsing (short forms, `=`, lists, optional values, camelCase aliases);
+- the error texts and exit codes.
+
+It records every option in docs/cc-parity/cli-flags.md and adds a test that fails when the option sets drift apart.
+
 ## 2026-12-10 00:40 CET (two decisions from the parity harness)
 
 **Owner (answering two questions):**

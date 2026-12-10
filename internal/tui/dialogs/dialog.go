@@ -51,6 +51,9 @@ type Env struct {
 	Clock anim.TimeFormat
 	// NoSyntax: syntax highlighting is off (the /theme toggle).
 	NoSyntax bool
+	// Hyperlinks: OSC 8 links are emitted (a link's text is shown
+	// either way).
+	Hyperlinks bool
 }
 
 // HasGate is a nil-safe Gate call.

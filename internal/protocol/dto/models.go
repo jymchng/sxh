@@ -105,6 +105,9 @@ type ModelProvider struct {
 	// (apiKeyEnv), "helper" (apiKeyHelper), "headers" (an authorization
 	// header) or "" (none). Never the credentials themselves.
 	Auth string `json:"auth,omitempty"`
+	// AuthEnv names the environment variable of an "env" provider
+	// (apiKeyEnv, e.g. ANTHROPIC_API_KEY): Claude Code's apiKeySource.
+	AuthEnv string `json:"auth_env,omitempty"`
 }
 
 // ModelDiscovery is the state of a provider's endpoint listing

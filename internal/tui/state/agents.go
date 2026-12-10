@@ -73,8 +73,11 @@ type Subagent struct {
 	Model       string `json:"model,omitempty"`
 	// Color is the agent colour of its type (subagent.started "color":
 	// red … cyan, "" = none), painted as Claude Code does.
-	Color      string      `json:"color,omitempty"`
-	Background bool        `json:"background,omitempty"`
+	Color      string `json:"color,omitempty"`
+	Background bool   `json:"background,omitempty"`
+	// Teammate marks an agent-teams member (subagent.started teammate):
+	// it reports by mail, not as a background agent.
+	Teammate   bool        `json:"teammate,omitempty"`
 	Depth      int         `json:"depth,omitempty"`
 	Run        int         `json:"run,omitempty"`
 	Status     string      `json:"status"`
@@ -261,11 +264,22 @@ func (a *Agents) Running() int {
 func (a *Agents) RunningBackground() int {
 	n := 0
 	for _, c := range a.byID {
-		if c.Live() && c.Background {
+		if c.Live() && c.Background && !c.Teammate {
 			n++
 		}
 	}
 	return n
+}
+
+// TeamActive reports a teammate still on the team (not stopped or
+// failed): Claude Code 2.1.339 draws no turn summary row then.
+func (a *Agents) TeamActive() bool {
+	for _, c := range a.byID {
+		if c.Teammate && c.StoppedBy == "" && c.Status != AgentFailed && c.Status != AgentCancelled {
+			return true
+		}
+	}
+	return false
 }
 
 // OpenAttention returns every open child request, oldest first.
@@ -424,6 +438,8 @@ func reduceSubagentStarted(s *Session, e Event) Change {
 		Prompt      string `json:"prompt"`
 		Color       string `json:"color"`
 		Branch      string `json:"worktree_branch"`
+		Teammate    bool   `json:"teammate"`
+		Name        string `json:"name"`
 		// WorkflowRunID marks an agent() of a dynamic workflow: the
 		// /workflows dialog shows it, not the agents panel (as Claude
 		// Code's workflow agents).
@@ -453,6 +469,8 @@ func reduceSubagentStarted(s *Session, e Event) Change {
 		c.ToolCalls, c.lastUseCall, c.ToolUseCount = nil, "", 0
 	}
 	c.Background = p.Background
+	c.Teammate = p.Teammate || c.Teammate
+	c.Name = firstNonEmpty(p.Name, c.Name)
 	c.Depth, c.Run = p.Depth, max(p.Run, 1)
 	c.Status = AgentRunning
 	c.StartedAt = e.At()

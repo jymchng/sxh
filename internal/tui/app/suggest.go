@@ -2,10 +2,8 @@ package app
 
 import (
 	"encoding/json"
-	"path"
 	"strings"
 	"time"
-	"unicode/utf16"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -47,10 +45,6 @@ type suggestState struct {
 	// last is the usage of the conversation's most recent model call.
 	last    state.UsageRecord
 	hasLast bool
-	// example is the `Try "…"` placeholder of a new session; file is the
-	// workspace file it names ("" = "<filepath>").
-	example string
-	file    string
 }
 
 func suggestUI(m *Model) *suggestState { return feature[suggestState](m, "prompt_suggestion") }
@@ -169,7 +163,6 @@ func (m *Model) suggestAfterTurn() tea.Cmd {
 		if err != nil || text == "" || m.comp.Value() != "" || m.s.ActiveTurn() != nil {
 			return nil
 		}
-		m.clearExample()
 		st.text = text
 		if m.comp.Placeholder() == "" {
 			m.comp.SetPlaceholder(text)
@@ -178,96 +171,9 @@ func (m *Model) suggestAfterTurn() tea.Cmd {
 	})
 }
 
-// The example of a new session's empty prompt: Claude Code's built-in
-// plugin cc-plugin-example-prompts (`Try "…"`, picked by a hash of the
-// session id).
-
-// exampleOf is the plugin's exampleOf({sessionId, file}).
-func exampleOf(sessionID, file string) string {
-	var e int32
-	for _, c := range utf16.Encode([]rune(sessionID)) {
-		e = (e << 5) - e + int32(c)
-	}
-	if file == "" {
-		file = "<filepath>"
-	}
-	list := []string{
-		"fix lint errors", "fix typecheck errors", "how does " + file + " work?", "refactor " + file,
-		"how do I log an error?", "edit " + file + " to…", "write a test for " + file,
-		"create a util logging.py that…",
-	}
-	abs := uint32(e)
-	if e < 0 {
-		abs = uint32(-int64(e))
-	}
-	return `Try "` + list[int(abs>>8)%len(list)] + `"`
-}
-
-// syncExample shows the example while the session is new (no prompt
-// yet) and the placeholder is free, and takes it away afterwards.
-func (m *Model) syncExample() {
-	st := suggestUI(m)
-	fresh := m.s.ActiveTurn() == nil && m.o.Role.CanSubmit()
-	if fresh {
-		for _, it := range m.s.Items() {
-			if it.Type == state.ItemUser || it.Type == state.ItemAssistant {
-				fresh = false
-				break
-			}
-		}
-	}
-	if !fresh {
-		m.clearExample()
-		return
-	}
-	want := exampleOf(m.sid(), st.file)
-	cur := m.comp.Placeholder()
-	if cur == "" || (cur == st.example && cur != want) {
-		m.comp.SetPlaceholder(want)
-		st.example = want
-	}
-}
-
-// exampleShown reports whether the example is the placeholder.
-func (m *Model) exampleShown() bool {
-	st := suggestUI(m)
-	return st.example != "" && m.comp.Placeholder() == st.example
-}
-
-func (m *Model) clearExample() {
-	st := suggestUI(m)
-	if st.example != "" && m.comp.Placeholder() == st.example {
-		m.comp.SetPlaceholder("")
-	}
-	st.example = ""
-}
-
-// exampleFile asks the daemon for a file of the workspace to name.
-func (m *Model) exampleFile() tea.Cmd {
-	if !m.gate("workspace_files") || m.sid() == "" || m.fileSuggestionCommand() != "" || !m.exampleShown() {
-		return nil
-	}
-	params := map[string]any{"session_id": m.sid(), "query": "", "limit": 20}
-	type files struct {
-		Files []struct {
-			Path string `json:"path"`
-			Dir  bool   `json:"dir"`
-		} `json:"files"`
-	}
-	return call(m, "workspace.files", params, func(m *Model, r files, err error) tea.Cmd {
-		if err != nil {
-			return nil
-		}
-		for _, f := range r.Files {
-			if !f.Dir && f.Path != "" && !strings.HasSuffix(f.Path, "/") {
-				suggestUI(m).file = path.Base(f.Path)
-				break
-			}
-		}
-		m.syncExample()
-		return nil
-	})
-}
+// No `Try "…"` example in a new session's empty prompt: Claude Code
+// 2.1.339 draws none (its cc-plugin-example-prompts mod is not on by
+// default; captured in the harness and live, git repository or not).
 
 // clearSuggestion drops the suggestion (and a call in flight).
 func (m *Model) clearSuggestion() {
@@ -434,7 +340,6 @@ func init() {
 		switch ev.Type {
 		case "turn.started":
 			m.clearSuggestion()
-			m.clearExample()
 			return nil
 		case "usage.recorded":
 			var r state.UsageRecord
@@ -462,15 +367,10 @@ func init() {
 		}
 		return nil
 	})
-	RegisterSetupHook(func(m *Model) tea.Cmd {
-		m.syncExample()
-		return m.exampleFile()
-	})
 	RegisterDeadlineHook(func(m *Model) time.Time { return m.recapDeadline() })
 	RegisterFrameHook(func(m *Model) tea.Cmd { return m.recapFire() })
 	RegisterSubmitHook(func(m *Model, _ composer.Submission) (tea.Cmd, bool) {
 		m.clearSuggestion()
-		m.clearExample()
 		return nil, false
 	})
 	RegisterPrefHook(func(m *Model) {

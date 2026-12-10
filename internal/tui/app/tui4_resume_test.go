@@ -170,7 +170,7 @@ func TestRenameCommand(t *testing.T) {
 // session.get; with the name (BE-B) the mirror follows the event alone.
 func TestSessionUpdatedRefreshesName(t *testing.T) {
 	f := resumeFixture(t)
-	f.link.List = []state.SessionInfo{{ID: "ses-1", Name: "renamed elsewhere", Status: "ACTIVE"}}
+	f.link.List = []state.SessionInfo{{ID: "ses-1", Name: "renamed elsewhere", Status: "ACTIVE", Metadata: map[string]string{"name_source": "user"}}}
 	f.emit(f.ev("session.updated", map[string]any{"session_id": "ses-1", "status": "ACTIVE"}))
 	if len(f.link.CallsTo("session.get")) != 1 {
 		t.Fatalf("session.get not called: %v", methodNames(f.link))

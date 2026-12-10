@@ -13,6 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/layout"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
+	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -272,10 +273,12 @@ func (m *Model) toastsByRow() (footer, notice string) {
 
 // composerRule is the top rule: the composer's mode label on the left
 // (`-- INSERT --` in vim mode), the session name right-aligned, or
-// "History N/M" while browsing history.
+// "History N/M" while browsing history. Only a name the user gave
+// (/rename, --name: name_source "user") is shown: Claude Code 2.1.339
+// draws no generated title there.
 func (m *Model) composerRule(w int) string {
 	title := m.comp.RuleTitle()
-	if n := m.s.Info().Name; title == "" && n != "" {
+	if n := m.s.Info().Name; title == "" && n != "" && m.s.Info().Metadata["name_source"] == "user" {
 		title = term.Sanitize(n, term.Inline)
 	}
 	if m.comp.RuleTitle() == "" {
@@ -371,7 +374,7 @@ func (m *Model) liveArea(w int, paneOpen bool) []string {
 		out = append(out, rows...)
 		out = append(out, "")
 	}
-	spinner := !paneOpen && m.busy()
+	spinner := !paneOpen && m.busy() && !m.textStreaming(w)
 	if spinner {
 		out = append(out, m.spinnerRow(w))
 	}
@@ -382,6 +385,24 @@ func (m *Model) liveArea(w int, paneOpen bool) []string {
 		out = append(out, "")
 	}
 	return out
+}
+
+// textStreaming reports streaming answer text with a row on screen:
+// Claude Code 2.1.339 drops the spinner row while it streams (it comes
+// back with the next tool call or thinking).
+func (m *Model) textStreaming(w int) bool {
+	t := m.s.ActiveTurn()
+	if t == nil || t.Status != state.TurnRunning {
+		return false
+	}
+	st := m.s.Stream(t.ID)
+	if st == nil || st.Retry != nil || st.Phase == "tool_call" || st.Phase == "output_limit_recovery" {
+		return false
+	}
+	if !st.ThinkingStart.IsZero() && st.ThinkingEnd.IsZero() {
+		return false
+	}
+	return transcript.StreamShowsText(st.Text, w)
 }
 
 // LiveOpts tells a live section what else the live area shows.

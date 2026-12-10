@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
-	"sort"
+	"math"
 	"strings"
 	"time"
 
@@ -42,6 +44,9 @@ type slashOutcome struct {
 	// forkChild is the subagent session of a forked skill; its result is
 	// text.
 	forkChild string
+	// compact: turn is /compact's compaction turn (compactDone ends
+	// the run).
+	compact bool
 }
 
 // slashLine splits a prompt that is a slash command: "/name args". A
@@ -81,17 +86,31 @@ var printLocal = map[string]func(r headlessRun, ctx context.Context, args string
 	"clear":        headlessRun.printNothing,
 	"reset":        headlessRun.printNothing,
 	"new":          headlessRun.printNothing,
-	"compact":      headlessRun.printCompact,
+	"context":      headlessRun.printContext,
 }
 
 // printCommandNames are the built-in commands print mode runs, for the
 // init message's slash_commands.
+//
+// They are Claude Code 2.1.339's built-in commands of its print-mode
+// init (captured), in its order, that sxh has: /cost runs (as in Claude
+// Code) without being listed.
 func printCommandNames() []string {
-	names := []string{"clear", "color", "compact", "config", "context", "cost", "effort", "fast", "goal", "mcp", "model",
-		"output-style", "rename", "usage"}
-	sort.Strings(names)
+	var names []string
+	for _, name := range ccPrintCommands {
+		if printLocal[name] != nil || app.PrintCommandKind(name) == "builtin" {
+			names = append(names, name)
+		}
+	}
 	return names
 }
+
+// ccPrintCommands are the built-in commands of Claude Code 2.1.339's
+// print-mode init slash_commands, in its order.
+var ccPrintCommands = []string{"agents", "auto-mode-setup", "autocompact", "clear", "color", "compact", "config", "output-style",
+	"context", "effort", "fast", "focus", "heapdump", "init", "mcp", "model", "__remote-workflow", "workflow-launch-exec",
+	"reload-plugins", "reload-skills", "rename", "security-review", "usage", "insights", "recap", "goal", "list-agents",
+	"team-onboarding"}
 
 // slashCommand runs "/name args" of a print run.
 func (r headlessRun) slashCommand(ctx context.Context, snap state.Snapshot, name, args string) slashOutcome {
@@ -100,6 +119,9 @@ func (r headlessRun) slashCommand(ctx context.Context, snap state.Snapshot, name
 	custom := r.customCommand(ctx, name)
 	if !builtin && !custom {
 		return slashOutcome{} // not a command of this session: the model reads it
+	}
+	if lname == "compact" && !custom {
+		return r.printCompact(ctx, args)
 	}
 	if fn := printLocal[lname]; fn != nil && !custom {
 		if text, ok := fn(r, ctx, args); ok {
@@ -182,25 +204,146 @@ func (r headlessRun) localDone(name, args string, out slashOutcome, start time.T
 		r.ccLocal(lname, args, out.text)
 	}
 	text := out.text
-	r.finishCC(ccResult{Type: "result", Subtype: "success", Result: &text, SessionID: r.sid,
+	zero := 0.0 // no model call: Claude Code's cost is 0
+	res := ccResult{Type: "result", Subtype: "success", Result: &text, SessionID: r.sid,
 		DurationMS: time.Since(start).Milliseconds(), ModelUsage: map[string]ccModelUsage{}, Denials: []ccDenial{},
-		LocalCommand: lname, UUID: ccUUID(r.sid, "local-result", lname, args, start.String())})
+		Usage: usageOf(client.UsageTotals{}), TotalCostUSD: &zero, WrittenAt: ccTime(time.Now()),
+		LocalCommand: lname, UUID: ccUUID(r.sid, "local-result", lname, args, start.String())}
+	r.ccResultExtras(&res, nil)
+	r.finishCC(res)
 	return exitOK
 }
 
 func (r headlessRun) printNothing(context.Context, string) (string, bool) { return "", true }
 
-// printCompact is /compact: the conversation is summarized; Claude Code
-// prints nothing.
-func (r headlessRun) printCompact(ctx context.Context, args string) (string, bool) {
+// printCompact is /compact: the compaction turn runs as the run's turn
+// (compactDone writes its messages). stream-json starts with Claude
+// Code's status "compacting", before init. Nothing to compact prints
+// nothing, as Claude Code does.
+func (r headlessRun) printCompact(ctx context.Context, args string) slashOutcome {
 	p := map[string]any{"session_id": r.sid}
 	if a := strings.TrimSpace(args); a != "" {
 		p["instructions"] = a
 	}
-	if err := r.link.Call(ctx, "session.compact", p, nil); err != nil {
-		return "Error: " + err.Error(), true
+	if r.structured() {
+		r.emit(map[string]any{"type": "system", "subtype": "status", "status": "compacting", "session_id": r.sid,
+			"uuid": ccUUID(r.sid, "compacting", ccTime(time.Now())), "written_at": ccTime(time.Now())})
 	}
-	return "", true
+	var t state.Turn
+	if err := r.link.Call(ctx, "session.compact", p, &t); err != nil {
+		var re *daemonlink.RPCError
+		if errors.As(err, &re) && re.Message == "nothing_to_compact" {
+			return slashOutcome{handled: true}
+		}
+		return slashOutcome{handled: true, text: "Error during compaction: " + err.Error()}
+	}
+	if t.ID == "" {
+		return slashOutcome{handled: true}
+	}
+	return slashOutcome{turn: &t, compact: true}
+}
+
+// compactDone ends a /compact run once its turn ended, with Claude Code
+// 2.1.339's messages (captured): status compact_result, init,
+// compact_boundary (trigger, pre_tokens, post_tokens), the
+// continuation message the model reads next, the command's
+// "<local-command-stdout>Compacted </local-command-stdout>", and a result
+// of local_command compact with an empty text.
+func (r headlessRun) compactDone(ctx context.Context, s *state.Session, t *state.Turn, args string, start time.Time, before *client.SessionUsage) int {
+	if t.Status != state.TurnCompleted {
+		msg := t.ErrorMessage
+		if msg == "" {
+			msg = t.Error
+		}
+		if !r.structured() {
+			fmt.Fprintln(r.out, "Error during compaction: "+term.Sanitize(msg, term.Inline))
+			return exitError
+		}
+		r.emit(map[string]any{"type": "system", "subtype": "status", "status": nil, "compact_result": "failed", "compact_error": msg,
+			"session_id": r.sid, "uuid": ccUUID(r.sid, t.ID, "compact-failed"), "written_at": ccTime(time.Now())})
+		res := r.result(ctx, s, t.ID, "error_during_execution", start, before)
+		r.finishCC(res)
+		return exitError
+	}
+	if !r.structured() {
+		fmt.Fprintln(r.out)
+		return exitOK
+	}
+	r.emit(map[string]any{"type": "system", "subtype": "status", "status": nil, "compact_result": "success", "session_id": r.sid,
+		"uuid": ccUUID(r.sid, t.ID, "compacted"), "written_at": ccTime(time.Now())})
+	var item *state.Item
+	var parent string
+	for _, it := range s.Items() {
+		if it.Type == "compaction" && it.TurnID == t.ID {
+			item = it
+		} else if item == nil {
+			parent = it.ID
+		}
+	}
+	var c compactionContent
+	if item != nil {
+		_ = json.Unmarshal(item.Content, &c)
+	}
+	boundary := map[string]any{"type": "system", "subtype": "compact_boundary", "session_id": r.sid,
+		"uuid": ccUUID(r.sid, t.ID, "boundary"), "written_at": ccTime(time.Now()),
+		"compact_metadata": map[string]any{"trigger": "manual", "pre_tokens": c.TokensBefore, "post_tokens": c.TokensAfter,
+			"cumulative_dropped_tokens": 0, "duration_ms": time.Since(start).Milliseconds()}}
+	if parent != "" {
+		boundary["logical_parent_uuid"] = ccUUID(parent)
+	}
+	r.emit(boundary)
+	if item != nil {
+		r.emit(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": c.text()},
+			"session_id": r.sid, "parent_tool_use_id": nil, "uuid": ccUUID(item.ID), "timestamp": ccTime(item.CreatedAt),
+			"isReplay": false, "isSynthetic": true})
+	}
+	r.emit(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": "<local-command-stdout>Compacted </local-command-stdout>"},
+		"session_id": r.sid, "parent_tool_use_id": nil, "uuid": ccUUID(r.sid, t.ID, "compact-stdout"), "timestamp": ccTime(time.Now()),
+		// Claude Code 2.1.339 records no args here, instructions or not.
+		"isReplay": true, "local_command_run": map[string]any{"command": "compact", "args": ""}})
+	res := r.result(ctx, s, t.ID, "success", start, before)
+	empty := ""
+	res.Result, res.NumTurns, res.StopReason, res.LocalCommand = &empty, 0, nil, "compact"
+	// A local command's result (captured): no api_error_status,
+	// terminal_reason or timing.
+	res.APIError, res.Terminal = nil, ""
+	res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
+	res.Usage = usageOf(client.UsageTotals{})
+	r.finishCC(res)
+	return exitOK
+}
+
+// compactionContent is a compaction item's content (the daemon's
+// history.Compaction).
+type compactionContent struct {
+	Summary        string   `json:"summary"`
+	TokensBefore   int64    `json:"tokens_before"`
+	TokensAfter    int64    `json:"tokens_after"`
+	ToolsUsed      []string `json:"tools_used"`
+	Kept           bool     `json:"kept"`
+	TranscriptPath string   `json:"transcript_path"`
+}
+
+// text is the continuation message the model reads after the
+// compaction, in Claude Code's words (the daemon's history.SummaryText).
+func (c compactionContent) text() string {
+	summary := c.Summary
+	if i := strings.Index(summary, "<summary>"); i >= 0 {
+		if j := strings.Index(summary[i:], "</summary>"); j >= 0 {
+			summary = "Summary:\n" + strings.TrimSpace(summary[i+len("<summary>"):i+j])
+		}
+	}
+	t := "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\n" +
+		"<system-reminder>\n<tools-used-before-summary>" + strings.Join(c.ToolsUsed, ", ") + "</tools-used-before-summary>\n</system-reminder>\n" +
+		strings.TrimSpace(summary)
+	if c.TranscriptPath != "" {
+		t += "\n\nIf you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: " + c.TranscriptPath
+	}
+	t += "\nContinue the conversation from where it left off without asking the user any further questions. Resume directly \u2014 do not acknowledge the summary, do not recap what was happening, do not preface with \"I'll continue\" or similar. Pick up the last task as if the break never happened."
+	if c.Kept {
+		t += "\n\nThe messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
+	}
+	return t
 }
 
 // printModel is /model without a name: the current model and the usage
@@ -213,19 +356,41 @@ func (r headlessRun) printModel(ctx context.Context, args string) (string, bool)
 	if err := r.link.Call(ctx, "model.list", map[string]any{"session_id": r.sid}, &l); err != nil {
 		return "Error: " + err.Error(), true
 	}
-	cur := ""
+	cur, provider := "", ""
 	if l.Session != nil {
-		cur = l.Session.Model
-	}
-	var names []string
-	seen := map[string]bool{}
-	for _, m := range l.Models {
-		id := m.Provider + "/" + m.Model
-		if !seen[id] {
-			seen[id] = true
-			names = append(names, id)
+		cur, provider = l.Session.Model, l.Session.Provider
+		// Claude Code: the display name, "(default)" when no model was
+		// chosen.
+		if m, ok := l.Find(l.Session.Provider, l.Session.Model); ok && m.Display != "" {
+			cur = m.Display
+		}
+		if l.Session.Configured == "" {
+			cur += " (default)"
 		}
 	}
+	// The names /model takes: the aliases of the session's provider (in
+	// its order), else its models' ids, then "default".
+	var names []string
+	seen := map[string]bool{}
+	add := func(n string) {
+		if !seen[n] {
+			seen[n] = true
+			names = append(names, n)
+		}
+	}
+	for _, m := range l.Models {
+		if m.Provider == provider {
+			for _, a := range m.Aliases {
+				add(a)
+			}
+		}
+	}
+	if len(names) == 0 {
+		for _, m := range l.Models {
+			add(m.Provider + "/" + m.Model)
+		}
+	}
+	add("default")
 	return "Current model: `" + cur + "`\nUsage: /model <name>. Available: " + strings.Join(names, ", ") + ", or a full model ID.", true
 }
 
@@ -333,8 +498,18 @@ func (r headlessRun) printUsage(ctx context.Context, _ string) (string, bool) {
 	if err := r.link.Call(ctx, "session.usage", map[string]any{"session_id": r.sid, "include_children": true}, &u); err != nil {
 		return "Error: " + err.Error(), true
 	}
+	// Claude Code's print-mode figures: the wall time of the process at
+	// least, and no change recorded is 0 lines.
+	u.WallMS = max(u.WallMS, time.Since(processStart).Milliseconds())
+	if u.LinesAdded == nil && u.LinesRemoved == nil {
+		var zero int64
+		u.LinesAdded, u.LinesRemoved = &zero, &zero
+	}
 	return strings.Join(usageview.SessionBlock(u), "\n"), true
 }
+
+// processStart is when this sxh process started (/cost's wall time).
+var processStart = time.Now()
 
 // printStyleDescriptions are the built-in styles' lines in Claude Code's
 // print-mode /output-style list.
@@ -367,4 +542,63 @@ func (r headlessRun) printFast(ctx context.Context, args string) (string, bool) 
 		res.Text += " (this session only)"
 	}
 	return res.Text, true
+}
+
+// printContext is /context in print mode: Claude Code 2.1.339's
+// "## Context Usage" markdown report (every row), not the terminal's
+// grid. The figures are session.context's; stream-json carries them as
+// the message's context_usage.
+func (r headlessRun) printContext(ctx context.Context, _ string) (string, bool) {
+	sid := map[string]any{"session_id": r.sid}
+	var c usageview.Context
+	if err := r.link.Call(ctx, "session.context", sid, &c); err != nil {
+		return "Error: " + err.Error(), true
+	}
+	o := usageview.ContextOptions{ModelName: c.Model, ModelID: c.Model, Unbounded: true}
+	var instr struct {
+		Files []usageview.InstructionFile `json:"files"`
+	}
+	if r.link.Call(ctx, "instructions.list", sid, &instr) == nil {
+		o.Instructions = instr.Files
+	}
+	var mem struct {
+		Entries []usageview.MemoryEntry `json:"entries"`
+	}
+	if r.link.Call(ctx, "memory.list", sid, &mem) == nil {
+		o.Memory = mem.Entries
+	}
+	if r.cc != nil {
+		r.cc.contextUsage = contextUsage(c)
+	}
+	return usageview.ContextMeta(c, o), true
+}
+
+// contextUsage is the context_usage of Claude Code's /context message.
+func contextUsage(c usageview.Context) map[string]any {
+	var cats []any
+	var total int64
+	for _, x := range usageview.Categories(c) {
+		cats = append(cats, map[string]any{"name": x.Name, "tokens": x.Tokens, "kind": x.Kind})
+		if x.Kind == "used" {
+			total += x.Tokens
+		}
+	}
+	pct := int64(0)
+	if c.ContextWindow > 0 {
+		pct = int64(math.Round(float64(c.EstimatedTokens) * 100 / float64(c.ContextWindow)))
+	}
+	mcp := []any{}
+	for _, t := range c.MCPTools {
+		mcp = append(mcp, map[string]any{"name": t.Name, "serverName": t.Server, "tokens": t.Tokens, "isLoaded": t.Loaded})
+	}
+	agents := []any{}
+	for _, a := range c.Agents {
+		agents = append(agents, map[string]any{"agentType": a.Name, "source": a.Source, "tokens": a.Tokens})
+	}
+	skills := []any{}
+	for _, k := range c.Skills {
+		skills = append(skills, map[string]any{"name": k.Name, "source": k.Source, "tokens": k.Tokens})
+	}
+	return map[string]any{"model": c.Model, "total_tokens": c.EstimatedTokens, "raw_max_tokens": c.ContextWindow, "percentage": pct,
+		"categories": cats, "mcp_tools": mcp, "memory_files": []any{}, "agents": agents, "skills": skills}
 }

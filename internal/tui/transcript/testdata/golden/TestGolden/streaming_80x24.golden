@@ -8,7 +8,7 @@
 ● The calc module is a small arithmetic helper. It exposes four functions:
 
   - add(a, b) returns the sum
-  - sub(a, b) returns the diff ▍
+
 
 
 

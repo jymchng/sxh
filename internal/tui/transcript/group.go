@@ -40,7 +40,9 @@ import (
 //	  ⎿  $ touch notes.txt
 //	  ⎿  Interrupted · What should the agent do instead?
 //
-// Calls waiting for approval and expired calls are never grouped.
+// A call waiting for approval is a live member, as Claude Code 2.1.339
+// draws it: "● Creating the marker file" (blinking) over "⎿  $ touch …".
+// Expired calls are never grouped.
 
 // groupKind classifies a member for the group label.
 type groupKind uint8
@@ -262,7 +264,7 @@ func (m *Model) observeThinking(s *state.Session) bool {
 		}
 		cur = &thought{
 			key: "thought:" + t.ID + ":" + itoa(len(list)), turnID: t.ID,
-			afterID: lastItemID(s), start: st.ThinkingStart, textFrom: from,
+			afterID: turnAnchor(s, t.ID), start: st.ThinkingStart, textFrom: from,
 		}
 		m.thoughts[t.ID] = append(list, cur)
 		started = true
@@ -296,12 +298,19 @@ func (m *Model) closeThoughts(keep string) {
 	}
 }
 
-func lastItemID(s *state.Session) string {
+// turnAnchor is where a thought segment of turn turnID goes: after the
+// turn's latest item, or "turn:<id>" (after the turn's prompt) when the
+// turn has no item yet. Never after an item of another turn: a local
+// notice added meanwhile would otherwise carry the thought below the
+// turn.
+func turnAnchor(s *state.Session, turnID string) string {
 	items := s.Items()
-	if len(items) == 0 {
-		return ""
+	for i := len(items) - 1; i >= 0; i-- {
+		if items[i].TurnID == turnID {
+			return items[i].ID
+		}
 	}
-	return items[len(items)-1].ID
+	return "turn:" + turnID
 }
 
 // memberKind classifies a block for grouping (gkNone = not groupable).
@@ -331,7 +340,7 @@ func (m *Model) memberKind(b *block) groupKind {
 				return gkNone
 			}
 			switch inspectTool(m.s, it).phase {
-			case phaseOK, phaseError, phaseRunning, phasePending, phaseInterrupted:
+			case phaseOK, phaseError, phaseRunning, phasePending, phaseApproval, phaseInterrupted:
 				return k
 			case phaseDenied:
 				// A tool with its own rejected rows keeps its row.
@@ -490,7 +499,7 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 			if v.phase == phaseError {
 				g.failed++
 			}
-			live := v.phase == phaseRunning || v.phase == phasePending
+			live := v.phase == phaseRunning || v.phase == phasePending || v.phase == phaseApproval
 			if live {
 				g.running = true
 				g.startAt = v.started()
@@ -503,7 +512,7 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 			// display hint).
 			rank := 0
 			switch v.phase {
-			case phaseRunning:
+			case phaseRunning, phaseApproval:
 				rank = 2
 			case phasePending:
 				rank = 1
@@ -512,7 +521,7 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 			// the previous one (CC keeps its latest display hint).
 			if h := toolHint(v, it, m.o.Glyphs); rank >= hintRank && h != nil {
 				g.hint, g.shell, hintRank = h, nil, rank
-				if rank == 2 && v.name == "Bash" {
+				if v.phase == phaseRunning && v.name == "Bash" {
 					g.shell = &v
 				}
 			}
@@ -886,8 +895,9 @@ func (m *Model) renderMember(b *block, c RenderCtx) []string {
 }
 
 // renderThought renders an observed reasoning segment: collapsed
-// "  Thought for 7s (ctrl+o to expand)" (or a live "● Thinking for 7s…"),
-// detailed "∴ Thinking…" / "∴ Thought for 7s" and the text in dim italics.
+// "  Thought for 7s" (dim, the time in bold) or a live "● Thinking for
+// 7s…" (Claude Code 2.1.339 adds no "(ctrl+o to expand)"), detailed
+// "∴ Thinking…" / "∴ Thought for 7s" and the text in dim italics.
 func renderThought(t *thought, c RenderCtx) []string {
 	th, g := c.O.Theme, c.O.Glyphs
 	sub := th.Spec(theme.Subtle)
@@ -899,10 +909,9 @@ func renderThought(t *thought, c RenderCtx) []string {
 				bullet = strings.Repeat(" ", term.Width(g.Bullet))
 			}
 			return fitLines([]sline{{span{text: bullet, sp: sub}, plainSpan(" "),
-				{text: "Thinking for " + d + g.Ellipsis, sp: th.Spec(theme.TextStrong)},
-				{text: " (ctrl+o to expand)", sp: sub}}}, c.W)
+				{text: "Thinking for " + d + g.Ellipsis, sp: th.Spec(theme.TextStrong)}}}, c.W)
 		}
-		return fitLines(wrapSpans([]span{plainSpan("  "), {text: "Thought for " + d + " (ctrl+o to expand)", sp: sub}}, c.W, c.W-2), c.W)
+		return thoughtForRow(d, c)
 	}
 	head := g.Reasoning + " Thinking" + g.Ellipsis
 	if !t.active() {
@@ -920,6 +929,15 @@ func renderThought(t *thought, c RenderCtx) []string {
 		}
 	}
 	return fitLines(out, c.W)
+}
+
+// thoughtForRow is the collapsed "  Thought for 7s": dim, the duration
+// in bold, as Claude Code 2.1.339.
+func thoughtForRow(d string, c RenderCtx) []string {
+	sub := c.O.Theme.Spec(theme.Subtle)
+	bold := sub
+	bold.Bold = true
+	return fitLines(wrapSpans([]span{plainSpan("  "), {text: "Thought for ", sp: sub}, {text: d, sp: bold}}, c.W, c.W-2), c.W)
 }
 
 // reasoningTime is a persisted reasoning item's duration: from its content
