@@ -633,11 +633,24 @@ told `Permission granted for this exact command only, as one whole string:
 created, and the classifier reviews the retried call like any other,
 reading the user's grant in the transcript.
 
-- `retry: true` on an idle session starts a turn at once (source
-  `system`, trigger `permission_retry`) with the grant as its input.
-- Otherwise the grant is recorded as an item and reaches the model with
-  its next request: at once when the session is idle, after the running
-  turn otherwise (`at_next_prompt: true`).
+The items, as Claude Code 2.1.341 (PERM-40; all `local_command` items of
+command `permissions` with a `retry` object `{calls, text?,
+at_next_prompt?, record?, hidden?}`):
+
+- The notice (`display: "displayOnly"`, `retry` without `text`): the
+  row `∷ Told sxh it may retry <calls>. …` (`At your next prompt, sxh will
+  be told …` with `at_next_prompt: true`). It is appended at once, while a
+  turn runs too, and the model never reads it. `item_id` names it.
+- On an idle session, then the `/permissions` record (`retry.record:
+  true`, empty stdout): drawn `❯ /permissions`; the model reads the
+  record (caveat, command, `(no content)`) and, for an approval, the
+  grant (`retry.text`) after it. `retry: true` then starts a turn at once
+  (source `system`, trigger `permission_retry`) with the grant as its
+  input; its user item's `retry.drawn: true` says it draws no row.
+- While a turn runs (`at_next_prompt: true`), the grant alone waits in a
+  hidden record (`retry.hidden: true`, no row) appended when the turn
+  ends: the model reads it with the next prompt; no turn starts, for a
+  retry either.
 
 Result `{calls: [string], at_next_prompt: bool, turn_id?, item_id?}`, and
 the durable event `permission.blocked.approved`. Errors: `-32602` without
