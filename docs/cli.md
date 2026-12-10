@@ -1,6 +1,6 @@
 # sxh command line
 
-`sxh` takes Claude Code 2.1.337's command line: the same options,
+`sxh` takes Claude Code 2.1.339's command line: the same options,
 commands, help pages, validation messages and exit codes, with `claude`
 read as `sxh` and `.claude` as `.sxh`. This page lists each Claude Code
 option and command and what sxh does with it. Where sxh has no
@@ -8,7 +8,13 @@ counterpart, the name still exists and answers with one line saying why
 and what to use instead (exit status 1). sxh's own options and commands
 are marked "(sxh only)" in `sxh --help`.
 
-Sources: `claude --help` and each `claude <command> --help` of 2.1.337,
+Every option and command, with Claude Code's form, sxh's and its status
+(same, fixed, owner decision, sxh addition), is in
+[cc-parity/cli-flags.md](cc-parity/cli-flags.md); tests compare sxh's
+options with Claude Code 2.1.339's recorded list
+(`docs/cc-parity/cc-2.1.339-options.txt`).
+
+Sources: `claude --help` and each `claude <command> --help` of 2.1.339,
 the study `docs/cc-parity/configuration.md` and its source notes
 `docs/cc-parity/source-notes/configuration-2.1.337.md` (§1, §2).
 
@@ -27,8 +33,23 @@ Claude Code's:
 - An unknown option fails with `error: unknown option '--x'`; a value
   outside an option's choices with `error: option '--x <v>' argument 'y'
   is invalid. Allowed choices are ...`. Both exit with status 1.
-- `-h`/`--help` prints the help of the command it follows; `-v`/
-  `--version` prints the version.
+- Unknown options are collected and reported after the parsing, the
+  first one named; `-v`/`--version` prints the version as soon as it is
+  read, and `-V` alone does too (Claude Code's fast path; `-V` with
+  anything else is an unknown option).
+- `-h`/`--help` prints the help of the command it follows on stdout
+  (status 0). A command that only has subcommands, given none (`sxh
+  auth`, `sxh plugin marketplace`), prints its help on stderr, status 1.
+- Extra operands are ignored except where Claude Code refuses them:
+  `agents`, `setup-token`, `purge` and `accept-program` fail with
+  `error: too many arguments`; `attach`, `logs`, `stop`, `rm` and
+  `respawn` warn `warning: extra arguments ignored: …` and use the first.
+- JSON values (`--agents`, `--json-schema`, `--mcp-config`) report
+  JavaScriptCore's parse errors, as Claude Code's runtime does (`JSON
+  Parse error: Expected '}'`).
+- With `-p`, a missing prompt (`Error: Input must be provided either
+  through stdin or as a prompt argument when using --print`) and the
+  `--resume` checks are reported before sxh-daemon is reached.
 
 ### Words Claude Code removed
 
@@ -70,7 +91,9 @@ former `sxh config validate`).
 | `--bg`, `--background` | start in the background: see [Background sessions](#background-sessions) |
 | `-c`, `--continue`, `-r`, `--resume [value]`, `--fork-session`, `--session-id <uuid>` | Claude Code's rules, including `--session-id` only with `--fork-session` when resuming; `--resume` also takes a transcript file (`<session id>.jsonl`) |
 | `-d`, `--debug [filter]`, `--debug-file <path>`, `--verbose` | debug log, categories as Claude Code's |
-| `--effort <level>` | `low`, `medium`, `high`, `xhigh`, `max` and levels the provider registers |
+| `--effort <level>` | `low`, `medium`, `high`, `xhigh`, `max` and levels the provider registers; another value warns as soon as it is read, as Claude Code 2.1.339 |
+| `--fast-mode <on\|off>` | session config `fast_mode` (2.1.339) |
+| `--proactivity <ask\|default\|proactive>` | Claude Code 2.1.339's choices are checked; sxh has no proactivity levels yet, so a valid value is refused with that reason (status 1) |
 | `--fallback-model <model>` | models tried in order when the main one is busy (comma-separated, at most three, as Claude Code) |
 | `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` | stream-json output, with Claude Code's preconditions |
 | `--input-format`, `--output-format` | `text`, `json`, `stream-json`: Claude Code's messages (`system`/`init`, `assistant`, `user`, `result`, …), see [Print mode output](#print-mode-output) |
@@ -81,7 +104,7 @@ former `sxh config validate`).
 | `-n`, `--name <name>` | session name |
 | `--no-session-persistence` | `-p`: the new session is deleted when the run ends |
 | `--permission-mode <mode>` | `acceptEdits`, `auto`, `bypassPermissions`, `manual` (`default`), `dontAsk`, `plan` |
-| `--permission-prompts <host\|none>` | `-p`: who answers prompts; `none` denies them (the run attaches as approver) |
+| `--permission-prompts <host\|none>` | `-p`: who answers prompts: `host` (another client of sxh-daemon, or `--permission-prompt-tool`) or `none`, which denies them (the run attaches as approver) |
 | `-p`, `--print` | one turn, output to stdout; stream-json input reads Claude Code's SDK user messages |
 | `--prompt-suggestions [value]` | prompt suggestions |
 | `--settings <file-or-json>` | a JSON object (trimmed value starting with `{` and ending with `}`) or a file; `Error: Settings file not found: <path>`, `Error: Invalid JSON provided to --settings` |
@@ -107,7 +130,7 @@ former `sxh config validate`).
 | `--init`, `--init-only`, `--maintenance` | run the `Setup` hooks (trigger `init` or `maintenance`, method `hooks.run_setup`); `--init-only` exits after them |
 | `--json-schema <schema>` | `-p`: session config `json_schema`; the model returns its answer with the `StructuredOutput` tool, printed as the result's `structured_output` (subtype `error_max_structured_output_retries` after 5 reminders) |
 | `--managed-settings <json>` | session config `managed_settings`: a policy layer over the session's settings |
-| `--permission-prompt-tool <tool>` | `-p`: session config `permission_prompt_tool`; the MCP tool answers each permission request (`{"behavior":"allow"\|"deny"}`; an `updatedInput` replaces the call's input) |
+| `--permission-prompt-tool <tool>` | `-p`: session config `permission_prompt_tool`. The MCP tool is called with `{tool_name, input, tool_use_id}` and answers with one text block holding `{"behavior":"allow","updatedInput"?:{…}}` (the input replaces the call's) or `{"behavior":"deny","message":"…"}` (the model reads the message as it stands). Claude Code's errors: a name that is no MCP tool of the session's servers ends the run at start with `Error: MCP tool <name> (passed via --permission-prompt-tool) not found. Available MCP tools: <list\|none>` (status 1); any other answer denies the call with `The permission prompt tool returned an invalid permission result. Expected {behavior: 'allow', updatedInput?: object} or {behavior: 'deny', message: string}. …`; a call that fails is the call's error (`<tool_use_error>Error calling tool (Bash): …`) |
 | `--plan-mode-required`, `--plan-mode-instructions <text>` | session config `plan_mode_required` (start in plan mode; leaving it needs an approved plan) and `plan_mode_instructions` (the workflow of the plan-mode section) |
 | `--plugin-dir <path>`, `--plugin-dir-no-mcp <path>`, `--plugin-url <url>` | session config `plugin_dirs`, `plugin_dirs_no_mcp`: plugins for this session only (directories, `.zip` files, or `.zip` URLs unpacked into the cache) |
 | `--prefill <text>`, `--prefill-b64 <b64>` | text put in the prompt box without being sent |
@@ -115,7 +138,7 @@ former `sxh config validate`).
 | `--project-config-root <dir>`, `--instruction-dirs <json>` | session config `project_config_root` (project settings, agents and skills come from that folder) and `instruction_dirs` (more folders whose instruction files are read) |
 | `--resume-session-at <message-id>`, `--resume-drops-turn`, `--reply-on-resume`, `--rewind-files` | with `--resume`: `--resume-session-at` keeps the conversation through that message (`session.rewind {to_item_id}`; a tool call keeps its result), `--resume-drops-turn` hides the turn of that message, and `--rewind-files` restores the files to before it and exits; `--reply-on-resume` answers the last prompt again; `Error: --rewind-files requires --resume` |
 | `--system-prompt-snapshot <on\|off>` | session config `system_prompt_snapshot`: `on` (the default, except under `--bare`) keeps the first rendered system prompt until the session compacts; `off` renders it fresh every request |
-| `--thinking-display <summarized\|omitted>` | session config `thinking_display`: how the provider returns thinking content |
+| `--thinking-display <summarized\|omitted\|highlights>` | session config `thinking_display`: how the provider returns thinking content |
 | `--ignore-persisted-trust` | session config `ignore_persisted_trust`: remembered permission decisions are not used |
 
 ### sxh only
@@ -123,7 +146,13 @@ former `sxh config validate`).
 `--daemon-settings <file-or-json>`, `--socket <path>`, `--no-autostart`,
 `--workspace <directory>`, `--role <observer|controller|approver>`,
 `--profile <name>`, `--theme <name>`, `--motion <mode>`,
-`--reduced-motion`, `--linear`, `--no-shell-env`.
+`--reduced-motion`, `--linear`, `--no-shell-env`, `--include-sxh-events`;
+hidden: `--agent-teams` (turns agent teams on), `--trust-workspace`
+(trusts the workspace for the run), `--screen-reader` (former name of
+`--linear`), `--config` (answers with the new settings place). Claude
+Code 2.1.339 refuses `--agent-teams`, `--trust-workspace` (it has it
+on `ultrareview` only), `--screen-reader` and `--config` as unknown
+options.
 
 ### Not available, with the reason
 
@@ -137,9 +166,9 @@ Anthropic services or internal options of Anthropic's hosted runners.
 | `--desktop` | the Claude desktop app is Anthropic's; `sxh attach <id>` |
 | `--file` | the Files API is Anthropic's; name files in the prompt or use `--add-dir` |
 | `--remote-control`, `--rc`, `--remote-control-session-name-prefix` | Remote Control goes through claude.ai; `sxh attach <id>` or sxh-daemon's HTTP transport |
-| `--watch-artifact` | artifacts are hosted by claude.ai |
-| `--gateway-json`, `--organization-gateway`, `--host-auth-is-org-sign-in`, `--enable-auth-status`, `--client-data-url`, `--allow-other-models` | Anthropic sign-in and signed client configuration; providers authenticate with `apiKeyEnv` or `apiKeyHelper` |
-| `--cowork` | the Cowork plugins directory belongs to the Claude desktop app |
+| `--watch-artifact`, `--watch-artifact-no-autoreact` | artifacts are hosted by claude.ai |
+| `--host-auth-is-org-sign-in`, `--enable-auth-status`, `--client-data-url`, `--allow-other-models` | Anthropic sign-in and signed client configuration; providers authenticate with `apiKeyEnv` or `apiKeyHelper` |
+| `--launch-model-request`, `--runner-declares` | options of Anthropic's hosted session launcher and runner (2.1.339) |
 | `--workload` | Anthropic's billing attribution header |
 | `--sdk-url`, `--await-claim`, `--await-initialize`, `--initialize-fields`, `--managed-settings-in-initialize`, `--hold-repository-while-parked`, `--session-mirror`, `--session-began-as-copy` | internal options of Claude Code's SDK host and Anthropic's hosted session runner; clients talk to sxh-daemon over its socket or HTTP transport (docs/protocol.md) |
 | `--agent-id`, `--agent-name`, `--agent-color`, `--agent-type`, `--team-name`, `--lead-verify-key`, `--parent-session-id` | internal options Claude Code passes to the teammate processes it spawns; sxh's subagents and peers run inside sxh-daemon (`sxh message`, `sxh peers`) |
@@ -161,11 +190,12 @@ migration: owner decision).
 | `auto-mode config\|critique\|defaults\|reset` | auto mode's classifier rules: the rules in use as JSON, the model's feedback on your rules, the built-in rules, and removing `autoMode` from the user settings (`/auto-mode-setup` in the TUI writes them) |
 | `doctor` | versions, binaries, daemon settings and state, providers, settings files of the directory and Claude Code's "Invalid settings" list (`- <file> › <key>: <message>`), validated by sxh-daemon's settings package without a running daemon |
 | `install [target] [--force]`, `update\|upgrade` | download the release for this machine from sxh's GitHub releases (`$SXH_DOWNLOAD_BASE`, or the managed `downloadsMirrorUrl`, an https URL, moves the site), check its SHA-256 and replace `sxh` and `sxh-daemon` side by side. Claude Code's updater settings, read through `sxh-daemon updater-settings`: `autoUpdatesChannel` (`install stable\|latest` saves it; sxh's two channels are its one release line, and `stable` skips a release older than the running build), `minimumVersion` and the managed `requiredMaximumVersion` skip an update target; the managed `requiredMinimumVersion` and `requiredMaximumVersion` refuse to start any command but `update`, `install` and `doctor`, with Claude Code's texts |
-| `plugin\|plugins` | `install`, `uninstall`, `enable`, `disable`, `update`, `list`, `details`, `prune`, `validate`, `init`, `tag`, and `marketplace add\|list\|remove\|update` ([extensions.md, Plugins](extensions.md#plugins)) |
-| `mcp` | `add`, `add-json`, `add-from-claude-desktop`, `get`, `list`, `remove`, `login`, `logout`, `reset-project-choices`, `serve` ([extensions.md](extensions.md)) |
+| `plugin\|plugins` | Claude Code 2.1.339's tree, parsed as commander does: `install\|i`, `uninstall\|remove`, `enable`, `disable`, `update`, `list`, `details`, `configure`, `restore-set-aside`, `prune\|autoremove`, `validate` (`--strict`: warnings exit 1), `init\|new`, `tag`, `eval` (and `eval init`), `test` (not available: sxh has no mods), and `marketplace add\|list\|remove\|rm\|update`; `--json` prints Claude Code's result line ([extensions.md, Plugins](extensions.md#plugins)) |
+| `mcp` | `add`, `add-json`, `add-from-claude-desktop`, `get`, `list`, `remove`, `login`, `logout`, `reset-project-choices`, `serve` ([extensions.md](extensions.md)); `mcp add --web` is not available (no claude.ai connectors) |
 | `purge [path] [--all] [--dry-run] [-i] [-y]` | deletes a project's sessions in sxh-daemon and its files under `~/.sxh` (transcripts, tasks, todos, plans, file history, hook environment, debug logs, prompt history lines, `~/.sxh.json` entry), Claude Code's plan, prompts and messages |
 | `accept-program [path]` | nothing to accept: sxh does not pin program paths (with a path: status 1) |
-| `gateway`, `import`, `setup-token`, `ultrareview` | not available (no enterprise gateway, no importer, no Anthropic sign-in, no cloud review); Claude Code's options parse, status 1 |
+| `gateway`, `setup-token`, `ultrareview` | not available (no enterprise gateway, no Anthropic sign-in, no cloud review); Claude Code's options parse, status 1; `gateway` without `--config` first fails with commander's `error: required option '--config <path>' not specified` |
+| `import [source]` | Claude Code 2.1.339's own answer: ``` `sxh import` is not yet available in this build. Run `sxh` and use /mcp or edit ~/.sxh/settings.json directly. ``` (status 1) |
 
 sxh only: `daemon`, `session`, `turn`, `events`, `worker`,
 `permission`, `message`, `peers`, `memory`, `instructions`, `profile`,

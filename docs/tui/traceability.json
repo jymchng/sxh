@@ -3705,9 +3705,9 @@
     "tests": "cmd/sxh: TestHelpListsCommandsAndFlags, TestLaunchValidationErrors"
   },
   "CONF-41": {
-    "impl": "internal/cli/cmdline (commander layout); cmd/sxh/testdata/help",
+    "impl": "internal/cli/cmdline (commander layout); cmd/sxh/testdata/help; docs/cc-parity/cc-2.1.339-options.txt (Claude Code 2.1.339's recorded options) and docs/cc-parity/cli-flags.md; internal/cli/cmdline/record.go (OptionSets, CompareOptions); internal/cli/automode.go and internal/plugins/plugincli/tree.go (commander trees)",
     "status": "done",
-    "tests": "cmd/sxh: TestCommandHelpMatchesClaudeCode"
+    "tests": "cmd/sxh: TestCommandHelpMatchesClaudeCode; cmd/sxh: TestOptionsMatchClaudeCode; internal/cli: TestAutoModeOptionsMatchClaudeCode; internal/plugins/plugincli: TestOptionsMatchClaudeCode; internal/mcp/mcpcli: TestOptionsMatchClaudeCode; internal/cli/cmdline: TestParseForms"
   },
   "CONF-42": {
     "impl": "cmd/sxh/launchflags.go, profile.go (--settings, --setting-sources)",
@@ -3843,9 +3843,10 @@
     "tests": "internal/extensions/module: TestSessionPluginDirs; cmd/sxh: TestPluginArchives"
   },
   "CONF-148": {
-    "impl": "internal/extensions/module/prompt_tool.go; internal/tools/updated_input.go, executor.go; internal/permissions/service.go; internal/server/routes_permissions.go",
+    "impl": "internal/extensions/module/prompt_tool.go; internal/tools/updated_input.go, executor.go; internal/permissions/service.go; internal/server/routes_permissions.go; cmd/sxh/headless.go (checkPromptTool, promptToolMissing: Claude Code 2.1.339's start-up error), headless_cc.go",
     "status": "done",
-    "tests": "internal/extensions/module: TestPermissionPromptTool; internal/server: TestApproveUpdatedInput"
+    "tests": "internal/extensions/module: TestPermissionPromptTool; internal/server: TestApproveUpdatedInput; cmd/sxh: TestPromptToolMissing",
+    "notes": "2026-12-10: Claude Code 2.1.339's texts checked live: not-found error at start (status 1), deny message as it stands, invalid-result text, a failed call reported as the call's error with no denial."
   },
   "CONF-149": {
     "impl": "internal/hooks; internal/extensions/module/setup_hooks.go; cmd/sxh/session.go",
