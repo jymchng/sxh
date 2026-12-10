@@ -1252,3 +1252,202 @@ milestones:
 | 2.1.337 | pane `overflowY="scroll"`; unbound chords in `ui.key`; `Progress` spinner; Markdown file links; Button holding `Box`/`Image` (picture cards); pane tab overflow `+5 more` |
 | 2.1.339 | `$.model.complete`/`stream` take messages, tools and `from`; mod code runs without a JIT (hook budget 40 s, `.catch` 15 s) |
 
+## 12. The docs compared with the shipped types and reference.md
+
+Compared with `internal/bundledskills/skills/plugin-authoring/files/types/claude-code.d.ts`
+(31,893 lines; 64 events in its event map) and `files/reference.md` (489
+lines). The docs themselves call the `.d.ts` "the type declarations that
+list every mod event, method, and prop" [reference]; the prose is a subset.
+
+### 12.1 Everything the docs name is in the shipped types
+
+Every event, `$` namespace and member, render site, element, option and
+result field named on the mods pages appears in the shipped `.d.ts`. Checked
+by name: the events in section 4; namespaces `plugin, ui, theme, model,
+audio, mcp, session, prompt, tool, command, telemetry, agent, fs, store,
+state, clock, http, process, settings, env, wasm`; the members in section 5;
+all 23 render sites of section 6.2; element props types (`ButtonProps`,
+`InputProps`, `SelectProps`, `ShaderProps`, `SvgProps`, `ClientProps`,
+`RasterProps`, `ImageProps`, `LinkProps`, `CodeProps`, `MarkdownProps`); and
+fields such as `immediate`, `isTextDisplayOnly`, `exitCode`, `isDeferred`,
+`breakPromptCache`, `holdToasts`, `asUser`, `isOffered`, `consumed`,
+`provides`, `resume`, `isReadOnly`, `isCollapsed`, `bodyColumns`,
+`serverToolUses`, `promptBlocks`, `scene`, `overrideColorScheme`,
+`ThemeStyle`, `ThemeSound`, `isDrawn`, `atom`, `PluginState`,
+`keepsBeneath`, `claude-code/shader`, `claude-code/testing`, `Matchers`.
+`PaneOpenArgs.focus|closeOnEscape|holdToasts` are typed `true` only, which
+matches the docs' "accept only `true`". No contradiction in names was found.
+
+### 12.2 Where the docs differ in detail
+
+- **Hook time budget.** Docs: 40 s "on v2.1.339 or later, 10 seconds on
+  earlier versions"; `.catch` 15 s / 1 s [reference#limits]. Types
+  (`HookBudget`): `ms: 10_000 | 40_000`, "40 seconds in a build with no JIT
+  ... otherwise 10"; `catchMs: 1_000 | 15_000` likewise. The 2.1.339
+  changelog says mod code now runs without a JIT, so both agree for
+  2.1.339, but the types tie the value to the JIT, not the version.
+- **Budgets the docs leave out.** Types: `$` calls on `tool.list` and
+  `ui.render` hold a hook 30 s in all; on `tool.call`, `tool.check`,
+  `tool.judge`, `tool.run`, `classic.PreToolUse` 20 minutes; no limit for a
+  `tool.call`/`tool.run` hook on the plugin's own tool; `$.ui.open` with
+  `wait` counts like `$.ui.ask`; `engine.create` has no budget; a hook may
+  keep running briefly after `next.signal` aborts. Docs give only the
+  `ui.render` 30 s and `plugin.register` 10 s.
+- **Where `on` may be called.** Docs: "Claude Code calls this once when the
+  mod loads" and register hooks in `register` [create]. reference.md and the
+  2.1.335 changelog: `on` may also be called inside the mod's own
+  `session.start` hook while it runs.
+- **`session.end`.** Docs give only its time budget. reference.md: `/clear`
+  raises `session.end` with `reason: 'clear'` and no `session.start` after
+  it; a restart (`/tui`) is `other`; `unload` when the plugin is turned off
+  or uninstalled (2.1.333). The docs' troubleshooting page agrees that
+  `session.start` does not fire again after `/clear` and tells authors to use
+  `classic.SessionStart` with `source: clear|resume|fork`.
+- **Telemetry streams.** Docs: `telemetry.log` must use `{ to: 'collector' }`
+  [reference#telemetry]. reference.md also documents `to: 'anthropic'`
+  (Anthropic's analytics, used by built-in plugins), `telemetry.*`
+  wildcards, `$.telemetry.log({ to: 'collector', event, attributes })`
+  sending `claude_code.plugin_event`, and `telemetry.mark`.
+- **`$.ui.open` options.** Docs list `id, title, focus, closeOnEscape,
+  holdToasts, rows, columns`. Types add `backgroundColor` and
+  `placement?: 'widget' | 'full'` (2.1.334), and the changelog adds `wait`
+  (2.1.333: resolves when the pane closes with the value passed to
+  `$.ui.close`).
+- **`$.ui.toast`.** Docs: `$.ui.toast(text, { timeoutMs })`. Types:
+  `toast(text | undefined, options?: ToastOptions)` (undefined removes; the
+  changelog adds `place`, `key`, `priority`).
+- **`$.ui.ask`.** Docs: `ask(question, labels)`. Types:
+  `ask(question, options?: readonly string[] | AskOptions)`.
+- **`$.model.complete`.** Docs describe a text `prompt` and say other options
+  (`tools`, `from`, `effort`) are in the types. Types and reference.md:
+  `ApiMessage` prompts, `tools` (`ModelTool`, tool calls returned in
+  `content`, never run), `schema`, `thinking`, `from: { agentId?, upTo? }`,
+  `$.model.stream`, `$.model.classify`.
+- **Keys and hotkeys.** Docs: hotkey is "one digit or one lowercase letter".
+  Changelog 2.1.333: punctuation such as `/` or `?` is allowed too.
+- **`.catch` triggers.** Docs (events page): the fallback runs when the hook
+  "throws, times out, or returns a result of the wrong shape" for hooks with
+  no `.catch`, and the `.catch` runs "when `guard` throws or times out".
+  Changelog 2.1.301: `.catch` runs only on a throw or a timeout. Consistent;
+  noted because "wrong shape" does not reach `.catch`.
+- **Placed-row id rules and names.** Docs: 1 to 64 letters, digits, `_`,
+  `-` for command, tool, subagent type, pane names, placed ids, backdrop
+  scenes. Not contradicted.
+- **Broken anchors.** The prose links to reference anchors that no longer
+  exist on the reference page (`#the-hook-function`, `#tools`, `#session`,
+  `#interface`, `#other-mods`, `#commands-and-configuration`,
+  `#prompts-and-what-claude-reads`, `#mods-api-methods`, `#turns`,
+  `#box-spacing-steps`, `#text-typography`, `#button-children`). The
+  content they named now lives only in the `.d.ts`.
+
+### 12.3 In the shipped types but not in the docs
+
+Events the docs never describe (all in the `.d.ts` event map):
+`agent.offer`, `agent.report`, `attribution.text` (named only in the guard
+table), `command.describe`, `config.describe`, `prompt.attachment`,
+`prompt.compose` (guard table only), `prompt.autocomplete`, `prompt.change`,
+`prompt.fill`, `prompt.mention`, `prompt.suggest`, `session.append` (guard
+and review tables only), `session.attach`, `session.detach`,
+`session.compact` (guard table only), `session.load`, `session.measure`,
+`session.state`, `session.stop`, `telemetry.mark`, `tool.judge`,
+`tool.run`, `ui.message` (named in the Client row), `ui.offer`,
+`ui.scroll`, `ui.tip`, `vcs.detect`, `vcs.diff`, `vcs.isolate`, `vcs.list`,
+`vcs.release`, `vcs.status`.
+
+Namespaces and members the docs never describe: `$.turn.abort`;
+`$.config.list/set`; `$.vcs.*`; `$.ui.notice`, `cancelNotify`, `panes`,
+`render`, `scroll`, `focus`, `copy`, `selection`, `view`; `$.model.stream`,
+`classify`; `$.audio.speak`; `$.mcp.connect`; `$.session.cwd`, `root`,
+`model`, `turns`, `repo`, `surfaces`, `surface`, `version`, `info`,
+`machine`, `waitUntil`, `compact`, `load`, `authorize`, `identity`
+(`id`, `append` appear only in the test page); `$.prompt.read`, `media`,
+`fill`, `paint`, `compose` (`read`/`fill` only as test stubs);
+`$.tool.list`, `check`; `$.command.list`; `$.agent.call`, `limits`,
+`register` (register named only in a troubleshooting message);
+`$.fs.remove`, `rename`, `copy`, `ancestors`; `$.store.keys`;
+`$.http.stream`; `$.process.hookEnv`; `$.plugin.root`. Render sites and
+elements the docs omit: `Ask`, `Placeholder`, `CommandRow`, `CodeBlock`,
+`Progress` (from the types and changelog). reference.md also covers
+`engine.create`'s single accepted spelling and its validate lines
+(`adds to $:`, `withholds from $:`, `replaces on $:`), `forceHotReloadPrompt`,
+command spec fields `aliases`, `isHidden`, `isTerminalOnly`,
+`isWorkspaceFree`, `$.state.set` `lasts`, compare-and-set `ifVersion`, and
+`next.budget`.
+
+### 12.4 In the docs but outside the types
+
+Behaviour the types cannot carry, which sxh must implement from the docs:
+the chain order by tier and the managed `prependPlugins`/`appendPlugins`
+rules (9.4); the built-in guard, its load conditions, options, blocked
+events and messages (9.2); `disableAllHooks`, `allowManagedHooksOnly`,
+`allowManagedModsOnly`, `disableSideloadFlags`, `--safe-mode`, `--bare`
+effects (1.2, 9.3); the dev-mods folder, hot-reload question and its
+permission-mode rules (2.4); `CLAUDE_CODE_PLUGIN_DIR_WATCH` and
+`CLAUDE_CODE_PLUGIN_DIRS`; `/plugin` Built-in tab, `mods active` line and
+Errors-tab notes; keybinding actions and contexts (10); the per-app
+render-site and element matrix (6.2, 6.7); exact diagnostic texts (8); the
+debug-log line formats; terminal Image support rules; Desktop theme, style,
+colors and sound behaviour (5.12).
+
+## 13. Open questions
+
+1. The docs promise that `claude plugin validate` "runs the same static
+   analysis on the hooks module's source that Claude Code runs when it loads
+   a mod", and that a mod using `$` in a way the scan cannot read is refused.
+   The exact grammar of that scan (which aliasing, helpers and imports pass)
+   is only partly documented (2.2); sxh needs the bundle or live behaviour.
+2. Hooks modules are JS/TS run "without Node", in a "hooks worker" thread
+   shared by installed mods, with no JIT from 2.1.339. sxh is Go: which JS
+   engine (goja, QuickJS via wasm, v8go) and how TypeScript/JSX is stripped
+   are open design questions the docs do not answer.
+3. The full field lists of most events (`e` shapes, results) are documented
+   only in the `.d.ts`; the docs link anchors that no longer exist.
+4. Which `$` surfaces apply in sxh: Desktop-only features (theme colors,
+   style, sound, backdrop, Shader, Svg) have no terminal rendering, so sxh
+   can report `isDrawn: false` and still accept the calls.
+5. The rollout switch ("the rollout switch served off") is an Anthropic
+   remote flag; sxh has no such server and should treat mods as on.
+6. Built-in mods (`cc-plugin-diff`, `agents-md`, `sec-default`, `telemetry`,
+   `easel`, `you-should-know`, `plugin-authoring`, the spinner-words mod)
+   have public sources in github.com/anthropics/claude-code `mods/`; whether
+   sxh ships them as mods or as native Go features is a decision.
+7. `claude plugin test`'s output format follows bun's test reporter
+   (`(pass) name [ms]`, `Ran 1 test across 1 file.`); sxh should match it.
+8. Versions after 2.1.339 (2.1.340, 2.1.341) exist in the live changelog;
+   parity targets 2.1.339, so later entries were ignored.
+
+## 14. Pages read
+
+Mods pages (all read in full, `.md` variants):
+
+- https://code.claude.com/docs/en/plugins/mods/overview
+- https://code.claude.com/docs/en/plugins/mods/create
+- https://code.claude.com/docs/en/plugins/mods/reference
+- https://code.claude.com/docs/en/plugins/mods/interface
+- https://code.claude.com/docs/en/plugins/mods/gallery
+- https://code.claude.com/docs/en/plugins/mods/events
+- https://code.claude.com/docs/en/plugins/mods/api
+- https://code.claude.com/docs/en/plugins/mods/test
+- https://code.claude.com/docs/en/plugins/mods/troubleshoot
+- https://code.claude.com/docs/en/plugins/mods/admin
+
+Other pages, searched for mod content:
+
+- https://code.claude.com/docs/llms.txt (index)
+- https://code.claude.com/docs/en/changelog
+- https://code.claude.com/docs/en/plugins/overview
+- https://code.claude.com/docs/en/plugins/security
+- https://code.claude.com/docs/en/plugins/manifest-reference
+- https://code.claude.com/docs/en/plugins/cli-reference
+- https://code.claude.com/docs/en/plugins/loading
+- https://code.claude.com/docs/en/plugins/components
+- https://code.claude.com/docs/en/plugins/create
+- https://code.claude.com/docs/en/permissions
+- https://code.claude.com/docs/en/settings-reference
+- https://code.claude.com/docs/en/keybindings
+- https://code.claude.com/docs/en/env-vars
+- https://code.claude.com/docs/en/hooks
+- https://code.claude.com/docs/en/statusline (no mod content)
+- https://code.claude.com/docs/en/cli-reference (no mod content)
+- https://code.claude.com/docs/en/interactive-mode
+- https://code.claude.com/docs/en/fullscreen (no mod content)
