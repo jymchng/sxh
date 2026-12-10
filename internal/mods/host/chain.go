@@ -348,6 +348,9 @@ func (d *dispatch) validate(v Value) error {
 	if _, u := v.(jsrt.Undefined); u {
 		return errors.New("undefined; a hook returns its result or next(e)")
 	}
+	if d.spec.ValidateWith != nil {
+		return d.spec.ValidateWith(d.ev.Input, v)
+	}
 	if d.spec.Validate != nil {
 		return d.spec.Validate(v)
 	}

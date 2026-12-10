@@ -5764,7 +5764,7 @@
   },
   "MOD-16": {
     "impl": "internal/mods/host/testing.go, testing.js; internal/mods/testkit; plugincli/modtest.go",
-    "notes": "$.ui.mount (drawing tests) waits for area 4/5; test(..., { plugins }) inline mods are refused.",
+    "notes": "$.ui.mount is area 4's (MOD-75); test(..., { plugins }) inline mods are refused.",
     "status": "partial",
     "tests": "TestPluginTest"
   },
@@ -5785,5 +5785,125 @@
     "notes": "",
     "status": "done",
     "tests": "TestAliasTable, TestDocumented (internal/envx); TestHooksModuleRefusals"
+  },
+  "MOD-60": {
+    "impl": "internal/server/routes_mods.go; internal/protocol/methods/methods_mods.go; internal/protocol/dto/dto_mods.go; pkg/client/mods.go; docs/protocol/mods.md",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsRoutes"
+  },
+  "MOD-61": {
+    "impl": "internal/domain/event/mods.go; internal/mods/render/session.go Sink, OnChange",
+    "notes": "",
+    "status": "done",
+    "tests": "TestValidation, TestSurfaceCalls, TestModsRoutes"
+  },
+  "MOD-62": {
+    "impl": "internal/mods/render/session.go List",
+    "notes": "",
+    "status": "done",
+    "tests": "TestKeysAndList, TestModsRoutes"
+  },
+  "MOD-63": {
+    "impl": "internal/mods/render/render.go Render",
+    "notes": "",
+    "status": "done",
+    "tests": "TestBandDrawPressInvalidate"
+  },
+  "MOD-64": {
+    "impl": "internal/mods/render/session.go OnStateSet, InvalidateAll",
+    "notes": "",
+    "status": "done",
+    "tests": "TestBandDrawPressInvalidate"
+  },
+  "MOD-65": {
+    "impl": "internal/mods/render/elements.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestValidation"
+  },
+  "MOD-66": {
+    "impl": "internal/mods/render/render.go draw",
+    "notes": "",
+    "status": "done",
+    "tests": "TestEngineNode"
+  },
+  "MOD-67": {
+    "impl": "internal/mods/nouns/ui.go, order.go; internal/mods/render/surface.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSurfaceCalls"
+  },
+  "MOD-68": {
+    "impl": "internal/mods/nouns/theme.go; internal/mods/render/surface.go SetTheme",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSurfaceCalls"
+  },
+  "MOD-69": {
+    "impl": "internal/mods/nouns/audio.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestAskInputSelectAudio"
+  },
+  "MOD-70": {
+    "impl": "internal/mods/render/surface.go Open, ClosePane, PersonClose",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPanesAndPlaced"
+  },
+  "MOD-71": {
+    "impl": "internal/mods/render/surface.go Place",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPanesAndPlaced"
+  },
+  "MOD-72": {
+    "impl": "internal/mods/render/render.go UIEvent",
+    "notes": "",
+    "status": "done",
+    "tests": "TestKeysAndList"
+  },
+  "MOD-73": {
+    "impl": "internal/mods/render/surface.go ClientCall, Reply",
+    "notes": "",
+    "status": "done",
+    "tests": "TestClientCall"
+  },
+  "MOD-74": {
+    "impl": "internal/mods/render/surface.go AskHotReload",
+    "notes": "",
+    "status": "done",
+    "tests": "TestHotReloadQuestion"
+  },
+  "MOD-75": {
+    "impl": "internal/mods/render/mount.go; internal/mods/host/testing.js",
+    "notes": "",
+    "status": "done",
+    "tests": "TestMountInPluginTest, TestAskInputSelectAudio"
+  },
+  "MOD-76": {
+    "impl": "internal/mods/render/render.go act; internal/mods/host/mod.go importForeign",
+    "notes": "",
+    "status": "done",
+    "tests": "TestBandDrawPressInvalidate, TestWrappedHandlerAndClientModule"
+  },
+  "MOD-77": {
+    "impl": "internal/mods/render/client.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestWrappedHandlerAndClientModule"
+  },
+  "MOD-78": {
+    "impl": "internal/mods/nouns/ui.go ask",
+    "notes": "",
+    "status": "done",
+    "tests": "TestAskInputSelectAudio"
+  },
+  "MOD-79": {
+    "impl": "internal/mods/render/render.go PromptEvent",
+    "notes": "",
+    "status": "done",
+    "tests": "TestKeysAndList"
   }
 }
