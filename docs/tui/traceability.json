@@ -6349,5 +6349,23 @@
     "notes": "Live captures docs/cc-parity/captures/cc-2.1.341/trust/automode-default.*; managed settings were not checked live (only the user scope asks).",
     "status": "done",
     "tests": "internal/permissions: TestL3TopLevelDefaultModeDefault; internal/tui/app: TestAutoDefaultNudge"
+  },
+  "LAUNCH-24": {
+    "impl": "internal/trust/trust.go (Get, nearest, Set), internal/trust/disclosures.go (Repository); internal/server/routes_trust.go (feature repository_trust); internal/tui/dialogs/trust.go; cmd/sxh/trust.go; internal/homestore/sidefiles.go",
+    "notes": "Live captures docs/cc-parity/captures/cc-2.1.341/trust/trust-sub, trust-c1..c5, trust-h9, trust-bw.",
+    "status": "done",
+    "tests": "internal/trust: TestRepository, TestRepositoryTrust, TestRepositoryHoldingHome; internal/tui/dialogs: TestTrustDialogRepository; internal/tui/app: TestTrustModelRepository"
+  },
+  "LAUNCH-25": {
+    "impl": "internal/trust/disclosures.go (HigherUp); internal/extensions (Root.Untrusted, UntrustedShellText); internal/extensions/module (markUntrusted); internal/tui/dialogs/trust.go (OffersContinue); internal/tui/app/trust.go",
+    "notes": "Live captures docs/cc-parity/captures/cc-2.1.341/trust/trust-r2, trust-r3.",
+    "status": "done",
+    "tests": "internal/trust: TestHigherUp; internal/extensions/module: TestUntrustedHigherUpSkills; internal/tui/dialogs: TestTrustDialogRepository; internal/tui/app: TestTrustModelRepository"
+  },
+  "LAUNCH-26": {
+    "impl": "internal/application/worktree_session.go (nestedRepository, askWorktreeTrust); internal/permissions (WorktreeTrustTool); internal/trust/module.go (TrustFolder); internal/tui/dialogs/permission.go (viewWorktreeTrust)",
+    "notes": "Live captures docs/cc-parity/captures/cc-2.1.341/trust/enterwt-ask.",
+    "status": "done",
+    "tests": "internal/agents: TestEnterNestedWorktreeAsksForTrust; internal/permissions: TestWorktreeTrustAlwaysAsks; internal/tui/dialogs: TestPermissionWorktreeTrust"
   }
 }
