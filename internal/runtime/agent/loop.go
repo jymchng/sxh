@@ -420,7 +420,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			})
 		}
 		if text != "" {
-			item, err := conversation.NewAssistantMessage(tr.SessionID, tr.TurnID, text)
+			item, err := assistantItem(tr, text, res.Message)
 			if err == nil {
 				item.ID = res.ItemID
 				if err := l.store.CommitMessage(ctx, tr.SessionID, tr.TurnID, item); err != nil {
@@ -504,7 +504,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		cuts, lastNudge = 0, ""
 		// Persist every tool call of the response before executing any.
 		for _, use := range uses {
-			item, err := toolCallItem(tr, res.ItemID, use)
+			item, err := toolCallItem(tr, res.ItemID, use, res.Message)
 			if err != nil {
 				continue
 			}
@@ -1587,15 +1587,36 @@ func (l *Loop) aliasTarget(name string) string {
 	return target
 }
 
-// toolCallItem builds a tool_call item tied to its response.
-func toolCallItem(tr TurnRequest, responseID string, use providers.ToolUseBlock) (*conversation.Item, error) {
+// toolCallItem builds a tool_call item tied to its response, with the
+// provider's message and request ids (apiIDs).
+func toolCallItem(tr TurnRequest, responseID string, use providers.ToolUseBlock, msg providers.Message) (*conversation.Item, error) {
 	args := use.Input
 	if len(args) == 0 {
 		args = json.RawMessage("{}")
 	}
-	return conversation.New(tr.SessionID, tr.TurnID, conversation.ToolCall, mustJSON(map[string]any{
+	return conversation.New(tr.SessionID, tr.TurnID, conversation.ToolCall, mustJSON(apiIDs(map[string]any{
 		"call_id": use.CallID, "name": use.Name, "arguments": args, "response_id": responseID,
-	}))
+	}, msg)))
+}
+
+// assistantItem builds an assistant_message item with the provider's
+// message and request ids (apiIDs).
+func assistantItem(tr TurnRequest, text string, msg providers.Message) (*conversation.Item, error) {
+	return conversation.New(tr.SessionID, tr.TurnID, conversation.AssistantMessage, mustJSON(apiIDs(map[string]any{"text": text}, msg)))
+}
+
+// apiIDs adds the provider's message id ("message_id") and request id
+// ("request_id") of the response to an item's content, when known:
+// Claude Code's stream-json carries them as message.id and request_id
+// (feature item_api_ids).
+func apiIDs(content map[string]any, msg providers.Message) map[string]any {
+	if msg.ID != "" {
+		content["message_id"] = msg.ID
+	}
+	if msg.RequestID != "" {
+		content["request_id"] = msg.RequestID
+	}
+	return content
 }
 
 func mustJSON(v any) json.RawMessage {

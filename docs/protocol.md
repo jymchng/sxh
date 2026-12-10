@@ -340,6 +340,12 @@ then they carry `rewound: true` ([history](protocol/history.md#4-rewind)).
 core types `user_message | assistant_message | tool_call | tool_result | system | reasoning | context | api_system`
 and area types (`user_shell, question, plan, todo_list, compaction, inbound_message, subagent, steer`, …).
 `context` = `{text, source}`: extra model context attached to the turn's user message.
+An `assistant_message` (`{text}`) and a `tool_call` (`{call_id, name, arguments, response_id}`)
+also carry the provider's `message_id` (the Messages API's `msg_…`, a chat
+completion's id) and `request_id` (the response's `request-id` or
+`x-request-id` header) when the provider gave them (feature `item_api_ids`):
+`sxh -p --output-format stream-json` writes them as Claude Code's
+`message.id` and `request_id`.
 A `user_message` sent with `turn.submit` carries `client`, the client id of the
 connection that sent it (feature `prompt_client`): another client attached to the
 session marks such a prompt (`from <client>`); inputs that come from no client

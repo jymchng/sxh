@@ -13,7 +13,7 @@ import (
 )
 
 const anthropicSSE = `event: message_start
-data: {"type":"message_start","message":{"usage":{"input_tokens":21}}}
+data: {"type":"message_start","message":{"id":"msg_01abc","usage":{"input_tokens":21}}}
 
 event: content_block_start
 data: {"type":"content_block_start","index":0,"content_block":{"type":"text"}}
@@ -76,6 +76,7 @@ func TestAnthropicStreaming(t *testing.T) {
 			t.Errorf("tool_result not mapped: %+v", req.Messages)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("request-id", "req_011x")
 		io.WriteString(w, anthropicSSE)
 	}))
 	defer srv.Close()
@@ -131,6 +132,11 @@ func TestAnthropicStreaming(t *testing.T) {
 	}
 	if usage == nil || usage.InputTokens != 21 || usage.OutputTokens != 13 {
 		t.Fatalf("usage: %+v", usage)
+	}
+	// message_start's id and the request-id header (stream-json's
+	// message.id and request_id).
+	if msg.ID != "msg_01abc" || msg.RequestID != "req_011x" {
+		t.Fatalf("ids: %q %q", msg.ID, msg.RequestID)
 	}
 }
 
