@@ -939,8 +939,22 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		if id == "" {
 			id = it.ID
 		}
-		return base("assistant", map[string]any{"id": id, "type": "message", "role": "assistant", "model": c.model,
+		// The provider's message and request ids (item_api_ids): Claude
+		// Code's message.id and request_id.
+		var api struct {
+			MessageID string `json:"message_id"`
+			RequestID string `json:"request_id"`
+		}
+		_ = json.Unmarshal(it.Content, &api)
+		if api.MessageID != "" {
+			id = api.MessageID
+		}
+		m := base("assistant", map[string]any{"id": id, "type": "message", "role": "assistant", "model": c.model,
 			"content": []any{block}, "stop_reason": nil, "stop_sequence": nil, "usage": usage, "context_management": nil})
+		if api.RequestID != "" {
+			m["request_id"] = api.RequestID
+		}
+		return m
 	}
 	switch it.Type {
 	case state.ItemAssistant:

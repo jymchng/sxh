@@ -748,15 +748,19 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	// classifiable: the classifier answers in place of the prompt (auto
 	// mode, and plan mode with PlanAuto for what plan mode does not deny).
 	classifiable := q.Mode == ModeAuto || (q.Mode == ModePlan && q.PlanAuto)
-	if classifiable {
-		// A read-only command that names nothing outside the working
-		// directories needs no review.
-		if isShellTool(q.Effects) && !hasClass(q.Effects, EffectClassWrite) && floor == "" &&
-			ReadOnlyShellCommand(q.Resource) && shellOutsideReason(q, rs) == "" {
-			if r := bestMatch(rs.All(), q, func(r PolicyRule) bool { return explicitAsk(&r) }); r == nil {
-				return finish(Allow, SourceMode, "", autoFastReason)
-			}
+	// A read-only command that names nothing outside the working
+	// directories runs without asking in every mode (Claude Code 2.1.339
+	// allows it after its deny and ask rules, in default, acceptEdits,
+	// plan, dontAsk and auto mode alike), unless an ask rule somebody
+	// wrote matches it or the daemon configuration denies by default.
+	if readOnlyShellCall(q, rs, floor) {
+		reason := readOnlyReason
+		if q.Mode == ModeAuto {
+			reason = autoFastReason
 		}
+		return finish(Allow, SourceMode, "", reason)
+	}
+	if classifiable {
 		rs = withoutClassifierBypass(rs, q)
 	}
 

@@ -166,7 +166,7 @@ func TestIntegrationTurnApprovalAndReconnect(t *testing.T) {
 	d := startDaemon(t)
 	ctx := context.Background()
 	d.fake.SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "Bash", Args: []byte(`{"command":"echo hi-from-shell"}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "Bash", Args: []byte(`{"command":"env echo hi-from-shell"}`)},
 		fake.TextStep{Chunks: []string{"the shell ", "said hi"}},
 	)
 	link := dialLink(t, d, "tui-test")

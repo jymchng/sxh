@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -74,11 +75,56 @@ func agentTeamsOn(m *Model) bool {
 	return false
 }
 
-// teammateBackend resolves teammateMode: "tmux" for panes, "" for
-// in-process; fallback is true when a pane was asked for and is not
-// possible.
+// teammateModeArgs is the command line --teammate-mode is read from (a
+// variable for the tests).
+var teammateModeArgs = func() []string { return os.Args[1:] }
+
+// teammateModeOverride is the --teammate-mode of the command line, ""
+// without one. Claude Code 2.1.339 reads it from argv outside its option
+// table, and it wins over the teammateMode setting for the process.
+func teammateModeOverride() string {
+	args := teammateModeArgs()
+	for i, a := range args {
+		if a == "--" {
+			break
+		}
+		v, ok := "", false
+		switch {
+		case a == "--teammate-mode" && i+1 < len(args):
+			v, ok = args[i+1], true
+		case strings.HasPrefix(a, "--teammate-mode="):
+			v, ok = strings.TrimPrefix(a, "--teammate-mode="), true
+		}
+		if ok && slices.Contains(teammateModes, v) {
+			return v
+		}
+	}
+	return ""
+}
+
+// teammateModeLabel is /config's row label: "Teammate mode
+// [overridden: <mode>]" while --teammate-mode overrides the setting, as
+// Claude Code 2.1.339 writes it.
+func teammateModeLabel(*Model) string {
+	if o := teammateModeOverride(); o != "" {
+		return "Teammate mode [overridden: " + o + "]"
+	}
+	return "Teammate mode"
+}
+
+// teammateBackend resolves teammateMode (--teammate-mode first): "tmux"
+// for panes, "" for in-process; fallback is true when a pane was asked
+// for and is not possible.
 func teammateBackend(m *Model) (backend string, fallback bool) {
 	mode := m.prefs.String(prefs.TeammateMode)
+	if o := teammateModeOverride(); o != "" {
+		mode = o
+	}
+	if mode == "" {
+		// Claude Code 2.1.339's default (its /config shows "in-process"
+		// for an unset teammateMode; live 2026-12-10).
+		mode = "in-process"
+	}
 	inTmux := os.Getenv("TMUX") != "" && os.Getenv("TMUX_PANE") != ""
 	switch mode {
 	case "in-process":

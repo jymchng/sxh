@@ -177,8 +177,12 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 - `runtime.heapdump {name?}` → `{heap_path, diag_path, diagnostics, report}` — feature `heap_dump` (the `/heapdump` command, CMD-43): the daemon writes a pprof heap profile of itself, `<name>-sxh-daemon.heap.pprof` (`sxh-daemon.heap.pprof` without a name), and `…-diagnostics.json` next to it, both mode 0600, in the daemon user's `~/Desktop` (on Linux with no Desktop folder, the home directory). `name` is a label only: path separators in it are replaced, and the folder is never the caller's choice. `diagnostics` holds the memory figures (`rss`, `peak_rss`, `heap_inuse`, `stack_inuse`, `goroutines`, `open_file_descriptors`, `potential_leaks[]`, …) and `report` the same as text lines. `-32005` with `Couldn't create heap dump: <why>` when the files cannot be written. Not served on a session socket.
 
 ### session
-- `session.create {name, workspace_path, idempotency_key?, env?, profile?, settings?, untrusted?, interactive?}` → `Session`
-  (area create checks may reject with a coded error). `interactive: true`
+- `session.create {name, workspace_path, idempotency_key?, env?, profile?, settings?, untrusted?, interactive?, name_source?}` → `Session`
+  (area create checks may reject with a coded error). `name_source: "user"`
+  (feature `session_create_name_source`) records the name as the user's
+  own (metadata `name_source: "user"`, as a rename does): `sxh --name`
+  sends it, so the prompt box's rule shows the name as Claude Code's does;
+  any other value is `invalid params`. `interactive: true`
   (feature `auto_mode`) marks a session a person's terminal created: with
   no configured default mode it starts in the `auto` permission mode
   ([protocol/permissions.md](protocol/permissions.md#auto-mode)). `profile` and
@@ -336,6 +340,12 @@ then they carry `rewound: true` ([history](protocol/history.md#4-rewind)).
 core types `user_message | assistant_message | tool_call | tool_result | system | reasoning | context | api_system`
 and area types (`user_shell, question, plan, todo_list, compaction, inbound_message, subagent, steer`, …).
 `context` = `{text, source}`: extra model context attached to the turn's user message.
+An `assistant_message` (`{text}`) and a `tool_call` (`{call_id, name, arguments, response_id}`)
+also carry the provider's `message_id` (the Messages API's `msg_…`, a chat
+completion's id) and `request_id` (the response's `request-id` or
+`x-request-id` header) when the provider gave them (feature `item_api_ids`):
+`sxh -p --output-format stream-json` writes them as Claude Code's
+`message.id` and `request_id`.
 A `user_message` sent with `turn.submit` carries `client`, the client id of the
 connection that sent it (feature `prompt_client`): another client attached to the
 session marks such a prompt (`from <client>`); inputs that come from no client

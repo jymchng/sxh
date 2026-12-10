@@ -169,7 +169,7 @@ func TestEffortCommand(t *testing.T) {
 		t.Fatalf("slider not open: %q", f.topID())
 	}
 	f.mustContain("Effort", "Faster", "Smarter", "▲", "low", "medium", "high", "xhigh", "max",
-		"Enter to save · ←/→ to adjust · s to use this session only")
+		"←/→ to adjust · s to use this session only · Enter to save · Esc to cancel")
 	f.mustNotContain("Default")
 	f.key("left")
 	f.key("enter")
@@ -209,7 +209,7 @@ func TestEffortRecords(t *testing.T) {
 	f.command("/effort")
 	f.key("right")
 	f.key("right")
-	f.mustContain(modelpick.MaxWarning[:40], "Enter to use this session only · ←/→ to adjust")
+	f.mustContain(modelpick.MaxWarning[:40], "←/→ to adjust · Enter to use this session only · Esc to cancel")
 	f.key("esc")
 	wantRecord(t, f, "effort", "", "Cancelled", "", false)
 }

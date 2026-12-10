@@ -174,8 +174,8 @@
   "field": "^body\\.messages\\[\\d+\\]\\.(content\\[\\d+\\]\\.(is_error|content(\\[\\d+\\]\\.text)?|input\\.replace_all|cache_control)|content\\[[A-Za-z]+\\]\\.(cache_control|input\\.replace_all)|role)$",
   "class": "a",
   "title": "Tool result texts from other areas; parallel result order",
-  "note": "The shapes match (is_error on Bash results, Agent results as text blocks, replace_all:false, wire7); the Bash print-mode denial, the unknown TodoWrite text and the persisted long output match since wire8. Left: model/id-tools: Claude Code runs the read-only `echo parity-model` without asking in default mode, sxh asks (and -p refuses), as its permission matrix decides (owner question, wire8). The async Agent launch text (agents). Claude Code orders parallel results by completion. model/haiku: the role of messages[1] follows a-messages-len.",
-  "location": "internal/permissions/rules.go (read-only shell commands in default mode), internal/application/agents*"
+  "note": "The shapes match (is_error on Bash results, Agent results as text blocks, replace_all:false, wire7); the Bash print-mode denial, the unknown TodoWrite text and the persisted long output match since wire8. model/id-tools matches since misc9 (read-only shell commands run without asking in default mode, internal/permissions/readonly.go). Left: the async Agent launch text (agents). Claude Code orders parallel results by completion. model/haiku: the role of messages[1] follows a-messages-len.",
+  "location": "internal/application/agents*"
  },
  {
   "id": "a-messages-len",
@@ -239,8 +239,8 @@
   "field": "^stdout\\[(assistant|user|stream_event|system/(task_[a-z]+|background_tasks_changed|permission_denied|api_retry|status|compact_boundary|thinking_tokens))[^\\]]*\\]\\..*$",
   "class": "a",
   "title": "stream-json assistant, user, system and stream_event messages: fields differ",
-  "note": "Left: request_id and the API message id (message.id, api_message_id) are not known to the client (providers.Response carries neither); usage.output_tokens of each message is the final count (Claude Code: 1 as streamed); stream_event message_start usage has no input_tokens; tool texts of sxh-daemon (the permission_denied text, an unavailable tool, persisted large outputs); Edit tool_use_result has no originalFile/structuredPatch; Agent tool_use_result outputFile/resolvedModel and the task run_id; a forwarded subagent message's usage is zero (Claude Code: the child's call); parallel tool results in call order (Claude Code: completion order).",
-  "location": "internal/providers (request and message ids), internal/permissions (denial text), internal/tools/builtin (result texts), cmd/sxh/headless_cc.go"
+  "note": "Left: stream_event message_start api_message_id is sxh's first item id (assistant message.id and request_id are the provider's since misc9; the stream events come before the durable item); usage.output_tokens of each message is the final count (Claude Code: 1 as streamed); stream_event message_start usage has no input_tokens; tool texts of sxh-daemon (the permission_denied text, an unavailable tool, persisted large outputs); Edit tool_use_result has no originalFile/structuredPatch; Agent tool_use_result outputFile/resolvedModel and the task run_id; a forwarded subagent message's usage is zero (Claude Code: the child's call); parallel tool results in call order (Claude Code: completion order).",
+  "location": "internal/runtime/agent (message id on the stream events), internal/permissions (denial text), internal/tools/builtin (result texts), cmd/sxh/headless_cc.go"
  },
  {
   "id": "a-tui",

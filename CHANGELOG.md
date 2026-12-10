@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+### Changed (wave 7 and 8 follow-ups, parity with Claude Code 2.1.339)
+- **Read-only shell commands run without asking** in default, acceptEdits,
+  plan and auto mode, with Claude Code's read-only lists (any-argument
+  commands, safe-flag commands, git, gh and docker read-only
+  subcommands), its one-`cd` and no-`cd`-with-`git` rules and its
+  bare-repository check. A path outside the working directories, an ask
+  or deny rule and a `deny` default keep their effect.
+- **Model-only skills** (keybindings-help) are in the `/` menu; running
+  one answers "This skill can only be invoked by the model, not directly
+  by users…" (commands.list `model_only`).
+- **Results of an immediate command during a turn** show as a notice on
+  the row above the prompt box for 8 seconds instead of entering the
+  transcript, as in Claude Code; idle, the record stays. `/effort` says
+  "Effort is fixed on" only for a model whose effort is declared; the
+  effort slider has Claude Code's layout and hints.
+- **`/init` is the bundled init skill** (the TUI's own /init is gone);
+  `CLAUDE_CODE_NEW_INIT` gives Claude Code's interactive /init (AGENTS.md,
+  CLAUDE.local.md, skills, hooks).
+- **`--name`** names the session at creation (`session.create
+  {name_source}`), so the divider shows the name.
+- **`turn.failed` carries `error_class`**; the TUI's error placeholder no
+  longer guesses from the message text.
+- **`--teammate-mode`** overrides the teammateMode setting; `/config`
+  shows "Teammate mode [overridden: tmux]". An unset teammateMode is
+  in-process, as in Claude Code.
+- **stream-json `message.id` and `request_id`** are the provider's message
+  and request ids (items carry `message_id` and `request_id`, feature
+  `item_api_ids`).
+- **Session title**: a teammate's message to the lead counts as a prompt
+  for the title (a failed first title is retried from it).
+
+### Fixed
+- TestL3GrantScopesAcrossRestart no longer depends on the real npm's
+  start-up time.
+
+
 ## v0.1.75 — 2026-12-10 — the command line as Claude Code 2.1.339's (wave 8 CLI): --permission-prompt-tool, the new options, plugin and auto-mode commands, parsing and errors
 
 ### Changed (command line, parity with Claude Code 2.1.339)
@@ -34,6 +70,7 @@
   `purge` and `accept-program` refuse them; `import` gives Claude Code's
   own "not yet available" text; `gateway` asks for `--config` first;
   `mcp add --web` is refused (no claude.ai connectors).
+
 ## v0.1.74 — 2026-12-10 — the older models' prompt and tool texts, built-in skills, SubagentHandback, blind-heal tools (wave 8 wire)
 
 ### Added (wave 8 wire, parity with Claude Code 2.1.339)

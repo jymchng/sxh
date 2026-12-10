@@ -105,6 +105,12 @@ type Message struct {
 	// StopReason is set on completed assistant messages (see the Stop*
 	// constants); empty when the provider did not report one.
 	StopReason string
+	// ID is the provider's id of a completed assistant message (the
+	// Messages API's msg_…, a chat completion's id), "" when unknown.
+	// RequestID is the server's request id of the response (request-id
+	// or x-request-id). Claude Code's stream-json carries both
+	// (message.id, request_id).
+	ID, RequestID string
 }
 
 // Text concatenates the text blocks of a message: on separate lines, or

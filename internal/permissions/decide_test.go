@@ -120,21 +120,13 @@ func TestDecideWithScopesGrantsAndInTx(t *testing.T) {
 		t.Fatalf("grant_added events = %d", len(evs))
 	}
 
-	// The grant now covers reads in that directory: the next command
-	// there is asked about as any command is, with the rule answer.
+	// The grant now covers reads in that directory: a read-only command
+	// there runs without asking (Claude Code checks the paths a read-only
+	// command names against its Read rules).
 	req.Resource, req.CallID = "cat /etc/passwd", "c2"
-	id, done = askFor(t, svc, req)
-	d, err = svc.Detail(ctx, id)
-	if err != nil {
-		t.Fatal(err)
+	if ok, _, err := svc.Check(ctx, req); !ok || err != nil {
+		t.Fatalf("read-only command under the grant: %v %v", ok, err)
 	}
-	if o := offeredOption(d, ScopeLocal); o == nil || o.Label != "Yes, and don’t ask again for: cat *" || offeredOption(d, ScopeSession) != nil {
-		t.Fatalf("offered after the grant: %s", d.GrantOptions)
-	}
-	if _, err := svc.Decide(ctx, id, "alice", true, ""); err != nil {
-		t.Fatal(err)
-	}
-	<-done
 
 	// "Yes, and don't ask again for: npm test *": the decision records
 	// the rules for the project's local settings file (the application

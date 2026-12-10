@@ -18,7 +18,7 @@ import (
 // usage only when recorded, workspace filter and archived handling.
 func TestOverviewContents(t *testing.T) {
 	h := start(t)
-	shell, _ := json.Marshal(map[string]any{"command": "echo hi"})
+	shell, _ := json.Marshal(map[string]any{"command": "env echo hi"})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "run", Match: "^run$", Steps: []fake.ScriptStep{{Text: []string{"x"}, Hold: "ov-hold", Usage: &fake.UsageSpec{Input: 3, Output: 1}}}},
 		{Name: "ask", Match: "^ask$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "s1", Name: "Bash", Args: shell}), text("ok")}},

@@ -54,6 +54,9 @@ var Features = []string{
 	"plugin_dependencies",
 	// skills.list carries usage_count and last_used_at.
 	"skill_usage",
+	// commands.list carries model_only: the skills only the model may
+	// invoke (the client answers their /name with Claude Code's text).
+	"model_only_skills",
 	// plugin.list carries each plugin's usage_count, last_used_at and
 	// last_used_num_startups (Claude Code's pluginUsage) and the client's
 	// num_startups, for /plugin's "Not used recently" group.

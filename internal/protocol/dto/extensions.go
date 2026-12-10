@@ -64,6 +64,11 @@ type CommandsListResult struct {
 	ExtState
 	Commands []CommandInfo `json:"commands"`
 	Problems []ExtProblem  `json:"problems"`
+	// ModelOnly names the skills only the model may invoke
+	// (user-invocable: false, such as keybindings-help): the "/" menu
+	// lists them, and typed as /name they get Claude Code's "This skill
+	// can only be invoked by …" answer, not "Unknown command".
+	ModelOnly []CommandInfo `json:"model_only,omitempty"`
 }
 
 // CommandRender is the result of commands.render.

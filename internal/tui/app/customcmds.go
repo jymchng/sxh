@@ -39,6 +39,9 @@ type customCmds struct {
 	// aliases maps a lowercased alias to its command's name (/review
 	// is /code-review).
 	aliases map[string]string
+	// modelOnly holds the lowercased names of the skills only the model
+	// may invoke (commands.list model_only).
+	modelOnly map[string]string
 	// efforts holds the effort of rendered skill prompts not yet
 	// submitted (prompt → effort): the turn carries it (turn.submit
 	// effort).
@@ -50,9 +53,10 @@ type customCmds struct {
 }
 
 type customCmdsMsg struct {
-	sid   string
-	items []customCmd
-	err   error
+	sid       string
+	items     []customCmd
+	modelOnly []customCmd
+	err       error
 }
 
 type customCmd struct {
@@ -178,7 +182,7 @@ func init() {
 func (m *Model) fetchCustomCmds() tea.Cmd {
 	st := feature[customCmds](m, "custom")
 	st.sid = m.s.ID()
-	st.items, st.kinds = nil, nil
+	st.items, st.kinds, st.modelOnly = nil, nil, nil
 	if !m.gate(string(daemonlink.GateCommands)) || st.sid == "" {
 		return nil
 	}
@@ -187,7 +191,7 @@ func (m *Model) fetchCustomCmds() tea.Cmd {
 	return func() tea.Msg {
 		var raw json.RawMessage
 		err := link.Call(ctx, "commands.list", map[string]any{"session_id": sid}, &raw)
-		return customCmdsMsg{sid: sid, items: decodeCustomCmds(raw), err: err}
+		return customCmdsMsg{sid: sid, items: decodeCustomCmds(raw), modelOnly: decodeModelOnly(raw), err: err}
 	}
 }
 
@@ -204,6 +208,15 @@ func decodeCustomCmds(raw json.RawMessage) []customCmd {
 	return obj.Commands
 }
 
+// decodeModelOnly reads commands.list model_only.
+func decodeModelOnly(raw json.RawMessage) []customCmd {
+	var obj struct {
+		ModelOnly []customCmd `json:"model_only"`
+	}
+	_ = json.Unmarshal(raw, &obj)
+	return obj.ModelOnly
+}
+
 func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 	st := feature[customCmds](m, "custom")
 	if r.sid != st.sid {
@@ -214,7 +227,7 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 		m.toasts.Show("custom commands unavailable: "+r.err.Error(), m.now, 5*time.Second)
 		return
 	}
-	st.kinds, st.aliases = map[string]string{}, map[string]string{}
+	st.kinds, st.aliases, st.modelOnly = map[string]string{}, map[string]string{}, map[string]string{}
 	for _, c := range r.items {
 		name := strings.TrimPrefix(strings.TrimSpace(c.Name), "/")
 		if name == "" {
@@ -239,6 +252,17 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 			Name: name, Aliases: aliases, ArgHint: c.ArgumentHint, Description: customLabel(c),
 			Scope: c.Scope, Prompt: true,
 		})
+	}
+	// The skills only the model may invoke are listed too, as in Claude
+	// Code 2.1.339; choosing one answers that only the model may run it.
+	for _, c := range r.modelOnly {
+		name := strings.TrimPrefix(strings.TrimSpace(c.Name), "/")
+		key := strings.ToLower(name)
+		if name == "" || st.kinds[key] != "" || st.aliases[key] != "" || st.modelOnly[key] != "" {
+			continue
+		}
+		st.modelOnly[key] = name
+		st.items = append(st.items, composer.MenuItem{Name: name, Description: customLabel(c), Scope: c.Scope, Prompt: true})
 	}
 }
 

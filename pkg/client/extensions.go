@@ -63,6 +63,8 @@ type CommandList struct {
 	ExtensionState
 	Commands []CommandInfo      `json:"commands"`
 	Problems []ExtensionProblem `json:"problems"`
+	// ModelOnly names the skills only the model may invoke.
+	ModelOnly []CommandInfo `json:"model_only,omitempty"`
 }
 
 // RenderedCommand is the result of commands.render: the prompt to

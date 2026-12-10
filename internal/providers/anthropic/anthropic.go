@@ -552,6 +552,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 	providers.ObserveRateLimits(a.name, resp.Header)
 	st := newResponseStream(a.name, resp.Body)
+	st.requestID = providers.RequestID(resp.Header)
 	if resp.Request != nil && resp.Request.URL != nil {
 		st.host = resp.Request.URL.Host
 	}
@@ -970,6 +971,7 @@ type sseData struct {
 	Index *int   `json:"index"`
 	// message_start
 	Message struct {
+		ID    string     `json:"id"`
 		Usage *wireUsage `json:"usage"`
 	} `json:"message"`
 	// content_block_start
@@ -1004,6 +1006,9 @@ type responseStream struct {
 
 	pending []providers.StreamEvent
 	err     error
+	// messageID is message_start's message.id; requestID the response's
+	// request id header.
+	messageID, requestID string
 }
 
 func newResponseStream(name string, body io.ReadCloser) *responseStream {
@@ -1069,6 +1074,9 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 		switch ev.Event {
 		case "message_start":
 			s.st.merge(d.Message.Usage)
+			if d.Message.ID != "" {
+				s.messageID = d.Message.ID
+			}
 		case "content_block_start":
 			// thinking and redacted_thinking blocks carry no answer content;
 			// thinking text arrives as thinking_delta below.
@@ -1168,6 +1176,7 @@ func (s *responseStream) finish() {
 		Message: &providers.Message{
 			Role: providers.RoleAssistant, Blocks: s.st.blocks,
 			StopReason: stopReason(s.st.stopReason),
+			ID:         s.messageID, RequestID: s.requestID,
 		},
 		Usage: usage,
 	})

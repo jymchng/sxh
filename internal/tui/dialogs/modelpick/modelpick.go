@@ -867,7 +867,13 @@ func (e *Effort) body(env dialogs.Env, w int) []string {
 		return out
 	}
 	starts, tri, width := e.geometry()
-	pad := strings.Repeat(" ", max((w-width)/2, 2))
+	// Centred with the Ultracode column right of the track ("      Ultracode
+	// off": 20 columns), as Claude Code 2.1.339 lays it out.
+	block := width
+	if e.o.UltracodeAvailable {
+		block += 20
+	}
+	pad := strings.Repeat(" ", max((w-block+1)/2, 2))
 	out = append(out, pad+"Faster"+strings.Repeat(" ", max(width-13, 1))+"Smarter")
 	var track strings.Builder
 	for x := 0; x < width; x++ {
@@ -879,7 +885,19 @@ func (e *Effort) body(env dialogs.Env, w int) []string {
 			track.WriteString(th.Render(theme.Subtle, "─"))
 		}
 	}
-	out = append(out, pad+track.String())
+	// Claude Code 2.1.339: the Ultracode switch sits right of the track,
+	// "Tab to toggle" under it, the description of an active Ultracode
+	// under the levels; one row (blank without it) before the level's
+	// line.
+	trackRow := pad + track.String()
+	if e.o.UltracodeAvailable {
+		if e.ultra {
+			trackRow += "      " + th.Render(theme.Accent, "Ultracode  on")
+		} else {
+			trackRow += "      " + th.Render(theme.TextStrong, "Ultracode") + "  " + th.Render(theme.Subtle, "off")
+		}
+	}
+	out = append(out, trackRow)
 	var labels strings.Builder
 	col := 0
 	for i, l := range e.levels {
@@ -896,37 +914,29 @@ func (e *Effort) body(env dialogs.Env, w int) []string {
 			labels.WriteString(th.Render(levelToken(l), l))
 		}
 	}
-	out = append(out, pad+labels.String())
 	if e.o.UltracodeAvailable {
-		var row string
-		if e.ultra {
-			row = th.Render(theme.Accent, "Ultracode  on")
-		} else {
-			row = th.Render(theme.TextStrong, "Ultracode") + "  " + th.Render(theme.Subtle, "off")
-		}
-		out = append(out, "", pad+row+" "+th.Render(theme.Subtle, "tab to toggle"))
-		if e.ultra {
-			out = append(out, pad+th.Render(theme.Subtle, term.Truncate("Ultracode: "+UltracodeDescription, max(w-len(pad)-2, 8))))
-		}
+		labels.WriteString(strings.Repeat(" ", max(width-col, 0)) + "      " + th.Render(theme.Subtle, "Tab to toggle"))
+	}
+	out = append(out, pad+labels.String())
+	if e.o.UltracodeAvailable && e.ultra {
+		out = append(out, pad+th.Render(theme.Subtle, term.Truncate("Ultracode: "+UltracodeDescription, max(w-len(pad)-2, 8))))
+	} else {
+		out = append(out, "")
 	}
 	line := ""
 	if e.o.LevelLine != nil {
 		line = e.o.LevelLine(e.Level())
 	}
-	switch {
-	case line != "":
-		out = append(out, "")
+	if line == "" && e.Level() == "max" {
+		line = MaxWarning
+	}
+	if line != "" {
 		tok := theme.Subtle
-		if e.Level() == "max" {
+		if e.Level() == "max" && e.o.LevelLine != nil && e.o.LevelLine(e.Level()) != "" {
 			tok = theme.Warning
 		}
-		for _, l := range term.Wrap(line, max(w-4, 8)) {
-			out = append(out, "  "+th.Render(tok, l))
-		}
-	case e.Level() == "max":
-		out = append(out, "")
-		for _, l := range term.Wrap(MaxWarning, max(w-4, 8)) {
-			out = append(out, "  "+th.Render(theme.Subtle, l))
+		for _, l := range term.Wrap(line, max(w-7, 8)) {
+			out = append(out, "     "+th.Render(tok, l))
 		}
 	}
 	if e.o.CapNote != "" {
@@ -938,14 +948,15 @@ func (e *Effort) body(env dialogs.Env, w int) []string {
 	return out
 }
 
-// hint is Claude Code's binding list: "Enter to save · ←/→ to adjust · s
-// to use this session only", or with a level that is not saved "Enter to
-// use this session only · ←/→ to adjust".
+// hint is Claude Code 2.1.339's binding list: "←/→ to adjust · s to use
+// this session only · Enter to save · Esc to cancel", or with a level
+// that is not saved "←/→ to adjust · Enter to use this session only · Esc
+// to cancel".
 func (e *Effort) hint() string {
 	if len(e.levels) > 0 && e.sessionOnlyChoice() {
-		return "Enter to use this session only · ←/→ to adjust"
+		return "←/→ to adjust · Enter to use this session only · Esc to cancel"
 	}
-	return "Enter to save · ←/→ to adjust · s to use this session only"
+	return "←/→ to adjust · s to use this session only · Enter to save · Esc to cancel"
 }
 
 func (e *Effort) Height(env dialogs.Env, w int) int {

@@ -321,7 +321,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		return nil, providers.ClassifyResponse(a.name, resp, b)
 	}
 	providers.ObserveRateLimits(a.name, resp.Header)
-	return newResponseStream(a.name, resp.Body), nil
+	st := newResponseStream(a.name, resp.Body)
+	st.requestID = providers.RequestID(resp.Header)
+	return st, nil
 }
 
 // send posts body with the output limit in field.
@@ -448,6 +450,9 @@ type responseStream struct {
 	done         bool
 	pending      []providers.StreamEvent
 	err          error
+	// messageID is the chunks' id; requestID the response's request id
+	// header.
+	messageID, requestID string
 }
 
 func newResponseStream(name string, body io.ReadCloser) *responseStream {
@@ -461,6 +466,7 @@ func newResponseStream(name string, body io.ReadCloser) *responseStream {
 }
 
 type chunk struct {
+	ID      string `json:"id"`
 	Choices []struct {
 		Delta struct {
 			Content string `json:"content"`
@@ -607,6 +613,9 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 			s.err = providers.Classify(s.name, 0, fmt.Errorf("bad chunk: %w", err))
 			continue
 		}
+		if c.ID != "" && s.messageID == "" {
+			s.messageID = c.ID
+		}
 		if c.Usage != nil {
 			s.usage = c.Usage.neutral()
 		}
@@ -658,7 +667,7 @@ func (s *responseStream) finish() {
 		return
 	}
 	s.done = true
-	msg := &providers.Message{Role: providers.RoleAssistant, StopReason: stopReason(s.finishReason)}
+	msg := &providers.Message{Role: providers.RoleAssistant, StopReason: stopReason(s.finishReason), ID: s.messageID, RequestID: s.requestID}
 	if txt := s.text.String(); txt != "" {
 		msg.Blocks = append(msg.Blocks, providers.TextBlock{Text: txt})
 	}

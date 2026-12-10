@@ -144,3 +144,31 @@ func TestEscRunsWaitingPromptsAsOneTurn(t *testing.T) {
 		t.Fatalf("the joined prompt is not shown as sent:\n%s", s.Framed())
 	}
 }
+
+// Claude Code 2.1.339 (live 2026-12-10): an immediate command run while
+// the turn runs opens at once, and its outcome is a transient notice on
+// the row above the prompt box ("Cancelled" for /effort dismissed with
+// Esc), gone after about 8 s; nothing enters the transcript. A model
+// whose effort support is only guessed (the fake model) gets the effort
+// slider, not "Effort is fixed on".
+func TestImmediateCommandResultIsTransientMidTurn(t *testing.T) {
+	f := newFixture(t)
+	term := f.start(normal)
+	submit(term, "e2e stream")
+	f.d.WaitHeld("stream")
+	term.WaitFlat(streamFirstChunk)
+	submit(term, "/effort")
+	term.WaitFlat("Esc to cancel")
+	term.Send(harness.KeyEsc)
+	s := term.WaitFor(func(s harness.Screen) bool { return s.Contains("Cancelled") && !s.Contains("Esc to cancel") })
+	term.Checkpoint("notice")
+	if s.Contains("⎿  Cancelled") || s.ContainsFlat("Effort is fixed on") {
+		t.Fatalf("the result entered the transcript:\n%s", s.Framed())
+	}
+	f.d.Release("stream")
+	term.WaitFlat(streamCompleteMark)
+	s = term.WaitFor(func(s harness.Screen) bool { return !s.Contains("Cancelled") })
+	if s.Contains(promptGlyph + " /effort") {
+		t.Fatalf("the command entered the transcript:\n%s", s.Framed())
+	}
+}

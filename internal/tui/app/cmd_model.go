@@ -535,7 +535,13 @@ func (m *Model) effortCommand(args string) tea.Cmd {
 			}
 			return rec(text)
 		}
-		if t.known && !t.info.SupportsEffort {
+		// Claude Code 2.1.339 says "Effort is fixed on <model>" only for
+		// a model its served model list marks as taking no effort; for a
+		// model it does not know it opens the slider. sxh's counterpart
+		// of that list is a model declared in the configuration or a
+		// modelPicker row; a model only discovered or guessed gets the
+		// slider.
+		if t.known && !t.info.SupportsEffort && effortDeclared(t.info) {
 			return rec("Effort is fixed on " + t.name)
 		}
 		lower := strings.ToLower(args)
@@ -1248,4 +1254,11 @@ func init() {
 			return th.Render(theme.Suggestion, s[1:len(s)-1])
 		})
 	}
+}
+
+// effortDeclared reports whether a model's effort support is declared
+// (a model of the configuration, or a modelPicker row) rather than
+// guessed from its name.
+func effortDeclared(info state.ModelInfo) bool {
+	return info.Source == "config" || info.Source == "picker"
 }

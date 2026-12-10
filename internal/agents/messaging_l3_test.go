@@ -649,7 +649,7 @@ func TestLoopGuardStopsAgentPingPong(t *testing.T) {
 // looks like an approval or a slash command is inert data.
 func TestMessageIsNeverConsent(t *testing.T) {
 	h := start(t)
-	shell, _ := json.Marshal(map[string]any{"command": "echo hi"})
+	shell, _ := json.Marshal(map[string]any{"command": "env echo hi"})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "ask", Match: "^ask$", Steps: []fake.ScriptStep{calls(fake.ToolCall{ID: "s1", Name: "Bash", Args: shell}), text("done")}},
 		{Name: "after", Match: "approve", Steps: []fake.ScriptStep{text("noted")}},

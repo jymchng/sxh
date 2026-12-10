@@ -192,7 +192,7 @@ func TestNotificationHook(t *testing.T) {
 	ctx := context.Background()
 	sid := e.session(e.c, "admin")
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "n1", Tool: "Bash", Args: json.RawMessage(`{"command":"echo hi"}`)},
+		fake.ToolCallStep{CallID: "n1", Tool: "Bash", Args: json.RawMessage(`{"command":"env echo hi"}`)},
 		fake.TextStep{Chunks: []string{"ok"}},
 	)
 	if _, err := e.c.TurnSubmitWith(ctx, sid, "run it", client.SubmitOptions{}); err != nil {

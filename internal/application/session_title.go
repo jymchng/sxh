@@ -10,7 +10,8 @@ package application
 // that prompt's text or the earlier one; a text whose answer is not a
 // title is given up after two tries. A slash command gives no text.
 // Only interactive sessions are titled (Claude Code 2.1.339 makes no
-// title request in -p). agents.auto_name false turns it off.
+// title request in -p). A teammate's message to the lead counts as a
+// prompt. agents.auto_name false turns it off.
 
 import (
 	"context"
@@ -99,7 +100,13 @@ func (m *AgentsModule) onTurnStartedTitle(ctx context.Context, env events.Envelo
 	if err != nil {
 		return
 	}
-	if src := tr.Metadata["source"]; src != "" && src != "user" {
+	// A user prompt, or a teammate's message to the lead: Claude Code
+	// 2.1.339 queues those as prompts and titles the session from them
+	// too (its second title request, "<session>\nAnother Claude session
+	// sent a message: <teammate-message …>", after an unusable first
+	// answer; parity teams.tui).
+	if src := tr.Metadata["source"]; src != "" && src != SourceUser &&
+		(src != SourceMessage || tr.Metadata[MetaTrigger] != TriggerTeammateMessage) {
 		return
 	}
 	prose := titleProse(tr.Input)

@@ -28,9 +28,15 @@ func rpcCode(err error) int {
 	return 0
 }
 
+// l3Wait bounds one wait of the L3 tests. A long scenario with a daemon
+// restart (TestL3GrantScopesAcrossRestart) took 30 to 66 s instead of 2 s
+// under -race on a loaded machine (load 12 on 8 cores), and its 10 s waits
+// failed about 1 run in 3 there; a wait that succeeds returns at once.
+const l3Wait = 60 * time.Second
+
 func waitFor(t *testing.T, what string, fn func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(l3Wait)
 	for time.Now().Before(deadline) {
 		if fn() {
 			return
@@ -38,6 +44,16 @@ func waitFor(t *testing.T, what string, fn func() bool) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("timed out waiting for %s", what)
+}
+
+// stubNpm puts an npm that does nothing first on PATH.
+func stubNpm(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "npm"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 func waitTurn(t *testing.T, d *daemontest.Daemon, sid, turnID, want string) {
@@ -249,6 +265,10 @@ func TestL3ApprovalAuthorizationByRole(t *testing.T) {
 // rule of the daemon's database is no longer offered with a prompt;
 // permission.rules.add still creates one, and it can be removed.
 func TestL3GrantScopesAcrossRestart(t *testing.T) {
+	// The commands are npm's, but the real npm takes seconds to start
+	// (more under -race and a loaded machine), which outran the turn
+	// waits: a stub npm first on PATH answers at once.
+	stubNpm(t)
 	d := daemontest.Start(t, daemontest.Options{})
 	ctx := context.Background()
 	ws := filepath.Join(d.Dir, "ws")
@@ -368,11 +388,11 @@ func TestL3GrantScopesAcrossRestart(t *testing.T) {
 
 	// A workspace rule added through permission.rules.add is listed and
 	// can be removed; a configuration rule cannot.
-	g, err := c.PermissionRuleAdd(ctx, sid2, client.ScopeWorkspace, client.RuleSpec{ToolPattern: "Bash", ResourcePattern: "echo hi *"}, "allow")
+	g, err := c.PermissionRuleAdd(ctx, sid2, client.ScopeWorkspace, client.RuleSpec{ToolPattern: "Bash", ResourcePattern: "awk *"}, "allow")
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.Fake().SetSteps(shellStep("c5", "echo hi there"), text("five"))
+	d.Fake().SetSteps(shellStep("c5", "awk 'BEGIN{print \"hi there\"}'"), text("five"))
 	tr5 := submit(t, c, sid2, "hi")
 	waitTurn(t, d, sid2, tr5, "COMPLETED")
 	if res := toolResult(t, d.Fake(), "c5"); res.IsError || !strings.Contains(res.Content, "hi there") {
@@ -387,7 +407,7 @@ func TestL3GrantScopesAcrossRestart(t *testing.T) {
 	if removed := replay(t, c, sid2, "permission.grant_removed"); len(removed) != 1 || removed[0].Payload["removed_by"] != "tui-1" {
 		t.Fatalf("grant_removed = %+v", removed)
 	}
-	d.Fake().SetSteps(shellStep("c6", "echo hi"), text("six"))
+	d.Fake().SetSteps(shellStep("c6", "awk 'BEGIN{print 1}'"), text("six"))
 	tr6 := submit(t, c, sid2, "again")
 	a6 := pendingApproval(t, c, sid2)
 	if a6.CallID != "c6" {
@@ -401,7 +421,7 @@ func TestL3GrantScopesAcrossRestart(t *testing.T) {
 
 // Plan mode denies writers outright (no prompt, reason names
 // ExitPlanMode, recorded as blocked) while a read-only shell command
-// follows the rules (it asks).
+// runs without asking, as in Claude Code 2.1.339.
 func TestL3PlanModeShellAllowList(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{})
 	ctx := context.Background()
@@ -412,14 +432,11 @@ func TestL3PlanModeShellAllowList(t *testing.T) {
 		t.Fatal(err)
 	}
 	tr := submit(t, c, sid, "plan")
-	a := pendingApproval(t, c, sid)
-	if a.CallID != "c2" {
-		t.Fatalf("read-only command did not ask: %+v", a)
-	}
-	if _, err := c.PermissionApprove(ctx, a.ID, client.ApproveOptions{}); err != nil {
-		t.Fatal(err)
-	}
 	waitTurn(t, d, sid, tr, "COMPLETED")
+	noApprovals(t, c, sid)
+	if res := toolResult(t, d.Fake(), "c2"); res.IsError {
+		t.Fatalf("read-only command result = %+v", res)
+	}
 	if res := toolResult(t, d.Fake(), "c1"); !res.IsError || !strings.Contains(res.Content, "ExitPlanMode") {
 		t.Fatalf("writer result = %+v", res)
 	}

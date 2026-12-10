@@ -90,7 +90,7 @@ applies to the next tool call of a running turn.
 |---|---|
 | `default` | Rules decide. This is the manual mode; `manual` is accepted as its name in `session.configure`, `permissions.default_mode` and `permissions.defaultMode`, and stored as `default`. |
 | `acceptEdits` | File edit tools (`Write`, `Edit`) on paths inside the working directories and common file commands inside the workspace (`mkdir`, `touch`, `mv`, `cp`, `rm`, `rmdir` with every path inside the workspace) are allowed without asking. Everything else follows the rules. |
-| `plan` | Tools that write or execute are **denied**; the denial names `ExitPlanMode`. A shell command on the read-only allow-list is not denied and follows the rules. Read, network and agent tools follow the rules. |
+| `plan` | Tools that write or execute are **denied**; the denial names `ExitPlanMode`. A [read-only shell command](#read-only-shell-commands) is allowed. Read, network and agent tools follow the rules. |
 | `dontAsk` | Whatever would ask is denied. Nothing prompts. |
 | `bypassPermissions` | As Claude Code 2.1.337's: everything is allowed without a prompt and without a classifier, protected paths and paths outside the working directories included. A deny rule still denies, an ask rule of the settings files still asks, and `rm`/`rmdir` of a critical path is still confirmed. Needs an admin attachment or `permissions.allow_bypass`. |
 | `auto` | Nothing routine prompts: read-only calls, edits inside the working directories and calls an allow rule covers run; every other call that would ask is decided by a classifier (a side request to a model), which allows or denies it. See [Auto mode](#auto-mode). |
@@ -115,34 +115,53 @@ While a session is in plan mode the daemon appends a plan-mode section to the
 system prompt of every model call. It tells the model to explore, to write
 nothing, and to present its plan with `ExitPlanMode`.
 
-### Read-only shell allow-list (plan mode)
+### Read-only shell commands
 
-A command is read-only when every simple command in it (split on `;`, `&&`,
-`||`, `|` and newlines; `timeout`, `nohup`, `time` and `nice` wrappers
-stripped) is one of:
+As in Claude Code 2.1.339, a shell command that only reads runs without
+asking in `default`, `acceptEdits`, `plan` and `auto` mode (verdict source
+`mode`, reason `read-only command`; `auto` keeps its own reason), and plan
+mode never denies it. Each simple command (split on `;`, `&&`, `||`, `|`
+and newlines; `timeout`, `nohup`, `time`, `nice` and `xargs` wrappers
+stripped) must be one of Claude Code's read-only commands:
 
-`ls cat head tail wc pwd grep egrep fgrep rg find echo printf which type whoami
-id hostname uname stat du df cut tr diff cmp basename dirname realpath readlink
-env printenv true false test [ nl od hexdump column jq sha256sum sha1sum md5sum
-cksum ps cd tac rev comm fold expand sort uniq tree date file`, or `git` with
-`status log diff show shortlog blame describe rev-parse rev-list ls-files
-ls-tree cat-file merge-base grep whatchanged name-rev cherry count-objects
-show-ref for-each-ref diff-tree diff-files diff-index check-ignore version
-help`, `git branch` in its listing forms, `git remote [-v|get-url]`, `git tag
-[-l|-n]`, `git stash list|show`, `git config --get*|--list`, `git reflog
-[show]` and `git worktree list`.
+- with any arguments (none containing `<>()$`|{}&;`): `cal uptime cat head
+  tail wc stat strings hexdump od nl id uname free df du locale groups nproc
+  basename dirname realpath cut paste tr column tac rev fold expand unexpand
+  fmt comm cmp numfmt readlink diff true false sleep type expr seq tsort pr
+  echo ls cd`;
+- alone: `pwd whoami alias`; exactly: `sxh -h`, `sxh --help`, `node -v`,
+  `node --version`, `python --version`, `python3 --version`, `ip addr`;
+- with only the safe flags of Claude Code's allow-list: `grep egrep fgrep
+  rg sort uniq sha*sum base64 jq file tree which date hostname sed`
+  (printing scripts only) `find` (no `-exec`, `-delete`, `-fprint…`)
+  `printf test fd fdfind man help ps netstat ss lsof pgrep tput arch
+  history ifconfig`;
+- `git` with `status log diff show shortlog blame describe rev-parse
+  rev-list ls-files ls-tree ls-remote cat-file merge-base grep whatchanged
+  name-rev cherry count-objects show-ref for-each-ref diff-tree diff-files
+  diff-index check-ignore version help`, the listing forms of `branch`,
+  `remote`, `tag`, `stash list|show`, `config --get*|--list`, `reflog` and
+  `worktree list` (never `-c`, `--output`, `--exec`, `--ext-diff`,
+  `--textconv`);
+- `gh pr view|list|diff|checks|status`, `gh issue view|list|status`, `gh
+  run|workflow|release view|list`, `gh repo view`, `gh auth status`, `gh
+  api` with GET only (no `--web`);
+- `docker ps|images|logs|inspect`.
 
-The command is **not** read-only when it has any of these: an output
-redirection other than to `/dev/null` or a descriptor (`2>&1`); variable or
-command substitution; a subshell; a here-document; a background job; an
-environment assignment; an unbalanced quote; a command given by path; a writing
-flag of a listed command (`find -delete/-exec`, `sort -o`, `git -c`, `git …
---output`, `rg --pre`, `date -s`, …). A pipe into a writer fails because the
-writer is not on the list.
+It is not read-only with a redirection, a variable or command
+substitution, a subshell, a here-document, a background job, an
+environment assignment or an unbalanced quote, with more than one `cd`, or
+with `cd` and `git` together ("Compound commands with cd and git require
+approval to prevent bare repository attacks"); `git` also asks in a
+directory with bare-repo indicators (`HEAD`, `objects` and `refs` outside a
+`.git` folder). A read-only command that names a path outside the working
+directories, a matching ask rule, a deny rule, `dontAsk`'s refusal of
+what would ask and a `permissions.default` of `deny` keep their effect;
+an allow rule that also matches gives the verdict its own source. The
+managed `allowManagedPermissionRulesOnly` setting does not turn this off
+(Claude Code's classifier is not a rule).
 
-This is text matching, not a sandbox. It decides only whether plan mode denies
-the command outright; a read-only command still goes through the rules (with
-the shipped configuration it asks).
+This is text matching, not a sandbox.
 
 ## Evaluation order
 
@@ -659,7 +678,7 @@ that would otherwise ask.
 |---|---|
 | Matches a deny rule; protected or critical path; a floor of the managed settings | as in every mode |
 | Matches an ask rule somebody wrote for it: a settings `ask` rule, an ask grant, or a configuration ask rule that names resources | asks. For a settings rule the `reason` is `Rule <rule> from <scope> settings overrides auto mode.` and, on a second line, `/permissions to let auto mode decide`. The broad configuration rules (the shipped "shell and writes ask") are what the classifier replaces |
-| Read-only tool; shell command on the [read-only allow-list](#read-only-shell-allow-list-plan-mode) that names no path outside the working directories | allowed, no classifier |
+| Read-only tool; shell command on the [read-only command](#read-only-shell-commands) that names no path outside the working directories | allowed, no classifier |
 | File edit inside the working directories, and the file commands `acceptEdits` allows | allowed, no classifier |
 | Matches an allow rule or grant | allowed, no classifier. Ignored for a shell call in auto mode: an allow rule on the whole tool or on any command, and a wildcard rule whose prefix is an interpreter or a command runner (`python`, `python3`, `node`, `deno`, `tsx`, `ruby`, `perl`, `php`, `lua`, `npx`, `bunx`, `npm run`, `yarn run`, `pnpm run`, `bun run`, `npm exec`, `pnpm dlx`, `bash`, `sh`, `zsh`, `fish`, `ssh`, `eval`, `exec`, `env`, `xargs`, `sudo`; also `npm *` and `pyth*`). A rule that names one exact command is kept |
 | Read outside the working directories by a file tool (`Read`, `Glob`, `Grep`) | the one-time choice ([Reads outside the working directories](#reads-outside-the-working-directories)), then allowed |

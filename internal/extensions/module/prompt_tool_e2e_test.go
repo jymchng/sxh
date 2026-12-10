@@ -32,10 +32,10 @@ func TestPermissionPromptTool(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "Bash", Args: json.RawMessage(`{"command":"echo PERMITTED"}`)},
-		fake.ToolCallStep{CallID: "c2", Tool: "Bash", Args: json.RawMessage(`{"command":"echo forbidden"}`)},
-		fake.ToolCallStep{CallID: "c3", Tool: "Bash", Args: json.RawMessage(`{"command":"echo rewrite-me"}`)},
-		fake.ToolCallStep{CallID: "c4", Tool: "Bash", Args: json.RawMessage(`{"command":"echo bad-answer"}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "Bash", Args: json.RawMessage(`{"command":"env echo PERMITTED"}`)},
+		fake.ToolCallStep{CallID: "c2", Tool: "Bash", Args: json.RawMessage(`{"command":"env echo forbidden"}`)},
+		fake.ToolCallStep{CallID: "c3", Tool: "Bash", Args: json.RawMessage(`{"command":"env echo rewrite-me"}`)},
+		fake.ToolCallStep{CallID: "c4", Tool: "Bash", Args: json.RawMessage(`{"command":"env echo bad-answer"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	tr := e.run(e.c, sid, "run them")

@@ -60,6 +60,21 @@ var ccServiceCommands = map[string]bool{
 	"claude-api": true, "plugin-authoring": true,
 }
 
+// modelOnlyText is Claude Code 2.1.339's answer to /name for a skill only
+// the model may invoke (user-invocable: false, such as
+// keybindings-help): "This skill can only be invoked by Claude, not
+// directly by users. Ask Claude to use the "<name>" skill for you.", with
+// "the model" for Claude (the assistant), as differences-from-cc.md §9
+// substitutes in slash-command texts. "" for any other name.
+func (m *Model) modelOnlyText(name string) string {
+	st := feature[customCmds](m, "custom")
+	skill, ok := st.modelOnly[name]
+	if !ok {
+		return ""
+	}
+	return "This skill can only be invoked by the model, not directly by users. Ask the model to use the \"" + skill + "\" skill for you."
+}
+
 // featureAvailabilityURL is Claude Code's page on what each provider
 // offers.
 const featureAvailabilityURL = "https://code.claude.com/docs/en/feature-availability"
@@ -114,6 +129,13 @@ func (m *Model) commandNotice(text string) {
 func (m *Model) unknownCommand(sub composer.Submission) tea.Cmd {
 	name := strings.ToLower(sub.Command)
 	text := m.serviceCommandText(name)
+	if text := m.modelOnlyText(name); text != "" {
+		m.comp.CloseMenu()
+		return m.recordLocalCommand(sub.Command, sub.Args, text, false, func(m *Model) tea.Cmd {
+			m.commandNotice(text)
+			return nil
+		})
+	}
 	if text == "" {
 		text = unknownCommandText(sub.Command, composer.Suggest(sub.Command, m.comp.MenuItems()))
 	}

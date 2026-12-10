@@ -444,7 +444,7 @@ the same connection.
 A turn that ends `FAILED` carries a classification (feature
 `turn_error_codes`, HUB-07):
 
-- `turn.failed {turn_id, session_id, status, error, error_code, retryable, error_message?, error_api?, error_status?, error_type?}` (§5.1);
+- `turn.failed {turn_id, session_id, status, error, error_code, retryable, error_message?, error_class?, error_api?, error_status?, error_type?}` (§5.1);
 - `Turn` (`turn.get`, `turn.list`, snapshots): `error_code` and
   `retryable` (also kept in `metadata` as `error_code` /
   `error_retryable`);
@@ -479,7 +479,7 @@ shows for it (feature `turn_error_messages`): its API error message, as
 Claude Code 2.1.339 words it for every provider
 (`providers.DescribeAPIError`).
 
-- `turn.failed {…, error_message, error_api?, error_status?, error_type?}` (the last three as in the turn's metadata);
+- `turn.failed {…, error_message, error_class?, error_api?, error_status?, error_type?}` (the last four as in the turn's metadata; `error_class` with feature `turn_error_class`);
 - `Turn` (`turn.get`, `turn.list`, snapshots): `error_message`;
 - `metadata` of the turn: `error_message`, `error_class` (Claude Code's
   `error`: `rate_limit`, `server_error`, `invalid_request`,

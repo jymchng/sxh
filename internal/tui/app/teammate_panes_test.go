@@ -40,7 +40,7 @@ func fakeTmux(t *testing.T) *[]string {
 	return calls
 }
 
-// teammateMode (Claude Code 2.1.339): inside tmux, "auto" gives each
+// teammateMode (Claude Code 2.1.339; unset is in-process): inside tmux, "auto" gives each
 // teammate a pane running `sxh attach <session>`, split as Claude Code
 // splits; a teammate leaving closes its pane; the /config row shows
 // while the session has agent teams.
@@ -50,7 +50,7 @@ func TestTeammatePanes(t *testing.T) {
 	t.Setenv("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS", "")
 	t.Setenv("SXH_EXPERIMENTAL_AGENT_TEAMS", "")
 	calls := fakeTmux(t)
-	f := cfgFixture(t, nil, nil)
+	f := cfgFixture(t, map[string]string{"settings.json": `{"teammateMode": "auto"}`}, nil)
 	if agentTeamsOn(f.m) {
 		t.Fatal("agent teams on without a team")
 	}
@@ -103,5 +103,29 @@ func TestTeammatePaneFallback(t *testing.T) {
 	}
 	if got := f.toastText(); !strings.HasPrefix(got, "couldn't open a teammate pane, so the teammate is running in this session instead.") {
 		t.Fatalf("toast %q", got)
+	}
+}
+
+// --teammate-mode overrides the teammateMode setting for the process,
+// and /config names the override: "Teammate mode [overridden: tmux]"
+// (Claude Code 2.1.339).
+func TestTeammateModeOverride(t *testing.T) {
+	t.Setenv("TMUX", "")
+	t.Setenv("TMUX_PANE", "")
+	old := teammateModeArgs
+	teammateModeArgs = func() []string { return []string{"--teammate-mode", "tmux"} }
+	t.Cleanup(func() { teammateModeArgs = old })
+	calls := fakeTmux(t)
+	f := cfgFixture(t, map[string]string{"settings.json": `{"teammateMode": "in-process"}`}, nil)
+	f.emit(teamEvent(f, map[string]any{"name": "researcher", "session_id": "ses-t1"}))
+	if len(*calls) != 0 || !strings.HasPrefix(f.toastText(), "couldn't open a teammate pane") {
+		t.Fatalf("the override was not applied: calls %q toast %q", *calls, f.toastText())
+	}
+	f.command("/config")
+	f.typeText("teammate")
+	f.mustContain("Teammate mode [overridden: tmux]")
+	teammateModeArgs = func() []string { return []string{"--teammate-mode=bogus"} }
+	if o := teammateModeOverride(); o != "" {
+		t.Fatalf("an invalid value overrides: %q", o)
 	}
 }

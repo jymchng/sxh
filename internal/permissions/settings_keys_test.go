@@ -258,21 +258,24 @@ func TestManagedRulesOnly(t *testing.T) {
 	settingsRules = append(settingsRules, rules("project", Deny, "Bash(rm *)")...)
 	// The command line's rules (scope cli) keep their deny rules; the
 	// --settings rules (scope flag) are ignored like any settings file's.
-	settingsRules = append(settingsRules, rules(CLIScope, Allow, "Bash(ls *)")...)
+	settingsRules = append(settingsRules, rules(CLIScope, Allow, "Bash(npx *)")...)
 	settingsRules = append(settingsRules, rules(CLIScope, Deny, "Bash(curl *)")...)
 	settingsRules = append(settingsRules, rules("flag", Deny, "Bash(wget *)")...)
 	settingsRules = append(settingsRules, rules("managed", Allow, "Bash(git *)")...)
 	rs := managedRulesOnly(RuleSet{Default: Ask, Settings: settingsRules,
 		Session:   []PolicyRule{{ID: "g1", Source: SourceSession, ToolPattern: "Bash", ResourcePattern: "npm *", Effect: Allow}, {ID: "g2", Source: SourceSession, ToolPattern: "Bash", ResourcePattern: "dd *", Effect: Deny}},
 		Workspace: []PolicyRule{{ID: "g3", Source: SourceWorkspace, ToolPattern: "Bash", ResourcePattern: "go *", Effect: Allow}},
-		Config:    []PolicyRule{{ID: "config:0", Source: SourceConfig, ToolPattern: "Bash", ResourcePattern: "echo *", Effect: Allow}},
+		Config:    []PolicyRule{{ID: "config:0", Source: SourceConfig, ToolPattern: "Bash", ResourcePattern: "touch *", Effect: Allow}},
 	})
 	cases := []struct {
 		cmd  string
 		want Effect
 	}{
-		{"make build", Ask}, {"rm -rf x", Ask}, {"ls", Ask}, {"curl x", Deny}, {"wget x", Ask}, {"git status", Allow},
-		{"npm test", Ask}, {"dd if=x", Deny}, {"go test", Ask}, {"echo hi", Ask},
+		{"make build", Ask}, {"rm -rf x", Ask}, {"npx x", Ask}, {"curl x", Deny}, {"wget x", Ask}, {"git push", Allow},
+		{"npm test", Ask}, {"dd if=x", Deny}, {"go test", Ask}, {"touch hi", Ask},
+		// A read-only command needs no rule (Claude Code allows it
+		// without one, managed rules only or not).
+		{"ls", Allow}, {"echo hi", Allow},
 	}
 	for _, c := range cases {
 		query := q(ModeDefault, "Bash", shellFx, c.cmd)

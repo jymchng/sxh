@@ -204,6 +204,18 @@ func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.Comman
 		res.Commands = append(res.Commands, e.info)
 	}
 	res.Problems = problemsOf(append(append([]extensions.Problem(nil), snap.problems...), probs...))
+	taken := map[string]bool{}
+	for _, c := range res.Commands {
+		taken[c.Name] = true
+	}
+	for _, s := range snap.skills {
+		if !s.UserInvocable && s.Override != extensions.OverrideOff && !taken[s.Name] {
+			res.ModelOnly = append(res.ModelOnly, dto.CommandInfo{Name: s.Name, Kind: string(extensions.KindSkill),
+				Description: s.Description, Scope: string(s.Scope), Source: s.Source, Plugin: pluginOf(s.Source)})
+			taken[s.Name] = true
+		}
+	}
+	sort.Slice(res.ModelOnly, func(i, j int) bool { return res.ModelOnly[i].Name < res.ModelOnly[j].Name })
 	return res, nil
 }
 
