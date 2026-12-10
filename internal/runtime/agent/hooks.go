@@ -248,6 +248,7 @@ const (
 	NoticeOrderPlanMode        = 65
 	NoticeOrderStyleReminder   = 80
 	NoticeOrderHookPrompt      = 85
+	NoticeOrderTotalTokens     = 88
 	NoticeOrderDate            = 90
 )
 
