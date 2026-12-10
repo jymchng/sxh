@@ -3,6 +3,22 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 05:30 CET (why /effort's line is not dismissed)
+
+**Owner** (with a screen from sxh, where "❯ /effort ⎿ Effort is fixed on deepseek/deepseek-v4.1-flash" stayed between the streaming text and the spinner): "Why the /effort doesn't get dismiss? Is this the case for claude code?"
+
+**Answer:** No, this is an sxh bug. I captured Claude Code 2.1.339 live, isolated against the local stub:
+- **During a running turn,** `/effort` opens its picker at once. Its result (for example "Cancelled") does not go into the transcript: it appears briefly at the right of the row above the prompt box, where "◐ medium · /effort" sits, and is gone within about 8 seconds.
+- **When no turn is running,** the command and its result go into the transcript and stay, as any command does.
+
+sxh writes the result into the transcript even during a turn, so it stays there.
+
+Also:
+- **"Effort is fixed".** For a model it does not recognize (`--model deepseek-v4-flash`), Claude Code still opens the effort picker. Its "Effort is fixed on <model>" seems tied to a gateway's model list that marks a model as having no effort settings; to be confirmed.
+- **The `▍` caret.** It appears after "The bundled client doesn" in the screen, so that sxh is older than v0.1.73. Since v0.1.73 text streams a whole line at a time, with no caret.
+
+The follow-up agent (branch `worktree-agent-misc9`) makes command results during a turn transient notices as in Claude Code, for every immediate command, and matches when "Effort is fixed" appears.
+
 ## 2026-12-10 04:00 CET (align the CLI with Claude Code)
 
 **Owner:** "Can you align `sxh` CLI parameters to that of Claude Code?"
