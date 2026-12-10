@@ -92,6 +92,10 @@ type ccOut struct {
 	// report is each forwarded subagent's report message (its
 	// task_notification's summary).
 	report map[string]ccReport
+	// lastEnded is the task of the last task_notification; origin the
+	// result's origin for a notification turn.
+	lastEnded string
+	origin    map[string]any
 	// deferred is the json result written when the run ends
 	// (waitBackground).
 	deferred *ccResult
@@ -1097,6 +1101,9 @@ type ccResult struct {
 	QueuedTurnCount int    `json:"queued_turn_count"`
 	ResultIndex     int    `json:"result_index"`
 	WrittenAt       string `json:"written_at,omitempty"`
+	// Origin: what started a notification turn (Claude Code's
+	// task-notification origin).
+	Origin map[string]any `json:"origin,omitempty"`
 	// BegunMessageIDs: the responses streamed (--include-partial-messages).
 	BegunMessageIDs []string `json:"begun_message_ids,omitempty"`
 	// Errors: the reasons of an error result (Claude Code's errors list).

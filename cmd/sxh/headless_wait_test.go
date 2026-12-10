@@ -83,3 +83,31 @@ func TestHeadlessWaitsForBackground(t *testing.T) {
 		}
 	}
 }
+
+// HEAD-06: the wait ends after CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS
+// without activity; what still runs is named on stderr.
+func TestHeadlessBackgroundWaitCeiling(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS", "150")
+	f := daemonlink.NewFake()
+	f.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}}
+	var out, errw bytes.Buffer
+	r := headlessRun{link: f, sid: "ses-1", out: &out, errw: &errw, waitBackground: true}
+	done := make(chan int, 1)
+	go func() { done <- r.run(context.Background(), "start it", make(chan os.Signal)) }()
+	for len(f.CallsTo("turn.submit")) == 0 || !f.Streaming() {
+		time.Sleep(time.Millisecond)
+	}
+	started := f.Event("turn.started", map[string]any{"turn_id": "turn-1"})
+	started.Turn = &state.Turn{ID: "turn-1", SessionID: "ses-1", Status: state.TurnRunning}
+	completed := f.Event("turn.completed", map[string]any{"turn_id": "turn-1"})
+	completed.Turn = &state.Turn{ID: "turn-1", SessionID: "ses-1", Status: state.TurnCompleted}
+	f.Emit(started, f.Event("subagent.started", map[string]any{"child_session_id": "ses-c", "call_id": "c1", "turn_id": "turn-1", "description": "Look", "background": true}), completed)
+	select {
+	case code := <-done:
+		if code != exitOK || !strings.Contains(errw.String(), "keeps running in sxh-daemon") {
+			t.Errorf("code %d stderr %q", code, errw.String())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the wait did not end at the ceiling")
+	}
+}

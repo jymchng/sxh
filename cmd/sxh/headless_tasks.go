@@ -51,7 +51,12 @@ func (r headlessRun) taskMsg(subtype, taskID string, at state.Event, fields map[
 		"uuid": ccUUID(r.sid, subtype, taskID, fmt.Sprint(at.Sequence), ccTime(at.At())), "session_id": r.sid,
 		"written_at": ccTime(at.At())}
 	if taskID != "" {
-		msg["task_id"] = taskID
+		// run_id names the task's run (Claude Code's; sxh's task ids
+		// are unique per run).
+		msg["task_id"], msg["run_id"] = taskID, taskID
+		if subtype == "task_notification" && r.cc != nil {
+			r.cc.lastEnded = taskID
+		}
 	}
 	for k, v := range fields {
 		switch x := v.(type) {
@@ -164,8 +169,8 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		// One message per change of the tool count, the last tool or the
 		// summary (the daemon's progress also carries streaming phases).
 		key := fmt.Sprint(a.ToolUseCount, "\x00", a.Tool, "\x00", a.Summary)
-		if ts.progress[a.ChildID] == key {
-			return
+		if ts.progress[a.ChildID] == key || (a.ToolUseCount == 0 && a.Tool == "" && a.Summary == "") {
+			return // nothing to report yet: Claude Code writes no progress
 		}
 		ts.progress[a.ChildID] = key
 		r.emit(r.taskMsg("task_progress", a.ChildID, e, map[string]any{
@@ -241,9 +246,9 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 			return
 		}
 		ts.started[id] = true
+		r.ccLiveTasks(s, e) // first, as for an agent (captured)
 		r.emit(r.taskMsg("task_started", id, e, map[string]any{"tool_use_id": proc.CallID,
 			"description": firstOf(proc.Name, proc.Command), "is_backgrounded": true, "task_type": "local_bash"}))
-		r.ccLiveTasks(s, e)
 	case "process.exited":
 		var p struct {
 			ProcessID  string `json:"process_id"`
@@ -341,7 +346,7 @@ func (r headlessRun) ccLiveTasks(s *state.Session, e state.Event) {
 		if !a.Live() || !a.Background || !ts.started[a.ChildID] {
 			continue
 		}
-		t := map[string]any{"task_id": a.ChildID, "task_type": "local_agent", "description": a.Description, "start_time": a.StartedAt.UnixMilli()}
+		t := map[string]any{"task_id": a.ChildID, "run_id": a.ChildID, "task_type": "local_agent", "description": a.Description, "start_time": a.StartedAt.UnixMilli()}
 		if a.Type != "" {
 			t["subagent_type"] = a.Type
 		}
@@ -352,13 +357,13 @@ func (r headlessRun) ccLiveTasks(s *state.Session, e state.Event) {
 		if !p.Running() || !ts.started[p.ID] {
 			continue
 		}
-		tasks = append(tasks, map[string]any{"task_id": p.ID, "task_type": "local_bash", "description": firstOf(p.Name, p.Command), "start_time": p.StartedAt.UnixMilli()})
+		tasks = append(tasks, map[string]any{"task_id": p.ID, "run_id": p.ID, "task_type": "local_bash", "description": firstOf(p.Name, p.Command), "start_time": p.StartedAt.UnixMilli()})
 	}
 	for _, w := range s.Workflows() {
 		if !w.Running() || !ts.started[w.TaskID] {
 			continue
 		}
-		tasks = append(tasks, map[string]any{"task_id": w.TaskID, "task_type": "local_workflow", "description": firstOf(w.Description, w.Name), "start_time": w.StartedAt.UnixMilli()})
+		tasks = append(tasks, map[string]any{"task_id": w.TaskID, "run_id": w.TaskID, "task_type": "local_workflow", "description": firstOf(w.Description, w.Name), "start_time": w.StartedAt.UnixMilli()})
 	}
 	sort.SliceStable(tasks, func(i, j int) bool {
 		a, b := tasks[i]["start_time"].(int64), tasks[j]["start_time"].(int64)

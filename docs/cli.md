@@ -262,6 +262,13 @@ the API error text as `result`, `api_error`, `api_error_status` and
 that text (`error`, `is_api_error_message`); text mode prints that text
 on standard output, and the exit status is 1. The text output and
 `result` are the turn's last assistant text, after its last tool call.
+After a completed turn `-p` waits, as Claude Code does, for the
+session's background agents, commands and monitors: each notification
+turn runs with its own `system/init` and result (text output prints each
+result's text, a blank line apart; `json` prints the last result). The
+wait ends when nothing runs, or after
+`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` (default 10 minutes) without
+activity; what still runs is then named on standard error.
 `/context` prints Claude Code's `## Context Usage` markdown report
 (`context_usage` in stream-json) and `/compact` writes Claude Code's
 `system/status` and `system/compact_boundary` messages. `json` prints the `result` object alone, or the

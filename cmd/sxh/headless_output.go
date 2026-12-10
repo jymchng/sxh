@@ -225,6 +225,7 @@ func (r headlessRun) ccResultExtras(res *ccResult, s *state.Session) {
 	}
 	res.SubagentStats = c.stats.snapshot()
 	res.BegunMessageIDs = c.begun
+	res.Origin = c.origin
 	res.ResultIndex = c.results
 	c.results++
 	ms := func(t time.Time) *int64 {

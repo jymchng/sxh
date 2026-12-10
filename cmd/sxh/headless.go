@@ -475,6 +475,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			for _, e := range ev.Events {
 				s.Apply(e)
 				if wait.active {
+					wait.activity()
 					if next := s.ActiveTurn(); next != nil && !done[next.ID] {
 						// The notification turn: the run's next turn,
 						// with its own init and result.
@@ -486,6 +487,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 						if r.cc != nil {
 							r.cc.initDone = false
 							r.cc.newTurn(func() any { return r.initMessage(ctx, s) })
+							r.cc.origin = map[string]any{"kind": "task-notification", "producer": "session-task", "runId": r.cc.lastEnded}
 						}
 					}
 				}
@@ -596,6 +598,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					return exitOK
 				}
 				done[turn.ID] = true
+				wait.errw = r.errw
 				wait.start()
 				if wait.over(s, done) {
 					return wait.end(r, s)
@@ -776,12 +779,35 @@ var bgWaitGrace = 2 * time.Second
 type bgWait struct {
 	active bool
 	quiet  time.Time // since when nothing runs (zero: something runs)
-	ticker *time.Ticker
-	tick   <-chan time.Time
+	// since is when the wait began, idle when the session last did
+	// something (an event): the wait ends after bgWaitCeiling idle.
+	since, idle time.Time
+	noticed     bool
+	errw        io.Writer
+	ticker      *time.Ticker
+	tick        <-chan time.Time
 }
+
+// bgWaitCeiling is Claude Code's idle ceiling on the wait
+// (CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS, default 10 minutes; 0: none).
+func bgWaitCeiling() time.Duration {
+	if v, ok := envx.Lookup("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"); ok {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n >= 0 {
+			return time.Duration(n) * time.Millisecond
+		}
+	}
+	return 10 * time.Minute
+}
+
+// bgWaitNoticeAfter is when Claude Code says it waits (on a terminal).
+const bgWaitNoticeAfter = 5 * time.Second
+
+// activity restarts the idle ceiling (the session did something).
+func (w *bgWait) activity() { w.idle = time.Now() }
 
 func (w *bgWait) start() {
 	w.active, w.quiet = true, time.Time{}
+	w.since, w.idle = time.Now(), time.Now()
 	if w.ticker == nil {
 		w.ticker = time.NewTicker(bgWaitGrace / 4)
 		w.tick = w.ticker.C
@@ -795,11 +821,22 @@ func (w *bgWait) over(s *state.Session, done map[string]bool) bool {
 	if !w.active {
 		return false
 	}
+	if c := bgWaitCeiling(); c > 0 && time.Since(w.idle) >= c {
+		return true // idle too long: what runs keeps running in sxh-daemon
+	}
+	if !w.noticed && time.Since(w.since) >= bgWaitNoticeAfter && w.errw != nil && isTerminal(w.errw) {
+		w.noticed = true
+		fmt.Fprintln(w.errw, "Waiting for background work to finish…")
+	}
 	busy := false
 	b := s.Background()
 	for _, p := range b.Processes() {
-		// A monitor watches on its own; it is not waited for.
-		if p.Running() && b.MonitorOfProcess(p.ID) == nil {
+		if p.Running() {
+			busy = true // a command, or the command a monitor watches
+		}
+	}
+	for _, m := range b.Monitors() {
+		if m.Active() {
 			busy = true
 		}
 	}
@@ -834,4 +871,14 @@ func (w *bgWait) end(r headlessRun, s *state.Session) int {
 		fmt.Fprintln(r.errw, note)
 	}
 	return exitOK
+}
+
+// isTerminal reports whether w is a terminal.
+func isTerminal(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	st, err := f.Stat()
+	return err == nil && st.Mode()&os.ModeCharDevice != 0
 }

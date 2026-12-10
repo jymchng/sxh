@@ -41,13 +41,21 @@
   "location": "cmd/sxh/headless_output.go"
  },
  {
-  "id": "b-print-no-wait",
-  "field": "^(stdout\\.sequence|stdout\\[result/success#\\d+\\]\\.(subagent_stats\\..*|modelUsage\\..*|model_usage_since_last_result\\..*|num_turns|result))$",
+  "id": "c-task-run-id",
+  "field": "^stdout(\\[[^\\]]*\\])?\\.(origin\\.runId|run_id|tasks\\[\\d+\\]\\.run_id)$",
+  "class": "c",
+  "title": "Task run ids",
+  "note": "Each tool names a task's run its own way (Claude Code 0mx…-hex, sxh the task's id); the keys and where they appear match.",
+  "location": ""
+ },
+ {
+  "id": "c-agent-finish-time",
+  "field": "^stdout\\[result/success#1\\]\\.subagent_stats\\.(completed|failed)$",
   "run": "^agent\\.",
-  "class": "b",
-  "title": "-p does not wait for a background agent",
-  "note": "Claude Code's print run waits for the background agent, forwards its report, then runs a second turn for the task notification (two results). sxh ends with the main turn and the agent keeps running in sxh-daemon (plan decision D15; the result lists it); when the agent ends first, the messages match.",
-  "location": "cmd/sxh/headless.go"
+  "class": "c",
+  "title": "Whether the subagent ended before the first result",
+  "note": "The stub answers at once: Claude Code's subagent ends before its main turn does, sxh's (a session of the daemon) a moment after, so the first result counts it running. The notification turn follows in both.",
+  "location": ""
  },
  {
   "id": "c-gateway-port",
@@ -300,14 +308,5 @@
   "class": "c",
   "title": "Number of proxy tunnels (connection reuse)",
   "note": "Claude Code opens a tunnel per service client; sxh reuses one connection."
- },
- {
-  "id": "a-agent-background",
-  "field": "^count\\[unmatched\\]$",
-  "run": "^agent\\.",
-  "class": "a",
-  "title": "The Agent tool runs in the foreground in -p",
-  "note": "Claude Code 2.1.339 starts the subagent in the background (\"Async agent launched successfully\") and makes a fourth main request when its completion notice arrives; sxh runs it in the foreground and makes three. Until sxh stopped its -p title request (sessions7), that request paired with Claude Code's fourth. Fixed by teams7 (Agent in the background by default).",
-  "location": "internal/application/agents*.go"
  }
 ]
