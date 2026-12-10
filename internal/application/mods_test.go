@@ -504,3 +504,47 @@ export const register = on => {
 		t.Fatalf("notes = %q, want %q", notes, want)
 	}
 }
+
+// MOD-54: loading the plugin-authoring skill offers the secret scan
+// (an MCP-named tool, so deferred behind ToolSearch), announced under
+// the plugin-authoring server.
+func TestModsScanSecretsOffered(t *testing.T) {
+	app := newServicesWith(t, nil)
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"one"}}, fake.TextStep{Chunks: []string{"two"}})
+	sess := modSession(t, app)
+	ctx := context.Background()
+	offered := func(i int) bool {
+		for _, d := range f.Requests()[i].Tools {
+			if d.Name == application.ScanSecretsTool {
+				return true
+			}
+		}
+		return false
+	}
+	tr, err := app.TurnSubmit(ctx, sess.ID, "one", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, sess.ID, tr.ID)
+	if offered(0) {
+		t.Fatal("offered before the skill loaded")
+	}
+	app.ModsArmDevMods(ctx, sess.ID)
+	tr, err = app.TurnSubmit(ctx, sess.ID, "two", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, sess.ID, tr.ID)
+	if !offered(1) {
+		var names []string
+		for _, d := range f.Requests()[1].Tools {
+			names = append(names, d.Name)
+		}
+		t.Fatalf("not offered after the skill loaded: %v", names)
+	}
+	if sv := app.ModsToolServers(ctx, sess.ID); len(sv) != 1 || sv[0].Name != "plugin-authoring" ||
+		sv[0].Instructions != "Tools registered by the cc-plugin-plugin-authoring plugin through $.tool.register." {
+		t.Fatalf("servers: %+v", sv)
+	}
+}

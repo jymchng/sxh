@@ -123,6 +123,7 @@ func (m *modsModule) Init(s *Services) error {
 	m.s = s
 	m.roots = map[string]*modRoot{}
 	s.OnEvent(event.SessionArchived, m.onArchived)
+	s.RegisterToolProvider(m.scanProvider) // plugin-authoring's secret scan (mods_scan.go)
 	// The rows $.ui.place put at the transcript's end go with the
 	// transcript they were placed in.
 	s.OnEvent(event.SessionRewound, m.resetPlaced)
