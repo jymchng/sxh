@@ -3,6 +3,41 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 08:55 CET (the dynamic workflow JS engine)
+
+**Owner:** "what is the dynamic workflow js engine?"
+
+**Answer:** It depends on the program.
+
+**In Claude Code:**
+- It runs workflow scripts on Bun's engine, JavaScriptCore, inside the native `claude` binary, which is Bun-compiled.
+- Each script runs in its own `node:vm` context. In the bundle these appear as `vmScript`, `bindVMInvoke`, `vmConsole`, `vmBudget` and `sealSyncHooksInVM`.
+- Before the script runs, a prelude makes `Math.random()` and `Date.now()` (and `new Date()` without arguments) throw. Scripts are therefore deterministic, and a resume can replay finished `agent()` calls from the run's `journal.jsonl`.
+- Because of this, workflows refuse to run outside the native binary: "To use workflows, run the native `claude` binary … rather than a JavaScript bundle under another runtime."
+
+**In sxh:**
+- The same feature runs on goja (`github.com/dop251/goja`), a JavaScript engine written in pure Go, in `internal/workflow/`.
+- `prelude.go` is the counterpart of that prelude, and `runtime.go` carries Claude Code's limits: a 30-second synchronous timeout, 1,000 agents, and the concurrency formula.
+
+**For the mod system:** goja is already a dependency, so it is the natural engine for mods too. I've passed this to the research agent that recommends the engine. Mods add one need that workflows lack: compiling TypeScript and TSX to JavaScript, which esbuild's Go API can do.
+
+## 2026-12-10 08:40 CET (the Mod API)
+
+**Owner:** "Study the new Claude Code Mod API from tmux explorer, official online docs and unbundled codes: implement the same in sxh."
+
+**Answer:** Started, in two phases.
+
+**Study.** Three research agents work in parallel, one per source you named:
+- **Code:** the unbundled 2.1.339 code and the shipped `claude-code.d.ts` types, 31,893 lines describing about 25 namespaces, among them `$.ui`, `$.session`, `$.prompt`, `$.tool`, `$.model`, `$.fs`, `$.http`, `$.store` and `$.theme`.
+- **Online docs:** the official docs at code.claude.com and the changelog.
+- **Live tmux exploration:** Claude Code run cut off from Anthropic's servers. The agent writes sample mods (a band, a pane, a menu, a toast, a status line, a theme, a command, a tool and a tool-call hook) and captures each screen and request exactly.
+
+Each agent writes its findings under `docs/mods/`.
+
+**Implementation.** From the merged findings I write one spec and split the work into at most five parallel areas, such as the runtime and loader, the UI surfaces, and session, tools and hooks. Mods are TypeScript/TSX modules and sxh is Go, so sxh needs an embedded JavaScript engine. The code agent is weighing the options; a pure-Go engine (goja or sobek) with esbuild's Go API for TSX is the likely choice.
+
+This also answers the earlier open question about the `plugin-authoring` skill: it stays, and sxh gets the mod system behind it.
+
 ## 2026-12-10 08:10 CET (`@` mentions)
 
 **Owner:** "The behaviour of `@` mentions is different between sxh and claude code."
