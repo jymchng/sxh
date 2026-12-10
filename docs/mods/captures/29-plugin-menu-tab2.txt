@@ -1,0 +1,40 @@
+▝▜██████▀  Opus 5.5 · API Usage Billing                               │                                               ✕
+ ▝▝   ▝▝   /home/sxh-user1/.cache/modlive/ws                          │No tool calls yet.
+                                                                      │
+                                                                      │
+❯ /clear                                                              │
+                                                                      │
+❯ /probe state                                                        │
+  ⎿  probe: state count=1                                             │
+                                                                      │
+❯ /probe store                                                        │
+  ⎿  probe: store runs=3 (was 2)                                      │
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Plugins  Discover   Installed   Built-in   Marketplaces   Errors
+
+  6 mods active · guard, hello, paper-look, probe, tool-calls, turn-band
+
+  ⌕ Search built-in plugins…
+
+    Interface
+  ❯ ✔ Example prompts     The example in an empty prompt
+    ✔ Spinner tips        The tip line under the spinner
+    ✔ Spinner verbs       The words beside the spinner
+    ✔ Tab title mark      The busy mark in the tab title
+    ✔ Terminal progress   The busy bar while Claude works
+
+    Commands
+    ✔ Diff                /diff, changed files and hunks
+    ✔ Extras              /stickers and other extras
+
+    What Claude sees
+    ✔ AGENTS.md           AGENTS.md as project instructions
+
+    Skills and agents
+    ✔ Plugin authoring    How to write and debug plugins
+    ✔ └ plugin-authoring  MCP
+
+    Security
+    ✔ Privacy             Blocks your email as a client ID
+
+  ↑/↓ to navigate · ←/→ to switch · Space to toggle · f to favorite · / to search · Enter to select · Esc to close

@@ -1,0 +1,40 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.339[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/home/sxh-user1/.cache/modlive/ws[39m
+
+[38;5;174m▎[39m [1mAuto mode is now Claude Code's default permission mode.[0m
+[38;5;174m▎[39m [38;5;246mAuto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and [39m
+[38;5;174m▎[39m [38;5;246mprompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.[39m
+[38;5;174m▎[39m [38;5;246m]8;id=awvmy8;https://code.claude.com/docs/en/permission-modes\https://code.claude.com/docs/en/permission-modes[39m]8;;\
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/plugin-authoring make a probe mod[39m
+
+[38;5;231m[49m●[39m OK from stub.
+
+[38;5;246m✻[39m [38;5;246mCrunched for 1s · done 8:39 AM[39m
+
+[38;5;246m∷[39m [3m[38;5;246mMods: In this permission mode the mods Claude writes turn on without asking.[0m
+
+[38;5;246m∷[39m [3m[38;5;246mhello: This mod is now loaded.[0m
+
+[38;5;231m●[39m OK from stub.
+
+[38;5;246m✻[39m [38;5;246mCooked for 0s · done 8:40 AM
+
+∷[39m [3m[38;5;246mprobe: This mod is now loaded.[0m
+
+
+
+
+
+
+
+  [38;5;153m❯ /[1mprob[0m[38;5;153me                      Run one [1mprob[0m[38;5;153me of the mod runtime[39m
+  [38;5;246m  /fewer-permission-prompts   Pre-approve safe read-only commands based on your usage[39m
+  [38;5;246m  /loop                       Repeat a prompt or command on an interval (e.g. /loop 5m /foo)[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ /prob[7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⚠ hello: hello status[39m
+  [38;5;220m⏵⏵ auto mode on[38;5;246m (shift+tab to cycle)[39m

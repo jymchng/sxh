@@ -3,6 +3,45 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 10:05 CET (the Mod API studies; the capture branch)
+
+**Owner** (after the three studies were reported): "Yes delete the branch, record your findings"
+
+**Answer:** Done. The research branch `worktree-agent-modlive` is deleted on GitHub and locally.
+
+**The machine's account path:**
+- **What leaked:** the live study's captures contained this machine's account home path. No hostname, API key or email appeared, and I checked for each.
+- **What I replaced:** before pushing to `dev`, I changed it in the merged files to `/home/sxh-user1`, a placeholder of the same length, so the captured column widths stay exact.
+- **What deleting the branch does not undo:**
+  - The study's original commits stay reachable from `dev` through the merge commit's second parent, so the path remains in `dev`'s history.
+  - Removing it from history would need a force-push, which the project rules forbid.
+  - `main` already carried the machine's account names before this. Your own records in ANSWERS.md and PROGRESS.md name them, as does the older capture `docs/cc-parity/captures/side-by-side/11-subagents-sxh.txt` and the two `12-dialogs-sxh` files.
+- **From now on:** before merging captures, I scan them for the home path, hostname, keys and email, and replace the path with a placeholder of the same length.
+
+**What the three Mod API studies found** (all merged under `docs/mods/`):
+- **Official docs** (`spec-from-docs.md`, `changelog-mods.md`):
+  - A mod is a plugin whose `hooks/hooks.json` lists one module exporting `register(on, options)`.
+  - Mods run in a worker thread that all mods share, with no Node and no timers. Everything outside the module goes through `$`.
+  - Hooks are `($, e, next)` chains: a hook can watch an event, change it, or answer it.
+  - Mods first appeared in 2.1.287, and 2.1.333 greatly widened the API.
+  - Mods are not sandboxed. The organization's managed settings can restrict them.
+- **Code** (`spec-from-code.md`, `api-surface.md`, `event-shapes.md`, `sxh-plan.md`):
+  - Each module runs in its own `node:vm` context inside a Bun worker, which is restarted if it dies.
+  - `$` has 24 namespaces with 117 members. There are 64 events, and every `$` call can be hooked by name.
+  - Mods can draw in 30 places on screen.
+  - The code also gave the full static-scan rules and Bun's test-report format.
+- **Live tmux** (`live-captures.md`, 55 screens, 12 sample mods):
+  - There is no `/mods` command; mods are managed in `/plugin`.
+  - Toasts, status rows, the band, panes (docked from 110 columns up), commands and tool-call hooks were captured line by line.
+  - A mod's own tools reach the model as `mcp__<mod>__<tool>` and ask for permission.
+  - A mod's own file, network and process access never asks.
+  - A hook that throws is skipped, with a one-line dim notice. A mod in an endless loop is unloaded after 21–61 seconds.
+
+**The plan:**
+- Mods run in the sxh daemon on goja, plus esbuild for TypeScript/TSX. The TUI draws what mods render.
+- The open decisions were settled by your "follow Claude Code exactly" rule (`sxh-plan.md` §6.1).
+- The work is split into five areas. The core runtime and loader is in progress; the other four start once it publishes its interfaces.
+
 ## 2026-12-10 08:55 CET (the dynamic workflow JS engine)
 
 **Owner:** "what is the dynamic workflow js engine?"

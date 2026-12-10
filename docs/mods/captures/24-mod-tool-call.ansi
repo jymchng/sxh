@@ -1,0 +1,40 @@
+                                                                      [2m[48;5;235m│[0m[48;5;235m                                               [38;5;246m✕[39m
+[38;5;174m[49m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.339[39m                                       [2m[48;5;235m│[0m[48;5;235mruns mcp__probe__echo
+[38;5;174m[49m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · API Usage Billing[39m                               [2m[48;5;235m│[0m[48;5;235m
+[38;5;174m[49m ▝▝   ▝▝ [39m  [38;5;246m/home/sxh-user1/.cache/modlive/ws[39m                          [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[38;5;246m[48;5;237m❯[39m [38;5;231m/clear[39m                                                              [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[38;5;246m[48;5;237m❯ [38;5;231mRUNMODTOOL now[39m                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[38;5;246m[49m●[39m [1mprobe - echo (MCP)[0m(text: "ping")                                    [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[38;5;153m[49m──────────────────────────────────────────────────────────────────────[2m[39m[48;5;235m│[0m[48;5;235m
+[49m  [1m[38;5;153mAuto mode can't check actions in this session[0m                       [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m  Auto mode's safety check runs on the server. Your requests go       [2m[48;5;235m│[0m[48;5;235m
+[49m  through 127.0.0.1:46469, and the check isn't getting through.       [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m  You can stay in auto mode and approve each action that needs the    [2m[48;5;235m│[0m[48;5;235m
+[49m  check yourself.                                                     [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m  Or you can leave for accept edits mode, which has no safety check,  [2m[48;5;235m│[0m[48;5;235m
+[49m  and auto mode stays off. These then run without asking: file        [2m[48;5;235m│[0m[48;5;235m
+[49m  edits and commands such as rm and mv in your working folders, some  [2m[48;5;235m│[0m[48;5;235m
+[49m  tools, such as subagents and scheduled tasks, and anything          [2m[48;5;235m│[0m[48;5;235m
+[49m  allowed by rules that auto mode set aside, such as Bash(*). This    [2m[48;5;235m│[0m[48;5;235m
+[49m  turn stops, so its waiting actions don't run, but background tasks  [2m[48;5;235m│[0m[48;5;235m
+[49m  go on. Claude goes on at your next message, or sooner.              [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m  To get the check back, ask whoever runs your gateway to pass it     [2m[48;5;235m│[0m[48;5;235m
+[49m  through: https://code.claude.com/docs/en/permission-modes#server-s  [2m[48;5;235m│[0m[48;5;235m
+[49m  ide-classifier-review                                               [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m  [38;5;246mEnter to stay in auto mode · shift+Tab to leave for accept edits [39m   [2m[48;5;235m│[0m[48;5;235m
+[49m  [38;5;246mmode and stop · Esc to cancel[39m                                       [2m[48;5;235m│[0m[48;5;235m

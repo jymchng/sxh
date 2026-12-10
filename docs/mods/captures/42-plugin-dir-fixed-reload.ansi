@@ -1,0 +1,40 @@
+                                                                                                       [2m╭───────────────╮
+[0m[38;5;246m[48;5;237m❯[39m [38;5;231m/probe fs[39m [49m                                                                                           [2m│[0m [38;5;246mbroken-syntax[39m [2m│
+[0m[38;5;246m  ⎿  [39mprobe: fs read back: "written by probe\n"; /etc/hostname: "<hostname>\n"                          [2m│[0m fixed         [2m│
+[0m                                                                                                       [2m╰───────────────╯
+[0m[38;5;246m[48;5;237m❯[39m [38;5;231m/probe http[39m [49m
+[38;5;246m  ⎿  [39mprobe: http: -1 probe: $.http.fetch(]8;id=e45hbc;http://127.0.0.1:9/nothing\http://127.0.0.1:9/nothing]8;;\) failed: ECONNREFUSED: ECONNREFUSED: Unable to
+     connect. Is the computer a
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/probe proc[39m [49m
+[38;5;246m  ⎿  [39mprobe: proc:
+     {"exitCode":0,"stdout":"from-process\n","stderr":"","isStdoutTruncated":false,"isStderrTruncated":false}
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/probe log[39m [49m
+[38;5;246m  ⎿  [39mprobe: logged
+
+[38;5;246m∷[39m [3m[38;5;246mprobe: probe: ui.log line[0m
+
+[38;5;246m[48;5;237m❯ [38;5;231mRUNBASH[39m
+
+[49m  [38;5;246mRan [1m1[0m[38;5;246m shell command [39m
+
+[38;5;246m∷[39m [3m[38;5;246mbad-render: tool.call hook skipped: threw Error: bad-render: thrown in tool.call[0m
+
+[38;5;231m●[39m OK from stub.
+
+[38;5;246m✻[39m [38;5;246mCooked for 1s · done 8:53 AM
+
+∷[39m [3m[38;5;246mprobe: command.run hook skipped: threw Error: probe: thrown on purpose[0m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/probe throw[39m
+[38;5;246m[49m  ⎿  [39mprobe registered /probe but no answer came back. Check that the plugin is turned on, or tell its author.
+
+[38;5;246m∷[39m [3m[38;5;246mbroken-syntax: reloaded (1 hook: session.start)[0m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⚠ hello: hello status[39m
+  bare text in a Box
+  [38;5;246m⏸ manual mode on · ? for shortcuts[39m

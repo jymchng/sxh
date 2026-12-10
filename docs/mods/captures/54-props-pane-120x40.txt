@@ -1,0 +1,40 @@
+                                                                      │                                               ✕
+╭────────────────────────────────────────────────────────────────────╮│title=Props
+│ extras: a welcome of its own                                       ││placement=dock bodyColumns=49
+╰────────────────────────────────────────────────────────────────────╯│isFocused=false
+                                                                      │viewport={"columns":70,"rows":40,"isFullscreen":t
+                                                                      │rue}
+❯ /props                                                              │scroll={"offset":0,"bodyRows":34}
+  ⎿  extras: open: {"isPlaced":true}                                  │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+extras band: maxRows=15 bodyColumns=65 isWorking=false            [-] │
+                                                                      │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯                                                                                                           underlay
+──────────────────────────────────────────────────────────────────────────────────────────────────────────── 20x40
+  ⏵⏵ auto mode on (shift+tab to cycle)                                                                       [beside 40]

@@ -1,0 +1,3 @@
+$ CLAUDE_CODE_PLUGIN_DIRS=<w>/probe claude -p "/probe store"
+probe: store runs=5 (was 4)
+exit=0

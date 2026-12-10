@@ -4,6 +4,35 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-10 10:05 CET: v0.1.72 to v0.1.76 released; Mod API studied; mods area 1 and the @ mentions agent running
+
+- **Released**, each with 10 assets:
+  - **v0.1.72** and **v0.1.73**: ci fixes for wave 7. A new `internal/claudemodel` package keeps ccprompt off providers; whole-line streaming; the homestore delete tombstone.
+  - **v0.1.74**: env aliases.
+  - **v0.1.75**: wave 8, the CLI aligned to Claude Code 2.1.339.
+  - **v0.1.76**: wave 9 (misc9):
+    - read-only shell commands run without asking;
+    - a command's result during a turn is a brief notice;
+    - request and message ids in stream-json, `--name`, and `/init`;
+    - the away recap at column 0.
+- **The v0.1.76 ci failures**, fixed on main and passing on run 48490989859:
+  - Approval tests used `echo` and `sleep` to trigger a prompt. Those now run without asking, so the tests use `env echo` and `env sleep`.
+  - My blanket replace also changed three settings tests whose rules must match `echo`; they use plain `echo` again.
+  - `TestAutofixPRWatchesAndStops` failed once in ci and passed 3 of 3 locally. It is being watched as a load flake.
+- **Mod API studies merged** under `docs/mods/`:
+  - official docs: `spec-from-docs.md` and `changelog-mods.md`;
+  - code: `spec-from-code.md`, `api-surface.md`, `event-shapes.md` and `sxh-plan.md`;
+  - live tmux: `live-captures.md`, 55 captures and 12 sample mods.
+  
+  The decisions are settled by the follow-Claude-Code rule (`sxh-plan.md` §6.1). The research worktrees are removed and the `worktree-agent-modlive` branch is deleted.
+- **Privacy:** the live captures held this machine's account home path. It is replaced with a placeholder of the same length in the merged files, but the original commits stay in `dev`'s history (no force-push).
+- **In flight:**
+  - **at10:** `@` mentions as Claude Code. The menu above the prompt is done; the rest is in progress.
+  - **mods1:** area 1, the core runtime and loader. It covers jsrt, modjs, the mod host and chain, the test kit, validate and test, and the Noun and Dispatcher interfaces.
+  
+  Areas 2 to 5 start once mods1 publishes those interfaces.
+- **Local-only failure:** `TestSessionMoveCdRules` fails here, probably because this machine's temp folder is under the home directory. It is not seen in ci.
+
 ## 2026-12-10 02:10 CET: v0.1.70 and v0.1.71 released; wave 7 (5 agents) running
 
 - **v0.1.70** (26195009) released after main's ci passed (run 48393243115); release run 48430711058, 10 assets.

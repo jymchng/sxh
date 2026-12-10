@@ -1,0 +1,10 @@
+Testing the mod in /home/sxh-user1/.cache/modlive/w/tool-calls
+
+hooks/pane.test.tsx:
+(pass) the pane lists a tool call, on every surface [89.88ms]
+(pass) a value an earlier version stored is declined [41.68ms]
+(pass) a drawing the mod leaves goes to the engine [64.89ms]
+
+ 3 pass
+ 0 fail
+Ran 3 tests across 1 file. [0.46s]

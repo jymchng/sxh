@@ -1,0 +1,6 @@
+$ claude -p "hi" --plugin-dir w2   (hello broken)
+exit=0
+--- stdout
+OK from stub.
+--- stderr
+hello: hooks module did not load: /home/sxh-user1/.cache/modlive/w2/hello/hooks/register.ts does not parse: Unexpected end of file (line 11, column 6)

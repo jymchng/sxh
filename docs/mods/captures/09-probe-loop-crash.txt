@@ -1,0 +1,40 @@
+
+
+❯ /probe store
+  ⎿  probe: store runs=2 (was 1)
+
+❯ /probe state
+  ⎿  probe: state count=1
+
+❯ /probe state
+  ⎿  probe: state count=2
+
+❯ /probe fs
+  ⎿  probe: fs read back: "written by probe\n"; /etc/hostname: "<hostname>\n"
+
+❯ /probe http
+  ⎿  probe: http: -1 probe: $.http.fetch(http://127.0.0.1:9/nothing) failed: ECONNREFUSED: ECONNREFUSED: Unable to
+     connect. Is the computer a
+
+❯ /probe proc
+  ⎿  probe: proc:
+     {"exitCode":0,"stdout":"from-process\n","stderr":"","isStdoutTruncated":false,"isStderrTruncated":false}
+
+❯ /probe log
+  ⎿  probe: logged
+
+∷ probe: probe: ui.log line
+
+❯ /probe notify
+  ⎿  probe: notify: {"isSent":false,"reason":"no-channel"}
+
+∷ probe: probe was unloaded: it crashed the hooks worker
+
+❯ /probe loop
+  ⎿  probe registered /probe but no answer came back. Check that the plugin is turned on, or tell its author.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⚠ hello: hello status
+  ⏵⏵ auto mode on (shift+tab to cycle)
