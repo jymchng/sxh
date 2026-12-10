@@ -444,7 +444,7 @@ the same connection.
 A turn that ends `FAILED` carries a classification (feature
 `turn_error_codes`, HUB-07):
 
-- `turn.failed {turn_id, session_id, status, error, error_code, retryable, error_message?}` (§5.1);
+- `turn.failed {turn_id, session_id, status, error, error_code, retryable, error_message?, error_api?, error_status?, error_type?}` (§5.1);
 - `Turn` (`turn.get`, `turn.list`, snapshots): `error_code` and
   `retryable` (also kept in `metadata` as `error_code` /
   `error_retryable`);
@@ -479,7 +479,7 @@ shows for it (feature `turn_error_messages`): its API error message, as
 Claude Code 2.1.339 words it for every provider
 (`providers.DescribeAPIError`).
 
-- `turn.failed {…, error_message}`;
+- `turn.failed {…, error_message, error_api?, error_status?, error_type?}` (the last three as in the turn's metadata);
 - `Turn` (`turn.get`, `turn.list`, snapshots): `error_message`;
 - `metadata` of the turn: `error_message`, `error_class` (Claude Code's
   `error`: `rate_limit`, `server_error`, `invalid_request`,
@@ -488,8 +488,10 @@ Claude Code 2.1.339 words it for every provider
   `prompt_too_long`, `request_too_large`, `request_timeout`,
   `no_response`, `network_edge_blocked`, `connection_failed`, …),
   `error_status` (the HTTP status), `error_request_id` (the server's
-  request id) and `error_details` (the raw error, where Claude Code
-  keeps it as `errorDetails`: a prompt too long, a request too large).
+  request id), `error_details` (the raw error, where Claude Code
+  keeps it as `errorDetails`: a prompt too long, a request too large)
+  and `error_type` (the response body's `error.type` when it is an
+  identifier: Claude Code's `api_error_type`).
 
 `error` keeps the raw error (with the request id); a client shows
 `error_message` when it is there, as Claude Code does, and never prints
