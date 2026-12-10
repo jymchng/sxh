@@ -69,6 +69,12 @@ func dispatch(args []string) int {
 	if refuseVersion(topCommand(p)) {
 		return exitError
 	}
+	if p.Command.Run == nil {
+		// A command that only has subcommands, given none: commander
+		// prints its help on stderr and exits with status 1.
+		fmt.Fprint(os.Stderr, p.Command.Help(helpWidth(os.Stderr)))
+		return exitError
+	}
 	return p.Command.Run(p)
 }
 
