@@ -228,7 +228,7 @@ func init() {
 			return jsrt.NewObject("kind", "api-key", "isVerified", false), nil
 		}},
 		{Name: "authorize", Event: host.EventSame, Input: noArgs, Call: func(c *host.Call) (host.Value, error) {
-			return nil, &host.Refusal{Reason: c.Mod.Name + ": $.session.authorize: sxh holds no Anthropic account credential (its providers keep their own keys)"}
+			return nil, &host.Refusal{Reason: "sxh holds no Anthropic account credential (its providers keep their own keys)"}
 		}},
 	}...)})
 }
