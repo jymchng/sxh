@@ -41,7 +41,7 @@ type Services struct {
 	describerMu sync.Mutex
 	describer   CommandDescriber
 
-	cfg      Config
+	cfg Config
 	// keys is the store of `sxh auth set` (keys.go); keyEnvMu guards
 	// carriedKeyEnv, the variables restarts carried from their callers;
 	// reloadConfig reads the settings files as a successor would.

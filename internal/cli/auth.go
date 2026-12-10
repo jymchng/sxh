@@ -48,7 +48,9 @@ func authSetCommand() *cmdline.Command {
 	return &cmdline.Command{
 		Name: "set", Summary: "Store a provider's API key (Keychain, secret service or ~/.sxh/credentials.json); the key is read from a hidden prompt, or from standard input when it is not a terminal (sxh only)",
 		Args: []cmdline.Arg{{Name: "<provider>"}},
-		Run:  local(func(w io.Writer, p *cmdline.Parsed) error { return authSet(context.Background(), w, p.Args[0], os.Stdin) }),
+		Run: local(func(w io.Writer, p *cmdline.Parsed) error {
+			return authSet(context.Background(), w, p.Args[0], os.Stdin)
+		}),
 	}
 }
 
