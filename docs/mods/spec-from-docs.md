@@ -1137,3 +1137,118 @@ to watch: `tool.call`, `prompt.submit`, `tool.check`, `session.append`
 (rewrites each stored conversation row), `skill.prompt`,
 `ui.render{component=AskUserQuestion}`.
 
+## 10. Mods in the rest of the documentation
+
+- **Commands** [plugins/cli-reference]: `claude plugin test [directory]`
+  (runs `*.test.ts`/`*.test.tsx`, exit 1 on failure, no session form);
+  `claude plugin validate <path> [--strict] [--json]` (exit 0 pass, 1 fail,
+  2 unexpected error `Unexpected error during validation: <reason>`).
+  `--json` report fields relevant to mods: `contents[].gatingHooks`
+  (`module`, `pattern`, `hook`, `hasCatch`; v2.1.290+), `contents[].modules`
+  (per hooks module `hooks`, `uses`; v2.1.326+), `contents[].wasm`
+  (v2.1.326+), `provides` (v2.1.326+), `hosts` (`named`, `unread`;
+  v2.1.328+), `advice`. `/plugin validate <path>` prints the same inline.
+  `/plugin enable|disable <id>` works on the Built-in tab (`@builtin` ids).
+  `/reload-plugins [--force]` prints
+  `Reloaded: N plugins · N skills · N agents · N hooks · N plugin MCP servers · N plugin LSP servers`.
+- **Manifest** [plugins/manifest-reference]: `types` (path) "A `.d.ts` file
+  that declares the `$.state` values and `$` nouns of a mod". Reserved names
+  that are errors: `claude`, `anthropic`, `anthropics`, `claude-code`,
+  `claude-mods`.
+- **Components** [plugins/components]: "To write hooks as JavaScript
+  functions that run inside Claude Code and can draw in its interface, list a
+  module file under a `modules` key in the same `hooks/hooks.json`. A plugin
+  with one is a mod."
+- **Hooks page** [hooks]: function hooks of a mod are covered on the mods
+  pages; settings hooks keep working alongside mods. `Notification` hook type
+  `plugin_notification` for `$.ui.notify` (title = mod name unless set).
+- **Loading** [plugins/loading]: `@inline` = `--plugin-dir`, `--plugin-url`,
+  `CLAUDE_CODE_PLUGIN_DIRS`, or SDK `plugins`. Two enabled plugins with the
+  same name: one per name loads a hooks module; `/plugin` → Errors note
+  `Its hooks module does not load` (v2.1.296+).
+- **Skills-directory plugins** [plugins/create#scaffold-a-plugin-that-loads-every-session]:
+  a folder in `~/.claude/skills/` (or `<project>/.claude/skills/`) with
+  `.claude-plugin/plugin.json` loads each session as `<name>@skills-dir`;
+  the mods docs use this location for theme mods.
+- **Permissions** [permissions#precedence-among-rules-hooks-and-mods]: a
+  user mod's `tool.check` answers after `PreToolUse` hooks. With the guard:
+  deny stays refused, ask still prompts, hook/`blockReadsOutsideWorkingDirectories`
+  prompts still prompt, hook blocks stay, `--permission-prompt-tool` /
+  `canUseTool` still asked. Without the guard a mod can approve past a
+  `PreToolUse` block and some deny rules, skip ask prompts and the
+  permission-prompt tool; in auto mode skip the classifier; in plan mode it
+  cannot approve non-read-only calls; in `dontAsk` it can approve what only
+  the mode denies. A `tool.check` approval never skips the prompt for tools
+  that require user interaction (`AskUserQuestion`, MCP
+  `requiresUserInteraction`; v2.1.292+). Permission rules do not stop a
+  mod's own tool calls.
+- **Settings** [settings-reference]: `prependPlugins`, `appendPlugins`
+  (user or managed; an id in both is prepended); `disableAllHooks` (managed:
+  stops every installed mod incl. the org's; elsewhere: user mods only);
+  `allowManagedHooksOnly` (force-enabled managed plugins' mods load only if
+  they count as the org's; built-in mods keep running);
+  `preferredNotifChannel` is used by `$.ui.notify`; `pluginConfigs`.
+- **Environment** [env-vars]: `CLAUDE_CODE_PLUGIN_DIRS` (v2.1.280+),
+  `CLAUDE_CODE_PLUGIN_DIR_WATCH` (default: skills-directory mods reload in
+  any multi-prompt session incl. non-interactive; `--plugin-dir` mods only in
+  interactive terminal sessions; `1` = reload like skills-dir, `0` = never;
+  v2.1.287+), `CLAUDE_CODE_FORCE_TERMINAL_IMAGES`,
+  `CLAUDE_CODE_YOU_SHOULD_KNOW_DEBUG`.
+- **Keybindings** [keybindings#above-prompt-actions; #pane-actions]:
+  contexts `AbovePrompt`, `AbovePromptInput`, `AbovePromptSelect`, `Pane`,
+  `PaneField`. Actions `abovePrompt:toggle` (Ctrl+X Ctrl+A),
+  `abovePrompt:focus` (Ctrl+X Tab: band, then each open pane, then prompt),
+  `abovePrompt:next` (Tab; also Right), `abovePrompt:previous` (Shift+Tab;
+  also Left), `abovePrompt:press` (Enter; also Space in AbovePrompt),
+  `abovePrompt:leave` (Escape), `abovePrompt:highlightNext` (Down),
+  `abovePrompt:highlightPrevious` (Up); `pane:scrollUp` (Up),
+  `pane:scrollDown` (Down), `pane:pageUp`, `pane:pageDown`, `pane:top`
+  (Home), `pane:bottom` (End), `pane:grow` (Ctrl+X Left / Ctrl+X Up),
+  `pane:shrink` (Ctrl+X Right / Ctrl+X Down), `pane:close` (Ctrl+X X; also
+  in PaneField), `pane:next` / `pane:previous` (unbound, Global context with
+  several panes).
+- **Interactive mode** [interactive-mode]: `/diff` is drawn by
+  `cc-plugin-diff`; "You should know" is `cc-plugin-you-should-know`
+  (`/plugin enable cc-plugin-you-should-know@builtin`), v2.1.287+.
+
+## 11. Version history from the changelog
+
+The changelog [changelog] names mods first at **2.1.287**: "Added Claude
+Mods: plugins may now modify deeper behavior" (and the built-in "You should
+know" mod). The docs say mods are on by default from v2.1.287 (terminal) /
+v2.1.286 (Desktop). Before that, mods were early access behind
+`CLAUDE_CODE_ENABLE_FUNCTION_HOOKS`. The full list of mod-related changelog
+lines up to 2.1.341 is in [changelog-mods.md](changelog-mods.md); the
+milestones:
+
+| Version | Mod-related change |
+| :- | :- |
+| 2.1.287 | Claude Mods launched; You should know built-in mod |
+| 2.1.288 | `$.ui.selection()` |
+| 2.1.289 | `agent.spawn` for teammates; `ui.fault`; Client failures isolated |
+| 2.1.290 | `turn.step` `serverToolUses`; `tool.check` `ceiling`; `ThemeKey`/`Color` types; validate `gatingHooks` |
+| 2.1.292 | `prompt.autocomplete`; prompt caching in `$.model.complete`; workflow agents in `agent.spawn`; stricter `claude plugin test` |
+| 2.1.293 | `$.tool.register` `isDeferred`; `mock.session` |
+| 2.1.295 | `$.ui.notify`; Button children; "a plugin withheld its result" |
+| 2.1.299 | `$.prompt.media`, `$.session.identity()` (managed mods); Text `size/weight/mono/tabular`, Box spacing steps (`bold` deprecated for `weight`); `skill.prompt` frontmatter/source/plugin/path; `session.append` door `queue`; `turn.start` hears subagents; `agent.spawn` resume; test trees carry `part: { plugin }` |
+| 2.1.300 | prompt decorations `virtualText`; `$.ui.view({ agentId })`; Text `dir`; `prompt.change` |
+| 2.1.301 | Input `rows`; `.catch` only on throw/timeout; `$.env.set` resolves `{}`/`{ deny }`; 48-row question-dialog trees outside the terminal |
+| 2.1.304 | `tool.check` `decider: "person"` and `e.isReadOnly`; `settings.read` layers and Claude Code's own read; VS Code drawing for Bedrock/Vertex/Foundry |
+| 2.1.305 / 2.1.310 | Image in iTerm2 / inside tmux |
+| 2.1.309 | `turn.step` model alias resolves |
+| 2.1.318 | `$.model.fork` `effort`; `prompt.submit` attachments stay in the user turn |
+| 2.1.319 | `$.theme.set`/`clear` replace `$.ui.backdrop` (docs) |
+| 2.1.321 | Claude-written mods load without asking in auto/bypass, never in `dontAsk`; mods' own `$.tool.call`/`$.mcp.call` raise no permission prompt (deny rules and policy still apply); headless reload of `.claude/skills` mods |
+| 2.1.323 | TypeScript type-checking in validate; `engine.create` nouns listed; `isPromptCovered` pane prop; only a by-name `engine.create` hook can add/withhold nouns; per-mod band rows (docs); `{ plugin: '*' }` |
+| 2.1.325 | remote-marketplace org mods via `prependPlugins`/`appendPlugins`; `pluginDigests` deprecated; `$.model.*` counted in `/cost` |
+| 2.1.326 | Box `overflowX="scroll"`, Text `maxLines`, `wrap="clip"`; `$.wasm`, `Shader`, `ui.pointer` (docs); `plugin.register` `provides` |
+| 2.1.327 | `$.model.classify` mentioned |
+| 2.1.328 | embedding apps can switch on `allowManagedModsOnly` |
+| 2.1.330 | built-in easel mod |
+| 2.1.333 | large API release: `ui.key`; `$.ui.render`; `Ask`, `Placeholder`, `CommandRow` render sites; `$.session.load` + `session.load` event; `session.state` event; `$.state.set` `lasts: "transcript"`; `$.session.append` `name`/`data`; `$.session.messages({ id })`; `$.process` `terminal`/`sandbox`; `$.http.stream`, base64 bodies, `timeoutMs`, `redirect: "manual"`; `dispose()` on registrations; `$.fs.remove/rename/copy`, byte writes, `ifVersion` compare-and-set (fs and store); tool traits; `tool.run` `content`/`isEnd`; `promptCache` in usage; `$.model.stream`; `schema`/`thinking` on `$.model.complete`; `$.session.waitUntil`; `next.origin.pluginId`/`isOfficial`/`isByPerson`; `$.prompt.submit` `consent` and `wait: false`; engine `$.state` values; `$.ui.toast` `place`/`key`/`priority`; `$.ui.open` `wait`; streaming noun methods; `session.end` reason `unload`; spinner and turn-end words became a built-in mod; `/plugin` Built-in tab |
+| 2.1.334 | pane `placement: "full"`; `Client` `autoFocus` |
+| 2.1.335 | `on()` inside `session.start`; `session.stop` `source`/`via`; cloud sessions load `.claude/skills` mods |
+| 2.1.336 | `$.process.open`; `view.isScrolledBack` |
+| 2.1.337 | pane `overflowY="scroll"`; unbound chords in `ui.key`; `Progress` spinner; Markdown file links; Button holding `Box`/`Image` (picture cards); pane tab overflow `+5 more` |
+| 2.1.339 | `$.model.complete`/`stream` take messages, tools and `from`; mod code runs without a JIT (hook budget 40 s, `.catch` 15 s) |
+
