@@ -281,7 +281,7 @@ func (m *Mod) importForeign(v any) (goja.Value, bool) {
 		}()
 		return m.vm.ToValue(p)
 	}).(*goja.Object)
-	if m.foreign == nil {
+	if m.foreign == nil || len(m.foreign) > 4096 {
 		m.foreign = map[*goja.Object]*FuncRef{}
 	}
 	m.foreign[fn] = f

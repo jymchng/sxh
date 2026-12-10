@@ -116,6 +116,7 @@ func init() {
 			if !ok {
 				return nil, fmt.Errorf("takes a string")
 			}
+			ticket(c)
 			e := jsrt.NewObject("text", t)
 			if to, ok := field(arg(c, 1), "to").(string); ok {
 				if to != "transcript" && to != "debug" {
@@ -128,7 +129,7 @@ func init() {
 			text, _ := field(c.Input, "text").(string)
 			to, _ := field(c.Input, "to").(string)
 			if s := session(c); s != nil {
-				s.Log(c.Mod.Name, text, to)
+				inOrder(c, func() { s.Log(c.Mod.Name, text, to) })
 			}
 			return jsrt.Undefined{}, nil
 		}},
@@ -150,7 +151,7 @@ func init() {
 			t.Place, _ = field(c.Input, "place").(string)
 			t.Key, _ = field(c.Input, "key").(string)
 			t.Priority, _ = field(c.Input, "priority").(string)
-			s.Toast(t)
+			inOrder(c, func() { s.Toast(t) })
 			return jsrt.Undefined{}, nil
 		}},
 		{Name: "notify", Event: host.EventSame, Input: func(c *host.Call) (host.Value, error) {
@@ -185,6 +186,7 @@ func init() {
 			if err != nil {
 				return nil, err
 			}
+			ticket(c)
 			if t == nil {
 				return jsrt.NewObject(), nil
 			}
@@ -195,7 +197,7 @@ func init() {
 				if x, ok := field(c.Input, "text").(string); ok {
 					t = &x
 				}
-				s.Status(c.Mod.Name, t)
+				inOrder(c, func() { s.Status(c.Mod.Name, t) })
 			}
 			return jsrt.Undefined{}, nil
 		}},
@@ -302,6 +304,7 @@ func personAct(c *host.Call) bool {
 }
 
 func toastInput(c *host.Call) (host.Value, error) {
+	defer ticket(c)
 	e := jsrt.NewObject()
 	t := arg(c, 0)
 	if !isUndef(t) {

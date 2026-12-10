@@ -53,6 +53,7 @@ type Session struct {
 	questions map[string]chan string
 	mounts    map[string]*mount
 	mountSeq  int64
+	shipped   map[string]bool
 
 	invMu      sync.Mutex
 	invLast    time.Time

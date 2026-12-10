@@ -433,3 +433,33 @@ test('a mount needs a surface', async ($) => {
 		t.Fatalf("ran %d tests", len(res))
 	}
 }
+
+// MOD-76: an outer mod wrapping an inner mod's Button keeps the inner
+// closure (the press runs in the inner mod); a Client module is shipped.
+func TestWrappedHandlerAndClientModule(t *testing.T) {
+	inner := writeMod(t, "inner", `export const register = (on) => {
+  on('ui.render', { component: 'PromptHint' }, ($, e) => { const { Button } = $.ui.resolve(e); return <Button label="Go" onPress={() => $.ui.status('inner pressed')} /> })
+}`)
+	outer := writeMod(t, "outer", `export const register = (on) => {
+  on('ui.render', { component: 'PromptHint' }, async ($, e, next) => { const { Box, Client } = $.ui.resolve(e); return <Box>{await next(e)}<Client key="spin" module="client/spin.js" /></Box> })
+}`)
+	_ = os.MkdirAll(filepath.Join(outer.Root, "client"), 0o755)
+	_ = os.WriteFile(filepath.Join(outer.Root, "client", "spin.js"), []byte("export default (props, surface) => null\n"), 0o644)
+	s, _, em := open(t, outer, inner)
+	ctx := context.Background()
+	r, err := s.Render(ctx, render.RenderParams{Component: "PromptHint"})
+	if err != nil || r.Engine {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if _, err := s.UIEvent(ctx, render.UIEventParams{Kind: "press", Component: "PromptHint", Plugin: "inner", Element: "Go"}); err != nil {
+		t.Fatal(err)
+	}
+	st := em.waitFor(t, "mods.status", 1)
+	if st[0].payload["plugin"] != "inner" || st[0].payload["text"] != "inner pressed" {
+		t.Fatalf("status %v", st[0].payload)
+	}
+	cm := em.waitFor(t, "mods.client_module", 1)
+	if cm[0].payload["plugin"] != "outer" || cm[0].payload["module"] != "client/spin.js" || cm[0].payload["code"] == "" {
+		t.Fatalf("client module %v", cm[0].payload)
+	}
+}

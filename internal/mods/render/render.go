@@ -120,6 +120,12 @@ func (s *Session) Render(ctx context.Context, p RenderParams) (*dto.ModsRenderRe
 			s.mu.Unlock()
 		}
 	}
+	if p.Fresh {
+		// A client that asks afresh may have missed the modules shipped.
+		s.mu.Lock()
+		s.shipped = nil
+		s.mu.Unlock()
+	}
 	key := instanceKey(p.Surface, p.Component, p.Plugin, p.RequestID)
 	digest := digestOf(p.Props, p.Viewport)
 	s.mu.Lock()
@@ -256,6 +262,7 @@ func (s *Session) draw(ctx context.Context, h *host.Host, p RenderParams) (*Draw
 		}
 		return nil, &dto.ModsRenderResult{Engine: true}, true, reads, nil
 	}
+	s.shipClients(h, d.Tree)
 	res := &dto.ModsRenderResult{Tree: d.Tree}
 	for _, r := range d.Engine {
 		pr, ok := refs[r]
