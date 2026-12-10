@@ -224,10 +224,10 @@ area.
    (sxh's config home) with `~/.claude/dev-mods/` also read, or only one; CLI
    names `sxh plugin test` / `sxh plugin validate` (already sxh's) for
    `claude plugin test` / `validate`; the env names: Claude Code has no
-   `CLAUDE_CODE_MOD*` variable, so sxh needs only
-   `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS`, `CLAUDE_CODE_PLUGIN_DIRS`,
+   `CLAUDE_CODE_MOD*` variable, so sxh needs only `CLAUDE_CODE_PLUGIN_DIRS`,
    `CLAUDE_CODE_PLUGIN_DIR_WATCH`, `CLAUDE_CODE_HOOKS_SAME_THREAD` (and
-   `SXH_` twins, as elsewhere).
+   `SXH_` twins, as elsewhere); `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` is
+   ignored, as in Claude Code since 2.1.287.
 5. **Themes on the terminal**: parity (`$.theme.set` answers
    `isDrawn: false` on the terminal) or an sxh extension that maps a mod's
    theme onto sxh's terminal themes.
@@ -236,8 +236,10 @@ area.
    `forceHotReloadPrompt`); sxh has `internal/plugins/policy.go`. Confirm
    these keys join sxh's managed settings.
 7. **Anthropic-only parts** answered as refusals/no-ops:
-   `$.session.authorize`, `anthropic` telemetry, upsell `ui.offer` kinds,
-   auto mode's `tool.judge` (sxh has no auto-mode classifier).
+   `$.session.authorize`, `anthropic` telemetry, upsell `ui.offer` kinds.
+   `tool.judge` and `agent.report`'s review fire only where sxh's own
+   `auto` mode classifies (protocol/permissions.md); confirm they should
+   be wired to it.
 8. **Desktop, mobile, VS Code surfaces**: out of scope (no such sxh
    clients); `ContextMenu`, `Backdrop`, `Svg`, `Shader`, `widget`
    placement never asked.
@@ -249,9 +251,6 @@ area.
 
 ## 7. To confirm with the other tracks
 
-- The exact dev-mods path (`~/.claude/dev-mods/<?>`) and its per-session
-  folder naming.
-- `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS`'s default in 2.1.339.
 - Hook order between two `user`-tier mods (load order, alphabetical?).
 - The terminal look of panes, the band, toasts, status entries and the
   dim failure line (tmux captures).
