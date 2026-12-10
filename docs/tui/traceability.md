@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 664 | 5 | 1 | 0 | 3 | 673 |
+| P1 | 666 | 5 | 1 | 0 | 3 | 675 |
 | P2 | 240 | 5 | 1 | 0 | 4 | 250 |
 | P3 | 61 | 3 | 2 | 0 | 20 | 86 |
-| all | 1071 | 16 | 4 | 0 | 27 | 1118 |
+| all | 1073 | 16 | 4 | 0 | 27 | 1120 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -244,6 +244,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-79 | P1 | TUI | Slash commands typed while a turn runs follow Claude Code 2.1.341's fullscreen renderer command by command: t… | done | internal/tui/app/midturn.go (midTurnCommands: Claude Code 2.1.341's immediate set, /diff queued; runLocal answers a queued unknown name with unknownCommand); keys.go (submit queues an unknown name while busy) | internal/tui/app: TestMidTurnImmediateSet341, TestMidTurnDiffIsQueued, TestMidTurnUnknownCommandWaits, TestMidTurnImmediateCommandRunsAtOnce; tests/tui (pty): TestMidTurnCommandGroups | Checked live against Claude Code 2.1.341 command by command (docs/cc-parity/knowledge/14-tui.md, 'Slash commands typed mid-turn'; captures docs/cc-parity/captures/cc-2.1.341/midturn-commands/). /exit… |
 | CMD-80 | P1 | TUI | An immediate command run while a turn runs leaves no transcript row: its outcome is a notice on the notificat… | done | internal/tui/app/local_command.go (midTurnResult, showMidTurn, midTurnDismissals, settingsDismissed, midTurnDismissed); update.go (CloseMsg); cmd_config.go (Settings dialog dismissal by opener); cmd_theme.go; cmd_model.go (no code span in the mid-turn notice; /effort shows no text); effort.go (effortNoticeText); internal/tui/statusline/notice.go (one row, cut with …) | internal/tui/app: TestMidTurnDialogDismissedNotice, TestMidTurnModelAndEffortNotices, TestMidTurnCommandResultIsTransient; internal/tui/statusline: TestNoticeRowCutsLongNotice, TestGoalSegmentPlacementAndSeparator; tests/tui (pty): TestMidTurnCommandGroups, TestImmediateCommandResultIsTransientMidTurn |  |
 | CMD-81 | P1 | TUI | `/btw` is a modal pane, as Claude Code 2.1.341: it replaces the composer, its rules and the footer under a fu… | done | internal/tui/dialogs/btw/btw.go (Pane placement, Modal, KeepRows 4, StaysOnTop, KeepsSpinner, the ▔ rule, inner width w−2, ↑/↓ arrows in the last column, half-box pages, box rows−14−history, word-wrapped footer, tab to browse, WaitingNote); internal/tui/dialogs/dialog.go (Stack.Push keeps a StaysOnTop dialog on top); internal/tui/app/view.go (spinner over a KeepsSpinner pane unless a request waits under it); internal/tui/app/cmd_btw.go (Waiting, wheel over the pane) | internal/tui/dialogs/btw: TestBoxHeightFollowsClaudeCode, TestScrollKeys, TestFooterVariants, TestPaneLayout341; internal/tui/app: TestBtwPaneTakesTypedKeys, TestBtwTypingThenEscCancels, TestBtwPaneMidTurnSpinnerAndWaitingRequest, TestBtwHistoryBrowseClearAndReopen, TestBtwLongAnswerScrolls, TestGoldenBtwAnswer, TestGoldenBtwLongAnswer, TestGoldenBtwLongAnswerScrolled, TestGoldenBtwHistory; tests/tui (pty and tmux): TestBtwPaneIdleAndMidTurn, TestBtwPanelScrolls |  |
+| CMD-82 | P1 | TUI | While a turn runs, a slash-command dialog or the /btw pane keeps the live rows above its rule, as Claude Code… | done | internal/tui/app/view.go (paneLive, liveOverPane, awaitingUser) | internal/tui/app: TestBtwPaneMidTurnSpinnerAndWaitingRequest, TestTUI5GoldenTasksPane, TestTUI3Goldens (permission-edit); scripts/check-golden-rows.py |  |
 
 ## 1.7 KEY — keybindings
 
@@ -298,6 +299,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | REND-25 | P1 | TUI | The total tokens reminder (context item of source total_tokens_reminder) renders as nothing, in the detailed … | done | internal/tui/transcript/items.go (hideModelOnlyContext, modelOnlyContext) | internal/tui/transcript: TestTotalTokensReminderHidden | Owner report 2026-12-08 (v0.1.38, Anthropic API, an MCP server inline). Sampled 2026-12-08: tests exist, still done. |
 | REND-26 | P2 | tui | Spinner: Claude Code's cosine-eased 2.0 s loop; under reduced motion the breathing `●` (2 s, dim below half). | done | internal/tui/anim (loop, ReducedGlyph, ReducedPulse); internal/tui/statusline/spinner.go | internal/tui/anim/anim_test.go, spinner_test.go | Claude Code 2.1.337 (bundle, 2026-12-08); merged into main in v0.1.49 (105b1a30). |
 | REND-27 | P2 | tui | Detailed transcript footer `v to open in <editor>` and the `v` key, with Claude Code's editor resolution. | done | internal/tui/app transcript mode | internal/tui/app/tmode_test.go: TestTranscriptModePrintAndEditor, TestTranscriptEditorHintAsClaudeCode | Claude Code 2.1.337 (bundle, 2026-12-08); merged into main in v0.1.49 (105b1a30). |
+| REND-28 | P1 | TUI | A tool call at a permission prompt reads as in Claude Code 2.1.341: its header alone (`● Write(note.txt)`, `●… | done | internal/tui/transcript/tool.go (filePathArg, displayArg, relToWorkspace; no row in phaseApproval; HiddenUntilDone), tool_write.go, tool_edit.go, tool_read.go, group.go (unrunHint, a Read refused with Esc); internal/tui/app/interaction_items.go (AskUserQuestion HiddenUntilDone) | internal/tui/transcript: TestToolApprovalForms341, TestHiddenUntilDone, TestGolden (tools, tools_detailed) | Found on the way: sxh's Edit refuses an unread file before its prompt (`File has not been read yet`); Claude Code 2.1.341 prompts and edits (tool-approval/edit-unread-file-approved.txt). Reported, no… |
 
 ## 1.9 PERM — approvals, modes, rules
 

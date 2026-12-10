@@ -5422,6 +5422,12 @@
     "status": "done",
     "tests": "internal/tui/app/tmode_test.go: TestTranscriptModePrintAndEditor, TestTranscriptEditorHintAsClaudeCode"
   },
+  "REND-28": {
+    "impl": "internal/tui/transcript/tool.go (filePathArg, displayArg, relToWorkspace; no row in phaseApproval; HiddenUntilDone), tool_write.go, tool_edit.go, tool_read.go, group.go (unrunHint, a Read refused with Esc); internal/tui/app/interaction_items.go (AskUserQuestion HiddenUntilDone)",
+    "notes": "Found on the way: sxh's Edit refuses an unread file before its prompt (`File has not been read yet`); Claude Code 2.1.341 prompts and edits (tool-approval/edit-unread-file-approved.txt). Reported, not changed (tools area).",
+    "status": "done",
+    "tests": "internal/tui/transcript: TestToolApprovalForms341, TestHiddenUntilDone, TestGolden (tools, tools_detailed)"
+  },
   "HUB-37": {
     "impl": "internal/tui/hub",
     "notes": "Claude Code 2.1.337 (bundle, 2026-12-08); merged into main in v0.1.49 (105b1a30).",
@@ -6337,6 +6343,12 @@
     "notes": "",
     "status": "done",
     "tests": "internal/tui/dialogs/btw: TestBoxHeightFollowsClaudeCode, TestScrollKeys, TestFooterVariants, TestPaneLayout341; internal/tui/app: TestBtwPaneTakesTypedKeys, TestBtwTypingThenEscCancels, TestBtwPaneMidTurnSpinnerAndWaitingRequest, TestBtwHistoryBrowseClearAndReopen, TestBtwLongAnswerScrolls, TestGoldenBtwAnswer, TestGoldenBtwLongAnswer, TestGoldenBtwLongAnswerScrolled, TestGoldenBtwHistory; tests/tui (pty and tmux): TestBtwPaneIdleAndMidTurn, TestBtwPanelScrolls"
+  },
+  "CMD-82": {
+    "impl": "internal/tui/app/view.go (paneLive, liveOverPane, awaitingUser)",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/app: TestBtwPaneMidTurnSpinnerAndWaitingRequest, TestTUI5GoldenTasksPane, TestTUI3Goldens (permission-edit); scripts/check-golden-rows.py"
   },
   "COMPACT-25": {
     "impl": "internal/history summarize.go, summarize_partial.go, testdata/compact-prompt.txt",

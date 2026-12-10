@@ -347,6 +347,22 @@ turn when typed mid-turn.
 - Queue-only submit Ctrl+X Enter (`chat:queueSubmit`).<br>bundle: `chat:queueSubmit`<br>source: [research/claude-code-tui-features.md#2.5](../research/claude-code-tui-features.md)<br>sxh: matching (Ctrl+X Enter, composer:queueSubmit, queues the draft for the turn end; composer/composer.go, TestQueueSubmitMidTurn)
 - Live (2.1.333): after an interrupt the queued text was sent automatically; the capture shows two queued lines in one `❯` block.<br>source: [ux-research.md#11.4](../ux-research.md); [research/side-by-side-2026-12-03.md#Scenario 8](../research/side-by-side-2026-12-03.md)<br>sxh: partial (after an interrupt or a turn end the queued prompts start one turn together, TestL3QueuedPromptsStartTogether, TestSendNowCutRows; each prompt stays its own user_message item and `❯` row, where Claude Code sends them as one newline-joined user message in one `❯` block, side-by-side-2026-12-03.md scenario 8)
 
+### TUI: live rows over a dialog, tool calls at a permission prompt (2.1.341, live 2026-12-10)
+
+Checked live in Claude Code 2.1.341 (fullscreen, tmux 120×40; captures in
+[midturn-commands](../captures/cc-2.1.341/midturn-commands/) and
+[tool-approval](../captures/cc-2.1.341/tool-approval/)).
+
+| Behaviour | Claude Code 2.1.341 | Source | sxh |
+|---|---|---|---|
+| Live rows over a dialog opened mid-turn | A slash-command dialog (/help, /tasks, /cost, the /model picker, /plugin, /sandbox, /bashes) or the /btw pane opened while a turn runs keeps the live rows above its `▔` rule: queued prompts with `⎿  Queued · …`, the spinner row and the `⎿  Tip: …` row under it; the rule follows the last of them with no blank row. | [live] help-open.txt, tasks-open.txt, cost-open.txt, model-dialog-over-turn.txt, plugin-open.txt | matching (CMD-82) |
+| While the turn waits for the user | With a permission request or a question open (or waiting under the /btw pane) the spinner row is not drawn. | [live] tool-approval/*-waiting.txt, btw-pane/request-waits-under-pane.txt | matching |
+| A call waiting for approval | Its header alone: `● Write(note.txt)`, `● Update(edit.txt)` (no row under it); the bullet is dim and blinks. A file in the workspace is named relative to it. | [live] write-waiting.txt, edit-waiting.txt | matching (REND-28; sxh showed `● Write` / `⎿  Waiting for approval…`: the TUI read a `path` argument while the tools take `file_path`) |
+| Read, Bash and MCP calls waiting | Group rows: `● Reading /etc/hostname` / `⎿  /etc/hostname`; `● Making a file` / `⎿  $ touch made.txt`; `● Calling demo…`. | [live] read-waiting.txt, bash-waiting.txt, mcp-waiting.txt | matching |
+| Refused with Esc | Write: `● Write(note.txt)` / `⎿  Rejected write to note.txt` and the content; Bash: `Did not run 1 call` / `⎿  $ touch made.txt` / `⎿  Interrupted · What should Claude do instead?`; Read: `Read 1 file` / `⎿  Interrupted · …` (counted as read, no hint); MCP: `Did not run 1 call` / `⎿  demo - echo (MCP)(text: "hello")` / `⎿  Interrupted · …`. | [live] *-esc.txt | matching |
+| AskUserQuestion while open | No tool row: the question pane opens under the prompt; `● Answered Claude's questions:` comes with the answer. | [live] | matching |
+| Edit of a file not read first | Prompts (`● Update(edit.txt)` and the diff) and edits once approved. | [live] edit-unread-file-approved.txt | gap, outside the TUI: sxh's Edit fails with `File has not been read yet` before any prompt (reported to the integration owner) |
+
 ### TUI: the /btw pane (2.1.341, live 2026-12-10)
 
 Checked live in Claude Code 2.1.341 (fullscreen, tmux, 120×40 unless
@@ -362,7 +378,7 @@ supersedes the 2.1.335 notes below where they differ.
 | Widths | The answer wraps at width − 6 after its 4-column indent (the pane is laid out 2 columns short of the screen); the question is cut at width − 11 with `…`. | [live] width-50-*.txt | matching |
 | Box | The answer box is at most rows − 14 − the earlier-question rows tall, at least 5 (26 rows at 40 rows, 23 with three earlier questions, 16 at 30 rows, 5 at 18 rows). The pane leaves the transcript at least 4 rows: at 12 rows the box shrinks to 3. | [live] long-answer-*.txt | matching |
 | Scrolling | ↑/↓ and Ctrl+P/N scroll 3 rows; PgUp/PgDn half the box (11 rows of 23); Home/End to the ends. While there is more above, `↑` (dim) sits in the last column of the box's first row; while there is more below, `↓` in the last column of its last row. | [live] long-answer-scrolled-arrows.txt | matching |
-| Mid-turn | The spinner row stays right above the `▔` rule (no blank between); the pane shows `· Answering…` until the answer lands; Esc or Ctrl+C close the pane and the turn goes on. | [live] midturn-*.txt, ctrl-c-*.txt | matching |
+| Mid-turn | The live rows (queued prompts, spinner, tip) stay right above the `▔` rule (no blank between); the pane shows `· Answering…` until the answer lands; Esc or Ctrl+C close the pane and the turn goes on. | [live] midturn-*.txt, ctrl-c-*.txt | matching |
 | A request while the pane is up | A permission request that arrives waits: the pane stays, a dim `A request is waiting for your answer. It shows once this panel closes.` row appears between the answer and the footer (blank rows around it), and the spinner row goes. Esc closes the pane and the permission dialog shows. | [live] request-waits-under-pane.txt, request-shows-after-esc.txt | matching |
 | Idle | The same pane; after Esc the prompt and footer come back, empty. | [live] | matching |
 
