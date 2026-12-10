@@ -10,6 +10,7 @@
 - `$.session.append`, `$.session.load`, `$.agent.call`, `$.agent.register` and `$.prompt.read`/`fill`/`paint` work as in Claude Code 2.1.341.
 - `$.session.load` binds rows: a branch (new session) or a rewind through the rows with handles, rows with no handle sent as the plugin's notes; `session.fork` takes `at_item_id` (feature `fork_at_item`).
 - A plugin's user row appended during a turn reaches the turn's next request; the prompt box is shown only to a plugin that read it; `$.session.authorize` refuses in Claude Code's words.
+- TUI: with motion off, a Bash command that started just before a quiet wait now shows its background hint at 3 s every time; the frame for it was asked for only once the command had been drawn.
 
 ## v0.1.79 — 2026-12-10 — Mods: tools, commands and services (area 2), session wiring (area 3), the TUI surfaces (area 5), area 4 follow-ups; Claude Code 2.1.341 retarget (wave 11: compaction prompts, lower-case hints, repository trust, auto-mode default dialog)
 

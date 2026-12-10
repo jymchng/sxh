@@ -481,3 +481,25 @@ func TestBackgroundHintWithMotionOff(t *testing.T) {
 		t.Fatalf("HintDeadline after the hint = %v", got)
 	}
 }
+
+// The app arms its frames in Update, before the View that follows: a
+// command that starts in the last batch before a quiet wait (`sleep 6`,
+// with motion off) is not on the last drawn screen yet. HintDeadline must
+// still see it, or no frame is ever asked for and the hint never shows
+// (the intermittent TestWorkingLineHintWithMotionOff).
+func TestBackgroundHintDeadlineBeforeTheNextView(t *testing.T) {
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-2 * time.Second)
+	f.startTurn("T1", "wait")
+	o := opts()
+	o.Motion = anim.MotionOff
+	o.BackgroundHint = "ctrl+b to run in background"
+	o.Now = f.at
+	_ = screenText(m, f.s, 80, 10, o) // the screen before the call
+	f.call("T1", "c1", "Bash", map[string]any{"command": "sleep 20", "description": "Wait a while"})
+	f.toolStarted("T1", "c1", "Bash")
+	if got, want := m.HintDeadline(f.s, o), t0.Add(time.Second); !got.Equal(want) {
+		t.Fatalf("HintDeadline before the next View = %v, want %v", got, want)
+	}
+}
