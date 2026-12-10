@@ -15,6 +15,11 @@ import (
 func isolate(t *testing.T) (xdg string) {
 	t.Helper()
 	home := t.TempDir()
+	// The runtime directory is refused under an ancestor others can write
+	// (runtimedir): with a umask of 0002 t.TempDir() is group-writable.
+	if err := os.Chmod(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	xdg = filepath.Join(home, ".config")
 	t.Setenv("HOME", home)
 	t.Setenv("SXH_CONFIG_DIR", filepath.Join(xdg, "sxh"))
