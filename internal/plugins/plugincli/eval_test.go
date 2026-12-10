@@ -45,7 +45,7 @@ func TestPluginEvalCLI(t *testing.T) {
 	// eval init: a name outside a terminal writes the blank template;
 	// without one it needs a terminal.
 	out, code := run(t, plug, "eval", "init")
-	if code != 1 || !strings.Contains(out, "The authoring interview needs an interactive terminal.") {
+	if code != 1 || !strings.Contains(out, "The interview needs an interactive terminal. Pass a name to write a blank template.") {
 		t.Fatalf("init = %d %q", code, out)
 	}
 	out, code = run(t, plug, "eval", "init", "greets")

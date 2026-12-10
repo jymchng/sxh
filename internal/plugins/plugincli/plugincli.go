@@ -16,47 +16,28 @@ import (
 	"github.com/sxh-io/sxh/internal/plugins"
 )
 
-// pluginUsage follows Claude Code's `/plugin validate` help.
-const pluginUsage = `Usage: sxh plugin validate [--json] <path>
-Validate a plugin directory (or its plugin.json) without enabling it:
-list every component it provides, what runs with your user's rights,
-and the network hosts it references, flagging hosts its manifest does
-not declare.
-Examples:
-  sxh plugin validate ./my-plugin
-  sxh plugin validate ./my-plugin/.claude-plugin/plugin.json`
-
 // Run runs `sxh plugin <verb>` and returns the exit status: 0 on
 // success (validation passed, warnings allowed), 1 when the command
-// failed, 2 on a usage error. It needs no daemon: the commands read and
-// write the plugin files and settings, which a running daemon notices.
+// failed or its command line is wrong (commander's errors, tree.go). It
+// needs no daemon: the commands read and write the plugin files and
+// settings, which a running daemon notices.
 func Run(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || args[0] != "validate" {
-		return runManage(args, stdout, stderr)
+	return runTree(args, stdout, stderr)
+}
+
+// runValidate is `sxh plugin validate [--json] [--strict] <path>` with
+// its arguments as tree.go rebuilds them.
+func runValidate(args []string, stdout, stderr io.Writer) int {
+	o, err := parse(args, map[string]string{"--json": "json", "--strict": "strict", "--profile": "profile="})
+	if err != nil || len(o.pos) == 0 {
+		fmt.Fprintln(stderr, "error: missing required argument 'path'")
+		return 1
 	}
-	var path string
-	asJSON := false
-	for _, a := range args[1:] {
-		switch {
-		case a == "--json":
-			asJSON = true
-		case a == "-h" || a == "--help":
-			fmt.Fprintln(stdout, pluginUsage)
-			return 0
-		case strings.HasPrefix(a, "-") && a != "-":
-			fmt.Fprintf(stderr, "sxh plugin validate: unknown flag %s\n%s\n", a, pluginUsage)
-			return 2
-		case path != "":
-			fmt.Fprintf(stderr, "sxh plugin validate: unexpected argument %q\n%s\n", a, pluginUsage)
-			return 2
-		default:
-			path = a
-		}
+	if o.vals["profile"] != "" {
+		fmt.Fprintln(stderr, "sxh plugin validate: --profile directory: sxh has no plugin directory (the catalog that plugins are submitted to)")
+		return 1
 	}
-	if path == "" {
-		fmt.Fprintln(stderr, pluginUsage)
-		return 2
-	}
+	path, asJSON := o.pos[0], o.bools["json"]
 	dir, manifest := pluginTarget(path)
 	r := plugins.Validate(dir)
 	if asJSON {
@@ -65,7 +46,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	} else {
 		writeValidation(stdout, r, manifest)
 	}
-	if !r.Valid {
+	if !r.Valid || (o.bools["strict"] && len(r.Warnings) > 0) {
 		return 1
 	}
 	return 0

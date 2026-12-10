@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+### Changed (command line, parity with Claude Code 2.1.339)
+- Every option and command was compared with Claude Code 2.1.339
+  ([docs/cc-parity/cli-flags.md](docs/cc-parity/cli-flags.md)); tests
+  check sxh's trees against its recorded option list.
+- **New 2.1.339 options:** `--fast-mode <on|off>`, `--proactivity`
+  (choices checked; not implemented yet, so refused with the reason),
+  and the refused `--launch-model-request`, `--runner-declares`,
+  `--watch-artifact-no-autoreact`. `--thinking-display` takes
+  `highlights`. `--cowork`, `--gateway-json` and
+  `--organization-gateway` are gone (2.1.339 refuses them as unknown).
+- **`--permission-prompt-tool`:** Claude Code's errors and answers: a name
+  that is no MCP tool ends `sxh -p` at start with `Error: MCP tool <name>
+  (passed via --permission-prompt-tool) not found. Available MCP tools:
+  …`; a deny message reaches the model as it stands; any other answer
+  is denied with Claude Code's invalid-result text; a failed call is
+  the call's error.
+- **Parsing:** `--version` acts as soon as it is read and `-V` alone
+  prints the version; `--tmux=<other>` is an unknown option; `--effort`
+  warns when read; JSON values report JavaScriptCore's errors;
+  `--agents`, `--session-id` and `--mcp-config` use 2.1.339's texts; a
+  missing `-p` prompt is reported before sxh-daemon starts.
+- **Commands:** `sxh auth` alone prints its help (it crashed);
+  `auto-mode` and `plugin` are commander trees with Claude Code's help,
+  errors and subcommands (`plugin configure`, `restore-set-aside`,
+  `eval init`, `test`, aliases `i`, `remove`, `new`, `autoremove`,
+  `rm`; `validate --strict`); `attach`, `logs`, `stop`, `rm` and
+  `respawn` warn about extra arguments, `agents`, `setup-token`,
+  `purge` and `accept-program` refuse them; `import` gives Claude Code's
+  own "not yet available" text; `gateway` asks for `--config` first;
+  `mcp add --web` is refused (no claude.ai connectors).
 ## v0.1.74 — 2026-12-10 — the older models' prompt and tool texts, built-in skills, SubagentHandback, blind-heal tools (wave 8 wire)
 
 ### Added (wave 8 wire, parity with Claude Code 2.1.339)

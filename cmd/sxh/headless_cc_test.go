@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // printDaemon starts a daemon and a session in a workspace with a custom
@@ -330,5 +331,24 @@ func TestPrintExitAfterStopDelay(t *testing.T) {
 		}
 	case <-time.After(60 * time.Second):
 		t.Fatal("the run did not end after the delay")
+	}
+}
+
+// CONF-148: the daemon's note for a --permission-prompt-tool that names
+// no MCP tool is Claude Code's error, which ends sxh -p.
+func TestPromptToolMissing(t *testing.T) {
+	note := "Error: MCP tool foo (passed via --permission-prompt-tool) not found. Available MCP tools: none"
+	ev := func(by, n string) state.Event {
+		b, _ := json.Marshal(map[string]string{"resolved_by": by, "note": n})
+		e := state.Event{}
+		e.Type, e.Payload = "permission.denied", b
+		return e
+	}
+	if got := promptToolMissing(true, ev("tool:foo", note)); got != note {
+		t.Fatalf("got %q", got)
+	}
+	if promptToolMissing(false, ev("tool:foo", note)) != "" || promptToolMissing(true, ev("user", note)) != "" ||
+		promptToolMissing(true, ev("tool:foo", "nope from tool")) != "" {
+		t.Fatal("another denial ends the run")
 	}
 }

@@ -29,12 +29,14 @@ func testRoot() *Command {
 			{Flags: "-p, --print"},
 			{Flags: "-r, --resume [value]"},
 			{Flags: "--max-turns <turns>", Hidden: true, Check: number},
-			{Flags: "--tmux", EqOnly: true},
+			{Flags: "--tmux", EqOnly: true, Accept: []string{"classic"}},
+			{Flags: "-v, --version", Immediate: true},
 			{Flags: "--verbose"},
 			{Flags: "-w, --worktree [name]"},
 		},
 		Commands: []*Command{
 			{Name: "doctor", Summary: "Check"},
+			{Name: "setup-token", StrictArgs: true},
 			{Name: "stop", Aliases: []string{"kill"}, Args: []Arg{{Name: "<id>"}}},
 			{Name: "mcp", HelpCommand: true, Commands: []*Command{
 				{Name: "get", Args: []Arg{{Name: "<name>"}}},
@@ -81,6 +83,9 @@ func TestParseForms(t *testing.T) {
 		{"two long names", []string{"--bg", "hi"}, want{cmd: "claude", args: []string{"hi"}, has: []string{"background"}}},
 		{"second long name", []string{"--background"}, want{cmd: "claude", has: []string{"background"}}},
 		{"equals-only value", []string{"--tmux=classic", "-w"}, want{cmd: "claude", has: []string{"worktree"}, values: map[string][]string{"tmux": {"classic"}}}},
+		{"version ends the parsing", []string{"--bogus", "--version", "--other"}, want{cmd: "claude", has: []string{"version"}}},
+		{"version in a short group", []string{"-pv", "--bogus"}, want{cmd: "claude", has: []string{"print", "version"}}},
+		{"extra operands are kept", []string{"stop", "a", "b"}, want{cmd: "stop", args: []string{"a", "b"}}},
 		{"equals-only flag alone takes nothing", []string{"--tmux", "hi"}, want{cmd: "claude", args: []string{"hi"}, has: []string{"tmux"}}},
 		{"options after the prompt", []string{"hi", "--verbose"}, want{cmd: "claude", args: []string{"hi"}, has: []string{"verbose"}}},
 		{"double dash", []string{"--", "--model", "doctor"}, want{cmd: "claude", args: []string{"--model", "doctor"}}},
@@ -147,8 +152,11 @@ func TestParseErrors(t *testing.T) {
 		{[]string{"--max-turns", "abc"}, "error: option '--max-turns <turns>' argument 'abc' is invalid. must be a number"},
 		{[]string{"mcp", "bogus"}, "error: unknown command 'bogus'\n(Did you mean logout?)"},
 		{[]string{"mcp", "get"}, "error: missing required argument 'name'"},
-		{[]string{"doctor", "extra"}, "error: too many arguments for 'doctor'. Expected 0 arguments but got 1."},
-		{[]string{"stop", "a", "b"}, "error: too many arguments for 'stop'. Expected 1 argument but got 2."},
+		// Claude Code 2.1.339 refuses extra operands only where
+		// commander is told to (setup-token, agents, purge,
+		// accept-program); doctor and stop take them.
+		{[]string{"setup-token", "extra"}, "error: too many arguments for 'setup-token'. Expected 0 arguments but got 1."},
+		{[]string{"--worktree", "--tmux=foo", "hi"}, "error: unknown option '--tmux=foo'"},
 		{[]string{"doctor", "--json"}, "error: unknown option '--json'"},
 	}
 	for _, tc := range cases {

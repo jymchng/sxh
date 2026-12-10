@@ -207,6 +207,9 @@ func daemonProcess() int {
 
 // noMatch is Claude Code's message for an id that names no session.
 func noMatch(arg string, hint bool) error {
+	if hint && nameHint {
+		return plainf("No session matching '%s'. Run 'sxh agents' to list running sessions.\nA name must be the only argument. Put a name with spaces in quotes.", arg)
+	}
 	if hint {
 		return plainf("No session matching '%s'. Run 'sxh agents' to list running sessions.", arg)
 	}
@@ -268,6 +271,26 @@ func offlineNoMatch(hint bool) func(p *cmdline.Parsed) error {
 	}
 }
 
+// IgnoreExtra makes the Run of a command of one operand that ignores
+// more, with Claude Code's warning ("warning: extra arguments ignored:
+// b"): attach, logs, stop, rm and respawn.
+// With a name split over several arguments, attach and logs add a line
+// to their "No session matching" error (nameHint).
+func IgnoreExtra(run func(*cmdline.Parsed) int) func(*cmdline.Parsed) int {
+	return func(p *cmdline.Parsed) int {
+		if len(p.Args) > 1 {
+			fmt.Fprintf(os.Stderr, "warning: extra arguments ignored: %s\n", strings.Join(p.Args[1:], " "))
+			p.Args = p.Args[:1]
+			nameHint = true
+		}
+		return run(p)
+	}
+}
+
+// nameHint is set when a command got more than its one operand (one
+// command runs per process).
+var nameHint bool
+
 // handUsage is the usage line a hand-written command prints, with exit
 // status 1, when its argument is missing (as Claude Code does).
 func handUsage(c *cmdline.Command) error {
@@ -279,7 +302,7 @@ func logsCommand() *cmdline.Command {
 		Name: "logs", Args: []cmdline.Arg{{Name: "<id|name>"}}, AnyArgs: true,
 		Summary: "Print a background session's recent terminal output",
 		Text:    "Usage: sxh logs <id|name>\n\n  Print the background session's recent terminal output. Part of the session name works in place of the id. Put a name with spaces in quotes.\n",
-		Run:     viaDaemon(logsCmd, offlineNoMatch(true)),
+		Run:     IgnoreExtra(viaDaemon(logsCmd, offlineNoMatch(true))),
 	}
 }
 
@@ -315,7 +338,7 @@ func stopCommand() *cmdline.Command {
 		Name: "stop", Aliases: []string{"kill"}, Args: []cmdline.Arg{{Name: "<id>"}}, AnyArgs: true,
 		Summary: "Stop a background session. Its conversation is kept: `sxh attach <id>` opens it again, `sxh --resume` works once it is stopped",
 		Text:    "Usage: sxh stop <id>\n\n  Stop a background session. Its conversation is kept; resume it later with `sxh attach <id>`.\n",
-		Run:     viaDaemon(stopCmd, offlineNoMatch(true)),
+		Run:     IgnoreExtra(viaDaemon(stopCmd, offlineNoMatch(true))),
 	}
 }
 
@@ -401,7 +424,7 @@ func rmRun(raw *cmdline.Parsed) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	return viaDaemon(rmCmd, offlineNoMatch(false))(p)
+	return IgnoreExtra(viaDaemon(rmCmd, offlineNoMatch(false)))(p)
 }
 
 // rmCmd archives the session (it leaves every list; its conversation
@@ -504,6 +527,14 @@ func respawnCommand() *cmdline.Command {
 // sxh's sessions pick up a new binary. With an id the session must
 // exist.
 func respawnRun(p *cmdline.Parsed) int {
+	switch {
+	case p.Has("all") && len(p.Args) > 0:
+		fmt.Fprintf(os.Stderr, "warning: extra arguments ignored: %s\n", strings.Join(p.Args, " "))
+		p.Args = nil
+	case len(p.Args) > 1:
+		fmt.Fprintf(os.Stderr, "warning: extra arguments ignored: %s\n", strings.Join(p.Args[1:], " "))
+		p.Args = p.Args[:1]
+	}
 	if (len(p.Args) != 1) == !p.Has("all") {
 		fmt.Fprintln(os.Stderr, "usage: sxh respawn <id>|--all")
 		return 1

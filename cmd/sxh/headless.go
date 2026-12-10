@@ -42,6 +42,105 @@ func readStdinPrompt(in io.Reader, errw io.Writer) (string, bool) {
 	return string(b), true
 }
 
+// promptToolMissing is the error of a permission prompt denied because
+// the --permission-prompt-tool tool does not exist (the daemon's note is
+// Claude Code's message), "" for any other event.
+func promptToolMissing(promptTool bool, e state.Event) string {
+	if !promptTool || e.Type != "permission.denied" {
+		return ""
+	}
+	var p struct {
+		ResolvedBy string `json:"resolved_by"`
+		Note       string `json:"note"`
+	}
+	if e.Decode(&p) != nil || !strings.HasPrefix(p.ResolvedBy, "tool:") ||
+		!strings.HasPrefix(p.Note, "Error: MCP tool ") || !strings.Contains(p.Note, "(passed via --permission-prompt-tool) not found.") {
+		return ""
+	}
+	return p.Note
+}
+
+// checkPromptTool is Claude Code's start-up error for a
+// --permission-prompt-tool that names no MCP tool: not an
+// mcp__<server>__<tool> name, or one of a server the session does not
+// have. A tool of a server not yet connected is checked when a prompt
+// is asked (the daemon's note, promptToolMissing). "" when it may exist.
+func checkPromptTool(ctx context.Context, link daemonlink.Link, sid, name string) string {
+	if name == "" {
+		return ""
+	}
+	var l struct {
+		Servers []struct {
+			Name   string `json:"name"`
+			Status string `json:"status"`
+			Tools  []struct {
+				Name string `json:"name"`
+			} `json:"tools"`
+		} `json:"servers"`
+	}
+	if err := link.Call(ctx, "mcp.list", map[string]any{"session_id": sid}, &l); err != nil {
+		return ""
+	}
+	var available []string
+	known := false
+	rest, ok := strings.CutPrefix(name, "mcp__")
+	for _, srv := range l.Servers {
+		if ok && strings.HasPrefix(rest, srv.Name+"__") && len(rest) > len(srv.Name)+2 {
+			known = true
+		}
+		if srv.Status == "connected" {
+			for _, t := range srv.Tools {
+				available = append(available, t.Name)
+			}
+		}
+	}
+	if known {
+		return ""
+	}
+	list := "none"
+	if len(available) > 0 {
+		list = strings.Join(available, ", ")
+	}
+	return "Error: MCP tool " + name + " (passed via --permission-prompt-tool) not found. Available MCP tools: " + list
+}
+
+// printInput is the prompt of a print-mode run: the prompt argument,
+// and piped stdin (Claude Code: the argument, a blank line, then
+// stdin). done is set when stdin cannot be used.
+func printInput(o *options, in *os.File, errw io.Writer) (prompt string, code int, done bool) {
+	prompt = strings.Join(o.args, " ")
+	if o.inputFormat != formatStreamJSON && !isatty.IsTerminal(in.Fd()) {
+		piped, ok := readStdinPrompt(in, errw)
+		if !ok {
+			return "", exitError, true
+		}
+		switch {
+		case prompt == "":
+			prompt = piped
+		case strings.TrimSpace(piped) != "":
+			prompt = prompt + "\n\n" + piped
+		}
+	}
+	return prompt, 0, false
+}
+
+// readPrintInput reads the input of a print-mode run before sxh-daemon
+// is reached, as Claude Code reads it before anything else, and refuses
+// a run without any (Claude Code's message, status 1).
+func readPrintInput(o *options, in *os.File, errw io.Writer) (code int, done bool) {
+	prompt, code, done := printInput(o, in, errw)
+	if done {
+		return code, true
+	}
+	o.printPrompt, o.printInputRead = prompt, true
+	noPromptOK := o.rewindFiles != "" || o.initOnly || (o.replyOnResume && (o.resume.set || o.cont))
+	if strings.TrimSpace(prompt) == "" && o.inputFormat != formatStreamJSON && !noPromptOK {
+		fmt.Fprintln(errw, "Error: Input must be provided either through stdin or as a prompt argument when using --print")
+		return exitError, true
+	}
+	return 0, false
+}
+
 // headless runs `sxh -p "<prompt>"` (D15): submit, wait for the turn,
 // print the reply, exit with 0 ok / 1 error / 5 not found / 10 turn failed
 // / 11 approval needed / 130 interrupted. A call that would ask for
@@ -51,19 +150,12 @@ func readStdinPrompt(in io.Reader, errw io.Writer) (string, bool) {
 func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, o *options, workspace string) int {
 	streamIn := o.inputFormat == formatStreamJSON
 	prompt := strings.Join(o.args, " ")
-	if !streamIn && !isatty.IsTerminal(os.Stdin.Fd()) {
-		// Piped stdin is the prompt, or joins the prompt argument (Claude
-		// Code: the argument, a blank line, then stdin).
-		piped, ok := readStdinPrompt(os.Stdin, os.Stderr)
-		if !ok {
-			return exitError
-		}
-		switch {
-		case prompt == "":
-			prompt = piped
-		case strings.TrimSpace(piped) != "":
-			prompt = prompt + "\n\n" + piped
-		}
+	if o.printInputRead {
+		prompt = o.printPrompt
+	} else if p, code, done := printInput(o, os.Stdin, os.Stderr); done {
+		return code
+	} else {
+		prompt = p
 	}
 	prompt = strings.TrimSpace(prompt)
 	if msg := resumeOptionsError(o); msg != "" {
@@ -139,6 +231,10 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		verbose: o.verbose, sxhEvents: o.sxhEvents, noSlash: o.noSlash, resumed: o.cont || o.resume.set, workspace: workspace, socket: o.daemonSocket,
 		cc: newCCOut(sid), waitBackground: !streamIn}
 	r.warnUnknownModel(ctx)
+	if msg := checkPromptTool(ctx, link, sid, o.promptTool); msg != "" {
+		fmt.Fprintln(os.Stderr, msg)
+		return exitError
+	}
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigs)
@@ -501,6 +597,13 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					r.forwardSubagent(ctx, s, e, subCalls)
 				}
 				r.ccEvent(s, e, turn.ID)
+				if msg := promptToolMissing(r.promptTool, e); msg != "" {
+					// Claude Code ends the run when the permission prompt
+					// tool it was given does not exist.
+					_ = r.link.Cancel(context.Background(), r.sid, turn.ID)
+					fmt.Fprintln(r.errw, msg)
+					return exitError
+				}
 				if e.Type == "agent.budget_halt" {
 					// Claude Code's stderr line: "Budget limit reached ($X
 					// of $Y); stopping background agents."
