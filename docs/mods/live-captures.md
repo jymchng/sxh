@@ -759,3 +759,8 @@ same isolation: nothing changed.
   the rows the rest leaves, so set no height on it, …" and "Each Box
   around it ignores `height`, `minHeight`, `position`, `flexWrap` and
   its other children's percentage heights."
+- A Pane's `overflowY="scroll"` Box that holds more than it shows gives
+  its last row to a count, in grey 246 on the pane's background:
+  `↓ 29 more` at the top, `↑ 3 more · ↓ 26 more` scrolled, `↑ 29 more`
+  at the end (captures 67, 68; 60 rows in a 34-row pane body). Nothing
+  is drawn when it all fits.

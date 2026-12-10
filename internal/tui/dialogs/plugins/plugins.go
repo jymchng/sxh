@@ -445,6 +445,10 @@ func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 	// The Built-in tab indents its headings and keeps the focused
 	// row's description bright (capture 29-plugin-menu-tab2).
 	d.GroupIndent, d.FocusDetail, d.GroupBold = 0, false, false
+	if d.Tabs.Index == tabInstalled {
+		// Its headings sit at four columns, bold (capture 29-tab1).
+		d.GroupIndent, d.GroupBold = 2, true
+	}
 	switch d.Tabs.Index {
 	case tabBuiltin:
 		d.GroupIndent, d.FocusDetail, d.GroupBold = 2, true, true

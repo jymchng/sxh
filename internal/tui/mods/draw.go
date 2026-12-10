@@ -1299,7 +1299,13 @@ func (r *renderer) drawFill(c *Canvas, x, y, w, h int, in theme.Spec) {
 	r.fill, r.fillInner = nil, nil // the content lays out as a plain Box
 	defer func() { r.fill, r.fillInner = fill, inner }()
 	r.fillContent = r.height(inner, w)
-	r.fillOff = min(max(r.c.FillScroll, 0), max(r.fillContent-h, 0))
+	// While it holds more than shows, its last row counts the rest:
+	// `↑ N more · ↓ N more` in grey (2.1.341, captures 67, 68).
+	shown := h
+	if r.fillContent > h && h >= 2 {
+		shown = h - 1
+	}
+	r.fillOff = min(max(r.c.FillScroll, 0), max(r.fillContent-shown, 0))
 	sub := NewCanvas(w, r.fillContent)
 	first := len(r.controls)
 	r.draw(inner, sub, 0, 0, w, r.fillContent, in)
@@ -1307,5 +1313,21 @@ func (r *renderer) drawFill(c *Canvas, x, y, w, h int, in theme.Spec) {
 		r.controls[i].X += x
 		r.controls[i].Y += y - r.fillOff
 	}
-	c.blit(sub, x, y, r.fillOff, h)
+	c.blit(sub, x, y, r.fillOff, shown)
+	if shown < h {
+		c.put(x, y+shown, FillCount(r.fillOff, r.fillContent-r.fillOff-shown), theme.Spec{FG: r.c.Theme.Spec(theme.Subtle).FG, BG: in.BG}, "")
+	}
+}
+
+// FillCount is the row under a fill that holds more than it shows:
+// `↑ 3 more · ↓ 26 more`, each side only when rows are hidden there.
+func FillCount(above, below int) string {
+	var parts []string
+	if above > 0 {
+		parts = append(parts, fmt.Sprintf("↑ %d more", above))
+	}
+	if below > 0 {
+		parts = append(parts, fmt.Sprintf("↓ %d more", below))
+	}
+	return strings.Join(parts, " · ")
 }
