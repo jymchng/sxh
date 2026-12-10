@@ -26,15 +26,6 @@
   "location": "internal/homestore or internal/history (local command records in the model context), internal/tui/app (/model text), internal/providers/models.go (model table)"
  },
  {
-  "id": "a-compact",
-  "field": "^body\\.(messages.*|system.*|tools.*|thinking.*|output_config.*|context_management)$",
-  "class": "a",
-  "title": "Compaction request drops the conversation",
-  "where": "summary#",
-  "note": "sxh's /compact request sends [user: first prompt + environment reminder, user: compaction prompt]: the assistant's answers and the system message are missing, and thinking/effort are dropped. Claude Code sends the whole conversation unchanged (same system, tools, thinking, effort) plus the compaction prompt as the last user message.",
-  "location": "internal/history/summarize.go"
- },
- {
   "id": "a-title-body",
   "field": "^body\\..*$",
   "class": "a",
@@ -120,7 +111,7 @@
   "field": "^body\\.output_config(\\.effort)?$",
   "class": "a",
   "title": "Default effort: Claude Code sends medium, sxh high",
-  "note": "With no --effort, Claude Code 2.1.339 sends output_config.effort \"medium\" for claude-opus-5-5, claude-sonnet-5-5 and claude-haiku-5-5 (\"high\" for claude-sonnet-4-6); sxh always \"high\". With thinking off (alwaysThinkingEnabled false) Claude Code still sends effort and adaptive thinking; sxh drops both. The compaction request: Claude Code keeps output_config, sxh drops it.",
+  "note": "With no --effort, Claude Code 2.1.339 sends output_config.effort \"medium\" for claude-opus-5-5, claude-sonnet-5-5 and claude-haiku-5-5 (\"high\" for claude-sonnet-4-6); sxh always \"high\". With thinking off (alwaysThinkingEnabled false) Claude Code still sends effort and adaptive thinking; sxh drops both. The compaction request carries the conversation's output_config in both.",
   "location": "internal/providers/models.go (default effort), internal/usage/thinking.go (alwaysThinkingEnabled)"
  },
  {
@@ -136,7 +127,7 @@
   "field": "^body\\.(thinking(\\.display)?|context_management)$",
   "class": "a",
   "title": "thinking.display: Claude Code sends \"updates\" with stream-json and interactively; sxh \"omitted\"; thinking dropped when alwaysThinkingEnabled is false",
-  "note": "-p --output-format stream-json --verbose and the TUI: {\"type\":\"adaptive\",\"display\":\"updates\"} (with thinking-display-updates beta); text/json: \"omitted\". sxh sends \"omitted\" in every -p mode. With alwaysThinkingEnabled:false Claude Code still sends adaptive thinking; sxh sends none. The compaction request keeps thinking in Claude Code. With thinking off sxh also drops context_management.",
+  "note": "-p --output-format stream-json --verbose and the TUI: {\"type\":\"adaptive\",\"display\":\"updates\"} (with thinking-display-updates beta); text/json: \"omitted\". sxh sends \"omitted\" in every -p mode. With alwaysThinkingEnabled:false Claude Code still sends adaptive thinking; sxh sends none. The compaction request keeps the conversation's thinking in both. With thinking off sxh also drops context_management.",
   "location": "cmd/sxh/headless*.go (session config of -p), internal/providers/anthropic/betas.go, internal/usage/thinking.go"
  },
  {
@@ -144,8 +135,8 @@
   "field": "^body\\.messages\\[\\d+\\]\\.content(\\(len\\)|\\[\\d+\\]\\.(text|cache_control))?$",
   "class": "a",
   "title": "First user message: Claude Code's attribution system-reminder block missing; content as a string; cache breakpoints differ",
-  "where": "(main|sub|call|read|edit|write|final|first|error|init|unmatched|calls|overloaded|main-1|main-2)#",
-  "note": "Claude Code sends the prompt as [<system-reminder>Attribution for git commits … Co-Authored-By: Claude Opus 5.5 …</system-reminder>, prompt] (text blocks), sxh as a bare string with no attribution reminder. The environment system message lists Claude Code's built-in skills update-config, keybindings-help, claude-api, plugin-authoring (sxh lacks them) and sxh lists the claude-code-guide agent (Claude Code 2.1.339 does not). Claude Code puts cache_control only on the last tool_result; sxh also on the assistant's last block. The compaction request: see a-compact.",
+  "where": "(main|sub|call|read|edit|write|final|first|error|init|unmatched|calls|overloaded|main-1|main-2|summary)#",
+  "note": "Claude Code sends the prompt as [<system-reminder>Attribution for git commits … Co-Authored-By: Claude Opus 5.5 …</system-reminder>, prompt] (text blocks), sxh as a bare string with no attribution reminder. The environment system message lists Claude Code's built-in skills update-config, keybindings-help, claude-api, plugin-authoring (sxh lacks them) and sxh lists the claude-code-guide agent (Claude Code 2.1.339 does not). Claude Code puts cache_control only on the last tool_result; sxh also on the assistant's last block. The compaction request (a fork of the conversation) shows the same differences.",
   "location": "internal/ccprompt (user context), internal/providers/anthropic (cache breakpoints), internal/skills (built-in list)"
  },
  {
@@ -161,8 +152,8 @@
   "field": "^body\\.messages\\(len\\)$",
   "class": "a",
   "title": "Number of messages differs",
-  "note": "In the compaction and subagent requests (see a-compact and a-subagent).",
-  "location": "internal/history/summarize.go"
+  "note": "In the subagent requests and the --model haiku/id runs (see a-subagent). The compaction request now has Claude Code's messages (v0.1.72).",
+  "location": "internal/application (subagent and first-turn messages)"
  },
  {
   "id": "a-system-text",
