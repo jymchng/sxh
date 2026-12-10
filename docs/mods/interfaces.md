@@ -309,3 +309,82 @@ defer ui.Close()
   only raises events through the host keeps its `Call` under `sxh
   plugin test` (`$.ui.ask`, `$.ui.render`); `TestNouns` also keeps a
   `Sync` method with a `Wrap` and no event (`$.ui.resolve`).
+
+## 9. Area 3's session wiring (published 2026-12-10)
+
+The daemon side lives in `internal/application/mods_*.go` (module
+`mods`), with area 4's UI record injected through
+`internal/mods/wire` (`application.RegisterModsUI`; the application
+package cannot import `render`, which imports `protocol/dto`).
+
+- One host per root session, opened on first use (the first prompt, the
+  first turn, `Services.ModHost`). `session.start` runs before the first
+  prompt is entered. A subagent's events go to its root's host with
+  `agentId` = the child session's id (`Services.ModHost(ctx, childID)`
+  returns the root's host and that id; put it in `e.agentId`).
+- `session.end` runs when the session is archived (reason from
+  `session.archive`: `clear`, `resume`, `logout`, `prompt_input_exit`,
+  `other`) and with `other` when the daemon stops.
+- `render.Session` gets the host's `Sink`, `OnStateSet`, `OnChange` and
+  `Bind`; `Ask` runs the session's AskUserQuestion tool (the engine's
+  question dialog); `ResetPlaced` runs on `session.rewound` and
+  `session.compacted` (/clear makes a new session, so a new record).
+- Watchers: `--plugin-dir` mods with `HotReload`, folders of plugins,
+  and the dev-mods folder (`<config>/dev-mods/<session-id>`, recursive)
+  are held while a turn runs in the session's tree and flushed when the
+  last one ends.
+- Dev-mods first write (`Services.ModsArmDevMods`, called when the
+  plugin-authoring skill loads): auto and bypass modes turn mods on with
+  `∷ Mods: In this permission mode the mods Claude writes turn on
+  without asking.`; other modes ask through `ui.AskHotReload` (§8.1).
+  `on` loads the folder (`∷ <name>: This mod is now loaded.`) and starts
+  a turn whose input is a task notification (turn metadata `trigger:
+  mods_hot_reload`); `not_now` keeps them off for the session
+  (session metadata `mods_hot_reload`).
+- `--bare`, `--safe-mode`, `extensions: off` and a disabled extensions
+  config load built-ins only (`Sources.Safe`).
+- Raising events from other areas: `h, agentID :=
+  app.ModHost(ctx, sessionID)`; `nil` means mods are off for it. Check
+  `h.Hooked(name)` before building `e`.
+
+### 9.1 Built-in plugins (owner decision, 2026-12-10)
+
+sxh's native features that Claude Code ships as built-in mods are
+listed and switched as Claude Code's `cc-plugin-<x>@builtin` entries.
+The catalog is `plugins.Builtins()` (`internal/plugins/builtins.go`),
+in the order of `/plugin`'s Built-in tab; `Services.ModsBuiltins(ctx,
+sessionID)` adds each one's switch:
+
+```json
+[{"id": "cc-plugin-example-prompts@builtin", "title": "Example prompts",
+  "description": "The example in an empty prompt", "group": "Interface", "enabled": true},
+ {"id": "cc-plugin-plugin-authoring@builtin", "title": "Plugin authoring",
+  "description": "How to write and debug plugins", "group": "Skills and agents",
+  "parts": [{"name": "plugin-authoring", "kind": "skill"}], "enabled": true}]
+```
+
+Groups in order: `Interface` (example prompts, spinner tips, spinner
+verbs, tab title mark, terminal progress), `Commands` (diff, extras),
+`What Claude sees` (AGENTS.md), `Skills and agents` (plugin authoring).
+Privacy is left out.
+
+- State: the `enabledPlugins` setting, key = the id, `false` turns one
+  off (any scope; on when no entry). `plugin.enable` / `plugin.disable`
+  and `sxh plugin enable|disable cc-plugin-<x>@builtin` (or the bare
+  name) write it (user scope by default).
+- Honoured: the daemon hides the plugin-authoring skill and stops
+  loading AGENTS.md; the terminal drops spinner tips, uses plain verbs,
+  drops the title's busy mark and the OSC 9;4 progress, and `/diff`
+  says `/diff comes from Diff, which isn't running in this session.`
+- For area 4: add `builtins` (this list) to `mods.list`; for area 5:
+  draw the Built-in tab from it and switch with `plugin.enable` /
+  `plugin.disable`.
+
+### 9.2 Area 3's change to area 1's host
+
+- `Config.MemoryLimit` and `internal/mods/host/memguard.go`: every job
+  a mod runs on its loop is watched (heap object bytes, read every 50 ms
+  without stopping the world); growth past the limit (1 GiB by default,
+  `<0` off) interrupts the job and unloads the mod with the watchdog's
+  row `<name> was unloaded: it crashed the hooks worker` (mods stay in
+  the daemon process, owner decision 2026-12-10).

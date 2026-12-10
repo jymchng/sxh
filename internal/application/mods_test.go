@@ -10,9 +10,12 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/mods/render"
+	_ "github.com/sxh-io/sxh/internal/mods/wire"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 )
@@ -201,5 +204,130 @@ export const register = on => {
 	reqs := f.Requests()
 	if len(reqs) == 0 || !strings.Contains(reqs[0].System, "ALWAYS SAY MOO TWICE") {
 		t.Fatalf("system prompt lacks the mod's section")
+	}
+}
+
+func modsEvents(t *testing.T, app *application.Services, sid, typ string) []map[string]any {
+	t.Helper()
+	return eventsOf(t, app, sid, typ)
+}
+
+func writeDevMod(t *testing.T, dir, name, register string) {
+	t.Helper()
+	modPluginAt(t, filepath.Join(dir, name), name, register)
+}
+
+func modPluginAt(t *testing.T, dir, name, register string) {
+	t.Helper()
+	for p, body := range map[string]string{
+		".claude-plugin/plugin.json": `{"name":"` + name + `","version":"0.1.0"}`,
+		"hooks/hooks.json":           `{"modules":["./register.ts"]}`,
+		"hooks/register.ts":          register,
+	} {
+		full := filepath.Join(dir, p)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func hasNotice(evs []map[string]any, plugin, text string) bool {
+	for _, e := range evs {
+		if e["plugin"] == plugin && e["text"] == text {
+			return true
+		}
+	}
+	return false
+}
+
+const devModSource = `
+export const register = on => {
+  on('prompt.submit', ($, e, next) => next({ ...e, text: e.text + ' [dev]' }))
+}`
+
+// MOD-48: in auto mode the first write under the dev-mods folder turns
+// mods on without asking: the row, "This mod is now loaded.", and a turn
+// that tells the model; the mod then hears the next prompt.
+func TestModsDevModsAutoMode(t *testing.T) {
+	user := t.TempDir()
+	app := newServicesWith(t, func(c *config.Config) { c.Extensions.UserDir = user })
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"a"}}, fake.TextStep{Chunks: []string{"b"}}, fake.TextStep{Chunks: []string{"c"}})
+	ctx := context.Background()
+	sess, err := app.SessionCreateWith(ctx, application.CreateOptions{Name: "dev", WorkspacePath: filepath.Join(t.TempDir(), "ws"),
+		Config: map[string]string{"permission_mode": "auto"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := app.ModsArmDevMods(ctx, sess.ID)
+	if dir != filepath.Join(user, "dev-mods", sess.ID) {
+		t.Fatalf("dev-mods dir = %q", dir)
+	}
+	writeDevMod(t, dir, "hello", devModSource)
+	waitForApp(t, 10*time.Second, "the notice turn", func() bool {
+		for _, r := range f.Requests() {
+			if strings.Contains(lastUserText(r), "The permission mode turned on mod hot-reloading for this session") {
+				return true
+			}
+		}
+		return false
+	})
+	evs := modsEvents(t, app, sess.ID, "mods.notice")
+	if !hasNotice(evs, "Mods", "In this permission mode the mods Claude writes turn on without asking.") || !hasNotice(evs, "hello", "This mod is now loaded.") {
+		t.Fatalf("notices = %v", evs)
+	}
+	waitForApp(t, 10*time.Second, "session idle", func() bool {
+		s, err := app.SessionGet(ctx, sess.ID)
+		return err == nil && s.Status == session.Idle
+	})
+	tr, err := app.TurnSubmit(ctx, sess.ID, "hi", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, sess.ID, tr.ID)
+	if got := userMessages(t, app, sess.ID); got[len(got)-1] != "hi [dev]" {
+		t.Fatalf("transcript = %q", got)
+	}
+}
+
+// MOD-49: in default mode the first write asks; "on" loads the mods and
+// starts the notice turn.
+func TestModsDevModsAskInDefaultMode(t *testing.T) {
+	user := t.TempDir()
+	app := newServicesWith(t, func(c *config.Config) { c.Extensions.UserDir = user })
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"a"}}, fake.TextStep{Chunks: []string{"b"}})
+	ctx := context.Background()
+	sess, err := app.SessionCreateWith(ctx, application.CreateOptions{Name: "dev", WorkspacePath: filepath.Join(t.TempDir(), "ws"),
+		Config: map[string]string{"permission_mode": "default"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := app.ModsArmDevMods(ctx, sess.ID)
+	writeDevMod(t, dir, "hello", devModSource)
+	var qid string
+	waitForApp(t, 10*time.Second, "the question", func() bool {
+		evs := modsEvents(t, app, sess.ID, "mods.hot_reload_question")
+		if len(evs) == 1 {
+			qid, _ = evs[0]["question_id"].(string)
+		}
+		return qid != ""
+	})
+	if !render.Get(sess.ID).AnswerHotReload(qid, render.HotReloadOn) {
+		t.Fatal("the question is not open")
+	}
+	waitForApp(t, 10*time.Second, "the notice turn", func() bool {
+		for _, r := range f.Requests() {
+			if strings.Contains(lastUserText(r), "The person enabled mod hot-reloading for this session") {
+				return true
+			}
+		}
+		return false
+	})
+	if evs := modsEvents(t, app, sess.ID, "mods.notice"); !hasNotice(evs, "Mods", "Turn on the mods Claude writes in this session? → Turn them on") || !hasNotice(evs, "hello", "This mod is now loaded.") {
+		t.Fatalf("notices = %v", evs)
 	}
 }

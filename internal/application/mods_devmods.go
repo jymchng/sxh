@@ -30,12 +30,6 @@ import (
 	"github.com/sxh-io/sxh/internal/procs"
 )
 
-// Answers of Services.ModsHotReloadAnswer.
-const (
-	ModsAnswerOn     = "on"
-	ModsAnswerNotNow = "not_now"
-)
-
 // TriggerModsHotReload marks (turn metadata "trigger") the turn the
 // engine starts when mods turned on: its input is a task notification.
 const TriggerModsHotReload = "mods_hot_reload"
@@ -47,9 +41,6 @@ const ModsNoticePlugin = "Mods"
 // Texts of Claude Code 2.1.339 (live-captures §1.3).
 const (
 	modsOnSilentRow  = "In this permission mode the mods Claude writes turn on without asking."
-	modsQuestion     = "Turn on the mods Claude writes in this session?"
-	modsOnAskedRow   = modsQuestion + " → Turn them on"
-	modsNotNowRow    = modsQuestion + " → Not now"
 	modsOnByMode     = "The permission mode turned on mod hot-reloading for this session and the mods under %s loaded: they load and reload by themselves as their files change; the transcript names any mod that failed."
 	modsOnByPerson   = "The person enabled mod hot-reloading for this session and the mods under %s loaded: they load and reload by themselves as their files change; the transcript names any mod that failed."
 	modsLoadedRow    = "This mod is now loaded."
@@ -70,46 +61,6 @@ func (s *Services) ModsArmDevMods(ctx context.Context, sessionID string) string 
 	}
 	r.watch()
 	return r.devDir
-}
-
-// ModsHotReloadAnswer answers the "Turn on the mods Claude writes in
-// this session?" question (EventModsHotReloadQuestion): ModsAnswerOn
-// or ModsAnswerNotNow. It is a conflict when no question is open.
-func (s *Services) ModsHotReloadAnswer(ctx context.Context, sessionID, answer string) error {
-	r, _ := s.modRoot(ctx, sessionID, false)
-	if r == nil {
-		return fmt.Errorf("%w: no mods question is open in session %s", ErrConflict, sessionID)
-	}
-	if answer != ModsAnswerOn && answer != ModsAnswerNotNow {
-		return fmt.Errorf("%w: answer must be %q or %q", ErrInvalidConfig, ModsAnswerOn, ModsAnswerNotNow)
-	}
-	r.mu.Lock()
-	if !r.asking {
-		r.mu.Unlock()
-		return fmt.Errorf("%w: no mods question is open in session %s", ErrConflict, sessionID)
-	}
-	r.asking = false
-	r.mu.Unlock()
-	_ = s.events.Durable(ctx, r.id, EventModsHotReloadAnswered, map[string]any{"session_id": r.id, "answer": answer})
-	if answer == ModsAnswerNotNow {
-		r.setHot(ctx, "off")
-		(&modsSink{s: s, sessionID: r.id, headless: r.headless}).Notice(ModsNoticePlugin, modsNotNowRow)
-		return nil
-	}
-	r.turnOn(ctx, true)
-	return nil
-}
-
-// ModsHotReloadAsking reports whether the question is open (a client
-// that attaches draws it again).
-func (s *Services) ModsHotReloadAsking(ctx context.Context, sessionID string) (asking, duringTurn bool) {
-	r, _ := s.modRoot(ctx, sessionID, false)
-	if r == nil {
-		return false, false
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.asking, r.running > 0
 }
 
 func (r *modRoot) setHot(ctx context.Context, v string) {
@@ -146,24 +97,50 @@ func (r *modRoot) devChanged() {
 		r.turnOn(ctx, false)
 		return
 	}
+	if r.ui == nil || r.headless {
+		return
+	}
 	r.mu.Lock()
 	r.asking = true
 	r.mu.Unlock()
-	_ = r.m.s.events.Durable(ctx, r.id, EventModsHotReloadQuestion, map[string]any{
-		"session_id": r.id, "during_turn": running > 0, "question": modsQuestion,
-	})
+	// Area 4's dialog (mods.hot_reload_question); it draws the answer's
+	// row itself. The question stays open until answered or the host
+	// closes.
+	go func() {
+		answer, _ := r.ui.AskHotReload(r.hostCtx(), r.devDir, running > 0)
+		r.mu.Lock()
+		r.asking = false
+		r.mu.Unlock()
+		if answer != "on" {
+			r.setHot(ctx, "off")
+			return
+		}
+		r.turnOn(ctx, true)
+	}()
+}
+
+// hostCtx ends when the session's mods close (an open question then
+// answers not_now).
+func (r *modRoot) hostCtx() context.Context {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.ctx == nil {
+		r.ctx, r.cancel = context.WithCancel(context.Background())
+	}
+	return r.ctx
 }
 
 // turnOn turns the mods Claude writes on: a row says so, the folder's
 // mods load (after the running turn), and a turn tells the model.
 func (r *modRoot) turnOn(ctx context.Context, byPerson bool) {
 	r.setHot(ctx, "on")
-	row, text := modsOnSilentRow, modsOnByMode
+	text := modsOnByMode
 	if byPerson {
-		row, text = modsOnAskedRow, modsOnByPerson
+		// The dialog drew "… → Turn them on".
+		text = modsOnByPerson
+	} else if r.ui != nil {
+		r.ui.Notice(ModsNoticePlugin, modsOnSilentRow)
 	}
-	sink := &modsSink{s: r.m.s, sessionID: r.id, headless: r.headless}
-	sink.Notice(ModsNoticePlugin, row)
 	r.mu.Lock()
 	running := r.running
 	r.mu.Unlock()
@@ -219,7 +196,7 @@ func (r *modRoot) syncDev(ctx context.Context) {
 	refs, probs := plugins.DevMods(r.userDir, r.id)
 	sink := &modsSink{s: r.m.s, sessionID: r.id, headless: r.headless}
 	for _, p := range probs {
-		sink.problem(p, nil, r.devDir)
+		sink.problem(r.ui, p, nil, r.devDir)
 	}
 	seen := map[string]bool{}
 	for _, ref := range refs {
@@ -244,14 +221,14 @@ func (r *modRoot) syncDev(ctx context.Context) {
 		switch {
 		case r.h.Mod(sp.Name) == nil:
 			if fails := r.h.Load(ctx, []host.ModSpec{sp}); len(fails) == 0 {
-				sink.Notice(sp.Name, modsLoadedRow)
+				r.ui.Notice(sp.Name, modsLoadedRow)
 			}
 		case !known:
 			// A same-named plugin from another source: the dev copy
 			// takes its place.
 			r.h.Unload(ctx, sp.Name)
 			if fails := r.h.Load(ctx, []host.ModSpec{sp}); len(fails) == 0 {
-				sink.Notice(sp.Name, modsLoadedRow)
+				r.ui.Notice(sp.Name, modsLoadedRow)
 			}
 		case changed:
 			r.h.Reload(ctx, sp)

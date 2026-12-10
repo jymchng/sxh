@@ -32,27 +32,6 @@ import (
 // ModsModuleName is the application module of the mods wiring.
 const ModsModuleName = "mods"
 
-// Events of the mods wiring (docs/protocol/mods.md, area 3's section).
-const (
-	// EventModsHotReloadQuestion (durable) asks the person whether the
-	// mods Claude writes in this session turn on: Claude Code's "Turn
-	// on the mods Claude writes in this session?" dialog, drawn by the
-	// client. Payload {session_id, during_turn}. The answer comes back
-	// through Services.ModsHotReloadAnswer.
-	EventModsHotReloadQuestion = "mods.hot_reload_question"
-	// EventModsHotReloadAnswered (durable) closes the question:
-	// {session_id, answer: "on"|"not_now"}.
-	EventModsHotReloadAnswered = "mods.hot_reload_answered"
-	// EventModsDebug (ephemeral) is one mod debug-log line
-	// ({session_id, text}): `[plugin] console.log: …`, `hook failed: …`.
-	EventModsDebug = "mods.debug"
-	// EventModsChanged (ephemeral) says the loaded set changed
-	// ({session_id}); EventModsInvalidate (ephemeral) that a $.state
-	// value changed ({session_id, plugin, key, id?}).
-	EventModsChanged    = "mods.changed"
-	EventModsInvalidate = "mods.invalidate"
-)
-
 // MetaModsHotReload is the session metadata key that keeps the answer
 // about the mods Claude writes: "on" (they load and reload), "off"
 // (Not now: nothing new loads until the session next starts).
@@ -60,7 +39,6 @@ const MetaModsHotReload = "mods_hot_reload"
 
 func init() {
 	RegisterModule(ModsModuleName, func() Module { return &modsModule{} })
-	event.RegisterEphemeral(EventModsDebug, EventModsChanged, EventModsInvalidate)
 }
 
 // modsModule holds the open mod hosts of this daemon's root sessions.
@@ -83,6 +61,7 @@ type modRoot struct {
 	id       string
 	ready    chan struct{}
 	h        *host.Host
+	ui       ModsUI // area 4's UI record: notices, panes, questions
 	headless bool
 	userDir  string
 	devDir   string
@@ -97,6 +76,9 @@ type modRoot struct {
 	// "on", "off"); asking is set while the question is open.
 	hot    string
 	asking bool
+	// ctx ends when the mods close (hostCtx).
+	ctx    context.Context
+	cancel context.CancelFunc
 	// pendingNote is the notice turn's text when mods turned on while a
 	// turn ran: it loads and starts when the turn ends.
 	pendingNote string
@@ -114,6 +96,10 @@ func (m *modsModule) Init(s *Services) error {
 	m.s = s
 	m.roots = map[string]*modRoot{}
 	s.OnEvent(event.SessionArchived, m.onArchived)
+	// The rows $.ui.place put at the transcript's end go with the
+	// transcript they were placed in.
+	s.OnEvent(event.SessionRewound, m.resetPlaced)
+	s.OnEvent(event.SessionCompacted, m.resetPlaced)
 	s.AddHooks(m.loopHooks())
 	s.RegisterTurnStartHook(m.turnStartContext)
 	return nil
@@ -306,22 +292,29 @@ func (r *modRoot) open(ctx context.Context) {
 	}
 	specs, probs := host.Collect(src)
 	sink := &modsSink{s: s, sessionID: r.id, headless: r.headless}
+	ui := s.newModsUI(r.id, sink)
+	ui.SetAsk(func(ctx context.Context, e host.Value) (host.Value, error) { return s.modsAsk(ctx, r.id, e) })
+	r.ui = ui
 	cfg := host.Config{
 		Session: host.SessionInfo{
 			ID: r.id, Cwd: sess.WorkspacePath, IsInteractive: !r.headless, ConfigDir: r.userDir,
 		},
-		Sink:       sink,
-		Headless:   r.headless,
-		OnChange:   func() { r.m.changed(r.id) },
-		OnStateSet: func(ref host.StateRef) { r.m.stateSet(r.id, ref) },
+		Sink:     ui.Sink(),
+		Headless: r.headless,
+		OnChange: func() { ui.OnChange(); r.m.changed(r.id) },
+		OnStateSet: func(ref host.StateRef) {
+			ui.OnStateSet(ref)
+			r.m.stateSet(r.id, ref)
+		},
 	}
 	if !r.headless {
 		cfg.Session.Surface = "terminal"
 	}
 	h, _ := host.Sessions.Open(ctx, r.id, cfg, specs)
 	r.h = h
+	ui.Bind(h)
 	for _, p := range probs {
-		sink.problem(p, src.PluginDirs, r.devDir)
+		sink.problem(ui, p, src.PluginDirs, r.devDir)
 	}
 	r.mu.Lock()
 	for _, sp := range specs {
@@ -391,6 +384,9 @@ func (r *modRoot) discoverPluginDir(dir string) []host.ModSpec {
 func (r *modRoot) close(ctx context.Context, reason string) {
 	<-r.ready
 	r.mu.Lock()
+	if r.cancel != nil {
+		r.cancel()
+	}
 	if r.w != nil {
 		r.w.Close()
 		r.w = nil
@@ -402,6 +398,28 @@ func (r *modRoot) close(ctx context.Context, reason string) {
 	r.mu.Unlock()
 	if r.h != nil {
 		host.Sessions.Close(ctx, r.id, reason)
+	}
+	if r.ui != nil {
+		r.ui.Close()
+	}
+}
+
+// resetPlaced drops the rows $.ui.place put at the end of a transcript
+// that was rewound or compacted.
+func (m *modsModule) resetPlaced(_ context.Context, env events.Envelope) {
+	m.mu.Lock()
+	r := m.roots[env.SessionID]
+	m.mu.Unlock()
+	if r == nil {
+		return
+	}
+	select {
+	case <-r.ready:
+	default:
+		return
+	}
+	if r.ui != nil {
+		r.ui.ResetPlaced()
 	}
 }
 
@@ -432,7 +450,6 @@ func (m *modsModule) changed(sessionID string) {
 	for _, fn := range fns {
 		fn(sessionID)
 	}
-	m.s.events.Ephemeral(context.Background(), sessionID, EventModsChanged, map[string]any{"session_id": sessionID})
 }
 
 func (m *modsModule) stateSet(sessionID string, ref host.StateRef) {
@@ -442,11 +459,6 @@ func (m *modsModule) stateSet(sessionID string, ref host.StateRef) {
 	for _, fn := range fns {
 		fn(sessionID, ref)
 	}
-	p := map[string]any{"session_id": sessionID, "plugin": ref.Plugin, "key": ref.Key}
-	if ref.ID != "" {
-		p["id"] = ref.ID
-	}
-	m.s.events.Ephemeral(context.Background(), sessionID, EventModsInvalidate, p)
 }
 
 // pluginOptions reads settings pluginConfigs[<id>].options by plugin
@@ -520,31 +532,31 @@ func splitLines(v string) []string {
 	return out
 }
 
-// modsSink shows the host's lines: the dim "∷ <plugin>: <text>" rows
-// of the transcript (system items), the debug log, and a -p run's
-// stderr line.
+// modsSink carries the lines area 4's render session does not: the
+// debug log, and a -p run's one-time load failure (a system item with
+// stderr true, which the print client writes on stderr).
 type modsSink struct {
 	s         *Services
 	sessionID string
 	headless  bool
 }
 
-// SubtypeModNotice marks the system item of a mod's transcript row
-// (content {text, level: glyph_notice, subtype, plugin}); with stderr
-// true it is a -p run's one-time load failure, printed on stderr.
+// SubtypeModNotice marks the system item of a -p run's mod load failure
+// (content {text, level: glyph_notice, subtype, plugin, stderr: true}).
 const SubtypeModNotice = "mod_notice"
 
-func (k *modsSink) Notice(plugin, text string) {
+func (k *modsSink) row(plugin, text string) { k.appendRow(plugin, text, true) }
+
+// notice is a transcript row of a daemon with no ModsUI registered.
+func (k *modsSink) notice(plugin, text string) {
 	if k.headless {
-		// A -p run draws no transcript: the line goes to the debug log
-		// (a load failure is printed once on stderr through Stderr).
 		k.Debug(plugin + ": " + text)
 		return
 	}
-	k.row(plugin, text, false)
+	k.appendRow(plugin, text, false)
 }
 
-func (k *modsSink) row(plugin, text string, stderr bool) {
+func (k *modsSink) appendRow(plugin, text string, stderr bool) {
 	content := map[string]any{
 		"text": plugin + ": " + text, "level": "glyph_notice", "subtype": SubtypeModNotice, "plugin": plugin,
 	}
@@ -558,23 +570,20 @@ func (k *modsSink) row(plugin, text string, stderr bool) {
 	}
 }
 
-func (k *modsSink) Debug(text string) {
-	k.s.log.Debug("mods: " + text)
-	k.s.events.Ephemeral(context.Background(), k.sessionID, EventModsDebug, map[string]any{"session_id": k.sessionID, "text": text})
-}
+func (k *modsSink) Debug(text string) { k.s.log.Debug("mods: " + text) }
 
 func (k *modsSink) Stderr(text string) {
 	plugin, rest := text, ""
 	if i := strings.Index(text, ": "); i > 0 {
 		plugin, rest = text[:i], text[i+2:]
 	}
-	k.row(plugin, rest, true)
+	k.row(plugin, rest)
 }
 
 // problem shows a module Collect left out: a hot-reloaded source's
 // (--plugin-dir, dev-mods) as a transcript row, every one in the debug
 // log; a -p run prints a --plugin-dir one on stderr.
-func (k *modsSink) problem(p plugins.Problem, pluginDirs []string, devDir string) {
+func (k *modsSink) problem(ui ModsUI, p plugins.Problem, pluginDirs []string, devDir string) {
 	k.Debug(p.Message)
 	name, text := "", p.Message
 	if i := strings.Index(p.Message, ": "); i > 0 {
@@ -595,8 +604,8 @@ func (k *modsSink) problem(p plugins.Problem, pluginDirs []string, devDir string
 		return
 	}
 	if k.headless {
-		k.row(name, text, true)
+		k.row(name, text)
 		return
 	}
-	k.row(name, text, false)
+	ui.Notice(name, text)
 }
