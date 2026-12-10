@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/jsrt"
+	"github.com/sxh-io/sxh/internal/mods/events"
 	"github.com/sxh-io/sxh/internal/mods/host"
 )
 
@@ -583,5 +585,367 @@ func TestNoEngineNounEdges(t *testing.T) {
 		"check":       "{\"decision\":\"ask\"}",
 		"cmdUnknown":  "ERR: edge: $.command.run: no command is named /review in this session",
 		"toolList":    "[\"mcp__edge__echo\"]",
+	})
+}
+
+// fakeBackend stands in for the daemon side of $.session, $.model,
+// $.agent, $.mcp, $.turn and $.prompt.
+type fakeBackend struct {
+	submitted []string
+	fail      bool
+}
+
+func (b *fakeBackend) ModsFacts(context.Context, string) (events.Facts, error) {
+	if b.fail {
+		return events.Facts{}, errors.New("facts failed")
+	}
+	return events.Facts{ID: "s1", Cwd: "/w", Root: "/w", Model: "opus", Turns: 3, Surfaces: []string{"terminal"}, StartedAt: 1000,
+		ContextTokens: 50, ContextWindow: 200, TranscriptPath: "/t.jsonl", ConfigRoot: "/c", AgentType: "main",
+		RepoRoot: "/w", RepoRemote: "git@github.com:own/repo.git"}, nil
+}
+func (b *fakeBackend) ModsMessages(_ context.Context, _, agentID string) ([]events.Message, error) {
+	if agentID == "bad" {
+		return nil, errors.New("no such agent")
+	}
+	return []events.Message{{Role: "user", Text: "one", UUID: "u1"}, {Role: "assistant", Text: "two", UUID: "u2"}, {Role: "user", Text: "three", UUID: "u3"}}, nil
+}
+func (b *fakeBackend) ModsAbort(_ context.Context, _, turnID string) error {
+	if turnID != "t1" {
+		return errors.New("no turn " + turnID)
+	}
+	return nil
+}
+func (b *fakeBackend) ModsSubmit(_ context.Context, _, plugin, text string, asUser bool, ctx []string) error {
+	b.submitted = append(b.submitted, fmt.Sprintf("%s:%s:%v:%v", plugin, text, asUser, ctx))
+	return nil
+}
+func (b *fakeBackend) ModsComplete(_ context.Context, _ string, req events.CompleteRequest, onText func(string)) (events.CompleteResult, error) {
+	switch {
+	case req.Model == "broken":
+		return events.CompleteResult{}, errors.New("transport down")
+	case req.Model == "api":
+		return events.CompleteResult{Reason: "api-error", Status: 529, Message: "overloaded"}, nil
+	case req.Fork && req.Prompt == "nothing":
+		return events.CompleteResult{Reason: "nothing-to-fork"}, nil
+	case req.MaxTokens == 64:
+		if strings.Contains(req.Prompt, "vague") {
+			return events.CompleteResult{Answered: true, Text: "I think it is Bug, really"}, nil
+		}
+		if strings.Contains(req.Prompt, "none") {
+			return events.CompleteResult{Answered: true, Text: "unsure"}, nil
+		}
+		return events.CompleteResult{Answered: true, Text: " 'feature'. "}, nil
+	}
+	if onText != nil {
+		onText("a")
+		onText("b")
+	}
+	var msgs []string
+	for _, m := range req.Messages {
+		msgs = append(msgs, m.Role+"="+m.Text)
+	}
+	text := fmt.Sprintf("model=%s sys=%s prompt=%s msgs=%v max=%d effort=%s fork=%v from=%s", req.Model, req.System, req.Prompt, msgs, req.MaxTokens, req.Effort, req.Fork, req.FromAgentID)
+	return events.CompleteResult{Answered: true, Text: text, Model: "m-1", Usage: events.Usage{Input: 1, Output: 2}}, nil
+}
+func (b *fakeBackend) ModsAgents(context.Context, string) ([]events.AgentInfo, error) {
+	return []events.AgentInfo{{ID: "a1", Description: "d", Type: "general-purpose", Status: "running", ParentID: "p", Name: "n"}, {ID: "a2", Status: "done"}}, nil
+}
+func (b *fakeBackend) ModsAgentLimits(context.Context, string) (int, int, bool) { return 4, 2, true }
+func (b *fakeBackend) ModsMCPCall(_ context.Context, _, server, tool string, args any) (any, error) {
+	if server == "down" {
+		return nil, errors.New("server down is not connected")
+	}
+	return map[string]any{"server": server, "tool": tool, "args": args}, nil
+}
+func (b *fakeBackend) ModsMCPConnect(_ context.Context, _, server string) (any, error) {
+	if server == "down" {
+		return nil, errors.New("cannot connect")
+	}
+	return map[string]any{"status": "connected"}, nil
+}
+func (b *fakeBackend) ModsCompact(_ context.Context, _, instructions string) error {
+	if instructions == "no" {
+		return errors.New("Not enough messages to compact.")
+	}
+	return nil
+}
+func (b *fakeBackend) ModsSend(_ context.Context, _, to, _ string) (bool, string, error) {
+	switch to {
+	case "gone":
+		return false, "no agent is named gone", nil
+	case "err":
+		return false, "", errors.New("send failed")
+	}
+	return true, "", nil
+}
+func (b *fakeBackend) ModsSystem(_ context.Context, sessionID string) (string, string) {
+	if b.fail {
+		return "", ""
+	}
+	return "opus", "You are Claude.\n\n# Tone\nBe brief."
+}
+func (b *fakeBackend) ModsSpawn(_ context.Context, _ string, s events.Spawn) (string, string, error) {
+	if s.Prompt == "fail" {
+		return "", "", errors.New("spawn failed")
+	}
+	if s.Background {
+		return "a9", "", nil
+	}
+	return "a8", "report of " + s.SubagentType, nil
+}
+
+const backendEdges = `{
+  id: () => $.session.id(),
+  facts: async () => [await $.session.cwd(), await $.session.root(), await $.session.model(), await $.session.turns(), await $.session.surfaces(), await $.session.surface()],
+  repo: () => $.session.repo(),
+  usage: () => $.session.usage(),
+  info: () => $.session.info().then((i) => [i.configRoot, i.agentType, typeof i.platform]),
+  version: () => $.session.version().then((v) => typeof v.version),
+  machine: () => $.session.machine().then((m) => typeof m),
+  redact: () => $.session.redact('token=abcdefgh and sk-ant-0123456789abcdef'),
+  redactBad: () => $.session.redact(3),
+  messages: () => $.session.messages().then((l) => l.length),
+  messagesLast: () => $.session.messages({ last: 1 }).then((l) => l.length),
+  messagesAfter: () => $.session.messages({ after: 'u1' }).then((l) => l.length),
+  messagesBad: () => $.session.messages('x'),
+  messagesAgent: () => $.session.messages({ agentId: 'bad' }),
+  waitUntil: () => $.session.waitUntil(Promise.resolve(), { label: 'w' }),
+  compact: () => $.session.compact({ instructions: 'keep' }),
+  compactSkip: () => $.session.compact({ instructions: 'no' }),
+  send: () => $.session.send({ to: 'a1', text: 'hi' }),
+  sendGone: () => $.session.send({ to: 'gone', text: 'hi' }),
+  sendErr: () => $.session.send({ to: 'err', text: 'hi' }),
+  sendBad: () => $.session.send({ to: 'a1' }),
+  identity: () => $.session.identity(),
+  authorize: () => $.session.authorize(),
+  complete: () => $.model.complete({ model: 'haiku', system: [{ type: 'text', text: 'S' }, 'T'], prompt: [{ type: 'text', text: 'P' }], maxTokens: 9, effort: 'low' }),
+  completeMsgs: () => $.model.complete({ prompt: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: [{ text: 'yo' }] }], from: { agentId: 'a1' } }).then((r) => r.text),
+  completeNone: () => $.model.complete({ model: 'haiku' }),
+  completeApi: () => $.model.complete({ model: 'api', prompt: 'x' }),
+  completeBroken: () => $.model.complete({ model: 'broken', prompt: 'x' }),
+  fork: () => $.model.fork({ prompt: 'nothing' }),
+  forkOk: () => $.model.fork({ prompt: 'go', effort: 'high' }).then((r) => r.text),
+  forkBad: () => $.model.fork({}),
+  classify: () => $.model.classify('add a button', ['Bug', 'Feature']),
+  classifyVague: () => $.model.classify('vague', ['Bug', 'Feature'], { model: 'haiku' }),
+  classifyNone: () => $.model.classify('none', ['Bug', 'Feature']).then((r) => r === undefined),
+  classifyBad: () => $.model.classify('x', []),
+  stream: async () => { const s = $.model.stream({ prompt: 'p' }); const t = []; for await (const p of s) t.push(p.text); return [t.join(''), (await s.result).isAnswered] },
+  streamBad: async () => { for await (const p of $.model.stream({})) {} },
+  agents: () => $.agent.list(),
+  limits: () => $.agent.limits(),
+  spawn: () => $.agent.spawn({ prompt: 'look', subagentType: 'Explore' }),
+  spawnBg: () => $.agent.spawn({ prompt: 'look', background: true, model: 'haiku', name: 'n' }),
+  spawnFail: () => $.agent.spawn({ prompt: 'fail' }),
+  spawnBad: () => $.agent.spawn({}),
+  mcpCall: () => $.mcp.call('srv', 'echo', { a: 1 }),
+  mcpCallNoArgs: () => $.mcp.call('srv', 'echo'),
+  mcpCallDown: () => $.mcp.call('down', 'echo'),
+  mcpCallBad: () => $.mcp.call('srv'),
+  mcpConnect: () => $.mcp.connect('srv'),
+  mcpConnectDown: () => $.mcp.connect('down'),
+  mcpConnectBad: () => $.mcp.connect(),
+  abort: () => $.turn.abort({ turnId: 't1' }).then((r) => r === undefined),
+  abortUnknown: () => $.turn.abort({ turnId: 't2' }),
+  abortBad: () => $.turn.abort({}),
+  submit: () => $.prompt.submit({ text: 'do it', context: ['c1'], asUser: true }).then(() => 'ok'),
+  submitText: () => $.prompt.submit('plain').then(() => 'ok'),
+  submitBad: () => $.prompt.submit({}),
+  compose: () => $.prompt.compose({ model: 'opus', tools: [] }).then((r) => JSON.stringify(r).length > 10),
+}`
+
+func TestBackendNounEdges(t *testing.T) {
+	b := &fakeBackend{}
+	Bind("s1", b)
+	t.Cleanup(func() { Unbind("s1") })
+	s := newSession(t, map[string]string{"edge": edgesMod(backendEdges)})
+	got := runEdges(t, s)
+	if strings.Join(b.submitted, "|") != "edge:do it:true:[c1]|edge:plain:false:[]" {
+		t.Errorf("submitted: %q", b.submitted)
+	}
+	check(t, got, map[string]string{
+		"abort":          "true",
+		"abortBad":       "ERR: edge: $.turn.abort: takes { turnId }: the id turn.start handed this plugin",
+		"abortUnknown":   "ERR: edge: $.turn.abort: no turn t2",
+		"agents":         "[{\"description\":\"d\",\"id\":\"a1\",\"name\":\"n\",\"parentId\":\"p\",\"status\":\"running\",\"type\":\"general-purpose\"},{\"description\":\"\",\"id\":\"a2\",\"status\":\"done\",\"type\":\"\"}]",
+		"authorize":      "ERR: edge: $.session.authorize: sxh holds no Anthropic account credential (its providers keep their own keys)",
+		"classify":       "Feature",
+		"classifyBad":    "ERR: edge: $.model.classify: takes (text, labels)",
+		"classifyNone":   "true",
+		"classifyVague":  "Bug",
+		"compact":        "{\"isCompacted\":true}",
+		"compactSkip":    "{\"skip\":\"Not enough messages to compact.\"}",
+		"complete":       "{\"isAnswered\":true,\"model\":\"m-1\",\"text\":\"model=haiku sys=ST prompt=P msgs=[] max=9 effort=low fork=false from=\",\"usage\":{\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"input_tokens\":1,\"output_tokens\":2}}",
+		"completeApi":    "{\"isAnswered\":false,\"message\":\"overloaded\",\"reason\":\"api-error\",\"status\":529}",
+		"completeBroken": "ERR: edge: $.model.complete: transport down",
+		"completeMsgs":   "model= sys= prompt= msgs=[user=hi assistant=yo] max=0 effort= fork=true from=a1",
+		"completeNone":   "ERR: edge: $.model.complete: takes { model, prompt }",
+		"compose":        "true",
+		"facts":          "[\"/w\",\"/w\",\"opus\",3,[\"terminal\"],\"terminal\"]",
+		"fork":           "{\"isAnswered\":false,\"reason\":\"nothing-to-fork\"}",
+		"forkBad":        "ERR: edge: $.model.fork: takes { prompt, effort? }",
+		"forkOk":         "model= sys= prompt=go msgs=[] max=0 effort=high fork=true from=",
+		"id":             "s1",
+		"identity":       "{\"isVerified\":false,\"kind\":\"api-key\"}",
+		"info":           "[\"/c\",\"main\",\"string\"]",
+		"limits":         "{\"concurrent\":4,\"depth\":2,\"isBackgroundEnabled\":true}",
+		"machine":        "object",
+		"mcpCall":        "{\"args\":{\"a\":1},\"server\":\"srv\",\"tool\":\"echo\"}",
+		"mcpCallBad":     "ERR: edge: $.mcp.call: takes (server, tool, args?)",
+		"mcpCallDown":    "ERR: edge: $.mcp.call: server down is not connected",
+		"mcpCallNoArgs":  "{\"args\":{},\"server\":\"srv\",\"tool\":\"echo\"}",
+		"mcpConnect":     "{\"status\":\"connected\"}",
+		"mcpConnectBad":  "ERR: edge: $.mcp.connect: takes a server name",
+		"mcpConnectDown": "ERR: edge: $.mcp.connect: cannot connect",
+		"messages":       "3",
+		"messagesAfter":  "2",
+		"messagesAgent":  "ERR: edge: $.session.messages: no such agent",
+		"messagesBad":    "ERR: edge: $.session.messages: takes { agentId?, last?, as? }",
+		"messagesLast":   "1",
+		"redact":         "token=[REDACTED] and [REDACTED]",
+		"redactBad":      "ERR: edge: $.session.redact: takes a string",
+		"repo":           "{\"internal\":false,\"name\":\"own/repo\",\"remote\":\"git@github.com:own/repo.git\",\"root\":\"/w\"}",
+		"send":           "{\"isDelivered\":true}",
+		"sendBad":        "ERR: edge: $.session.send: takes { to, text }",
+		"sendErr":        "ERR: edge: $.session.send: send failed",
+		"sendGone":       "{\"isDelivered\":false,\"reason\":\"no agent is named gone\"}",
+		"spawn":          "{\"agentId\":\"a8\",\"model\":\"\",\"text\":\"report of Explore\"}",
+		"spawnBad":       "ERR: edge: $.agent.spawn: takes { prompt, description?, subagentType?, model?, background? }",
+		"spawnBg":        "{\"agentId\":\"a9\",\"model\":\"haiku\"}",
+		"spawnFail":      "ERR: edge: $.agent.spawn: spawn failed",
+		"stream":         "[\"ab\",true]",
+		"streamBad":      "ERR: edge: $.model.stream: takes { model, prompt }",
+		"submit":         "ok",
+		"submitBad":      "ERR: edge: $.prompt.submit: takes { text, context?, asUser? }",
+		"submitText":     "ok",
+		"usage":          "{\"context\":{\"percent\":25,\"tokens\":50,\"window\":200},\"rateLimits\":[],\"startedAt\":1000}",
+		"version":        "string",
+		"waitUntil":      "undefined",
+	})
+}
+
+// Without a backend, and with one that fails.
+const noBackendEdges = `{
+  id: () => $.session.id(),
+  compact: () => $.session.compact(),
+  model: () => $.model.complete({ prompt: 'x' }),
+  agents: () => $.agent.list(),
+  mcp: () => $.mcp.connect('srv'),
+  abort: () => $.turn.abort({ turnId: 't1' }),
+  compose: () => $.prompt.compose(),
+}`
+
+func TestNoBackendNounEdges(t *testing.T) {
+	Unbind("s1")
+	s := newSession(t, map[string]string{"edge": edgesMod(noBackendEdges)})
+	got := runEdges(t, s)
+	Bind("s1", &fakeBackend{fail: true})
+	t.Cleanup(func() { Unbind("s1") })
+	failing := runEdges(t, s)
+	got["failingId"], got["failingCompose"] = failing["id"], failing["compose"]
+	check(t, got, map[string]string{
+		"abort":          "ERR: edge: $.turn.abort: not available in this session",
+		"agents":         "ERR: edge: $.agent.list: not available in this session",
+		"compact":        "ERR: edge: $.session.compact: not available in this session",
+		"compose":        "ERR: edge: $.prompt.compose: not available in this session",
+		"failingCompose": "{\"sections\":[]}",
+		"failingId":      "ERR: edge: $.session.id: facts failed",
+		"id":             "ERR: edge: $.session.id: not available in this session",
+		"mcp":            "ERR: edge: $.mcp.connect: not available in this session",
+		"model":          "ERR: edge: $.model.complete: not available in this session",
+	})
+}
+
+// $.ui's argument refusals, and what a session no terminal draws answers.
+const uiEdges = `{
+  noticeNoID: () => $.ui.notice(),
+  noticeBadText: () => $.ui.notice('toolu_1', 3),
+  notice: () => $.ui.notice('toolu_1', 'n').then((r) => r === undefined),
+  noticeRemove: () => $.ui.notice('toolu_1').then((r) => r === undefined),
+  invalidateBad: () => $.ui.invalidate(3),
+  invalidateUnknown: () => $.ui.invalidate('no.such'),
+  invalidate: () => $.ui.invalidate('ui.render', { everyMs: 1000 }).then((r) => r === undefined),
+  blit: () => $.ui.blit({ id: 'x' }),
+  logBad: () => $.ui.log(3),
+  logTo: () => $.ui.log('t', { to: 'nowhere' }),
+  log: () => $.ui.log('t', { to: 'debug' }).then((r) => r === undefined),
+  toastBad: () => $.ui.toast(3),
+  toastMs: () => $.ui.toast('t', { timeoutMs: -1 }),
+  toastPlace: () => $.ui.toast('t', { place: 'top' }),
+  toastKey: () => $.ui.toast('t', { place: 'bar', key: 'bad key' }),
+  toastKeyNoPlace: () => $.ui.toast('t', { key: 'k' }),
+  toastPriority: () => $.ui.toast('t', { place: 'bar', priority: 'high' }),
+  toastPriorityNoPlace: () => $.ui.toast('t', { priority: 'low' }),
+  toastRemoveNoKey: () => $.ui.toast(undefined),
+  toast: () => $.ui.toast('t', { place: 'bar', key: 'k', priority: 'low', timeoutMs: 100 }).then((r) => r === undefined),
+  toastRemove: () => $.ui.toast(undefined, { place: 'bar', key: 'k' }).then((r) => r === undefined),
+  notifyBad: () => $.ui.notify(3),
+  notify: () => $.ui.notify('hi', { key: 'k' }),
+  cancelBad: () => $.ui.cancelNotify(3),
+  cancel: () => $.ui.cancelNotify('k'),
+  statusBad: () => $.ui.status(3),
+  status: () => $.ui.status('s').then((r) => r === undefined),
+  statusRemove: () => $.ui.status().then((r) => r === undefined),
+  closeBad: () => $.ui.close({}),
+  placeBad: () => $.ui.place({ id: 'bad id!' }),
+  copyBad: () => $.ui.copy({}),
+  askBad: () => $.ui.ask(''),
+  askFew: () => $.ui.ask('q?', ['one']),
+  askBadLabel: () => $.ui.ask('q?', ['one', 3]),
+  askDenied: () => $.ui.ask('deny?', { options: ['a', 'b'], header: 'H', multiSelect: true }),
+  askAnswered: () => $.ui.ask('pick?', ['a', 'b']),
+  askDismissed: () => $.ui.ask('skip?', ['a', 'b']),
+  askNoTool: () => $.ui.ask('plain?', ['a', 'b']),
+}`
+
+func TestUIEdges(t *testing.T) {
+	s := newSession(t, map[string]string{"edge": strings.Replace(edgesMod(uiEdges), "export const register = (on) => {", `export const register = (on) => {
+  on('tool.call', { tool: 'AskUserQuestion' }, ($, e, next) => {
+    const q = e.input.questions[0]
+    if (q.question === 'deny?') return { deny: 'no questions now (' + q.header + ',' + q.multiSelect + ')' }
+    if (q.question === 'pick?') return { result: { answers: { 'pick?': 'b' } } }
+    if (q.question === 'skip?') return { result: { answers: {} } }
+    return next(e)
+  })`, 1)})
+	got := runEdges(t, s)
+	check(t, got, map[string]string{
+		"askAnswered":          "b",
+		"askBad":               "ERR: edge: $.ui.ask: takes (question, options)",
+		"askBadLabel":          "ERR: edge: $.ui.ask: takes 2-4 option labels",
+		"askDenied":            "ERR: edge: $.ui.ask: no questions now (H,true)",
+		"askDismissed":         "ERR: edge: $.ui.ask: the question was dismissed",
+		"askFew":               "ERR: edge: $.ui.ask: takes 2-4 option labels",
+		"askNoTool":            "ERR: edge: $.tool.call: no tool named \"AskUserQuestion\" in this session",
+		"blit":                 "{\"deny\":\"no surface has it mounted\"}",
+		"cancel":               "{\"isSent\":false}",
+		"cancelBad":            "ERR: edge: $.ui.cancelNotify: takes the notification's key",
+		"closeBad":             "ERR: edge: $.ui.close: takes { id }",
+		"copyBad":              "ERR: edge: $.ui.copy: takes { text, surface? }",
+		"invalidate":           "true",
+		"invalidateBad":        "ERR: edge: $.ui.invalidate: takes an event name: [ui.render prompt.section prompt.context prompt.attachment tool.describe command.describe config.describe tool.list tool.offer ui.offer]",
+		"invalidateUnknown":    "ERR: edge: $.ui.invalidate: takes one of [ui.render prompt.section prompt.context prompt.attachment tool.describe command.describe config.describe tool.list tool.offer ui.offer]",
+		"log":                  "true",
+		"logBad":               "ERR: edge: $.ui.log: takes a string",
+		"logTo":                "ERR: edge: $.ui.log: to is \"transcript\" or \"debug\"",
+		"notice":               "true",
+		"noticeBadText":        "ERR: edge: $.ui.notice: takes a string (or undefined to remove the line)",
+		"noticeNoID":           "ERR: edge: $.ui.notice: takes (tool_use_id, text)",
+		"noticeRemove":         "true",
+		"notify":               "{\"isSent\":false,\"reason\":\"no-surface\"}",
+		"notifyBad":            "ERR: edge: $.ui.notify: takes a string",
+		"placeBad":             "ERR: edge: $.ui.place: takes { id }: 1-64 of letters, digits, _ or -",
+		"status":               "true",
+		"statusBad":            "ERR: edge: $.ui.status: takes a string (or undefined to remove the line)",
+		"statusRemove":         "true",
+		"toast":                "true",
+		"toastBad":             "ERR: edge: $.ui.toast: takes a string (or undefined to remove the key's line)",
+		"toastKey":             "ERR: edge: $.ui.toast: key is 1 to 64 of letters, digits, _ and -",
+		"toastKeyNoPlace":      "ERR: edge: $.ui.toast: key is refused without place: \"bar\"",
+		"toastMs":              "ERR: edge: $.ui.toast: timeoutMs is a number of milliseconds",
+		"toastPlace":           "ERR: edge: $.ui.toast: place is \"bar\" or left out",
+		"toastPriority":        "ERR: edge: $.ui.toast: priority is \"low\" or \"medium\"",
+		"toastPriorityNoPlace": "ERR: edge: $.ui.toast: priority is refused without place: \"bar\"",
+		"toastRemove":          "true",
+		"toastRemoveNoKey":     "ERR: edge: $.ui.toast: undefined removes a line by its key: give { place: \"bar\", key }",
 	})
 }
