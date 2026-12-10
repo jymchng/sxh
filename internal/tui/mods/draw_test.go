@@ -124,8 +124,13 @@ func TestDrawPaneFill(t *testing.T) {
 		{"type":"Input","props":{"key":"reply","placeholder":"reply"}}]}`)
 	d := Draw(n, 20, 0, Ctx{Fill: 5, FillScroll: 1})
 	got := strings.Split(plain(d), "\n")
-	if d.H != 5 || len(got) != 5 || got[0] != "header" || got[1] != "l2" || got[2] != "l3" || got[3] != "l4" {
+	// 3 rows for the fill: 2 of what it holds and the count row.
+	want := []string{"header", "l2", "l3", "↑ 1 more · ↓ 2 more"}
+	if d.H != 5 || len(got) != 5 || strings.Join(got[:4], "|") != strings.Join(want, "|") {
 		t.Fatalf("fill drawing (H %d):\n%s", d.H, plain(d))
+	}
+	if !strings.Contains(d.Lines[3], "\x1b[38;5;246m↑ 1 more · ↓ 2 more") {
+		t.Fatalf("the count row is not grey: %q", d.Lines[3])
 	}
 	if d.FillContent != 5 || d.FillRows != 3 || d.FillScroll != 1 {
 		t.Fatalf("fill %d/%d at %d", d.FillContent, d.FillRows, d.FillScroll)
@@ -133,9 +138,16 @@ func TestDrawPaneFill(t *testing.T) {
 	if len(d.Controls) != 1 || d.Controls[0].Y != 4 {
 		t.Fatalf("the reply field moved: %+v", d.Controls)
 	}
-	// Scrolled past the end, it stops at the last rows.
-	if d := Draw(n, 20, 0, Ctx{Fill: 5, FillScroll: 99}); d.FillScroll != 2 || strings.Split(plain(d), "\n")[3] != "l5" {
+	// At the top only what is below is counted; at the end only above.
+	if d := Draw(n, 20, 0, Ctx{Fill: 5}); strings.Split(plain(d), "\n")[3] != "↓ 3 more" {
+		t.Fatalf("top:\n%s", plain(d))
+	}
+	if d := Draw(n, 20, 0, Ctx{Fill: 5, FillScroll: 99}); d.FillScroll != 3 || strings.Split(plain(d), "\n")[2] != "l5" || strings.Split(plain(d), "\n")[3] != "↑ 3 more" {
 		t.Fatalf("clamped:\n%s", plain(d))
+	}
+	// What fits shows whole, with no count row.
+	if d := Draw(n, 20, 0, Ctx{Fill: 7}); strings.Contains(plain(d), "more") {
+		t.Fatalf("a count row with nothing hidden:\n%s", plain(d))
 	}
 	// Outside a Pane (no Fill) the Box is laid out as written.
 	if d := Draw(n, 20, 0, Ctx{}); d.FillContent != 0 {
