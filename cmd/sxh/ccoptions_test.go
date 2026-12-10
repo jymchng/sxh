@@ -26,6 +26,12 @@ var sxhCommands = map[string]bool{
 	"permission": true, "profile": true, "session": true, "turn": true, "version": true, "worker": true,
 }
 
+// sxhSubcommands are sxh's own subcommands of Claude Code's commands.
+var sxhSubcommands = map[string]bool{
+	// Store and remove a provider's API key (AUTH-01).
+	"sxh auth set": true, "sxh auth remove": true,
+}
+
 // TestOptionsMatchClaudeCode: every option and command of Claude Code
 // 2.1.341 (root, hidden ones included, and each subcommand but mcp and
 // plugin, which their packages check, and auto-mode,
@@ -52,7 +58,7 @@ func TestOptionsMatchClaudeCode(t *testing.T) {
 	}
 	problems := cmdline.CompareOptions(cc, sx, "sxh", func(path, flag string) bool {
 		if flag == "" {
-			return sxhCommands[strings.Fields(path)[1]]
+			return sxhCommands[strings.Fields(path)[1]] || sxhSubcommands[path]
 		}
 		return sxhAdditions[path+" "+flag]
 	})
@@ -65,6 +71,11 @@ func TestOptionsMatchClaudeCode(t *testing.T) {
 	for c := range sxhCommands {
 		if _, ok := sx["sxh "+c]; !ok {
 			problems = append(problems, "stale sxh command: "+c)
+		}
+	}
+	for c := range sxhSubcommands {
+		if _, ok := sx[c]; !ok {
+			problems = append(problems, "stale sxh subcommand: "+c)
 		}
 	}
 	for _, p := range problems {
