@@ -1,0 +1,40 @@
+▝▜██████▀  Opus 4.6 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/retryn/proj
+
+▎ Debug mode enabled · logging to /home/sxh-user1/.cache/retryn/cfg/debug/e0bdadd6-c714-4732-a8a2-b6e0b45e2f75.txt
+
+❯ /clear
+
+❯ RUNA again please
+
+  Did not run 2 calls
+  ⎿  $ mkdir -p /tmp/retryn-a
+  ⎿  2 actions blocked by auto mode · /permissions to review
+
+● OKDEFAULT
+
+✻ Churned for 12s · done 7:21 PM
+
+❯ SLOW one please
+
+● SLOWDONE
+
+✻ Baked for 36s · done 7:23 PM
+
+❯ SLOW two please
+
+✻ Enchanting… (59s)
+  ⎿  Tip: Use /permissions to pre-approve and pre-deny bash, edit, and MCP tools
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Permissions  Recently blocked   Allow   Ask   Deny   Auto mode   Workspace
+
+  Commands auto mode recently blocked. Approving adds no rule.
+
+    1. ✔ Touch b     Auto mode: canned block for the retry study
+  ❯ 2. ✔ Make dir a  Auto mode: canned block for the retry study
+     esc to approve 2 blocked calls
+  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+   mkdir -p /tmp/retryn-a
+  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+  r to retry · enter to approve · esc to approve 2 blocked

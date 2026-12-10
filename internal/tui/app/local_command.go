@@ -508,7 +508,13 @@ func styleMatches(th *theme.Theme, re *regexp.Regexp, line string) string {
 // under "⎿" in the text colour (stderr in the error colour), wrapped.
 func localCommandBlock(lc localCommand, c transcript.RenderCtx) []string {
 	if lc.Retry != nil {
-		return transcript.RetryNotice(*lc.Retry, c)
+		switch {
+		case lc.Retry.Hidden:
+			return nil // the grant held for the next prompt
+		case !lc.Retry.Record:
+			return transcript.RetryNotice(*lc.Retry, c)
+		}
+		// The /permissions record after the notice: a command record.
 	}
 	th := c.O.Theme
 	out := transcript.UserPrompt(lc.line(), c.W, c.O, transcript.UserPromptStyle{Glyph: true, Plain: true})

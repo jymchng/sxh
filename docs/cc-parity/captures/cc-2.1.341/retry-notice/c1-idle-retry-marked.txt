@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 4.6 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/retryn/proj
+
+▎ Debug mode enabled · logging to /home/sxh-user1/.cache/retryn/cfg/debug/e0bdadd6-c714-4732-a8a2-b6e0b45e2f75.txt
+
+❯ /clear
+
+❯ RUNA third
+
+  Did not run 2 calls
+  ⎿  $ mkdir -p /tmp/retryn-a
+  ⎿  2 actions blocked by auto mode · /permissions to review
+
+● OKDEFAULT
+
+✻ Cogitated for 5s · done 7:29 PM
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Permissions  Recently blocked   Allow   Ask   Deny   Auto mode   Workspace
+
+  Commands auto mode recently blocked. Approving adds no rule.
+
+    1. ✔ Touch b (retry)     Auto mode: canned block for the retry study
+  ❯ 2. ✔ Make dir a (retry)  Auto mode: canned block for the retry study
+     esc to retry 2 blocked calls
+  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+   mkdir -p /tmp/retryn-a
+  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+  r to retry · enter to approve · esc to retry 2 blocked

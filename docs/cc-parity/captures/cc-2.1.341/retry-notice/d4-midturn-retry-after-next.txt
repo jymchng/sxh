@@ -1,0 +1,40 @@
+
+❯ /clear
+
+❯ RUNA third
+
+  Did not run 2 calls
+  ⎿  $ mkdir -p /tmp/retryn-a
+  ⎿  2 actions blocked by auto mode · /permissions to review
+
+● OKDEFAULT
+
+✻ Cogitated for 5s · done 7:29 PM
+
+∷ Told Claude it may retry touch /tmp/retryn-b, mkdir -p /tmp/retryn-a. Auto mode checks them again; this adds no rule.
+
+❯ /permissions
+
+● OKDEFAULT
+
+✻ Sautéed for 10s · done 7:29 PM
+
+❯ SLOW three
+
+∷ At your next prompt, Claude will be told it may retry touch /tmp/retryn-b, mkdir -p /tmp/retryn-a. Auto mode checks
+  them again; this adds no rule.
+
+● SLOWDONE
+
+✻ Sautéed for 1m 2s · done 7:31 PM
+
+❯ NEXT after midturn retry
+
+● NEXTDONE
+
+✻ Brewed for 1s · done 7:32 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)                                                                           Debug
