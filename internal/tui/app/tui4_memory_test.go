@@ -350,11 +350,6 @@ func TestMemoryUpdatedEventRereadsTheLists(t *testing.T) {
 	}
 }
 
-
-
-
-
-
 // ---- /remember ----
 
 func scriptRemember(l *daemonlink.FakeLink) {

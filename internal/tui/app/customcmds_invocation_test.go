@@ -261,7 +261,6 @@ func TestSkillMenuEnterAndTab(t *testing.T) {
 	}
 }
 
-
 // TestStackedSkills (EXT-06, CMD-48): "/x /my-skill text" asks the
 // daemon for the stack and submits one command turn: the line as typed,
 // the trailing text as the arguments, the stacked command's prompt, the
