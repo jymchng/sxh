@@ -80,6 +80,7 @@ type renderedMsg struct {
 	seq        int // a render shown with its progress message (renderProgress)
 	name, args string
 	prompt     string
+	mod        bool     // a hooks module's command: it ran in the daemon
 	shellExp   bool     // the template has !`cmd`
 	ranShell   bool     // the render was asked to run them (run_shell)
 	shellRan   int      // commands the daemon ran
@@ -366,6 +367,7 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 			Effort         string            `json:"effort"`
 			Fork           bool              `json:"fork"`
 			Notice         string            `json:"notice"`
+			Mod            bool              `json:"mod"`
 			AllowedTools   []string          `json:"allowed_tools"`
 			Arguments      string            `json:"arguments"`
 			StackWarnings  []string          `json:"stack_warnings"`
@@ -389,7 +391,7 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 		err := link.Call(ctx, "commands.render", params, &res)
 		r := renderedMsg{seq: seq, name: name, args: args, prompt: res.Prompt, shellExp: res.ShellExpansion,
 			ranShell: runShell, shellRan: len(res.ShellRan), effort: res.Effort, fork: res.Fork,
-			invocation: invocation, notice: res.Notice, allowed: res.AllowedTools, err: err}
+			invocation: invocation, notice: res.Notice, allowed: res.AllowedTools, mod: res.Mod, err: err}
 		for _, sc := range res.Stacked {
 			if strings.TrimSpace(sc.Prompt) == "" {
 				continue
@@ -495,6 +497,9 @@ func (m *Model) rendered(r renderedMsg) tea.Cmd {
 	if r.err != nil {
 		m.customFailed(r.name, r.args, r.err)
 		return nil
+	}
+	if r.mod {
+		return nil // a mod's command ran in the daemon, its row recorded there
 	}
 	if r.fork && m.gate(gateSkillFork) {
 		return m.runSkill(r.name, r.args, r.notice)

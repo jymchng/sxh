@@ -100,6 +100,11 @@ type CommandRender struct {
 	// .notice) or the record of a forked run (session
 	// .record_local_command notice).
 	Notice string `json:"notice,omitempty"`
+	// Mod is true for a command a hooks module registered: it already
+	// ran (command.run) and Output is its row ("<plugin>: <text>"),
+	// recorded with the conversation; the client submits nothing.
+	Mod    bool   `json:"mod,omitempty"`
+	Output string `json:"output,omitempty"`
 	// With stack (feature command_stack), when the arguments started
 	// with more commands ("/a /b text"): Stacked are those commands,
 	// rendered; Arguments the trailing arguments every one of them got;

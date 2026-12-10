@@ -147,30 +147,33 @@ func (m *Module) run(ctx context.Context, snap *snapshot, hr hookRun, ev, subjec
 		}
 	}()
 	var used []string
-	res := m.runner.DispatchObserved(ctx, snap.hooks, ev, subject, dir, payload, hooks.Observer{
-		Start: func(index, n int, h hooks.Hook) {
-			total = n
-			if h.Plugin != "" {
-				used = append(used, h.Plugin)
-			}
-			status := clipText(h.StatusText(), 200)
-			progress("running", index, n, status)
-			if every := HookHeartbeatInterval(); index == 1 && every > 0 && hr.log != "" {
-				stopBeat = make(chan struct{})
-				go m.hookHeartbeat(ctx, hr, ev, n, status, every, stopBeat)
-			}
-		},
-		Done: func(o hooks.Outcome) {
-			if hr.cannotBlock != "" && o.Blocked {
-				// Say what happened rather than report a block that did
-				// not take place.
-				o.Blocked = false
-				if o.Message != "" {
-					o.Message = hr.cannotBlock + ": " + o.Message
+	// mods: classic.<Event> hooks stand in the same chain.
+	res := hooks.RunClassic(ctx, ev, payload, func(ctx context.Context, payload hooks.Payload) hooks.Result {
+		return m.runner.DispatchObserved(ctx, snap.hooks, ev, subject, dir, payload, hooks.Observer{
+			Start: func(index, n int, h hooks.Hook) {
+				total = n
+				if h.Plugin != "" {
+					used = append(used, h.Plugin)
 				}
-			}
-			m.record(hr.log, hr.turnID, hr.tool, hr.callID, o)
-		},
+				status := clipText(h.StatusText(), 200)
+				progress("running", index, n, status)
+				if every := HookHeartbeatInterval(); index == 1 && every > 0 && hr.log != "" {
+					stopBeat = make(chan struct{})
+					go m.hookHeartbeat(ctx, hr, ev, n, status, every, stopBeat)
+				}
+			},
+			Done: func(o hooks.Outcome) {
+				if hr.cannotBlock != "" && o.Blocked {
+					// Say what happened rather than report a block that did
+					// not take place.
+					o.Blocked = false
+					if o.Message != "" {
+						o.Message = hr.cannotBlock + ": " + o.Message
+					}
+				}
+				m.record(hr.log, hr.turnID, hr.tool, hr.callID, o)
+			},
+		})
 	})
 	if total > 0 {
 		progress("done", len(res.Outcomes), total, "")
@@ -283,7 +286,7 @@ func (m *Module) preToolUse(ctx context.Context, call *agent.ToolCallInfo) (*too
 		return nil, nil
 	}
 	shell := monitorShellHooks(snap.hooks, call)
-	if len(shell) == 0 && len(hooks.Select(snap.hooks, hooks.PreToolUse, call.Name)) == 0 {
+	if len(shell) == 0 && len(hooks.Select(snap.hooks, hooks.PreToolUse, call.Name)) == 0 && !hooks.ClassicHooked(call.SessionID, hooks.PreToolUse) {
 		return nil, nil
 	}
 	res := m.run(ctx, snap, hookRun{log: call.SessionID, turnID: call.TurnID, tool: call.Name, callID: call.CallID},
@@ -602,19 +605,21 @@ func (m *Module) onMidTurnPrompt(ctx context.Context, t application.TurnStart) (
 
 // userPromptSubmit dispatches the UserPromptSubmit hooks of a prompt.
 func (m *Module) userPromptSubmit(ctx context.Context, snap *snapshot, t application.TurnStart) application.TurnStartDecision {
-	if len(hooks.Select(snap.hooks, hooks.UserPromptSubmit, "")) == 0 {
+	if len(hooks.Select(snap.hooks, hooks.UserPromptSubmit, "")) == 0 && !hooks.ClassicHooked(t.SessionID, hooks.UserPromptSubmit) {
 		return application.TurnStartDecision{}
 	}
 	var used []string
-	res := m.runner.DispatchObserved(ctx, snap.hooks, hooks.UserPromptSubmit, "", t.WorkspacePath, hooks.Payload{
+	res := hooks.RunClassic(ctx, hooks.UserPromptSubmit, hooks.Payload{
 		SessionID: t.SessionID, TurnID: t.TurnID, Prompt: t.Input, Source: promptSource(t),
-	}, hooks.Observer{
-		Start: func(_, _ int, h hooks.Hook) {
-			if h.Plugin != "" {
-				used = append(used, h.Plugin)
-			}
-		},
-		Done: func(o hooks.Outcome) { m.record(t.SessionID, t.TurnID, "", "", o) },
+	}, func(ctx context.Context, payload hooks.Payload) hooks.Result {
+		return m.runner.DispatchObserved(ctx, snap.hooks, hooks.UserPromptSubmit, "", t.WorkspacePath, payload, hooks.Observer{
+			Start: func(_, _ int, h hooks.Hook) {
+				if h.Plugin != "" {
+					used = append(used, h.Plugin)
+				}
+			},
+			Done: func(o hooks.Outcome) { m.record(t.SessionID, t.TurnID, "", "", o) },
+		})
 	})
 	if len(used) > 0 {
 		m.notePluginsUsed(snap, used...)

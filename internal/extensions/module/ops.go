@@ -203,6 +203,7 @@ func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.Comman
 		}
 		res.Commands = append(res.Commands, e.info)
 	}
+	res.Commands = modsCommands(ctx, sessionID, res.Commands) // mods: registered commands, command.describe
 	res.Problems = problemsOf(append(append([]extensions.Problem(nil), snap.problems...), probs...))
 	taken := map[string]bool{}
 	for _, c := range res.Commands {
@@ -248,6 +249,14 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 	name = strings.TrimPrefix(strings.TrimSpace(name), "/")
 	if name == "" {
 		return dto.CommandRender{}, invalid("name is required")
+	}
+	if f := extensions.ModsRunCommand; f != nil { // mods: a command a hooks module registered
+		if out, handled, err := f(ctx, sessionID, name, arguments); handled {
+			if err != nil {
+				return dto.CommandRender{}, conflict("%v", err)
+			}
+			return dto.CommandRender{Name: name, Kind: string(extensions.KindCommand), Mod: true, Output: out}, nil
+		}
 	}
 	snap, err := m.view(ctx, sessionID, false)
 	if err != nil {
@@ -363,6 +372,7 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		if out.Prompt, err = render(m.withVars(ctx, sessionID, snap, *e.skill), arguments, run); err != nil {
 			return dto.CommandRender{}, renderError(ctx, err)
 		}
+		out.Prompt = extensions.SkillPromptForSession(ctx, sessionID, *e.skill, arguments, out.Prompt) // mods: skill.prompt
 	default:
 		args, err := promptArguments(e.prompt, arguments)
 		if err != nil {
@@ -1145,4 +1155,38 @@ func (m *Module) PluginValidate(path string) (dto.PluginValidateResult, error) {
 		Digest: r.Digest, Components: comps, Counts: r.Counts, Executables: nonNil(r.Executables),
 		Hosts: hosts, UndeclaredHosts: nonNil(r.UndeclaredHosts), Errors: nonNil(r.Errors), Warnings: nonNil(r.Warnings),
 	}, nil
+}
+
+// modsCommands adds the commands the session's hooks modules registered
+// and runs command.describe over the list (internal/extensions
+// mods_seam.go).
+func modsCommands(ctx context.Context, sessionID string, list []dto.CommandInfo) []dto.CommandInfo {
+	if f := extensions.ModsCommands; f != nil {
+		have := map[string]bool{}
+		for _, c := range list {
+			have[c.Name] = true
+		}
+		for _, c := range f(ctx, sessionID) {
+			if have[c.Name] {
+				continue
+			}
+			list = append(list, dto.CommandInfo{Name: c.Name, Kind: string(extensions.KindCommand), Description: c.Description,
+				ArgumentHint: c.ArgumentHint, Scope: "user", Source: "plugin:" + c.Plugin, Plugin: c.Plugin, Aliases: c.Aliases, Unlisted: c.Hidden})
+		}
+	}
+	f := extensions.ModsDescribe
+	if f == nil || len(list) == 0 {
+		return list
+	}
+	in := make([]extensions.CommandDescription, len(list))
+	for i, c := range list {
+		in[i] = extensions.CommandDescription{Name: c.Name, Description: c.Description, ArgumentHint: c.ArgumentHint, Hidden: c.Unlisted, Plugin: c.Plugin}
+	}
+	out := f(ctx, sessionID, in)
+	for i := range list {
+		if i < len(out) {
+			list[i].Description, list[i].ArgumentHint, list[i].Unlisted = out[i].Description, out[i].ArgumentHint, out[i].Hidden
+		}
+	}
+	return list
 }

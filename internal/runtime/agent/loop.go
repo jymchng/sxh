@@ -725,23 +725,31 @@ func (l *Loop) runTool(ctx context.Context, hooks *Hooks, info TurnInfo, use pro
 	case !ok:
 		res = tools.Result{Output: hooks.unavailableText(ctx, info, use.Name, use.Input), IsError: true, NotRun: true}
 	default:
-		pre, err := hooks.beforeTool(ctx, call)
+		// mods: the call runs beneath the hooks modules' tool.call hooks.
+		var err error
+		res, err = tools.WrapModsCall(ctx, tools.Call{SessionID: info.SessionID, TurnID: info.TurnID, CallID: use.CallID,
+			RequestedBy: "agent", Name: use.Name, Input: call.Input}, func(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+			call.Input = input
+			pre, err := hooks.beforeTool(ctx, call)
+			if err != nil {
+				return tools.Result{}, err
+			}
+			if pre != nil {
+				return *pre, nil
+			}
+			res, execErr := l.executor.ExecuteCall(tools.WithHookDecision(ctx, call.HookDecision), tools.Call{
+				SessionID: info.SessionID, TurnID: info.TurnID, CallID: use.CallID,
+				RequestedBy: "agent", Name: use.Name, Input: call.Input,
+				MessageID: fmt.Sprintf("%s:%d", info.TurnID, info.Iteration),
+			})
+			if execErr != nil {
+				res.Output = fmt.Sprintf("tool execution aborted: %v", execErr)
+				res.IsError = true
+			}
+			return res, nil
+		})
 		if err != nil {
 			return tools.Result{}, err
-		}
-		if pre != nil {
-			res = *pre
-			break
-		}
-		r, execErr := l.executor.ExecuteCall(tools.WithHookDecision(ctx, call.HookDecision), tools.Call{
-			SessionID: info.SessionID, TurnID: info.TurnID, CallID: use.CallID,
-			RequestedBy: "agent", Name: use.Name, Input: call.Input,
-			MessageID: fmt.Sprintf("%s:%d", info.TurnID, info.Iteration),
-		})
-		res = r
-		if execErr != nil {
-			res.Output = fmt.Sprintf("tool execution aborted: %v", execErr)
-			res.IsError = true
 		}
 	}
 	hooks.afterTool(ctx, call, &res)
