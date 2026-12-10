@@ -25,7 +25,7 @@ func TestClientsDoNotLinkDaemonInternals(t *testing.T) {
 		"internal/storage", "internal/application", "internal/server", "internal/history",
 		"internal/agents", "internal/providers", "internal/scheduler", "internal/procs",
 		"internal/permissions", "internal/usage", "internal/messaging", "internal/tools",
-		"internal/actor", "internal/workers", "internal/extensions",
+		"internal/actor", "internal/workers", "internal/extensions", "internal/mods",
 	}
 	for _, pkg := range []string{"./cmd/sxh", "./internal/tui/...", "./internal/cli/...", "./pkg/client/..."} {
 		cmd := exec.Command(goBin, "list", "-deps", pkg)

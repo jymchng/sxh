@@ -20,9 +20,13 @@ type sink struct {
 	stderr  []string
 }
 
-func (s *sink) Notice(p, t string) { s.mu.Lock(); s.notices = append(s.notices, p+": "+t); s.mu.Unlock() }
-func (s *sink) Debug(t string)     { s.mu.Lock(); s.debugs = append(s.debugs, t); s.mu.Unlock() }
-func (s *sink) Stderr(t string)    { s.mu.Lock(); s.stderr = append(s.stderr, t); s.mu.Unlock() }
+func (s *sink) Notice(p, t string) {
+	s.mu.Lock()
+	s.notices = append(s.notices, p+": "+t)
+	s.mu.Unlock()
+}
+func (s *sink) Debug(t string)  { s.mu.Lock(); s.debugs = append(s.debugs, t); s.mu.Unlock() }
+func (s *sink) Stderr(t string) { s.mu.Lock(); s.stderr = append(s.stderr, t); s.mu.Unlock() }
 func (s *sink) all() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -182,10 +186,10 @@ func TestTiersMatchersAndGlobs(t *testing.T) {
 		sp := writeMod(t, dir, name, "register.js", `
 export function register(on) {
   on('prompt.submit', { text: [/^go/, 'stop'] }, async ($, e, next) => {
-    const r = await next({ ...e, text: e.text + ' ` + name + `' })
+    const r = await next({ ...e, text: e.text + ' `+name+`' })
     return r
   })
-  on('classic.*', ($, e, next) => next({ ...e, seen: (e.seen || '') + '` + name + `' }))
+  on('classic.*', ($, e, next) => next({ ...e, seen: (e.seen || '') + '`+name+`' }))
 }`)
 		sp.Tier = tier
 		return sp
