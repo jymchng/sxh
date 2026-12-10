@@ -10,10 +10,10 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
-// toast-dropped-narrow (E2E gap): at 40x12 and 60x20 a toast is shown
-// whole (wrapped onto a second notifications row when it does not fit one), the
-// composer keeps its prompt row, and the frame stays exactly h rows of at
-// most w cells.
+// toast-dropped-narrow (E2E gap): at 40x12 and 60x20 a toast is shown,
+// cut to one notifications row with "…" when it does not fit (Claude Code
+// 2.1.341, CMD-80), the composer keeps its prompt row, and the frame
+// stays exactly h rows of at most w cells.
 func TestToastVisibleAtNarrowSizes(t *testing.T) {
 	const long = "permission modes needs daemon support (permission_modes)"
 	for _, sz := range [][2]int{{40, 12}, {60, 20}} {
@@ -27,8 +27,14 @@ func TestToastVisibleAtNarrowSizes(t *testing.T) {
 		for _, l := range lines {
 			flat = append(flat, strings.TrimSpace(l))
 		}
-		if !strings.Contains(strings.Join(flat, " "), long) {
-			t.Fatalf("%dx%d: toast not shown whole:\n%s", sz[0], sz[1], scr)
+		row := -1
+		for i, l := range flat {
+			if strings.HasPrefix(l, "permission modes needs") {
+				row = i
+			}
+		}
+		if row < 0 || !strings.HasSuffix(flat[row], "…") || !strings.HasPrefix(lines[row], "  permission") {
+			t.Fatalf("%dx%d: toast not shown cut on one row:\n%s", sz[0], sz[1], scr)
 		}
 		prompt := -1
 		for i, l := range lines {
