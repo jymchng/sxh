@@ -278,28 +278,34 @@ func TestChangedReadsNote(t *testing.T) {
 	}
 	touchLater(t, filepath.Join(dir, "sub/q.txt"))
 	touchLater(t, filepath.Join(dir, "s1.txt"))
-	for cmd, want := range map[string]string{
-		"sed -i 's/one/uno/' sub/q.txt s1.txt && echo done": "[This command modified 2 files you've previously read: sub/q.txt, s1.txt. Call Read before editing.]",
-		"npx prettier --write .":                            "[This command modified 2 files you've previously read: sub/q.txt, s1.txt. Call Read before editing.]",
-		"echo extra >> s1.txt":                              "",
-		"python3 -c 'pass'":                                 "",
-		"gofmt -l .":                                        "",
-		"go fmt ./...":                                      "[This command modified 2 files you've previously read: sub/q.txt, s1.txt. Call Read before editing.]",
+	for _, c := range []struct{ cmd, want string }{
+		{"echo extra >> s1.txt", ""},
+		{"python3 -c 'pass'", ""},
+		{"gofmt -l .", ""},
+		{"sed -i 's/one/uno/' sub/q.txt s1.txt && echo done", "[This command modified 2 files you've previously read: sub/q.txt, s1.txt. Call Read before editing.]"},
+		// Named once per change (live: the next rewriting command named
+		// only the file it changed again).
+		{"npx prettier --write .", ""},
 	} {
-		if got := changedReadsNote("ses_marker", cmd, dir); got != want {
-			t.Errorf("%s: %q, want %q", cmd, got, want)
+		if got := changedReadsNote("ses_marker", c.cmd, dir); got != c.want {
+			t.Errorf("%s: %q, want %q", c.cmd, got, c.want)
 		}
 	}
-	if got := changedReadsNote("ses_marker", "black x.py", filepath.Join(dir, "sub")); got != "[This command modified 2 files you've previously read: q.txt, "+filepath.Join(dir, "s1.txt")+". Call Read before editing.]" {
+	later := time.Now().Add(4 * time.Second)
+	if err := os.Chtimes(filepath.Join(dir, "s1.txt"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	if got := changedReadsNote("ses_marker", "go fmt ./...", filepath.Join(dir, "sub")); got != "[This command modified 1 file you've previously read: "+filepath.Join(dir, "s1.txt")+". Call Read before editing.]" {
 		t.Errorf("from sub: %q", got)
 	}
 	// Through Bash: the note follows the output, or stands alone.
 	res := call("Bash", map[string]any{"command": "sed -i 's/one/uno/' s2.txt && echo done"})
-	if res.Output != "done\n[This command modified 3 files you've previously read: sub/q.txt, s1.txt, s2.txt. Call Read before editing.]" {
+	if res.Output != "done\n[This command modified 1 file you've previously read: s2.txt. Call Read before editing.]" {
 		t.Fatalf("bash: %q", res.Output)
 	}
+	touchLater(t, filepath.Join(dir, "sub/q.txt"))
 	res = call("Bash", map[string]any{"command": "sed -i 's/uno/eins/' s2.txt"})
-	if res.Output != "[This command modified 3 files you've previously read: sub/q.txt, s1.txt, s2.txt. Call Read before editing.]" {
+	if res.Output != "[This command modified 2 files you've previously read: sub/q.txt, s2.txt. Call Read before editing.]" {
 		t.Fatalf("bash, no output: %q", res.Output)
 	}
 }

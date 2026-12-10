@@ -63,6 +63,10 @@ type fileRead struct {
 	// state is current" note, whatever changed on disk since, and no
 	// staleness check applies.
 	shell bool
+	// noted is the modification time a Bash note last reported the file
+	// changed at (changedReadsNote): it is not named again until it
+	// changes again.
+	noted int64
 }
 
 // full reports whether the read showed the whole file (Claude Code KG:
@@ -334,7 +338,8 @@ var writeCommandMarkers = regexp.MustCompile(`--write|--fix|--in-place|--auto-co
 //	[This command modified 2 files you've previously read: sub/q.txt, s1.txt. Call Read before editing.]
 //
 // The files are listed in the order they were read, relative to dir when
-// inside it. "" when the command does not match or no such file changed.
+// inside it; a file is named once per change (live: a second rewriting
+// command names only the files it changed again). "" when the command does not match or no such file changed.
 func changedReadsNote(sessionID, command, dir string) string {
 	if sessionID == "" || !writeCommandMarkers.MatchString(command) {
 		return ""
@@ -344,9 +349,15 @@ func changedReadsNote(sessionID, command, dir string) string {
 		for el := s.order.Back(); el != nil; el = el.Prev() {
 			p := el.Value.(string)
 			st, err := os.Stat(p)
-			if err != nil || mtimeMillis(st.ModTime()) <= s.reads[p].mtime {
+			if err != nil {
 				continue
 			}
+			r, m := s.reads[p], mtimeMillis(st.ModTime())
+			if m <= max(r.mtime, r.noted) {
+				continue
+			}
+			r.noted = m
+			s.reads[p] = r
 			name := p
 			if rel, err := filepath.Rel(dir, p); err == nil && dir != "" && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 				name = rel
