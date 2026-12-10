@@ -24,7 +24,9 @@ export const register: Register = on => {
   })
 
   on('tool.run', { tool: 'mcp__probe__echo' }, async ($, e) => {
-    return { result: { echoed: e.text }, content: [{ type: 'text', text: `echo: ${e.text}` }] }
+    // The result of a mod tool must be a string or a content-block array:
+    // an object fails "does not match its output shape" (captured live).
+    return { result: `echo: ${e.text}` }
   })
 
   on('command.run', { command: 'probe' }, async ($, e) => {

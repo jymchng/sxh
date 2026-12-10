@@ -1,0 +1,40 @@
+                                                [2m╭────────────────────╮[48;5;235m│[0m[48;5;235m                                               [38;5;246m✕[39m
+[49m                                                [2m│[0m [38;5;246mturn-band[39m          [2m│[48;5;235m│[0m[38;5;246m[48;5;235mdone mcp__probe__echo[39m
+[38;5;246m[48;5;237m❯ [38;5;231mRUNMODTOOL now[39m                                [2m[49m│[0m That turn took 17s [2m│[48;5;235m│[0m[48;5;235m
+[49m                                                [2m╰────────────────────╯[48;5;235m│[0m[48;5;235m
+[38;5;211m[49m●[39m [1mprobe - echo (MCP)[0m(text: "ping")                                    [2m[48;5;235m│[0m[48;5;235m
+[38;5;246m[49m  ⎿  [38;5;211mError: tool.run step resolved mcp__probe__echo with a result that[2m[39m[48;5;235m│[0m[48;5;235m
+[49m     [38;5;211mdoes not match its output shape: [[39m                               [2m[48;5;235m│[0m[48;5;235m
+[49m     [38;5;211m  {[39m                                                              [2m[48;5;235m│[0m[48;5;235m
+[49m     [38;5;211m    "code": "invalid_union",[39m                                     [2m[48;5;235m│[0m[48;5;235m
+[49m     [38;5;211m    "errors": [[39m                                                  [2m[48;5;235m│[0m[48;5;235m
+[49m     [38;5;211m      [[39m                                                          [2m[48;5;235m│[0m[48;5;235m
+[49m     [38;5;211m        {[39m                                                        [2m[48;5;235m│[0m[48;5;235m
+[49m     [38;5;211m          "expected": "string",[39m                                  [2m[48;5;235m│[0m[48;5;235m
+[49m     [38;5;211m          "code": "invalid_type",[39m                                [2m[48;5;235m│[0m[48;5;235m
+[49m     [38;5;211m          "path": [],[39m                                            [2m[48;5;235m│[0m[48;5;235m
+[49m     [38;5;211m          "message": "Invalid input: expected string, received [39m  [2m[48;5;235m│[0m[48;5;235m
+[49m     [38;5;211mobject"[39m                                                          [2m[48;5;235m│[0m[48;5;235m
+[49m     [38;5;246m… +23 lines [39m                                                     [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[38;5;220m[49m∷[39m [3m[38;5;246mAuto mode can't check actions in this session. Its safety [0m          [2m[48;5;235m│[0m[48;5;235m
+[49m  [3m[38;5;246mcheck runs on the server, and your requests go through [0m             [2m[48;5;235m│[0m[48;5;235m
+[49m  [3m[38;5;246m127.0.0.1:46469, which doesn't pass it through. Actions that[0m        [2m[48;5;235m│[0m[48;5;235m
+[49m  [3m[38;5;246mneed the check now ask for your approval. To work without [0m          [2m[48;5;235m│[0m[48;5;235m
+[49m  [3m[38;5;246mthese prompts, use another permission mode (shift+tab to [0m           [2m[48;5;235m│[0m[48;5;235m
+[49m  [3m[38;5;246mswitch). To use auto mode, ask whoever runs 127.0.0.1:46469 [0m        [2m[48;5;235m│[0m[48;5;235m
+[49m  [3m[38;5;246mto pass Claude Code's server-side safety check through: [0m            [2m[48;5;235m│[0m[48;5;235m
+[49m  [3m[38;5;246mhttps://code.claude.com/docs/en/permission-modes#server-side[0m        [2m[48;5;235m│[0m[48;5;235m
+[49m  [3m[38;5;246m-classifier-review[0m                                                  [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[38;5;231m[49m●[39m OK from stub.                                                       [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[38;5;246m[49m✻[39m [38;5;246mBrewed for 0s · done 8:48 AM[39m                                        [2m[48;5;235m│[0m[48;5;235m
+[38;5;246m[49mLast turn: 17s, 1 tool calls [1m[39m[ Hide ][0m                             [38;5;246m[-][39m [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[38;5;244m[49m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⚠ hello: hello status[39m
+  [38;5;220m⚠ paper-look: no attached desktop or mobile client draws themes yet; the theme stands and draws when one attaches[39m
+  [38;5;220m⏵⏵ auto mode on[38;5;246m (shift+tab to cycle)[39m

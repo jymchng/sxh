@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.339
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/ai-slave2/.cache/modlive/ws
+
+
+❯ /clear
+
+∷ guard: This mod is now loaded.
+
+∷ paper-look: This mod is now loaded.
+
+∷ tool-calls: This mod is now loaded.
+
+∷ turn-band: This mod is now loaded.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⚠ hello: hello status
+  ⚠ paper-look: no attached desktop or mobile client draws themes yet; the theme stands and draws when one attaches
+  ⏵⏵ auto mode on (shift+tab to cycle)

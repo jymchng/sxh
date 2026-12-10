@@ -1,0 +1,40 @@
+                                                                      │                                               ✕
+ ▐▛███▛█   Claude Code v2.1.339                                       │runs mcp__probe__echo
+▝▜██████▀  Opus 5.5 · API Usage Billing                               │
+ ▝▝   ▝▝   /home/ai-slave2/.cache/modlive/ws                          │
+                                                                      │
+                                                                      │
+❯ /clear                                                              │
+                                                                      │
+❯ RUNMODTOOL now                                                      │
+                                                                      │
+● probe - echo (MCP)(text: "ping")                                    │
+                                                                      │
+∷ Auto mode can't check actions in this session. Its safety           │
+  check runs on the server, and your requests go through              │
+  127.0.0.1:46469, which doesn't pass it through. Actions that        │
+  need the check now ask for your approval. To work without           │
+  these prompts, use another permission mode (shift+tab to            │
+  switch). To use auto mode, ask whoever runs 127.0.0.1:46469         │
+  to pass Claude Code's server-side safety check through:             │
+  https://code.claude.com/docs/en/permission-modes#server-side        │
+  -classifier-review                                                  │
+                                                                      │
+                                                                      │
+──────────────────────────────────────────────────────────────────────│
+ Tool use                                                             │
+ probe — Echo Tool: (MCP)                                             │
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌│
+ text: "ping"                                                         │
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌│
+ About the probe — Echo Tool:                                         │
+ │ Echoes its text back. Use when the user says RUNMODTOOL.           │
+                                                                      │
+ │ Auto mode can't check actions in this session, so this one         │
+ │ needs your approval                                                │
+                                                                      │
+ Do you want to proceed?                                              │
+ ❯ No                                                                 │
+   Yes                                                                │
+                                                                      │
+ Tab to amend · Esc to cancel                                         │

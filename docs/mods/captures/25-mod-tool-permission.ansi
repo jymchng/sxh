@@ -1,0 +1,40 @@
+                                                                      [2m[48;5;235m│[0m[48;5;235m                                               [38;5;246m✕[39m
+[38;5;174m[49m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.339[39m                                       [2m[48;5;235m│[0m[48;5;235mruns mcp__probe__echo
+[38;5;174m[49m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · API Usage Billing[39m                               [2m[48;5;235m│[0m[48;5;235m
+[38;5;174m[49m ▝▝   ▝▝ [39m  [38;5;246m/home/ai-slave2/.cache/modlive/ws[39m                          [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[38;5;246m[48;5;237m❯[39m [38;5;231m/clear[39m                                                              [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[38;5;246m[48;5;237m❯ [38;5;231mRUNMODTOOL now[39m                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[38;5;246m[49m●[39m [1mprobe - echo (MCP)[0m(text: "ping")                                    [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[38;5;220m[49m∷[39m [3m[38;5;246mAuto mode can't check actions in this session. Its safety [0m          [2m[48;5;235m│[0m[48;5;235m
+[49m  [3m[38;5;246mcheck runs on the server, and your requests go through [0m             [2m[48;5;235m│[0m[48;5;235m
+[49m  [3m[38;5;246m127.0.0.1:46469, which doesn't pass it through. Actions that[0m        [2m[48;5;235m│[0m[48;5;235m
+[49m  [3m[38;5;246mneed the check now ask for your approval. To work without [0m          [2m[48;5;235m│[0m[48;5;235m
+[49m  [3m[38;5;246mthese prompts, use another permission mode (shift+tab to [0m           [2m[48;5;235m│[0m[48;5;235m
+[49m  [3m[38;5;246mswitch). To use auto mode, ask whoever runs 127.0.0.1:46469 [0m        [2m[48;5;235m│[0m[48;5;235m
+[49m  [3m[38;5;246mto pass Claude Code's server-side safety check through: [0m            [2m[48;5;235m│[0m[48;5;235m
+[49m  [3m[38;5;246mhttps://code.claude.com/docs/en/permission-modes#server-side[0m        [2m[48;5;235m│[0m[48;5;235m
+[49m  [3m[38;5;246m-classifier-review[0m                                                  [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[38;5;153m[49m──────────────────────────────────────────────────────────────────────[2m[39m[48;5;235m│[0m[48;5;235m
+[49m [1m[38;5;153mTool use[0m                                                             [2m[48;5;235m│[0m[48;5;235m
+[49m [1mprobe — Echo Tool:[0m[38;5;246m (MCP)[39m                                             [2m[48;5;235m│[0m[48;5;235m
+[38;5;239m[49m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[2m[39m[48;5;235m│[0m[48;5;235m
+[49m [38;5;246mtext: [39m"ping"                                                         [2m[48;5;235m│[0m[48;5;235m
+[38;5;239m[49m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[2m[39m[48;5;235m│[0m[48;5;235m
+[49m [3mAbout the [1mprobe — Echo[0;3m Tool:[0m                                         [2m[48;5;235m│[0m[48;5;235m
+[49m [2m│[0m [3m[38;5;246mEchoes its text back. Use when the user says RUNMODTOOL.[0m           [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m [2m│[0m Auto mode can't check actions in this session, so this one         [2m[48;5;235m│[0m[48;5;235m
+[49m [2m│[0m needs your approval                                                [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m Do you want to proceed?                                              [2m[48;5;235m│[0m[48;5;235m
+[49m [38;5;153m❯[39m [38;5;153mNo[39m                                                                 [2m[48;5;235m│[0m[48;5;235m
+[49m   Yes                                                                [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m [38;5;246mTab to amend · Esc to cancel[39m                                         [2m[48;5;235m│[0m[48;5;235m
