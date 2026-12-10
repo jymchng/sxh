@@ -390,7 +390,7 @@ request that `tests/parity` compares.
 |---|---|---|
 | Q1 | The exact partial-compaction ("RECENT portion") prompt of 2.1.341 (W2b). | Capture a `/rewind` "summarize from here" on 2.1.341. |
 | Q2 | Should sxh stop `-p --resume` of a session started with another API key, as 2.1.341 does for accounts (T10)? | Owner decision. |
-| Q3 | The gated `buddy` built-in mod: follow it or record it as a deliberate difference? | Owner decision 2026-12-10: left out, a deliberate difference (docs/differences-from-cc.md; CMD-81). |
+| Q3 | The gated `buddy` built-in mod: follow it or record it as a deliberate difference? | Owner decision 2026-12-10: left out, a deliberate difference (docs/differences-from-cc.md; CMD-83). |
 | Q4 | The main-session auto-memory section: its "Step 1 … frontmatter format" sentence is now assembled from pieces; is the text the same? | Capture an interactive session with auto memory on. |
 | Q5 | What 2.1.341 does with a blank TaskCreate subject (T5), and the new trust-dialog rows (T6). | Settled live in wave 11 (see the status above). |
 | Q6 | `--dangerously-skip-sandbox` is named for `claude remote-control --only-plugins` (n.a.); no root option. Nothing for sxh unless Remote Control is ever in scope. | — |

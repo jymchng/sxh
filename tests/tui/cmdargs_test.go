@@ -43,7 +43,7 @@ func TestUnknownCommandNoticeRow(t *testing.T) {
 		if !s.Contains("∷ Unknown command: /nosuchcmd") {
 			t.Fatalf("the first notice must stay:\n%s", s.Framed())
 		}
-		// CMD-81: /buddy is left out (owner decision 2026-12-10) and
+		// CMD-83: /buddy is left out (owner decision 2026-12-10) and
 		// answers as Claude Code 2.1.341 with its gate off; the
 		// arguments get a second row (CMD-49).
 		term.Type("/buddy play")

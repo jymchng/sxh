@@ -6332,7 +6332,7 @@
     "status": "done",
     "tests": "internal/tui/app: TestMidTurnDialogDismissedNotice, TestMidTurnModelAndEffortNotices, TestMidTurnCommandResultIsTransient; internal/tui/statusline: TestNoticeRowCutsLongNotice, TestGoalSegmentPlacementAndSeparator; tests/tui (pty): TestMidTurnCommandGroups, TestImmediateCommandResultIsTransientMidTurn"
   },
-  "CMD-81": {
+  "CMD-83": {
     "impl": "none by owner decision 2026-12-10: no /buddy command, mod or companion; /buddy falls to internal/tui/app/cmd_unknown.go (unknownCommand)",
     "notes": "owner decision 2026-12-10: left out, documented in docs/differences-from-cc.md; Claude Code 2.1.341 gates it by a claude.ai login and a server flag and its speech comes from Anthropic's BuddyService.",
     "status": "n.a.",

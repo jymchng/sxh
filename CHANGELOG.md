@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- An unknown command typed with arguments gets Claude Code 2.1.341's second notice row, `∷ Args from unknown skill: <args>`, under `∷ Unknown command: /<name>`. `/buddy` is left out by owner decision (Claude Code's is a built-in mod gated by a claude.ai login and a server flag that talks to Anthropic's BuddyService), so it answers `∷ Unknown command: /buddy` as Claude Code does with its gate off; see docs/differences-from-cc.md. CMD-49, CMD-81.
+- An unknown command typed with arguments gets Claude Code 2.1.341's second notice row, `∷ Args from unknown skill: <args>`, under `∷ Unknown command: /<name>`. `/buddy` is left out by owner decision (Claude Code's is a built-in mod gated by a claude.ai login and a server flag that talks to Anthropic's BuddyService), so it answers `∷ Unknown command: /buddy` as Claude Code does with its gate off; see docs/differences-from-cc.md. CMD-49, CMD-83.
 
 ## v0.1.80 — 2026-12-10 — The caret as Claude Code draws it; session environment variables and one MCP process per session; the retry notice and slash commands mid-turn as Claude Code 2.1.341; mods area 3 follow-ups; hint fix
 
