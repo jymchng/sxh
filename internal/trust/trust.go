@@ -36,6 +36,14 @@ type Status struct {
 	// Home reports that the path is the user's home folder or contains
 	// it: a Yes there is never recorded (see Service.Set).
 	Home bool
+	// Repo is the git repository the path belongs to (Repository; ""
+	// outside one). RepoTrusted reports a trust decision covering the
+	// repository's root, RepoHoldsHome that the repository holds the
+	// home folder (Claude Code 2.1.341 then still records its Yes, for
+	// the folders of that repository only).
+	Repo          string
+	RepoTrusted   bool
+	RepoHoldsHome bool
 }
 
 // Inherited reports whether the decision comes from an ancestor.
@@ -166,33 +174,77 @@ func Canonical(path string) (string, error) {
 // At each directory the daemon's own record comes first, then the
 // global state file's projects[<dir>].hasTrustDialogAccepted (Claude
 // Code's place for the decision; see globalAccepted for what it may not
-// trust).
+// trust). A repository's trust (Claude Code 2.1.341) is the decision
+// recorded for its root: it covers the repository's folders, its linked
+// worktrees outside that folder too, and, when the repository holds the
+// home folder, only the folders of that repository.
 func (s *Service) Get(ctx context.Context, path string) (Status, error) {
 	canon, err := Canonical(path)
 	if err != nil {
 		return Status{}, err
 	}
-	st := Status{Path: canon, Home: s.CoversHome(canon)}
+	st := Status{Path: canon, Home: s.CoversHome(canon), Repo: Repository(canon)}
+	st.RepoHoldsHome = st.Repo != "" && s.CoversHome(st.Repo)
 	global := s.globalAccepted(canon)
-	for dir := canon; ; dir = filepath.Dir(dir) {
-		rec, err := s.repo.GetTx(ctx, s.db.SQL(), dir)
-		if err == nil {
-			st.Trusted, st.Decided = rec.Trusted, true
-			st.DecidedPath, st.DecidedBy, st.DecidedAt = rec.Path, rec.DecidedBy, rec.DecidedAt
-			return st, nil
-		}
-		if !errors.Is(err, sqlite.ErrNotFound) {
+	d, err := s.nearest(ctx, canon, st.Repo, global)
+	if err != nil {
+		return Status{}, err
+	}
+	if d == nil && st.Repo != "" && !within(st.Repo, canon) {
+		// A linked worktree outside its repository's folder.
+		if d, err = s.exact(ctx, st.Repo, global); err != nil {
 			return Status{}, err
 		}
-		if global[dir] {
-			st.Trusted, st.Decided = true, true
-			st.DecidedPath, st.DecidedBy = dir, DecidedByGlobalFile
-			return st, nil
+	}
+	if d != nil {
+		st.Trusted, st.Decided = d.Trusted, true
+		st.DecidedPath, st.DecidedBy, st.DecidedAt = d.Path, d.DecidedBy, d.DecidedAt
+	}
+	if st.Repo != "" {
+		r, err := s.nearest(ctx, st.Repo, st.Repo, s.globalAccepted(st.Repo))
+		if err != nil {
+			return Status{}, err
+		}
+		st.RepoTrusted = r != nil && r.Trusted
+	}
+	return st, nil
+}
+
+// nearest is the decision recorded for canon or its nearest ancestor
+// (nil for none). A record for the home folder, or a folder holding it,
+// only counts for the repository whose root it is (repo).
+func (s *Service) nearest(ctx context.Context, canon, repo string, global map[string]bool) (*sqlite.TrustRecord, error) {
+	for dir := canon; ; dir = filepath.Dir(dir) {
+		if s.CoversHome(dir) && dir != repo {
+			if dir == filepath.Dir(dir) {
+				return nil, nil
+			}
+			continue
+		}
+		d, err := s.exact(ctx, dir, global)
+		if d != nil || err != nil {
+			return d, err
 		}
 		if dir == filepath.Dir(dir) {
-			return st, nil
+			return nil, nil
 		}
 	}
+}
+
+// exact is the decision recorded for exactly dir: the daemon's record,
+// else the global state file's (nil for none).
+func (s *Service) exact(ctx context.Context, dir string, global map[string]bool) (*sqlite.TrustRecord, error) {
+	rec, err := s.repo.GetTx(ctx, s.db.SQL(), dir)
+	if err == nil {
+		return rec, nil
+	}
+	if !errors.Is(err, sqlite.ErrNotFound) {
+		return nil, err
+	}
+	if global[dir] {
+		return &sqlite.TrustRecord{Path: dir, Trusted: true, DecidedBy: DecidedByGlobalFile}, nil
+	}
+	return nil, nil
 }
 
 // Trusted reports whether path is covered by a trust decision. It is the
@@ -207,7 +259,8 @@ func (s *Service) Trusted(ctx context.Context, path string) (bool, error) {
 
 // Set records a decision for exactly path (not its ancestors) and returns
 // the resulting status. The path must be an existing directory. Trusting
-// the home folder, or a folder containing it, fails with ErrHomeFolder.
+// the home folder, or a folder containing it, fails with ErrHomeFolder,
+// unless the folder is the root of a git repository.
 func (s *Service) Set(ctx context.Context, path string, trusted bool, by string) (Status, error) {
 	canon, err := Canonical(path)
 	if err != nil {
@@ -217,7 +270,10 @@ func (s *Service) Set(ctx context.Context, path string, trusted bool, by string)
 		return Status{}, fmt.Errorf("%w: %s is not a directory", ErrBadPath, canon)
 	}
 	home := s.CoversHome(canon)
-	if trusted && home {
+	if trusted && home && Repository(canon) != canon {
+		// A repository's root that holds the home folder may be trusted
+		// (Claude Code 2.1.341: "This repository holds your home
+		// folder"); the record then covers that repository only.
 		return Status{}, fmt.Errorf("%w: %s", ErrHomeFolder, canon)
 	}
 	rec := &sqlite.TrustRecord{Path: canon, Trusted: trusted, DecidedBy: by, DecidedAt: time.Now().UTC()}

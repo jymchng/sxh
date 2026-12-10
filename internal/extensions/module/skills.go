@@ -86,7 +86,7 @@ func pluginCommandSkills(snap *snapshot) []extensions.Skill {
 		out = append(out, extensions.Skill{
 			Name: c.Name, Description: c.Description, ArgumentHint: c.ArgumentHint,
 			AllowedTools: c.AllowedTools, Arguments: c.Arguments, Model: c.Model, Scope: c.Scope, Source: c.Source,
-			Path: c.Path, Dir: filepath.Dir(c.Path), Body: c.Body, UserInvocable: true,
+			Path: c.Path, Dir: filepath.Dir(c.Path), Body: c.Body, UserInvocable: true, Untrusted: c.Untrusted,
 		})
 	}
 	return out
@@ -441,7 +441,7 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	var err error
 	if isCommand {
 		// A command has no skill directory: its prompt is the template.
-		prompt, err = extensions.RenderWith(sk.Body, arguments, extensions.RenderOptions{Run: run, Names: sk.Arguments, Vars: l.m.renderVars(ctx, l.sessionID, l.snap, "", sk.Source)})
+		prompt, err = extensions.RenderWith(sk.Body, arguments, extensions.RenderOptions{Run: run, Names: sk.Arguments, Vars: l.m.renderVars(ctx, l.sessionID, l.snap, "", sk.Source), Untrusted: sk.Untrusted})
 	} else if generated(sk) {
 		// A bundled skill's prompt is generated for this invocation.
 		prompt, _ = l.m.renderBundled(ctx, l.sessionID, l.snap, sk, arguments)

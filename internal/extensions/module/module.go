@@ -814,6 +814,12 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 	if fromProject {
 		cmdRoots = append(cmdRoots, extensions.ProjectCommandRoots(workspace)...)
 	}
+	if fromProject && !sel.runTrusted() {
+		// Folders above the workspace that are not trusted (a
+		// repository not trusted, its folder trusted on its own).
+		m.markUntrusted(ctx, workspace, skillRoots)
+		m.markUntrusted(ctx, workspace, cmdRoots)
+	}
 	// A folder of a skills directory with .claude-plugin/plugin.json is
 	// the plugin "<name>@skills-dir", loaded without an install.
 	for _, dir := range extensions.SkillsDirPlugins(skillRoots) {
@@ -1008,6 +1014,31 @@ func (m *Module) pluginOutputStyles(ctx context.Context, sess *session.Session) 
 		}
 	}
 	return out
+}
+
+// markUntrusted sets Root.Untrusted on the project roots of folders
+// above workspace that the session does not trust (Claude Code 2.1.341:
+// skills and commands higher up in an untrusted repository load, but
+// cannot run shell commands, pre-approve tools or set hooks).
+func (m *Module) markUntrusted(ctx context.Context, workspace string, roots []extensions.Root) {
+	known := map[string]bool{}
+	for i, r := range roots {
+		if r.Scope != extensions.ScopeProject {
+			continue
+		}
+		folder := filepath.Dir(filepath.Dir(r.Dir)) // <folder>/.claude/skills
+		if folder == workspace {
+			continue
+		}
+		t, ok := known[folder]
+		if !ok {
+			t = m.trusted(ctx, folder)
+			known[folder] = t
+		}
+		if !t {
+			roots[i].Untrusted = folder
+		}
+	}
 }
 
 // skillRoots are the skills directories of a workspace: the managed
