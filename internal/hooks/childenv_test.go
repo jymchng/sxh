@@ -63,17 +63,17 @@ func TestHookChildEnvMatchesClaudeCode(t *testing.T) {
 	}
 
 	// Print mode: sdk-cli and not attended; no effort without one in
-	// the event.
+	// the event; a subagent's hook carries its main session's id.
 	t.Setenv("CLAUDE_EFFORT", "")
 	t.Setenv("SXH_EFFORT", "")
-	r = &Runner{Attended: func(string) bool { return false }}
+	r = &Runner{Attended: func(string) bool { return false }, MainSession: func(string) string { return "sess-main" }}
 	res = r.Dispatch(context.Background(), []Hook{h}, PreToolUse, "Bash", dir, Payload{SessionID: "sess-2", ToolName: "Bash"}, nil)
 	if len(res.Outcomes) != 1 || res.Outcomes[0].ExitCode != 0 {
 		t.Fatalf("result = %+v", res)
 	}
 	raw, _ = os.ReadFile(filepath.Join(dir, "env.txt"))
 	s := string(raw)
-	for _, line := range []string{"CLAUDE_CODE_ENTRYPOINT=sdk-cli", "CLAUDE_CODE_SESSION_ATTENDED=0", "CLAUDE_CODE_SESSION_ID=sess-2"} {
+	for _, line := range []string{"CLAUDE_CODE_ENTRYPOINT=sdk-cli", "CLAUDE_CODE_SESSION_ATTENDED=0", "CLAUDE_CODE_SESSION_ID=sess-main"} {
 		if !strings.Contains(s, "\n"+line+"\n") && !strings.HasPrefix(s, line+"\n") {
 			t.Errorf("print-mode hook env lacks %s", line)
 		}

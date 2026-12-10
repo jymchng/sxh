@@ -199,6 +199,11 @@ type Runner struct {
 	// Entrypoint gives the session's CLAUDE_CODE_ENTRYPOINT (cli or
 	// sdk-cli); nil or "": cli when attended, else sdk-cli.
 	Entrypoint func(sessionID string) string
+	// MainSession gives the session whose id a hook's
+	// CLAUDE_CODE_SESSION_ID carries: a subagent's main session (Claude
+	// Code runs subagents in the main session's process); nil: the
+	// payload's session.
+	MainSession func(sessionID string) string
 	// AsyncContext gives the context a background hook runs under (its
 	// cancellation kills the hook: print mode's teardown); nil: the
 	// dispatch's context without its cancellation.

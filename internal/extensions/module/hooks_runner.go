@@ -55,6 +55,9 @@ func (m *Module) wireRunner(s *application.Services) {
 	r.Entrypoint = func(sessionID string) string {
 		return s.SessionEntrypoint(context.Background(), sessionID)
 	}
+	r.MainSession = func(sessionID string) string {
+		return s.SessionRoot(context.Background(), sessionID)
+	}
 }
 
 // enrichPayload fills the common input fields Claude Code 2.1.337 sends:

@@ -103,6 +103,7 @@ session resolved from the params with at least the listed role.
 | `sandbox.status` ([sandbox](protocol/sandbox.md)) | — | — (read) |
 | `session.cwd.set` | — | controller (`session_id`) |
 | `session.env.set` | — | approver (`session_id`) |
+| `session.child_env` ([shell](protocol/shell.md#sessionchild_env)) | — | — (read) |
 | `session.create` with `env` (the launch environment) | approver | — |
 | `commands.list`, `skills.list`, `hooks.list`, `mcp.list/resources`, `plugin.list` ([extensions](protocol/extensions.md)) | — | — (reads) |
 | `commands.render`, `skills.run`, `extensions.reload`, `mcp.restart/read_resource` | — | controller (`session_id`) |

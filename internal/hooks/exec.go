@@ -57,6 +57,11 @@ func (r *Runner) hookEnv(h Hook, dir string, payload Payload, n int) []string {
 	}
 	pair := func(name, v string) { env = append(env, envx.Pair(name, v)...) }
 	vars := envx.SessionVars{SessionID: payload.SessionID, ProjectDir: dir, PID: os.Getpid(), Version: version.Version}
+	if r != nil && r.MainSession != nil && payload.SessionID != "" {
+		if main := r.MainSession(payload.SessionID); main != "" {
+			vars.SessionID = main
+		}
+	}
 	if r != nil && r.Attended != nil && r.Attended(payload.SessionID) {
 		vars.Attended = true
 	}
