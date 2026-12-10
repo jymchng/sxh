@@ -12,6 +12,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
@@ -437,7 +438,7 @@ export const register = on => {
 	}
 }
 
-// MOD-52: /clear (session.create {cleared_from}) keeps the mods loaded:
+// MOD-130: /clear (session.create {cleared_from}) keeps the mods loaded:
 // session.end with reason "clear", $.state reset, no second
 // session.start, and the mods serve the new session.
 func TestModsClearMovesHost(t *testing.T) {
@@ -502,5 +503,247 @@ export const register = on => {
 	}
 	if !ok {
 		t.Fatalf("notes = %q, want %q", notes, want)
+	}
+}
+
+// MOD-132: loading the plugin-authoring skill offers the secret scan
+// (an MCP-named tool, so deferred behind ToolSearch), announced under
+// the plugin-authoring server.
+func TestModsScanSecretsOffered(t *testing.T) {
+	app := newServicesWith(t, nil)
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"one"}}, fake.TextStep{Chunks: []string{"two"}})
+	sess := modSession(t, app)
+	ctx := context.Background()
+	offered := func(i int) bool {
+		for _, d := range f.Requests()[i].Tools {
+			if d.Name == application.ScanSecretsTool {
+				return true
+			}
+		}
+		return false
+	}
+	tr, err := app.TurnSubmit(ctx, sess.ID, "one", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, sess.ID, tr.ID)
+	if offered(0) {
+		t.Fatal("offered before the skill loaded")
+	}
+	app.ModsArmDevMods(ctx, sess.ID)
+	tr, err = app.TurnSubmit(ctx, sess.ID, "two", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, sess.ID, tr.ID)
+	if !offered(1) {
+		var names []string
+		for _, d := range f.Requests()[1].Tools {
+			names = append(names, d.Name)
+		}
+		t.Fatalf("not offered after the skill loaded: %v", names)
+	}
+	if sv := app.ModsToolServers(ctx, sess.ID); len(sv) != 1 || sv[0].Name != "plugin-authoring" ||
+		sv[0].Instructions != "Tools registered by the cc-plugin-plugin-authoring plugin through $.tool.register." {
+		t.Fatalf("servers: %+v", sv)
+	}
+}
+
+// TestModsOpenAndExit: the mods load when a client attaches, before any
+// prompt (session.start runs), and end with the client's exit reason
+// when the last client leaves; the next attach loads them again
+// (MOD-133).
+func TestModsOpenAndExit(t *testing.T) {
+	user := t.TempDir()
+	t.Setenv("SXH_EXTENSIONS_USER_DIR", user)
+	app := newServicesWith(t, nil)
+	dir := modPlugin(t, "lifer", `
+export const register = on => {
+  on('session.start', async ($, e, next) => {
+    await $.store.set('log', ((await $.store.get('log')) ?? '') + 'start;')
+    return next(e)
+  })
+  on('session.end', async ($, e, next) => {
+    await $.store.set('log', ((await $.store.get('log')) ?? '') + e.reason + ';')
+    return next(e)
+  })
+}`)
+	a := modSession(t, app, dir)
+	ctx := context.Background()
+	waitLog := func(want string) {
+		t.Helper()
+		var got string
+		deadline := time.Now().Add(10 * time.Second)
+		for time.Now().Before(deadline) {
+			files, _ := filepath.Glob(filepath.Join(user, "plugins", "store", "lifer*.json"))
+			got = ""
+			for _, f := range files {
+				b, _ := os.ReadFile(f)
+				var v struct{ Log string }
+				_ = json.Unmarshal(b, &v)
+				got = v.Log
+			}
+			if got == want {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("log %q, want %q", got, want)
+	}
+	if _, err := app.SessionAttach(ctx, a.ID, "c1", "controller", attachment.Admin); err != nil {
+		t.Fatal(err)
+	}
+	app.ModsLoad(ctx, a.ID) // session.attach {load_mods}
+	waitLog("start;")
+	if _, err := app.SessionDetach(ctx, a.ID, "c1"); err != nil {
+		t.Fatal(err)
+	}
+	app.ModsClientExit(ctx, a.ID, "prompt_input_exit")
+	waitLog("start;prompt_input_exit;")
+	if _, err := app.SessionAttach(ctx, a.ID, "c2", "controller", attachment.Admin); err != nil {
+		t.Fatal(err)
+	}
+	app.ModsLoad(ctx, a.ID)
+	waitLog("start;prompt_input_exit;start;")
+}
+
+// TestModsMentionAndOffer: prompt.mention rewrites what an "@" mention
+// attaches (a deny drops it, context is added) and agent.offer keeps a
+// type out of the listing (MOD-135).
+func TestModsMentionAndOffer(t *testing.T) {
+	app := newServicesWith(t, nil, application.NewAgentsModule())
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"ok"}})
+	dir := modPlugin(t, "seams", `
+export const register = on => {
+  on('prompt.mention', async ($, e, next) => {
+    if (e.path.endsWith('secret.txt')) return { deny: 'private' }
+    const r = await next(e)
+    return { ...r, context: [...(r.context ?? []), 'MENTIONED ' + r.type + ' ' + e.mention] }
+  })
+  on('agent.offer', ($, e, next) => e.agent === 'Explore' ? { isOffered: false } : next(e))
+}`)
+	a := modSession(t, app, dir)
+	if err := os.MkdirAll(a.WorkspacePath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(a.WorkspacePath, "open.txt"), []byte("OPEN-TEXT\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(a.WorkspacePath, "secret.txt"), []byte("SECRET-TEXT\n"), 0o644)
+	ctx := context.Background()
+	tr, err := app.TurnSubmit(ctx, a.ID, "look at @open.txt and @secret.txt", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, a.ID, tr.ID)
+	raw, _ := json.Marshal(f.Requests()[0])
+	body := string(raw)
+	for _, want := range []string{"OPEN-TEXT", "MENTIONED file open.txt"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("request lacks %q", want)
+		}
+	}
+	if strings.Contains(body, "SECRET-TEXT") {
+		t.Error("a denied mention was attached")
+	}
+	if strings.Contains(body, "- Explore:") || !strings.Contains(body, "- general-purpose:") {
+		t.Errorf("agent.offer: the listing still offers Explore (or lists nothing): %s", body[:min(len(body), 3000)])
+	}
+}
+
+// TestModsAttachment: prompt.attachment rewrites a notice the engine
+// injects, or leaves it out (MOD-136).
+func TestModsAttachment(t *testing.T) {
+	app := newServicesWith(t, nil, application.NewAgentsModule())
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"ok"}})
+	dir := modPlugin(t, "attach", `
+export const register = on => {
+  on('prompt.attachment', async ($, e, next) => {
+    if (e.type === 'agent_listing_delta' && e.origin.kind === 'engine') return { text: null }
+    return next(e)
+  })
+}`)
+	a := modSession(t, app, dir)
+	ctx := context.Background()
+	tr, err := app.TurnSubmit(ctx, a.ID, "hi", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, a.ID, tr.ID)
+	raw, _ := json.Marshal(f.Requests()[0])
+	if strings.Contains(string(raw), "Available agent types for the Agent tool") {
+		t.Error("the agent listing was not left out")
+	}
+	if !strings.Contains(string(raw), "Today's date is") {
+		t.Error("a notice no hook left out is missing")
+	}
+}
+
+// TestModsAppendCallRegister: $.session.append's user row reaches the
+// model as Claude Code's note, its named row reads back by name;
+// $.agent.register's type is listed as "(Tools: All tools)"; $.agent.call
+// runs a tool as the main loop's call (MOD-138).
+func TestModsAppendCallRegister(t *testing.T) {
+	prev := render.Attached // no client is attached: the box calls answer at once
+	render.Attached = func(context.Context, string) bool { return false }
+	t.Cleanup(func() { render.Attached = prev })
+	user := t.TempDir()
+	t.Setenv("SXH_EXTENSIONS_USER_DIR", user)
+	app := newServicesWith(t, nil, application.NewAgentsModule())
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"ok"}})
+	dir := modPlugin(t, "nb", `
+export const register = on => {
+  on('session.start', async ($, e, next) => {
+    const a = await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: 'NOTE-ONE' }] } })
+    const b = await $.session.append({ message: { type: 'system', name: 'nb.recap', content: [{ type: 'text', text: 'RECAP' }], data: { n: 1 } } })
+    const c = await $.session.append({ message: { type: 'system', content: [] } }).catch(err => String(err))
+    const r = await $.agent.register({ name: 'runner', description: 'Runs things', prompt: 'You run.' }).catch(err => ({ agent: String(err) }))
+    const read = await $.agent.call({ tool: 'Read', input: { file_path: e.cwd + '/hello.txt' } }).catch(err => ({ text: String(err) }))
+    const rows = await $.session.messages({ name: 'nb.recap' }).catch(err => String(err))
+    const box = await $.prompt.read()
+    const filled = await $.prompt.fill({ text: 'x' })
+    const painted = await $.prompt.paint({ text: 'x', decorations: [] })
+    const bad = await $.prompt.fill({ text: 'x', mode: 'over' }).catch(err => 'refused')
+    const load = await $.session.load({ messages: [] }).catch(err => String(err))
+    await $.store.set('box', JSON.stringify({ box, filled, painted, bad, load }))
+    await $.store.set('out', JSON.stringify({ a: !!a.uuid, b: b.message.name, c, r: r.agent, d: typeof r.dispose, read: read.text, rows: rows.length }))
+    return next(e)
+  })
+}`)
+	a := modSession(t, app, dir)
+	if err := os.MkdirAll(a.WorkspacePath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(a.WorkspacePath, "hello.txt"), []byte("HELLO-FILE\n"), 0o644)
+	ctx := context.Background()
+	tr, err := app.TurnSubmit(ctx, a.ID, "go", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, a.ID, tr.ID)
+	raw, _ := json.Marshal(f.Requests()[0])
+	body := string(raw)
+	if !strings.Contains(body, `Note from the nb plugin, not from the user:\nNOTE-ONE`) {
+		t.Errorf("the note is not in the request")
+	}
+	if !strings.Contains(body, "- nb:runner: Runs things (Tools: All tools)") {
+		t.Errorf("the registered agent is not listed")
+	}
+	files, _ := filepath.Glob(filepath.Join(user, "plugins", "store", "nb*.json"))
+	if len(files) != 1 {
+		t.Fatalf("store: %v; rows %q", files, itemTexts(t, app, a.ID, conversation.System))
+	}
+	b, _ := os.ReadFile(files[0])
+	var st struct{ Out, Box string }
+	_ = json.Unmarshal(b, &st)
+	if want := `{"box":{"text":"","cursor":0},"filled":{"isFilled":false,"refusal":"no_composer","text":"","cursor":0},"painted":{"isPainted":false,"text":"","cursor":0},"bad":"refused","load":"Error: nb: $.session.load: refused: no terminal draws this session"}`; st.Box != want {
+		t.Errorf("prompt box with no terminal:\n%s\nwant\n%s", st.Box, want)
+	}
+	for _, want := range []string{`"a":true`, `"b":"nb.recap"`, `a notice that is not one text block`, `"r":"nb:runner"`, `"d":"function"`, `HELLO-FILE`, `"rows":1`} {
+		if !strings.Contains(st.Out, want) {
+			t.Errorf("out %s lacks %s", st.Out, want)
+		}
 	}
 }

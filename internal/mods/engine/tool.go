@@ -947,7 +947,10 @@ func registerJudge(*application.Services) {
 		var coreErr error
 		var writer string
 		ran := false
-		r, err := h.Dispatch(ctx, host.Event{Name: "tool.judge", Input: e, AgentID: agentID, Writer: &writer, Core: func(ctx context.Context, _ host.Value) (host.Value, error) {
+		// A plugin's own $.agent.call: next.origin names the plugin, whose
+		// allow stands in the classifier's place (d.ts ToolJudgeInput).
+		origin, _ := host.CallerOf(ctx)
+		r, err := h.Dispatch(ctx, host.Event{Name: "tool.judge", Input: e, AgentID: agentID, Writer: &writer, Origin: origin, Core: func(ctx context.Context, _ host.Value) (host.Value, error) {
 			ran = true
 			coreRes, coreErr = classify(ctx, req)
 			switch {

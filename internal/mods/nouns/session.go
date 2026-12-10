@@ -37,6 +37,16 @@ type Backend interface {
 	// ModsSpawn starts a subagent from the session ($.agent.spawn): its
 	// agent id, and its report when it ran in the foreground.
 	ModsSpawn(ctx context.Context, sessionID string, s events.Spawn) (agentID, report string, err error)
+	// ModsAppend keeps a plugin's row ($.session.append): a "user" row
+	// waits for the next request of its loop, a "system" one is stored
+	// at once. It answers the row's id.
+	ModsAppend(ctx context.Context, sessionID string, row events.AppendRow) (uuid string, err error)
+	// ModsAgentCall runs a tool as an agent's own call ($.agent.call):
+	// agentID "" is the main conversation.
+	ModsAgentCall(ctx context.Context, sessionID, agentID, tool, callID string, input any) (events.CallResult, error)
+	// ModsAgentRegister defines a plugin's agent type for the session
+	// ($.agent.register): its full name, and what takes it out again.
+	ModsAgentRegister(ctx context.Context, sessionID, plugin string, spec map[string]any) (name string, dispose func(), err error)
 }
 
 var (
@@ -98,7 +108,7 @@ func strList(s []string) []any {
 }
 
 func init() {
-	host.RegisterNoun(host.NounFunc{N: "session", M: []host.Method{
+	host.RegisterNoun(host.NounFunc{N: "session", M: append(sessionMore[:len(sessionMore):len(sessionMore)], []host.Method{
 		getter("id", func(f events.Facts) host.Value { return f.ID }),
 		getter("cwd", func(f events.Facts) host.Value { return f.Cwd }),
 		getter("root", func(f events.Facts) host.Value { return f.Root }),
@@ -220,7 +230,7 @@ func init() {
 		{Name: "authorize", Event: host.EventSame, Input: noArgs, Call: func(c *host.Call) (host.Value, error) {
 			return nil, &host.Refusal{Reason: c.Mod.Name + ": $.session.authorize: sxh holds no Anthropic account credential (its providers keep their own keys)"}
 		}},
-	}})
+	}...)})
 }
 
 func sessionMessages(c *host.Call) (host.Value, error) {
@@ -235,6 +245,15 @@ func sessionMessages(c *host.Call) (host.Value, error) {
 	}
 	if n, ok := field(c.Input, "last").(float64); ok && n >= 0 && int(n) < len(list) {
 		list = list[len(list)-int(n):]
+	}
+	if name := jsrt.StringField(c.Input, "name"); name != "" {
+		var named []events.Message
+		for _, m := range list {
+			if m.Name == name {
+				named = append(named, m)
+			}
+		}
+		list = named
 	}
 	if after := jsrt.StringField(c.Input, "after"); after != "" {
 		for i, m := range list {

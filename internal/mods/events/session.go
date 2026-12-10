@@ -244,3 +244,68 @@ func SessionChangedCore(e host.Value) host.Value {
 	c, _ := jsrt.Field(e, "changed")
 	return jsrt.NewObject("changed", c)
 }
+
+// AppendRow is a plugin's $.session.append row.
+type AppendRow struct {
+	Plugin  string
+	Type    string // user, system
+	Name    string // <plugin>.<row>, or ""
+	Texts   []string
+	Data    any
+	HasData bool
+	AgentID string
+	UUID    string
+}
+
+// CallResult is what $.agent.call answers: the tool's text and result,
+// or why it was refused.
+type CallResult struct {
+	Text    string
+	Result  any
+	IsError bool
+	Deny    string
+	Context []string
+}
+
+// Value is the call's answer as a plugin reads it.
+func (r CallResult) Value() *jsrt.Object {
+	if r.Deny != "" {
+		return jsrt.NewObject("deny", r.Deny)
+	}
+	o := jsrt.NewObject("result", r.Result, "text", r.Text)
+	if r.Result == nil {
+		o.Set("result", r.Text)
+	}
+	if r.IsError {
+		o.Set("isError", true)
+	}
+	if len(r.Context) > 0 {
+		list := make([]any, len(r.Context))
+		for i, c := range r.Context {
+			list[i] = c
+		}
+		o.Set("context", list)
+	}
+	return o
+}
+
+// AppendMessage is the row as session.append's e and answer carry it.
+func AppendMessage(row AppendRow) *jsrt.Object {
+	content := make([]any, len(row.Texts))
+	for i, t := range row.Texts {
+		content[i] = jsrt.NewObject("type", "text", "text", t)
+	}
+	m := jsrt.NewObject("type", row.Type)
+	if row.Name != "" {
+		m.Set("name", row.Name)
+	}
+	if row.Type == "user" {
+		m.Set("role", "user")
+		m.Set("isMeta", true)
+	}
+	m.Set("content", content)
+	if row.HasData {
+		m.Set("data", row.Data)
+	}
+	return m
+}

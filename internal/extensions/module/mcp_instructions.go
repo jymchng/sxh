@@ -3,6 +3,7 @@ package extmodule
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/mcp"
@@ -45,6 +46,15 @@ func (m *Module) mcpInstructionsNotice(ctx context.Context, info agent.TurnInfo,
 			blocks = append(blocks, "## "+e.cfg.Name+"\n"+st.Server.Instructions)
 		}
 	}
+	// The tools mods register show as MCP servers named after the
+	// plugin (Claude Code's "Tools registered by … through
+	// $.tool.register."), mcp__plugin-authoring__scan_secrets among them.
+	for _, sv := range m.app.ModsToolServers(ctx, info.SessionID) {
+		now[sv.Name] = sv.Instructions
+		if prev, ok := had[sv.Name]; !ok || prev != sv.Instructions {
+			blocks = append(blocks, "## "+sv.Name+"\n"+sv.Instructions)
+		}
+	}
 	var removed []string
 	for _, e := range snap.servers {
 		if _, ok := had[e.cfg.Name]; ok {
@@ -54,7 +64,7 @@ func (m *Module) mcpInstructionsNotice(ctx context.Context, info agent.TurnInfo,
 		}
 	}
 	for name := range had {
-		if _, still := now[name]; !still && !hasServer(snap, name) {
+		if _, still := now[name]; !still && !hasServer(snap, name) && !slices.Contains(removed, name) {
 			removed = append(removed, name)
 		}
 	}

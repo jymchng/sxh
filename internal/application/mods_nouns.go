@@ -85,6 +85,10 @@ func (s *Services) ModsMessages(ctx context.Context, sessionID, agentID string) 
 		var c map[string]any
 		_ = json.Unmarshal(it.Content, &c)
 		text, _ := c["text"].(string)
+		if m, ok := modRowMessage(it); ok {
+			out = append(out, m)
+			continue
+		}
 		switch it.Type {
 		case conversation.UserMessage:
 			out = append(out, events.Message{Role: "user", Text: text, UUID: it.ID})

@@ -18,6 +18,12 @@
 - Built-in plugins: nine of Claude Code's built-ins (example prompts, spinner tips, spinner verbs, tab title mark, terminal progress, diff, extras, AGENTS.md, plugin authoring) are listed as `cc-plugin-<x>@builtin` and switch with `sxh plugin enable|disable` or `enabledPlugins`.
 - A mod whose hook grows the heap past 1 GiB is unloaded with the watchdog's row.
 - Fixed: a subagent of a session started with `--plugin-dir` hung its parent's Agent call.
+- Mods load when the session opens, before the first prompt, and hear `session.end` with `prompt_input_exit` (interactive exit) or `other` (headless) when the last client leaves; `/clear` keeps them loaded (`session.end` `clear`, `$.state` reset), as in Claude Code 2.1.341.
+- `prompt.mention`, `prompt.attachment` and `agent.offer` are raised; `prompt.compose` sections carry Claude Code's section ids.
+- plugin-authoring's secret scan (`mcp__plugin-authoring__scan_secrets`) as Claude Code ships it.
+- `sxh plugin list` ends with the `Built-in plugins:` section, as `claude plugin list` does.
+- Fixed: repeating `--plugin-dir` kept only the last folder.
+- `$.session.append`, `$.session.load`, `$.agent.call`, `$.agent.register` and `$.prompt.read`/`fill`/`paint` work as in Claude Code 2.1.341.
 ## v0.1.78 — 2026-12-10 — @ mentions inside slash-command arguments; mods protocol and daemon-side drawing (area 4)
 
 - **`@` mentions inside a slash command's arguments** (`/goal fix @src/ma`) open the mention list, as in Claude Code; the command's own argument list used to win.

@@ -248,8 +248,22 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 		f.agents = agents
 	}
 	// CLAUDE_CODE_PLUGIN_DIRS (SXH_PLUGIN_DIRS): more plugin folders, as
-	// --plugin-dir, separated like PATH.
-	envDirs := filepath.SplitList(envx.Get("CLAUDE_CODE_PLUGIN_DIRS"))
+	// --plugin-dir, separated like PATH ("~" allowed), as
+	// plugins.EnvPluginDirs reads them (cmd/sxh does not link the
+	// daemon's packages); the user settings' env is read by the
+	// daemon's mods (settingsPluginDirs).
+	var envDirs []string
+	for _, d := range filepath.SplitList(envx.Get("CLAUDE_CODE_PLUGIN_DIRS")) {
+		if d = strings.TrimSpace(d); d == "" {
+			continue
+		}
+		if d == "~" || strings.HasPrefix(d, "~/") {
+			if home, err := os.UserHomeDir(); err == nil {
+				d = filepath.Join(home, strings.TrimPrefix(d, "~"))
+			}
+		}
+		envDirs = append(envDirs, d)
+	}
 	if f.pluginDirs, err = pluginDirs(append(p.Strings("plugin-dir"), envDirs...)); err != nil {
 		return err
 	}

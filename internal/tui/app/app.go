@@ -414,7 +414,7 @@ func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, 
 	info := m.Exit()
 	dctx, dcancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer dcancel()
-	_ = o.Link.Detach(dctx, info.SessionID)
+	_ = o.Link.Detach(daemonlink.ExitReason(dctx, "prompt_input_exit"), info.SessionID)
 	return info, err
 }
 

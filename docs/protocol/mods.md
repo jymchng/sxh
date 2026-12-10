@@ -272,7 +272,7 @@ mod made them, though each runs its own op event.
 
 `mods.client_call` asks the first attached controller to act for a
 `$` call that needs a client: `prompt.fill`, `prompt.read`,
-`prompt.paint`, `prompt.suggest`, `ui.copy`, `ui.selection`,
+`prompt.paint`, `prompt.suggest`, `session.load` (`/clear` for `{messages: []}`, `/resume` for `{id}`; `{skip}` under a turn or a dialog), `ui.copy`, `ui.selection`,
 `ui.scroll`, `ui.focus`, `ui.view`, `ui.notify`, `ui.blit`. The client
 answers with `mods.reply` within 10 s; with no controller attached, or
 no answer, the call gets its documented "no surface" answer
@@ -413,3 +413,15 @@ through the methods and events above and the session's own ones.
   id. `plugin_dirs` and `plugin_dirs_no_mcp` carry over.
 - A `-p` run's mod load failure is a `system` item with
   `subtype: "mod_notice"` and `stderr: true`.
+- Loading: `session.attach {load_mods: true}` (feature
+  `session_attach_load_mods`; any role but observer), which the terminal
+  that runs the session sends, loads the session's mods in the
+  background, as Claude Code loads them at startup;
+  `session.start` still runs before the first prompt, which waits for the
+  load. `session.detach {reason}` ends them (see docs/protocol.md).
+- `prompt.mention`, `prompt.attachment` (each engine notice, by Claude
+  Code's attachment type; `text: null` leaves it out) and `agent.offer`
+  (the agent listing and dispatch) are raised.
+- plugin-authoring's `mcp__plugin-authoring__scan_secrets` is offered from
+  the turn after the plugin-authoring skill loads, and asks with the
+  dialog `Secret scan` before it reads a folder.

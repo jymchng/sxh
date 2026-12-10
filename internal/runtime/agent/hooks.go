@@ -281,6 +281,11 @@ type Hooks struct {
 	// Notices tell the model about the session as it goes, in
 	// mid-conversation system messages (see Notice).
 	Notices []Notice
+	// NoticeFilters see each notice's text before it is stored and sent
+	// (the mods' prompt.attachment): they answer the text to send, ""
+	// to leave the notice out of the request (its state still counts as
+	// announced). They run in order, each on the text the last answered.
+	NoticeFilters []func(ctx context.Context, info TurnInfo, kind, text string) string
 	// ContextBuilders append system-prompt sections before every call.
 	ContextBuilders []ContextBuilder
 	// UserContext builders give the blocks Claude Code puts at the start
@@ -375,6 +380,7 @@ func (h *Hooks) Merge(o *Hooks) *Hooks {
 		out.UserContext = append(out.UserContext, x.UserContext...)
 		out.Static = append(out.Static, x.Static...)
 		out.Notices = append(out.Notices, x.Notices...)
+		out.NoticeFilters = append(out.NoticeFilters, x.NoticeFilters...)
 		out.Sections = append(out.Sections, x.Sections...)
 		out.AtToolRoundBoundary = append(out.AtToolRoundBoundary, x.AtToolRoundBoundary...)
 		out.BeforeModelCall = append(out.BeforeModelCall, x.BeforeModelCall...)

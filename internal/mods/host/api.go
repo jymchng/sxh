@@ -406,3 +406,19 @@ type Sink interface {
 	// Stderr is a line for a headless run's stderr (-p load failures).
 	Stderr(text string)
 }
+
+// callerKey marks a context made for a plugin's own call into the
+// engine ($.agent.call).
+type callerKey struct{}
+
+// WithCaller marks ctx as a plugin's own call: an event the engine
+// raises beneath it (tool.judge) names the plugin as next.origin.
+func WithCaller(ctx context.Context, o Origin) context.Context {
+	return context.WithValue(ctx, callerKey{}, o)
+}
+
+// CallerOf is the plugin whose own call ctx carries (WithCaller).
+func CallerOf(ctx context.Context) (Origin, bool) {
+	o, ok := ctx.Value(callerKey{}).(Origin)
+	return o, ok
+}
