@@ -820,10 +820,10 @@
     "tests": "internal/extensions/module: TestStackedCommands; internal/tui/app: TestStackedSkills"
   },
   "CMD-49": {
-    "impl": "internal/tui/app/cmd_unknown.go (unknown /name: a local `● Unknown command: /x` notice, `. Did you mean /y?` when one is close, Claude Code's wording; nothing reaches the daemon; the composer is emptied and Up recalls the text); internal/tui/composer/menu.go (Suggest)",
+    "impl": "internal/tui/app/cmd_unknown.go (unknown /name: a local `● Unknown command: /x` notice, `. Did you mean /y?` when one is close, Claude Code's wording; nothing reaches the daemon; the composer is emptied and Up recalls the text); internal/tui/composer/menu.go (Suggest); the arguments of an unknown command get a second notice row `∷ Args from unknown skill: <args>` (unknownArgsText)",
     "notes": "done (side-by-side 2026-12-03 B2: the old toast was hidden by the suggestion row).",
     "status": "done",
-    "tests": "internal/tui/app: TestUnknownCommandNotice (no daemon call, line visible, Up recalls), TestUnknownCommandSuggestion, TestDidYouMean; internal/tui/composer: TestMenuSubmitSelected, TestSuggest"
+    "tests": "internal/tui/app: TestUnknownCommandNotice (no daemon call, line visible, Up recalls), TestUnknownCommandSuggestion, TestDidYouMean; internal/tui/composer: TestMenuSubmitSelected, TestSuggest; TestBuddyIsUnknown"
   },
   "CMD-51": {
     "impl": "internal/tui/app/midturn.go (midTurnCommands: Claude Code 2.1.336 immediate commands plus sxh's steering commands run at once; others are queued and run after the turn); keys.go, shell.go (queueWhileBusy)",
@@ -6331,6 +6331,12 @@
     "notes": "",
     "status": "done",
     "tests": "internal/tui/app: TestMidTurnDialogDismissedNotice, TestMidTurnModelAndEffortNotices, TestMidTurnCommandResultIsTransient; internal/tui/statusline: TestNoticeRowCutsLongNotice, TestGoalSegmentPlacementAndSeparator; tests/tui (pty): TestMidTurnCommandGroups, TestImmediateCommandResultIsTransientMidTurn"
+  },
+  "CMD-81": {
+    "impl": "none by owner decision 2026-12-10: no /buddy command, mod or companion; /buddy falls to internal/tui/app/cmd_unknown.go (unknownCommand)",
+    "notes": "owner decision 2026-12-10: left out, documented in docs/differences-from-cc.md; Claude Code 2.1.341 gates it by a claude.ai login and a server flag and its speech comes from Anthropic's BuddyService.",
+    "status": "n.a.",
+    "tests": "internal/tui/app: TestBuddyIsUnknown"
   },
   "COMPACT-25": {
     "impl": "internal/history summarize.go, summarize_partial.go, testdata/compact-prompt.txt",

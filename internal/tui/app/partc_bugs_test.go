@@ -398,3 +398,31 @@ func TestComposerCapAndDraftKept(t *testing.T) {
 		t.Fatalf("draft after a dialog and transcript mode: %q\n%s", got, f.screen())
 	}
 }
+
+// Owner decision 2026-12-10: /buddy is left out (differences-from-cc.md),
+// and sxh answers as Claude Code 2.1.341 does with its gate off (live
+// capture, docs/cc-parity/captures/cc-2.1.341/buddy): `∷ Unknown command:
+// /buddy` with no suggestion, and for `/buddy play` a second row
+// `∷ Args from unknown skill: play`. Nothing reaches the daemon.
+func TestBuddyIsUnknown(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	before := len(f.link.Calls())
+	f.typeText("/buddy")
+	if !strings.Contains(f.screen(), `No commands match "/buddy"`) {
+		t.Fatalf("/buddy is offered:\n%s", f.screen())
+	}
+	f.key("enter")
+	if scr := f.screen(); !strings.Contains(scr, "∷ Unknown command: /buddy\n") || strings.Contains(scr, "Args from unknown skill") {
+		t.Fatalf("/buddy:\n%s", scr)
+	}
+	f.typeText("/buddy play")
+	f.m.comp.CloseMenu()
+	f.key("enter")
+	scr := f.screen()
+	if strings.Count(scr, "∷ Unknown command: /buddy\n") != 2 || !strings.Contains(scr, "∷ Args from unknown skill: play\n") {
+		t.Fatalf("/buddy play:\n%s", scr)
+	}
+	if calls := f.link.Calls()[before:]; len(calls) != 0 {
+		t.Fatalf("/buddy reached the daemon: %v", methodNames(f.link)[before:])
+	}
+}
