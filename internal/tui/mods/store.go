@@ -98,9 +98,13 @@ type PaneSpec struct {
 	HoldToasts    bool   `json:"hold_toasts,omitempty"`
 	Rows          int    `json:"rows,omitempty"`
 	Columns       int    `json:"columns,omitempty"`
-	// Asked: the person's own action opened it (a command, a press),
-	// so it seats at any width.
+	// Asked: the person opened this id from the plugin, now or in an
+	// earlier session (the daemon's pluginPanes.asked record): unasked
+	// opens of it seat from 110 columns instead of 144.
 	Asked bool `json:"asked,omitempty"`
+	// IsPlaced: the daemon seated it (an open the person asked for
+	// seats at any width).
+	IsPlaced bool `json:"is_placed,omitempty"`
 	// IsShown: the daemon's record says it is on screen (mods.list).
 	IsShown bool `json:"is_shown,omitempty"`
 }
@@ -425,14 +429,14 @@ func (s *Store) Pane(id string) *Pane {
 	return nil
 }
 
-// Seat decides where a pane opened at terminal width w goes: asked
-// before (pluginPanes.asked) or by the person now, it seats; opened
-// unasked, it waits below 144 columns (110 once asked before).
-func Seat(p PaneSpec, w int, askedBefore bool) bool {
-	if p.Asked {
+// Seat decides whether a pane opened at terminal width w is drawn: the
+// daemon placed it, or the terminal is wide enough for an unasked open
+// (144 columns, 110 for an id the person opened before).
+func Seat(p PaneSpec, w int) bool {
+	if p.IsPlaced || p.Placement == "full" {
 		return true
 	}
-	if askedBefore {
+	if p.Asked {
 		return w >= DockMinWidth
 	}
 	return w >= UnaskedMinWidth
@@ -440,16 +444,16 @@ func Seat(p PaneSpec, w int, askedBefore bool) bool {
 
 // Open records an opened pane; it returns the pane and whether it is
 // seated now.
-func (s *Store) Open(p PaneSpec, w int, askedBefore bool, now time.Time) *Pane {
+func (s *Store) Open(p PaneSpec, w int, now time.Time) *Pane {
 	if old := s.Pane(p.ID); old != nil {
 		old.PaneSpec = p
 		if !old.Seated {
-			old.Seated = Seat(p, w, askedBefore)
+			old.Seated = Seat(p, w)
 		}
 		s.Gen++
 		return old
 	}
-	np := &Pane{PaneSpec: p, Seated: Seat(p, w, askedBefore), Opened: now}
+	np := &Pane{PaneSpec: p, Seated: Seat(p, w), Opened: now}
 	s.Panes = append([]*Pane{np}, s.Panes...)
 	s.Gen++
 	return np
@@ -471,9 +475,9 @@ func (s *Store) Close(id string) bool {
 }
 
 // Reseat seats waiting panes the terminal is now wide enough for.
-func (s *Store) Reseat(w int, asked func(plugin, id string) bool) {
+func (s *Store) Reseat(w int) {
 	for _, p := range s.Panes {
-		if !p.Seated && Seat(p.PaneSpec, w, asked(p.Plugin, p.ID)) {
+		if !p.Seated && Seat(p.PaneSpec, w) {
 			p.Seated = true
 			s.Gen++
 		}

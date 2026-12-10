@@ -20,7 +20,6 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/mods"
-	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -36,8 +35,6 @@ type modsUI struct {
 	// it released go on past the hooks.
 	keyWait bool
 	bypass  bool
-	// asked is pluginPanes.asked: the panes the person opened once.
-	asked map[string]bool
 	// clients runs Client surface modules.
 	clients *mods.ClientHost
 	// frame counts animation frames (Progress spinners).
@@ -59,7 +56,6 @@ func modsOf(m *Model) *modsUI {
 	u := feature[modsUI](m, "mods")
 	if u.st == nil {
 		u.st = mods.NewStore()
-		u.asked = map[string]bool{}
 		u.clients = mods.NewClientHost()
 	}
 	return u
@@ -67,10 +63,6 @@ func modsOf(m *Model) *modsUI {
 
 // modsOn reports a daemon that runs mods.
 func (m *Model) modsOn() bool { return m.gate(string(daemonlink.GateMods)) }
-
-// pluginPanesPref is Claude Code's pluginPanes key of ~/.claude.json, in
-// sxh's global state file.
-var pluginPanesPref = prefs.G("pluginPanes")
 
 func init() {
 	// Every mods.* event has a reducer (the event contract): the
@@ -93,7 +85,7 @@ func init() {
 			u.st.Reset()
 			u.sid, u.listed = m.sid(), false
 		}
-		return tea.Batch(m.modsList(), m.modsLoadAsked())
+		return m.modsList()
 	})
 	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
 		if !strings.HasPrefix(ev.Type, "mods.") {
@@ -139,67 +131,10 @@ func (m *Model) modsList() tea.Cmd {
 	}
 }
 
-// modsLoadAsked reads pluginPanes.asked.
-func (m *Model) modsLoadAsked() tea.Cmd {
-	raw, ok := m.prefs.Raw(pluginPanesPref)
-	if !ok {
-		return nil
-	}
-	var v struct {
-		Asked []struct {
-			Plugin string `json:"plugin"`
-			ID     string `json:"id"`
-		} `json:"asked"`
-	}
-	if json.Unmarshal(raw, &v) == nil {
-		u := modsOf(m)
-		for _, a := range v.Asked {
-			u.asked[a.Plugin+"\x00"+a.ID] = true
-		}
-	}
-	return nil
-}
-
-// modsRememberAsked records that the person opened a pane, as Claude
-// Code keeps `"pluginPanes": {"asked": [{plugin, id}]}`.
-func (m *Model) modsRememberAsked(plugin, id string) tea.Cmd {
-	u := modsOf(m)
-	k := plugin + "\x00" + id
-	if u.asked[k] {
-		return nil
-	}
-	u.asked[k] = true
-	type entry struct {
-		Plugin string `json:"plugin"`
-		ID     string `json:"id"`
-	}
-	var list []entry
-	for key := range u.asked {
-		p, i, _ := strings.Cut(key, "\x00")
-		list = append(list, entry{p, i})
-	}
-	sortEntries := func() {
-		for i := 1; i < len(list); i++ {
-			for j := i; j > 0 && (list[j].Plugin+list[j].ID) < (list[j-1].Plugin+list[j-1].ID); j-- {
-				list[j], list[j-1] = list[j-1], list[j]
-			}
-		}
-	}
-	sortEntries()
-	// A memory kept quietly, as Claude Code keeps it: a failed write
-	// leaves it for this session.
-	return m.setPrefsThen(func(*Model, error) tea.Cmd { return nil },
-		prefs.Change{Pref: pluginPanesPref, Value: map[string]any{"asked": list}})
-}
-
-func (m *Model) modsAskedBefore(plugin, id string) bool {
-	return modsOf(m).asked[plugin+"\x00"+id]
-}
-
 // modsReseat seats waiting panes the terminal now has room for.
 func (m *Model) modsReseat() {
 	u := modsOf(m)
-	u.st.Reseat(m.w, m.modsAskedBefore)
+	u.st.Reseat(m.w)
 	u.lastW = m.w
 }
 
@@ -318,15 +253,13 @@ func (m *Model) modsPane(op string, p mods.PaneSpec) tea.Cmd {
 		u.st.Close(p.ID)
 		return nil
 	}
-	pane := u.st.Open(p, m.w, m.modsAskedBefore(p.Plugin, p.ID), m.now)
-	var cmd tea.Cmd
-	if p.Asked {
-		cmd = m.modsRememberAsked(p.Plugin, p.ID)
-	}
+	// The daemon keeps pluginPanes.asked and says where it seated the
+	// pane (is_placed, asked).
+	pane := u.st.Open(p, m.w, m.now)
 	if pane.Seated && p.Focus && m.comp.Empty() && u.st.Focus.Area == "" {
 		m.modsFocusPane(pane.ID)
 	}
-	return cmd
+	return nil
 }
 
 // modsNoticeItem builds the conversation row of a notice event.

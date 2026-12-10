@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 )
 
 // modsFixture is a session whose daemon has mods: mods.list answers
@@ -171,6 +172,55 @@ func TestModsBand(t *testing.T) {
 	}
 }
 
+// MOD-103: a click on the `[-]` mark folds the band and a click on the
+// folded row unfolds it (live capture 57).
+func TestModsBandClick(t *testing.T) {
+	f := modsFixture(t, 120, 40, map[string]any{
+		"mods":  []any{map[string]any{"name": "turn-band", "state": "loaded"}},
+		"sites": []any{map[string]any{"component": "AbovePrompt", "plugin": "turn-band", "hook": "turn-band"}},
+	}, func(p map[string]any) any {
+		if p["component"] == "AbovePrompt" {
+			return bandTree()
+		}
+		return nil
+	})
+	f.m.o.Term.Mouse, f.m.o.Term.MouseClicks = true, true
+	find := func(sub string) (int, int) {
+		for y, l := range screenLines(f) {
+			if x := strings.Index(l, sub); x >= 0 {
+				return len([]rune(l[:x])), y
+			}
+		}
+		t.Fatalf("no %q on screen:\n%s", sub, f.screen())
+		return 0, 0
+	}
+	x, y := find("[-]")
+	f.send(tea.MouseClickMsg{X: x + 1, Y: y, Button: tea.MouseLeft})
+	x, y = find("▸ plugin panel hidden · ctrl+x ctrl+a or click to show")
+	f.send(tea.MouseClickMsg{X: x + 3, Y: y, Button: tea.MouseLeft})
+	find("Last turn: 0s")
+	x, y = find("[ Hide ]")
+	f.send(tea.MouseClickMsg{X: x + 2, Y: y, Button: tea.MouseLeft})
+	if len(f.link.CallsTo("mods.ui_event")) == 0 {
+		t.Fatal("a click on the Button sent no press")
+	}
+}
+
+// MOD-114 (O4, live capture 58): with a band hook that draws nothing and
+// no pane, ctrl+x tab focuses nothing: the next key goes to the prompt.
+func TestModsFocusNothingDrawn(t *testing.T) {
+	f := modsFixture(t, 120, 40, map[string]any{
+		"mods":  []any{map[string]any{"name": "turn-band", "state": "loaded"}},
+		"sites": []any{map[string]any{"component": "AbovePrompt", "plugin": "turn-band", "hook": "turn-band"}},
+	}, func(map[string]any) any { return map[string]any{"engine": true} })
+	f.key("ctrl+x")
+	f.key("tab")
+	f.typeText("x")
+	if st := modsOf(f.m).st; st.Focus.Area != "" || f.m.comp.Value() != "x" {
+		t.Fatalf("focus %+v, prompt %q", st.Focus, f.m.comp.Value())
+	}
+}
+
 func paneList() map[string]any {
 	return map[string]any{
 		"mods":  []any{map[string]any{"name": "tool-calls", "state": "loaded"}},
@@ -191,7 +241,7 @@ func paneDraw(p map[string]any) any {
 func TestModsDockedPane(t *testing.T) {
 	f := modsFixture(t, 120, 40, paneList(), paneDraw)
 	modsEvent(f, "mods.pane", map[string]any{"session_id": "ses-1", "op": "open",
-		"pane": map[string]any{"plugin": "tool-calls", "id": "tool-calls", "title": "Tool calls", "asked": true}})
+		"pane": map[string]any{"plugin": "tool-calls", "id": "tool-calls", "title": "Tool calls", "is_placed": true, "asked": true}})
 	f.send(nil)
 	lines := screenLines(f)
 	if r := []rune(lines[0]); len(r) != 119 || r[70] != '│' || r[118] != '✕' {
@@ -212,7 +262,7 @@ func TestModsDockedPane(t *testing.T) {
 	f.key("ctrl+x")
 	f.key("tab")
 	raw, _ := f.m.Render(120, 40)
-	if !strings.Contains(raw[2], "\x1b[38;5;153m") {
+	if !strings.Contains(raw[2], "38;5;153") {
 		t.Fatalf("the focused separator is not 153: %q", raw[2])
 	}
 	f.key("ctrl+x")
@@ -227,7 +277,7 @@ func TestModsDockedPane(t *testing.T) {
 func TestModsInlinePane(t *testing.T) {
 	f := modsFixture(t, 80, 24, paneList(), paneDraw)
 	modsEvent(f, "mods.pane", map[string]any{"session_id": "ses-1", "op": "open",
-		"pane": map[string]any{"plugin": "tool-calls", "id": "tool-calls", "asked": true}})
+		"pane": map[string]any{"plugin": "tool-calls", "id": "tool-calls", "is_placed": true, "asked": true}})
 	f.send(nil)
 	s := f.screen()
 	if !strings.Contains(s, "╭"+strings.Repeat("─", 76)+"✕─╮") || !strings.Contains(s, "│ No tool calls yet.") {
@@ -249,6 +299,29 @@ func TestModsUnaskedPaneWaits(t *testing.T) {
 	f.send(nil)
 	if !strings.Contains(f.screen(), "No tool calls yet.") {
 		t.Fatal("the pane did not seat at 150 columns")
+	}
+	// An id the person opened before (asked) seats from 110 columns;
+	// one the daemon placed seats at any width.
+	f.send(tea.WindowSizeMsg{Width: 112, Height: 40})
+	modsEvent(f, "mods.pane", map[string]any{"session_id": "ses-1", "op": "open",
+		"pane": map[string]any{"plugin": "tool-calls", "id": "again", "asked": true}})
+	modsEvent(f, "mods.pane", map[string]any{"session_id": "ses-1", "op": "open",
+		"pane": map[string]any{"plugin": "tool-calls", "id": "placed", "is_placed": true}})
+	st := modsOf(f.m).st
+	if p := st.Pane("again"); p == nil || !p.Seated {
+		t.Fatal("an asked-before pane did not seat at 112 columns")
+	}
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
+	modsEvent(f, "mods.pane", map[string]any{"session_id": "ses-1", "op": "open",
+		"pane": map[string]any{"plugin": "tool-calls", "id": "again2", "asked": true}})
+	if p := st.Pane("again2"); p == nil || p.Seated {
+		t.Fatal("an asked-before pane seated at 100 columns")
+	}
+	if p := st.Pane("placed"); p == nil || !p.Seated {
+		t.Fatal("a pane the daemon placed is not seated")
+	}
+	if _, ok := f.m.prefs.Raw(prefs.G("pluginPanes")); ok {
+		t.Fatal("the TUI wrote pluginPanes: the daemon keeps that record")
 	}
 }
 

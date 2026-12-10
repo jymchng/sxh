@@ -853,6 +853,7 @@ func TestPluginInstalledTabAndDetailListsEveryComponent(t *testing.T) {
 	// Errors (3): what failed to load, the focused one explained.
 	f.key("right")
 	f.key("right")
+	f.key("right") // past Built-in
 	f.mustContain("❯ ✘ lint", "project", "skills/old/SKILL.md: missing description", "✘ lint", "⚠ notes")
 	f.key("down")
 	f.key("down")
@@ -1124,6 +1125,7 @@ func TestPluginEmptyListExplained(t *testing.T) {
 	f.mustContain("Plugins  Discover   Installed   Built-in   Marketplaces   Errors", "This workspace is not trusted: project plugins are not loaded.", "Marketplace plugins are in the Discover tab.")
 	f.key("right")
 	f.key("right")
+	f.key("right") // past Built-in
 	f.mustContain("No plugin errors")
 }
 
