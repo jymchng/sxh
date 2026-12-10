@@ -42,6 +42,7 @@ const (
 	MetaErrorStatus    = "error_status"
 	MetaErrorRequestID = "error_request_id"
 	MetaErrorDetails   = "error_details"
+	MetaErrorType      = "error_type"
 )
 
 // setTurnAPIError records Claude Code's API error message of a failed
@@ -63,6 +64,7 @@ func setTurnAPIError(tr *turn.Turn, m *providers.APIErrorMessage) {
 	set(MetaErrorAPI, m.APIError)
 	set(MetaErrorRequestID, m.RequestID)
 	set(MetaErrorDetails, m.Details)
+	set(MetaErrorType, m.ErrorType)
 	if m.Status != 0 {
 		tr.Metadata[MetaErrorStatus] = strconv.Itoa(m.Status)
 	}
