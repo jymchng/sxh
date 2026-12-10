@@ -53,7 +53,9 @@ func TestForkAtItem(t *testing.T) {
 	if err != nil || len(msgs) != 4 {
 		t.Fatalf("messages = %+v, %v", msgs, err)
 	}
-	row := func(i int) map[string]any { return map[string]any{"role": msgs[i].Role, "text": msgs[i].Text, "handle": msgs[i].UUID} }
+	row := func(i int) map[string]any {
+		return map[string]any{"role": msgs[i].Role, "text": msgs[i].Text, "handle": msgs[i].UUID}
+	}
 	plan, err := app.ModsLoadPlan(bg, e.sid, []map[string]any{row(0), row(1), {"role": "user", "text": "NOTE"}})
 	if err != nil || plan.AtItem != firstReply || len(plan.Notes) != 1 || plan.Notes[0] != "NOTE" {
 		t.Fatalf("plan = %+v, %v", plan, err)
