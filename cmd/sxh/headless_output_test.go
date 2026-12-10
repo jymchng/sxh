@@ -178,7 +178,7 @@ func TestHeadlessJSONErrors(t *testing.T) {
 		failed.Turn.Error = "provider unavailable"
 		f.Emit(started, failed)
 	})
-	if code != exitTurnFailed || !strings.Contains(out, `"subtype":"error_during_execution"`) || !strings.Contains(out, `"errors":["provider unavailable"]`) || !strings.Contains(out, `"terminal_reason":"model_error"`) {
+	if code != 1 || !strings.Contains(out, `"subtype":"error_during_execution"`) || !strings.Contains(out, `"errors":["provider unavailable"]`) || !strings.Contains(out, `"terminal_reason":"model_error"`) {
 		t.Fatalf("failed: code %d out %s", code, out)
 	}
 	// A provider failure reads as Claude Code 2.1.339 writes it: subtype
@@ -198,7 +198,7 @@ func TestHeadlessJSONErrors(t *testing.T) {
 			t.Errorf("api error result lacks %s: %s", want, out)
 		}
 	}
-	if code != exitTurnFailed || strings.Contains(out, "req_1") {
+	if code != 1 || strings.Contains(out, "req_1") {
 		t.Errorf("api error: code %d out %s", code, out)
 	}
 }

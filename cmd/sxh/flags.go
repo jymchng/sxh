@@ -166,7 +166,7 @@ func rootOptions() []*cmdline.Option {
 		opt("--no-chrome", "Not available in sxh (there is no browser extension)"),
 		opt("--no-session-persistence", "Don't keep the session; it can't be resumed (only works with --print)"),
 		choice("--output-format <format>", `Output format (only works with --print): "text" (default), "json" (single result), or "stream-json" (realtime streaming)`, "text", "json", "stream-json"),
-		choice("--permission-mode <mode>", "Permission mode to use for the session", permissionModes...),
+		{Flags: "--permission-mode <mode>", Desc: "Permission mode to use for the session", Choices: permissionModes, Accept: []string{"default"}},
 		{Flags: "--permission-prompts <target>", Desc: `Who answers permission prompts with --print: "host" (another client of sxh-daemon: the prompt waits, and the run ends with status 11 naming it) or "none" (nobody: anything that would prompt is denied automatically; the permission mode still decides everything else)`,
 			Choices: []string{"host", "none"}, Extra: `default: "host"`},
 		opt("--plugin-dir <path>", "Load a plugin from a directory or .zip for this session only; a folder of plugins loads each child (repeatable: --plugin-dir A --plugin-dir B.zip) (default: [])"),

@@ -41,13 +41,18 @@ import (
 
 // Exit codes (D15).
 const (
-	exitOK          = 0
-	exitError       = 1
-	exitNotFound    = 5
-	exitTurnFailed  = 10
+	exitOK    = 0
+	exitError = 1
+	// exitNotFound: `-c`/`-r` found no session; Claude Code 2.1.339
+	// exits 1 ("No conversation found to continue", captured 2026-12-10).
+	exitNotFound = 1
+	// exitTurnFailed: a -p turn failed; Claude Code prints the error as
+	// the result and exits 1 (D15's 10 is superseded).
+	exitTurnFailed  = 1
 	exitNeedsApprov = 11
-	exitInterrupted = 130
 	exitHangup      = 129
+	// exitTerminated: SIGTERM in -p (Claude Code: 143, no result).
+	exitTerminated = 143
 )
 
 // optValue is an option with an optional value: `-r` alone or `-r <id>`.

@@ -96,6 +96,13 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 	}
 	res.IsError = res.Subtype != "success"
 	res.Terminal = terminalReasons[res.Subtype]
+	if res.Subtype == "error_interrupted" {
+		// Claude Code 2.1.339's interrupted print run (captured with
+		// SIGINT): error_during_execution, aborted_streaming, and its
+		// diagnostic of the last message, the interruption.
+		res.Subtype = "error_during_execution"
+		res.Errors = []string{"[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=null"}
+	}
 	if !res.IsError {
 		text := replyText(s, turnID)
 		if res.StructuredOutput != nil {
@@ -206,11 +213,19 @@ func diffTotals(a, b client.UsageTotals) client.UsageTotals {
 	return d
 }
 
-// replyText is the turn's assistant messages joined by blank lines.
+// replyText is the turn's final answer, as Claude Code's result and
+// text output hold it: the assistant text after the turn's last tool
+// call or result (the texts written before a tool call are left out).
 func replyText(s *state.Session, turnID string) string {
 	var parts []string
 	for _, it := range s.Items() {
-		if it.TurnID == turnID && it.Type == state.ItemAssistant {
+		if it.TurnID != turnID {
+			continue
+		}
+		switch it.Type {
+		case state.ItemToolCall, state.ItemToolResult:
+			parts = nil
+		case state.ItemAssistant:
 			if t := strings.TrimSpace(it.Text()); t != "" {
 				parts = append(parts, t)
 			}

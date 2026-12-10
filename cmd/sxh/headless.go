@@ -394,11 +394,18 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	running := map[string]bool{} // forwarded subagents not yet completed
 	for {
 		select {
-		case <-sigs:
+		case sig := <-sigs:
 			_ = r.link.Cancel(context.Background(), r.sid, turn.ID)
-			fmt.Fprintln(r.errw, "sxh: interrupted")
-			finish("error_interrupted", nil, "")
-			return exitInterrupted
+			if sig == syscall.SIGTERM {
+				// Claude Code 2.1.339: SIGTERM ends the run at once,
+				// without a result, with status 143.
+				return exitTerminated
+			}
+			// SIGINT ends the turn cleanly, as Claude Code's print mode
+			// does: the interruption, an error_during_execution result
+			// ("Execution error" in text), status 0.
+			r.interrupted(s, turn.ID, finish)
+			return exitOK
 		case m := <-msgs:
 			ev, ok := m.(daemonlink.EventsMsg)
 			if !ok {
@@ -482,43 +489,62 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				// before the result.
 				continue
 			}
-			if !structured {
-				r.printReply(s, turn.ID)
-			}
 			switch t.Status {
 			case state.TurnCompleted:
+				if !structured {
+					r.printReply(s, turn.ID)
+				}
 				finish("success", nil, "")
 				return exitOK
 			case state.TurnFailed:
-				// A provider failure reads as Claude Code words it; the
-				// raw error stays in the structured result.
-				if msg := t.ErrorMessage; msg != "" {
-					fmt.Fprintln(r.errw, "sxh: turn failed:", term.Sanitize(msg, term.Inline))
-				} else if t.Error != "" {
-					fmt.Fprintln(r.errw, "sxh: turn failed:", term.Sanitize(t.Error, term.Inline))
+				// Claude Code 2.1.339 prints a failure as the result: a
+				// provider failure's text (Claude Code's words, the raw
+				// error stays in the structured result) on stdout, and
+				// exits 1.
+				if !structured {
+					switch {
+					case t.ErrorMessage != "":
+						fmt.Fprintln(r.out, term.Sanitize(t.ErrorMessage, term.Prose))
+					default:
+						fmt.Fprint(r.out, "Execution error")
+						if t.Error != "" {
+							fmt.Fprintln(r.errw, "sxh: turn failed:", term.Sanitize(t.Error, term.Inline))
+						}
+					}
 				}
 				finish("error_during_execution", nil, t.Error)
 				return exitTurnFailed
 			default:
-				finish("error_interrupted", nil, "")
-				return exitInterrupted
+				// Interrupted by another client.
+				r.interrupted(s, turn.ID, finish)
+				return exitOK
 			}
 		}
 	}
 }
 
-// printReply prints the turn's assistant messages.
-func (r headlessRun) printReply(s *state.Session, turnID string) {
-	var parts []string
-	for _, it := range s.Items() {
-		if it.TurnID == turnID && it.Type == state.ItemAssistant {
-			if t := strings.TrimSpace(it.Text()); t != "" {
-				parts = append(parts, term.Sanitize(t, term.Prose))
-			}
-		}
+// interrupted ends a run whose turn was interrupted as Claude Code
+// 2.1.339 does: stream-json writes the "[Request interrupted by user]"
+// user message, the result is error_during_execution with
+// terminal_reason aborted_streaming, and text prints "Execution error"
+// (without a newline).
+func (r headlessRun) interrupted(s *state.Session, turnID string, finish func(string, []headlessApproval, string)) {
+	if !r.structured() {
+		fmt.Fprint(r.out, "Execution error")
+		return
 	}
-	if len(parts) > 0 {
-		fmt.Fprintln(r.out, strings.Join(parts, "\n\n"))
+	if r.cc != nil {
+		r.emit(map[string]any{"type": "user", "message": map[string]any{"role": "user",
+			"content": []any{map[string]any{"type": "text", "text": "[Request interrupted by user]"}}},
+			"parent_tool_use_id": nil, "session_id": r.sid, "uuid": ccUUID(r.sid, turnID, "interrupted"), "timestamp": ccTime(time.Now())})
+	}
+	finish("error_interrupted", nil, "")
+}
+
+// printReply prints the turn's final answer (replyText).
+func (r headlessRun) printReply(s *state.Session, turnID string) {
+	if t := replyText(s, turnID); t != "" {
+		fmt.Fprintln(r.out, term.Sanitize(t, term.Prose))
 	}
 }
 

@@ -210,6 +210,9 @@ func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, 
 		}
 		mp := dto.ModelProvider{Name: name, Type: spec.Type, DefaultModel: def, Authoritative: auth,
 			BaseURL: publicBaseURL(spec.Type, pc.BaseURL), AllowedModels: pc.AllowedModels, Auth: authSource(pc)}
+		if mp.Auth == "env" {
+			mp.AuthEnv = pc.APIKeyEnv
+		}
 		if st, ok := m.catalog.Discovery(ctx, name); ok {
 			mp.Discovery = discoveryDTO(st)
 		}

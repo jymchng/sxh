@@ -32,6 +32,9 @@ func TestPermissionModeFlags(t *testing.T) {
 		// the default one.
 		{[]string{"--permission-mode", "auto"}, "auto"},
 		{[]string{"--permission-mode", "manual"}, "default"},
+		// Claude Code 2.1.339 still accepts "default" (not listed in
+		// help or the error text) and starts in manual mode.
+		{[]string{"--permission-mode", "default"}, "default"},
 	}
 	for _, c := range cases {
 		o, err := parseFlags(c.args, io.Discard)

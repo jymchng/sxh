@@ -37,6 +37,10 @@ type Option struct {
 	Hidden bool
 	// Choices are the accepted values ("" = any).
 	Choices []string
+	// Accept are further accepted values that help and the error text
+	// do not list (Claude Code's --permission-mode still takes
+	// "default", the old name of "manual").
+	Accept []string
 	// Extra is appended inside the description's parenthesis after the
 	// choices, as commander prints defaults and presets:
 	// `default: "host"`, `preset: "true"`.
@@ -255,7 +259,7 @@ func (c *Command) parse(args []string, parent *Parsed) (*Parsed, error) {
 	}
 	emit := func(o *Option, value string, has bool) error {
 		if has {
-			if len(o.Choices) > 0 && !contains(o.Choices, value) {
+			if len(o.Choices) > 0 && !contains(o.Choices, value) && !contains(o.Accept, value) {
 				return errorf("option '%s' argument '%s' is invalid. Allowed choices are %s.", o.Flags, value, strings.Join(o.Choices, ", "))
 			}
 			if o.Check != nil {

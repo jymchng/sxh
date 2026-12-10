@@ -198,7 +198,7 @@ func agentsCommand() *cmdline.Command {
 			if p.Has("json") {
 				return cli.AgentsJSON(os.Stdout, p.Has("all"), p.String("cwd"))
 			}
-			if p.Has("permission-mode") && !contains(permissionModes, p.String("permission-mode")) {
+			if p.Has("permission-mode") && !contains(permissionModes, p.String("permission-mode")) && p.String("permission-mode") != "default" {
 				fmt.Fprintf(os.Stderr, "error: option '--permission-mode <mode>' argument '%s' is invalid. Allowed choices are %s.\n", p.String("permission-mode"), strings.Join(permissionModes, ", "))
 				return exitError
 			}
