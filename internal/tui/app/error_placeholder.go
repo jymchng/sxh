@@ -46,6 +46,17 @@ var (
 		"verification_required": placeholderFixed, "billing_error": placeholderFixed, "cloud_credential_error": placeholderFixed,
 		"invalid_request": placeholderFixed, "model_not_found": placeholderFixed,
 	}
+	// classByMessage and apiByMessage read Claude Code's error text
+	// (providers.TextCreditBalance and its kin) when turn.failed comes
+	// before the turn's metadata names the class.
+	classByMessage = map[string]string{
+		"Credit balance is too low":              "billing_error",
+		"Invalid API key · Fix external API key": "authentication_failed",
+	}
+	apiByMessage = map[string]string{
+		"Prompt is too long": "prompt_too_long",
+		"Your ANTHROPIC_API_KEY belongs to a disabled organization · Update or unset the environment variable": "org_disabled_credential",
+	}
 	// remedyByCode reads sxh-daemon's error_code when the turn record
 	// carries no Claude Code class (an older daemon).
 	remedyByCode = map[string]string{
@@ -66,6 +77,12 @@ func errorRemedy(meta map[string]string, code string) string {
 		return remedyByAPIError[api]
 	}
 	class := meta["error_class"]
+	if class == "" {
+		class = classByMessage[meta["error_message"]]
+	}
+	if api := apiByMessage[meta["error_message"]]; api != "" && class == "" {
+		return remedyByAPIError[api]
+	}
 	if class == "" {
 		if meta["error_message"] == "" && code == "" {
 			return ""

@@ -213,8 +213,8 @@
   "field": "^screen\\..*$",
   "class": "a",
   "title": "Interactive screens differ (see the findings and the appendix)",
-  "note": "Trust dialog without the \"Security guide\" line and with \"Starting sxh-daemon…\" above; the auto-mode notice is sxh's older long text, under the turn instead of Claude Code's ▎ notice above; header \"claude-opus-5-5 · anthropic\" vs \"Opus 5.5 · API Usage Billing\"; effort \"● high\" vs \"◐ medium\"; the session name on the divider; prompt placeholder; permission prompt without the command description, with \"expires in …\" and \"ctrl+e to edit\"; tool row \"Bash(cmd) Waiting for approval…\" vs the description and \"$ cmd\"; \"(ctrl+o to expand)\"; API errors shown as raw provider text before v0.1.69.",
-  "location": "internal/tui (dialogs/trust.go, dialogs/permission.go, transcript/tool.go, app/automode_notice.go, header)"
+  "note": "What remains after tui7 (2026-12-10): sxh's own logo and version line (\"sxh vX · sxh-daemon vX\"); Claude Code's screens start one row lower (a blank first row; sxh draws on the alternate screen from row 1); \"Starting sxh-daemon…\" above the trust dialog (cmd/sxh, headless7); the default effort \"● high\" vs \"◐ medium\" (the daemon's default, wire7); the auto-mode notice says \"sxh\" where Claude Code says \"Claude\" (owner question); timing-dependent rows (\"← for agents\" for 10 s). Fixed by tui7: Security guide, the auto-mode notice in the header, the model's display name and API Usage Billing, no session name on the divider, no Try placeholder, the error placeholder, the permission prompt's description and blank row, no expires-in or ctrl+e hint, the waiting tool row, no (ctrl+o to expand), the turn time without the permission wait.",
+  "location": "cmd/sxh (daemon start line), internal/tui (logo), the daemon's default effort"
  },
  {
   "id": "b-metadata",

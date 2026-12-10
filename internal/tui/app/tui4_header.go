@@ -1,8 +1,11 @@
 package app
 
 import (
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -42,10 +45,7 @@ func (m *Model) syncHeader() {
 		m.o.Header.Model, m.o.Header.Provider = "", ""
 	}
 	if p, model := state.EffectiveModel(m.s); model != "" {
-		m.o.Header.Model = model
-		if info, ok := state.FindModel(state.ModelCatalog(m.s), p, model); ok {
-			m.o.Header.Model = displayName(info)
-		}
+		m.o.Header.Model = headerModelName(state.ModelCatalog(m.s), p, model)
 	}
 	if m.o.Header.Model != "" || m.o.Header.Provider != "" {
 		// Claude Code 2.1.339 names the billing, not the provider:
@@ -55,6 +55,24 @@ func (m *Model) syncHeader() {
 	}
 	m.o.Header.Effort = m.headerEffort()
 	m.o.Header.AutoModeNotice = autoNoticeState(m).show
+}
+
+// headerModelName is the model as the header names it: the catalog's
+// display name, else Claude Code's name for a Claude model or family
+// alias ("Opus 5.5" for claude-opus-5-5 or opus, as Claude Code 2.1.339
+// draws it), else the id.
+func headerModelName(catalog []state.ModelInfo, provider, model string) string {
+	if info, ok := state.FindModel(catalog, provider, model); ok && info.Display != "" {
+		return info.Display
+	}
+	id := model
+	if full, ok := ccFamilyModels[strings.ToLower(model)]; ok {
+		id = full
+	}
+	if cm, ok := ccprompt.LookupClaudeModel(id); ok {
+		return cm.Name
+	}
+	return model
 }
 
 // billingLabel is Claude Code's header text for API key billing.

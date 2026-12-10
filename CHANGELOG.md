@@ -8,13 +8,18 @@
   complete, a wrapped line shows row by row, a closing code fence waits
   for its newline, the last row shows when the text block ends, and the
   spinner row is hidden while streamed text is on screen.
-- **Header:** the model's display name and `API Usage Billing`; the
+- **Turn time:** `✻ Baked for 2s` and the spinner's clock leave out the
+  time a permission prompt or a question waited on the user, as Claude
+  Code pauses its turn clock.
+- **Header:** the model's display name and `API Usage Billing` (Claude
+  Code's name for a Claude model or alias, `Opus 5.5`, when the provider's
+  catalog has none); the
   auto-mode notice is Claude Code's short four-row notice in the header
   (`▎` bar), shown once.
 - **Trust dialog:** `sxh'll be able to read, edit, and execute files
   here.` and the `Security guide` link.
 - **Permission prompt:** the command's description under the title, a
-  blank row before the question, no `expires in` countdown and no
+  blank row after it and before the question, no `expires in` countdown and no
   `ctrl+e to edit` hint (the key still works); a call waiting for
   approval shows in its group row (`● Creating the marker file`,
   `⎿  $ cmd`); a mode-switch answer reads `Yes, and switch to <bold long
@@ -35,6 +40,15 @@
   deleted text` only after a Ctrl+U kill of three characters or more;
   `Taking your message back…` while queued prompts are taken back;
   `Message @<agent>…` cuts the name to 20 cells.
+
+### Fixed
+- With motion off (`sxhTui.motion`, the e2e scenarios), a running
+  command's `(ctrl+b to run in background)` hint appeared only when
+  something else repainted the screen; the TUI now asks for that frame
+  itself.
+- `Once fixed, resend your message` after a credit-balance refusal: the
+  placeholder no longer waits for the turn's error class, which
+  turn.failed does not carry.
 
 ### Added
 - **teammateMode (TUI side of agent teams):** a `Teammate mode` row in

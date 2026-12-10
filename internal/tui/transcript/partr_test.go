@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -447,5 +448,36 @@ func TestShellResultExitCodeLines(t *testing.T) {
 		if strings.Contains(scr, not) {
 			t.Fatalf("unexpected %q:\n%s", not, scr)
 		}
+	}
+}
+
+// With motion off nothing ticks a running group, but its background hint
+// still shows at 3 s: HintDeadline asks the app for that one frame and
+// the cached group is drawn again then.
+func TestBackgroundHintWithMotionOff(t *testing.T) {
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-2 * time.Second)
+	f.startTurn("T1", "wait")
+	f.call("T1", "c1", "Bash", map[string]any{"command": "sleep 20", "description": "Wait a while"})
+	f.toolStarted("T1", "c1", "Bash")
+	o := opts()
+	o.Motion = anim.MotionOff
+	o.BackgroundHint = "ctrl+b to run in background"
+	if scr := screenText(m, f.s, 80, 10, o); strings.Contains(scr, "run in background") {
+		t.Fatalf("hint before 3 s:\n%s", scr)
+	}
+	if m.Animating(f.s, o) {
+		t.Fatal("a group animates with motion off")
+	}
+	if got, want := m.HintDeadline(f.s, o), t0.Add(time.Second); !got.Equal(want) {
+		t.Fatalf("HintDeadline = %v, want %v", got, want)
+	}
+	o.Now = t0.Add(time.Second)
+	if scr := screenText(m, f.s, 80, 10, o); !strings.Contains(scr, "(ctrl+b to run in background)") {
+		t.Fatalf("no hint at 3 s with motion off:\n%s", scr)
+	}
+	if got := m.HintDeadline(f.s, o); !got.IsZero() {
+		t.Fatalf("HintDeadline after the hint = %v", got)
 	}
 }

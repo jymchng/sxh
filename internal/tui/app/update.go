@@ -267,6 +267,7 @@ func (m *Model) arm() tea.Cmd {
 	if !m.frozen() && m.tr.Animating(m.s, m.trOptions()) {
 		ds = append(ds, anim.NextBoundary(time.Time{}, now, anim.BlinkPeriod/2))
 	}
+	ds = append(ds, m.tr.HintDeadline(m.s, m.trOptions()))
 	if d := m.toasts.Deadline(); d.After(now) {
 		// An expired toast keeps its text: its past deadline would
 		// re-arm a frame every MinInterval for nothing.

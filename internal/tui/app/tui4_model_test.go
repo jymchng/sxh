@@ -419,7 +419,7 @@ func TestHeaderFollowsSessionSwap(t *testing.T) {
 	if f.m.s.ID() != "ses-2" {
 		t.Fatalf("not swapped: %q", f.m.s.ID())
 	}
-	f.mustContain("claude-opus-5-5 · API Usage Billing", "~/src/other")
+	f.mustContain("Opus 5.5 · API Usage Billing", "~/src/other") // Claude Code's name, off the catalog
 	if strings.Contains(f.screen(), "gpt-6-luna") || strings.Contains(f.screen(), "~/src/calc") {
 		t.Fatalf("header kept the previous session:\n%s", f.screen())
 	}

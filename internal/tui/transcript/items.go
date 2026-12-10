@@ -726,7 +726,9 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 	var out []sline
 	elapsed := ""
 	if started := goalRunStart(s, t); started != nil && t.CompletedAt != nil && !t.CompletedAt.Before(*started) {
-		elapsed = anim.FormatElapsed(t.CompletedAt.Sub(*started))
+		// The time a permission prompt or a question waited on the
+		// user is left out, as Claude Code pauses its turn clock.
+		elapsed = anim.FormatElapsed(t.CompletedAt.Sub(*started) - s.PausedBetween(*started, *t.CompletedAt))
 	}
 	switch t.Status {
 	case state.TurnCompleted:
@@ -740,6 +742,12 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 			// The app's live area reads "Waiting for N background agents
 			// to finish" instead (REND-13).
 			return nil
+		}
+		if n := bgAtTurnEnd(s, t); n > 0 {
+			// Claude Code 2.1.339 keeps the row it drew when the turn
+			// ended with background agents running.
+			txt := g.Summary + " Waiting for " + plural(n, "background agent") + " to finish"
+			return fitLines(wrapSpans([]span{{text: txt, sp: sub}}, c.W, c.W), c.W)
 		}
 		still := ""
 		if last {
@@ -1035,4 +1043,19 @@ func trimRightSpaces(l sline) sline {
 		l = l[:len(l)-1]
 	}
 	return l
+}
+
+// bgAtTurnEnd counts the turn's background agents that were still
+// running when it ended.
+func bgAtTurnEnd(s *state.Session, t *state.Turn) int {
+	if s == nil || t == nil || t.CompletedAt == nil {
+		return 0
+	}
+	n := 0
+	for _, a := range s.Agents().All() {
+		if a.TurnID == t.ID && a.Background && (a.EndedAt.IsZero() || a.EndedAt.After(*t.CompletedAt)) {
+			n++
+		}
+	}
+	return n
 }

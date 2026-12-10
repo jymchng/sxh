@@ -63,6 +63,7 @@ type cacheKey struct {
 	blinkOff  bool  // animating block in the off phase of its blink
 	flash     bool  // finished tool in its completion flash
 	sec       int64 // animating block's elapsed seconds
+	hint      bool  // a running command's background hint is due
 	header    Header
 	hideDur   bool
 	bgHint    string
@@ -499,6 +500,9 @@ func (m *Model) key(b *block) cacheKey {
 			k.rev2 = t.Rev
 		}
 		k.flash = m.groupFlashing(b)
+		if at := m.hintAt(b, o); !at.IsZero() && !o.Now.Before(at) {
+			k.hint = true
+		}
 		if live, start := m.groupAnimating(b, o); live {
 			e := o.Now.Sub(start)
 			k.blinkOff = !anim.BlinkOn(e, o.Motion)
@@ -854,6 +858,57 @@ func (m *Model) Animating(s *state.Session, o Options) bool {
 		}
 	}
 	return false
+}
+
+// HintDeadline is the next moment a running command's background hint
+// (BackgroundHintAfter) appears, zero when none is due. The hint is
+// information rather than animation, so it appears with motion off too,
+// where nothing else repaints a running group.
+func (m *Model) HintDeadline(s *state.Session, o Options) time.Time {
+	if s == nil || s != m.s || o.BackgroundHint == "" {
+		return time.Time{}
+	}
+	var next time.Time
+	for _, k := range m.visible {
+		i, ok := m.index[k]
+		if !ok {
+			continue
+		}
+		if at := m.hintAt(&m.blocks[i], o); at.After(o.Now) && (next.IsZero() || at.Before(next)) {
+			next = at
+		}
+	}
+	return next
+}
+
+// hintAt is when the background hint of the block's latest running
+// command shows (zero with no running command).
+func (m *Model) hintAt(b *block, o Options) time.Time {
+	if o.BackgroundHint == "" {
+		return time.Time{}
+	}
+	var at time.Time
+	visit := func(it *state.Item) {
+		if it == nil || it.Type != state.ItemToolCall || it.Missing {
+			return
+		}
+		if v := inspectTool(m.s, it); v.name == "Bash" && v.ticks() {
+			if t := v.ts.StartedAt.Add(BackgroundHintAfter); t.After(at) {
+				at = t
+			}
+		}
+	}
+	switch b.kind {
+	case blockItem:
+		visit(b.item)
+	case blockGroup:
+		for i := range b.members {
+			if b.members[i].kind == blockItem {
+				visit(b.members[i].item)
+			}
+		}
+	}
+	return at
 }
 
 // pill draws the scroll pill over the last row: the new-message count

@@ -165,6 +165,19 @@ duration, the local time).
 | Streamed text a whole row at a time, no caret, no spinner row while it shows (§4.1) | word by word with a `▍` caret | as Claude Code |
 | Context limit row adds ` · auto-compact is off · /config to turn it on` when the user turned it off | absent | shown |
 
+Turn clock paused while a prompt waits (`_setPaused`, `totalPausedMs`):
+`✻ Baked for 2s` after a 30 s permission wait; sxh said 32 s and now
+leaves the wait out (state `PausedBetween`, spinner and summary row).
+
+The e2e pty harness "not redrawing while a command runs" (tui7, item 6)
+was not a harness bug: the probe sampled the pty screen every 100 ms and
+saw every frame the TUI wrote. The scenarios run with motion "off",
+where by design nothing repaints on the clock, and a running group also
+held back its background hint until something else repainted. The hint
+is information, not animation: the TUI now asks for its frame
+(transcript `HintDeadline`), and the working-line scenario runs with
+reduced motion to check the elapsed time again.
+
 Unchanged because they already matched: the glyph cycle and its 100 ms
 frame, the shimmer steps (200 ms, 50 ms while requesting), the thinking
 phrases and their thresholds, the blink period (600 ms), the elapsed format, the end-of-turn

@@ -672,6 +672,9 @@ func (p *Permission) View(env Env, w, h int) []string {
 		for _, wl := range term.Wrap(term.Sanitize(sp.desc, term.Inline), max1(w-2)) {
 			head = append(head, " "+th.Render(theme.Subtle, wl))
 		}
+		if !sp.hostLine {
+			head = append(head, "") // Claude Code 2.1.339: a blank row before the command box
+		}
 	} else if s := strings.TrimSpace(a.Summary); sp.intent == "" && s != "" && s != strings.TrimSpace(sp.subject) && !sp.ownReason && !sp.noSummary {
 		head = append(head, Indent(term.Sanitize(s, term.Prose), w, 1)...)
 	}
