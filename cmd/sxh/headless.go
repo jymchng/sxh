@@ -136,7 +136,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts != "host",
 		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, schema: o.jsonSchema != "", promptTool: o.promptTool != "",
 		suggest: o.promptSuggest != nil && *o.promptSuggest && o.outputFormat == formatStreamJSON && o.verbose,
-		verbose: o.verbose, sxhEvents: o.sxhEvents, noSlash: o.noSlash, resumed: o.cont || o.resume.set, workspace: workspace,
+		verbose: o.verbose, sxhEvents: o.sxhEvents, noSlash: o.noSlash, resumed: o.cont || o.resume.set, workspace: workspace, socket: o.daemonSocket,
 		cc: newCCOut(sid)}
 	r.warnUnknownModel(ctx)
 	sigs := make(chan os.Signal, 1)
@@ -200,6 +200,8 @@ type headlessRun struct {
 	// hook's source is "resume").
 	resumed   bool
 	workspace string
+	// socket is sxh-daemon's socket (init messaging_socket_path).
+	socket string
 	// cc builds Claude Code's messages (nil: none are written).
 	cc *ccOut
 }
@@ -218,12 +220,14 @@ func (r headlessRun) structured() bool {
 }
 
 // forwardSubagent writes the messages of a subagent once it completed
-// (subagent.completed reaches the parent before the parent goes on):
-// its user, assistant, reasoning and tool items, as Claude Code's
-// stream-json messages, each with the parent_tool_use_id of the call
-// that started it. calls maps the subagent sessions to their call ids
-// (subagent.started).
-func (r headlessRun) forwardSubagent(ctx context.Context, e state.Event, calls map[string]string) {
+// (subagent.completed reaches the parent before the parent goes on), as
+// Claude Code's stream-json messages, each with the parent_tool_use_id
+// of the call that started it and the subagent's agent_id,
+// subagent_type and task_description: its tool calls and results and
+// its report (the last text), and with --forward-subagent-text every
+// text and thinking block. calls maps the subagent sessions to their
+// call ids (subagent.started).
+func (r headlessRun) forwardSubagent(ctx context.Context, s *state.Session, e state.Event, calls map[string]string) {
 	var p struct {
 		Child  string `json:"child_session_id"`
 		CallID string `json:"call_id"`
@@ -238,6 +242,13 @@ func (r headlessRun) forwardSubagent(ctx context.Context, e state.Event, calls m
 	if p.CallID == "" {
 		p.CallID = calls[p.Child]
 	}
+	if r.cc != nil && p.CallID != "" {
+		info := ccSub{agentID: p.Child}
+		if a := s.Agents().Get(p.Child); a != nil {
+			info.typ, info.desc = a.Type, a.Description
+		}
+		r.cc.subs()[p.CallID] = info
+	}
 	r.forwardChild(ctx, p.Child, p.CallID)
 }
 
@@ -251,10 +262,25 @@ func (r headlessRun) forwardChild(ctx context.Context, child, parent string) {
 	defer r.link.Detach(context.Background(), child)
 	cs := state.New()
 	cs.Load(snap)
-	for _, it := range cs.Items() {
+	items := cs.Items()
+	report := ""
+	for _, it := range items {
+		if it.Type == state.ItemAssistant && strings.TrimSpace(it.Text()) != "" {
+			report = it.ID
+		}
+	}
+	for _, it := range items {
 		switch it.Type {
-		case state.ItemUser, state.ItemAssistant, state.ItemReasoning:
+		case state.ItemToolCall, state.ItemToolResult:
 			r.ccItem(it, parent)
+		case state.ItemUser, state.ItemReasoning:
+			if r.forwardSub || strings.HasPrefix(parent, "forked-command-") {
+				r.ccItem(it, parent)
+			}
+		case state.ItemAssistant:
+			if r.forwardSub || it.ID == report || strings.HasPrefix(parent, "forked-command-") {
+				r.ccItem(it, parent)
+			}
 		}
 	}
 }
@@ -355,7 +381,11 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	if structured || r.maxBudget > 0 {
 		before = r.usageSnap(ctx)
 	}
+	if r.cc != nil && r.cc.runBefore == nil {
+		r.cc.runBefore = before
+	}
 	var turn state.Turn
+	compacting, compactArgs := false, ""
 	if name, args, ok := slashLine(prompt); ok && !r.noSlash {
 		out := r.slashCommand(ctx, snap, name, args)
 		switch {
@@ -363,6 +393,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			return r.localDone(name, args, out, start)
 		case out.turn != nil:
 			turn = *out.turn
+			compacting, compactArgs = out.compact, args
 		}
 	}
 	if turn.ID == "" {
@@ -427,14 +458,14 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 						fmt.Fprintln(r.errw, p.Message)
 					}
 				}
-				if r.forwardSub && r.format == formatStreamJSON && (e.Type == "subagent.started" || e.Type == "subagent.completed") {
+				if r.format == formatStreamJSON && (e.Type == "subagent.started" || e.Type == "subagent.completed") {
 					var p struct {
 						Child string `json:"child_session_id"`
 					}
-					if e.Decode(&p) == nil && p.Child != "" {
+					if r.forwardSub && e.Decode(&p) == nil && p.Child != "" {
 						running[p.Child] = e.Type == "subagent.started"
 					}
-					r.forwardSubagent(ctx, e, subCalls)
+					r.forwardSubagent(ctx, s, e, subCalls)
 				}
 				if sub, msg, reason := r.limitHit(ctx, e, turn.ID, &calls, &cost, before); sub != "" {
 					_ = r.link.Cancel(context.Background(), r.sid, turn.ID)
@@ -488,6 +519,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				// background; their text is written when they complete,
 				// before the result.
 				continue
+			}
+			if compacting {
+				return r.compactDone(ctx, s, t, compactArgs, start, before)
 			}
 			switch t.Status {
 			case state.TurnCompleted:

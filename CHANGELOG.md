@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **`sxh -p` matches Claude Code 2.1.339's print mode** (harness findings 13 to 20):
+  - Exit status: a failed turn exits 1 and still prints its result (text mode prints the API error text on standard output); `-c`/`-r` with no session exits 1; SIGINT exits 0 after `Execution error` (stream-json: `[Request interrupted by user]` and an `error_during_execution` result); SIGTERM exits 143 with no output. Plan decision D15's codes 5, 10 and 130 are superseded.
+  - `--permission-mode default` is accepted (manual approval).
+  - The text output and `result` keep only the last assistant text, after the last tool call.
+  - `/context` prints Claude Code's `## Context Usage` markdown report (stream-json: `context_usage`); `/compact` writes `system/status` (`compacting`, then `compact_result`), `compact_boundary`, the continuation message and `Compacted`; `/compact` with nothing to compact prints nothing; `/model` names the model and its aliases; `/cost` counts 0 lines when nothing changed.
+  - stream-json `system/init`: `capabilities`, `fast_mode_state`, `fast_mode_disabled_reason`, `per_turn_effort_active`, `ultrathink_available`, `ultrathink_typed_raises`, `messaging_socket_path`; `apiKeySource` names the environment variable the daemon's provider key comes from (`model.list` `providers[].auth_env`); tools, skills and slash commands in Claude Code's names and order.
+  - stream-json `result`: `fast_mode_state`, `subagent_stats`, `ttft_ms`, `ttft_stream_ms`, `time_to_request_ms`, `first_content_frame_ms`, `model_usage_since_last_result`, Claude Code's full `usage` keys, `modelUsage` with `maxOutputTokens`, `thinkingTokens`, the 5m/1h cache-write counts, `canonicalModel` and provider `firstParty` for the Anthropic API; `modelUsage` and cost are cumulative over the process.
+  - stream-json messages: the subagent fields (`agent_id`, `subagent_type`, `task_description`), `tool_use_result` as Claude Code's objects, `tool_result_meta`, the `stream_event` sequence from `message_start`; `system/api_retry` counts retries from 1 (`max_retries` 10) and names `server_error`.
+  - `CLAUDE_CODE_FORWARD_SUBAGENT_TEXT` (`SXH_FORWARD_SUBAGENT_TEXT`) works as `--forward-subagent-text`.
+
 ## v0.1.71 — 2026-12-10 — the side-by-side parity harness (wave 5); headless, configuration, memory, permissions (wave 6B)
 
 - `sxh -p --output-format stream-json`: the result of a turn a provider refusal ended carries `api_error_status` and `api_error_type` (the API's `error.type`, such as `authentication_error`), as Claude Code 2.1.339's does. `turn.failed` now carries `error_api`, `error_status` and `error_type` (docs/protocol/turns.md §5.1).

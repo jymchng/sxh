@@ -280,7 +280,8 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	}
 	f.init, f.initOnly, f.maintenance = p.Has("init"), p.Has("init-only"), p.Has("maintenance")
 	f.excludeDynamic = p.Has("exclude-dynamic-system-prompt-sections")
-	f.forwardSub = p.Has("forward-subagent-text") && print && f.outputFormat == formatStreamJSON
+	// CLAUDE_CODE_FORWARD_SUBAGENT_TEXT turns it on as the flag does.
+	f.forwardSub = (p.Has("forward-subagent-text") || forwardSubagentEnv()) && print && f.outputFormat == formatStreamJSON
 
 	f.agent = p.String("agent")
 	for _, m := range strings.Split(p.String("fallback-model"), ",") {
@@ -1024,4 +1025,10 @@ func modeEnvOn(name string) bool {
 		return true
 	}
 	return false
+}
+
+// forwardSubagentEnv reads CLAUDE_CODE_FORWARD_SUBAGENT_TEXT.
+func forwardSubagentEnv() bool {
+	on, _ := envOn(envx.Get, "CLAUDE_CODE_FORWARD_SUBAGENT_TEXT")
+	return on
 }

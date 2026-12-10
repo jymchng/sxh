@@ -71,7 +71,8 @@ func runHeadlessFormat(t *testing.T, format string, script func(f *daemonlink.Fa
 	}
 }
 
-// HEAD-01: --output-format json prints one result object for this run:
+// HEAD-01: --output-format json prints one result object for this run
+// (num_turns as Claude Code counts: 1 plus one per tool result):
 // the answer, ids, turn count, durations, cost and usage as the
 // difference across the run, per-model usage with context window and
 // cost basis.
@@ -88,7 +89,7 @@ func TestHeadlessJSONResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]any{"type": "result", "subtype": "success", "is_error": false, "result": "two files",
-		"session_id": "ses-1", "num_turns": 2.0, "duration_api_ms": 1200.0, "total_cost_usd": 0.003}
+		"session_id": "ses-1", "num_turns": 1.0, "duration_api_ms": 1200.0, "total_cost_usd": 0.003}
 	for k, v := range want {
 		if res[k] != v {
 			t.Errorf("%s = %v, want %v", k, res[k], v)

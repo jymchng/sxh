@@ -77,14 +77,17 @@ type options struct {
 	skipPerms   bool
 	allowSkip   bool
 	socket      string
-	config      string
-	noAutostart bool
-	reduced     bool
-	motion      string
-	theme       string
-	linear      bool
-	print       bool
-	version     bool
+	// daemonSocket is the socket the client connected to (the init
+	// message's messaging_socket_path in print mode).
+	daemonSocket string
+	config       string
+	noAutostart  bool
+	reduced      bool
+	motion       string
+	theme        string
+	linear       bool
+	print        bool
+	version      bool
 	// hub starts the terminal UI on the agent hub (`sxh agents`).
 	hub          bool
 	hubIfAllowed bool // --agents-view-if-allowed: the hub unless the agent view is off
@@ -292,6 +295,7 @@ func launch(o *options) int {
 	// The file sxh reads paths from is the file an autostarted daemon gets.
 	o.config = config.ResolvePath(o.config)
 	socket, dataDir, perr := daemonPaths(o.config, o.socket)
+	o.daemonSocket = socket
 	if perr != nil {
 		fmt.Fprintln(os.Stderr, "sxh: warning:", perr)
 	}

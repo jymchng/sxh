@@ -82,8 +82,9 @@ stopped (`sxh daemon stop`; sessions are kept) to pick up a new key.
 
 Exit codes: 0 ok, 1 error (including sxh-daemon unreachable and unknown
 options; the scripting commands `session`, `turn` and `events` exit 2 on
-their own bad flags), 5 session not found, 10 turn failed, 11 approval pending (headless),
-129 SIGHUP, 130 interrupted.
+their own bad flags; session not found; a failed `-p` turn), 11 approval
+pending (headless), 129 SIGHUP, 143 `-p` terminated; an interrupted `-p`
+exits 0, as Claude Code.
 
 The socket comes from the first of these that is set:
 1. `--socket`;

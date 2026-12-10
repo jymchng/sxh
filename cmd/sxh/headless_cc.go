@@ -62,6 +62,161 @@ type ccOut struct {
 	// hooksOpen: the hook_id of a hook whose hook_started was written
 	// from hook.progress, by hookKey, until its hook.executed.
 	hooksOpen map[string]string
+	// runBefore is the session's usage when the print run began (the
+	// result's modelUsage, cost and API time cover the whole run, as
+	// Claude Code's process totals do); lastAfter the usage at the
+	// previous result (model_usage_since_last_result); results counts
+	// the results written (result_index).
+	runBefore, lastAfter *client.SessionUsage
+	results              int
+	// The turn's timings (ttft_ms and the others): when it began, when
+	// the daemon started its first model call and when the first
+	// content arrived.
+	turnStart, firstRequest, firstContent time.Time
+	// stats are the run's subagent_stats.
+	stats ccSubagentStats
+	// subInfo: the subagent of an Agent call (by call id), for the
+	// agent_id, subagent_type and task_description of its messages.
+	subInfo map[string]ccSub
+	// mode is the session's permission mode (tool_result_meta).
+	mode string
+	// stream is the message being streamed (--include-partial-messages).
+	stream ccStream
+	// contextUsage is /context's figures for its message (print mode).
+	contextUsage map[string]any
+	// toolResults counts the turn's main-thread tool results: Claude
+	// Code's num_turns is one more (each result is a loop turn, parallel
+	// calls included).
+	toolResults int64
+}
+
+// ccSub names the subagent an Agent call started.
+type ccSub struct{ agentID, typ, desc string }
+
+func (c *ccOut) subs() map[string]ccSub {
+	if c.subInfo == nil {
+		c.subInfo = map[string]ccSub{}
+	}
+	return c.subInfo
+}
+
+// ccSubagentStats is Claude Code 2.1.339's subagent_stats of a result:
+// the subagents of the print run so far.
+type ccSubagentStats struct {
+	Spawned             int            `json:"spawned"`
+	Requested           ccRequested    `json:"requested"`
+	StartedInBackground int            `json:"started_in_background"`
+	MaxDepth            int            `json:"max_depth"`
+	SpawnedBySubagents  int            `json:"spawned_by_subagents"`
+	Completed           int            `json:"completed"`
+	Failed              int            `json:"failed"`
+	Killed              ccKilled       `json:"killed"`
+	Refused             ccRefused      `json:"refused"`
+	ByType              map[string]int `json:"by_type"`
+	seen, ended         map[string]bool
+}
+
+type ccRequested struct {
+	Background int `json:"background"`
+	Foreground int `json:"foreground"`
+	Unset      int `json:"unset"`
+}
+
+type ccKilled struct {
+	Parent int `json:"parent"`
+	User   int `json:"user"`
+	System int `json:"system"`
+}
+
+type ccRefused struct {
+	DepthLimit       int `json:"depth_limit"`
+	ConcurrencyLimit int `json:"concurrency_limit"`
+	Budget           int `json:"budget"`
+}
+
+// countSubagent adds a subagent's start or end to the run's stats.
+func (c *ccOut) countSubagent(s *state.Session, e state.Event) {
+	var p struct {
+		ChildID string `json:"child_session_id"`
+	}
+	if e.Decode(&p) != nil || p.ChildID == "" {
+		return
+	}
+	st := &c.stats
+	if st.seen == nil {
+		st.seen, st.ended, st.ByType = map[string]bool{}, map[string]bool{}, map[string]int{}
+	}
+	a := s.Agents().Get(p.ChildID)
+	if a == nil {
+		return
+	}
+	switch e.Type {
+	case "subagent.started":
+		if st.seen[a.ChildID] {
+			return
+		}
+		st.seen[a.ChildID] = true
+		st.Spawned++
+		requested := "unset"
+		if call := s.ToolCallItem(a.CallID); call != nil {
+			_, _, args := call.ToolCall()
+			var in struct {
+				Background *bool `json:"run_in_background"`
+			}
+			if json.Unmarshal(args, &in) == nil && in.Background != nil {
+				requested = map[bool]string{true: "background", false: "foreground"}[*in.Background]
+			}
+		}
+		switch requested {
+		case "background":
+			st.Requested.Background++
+		case "foreground":
+			st.Requested.Foreground++
+		default:
+			st.Requested.Unset++
+		}
+		if a.Background {
+			st.StartedInBackground++
+		}
+		depth := max(a.Depth, 1)
+		st.MaxDepth = max(st.MaxDepth, depth)
+		if depth > 1 {
+			st.SpawnedBySubagents++
+		}
+		typ := a.Type
+		if typ == "" {
+			typ = "general-purpose"
+		}
+		st.ByType[typ]++
+	case "subagent.completed":
+		if !st.seen[a.ChildID] || st.ended[a.ChildID] {
+			return
+		}
+		st.ended[a.ChildID] = true
+		switch a.Status {
+		case state.AgentCompleted:
+			st.Completed++
+		case state.AgentFailed:
+			st.Failed++
+		default:
+			if a.StoppedBy == "user" {
+				st.Killed.User++
+			} else {
+				st.Killed.Parent++
+			}
+		}
+	}
+}
+
+// snapshot is a copy of the stats for one result.
+func (st ccSubagentStats) snapshot() *ccSubagentStats {
+	out := st
+	out.ByType = map[string]int{}
+	for k, v := range st.ByType {
+		out.ByType[k] = v
+	}
+	out.seen, out.ended = nil, nil
+	return &out
 }
 
 // hookKey names the hooks of one event of a turn (and tool).
@@ -107,6 +262,8 @@ func ccTime(t time.Time) string {
 // SessionStart or Setup hook line (Claude Code writes those first).
 func (c *ccOut) newTurn(init func() any) {
 	c.denials, c.lastUsage, c.stopReason = nil, nil, ""
+	c.toolResults = 0
+	c.turnStart, c.firstRequest, c.firstContent = time.Now(), time.Time{}, time.Time{}
 	c.denied = map[string]bool{}
 	c.pendingDenied = map[string]ccPendingDenial{}
 	if !c.initDone {
@@ -122,6 +279,9 @@ func earlyHook(v any) bool {
 	}
 	st, _ := m["subtype"].(string)
 	ev, _ := m["hook_event"].(string)
+	if st == "status" && m["type"] == "system" {
+		return true // /compact's status messages come before init
+	}
 	return (st == "hook_started" || st == "hook_progress" || st == "hook_response") && alwaysHookEvents[ev]
 }
 
@@ -169,6 +329,7 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 	if mode == "" {
 		mode = "default"
 	}
+	r.cc.mode = mode
 	msg := map[string]any{
 		"type": "system", "subtype": "init", "cwd": cwd, "session_id": r.sid,
 		"tools": []string{}, "mcp_servers": []any{}, "model": s.Model(), "permissionMode": mode,
@@ -182,6 +343,7 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 			msg["model"] = ml.Session.Model
 			r.cc.model = ml.Session.Model
 		}
+		msg["apiKeySource"] = apiKeySource(ml)
 	}
 	var tools struct {
 		Tools []struct {
@@ -191,6 +353,9 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 	if r.link.Call(ctx, "tools.list", sid, &tools) == nil {
 		names := make([]string, 0, len(tools.Tools))
 		for _, t := range tools.Tools {
+			if t.Name == "Agent" {
+				t.Name = "Task" // the name Claude Code's SDK messages give the Agent tool
+			}
 			names = append(names, t.Name)
 		}
 		msg["tools"] = names
@@ -232,12 +397,16 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 			}
 		}
 	}
-	// The local commands print mode runs itself (printCommands).
-	for _, name := range printCommandNames() {
-		if !containsString(slash, name) {
-			slash = append(slash, name)
+	// The built-in commands print mode runs, in Claude Code's order.
+	skills = ccOrder(skills, ccSkillOrder)
+	builtin := printCommandNames()
+	var custom []string
+	for _, name := range slash {
+		if !containsString(skills, name) && !containsString(builtin, name) {
+			custom = append(custom, name)
 		}
 	}
+	slash = append(append(append([]string{}, skills...), custom...), builtin...)
 	msg["slash_commands"], msg["skills"] = slash, skills
 	var defs struct {
 		Definitions []struct {
@@ -326,7 +495,64 @@ func (r headlessRun) initPlaces(ctx context.Context, msg map[string]any, cwd str
 	msg["product_feedback_disabled"] = true
 	msg["served_by_anthropic"] = false
 	msg["view_mode"] = "default"
+	// Claude Code 2.1.339's SDK keys: sxh answers no SDK control
+	// requests (no capabilities); fast mode in print mode needs the
+	// SDK's opt-in; per-turn effort is not sent; the ultrathink keyword
+	// does not raise a print turn's effort; other sessions message this
+	// one through sxh-daemon's socket.
+	msg["capabilities"] = []string{}
+	msg["fast_mode_state"] = "off"
+	msg["fast_mode_disabled_reason"] = "sdk_opt_in_required"
+	msg["per_turn_effort_active"] = false
+	msg["ultrathink_available"] = false
+	msg["ultrathink_typed_raises"] = false
+	if r.socket != "" {
+		msg["messaging_socket_path"] = r.socket
+	}
 	msg["written_at"] = ccTime(time.Now())
+}
+
+// apiKeySource is Claude Code's apiKeySource for the session's
+// provider: the variable its key comes from (ANTHROPIC_API_KEY),
+// apiKeyHelper, or none.
+func apiKeySource(ml client.ModelList) string {
+	if ml.Session == nil {
+		return "none"
+	}
+	for _, p := range ml.Providers {
+		if p.Name != ml.Session.Provider {
+			continue
+		}
+		switch {
+		case p.Auth == "env" && p.AuthEnv != "":
+			return p.AuthEnv
+		case p.Auth == "helper":
+			return "apiKeyHelper"
+		}
+	}
+	return "none"
+}
+
+// ccSkillOrder is the order of Claude Code 2.1.339's bundled skills in
+// its init lists (captured); other skills follow in the daemon's order.
+var ccSkillOrder = []string{"deep-research", "dataviz", "update-config", "verify", "debug", "code-review", "simplify", "batch",
+	"fewer-permission-prompts", "doctor", "loop", "claude-api", "workflow-authoring", "run", "run-skill-generator", "plugin-authoring"}
+
+// ccOrder sorts names by their place in order; names not in it keep
+// their order after them.
+func ccOrder(names, order []string) []string {
+	out := make([]string, 0, len(names))
+	for _, o := range order {
+		if containsString(names, o) {
+			out = append(out, o)
+		}
+	}
+	for _, n := range names {
+		if !containsString(order, n) {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func containsString(list []string, v string) bool {
@@ -344,6 +570,7 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 	if c == nil {
 		return
 	}
+	c.timings(e, turnID)
 	switch e.Type {
 	case "agent.started":
 		var p struct {
@@ -363,6 +590,7 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			Model      string `json:"model"`
 		}
 		if e.Decode(&p) == nil && (turnID == "" || p.TurnID == turnID) {
+			r.ccStreamStop(e, p.StopReason, p.Output)
 			c.lastUsage = map[string]any{"input_tokens": p.Input, "output_tokens": p.Output,
 				"cache_read_input_tokens": p.CacheRead, "cache_creation_input_tokens": p.CacheWrite}
 			if p.StopReason != "" {
@@ -386,9 +614,7 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			Delta  string `json:"delta"`
 		}
 		if e.Decode(&p) == nil && p.Delta != "" {
-			r.emit(map[string]any{"type": "stream_event", "event": map[string]any{"type": "content_block_delta", "index": p.Index,
-				"delta": map[string]any{"type": "text_delta", "text": p.Delta}},
-				"session_id": r.sid, "parent_tool_use_id": nil, "uuid": ccUUID(r.sid, p.ItemID, fmt.Sprint(e.Sequence), p.Delta, ccTime(e.At()))})
+			r.ccStreamDelta(s, e, p.ItemID, p.Delta)
 		}
 	case "permission.denied", "permission.expired", "permission.cancelled":
 		var p struct {
@@ -435,14 +661,14 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		if e.Decode(&p) != nil {
 			return
 		}
-		msg := map[string]any{"type": "system", "subtype": "api_retry", "attempt": p.Attempt, "max_retries": p.Max,
-			"retry_delay_ms": p.DelayMs, "error_status": nil, "error": p.Kind,
-			"uuid": ccUUID(r.sid, "retry", fmt.Sprint(p.Attempt), ccTime(e.At())), "session_id": r.sid}
+		// Claude Code counts retries (the first retry is attempt 1 of
+		// max_retries 10); sxh-daemon counts attempts (the first retry
+		// is attempt 2 of 11).
+		msg := map[string]any{"type": "system", "subtype": "api_retry", "attempt": max(p.Attempt-1, 1), "max_retries": max(p.Max-1, 0),
+			"retry_delay_ms": p.DelayMs, "error_status": nil, "error": ccRetryError(p.Kind),
+			"uuid": ccUUID(r.sid, "retry", fmt.Sprint(p.Attempt), ccTime(e.At())), "session_id": r.sid, "written_at": ccTime(e.At())}
 		if p.Status != 0 {
 			msg["error_status"] = p.Status
-		}
-		if p.Kind == "" {
-			msg["error"] = p.Error
 		}
 		r.emit(msg)
 	case "hook.executed":
@@ -450,7 +676,34 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 	case "hook.progress":
 		r.ccHookProgress(e)
 	default:
+		if e.Type == "subagent.started" || e.Type == "subagent.completed" {
+			c.countSubagent(s, e)
+		}
 		r.ccTask(s, e)
+	}
+}
+
+// timings notes when the turn's first model call began and when its
+// first content arrived.
+func (c *ccOut) timings(e state.Event, turnID string) {
+	switch e.Type {
+	case "turn.started", "agent.started", "provider.retrying":
+		if c.firstRequest.IsZero() {
+			c.firstRequest = time.Now()
+		}
+	case "message.delta", "message.created":
+		if !c.firstContent.IsZero() {
+			return
+		}
+		if e.Type == "message.created" {
+			if e.Item == nil || (turnID != "" && e.Item.TurnID != turnID) || e.Item.Type == state.ItemUser || e.Item.Type == state.ItemToolResult {
+				return
+			}
+		}
+		c.firstContent = time.Now()
+		if c.firstRequest.IsZero() {
+			c.firstRequest = c.firstContent
+		}
 	}
 }
 
@@ -607,8 +860,20 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		return
 	}
 	base := func(typ string, message map[string]any) map[string]any {
-		return map[string]any{"type": typ, "message": message, "parent_tool_use_id": parent, "session_id": r.sid,
+		m := map[string]any{"type": typ, "message": message, "parent_tool_use_id": parent, "session_id": r.sid,
 			"uuid": ccUUID(it.ID), "timestamp": ccTime(it.CreatedAt)}
+		if p, ok := parent.(string); ok {
+			if sub, ok := c.subInfo[p]; ok {
+				m["agent_id"] = sub.agentID
+				if sub.typ != "" {
+					m["subagent_type"] = sub.typ
+				}
+				if sub.desc != "" {
+					m["task_description"] = sub.desc
+				}
+			}
+		}
+		return m
 	}
 	assistant := func(id string, block map[string]any) map[string]any {
 		usage := c.lastUsage
@@ -646,24 +911,48 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		_ = json.Unmarshal(it.Content, &resp)
 		c.written[it.ID] = true
-		if parent == nil {
-			c.calls[id] = ccCall{name: name, input: args}
+		if name == "Edit" {
+			args = withDefault(args, "replace_all", false) // Claude Code's normalized Edit input
 		}
+		c.calls[id] = ccCall{name: name, input: args}
 		r.emit(assistant(resp.ResponseID, map[string]any{"type": "tool_use", "id": id, "name": name, "input": args}))
 	case state.ItemToolResult:
 		id, out, isErr := it.ToolResult()
 		c.written[it.ID] = true
 		if parent == nil {
 			r.ccFlushDenied(id, out)
+			c.toolResults++
 		}
 		block := map[string]any{"type": "tool_result", "tool_use_id": id, "content": out}
+		call := c.calls[id]
 		result := any(out)
-		if isErr {
+		meta := map[string]any{"id": id}
+		switch {
+		case isErr && c.denied[id]:
 			block["is_error"] = true
 			result = "Error: " + out
+			meta["non_execution_kind"] = "user-rejected"
+			meta["permission_decision"] = map[string]any{"decision": "reject", "source": "config"}
+		case isErr:
+			block["is_error"] = true
+			result = "Error: " + out
+			if strings.Contains(out, "not available") || strings.Contains(out, "No such tool") {
+				meta["call_ended"] = "target_unavailable"
+			}
+		default:
+			if call.name == "Bash" {
+				block["is_error"] = false // Claude Code marks a shell result
+			}
+			result = ccToolUseResult(call.name, call.input, out)
+			reason := "rule"
+			if c.mode != "default" && c.mode != "" || readOnlyTool(call.name) {
+				reason = "mode"
+			}
+			meta["permission_decision"] = map[string]any{"decision": "accept", "source": "config", "reason_type": reason}
 		}
 		msg := base("user", map[string]any{"role": "user", "content": []any{block}})
 		msg["tool_use_result"] = result
+		msg["tool_result_meta"] = []any{meta}
 		r.emit(msg)
 	case state.ItemUser:
 		if parent == nil {
@@ -682,14 +971,23 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 // (Claude Code's model "<synthetic>" message with local_command_source).
 func (r headlessRun) ccLocal(name, args, text string) {
 	id := ccUUID(r.sid, "local", name, args, ccTime(time.Now()))
+	// Claude Code 2.1.339's synthetic message (captured): the content is
+	// the output without its trailing newlines, the usage a zero one.
 	msg := map[string]any{"type": "assistant", "message": map[string]any{"id": id, "type": "message", "role": "assistant",
-		"model": "<synthetic>", "content": []any{map[string]any{"type": "text", "text": text}}, "stop_reason": "end_turn",
-		"stop_sequence": nil, "usage": map[string]any{"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0,
-			"cache_read_input_tokens": 0}, "context_management": nil},
+		"model": "<synthetic>", "content": []any{map[string]any{"type": "text", "text": strings.TrimRight(text, "\n")}}, "stop_reason": "end_turn",
+		"stop_sequence": nil, "diagnostics": nil, "container": nil, "stop_details": nil,
+		"usage": map[string]any{"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0,
+			"cache_read_input_tokens": 0, "output_tokens_details": nil, "server_tool_use": map[string]any{"web_search_requests": 0, "web_fetch_requests": 0},
+			"service_tier": nil, "cache_creation": map[string]any{"ephemeral_1h_input_tokens": 0, "ephemeral_5m_input_tokens": 0},
+			"inference_geo": nil, "iterations": nil, "speed": nil, "fallback_credit": nil}, "context_management": nil},
 		"parent_tool_use_id": nil, "local_command_source": "<local-command-stdout>" + text + "</local-command-stdout>",
 		"session_id": r.sid, "uuid": ccUUID(id, "msg"), "timestamp": ccTime(time.Now())}
 	if name != "" {
 		msg["local_command_run"] = map[string]any{"command": name, "args": args}
+	}
+	if r.cc != nil && r.cc.contextUsage != nil && name == "context" {
+		msg["context_usage"] = r.cc.contextUsage
+		r.cc.contextUsage = nil
 	}
 	r.emit(msg)
 }
@@ -715,6 +1013,21 @@ type ccResult struct {
 	ModelUsage    map[string]ccModelUsage `json:"modelUsage"`
 	Denials       []ccDenial              `json:"permission_denials"`
 	Terminal      string                  `json:"terminal_reason,omitempty"`
+	// Claude Code 2.1.339's fast mode keys: "off" with the reason print
+	// mode gives, or "on".
+	FastModeState          string `json:"fast_mode_state"`
+	FastModeDisabledReason string `json:"fast_mode_disabled_reason,omitempty"`
+	// SubagentStats counts the run's subagents.
+	SubagentStats *ccSubagentStats `json:"subagent_stats,omitempty"`
+	// The turn's timings in milliseconds from its start: the first model
+	// call, the first streamed content (absent when none arrived).
+	TTFTMS              *int64 `json:"ttft_ms,omitempty"`
+	TTFTStreamMS        *int64 `json:"ttft_stream_ms,omitempty"`
+	TimeToRequestMS     *int64 `json:"time_to_request_ms,omitempty"`
+	FirstContentFrameMS *int64 `json:"first_content_frame_ms,omitempty"`
+	// ModelUsageSinceLast is modelUsage since the previous result of
+	// the run.
+	ModelUsageSinceLast map[string]ccModelUsage `json:"model_usage_since_last_result"`
 	// APIErrorKind is Claude Code's api_error of a turn a provider
 	// failure ended (connection_failed, rate_limit, …).
 	APIErrorKind string `json:"api_error,omitempty"`
@@ -735,9 +1048,10 @@ type ccResult struct {
 	// LocalCommand names the local command that answered (no model call).
 	LocalCommand string `json:"local_command,omitempty"`
 	UUID         string `json:"uuid"`
-	// sxh's own fields: the daemon's turn, and the calls this run left
-	// waiting for another client (--permission-prompts host).
-	TurnID           string             `json:"turn_id,omitempty"`
+	// The daemon's turn (not written: Claude Code's result has no such
+	// key), and the calls this run left waiting for another client
+	// (--permission-prompts host, sxh's own).
+	TurnID           string             `json:"-"`
 	PendingApprovals []headlessApproval `json:"pending_approvals,omitempty"`
 }
 
@@ -750,9 +1064,16 @@ type ccModelUsage struct {
 	WebSearchRequests        int64    `json:"webSearchRequests"`
 	CostUSD                  *float64 `json:"costUSD,omitempty"`
 	ContextWindow            int      `json:"contextWindow,omitempty"`
+	MaxOutputTokens          int      `json:"maxOutputTokens,omitempty"`
+	ThinkingTokens           int64    `json:"thinkingTokens"`
+	CacheCreation5m          int64    `json:"cacheCreationEphemeral5mInputTokens"`
+	CacheCreation1h          int64    `json:"cacheCreationEphemeral1hInputTokens"`
+	CanonicalModel           string   `json:"canonicalModel,omitempty"`
 	// CostBasis: priced | partly_priced | unpriced.
 	CostBasis string `json:"costBasis"`
-	Provider  string `json:"provider,omitempty"`
+	// Provider is Claude Code's API provider: firstParty for an
+	// anthropic provider, else the provider's name.
+	Provider string `json:"provider,omitempty"`
 }
 
 // terminalReasons maps a result subtype to Claude Code's terminal_reason.
@@ -867,4 +1188,207 @@ func (r headlessRun) promptSuggestion(ctx context.Context) {
 	if text := strings.TrimSpace(res.Answer); text != "" {
 		r.writeLine(map[string]any{"type": "prompt_suggestion", "suggestion": text, "uuid": id, "session_id": r.sid})
 	}
+}
+
+// withDefault adds key = v to a JSON object that lacks it.
+func withDefault(args json.RawMessage, key string, v any) json.RawMessage {
+	var m map[string]any
+	if json.Unmarshal(args, &m) != nil || m == nil {
+		return args
+	}
+	if _, ok := m[key]; ok {
+		return args
+	}
+	m[key] = v
+	b, err := json.Marshal(m)
+	if err != nil {
+		return args
+	}
+	return b
+}
+
+// readOnlyTool names the tools the permission mode lets run without a
+// rule (tool_result_meta reason_type "mode").
+func readOnlyTool(name string) bool {
+	switch name {
+	case "Read", "Glob", "Grep", "LS", "ToolSearch", "TaskOutput", "ListAgents", "CronList":
+		return true
+	}
+	return false
+}
+
+// ccToolUseResult is the tool_use_result of a successful call, in the
+// shape Claude Code 2.1.339 gives its tools (captured): Bash's stdout
+// object, Read's file object, Edit's and Write's patch objects, the
+// Agent tool's launch or completion object. Other tools keep the text.
+func ccToolUseResult(name string, input json.RawMessage, out string) any {
+	var in map[string]any
+	_ = json.Unmarshal(input, &in)
+	str := func(k string) string { s, _ := in[k].(string); return s }
+	path := str("file_path")
+	if path == "" {
+		path = str("path")
+	}
+	switch name {
+	case "Bash":
+		return map[string]any{"stdout": out, "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+	case "Read":
+		content, start, n := numberedContent(out)
+		return map[string]any{"type": "text", "file": map[string]any{"filePath": path, "content": content, "numLines": n,
+			"startLine": start, "totalLines": start - 1 + n}}
+	case "Edit":
+		replaceAll, _ := in["replace_all"].(bool)
+		return map[string]any{"filePath": path, "oldString": str("old_string"), "newString": str("new_string"),
+			"structuredPatch": []any{}, "userModified": false, "replaceAll": replaceAll}
+	case "Write":
+		return map[string]any{"type": "create", "filePath": path, "content": str("content"), "structuredPatch": []any{},
+			"originalFile": nil, "userModified": false}
+	case "Agent", "Task":
+		agentID := lineValue(out, "agentId: ")
+		if i := strings.IndexByte(agentID, ' '); i > 0 {
+			agentID = agentID[:i]
+		}
+		if strings.Contains(out, "Async agent launched") {
+			return map[string]any{"isAsync": true, "status": "async_launched", "agentId": agentID, "description": str("description"),
+				"prompt": str("prompt"), "outputFile": lineValue(out, "output_file: "), "canReadOutputFile": true, "canContinueAgent": true}
+		}
+		res := map[string]any{"status": "completed", "prompt": str("prompt"), "content": []any{map[string]any{"type": "text", "text": out}}}
+		if agentID != "" {
+			res["agentId"] = agentID
+		}
+		return res
+	}
+	return out
+}
+
+// lineValue is the rest of the first line of text that starts with
+// prefix ("" when none does).
+func lineValue(text, prefix string) string {
+	for _, l := range strings.Split(text, "\n") {
+		if v, ok := strings.CutPrefix(l, prefix); ok {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
+// numberedContent turns Read's numbered lines ("1\talpha") back into
+// the file's text, with the first line number and the line count.
+func numberedContent(out string) (content string, start, n int) {
+	lines := strings.Split(out, "\n")
+	var b strings.Builder
+	start = 1
+	for i, l := range lines {
+		num, text, ok := strings.Cut(l, "\t")
+		v, err := strconv.Atoi(strings.TrimSpace(num))
+		if !ok || err != nil {
+			return out, 1, len(lines)
+		}
+		if i == 0 {
+			start = v
+		}
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString(text)
+	}
+	return b.String(), start, len(lines)
+}
+
+// ccStream is the open streamed message of --include-partial-messages.
+type ccStream struct {
+	id        string // api_message_id: the first item of the response
+	block     string // the item of the open content block
+	index     int    // its index
+	started   bool
+	startedAt time.Time
+}
+
+func (r headlessRun) streamEvent(e state.Event, event map[string]any, extra map[string]any) {
+	c := r.cc
+	msg := map[string]any{"type": "stream_event", "event": event, "session_id": r.sid, "parent_tool_use_id": nil,
+		"uuid":           ccUUID(r.sid, "stream", c.stream.id, fmt.Sprint(e.Sequence), fmt.Sprint(event["type"]), fmt.Sprint(len(c.written))),
+		"api_message_id": c.stream.id}
+	for k, v := range extra {
+		msg[k] = v
+	}
+	r.emit(msg)
+}
+
+// ccStreamDelta writes Claude Code's stream events for one streamed
+// chunk: message_start before a response's first chunk (with ttft_ms
+// and thinking_display), content_block_start and content_block_stop
+// around each item, then the delta.
+func (r headlessRun) ccStreamDelta(s *state.Session, e state.Event, itemID, delta string) {
+	c := r.cc
+	st := &c.stream
+	if !st.started {
+		*st = ccStream{id: itemID, started: true, index: -1}
+		ttft := int64(0)
+		if !c.turnStart.IsZero() {
+			ttft = max(time.Since(c.turnStart).Milliseconds(), 0)
+		}
+		r.streamEvent(e, map[string]any{"type": "message_start", "message": map[string]any{"id": itemID, "type": "message",
+			"role": "assistant", "model": c.model, "content": []any{}, "stop_reason": nil, "stop_sequence": nil,
+			"usage": map[string]any{"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}}},
+			map[string]any{"ttft_ms": ttft, "thinking_display": "updates"})
+	}
+	thinking := false
+	if it := s.Item(itemID); it != nil && it.Type == state.ItemReasoning {
+		thinking = true
+	}
+	if st.block != itemID {
+		if st.block != "" {
+			r.streamEvent(e, map[string]any{"type": "content_block_stop", "index": st.index}, nil)
+		}
+		st.block = itemID
+		st.index++
+		block := map[string]any{"type": "text", "text": ""}
+		if thinking {
+			block = map[string]any{"type": "thinking", "thinking": "", "signature": ""}
+		}
+		r.streamEvent(e, map[string]any{"type": "content_block_start", "index": st.index, "content_block": block}, nil)
+	}
+	d := map[string]any{"type": "text_delta", "text": delta}
+	if thinking {
+		d = map[string]any{"type": "thinking_delta", "thinking": delta}
+	}
+	r.streamEvent(e, map[string]any{"type": "content_block_delta", "index": st.index, "delta": d}, nil)
+}
+
+// ccStreamStop ends the streamed message when its response is recorded:
+// content_block_stop, message_delta with the stop reason and the output
+// tokens, message_stop.
+func (r headlessRun) ccStreamStop(e state.Event, stopReason string, output int64) {
+	c := r.cc
+	if !r.partial || !c.stream.started {
+		return
+	}
+	if c.stream.block != "" {
+		r.streamEvent(e, map[string]any{"type": "content_block_stop", "index": c.stream.index}, nil)
+	}
+	var stop any
+	if stopReason != "" {
+		stop = stopReason
+	}
+	r.streamEvent(e, map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": stop, "stop_sequence": nil},
+		"usage": map[string]any{"output_tokens": output}}, nil)
+	r.streamEvent(e, map[string]any{"type": "message_stop"}, nil)
+	c.stream = ccStream{}
+}
+
+// ccRetryError is Claude Code's error category of an api_retry for
+// sxh's provider error kind.
+func ccRetryError(kind string) string {
+	switch kind {
+	case "server":
+		return "server_error"
+	case "auth":
+		return "authentication_failed"
+	case "bad_request":
+		return "invalid_request"
+	case "rate_limit", "overloaded":
+		return kind
+	}
+	return "unknown"
 }

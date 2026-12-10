@@ -128,6 +128,7 @@ var Aliases = []Alias{
 	{"SXH_MAX_THINKING_TOKENS", "MAX_THINKING_TOKENS", Read, "thinking budget of models that take one (above 0 turns thinking on, 0 turns it off); --thinking and the session's Alt+T switch win, it wins over alwaysThinkingEnabled; --max-thinking-tokens sets it"},
 	{"SXH_DISABLE_THINKING", "CLAUDE_CODE_DISABLE_THINKING", Read, "no thinking in any model request, over every other thinking control"},
 	{"SXH_DISABLE_ADAPTIVE_THINKING", "CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING", Read, "the 4.6 models (opus-4-6, sonnet-4-6) take a thinking budget instead of adaptive thinking"},
+	{"SXH_FORWARD_SUBAGENT_TEXT", "CLAUDE_CODE_FORWARD_SUBAGENT_TEXT", Read, "sxh -p with stream-json: every text and thinking block of the subagents, as --forward-subagent-text"},
 	{"SXH_DISABLE_ULTRATHINK", "CLAUDE_CODE_DISABLE_ULTRATHINK", Read, "the ultrathink keyword no longer raises a turn's effort (and is not coloured)"},
 	// Dynamic workflows (docs/protocol/workflows.md).
 	{"SXH_DISABLE_BUNDLED_SKILLS", "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS", Read, "no bundled skills (but /doctor; /security-review stays typable but is hidden from the model) or built-in workflows (deep-research, the workflow-authoring skill), as the disableBundledSkills setting"},
