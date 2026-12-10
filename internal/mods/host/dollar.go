@@ -208,7 +208,7 @@ func (m *Mod) addMember(obj *goja.Object, noun string, meth Method) {
 		})
 	}
 	if meth.Wrap != "" {
-		wv, err := vm.RunString(meth.Wrap)
+		wv, err := jsrt.RunCached(vm, "wrap:"+noun+"."+meth.Name, meth.Wrap)
 		if err == nil {
 			if wf, ok := goja.AssertFunction(wv); ok {
 				if w, err := wf(goja.Undefined(), member, m.dollarOrEmpty(), vm.ToValue(m.info.Name)); err == nil {

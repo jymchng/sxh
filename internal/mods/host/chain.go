@@ -21,6 +21,42 @@ type dispatch struct {
 	ev     Event
 	links  []*hook
 	origin Origin
+
+	runsMu sync.Mutex
+	runs   []*hookRun
+}
+
+// track keeps a run until the dispatch ends.
+func (d *dispatch) track(run *hookRun) {
+	d.runsMu.Lock()
+	d.runs = append(d.runs, run)
+	d.runsMu.Unlock()
+}
+
+// release forgets the dispatch's runs: their next is dead.
+func (d *dispatch) release() {
+	d.runsMu.Lock()
+	runs := d.runs
+	d.runs = nil
+	d.runsMu.Unlock()
+	for _, r := range runs {
+		r.hk.mod.forgetRun(r)
+	}
+}
+
+// input is a fresh copy of an event's input in the exported form.
+func input(v Value) Value {
+	var e Value
+	switch v.(type) {
+	case []any, *jsrt.Object:
+		e = jsrt.Clone(v)
+	default:
+		e = normalize(v)
+	}
+	if e == nil {
+		e = jsrt.NewObject()
+	}
+	return e
 }
 
 // failure is why a hook failed.
@@ -58,7 +94,9 @@ type hookRun struct {
 	failInfo  *failure
 	budgetDur time.Duration
 	frame     *frame
-	signal    *goja.Object // the AbortController
+	id        int64
+	signal    *goja.Object // the AbortController, made when next.signal is read
+	aborted   bool
 }
 
 func (h *Host) newDispatch(ev Event) *dispatch {
@@ -92,11 +130,8 @@ func (h *Host) Dispatch(ctx context.Context, ev Event) (Value, error) {
 		ctx, cancel = context.WithTimeout(ctx, d.spec.WallClock)
 		defer cancel()
 	}
-	e := jsrt.Clone(normalize(ev.Input))
-	if e == nil {
-		e = jsrt.NewObject()
-	}
-	return d.from(ctx, 0, e)
+	defer d.release()
+	return d.from(ctx, 0, input(ev.Input))
 }
 
 // Hooked implements Dispatcher.
@@ -251,6 +286,7 @@ func (d *dispatch) invoke(ctx context.Context, i int, e Value, fn goja.Value, is
 		defer capB.Stop()
 	}
 	run.frame = &frame{run: run, budget: b, callCap: capB}
+	d.track(run)
 	if !m.post(func() { m.startRun(run, fn) }) {
 		return invoked{outcome{fail: &failure{kind: "throw", reason: "threw Error: the hooks worker ended", message: "the hooks worker ended"}}, run}
 	}
@@ -283,6 +319,7 @@ func (d *dispatch) invoke(ctx context.Context, i int, e Value, fn goja.Value, is
 	run.mu.Unlock()
 	run.mu.Lock()
 	sig := run.signal
+	run.aborted = true
 	run.mu.Unlock()
 	if sig != nil {
 		m.post(func() {
@@ -389,26 +426,60 @@ func throwFailure(err error) *failure {
 	return &failure{kind: "throw", reason: "threw " + line, message: line}
 }
 
-// makeNext builds the frozen `next` a hook receives.
-func (m *Mod) makeNext(run *hookRun) goja.Value {
-	vm := m.vm
-	d := run.d
-	nextFn := vm.ToValue(func(call goja.FunctionCall) goja.Value {
-		if len(call.Arguments) == 0 || goja.IsUndefined(call.Argument(0)) {
-			return m.rejected(fmt.Sprintf("%s: next() was called with no event in its %s hook; pass e (or a changed copy)", m.info.Name, d.spec.Name))
-		}
-		return m.callNext(run, call.Argument(0), -1)
-	}).ToObject(vm)
-	if d.spec.Streaming {
-		nextFn = vm.ToValue(func(call goja.FunctionCall) goja.Value {
-			if len(call.Arguments) == 0 || goja.IsUndefined(call.Argument(0)) {
-				jsrt.Throw(vm, "TypeError", fmt.Sprintf("%s: next() was called with no event in its %s hook", m.info.Name, d.spec.Name))
-			}
-			return m.streamNext(run, call.Argument(0), -1)
-		}).ToObject(vm)
+// nextJS builds a hook's frozen `next` in JavaScript (cheaper than
+// defining its members from Go); N is the mod's native side, id the run.
+const nextJS = `(N) => (id, event, streaming, hasError) => {
+  const next = streaming ? (e) => N.stream(id, e) : (e) => N.next(id, e);
+  let origin, signal, trace;
+  Object.defineProperties(next, {
+    to: { value: (e, tier) => N.to(id, e, tier) },
+    is: { value: (p, e) => N.is(id, p) },
+    event: { value: event },
+    origin: { get: () => (origin === undefined ? (origin = N.origin(id)) : origin) },
+    signal: { get: () => (signal === undefined ? (signal = N.signal(id)) : signal) },
+    trace: { get: () => (trace === undefined ? (trace = Object.freeze([])) : trace) },
+    budget: { get: () => N.budget(id) },
+    called: { get: () => N.called(id) },
+  });
+  if (hasError) Object.defineProperty(next, 'error', { value: N.error(id) });
+  return Object.freeze(next);
+}`
+
+// runOf finds a live run by id (loop goroutine only).
+func (m *Mod) runOf(call goja.FunctionCall) *hookRun {
+	id := call.Argument(0).ToInteger()
+	run := m.runs[id]
+	if run == nil {
+		jsrt.Throw(m.vm, "Error", m.info.Name+": next was used after its hook's chain ended")
 	}
-	_ = nextFn.Set("to", func(call goja.FunctionCall) goja.Value {
-		tierName := call.Argument(1).String()
+	return run
+}
+
+// nextFactory makes the per-mod builder of next once.
+func (m *Mod) nextFactory() goja.Callable {
+	if m.mkNext != nil {
+		return m.mkNext
+	}
+	vm := m.vm
+	n := vm.NewObject()
+	_ = n.Set("next", func(call goja.FunctionCall) goja.Value {
+		run := m.runOf(call)
+		if goja.IsUndefined(call.Argument(1)) {
+			return m.rejected(fmt.Sprintf("%s: next() was called with no event in its %s hook; pass e (or a changed copy)", m.info.Name, run.d.spec.Name))
+		}
+		return m.callNext(run, call.Argument(1), -1)
+	})
+	_ = n.Set("stream", func(call goja.FunctionCall) goja.Value {
+		run := m.runOf(call)
+		if goja.IsUndefined(call.Argument(1)) {
+			jsrt.Throw(vm, "TypeError", fmt.Sprintf("%s: next() was called with no event in its %s hook", m.info.Name, run.d.spec.Name))
+		}
+		return m.streamNext(run, call.Argument(1), -1)
+	})
+	_ = n.Set("to", func(call goja.FunctionCall) goja.Value {
+		run := m.runOf(call)
+		d := run.d
+		tierName := call.Argument(2).String()
 		target, ok := ParseTier(tierName)
 		own := run.hk.mod.info.Tier
 		if !ok || target == TierPrepend || target < own || (own == TierUser && target != TierUser) {
@@ -419,28 +490,40 @@ func (m *Mod) makeNext(run *hookRun) goja.Value {
 			j++
 		}
 		if d.spec.Streaming {
-			return m.streamNext(run, call.Argument(0), j)
+			return m.streamNext(run, call.Argument(1), j)
 		}
-		return m.callNext(run, call.Argument(0), j)
+		return m.callNext(run, call.Argument(1), j)
 	})
-	_ = nextFn.Set("is", func(pattern string, _ goja.Value) bool {
-		p, err := ParsePattern(pattern, m.host.nounEvents())
+	_ = n.Set("is", func(call goja.FunctionCall) goja.Value {
+		run := m.runOf(call)
+		p, err := ParsePattern(call.Argument(1).String(), m.host.nounEvents())
 		if err != nil {
 			jsrt.Throw(vm, "TypeError", err.Error())
 		}
-		return p.Selects(d.spec.Name)
+		return vm.ToValue(p.Selects(run.d.spec.Name))
 	})
-	_ = nextFn.Set("event", d.spec.Name)
-	_ = nextFn.Set("origin", jsrt.Import(vm, d.origin.Value(), true))
-	ctrl, err := vm.New(vm.Get("AbortController"))
-	if err == nil {
+	_ = n.Set("origin", func(call goja.FunctionCall) goja.Value {
+		return jsrt.Import(vm, m.runOf(call).d.origin.Value(), true)
+	})
+	_ = n.Set("signal", func(call goja.FunctionCall) goja.Value {
+		run := m.runOf(call)
+		ctrl, err := vm.New(vm.Get("AbortController"))
+		if err != nil {
+			return goja.Undefined()
+		}
 		run.mu.Lock()
 		run.signal = ctrl
+		aborted := run.aborted
 		run.mu.Unlock()
-		_ = nextFn.Set("signal", ctrl.Get("signal"))
-	}
-	_ = nextFn.Set("trace", jsrt.Import(vm, []any{}, true))
-	_ = nextFn.DefineAccessorProperty("budget", vm.ToValue(func() goja.Value {
+		if aborted {
+			if f, ok := goja.AssertFunction(ctrl.Get("abort")); ok {
+				_, _ = f(ctrl)
+			}
+		}
+		return ctrl.Get("signal")
+	})
+	_ = n.Set("budget", func(call goja.FunctionCall) goja.Value {
+		run := m.runOf(call)
 		ms := run.budgetDur.Milliseconds()
 		o := vm.NewObject()
 		_ = o.Set("ms", ms)
@@ -451,22 +534,60 @@ func (m *Mod) makeNext(run *hookRun) goja.Value {
 		}
 		jsrt.Freeze(vm, o)
 		return o
-	}), nil, goja.FLAG_FALSE, goja.FLAG_TRUE)
-	_ = nextFn.DefineAccessorProperty("called", vm.ToValue(func() bool {
+	})
+	_ = n.Set("called", func(call goja.FunctionCall) goja.Value {
+		run := m.runOf(call)
 		run.mu.Lock()
 		defer run.mu.Unlock()
-		return run.called
-	}), nil, goja.FLAG_FALSE, goja.FLAG_TRUE)
-	if run.isCatch && run.failInfo != nil {
+		return vm.ToValue(run.called)
+	})
+	_ = n.Set("error", func(call goja.FunctionCall) goja.Value {
+		run := m.runOf(call)
 		eo := jsrt.NewObject("kind", run.failInfo.kind)
 		if run.failInfo.message != "" {
 			eo.Set("message", run.failInfo.message)
 		}
 		eo.Set("budget", float64(run.budgetDur.Milliseconds()))
-		_ = nextFn.Set("error", jsrt.Import(vm, eo, true))
+		return jsrt.Import(vm, eo, true)
+	})
+	v, err := jsrt.RunCached(vm, "next.js", nextJS)
+	if err != nil {
+		panic(err)
 	}
-	jsrt.Freeze(vm, nextFn)
-	return nextFn
+	f, _ := goja.AssertFunction(v)
+	r, err := f(goja.Undefined(), n)
+	if err != nil {
+		panic(err)
+	}
+	m.mkNext, _ = goja.AssertFunction(r)
+	return m.mkNext
+}
+
+// makeNext builds the frozen `next` a hook receives.
+func (m *Mod) makeNext(run *hookRun) goja.Value {
+	vm := m.vm
+	if m.runs == nil {
+		m.runs = map[int64]*hookRun{}
+	}
+	m.runSeq++
+	id := m.runSeq
+	m.runs[id] = run
+	run.id = id
+	hasError := run.isCatch && run.failInfo != nil
+	next, err := m.nextFactory()(goja.Undefined(), vm.ToValue(id), vm.ToValue(run.d.spec.Name), vm.ToValue(run.d.spec.Streaming), vm.ToValue(hasError))
+	if err != nil {
+		panic(err)
+	}
+	return next
+}
+
+// forgetRun drops a run's id once its chain is over.
+func (m *Mod) forgetRun(run *hookRun) {
+	m.post(func() {
+		if run.id != 0 {
+			delete(m.runs, run.id)
+		}
+	})
 }
 
 // callNext runs the chain beneath (from link j, or the next link when j

@@ -116,7 +116,7 @@ func Install(vm *goja.Runtime, opts GlobalOptions) error {
 			opts.Log(level, text)
 		}
 	})
-	v, err := vm.RunString(globalsJS)
+	v, err := RunCached(vm, "globals.js", globalsJS)
 	if err != nil {
 		return fmt.Errorf("jsrt globals: %w", err)
 	}

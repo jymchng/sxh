@@ -117,7 +117,7 @@ func (h *Host) addHarness(root string, b *modjs.Bundle) (*harness, error) {
 	var setupErr error
 	if !m.do(func() {
 		m.buildDollar(h.currentTable())
-		v, err := m.vm.RunString(testingJS)
+		v, err := jsrt.RunCached(m.vm, "testing.js", testingJS)
 		if err != nil {
 			setupErr = err
 			return

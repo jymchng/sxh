@@ -207,3 +207,10 @@ func newLoadedText(s ModSpec) string {
 	}
 	return "loaded (new in " + filepath.Base(s.Parent) + "/)"
 }
+
+// SetDebounce changes the wait after the last change (default 250 ms).
+func (w *Watcher) SetDebounce(d time.Duration) {
+	w.mu.Lock()
+	w.Debounce = d
+	w.mu.Unlock()
+}

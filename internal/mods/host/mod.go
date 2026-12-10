@@ -49,6 +49,9 @@ type Mod struct {
 	// The fields below are touched on the loop goroutine only.
 	cur      *frame
 	funcs    map[int64]goja.Value
+	runs     map[int64]*hookRun // live hook runs by id (loop goroutine)
+	runSeq   int64
+	mkNext   goja.Callable
 	funcSeq  int64
 	register goja.Callable
 
@@ -159,7 +162,7 @@ func (m *Mod) start() error {
 	}}); err != nil {
 		return err
 	}
-	v, err := vm.RunString(modJS)
+	v, err := jsrt.RunCached(vm, "mod.js", modJS)
 	if err != nil {
 		return err
 	}
@@ -168,7 +171,7 @@ func (m *Mod) start() error {
 		return err
 	}
 	for _, p := range registeredPreludes() {
-		v, err := vm.RunString(p.Source)
+		v, err := jsrt.RunCached(vm, "prelude:"+p.Name, p.Source)
 		if err != nil {
 			return fmt.Errorf("prelude %s: %w", p.Name, err)
 		}

@@ -40,6 +40,10 @@ func (s *sink) debug() string {
 
 // writeMod lays out a mod and returns its spec.
 func writeMod(t *testing.T, dir, name, file, src string) ModSpec {
+	return writeModTB(t, dir, name, file, src)
+}
+
+func writeModTB(t testing.TB, dir, name, file, src string) ModSpec {
 	t.Helper()
 	root := filepath.Join(dir, name)
 	if err := os.MkdirAll(filepath.Join(root, "hooks"), 0o755); err != nil {
@@ -425,7 +429,7 @@ func TestWatcherReloads(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer w.Close()
-	w.Debounce = 50 * time.Millisecond
+	w.SetDebounce(50 * time.Millisecond)
 	text := func() string {
 		r, _ := h.Dispatch(context.Background(), Event{Name: "command.run", Input: map[string]any{"command": "x"}})
 		return jsrt.StringField(r, "text")

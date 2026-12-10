@@ -51,11 +51,32 @@ func (s *ChanStream) Close() {
 // DispatchStream implements Dispatcher.
 func (h *Host) DispatchStream(ctx context.Context, ev Event) (Stream, error) {
 	d := h.newDispatch(ev)
-	e := jsrt.Clone(normalize(ev.Input))
-	if e == nil {
-		e = jsrt.NewObject()
+	st, err := d.streamFrom(ctx, 0, input(ev.Input))
+	if err != nil {
+		d.release()
+		return nil, err
 	}
-	return d.streamFrom(ctx, 0, e)
+	return &releasing{Stream: st, d: d}, nil
+}
+
+// releasing forgets the dispatch's runs when its stream ends.
+type releasing struct {
+	Stream
+	d    *dispatch
+	once sync.Once
+}
+
+func (r *releasing) Next(ctx context.Context) (Value, bool, error) {
+	v, done, err := r.Stream.Next(ctx)
+	if done || err != nil {
+		r.once.Do(r.d.release)
+	}
+	return v, done, err
+}
+
+func (r *releasing) Close() {
+	r.Stream.Close()
+	r.once.Do(r.d.release)
 }
 
 func (d *dispatch) streamFrom(ctx context.Context, i int, e Value) (Stream, error) {
