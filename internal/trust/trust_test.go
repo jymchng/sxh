@@ -228,3 +228,55 @@ func TestTrustHomeFolder(t *testing.T) {
 		t.Fatalf("without a home folder: %+v %v", st, err)
 	}
 }
+
+// Claude Code's ~/.claude.json projects[<dir>].hasTrustDialogAccepted
+// trusts a folder and its subfolders; sxh reads ~/.sxh.json the same
+// way, after its own records: a recorded decision on the folder or a
+// nearer one wins, a false in the file trusts nothing, an entry for the
+// home folder (or above) is ignored, and a file inside the folder asked
+// about is never read (a project cannot trust itself).
+func TestTrustGlobalFile(t *testing.T) {
+	ctx := context.Background()
+	s := New(testDB(t))
+	root, _ := Canonical(t.TempDir())
+	home := mkdir(t, root, "home")
+	s.SetHome(home)
+	proj := mkdir(t, home, "src", "calc")
+	sub := mkdir(t, proj, "pkg")
+	other := mkdir(t, home, "src", "other")
+	declined := mkdir(t, home, "src", "declined")
+	global := write(t, fmt.Sprintf(`{"projects": {%q: {"hasTrustDialogAccepted": true}, %q: {"hasTrustDialogAccepted": false}, %q: {"hasTrustDialogAccepted": true}, %q: {"hasTrustDialogAccepted": true}}}`,
+		proj, other, home, declined), home, ".sxh.json")
+	s.SetGlobalFile(global)
+
+	for _, p := range []string{proj, sub} {
+		st, err := s.Get(ctx, p)
+		if err != nil || !st.Trusted || !st.Decided || st.DecidedPath != proj || st.DecidedBy != DecidedByGlobalFile {
+			t.Fatalf("Get(%s) = %+v %v", p, st, err)
+		}
+	}
+	if st, err := s.Get(ctx, other); err != nil || st.Trusted || st.Decided {
+		t.Fatalf("a false in the file: %+v %v", st, err)
+	}
+	if st, err := s.Get(ctx, home); err != nil || st.Trusted {
+		t.Fatalf("the home folder trusted from the file: %+v %v", st, err)
+	}
+	// The daemon's own No on the folder wins over the file's Yes.
+	if _, err := s.Set(ctx, declined, false, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := s.Get(ctx, declined); err != nil || st.Trusted || st.DecidedBy != "alice" {
+		t.Fatalf("recorded No: %+v %v", st, err)
+	}
+	// A global file inside the project is never read.
+	inner := write(t, fmt.Sprintf(`{"projects": {%q: {"hasTrustDialogAccepted": true}}}`, other), other, ".data", ".sxh.json")
+	s.SetGlobalFile(inner)
+	if st, err := s.Get(ctx, other); err != nil || st.Trusted {
+		t.Fatalf("a project trusted by its own file: %+v %v", st, err)
+	}
+	// No file: nothing changes.
+	s.SetGlobalFile("")
+	if st, err := s.Get(ctx, proj); err != nil || st.Trusted {
+		t.Fatalf("without a global file: %+v %v", st, err)
+	}
+}
