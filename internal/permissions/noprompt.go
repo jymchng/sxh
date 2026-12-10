@@ -25,6 +25,13 @@ import (
 // ExitPlanMode) are not offered to the model while the setting is on
 // (internal/application).
 
+// The session configuration key and value of a print-mode session
+// (application.ConfigEntrypoint, application.EntrypointHeadless).
+const (
+	configEntrypoint = "entrypoint"
+	entrypointPrint  = "sdk-cli"
+)
+
 // MaxRefusedStreak is Claude Code's limit: so many calls in a row refused
 // under the setting end the turn.
 const MaxRefusedStreak = MaxTotalDenials
@@ -65,14 +72,26 @@ func (s *Service) refuseWithoutPrompt(ctx context.Context, req tools.CheckReques
 	if s.refusedInARow(req.SessionID) >= MaxRefusedStreak && s.stopTurn != nil && req.TurnID != "" {
 		s.stopTurn(req.SessionID, req.TurnID)
 	}
+	if q.PrintMode {
+		// Claude Code's print mode (-p) tells the model the reason alone
+		// (parity harness bash/denied, 2026-12-10).
+		return false, askMessage(q, v)
+	}
 	return false, tools.NoPromptMessage(askMessage(q, v))
 }
 
 // askMessage is what the prompt would have asked: the verdict's reason,
-// or, where that only names the rule or default that asks, Claude Code's
-// generic question.
+// or, where that only names the rule or default that asks, the path a
+// shell command would create, change or remove inside the working
+// directories (shellInsideWriteReason), else Claude Code's generic
+// question.
 func askMessage(q Query, v Verdict) string {
 	if genericReason(v.Reason) {
+		if isShellTool(q.Effects) {
+			if why := shellInsideWriteReason(q); why != "" {
+				return why
+			}
+		}
 		return "sxh requested permissions to use " + q.Tool + ", but you haven't granted it yet."
 	}
 	return v.Reason

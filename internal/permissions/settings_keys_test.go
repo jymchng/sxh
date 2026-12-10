@@ -329,3 +329,23 @@ func TestManagedRulesOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Claude Code's print mode (-p) refuses a call that would prompt with
+// the reason alone: for a command that writes inside the working
+// directories, the path and the working directories (parity harness
+// bash/denied, 2026-12-10); else the generic question.
+func TestPrintModeRefusalIsTheReason(t *testing.T) {
+	ctx := context.Background()
+	svc, newReq := settingsService(t, SettingsView{DenyInsteadOfPrompting: true})
+	req := newReq(map[string]string{configEntrypoint: entrypointPrint})
+	req.Resource = "touch parity-marker.txt && echo created"
+	ok, reason, err := svc.Check(ctx, req)
+	want := "touch in '/work/proj/parity-marker.txt' needs approval. The path is inside the working directories for this session ('/work/proj'), and sxh asks before a shell command creates, changes or removes files there."
+	if err != nil || ok || reason != want {
+		t.Fatalf("refusal: %v %q %v", ok, reason, err)
+	}
+	req = newReq(map[string]string{configEntrypoint: entrypointPrint})
+	if _, reason, _ := svc.Check(ctx, req); reason != "sxh requested permissions to use Bash, but you haven't granted it yet." {
+		t.Fatalf("generic refusal: %q", reason)
+	}
+}

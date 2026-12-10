@@ -214,6 +214,7 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 			q.ManagedRulesOnly = view.ManagedRulesOnly
 			q.NoLocalRules = view.NoLocalRules
 			q.DenyInsteadOfPrompting = view.DenyInsteadOfPrompting
+			q.PrintMode = sess.Config[configEntrypoint] == entrypointPrint
 			q.BlockOutsideWrites = s.WritesBlocked(ctx, sess.ID, view.BlockOutsideWrites)
 			if req.ForRemote {
 				// The remote agent's files are not this machine's.
