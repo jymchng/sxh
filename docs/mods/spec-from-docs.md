@@ -456,3 +456,209 @@ organization mods see these under the guard. Refusing `$.process.spawn` after
 output rejects with `$.process.spawn started, and a plugin withheld its result:`
 or `$.process.spawn ran, and a plugin withheld its result:` + reason.
 
+## 5. The mods API (`$`)
+
+Every hook gets `$` as its first argument, with methods in namespaces. The
+module itself has **no Node.js APIs, no timer globals (`setTimeout`), no
+network or file access**; standard JS and web APIs such as `URL`,
+`TextEncoder`, `AbortController`, `crypto.subtle` are available
+[api#reach-files-processes-and-the-network]. Each method is also an event
+(4.9). Members the prose documents:
+
+### 5.1 `$.command` [api#add-a-command]
+
+- `register({ name, description, argumentHint?, immediate? })`: call in
+  `session.start` (Claude Code waits for it). The command shows in the `/`
+  list with its description; `argumentHint` shows after `/name `.
+  `immediate: true` lets it run while Claude is working (otherwise a command
+  typed during a turn waits for the turn to end) [interface#open-a-pane-at-the-right-time].
+  Throws for a taken name: `"/focus" refused: it is the built-in /focus`; a
+  throw skips the rest of the hook, so register last or wrap in try/catch.
+- Handled through `command.run` (4.4). Output is prefixed by the plugin name:
+  `first-mod: Claude has made 2 tool calls since this mod loaded`.
+- `run(...)`: exists (refusals in 5.16; queue drop
+  `the command was removed from the queue before it ran`). In tests:
+  `$.command.run({ command, args })`.
+
+### 5.2 `$.tool` [api#add-a-tool]
+
+- `register({ name, description, inputSchema, isDeferred? })`. Claude sees
+  it as `mcp__<plugin>__<name>`; handle it in `tool.call` filtered on the full
+  name and answer `{ result }`. `isDeferred: false` (v2.1.293+) loads it
+  upfront when MCP tool search would defer it.
+- `call(...)`: a mod runs a tool. Refused after interruption for Bash
+  `run_in_background`, Monitor, CronCreate (5.16).
+
+### 5.3 `$.model` [api#call-a-model]
+
+- `complete({ model, prompt, system?, maxTokens?, timeoutMs?, effort?, tools?, from? })`.
+  Request = attribution block + `system`, one user message `prompt`, no
+  project context, no tools. Result: `r.isAnswered`, `r.text`, `r.reason`
+  (API failures resolve, not reject; `api-error` reason exists), `r.usage`
+  with cache fields. Rejects for requests Claude Code will not send (e.g. an
+  org-blocked model). `maxTokens` default 1024, max 64,000 or the model's
+  limit.
+- Prompt caching (v2.1.292+): `prompt` and `system` accept arrays of
+  `{ text, cache? }`; `cache: true` sends `cache_control`. Earlier versions
+  reject an array prompt with `... takes { model, prompt } (host check)`. TTL
+  from user settings (`subagentPromptCacheTtl: '1h'`); up to four
+  breakpoints. Recommend putting shared static content in `prompt` (gateways
+  and cloud providers see the attribution block).
+- `fork({ prompt })`: the current conversation + your prompt; session model,
+  session system prompt, project context, Claude's tools (not callable);
+  cache-friendly.
+- Billing: the session's credentials.
+- `model.complete` hooks see `e.prompt` (always a string; blocks joined),
+  `e.system`, `e.promptBlocks`, `e.systemBlocks`. Append to keep breakpoints;
+  a rewrite of the start makes Claude Code send without breakpoints.
+
+### 5.4 `$.clock` [api#run-work-in-the-background]
+
+`every(ms, fn)`, `after(ms, fn)` (each returns a timer with `cancel()`),
+`now()` (awaitable, ms), `sleep` (time inside it counts toward the hook
+limit). Callbacks run outside any event, between turns, never start a turn;
+a throwing callback logs to the debug log and the timer keeps going. Timers
+stop when the module reloads.
+
+### 5.5 `$.ui` (non-drawing) [api#show-something-without-starting-a-turn]
+
+| Call | Effect |
+| :- | :- |
+| `status(text)` | one persistent line under the prompt: `⚠ my-mod: checks: 3 passing`; one per mod |
+| `toast(text, { timeoutMs }?)` | toast with the mod's name; 4 s default; top-right box in fullscreen, one line at the right under the prompt in the classic renderer (where a newer toast of a mod may replace its older one) |
+| `log(text)` | dim transcript line `my-mod: text`; Claude does not read it |
+| `notify(text, { title }?)` | terminal notification via `preferredNotifChannel`; resolves `{ isSent: true, channel }` or `{ isSent: false, reason }` with reason `disabled`, `no-channel`, `no-surface`, `refused`; rejects for non-string text, a `{ deny }` from a `ui.notify` hook, or a write failure. Triggers the user's `Notification` hooks with type `plugin_notification` (not for the calling hook). `terminal_bell` rings with no text. No rate limit. |
+| `ask(question, options)` | holds the hook for the user's answer; resolves to the chosen label or typed text; rejects when dismissed or in `-p`. Time inside does not count toward the hook limit [events#hold-a-tool-call-until-the-user-decides] |
+
+VS Code: status lines and toasts show above the prompt box; status cut at
+200 chars or two rows, toast at 500 [interface#draw-in-the-vs-code-extension].
+
+### 5.6 `$.ui` (drawing): `open`, `close`, `place`, `invalidate`, `resolve`, `blit`
+
+See section 6.
+
+### 5.7 `$.prompt` [api#start-a-turn-from-a-background-job]
+
+- `submit({ text, asUser? })`: waits until the session is idle, starts a new
+  turn, resolves when it starts (do not await it inside a hook that runs
+  during a turn). Claude reads the text after a sentence naming the mod as
+  sender unless `asUser: true`. Refused → `{ drop: reason }`.
+- `suggest(...)`: sets the prompt's dim suggestion text; resolves with
+  `isShown` (always `false` in VS Code) [interface#draw-in-the-vs-code-extension].
+
+### 5.8 `$.session` [api]
+
+- `messages()`: transcript as `[{ role, text, toolUses }]`, newest 4,096
+  entries [reference#limits].
+- `usage()`: context window use and plan limits.
+- "Also the working directory, model, and more" (no list in prose).
+- `send({ to, text })`: `to` = `{ sessionId }`, `{ agentId }` (from
+  `$.agent.list()`), or a string sender address; same delivery as
+  SendMessage; resolves `{ isDelivered: true }` or `{ isDelivered: false, reason }`.
+- `redact(text)`: exists; text up to 100,000 chars [reference#limits].
+
+### 5.9 `$.agent`
+
+`spawn(...)` (refused → `{ deny }`), `list()` (ids for `$.session.send`)
+[api#what-refused-calls-return; api#send-and-receive-messages-between-sessions].
+
+### 5.10 Files, processes, network, environment [api#reach-files-processes-and-the-network; reference#limits]
+
+| Namespace | Members and rules |
+| :- | :- |
+| `$.fs` | `read(path, { offset, length }?)` (parts v2.1.326+), `write(path, text)` (not atomic), `exists`, `stat`, `list` (one level; entries `{ name, kind, size, isLink, mtimeMs }`). 4 MiB per file. Relative paths resolve against the session's (or the subagent's) working directory. |
+| `$.process` | `run(argv, opts?)`: no shell; resolves `{ exitCode, stdout, stderr, isStdoutTruncated?, isStderrTruncated? }` whatever the exit code; rejects if it can't start or times out (30 s default, 10 min max); 4 MiB per stream. `spawn` streams output. `open({ argv })` (v2.1.336+) resolves with `token`, used with `send`, `read`, `signal`, `end`, `close`. |
+| `$.http` | `fetch(url, init)` over http/https → `{ status, ok, headers, text }`. ≤5 redirects; cross-origin redirect keeps only `accept`, `accept-language`, `content-type`, `user-agent`. 30 s per call; request body 4 MiB (chars); response 4 MiB (rejects with `... is over the 4194304-byte limit` when `Content-Length` declares more, except 204/205/304 and HEAD). |
+| `$.store` | JSON key-value store per plugin, file under `~/.claude/plugins/store/`; `get(key)` → value or `undefined`; `set(key, value)`; `delete(key)`; 4 MiB total; shared by local sessions; get+set not atomic; kept until deleted or unused for `cleanupPeriodDays`; in Anthropic cloud sessions saved on the VM only [interface#keep-state]. |
+| `$.env` | `get` / `set`; the name must be a string literal (validate reports `env reads:` / `env writes:`). |
+| `$.settings` | `read()` merged; `read({ source })` one of `user`, `project`, `local`, `flag`, `policy` (`{}` if empty); `read({ key })` (v2.1.304+, top-level key only) |
+| `$.mcp` | `call` a tool on a connected MCP server |
+| `$.wasm` | `compile('./engine.wasm')` (string literal, relative to the calling file, ≤64 MiB) → module for `WebAssembly.instantiate` (v2.1.326+) |
+
+### 5.11 `$.state` and the `claude-code` helpers [interface#keep-a-value-in-state]
+
+- Session-long reactive state that survives a module reload; reset by
+  `/clear`, `/resume`, `/branch` (which fire `classic.SessionStart` with
+  `source` `clear`, `resume`, `fork`). A `ui.render` hook that reads a value
+  subscribes to it; writing redraws. `ui.render` may read but not write.
+- Declared in `types/index.d.ts` as
+  `declare module 'claude-code' { interface PluginState { '<plugin>': { key: Type } } }`,
+  manifest `"types": "./types/index.d.ts"`.
+- `import { atom, read, update } from 'claude-code'`;
+  `const count = atom({ plugin: 'hello-tabs', key: 'count' }, 0)` (must be a
+  `const` with string literals: else `takes a source the scan can read`;
+  undeclared: `hello-tabs.count is not declared`); `await read($, count)`;
+  `update($, count, v => v + 1)`. Underlying `$.state.get` / `$.state.set`.
+
+### 5.12 `$.theme` and `$.audio` [interface#put-a-backdrop-behind-the-conversation ff.]
+
+- `$.theme.set({ backdrop?: { scene, ... }, overrideColorScheme?, colors?, style?, sound? })`
+  (v2.1.319+; replaced `$.ui.backdrop`, removed in v2.1.319). One theme per
+  session: each `set` replaces backdrop, colors, style and sound wholesale,
+  whichever mod set them; `$.theme.clear()` removes all (resolves with a
+  `reason`, e.g. `the theme is cleared`). `set` resolves `{ isDrawn, reason? }`
+  for backdrops. Before v2.1.323 `scene` was `id` and `overrideColorScheme`
+  was `backdrop.colorScheme`.
+- The terminal draws **no** backdrop, colors, style or sound: all Desktop
+  (and mobile for backdrops). Colors need v2.1.324+, style and sound v2.1.329+
+  (older versions reject: `theme.set does not know the attribute "style"`).
+- `colors`: a theme built by `makeColors({ label, light: { gray: { anchors: {...} } }, dark: ... })`
+  from `make-colors.js`/`.d.ts` shipped in the plugin-authoring skill;
+  returns `{ theme, problems }`; theme has `inputs.light` / `inputs.dark`
+  for keys such as `bg-user-message`, `text-user-message`,
+  `bg-assistant-message`, `text-assistant-message`. Anchors include
+  `surface-0`, `text-primary`, `text-muted`.
+- `style` (`ThemeStyle`): keys `Text`, `Heading`, `UserMessage`,
+  `AssistantMessage`, `ToolUse`; text props `color, fontFamily ([one of sans|serif|mono|cursive|code]), fontSize (11..28 pt), fontWeight, italic, letterSpacing, lineHeight`;
+  box props `backgroundColor, radius, borderColor, borderWidth, shadow {x,y,blur,color}, fill {gradient:{stops}}, padding*`;
+  `rotate` −3..3; message keys may be a list of up to 4 variants. <3:1
+  contrast falls back silently.
+- `sound` (`ThemeSound`): `ambience.layers` and `cues.{send,tool,compact,done,ask,error,click}.layers`,
+  layers like `{ wave: 'brown'|'bell'|..., drone?, scatter?, notes?, step?, gain 0..1 }`.
+  The app plays cues itself; a mod cannot trigger them.
+- `$.audio.play` plays a clip (mentioned only via troubleshoot
+  "An audio clip doesn't play").
+
+### 5.13 `$.plugin`, `engine.create` and added namespaces
+
+- `$.plugin.name` is the mod's own plugin name [interface#place-a-row-in-the-transcript].
+- A mod can add a namespace to `$` in an `engine.create` hook, declared in its
+  `types/index.d.ts`; dependants get its types under
+  `.claude-plugin/types/<plugin>/index.d.ts` [create; reference#files].
+  When another mod's hook calls it, the method's own `$` calls run in the
+  caller's hook context until all hooks on that event return (relative paths,
+  `$.prompt.submit` rejection while the turn waits). Calls time out after at
+  least 10 s (`did not answer within <n>ms`), except async generator methods
+  [reference#namespaces-you-add; reference#limits]. `cc-plugin-telemetry`
+  is the documented example.
+
+### 5.14 Refusals after an interruption (v2.1.304+) [api#calls-and-background-work-after-the-user-interrupts-a-turn]
+
+After the user stops a turn (Esc, Stop), calls that start new work are
+refused until the next user input, with reason
+`the session was stopped and nobody has sent input since`:
+
+| Call | Result |
+| :- | :- |
+| `$.prompt.submit` | resolves `{ drop: reason }` |
+| `$.command.run` | rejects, message ends with reason |
+| `$.agent.spawn` | resolves `{ deny: reason }` |
+| `$.session.send` to a finished subagent | `{ isDelivered: false, reason: 'Agent "<id>" was not resumed: <reason>.' }` |
+| `$.session.send` to a teammate | `{ isDelivered: false, reason: 'Teammate "<name>" was not messaged: <reason>.' }` |
+| `$.tool.call` of background Bash, Monitor, CronCreate | `{ deny: '<tool> was not run: it starts background work, a schedule or a goal, and <reason>' }` |
+
+Queued work dropped: prompt → `{ drop: 'the prompt was removed from the queue before it ran' }`;
+command → rejects with `the command was removed from the queue before it ran`.
+A foreground Bash from `$.tool.call` hitting its timeout is ended (not
+backgrounded) with output line
+`Ended instead of moving to the background: plugins' input is held, by a Stop or by the host's limits.`
+A toast `type a message to continue` may show. Retry from `turn.complete`.
+
+### 5.15 Refusals in `-p` / SDK runs [api#calls-refused-in-claude--p-runs-and-agent-sdk-sessions]
+
+Reasons: `the run reached its --max-turns limit` (mod prompts and spawned
+subagents count; v2.1.299 / v2.1.304), `the run is past its --max-budget-usd limit`,
+`the host has ended its input`, and the interruption reason. A mod that
+submits a prompt every turn makes `claude -p` never exit without
+`--max-turns` / `--max-budget-usd`.
+
