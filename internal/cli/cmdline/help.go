@@ -139,7 +139,7 @@ func (c *Command) term() string {
 	if len(c.Aliases) > 0 {
 		t += "|" + c.Aliases[0]
 	}
-	if len(c.Options) > 0 {
+	if len(c.Options) > 0 || c.OptionsTerm {
 		t += " [options]"
 	}
 	for _, a := range c.Args {

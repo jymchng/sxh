@@ -28,7 +28,7 @@ import (
 
 func purgeCommand() *cmdline.Command {
 	return &cmdline.Command{
-		Name: "purge", Args: []cmdline.Arg{{Name: "[path]"}},
+		Name: "purge", StrictArgs: true, Args: []cmdline.Arg{{Name: "[path]"}},
 		Summary: "Delete a project's sxh data (transcripts, tasks, file history, and its entry in ~/.sxh.json) from this computer only",
 		Options: []*cmdline.Option{
 			opt("--all", "Delete data for every project (can't be used with [path])"),

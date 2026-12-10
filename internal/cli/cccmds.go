@@ -22,7 +22,7 @@ import (
 // to accept. The answers are Claude Code's own for that case.
 func acceptProgramCommand() *cmdline.Command {
 	return &cmdline.Command{
-		Name: "accept-program", Args: []cmdline.Arg{{Name: "[path]"}},
+		Name: "accept-program", StrictArgs: true, Args: []cmdline.Arg{{Name: "[path]"}},
 		Summary: "Let sxh run a moved or newly installed program, such as git or bwrap. With no path, list what changed.",
 		Run: func(p *cmdline.Parsed) int {
 			if len(p.Args) == 0 {
@@ -88,7 +88,7 @@ func importCommand() *cmdline.Command {
 // subscription. sxh has no account sign-in.
 func setupTokenCommand() *cmdline.Command {
 	return unavailable(&cmdline.Command{
-		Name: "setup-token", Summary: "Set up a long-lived authentication token (requires Claude subscription)",
+		Name: "setup-token", StrictArgs: true, Summary: "Set up a long-lived authentication token (requires Claude subscription)",
 	}, noSignIn)
 }
 

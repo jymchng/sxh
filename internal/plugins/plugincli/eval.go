@@ -24,51 +24,6 @@ import (
 // "sxh", "Claude" -> "the model"). The runs are print-mode sessions of
 // sxh-daemon on the user's provider; the report is never published.
 
-const evalUsage = `Usage: sxh plugin eval [options] [target] [command]
-
-Run eval cases (<eval dir>/**/case.yaml or prompt.md + graders/*.md; the eval dir is evals/ unless --eval-dir or the manifest says otherwise) against a plugin and report scored results. Target is a path, a plugin name, or a ` + "`plugin@marketplace`" + ` id — installed and skills-dir plugins both resolve (and add a no-plugin baseline arm). It loads the plugin and runs its eval suite (prompts, graders; scaffold scripts and real MCP servers only when you opt in) on your machine, as you: only evaluate plugins you trust — the run's sandboxing limits what a malicious plugin can reach but is not a guarantee, and a bundled suite passing is not a security vetting. The first run in an untrusted plugin directory asks you to confirm (--trust-plugin answers for CI)
-
-Options:
-  --ablation <mode>            Run a no-plugin baseline arm and report the score delta (none | with-without; default: with-without)
-  --allow-real-servers         With --mocks record: also start the plugin's REAL MCP server processes for servers that have no mock (they run as you, outside the OS sandbox that confines shell tools; use only on plugins you trust)
-  --allow-tools <tools...>     Operator grant for gated tools (Bash, Write, Edit, WebFetch, mcp__*). Supports Tool(pattern:*) syntax
-  --case <glob>                Filter cases by name glob
-  -j, --concurrency <n>        Run up to <n> agent runs at once (1-8; default 1). Each run is a full sxh child on your own credential, so they share one rate limit; results and the report keep case order
-  --disallow-tools <tools...>  Built-in tools to keep from the model in every case, even if granted (e.g. Agent TaskStop)
-  --eval-dir <dir>             Directory of eval cases, relative to the plugin root (default: experimental.evals from plugin.json, else evals/)
-  -h, --help                   Display help for command
-  --json [path]                Print the full run result (prompts, graders, per-run scores) as JSON to stdout, or write it to this .json file
-  --judge-model <model>        Override LLM-grader model (default: haiku)
-  --keep-temp                  Keep scaffold directories for debugging
-  --max-cost-usd <usd>         Optional hard cost ceiling; abort and report partial results if hit (exit 2). Use --report <path> to write the report locally.
-  --mocks <mode>               Mock stand-ins for MCP servers, from <eval dir>/mocks/ (record | off; default: record). record: a plugin server with no mock is NOT started (see --allow-real-servers); off: no stand-ins, every real server starts (as you, outside the OS sandbox), its tools gated by --allow-tools
-  --model <model>              Override model for all cases
-  --no-publish                 Keep the HTML report local only (sxh never publishes it)
-  --no-scaffold                Explicitly skip scaffold_script
-  --output-dir <dir>           Directory for aggregate-result.json (default: ./<eval dir>/results/<timestamp>/)
-  --publish-report             Publish the report (not available in sxh)
-  --report <path>              Write the self-contained HTML report (scores, prompts, grader verdicts) to <path> instead of the results dir
-  --runs <n>                   Override per-case runs (default: case.runs ?? 3)
-  --scaffold                   Also run each case's scaffold_script before its runs (on this machine, as you)
-  --tag <tag...>               Filter cases by tag (repeatable)
-  --threshold <0..1>           Exit 1 if any case score is below this threshold (default: 1.0)
-  --trust-plugin               Assert that you trust this plugin's code and eval suite, and skip the first-run trust prompt (for CI; like --dangerously-skip-permissions, only pass it for plugins you would run yourself). Does not imply --scaffold, --allow-tools or --mocks off
-  --verbose                    Print each run's progress on stderr
-
-Commands:
-  init [options] [name]        Author an eval suite under the eval dir (evals/ unless --eval-dir or the manifest says otherwise) via an interview that sources inputs and designs graders. Use --bare <name> for a blank single-case template.`
-
-const evalInitUsage = `Usage: sxh plugin eval init [options] [name]
-
-Author an eval suite under the eval dir (evals/ unless --eval-dir or the manifest says otherwise) via an interview that sources inputs and designs graders. Use --bare <name> for a blank single-case template.
-
-Options:
-  --bare                 Write a blank template (prompt.md + graders/criteria.md) instead of running the interview
-  --eval-dir <dir>       Directory (below the current directory) to write cases into (default: experimental.evals from the plugin.json in the current directory, else evals/)
-  -h, --help             Display help for command
-  -i, --interactive      Run the authoring interview (already the default in a terminal); requires an interactive terminal
-  --interview            Alias for --interactive`
-
 var evalSpec = map[string]string{
 	"--ablation": "ablation=", "--allow-real-servers": "realservers", "--allow-tools": "allow...", "--case": "case=",
 	"-j": "concurrency=", "--concurrency": "concurrency=", "--disallow-tools": "disallow...", "--eval-dir": "evaldir=",
@@ -136,15 +91,8 @@ func (c *cli) eval(args []string) int {
 		fmt.Fprintln(c.err, err)
 		return 1
 	}
-	if o.bools["help"] {
-		fmt.Fprintln(c.out, evalUsage)
-		return 0
-	}
 	if cfg := o.vals["mockserver"]; cfg != "" {
 		return c.mockServer(cfg)
-	}
-	if len(o.pos) > 1 {
-		return c.fail("error: too many arguments for 'eval'. Expected 1 argument but got %d.", len(o.pos))
 	}
 	if o.bools["publish"] && o.bools["nopublish"] {
 		fmt.Fprintln(c.err, "Error: --no-publish and --publish-report can't be used together.")
@@ -475,8 +423,9 @@ func (c *cli) mockServer(cfgPath string) int {
 // sxh session that interviews the user and writes the cases.
 func (c *cli) evalInit(args []string) int {
 	o, err := parse(args, map[string]string{"--bare": "bare", "--eval-dir": "evaldir=", "-i": "interactive", "--interactive": "interactive", "--interview": "interactive"})
-	if err != nil || o.bools["help"] || len(o.pos) > 1 {
-		return c.usage(evalInitUsage)
+	if err != nil {
+		fmt.Fprintln(c.err, err)
+		return 1
 	}
 	name := ""
 	if len(o.pos) == 1 {
@@ -495,12 +444,14 @@ func (c *cli) evalInit(args []string) int {
 	interview := o.bools["interactive"] || (!o.bools["bare"] && name == "")
 	if interview {
 		if !interactive() {
-			return c.fail("The authoring interview needs an interactive terminal. Run `sxh plugin eval init` in a terminal, or drop --interactive and pass a case name (e.g. `sxh plugin eval init my-case`) to write a blank template instead.")
+			fmt.Fprintln(c.err, "The interview needs an interactive terminal. Pass a name to write a blank template.")
+			return 1
 		}
 		return c.evalInterview(evalDir)
 	}
 	if name == "" {
-		return c.usage(evalInitUsage)
+		fmt.Fprintln(c.err, "The interview needs an interactive terminal. Pass a name to write a blank template.")
+		return 1
 	}
 	if !plugins.ValidName(name) {
 		return c.fail("Invalid case name %q: use lowercase letters, digits, - and _", name)

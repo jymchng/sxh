@@ -14,50 +14,12 @@ import (
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/plugins/market"
-	"github.com/sxh-io/sxh/internal/settings"
 )
 
 // Claude Code's `claude plugin` commands (2.1.339), with its output
 // lines. The marketplaces a user adds are the only places anything is
 // fetched from: there is no built-in directory and nothing goes to
 // Anthropic.
-
-const manageUsage = `Usage: sxh plugin|plugins [options] [command]
-
-Manage sxh plugins
-
-Options:
-  -h, --help                           Display help for command
-
-Commands:
-  details <name>                       Show a plugin's components and projected token cost
-  disable [options] [plugin]           Disable an enabled plugin
-  enable [options] <plugin>            Enable a disabled plugin
-  eval [options] [target] [command]    Run eval cases against a plugin and report scored results (sxh plugin eval --help)
-  help [command]                       display help for command
-  init|new [options] <name>            Scaffold a new plugin at ~/.sxh/skills/<name>/ (auto-loads next session as <name>@skills-dir)
-  install|i [options] <plugin>         Install a plugin from available marketplaces (use plugin@marketplace for specific marketplace)
-  list [options]                       List installed plugins
-  marketplace                          Manage sxh marketplaces
-  prune|autoremove [options]           Remove auto-installed dependencies that are no longer needed
-  tag [options] [path]                 Create a {name}--v{version} git tag for a plugin release, validating that plugin.json and any enclosing marketplace entry agree
-  uninstall|remove [options] <plugin>  Uninstall an installed plugin
-  update [options] <plugin>            Update a plugin to the latest version (restart required to apply)
-  validate [options] <path>            Validate a plugin or marketplace manifest`
-
-const marketplaceUsage = `Usage: sxh plugin marketplace [options] [command]
-
-Manage sxh marketplaces
-
-Options:
-  -h, --help               Display help for command
-
-Commands:
-  add [options] <source>   Add a marketplace from a URL, path, or GitHub repo
-  help [command]           display help for command
-  list [options]           List all configured marketplaces
-  remove|rm <name>         Remove a configured marketplace
-  update [name]            Update marketplace(s) from their source - updates all if no name specified`
 
 const (
 	okMark   = "✔"
@@ -71,6 +33,8 @@ type cli struct {
 	mk       *market.Market
 	cwd      string
 	userDir  string
+	// last is the message of the last ok or fail line (for --json).
+	last string
 }
 
 // opts are the parsed arguments of a command: flags with a value,
@@ -107,6 +71,13 @@ func parse(args []string, spec map[string]string) (opts, error) {
 			return o, fmt.Errorf("error: unknown option '%s'", a)
 		}
 		switch {
+		case strings.HasSuffix(name, "?"):
+			// An optional value: only as --flag=value.
+			name = strings.TrimSuffix(name, "?")
+			o.bools[name] = true
+			if hasInline {
+				o.vals[name] = inline
+			}
 		case strings.HasSuffix(name, "..."):
 			name = strings.TrimSuffix(name, "...")
 			if hasInline {
@@ -147,11 +118,13 @@ func with(base map[string]string, more ...string) map[string]string {
 }
 
 func (c *cli) ok(format string, a ...any) int {
+	c.last = fmt.Sprintf(format, a...)
 	fmt.Fprintf(c.out, okMark+" "+format+"\n", a...)
 	return 0
 }
 
 func (c *cli) fail(format string, a ...any) int {
+	c.last = fmt.Sprintf(format, a...)
 	fmt.Fprintf(c.err, failMark+" "+format+"\n", a...)
 	return 1
 }
@@ -161,77 +134,19 @@ func (c *cli) usage(text string) int {
 	return 2
 }
 
-// runManage runs every command but validate.
-func runManage(args []string, stdout, stderr io.Writer) int {
-	c := &cli{out: stdout, err: stderr, userDir: settings.UserConfigDir()}
-	if len(args) == 0 {
-		fmt.Fprintln(stderr, manageUsage)
-		return 2
-	}
-	switch args[0] {
-	case "-h", "--help", "help":
-		if len(args) > 1 && args[1] == "marketplace" {
-			fmt.Fprintln(stdout, marketplaceUsage)
-		} else {
-			fmt.Fprintln(stdout, manageUsage)
-		}
-		return 0
-	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		return c.fail("%v", err)
-	}
-	c.cwd = cwd
-	if c.userDir == "" {
-		return c.fail("The user directory is unknown: set SXH_CONFIG_DIR or HOME")
-	}
-	c.mk = &market.Market{Dir: plugins.UserPluginsDir(c.userDir), Settings: market.NewFileSettings(cwd), Project: cwd}
-	rest := args[1:]
-	switch args[0] {
-	case "marketplace":
-		return c.marketplace(rest)
-	case "install", "i":
-		return c.install(rest)
-	case "uninstall", "remove":
-		return c.uninstall(rest)
-	case "enable":
-		return c.setEnabled(rest, true)
-	case "disable":
-		return c.setEnabled(rest, false)
-	case "update":
-		return c.update(rest)
-	case "list":
-		return c.list(rest)
-	case "details":
-		return c.details(rest)
-	case "prune", "autoremove":
-		return c.prune(rest)
-	case "init", "new":
-		return c.init(rest)
-	case "eval":
-		return c.eval(rest)
-	case "tag":
-		return c.tag(rest)
-	}
-	fmt.Fprintf(stderr, "error: unknown command '%s'\n%s\n", args[0], manageUsage)
-	return 2
-}
-
 func (c *cli) marketplace(args []string) int {
-	if len(args) == 0 {
-		return c.usage(marketplaceUsage)
-	}
 	ctx := context.Background()
 	switch args[0] {
-	case "-h", "--help", "help":
-		fmt.Fprintln(c.out, marketplaceUsage)
-		return 0
 	case "add":
-		o, err := parse(args[1:], with(scopeSpec, "--sparse", "sparse..."))
-		if err != nil || o.bools["help"] || len(o.pos) != 1 {
-			return c.usage("Usage: sxh plugin marketplace add [options] <source>\n\nAdd a marketplace from a URL, path, or GitHub repo\n\nOptions:\n  -h, --help           Display help for command\n  --scope <scope>      Where to declare the marketplace: user (default), project, or local\n  --sparse <paths...>  Limit checkout to specific directories via git sparse-checkout (for monorepos). Example: --sparse .claude-plugin plugins")
+		o, err := parse(args[1:], with(scopeSpec, "--sparse", "sparse...", "--json", "json", "--claudeai", "claudeai"))
+		if err != nil {
+			fmt.Fprintln(c.err, err)
+			return 1
 		}
 		fmt.Fprintln(c.out, "Adding marketplace…")
+		if o.bools["claudeai"] {
+			return c.fail("Failed to add marketplace: sxh has no claude.ai marketplaces")
+		}
 		src, err := market.ParseSource(o.pos[0], c.cwd)
 		if err != nil {
 			return c.fail("%v", err)
@@ -244,8 +159,9 @@ func (c *cli) marketplace(args []string) int {
 		return c.ok("%s", added.Message())
 	case "list":
 		o, err := parse(args[1:], map[string]string{"--json": "json"})
-		if err != nil || o.bools["help"] {
-			return c.usage("Usage: sxh plugin marketplace list [options]\n\nList all configured marketplaces\n\nOptions:\n  -h, --help  Display help for command\n  --json      Output as JSON")
+		if err != nil {
+			fmt.Fprintln(c.err, err)
+			return 1
 		}
 		known, err := c.mk.KnownMarketplaces()
 		if err != nil {
@@ -278,10 +194,12 @@ func (c *cli) marketplace(args []string) int {
 		}
 		return 0
 	case "remove", "rm":
-		if len(args) != 2 || strings.HasPrefix(args[1], "-") {
-			return c.usage("Usage: sxh plugin marketplace remove|rm [options] <name>\n\nRemove a configured marketplace\n\nOptions:\n  -h, --help  Display help for command")
+		o, err := parse(args[1:], with(scopeSpec, "--json", "json"))
+		if err != nil {
+			fmt.Fprintln(c.err, err)
+			return 1
 		}
-		rm, err := c.mk.RemoveMarketplace(args[1])
+		rm, err := c.mk.RemoveMarketplace(o.pos[0])
 		if err != nil {
 			return c.fail("Failed to remove marketplace: %v", err)
 		}
@@ -296,8 +214,9 @@ func (c *cli) marketplace(args []string) int {
 		return 0
 	case "update":
 		o, err := parse(args[1:], nil)
-		if err != nil || o.bools["help"] || len(o.pos) > 1 {
-			return c.usage("Usage: sxh plugin marketplace update [options] [name]\n\nUpdate marketplace(s) from their source - updates all if no name specified\n\nOptions:\n  -h, --help  Display help for command")
+		if err != nil {
+			fmt.Fprintln(c.err, err)
+			return 1
 		}
 		known, err := c.mk.KnownMarketplaces()
 		if err != nil {
@@ -333,18 +252,41 @@ func (c *cli) marketplace(args []string) int {
 		}
 		return c.ok("%s", market.UpdatedMarketplaces(n))
 	}
-	fmt.Fprintf(c.err, "error: unknown command '%s'\n%s\n", args[0], marketplaceUsage)
-	return 2
+	return c.fail("unknown command %q", args[0])
 }
 
+// acceptSpec are the options of a marketplace-declared command's
+// confirmation. sxh installs no plugin by running a command and fetches
+// no archive through a headersHelper, so there is never a command to
+// accept: they are read and change nothing.
+var acceptSpec = []string{"--accept-command", "accept=", "-y", "yes", "--yes", "yes", "--json", "json"}
+
 func (c *cli) install(args []string) int {
-	o, err := parse(args, scopeSpec)
-	if err != nil || o.bools["help"] || len(o.pos) != 1 {
-		return c.usage("Usage: sxh plugin install|i [options] <plugin>\n\nInstall a plugin from available marketplaces (use plugin@marketplace for specific marketplace)\n\nOptions:\n  -h, --help           Display help for command\n  -s, --scope <scope>  Installation scope: user, project, or local (default: \"user\")")
+	o, err := parse(args, with(scopeSpec, append(acceptSpec, "--config", "config...", "--marketplace", "marketplace=")...))
+	if err != nil {
+		fmt.Fprintln(c.err, err)
+		return 1
 	}
-	name, _ := market.SplitID(o.pos[0])
+	spec := o.pos[0]
+	name, _ := market.SplitID(spec)
+	if len(o.multi["config"]) > 0 {
+		return c.fail("Failed to install plugin %q: --config: sxh plugins declare no userConfig options", name)
+	}
+	if src := o.vals["marketplace"]; src != "" {
+		// Claude Code: the marketplace at this source, added first (in
+		// user settings) when it is not known yet.
+		source, err := market.ParseSource(src, c.cwd)
+		if err != nil {
+			return c.fail("Failed to install plugin %q: %v", name, err)
+		}
+		added, err := c.mk.AddMarketplace(context.Background(), source, market.ScopeUser)
+		if err != nil {
+			return c.fail("Failed to install plugin %q: %v", name, err)
+		}
+		spec = name + "@" + added.Name
+	}
 	fmt.Fprintf(c.out, "Installing plugin %q...\n", name)
-	res, err := c.mk.Install(context.Background(), o.pos[0], o.vals["scope"])
+	res, err := c.mk.Install(context.Background(), spec, o.vals["scope"])
 	if err != nil {
 		return c.fail("Failed to install plugin %q: %v", name, err)
 	}
@@ -352,9 +294,14 @@ func (c *cli) install(args []string) int {
 }
 
 func (c *cli) uninstall(args []string) int {
-	o, err := parse(args, with(scopeSpec, "--keep-data", "keep", "-y", "yes", "--yes", "yes", "--prune", "prune"))
-	if err != nil || o.bools["help"] || len(o.pos) != 1 {
-		return c.usage("Usage: sxh plugin uninstall|remove [options] <plugin>\n\nUninstall an installed plugin\n\nOptions:\n  -h, --help           Display help for command\n  --keep-data          Preserve the plugin's persistent data directory (~/.sxh/plugins/data/{id}/)\n  --prune              Also remove auto-installed dependencies that are no longer needed (requires -y in non-interactive contexts)\n  -s, --scope <scope>  Uninstall from scope: user, project, or local (default: \"user\")\n  -y, --yes            Skip the --prune confirmation prompt (required when input or output is piped or redirected)")
+	o, err := parse(args, with(scopeSpec, "--keep-data", "keep", "-y", "yes", "--yes", "yes", "--prune", "prune", "--json", "json"))
+	if err != nil {
+		fmt.Fprintln(c.err, err)
+		return 1
+	}
+	if o.bools["json"] && o.bools["prune"] {
+		fmt.Fprintln(c.err, "--json cannot be used with --prune")
+		return 1
 	}
 	scope := o.vals["scope"]
 	if scope == "" {
@@ -377,12 +324,14 @@ func (c *cli) setEnabled(args []string, on bool) int {
 	if on {
 		verb, done, spec = "enable", "enabled", scopeSpec
 	}
-	o, err := parse(args, spec)
-	if err != nil || o.bools["help"] || len(o.pos) > 1 || (len(o.pos) == 0 && !o.bools["all"]) {
-		if on {
-			return c.usage("Usage: sxh plugin enable [options] <plugin>\n\nEnable a disabled plugin\n\nOptions:\n  -h, --help           Display help for command\n  -s, --scope <scope>  Installation scope: user, project, or local (default: auto-detect)")
-		}
-		return c.usage("Usage: sxh plugin disable [options] [plugin]\n\nDisable an enabled plugin\n\nOptions:\n  -a, --all            Disable all enabled plugins\n  -h, --help           Display help for command\n  -s, --scope <scope>  Installation scope: user, project, or local (default: auto-detect)")
+	o, err := parse(args, with(spec, "--json", "json"))
+	if err != nil {
+		fmt.Fprintln(c.err, err)
+		return 1
+	}
+	if len(o.pos) == 0 && !o.bools["all"] {
+		fmt.Fprintln(c.err, "Please specify a plugin name or use --all to disable all plugins")
+		return 1
 	}
 	if o.bools["all"] {
 		n, err := c.mk.DisableAll(o.vals["scope"])
@@ -407,9 +356,10 @@ func (c *cli) setEnabled(args []string, on bool) int {
 }
 
 func (c *cli) update(args []string) int {
-	o, err := parse(args, scopeSpec)
-	if err != nil || o.bools["help"] || len(o.pos) != 1 {
-		return c.usage("Usage: sxh plugin update [options] <plugin>\n\nUpdate a plugin to the latest version (restart required to apply)\n\nOptions:\n  -h, --help           Display help for command\n  -s, --scope <scope>  Installation scope: user, project, local, managed (default: \"user\")")
+	o, err := parse(args, with(scopeSpec, acceptSpec...))
+	if err != nil {
+		fmt.Fprintln(c.err, err)
+		return 1
 	}
 	name, _ := market.SplitID(o.pos[0])
 	fmt.Fprintf(c.out, "Checking for updates for plugin %q at %s scope…\n", name, orDefault(o.vals["scope"], market.ScopeUser))
@@ -444,9 +394,10 @@ func (c *cli) skillsDirPlugins() []*plugins.Plugin {
 }
 
 func (c *cli) list(args []string) int {
-	o, err := parse(args, map[string]string{"--json": "json", "--available": "available"})
-	if err != nil || o.bools["help"] || len(o.pos) > 0 {
-		return c.usage("Usage: sxh plugin list [options]\n\nList installed plugins\n\nOptions:\n  --available  Include available plugins from marketplaces (requires --json)\n  -h, --help   Display help for command\n  --json       Output as JSON")
+	o, err := parse(args, map[string]string{"--json": "json", "--available": "available", "--data-size": "datasize?"})
+	if err != nil {
+		fmt.Fprintln(c.err, err)
+		return 1
 	}
 	if o.bools["available"] && !o.bools["json"] {
 		return c.fail("--available requires --json")
@@ -561,8 +512,9 @@ func cost(n int) string {
 
 func (c *cli) details(args []string) int {
 	o, err := parse(args, nil)
-	if err != nil || o.bools["help"] || len(o.pos) != 1 {
-		return c.usage("Usage: sxh plugin details [options] <name>\n\nShow a plugin's components and projected token cost\n\nOptions:\n  -h, --help  Display help for command")
+	if err != nil {
+		fmt.Fprintln(c.err, err)
+		return 1
 	}
 	spec := o.pos[0]
 	var p *plugins.Plugin
@@ -660,8 +612,9 @@ const orphanRetentionMs = 7 * 24 * 60 * 60 * 1000
 
 func (c *cli) prune(args []string) int {
 	o, err := parse(args, with(scopeSpec, "--dry-run", "dry", "-y", "yes", "--yes", "yes"))
-	if err != nil || o.bools["help"] || len(o.pos) > 0 {
-		return c.usage("Usage: sxh plugin prune|autoremove [options]\n\nRemove auto-installed dependencies that are no longer needed\n\nOptions:\n  --dry-run            List what would be removed without removing\n  -h, --help           Display help for command\n  -s, --scope <scope>  Prune at scope: user, project, or local (default: \"user\")\n  -y, --yes            Skip the confirmation prompt (required when input or output is piped or redirected)")
+	if err != nil {
+		fmt.Fprintln(c.err, err)
+		return 1
 	}
 	scope := orDefault(o.vals["scope"], market.ScopeUser)
 	if !market.ValidScope(scope) {
@@ -724,4 +677,128 @@ func (c *cli) pruneAt(scope string, dry, yes bool) int {
 	}
 	c.mk.Prune(orphanRetentionMs)
 	return status
+}
+
+// configure is `sxh plugin configure <plugin>`. sxh plugins declare no
+// userConfig options, so an installed plugin has none to show or set.
+func (c *cli) configure(args []string) int {
+	o, err := parse(args, map[string]string{"--json": "json", "--values-stdin": "stdin"})
+	if err != nil {
+		fmt.Fprintln(c.err, err)
+		return 1
+	}
+	id := o.pos[0]
+	installed, err := c.mk.Installed()
+	if err != nil {
+		return c.fail("%v", err)
+	}
+	if _, ok := installed[id]; !ok {
+		fmt.Fprintf(c.err, "No installed plugin has the id %q. Use its full id (name@marketplace), as `sxh plugin list` shows it.\n", id)
+		return 1
+	}
+	fmt.Fprintf(c.out, "%s has no options to set.\n", id)
+	return 0
+}
+
+// restoreSetAside is `sxh plugin restore-set-aside <plugin>`: sxh sets
+// nothing aside (it has no organization-declared marketplaces that
+// replace another source), so there is never anything to restore.
+func (c *cli) restoreSetAside(args []string) int {
+	o, err := parse(args, map[string]string{"--discard": "discard"})
+	if err != nil {
+		fmt.Fprintln(c.err, err)
+		return 1
+	}
+	fmt.Fprintf(c.out, "No options or secrets are set aside for %s.\n", o.pos[0])
+	return 0
+}
+
+// jsonResult runs a command given --json the way Claude Code reports
+// it: one line {"command", "outcome", …, "message"} on stdout. instead
+// marks the commands whose line replaces the human message (install,
+// uninstall, enable, disable, update); the marketplace commands print
+// it after their output.
+func (c *cli) jsonResult(command string, args []string, instead bool, run func([]string) int) int {
+	var o opts
+	for _, a := range args {
+		if a == "--" {
+			break
+		}
+		if a == "--json" {
+			o.bools = map[string]bool{"json": true}
+		}
+	}
+	pos := []string{}
+	for i, a := range args {
+		if a == "--" {
+			pos = args[i+1:]
+			break
+		}
+	}
+	if o.bools == nil || (command == "marketplace-update" && len(pos) == 0) {
+		return run(args)
+	}
+	out := c.out
+	if instead {
+		c.out = io.Discard
+	}
+	code := run(args)
+	c.out = out
+	fields := []jsonField{{"command", command}}
+	target := ""
+	if len(pos) > 0 {
+		target = pos[0]
+	}
+	marketplace := strings.HasPrefix(command, "marketplace-")
+	if marketplace && target != "" {
+		fields = append(fields, jsonField{"marketplace", target})
+	}
+	outcome := "ok"
+	if code != 0 {
+		outcome = "failed"
+	}
+	fields = append(fields, jsonField{"outcome", outcome})
+	if !marketplace {
+		if target != "" {
+			name, _ := market.SplitID(target)
+			fields = append(fields, jsonField{"plugin", name})
+		} else if command == "disable" {
+			fields = append(fields, jsonField{"all", true})
+		}
+		if command == "install" || command == "uninstall" {
+			scope := market.ScopeUser
+			for _, a := range args {
+				if v, ok := strings.CutPrefix(a, "--scope="); ok {
+					scope = v
+				}
+			}
+			fields = append(fields, jsonField{"scope", scope})
+		}
+	}
+	fields = append(fields, jsonField{"message", c.last})
+	fmt.Fprintln(c.out, encodeFields(fields))
+	return code
+}
+
+type jsonField struct {
+	key   string
+	value any
+}
+
+// encodeFields writes an object with its members in order.
+func encodeFields(fields []jsonField) string {
+	var b strings.Builder
+	b.WriteString("{")
+	for i, f := range fields {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		k, _ := json.Marshal(f.key)
+		v, _ := json.Marshal(f.value)
+		b.Write(k)
+		b.WriteString(":")
+		b.Write(v)
+	}
+	b.WriteString("}")
+	return b.String()
 }

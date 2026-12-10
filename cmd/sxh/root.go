@@ -179,7 +179,7 @@ func removedWord(o *options, stdoutTTY bool) (code int, done bool) {
 // options are the defaults of the sessions dispatched from the hub.
 func agentsCommand() *cmdline.Command {
 	return &cmdline.Command{
-		Name: "agents", Summary: "Manage background agents",
+		Name: "agents", StrictArgs: true, Summary: "Manage background agents",
 		Options: []*cmdline.Option{
 			opt("--add-dir <directory>", "Another directory sxh can access in dispatched sessions (repeatable)"),
 			opt("--agent <agent>", "Default agent for sessions dispatched from agent view. Overrides the 'agent' setting."),
@@ -224,8 +224,8 @@ func attachCommand() *cmdline.Command {
 	return &cmdline.Command{
 		Name: "attach", Args: []cmdline.Arg{{Name: "<id|name>"}}, AnyArgs: true,
 		Summary: "Open a background session in this terminal. <id> is the short id that `sxh --bg` prints and `sxh agents` lists. Part of the session name works too",
-		Text:    "Usage: sxh attach <id|name>\n\n  Open the background session in this terminal. ← returns to agent view, Ctrl+Z drops back to your shell. The session keeps running either way. Part of the session name works in place of the id. Put a name with spaces in quotes.\n",
-		Run: func(p *cmdline.Parsed) int {
+		Text:    "Usage: sxh attach <id|name>\n\n  Open the background session in this terminal (← to return to agent view · ctrl+z to drop back to your shell). The session keeps running either way. Part of the session name works in place of the id. Put a name with spaces in quotes.\n",
+		Run: cli.IgnoreExtra(func(p *cmdline.Parsed) int {
 			if len(p.Args) != 1 {
 				fmt.Fprintln(os.Stderr, "Usage: sxh attach <id|name>")
 				return exitError
@@ -244,7 +244,7 @@ func attachCommand() *cmdline.Command {
 			o.args = nil
 			o.resume = optValue{set: true, val: sid}
 			return launch(o)
-		},
+		}),
 	}
 }
 

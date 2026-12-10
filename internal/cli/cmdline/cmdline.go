@@ -136,12 +136,21 @@ type Command struct {
 	// After is printed after the generated help, behind an empty line.
 	After string
 	// AnyArgs accepts any number of operands (the prompt of the root
-	// command); otherwise more operands than Args is an error.
+	// command).
 	AnyArgs bool
+	// StrictArgs makes more operands than Args an error ("too many
+	// arguments"), as commander's allowExcessArguments(false); without
+	// it the extra operands are left in Parsed.Args, as Claude Code's
+	// commands mostly have it.
+	StrictArgs bool
 	// Raw commands take their arguments unparsed (Parsed.Args holds
 	// everything after the name, options and --help included): the
 	// sxh-only commands that parse with the standard flag package.
 	Raw bool
+	// OptionsTerm lists the command as "name [options]" in its parent's
+	// help although it shows no option, as commander does for a command
+	// whose options are all hidden (Claude Code's plugin details).
+	OptionsTerm bool
 	// HelpCommand lists `help [command]` among the subcommands, as
 	// commander does for a command that has subcommands.
 	HelpCommand bool
@@ -441,7 +450,7 @@ func (c *Command) checkArgs(got []string) error {
 			return errorf("missing required argument '%s'", a.bare())
 		}
 	}
-	if n := len(c.Args); len(got) > n && (n == 0 || !c.Args[n-1].variadic()) {
+	if n := len(c.Args); c.StrictArgs && len(got) > n && (n == 0 || !c.Args[n-1].variadic()) {
 		s := "s"
 		if n == 1 {
 			s = ""
