@@ -435,8 +435,15 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		if e.Decode(&p) != nil {
 			return
 		}
-		msg := map[string]any{"type": "system", "subtype": "api_retry", "attempt": p.Attempt, "max_retries": p.Max,
-			"retry_delay_ms": p.DelayMs, "error_status": nil, "error": p.Kind,
+		// Claude Code numbers the retries from 1 and states the retry
+		// limit (the event counts attempts, the first call included);
+		// a 5xx is "server_error" (parity harness, 2026-12-09).
+		kind := p.Kind
+		if kind == "server" {
+			kind = "server_error"
+		}
+		msg := map[string]any{"type": "system", "subtype": "api_retry", "attempt": max(p.Attempt-1, 1), "max_retries": max(p.Max-1, 0),
+			"retry_delay_ms": p.DelayMs, "error_status": nil, "error": kind,
 			"uuid": ccUUID(r.sid, "retry", fmt.Sprint(p.Attempt), ccTime(e.At())), "session_id": r.sid}
 		if p.Status != 0 {
 			msg["error_status"] = p.Status

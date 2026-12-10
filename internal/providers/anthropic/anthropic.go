@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -448,6 +449,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	layout := a.systemLayout(firstParty, layoutTools)
 	applyPromptCache(&body, req, marked, layout)
 
+	noTokenCount := false // a blind heal took thinking-token-count out
 	send := func() (*http.Response, error) {
 		payload, err := json.Marshal(body)
 		if err != nil {
@@ -464,6 +466,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		f.updates = body.Thinking != nil && body.Thinking.Display == "updates"
 		f.perTurn = perTurn && !a.refused.has(betaPerTurnControl)
 		head, tail := requestBetas(req, f)
+		if noTokenCount {
+			head = slices.DeleteFunc(head, func(b string) bool { return b == betaThinkingTokenCount })
+		}
 		names := append(head, cacheBetas(req.Cache, f)...)
 		names = append(append(names, req.Betas...), tail...)
 		resp, err := providers.SendWithKey(ctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
@@ -489,7 +494,8 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	if err != nil {
 		return nil, err
 	}
-	if resp.StatusCode != http.StatusOK {
+	var heal blindHeal
+	for resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
 		resp.Body.Close()
 		switch {
@@ -510,7 +516,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			// One retry of the refused request without the scope.
 			layout = a.systemLayout(firstParty, req.Tools)
 			body.System = systemBlocks(req, layout)
-		case perTurn && refusesPerTurn(resp.StatusCode, b):
+		case perTurn && !a.refused.has(betaPerTurnControl) && refusesPerTurn(resp.StatusCode, b):
 			// One retry without the per-turn statements (Claude Code:
 			// "[per-turn-control] server rejected the per-turn
 			// statements — resending without them").
@@ -527,16 +533,21 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			// One retry without a thinking display.
 			a.displayRefused.Store(true)
 			body.Thinking.Display = ""
+		case unrecognized400(resp.StatusCode, b) && heal.next(&body, &undoDefer):
+			// A 400 that names nothing: Claude Code's blind heals
+			// (blindHeal). The layout follows the restored tools.
+			if undoDefer == nil {
+				if l := a.systemLayout(firstParty, req.Tools); l != layout {
+					layout = l
+					body.System = systemBlocks(req, layout)
+				}
+			}
 		default:
 			return nil, providers.ClassifyResponse(a.name, resp, b)
 		}
+		noTokenCount = heal.noTokenCount
 		if resp, err = send(); err != nil {
 			return nil, err
-		}
-		if resp.StatusCode != http.StatusOK {
-			defer resp.Body.Close()
-			b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
-			return nil, providers.ClassifyResponse(a.name, resp, b)
 		}
 	}
 	providers.ObserveRateLimits(a.name, resp.Header)
@@ -563,6 +574,72 @@ func setPerTurnEffort(body *anthropicRequest) {
 			return
 		}
 	}
+}
+
+// blindHeal is Claude Code 2.1.339's answer to an HTTP 400 that names
+// nothing it recognises (parity harness, 2026-12-09: a persistent
+// "messages: text content blocks must be non-empty" is sent six times):
+// the request is sent again without the thinking-token-count beta, then
+// also without the thinking display, then with the deferred tools
+// inline and both back, then again without each. Nothing is remembered
+// for later requests; the error of the last attempt is returned.
+type blindHeal struct {
+	step         int
+	noTokenCount bool
+	display      string // the display taken out, restored with the tools
+}
+
+// next applies the next heal and reports whether there was one.
+func (h *blindHeal) next(body *anthropicRequest, undo **deferUndo) bool {
+	for {
+		h.step++
+		switch h.step {
+		case 1, 4:
+			if !h.noTokenCount {
+				h.noTokenCount = true
+				return true
+			}
+		case 2, 5:
+			if body.Thinking != nil && body.Thinking.Display != "" {
+				h.display, body.Thinking.Display = body.Thinking.Display, ""
+				return true
+			}
+		case 3:
+			if *undo == nil {
+				return false
+			}
+			(*undo).restore(body)
+			*undo = nil
+			h.noTokenCount = false
+			if body.Thinking != nil && h.display != "" {
+				body.Thinking.Display = h.display
+			}
+			return true
+		default:
+			return false
+		}
+	}
+}
+
+// unrecognized400 reports an HTTP 400 invalid request that no other
+// recovery handles: not the credit balance, not a prompt or output over
+// the model's limits, not a field a targeted recovery names.
+func unrecognized400(status int, body []byte) bool {
+	if status != http.StatusBadRequest {
+		return false
+	}
+	t := strings.ToLower(string(body))
+	if !strings.Contains(t, "invalid_request_error") {
+		return false
+	}
+	for _, s := range []string{"credit balance", "prompt is too long", "too long", "exceed", "max_tokens", "context window", "context limit",
+		// Named by the targeted recoveries above (each tried once).
+		"cache_control", "anthropic-beta", "defer_loading", "tool_reference", "context_management", "output_config", "display"} {
+		if strings.Contains(t, s) {
+			return false
+		}
+	}
+	return true
 }
 
 // refusesPerTurn reports whether an HTTP 400 refuses a per-turn
