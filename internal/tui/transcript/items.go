@@ -743,6 +743,11 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 			// to finish" instead (REND-13).
 			return nil
 		}
+		if s != nil && s.Agents().TeamActive() {
+			// Claude Code 2.1.339 (teams capture): no summary row while
+			// the session leads a team.
+			return nil
+		}
 		if n := bgAtTurnEnd(s, t); n > 0 {
 			// Claude Code 2.1.339 keeps the row it drew when the turn
 			// ended with background agents running.
@@ -1053,7 +1058,7 @@ func bgAtTurnEnd(s *state.Session, t *state.Turn) int {
 	}
 	n := 0
 	for _, a := range s.Agents().All() {
-		if a.TurnID == t.ID && a.Background && (a.EndedAt.IsZero() || a.EndedAt.After(*t.CompletedAt)) {
+		if a.TurnID == t.ID && a.Background && !a.Teammate && (a.EndedAt.IsZero() || a.EndedAt.After(*t.CompletedAt)) {
 			n++
 		}
 	}

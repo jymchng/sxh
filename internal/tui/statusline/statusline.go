@@ -220,10 +220,18 @@ func parts(c Ctx, segs []Segment) (left []part, right []string) {
 	if alone != nil {
 		return []part{*alone}, right
 	}
-	if pill {
+	// Claude Code 2.1.339: `/tasks to see subagents` is a key hint too
+	// (`⏸ manual mode on · /tasks to see subagents · ← for agents`).
+	sub := false
+	for _, p := range left {
+		sub = sub || p.name == "subagents.hint"
+	}
+	if pill || sub {
 		for i := len(fallbacks) - 1; i >= 0; i-- {
 			left = append(left[:fallbacks[i]], left[fallbacks[i]+1:]...)
 		}
+	}
+	if pill {
 		// Claude Code: no cycle hint after the mode beside the pill
 		// (`⏵⏵ accept edits on · 1 shell · ↓ to manage`).
 		for i := range left {

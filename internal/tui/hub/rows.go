@@ -196,7 +196,8 @@ func renderTaskCall(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 		color = a.ColorOf(typ)
 	}
 	head := th.Render(tok, b) + " " + paintType(th, agentLabel(typ), color) + "(" + clean(desc) + ")"
-	if child != nil && child.Model != "" && c.W >= 60 {
+	// Claude Code names the model only when the call chose one.
+	if child != nil && child.Model != "" && argStr(args, "model") != "" && c.W >= 60 {
 		head += " " + th.Render(theme.Subtle, clean(child.Model))
 	}
 	if child != nil && child.WorktreeBranch != "" && c.W >= 60 {
@@ -208,11 +209,13 @@ func renderTaskCall(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 	switch {
 	case result != nil && isErr:
 		return append(out, transcript.OutputPreview(output, true, c)...), true
+	case result != nil && data["teammate"] == true:
+		// Claude Code 2.1.339 draws a spawned teammate's call alone: the
+		// teammate reports through its own rows.
+		return out, true
 	case result != nil && bg:
+		// Claude Code 2.1.339 keeps both hints after the agent ends.
 		hint := "(↓ to manage · ctrl+o to expand)"
-		if child != nil && !child.Live() {
-			hint = "(ctrl+o to expand)"
-		}
 		out = append(out, connector(c)+sub("Backgrounded agent "+hint))
 		if c.O.Detailed {
 			out = append(out, promptRows(child, args, c)...)
@@ -436,6 +439,10 @@ func renderNotice(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 		return scheduleRows(t, text, c), true
 	case src == "subagent" || taskNotif.MatchString(text) && src != "" && src != "user":
 		if rows := taskNotificationRows(text, c); rows != nil {
+			return rows, true
+		}
+	case kind == "teammate_message":
+		if rows := teammateMailRows(text, c); rows != nil {
 			return rows, true
 		}
 	case src == "message":
@@ -795,7 +802,7 @@ func taskNotificationRows(text string, c transcript.RenderCtx) []string {
 	} else {
 		return nil
 	}
-	th, g := c.O.Theme, c.O.Glyphs
+	g := c.O.Glyphs
 	child := c.S.Agents().Get(attrs["child_session"])
 	desc := attrs["description"]
 	if child != nil {
@@ -821,35 +828,9 @@ func taskNotificationRows(text string, c transcript.RenderCtx) []string {
 	if child != nil && child.DurationMs > 0 {
 		row += " " + g.Sep + " " + anim.FormatElapsed(time.Duration(child.DurationMs)*time.Millisecond)
 	}
-	// sxh addition (AGENT-04): tokens and tool count when reported.
-	if child != nil {
-		if n := agentTokens(child); n > 0 {
-			row += " " + g.Sep + " " + anim.FormatTokens(n) + " tokens"
-		}
-		if child.Usage != nil && child.Usage.ToolCalls > 0 {
-			row += " " + g.Sep + " " + plural(child.Usage.ToolCalls, "tool")
-		}
-	}
-	out := []string{term.TruncateWith(row, c.W, g.Ellipsis)}
-	if child != nil && child.ResultPrev != "" {
-		prev := strings.TrimSpace(term.Sanitize(child.ResultPrev, term.Prose))
-		n := 2
-		if c.O.Detailed {
-			n = 1 << 20
-		}
-		for i, l := range strings.Split(prev, "\n") {
-			if i == n {
-				out = append(out, indent()+th.Render(theme.Subtle, g.Ellipsis+" (ctrl+o to expand)"))
-				break
-			}
-			pre := connector(c)
-			if i > 0 {
-				pre = indent()
-			}
-			out = append(out, pre+th.Render(theme.Subtle, term.TruncateWith(l, c.W-transcript.ResultIndent, g.Ellipsis)))
-		}
-	}
-	return out
+	// Claude Code 2.1.339 stops there: no token count and no report
+	// (the model reads the report; ctrl+o on the call shows it).
+	return []string{term.TruncateWith(row, c.W, g.Ellipsis)}
 }
 
 // ---- messages ----
@@ -1076,4 +1057,77 @@ func sentMessageRows(call, result *state.Item, c transcript.RenderCtx) []string 
 		return nil
 	}
 	return []string{term.TruncateWith(connector(c)+c.O.Theme.Render(theme.Subtle, line), c.W, c.O.Glyphs.Ellipsis)}
+}
+
+// ---- agent teams ----
+
+var (
+	teammateMsgRe = regexp.MustCompile(`(?s)<teammate-message\b([^>]*)>\n?(.*?)\n?</teammate-message>`)
+)
+
+// teammateMailRows renders the lead's delivered teammate mail as Claude
+// Code 2.1.339 does: an idle notification is `● Teammate @<name>
+// finished` (the name bold in its colour; failed / was interrupted
+// otherwise), with the start of the teammate's result dim under it,
+// two columns in (the whole result with ctrl+o).
+// Other mail keeps the default rendering (nil).
+func teammateMailRows(text string, c transcript.RenderCtx) []string {
+	ms := teammateMsgRe.FindAllStringSubmatch(text, -1)
+	if len(ms) == 0 {
+		return nil
+	}
+	th, g := c.O.Theme, c.O.Glyphs
+	var out []string
+	for _, m := range ms {
+		attrs := map[string]string{}
+		for _, a := range attrRe.FindAllStringSubmatch(m[1], -1) {
+			attrs[a[1]] = a[2]
+		}
+		var n struct {
+			Type          string `json:"type"`
+			From          string `json:"from"`
+			IdleReason    string `json:"idleReason"`
+			Result        string `json:"result"`
+			Error         string `json:"error"`
+			FailureReason string `json:"failureReason"`
+		}
+		if json.Unmarshal([]byte(strings.TrimSpace(m[2])), &n) != nil || n.Type != "idle_notification" {
+			return nil
+		}
+		name := nonEmpty(n.From, attrs["teammate_id"])
+		verb, tok := "finished", theme.Success
+		switch n.IdleReason {
+		case "failed":
+			verb, tok = "failed", theme.Error
+		case "interrupted":
+			verb, tok = "was interrupted", theme.Warning
+		}
+		nameSp := theme.Spec{Bold: true}
+		if ct, ok := theme.AgentColor(attrs["color"]); ok {
+			nameSp = th.Spec(ct)
+			nameSp.Bold = true
+		}
+		row := bullet(c, tok) + "Teammate " + nameSp.Render("@"+clean(name)) + " " + verb
+		if why := strings.TrimSpace(nonEmpty(n.FailureReason, n.Error)); why != "" && n.IdleReason == "failed" {
+			row += th.Render(theme.Subtle, ": "+clean(why))
+		}
+		out = append(out, term.TruncateWith(row, c.W, g.Ellipsis))
+		res := strings.TrimSpace(term.Sanitize(n.Result, term.Prose))
+		if res == "" {
+			continue
+		}
+		if c.O.Detailed {
+			for _, l := range strings.Split(res, "\n") {
+				out = append(out, "  "+term.TruncateWith(l, c.W-2, g.Ellipsis))
+			}
+			continue
+		}
+		first, rest, _ := strings.Cut(res, "\n")
+		first = strings.TrimSpace(first)
+		if strings.TrimSpace(rest) != "" {
+			first += g.Ellipsis
+		}
+		out = append(out, "  "+th.Render(theme.Subtle, term.TruncateWith(first, c.W-2, g.Ellipsis)))
+	}
+	return out
 }

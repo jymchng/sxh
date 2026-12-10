@@ -50,6 +50,21 @@
   placeholder no longer waits for the turn's error class, which
   turn.failed does not carry.
 
+- **Agent teams on the lead's screen** as Claude Code 2.1.339 draws
+  them: a teammate's `Agent(...)` call has no row under it; its idle
+  notification reads `● Teammate @mate finished` (the name bold in its
+  colour) with the start of its result two columns in (all of it with
+  ctrl+o) instead of `Another Claude session sent a message:`; `1
+  teammate started` for five seconds on the notifications row; the
+  agents panel keeps an idle teammate (`◯ mate  Look around   idle`);
+  no turn summary row while the session leads a team.
+- **Background agents:** `(↓ to manage · ctrl+o to expand)` stays after
+  the agent ends; the model shows after `Agent(...)` only when the call
+  chose one; a turn that ended with background agents running keeps
+  `✻ Waiting for 1 background agent to finish`; the finished row is
+  `● Agent "<description>" finished · 0s`, without tokens or the
+  report; `/tasks to see subagents` replaces `? for shortcuts`.
+
 ### Added
 - **teammateMode (TUI side of agent teams):** a `Teammate mode` row in
   /config while the session has agent teams; inside tmux each teammate
