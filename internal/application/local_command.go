@@ -285,6 +285,22 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 	return res, nil
 }
 
+// leadingLocalCommandsView leaves out of the model's context the local
+// command records that open the conversation, before any prompt: Claude
+// Code 2.1.339 keeps them in the transcript but sends the first request
+// without them (a /model before the first prompt; the same command
+// after it is sent). A record after a compaction summary is sent.
+func leadingLocalCommandsView(_ context.Context, _ string, items []conversation.Item) ([]conversation.Item, error) {
+	n := 0
+	for n < len(items) && items[n].Type == ItemLocalCommand {
+		n++
+	}
+	if n == 0 {
+		return items, nil
+	}
+	return items[n:], nil
+}
+
 // mapLocalCommand renders a local_command item for the model as one user
 // message: the caveat, the command and its output (LocalCommandBlocks);
 // a "system" record without the caveat.

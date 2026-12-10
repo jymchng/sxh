@@ -110,6 +110,7 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		msg := t.ErrorMessage
 		res.Result = &msg
 		res.APIErrorKind = t.Metadata["error_api"]
+		res.APIErrorType = t.Metadata["error_type"]
 		if st, err := strconv.Atoi(t.Metadata["error_status"]); err == nil && st > 0 {
 			res.APIError = &st
 		}

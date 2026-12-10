@@ -718,6 +718,9 @@ type ccResult struct {
 	// APIErrorKind is Claude Code's api_error of a turn a provider
 	// failure ended (connection_failed, rate_limit, …).
 	APIErrorKind string `json:"api_error,omitempty"`
+	// APIErrorType is Claude Code's api_error_type: the response body's
+	// error.type (authentication_error, invalid_request_error, …).
+	APIErrorType string `json:"api_error_type,omitempty"`
 	// Claude Code 2.1.339's counters of the print run: one result, no
 	// queued turn, no safety stop (sxh has none), and when it was written.
 	SafetyStops     int    `json:"safety_stops"`

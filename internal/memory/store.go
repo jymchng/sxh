@@ -110,16 +110,19 @@ type Store struct {
 //	agent-memory/<agent>/                 an agent's memory of the user
 //	memory/user/                          the user's memory
 //
-// and, in the project itself (Claude Code 2.1.337; owner decision
-// 2026-12-09, question 19):
+// and, in the project itself, in sxh's project folder where Claude Code
+// 2.1.337 uses its own (.claude becomes .sxh, docs/differences-from-cc.md
+// §3; owner decision 2026-12-09, question 19):
 //
-//	<project>/.claude/agent-memory/<agent>/       memory: project
-//	<project>/.claude/agent-memory-local/<agent>/ memory: local
+//	<project>/.sxh/agent-memory/<agent>/       memory: project
+//	<project>/.sxh/agent-memory-local/<agent>/ memory: local
 //
 // Versions up to 0.1.50 kept both project scopes of an agent under
-// projects/<slug>/agent-memory/<agent>/; AgentStore moves such a
-// directory to its new place the first time the agent's store is asked
-// for.
+// projects/<slug>/agent-memory/<agent>/, and 0.1.71 under
+// <project>/.claude/; AgentStore moves the first to the new place, or
+// copies the second there (a .claude folder may be Claude Code's own,
+// which is left alone), the first time the agent's store is asked for
+// and only when the new directory does not exist yet.
 //
 // <slug> is the repository key with every character that is not a
 // letter or a digit replaced by "-" (sxhhome.ProjectSlug). Versions up
@@ -178,8 +181,9 @@ func (m *Manager) AgentStore(repoKey, projectDir, agent, mode string) *Store {
 		if mode == AgentMemoryLocal {
 			sub = agentMemoryLocalDir
 		}
-		dir = filepath.Join(projectDir, ".claude", sub, name)
-		m.migrateAgentDir(filepath.Join(m.root, sxhhome.ProjectsDir, sxhhome.ProjectSlug(repoKey), agentMemoryDir, name), dir)
+		dir = filepath.Join(projectDir, sxhhome.DirName, sub, name)
+		m.migrateAgentDir(filepath.Join(m.root, sxhhome.ProjectsDir, sxhhome.ProjectSlug(repoKey), agentMemoryDir, name), dir, true)
+		m.migrateAgentDir(filepath.Join(projectDir, ".claude", sub, name), dir, false)
 	}
 	s.roots[ScopeAgent] = dir
 	s.agent, s.agentMode = agent, mode
@@ -209,10 +213,11 @@ func AgentDirName(agent string) string {
 	return b.String()
 }
 
-// migrateAgentDir moves an agent's project memory from the place
-// versions up to 0.1.50 used to its new place, once: only when the old
-// directory exists and the new one does not.
-func (m *Manager) migrateAgentDir(old, dir string) {
+// migrateAgentDir moves (move) or copies an agent's project memory from
+// a place earlier versions used to its new place, once: only when the
+// old directory exists and the new one does not. A symbolic link at
+// either place is left alone.
+func (m *Manager) migrateAgentDir(old, dir string, move bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if _, err := os.Lstat(dir); err == nil || !errors.Is(err, os.ErrNotExist) {
@@ -222,6 +227,12 @@ func (m *Manager) migrateAgentDir(old, dir string) {
 		return
 	}
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
+		return
+	}
+	if !move {
+		if err := os.CopyFS(dir, os.DirFS(old)); err != nil {
+			_ = os.RemoveAll(dir)
+		}
 		return
 	}
 	if err := os.Rename(old, dir); err == nil {

@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -769,7 +770,11 @@ func (m *Model) resetModel(args string, l modelList) tea.Cmd {
 	})
 }
 
-// findModelRef finds the model a reference names in model.list.
+// findModelRef finds the model a reference names in model.list. A
+// Claude Code family alias (opus, sonnet, haiku, fable) the list does
+// not name is, on an anthropic provider, the model sxh-daemon sends for
+// it (Claude Code's alias table), named as Claude Code names it
+// ("Sonnet 5.5").
 func findModelRef(l modelList, ref string) (state.ModelInfo, bool) {
 	if p, mod, ok := strings.Cut(ref, "/"); ok && l.isProvider(p) {
 		if mod == "" {
@@ -781,7 +786,58 @@ func findModelRef(l modelList, ref string) (state.ModelInfo, bool) {
 		}
 		return state.FindModel(l.Models, p, mod)
 	}
-	return state.FindModel(l.Models, "", ref)
+	if info, ok := state.FindModel(l.Models, "", ref); ok {
+		return info, true
+	}
+	return l.familyAliasModel(ref)
+}
+
+// ccFamilyModels is Claude Code 2.1.339's alias table on the Anthropic
+// API (aliases.<alias>.default), as sxh-daemon resolves the aliases on
+// an anthropic provider without its own (application.claudeCodeAliases).
+var ccFamilyModels = map[string]string{
+	"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5",
+	"haiku": "claude-haiku-5-5", "fable": "claude-fable-5-2",
+}
+
+// sessionProvider is the provider of the session's model: the session's,
+// else the daemon's default.
+func (l modelList) sessionProvider() string {
+	if l.Session != nil && l.Session.Provider != "" {
+		return l.Session.Provider
+	}
+	return l.Default.Provider
+}
+
+// anthropicProvider reports whether the named provider is of type
+// anthropic.
+func (l modelList) anthropicProvider(name string) bool {
+	for _, p := range l.Providers {
+		if p.Name == name {
+			return p.Kind == "anthropic"
+		}
+	}
+	return false
+}
+
+// familyAliasModel is the model a Claude Code family alias names on the
+// session's anthropic provider (false for any other name or provider).
+func (l modelList) familyAliasModel(alias string) (state.ModelInfo, bool) {
+	id, ok := ccFamilyModels[strings.ToLower(strings.TrimSpace(alias))]
+	prov := l.sessionProvider()
+	if !ok || !l.anthropicProvider(prov) {
+		return state.ModelInfo{}, false
+	}
+	info, found := state.FindModel(l.Models, prov, id)
+	if !found {
+		info = state.ModelInfo{Provider: prov, Model: id, Aliases: []string{strings.ToLower(alias)}}
+	}
+	if info.Display == "" {
+		if cm, ok := ccprompt.LookupClaudeModel(id); ok {
+			info.Display = cm.Name
+		}
+	}
+	return info, true
 }
 
 // currentModelLabel names the session's model as Claude Code's /model
@@ -1124,6 +1180,11 @@ func (m *Model) warnUnknownModel(l modelList, provider, model string) {
 	if model == "" {
 		return
 	}
+	if _, ok := ccFamilyModels[strings.ToLower(model)]; ok && l.anthropicProvider(provider) {
+		// A family alias: sxh-daemon sends Claude Code's model for it,
+		// which Claude Code recognizes.
+		return
+	}
 	listed := false
 	for _, mi := range l.Models {
 		if mi.Provider != provider && provider != "" {
@@ -1173,4 +1234,18 @@ func (m *Model) warnUnknownModel(l modelList, provider, model string) {
 		}
 	}
 	m.o.Warnings = append(m.o.Warnings, w)
+}
+
+// modelCodeSpan is a backticked run of a /model record.
+var modelCodeSpan = regexp.MustCompile("`([^`\n]+)`")
+
+func init() {
+	// The record keeps Claude Code's text ("Set model to `Sonnet 5.5`
+	// and saved as …"); the transcript draws the name as Markdown inline
+	// code, without the backticks, as Claude Code does.
+	styleRecords["model"] = func(th *theme.Theme, line string) string {
+		return modelCodeSpan.ReplaceAllStringFunc(line, func(s string) string {
+			return th.Render(theme.Suggestion, s[1:len(s)-1])
+		})
+	}
 }

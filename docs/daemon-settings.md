@@ -692,7 +692,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_WEBFETCH_CACHE_TTL_MS` | `CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS` | reads | how long WebFetch reuses a fetched page, milliseconds (default 900000) |
 | `SXH_WEBFETCH_DEADLINE_MS` | `CLAUDE_CODE_WEBFETCH_DEADLINE_MS` | reads | deadline of one WebFetch download, redirects included, milliseconds (default 300000) |
 | `SXH_MAX_WEB_SEARCHES_PER_SESSION` | `CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION` | reads | WebSearch calls a session may make (default 200) |
-| `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL` | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | reads | Claude Code's small, fast model on an anthropic provider (session titles, plan names, WebFetch reading, used when ANTHROPIC_SMALL_FAST_MODEL is unset; default claude-haiku-5-5 on api.anthropic.com, else the session's model); the haiku model DISABLE_PROMPT_CACHING_HAIKU names |
+| `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL` | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | reads | Claude Code's small, fast model on an anthropic provider (session titles, plan names, WebFetch reading, used when ANTHROPIC_SMALL_FAST_MODEL is unset; default claude-haiku-5-5, on api.anthropic.com and behind ANTHROPIC_BASE_URL alike, as Claude Code 2.1.339); the haiku model DISABLE_PROMPT_CACHING_HAIKU names |
 | `SXH_ANTHROPIC_SMALL_FAST_MODEL` | `ANTHROPIC_SMALL_FAST_MODEL` | reads | small, fast model of the helper requests on an anthropic provider (session titles, plan names, WebFetch reading); wins over ANTHROPIC_DEFAULT_HAIKU_MODEL |
 | `SXH_PROMPT_CACHE_TTL` | `CLAUDE_CODE_PROMPT_CACHE_TTL` | reads | prompt cache lifetime (5m or 1h) of the main conversation's requests on an anthropic provider; wins over the promptCacheTtl setting |
 | `SXH_SUBAGENT_PROMPT_CACHE_TTL` | `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` | reads | prompt cache lifetime (5m or 1h) of subagents' requests; wins over subagentPromptCacheTtl and the agent's experimental.cacheTtl |
@@ -783,6 +783,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_EFFORT` | `CLAUDE_EFFORT` | sets | the session's effective effort level, in shell command and hook environments (hooks: when the event carries effort) |
 | `SXH_SESSION_ID` | `CLAUDE_CODE_SESSION_ID` | sets | the session id, in hook environments |
 | `SXH_CHILD_SESSION` | `CLAUDE_CODE_CHILD_SESSION` | sets | 1 in hook environments: the process runs inside a session |
+| `SXH_SCRATCHPAD_DIR` | `CLAUDE_CODE_SCRATCHPAD_DIR` | reads | the session's scratchpad directory (absolute): hook inputs carry it as `scratchpad_dir`; without it a session has no scratchpad and the key is absent |
 | `SXH_SESSION_ATTENDED` | `CLAUDE_CODE_SESSION_ATTENDED` | sets | 1 when a person drives the session (interactive), 0 for print mode and background sessions, in hook environments |
 | `SXH_PID` | `CLAUDE_PID` | sets | the process id of sxh-daemon, in hook environments |
 | `SXH_SHELL_PREFIX` | `CLAUDE_CODE_SHELL_PREFIX` | reads | a command that wraps every command hook and the start of every stdio MCP server: it runs as <prefix> '<command>' |
@@ -915,8 +916,8 @@ The `WebFetch` and `WebSearch` tools, as in Claude Code
 with the call's prompt. The model is `daemon.web.fetch.provider`/`model` when
 set; otherwise the session's provider with Claude Code's small, fast model:
 on an anthropic provider `ANTHROPIC_SMALL_FAST_MODEL`, then
-`ANTHROPIC_DEFAULT_HAIKU_MODEL`, then `claude-haiku-5-5` on api.anthropic.com;
-otherwise (another base URL or provider type) the session's model. Session
+`ANTHROPIC_DEFAULT_HAIKU_MODEL`, then `claude-haiku-5-5` (also behind a base
+URL, as Claude Code 2.1.339); on another provider type the session's model. Session
 titles, plan names (docs/protocol/agents.md §3.8) use the same model. Pages are fetched through
 the session's network settings (proxy, CA, the session's environment;
 see `daemon.network`).

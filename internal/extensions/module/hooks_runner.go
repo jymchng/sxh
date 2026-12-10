@@ -85,6 +85,9 @@ func (m *Module) enrichPayload(ctx context.Context, event string, p *hooks.Paylo
 	if sess.Kind == session.KindSubagent && p.AgentID == "" {
 		p.AgentID, p.AgentType = sess.ID, sess.Metadata["subagent_type"]
 	}
+	if p.ScratchpadDir == "" {
+		p.ScratchpadDir = m.app.ScratchpadDir(ctx, p.SessionID)
+	}
 }
 
 func nonEmptyStr(a, b string) string {
