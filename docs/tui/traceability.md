@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 551 | 4 | 1 | 0 | 3 | 559 |
-| P2 | 216 | 5 | 1 | 0 | 4 | 226 |
+| P1 | 567 | 5 | 1 | 0 | 3 | 576 |
+| P2 | 218 | 5 | 1 | 0 | 4 | 228 |
 | P3 | 61 | 3 | 2 | 0 | 20 | 86 |
-| all | 934 | 15 | 4 | 0 | 27 | 980 |
+| all | 952 | 16 | 4 | 0 | 27 | 999 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1107,6 +1107,30 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | W3D-07 | P2 | daemon | Grep has its own time limit (20 s, 60 s under WSL, `CLAUDE_CODE_GLOB_TIMEOUT_SECONDS`) and Claude Code's time… | done | internal/tools/builtin/grep.go (grepTimeLimit, grepTimeoutError) | internal/tools/builtin: TestGrepTimeLimit |  |
 | W3D-08 | P2 | daemon | CronCreate `durable`: a job without it is session-only and ends at a daemon restart; the result and CronList … | done | internal/scheduler/scheduler.go (CreatedByAgentDurable, SessionOnly, Recover); internal/tools/builtin/cron.go; internal/tui/hub/cron.go; docs/protocol/schedules.md | internal/scheduler: TestRecoverEndsSessionOnlyCronJobs; internal/server: TestBGCronCreateDurable | Claude Code's session-only job dies with the claude process; in sxh the daemon holds the session, so it dies with the daemon (owner question in the wave 3D report). |
 | W3D-09 | P2 | daemon | /code-review reads Claude Code 2.1.339's `--include-nits` and `--include-pre-existing` and keeps them out of … | done | internal/codereview/codereview.go (ParseArgs) | internal/codereview: TestIncludeFlags, TestPromptsOfClaudeCode339 | 2.1.339's new description sentence, the nit / pre-existing filter and the second look are switched on from Anthropic's server and are off without it (checked live, docs/cc-parity/diff-2.1.337-2.1.339… |
+
+## 1.22 MOD — mods (hooks modules; Claude Code 2.1.339)
+
+| ID | Pri | Side | Requirement | Status | Implementation | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| MOD-01 | P1 | daemon | A hooks module (hooks.json `modules`, one path; `.ts .tsx .jsx .js .mjs .cjs .mts .cts`) is bundled in-proces… | done | internal/modjs/bundle.go (esbuild Build, host modules, refusals, inline source maps) | TestExamplesBundle, TestBuildRefusals, TestSourceMapLines (internal/modjs) |  |
+| MOD-02 | P1 | daemon | The static scan refuses a module at load and in `plugin validate` with Claude Code's texts (register export, … | done | internal/modjs/scan.go (esbuild transform per file, goja parser, AST walk); host refuses at load (host.go prepare) | TestScanProbeSample, TestScanSamplesAndExamples, TestScanRefusals |  |
+| MOD-03 | P1 | daemon | One JS runtime per mod on its own goroutine with an event loop; one mod host per root session; a mod's crash … | done | internal/mods/host/mod.go, host.go, registry.go (Sessions); internal/jsrt Loop | TestBudgetAndWatchdog, TestCollectAndRegistry |  |
+| MOD-04 | P1 | daemon | Mods are found in every plugin source: installed plugins, `--plugin-dir` (a folder with nothing marking one p… | done | internal/plugins/modules.go (HooksModule, ModuleRefs, PluginDirPlugins, DevMods, EnvPluginDirs), internal/mods/host/registry.go Collect | TestModulesInFolderOfPlugins, TestHooksModuleRefusals, TestCollectAndRegistry | The daemon calls Collect and Sessions.Open from area 3's session seam. |
+| MOD-05 | P1 | daemon | Chain order: tiers prepend, user, append, builtin, then core; mods in load order; hooks in `on` order. `prepe… | done | internal/mods/host/host.go chain, chain.go newDispatch; plugins.ModuleTier | TestTiersMatchersAndGlobs, TestOpEventsAndEngineCreate |  |
+| MOD-06 | P1 | daemon | Matchers (value, one-of array, RegExp, nested object, array fields, `plugin: '*'`, depth 8) and patterns (`*`… | done | internal/mods/host/matcher.go, events.go ParsePattern/Selects | TestTiersMatchersAndGlobs |  |
+| MOD-07 | P1 | daemon | `($, e, next)`: `next(e)`, `next.to`, `next.is`, `next.event`, `next.origin`, `next.signal`, `next.trace`, `n… | done | internal/mods/host/chain.go (nextJS factory, callNext, applyPins, exclude) | TestToolCallExample, TestTiersMatchersAndGlobs, TestOpEventsAndEngineCreate |  |
+| MOD-08 | P1 | both | Failures: a hook failing before `next` is skipped and what is beneath runs; after `next` resolved, that resul… | done | internal/mods/host/chain.go callHook/invoke, host.go hookFailed | TestThrowSkipsAndBeneathRuns, TestCatchFailClosedAndAfterNext |  |
+| MOD-09 | P1 | daemon | Budgets: 40 s own time per hook (20 min at tool events), paused during `next` and `$` calls; call caps at `ui… | done | internal/mods/host/chain.go invoke (jsrt.Budget), mod.go jobFailed, host.go crashed | TestBudgetAndWatchdog |  |
+| MOD-10 | P1 | daemon | `plugin.register` admits or refuses each mod; `engine.create` folds `$` (nouns added, withheld); `session.sta… | done | internal/mods/host/host.go admit, Start, End; dollar.go fold | TestOpEventsAndEngineCreate |  |
+| MOD-11 | P1 | both | Load, reload and failure rows worded as Claude Code for dev-mods and `--plugin-dir`; a failed reload keeps th… | done | internal/mods/host/host.go loaded/reloaded/reloadFailed/Drop, specs.go Watcher | TestReloadFailureKeepsPrevious, TestWatcherReloads, TestStateHelpersAndStore | The transcript rows reach clients through area 4's mods.notice. |
+| MOD-12 | P1 | daemon | `$.state` (versions, `ifVersion`, own-plugin writes, refusal during `ui.render`, read-only `engine` values, k… | done | internal/mods/host/core_nouns.go (state), mod.js (claude-code helpers) | TestStateHelpersAndStore |  |
+| MOD-13 | P1 | daemon | `$.store`: one JSON file per plugin id, `<config>/plugins/store/<name>_<source>-<sha256(id)[:12]>.json`, shar… | done | internal/mods/host/core_nouns.go (store, StoreFile) | TestStateHelpersAndStore |  |
+| MOD-14 | P2 | daemon | `$.clock` (`now`, `sleep` with a signal and counting toward the budget, `after`, `every` with `cancel`) and `… | done | internal/mods/host/core_nouns.go (clock, plugin) | TestPluginTest (mock.clock), TestStateHelpersAndStore |  |
+| MOD-15 | P1 | cli | `sxh plugin validate` prints the module's scan lines (hooks with matchers, answers its own command, gating ho… | done | internal/plugins/validate_modules.go, plugincli writeValidation | TestValidateModuleLines |  |
+| MOD-16 | P1 | cli | `sxh plugin test` runs every `*.test.ts(x)` with `claude-code/testing` (`test`, `describe`, `expect` with `.n… | partial | internal/mods/host/testing.go, testing.js; internal/mods/testkit; plugincli/modtest.go | TestPluginTest | $.ui.mount (drawing tests) waits for area 4/5; test(..., { plugins }) inline mods are refused. |
+| MOD-17 | P1 | daemon | The `Noun`, `Method`, `Dispatcher`, `EventSpec` interfaces the other areas implement against, documented in d… | done | internal/mods/host/api.go, events.go, nouns.go; docs/mods/interfaces.md | TestOpEventsAndEngineCreate |  |
+| MOD-18 | P1 | daemon | Clients never link the mod host (`internal/mods` is a daemon internal). | done | pkg/client/boundary_test.go | TestClientsDoNotLinkDaemonInternals |  |
+| MOD-19 | P2 | daemon | `CLAUDE_CODE_PLUGIN_DIR_WATCH` and `CLAUDE_CODE_HOOKS_SAME_THREAD` have `SXH_` twins; `CLAUDE_CODE_ENABLE_FUN… | done | internal/envx/envx.go, internal/plugins/modules.go PluginDirWatch | TestAliasTable, TestDocumented (internal/envx); TestHooksModuleRefusals |  |
 
 ## STANCE
 
