@@ -230,6 +230,7 @@ func (t *UnixTransport) serveConn(conn net.Conn) {
 	defer func() {
 		ci.closeConn()
 		t.srv.hub.remove(ci)
+		t.srv.connGone(ci)
 	}()
 
 	t.mu.Lock()

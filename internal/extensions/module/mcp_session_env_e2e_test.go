@@ -128,4 +128,31 @@ func TestMCPStdioServerPerSessionEnv(t *testing.T) {
 	if again["$pid"] == gb["$pid"] || again["CLAUDE_CODE_SESSION_ID"] != b || again["CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS"] != b {
 		t.Fatalf("after a new attach: pid %s (was %s), session %q", again["$pid"], gb["$pid"], again["CLAUDE_CODE_SESSION_ID"])
 	}
+
+	// ENV-08: a client whose connection drops (a crash, a killed
+	// terminal) counts as detaching. While another client stays
+	// attached the process keeps running; when the last one's
+	// connection drops without session.detach, it stops.
+	pidB2, _ := strconv.Atoi(again["$pid"])
+	other := e.d.Client(t)
+	if _, err := other.SessionAttach(context.Background(), b, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(3 * time.Second) // past the reconnect grace
+	if err := syscall.Kill(pidB2, 0); err != nil {
+		t.Fatalf("session b's server (pid %d) stopped while a client was still attached: %v", pidB2, err)
+	}
+	if err := other.Close(); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(15 * time.Second)
+	for syscall.Kill(pidB2, 0) == nil && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if syscall.Kill(pidB2, 0) == nil {
+		t.Fatalf("session b's server (pid %d) still runs after its last client's connection dropped", pidB2)
+	}
 }

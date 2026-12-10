@@ -420,6 +420,25 @@ func (s *Services) SessionDetach(ctx context.Context, sessionID, clientID string
 	return true, nil
 }
 
+// ClientGone detaches a client whose last connection dropped (a crash, a
+// killed terminal, a closed socket) from every session it was attached
+// to, as session.detach would: Claude Code's process ends with its
+// terminal.
+func (s *Services) ClientGone(ctx context.Context, clientID string) {
+	if clientID == "" {
+		return
+	}
+	atts, err := s.repos.Attachments.ActiveByClientTx(ctx, s.db.SQL(), clientID)
+	if err != nil {
+		return
+	}
+	for _, a := range atts {
+		if _, err := s.SessionDetach(ctx, a.SessionID, clientID); err != nil {
+			s.Logger().Debug("detach of a dropped client", "session", a.SessionID, "client", clientID, "err", err)
+		}
+	}
+}
+
 // DetachObserver is told that a client detached from a session (after
 // the detach is recorded).
 type DetachObserver func(ctx context.Context, sessionID, clientID string)
