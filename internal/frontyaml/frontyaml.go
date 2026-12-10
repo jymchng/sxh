@@ -239,3 +239,27 @@ func StripKey(head, key string) string {
 	}
 	return strings.Join(out, "\n")
 }
+
+// MaxBytes bounds the frontmatter of a skill, command or agent from a
+// project or a plugin: Claude Code 2.1.340 does not load one whose
+// frontmatter is over 64 KB (or has too many YAML aliases, which sxh's
+// parsers do not expand).
+const MaxBytes = 64 << 10
+
+// OverLimit is Claude Code's reason for such a file, as /status names it.
+const OverLimit = "its frontmatter is over 64 KB or has too many YAML aliases"
+
+// TooLarge reports whether doc's frontmatter (between its first two
+// "---" lines) is over MaxBytes. A document without frontmatter is not.
+func TooLarge(doc string) bool {
+	doc = strings.TrimPrefix(doc, "\xef\xbb\xbf")
+	if !strings.HasPrefix(doc, "---\n") && !strings.HasPrefix(doc, "---\r\n") {
+		return false
+	}
+	rest := doc[strings.IndexByte(doc, '\n')+1:]
+	end := strings.Index(rest, "\n---")
+	if end < 0 {
+		end = len(rest)
+	}
+	return end > MaxBytes
+}

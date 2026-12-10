@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/frontyaml"
 	"github.com/sxh-io/sxh/internal/providers"
 	"os"
 	"path/filepath"
@@ -132,6 +133,9 @@ func pluginAgentDefs(p *plugins.Plugin) []agents.Definition {
 		data, err := os.ReadFile(c.Path)
 		if err != nil {
 			continue
+		}
+		if frontyaml.TooLarge(string(data)) {
+			continue // Claude Code 2.1.340: over the frontmatter limit
 		}
 		def, err := agents.ParseDefinition(data)
 		if err != nil {

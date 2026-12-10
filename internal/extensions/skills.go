@@ -231,6 +231,11 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 				problems = append(problems, Problem{Path: p, Message: err.Error()})
 				continue
 			}
+			if (root.Scope == ScopeProject || root.Namespace != "") && frontyaml.TooLarge(doc) {
+				// Claude Code 2.1.340: not loaded, and /status names it.
+				problems = append(problems, Problem{Path: p, Message: frontyaml.OverLimit})
+				continue
+			}
 			fm, body := ParseFrontmatter(doc)
 			hooksBlock, herr := frontyaml.Block(doc, "hooks")
 			if herr != nil {

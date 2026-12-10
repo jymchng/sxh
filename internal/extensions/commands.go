@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/sxh-io/sxh/internal/frontyaml"
 )
 
 // Scope says where an extension was found.
@@ -274,6 +276,11 @@ func DiscoverCommands(roots []Root) ([]Command, []Problem) {
 			doc, err := readCapped(p)
 			if err != nil {
 				problems = append(problems, Problem{Path: p, Message: err.Error()})
+				continue
+			}
+			if (root.Scope == ScopeProject || root.Namespace != "") && frontyaml.TooLarge(doc) {
+				// Claude Code 2.1.340: not loaded, and /status names it.
+				problems = append(problems, Problem{Path: p, Message: frontyaml.OverLimit})
 				continue
 			}
 			fm, body := ParseFrontmatter(doc)

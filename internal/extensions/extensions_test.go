@@ -366,3 +366,31 @@ func TestSkillLocations(t *testing.T) {
 		t.Fatalf("ManagedSkillRoots = %+v", m)
 	}
 }
+
+// SKILL: Claude Code 2.1.340 does not load a project or plugin skill or
+// command whose frontmatter is over 64 KB, and names the file; a
+// user-level one still loads, and so does a large body.
+func TestFrontmatterOverLimit(t *testing.T) {
+	ws, user := t.TempDir(), t.TempDir()
+	big := "---\ndescription: big\nnote: " + strings.Repeat("x", 64<<10) + "\n---\nbody\n"
+	write(t, filepath.Join(ws, ".sxh/skills/big/SKILL.md"), big)
+	write(t, filepath.Join(ws, ".sxh/skills/bigbody/SKILL.md"), "---\ndescription: ok\n---\n"+strings.Repeat("y", 70<<10)+"\n")
+	write(t, filepath.Join(user, "skills/mine/SKILL.md"), big)
+	skills, problems := DiscoverSkills(append(ProjectSkillRoots(ws), UserSkillRoots(user)...))
+	var names []string
+	for _, s := range skills {
+		names = append(names, s.Name)
+	}
+	if strings.Join(names, ",") != "bigbody,mine" {
+		t.Fatalf("skills = %v", names)
+	}
+	if len(problems) != 1 || problems[0].Message != "its frontmatter is over 64 KB or has too many YAML aliases" ||
+		problems[0].Path != filepath.Join(ws, ".sxh/skills/big/SKILL.md") {
+		t.Fatalf("problems = %+v", problems)
+	}
+	write(t, filepath.Join(ws, ".sxh/commands/big.md"), big)
+	cmds, problems := DiscoverCommands(ProjectCommandRoots(ws))
+	if len(cmds) != 0 || len(problems) != 1 || problems[0].Message != "its frontmatter is over 64 KB or has too many YAML aliases" {
+		t.Fatalf("commands = %+v, problems = %+v", cmds, problems)
+	}
+}
