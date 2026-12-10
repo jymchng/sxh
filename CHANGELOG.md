@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.1.77 — 2026-12-10 — @ mentions as Claude Code 2.1.339 (wave 10): the list above the prompt, ranking, path completion, request layout, Read rows, deny-only permissions; the mods studies
+
 - **`@` mentions behave as in Claude Code 2.1.339.** The list is an overlay
   right above the prompt (at most 5 rows over the transcript, the footer
   kept), with Claude Code's rows, colours, ranking (15 rows: top level for
