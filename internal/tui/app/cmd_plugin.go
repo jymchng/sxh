@@ -110,6 +110,7 @@ func (m *Model) pluginParams(name, scope string) map[string]any {
 func (m *Model) pluginOpen(args string, l plugdlg.List, then func(d *plugdlg.Dialog) tea.Cmd) tea.Cmd {
 	m.openedBy(plugdlg.ID, "plugin", args)
 	d := plugdlg.New(l)
+	d.SetMods(m.modsPluginState()) // mods: "N mods active", Built-in switches
 	d.Baseline(m.s.Ext(kit.ExtRevKey))
 	cmd := tea.Batch(m.Push(d), m.pluginLoadInstalled())
 	if then != nil {

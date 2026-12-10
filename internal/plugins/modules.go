@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/envx"
@@ -137,17 +138,37 @@ func ModuleRefs(list []*Plugin, source string, hotReload bool) ([]ModuleRef, []P
 	return out, probs
 }
 
-// IsPluginFolder reports whether something at dir's top marks it as one
-// plugin (a manifest, or a hooks/hooks.json); otherwise a --plugin-dir
-// is a folder of plugins and each child loads.
-func IsPluginFolder(dir string) bool {
-	for _, p := range []string{ManifestName, filepath.Join(".claude-plugin", ManifestName), filepath.Join("hooks", "hooks.json")} {
-		if st, err := os.Stat(filepath.Join(dir, p)); err == nil && st.Mode().IsRegular() {
-			return true
+// pluginMarkers are the entries whose presence at a folder's top marks it
+// as one plugin (Claude Code 2.1.339, observed live: "--plugin-dir <d>
+// is one plugin: <entry> at its top marks it"); a file or a folder of
+// that name counts. A root plugin.json, settings.json or bin/ does not.
+var pluginMarkers = []string{".claude-plugin", "hooks", "skills", "commands", "agents", "output-styles", "monitors", "themes", ".mcp.json", ".lsp.json"}
+
+// PluginFolderMarker names what at dir's top marks it as one plugin
+// ("" when nothing does: a --plugin-dir is then a folder of plugins and
+// each child loads). A .claude-plugin folder holding a marketplace.json
+// and no plugin.json lists plugins and does not mark the folder.
+func PluginFolderMarker(dir string) string {
+	for _, m := range pluginMarkers {
+		if _, err := os.Stat(filepath.Join(dir, m)); err != nil {
+			continue
 		}
+		if m == ".claude-plugin" {
+			cp := filepath.Join(dir, m)
+			_, mkErr := os.Stat(filepath.Join(cp, "marketplace.json"))
+			_, plErr := os.Stat(filepath.Join(cp, ManifestName))
+			if mkErr == nil && plErr != nil {
+				continue
+			}
+		}
+		return m
 	}
-	return false
+	return ""
 }
+
+// IsPluginFolder reports whether something at dir's top marks it as one
+// plugin (PluginFolderMarker).
+func IsPluginFolder(dir string) bool { return PluginFolderMarker(dir) != "" }
 
 // PluginDirPlugins loads a --plugin-dir: one plugin, or a folder of
 // plugins.
@@ -260,6 +281,7 @@ func withoutModules(b []byte) []byte {
 // userConfigField is one field of plugin.json userConfig.
 type userConfigField struct {
 	Type     string          `json:"type"`
+	Title    string          `json:"title"`
 	Required bool            `json:"required"`
 	Default  json.RawMessage `json:"default"`
 	Multiple bool            `json:"multiple"`
@@ -289,11 +311,22 @@ func ModuleOptions(p *Plugin, values map[string]any) (map[string]any, error) {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	bad := func(format string, a ...any) error {
-		return fmt.Errorf("options do not fit plugin.json userConfig: "+format, a...)
+	// Claude Code 2.1.339's words (observed live): "<Title> must be a
+	// number (settings.json pluginConfigs["<name>" or "<id>"].options)".
+	id := p.ID()
+	if p.Marketplace == "" {
+		id = p.Name + "@" + InlineMarketplace // a --plugin-dir or dev-mods plugin
 	}
+	where := fmt.Sprintf("settings.json pluginConfigs[%q or %q].options", p.Name, id)
 	for _, k := range keys {
 		f := m.UserConfig[k]
+		title := f.Title
+		if title == "" {
+			title = k
+		}
+		bad := func(format string, a ...any) error {
+			return fmt.Errorf("options do not fit plugin.json userConfig: %s "+format+" (%s)", append(append([]any{title}, a...), where)...)
+		}
 		v, ok := values[k]
 		if !ok && len(f.Default) > 0 {
 			_ = json.Unmarshal(f.Default, &v)
@@ -301,7 +334,7 @@ func ModuleOptions(p *Plugin, values map[string]any) (map[string]any, error) {
 		}
 		if !ok || v == nil {
 			if f.Required {
-				return nil, bad("%s is required and has no value", k)
+				return nil, bad("is required but not provided")
 			}
 			continue
 		}
@@ -310,18 +343,25 @@ func ModuleOptions(p *Plugin, values map[string]any) (map[string]any, error) {
 			case "number":
 				n, isNum := x.(float64)
 				if !isNum {
-					return bad("%s is a number", k)
+					return bad("must be a number")
 				}
-				if f.Min != nil && n < *f.Min || f.Max != nil && n > *f.Max {
-					return bad("%s is out of its range", k)
+				if f.Min != nil && n < *f.Min {
+					return bad("must be at least %s", strconv.FormatFloat(*f.Min, 'g', -1, 64))
+				}
+				if f.Max != nil && n > *f.Max {
+					return bad("must be at most %s", strconv.FormatFloat(*f.Max, 'g', -1, 64))
 				}
 			case "boolean":
 				if _, isBool := x.(bool); !isBool {
-					return bad("%s is true or false", k)
+					return bad("must be a boolean")
 				}
-			case "string", "directory", "file", "":
+			case "directory", "file":
 				if _, isStr := x.(string); !isStr {
-					return bad("%s is a string", k)
+					return bad("must be a path string")
+				}
+			case "string", "":
+				if _, isStr := x.(string); !isStr {
+					return bad("must be a string")
 				}
 			}
 			return nil

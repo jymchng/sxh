@@ -703,10 +703,64 @@ the totals, and exits 1.
 2. The exact watchdog time for a hook that never yields (between 21 s and
    61 s here) and whether it differs for events other than `command.run`.
 3. The `[-]` mark beside the band (collapse?) was not pressed; `e.props.isCollapsed`
-   suggests it folds the band.
+   suggests it folds the band. **Settled (area 5, 2026-12-10, captures 57):**
+   the mark is reached by the mouse only (Tab and the arrows keep the
+   highlight on the band's Button). A click on it folds the band to one
+   row `▸ plugin panel hidden · ctrl+x ctrl+a or click to show` in 246;
+   a click on that row or `ctrl+x ctrl+a` unfolds it.
 4. The first `ctrl+x tab` with no band drawn focused something that only
    showed as the mode line losing `(shift+tab to cycle)` (the beside cell or
-   an empty band slot).
+   an empty band slot). **Settled (area 5, 2026-12-10, capture 58):** with
+   a band hook that draws nothing and no pane, `ctrl+x tab` does nothing:
+   the mode line keeps `(shift+tab to cycle)` and the next key types into
+   the prompt.
 5. The stray `settings.json to update hooks` line under a plugin
    PreToolUse ask.
 6. `claude plugin enable probe@inline` also wrote `"probe@synced": false`.
+
+## 6. Panes, the asked record and ui.open's refusals (area 5, 2026-12-10)
+
+Claude Code 2.1.339, isolated as in §1, samples `tool-calls` and a
+throwaway probe mod that logs what `$.ui.open` returns.
+
+- `/tool-calls` (a mod's command that calls `$.ui.open`) counts as the
+  person opening the pane: it docks at 120 columns (capture 56) and
+  `CLAUDE_CONFIG_DIR/.claude.json` gains
+  `"pluginPanes": {"asked": [{"plugin": "tool-calls", "id": "tool-calls"}]}`:
+  a list of `{plugin, id}` objects. Claude Code reads the same shape back
+  (pre-seeded, it seats that id from 110 columns).
+- An open from `session.start` at 120 columns answers
+  `{"isPlaced":false,"reason":"unasked below 144 columns (120 now): placed when the person opens it, or when the terminal is widened to 144 columns"}`
+  (capture 61); for an id in the asked record at 100 columns:
+  `unasked below 110 columns (100 now, an id the person opened before): placed when the person opens it, or when the terminal is widened to 110 columns`.
+- An open from a `prompt.submit` hook at 120 columns answered
+  `{"isPlaced":true}`: the person's submit counts as asking.
+- Opening an id another plugin holds throws
+  `<plugin>: ui.open: pane "tool-calls" is held by tool-calls: pick another id, or wait until tool-calls closes it (host check)`
+  (capture 60), even while the holder's pane waits unplaced.
+- Below 110 columns the pane is the inline box (capture 59, 60 columns).
+
+### 6.1 The same checks on Claude Code 2.1.341 (2026-12-10)
+
+Run again with the 2.1.341 binary (parity target since 2026-12-10),
+same isolation: nothing changed.
+
+- O3: the `[-]` mark is still reached by the mouse only; a click folds
+  the band to `▸ plugin panel hidden · ctrl+x ctrl+a or click to show`
+  (246), `ctrl+x ctrl+a` unfolds it (captures 62, 63).
+- O4: with no band drawn and no pane, `ctrl+x tab` does nothing; the
+  next key types into the prompt (capture 64).
+- `/tool-calls` writes the same
+  `"pluginPanes": {"asked": [{"plugin": "tool-calls", "id": "tool-calls"}]}`.
+- The unasked reason and the held-pane text are word for word as in
+  2.1.339 (capture 65 for the held pane).
+- The type file a loaded mod gets starts `// Written by Claude Code
+  2.1.341.` and adds the fill rule to `overflowY: 'scroll'`: "It takes
+  the rows the rest leaves, so set no height on it, …" and "Each Box
+  around it ignores `height`, `minHeight`, `position`, `flexWrap` and
+  its other children's percentage heights."
+- A Pane's `overflowY="scroll"` Box that holds more than it shows gives
+  its last row to a count, in grey 246 on the pane's background:
+  `↓ 29 more` at the top, `↑ 3 more · ↓ 26 more` scrolled, `↑ 29 more`
+  at the end (captures 67, 68; 60 rows in a 34-row pane body). Nothing
+  is drawn when it all fits.

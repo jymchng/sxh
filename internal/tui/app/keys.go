@@ -441,6 +441,9 @@ func (m *Model) runCommand(name, args string) tea.Cmd {
 	if c.Run == nil {
 		return nil
 	}
+	if cmd, asked := m.modsCommandRun(name, args); asked { // mods: command.run
+		return cmd
+	}
 	m.setInvoked(name)
 	return c.Run(host{m}, args)
 }

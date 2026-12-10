@@ -212,8 +212,12 @@ func routes(s *server.Server) []server.RouteSpec {
 			// Stack expands the commands stacked at the start of
 			// the arguments (feature command_stack).
 			Stack bool `json:"stack"`
+			// Builtin: the client runs the built-in command itself
+			// once the session's mods let it (command.run; feature
+			// mods_command_run).
+			Builtin bool `json:"builtin"`
 		}) (any, error) {
-			return m.CommandsRender(ctx, p.SessionID, p.Name, p.Arguments, RenderOptions{RunShell: p.RunShell, Invocation: p.Invocation, Stack: p.Stack})
+			return m.CommandsRender(ctx, p.SessionID, p.Name, p.Arguments, RenderOptions{RunShell: p.RunShell, Invocation: p.Invocation, Stack: p.Stack, Builtin: p.Builtin})
 		})},
 		{Method: methods.SkillsRun, Role: ctl, Session: server.SessionParam, Concurrent: true, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`

@@ -233,6 +233,8 @@ func (m *Module) Init(s *application.Services) error {
 		return ""
 	}
 	m.wireRunner(s)
+	extensions.SessionCommands = m.sessionCommands // mods: $.command.list
+	hooks.AddNotifier(m.notifyFromPlugin)          // mods: $.ui.notify runs the Notification hooks
 	if m.PolicyFile == "" {
 		if managed := settings.ResolvePaths().Managed; managed != "" {
 			m.PolicyFile = filepath.Join(filepath.Dir(managed), plugins.PolicyFileName)

@@ -290,6 +290,9 @@ func (m *Module) filterDeferred(ctx context.Context, info agent.TurnInfo, defs [
 		teammate = am.IsTeammate(ctx, info.SessionID)
 	}
 	deferrable := func(d tools.Definition) bool {
+		if v, ok := tools.DeferralOf(info.SessionID, d.Name); ok { // mods: isDeferred, tool.describe
+			return v
+		}
 		if teammate && d.Name == "SendMessage" {
 			return false
 		}

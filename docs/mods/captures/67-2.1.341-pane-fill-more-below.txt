@@ -1,0 +1,40 @@
+                                                                      │                                               ✕
+ ▐▛███▛█   Claude Code v2.1.341                                       │header
+▝▜██████▀  Opus 5.5 · API Usage Billing                               │row 1
+ ▝▝   ▝▝   /home/sxh-user1/.cache/mods5/ws                            │row 2
+                                                                      │row 3
+▎ Auto mode is now Claude Code's default permission mode.             │row 4
+▎ Auto mode lets Claude handle permission prompts automatically.      │row 5
+▎ Claude checks each tool call for risky actions and prompt injection │row 6
+▎ before executing, runs the ones it assesses as lower-risk, and      │row 7
+▎ blocks the rest.                                                    │row 8
+▎ ]8;id=awvmy8;https://code.claude.com/docs/en/permission-modes\https://code.claude.com/docs/en/permission-modes]8;;\                    │row 9
+                                                                      │row 10
+❯ /fill                                                               │row 11
+  ⎿  fillprobe: opened                                                │row 12
+                                                                      │row 13
+                                                                      │row 14
+                                                                      │row 15
+                                                                      │row 16
+                                                                      │row 17
+                                                                      │row 18
+                                                                      │row 19
+                                                                      │row 20
+                                                                      │row 21
+                                                                      │row 22
+                                                                      │row 23
+                                                                      │row 24
+                                                                      │row 25
+                                                                      │row 26
+                                                                      │row 27
+                                                                      │row 28
+                                                                      │row 29
+                                                                      │row 30
+                                                                      │row 31
+                                                                      │↓ 29 more
+                                                                      │footer
+                                                                      │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

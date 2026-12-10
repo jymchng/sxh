@@ -459,6 +459,7 @@ type Payload struct {
 	CompactSummary string `json:"compact_summary,omitempty"`
 	// Notification.
 	Message          string `json:"message,omitempty"`
+	Title            string `json:"title,omitempty"`
 	NotificationType string `json:"notification_type,omitempty"`
 	// SessionEnd ("clear"|"resume"|"logout"|"prompt_input_exit"|"other").
 	Reason string `json:"reason,omitempty"`

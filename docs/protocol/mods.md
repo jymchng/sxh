@@ -300,3 +300,116 @@ prompt's place:
 (`in_turn`: "They'll load when this turn ends.") and answers with
 `mods.hot_reload_answer`. "How does this work?" is the client's own
 page and sends nothing.
+
+## Area 2: tools, commands, config and classic hooks
+
+Most of area 2 needs no protocol: a session's hooks modules hear the
+engine where it acts (`tool.call`, `tool.check`, `tool.run`, `tool.list`,
+`tool.describe`, `tool.offer`, `tool.judge`, `skill.prompt`, `vcs.isolate`,
+`vcs.release`, `classic.*`), and what they change reaches clients through
+the events clients already read. Three places need the client.
+
+### Typed commands (`mods_command_run`)
+
+`command.run` fires for every slash command the person types.
+
+- `commands.list` answers `command_run_hooked: true` when a hooks module
+  of the session hooks `command.run`.
+- A command a mod registered (`$.command.register`) is listed by
+  `commands.list` (`source: "plugin:<mod>"`, `plugin`), after
+  `command.describe`. `commands.render` of it runs the mod's hook and
+  answers `{ mod: true, output }`; the output row, `"<plugin>: <text>"`,
+  is already recorded as a local command of the session. The client
+  submits nothing.
+- A custom command or skill: `commands.render` raises `command.run`
+  first. When a hook answers in its place, the answer is
+  `{ mod: true, output }` as above; otherwise the render is as before,
+  with the arguments as the hooks passed them on.
+- A built-in command the client runs itself: while `command_run_hooked`,
+  the client first calls `commands.render { session_id, name, arguments,
+  builtin: true }`. `{ builtin: true, arguments }` says to run it with
+  those arguments; `{ mod: true, output }` says a hook answered in its
+  place (row recorded).
+
+### `/config` rows (`mods_config`)
+
+The `/config` rows are the client's. It sends them so `config.describe`,
+`config.set`, `$.config.list` and `$.config.set` can see them.
+
+- `config.rows { session_id, rows: [ConfigRow] }` →
+  `{ rows: [{ key, label, description?, hidden? }], set_hooked? }`.
+  A row is `{ key, label, description?, kind: "boolean" | "choice" |
+  "text" | "number", options?, value, is_locked?, scope?, setting? }`;
+  `scope` (`user` or `local`) and `setting` name the settings key the
+  daemon writes for a plugin's `$.config.set` (absent: the client writes
+  the row, and a plugin's set is refused). The answer is the rows after
+  `config.describe`: a hidden row is left out of the menu, a relabelled
+  one shows the new label. The client sends the rows when the session
+  starts and when the menu opens.
+- `config.check { session_id, key, value }` → `{ value }` or
+  `{ deny }`: `config.set` for a change made in the menu, called while
+  `set_hooked`. The client writes the value answered, or shows the
+  refusal and writes nothing.
+
+### Calls the client runs (`mods.client_call`)
+
+Two more `mods.client_call` kinds ask the attached controller to act for
+a plugin, answered with `mods.reply` like the others:
+
+- `command.run`, args `{ command, args }`: a plugin's `$.command.run` of
+  a built-in command. The client runs it as if typed and answers `{}`
+  (or `error`: no such command, or not available). With no controller
+  attached the call is refused: "/<name> is a built-in the terminal
+  runs, and no terminal is attached".
+- `config.set`, args `{ key, value }`: a plugin's `$.config.set` of a
+  row the client writes (one without `scope`/`setting`). The client sets
+  the row as if the person changed it in `/config` and answers
+  `{ value }`, or `{ deny }` (a locked row, a value the row does not
+  take). With no controller attached the set is refused.
+
+### sxh's git views
+
+`workspace.git_diff` raises `vcs.detect` then `vcs.diff`, and
+`workspace.git_status` raises `vcs.status`, when a hooks module hooks
+them: the diff dock, `/diff` and the status read go through the mods as
+Claude Code's built-in Diff goes through `$.vcs`. The result shapes are
+unchanged; a hook's `VcsDiffResult` or `VcsStatusResult` replaces Git's
+files, patch or changes (`{ unknown }` reads as not a repository).
+
+### Mod tools in `mcp.list`
+
+The tools a mod registers are served as an in-process MCP server named
+after the mod: `mcp.list` lists it with `scope: "plugin"`,
+`transport: "sdk"`, `status: "connected"` and its tools
+(`tool_name: "mcp__<mod>__<tool>"`), and `/plugin` shows it as
+"<mod> MCP".
+
+## Session wiring and built-in plugins (area 3)
+
+Area 3 adds no protocol method or event of its own; what it does shows
+through the methods and events above and the session's own ones.
+
+- A root session's mods load on its first prompt; `session.start` runs
+  before that prompt enters. A `prompt.submit` rewrite is what the
+  transcript's `user_message` item and the model request carry; a drop
+  rejects `turn.submit` with a conflict whose message is
+  `Prompt dropped by a hook: <reason>`. Context blocks a hook attached
+  reach the model beside the prompt, not the transcript.
+- A `turn.complete` text other than the answer is a durable `system`
+  item (`subtype: "mod_turn_note"`, `by` when the hook gave one).
+- The dev-mods question is `mods.hot_reload_question` (above). Mods
+  turned on start a turn whose input is a task notification (turn
+  metadata `trigger: "mods_hot_reload"`).
+- Built-in plugins: the `cc-plugin-<x>@builtin` ids switch with
+  `plugin.enable` / `plugin.disable` (`name` = the id or the bare
+  name), which write `enabledPlugins`. The list with groups,
+  descriptions and switches is `Services.ModsBuiltins`
+  ([../mods/interfaces.md §9.1](../mods/interfaces.md)), meant for
+  `mods.list` as `builtins`.
+- `/clear`: `session.create {cleared_from: <old id>}` moves the old
+  root's mods to the new session as Claude Code keeps them loaded: they
+  hear `session.end` (`reason: "clear"`, the old `sessionId`), `$.state`
+  is reset, no `session.start` follows, and `$.session.id` is the new
+  id. `plugin_dirs` and `plugin_dirs_no_mcp` carry over.
+- A `-p` run's mod load failure is a `system` item with
+  `subtype: "mod_notice"` and `stderr: true`.

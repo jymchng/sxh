@@ -2,7 +2,6 @@ package render
 
 import (
 	"encoding/json"
-	"sort"
 
 	"github.com/sxh-io/sxh/internal/sxhhome"
 )
@@ -15,17 +14,23 @@ type PaneMemory interface {
 	SetAsked(plugin, id string, asked bool)
 }
 
-// PluginPanesKey is the global state file's key for the record, as in
-// Claude Code's ~/.claude.json: {"pluginPanes": {"asked": {"<plugin>":
-// ["<id>", ...]}}}.
+// PluginPanesKey is the global state file's key for the record, as
+// Claude Code writes it in ~/.claude.json (live-captures §2.4):
+// {"pluginPanes": {"asked": [{"plugin": "tool-calls", "id": "tool-calls"}]}}.
 const PluginPanesKey = "pluginPanes"
 
 // GlobalPaneMemory keeps the record in the layout's global state file
 // (~/.sxh.json, the counterpart of ~/.claude.json).
 type GlobalPaneMemory struct{ Home sxhhome.Layout }
 
+// PaneRef is one entry of pluginPanes.asked.
+type PaneRef struct {
+	Plugin string `json:"plugin"`
+	ID     string `json:"id"`
+}
+
 type pluginPanes struct {
-	Asked map[string][]string `json:"asked,omitempty"`
+	Asked []PaneRef
 	// rest keeps the keys of pluginPanes sxh does not know.
 	rest map[string]json.RawMessage
 }
@@ -49,18 +54,25 @@ func writePluginPanes(g *sxhhome.Global, p pluginPanes) {
 	for k, v := range p.rest {
 		out[k] = v
 	}
-	if len(p.Asked) > 0 {
-		out["asked"] = p.Asked
+	asked := p.Asked
+	if asked == nil {
+		asked = []PaneRef{}
 	}
+	out["asked"] = asked
 	if g.Extra == nil {
 		g.Extra = map[string]json.RawMessage{}
 	}
-	if len(out) == 0 {
-		delete(g.Extra, PluginPanesKey)
-		return
-	}
 	b, _ := json.Marshal(out)
 	g.Extra[PluginPanesKey] = b
+}
+
+func (p pluginPanes) has(plugin, id string) bool {
+	for _, x := range p.Asked {
+		if x.Plugin == plugin && x.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 // Asked reports whether the person opened id from plugin before.
@@ -72,12 +84,7 @@ func (m GlobalPaneMemory) Asked(plugin, id string) bool {
 	if err != nil {
 		return false
 	}
-	for _, x := range readPluginPanes(g).Asked[plugin] {
-		if x == id {
-			return true
-		}
-	}
-	return false
+	return readPluginPanes(g).has(plugin, id)
 }
 
 // SetAsked records (asked) or forgets the person's open of id.
@@ -87,24 +94,16 @@ func (m GlobalPaneMemory) SetAsked(plugin, id string, asked bool) {
 	}
 	_ = m.Home.UpdateGlobal(func(g *sxhhome.Global) error {
 		p := readPluginPanes(g)
-		ids := p.Asked[plugin][:0:0]
-		for _, x := range p.Asked[plugin] {
-			if x != id {
-				ids = append(ids, x)
+		keep := make([]PaneRef, 0, len(p.Asked)+1)
+		for _, x := range p.Asked {
+			if x.Plugin != plugin || x.ID != id {
+				keep = append(keep, x)
 			}
 		}
 		if asked {
-			ids = append(ids, id)
-			sort.Strings(ids)
+			keep = append(keep, PaneRef{Plugin: plugin, ID: id})
 		}
-		if p.Asked == nil {
-			p.Asked = map[string][]string{}
-		}
-		if len(ids) == 0 {
-			delete(p.Asked, plugin)
-		} else {
-			p.Asked[plugin] = ids
-		}
+		p.Asked = keep
 		writePluginPanes(g, p)
 		return nil
 	})

@@ -1,0 +1,78 @@
+package application
+
+// /clear and the mods. Claude Code's /clear keeps the hooks modules
+// loaded: the old session's mods hear session.end with reason "clear",
+// $.state is reset, and no session.start follows (docs/mods
+// spec-from-docs.md, session.end). sxh's /clear makes a new session
+// (session.create {cleared_from}), so the old root's host moves to it.
+
+import (
+	"context"
+
+	"github.com/sxh-io/sxh/internal/mods/host"
+)
+
+// clearedKeys are the session configuration that loads mods: a /clear
+// keeps them, as Claude Code keeps its --plugin-dir mods.
+var clearedKeys = []string{"plugin_dirs", "plugin_dirs_no_mcp"}
+
+// ClearedConfig adds to cfg the keys of session from that a /clear keeps.
+func (s *Services) ClearedConfig(ctx context.Context, from string, cfg map[string]string) map[string]string {
+	old, err := s.SessionGet(ctx, from)
+	if err != nil {
+		return cfg
+	}
+	for _, k := range clearedKeys {
+		if v := old.Config[k]; v != "" && cfg[k] == "" {
+			if cfg == nil {
+				cfg = map[string]string{}
+			}
+			cfg[k] = v
+		}
+	}
+	return cfg
+}
+
+// SessionCleared moves the mods of root session from to session to (a
+// /clear): session.end with reason "clear" on from, $.state reset, and
+// the same loaded mods serve to without a new session.start.
+func (s *Services) SessionCleared(ctx context.Context, from, to string) {
+	m := s.modsMod()
+	if m == nil || from == to {
+		return
+	}
+	m.mu.Lock()
+	r := m.roots[from]
+	if r == nil || m.closed || m.roots[to] != nil {
+		m.mu.Unlock()
+		return
+	}
+	delete(m.roots, from)
+	m.roots[to] = r
+	m.mu.Unlock()
+	<-r.ready
+	if r.h == nil {
+		return
+	}
+	r.h.End(ctx, "clear")
+	r.h.ResetState()
+	info := r.h.Session()
+	info.ID = to
+	if sess, err := s.SessionGet(ctx, to); err == nil {
+		info.Cwd = sess.WorkspacePath
+	}
+	old := r.curUI()
+	sink := &modsSink{s: s, root: r, headless: r.headless}
+	ui := s.newModsUI(to, sink)
+	ui.SetAsk(func(ctx context.Context, e host.Value) (host.Value, error) { return s.modsAsk(ctx, r.sid(), e) })
+	if old != nil {
+		old.Close()
+	}
+	host.Sessions.Move(from, to, info)
+	r.idMu.Lock()
+	r.id, r.ui = to, ui
+	r.idMu.Unlock()
+	ui.Bind(r.h)
+	lastState.Delete(from)
+	m.changed(to)
+}

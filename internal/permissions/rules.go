@@ -32,6 +32,8 @@ const (
 	SourceDefault Source = "default"
 	// SourceClassifier marks a decision of the auto mode classifier.
 	SourceClassifier Source = "classifier"
+	// SourcePlugin: a plugin's tool.judge hook decided.
+	SourcePlugin Source = "plugin"
 )
 
 // PolicyRule is one rule of any source: a tool-name glob, an optional

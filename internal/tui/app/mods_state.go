@@ -1,0 +1,307 @@
+package app
+
+// Mods (area 5): the TUI side of Claude Code's mods. The daemon runs the
+// hooks modules and sends what they draw and say; this file keeps the
+// client's mirror (internal/tui/mods.Store) in step with the daemon's
+// mods.* events and asks for the drawings of hooked render sites.
+//
+// Protocol (sxh-plan §3, docs/protocol/mods.md): mods.list at attach;
+// events mods.changed, mods.invalidate, mods.toast, mods.status,
+// mods.pane, mods.client_call, mods.client_module (live), and the
+// durable mods.notice, mods.log, mods.placed and
+// mods.hot_reload_question, which become rows of the conversation.
+
+import (
+	"encoding/json"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/mods"
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// modsUI is the per-model mods state.
+type modsUI struct {
+	st *mods.Store
+	// listed: mods.list answered for the session in sid.
+	sid    string
+	listed bool
+	// keyQ holds the key presses waiting on ui.key hooks (in order).
+	keyQ []tea.KeyPressMsg
+	// keyWait: a ui.key round trip is in flight; bypass lets the key
+	// it released go on past the hooks.
+	keyWait bool
+	bypass  bool
+	// clients runs Client surface modules.
+	clients *mods.ClientHost
+	// frame counts animation frames (Progress spinners).
+	frame int
+	// lastW is the width panes were seated at.
+	lastW int
+	// bar are the `place: 'bar'` lines by key; barShown is the text
+	// put on the notifications row.
+	bar      []mods.ToastSpec
+	barShown string
+	// hotReload is the question on screen.
+	hotReload string
+	// builtinSent are the built-in switches sent, until the settings
+	// show them.
+	builtinSent map[string]bool
+	// paneSeen is what was last reported of each pane (kind "pane").
+	paneSeen map[string]paneSeen
+}
+
+func modsOf(m *Model) *modsUI {
+	u := feature[modsUI](m, "mods")
+	if u.st == nil {
+		u.st = mods.NewStore()
+		u.clients = mods.NewClientHost()
+	}
+	return u
+}
+
+// modsOn reports a daemon that runs mods.
+func (m *Model) modsOn() bool { return m.gate(string(daemonlink.GateMods)) }
+
+func init() {
+	// Every mods.* event has a reducer (the event contract): the
+	// durable ones become rows of the conversation, the others are
+	// applied by the event hook below.
+	for _, t := range []string{"mods.changed", "mods.invalidate", "mods.toast", "mods.status", "mods.pane",
+		"mods.client_call", "mods.client_module", "mods.hot_reload_question", "mods.hot_reload_answered"} {
+		state.Register(t, func(s *state.Session, e state.Event) state.Change { return state.Change{} })
+	}
+	state.Register("mods.notice", modNoticeReducer(modNoticeItem))
+	state.Register("mods.log", modNoticeReducer(modNoticeItem))
+	state.Register("mods.placed", modPlacedReducer)
+
+	RegisterAttachHook(func(m *Model) tea.Cmd {
+		u := modsOf(m)
+		if !m.modsOn() || m.sid() == "" {
+			return nil
+		}
+		if u.sid != m.sid() {
+			u.st.Reset()
+			u.sid, u.listed = m.sid(), false
+		}
+		return m.modsList()
+	})
+	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
+		if !strings.HasPrefix(ev.Type, "mods.") {
+			return nil
+		}
+		return m.modsEvent(ev)
+	})
+	RegisterUpdateHook(func(m *Model, _ tea.Msg) tea.Cmd {
+		if !m.modsOn() {
+			return nil
+		}
+		return m.modsFetch()
+	})
+	RegisterDeadlineHook(func(m *Model) time.Time {
+		if !m.modsOn() {
+			return time.Time{}
+		}
+		return modsOf(m).st.NextToastChange()
+	})
+}
+
+// modsList reads the session's mods.
+func (m *Model) modsList() tea.Cmd {
+	sid := m.sid()
+	link, ctx := m.o.Link, m.ctx
+	return func() tea.Msg {
+		c, err := daemonlink.ModsList(ctx, link, sid)
+		return later(func(m *Model) tea.Cmd {
+			if err != nil || m.sid() != sid {
+				return nil
+			}
+			u := modsOf(m)
+			u.listed = true
+			u.st.Apply(c)
+			m.modsReseat()
+			m.modsSyncPluginDialog()
+			u.bar = nil
+			for _, t := range c.Bar {
+				m.modsBar(t)
+			}
+			return nil
+		})
+	}
+}
+
+// modsReseat seats waiting panes the terminal now has room for.
+func (m *Model) modsReseat() {
+	u := modsOf(m)
+	u.st.Reseat(m.w)
+	u.lastW = m.w
+}
+
+// modsEvent applies one live mods.* event.
+func (m *Model) modsEvent(ev state.Event) tea.Cmd {
+	u := modsOf(m)
+	switch ev.Type {
+	case "mods.changed":
+		// The host's bare notice ({session_id}) comes besides the
+		// render layer's full list: a bare one is answered by
+		// mods.list, never applied as an empty set.
+		var probe map[string]json.RawMessage
+		if ev.Decode(&probe) == nil && probe["mods"] == nil {
+			return m.modsList()
+		}
+		var c mods.Changed
+		if ev.Decode(&c) == nil {
+			u.listed = true
+			u.st.Apply(c)
+			u.clients.Retain(u.st.Active())
+			m.modsReseat()
+			m.modsSyncPluginDialog()
+		}
+	case "mods.invalidate":
+		var p daemonlink.ModsInvalidate
+		if ev.Decode(&p) == nil {
+			u.st.Invalidate(p.Plugin, p.Component, p.RequestID)
+		}
+	case "mods.status":
+		var p mods.StatusEntry
+		if ev.Decode(&p) == nil {
+			if p.Remove {
+				p.Text = ""
+			}
+			u.st.SetStatus(p.Plugin, p.Text)
+		}
+	case "mods.toast":
+		var p mods.ToastSpec
+		if ev.Decode(&p) == nil {
+			return m.modsToast(p)
+		}
+	case "mods.pane":
+		var p mods.PaneEvent
+		if ev.Decode(&p) == nil {
+			return m.modsPane(p.Op, p.Pane)
+		}
+	case "mods.client_call":
+		var p daemonlink.ModsClientCall
+		if ev.Decode(&p) == nil {
+			return m.modsClientCall(p)
+		}
+	case "mods.client_module":
+		var p daemonlink.ModsClientModule
+		if ev.Decode(&p) == nil {
+			u.clients.Load(p.Plugin, p.Module, p.Code)
+			u.st.Invalidate(p.Plugin, "", "")
+		}
+	case "mods.hot_reload_question":
+		var p daemonlink.ModsHotReloadQuestion
+		if ev.Decode(&p) == nil {
+			m.modsAskHotReload(p)
+		}
+	case "mods.hot_reload_answered":
+		var p daemonlink.ModsHotReloadAnswered
+		if ev.Decode(&p) == nil {
+			m.modsHotReloadClosed(p.QuestionID)
+		}
+	}
+	return nil
+}
+
+// modsToast shows a toast: a box at the top right of the transcript, or
+// with place 'bar' a grey line on the notifications row.
+func (m *Model) modsToast(p mods.ToastSpec) tea.Cmd {
+	if p.Place == "bar" {
+		m.modsBar(p)
+		return nil
+	}
+	modsOf(m).st.Toast(p, m.now)
+	return nil
+}
+
+// modsBar keeps the bar lines: a key replaces its line, remove takes it
+// down; the newest medium line shows, else the newest low one.
+func (m *Model) modsBar(p mods.ToastSpec) {
+	u := modsOf(m)
+	keep := u.bar[:0]
+	for _, t := range u.bar {
+		if t.Plugin == p.Plugin && t.Key == p.Key {
+			continue
+		}
+		keep = append(keep, t)
+	}
+	u.bar = keep
+	if !p.Remove && p.Text != "" {
+		u.bar = append(u.bar, p)
+	}
+	var show *mods.ToastSpec
+	for i := range u.bar {
+		t := &u.bar[i]
+		if show == nil || t.Priority != "low" || show.Priority == "low" {
+			show = t
+		}
+	}
+	switch {
+	case show != nil:
+		d := mods.DefaultToast
+		if show.TimeoutMs > 0 {
+			d = time.Duration(show.TimeoutMs) * time.Millisecond
+		}
+		m.toasts.Show(show.Text, m.now, d)
+		u.barShown = show.Text
+	case u.barShown != "" && m.toasts.Current(m.now) == u.barShown:
+		m.toasts.Show("", m.now, 0)
+		u.barShown = ""
+	}
+}
+
+// modsPane opens or closes a pane ($.ui.open, $.ui.close).
+func (m *Model) modsPane(op string, p mods.PaneSpec) tea.Cmd {
+	u := modsOf(m)
+	if op == "close" {
+		u.st.Close(p.ID)
+		return nil
+	}
+	// The daemon keeps pluginPanes.asked and says where it seated the
+	// pane (is_placed, asked).
+	pane := u.st.Open(p, m.w, m.now)
+	if pane.Seated && p.Focus && m.comp.Empty() && u.st.Focus.Area == "" {
+		m.modsFocusPane(pane.ID)
+	}
+	return nil
+}
+
+// modsNoticeItem builds the conversation row of a notice event.
+func modNoticeItem(id, sid string, seq int64, at time.Time, n daemonlink.ModsNotice) state.Item {
+	content, _ := json.Marshal(n)
+	return state.Item{ID: id, SessionID: sid, Type: itemModNotice, Content: content, Seq: seq, CreatedAt: at}
+}
+
+func modNoticeReducer(build func(id, sid string, seq int64, at time.Time, n daemonlink.ModsNotice) state.Item) state.Reducer {
+	return func(s *state.Session, e state.Event) state.Change {
+		var n daemonlink.ModsNotice
+		if e.Decode(&n) != nil || strings.TrimSpace(n.Text) == "" {
+			return state.Change{}
+		}
+		it := build("mod-notice-"+e.ID, s.Info().ID, e.Sequence, e.OccurredAt, n)
+		return s.PutLocalItem(&it)
+	}
+}
+
+func modPlacedReducer(s *state.Session, e state.Event) state.Change {
+	var p daemonlink.ModsPlaced
+	if e.Decode(&p) != nil || p.RequestID == "" {
+		return state.Change{}
+	}
+	content, _ := json.Marshal(p)
+	it := state.Item{ID: "mod-placed-" + p.RequestID, SessionID: s.Info().ID, Type: itemModPlaced, Content: content,
+		Seq: e.Sequence, CreatedAt: e.OccurredAt}
+	return s.PutLocalItem(&it)
+}
+
+// Item types of mods rows: a daemon that stores them as history items
+// uses the same names.
+const (
+	itemModNotice = "mod_notice"
+	itemModPlaced = "mod_placed"
+)

@@ -107,3 +107,19 @@ test('fails on purpose', () => { expect(1 + 1).toBe(3) })
 		t.Fatal("exit", code)
 	}
 }
+
+// A folder with no hooks module, a plugin or an empty folder, says so on
+// stderr and exits 1, as Claude Code 2.1.339 does (live).
+func TestPluginTestNoModule(t *testing.T) {
+	plugin := filepath.Join(t.TempDir(), "nomod")
+	write(t, plugin, ".claude-plugin/plugin.json", `{"name":"nomod"}`)
+	empty := t.TempDir()
+	for _, dir := range []string{plugin, empty} {
+		var out, errb bytes.Buffer
+		code := Run(context.Background(), dir, &out, &errb)
+		want := "sxh plugin test: " + dir + `: no hooks module to load; there is no hooks/hooks.json naming one in "modules"` + "\n"
+		if code != 1 || out.Len() != 0 || errb.String() != want {
+			t.Fatalf("%s: code %d out %q err %q", dir, code, out.String(), errb.String())
+		}
+	}
+}

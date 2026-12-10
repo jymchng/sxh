@@ -319,7 +319,9 @@ func (m *Model) tipCandidates(st *tipState) []Tip {
 }
 
 // tipsEnabled is spinnerTipsEnabled (default on).
-func (m *Model) tipsEnabled() bool { return m.prefs.Bool(prefs.SpinnerTips, true) }
+func (m *Model) tipsEnabled() bool {
+	return m.prefs.Bool(prefs.SpinnerTips, true) && m.builtinOn(builtinSpinnerTips)
+}
 
 // maybePickTip starts choosing the tip of the running turn.
 func (m *Model) maybePickTip() tea.Cmd {

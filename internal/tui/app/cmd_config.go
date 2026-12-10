@@ -463,7 +463,7 @@ func (m *Model) settingRows() []cfgdlg.Setting {
 		}
 		out = append(out, m.setting(r))
 	}
-	return out
+	return m.describedSettings(out) // mods: config.describe
 }
 
 func init() {
@@ -607,7 +607,7 @@ func (m *Model) openConfigWith(tab, notice string) tea.Cmd {
 	}
 	d := cfgdlg.New(tabs, tab)
 	d.Notice = notice
-	open := tea.Batch(m.Push(d), d.Activate())
+	open := tea.Batch(m.Push(d), d.Activate(), m.pushConfigRows()) // mods: config.rows
 	if !m.gate(string(daemonlink.GateOutputStyles)) {
 		return open
 	}
@@ -628,6 +628,9 @@ func (m *Model) applyConfigChange(c cfgdlg.Changed) tea.Cmd {
 	r, ok := findRow(c.Key)
 	if !ok {
 		return nil
+	}
+	if cmd, asked := m.modsConfigSet(r, c.Value); asked { // mods: config.set
+		return cmd
 	}
 	cmd := m.setRow(r, c.Value)
 	m.noteConfigChange(r.id, "Set "+r.label+" to "+m.setting(r).Shown())

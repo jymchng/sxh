@@ -107,6 +107,22 @@ func (r *Registry) Get(sessionID string) *Host {
 	return r.hosts[sessionID]
 }
 
+// Move gives an open host to another session id (/clear: the mods stay
+// loaded; the caller runs session.end and resets $.state first).
+func (r *Registry) Move(from, to string, s SessionInfo) *Host {
+	r.mu.Lock()
+	h := r.hosts[from]
+	if h != nil {
+		delete(r.hosts, from)
+		r.hosts[to] = h
+	}
+	r.mu.Unlock()
+	if h != nil {
+		h.SetSession(s)
+	}
+	return h
+}
+
 // Close runs session.end and drops the host.
 func (r *Registry) Close(ctx context.Context, sessionID, reason string) {
 	r.mu.Lock()

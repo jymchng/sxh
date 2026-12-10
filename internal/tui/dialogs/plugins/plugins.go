@@ -294,6 +294,10 @@ type Dialog struct {
 	picked map[string]bool
 	// inst are the MCP servers and skills of the Installed tab.
 	inst installed
+	// mods are the session's loaded mods; builtinOff the built-ins
+	// switched off (builtin.go).
+	mods       []string
+	builtinOff map[string]bool
 }
 
 // New builds the dialog over a plugin.list result (Installed tab).
@@ -301,9 +305,10 @@ func New(l List) *Dialog {
 	d := &Dialog{list: l}
 	d.Browser = &kit.Browser{
 		PaneID:  ID,
-		Tabs:    &dialogs.Tabs{Title: "Plugins", Labels: []string{"Discover", "Installed", "Marketplaces", "Errors"}, Index: tabInstalled},
+		Tabs:    &dialogs.Tabs{Title: "Plugins", Labels: []string{"Discover", "Installed", "Built-in", "Marketplaces", "Errors"}, Index: tabInstalled},
 		Search:  searchHint,
 		Rows:    d.rows,
+		Summary: d.modsSummary,
 		Notes:   d.notes,
 		Detail:  d.detail,
 		Choose:  d.choose,
@@ -437,7 +442,17 @@ func scopeLabel(scope string) string {
 
 func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 	d.labels()
+	// The Built-in tab indents its headings and keeps the focused
+	// row's description bright (capture 29-plugin-menu-tab2).
+	d.GroupIndent, d.FocusDetail, d.GroupBold = 0, false, false
+	if d.Tabs.Index == tabInstalled {
+		// Its headings sit at four columns, bold (capture 29-tab1).
+		d.GroupIndent, d.GroupBold = 2, true
+	}
 	switch d.Tabs.Index {
+	case tabBuiltin:
+		d.GroupIndent, d.FocusDetail, d.GroupBold = 2, true, true
+		return d.builtinRows(env)
 	case tabErrors:
 		return d.errorRows(env)
 	case tabDiscover:
@@ -541,6 +556,8 @@ func (d *Dialog) notes(env dialogs.Env, w int) []string {
 		return d.discoverNotes(env, w)
 	case tabMarkets:
 		return nil
+	case tabBuiltin:
+		return d.builtinNotes(env, w)
 	}
 	if d.Tabs.Index == tabErrors {
 		e, ok := d.focusedError(env)
@@ -585,6 +602,8 @@ func (d *Dialog) hint(w int, detail bool) string {
 		return ""
 	}
 	switch d.Tabs.Index {
+	case tabBuiltin:
+		return builtinHint
 	case tabErrors:
 		if len(d.errors()) == 0 {
 			return "←/→ to switch · esc to close"
@@ -641,10 +660,17 @@ func (d *Dialog) HandleAction(env dialogs.Env, a keymap.Action, k string) (bool,
 // prompt) or off; other keys search.
 func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	defer d.track(env)
-	if d.Opened() == "" && d.Tabs.Index != tabInstalled {
+	if d.Opened() == "" && d.Tabs.Index != tabInstalled && d.Tabs.Index != tabBuiltin {
 		if handled, cmd := d.marketKey(env, msg); handled {
 			return true, cmd
 		}
+	}
+	if msg.String() == "space" && d.Opened() == "" && d.Tabs.Index == tabBuiltin {
+		if d.Current(env) == "" {
+			return true, nil
+		}
+		t := d.builtinToggle(env)
+		return true, func() tea.Msg { return t }
 	}
 	if msg.String() == "f" && d.Opened() == "" && d.Tabs.Index == tabInstalled && d.Query() == "" {
 		if id := d.favoriteOf(d.Current(env)); id != "" {
@@ -688,6 +714,9 @@ func (d *Dialog) parent(k string) string {
 }
 
 func (d *Dialog) detail(env dialogs.Env, w int, k string) (kit.Doc, bool) {
+	if doc, ok, mine := d.builtinDetail(env, w, k); mine {
+		return doc, ok
+	}
 	if doc, ok, mine := d.marketDetail(env, w, k); mine {
 		return doc, ok
 	}
@@ -801,6 +830,9 @@ func (d *Dialog) trustPrompt(env dialogs.Env, w int, p Plugin) kit.Doc {
 }
 
 func (d *Dialog) choose(k string, o dialogs.Option) tea.Cmd {
+	if cmd, mine := d.builtinChoose(k, o); mine {
+		return cmd
+	}
 	if cmd, mine := d.marketChoose(k, o); mine {
 		return cmd
 	}
