@@ -236,7 +236,7 @@ func TestModeEnforcementMatrix(t *testing.T) {
 		{"file create", "Write", writeFx, "new.go", Ask, Allow, Deny, Deny, Allow},
 		{"other write", "git_commit", writeFx, "msg", Ask, Ask, Deny, Deny, Allow},
 		{"shell writer", "Bash", shellFx, "make build", Ask, Ask, Deny, Deny, Allow},
-				// Claude Code 2.1.339 runs a read-only command without asking in
+		// Claude Code 2.1.339 runs a read-only command without asking in
 		// every mode.
 		{"shell read-only", "Bash", shellFx, "git status", Allow, Allow, Allow, Allow, Allow},
 		{"shell read-only outside", "Bash", shellFx, "cat /etc/hosts", Ask, Ask, Ask, Deny, Allow},
