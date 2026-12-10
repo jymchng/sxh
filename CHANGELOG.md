@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.1.75 — 2026-12-10 — the command line as Claude Code 2.1.339's (wave 8 CLI): --permission-prompt-tool, the new options, plugin and auto-mode commands, parsing and errors
+
 ### Changed (command line, parity with Claude Code 2.1.339)
 - Every option and command was compared with Claude Code 2.1.339
   ([docs/cc-parity/cli-flags.md](docs/cc-parity/cli-flags.md)); tests
