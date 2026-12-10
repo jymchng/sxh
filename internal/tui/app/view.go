@@ -272,10 +272,12 @@ func (m *Model) toastsByRow() (footer, notice string) {
 
 // composerRule is the top rule: the composer's mode label on the left
 // (`-- INSERT --` in vim mode), the session name right-aligned, or
-// "History N/M" while browsing history.
+// "History N/M" while browsing history. Only a name the user gave
+// (/rename, --name: name_source "user") is shown: Claude Code 2.1.339
+// draws no generated title there.
 func (m *Model) composerRule(w int) string {
 	title := m.comp.RuleTitle()
-	if n := m.s.Info().Name; title == "" && n != "" {
+	if n := m.s.Info().Name; title == "" && n != "" && m.s.Info().Metadata["name_source"] == "user" {
 		title = term.Sanitize(n, term.Inline)
 	}
 	if m.comp.RuleTitle() == "" {

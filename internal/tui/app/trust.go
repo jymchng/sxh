@@ -56,7 +56,7 @@ type trustModel struct {
 type trustSetMsg struct{ err error }
 
 func (t *trustModel) env() dialogs.Env {
-	return dialogs.Env{Theme: t.o.Theme, Glyphs: t.o.Term.Glyphs, Keys: t.o.Keys, Now: time.Now()}
+	return dialogs.Env{Theme: t.o.Theme, Glyphs: t.o.Term.Glyphs, Keys: t.o.Keys, Now: time.Now(), Hyperlinks: t.o.Term.Hyperlinks}
 }
 
 func (t *trustModel) Init() tea.Cmd { return nil }

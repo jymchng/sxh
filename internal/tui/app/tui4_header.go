@@ -42,10 +42,23 @@ func (m *Model) syncHeader() {
 		m.o.Header.Model, m.o.Header.Provider = "", ""
 	}
 	if p, model := state.EffectiveModel(m.s); model != "" {
-		m.o.Header.Model, m.o.Header.Provider = model, p
+		m.o.Header.Model = model
+		if info, ok := state.FindModel(state.ModelCatalog(m.s), p, model); ok {
+			m.o.Header.Model = displayName(info)
+		}
+	}
+	if m.o.Header.Model != "" || m.o.Header.Provider != "" {
+		// Claude Code 2.1.339 names the billing, not the provider:
+		// "Opus 5.5 · API Usage Billing" with an API key, which is how
+		// sxh reaches every provider.
+		m.o.Header.Provider = billingLabel
 	}
 	m.o.Header.Effort = m.headerEffort()
+	m.o.Header.AutoModeNotice = autoNoticeState(m).show
 }
+
+// billingLabel is Claude Code's header text for API key billing.
+const billingLabel = "API Usage Billing"
 
 // modelDistance is the edit distance of two model names.
 func modelDistance(a, b string) int {

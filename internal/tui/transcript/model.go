@@ -224,6 +224,14 @@ func (m *Model) rebuild() {
 			if m.ownBlock(it) && !hiddenToolCall(it, m.detailed) {
 				m.blocks = append(m.blocks, block{key: it.ID, kind: blockItem, item: it, turnID: it.TurnID})
 			}
+			if it.TurnID != "" && it.Type == state.ItemUser {
+				// Thoughts of a turn that had no item when they began
+				// follow its prompt.
+				for _, t := range after["turn:"+it.TurnID] {
+					m.blocks = append(m.blocks, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
+				}
+				delete(after, "turn:"+it.TurnID)
+			}
 			for _, t := range after[it.ID] {
 				m.blocks = append(m.blocks, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
 			}
@@ -233,12 +241,20 @@ func (m *Model) rebuild() {
 			if t := s.Turn(it.TurnID); t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted) {
 				m.blocks = append(m.blocks, block{key: "summary:" + t.ID, kind: blockSummary, turnID: t.ID, rev: max(t.Rev, turnRev[t.ID])})
 			}
+			for _, t := range after["turn:"+it.TurnID] {
+				// The turn's prompt is not in the list: at its end.
+				m.blocks = append(m.blocks, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
+			}
+			delete(after, "turn:"+it.TurnID)
 			if active != nil && active.ID == it.TurnID {
 				m.blocks = append(m.blocks, block{key: "stream:" + active.ID, kind: blockStream, turnID: active.ID})
 				streamed = true
 			}
 		}
 		if active != nil && !streamed {
+			for _, t := range after["turn:"+active.ID] {
+				m.blocks = append(m.blocks, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
+			}
 			m.blocks = append(m.blocks, block{key: "stream:" + active.ID, kind: blockStream, turnID: active.ID})
 		}
 		if m.chat {

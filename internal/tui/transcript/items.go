@@ -416,11 +416,10 @@ func renderReasoning(it *state.Item, c RenderCtx) []string {
 	th, g := c.O.Theme, c.O.Glyphs
 	sub := th.Spec(theme.Subtle)
 	if !c.O.Detailed {
-		label := g.Reasoning + " Thinking (ctrl+o to expand)"
 		if d, ok := reasoningTime(c.S, it); ok && d >= time.Second {
-			label = "Thought for " + anim.FormatElapsed(d.Truncate(time.Second)) + " (ctrl+o to expand)"
+			return thoughtForRow(anim.FormatElapsed(d.Truncate(time.Second)), c)
 		}
-		return fitLines([]sline{{plainSpan("  "), span{text: label, sp: sub}}}, c.W)
+		return fitLines([]sline{{plainSpan("  "), span{text: g.Reasoning + " Thinking", sp: sub}}}, c.W)
 	}
 	// A persisted reasoning item is complete: "∴ Thought for 5s" when its
 	// duration is known (the live "∴ Thinking…" is a thought block).
@@ -649,6 +648,12 @@ func renderHeader(h Header, c RenderCtx) []string {
 		}
 		lines = append(lines, fitLines(sl, c.W)...)
 	}
+	if h.AutoModeNotice {
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, autoModeNoticeRows(c)...)
+	}
 	lines = append(lines, headerNotice(h.Notice, len(lines) > 0, c)...)
 	if a := strings.TrimSpace(term.Sanitize(h.Announcement, term.Inline)); a != "" {
 		// companyAnnouncements: the chosen line under the header.
@@ -660,6 +665,30 @@ func renderHeader(h Header, c RenderCtx) []string {
 		}
 	}
 	return lines
+}
+
+// autoModeNoticeRows renders the auto-mode notice (Header.AutoModeNotice).
+func autoModeNoticeRows(c RenderCtx) []string {
+	th, g := c.O.Theme, c.O.Glyphs
+	bar := "▎"
+	if g.ASCII {
+		bar = "|"
+	}
+	lead := sline{tokSpan(th, theme.Accent, bar), plainSpan(" ")}
+	bw := term.Width(bar) + 1
+	var out []sline
+	for _, l := range term.Wrap(AutoModeNoticeTitle, max(c.W-bw, 1)) {
+		out = append(out, append(append(sline{}, lead...), span{text: l, sp: theme.Spec{Bold: true}}))
+	}
+	for _, l := range term.Wrap(AutoModeNoticeText, max(c.W-bw, 1)) {
+		out = append(out, append(append(sline{}, lead...), tokSpan(th, theme.Subtle, l)))
+	}
+	link := tokSpan(th, theme.Subtle, AutoModeNoticeURL)
+	if c.O.Hyperlinks {
+		link.link = AutoModeNoticeURL
+	}
+	out = append(out, append(append(sline{}, lead...), link))
+	return fitLines(out, c.W)
 }
 
 // headerNotice renders Header.Notice: wrapped lines under a blank line.

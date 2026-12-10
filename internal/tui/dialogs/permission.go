@@ -644,7 +644,11 @@ func (p *Permission) View(env Env, w, h int) []string {
 		// The file path (edits) or the host a fetch reads.
 		head = append(head, " "+term.Truncate(term.Sanitize(sp.intent, term.Inline), w-2))
 	}
-	if s := strings.TrimSpace(a.Summary); sp.intent == "" && s != "" && s != strings.TrimSpace(sp.subject) && !sp.ownReason && !sp.noSummary {
+	if sp.desc != "" {
+		for _, wl := range term.Wrap(term.Sanitize(sp.desc, term.Inline), max1(w-2)) {
+			head = append(head, " "+th.Render(theme.Subtle, wl))
+		}
+	} else if s := strings.TrimSpace(a.Summary); sp.intent == "" && s != "" && s != strings.TrimSpace(sp.subject) && !sp.ownReason && !sp.noSummary {
 		head = append(head, Indent(term.Sanitize(s, term.Prose), w, 1)...)
 	}
 	if !sp.hostLine {
@@ -720,17 +724,8 @@ func (p *Permission) View(env Env, w, h int) []string {
 		autoBlock = fmt.Sprintf("%s sxh will automatically block this request in %d:%02d, to avoid holding up an unattended session",
 			g.Warning, int(left/time.Minute), int(left%time.Minute/time.Second))
 	}
-	if left := a.ExpiresAt.Sub(env.Now); autoBlock == "" && !a.ExpiresAt.IsZero() && left < 5*time.Minute {
-		if left < 0 {
-			left = 0
-		}
-		exp := "expires in " + anim.FormatElapsed(left.Truncate(time.Second))
-		if reason == "" {
-			reason = exp
-		} else {
-			reason += " · " + exp
-		}
-	}
+	// No "expires in" line: Claude Code's prompts show no expiry (only
+	// the unattended-session countdown above).
 	var extra []string // dropped first when the pane does not fit
 	if lines := reasonLines(a.Reason); len(lines) > 1 && !sp.ownReason {
 		// An auto mode reason keeps its lines, as Claude Code's ("Rule …
@@ -739,10 +734,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 		// colour ("│ Auto mode needs your confirmation for this command.").
 		barred := strings.HasPrefix(lines[0], autoConfirmPrefix)
 		bar := " " + theme.Spec{Faint: true}.Render(g.Bar)
-		for i, l := range lines {
-			if i == len(lines)-1 && strings.Contains(reason, " · expires in ") {
-				l += reason[strings.LastIndex(reason, " · expires in "):]
-			}
+		for _, l := range lines {
 			switch {
 			case barred && l == "":
 				extra = append(extra, bar)
@@ -787,6 +779,10 @@ func (p *Permission) View(env Env, w, h int) []string {
 		}
 		extra = append(extra, "")
 	}
+	if len(extra) == 0 {
+		// Claude Code leaves a blank row before the question.
+		extra = []string{""}
+	}
 	var ask []string
 	ask = append(ask, Indent(sp.question, w, 1)...)
 	ask = append(ask, p.sel.View(th, g, w)...)
@@ -810,11 +806,9 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if a.Tool == "WebFetch" || a.Tool == sandboxNetworkTool {
 		hint = hintConfirm
 	}
-	if env.HasGate(GatePermissionAmend) {
-		if a.Tool == "Bash" {
-			hint += " · ctrl+e to edit"
-		}
-	}
+	// Ctrl+E (amend the command, PERM-05) is not on the key row: Claude
+	// Code's prompt shows no such hint. The key works and is listed in
+	// the shortcuts help.
 	if env.Session != nil && p.o.Foreign == nil && env.Session.Agents().Running() > 0 {
 		hint += " · " + fmt.Sprintf(hintStopAgentsFmt, stopAllKeys(env))
 	}
@@ -958,6 +952,8 @@ type spec struct {
 	// hostLine: the subject is a host, shown as a dim "Host:" and the
 	// host, without the dashed rules (the sandbox's network prompt).
 	hostLine bool
+	// desc: the call's description, a dim line under the title.
+	desc string
 }
 
 // The sandbox proxy's question about a host (the daemon's
@@ -1017,7 +1013,9 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 			return spec{title: "Monitor", intent: desc, subject: cmd,
 				question: "Do you want to proceed?", noun: "command"}
 		}
-		return spec{title: "Bash command", subject: cmd,
+		// Claude Code 2.1.339: the call's description, dim, under the
+		// title ("Bash command" / "Create the marker file").
+		return spec{title: "Bash command", subject: cmd, desc: strings.TrimSpace(in.Description),
 			question: "Do you want to proceed?", noun: "command"}
 	case "Edit":
 		return spec{title: "Edit file", kind: "diff", subject: in.OldString + "\n" + in.NewString, path: path, intent: path,
