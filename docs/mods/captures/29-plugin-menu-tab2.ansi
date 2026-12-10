@@ -1,0 +1,40 @@
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · API Usage Billing[39m                               [2m[48;5;235m│[0m[48;5;235m                                               [38;5;246m✕[39m
+[38;5;174m[49m ▝▝   ▝▝ [39m  [38;5;246m/home/ai-slave2/.cache/modlive/ws[39m                          [2m[48;5;235m│[0m[38;5;246m[48;5;235mNo tool calls yet.[39m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[38;5;246m[48;5;237m❯[39m [38;5;231m/clear[39m                                                              [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[38;5;246m[48;5;237m❯[39m [38;5;231m/probe state[39m [49m                                                       [2m[48;5;235m│[0m[48;5;235m
+[38;5;246m[49m  ⎿  [39mprobe: state count=1                                             [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[38;5;246m[48;5;237m❯[39m [38;5;231m/probe store[39m [49m                                                       [2m[48;5;235m│[0m[48;5;235m
+[38;5;246m[49m  ⎿  [39mprobe: store runs=3 (was 2)                                      [2m[48;5;235m│[0m[48;5;235m
+[49m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mPlugins[0m  Discover   Installed  [1;7m Built-in [0m  Marketplaces   Errors
+
+  [38;5;246m6 mods active · guard, hello, paper-look, probe, tool-calls, turn-band[39m
+
+  [38;5;246m⌕ Search built-in plugins…[39m
+
+    [1mInterface[0m
+  [38;5;153m❯[39m [38;5;114m✔[39m [38;5;153mExample prompts[39m     The example in an empty prompt
+    [38;5;114m✔[39m Spinner tips        [38;5;246mThe tip line under the spinner[39m
+    [38;5;114m✔[39m Spinner verbs       [38;5;246mThe words beside the spinner[39m
+    [38;5;114m✔[39m Tab title mark      [38;5;246mThe busy mark in the tab title[39m
+    [38;5;114m✔[39m Terminal progress   [38;5;246mThe busy bar while Claude works[39m
+
+    [1mCommands[0m
+    [38;5;114m✔[39m Diff                [38;5;246m/diff, changed files and hunks[39m
+    [38;5;114m✔[39m Extras              [38;5;246m/stickers and other extras[39m
+
+    [1mWhat Claude sees[0m
+    [38;5;114m✔[39m AGENTS.md           [38;5;246mAGENTS.md as project instructions[39m
+
+    [1mSkills and agents[0m
+    [38;5;114m✔[39m Plugin authoring    [38;5;246mHow to write and debug plugins[39m
+    [38;5;114m✔[39m [38;5;246m└ [39mplugin-authoring  [38;5;246mMCP[39m
+
+    [1mSecurity[0m
+    [38;5;114m✔[39m Privacy             [38;5;246mBlocks your email as a client ID[39m
+
+  [38;5;246m↑/↓ to navigate · ←/→ to switch · Space to toggle · f to favorite · / to search · Enter to select · Esc to close[39m

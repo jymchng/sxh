@@ -1,0 +1,40 @@
+                                                                      │                                               ✕
+ ▐▛███▛█   Claude Code v2.1.339                                       │No tool calls yet.
+▝▜██████▀  Opus 5.5 · API Usage Billing                               │
+ ▝▝   ▝▝   /home/ai-slave2/.cache/modlive/ws                          │
+                                                                      │
+                                                                      │
+❯ /clear                                                              │
+                                                                      │
+❯ /probe state                                                        │
+  ⎿  probe: state count=1                                             │
+                                                                      │
+❯ /probe store                                                        │
+  ⎿  probe: store runs=3 (was 2)                                      │
+                                                                      │
+❯ /plugin                                                             │
+                                                                      │
+❯ /reload-plugins                                                     │
+  ⎿  Reloaded: 5 plugins · 0 skills · 6 agents · 0 hooks · 0 plugin   │
+     MCP servers · 0 plugin LSP servers                               │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⚠ hello: hello status
+  ⚠ paper-look: no attached desktop or mobile client draws themes yet; the theme stands and draws when one attaches
+  ⏵⏵ auto mode on (shift+tab to cycle)

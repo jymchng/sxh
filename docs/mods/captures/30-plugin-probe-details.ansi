@@ -1,0 +1,40 @@
+                                                                      [2m[48;5;235m│[0m[48;5;235m                                               [38;5;246m✕[39m
+[38;5;174m[49m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.339[39m                                       [2m[48;5;235m│[0m[38;5;246m[48;5;235mNo tool calls yet.[39m
+[38;5;174m[49m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · API Usage Billing[39m                               [2m[48;5;235m│[0m[48;5;235m
+[38;5;174m[49m ▝▝   ▝▝ [39m  [38;5;246m/home/ai-slave2/.cache/modlive/ws[39m                          [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[38;5;246m[48;5;237m❯[39m [38;5;231m/clear[39m                                                              [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[38;5;246m[48;5;237m❯[39m [38;5;231m/probe state[39m [49m                                                       [2m[48;5;235m│[0m[48;5;235m
+[38;5;246m[49m  ⎿  [39mprobe: state count=1                                             [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[38;5;246m[48;5;237m❯[39m [38;5;231m/probe store[39m [49m                                                       [2m[48;5;235m│[0m[48;5;235m
+[38;5;246m[49m  ⎿  [39mprobe: store runs=3 (was 2)                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m                                                                      [2m[48;5;235m│[0m[48;5;235m
+[49m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mPlugins[0m  Discover  [1;7m Installed [0m  Built-in   Marketplaces   Errors
+
+  [38;5;246m6 mods active · guard, hello, paper-look, probe, tool-calls, turn-band[39m
+
+  [1mprobe[0m
+
+  [1mStatus:[0m       on
+  [1mMarketplace:[0m  inline
+  [1mScope:[0m        user
+  [1mVersion:[0m      0.1.0
+
+  Exercises the mod runtime from a /probe command
+
+  [38;5;153m❯[39m [38;5;153mDisable plugin[39m
+    Add to favorites
+    Back to plugin list
+
+  [38;5;246m↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to go back[39m

@@ -1,0 +1,40 @@
+                                                                      │                                               ✕
+ ▐▛███▛█   Claude Code v2.1.339                                       │No tool calls yet.
+▝▜██████▀  Opus 5.5 · API Usage Billing                               │
+ ▝▝   ▝▝   /home/ai-slave2/.cache/modlive/ws                          │
+                                                                      │
+                                                                      │
+❯ /clear                                                              │
+                                                                      │
+❯ /probe state                                                        │
+  ⎿  probe: state count=1                                             │
+                                                                      │
+❯ /probe store                                                        │
+  ⎿  probe: store runs=3 (was 2)                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Plugins  Discover   Installed   Built-in   Marketplaces   Errors
+
+  6 mods active · guard, hello, paper-look, probe, tool-calls, turn-band
+
+  ❯ ✘ Anthropic Directory
+
+  ✘ Anthropic Directory is unavailable: it could not be reached; check your network connection
+
+  Reopen /plugin later to try again. In Marketplaces you can update it now or turn it off.
+
+  ←/→ to switch · Enter to resolve · Esc to close

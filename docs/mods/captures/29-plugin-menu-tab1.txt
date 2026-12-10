@@ -1,0 +1,40 @@
+                                                                      │                                               ✕
+ ▐▛███▛█   Claude Code v2.1.339                                       │No tool calls yet.
+▝▜██████▀  Opus 5.5 · API Usage Billing                               │
+ ▝▝   ▝▝   /home/ai-slave2/.cache/modlive/ws                          │
+                                                                      │
+                                                                      │
+❯ /clear                                                              │
+                                                                      │
+❯ /probe state                                                        │
+  ⎿  probe: state count=1                                             │
+                                                                      │
+❯ /probe store                                                        │
+  ⎿  probe: store runs=3 (was 2)                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+                                                                      │
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Plugins  Discover   Installed   Built-in   Marketplaces   Errors
+
+  6 mods active · guard, hello, paper-look, probe, tool-calls, turn-band
+
+  ⌕ Search installed items…
+
+    User
+  ❯ ✔ guard               Plugin  inline
+    ✔ hello               Plugin  inline
+    ✔ paper-look          Plugin  inline
+    ✔ probe               Plugin  inline
+    ✔ tool-calls          Plugin  inline
+    ✔ turn-band           Plugin  inline
+
+    Built-in
+    ✔ probe               MCP
+
+    All 10 built-in plugins →
+
+  ↑/↓ to navigate · ←/→ to switch · Space to toggle · f to favorite · / to search · Enter to select · Esc to close
