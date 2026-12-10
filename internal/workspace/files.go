@@ -65,6 +65,9 @@ type ListOptions struct {
 	// IncludeIgnored lists the files .gitignore excludes too
 	// (respectGitignore false).
 	IncludeIgnored bool
+	// Mode is "" (the listing above), ModeMention or ModePath (Claude
+	// Code's "@" listings, mention.go).
+	Mode string
 }
 
 // ListResult is one page of a listing.
@@ -92,6 +95,12 @@ var skipDirs = map[string]bool{
 func (w *Workspace) ListFiles(ctx context.Context, opts ListOptions) (ListResult, error) {
 	if len(opts.Query) > maxListQueryLength {
 		return ListResult{}, fmt.Errorf("workspace: query exceeds %d bytes", maxListQueryLength)
+	}
+	switch opts.Mode {
+	case ModeMention:
+		return w.mentionFiles(ctx, opts)
+	case ModePath:
+		return w.pathCompletions(opts), nil
 	}
 	limit := opts.Limit
 	if limit <= 0 {

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **`@` mentions behave as in Claude Code 2.1.339.** The list is an overlay
+  right above the prompt (at most 5 rows over the transcript, the footer
+  kept), with Claude Code's rows, colours, ranking (15 rows: top level for
+  an empty query, its file index and scorer, agents and MCP resources),
+  path completion for `./ ../ / ~/`, quoting and Tab. Sent mentions use
+  Claude Code's message layout; a too-large file, an MCP resource and an
+  agent become system notes after the prompt; a file read whole and
+  unchanged is not attached again; only deny rules keep a file out (files
+  outside the working directories are read). The transcript shows `Read
+  a.txt (3 lines)`, `Listed directory src/`, `Referenced …`, `Read MCP
+  resource …` under the prompt. `workspace.files` gains `mode` (feature
+  `workspace_files_mention`); `user_message` items gain `mention_images`,
+  `mention_notes` and `mentions`.
+
 
 ## v0.1.76 — 2026-12-10 — read-only shell commands without asking, command results during a turn as notices, request ids, --name, /init (wave 9)
 

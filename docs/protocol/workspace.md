@@ -25,6 +25,7 @@ Conventions used below:
 | `session_background` | session config key `background` and the `worktree.bgIsolation` guard |
 | `workspace_files` | `workspace.files` |
 | `workspace_files_ignored` | `workspace.files` accepts `respect_gitignore` |
+| `workspace_files_mention` | `workspace.files` accepts `mode` (`mention`, `path`): Claude Code's `@` listings |
 | `workspace_git` | `workspace.git_status`, `workspace.git_diff` |
 | `workspace_git_base` | `workspace.git_diff` accepts `base: "branch"` |
 | `workspace_roots` | `workspace.roots`, `session.add_dir`, `session.remove_dir`, event `workspace.roots_changed` |
@@ -97,6 +98,7 @@ Params:
 | `include_dirs` | bool | also return the directories that contain listed files |
 | `cursor` | string | `next_cursor` of the previous page |
 | `respect_gitignore` | bool | default true; false also lists the untracked files `.gitignore` excludes (Claude Code's `respectGitignore`; feature `workspace_files_ignored`) |
+| `mode` | string | `""` (the listing below), `"mention"` or `"path"`: Claude Code's `@` listings (feature `workspace_files_mention`, below) |
 
 Result:
 
@@ -137,7 +139,32 @@ of a path segment or word, matches in the base name and exact or prefix
 base-name hits score higher; gaps and long paths score lower. Ties order by
 path length, then path.
 
-Confinement: only the session's roots are listed. Symbolic links are never
+Modes (feature `workspace_files_mention`), as Claude Code 2.1.339 lists
+the rows of its `@` typeahead; `limit` is at most 15 (`mention`) or 10
+(`path`), there is no paging, and `score` is absent:
+
+- `mention` with an empty query (or `.`, `./`): the entries of the
+  primary root in directory order (unsorted), hidden and ignored ones
+  included.
+- `mention` with a query (a leading `./` is dropped, `~` is the home
+  directory): Claude Code's file index searched with its scorer. The
+  index holds the tracked files (`git ls-files --recurse-submodules`
+  from the top level), their directories, the untracked files that are
+  not ignored (all of them with `respect_gitignore: false`) and their
+  directories, in that order; outside git, the walked files and their
+  directories. The match is smart-case and greedy from the left (with a
+  second try inside the base name); matched characters, consecutive
+  runs, matches at the start, after `/ \ - _ .` or a space, and on a
+  lower-to-upper case change score higher; gaps and long paths lower.
+  Ties keep the index order.
+- `path`: the completion of a query that starts like a path (`./`,
+  `../`, `/`, `~/`, or is `.`, `..`, `~`): the entries of the directory
+  it names whose name starts with its last segment (any case), hidden
+  ones left out, directories first, then by name. Each `path` is the
+  query's directory part (without a leading `./`) and the name.
+
+Confinement: only the session's roots are listed (mode `path` lists the
+directory the query names, as Claude Code does). Symbolic links are never
 followed out of a root.
 
 Errors: `-32602` for an invalid cursor or an oversized query; `-32001` (not found) for an

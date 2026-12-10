@@ -149,9 +149,6 @@ func (m *promptSnapshotModule) stateSections(ctx context.Context, info agent.Tur
 	if am := m.s.autoMode(); am != nil {
 		builders[0] = am.context
 	}
-	if ag := m.s.Agents(); ag != nil {
-		builders[2] = ag.mentionContext
-	}
 	if tr, ok := m.s.Module(TokenReminderModuleName).(*tokenReminderModule); ok {
 		builders[3] = tr.section
 	}

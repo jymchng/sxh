@@ -29,6 +29,8 @@ func (m *Model) SlashMenuOpen() bool {
 	switch m.activeToken().kind {
 	case menuSlash, menuSlashMid, menuArg:
 		return true
+	case menuMention:
+		return m.ccMentions()
 	}
 	return false
 }
@@ -54,6 +56,9 @@ func (m *Model) SlashMenuView(w int) []string {
 	}
 	t := m.activeToken()
 	rows := m.rowsFor(t)
+	if t.kind == menuMention {
+		return m.mentionOverlay(w, t, rows)
+	}
 	th := m.theme()
 	pad := "  "
 	if len(rows) == 0 {
@@ -233,4 +238,142 @@ func matchSpans(s, q string, exactOnly bool) [][2]int {
 		a = f
 	}
 	return out
+}
+
+// mentionOverlay draws Claude Code 2.1.339's "@" list in the same
+// overlay as the slash menu (its Fe for file, MCP and agent rows): a
+// blank row, then at most five rows "  ❯ + text", the selected one in the
+// suggestion colour and the others dim, no bold query letters and no
+// "more" row. A row with a description pads its text to the described
+// name column (the widest described text, MCP ones cut to 30, at most
+// 40% of the width) plus three columns. Path completion rows have no
+// icon.
+func (m *Model) mentionOverlay(w int, t token, rows []menuRow) []string {
+	if len(rows) == 0 {
+		return nil
+	}
+	sel := -1
+	if !m.noSelection(t, rows) {
+		sel = clamp(m.menuSel, 0, len(rows)-1)
+	}
+	described := 0
+	maxText := 0
+	for _, r := range rows {
+		maxText = max(maxText, term.Width(r.mtext))
+		if r.desc == "" || r.mkind == MentionPath || r.mkind == MentionPathDir || r.mkind == MentionNote {
+			continue
+		}
+		tw := term.Width(r.mtext)
+		if r.mkind == MentionMCP {
+			tw = min(tw, 30)
+		}
+		described = max(described, tw)
+	}
+	heights := make([]int, len(rows))
+	for i := range heights {
+		heights[i] = 1
+	}
+	start, end := slashWindow(heights, sel)
+	th := m.theme()
+	out := []string{""}
+	for i := start; i < end; i++ {
+		r := rows[i]
+		tok := theme.Subtle
+		pointer := "  "
+		if i == sel {
+			tok, pointer = theme.Suggestion, m.glyphs().Prompt+" "
+		}
+		var line string
+		switch r.mkind {
+		case MentionPath, MentionPathDir, MentionNote:
+			// Claude Code's generic row: the text in a column as wide as
+			// the widest text + 5 (at most the width - 4).
+			text := r.mtext
+			if v := min(maxText+5, w-4) - 2; term.Width(text) > v {
+				if strings.ContainsAny(text, "/\\") {
+					text = m.clipLeft(text, v)
+				} else {
+					text = m.clip(text, v)
+				}
+			}
+			line = pointer + text
+		default:
+			icon := "+"
+			switch r.mkind {
+			case MentionMCP:
+				icon = "◇"
+			case MentionAgent:
+				icon = "*"
+			}
+			X := 0
+			if r.desc != "" {
+				X = 3
+			}
+			text := r.mtext
+			switch r.mkind {
+			case MentionMCP:
+				text = m.clip(text, 30)
+			case MentionAgent:
+			default:
+				R := 0
+				if r.desc != "" {
+					R = min(20, term.Width(r.desc))
+				}
+				text = m.clipPath(text, w-2-2-4-X-R)
+			}
+			line = pointer + icon + " " + text
+			if r.desc != "" {
+				C := term.Width(text)
+				A := max(C, min(described, w*4/10))
+				dw := max(0, w-2-2-A-X-4)
+				line += strings.Repeat(" ", A-C+X) + m.clip(strings.Join(strings.Fields(r.desc), " "), dw)
+			}
+		}
+		out = append(out, term.Truncate("  "+th.Render(tok, line), w))
+	}
+	return out
+}
+
+// clipLeft is Claude Code's SB: the end of s in w columns after "…".
+func (m *Model) clipLeft(s string, w int) string {
+	if term.Width(s) <= w {
+		return s
+	}
+	el := m.glyphs().Ellipsis
+	if w <= term.Width(el) {
+		return el
+	}
+	rs := []rune(s)
+	room := w - term.Width(el)
+	i := len(rs)
+	for i > 0 && term.Width(string(rs[i-1:])) <= room {
+		i--
+	}
+	return el + string(rs[i:])
+}
+
+// clipPath is Claude Code's Tp: a path cut in its directory part,
+// keeping "/base" whole ("src/…/main.go"), or from the left when the
+// base name alone does not fit.
+func (m *Model) clipPath(s string, w int) string {
+	if term.Width(s) <= w {
+		return s
+	}
+	el := m.glyphs().Ellipsis
+	if w <= 0 {
+		return el
+	}
+	if w < 5 {
+		return m.clip(s, w)
+	}
+	i := strings.LastIndexAny(s, "/\\")
+	base, dir := s, ""
+	if i >= 0 {
+		base, dir = s[i:], s[:i]
+	}
+	bw := term.Width(base)
+	if bw >= w-1 {
+		return m.clipLeft(s, w)
+	}
+	return term.TruncateWith(dir, w-1-bw, "") + el + base
 }

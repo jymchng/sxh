@@ -104,6 +104,37 @@ Claude Code does; live sxh: `@docs/cc` Tab `@docs/cc-parity/` (rows
 `❯ + docs/cc-parity/`, `+ docs/cc-parity/a.md`), Tab `@docs/cc-parity/ `. Left as is: Claude Code's menu starts with no row selected
 (Enter then sends the prompt); sxh selects the first row.
 
+### `@` mentions, full parity (2026-12-10, Claude Code 2.1.339)
+
+Captured live (tmux, 80x24, isolated Claude Code, stub provider) and in
+the bundle. The paragraph above is superseded:
+
+- Position: the list is an overlay right above the prompt's top rule (a
+  blank row, then at most 5 rows) drawn over the transcript; nothing is
+  pushed, the footer stays, there is no "more" row. Same with a short or
+  a long transcript. sxh drew it below the prompt.
+- Rows: `+ path` (files and folders), `◇ server:uri` (MCP), `* name
+  (agent)`, dim, the selected one in the suggestion colour with `❯`;
+  Claude Code's description column and truncation. Path completion rows
+  have no icon. No row selected at first; no menu when nothing matches.
+- Contents: 15 rows; an empty query lists the top level in directory
+  order; a query searches Claude Code's file index with its scorer, and
+  agents and resources with its Fuse-like scorer (MCP +0.15), merged by
+  score. `./` `../` `/` `~/` `.` `..` `~` complete paths (folders first,
+  10 rows, hidden ones left out); a folder inserts `@dir/` and goes on.
+- Token: opens after a start or a space, takes letters, digits, `_-./\()[]~:`
+  or a quoted string; accept inserts `@x ` or `@"x" ` (a space in x, a
+  quoted token, an agent). Tab completes the rows' common prefix when it
+  is longer and has no space; otherwise it accepts.
+- Sent: see docs/protocol/turns.md §8.2 (message layout, too-large note,
+  resource and agent notes, dedup, deny-only). The transcript shows
+  `⎿  Read a.txt (3 lines)`, `Listed directory src/`, `Referenced huge.txt
+  (not read: too large, 394.5KB)`, `Read MCP resource <name> from <server>`
+  under the prompt, dim with the path bold.
+
+Pinned by tests/tui TestMentionListAbovePrompt and TestMentionAcceptInserts
+(pty and tmux) and the unit tests listed under COMP-17 and COMP-18.
+
 ### Prompt history (Up/Down, Ctrl+R)
 
 `~/.claude/history.jsonl` lines carry `display`, `timestamp`, `project`

@@ -681,11 +681,12 @@ func TestDefinitionsListPicker(t *testing.T) {
 	}
 }
 
-// An @agent mention in the user's input (COMP-18) adds a system section
-// telling the model to delegate to that agent, on every model call of
-// the turn; the model's task call then runs the definition. Unknown
-// names, the child's own turn (a task prompt, not user input) and a
-// message from another session carrying the same text get no section.
+// An @agent mention in the user's input (COMP-18) adds Claude Code's
+// system note after the prompt asking the model to invoke that agent
+// (it stays in the conversation, so every model call of the turn has
+// it); the model's Agent call then runs the definition. Unknown names,
+// the child's own turn (a task prompt, not user input) and a message
+// from another session carrying the same text get no note.
 func TestAgentMentionAsksForDelegation(t *testing.T) {
 	h := start(t)
 	writeDef(t, h.userDir, "reviewer", "Reviews diffs.", "", "REVIEWER PROMPT")
@@ -705,27 +706,56 @@ func TestAgentMentionAsksForDelegation(t *testing.T) {
 	if len(reqs) != 2 {
 		t.Fatalf("mention requests = %d", len(reqs))
 	}
+	note := `The user has expressed a desire to invoke the agent "reviewer". Please invoke the agent appropriately, passing in the required context to it. `
 	for i, r := range reqs {
-		if !strings.Contains(r.System, "# Requested agents") || !strings.Contains(r.System, `agent "reviewer"`) {
-			t.Fatalf("request %d system lacks the mention section:\n%s", i, r.System)
+		if !requestHasSystemText(r, note) {
+			t.Fatalf("request %d lacks the agent note: %+v", i, r.Messages)
 		}
 	}
 	h.req("child", 0)
 	creq := h.d.Fake().RequestsFor("child")
-	if len(creq) != 1 || !strings.Contains(creq[0].System, "REVIEWER PROMPT") || strings.Contains(creq[0].System, "# Requested agents") {
+	if len(creq) != 1 || !strings.Contains(creq[0].System, "REVIEWER PROMPT") || requestHasSystemText(creq[0], note) {
 		t.Fatalf("child requests %d", len(creq))
 	}
 
 	h.waitTurn(sid, h.submit(sid, "@agent-nobody check"), "COMPLETED")
-	if r := h.d.Fake().RequestsFor("unknown"); len(r) != 1 || strings.Contains(r[0].System, "# Requested agents") {
-		t.Fatal("an unknown agent name added the section")
+	if r := h.d.Fake().RequestsFor("unknown"); len(r) != 1 || noteAfterPrompt(r[0]) {
+		t.Fatal("an unknown agent name added the note")
 	}
 
 	if _, err := h.c.SendMessage(h.ctx, sid, "@agent-reviewer relay-mention", client.SendMessageOptions{Wake: boolp(true)}); err != nil {
 		t.Fatal(err)
 	}
 	h.eventually("relay turn", func() bool { return len(h.d.Fake().RequestsFor("relay")) == 1 })
-	if r := h.req("relay", 0); strings.Contains(r.System, "# Requested agents") {
-		t.Fatal("a message from another session added the section")
+	if r := h.req("relay", 0); noteAfterPrompt(r) {
+		t.Fatal("a message from another session added the note")
 	}
+}
+
+// noteAfterPrompt reports whether an agent note follows the request's
+// last user message.
+func noteAfterPrompt(r providers.Request) bool {
+	last := -1
+	for i, m := range r.Messages {
+		if m.Role == providers.RoleUser {
+			last = i
+		}
+	}
+	return requestHasSystemText(providers.Request{Messages: r.Messages[last+1:]}, "desire to invoke the agent")
+}
+
+// requestHasSystemText reports whether a mid-conversation system message
+// of the request holds text.
+func requestHasSystemText(r providers.Request, text string) bool {
+	for _, m := range r.Messages {
+		if m.Role != providers.RoleSystem {
+			continue
+		}
+		for _, b := range m.Blocks {
+			if tb, ok := b.(providers.TextBlock); ok && strings.Contains(tb.Text, text) {
+				return true
+			}
+		}
+	}
+	return false
 }

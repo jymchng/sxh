@@ -255,7 +255,7 @@ func TestParseDefinitionDisallowedToolsAndWarnings(t *testing.T) {
 }
 
 func TestMentionedAgents(t *testing.T) {
-	defs := []Definition{{Name: "reviewer"}, {Name: "general-purpose"}, {Name: "db_admin"}}
+	defs := []Definition{{Name: "reviewer"}, {Name: "general-purpose"}, {Name: "db_admin"}, {Name: "Plan"}}
 	cases := []struct {
 		in   string
 		want []string
@@ -269,19 +269,13 @@ func TestMentionedAgents(t *testing.T) {
 		{"@agent-reviewers is another name", nil},
 		{"no mention here", nil},
 		{"@agent-reviewer.", []string{"reviewer"}},
+		{"@agent-Plan and @\"Plan (agent)\"", []string{"Plan"}},
 	}
 	for _, c := range cases {
 		got := MentionedAgents(c.in, defs)
 		if strings.Join(got, ",") != strings.Join(c.want, ",") {
 			t.Errorf("MentionedAgents(%q) = %v, want %v", c.in, got, c.want)
 		}
-	}
-	if MentionSection(nil) != "" {
-		t.Error("section for no mention")
-	}
-	s := MentionSection([]string{"reviewer", "db_admin"})
-	if !strings.Contains(s, `"reviewer", "db_admin"`) || !strings.Contains(s, "subagent_type") {
-		t.Errorf("section %q", s)
 	}
 }
 

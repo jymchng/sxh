@@ -40,8 +40,9 @@ type mentionsState struct {
 	err     string
 
 	staticLoaded bool
-	agents       []composer.Mention
-	resources    []composer.Mention
+	agents       []mentionSource
+	resources    []mentionSource
+	pathMode     bool // files holds Claude Code's path completion rows
 }
 
 type mentionTickMsg struct{ seq int }
@@ -49,6 +50,7 @@ type mentionTickMsg struct{ seq int }
 type mentionFilesMsg struct {
 	seq    int
 	page   bool // a next page (append)
+	path   bool // a path completion listing (mode "path")
 	files  []composer.Mention
 	cursor string
 	total  int
@@ -56,7 +58,7 @@ type mentionFilesMsg struct {
 }
 
 type mentionStaticMsg struct {
-	agents, resources []composer.Mention
+	agents, resources []mentionSource
 }
 
 func init() {
@@ -137,17 +139,45 @@ func (m *Model) mentionTick(t mentionTickMsg) tea.Cmd {
 
 // fetchFiles calls workspace.files for one page.
 func (m *Model) fetchFiles(seq int, q, cursor string) tea.Cmd {
-	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
-	// respectGitignore (default true) reaches a daemon that takes it.
-	respectGitignore := !m.gate("workspace_files_ignored") || m.prefs.Bool(prefs.RespectGitignore, true)
 	if cmd := m.fileSuggestionCommand(); cmd != "" {
 		if cursor != "" {
 			return nil // the command answers in one page
 		}
 		return m.runFileSuggestion(seq, cmd, q)
 	}
+	return m.listFiles(seq, q, cursor, m.mentionMode(q))
+}
+
+// mentionMode is the workspace.files mode of a query: Claude Code's
+// path completion for "./", "../", "/" and "~/" queries, else its "@"
+// listing; "" on a daemon without them (feature workspace_files_mention).
+func (m *Model) mentionMode(q string) string {
+	if !m.gate("workspace_files_mention") {
+		return ""
+	}
+	if isPathQuery(q) {
+		return "path"
+	}
+	return "mention"
+}
+
+// isPathQuery is Claude Code's test for a path completion query.
+func isPathQuery(q string) bool {
+	return strings.HasPrefix(q, "~/") || strings.HasPrefix(q, "/") || strings.HasPrefix(q, "./") ||
+		strings.HasPrefix(q, "../") || q == "~" || q == "." || q == ".."
+}
+
+// listFiles calls workspace.files for one page in a mode.
+func (m *Model) listFiles(seq int, q, cursor, mode string) tea.Cmd {
+	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	// respectGitignore (default true) reaches a daemon that takes it.
+	respectGitignore := !m.gate("workspace_files_ignored") || m.prefs.Bool(prefs.RespectGitignore, true)
 	return func() tea.Msg {
 		params := map[string]any{"session_id": sid, "query": q, "limit": mentionPage, "include_dirs": true}
+		if mode != "" {
+			params["mode"] = mode
+			params["limit"] = mentionLimit
+		}
 		if cursor != "" {
 			params["cursor"] = cursor
 		}
@@ -163,10 +193,15 @@ func (m *Model) fetchFiles(seq int, q, cursor string) tea.Cmd {
 			Total      int    `json:"total"`
 		}
 		err := link.Call(ctx, "workspace.files", params, &res)
-		out := mentionFilesMsg{seq: seq, page: cursor != "", cursor: res.NextCursor, total: res.Total, err: err}
+		out := mentionFilesMsg{seq: seq, page: cursor != "", path: mode == "path", cursor: res.NextCursor, total: res.Total, err: err}
 		for _, f := range res.Files {
 			kind := composer.MentionFile
-			if f.Kind == "dir" {
+			switch {
+			case mode == "path" && f.Kind == "dir":
+				kind = composer.MentionPathDir
+			case mode == "path":
+				kind = composer.MentionPath
+			case f.Kind == "dir":
 				kind = composer.MentionDir
 			}
 			out.files = append(out.files, composer.Mention{Kind: kind, Value: f.Path})
@@ -181,6 +216,12 @@ func (m *Model) mentionFiles(r mentionFilesMsg) tea.Cmd {
 		return nil
 	}
 	st.loading = false
+	if r.path && r.err == nil && len(r.files) == 0 {
+		// Claude Code searches the file index when a path lists nothing.
+		st.loading = true
+		return m.listFiles(st.seq, st.query, "", "mention")
+	}
+	st.pathMode = r.path
 	if r.err != nil {
 		st.err = "@ file search failed: " + r.err.Error()
 		st.cursor = ""
@@ -189,6 +230,8 @@ func (m *Model) mentionFiles(r mentionFilesMsg) tea.Cmd {
 	}
 	if r.page {
 		st.files = append(st.files, r.files...)
+	} else if r.path || m.mentionMode(st.query) != "" {
+		st.files = r.files
 	} else {
 		st.files = withQueriedDir(st.query, r.files)
 	}
@@ -239,7 +282,9 @@ func (m *Model) fetchMentionStatic() tea.Cmd {
 			}
 			if link.Call(ctx, "agent.definitions.list", map[string]any{"session_id": sid}, &res) == nil {
 				for _, d := range res.Definitions {
-					out.agents = append(out.agents, composer.Mention{Kind: composer.MentionAgent, Value: "agent-" + d.Name, Label: d.Name, Description: firstLine(d.Description)})
+					// Claude Code: "type (agent)", its whenToUse cut to 60.
+					out.agents = append(out.agents, mentionSource{kind: composer.MentionAgent, displayText: d.Name + " (agent)",
+						description: ccTruncate(strings.TrimSpace(d.Description), 60), agentType: d.Name})
 				}
 			}
 		}
@@ -255,15 +300,18 @@ func (m *Model) fetchMentionStatic() tea.Cmd {
 			}
 			if link.Call(ctx, "mcp.resources", map[string]any{"session_id": sid}, &res) == nil {
 				for _, r := range res.Resources {
-					v := strings.TrimPrefix(r.Mention, "@")
-					if v == "" {
-						v = r.Server + ":" + r.URI
+					// Claude Code: "server:uri", described by its
+					// description, name or uri cut to 60.
+					name := r.Name
+					if name == "" {
+						name = r.URI
 					}
 					desc := r.Description
 					if desc == "" {
-						desc = r.Name
+						desc = name
 					}
-					out.resources = append(out.resources, composer.Mention{Kind: composer.MentionMCP, Value: v, Description: firstLine(desc)})
+					out.resources = append(out.resources, mentionSource{kind: composer.MentionMCP, displayText: r.Server + ":" + r.URI,
+						description: ccTruncate(desc, 60), name: name, server: r.Server})
 				}
 			}
 		}
@@ -271,25 +319,83 @@ func (m *Model) fetchMentionStatic() tea.Cmd {
 	}
 }
 
-// pushMentions hands the current rows to the composer: matching agents
-// and MCP resources first (at most 5 each), then files, then notes for
-// closed gates.
+// pushMentions hands the current rows to the composer: Claude Code's
+// list (ccMentionItems), its path completion, or notes for closed gates.
 func (m *Model) pushMentions() {
 	st := feature[mentionsState](m, "mentions")
 	q := st.query
-	var items []composer.Mention
-	items = append(items, filterMentions(st.agents, q, 5)...)
-	items = append(items, filterMentions(st.resources, q, 5)...)
+	res := composer.MentionResults{Query: q, More: st.cursor != "", Total: st.total, Loading: st.loading}
 	switch {
-	case st.err != "":
-		items = append(items, composer.Mention{Kind: composer.MentionNote, Label: st.err})
 	case !m.gate(string(daemonlink.GateFileList)):
-		items = append(items, composer.Mention{Kind: composer.MentionNote,
+		res.Items = append(ccMentionItems(nil, st.agents, st.resources, q), composer.Mention{Kind: composer.MentionNote,
 			Label: "@ file search needs daemon support (" + string(daemonlink.GateFileList) + ")"})
+	case st.pathMode:
+		res.Items, res.SelectFirst = st.files, true
 	default:
-		items = append(items, st.files...)
+		res.Items = ccMentionItems(st.files, st.agents, st.resources, q)
 	}
-	m.comp.SetMentions(composer.MentionResults{Query: q, Items: items, More: st.cursor != "", Total: st.total, Loading: st.loading})
+	m.comp.SetMentions(res)
+}
+
+// ccMentionItems merges files, MCP resources and agents as Claude Code
+// 2.1.339 does (mentionrank.go): an empty query lists the files, then
+// the resources, then the agents; a query ranks them all by score.
+func ccMentionItems(files []composer.Mention, agents, resources []mentionSource, q string) []composer.Mention {
+	row := func(s mentionSource) composer.Mention {
+		return composer.Mention{Kind: s.kind, Value: s.displayText, Description: s.description}
+	}
+	if len(files) > mentionLimit {
+		files = files[:mentionLimit]
+	}
+	if q == "" {
+		out := append([]composer.Mention(nil), files...)
+		for _, s := range resources {
+			out = append(out, row(s))
+		}
+		for _, s := range agents {
+			out = append(out, row(s))
+		}
+		if len(out) > mentionLimit {
+			out = out[:mentionLimit]
+		}
+		return out
+	}
+	type scored struct {
+		m     composer.Mention
+		score float64
+	}
+	var all []scored
+	for i, f := range files {
+		sc := float64(i) / float64(max(len(files), 1))
+		if strings.Contains(f.Value, "test") {
+			sc = min(sc*1.05, 1)
+		}
+		all = append(all, scored{f, sc})
+	}
+	// Agents are kept when the query is in their type or "type (agent)".
+	lq := strings.ToLower(q)
+	pool := append([]mentionSource(nil), resources...)
+	for _, a := range agents {
+		if strings.Contains(strings.ToLower(a.agentType), lq) || strings.Contains(strings.ToLower(a.displayText), lq) {
+			pool = append(pool, a)
+		}
+	}
+	for _, r := range fuseSearch(pool, q, mentionLimit) {
+		sc := r.score
+		if pool[r.idx].kind == composer.MentionMCP {
+			sc += 0.15
+		}
+		all = append(all, scored{row(pool[r.idx]), sc})
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].score < all[j].score })
+	var out []composer.Mention
+	for _, s := range all {
+		if len(out) == mentionLimit {
+			break
+		}
+		out = append(out, s.m)
+	}
+	return out
 }
 
 // filterMentions keeps the mentions whose label or value matches q (prefix

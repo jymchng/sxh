@@ -13,40 +13,44 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/permissions"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
 
 // "@" mentions attach their content (COMP-17, COMP-18; feature
-// mention_attachments), as Claude Code 2.1.337 does: when a prompt
-// starts a turn, each "@path", "@"path with spaces"", "@path#L10-20"
-// and "@server:uri" in it is read, and the model gets what was read
-// before the prompt's text, in the same user message:
+// mention_attachments), as Claude Code 2.1.339 does: when a prompt
+// starts a turn, each "@path", "@"path with spaces"", "@path#L10-20",
+// "@server:uri", "@agent-name" and "@"name (agent)"" in it is read:
 //
 //   - a file: "Called the Read tool with the following input: {...}"
 //     and "Result of calling the Read tool:\n<the Read result>", each in
-//     a <system-reminder>; a file too large for one Read is cut to its
-//     first 2000 lines, with Claude Code's note;
-//   - a directory: the same pair for the Bash tool and "ls <path>";
-//   - an MCP resource: "Full contents of resource:", the text, and "Do
-//     NOT read this resource again ...", or <mcp-resource ...>(No
-//     content)</mcp-resource>.
+//     a <system-reminder>, before the prompt (an image: the Read call,
+//     then the image); a file the session has read whole and that has
+//     not changed is not attached again; a file too large for one Read
+//     is not attached: a system message after the prompt says so;
+//   - a directory: the same pair for the Bash tool and "ls <path>", the
+//     directory's entries in directory order;
+//   - an MCP resource: a system message after the prompt, "Full contents
+//     of resource:", the text and "Do NOT read this resource again ...",
+//     or <mcp-resource ...>(No content)</mcp-resource>;
+//   - an agent: a system message asking the model to invoke it.
 //
-// A file is read as the Read tool reads it and only when a Read call of
-// it would go through unasked (the session's permission rules and
-// working directories); anything else, a missing file included, is left
-// as the text the user typed. The attachments live in the user_message
-// item ("attachments", images in "images"); the transcript shows the
-// prompt only.
+// The system notes of one prompt go in one system message, too-large
+// files first, then resources, then agents. Only a deny rule keeps a
+// file or directory from being read (files outside the working
+// directories are read, as in Claude Code); a missing file is left as
+// the text the user typed. The user_message item keeps what was read
+// ("attachments", "mention_images", "mention_notes") and the rows the
+// transcript shows under the prompt ("mentions": "Read README.md (5
+// lines)", "Listed directory src/", "Referenced huge.txt (not read: too
+// large, 394.5KB)", "Read MCP resource todo from docs").
 
 // FeatureMentionAttachments advertises the behaviour.
 const FeatureMentionAttachments = "mention_attachments"
 
-const (
-	// mentionMaxLines is Claude Code's cut of a large mentioned file.
-	mentionMaxLines = 2000
-	// mentionMax bounds the mentions read for one prompt.
-	mentionMax = 50
-)
+// mentionMax bounds the mentions read for one prompt.
+const mentionMax = 50
 
 var (
 	mentionQuotedRE = regexp.MustCompile(`(?:^|\s)@"([^"]+)"`)
@@ -62,9 +66,10 @@ type MentionContent struct {
 	MimeType string
 }
 
-// MentionResourceReader reads an MCP resource for a mention; ok false
-// when the session has no such server or it cannot be read.
-type MentionResourceReader func(ctx context.Context, sessionID, server, uri string) (contents []MentionContent, ok bool)
+// MentionResourceReader reads an MCP resource for a mention: its name
+// (or uri) and contents; ok false when the session's server does not
+// list it or it cannot be read.
+type MentionResourceReader func(ctx context.Context, sessionID, server, uri string) (name string, contents []MentionContent, ok bool)
 
 // RegisterMentionResourceReader sets the reader of "@server:uri".
 func (s *Services) RegisterMentionResourceReader(fn MentionResourceReader) {
@@ -75,8 +80,40 @@ func (s *Services) RegisterMentionResourceReader(fn MentionResourceReader) {
 
 // mentionRead is what the mentions of a prompt gave.
 type mentionRead struct {
-	texts  []string
-	images []turn.InputImage
+	texts  []string       // <system-reminder> blocks before the prompt
+	images []mentionImage // mentioned images, before the prompt
+	// notes: the system notes after the prompt (too-large files,
+	// resources, agents, in that order).
+	notes                     []string
+	tooLarge, resources, asks []string
+	rows                      []MentionRow
+	resourceRows              []MentionRow
+}
+
+// mentionImage is a mentioned image; At is the number of reminder blocks
+// before it (Claude Code keeps the mention order).
+type mentionImage struct {
+	MediaType string `json:"media_type"`
+	Data      string `json:"data"`
+	At        int    `json:"at"`
+}
+
+// MentionRow is a row the transcript shows under a prompt for one of its
+// mentions (item field "mentions").
+type MentionRow struct {
+	// Type is "file", "directory", "too_large" or "mcp_resource".
+	Type string `json:"type"`
+	// Path is the file or directory relative to the working directory.
+	Path string `json:"path,omitempty"`
+	// Detail: "5 lines", "73 bytes" (file), the size (too_large).
+	Detail string `json:"detail,omitempty"`
+	// Server and Name: an MCP resource.
+	Server string `json:"server,omitempty"`
+	Name   string `json:"name,omitempty"`
+}
+
+func (r *mentionRead) empty() bool {
+	return len(r.texts) == 0 && len(r.images) == 0 && len(r.notes) == 0 && len(r.rows) == 0
 }
 
 type mentionRef struct {
@@ -113,15 +150,25 @@ func parseMentions(input string) (out []string) {
 	return out
 }
 
-// peekGate lets through what the permission rules allow unasked.
+// peekGate lets through what no deny rule refuses (Claude Code reads a
+// mentioned file unless the permission settings deny it, files outside
+// the working directories included).
 type peekGate struct{ perms *permissions.Service }
 
 func (g peekGate) Check(ctx context.Context, req tools.CheckRequest) (bool, string, error) {
 	eff, err := g.perms.Peek(ctx, req)
-	return err == nil && eff == permissions.Allow, "", err
+	return err == nil && eff != permissions.Deny, "", err
 }
 
 func reminder(text string) string { return "<system-reminder>\n" + text + "\n</system-reminder>" }
+
+// readInput is the Read input as Claude Code writes it (file_path,
+// offset, limit).
+type readInput struct {
+	FilePath string `json:"file_path"`
+	Offset   int    `json:"offset,omitempty"`
+	Limit    int    `json:"limit,omitempty"`
+}
 
 func calledTool(tool string, input any) string {
 	raw, _ := json.Marshal(input)
@@ -148,8 +195,20 @@ func (s *Services) mentionAttachments(ctx context.Context, sess *session.Session
 	ex := tools.NewExecutor(reg, peekGate{s.perms}, s.toolTimeout, s.log, nil)
 	cwd := SessionCwd(sess)
 	out := &mentionRead{}
+	agentNames := s.mentionedAgents(ctx, sess, tr)
+	isAgent := map[string]bool{}
+	for _, n := range agentNames {
+		isAgent["agent-"+n] = true
+		isAgent[n+" (agent)"] = true
+	}
+	type resolved struct {
+		name string
+		ref  mentionRef
+		abs  string
+	}
+	var mentions []resolved
 	for _, name := range names {
-		if strings.HasPrefix(name, "agent-") {
+		if strings.HasPrefix(name, "agent-") || isAgent[name] {
 			continue // an agent mention
 		}
 		ref := mentionRef{path: name}
@@ -174,83 +233,157 @@ func (s *Services) mentionAttachments(ctx context.Context, sess *session.Session
 		if !filepath.IsAbs(abs) {
 			abs = filepath.Join(cwd, abs)
 		}
-		abs = filepath.Clean(abs)
-		st, err := os.Stat(abs)
+		mentions = append(mentions, resolved{name, ref, filepath.Clean(abs)})
+	}
+	// The files the session had read whole before this prompt (Claude
+	// Code reads a prompt's mentions together, so a file named twice is
+	// attached twice).
+	readBefore := map[string]bool{}
+	for _, m := range mentions {
+		if real, err := filepath.EvalSymlinks(m.abs); err == nil && builtin.FileReadWhole(sess.ID, real) {
+			readBefore[m.abs] = true
+		}
+	}
+	for _, m := range mentions {
+		st, err := os.Stat(m.abs)
 		switch {
 		case err == nil && st.IsDir():
-			s.attachDir(ctx, ex, sess.ID, tr.ID, abs, out)
+			s.attachDir(ctx, ex, sess.ID, tr.ID, cwd, m.abs, out)
 		case err == nil:
-			s.attachFile(ctx, ex, sess.ID, tr.ID, abs, ref, out)
-		case mentionMCPRE.MatchString(name):
-			server, uri, _ := strings.Cut(name, ":")
+			s.attachFile(ctx, ex, sess.ID, tr.ID, cwd, m.abs, st.Size(), m.ref, readBefore[m.abs], out)
+		case mentionMCPRE.MatchString(m.name):
+			server, uri, _ := strings.Cut(m.name, ":")
 			s.attachResource(ctx, sess.ID, server, uri, out)
 		}
 	}
-	if len(out.texts) == 0 && len(out.images) == 0 {
+	for _, n := range agentNames {
+		out.asks = append(out.asks, AgentMentionNote(n))
+	}
+	out.notes = append(append(append(out.notes, out.tooLarge...), out.resources...), out.asks...)
+	out.rows = append(out.rows, out.resourceRows...)
+	if out.empty() {
 		return nil
 	}
 	return out
 }
 
-func (s *Services) attachFile(ctx context.Context, ex *tools.Executor, sessionID, turnID, abs string, ref mentionRef, out *mentionRead) {
-	input := map[string]any{"file_path": abs}
-	if ref.offset > 0 {
-		input["offset"], input["limit"] = ref.offset, ref.limit
+// AgentMentionNote is Claude Code's system note for an "@" mention of an
+// agent (its trailing space included).
+func AgentMentionNote(name string) string {
+	return `The user has expressed a desire to invoke the agent "` + name + `". Please invoke the agent appropriately, passing in the required context to it. `
+}
+
+// tooLargeNote is Claude Code's system note for a mentioned file too
+// large for one Read.
+func tooLargeNote(abs string, size int64) string {
+	return "The user @-mentioned " + abs + " (" + builtin.FormatFileSize(size) + "). Its contents were not attached because the file is too large to read all at once. " +
+		"Read it in portions with the offset and limit parameters, starting with a few hundred lines, or search for specific content instead of reading the whole file. " +
+		"Only if you genuinely need all of it, call Read with allow_large: true, which reads it whole when it still fits in your context."
+}
+
+// displayPath is a path as the transcript rows show it: relative to the
+// working directory.
+func displayPath(cwd, abs string) string {
+	if rel, err := filepath.Rel(cwd, abs); err == nil {
+		return filepath.ToSlash(rel)
 	}
-	run := func(in map[string]any) (tools.Result, bool) {
-		raw, _ := json.Marshal(in)
-		if !ex.Allowed(ctx, tools.Call{SessionID: sessionID, TurnID: turnID, RequestedBy: "mention", Name: "Read", Input: raw}) {
-			return tools.Result{}, false
+	return abs
+}
+
+// lineCount is the number of lines of a text (a final newline ends the
+// last line).
+func lineCount(data []byte) int {
+	n := strings.Count(string(data), "\n")
+	if len(data) > 0 && data[len(data)-1] != '\n' {
+		n++
+	}
+	return n
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return strconv.Itoa(n) + " " + word + "s"
+}
+
+func (s *Services) attachFile(ctx context.Context, ex *tools.Executor, sessionID, turnID, cwd, abs string, size int64, ref mentionRef, readBefore bool, out *mentionRead) {
+	input := readInput{FilePath: abs, Offset: ref.offset, Limit: ref.limit}
+	raw, _ := json.Marshal(input)
+	call := tools.Call{SessionID: sessionID, TurnID: turnID, RequestedBy: "mention", Name: "Read", Input: raw}
+	if !ex.Allowed(ctx, call) {
+		return // a deny rule: nothing, no row
+	}
+	row := MentionRow{Type: "file", Path: displayPath(cwd, abs)}
+	data, _ := os.ReadFile(abs)
+	lines := lineCount(data)
+	if readBefore {
+		// Read whole before and unchanged: not attached again.
+		row.Detail = plural(lines, "line")
+		out.rows = append(out.rows, row)
+		return
+	}
+	res, err := ex.Execute(ctx, sessionID, turnID, "mention", "Read", raw)
+	if err != nil {
+		return
+	}
+	if res.IsError {
+		if strings.HasPrefix(res.Output, "File content (") && strings.Contains(res.Output, "exceeds maximum allowed") {
+			out.tooLarge = append(out.tooLarge, tooLargeNote(abs, size))
+			out.rows = append(out.rows, MentionRow{Type: "too_large", Path: row.Path, Detail: builtin.FormatFileSize(size)})
 		}
-		res, err := ex.Execute(ctx, sessionID, turnID, "mention", "Read", raw)
-		return res, err == nil && !res.IsError
-	}
-	res, ok := run(input)
-	truncated := false
-	if !ok && ref.offset == 0 {
-		// Too large for one Read: its first lines.
-		res, ok = run(map[string]any{"file_path": abs, "limit": mentionMaxLines})
-		truncated = ok
-	}
-	if !ok {
 		return
 	}
 	text := res.Output
 	var images []turn.InputImage
+	media := false
 	if len(res.Parts) > 0 {
 		text = tools.PartsText(res.Parts)
 		for _, p := range res.Parts {
-			if p.Type == "image" && p.Data != "" {
-				images = append(images, turn.InputImage{MediaType: p.MediaType, Data: p.Data})
+			switch p.Type {
+			case "image":
+				media = true
+				if p.Data != "" {
+					images = append(images, turn.InputImage{MediaType: p.MediaType, Data: p.Data})
+				}
+			case "document":
+				media = true
 			}
 		}
 	}
+	if media {
+		row.Detail = builtin.FormatFileSize(size)
+	} else {
+		n := lines
+		if ref.offset > 0 {
+			n = max(0, min(ref.limit, lines-ref.offset+1))
+		}
+		row.Detail = plural(n, "line")
+	}
+	out.rows = append(out.rows, row)
 	out.texts = append(out.texts, calledTool("Read", input))
 	if len(images) > 0 {
-		out.images = append(out.images, images...)
+		for _, im := range images {
+			out.images = append(out.images, mentionImage{MediaType: im.MediaType, Data: im.Data, At: len(out.texts)})
+		}
 		return
 	}
 	out.texts = append(out.texts, reminder("Result of calling the Read tool:\n"+text))
-	if truncated {
-		out.texts = append(out.texts, reminder("Note: The file "+abs+" was too large and has been truncated to the first "+
-			strconv.Itoa(mentionMaxLines)+" lines. No need to mention the truncation. Use Read to read more of the file if you need."))
-	}
 }
 
-func (s *Services) attachDir(ctx context.Context, ex *tools.Executor, sessionID, turnID, abs string, out *mentionRead) {
-	raw, _ := json.Marshal(map[string]any{"file_path": abs})
+func (s *Services) attachDir(ctx context.Context, ex *tools.Executor, sessionID, turnID, cwd, abs string, out *mentionRead) {
+	raw, _ := json.Marshal(readInput{FilePath: abs})
 	if !ex.Allowed(ctx, tools.Call{SessionID: sessionID, TurnID: turnID, RequestedBy: "mention", Name: "Read", Input: raw}) {
 		return
 	}
-	entries, err := os.ReadDir(abs)
+	f, err := os.Open(abs)
 	if err != nil {
 		return
 	}
-	var names []string
-	for _, e := range entries {
-		if !strings.HasPrefix(e.Name(), ".") { // as ls lists
-			names = append(names, e.Name())
-		}
+	names, err := f.Readdirnames(-1) // directory order, hidden entries too (Claude Code's readdir)
+	f.Close()
+	if err != nil {
+		return
 	}
 	quoted := abs
 	if strings.ContainsAny(abs, " \t'\"\\$`!*?()[]{}<>|&;#~") {
@@ -259,6 +392,7 @@ func (s *Services) attachDir(ctx context.Context, ex *tools.Executor, sessionID,
 	out.texts = append(out.texts,
 		calledTool("Bash", map[string]any{"command": "ls " + quoted, "description": "Lists files in " + abs}),
 		reminder("Result of calling the Bash tool:\n"+strings.Join(names, "\n")))
+	out.rows = append(out.rows, MentionRow{Type: "directory", Path: strings.TrimSuffix(displayPath(cwd, abs), "/") + "/"})
 }
 
 func (s *Services) attachResource(ctx context.Context, sessionID, server, uri string, out *mentionRead) {
@@ -268,7 +402,7 @@ func (s *Services) attachResource(ctx context.Context, sessionID, server, uri st
 	if fn == nil {
 		return
 	}
-	contents, ok := fn(ctx, sessionID, server, uri)
+	name, contents, ok := fn(ctx, sessionID, server, uri)
 	if !ok {
 		return
 	}
@@ -283,14 +417,68 @@ func (s *Services) attachResource(ctx context.Context, sessionID, server, uri st
 			if mt == "" {
 				mt = "application/octet-stream"
 			}
-			texts = append(texts, reminder("[Binary content: "+mt+"]"))
+			texts = append(texts, "[Binary content: "+mt+"]")
 		default:
-			texts = append(texts, reminder("Full contents of resource:"), reminder(c.Text),
-				reminder("Do NOT read this resource again unless you think it may have changed, since you already have the full contents."))
+			texts = append(texts, "Full contents of resource:\n"+c.Text+
+				"\n\nDo NOT read this resource again unless you think it may have changed, since you already have the full contents.")
 		}
 	}
 	if len(texts) == 0 {
-		texts = []string{reminder(`<mcp-resource server="` + esc(server) + `" uri="` + esc(uri) + `">(No content)</mcp-resource>`)}
+		texts = []string{`<mcp-resource server="` + esc(server) + `" uri="` + esc(uri) + `">(No content)</mcp-resource>`}
 	}
-	out.texts = append(out.texts, texts...)
+	out.resources = append(out.resources, texts...)
+	if name == "" {
+		name = uri
+	}
+	out.resourceRows = append(out.resourceRows, MentionRow{Type: "mcp_resource", Server: server, Name: name})
+}
+
+// mentionedAgents lists the agents the prompt mentions (agents.go).
+func (s *Services) mentionedAgents(ctx context.Context, sess *session.Session, tr *turn.Turn) []string {
+	ag := s.Agents()
+	if ag == nil {
+		return nil
+	}
+	return ag.mentionedAgents(ctx, sess.ID, sess.WorkspacePath, tr)
+}
+
+// store records what the mentions gave in a user_message item's content.
+func (r *mentionRead) store(content map[string]any) {
+	if r == nil {
+		return
+	}
+	if len(r.texts) > 0 {
+		content["attachments"] = r.texts
+	}
+	if len(r.images) > 0 {
+		content["mention_images"] = r.images
+	}
+	if len(r.notes) > 0 {
+		content["mention_notes"] = r.notes
+	}
+	if len(r.rows) > 0 {
+		content["mentions"] = r.rows
+	}
+}
+
+// foldedBlocks are the mention blocks of a prompt folded into a running
+// or starting turn: the reminders, the notes as reminders, the images.
+func (r *mentionRead) foldedBlocks() []providers.ContentBlock {
+	if r == nil {
+		return nil
+	}
+	var out []providers.ContentBlock
+	img := 0
+	for i := 0; i <= len(r.texts); i++ {
+		for ; img < len(r.images) && r.images[img].At <= i; img++ {
+			out = append(out, providers.ImageBlock{MediaType: r.images[img].MediaType, Data: r.images[img].Data})
+		}
+		if i < len(r.texts) {
+			out = append(out, providers.TextBlock{Text: r.texts[i]})
+		}
+	}
+	for _, n := range r.notes {
+		out = append(out, providers.TextBlock{Text: reminder(n)})
+	}
+	return out
 }
