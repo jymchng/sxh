@@ -38,8 +38,8 @@ func TestVirtualTextNewline(t *testing.T) {
 	}
 }
 
-// A virtual text counts in the soft wrap (capture 73): at sxh's text
-// width of 98 the line fits without it and wraps with it.
+// A virtual text counts in the soft wrap (capture 73): at the text width
+// of 96 (100 columns) the line fits without it and wraps with it.
 func TestVirtualTextWraps(t *testing.T) {
 	text := strings.Repeat("x", 40) + " " + strings.Repeat("w", 40) + " yyyy zzzz"
 	m := virtualModel(text, 0, Mark{Start: 10, Virtual: strings.Repeat("V", 13)})

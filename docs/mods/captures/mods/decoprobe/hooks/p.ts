@@ -8,6 +8,8 @@ export const register: Register = on => {
     await $.command.register({ name: 'nl', description: 'newline in a virtual text' })
     await $.command.register({ name: 'w1', description: 'wrap without virtual text' })
     await $.command.register({ name: 'fg', description: 'named colours' })
+    await $.command.register({ name: 'n51', description: 'wrap 51' })
+    await $.command.register({ name: 'n52', description: 'wrap 52' })
     await $.command.register({ name: 'bgc', description: 'named backgrounds' })
     await $.command.register({ name: 'w2', description: 'wrap with virtual text' })
     await $.command.register({ name: 'wrap', description: 'virtual text at the wrap' })
@@ -55,6 +57,8 @@ export const register: Register = on => {
   }
   on('command.run', { command: 'fg' }, async $ => { await $.prompt.fill(named('color')); return { text: 'fg' } })
   on('command.run', { command: 'bgc' }, async $ => { await $.prompt.fill(named('backgroundColor')); return { text: 'bg' } })
+  on('command.run', { command: 'n51' }, async $ => { await $.prompt.fill({ text: 'x'.repeat(51) + ' yyyy zzzz', cursor: 0 }); return { text: 'n51' } })
+  on('command.run', { command: 'n52' }, async $ => { await $.prompt.fill({ text: 'x'.repeat(52) + ' yyyy zzzz', cursor: 0 }); return { text: 'n52' } })
   on('command.run', { command: 'paint' }, async $ => {
     await $.prompt.read()
     await $.prompt.fill({ text: 'abc def ghi' })

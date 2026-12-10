@@ -22,22 +22,31 @@ type vrow struct {
 func (m *Model) prefixWidth() int { return term.Width(m.glyphs().Prompt) + 1 }
 
 // gutter returns the prompt gutter width and the text width at w; below
-// pw+1 columns the gutter is dropped.
+// pw+1 columns the gutter is dropped. Claude Code 2.1.341 wraps the text
+// two columns short of the right edge: w-4 after the "❯ " gutter (96 at
+// 100 columns, 56 at 60; captures 74, 76, 77).
 func (m *Model) gutter(w int) (pw, avail int) {
 	pw = m.prefixWidth()
 	if w < pw+1 {
+		m.margin = 0
 		return 0, max(w, 1)
 	}
-	return pw, w - pw
+	// The margin narrows where the text would have no column left.
+	m.margin = max(0, min(promptRightMargin, w-pw-1))
+	return pw, w - pw - m.margin
 }
+
+// promptRightMargin are the columns Claude Code leaves right of the
+// prompt's text.
+const promptRightMargin = 2
 
 // layoutRows soft-wraps the draft into visual rows of at most avail
 // columns. Words wrap at spaces when possible, long words break at
 // grapheme boundaries, and a space that would overflow hangs off the
-// edge (it is not drawn). A logical line that exactly fills its last row
+// edge (it is not drawn). A logical line that fills its last row up to the right margin
 // gets an extra empty row so the caret after it has somewhere to be.
 // Virtual texts count in the width, and a newline in one ends the row.
-func layoutRows(rs []rune, avail int, vts map[int]*virt) []vrow {
+func layoutRows(rs []rune, avail, margin int, vts map[int]*virt) []vrow {
 	if avail < 1 {
 		avail = 1
 	}
@@ -45,7 +54,7 @@ func layoutRows(rs []rune, avail int, vts map[int]*virt) []vrow {
 	ls := 0
 	for {
 		le := lineEnd(rs, ls)
-		rows = append(rows, wrapLine(rs, ls, le, avail, vts)...)
+		rows = append(rows, wrapLine(rs, ls, le, avail, margin, vts)...)
 		if le >= len(rs) {
 			break
 		}
@@ -54,7 +63,7 @@ func layoutRows(rs []rune, avail int, vts map[int]*virt) []vrow {
 	return rows
 }
 
-func wrapLine(rs []rune, ls, le, avail int, vts map[int]*virt) []vrow {
+func wrapLine(rs []rune, ls, le, avail, margin int, vts map[int]*virt) []vrow {
 	line := rs[ls:le]
 	bounds := graphemeBounds(line)
 	var rows []vrow
@@ -106,7 +115,10 @@ func wrapLine(rs []rune, ls, le, avail int, vts map[int]*virt) []vrow {
 	}
 	width += cut(len(line))
 	rows = append(rows, vrow{start: ls + start, end: ls + len(line), from: from, tail: true})
-	if width >= avail && len(line) > 0 {
+	// The caret after a full row stands in the right margin (Claude Code
+	// 2.1.341: 96 columns at 100, the caret at column 98); with no margin
+	// the row gets an extra empty row for it.
+	if width >= avail+margin && len(line) > 0 {
 		rows = append(rows, vrow{start: ls + len(line), end: ls + len(line)})
 	}
 	return rows

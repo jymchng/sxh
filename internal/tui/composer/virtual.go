@@ -89,7 +89,7 @@ func (m *Model) virtuals() map[int]*virt {
 // layout lays the draft out at avail with its virtual texts.
 func (m *Model) layout(avail int) ([]vrow, map[int]*virt) {
 	vts := m.virtuals()
-	return layoutRows(m.buf, avail, vts), vts
+	return layoutRows(m.buf, avail, m.margin, vts), vts
 }
 
 // virtAt is the line of the virtual text at rune i that row r draws, or

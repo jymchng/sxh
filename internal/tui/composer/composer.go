@@ -194,6 +194,7 @@ type Model struct {
 	disabled     string
 	scroll       int
 	lastAvail    int // text width of the last View (for visual Up/Down)
+	margin       int // columns right of the text the caret may stand in (gutter)
 	interceptors []Interceptor
 	markers      []Marker
 }
