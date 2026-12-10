@@ -232,7 +232,7 @@ func init() {
 			return jsrt.NewObject("kind", "api-key", "isVerified", false), nil
 		}},
 		{Name: "authorize", Event: host.EventSame, Input: noArgs, Call: func(c *host.Call) (host.Value, error) {
-			return nil, &host.Refusal{Reason: c.Mod.Name + ": $.session.authorize: this session has no first-party credential to authorize"}
+			return nil, &host.Refusal{Reason: "this session has no first-party credential to authorize"}
 		}},
 	}...)})
 }

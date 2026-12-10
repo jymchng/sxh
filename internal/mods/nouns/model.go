@@ -150,7 +150,7 @@ func init() {
 			}
 			return jsrt.Undefined{}, nil
 		}},
-		{Name: "stream", Kind: host.StreamMethod, Stream: func(c *host.Call) (host.Stream, error) {
+		{Name: "stream", Kind: host.StreamMethod, Wrap: streamWrap, Stream: func(c *host.Call) (host.Stream, error) {
 			req, err := completeRequest(c.Arg(0))
 			if err != nil {
 				return nil, err
