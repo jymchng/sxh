@@ -221,6 +221,15 @@ func TestSkillListing(t *testing.T) {
 		t.Fatalf("listing = %q (over %v)", got, over)
 	}
 
+	// A bundled skill's description keeps its line breaks (Claude Code
+	// 2.1.339's claude-api); a file skill's is put on one line.
+	ml := sk("multi", "One.\nTwo  three.", "")
+	bundled := ml
+	bundled.Scope, bundled.Source = ScopeBundled, SourceBundled
+	if got, _ := SkillListing([]Skill{ml, bundled}, ListingOptions{}); got != "- multi: One. Two three.\n- multi: One.\nTwo  three." {
+		t.Fatalf("line breaks = %q", got)
+	}
+
 	// Per-skill cap: max-1 characters and "…".
 	got, _ = SkillListing([]Skill{b}, ListingOptions{MaxDescChars: 10})
 	if got != "- beta: "+strings.Repeat("b", 9)+"…" {
