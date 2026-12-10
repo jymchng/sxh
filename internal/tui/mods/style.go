@@ -37,14 +37,18 @@ var themeKeys = map[string]theme.Token{
 	"diffRemovedWord":   theme.DiffRemovedWord,
 }
 
-// namedColors are the names Ink (chalk) knows, as the 16 ANSI colours.
+// namedColors are the names Ink (chalk) knows, as Claude Code 2.1.341
+// draws them on the 256-colour dark theme, foreground and background
+// alike (captures 75-2.1.341-prompt-named-fg/bg; magenta 169 in a Text,
+// capture 38): its own palette, not the 16 ANSI colours.
 var namedColors = map[string]ansi.Color{
-	"black": ansi.Black, "red": ansi.Red, "green": ansi.Green, "yellow": ansi.Yellow,
-	"blue": ansi.Blue, "magenta": ansi.Magenta, "cyan": ansi.Cyan, "white": ansi.White,
-	"gray": ansi.BrightBlack, "grey": ansi.BrightBlack,
-	"blackBright": ansi.BrightBlack, "redBright": ansi.BrightRed, "greenBright": ansi.BrightGreen,
-	"yellowBright": ansi.BrightYellow, "blueBright": ansi.BrightBlue, "magentaBright": ansi.BrightMagenta,
-	"cyanBright": ansi.BrightCyan, "whiteBright": ansi.BrightWhite,
+	"black": ansi.IndexedColor(16), "red": ansi.IndexedColor(168), "green": ansi.IndexedColor(72),
+	"yellow": ansi.IndexedColor(220), "blue": ansi.IndexedColor(68), "magenta": ansi.IndexedColor(169),
+	"cyan": ansi.IndexedColor(38), "white": ansi.IndexedColor(231),
+	"gray": ansi.IndexedColor(145), "grey": ansi.IndexedColor(145), "blackBright": ansi.IndexedColor(145),
+	"redBright": ansi.IndexedColor(210), "greenBright": ansi.IndexedColor(114), "yellowBright": ansi.IndexedColor(227),
+	"blueBright": ansi.IndexedColor(111), "magentaBright": ansi.IndexedColor(212), "cyanBright": ansi.IndexedColor(80),
+	"whiteBright": ansi.IndexedColor(231),
 }
 
 // Color resolves a mod's colour prop: a theme key, a colour name, #rgb or

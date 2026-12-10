@@ -79,6 +79,7 @@ type QuestionOptions struct {
 // QuestionPane is the AskUserQuestion pane (design §2.4.3, captures
 // tui/95 and cc/27; PLAN-06, PLAN-07).
 type QuestionPane struct {
+	caretState
 	id     string
 	iid    string
 	o      QuestionOptions
@@ -927,7 +928,9 @@ func (p *QuestionPane) otherRowText(env Env, w int) (lines []string) {
 			ph = []rune(term.Truncate(strings.TrimSpace("Enter a number "+p.rangeText(i)), avail))
 		}
 		if caret {
-			return []string{lead + inv.Render(string(ph[0])) + th.Render(theme.Subtle, string(ph[1:]))}
+			line := lead + inv.Render(string(ph[0])) + th.Render(theme.Subtle, string(ph[1:]))
+			p.caretLine, p.caretCol = line, iw // question_cursor.go
+			return []string{line}
 		}
 		return []string{lead + th.Render(theme.Subtle, string(ph))}
 	}
@@ -960,6 +963,9 @@ func (p *QuestionPane) otherRowText(env Env, w int) (lines []string) {
 			lines = append(lines, lead+text)
 		} else {
 			lines = append(lines, pad+text)
+		}
+		if caret && k == crow {
+			p.caretLine, p.caretCol = lines[len(lines)-1], iw+ccol // question_cursor.go
 		}
 	}
 	if !focused && p.done[i] && !anyTrue(p.picked[i]) {

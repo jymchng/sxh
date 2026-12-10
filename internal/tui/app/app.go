@@ -371,6 +371,10 @@ func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, 
 	if !m.syncOutputAllowed() {
 		base = append(base, tea.WithFilter(dropSyncOutputReport))
 	}
+	hc := hiddenCursor(o) // the composer draws the caret (caret_cursor.go)
+	if hc != nil {
+		base = append(base, tea.WithOutput(hc))
+	}
 	p := tea.NewProgram(m, append(base, popts...)...)
 	// Diff hunks are highlighted off the render path; a finished batch
 	// redraws the frame (REND-04).
@@ -404,6 +408,7 @@ func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, 
 	}()
 	err := withSavedTitle(titleOut, o.Title && !o.Term.Linear, func() error {
 		_, err := p.Run()
+		hc.restore(titleOut)
 		if !o.Term.Linear {
 			_, _ = io.WriteString(titleOut, "\x1b[?2031l")
 		}

@@ -164,6 +164,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 
 	// Composer block.
 	compMax := max(3, h/3)
+	m.comp.SetDrawCaret(m.drawsPromptCaret()) // caret_cursor.go
 	compLines, cx, cy := m.comp.View(w, compMax)
 	// A below-footer panel (the ? panel, the slash menu) takes the footer
 	// row's place (Claude Code tui/04, tui/05); otherwise footer, then the
