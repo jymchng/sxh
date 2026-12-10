@@ -27,7 +27,7 @@ var tui5Features = []string{
 	"session_background",
 }
 
-var tui5Methods = []string{"session.peers", "session.archive", "session.delete", "agent.cancel", "turn.steer"}
+var tui5Methods = []string{"session.peers", "session.archive", "session.delete", "agent.cancel", "turn.steer", "session.configure"}
 
 // tui5Fixture is a fixture whose daemon advertises the given features
 // (all TUI-5 features when none are given).

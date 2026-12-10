@@ -186,7 +186,7 @@ func (m *Model) openHub(root bool) {
 		DaemonVersion: m.o.Caps.Version, CanSubmit: m.o.Role.CanSubmit(), CanApprove: m.o.Role.CanApprove(),
 		Root: root, Live: m.feedLive(), Motion: m.o.Motion, Prefs: m.loadHubPrefs(),
 		Effort: m.s.Info().Config["effort"], Mode: m.s.PermissionMode(),
-		CanShell: m.gate(string(daemonlink.GateShell)), CanWorktree: m.gate(string(daemonlink.GateWorktreeSessions)) || m.gate("session_background"),
+		CanShell: m.gate(string(daemonlink.GateShell)), CanWorktree: m.gate(string(daemonlink.GateWorktreeSessions)) || m.bgIsolates(),
 		NameSource: m.gate(string(daemonlink.GateNameSource)),
 		Intent:     m.gate(string(daemonlink.GateOverview)) && m.gate(string(daemonlink.GateOverviewIntent)),
 		Terminal:   m.gate(string(daemonlink.GateShellTerminal)),
@@ -593,7 +593,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 		// worktree.bgIsolation guard of a background session; nothing in
 		// a folder outside git). A daemon without it makes the worktree
 		// at once.
-		if r.Worktree && m.gate("session_background") {
+		if r.Worktree && m.bgIsolates() {
 			changes["background"] = "true"
 		}
 		eager := r.Worktree && changes["background"] == nil
@@ -1421,4 +1421,11 @@ func (m *Model) saveHubPrefs(p hub.Prefs) {
 	hubUI(m).prefs = p
 	m.hubPrefsSaved(p)
 	m.writeHubPrefsFile(p)
+}
+
+// bgIsolates reports whether the daemon isolates a background session in
+// a worktree before its first edit (worktree.bgIsolation, feature
+// session_background) and takes the background mark (session.configure).
+func (m *Model) bgIsolates() bool {
+	return m.gate("session_background") && m.gate(string(daemonlink.GateSessionConfigure))
 }
