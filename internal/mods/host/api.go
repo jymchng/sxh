@@ -111,6 +111,9 @@ type Event struct {
 	// OnStateRead, when set, hears each $.state value a hook of this
 	// dispatch reads (ui.render subscribes the drawing to it).
 	OnStateRead func(ref StateRef)
+	// SkipPlugin skips every hook of that mod (ui.resolve: a plugin's
+	// own hooks do not resolve its own table).
+	SkipPlugin string
 	// Exclude skips the hooks of one mod (the re-entry rule: a mod's `$`
 	// call is not heard by the hook that made it). Set by the host.
 	exclude *hookRef
@@ -352,6 +355,21 @@ func (f *FuncRef) Release() {
 		f.mod.releaseRef(f.ID)
 	}
 }
+
+// Native is a value a noun hands a mod that stands there as a JS value
+// built in the mod's runtime ($.ui.resolve's element constructors).
+// NativeJS is the source of a function `(call) => value`, run once per
+// mod and Native; call(...args) runs NativeCall synchronously on the
+// mod's loop (bounded by NativeTimeout), its arguments exported and its
+// answer imported. Exported again, the value is the same Native. A
+// Native is a map key: it must be comparable.
+type Native interface {
+	NativeJS() string
+	NativeCall(ctx context.Context, args []Value) (Value, error)
+}
+
+// NativeTimeout bounds one synchronous NativeCall.
+const NativeTimeout = 5 * time.Second
 
 // Refusal is an error shown as written (a `{ deny }` reason, a policy
 // refusal), not prefixed by the plugin and member.

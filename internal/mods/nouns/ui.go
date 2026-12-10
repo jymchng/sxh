@@ -110,7 +110,7 @@ func init() {
 		{Name: "blit", Event: host.EventSame, Call: func(c *host.Call) (host.Value, error) {
 			return clientAnswer(c, "ui.blit", jsrt.NewObject("deny", "no surface has it mounted"))
 		}},
-		{Name: "resolve", Kind: host.Sync, Call: func(*host.Call) (host.Value, error) { return jsrt.Undefined{}, nil }, Wrap: resolveWrap},
+		{Name: "resolve", Kind: host.Sync, Call: resolveTable, Wrap: resolveWrap},
 		{Name: "log", Event: host.EventSame, InOrder: true, Input: func(c *host.Call) (host.Value, error) {
 			t, ok := arg(c, 0).(string)
 			if !ok {
@@ -461,43 +461,34 @@ func renderComponent(c *host.Call) (host.Value, error) {
 	return v, nil
 }
 
-// resolveWrap builds $.ui.resolve: the surface's frozen table of element
-// constructors (a read, not a dispatch).
+// resolveTable is $.ui.resolve: the table the ui.resolve chain answered
+// for the calling plugin, the surface and the component (a read, not a
+// dispatch: the engine resolved it at load).
+func resolveTable(c *host.Call) (host.Value, error) {
+	e := arg(c, 0)
+	surface, _ := field(e, "surface").(string)
+	comp, _ := field(e, "component").(string)
+	var s *render.Session
+	if h := c.Host(); h != nil {
+		s = render.For(h)
+	}
+	if s == nil {
+		s = render.NewSession("", nil, nil, nil)
+	}
+	return s.Table(c.Mod.Name, surface, comp), nil
+}
+
+// resolveWrap checks $.ui.resolve's argument in the mod (Claude Code's
+// texts) and keeps the table for a surface and component.
 const resolveWrap = `(call) => {
-  const TABLES = {
-    terminal: ['Box','Text','Button','Input','Select','Link','Code','Markdown','Progress','Client','Raster','Image'],
-    desktop: ['Box','Text','Button','Input','Select','Svg','Link','Code','Markdown','Progress','Client','Shader','Image'],
-    mobile: ['Box','Text','Button','Input','Select','Svg','Link','Code','Markdown','Progress','Shader','Image'],
-    vscode: ['Box','Text','Button','Input','Select','Svg','Link','Code','Markdown','Progress','Image'],
-  };
-  const flat = (list, out) => {
-    for (const c of list) {
-      if (Array.isArray(c)) flat(c, out);
-      else if (c === null || c === undefined || c === false || c === true) continue;
-      else out.push(typeof c === 'number' ? String(c) : c);
-    }
-    return out;
-  };
-  const make = (type) => {
-    const ctor = function (props, ...rest) {
-      const p = Object.assign({}, props || {});
-      const kids = flat([p.children, rest], []);
-      delete p.children;
-      const el = { type, props: p };
-      if (kids.length > 0) el.children = kids;
-      return el;
-    };
-    Object.defineProperty(ctor, 'name', { value: type });
-    return ctor;
-  };
-  const built = {};
-  for (const s of Object.keys(TABLES)) {
-    const t = {};
-    for (const n of TABLES[s]) t[n] = make(n);
-    built[s] = Object.freeze(t);
-  }
+  const SURFACES = ['terminal', 'desktop', 'mobile', 'vscode'];
   return function resolve(e) {
-    if (e === null || typeof e !== 'object') throw new TypeError('$.ui.resolve takes the ui.render hook\'s e');
-    return built[e.surface] || built.terminal;
+    if (e === null || typeof e !== 'object' || !SURFACES.includes(e.surface)) {
+      throw new TypeError('$.ui.resolve takes a ui.render argument (e.surface names the surface)');
+    }
+    if (typeof e.component !== 'string' || e.component === '') {
+      throw new TypeError('$.ui.resolve takes a ui.render argument (e.component "' + String(e.component ?? '') + '" is not a component the engine draws)');
+    }
+    return call({ surface: e.surface, component: e.component, plugin: e.plugin });
   };
 }`

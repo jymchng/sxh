@@ -183,6 +183,14 @@ func Validate(surface, site, plugin string, tree host.Value) (*Drawing, error) {
 	if err != nil {
 		return nil, &Problem{Site: site, Text: err.Error()}
 	}
+	if f, ok := out.(fragment); ok {
+		// A withheld element at the root: its children in a plain Box.
+		root := map[string]any{"type": "Box", "props": map[string]any{}}
+		if len(f) > 0 {
+			root["children"] = []any(f)
+		}
+		out = root
+	}
 	w.d.Tree = out
 	b, _ := json.Marshal(out)
 	if len(b) > MaxChars {
@@ -278,6 +286,9 @@ func (w *walker) element(o *jsrt.Object, depth int) (any, error) {
 		w.d.Engine = append(w.d.Engine, int(f))
 		return map[string]any{"type": "engine", "ref": int(f)}, nil
 	}
+	if isFragment(tag) {
+		return w.fragment(o, depth)
+	}
 	if !w.table[tag] {
 		if _, known := props[tag]; known || tag == "Shader" {
 			return nil, errf("%s, which the %s does not draw", tag, w.surface)
@@ -372,6 +383,10 @@ func (w *walker) element(o *jsrt.Object, depth int) (any, error) {
 				x, err := w.node(c, depth+1, false)
 				if err != nil {
 					return nil, err
+				}
+				if f, ok := x.(fragment); ok {
+					kids = append(kids, f...)
+					continue
 				}
 				kids = append(kids, x)
 			}
@@ -684,4 +699,30 @@ var missingHandler = map[string]string{
 	"Input":    "an Input without an onSubmit function; a render hook draws one with <Input key onSubmit>",
 	"Select":   "a Select without an onSelect function; a render hook draws one with <Select key options onSelect>",
 	"Markdown": "a pressable Markdown without an onLinkPress function; a render hook draws one with <Markdown key text onLinkPress>",
+}
+
+// fragment is a withheld element's children, drawn in its place.
+type fragment []any
+
+func (w *walker) fragment(o *jsrt.Object, depth int) (any, error) {
+	cv, _ := o.Get("children")
+	var out fragment
+	for _, c := range asList(cv) {
+		if c == nil || c == false || c == true {
+			continue
+		}
+		if _, u := c.(jsrt.Undefined); u {
+			continue
+		}
+		x, err := w.node(c, depth+1, false)
+		if err != nil {
+			return nil, err
+		}
+		if f, ok := x.(fragment); ok {
+			out = append(out, f...)
+			continue
+		}
+		out = append(out, x)
+	}
+	return out, nil
 }

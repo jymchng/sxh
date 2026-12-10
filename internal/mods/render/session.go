@@ -59,6 +59,11 @@ type Session struct {
 	mountSeq  int64
 	shipped   map[string]bool
 
+	// ui.resolve's tables by plugin, surface and component (resolve.go).
+	resolved     map[string]*jsrt.Object
+	resolvedRefs []*host.FuncRef
+	resolving    chan struct{}
+
 	invMu      sync.Mutex
 	invLast    time.Time
 	invPending bool
@@ -334,6 +339,7 @@ func (s *Session) OnChange() {
 		p.closed("", nil)
 		s.ephemeral(event.ModsPane, map[string]any{"op": "close", "pane": p.dto()})
 	}
+	s.startResolve()
 	l := s.List()
 	s.ephemeral(event.ModsChanged, listPayload(l))
 	s.invalidated("", "", "")

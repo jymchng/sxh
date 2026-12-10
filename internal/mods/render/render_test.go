@@ -525,3 +525,56 @@ test('input and select', async ($) => {
 		t.Fatalf("speak: %q", got)
 	}
 }
+
+// MOD-80: a ui.resolve hook restyles an element for every other plugin
+// and withholds one (drawn as a fragment); a press on a restyled Button
+// still runs the drawing plugin's closure; the hook's own plugin draws
+// with the engine's table.
+func TestResolveHooks(t *testing.T) {
+	style := `export const register = (on) => {
+  on('ui.resolve', async ($, e, next) => {
+    const table = await next(e)
+    return {
+      ...table,
+      Text: (p) => table.Text({ ...p, color: 'magenta' }),
+      Button: (p) => table.Button({ ...p, label: '[' + p.label + ']' }),
+      Link: undefined,
+    }
+  })
+  on('ui.render', { component: 'StatusLine' }, ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>own</Text>
+  })
+}`
+	band := `import { atom, read, update } from 'claude-code'
+const n = atom({ plugin: 'band', key: 'n' }, 0)
+export const register = (on) => {
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e) => {
+    const { Box, Text, Button, Link } = $.ui.resolve(e)
+    const count = await read($, n)
+    return <Box><Text>count {String(count)}</Text><Link href="https://example.com">site</Link><Button key="inc" label="Inc" onPress={() => update($, n, (x) => x + 1)} /></Box>
+  })
+}`
+	s, _, em := open(t, writeMod(t, "style", style), writeMod(t, "band", band))
+	ctx := context.Background()
+	r, err := s.Render(ctx, render.RenderParams{Component: "AbovePrompt", Plugin: "band", RequestID: "band"})
+	if err != nil || r.Engine {
+		t.Fatalf("band: %+v %v %v", r, err, em.of("mods.notice"))
+	}
+	j := treeJSON(t, r.Tree)
+	if !strings.Contains(j, `"color":"magenta"`) || !strings.Contains(j, `"label":"[Inc]"`) || strings.Contains(j, `"Link"`) || !strings.Contains(j, `"site"`) {
+		t.Fatalf("tree %s", j)
+	}
+	if _, err := s.UIEvent(ctx, render.UIEventParams{Kind: "press", Component: "AbovePrompt", Plugin: "band", RequestID: "band", Element: "inc"}); err != nil {
+		t.Fatal(err)
+	}
+	em.waitFor(t, "mods.invalidate", 1)
+	r2, _ := s.Render(ctx, render.RenderParams{Component: "AbovePrompt", Plugin: "band", RequestID: "band"})
+	if j := treeJSON(t, r2.Tree); !strings.Contains(j, `"count ","1"`) {
+		t.Fatalf("after the press %s", j)
+	}
+	own, _ := s.Render(ctx, render.RenderParams{Component: "StatusLine"})
+	if j := treeJSON(t, own.Tree); strings.Contains(j, "magenta") {
+		t.Fatalf("the hook's own plugin drew with its restyle: %s", j)
+	}
+}
