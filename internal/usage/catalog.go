@@ -20,6 +20,17 @@ const anthropicVersion = "2023-06-01"
 // default model, and fallback targets. hc is used for discovery (nil =
 // netx.Client(0)).
 func BuildCatalog(cfg *config.Config, hc *http.Client) *providers.Catalog {
+	return BuildCatalogWithKeys(cfg, hc, nil)
+}
+
+// AddKeyFunc gives a provider's discovery requests its other key
+// sources (application.Services.DiscoveryKey): its apiKeyHelper, then
+// the key stored with `sxh auth set`.
+type AddKeyFunc func(provider string) func(context.Context, http.Header) (http.Header, error)
+
+// BuildCatalogWithKeys is BuildCatalog whose discovery requests take a
+// key from addKey when their environment holds none.
+func BuildCatalogWithKeys(cfg *config.Config, hc *http.Client, addKey AddKeyFunc) *providers.Catalog {
 	specs := make([]providers.ProviderSpec, 0, len(cfg.Providers.Registry))
 	for name, pc := range cfg.Providers.Registry {
 		spec := providers.ProviderSpec{
@@ -36,6 +47,9 @@ func BuildCatalog(cfg *config.Config, hc *http.Client) *providers.Catalog {
 			spec.Discoverer = discoverer(pc, hc)
 			if spec.Discoverer != nil && cfg.DataDir != "" {
 				spec.Discoverer.CachePath = ModelCachePath(cfg.DataDir, name)
+			}
+			if spec.Discoverer != nil && addKey != nil {
+				spec.Discoverer.AddKey = addKey(name)
 			}
 		}
 		specs = append(specs, spec)

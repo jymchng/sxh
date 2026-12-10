@@ -1,0 +1,284 @@
+package application
+
+import (
+	"context"
+	"net/http"
+	"os"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/credstore"
+	"github.com/sxh-io/sxh/internal/providers"
+)
+
+// Provider keys (docs/configuration.md, "API keys and the daemon").
+//
+// A request's key comes from, in order (Claude Code's order: its
+// ANTHROPIC_API_KEY, then apiKeyHelper, then the key of its /login):
+//
+//  1. the provider's apiKeyEnv in the session's settings env;
+//  2. the provider's apiKeyEnv in sxh-daemon's environment;
+//  3. the provider's apiKeyHelper;
+//  4. the key `sxh auth set <provider>` stored (Keychain, secret
+//     service or credentials.json), read per request with a 10 s cache,
+//     so set and remove need no restart.
+//
+// An authorization header (headerEnv, customHeadersEnv, a headers
+// helper) replaces the key header whatever its source. Without any, a
+// request fails with providers.NoKeyError, which names the fix.
+
+// keyStore is the daemon's view of the stored keys (opened lazily: a
+// daemon whose providers all have their key in the environment never
+// runs security or secret-tool).
+type keyStore struct {
+	once  sync.Once
+	open  func() *credstore.Store
+	cache *credstore.Cached
+}
+
+func newKeyStore(open func() *credstore.Store) *keyStore {
+	if open == nil {
+		open = credstore.Open
+	}
+	return &keyStore{open: open}
+}
+
+func (k *keyStore) get() *credstore.Cached {
+	if k == nil {
+		return nil
+	}
+	k.once.Do(func() { k.cache = credstore.NewCached(k.open()) })
+	return k.cache
+}
+
+// Key is provider's stored key ("" when none).
+func (k *keyStore) Key(ctx context.Context, provider string, fresh bool) (string, string) {
+	return k.get().Key(ctx, provider, fresh)
+}
+
+// providerKey is the key source of a provider's requests when its
+// apiKeyEnv gives none: the helper, then the stored key, else a
+// NoKeyError (Keyless when the provider names a key variable or its
+// headers may authenticate: the request is then sent without a key).
+func providerKey(name string, pc config.ProviderConfig, keys *keyStore) providers.KeyFunc {
+	return func(ctx context.Context, refresh bool) (string, error) {
+		if pc.APIKeyHelper != "" {
+			return pc.HelperKey(ctx, refresh)
+		}
+		if k, _ := keys.Key(ctx, name, refresh); k != "" {
+			return k, nil
+		}
+		if pc.HasAuthHeader() || pc.CustomHeadersHelper != "" {
+			return "", nil
+		}
+		env := pc.APIKeyEnv
+		if env == "" && pc.Type == "anthropic" {
+			env = config.EnvAnthropicKey
+		}
+		return "", &providers.NoKeyError{Provider: name, Env: env, Keyless: pc.APIKeyEnv != ""}
+	}
+}
+
+// ProviderKeyFunc is providerKey of a configured provider (nil for an
+// unknown one), for the model catalog's discovery requests.
+func (s *Services) ProviderKeyFunc(name string) providers.KeyFunc {
+	pc, ok := s.cfg.Providers.Registry[name]
+	if !ok || (pc.Type != "openai" && pc.Type != "anthropic") {
+		return nil
+	}
+	return providerKey(name, pc, s.keys)
+}
+
+// ProviderKeyMissing reports whether a provider has no key for requests
+// made under lookup (nil: the daemon's environment): no apiKeyEnv value,
+// helper, stored key or authorization header.
+func (s *Services) ProviderKeyMissing(ctx context.Context, name string, lookup func(string) (string, bool)) bool {
+	pc, ok := s.cfg.Providers.Registry[name]
+	if !ok || (pc.Type != "openai" && pc.Type != "anthropic") {
+		return false
+	}
+	if pc.APIKeyFrom(lookup) != "" || pc.APIKeyHelper != "" || pc.CustomHeadersHelper != "" || authHeaderSet(pc, lookup) {
+		return false
+	}
+	k, _ := s.keys.Key(ctx, name, false)
+	return k == ""
+}
+
+// authHeaderSet reports whether the provider's header settings resolve
+// to an authorization header under lookup.
+func authHeaderSet(pc config.ProviderConfig, lookup func(string) (string, bool)) bool {
+	h, err := pc.RequestHeadersFrom(lookup)
+	if err != nil {
+		return false
+	}
+	return h.Get("Authorization") != "" || (pc.Type == "anthropic" && h.Get("X-Api-Key") != "")
+}
+
+// SetCarriedKeyEnv records the variables the previous daemon's restart
+// carried from its caller (runtime.keys reports them as "restart").
+func (s *Services) SetCarriedKeyEnv(names []string) {
+	s.keyEnvMu.Lock()
+	defer s.keyEnvMu.Unlock()
+	s.carriedKeyEnv = map[string]bool{}
+	for _, n := range names {
+		s.carriedKeyEnv[n] = true
+	}
+}
+
+// CarriedKeyEnv lists the variables carried by restarts (sorted).
+func (s *Services) CarriedKeyEnv() []string {
+	s.keyEnvMu.Lock()
+	defer s.keyEnvMu.Unlock()
+	out := make([]string, 0, len(s.carriedKeyEnv))
+	for n := range s.carriedKeyEnv {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// keyEnvVars is KeyEnvNames of the running configuration and of the
+// settings files as they are now (what the successor of a restart will
+// load), so a provider added since the start can get its key.
+func (s *Services) keyEnvVars() []config.KeyEnvVar {
+	vars := s.cfg.KeyEnvNames()
+	if s.reloadConfig != nil {
+		if fresh, err := s.reloadConfig(); err == nil && fresh != nil {
+			seen := map[string]bool{}
+			for _, v := range vars {
+				seen[v.Name] = true
+			}
+			for _, v := range fresh.KeyEnvNames() {
+				if !seen[v.Name] {
+					vars = append(vars, v)
+				}
+			}
+			sort.Slice(vars, func(i, j int) bool { return vars[i].Name < vars[j].Name })
+		}
+	}
+	return vars
+}
+
+// SetConfigReloader installs how runtime.keys and runtime.restart read
+// the settings files as the next daemon will (cmd/sxh-daemon: the same
+// LoadRuntime call as at start).
+func (s *Services) SetConfigReloader(fn func() (Config, error)) { s.reloadConfig = fn }
+
+// RestartEnv filters the variables a runtime.restart caller sent: only
+// credential variables are kept (with a value without NUL); the others
+// are returned as ignored (names only).
+func (s *Services) RestartEnv(in map[string]string) (keep map[string]string, ignored []string) {
+	allowed := map[string]bool{}
+	for _, v := range s.keyEnvVars() {
+		allowed[v.Name] = true
+	}
+	keep = map[string]string{}
+	for name, value := range in {
+		if !allowed[name] || value == "" || strings.ContainsRune(value, 0) {
+			ignored = append(ignored, name)
+			continue
+		}
+		keep[name] = value
+	}
+	sort.Strings(ignored)
+	return keep, ignored
+}
+
+// KeyStatus answers runtime.keys: each provider's key source and the
+// credential variables of the daemon's environment, never a value; a
+// caller's hashes are compared here (credstore.EnvHash).
+func (s *Services) KeyStatus(ctx context.Context, p RuntimeKeysParams) RuntimeKeysResult {
+	out := RuntimeKeysResult{Store: s.keys.get().Name(), Default: s.cfg.Providers.Default,
+		Providers: []KeyProvider{}, Variables: []KeyVariable{}}
+	names := make([]string, 0, len(s.cfg.Providers.Registry))
+	for n := range s.cfg.Providers.Registry {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		pc := s.cfg.Providers.Registry[name]
+		if pc.Type != "openai" && pc.Type != "anthropic" {
+			continue
+		}
+		kp := KeyProvider{Name: name, Type: pc.Type, Env: pc.APIKeyEnv, Helper: pc.APIKeyHelper != "",
+			Headers: pc.HasAuthHeader() || pc.CustomHeadersHelper != ""}
+		envKey := pc.APIKeyFrom(nil)
+		kp.EnvSet = envKey != ""
+		stored, backend := s.keys.Key(ctx, name, false)
+		kp.Stored, kp.StoredIn = stored != "", backend
+		switch {
+		case authHeaderSet(pc, nil):
+			kp.Source = "headers"
+		case kp.EnvSet:
+			kp.Source, kp.KeyID = "env", credstore.ShortHash(envKey)
+		case kp.Helper:
+			kp.Source = "helper"
+		case kp.Stored:
+			kp.Source, kp.KeyID = "stored", credstore.ShortHash(stored)
+		case pc.CustomHeadersHelper != "":
+			kp.Source = "headers"
+		default:
+			kp.Source = "none"
+		}
+		out.Providers = append(out.Providers, kp)
+	}
+	carried := map[string]bool{}
+	for _, n := range s.CarriedKeyEnv() {
+		carried[n] = true
+	}
+	for _, v := range s.keyEnvVars() {
+		value := os.Getenv(v.Name)
+		kv := KeyVariable{Name: v.Name, Role: v.Role, Providers: v.Providers, Set: value != ""}
+		if kv.Set {
+			kv.Source = "launch"
+			if carried[v.Name] {
+				kv.Source = "restart"
+			}
+		}
+		if h, ok := p.Hashes[v.Name]; ok {
+			m := value != "" && h != "" && credstore.EnvHash(p.Salt, v.Name, value) == h
+			kv.Match = &m
+		}
+		out.Variables = append(out.Variables, kv)
+	}
+	return out
+}
+
+// discoveryKey completes a discovery request's headers with the
+// provider's helper or stored key (providers.Discoverer.AddKey).
+func discoveryKey(typ string, key providers.KeyFunc) func(context.Context, http.Header) (http.Header, error) {
+	return func(ctx context.Context, h http.Header) (http.Header, error) {
+		if h.Get("Authorization") != "" || h.Get("X-Api-Key") != "" {
+			return h, nil
+		}
+		k, err := key(ctx, false)
+		if nk, ok := providers.AsNoKey(err); ok && nk.Keyless {
+			return h, nil
+		}
+		if err != nil || k == "" {
+			return h, err
+		}
+		h = h.Clone()
+		if h == nil {
+			h = http.Header{}
+		}
+		if typ == "anthropic" {
+			h.Set("x-api-key", k)
+		} else {
+			h.Set("Authorization", "Bearer "+k)
+		}
+		return h, nil
+	}
+}
+
+// DiscoveryKey is discoveryKey of a configured provider (nil when it
+// has no key function).
+func (s *Services) DiscoveryKey(name string) func(context.Context, http.Header) (http.Header, error) {
+	f := s.ProviderKeyFunc(name)
+	if f == nil {
+		return nil
+	}
+	return discoveryKey(s.cfg.Providers.Registry[name].Type, f)
+}

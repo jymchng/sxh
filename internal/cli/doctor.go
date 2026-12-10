@@ -157,6 +157,26 @@ func doctor(ctx context.Context, w io.Writer) int {
 			}
 		}
 	}
+	// Each provider's key: where it comes from, whether sxh-daemon has
+	// it, and the command that fixes it (values never; this shell's are
+	// compared by salted hash).
+	if cfg != nil && !cfg.Unconfigured() {
+		if rows, _, err := keyRows(ctx, c, cfg); err == nil && len(rows) > 0 {
+			fmt.Fprintln(w)
+			fmt.Fprintln(w, "API keys")
+			for _, r := range rows {
+				fmt.Fprintln(w, "- "+keyLine(r))
+				switch {
+				case r.Source == "none":
+					warnings = append(warnings, fmt.Sprintf("provider %s has no API key\n  Fix: %s", r.Name, keyFix(r)))
+				case r.Daemon && r.Env != "" && r.InShell && !r.InDaemon && r.Source != "headers":
+					warnings = append(warnings, fmt.Sprintf("this shell has $%s but sxh-daemon does not\n  Fix: sxh daemon restart (it carries the provider key variables of this shell)", r.Env))
+				case r.Daemon && r.SameAsShell != nil && !*r.SameAsShell:
+					warnings = append(warnings, fmt.Sprintf("$%s differs between this shell and sxh-daemon\n  Fix: sxh daemon restart (it carries the provider key variables of this shell)", r.Env))
+				}
+			}
+		}
+	}
 	// The settings files of this directory, validated by sxh-daemon's
 	// settings package without a trust decision (and without a running
 	// daemon, as Claude Code's doctor).
@@ -229,13 +249,15 @@ func authSource(a string) string {
 		return "helper command (apiKeyHelper)"
 	case "headers":
 		return "request headers"
+	case "stored":
+		return "stored key (sxh auth set)"
 	}
 	return "none"
 }
 
 // ---- auth ----
 
-const noSignIn = "sxh has no account sign-in: each provider authenticates with apiKeyEnv, apiKeyHelper or headers in ~/.sxh/settings.json (see `sxh auth status`)"
+const noSignIn = "sxh has no account sign-in: each provider authenticates with apiKeyEnv, apiKeyHelper or headers in ~/.sxh/settings.json, or a key stored with `sxh auth set <provider>` (see `sxh auth status`)"
 
 func authCommand() *cmdline.Command {
 	return &cmdline.Command{
@@ -248,80 +270,10 @@ func authCommand() *cmdline.Command {
 				Options: []*cmdline.Option{{Flags: "--json", Desc: "Write the result as one JSON line", Hidden: true}}}, noSignIn),
 			{Name: "status", Summary: "Show authentication status",
 				Options: []*cmdline.Option{opt("--json", "Output as JSON (default)"), opt("--text", "Output as plain text")},
-				Run:     viaDaemon(authStatusCmd, nil)},
+				Run:     authStatusRun},
+			authSetCommand(), authRemoveCommand(),
 		},
 	}
-}
-
-// authStatusCmd prints where each provider takes its credentials from
-// (model.list providers[].auth). The JSON keeps Claude Code's keys
-// (loggedIn, authMethod, configDirectory, projectsDirectory) and adds
-// `providers`. As in Claude Code the status is 1 when nothing is
-// signed in: here, when no provider has a credential source.
-func authStatusCmd(ctx context.Context, c *client.Client, w io.Writer, p *cmdline.Parsed) error {
-	ml, err := c.ModelListWith(ctx, client.ModelListOptions{})
-	if err != nil {
-		return err
-	}
-	type prov struct {
-		Name         string `json:"name"`
-		Type         string `json:"type"`
-		Auth         string `json:"auth"`
-		BaseURL      string `json:"baseUrl,omitempty"`
-		DefaultModel string `json:"defaultModel,omitempty"`
-		Default      bool   `json:"default,omitempty"`
-	}
-	var provs []prov
-	logged, method := false, "none"
-	for _, mp := range ml.Providers {
-		if mp.Type == config.ProviderTypeUnconfigured {
-			continue
-		}
-		auth := mp.Auth
-		if auth == "" {
-			auth = "none"
-		} else {
-			logged = true
-		}
-		isDefault := mp.Name == ml.Default.Provider
-		if isDefault || method == "none" {
-			switch mp.Auth {
-			case "env":
-				method = "api_key"
-			case "helper":
-				method = "api_key_helper"
-			case "headers":
-				method = "headers"
-			}
-		}
-		provs = append(provs, prov{Name: mp.Name, Type: mp.Type, Auth: auth, BaseURL: mp.BaseURL, DefaultModel: mp.DefaultModel, Default: isDefault})
-	}
-	if p.Has("text") {
-		if len(provs) == 0 {
-			fmt.Fprintln(w, "No provider is configured. Add one under \"providers\" in ~/.sxh/settings.json.")
-		}
-		for _, pr := range provs {
-			line := fmt.Sprintf("%s: key from %s", pr.Name, authSource(strings.TrimSuffix(pr.Auth, "none")))
-			if pr.BaseURL != "" {
-				line += " · " + pr.BaseURL
-			}
-			fmt.Fprintln(w, line)
-		}
-	} else {
-		if provs == nil {
-			provs = []prov{}
-		}
-		out := map[string]any{
-			"loggedIn": logged, "authMethod": method, "providers": provs,
-			"configDirectory": sxhhome.Dir(), "projectsDirectory": filepath.Join(sxhhome.Dir(), "projects"),
-		}
-		b, _ := json.MarshalIndent(out, "", "  ")
-		fmt.Fprintln(w, string(b))
-	}
-	if !logged {
-		return exitCode(1)
-	}
-	return nil
 }
 
 // doctorView is what `sxh-daemon doctor-settings` prints: the settings

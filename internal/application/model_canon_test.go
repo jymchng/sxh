@@ -21,7 +21,7 @@ func TestCanonicalModelResolvesAliases(t *testing.T) {
 		"gw": {Type: "openai", Model: "gpt-6-luna", BaseURL: "http://127.0.0.1:1", APIKeyEnv: "SXH_TEST_NO_KEY",
 			Models: []config.ModelConfig{{ID: "gpt-6-luna"}, {ID: "gpt-6-terra", Aliases: []string{"opus"}}}},
 	}
-	reg, err := buildProviders(&cfg)
+	reg, err := buildProviders(&cfg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

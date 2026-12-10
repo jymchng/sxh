@@ -124,7 +124,8 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		}),
 	)
 
-	provReg, err := buildProviders(cfg)
+	keys := newKeyStore(opts.KeyStore)
+	provReg, err := buildProviders(cfg, keys)
 	if err != nil {
 		_ = engine.Shutdown(context.Background())
 		_ = db.Close()
@@ -182,6 +183,7 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		maxIterations:  cfg.Workers.MaxTurnIterations,
 		retryPolicy:    retryPolicy(cfg),
 		netEnvs:        newNetEnvs(cfg, logger),
+		keys:           keys,
 		start:          time.Now().UTC(),
 		execCtx:        execCtx,
 		execCancel:     execCancel,
@@ -288,7 +290,7 @@ func providerTimeoutsFrom(cfg *config.Config, pc config.ProviderConfig, lookup n
 	return providers.ResolveTimeouts(lookup, own, api, idleCfg)
 }
 
-func buildProviders(cfg *config.Config) (*providers.Registry, error) {
+func buildProviders(cfg *config.Config, keys *keyStore) (*providers.Registry, error) {
 	reg := providers.NewRegistry(cfg.Providers.Default)
 	for name, pc := range cfg.Providers.Registry {
 		// CLAUDE_CODE_SUBPROCESS_ENV_SCRUB also strips the providers'
@@ -318,7 +320,7 @@ func buildProviders(cfg *config.Config) (*providers.Registry, error) {
 			}
 			header, idle := providerTimeouts(cfg, pc)
 			reg.Register(openai.New(openai.Options{
-				Name: name, BaseURL: pc.BaseURL, APIKey: pc.APIKeyFrom(nil), Key: providerKey(pc), Model: pc.Model,
+				Name: name, BaseURL: pc.BaseURL, APIKey: pc.APIKeyFrom(nil), Key: providerKey(name, pc, keys), Model: pc.Model,
 				Timeout: header, IdleTimeout: idle, Header: hdr, FromEnv: providerEnv(cfg, pc), HeaderHelper: providerHeaderHelper(pc),
 				CacheControl:   providers.CacheControlPolicy{Force: pc.CacheControl.Ptr(), Models: pc.ModelCacheControl()},
 				PromptCacheKey: pc.PromptCacheKey.Ptr(), PromptCacheRetention: pc.PromptCacheRetention,
@@ -331,7 +333,7 @@ func buildProviders(cfg *config.Config) (*providers.Registry, error) {
 			}
 			header, idle := providerTimeouts(cfg, pc)
 			reg.Register(anthropic.New(anthropic.Options{
-				Name: name, BaseURL: pc.BaseURL, APIKey: pc.APIKeyFrom(nil), Key: providerKey(pc), Model: pc.Model,
+				Name: name, BaseURL: pc.BaseURL, APIKey: pc.APIKeyFrom(nil), Key: providerKey(name, pc, keys), Model: pc.Model,
 				Timeout: header, IdleTimeout: idle, Header: hdr, FromEnv: providerEnv(cfg, pc), HeaderHelper: providerHeaderHelper(pc),
 			}))
 		case config.ProviderTypeUnconfigured:

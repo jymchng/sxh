@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/autofixpr"
+	"github.com/sxh-io/sxh/internal/credstore"
 	"github.com/sxh-io/sxh/internal/envx"
 	"os"
 	"os/signal"
@@ -33,6 +34,9 @@ import (
 
 func main() {
 	envx.ApplyTmpDir()
+	// A key stored with `sxh auth set` selects its provider when none
+	// is configured (config.LoadRuntime).
+	config.StoredKey = credstore.Probe
 	// The process shim: this binary supervising one shell command so it
 	// outlives the daemon (internal/procs/shim.go).
 	if procs.IsShim(os.Args) {
@@ -178,6 +182,13 @@ func main() {
 	if err != nil {
 		failed("daemon: %v", err)
 	}
+	// runtime.keys and runtime.restart read the settings files as the
+	// next daemon will, so a provider added since the start can get its
+	// key from `sxh daemon restart`.
+	app.SetConfigReloader(func() (*config.Config, error) { return config.LoadRuntime(*cfgPath, nil) })
+	if inh != nil {
+		app.SetCarriedKeyEnv(inh.CarriedEnv)
+	}
 
 	srv := server.New(app, cfg)
 	// One socket per open session beside the control socket (feature
@@ -268,10 +279,10 @@ func main() {
 	// its sockets (restart.go).
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
-	restarts := make(chan time.Duration, 1)
-	srv.SetRestartHandler(func(drain time.Duration) error {
+	restarts := make(chan restartRequest, 1)
+	srv.SetRestartHandler(func(drain time.Duration, env map[string]string) error {
 		select {
-		case restarts <- drain:
+		case restarts <- restartRequest{drain: drain, env: env}:
 			return nil
 		default:
 			return errors.New("a restart is already under way")
@@ -283,7 +294,7 @@ func main() {
 	// only flag the daemon, which then kept running).
 wait:
 	for {
-		var drain time.Duration
+		var req restartRequest
 		select {
 		case <-ctx.Done():
 			logger.Info("shutting down", "reason", "signal")
@@ -292,10 +303,12 @@ wait:
 			logger.Info("shutting down", "reason", "runtime.shutdown")
 			break wait
 		case <-hup:
-			drain = server.DefaultRestartDrain
-		case drain = <-restarts:
+			// SIGHUP has no caller: the new daemon keeps this one's
+			// environment.
+			req = restartRequest{drain: server.DefaultRestartDrain}
+		case req = <-restarts:
 		}
-		if err := r.handOver(ctx, drain); err != nil {
+		if err := r.handOver(ctx, req.drain, req.env); err != nil {
 			logger.Error("restart failed; this daemon keeps serving", "err", err)
 			continue
 		}

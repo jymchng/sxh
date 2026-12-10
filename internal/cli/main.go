@@ -241,6 +241,10 @@ func stopDaemon(ctx context.Context, cfg *config.Config) (string, error) {
 	return how, fmt.Errorf("the daemon (%s) is still answering on %s after 10s", how, cfg.Socket.Path)
 }
 
+// restartCarried names the variables the last restartDaemon carried
+// from this shell to the new daemon.
+var restartCarried []string
+
 // restartDaemon restarts the daemon of cfg in place (runtime.restart;
 // SIGHUP to the pid file's process when the socket does not answer): the
 // new daemon process inherits the control socket and every session
@@ -253,15 +257,26 @@ func restartDaemon(ctx context.Context, cfg *config.Config, drain time.Duration)
 	c, err := client.DialUnix(dctx, cfg.Socket.Path, client.Options{Token: os.Getenv("SXH_AUTH_TOKEN")})
 	cancel()
 	if err == nil {
-		var res struct {
-			PID int `json:"pid"`
+		// The provider key variables of this shell go to the new daemon
+		// (runtime.keys names them; values only over the socket, never
+		// on a command line or in a log). A variable this shell has not
+		// set stays as the old daemon had it.
+		env := map[string]string{}
+		kctx, kcancel := context.WithTimeout(ctx, 15*time.Second)
+		if st, kerr := c.Keys(kctx, nil); kerr == nil {
+			env = client.CallerKeyEnv(st, os.LookupEnv)
 		}
+		kcancel()
 		rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		err = c.Do(rctx, "runtime.restart", map[string]any{"drain_ms": drain.Milliseconds()}, &res)
+		var res client.RestartResult
+		res, err = c.Restart(rctx, drain, env)
 		cancel()
 		_ = c.Close()
 		if err == nil && res.PID > 0 {
 			oldPID = res.PID
+		}
+		if err == nil {
+			restartCarried = res.CarriedEnv
 		}
 		var rpcErr *client.RPCError
 		if errors.As(err, &rpcErr) {
@@ -360,12 +375,27 @@ func daemonCmd(ctx context.Context, args []string) {
 			fatal("%v", err)
 		}
 		fmt.Printf("sxh daemon restarted, pid %d -> %d; its sockets stayed open\n", oldPID, newPID)
+		if len(restartCarried) > 0 {
+			fmt.Printf("Provider key variables taken from this shell: %s\n", strings.Join(restartCarried, ", "))
+		}
 	case "stop":
 		how, err := stopDaemon(ctx, cfg)
 		if err != nil {
 			fatal("%v", err)
 		}
 		fmt.Println("sxh daemon stopped,", how)
+	case "env":
+		c := dial(ctx, cfg)
+		defer c.Close()
+		asJSON := false
+		for _, a := range args[1:] {
+			if a == "--json" || a == "-json" {
+				asJSON = true
+			}
+		}
+		if err := daemonEnv(ctx, os.Stdout, c, asJSON); err != nil {
+			fatal("%v", err)
+		}
 	case "status":
 		c := dial(ctx, cfg)
 		defer c.Close()
@@ -375,7 +405,7 @@ func daemonCmd(ctx context.Context, args []string) {
 		}
 		printJSON(h)
 	default:
-		fmt.Println("usage: sxh daemon start|stop|status|restart")
+		fmt.Println("usage: sxh daemon start|stop|status|restart|env")
 		os.Exit(2)
 	}
 }
@@ -605,7 +635,8 @@ func fatal(format string, args ...any) {
 
 // Usage lists the subcommands.
 const Usage = `Commands:
-  sxh daemon start|stop|status|restart  manage the local daemon (sxh-daemon)
+  sxh daemon start|stop|status|restart|env  manage the local daemon (sxh-daemon)
+  sxh auth set|remove|status <provider>  stored API keys and where each provider's key comes from
   sxh session create|list|get|attach|archive
   sxh turn submit|cancel
   sxh events replay|subscribe

@@ -275,3 +275,10 @@ func (c *Cached) Name() string {
 	}
 	return c.Store.Name()
 }
+
+// Probe reports whether a key is stored for provider: config.StoredKey
+// of the sxh and sxh-daemon programs.
+func Probe(provider string) bool {
+	k, _, _ := Open().Get(context.Background(), provider)
+	return k != ""
+}

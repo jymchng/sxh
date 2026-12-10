@@ -28,7 +28,7 @@ type Server struct {
 	socks     *SessionSockets
 	firstLine time.Duration
 	// restart runs runtime.restart (handover.go); nil refuses it.
-	restart func(drain time.Duration) error
+	restart func(drain time.Duration, env map[string]string) error
 }
 
 // SessionSockets returns the session sockets (nil when they are off).

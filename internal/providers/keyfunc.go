@@ -12,8 +12,9 @@ import (
 )
 
 // KeyFunc supplies the API key of a request when it does not come from
-// the environment (a provider's apiKeyHelper). refresh asks for a new
-// key: the endpoint refused the last one.
+// the environment (a provider's apiKeyHelper, then the key stored with
+// `sxh auth set`). refresh asks for a new key: the endpoint refused the
+// last one. A *NoKeyError says that there is none.
 type KeyFunc func(ctx context.Context, refresh bool) (string, error)
 
 // SendWithKey sends the request build makes for a key. A key from the
@@ -72,10 +73,20 @@ func sendWithKey(ctx context.Context, hopts HTTPOptions, key KeyFunc, static str
 	if k != "" {
 		key = nil
 	}
+	var noKey *NoKeyError
 	if key != nil {
 		var err error
 		if k, err = key(ctx, false); err != nil {
-			return nil, fmt.Errorf("apiKeyHelper failed: %w", err)
+			if nk, ok := AsNoKey(err); ok {
+				if !nk.Keyless {
+					return nil, nk
+				}
+				// Sent without a key; a refusal is reported as the
+				// missing key.
+				noKey, k, key = nk, "", nil
+			} else {
+				return nil, fmt.Errorf("apiKeyHelper failed: %w", err)
+			}
 		}
 	}
 	req, err := build(k)
@@ -83,6 +94,13 @@ func sendWithKey(ctx context.Context, hopts HTTPOptions, key KeyFunc, static str
 		return nil, err
 	}
 	resp, err := hopts.Send(req)
+	if err == nil && noKey != nil && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8192))
+		resp.Body.Close()
+		e := *noKey
+		e.Status = resp.StatusCode
+		return nil, &e
+	}
 	if err != nil || key == nil || resp.StatusCode != http.StatusUnauthorized {
 		return resp, err
 	}

@@ -1,0 +1,53 @@
+package providers
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// NoKeyError is the failure of a request for which no API key was found
+// anywhere: not in the session's settings env or the daemon's
+// environment (the provider's apiKeyEnv), not from an apiKeyHelper, and
+// not stored with `sxh auth set`. A KeyFunc returns it.
+//
+// Keyless: the provider names a key variable that is unset, so the
+// request is still sent without a key (a local endpoint may need none);
+// the error replaces the endpoint's 401 or 403 answer. Otherwise the
+// provider names no key source at all and the request is not sent.
+type NoKeyError struct {
+	Provider string
+	// Env is the provider's apiKeyEnv ("" when it names none).
+	Env     string
+	Keyless bool
+	// Status is the endpoint's refusal (401 or 403) of a keyless request.
+	Status int
+}
+
+func (e *NoKeyError) Error() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "No API key for provider %q: ", e.Provider)
+	if e.Env != "" {
+		fmt.Fprintf(&b, "$%s is not set in sxh-daemon's environment or the session's settings env, and no key is stored. ", e.Env)
+	} else {
+		b.WriteString("no key is stored and the provider names no apiKeyEnv, apiKeyHelper or authorization header. ")
+	}
+	fmt.Fprintf(&b, "Run `sxh auth set %s`", e.Provider)
+	if e.Env != "" {
+		fmt.Fprintf(&b, ", or export %s and run `sxh daemon restart`", e.Env)
+	}
+	b.WriteString(".")
+	if e.Status != 0 {
+		fmt.Fprintf(&b, " (The endpoint answered %d to the request sent without a key.)", e.Status)
+	}
+	return b.String()
+}
+
+// AsNoKey extracts a *NoKeyError from an error chain.
+func AsNoKey(err error) (*NoKeyError, bool) {
+	var nk *NoKeyError
+	if errors.As(err, &nk) {
+		return nk, true
+	}
+	return nil, false
+}
