@@ -313,5 +313,24 @@
   "class": "c",
   "title": "Number of proxy tunnels (connection reuse)",
   "note": "Claude Code opens a tunnel per service client; sxh reuses one connection."
+ },
+ {
+  "id": "a-attribution-agents",
+  "field": "^body\\.messages\\[\\d+\\]\\.content(\\(len\\)|\\[\\d+\\]\\.(text|cache_control))?$",
+  "class": "a",
+  "run": "^(teams|agentbg)\\.",
+  "where": "(mate|idle|notice)#",
+  "title": "Agent and teammate requests: the a-attribution differences (attribution reminder, built-in skills list) and the subagent's deferred-tools list",
+  "note": "Same as a-attribution, on the requests of the teams and agentbg scenarios (a subagent's or teammate's first request, the lead's notification turns). Claude Code also opens a subagent's environment message with its deferred-tools list (EnterWorktree, ExitWorktree, Monitor, NotebookEdit, SendMessage, TaskStop, WebFetch, WebSearch); sxh sends that list elsewhere.",
+  "location": "internal/ccprompt (user context), internal/providers/anthropic (cache breakpoints), internal/skills (built-in list)"
+ },
+ {
+  "id": "a-headless-bg-wait",
+  "field": "^count\\[notice\\]$",
+  "class": "a",
+  "run": "^teams\\.stream-json$",
+  "title": "-p ends before a background agent finishes",
+  "note": "Claude Code 2.1.339 under -p waits for its background agents: task_notification, then a notification turn and a second result. sxh -p prints its result after the launch turn and leaves the agent running in sxh-daemon (stderr: '1 agent keeps running in sxh-daemon … sxh --resume <id>'), so the notification turn never comes.",
+  "location": "cmd/sxh (headless run loop)"
  }
 ]
