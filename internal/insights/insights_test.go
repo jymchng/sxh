@@ -273,25 +273,19 @@ func TestNothingToReport(t *testing.T) {
 	}
 }
 
-func TestLongTranscriptIsSummarized(t *testing.T) {
+// Claude Code 2.1.341 sends a long transcript whole, with no chunk
+// summaries (captured live: 90 exchanges, 76,243 characters, one call).
+func TestLongTranscriptIsSentWhole(t *testing.T) {
 	l := sampleLog("long")
 	for i := 0; i < 200; i++ {
 		l.Messages = append(l.Messages, Message{Role: "user", Time: at(100 + i), Texts: []string{strings.Repeat("x", 400)}})
 	}
-	var calls int
-	var mu sync.Mutex
-	model := func(_ context.Context, p string, n int) (string, error) {
-		mu.Lock()
-		calls++
-		mu.Unlock()
-		if n != 500 || !strings.HasPrefix(p, chunkPrompt) {
-			t.Errorf("chunk call: %d", n)
-		}
-		return "summary", nil
+	model := func(context.Context, string, int) (string, error) {
+		t.Error("a model call for the transcript")
+		return "", nil
 	}
-	text := sessionText(context.Background(), model, l)
-	if !strings.Contains(text, "[Long session - 4 parts summarized]\nsummary\n\n---\n\nsummary") || calls != 4 {
-		t.Fatalf("calls %d text %q", calls, text[:200])
+	if text := sessionText(context.Background(), model, l); text != transcriptText(l) || strings.Contains(text, "parts summarized") {
+		t.Fatalf("text %q", text[:200])
 	}
 }
 
@@ -304,7 +298,7 @@ func TestSelfAnalysisSkipped(t *testing.T) {
 }
 
 func TestPromptsAreSubstituted(t *testing.T) {
-	for _, p := range append([]string{facetPrompt, chunkPrompt, facetSchema}, glanceParts...) {
+	for _, p := range append([]string{facetPrompt, facetSchema}, glanceParts...) {
 		if strings.Contains(p, "Claude Code") {
 			t.Errorf("prompt names Claude Code: %.80q", p)
 		}
