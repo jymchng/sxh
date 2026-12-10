@@ -35,6 +35,12 @@ type Builtin struct {
 	Group string `json:"group"`
 	// Parts are the rows indented under it ("└ plugin-authoring  MCP").
 	Parts []BuiltinPart `json:"parts,omitempty"`
+	// CLI marks the built-ins `claude plugin list` shows (Claude Code
+	// 2.1.341 lists agents-md, plugin-authoring, privacy and verbs),
+	// with their category and whether they have options.
+	CLI           bool   `json:"-"`
+	Category      string `json:"-"`
+	HasUserConfig bool   `json:"-"`
 }
 
 // BuiltinPart is a part of a built-in listed under it.
@@ -49,13 +55,15 @@ func Builtins() []Builtin {
 	return []Builtin{
 		{ID: BuiltinExamplePrompts, Title: "Example prompts", Description: "The example in an empty prompt", Group: "Interface"},
 		{ID: BuiltinTips, Title: "Spinner tips", Description: "The tip line under the spinner", Group: "Interface"},
-		{ID: BuiltinVerbs, Title: "Spinner verbs", Description: "The words beside the spinner", Group: "Interface"},
+		{ID: BuiltinVerbs, Title: "Spinner verbs", Description: "The words beside the spinner", Group: "Interface", CLI: true, Category: "interface"},
 		{ID: BuiltinTitleMark, Title: "Tab title mark", Description: "The busy mark in the tab title", Group: "Interface"},
 		{ID: BuiltinTerminalProgress, Title: "Terminal progress", Description: "The busy bar while Claude works", Group: "Interface"},
 		{ID: BuiltinDiff, Title: "Diff", Description: "/diff, changed files and hunks", Group: "Commands"},
 		{ID: BuiltinExtras, Title: "Extras", Description: "/stickers and other extras", Group: "Commands"},
-		{ID: BuiltinAgentsMD, Title: "AGENTS.md", Description: "AGENTS.md as project instructions", Group: "What Claude sees"},
+		{ID: BuiltinAgentsMD, Title: "AGENTS.md", Description: "AGENTS.md as project instructions", Group: "What Claude sees",
+			CLI: true, Category: "model-input", HasUserConfig: true},
 		{ID: BuiltinPluginAuthoring, Title: "Plugin authoring", Description: "How to write and debug plugins", Group: "Skills and agents",
+			CLI: true, Category: "skills-and-agents",
 			Parts: []BuiltinPart{{Name: "plugin-authoring", Kind: "skill"}}},
 	}
 }

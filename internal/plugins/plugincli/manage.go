@@ -435,6 +435,14 @@ func (c *cli) list(args []string) int {
 		for _, p := range sd {
 			rows = append(rows, map[string]any{"id": p.ID(), "version": orDefault(p.Version, "unknown"), "scope": "user", "enabled": c.mk.Enabled(p.ID()), "installPath": p.Dir})
 		}
+		for _, b := range cliBuiltins() {
+			row := map[string]any{"id": b.ID, "version": "unknown", "scope": "user", "enabled": c.mk.Enabled(b.ID),
+				"displayName": b.Title, "summary": b.Description, "category": b.Category, "defaultEnabled": true}
+			if b.HasUserConfig {
+				row["hasUserConfig"] = true
+			}
+			rows = append(rows, row)
+		}
 		var v any = rows
 		if o.bools["available"] {
 			avail := []map[string]any{}
@@ -467,7 +475,7 @@ func (c *cli) list(args []string) int {
 		fmt.Fprintln(c.out, string(b))
 		return 0
 	}
-	if len(list) == 0 && len(sd) == 0 {
+	if len(list) == 0 && len(sd) == 0 && len(cliBuiltins()) == 0 {
 		fmt.Fprintln(c.out, "No plugins installed. Use `sxh plugin install` to install a plugin.")
 		return 0
 	}
@@ -497,7 +505,27 @@ func (c *cli) list(args []string) int {
 			fmt.Fprintf(c.out, "  %s %s\n    Version: %s\n    Path: %s\n    Status: %s\n\n", pointer, p.ID(), orDefault(p.Version, "unknown"), p.Dir, status(c.mk.Enabled(p.ID())))
 		}
 	}
+	// Claude Code 2.1.341 ends the list with the built-ins it shows on
+	// the CLI, also when nothing is installed.
+	if bs := cliBuiltins(); len(bs) > 0 {
+		fmt.Fprint(c.out, "Built-in plugins:\n\n")
+		for _, b := range bs {
+			fmt.Fprintf(c.out, "  %s %s\n    Status: %s\n\n", pointer, b.ID, status(c.mk.Enabled(b.ID)))
+		}
+	}
 	return 0
+}
+
+// cliBuiltins are the built-ins `plugin list` shows.
+func cliBuiltins() []plugins.Builtin {
+	var out []plugins.Builtin
+	for _, b := range plugins.Builtins() {
+		if b.CLI {
+			out = append(out, b)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID }) // by id, as Claude Code lists them
+	return out
 }
 
 // tokens estimates the tokens of a text (about four characters each).
