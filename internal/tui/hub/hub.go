@@ -3486,7 +3486,8 @@ func (h *Hub) emptyView(env dialogs.Env, w, room int) []string {
 		}
 		out = append(out, "")
 	}
-	expl := "Start a task below and it runs in its own session in sxh-daemon. Sessions keep working after you leave; the ones awaiting input are listed first."
+	// Claude Code 2.1.341's paragraph (capture 83), "sxh" for "Claude".
+	expl := "A different way to work with sxh: hand off a bigger task than you would chat through, and sxh organizes it in the sections above so you know when it needs you."
 	if h.loading {
 		expl = "Loading sessions from sxh-daemon…"
 	}

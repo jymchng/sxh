@@ -93,7 +93,7 @@ opened from, and what else showed in those flows.
 | Unnamed session label | First three words of the prompt and `…` | The prompt (dispatch sets the name) | Difference kept (sxh names the session at dispatch) |
 | Dispatch input | `describe a task for a new session` | `describe a task for a new session` | Matching since 2026-12-10 (was `start a task · @ for agent or workspace`; 2.1.341 capture docs/mods/captures/83) |
 | Footer | `<model> · enter to open · space to reply · ctrl+x to remove · ? for shortcuts` | same words | Aligned in f133dc5 |
-| Empty view | three groups with a line each, a paragraph | same structure, sxh words | Same structure |
+| Empty view | three groups with a line each, a paragraph | same; the paragraph is Claude Code 2.1.341's with "sxh" for "Claude" (2026-12-10); Working's line leaves out "New ones default to a git worktree" | Matching but that sentence: sxh's hub starts new sessions in the shared workspace (`Defaults{Isolate: "shared"}`, internal/tui/hub/hub.go), a worktree only after `/isolate worktree` or the form, so the sentence would be false |
 
 ## 3. Keys and confirmations
 
