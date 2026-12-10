@@ -3199,7 +3199,7 @@ var groupHelp = map[Group]string{
 	// Claude Code 2.1.341's fixed text: shown whatever the isolation
 	// (after /isolate shared or ask too), as Claude Code shows it.
 	GroupRunning: "Sessions at work, even after you exit. New ones default to a git worktree",
-	GroupIdle:     "Finished sessions wait here for you to review",
+	GroupIdle:    "Finished sessions wait here for you to review",
 }
 
 // listView renders the groups into room rows, keeping Pinned, Needs
