@@ -5,10 +5,10 @@
   \e[38;5;246m⎿\e[m  \e[38;5;246m1 action not run · rejected\e[m
 
 \e[38;5;246m●\e[m \e[1mGitCommit\e[m(add mod())
-  \e[38;5;246m⎿\e[m  \e[38;5;246mWaiting for approval…\e[m
 
 \e[38;5;246m●\e[m \e[38;5;231mRunning make slow\e[m\e[38;5;246m · 12s\e[m
   \e[38;5;246m⎿\e[m  \e[38;5;246m$ make slow (12s · 5 lines)\e[m
+
 
 
 

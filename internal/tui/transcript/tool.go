@@ -3,6 +3,7 @@ package transcript
 import (
 	"bytes"
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -57,12 +58,15 @@ type toolView struct {
 	// such a call as interrupted, `⎿  Interrupted · What should Claude
 	// do instead?`, not as rejected (BG-32).
 	stopTurn bool
+	// ws is the session's workspace: file tools name a file in it by its
+	// relative path, as Claude Code does (`Write(note.txt)`).
+	ws string
 }
 
 // inspectTool resolves a tool call's linked result, live state and
 // approval, and its phase.
 func inspectTool(s *state.Session, call *state.Item) toolView {
-	v := toolView{call: call}
+	v := toolView{call: call, ws: s.Info().WorkspacePath}
 	v.callID, v.name, v.args = toolCall(call)
 	if v.callID != "" {
 		v.result = s.ToolResult(v.callID)
@@ -326,6 +330,9 @@ const headerHang = 6
 // renderToolCall renders a tool call header and its result rows.
 func renderToolCall(it *state.Item, c RenderCtx) []string {
 	v := inspectTool(c.S, it)
+	if r, ok := toolRenderer(v.name); ok && r.HiddenUntilDone && !c.O.Detailed && (v.phase == phasePending || v.phase == phaseRunning || v.phase == phaseApproval) {
+		return nil
+	}
 	if v.phase == phaseAutoBlocked {
 		return fitLines(autoBlockedRows(v, c), c.W)
 	}
@@ -411,6 +418,7 @@ func autoBlockedRows(v toolView, c RenderCtx) []sline {
 	bold.Bold = true
 	out := []sline{{plainSpan("  "), {text: "Did not run ", sp: sub}, {text: "1", sp: bold}, {text: " call", sp: sub}}}
 	title, arg := toolTitle(v.name, v.args)
+	arg = displayArg(v.name, arg, v.ws)
 	what := term.Sanitize(title, term.Inline)
 	if arg = strings.TrimSpace(term.Sanitize(arg, term.Inline)); arg != "" {
 		what += "(" + arg + ")"
@@ -445,6 +453,7 @@ func autoBlockedRows(v toolView, c RenderCtx) []sline {
 func toolHeader(v toolView, c RenderCtx) []sline {
 	th, g := c.O.Theme, c.O.Glyphs
 	title, arg := toolTitle(v.name, v.args)
+	arg = displayArg(v.name, arg, v.ws)
 	title = term.Sanitize(title, term.Inline)
 	// The header keeps two rows: cap a huge argument before sanitising
 	// and wrapping it (64 bytes per cell covers any grapheme cluster).
@@ -536,7 +545,9 @@ func toolRows(v toolView, c RenderCtx) []sline {
 	case phasePending:
 		return one(span{text: "Waiting" + g.Ellipsis, sp: sub})
 	case phaseApproval:
-		return one(span{text: "Waiting for approval" + g.Ellipsis, sp: sub})
+		// Claude Code 2.1.341 (live) draws a call waiting for approval as
+		// its header alone: `● Write(note.txt)`, `● Update(edit.txt)`.
+		return nil
 	case phaseRunning:
 		// REND-10 live tail (tui/20, tui/21): "Running… (9s · timeout
 		// 30s)", then the latest three output lines under "… +N lines"
@@ -891,3 +902,37 @@ func fitStrings(ls []string, w int) []string {
 }
 
 func (l sline) truncate(w int) string { return truncSpans(l, w, "").render(theme.Spec{}) }
+
+// filePathArg is a file tool's path: Claude Code's "file_path", which the
+// tools take since sxh 0.1.35, or the "path" of calls stored before.
+func filePathArg(args json.RawMessage) string {
+	if p := argString(args, "file_path"); p != "" {
+		return p
+	}
+	return argString(args, "path")
+}
+
+// fileTools name a file as their argument.
+var fileTools = map[string]bool{"Read": true, "Write": true, "Edit": true, "NotebookEdit": true}
+
+// displayArg shows a file tool's path in the workspace relative to it
+// (Claude Code 2.1.341: `Write(note.txt)`, `Rejected write to note.txt`);
+// other paths and other tools' arguments are unchanged.
+func displayArg(name, arg, ws string) string {
+	if !fileTools[name] {
+		return arg
+	}
+	return relToWorkspace(arg, ws)
+}
+
+// relToWorkspace is p relative to ws when p is an absolute path inside it.
+func relToWorkspace(p, ws string) string {
+	if ws == "" || !filepath.IsAbs(p) {
+		return p
+	}
+	r, err := filepath.Rel(ws, p)
+	if err != nil || r == "." || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+		return p
+	}
+	return r
+}

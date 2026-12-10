@@ -13,7 +13,6 @@
   ⎿  Not run · rejected
 
 ● GitCommit(add mod())
-  ⎿  Waiting for approval…
 
 ● Bash(make slow)
   ⎿  Running… (12s)
@@ -25,6 +24,7 @@
 
 ● Read(calc.py)
   ⎿  Waiting…
+
 
 
 

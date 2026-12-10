@@ -194,8 +194,6 @@ func (p *Panel) KeepRows() int { return KeepRows }
 // a question) waits under it until the pane closes.
 func (p *Panel) StaysOnTop() bool { return true }
 
-// KeepsSpinner: the running turn's spinner row stays above the pane.
-func (p *Panel) KeepsSpinner() bool         { return true }
 func (p *Panel) Contexts() []keymap.Context { return []keymap.Context{Context} }
 
 // Delta appends streamed answer text.

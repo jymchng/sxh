@@ -130,7 +130,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		if warning != "" {
 			bottom = append(bottom, warning)
 		}
-		live := m.liveArea(cw, true)
+		live := m.paneLive(cw)
 		transH := h - len(bottom) - len(live)
 		if transH < 3 {
 			live = nil
@@ -376,23 +376,44 @@ func (m *Model) liveArea(w int, paneOpen bool) []string {
 		out = append(out, rows...)
 		out = append(out, "")
 	}
-	// The /btw pane keeps the spinner row right above its rule (Claude
-	// Code 2.1.341), unless a request waits under it.
-	overPane := false
-	if p, ok := m.dlg.TopAt(dialogs.Pane).(interface{ KeepsSpinner() bool }); paneOpen && ok && p.KeepsSpinner() {
-		overPane = !m.paneRequestWaiting()
-	}
-	spinner := (!paneOpen || overPane) && m.busy() && !m.textStreaming(w)
+	spinner := !paneOpen && m.busy() && !m.textStreaming(w)
 	if spinner {
 		out = append(out, m.spinnerRow(w))
 	}
 	for _, sec := range liveSections {
 		out = append(out, sec.Render(m, w, LiveOpts{Spinner: spinner, PaneOpen: paneOpen})...)
 	}
-	if spinner && !paneOpen {
+	if spinner {
 		out = append(out, "")
 	}
 	return out
+}
+
+// liveOverPane reports that the live area keeps its rows above a modal
+// pane: Claude Code 2.1.341 (live) keeps the spinner, the queued prompts
+// and the tip above a slash-command dialog or the /btw pane opened while
+// a turn runs, and hides them while the turn waits for the user (a
+// permission request, a question).
+func (m *Model) liveOverPane() bool {
+	return m.busy() && !m.awaitingUser()
+}
+
+// awaitingUser reports a request waiting for the user's answer: a
+// permission, a question or another interaction of this session.
+func (m *Model) awaitingUser() bool {
+	return len(m.s.PendingApprovals()) > 0 || len(state.PendingInteractions(m.s)) > 0 || waitingCount(m.s) > 0 || m.paneRequestWaiting()
+}
+
+// paneLive is the live area drawn above a modal pane.
+func (m *Model) paneLive(w int) []string {
+	if !m.liveOverPane() {
+		return m.liveArea(w, true)
+	}
+	live := m.liveArea(w, false)
+	for len(live) > 0 && live[len(live)-1] == "" {
+		live = live[:len(live)-1] // the rule follows the last row
+	}
+	return live
 }
 
 // paneRequestWaiting reports a pane (a permission request, a question)

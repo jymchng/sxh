@@ -228,8 +228,10 @@ func TestBtwPaneMidTurnSpinnerAndWaitingRequest(t *testing.T) {
 			rule = i
 		}
 	}
-	if rule < 1 || !strings.Contains(lines[rule-1], "Tailing…") {
-		t.Fatalf("no spinner row right above the rule:\n%s", scr)
+	// The spinner row, then its tip, right above the rule (Claude Code
+	// 2.1.341 keeps the live rows above a pane opened mid-turn).
+	if rule < 2 || !strings.Contains(lines[rule-2], "Tailing…") || !strings.Contains(lines[rule-1], "Tip:") {
+		t.Fatalf("no spinner and tip rows right above the rule:\n%s", scr)
 	}
 	if strings.Contains(scr, "❯ \n") || strings.Contains(scr, "esc to interrupt") {
 		t.Fatalf("composer or footer under the pane:\n%s", scr)
