@@ -10,7 +10,7 @@ func (m *Model) CaretRow(w int) (row, rows int) {
 		return 0, 1
 	}
 	_, avail := m.gutter(w)
-	rs := layoutRows(m.buf, avail)
-	row, _ = caretRow(m.buf, rs, m.cur, avail)
+	rs, vts := m.layout(avail)
+	row, _ = caretRow(m.buf, rs, m.cur, avail, vts)
 	return row, len(rs)
 }

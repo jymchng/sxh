@@ -6,6 +6,10 @@ export const register: Register = on => {
     await $.command.register({ name: 'paint', description: 'fill then paint' })
     await $.command.register({ name: 'vt', description: 'caret at a virtual text' })
     await $.command.register({ name: 'nl', description: 'newline in a virtual text' })
+    await $.command.register({ name: 'w1', description: 'wrap without virtual text' })
+    await $.command.register({ name: 'fg', description: 'named colours' })
+    await $.command.register({ name: 'bgc', description: 'named backgrounds' })
+    await $.command.register({ name: 'w2', description: 'wrap with virtual text' })
     await $.command.register({ name: 'wrap', description: 'virtual text at the wrap' })
     return next(e)
   })
@@ -35,6 +39,22 @@ export const register: Register = on => {
     await $.prompt.fill({ text: 'x'.repeat(40) + ' ' + 'w'.repeat(40) + ' yyyy zzzz', cursor: 0, decorations: [{ start: 10, end: 10, virtualText: 'V'.repeat(12), color: 'error' }] })
     return { text: 'wrap' }
   })
+  on('command.run', { command: 'w1' }, async $ => {
+    await $.prompt.fill({ text: 'x'.repeat(92) + ' yyyy zzzz', cursor: 0 })
+    return { text: 'w1' }
+  })
+  on('command.run', { command: 'w2' }, async $ => {
+    await $.prompt.fill({ text: 'x'.repeat(84) + ' yyyy zzzz', cursor: 0, decorations: [{ start: 10, end: 10, virtualText: 'V'.repeat(8) }] })
+    return { text: 'w2' }
+  })
+  const names = ['black','red','green','yellow','blue','magenta','cyan','white','gray','redBright','greenBright','yellowBright','blueBright','magentaBright','cyanBright','whiteBright','suggestion','claude','permission','planMode']
+  const named = (key: string) => {
+    let text = '', decorations: any[] = []
+    for (const [i, n] of names.entries()) { const s = text.length; text += String.fromCharCode(65 + i) + 'x '; decorations.push({ start: s, end: s + 2, [key]: n }) }
+    return { text, decorations, cursor: text.length }
+  }
+  on('command.run', { command: 'fg' }, async $ => { await $.prompt.fill(named('color')); return { text: 'fg' } })
+  on('command.run', { command: 'bgc' }, async $ => { await $.prompt.fill(named('backgroundColor')); return { text: 'bg' } })
   on('command.run', { command: 'paint' }, async $ => {
     await $.prompt.read()
     await $.prompt.fill({ text: 'abc def ghi' })

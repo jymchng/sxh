@@ -47,6 +47,8 @@ type modsUI struct {
 	barShown string
 	// hotReload is the question on screen.
 	hotReload string
+	// deco are the plugins' runs over the prompt draft (mods_deco.go).
+	deco *promptDeco
 	// builtinSent are the built-in switches sent, until the settings
 	// show them.
 	builtinSent map[string]bool

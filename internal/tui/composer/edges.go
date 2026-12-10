@@ -20,8 +20,8 @@ func (m *Model) caretRows() (row, n int) {
 	if avail <= 0 {
 		avail = 1 << 30
 	}
-	rows := layoutRows(m.buf, avail)
-	row, _ = caretRow(m.buf, rows, m.cur, avail)
+	rows, vts := m.layout(avail)
+	row, _ = caretRow(m.buf, rows, m.cur, avail, vts)
 	return row, len(rows)
 }
 

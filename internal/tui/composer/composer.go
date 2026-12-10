@@ -284,6 +284,11 @@ type Mark struct {
 	// Spec, when set, styles the range instead of Tok (a colour of the
 	// user's, an underline).
 	Spec *theme.Spec
+	// Virtual, when set, is a text drawn before rune Start in the mark's
+	// style instead of a range: in no offset, never under the caret,
+	// counted in the soft wrap; a tab is four spaces, a newline ends the
+	// row, other control characters are dropped. None in the empty box.
+	Virtual string
 }
 
 // Marker returns the marks for a draft (for example a keyword the app
@@ -1266,8 +1271,8 @@ func (m *Model) moveVisual(dir int) bool {
 	if avail <= 0 {
 		avail = 1 << 30
 	}
-	rows := layoutRows(m.buf, avail)
-	crow, ccol := caretRow(m.buf, rows, m.cur, avail)
+	rows, vts := m.layout(avail)
+	crow, ccol := caretRow(m.buf, rows, m.cur, avail, vts)
 	t := crow + dir
 	if t < 0 || t >= len(rows) {
 		return false
