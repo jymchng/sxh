@@ -84,6 +84,9 @@ func RegisterConfigTab(name string, order int, build func(m *Model) cfgdlg.TabVi
 type configRow struct {
 	id    string // Claude Code's row id, the /config key
 	label string
+	// labelOf is the label when it depends on the session ("Teammate
+	// mode [overridden: tmux]").
+	labelOf func(m *Model) string
 	kind  cfgdlg.Kind
 	pref  prefs.Pref
 	// def is the value while the key is unset.
@@ -299,7 +302,8 @@ func configRows() []configRow {
 			desc: "With always, there is no limit on how often delivery notices, local ones too, wake the model: two sessions can keep waking each other."},
 		// Experimental: shown while the session has agent teams
 		// (teammate_panes.go).
-		{id: "teammateMode", label: "Teammate mode", kind: cfgdlg.Enum, pref: prefs.TeammateMode, def: "auto",
+		{id: "teammateMode", label: "Teammate mode", kind: cfgdlg.Enum, pref: prefs.TeammateMode, def: "in-process",
+			labelOf: teammateModeLabel,
 			opts: sameOpts(teammateModes...), hidden: func(m *Model) bool { return !agentTeamsOn(m) }},
 
 		// sxh's own preferences (the sxhTui object of the user settings).
@@ -418,7 +422,11 @@ func (m *Model) rowOptions(r configRow) []cfgdlg.Option {
 
 // setting builds the dialog row of r.
 func (m *Model) setting(r configRow) cfgdlg.Setting {
-	s := cfgdlg.Setting{Key: r.id, Label: r.label, Kind: r.kind, Group: r.group, Value: m.rowValue(r), Options: m.rowOptions(r),
+	label := r.label
+	if r.labelOf != nil {
+		label = r.labelOf(m)
+	}
+	s := cfgdlg.Setting{Key: r.id, Label: label, Kind: r.kind, Group: r.group, Value: m.rowValue(r), Options: m.rowOptions(r),
 		Title: r.title, Desc: r.desc, Placeholder: r.placeholder, Footnote: r.footnote}
 	if r.kindOf != nil {
 		s.Kind = r.kindOf(m)
