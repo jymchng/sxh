@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/sxh-io/sxh/internal/settings"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/mods/events"
@@ -24,17 +25,24 @@ type modsStepProvider struct {
 	index        int
 	agentID      string
 	resolveModel func(ctx context.Context, model string) string
+	// lockedEffort: managed lockedEffortLevel fixes the effort; the
+	// frame has none and a hook cannot change it (Claude Code 2.1.341).
+	lockedEffort bool
 }
 
 func (p *modsStepProvider) CreateResponse(ctx context.Context, req providers.Request) (providers.Stream, error) {
-	e := events.TurnStep(p.turnID, p.index, req.Model, req.Effort, len(req.Messages), p.agentID)
+	effort := req.Effort
+	if p.lockedEffort {
+		effort = ""
+	}
+	e := events.TurnStep(p.turnID, p.index, req.Model, effort, len(req.Messages), p.agentID)
 	st, err := p.h.DispatchStream(ctx, host.Event{Name: "turn.step", Input: e, AgentID: p.agentID,
 		CoreStream: func(ctx context.Context, e2 host.Value) (host.Stream, error) {
 			r2 := req
 			if m, _ := fieldString(e2, "model"); m != "" && m != req.Model {
 				r2.Model = p.resolveModel(ctx, m)
 			}
-			if ef, ok := fieldString(e2, "effort"); ok {
+			if ef, ok := fieldString(e2, "effort"); ok && !p.lockedEffort {
 				r2.Effort = ef
 			}
 			inner, err := p.Provider.CreateResponse(ctx, r2)
@@ -274,4 +282,16 @@ func (s *chunkStream) providerUsage() *providers.Usage {
 func (s *chunkStream) Close() error {
 	s.st.Close()
 	return nil
+}
+
+// effortLocked reports a session whose effort the managed
+// lockedEffortLevel setting fixes.
+func (s *Services) effortLocked(ctx context.Context, sessionID string) bool {
+	m := s.settingsMod()
+	sess, err := s.SessionGet(ctx, sessionID)
+	if m == nil || err != nil {
+		return false
+	}
+	v, scope := m.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath).String("lockedEffortLevel")
+	return v != "" && scope == settings.ScopeManaged
 }

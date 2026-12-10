@@ -78,6 +78,7 @@ func (m *modsModule) beforeModelCall(ctx context.Context, cs *agent.CallState) e
 		index := t.steps
 		t.steps++
 		cs.Provider = &modsStepProvider{Provider: cs.Provider, h: r.h, turnID: cs.TurnID, index: index, agentID: agentID,
+			lockedEffort: m.s.effortLocked(ctx, cs.SessionID),
 			resolveModel: func(ctx context.Context, model string) string {
 				_, mm := m.s.resolveModelRef(ctx, cs.Request.Model, model)
 				if mm == "" {
