@@ -1,0 +1,40 @@
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Skills: 2.1k (0.5%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛶ Free space: 346.4k (87%)
+     ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛝ Autocompact buffer: 33k (8%)
+
+     Auto-compact window:  auto (400k tokens)
+
+     15 skills
+     /context all to expand
+
+❯ /hello world
+
+● OK reply.
+
+✻ Baked for 0s · done 7:31 PM
+
+❯ /myskill now
+
+● OK reply.
+
+✻ Baked for 1s · done 7:31 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+  ⎿  Skills restored (myskill, hello)
+
+❯ SLEEPTOOL b1
+
+● Running sleep.
+
+  Waiting 30 seconds · 1m 29s
+  ⎿  $ python3 -c 'import time; time.sleep(240)'; echo slept (1m 28s)
+     (ctrl+b to run in background)
+
+✶ Puzzling… (1m 31s · ↓ 10 tokens)
+  ⎿  Tip: /loop runs a prompt on repeat, like checking a deploy or a PR
+                                                                                               Config dialog dismissed
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt

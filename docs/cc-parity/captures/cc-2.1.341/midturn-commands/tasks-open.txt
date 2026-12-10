@@ -1,0 +1,40 @@
+
+✻ Baked for 1s · done 7:31 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+  ⎿  Skills restored (myskill, hello)
+
+❯ SLEEPTOOL b1
+
+● Running sleep.
+
+  Ran 1 shell command
+
+❯ SLEEPTOOL b2
+
+● Running sleep.
+
+● Running 1 shell command · 15s…
+  ⎿  $ python3 -c 'import time; time.sleep(240)'; echo slept (19s)
+     (ctrl+b to run in background)
+
+❯ /agents
+
+❯ /memory
+  ⎿  Queued · ctrl+x ctrl+s to send now
+
+✻ Puzzling… (2m 25s · ↓ 20 tokens)
+  ⎿  Tip: Use /btw to ask a side question without interrupting Claude
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Wait 30 seconds
+  shell
+
+  Status:   running
+  Runtime:  2m 20s
+  Command:  python3 -c 'import time; time.sleep(240)'; echo slept
+
+  Output
+  No output yet
+
+  ← to go back · x to stop · enter/space to close · esc to close

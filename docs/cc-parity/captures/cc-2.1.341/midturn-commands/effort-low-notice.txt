@@ -1,0 +1,40 @@
+
+
+❯ SLEEPTOOL four
+
+● Running sleep.
+
+  Ran 1 shell command
+
+● Sleep finished.
+
+✻ Churned for 1m 56s · done 7:03 PM
+
+❯ /tui
+  ⎿  Current renderer: fullscreen. Usage: /tui <classic|fullscreen>
+
+❯ SLEEPTOOL five
+
+● Running sleep.
+
+  Ran 1 shell command
+
+● Sleep finished.
+
+✻ Cooked for 1m 52s · done 7:08 PM
+
+❯ SLEEPTOOL p-effort
+
+● Running sleep.
+
+● Waiting 30 seconds · 20s
+  ⎿  $ python3 -c 'import time; time.sleep(90)'; echo slept (16s)
+     (ctrl+b to run in background)
+
+✢ Noodling… (24s · ↓ 10 tokens)
+  ⎿  Tip: esc twice to rewind the code, the conversation or both to an earlier point
+                                                                                ○ low · may wait for your next message
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt

@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Sonnet 5.5 with medium effort · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/midturn/proj
+
+
+❯ SLEEPTOOL d-status
+
+● Running sleep.
+
+  Waiting 30 seconds · 52s
+  ⎿  $ python3 -c 'import time; time.sleep(90)'; echo slept (37s)
+     (ctrl+b to run in background)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+✽ Nucleating… (54s · ↓ 10 tokens)
+                                                                                                 Help dialog dismissed
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt

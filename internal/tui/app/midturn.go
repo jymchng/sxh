@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
+	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
@@ -23,6 +24,13 @@ import (
 
 type midTurnState struct {
 	fromCommand bool // the prompt being submitted comes from a slash command
+	// shown, when set, is what the notice of the next mid-turn result
+	// says instead of its record (a record's code spans are not shown
+	// as such on Claude Code's notifications row); "" shows nothing.
+	shown *string
+	// resultFor is the dialog that was on top when the last mid-turn
+	// result was shown: its closing then adds no "dismissed" notice.
+	resultFor string
 	// localSteps counts the daemon calls still in flight for a queued
 	// command the drain ran (trackLocal); the next entry waits for them.
 	localSteps int
@@ -106,22 +114,25 @@ func (m *Model) dropLocalPrompts() {
 }
 
 // midTurnCommands are the commands that run at once while a turn runs:
-// Claude Code 2.1.337's `immediate` commands as its fullscreen renderer
+// Claude Code 2.1.341's `immediate` commands as its fullscreen renderer
 // (sxh's only one) has them, mapped onto sxh's names (nil: always; else
-// when it returns true for the arguments). The sxh-only commands that act
-// on the running turn, its queue or other sessions run at once too. Every
-// other command, every custom command and every skill waits for the
-// turn's end.
+// when it returns true for the arguments), checked live command by
+// command (docs/cc-parity/knowledge/14-tui.md, "Slash commands typed
+// mid-turn"). The sxh-only commands
+// that act on the running turn, its queue or other sessions run at once
+// too. Every other command, every custom command, every skill and every
+// unknown name waits for the turn's end.
 var midTurnCommands = map[string]func(args string) bool{
-	// Claude Code: immediate: true.
+	// Claude Code 2.1.341, live: runs at once.
 	"autocompact": nil, "btw": nil, "color": nil, "effort": nil, "exit": nil, "fast": nil,
 	"feedback": nil, "bug": nil, "focus": nil, "goal": nil, "hooks": nil, "mcp": nil,
 	"model": nil, "permissions": nil, "plugin": nil, "rename": nil, "skills": nil,
 	"status": nil, "tasks": nil, "usage": nil, "workflows": nil,
-	// Claude Code, fullscreen: immediate (add-dir, config, theme, diff
-	// always; help without arguments; background without arguments;
-	// sandbox unless installing).
-	"add-dir": nil, "config": nil, "theme": nil, "diff": nil,
+	"add-dir": nil, "config": nil, "theme": nil,
+	// help and background without arguments (bundle 2.1.336; live:
+	// both ran at once without); sandbox unless installing (bundle).
+	// /diff is queued since 2.1.341 (live, in and out of a git
+	// repository), as are /vim and /output-style.
 	"help": noArgs, "background": noArgs,
 	"sandbox": func(args string) bool { return strings.TrimSpace(args) != "install" },
 	// sxh only: they act on the running turn, the queue, the approvals,
@@ -165,12 +176,19 @@ func (m *Model) runLocal(q localInput) tea.Cmd {
 	case inputShell:
 		return m.runShell(q.text)
 	case inputCommand:
-		name, args, _ := strings.Cut(strings.TrimPrefix(q.text, "/"), " ")
-		if name = strings.ToLower(name); m.isCustom(name) {
+		typed, args, _ := strings.Cut(strings.TrimPrefix(q.text, "/"), " ")
+		name, args := strings.ToLower(typed), strings.TrimSpace(args)
+		if m.isCustom(name) {
 			// A custom command or skill: rendered now, sent as a turn.
-			return m.trackLocal(m.renderCustom(name, strings.TrimSpace(args)))
+			return m.trackLocal(m.renderCustom(name, args))
 		}
-		return m.trackLocal(m.runCommand(name, strings.TrimSpace(args)))
+		if c, ok := commands.Lookup(name); !ok || !m.commandEnabled(c) {
+			// A name typed while a turn ran that is no command: Claude
+			// Code 2.1.341 queues it and says so when its turn comes
+			// (`∷ Unknown command: /stop. Did you mean /loop?`).
+			return m.unknownCommand(composer.Submission{Command: typed, Args: args})
+		}
+		return m.trackLocal(m.runCommand(name, args))
 	}
 	return m.doSubmit(q.text, false)
 }

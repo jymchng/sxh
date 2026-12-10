@@ -1,0 +1,40 @@
+❯ SLEEPTOOL x-effort
+
+● Running sleep.
+
+● Bash(python3 -c 'import time; time.sleep(240)'; echo slept)
+  ⎿  Completed (exit code 0)
+
+● OK reply.
+
+✻ Untangled for 2m 4s · done 7:59 PM
+
+❯ SLEEPTOOL y1
+
+● Running sleep.
+
+● Bash(python3 -c 'import time; time.sleep(240)'; echo slept)
+  ⎿  Completed (exit code 0)
+
+● Background command "Wait 30 seconds" completed (exit code 0)
+
+● OK reply.
+
+✻ Rigged for 2m 8s · done 8:03 PM
+
+❯ SLEEPTOOL y2
+
+● Running sleep.
+
+● Waiting 30 seconds · 1m 34s
+  ⎿  $ python3 -c 'import time; time.sleep(240)'; echo slept (1m 34s)
+     (ctrl+b to run in background)
+
+* Snorkeling… (1m 38s · ↓ 10 tokens · no response for 1m 35s)
+  ⎿  Tip: Use /resume to pick up an earlier session
+    No MCP servers loaded. If you just added one, restart sxh. If you declined a project's server, run `sxh mcp reset-
+project-choices` first. `sxh doctor` finds config problems. To add one, run `sxh mcp --help` or see https://github.co…
+─────────────────────────────────────────────────────────────────────────────────────── mid-turn-name  ○ low · /effort ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt

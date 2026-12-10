@@ -1,0 +1,40 @@
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 with high effort · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/midturn/proj
+
+
+❯ /tui
+  ⎿  Current renderer: classic. Usage: /tui <classic|fullscreen>
+
+❯ SLEEPTOOL q-effort
+
+● Running sleep.
+
+● Bash(python3 -c 'import time; time.sleep(90)'; echo slept)
+  ⎿  Running…
+
+✽ Germinating… (16s · ↓ 10 tokens)
+  ⎿  Tip: Say "fan out subagents" to run work in parallel
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt                                          ● high · may wait for your next message
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

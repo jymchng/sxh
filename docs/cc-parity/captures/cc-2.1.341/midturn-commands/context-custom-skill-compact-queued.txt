@@ -1,0 +1,40 @@
+
+❯ /clear
+
+❯ /hello world
+
+● OK reply.
+
+✻ Baked for 4s · done 7:29 PM
+
+❯ /myskill now
+
+● OK reply.
+
+✻ Brewed for 1s · done 7:29 PM
+
+❯ SLEEPTOOL queue
+
+● Running sleep.
+
+● Waiting 30 seconds · 28s
+  ⎿  $ python3 -c 'import time; time.sleep(90)'; echo slept (28s)
+     (ctrl+b to run in background)
+
+❯ /context
+
+❯ /hello world
+
+❯ /myskill now
+
+❯ /compact
+  ⎿  Queued · ctrl+x ctrl+s to send now
+
+✻ Embellishing… (30s · ↓ 10 tokens)
+  ⎿  Tip: Size a workflow in your prompt: try "use at most 5 agents", or set a default with Dynamic workflow size in
+     /config
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Press up to edit queued messages
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt

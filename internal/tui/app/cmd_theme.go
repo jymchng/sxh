@@ -150,7 +150,11 @@ func (m *Model) themeIntent(msg tea.Msg) tea.Cmd {
 	case themepick.Cancelled:
 		m.restoreTheme()
 		// Back to /config, or Claude Code's "Theme picker dismissed",
-		// dropped in its fullscreen presentation: nothing is kept.
+		// dropped in its fullscreen presentation: nothing is kept; while
+		// a turn runs it shows on the notifications row (2.1.341).
+		if !m.cfg.themeFromConfig {
+			m.midTurnDismissed(themepick.ID, "Theme picker dismissed")
+		}
 		m.cfg.themeFromConfig = false
 		return nil
 	case themepick.NewCustom:

@@ -198,6 +198,7 @@ func init() {
 		rec, o := toast, recUser
 		if name, ok := strings.CutPrefix(toast, "Kept model as "); ok {
 			rec, o = "Kept model as "+codeSpan(name), recSystem
+			m.showMidTurn(toast)
 		}
 		return m.record("model", "", rec, o, toastFallback(toast, 4*time.Second))
 	}
@@ -677,6 +678,12 @@ func (m *Model) setEffortLevel(args, level string, sessionOnly bool, t *effortTa
 		default:
 			text = "Set effort level to " + level + " (saved as your default for new sessions): " + effortDescription(level)
 		}
+		if t == nil || t.env == "" || t.envLevel == shown {
+			// Applied: while a turn runs Claude Code 2.1.341 shows no
+			// text, only the effort notice "<glyph> <level> · may wait
+			// for your next message" (effortText).
+			m.showMidTurn("")
+		}
 		text += m.takeEffortSuffix()
 		return tea.Batch(save, m.record("effort", args, text, recUser, toastFallback(text, 5*time.Second)))
 	}, func(m *Model, err error) tea.Cmd {
@@ -762,6 +769,10 @@ func (m *Model) switchModel(args string, l modelList) tea.Cmd {
 			tail += " with " + effortWord(effort) + " effort"
 		}
 		text, rec := "Set model to "+shown+tail, "Set model to "+codeSpan(shown)+tail
+		// While a turn runs the notice shows the name without the code
+		// span (Claude Code 2.1.341: "Set model to Sonnet 5.5 and saved
+		// as your default for new sessions").
+		m.showMidTurn(text)
 		return tea.Batch(m.setPrefs(save...), m.record("model", args, rec, recUser, toastFallback(text, 5*time.Second)))
 	}, func(m *Model, err error) tea.Cmd {
 		text := modelNotChanged(err)
@@ -789,6 +800,10 @@ func (m *Model) resetModel(args string, l modelList) tea.Cmd {
 			save = []prefs.Change{{Pref: prefs.Model}}
 		}
 		text, rec := "Set model to "+shown+tail, "Set model to "+codeSpan(shown)+tail
+		// While a turn runs the notice shows the name without the code
+		// span (Claude Code 2.1.341: "Set model to Sonnet 5.5 and saved
+		// as your default for new sessions").
+		m.showMidTurn(text)
 		return tea.Batch(m.setPrefs(save...), m.record("model", args, rec, recUser, toastFallback(text, 5*time.Second)))
 	}, func(m *Model, err error) tea.Cmd {
 		text := modelNotChanged(err)

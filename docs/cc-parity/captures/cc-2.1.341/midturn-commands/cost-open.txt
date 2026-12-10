@@ -1,0 +1,40 @@
+
+✽ Nucleating… (1m 13s · ↓ 10 tokens)
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  Session
+  Estimated cost:         $0.0006
+  Total duration (API):   4s
+  Total duration (wall):  1m 29s
+  Total code changes:     0 lines added, 0 lines removed
+  Usage by model:
+  claude-sonnet-5-5:      200 input, 20 output, 0 cache read, 0 cache write ($0.0006)
+  Prompt cache (main):    1 request · 0% of input tokens from cache · no misses · no prompt caching reported by the
+                          API
+
+  ←/→ to switch · esc to close
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

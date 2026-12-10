@@ -1,0 +1,40 @@
+
+     14 skills
+     /context all to expand
+
+❯ /hello world
+
+● OK reply.
+
+✻ Burnished for 3s · done 8:10 PM
+
+❯ /myskill now
+
+● OK reply.
+
+✻ Rigged for 5s · done 8:10 PM
+
+❯ SLEEPTOOL model
+
+● Running sleep.
+
+  Waiting 30 seconds · 29s
+  ⎿  $ python3 -c 'import time; time.sleep(240)'; echo slept (29s)
+     (ctrl+b to run in background)
+
+❯ SLEEPTOOL y4
+  ⎿  Queued · ctrl+x ctrl+s to send now
+
+✽ Calibrating… (30s · ↓ 10 tokens · no response for 29s)
+  ⎿  Tip: Use /statusline to show your own status line
+
+
+  /btw what is up
+
+    OK reply.
+
+  c to copy · f to fork · esc to close
+─────────────────────────────────────────────────────────────────────────────────────── mid-turn-name  ○ low · /effort ─
+❯ Press up to edit queued messages
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · 1 shell · esc to interrupt · ↓ to manage

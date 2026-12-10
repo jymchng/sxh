@@ -1,0 +1,40 @@
+
+     Auto-compact window:  auto (400k tokens)
+
+     15 skills
+     /context all to expand
+
+❯ /hello world
+
+● OK reply.
+
+✻ Baked for 0s · done 7:31 PM
+
+❯ /myskill now
+
+● OK reply.
+
+✻ Baked for 1s · done 7:31 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+  ⎿  Skills restored (myskill, hello)
+
+❯ SLEEPTOOL b1
+
+● Running sleep.
+
+  Waiting 30 seconds · 1m 45s
+  ⎿  $ python3 -c 'import time; time.sleep(240)'; echo slept (1m 45s)
+     (ctrl+b to run in background)
+
+❯ SLEEPTOOL b2
+  ⎿  Queued · ctrl+x ctrl+s to send now
+
+✽ Puzzling… (1m 47s · ↓ 10 tokens)
+  ⎿  Tip: /loop runs a prompt on repeat, like checking a deploy or a PR
+                                                                                          Permissions dialog dismissed
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Press up to edit queued messages
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt
