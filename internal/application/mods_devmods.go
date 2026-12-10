@@ -97,6 +97,10 @@ func (r *modRoot) devChanged() {
 		r.turnOn(ctx, false)
 		return
 	}
+	if mode == permissions.ModeDontAsk {
+		// "dontAsk neither asks nor loads" (the skill's text).
+		return
+	}
 	if r.ui == nil || r.headless {
 		return
 	}
