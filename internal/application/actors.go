@@ -755,6 +755,13 @@ func turnFinishedEvent(tr *turn.Turn) Event {
 	}
 	if msg := TurnErrorMessage(tr); msg != "" {
 		payload["error_message"] = msg
+		// What a print-mode result reports beside the text: Claude
+		// Code's apiError, the HTTP status and the body's error.type.
+		for _, k := range []string{MetaErrorAPI, MetaErrorStatus, MetaErrorType} {
+			if v := tr.Metadata[k]; v != "" {
+				payload[k] = v
+			}
+		}
 	}
 	if by := tr.Metadata[MetaInterruptedBy]; by != "" {
 		payload[MetaInterruptedBy] = by
