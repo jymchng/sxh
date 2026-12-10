@@ -15,6 +15,15 @@
   resource …` under the prompt. `workspace.files` gains `mode` (feature
   `workspace_files_mention`); `user_message` items gain `mention_images`,
   `mention_notes` and `mentions`.
+- **`@` mentions and permissions, as in Claude Code 2.1.339 (checked
+  live).** Only a deny rule keeps a typed `@` file out: an ask rule, a
+  file outside the working directories and dontAsk mode no longer do. An
+  `@server:uri` is read unless a deny rule names the whole
+  `ReadMcpResourceTool`; then the model gets Claude Code's "Not read"
+  note and the transcript shows `Did not read MCP resource <name> from
+  <server> (blocked by permission settings)`. A line range shows the
+  whole file's line count (`Read README.md (5 lines)` for
+  `@README.md#L2-3`).
 
 
 ## v0.1.76 — 2026-12-10 — read-only shell commands without asking, command results during a turn as notices, request ids, --name, /init (wave 9)

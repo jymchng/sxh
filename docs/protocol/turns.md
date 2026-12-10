@@ -685,8 +685,8 @@ Result of calling the Read tool:
 
 - A file is read by the Read tool itself (same result text, limits and
   read state, so an Edit of it may follow; a range adds `"offset"` and
-  `"limit"` to the input). Only a deny rule keeps it out: a file outside
-  the working directories is read too. A missing file is left as the
+  `"limit"` to the input). Only a deny rule keeps it out: an ask rule,
+  dontAsk mode and a file outside the working directories do not. A missing file is left as the
   text the user typed. A file the session has read whole and that has
   not changed since is not attached again. An image file is the Read
   call and the image block.
@@ -697,7 +697,11 @@ Result of calling the Read tool:
   {"command":"ls <path>","description":"Lists files in <path>"}` and
   `Result of calling the Bash tool:` with its entries in directory
   order, hidden ones included.
-- An MCP resource the connected server lists: a system note after the
+- An MCP resource the connected server lists, unless a deny rule names
+  the whole `ReadMcpResourceTool` (then the note is `<mcp-resource
+  server="..." uri="...">(Not read: this session's permissions do not
+  allow it)</mcp-resource>`; an ask rule, a rule with content or rules
+  on the server's tools do not stop it): a system note after the
   prompt, `Full contents of resource:\n<text>\n\nDo NOT read this
   resource again unless you think it may have changed, since you
   already have the full contents.`; binary content is `[Binary content:
@@ -719,10 +723,10 @@ resources):
 
 | `type` | Fields | Claude Code's row |
 |---|---|---|
-| `file` | `path`, `detail` (`"5 lines"`, `"1 line"`, `"73 bytes"` for an image or PDF) | `Read <path> (<detail>)` |
+| `file` | `path`, `detail` (the whole file's `"5 lines"`, `"1 line"`, a range included; `"73 bytes"` for an image or PDF) | `Read <path> (<detail>)` |
 | `directory` | `path` (with a trailing `/`) | `Listed directory <path>` |
 | `too_large` | `path`, `detail` (the size) | `Referenced <path> (not read: too large, <detail>)` |
-| `mcp_resource` | `server`, `name` | `Read MCP resource <name> from <server>` |
+| `mcp_resource` | `server`, `name`, `detail` (`"denied"` when unread) | `Read MCP resource <name> from <server>`; denied: `Did not read MCP resource <name> from <server> (blocked by permission settings)` |
 
 Paths are relative to the working directory. `text` stays the prompt as
 typed. A queued prompt that joins a turn (at its start or at a tool

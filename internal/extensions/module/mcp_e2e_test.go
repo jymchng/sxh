@@ -358,3 +358,77 @@ func TestMCPProjectServerApproval(t *testing.T) {
 		t.Fatalf("approve unknown: %v", err)
 	}
 }
+
+// TestMCPResourceMentionPermissions (COMP-18): as Claude Code 2.1.339
+// (checked live 2026-12-10), a typed "@server:uri" is read unless a deny
+// rule names the whole ReadMcpResourceTool; an ask rule, a rule with
+// content and rules on the server's tools do not stop it. Denied, the
+// model gets Claude Code's note and the row says so.
+func TestMCPResourceMentionPermissions(t *testing.T) {
+	t.Parallel()
+	run := func(t *testing.T, rules []config.RuleConfig) (string, map[string]string) {
+		e := newEnv(t, envOpts{configure: func(c *config.Config) {
+			c.MCP.Servers = map[string]config.MCPServer{"test": mcpServerConfig()}
+			c.Permissions.Rules = append(rules, c.Permissions.Rules...)
+		}})
+		ctx := context.Background()
+		sid := e.session(e.c, "controller")
+		waitFor(t, "the resource is listed", func() bool {
+			res, err := e.c.MCPResources(ctx, sid, "")
+			return err == nil && len(res.Resources) == 1
+		})
+		e.d.Fake().SetScript(&fake.Script{Fallback: &fake.Rule{Steps: []fake.ScriptStep{{Text: []string{"ok"}}}, Then: "repeat_last"}})
+		tr, err := e.c.TurnSubmitWith(ctx, sid, "see @test:test://hello", client.SubmitOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := e.waitTurn(sid, tr.ID); got.Status != "COMPLETED" {
+			t.Fatalf("turn = %+v", got)
+		}
+		reqs := e.d.Fake().Requests()
+		msgs := reqs[len(reqs)-1].Messages
+		var note string
+		if m := msgs[len(msgs)-1]; m.Role == providers.RoleSystem {
+			for _, b := range m.Blocks {
+				if tb, ok := b.(providers.TextBlock); ok {
+					note += tb.Text
+				}
+			}
+		}
+		items, err := e.c.ConversationHistory(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var row map[string]string
+		for _, it := range items {
+			var c struct {
+				Mentions []map[string]string `json:"mentions"`
+			}
+			if it.Type == "user_message" && json.Unmarshal(it.Content, &c) == nil && len(c.Mentions) > 0 {
+				row = c.Mentions[0]
+			}
+		}
+		return note, row
+	}
+	t.Run("read", func(t *testing.T) {
+		t.Parallel()
+		note, row := run(t, []config.RuleConfig{
+			{Tools: []string{"ReadMcpResourceTool"}, Effect: "ask"},
+			{Tools: []string{"ReadMcpResourceTool"}, Resources: []string{"test"}, Effect: "deny"},
+			{Tools: []string{"mcp__test"}, Effect: "deny"},
+		})
+		if !strings.HasPrefix(note, "Full contents of resource:\n") || row["detail"] != "" || row["type"] != "mcp_resource" {
+			t.Fatalf("note %q row %v", note, row)
+		}
+	})
+	t.Run("denied", func(t *testing.T) {
+		t.Parallel()
+		note, row := run(t, []config.RuleConfig{{Tools: []string{"ReadMcpResourceTool"}, Effect: "deny"}})
+		if want := `<mcp-resource server="test" uri="test://hello">(Not read: this session's permissions do not allow it)</mcp-resource>`; !strings.HasPrefix(note, want) {
+			t.Fatalf("note %q", note)
+		}
+		if row["type"] != "mcp_resource" || row["detail"] != "denied" || row["server"] != "test" {
+			t.Fatalf("row %v", row)
+		}
+	})
+}

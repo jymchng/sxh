@@ -132,6 +132,34 @@ the bundle. The paragraph above is superseded:
   (not read: too large, 394.5KB)`, `Read MCP resource <name> from <server>`
   under the prompt, dim with the path bold.
 
+Permissions (owner: "Like Claude Code"; checked live 2026-12-10, 2.1.339,
+default and dontAsk mode, `~/.claude/settings.json` rules):
+
+| Setting | `@` file | `@server:uri` |
+|---|---|---|
+| no rule | read | read, no prompt |
+| `ask: Read(./asked.txt)` (default or dontAsk mode) | read, no prompt | - |
+| file outside the working directories | read, no prompt | - |
+| `deny: Read(./secret.txt)` | not read, no row, the text stays | - |
+| `ask: ReadMcpResourceTool`, `deny: mcp__docs`, `deny: ReadMcpResourceTool(docs)` | - | read |
+| `deny: ReadMcpResourceTool` | - | not read: row `Did not read MCP resource todo from docs (blocked by permission settings)`, note `<mcp-resource server="docs" uri="file:///notes/todo.md">(Not read: this session's permissions do not allow it)</mcp-resource>` in the system message after the prompt |
+
+The 2.1.337 bundle explains it: a mention the user typed in the
+composer checks only deny rules (`Xo`/`Yu(..., "deny")`). Any other
+prompt runs the tool's full check without asking: `needs_permission`
+gives "(Claude must ask first)" and the note "Not read: reading it needs
+permission. If you need it and ReadMcpResourceTool is available, call
+that tool with this server and uri". sxh has no "typed in the composer"
+flag on `turn.submit`, so every user prompt takes the composer path.
+Live, `claude -p` attached no `@` resource at all and logged no warning;
+its server's resource list was probably not loaded yet. sxh reads it
+there too. sxh had denied an ask in dontAsk mode; it now counts only
+deny rules (`permissions.Service.DeniedByRule`).
+
+Line counts: `@README.md#L2-3` shows the whole file's count, `Read
+README.md (5 lines)`, while only lines 2-3 are attached; sxh did the same
+after this check (it showed "2 lines").
+
 Pinned by tests/tui TestMentionListAbovePrompt and TestMentionAcceptInserts
 (pty and tmux) and the unit tests listed under COMP-17 and COMP-18.
 

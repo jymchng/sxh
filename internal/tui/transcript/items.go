@@ -212,7 +212,17 @@ func mentionRows(it *state.Item, c RenderCtx) []string {
 		case "too_large":
 			l = sline{text("Referenced "), strong(m.Path), text(" (not read: too large, " + m.Detail + ")")}
 		case "mcp_resource":
-			l = sline{text("Read MCP resource "), strong(m.Name), text(" from " + m.Server)}
+			verb := "Read"
+			if m.Detail != "" {
+				verb = "Did not read"
+			}
+			l = sline{text(verb + " MCP resource "), strong(m.Name), text(" from " + m.Server)}
+			switch m.Detail {
+			case "denied":
+				l = append(l, text(" (blocked by permission settings)"))
+			case "needs_permission":
+				l = append(l, text(" (Claude must ask first)"))
+			}
 		default:
 			continue
 		}
