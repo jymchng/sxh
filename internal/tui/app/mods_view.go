@@ -280,6 +280,9 @@ func (m *Model) modsPaneDrawing(p modsPlan, pane *mods.Pane) (*mods.Drawing, int
 	if st.Focus.Area == "pane" && st.Focus.Pane == pane.ID {
 		c = st.Focus.Ctx(c)
 	}
+	// A fill Box (overflowY "scroll") takes the rows the rest leaves
+	// and is the part that scrolls.
+	c.Fill, c.FillScroll = bodyRows, pane.Scroll
 	return mods.Draw(a.Tree, bodyW, 0, c), bodyW, bodyRows
 }
 
@@ -287,6 +290,11 @@ func (m *Model) modsPaneDrawing(p modsPlan, pane *mods.Pane) (*mods.Drawing, int
 func paneBody(d *mods.Drawing, pane *mods.Pane, rows int) []string {
 	if d == nil {
 		return nil
+	}
+	if d.FillContent > 0 || d.FillRows > 0 {
+		// The fill scrolled; the rest stays put.
+		pane.Scroll = d.FillScroll
+		return d.Lines[:min(rows, d.H)]
 	}
 	maxOff := max(d.H-rows, 0)
 	pane.Scroll = min(max(pane.Scroll, 0), maxOff)

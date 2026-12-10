@@ -91,7 +91,7 @@ func init() {
 				st.Focus = mods.Focus{}
 			}
 		}
-		return nil
+		return m.modsReportPanes()
 	})
 }
 
@@ -167,14 +167,60 @@ func (m *Model) modsCloseFocused() tea.Cmd {
 	if pane == nil {
 		return nil
 	}
-	st.Close(pane.ID)
+	st.Focus = mods.Focus{}
 	return m.modsPaneClosed(pane)
 }
 
-// modsPaneClosed: the person closed a pane. The protocol has the
-// client report nothing (docs/protocol/mods.md, Panes); the daemon's
-// record answers $.ui.panes().
-func (m *Model) modsPaneClosed(*mods.Pane) tea.Cmd { return nil }
+// modsPaneClosed: the person closed a pane. It goes to the daemon as
+// mods.ui_event kind close (ui.close, origin person): the pane goes when
+// mods.pane op close comes back, and stays if a hook keeps it. A daemon
+// that cannot take it (an error) leaves the close to the TUI.
+func (m *Model) modsPaneClosed(p *mods.Pane) tea.Cmd {
+	ev := daemonlink.ModsUIEvent{SessionID: m.sid(), Kind: "close", Plugin: p.Plugin, Component: sitePane, RequestID: p.ID, Origin: "person"}
+	link, ctx, id := m.o.Link, m.ctx, p.ID
+	return func() tea.Msg {
+		_, err := daemonlink.ModsSendUIEvent(ctx, link, ev)
+		if err == nil {
+			return nil
+		}
+		return later(func(m *Model) tea.Cmd {
+			modsOf(m).st.Close(id)
+			return nil
+		})
+	}
+}
+
+// paneSeen is what the TUI last reported of a pane (kind "pane").
+type paneSeen struct{ placed, shown, focused bool }
+
+// modsReportPanes tells the daemon what it seated (mods.ui_event kind
+// pane), for $.ui.panes() and the other clients, when it changed.
+func (m *Model) modsReportPanes() tea.Cmd {
+	u := modsOf(m)
+	if u.paneSeen == nil {
+		u.paneSeen = map[string]paneSeen{}
+	}
+	p := m.modsPlan(m.w, m.h)
+	var cmds []tea.Cmd
+	live := map[string]bool{}
+	for _, pane := range u.st.Panes {
+		live[pane.ID] = true
+		shown := (p.dock != nil && p.dock.ID == pane.ID) || (p.inline != nil && p.inline.ID == pane.ID)
+		now := paneSeen{placed: pane.Seated, shown: shown, focused: u.st.Focus.Area == "pane" && u.st.Focus.Pane == pane.ID}
+		if was, ok := u.paneSeen[pane.ID]; ok && was == now {
+			continue
+		}
+		u.paneSeen[pane.ID] = now
+		cmds = append(cmds, m.modsUIEvent(daemonlink.ModsUIEvent{Kind: "pane", Plugin: pane.Plugin, Component: sitePane, RequestID: pane.ID,
+			IsPlaced: daemonlink.BoolPtr(now.placed), IsShown: daemonlink.BoolPtr(now.shown), IsFocused: daemonlink.BoolPtr(now.focused)}))
+	}
+	for id := range u.paneSeen {
+		if !live[id] {
+			delete(u.paneSeen, id)
+		}
+	}
+	return tea.Batch(cmds...)
+}
 
 // modsToggleBand is ctrl+x ctrl+a and the `[-]` mark: the band folds to
 // one row, or opens again; the focus goes back to the prompt.
@@ -383,7 +429,6 @@ func (m *Model) modsAreaKey(msg tea.KeyPressMsg) tea.Cmd {
 		p := st.Pane(st.Focus.Pane)
 		st.Focus = mods.Focus{}
 		if pane && p != nil && p.CloseOnEscape {
-			st.Close(p.ID)
 			return m.modsPaneClosed(p)
 		}
 		return nil

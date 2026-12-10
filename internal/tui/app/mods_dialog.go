@@ -136,7 +136,7 @@ func (d *hotReloadDialog) lines(env dialogs.Env, w int) []string {
 	for _, l := range d.sel.View(th, g, max(w-1, 8)) {
 		out = append(out, " "+l)
 	}
-	out = append(out, "", "  "+th.Render(theme.Subtle, "↑/↓ to navigate · Enter to select · Esc to cancel"))
+	out = append(out, "", "  "+th.Render(theme.Subtle, "↑/↓ to navigate · enter to select · esc to cancel"))
 	return out
 }
 

@@ -188,3 +188,20 @@ func renderRow(row []cell) string {
 	flush()
 	return b.String()
 }
+
+// blit copies rows from.. of src (h of them) to (x, y), within the clip.
+func (c *Canvas) blit(src *Canvas, x, y, from, h int) {
+	for i := 0; i < h && from+i < src.H; i++ {
+		ty := y + i
+		if ty < 0 || ty >= c.H {
+			continue
+		}
+		for k, cl := range src.rows[from+i] {
+			tx := x + k
+			if tx < 0 || tx >= c.W || !c.clip.contains(tx, ty) || !cl.set {
+				continue
+			}
+			c.rows[ty][tx] = cl
+		}
+	}
+}

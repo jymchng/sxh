@@ -380,19 +380,20 @@ uses and requests:
   (live-captures §1.2 rows; Privacy left out) with area 3's ids
   (`cc-plugin-<x>@builtin`). Its on/off state is the client's
   `enabledPlugins` entry (on unless `false`); Space sends
-  `plugin.disable` / `plugin.enable {name: <id>, scope: ""}`. Request to
-  area 3: the part row of Plugin authoring is drawn
-  `└ plugin-authoring  MCP` (capture 29-plugin-menu-tab2), while
-  `internal/plugins/builtins.go` names its kind `skill`; the TUI keeps
-  the capture's `MCP` until area 3 says otherwise.
+  `plugin.disable` / `plugin.enable {name: <id>, scope: ""}`. It follows
+  Claude Code 2.1.341 (capture 66): no part row under Plugin authoring
+  (2.1.339's `└ plugin-authoring  MCP` was the mod's tool server), and
+  lower-case key hints.
 - **`mods.list`**: `builtins` is not read (the settings answer); `bar`,
   `statuses`, `panes`, `placed` are read on attach.
 - **Pane close by the person** (`ctrl+x x`, `✕`, Esc with
-  `closeOnEscape`): nothing is sent, per §8.1 Panes. Request to area 4:
-  `$.ui.panes()` then lists a pane the person closed as shown; a
-  `mods.ui_event` kind `close` (or a `mods.pane_closed` method) would
-  let the daemon's record follow. The TUI sends nothing until one is
-  published.
+  `closeOnEscape`): the TUI sends `mods.ui_event` kind `close`
+  (`request_id` the pane id) and keeps the pane while a hook keeps it
+  (`deny`); seating is reported with kind `pane` (`is_placed`,
+  `is_shown`, `is_focused`).
+- **Panes**: the TUI keeps no `pluginPanes` record; it follows the
+  daemon's `asked` and `is_placed` (the daemon keeps
+  `pluginPanes.asked` in `~/.sxh.json`).
 - **Hot-reload question**: the TUI writes no row of its own; the
   daemon's durable `mods.notice` row (`∷ Mods: … → Turn them on`)
   draws it. `mods.hot_reload_answered` closes the question on every

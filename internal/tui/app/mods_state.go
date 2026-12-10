@@ -50,6 +50,8 @@ type modsUI struct {
 	// builtinSent are the built-in switches sent, until the settings
 	// show them.
 	builtinSent map[string]bool
+	// paneSeen is what was last reported of each pane (kind "pane").
+	paneSeen map[string]paneSeen
 }
 
 func modsOf(m *Model) *modsUI {

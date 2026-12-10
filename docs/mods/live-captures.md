@@ -739,3 +739,23 @@ throwaway probe mod that logs what `$.ui.open` returns.
   `<plugin>: ui.open: pane "tool-calls" is held by tool-calls: pick another id, or wait until tool-calls closes it (host check)`
   (capture 60), even while the holder's pane waits unplaced.
 - Below 110 columns the pane is the inline box (capture 59, 60 columns).
+
+### 6.1 The same checks on Claude Code 2.1.341 (2026-12-10)
+
+Run again with the 2.1.341 binary (parity target since 2026-12-10),
+same isolation: nothing changed.
+
+- O3: the `[-]` mark is still reached by the mouse only; a click folds
+  the band to `▸ plugin panel hidden · ctrl+x ctrl+a or click to show`
+  (246), `ctrl+x ctrl+a` unfolds it (captures 62, 63).
+- O4: with no band drawn and no pane, `ctrl+x tab` does nothing; the
+  next key types into the prompt (capture 64).
+- `/tool-calls` writes the same
+  `"pluginPanes": {"asked": [{"plugin": "tool-calls", "id": "tool-calls"}]}`.
+- The unasked reason and the held-pane text are word for word as in
+  2.1.339 (capture 65 for the held pane).
+- The type file a loaded mod gets starts `// Written by Claude Code
+  2.1.341.` and adds the fill rule to `overflowY: 'scroll'`: "It takes
+  the rows the rest leaves, so set no height on it, …" and "Each Box
+  around it ignores `height`, `minHeight`, `position`, `flexWrap` and
+  its other children's percentage heights."

@@ -280,10 +280,38 @@ func TestModsDockedPane(t *testing.T) {
 	if !strings.Contains(raw[2], "38;5;153") {
 		t.Fatalf("the focused separator is not 153: %q", raw[2])
 	}
+	// The pane reported what the TUI seated (kind pane).
+	var seated bool
+	for _, c := range f.link.CallsTo("mods.ui_event") {
+		b, _ := json.Marshal(c.Args[0])
+		var ev daemonlink.ModsUIEvent
+		_ = json.Unmarshal(b, &ev)
+		seated = seated || (ev.Kind == "pane" && ev.RequestID == "tool-calls" && ev.IsShown != nil && *ev.IsShown && ev.IsFocused != nil && *ev.IsFocused)
+	}
+	if !seated {
+		t.Fatal("no kind pane report of the focused pane")
+	}
+	// ctrl+x x asks the daemon (kind close); its mods.pane close takes
+	// the pane down.
+	f.link.Respond("mods.ui_event", map[string]any{"result": map[string]any{}})
 	f.key("ctrl+x")
 	f.key("x")
+	f.send(nil)
+	var closeEv *daemonlink.ModsUIEvent
+	for _, c := range f.link.CallsTo("mods.ui_event") {
+		b, _ := json.Marshal(c.Args[0])
+		var ev daemonlink.ModsUIEvent
+		_ = json.Unmarshal(b, &ev)
+		if ev.Kind == "close" {
+			closeEv = &ev
+		}
+	}
+	if closeEv == nil || closeEv.RequestID != "tool-calls" || closeEv.Plugin != "tool-calls" {
+		t.Fatalf("close event %+v", closeEv)
+	}
+	modsEvent(f, "mods.pane", map[string]any{"session_id": "ses-1", "op": "close", "pane": map[string]any{"plugin": "tool-calls", "id": "tool-calls"}})
 	if strings.Contains(f.screen(), "No tool calls yet.") {
-		t.Fatal("ctrl+x x left the pane open")
+		t.Fatal("the daemon's close left the pane open")
 	}
 }
 
@@ -351,7 +379,7 @@ func TestModsHotReloadQuestion(t *testing.T) {
 	for _, w := range []string{
 		"  Ask · Mods\n\n  │ Turn on the mods Claude writes in this session?\n  │ They'll load now, and they'll reload whenever they change.\n\n" +
 			"  ❯ 1. How does this work?\n    2. Turn them on\n    3. Not now\n       New and changed mods load without asking the next time this session starts.\n\n" +
-			"  ↑/↓ to navigate · Enter to select · Esc to cancel",
+			"  ↑/↓ to navigate · enter to select · esc to cancel",
 	} {
 		if !strings.Contains(s, w) {
 			t.Fatalf("lacks %q:\n%s", w, s)

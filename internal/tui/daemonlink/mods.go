@@ -72,6 +72,10 @@ type ModsUIEvent struct {
 	Key    string          `json:"key,omitempty"`
 	Action string          `json:"action,omitempty"`
 	Event  json.RawMessage `json:"event,omitempty"`
+	// Pane state (kind "pane"): what the client seated.
+	IsPlaced  *bool `json:"is_placed,omitempty"`
+	IsShown   *bool `json:"is_shown,omitempty"`
+	IsFocused *bool `json:"is_focused,omitempty"`
 }
 
 // ModsUIResult is mods.ui_event's answer. For key: Taken (a hook
@@ -83,6 +87,9 @@ type ModsUIResult struct {
 	Taken  bool            `json:"taken,omitempty"`
 	Action string          `json:"action,omitempty"`
 }
+
+// BoolPtr is a *bool for an optional field.
+func BoolPtr(b bool) *bool { return &b }
 
 // StrPtr is a *string for an optional field.
 func StrPtr(s string) *string { return &s }

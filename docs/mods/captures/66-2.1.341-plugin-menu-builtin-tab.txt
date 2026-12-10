@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/mods5/ws
+
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ ]8;id=awvmy8;https://code.claude.com/docs/en/permission-modes\https://code.claude.com/docs/en/permission-modes]8;;\
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Plugins  Discover   Installed   Built-in   Marketplaces   Errors
+
+  2 mods active · turn-band, tool-calls
+
+  ⌕ Search built-in plugins…
+
+    Interface
+  ❯ ✔ Example prompts    The example in an empty prompt
+    ✔ Spinner tips       The tip line under the spinner
+    ✔ Spinner verbs      The words beside the spinner
+    ✔ Tab title mark     The busy mark in the tab title
+    ✔ Terminal progress  The busy bar while Claude works
+
+    Commands
+    ✔ Diff               /diff, changed files and hunks
+    ✔ Extras             /stickers and other extras
+
+    What Claude sees
+    ✔ AGENTS.md          AGENTS.md as project instructions
+
+    Skills and agents
+    ✔ Plugin authoring   How to write and debug plugins
+
+    Security
+    ✔ Privacy            Blocks your email as a client ID
+
+  ↑/↓ to navigate · ←/→ to switch · space to toggle · f to favorite · / to search · enter to select · esc to close

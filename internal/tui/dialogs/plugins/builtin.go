@@ -55,7 +55,6 @@ var Builtins = []Builtin{
 	{ID: "cc-plugin-promos@builtin", Group: "Commands", Name: "Extras", Description: "/stickers and other extras"},
 	{ID: "cc-plugin-agents-md@builtin", Group: "What Claude sees", Name: "AGENTS.md", Description: "AGENTS.md as project instructions"},
 	{ID: "cc-plugin-plugin-authoring@builtin", Group: "Skills and agents", Name: "Plugin authoring", Description: "How to write and debug plugins"},
-	{ID: "cc-plugin-plugin-authoring@builtin/plugin-authoring", Group: "Skills and agents", Name: "plugin-authoring", Description: "MCP", Sub: true},
 }
 
 // ToggleBuiltin asks the app to switch a built-in feature on or off.
@@ -134,7 +133,7 @@ func (d *Dialog) builtinNotes(env dialogs.Env, w int) []string {
 	return nil
 }
 
-const builtinHint = "↑/↓ to navigate · ←/→ to switch · Space to toggle · f to favorite · / to search · Enter to select · Esc to close"
+const builtinHint = "↑/↓ to navigate · ←/→ to switch · space to toggle · f to favorite · / to search · enter to select · esc to close"
 
 // builtinToggle is Space on a row (a part switches its plugin).
 func (d *Dialog) builtinToggle(env dialogs.Env) ToggleBuiltin {

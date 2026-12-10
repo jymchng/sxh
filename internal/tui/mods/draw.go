@@ -42,6 +42,11 @@ type Ctx struct {
 	Hyperlinks bool
 	// Frame advances animations (Progress with no value).
 	Frame int
+	// Fill is the rows a Pane's body has: with it, the first Box with
+	// overflowY "scroll" (the fill) takes the rows the rest leaves and
+	// scrolls what it holds by FillScroll (Claude Code 2.1.341).
+	Fill       int
+	FillScroll int
 }
 
 // Control is a focusable element of a drawing, in tree order.
@@ -93,7 +98,11 @@ type Drawing struct {
 	// Errors are the tree's problems the engine reports (a control with
 	// no key, a key drawn twice).
 	Errors []string
-	canvas *Canvas
+	// FillContent and FillRows: a fill Box's content rows and the rows
+	// it shows (0 when the tree has none); FillScroll is the offset
+	// drawn, clamped.
+	FillContent, FillRows, FillScroll int
+	canvas                            *Canvas
 }
 
 // Blank reports a cell the drawing left blank (Underlay draws there).
@@ -109,6 +118,9 @@ func Draw(n *Node, w, maxH int, c Ctx) *Drawing {
 		c.Glyphs = term.Unicode
 	}
 	r := &renderer{c: c, keys: map[string]bool{}}
+	if c.Fill > 0 && n != nil && w > 0 {
+		r.findFill(n, w)
+	}
 	h := 0
 	if n != nil && w > 0 {
 		h = r.height(n, w)
@@ -120,7 +132,59 @@ func Draw(n *Node, w, maxH int, c Ctx) *Drawing {
 	if n != nil && w > 0 && h > 0 {
 		r.draw(n, cv, 0, 0, w, r.height(n, w), theme.Spec{})
 	}
-	return &Drawing{Lines: cv.Lines(), Plain: cv.Plain(), W: w, H: h, Controls: r.controls, Errors: r.errs, canvas: cv}
+	d := &Drawing{Lines: cv.Lines(), Plain: cv.Plain(), W: w, H: h, Controls: r.controls, Errors: r.errs, canvas: cv}
+	if r.fill != nil {
+		d.FillContent, d.FillRows, d.FillScroll = r.fillContent, r.fillRows, r.fillOff
+	}
+	return d
+}
+
+// findFill finds a Pane tree's fill Box (the first with overflowY
+// "scroll") and sizes it: it takes the rows the rest leaves. The Boxes
+// around it ignore height, minHeight, position, flexWrap and their other
+// children's percentage heights (2.1.341).
+func (r *renderer) findFill(n *Node, w int) {
+	var path []*Node
+	var walk func(x *Node) bool
+	walk = func(x *Node) bool {
+		if hidden(x) {
+			return false
+		}
+		if x.Type == "Box" && x.Str("overflowY") == "scroll" {
+			r.fill = x
+			return true
+		}
+		path = append(path, x)
+		for _, k := range x.Children {
+			if k != nil && walk(k) {
+				return true
+			}
+		}
+		path = path[:len(path)-1]
+		return false
+	}
+	if !walk(n) {
+		return
+	}
+	r.around = map[*Node]bool{}
+	for _, x := range path {
+		r.around[x] = true
+	}
+	// The rest's rows, with the fill holding nothing.
+	r.fillRows = 0
+	rest := r.height(n, w)
+	r.fillRows = max(r.c.Fill-rest, 0)
+	// What it holds, at its own width, drawn whole and shown in part.
+	inner := *r.fill
+	inner.Props = map[string]any{}
+	for k, v := range r.fill.Props {
+		switch k {
+		case "overflowY", "height", "minHeight", "margin", "marginTop", "marginBottom", "marginLeft", "marginRight", "marginX", "marginY":
+		default:
+			inner.Props[k] = v
+		}
+	}
+	r.fillInner = &inner
 }
 
 type renderer struct {
@@ -129,6 +193,15 @@ type renderer struct {
 	keys     map[string]bool
 	errs     []string
 	clients  int
+	// fill is a Pane's fill Box, around the Boxes that hold it,
+	// fillInner its content as a plain Box; fillRows the rows it
+	// shows, fillContent the rows it holds, fillOff the offset drawn.
+	fill        *Node
+	fillInner   *Node
+	around      map[*Node]bool
+	fillRows    int
+	fillContent int
+	fillOff     int
 }
 
 // isBlock reports elements laid out as boxes (everything but text runs).
@@ -173,6 +246,27 @@ func flow(n *Node) []*Node {
 	return out
 }
 
+// flow is flow with the fill rule: a Box around the fill keeps an
+// absolute child in the flow (position is ignored there).
+func (r *renderer) flow(n *Node) []*Node {
+	if r.around == nil {
+		return flow(n)
+	}
+	var out []*Node
+	for _, c := range n.flatten() {
+		if hidden(c) || (absolute(c) && !r.around[c] && c != r.fill) {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// absolute is absolute with the fill rule.
+func (r *renderer) absolute(n *Node) bool {
+	return absolute(n) && !r.around[n] && n != r.fill
+}
+
 // natural is a node's max-content width, at most avail.
 func (r *renderer) natural(n *Node, avail int) int {
 	if avail <= 0 || hidden(n) {
@@ -197,7 +291,7 @@ func (r *renderer) natural(n *Node, avail int) int {
 		p := sides(n, "padding")
 		extra := b.left + b.right + p.left + p.right
 		room := max(inner-extra, 0)
-		kids := flow(n)
+		kids := r.flow(n)
 		if column(n) {
 			for _, k := range kids {
 				w = max(w, r.natural(k, room))
@@ -286,7 +380,10 @@ func (r *renderer) height(n *Node, w int) int {
 	if inner <= 0 {
 		return 0
 	}
-	if v, ok := pct(n, "height", 0); ok && n.Type == "Box" {
+	if n == r.fill && r.fill != nil {
+		return r.fillRows + m.top + m.bottom
+	}
+	if v, ok := pct(n, "height", 0); ok && n.Type == "Box" && !r.around[n] {
 		if _, isPct := n.Props["height"].(string); !isPct {
 			return v + m.top + m.bottom
 		}
@@ -303,7 +400,7 @@ func (r *renderer) height(n *Node, w int) int {
 		p := sides(n, "padding")
 		room := max(inner-b.left-b.right-p.left-p.right, 0)
 		h = r.contentHeight(n, room) + b.top + b.bottom + p.top + p.bottom
-		if v, ok := pct(n, "minHeight", 0); ok {
+		if v, ok := pct(n, "minHeight", 0); ok && !r.around[n] {
 			h = max(h, v)
 		}
 	case "Button":
@@ -327,7 +424,14 @@ func (r *renderer) height(n *Node, w int) int {
 		rows, _ := n.Num("rows")
 		h = int(rows)
 	case "Client":
-		if v, ok := pct(n, "height", 0); ok {
+		if _, isPct := n.Props["height"].(string); isPct && r.around != nil {
+			// A percentage height beside the fill is ignored.
+			if t, err := r.client(n, inner); err == nil && t != nil {
+				h = r.height(t, inner)
+			} else if err != nil {
+				h = 1
+			}
+		} else if v, ok := pct(n, "height", 0); ok {
 			h = v
 		} else if t, err := r.client(n, inner); err == nil && t != nil {
 			h = r.height(t, inner)
@@ -399,7 +503,7 @@ func (r *renderer) widths(kids []*Node, room, gap int) []int {
 }
 
 func (r *renderer) contentHeight(n *Node, room int) int {
-	kids := flow(n)
+	kids := r.flow(n)
 	if len(kids) == 0 {
 		return 0
 	}
@@ -447,6 +551,10 @@ func (r *renderer) draw(n *Node, c *Canvas, x, y, w, h int, in theme.Spec) {
 	m := sides(n, "margin")
 	x, y, w, h = x+m.left, y+m.top, w-m.left-m.right, h-m.top-m.bottom
 	if w <= 0 || h <= 0 {
+		return
+	}
+	if n == r.fill && r.fillInner != nil {
+		r.drawFill(c, x, y, w, h, in)
 		return
 	}
 	switch n.Type {
@@ -560,7 +668,7 @@ func (r *renderer) drawBox(n *Node, c *Canvas, x, y, w, h int, in theme.Spec) {
 		c.clip = c.clip.intersect(rect{ix, iy, iw, ih})
 	}
 	defer func() { c.clip = saved }()
-	kids := flow(n)
+	kids := r.flow(n)
 	if column(n) {
 		if n.Str("flexDirection") == "column-reverse" {
 			kids = reversed(kids)
@@ -610,7 +718,7 @@ func (r *renderer) drawBox(n *Node, c *Canvas, x, y, w, h int, in theme.Spec) {
 	// Absolute children: placed by their offsets inside the padding box,
 	// drawn over the flow.
 	for _, k := range n.flatten() {
-		if hidden(k) || !absolute(k) {
+		if hidden(k) || !r.absolute(k) {
 			continue
 		}
 		top, _ := k.Num("top")
@@ -1180,4 +1288,24 @@ func highlight(l, file string, th *theme.Theme) []span {
 		out = append(out, span{text: s.Text, sp: s.Spec})
 	}
 	return out
+}
+
+// drawFill draws what the fill Box holds whole, on a canvas of its own,
+// and shows rows FillScroll.. of it in the fill's place; its controls
+// move with it.
+func (r *renderer) drawFill(c *Canvas, x, y, w, h int, in theme.Spec) {
+	inner := r.fillInner
+	fill := r.fill
+	r.fill, r.fillInner = nil, nil // the content lays out as a plain Box
+	defer func() { r.fill, r.fillInner = fill, inner }()
+	r.fillContent = r.height(inner, w)
+	r.fillOff = min(max(r.c.FillScroll, 0), max(r.fillContent-h, 0))
+	sub := NewCanvas(w, r.fillContent)
+	first := len(r.controls)
+	r.draw(inner, sub, 0, 0, w, r.fillContent, in)
+	for i := first; i < len(r.controls); i++ {
+		r.controls[i].X += x
+		r.controls[i].Y += y - r.fillOff
+	}
+	c.blit(sub, x, y, r.fillOff, h)
 }

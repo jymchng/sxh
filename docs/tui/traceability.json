@@ -5928,7 +5928,7 @@
     "impl": "internal/tui/mods/draw.go Draw, tree.go, text.go, style.go",
     "notes": "",
     "status": "done",
-    "tests": "TestDrawBandRow, TestDrawPaneColumnWraps, TestDrawRoundBoxAndBareString, TestDrawElements"
+    "tests": "TestDrawBandRow, TestDrawPaneColumnWraps, TestDrawRoundBoxAndBareString, TestDrawElements, TestDrawPaneFill"
   },
   "MOD-101": {
     "impl": "internal/tui/mods/surfaces.go ToastBox; internal/tui/app/mods_view.go modsOverlay, mods_state.go modsToast/modsBar",
@@ -5946,7 +5946,7 @@
     "impl": "internal/tui/mods/surfaces.go BandRows/BandCollapsed, focus.go; internal/tui/app/mods_view.go modsBandRows, mods_keys.go",
     "notes": "",
     "status": "done",
-    "tests": "TestModsBand, TestDrawBandRow, TestModsBandClick"
+    "tests": "TestModsBand, TestDrawBandRow, TestModsBandClick, TestAnswerStandsInDuringRefetch, TestModsSamplesToastStatusBand"
   },
   "MOD-104": {
     "impl": "internal/tui/mods/surfaces.go DockSplit/DockRows; internal/tui/app/mods_view.go modsSide/modsJoin",
@@ -5964,7 +5964,7 @@
     "impl": "internal/tui/mods/store.go Seat/Open/Reseat; internal/tui/app/mods_state.go modsPane (follows the daemon's is_placed and asked)",
     "notes": "",
     "status": "done",
-    "tests": "TestModsUnaskedPaneWaits, TestModsDockedPane"
+    "tests": "TestModsUnaskedPaneWaits, TestModsDockedPane, TestModsSamplesPane"
   },
   "MOD-107": {
     "impl": "internal/tui/app/mods_state.go modNoticeReducer; mods_sites.go mod_notice renderer",
