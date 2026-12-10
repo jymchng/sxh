@@ -3,6 +3,23 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 08:40 CET (the Mod API)
+
+**Owner:** "Study the new Claude Code Mod API from tmux explorer, official online docs and unbundled codes: implement the same in sxh."
+
+**Answer:** Started, in two phases.
+
+**Study.** Three research agents work in parallel, one per source you named:
+- **Code:** the unbundled 2.1.339 code and the shipped `claude-code.d.ts` types, 31,893 lines describing about 25 namespaces, among them `$.ui`, `$.session`, `$.prompt`, `$.tool`, `$.model`, `$.fs`, `$.http`, `$.store` and `$.theme`.
+- **Online docs:** the official docs at code.claude.com and the changelog.
+- **Live tmux exploration:** Claude Code run cut off from Anthropic's servers. The agent writes sample mods (a band, a pane, a menu, a toast, a status line, a theme, a command, a tool and a tool-call hook) and captures each screen and request exactly.
+
+Each agent writes its findings under `docs/mods/`.
+
+**Implementation.** From the merged findings I write one spec and split the work into at most five parallel areas, such as the runtime and loader, the UI surfaces, and session, tools and hooks. Mods are TypeScript/TSX modules and sxh is Go, so sxh needs an embedded JavaScript engine. The code agent is weighing the options; a pure-Go engine (goja or sobek) with esbuild's Go API for TSX is the likely choice.
+
+This also answers the earlier open question about the `plugin-authoring` skill: it stays, and sxh gets the mod system behind it.
+
 ## 2026-12-10 08:10 CET (`@` mentions)
 
 **Owner:** "The behaviour of `@` mentions is different between sxh and claude code."
