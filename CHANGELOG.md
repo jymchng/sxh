@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.1.79 — 2026-12-10 — Mods: tools, commands and services (area 2), session wiring (area 3), the TUI surfaces (area 5), area 4 follow-ups; Claude Code 2.1.341 retarget (wave 11: compaction prompts, lower-case hints, repository trust, auto-mode default dialog)
+
 - **Claude Code 2.1.341 (non-mod retarget).** The compaction prompts (full and partial) are 2.1.341's; Bash `run_in_background` has the new text and a timeout over the maximum is cut (`backgroundTimeoutCutToMs`); Read names UTF-32 LE files; TaskCreate without a subject fails with Claude Code's text; accept-edits mode asks before `mv`; a skill, command or agent with over 64 KB of frontmatter is refused; `/code-review`'s REVIEW.md section and `/insights` (a long transcript is sent whole) match captures of 2.1.341.
 - `--allow-account-switch`: `-p --resume` refuses a session that began with another API key (only a 12-digit salted fingerprint is kept; `model.list` `key_fingerprint`, `key_fingerprint_at_start`, feature `api_key_fingerprint`); `--teleport` help as 2.1.341.
 - Settings: `customHeadersHelper` (headers for the default provider, refreshed on 401/403, no redirects), `lockedEffortLevel` (managed only; `effort_source: "locked"`), `sandbox.credentials.preset` (sandboxed commands cannot read SSH, cloud and similar logins), `blockedMarketplaces`/`strictKnownMarketplaces` path spellings, a top-level `"defaultMode": "default"` starts manual mode; the settings texts and the update-config skill are 2.1.341's.
@@ -10,7 +12,6 @@
 - "Make auto mode your default permission mode?" is asked once when the user settings start sessions in manual, accept edits or plan mode (feature `auto_default_nudge`).
 - MCP OAuth listens on a random high port; `-p "/compact"` with nothing to compact prints "Error: No messages to compact".
 
-## v0.1.79 — 2026-12-10 — Mods: tools, commands and services (area 2), session wiring (area 3), the TUI surfaces (area 5), area 4 follow-ups; Claude Code 2.1.341 study
 
 - Mods on the terminal (area 5): sxh draws what mods render, as Claude Code 2.1.341 does in fullscreen. Toasts are a rounded box at the top right (a grey line with `place: 'bar'`), status lines are yellow `⚠ <plugin>: text` rows under the prompt, the band above the prompt has its `[-]` fold mark, and panes dock on the right from 110 columns or sit in a rounded box above the prompt below that. `ctrl+x tab` moves the focus prompt → band → panes, `ctrl+x x` closes the focused pane and `ctrl+x ctrl+a` (or a click on `[-]`) folds the band. In a pane, a Box with `overflowY: 'scroll'` takes the rows the rest leaves and scrolls alone, with a `↑ N more · ↓ N more` row while it holds more than shows. The trees use all 12 terminal elements, `Client` modules run in the TUI, and keys a mod hooks wait at most 50 ms. Mods can fill and read the prompt and copy to the clipboard, and the "Turn on the mods Claude writes in this session?" question has its dialog.
 - `/plugin` names the loaded mods (`N mods active · names`) and has a Built-in tab: Example prompts, Spinner tips, Spinner verbs, Tab title mark, Terminal progress, Diff, Extras, AGENTS.md and Plugin authoring, each switchable with space; the Installed tab's group headings sit at four columns, bold, as in Claude Code.
