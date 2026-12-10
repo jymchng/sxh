@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.1.74 — 2026-12-10 — the older models' prompt and tool texts, built-in skills, SubagentHandback, blind-heal tools (wave 8 wire)
+
 ### Added (wave 8 wire, parity with Claude Code 2.1.339)
 - **Older Claude models get Claude Code's older prompt.** The Claude
   models that take no mid-conversation system message (claude-sonnet-4-6,
