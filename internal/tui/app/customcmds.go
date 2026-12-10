@@ -50,10 +50,14 @@ type customCmds struct {
 	// line "/name args" → the command): the turn carries it (turn.submit
 	// command).
 	invocations map[string]*daemonlink.SubmitCommand
+	// commandRunHooked: the session's mods hook command.run, so a
+	// built-in command asks the daemon first (modcmds.go).
+	commandRunHooked bool
 }
 
 type customCmdsMsg struct {
 	sid       string
+	hooked    bool // commands.list command_run_hooked
 	items     []customCmd
 	modelOnly []customCmd
 	err       error
@@ -80,6 +84,7 @@ type renderedMsg struct {
 	seq        int // a render shown with its progress message (renderProgress)
 	name, args string
 	prompt     string
+	mod        bool     // a hooks module's command: it ran in the daemon
 	shellExp   bool     // the template has !`cmd`
 	ranShell   bool     // the render was asked to run them (run_shell)
 	shellRan   int      // commands the daemon ran
@@ -169,7 +174,10 @@ func init() {
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
 		case customCmdsMsg:
-			return func(m *Model, msg tea.Msg) tea.Cmd { m.customCmdsLoaded(msg.(customCmdsMsg)); return nil }
+			return func(m *Model, msg tea.Msg) tea.Cmd {
+				m.customCmdsLoaded(msg.(customCmdsMsg))
+				return m.pushConfigRows() // mods: config.rows at session start
+			}
 		case renderedMsg:
 			return func(m *Model, msg tea.Msg) tea.Cmd { return m.rendered(msg.(renderedMsg)) }
 		case skillRunMsg:
@@ -191,7 +199,7 @@ func (m *Model) fetchCustomCmds() tea.Cmd {
 	return func() tea.Msg {
 		var raw json.RawMessage
 		err := link.Call(ctx, "commands.list", map[string]any{"session_id": sid}, &raw)
-		return customCmdsMsg{sid: sid, items: decodeCustomCmds(raw), modelOnly: decodeModelOnly(raw), err: err}
+		return customCmdsMsg{sid: sid, items: decodeCustomCmds(raw), modelOnly: decodeModelOnly(raw), hooked: decodeRunHooked(raw), err: err}
 	}
 }
 
@@ -228,6 +236,7 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 		return
 	}
 	st.kinds, st.aliases, st.modelOnly = map[string]string{}, map[string]string{}, map[string]string{}
+	st.commandRunHooked = r.hooked
 	for _, c := range r.items {
 		name := strings.TrimPrefix(strings.TrimSpace(c.Name), "/")
 		if name == "" {
@@ -366,6 +375,7 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 			Effort         string            `json:"effort"`
 			Fork           bool              `json:"fork"`
 			Notice         string            `json:"notice"`
+			Mod            bool              `json:"mod"`
 			AllowedTools   []string          `json:"allowed_tools"`
 			Arguments      string            `json:"arguments"`
 			StackWarnings  []string          `json:"stack_warnings"`
@@ -389,7 +399,7 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 		err := link.Call(ctx, "commands.render", params, &res)
 		r := renderedMsg{seq: seq, name: name, args: args, prompt: res.Prompt, shellExp: res.ShellExpansion,
 			ranShell: runShell, shellRan: len(res.ShellRan), effort: res.Effort, fork: res.Fork,
-			invocation: invocation, notice: res.Notice, allowed: res.AllowedTools, err: err}
+			invocation: invocation, notice: res.Notice, allowed: res.AllowedTools, mod: res.Mod, err: err}
 		for _, sc := range res.Stacked {
 			if strings.TrimSpace(sc.Prompt) == "" {
 				continue
@@ -495,6 +505,9 @@ func (m *Model) rendered(r renderedMsg) tea.Cmd {
 	if r.err != nil {
 		m.customFailed(r.name, r.args, r.err)
 		return nil
+	}
+	if r.mod {
+		return nil // a mod's command ran in the daemon, its row recorded there
 	}
 	if r.fork && m.gate(gateSkillFork) {
 		return m.runSkill(r.name, r.args, r.notice)

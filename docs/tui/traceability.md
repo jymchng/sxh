@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 612 | 5 | 1 | 0 | 3 | 621 |
-| P2 | 228 | 5 | 1 | 0 | 4 | 238 |
+| P1 | 622 | 5 | 1 | 0 | 3 | 631 |
+| P2 | 238 | 5 | 1 | 0 | 4 | 248 |
 | P3 | 61 | 3 | 2 | 0 | 20 | 86 |
-| all | 1007 | 16 | 4 | 0 | 27 | 1054 |
+| all | 1027 | 16 | 4 | 0 | 27 | 1074 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1131,6 +1131,26 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | MOD-17 | P1 | daemon | The `Noun`, `Method`, `Dispatcher`, `EventSpec` interfaces the other areas implement against, documented in d… | done | internal/mods/host/api.go, events.go, nouns.go; docs/mods/interfaces.md | TestOpEventsAndEngineCreate |  |
 | MOD-18 | P1 | daemon | Clients never link the mod host (`internal/mods` is a daemon internal). | done | pkg/client/boundary_test.go | TestClientsDoNotLinkDaemonInternals |  |
 | MOD-19 | P2 | daemon | `CLAUDE_CODE_PLUGIN_DIR_WATCH` and `CLAUDE_CODE_HOOKS_SAME_THREAD` have `SXH_` twins; `CLAUDE_CODE_ENABLE_FUN… | done | internal/envx/envx.go, internal/plugins/modules.go PluginDirWatch | TestAliasTable, TestDocumented (internal/envx); TestHooksModuleRefusals |  |
+| MOD-20 | P1 | daemon | `$.fs` (read, write, remove, rename, copy, list, exists, stat, ancestors) works on the person's files without… | done | internal/mods/nouns/fs.go | TestFsNoun, TestFsHooksGuardCalls |  |
+| MOD-21 | P1 | daemon | `$.http.fetch` and `$.http.stream` reach the network without asking: proxy from the environment, unix sockets… | done | internal/mods/nouns/http.go | TestHTTPNoun |  |
+| MOD-22 | P1 | daemon | `$.process` (run, spawn, hookEnv and the held-child calls open/send/end/read/signal/close) runs programs with… | done | internal/mods/nouns/process.go | TestProcessNoun |  |
+| MOD-23 | P2 | daemon | `$.env.get`/`set` read and write only the names the module spells literally; launch-only names answer `{ deny… | done | internal/mods/nouns/env.go | TestEnvNoun |  |
+| MOD-24 | P2 | daemon | `$.settings.read` returns the session's settings layers (user, project, local, flag, policy) and their merge;… | done | internal/mods/nouns/settings.go; internal/mods/engine/tool.go SettingsLayers; internal/mods/engine/tool.go layersOf; internal/mods/nouns/settings.go settingsRead | TestSettingsNoun, TestPolicyTiers |  |
+| MOD-25 | P2 | daemon | `$.vcs` (detect, diff, isolate, list, status, release) answers through `vcs.*` with Git beneath: worktrees at… | done | internal/mods/nouns/vcs.go; internal/mods/engine/vcs.go; internal/application/worktree_hooks.go ModsWorktreeHook; internal/mods/engine/vcs.go modsGitDiff, modsGitStatus; internal/application/workspace.go ModsGitDiff, ModsGitStatus | TestVcsNoun, TestVcsViews |  |
+| MOD-26 | P1 | daemon | `$.tool.register` declares a tool the model sees as `mcp__<mod>__<tool>` in the top-level tools list (not def… | done | internal/mods/nouns/tool.go; internal/mods/engine/tool.go modTool, modsMCPServers; internal/extensions/module/ops.go MCPList | TestRegisterToolAndCommand, TestModTool |  |
+| MOD-27 | P1 | daemon | A mod tool's call asks for permission (not read-only), titled "<mod> — <Tool> (MCP)". | done | internal/mods/engine/tool.go modTool.Summary, Definition | TestModTool |  |
+| MOD-28 | P1 | daemon | A mod tool's `result` must be a string, a content-block array or absent; anything else reaches the model as C… | done | internal/mods/nouns/tool.go ModToolResultProblem, NoAnswerText; internal/mods/engine/tool.go resultFrom | TestModToolResultShape, TestModTool |  |
+| MOD-29 | P1 | daemon | `tool.call` wraps each model tool call: a deny reaches the model as `<tool_use_error><plugin>: reason</tool_u… | done | internal/tools/mods_seam.go; internal/runtime/agent/loop.go runTool; internal/mods/engine/tool.go modsCall | TestToolCall |  |
+| MOD-30 | P1 | daemon | `tool.check` decides before the permission gate (allow skips the prompt, deny refuses, ask carries its reason… | done | internal/tools/mods_seam.go, executor.go; internal/mods/engine/tool.go modsCheck, modsRun | TestToolCheck, TestModTool |  |
+| MOD-31 | P2 | daemon | `tool.judge` fires where sxh's auto mode classifier runs (§6.1 decision 7): a hook allows, denies or asks in … | done | internal/permissions/automode.go ModsJudge; internal/mods/engine/tool.go registerJudge; internal/mods/engine/tool.go registerJudge; internal/permissions/automode.go ClassifyResult.Ask | TestSkillOfferJudge, TestSkillOfferJudge, internal/permissions TestModsJudgeOutcomes |  |
+| MOD-32 | P2 | daemon | `tool.list`, `tool.describe` and `tool.offer` shape the tools offered each turn: a tool left out or not offer… | done | internal/mods/engine/tool.go toolFilter, modsDeferral; internal/extensions/module/mcp_toolsearch.go | TestSkillOfferJudge |  |
+| MOD-33 | P1 | both | `$.command.register` lists `/<name>` in the typeahead (built-in names refused); `command.run` answers it and … | done | internal/mods/nouns/command.go; internal/mods/engine/command.go; internal/extensions/module/ops.go CommandsRender, modsCommands | TestRegisterToolAndCommand, TestCommandRun |  |
+| MOD-34 | P2 | both | `command.run` fires for every typed slash command, built-ins included (commands.render {builtin}), and `comma… | done | internal/tui/app/modcmds.go; internal/extensions/module/ops.go; internal/mods/engine/command.go; internal/mods/engine/command.go RunCommand; internal/tui/app/modcmds.go modsClientCall; internal/builtincmds | TestCommandRun, TestForwardedToTheClient, TestBuiltinNamesMatchTheTable, TestClientsDoNotLinkDaemonInternals |  |
+| MOD-35 | P2 | both | `config.describe` hides or relabels `/config` rows and `config.set` vets a change from the menu or a plugin's… | done | internal/mods/nouns/config.go; internal/mods/engine/config.go; internal/tui/app/modconfig.go; internal/mods/engine/config.go SetConfig; internal/tui/app/modcmds.go modsClientCall | TestConfigRows, TestForwardedToTheClient |  |
+| MOD-36 | P2 | daemon | `skill.prompt` rewrites a skill's expanded prompt (typed, the Skill tool) with its frontmatter, source and pl… | done | internal/extensions/mods_seam.go SkillPromptForSession; internal/mods/engine/skill.go | TestSkillOfferJudge |  |
+| MOD-37 | P1 | daemon | `classic.<Event>` hooks stand in the settings hooks' chain of every hook event: `classic.PreToolUse` ask open… | done | internal/hooks/mods_seam.go; internal/extensions/module/hooks.go run, userPromptSubmit; internal/mods/engine/classic.go | TestClassicPreToolUse |  |
+| MOD-38 | P2 | daemon | `$.ui.notify` runs the person's Notification hooks (notification_type `plugin_notification`, the mod's title). | done | internal/hooks/mods_seam.go RunNotification; internal/extensions/module/hooks_agentview.go notifyFromPlugin; internal/mods/nouns/notify.go | TestModNotifyRunsNotificationHooks |  |
+| MOD-39 | P2 | daemon | A `--plugin-dir` is one plugin when `.claude-plugin` (not a marketplace alone), `hooks`, `skills`, `commands`… | done | internal/plugins/modules.go PluginFolderMarker, ModuleOptions; internal/mods/testkit/testkit.go | TestPluginFolderMarkers, TestModuleOptions, TestPluginTestNoModule |  |
 | MOD-40 | P1 | daemon | A root session's mods load on its first prompt (`--plugin-dir`, installed plugins, dev-mods; `--bare`/`--safe… | done | internal/application/mods_host.go; internal/mods/wire/wire.go | TestModsPromptSubmitRewriteAndContext |  |
 | MOD-41 | P1 | daemon | `prompt.submit` rewrites or drops the person's prompt; the rewrite is the transcript's user message and the r… | done | internal/application/mods_prompt.go; internal/mods/events/prompt.go | TestModsPromptSubmitRewriteAndContext |  |
 | MOD-42 | P1 | daemon | `turn.start`, `turn.step` (streamed chunks `text`/`thinking`/`tool`/`stop`) and `turn.complete` (reason, usag… | done | internal/application/mods_turn.go, mods_step.go; internal/mods/events/turn.go | TestModsTurnStepAndComplete |  |

@@ -86,3 +86,23 @@ func agentViewNotifyRoute(s *server.Server) server.RouteSpec {
 			return m.Notify(ctx, p.SessionID, p.NotificationType, p.Message)
 		})}
 }
+
+// notifyFromPlugin is a hooks.Notifier: the Notification hooks of a
+// mod's $.ui.notify (settings hooks and classic.Notification), in the
+// background; they cannot block.
+func (m *Module) notifyFromPlugin(ctx context.Context, sessionID, message, title, notificationType string) {
+	if strings.TrimSpace(message) == "" {
+		return
+	}
+	snap := m.sessionView(ctx, sessionID)
+	if snap == nil || snap.off {
+		return
+	}
+	if len(hooks.Select(snap.hooks, hooks.Notification, notificationType)) == 0 && !hooks.ClassicHooked(sessionID, hooks.Notification) {
+		return
+	}
+	go m.run(context.WithoutCancel(ctx), snap, hookRun{log: sessionID, cannotBlock: "Notification hooks cannot block"},
+		hooks.Notification, notificationType, snap.workspace, hooks.Payload{
+			SessionID: sessionID, Message: message, Title: title, NotificationType: notificationType,
+		})
+}

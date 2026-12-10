@@ -111,6 +111,11 @@ type Event struct {
 	// OnStateRead, when set, hears each $.state value a hook of this
 	// dispatch reads (ui.render subscribes the drawing to it).
 	OnStateRead func(ref StateRef)
+	// Writer, when set, receives the plugin whose hook wrote the result:
+	// the outermost hook whose answer differs from what its next(e)
+	// resolved to ("" while core's answer stands). The engine names it
+	// beside a deny ("guard: …") as Claude Code does.
+	Writer *string
 	// SkipPlugin skips every hook of that mod (ui.resolve: a plugin's
 	// own hooks do not resolve its own table).
 	SkipPlugin string
@@ -304,6 +309,7 @@ type Call struct {
 
 	mod         *Mod
 	onStateRead func(StateRef)
+	exclude     *hook
 }
 
 // ModInfo describes a loaded mod.
@@ -376,6 +382,13 @@ const NativeTimeout = 5 * time.Second
 type Refusal struct{ Reason string }
 
 func (r *Refusal) Error() string { return r.Reason }
+
+// Failed is a call's own failure worded in full by the noun
+// ("$.http.fetch(<url>) failed: ECONNREFUSED: …"): the promise rejects
+// with Text as written, without the "<plugin>: $.<member>: " prefix.
+type Failed struct{ Text string }
+
+func (f *Failed) Error() string { return f.Text }
 
 // Deny is a `{ deny: reason }` answer from Core of an op event.
 func Deny(reason string) Value { return jsrt.NewObject("deny", reason) }

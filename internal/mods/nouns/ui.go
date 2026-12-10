@@ -169,6 +169,7 @@ func init() {
 			}
 			return e, nil
 		}, Call: func(c *host.Call) (host.Value, error) {
+			NotifyHooks(c, c.Input) // area 2: the person's Notification hooks, as Claude Code runs them
 			return clientAnswer(c, "ui.notify", jsrt.NewObject("isSent", false, "reason", "no-surface"))
 		}},
 		{Name: "cancelNotify", Event: host.EventSame, Input: func(c *host.Call) (host.Value, error) {

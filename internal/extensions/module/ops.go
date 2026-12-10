@@ -182,6 +182,19 @@ func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) 
 	return out, problems
 }
 
+// sessionCommands is extensions.SessionCommands.
+func (m *Module) sessionCommands(ctx context.Context, sessionID string) ([]extensions.CommandDescription, error) {
+	res, err := m.CommandsList(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]extensions.CommandDescription, 0, len(res.Commands))
+	for _, c := range res.Commands {
+		out = append(out, extensions.CommandDescription{Name: c.Name, Description: c.Description, ArgumentHint: c.ArgumentHint, Hidden: c.Unlisted, Plugin: c.Plugin})
+	}
+	return out, nil
+}
+
 // CommandsList implements commands.list.
 func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.CommandsListResult, error) {
 	snap, err := m.view(ctx, sessionID, false)
@@ -202,6 +215,10 @@ func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.Comman
 			e.info.Unlisted = true
 		}
 		res.Commands = append(res.Commands, e.info)
+	}
+	res.Commands = modsCommands(ctx, sessionID, res.Commands) // mods: registered commands, command.describe
+	if f := extensions.ModsCommandRunHooked; f != nil {
+		res.CommandRunHooked = f(ctx, sessionID)
 	}
 	res.Problems = problemsOf(append(append([]extensions.Problem(nil), snap.problems...), probs...))
 	taken := map[string]bool{}
@@ -232,10 +249,43 @@ type RenderOptions struct {
 	// Stack expands the commands stacked at the start of the arguments
 	// ("/a /b text": stack.go).
 	Stack bool
+	// Builtin asks only whether the session's mods let a built-in
+	// command the client runs itself go ahead (command.run): the result
+	// is {builtin, arguments} to run it, or {mod, output} when a hook
+	// answered in its place.
+	Builtin bool
+	// Inner: command.run already fired for this render.
+	Inner bool
 }
 
 // CommandsRender implements commands.render.
 func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments string, o RenderOptions) (dto.CommandRender, error) {
+	if f := extensions.ModsCommandRun; f != nil && !o.Inner { // mods: command.run
+		name = strings.TrimPrefix(strings.TrimSpace(name), "/")
+		var out dto.CommandRender
+		var coreErr error
+		o.Inner = true
+		text, answered, err := f(ctx, sessionID, name, arguments, func(ctx context.Context, args string) error {
+			if o.Builtin {
+				out = dto.CommandRender{Name: name, Builtin: true, Arguments: args}
+				return nil
+			}
+			out, coreErr = m.CommandsRender(ctx, sessionID, name, args, o)
+			return coreErr
+		})
+		switch {
+		case coreErr != nil:
+			return dto.CommandRender{}, coreErr
+		case err != nil:
+			return dto.CommandRender{}, conflict("%v", err)
+		case answered:
+			return dto.CommandRender{Name: name, Kind: string(extensions.KindCommand), Mod: true, Output: text}, nil
+		}
+		return out, nil
+	}
+	if o.Builtin {
+		return dto.CommandRender{Name: name, Builtin: true, Arguments: arguments}, nil
+	}
 	if o.Stack {
 		return m.renderStack(ctx, sessionID, name, arguments, o)
 	}
@@ -363,6 +413,7 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		if out.Prompt, err = render(m.withVars(ctx, sessionID, snap, *e.skill), arguments, run); err != nil {
 			return dto.CommandRender{}, renderError(ctx, err)
 		}
+		out.Prompt = extensions.SkillPromptForSession(ctx, sessionID, *e.skill, arguments, out.Prompt) // mods: skill.prompt
 	default:
 		args, err := promptArguments(e.prompt, arguments)
 		if err != nil {
@@ -677,6 +728,17 @@ func (m *Module) MCPList(ctx context.Context, sessionID string) (dto.MCPListResu
 	}
 	for _, e := range snap.servers {
 		res.Servers = append(res.Servers, m.serverInfo(snap.key, e))
+	}
+	if f := extensions.ModsMCPServers; f != nil && !snap.off { // mods: the servers of their tools
+		for _, sv := range f(ctx, sessionID) {
+			info := dto.MCPServerInfo{Name: sv.Plugin, Scope: "plugin", Source: "plugin:" + sv.Plugin, Plugin: sv.Plugin,
+				Transport: "sdk", Status: "connected", Enabled: true, Approval: "not_required",
+				Tools: []dto.MCPToolInfo{}, Prompts: []dto.MCPPromptInfo{}, Resources: []dto.MCPResourceInfo{}}
+			for _, t := range sv.Tools {
+				info.Tools = append(info.Tools, dto.MCPToolInfo{Name: t.Name, ToolName: t.ToolName, Title: t.Title, Description: t.Description})
+			}
+			res.Servers = append(res.Servers, info)
+		}
 	}
 	return res, nil
 }
@@ -1145,4 +1207,38 @@ func (m *Module) PluginValidate(path string) (dto.PluginValidateResult, error) {
 		Digest: r.Digest, Components: comps, Counts: r.Counts, Executables: nonNil(r.Executables),
 		Hosts: hosts, UndeclaredHosts: nonNil(r.UndeclaredHosts), Errors: nonNil(r.Errors), Warnings: nonNil(r.Warnings),
 	}, nil
+}
+
+// modsCommands adds the commands the session's hooks modules registered
+// and runs command.describe over the list (internal/extensions
+// mods_seam.go).
+func modsCommands(ctx context.Context, sessionID string, list []dto.CommandInfo) []dto.CommandInfo {
+	if f := extensions.ModsCommands; f != nil {
+		have := map[string]bool{}
+		for _, c := range list {
+			have[c.Name] = true
+		}
+		for _, c := range f(ctx, sessionID) {
+			if have[c.Name] {
+				continue
+			}
+			list = append(list, dto.CommandInfo{Name: c.Name, Kind: string(extensions.KindCommand), Description: c.Description,
+				ArgumentHint: c.ArgumentHint, Scope: "user", Source: "plugin:" + c.Plugin, Plugin: c.Plugin, Aliases: c.Aliases, Unlisted: c.Hidden})
+		}
+	}
+	f := extensions.ModsDescribe
+	if f == nil || len(list) == 0 {
+		return list
+	}
+	in := make([]extensions.CommandDescription, len(list))
+	for i, c := range list {
+		in[i] = extensions.CommandDescription{Name: c.Name, Description: c.Description, ArgumentHint: c.ArgumentHint, Hidden: c.Unlisted, Plugin: c.Plugin}
+	}
+	out := f(ctx, sessionID, in)
+	for i := range list {
+		if i < len(out) {
+			list[i].Description, list[i].ArgumentHint, list[i].Unlisted = out[i].Description, out[i].ArgumentHint, out[i].Hidden
+		}
+	}
+	return list
 }

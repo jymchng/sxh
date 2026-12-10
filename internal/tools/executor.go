@@ -255,14 +255,20 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	if ce, ok := tool.(CallEffecter); ok {
 		effects = ce.CallEffects(c.Input)
 	}
-	if e.gate != nil {
+	req := CheckRequest{
+		SessionID: c.SessionID, TurnID: c.TurnID, Tool: name,
+		Operation: "execute", Resource: resource, RequestedBy: c.RequestedBy,
+		CallID: c.CallID, MessageID: c.MessageID, Input: c.Input, Summary: Summarize(tool, c.Input), About: AboutOf(tool), Effects: effects,
+		WorkingDirs: scope.WorkingDirs, Path: scope.Path,
+	}
+	ctx, modsAllowed, modsRefused := modsCheck(ctx, c, req) // mods: tool.check
+	if modsRefused != nil {
+		audit("tool.execution.failed", map[string]any{"reason": "denied: " + modsRefused.Output, "is_error": true})
+		return *modsRefused, nil
+	}
+	if e.gate != nil && !modsAllowed {
 		cctx, held := withInputHolder(ctx)
-		approved, reason, err := e.gate.Check(cctx, CheckRequest{
-			SessionID: c.SessionID, TurnID: c.TurnID, Tool: name,
-			Operation: "execute", Resource: resource, RequestedBy: c.RequestedBy,
-			CallID: c.CallID, MessageID: c.MessageID, Input: c.Input, Summary: Summarize(tool, c.Input), About: AboutOf(tool), Effects: effects,
-			WorkingDirs: scope.WorkingDirs, Path: scope.Path,
-		})
+		approved, reason, err := e.gate.Check(cctx, req)
 		if err != nil {
 			audit("tool.execution.failed", map[string]any{"reason": err.Error(), "is_error": true})
 			return Result{Output: "permission check failed: " + err.Error(), IsError: true, NotRun: true}, nil
@@ -378,7 +384,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	})
 
 	audit("tool.execution.started", map[string]any{"resource": resource})
-	res, err := tool.Execute(tctx, c.Input)
+	res, err := modsRun(tctx, c, tool) // mods: tool.run
 	res.Duration = time.Since(start)
 	if err != nil {
 		if tctx.Err() != nil && ctx.Err() == nil {

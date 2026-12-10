@@ -6115,5 +6115,125 @@
     "notes": "",
     "status": "done",
     "tests": "TestGoldenScreens"
+  },
+  "MOD-20": {
+    "impl": "internal/mods/nouns/fs.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestFsNoun, TestFsHooksGuardCalls"
+  },
+  "MOD-21": {
+    "impl": "internal/mods/nouns/http.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestHTTPNoun"
+  },
+  "MOD-22": {
+    "impl": "internal/mods/nouns/process.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestProcessNoun"
+  },
+  "MOD-23": {
+    "impl": "internal/mods/nouns/env.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestEnvNoun"
+  },
+  "MOD-24": {
+    "impl": "internal/mods/nouns/settings.go; internal/mods/engine/tool.go SettingsLayers; internal/mods/engine/tool.go layersOf; internal/mods/nouns/settings.go settingsRead",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSettingsNoun, TestPolicyTiers"
+  },
+  "MOD-25": {
+    "impl": "internal/mods/nouns/vcs.go; internal/mods/engine/vcs.go; internal/application/worktree_hooks.go ModsWorktreeHook; internal/mods/engine/vcs.go modsGitDiff, modsGitStatus; internal/application/workspace.go ModsGitDiff, ModsGitStatus",
+    "notes": "",
+    "status": "done",
+    "tests": "TestVcsNoun, TestVcsViews"
+  },
+  "MOD-26": {
+    "impl": "internal/mods/nouns/tool.go; internal/mods/engine/tool.go modTool, modsMCPServers; internal/extensions/module/ops.go MCPList",
+    "notes": "",
+    "status": "done",
+    "tests": "TestRegisterToolAndCommand, TestModTool"
+  },
+  "MOD-27": {
+    "impl": "internal/mods/engine/tool.go modTool.Summary, Definition",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModTool"
+  },
+  "MOD-28": {
+    "impl": "internal/mods/nouns/tool.go ModToolResultProblem, NoAnswerText; internal/mods/engine/tool.go resultFrom",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModToolResultShape, TestModTool"
+  },
+  "MOD-29": {
+    "impl": "internal/tools/mods_seam.go; internal/runtime/agent/loop.go runTool; internal/mods/engine/tool.go modsCall",
+    "notes": "",
+    "status": "done",
+    "tests": "TestToolCall"
+  },
+  "MOD-30": {
+    "impl": "internal/tools/mods_seam.go, executor.go; internal/mods/engine/tool.go modsCheck, modsRun",
+    "notes": "",
+    "status": "done",
+    "tests": "TestToolCheck, TestModTool"
+  },
+  "MOD-31": {
+    "impl": "internal/permissions/automode.go ModsJudge; internal/mods/engine/tool.go registerJudge; internal/mods/engine/tool.go registerJudge; internal/permissions/automode.go ClassifyResult.Ask",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSkillOfferJudge, TestSkillOfferJudge, internal/permissions TestModsJudgeOutcomes"
+  },
+  "MOD-32": {
+    "impl": "internal/mods/engine/tool.go toolFilter, modsDeferral; internal/extensions/module/mcp_toolsearch.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSkillOfferJudge"
+  },
+  "MOD-33": {
+    "impl": "internal/mods/nouns/command.go; internal/mods/engine/command.go; internal/extensions/module/ops.go CommandsRender, modsCommands",
+    "notes": "",
+    "status": "done",
+    "tests": "TestRegisterToolAndCommand, TestCommandRun"
+  },
+  "MOD-34": {
+    "impl": "internal/tui/app/modcmds.go; internal/extensions/module/ops.go; internal/mods/engine/command.go; internal/mods/engine/command.go RunCommand; internal/tui/app/modcmds.go modsClientCall; internal/builtincmds",
+    "notes": "",
+    "status": "done",
+    "tests": "TestCommandRun, TestForwardedToTheClient, TestBuiltinNamesMatchTheTable, TestClientsDoNotLinkDaemonInternals"
+  },
+  "MOD-35": {
+    "impl": "internal/mods/nouns/config.go; internal/mods/engine/config.go; internal/tui/app/modconfig.go; internal/mods/engine/config.go SetConfig; internal/tui/app/modcmds.go modsClientCall",
+    "notes": "",
+    "status": "done",
+    "tests": "TestConfigRows, TestForwardedToTheClient"
+  },
+  "MOD-36": {
+    "impl": "internal/extensions/mods_seam.go SkillPromptForSession; internal/mods/engine/skill.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSkillOfferJudge"
+  },
+  "MOD-37": {
+    "impl": "internal/hooks/mods_seam.go; internal/extensions/module/hooks.go run, userPromptSubmit; internal/mods/engine/classic.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestClassicPreToolUse"
+  },
+  "MOD-38": {
+    "impl": "internal/hooks/mods_seam.go RunNotification; internal/extensions/module/hooks_agentview.go notifyFromPlugin; internal/mods/nouns/notify.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModNotifyRunsNotificationHooks"
+  },
+  "MOD-39": {
+    "impl": "internal/plugins/modules.go PluginFolderMarker, ModuleOptions; internal/mods/testkit/testkit.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPluginFolderMarkers, TestModuleOptions, TestPluginTestNoModule"
   }
 }
