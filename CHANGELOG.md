@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- TUI: with motion off, a Bash command that started just before a quiet wait now shows its background hint at 3 s every time; the frame for it was asked for only once the command had been drawn.
+
 ## v0.1.79 — 2026-12-10 — Mods: tools, commands and services (area 2), session wiring (area 3), the TUI surfaces (area 5), area 4 follow-ups; Claude Code 2.1.341 retarget (wave 11: compaction prompts, lower-case hints, repository trust, auto-mode default dialog)
 
 - **Claude Code 2.1.341 (non-mod retarget).** The compaction prompts (full and partial) are 2.1.341's; Bash `run_in_background` has the new text and a timeout over the maximum is cut (`backgroundTimeoutCutToMs`); Read names UTF-32 LE files; TaskCreate without a subject fails with Claude Code's text; accept-edits mode asks before `mv`; a skill, command or agent with over 64 KB of frontmatter is refused; `/code-review`'s REVIEW.md section and `/insights` (a long transcript is sent whole) match captures of 2.1.341.
