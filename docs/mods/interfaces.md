@@ -309,3 +309,31 @@ defer ui.Close()
   only raises events through the host keeps its `Call` under `sxh
   plugin test` (`$.ui.ask`, `$.ui.render`); `TestNouns` also keeps a
   `Sync` method with a `Wrap` and no event (`$.ui.resolve`).
+
+### 8.3 Area 5 (the TUI) on the protocol (2026-12-10)
+
+The TUI (`internal/tui/mods`, `internal/tui/app/mods_*.go`,
+`internal/tui/daemonlink/mods.go`) speaks §8.1 as published, with these
+uses and requests:
+
+- **Built-in plugins.** /plugin's Built-in tab draws sxh's own catalog
+  (live-captures §1.2 rows; Privacy left out) with area 3's ids
+  (`cc-plugin-<x>@builtin`). Its on/off state is the client's
+  `enabledPlugins` entry (on unless `false`); Space sends
+  `plugin.disable` / `plugin.enable {name: <id>, scope: ""}`. Request to
+  area 3: the part row of Plugin authoring is drawn
+  `└ plugin-authoring  MCP` (capture 29-plugin-menu-tab2), while
+  `internal/plugins/builtins.go` names its kind `skill`; the TUI keeps
+  the capture's `MCP` until area 3 says otherwise.
+- **`mods.list`**: `builtins` is not read (the settings answer); `bar`,
+  `statuses`, `panes`, `placed` are read on attach.
+- **Pane close by the person** (`ctrl+x x`, `✕`, Esc with
+  `closeOnEscape`): nothing is sent, per §8.1 Panes. Request to area 4:
+  `$.ui.panes()` then lists a pane the person closed as shown; a
+  `mods.ui_event` kind `close` (or a `mods.pane_closed` method) would
+  let the daemon's record follow. The TUI sends nothing until one is
+  published.
+- **Hot-reload question**: the TUI writes no row of its own; the
+  daemon's durable `mods.notice` row (`∷ Mods: … → Turn them on`)
+  draws it. `mods.hot_reload_answered` closes the question on every
+  client.

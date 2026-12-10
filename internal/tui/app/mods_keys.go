@@ -63,7 +63,9 @@ func init() {
 		}
 		switch a {
 		case actPanelFocus, actPaneClose, actBandToggle, actPaneNext, actPanePrev:
-			return nil, false
+			// Run here: a later hook (Tab's thinking hint) would take
+			// the chord's last key.
+			return actionHandlers[a](m, msg.String()), true
 		}
 		return m.modsKey(msg, a)
 	})

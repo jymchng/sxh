@@ -186,7 +186,10 @@ func (m *Model) modsRememberAsked(plugin, id string) tea.Cmd {
 		}
 	}
 	sortEntries()
-	return m.setPref(pluginPanesPref, map[string]any{"asked": list})
+	// A memory kept quietly, as Claude Code keeps it: a failed write
+	// leaves it for this session.
+	return m.setPrefsThen(func(*Model, error) tea.Cmd { return nil },
+		prefs.Change{Pref: pluginPanesPref, Value: map[string]any{"asked": list}})
 }
 
 func (m *Model) modsAskedBefore(plugin, id string) bool {

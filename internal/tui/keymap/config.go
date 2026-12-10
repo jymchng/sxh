@@ -146,11 +146,10 @@ func init() {
 		confirm:cycleMode confirm:toggle heldMessage:alwaysDeliver
 		permissionPrompt:reportUnwanted permission:toggleDebug task:background
 		proactivityMenu:previousMode proactivityMenu:nextMode footer:dismiss
-		abovePrompt:toggle abovePrompt:focus abovePrompt:next abovePrompt:previous
+		abovePrompt:next abovePrompt:previous
 		abovePrompt:press abovePrompt:leave abovePrompt:highlightNext
 		abovePrompt:highlightPrevious pane:scrollUp pane:scrollDown pane:pageUp
-		pane:pageDown pane:top pane:bottom pane:grow pane:shrink pane:close pane:next
-		pane:previous diff:back feedbackSurvey:bad feedbackSurvey:fine feedbackSurvey:good
+		pane:pageDown pane:top pane:bottom pane:grow pane:shrink diff:back feedbackSurvey:bad feedbackSurvey:fine feedbackSurvey:good
 		effortSlider:adaptive plugin:toggle plugin:install plugin:favorite
 		plugin:cycleMarketplace settings:search settings:retry settings:periodDay
 		settings:periodWeek settings:fixUsage settings:sortByTokens voice:pushToTalk

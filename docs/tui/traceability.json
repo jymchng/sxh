@@ -5905,5 +5905,125 @@
     "notes": "",
     "status": "done",
     "tests": "TestKeysAndList"
+  },
+  "MOD-80": {
+    "impl": "internal/tui/mods/draw.go Draw, tree.go, text.go, style.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestDrawBandRow, TestDrawPaneColumnWraps, TestDrawRoundBoxAndBareString, TestDrawElements"
+  },
+  "MOD-81": {
+    "impl": "internal/tui/mods/surfaces.go ToastBox; internal/tui/app/mods_view.go modsOverlay, mods_state.go modsToast/modsBar",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsToastBoxTopRight, TestModsBarToast"
+  },
+  "MOD-82": {
+    "impl": "internal/tui/mods/surfaces.go StatusRow; internal/tui/app/mods_view.go modsUnderPrompt",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsStatusRows"
+  },
+  "MOD-83": {
+    "impl": "internal/tui/mods/surfaces.go BandRows/BandCollapsed, focus.go; internal/tui/app/mods_view.go modsBandRows, mods_keys.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsBand, TestDrawBandRow"
+  },
+  "MOD-84": {
+    "impl": "internal/tui/mods/surfaces.go DockSplit/DockRows; internal/tui/app/mods_view.go modsSide/modsJoin",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsDockedPane"
+  },
+  "MOD-85": {
+    "impl": "internal/tui/mods/surfaces.go InlinePane; internal/tui/app/mods_view.go modsLive",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsInlinePane"
+  },
+  "MOD-86": {
+    "impl": "internal/tui/mods/store.go Seat/Open/Reseat; internal/tui/app/mods_state.go modsPane/modsRememberAsked",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsUnaskedPaneWaits, TestModsDockedPane"
+  },
+  "MOD-87": {
+    "impl": "internal/tui/app/mods_state.go modNoticeReducer; mods_sites.go mod_notice renderer",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsNoticeRow"
+  },
+  "MOD-88": {
+    "impl": "internal/tui/app/mods_view.go modsSites/modsFetch; mods_sites.go Welcome, Placed; internal/tui/transcript/mods_seam.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsBand, TestModsDockedPane"
+  },
+  "MOD-89": {
+    "impl": "internal/tui/mods/keys.go KeyHooked; internal/tui/app/mods_keys.go modsKeyHook/modsSendKey",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsBand"
+  },
+  "MOD-90": {
+    "impl": "internal/tui/app/mods_dialog.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsHotReloadQuestion"
+  },
+  "MOD-91": {
+    "impl": "internal/tui/app/mods_calls.go modsClientCall",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsClientCallsPrompt"
+  },
+  "MOD-92": {
+    "impl": "internal/tui/dialogs/plugins/builtin.go modsSummary; internal/tui/app/mods_plugin.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestBuiltinTabMatchesCapture, TestModsPluginHeader"
+  },
+  "MOD-93": {
+    "impl": "internal/tui/mods/client.go ClientHost",
+    "notes": "",
+    "status": "done",
+    "tests": "TestClientHost"
+  },
+  "MOD-94": {
+    "impl": "internal/tui/app/mods_keys.go (bindings, handlers, tui:mods_panels hints)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsBand, TestModsDockedPane"
+  },
+  "MOD-95": {
+    "impl": "internal/tui/statusline/segments.go modeSegment (mods.focus)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsBand"
+  },
+  "MOD-96": {
+    "impl": "internal/tui/app/mods_keys.go modsPress/modsField",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsBand"
+  },
+  "MOD-97": {
+    "impl": "internal/tui/mods/focus.go HandleKey scroll; internal/tui/app/mods_keys.go modsAreaKey",
+    "notes": "",
+    "status": "done",
+    "tests": "TestFocusScroll"
+  },
+  "MOD-98": {
+    "impl": "internal/tui/dialogs/plugins/builtin.go; internal/tui/app/mods_plugin.go modsToggleBuiltin",
+    "notes": "",
+    "status": "done",
+    "tests": "TestBuiltinTabMatchesCapture, TestBuiltinTabSpaceToggles"
+  },
+  "MOD-99": {
+    "impl": "internal/tui/dialogs/help.go ShortcutEntries (tui: features)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestGoldenScreens"
   }
 }
