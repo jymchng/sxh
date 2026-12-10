@@ -300,3 +300,28 @@ prompt's place:
 (`in_turn`: "They'll load when this turn ends.") and answers with
 `mods.hot_reload_answer`. "How does this work?" is the client's own
 page and sends nothing.
+
+## Session wiring and built-in plugins (area 3)
+
+Area 3 adds no protocol method or event of its own; what it does shows
+through the methods and events above and the session's own ones.
+
+- A root session's mods load on its first prompt; `session.start` runs
+  before that prompt enters. A `prompt.submit` rewrite is what the
+  transcript's `user_message` item and the model request carry; a drop
+  rejects `turn.submit` with a conflict whose message is
+  `Prompt dropped by a hook: <reason>`. Context blocks a hook attached
+  reach the model beside the prompt, not the transcript.
+- A `turn.complete` text other than the answer is a durable `system`
+  item (`subtype: "mod_turn_note"`, `by` when the hook gave one).
+- The dev-mods question is `mods.hot_reload_question` (above). Mods
+  turned on start a turn whose input is a task notification (turn
+  metadata `trigger: "mods_hot_reload"`).
+- Built-in plugins: the `cc-plugin-<x>@builtin` ids switch with
+  `plugin.enable` / `plugin.disable` (`name` = the id or the bare
+  name), which write `enabledPlugins`. The list with groups,
+  descriptions and switches is `Services.ModsBuiltins`
+  ([../mods/interfaces.md §9.1](../mods/interfaces.md)), meant for
+  `mods.list` as `builtins`.
+- A `-p` run's mod load failure is a `system` item with
+  `subtype: "mod_notice"` and `stderr: true`.
