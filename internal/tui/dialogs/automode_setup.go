@@ -297,11 +297,11 @@ func (d *SetupConsent) View(env Env, w, h int) []string {
 type SetupChoice struct {
 	id, title, body string
 	// esc is the hint's Esc part ("esc to cancel" when empty).
-	esc string
-	look            setupLook
-	sel             *Select
-	sent            bool
-	answer          func(value string, esc bool) tea.Msg
+	esc    string
+	look   setupLook
+	sel    *Select
+	sent   bool
+	answer func(value string, esc bool) tea.Msg
 }
 
 // NewSetupExisting asks whether to add to the user's autoMode entries or
