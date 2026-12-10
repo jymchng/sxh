@@ -204,6 +204,12 @@ type Request struct {
 	// adapter sends output_config.format with the structured-outputs
 	// beta, the OpenAI-compatible one response_format.
 	OutputSchema json.RawMessage
+	// DeferredTools are the definitions of the tools deferred behind
+	// ToolSearch that are not loaded (not in Tools). Claude Code 2.1.339
+	// sends them inline, without ToolSearch, from the third attempt of a
+	// blind heal on (the Anthropic adapter's blindHeal); other adapters
+	// ignore them.
+	DeferredTools []ToolDef
 	// Speed is SpeedFast when the session is in fast mode (fastmode.go):
 	// the Anthropic adapter sends "speed" with BetaFastMode, the
 	// OpenAI-compatible one the priority service tier.
