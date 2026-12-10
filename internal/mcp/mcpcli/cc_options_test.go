@@ -7,10 +7,10 @@ import (
 	"github.com/sxh-io/sxh/internal/cli/cmdline"
 )
 
-// CONF-41: sxh mcp has Claude Code 2.1.339's subcommands and options
-// (docs/cc-parity/cc-2.1.339-options.txt).
+// CONF-41: sxh mcp has Claude Code 2.1.341's subcommands and options
+// (docs/cc-parity/cc-2.1.341-options.txt).
 func TestOptionsMatchClaudeCode(t *testing.T) {
-	f, err := os.Open("../../../docs/cc-parity/cc-2.1.339-options.txt")
+	f, err := os.Open("../../../docs/cc-parity/cc-2.1.341-options.txt")
 	if err != nil {
 		t.Fatal(err)
 	}

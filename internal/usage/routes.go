@@ -21,7 +21,7 @@ import (
 
 // Capability strings advertised in runtime.capabilities.features.
 var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback", "model_default_effort", "effort_source",
-	"provider_base_url", "cost_basis", "usage_stats", "model_refresh", "model_ref", "model_picker", "prompt_cache",
+	"provider_base_url", "cost_basis", "usage_stats", "model_refresh", "model_ref", "model_picker", "prompt_cache", "api_key_fingerprint",
 	"api_system_items", "fast_mode", "prompt_cache_state", "rate_limits", "usage_attribution"}
 
 // controllerRole is the role of the session-changing methods.
@@ -231,6 +231,8 @@ func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, 
 		sm := m.SessionModel(ctx, sessCfg)
 		sm.FastModel, sm.FastPreview = m.fastTarget(ctx, sm.Provider, sm.Model)
 		if sess, err := m.app.SessionGet(ctx, sessionID); err == nil && sess != nil {
+			sm.KeyFingerprint = m.app.KeyFingerprint(ctx, sess)
+			sm.KeyFingerprintAtStart = sess.Config[application.ConfigAPIKeyFingerprint]
 			lookup := netx.Aliased(nil)
 			if e := m.app.SessionNetEnv(ctx, sess); e != nil && e.Lookup() != nil {
 				lookup = netx.Aliased(e.Lookup())

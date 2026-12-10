@@ -240,9 +240,21 @@ func (c cmdSubmit) run(ctx context.Context, a *sessionActor) (any, error) {
 		return tr.ID, nil
 	}
 
+	// The first turn records the fingerprint of the API key the session
+	// began with (keyfp.go).
+	fp := s.keyFingerprintToRecord(ctx, sess)
 	if err := s.db.WithTx(ctx, func(tx *sqlTx) error {
 		if err := s.repos.Turns.InsertTx(ctx, tx, tr); err != nil {
 			return err
+		}
+		if fp != "" {
+			if sess.Config == nil {
+				sess.Config = map[string]string{}
+			}
+			sess.Config[ConfigAPIKeyFingerprint] = fp
+			if err := s.repos.Sessions.UpdateTx(ctx, tx, sess); err != nil {
+				return err
+			}
 		}
 		return putIdem(tx)
 	}); err != nil {

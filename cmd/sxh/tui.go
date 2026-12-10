@@ -68,6 +68,9 @@ type options struct {
 	effort      string
 	addDirs     []string
 	forkSession bool
+	// allowAccountSwitch: --allow-account-switch, print mode resumes a
+	// session that began with another API key.
+	allowAccountSwitch bool
 	noShellEnv  bool // --no-shell-env: do not pass the launch environment (launchenv.go)
 	role        string
 	name        string
@@ -153,6 +156,7 @@ func optionsOf(p *cmdline.Parsed, out io.Writer) (*options, error) {
 	o.resume = optValue{set: p.Has("resume"), val: p.String("resume")}
 	o.worktree = optValue{set: p.Has("worktree"), val: p.String("worktree")}
 	o.forkSession = p.Has("fork-session")
+	o.allowAccountSwitch = p.Has("allow-account-switch")
 	o.name = p.String("name")
 	o.workspace = p.String("workspace")
 	o.model = p.String("model")
