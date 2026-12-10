@@ -2,6 +2,59 @@
 
 ## Unreleased
 
+### Added (wave 8 wire, parity with Claude Code 2.1.339)
+- **Older Claude models get Claude Code's older prompt.** The Claude
+  models that take no mid-conversation system message (claude-sonnet-4-6,
+  claude-opus-4-6, claude-sonnet-4-5, claude-haiku-4-5, …) get Claude
+  Code's older full system prompt (# System, # Doing tasks, # Executing
+  actions with care, # Using your tools, # Tone and style, # Text output,
+  the fork bullet, the long "# auto memory" section), its older Agent,
+  Bash, Edit, Read, Write, AskUserQuestion and Explore texts, the
+  "<system-reminder>" wording of Skill, ToolSearch and Workflow, and its
+  reminder layout: each announcement its own `<system-reminder>` block
+  before the prompt, and after tool results the reminders joined to the
+  last result's text.
+- **Bundled skills keybindings-help, claude-api, plugin-authoring and
+  init**, as Claude Code 2.1.339 lists them. keybindings-help is the
+  model's skill; its tables are sxh's keymap (~/.sxh/keybindings.json).
+  claude-api ships its Claude API reference files, the detected-language
+  section and the subcommand sections; `CLAUDE_CODE_DISABLE_CLAUDE_API_SKILL`
+  turns it off, and `/doctor prompt-audit` now hands off to it.
+  plugin-authoring ships Claude Code's text and files; sxh has no mod
+  engine. init is a bundled skill (AGENTS.md prompt) and replaces the
+  TUI's built-in /init.
+- **SubagentHandback.** Subagents of interactive sessions deliver their
+  final report through the SubagentHandback tool, as Claude Code 2.1.339.
+  The first prompt explains it; up to 3 enforcement reminders follow; the
+  parent reads the report under the hand-back frame, or a notice that
+  none was delivered. Not offered under -p. Turn off with
+  agents.disable_subagent_handback, SXH_DISABLE_SUBAGENT_HANDBACK or
+  CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK. Feature `subagent_handback`.
+- **Blind heal inlines the deferred tools.** From the third attempt after
+  an unrecognised HTTP 400, every deferred tool is declared in full
+  without ToolSearch, and the system message says so (Claude Code's
+  text); the request carries the deferred definitions
+  (`providers.Request.DeferredTools`).
+
+### Changed
+- The first total-tokens reminder of a user prompt goes in the turn's
+  mid-conversation system message, after the skills and before the date.
+- A compaction request carries Claude Code's `fallback-credit-2026-06-01`
+  beta (not to api.anthropic.com).
+- The unknown-tool result is Claude Code's
+  `<tool_use_error>Error: No such tool available: X</tool_use_error>`,
+  with its TodoWrite sentence.
+- A Bash command refused under print mode (`-p`) tells the model the
+  reason alone, and a command that writes inside the working directories
+  names the path ("touch in '…' needs approval. The path is inside the
+  working directories for this session …").
+- A long output saved to a file is announced in Claude Code's
+  `<persisted-output>` form: size, path and a 2 KB preview.
+
+### Fixed
+- The skill listing keeps the line breaks of a bundled skill's
+  description, as Claude Code does for claude-api.
+
 ## v0.1.72 — 2026-12-10 — harness fixes: request shapes (wave 7 wire), compaction, titles, /model, trust (wave 7 sessions), agent teams (wave 7 teams)
 
 ### Added

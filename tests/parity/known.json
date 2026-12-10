@@ -130,10 +130,10 @@
   "id": "a-attribution",
   "field": "^body\\.messages\\[\\d+\\]\\.content(\\[\\d+\\]\\.text)?$",
   "class": "a",
-  "title": "Environment message: the built-in skills and agents listed differ",
+  "title": "Environment message: the agent list (claude-code-guide) and the substituted skill texts",
   "where": "(main|sub|call|read|edit|write|final|first|error|init|unmatched|calls|overloaded|main-1|main-2|summary)#",
-  "note": "The environment system message lists Claude Code's built-in skills keybindings-help, claude-api (with its TRIGGER/SKIP lines), plugin-authoring and init, which sxh does not have, and sxh lists the claude-code-guide agent (built on purpose, owner decision), which Claude Code 2.1.339 does not. The attribution reminder is b-attribution; the cache breakpoints now match (one message breakpoint, wire7).",
-  "location": "internal/bundledskills (built-in skills), internal/application/agents* (agent list)"
+  "note": "The environment system message lists the same built-in skills in the same order as Claude Code 2.1.339 (keybindings-help, claude-api with its TRIGGER/SKIP lines, plugin-authoring, init since wire8); the texts differ only by the parity substitutions (~/.claude → ~/.sxh, .claude/ → .sxh/, \"Claude Code\" → \"sxh\", init's AGENTS.md). sxh lists the claude-code-guide agent (built on purpose, owner decision), which Claude Code 2.1.339 does not. The attribution reminder is b-attribution; the cache breakpoints now match (one message breakpoint, wire7).",
+  "location": "internal/bundledskills (skill texts), internal/application/agents* (agent list)"
  },
  {
   "id": "a-message-blocks",
@@ -309,7 +309,7 @@
   "class": "a",
   "run": "^(teams|agentbg)\\.",
   "where": "(mate|idle|notice)#",
-  "title": "Agent and teammate requests: the a-attribution differences (attribution reminder, built-in skills list) and the subagent's deferred-tools list",
+  "title": "Agent and teammate requests: the a-attribution differences (attribution reminder, substituted skill texts) and the subagent's deferred-tools list",
   "note": "Same as a-attribution, on the requests of the teams and agentbg scenarios (a subagent's or teammate's first request, the lead's notification turns). Claude Code also opens a subagent's environment message with its deferred-tools list (EnterWorktree, ExitWorktree, Monitor, NotebookEdit, SendMessage, TaskStop, WebFetch, WebSearch); sxh sends that list elsewhere.",
   "location": "internal/ccprompt (user context), internal/providers/anthropic (cache breakpoints), internal/skills (built-in list)"
  },
