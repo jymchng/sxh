@@ -2,7 +2,7 @@ package providers
 
 import (
 	"context"
-	"regexp"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"strings"
 )
 
@@ -29,28 +29,12 @@ var olderThanOpus48 = map[string]bool{
 	"claude-opus-4-7": true,
 }
 
-var (
-	bedrockVersion = regexp.MustCompile(`-v\d+(?::\d+)?$`)
-	modelDateTail  = regexp.MustCompile(`-\d{8}$`)
-)
+var ()
 
 // canonicalClaude reduces a model id to Claude Code's canonical name:
 // case, a [1m] tag, a provider prefix (anthropic., us.anthropic.), a
 // Bedrock version and a date left out.
-func canonicalClaude(model string) string {
-	m := strings.ToLower(strings.TrimSpace(model))
-	m = strings.ReplaceAll(m, "[1m]", "")
-	if i := strings.Index(m, "claude-"); i > 0 {
-		m = m[i:]
-	}
-	m = bedrockVersion.ReplaceAllString(m, "")
-	m = modelDateTail.ReplaceAllString(m, "")
-	switch m {
-	case "claude-opus-4", "claude-sonnet-4":
-		m += "-0"
-	}
-	return m
-}
+func canonicalClaude(model string) string { return claudemodel.Canonical(model) }
 
 // AcceptsMidConversationSystem reports whether model takes role "system"
 // messages inside the conversation. lookup reads the environment (nil:

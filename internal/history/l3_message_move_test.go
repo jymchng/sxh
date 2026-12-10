@@ -196,7 +196,7 @@ func TestL3BackgroundTimeLimitOfUnattendedSession(t *testing.T) {
 	}
 	e.run(t, "two")
 	desc, schema := bashTool(t, f)
-	if !strings.Contains(desc, "(default 1800000ms / 30 minutes, max 7200000ms / 2 hours); at that limit it is stopped and you are notified.") ||
+	if !strings.Contains(desc, "`timeout` is how long the command may run in the background (default 1800000, max 7200000); at that limit it is stopped and you are re-invoked.") ||
 		!strings.Contains(schema, "before it is stopped (default 1800000 ms, max 7200000 ms).") {
 		t.Fatalf("unattended session:\n%s\n%s", desc, schema)
 	}
@@ -204,7 +204,7 @@ func TestL3BackgroundTimeLimitOfUnattendedSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.run(t, "three")
-	if desc, _ := bashTool(t, f); !strings.Contains(desc, "(default 600000ms / 10 minutes, max 7200000ms / 2 hours)") {
+	if desc, _ := bashTool(t, f); !strings.Contains(desc, "(default 600000, max 7200000)") {
 		t.Fatalf("single-prompt -p session:\n%s", desc)
 	}
 }
