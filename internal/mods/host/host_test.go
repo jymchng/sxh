@@ -450,3 +450,36 @@ func TestWatcherReloads(t *testing.T) {
 		t.Fatalf("new mod: %q", s.all())
 	}
 }
+
+func TestCollectAndRegistry(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	samples := filepath.Join(filepath.Dir(file), "..", "..", "..", "docs", "mods", "samples")
+	cfg := t.TempDir()
+	dev := filepath.Join(cfg, "dev-mods", "s1")
+	writeMod(t, dev, "probe", "register.ts", `export function register(on) { on('command.run', () => ({ text: 'dev' })) }`)
+	_ = os.MkdirAll(filepath.Join(dev, "probe", ".claude-plugin"), 0o755)
+	_ = os.WriteFile(filepath.Join(dev, "probe", ".claude-plugin", "plugin.json"), []byte(`{"name":"probe"}`), 0o644)
+	_ = os.WriteFile(filepath.Join(dev, "probe", "hooks", "hooks.json"), []byte(`{"modules":["./register.ts"]}`), 0o644)
+	specs, probs := Collect(Sources{PluginDirs: []string{samples}, ConfigDir: cfg, SessionID: "s1", Interactive: true, Prepend: []string{"guard"}})
+	if len(probs) > 0 {
+		t.Logf("problems: %v", probs)
+	}
+	byName := map[string]ModSpec{}
+	for _, s := range specs {
+		byName[s.Name] = s
+	}
+	if p := byName["probe"]; p.Source != SourceDevMods || p.Provenance != "probe@inline" {
+		t.Fatalf("dev-mods replaces the --plugin-dir probe: %+v", p)
+	}
+	if g := byName["guard"]; g.Tier != TierPrepend || !g.HotReload || g.Source != SourcePluginDir {
+		t.Fatalf("guard: %+v", g)
+	}
+	h, fails := Sessions.Open(context.Background(), "s1", Config{Session: SessionInfo{ID: "s1", ConfigDir: cfg}, Sink: &sink{}}, []ModSpec{byName["probe"]})
+	if len(fails) > 0 || Sessions.Get("s1") != h {
+		t.Fatal(fails)
+	}
+	Sessions.Close(context.Background(), "s1", "exit")
+	if Sessions.Get("s1") != nil {
+		t.Fatal("closed")
+	}
+}
