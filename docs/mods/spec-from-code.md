@@ -371,14 +371,14 @@ frame clock (`examples/pane.test.tsx`, `examples/menu.test.tsx`).
 The member-by-member list is [api-surface.md](api-surface.md). Totals
 from `d.ts`:
 
-- `$` (CoreEngineInterface, `d.ts:3170-5433`): 24 nouns, about 130
-  methods (`plugin` 2 fields; `ui` 21; `theme` 2; `model` 4; `audio` 2;
+- `$` (CoreEngineInterface, `d.ts:3170-5433`): 24 nouns, 117
+  distinct members (`plugin` 2 fields; `ui` 21; `theme` 2; `model` 4; `audio` 2;
   `mcp` 2; `session` 24; `turn` 1; `prompt` 7; `tool` 4; `command` 3;
   `config` 2; `telemetry` 2; `agent` 5; `fs` 10; `store` 4; `state` 2;
   `clock` 4; `http` 2; `process` 10; `settings` 1; `env` 2; `vcs` 6;
   `wasm` 1).
 - Engine events (`EngineEventOf`, `d.ts:5809`): 64.
-- Op events (`$` calls raised as events, `OpEventOf`, `d.ts:10162`): 83.
+- Op events (`$` calls raised as events, `OpEventOf`, `d.ts:10162`): 86.
 - Classic events (`classic.<HookEvent>`): 36, the settings hooks' events.
 - Render sites: 30. Elements: 12 on the terminal (16 distinct overall).
 
