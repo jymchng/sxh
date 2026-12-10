@@ -153,7 +153,6 @@
   "location": "internal/tools/builtin (descriptions), internal/ccprompt"
  },
  {
-  "id": "a-title",
   "field": "^(count\\[unmatched\\]|body\\.model)$",
   "class": "a",
   "title": "Session title request: sent in -p, and with the main model",
