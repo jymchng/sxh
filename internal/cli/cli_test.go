@@ -14,11 +14,14 @@ import (
 // discovery reads from the environment.
 func isolate(t *testing.T) (xdg string) {
 	t.Helper()
-	home := t.TempDir()
-	// The runtime directory is refused under an ancestor others can write
-	// (runtimedir): with a umask of 0002 t.TempDir() is group-writable.
-	if err := os.Chmod(home, 0o700); err != nil {
-		t.Fatal(err)
+	// A short home: under a long TMPDIR, $XDG_RUNTIME_DIR/sxh/<id>/sxh.sock
+	// would pass the 103 bytes of a socket path, and runtimedir rightly
+	// refuses it (too_long).
+	home, err := os.MkdirTemp("/tmp", "sxhcli")
+	if err != nil {
+		home = t.TempDir()
+	} else {
+		t.Cleanup(func() { _ = os.RemoveAll(home) })
 	}
 	xdg = filepath.Join(home, ".config")
 	t.Setenv("HOME", home)
