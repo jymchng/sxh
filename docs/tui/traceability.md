@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 600 | 5 | 1 | 0 | 3 | 609 |
-| P2 | 225 | 5 | 1 | 0 | 4 | 235 |
+| P1 | 601 | 5 | 1 | 0 | 3 | 610 |
+| P2 | 227 | 5 | 1 | 0 | 4 | 237 |
 | P3 | 61 | 3 | 2 | 0 | 20 | 86 |
-| all | 992 | 16 | 4 | 0 | 27 | 1039 |
+| all | 995 | 16 | 4 | 0 | 27 | 1042 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1151,26 +1151,29 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | MOD-77 | P2 | daemon | A `Client` element's module is bundled by the daemon and shipped once per digest as `mods.client_module`. | done | internal/mods/render/client.go | TestWrappedHandlerAndClientModule |  |
 | MOD-78 | P1 | daemon | `$.ui.ask` is a `tool.call` of AskUserQuestion through the hooks; with no dialog (a `-p` run) it rejects `$.t… | done | internal/mods/nouns/ui.go ask | TestAskInputSelectAudio |  |
 | MOD-79 | P1 | daemon | `mods.prompt_event` raises `prompt.edit`, `prompt.change`, `prompt.autocomplete` for hooked prompt events, an… | done | internal/mods/render/render.go PromptEvent | TestKeysAndList |  |
-| MOD-80 | P1 | tui | The terminal draws a mod's tree of the 12 elements (`Box Text Button Input Select Link Code Markdown Progress… | done | internal/tui/mods/draw.go Draw, tree.go, text.go, style.go | TestDrawBandRow, TestDrawPaneColumnWraps, TestDrawRoundBoxAndBareString, TestDrawElements |  |
-| MOD-81 | P1 | tui | A toast is a rounded dim box at the top right of the transcript (beside a docked pane, left of its separator)… | done | internal/tui/mods/surfaces.go ToastBox; internal/tui/app/mods_view.go modsOverlay, mods_state.go modsToast/modsBar | TestModsToastBoxTopRight, TestModsBarToast |  |
-| MOD-82 | P1 | tui | Each mod's `$.ui.status` is one row `⚠ <plugin>: <text>` in 220 under the prompt, in load order, cut with `…`… | done | internal/tui/mods/surfaces.go StatusRow; internal/tui/app/mods_view.go modsUnderPrompt | TestModsStatusRows |  |
-| MOD-83 | P1 | tui | The band (`AbovePrompt`): the mod's row with the engine's `[-]` in 246 at the right end and a blank row befor… | done | internal/tui/mods/surfaces.go BandRows/BandCollapsed, focus.go; internal/tui/app/mods_view.go modsBandRows, mods_keys.go | TestModsBand, TestDrawBandRow |  |
-| MOD-84 | P1 | tui | From 110 columns a pane docks on the right: the transcript keeps max(70, ⌈55%⌉, W−90) columns, a dim separato… | done | internal/tui/mods/surfaces.go DockSplit/DockRows; internal/tui/app/mods_view.go modsSide/modsJoin | TestModsDockedPane |  |
-| MOD-85 | P1 | tui | Below 110 columns a pane is a full-width rounded box above the prompt (✕ in the top border, dim border, norma… | done | internal/tui/mods/surfaces.go InlinePane; internal/tui/app/mods_view.go modsLive | TestModsInlinePane |  |
-| MOD-86 | P1 | tui | A pane opened unasked waits until 144 columns, or 110 once the person opened one of that plugin's panes (`plu… | done | internal/tui/mods/store.go Seat/Open/Reseat; internal/tui/app/mods_state.go modsPane/modsRememberAsked | TestModsUnaskedPaneWaits, TestModsDockedPane |  |
-| MOD-87 | P1 | tui | `mods.notice` and `mods.log` are conversation rows `∷ <plugin>: <text>` (∷ 246, text italic 246, continuation… | done | internal/tui/app/mods_state.go modNoticeReducer; mods_sites.go mod_notice renderer | TestModsNoticeRow |  |
-| MOD-88 | P1 | tui | The TUI asks `mods.render` only for sites a hook covers (`mods.list` sites) and draws the answers: AbovePromp… | done | internal/tui/app/mods_view.go modsSites/modsFetch; mods_sites.go Welcome, Placed; internal/tui/transcript/mods_seam.go | TestModsBand, TestModsDockedPane |  |
-| MOD-89 | P1 | tui | A key a `ui.key` hook can hear goes to `mods.ui_event` kind `key` and waits at most 50 ms; `taken` drops it, … | done | internal/tui/mods/keys.go KeyHooked; internal/tui/app/mods_keys.go modsKeyHook/modsSendKey | TestModsBand |  |
-| MOD-90 | P1 | tui | The hot-reload question in the prompt's place: `Ask · Mods`, the question, "How does this work?" (explains in… | done | internal/tui/app/mods_dialog.go | TestModsHotReloadQuestion |  |
-| MOD-91 | P1 | tui | `mods.client_call` kinds the TUI answers with `mods.reply`: prompt.read, prompt.fill (replace, append, insert… | done | internal/tui/app/mods_calls.go modsClientCall | TestModsClientCallsPrompt |  |
-| MOD-92 | P2 | tui | /plugin shows `N mods active · names` (246) under its tabs. | done | internal/tui/dialogs/plugins/builtin.go modsSummary; internal/tui/app/mods_plugin.go | TestBuiltinTabMatchesCapture, TestModsPluginHeader |  |
-| MOD-93 | P2 | tui | `Client` surface modules run in the TUI on internal/jsrt: `surface.state/setState/every/onKey/post`, a 1 s bu… | done | internal/tui/mods/client.go ClientHost | TestClientHost |  |
-| MOD-94 | P1 | tui | Keybindings `abovePrompt:focus` (ctrl+x tab), `pane:close` (ctrl+x x), `abovePrompt:toggle` (ctrl+x ctrl+a); … | done | internal/tui/app/mods_keys.go (bindings, handlers, tui:mods_panels hints) | TestModsBand, TestModsDockedPane |  |
-| MOD-95 | P2 | tui | While a band or pane holds the keys, the mode line drops `(shift+tab to cycle)`. | done | internal/tui/statusline/segments.go modeSegment (mods.focus) | TestModsBand |  |
-| MOD-96 | P1 | tui | A press, a typed text (change, submit) or a pick in a mod's drawing goes to `mods.ui_event` (press, input, se… | done | internal/tui/app/mods_keys.go modsPress/modsField | TestModsBand |  |
-| MOD-97 | P2 | tui | A focused pane scrolls with ↑/↓, PgUp/PgDn, Home/End; a hooked `ui.scroll` is told the offset. | done | internal/tui/mods/focus.go HandleKey scroll; internal/tui/app/mods_keys.go modsAreaKey | TestFocusScroll |  |
-| MOD-98 | P1 | tui | /plugin's Built-in tab lists sxh's built-in features grouped as Claude Code (Interface, Commands, What Claude… | done | internal/tui/dialogs/plugins/builtin.go; internal/tui/app/mods_plugin.go modsToggleBuiltin | TestBuiltinTabMatchesCapture, TestBuiltinTabSpaceToggles |  |
-| MOD-99 | P2 | tui | A ? panel hint gated on this client's own state (`tui:` features) is left out while that state is off, instea… | done | internal/tui/dialogs/help.go ShortcutEntries (tui: features) | TestGoldenScreens |  |
+| MOD-80 | P2 | daemon | `ui.resolve` is raised when the plugins load, once per surface, component and plugin (sxh: the terminal table… | done | internal/mods/render/resolve.go; internal/mods/host Native, Event.SkipPlugin | TestResolveHooks | ui.resolve raised at load for the terminal tables of each plugin's drawn sites |
+| MOD-81 | P2 | daemon | A pane id the person opened from a plugin is seated unasked from 110 columns (else 144), in this session or a… | done | internal/mods/render/panememory.go GlobalPaneMemory; surface.go Open, ClosePane | TestPaneAskedAcrossSessions | ~/.sxh.json pluginPanes.asked |
+| MOD-82 | P1 | daemon | A mod's `$.ui.toast`, `$.ui.status` and `$.ui.log` calls take effect in the order it made them, without being… | done | internal/mods/host Method.InOrder (dollar.go opCall) | TestInOrderCalls | replaces the nouns' 250 ms ticket gate |
+| MOD-100 | P1 | tui | The terminal draws a mod's tree of the 12 elements (`Box Text Button Input Select Link Code Markdown Progress… | done | internal/tui/mods/draw.go Draw, tree.go, text.go, style.go | TestDrawBandRow, TestDrawPaneColumnWraps, TestDrawRoundBoxAndBareString, TestDrawElements |  |
+| MOD-101 | P1 | tui | A toast is a rounded dim box at the top right of the transcript (beside a docked pane, left of its separator)… | done | internal/tui/mods/surfaces.go ToastBox; internal/tui/app/mods_view.go modsOverlay, mods_state.go modsToast/modsBar | TestModsToastBoxTopRight, TestModsBarToast |  |
+| MOD-102 | P1 | tui | Each mod's `$.ui.status` is one row `⚠ <plugin>: <text>` in 220 under the prompt, in load order, cut with `…`… | done | internal/tui/mods/surfaces.go StatusRow; internal/tui/app/mods_view.go modsUnderPrompt | TestModsStatusRows |  |
+| MOD-103 | P1 | tui | The band (`AbovePrompt`): the mod's row with the engine's `[-]` in 246 at the right end and a blank row befor… | done | internal/tui/mods/surfaces.go BandRows/BandCollapsed, focus.go; internal/tui/app/mods_view.go modsBandRows, mods_keys.go | TestModsBand, TestDrawBandRow |  |
+| MOD-104 | P1 | tui | From 110 columns a pane docks on the right: the transcript keeps max(70, ⌈55%⌉, W−90) columns, a dim separato… | done | internal/tui/mods/surfaces.go DockSplit/DockRows; internal/tui/app/mods_view.go modsSide/modsJoin | TestModsDockedPane |  |
+| MOD-105 | P1 | tui | Below 110 columns a pane is a full-width rounded box above the prompt (✕ in the top border, dim border, norma… | done | internal/tui/mods/surfaces.go InlinePane; internal/tui/app/mods_view.go modsLive | TestModsInlinePane |  |
+| MOD-106 | P1 | tui | A pane opened unasked waits until 144 columns, or 110 once the person opened one of that plugin's panes (`plu… | done | internal/tui/mods/store.go Seat/Open/Reseat; internal/tui/app/mods_state.go modsPane/modsRememberAsked | TestModsUnaskedPaneWaits, TestModsDockedPane |  |
+| MOD-107 | P1 | tui | `mods.notice` and `mods.log` are conversation rows `∷ <plugin>: <text>` (∷ 246, text italic 246, continuation… | done | internal/tui/app/mods_state.go modNoticeReducer; mods_sites.go mod_notice renderer | TestModsNoticeRow |  |
+| MOD-108 | P1 | tui | The TUI asks `mods.render` only for sites a hook covers (`mods.list` sites) and draws the answers: AbovePromp… | done | internal/tui/app/mods_view.go modsSites/modsFetch; mods_sites.go Welcome, Placed; internal/tui/transcript/mods_seam.go | TestModsBand, TestModsDockedPane |  |
+| MOD-109 | P1 | tui | A key a `ui.key` hook can hear goes to `mods.ui_event` kind `key` and waits at most 50 ms; `taken` drops it, … | done | internal/tui/mods/keys.go KeyHooked; internal/tui/app/mods_keys.go modsKeyHook/modsSendKey | TestModsBand |  |
+| MOD-110 | P1 | tui | The hot-reload question in the prompt's place: `Ask · Mods`, the question, "How does this work?" (explains in… | done | internal/tui/app/mods_dialog.go | TestModsHotReloadQuestion |  |
+| MOD-111 | P1 | tui | `mods.client_call` kinds the TUI answers with `mods.reply`: prompt.read, prompt.fill (replace, append, insert… | done | internal/tui/app/mods_calls.go modsClientCall | TestModsClientCallsPrompt |  |
+| MOD-112 | P2 | tui | /plugin shows `N mods active · names` (246) under its tabs. | done | internal/tui/dialogs/plugins/builtin.go modsSummary; internal/tui/app/mods_plugin.go | TestBuiltinTabMatchesCapture, TestModsPluginHeader |  |
+| MOD-113 | P2 | tui | `Client` surface modules run in the TUI on internal/jsrt: `surface.state/setState/every/onKey/post`, a 1 s bu… | done | internal/tui/mods/client.go ClientHost | TestClientHost |  |
+| MOD-114 | P1 | tui | Keybindings `abovePrompt:focus` (ctrl+x tab), `pane:close` (ctrl+x x), `abovePrompt:toggle` (ctrl+x ctrl+a); … | done | internal/tui/app/mods_keys.go (bindings, handlers, tui:mods_panels hints) | TestModsBand, TestModsDockedPane |  |
+| MOD-115 | P2 | tui | While a band or pane holds the keys, the mode line drops `(shift+tab to cycle)`. | done | internal/tui/statusline/segments.go modeSegment (mods.focus) | TestModsBand |  |
+| MOD-116 | P1 | tui | A press, a typed text (change, submit) or a pick in a mod's drawing goes to `mods.ui_event` (press, input, se… | done | internal/tui/app/mods_keys.go modsPress/modsField | TestModsBand |  |
+| MOD-117 | P2 | tui | A focused pane scrolls with ↑/↓, PgUp/PgDn, Home/End; a hooked `ui.scroll` is told the offset. | done | internal/tui/mods/focus.go HandleKey scroll; internal/tui/app/mods_keys.go modsAreaKey | TestFocusScroll |  |
+| MOD-118 | P1 | tui | /plugin's Built-in tab lists sxh's built-in features grouped as Claude Code (Interface, Commands, What Claude… | done | internal/tui/dialogs/plugins/builtin.go; internal/tui/app/mods_plugin.go modsToggleBuiltin | TestBuiltinTabMatchesCapture, TestBuiltinTabSpaceToggles |  |
+| MOD-119 | P2 | tui | A ? panel hint gated on this client's own state (`tui:` features) is left out while that state is off, instea… | done | internal/tui/dialogs/help.go ShortcutEntries (tui: features) | TestGoldenScreens |  |
 
 ## STANCE
 

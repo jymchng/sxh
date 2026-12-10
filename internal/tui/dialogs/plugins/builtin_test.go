@@ -48,7 +48,7 @@ func capturePane(t *testing.T, name string) []string {
 	return out
 }
 
-// MOD-98: the Built-in tab matches Claude Code 2.1.339's capture
+// MOD-118: the Built-in tab matches Claude Code 2.1.339's capture
 // 29-plugin-menu-tab2 line for line, less the Security group (Privacy is
 // Anthropic's own, left out by owner decision).
 func TestBuiltinTabMatchesCapture(t *testing.T) {
@@ -91,7 +91,7 @@ func TestBuiltinTabMatchesCapture(t *testing.T) {
 	}
 }
 
-// MOD-98: Space switches the focused built-in off and on through the
+// MOD-118: Space switches the focused built-in off and on through the
 // app; a sub-row follows its plugin.
 func TestBuiltinTabSpaceToggles(t *testing.T) {
 	d, env := builtinFixture()

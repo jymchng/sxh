@@ -23,7 +23,7 @@ func plain(d *Drawing) string {
 	return strings.Join(out, "\n")
 }
 
-// MOD-80: the band's tree (turn-band): a dim Text and a Button in a row
+// MOD-100: the band's tree (turn-band): a dim Text and a Button in a row
 // Box, `[ Hide ]` bold, the Text in grey 246 (capture 14).
 func TestDrawBandRow(t *testing.T) {
 	n := tree(t, `{"type":"Box","props":{},"children":[
@@ -48,7 +48,7 @@ func TestDrawBandRow(t *testing.T) {
 	}
 }
 
-// MOD-80: a column of Texts wraps a long word hard at the pane's width
+// MOD-100: a column of Texts wraps a long word hard at the pane's width
 // (capture 54: the viewport JSON breaks mid-word at 49 columns).
 func TestDrawPaneColumnWraps(t *testing.T) {
 	n := tree(t, `{"type":"Box","props":{"flexDirection":"column"},"children":[
@@ -62,7 +62,7 @@ func TestDrawPaneColumnWraps(t *testing.T) {
 	}
 }
 
-// MOD-80: a round Box with paddingX 1 (the extras Welcome, capture 53),
+// MOD-100: a round Box with paddingX 1 (the extras Welcome, capture 53),
 // and M7: a bare string in a Box is drawn.
 func TestDrawRoundBoxAndBareString(t *testing.T) {
 	n := tree(t, `{"type":"Box","props":{"borderStyle":"round","paddingX":1},"children":[{"type":"Text","children":["extras: a welcome of its own"]}]}`)

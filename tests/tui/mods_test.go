@@ -42,7 +42,7 @@ func modsFixture(t *testing.T, samples ...string) *fixture {
 	return f
 }
 
-// MOD-81, MOD-82, MOD-83: the hello sample's toast and status line, and
+// MOD-101, MOD-102, MOD-103: the hello sample's toast and status line, and
 // the turn-band sample's band after a turn; ctrl+x tab focuses its
 // Button and Enter hides the band (Claude Code 2.1.339 captures 04, 06,
 // 13, 20).

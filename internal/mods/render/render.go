@@ -113,6 +113,7 @@ func (s *Session) Render(ctx context.Context, p RenderParams) (*dto.ModsRenderRe
 	if h == nil || !h.Hooked("ui.render") {
 		return &dto.ModsRenderResult{Engine: true}, nil
 	}
+	s.waitResolved(ctx)
 	if p.Viewport != nil {
 		if c, ok := field(p.Viewport, "columns").(float64); ok && p.Surface == "terminal" {
 			s.mu.Lock()

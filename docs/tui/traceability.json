@@ -5907,120 +5907,138 @@
     "tests": "TestKeysAndList"
   },
   "MOD-80": {
+    "impl": "internal/mods/render/resolve.go; internal/mods/host Native, Event.SkipPlugin",
+    "notes": "ui.resolve raised at load for the terminal tables of each plugin's drawn sites",
+    "status": "done",
+    "tests": "TestResolveHooks"
+  },
+  "MOD-81": {
+    "impl": "internal/mods/render/panememory.go GlobalPaneMemory; surface.go Open, ClosePane",
+    "notes": "~/.sxh.json pluginPanes.asked",
+    "status": "done",
+    "tests": "TestPaneAskedAcrossSessions"
+  },
+  "MOD-82": {
+    "impl": "internal/mods/host Method.InOrder (dollar.go opCall)",
+    "notes": "replaces the nouns' 250 ms ticket gate",
+    "status": "done",
+    "tests": "TestInOrderCalls"
+  },
+  "MOD-100": {
     "impl": "internal/tui/mods/draw.go Draw, tree.go, text.go, style.go",
     "notes": "",
     "status": "done",
     "tests": "TestDrawBandRow, TestDrawPaneColumnWraps, TestDrawRoundBoxAndBareString, TestDrawElements"
   },
-  "MOD-81": {
+  "MOD-101": {
     "impl": "internal/tui/mods/surfaces.go ToastBox; internal/tui/app/mods_view.go modsOverlay, mods_state.go modsToast/modsBar",
     "notes": "",
     "status": "done",
     "tests": "TestModsToastBoxTopRight, TestModsBarToast"
   },
-  "MOD-82": {
+  "MOD-102": {
     "impl": "internal/tui/mods/surfaces.go StatusRow; internal/tui/app/mods_view.go modsUnderPrompt",
     "notes": "",
     "status": "done",
     "tests": "TestModsStatusRows"
   },
-  "MOD-83": {
+  "MOD-103": {
     "impl": "internal/tui/mods/surfaces.go BandRows/BandCollapsed, focus.go; internal/tui/app/mods_view.go modsBandRows, mods_keys.go",
     "notes": "",
     "status": "done",
     "tests": "TestModsBand, TestDrawBandRow"
   },
-  "MOD-84": {
+  "MOD-104": {
     "impl": "internal/tui/mods/surfaces.go DockSplit/DockRows; internal/tui/app/mods_view.go modsSide/modsJoin",
     "notes": "",
     "status": "done",
     "tests": "TestModsDockedPane"
   },
-  "MOD-85": {
+  "MOD-105": {
     "impl": "internal/tui/mods/surfaces.go InlinePane; internal/tui/app/mods_view.go modsLive",
     "notes": "",
     "status": "done",
     "tests": "TestModsInlinePane"
   },
-  "MOD-86": {
+  "MOD-106": {
     "impl": "internal/tui/mods/store.go Seat/Open/Reseat; internal/tui/app/mods_state.go modsPane/modsRememberAsked",
     "notes": "",
     "status": "done",
     "tests": "TestModsUnaskedPaneWaits, TestModsDockedPane"
   },
-  "MOD-87": {
+  "MOD-107": {
     "impl": "internal/tui/app/mods_state.go modNoticeReducer; mods_sites.go mod_notice renderer",
     "notes": "",
     "status": "done",
     "tests": "TestModsNoticeRow"
   },
-  "MOD-88": {
+  "MOD-108": {
     "impl": "internal/tui/app/mods_view.go modsSites/modsFetch; mods_sites.go Welcome, Placed; internal/tui/transcript/mods_seam.go",
     "notes": "",
     "status": "done",
     "tests": "TestModsBand, TestModsDockedPane"
   },
-  "MOD-89": {
+  "MOD-109": {
     "impl": "internal/tui/mods/keys.go KeyHooked; internal/tui/app/mods_keys.go modsKeyHook/modsSendKey",
     "notes": "",
     "status": "done",
     "tests": "TestModsBand"
   },
-  "MOD-90": {
+  "MOD-110": {
     "impl": "internal/tui/app/mods_dialog.go",
     "notes": "",
     "status": "done",
     "tests": "TestModsHotReloadQuestion"
   },
-  "MOD-91": {
+  "MOD-111": {
     "impl": "internal/tui/app/mods_calls.go modsClientCall",
     "notes": "",
     "status": "done",
     "tests": "TestModsClientCallsPrompt"
   },
-  "MOD-92": {
+  "MOD-112": {
     "impl": "internal/tui/dialogs/plugins/builtin.go modsSummary; internal/tui/app/mods_plugin.go",
     "notes": "",
     "status": "done",
     "tests": "TestBuiltinTabMatchesCapture, TestModsPluginHeader"
   },
-  "MOD-93": {
+  "MOD-113": {
     "impl": "internal/tui/mods/client.go ClientHost",
     "notes": "",
     "status": "done",
     "tests": "TestClientHost"
   },
-  "MOD-94": {
+  "MOD-114": {
     "impl": "internal/tui/app/mods_keys.go (bindings, handlers, tui:mods_panels hints)",
     "notes": "",
     "status": "done",
     "tests": "TestModsBand, TestModsDockedPane"
   },
-  "MOD-95": {
+  "MOD-115": {
     "impl": "internal/tui/statusline/segments.go modeSegment (mods.focus)",
     "notes": "",
     "status": "done",
     "tests": "TestModsBand"
   },
-  "MOD-96": {
+  "MOD-116": {
     "impl": "internal/tui/app/mods_keys.go modsPress/modsField",
     "notes": "",
     "status": "done",
     "tests": "TestModsBand"
   },
-  "MOD-97": {
+  "MOD-117": {
     "impl": "internal/tui/mods/focus.go HandleKey scroll; internal/tui/app/mods_keys.go modsAreaKey",
     "notes": "",
     "status": "done",
     "tests": "TestFocusScroll"
   },
-  "MOD-98": {
+  "MOD-118": {
     "impl": "internal/tui/dialogs/plugins/builtin.go; internal/tui/app/mods_plugin.go modsToggleBuiltin",
     "notes": "",
     "status": "done",
     "tests": "TestBuiltinTabMatchesCapture, TestBuiltinTabSpaceToggles"
   },
-  "MOD-99": {
+  "MOD-119": {
     "impl": "internal/tui/dialogs/help.go ShortcutEntries (tui: features)",
     "notes": "",
     "status": "done",

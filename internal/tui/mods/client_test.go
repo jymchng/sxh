@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// MOD-93: a Client module runs in the TUI: it draws from its props and
+// MOD-113: a Client module runs in the TUI: it draws from its props and
 // state, its timer redraws it, a key reaches its listener, a post waits
 // for the hooks module, and a module that throws is a fault.
 func TestClientHost(t *testing.T) {
@@ -63,7 +63,7 @@ module.exports = function Counter(props, surface) {
 	}
 }
 
-// MOD-97: in a focused pane ↑/↓ scroll by a row, PgUp/PgDn by ten,
+// MOD-117: in a focused pane ↑/↓ scroll by a row, PgUp/PgDn by ten,
 // Home/End to the ends; Esc leaves.
 func TestFocusScroll(t *testing.T) {
 	var f Focus

@@ -183,6 +183,14 @@ func Validate(surface, site, plugin string, tree host.Value) (*Drawing, error) {
 	if err != nil {
 		return nil, &Problem{Site: site, Text: err.Error()}
 	}
+	if f, ok := out.(fragment); ok {
+		// A withheld element at the root: its children in a plain Box.
+		root := map[string]any{"type": "Box", "props": map[string]any{}}
+		if len(f) > 0 {
+			root["children"] = []any(f)
+		}
+		out = root
+	}
 	w.d.Tree = out
 	b, _ := json.Marshal(out)
 	if len(b) > MaxChars {
@@ -278,6 +286,9 @@ func (w *walker) element(o *jsrt.Object, depth int) (any, error) {
 		w.d.Engine = append(w.d.Engine, int(f))
 		return map[string]any{"type": "engine", "ref": int(f)}, nil
 	}
+	if isFragment(tag) {
+		return w.fragment(o, depth)
+	}
 	if !w.table[tag] {
 		if _, known := props[tag]; known || tag == "Shader" {
 			return nil, errf("%s, which the %s does not draw", tag, w.surface)
@@ -303,6 +314,17 @@ func (w *walker) element(o *jsrt.Object, depth int) (any, error) {
 	wireProps := map[string]any{}
 	funcs := map[string]*host.FuncRef{}
 	allowed := props[tag]
+	// name is how Claude Code's checks name the element: Button "<key>".
+	name := tag
+	if kv, ok := p.Get("key"); ok {
+		if ks, ok := kv.(string); ok && ks != "" {
+			name = fmt.Sprintf("%s %q", tag, ks)
+		}
+	} else if lv, ok := p.Get("label"); ok {
+		if ls, ok := lv.(string); ok && ls != "" {
+			name = fmt.Sprintf("%s %q", tag, ls)
+		}
+	}
 	for _, k := range p.Keys {
 		v := p.Values[k]
 		if k == "children" {
@@ -316,7 +338,7 @@ func (w *walker) element(o *jsrt.Object, depth int) (any, error) {
 		}
 		if f, isFn := v.(*host.FuncRef); isFn {
 			if !isHandlerProp(tag, k) {
-				return nil, errf("%s prop %q is a function where plain data goes; a closure rides only in an element's handler", tag, k)
+				return nil, errf("a drawing with a function where plain data goes; a closure rides only in an element's onPress or onEvent")
 			}
 			funcs[k] = f
 			continue
@@ -327,7 +349,7 @@ func (w *walker) element(o *jsrt.Object, depth int) (any, error) {
 		if w.only != nil && k == "hover" && (w.site == "CommandRow" || w.site == "Ask" || w.site == "BesidePrompt") {
 			return nil, errf("hover in a %s, %s: take it out", w.site, w.onlyText)
 		}
-		if err := checkProp(tag, k, v); err != nil {
+		if err := checkProp(tag, name, k, v); err != nil {
 			return nil, err
 		}
 		wireProps[k] = plain(v)
@@ -356,11 +378,15 @@ func (w *walker) element(o *jsrt.Object, depth int) (any, error) {
 					continue
 				}
 				if tag != "Box" && tag != "Text" && tag != "Button" {
-					return nil, errf("%s holds children; it draws its props alone", tag)
+					return nil, errf("%s takes no children", tag)
 				}
 				x, err := w.node(c, depth+1, false)
 				if err != nil {
 					return nil, err
+				}
+				if f, ok := x.(fragment); ok {
+					kids = append(kids, f...)
+					continue
 				}
 				kids = append(kids, x)
 			}
@@ -388,7 +414,7 @@ func (w *walker) element(o *jsrt.Object, depth int) (any, error) {
 	}
 	if need, ok := requiredHandler[tag]; ok && funcs[need] == nil {
 		if !(tag == "Input" && funcs["onInput"] != nil) {
-			return nil, errf("a %s without its handler (build it with surface.elements.%s)", tag, tag)
+			return nil, errf("%s", missingHandler[tag])
 		}
 	}
 	interactive := len(funcs) > 0 || tag == "Client" || tag == "Raster" || tag == "Image"
@@ -479,7 +505,7 @@ func whole(v any, lo, hi float64) bool {
 	return ok && f == math.Trunc(f) && f >= lo && f <= hi
 }
 
-func checkProp(tag, k string, v any) error {
+func checkProp(tag, name, k string, v any) error {
 	str := func() (string, error) {
 		s, ok := v.(string)
 		if !ok {
@@ -489,7 +515,7 @@ func checkProp(tag, k string, v any) error {
 	}
 	trueOnly := func() error {
 		if v != true {
-			return errf("%s %s is true or absent", tag, k)
+			return errf("%s %s is true or absent", name, k)
 		}
 		return nil
 	}
@@ -521,7 +547,7 @@ func checkProp(tag, k string, v any) error {
 			return err
 		}
 		if (k == "label" || k == "placeholder" || k == "submitLabel") && strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
-			return errf("%s label holds a control character", tag)
+			return errf("%s label holds a control character", name)
 		}
 	case "Button.hotkey":
 		s, err := str()
@@ -530,19 +556,19 @@ func checkProp(tag, k string, v any) error {
 		}
 		// One digit, one lowercase letter, or (2.1.333+, M6) punctuation.
 		if utf8.RuneCountInString(s) != 1 {
-			return errf("Button hotkey is one digit, lowercase letter or punctuation mark")
+			return errf("%s hotkey must be one digit 0-9, one lowercase letter a-z or one ASCII punctuation mark (/ ? . [ -)", name)
 		}
 		r, _ := utf8.DecodeRuneInString(s)
 		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || strings.ContainsRune("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~", r)) {
-			return errf("Button hotkey is one digit, lowercase letter or punctuation mark")
+			return errf("%s hotkey must be one digit 0-9, one lowercase letter a-z or one ASCII punctuation mark (/ ? . [ -)", name)
 		}
 	case "Button.plain":
 		if v != true {
-			return errf("Button plain is true or absent")
+			return errf("%s plain is true or absent", name)
 		}
 	case "Button.role":
 		if v != "dismiss" {
-			return errf("Button role is \"dismiss\" or absent")
+			return errf("%s role is \"dismiss\" or absent", name)
 		}
 	case "Button.autoFocus", "Input.autoFocus", "Select.autoFocus", "Client.autoFocus":
 		return trueOnly()
@@ -553,17 +579,17 @@ func checkProp(tag, k string, v any) error {
 	case "Select.options":
 		l, ok := v.([]any)
 		if !ok || len(l) == 0 {
-			return errf("Select options must be a list of at least one { value, label }")
+			return errf("options are { value: string, label?: string }")
 		}
 		seen := map[string]bool{}
 		for _, o := range l {
 			val, _ := jsrt.Field(o, "value")
 			s, ok := val.(string)
 			if !ok {
-				return errf("Select options must be a list of at least one { value, label }")
+				return errf("options are { value: string, label?: string }")
 			}
 			if seen[s] {
-				return errf("Select option %q is listed twice", s)
+				return errf("Select option %q is listed twice; values are unique", s)
 			}
 			seen[s] = true
 		}
@@ -573,7 +599,7 @@ func checkProp(tag, k string, v any) error {
 			return err
 		}
 		if len(s) > MaxHref {
-			return errf("Link href is longer than %d characters", MaxHref)
+			return errf("Link href longer than %d characters as written", MaxHref)
 		}
 	case "Link.label":
 		s, err := str()
@@ -584,16 +610,16 @@ func checkProp(tag, k string, v any) error {
 			return errf("Link label is blank (leave it out to draw the URL)")
 		}
 	case "Code.format":
-		if v != "diff" {
-			return errf("Code format is \"diff\" or absent")
+		if v != "diff" && v != "source" {
+			return errf("Code format is \"source\" or \"diff\"")
 		}
 	case "Code.startLine":
 		if !whole(v, 1, math.MaxInt32) {
-			return errf("Code startLine must be a whole number from 1")
+			return errf("Code startLine must be a positive integer")
 		}
 	case "Progress.value", "Progress.max":
 		if _, ok := num(v); !ok {
-			return errf("Progress %s must be a number", k)
+			return errf("Progress value and max must be numbers")
 		}
 	case "Raster.columns":
 		if !whole(v, 1, MaxRasterCols) {
@@ -615,33 +641,33 @@ func (w *walker) checkElement(tag string, p map[string]any, kids []any) error {
 	switch tag {
 	case "Link":
 		if _, ok := p["href"]; !ok {
-			return errf("Link needs an href")
+			return errf("Link props must be { href }")
 		}
 	case "Code":
 		if _, ok := p["source"]; !ok {
-			return errf("Code needs a source")
+			return errf("Code props must be { source }")
 		}
 	case "Markdown":
 		if _, ok := p["text"]; !ok {
-			return errf("Markdown needs its text")
+			return errf("Markdown props must be { text }, a string, key a string, dimColor a boolean and pressableLinks a list of hrefs")
 		}
 	case "Select":
 		if _, ok := p["options"]; !ok {
-			return errf("Select options must be a list of at least one { value, label }")
+			return errf("Select props must be { key, options } and any of label, value, autoFocus")
 		}
 	case "Progress":
 		if _, ok := p["label"]; !ok {
-			return errf("Progress needs a label")
+			return errf("Progress label must be a non-blank string")
 		}
 	case "Client":
 		if _, ok := p["module"]; !ok {
-			return errf("Client needs a module")
+			return errf("Client props must be { key, module }, both non-empty strings, and any of props, width, height, flexGrow, autoFocus")
 		}
 	case "Raster":
 		c, _ := num(p["columns"])
 		r, _ := num(p["rows"])
 		if c == 0 || r == 0 {
-			return errf("Raster needs columns and rows")
+			return errf("Raster props must be { key, columns, rows, cells }, key a non-empty string, and nothing else (no hover or onPress yet)")
 		}
 		w.rasterCells += int(c * r)
 		if w.rasterCells > MaxRasterSum {
@@ -649,10 +675,10 @@ func (w *walker) checkElement(tag string, p map[string]any, kids []any) error {
 		}
 	case "Image":
 		if _, ok := p["source"]; !ok {
-			return errf("Image needs a source")
+			return errf("Image props must be { source, columns, rows, alt }")
 		}
 		if _, ok := p["alt"]; !ok {
-			return errf("Image has no name: give it a label, a text, or a picture with an alt")
+			return errf("Image alt must be a string")
 		}
 	case "Button":
 		if _, ok := p["label"]; !ok && len(kids) == 0 {
@@ -665,3 +691,38 @@ func (w *walker) checkElement(tag string, p map[string]any, kids []any) error {
 // ValidKey reports whether s is 1 to 64 of letters, digits, `_` and `-`
 // (pane ids, toast keys).
 func ValidKey(s string) bool { return keyRE.MatchString(s) }
+
+// missingHandler is Claude Code's refusal of a hook's element drawn
+// without its closure.
+var missingHandler = map[string]string{
+	"Button":   "a Button without an onPress function; a render hook draws one with <Button key label onPress>",
+	"Input":    "an Input without an onSubmit function; a render hook draws one with <Input key onSubmit>",
+	"Select":   "a Select without an onSelect function; a render hook draws one with <Select key options onSelect>",
+	"Markdown": "a pressable Markdown without an onLinkPress function; a render hook draws one with <Markdown key text onLinkPress>",
+}
+
+// fragment is a withheld element's children, drawn in its place.
+type fragment []any
+
+func (w *walker) fragment(o *jsrt.Object, depth int) (any, error) {
+	cv, _ := o.Get("children")
+	var out fragment
+	for _, c := range asList(cv) {
+		if c == nil || c == false || c == true {
+			continue
+		}
+		if _, u := c.(jsrt.Undefined); u {
+			continue
+		}
+		x, err := w.node(c, depth+1, false)
+		if err != nil {
+			return nil, err
+		}
+		if f, ok := x.(fragment); ok {
+			out = append(out, f...)
+			continue
+		}
+		out = append(out, x)
+	}
+	return out, nil
+}

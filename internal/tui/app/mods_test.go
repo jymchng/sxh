@@ -49,7 +49,7 @@ func modsEvent(f *fixture, typ string, payload any) {
 // screenLines are the plain rows.
 func screenLines(f *fixture) []string { return strings.Split(f.screen(), "\n") }
 
-// MOD-81: a toast is a rounded box at the top right of the transcript,
+// MOD-101: a toast is a rounded box at the top right of the transcript,
 // the plugin's name over the text (capture 04-probe-toast).
 func TestModsToastBoxTopRight(t *testing.T) {
 	f := modsFixture(t, 120, 40, map[string]any{"mods": []any{map[string]any{"name": "probe", "state": "loaded"}}}, nil)
@@ -67,7 +67,7 @@ func TestModsToastBoxTopRight(t *testing.T) {
 	}
 }
 
-// MOD-81: `place: 'bar'` is one right-aligned grey line above the
+// MOD-101: `place: 'bar'` is one right-aligned grey line above the
 // prompt, ending at column 118 of 120 (capture 05-probe-bar).
 func TestModsBarToast(t *testing.T) {
 	f := modsFixture(t, 120, 40, nil, nil)
@@ -89,7 +89,7 @@ func TestModsBarToast(t *testing.T) {
 	}
 }
 
-// MOD-82: each mod's status line under the prompt, yellow, in load
+// MOD-102: each mod's status line under the prompt, yellow, in load
 // order (capture 06-probe-status).
 func TestModsStatusRows(t *testing.T) {
 	f := modsFixture(t, 120, 40, map[string]any{"mods": []any{
@@ -118,7 +118,7 @@ func bandTree() any {
 	}}
 }
 
-// MOD-83: the band: the mod's row, `[-]` at columns 117-119 (1-based)
+// MOD-103: the band: the mod's row, `[-]` at columns 117-119 (1-based)
 // of 120, a blank row
 // before the prompt; ctrl+x tab focuses its Button (bold, reversed);
 // Enter presses it; ctrl+x ctrl+a folds it.
@@ -185,7 +185,7 @@ func paneDraw(p map[string]any) any {
 	return map[string]any{"type": "Text", "children": []any{"No tool calls yet."}}
 }
 
-// MOD-84: from 110 columns a pane docks on the right: 70 columns of
+// MOD-104: from 110 columns a pane docks on the right: 70 columns of
 // transcript, a separator, the body (49 at 120); row 0 holds only ✕.
 // ctrl+x tab focuses it (separator 153), ctrl+x x closes it.
 func TestModsDockedPane(t *testing.T) {
@@ -222,7 +222,7 @@ func TestModsDockedPane(t *testing.T) {
 	}
 }
 
-// MOD-85: below 110 columns a pane is a rounded box above the prompt,
+// MOD-105: below 110 columns a pane is a rounded box above the prompt,
 // the ✕ in its top border (capture 22-pane-80x24).
 func TestModsInlinePane(t *testing.T) {
 	f := modsFixture(t, 80, 24, paneList(), paneDraw)
@@ -235,7 +235,7 @@ func TestModsInlinePane(t *testing.T) {
 	}
 }
 
-// MOD-86: an unasked pane waits below 144 columns until the person has
+// MOD-106: an unasked pane waits below 144 columns until the person has
 // opened one of that plugin's panes once (pluginPanes.asked).
 func TestModsUnaskedPaneWaits(t *testing.T) {
 	f := modsFixture(t, 120, 40, paneList(), paneDraw)
@@ -252,7 +252,7 @@ func TestModsUnaskedPaneWaits(t *testing.T) {
 	}
 }
 
-// MOD-90: the hot-reload question in the prompt's place (capture 44);
+// MOD-110: the hot-reload question in the prompt's place (capture 44);
 // "How does this work?" explains (45); "Turn them on" answers the
 // daemon with the question's id.
 func TestModsHotReloadQuestion(t *testing.T) {
@@ -287,7 +287,7 @@ func TestModsHotReloadQuestion(t *testing.T) {
 	}
 }
 
-// MOD-87: a `∷` row for a notice event (load, reload, failure).
+// MOD-107: a `∷` row for a notice event (load, reload, failure).
 func TestModsNoticeRow(t *testing.T) {
 	f := modsFixture(t, 120, 40, nil, nil)
 	f.emit(f.ev("mods.notice", map[string]any{"session_id": "ses-1", "plugin": "probe", "text": "This mod is now loaded."}))
@@ -296,7 +296,7 @@ func TestModsNoticeRow(t *testing.T) {
 	}
 }
 
-// MOD-91: a mod's prompt.fill and prompt.read go to the prompt box and
+// MOD-111: a mod's prompt.fill and prompt.read go to the prompt box and
 // come back with mods.reply.
 func TestModsClientCallsPrompt(t *testing.T) {
 	f := modsFixture(t, 120, 40, nil, nil)
@@ -317,7 +317,7 @@ func TestModsClientCallsPrompt(t *testing.T) {
 	}
 }
 
-// MOD-92: /plugin names the loaded mods over its tabs.
+// MOD-112: /plugin names the loaded mods over its tabs.
 func TestModsPluginHeader(t *testing.T) {
 	f := modsFixture(t, 120, 40, map[string]any{"mods": []any{
 		map[string]any{"name": "guard", "state": "loaded"}, map[string]any{"name": "hello", "state": "loaded"}}}, nil)
