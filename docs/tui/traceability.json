@@ -5874,7 +5874,7 @@
     "impl": "internal/mods/render/session.go List",
     "notes": "",
     "status": "done",
-    "tests": "TestKeysAndList, TestModsRoutes"
+    "tests": "TestKeysAndList, TestModsRoutes, TestBindAfterLoad"
   },
   "MOD-63": {
     "impl": "internal/mods/render/render.go Render",

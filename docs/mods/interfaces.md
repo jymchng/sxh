@@ -271,6 +271,7 @@ ui := render.NewSession(sessionID, app.Events(), debugf, stderrf) // emitter: Du
 h, fails := host.Sessions.Open(ctx, id, host.Config{
     Sink: ui.Sink(), OnStateSet: ui.OnStateSet, OnChange: ui.OnChange, ...}, specs)
 ui.Bind(h)                      // the ui, theme and audio nouns find it from c.Host()
+                                // (a change reported before Bind is told at Bind)
 ui.Ask = func(ctx, e) (host.Value, error) { ... } // core of $.ui.ask's tool.call (area 2/3)
 defer ui.Close()
 ```
