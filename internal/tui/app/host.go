@@ -233,7 +233,11 @@ func (m *Model) newSessionReq(o newSessionOpts) tea.Cmd {
 		mode = m.s.PermissionMode()
 	}
 	return func() tea.Msg {
-		info, err := link.CreateSession(ctx, o.name, ws, newIdemKey())
+		cctx := ctx
+		if o.clear {
+			cctx = daemonlink.ClearedFrom(ctx, old) // the mods move to the new session
+		}
+		info, err := link.CreateSession(cctx, o.name, ws, newIdemKey())
 		if err != nil {
 			return newSessionMsg{err: err, opts: o}
 		}

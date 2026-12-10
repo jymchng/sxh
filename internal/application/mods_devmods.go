@@ -67,8 +67,8 @@ func (r *modRoot) setHot(ctx context.Context, v string) {
 	r.mu.Lock()
 	r.hot = v
 	r.mu.Unlock()
-	if _, err := r.m.s.SessionMergeMetadata(ctx, r.id, map[string]string{MetaModsHotReload: v}); err != nil {
-		r.m.s.log.Warn("mods: hot-reload answer", "session", r.id, "err", err)
+	if _, err := r.m.s.SessionMergeMetadata(ctx, r.sid(), map[string]string{MetaModsHotReload: v}); err != nil {
+		r.m.s.log.Warn("mods: hot-reload answer", "session", r.sid(), "err", err)
 	}
 }
 
@@ -92,7 +92,7 @@ func (r *modRoot) devChanged() {
 	if asking {
 		return
 	}
-	mode, _, _ := r.m.s.PermissionMode(ctx, r.id)
+	mode, _, _ := r.m.s.PermissionMode(ctx, r.sid())
 	if mode == permissions.ModeAuto || mode == permissions.ModeBypass {
 		r.turnOn(ctx, false)
 		return
@@ -111,7 +111,7 @@ func (r *modRoot) devChanged() {
 	// row itself. The question stays open until answered or the host
 	// closes.
 	go func() {
-		answer, _ := r.ui.AskHotReload(r.hostCtx(), r.devDir, running > 0)
+		answer, _ := r.curUI().AskHotReload(r.hostCtx(), r.devDir, running > 0)
 		r.mu.Lock()
 		r.asking = false
 		r.mu.Unlock()
@@ -142,8 +142,8 @@ func (r *modRoot) turnOn(ctx context.Context, byPerson bool) {
 	if byPerson {
 		// The dialog drew "… → Turn them on".
 		text = modsOnByPerson
-	} else if r.ui != nil {
-		r.ui.Notice(ModsNoticePlugin, modsOnSilentRow)
+	} else if r.curUI() != nil {
+		r.curUI().Notice(ModsNoticePlugin, modsOnSilentRow)
 	}
 	r.mu.Lock()
 	running := r.running
@@ -186,8 +186,8 @@ func (r *modRoot) applyOn(ctx context.Context, note string) {
 		return
 	}
 	text := "<task-notification>\n" + note + "\n</task-notification>"
-	if _, err := r.m.s.EnqueueInput(ctx, r.id, text, SourceSystem, map[string]string{procs.MetaKind: TriggerModsHotReload}); err != nil {
-		r.m.s.log.Warn("mods: hot-reload notice turn", "session", r.id, "err", err)
+	if _, err := r.m.s.EnqueueInput(ctx, r.sid(), text, SourceSystem, map[string]string{procs.MetaKind: TriggerModsHotReload}); err != nil {
+		r.m.s.log.Warn("mods: hot-reload notice turn", "session", r.sid(), "err", err)
 	}
 }
 
@@ -197,10 +197,10 @@ func (r *modRoot) syncDev(ctx context.Context) {
 	if r.devDir == "" {
 		return
 	}
-	refs, probs := plugins.DevMods(r.userDir, r.id)
-	sink := &modsSink{s: r.m.s, sessionID: r.id, headless: r.headless}
+	refs, probs := plugins.DevMods(r.userDir, filepath.Base(r.devDir))
+	sink := &modsSink{s: r.m.s, root: r, headless: r.headless}
 	for _, p := range probs {
-		sink.problem(r.ui, p, nil, r.devDir)
+		sink.problem(r.curUI(), p, nil, r.devDir)
 	}
 	seen := map[string]bool{}
 	for _, ref := range refs {
@@ -225,14 +225,14 @@ func (r *modRoot) syncDev(ctx context.Context) {
 		switch {
 		case r.h.Mod(sp.Name) == nil:
 			if fails := r.h.Load(ctx, []host.ModSpec{sp}); len(fails) == 0 {
-				r.ui.Notice(sp.Name, modsLoadedRow)
+				r.curUI().Notice(sp.Name, modsLoadedRow)
 			}
 		case !known:
 			// A same-named plugin from another source: the dev copy
 			// takes its place.
 			r.h.Unload(ctx, sp.Name)
 			if fails := r.h.Load(ctx, []host.ModSpec{sp}); len(fails) == 0 {
-				r.ui.Notice(sp.Name, modsLoadedRow)
+				r.curUI().Notice(sp.Name, modsLoadedRow)
 			}
 		case changed:
 			r.h.Reload(ctx, sp)
@@ -335,7 +335,7 @@ func newDevWatcher(r *modRoot) *devWatcher {
 	d := &devWatcher{r: r, fw: fw, prints: map[string]string{}, done: make(chan struct{})}
 	d.addTree(r.devDir)
 	// What loaded at the start is the baseline of "changed".
-	if refs, _ := plugins.DevMods(r.userDir, r.id); len(refs) > 0 {
+	if refs, _ := plugins.DevMods(r.userDir, filepath.Base(r.devDir)); len(refs) > 0 {
 		for _, ref := range refs {
 			d.prints[ref.Name] = fingerprint(ref.Root)
 		}

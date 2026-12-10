@@ -58,7 +58,8 @@ type modsModule struct {
 // state of the turns running in its tree.
 type modRoot struct {
 	m        *modsModule
-	id       string
+	idMu     sync.RWMutex
+	id       string // the root session (sid; /clear moves it, moveTo)
 	ready    chan struct{}
 	h        *host.Host
 	ui       ModsUI // area 4's UI record: notices, panes, questions
@@ -92,6 +93,27 @@ type modRoot struct {
 	running int
 	// turns are the running turns by id (turn.start .. turn.complete).
 	turns map[string]*modTurn
+}
+
+// curUI is the session's UI record (/clear replaces it, moveTo).
+func (r *modRoot) curUI() ModsUI {
+	r.idMu.RLock()
+	defer r.idMu.RUnlock()
+	return r.ui
+}
+
+// rootSink sends the host's rows to the root's current UI record.
+type rootSink struct{ r *modRoot }
+
+func (k rootSink) Notice(plugin, text string) { k.r.curUI().Sink().Notice(plugin, text) }
+func (k rootSink) Debug(text string)          { k.r.curUI().Sink().Debug(text) }
+func (k rootSink) Stderr(text string)         { k.r.curUI().Sink().Stderr(text) }
+
+// sid is the root session's id.
+func (r *modRoot) sid() string {
+	r.idMu.RLock()
+	defer r.idMu.RUnlock()
+	return r.id
 }
 
 func (*modsModule) Name() string                  { return ModsModuleName }
@@ -266,30 +288,30 @@ func (s *Services) modsUserDir() string {
 func (r *modRoot) open(ctx context.Context) {
 	defer close(r.ready)
 	s := r.m.s
-	sess, err := s.SessionGet(ctx, r.id)
+	sess, err := s.SessionGet(ctx, r.sid())
 	if err != nil {
 		return
 	}
 	r.headless = sess.Config[ConfigEntrypoint] == EntrypointHeadless
 	r.userDir = s.modsUserDir()
-	r.devDir = plugins.DevModsDir(r.userDir, r.id)
+	r.devDir = plugins.DevModsDir(r.userDir, r.sid())
 	r.hot = sess.Metadata[MetaModsHotReload]
 
-	src := host.Sources{ConfigDir: r.userDir, SessionID: r.id, Interactive: !r.headless}
-	safe := s.ReducedMode(ctx, r.id) != ""
+	src := host.Sources{ConfigDir: r.userDir, SessionID: r.sid(), Interactive: !r.headless}
+	safe := s.ReducedMode(ctx, r.sid()) != ""
 	if s.cfg != nil && s.cfg.Extensions.Disabled {
 		safe = true
 	}
 	if ext, ok := s.Module("extensions").(interface {
 		ModPlugins(ctx context.Context, sessionID string) (installed, skillsDirs []*plugins.Plugin, off bool)
 	}); ok {
-		installed, skills, off := ext.ModPlugins(ctx, r.id)
+		installed, skills, off := ext.ModPlugins(ctx, r.sid())
 		src.Installed, src.SkillsDirs = installed, skills
 		safe = safe || off
 	}
 	src.Safe = safe
 	src.PluginDirs = append(splitLines(sess.Config["plugin_dirs"]), splitLines(sess.Config["plugin_dirs_no_mcp"])...)
-	if snap := s.sessionSettings(ctx, r.id, sess.WorkspacePath); snap != nil {
+	if snap := s.sessionSettings(ctx, r.sid(), sess.WorkspacePath); snap != nil {
 		managed := func(sc settings.Scope) bool { return sc == settings.ScopeManaged }
 		src.Prepend, _ = snap.StringsFrom("prependPlugins", managed)
 		src.Append, _ = snap.StringsFrom("appendPlugins", managed)
@@ -297,26 +319,28 @@ func (r *modRoot) open(ctx context.Context) {
 		src.PluginDirs = append(src.PluginDirs, settingsPluginDirs(snap)...)
 	}
 	specs, probs := host.Collect(src)
-	sink := &modsSink{s: s, sessionID: r.id, headless: r.headless}
-	ui := s.newModsUI(r.id, sink)
-	ui.SetAsk(func(ctx context.Context, e host.Value) (host.Value, error) { return s.modsAsk(ctx, r.id, e) })
+	sink := &modsSink{s: s, root: r, headless: r.headless}
+	ui := s.newModsUI(r.sid(), sink)
+	ui.SetAsk(func(ctx context.Context, e host.Value) (host.Value, error) { return s.modsAsk(ctx, r.sid(), e) })
+	r.idMu.Lock()
 	r.ui = ui
+	r.idMu.Unlock()
 	cfg := host.Config{
 		Session: host.SessionInfo{
-			ID: r.id, Cwd: sess.WorkspacePath, IsInteractive: !r.headless, ConfigDir: r.userDir,
+			ID: r.sid(), Cwd: sess.WorkspacePath, IsInteractive: !r.headless, ConfigDir: r.userDir,
 		},
-		Sink:     ui.Sink(),
+		Sink:     rootSink{r},
 		Headless: r.headless,
-		OnChange: func() { ui.OnChange(); r.m.changed(r.id) },
+		OnChange: func() { r.curUI().OnChange(); r.m.changed(r.sid()) },
 		OnStateSet: func(ref host.StateRef) {
-			ui.OnStateSet(ref)
-			r.m.stateSet(r.id, ref)
+			r.curUI().OnStateSet(ref)
+			r.m.stateSet(r.sid(), ref)
 		},
 	}
 	if !r.headless {
 		cfg.Session.Surface = "terminal"
 	}
-	h, _ := host.Sessions.Open(ctx, r.id, cfg, specs)
+	h, _ := host.Sessions.Open(ctx, r.sid(), cfg, specs)
 	r.h = h
 	ui.Bind(h)
 	for _, p := range probs {
@@ -329,7 +353,7 @@ func (r *modRoot) open(ctx context.Context) {
 	r.mu.Unlock()
 	_ = h.Start(ctx)
 	r.watch()
-	r.m.changed(r.id)
+	r.m.changed(r.sid())
 }
 
 // watch (re)starts the --plugin-dir watcher and the dev-mods watcher.
@@ -403,10 +427,10 @@ func (r *modRoot) close(ctx context.Context, reason string) {
 	}
 	r.mu.Unlock()
 	if r.h != nil {
-		host.Sessions.Close(ctx, r.id, reason)
+		host.Sessions.Close(ctx, r.sid(), reason)
 	}
-	if r.ui != nil {
-		r.ui.Close()
+	if r.curUI() != nil {
+		r.curUI().Close()
 	}
 }
 
@@ -424,8 +448,8 @@ func (m *modsModule) resetPlaced(_ context.Context, env events.Envelope) {
 	default:
 		return
 	}
-	if r.ui != nil {
-		r.ui.ResetPlaced()
+	if r.curUI() != nil {
+		r.curUI().ResetPlaced()
 	}
 }
 
@@ -542,9 +566,9 @@ func splitLines(v string) []string {
 // debug log, and a -p run's one-time load failure (a system item with
 // stderr true, which the print client writes on stderr).
 type modsSink struct {
-	s         *Services
-	sessionID string
-	headless  bool
+	s        *Services
+	root     *modRoot
+	headless bool
 }
 
 // SubtypeModNotice marks the system item of a -p run's mod load failure
@@ -571,8 +595,8 @@ func (k *modsSink) appendRow(plugin, text string, stderr bool) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := k.s.AppendHookRow(ctx, k.sessionID, "", content); err != nil {
-		k.s.log.Warn("mods: transcript row", "session", k.sessionID, "err", err)
+	if err := k.s.AppendHookRow(ctx, k.root.sid(), "", content); err != nil {
+		k.s.log.Warn("mods: transcript row", "session", k.root.sid(), "err", err)
 	}
 }
 

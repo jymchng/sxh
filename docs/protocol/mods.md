@@ -323,5 +323,10 @@ through the methods and events above and the session's own ones.
   descriptions and switches is `Services.ModsBuiltins`
   ([../mods/interfaces.md §9.1](../mods/interfaces.md)), meant for
   `mods.list` as `builtins`.
+- `/clear`: `session.create {cleared_from: <old id>}` moves the old
+  root's mods to the new session as Claude Code keeps them loaded: they
+  hear `session.end` (`reason: "clear"`, the old `sessionId`), `$.state`
+  is reset, no `session.start` follows, and `$.session.id` is the new
+  id. `plugin_dirs` and `plugin_dirs_no_mcp` carry over.
 - A `-p` run's mod load failure is a `system` item with
   `subtype: "mod_notice"` and `stderr: true`.
