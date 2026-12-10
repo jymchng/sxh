@@ -58,9 +58,6 @@ func TestModsSamplesToastStatusBand(t *testing.T) {
 	term.Checkpoint("mods-band")
 
 	// The band folds and unfolds with ctrl+x ctrl+a (live capture 57).
-	// The Button's own press is covered by internal/tui/app
-	// TestModsBand: the daemon does not yet redraw after the mod's
-	// $.state write (render.Session.OnStateSet is not wired).
 	term.Send(harness.Ctrl('x'))
 	term.Send(harness.Ctrl('a'))
 	term.WaitFor(harness.All("▸ plugin panel hidden · ctrl+x ctrl+a or click to show", harness.Not("Last turn:"), "⚠ hello: hello status"))
@@ -68,16 +65,21 @@ func TestModsSamplesToastStatusBand(t *testing.T) {
 	term.Send(harness.Ctrl('x'))
 	term.Send(harness.Ctrl('a'))
 	term.WaitFor(harness.All("Last turn:", "[-]", harness.Not("plugin panel hidden")))
+	// ctrl+x tab focuses the Button; Enter presses it and the mod hides
+	// its band (capture 20).
+	term.Send(harness.Ctrl('x'))
+	term.Send(harness.KeyTab)
+	term.WaitStable()
+	term.Send(harness.KeyEnter)
+	term.WaitFor(harness.All(harness.Not("Last turn:"), harness.Not("plugin panel hidden"), "⚠ hello: hello status"))
 }
 
-// MOD-104, MOD-114: a pane a mod opens at session start
-// (testdata/mods/pane-open) docks at 120 columns with ✕ on its first
-// row; ctrl+x tab focuses it and ctrl+x x closes it (live captures 16,
-// 18, 56). sxh's daemon loads the mods at the first prompt, so the open
-// counts as the person's (as an open from prompt.submit does in Claude
-// Code); the unasked wait is covered by internal/tui/app
-// TestModsUnaskedPaneWaits. The tool-calls sample opens its pane from a
-// command, and sxh's daemon has no $.command.register yet.
+// MOD-104, MOD-106, MOD-114: a pane a mod opens at session start
+// (testdata/mods/pane-open) waits unasked at 120 columns and docks once
+// the terminal is 150 wide, ✕ on its first row; ctrl+x tab focuses it
+// and ctrl+x x closes it through the daemon (live captures 16, 18, 61).
+// The tool-calls sample opens its pane from a command, and sxh's daemon
+// has no $.command.register yet.
 func TestModsSamplesPane(t *testing.T) {
 	f, _ := modsFixture(t)
 	dir := filepath.Join(t.TempDir(), "pane-open")
@@ -87,6 +89,10 @@ func TestModsSamplesPane(t *testing.T) {
 	term := f.start(normal, "--plugin-dir", dir)
 	submit(term, "e2e hello")
 	term.WaitFlat("scripted fake provider.")
+	if s := waitIdle(term); s.Contains("Pane body from the mod.") {
+		t.Fatalf("an unasked pane seated at 120 columns:\n%s", s.Framed())
+	}
+	term.Resize(150, 40)
 	s := term.WaitFor(harness.All("Pane body from the mod.", "✕"))
 	if r := s.Row("Pane body from the mod."); r < 0 || !strings.Contains(s.Lines[r], "│") {
 		t.Fatalf("the pane is not docked beside the transcript:\n%s", s.Framed())
