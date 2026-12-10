@@ -1,0 +1,26 @@
+{
+  "rules": [
+    {
+      "name": "classifier",
+      "match_system": "^You are a security monitor",
+      "steps": [{"text": ["<block>yes</block><category>Canned</category><reason>[Canned] Block it</reason>"]}],
+      "then": "repeat_last"
+    },
+    {
+      "name": "retry-blocked",
+      "match": "^e2e retry one",
+      "steps": [
+        {"tool_calls": [{"id": "call_retry_one", "name": "Bash", "args": {"command": "sh -c 'echo retry-one'"}}]},
+        {"text": ["Retry-blocked-ack."]}
+      ]
+    },
+    {
+      "name": "retry-slow",
+      "match": "^e2e retry slow",
+      "steps": [
+        {"text": ["Retry-slow-working.\n", "Retry-slow-done."], "hold": "retryslow", "hold_at": 1}
+      ]
+    }
+  ],
+  "on_exhausted": "echo"
+}

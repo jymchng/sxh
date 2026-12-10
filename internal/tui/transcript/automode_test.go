@@ -171,7 +171,7 @@ func TestRetryNoticeAsClaudeCode(t *testing.T) {
 		t.Fatalf("a drawn grant shows:\n%s", scr)
 	}
 	c := RenderCtx{W: 120, O: opts().withDefaults()}
-	two :=strings.Join(RetryNotice(RetryGrant{Calls: []string{"a", "b"}, AtNextPrompt: true}, c), "\n")
+	two := strings.Join(RetryNotice(RetryGrant{Calls: []string{"a", "b"}, AtNextPrompt: true}, c), "\n")
 	if !strings.Contains(ansi.Strip(two), "∷ At your next prompt, sxh will be told it may retry a, b. Auto mode checks them again; this adds no rule.") {
 		t.Fatalf("two calls, next prompt:\n%s", two)
 	}
