@@ -3,18 +3,24 @@ package nouns
 import (
 	"compress/flate"
 	"compress/gzip"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/jsrt"
+	"github.com/sxh-io/sxh/internal/mods/host"
 )
 
 // edges runs each case of a mod and returns what it resolved to, or
@@ -342,3 +348,237 @@ func TestHTTPEdges(t *testing.T) {
 }
 
 func flateReader(r io.Reader) io.Reader { return flate.NewReader(r) }
+
+const vcsEdges = `{
+  noPath: () => $.vcs.detect({}),
+  notObj: () => $.vcs.status('x'),
+  detect: () => $.vcs.detect({ path: '.' }).then((d) => [d.vcs, d.branch, d.mainRoot, d.defaultBranch]),
+  detectOutside: () => $.vcs.detect({ path: OUT }),
+  diffOther: () => $.vcs.diff({ path: '.', vcs: 'hg' }),
+  diffOutside: () => $.vcs.diff({ path: OUT }),
+  diffDefault: () => $.vcs.diff({ path: '.', base: 'default' }),
+  diff: () => $.vcs.diff({ path: '.', paths: ['a.txt', 'b.txt', 'bin.dat'] }).then((d) => d.files.map((f) => [f.path, f.added, f.removed, f.isBinary, f.isUntracked, typeof f.patch])),
+  diffStat: () => $.vcs.diff({ path: '.', isStatOnly: true }).then((d) => d.files.map((f) => f.path + ':' + ('patch' in f))),
+  statusOther: () => $.vcs.status({ path: '.', vcs: 'hg' }),
+  statusOutside: () => $.vcs.status({ path: OUT }),
+  status: () => $.vcs.status({ path: '.' }).then((s) => [s.changes.map((c) => c.path + ':' + c.state).sort(), s.unpublished]),
+  isoBadName: () => $.vcs.isolate({ name: '../x' }),
+  isoAgent: () => $.vcs.isolate({ name: 'agent-1' }),
+  isoOutside: () => $.vcs.isolate({ name: 'w1', from: OUT }),
+  isolate: async () => {
+    const w = await $.vcs.isolate({ name: 'w1' })
+    const again = await $.vcs.isolate({ name: 'w1' })
+    const list = await $.vcs.list({ path: '.' })
+    await $.fs.write(w.path + '/dirty.txt', 'x')
+    const kept = await $.vcs.release({ path: w.path })
+    const st = await $.vcs.status({ path: w.path })
+    const gone = await $.vcs.release({ path: w.path, isDiscard: true })
+    const notMine = await $.vcs.release({ path: '.' })
+    return [w.branch, again.branch === w.branch, list.length, list.some((l) => l.branch === 'worktree-w1'), kept, st.changes.length, gone, notMine]
+  },
+  isoTaken: async () => { await $.fs.write('.claude/worktrees/w2/x', 'x'); return $.vcs.isolate({ name: 'w2' }) },
+}`
+
+func TestVcsEdges(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	out := t.TempDir()
+	s := newSession(t, map[string]string{"edge": strings.Replace(edgesMod(vcsEdges), "const CASES", "const OUT = "+strconv.Quote(out)+"\nconst CASES", 1)})
+	gitDo := func(args ...string) {
+		cmd := exec.Command("git", append([]string{"-c", "user.email=a@b", "-c", "user.name=a"}, args...)...)
+		cmd.Dir = s.cwd
+		if o, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, o)
+		}
+	}
+	gitDo("init", "-q", "-b", "main")
+	_ = os.WriteFile(filepath.Join(s.cwd, "a.txt"), []byte("1\n2\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(s.cwd, "gone.txt"), []byte("g\n"), 0o644)
+	gitDo("add", ".")
+	gitDo("commit", "-q", "-m", "x")
+	_ = os.WriteFile(filepath.Join(s.cwd, "a.txt"), []byte("1\n3\n4\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(s.cwd, "b.txt"), []byte("new"), 0o644)
+	_ = os.WriteFile(filepath.Join(s.cwd, "bin.dat"), []byte{0, 1, 2}, 0o644)
+	_ = os.Remove(filepath.Join(s.cwd, "gone.txt"))
+	got := runEdges(t, s)
+	check(t, got, map[string]string{
+		"detect":        "[\"git\",\"main\",null,null]",
+		"detectOutside": "null",
+		"diff":          "[[\"a.txt\",2,1,false,false,\"string\"],[\"b.txt\",1,0,false,true,\"undefined\"],[\"bin.dat\",0,0,true,true,\"undefined\"]]",
+		"diffDefault":   "{\"unknown\":\"the repository names no default branch\"}",
+		"diffOther":     "{\"unknown\":null}",
+		"diffOutside":   "{\"unknown\":\"not in a Git working copy\"}",
+		"diffStat":      "[\"a.txt:false\",\"gone.txt:false\",\"b.txt:false\",\"bin.dat:false\"]",
+		"isoAgent":      "{\"deny\":\"\\\"agent-1\\\" has the form of an agent's working copy\"}",
+		"isoBadName":    "{\"deny\":\"\\\"../x\\\" is no name for a working copy\"}",
+		"isoOutside":    "{\"deny\":\"the folder is in no Git working copy\"}",
+		"isoTaken":      "{\"deny\":\"the name \\\"w2\\\" is taken\"}",
+		"isolate":       "[\"worktree-w1\",true,2,true,{\"kept\":\"it holds changes not committed\"},1,{\"isReleased\":true},{\"kept\":\"the engine removes only a working copy it made on this mod's own isolate\"}]",
+		"noPath":        "ERR: edge: $.vcs.detect: takes { path, ... }",
+		"notObj":        "ERR: edge: $.vcs.status: takes { path, ... }",
+		"status":        "[[\"a.txt:modified\",\"b.txt:untracked\",\"bin.dat:untracked\",\"gone.txt:deleted\"],1]",
+		"statusOther":   "{\"unknown\":\"the engine answers for Git alone\"}",
+		"statusOutside": "{\"unknown\":\"not in a Git working copy\"}",
+	})
+}
+
+// fakeEngine stands in for the daemon's engine.
+type fakeEngine struct {
+	set map[string]any
+}
+
+func (f *fakeEngine) ToolList(context.Context, string) ([]host.Value, error) {
+	return []host.Value{jsrt.NewObject("name", "Read"), jsrt.NewObject("name", "Bash")}, nil
+}
+func (f *fakeEngine) CallTool(_ context.Context, _ string, e host.Value) (host.Value, error) {
+	return jsrt.NewObject("result", "ran "+jsrt.StringField(e, "tool")+" "+jsrt.StringField(e, "command")), nil
+}
+func (f *fakeEngine) CheckTool(_ context.Context, _ string, e host.Value) (host.Value, error) {
+	return jsrt.NewObject("decision", "deny", "reason", "engine says no to "+jsrt.StringField(e, "tool")), nil
+}
+func (f *fakeEngine) Commands(context.Context, string) ([]host.Value, error) {
+	return []host.Value{jsrt.NewObject("name", "review", "description", "Review", "source", "skill")}, nil
+}
+func (f *fakeEngine) IsBuiltinCommand(name string) bool { return name == "compact" }
+func (f *fakeEngine) RunCommand(_ context.Context, _ string, e host.Value) (host.Value, error) {
+	return jsrt.NewObject("text", "engine ran /"+jsrt.StringField(e, "command")+" "+jsrt.StringField(e, "args")), nil
+}
+func (f *fakeEngine) ConfigRows(context.Context, string) ([]host.Value, error) {
+	return []host.Value{
+		jsrt.NewObject("key", "theme", "label", "Theme", "kind", "choice", "options", []any{"dark", "light"}, "value", "dark"),
+		jsrt.NewObject("key", "verbose", "label", "Verbose", "kind", "boolean", "value", false),
+		jsrt.NewObject("key", "width", "label", "Width", "kind", "number", "value", 80.0),
+		jsrt.NewObject("key", "name", "label", "Name", "kind", "text", "value", ""),
+		jsrt.NewObject("key", "locked", "label", "Locked", "kind", "boolean", "value", true, "isLocked", true),
+		jsrt.NewObject("key", "secret", "label", "Secret", "kind", "text", "value", ""),
+		jsrt.NewObject("key", "refused", "label", "Refused", "kind", "text", "value", ""),
+	}, nil
+}
+func (f *fakeEngine) SetConfig(_ context.Context, _, plugin, key string, v host.Value) error {
+	if key == "refused" {
+		return &host.Refusal{Reason: "the engine keeps it"}
+	}
+	if key == "secret" {
+		return errors.New("disk full")
+	}
+	f.set[plugin+":"+key] = v
+	return nil
+}
+func (f *fakeEngine) SettingsLayers(context.Context, string) ([]host.Value, error) {
+	return []host.Value{jsrt.NewObject("source", "user", "settings", jsrt.NewObject("model", "opus"))}, nil
+}
+
+const engineEdges = `{
+  toolList: () => $.tool.list().then((l) => l.map((t) => t.name)),
+  callNoTool: () => $.tool.call({}),
+  call: () => $.tool.call({ tool: 'Bash', command: 'ls', tool_use_id: 'x', consent: 'y' }),
+  checkNoTool: () => $.tool.check({}),
+  check: () => $.tool.check({ tool: 'Write' }),
+  regNotObj: () => $.tool.register('x'),
+  regBadName: () => $.tool.register({ name: 'bad name', description: 'd' }),
+  regNoDesc: () => $.tool.register({ name: 'ok' }),
+  regBadSchema: () => $.tool.register({ name: 'ok', description: 'd', inputSchema: { type: 'string' } }),
+  regDispose: async () => { const t = await $.tool.register({ name: 'tmp', description: 'd' }); await t.dispose(); return t.tool },
+  cmdList: () => $.command.list().then((l) => l.map((c) => c.name + ':' + c.source)),
+  cmdNoName: () => $.command.run({}),
+  cmdUnknown: () => $.command.run({ command: '/nosuch' }),
+  cmdEngine: () => $.command.run({ command: '/review', args: 'a b' }),
+  cmdBuiltin: () => $.command.run({ command: 'compact' }),
+  cmdMine: () => $.command.run({ command: 'mine' }),
+  cmdRegBuiltin: () => $.command.register({ name: 'compact', description: 'd' }),
+  cmdRegBad: () => $.command.register({ name: '-x', description: 'd' }),
+  cmdRegNoDesc: () => $.command.register({ name: 'x' }),
+  cmdRegNotObj: () => $.command.register(),
+  cmdDispose: async () => { const c = await $.command.register({ name: 'tmpc', description: 'd', isHidden: true }); const listed = (await $.command.list()).some((x) => x.name === 'tmpc'); await c.dispose(); return [c.command, listed] },
+  cfgList: () => $.config.list().then((l) => l.map((r) => r.key + ':' + r.label)),
+  cfgNoKey: () => $.config.set({ key: 'theme' }),
+  cfgUnknown: () => $.config.set({ key: 'nope', value: 1 }),
+  cfgChoice: () => $.config.set({ key: 'theme', value: 'light' }),
+  cfgChoiceBad: () => $.config.set({ key: 'theme', value: 'blue' }),
+  cfgChoiceType: () => $.config.set({ key: 'theme', value: 3 }),
+  cfgBool: () => $.config.set({ key: 'verbose', value: 'yes' }),
+  cfgNum: () => $.config.set({ key: 'width', value: 'wide' }),
+  cfgText: () => $.config.set({ key: 'name', value: 5 }),
+  cfgLocked: () => $.config.set({ key: 'locked', value: false }),
+  cfgRefused: () => $.config.set({ key: 'refused', value: 'x' }),
+  cfgFailed: () => $.config.set({ key: 'secret', value: 'x' }),
+  cfgHidden: () => $.config.list().then((l) => l.length),
+}`
+
+func TestEngineNounEdges(t *testing.T) {
+	eng := &fakeEngine{set: map[string]any{}}
+	BindEngine(eng)
+	t.Cleanup(func() { BindEngine(nil) })
+	s := newSession(t, map[string]string{"edge": strings.Replace(edgesMod(engineEdges), "export const register = (on) => {", `export const register = (on) => {
+  on('session.start', async ($, e, next) => { await $.command.register({ name: 'mine', description: 'Mine' }); return next(e) })
+  on('config.describe', { key: 'secret' }, () => ({ isHidden: true }))
+  on('config.describe', { key: 'name' }, ($, e) => ({ label: 'Your name', description: 'who' }))`, 1)})
+	got := runEdges(t, s)
+	if eng.set["edge:theme"] != "light" {
+		t.Errorf("engine writes: %v", eng.set)
+	}
+	check(t, got, map[string]string{
+		"call":          "{\"result\":\"ran Bash ls\"}",
+		"callNoTool":    "ERR: edge: $.tool.call: takes { tool, ...arguments }",
+		"cfgBool":       "{\"deny\":\"the row takes true or false\"}",
+		"cfgChoice":     "{\"value\":\"light\"}",
+		"cfgChoiceBad":  "{\"deny\":\"\\\"blue\\\" is not one of the row's options\"}",
+		"cfgChoiceType": "{\"deny\":\"the row takes one of its options\"}",
+		"cfgFailed":     "ERR: edge: $.config.set: disk full",
+		"cfgHidden":     "6",
+		"cfgList":       "[\"theme:Theme\",\"verbose:Verbose\",\"width:Width\",\"name:Your name\",\"locked:Locked\",\"refused:Refused\"]",
+		"cfgLocked":     "{\"deny\":\"a trusted source owns this row\"}",
+		"cfgNoKey":      "ERR: edge: $.config.set: takes { key, value }",
+		"cfgNum":        "{\"deny\":\"the row takes a number\"}",
+		"cfgRefused":    "{\"deny\":\"the engine keeps it\"}",
+		"cfgText":       "{\"deny\":\"the row takes a text\"}",
+		"cfgUnknown":    "ERR: edge: $.config.set: no /config row has the key \"nope\"",
+		"check":         "{\"decision\":\"deny\",\"reason\":\"engine says no to Write\"}",
+		"checkNoTool":   "ERR: edge: $.tool.check: takes { tool, input }",
+		"cmdBuiltin":    "{\"text\":\"engine ran /compact \"}",
+		"cmdDispose":    "[\"tmpc\",false]",
+		"cmdEngine":     "{\"text\":\"engine ran /review a b\"}",
+		"cmdList":       "[\"review:skill\",\"mine:plugin\"]",
+		"cmdMine":       "{\"text\":\"edge registered /mine but no answer came back. Check that the plugin is turned on, or tell its author.\"}",
+		"cmdNoName":     "ERR: edge: $.command.run: takes { command, args }",
+		"cmdRegBad":     "ERR: edge: $.command.register: \"-x\" is no command name",
+		"cmdRegBuiltin": "ERR: edge: $.command.register: \"/compact\" refused: it is the built-in /compact",
+		"cmdRegNoDesc":  "ERR: edge: $.command.register: takes a description, what the menu shows",
+		"cmdRegNotObj":  "ERR: edge: $.command.register: takes { name, description }",
+		"cmdUnknown":    "ERR: edge: $.command.run: no command is named /nosuch in this session",
+		"regBadName":    "ERR: edge: $.tool.register: \"bad name\" is no tool name: 1 to 64 letters, digits, _ and -",
+		"regBadSchema":  "ERR: edge: $.tool.register: inputSchema is a JSON schema of type object",
+		"regDispose":    "mcp__edge__tmp",
+		"regNoDesc":     "ERR: edge: $.tool.register: takes a description, what the model reads",
+		"regNotObj":     "ERR: edge: $.tool.register: takes { name, description, inputSchema }",
+		"toolList":      "[\"Read\",\"Bash\"]",
+	})
+}
+
+// Without an engine, the calls answer what a session with none can.
+const noEngineEdges = `{
+  toolList: () => $.tool.list().then((l) => l.map((t) => t.name)),
+  callUnknown: () => $.tool.call({ tool: 'Bash' }),
+  callMine: () => $.tool.call({ tool: 'mcp__edge__echo' }),
+  check: () => $.tool.check({ tool: 'Bash', input: { command: 'ls' } }),
+  cmdUnknown: () => $.command.run({ command: 'review' }),
+  cfgList: () => $.config.list(),
+  cfgSet: () => $.config.set({ key: 'theme', value: 'x' }),
+}`
+
+func TestNoEngineNounEdges(t *testing.T) {
+	BindEngine(nil)
+	s := newSession(t, map[string]string{"edge": strings.Replace(edgesMod(noEngineEdges), "export const register = (on) => {", `export const register = (on) => {
+  on('session.start', async ($, e, next) => { await $.tool.register({ name: 'echo', description: 'Echo' }); return next(e) })`, 1)})
+	got := runEdges(t, s)
+	check(t, got, map[string]string{
+		"callMine":    "{\"isError\":true,\"result\":\"edge registered the tool mcp__edge__echo but no hook answered this call: add on(\\\"tool.run\\\", { tool: \\\"mcp__edge__echo\\\" }, ($, e) => ({ result: ... })) to the plugin.\",\"text\":\"edge registered the tool mcp__edge__echo but no hook answered this call: add on(\\\"tool.run\\\", { tool: \\\"mcp__edge__echo\\\" }, ($, e) => ({ result: ... })) to the plugin.\"}",
+		"callUnknown": "ERR: edge: $.tool.call: no tool is named Bash in this session",
+		"cfgList":     "ERR: edge: $.config.list: this session has no engine to answer it",
+		"cfgSet":      "ERR: edge: $.config.set: this session has no engine to answer it",
+		"check":       "{\"decision\":\"ask\"}",
+		"cmdUnknown":  "ERR: edge: $.command.run: no command is named /review in this session",
+		"toolList":    "[\"mcp__edge__echo\"]",
+	})
+}
