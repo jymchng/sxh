@@ -1,0 +1,102 @@
+{
+  "name": "agentbg",
+  "description": "Interactively the Agent tool runs in the background by default (Claude Code 2.1.339): the turn ends at the launch and the completion notification starts the next one.",
+  "prompt": "parity agentbg: delegate the look-around",
+  "modes": [
+    "tui"
+  ],
+  "args": [
+    "--permission-mode",
+    "manual"
+  ],
+  "tui": [
+    {
+      "preset": "start"
+    },
+    {
+      "preset": "ask"
+    },
+    {
+      "wait": "Lead saw the agent finish",
+      "timeout": 90
+    },
+    {
+      "settle": 2500
+    },
+    {
+      "capture": "finished"
+    }
+  ],
+  "timeout": 180,
+  "script": {
+    "rules": [
+      {
+        "name": "notice",
+        "match": {
+          "last": "<task-notification>",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Lead saw the agent finish."
+            }
+          ]
+        }
+      },
+      {
+        "name": "sub",
+        "match": {
+          "prompt": "parity-sub",
+          "step": 0
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Sub-agent report: nothing to see."
+            }
+          ]
+        }
+      },
+      {
+        "name": "call",
+        "match": {
+          "prompt": "parity agentbg",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Agent",
+              "input": {
+                "description": "Look around",
+                "prompt": "parity-sub: report what you see in the folder",
+                "subagent_type": "general-purpose"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity agentbg",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "The agent is running."
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

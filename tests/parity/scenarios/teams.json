@@ -1,0 +1,117 @@
+{
+  "name": "teams",
+  "description": "Agent teams (CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1): the Agent call's name spawns a teammate whose idle notification reaches the lead interactively; under -p the name only names a background agent.",
+  "prompt": "parity teams: start a teammate",
+  "modes": [
+    "stream-json",
+    "tui"
+  ],
+  "env": {
+    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
+  },
+  "tui": [
+    {
+      "preset": "start"
+    },
+    {
+      "preset": "ask"
+    },
+    {
+      "wait": "Lead saw the teammate go idle",
+      "timeout": 90
+    },
+    {
+      "settle": 2500
+    },
+    {
+      "capture": "idle"
+    }
+  ],
+  "timeout": 180,
+  "script": {
+    "rules": [
+      {
+        "name": "idle",
+        "match": {
+          "last": "idle_notification",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Lead saw the teammate go idle."
+            }
+          ]
+        }
+      },
+      {
+        "name": "notice",
+        "match": {
+          "last": "<task-notification>",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Lead saw the agent finish."
+            }
+          ]
+        }
+      },
+      {
+        "name": "mate",
+        "match": {
+          "prompt": "parity-mate",
+          "step": 0
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Mate report: all quiet."
+            }
+          ]
+        }
+      },
+      {
+        "name": "call",
+        "match": {
+          "prompt": "parity teams",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Agent",
+              "input": {
+                "description": "Look around",
+                "prompt": "parity-mate: look around the folder",
+                "name": "mate"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity teams",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Teammate started."
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

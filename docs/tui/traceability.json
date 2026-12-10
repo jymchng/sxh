@@ -126,10 +126,10 @@
     "tests": "internal/agents/worktree_l3_test.go:TestTaskIsolationWorktree; internal/tools/builtin: TestTaskIsolationInput; internal/agents: TestStaleAgentWorktreesSwept, TestTaskIsolationWorktree, TestDefinitionKeysShapeTheRun; internal/tui/app: TestAgentDetailAsClaudeCode, TestTaskIsolationWorktree"
   },
   "AGENT-16": {
-    "impl": "",
-    "notes": "Refreshed 2026-12-08: planned -> gap (not scheduled in any wave). Not started: no team_id, no teammates, no shared task list per team, no TeammateIdle hook. Claude Code 2.1.337 has agent teams behind CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 (Agent tool `name`, ~/.claude/teams/{team}/config.json, inboxes, ~/.claude/tasks/{team}/, hooks TeammateIdle/TaskCreated/TaskCompleted). Owner decision needed: build teams (from sessions + team_id + messaging, MSG-22) or record them as not pursued.",
-    "status": "gap",
-    "tests": ""
+    "impl": "Agent teams as Claude Code 2.1.339 (CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS / --agent-teams / agents.agent_teams; never in -p): team session-<id8> with ~/.sxh/teams/<team>/config.json (Claude Code's fields) and the shared task list ~/.sxh/tasks/<team>/; the Agent tool's name/team_name/mode; a named call spawns a teammate (subagent session, in-process backend, colour, Claude Code's spawn result, teammate system prompt with the SDK identity and '# Agent Teammate Communication', always-loaded SendMessage); teammates cannot spawn teammates or background agents (Claude Code's texts); TeammateIdle hooks (exit 2 continues); team.get, team.updated, feature agent_teams (internal/teams, internal/application/agents_teams.go, internal/server/routes_teams.go; docs/protocol/agents.md §7)",
+    "notes": "Done 2026-12-10 (teams7). Captured live from 2.1.339 (team config, inboxes, spawn result, teammate prompt and tools, idle notification, shutdown texts). Teammates are in-process only (tmux/iTerm2 panes are a TUI matter).",
+    "status": "done",
+    "tests": "internal/teams/teams_test.go (TestTeamFilesAsClaudeCode, TestTeamTextsAsClaudeCode); internal/agents/teams_l3_test.go (TestAgentTeamsTeammateMailboxes, TestAgentTeamsLimits, TestAgentTeamsShutdown); tests/parity/scenarios/teams.json"
   },
   "AGENT-17": {
     "impl": "internal/workflow (Workflow tool runtime, named workflows .sxh/workflows and .claude/workflows, built-in deep-research.js), internal/tui/app/workflows.go (/workflows dialog, feature workflows); wave 3F: large workflow warning",
@@ -1906,10 +1906,10 @@
     "tests": "internal/cli: TestMessageAndPeersCommands (against a daemon: send, list, unknown target, usage, peers)"
   },
   "MSG-22": {
-    "impl": "",
-    "notes": "Refreshed 2026-12-08: planned -> gap (not scheduled). Teams: no team_id, no protocol messages (shutdown_request, plan_approval_request/response), no team transcript. Depends on the AGENT-16 owner decision. The shared task list exists per session (TaskCreate etc., TOOL-94..99) but not per team.",
-    "status": "gap",
-    "tests": ""
+    "impl": "Team mailboxes ~/.sxh/teams/<team>/inboxes/<name>.json (Claude Code's entries), delivered when the member is idle or at its turn end as <teammate-message> blocks (the lead's framed as another session's message); idle_notification to the lead; SendMessage protocol objects shutdown_request / shutdown_response / plan_approval_response with Claude Code's JSON results and texts; 'Structured team-protocol messages are only available with agent teams enabled.' otherwise; team.message event (internal/application/agents_teams.go, internal/teams/texts.go)",
+    "notes": "Done 2026-12-10 (teams7).",
+    "status": "done",
+    "tests": "internal/teams/teams_test.go; internal/agents/teams_l3_test.go (TestAgentTeamsTeammateMailboxes, TestAgentTeamsShutdown, TestAgentTeamsLimits)"
   },
   "MSG-23": {
     "impl": "",

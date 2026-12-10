@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Agent teams (AGENT-16, MSG-22),** as Claude Code 2.1.339's
+  experimental teams: `sxh --agent-teams`,
+  `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` or `agents.agent_teams` (never
+  in `-p`). A main session leads team `session-<id8>`
+  (`~/.sxh/teams/<team>/config.json`, shared task list
+  `~/.sxh/tasks/<team>/`); the Agent tool's `name` spawns a teammate that
+  talks through mailboxes (`<teammate-message>`, idle notifications,
+  shutdown and plan-approval messages, Claude Code's texts); teammates
+  cannot spawn teammates or background agents; `TeammateIdle` hooks
+  (exit 2 keeps the teammate working). Protocol: `team.get`,
+  `team.updated`, `team.message`, feature `agent_teams`
+  (docs/protocol/agents.md §7).
+
+### Changed
+- A background agent's launch result and completion notice follow
+  Claude Code 2.1.339: "Do not duplicate this agent's work …",
+  `output_file:` (the subagent's transcript, which the model must not
+  read) and `<output-file>`.
+- Subagents no longer get `ListAgents` (Claude Code 2.1.339's subagents
+  have none).
+
 ## v0.1.71 — 2026-12-10 — the side-by-side parity harness (wave 5); headless, configuration, memory, permissions (wave 6B)
 
 ### Added
