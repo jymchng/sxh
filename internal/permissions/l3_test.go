@@ -28,9 +28,15 @@ func rpcCode(err error) int {
 	return 0
 }
 
+// l3Wait bounds one wait of the L3 tests. A long scenario with a daemon
+// restart (TestL3GrantScopesAcrossRestart) took 30 to 66 s instead of 2 s
+// under -race on a loaded machine (load 12 on 8 cores), and its 10 s waits
+// failed about 1 run in 3 there; a wait that succeeds returns at once.
+const l3Wait = 60 * time.Second
+
 func waitFor(t *testing.T, what string, fn func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(l3Wait)
 	for time.Now().Before(deadline) {
 		if fn() {
 			return
