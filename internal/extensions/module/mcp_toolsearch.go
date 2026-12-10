@@ -282,7 +282,16 @@ func (m *Module) filterDeferred(ctx context.Context, info agent.TurnInfo, defs [
 	// The tools of a server with "alwaysLoad": true are never deferred
 	// (Claude Code's entry key).
 	always := m.alwaysLoadServers(ctx, info.SessionID)
+	// A teammate's SendMessage is always loaded (Claude Code 2.1.339:
+	// its mailbox is how it talks to the team).
+	teammate := false
+	if am := m.app.Agents(); am != nil {
+		teammate = am.IsTeammate(ctx, info.SessionID)
+	}
 	deferrable := func(d tools.Definition) bool {
+		if teammate && d.Name == "SendMessage" {
+			return false
+		}
 		if isMCPDef(d) {
 			if len(always) > 0 {
 				server, _, _ := strings.Cut(strings.TrimPrefix(d.Name, MCPToolPrefix), "__")

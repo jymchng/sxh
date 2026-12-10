@@ -205,7 +205,7 @@ var statusTable = map[string]keyStatus{
 	"showTurnDuration":                 applied(byTUI),
 	"showMessageTimestamps":            applied(byTUI),
 	"terminalProgressBarEnabled":       applied(byTUI),
-	"teammateMode":                     stored("Selects how agent teams' teammates run (tmux, iTerm2, in-process); agent teams are an experimental Claude Code feature (CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS) that sxh does not have."),
+	"teammateMode":                     stored("Selects how agent teams' teammates run (tmux, iTerm2, in-process); sxh runs every teammate in-process (agent teams: CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS, docs/protocol/agents.md §7), so the value is kept but not used."),
 	"defaultView":                      applied("\"chat\": the TUI runs its sessions in brief mode (session config brief, as --brief) and shows the chat view: \"You\" and \"Claude\" messages without tool calls; ctrl+o shows everything. \"transcript\" is the full view."),
 	"axScreenReader":                   applied("The TUI's linear (screen-reader) layout, from the managed, flag, user and daemon settings only."),
 

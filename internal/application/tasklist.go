@@ -192,10 +192,17 @@ func (m *tasksModule) todoToolsMode(ctx context.Context, sess *session.Session) 
 const metaBackground = "background"
 
 // taskListID is the list a session works on: CLAUDE_CODE_TASK_LIST_ID,
-// else its main session's id (Claude Code's _T).
+// else its team's name (agent teams), else its main session's id
+// (Claude Code's _T).
 func (m *tasksModule) taskListID(ctx context.Context, sess *session.Session) string {
 	if v, ok := m.s.sessionLookup(ctx, sess)("CLAUDE_CODE_TASK_LIST_ID"); ok && strings.TrimSpace(v) != "" {
 		return strings.TrimSpace(v)
+	}
+	// Agent teams: the team's list (Claude Code's tasks/<team>/).
+	if am := m.s.Agents(); am != nil {
+		if id, ok := am.teamTaskList(ctx, sess); ok {
+			return id
+		}
 	}
 	return m.s.rootSession(ctx, sess).ID
 }

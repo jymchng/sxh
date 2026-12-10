@@ -38,6 +38,7 @@ import (
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
+	"github.com/sxh-io/sxh/internal/teams"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/internal/web"
@@ -210,6 +211,8 @@ type AgentsModule struct {
 	// groupStopped marks children stopped by agent.cancel_all: their own
 	// notice is left out, the grouped one stands for it (agents_stopall.go).
 	groupStopped map[string]bool
+	// team is the agent-team state (agents_teams.go).
+	team teamState
 }
 
 type lineageInfo struct {
@@ -290,7 +293,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	hooks := &agent.Hooks{
 		ContextBuilders: []agent.ContextBuilder{m.mentionContext},
 		Notices:         []agent.Notice{{Kind: NoticeAgentTypes, Order: agent.NoticeOrderAgents, Build: m.typesNotice}},
-		ToolFilters:     []agent.ToolFilter{m.filterTools},
+		ToolFilters:     []agent.ToolFilter{m.filterTools, m.teamToolDefs},
 		ItemMappers:     map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){neutralizeToolOutput},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.dreamGate},
@@ -324,6 +327,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	s.OnEvent(event.ProcessExited, m.onChildShells)
 	s.OnEvent(event.SessionArchived, m.onArchived)
 	s.OnEvent(event.SessionTerminated, m.onTerminated)
+	m.initTeams(s)
 
 	tap := s.Bus().SubscribeAll(subscription.Ephemeral, 4096)
 	m.wg.Add(1)
@@ -799,10 +803,11 @@ type toolFilter struct {
 // EndConversation, EnterPlanMode, ExitPlanMode (unless plan mode),
 // propose_skills, ScheduleWakeup, WaitForMcpServers, Workflow, and
 // Agent at the depth limit"). ExitPlanMode is filtered by mode
-// (filterTools) and Agent by depth (toolProvider).
+// (filterTools) and Agent by depth (toolProvider). ListAgents too:
+// 2.1.339's subagents and teammates have none (live requests).
 var SubagentWithheldTools = []string{
 	builtin.ToolAskUserQuestion, "EndConversation", builtin.ToolEnterPlanMode, "propose_skills",
-	"ScheduleWakeup", "WaitForMcpServers", "Workflow",
+	"ScheduleWakeup", "WaitForMcpServers", "Workflow", builtin.ListAgentsToolName,
 }
 
 // validateToolList checks session.configure tools / disallowed_tools.
@@ -1080,6 +1085,16 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	} else {
 		return taskError("Agent type '%s' not found. Available agents: %s", typ, available())
 	}
+	// Agent teams (agents_teams.go): a teammate's own calls are
+	// synchronous and unnamed; the lead's named call spawns a teammate,
+	// which runs on its own (no task notification, mailboxes).
+	if text := m.teammateCall(parent, &req); text != "" {
+		return taskError("%s", text)
+	}
+	teammate := m.teammateSpawn(ctx, parent, req, fork)
+	if teammate {
+		req.Background = true
+	}
 
 	m.spawnMu.Lock()
 	depth := m.depthOf(ctx, parent.ID)
@@ -1200,6 +1215,14 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		cfg[ConfigAgentCacheTTL] = def.CacheTTL
 	}
 	agentKeys(cfg, def)
+	var team *teams.Config
+	var teamColor string
+	if teammate {
+		if team, teamColor, err = m.prepareTeammate(ctx, parent, def, req.Name, cfg); err != nil {
+			m.spawnMu.Unlock()
+			return taskError("%s", err.Error())
+		}
+	}
 	model := cfg[ConfigModel]
 	if model == "" {
 		if ms, err := m.s.modelSettings(&session.Session{Config: cfg}); err == nil {
@@ -1261,6 +1284,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		"description": req.Description, "subagent_type": def.Name, "background": req.Background, "effort": cfg[ConfigEffort],
 		"model": model, "depth": depth + 1, "run": 1, "source": SourceSubagent, "color": agentColor(def),
 	}
+	if teammate {
+		started["teammate"], started["name"], started["team_name"], started["color"] = true, req.Name, team.Name, teamColor
+	}
 	if wsPath != parent.WorkspacePath && meta[MetaWorktreeBranch] != "" {
 		// An isolated agent: clients show its branch (AGENT-15).
 		started["worktree_path"], started["worktree_branch"] = wsPath, meta[MetaWorktreeBranch]
@@ -1283,6 +1309,10 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if fork && dream == nil {
 		input = ccprompt.ForkDirective(req.Prompt)
 	}
+	if teammate {
+		m.joinTeam(ctx, team, child, def, req.Name, teamColor, model)
+		input = teams.Envelope(teams.LeadName, "", req.Description, req.Prompt)
+	}
 	tr, err := m.s.TurnSubmitWith(ctx, SubmitOptions{
 		SessionID: child.ID, Input: input, Source: SourceSubagent,
 		Meta: map[string]string{MetaTrigger: "task_prompt", "parent_session_id": parent.ID, "parent_call_id": cc.CallID},
@@ -1302,9 +1332,14 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if modeNote != "" {
 		data["note"] = modeNote
 	}
+	if teammate {
+		agentID := teams.AgentID(req.Name, team.Name)
+		data["status"], data["teammate"], data["name"], data["team_name"], data["agent_id"], data["color"] = agents.StatusRunning, true, req.Name, team.Name, agentID, teamColor
+		return tools.Result{Output: fmt.Sprintf(teams.SpawnedText, child.ID, req.Name), Data: data}, nil
+	}
 	if req.Background {
 		data["status"] = agents.StatusRunning
-		return tools.Result{Output: AsyncLaunchText(child.ID), Data: data}, nil
+		return tools.Result{Output: AsyncLaunchText(child.ID, m.agentOutputFile(ctx, child.ID)), Data: data}, nil
 	}
 	return m.waitForeground(ctx, child.ID, tr.ID, data)
 }
@@ -1339,15 +1374,33 @@ func agentKeys(cfg map[string]string, def agents.Definition) {
 	}
 }
 
-// AsyncLaunchText is Claude Code 2.1.337's result of an Agent call that
-// runs in the background (status async_launched, no output file the
-// model may read), with sxh's SendMessage
-// (docs/cc-parity/background-wakeup.md §4).
-func AsyncLaunchText(agentID string) string {
-	return "Async agent launched successfully. (This tool result is internal metadata \u2014 never quote or paste any part of it, including the agentId below, into a user-facing reply.)\n" +
+// AsyncLaunchText is Claude Code 2.1.339's result of an Agent call that
+// runs in the background (status async_launched), with its output_file
+// lines when the child has a transcript file (outputFile; Claude Code's
+// subagent JSONL transcript, which the model must not read).
+func AsyncLaunchText(agentID, outputFile string) string {
+	text := "Async agent launched successfully. (This tool result is internal metadata \u2014 never quote or paste any part of it, including the agentId below, into a user-facing reply.)\n" +
 		"agentId: " + agentID + " (internal ID - do not mention to user. Use SendMessage with to: '" + agentID + "', summary: '<5-10 word recap>' to continue this agent.)\n" +
 		"The agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives \u2014 do not report, assume, or predict them; continue other work or respond to the user in the meantime.\n" +
-		"In your own words, briefly tell the user what you launched \u2014 do not echo this tool result. Agent results will arrive in a subsequent message. If the user asks for progress, say the agent is still running."
+		"Do not duplicate this agent's work \u2014 avoid working with the same files or topics it is using."
+	if outputFile == "" {
+		return text + "\nIf the user asks for progress, say the agent is still running; you'll get a completion notification."
+	}
+	return text + "\noutput_file: " + outputFile + "\n" +
+		"Do NOT Read or tail this file via the shell tool \u2014 it is the full subagent JSONL transcript and reading it will overflow your context. If the user asks for progress, say the agent is still running; you'll get a completion notification."
+}
+
+// agentOutputFile is the transcript file of a subagent session (Claude
+// Code's output_file and <output-file>): the session's JSONL transcript
+// under ~/.sxh/projects, "" when the daemon keeps none.
+func (m *AgentsModule) agentOutputFile(ctx context.Context, childID string) string {
+	ts, _ := m.s.Module("homestore").(interface {
+		TranscriptPath(context.Context, string) string
+	})
+	if ts == nil {
+		return ""
+	}
+	return ts.TranscriptPath(ctx, childID)
 }
 
 // runningBackgroundAgents counts the running background subagents that
@@ -1417,7 +1470,7 @@ func (m *AgentsModule) waitForeground(ctx context.Context, childID, turnID strin
 			case err == nil && run.Background:
 				// Moved to the background just before it ended: the
 				// completion notice carries the result.
-				return backgroundedResult(childID, data), nil
+				return backgroundedResult(childID, m.agentOutputFile(ctx, childID), data), nil
 			case err == nil && m.followedTo(turnID) != "":
 				turnID = m.takeFollowed(turnID) // a blocking SubagentStop hook continued the child
 				continue
@@ -1428,7 +1481,7 @@ func (m *AgentsModule) waitForeground(ctx context.Context, childID, turnID strin
 			}
 		}
 		if run, err := m.runs.GetRunTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID); err == nil && run.Background {
-			return backgroundedResult(childID, data), nil // agent.background
+			return backgroundedResult(childID, m.agentOutputFile(ctx, childID), data), nil // agent.background
 		}
 		select {
 		case <-ctx.Done():
@@ -1666,6 +1719,9 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	if m.takeGroupStopped(childID) {
 		return // agent.cancel_all: one grouped notice stands for it
 	}
+	if !recovering && m.teammateIdle(ctx, childID, tr, status, errText) {
+		return // a teammate tells its lead through the mailbox (agents_teams.go)
+	}
 	if !run.Background || recovering || status == agents.StatusInterrupted || tr.Metadata["source"] == SourceUser {
 		return
 	}
@@ -1704,7 +1760,9 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		}
 	}
 	an.WorktreePath, an.WorktreeBranch = m.isolationOf(ctx, childID)
-	notice := procs.AgentNotification(an).XML()
+	tn := procs.AgentNotification(an)
+	tn.OutputFile = m.agentOutputFile(ctx, childID) // Claude Code 2.1.339's <output-file>
+	notice := tn.XML()
 	parentID := run.ParentSessionID
 	m.goAsync(func(actx context.Context) {
 		if _, err := m.s.deliverNotice(actx, parentID, notice, SourceSubagent, map[string]string{
@@ -1781,6 +1839,7 @@ func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartD
 	if t.Source == SourceUser {
 		m.resetHops(t.SessionID) // client input ends a message chain
 	}
+	m.onTeamTurnStart(ctx, t.SessionID) // agents_teams.go
 	if m.subagentParent(ctx, t.SessionID) == "" {
 		return TurnStartDecision{}, nil
 	}
@@ -1876,6 +1935,7 @@ func (m *AgentsModule) onTurnEnded(ctx context.Context, env events.Envelope) {
 	if tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), p.TurnID); err == nil {
 		m.notifyIfIdle(ctx, env.SessionID, tr)
 	}
+	m.onTeamTurnEnded(ctx, env) // agents_teams.go: mail that came meanwhile
 }
 
 // Cancel stops a subagent child's active turn on behalf of a client

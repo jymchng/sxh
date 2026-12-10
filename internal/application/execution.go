@@ -208,6 +208,7 @@ func (s *Services) modelSettingsNoCache(sess *session.Session) (agent.ModelSetti
 		System: system, SystemReplace: replace,
 		Subagent:     sess.Config[ConfigAgentPrompt] == AgentPromptSubagent && !replace,
 		Headless:     sess.Config[ConfigEntrypoint] == EntrypointHeadless,
+		Teammate:     sess.Config[ConfigTeammate] != "",
 		OutputStyle:  styled,
 		SystemAppend: joinAppend(sess.Config[ConfigAppendSystemPrompt], s.subagentAppend(sess)), Effort: s.settingsEffort(sess, model), // settings files: effortLevel, modelSettings, maxEffortLevel, language
 		Betas: splitList(sess.Config[ConfigBetas]), ThinkingDisplay: sess.Config[ConfigThinkingDisplay],

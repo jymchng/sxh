@@ -1075,7 +1075,7 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 			Model:       settings.Model,
 		},
 	}
-	if settings.Subagent || settings.Headless {
+	if settings.Subagent || settings.Headless || settings.Teammate {
 		if spec.identity == CodingIdentity {
 			spec.identity = ccprompt.IdentityAgent
 		}

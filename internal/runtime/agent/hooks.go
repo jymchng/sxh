@@ -56,6 +56,10 @@ type ModelSettings struct {
 	// Code's -p, "sdk-cli" entrypoint): the identity line and the
 	// session guidance follow.
 	Headless bool
+	// Teammate: the session is an agent-team teammate (Claude Code
+	// 2.1.339): the main conversation's prompt with the SDK identity
+	// line, the teammate section appended (SystemAppend).
+	Teammate bool
 	// OutputStyle: a non-default output style is active (the prompt's
 	// opening line follows).
 	OutputStyle bool

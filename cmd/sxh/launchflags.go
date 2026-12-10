@@ -96,6 +96,10 @@ type launchFlags struct {
 	// session reads the folder as one nobody trusted (session config
 	// ignore_persisted_trust).
 	ignoreTrust bool
+	// agentTeams is --agent-teams or CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS
+	// in the client's environment: the session has agent teams (session
+	// config agent_teams; the daemon leaves them out of -p).
+	agentTeams bool
 	// noSlash is --disable-slash-commands (session config
 	// slash_commands "off").
 	noSlash bool
@@ -182,6 +186,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	f.planRequired = p.Has("plan-mode-required")
 	f.planInstructions = p.String("plan-mode-instructions")
 	f.ignoreTrust = p.Has("ignore-persisted-trust") || modeEnvOn("CLAUDE_CODE_IGNORE_PERSISTED_TRUST")
+	f.agentTeams = p.Has("agent-teams") || modeEnvOn("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS")
 	if p.Has("prefill-b64") {
 		v := strings.TrimRight(p.String("prefill-b64"), "=")
 		b, err := base64.RawURLEncoding.DecodeString(v)
@@ -692,6 +697,9 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	}
 	if f.ignoreTrust {
 		c["ignore_persisted_trust"] = "true"
+	}
+	if f.agentTeams {
+		c["agent_teams"] = "true"
 	}
 	if f.noSlash {
 		c["slash_commands"] = "off"
