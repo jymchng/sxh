@@ -118,6 +118,10 @@ func (d *Daemon) start(t testing.TB) {
 	// unless a test turns it on.
 	noName := false
 	cfg.Agents.AutoName = &noName
+	// Scripted fake subagents end with their report as plain text:
+	// SubagentHandback (interactive sessions) is off unless a test turns
+	// it on.
+	cfg.Agents.DisableSubagentHandback = true
 	if d.opts.Configure != nil {
 		d.opts.Configure(&cfg)
 	}

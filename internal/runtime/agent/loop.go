@@ -516,7 +516,8 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		var followups []string
 		var batch []ToolBatchCall
 		rejected, deferred := false, false
-		hookStop := "" // a PostToolUse hook's continue: false
+		hookStop := ""    // a PostToolUse hook's continue: false
+		endsTurn := false // a call ended the run (DataEndsTurn)
 		// Calls that stand next to each other and are all
 		// ConcurrencySafe run at the same time; their results are
 		// recorded in the order of the response.
@@ -632,6 +633,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			if r, _ := out.Data[DataHookStopped].(string); r != "" && hookStop == "" {
 				hookStop = r
 			}
+			if e, _ := out.Data[DataEndsTurn].(bool); e && !out.IsError {
+				endsTurn = true
+			}
 			if out.Followup != "" {
 				followups = append(followups, out.Followup)
 			}
@@ -681,6 +685,11 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		stopEvent := "PostToolBatch"
 		if hookStop != "" && batchStop == nil {
 			batchStop, stopEvent = &ToolBatchOutcome{Stop: true, Message: hookStop}, "PostToolUse"
+		}
+		if endsTurn && batchStop == nil {
+			// A call ended the run (SubagentHandback): no further model
+			// request.
+			break
 		}
 		if batchStop != nil {
 			// A PostToolBatch hook stopped the loop: the turn ends here
