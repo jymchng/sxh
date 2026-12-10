@@ -7,7 +7,6 @@
 - Settings: `customHeadersHelper` (headers for the default provider, refreshed on 401/403, no redirects), `lockedEffortLevel` (managed only; `effort_source: "locked"`), `sandbox.credentials.preset` (sandboxed commands cannot read SSH, cloud and similar logins), `blockedMarketplaces`/`strictKnownMarketplaces` path spellings, a top-level `"defaultMode": "default"` starts manual mode; the settings texts and the update-config skill are 2.1.341's.
 - TUI: dialog key hints are lower case; typing while "Yes" is selected in plan approval starts the feedback; the agents view keeps finished sessions for 4 hours.
 - MCP OAuth listens on a random high port; `-p "/compact"` with nothing to compact prints "Error: No messages to compact".
-- Fix: the first turn of a session whose provider key comes from an environment variable no longer fails with a storage version conflict.
 
 ## v0.1.78 — 2026-12-10 — @ mentions inside slash-command arguments; mods protocol and daemon-side drawing (area 4)
 
