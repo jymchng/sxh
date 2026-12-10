@@ -3,6 +3,20 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 18:40 CET (opencode "MissingSessionID": adding x-opencode-session)
+
+**Owner:** pasted opencode's error, `Request is missing x-opencode-session and cannot be routed efficiently`, and asked "how do i add this in settings.json?"
+
+**Answer:** Add a `headers` object, which takes literal values, to the provider's block, then restart the daemon (`sxh daemon stop`), since provider settings are read at start:
+
+```json
+"providers": { "opencode": { "type": "openai", "baseUrl": "…", "headers": { "x-opencode-session": "sxh" } } }
+```
+
+Provider headers can't carry the session id yet, so every session sends the same value. That should satisfy opencode, but it may route less efficiently than a real per-session id. I offered to fill the header from the session id.
+
+**Owner:** "its okay can ignore it". Nothing further.
+
 ## 2026-12-10 18:10 CET (session id and version as environment variables; the caret)
 
 **Owner:** "does claude code expose its session id and version at runtime as env vars? if yes, what are the corresponding ones for sxh?"
