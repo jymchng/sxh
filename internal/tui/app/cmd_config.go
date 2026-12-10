@@ -87,8 +87,8 @@ type configRow struct {
 	// labelOf is the label when it depends on the session ("Teammate
 	// mode [overridden: tmux]").
 	labelOf func(m *Model) string
-	kind  cfgdlg.Kind
-	pref  prefs.Pref
+	kind    cfgdlg.Kind
+	pref    prefs.Pref
 	// def is the value while the key is unset.
 	def string
 	// opts are the values of an Enum or Menu row (options computes
@@ -304,7 +304,7 @@ func configRows() []configRow {
 		// (teammate_panes.go).
 		{id: "teammateMode", label: "Teammate mode", kind: cfgdlg.Enum, pref: prefs.TeammateMode, def: "in-process",
 			labelOf: teammateModeLabel,
-			opts: sameOpts(teammateModes...), hidden: func(m *Model) bool { return !agentTeamsOn(m) }},
+			opts:    sameOpts(teammateModes...), hidden: func(m *Model) bool { return !agentTeamsOn(m) }},
 
 		// sxh's own preferences (the sxhTui object of the user settings).
 		{id: "motion", label: "Motion", kind: cfgdlg.Enum, pref: prefs.Motion, def: "full",
