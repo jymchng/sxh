@@ -13,6 +13,31 @@
   - stream-json messages: the subagent fields (`agent_id`, `subagent_type`, `task_description`), `tool_use_result` as Claude Code's objects, `tool_result_meta`, the `stream_event` sequence from `message_start` (after `system/status` `requesting`, each block's assistant message before its `content_block_stop`); the synthetic assistant message of an API error (`error`, `is_api_error_message`); task messages with `written_at`, the Agent prompt and the report as the notification's summary; `served_by_anthropic` for the Anthropic API itself; `system/api_retry` counts retries from 1 (`max_retries` 10) and names `server_error`.
   - `CLAUDE_CODE_FORWARD_SUBAGENT_TEXT` (`SXH_FORWARD_SUBAGENT_TEXT`) works as `--forward-subagent-text`.
   - `-p` waits for the session's background agents, commands and monitors after a completed turn and runs each notification turn with its own init and result (`origin` `task-notification`), up to `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` idle (default 10 minutes); plan decision D15's "does not wait" is superseded.
+
+## v0.1.72 — 2026-12-10 — harness fixes: request shapes (wave 7 wire), compaction, titles, /model, trust (wave 7 sessions), agent teams (wave 7 teams)
+
+### Added
+- **Agent teams (AGENT-16, MSG-22),** as Claude Code 2.1.339's
+  experimental teams: `sxh --agent-teams`,
+  `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` or `agents.agent_teams` (never
+  in `-p`). A main session leads team `session-<id8>`
+  (`~/.sxh/teams/<team>/config.json`, shared task list
+  `~/.sxh/tasks/<team>/`); the Agent tool's `name` spawns a teammate that
+  talks through mailboxes (`<teammate-message>`, idle notifications,
+  shutdown and plan-approval messages, Claude Code's texts); teammates
+  cannot spawn teammates or background agents; `TeammateIdle` hooks
+  (exit 2 keeps the teammate working). Protocol: `team.get`,
+  `team.updated`, `team.message`, feature `agent_teams`
+  (docs/protocol/agents.md §7).
+
+### Changed
+- A background agent's launch result and completion notice follow
+  Claude Code 2.1.339: "Do not duplicate this agent's work …",
+  `output_file:` (the subagent's transcript, which the model must not
+  read) and `<output-file>`.
+- Subagents no longer get `ListAgents` (Claude Code 2.1.339's subagents
+  have none).
+
 ### Fixed (sessions, parity with Claude Code 2.1.339)
 - **Compaction keeps the conversation.** `/compact` summarizes the whole
   conversation, the last answer included, and keeps nothing after the

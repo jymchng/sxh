@@ -390,6 +390,7 @@ func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 	last := clipText(end.FinalText, 64<<10)
 	if parent, agentType, ok := m.subagentOf(ctx, end.SessionID); ok {
 		if len(hooks.Select(snap.hooks, hooks.SubagentStop, agentType)) == 0 {
+			m.teammateIdle(ctx, snap, end)
 			return
 		}
 		active, prior := m.stopChain(ctx, end.TurnID)
@@ -401,6 +402,9 @@ func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 				BackgroundTasks: &tasks, SessionCrons: &schedules,
 			})
 		m.afterSubagentStop(ctx, end.SessionID, end.TurnID, res, end.Err, prior)
+		if !res.Blocked || end.Err != nil || stopPrevented(res) {
+			m.teammateIdle(ctx, snap, end)
+		}
 		return
 	}
 	switch {

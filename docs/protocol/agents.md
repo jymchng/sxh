@@ -26,7 +26,8 @@ Agent tool's `isolation: "remote"`) and `remote_agent_host` (§2.5,
 `subagent_tool_use` (`subagent.progress` `tool_use` and `output_tokens`,
 §4), `agent_cancel_all` (§3.2d, `agent.cancel_all`), `subagent_retry`
 (§4, `subagent.retry`) and `agent_max_budget` (§6, the session config key
-`max_budget_usd`), `autofix_pr` (§3.2e, `agent.autofix_pr`).
+`max_budget_usd`), `autofix_pr` (§3.2e, `agent.autofix_pr`),
+`agent_teams` (§7, `team.get`, events `team.updated` and `team.message`).
 Messaging is in
 [`messaging.md`](messaging.md).
 
@@ -228,6 +229,7 @@ XML-escaped (`&`, `<`, `>`), so it cannot forge framing
 <task-notification>
 <task-id>ses_…</task-id>
 <tool-use-id>call_…</tool-use-id>
+<output-file>~/.sxh/projects/<workspace>/ses_….jsonl</output-file>
 <status>completed</status>
 <summary>Agent "<description>" finished</summary>
 <note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
@@ -236,7 +238,9 @@ XML-escaped (`&`, `<`, `>`), so it cannot forge framing
 </task-notification>
 ```
 
-`task-id` is the child session; `tool-use-id` the `Agent` call that started
+`output-file` (Claude Code 2.1.339) is the child's transcript file, left
+out when the daemon keeps none; the launch result names it too
+(`output_file:`, with 2.1.339's rule not to read it). `task-id` is the child session; `tool-use-id` the `Agent` call that started
 it, or the parent's `SendMessage` call that resumed it. A failed run's
 status is `failed` and its summary `Agent "<description>" failed: <error>`;
 a cancelled run's status is `killed` and its summary `… was stopped by user`
@@ -1234,6 +1238,7 @@ is read before every model call.
 | `agents.trust_project_definitions` | `false` | fallback trust decision when no `trust` module is loaded |
 | `agents.user_dir` | `""` | override of the user agents directory |
 | `agents.message_queue_cap` | `50` | undelivered messages per recipient (see `messaging.md`) |
+| `agents.agent_teams` | `false` | agent teams for interactive sessions (§7; env `SXH_EXPERIMENTAL_AGENT_TEAMS`, Claude Code's `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`) |
 | `agents.message_hop_limit` | `20` | agent-to-agent message chain length (loop guard, see `messaging.md`) |
 
 Session config key `max_budget_usd` (feature `agent_max_budget`, settable
@@ -1300,3 +1305,81 @@ that stops at it is continued as Claude Code 2.1.337 does:
 
 A tool call whose input is not valid for its tool gets Claude Code's
 `InputValidationError: …` result without running.
+
+## 7. Agent teams
+
+Status: **implemented** (AGENT-16, MSG-22), as Claude Code 2.1.339's
+experimental agent teams (captured live; `docs/cc-parity/knowledge/06-agents-and-background.md`).
+Code: `internal/teams` (files and texts), `internal/application/agents_teams.go`,
+route `internal/server/routes_teams.go`. Feature `agent_teams`.
+
+**Gate.** A main session has teams when its client asks (`sxh
+--agent-teams`, or `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` in the client's
+environment: session config `agent_teams` `"true"`; `"false"` turns them
+off), when the daemon's `agents.agent_teams` is on, or when its settings
+env sets `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`. Never under `-p`
+(entrypoint `sdk-cli`): there `name` only names a background agent, as in
+Claude Code.
+
+**Team.** A lead session's team is `session-<id8>` (`id8`: the first 8
+characters of the id after `ses_`), created at its first turn:
+`~/.sxh/teams/<team>/config.json` (Claude Code's fields: `name`,
+`createdAt`, `leadAgentId` `team-lead@<team>`, `leadSessionId`,
+`leadProcess`, `members` with `agentId`, `name`, `agentType`, `color`,
+`joinedAt`, `tmuxPaneId`, `model`, `planModeRequired`, `cwd`,
+`subscriptions`, `backendType` `in-process`; sxh adds `sessionId`) and the
+task list directory `~/.sxh/tasks/<team>/`: the team's members share it.
+The team directory goes when the lead session is archived or ends.
+
+**Spawning.** The lead's `Agent` tool gains `name`, `team_name` and `mode`
+(Claude Code's schema). A call with `name` spawns a teammate: a subagent
+session of the lead (`subagent.started` with `teammate: true`, `name`,
+`team_name`, `color`) whose run never sends a `<task-notification>`. Its
+result is Claude Code's `Spawned successfully. … agent_id: <session id>
+name: <name> The agent is now running and will receive instructions via
+mailbox.` The teammate's system prompt is the main one with the SDK
+identity line, then `# Agent Teammate Communication`, the subagent message
+rule and notes; its first input is the prompt in a
+`<teammate-message teammate_id="team-lead" summary="<description>">`
+envelope. Teammates cannot name agents (`Teammates cannot spawn other
+teammates …`) nor start background ones (`In-process teammates cannot
+spawn background agents. …`); their own `Agent` calls run in the
+foreground. A teammate's `SendMessage` is always loaded (not deferred).
+
+**Mailboxes.** `~/.sxh/teams/<team>/inboxes/<name>.json` holds Claude
+Code's entries (`from`, `text`, `timestamp`, `msgV`, `msg_id`, `type`,
+`read`, optional `color`/`summary`). `SendMessage` between members writes
+the recipient's mailbox and answers Claude Code's routing JSON (`Message
+sent to <name>'s inbox. If <name> is busy, it will not see this message
+until its current turn ends.`). A member reads its mailbox when idle (at
+once) or when its turn ends: all unread entries in one input (turn
+metadata `trigger` `teammate_message`), each as `<teammate-message
+teammate_id="<from>" color="…" summary="…">`; the lead's input is framed
+`Another Claude session sent a message:` … with the peer rule. When a
+teammate's turn ends, the lead gets its `idle_notification` (`idleReason`
+`available` and the turn's `result`, or `failure`; `summary` `[to <peer>]
+…` after a message to another teammate). `TeammateIdle` hooks run then;
+exit code 2 keeps the teammate working with the hook's message.
+
+**Protocol messages.** `SendMessage`'s `message` may be an object:
+`shutdown_request` (lead → teammate; Claude Code's request id
+`shutdown-<ms>@<name>` and instruction), `shutdown_response` (teammate →
+lead; approving takes the teammate off the team and stops it; rejecting
+needs a reason), `plan_approval_response` (lead → teammate; approving
+moves it out of plan mode). Results are Claude Code's JSON texts. Without
+teams: `Structured team-protocol messages are only available with agent
+teams enabled.`
+
+### 7.1 `team.get`
+
+Role observer. Params `{session_id}`. Result `{session_id, enabled}`, and
+when the session is a lead or a teammate `team_name`, `member` (its name)
+and `team` (the config above).
+
+### 7.2 Events
+
+- `team.updated` (durable, lead's log): `{team_name, lead_session_id,
+  members: [{name, agent_id, agent_type, color, session_id, model}],
+  config_path}` when the team is created or a member joins or leaves.
+- `team.message` (durable, recipient's log): `{team_name, from, to,
+  msg_id, summary, preview, color}` when a member's mailbox gets an entry.

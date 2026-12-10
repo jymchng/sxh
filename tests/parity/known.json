@@ -308,5 +308,15 @@
   "class": "c",
   "title": "Number of proxy tunnels (connection reuse)",
   "note": "Claude Code opens a tunnel per service client; sxh reuses one connection."
+ },
+ {
+  "id": "a-attribution-agents",
+  "field": "^body\\.messages\\[\\d+\\]\\.content(\\(len\\)|\\[\\d+\\]\\.(text|cache_control))?$",
+  "class": "a",
+  "run": "^(teams|agentbg)\\.",
+  "where": "(mate|idle|notice)#",
+  "title": "Agent and teammate requests: the a-attribution differences (attribution reminder, built-in skills list) and the subagent's deferred-tools list",
+  "note": "Same as a-attribution, on the requests of the teams and agentbg scenarios (a subagent's or teammate's first request, the lead's notification turns). Claude Code also opens a subagent's environment message with its deferred-tools list (EnterWorktree, ExitWorktree, Monitor, NotebookEdit, SendMessage, TaskStop, WebFetch, WebSearch); sxh sends that list elsewhere.",
+  "location": "internal/ccprompt (user context), internal/providers/anthropic (cache breakpoints), internal/skills (built-in list)"
  }
 ]

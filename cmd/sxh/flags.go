@@ -265,6 +265,7 @@ func rootOptions() []*cmdline.Option {
 		hidden("--prefill-b64 <b64>"),
 		hidden("--project-config-root <dir>"),
 		// Claude Code scans these in argv (2.1.339, answers captured).
+		hidden("--agent-teams"),
 		{Flags: "--teammate-mode <mode>", Hidden: true, Choices: []string{"auto", "tmux", "iterm2", "in-process"}},
 		{Flags: "--task-budget <tokens>", Hidden: true, Check: taskBudgetArg},
 		hidden("--messaging-socket-path <path>"),

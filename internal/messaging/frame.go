@@ -142,6 +142,13 @@ func Frame(e Envelope) string {
 	return head + "\n" + CrossSession(e.FromSessionID, e.FromLabel, body) + "\n\n" + rule + tail
 }
 
+// PeerFrame is Claude Code's frame of messages that reach a team lead
+// from its teammates (2.1.339, captured): the peer heading, the
+// <teammate-message> blocks, and the rule for another session.
+func PeerFrame(blocks string) string {
+	return peerHead + "\n" + strings.TrimRight(blocks, "\n") + "\n\n" + peerOther
+}
+
 // framingRe matches the opening "<" of tags the harness uses for framing
 // (ours and the common harness-like ones), open or closing, any case.
 // Ordinary markup (<div>, <User />, generics) is left alone so code in a

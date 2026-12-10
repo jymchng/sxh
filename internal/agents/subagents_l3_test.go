@@ -171,7 +171,9 @@ func TestBackgroundSubagentNotifiesParent(t *testing.T) {
 	child := h.children(sid)[0]
 	// Claude Code's <task-notification> of a background agent, in its
 	// system notification frame (BG-34).
-	if !strings.Contains(last, "<task-notification>\n<task-id>"+child+"</task-id>\n<tool-use-id>c1</tool-use-id>\n<status>completed</status>\n<summary>Agent \"background job\" finished</summary>\n<note>A task-notification fires each time") ||
+	// 2.1.339: the child's transcript as <output-file>.
+	if !strings.Contains(last, "<task-notification>\n<task-id>"+child+"</task-id>\n<tool-use-id>c1</tool-use-id>\n<output-file>") ||
+		!strings.Contains(last, "agent-"+child+".jsonl</output-file>\n<status>completed</status>\n<summary>Agent \"background job\" finished</summary>\n<note>A task-notification fires each time") ||
 		!strings.Contains(last, "<result>bg result</result>") || !strings.Contains(last, "[SYSTEM NOTIFICATION - NOT USER INPUT]") {
 		t.Fatalf("notice %q", last)
 	}
