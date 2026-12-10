@@ -291,6 +291,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			Speed:           settings.Speed,
 			ThinkingDisplay: settings.ThinkingDisplay,
 			Interactive:     !settings.Headless,
+			AutoMode:        settings.AutoMode,
 			Subagent:        settings.ChildAgent,
 			Cache:           settings.Cache,
 		}

@@ -55,6 +55,9 @@ type ModelSettings struct {
 	// Code's -p, "sdk-cli" entrypoint): the identity line and the
 	// session guidance follow.
 	Headless bool
+	// AutoMode: the session is in auto permission mode
+	// (providers.Request.AutoMode).
+	AutoMode bool
 	// Teammate: the session is an agent-team teammate (Claude Code
 	// 2.1.339): the main conversation's prompt with the SDK identity
 	// line, the teammate section appended (SystemAppend).

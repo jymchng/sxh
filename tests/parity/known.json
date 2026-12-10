@@ -304,6 +304,15 @@
   "note": "Claude Code opens a tunnel per service client; sxh reuses one connection."
  },
  {
+  "id": "a-handback",
+  "class": "a",
+  "field": "^count\\[unmatched\\]$",
+  "run": "^agentbg\\.tui$",
+  "title": "SubagentHandback: sxh's subagent is held to a report (best guess, owner question)",
+  "note": "sxh offers SubagentHandback to an interactive session's subagents (AGENT-36, built from Claude Code 2.1.339's texts); the scripted subagent ends with plain text, so sxh sends it the 3 [handback-send-enforce] reminders. The isolated Claude Code has the tool off (gated, probably by a claude.ai login) and makes none of these requests.",
+  "location": "internal/application/agents_handback.go"
+ },
+ {
   "id": "a-agent-background",
   "field": "^count\\[unmatched\\]$",
   "run": "^agent\\.",

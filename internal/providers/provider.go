@@ -194,6 +194,9 @@ type Request struct {
 	// Subagent: the call belongs to a subagent, not to the main
 	// conversation.
 	Subagent bool
+	// AutoMode: the session is in auto permission mode. Claude Code sends
+	// dangerous-tool-use-2026-09-03 only then (parity harness, 2026-12-10).
+	AutoMode bool
 	// Compaction: the call summarizes the conversation (a compaction).
 	// The Anthropic adapter adds Claude Code's fallback-credit beta.
 	Compaction bool
