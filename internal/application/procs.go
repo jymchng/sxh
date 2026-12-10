@@ -195,6 +195,9 @@ func (m *ProcsModule) monitorGate(ctx context.Context, call *agent.ToolCallInfo)
 	case err != nil:
 		return &tools.Result{Output: "permission check failed: " + err.Error(), IsError: true}, nil
 	case !approved:
+		if v, ok := strings.CutPrefix(reason, tools.VerbatimDenial); ok {
+			return &tools.Result{Output: v, IsError: true}, nil
+		}
 		return &tools.Result{Output: "denied by permission policy: " + reason, IsError: true}, nil
 	}
 	return nil, nil

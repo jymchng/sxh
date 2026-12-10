@@ -20,6 +20,11 @@ import (
 // A tool that cannot be called or answers anything else denies the
 // request with the reason. Feature "permission_prompt_tool".
 
+// PromptToolMissing is the denial note when the named tool is not an
+// MCP tool of a connected server: Claude Code's error text, which
+// sxh -p prints before it exits with status 1.
+const PromptToolMissing = "Error: MCP tool %s (passed via --permission-prompt-tool) not found. Available MCP tools: %s"
+
 // ConfigPermissionPromptTool names the MCP tool.
 const ConfigPermissionPromptTool = "permission_prompt_tool"
 
@@ -80,18 +85,26 @@ func (m *Module) promptToolOf(ctx context.Context, id string, cfg map[string]str
 func (m *Module) askPromptTool(ctx context.Context, snap *snapshot, name, tool, callID string, input json.RawMessage) (approved bool, note string, updated json.RawMessage) {
 	m.connectAll(ctx, snap)
 	server, mcpTool := "", ""
+	var available []string
 	for _, st := range m.pool.States(snap.key) {
 		if st.Status != mcp.StatusConnected {
 			continue
 		}
 		for _, t := range st.Tools {
+			available = append(available, MCPName(st.Name, t.Name))
 			if MCPName(st.Name, t.Name) == name {
 				server, mcpTool = st.Name, t.Name
 			}
 		}
 	}
 	if server == "" {
-		return false, fmt.Sprintf("denied: the permission prompt tool %s is not available", name), nil
+		// Claude Code's error, which ends a print-mode run (status 1):
+		// the client prints this note and exits (PromptToolMissing).
+		list := "none"
+		if len(available) > 0 {
+			list = strings.Join(available, ", ")
+		}
+		return false, fmt.Sprintf(PromptToolMissing, name, list), nil
 	}
 	if len(input) == 0 || !json.Valid(input) {
 		input = json.RawMessage(`{}`)
@@ -101,7 +114,7 @@ func (m *Module) askPromptTool(ctx context.Context, snap *snapshot, name, tool, 
 	defer cancel()
 	res, err := m.pool.CallTool(cctx, snap.key, server, mcpTool, args)
 	if err != nil {
-		return false, fmt.Sprintf("denied: the permission prompt tool %s failed: %v", name, err), nil
+		return false, fmt.Sprintf("<tool_use_error>Error calling tool (%s): %v</tool_use_error>", tool, err), nil
 	}
 	var text []string
 	for _, c := range res.Content {
@@ -109,12 +122,17 @@ func (m *Module) askPromptTool(ctx context.Context, snap *snapshot, name, tool, 
 			text = append(text, c.Text)
 		}
 	}
-	var ans promptToolAnswer
-	if err := json.Unmarshal([]byte(strings.TrimSpace(strings.Join(text, ""))), &ans); err != nil || res.IsError {
-		return false, fmt.Sprintf("denied: the permission prompt tool %s did not answer with a decision", name), nil
+	if res.IsError {
+		// Claude Code reports a failed call as the error of the call
+		// it was asked about.
+		return false, fmt.Sprintf("<tool_use_error>Error calling tool (%s): %s</tool_use_error>", tool, strings.Join(text, "\n")), nil
 	}
-	switch ans.Behavior {
-	case "allow":
+	var ans promptToolAnswer
+	if len(text) != 1 || len(res.Content) != 1 || json.Unmarshal([]byte(strings.TrimSpace(text[0])), &ans) != nil {
+		return false, promptToolInvalid, nil
+	}
+	switch {
+	case ans.Behavior == "allow" && (len(ans.UpdatedInput) == 0 || string(ans.UpdatedInput) == "null" || tools.IsJSONObject(ans.UpdatedInput)):
 		note := "approved by " + name
 		if ans.Message != "" {
 			note = ans.Message
@@ -123,14 +141,16 @@ func (m *Module) askPromptTool(ctx context.Context, snap *snapshot, name, tool, 
 			updated = ans.UpdatedInput
 		}
 		return true, note, updated
-	case "deny":
-		if ans.Message == "" {
-			ans.Message = "denied by " + name
-		}
+	case ans.Behavior == "deny" && ans.Message != "":
+		// The model reads the tool's message as it stands.
 		return false, ans.Message, nil
 	}
-	return false, fmt.Sprintf("denied: the permission prompt tool %s answered %q (want allow or deny)", name, ans.Behavior), nil
+	return false, promptToolInvalid, nil
 }
+
+// promptToolInvalid is Claude Code's denial for an answer that is not
+// {behavior: "allow", updatedInput?} or {behavior: "deny", message}.
+const promptToolInvalid = "The permission prompt tool returned an invalid permission result. Expected {behavior: 'allow', updatedInput?: object} or {behavior: 'deny', message: string}. updatedPermissions may hold at most 4096 updates, rules and directories in all."
 
 // validatePromptTool vets a permission_prompt_tool value.
 func validatePromptTool(_ context.Context, c application.ConfigCheck) error {

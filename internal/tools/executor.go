@@ -268,9 +268,11 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 			return Result{Output: "permission check failed: " + err.Error(), IsError: true, NotRun: true}, nil
 		}
 		if !approved {
-			audit("tool.execution.failed", map[string]any{"reason": "denied: " + reason, "is_error": true})
+			audit("tool.execution.failed", map[string]any{"reason": "denied: " + strings.TrimPrefix(reason, VerbatimDenial), "is_error": true})
 			out, data := "denied by permission policy: "+reason, maps.Clone(preview)
-			if strings.HasPrefix(reason, AutoDenialPrefix) {
+			if v, ok := strings.CutPrefix(reason, VerbatimDenial); ok {
+				out = v
+			} else if strings.HasPrefix(reason, AutoDenialPrefix) {
 				out = reason // the auto mode classifier's message, as it is
 				if data == nil {
 					data = map[string]any{}
@@ -325,9 +327,11 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 					return Result{Output: "permission check failed: " + err.Error(), IsError: true, NotRun: true}, nil
 				}
 				if !ok {
-					audit("tool.execution.failed", map[string]any{"reason": "denied: " + reason, "is_error": true})
+					audit("tool.execution.failed", map[string]any{"reason": "denied: " + strings.TrimPrefix(reason, VerbatimDenial), "is_error": true})
 					out := "denied by permission policy: " + reason
-					if strings.HasPrefix(reason, "Permission ") {
+					if v, ok := strings.CutPrefix(reason, VerbatimDenial); ok {
+						out = v
+					} else if strings.HasPrefix(reason, "Permission ") {
 						out = reason // Claude Code's text, as it is
 					}
 					return Result{Output: out, IsError: true, NotRun: true}, nil

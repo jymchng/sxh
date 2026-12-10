@@ -42,6 +42,24 @@ func readStdinPrompt(in io.Reader, errw io.Writer) (string, bool) {
 	return string(b), true
 }
 
+// promptToolMissing is the error of a permission prompt denied because
+// the --permission-prompt-tool tool does not exist (the daemon's note is
+// Claude Code's message), "" for any other event.
+func promptToolMissing(promptTool bool, e state.Event) string {
+	if !promptTool || e.Type != "permission.denied" {
+		return ""
+	}
+	var p struct {
+		ResolvedBy string `json:"resolved_by"`
+		Note       string `json:"note"`
+	}
+	if e.Decode(&p) != nil || !strings.HasPrefix(p.ResolvedBy, "tool:") ||
+		!strings.HasPrefix(p.Note, "Error: MCP tool ") || !strings.Contains(p.Note, "(passed via --permission-prompt-tool) not found.") {
+		return ""
+	}
+	return p.Note
+}
+
 // printInput is the prompt of a print-mode run: the prompt argument,
 // and piped stdin (Claude Code: the argument, a blank line, then
 // stdin). done is set when stdin cannot be used.
@@ -531,6 +549,13 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					r.forwardSubagent(ctx, s, e, subCalls)
 				}
 				r.ccEvent(s, e, turn.ID)
+				if msg := promptToolMissing(r.promptTool, e); msg != "" {
+					// Claude Code ends the run when the permission prompt
+					// tool it was given does not exist.
+					_ = r.link.Cancel(context.Background(), r.sid, turn.ID)
+					fmt.Fprintln(r.errw, msg)
+					return exitError
+				}
 				if e.Type == "agent.budget_halt" {
 					// Claude Code's stderr line: "Budget limit reached ($X
 					// of $Y); stopping background agents."

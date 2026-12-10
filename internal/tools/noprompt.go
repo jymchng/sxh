@@ -23,3 +23,8 @@ func NoPromptMessage(ask string) string {
 	return NoPromptPrefix + " — nobody can answer a permission prompt here — so it was denied automatically. The action was NOT performed; do not claim it succeeded, and do not retry it: this action, and anything else that requires approval, will be denied the same way for the rest of this session. " +
 		"Tell the user what was blocked and why you needed it, then continue with the parts of the task that do not require approval. What required approval: " + ask
 }
+
+// VerbatimDenial marks a refusal whose text the model reads as it
+// stands (a --permission-prompt-tool's answer): the executor drops the
+// mark and adds nothing.
+const VerbatimDenial = "\x1fverbatim\x1f"

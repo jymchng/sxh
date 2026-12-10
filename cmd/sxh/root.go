@@ -40,6 +40,12 @@ func rootCommand() *cmdline.Command {
 // Options given before a command apply to it where they make sense:
 // --daemon-settings and --socket name the daemon it talks to.
 func dispatch(args []string) int {
+	if len(args) == 1 && args[0] == "-V" {
+		// Claude Code's fast path: -V alone prints the version (it is
+		// no option otherwise).
+		fmt.Println(versionLine())
+		return exitOK
+	}
 	root := rootCommand()
 	p, err := root.Parse(args)
 	if err != nil {
