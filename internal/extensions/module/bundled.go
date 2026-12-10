@@ -51,7 +51,7 @@ const (
 func bundledSkill(b bundledskills.Skill) extensions.Skill {
 	return extensions.Skill{
 		Name: b.Name, Description: b.Description, WhenToUse: b.WhenToUse, ArgumentHint: b.ArgumentHint,
-		AllowedTools: b.AllowedTools, DisableModelInvocation: b.DisableModelInvocation, UserInvocable: true,
+		AllowedTools: b.AllowedTools, DisableModelInvocation: b.DisableModelInvocation, UserInvocable: !b.ModelOnly,
 		Scope: extensions.ScopeBundled, Source: extensions.SourceBundled,
 		MenuDescription: b.MenuDescription, Aliases: b.Aliases,
 	}
@@ -86,6 +86,19 @@ func doctorOff(s *settings.Snapshot) bool {
 		}
 	}
 	return truthy(os.Getenv("DISABLE_DOCTOR_COMMAND"))
+}
+
+// claudeAPIOff reports CLAUDE_CODE_DISABLE_CLAUDE_API_SKILL (the
+// session's settings env, then the daemon's environment): Claude Code
+// 2.1.339 then registers no claude-api skill.
+func claudeAPIOff(s *settings.Snapshot) bool {
+	const k = "CLAUDE_CODE_DISABLE_CLAUDE_API_SKILL"
+	if s != nil {
+		if v, ok := s.Map("env")[k]; ok && v != "" {
+			return truthy(v)
+		}
+	}
+	return truthy(envx.Get(k))
 }
 
 func truthy(v string) bool {
@@ -124,8 +137,10 @@ func (m *Module) withBundled(ctx context.Context, sessionID string, snap *snapsh
 		cp.skills = append(cp.skills, s)
 	}
 	noDoctor := doctorOff(m.sessionSettings(ctx, sessionID))
+	noClaudeAPI := claudeAPIOff(m.sessionSettings(ctx, sessionID))
 	for _, b := range bundledskills.All() {
-		if (off && !b.SurvivesKillSwitch) || taken[b.Name] || (noDoctor && b.Name == "doctor") {
+		if (off && !b.SurvivesKillSwitch) || taken[b.Name] || (noDoctor && b.Name == "doctor") ||
+			(noClaudeAPI && b.Name == bundledskills.ClaudeAPIName) {
 			continue
 		}
 		cp.skills = append(cp.skills, bundledSkill(b))
@@ -265,6 +280,23 @@ type facts struct {
 }
 
 func (f *facts) Workspace() string { return f.workspace }
+
+// SessionID is the session (bundledskills.SessionFacts).
+func (f *facts) SessionID() string { return f.sessionID }
+
+// HasSkill reports a bundled skill the session is offered
+// (bundledskills.SkillFacts).
+func (f *facts) HasSkill(name string) bool {
+	if f.snap == nil {
+		return false
+	}
+	for _, s := range f.snap.skills {
+		if s.Name == name && shipped(s) {
+			return true
+		}
+	}
+	return false
+}
 
 func (f *facts) UserDir() string {
 	if f.m.userDir != "" {

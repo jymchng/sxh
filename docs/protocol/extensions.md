@@ -252,6 +252,7 @@ registration order after the user, project and plugin skills:
 |---|---|---|---|
 | `dataviz` | | | yes |
 | `update-config` | | | yes (allowed tools `Read`) |
+| `keybindings-help` | | | yes, and only the model (not a slash command) |
 | `verify` | | | no |
 | `debug` | | `[issue description]` | no (allowed tools `Read`, `Grep`, `Glob`) |
 | `code-review` | `review` | `[low\|medium\|high\|xhigh\|max] [<target>] [--comment] [--fix] [--max-findings <n>\|all\|default]` | yes (run built per session, below) |
@@ -260,8 +261,11 @@ registration order after the user, project and plugin skills:
 | `fewer-permission-prompts` | | | yes |
 | `doctor` | `checkup` | `[prompt-audit [<path>]]` | no |
 | `loop` | `proactive` | `[interval] [prompt]` | yes |
+| `claude-api` | | | yes (not under `CLAUDE_CODE_DISABLE_CLAUDE_API_SKILL`) |
 | `run` | | | yes |
+| `plugin-authoring` | | | yes |
 | `run-skill-generator` | | | no |
+| `init` | | | yes (replaces the TUI's built-in `/init`; prompt of `instructions.init_prompt`) |
 | `security-review` | | | yes (Claude Code's built-in prompt command; run built per session, below) |
 
 - `commands.list` lists them with `kind: "skill"`, `scope: "bundled"`,
@@ -271,7 +275,8 @@ registration order after the user, project and plugin skills:
   `menu_description`. The model's skill listing and the `Skill` tool
   have those not marked "no" (`skill.loaded` source `bundled:<name>`).
 - The prompt is generated per invocation. A skill with reference files
-  (`dataviz`, `verify`, `run`, `run-skill-generator`) has them written
+  (`dataviz`, `verify`, `run`, `run-skill-generator`, `claude-api`,
+  `plugin-authoring`) has them written
   once per daemon run under `<tmp>/sxh-<uid>/bundled-skills/<version>/<random>/<name>`
   (directories 0700, files 0600) and its prompt starts with
   `Base directory for this skill: <dir>`.
@@ -289,7 +294,9 @@ registration order after the user, project and plugin skills:
   (the session's settings `env`, then the daemon's environment) removes
   them all but `doctor`; `security-review` (a built-in command in Claude
   Code) stays typable but is hidden from the model. `skillOverrides`
-  does not apply to them.
+  does not apply to them. `CLAUDE_CODE_DISABLE_CLAUDE_API_SKILL` (same
+  sources) removes `claude-api` alone; `/doctor prompt-audit` then
+  says the skill is not available instead of handing off to it.
 - `/debug` turns on the session's debug log,
   `~/.sxh/debug/<session_id>.txt`: from then on every daemon log record
   that names the session is appended to it (any level), until the
