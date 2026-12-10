@@ -214,7 +214,7 @@ func (m *workspaceModule) memorySection(ctx context.Context, info agent.TurnInfo
 		return agentMem, nil
 	}
 	section := st.Section()
-	if m.legacyModel(ctx, info) {
+	if m.s.legacyModel(ctx, info) {
 		// Claude Code 2.1.339's older prompt's "# auto memory".
 		section = ccprompt.LegacyAutoMemory(st.Root(memory.ScopeProject))
 	}
@@ -226,13 +226,13 @@ func (m *workspaceModule) memorySection(ctx context.Context, info agent.TurnInfo
 
 // legacyModel reports whether the turn's model gets Claude Code's older
 // prompt (providers.LegacyClaude).
-func (m *workspaceModule) legacyModel(ctx context.Context, info agent.TurnInfo) bool {
+func (s *Services) legacyModel(ctx context.Context, info agent.TurnInfo) bool {
 	if info.Model == "" {
 		return false
 	}
 	lookup := netx.Aliased(nil)
-	if sess, err := m.s.SessionGet(ctx, info.SessionID); err == nil {
-		if e := m.s.SessionNetEnv(ctx, sess); e != nil && e.Lookup() != nil {
+	if sess, err := s.SessionGet(ctx, info.SessionID); err == nil {
+		if e := s.SessionNetEnv(ctx, sess); e != nil && e.Lookup() != nil {
 			lookup = e.Lookup()
 		}
 	}

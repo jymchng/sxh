@@ -13,6 +13,11 @@ const (
 	PlanDescription           = "Software architect agent for designing implementation plans. Use this when you need to plan the implementation strategy for a task. Returns step-by-step plans, identifies critical files, and considers architectural trade-offs."
 )
 
+// ExploreDescriptionLegacy is Explore's description in the agent list
+// Claude Code 2.1.339 sends the Claude models that take no
+// mid-conversation system message (parity harness model/id, 2026-12-10).
+const ExploreDescriptionLegacy = "Fast read-only search agent for locating code. Use it to find files by pattern (eg. \"src/components/**/*.tsx\"), grep for symbols or keywords (eg. \"API endpoints\"), or answer \"where is X defined / which files reference Y.\" Do NOT use it for code review, design-doc auditing, cross-file consistency checks, or open-ended analysis — it reads excerpts rather than whole files and will miss content past its read window. When calling, specify search breadth: \"quick\" for a single targeted lookup, \"medium\" for moderate exploration, or \"very thorough\" to search across multiple locations and naming conventions."
+
 // ReadOnlyAgentDisallowedTools are the tools Explore and Plan go without.
 var ReadOnlyAgentDisallowedTools = []string{"Agent", "Artifact", "ArtifactComments", "ArtifactData", "ArtifactCheck", "ExitPlanMode", "Edit", "Write", "NotebookEdit"}
 

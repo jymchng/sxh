@@ -728,7 +728,17 @@ func (m *AgentsModule) typesNotice(ctx context.Context, info agent.TurnInfo, ann
 	if i := strings.Index(prev, "\n\nWhen you launch"); i >= 0 {
 		prev = strings.TrimPrefix(prev[:i], "Available agent types for the Agent tool:\n")
 	}
-	text, state := agents.TypesDelta(prev, m.SessionDefinitions(ctx, info.SessionID, info.WorkspacePath).Definitions)
+	defs := m.SessionDefinitions(ctx, info.SessionID, info.WorkspacePath).Definitions
+	if m.s.legacyModel(ctx, info) {
+		// Claude Code's older Explore text (ccprompt.ExploreDescriptionLegacy).
+		defs = append([]agents.Definition(nil), defs...)
+		for i, d := range defs {
+			if d.Name == agents.Explore && d.Description == ccprompt.ExploreDescription {
+				defs[i].Description = ccprompt.ExploreDescriptionLegacy
+			}
+		}
+	}
+	text, state := agents.TypesDelta(prev, defs)
 	if text == "" {
 		return "", announced, nil
 	}

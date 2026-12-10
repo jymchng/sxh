@@ -71,15 +71,6 @@
   "location": "cmd/sxh/printcmds.go"
  },
  {
-  "id": "a-legacy-prompt",
-  "class": "a",
-  "field": "^body\\.(system(\\[\\d+\\]\\.text|\\(len\\))|tools(\\(names\\)|\\[[A-Za-z]+\\]\\.description)|messages\\(len\\)|messages\\[\\d+\\]\\.(content.*|role|output_config))$",
-  "run": "^model/id",
-  "title": "claude-sonnet-4-6 and the other models without mid-conversation system messages: Claude Code's older full prompt and long tool descriptions",
-  "note": "Claude Code 2.1.339 sends the models that take no mid-conversation system message (claude-sonnet-4-6, claude-opus-4-6, claude-sonnet-4-5, claude-haiku-4-5; parity harness 2026-12-10) its older prompt, the same for each: # System, # Doing tasks, # Executing actions with care, # Using your tools, # Tone and style, # Text output, # Session-specific guidance, the long # auto memory section (28 KB in all). It also sends the long Bash, Edit, Read, Write, Agent, Skill, ToolSearch and Workflow descriptions that speak of <system-reminder> messages, and the total_tokens reminder inside the first user message. sxh sends these models its current prompt, with the context as reminders. claude-opus-4-8 and later get the current prompt in both.",
-  "location": "internal/ccprompt/system.go (Main), internal/tools/builtin (descriptions), internal/application/workspace.go (memory section), internal/application/tokenreminder.go"
- },
- {
   "id": "b-claude-code-beta-api",
   "class": "b",
   "field": "^header\\.anthropic-beta$",
@@ -115,6 +106,25 @@
   "title": "No attribution reminder and no Bash attribution line (owner decision)",
   "note": "Claude Code sends the prompt as [<system-reminder>Attribution for git commits … Co-Authored-By: Claude …</system-reminder>, prompt] and its Bash description ends with \"- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present.\" sxh adds no attribution (ANSWERS.md 2026-12-08, \"Attribution: none\"; docs/config.md), so the prompt is a plain string and the Bash line is left out.",
   "location": "internal/ccprompt, internal/tools/builtin/shell.go"
+ },
+ {
+  "id": "b-attribution-legacy",
+  "class": "b",
+  "field": "^body\\.messages\\[0\\]\\.content(\\(len\\)|\\[\\d+\\]\\.cache_control)$",
+  "run": "^model/(id|sonnet-4-5|opus-4-6|haiku-4-5)",
+  "title": "No attribution reminder in the older models' first message (owner decision)",
+  "note": "For the Claude models that take no mid-conversation system message, Claude Code puts its attribution reminder as the last <system-reminder> block before the prompt (the prompt carries the breakpoint). sxh adds no attribution (b-attribution), so its first message has one block less and the prompt comes a block earlier.",
+  "location": "internal/providers/midsystem.go (LegacyReminders)"
+ },
+ {
+  "id": "b-attribution-legacy-text",
+  "class": "b",
+  "field": "^body\\.messages\\[0\\]\\.content\\[\\d+\\]\\.text$",
+  "run": "^model/(id|sonnet-4-5|opus-4-6|haiku-4-5)",
+  "title": "No attribution reminder in the older models' first message: the shifted block (owner decision)",
+  "note": "For the Claude models that take no mid-conversation system message, Claude Code puts its attribution reminder as the last <system-reminder> block before the prompt (the prompt carries the breakpoint). sxh adds no attribution (b-attribution), so its first message has one block less and the prompt comes a block earlier.",
+  "location": "internal/providers/midsystem.go (LegacyReminders)",
+  "cc": "^<system-reminder>\\nAttribution for git commits"
  },
  {
   "id": "a-attribution",

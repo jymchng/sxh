@@ -10,9 +10,7 @@ import (
 	"syscall"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
-	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/permissions"
-	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/settings"
@@ -95,14 +93,7 @@ func (s *Services) legacyToolTexts(ctx context.Context, info agent.TurnInfo, def
 		return defs
 	}
 	sess, err := s.SessionGet(ctx, info.SessionID)
-	if err != nil {
-		return defs
-	}
-	lookup := netx.Aliased(nil)
-	if e := s.SessionNetEnv(ctx, sess); e != nil && e.Lookup() != nil {
-		lookup = e.Lookup()
-	}
-	if !providers.LegacyClaude(info.Model, lookup) {
+	if err != nil || !s.legacyModel(ctx, info) {
 		return defs
 	}
 	headless := sess.Config[ConfigEntrypoint] == EntrypointHeadless
