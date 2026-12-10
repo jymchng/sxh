@@ -309,7 +309,8 @@ func publicBaseURL(typ, configured string) string {
 
 // nativeDefaultEffort is the level a model reasons at when a call sends
 // no effort: the Anthropic API's default for models with adaptive
-// thinking is high (Claude Code's "High effort (default)"); an
+// thinking is high (Claude Code's "High effort (default)"), medium for
+// the 5.5 models (providers.DefaultEffortFor); an
 // OpenAI-compatible reasoning model defaults to medium
 // (reasoning_effort). "" when the provider's default is not known or is
 // not one of the daemon's levels.
@@ -317,7 +318,7 @@ func nativeDefaultEffort(mi providers.ModelInfo, levels []string) string {
 	want := ""
 	switch mi.ThinkingMode {
 	case providers.ThinkingAdaptive:
-		want = "high"
+		want = providers.DefaultEffortFor(mi.ID)
 	case providers.ThinkingNone:
 		want = "medium"
 	}
