@@ -3843,9 +3843,9 @@
     "tests": "internal/extensions/module: TestSessionPluginDirs; cmd/sxh: TestPluginArchives"
   },
   "CONF-148": {
-    "impl": "internal/extensions/module/prompt_tool.go; internal/tools/updated_input.go, executor.go; internal/permissions/service.go; internal/server/routes_permissions.go; cmd/sxh/headless.go (checkPromptTool, promptToolMissing: Claude Code 2.1.339's start-up error), headless_cc.go",
+    "impl": "internal/extensions/module/prompt_tool.go; internal/tools/updated_input.go, executor.go; internal/permissions/service.go; internal/server/routes_permissions.go; cmd/sxh/headless.go (checkPromptTool, promptToolMissing: Claude Code 2.1.339's start-up error), headless_cc.go; internal/application/permissions_settings.go (the prompt tool is hidden from the model; -p keeps AskUserQuestion and EnterPlanMode with a prompt tool)",
     "status": "done",
-    "tests": "internal/extensions/module: TestPermissionPromptTool; internal/server: TestApproveUpdatedInput; cmd/sxh: TestPromptToolMissing",
+    "tests": "internal/extensions/module: TestPermissionPromptTool; internal/server: TestApproveUpdatedInput; cmd/sxh: TestPromptToolMissing; tests/parity: TestRequestShapes/runs/permtool (scenario permtool, Claude Code 2.1.339 capture)",
     "notes": "2026-12-10: Claude Code 2.1.339's texts checked live: not-found error at start (status 1), deny message as it stands, invalid-result text, a failed call reported as the call's error with no denial."
   },
   "CONF-149": {
