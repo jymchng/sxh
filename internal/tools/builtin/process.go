@@ -122,14 +122,25 @@ func (t *executeShell) startBackground(ctx context.Context, cc tools.CallContext
 	// command may run in the background (a session with a background
 	// time limit; the runner ignores it otherwise).
 	req.Timeout = 0
+	var cutTo time.Duration
 	if a.Timeout > 0 {
 		req.Timeout = time.Duration(a.Timeout) * time.Millisecond
+		// "A longer `timeout` is cut to the max" (Claude Code 2.1.341).
+		if max := t.cfg.BackgroundMax; t.cfg.BackgroundLimit > 0 && max > 0 && req.Timeout > max {
+			req.Timeout, cutTo = max, max
+		}
 	}
 	bg, err := t.cfg.Runner.StartBackground(ctx, req)
 	if err != nil {
 		return tools.Result{Output: "could not start the background process: " + err.Error(), IsError: true}, nil
 	}
 	data := map[string]any{"process_id": bg.ID, "pid": bg.PID, "backgrounded": true, "cwd": run.Dir}
+	if cutTo > 0 {
+		// Claude Code 2.1.341's Bash output field: the time limit of a
+		// command started in the background, set only when it is
+		// shorter than the requested timeout.
+		data["backgroundTimeoutCutToMs"] = cutTo.Milliseconds()
+	}
 	if run.Sandboxed {
 		data["sandboxed"] = true
 	} else if run.SandboxNote != "" {

@@ -29,6 +29,7 @@ import (
 	"github.com/sxh-io/sxh/internal/mods/nouns"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/internal/workspace"
@@ -846,10 +847,18 @@ func (g *engine) SettingsLayers(ctx context.Context, sessionID string) ([]host.V
 	if err != nil {
 		return nil, err
 	}
+	return layersOf(snap.Files), nil
+}
+
+// layersOf are $.settings' layers of a session's files (highest first),
+// lowest first.
+func layersOf(files []settings.FileInfo) []host.Value {
 	names := map[string]string{"user": "user", "project": "project", "local": "local", "flag": "flag", "profile": "flag", "managed": "policy"}
 	var out []host.Value
-	for i := len(snap.Files) - 1; i >= 0; i-- { // highest first in Files
-		f := snap.Files[i]
+	var tiers []any // managed tiers, lowest first
+	policyAt := -1
+	for i := len(files) - 1; i >= 0; i-- { // highest first in files
+		f := files[i]
 		if f.File == nil {
 			continue
 		}
@@ -865,9 +874,50 @@ func (g *engine) SettingsLayers(ctx context.Context, sessionID string) ([]host.V
 				}
 			}
 		}
+		if src == "policy" {
+			// The managed tiers make one policy layer: the managed file
+			// with its drop-ins (the administrators'), and the inline
+			// tier a spawning host passed (--managed-settings).
+			if !f.Exists || !f.Loaded {
+				continue
+			}
+			tier := "file"
+			if f.Path == settings.ParentPath {
+				tier = "host"
+			}
+			if n := len(tiers); n > 0 && tier == "file" && jsrt.StringField(tiers[n-1], "source") == "file" {
+				// A drop-in, over its managed-settings.json: one tier.
+				prev, _ := jsrt.Field(tiers[n-1], "settings")
+				tiers[n-1] = jsrt.NewObject("source", "file", "settings", nouns.Merge([]any{jsrt.NewObject("settings", prev), jsrt.NewObject("settings", v)}))
+			} else {
+				tiers = append(tiers, jsrt.NewObject("source", tier, "settings", v))
+			}
+			if policyAt < 0 {
+				policyAt = len(out)
+				out = append(out, nil)
+			}
+			continue
+		}
 		out = append(out, jsrt.NewObject("source", src, "settings", v))
 	}
-	return out, nil
+	if policyAt >= 0 {
+		high := make([]any, 0, len(tiers))
+		for i := len(tiers) - 1; i >= 0; i-- {
+			high = append(high, tiers[i])
+		}
+		low := tiers
+		layer := jsrt.NewObject("source", "policy", "settings", nouns.Merge(low))
+		if len(tiers) > 1 {
+			// Claude Code 2.1.341: with several managed tiers the policy
+			// read also holds managedTiers (highest first) and
+			// administratorPolicy, the administrators' and the host's
+			// tiers alone (sxh has no tier the person can write).
+			layer.Set("managedTiers", high)
+			layer.Set("administratorPolicy", nouns.Merge(low))
+		}
+		out[policyAt] = layer
+	}
+	return out
 }
 
 // --- tool.judge ---------------------------------------------------------------------

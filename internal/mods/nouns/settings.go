@@ -91,7 +91,17 @@ func settingsRead(c *host.Call) (host.Value, error) {
 		for _, l := range list {
 			if jsrt.StringField(l, "source") == src {
 				s, _ := jsrt.Field(l, "settings")
-				return jsrt.Clone(s), nil
+				out := jsrt.Clone(s)
+				// Several managed tiers: the policy read also holds them
+				// (Claude Code 2.1.341).
+				if o, ok := out.(*jsrt.Object); ok {
+					for _, k := range []string{"managedTiers", "administratorPolicy"} {
+						if v, ok := jsrt.Field(l, k); ok {
+							o.Set(k, jsrt.Clone(v))
+						}
+					}
+				}
+				return out, nil
 			}
 		}
 		return jsrt.NewObject(), nil

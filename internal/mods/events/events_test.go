@@ -15,6 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/mods/host"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/internal/workspace"
@@ -331,5 +332,32 @@ func TestForwardedToTheClient(t *testing.T) {
 	err = g.SetConfig(context.Background(), "ev-fwd", "f", "theme", "light")
 	if !errors.As(err, &ref) || !strings.Contains(ref.Reason, "no client") {
 		t.Fatalf("config: %v", err)
+	}
+}
+
+// Several managed tiers: the policy read also holds managedTiers
+// (highest first) and administratorPolicy (Claude Code 2.1.341).
+func TestPolicyTiers(t *testing.T) {
+	file := func(path, text string) settings.FileInfo {
+		return settings.FileInfo{File: settings.Parse(settings.ScopeManaged, path, []byte(text)), Loaded: true}
+	}
+	files := []settings.FileInfo{
+		file("/etc/sxh/managed-settings.d/10.json", `{"env":{"B":"dropin"}}`),
+		file("/etc/sxh/managed-settings.json", `{"env":{"A":"file","B":"base"}}`),
+		file(settings.ParentPath, `{"permissions":{"deny":["WebFetch"]}}`),
+	}
+	layers := layersOf(files)
+	if len(layers) != 1 {
+		t.Fatalf("layers: %v", layers)
+	}
+	b, _ := jsrt.ToJSON(layers[0])
+	want := `{"source":"policy","settings":{"permissions":{"deny":["WebFetch"]},"env":{"A":"file","B":"dropin"}},"managedTiers":[{"source":"file","settings":{"env":{"A":"file","B":"dropin"}}},{"source":"host","settings":{"permissions":{"deny":["WebFetch"]}}}],"administratorPolicy":{"permissions":{"deny":["WebFetch"]},"env":{"A":"file","B":"dropin"}}}`
+	if string(b) != want {
+		t.Fatalf("policy layer:\n got %s\nwant %s", b, want)
+	}
+	if one := layersOf(files[2:]); len(one) != 1 {
+		t.Fatalf("one tier: %v", one)
+	} else if _, ok := jsrt.Field(one[0], "managedTiers"); ok {
+		t.Fatal("one tier holds managedTiers")
 	}
 }
