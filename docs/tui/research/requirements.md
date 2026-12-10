@@ -1209,6 +1209,9 @@ Owner 2026-12-10: mods as Claude Code 2.1.339 (docs/mods/). Area 1 (core runtime
 | MOD-77 | A `Client` element's module is bundled by the daemon and shipped once per digest as `mods.client_module`. | docs/mods/sxh-plan.md §1.2 | decided | applicable | P2 | daemon |
 | MOD-78 | `$.ui.ask` is a `tool.call` of AskUserQuestion through the hooks; with no dialog (a `-p` run) it rejects `$.tool.call: no tool named "AskUserQuestion" in this session`. | live-captures §2.5 | observed | applicable | P1 | daemon |
 | MOD-79 | `mods.prompt_event` raises `prompt.edit`, `prompt.change`, `prompt.autocomplete` for hooked prompt events, answering the engine's own result when nothing answers. | docs/mods/sxh-plan.md §3 | decided | applicable | P1 | daemon |
+| MOD-80 | `ui.resolve` is raised when the plugins load, once per surface, component and plugin (sxh: the terminal tables of the sites a plugin's `ui.render` hooks draw); `next(e)` answers the surface's table; a hook may restyle an element for every other plugin or withhold one (drawn as a fragment); a plugin's own hooks do not resolve its own table; `$.ui.resolve(e)` hands out what the chain answered. | d.ts `ui.resolve`, `$.ui.resolve`; bundle | observed | applicable | P2 | daemon |
+| MOD-81 | A pane id the person opened from a plugin is seated unasked from 110 columns (else 144), in this session or a later one, until they close it by hand; the record is `pluginPanes.asked` in the global state file. | d.ts `PaneOpenArgs`, `UiOpenResult` | observed | applicable | P2 | daemon |
+| MOD-82 | A mod's `$.ui.toast`, `$.ui.status` and `$.ui.log` calls take effect in the order it made them, without being awaited ("in logging order"). | d.ts `$.ui.log` | observed | applicable | P1 | daemon |
 
 ## 2. Where sxh deliberately differs (matrix §3 stances as requirements)
 

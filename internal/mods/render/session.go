@@ -2,6 +2,7 @@ package render
 
 import (
 	"context"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"sort"
 	"strings"
 	"sync"
@@ -34,6 +35,9 @@ type Session struct {
 	// the tool.call result ({result: {answers: {[question]: label}}}).
 	// Nil: "no tool named "AskUserQuestion" in this session".
 	Ask func(ctx context.Context, e host.Value) (host.Value, error)
+	// Memory keeps the panes a person opened across sessions; nil: Bind
+	// sets the global state file of the host's config home.
+	Memory PaneMemory
 
 	emit           Emitter
 	debugf, errorf func(string)
@@ -54,6 +58,11 @@ type Session struct {
 	mounts    map[string]*mount
 	mountSeq  int64
 	shipped   map[string]bool
+
+	// ui.resolve's tables by plugin, surface and component (resolve.go).
+	resolved     map[string]*jsrt.Object
+	resolvedRefs []*host.FuncRef
+	resolving    chan struct{}
 
 	invMu      sync.Mutex
 	invLast    time.Time
@@ -87,6 +96,11 @@ func (s *Session) Bind(h *host.Host) {
 	regMu.Unlock()
 	s.mu.Lock()
 	s.h = h
+	if s.Memory == nil {
+		if dir := h.Session().ConfigDir; dir != "" {
+			s.Memory = GlobalPaneMemory{Home: sxhhome.For(dir)}
+		}
+	}
 	s.mu.Unlock()
 }
 
@@ -325,6 +339,7 @@ func (s *Session) OnChange() {
 		p.closed("", nil)
 		s.ephemeral(event.ModsPane, map[string]any{"op": "close", "pane": p.dto()})
 	}
+	s.startResolve()
 	l := s.List()
 	s.ephemeral(event.ModsChanged, listPayload(l))
 	s.invalidated("", "", "")

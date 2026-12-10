@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 585 | 5 | 1 | 0 | 3 | 594 |
-| P2 | 220 | 5 | 1 | 0 | 4 | 230 |
+| P1 | 586 | 5 | 1 | 0 | 3 | 595 |
+| P2 | 222 | 5 | 1 | 0 | 4 | 232 |
 | P3 | 61 | 3 | 2 | 0 | 20 | 86 |
-| all | 972 | 16 | 4 | 0 | 27 | 1019 |
+| all | 975 | 16 | 4 | 0 | 27 | 1022 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1151,6 +1151,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | MOD-77 | P2 | daemon | A `Client` element's module is bundled by the daemon and shipped once per digest as `mods.client_module`. | done | internal/mods/render/client.go | TestWrappedHandlerAndClientModule |  |
 | MOD-78 | P1 | daemon | `$.ui.ask` is a `tool.call` of AskUserQuestion through the hooks; with no dialog (a `-p` run) it rejects `$.t… | done | internal/mods/nouns/ui.go ask | TestAskInputSelectAudio |  |
 | MOD-79 | P1 | daemon | `mods.prompt_event` raises `prompt.edit`, `prompt.change`, `prompt.autocomplete` for hooked prompt events, an… | done | internal/mods/render/render.go PromptEvent | TestKeysAndList |  |
+| MOD-80 | P2 | daemon | `ui.resolve` is raised when the plugins load, once per surface, component and plugin (sxh: the terminal table… | done | internal/mods/render/resolve.go; internal/mods/host Native, Event.SkipPlugin | TestResolveHooks | ui.resolve raised at load for the terminal tables of each plugin's drawn sites |
+| MOD-81 | P2 | daemon | A pane id the person opened from a plugin is seated unasked from 110 columns (else 144), in this session or a… | done | internal/mods/render/panememory.go GlobalPaneMemory; surface.go Open, ClosePane | TestPaneAskedAcrossSessions | ~/.sxh.json pluginPanes.asked |
+| MOD-82 | P1 | daemon | A mod's `$.ui.toast`, `$.ui.status` and `$.ui.log` calls take effect in the order it made them, without being… | done | internal/mods/host Method.InOrder (dollar.go opCall) | TestInOrderCalls | replaces the nouns' 250 ms ticket gate |
 
 ## STANCE
 
