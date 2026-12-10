@@ -918,6 +918,15 @@ func (l *Loop) announce(ctx context.Context, hooks *Hooks, tr TurnRequest, info 
 		if strings.TrimSpace(text) == "" {
 			continue
 		}
+		for _, f := range hooks.NoticeFilters {
+			if text = f(ctx, info, n.Kind, text); strings.TrimSpace(text) == "" {
+				break
+			}
+		}
+		if strings.TrimSpace(text) == "" {
+			announced[n.Kind] = state // left out, still announced
+			continue
+		}
 		item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.APISystem, mustJSON(map[string]any{
 			"kind": n.Kind, "text": text, "state": state,
 		}))

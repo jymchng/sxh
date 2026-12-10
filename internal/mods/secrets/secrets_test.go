@@ -20,7 +20,7 @@ func write(t *testing.T, dir, rel, body string) {
 	}
 }
 
-// MOD-54: the kinds and the report as Claude Code 2.1.341's scan gave
+// MOD-132: the kinds and the report as Claude Code 2.1.341's scan gave
 // them for the same files (live, 2026-12-10).
 func TestScanAsClaudeCode(t *testing.T) {
 	dir := t.TempDir()

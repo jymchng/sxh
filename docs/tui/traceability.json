@@ -5858,6 +5858,54 @@
     "status": "done",
     "tests": "TestMemoryGuardUnloadsRunawayMod"
   },
+  "MOD-130": {
+    "impl": "internal/application/mods_clear.go; internal/server/routes_core.go; internal/tui/app/host.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsClearMovesHost"
+  },
+  "MOD-131": {
+    "impl": "internal/mods/events/prompt.go SplitSections",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSplitSectionsClaudeCodeIDs"
+  },
+  "MOD-132": {
+    "impl": "internal/mods/secrets; internal/application/mods_scan.go; internal/extensions/module/mcp_instructions.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestScanAsClaudeCode, TestScanEdgesAsClaudeCode, TestModsScanSecretsOffered"
+  },
+  "MOD-133": {
+    "impl": "internal/application/mods_clear.go ModsClientExit, modsOpenOnAttach; internal/server/routes_core.go; internal/tui/daemonlink/client.go ExitReason",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsOpenAndExit"
+  },
+  "MOD-134": {
+    "impl": "internal/cli/cmdline/cmdline.go Option.Repeat; cmd/sxh/flags.go; cmd/sxh/launchflags.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPluginDirRepeats"
+  },
+  "MOD-135": {
+    "impl": "internal/application/mods_mention.go; internal/application/mods_offer.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsMentionAndOffer"
+  },
+  "MOD-136": {
+    "impl": "internal/application/mods_attachment.go; internal/runtime/agent NoticeFilters",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsAttachment"
+  },
+  "MOD-137": {
+    "impl": "internal/plugins/plugincli/manage.go; internal/plugins/builtins.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPluginManageCLI"
+  },
   "MOD-60": {
     "impl": "internal/server/routes_mods.go; internal/protocol/methods/methods_mods.go; internal/protocol/dto/dto_mods.go; pkg/client/mods.go; docs/protocol/mods.md",
     "notes": "",

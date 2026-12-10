@@ -272,7 +272,12 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
   `FAILED` session answers `terminated: false`; on an archived one, -32002.
 - `session.attach {session_id, client_id?, role}` → `Attachment` — binds the
   connection identity on first use; role dominance applies under auth
-- `session.detach {session_id, client_id?}` → `{detached}`
+- `session.detach {session_id, client_id?, reason?}` → `{detached}`.
+  `reason` (feature `session_detach_reason`), `prompt_input_exit` or
+  `other`, says the client leaves the session for good (an interactive
+  exit, the end of a headless run): when no client stays attached, the
+  session's mods hear `session.end` with it and unload; the next client
+  that attaches loads them again
 
 - **Reduced modes** (feature `reduced_mode`): the session config key
   `reduced_mode` is `bare` (Claude Code's `--bare`) or `safe`

@@ -401,7 +401,7 @@ func TestCLIPermissionRules(t *testing.T) {
 
 // TestPluginDirRepeats: repeated --plugin-dir collects every folder, as
 // Claude Code's commander collect does, and CLAUDE_CODE_PLUGIN_DIRS adds
-// its folders after them (MOD-56).
+// its folders after them (MOD-134).
 func TestPluginDirRepeats(t *testing.T) {
 	a, b, c := t.TempDir(), t.TempDir(), t.TempDir()
 	t.Setenv("CLAUDE_CODE_PLUGIN_DIRS", c)

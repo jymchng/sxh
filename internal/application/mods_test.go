@@ -438,7 +438,7 @@ export const register = on => {
 	}
 }
 
-// MOD-52: /clear (session.create {cleared_from}) keeps the mods loaded:
+// MOD-130: /clear (session.create {cleared_from}) keeps the mods loaded:
 // session.end with reason "clear", $.state reset, no second
 // session.start, and the mods serve the new session.
 func TestModsClearMovesHost(t *testing.T) {
@@ -506,7 +506,7 @@ export const register = on => {
 	}
 }
 
-// MOD-54: loading the plugin-authoring skill offers the secret scan
+// MOD-132: loading the plugin-authoring skill offers the secret scan
 // (an MCP-named tool, so deferred behind ToolSearch), announced under
 // the plugin-authoring server.
 func TestModsScanSecretsOffered(t *testing.T) {
@@ -553,7 +553,7 @@ func TestModsScanSecretsOffered(t *testing.T) {
 // TestModsOpenAndExit: the mods load when a client attaches, before any
 // prompt (session.start runs), and end with the client's exit reason
 // when the last client leaves; the next attach loads them again
-// (MOD-55).
+// (MOD-133).
 func TestModsOpenAndExit(t *testing.T) {
 	user := t.TempDir()
 	t.Setenv("SXH_EXTENSIONS_USER_DIR", user)
@@ -608,7 +608,7 @@ export const register = on => {
 
 // TestModsMentionAndOffer: prompt.mention rewrites what an "@" mention
 // attaches (a deny drops it, context is added) and agent.offer keeps a
-// type out of the listing (MOD-57).
+// type out of the listing (MOD-135).
 func TestModsMentionAndOffer(t *testing.T) {
 	app := newServicesWith(t, nil, application.NewAgentsModule())
 	f := fakeOf(t, app)
@@ -646,5 +646,34 @@ export const register = on => {
 	}
 	if strings.Contains(body, "- Explore:") || !strings.Contains(body, "- general-purpose:") {
 		t.Errorf("agent.offer: the listing still offers Explore (or lists nothing): %s", body[:min(len(body), 3000)])
+	}
+}
+
+// TestModsAttachment: prompt.attachment rewrites a notice the engine
+// injects, or leaves it out (MOD-136).
+func TestModsAttachment(t *testing.T) {
+	app := newServicesWith(t, nil, application.NewAgentsModule())
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"ok"}})
+	dir := modPlugin(t, "attach", `
+export const register = on => {
+  on('prompt.attachment', async ($, e, next) => {
+    if (e.type === 'agent_listing_delta' && e.origin.kind === 'engine') return { text: null }
+    return next(e)
+  })
+}`)
+	a := modSession(t, app, dir)
+	ctx := context.Background()
+	tr, err := app.TurnSubmit(ctx, a.ID, "hi", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, a.ID, tr.ID)
+	raw, _ := json.Marshal(f.Requests()[0])
+	if strings.Contains(string(raw), "Available agent types for the Agent tool") {
+		t.Error("the agent listing was not left out")
+	}
+	if !strings.Contains(string(raw), "Today's date is") {
+		t.Error("a notice no hook left out is missing")
 	}
 }
