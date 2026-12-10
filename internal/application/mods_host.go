@@ -123,7 +123,8 @@ func (m *modsModule) Init(s *Services) error {
 	m.s = s
 	m.roots = map[string]*modRoot{}
 	s.OnEvent(event.SessionArchived, m.onArchived)
-	s.RegisterToolProvider(m.scanProvider) // plugin-authoring's secret scan (mods_scan.go)
+	s.RegisterToolProvider(m.scanProvider)             // plugin-authoring's secret scan (mods_scan.go)
+	s.RegisterSessionAgentProvider(m.registeredAgents) // $.agent.register (mods_more.go)
 	// The rows $.ui.place put at the transcript's end go with the
 	// transcript they were placed in.
 	s.OnEvent(event.SessionRewound, m.resetPlaced)
@@ -430,6 +431,7 @@ func (r *modRoot) close(ctx context.Context, reason string) {
 	if r.h != nil {
 		host.Sessions.Close(ctx, r.sid(), reason)
 	}
+	dropRegistered(r.sid())
 	if r.curUI() != nil {
 		r.curUI().Close()
 	}

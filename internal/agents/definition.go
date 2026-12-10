@@ -31,6 +31,8 @@ const (
 	SourceProject = "project" // <workspace>/.sxh/agents or .claude/agents (trusted workspaces only)
 	SourceUser    = "user"    // ~/.sxh/agents
 	SourceBuiltin = "builtin"
+	// SourceRegistered: a type a plugin registered ($.agent.register).
+	SourceRegistered = "registered"
 )
 
 // GeneralPurpose is the name of the built-in default agent type.

@@ -1,7 +1,9 @@
 package nouns
 
 import (
+	"encoding/json"
 	"fmt"
+	"sync"
 
 	"github.com/sxh-io/sxh/internal/jsrt"
 	"github.com/sxh-io/sxh/internal/mods/events"
@@ -73,5 +75,95 @@ func init() {
 			}
 			return r, nil
 		}},
+		// $.agent.call: the event agent.call, then the tool as that
+		// agent's own call (its tools, rules, hooks and dialog; tool.judge
+		// names this plugin as next.origin).
+		{Name: "call", Event: "agent.call", Input: func(c *host.Call) (host.Value, error) {
+			a := arg(c, 0)
+			tool := jsrt.StringField(a, "tool")
+			if tool == "" {
+				return nil, fmt.Errorf("takes { tool, input?, agentId? }")
+			}
+			in, _ := jsrt.Field(a, "input")
+			if in == nil || isUndef(in) {
+				in = jsrt.NewObject()
+			}
+			e := jsrt.NewObject("tool", tool, "input", in, "tool_use_id", fmt.Sprintf("toolu_mod_call_%d", askSeq()))
+			if id := jsrt.StringField(a, "agentId"); id != "" {
+				e.Set("agentId", id)
+			}
+			return e, nil
+		}, Call: func(c *host.Call) (host.Value, error) {
+			b, err := backend(c)
+			if err != nil {
+				return nil, err
+			}
+			e := c.Input
+			if jsrt.StringField(e, "tool") == "Workflow" {
+				return jsrt.NewObject("deny", "Workflow cannot be called by a plugin"), nil
+			}
+			in, _ := jsrt.Field(e, "input")
+			ctx := host.WithCaller(c.Ctx, host.Origin{Plugin: c.Mod.Name, Tier: c.Mod.Tier})
+			res, err := b.ModsAgentCall(ctx, c.Session.ID, jsrt.StringField(e, "agentId"), jsrt.StringField(e, "tool"), jsrt.StringField(e, "tool_use_id"), in)
+			if err != nil {
+				return nil, err
+			}
+			return res.Value(), nil
+		}},
+		// $.agent.register: a plugin's agent type, <plugin>:<name>, from
+		// the next turn on; dispose() takes it out again.
+		{Name: "register", Event: "agent.register", Wrap: disposeAgentWrap, Input: func(c *host.Call) (host.Value, error) {
+			a, ok := arg(c, 0).(*jsrt.Object)
+			if tok := jsrt.StringField(a, "__sxhDispose"); ok && tok != "" {
+				if f, had := agentDisposers.LoadAndDelete(tok); had {
+					f.(func())()
+				}
+				return nil, fmt.Errorf("%s", disposedMark)
+			}
+			if !ok || jsrt.StringField(a, "name") == "" {
+				return nil, fmt.Errorf("takes { name, description, prompt, ... }")
+			}
+			for _, k := range []string{"description", "prompt"} {
+				if jsrt.StringField(a, k) == "" {
+					return nil, fmt.Errorf("the spec has no %s", k)
+				}
+			}
+			return a, nil
+		}, Call: func(c *host.Call) (host.Value, error) {
+			b, err := backend(c)
+			if err != nil {
+				return nil, err
+			}
+			spec := map[string]any{}
+			raw, err := jsrt.ToJSON(c.Input)
+			if err == nil {
+				_ = json.Unmarshal(raw, &spec)
+			}
+			name, dispose, err := b.ModsAgentRegister(c.Ctx, c.Session.ID, c.Mod.Name, spec)
+			if err != nil {
+				return nil, err
+			}
+			tok := fmt.Sprintf("agent_%d", askSeq())
+			agentDisposers.Store(tok, dispose)
+			return jsrt.NewObject("agent", name, "__token", tok), nil
+		}},
 	}})
 }
+
+// agentDisposers are the dispose functions of registered agent types,
+// by token.
+var agentDisposers sync.Map
+
+// disposeAgentWrap gives $.agent.register's answer its dispose().
+const disposeAgentWrap = `(call) => function register(spec) {
+  return call(spec).then((r) => {
+    const token = r.__token;
+    const out = Object.assign({}, r);
+    delete out.__token;
+    out.dispose = () => call({ __sxhDispose: token }).then(() => undefined, (err) => {
+      if (String(err && err.message).endsWith('__sxh_disposed')) return undefined;
+      throw err;
+    });
+    return Object.freeze(out);
+  });
+}`

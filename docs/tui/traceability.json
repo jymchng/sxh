@@ -5906,6 +5906,12 @@
     "status": "done",
     "tests": "TestPluginManageCLI"
   },
+  "MOD-138": {
+    "impl": "internal/mods/nouns/session_more.go, agent.go, prompt.go; internal/application/mods_more.go; internal/mods/engine/tool.go registerJudge; internal/tui/app/mods_calls.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsAppendCallRegister, TestJudgeOriginOfAgentCall"
+  },
   "MOD-60": {
     "impl": "internal/server/routes_mods.go; internal/protocol/methods/methods_mods.go; internal/protocol/dto/dto_mods.go; pkg/client/mods.go; docs/protocol/mods.md",
     "notes": "",

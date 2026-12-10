@@ -1,0 +1,245 @@
+package application
+
+// $.session.append, $.agent.call and $.agent.register: the engine side
+// (internal/mods/nouns), as Claude Code 2.1.341 does them (checked live:
+// a plugin's user row reaches the model as "<system-reminder>\nNote from
+// the <plugin> plugin, not from the user:\n<text>\n</system-reminder>"
+// before the next prompt; a registered type is announced as "New agent
+// types are now available for the Agent tool:\n- <plugin>:<name>:
+// <description> (Tools: All tools)").
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"sync"
+
+	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/mods/events"
+)
+
+// SubtypeModRow marks the system item of a plugin's named or notice row
+// ($.session.append {type: "system"}).
+const SubtypeModRow = "mod_row"
+
+// modNote is a plugin's user row waiting for the next request of its
+// loop.
+type modNote struct {
+	plugin, text, uuid string
+}
+
+var (
+	modNotesMu sync.Mutex
+	modNotes   = map[string][]modNote{} // session (the loop's) -> notes
+)
+
+// ModsAppend keeps a plugin's row: a user row waits for the next
+// request of its loop (the agent's session, or the main one); a system
+// row is stored at once as a notice.
+func (s *Services) ModsAppend(ctx context.Context, sessionID string, row events.AppendRow) (string, error) {
+	target := sessionID
+	if row.AgentID != "" {
+		target = row.AgentID
+	}
+	if _, err := s.SessionGet(ctx, target); err != nil {
+		return "", fmt.Errorf("refused: no agent %s in this session", row.AgentID)
+	}
+	if row.Type == "user" {
+		if len(row.Texts) == 0 { // a named row with no block: joins at once
+			return row.UUID, s.appendModRow(ctx, target, row)
+		}
+		modNotesMu.Lock()
+		for _, t := range row.Texts {
+			modNotes[target] = append(modNotes[target], modNote{plugin: row.Plugin, text: t, uuid: row.UUID})
+		}
+		modNotesMu.Unlock()
+		return row.UUID, nil
+	}
+	return row.UUID, s.appendModRow(ctx, target, row)
+}
+
+// appendModRow stores a plugin's notice row.
+func (s *Services) appendModRow(ctx context.Context, sessionID string, row events.AppendRow) error {
+	text := strings.Join(row.Texts, "\n")
+	content := map[string]any{"text": text, "level": "glyph_notice", "subtype": SubtypeModRow, "plugin": row.Plugin, "uuid": row.UUID}
+	if row.Name != "" {
+		content["name"] = row.Name
+	}
+	if row.HasData {
+		content["data"] = row.Data
+	}
+	return s.AppendHookRow(ctx, sessionID, "", content)
+}
+
+// takeModNotes are a loop's waiting user rows, as the reminders its next
+// request carries before the prompt.
+func takeModNotes(sessionID string) []string {
+	modNotesMu.Lock()
+	notes := modNotes[sessionID]
+	delete(modNotes, sessionID)
+	modNotesMu.Unlock()
+	var out []string
+	for _, n := range notes {
+		text := strings.TrimSpace(n.text)
+		text = strings.TrimSuffix(strings.TrimPrefix(text, "<system-reminder>"), "</system-reminder>")
+		out = append(out, reminder("Note from the "+n.plugin+" plugin, not from the user:\n"+strings.Trim(text, "\n")))
+	}
+	return out
+}
+
+// withModNotes puts a loop's waiting plugin notes first in a starting
+// prompt's reads.
+func withModNotes(sessionID string, read *mentionRead) *mentionRead {
+	notes := takeModNotes(sessionID)
+	if len(notes) == 0 {
+		return read
+	}
+	if read == nil {
+		read = &mentionRead{}
+	}
+	for i := range read.images {
+		read.images[i].At += len(notes)
+	}
+	read.texts = append(notes, read.texts...)
+	return read
+}
+
+// modRowMessage reads a plugin's notice row back for $.session.messages.
+func modRowMessage(it *conversation.Item) (events.Message, bool) {
+	if it.Type != conversation.System {
+		return events.Message{}, false
+	}
+	var c map[string]any
+	if json.Unmarshal(it.Content, &c) != nil || c["subtype"] != SubtypeModRow {
+		return events.Message{}, false
+	}
+	m := events.Message{Role: "system", UUID: it.ID}
+	m.Text, _ = c["text"].(string)
+	m.Name, _ = c["name"].(string)
+	if id, _ := c["uuid"].(string); id != "" {
+		m.UUID = id
+	}
+	m.Data = c["data"]
+	return m, true
+}
+
+// --- $.agent.call -------------------------------------------------------------
+
+// ModsAgentCall runs a tool as an agent's own call: the agent's session
+// (the main one when agentID is ""), its tools, rules, hooks and dialog.
+func (s *Services) ModsAgentCall(ctx context.Context, sessionID, agentID, tool, callID string, input any) (events.CallResult, error) {
+	target := sessionID
+	if agentID != "" {
+		sess, err := s.SessionGet(ctx, agentID)
+		if err != nil || s.modsRootOf(ctx, agentID) != s.modsRootOf(ctx, sessionID) {
+			return events.CallResult{Deny: "no agent " + agentID + " this session can run from"}, nil
+		}
+		target = sess.ID
+	}
+	raw, err := json.Marshal(input)
+	if err != nil || string(raw) == "null" {
+		raw = []byte("{}")
+	}
+	sess, err := s.SessionGet(ctx, target)
+	if err != nil {
+		return events.CallResult{}, err
+	}
+	res, err := s.RunSessionTool(ctx, target, sess.CurrentTurnID, callID, "agent", tool, raw)
+	if err != nil {
+		if ctx.Err() != nil {
+			return events.CallResult{Deny: "the call was cut"}, nil
+		}
+		return events.CallResult{}, err
+	}
+	if res.NotRun {
+		return events.CallResult{Deny: res.Output}, nil
+	}
+	out := events.CallResult{Text: res.Output, IsError: res.IsError}
+	if v, ok := res.Data["result"]; ok {
+		out.Result = v
+	}
+	return out, nil
+}
+
+// --- $.agent.register -----------------------------------------------------------
+
+// regAgent is one registered agent type.
+type regAgent struct {
+	def agents.Definition
+	seq int
+}
+
+var (
+	regAgentsMu  sync.Mutex
+	regAgents    = map[string]map[string]regAgent{} // root session -> name -> type
+	regAgentsSeq int
+)
+
+// ModsAgentRegister defines a plugin's agent type for the session, from
+// the next turn on, named <plugin>:<name>.
+func (s *Services) ModsAgentRegister(ctx context.Context, sessionID, plugin string, spec map[string]any) (string, func(), error) {
+	short, _ := spec["name"].(string)
+	if short == "" || strings.ContainsAny(short, ": \t\n") {
+		return "", nil, fmt.Errorf("the spec's name %q is not an agent name", short)
+	}
+	name := plugin + ":" + short
+	body := map[string]any{}
+	for k, v := range spec {
+		if k != "name" {
+			body[k] = v
+		}
+	}
+	raw, _ := json.Marshal(map[string]any{short: body})
+	defs, err := agents.ParseJSONAgents(raw)
+	if err != nil {
+		return "", nil, err
+	}
+	if len(defs) != 1 {
+		return "", nil, fmt.Errorf("the spec does not define one agent")
+	}
+	def := defs[0]
+	def.Name, def.Source = name, agents.SourceRegistered
+	root := s.modsRootOf(ctx, sessionID)
+	regAgentsMu.Lock()
+	regAgentsSeq++
+	seq := regAgentsSeq
+	if regAgents[root] == nil {
+		regAgents[root] = map[string]regAgent{}
+	}
+	regAgents[root][name] = regAgent{def: def, seq: seq}
+	regAgentsMu.Unlock()
+	dispose := func() {
+		regAgentsMu.Lock()
+		defer regAgentsMu.Unlock()
+		// Nothing goes once the name was registered again.
+		if cur, ok := regAgents[root][name]; ok && cur.seq == seq {
+			delete(regAgents[root], name)
+		}
+	}
+	return name, dispose, nil
+}
+
+// registeredAgents is the SessionAgentProvider of the plugins' types.
+func (m *modsModule) registeredAgents(ctx context.Context, sessionID, _ string) []agents.Definition {
+	root := m.s.modsRootOf(ctx, sessionID)
+	regAgentsMu.Lock()
+	defer regAgentsMu.Unlock()
+	var out []agents.Definition
+	for _, r := range regAgents[root] {
+		out = append(out, r.def)
+	}
+	return out
+}
+
+// dropRegistered forgets a root session's registered types (its mods
+// ended).
+func dropRegistered(root string) {
+	regAgentsMu.Lock()
+	delete(regAgents, root)
+	regAgentsMu.Unlock()
+	modNotesMu.Lock()
+	delete(modNotes, root)
+	modNotesMu.Unlock()
+}

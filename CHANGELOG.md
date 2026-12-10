@@ -23,6 +23,7 @@
 - plugin-authoring's secret scan (`mcp__plugin-authoring__scan_secrets`) as Claude Code ships it.
 - `sxh plugin list` ends with the `Built-in plugins:` section, as `claude plugin list` does.
 - Fixed: repeating `--plugin-dir` kept only the last folder.
+- `$.session.append`, `$.session.load`, `$.agent.call`, `$.agent.register` and `$.prompt.read`/`fill`/`paint` work as in Claude Code 2.1.341.
 ## v0.1.78 — 2026-12-10 — @ mentions inside slash-command arguments; mods protocol and daemon-side drawing (area 4)
 
 - **`@` mentions inside a slash command's arguments** (`/goal fix @src/ma`) open the mention list, as in Claude Code; the command's own argument list used to win.

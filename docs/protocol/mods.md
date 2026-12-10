@@ -272,7 +272,7 @@ mod made them, though each runs its own op event.
 
 `mods.client_call` asks the first attached controller to act for a
 `$` call that needs a client: `prompt.fill`, `prompt.read`,
-`prompt.paint`, `prompt.suggest`, `ui.copy`, `ui.selection`,
+`prompt.paint`, `prompt.suggest`, `session.load` (`/clear` for `{messages: []}`, `/resume` for `{id}`; `{skip}` under a turn or a dialog), `ui.copy`, `ui.selection`,
 `ui.scroll`, `ui.focus`, `ui.view`, `ui.notify`, `ui.blit`. The client
 answers with `mods.reply` within 10 s; with no controller attached, or
 no answer, the call gets its documented "no surface" answer

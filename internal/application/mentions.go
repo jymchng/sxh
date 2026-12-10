@@ -188,6 +188,14 @@ func calledTool(tool string, input any) string {
 // mentionAttachments reads what the "@" mentions of a starting prompt
 // name. nil when there is nothing to attach.
 func (s *Services) mentionAttachments(ctx context.Context, sess *session.Session, tr *turn.Turn) *mentionRead {
+	if sess == nil {
+		return nil
+	}
+	// A plugin's waiting user rows ($.session.append) go first.
+	return withModNotes(sess.ID, s.mentionReads(ctx, sess, tr))
+}
+
+func (s *Services) mentionReads(ctx context.Context, sess *session.Session, tr *turn.Turn) *mentionRead {
 	if sess == nil || !strings.Contains(tr.Input, "@") {
 		return nil
 	}

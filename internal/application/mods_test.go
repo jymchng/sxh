@@ -679,3 +679,71 @@ export const register = on => {
 		t.Error("a notice no hook left out is missing")
 	}
 }
+
+// TestModsAppendCallRegister: $.session.append's user row reaches the
+// model as Claude Code's note, its named row reads back by name;
+// $.agent.register's type is listed as "(Tools: All tools)"; $.agent.call
+// runs a tool as the main loop's call (MOD-138).
+func TestModsAppendCallRegister(t *testing.T) {
+	prev := render.Attached // no client is attached: the box calls answer at once
+	render.Attached = func(context.Context, string) bool { return false }
+	t.Cleanup(func() { render.Attached = prev })
+	user := t.TempDir()
+	t.Setenv("SXH_EXTENSIONS_USER_DIR", user)
+	app := newServicesWith(t, nil, application.NewAgentsModule())
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"ok"}})
+	dir := modPlugin(t, "nb", `
+export const register = on => {
+  on('session.start', async ($, e, next) => {
+    const a = await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: 'NOTE-ONE' }] } })
+    const b = await $.session.append({ message: { type: 'system', name: 'nb.recap', content: [{ type: 'text', text: 'RECAP' }], data: { n: 1 } } })
+    const c = await $.session.append({ message: { type: 'system', content: [] } }).catch(err => String(err))
+    const r = await $.agent.register({ name: 'runner', description: 'Runs things', prompt: 'You run.' }).catch(err => ({ agent: String(err) }))
+    const read = await $.agent.call({ tool: 'Read', input: { file_path: e.cwd + '/hello.txt' } }).catch(err => ({ text: String(err) }))
+    const rows = await $.session.messages({ name: 'nb.recap' }).catch(err => String(err))
+    const box = await $.prompt.read()
+    const filled = await $.prompt.fill({ text: 'x' })
+    const painted = await $.prompt.paint({ text: 'x', decorations: [] })
+    const bad = await $.prompt.fill({ text: 'x', mode: 'over' }).catch(err => 'refused')
+    const load = await $.session.load({ messages: [] }).catch(err => String(err))
+    await $.store.set('box', JSON.stringify({ box, filled, painted, bad, load }))
+    await $.store.set('out', JSON.stringify({ a: !!a.uuid, b: b.message.name, c, r: r.agent, d: typeof r.dispose, read: read.text, rows: rows.length }))
+    return next(e)
+  })
+}`)
+	a := modSession(t, app, dir)
+	if err := os.MkdirAll(a.WorkspacePath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(a.WorkspacePath, "hello.txt"), []byte("HELLO-FILE\n"), 0o644)
+	ctx := context.Background()
+	tr, err := app.TurnSubmit(ctx, a.ID, "go", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, a.ID, tr.ID)
+	raw, _ := json.Marshal(f.Requests()[0])
+	body := string(raw)
+	if !strings.Contains(body, `Note from the nb plugin, not from the user:\nNOTE-ONE`) {
+		t.Errorf("the note is not in the request")
+	}
+	if !strings.Contains(body, "- nb:runner: Runs things (Tools: All tools)") {
+		t.Errorf("the registered agent is not listed")
+	}
+	files, _ := filepath.Glob(filepath.Join(user, "plugins", "store", "nb*.json"))
+	if len(files) != 1 {
+		t.Fatalf("store: %v; rows %q", files, itemTexts(t, app, a.ID, conversation.System))
+	}
+	b, _ := os.ReadFile(files[0])
+	var st struct{ Out, Box string }
+	_ = json.Unmarshal(b, &st)
+	if want := `{"box":{"text":"","cursor":0},"filled":{"isFilled":false,"refusal":"no_composer","text":"","cursor":0},"painted":{"isPainted":false,"text":"","cursor":0},"bad":"refused","load":"Error: nb: $.session.load: refused: no terminal draws this session"}`; st.Box != want {
+		t.Errorf("prompt box with no terminal:\n%s\nwant\n%s", st.Box, want)
+	}
+	for _, want := range []string{`"a":true`, `"b":"nb.recap"`, `a notice that is not one text block`, `"r":"nb:runner"`, `"d":"function"`, `HELLO-FILE`, `"rows":1`} {
+		if !strings.Contains(st.Out, want) {
+			t.Errorf("out %s lacks %s", st.Out, want)
+		}
+	}
+}

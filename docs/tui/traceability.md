@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 630 | 5 | 1 | 0 | 3 | 639 |
+| P1 | 631 | 5 | 1 | 0 | 3 | 640 |
 | P2 | 238 | 5 | 1 | 0 | 4 | 248 |
 | P3 | 61 | 3 | 2 | 0 | 20 | 86 |
-| all | 1035 | 16 | 4 | 0 | 27 | 1082 |
+| all | 1036 | 16 | 4 | 0 | 27 | 1083 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1171,6 +1171,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | MOD-135 | P1 | daemon | `prompt.mention` (rewrite, deny, context per mentioned file) and `agent.offer` (agent listing and dispatch). | done | internal/application/mods_mention.go; internal/application/mods_offer.go | TestModsMentionAndOffer |  |
 | MOD-136 | P1 | daemon | `prompt.attachment` raised for each engine notice: text rewritten or left out (`text: null`), origin engine o… | done | internal/application/mods_attachment.go; internal/runtime/agent NoticeFilters | TestModsAttachment |  |
 | MOD-137 | P1 | daemon | `plugin list` ends with Claude Code's `Built-in plugins:` section (agents-md, plugin-authoring, verbs; Privac… | done | internal/plugins/plugincli/manage.go; internal/plugins/builtins.go | TestPluginManageCLI |  |
+| MOD-138 | P1 | daemon | `$.session.append` (a user row reaches the next request as `Note from the <plugin> plugin, not from the user:… | done | internal/mods/nouns/session_more.go, agent.go, prompt.go; internal/application/mods_more.go; internal/mods/engine/tool.go registerJudge; internal/tui/app/mods_calls.go | TestModsAppendCallRegister, TestJudgeOriginOfAgentCall |  |
 | MOD-60 | P1 | both | The mods protocol: `mods.list`, `mods.reload`, `mods.render`, `mods.ui_event`, `mods.prompt_event`, `mods.rep… | done | internal/server/routes_mods.go; internal/protocol/methods/methods_mods.go; internal/protocol/dto/dto_mods.go; pkg/client/mods.go; docs/protocol/mods.md | TestModsRoutes |  |
 | MOD-61 | P1 | daemon | Events `mods.changed`, `mods.invalidate`, `mods.notice` and `mods.log` (durable), `mods.toast`, `mods.status`… | done | internal/domain/event/mods.go; internal/mods/render/session.go Sink, OnChange | TestValidation, TestSurfaceCalls, TestModsRoutes |  |
 | MOD-62 | P1 | daemon | `mods.list` publishes the hooked render sites (component and whose instances), `ui.key` keys and prompt event… | done | internal/mods/render/session.go List | TestKeysAndList, TestModsRoutes, TestBindAfterLoad |  |

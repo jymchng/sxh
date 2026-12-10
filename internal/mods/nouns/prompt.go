@@ -32,7 +32,7 @@ func promptSubmitInput(c *host.Call) (host.Value, error) {
 }
 
 func init() {
-	host.RegisterNoun(host.NounFunc{N: "prompt", M: []host.Method{
+	host.RegisterNoun(host.NounFunc{N: "prompt", M: append(promptBoxMethods[:len(promptBoxMethods):len(promptBoxMethods)], []host.Method{
 		{Name: "submit", Event: "prompt.submit", Input: promptSubmitInput, Call: func(c *host.Call) (host.Value, error) {
 			b, err := backend(c)
 			if err != nil {
@@ -69,5 +69,87 @@ func init() {
 			_, secs := events.SplitSections(sys)
 			return events.ComposeResult(secs), nil
 		}},
-	}})
+	}...)})
+}
+
+// emptyBox is the box where the session draws none.
+func emptyBox() *jsrt.Object { return jsrt.NewObject("text", "", "cursor", float64(0)) }
+
+// promptObject reads a { … } argument.
+func promptObject(c *host.Call, usage string) (*jsrt.Object, error) {
+	o, ok := arg(c, 0).(*jsrt.Object)
+	if !ok {
+		return nil, fmt.Errorf("takes %s", usage)
+	}
+	return o, nil
+}
+
+// promptBoxMethods are $.prompt.read, fill and paint (the client draws
+// the box: mods.client_call).
+var promptBoxMethods = []host.Method{
+	// $.prompt.read: the box as it stands; never rejects.
+	{Name: "read", Event: "prompt.read", Input: noArgs, Call: func(c *host.Call) (host.Value, error) {
+		v, err := clientAnswer(c, "prompt.read", emptyBox())
+		if err != nil {
+			return emptyBox(), nil
+		}
+		return v, nil
+	}},
+	// $.prompt.fill: the event prompt.fill, then the client writes.
+	{Name: "fill", Event: "prompt.fill", Input: func(c *host.Call) (host.Value, error) {
+		o, err := promptObject(c, "{ text, mode?, decorations?, cursor? }")
+		if err != nil {
+			return nil, err
+		}
+		if _, ok := field(o, "text").(string); !ok {
+			return nil, fmt.Errorf("takes { text, mode?, decorations?, cursor? }")
+		}
+		mode := jsrt.StringField(o, "mode")
+		switch mode {
+		case "":
+			mode = "replace"
+		case "replace", "append", "insert":
+		default:
+			return nil, fmt.Errorf("mode is one of replace, append, insert")
+		}
+		if cur, has := o.Get("cursor"); has && !isUndef(cur) {
+			if f, ok := cur.(float64); !ok || f != float64(int64(f)) {
+				return nil, fmt.Errorf("cursor is not an integer")
+			}
+		}
+		e := jsrt.NewObject("text", jsrt.StringField(o, "text"), "mode", mode)
+		for _, k := range []string{"decorations", "cursor"} {
+			if v, has := o.Get(k); has && !isUndef(v) {
+				e.Set(k, v)
+			}
+		}
+		return e, nil
+	}, Call: func(c *host.Call) (host.Value, error) {
+		none := jsrt.NewObject("isFilled", false, "refusal", "no_composer", "text", "", "cursor", float64(0))
+		return clientAnswer(c, "prompt.fill", none)
+	}},
+	// $.prompt.paint: this plugin's decorations over the draft.
+	{Name: "paint", Event: "prompt.paint", Input: func(c *host.Call) (host.Value, error) {
+		o, err := promptObject(c, "{ text?, decorations }")
+		if err != nil {
+			return nil, err
+		}
+		decs, ok := field(o, "decorations").([]any)
+		if !ok {
+			return nil, fmt.Errorf("takes { text?, decorations }")
+		}
+		e := jsrt.NewObject("decorations", decs)
+		if t, has := o.Get("text"); has && !isUndef(t) {
+			s, isStr := t.(string)
+			if !isStr {
+				return nil, fmt.Errorf("text is not a string")
+			}
+			e.Set("text", s)
+		} else if len(decs) > 0 {
+			return nil, fmt.Errorf("text may be left out only with an empty decorations list")
+		}
+		return e, nil
+	}, Call: func(c *host.Call) (host.Value, error) {
+		return clientAnswer(c, "prompt.paint", jsrt.NewObject("isPainted", false, "text", "", "cursor", float64(0)))
+	}},
 }

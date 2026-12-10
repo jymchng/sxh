@@ -361,3 +361,26 @@ func TestPolicyTiers(t *testing.T) {
 		t.Fatal("one tier holds managedTiers")
 	}
 }
+
+// tool.judge names the plugin as next.origin on its own $.agent.call
+// (host.WithCaller), where its allow stands in the classifier's place;
+// on any other call, the engine (MOD-138).
+func TestJudgeOriginOfAgentCall(t *testing.T) {
+	open(t, "ev-judge-origin", map[string]string{"lab": `
+export const register = (on) => {
+  on('tool.judge', ($, e, next) => next.origin.plugin === 'lab' ? { decision: 'allow' } : next(e))
+}`})
+	registerJudge(nil)
+	t.Cleanup(func() { permissions.ModsJudge = nil })
+	classify := func(context.Context, permissions.ClassifyRequest) (permissions.ClassifyResult, error) {
+		return permissions.ClassifyResult{Block: true, Reason: "classifier says no"}, nil
+	}
+	req := permissions.ClassifyRequest{Check: tools.CheckRequest{SessionID: "ev-judge-origin", Tool: "Bash", Input: json.RawMessage(`{"command":"ls"}`)}}
+	if r, err := permissions.ModsJudgeOf(context.Background(), req, classify); err != nil || !r.Block {
+		t.Fatalf("an engine call: the classifier decides: %+v %v", r, err)
+	}
+	own := host.WithCaller(context.Background(), host.Origin{Plugin: "lab", Tier: host.TierUser})
+	if r, err := permissions.ModsJudgeOf(own, req, classify); err != nil || r.Block {
+		t.Fatalf("the plugin's own call: its allow stands: %+v %v", r, err)
+	}
+}
