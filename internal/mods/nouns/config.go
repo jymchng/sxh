@@ -126,7 +126,7 @@ func SetRow(ctx context.Context, sessionID string, row, value host.Value, origin
 		if eng == nil {
 			return nil, errNoEngine
 		}
-		if err := eng.SetConfig(ctx, sessionID, key, v); err != nil {
+		if err := eng.SetConfig(ctx, sessionID, jsrt.StringField(origin, "name"), key, v); err != nil {
 			var r *host.Refusal
 			if errors.As(err, &r) {
 				return jsrt.NewObject("deny", r.Reason), nil

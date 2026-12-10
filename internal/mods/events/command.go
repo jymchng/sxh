@@ -2,15 +2,18 @@ package events
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/builtincmds"
 	"github.com/sxh-io/sxh/internal/extensions"
 	extmodule "github.com/sxh-io/sxh/internal/extensions/module"
 	"github.com/sxh-io/sxh/internal/jsrt"
 	"github.com/sxh-io/sxh/internal/mods/host"
 	"github.com/sxh-io/sxh/internal/mods/nouns"
+	"github.com/sxh-io/sxh/internal/mods/render"
 )
 
 func init() {
@@ -38,29 +41,6 @@ func init() {
 	}
 	host.RegisterEvent(d)
 }
-
-// builtinCommands are the built-in commands' names and aliases (the
-// terminal's table, internal/tui/commands): a mod may not register one,
-// and a plugin's $.command.run of one is the terminal's to run.
-var builtinCommands = func() map[string]bool {
-	m := map[string]bool{}
-	for _, n := range strings.Fields(`add-dir cloud-plugins advisor agents auto-mode-setup autocompact
-		fork subtask branch btw cd chrome clear color compact config vim output-style copy
-		desktop context diff background stop effort wellbeing exit fast focus heapdump help
-		ide init keybindings install-github-app install-slack-app mcp memory import mobile
-		pause-memory model remote-env use-case access plugin project release-notes
-		reload-plugins reload-skills rename resume setup-bedrock setup-vertex session skills
-		status statusline stickers theme tui feedback bug ultrareview ultraplan rewind
-		security-review terminal-setup scroll-speed restart upgrade usage-credits usage
-		insights list-agents recap workflows remote-control daemon voice skill-doctor
-		permissions plan powerup privacy-settings goal hooks export sandbox login logout
-		passes tasks autofix-pr teleport artifacts team-onboarding radio
-		quit reset new settings continue plugins marketplace allowed-tools bashes cost
-		todos rc checkpoint undo`) {
-		m[n] = true
-	}
-	return m
-}()
 
 // extModule is the extensions module, which lists and renders commands.
 func extModule() *extmodule.Module {
@@ -108,7 +88,7 @@ func (g *engine) Commands(ctx context.Context, sessionID string) ([]host.Value, 
 	return out, nil
 }
 
-func (g *engine) IsBuiltinCommand(name string) bool { return builtinCommands[strings.ToLower(name)] }
+func (g *engine) IsBuiltinCommand(name string) bool { return builtincmds.Is(name) }
 
 // RunCommand is core of a plugin's $.command.run of the engine's own
 // command: a custom command or a skill becomes a command turn, as if
@@ -116,7 +96,25 @@ func (g *engine) IsBuiltinCommand(name string) bool { return builtinCommands[str
 func (g *engine) RunCommand(ctx context.Context, sessionID string, e host.Value) (host.Value, error) {
 	name, args := jsrt.StringField(e, "command"), jsrt.StringField(e, "args")
 	if g.IsBuiltinCommand(name) {
-		return nil, &host.Refusal{Reason: fmt.Sprintf("/%s is a built-in the terminal runs; a plugin can't run it", name)}
+		// A built-in runs in the attached terminal, as if typed; its
+		// answer is the call's.
+		refused := &host.Refusal{Reason: fmt.Sprintf("/%s is a built-in the terminal runs, and no terminal is attached", name)}
+		h, _ := hostFor(ctx, sessionID)
+		if h == nil {
+			return nil, refused
+		}
+		plugin := jsrt.StringField(field(e, "origin"), "name")
+		v, err := render.For(h).ClientCall(ctx, plugin, "command.run", jsrt.NewObject("command", name, "args", args), true)
+		if errors.Is(err, render.ErrNoSurface) {
+			return nil, refused
+		}
+		if err != nil {
+			return nil, err
+		}
+		if _, ok := v.(*jsrt.Object); !ok {
+			return jsrt.NewObject(), nil
+		}
+		return v, nil
 	}
 	m := extModule()
 	if m == nil {

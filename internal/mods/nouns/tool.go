@@ -41,8 +41,9 @@ type Engine interface {
 	RunCommand(ctx context.Context, sessionID string, e host.Value) (host.Value, error)
 	// ConfigRows are the /config rows (ConfigRow), before config.describe.
 	ConfigRows(ctx context.Context, sessionID string) ([]host.Value, error)
-	// SetConfig writes one row; a refusal is a *host.Refusal.
-	SetConfig(ctx context.Context, sessionID, key string, value host.Value) error
+	// SetConfig writes one row for plugin's $.config.set; a refusal is a
+	// *host.Refusal.
+	SetConfig(ctx context.Context, sessionID, plugin, key string, value host.Value) error
 	// SettingsLayers are the settings sources, lowest precedence first:
 	// [{ source, settings }].
 	SettingsLayers(ctx context.Context, sessionID string) ([]host.Value, error)

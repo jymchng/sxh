@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // A session's hooks modules may hook command.run, which fires for every
@@ -24,6 +25,7 @@ type modsCommandRunMsg struct {
 }
 
 func init() {
+	RegisterEventHook(modsClientCall)
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		if _, ok := msg.(modsCommandRunMsg); ok {
 			return func(m *Model, msg tea.Msg) tea.Cmd { return m.modsCommandRan(msg.(modsCommandRunMsg)) }
@@ -75,4 +77,81 @@ func (m *Model) modsCommandRan(r modsCommandRunMsg) tea.Cmd {
 	}
 	m.setInvoked(r.name)
 	return c.Run(host{m}, r.args)
+}
+
+// modsClientCall answers the daemon's mods.client_call for area 2's
+// kinds: "command.run", a plugin's $.command.run of a built-in, which
+// runs here as if typed; "config.set", a plugin's $.config.set of a row
+// this client writes, set as if the person changed it in /config.
+// Other kinds are the mod surface's.
+func modsClientCall(m *Model, ev state.Event) tea.Cmd {
+	if ev.Type != "mods.client_call" || m.o.Link == nil {
+		return nil
+	}
+	var c struct {
+		SessionID string          `json:"session_id"`
+		CallID    string          `json:"call_id"`
+		Kind      string          `json:"kind"`
+		Args      json.RawMessage `json:"args"`
+	}
+	if ev.Decode(&c) != nil || c.CallID == "" {
+		return nil
+	}
+	sid := c.SessionID
+	if sid == "" {
+		sid = ev.SessionID
+	}
+	if sid != "" && sid != m.sid() {
+		return nil
+	}
+	reply := func(value any, errText string) tea.Cmd {
+		link, ctx := m.o.Link, m.ctx
+		p := map[string]any{"session_id": sid, "call_id": c.CallID}
+		if errText != "" {
+			p["error"] = errText
+		} else {
+			p["value"] = value
+		}
+		return func() tea.Msg { _ = link.Call(ctx, "mods.reply", p, nil); return nil }
+	}
+	switch c.Kind {
+	case "command.run":
+		var a struct {
+			Command string `json:"command"`
+			Args    string `json:"args"`
+		}
+		_ = json.Unmarshal(c.Args, &a)
+		cmd, ok := commands.Lookup(a.Command)
+		if !ok || cmd.Run == nil {
+			return reply(nil, "no command is named /"+a.Command+" in this session")
+		}
+		if why := commands.Availability(cmd, m.gate); why != "" {
+			return reply(nil, "/"+cmd.Name+" · "+why)
+		}
+		m.setInvoked(a.Command)
+		return tea.Batch(cmd.Run(host{m}, a.Args), reply(map[string]any{}, ""))
+	case "config.set":
+		var a struct {
+			Key   string          `json:"key"`
+			Value json.RawMessage `json:"value"`
+		}
+		_ = json.Unmarshal(c.Args, &a)
+		r, ok := findRow(a.Key)
+		if !ok {
+			return reply(nil, "no /config row has the key "+a.Key)
+		}
+		set := m.setting(r)
+		if set.Locked != "" {
+			return reply(map[string]any{"deny": set.Locked}, "")
+		}
+		kind := wireKind(set.Kind)
+		v, ok := valueText(kind, a.Value)
+		if kind == "" || !ok {
+			return reply(map[string]any{"deny": "the row does not take that value"}, "")
+		}
+		cmd := m.setRow(r, v)
+		m.refreshSettings()
+		return tea.Batch(cmd, reply(map[string]any{"value": json.RawMessage(a.Value)}, ""))
+	}
+	return nil
 }

@@ -2,6 +2,7 @@ package events
 
 import (
 	"context"
+	"errors"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -10,11 +11,13 @@ import (
 
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/hooks"
+	"github.com/sxh-io/sxh/internal/jsrt"
 	"github.com/sxh-io/sxh/internal/mods/host"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
+	"github.com/sxh-io/sxh/internal/workspace"
 )
 
 type sink struct{}
@@ -285,5 +288,48 @@ export const register = (on) => {
 	list, _ := (&engine{}).ConfigRows(context.Background(), "ev-cfg")
 	if len(list) != 3 {
 		t.Fatalf("$.config.list rows: %d", len(list))
+	}
+}
+
+// sxh's own diff and status go through vcs.diff and vcs.status: a hook's
+// answer replaces Git's, a hook that passes next(e) on changes nothing.
+func TestVcsViews(t *testing.T) {
+	open(t, "ev-vcs", map[string]string{"v": `
+export const register = (on) => {
+  on('vcs.diff', async ($, e, next) => {
+    const r = await next(e)
+    return { ...r, files: [...r.files, { path: 'virtual.txt', renamedFrom: null, added: 2, removed: 0, isBinary: false, isUntracked: true, patch: '+a\n+b' }] }
+  })
+  on('vcs.status', () => ({ changes: [{ path: 'x.go', state: 'deleted' }], unpublished: 0 }))
+}`})
+	core := func(context.Context) (workspace.DiffResult, error) {
+		return workspace.DiffResult{IsRepo: true, Base: "HEAD", Files: []workspace.DiffFile{{Path: "a.go", Added: 1}}, Diff: "+x\n"}, nil
+	}
+	d, err := modsGitDiff(context.Background(), "ev-vcs", t.TempDir(), workspace.DiffOptions{}, core)
+	if err != nil || !d.IsRepo || d.Base != "HEAD" || len(d.Files) != 2 || d.Files[1].Path != "virtual.txt" || !d.Files[1].Untracked {
+		t.Fatalf("diff: %+v %v", d, err)
+	}
+	st, err := modsGitStatus(context.Background(), "ev-vcs", t.TempDir(), func(context.Context) (workspace.StatusResult, error) {
+		return workspace.StatusResult{IsRepo: true, Branch: "main", Entries: []workspace.StatusEntry{{Path: "a.go", Index: ".", Worktree: "M"}}}, nil
+	})
+	if err != nil || st.Branch != "main" || len(st.Entries) != 1 || st.Entries[0].Path != "x.go" || st.Entries[0].Worktree != "D" {
+		t.Fatalf("status: %+v %v", st, err)
+	}
+}
+
+// A plugin's $.command.run of a built-in, or $.config.set of a row the
+// terminal writes, goes to the attached client; with none, it is refused.
+func TestForwardedToTheClient(t *testing.T) {
+	open(t, "ev-fwd", map[string]string{"f": `export const register = (on) => {}`})
+	g := &engine{}
+	_, err := g.RunCommand(context.Background(), "ev-fwd", jsrt.NewObject("command", "compact", "args", "", "origin", jsrt.NewObject("kind", "plugin", "name", "f")))
+	var ref *host.Refusal
+	if !errors.As(err, &ref) || !strings.Contains(ref.Reason, "no terminal is attached") {
+		t.Fatalf("built-in: %v", err)
+	}
+	DescribeConfigRows(context.Background(), "ev-fwd", []ConfigRowWire{{Key: "theme", Label: "Theme", Kind: "choice", Options: []string{"dark", "light"}, Value: json.RawMessage(`"dark"`)}})
+	err = g.SetConfig(context.Background(), "ev-fwd", "f", "theme", "light")
+	if !errors.As(err, &ref) || !strings.Contains(ref.Reason, "no client") {
+		t.Fatalf("config: %v", err)
 	}
 }

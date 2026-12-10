@@ -394,8 +394,23 @@ func (s *Services) WorkspaceGitStatus(ctx context.Context, sessionID string) (wo
 	if err != nil {
 		return workspace.StatusResult{}, err
 	}
-	return workspace.NewGit(sess.WorkspacePath).StatusEntries(ctx)
+	core := func(ctx context.Context) (workspace.StatusResult, error) {
+		return workspace.NewGit(sess.WorkspacePath).StatusEntries(ctx)
+	}
+	if f := ModsGitStatus; f != nil { // mods: vcs.status
+		return f(ctx, sessionID, sess.WorkspacePath, core)
+	}
+	return core(ctx)
 }
+
+// ModsGitStatus and ModsGitDiff raise the mods' vcs.status, and
+// vcs.detect then vcs.diff, where sxh's own git views read the working
+// copy (workspace.git_status, workspace.git_diff), as Claude Code's
+// built-in Diff goes through $.vcs (set by internal/mods/events).
+var (
+	ModsGitStatus func(ctx context.Context, sessionID, dir string, core func(context.Context) (workspace.StatusResult, error)) (workspace.StatusResult, error)
+	ModsGitDiff   func(ctx context.Context, sessionID, dir string, opts workspace.DiffOptions, core func(context.Context) (workspace.DiffResult, error)) (workspace.DiffResult, error)
+)
 
 // WorkspaceGitDiff returns the uncommitted changes of the primary root.
 func (s *Services) WorkspaceGitDiff(ctx context.Context, sessionID string, opts workspace.DiffOptions) (workspace.DiffResult, error) {
@@ -406,7 +421,15 @@ func (s *Services) WorkspaceGitDiff(ctx context.Context, sessionID string, opts 
 	if opts.MaxBytes < 0 {
 		return workspace.DiffResult{}, invalidParams("max_bytes must not be negative")
 	}
-	res, err := workspace.NewGit(sess.WorkspacePath).DiffFull(ctx, opts)
+	core := func(ctx context.Context) (workspace.DiffResult, error) {
+		return workspace.NewGit(sess.WorkspacePath).DiffFull(ctx, opts)
+	}
+	var res workspace.DiffResult
+	if f := ModsGitDiff; f != nil { // mods: vcs.detect, vcs.diff
+		res, err = f(ctx, sessionID, sess.WorkspacePath, opts, core)
+	} else {
+		res, err = core(ctx)
+	}
 	if err != nil && strings.Contains(err.Error(), "escapes workspace root") {
 		return workspace.DiffResult{}, invalidParams("path %q is outside the workspace", opts.Path)
 	}

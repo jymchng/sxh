@@ -3,6 +3,7 @@ package events
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/jsrt"
 	"github.com/sxh-io/sxh/internal/mods/host"
 	"github.com/sxh-io/sxh/internal/mods/nouns"
+	"github.com/sxh-io/sxh/internal/mods/render"
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
 	"github.com/sxh-io/sxh/internal/server"
 )
@@ -107,8 +109,10 @@ func (g *engine) ConfigRows(_ context.Context, sessionID string) ([]host.Value, 
 	return out, nil
 }
 
-// SetConfig writes a row's value for a plugin's $.config.set.
-func (g *engine) SetConfig(ctx context.Context, sessionID, key string, value host.Value) error {
+// SetConfig writes a row's value for a plugin's $.config.set: a plain
+// settings key here, a row the terminal writes by the attached client
+// (mods.client_call "config.set"), as if the person changed it there.
+func (g *engine) SetConfig(ctx context.Context, sessionID, plugin, key string, value host.Value) error {
 	var row *ConfigRowWire
 	for _, r := range sessionRows(sessionID) {
 		if r.Key == key {
@@ -119,14 +123,26 @@ func (g *engine) SetConfig(ctx context.Context, sessionID, key string, value hos
 	if row == nil {
 		return fmt.Errorf("no /config row has the key %q", key)
 	}
-	if row.Setting == "" || row.Scope == "" {
-		return &host.Refusal{Reason: "the terminal writes this row; a plugin can't change it"}
-	}
 	b, err := jsrt.ToJSON(value)
 	if err != nil {
 		return err
 	}
-	if _, _, err := g.s.SettingsUpdate(ctx, application.SettingsUpdateRequest{SessionID: sessionID, Scope: row.Scope, Key: row.Setting, Op: "set", Value: b, By: "plugin"}); err != nil {
+	if row.Setting == "" || row.Scope == "" {
+		h, _ := hostFor(ctx, sessionID)
+		if h == nil {
+			return &host.Refusal{Reason: "no client draws this session's /config"}
+		}
+		r, err := render.For(h).ClientCall(ctx, plugin, "config.set", jsrt.NewObject("key", key, "value", value), true)
+		if errors.Is(err, render.ErrNoSurface) {
+			return &host.Refusal{Reason: "no client draws this session's /config"}
+		}
+		if err != nil {
+			return err
+		}
+		if d := jsrt.StringField(r, "deny"); d != "" {
+			return &host.Refusal{Reason: d}
+		}
+	} else if _, _, err := g.s.SettingsUpdate(ctx, application.SettingsUpdateRequest{SessionID: sessionID, Scope: row.Scope, Key: row.Setting, Op: "set", Value: b, By: "plugin"}); err != nil {
 		return err
 	}
 	rowsMu.Lock()
