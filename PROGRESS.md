@@ -4,6 +4,26 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-10 02:10 CET: v0.1.70 and v0.1.71 released; wave 7 (5 agents) running
+
+- **v0.1.70** (26195009) released after main's ci passed (run 48393243115); release run 48430711058, 10 assets.
+- **v0.1.71** (4a79850e) contains:
+  - the parity harness (wave 5);
+  - wave 6B (headless, configuration, memory, permissions);
+  - the owner's two decisions recorded: no Claude Code identity toward api.anthropic.com, and streaming by whole lines.
+
+  Main's ci needed three runs:
+  1. **First run:** `TestRequestShapes` errors/auth and errors/credit failed. Claude Code's stream-json result reports `api_error_type`; sxh's had neither it nor the status, because `turn.failed` carried only the text. **Fixed** (cb5ba7e9): `turn.failed` carries `error_api`, `error_status` and `error_type`. The tmux test `TestEscRunsWaitingPromptsAsOneTurn` also timed out once; it passes locally and is treated as a flake for now.
+  2. **Second run:** `TestL3ProjectSettingsEnvReachesModelRequests` failed, about 1 in 15 locally. The test waited on the workspace's settings while the session keeps its prior ones until its ConfigChange hooks decide. **Fixed** (4a79850e): the test waits on `SettingsForSession`; 40 runs in a row pass.
+  3. **Third run** (48439176847) passed; tagged v0.1.71.
+- **In flight, wave 7** (Opus 5.5, branches `worktree-agent-{wire7,headless7,sessions7,tui7,teams7}`) fixes the 27 harness findings by area:
+  - wire: effort, betas, prompt, tool texts, fallback, retries;
+  - `-p` output and exit codes;
+  - compaction, title, `/model`, trust, daemon start, agent-memory place;
+  - TUI screens and whole-line streaming;
+  - agent teams and background Agent.
+- **Worktrees removed:** tui3e, agents6, headless6, harness5.
+
 ## 2026-12-10 00:15 CET: v0.1.70 pushed to main (ci running), 3E and 6A merged
 
 - **3E (89700b95):**
