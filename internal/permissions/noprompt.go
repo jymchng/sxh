@@ -75,7 +75,7 @@ func (s *Service) refuseWithoutPrompt(ctx context.Context, req tools.CheckReques
 	if q.PrintMode {
 		// Claude Code's print mode (-p) tells the model the reason alone
 		// (parity harness bash/denied, 2026-12-10).
-		return false, askMessage(q, v)
+		return false, tools.Bare(askMessage(q, v))
 	}
 	return false, tools.NoPromptMessage(askMessage(q, v))
 }

@@ -341,11 +341,11 @@ func TestPrintModeRefusalIsTheReason(t *testing.T) {
 	req.Resource = "touch parity-marker.txt && echo created"
 	ok, reason, err := svc.Check(ctx, req)
 	want := "touch in '/work/proj/parity-marker.txt' needs approval. The path is inside the working directories for this session ('/work/proj'), and sxh asks before a shell command creates, changes or removes files there."
-	if err != nil || ok || reason != want {
+	if err != nil || ok || reason != tools.Bare(want) {
 		t.Fatalf("refusal: %v %q %v", ok, reason, err)
 	}
 	req = newReq(map[string]string{configEntrypoint: entrypointPrint})
-	if _, reason, _ := svc.Check(ctx, req); reason != "sxh requested permissions to use Bash, but you haven't granted it yet." {
+	if _, reason, _ := svc.Check(ctx, req); reason != tools.BarePrefix+"sxh requested permissions to use Bash, but you haven't granted it yet." {
 		t.Fatalf("generic refusal: %q", reason)
 	}
 }

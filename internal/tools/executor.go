@@ -268,9 +268,12 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 			return Result{Output: "permission check failed: " + err.Error(), IsError: true, NotRun: true}, nil
 		}
 		if !approved {
+			reason, bare := CutBare(reason)
 			audit("tool.execution.failed", map[string]any{"reason": "denied: " + reason, "is_error": true})
 			out, data := "denied by permission policy: "+reason, maps.Clone(preview)
-			if strings.HasPrefix(reason, AutoDenialPrefix) {
+			if bare {
+				out = reason // Claude Code's print-mode refusal, as it is
+			} else if strings.HasPrefix(reason, AutoDenialPrefix) {
 				out = reason // the auto mode classifier's message, as it is
 				if data == nil {
 					data = map[string]any{}
@@ -325,9 +328,10 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 					return Result{Output: "permission check failed: " + err.Error(), IsError: true, NotRun: true}, nil
 				}
 				if !ok {
+					reason, bare := CutBare(reason)
 					audit("tool.execution.failed", map[string]any{"reason": "denied: " + reason, "is_error": true})
 					out := "denied by permission policy: " + reason
-					if strings.HasPrefix(reason, "Permission ") {
+					if bare || strings.HasPrefix(reason, "Permission ") {
 						out = reason // Claude Code's text, as it is
 					}
 					return Result{Output: out, IsError: true, NotRun: true}, nil
