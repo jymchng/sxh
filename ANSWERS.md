@@ -3,6 +3,21 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 13:40 CET (`/goal @file` shows no list; the newest Claude Code)
+
+**Owner:** "Also, in sxh, after `/goal` mentions don't work e.g. `/goal @file` the overlay doesn't show up, unlike in claude code. Fix it."
+
+**Answer:** Fixed.
+- **The cause:** any slash command followed by a space was treated as argument entry, and that check ran before the `@` check. So inside `/goal …` the composer offered the command's own argument list and never opened the mention list.
+- **The fix:** an `@` token at the caret now wins, as in Claude Code, and other arguments still complete as before.
+- **The test:** `TestMentionInsideSlashArgs` fails without the fix and passes with it. The composer and app packages pass.
+
+**Owner** (asked whether to move the parity target to the newest Claude Code): "Move to newest now".
+
+**Answer:**
+- **The download:** 2.1.341 is the newest release (npm's `next` tag). I downloaded its Linux build from the npm registry, checked it against the registry's integrity hash, and confirmed `2.1.341 (Claude Code)` with networking cut off.
+- **The study:** a research agent is extracting its text, measuring every change from 2.1.339, and writing `docs/cc-parity/diff-2.1.339-2.1.341.md` with a list of changes per area. That list goes to the agents in flight.
+
 ## 2026-12-10 13:00 CET (owner: "do you have anything to ask me?")
 
 **Answer:** Three questions; the owner chose the recommended option on each.

@@ -732,3 +732,30 @@ func TestMentionMenuStartsUnselected(t *testing.T) {
 		t.Fatalf("Tab first row = %q", m.Value())
 	}
 }
+
+// An "@" token inside a slash command's arguments ("/goal @fi") opens the
+// mention list, as in Claude Code, even when the command has an argument
+// list; the arguments before it keep working.
+func TestMentionInsideSlashArgs(t *testing.T) {
+	m := newTest(t)
+	m.SetCommandArgs(func(draft string) ArgList {
+		return ArgList{Rows: []ArgRow{{Label: "clear", Replacement: "/goal clear"}}}
+	})
+	typeText(m, "/goal fix @sr")
+	q, ok := m.MentionQuery()
+	if !ok || q != "sr" {
+		t.Fatalf("/goal fix @sr: mention %q %v, want \"sr\" true", q, ok)
+	}
+	m.SetMentions(MentionResults{Query: "sr", Items: []Mention{{Kind: MentionFile, Value: "src/main.go"}}})
+	if !m.MenuOpen() {
+		t.Fatal("the mention list did not open after /goal")
+	}
+	m2 := newTest(t)
+	m2.SetCommandArgs(func(draft string) ArgList {
+		return ArgList{Rows: []ArgRow{{Label: "clear", Replacement: "/goal clear"}}}
+	})
+	typeText(m2, "/goal cl")
+	if _, ok := m2.MentionQuery(); ok {
+		t.Fatal("/goal cl: no mention token, the argument list stays")
+	}
+}
