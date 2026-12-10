@@ -19,7 +19,7 @@ import (
 // Claude Code's waiting notice, then the completion notice.
 func TestChildWaitsOnItsShellThenFinishesOnce(t *testing.T) {
 	h := start(t)
-	sh, _ := json.Marshal(map[string]any{"command": "sleep 2", "description": "Wait for the build", "run_in_background": true})
+	sh, _ := json.Marshal(map[string]any{"command": "env sleep 2", "description": "Wait for the build", "run_in_background": true})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{
 			calls(taskCall("c1", "builder", "BUILDER go", true)),
@@ -117,7 +117,7 @@ func TestChildWaitsOnItsShellThenFinishesOnce(t *testing.T) {
 // footer's pill counts a subagent's shells as Claude Code does.
 func TestChildShellsReportedToParent(t *testing.T) {
 	h := start(t)
-	sh, _ := json.Marshal(map[string]any{"command": "sleep 1", "description": "Short wait", "run_in_background": true})
+	sh, _ := json.Marshal(map[string]any{"command": "env sleep 1", "description": "Short wait", "run_in_background": true})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{
 			calls(taskCall("c1", "builder", "BUILDER go", true)),
@@ -169,9 +169,9 @@ func TestChildShellsReportedToParent(t *testing.T) {
 			_ = json.Unmarshal(env.Payload, &p)
 			// AGENT-08: the call as the agent detail's Progress lists
 			// it; REND-14: the child's output so far.
-			toolUse = toolUse || (p.ToolUse == "Bash(sleep 1)" && p.CallID == "s1")
+			toolUse = toolUse || (p.ToolUse == "Bash(env sleep 1)" && p.CallID == "s1")
 			output = output || p.Output > 0
-			if p.Command == "sleep 1" && p.CallID == "s1" && p.Background {
+			if p.Command == "env sleep 1" && p.CallID == "s1" && p.Background {
 				progressCmd = true
 			}
 			continue
@@ -191,7 +191,7 @@ func TestChildShellsReportedToParent(t *testing.T) {
 		if json.Unmarshal(env.Payload, &p) != nil || p.Child == "" || len(p.Processes) != int(p.Shells) {
 			t.Fatalf("payload %s", env.Payload)
 		}
-		if p.Shells == 1 && (p.Processes[0].Command != "sleep 1" || p.Processes[0].ID == "" || p.Processes[0].Name != "Short wait") {
+		if p.Shells == 1 && (p.Processes[0].Command != "env sleep 1" || p.Processes[0].ID == "" || p.Processes[0].Name != "Short wait") {
 			t.Fatalf("payload %s", env.Payload)
 		}
 		seen = append(seen, p.Shells)
@@ -212,7 +212,7 @@ func TestChildShellsReportedToParent(t *testing.T) {
 // instead of waiting on it.
 func TestForegroundChildShellEndsWithItsRun(t *testing.T) {
 	h := start(t)
-	sh, _ := json.Marshal(map[string]any{"command": "sleep 60", "description": "Watch the logs", "run_in_background": true})
+	sh, _ := json.Marshal(map[string]any{"command": "env sleep 60", "description": "Watch the logs", "run_in_background": true})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{
 			calls(taskCall("c1", "watcher", "WATCHER go", false)),

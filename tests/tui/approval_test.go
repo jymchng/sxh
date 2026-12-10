@@ -93,7 +93,7 @@ func TestToolApprovalDontAskAgain(t *testing.T) {
 		f.pendingApproval(id)
 
 		term.Send(harness.KeyDown)
-		term.WaitFor(regexp.MustCompile(`❯ 2\. Yes, and don.t ask again for: echo`))
+		term.WaitFor(regexp.MustCompile(`❯ 2\. Yes, and don.t ask again for: env echo`))
 		term.Checkpoint("dont-ask-again")
 		term.Send(harness.KeyEnter)
 		term.WaitFlat("Approved-follow-up-marker.")
@@ -103,7 +103,7 @@ func TestToolApprovalDontAskAgain(t *testing.T) {
 		local := filepath.Join(f.workspace, ".sxh", "settings.local.json")
 		eventually(t, "the rule in "+local, func() bool {
 			b, err := os.ReadFile(local)
-			return err == nil && strings.Contains(string(b), `"Bash(echo`)
+			return err == nil && strings.Contains(string(b), `"Bash(env echo`)
 		})
 
 		// The same command again: no prompt, the turn completes.
@@ -179,7 +179,7 @@ func TestToolApprovalDeny(t *testing.T) {
 		// As Claude Code 2.1.337 (BG-32, W10): the call did not run and
 		// reads as interrupted, under the group row with its command;
 		// no rejected row and no notice row.
-		for _, want := range []string{"Did not run 1 call", "⎿ $ echo sxh-e2e-deny-ok", "⎿ Interrupted · What should the agent do instead?"} {
+		for _, want := range []string{"Did not run 1 call", "⎿ $ env echo sxh-e2e-deny-ok", "⎿ Interrupted · What should the agent do instead?"} {
 			if !s.ContainsFlat(want) {
 				t.Errorf("row %q missing after a plain denial:\n%s", want, s.Framed())
 			}
@@ -229,7 +229,7 @@ func TestToolApprovalDenyWithNote(t *testing.T) {
 		// As Claude Code 2.1.337 (BG-32, W10): the group row, the
 		// command, `Not run · rejected`; the note went to the model and
 		// is not on the row.
-		for _, want := range []string{"Did not run 1 call", "⎿ $ echo sxh-e2e-deny-ok", "⎿ Not run · rejected"} {
+		for _, want := range []string{"Did not run 1 call", "⎿ $ env echo sxh-e2e-deny-ok", "⎿ Not run · rejected"} {
 			if !s.ContainsFlat(want) {
 				t.Errorf("row %q missing after a denial with a note:\n%s", want, s.Framed())
 			}

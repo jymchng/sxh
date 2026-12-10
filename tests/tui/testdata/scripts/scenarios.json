@@ -77,7 +77,7 @@
         {
           "text": ["Running the command."],
           "tool_calls": [
-            {"id": "call_shell", "name": "Bash", "args": {"command": "echo sxh-e2e-shell-ok"}}
+            {"id": "call_shell", "name": "Bash", "args": {"command": "env echo sxh-e2e-shell-ok"}}
           ]
         },
         {
@@ -96,7 +96,7 @@
         {
           "text": ["I need to run a command."],
           "tool_calls": [
-            {"id": "call_deny", "name": "Bash", "args": {"command": "echo sxh-e2e-deny-ok"}}
+            {"id": "call_deny", "name": "Bash", "args": {"command": "env echo sxh-e2e-deny-ok"}}
           ]
         },
         {

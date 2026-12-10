@@ -28,7 +28,7 @@ func TestApproveUpdatedInput(t *testing.T) {
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{
 		Name: "run", Match: "^run it",
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("call_u", "Bash", map[string]any{"command": "echo ORIGINAL"})}},
+			{ToolCalls: []fake.ToolCall{toolCall("call_u", "Bash", map[string]any{"command": "env echo ORIGINAL"})}},
 			{Text: []string{"ran"}},
 		},
 	}}})
@@ -82,7 +82,7 @@ func TestApproveUpdatedInputDenied(t *testing.T) {
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{
 		Name: "run", Match: "^run it",
 		Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{toolCall("call_u", "Bash", map[string]any{"command": "echo ORIGINAL"})}},
+			{ToolCalls: []fake.ToolCall{toolCall("call_u", "Bash", map[string]any{"command": "env echo ORIGINAL"})}},
 			{Text: []string{"ran"}},
 		},
 	}}})
