@@ -56,8 +56,11 @@ func check(t *testing.T, got map[string]any, want map[string]string) {
 	sort.Strings(keys)
 	for _, k := range keys {
 		w := want[k]
-		b, _ := json.Marshal(got[k])
-		g := string(b)
+		var buf strings.Builder
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		_ = enc.Encode(got[k])
+		g := strings.TrimSuffix(buf.String(), "\n")
 		if s, ok := got[k].(string); ok {
 			g = s
 		}
