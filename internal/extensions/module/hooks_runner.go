@@ -50,7 +50,13 @@ func (m *Module) wireRunner(s *application.Services) {
 	r.Once = m.onceRan
 	r.Attended = func(sessionID string) bool {
 		headless, _, _ := m.headlessOf(context.Background(), sessionID)
-		return !headless
+		return !headless && !s.Unattended(context.Background(), sessionID)
+	}
+	r.Entrypoint = func(sessionID string) string {
+		return s.SessionEntrypoint(context.Background(), sessionID)
+	}
+	r.MainSession = func(sessionID string) string {
+		return s.SessionRoot(context.Background(), sessionID)
 	}
 }
 

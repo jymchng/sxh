@@ -748,8 +748,8 @@ the source uses a Claude Code name that has no entry.
 | `SXH_AFK_TIMEOUT_MS` | `CLAUDE_AFK_TIMEOUT_MS` | reads | idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over the askUserQuestionTimeout setting |
 | `SXH_AFK_COUNTDOWN_MS` | `CLAUDE_AFK_COUNTDOWN_MS` | reads | how long before that the countdown line shows, milliseconds (default 20000, at most the timeout) |
 | `SXH_CONFIG_DIR` | `CLAUDE_CONFIG_DIR` | counterpart | not an alias: `SXH_CONFIG_DIR` is sxh's own directory (default `~/.sxh`, with `~/.sxh.json` beside it), laid out as Claude Code's `~/.claude`; `CLAUDE_CONFIG_DIR` stays Claude Code's directory, which sxh reads only for its settings.json env |
-| `SXHCODE` | `CLAUDECODE` | counterpart | 1 in hook environments; `sxh mcp add` reads either one (or `SXH_SESSION_ID`) to tell that it runs inside a session |
-| `SXH_SKILL_SESSION_ID` | `CLAUDE_SESSION_ID` | counterpart | not an alias: the session id in ${...} substitution of a skill's or command's text (SXH_SESSION_ID is taken: it is the alias of CLAUDE_CODE_SESSION_ID, the session id in hook environments) |
+| `SXHCODE` | `CLAUDECODE` | counterpart | 1 in shell command, hook, stdio MCP server and statusLine environments; `sxh mcp add` reads either one (or `SXH_SESSION_ID`) to tell that it runs inside a session |
+| `SXH_SKILL_SESSION_ID` | `CLAUDE_SESSION_ID` | counterpart | not an alias: the session id in ${...} substitution of a skill's or command's text (SXH_SESSION_ID is taken: it is the alias of CLAUDE_CODE_SESSION_ID, the session id in child process environments) |
 | `SXH_SIMPLE` | `CLAUDE_CODE_SIMPLE` | reads | bare mode for the sessions sxh starts, as --bare: no hooks, auto memory, background commands, installed plugins or instruction files (unless --instruction-dirs names directories, which then load alone); only the MCP servers of --mcp-config; tools Bash, Edit and Read |
 | `SXH_SAFE_MODE` | `CLAUDE_CODE_SAFE_MODE` | reads | safe mode for the sessions sxh starts, as --safe-mode: every customization off (instruction files, skills, plugins, hooks, MCP servers, custom commands, agents, output styles, themes, keybindings, status line, auto memory) |
 | `SXH_RESTRICTED` | `CLAUDE_CODE_RESTRICTED` | reads | restricted mode for the sessions sxh starts, as --restricted: no code-running tools or WebFetch, no user, project or local settings, file tools confined to the working directories, no bypassPermissions |
@@ -784,17 +784,20 @@ the source uses a Claude Code name that has no entry.
 | `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL_DESCRIPTION` | `ANTHROPIC_DEFAULT_HAIKU_MODEL_DESCRIPTION` | reads | description of the model ANTHROPIC_DEFAULT_HAIKU_MODEL pins, in the model picker |
 | `SXH_ANTHROPIC_DEFAULT_FABLE_MODEL_NAME` | `ANTHROPIC_DEFAULT_FABLE_MODEL_NAME` | reads | name of the model ANTHROPIC_DEFAULT_FABLE_MODEL pins, in the model picker |
 | `SXH_ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION` | `ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION` | reads | description of the model ANTHROPIC_DEFAULT_FABLE_MODEL pins, in the model picker |
-| `SXH_PROJECT_DIR` | `CLAUDE_PROJECT_DIR` | sets | workspace root, in hook, MCP server and monitor environments |
+| `SXH_PROJECT_DIR` | `CLAUDE_PROJECT_DIR` | sets | workspace root, in hook, stdio MCP server, statusLine and monitor environments (not in shell commands) |
 | `SXH_PLUGIN_ROOT` | `CLAUDE_PLUGIN_ROOT` | sets | plugin directory, in plugin hook and monitor environments and ${...} substitution |
 | `SXH_PLUGIN_DATA` | `CLAUDE_PLUGIN_DATA` | sets | a plugin's data directory (<user dir>/plugins/data/<id>), in ${...} substitution of its skills and commands |
 | `SXH_SKILL_DIR` | `CLAUDE_SKILL_DIR` | sets | the directory of a skill, in ${...} substitution of its text |
 | `SXH_ENV_FILE` | `CLAUDE_ENV_FILE` | sets | file a SessionStart hook writes export statements to; the session's later shell commands run with what it exports |
-| `SXH_EFFORT` | `CLAUDE_EFFORT` | sets | the session's effective effort level, in shell command and hook environments (hooks: when the event carries effort) |
-| `SXH_SESSION_ID` | `CLAUDE_CODE_SESSION_ID` | sets | the session id, in hook environments |
-| `SXH_CHILD_SESSION` | `CLAUDE_CODE_CHILD_SESSION` | sets | 1 in hook environments: the process runs inside a session |
+| `SXH_EFFORT` | `CLAUDE_EFFORT` | sets | the session's effective effort level, in shell command, statusLine and hook environments (hooks: when the event carries effort) |
+| `SXH_SESSION_ID` | `CLAUDE_CODE_SESSION_ID` | sets | the session id, in shell command, hook, stdio MCP server and statusLine environments |
+| `SXH_ENTRYPOINT` | `CLAUDE_CODE_ENTRYPOINT` | sets | how the session is driven: cli (interactive) or sdk-cli (-p, SDK), in shell command, hook, stdio MCP server and statusLine environments |
+| `SXH_EXECPATH` | `CLAUDE_CODE_EXECPATH` | sets | the sxh binary (beside sxh-daemon, else sxh-daemon itself), in shell command environments |
+| `SXH_LAUNCHED_BY_SESSION_IDS` | `CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS` | sets | the session that started a stdio MCP server (one process per session), in its environment |
+| `SXH_CHILD_SESSION` | `CLAUDE_CODE_CHILD_SESSION` | sets | 1 in shell command, hook and statusLine environments: the process runs inside a session |
 | `SXH_SCRATCHPAD_DIR` | `CLAUDE_CODE_SCRATCHPAD_DIR` | reads | the session's scratchpad directory (absolute): hook inputs carry it as `scratchpad_dir`; without it a session has no scratchpad and the key is absent |
-| `SXH_SESSION_ATTENDED` | `CLAUDE_CODE_SESSION_ATTENDED` | sets | 1 when a person drives the session (interactive), 0 for print mode and background sessions, in hook environments |
-| `SXH_PID` | `CLAUDE_PID` | sets | the process id of sxh-daemon, in hook environments |
+| `SXH_SESSION_ATTENDED` | `CLAUDE_CODE_SESSION_ATTENDED` | sets | 1 when a person drives the session (interactive), 0 for print mode and background sessions, in shell command, hook and statusLine environments |
+| `SXH_PID` | `CLAUDE_PID` | sets | the process id of sxh-daemon, in shell command, hook and statusLine environments |
 | `SXH_SHELL_PREFIX` | `CLAUDE_CODE_SHELL_PREFIX` | reads | a command that wraps every command hook and the start of every stdio MCP server: it runs as <prefix> '<command>' |
 | `SXH_MCP_ALLOWLIST_ENV` | `CLAUDE_CODE_MCP_ALLOWLIST_ENV` | reads | 1: a stdio MCP server starts with a baseline environment (HOME, LOGNAME, PATH, SHELL, TERM, USER) and its own env, not the daemon's whole environment |
 | `SXH_MCP_TOOL_IDLE_TIMEOUT` | `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` | reads | milliseconds an MCP tool call may stay without a response or a progress notification (0 disables; default 5 minutes for a remote server, 30 for a stdio one; a server's own timeout wins) |
@@ -814,6 +817,20 @@ Claude Code's `CLAUDE_CONFIG_DIR` and not its alias: setting
 `SXH_CONFIG_DIR` was an alias that named Claude Code's directory. `SXH_EXTRA_CA_CERTS` and
 `SXH_TLS_REJECT_UNAUTHORIZED` pair with Node's `NODE_EXTRA_CA_CERTS` and
 `NODE_TLS_REJECT_UNAUTHORIZED` (not Claude Code names).
+
+Child process environments (Claude Code 2.1.341, captured live): sxh sets
+the session's variables in the model's shell commands, command hooks,
+stdio MCP servers and the statusLine command where Claude Code does, each
+Claude Code name with its `SXH_` alias or counterpart. Besides the table
+above, every place gets `AI_AGENT` (`sxh_<version with dots as dashes>_agent`
+in shell commands, `sxh_<version>_harness` in hooks, MCP servers and the
+statusLine; Claude Code names itself `claude-code_...`), `SXH_VERSION`
+(sxh's version, an sxh addition; Claude Code sets no version variable),
+`COREPACK_ENABLE_AUTO_PIN=0` and `NoDefaultCurrentDirectoryInExePath=1`;
+shell commands also get `GIT_EDITOR=true`. Each stdio MCP server runs once
+per session (a subagent shares its main session's), so it gets its
+session's id. The terminal UI asks the daemon for the statusLine's
+variables (`session.child_env`, docs/protocol/shell.md).
 
 `SXH_MEMORY_RECALL` has no Claude Code name. Claude Code turns its memory
 recall on from its server (flag `tengu_moth_copse`, off by default); sxh

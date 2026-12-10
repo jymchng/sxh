@@ -30,7 +30,7 @@ func init() {
 	// (sxh --name) is recorded as the user's.
 	RegisterFeatures("session_create_name_source")
 	RegisterFeatures("session_create_cleared_from")
-	RegisterFeatures("session_detach_reason")
+	RegisterFeatures("session_detach_reason", "detach_on_disconnect")
 	RegisterFeatures("session_attach_load_mods")
 	// session.configure keys for Claude Code's --system-prompt,
 	// --append-system-prompt and --tools (docs/protocol/turns.md).

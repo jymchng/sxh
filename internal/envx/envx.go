@@ -220,17 +220,20 @@ var Aliases = []Alias{
 	{"SXH_ANTHROPIC_DEFAULT_FABLE_MODEL_NAME", "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME", Read, "name of the model ANTHROPIC_DEFAULT_FABLE_MODEL pins, in the model picker"},
 	{"SXH_ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION", "ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION", Read, "description of the model ANTHROPIC_DEFAULT_FABLE_MODEL pins, in the model picker"},
 	// Set for child processes.
-	{"SXH_PROJECT_DIR", "CLAUDE_PROJECT_DIR", Set, "workspace root, in hook, MCP server and monitor environments"},
+	{"SXH_PROJECT_DIR", "CLAUDE_PROJECT_DIR", Set, "workspace root, in hook, stdio MCP server, statusLine and monitor environments (not in shell commands)"},
 	{"SXH_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", Set, "plugin directory, in plugin hook and monitor environments and ${...} substitution"},
 	{"SXH_PLUGIN_DATA", "CLAUDE_PLUGIN_DATA", Set, "a plugin's data directory (<user dir>/plugins/data/<id>), in ${...} substitution of its skills and commands"},
 	{"SXH_SKILL_DIR", "CLAUDE_SKILL_DIR", Set, "the directory of a skill, in ${...} substitution of its text"},
 	{"SXH_ENV_FILE", "CLAUDE_ENV_FILE", Set, "file a SessionStart hook writes export statements to; the session's later shell commands run with what it exports"},
-	{"SXH_EFFORT", "CLAUDE_EFFORT", Set, "the session's effective effort level, in shell command and hook environments (hooks: when the event carries effort)"},
-	{"SXH_SESSION_ID", "CLAUDE_CODE_SESSION_ID", Set, "the session id, in hook environments"},
-	{"SXH_CHILD_SESSION", "CLAUDE_CODE_CHILD_SESSION", Set, "1 in hook environments: the process runs inside a session"},
+	{"SXH_EFFORT", "CLAUDE_EFFORT", Set, "the session's effective effort level, in shell command, statusLine and hook environments (hooks: when the event carries effort)"},
+	{"SXH_SESSION_ID", "CLAUDE_CODE_SESSION_ID", Set, "the session id, in shell command, hook, stdio MCP server and statusLine environments"},
+	{"SXH_ENTRYPOINT", "CLAUDE_CODE_ENTRYPOINT", Set, "how the session is driven: cli (interactive) or sdk-cli (-p, SDK), in shell command, hook, stdio MCP server and statusLine environments"},
+	{"SXH_EXECPATH", "CLAUDE_CODE_EXECPATH", Set, "the sxh binary (beside sxh-daemon, else sxh-daemon itself), in shell command environments"},
+	{"SXH_LAUNCHED_BY_SESSION_IDS", "CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS", Set, "the session that started a stdio MCP server (one process per session), in its environment"},
+	{"SXH_CHILD_SESSION", "CLAUDE_CODE_CHILD_SESSION", Set, "1 in shell command, hook and statusLine environments: the process runs inside a session"},
 	{"SXH_SCRATCHPAD_DIR", "CLAUDE_CODE_SCRATCHPAD_DIR", Read, "the session's scratchpad directory (absolute): hook inputs carry it as `scratchpad_dir`; without it a session has no scratchpad and the key is absent"},
-	{"SXH_SESSION_ATTENDED", "CLAUDE_CODE_SESSION_ATTENDED", Set, "1 when a person drives the session (interactive), 0 for print mode and background sessions, in hook environments"},
-	{"SXH_PID", "CLAUDE_PID", Set, "the process id of sxh-daemon, in hook environments"},
+	{"SXH_SESSION_ATTENDED", "CLAUDE_CODE_SESSION_ATTENDED", Set, "1 when a person drives the session (interactive), 0 for print mode and background sessions, in shell command, hook and statusLine environments"},
+	{"SXH_PID", "CLAUDE_PID", Set, "the process id of sxh-daemon, in shell command, hook and statusLine environments"},
 	{"SXH_SHELL_PREFIX", "CLAUDE_CODE_SHELL_PREFIX", Read, "a command that wraps every command hook and the start of every stdio MCP server: it runs as <prefix> '<command>'"},
 	{"SXH_MCP_ALLOWLIST_ENV", "CLAUDE_CODE_MCP_ALLOWLIST_ENV", Read, "1: a stdio MCP server starts with a baseline environment (HOME, LOGNAME, PATH, SHELL, TERM, USER) and its own env, not the daemon's whole environment"},
 	{"SXH_MCP_TOOL_IDLE_TIMEOUT", "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", Read, "milliseconds an MCP tool call may stay without a response or a progress notification (0 disables; default 5 minutes for a remote server, 30 for a stdio one; a server's own timeout wins)"},
@@ -257,8 +260,8 @@ var index = func() map[string]Alias {
 // its own data in the same layout under SXH_CONFIG_DIR (~/.sxh), and
 // reads CLAUDE_CONFIG_DIR only to find Claude Code's settings.json env.
 var Counterparts = map[string]Counterpart{
-	"CLAUDECODE":        {SXH: "SXHCODE", Note: "1 in hook environments; sxh mcp add reads either one (or SXH_SESSION_ID) to tell that it runs inside a session"},
-	"CLAUDE_SESSION_ID": {SXH: "SXH_SKILL_SESSION_ID", Note: "the session id in ${...} substitution of a skill's or command's text (SXH_SESSION_ID is taken: it is the alias of CLAUDE_CODE_SESSION_ID, the session id in hook environments)"},
+	"CLAUDECODE":        {SXH: "SXHCODE", Note: "1 in shell command, hook, stdio MCP server and statusLine environments; sxh mcp add reads either one (or SXH_SESSION_ID) to tell that it runs inside a session"},
+	"CLAUDE_SESSION_ID": {SXH: "SXH_SKILL_SESSION_ID", Note: "the session id in ${...} substitution of a skill's or command's text (SXH_SESSION_ID is taken: it is the alias of CLAUDE_CODE_SESSION_ID, the session id in child process environments)"},
 	"CLAUDE_CONFIG_DIR": {SXH: "SXH_CONFIG_DIR", Note: "sxh's own directory (default ~/.sxh, with ~/.sxh.json beside it), laid out as Claude Code's ~/.claude; CLAUDE_CONFIG_DIR stays Claude Code's directory, read only for its settings.json env"},
 }
 

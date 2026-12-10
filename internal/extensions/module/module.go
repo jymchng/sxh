@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/extensions/store"
@@ -131,6 +133,10 @@ type Module struct {
 	// mcpWasConnected holds the MCP servers (workspace, name) whose last
 	// reported status was connected (the disconnect notice).
 	mcpWasConnected map[string]bool
+	// mcpOwners maps a session to the session whose stdio MCP processes
+	// it uses (its main session: a subagent shares its root's, as in
+	// Claude Code's one process).
+	mcpOwners map[string]string
 	// mcpInflight holds the connections started in the background
 	// ("<key>\x00<server>" -> closed when done); the slots bound how
 	// many connect at once (mcp_modern.go).
@@ -180,6 +186,7 @@ func New() *Module {
 		snapshots:  map[string]*snapshot{},
 		sessions:   map[string]map[string]bool{},
 		announced:  map[string]bool{},
+		mcpOwners:  map[string]string{},
 		started:    map[string]bool{},
 		seenEvents: map[string]bool{},
 
@@ -264,6 +271,17 @@ func (m *Module) Init(s *application.Services) error {
 		OnRequest:      m.onMCPRequest,
 		OnNotification: m.onMCPNotification,
 		LogDir:         m.mcpLogDir(),
+		// Each session's stdio servers run with its variables.
+		SessionEnv: func(sessionID string) []string {
+			if sessionID != "" {
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer cancel()
+				if env := s.ChildEnv(ctx, sessionID, envx.PlaceMCP); env != nil {
+					return env
+				}
+			}
+			return envx.SessionEnv(envx.PlaceMCP, envx.SessionVars{Version: version.Version})
+		},
 	})
 
 	s.RegisterConfigValidator(ConfigKey, func(_ context.Context, c application.ConfigCheck) error {
@@ -364,6 +382,16 @@ func (m *Module) Init(s *application.Services) error {
 	s.OnEvent(event.SubagentCompleted, m.onSubagentCompleted)
 	s.OnEvent(event.SubagentAttention, m.onSubagentAttention)
 	s.OnEvent(event.SessionArchived, m.onSessionArchived)
+	// A session's own stdio MCP processes end with it, and when no
+	// client is attached and no turn runs (Claude Code's end with its
+	// process: the terminal closed, the -p run finished).
+	for _, typ := range []string{event.SessionArchived, event.SessionTerminated, event.SessionCompleted, event.SessionFailed} {
+		s.OnEvent(typ, func(_ context.Context, env events.Envelope) { m.dropSessionMCP(env.SessionID) })
+	}
+	s.RegisterDetachObserver(func(ctx context.Context, sessionID, _ string) { m.idleSessionMCP(ctx, sessionID) })
+	for _, typ := range []string{event.TurnCompleted, event.TurnFailed, event.TurnCancelled, event.TurnInterrupted} {
+		s.OnEvent(typ, func(ctx context.Context, env events.Envelope) { m.idleSessionMCP(ctx, env.SessionID) })
+	}
 	s.OnEvent(EventSkillLoaded, m.onSkillLoaded)
 	for _, typ := range []string{event.SessionArchived, event.SessionTerminated} {
 		s.OnEvent(typ, func(_ context.Context, env events.Envelope) { observability.DisableSessionDebug(env.SessionID) }) // /debug's log
@@ -568,12 +596,18 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 	workspace = m.app.ConfigRoot(ctx, sessionID, workspace)
 	sel := m.selection(ctx, sessionID, sessionConfig)
 	key := mcp.WorkspaceKey(workspace, sel.variant())
+	owner := ""
 	if sessionID != "" {
+		owner = m.mcpOwner(ctx, sessionID)
+		var left []string
 		m.mu.Lock()
 		// A session whose dynamic scope changed leaves its old variant.
 		for k, ids := range m.sessions {
 			if k != key && ids[sessionID] && mcp.WorkspaceDir(k) == workspace {
 				delete(ids, sessionID)
+				if owner == sessionID {
+					left = append(left, k)
+				}
 			}
 		}
 		if m.sessions[key] == nil {
@@ -581,8 +615,19 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 		}
 		m.sessions[key][sessionID] = true
 		m.mu.Unlock()
+		for _, k := range left {
+			// Its stdio processes of the old set end.
+			m.pool.DropSessionKey(mcp.SessionKey(k, owner))
+		}
 	}
 	snap := m.snapshotFor(ctx, workspace, sel, force)
+	if owner != "" {
+		// The session's view reaches the pool through its own key: its
+		// stdio servers run as processes of its own (mcp.SessionKey).
+		c := *snap
+		c.key = mcp.SessionKey(snap.key, owner)
+		snap = &c
+	}
 	if sessionID != "" {
 		m.announceApprovals(ctx, sessionID, snap)
 	}
@@ -966,16 +1011,94 @@ func (m *Module) sessionsOf(workspace string) []string {
 	return out
 }
 
-// sessionsOfKey lists the sessions of exactly one MCP server set.
+// sessionsOfKey lists the sessions of exactly one MCP server set; for a
+// session key (mcp.SessionKey), the sessions of the set that use that
+// session's processes.
 func (m *Module) sessionsOfKey(key string) []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := make([]string, 0, len(m.sessions[key]))
-	for id := range m.sessions[key] {
-		out = append(out, id)
+	owner := mcp.KeySession(key)
+	base := mcp.BaseKey(key)
+	out := make([]string, 0, len(m.sessions[base]))
+	for id := range m.sessions[base] {
+		if owner == "" || id == owner || m.mcpOwners[id] == owner {
+			out = append(out, id)
+		}
 	}
 	sort.Strings(out)
 	return out
+}
+
+// mcpOwner is the session whose stdio MCP processes sessionID uses: its
+// main session (cached).
+func (m *Module) mcpOwner(ctx context.Context, sessionID string) string {
+	m.mu.Lock()
+	owner, ok := m.mcpOwners[sessionID]
+	m.mu.Unlock()
+	if ok {
+		return owner
+	}
+	owner = m.app.SessionRoot(ctx, sessionID)
+	if owner == "" {
+		owner = sessionID
+	}
+	m.mu.Lock()
+	m.mcpOwners[sessionID] = owner
+	m.mu.Unlock()
+	return owner
+}
+
+// idleSessionMCP stops the stdio MCP processes a session's tree started
+// when no client is attached to it and none of its sessions runs a turn:
+// in Claude Code they live as long as the process, which ends when its
+// terminal closes or its -p run finishes. The next use starts them again
+// with the same session variables.
+func (m *Module) idleSessionMCP(ctx context.Context, sessionID string) {
+	if sessionID == "" || m.pool == nil {
+		return
+	}
+	owner := m.mcpOwner(ctx, sessionID)
+	if len(m.pool.SessionStates(owner)) == 0 {
+		return // no process of its own
+	}
+	tree := []string{owner}
+	m.mu.Lock()
+	for id, o := range m.mcpOwners {
+		if o == owner && id != owner {
+			tree = append(tree, id)
+		}
+	}
+	m.mu.Unlock()
+	for _, id := range tree {
+		if atts, err := m.app.SessionAttachments(ctx, id); err != nil || len(atts) > 0 {
+			return
+		}
+		if sess, err := m.app.SessionGet(ctx, id); err == nil && sess.CurrentTurnID != "" && !sess.Status.Terminal() {
+			return
+		}
+	}
+	m.pool.DropSession(owner)
+}
+
+// dropSessionMCP stops the stdio MCP processes of a session that ended
+// (a subagent's are its main session's: nothing to stop).
+func (m *Module) dropSessionMCP(sessionID string) {
+	if sessionID == "" || m.pool == nil {
+		return
+	}
+	m.mu.Lock()
+	for id, owner := range m.mcpOwners {
+		if id == sessionID || owner == sessionID {
+			delete(m.mcpOwners, id)
+		}
+	}
+	for k := range m.mcpWasConnected {
+		if strings.Contains(k, "\x01"+sessionID+"\x00") { // mcp.SessionKey + "\x00" + server
+			delete(m.mcpWasConnected, k)
+		}
+	}
+	m.mu.Unlock()
+	m.pool.DropSession(sessionID)
 }
 
 // firstSeen records an event id and reports whether it is new

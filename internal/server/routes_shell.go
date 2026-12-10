@@ -3,7 +3,10 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"strings"
+
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/settings"
 
 	"github.com/sxh-io/sxh/internal/domain/attachment"
@@ -18,8 +21,13 @@ import (
 func init() {
 	RegisterRoutes("shell", shellRoutes)
 	RegisterFeatures("shell_user", "shell_snapshot", "shell_cwd", "shell_call_timeout", "shell_description",
-		"shell_launch_env", "shell_output_file", "sandbox", "session_move", "sandbox_update", "cd_rules")
+		"shell_launch_env", "shell_output_file", "sandbox", "session_move", "sandbox_update", "cd_rules", "session_child_env")
 	RegisterFeatures(FeatureShellOneStream)
+}
+
+// childEnvPlaces are the places of session.child_env.
+var childEnvPlaces = map[string]envx.Place{
+	"bash": envx.PlaceBash, "hook": envx.PlaceHook, "mcp": envx.PlaceMCP, "statusline": envx.PlaceStatusLine,
 }
 
 // FeatureShellOneStream: the model's Bash commands write stdout
@@ -52,6 +60,33 @@ func shellRoutes(s *Server) []RouteSpec {
 				st.Env = masked
 			}
 			return st, nil
+		}},
+		{Method: methods.SessionChildEnv, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				Place     string `json:"place"`
+			}
+			if rerr := DecodeParams(params, &p); rerr != nil {
+				return nil, rerr
+			}
+			place, ok := childEnvPlaces[p.Place]
+			if !ok {
+				return nil, jsonrpc.InvalidParams(`place must be "bash", "hook", "mcp" or "statusline"`)
+			}
+			if p.SessionID == "" {
+				return nil, jsonrpc.InvalidParams("session_id is required")
+			}
+			list := app.ChildEnv(ctx, p.SessionID, place)
+			if list == nil {
+				return nil, MapError(application.ErrNotFound)
+			}
+			env := make(map[string]string, len(list))
+			for _, kv := range list {
+				if k, v, ok := strings.Cut(kv, "="); ok {
+					env[k] = v
+				}
+			}
+			return map[string]any{"session_id": p.SessionID, "place": p.Place, "env": env}, nil
 		}},
 		{Method: methods.SandboxStatus, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {

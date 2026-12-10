@@ -53,6 +53,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		ci.closeConn()
 		s.hub.remove(ci)
 		_ = conn.Close()
+		s.connGone(ci)
 	}()
 
 	stall := s.stallTimeout

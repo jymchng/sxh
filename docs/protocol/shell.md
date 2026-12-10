@@ -197,8 +197,17 @@ A command's environment is built from these layers. A later layer wins:
 2. what the shell snapshot exports;
 3. the session's **launch environment** (below);
 4. entries from registered providers (`Services.RegisterShellEnvProvider`),
-   among them `SXH_EFFORT`, the session's effective effort level when one
-   applies (Claude Code's `CLAUDE_EFFORT`; AGENT-19);
+   among them the session's variables Claude Code 2.1.341 sets for its Bash
+   commands (ENV-02), each under its Claude Code name and its `SXH_` name:
+   `CLAUDE_CODE_SESSION_ID` (the main session's id for a subagent),
+   `CLAUDECODE`/`SXHCODE=1`, `CLAUDE_CODE_ENTRYPOINT` (`cli`, or `sdk-cli`
+   for -p and SDK sessions), `AI_AGENT=sxh_<version, dots as
+   dashes>_agent`, `SXH_VERSION`, `CLAUDE_CODE_CHILD_SESSION=1`,
+   `CLAUDE_CODE_SESSION_ATTENDED`, `CLAUDE_PID` (sxh-daemon's pid),
+   `CLAUDE_EFFORT`, the session's effective effort level when one applies
+   (AGENT-19), `CLAUDE_CODE_EXECPATH` (the sxh binary), `GIT_EDITOR=true`,
+   `COREPACK_ENABLE_AUTO_PIN=0` and `NoDefaultCurrentDirectoryInExePath=1`;
+   and the exports of a SessionStart hook's `CLAUDE_ENV_FILE`;
 5. the settings `env` map (`ShellConfig.ExtraEnv`), for `Bash`.
 
 Layers 3 to 5 are exported again after the snapshot is sourced, so the rc
@@ -463,6 +472,7 @@ alone does not turn it on.
 | `session.env.set` | — | approver (`session_id`) |
 | `session.cwd.set` | — | controller (`session_id`) |
 | `session.move` | — | approver (`session_id`) |
+| `session.child_env` | — | — (read) |
 | `session.create` with `env` | approver | — |
 
 ### `shell.status`
@@ -541,6 +551,33 @@ Code's text and moves nothing:
 settings`, `shared project settings`, `project local settings`,
 `enterprise managed settings`, `command line arguments`), or `daemon
 configuration`, `workspace rules`, `current session`.
+
+### `session.child_env`
+
+Feature `session_child_env`. Params: `{session_id, place}`, `place` one of
+`bash`, `hook`, `mcp`, `statusline`. Returns the variables the session gives
+the child processes it starts at that place, as Claude Code 2.1.341 sets
+them there (ENV-01 to ENV-04): `{session_id, place, env: {NAME: value}}`.
+Only these variables: the daemon's own environment is not included.
+
+| Variable (and its `SXH_` name) | bash | hook | mcp | statusline |
+|---|---|---|---|---|
+| `CLAUDE_CODE_SESSION_ID` (`SXH_SESSION_ID`) | x | x | x | x |
+| `CLAUDECODE` (`SXHCODE`) | x | x | x | x |
+| `CLAUDE_CODE_ENTRYPOINT` (`SXH_ENTRYPOINT`) | x | x | x | x |
+| `AI_AGENT`, `SXH_VERSION` | `_agent` | `_harness` | `_harness` | `_harness` |
+| `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_SESSION_ATTENDED`, `CLAUDE_PID` | x | x | | x |
+| `CLAUDE_EFFORT` (`SXH_EFFORT`) | x | | | x |
+| `CLAUDE_PROJECT_DIR` (`SXH_PROJECT_DIR`) | | x | x | x |
+| `CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS` | | | x | |
+| `CLAUDE_CODE_EXECPATH`, `GIT_EDITOR=true` | x | | | |
+| `COREPACK_ENABLE_AUTO_PIN=0`, `NoDefaultCurrentDirectoryInExePath=1` | x | x | x | x |
+
+A hook gets `CLAUDE_EFFORT` only when its event carries an effort, so the
+`hook` place leaves it out. The terminal UI asks for `statusline` before
+each run of the statusLine command and adds the result to the command's
+environment. Errors: `-32602` for an unknown place or a missing
+`session_id`, `-32001` for an unknown session.
 
 ## Events
 

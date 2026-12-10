@@ -23,6 +23,7 @@ import (
 	"github.com/sxh-io/sxh/internal/jsrt"
 	"github.com/sxh-io/sxh/internal/mods/host"
 	"github.com/sxh-io/sxh/internal/plugins"
+	"github.com/sxh-io/sxh/internal/version"
 )
 
 // $.process: commands on the host by argument vector, no shell, with the
@@ -376,15 +377,19 @@ func hookEnv(c *host.Call) (host.Value, error) {
 			o.Set(k, val)
 		}
 	}
-	o.Set("CLAUDECODE", "1")
-	add("CLAUDE_CODE_SESSION_ID", c.Session.ID)
-	add("CLAUDE_CODE_CHILD_SESSION", "1")
-	attended := "0"
+	// A command hook's session variables (envx.SessionEnv, Claude Code
+	// 2.1.341).
+	entry := envx.EntrypointSDKCLI
 	if c.Session.IsInteractive {
-		attended = "1"
+		entry = envx.EntrypointCLI
 	}
-	add("CLAUDE_CODE_SESSION_ATTENDED", attended)
-	add("CLAUDE_PID", strconv.Itoa(os.Getpid()))
+	for _, kv := range envx.SessionEnv(envx.PlaceHook, envx.SessionVars{
+		SessionID: c.Session.ID, Entrypoint: entry, Attended: c.Session.IsInteractive,
+		ProjectDir: cwdOf(c), PID: os.Getpid(), Version: version.Version,
+	}) {
+		k, val, _ := strings.Cut(kv, "=")
+		o.Set(k, val)
+	}
 	add("CLAUDE_PROJECT_DIR", cwdOf(c))
 	add("CLAUDE_PLUGIN_ROOT", c.Mod.Root)
 	if c.Session.ConfigDir != "" {
