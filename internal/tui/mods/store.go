@@ -54,15 +54,6 @@ type Changed struct {
 	Placed   []Placed      `json:"placed,omitempty"`
 	// Bar are the `place: 'bar'` toast lines on show.
 	Bar []ToastSpec `json:"bar,omitempty"`
-	// Builtins are sxh's built-in features and whether each is on
-	// (/plugin's Built-in tab; area 3 owns the setting).
-	Builtins []BuiltinState `json:"builtins,omitempty"`
-}
-
-// BuiltinState is one built-in feature's switch ("cc-plugin-diff").
-type BuiltinState struct {
-	ID      string `json:"id"`
-	Enabled bool   `json:"enabled"`
 }
 
 // Placed is a row a plugin placed in the transcript ($.ui.place).
@@ -247,14 +238,6 @@ func NewStore() *Store { return &Store{cache: map[SiteKey]*cached{}} }
 // Apply takes the daemon's hooked set.
 func (s *Store) Apply(c Changed) {
 	s.Mods, s.Sites, s.Keys, s.PromptEvents = c.Mods, c.Sites, c.Keys, c.PromptEvents
-	if c.Builtins != nil {
-		s.BuiltinOff = map[string]bool{}
-		for _, b := range c.Builtins {
-			if !b.Enabled {
-				s.BuiltinOff[b.ID] = true
-			}
-		}
-	}
 	if c.Statuses != nil {
 		s.statuses = nil
 		for _, st := range c.Statuses {

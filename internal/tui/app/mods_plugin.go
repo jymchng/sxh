@@ -2,30 +2,39 @@ package app
 
 // Mods (area 5): /plugin. The dim `N mods active · names` line over the
 // tabs, and the Built-in tab's switches (owner decision: sxh's built-in
-// features, native Go code, each can be switched off through the
-// daemon).
+// features stay native Go code; each is switched by its enabledPlugins
+// entry through plugin.disable / plugin.enable, area 3).
 
 import (
-	"maps"
-
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	plugdlg "github.com/sxh-io/sxh/internal/tui/dialogs/plugins"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
-// The daemon method that switches a built-in feature (area 3 owns it;
-// requested in docs/mods/interfaces.md, "Area 5 needs").
-const methodBuiltinSet = "mods.builtin_set"
-
-// modsPluginState is what /plugin shows of the mods.
+// modsPluginState is what /plugin shows of the mods: the loaded mods,
+// and the built-ins switched off (a switch just sent counts at once).
 func (m *Model) modsPluginState() ([]string, map[string]bool) {
-	if !m.modsOn() {
-		return nil, nil
+	var active []string
+	if m.modsOn() {
+		active = modsOf(m).st.Active()
 	}
-	st := modsOf(m).st
-	return st.Active(), maps.Clone(st.BuiltinOff)
+	pending := modsOf(m).builtinSent
+	off := map[string]bool{}
+	for _, b := range plugdlg.Builtins {
+		if b.Sub {
+			continue
+		}
+		on := m.prefs.Bool(prefs.U("enabledPlugins", b.ID), true)
+		if v, ok := pending[b.ID]; ok {
+			on = v
+		}
+		if !on {
+			off[b.ID] = true
+		}
+	}
+	return active, off
 }
 
 // modsSyncPluginDialog refreshes an open /plugin.
@@ -42,38 +51,40 @@ func init() {
 		}
 		return func(m *Model, msg tea.Msg) tea.Cmd { return m.modsToggleBuiltin(msg.(plugdlg.ToggleBuiltin)) }
 	})
-}
-
-// modsToggleBuiltin switches a built-in feature; the daemon answers
-// with the new mods.list (mods.changed follows for other clients).
-func (m *Model) modsToggleBuiltin(t plugdlg.ToggleBuiltin) tea.Cmd {
-	st := modsOf(m).st
-	if !m.gate(gateModsBuiltins) {
-		if d, ok := m.dlg.Get(plugdlg.ID).(*plugdlg.Dialog); ok {
-			d.Flash("This sxh-daemon cannot switch built-in plugins off", theme.Warning)
+	// A settings change (the switch written, or edited elsewhere)
+	// redraws the tab.
+	RegisterUpdateHook(func(m *Model, _ tea.Msg) tea.Cmd {
+		if m.dlg.Get(plugdlg.ID) != nil {
+			m.modsSyncPluginDialog()
 		}
 		return nil
+	})
+}
+
+// modsToggleBuiltin switches a built-in feature.
+func (m *Model) modsToggleBuiltin(t plugdlg.ToggleBuiltin) tea.Cmd {
+	u := modsOf(m)
+	if u.builtinSent == nil {
+		u.builtinSent = map[string]bool{}
 	}
-	// Show the switch at once; the answer confirms it.
-	if st.BuiltinOff == nil {
-		st.BuiltinOff = map[string]bool{}
-	}
-	if t.On {
-		delete(st.BuiltinOff, t.ID)
-	} else {
-		st.BuiltinOff[t.ID] = true
-	}
+	u.builtinSent[t.ID] = t.On
 	m.modsSyncPluginDialog()
-	params := map[string]any{"session_id": m.sid(), "id": t.ID, "enabled": t.On}
-	return call(m, methodBuiltinSet, params, func(m *Model, _ struct{}, err error) tea.Cmd {
+	method := "plugin.disable"
+	if t.On {
+		method = "plugin.enable"
+	}
+	return call(m, method, m.pluginParams(t.ID, ""), func(m *Model, _ struct{}, err error) tea.Cmd {
+		u := modsOf(m)
+		delete(u.builtinSent, t.ID)
 		if err != nil {
 			if d, ok := m.dlg.Get(plugdlg.ID).(*plugdlg.Dialog); ok {
 				d.Flash(err.Error(), theme.Error)
 			}
+		} else if m.prefs.Bool(prefs.U("enabledPlugins", t.ID), true) != t.On {
+			// Until the settings reload says so, keep what was asked.
+			u.builtinSent[t.ID] = t.On
 		}
-		return m.modsList()
+		m.modsSyncPluginDialog()
+		return nil
 	})
 }
-
-// gateModsBuiltins is the daemon feature that has mods.builtin_set.
-const gateModsBuiltins = string(daemonlink.GateModsBuiltins)

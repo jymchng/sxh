@@ -99,11 +99,11 @@ func TestBuiltinTabSpaceToggles(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("Space sent nothing")
 	}
-	if got := cmd(); got != (ToggleBuiltin{ID: "cc-plugin-example-prompts", On: false}) {
+	if got := cmd(); got != (ToggleBuiltin{ID: "cc-plugin-example-prompts@builtin", On: false}) {
 		t.Fatalf("got %#v", got)
 	}
-	d.SetMods(nil, map[string]bool{"cc-plugin-plugin-authoring": true})
-	if d.BuiltinOn("cc-plugin-plugin-authoring/plugin-authoring") {
+	d.SetMods(nil, map[string]bool{"cc-plugin-plugin-authoring@builtin": true})
+	if d.BuiltinOn("cc-plugin-plugin-authoring@builtin/plugin-authoring") {
 		t.Fatal("the MCP row stays on under a switched-off plugin")
 	}
 	if s := screen(d, env); !strings.Contains(s, "◯ Plugin authoring") || strings.Contains(s, "mods active") {

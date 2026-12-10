@@ -15,8 +15,10 @@ package plugins
 //	    ✔ └ plugin-authoring  MCP
 //
 // The features are sxh's own Go code; Space switches one off or on
-// through the daemon (ToggleBuiltin), which keeps the choice in the
-// settings as Claude Code does (enabledPlugins "<id>@builtin": false).
+// through the daemon (ToggleBuiltin → plugin.disable / plugin.enable
+// with the id), which keeps the choice in the settings as Claude Code
+// does (enabledPlugins "<id>@builtin": false; area 3,
+// internal/plugins/builtins.go).
 // Above every tab, "N mods active · names" names the loaded mods.
 
 import (
@@ -31,8 +33,9 @@ import (
 
 // Builtin is one built-in feature of the tab.
 type Builtin struct {
-	// ID is Claude Code's plugin id ("cc-plugin-diff"); a sub-row (the
-	// MCP server of a plugin) is "<id>/<name>".
+	// ID is Claude Code's plugin id, the enabledPlugins key
+	// ("cc-plugin-diff@builtin"); a sub-row (a part of a plugin) is
+	// "<id>/<name>" and switches with its plugin.
 	ID          string
 	Group       string
 	Name        string
@@ -43,16 +46,16 @@ type Builtin struct {
 
 // Builtins are the rows of the Built-in tab, in Claude Code's order.
 var Builtins = []Builtin{
-	{ID: "cc-plugin-example-prompts", Group: "Interface", Name: "Example prompts", Description: "The example in an empty prompt"},
-	{ID: "cc-plugin-tips", Group: "Interface", Name: "Spinner tips", Description: "The tip line under the spinner"},
-	{ID: "cc-plugin-verbs", Group: "Interface", Name: "Spinner verbs", Description: "The words beside the spinner"},
-	{ID: "cc-plugin-title-mark", Group: "Interface", Name: "Tab title mark", Description: "The busy mark in the tab title"},
-	{ID: "cc-plugin-terminal-progress", Group: "Interface", Name: "Terminal progress", Description: "The busy bar while Claude works"},
-	{ID: "cc-plugin-diff", Group: "Commands", Name: "Diff", Description: "/diff, changed files and hunks"},
-	{ID: "cc-plugin-promos", Group: "Commands", Name: "Extras", Description: "/stickers and other extras"},
-	{ID: "cc-plugin-agents-md", Group: "What Claude sees", Name: "AGENTS.md", Description: "AGENTS.md as project instructions"},
-	{ID: "cc-plugin-plugin-authoring", Group: "Skills and agents", Name: "Plugin authoring", Description: "How to write and debug plugins"},
-	{ID: "cc-plugin-plugin-authoring/plugin-authoring", Group: "Skills and agents", Name: "plugin-authoring", Description: "MCP", Sub: true},
+	{ID: "cc-plugin-example-prompts@builtin", Group: "Interface", Name: "Example prompts", Description: "The example in an empty prompt"},
+	{ID: "cc-plugin-tips@builtin", Group: "Interface", Name: "Spinner tips", Description: "The tip line under the spinner"},
+	{ID: "cc-plugin-verbs@builtin", Group: "Interface", Name: "Spinner verbs", Description: "The words beside the spinner"},
+	{ID: "cc-plugin-title-mark@builtin", Group: "Interface", Name: "Tab title mark", Description: "The busy mark in the tab title"},
+	{ID: "cc-plugin-terminal-progress@builtin", Group: "Interface", Name: "Terminal progress", Description: "The busy bar while Claude works"},
+	{ID: "cc-plugin-diff@builtin", Group: "Commands", Name: "Diff", Description: "/diff, changed files and hunks"},
+	{ID: "cc-plugin-promos@builtin", Group: "Commands", Name: "Extras", Description: "/stickers and other extras"},
+	{ID: "cc-plugin-agents-md@builtin", Group: "What Claude sees", Name: "AGENTS.md", Description: "AGENTS.md as project instructions"},
+	{ID: "cc-plugin-plugin-authoring@builtin", Group: "Skills and agents", Name: "Plugin authoring", Description: "How to write and debug plugins"},
+	{ID: "cc-plugin-plugin-authoring@builtin/plugin-authoring", Group: "Skills and agents", Name: "plugin-authoring", Description: "MCP", Sub: true},
 }
 
 // ToggleBuiltin asks the app to switch a built-in feature on or off.
@@ -133,9 +136,10 @@ func (d *Dialog) builtinNotes(env dialogs.Env, w int) []string {
 
 const builtinHint = "↑/↓ to navigate · ←/→ to switch · Space to toggle · f to favorite · / to search · Enter to select · Esc to close"
 
-// builtinToggle is Space on a row.
+// builtinToggle is Space on a row (a part switches its plugin).
 func (d *Dialog) builtinToggle(env dialogs.Env) ToggleBuiltin {
 	id := strings.TrimPrefix(d.Current(env), builtinPrefix)
+	id, _, _ = strings.Cut(id, "/")
 	return ToggleBuiltin{ID: id, On: !d.BuiltinOn(id)}
 }
 
@@ -171,6 +175,7 @@ func (d *Dialog) builtinChoose(k string, o dialogs.Option) (tea.Cmd, bool) {
 	if o.Value != "toggle" {
 		return nil, true
 	}
+	id, _, _ = strings.Cut(id, "/")
 	t := ToggleBuiltin{ID: id, On: !d.BuiltinOn(id)}
 	return func() tea.Msg { return t }, true
 }

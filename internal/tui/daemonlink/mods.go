@@ -24,12 +24,7 @@ func init() {
 	RegisterGate(GateMods, []string{"mods.list"})
 	RegisterGate(GateModsRender, []string{"mods.render"})
 	RegisterGate(GateModsClient, []string{"mods.reply"})
-	RegisterGate(GateModsBuiltins, []string{"mods.builtin_set"})
 }
-
-// GateModsBuiltins: the daemon switches built-in features
-// (mods.builtin_set, /plugin's Built-in tab).
-const GateModsBuiltins Gate = "mods_builtins"
 
 // ModsViewport is e.viewport of a render: the room the site's surface
 // has, absent until measured.

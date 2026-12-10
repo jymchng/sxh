@@ -50,6 +50,9 @@ type modsUI struct {
 	barShown string
 	// hotReload is the question on screen.
 	hotReload string
+	// builtinSent are the built-in switches sent, until the settings
+	// show them.
+	builtinSent map[string]bool
 }
 
 func modsOf(m *Model) *modsUI {
