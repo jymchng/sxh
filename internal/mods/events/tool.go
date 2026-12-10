@@ -931,8 +931,18 @@ func registerJudge(*application.Services) {
 		if h == nil {
 			return classify(ctx, req)
 		}
-		e := checkInput(tools.Call{Name: req.Check.Tool, CallID: req.Check.CallID}, req.Check, agentID)
-		e.Set("approver", "classifier")
+		// Claude Code 2.1.341 sends { tool, input, tool_use_id } (live).
+		var input host.Value = jsrt.NewObject()
+		if v, err := jsrt.FromJSON(req.Check.Input); err == nil && v != nil {
+			input = v
+		}
+		e := jsrt.NewObject("tool", req.Check.Tool, "input", input)
+		if req.Check.CallID != "" {
+			e.Set("tool_use_id", req.Check.CallID)
+		}
+		if agentID != "" {
+			e.Set("agentId", agentID)
+		}
 		var coreRes permissions.ClassifyResult
 		var coreErr error
 		var writer string
@@ -952,36 +962,31 @@ func registerJudge(*application.Services) {
 			return classify(ctx, req)
 		}
 		reason := jsrt.StringField(r, "reason")
+		// Live (Claude Code 2.1.341, auto mode, -p and the terminal): a
+		// hook's deny is "Permission to use Bash denied by plugin
+		// <plugin>: <reason>"; its ask prompts the person, a deny where
+		// nobody can be asked; its allow runs the call (with or without
+		// next(e), the classifier giving no verdict).
+		plugin := writer
 		switch jsrt.StringField(r, "decision") {
 		case "allow":
-			// A hook's allow is held to what a tool.check allow is: the
-			// classifier still decides (a call this plugin made with
-			// $.agent.call aside, which sxh's engine does not make yet).
-			if !ran {
-				return classify(ctx, req)
-			}
-			if writer != "" {
-				return coreRes, coreErr
+			if ran && writer != "" && coreErr == nil && coreRes.Block {
+				// Held to a tool.check allow: the classifier's block
+				// stands (the d.ts; not reachable live without a
+				// classifier).
+				return coreRes, nil
 			}
 			return permissions.ClassifyResult{Model: coreRes.Model}, nil
 		case "deny":
-			if coreRes.Block && (reason == "" || reason == coreRes.Reason) {
-				return coreRes, nil
+			if plugin == "" { // the classifier's own block, passed on
+				return coreRes, coreErr
 			}
-			if writer != "" && reason != "" {
-				reason = writer + ": " + reason
-			}
-			return permissions.ClassifyResult{Block: true, Reason: reason, Category: "plugin", Model: coreRes.Model}, nil
+			return permissions.ClassifyResult{Block: true, Plugin: plugin, Reason: reason, Category: "plugin", Model: coreRes.Model}, nil
 		}
-		if coreErr != nil && (reason == "" || reason == coreErr.Error()) {
+		if plugin == "" { // the classifier's own ask: no verdict
 			return coreRes, coreErr
 		}
-		// A hook's ask puts the call to the person (a deny where nobody
-		// can be asked: the prompt path settles that).
-		if reason != "" && writer != "" {
-			reason = writer + ": " + reason
-		}
-		return permissions.ClassifyResult{Ask: true, Reason: reason, Model: coreRes.Model}, nil
+		return permissions.ClassifyResult{Ask: true, Plugin: plugin, Reason: reason, Model: coreRes.Model}, nil
 	}
 }
 

@@ -246,13 +246,13 @@ export const register = (on) => {
 	req := func(cmd string) permissions.ClassifyRequest {
 		return permissions.ClassifyRequest{Check: tools.CheckRequest{SessionID: "ev-misc", Tool: "Bash", Input: json.RawMessage(`{"command":"` + cmd + `"}`)}}
 	}
-	if r, err := permissions.ModsJudgeOf(context.Background(), req("curl"), classify); err != nil || !r.Block || r.Reason != "m: no network" {
+	if r, err := permissions.ModsJudgeOf(context.Background(), req("curl"), classify); err != nil || !r.Block || r.Plugin != "m" || r.Reason != "no network" {
 		t.Fatalf("judge deny: %+v %v", r, err)
 	}
-	if r, err := permissions.ModsJudgeOf(context.Background(), req("ls"), classify); err != nil || !r.Block || r.Reason != "classifier says no" {
-		t.Fatalf("judge allow (held to a tool.check allow: the classifier decides): %+v %v", r, err)
+	if r, err := permissions.ModsJudgeOf(context.Background(), req("ls"), classify); err != nil || r.Block {
+		t.Fatalf("judge allow (runs the call, as live): %+v %v", r, err)
 	}
-	if r, err := permissions.ModsJudgeOf(context.Background(), req("push"), classify); err != nil || !r.Ask || r.Reason != "m: pushing?" {
+	if r, err := permissions.ModsJudgeOf(context.Background(), req("push"), classify); err != nil || !r.Ask || r.Plugin != "m" || r.Reason != "pushing?" {
 		t.Fatalf("judge ask: %+v %v", r, err)
 	}
 }

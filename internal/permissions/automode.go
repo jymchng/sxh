@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path"
 	"strings"
@@ -57,7 +58,9 @@ type ClassifyResult struct {
 	// Ask: a tool.judge hook put the call to the person (Claude Code
 	// 2.1.339: "ask puts it to a person, a deny where nobody can be
 	// asked"); Reason is the prompt's.
-	Ask      bool
+	Ask bool
+	// Plugin: the plugin whose tool.judge hook answered Block or Ask.
+	Plugin   string
 	Reason   string
 	Category string
 	Stage    int
@@ -66,6 +69,9 @@ type ClassifyResult struct {
 
 // ClassifyFunc reviews one call. An error means no verdict.
 type ClassifyFunc func(ctx context.Context, req ClassifyRequest) (ClassifyResult, error)
+
+// ErrNoClassifier: no classifier runs for this session.
+var ErrNoClassifier = errors.New("No classifier runs for this session")
 
 // ModsJudge raises tool.judge where the classifier runs (set by
 // internal/mods/events): classify is the classifier's own review.
@@ -348,22 +354,41 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 			"classifier": map[string]any{"unavailable": true, "model": model, "error": cause},
 		})
 	}
-	if s.classify == nil {
+	creq := ClassifyRequest{Check: req, Query: q, AskReason: v.Reason}
+	classify := s.classify
+	if classify == nil {
+		// A plugin's tool.judge still hears the call (Claude Code 2.1.341:
+		// its next(e) answers ask, "No classifier runs for this session").
+		classify = func(context.Context, ClassifyRequest) (ClassifyResult, error) {
+			return ClassifyResult{}, ErrNoClassifier
+		}
+	}
+	res, cerr := ModsJudgeOf(ctx, creq, classify) // mods: tool.judge
+	if errors.Is(cerr, ErrNoClassifier) {
 		// No classifier runs for this session: Claude Code's words.
 		return blockedWith(s.denials.noVerdict(req.SessionID, req.MessageID, fingerprint), AutoUnavailableLatest,
 			tools.AutoNoCheckMessage(q.Tool), map[string]any{
 				"classifier": map[string]any{"unavailable": true, "model": "", "error": "no classifier is configured"},
 			})
 	}
-	creq := ClassifyRequest{Check: req, Query: q, AskReason: v.Reason}
-	res, cerr := ModsJudgeOf(ctx, creq, s.classify) // mods: tool.judge
 	if ctx.Err() != nil {
 		return true, false, "approval cancelled", ctx.Err()
 	}
-	if cerr == nil && res.Ask { // mods: a tool.judge hook asks the person
+	if cerr == nil && res.Plugin != "" && (res.Block || res.Ask && (q.DenyInsteadOfPrompting || withoutPrompt(ctx))) {
+		// mods: a plugin's tool.judge hook denied, or asked where nobody
+		// can be asked: Claude Code 2.1.341's words ("Permission to use
+		// Bash denied by plugin <plugin>: <reason>").
+		why := "Permission to use " + q.Tool + " denied by plugin " + res.Plugin
 		if r := strings.TrimSpace(res.Reason); r != "" {
-			v.Reason = r
+			why += ": " + r
 		}
+		bv := *v
+		bv.Effect, bv.Source, bv.RuleID, bv.Reason = Deny, SourcePlugin, "", why
+		s.recordBlockedWith(ctx, req, q, bv, map[string]any{"plugin": res.Plugin})
+		return true, false, tools.Bare(why), nil
+	}
+	if cerr == nil && res.Ask { // mods: a tool.judge hook asks the person
+		// The person is asked with the call's own prompt.
 		return false, false, "", nil
 	}
 	if cerr != nil {

@@ -5994,7 +5994,7 @@
     "impl": "internal/permissions/automode.go ModsJudge; internal/mods/events/tool.go registerJudge; internal/mods/events/tool.go registerJudge; internal/permissions/automode.go ClassifyResult.Ask",
     "notes": "",
     "status": "done",
-    "tests": "TestSkillOfferJudge, TestSkillOfferJudge"
+    "tests": "TestSkillOfferJudge, TestSkillOfferJudge, internal/permissions TestModsJudgeOutcomes"
   },
   "MOD-32": {
     "impl": "internal/mods/events/tool.go toolFilter, modsDeferral; internal/extensions/module/mcp_toolsearch.go",
