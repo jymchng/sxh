@@ -65,6 +65,26 @@ func init() {
 	keymap.RegisterBinding(keymap.Binding{Context: keymap.Confirm, Keys: "ctrl+e", Action: ActionEditInput})
 }
 
+// ModeLongNames are Claude Code 2.1.339's long permission-mode names
+// (bundle table Zs), drawn bold in "Yes, and switch to <name> for this
+// session".
+var ModeLongNames = map[string]string{
+	"default":           "default (ask each time)",
+	"acceptEdits":       "accept edits (auto-approve file edits and common file commands)",
+	"auto":              "auto (no routine prompts; a reviewer model screens actions)",
+	"dontAsk":           "don't ask (auto-deny anything that would prompt)",
+	"plan":              "plan mode (research and propose changes without making them)",
+	"bypassPermissions": "BYPASS PERMISSIONS (no further prompts)",
+}
+
+// switchModeLabel is Claude Code's setModeRow label.
+func switchModeLabel(mode string) string {
+	if n := ModeLongNames[mode]; n != "" {
+		return "Yes, and switch to " + n + " for this session"
+	}
+	return ""
+}
+
 // thenAcceptEditsLabel is Claude Code's approve-and-switch option (tui/13).
 const thenAcceptEditsLabel = "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)"
 
@@ -146,7 +166,7 @@ func NewPermission(env Env, a *state.Approval, o PermissionOptions) *Permission 
 		if !carried {
 			for _, m := range a.ThenModes {
 				if m == "acceptEdits" {
-					opts = append(opts, Option{Label: thenAcceptEditsLabel, Value: "then:" + m})
+					opts = append(opts, Option{Label: thenAcceptEditsLabel, Value: "then:" + m, Bold: ModeLongNames[m]})
 				}
 			}
 		}
@@ -157,12 +177,16 @@ func NewPermission(env Env, a *state.Approval, o PermissionOptions) *Permission 
 					continue
 				}
 				label := term.Sanitize(g.Label, term.Inline)
+				if label == "" && once {
+					label = switchModeLabel(g.ThenMode)
+				}
 				if label == "" {
 					label = "Yes, and don't ask again (" + g.Scope + ")"
 				}
 				o := Option{Label: label, Value: "scope:" + g.Scope, Detail: term.Sanitize(g.Hint, term.Inline)}
 				if once {
 					o.Value = "then:" + g.ThenMode
+					o.Bold = ModeLongNames[g.ThenMode]
 				}
 				opts = append(opts, o)
 			}

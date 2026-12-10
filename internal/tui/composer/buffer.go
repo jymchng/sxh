@@ -68,13 +68,13 @@ func snapBound(bounds []int, i int) int {
 	return best
 }
 
-// isWordRune classifies a rune for word motions: letters, digits, marks,
-// underscore, CJK ideographs and symbols such as emoji are word runes;
-// whitespace and ASCII punctuation separate words.
+// isWordRune classifies a rune for word motions as Bash (readline) does,
+// which Claude Code 2.1.339 always follows (keybindingFlavor is a no-op
+// there): ASCII letters and digits are word runes, any other ASCII rune
+// (underscore included) separates words; letters, marks, CJK ideographs
+// and symbols such as emoji are word runes.
 func isWordRune(r rune) bool {
 	switch {
-	case r == '_':
-		return true
 	case unicode.IsSpace(r):
 		return false
 	case r < 0x80:

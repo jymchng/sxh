@@ -228,7 +228,7 @@ func TestL2SubmitStreamToolApprove(t *testing.T) {
 	}
 	x.startTurn("list the files here")
 	x.link.Emit(x.link.Ephemeral("message.delta", map[string]any{"turn_id": "turn-1", "delta": "Listing the "}))
-	x.link.Emit(x.link.Ephemeral("message.delta", map[string]any{"turn_id": "turn-1", "delta": "workspace now."}))
+	x.link.Emit(x.link.Ephemeral("message.delta", map[string]any{"turn_id": "turn-1", "delta": "workspace now.\n"}))
 	x.waitFor("Listing the workspace now.")
 	x.waitFor("esc to interrupt")
 
@@ -271,7 +271,7 @@ func TestL2ResizeMidStream(t *testing.T) {
 	x.waitFor("word word")
 	x.emu.Resize(60, 20)
 	x.link.Send(tea.WindowSizeMsg{Width: 60, Height: 20})
-	x.link.Emit(x.link.Ephemeral("message.delta", map[string]any{"turn_id": "turn-1", "delta": "END"}))
+	x.link.Emit(x.link.Ephemeral("message.delta", map[string]any{"turn_id": "turn-1", "delta": "END\n"}))
 	scr := x.waitFor("END")
 	for i, l := range strings.Split(strings.TrimRight(scr, "\n"), "\n") {
 		if ansi.StringWidth(l) > 60 {

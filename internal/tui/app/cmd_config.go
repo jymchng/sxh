@@ -297,6 +297,10 @@ func configRows() []configRow {
 		{id: "remoteMessageReceipts", label: "Delivery notices to and from cloud and Remote Control sessions", kind: cfgdlg.Menu,
 			pref: prefs.RemoteReceipts, def: "on", opts: sameOpts("on", "always", "off"), remove: "on", panelOnly: true, group: "messaging",
 			desc: "With always, there is no limit on how often delivery notices, local ones too, wake the model: two sessions can keep waking each other."},
+		// Experimental: shown while the session has agent teams
+		// (teammate_panes.go).
+		{id: "teammateMode", label: "Teammate mode", kind: cfgdlg.Enum, pref: prefs.TeammateMode, def: "auto",
+			opts: sameOpts(teammateModes...), hidden: func(m *Model) bool { return !agentTeamsOn(m) }},
 
 		// sxh's own preferences (the sxhTui object of the user settings).
 		{id: "motion", label: "Motion", kind: cfgdlg.Enum, pref: prefs.Motion, def: "full",

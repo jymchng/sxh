@@ -18,6 +18,9 @@ type Option struct {
 	Description string
 	Value       string
 	Disabled    bool
+	// Bold is a part of Label drawn bold (Claude Code's "Yes, and switch
+	// to <bold mode name> for this session").
+	Bold string
 }
 
 // Select is a numbered option list (design §2.4: `❯ 1. Yes`). It is a
@@ -200,14 +203,14 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 		}
 		for li, l := range lines {
 			var styled string
+			tok, plain := theme.Text, true
 			switch {
 			case s.Inert || o.Disabled:
-				styled = th.Render(theme.Subtle, l)
+				tok, plain = theme.Subtle, false
 			case focused:
-				styled = th.Render(theme.Suggestion, l)
-			default:
-				styled = l
+				tok, plain = theme.Suggestion, false
 			}
+			styled = boldPart(th, !plain, tok, l, o.Bold)
 			if placeholder {
 				// The typed part keeps the option's colour; the
 				// placeholder is dim.
@@ -247,4 +250,27 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 		}
 	}
 	return out
+}
+
+// boldPart renders l in tok (plain when styled is false) with the first
+// occurrence of bold drawn bold.
+func boldPart(th *theme.Theme, styled bool, tok theme.Token, l, bold string) string {
+	render := func(t string, b bool) string {
+		sp := theme.Spec{}
+		if styled {
+			sp = th.Spec(tok)
+		}
+		if b {
+			sp = sp.Merge(theme.Spec{Bold: true})
+		}
+		return sp.Render(t)
+	}
+	i := -1
+	if bold != "" {
+		i = strings.Index(l, bold)
+	}
+	if i < 0 {
+		return render(l, false)
+	}
+	return render(l[:i], false) + render(bold, true) + render(l[i+len(bold):], false)
 }

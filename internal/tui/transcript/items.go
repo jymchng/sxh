@@ -340,7 +340,7 @@ func closeTicks(txt string, from, n int) int {
 }
 
 // renderAssistant renders "● <markdown>" with continuation indent 2. The
-// detailed view stamps it first, right-aligned: "12:58:03 · <model>"
+// detailed view stamps it first, right-aligned: "12:58 PM <model>"
 // (server time, REND-15).
 func renderAssistant(it *state.Item, c RenderCtx) []string {
 	txt := it.Text()
@@ -362,9 +362,10 @@ func renderAssistant(it *state.Item, c RenderCtx) []string {
 	return out
 }
 
-// stampRow is the right-aligned "HH:MM:SS · model" row of the detailed view.
+// stampRow is the right-aligned "10:31 AM gpt-6-luna" row of the
+// detailed view (Claude Code 2.1.339).
 func stampRow(it *state.Item, c RenderCtx) string {
-	stamp := c.O.Clock.FormatSeconds(it.CreatedAt)
+	stamp := c.O.Clock.Format(it.CreatedAt)
 	model := ""
 	if c.S != nil {
 		if t := c.S.Turn(it.TurnID); t != nil && t.Model != "" {
@@ -374,7 +375,7 @@ func stampRow(it *state.Item, c RenderCtx) string {
 		}
 	}
 	if model = term.Sanitize(model, term.Inline); model != "" {
-		stamp += " " + c.O.Glyphs.Sep + " " + model
+		stamp += " " + model
 	}
 	stamp = term.Truncate(stamp, c.W)
 	return c.O.Theme.Render(theme.Subtle, term.PadLeft(stamp, c.W))

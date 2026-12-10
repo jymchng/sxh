@@ -383,10 +383,10 @@ func TestEffectiveModelOnAttach(t *testing.T) {
 		t.Fatalf("footer names the model:\n%s", f.screen())
 	}
 	// The welcome header names it (model-at-launch).
-	if f.m.o.Header.Model != "gpt-6-luna" || f.m.o.Header.Provider != "gateway" {
+	if f.m.o.Header.Model != "gpt-6-luna" || f.m.o.Header.Provider != "API Usage Billing" {
 		t.Fatalf("header %+v", f.m.o.Header)
 	}
-	if !strings.Contains(strings.Join(strings.Split(f.screen(), "\n")[:3], "\n"), "gpt-6-luna · gateway") {
+	if !strings.Contains(strings.Join(strings.Split(f.screen(), "\n")[:3], "\n"), "gpt-6-luna · API Usage Billing") {
 		t.Fatalf("header rows have no model:\n%s", f.screen())
 	}
 }
@@ -410,7 +410,7 @@ func TestNoModelShownWhenUnknown(t *testing.T) {
 // its working directory and model instead of keeping the first session's.
 func TestHeaderFollowsSessionSwap(t *testing.T) {
 	f := newTUI4Fixture(t, nil)
-	f.mustContain("gpt-6-luna · gateway", "~/src/calc")
+	f.mustContain("gpt-6-luna · API Usage Billing", "~/src/calc")
 	f.link.Snap = state.Snapshot{Session: state.SessionInfo{
 		ID: "ses-2", Name: "other", WorkspacePath: "/home/dev/src/other", Status: "ACTIVE",
 		Config: map[string]string{"model": "claude-opus-5-5", "provider": "anthropic"},
@@ -419,7 +419,7 @@ func TestHeaderFollowsSessionSwap(t *testing.T) {
 	if f.m.s.ID() != "ses-2" {
 		t.Fatalf("not swapped: %q", f.m.s.ID())
 	}
-	f.mustContain("claude-opus-5-5 · anthropic", "~/src/other")
+	f.mustContain("claude-opus-5-5 · API Usage Billing", "~/src/other")
 	if strings.Contains(f.screen(), "gpt-6-luna") || strings.Contains(f.screen(), "~/src/calc") {
 		t.Fatalf("header kept the previous session:\n%s", f.screen())
 	}
@@ -720,16 +720,16 @@ func TestHeaderEffort(t *testing.T) {
 		scriptModels(l)
 		l.Snap.Session.Config = map[string]string{"effort": "high"}
 	}, "model_switch")
-	if f.m.o.Header.Effort != "high" || !strings.Contains(head(f), "gpt-6-luna with high effort · gateway") {
+	if f.m.o.Header.Effort != "high" || !strings.Contains(head(f), "gpt-6-luna with high effort · API Usage Billing") {
 		t.Fatalf("header %+v:\n%s", f.m.o.Header, f.screen())
 	}
 	// A change of the session's effort shows at once; auto drops the words.
 	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"effort": "low"}}))
-	if !strings.Contains(head(f), "gpt-6-luna with low effort · gateway") {
+	if !strings.Contains(head(f), "gpt-6-luna with low effort · API Usage Billing") {
 		t.Fatalf("header after /effort low:\n%s", f.screen())
 	}
 	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"effort": ""}}))
-	if f.m.o.Header.Effort != "" || strings.Contains(head(f), "effort") || !strings.Contains(head(f), "gpt-6-luna · gateway") {
+	if f.m.o.Header.Effort != "" || strings.Contains(head(f), "effort") || !strings.Contains(head(f), "gpt-6-luna · API Usage Billing") {
 		t.Fatalf("header on auto: %+v\n%s", f.m.o.Header, f.screen())
 	}
 }

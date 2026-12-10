@@ -83,7 +83,7 @@ func (m *Model) renderStream(st *state.Stream, c RenderCtx) []string {
 		sc.closed = sc.split
 	}
 	open := bulletMD(raw[sc.closed:], c)
-	if !strings.HasSuffix(raw, "\n") {
+	if !strings.HasSuffix(raw, "\n") && m.streamOpen(st) {
 		// Hold back the row the newline has not finished.
 		open = trimBlankTail(open)
 		if len(open) > 0 {
@@ -233,4 +233,20 @@ func fenceOf(s string) string {
 		}
 	}
 	return ""
+}
+
+// streamOpen reports a text block still streaming: no tool call,
+// thinking or retry followed the text (a delta clears the phase), and
+// its turn runs. Claude Code shows a block's last row once the block
+// ends.
+func (m *Model) streamOpen(st *state.Stream) bool {
+	if st.Phase != "" || st.Retry != nil {
+		return false
+	}
+	if m.s != nil {
+		if t := m.s.Turn(st.TurnID); t != nil && t.Status != state.TurnRunning {
+			return false
+		}
+	}
+	return true
 }
