@@ -552,14 +552,17 @@ func numberLines(content string, start int) string {
 
 // readLines reads the lines [start, start+limit) of src (limit 0: to the
 // end), counts them all, and checks the text: Claude Code's encoding
-// detection (UTF-16LE behind its byte-order mark, else UTF-8, a UTF-8
+// detection (UTF-32LE refused, UTF-16LE behind its byte-order mark, else UTF-8, a UTF-8
 // byte-order mark dropped) and its notes on text that is not plain
 // UTF-8. maxSelected bounds the bytes of the lines kept.
 func readLines(src io.Reader, start, limit int, maxSelected int64) (textFile, error) {
 	br := bufio.NewReaderSize(src, 64<<10)
 	head, _ := br.Peek(readBinaryProbe)
 	tf := textFile{startLine: start + 1}
-	if len(head) >= 2 && head[0] == 0xFF && head[1] == 0xFE {
+	// UTF-32LE starts with the UTF-16LE mark followed by two NULs
+	// (Claude Code 2.1.341 checks it first and leaves it undecoded).
+	utf32le := len(head) >= 4 && head[0] == 0xFF && head[1] == 0xFE && head[2] == 0 && head[3] == 0
+	if len(head) >= 2 && head[0] == 0xFF && head[1] == 0xFE && !utf32le {
 		data, err := io.ReadAll(br)
 		if err != nil {
 			return tf, err
@@ -570,6 +573,8 @@ func readLines(src io.Reader, start, limit int, maxSelected int64) (textFile, er
 		return selectLines(&tf, decodeUTF16LE(data[2:]), start, limit, maxSelected)
 	}
 	switch {
+	case utf32le:
+		tf.notText = "utf32le"
 	case len(head) >= 2 && head[0] == 0xFE && head[1] == 0xFF:
 		tf.notText = "utf16be"
 	case bytes.IndexByte(head, 0) >= 0:
@@ -653,7 +658,8 @@ func decodeUTF16LE(b []byte) string {
 // UTF-8.
 var notTexts = map[string]string{
 	"not_utf8":           "is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, or it is binary",
-	"nul":                "has NUL bytes in its first 8 KB: binary data, UTF-16/UTF-32 without a byte-order mark, or text with embedded NULs",
+	"nul":                "has NUL bytes in its first 8 KB: binary data, UTF-32, UTF-16 without a byte-order mark, or text with embedded NULs",
+	"utf32le":            "is UTF-32 little-endian (it starts FF FE 00 00), which these tools cannot write",
 	"utf16be":            "is UTF-16 big-endian (it starts FE FF), which these tools cannot write",
 	"utf16le_odd_length": "starts with the UTF-16LE byte-order mark (FF FE) but has an odd number of bytes",
 }
