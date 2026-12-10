@@ -259,3 +259,49 @@ area 4's events: `Sink.Notice` → `mods.notice`, `Config.OnChange` →
 `mods.changed`, `Config.OnStateSet` → `mods.invalidate`. Capability
 strings (`mods`, `mods_render`, `mods_client`) are advertised by area 4
 in `runtime.capabilities` when its routes land.
+
+### 8.1 Area 4's protocol (published 2026-12-10)
+
+The methods, events and drawings are in
+[../protocol/mods.md](../protocol/mods.md); the SDK types in
+`pkg/client/mods.go`. The daemon side is `internal/mods/render`:
+
+```go
+ui := render.NewSession(sessionID, app.Events(), debugf, stderrf) // emitter: Durable + Ephemeral
+h, fails := host.Sessions.Open(ctx, id, host.Config{
+    Sink: ui.Sink(), OnStateSet: ui.OnStateSet, OnChange: ui.OnChange, ...}, specs)
+ui.Bind(h)                      // the ui, theme and audio nouns find it from c.Host()
+ui.Ask = func(ctx, e) (host.Value, error) { ... } // core of $.ui.ask's tool.call (area 2/3)
+defer ui.Close()
+```
+
+**The hot-reload question** (area 3 asks, area 5 draws):
+
+- `answer, err := ui.AskHotReload(ctx, dir, inTurn)` sends the durable
+  event `mods.hot_reload_question {session_id, question_id, dir?,
+  in_turn?}` and waits for the first `mods.hot_reload_answer
+  {session_id, question_id, answer}`, `answer` = `on` or `not_now`
+  (Esc is `not_now`). It then sends `mods.hot_reload_answered
+  {session_id, question_id, answer}` and the durable row
+  `∷ Mods: Turn on the mods Claude writes in this session? → Turn them on`
+  (or `→ Not now`). `ctx` ending (session closed) answers `not_now`.
+- The auto-mode row `∷ Mods: In this permission mode the mods Claude
+  writes turn on without asking.` is `ui.Notice("Mods", text)`.
+
+### 8.2 Area 4's changes to area 1's packages
+
+- `host.EventSpec.ValidateWith func(e, result Value) error` (api.go,
+  chain.go `validate`): a result check that sees the dispatch's `e`
+  (ui.render needs the site to word "a tree Pane refuses: …").
+- `internal/mods/host/exports_ui.go` (new): `Host.Hooks(event)
+  []HookInfo` (each hook's plugin, pattern and matcher, for `mods.list`
+  sites and keys), `FuncRef.Plugin()` (whose closure a drawn handler
+  is), `RegisterTestHelper(name, fn)` (kit helpers served from Go).
+- `testing.go` kit: `kit.helper(name, args)`; `testing.js`:
+  `$.ui.mount` and its handle (`drawn`, `find`, `findAll`, `press`,
+  `input`, `select`, `keepsBeneath`, `unmount`), and `$.ui.press`,
+  `$.ui.input`, `$.ui.select`, served by `internal/mods/render`.
+- `jsrt.ImportWith(vm, v, freeze, other)` and `Mod.importForeign`: a
+  handler of another mod inside a tree `next(e)` answered is imported
+  as a function that runs it in its own mod, and exported again as the
+  same handle (so an outer hook wrapping an inner Button keeps it).

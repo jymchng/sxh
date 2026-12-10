@@ -151,6 +151,85 @@
     try { fn(); } finally { prefix.pop(); }
   };
 
+  // $.ui.mount's handle: reads over the drawing as plain data, acts by key
+  // (the Go side, internal/mods/render, runs the chain and the handlers).
+  const shownText = (node) => {
+    if (typeof node === 'string') return node;
+    if (node === null || typeof node !== 'object') return '';
+    const p = node.props || {};
+    const kids = (node.children || []).map(shownText).join('');
+    switch (node.type) {
+      case 'Button': return kids !== '' ? kids : (p.label === undefined ? '' : String(p.label));
+      case 'Link': return p.label !== undefined ? String(p.label) : String(p.href || '');
+      case 'Markdown': return String(p.text || '');
+      case 'Code': return String(p.source || '');
+      case 'Input': return p.value === undefined ? '' : String(p.value);
+      case 'Progress': {
+        const fig = p.valueText !== undefined ? String(p.valueText) : (p.value !== undefined ? String(p.value) + (p.max !== undefined ? '/' + String(p.max) : '') : '');
+        return [p.label === undefined ? '' : String(p.label), fig].filter((x) => x !== '').join(' ');
+      }
+      case 'Image': return p.alt === undefined ? '' : String(p.alt);
+      default: return kids;
+    }
+  };
+  const keyOf = (node) => {
+    const p = node.props || {};
+    if (p.key !== undefined) return String(p.key);
+    if (node.type === 'Button') {
+      if (p.label !== undefined) return String(p.label);
+      const kids = node.children || [];
+      if (kids.length === 1 && typeof kids[0] === 'string') return kids[0];
+    }
+    return undefined;
+  };
+  const describe = (node) => ({
+    type: node.type, key: keyOf(node), props: Object.assign({}, node.props || {}), text: shownText(node),
+    children: (node.children || []).map((c) => (typeof c === 'string' ? c : describe(c))),
+  });
+  const matches = (node, q) => {
+    if (q.type !== undefined && node.type !== q.type) return false;
+    if (q.key !== undefined && keyOf(node) !== q.key) return false;
+    if (q.text !== undefined) {
+      const t = shownText(node);
+      if (q.text instanceof RegExp) { q.text.lastIndex = 0; if (!q.text.test(t)) return false; }
+      else if (!t.includes(String(q.text))) return false;
+    }
+    return true;
+  };
+  const collect = (node, q, out) => {
+    if (node === null || typeof node !== 'object') return out;
+    if (node.type !== 'engine' && matches(node, q)) out.push(describe(node));
+    for (const c of node.children || []) collect(c, q, out);
+    return out;
+  };
+  const noClient = (what) => () => Promise.reject(new Error(`$.ui.mount: ${what}: no Client module runs in sxh's test kit yet`));
+  const mounted = (id) => {
+    const drawn = () => kit.helper('ui.mount.drawn', { id });
+    const findAll = async (q) => {
+      const query = q || {};
+      if (query.in !== undefined) return noClient('find in')();
+      return collect(await drawn(), query, []);
+    };
+    return Object.freeze({
+      drawn,
+      find: async (q) => (await findAll(q))[0],
+      findAll,
+      press: (t) => kit.helper('ui.mount.press', Object.assign({}, t, { id })),
+      input: (t) => kit.helper('ui.mount.input', Object.assign({}, t, { id })),
+      select: (t) => kit.helper('ui.mount.select', Object.assign({}, t, { id })),
+      keepsBeneath: () => kit.helper('ui.mount.keepsBeneath', { id }),
+      unmount: () => kit.helper('ui.mount.unmount', { id }),
+      key: noClient('key'),
+      pointer: noClient('pointer'),
+      post: noClient('post'),
+      resize: noClient('resize'),
+      setWindowFocused: noClient('setWindowFocused'),
+      setMotionReduced: noClient('setMotionReduced'),
+      setBeneath: noClient('setBeneath'),
+      advance: noClient('advance'),
+    });
+  };
+
   // $ as Claude Code: $.noun.method(e) raises noun.method.
   let called = false;
   const dollar = new Proxy({}, {
@@ -161,7 +240,14 @@
           if (typeof method !== 'string') return undefined;
           const name = `${noun}.${method}`;
           if (name === 'ui.mount') {
-            return () => { called = true; return Promise.reject(new Error('$.ui.mount: drawing tests are not in sxh yet')); };
+            return async (target) => {
+              called = true;
+              const id = await kit.helper('ui.mount', target === undefined ? {} : target);
+              return mounted(id);
+            };
+          }
+          if (name === 'ui.press' || name === 'ui.input' || name === 'ui.select') {
+            return (target) => { called = true; return kit.helper(name, target === undefined ? {} : target); };
           }
           if (name === 'turn.step') {
             return (e) => {

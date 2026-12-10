@@ -1,0 +1,284 @@
+# Protocol: mods
+
+Mods are plugins with a hooks module: code that changes how sxh looks and
+behaves through Claude Code's `$` API (Claude Code 2.1.339's Mod API; the
+studies are in [../mods/README.md](../mods/README.md)). Hooks modules run
+in the daemon, one mod host per root session
+([../mods/sxh-plan.md](../mods/sxh-plan.md) §1.2). A client draws what
+they render and sends the person's input back over this protocol. The
+SDK is `pkg/client/mods.go`.
+
+Area 4 owns this page. Areas 2 and 3 append their own sections at the
+end.
+
+## Capability strings
+
+`runtime.capabilities.features` contains:
+
+- `mods`: hooks modules load (`mods.list`, `mods.reload`, `mods.test`,
+  the `mods.notice`, `mods.log`, `mods.changed`, `mods.toast`,
+  `mods.status`, `mods.pane`, `mods.placed` events);
+- `mods_render`: `mods.render`, `mods.ui_event`, `mods.prompt_event`,
+  `mods.invalidate`;
+- `mods_client`: `mods.client_call` / `mods.reply`, and
+  `mods.client_module` for `Client` surface modules.
+
+## Drawings
+
+A drawing is a `RenderElement` tree, plain JSON:
+
+```json
+{"type": "Box", "props": {"flexDirection": "column"}, "children": [
+  {"type": "Text", "props": {"dimColor": true}, "children": ["Last turn: 0s"]},
+  {"type": "Button", "props": {"key": "hide", "label": "Hide"}, "plugin": "turn-band"},
+  {"type": "engine", "ref": 1}
+]}
+```
+
+- `children` hold elements and strings. A `Box` holding a bare string
+  is drawn, as Claude Code draws it (live, sample `bad-render`).
+- `{"type": "engine", "ref": n}` is where the engine (the client) draws
+  its own drawing of the site. `refs[n]` in the `mods.render` answer
+  holds the props a hook passed to `next(e)` when they differ from the
+  site's own (`next({...e, props: {...e.props, suffix}})`).
+- Handlers never cross. The elements a person acts on carry `plugin`
+  (whose hook drew them) and a `key` (a `Button` without one is keyed by
+  its `label` or its one string child). A press, a typed text or a pick
+  comes back as `mods.ui_event`, and the daemon runs the handler in the
+  mod.
+- The daemon validates every hook's tree against the terminal element
+  table before it leaves: the 12 elements `Box`, `Text`, `Button`,
+  `Input`, `Select`, `Link`, `Code`, `Markdown`, `Progress`, `Client`,
+  `Raster`, `Image`, each with its props (`BoxProps`, `TextProps`, ...
+  in the types), and the sites' own rules (a `StatusLine` draws only
+  `Box`, `Text` and `Link`; a `CommandRow` only `Box` and `Text`; an
+  `Ask` only `Box`, `Text`, `Link`, `Code` and `Markdown`, with no press;
+  an `Underlay` only `Box`, `Text`, `Raster` and `Client`; a
+  `BesidePrompt` cell only `Box`, `Text` and `Client`). A tree that does
+  not fit skips its hook, as Claude Code does:
+  `∷ <plugin>: ui.render hook skipped: returned the wrong shape (a tree Pane refuses: Text prop "bogusProp" is not allowed)`.
+- Limits: 32 levels deep, 2,000 elements, 100,000 characters serialized;
+  `Raster` at most 512×256 cells and 262,144 cells per tree; `Link`
+  `href` at most 2,048 characters; text drawn to its first 2,000
+  characters by the terminal.
+
+## Methods
+
+Roles: `mods.list` is read; the rest need the controller role on the
+session.
+
+### `mods.list`
+
+Params `{session_id}`. Result:
+
+```json
+{
+  "session_id": "ses_…",
+  "loaded": true,
+  "mods": [{"name": "turn-band", "tier": "user", "provenance": "turn-band@inline",
+            "root": "/work/mods/turn-band", "state": "loaded",
+            "events": ["turn.complete", "ui.render"]}],
+  "sites": [{"component": "AbovePrompt", "plugin": "turn-band", "hook": "turn-band",
+             "matcher": "{component=AbovePrompt}"}],
+  "keys": [{"hook": "vim-keys", "keys": ["ctrl+x c"], "matcher": "{key=ctrl+x c}"}],
+  "prompt_events": ["prompt.change"],
+  "statuses": [{"plugin": "probe", "text": "probe status line"}],
+  "panes": [{"plugin": "tool-calls", "id": "tool-calls", "title": "Tool calls",
+             "asked": true, "is_placed": true, "is_shown": true, "is_focused": false}],
+  "placed": [{"plugin": "build", "id": "build", "request_id": "build:build"}],
+  "bar": [{"plugin": "ci", "text": "3 checks failed", "place": "bar", "key": "checks",
+           "priority": "medium", "timeout_ms": 4000}],
+  "theme": null
+}
+```
+
+- `loaded` is false when the session has no mod host (mods are off, or
+  the session was made before they were wired); every list is then
+  empty.
+- `sites` lists each `ui.render` hook: the component it names (`*` when
+  its matcher names none, or names it by a pattern), and whose
+  instances it hears (`plugin`: the hook's own plugin unless the
+  matcher names another, `*` for every plugin's). A client asks
+  `mods.render` only for a site some entry covers; any other site it
+  draws alone, with no round trip.
+- `keys` lists each `ui.key` hook and the keys its matcher names (`*`:
+  any). A client raises `mods.ui_event` `key` only for those, and waits
+  at most 50 ms for the answer (Claude Code's bound); past that the key
+  goes on.
+- `prompt_events` lists which of `prompt.edit`, `prompt.change` and
+  `prompt.autocomplete` are hooked.
+
+### `mods.reload`
+
+Params `{session_id, name?}`. Reloads the named mod from its files, or
+every mod. A copy that does not load leaves the previous one loaded and
+draws the row (`reload failed, the previous version stays loaded: …`).
+Result: as `mods.list`.
+
+### `mods.render`
+
+Params:
+
+```json
+{"session_id": "ses_…", "component": "Pane", "surface": "terminal",
+ "request_id": "tool-calls", "plugin": "tool-calls",
+ "props": {"title": "Tool calls", "isFocused": false, "bodyColumns": 49,
+           "placement": "dock", "scroll": {"offset": 0, "bodyRows": 34}, "view": {}},
+ "viewport": {"columns": 120, "rows": 40, "isFullscreen": true},
+ "fresh": false}
+```
+
+Runs the `ui.render` chain with `e = {surface, component, requestId,
+plugin?, props, viewport?}`. `surface` defaults to `terminal`. Result:
+`{engine: true, version}` (draw your own: nothing drew, or every hook
+handed the engine's node back unchanged) or `{tree, refs?, version,
+cached?}`.
+
+- Engine sites (`ToolUse`, `Spinner`, `PromptHint`, …): `next(e)`
+  answers `{type: "engine", ref}`.
+- A plugin's own sites (`Pane`, `AbovePrompt`, `Placed`, `BesidePrompt`,
+  `Underlay`, a plugin component) carry `plugin`. With no hook drawing,
+  `AbovePrompt` and `Placed` draw nothing (`{engine: true}`), a pane an
+  empty body.
+- Answers are cached per (component, plugin, request id, props,
+  viewport) and dropped by `mods.invalidate`: a `$.state` value the
+  drawing read changed, `$.ui.invalidate("ui.render")`, a reload, or a
+  mod loading or unloading. `fresh: true` skips the cache.
+- A hook drawing past its 30 s of `$` calls is skipped.
+
+### `mods.ui_event`
+
+Params `{session_id, kind, surface?, plugin?, component, request_id?, …}`.
+
+| kind | event | more params | e |
+|---|---|---|---|
+| `press` | `ui.press` | `plugin`, `element` (the key), `link?` | `{plugin, element, component, requestId, surface, link?}` |
+| `input` | `ui.input` | `plugin`, `element`, `input_kind` (`change`, `submit`), `value` | `{plugin, element, component, requestId, surface, kind, value}` |
+| `select` | `ui.select` | `plugin`, `element`, `value` | `{plugin, element, component, requestId, surface, value}` |
+| `focus` | `ui.focus` | `plugin?`, `element?`, `origin` (`person`, `plugin`, `autoFocus`) | `{component, requestId, plugin?, element?, origin}` |
+| `scroll` | `ui.scroll` | `offset`, `by`, `body_rows`, `content_rows`, `origin`, `pointer?` | `{component, requestId, offset, by, bodyRows, contentRows, origin, pointer?}` |
+| `key` | `ui.key` | `key`, `plugin?`, `action?`, `event?` (more `ClientKeyEvent` fields) | `{key, …, component, requestId, plugin?, action?}` |
+| `message` | `ui.message` | `element`, `event: {module, data}` | `{surface, component, requestId, element, module, data}` |
+| `fault` | `ui.fault` | `element`, `event: {module, phase, reason}` | `{surface, component, requestId, element, module, phase, reason}` |
+
+Beneath the hooks, the element's own handler runs (`onPress`,
+`onInput` for `change`, `onSubmit` for `submit`, `onSelect`,
+`onLinkPress`) in the mod that drew it, with `e`. Result:
+`{result, deny?, taken?, action?}`:
+
+- `press`, `input`, `select`: `result` is what the chain settled on
+  (`{element}`, `{element, value}`). An element that is not drawn (a
+  drawing the client has not asked for since a redraw) is `-32602`.
+- `focus`, `scroll`: `deny` when a hook refused; the ring or window then
+  stays.
+- `key`: `taken: true` when a hook answered without `next` (the key is
+  the mod's; do not handle it), `action` when a hook rewrote `e.action`.
+
+### `mods.prompt_event`
+
+Params `{session_id, kind, event}`; `kind` is `edit`, `change` or
+`autocomplete`, `event` the event's `e` (`PromptEditInput`,
+`PromptChangeInput`, `PromptAutocompleteInput`). Result `{result}`:
+the chain's result, or the engine's own (`{decorations: []}`,
+`{text}`, `{suggestions: []}`) when nothing answered.
+
+### `mods.reply`
+
+Params `{session_id, call_id, value? | error?}`: a controller's answer to
+`mods.client_call`. An unknown or answered `call_id` is `-32602`.
+
+### `mods.hot_reload_answer`
+
+Params `{session_id, question_id, answer}`; `answer` is `on` ("Turn them
+on") or `not_now` ("Not now", also Esc). The first answer wins; the
+daemon then sends `mods.hot_reload_answered` and the durable row
+`∷ Mods: Turn on the mods Claude writes in this session? → Turn them on`
+(or `→ Not now`). A later answer is `-32602`.
+
+### `mods.test`
+
+Params `{path}` (a plugin folder, absolute). Runs its `*.test.ts(x)`
+files through the daemon's host, as `sxh plugin test` does. Result
+`{exit_code, output}`; `output` is the bun-format report.
+
+## Events
+
+| Event | Durable | Payload |
+|---|---|---|
+| `mods.changed` | no | as `mods.list` |
+| `mods.invalidate` | no | `{session_id, plugin?, component?, request_id?}`: ask again for the drawings it covers (none named: all) |
+| `mods.notice` | yes | `{session_id, plugin, text}`: a dim `∷ <plugin>: <text>` row (load, reload, failure, hook skipped, runaway, a `$.theme`/`$.ui` refusal the person must see) |
+| `mods.log` | yes | `{session_id, plugin, text}`: `$.ui.log` (dim row; the model never reads it) |
+| `mods.toast` | no | `{session_id, plugin, text?, remove?, place?, key?, priority?, timeout_ms}` |
+| `mods.status` | no | `{session_id, plugin, text?, remove?}`: the plugin's `⚠ <plugin>: text` row; `remove` clears it |
+| `mods.pane` | no | `{session_id, op: "open" \| "close", pane}` |
+| `mods.placed` | yes | `{session_id, plugin, id, request_id}` |
+| `mods.client_call` | no | `{session_id, call_id, plugin, kind, args}` |
+| `mods.client_module` | no | `{session_id, plugin, module, code_digest, code}` |
+| `mods.hot_reload_question` | yes | `{session_id, question_id, dir?, in_turn?}` |
+| `mods.hot_reload_answered` | yes | `{session_id, question_id, answer}` |
+
+### Rows
+
+`mods.notice` and `mods.log` are transcript rows: `∷` in colour 246, a
+space, then `<plugin>: <text>` in italic 246; continuation lines
+indented two spaces. The host words them as Claude Code does (the table
+in [../mods/interfaces.md](../mods/interfaces.md) §6). The terminal
+draws a `$.ui.log` text's first 2,000 characters.
+
+### Toasts and status rows
+
+- `mods.toast` with no `place`: a rounded dim box at the top right of
+  the transcript, the plugin's name (246) over the text, for
+  `timeout_ms` (default 4000). In the classic renderer one
+  right-aligned line `<plugin>: <text>`.
+- `place: "bar"`: one right-aligned 246 line on the row above the
+  prompt, no name; `key` (1 to 64 of letters, digits, `_`, `-`)
+  replaces that key's line; `remove` takes it down; `priority` `low`
+  or `medium` (default) is its rank.
+- `mods.status`: one row per plugin under the prompt, colour 220,
+  `⚠ <plugin>: <text>`, in load order; a row past the width ends in
+  `…`. It stays across `/clear` and goes when the mod unloads.
+
+### Panes
+
+`mods.pane` `open` declares a pane; the client seats it (docked beside
+the transcript from 110 columns, inline above the prompt below that)
+and asks `mods.render` `{component: "Pane", plugin, request_id: id}`
+for its body. An unasked pane (`asked` false) seats from 144 columns,
+from 110 once the person has asked for one of that plugin's panes. A
+client reports nothing back; `$.ui.panes()` answers from the daemon's
+record.
+
+### Client calls
+
+`mods.client_call` asks the first attached controller to act for a
+`$` call that needs a client: `prompt.fill`, `prompt.read`,
+`prompt.paint`, `prompt.suggest`, `ui.copy`, `ui.selection`,
+`ui.scroll`, `ui.focus`, `ui.view`, `ui.notify`, `ui.blit`. The client
+answers with `mods.reply` within 10 s; with no controller attached, or
+no answer, the call gets its documented "no surface" answer
+(`{isCopied: false, reason: "no-surface"}`, `{deny: "no surface draws
+this session"}`, …).
+
+## The hot-reload question
+
+When a dev-mods folder first gets a mod and the permission mode asks
+(Claude Code's manual mode), the daemon sends
+`mods.hot_reload_question` and holds the load. A client draws, in the
+prompt's place:
+
+```
+  Ask · Mods
+  │ Turn on the mods Claude writes in this session?
+  │ They'll load now, and they'll reload whenever they change.
+  ❯ 1. How does this work?
+    2. Turn them on
+    3. Not now
+       New and changed mods load without asking the next time this session starts.
+  ↑/↓ to navigate · Enter to select · Esc to cancel
+```
+
+(`in_turn`: "They'll load when this turn ends.") and answers with
+`mods.hot_reload_answer`. "How does this work?" is the client's own
+page and sends nothing.

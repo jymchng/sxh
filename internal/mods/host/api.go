@@ -164,6 +164,10 @@ type EventSpec struct {
 	// Validate checks a hook's result; its error text is the reason in
 	// "returned the wrong shape (<reason>)". Nil accepts any object.
 	Validate func(result Value) error
+	// ValidateWith, when set, is Validate with the dispatch's e as given
+	// (ui.render: the site's rules, worded "a tree <component>
+	// refuses: ..."). It takes the place of Validate.
+	ValidateWith func(e, result Value) error
 	// ByNameOnly: globs do not select it (tool.run, ui.key).
 	ByNameOnly bool
 	// Telemetry: `*` does not select it for an installed plugin.
