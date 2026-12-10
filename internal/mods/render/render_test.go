@@ -187,7 +187,7 @@ func TestValidation(t *testing.T) {
 		{"Pane", `{"type":"Input","props":{"onSubmit":1}}`, `Input prop "onSubmit" is not a function`},
 		{"Pane", `{"type":"Nope","props":{}}`, `unknown element type "Nope"`},
 		{"Pane", `"text"`, "the root must be an element"},
-		{"Pane", `{"type":"Box","children":[{"type":"Select","props":{"key":"a","options":[]}}]}`, "Select options must be a list"},
+		{"Pane", `{"type":"Box","children":[{"type":"Select","props":{"key":"a","options":[]}}]}`, "options are { value: string, label?: string }"},
 		{"Pane", `{"type":"Text","props":{"wrap":"sideways"}}`, `Text wrap "sideways"`},
 	} {
 		v, _ := jsrt.FromJSON([]byte(c.tree))

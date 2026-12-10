@@ -22,8 +22,9 @@ const (
 	MaxPlacedRows  = 500
 	DefaultToastMS = 4000
 	// PaneUnasked and PaneAsked are the widths from which a pane opened
-	// unasked is seated: 144 columns, 110 once the person asked for one
-	// of the plugin's panes.
+	// unasked is seated: 144 columns, 110 for an id the person opened
+	// from the plugin before (this session or an earlier one, PaneMemory)
+	// and has not closed by hand since.
 	PaneUnasked = 144
 	PaneAsked   = 110
 	// ClientCallTimeout bounds a client's answer to mods.client_call.
@@ -37,8 +38,9 @@ const (
 	ThemeNoneCleared = "no theme stood, so nothing was cleared"
 	PlacedNoSurface  = "no attached surface draws placed rows yet"
 	PlacedTooMany    = "a plugin holds at most 500 placed rows"
-	PaneNoSurface    = "no surface is attached; the pane waits for one"
-	PaneTooNarrow    = "the terminal is too narrow for a pane opened unasked; it waits for the person to open it or for a wider terminal"
+	// PaneNoSurface is Claude Code's no-surface reason (shared with
+	// $.ui.copy and the other client calls).
+	PaneNoSurface = "no-surface: no surface is attached ($.session.surfaces() is empty)"
 )
 
 // Status pins a plugin's status row; text nil removes it.
@@ -144,7 +146,7 @@ func ReadPaneArgs(v host.Value) (PaneArgs, error) {
 		if _, u := t.(jsrt.Undefined); !u {
 			ts, ok := t.(string)
 			if !ok {
-				return a, &host.Refusal{Reason: "ui.open: title is a string or left out"}
+				return a, &host.Refusal{Reason: "ui.open: title is a string, when given"}
 			}
 			a.Title = ts
 		}
@@ -228,19 +230,34 @@ func (s *Session) Open(ctx context.Context, plugin string, a PaneArgs, asked boo
 	}
 	if p != nil && p.Plugin != plugin {
 		s.mu.Unlock()
-		return nil, &host.Refusal{Reason: fmt.Sprintf("ui.open: the pane %q is held by %s", a.ID, p.Plugin)}
+		return nil, paneHeld(a.ID, p.Plugin)
 	}
+	mem := s.Memory
+	key := plugin + "\x00" + a.ID
+	once := s.asked[key]
+	s.mu.Unlock()
+	// The record across sessions is read and written outside the lock
+	// (a file under its own lock).
+	if asked && mem != nil {
+		mem.SetAsked(plugin, a.ID, true)
+	} else if !asked && !once && mem != nil {
+		once = mem.Asked(plugin, a.ID)
+	}
+	s.mu.Lock()
 	if asked {
-		s.asked[plugin] = true
+		once = true
+	}
+	if once {
+		s.asked[key] = true
 	}
 	placed, reason := true, ""
 	switch {
 	case !attached:
 		placed, reason = false, PaneNoSurface
 	case asked || a.Placement == "full":
-	case s.columns >= PaneUnasked, s.asked[plugin] && s.columns >= PaneAsked:
+	case s.columns >= PaneUnasked, once && s.columns >= PaneAsked:
 	default:
-		placed, reason = false, PaneTooNarrow
+		placed, reason = false, paneTooNarrow(s.columns, once)
 	}
 	if p == nil {
 		p = &pane{}
@@ -249,7 +266,7 @@ func (s *Session) Open(ctx context.Context, plugin string, a PaneArgs, asked boo
 	wasPlaced := p.IsPlaced
 	p.ModPane = a.ModPane
 	p.Plugin = plugin
-	p.Asked = asked || s.asked[plugin]
+	p.Asked = once
 	p.IsPlaced = placed || wasPlaced
 	p.IsShown = p.IsPlaced
 	p.IsFocused = p.IsPlaced && a.Focus
@@ -311,12 +328,20 @@ func (s *Session) ClosePane(id, by, origin string, value host.Value) error {
 	}
 	if by != "" && p.Plugin != by {
 		s.mu.Unlock()
-		return &host.Refusal{Reason: fmt.Sprintf("ui.close: the pane %q is held by %s", id, p.Plugin)}
+		return paneHeld(id, p.Plugin)
 	}
 	s.panes = append(s.panes[:idx:idx], s.panes[idx+1:]...)
 	p.closed(origin, value)
 	d := p.dto()
+	mem := s.Memory
+	if origin == "person" {
+		// Closed by hand: the next unasked open waits for 144 columns.
+		delete(s.asked, p.Plugin+"\x00"+id)
+	}
 	s.mu.Unlock()
+	if origin == "person" && mem != nil {
+		mem.SetAsked(p.Plugin, id, false)
+	}
 	s.ephemeral(event.ModsPane, map[string]any{"op": "close", "pane": paneMap(d)})
 	return nil
 }
@@ -437,7 +462,7 @@ func (s *Session) SetTheme(plugin string, attrs host.Value) (host.Value, error) 
 	}
 	if bd, has := o.Get("backdrop"); has {
 		if _, img := jsrt.Field(bd, "image"); img {
-			return nil, &host.Refusal{Reason: "theme.set: a backdrop { image } is refused; redraw the picture as SVG"}
+			return nil, &host.Refusal{Reason: "backdrop takes no image: a ground is a color, a gradient, a vector or an SVG scene, so redraw the picture as SVG"}
 		}
 	}
 	s.mu.Lock()
@@ -683,3 +708,25 @@ func (s *Session) Reload(ctx context.Context, name string) error {
 	}
 	return nil
 }
+
+// paneTooNarrow is the reason an unasked open waits: the width now and
+// the floor it fell under (Claude Code's pieces "waits unplaced (",
+// " columns (unasked below ", ", an id the person opened before",
+// "): placed when the person opens it, or when the terminal is widened
+// to "; the joins are sxh's).
+func paneTooNarrow(columns int, once bool) string {
+	floor, why := PaneUnasked, ""
+	if once {
+		floor, why = PaneAsked, ", an id the person opened before"
+	}
+	return fmt.Sprintf("waits unplaced (%d columns (unasked below %d%s)): placed when the person opens it, or when the terminal is widened to %d columns", columns, floor, why, floor)
+}
+
+// PaneHeld refuses an open or close of a pane another plugin holds
+// (Claude Code's pieces `pane "<id>" is held by` and "pick another id,
+// or wait until"; the joins are sxh's).
+func PaneHeld(id, plugin string) string {
+	return fmt.Sprintf("pane %q is held by %s: pick another id, or wait until %s closes it", id, plugin, plugin)
+}
+
+func paneHeld(id, plugin string) error { return &host.Refusal{Reason: PaneHeld(id, plugin)} }

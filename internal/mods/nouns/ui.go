@@ -226,7 +226,7 @@ func init() {
 			}
 			if s := session(c); s != nil {
 				if owner := s.PaneOwner(id); owner != "" && owner != c.Mod.Name {
-					return nil, &host.Refusal{Reason: fmt.Sprintf("ui.close: the pane %q is held by %s", id, owner)}
+					return nil, &host.Refusal{Reason: render.PaneHeld(id, owner)}
 				}
 			}
 			return e, nil
