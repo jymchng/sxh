@@ -342,7 +342,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	firstParty := globalScope(baseURL, lookup)
 	msgs := req.Messages
 	if !providers.AcceptsMidConversationSystem(model, lookup) {
-		msgs = providers.SystemAsReminders(msgs)
+		msgs = providers.LegacyReminders(msgs)
 	} else {
 		msgs = providers.PlaceSystemMessages(msgs)
 	}
@@ -533,7 +533,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			// One retry without a thinking display.
 			a.displayRefused.Store(true)
 			body.Thinking.Display = ""
-		case unrecognized400(resp.StatusCode, b) && heal.next(&body, &undoDefer):
+		case unrecognized400(resp.StatusCode, b) && heal.next(&body, &undoDefer, req):
 			// A 400 that names nothing: Claude Code's blind heals
 			// (blindHeal). The layout follows the restored tools.
 			if undoDefer == nil {
@@ -583,14 +583,24 @@ func setPerTurnEffort(body *anthropicRequest) {
 // also without the thinking display, then with the deferred tools
 // inline and both back, then again without each. Nothing is remembered
 // for later requests; the error of the last attempt is returned.
+//
+// "The deferred tools inline" (parity harness errors/invalid,
+// 2026-12-10): ToolSearch and the placeholder go, every deferred tool is
+// declared in full (Request.DeferredTools), the built-in tools sorted by
+// name and the MCP tools after them, and the last mid-conversation
+// system message ends with InlinedToolsNote.
 type blindHeal struct {
 	step         int
 	noTokenCount bool
 	display      string // the display taken out, restored with the tools
 }
 
+// InlinedToolsNote tells the model, on a blind heal, that the deferred
+// tools are declared in full (Claude Code 2.1.339's text).
+const InlinedToolsNote = "ToolSearch is no longer available. Tools listed earlier as deferred that are still available are declared in full: call them directly."
+
 // next applies the next heal and reports whether there was one.
-func (h *blindHeal) next(body *anthropicRequest, undo **deferUndo) bool {
+func (h *blindHeal) next(body *anthropicRequest, undo **deferUndo, req providers.Request) bool {
 	for {
 		h.step++
 		switch h.step {
@@ -610,6 +620,7 @@ func (h *blindHeal) next(body *anthropicRequest, undo **deferUndo) bool {
 			}
 			(*undo).restore(body)
 			*undo = nil
+			inlineDeferred(body, req.DeferredTools)
 			h.noTokenCount = false
 			if body.Thinking != nil && h.display != "" {
 				body.Thinking.Display = h.display
@@ -618,6 +629,54 @@ func (h *blindHeal) next(body *anthropicRequest, undo **deferUndo) bool {
 		default:
 			return false
 		}
+	}
+}
+
+// inlineDeferred declares every deferred tool in full in place of
+// ToolSearch, and tells the model so (blindHeal).
+func inlineDeferred(body *anthropicRequest, deferred []providers.ToolDef) {
+	var builtins, mcp []anthropicTool
+	add := func(t anthropicTool) {
+		if strings.HasPrefix(t.Name, providers.MCPToolPrefix) {
+			mcp = append(mcp, t)
+		} else {
+			builtins = append(builtins, t)
+		}
+	}
+	seen := map[string]bool{}
+	for _, t := range body.Tools {
+		if t.Name == toolSearchName || t.Name == placeholderName {
+			continue
+		}
+		t.DeferLoading = false
+		seen[t.Name] = true
+		add(t)
+	}
+	for _, d := range deferred {
+		if seen[d.Name] || d.Name == toolSearchName {
+			continue
+		}
+		seen[d.Name] = true
+		schema := d.InputSchema
+		if schema == nil {
+			schema = json.RawMessage(`{"type":"object"}`)
+		}
+		add(anthropicTool{Name: d.Name, Description: d.Description, InputSchema: schema})
+	}
+	byName := func(a, b anthropicTool) int { return strings.Compare(a.Name, b.Name) }
+	slices.SortStableFunc(builtins, byName)
+	slices.SortStableFunc(mcp, byName)
+	body.Tools = append(builtins, mcp...)
+	for i := len(body.Messages) - 1; i >= 0; i-- {
+		m := &body.Messages[i]
+		if m.Role != "system" || len(m.Content) == 0 {
+			continue
+		}
+		c := append([]block(nil), m.Content...)
+		last := &c[len(c)-1]
+		last.Text += "\n\n" + InlinedToolsNote
+		m.Content = c
+		return
 	}
 }
 

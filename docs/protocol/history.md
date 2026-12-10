@@ -363,12 +363,14 @@ says that definitions load on demand.
 how many tokens it has left, in Claude Code 2.1.337's words:
 `<total_tokens>N tokens left</total_tokens>`. In every mode but `off`
 the line ends the system prompt, and the same line inside a
-`<system-reminder>` block follows each batch of tool results and, with
+`<system-reminder>` block follows each batch of tool results. With
 `totalTokensReminderAfterUserTurn` (default true), each regular user
-prompt (an ordinary turn whose input comes from the user). These
-reminders are stored as `context` items with source
-`total_tokens_reminder`, so later requests keep them where they were
-sent. N is:
+prompt (an ordinary turn whose input comes from the user) gets the line
+in the turn's mid-conversation system message, after the skills and
+before the date, as Claude Code 2.1.339 folds it (an `api_system` item
+of kind `total_tokens_reminder`). The reminders after tool results are
+stored as `context` items with source `total_tokens_reminder`, so later
+requests keep them where they were sent. N is:
 
 | Mode | System prompt | Reminders |
 |---|---|---|

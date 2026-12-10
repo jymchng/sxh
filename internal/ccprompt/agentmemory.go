@@ -174,3 +174,13 @@ func AgentMemory(dir, scope, index string) string {
 	}
 	return s + strings.TrimSpace(index)
 }
+
+// LegacyAutoMemory is the "# auto memory" section of the older main
+// prompt (legacy_text.go): the agent memory's text, for the project's
+// memory directory dir.
+func LegacyAutoMemory(dir string) string {
+	if !strings.HasSuffix(dir, "/") {
+		dir += "/"
+	}
+	return "# auto memory\n\nYou have a persistent, file-based memory system at `" + dir + agentMemoryBody
+}

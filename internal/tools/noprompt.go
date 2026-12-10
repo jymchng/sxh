@@ -23,3 +23,15 @@ func NoPromptMessage(ask string) string {
 	return NoPromptPrefix + " — nobody can answer a permission prompt here — so it was denied automatically. The action was NOT performed; do not claim it succeeded, and do not retry it: this action, and anything else that requires approval, will be denied the same way for the rest of this session. " +
 		"Tell the user what was blocked and why you needed it, then continue with the parts of the task that do not require approval. What required approval: " + ask
 }
+
+// BarePrefix marks a gate reason the model is told as it is, without
+// the executor's "denied by permission policy: " (Claude Code's
+// print-mode refusal: the reason alone). Bare adds it; CutBare removes
+// it.
+const BarePrefix = "\x00"
+
+// Bare marks reason to be told as it is.
+func Bare(reason string) string { return BarePrefix + reason }
+
+// CutBare removes the mark of a bare reason.
+func CutBare(reason string) (string, bool) { return strings.CutPrefix(reason, BarePrefix) }

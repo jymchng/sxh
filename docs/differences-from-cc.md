@@ -696,6 +696,28 @@ The prompts are Claude Code 2.1.339's word for word, with these exceptions (harn
 - **No attribution** (ANSWERS.md 2026-12-08). Claude Code sends the first prompt with an attribution reminder ("Attribution for git commits and pull requests …", with its own Co-Authored-By line). Its Bash description ends with "- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present." sxh sends the prompt as plain text and leaves out the Bash line.
 - **The product line** is " - sxh is available as a CLI in the terminal." Claude Code's line also names the desktop app, the web app and the IDE extensions, which sxh does not have (§6).
 - **The identity** stays "a CLI for Claude", for example "You are an agent for sxh, a CLI for Claude." Claude Code says "Anthropic's official CLI for Claude".
+- **The older prompt** (Claude models without mid-conversation system messages, such as claude-sonnet-4-6): "/help: Get help with using sxh" and the feedback address https://github.com/jymchng/sxh/issues replace Claude Code's; its older Bash text loses its two attribution sentences ("Create the commit with a message." and the PR step without "End the body with the attribution lines …"); the older Read text says "sxh" where it says "Claude Code". The first message has no attribution reminder, so the prompt is one block earlier (harness `b-attribution-legacy`).
+
+## Bundled skills: keybindings-help, claude-api, plugin-authoring, init (2026-12-10)
+
+sxh ships these four of Claude Code 2.1.339's bundled skills, in its listing order. The differences:
+
+- **keybindings-help** keeps Claude Code's text and layout, but its tables are sxh's: the contexts (sxh's names, such as `composer` for Claude Code's `Chat`, with each context's parent), the actions with their default keys and a description column, sxh's six reserved keys, sxh's diagnostics (shown in the warning row, as a toast and under `/status`; Claude Code writes them to the debug log), the 1.5-second chord timeout (Claude Code: 3 seconds) and the file `~/.sxh/keybindings.json`. The terminal and macOS shortcuts Claude Code reports are listed for the model to warn about; sxh does not check them. The `$schema` and `$docs` links stay Claude Code's: the file has its shape. As in Claude Code it is the model's skill: `/keybindings-help` is not a slash command.
+- **claude-api** is Claude Code's text with its reference files (the Claude API and SDK documentation, about 3 MB) unchanged; only "at the Claude Code prompt" reads "at the sxh prompt", and the onboarding section says "sxh parsed the request". The detected language and the subcommand sections follow Claude Code's. A web page named to `managed-agents-onboard` is always taken as third-party: Claude Code's first-party tiers (Anthropic's own pages) are not ported, so such a page gets the stricter tier. `CLAUDE_CODE_DISABLE_CLAUDE_API_SKILL` turns it off, as in Claude Code. `/doctor prompt-audit` hands off to it.
+- **plugin-authoring** is Claude Code's text and files (about 1.5 MB), with `sxh plugin validate`, `sxh --debug` and `sxh -p`, and the mods folder `~/.sxh/dev-mods/<session>/`. sxh has no mod engine (no hooks modules, `$.ui`, hot reloading or `claude plugin test`): the prompt describes Claude Code's, as written. Claude Code words one paragraph by the session's surface; sxh always uses its print-mode wording.
+- **init** is listed as "Initialize a new AGENTS.md file with codebase documentation" and its prompt writes AGENTS.md (owner decision); Claude Code's `CLAUDE_CODE_NEW_INIT` variant is not ported.
+
+## SubagentHandback is on in interactive sessions (best guess, 2026-12-10)
+
+Claude Code 2.1.339's SubagentHandback tool could not be captured from an
+isolated Claude Code (it stays off without a claude.ai login). sxh builds
+it from the bundle's texts: on by default for the subagents of an
+interactive session, off under `-p`, for teammates and for workflow and
+remote agents, and off with `CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK`,
+`SXH_DISABLE_SUBAGENT_HANDBACK` or `agents.disable_subagent_handback`.
+The enforcement text, the 2-space indent of the report, the second-call
+refusal and the SendMessage hint after the no-report notice are
+reconstructed from bundle fragments (docs/protocol/agents.md §2.6).
 
 ## Streaming text (owner decision, 2026-12-10)
 

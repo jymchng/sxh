@@ -1033,7 +1033,17 @@ const noSuchToolText = "Error: No such tool available: "
 
 // noSuchTool reports a failed call to a tool the session does not have.
 func noSuchTool(v toolView) bool {
-	return v.isErr && strings.HasPrefix(strings.TrimSpace(v.output), noSuchToolText)
+	return v.isErr && strings.HasPrefix(noSuchToolOutput(v), noSuchToolText)
+}
+
+// noSuchToolOutput is the result text without Claude Code's
+// <tool_use_error> tags, which its screen does not show.
+func noSuchToolOutput(v toolView) string {
+	s := strings.TrimSpace(v.output)
+	if strings.HasPrefix(s, "<tool_use_error>") && strings.HasSuffix(s, "</tool_use_error>") {
+		s = strings.TrimSuffix(strings.TrimPrefix(s, "<tool_use_error>"), "</tool_use_error>")
+	}
+	return s
 }
 
 // activityText is what a running call does, as Claude Code 2.1.339's

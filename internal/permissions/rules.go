@@ -245,6 +245,10 @@ type Query struct {
 	// DenyInsteadOfPrompting: a call that would prompt is denied at once
 	// (permissions.denyInsteadOfPrompting, noprompt.go).
 	DenyInsteadOfPrompting bool
+	// PrintMode: the session is a print-mode (-p) session (entrypoint
+	// sdk-cli): a call refused for want of a prompt tells the model the
+	// reason alone, as Claude Code's print mode does.
+	PrintMode bool
 	// ManagedRulesOnly: only managed settings add allow rules
 	// (allowManagedPermissionRulesOnly): no "don't ask again" option is
 	// offered (managedonly.go).

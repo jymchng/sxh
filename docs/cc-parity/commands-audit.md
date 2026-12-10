@@ -1108,8 +1108,7 @@ assistant → "the model", the `claude` command → `sxh`. Kept as written
 (names of Anthropic products and files, not the assistant): claude.ai,
 Claude in Chrome, Claude desktop app, `.claude-plugin/`,
 `@anthropic-ai/claude-code`, `claude-code-guide` (sxh has that agent),
-`claude-api` (named by /doctor's prompt-audit, which says it is not
-available).
+`claude-api` (/doctor's prompt-audit hands off to it).
 
 | Skill | Menu text | Hint | Aliases | Model may invoke | Notes |
 |---|---|---|---|---|---|
@@ -1130,9 +1129,12 @@ Kill switch: `disableBundledSkills` / `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS`
 A bundled skill shadows a user or project skill of the same name (reported
 in `problems`).
 
-n/a (Anthropic services or Anthropic-specific references): /claude-api,
-/plugin-authoring, /schedule (cloud scheduled tasks), /claude-in-chrome,
-the Claude Design skills, /keybindings-help. /workflow-authoring,
+/keybindings-help, /claude-api, /plugin-authoring and /init ship too
+(2026-12-10, captured from Claude Code 2.1.339; differences in
+[differences-from-cc.md](../differences-from-cc.md)).
+
+n/a (Anthropic services): /schedule (cloud scheduled tasks),
+/claude-in-chrome, the Claude Design skills. /workflow-authoring,
 /deep-research and /code-review belong to other work areas.
 
 Merge with main v0.1.48 (task tools, /code-review, /simplify,
@@ -1432,7 +1434,7 @@ cloud, apps or models.
 | /heapdump | registered; hidden or gated in this session | command | present |
 | /help | in the `/` menu | command | present |
 | /ide | in the `/` menu | command | present |
-| /init | in the `/` menu | command | present |
+| /init | in the `/` menu | bundled skill | present (bundled skill: AGENTS.md prompt; replaces the TUI's built-in) |
 | /keybindings | in the `/` menu | command | present |
 | /install-github-app | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
 | /install-slack-app | registered; hidden or gated in this session | isn't available | isn't available (CMD-49) |
@@ -1511,7 +1513,7 @@ cloud, apps or models.
 | /workflow-launch-exec | registered; hidden or gated in this session | missing | hidden stub with Claude Code's no-hand-off answer (claude.ai hand-off) |
 | /dataviz | in the `/` menu (bundled skill) | bundled skill | present |
 | /update-config | in the `/` menu (bundled skill) | bundled skill | present |
-| /keybindings-help | registered; hidden or gated in this session (bundled skill) | missing | not a slash command (`userInvocable: false`); model-only skill |
+| /keybindings-help | registered; hidden or gated in this session (bundled skill) | bundled skill (model only) | present: not a slash command (`userInvocable: false`), the model's skill; tables from sxh's keymap |
 | /code-review | in the `/` menu (bundled skill) | bundled skill | present |
 | /verify | in the `/` menu (bundled skill) | bundled skill | present |
 | /debug | in the `/` menu (bundled skill) | bundled skill | present |
@@ -1520,10 +1522,10 @@ cloud, apps or models.
 | /fewer-permission-prompts | in the `/` menu (bundled skill) | bundled skill | present |
 | /doctor | in the `/` menu (bundled skill) | bundled skill | present |
 | /loop | in the `/` menu (bundled skill) | bundled skill | present |
-| /claude-api | in the `/` menu (bundled skill) | missing | isn't available (Anthropic API reference skill) |
+| /claude-api | in the `/` menu (bundled skill) | bundled skill | present: files (Claude API reference) extracted per daemon run; `CLAUDE_CODE_DISABLE_CLAUDE_API_SKILL` |
 | /workflow-authoring | in the `/` menu (bundled skill) | daemon command | present (workflows area, bundled skill, daemon `commands.list`) |
 | /run | in the `/` menu (bundled skill) | bundled skill | present |
-| /plugin-authoring | in the `/` menu (bundled skill) | missing | isn't available (Claude Code mods skill) |
+| /plugin-authoring | in the `/` menu (bundled skill) | bundled skill | present: Claude Code's text and files; sxh has no mod engine (differences-from-cc.md) |
 | /run-skill-generator | in the `/` menu (bundled skill) | bundled skill | present |
 | /claude-in-chrome | registered; hidden or gated in this session (bundled skill) | isn't available | isn't available (CMD-49) |
 | /deep-research | in the `/` menu | daemon command | present (workflows area, built-in workflow `/deep-research`) |

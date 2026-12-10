@@ -105,15 +105,6 @@
   "location": "internal/providers (model catalogue: display names, aliases)"
  },
  {
-  "id": "a-legacy-prompt",
-  "class": "a",
-  "field": "^body\\.(system(\\[\\d+\\]\\.text|\\(len\\))|tools(\\(names\\)|\\[[A-Za-z]+\\]\\.description)|messages\\(len\\)|messages\\[\\d+\\]\\.(content.*|role|output_config))$",
-  "run": "^model/id",
-  "title": "claude-sonnet-4-6 and the other models without mid-conversation system messages: Claude Code's older full prompt and long tool descriptions",
-  "note": "Claude Code 2.1.339 sends the models that take no mid-conversation system message (claude-sonnet-4-6, claude-opus-4-6, claude-sonnet-4-5, claude-haiku-4-5; parity harness 2026-12-10) its older prompt, the same for each: # System, # Doing tasks, # Executing actions with care, # Using your tools, # Tone and style, # Text output, # Session-specific guidance, the long # auto memory section (28 KB in all). It also sends the long Bash, Edit, Read, Write, Agent, Skill, ToolSearch and Workflow descriptions that speak of <system-reminder> messages, and the total_tokens reminder inside the first user message. sxh sends these models its current prompt, with the context as reminders. claude-opus-4-8 and later get the current prompt in both.",
-  "location": "internal/ccprompt/system.go (Main), internal/tools/builtin (descriptions), internal/application/workspace.go (memory section), internal/application/tokenreminder.go"
- },
- {
   "id": "b-claude-code-beta-api",
   "class": "b",
   "field": "^header\\.anthropic-beta$",
@@ -151,21 +142,40 @@
   "location": "internal/ccprompt, internal/tools/builtin/shell.go"
  },
  {
+  "id": "b-attribution-legacy",
+  "class": "b",
+  "field": "^body\\.messages\\[0\\]\\.content(\\(len\\)|\\[\\d+\\]\\.cache_control)$",
+  "run": "^model/(id|sonnet-4-5|opus-4-6|haiku-4-5)",
+  "title": "No attribution reminder in the older models' first message (owner decision)",
+  "note": "For the Claude models that take no mid-conversation system message, Claude Code puts its attribution reminder as the last <system-reminder> block before the prompt (the prompt carries the breakpoint). sxh adds no attribution (b-attribution), so its first message has one block less and the prompt comes a block earlier.",
+  "location": "internal/providers/midsystem.go (LegacyReminders)"
+ },
+ {
+  "id": "b-attribution-legacy-text",
+  "class": "b",
+  "field": "^body\\.messages\\[0\\]\\.content\\[\\d+\\]\\.text$",
+  "run": "^model/(id|sonnet-4-5|opus-4-6|haiku-4-5)",
+  "title": "No attribution reminder in the older models' first message: the shifted block (owner decision)",
+  "note": "For the Claude models that take no mid-conversation system message, Claude Code puts its attribution reminder as the last <system-reminder> block before the prompt (the prompt carries the breakpoint). sxh adds no attribution (b-attribution), so its first message has one block less and the prompt comes a block earlier.",
+  "location": "internal/providers/midsystem.go (LegacyReminders)",
+  "cc": "^<system-reminder>\\nAttribution for git commits"
+ },
+ {
   "id": "a-attribution",
   "field": "^body\\.messages\\[\\d+\\]\\.content(\\[\\d+\\]\\.text)?$",
   "class": "a",
-  "title": "Environment message: the built-in skills and agents listed differ",
+  "title": "Environment message: the agent list (claude-code-guide) and the substituted skill texts",
   "where": "(main|sub|call|read|edit|write|final|first|error|init|unmatched|calls|overloaded|main-1|main-2|summary)#",
-  "note": "The environment system message lists Claude Code's built-in skills keybindings-help, claude-api (with its TRIGGER/SKIP lines), plugin-authoring and init, which sxh does not have, and sxh lists the claude-code-guide agent (built on purpose, owner decision), which Claude Code 2.1.339 does not. The attribution reminder is b-attribution; the cache breakpoints now match (one message breakpoint, wire7).",
-  "location": "internal/bundledskills (built-in skills), internal/application/agents* (agent list)"
+  "note": "The environment system message lists the same built-in skills in the same order as Claude Code 2.1.339 (keybindings-help, claude-api with its TRIGGER/SKIP lines, plugin-authoring, init since wire8); the texts differ only by the parity substitutions (~/.claude → ~/.sxh, .claude/ → .sxh/, \"Claude Code\" → \"sxh\", init's AGENTS.md). sxh lists the claude-code-guide agent (built on purpose, owner decision), which Claude Code 2.1.339 does not. The attribution reminder is b-attribution; the cache breakpoints now match (one message breakpoint, wire7).",
+  "location": "internal/bundledskills (skill texts), internal/application/agents* (agent list)"
  },
  {
   "id": "a-message-blocks",
   "field": "^body\\.messages\\[\\d+\\]\\.(content\\[\\d+\\]\\.(is_error|content(\\[\\d+\\]\\.text)?|input\\.replace_all|cache_control)|content\\[[A-Za-z]+\\]\\.(cache_control|input\\.replace_all)|role)$",
   "class": "a",
   "title": "Tool result texts from other areas; parallel result order",
-  "note": "The shapes now match (is_error on Bash results, Agent results as text blocks, replace_all:false, wire7). Texts that differ belong elsewhere: the Bash denial (permissions), the unknown TodoWrite (\"tool TodoWrite is not available\" vs Claude Code's \"<tool_use_error>Error: No such tool available: TodoWrite. …\", internal/runtime/agent/hooks.go), the persisted long output (<persisted-output> wording and preview), the async Agent launch text (agents). Claude Code orders parallel results by completion. model/haiku: the role of messages[1] follows a-messages-len.",
-  "location": "internal/runtime/agent/hooks.go, internal/application/agents*, permissions, internal/tools (persisted output)"
+  "note": "The shapes match (is_error on Bash results, Agent results as text blocks, replace_all:false, wire7); the Bash print-mode denial, the unknown TodoWrite text and the persisted long output match since wire8. Left: model/id-tools: Claude Code runs the read-only `echo parity-model` without asking in default mode, sxh asks (and -p refuses), as its permission matrix decides (owner question, wire8). The async Agent launch text (agents). Claude Code orders parallel results by completion. model/haiku: the role of messages[1] follows a-messages-len.",
+  "location": "internal/permissions/rules.go (read-only shell commands in default mode), internal/application/agents*"
  },
  {
   "id": "a-messages-len",
@@ -188,9 +198,9 @@
   "id": "a-tool-text",
   "field": "^body\\.tools(\\(names\\)|\\[[A-Za-z]+\\]\\..*)?$",
   "class": "a",
-  "title": "Tool lists: ListAgents in the subagent, the tools inlined by the blind heal",
-  "note": "The general-purpose subagent has ListAgents in sxh only. After an unrecognised HTTP 400 (errors/invalid), Claude Code's third and later attempts send every deferred tool inline (CronCreate … WebSearch, no ToolSearch); sxh sends its loaded tools with ToolSearch, as the deferred tools' definitions are not in the provider request. The Bash, Agent.model, Edit/Write texts now match (wire7); sonnet-4-6's long descriptions are a-legacy-prompt.",
-  "location": "internal/application/agents* (subagent tools), internal/providers/anthropic (blindHeal)"
+  "title": "Tool lists and texts: ListAgents in the subagent, the goal tools in the TUI, the deferred tools' sxh texts",
+  "note": "The general-purpose subagent has ListAgents in sxh only. The TUI offers sxh's GetGoal, SetGoal and PauseGoal. Since wire8 the blind heal declares every deferred tool inline as Claude Code does; their texts differ where sxh's tools differ (CronCreate without durable jobs, Monitor's 30-minute limit, SendMessage without teammates by name). The older models' long descriptions match since wire8 (PROMPT-30).",
+  "location": "internal/application/agents* (subagent tools), internal/tools/builtin (Cron, Monitor, SendMessage texts), goal tools"
  },
  {
   "id": "a-identity-headers",
@@ -265,6 +275,15 @@
   "location": "internal/providers/anthropic/betas.go"
  },
  {
+  "id": "b-afk-mode",
+  "class": "b",
+  "field": "^header\\.anthropic-beta$",
+  "cc": "afk-mode-2026-01-31",
+  "title": "Auto mode: no afk-mode beta (owner decision)",
+  "note": "In auto mode Claude Code adds the afk-mode-2026-01-31 beta, which goes with the safeguards field of Anthropic's server classifier (b-safeguards); sxh's auto mode classifies itself and sends neither.",
+  "location": "internal/providers/anthropic/betas.go"
+ },
+ {
   "id": "b-anthropic-services",
   "field": "^count\\[(GET|POST) /api/.*\\]$",
   "class": "b",
@@ -310,12 +329,21 @@
   "note": "Claude Code opens a tunnel per service client; sxh reuses one connection."
  },
  {
+  "id": "a-handback",
+  "class": "a",
+  "field": "^count\\[unmatched\\]$",
+  "run": "^agentbg\\.tui$",
+  "title": "SubagentHandback: sxh's subagent is held to a report (best guess, owner question)",
+  "note": "sxh offers SubagentHandback to an interactive session's subagents (AGENT-36, built from Claude Code 2.1.339's texts); the scripted subagent ends with plain text, so sxh sends it the 3 [handback-send-enforce] reminders. The isolated Claude Code has the tool off (gated, probably by a claude.ai login) and makes none of these requests.",
+  "location": "internal/application/agents_handback.go"
+ },
+ {
   "id": "a-attribution-agents",
   "field": "^body\\.messages\\[\\d+\\]\\.content(\\(len\\)|\\[\\d+\\]\\.(text|cache_control))?$",
   "class": "a",
   "run": "^(teams|agentbg)\\.",
   "where": "(mate|idle|notice)#",
-  "title": "Agent and teammate requests: the a-attribution differences (attribution reminder, built-in skills list) and the subagent's deferred-tools list",
+  "title": "Agent and teammate requests: the a-attribution differences (attribution reminder, substituted skill texts) and the subagent's deferred-tools list",
   "note": "Same as a-attribution, on the requests of the teams and agentbg scenarios (a subagent's or teammate's first request, the lead's notification turns). Claude Code also opens a subagent's environment message with its deferred-tools list (EnterWorktree, ExitWorktree, Monitor, NotebookEdit, SendMessage, TaskStop, WebFetch, WebSearch); sxh sends that list elsewhere.",
   "location": "internal/ccprompt (user context), internal/providers/anthropic (cache breakpoints), internal/skills (built-in list)"
  }

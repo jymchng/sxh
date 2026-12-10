@@ -24,18 +24,24 @@ import (
 // advisor-tool by default; inline-tools only with CLAUDE_CODE_INLINE_TOOLS
 // set). A call with thinking.display "updates" (stream-json and
 // interactive sessions) adds thinking-display-updates-2026-08-18 and an
-// interactive call on the main conversation
-// dangerous-tool-use-2026-09-03. An interactive call without a thinking
+// interactive call on the main conversation in auto mode
+// dangerous-tool-use-2026-09-03 (2.1.339 sends it with afk-mode, which
+// sxh does not send; not outside auto mode, parity harness 2026-12-10). An interactive call without a thinking
 // display (the one-prompt helpers: title, namer, summary) sends
 // redact-thinking-2026-02-12 after interleaved-thinking. The first-party
 // API adds prompt-caching-scope, thinking-binding-controls,
 // cache-diagnosis and mid-conversation-system-clear-at. With CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS only
 // claude-code, interleaved-thinking and effort are left.
 //
+// A compaction (summary) request adds fallback-credit-2026-06-01 before
+// thinking-display-updates (parity harness, 2026-12-10), except to
+// Anthropic's own API host, where sxh sends nothing of Claude Code's
+// billing (docs/differences-from-cc.md).
+//
 // Not sent: afk-mode (it goes with the auto-mode "safeguards" field of
-// Anthropic's server classifier), fallback-credit (claude.ai credits) and
-// the "metadata" and "diagnostics" body fields (account and telemetry
-// data); sxh never sends those of its own. "metadata" goes out only when
+// Anthropic's server classifier) and the "metadata" and "diagnostics"
+// body fields (account and telemetry data); sxh never sends those of its
+// own. "metadata" goes out only when
 // the user sets CLAUDE_CODE_EXTRA_METADATA (providers.WithExtraMetadata).
 //
 // A beta the endpoint refuses (HTTP 400 naming it) is dropped for the
@@ -54,6 +60,7 @@ const (
 	betaDangerousToolUse        = "dangerous-tool-use-2026-09-03"
 	betaThinkingDisplayUpdates  = "thinking-display-updates-2026-08-18"
 	betaThinkingBindingControls = "thinking-binding-controls-2026-08-01"
+	betaFallbackCredit          = "fallback-credit-2026-06-01"
 )
 
 // Environment variables of the beta set (envx aliases).
@@ -188,8 +195,11 @@ func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
 		head = append(head, betaEffort)
 	}
 	if f.experimental {
-		if req.Interactive && !req.Subagent && len(req.Tools) > 0 {
+		if req.Interactive && req.AutoMode && !req.Subagent && len(req.Tools) > 0 {
 			tail = append(tail, betaDangerousToolUse)
+		}
+		if req.Compaction && !f.anthropicHost {
+			tail = append(tail, betaFallbackCredit)
 		}
 		if f.updates {
 			tail = append(tail, betaThinkingDisplayUpdates)
@@ -231,7 +241,7 @@ var healableBetas = []string{
 	betaClaudeCode, betaInterleavedThinking, betaRedactThinking,
 	betaMidConvToolChanges, betaInlineTools, betaPerTurnControl, betaMidConvSystemClear,
 	betaThinkingTokenCount, betaEffort, betaDangerousToolUse,
-	betaThinkingDisplayUpdates, betaThinkingBindingControls,
+	betaThinkingDisplayUpdates, betaThinkingBindingControls, betaFallbackCredit,
 }
 
 // refuseBetas records the betas of ours an HTTP 400 names ("Unexpected

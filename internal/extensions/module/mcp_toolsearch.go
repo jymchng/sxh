@@ -16,6 +16,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
@@ -389,6 +390,26 @@ func (s *toolSearchState) deferredDefs(sessionID string) []tools.Definition {
 	defer s.mu.Unlock()
 	s.init()
 	return s.defs[sessionID]
+}
+
+// attachDeferred gives a model call the definitions of the session's
+// deferred tools that are not loaded (providers.Request.DeferredTools):
+// the Anthropic adapter declares them in full on a blind heal, as
+// Claude Code 2.1.339 does.
+func (m *Module) attachDeferred(_ context.Context, cs *agent.CallState) error {
+	if cs == nil || cs.Request == nil {
+		return nil
+	}
+	m.search.mu.Lock()
+	unloaded := m.search.unloaded[cs.SessionID]
+	defs := make([]providers.ToolDef, 0, len(unloaded))
+	for _, d := range unloaded {
+		defs = append(defs, providers.ToolDef{Name: d.Name, Description: d.Description, InputSchema: d.InputSchema})
+	}
+	m.search.mu.Unlock()
+	sort.Slice(defs, func(i, j int) bool { return defs[i].Name < defs[j].Name })
+	cs.Request.DeferredTools = defs
+	return nil
 }
 
 // A call to a deferred tool that is not loaded, as Claude Code 2.1.337

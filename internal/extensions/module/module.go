@@ -312,6 +312,7 @@ func (m *Module) Init(s *application.Services) error {
 		UnavailableFuncs: []func(context.Context, agent.TurnInfo, string, json.RawMessage) string{m.notLoadedText},
 		LateTools:        []func(context.Context, agent.TurnInfo, string, json.RawMessage) (tools.Definition, bool){m.notLoadedRuns},
 		AfterToolCall:    []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.notLoadedFailed},
+		BeforeModelCall:  []func(context.Context, *agent.CallState) error{m.attachDeferred},
 		Notices: []agent.Notice{
 			{Kind: deferredSectionKind, Order: agent.NoticeOrderDeferred, Build: m.deferredNotice},
 			{Kind: noticeMCPInstructions, Order: agent.NoticeOrderMCPInstructions, Build: m.mcpInstructionsNotice},

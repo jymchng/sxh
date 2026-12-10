@@ -414,6 +414,7 @@ func (m *Module) shapeFork(ctx context.Context, sessionID, provider string, r *p
 		r.Betas, r.Speed, r.ThinkingDisplay = ms.Betas, ms.Speed, ms.ThinkingDisplay
 		r.Interactive, r.Subagent = !ms.Headless, ms.ChildAgent
 	}
+	r.Compaction = true
 	if u, ok := m.svc.Module("usage").(interface {
 		ShapeForkRequest(context.Context, string, string, *providers.Request)
 	}); ok {

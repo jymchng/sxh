@@ -644,6 +644,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_MAX_CONCURRENT_SUBAGENTS` | `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` | reads | running subagents of one session tree (agents.max_parallel, default 20; digits only) |
 | `SXH_EXPERIMENTAL_AGENT_TEAMS` | `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` | reads | 1 turns agent teams on for interactive sessions (agents.agent_teams; also read from the session's settings env, and the client's --agent-teams): the Agent tool's name spawns a teammate, team files under ~/.sxh/teams and ~/.sxh/tasks; never in -p |
 | `SXH_FORK_SUBAGENT` | `CLAUDE_CODE_FORK_SUBAGENT` | reads | 0 turns fork mode off: the model cannot start a fork and an interactive session offers run_in_background (agents.disable_fork); /subtask still forks |
+| `SXH_DISABLE_SUBAGENT_HANDBACK` | `CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK` | reads | subagents of interactive sessions report with their final text, not through SubagentHandback (agents.disable_subagent_handback) |
 | `SXH_TMUX_SESSION` | `CLAUDE_CODE_TMUX_SESSION` | sets | the tmux session `sxh -w --tmux` opened this client in; the client shows `tmux session: <name> · detach with <prefix> d` at start |
 | `SXH_TMUX_PREFIX` | `CLAUDE_CODE_TMUX_PREFIX` | sets | the tmux prefix key of that session (`C-b`), named in the start notice |
 | `SXH_TMUX_PREFIX_CONFLICTS` | `CLAUDE_CODE_TMUX_PREFIX_CONFLICTS` | sets | 1 when the tmux prefix is a key the prompt uses too: the notice says to press the prefix twice |
@@ -1018,7 +1019,7 @@ More keys of [protocol/processes.md](protocol/processes.md#configuration):
 | `daemon.agents.maxDepth` | `3` | nesting of subagents |
 | `daemon.agents.maxParallel` | `20` | subagents running at once |
 | `daemon.agents.subagentModel`, `subagentEffort` | — | model and effort of subagents that name none; `subagentModelForce` applies the model to every subagent, `subagentNoSmallModels` keeps them off the small, fast model |
-| `daemon.agents.disableBackgroundTasks`, `disableExplorePlan`, `disableBuiltin`, `disableFork`, `webFetchAgent` | `false` | switches of the Agent tool: foreground subagents, no Explore/Plan types, no built-in types, no `fork`, WebFetch through a subagent |
+| `daemon.agents.disableBackgroundTasks`, `disableExplorePlan`, `disableBuiltin`, `disableFork`, `webFetchAgent`, `disableSubagentHandback` | `false` | switches of the Agent tool: foreground subagents, no Explore/Plan types, no built-in types, no `fork`, WebFetch through a subagent, no SubagentHandback |
 | `daemon.agents.trustProjectDefinitions` | `false` | load a project's agent definitions without asking |
 | `daemon.agents.userDir` | `~/.sxh/agents` | the user's agent definitions |
 | `daemon.agents.messageQueueCap`, `messageHopLimit`, `messageMaxBytes`, `messageBurst`, `messageDedupeSeconds`, `messageTtlSeconds` | `50`, `20`, `64 KiB`, `20`, `30`, 7 days | limits of messages between sessions |

@@ -17,6 +17,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/agent"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/tools"
 )
@@ -290,6 +291,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			Speed:           settings.Speed,
 			ThinkingDisplay: settings.ThinkingDisplay,
 			Interactive:     !settings.Headless,
+			AutoMode:        settings.AutoMode,
 			Subagent:        settings.ChildAgent,
 			Cache:           settings.Cache,
 		}
@@ -322,11 +324,11 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		}
 		// What changed about the session since it was last told goes in
 		// a mid-conversation system message after the last message.
-		notice, err := l.announce(ctx, hooks, tr, info, announced)
+		notices, err := l.announce(ctx, hooks, tr, info, announced)
 		if err != nil {
 			return fail(fmt.Errorf("agent: notices: %w", err))
 		}
-		if notice != "" {
+		for _, notice := range notices {
 			messages = appendSystemText(messages, notice)
 			req.Messages = appendSystemText(req.Messages, notice)
 		}
@@ -515,7 +517,8 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		var followups []string
 		var batch []ToolBatchCall
 		rejected, deferred := false, false
-		hookStop := "" // a PostToolUse hook's continue: false
+		hookStop := ""    // a PostToolUse hook's continue: false
+		endsTurn := false // a call ended the run (DataEndsTurn)
 		// Calls that stand next to each other and are all
 		// ConcurrencySafe run at the same time; their results are
 		// recorded in the order of the response.
@@ -631,6 +634,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			if r, _ := out.Data[DataHookStopped].(string); r != "" && hookStop == "" {
 				hookStop = r
 			}
+			if e, _ := out.Data[DataEndsTurn].(bool); e && !out.IsError {
+				endsTurn = true
+			}
 			if out.Followup != "" {
 				followups = append(followups, out.Followup)
 			}
@@ -680,6 +686,11 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		stopEvent := "PostToolBatch"
 		if hookStop != "" && batchStop == nil {
 			batchStop, stopEvent = &ToolBatchOutcome{Stop: true, Message: hookStop}, "PostToolUse"
+		}
+		if endsTurn && batchStop == nil {
+			// A call ended the run (SubagentHandback): no further model
+			// request.
+			break
 		}
 		if batchStop != nil {
 			// A PostToolBatch hook stopped the loop: the turn ends here
@@ -888,9 +899,9 @@ func (l *Loop) loadView(ctx context.Context, sessionID string) ([]providers.Mess
 // announcement as an api_system item and returns their texts joined as
 // Claude Code joins the attachments of one system message (a blank
 // line apart). announced is updated.
-func (l *Loop) announce(ctx context.Context, hooks *Hooks, tr TurnRequest, info TurnInfo, announced map[string]string) (string, error) {
+func (l *Loop) announce(ctx context.Context, hooks *Hooks, tr TurnRequest, info TurnInfo, announced map[string]string) ([]string, error) {
 	if hooks == nil || len(hooks.Notices) == 0 {
-		return "", nil
+		return nil, nil
 	}
 	notices := append([]Notice(nil), hooks.Notices...)
 	post := announced[afterCompactionKey] != ""
@@ -902,7 +913,7 @@ func (l *Loop) announce(ctx context.Context, hooks *Hooks, tr TurnRequest, info 
 		}
 		text, state, err := n.Build(ctx, info, announced[n.Kind])
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if strings.TrimSpace(text) == "" {
 			continue
@@ -911,10 +922,10 @@ func (l *Loop) announce(ctx context.Context, hooks *Hooks, tr TurnRequest, info 
 			"kind": n.Kind, "text": text, "state": state,
 		}))
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if err := l.store.CommitMessage(ctx, tr.SessionID, tr.TurnID, item); err != nil {
-			return "", fmt.Errorf("persist %s notice: %w", n.Kind, err)
+			return nil, fmt.Errorf("persist %s notice: %w", n.Kind, err)
 		}
 		announced[n.Kind] = state
 		texts = append(texts, text)
@@ -922,7 +933,7 @@ func (l *Loop) announce(ctx context.Context, hooks *Hooks, tr TurnRequest, info 
 	if len(texts) > 0 {
 		delete(announced, afterCompactionKey)
 	}
-	return strings.Join(texts, SystemNoticeSeparator), nil
+	return texts, nil
 }
 
 // noticeRank places a notice in the system message. After a compaction
@@ -984,7 +995,7 @@ const afterCompactionKey = "\x00after_compaction"
 
 // SystemNoticeSeparator joins the announcements of one mid-conversation
 // system message.
-const SystemNoticeSeparator = "\n\n"
+const SystemNoticeSeparator = providers.SystemSeparator
 
 // Announced returns the state of the last api_system item of each kind
 // among items.
@@ -1010,10 +1021,13 @@ func Announced(items []conversation.Item) map[string]string {
 // message into one system message). msgs is not modified.
 func appendSystemText(msgs []providers.Message, text string) []providers.Message {
 	if n := len(msgs) - 1; n >= 0 && msgs[n].Role == providers.RoleSystem {
+		// One text block per announcement: Text joins them with
+		// SystemNoticeSeparator; a model without mid-conversation system
+		// messages gets each as its own <system-reminder>
+		// (providers.LegacyReminders).
 		out := append([]providers.Message(nil), msgs...)
-		out[n] = providers.Message{Role: providers.RoleSystem, Blocks: []providers.ContentBlock{
-			providers.TextBlock{Text: msgs[n].Text() + SystemNoticeSeparator + text},
-		}}
+		out[n] = providers.Message{Role: providers.RoleSystem, Blocks: append(append([]providers.ContentBlock(nil), msgs[n].Blocks...),
+			providers.TextBlock{Text: text})}
 		return out
 	}
 	return append(append([]providers.Message(nil), msgs...),
@@ -1073,6 +1087,8 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 			SystemTurns: providers.DescribesSystemTurns(ctx, settings.Provider, settings.Model),
 			Skills:      slices.Contains(names, "Skill"),
 			Model:       settings.Model,
+			Legacy:      providers.LegacyClaude(settings.Model, netx.LookupFor(ctx)),
+			Fork:        strings.Contains(asm.allowed["Agent"].Description, `subagent_type: "fork"`),
 		},
 	}
 	if settings.Subagent || settings.Headless || settings.Teammate {
@@ -1490,7 +1506,7 @@ func systemPrompt(spec promptSpec, sections []SystemPart) (string, []SystemPart,
 		}
 		dyn.WriteString(text)
 		kind := "system"
-		if m.Memory != "" && sec == m.Memory {
+		if m.Memory != "" && strings.TrimRight(sec, "\n") == m.Memory {
 			kind = "memory"
 		}
 		parts = addPart(parts, kind, gapText(i, text))

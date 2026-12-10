@@ -396,6 +396,26 @@ func shellOutsideReason(q Query, rs RuleSet) string {
 		h.Cmd, h.Path, shellReadVerbs[h.Cmd], dirs)
 }
 
+// shellInsideWriteReason is the reason Claude Code 2.1.339 gives for a
+// command that creates, changes or removes a path inside the working
+// directories (mkdir, touch, rm, rmdir, mv, cp, tee, sed -i) when it
+// asks: "touch in '<p>' needs approval. The path is inside the working
+// directories for this session ('<dir>'), and Claude Code asks before a
+// shell command creates, changes or removes files there." (parity
+// harness bash/denied, 2026-12-10). "" when the command names no such
+// path.
+func shellInsideWriteReason(q Query) string {
+	dirs := workingDirs(q)
+	for _, h := range shellPaths(q.Resource, q.Home, shellCwd(q)) {
+		if !h.Write || h.Cmd == ">" || !filepath.IsAbs(h.Path) || !inWorkingDirs(dirs, h.Path) {
+			continue
+		}
+		return fmt.Sprintf("%s in '%s' needs approval. The path is inside the working directories for this session (%s), and sxh asks before a shell command creates, changes or removes files there.",
+			h.Cmd, h.Path, quotedDirs(dirs))
+	}
+	return ""
+}
+
 // relToWorkingDir names a path for the protected-path check: relative
 // to the working directory holding it (so the components of the root
 // itself do not count), else absolute (every component counts).

@@ -82,7 +82,26 @@ func (s *Services) wirePermissionSettings() {
 				"session_id", sessionID, "turn_id", turnID, "refused", permissions.MaxRefusedStreak)
 		}
 	})
-	s.AddHooks(&agent.Hooks{ToolFilters: []agent.ToolFilter{s.filterPermissionTools}})
+	s.AddHooks(&agent.Hooks{ToolFilters: []agent.ToolFilter{s.filterPermissionTools}, FinalToolFilters: []agent.ToolFilter{s.legacyToolTexts}})
+}
+
+// legacyToolTexts gives a Claude model that takes no mid-conversation
+// system message Claude Code 2.1.339's older tool texts
+// (builtin.LegacyDefinition).
+func (s *Services) legacyToolTexts(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
+	if info.SessionID == "" || info.Model == "" {
+		return defs
+	}
+	sess, err := s.SessionGet(ctx, info.SessionID)
+	if err != nil || !s.legacyModel(ctx, info) {
+		return defs
+	}
+	headless := sess.Config[ConfigEntrypoint] == EntrypointHeadless
+	out := make([]tools.Definition, len(defs))
+	for i, d := range defs {
+		out[i] = builtin.LegacyDefinition(d, headless)
+	}
+	return out
 }
 
 // DenyInsteadOfPrompting reports whether permissions.denyInsteadOfPrompting

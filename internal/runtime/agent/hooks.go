@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"time"
 
@@ -56,6 +55,9 @@ type ModelSettings struct {
 	// Code's -p, "sdk-cli" entrypoint): the identity line and the
 	// session guidance follow.
 	Headless bool
+	// AutoMode: the session is in auto permission mode
+	// (providers.Request.AutoMode).
+	AutoMode bool
 	// Teammate: the session is an agent-team teammate (Claude Code
 	// 2.1.339): the main conversation's prompt with the SDK identity
 	// line, the teammate section appended (SystemAppend).
@@ -195,6 +197,12 @@ const DataHookDeferred = "hook_deferred"
 // stopped the turn (continue: false); its value is the stop reason.
 const DataHookStopped = "hook_stopped"
 
+// DataEndsTurn marks (tools.Result.Data, value true) a call that ends
+// the turn: once every call of the response has its result, the turn
+// completes without another model request (SubagentHandback: "The call
+// ends your run").
+const DataEndsTurn = "ends_turn"
+
 func keepCtx(ctx context.Context) context.Context { return context.WithoutCancel(ctx) }
 
 // TurnEnd reports how a turn's loop ended.
@@ -249,6 +257,7 @@ const (
 	NoticeOrderPlanMode        = 65
 	NoticeOrderStyleReminder   = 80
 	NoticeOrderHookPrompt      = 85
+	NoticeOrderTotalTokens     = 88
 	NoticeOrderDate            = 90
 )
 
@@ -572,7 +581,20 @@ func (h *Hooks) unavailableText(ctx context.Context, info TurnInfo, name string,
 			return msg
 		}
 	}
-	return fmt.Sprintf("tool %s is not available", name)
+	return UnavailableToolText(name)
+}
+
+// UnavailableToolText is Claude Code 2.1.339's error result of a call to
+// a tool the session does not offer. TodoWrite, a tool Claude Code
+// knows but disables when its task tools (or none) are offered, gets its
+// "disabled for this session" sentence (parity harness todo,
+// 2026-12-10).
+func UnavailableToolText(name string) string {
+	text := "Error: No such tool available: " + name
+	if name == "TodoWrite" {
+		text += ". " + name + " is disabled for this session, in subagents as well as here."
+	}
+	return "<tool_use_error>" + text + "</tool_use_error>"
 }
 
 // lateTool is the definition of a filtered-out tool that runs after all.

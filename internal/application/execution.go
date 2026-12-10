@@ -13,6 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/netx"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -208,6 +209,7 @@ func (s *Services) modelSettingsNoCache(sess *session.Session) (agent.ModelSetti
 		System: system, SystemReplace: replace,
 		Subagent:     sess.Config[ConfigAgentPrompt] == AgentPromptSubagent && !replace,
 		Headless:     sess.Config[ConfigEntrypoint] == EntrypointHeadless,
+		AutoMode:     s.autoModeOn(sess),
 		Teammate:     sess.Config[ConfigTeammate] != "",
 		OutputStyle:  styled,
 		SystemAppend: joinAppend(sess.Config[ConfigAppendSystemPrompt], s.subagentAppend(sess)), Effort: s.settingsEffort(sess, model), // settings files: effortLevel, modelSettings, maxEffortLevel, language
@@ -418,4 +420,13 @@ func joinAppend(parts ...string) string {
 		}
 	}
 	return strings.Join(out, "\n\n")
+}
+
+// autoModeOn reports whether a session is in auto permission mode.
+func (s *Services) autoModeOn(sess *session.Session) bool {
+	if s.perms == nil {
+		return false
+	}
+	m, _ := s.perms.ModeOf(context.Background(), s.db.SQL(), sess)
+	return m == permissions.ModeAuto
 }

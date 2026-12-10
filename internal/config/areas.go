@@ -76,6 +76,12 @@ type Agents struct {
 	// interactive session offers run_in_background. /subtask still
 	// forks.
 	DisableFork bool `json:"disable_fork,omitempty"`
+	// DisableSubagentHandback turns SubagentHandback off (env
+	// SXH_DISABLE_SUBAGENT_HANDBACK; Claude Code
+	// CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK, also read from a session's
+	// settings env): the subagents of interactive sessions report with
+	// their final text, as under -p.
+	DisableSubagentHandback bool `json:"disable_subagent_handback,omitempty"`
 	// TrustProjectDefinitions is the fallback trust decision for project
 	// agent files (.sxh/agents, .claude/agents) when no "trust" module
 	// is loaded. Default false: project files are not read.
