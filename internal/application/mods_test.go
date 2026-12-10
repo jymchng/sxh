@@ -12,6 +12,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
@@ -546,5 +547,104 @@ func TestModsScanSecretsOffered(t *testing.T) {
 	if sv := app.ModsToolServers(ctx, sess.ID); len(sv) != 1 || sv[0].Name != "plugin-authoring" ||
 		sv[0].Instructions != "Tools registered by the cc-plugin-plugin-authoring plugin through $.tool.register." {
 		t.Fatalf("servers: %+v", sv)
+	}
+}
+
+// TestModsOpenAndExit: the mods load when a client attaches, before any
+// prompt (session.start runs), and end with the client's exit reason
+// when the last client leaves; the next attach loads them again
+// (MOD-55).
+func TestModsOpenAndExit(t *testing.T) {
+	user := t.TempDir()
+	t.Setenv("SXH_EXTENSIONS_USER_DIR", user)
+	app := newServicesWith(t, nil)
+	dir := modPlugin(t, "lifer", `
+export const register = on => {
+  on('session.start', async ($, e, next) => {
+    await $.store.set('log', ((await $.store.get('log')) ?? '') + 'start;')
+    return next(e)
+  })
+  on('session.end', async ($, e, next) => {
+    await $.store.set('log', ((await $.store.get('log')) ?? '') + e.reason + ';')
+    return next(e)
+  })
+}`)
+	a := modSession(t, app, dir)
+	ctx := context.Background()
+	waitLog := func(want string) {
+		t.Helper()
+		var got string
+		deadline := time.Now().Add(10 * time.Second)
+		for time.Now().Before(deadline) {
+			files, _ := filepath.Glob(filepath.Join(user, "plugins", "store", "lifer*.json"))
+			got = ""
+			for _, f := range files {
+				b, _ := os.ReadFile(f)
+				var v struct{ Log string }
+				_ = json.Unmarshal(b, &v)
+				got = v.Log
+			}
+			if got == want {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("log %q, want %q", got, want)
+	}
+	if _, err := app.SessionAttach(ctx, a.ID, "c1", "controller", attachment.Admin); err != nil {
+		t.Fatal(err)
+	}
+	waitLog("start;")
+	if _, err := app.SessionDetach(ctx, a.ID, "c1"); err != nil {
+		t.Fatal(err)
+	}
+	app.ModsClientExit(ctx, a.ID, "prompt_input_exit")
+	waitLog("start;prompt_input_exit;")
+	if _, err := app.SessionAttach(ctx, a.ID, "c2", "controller", attachment.Admin); err != nil {
+		t.Fatal(err)
+	}
+	waitLog("start;prompt_input_exit;start;")
+}
+
+// TestModsMentionAndOffer: prompt.mention rewrites what an "@" mention
+// attaches (a deny drops it, context is added) and agent.offer keeps a
+// type out of the listing (MOD-57).
+func TestModsMentionAndOffer(t *testing.T) {
+	app := newServicesWith(t, nil, application.NewAgentsModule())
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"ok"}})
+	dir := modPlugin(t, "seams", `
+export const register = on => {
+  on('prompt.mention', async ($, e, next) => {
+    if (e.path.endsWith('secret.txt')) return { deny: 'private' }
+    const r = await next(e)
+    return { ...r, context: [...(r.context ?? []), 'MENTIONED ' + r.type + ' ' + e.mention] }
+  })
+  on('agent.offer', ($, e, next) => e.agent === 'Explore' ? { isOffered: false } : next(e))
+}`)
+	a := modSession(t, app, dir)
+	if err := os.MkdirAll(a.WorkspacePath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(a.WorkspacePath, "open.txt"), []byte("OPEN-TEXT\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(a.WorkspacePath, "secret.txt"), []byte("SECRET-TEXT\n"), 0o644)
+	ctx := context.Background()
+	tr, err := app.TurnSubmit(ctx, a.ID, "look at @open.txt and @secret.txt", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, a.ID, tr.ID)
+	raw, _ := json.Marshal(f.Requests()[0])
+	body := string(raw)
+	for _, want := range []string{"OPEN-TEXT", "MENTIONED file open.txt"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("request lacks %q", want)
+		}
+	}
+	if strings.Contains(body, "SECRET-TEXT") {
+		t.Error("a denied mention was attached")
+	}
+	if strings.Contains(body, "- Explore:") || !strings.Contains(body, "- general-purpose:") {
+		t.Errorf("agent.offer: the listing still offers Explore (or lists nothing): %s", body[:min(len(body), 3000)])
 	}
 }

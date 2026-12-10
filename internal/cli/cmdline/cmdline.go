@@ -51,6 +51,10 @@ type Option struct {
 	// (`--tmux=classic`); alone it is a plain flag. With Accept set,
 	// --flag=other is an unknown option, as commander has it.
 	EqOnly bool
+	// Repeat collects every value of a repeated option (commander's
+	// collect argParser: --plugin-dir A --plugin-dir B); without it the
+	// last value given wins.
+	Repeat bool
 	// Immediate options end the parsing where they stand, as
 	// commander's version option does: `--bogus --version` prints the
 	// version.
@@ -288,7 +292,7 @@ func (c *Command) parse(args []string, parent *Parsed) (*Parsed, error) {
 		p.set[o.key] = true
 		switch {
 		case !has:
-		case o.variadic:
+		case o.variadic, o.Repeat:
 			p.values[o.key] = append(p.values[o.key], value)
 		default:
 			p.values[o.key] = []string{value}

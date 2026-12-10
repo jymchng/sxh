@@ -460,7 +460,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		fmt.Fprintln(r.errw, "sxh: attach:", err)
 		return exitError
 	}
-	defer r.link.Detach(context.Background(), r.sid)
+	defer r.link.Detach(daemonlink.ExitReason(context.Background(), "other"), r.sid)
 	s := state.New()
 	s.Load(snap)
 	msgs := make(chan tea.Msg, 256)

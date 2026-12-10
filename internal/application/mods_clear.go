@@ -9,6 +9,7 @@ package application
 import (
 	"context"
 
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/mods/host"
 )
 
@@ -75,4 +76,45 @@ func (s *Services) SessionCleared(ctx context.Context, from, to string) {
 	ui.Bind(r.h)
 	lastState.Delete(from)
 	m.changed(to)
+}
+
+// ModsClientExit ends a root session's mods when the client that ran it
+// leaves for good (session.detach {reason}) and no client stays attached:
+// Claude Code's mods live as long as its process and hear session.end
+// with "prompt_input_exit" when the person exits, "other" when a -p run
+// ends. The session itself stays; the next client that uses it loads
+// the mods again and they hear session.start, as after claude --resume.
+func (s *Services) ModsClientExit(ctx context.Context, sessionID, reason string) {
+	m := s.modsMod()
+	if m == nil {
+		return
+	}
+	if atts, err := s.SessionAttachments(ctx, sessionID); err != nil || len(atts) > 0 {
+		return
+	}
+	m.mu.Lock()
+	r := m.roots[sessionID]
+	if r != nil {
+		delete(m.roots, sessionID)
+	}
+	m.mu.Unlock()
+	if r == nil {
+		return
+	}
+	r.close(context.WithoutCancel(ctx), reason)
+}
+
+// modsOpenOnAttach loads a root session's mods when a client opens it,
+// as Claude Code loads them when the session starts: status rows and the
+// band show before the first prompt, and session.start still runs before
+// it (the first prompt waits for the load). It runs in the background,
+// so attaching does not wait on it.
+func (s *Services) modsOpenOnAttach(ctx context.Context, sessionID string) {
+	if s.modsMod() == nil {
+		return
+	}
+	if sess, err := s.SessionGet(ctx, sessionID); err != nil || sess.Kind == session.KindSubagent || sess.Status.Terminal() {
+		return
+	}
+	go s.modRoot(context.WithoutCancel(ctx), sessionID, true)
 }

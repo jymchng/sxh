@@ -116,6 +116,9 @@ var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]
 // opt, hidden and sxhOnly build option declarations.
 func opt(flags, desc string) *cmdline.Option { return &cmdline.Option{Flags: flags, Desc: desc} }
 
+// repeat marks an option whose values collect when it is repeated.
+func repeat(o *cmdline.Option) *cmdline.Option { o.Repeat = true; return o }
+
 func hidden(flags string) *cmdline.Option { return &cmdline.Option{Flags: flags, Hidden: true} }
 
 func choice(flags, desc string, choices ...string) *cmdline.Option {
@@ -177,8 +180,8 @@ func rootOptions() []*cmdline.Option {
 		{Flags: "--permission-mode <mode>", Desc: "Permission mode to use for the session", Choices: permissionModes, Accept: []string{"default"}},
 		{Flags: "--permission-prompts <target>", Desc: `Who answers permission prompts with --print: "host" (another client of sxh-daemon or --permission-prompt-tool) or "none" (nobody: anything that would prompt is denied automatically; the permission mode still decides everything else)`,
 			Choices: []string{"host", "none"}, Extra: `default: "host"`},
-		opt("--plugin-dir <path>", "Load a plugin from a directory or .zip for this session only; a folder of plugins loads each child (repeatable: --plugin-dir A --plugin-dir B.zip) (default: [])"),
-		opt("--plugin-url <url>", "Fetch a plugin .zip from a URL for this session only (repeatable: --plugin-url A --plugin-url B) (default: [])"),
+		repeat(opt("--plugin-dir <path>", "Load a plugin from a directory or .zip for this session only; a folder of plugins loads each child (repeatable: --plugin-dir A --plugin-dir B.zip) (default: [])")),
+		repeat(opt("--plugin-url <url>", "Fetch a plugin .zip from a URL for this session only (repeatable: --plugin-url A --plugin-url B) (default: [])")),
 		opt("-p, --print", "Print response and exit (useful for pipes). Note: The workspace trust dialog is skipped when sxh is run in non-interactive mode (via -p, or when stdout is not a TTY, e.g. piped or redirected output). Only use this in directories you trust. Settings files that fail validation are silently ignored in this mode (no error dialog is shown)."),
 		{Flags: "--prompt-suggestions [value]", Desc: "Turn on prompt suggestions. In print/SDK mode, sends a prompt_suggestion message after each turn with a predicted next user prompt", Choices: boolWords, Extra: `preset: "true"`},
 		opt("--remote-control [name]", "Not available in sxh (attach another terminal with `sxh attach <id>`, or another machine through sxh-daemon's HTTP transport)"),
@@ -266,7 +269,7 @@ func rootOptions() []*cmdline.Option {
 		hidden("--permission-prompt-tool <tool>"),
 		hidden("--plan-mode-instructions <instructions>"),
 		hidden("--plan-mode-required"),
-		hidden("--plugin-dir-no-mcp <path>"),
+		repeat(hidden("--plugin-dir-no-mcp <path>")),
 		hidden("--pool <pool_id>"),
 		hidden("--prefill <text>"),
 		{Flags: "--proactivity <level>", Hidden: true, Choices: []string{"ask", "default", "proactive"}},

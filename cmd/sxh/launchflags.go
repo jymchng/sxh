@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/envx"
+	"github.com/sxh-io/sxh/internal/plugins"
 	"io"
 	"os"
 	"path/filepath"
@@ -248,8 +249,9 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 		f.agents = agents
 	}
 	// CLAUDE_CODE_PLUGIN_DIRS (SXH_PLUGIN_DIRS): more plugin folders, as
-	// --plugin-dir, separated like PATH.
-	envDirs := filepath.SplitList(envx.Get("CLAUDE_CODE_PLUGIN_DIRS"))
+	// --plugin-dir, separated like PATH ("~" allowed); the user
+	// settings' env is read by the daemon's mods (settingsPluginDirs).
+	envDirs := plugins.EnvPluginDirs(nil)
 	if f.pluginDirs, err = pluginDirs(append(p.Strings("plugin-dir"), envDirs...)); err != nil {
 		return err
 	}

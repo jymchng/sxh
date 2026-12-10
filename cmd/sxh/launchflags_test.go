@@ -398,3 +398,19 @@ func TestCLIPermissionRules(t *testing.T) {
 		t.Errorf("older daemon: %v", c)
 	}
 }
+
+// TestPluginDirRepeats: repeated --plugin-dir collects every folder, as
+// Claude Code's commander collect does, and CLAUDE_CODE_PLUGIN_DIRS adds
+// its folders after them (MOD-56).
+func TestPluginDirRepeats(t *testing.T) {
+	a, b, c := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("CLAUDE_CODE_PLUGIN_DIRS", c)
+	o, err := parseFlags([]string{"-p", "go", "--plugin-dir", a, "--plugin-dir", b}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := fmt.Sprint(o.sessionConfig(0)["plugin_dirs"])
+	if want := strings.Join([]string{a, b, c}, "\n"); got != want {
+		t.Fatalf("plugin_dirs = %q, want %q", got, want)
+	}
+}
