@@ -352,12 +352,17 @@ fragment`, `$.ui.resolve takes a ui.render argument (…)`).
 
 sxh's own wording, where the bundle has no text or only pieces:
 
-- **Joined from bundle pieces** (the pieces are Claude Code's, the joins
-  sxh's): the too-narrow reason `waits unplaced (<w> columns (unasked
-  below <floor>[, an id the person opened before])): placed when the
-  person opens it, or when the terminal is widened to <floor> columns`;
-  the held pane `pane "<id>" is held by <plugin>: pick another id, or
-  wait until <plugin> closes it`.
+- **Pane reasons, from live captures** (live-captures §6, 2.1.339 and
+  2.1.341 alike): too narrow `unasked below 144 columns (120 now): placed
+  when the person opens it, or when the terminal is widened to 144
+  columns`; for an id opened before `unasked below 110 columns (100 now,
+  an id the person opened before): placed when the person opens it, or
+  when the terminal is widened to 110 columns`; a pane another plugin
+  holds, placed or waiting, `<plugin>: ui.open: pane "<id>" is held by
+  <holder>: pick another id, or wait until <holder> closes it (host
+  check)` (sxh words `$.ui.close` the same, with `ui.close:`). An open
+  from a `prompt.submit` hook counts as asked. The record is
+  `pluginPanes.asked`, a list of `{plugin, id}`, in `~/.sxh.json`.
 - **sxh's own**: `ui.open: id is 1-64 of letters, digits, _ or -`; `ui.open:
   a focus pane opened from a hook holding a tool call, with no surface
   attached, has no one to answer it: ask with $.ui.ask there`; `a plugin
