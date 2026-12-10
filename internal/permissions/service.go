@@ -220,6 +220,19 @@ func (s *Service) Peek(ctx context.Context, req tools.CheckRequest) (Effect, err
 	return v.Effect, err
 }
 
+// DeniedByRule reports whether a deny rule refuses the request; modes,
+// ask rules and the working-directory checks do not count. Claude Code
+// 2.1.339 reads what a typed "@" mention names unless a deny rule
+// refuses it (dontAsk and files outside the working directories
+// included).
+func (s *Service) DeniedByRule(ctx context.Context, req tools.CheckRequest) (bool, error) {
+	_, v, err := s.evaluate(ctx, req)
+	if err != nil {
+		return false, err
+	}
+	return v.Effect == Deny && v.RuleID != "" && strings.HasPrefix(v.Reason, "denied by "), nil
+}
+
 // CheckAmended implements tools.AmendGate: the input an approver put in
 // place of the call's input is evaluated again (deny rules, protected
 // paths, the working-directory blocks, the daemon's own state). A deny

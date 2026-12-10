@@ -22,6 +22,7 @@ func TestPromptMentionRows(t *testing.T) {
 		{"type": "too_large", "path": "huge.txt", "detail": "394.5KB"},
 		{"type": "file", "path": "../outside.txt", "detail": "1 line"},
 		{"type": "mcp_resource", "server": "docs", "name": "todo"},
+		{"type": "mcp_resource", "server": "docs", "name": "todo", "detail": "denied"},
 	}})
 	it := &state.Item{ID: "i1", Type: state.ItemUser, Content: raw}
 	c := RenderCtx{W: 80, O: Options{Theme: theme.Default(), Glyphs: term.Unicode}}
@@ -38,6 +39,7 @@ func TestPromptMentionRows(t *testing.T) {
 		"  ⎿  Referenced huge.txt (not read: too large, 394.5KB)",
 		"  ⎿  Read ../outside.txt (1 line)",
 		"  ⎿  Read MCP resource todo from docs",
+		"  ⎿  Did not read MCP resource todo from docs (blocked by permission settings)",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

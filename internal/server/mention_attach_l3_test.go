@@ -11,6 +11,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/settings"
 )
 
 // COMP-17: the files and folders a prompt names with "@" are read into
@@ -119,5 +120,68 @@ func TestMentionAttachments(t *testing.T) {
 	if msgs[n-1].Role != providers.RoleSystem || !slices.Equal(texts(msgs[n-1]), []string{note}) ||
 		msgs[n-2].Role != providers.RoleUser || !slices.Equal(texts(msgs[n-2]), []string{prompt}) {
 		t.Errorf("second prompt: %q / %q", texts(msgs[n-2]), texts(msgs[n-1]))
+	}
+}
+
+// COMP-17: as Claude Code 2.1.339 (checked live 2026-12-10), only a deny
+// rule keeps a typed "@" file out: an ask rule, a file outside the
+// working directories and dontAsk mode read it without asking. A range
+// shows the whole file's line count ("Read r.txt (5 lines)" for
+// @r.txt#L2-3) and its Read input keeps offset before limit.
+func TestMentionPermissionsAndRange(t *testing.T) {
+	user := filepath.Join(t.TempDir(), "settings.json")
+	writeJSONFile(t, user, `{"permissions": {"deny": ["Read(**/secret.txt)"], "ask": ["Read(**/asked.txt)"]}}`)
+	t.Setenv(settings.EnvUserFile, user)
+	e := startE1(t, nil)
+	ctx := context.Background()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, body := range map[string]string{"secret.txt": "SECRET\n", "asked.txt": "ASKED\n", "r.txt": "1\n2\n3\n4\n5\n"} {
+		must(os.WriteFile(filepath.Join(e.ws, name), []byte(body), 0o644))
+	}
+	outside := filepath.Join(t.TempDir(), "out.txt")
+	must(os.WriteFile(outside, []byte("OUT\n"), 0o644))
+	must(e.c.Do(ctx, "session.configure", map[string]any{"session_id": e.sid, "permission_mode": "dontAsk"}, nil))
+	e.d.Fake().SetScript(&fake.Script{Fallback: &fake.Rule{Steps: []fake.ScriptStep{{Text: []string{"ok"}}}, Then: "repeat_last"}})
+
+	var tr struct {
+		ID string `json:"id"`
+	}
+	prompt := "p @asked.txt @" + outside + " @secret.txt @r.txt#L2-3"
+	must(e.c.Do(ctx, "turn.submit", map[string]any{"session_id": e.sid, "input": prompt}, &tr))
+	e.waitTurn(tr.ID, "COMPLETED")
+	reqs := e.d.Fake().Requests()
+	var all []string
+	for _, m := range reqs[len(reqs)-1].Messages {
+		for _, b := range m.Blocks {
+			if tb, ok := b.(providers.TextBlock); ok {
+				all = append(all, tb.Text)
+			}
+		}
+	}
+	joined := strings.Join(all, "\n")
+	if !strings.Contains(joined, "ASKED") || !strings.Contains(joined, "OUT") || strings.Contains(joined, "SECRET") {
+		t.Errorf("ask rule and outside file read, deny rule not:\n%s", joined)
+	}
+	if want := `{"file_path":"` + filepath.Join(e.ws, "r.txt") + `","offset":2,"limit":2}`; !strings.Contains(joined, want) {
+		t.Errorf("range input %s missing:\n%s", want, joined)
+	}
+	var rows []string
+	for _, it := range itemsOfType(listItems(t, e.c, e.sid), "user_message") {
+		var c struct {
+			Mentions []map[string]string `json:"mentions"`
+		}
+		_ = json.Unmarshal(it.Content, &c)
+		for _, r := range c.Mentions {
+			rows = append(rows, r["type"]+" "+r["path"]+" "+r["detail"])
+		}
+	}
+	rel, _ := filepath.Rel(e.ws, outside)
+	if want := []string{"file asked.txt 1 line", "file " + filepath.ToSlash(rel) + " 1 line", "file r.txt 5 lines"}; !slices.Equal(rows, want) {
+		t.Errorf("rows %q, want %q", rows, want)
 	}
 }

@@ -66,10 +66,20 @@ type MentionContent struct {
 	MimeType string
 }
 
-// MentionResourceReader reads an MCP resource for a mention: its name
-// (or uri) and contents; ok false when the session's server does not
-// list it or it cannot be read.
-type MentionResourceReader func(ctx context.Context, sessionID, server, uri string) (name string, contents []MentionContent, ok bool)
+// MentionResource is what an "@server:uri" mention gave: the resource's
+// name and contents, or Denied when a deny rule on ReadMcpResourceTool
+// kept it unread.
+type MentionResource struct {
+	Name     string
+	Contents []MentionContent
+	Denied   bool
+}
+
+// MentionResourceReader reads an MCP resource for a mention once the
+// session's server lists it; denied, asked after the listing, tells
+// whether a deny rule refuses the read. ok false when the server does
+// not list it or it cannot be read.
+type MentionResourceReader func(ctx context.Context, sessionID, server, uri string, denied func() bool) (res MentionResource, ok bool)
 
 // RegisterMentionResourceReader sets the reader of "@server:uri".
 func (s *Services) RegisterMentionResourceReader(fn MentionResourceReader) {
@@ -156,8 +166,8 @@ func parseMentions(input string) (out []string) {
 type peekGate struct{ perms *permissions.Service }
 
 func (g peekGate) Check(ctx context.Context, req tools.CheckRequest) (bool, string, error) {
-	eff, err := g.perms.Peek(ctx, req)
-	return err == nil && eff != permissions.Deny, "", err
+	denied, err := g.perms.DeniedByRule(ctx, req)
+	return err == nil && !denied, "", err
 }
 
 func reminder(text string) string { return "<system-reminder>\n" + text + "\n</system-reminder>" }
@@ -253,7 +263,7 @@ func (s *Services) mentionAttachments(ctx context.Context, sess *session.Session
 			s.attachFile(ctx, ex, sess.ID, tr.ID, cwd, m.abs, st.Size(), m.ref, readBefore[m.abs], out)
 		case mentionMCPRE.MatchString(m.name):
 			server, uri, _ := strings.Cut(m.name, ":")
-			s.attachResource(ctx, sess.ID, server, uri, out)
+			s.attachResource(ctx, sess.ID, tr.ID, server, uri, out)
 		}
 	}
 	for _, n := range agentNames {
@@ -354,11 +364,9 @@ func (s *Services) attachFile(ctx context.Context, ex *tools.Executor, sessionID
 	if media {
 		row.Detail = builtin.FormatFileSize(size)
 	} else {
-		n := lines
-		if ref.offset > 0 {
-			n = max(0, min(ref.limit, lines-ref.offset+1))
-		}
-		row.Detail = plural(n, "line")
+		// The whole file's count, a range included: Claude Code 2.1.339
+		// shows "Read README.md (5 lines)" for @README.md#L2-3.
+		row.Detail = plural(lines, "line")
 	}
 	out.rows = append(out.rows, row)
 	out.texts = append(out.texts, calledTool("Read", input))
@@ -395,19 +403,39 @@ func (s *Services) attachDir(ctx context.Context, ex *tools.Executor, sessionID,
 	out.rows = append(out.rows, MentionRow{Type: "directory", Path: strings.TrimSuffix(displayPath(cwd, abs), "/") + "/"})
 }
 
-func (s *Services) attachResource(ctx context.Context, sessionID, server, uri string, out *mentionRead) {
+// mcpReadResourceTool is Claude Code's tool name a deny rule names to
+// keep "@" MCP resources unread.
+const mcpReadResourceTool = "ReadMcpResourceTool"
+
+func (s *Services) attachResource(ctx context.Context, sessionID, turnID, server, uri string, out *mentionRead) {
 	s.ext.mu.RLock()
 	fn := s.ext.mentionResource
 	s.ext.mu.RUnlock()
 	if fn == nil {
 		return
 	}
-	name, contents, ok := fn(ctx, sessionID, server, uri)
+	denied := func() bool {
+		input, _ := json.Marshal(map[string]string{"server": server, "uri": uri})
+		d, err := s.perms.DeniedByRule(ctx, tools.CheckRequest{SessionID: sessionID, TurnID: turnID, Tool: mcpReadResourceTool, Input: input, RequestedBy: "user"})
+		return err == nil && d
+	}
+	res, ok := fn(ctx, sessionID, server, uri, denied)
 	if !ok {
 		return
 	}
+	name, contents := res.Name, res.Contents
+	if name == "" {
+		name = uri
+	}
 	esc := func(s string) string {
 		return strings.NewReplacer("&", "&amp;", `"`, "&quot;", "<", "&lt;", ">", "&gt;").Replace(s)
+	}
+	if res.Denied {
+		// Claude Code 2.1.339: the note and "Did not read MCP resource
+		// <name> from <server> (blocked by permission settings)".
+		out.resources = append(out.resources, `<mcp-resource server="`+esc(server)+`" uri="`+esc(uri)+`">(Not read: this session's permissions do not allow it)</mcp-resource>`)
+		out.resourceRows = append(out.resourceRows, MentionRow{Type: "mcp_resource", Server: server, Name: name, Detail: "denied"})
+		return
 	}
 	var texts []string
 	for _, c := range contents {
@@ -427,9 +455,6 @@ func (s *Services) attachResource(ctx context.Context, sessionID, server, uri st
 		texts = []string{`<mcp-resource server="` + esc(server) + `" uri="` + esc(uri) + `">(No content)</mcp-resource>`}
 	}
 	out.resources = append(out.resources, texts...)
-	if name == "" {
-		name = uri
-	}
 	out.resourceRows = append(out.resourceRows, MentionRow{Type: "mcp_resource", Server: server, Name: name})
 }
 
