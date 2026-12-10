@@ -221,6 +221,21 @@ func TestModsFocusNothingDrawn(t *testing.T) {
 	}
 }
 
+// A bare mods.changed ({session_id}, the mod host's notice) makes the
+// TUI read mods.list again instead of wiping what it knows.
+func TestModsBareChangedRelists(t *testing.T) {
+	f := modsFixture(t, 120, 40, paneList(), paneDraw)
+	n := len(f.link.CallsTo("mods.list"))
+	modsEvent(f, "mods.changed", map[string]any{"session_id": "ses-1"})
+	f.send(nil)
+	if len(f.link.CallsTo("mods.list")) == n {
+		t.Fatal("no mods.list after a bare mods.changed")
+	}
+	if !modsOf(f.m).st.Hooked(sitePane) {
+		t.Fatal("a bare mods.changed wiped the sites")
+	}
+}
+
 func paneList() map[string]any {
 	return map[string]any{
 		"mods":  []any{map[string]any{"name": "tool-calls", "state": "loaded"}},

@@ -78,8 +78,8 @@ Each row names who can settle it.
 |---|---|---|---|
 | O1 | Why the dev-mods session showed no "hook skipped" row and sent no notice for a throwing hook (M4) | live §5.1 | Live, with `--debug-file`, in a dev-mods session |
 | O2 | The exact watchdog time for a hook that never yields, and whether it differs by event (M1) | live §5.2 | Live, a timed loop per event |
-| O3 | What the band's `[-]` mark does (probably collapses the band: `e.props.isCollapsed`) | live §5.3 | Live, press it |
-| O4 | What the first `ctrl+x tab` focuses when no band is drawn | live §5.4 | Live |
+| O3 | What the band's `[-]` mark does (probably collapses the band: `e.props.isCollapsed`) | live §5.3 | Settled: folds the band (mouse only), capture 57 |
+| O4 | What the first `ctrl+x tab` focuses when no band is drawn | live §5.4 | Settled: nothing, capture 58 |
 | O5 | The stray `settings.json to update hooks` line under a plugin's PreToolUse ask | live §5.5 | Live and bundle |
 | O6 | `claude plugin enable probe@inline` also writes `"probe@synced": false` | live §5.6 | Bundle |
 | O7 | The order of two `user`-tier mods on the same event: plugin load order, or alphabetical? | code §1.5, plan §7 | Live, two mods hooking one event |

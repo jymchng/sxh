@@ -5946,7 +5946,7 @@
     "impl": "internal/tui/mods/surfaces.go BandRows/BandCollapsed, focus.go; internal/tui/app/mods_view.go modsBandRows, mods_keys.go",
     "notes": "",
     "status": "done",
-    "tests": "TestModsBand, TestDrawBandRow"
+    "tests": "TestModsBand, TestDrawBandRow, TestModsBandClick"
   },
   "MOD-104": {
     "impl": "internal/tui/mods/surfaces.go DockSplit/DockRows; internal/tui/app/mods_view.go modsSide/modsJoin",
@@ -5961,7 +5961,7 @@
     "tests": "TestModsInlinePane"
   },
   "MOD-106": {
-    "impl": "internal/tui/mods/store.go Seat/Open/Reseat; internal/tui/app/mods_state.go modsPane/modsRememberAsked",
+    "impl": "internal/tui/mods/store.go Seat/Open/Reseat; internal/tui/app/mods_state.go modsPane (follows the daemon's is_placed and asked)",
     "notes": "",
     "status": "done",
     "tests": "TestModsUnaskedPaneWaits, TestModsDockedPane"
@@ -6012,7 +6012,7 @@
     "impl": "internal/tui/app/mods_keys.go (bindings, handlers, tui:mods_panels hints)",
     "notes": "",
     "status": "done",
-    "tests": "TestModsBand, TestModsDockedPane"
+    "tests": "TestModsBand, TestModsDockedPane, TestModsFocusNothingDrawn"
   },
   "MOD-115": {
     "impl": "internal/tui/statusline/segments.go modeSegment (mods.focus)",

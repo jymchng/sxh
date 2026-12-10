@@ -143,6 +143,13 @@ func (m *Model) modsEvent(ev state.Event) tea.Cmd {
 	u := modsOf(m)
 	switch ev.Type {
 	case "mods.changed":
+		// The host's bare notice ({session_id}) comes besides the
+		// render layer's full list: a bare one is answered by
+		// mods.list, never applied as an empty set.
+		var probe map[string]json.RawMessage
+		if ev.Decode(&probe) == nil && probe["mods"] == nil {
+			return m.modsList()
+		}
 		var c mods.Changed
 		if ev.Decode(&c) == nil {
 			u.listed = true

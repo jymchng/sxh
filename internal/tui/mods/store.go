@@ -499,17 +499,21 @@ func (s *Store) Seated() []*Pane {
 // whether a request should be sent now (none in flight).
 func (s *Store) Answer(k SiteKey) (a *Answer, fresh, ask bool) {
 	c := s.cache[k]
-	if c == nil {
+	if c == nil || c.a == nil {
 		// A drawing of the same site with other props stands in until the
-		// new one arrives.
+		// new one arrives (asked or not yet), so the site does not blink
+		// out and keeps its focus stop.
 		for ok, oc := range s.cache {
-			if ok.Component == k.Component && ok.RequestID == k.RequestID && ok.Plugin == k.Plugin && oc.a != nil {
+			if ok != k && ok.Component == k.Component && ok.RequestID == k.RequestID && ok.Plugin == k.Plugin && oc.a != nil {
 				a = oc.a
 			}
 		}
-		return a, false, true
+		if c == nil {
+			return a, false, true
+		}
+		return a, false, !c.asked
 	}
-	return c.a, !c.stale && c.a != nil, !c.asked && (c.stale || c.a == nil)
+	return c.a, !c.stale, !c.asked && c.stale
 }
 
 // Asked marks a request in flight.
