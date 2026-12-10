@@ -741,25 +741,21 @@ func taskNotificationSummary(text string) (summary, status string, ok bool) {
 	return strings.SplitN(un.Replace(m[1]), "\n", 2)[0], status, true
 }
 
-// scheduleRows: `● Scheduled run · <prompt>`. A wake-up the agent set
-// (ScheduleWakeup) is Claude Code 2.1.337's row
-// `∷ Claude resuming /loop wakeup (Dec 7 10:34am)`, which does not show
-// the prompt: the model wrote it for itself.
-func scheduleRows(t *state.Turn, text string, c transcript.RenderCtx) []string {
-	th, g := c.O.Theme, c.O.Glyphs
-	label := "Scheduled run"
+// scheduleRows draws the input of a scheduled run as Claude Code 2.1.339
+// draws its scheduled_task_fire row, without the prompt (the model reads
+// it; the user scheduled it): `✻ Running scheduled task (Dec 7 10:34am)`,
+// dim like a turn summary. A wake-up the agent set (ScheduleWakeup) is
+// its row `∷ Claude resuming /loop wakeup (Dec 7 10:34am)`.
+func scheduleRows(t *state.Turn, _ string, c transcript.RenderCtx) []string {
+	at := t.CreatedAt
+	if t.StartedAt != nil {
+		at = *t.StartedAt
+	}
 	if t.Metadata["trigger"] == "ScheduleWakeup" {
-		at := t.CreatedAt
-		if t.StartedAt != nil {
-			at = *t.StartedAt
-		}
 		return transcript.NoticeRow("Agent resuming /loop wakeup ("+wakeupTime(at)+")", c)
 	}
-	if sc := c.S.Background().Schedule(t.Metadata["schedule_id"]); sc != nil && sc.RunCount > 1 {
-		label += " #" + itoa(sc.RunCount)
-	}
-	first := strings.SplitN(strings.TrimSpace(text), "\n", 2)[0]
-	row := bullet(c, theme.Subtle) + th.Render(theme.Subtle, label+" "+g.Sep+" ") + clean(first)
+	th, g := c.O.Theme, c.O.Glyphs
+	row := th.Render(theme.Subtle, g.Summary+" Running scheduled task ("+wakeupTime(at)+")")
 	return []string{term.TruncateWith(row, c.W, g.Ellipsis)}
 }
 

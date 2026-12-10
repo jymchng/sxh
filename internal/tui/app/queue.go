@@ -43,6 +43,7 @@ import (
 const (
 	queuedPlaceholder     = "Press up to edit queued messages"
 	queuedPlaceholderSend = "Press up to edit queued messages, Enter to send them now"
+	takingBackPlaceholder = "Taking your message back…"
 )
 
 // envQueueEnterSends is the environment switch of the opt-in Enter flow.
@@ -55,6 +56,7 @@ const localQueueID = ""
 type queueState struct {
 	enterSends bool   // Enter on an empty composer sends the queue now
 	hint       string // the placeholder this feature set
+	takingBack bool   // a take-back waits for turn.queue.remove
 }
 
 func queueUI(m *Model) *queueState { return feature[queueState](m, "compq.queue") }
@@ -113,6 +115,9 @@ func (m *Model) queuedRefs() []queuedRef {
 // queued ("" when there are none or this client cannot submit).
 func (m *Model) queuePlaceholder() string {
 	st := queueUI(m)
+	if st.takingBack {
+		return takingBackPlaceholder
+	}
 	if m.queuedCount() == 0 || !m.o.Role.CanSubmit() {
 		return ""
 	}
@@ -166,7 +171,9 @@ func queueKeys(m *Model, msg tea.KeyPressMsg, a keymap.Action) (tea.Cmd, bool) {
 
 // takeBack moves queued prompts into the composer, above the draft (one
 // per line; the caret keeps its place in the draft), and removes them
-// from the queue: turn.queue.remove for the daemon's queued turns.
+// from the queue: turn.queue.remove for the daemon's queued turns. As in
+// Claude Code 2.1.339, the daemon's prompts come back once removed: the
+// empty composer reads "Taking your message back…" meanwhile.
 func (m *Model) takeBack(refs []queuedRef) tea.Cmd {
 	var texts []string
 	var local []int
@@ -184,19 +191,16 @@ func (m *Model) takeBack(refs []queuedRef) tea.Cmd {
 			m.queue = append(m.queue[:k:k], m.queue[k+1:]...)
 		}
 	}
-	rest, cur := m.comp.Value(), m.comp.Cursor()
-	draft := joinTaken(texts, rest)
-	m.comp.SetValue(draft)
-	if rest != "" {
-		m.comp.SetCursor(len([]rune(draft)) - len([]rune(rest)) + cur)
-	}
 	if !remote {
+		m.insertTaken(texts)
 		return nil
 	}
+	queueUI(m).takingBack = true
+	m.syncQueuePlaceholder()
 	refs = append([]queuedRef(nil), refs...)
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
 	return func() tea.Msg {
-		r := unqueuedMsg{refs: refs, draft: draft, rest: rest}
+		r := unqueuedMsg{refs: refs}
 		for i, q := range refs {
 			if q.id == localQueueID {
 				continue
@@ -210,6 +214,20 @@ func (m *Model) takeBack(refs []queuedRef) tea.Cmd {
 			}
 		}
 		return r
+	}
+}
+
+// insertTaken puts taken-back prompts above the draft; the caret keeps
+// its place in the draft.
+func (m *Model) insertTaken(texts []string) {
+	if len(texts) == 0 {
+		return
+	}
+	rest, cur := m.comp.Value(), m.comp.Cursor()
+	draft := joinTaken(texts, rest)
+	m.comp.SetValue(draft)
+	if rest != "" {
+		m.comp.SetCursor(len([]rune(draft)) - len([]rune(rest)) + cur)
 	}
 }
 
@@ -233,34 +251,29 @@ type queuedRef struct {
 
 // unqueuedMsg is the outcome of a take-back.
 type unqueuedMsg struct {
-	refs        []queuedRef
-	draft, rest string // the draft after the take-back, and before it
-	err         error
+	refs []queuedRef
+	err  error
 }
 
-// unqueued handles turns that could not be taken back (they had already
-// started, or another client took them): they stay sent, so they leave
-// the draft again when it is unchanged, and a toast says why.
+// unqueued ends a take-back: the prompts removed from the queue go into
+// the composer; those that could not be taken back (they had already
+// started, or another client took them) stay sent, and a toast says why.
 func (m *Model) unqueued(r unqueuedMsg) tea.Cmd {
-	if r.err == nil {
-		return nil
-	}
+	queueUI(m).takingBack = false
 	n := 0
-	var keep []string
+	var texts []string
 	for _, q := range r.refs {
 		if q.started {
 			n++
 		} else {
-			keep = append(keep, q.text)
+			texts = append(texts, q.text)
 		}
 	}
-	if m.comp.Value() == r.draft {
-		fromEnd := len([]rune(r.draft)) - m.comp.Cursor()
-		v := joinTaken(keep, r.rest)
-		m.comp.SetValue(v)
-		m.comp.SetCursor(len([]rune(v)) - fromEnd)
+	m.insertTaken(texts)
+	m.syncQueuePlaceholder()
+	if r.err != nil {
+		m.toasts.Show(fmt.Sprintf("%d queued prompt(s) already started: %v", n, r.err), m.now, 6*time.Second)
 	}
-	m.toasts.Show(fmt.Sprintf("%d queued prompt(s) already started: %v", n, r.err), m.now, 6*time.Second)
 	return nil
 }
 

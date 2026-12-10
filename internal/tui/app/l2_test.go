@@ -236,9 +236,9 @@ func TestL2SubmitStreamToolApprove(t *testing.T) {
 	call.Item = item("it-2", "turn-1", state.ItemToolCall, call.Sequence, map[string]any{"call_id": "c1", "name": "Bash", "arguments": map[string]any{"command": "ls"}})
 	perm := x.link.Event("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "Bash", "state": "PENDING", "expires_at": time.Now().Add(10 * time.Minute).UnixNano()})
 	x.link.Emit(call, perm)
-	x.waitFor("● Bash(ls)")
+	x.waitFor("● Running ls")
 	scr := x.waitFor("Do you want to proceed?")
-	for _, want := range []string{"Bash command", "❯ 1. Yes", "Tab to amend · Esc to cancel", "● Bash(ls)"} {
+	for _, want := range []string{"Bash command", "❯ 1. Yes", "Tab to amend · Esc to cancel", "● Running ls", "⎿  $ ls"} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)
 		}

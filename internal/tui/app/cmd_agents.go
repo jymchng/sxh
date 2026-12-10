@@ -12,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
+	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
 // Subagent glue (AGENT-*): /agents, the view of a child's transcript
@@ -165,7 +166,8 @@ func (m *Model) openChild(childID string, keepFocus bool) tea.Cmd {
 	return m.switchTo(childID, func(m *Model) tea.Cmd {
 		setChildView(m, cv)
 		m.dlg.Push(&childMarker{m: m})
-		m.comp.SetPlaceholder("Message @" + cv.typ + "…")
+		// Claude Code cuts the name to 20 cells (Tzo).
+		m.comp.SetPlaceholder("Message @" + term.Truncate(cv.typ, 20) + "…")
 		if keepFocus {
 			m.refocusPanel(childID)
 		}
