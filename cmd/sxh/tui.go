@@ -71,15 +71,15 @@ type options struct {
 	// allowAccountSwitch: --allow-account-switch, print mode resumes a
 	// session that began with another API key.
 	allowAccountSwitch bool
-	noShellEnv  bool // --no-shell-env: do not pass the launch environment (launchenv.go)
-	role        string
-	name        string
-	workspace   string
-	model       string
-	permMode    string // the daemon's name: "default" for --permission-mode manual
-	skipPerms   bool
-	allowSkip   bool
-	socket      string
+	noShellEnv         bool // --no-shell-env: do not pass the launch environment (launchenv.go)
+	role               string
+	name               string
+	workspace          string
+	model              string
+	permMode           string // the daemon's name: "default" for --permission-mode manual
+	skipPerms          bool
+	allowSkip          bool
+	socket             string
 	// daemonSocket is the socket the client connected to (the init
 	// message's messaging_socket_path in print mode).
 	daemonSocket string

@@ -452,6 +452,9 @@ func (m *Model) setUltracode(args string, on bool, t effortTarget) tea.Cmd {
 // effortOptions is Claude Code's v: "low, medium, high, xhigh, max,
 // auto[, ultracode [on|off]]".
 func (m *Model) effortOptions(t effortTarget) string {
+	if t.locked != "" {
+		return t.locked
+	}
 	s := strings.Join(t.levels, ", ") + ", auto"
 	if m.ultracodeAvailable(t) {
 		s += ", ultracode [on|off]"

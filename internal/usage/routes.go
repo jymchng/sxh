@@ -375,6 +375,9 @@ func modelDTO(mi providers.ModelInfo, isDefault bool, levels []string) dto.Model
 // override, else the session's pick, the per-model setting or
 // effortLevel, each clamped by maxEffortLevel (source "cap").
 func effectiveEffort(snap *settings.Snapshot, sm dto.SessionModel) (string, string) {
+	if snap != nil && snap.LockedEffort() != "" {
+		return snap.EffortSource(sm.Model, "")
+	}
 	if sm.EffortEnv != "" {
 		if sm.EffortEnvLevel == "auto" {
 			return "", "env"

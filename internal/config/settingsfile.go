@@ -359,6 +359,8 @@ const (
 	// KeyProxyAuthHelper is Claude Code's proxyAuthHelper: the command
 	// that prints the proxy's Proxy-Authorization value (netx).
 	KeyProxyAuthHelper = "proxyAuthHelper"
+	// KeyCustomHeadersHelper is Claude Code 2.1.341's customHeadersHelper.
+	KeyCustomHeadersHelper = "customHeadersHelper"
 )
 
 // movedOut names the sections of Config that are not written under
@@ -488,6 +490,11 @@ func applyDocument(cfg *Config, doc json.RawMessage, probe bool) error {
 	if raw, ok := top[KeyAPIKeyHelper]; ok && !isNull(raw) {
 		if json.Unmarshal(raw, &cfg.APIKeyHelper) != nil {
 			return fmt.Errorf("apiKeyHelper: must be a string")
+		}
+	}
+	if raw, ok := top[KeyCustomHeadersHelper]; ok && !isNull(raw) {
+		if json.Unmarshal(raw, &cfg.CustomHeadersHelper) != nil {
+			return fmt.Errorf("customHeadersHelper: must be a string")
 		}
 	}
 	if raw, ok := top[KeyProxyAuthHelper]; ok && !isNull(raw) {

@@ -187,6 +187,12 @@ func (s *Services) interactiveStartMode(ctx context.Context, sess *session.Sessi
 		if mode, scope := snap.String(settings.KeyDefaultMode); mode != "" && scope != settings.ScopeSystem {
 			return ""
 		}
+		// A top-level "defaultMode": "default" in the user or managed
+		// settings starts the session in manual mode (Claude Code
+		// 2.1.341 fix; it started in auto mode before).
+		if mode, _ := snap.String(settings.KeyTopDefaultMode); mode == "default" {
+			return ""
+		}
 		if off, _, _ := snap.AutoModeDisabled(); off {
 			return ""
 		}
