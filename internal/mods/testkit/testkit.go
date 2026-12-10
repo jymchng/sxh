@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -24,8 +25,17 @@ func Run(ctx context.Context, dir string, stdout, stderr io.Writer) int {
 	if err != nil {
 		abs = dir
 	}
+	// Claude Code 2.1.339 (live): a folder with no hooks module, plugin
+	// or not, says so on stderr and exits 1.
+	noModule := func() int {
+		fmt.Fprintf(stderr, "sxh plugin test: %s: no hooks module to load; there is no hooks/hooks.json naming one in \"modules\"\n", abs)
+		return 1
+	}
 	p, err := plugins.Load(abs, "session")
 	if err != nil {
+		if _, serr := os.Stat(filepath.Join(abs, "hooks", "hooks.json")); serr != nil {
+			return noModule()
+		}
 		fmt.Fprintf(stderr, "sxh plugin test: %v\n", err)
 		return 1
 	}
@@ -35,8 +45,7 @@ func Run(ctx context.Context, dir string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if len(refs) == 0 {
-		fmt.Fprintln(stdout, "sxh plugin test: no hooks module to load")
-		return 0
+		return noModule()
 	}
 	spec := host.SpecFrom(refs[0], "user")
 	spec.HotReload = false

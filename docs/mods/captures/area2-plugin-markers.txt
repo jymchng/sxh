@@ -1,0 +1,20 @@
+# Claude Code 2.1.339, --plugin-dir <d> -p hi --debug-file (isolated: env -i, stub API). Area 2 live checks, 2026-12-10.
+# Which entry at a folder's top marks it as one plugin:
+--plugin-dir <B>/only-hooks is one plugin: hooks at its top marks it
+--plugin-dir <B>/x-hooksfile is one plugin: hooks at its top marks it
+--plugin-dir <B>/x-emptyhooks is one plugin: hooks at its top marks it
+--plugin-dir <B>/only-skills is one plugin: skills at its top marks it
+--plugin-dir <B>/only-commands is one plugin: commands at its top marks it
+--plugin-dir <B>/only-agents is one plugin: agents at its top marks it
+--plugin-dir <B>/x-outstyles is one plugin: output-styles at its top marks it
+--plugin-dir <B>/x-monitors is one plugin: monitors at its top marks it
+--plugin-dir <B>/x-themes is one plugin: themes at its top marks it
+--plugin-dir <B>/only-mcp is one plugin: .mcp.json at its top marks it
+--plugin-dir <B>/x-lsp is one plugin: .lsp.json at its top marks it
+--plugin-dir <B>/only-manifest is one plugin: .claude-plugin at its top marks it
+--plugin-dir <B>/x-emptycp is one plugin: .claude-plugin at its top marks it
+--plugin-dir <B>/x-other is one plugin: .claude-plugin at its top marks it
+--plugin-dir <B>/only-market is a folder of plugins (its .claude-plugin/marketplace.json lists plugins and is not read here; with no .claude-plugin/plugin.json beside it the folder is not itself a plugin): loading none
+--plugin-dir <B>/only-rootjson is a folder of plugins (nothing at its top marks it as one plugin): loading none
+--plugin-dir <B>/x-settings is a folder of plugins (nothing at its top marks it as one plugin): loading none
+--plugin-dir <B>/x-bin is a folder of plugins (nothing at its top marks it as one plugin): loading none; no manifest in bin
