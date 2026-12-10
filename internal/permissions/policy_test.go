@@ -38,7 +38,15 @@ func TestReadOnlyShellCommand(t *testing.T) {
 		"cat a 2>/dev/null", "ls > /dev/null 2>&1", "ls 2>&1 | head",
 		"cd src && ls", "timeout 5 ls", "nohup cat a", "wc -l < a.txt",
 		"echo hello", "sort a.txt | uniq -c", "tail -n 20 'my file.log'", "ls; pwd",
-		"git branch --sort=-committerdate", "stat a\\ b", "env",
+		"git branch --sort=-committerdate", "stat a\\ b",
+		// Claude Code 2.1.339's lists: flag-checked commands, the exact
+		// forms, gh and docker read-only subcommands, sed printing.
+		"grep -rn --include=*.go -A3 foo .", "grep --color=auto -e x f", "rg -i -g '*.go' foo",
+		"sort -k 2 -t , -nr a.csv", "uniq -c", "jq -r --arg k v '.a' f.json", "sed -n '1,10p' f",
+		"sed 's/a/b/g' f", "date +%Y", "date", "hostname", "which go", "base64 -d f", "ps aux",
+		"tree -L 2", "git ls-remote origin", "git worktree list", "gh pr view 1", "gh api repos/o/r",
+		"docker ps -a", "node --version", "ip addr", "pwd", "echo parity-model", "cal", "seq 1 3",
+		"sha256sum a", "file -b a", "printf '%s' x", "test -f a", "find . -name x -print",
 	}
 	for _, c := range readOnly {
 		if !ReadOnlyShellCommand(c) {
@@ -59,6 +67,13 @@ func TestReadOnlyShellCommand(t *testing.T) {
 		"python -c 'print(1)'", "make test", "go build ./...", "ls\nrm a", "ls || rm a",
 		"timeout 5 rm a", "tree -o out", "curl http://x", "cat a >b", "ls 2> err.txt",
 		"git grep -O foo", "cat < <(ls)",
+		// not on Claude Code's lists, or past its checks
+		"env", "printenv", "pwd -P", "whoami x", "node -e 1", "grep --pre x f", "sort -o x",
+		"date 0101", "hostname evil", "sed -i 's/a/b/' f", "sed 's/a/b/w out' f", "sed 'e ls' f",
+		"sed '1d;w x' f", "ps auxe", "printf -v x y", "test -v X", "gh pr create", "gh api -X POST x",
+		"gh api x -f a=b", "gh pr view --web", "docker run x", "history -c", "echo {a,b}",
+		"cd a && cd b", "cd sub && git status", "find . -fprint x", "jq --rawfile", "tree -o x",
+		"git diff --ext-diff",
 	}
 	for _, c := range writers {
 		if ReadOnlyShellCommand(c) {
@@ -221,7 +236,10 @@ func TestModeEnforcementMatrix(t *testing.T) {
 		{"file create", "Write", writeFx, "new.go", Ask, Allow, Deny, Deny, Allow},
 		{"other write", "git_commit", writeFx, "msg", Ask, Ask, Deny, Deny, Allow},
 		{"shell writer", "Bash", shellFx, "make build", Ask, Ask, Deny, Deny, Allow},
-		{"shell read-only", "Bash", shellFx, "git status", Ask, Ask, Ask, Deny, Allow},
+				// Claude Code 2.1.339 runs a read-only command without asking in
+		// every mode.
+		{"shell read-only", "Bash", shellFx, "git status", Allow, Allow, Allow, Allow, Allow},
+		{"shell read-only outside", "Bash", shellFx, "cat /etc/hosts", Ask, Ask, Ask, Deny, Allow},
 		{"shell file command", "Bash", shellFx, "mkdir -p out", Ask, Allow, Deny, Deny, Allow},
 		{"network", "WebFetch", netFx, "https://example.com", Ask, Ask, Ask, Deny, Allow},
 		{"agent", "task", agentFx, "", Ask, Ask, Ask, Deny, Allow},
@@ -247,8 +265,18 @@ func TestModeEnforcementMatrix(t *testing.T) {
 	if v := Evaluate(q(ModePlan, "Write", writeFx, "a.go"), defaultRules()); v.Effect != Deny || !strings.Contains(v.Reason, "ExitPlanMode") {
 		t.Fatalf("plan write: %+v", v)
 	}
-	if v := Evaluate(q(ModePlan, "Bash", shellFx, "ls -la"), defaultRules()); v.Effect != Ask {
-		t.Fatalf("plan read-only shell must follow the rules: %+v", v)
+	if v := Evaluate(q(ModePlan, "Bash", shellFx, "ls -la"), defaultRules()); v.Effect != Allow {
+		t.Fatalf("plan read-only shell runs: %+v", v)
+	}
+	// An ask rule somebody wrote, and a daemon configuration that denies
+	// by default, keep their answer.
+	askLs := defaultRules()
+	askLs.Settings = []PolicyRule{{ID: "s", Source: SourceSettings, ToolPattern: "Bash", ResourcePattern: "ls *", Effect: Ask}}
+	if v := Evaluate(q(ModeDefault, "Bash", shellFx, "ls -la"), askLs); v.Effect != Ask {
+		t.Fatalf("ask rule on a read-only command: %+v", v)
+	}
+	if v := Evaluate(q(ModeDefault, "Bash", shellFx, "ls -la"), RuleSet{Default: Deny}); v.Effect != Deny {
+		t.Fatalf("default deny on a read-only command: %+v", v)
 	}
 	if v := Evaluate(q(ModePlan, "Read", readFx, "a.go"), defaultRules()); v.Effect != Allow {
 		t.Fatalf("plan read: %+v", v)
@@ -679,8 +707,11 @@ func TestPlanModeAfterBypassDoesNotAsk(t *testing.T) {
 		x.BypassStarted = started
 		return x
 	}
-	if v := Evaluate(query("ls -la | head -5", false), rs); v.Effect != Ask {
+	if v := Evaluate(query("curl -s https://example.com", false), rs); v.Effect != Deny {
 		t.Fatalf("plan mode without bypass: %+v", v)
+	}
+	if v := Evaluate(query("ls -la | head -5", false), rs); v.Effect != Allow || v.Reason != readOnlyReason {
+		t.Fatalf("read-only command in plan mode: %+v", v)
 	}
 	if v := Evaluate(query("ls -la | head -5", true), rs); v.Effect != Allow || v.Source != SourceMode {
 		t.Fatalf("plan mode after bypass: %+v", v)

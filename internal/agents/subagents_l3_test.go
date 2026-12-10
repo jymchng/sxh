@@ -313,7 +313,7 @@ func TestAgentCancelIsHumanStop(t *testing.T) {
 // unauthorized.
 func TestChildApprovalMirroredAndApprovedFromParent(t *testing.T) {
 	h := start(t)
-	shell, _ := json.Marshal(map[string]any{"command": "echo from-child"})
+	shell, _ := json.Marshal(map[string]any{"command": "env echo from-child"})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{calls(taskCall("c1", "shell", "SHELL", false)), text("parent done")}},
 		{Name: "child", Match: "^SHELL$", Steps: []fake.ScriptStep{

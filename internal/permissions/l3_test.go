@@ -368,11 +368,11 @@ func TestL3GrantScopesAcrossRestart(t *testing.T) {
 
 	// A workspace rule added through permission.rules.add is listed and
 	// can be removed; a configuration rule cannot.
-	g, err := c.PermissionRuleAdd(ctx, sid2, client.ScopeWorkspace, client.RuleSpec{ToolPattern: "Bash", ResourcePattern: "echo hi *"}, "allow")
+	g, err := c.PermissionRuleAdd(ctx, sid2, client.ScopeWorkspace, client.RuleSpec{ToolPattern: "Bash", ResourcePattern: "awk *"}, "allow")
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.Fake().SetSteps(shellStep("c5", "echo hi there"), text("five"))
+	d.Fake().SetSteps(shellStep("c5", "awk 'BEGIN{print \"hi there\"}'"), text("five"))
 	tr5 := submit(t, c, sid2, "hi")
 	waitTurn(t, d, sid2, tr5, "COMPLETED")
 	if res := toolResult(t, d.Fake(), "c5"); res.IsError || !strings.Contains(res.Content, "hi there") {
@@ -387,7 +387,7 @@ func TestL3GrantScopesAcrossRestart(t *testing.T) {
 	if removed := replay(t, c, sid2, "permission.grant_removed"); len(removed) != 1 || removed[0].Payload["removed_by"] != "tui-1" {
 		t.Fatalf("grant_removed = %+v", removed)
 	}
-	d.Fake().SetSteps(shellStep("c6", "echo hi"), text("six"))
+	d.Fake().SetSteps(shellStep("c6", "awk 'BEGIN{print 1}'"), text("six"))
 	tr6 := submit(t, c, sid2, "again")
 	a6 := pendingApproval(t, c, sid2)
 	if a6.CallID != "c6" {
@@ -401,7 +401,7 @@ func TestL3GrantScopesAcrossRestart(t *testing.T) {
 
 // Plan mode denies writers outright (no prompt, reason names
 // ExitPlanMode, recorded as blocked) while a read-only shell command
-// follows the rules (it asks).
+// runs without asking, as in Claude Code 2.1.339.
 func TestL3PlanModeShellAllowList(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{})
 	ctx := context.Background()
@@ -412,14 +412,11 @@ func TestL3PlanModeShellAllowList(t *testing.T) {
 		t.Fatal(err)
 	}
 	tr := submit(t, c, sid, "plan")
-	a := pendingApproval(t, c, sid)
-	if a.CallID != "c2" {
-		t.Fatalf("read-only command did not ask: %+v", a)
-	}
-	if _, err := c.PermissionApprove(ctx, a.ID, client.ApproveOptions{}); err != nil {
-		t.Fatal(err)
-	}
 	waitTurn(t, d, sid, tr, "COMPLETED")
+	noApprovals(t, c, sid)
+	if res := toolResult(t, d.Fake(), "c2"); res.IsError {
+		t.Fatalf("read-only command result = %+v", res)
+	}
 	if res := toolResult(t, d.Fake(), "c1"); !res.IsError || !strings.Contains(res.Content, "ExitPlanMode") {
 		t.Fatalf("writer result = %+v", res)
 	}
