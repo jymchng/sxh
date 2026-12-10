@@ -251,3 +251,36 @@ export const register = (on) => {
 }
 
 func builtinInfo(sid string) builtin.SessionInfo { return builtin.SessionInfo{SessionID: sid} }
+
+// config.describe hides and relabels the client's rows; config.set vets a
+// change made in the menu (config.rows, config.check); $.config.list
+// reads the rows.
+func TestConfigRows(t *testing.T) {
+	open(t, "ev-cfg", map[string]string{"cfg": `
+export const register = (on) => {
+  on('config.describe', { key: 'tips' }, () => ({ label: 'Tips', isHidden: true }))
+  on('config.describe', { key: 'verbose' }, ($, e) => ({ label: 'Verbose (cfg)', isHidden: false }))
+  on('config.set', { key: 'verbose' }, ($, e, next) => e.value === true ? { deny: 'stay quiet' } : next(e))
+}`})
+	rows := []ConfigRowWire{
+		{Key: "verbose", Label: "Verbose output", Kind: "boolean", Value: json.RawMessage(`false`), Scope: "user", Setting: "verbose"},
+		{Key: "tips", Label: "Show tips", Kind: "boolean", Value: json.RawMessage(`true`)},
+		{Key: "theme", Label: "Theme", Kind: "choice", Options: []string{"dark", "light"}, Value: json.RawMessage(`"dark"`)},
+	}
+	res := DescribeConfigRows(context.Background(), "ev-cfg", rows)
+	if !res.SetHooked || res.Rows[0].Label != "Verbose (cfg)" || !res.Rows[1].Hidden || res.Rows[2].Label != "Theme" {
+		t.Fatalf("rows: %+v", res)
+	}
+	v, deny, err := CheckConfig(context.Background(), "ev-cfg", "verbose", json.RawMessage(`true`))
+	if err != nil || deny != "stay quiet" || v != nil {
+		t.Fatalf("deny: %s %q %v", v, deny, err)
+	}
+	v, deny, err = CheckConfig(context.Background(), "ev-cfg", "theme", json.RawMessage(`"light"`))
+	if err != nil || deny != "" || string(v) != `"light"` {
+		t.Fatalf("pass: %s %q %v", v, deny, err)
+	}
+	list, _ := (&engine{}).ConfigRows(context.Background(), "ev-cfg")
+	if len(list) != 3 {
+		t.Fatalf("$.config.list rows: %d", len(list))
+	}
+}

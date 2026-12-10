@@ -13,7 +13,7 @@ The studies, the reading order, and the settled disagreements (M1–M7) and open
 - Mods are on by default from 2.1.287. `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` is ignored, and no `CLAUDE_CODE_MOD*` variable exists. The variables that matter are `CLAUDE_CODE_PLUGIN_DIRS`, `CLAUDE_CODE_PLUGIN_DIR_WATCH`, `CLAUDE_CODE_HOOKS_SAME_THREAD` and `CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS`<br>source: [docs] [spec-from-docs.md#1.2](../../mods/spec-from-docs.md#12-versions-and-turning-mods-on-or-off-overviewturn-mods-on-or-off); [code] [spec-from-code.md#1.3](../../mods/spec-from-code.md#13-environment-variables)<br>sxh: matching (internal/envx: SXH_PLUGIN_DIRS, SXH_PLUGIN_DIR_WATCH, SXH_HOOKS_SAME_THREAD twins, SXH_HOOK_HEARTBEAT_INTERVAL_MS sets the watchdog; nothing reads CLAUDE_CODE_ENABLE_FUNCTION_HOOKS; TestAliasTable, TestDocumented, TestBudgetAndWatchdog)
 - Mods load from:
   - the session's dev-mods folder, `<CLAUDE_CONFIG_DIR>/dev-mods/<session-id>/<mod>/`;
-  - `--plugin-dir`: a folder with no manifest at its top is a folder of plugins;
+  - `--plugin-dir`: a folder is one plugin when `.claude-plugin` (unless it holds only a marketplace.json), `hooks`, `skills`, `commands`, `agents`, `output-styles`, `monitors`, `themes`, `.mcp.json` or `.lsp.json` is at its top; otherwise it is a folder of plugins (a root `plugin.json`, `settings.json` or `bin/` marks nothing; live, [captures/area2-plugin-markers.txt](../../mods/captures/area2-plugin-markers.txt); sxh: matching, internal/plugins/modules.go PluginFolderMarker, TestPluginFolderMarkers);
   - `CLAUDE_CODE_PLUGIN_DIRS`;
   - installed plugins and skills folders.
 
@@ -38,7 +38,7 @@ The studies, the reading order, and the settled disagreements (M1–M7) and open
   - A lost worker is respawned.
 
   source: [code] [spec-from-code.md#2.1](../../mods/spec-from-code.md#21-process-model-and-isolation)<br>sxh: deviation proposed (one goja runtime per mod on its own goroutine in the daemon, supervised; [sxh-plan.md §1.3](../../mods/sxh-plan.md#13-process-model))
-- Mods have no Node and no timers; everything outside the module goes through `$`. There is no sandbox: mods run with the person's permissions, and `$.fs`, `$.http` and `$.process` never ask, even for a read outside the workspace<br>source: [docs] [spec-from-docs.md#1.1](../../mods/spec-from-docs.md#11-where-mods-run-overviewwhere-mods-run); [live] [live-captures.md#3](../../mods/live-captures.md#3-runtime)<br>sxh: gap (areas 1 and 2)
+- Mods have no Node and no timers; everything outside the module goes through `$`. There is no sandbox: mods run with the person's permissions, and `$.fs`, `$.http` and `$.process` never ask, even for a read outside the workspace<br>source: [docs] [spec-from-docs.md#1.1](../../mods/spec-from-docs.md#11-where-mods-run-overviewwhere-mods-run); [live] [live-captures.md#3](../../mods/live-captures.md#3-runtime)<br>sxh: matching (no Node or timers: area 1; internal/mods/nouns fs.go, http.go, process.go call no permission gate; TestFsNoun, TestHTTPNoun, TestProcessNoun)
 - A hook gets 40 s of its own time in 2.1.339, which runs mod code without a JIT (10 s in a JIT build). A `.catch` gets a 15 s grace. Waiting on `next` or on `$` calls is free<br>source: [docs] [spec-from-docs.md#3.4](../../mods/spec-from-docs.md#34-failure-eventshandle-a-hook-that-fails-referencelimits); [code] [spec-from-code.md#2.5](../../mods/spec-from-code.md#25-limits-and-timeouts-hookbudget-dts7838-7906)<br>sxh: matching (internal/mods/host/chain.go invoke with jsrt.Budget, paused during next and $ calls; CatchGrace; TestBudgetAndWatchdog, TestCatchFailClosedAndAfterNext)
 - A hook that throws is skipped, with one dim "… hook skipped: threw Error: …" row, and what is beneath it runs. A loop that never yields crashes the worker, and the mod is unloaded ("probe was unloaded: it crashed the hooks worker", between 21 s and 61 s) until its next file save<br>source: [live] [live-captures.md#3](../../mods/live-captures.md#3-runtime); see M1 and M4 in [../../mods/README.md](../../mods/README.md)<br>sxh: matching (internal/mods/host/chain.go callHook, host.go hookFailed and crashed, mod.go jobFailed with the 45 s watchdog; TestThrowSkipsAndBeneathRuns, TestBudgetAndWatchdog)
 - `console.log` and `console.error` go only to the debug log, as `[plugin] console.log: …`; `$.ui.log` draws a `∷` row<br>source: [live] [live-captures.md#3](../../mods/live-captures.md#3-runtime)<br>sxh: matching (internal/mods/host/mod.go start: console to the debug log as `[plugin] console.log: …`); `$.ui.log` is area 4
@@ -68,19 +68,19 @@ The studies, the reading order, and the settled disagreements (M1–M7) and open
   - `ctrl+x tab` cycles prompt → band → pane, and `ctrl+x x` closes the focused pane.
 
   source: [live] [live-captures.md#2.4](../../mods/live-captures.md#24-pane-uiopen--uirender-pane)<br>sxh: gap (area 5)
-- **A mod's command:** its output row is prefixed `<plugin>: `<br>source: [live] [live-captures.md#2.6](../../mods/live-captures.md#26-slash-command-commandregister--commandrun)<br>sxh: gap (area 2)
+- **A mod's command:** its output row is prefixed `<plugin>: `<br>source: [live] [live-captures.md#2.6](../../mods/live-captures.md#26-slash-command-commandregister--commandrun)<br>sxh: matching (internal/mods/events/command.go modsCommandRun records the row; internal/extensions/module/ops.go CommandsRender; TestCommandRun)
 - **A mod's tool:**
   - The model sees it as `mcp__<mod>__<tool>` in the top-level tools list, served by an in-process MCP server on 127.0.0.1, and `/plugin` lists that server as "<mod> MCP".
   - Each call asks for permission, titled "<mod> — <Tool> (MCP)".
   - Its `result` must be a string, a content-block array or absent; anything else is refused, and the refusal goes to the model (M2).
 
-  source: [live] [live-captures.md#2.7](../../mods/live-captures.md#27-tool-registered-by-a-mod-toolregister)<br>sxh: gap (area 2)
+  source: [live] [live-captures.md#2.7](../../mods/live-captures.md#27-tool-registered-by-a-mod-toolregister)<br>sxh: matching (internal/mods/events/tool.go modTool, modToolProvider, modsRun, modsMCPServers; internal/mods/nouns/tool.go ModToolResultProblem; internal/extensions/module/ops.go MCPList; TestModTool, TestModToolResultShape). The server runs in the daemon, not on 127.0.0.1: sxh serves the tool directly
 - **Tool-call hooks:**
   - A `tool.call` deny shows `Error: …` and goes to the model as a `tool_use_error`.
   - A `classic.PreToolUse` ask opens "Hook PreToolUse:Bash requires confirmation".
   - A PreToolUse deny shows "Not run · permission denied / Reason: …".
 
-  source: [live] [live-captures.md#2.8](../../mods/live-captures.md#28-hooks-on-tool-calls)<br>sxh: gap (area 2)
+  source: [live] [live-captures.md#2.8](../../mods/live-captures.md#28-hooks-on-tool-calls)<br>sxh: matching (internal/tools/mods_seam.go, internal/runtime/agent/loop.go runTool, internal/mods/events/tool.go modsCall with the writer's name; internal/hooks/mods_seam.go and internal/mods/events/classic.go for classic.PreToolUse; TestToolCall, TestClassicPreToolUse)
 - **`prompt.submit`:** a rewrite shows in the transcript and on the wire<br>source: [live] [live-captures.md#2.9](../../mods/live-captures.md#29-prompt-rewrite-promptsubmit)<br>sxh: gap (area 3)
 - **`$.theme.set` on the terminal:** it answers `isDrawn: false` ("no attached desktop or mobile client draws themes yet"). The context menu, `Svg`, `Shader` and `Backdrop` are for the Desktop and mobile apps only<br>source: [live] [live-captures.md#2.11](../../mods/live-captures.md#211-theme-themeset); [docs] [spec-from-docs.md#6.6](../../mods/spec-from-docs.md#66-backdrops-and-shaders-desktopmobile-interfaceput-a-backdrop-behind-the-conversation-animate-a-backdrop-with-a-shader)<br>sxh: not applicable (no Desktop or mobile client); `isDrawn: false` is gap (area 4)
 
