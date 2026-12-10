@@ -30,22 +30,22 @@ func run(t *testing.T, vm *goja.Runtime, src string) goja.Value {
 func TestGlobals(t *testing.T) {
 	vm := newVM(t)
 	cases := map[string]string{
-		`new TextDecoder().decode(new TextEncoder().encode("héllo"))`:                 "héllo",
-		`new URL("/a/b?x=1#h", "https://Example.com:443/z").href`:                     "https://example.com/a/b?x=1#h",
-		`new URL("https://e.com/p?a=1&b=2").searchParams.get("b")`:                    "2",
+		`new TextDecoder().decode(new TextEncoder().encode("héllo"))`:                                      "héllo",
+		`new URL("/a/b?x=1#h", "https://Example.com:443/z").href`:                                          "https://example.com/a/b?x=1#h",
+		`new URL("https://e.com/p?a=1&b=2").searchParams.get("b")`:                                         "2",
 		`(() => { const u = new URL("https://e.com/"); u.searchParams.set("q", "a b"); return u.href })()`: "https://e.com/?q=a+b",
-		`btoa("hi")`:                                                                   "aGk=",
-		`atob("aGk=")`:                                                                 "hi",
+		`btoa("hi")`:   "aGk=",
+		`atob("aGk=")`: "hi",
 		`(() => { const c = new AbortController(); let n = 0; c.signal.addEventListener("abort", () => n++); c.abort(); c.abort(); return String(c.signal.aborted) + n + c.signal.reason.name })()`: "true1AbortError",
-		`crypto.randomUUID().length`:                                                   "36",
-		`JSON.stringify(structuredClone({a:[1,{b:2}]}))`:                               `{"a":[1,{"b":2}]}`,
-		`Uint8Array.fromBase64("aGk=").length`:                                         "2",
-		`(() => { try { eval("1") } catch (e) { return e.name } })()`:                  "EvalError",
-		`(() => { try { new Function("return 1") } catch (e) { return e.name } })()`:   "EvalError",
+		`crypto.randomUUID().length`:                                                               "36",
+		`JSON.stringify(structuredClone({a:[1,{b:2}]}))`:                                           `{"a":[1,{"b":2}]}`,
+		`Uint8Array.fromBase64("aGk=").length`:                                                     "2",
+		`(() => { try { eval("1") } catch (e) { return e.name } })()`:                              "EvalError",
+		`(() => { try { new Function("return 1") } catch (e) { return e.name } })()`:               "EvalError",
 		`(() => { try { (function(){}).constructor("return 1") } catch (e) { return e.name } })()`: "EvalError",
-		`(function(){}) instanceof Function`:                                           "true",
-		`typeof setTimeout`:                                                            "undefined",
-		`typeof console`:                                                               "undefined",
+		`(function(){}) instanceof Function`:                                                       "true",
+		`typeof setTimeout`:                                                                        "undefined",
+		`typeof console`:                                                                           "undefined",
 	}
 	for src, want := range cases {
 		if got := run(t, vm, src).String(); got != want {
