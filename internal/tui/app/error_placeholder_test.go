@@ -1,0 +1,39 @@
+package app
+
+import (
+	"testing"
+)
+
+// After an API error, Claude Code 2.1.339 says in the empty prompt what
+// to do next; the next prompt takes it away.
+func TestErrorPlaceholder(t *testing.T) {
+	for _, tc := range []struct {
+		meta map[string]string
+		code string
+		want string
+	}{
+		{map[string]string{"error_class": "billing_error", "error_message": "x"}, "", placeholderFixed},
+		{map[string]string{"error_class": "overloaded", "error_message": "x"}, "", placeholderTryAgain},
+		{map[string]string{"error_api": "tool_history_mismatch", "error_message": "x"}, "", placeholderRewind},
+		{map[string]string{"error_api": "usage_limit_reached", "error_message": "x"}, "", ""},
+		{map[string]string{"error_class": "invalid_request", "error_status": "413", "error_message": "x"}, "", placeholderRewind},
+		{map[string]string{"error_status": "451", "error_class": "overloaded", "error_message": "x"}, "", ""},
+		{map[string]string{"error_message": "x"}, "auth", placeholderFixed},
+		{map[string]string{"error_message": "x", "error_status": "400"}, "bad_request", ""},
+		{map[string]string{}, "", ""},
+	} {
+		if got := errorRemedy(tc.meta, tc.code); got != tc.want {
+			t.Errorf("%v %q: %q, want %q", tc.meta, tc.code, got, tc.want)
+		}
+	}
+	f := newTUI4Fixture(t, nil)
+	f.emit(f.ev("turn.failed", map[string]any{"turn_id": "t9", "status": "FAILED", "error": "raw", "error_code": "billing",
+		"error_message": "Credit balance too low · Add funds: https://platform.claude.com/settings/billing", "error_class": "billing_error"}))
+	if got := f.m.comp.Placeholder(); got != placeholderFixed {
+		t.Fatalf("placeholder %q", got)
+	}
+	f.emit(f.ev("turn.started", map[string]any{"turn_id": "t10"}))
+	if got := f.m.comp.Placeholder(); got != "" {
+		t.Fatalf("placeholder after the next turn %q", got)
+	}
+}

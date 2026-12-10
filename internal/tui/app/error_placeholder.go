@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"strconv"
 
 	tea "charm.land/bubbletea/v2"
@@ -93,6 +94,9 @@ func init() {
 				TurnID       string `json:"turn_id"`
 				ErrorCode    string `json:"error_code"`
 				ErrorMessage string `json:"error_message"`
+				ErrorAPI     string `json:"error_api"`
+				ErrorClass   string `json:"error_class"`
+				ErrorStatus  any    `json:"error_status"`
 			}
 			if ev.Decode(&p) != nil || p.ErrorMessage == "" {
 				return nil
@@ -100,6 +104,13 @@ func init() {
 			meta := map[string]string{"error_message": p.ErrorMessage}
 			if t := m.s.Turn(p.TurnID); t != nil {
 				for k, v := range t.Metadata {
+					meta[k] = v
+				}
+			}
+			// turn.failed carries the turn's error_api and error_status
+			// (docs/protocol/turns.md §5.1).
+			for k, v := range map[string]string{"error_api": p.ErrorAPI, "error_class": p.ErrorClass, "error_status": fmt.Sprint(p.ErrorStatus)} {
+				if v != "" && v != "<nil>" {
 					meta[k] = v
 				}
 			}
