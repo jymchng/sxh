@@ -107,13 +107,19 @@ type Message struct {
 	StopReason string
 }
 
-// Text concatenates the text blocks of a message.
+// Text concatenates the text blocks of a message: on separate lines, or
+// for a system message (one block per announcement) with
+// SystemSeparator.
 func (m Message) Text() string {
 	out := ""
+	sep := "\n"
+	if m.Role == RoleSystem {
+		sep = SystemSeparator
+	}
 	for _, b := range m.Blocks {
 		if t, ok := b.(TextBlock); ok {
 			if out != "" {
-				out += "\n"
+				out += sep
 			}
 			out += t.Text
 		}
@@ -188,6 +194,12 @@ type Request struct {
 	// Subagent: the call belongs to a subagent, not to the main
 	// conversation.
 	Subagent bool
+	// AutoMode: the session is in auto permission mode. Claude Code sends
+	// dangerous-tool-use-2026-09-03 only then (parity harness, 2026-12-10).
+	AutoMode bool
+	// Compaction: the call summarizes the conversation (a compaction).
+	// The Anthropic adapter adds Claude Code's fallback-credit beta.
+	Compaction bool
 	// SystemBlocks cuts System into the blocks a provider with explicit
 	// cache breakpoints sends (cache.go). It is used only when the blocks
 	// add up to System; otherwise System is one block.
@@ -201,6 +213,12 @@ type Request struct {
 	// adapter sends output_config.format with the structured-outputs
 	// beta, the OpenAI-compatible one response_format.
 	OutputSchema json.RawMessage
+	// DeferredTools are the definitions of the tools deferred behind
+	// ToolSearch that are not loaded (not in Tools). Claude Code 2.1.339
+	// sends them inline, without ToolSearch, from the third attempt of a
+	// blind heal on (the Anthropic adapter's blindHeal); other adapters
+	// ignore them.
+	DeferredTools []ToolDef
 	// Speed is SpeedFast when the session is in fast mode (fastmode.go):
 	// the Anthropic adapter sends "speed" with BetaFastMode, the
 	// OpenAI-compatible one the priority service tier.

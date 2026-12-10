@@ -149,8 +149,9 @@ func TestWireShapeMatchesClaudeCode(t *testing.T) {
 				break
 			}
 		}
+		// The capture is of a session in auto mode (afk-mode).
 		req := mainCall()
-		req.Interactive = true
+		req.Interactive, req.AutoMode = true, true
 		_, betas, body := wireOf(t, model, req)
 		if betas != want {
 			t.Fatalf("betas\n%s\nwant\n%s", betas, want)
@@ -158,7 +159,13 @@ func TestWireShapeMatchesClaudeCode(t *testing.T) {
 		if got := thinking(body); got != `{"display":"updates","type":"adaptive"}` {
 			t.Fatalf("thinking %s", got)
 		}
-		// A subagent's call goes without dangerous-tool-use.
+		// Outside auto mode, and in a subagent's call, there is no
+		// dangerous-tool-use (parity harness agentbg.tui, 2026-12-10).
+		req.AutoMode = false
+		if _, betas, _ := wireOf(t, model, req); betas != without(want, betaDangerousToolUse) {
+			t.Fatalf("betas outside auto mode %s", betas)
+		}
+		req.AutoMode = true
 		req.Subagent = true
 		if _, betas, _ := wireOf(t, model, req); betas != without(want, betaDangerousToolUse) {
 			t.Fatalf("subagent betas %s", betas)

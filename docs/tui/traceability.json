@@ -5496,9 +5496,9 @@
   },
   "CMD-71": {
     "status": "done",
-    "impl": "internal/bundledskills; internal/extensions/module/bundled.go",
-    "tests": "go test ./internal/bundledskills; go test ./internal/extensions/module -run 'TestBundled'; go test ./internal/tui/app -run Bundled",
-    "notes": "docs/cc-parity/commands-audit.md"
+    "impl": "internal/bundledskills (reference.go, init.go, keybindings_test.go); internal/extensions/module/bundled.go; internal/extensions/skills.go (listingDescription)",
+    "tests": "go test ./internal/bundledskills; go test ./internal/extensions -run TestSkillListing; go test ./internal/extensions/module -run 'TestBundled|TestClaudeAPISkillSwitch'; go test ./internal/tui/app -run 'Bundled|Init'",
+    "notes": "docs/cc-parity/commands-audit.md; docs/differences-from-cc.md (Bundled skills: keybindings-help, claude-api, plugin-authoring, init)"
   },
   "CMD-72": {
     "status": "done",
@@ -5655,5 +5655,21 @@
     "impl": "internal/providers/apierror.go DescribeAPIError; internal/runtime/agent/loop.go repeated-529 cutoff; internal/application/turnerror.go (error_* metadata, turn.failed error_message); dto Turn.error_message; feature turn_error_messages; docs/protocol/turns.md §5.1; internal/tui/transcript/failure.go apiErrorRows; internal/homestore/facts.go apiErrorRow; cmd/sxh/headless.go; internal/application/outputlimit.go modelDisplay (404 display name)",
     "tests": "internal/providers: TestDescribeAPIError, TestDescribeAPIErrorOthers, TestDisabledOrganization, TestConnectionDroppedBehindProxy, TestRepeated529, TestFormatBytesAndWait; internal/tui/transcript: TestAPIErrorRows, TestAPIErrorMessageReduced; internal/homestore: TestAPIErrorMessageRow; internal/runtime/agent: TestLoopRepeated529; cmd/sxh: TestHeadlessTurnFailedAPIErrorText; internal/providers: TestModelNotFoundDisplayName",
     "notes": "The 413 text is 2.1.337's (2.1.339's ending could not be recovered); no ' · auto-compact is off' suffix (the TUI lacks that state)."
+  },
+  "TOOL-114": {
+    "impl": "internal/providers/anthropic/anthropic.go (blindHeal, inlineDeferred); internal/providers/provider.go (Request.DeferredTools); internal/extensions/module/mcp_toolsearch.go (attachDeferred)",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestBlindHealInlinesDeferredTools, TestBlindHeal400"
+  },
+  "AGENT-36": {
+    "impl": "internal/application/agents_handback.go; internal/tools/builtin/handback.go; internal/runtime/agent (DataEndsTurn)",
+    "notes": "Built from Claude Code 2.1.339's bundle texts; the tool could not be captured from an isolated Claude Code (docs/differences-from-cc.md).",
+    "status": "done",
+    "tests": "internal/agents/handback_l3_test.go: TestSubagentHandbackDeliversReport, TestSubagentHandbackEnforcedThenNoReport, TestSubagentHandbackNotInHeadless; internal/application/agents_handback_test.go: TestHandbackText"
+  },
+  "PROMPT-30": {
+    "impl": "internal/ccprompt (legacy_text.go, system.go legacySections, agentmemory.go LegacyAutoMemory, agents.go ExploreDescriptionLegacy); internal/tools/ccdefs/legacy.json; internal/tools/builtin/legacy.go; internal/providers/midsystem.go (LegacyClaude, LegacyReminders); internal/application (legacyToolTexts, memorySection, typesNotice, tokenreminder.go)",
+    "status": "done",
+    "tests": "internal/ccprompt: TestLegacyPrompt; internal/tools/builtin: TestLegacyDefinition; internal/providers: TestLegacyReminders; internal/providers/anthropic: TestPromptCacheGoldens/older_model; internal/application/settingskeys: TestTokensReminder*; tests/parity model/* variants"
   }
 }

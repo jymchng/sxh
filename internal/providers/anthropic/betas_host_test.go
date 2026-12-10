@@ -27,3 +27,22 @@ func TestClaudeCodeBetaNotSentToAnthropicHost(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code 2.1.339's compaction request carries fallback-credit
+// before thinking-display-updates (parity harness compact/*,
+// 2026-12-10); no other request does, and sxh never sends it to
+// api.anthropic.com.
+func TestCompactionFallbackCredit(t *testing.T) {
+	f := wireFacts{model: "claude-opus-5-5", experimental: true, updates: true, effort: true}
+	_, tail := requestBetas(providers.Request{Compaction: true}, f)
+	if want := []string{betaFallbackCredit, betaThinkingDisplayUpdates}; !slices.Equal(tail, want) {
+		t.Errorf("compaction tail = %v, want %v", tail, want)
+	}
+	if _, tail := requestBetas(providers.Request{}, f); slices.Contains(tail, betaFallbackCredit) {
+		t.Errorf("a main request sends fallback-credit: %v", tail)
+	}
+	f.anthropicHost = true
+	if _, tail := requestBetas(providers.Request{Compaction: true}, f); slices.Contains(tail, betaFallbackCredit) {
+		t.Errorf("fallback-credit sent to api.anthropic.com: %v", tail)
+	}
+}

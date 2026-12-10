@@ -68,14 +68,26 @@ func (e *reminderEnv) run(t *testing.T, input string) {
 	t.Fatalf("turn %q did not complete", input)
 }
 
-// reminders returns the reminder texts of a request's messages, in order.
+// reminders returns the reminders of a request's messages, in order: a
+// <system-reminder> block after a tool batch, "system:" and the line in
+// a mid-conversation system message (the prompt's reminder).
 func reminders(req providers.Request) []string {
 	var out []string
 	for _, m := range req.Messages {
 		for _, b := range m.Blocks {
-			if tb, ok := b.(providers.TextBlock); ok && strings.Contains(tb.Text, "<total_tokens>") {
-				out = append(out, tb.Text)
+			tb, ok := b.(providers.TextBlock)
+			if !ok || !strings.Contains(tb.Text, "<total_tokens>") {
+				continue
 			}
+			if m.Role == providers.RoleSystem {
+				for _, l := range strings.Split(tb.Text, "\n") {
+					if strings.HasPrefix(l, "<total_tokens>") {
+						out = append(out, "system:"+l)
+					}
+				}
+				continue
+			}
+			out = append(out, tb.Text)
 		}
 	}
 	return out
@@ -83,6 +95,12 @@ func reminders(req providers.Request) []string {
 
 func reminderText(n string) string {
 	return "<system-reminder>\n<total_tokens>" + n + " tokens left</total_tokens>\n</system-reminder>"
+}
+
+// promptReminder is the prompt's reminder, in the turn's system message
+// (Claude Code 2.1.339, parity harness model/haiku).
+func promptReminder(n string) string {
+	return "system:<total_tokens>" + n + " tokens left</total_tokens>"
 }
 
 func toolThenText(textUsage providers.Usage) []fake.Step {
@@ -109,7 +127,7 @@ func TestTokensReminderPaddedCountdown(t *testing.T) {
 	if !strings.HasSuffix(strings.TrimSpace(reqs[0].System), "<total_tokens>1000000 tokens left</total_tokens>") {
 		t.Fatalf("system prompt ends %q", reqs[0].System[max(0, len(reqs[0].System)-120):])
 	}
-	if got := reminders(reqs[0]); len(got) != 1 || got[0] != reminderText("1000000") {
+	if got := reminders(reqs[0]); len(got) != 1 || got[0] != promptReminder("1000000") {
 		t.Fatalf("after the prompt: %q", got)
 	}
 	if got := reminders(reqs[1]); len(got) != 2 || got[1] != reminderText("998990") {
@@ -119,7 +137,7 @@ func TestTokensReminderPaddedCountdown(t *testing.T) {
 	f.SetSteps(toolThenText(providers.Usage{InputTokens: 3000})...)
 	e.run(t, "second task")
 	reqs = f.Requests()
-	if got := reminders(reqs[len(reqs)-2]); got[len(got)-1] != reminderText("1000000") {
+	if got := reminders(reqs[len(reqs)-2]); got[len(got)-1] != promptReminder("1000000") {
 		t.Fatalf("after the second prompt: %q", got)
 	}
 	// 1500 at the prompt, 1010 after the tool call: never more than the
@@ -180,13 +198,13 @@ func TestTokensReminderModes(t *testing.T) {
 	t.Setenv("SXH_TOTAL_TOKENS_REMINDER", "infinite")
 	f.SetSteps(fake.TextStep{Chunks: []string{"ok"}})
 	e.run(t, "inf")
-	if got := reminders(f.Requests()[len(f.Requests())-1]); got[len(got)-1] != reminderText("Infinite") {
+	if got := reminders(f.Requests()[len(f.Requests())-1]); got[len(got)-1] != promptReminder("Infinite") {
 		t.Fatalf("infinite: %q", got)
 	}
 	t.Setenv("SXH_TOTAL_TOKENS_REMINDER", "fixed")
 	f.SetSteps(fake.TextStep{Chunks: []string{"ok"}})
 	e.run(t, "fixed")
-	if got := reminders(f.Requests()[len(f.Requests())-1]); got[len(got)-1] != reminderText("5000000") {
+	if got := reminders(f.Requests()[len(f.Requests())-1]); got[len(got)-1] != promptReminder("5000000") {
 		t.Fatalf("fixed: %q", got)
 	}
 

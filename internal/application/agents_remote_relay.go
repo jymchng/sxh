@@ -228,7 +228,7 @@ func (m *AgentsModule) relayRemotePrompt(ctx context.Context, sess *session.Sess
 		if ok {
 			_, err = c.PermissionApprove(actx, p.ID, client.ApproveOptions{UpdatedInput: updated()})
 		} else {
-			_, err = c.PermissionDenyWith(actx, p.ID, client.DenyOptions{Note: relayNote(reason)})
+			_, err = c.PermissionDenyWith(actx, p.ID, client.DenyOptions{Note: relayNote(strings.TrimPrefix(reason, tools.BarePrefix))})
 		}
 		if err != nil && rctx.Err() == nil {
 			m.s.log.Warn("agents: remote permission answer not delivered", "child", sess.ID, "approval", p.ID, "err", err)

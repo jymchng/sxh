@@ -489,14 +489,37 @@ func TestDeleteRemovesSessionFiles(t *testing.T) {
 	if _, err := e.c.SessionDelete(ctx(t), e.sid); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "files removed", func() bool {
+	var left []string
+	removed := func() bool {
+		left = nil
 		for _, p := range []string{f.TranscriptPath, f.SessionDir, f.Todos, f.Tasks, f.FileHistory, job} {
 			if exists(p) {
-				return false
+				left = append(left, p+" "+listing(p))
 			}
 		}
-		return true
-	})
+		return len(left) == 0
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for !removed() {
+		if time.Now().After(deadline) {
+			t.Fatalf("files still there after the delete:\n%s", strings.Join(left, "\n"))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// listing names what a directory holds (empty for a file), for a
+// failure message.
+func listing(p string) string {
+	ents, err := os.ReadDir(p)
+	if err != nil {
+		return ""
+	}
+	var names []string
+	for _, e := range ents {
+		names = append(names, e.Name())
+	}
+	return "[" + strings.Join(names, " ") + "]"
 }
 
 // STORE-11: cleanupPeriodDays. Without the setting nothing is deleted;

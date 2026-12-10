@@ -359,3 +359,22 @@ func TestOutsideWriteRiskAndThenModes(t *testing.T) {
 		t.Fatalf("inside then_modes %v", m)
 	}
 }
+
+// A command that writes inside the working directories names its path
+// (Claude Code 2.1.339's reason when it asks).
+func TestShellInsideWriteReason(t *testing.T) {
+	q := Query{Tool: "Bash", Effects: []string{EffectClassShell}, Mode: ModeDefault,
+		WorkspaceRoot: "/work/proj", WorkingDirs: []string{"/work/proj"}, Home: "/home/u", Cwd: "/work/proj"}
+	for cmd, want := range map[string]string{
+		"touch a.txt && echo created": "touch in '/work/proj/a.txt' needs approval. The path is inside the working directories for this session ('/work/proj'), and sxh asks before a shell command creates, changes or removes files there.",
+		"rm -rf build":                "rm in '/work/proj/build' needs approval. The path is inside the working directories for this session ('/work/proj'), and sxh asks before a shell command creates, changes or removes files there.",
+		"cat a.txt":                   "",
+		"touch /elsewhere/x":          "",
+		"make deploy":                 "",
+	} {
+		q.Resource = cmd
+		if got := shellInsideWriteReason(q); got != want {
+			t.Errorf("%q:\n got %q\nwant %q", cmd, got, want)
+		}
+	}
+}

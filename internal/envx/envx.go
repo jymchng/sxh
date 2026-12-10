@@ -129,6 +129,8 @@ var Aliases = []Alias{
 	{"SXH_MAX_THINKING_TOKENS", "MAX_THINKING_TOKENS", Read, "thinking budget of models that take one (above 0 turns thinking on, 0 turns it off); --thinking and the session's Alt+T switch win, it wins over alwaysThinkingEnabled; --max-thinking-tokens sets it"},
 	{"SXH_DISABLE_THINKING", "CLAUDE_CODE_DISABLE_THINKING", Read, "no thinking in any model request, over every other thinking control"},
 	{"SXH_DISABLE_ADAPTIVE_THINKING", "CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING", Read, "the 4.6 models (opus-4-6, sonnet-4-6) take a thinking budget instead of adaptive thinking"},
+	{"SXH_DISABLE_CLAUDE_API_SKILL", "CLAUDE_CODE_DISABLE_CLAUDE_API_SKILL", Read, "no built-in claude-api skill"},
+	{"SXH_DISABLE_SUBAGENT_HANDBACK", "CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK", Read, "subagents report with their final text, not through SubagentHandback (also agents.disable_subagent_handback)"},
 	{"SXH_FORWARD_SUBAGENT_TEXT", "CLAUDE_CODE_FORWARD_SUBAGENT_TEXT", Read, "sxh -p with stream-json: every text and thinking block of the subagents, as --forward-subagent-text"},
 	{"SXH_DISABLE_ULTRATHINK", "CLAUDE_CODE_DISABLE_ULTRATHINK", Read, "the ultrathink keyword no longer raises a turn's effort (and is not coloured)"},
 	// Dynamic workflows (docs/protocol/workflows.md).

@@ -47,6 +47,126 @@ func AcceptsMidConversationSystem(model string, lookup func(string) (string, boo
 	return !strings.Contains(m, "claude-3-") && !olderThanOpus48[m]
 }
 
+// LegacyClaude reports whether model is a Claude model that takes no
+// mid-conversation system message: Claude Code 2.1.339 gives such a
+// model its older system prompt and tool texts, and its notices as
+// <system-reminder> blocks (LegacyReminders).
+func LegacyClaude(model string, lookup func(string) (string, bool)) bool {
+	return strings.HasPrefix(canonicalClaude(model), "claude-") && !AcceptsMidConversationSystem(model, lookup)
+}
+
+// SystemSeparator joins the announcements (text blocks) of a
+// mid-conversation system message into its text.
+const SystemSeparator = "\n\n"
+
+// LegacyReminders is SystemAsReminders in Claude Code 2.1.339's layout
+// for the Claude models that take no mid-conversation system message
+// (parity harness model/id, model/id-tools, 2026-12-10):
+//
+//   - each announcement of a system message is its own <system-reminder>
+//     text block;
+//   - after a user prompt they go in the prompt's message, before the
+//     prompt's own blocks (after any reminders already at its start), so
+//     the prompt stays the last block;
+//   - after tool results, they, and a <system-reminder> text that
+//     follows the results (the total tokens reminder), are added to the
+//     text of the last result, each after a blank line;
+//   - elsewhere they make a user message.
+//
+// msgs is not modified.
+func LegacyReminders(msgs []Message) []Message {
+	out := make([]Message, 0, len(msgs))
+	// lastResult returns the index in out of the message whose last
+	// block is a plain tool result, or -1.
+	lastResult := func() int {
+		n := len(out) - 1
+		if n < 0 || out[n].Role == RoleAssistant || len(out[n].Blocks) == 0 {
+			return -1
+		}
+		if tr, ok := out[n].Blocks[len(out[n].Blocks)-1].(ToolResultBlock); ok && len(tr.Parts) == 0 {
+			return n
+		}
+		return -1
+	}
+	toResult := func(n int, reminders []string) {
+		m := out[n]
+		m.Blocks = append([]ContentBlock(nil), m.Blocks...)
+		tr := m.Blocks[len(m.Blocks)-1].(ToolResultBlock)
+		for _, r := range reminders {
+			if tr.Content == "" {
+				tr.Content = r
+			} else {
+				tr.Content += "\n\n" + r
+			}
+		}
+		m.Blocks[len(m.Blocks)-1] = tr
+		out[n] = m
+	}
+	for _, m := range msgs {
+		if m.Role == RoleUser && allReminders(m.Blocks) {
+			if n := lastResult(); n >= 0 {
+				var texts []string
+				for _, b := range m.Blocks {
+					texts = append(texts, b.(TextBlock).Text)
+				}
+				toResult(n, texts)
+				continue
+			}
+		}
+		if m.Role != RoleSystem {
+			out = append(out, m)
+			continue
+		}
+		var reminders []string
+		for _, b := range m.Blocks {
+			if tb, ok := b.(TextBlock); ok && strings.TrimSpace(tb.Text) != "" {
+				reminders = append(reminders, SystemReminder(tb.Text))
+			}
+		}
+		if len(reminders) == 0 {
+			continue
+		}
+		if n := lastResult(); n >= 0 {
+			toResult(n, reminders)
+			continue
+		}
+		blocks := make([]ContentBlock, 0, len(reminders))
+		for _, r := range reminders {
+			blocks = append(blocks, TextBlock{Text: r})
+		}
+		if n := len(out) - 1; n >= 0 && out[n].Role == RoleUser {
+			prev := out[n]
+			at := 0
+			for at < len(prev.Blocks) && isReminder(prev.Blocks[at]) {
+				at++
+			}
+			nb := make([]ContentBlock, 0, len(prev.Blocks)+len(blocks))
+			nb = append(append(append(nb, prev.Blocks[:at]...), blocks...), prev.Blocks[at:]...)
+			prev.Blocks = nb
+			out[n] = prev
+			continue
+		}
+		out = append(out, Message{Role: RoleUser, Blocks: blocks})
+	}
+	return out
+}
+
+// isReminder reports whether b is a <system-reminder> text block.
+func isReminder(b ContentBlock) bool {
+	tb, ok := b.(TextBlock)
+	return ok && strings.HasPrefix(tb.Text, "<system-reminder>")
+}
+
+// allReminders reports whether every block is a <system-reminder> text.
+func allReminders(blocks []ContentBlock) bool {
+	for _, b := range blocks {
+		if !isReminder(b) {
+			return false
+		}
+	}
+	return len(blocks) > 0
+}
+
 // SystemReminder wraps text as Claude Code's system reminder.
 func SystemReminder(text string) string {
 	return "<system-reminder>\n" + text + "\n</system-reminder>"

@@ -187,7 +187,7 @@ func (s *Service) modelDenial(ctx context.Context, req tools.CheckRequest, reaso
 		if strings.HasPrefix(who, "tool:") && note != "" {
 			// A --permission-prompt-tool's answer: Claude Code gives the
 			// model the tool's message as it stands.
-			return tools.VerbatimDenial + note
+			return tools.Bare(note)
 		}
 		sub := false
 		if sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), req.SessionID); err == nil && sess.ParentSessionID != "" {

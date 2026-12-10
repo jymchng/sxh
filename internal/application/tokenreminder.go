@@ -23,9 +23,10 @@ import (
 //
 //	<total_tokens>N tokens left</total_tokens>
 //
-// at the end of the system prompt, and, inside a <system-reminder>, after
-// each batch of tool results and (totalTokensReminderAfterUserTurn, on
-// by default) after each regular user prompt. N is:
+// at the end of the system prompt, inside a <system-reminder> after each
+// batch of tool results, and (totalTokensReminderAfterUserTurn, on by
+// default) in the mid-conversation system message of each regular user
+// prompt. N is:
 //
 //   - "infinite": the word Infinite;
 //   - "fixed": 5000000;
@@ -39,9 +40,9 @@ import (
 //     compaction removed still counts, and the figure never goes up
 //     between anchors. The system prompt shows the full budget.
 //
-// The reminders after prompts and tool results are stored as context
-// items (source "total_tokens_reminder"), so the conversation keeps them
-// where they were sent. The mode resolution is
+// The reminders after tool results are stored as context items (source
+// "total_tokens_reminder"), the prompts' ones as notices of that kind,
+// so the conversation keeps them where they were sent. The mode resolution is
 // settings.(*Snapshot).TotalTokensReminder.
 
 // TokenReminderModuleName is the name of the total tokens reminder
@@ -67,6 +68,9 @@ type tokenReminderModule struct {
 	budgets map[string]*taskBudget
 	// last is the context of each session's last model call.
 	last map[string]int64
+	// pending is the reminder of a turn's user prompt, per session, that
+	// the turn's system message carries (notice).
+	pending map[string]string
 }
 
 // taskBudget is a padded countdown (Claude Code's task budget tracker):
@@ -82,8 +86,10 @@ func (m *tokenReminderModule) Init(s *Services) error {
 	m.s = s
 	m.budgets = map[string]*taskBudget{}
 	m.last = map[string]int64{}
+	m.pending = map[string]string{}
 	s.AddHooks(&agent.Hooks{
 		Sections:            []agent.Section{{Kind: "system", Build: m.section}},
+		Notices:             []agent.Notice{{Kind: ContextSourceTokensReminder, Order: agent.NoticeOrderTotalTokens, Build: m.notice}},
 		AtToolRoundBoundary: []agent.RoundBoundaryHook{m.boundary},
 		AfterModelCall:      []func(context.Context, *agent.CallState, *agent.ModelResult){m.afterModel},
 	})
@@ -218,7 +224,10 @@ func (m *tokenReminderModule) remaining(sessionID string, z, budget int64, reanc
 
 // boundary adds the reminder after the turn's user prompt (iteration 1,
 // a regular prompt, totalTokensReminderAfterUserTurn on) and after each
-// batch of tool results (later iterations).
+// batch of tool results (later iterations). The prompt's reminder goes
+// in the turn's mid-conversation system message, after the skills and
+// before the date, as Claude Code 2.1.339 folds it (parity harness
+// model/haiku, 2026-12-10): boundary leaves it for notice.
 func (m *tokenReminderModule) boundary(ctx context.Context, cs *agent.CallState) ([]providers.Message, error) {
 	sess, err := m.s.SessionGet(ctx, cs.SessionID)
 	if err != nil {
@@ -242,6 +251,12 @@ func (m *tokenReminderModule) boundary(ctx context.Context, cs *agent.CallState)
 	case settings.ReminderPaddedCountdown:
 		left = m.remaining(cs.SessionID, m.lastContext(ctx, cs.SessionID), r.Budget, userTurn)
 	}
+	if userTurn {
+		m.mu.Lock()
+		m.pending[cs.SessionID] = TokensReminderText(r.Mode, left)
+		m.mu.Unlock()
+		return nil, nil
+	}
 	text := systemReminder(TokensReminderText(r.Mode, left))
 	item, err := conversation.NewContext(cs.SessionID, cs.TurnID, text, ContextSourceTokensReminder)
 	if err != nil {
@@ -253,6 +268,16 @@ func (m *tokenReminderModule) boundary(ctx context.Context, cs *agent.CallState)
 		return nil, err
 	}
 	return []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}}}, nil
+}
+
+// notice is the reminder of the turn's user prompt, in the turn's
+// system message (boundary).
+func (m *tokenReminderModule) notice(_ context.Context, info agent.TurnInfo, _ string) (string, string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	text := m.pending[info.SessionID]
+	delete(m.pending, info.SessionID)
+	return text, "", nil
 }
 
 // regularPrompt reports whether a turn is an ordinary turn started by

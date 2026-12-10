@@ -499,13 +499,16 @@ func SkillListing(skills []Skill, o ListingOptions) (listing string, over bool) 
 
 // listingDescription is a skill's listing text: its description, " - "
 // and its when_to_use when it has one, on one line, cut to maxDesc
-// characters.
+// characters. A bundled skill's text is listed as written: Claude Code
+// 2.1.339 keeps the line breaks of claude-api's description.
 func listingDescription(s Skill, maxDesc int) string {
 	desc := s.Description
 	if s.WhenToUse != "" {
 		desc += " - " + s.WhenToUse
 	}
-	desc = strings.Join(strings.Fields(desc), " ")
+	if s.Scope != ScopeBundled && s.Source != SourceBundled {
+		desc = strings.Join(strings.Fields(desc), " ")
+	}
 	if r := []rune(desc); len(r) > maxDesc {
 		desc = string(r[:maxDesc-1]) + "…"
 	}

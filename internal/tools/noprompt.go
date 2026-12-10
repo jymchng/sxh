@@ -24,7 +24,14 @@ func NoPromptMessage(ask string) string {
 		"Tell the user what was blocked and why you needed it, then continue with the parts of the task that do not require approval. What required approval: " + ask
 }
 
-// VerbatimDenial marks a refusal whose text the model reads as it
-// stands (a --permission-prompt-tool's answer): the executor drops the
-// mark and adds nothing.
-const VerbatimDenial = "\x1fverbatim\x1f"
+// BarePrefix marks a gate reason the model is told as it is, without
+// the executor's "denied by permission policy: " (Claude Code's
+// print-mode refusal: the reason alone). Bare adds it; CutBare removes
+// it.
+const BarePrefix = "\x00"
+
+// Bare marks reason to be told as it is.
+func Bare(reason string) string { return BarePrefix + reason }
+
+// CutBare removes the mark of a bare reason.
+func CutBare(reason string) (string, bool) { return strings.CutPrefix(reason, BarePrefix) }

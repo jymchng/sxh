@@ -245,3 +245,50 @@ func TestBlindHeal400(t *testing.T) {
 		t.Fatalf("second attempt still sends %s: %s", betaThinkingTokenCount, seen[1][:200])
 	}
 }
+
+// From the third attempt of a blind heal on, Claude Code 2.1.339
+// declares every deferred tool in full, without ToolSearch and the
+// placeholder, sorted by name, and ends its system message with the
+// inlined-tools note (parity harness errors/invalid, 2026-12-10).
+func TestBlindHealInlinesDeferredTools(t *testing.T) {
+	var bodies []anthropicRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b anthropicRequest
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &b)
+		bodies = append(bodies, b)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"type":"error","error":{"type":"invalid_request_error","message":"messages: text content blocks must be non-empty"}}`)
+	}))
+	t.Cleanup(srv.Close)
+	a := New(Options{BaseURL: srv.URL, Model: "claude-opus-5-5", Client: srv.Client()})
+	req := mcpConversation("Bash", "Read", "ToolSearch", "Write")
+	req.DeferredTools = []providers.ToolDef{{Name: "WebFetch", Description: "Fetches."}, {Name: "CronCreate", Description: "Cron."}}
+	if err := drain(t, a, req); err == nil {
+		t.Fatal("want the 400 as the error")
+	}
+	names := func(b anthropicRequest) string {
+		var out []string
+		for _, t := range b.Tools {
+			out = append(out, t.Name)
+		}
+		return strings.Join(out, ",")
+	}
+	if len(bodies) < 4 {
+		t.Fatalf("requests = %d", len(bodies))
+	}
+	if got := names(bodies[1]); got != "Bash,Read,ToolSearch,DeferredToolPlaceholder,Write" {
+		t.Fatalf("second attempt tools = %s", got)
+	}
+	if got := names(bodies[2]); got != "Bash,CronCreate,Read,WebFetch,Write" {
+		t.Fatalf("third attempt tools = %s", got)
+	}
+	sys := bodies[2].Messages[len(bodies[2].Messages)-1]
+	if sys.Role != "system" || !strings.HasSuffix(sys.Content[len(sys.Content)-1].Text, "\n\n"+InlinedToolsNote) {
+		t.Fatalf("third attempt system message: %+v", sys)
+	}
+	if strings.Contains(bodies[1].Messages[len(bodies[1].Messages)-1].Content[0].Text, InlinedToolsNote) {
+		t.Fatal("the note before the inline heal")
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
@@ -389,8 +390,27 @@ func (m *Module) sessionDeleted(ctx context.Context, sess *session.Session) {
 	defer m.mu.Unlock()
 	delete(m.requests, sess.ID)
 	delete(m.eventMark, sess.ID)
+	if len(m.deleted) > 10000 {
+		m.deleted = map[string]bool{}
+	}
+	m.deleted[sess.ID] = true
 	m.removeSessionFiles(sess.ID, sess.WorkspacePath, "")
+	// A listener that read the session just before the delete may still
+	// write one of its files (job state, a mirror): sweep once more.
+	id, ws := sess.ID, sess.WorkspacePath
+	time.AfterFunc(deleteSweepDelay, func() {
+		if m.ctx.Err() != nil {
+			return
+		}
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.removeSessionFiles(id, ws, "")
+	})
 }
+
+// deleteSweepDelay is when the files of a deleted session are removed a
+// second time.
+const deleteSweepDelay = 2 * time.Second
 
 // removeSessionFiles removes every file of a session. transcript is its
 // transcript file when known ("" derives it from the project path).
