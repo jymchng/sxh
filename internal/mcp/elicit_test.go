@@ -194,8 +194,9 @@ func TestCallMetaAndIdleLimit(t *testing.T) {
 	if err.Error() != want {
 		t.Fatalf("text = %s", err)
 	}
-	// Progress notifications keep a call alive.
-	res, err = c.CallToolWith(ctxT(t), "progress", json.RawMessage(`{"ms":400}`), CallOptions{Idle: 150 * time.Millisecond, Tick: 20 * time.Millisecond})
+	// Progress notifications (every 50 ms) keep a call that outlasts the
+	// idle limit alive. The limit leaves room for a loaded machine.
+	res, err = c.CallToolWith(ctxT(t), "progress", json.RawMessage(`{"ms":2500}`), CallOptions{Idle: time.Second, Tick: 20 * time.Millisecond})
 	if err != nil || ContentText(res.Content) != "progress done" {
 		t.Fatalf("progress call = %v, %v", res, err)
 	}
