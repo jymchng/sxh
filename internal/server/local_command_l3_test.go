@@ -24,6 +24,9 @@ func TestRecordLocalCommandItemModelContextAndAuthorization(t *testing.T) {
 	ctx := context.Background()
 	c := d.Client(t)
 	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	// Records that open the conversation are not sent (Claude Code
+	// 2.1.339): these follow a first prompt.
+	submitAndWait(t, d, c, sid, "hello", "COMPLETED")
 	col := collect(t, c, sid)
 
 	caps, err := c.Capabilities(ctx)
@@ -129,6 +132,9 @@ func TestRecordLocalCommandWhileTurnActiveIsDeferredToTurnEnd(t *testing.T) {
 	ctx := context.Background()
 	c := d.Client(t)
 	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	// Records that open the conversation are not sent (Claude Code
+	// 2.1.339): these follow a first prompt.
+	submitAndWait(t, d, c, sid, "hello", "COMPLETED")
 	turnID := heldTurn(t, d, c, sid)
 
 	res, err := c.SessionRecordLocalCommand(ctx, sid, "export", "notes", "stdout", "Conversation exported to /tmp/notes.txt", "")
@@ -161,6 +167,9 @@ func TestRecordLocalCommandSystemDisplay(t *testing.T) {
 	ctx := context.Background()
 	c := d.Client(t)
 	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	// Records that open the conversation are not sent (Claude Code
+	// 2.1.339): these follow a first prompt.
+	submitAndWait(t, d, c, sid, "hello", "COMPLETED")
 	caps, err := c.Capabilities(ctx)
 	if err != nil || !hasString(caps.Features, "local_command_display") {
 		t.Fatalf("capabilities lack local_command_display: %v %v", err, caps.Features)
@@ -227,6 +236,9 @@ func TestRecordLocalCommandDisplayOnly(t *testing.T) {
 	ctx := context.Background()
 	c := d.Client(t)
 	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	// Records that open the conversation are not sent (Claude Code
+	// 2.1.339): these follow a first prompt.
+	submitAndWait(t, d, c, sid, "hello", "COMPLETED")
 	caps, err := c.Capabilities(ctx)
 	if err != nil || !hasString(caps.Features, "local_command_display_only") {
 		t.Fatalf("capabilities lack local_command_display_only: %v %v", err, caps.Features)
@@ -290,6 +302,9 @@ func TestRecordLocalCommandMeta(t *testing.T) {
 	ctx := context.Background()
 	c := d.Client(t)
 	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	// Records that open the conversation are not sent (Claude Code
+	// 2.1.339): these follow a first prompt.
+	submitAndWait(t, d, c, sid, "hello", "COMPLETED")
 	caps, err := c.Capabilities(ctx)
 	if err != nil || !hasString(caps.Features, "local_command_meta") {
 		t.Fatalf("capabilities lack local_command_meta: %v %v", err, caps.Features)
