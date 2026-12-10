@@ -3,6 +3,18 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 08:10 CET (`@` mentions)
+
+**Owner:** "The behaviour of `@` mentions is different between sxh and claude code."
+
+**Answer:** You didn't say which part differs, so an agent is comparing all of it against Claude Code 2.1.339, running live and cut off from Anthropic's servers, and fixing every difference:
+- the `@` menu: what opens it, what it lists and in what order, its layout, its keys, and the text it inserts;
+- what a sent mention does: files, line ranges, folders, missing or large files, images, and MCP resources, including what is sent to the model;
+- how the transcript shows it;
+- deny rules and files outside the workspace.
+
+It works on its own branch. I merge it when it reports, then release.
+
 ## 2026-12-10 07:55 CET (the recap's indent)
 
 **Owner:** "In `sxh`, recap is indented whereas in claude code it is not. Align it."
