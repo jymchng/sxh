@@ -15,6 +15,10 @@ newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
 It works on its own branch. I merge it when it reports, then release.
 
+**Owner** (follow-up): "The overlap was opened at the bottom instead of at the top, for one."
+
+**Answer:** Passed to the agent as its first item. It will capture where Claude Code opens the `@` menu, then match the position, the row count and what the menu replaces, with an end-to-end test that pins the position.
+
 ## 2026-12-10 07:55 CET (the recap's indent)
 
 **Owner:** "In `sxh`, recap is indented whereas in claude code it is not. Align it."
