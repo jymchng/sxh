@@ -53,6 +53,14 @@
   "location": "internal/usage/fallback_chain.go"
  },
  {
+  "id": "b-print-no-feedback",
+  "field": "^stdout\\[system/init#\\d+\\]\\.product_feedback_disabled$",
+  "class": "b",
+  "title": "init says product feedback is off",
+  "note": "Against api.anthropic.com Claude Code reports product_feedback_disabled false (it can ask for feedback and send it to Anthropic); sxh sends nothing but model calls to Anthropic (owner decision, as b-anthropic-services), so it reports true.",
+  "location": "cmd/sxh/headless_cc.go initPlaces"
+ },
+ {
   "id": "b-print-unpriced-cost",
   "field": "^stdout(\\[result/success#\\d+\\])?\\.(total_cost_usd|(modelUsage|model_usage_since_last_result)\\.[^.]+\\.(costUSD|costBasis))$",
   "class": "b",

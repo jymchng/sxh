@@ -258,8 +258,13 @@ the denied call's error result, and one `result` (`subtype`
 price). A turn a provider failure ended is, as in Claude Code 2.1.339,
 `subtype` `success` with `is_error` true, `terminal_reason` `api_error`,
 the API error text as `result`, `api_error`, `api_error_status` and
-`api_error_type`; text mode prints that text on standard output, and the
-exit status is 1. `json` prints the `result` object alone, or the
+`api_error_type`, after Claude Code's synthetic assistant message with
+that text (`error`, `is_api_error_message`); text mode prints that text
+on standard output, and the exit status is 1. The text output and
+`result` are the turn's last assistant text, after its last tool call.
+`/context` prints Claude Code's `## Context Usage` markdown report
+(`context_usage` in stream-json) and `/compact` writes Claude Code's
+`system/status` and `system/compact_boundary` messages. `json` prints the `result` object alone, or the
 whole list with `--verbose`.
 
 `stream-json` also carries Claude Code's task messages for the session's
