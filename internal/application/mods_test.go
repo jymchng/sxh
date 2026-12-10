@@ -436,3 +436,4 @@ export const register = on => {
 		t.Fatalf("a consumed delivery entered: %q", got)
 	}
 }
+
