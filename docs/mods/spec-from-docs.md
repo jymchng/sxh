@@ -1016,3 +1016,124 @@ Hot-reload question: if it ends three times without an answer (e.g.
 `askUserQuestionTimeout`), hot reloading stays off; it uses the
 AskUserQuestion dialog [troubleshoot#claude-code-stops-asking-to-enable-hot-reloading].
 
+## 9. Security model
+
+### 9.1 For users [overview#decide-whether-to-trust-a-mod]
+
+"A mod is code that runs with your permissions" and "Mods aren't
+sandboxed". Once loaded a mod can: act on the machine as the user (files,
+programs, network); read secrets (env vars, settings files); see every
+prompt and tool call; change the session (rewrite prompts and tool calls,
+submit prompts as the user, message other sessions); approve tool calls
+before the user is asked; spend usage. The Bash sandbox does not cover
+processes a mod starts. Without the guard, a mod can approve tool calls that
+`deny`/`ask` rules or `PreToolUse` hooks would stop. Review before install
+with `claude plugin validate` (`hooks:` / `calls:` lines). Trust prompt
+first: no mod loads in an untrusted directory [admin#know-which-controls-still-apply].
+
+### 9.2 The built-in guard `sec-default@builtin` / `cc-plugin-sec-default` [admin#know-what-happens-by-default]
+
+- Loaded ahead of every user mod, cannot be turned off by users, when the
+  machine has managed settings or `managed-mcp.json`, or the session runs on
+  `/login` credentials for a Team or Enterprise plan (not API keys,
+  Bedrock/Vertex/Foundry without managed settings, or
+  `CLAUDE_CODE_OAUTH_TOKEN`). Check in `/plugin` → Built-in: a
+  **Security default** row with a check mark (v2.1.333+) [overview].
+- It blocks a user's mod from rewriting: the system prompt; managed
+  `CLAUDE.md` and managed instructions; the answer to a settings read; the
+  tool list and descriptions of a connected managed MCP server. From
+  v2.1.323 a user mod can keep a managed MCP server from connecting (`/mcp`
+  shows it as held by that mod).
+- When a user mod approves a call (guard loaded, defaults): `deny` rules
+  still refuse, `ask` rules still prompt, blocking `PreToolUse` hooks still
+  block. Message `(allowModsToOverrideDenyRules)`.
+- A mod's own calls can skip checks: `$.fs`/`$.process` skip permission rules
+  and `PreToolUse` hooks (e.g. `Read(.env)` denied but `$.fs.read` works);
+  `$.tool.call` and `$.mcp.call` skip rules, prompts, a hook's `ask`, and the
+  auto-mode classifier.
+- Hooks of a **user** mod that never run under the guard (with a `/plugin`
+  note, v2.1.299+, in plugin details and the Errors tab):
+  `classic.<Event>`, `prompt.compose`, `prompt.section`, `prompt.context`,
+  `prompt.attachment`, `skill.prompt`, `attribution.text`, `telemetry.log`
+  (v2.1.328+), `session.compact`, `settings.read`,
+  `session.append{door=attachment}`, `session.append{door=hook-context}`,
+  `session.append{door=compaction}`; also `tool.describe` for the
+  organization's tools (no note). Note text:
+  `Its hooks on classic.Stop, prompt.section do not run here: where an organization manages Claude Code, these events pass over the plugins you install`
+  / `Only a plugin that counts as your organization's own runs hooks on these events. An administrator sets that up in managed settings`.
+- Guard options, only from managed settings under
+  `pluginConfigs["cc-plugin-sec-default@builtin"].options`:
+  `allowManagedModsOnly` (only org and built-in mods run hooks; refuses
+  plugin-only-user-enabled mods, `--plugin-dir` mods, Claude-written mods,
+  and claude.ai org-enabled plugins that do not count as the org's) and
+  `allowModsToOverrideDenyRules`. The guard fails closed (cannot read
+  managed settings → refuses every user mod; cannot check deny rules → refuses
+  the call). `prependPlugins` accepts `sec-default@builtin`; `pluginConfigs`
+  only `cc-plugin-sec-default@builtin`.
+
+### 9.3 Other controls [admin#know-which-controls-still-apply; admin#choose-how-much-to-allow]
+
+- Managed `PreToolUse` hooks run before mods and run again on a call a mod
+  rewrote.
+- `$.http.fetch`: refused when org policy disallows WebFetch; **not** stopped
+  by `CLAUDE_CODE_DISABLE_WEB_FETCH` or a `WebFetch` deny rule;
+  `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` stops only built-in mods and
+  fetches carrying the session's Anthropic credentials (v2.1.288+; before, it
+  stopped every mod fetch). `$.process.run` is never covered.
+- Plugin install controls (`strictKnownMarketplaces`, allowlists) apply.
+- Org mods stay on in `--safe-mode` from v2.1.326.
+- Settings: `allowManagedModsOnly` (guard option), `allowManagedHooksOnly`
+  (only org and built-in mods load; also blocks users' settings hooks),
+  `disableAllHooks` (in managed settings stops every installed plugin's mod
+  and all settings hooks, status lines and `/goal`), `disableSideloadFlags`
+  (rejects `--plugin-dir`, `--plugin-url`, `--agents`, `--mcp-config`; stops
+  Claude-written mods; message
+  `--plugin-dir is disabled by your organization's managed settings (disableSideloadFlags)`),
+  `syncClaudeAiPlugins: false`, marketplace allowlist with or without
+  `skills-dir` (Claude-written mods load only if `skills-dir` is allowed).
+- Built-in mods ignore all of these.
+
+### 9.4 Organization mods and ordering [admin#install-your-organizations-mods]
+
+- A remote-marketplace mod counts as the org's (v2.1.324+) when managed
+  settings enable it in `enabledPlugins`, declare the marketplace in
+  `extraKnownMarketplaces`, and list it in `prependPlugins` or
+  `appendPlugins` (keep `sec-default@builtin` when using `prependPlugins`).
+- A directory mod counts when managed `enabledPlugins` enables it, managed
+  settings name its marketplace as a local directory by absolute path, and
+  the marketplace lists it by relative path (loaded in place). Otherwise
+  debug log: `<id> is enabled by managed settings, but ...`; and
+  `prependPlugins names acme-guard@acme-tools, which is not an enabled managed plugin with a hooks module; skipped`.
+- `prependPlugins` replaces the default list (name the guard to keep it);
+  ignored in repository settings; a user may set both lists in
+  `~/.claude/settings.json` only with no managed settings and no Team/Enterprise
+  login, and that neither adds nor removes the guard. Debug line shows
+  `tier prepend` / `tier user`.
+- Tiers: `prepend`, `user`, `append`, `builtin`.
+
+### 9.5 Policy mods [admin#enforce-a-policy-with-a-mod-of-your-own]
+
+- `plugin.register` fires each time another mod is about to load with the
+  same data `claude plugin validate` prints: `e.tier`, `e.uses.calls`
+  (`namespace.method`, no `$.`), `e.provides` (plugin parts by kind, e.g.
+  `modules`; v2.1.326+). To drop only the hooks module:
+  `next({ ...e, provides: { ...e.provides, modules: [] } })`
+  (log `hooks module left out by acme-guard`); `{ refuse: reason }` drops
+  the whole plugin on v2.1.326+ (log `refused by acme-guard: <reason>`).
+- A prepend mod can hook any `$` method by name (`fs.write`) to audit or
+  `{ deny }` it for every other mod; `next.origin.plugin` names the caller.
+- Fail closed with `.catch`. A session can still run without the policy mod
+  if the hooks worker crashes three times.
+
+### 9.6 Review checklist (`claude plugin validate`) [admin#review-what-a-mod-can-do]
+
+Output can include `(default matcher key: plugin)` after a hook. Long lists
+continue on more lines with the same label (v2.1.323+). "Claude Code refuses
+to load a mod that uses the mods API in a way this command can't read."
+Calls to watch: `$.fs.read/write`, `$.process.run/spawn/open` (open also
+lists spawn), `$.http.fetch`, `$.env.get`, `$.settings.read`, `$.env.set`,
+`$.mcp.call`, `$.model.complete`, `$.prompt.submit`, `$.session.send`. Hooks
+to watch: `tool.call`, `prompt.submit`, `tool.check`, `session.append`
+(rewrites each stored conversation row), `skill.prompt`,
+`ui.render{component=AskUserQuestion}`.
+
