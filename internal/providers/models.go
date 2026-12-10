@@ -51,9 +51,11 @@ const DefaultEffort = EffortHigh
 // mediumDefaultEffort are the models Claude Code 2.1.339 sends "medium"
 // when no effort is chosen (parity harness, 2026-12-09: claude-opus-5-5,
 // claude-sonnet-5-5 and claude-haiku-5-5 get "medium", claude-sonnet-4-6
-// "high").
+// "high"; 2026-12-10: claude-fable-5-2 "medium", claude-opus-5 and
+// claude-opus-4-8 "high").
 var mediumDefaultEffort = map[string]bool{
 	"claude-opus-5-5": true, "claude-sonnet-5-5": true, "claude-haiku-5-5": true,
+	"claude-fable-5-2": true,
 }
 
 // DefaultEffortFor is the effort a call to model id sends when the
