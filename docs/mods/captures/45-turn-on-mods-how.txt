@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.339
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/ai-slave2/.cache/modlive/ws
+
+▎ Debug mode enabled · logging to /home/ai-slave2/.cache/modlive/debug.log
+
+❯ /clear
+
+❯ /plugin-authoring make one
+
+● OK from stub.
+
+✻ Sautéed for 0s · done 8:54 AM
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Mods
+
+  │ Turn on the mods Claude writes in this session?
+  │ A mod is a small program that changes how Claude looks or behaves here.
+  │ Claude wrote these mods, and they run with the same access you have.
+  │ If you turn them on, they'll load now and reload whenever they change.
+  │ That lasts for the rest of this session, even if it restarts.
+  │ If you choose Not now, nothing new will load until this session next starts.
+  │ You can see what's loaded, and turn it off, with /plugin.
+
+  ❯ 1. How does this work?
+    2. Turn them on
+    3. Not now
+       New and changed mods load without asking the next time this session starts.
+
+  ↑/↓ to navigate · Enter to select · Esc to cancel
