@@ -1,5 +1,44 @@
 # Changelog
 
+## Unreleased
+
+### Changed (wire parity with Claude Code 2.1.339)
+- **Betas:** advisor-tool is no longer sent, and inline-tools only with
+  `CLAUDE_CODE_INLINE_TOOLS` (or `SXH_INLINE_TOOLS`). Added per-turn-control (the turn's effort as
+  `output_config` on the environment system message, dropped once if
+  the API refuses it) and mid-conversation-system-clear-at on the first
+  party. api.anthropic.com still gets no Claude Code identity.
+- **Effort and thinking:**
+  - The default effort is `medium` for claude-opus-5-5, claude-sonnet-5-5
+    and claude-haiku-5-5, and stays `high` elsewhere.
+  - `alwaysThinkingEnabled: false` and `MAX_THINKING_TOKENS=0` no longer
+    turn off the adaptive thinking of the 5.5 models.
+  - `sxh -p --output-format stream-json` asks for `thinking.display`
+    `updates` (thinking-display-updates beta).
+- **Requests:**
+  - One message cache breakpoint: the message before the last is no
+    longer pinned.
+  - Replayed Bash results carry `is_error`, Agent results are text
+    blocks, and a replayed Edit input gets `replace_all: false`.
+  - An HTTP 400 that names nothing is retried as Claude Code does:
+    without thinking-token-count, then without the display, then with
+    the tools inline, six requests in all.
+- **Prompts:**
+  - Per-model endings: the games paragraph for claude-opus-5-5 and the
+    autonomy paragraphs for claude-haiku-5-5.
+  - The Write and Edit result texts are Claude Code's ("The file X has
+    been updated successfully.", "File created successfully at: X", with
+    the file-state note).
+  - New Bash text in `-p` for running in the background.
+  - New Agent.model sentence on costlier models.
+  - AskUserQuestion has no option `preview` unless a preview format is
+    set.
+- **Fallback:** `--fallback-model` takes over after the third 529 (it was
+  the second) and sends the alias as the model id (`sonnet` →
+  `claude-sonnet-5-5`), keeping thinking and effort.
+- **`api_retry` (stream-json):** `attempt` counts from 1, `max_retries`
+  is the retry limit, and a 5xx is `server_error`.
+
 ## v0.1.71 — 2026-12-10 — the side-by-side parity harness (wave 5); headless, configuration, memory, permissions (wave 6B)
 
 - `sxh -p --output-format stream-json`: the result of a turn a provider refusal ended carries `api_error_status` and `api_error_type` (the API's `error.type`, such as `authentication_error`), as Claude Code 2.1.339's does. `turn.failed` now carries `error_api`, `error_status` and `error_type` (docs/protocol/turns.md §5.1).
