@@ -45,8 +45,20 @@ func (e *ErrNotPlain) Error() string { return "is not plain data: " + e.Reason }
 // map[string]any (in key order kept by Object). Functions, symbols and
 // cycles are refused; a Date is its ISO string, as JSON makes it.
 func Export(vm *goja.Runtime, v goja.Value) (any, error) {
-	seen := map[*goja.Object]bool{}
-	return export(vm, v, seen, 0)
+	return ExportWith(vm, v, nil)
+}
+
+// ExportWith is Export where onFunc, when set, stands in for each
+// function met (a handle the host keeps), instead of refusing it.
+func ExportWith(vm *goja.Runtime, v goja.Value, onFunc func(fn *goja.Object) any) (any, error) {
+	x := &exporter{vm: vm, seen: map[*goja.Object]bool{}, onFunc: onFunc}
+	return x.export(v, 0)
+}
+
+type exporter struct {
+	vm     *goja.Runtime
+	seen   map[*goja.Object]bool
+	onFunc func(fn *goja.Object) any
 }
 
 // Undefined is JavaScript's undefined in exported data (a field set to
@@ -133,7 +145,8 @@ func (o *Object) MarshalJSON() ([]byte, error) {
 	return append(b, '}'), nil
 }
 
-func export(vm *goja.Runtime, v goja.Value, seen map[*goja.Object]bool, depth int) (any, error) {
+func (x *exporter) export(v goja.Value, depth int) (any, error) {
+	seen := x.seen
 	if depth > MaxDepth {
 		return nil, &ErrNotPlain{fmt.Sprintf("nesting deeper than %d levels", MaxDepth)}
 	}
@@ -148,20 +161,23 @@ func export(vm *goja.Runtime, v goja.Value, seen map[*goja.Object]bool, depth in
 		if _, isSym := v.(*goja.Symbol); isSym {
 			return nil, &ErrNotPlain{"a symbol"}
 		}
-		switch x := v.Export().(type) {
+		switch p := v.Export().(type) {
 		case bool:
-			return x, nil
+			return p, nil
 		case string:
-			return x, nil
+			return p, nil
 		case int64:
-			return float64(x), nil
+			return float64(p), nil
 		case float64:
-			return x, nil
+			return p, nil
 		default:
 			return nil, &ErrNotPlain{"a " + v.ExportType().String()}
 		}
 	}
 	if _, isFn := goja.AssertFunction(o); isFn {
+		if x.onFunc != nil {
+			return x.onFunc(o), nil
+		}
 		return nil, &ErrNotPlain{"a function"}
 	}
 	if seen[o] {
@@ -184,7 +200,7 @@ func export(vm *goja.Runtime, v goja.Value, seen map[*goja.Object]bool, depth in
 			if err != nil {
 				return nil, err
 			}
-			return export(vm, p, seen, depth+1)
+			return x.export(p, depth+1)
 		}
 	}
 	seen[o] = true
@@ -193,7 +209,7 @@ func export(vm *goja.Runtime, v goja.Value, seen map[*goja.Object]bool, depth in
 		n := int(o.Get("length").ToInteger())
 		out := make([]any, n)
 		for i := 0; i < n; i++ {
-			e, err := export(vm, o.Get(strconv.Itoa(i)), seen, depth+1)
+			e, err := x.export(o.Get(strconv.Itoa(i)), depth+1)
 			if err != nil {
 				return nil, err
 			}
@@ -207,13 +223,13 @@ func export(vm *goja.Runtime, v goja.Value, seen map[*goja.Object]bool, depth in
 			if err != nil {
 				return nil, err
 			}
-			return export(vm, r, seen, depth+1)
+			return x.export(r, depth+1)
 		}
 	}
 	keys := o.Keys()
 	out := &Object{Keys: make([]string, 0, len(keys)), Values: make(map[string]any, len(keys))}
 	for _, k := range keys {
-		e, err := export(vm, o.Get(k), seen, depth+1)
+		e, err := x.export(o.Get(k), depth+1)
 		if err != nil {
 			return nil, err
 		}
