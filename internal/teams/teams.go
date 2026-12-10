@@ -77,18 +77,18 @@ type LeadProcess struct {
 // Member is one member of the team config, with Claude Code's field
 // names and order.
 type Member struct {
-	AgentID           string   `json:"agentId"`
-	Name              string   `json:"name"`
-	AgentType         string   `json:"agentType"`
-	Color             string   `json:"color,omitempty"`
-	JoinedAt          int64    `json:"joinedAt"`
-	TmuxPaneID        string   `json:"tmuxPaneId"`
-	Model             string   `json:"model,omitempty"`
-	PlanModeRequired  *bool    `json:"planModeRequired,omitempty"`
-	CWD               string   `json:"cwd"`
-	Subscriptions     []string `json:"subscriptions"`
-	BackendType       string   `json:"backendType"`
-	SessionID         string   `json:"sessionId,omitempty"` // sxh: the member's session
+	AgentID          string   `json:"agentId"`
+	Name             string   `json:"name"`
+	AgentType        string   `json:"agentType"`
+	Color            string   `json:"color,omitempty"`
+	JoinedAt         int64    `json:"joinedAt"`
+	TmuxPaneID       string   `json:"tmuxPaneId"`
+	Model            string   `json:"model,omitempty"`
+	PlanModeRequired *bool    `json:"planModeRequired,omitempty"`
+	CWD              string   `json:"cwd"`
+	Subscriptions    []string `json:"subscriptions"`
+	BackendType      string   `json:"backendType"`
+	SessionID        string   `json:"sessionId,omitempty"` // sxh: the member's session
 }
 
 // Config is a team's config.json.
