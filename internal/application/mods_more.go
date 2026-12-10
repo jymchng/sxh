@@ -188,9 +188,19 @@ func (s *Services) ModsAgentCall(ctx context.Context, sessionID, agentID, tool, 
 
 // regAgent is one registered agent type.
 type regAgent struct {
-	def agents.Definition
-	seq int
+	def    agents.Definition
+	seq    int
+	plugin string
 }
+
+// BareAgentNames are the agent names Claude Code ships and leaves to a
+// plugin: the first plugin that registers one, written as a literal,
+// gets it without the "<plugin>:" prefix. Claude Code 2.1.341 leaves
+// none (live: Explore, Plan, general-purpose, claude, statusline-setup,
+// claude-code-guide, fork, verification, web-fetch and others written
+// as literals all came back as "<plugin>:<name>"), so the set is empty;
+// a build that leaves names adds them here.
+var BareAgentNames = map[string]bool{}
 
 var (
 	regAgentsMu  sync.Mutex
@@ -205,7 +215,15 @@ func (s *Services) ModsAgentRegister(ctx context.Context, sessionID, plugin stri
 	if short == "" || strings.ContainsAny(short, ": \t\n") {
 		return "", nil, fmt.Errorf("the spec's name %q is not an agent name", short)
 	}
+	root := s.modsRootOf(ctx, sessionID)
 	name := plugin + ":" + short
+	if BareAgentNames[short] {
+		regAgentsMu.Lock()
+		if cur, ok := regAgents[root][short]; !ok || cur.plugin == plugin {
+			name = short // the first plugin to register it keeps it
+		}
+		regAgentsMu.Unlock()
+	}
 	body := map[string]any{}
 	for k, v := range spec {
 		if k != "name" {
@@ -222,14 +240,13 @@ func (s *Services) ModsAgentRegister(ctx context.Context, sessionID, plugin stri
 	}
 	def := defs[0]
 	def.Name, def.Source = name, agents.SourceRegistered
-	root := s.modsRootOf(ctx, sessionID)
 	regAgentsMu.Lock()
 	regAgentsSeq++
 	seq := regAgentsSeq
 	if regAgents[root] == nil {
 		regAgents[root] = map[string]regAgent{}
 	}
-	regAgents[root][name] = regAgent{def: def, seq: seq}
+	regAgents[root][name] = regAgent{def: def, seq: seq, plugin: plugin}
 	regAgentsMu.Unlock()
 	dispose := func() {
 		regAgentsMu.Lock()

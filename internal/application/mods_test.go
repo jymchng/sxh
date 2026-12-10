@@ -791,3 +791,27 @@ export const register = on => {
 		t.Errorf("the note is not a bare system text in the next request")
 	}
 }
+
+// TestModsAgentRegisterBareName: a name in BareAgentNames goes without the
+// prefix to the first plugin that registers it; another plugin's is
+// prefixed; any other name, a shipped one included, is prefixed as
+// Claude Code 2.1.341 does (live) (MOD-139).
+func TestModsAgentRegisterBareName(t *testing.T) {
+	application.BareAgentNames["left-to-plugins"] = true
+	t.Cleanup(func() { delete(application.BareAgentNames, "left-to-plugins") })
+	app := newServicesWith(t, nil)
+	a := modSession(t, app)
+	ctx := context.Background()
+	spec := func(n string) map[string]any { return map[string]any{"name": n, "description": "d", "prompt": "p"} }
+	for _, c := range []struct{ plugin, short, want string }{
+		{"one", "left-to-plugins", "left-to-plugins"},
+		{"one", "left-to-plugins", "left-to-plugins"}, // re-registered by its owner
+		{"two", "left-to-plugins", "two:left-to-plugins"},
+		{"one", "Explore", "one:Explore"},
+	} {
+		got, _, err := app.ModsAgentRegister(ctx, a.ID, c.plugin, spec(c.short))
+		if err != nil || got != c.want {
+			t.Errorf("%s registers %s: %q, %v; want %q", c.plugin, c.short, got, err, c.want)
+		}
+	}
+}
