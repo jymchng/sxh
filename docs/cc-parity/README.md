@@ -4,6 +4,8 @@ Copied from the sxh repository (/root/rust_projects/sxh) on 2026-12-02. Source r
 
 **Start with [KNOWLEDGE.md](KNOWLEDGE.md)**: everything learned about Claude Code 2.1.337, by area, with how to research it.
 
+**Mods (2.1.339)**: the studies of Claude Code's Mod API (official docs, the code, live tmux) are in [../mods/](../mods/README.md); start with its README.
+
 ## Contents
 
 - claude-code-parity.md: the parity matrix (rows, priorities P0–P3, work packages WP1–WP12, counts).
