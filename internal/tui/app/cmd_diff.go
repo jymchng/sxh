@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
@@ -17,6 +19,10 @@ func init() {
 			m := modelOf(h)
 			if m == nil {
 				return nil
+			}
+			if !m.builtinOn(builtinDiff) {
+				text := builtinMissing("diff", "Diff")
+				return m.record("diff", "", text, recUser, toastFallback(text, 5*time.Second))
 			}
 			return m.toggleDock()
 		},
