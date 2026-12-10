@@ -174,8 +174,8 @@
   "field": "^body\\.messages\\[\\d+\\]\\.(content\\[\\d+\\]\\.(is_error|content(\\[\\d+\\]\\.text)?|input\\.replace_all|cache_control)|content\\[[A-Za-z]+\\]\\.(cache_control|input\\.replace_all)|role)$",
   "class": "a",
   "title": "Tool result texts from other areas; parallel result order",
-  "note": "The shapes match (is_error on Bash results, Agent results as text blocks, replace_all:false, wire7); the Bash print-mode denial, the unknown TodoWrite text and the persisted long output match since wire8. Left: model/id-tools: Claude Code runs the read-only `echo parity-model` without asking in default mode, sxh asks (and -p refuses), as its permission matrix decides (owner question, wire8). The async Agent launch text (agents). Claude Code orders parallel results by completion. model/haiku: the role of messages[1] follows a-messages-len.",
-  "location": "internal/permissions/rules.go (read-only shell commands in default mode), internal/application/agents*"
+  "note": "The shapes match (is_error on Bash results, Agent results as text blocks, replace_all:false, wire7); the Bash print-mode denial, the unknown TodoWrite text and the persisted long output match since wire8. model/id-tools matches since misc9 (read-only shell commands run without asking in default mode, internal/permissions/readonly.go). Left: the async Agent launch text (agents). Claude Code orders parallel results by completion. model/haiku: the role of messages[1] follows a-messages-len.",
+  "location": "internal/application/agents*"
  },
  {
   "id": "a-messages-len",
