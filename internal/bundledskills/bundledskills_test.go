@@ -447,3 +447,29 @@ func TestClaudeAPISubcommands(t *testing.T) {
 		}
 	}
 }
+
+// CLAUDE_CODE_NEW_INIT (SXH_NEW_INIT) makes /init Claude Code 2.1.339's
+// interactive variant, with sxh's file names.
+func TestNewInitVariant(t *testing.T) {
+	t.Setenv("SXH_NEW_INIT", "")
+	t.Setenv("CLAUDE_CODE_NEW_INIT", "")
+	s, _ := Lookup(InitName)
+	if s.Description != "Initialize a new AGENTS.md file with codebase documentation" {
+		t.Fatalf("default description %q", s.Description)
+	}
+	t.Setenv("CLAUDE_CODE_NEW_INIT", "1")
+	s, _ = Lookup(InitName)
+	if s.Description != "Initialize new AGENTS.md file(s) and optional skills/hooks with codebase documentation" {
+		t.Fatalf("new description %q", s.Description)
+	}
+	p := s.Prompt(Env{})
+	if !strings.HasPrefix(p, "Set up a minimal AGENTS.md (and optionally skills and hooks) for this repo.") ||
+		!strings.Contains(p, "## Phase 8: Summary and next steps") || strings.Contains(p, "Claude Code") ||
+		!strings.Contains(p, "This file provides guidance to sxh when working with code in this repository.") {
+		t.Fatalf("new prompt:\n%s", p)
+	}
+	t.Setenv("CLAUDE_CODE_NEW_INIT", "0")
+	if s, _ = Lookup(InitName); strings.Contains(s.Description, "skills/hooks") {
+		t.Fatal("0 turned the new /init on")
+	}
+}

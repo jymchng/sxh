@@ -653,6 +653,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_MCP_AUTO_BACKGROUND_MS` | `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS` | reads | milliseconds after which a running MCP tool call of the main conversation moves to the background (0 = never; default 120000; wins over mcp.auto_background) |
 | `SXH_AUTO_BACKGROUND_TASKS` | `CLAUDE_AUTO_BACKGROUND_TASKS` | reads | lets MCP tool calls move to the background in a session nobody watches (-p, the SDK), where they otherwise never do |
 | `SXH_DISABLE_CRON` | `CLAUDE_CODE_DISABLE_CRON` | reads | scheduled tasks are off: CronCreate is not offered, no schedule or wake-up of the session fires, CronList says so and CronDelete can still remove jobs |
+| `SXH_NEW_INIT` | `CLAUDE_CODE_NEW_INIT` | reads | 1 makes /init Claude Code's interactive variant: it asks what to set up (AGENTS.md, CLAUDE.local.md, skills, hooks) and proposes before writing (read by sxh-daemon) |
 | `SXH_DISABLE_EXPLORE_PLAN_AGENTS` | `CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS` | reads | leave out the built-in Explore and Plan agents (agents.disable_explore_plan) |
 | `SXH_AGENT_SDK_DISABLE_BUILTIN_AGENTS` | `CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS` | reads | leave out every built-in agent in a non-interactive session (agents.disable_builtin) |
 | `SXH_WEB_FETCH_AGENT` | `CLAUDE_CODE_WEB_FETCH_AGENT` | reads | add the built-in web-fetch agent (agents.web_fetch_agent); off with SXH_SIMPLE or SXH_DISABLE_WEB_FETCH |

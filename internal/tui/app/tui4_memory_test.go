@@ -11,7 +11,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
-// /memory, /init, /remember, /output-style, /add-dir and /remove-dir
+// /memory, /remember, /output-style, /add-dir and /remove-dir
 // (CMD-34, CMD-35, CMD-41, MEM-11, MEM-12, MEM-14, MEM-17) against a
 // scripted FakeLink. The same commands run against a real daemon in
 // tui4_daemon_test.go.
@@ -350,78 +350,10 @@ func TestMemoryUpdatedEventRereadsTheLists(t *testing.T) {
 	}
 }
 
-// ---- /init ----
 
-func scriptInit(exists bool) func(l *daemonlink.FakeLink) {
-	return func(l *daemonlink.FakeLink) {
-		target := "AGENTS.md"
-		l.Respond("instructions.init_prompt", obj{"prompt": "Please analyze this codebase and write " + target + ".", "target": target, "exists": exists})
-	}
-}
 
-func submitted(l *daemonlink.FakeLink) []string {
-	var out []string
-	for _, c := range l.CallsTo("turn.submit") {
-		out = append(out, c.Args[1].(string))
-	}
-	return out
-}
 
-func TestGoldenInit(t *testing.T) {
-	goldens(t, "init-exists", func(t *testing.T) *fixture { return newTUI4Fixture(t, scriptInit(true), "instructions") },
-		func(f *fixture) { f.command("/init") })
-}
 
-func TestInitSubmitsTheDaemonPrompt(t *testing.T) {
-	f := newTUI4Fixture(t, scriptInit(false), "instructions")
-	f.command("/init")
-	if got := submitted(f.link); len(got) != 1 || got[0] != "Please analyze this codebase and write AGENTS.md." {
-		t.Fatalf("submitted %q", got)
-	}
-	if f.toastText() != "" { // Claude Code 2.1.337 shows no toast
-		t.Fatalf("toast %q", f.toastText())
-	}
-	var p struct {
-		SessionID string `json:"session_id"`
-	}
-	lastParams(t, f.link, "instructions.init_prompt", &p)
-	if p.SessionID != "ses-1" {
-		t.Fatalf("params %+v", p)
-	}
-}
-
-func TestInitSaysWhenTheFileExists(t *testing.T) {
-	f := newTUI4Fixture(t, scriptInit(true), "instructions")
-	f.command("/init")
-	if f.toastText() != "" { // Claude Code 2.1.337 shows no toast
-		t.Fatalf("toast %q", f.toastText())
-	}
-	if got := submitted(f.link); len(got) != 1 {
-		t.Fatalf("submitted %q", got)
-	}
-}
-
-func TestInitErrorsAndGate(t *testing.T) {
-	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
-		l.Handle("instructions.init_prompt", func(any) (any, error) { return nil, errors.New("session not found") })
-	}, "instructions")
-	f.command("/init")
-	if f.toastText() != "instructions.init_prompt failed: session not found" || len(submitted(f.link)) != 0 {
-		t.Fatalf("toast %q submitted %q", f.toastText(), submitted(f.link))
-	}
-	e := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
-		l.Respond("instructions.init_prompt", obj{"prompt": "  ", "target": "AGENTS.md"})
-	}, "instructions")
-	e.command("/init")
-	if !strings.Contains(e.toastText(), "nothing was sent") || len(submitted(e.link)) != 0 {
-		t.Fatalf("empty prompt: toast %q submitted %q", e.toastText(), submitted(e.link))
-	}
-	g := newTUI4Fixture(t, nil)
-	g.command("/init")
-	if !strings.Contains(g.toastText(), "needs daemon init_prompt support") || len(g.link.CallsTo("instructions.init_prompt")) != 0 {
-		t.Fatalf("closed gate: toast %q", g.toastText())
-	}
-}
 
 // ---- /remember ----
 

@@ -223,7 +223,7 @@ Tests (S): `go test ./internal/extensions/module -run 'TestCommandTurn'`
 history; validation; the capability), `-run TestSkillFork` (subagent
 name), `go test ./internal/extensions -run 'TestRenderTemplate|TestRenderShell'`
 (arguments), `go test ./internal/tui/app -run
-'TestSkillInvocation|TestSkillMenuEnterAndTab|TestForkedSkillRecord|TestInitIsACommandTurn|TestDaemonInitProducesATurn|TestGoldenSkillInvocation'`
+'TestSkillInvocation|TestSkillMenuEnterAndTab|TestForkedSkillRecord|TestDaemonInitProducesATurn|TestGoldenSkillInvocation'`
 (submit options, transcript, Ctrl+O, queue, older daemon, golden screens
 `skill-invocation_*`). Live, against the gateway in tmux:
 `scripts/e2e-skill-invocation.sh`.

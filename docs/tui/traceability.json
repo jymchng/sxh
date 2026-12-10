@@ -754,10 +754,10 @@
     "tests": "TestOutputStyleRecords, TestOutputStyleArgumentSetsDirectly, TestOutputStyleErrorsAndGate, TestDaemonOutputStyle | internal/server: TestOutputStyleListConfigureAndPromptInjection, TestDaemonOutputStyle"
   },
   "CMD-35": {
-    "impl": "memory.list/get/put/delete, instructions.list, instructions.init_prompt | internal/tui (TUI-4): app/cmd_memory.go, cmd_init.go, dialogs/memory",
+    "impl": "memory.list/get/put/delete, instructions.list, instructions.init_prompt | internal/tui (TUI-4): app/cmd_memory.go, dialogs/memory; /init is the bundled init skill (internal/bundledskills/init.go)",
     "notes": "/memory opens MEM-11, /init runs MEM-12 | daemon: Daemon side done for /memory (list, open, edit, delete files; instruction bundle with diagnostics) and /init (prompt template). 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /memory: \"Closed memory\" or the files opened (system); /init unchanged (prompt command); /remember unchanged (no Claude Code counterpart) kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
-    "tests": "TestGoldenMemoryInstructions, TestMemoryEditOpensEditorAndRereads, TestInitSubmitsTheDaemonPrompt, TestDaemonRememberThenMemory, TestDaemonInitProducesATurn | internal/server: TestMemoryMethodsEventsTraversalAndAuthorization, TestInstructionsChainImportsRulesAndInitPrompt, TestSkillsAndMemoryRecords"
+    "tests": "TestGoldenMemoryInstructions, TestMemoryEditOpensEditorAndRereads, TestDaemonRememberThenMemory, TestDaemonInitProducesATurn | internal/server: TestMemoryMethodsEventsTraversalAndAuthorization, TestInstructionsChainImportsRulesAndInitPrompt, TestSkillsAndMemoryRecords"
   },
   "CMD-36": {
     "impl": "internal/extensions/module/ops.go (hooks.list) | internal/tui (TUI-4): app/cmd_hooks.go, dialogs/hooks",
@@ -1732,10 +1732,10 @@
     "tests": "TestGoldenMemoryInstructions, TestGoldenMemoryInstructions, TestGoldenMemoryInstructions, TestMemoryInstructionsTab, TestMemoryEditOpensEditorAndRereads, TestMemoryMissingFilesAreOffered, TestMemoryEditOpensEditorAndRereads, TestMemoryFilesOnTheDaemonHost, TestMemoryDisabledHidesTheMemoriesTab, TestMemoryUpdatedEventRereadsTheLists, TestDaemonRememberThenMemory, TestDaemonMemoryDisabled | internal/server: TestMemoryMethodsEventsTraversalAndAuthorization, TestInstructionsChainImportsRulesAndInitPrompt"
   },
   "MEM-12": {
-    "impl": "instructions.init_prompt (internal/instructions/init_prompt.go) | internal/tui (TUI-4): app/cmd_init.go",
+    "impl": "instructions.init_prompt (internal/instructions/init_prompt.go); the bundled init skill (internal/bundledskills/init.go, CLAUDE_CODE_NEW_INIT variant skills/init/prompt.md) | internal/tui (TUI-4): the skill runs as a command turn (customcmds.go)",
     "notes": "/init submits instructions.init_prompt as a turn | daemon: Daemon side done: the prompt targets AGENTS.md (or the existing AGENTS.md/CLAUDE.md) and asks for suggestions instead of overwriting.",
     "status": "done",
-    "tests": "TestGoldenInit, TestInitSubmitsTheDaemonPrompt, TestInitSaysWhenTheFileExists, TestInitErrorsAndGate, TestDaemonInitProducesATurn, TestDaemonInitWithExistingFile | internal/instructions: TestInitPrompt; internal/server: TestInstructionsChainImportsRulesAndInitPrompt"
+    "tests": "TestDaemonInitProducesATurn, TestDaemonInitWithExistingFile | internal/instructions: TestInitPrompt; internal/bundledskills: TestNewInitVariant; internal/server: TestInstructionsChainImportsRulesAndInitPrompt"
   },
   "MEM-13": {
     "impl": "internal/tui (TUI-4): app/cmd_remember.go | internal/tui/transcript/group.go (memoryKind, memory parts of the collapsed group)",
@@ -3190,8 +3190,8 @@
   },
   "CMD-57": {
     "status": "done",
-    "impl": "internal/application/command_turn.go; internal/runtime/agent/command.go, history.go; internal/server/command_turn.go, routes_core.go (turn.submit command); internal/extensions/module/ops.go (commands.render invocation); internal/extensions/commands.go (arguments), skills.go (SkillInvocationPrompt); internal/history/export.go; internal/tui/app/customcmds.go, cmd_init.go; docs/protocol/extensions.md (Running a command)",
-    "tests": "go test ./internal/extensions/module -run 'TestCommandTurnSkill|TestCommandTurnValidation|TestCommandTurnPromptHook'; go test ./internal/extensions -run 'TestRenderTemplate|TestRenderShell'; go test ./internal/tui/app -run 'TestSkillInvocation|TestSkillMenuEnterAndTab|TestInitIsACommandTurn|TestGoldenSkillInvocation'",
+    "impl": "internal/application/command_turn.go; internal/runtime/agent/command.go, history.go; internal/server/command_turn.go, routes_core.go (turn.submit command); internal/extensions/module/ops.go (commands.render invocation); internal/extensions/commands.go (arguments), skills.go (SkillInvocationPrompt); internal/history/export.go; internal/tui/app/customcmds.go; docs/protocol/extensions.md (Running a command)",
+    "tests": "go test ./internal/extensions/module -run 'TestCommandTurnSkill|TestCommandTurnValidation|TestCommandTurnPromptHook'; go test ./internal/extensions -run 'TestRenderTemplate|TestRenderShell'; go test ./internal/tui/app -run 'TestSkillInvocation|TestSkillMenuEnterAndTab|TestDaemonInitProducesATurn|TestGoldenSkillInvocation'",
     "notes": "docs/cc-parity/skill-invocation.md. Positional arguments now count from 0 ($1 is the second argument). No UserPromptExpansion hook; the model-invoked skill tool is unchanged."
   },
   "CMD-58": {
