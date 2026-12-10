@@ -498,7 +498,9 @@ func (s *Server) handleLegacy(req request) *response {
 				resp.Result = text(string(b))
 				break
 			}
-			if strings.Contains(string(req.Params), "forbidden") {
+			if strings.Contains(string(req.Params), "bad-answer") {
+				resp.Result = text(`{"behavior":"maybe"}`)
+			} else if strings.Contains(string(req.Params), "forbidden") {
 				resp.Result = text(`{"behavior":"deny","message":"the permission tool says no"}`)
 			} else if strings.Contains(string(req.Params), "rewrite-me") {
 				// updatedInput: the call runs with another command.

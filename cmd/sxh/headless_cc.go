@@ -678,6 +678,11 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 				p.Tool = a.Tool
 			}
 		}
+		if strings.HasPrefix(p.Note, "<tool_use_error>Error calling tool (") {
+			// A --permission-prompt-tool call that failed: Claude Code
+			// reports the call's error and records no denial.
+			return
+		}
 		r.ccDenied(s, p.CallID, p.Tool, p.Note, e)
 	case "permission.blocked":
 		var p struct {

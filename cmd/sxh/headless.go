@@ -60,6 +60,50 @@ func promptToolMissing(promptTool bool, e state.Event) string {
 	return p.Note
 }
 
+// checkPromptTool is Claude Code's start-up error for a
+// --permission-prompt-tool that names no MCP tool: not an
+// mcp__<server>__<tool> name, or one of a server the session does not
+// have. A tool of a server not yet connected is checked when a prompt
+// is asked (the daemon's note, promptToolMissing). "" when it may exist.
+func checkPromptTool(ctx context.Context, link daemonlink.Link, sid, name string) string {
+	if name == "" {
+		return ""
+	}
+	var l struct {
+		Servers []struct {
+			Name   string `json:"name"`
+			Status string `json:"status"`
+			Tools  []struct {
+				Name string `json:"name"`
+			} `json:"tools"`
+		} `json:"servers"`
+	}
+	if err := link.Call(ctx, "mcp.list", map[string]any{"session_id": sid}, &l); err != nil {
+		return ""
+	}
+	var available []string
+	known := false
+	rest, ok := strings.CutPrefix(name, "mcp__")
+	for _, srv := range l.Servers {
+		if ok && strings.HasPrefix(rest, srv.Name+"__") && len(rest) > len(srv.Name)+2 {
+			known = true
+		}
+		if srv.Status == "connected" {
+			for _, t := range srv.Tools {
+				available = append(available, t.Name)
+			}
+		}
+	}
+	if known {
+		return ""
+	}
+	list := "none"
+	if len(available) > 0 {
+		list = strings.Join(available, ", ")
+	}
+	return "Error: MCP tool " + name + " (passed via --permission-prompt-tool) not found. Available MCP tools: " + list
+}
+
 // printInput is the prompt of a print-mode run: the prompt argument,
 // and piped stdin (Claude Code: the argument, a blank line, then
 // stdin). done is set when stdin cannot be used.
@@ -187,6 +231,10 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		verbose: o.verbose, sxhEvents: o.sxhEvents, noSlash: o.noSlash, resumed: o.cont || o.resume.set, workspace: workspace, socket: o.daemonSocket,
 		cc: newCCOut(sid), waitBackground: !streamIn}
 	r.warnUnknownModel(ctx)
+	if msg := checkPromptTool(ctx, link, sid, o.promptTool); msg != "" {
+		fmt.Fprintln(os.Stderr, msg)
+		return exitError
+	}
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigs)

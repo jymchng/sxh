@@ -157,8 +157,8 @@ func validatePromptTool(_ context.Context, c application.ConfigCheck) error {
 	if c.Value == "" {
 		return nil
 	}
-	if !strings.HasPrefix(c.Value, MCPToolPrefix) || strings.Count(c.Value, "__") < 2 {
-		return application.NewCodedError(-32602, "invalid params", "permission_prompt_tool must name an MCP tool (mcp__<server>__<tool>)")
-	}
+	// Any name is kept: as in Claude Code, a name that is no MCP tool of
+	// a connected server is reported when a prompt is asked
+	// (PromptToolMissing), with the tools there are.
 	return nil
 }
