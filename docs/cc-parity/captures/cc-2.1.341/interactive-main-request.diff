@@ -1,0 +1,18 @@
+--- tuireq339-1.txt	2026-12-10 12:17:23.599508057 +0100
++++ tuireq341-1.txt	2026-12-10 12:17:23.608064605 +0100
+@@ -125,6 +125,8 @@
+ 
+ While auto mode is active:
+ 
++Stop only the programs that you started, by their task or process id, unless the user asks you to stop another.
++
+ You can do much of your work through the Bash tool when it is the simpler route: read files with cat, head, or sed -n, search with grep and find, and make small, mechanical file changes with sed, heredocs, or short scripts instead of the dedicated Read, Edit, or Write tools. The choice is yours: prefer Edit or Write when a shell edit would be fragile, such as exact or multi-line replacements, or sed/awk flags that differ between GNU and BSD/macOS.
+ 
+ Today's date is 2026-12-10.",
+@@ -907,7 +909,7 @@
+    }
+   ],
+   "metadata": {
+   },
+   "max_tokens": 128000,
+   "thinking": {

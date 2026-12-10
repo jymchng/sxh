@@ -1,0 +1,494 @@
+# Claude Code 2.1.341's options, one per line: <command path><TAB><flag>.
+# A command without options has a line of its own (no tab).
+# Made from its --help pages (claude replaced by sxh) and, for the root
+# command and a few subcommands, the hidden options they accept (probed
+# one by one with --<name> --zzbogus).
+# 2.1.341 adds, on the root command: --allow-account-switch (in --help) and the
+# hidden --args-from-env, --checkout-stand-in, --host-keeps-route,
+# --self-hosted-runner-wizard and --stand-in-rules-from-checkout (probed). No root
+# option of 2.1.339 was removed; the 57 subcommand help pages are unchanged
+# (their hidden options were not re-probed). See diff-2.1.339-2.1.341.md.
+sxh
+sxh	--add-dir
+sxh	--advisor
+sxh	--agent
+sxh	--agent-color
+sxh	--agent-id
+sxh	--agent-name
+sxh	--agent-type
+sxh	--agents
+sxh	--agents-view-if-allowed
+sxh	--allow-account-switch
+sxh	--allow-dangerously-skip-permissions
+sxh	--allow-other-models
+sxh	--allowed-tools
+sxh	--allowedTools
+sxh	--append-subagent-system-prompt
+sxh	--append-subagent-system-prompt-file
+sxh	--append-system-prompt
+sxh	--append-system-prompt-file
+sxh	--args-from-env
+sxh	--attach-serve
+sxh	--autocompact
+sxh	--await-claim
+sxh	--await-initialize
+sxh	--ax-screen-reader
+sxh	--background
+sxh	--bare
+sxh	--betas
+sxh	--bg
+sxh	--brief
+sxh	--channels
+sxh	--checkout-stand-in
+sxh	--chrome
+sxh	--client-data-url
+sxh	--cloud
+sxh	--continue
+sxh	--correlation-id
+sxh	--dangerously-load-development-channels
+sxh	--dangerously-skip-permissions
+sxh	--debug
+sxh	--debug-file
+sxh	--debug-to-stderr
+sxh	--deep-link-cwd-b64
+sxh	--deep-link-last-fetch
+sxh	--deep-link-origin
+sxh	--deep-link-repo
+sxh	--desktop
+sxh	--disable-slash-commands
+sxh	--disallowed-tools
+sxh	--disallowedTools
+sxh	--effort
+sxh	--enable-auth-status
+sxh	--enable-auto-mode
+sxh	--environment
+sxh	--exclude-dynamic-system-prompt-sections
+sxh	--fallback-model
+sxh	--fast-mode
+sxh	--file
+sxh	--fork-session
+sxh	--forward-home-settings
+sxh	--forward-subagent-text
+sxh	--from-pr
+sxh	--handle-uri
+sxh	--help
+sxh	--hold-repository-while-parked
+sxh	--host-auth-is-org-sign-in
+sxh	--host-keeps-route
+sxh	--ide
+sxh	--ignore-persisted-trust
+sxh	--include-hook-events
+sxh	--include-partial-messages
+sxh	--include-unsupported-models
+sxh	--inherit-permission-mode
+sxh	--init
+sxh	--init-only
+sxh	--initialize-fields
+sxh	--input-format
+sxh	--instruction-dirs
+sxh	--json-schema
+sxh	--launch-model-request
+sxh	--lead-verify-key
+sxh	--maintenance
+sxh	--managed-settings
+sxh	--managed-settings-in-initialize
+sxh	--max-budget-usd
+sxh	--max-thinking-tokens
+sxh	--max-turns
+sxh	--mcp-config
+sxh	--messaging-socket-path
+sxh	--metadata
+sxh	--model
+sxh	--name
+sxh	--no-chrome
+sxh	--no-session-persistence
+sxh	--on-branch
+sxh	--output-format
+sxh	--parent-session-id
+sxh	--permission-mode
+sxh	--permission-prompt-tool
+sxh	--permission-prompts
+sxh	--plan-mode-instructions
+sxh	--plan-mode-required
+sxh	--plugin-dir
+sxh	--plugin-dir-no-mcp
+sxh	--plugin-url
+sxh	--pool
+sxh	--prefill
+sxh	--prefill-b64
+sxh	--print
+sxh	--proactivity
+sxh	--project-config-root
+sxh	--prompt-suggestions
+sxh	--rc
+sxh	--ref
+sxh	--remote
+sxh	--remote-control
+sxh	--remote-control-session-name-prefix
+sxh	--replay-user-messages
+sxh	--reply-on-resume
+sxh	--restricted
+sxh	--resume
+sxh	--resume-drops-turn
+sxh	--resume-session-at
+sxh	--rewind-files
+sxh	--runner-declares
+sxh	--safe-mode
+sxh	--sdk-url
+sxh	--self-hosted-runner-wizard
+sxh	--session-began-as-copy
+sxh	--session-id
+sxh	--session-mirror
+sxh	--setting-sources
+sxh	--settings
+sxh	--stand-in-rules-from-checkout
+sxh	--strict-mcp-config
+sxh	--system-prompt
+sxh	--system-prompt-file
+sxh	--system-prompt-snapshot
+sxh	--task-budget
+sxh	--team-name
+sxh	--teammate-mode
+sxh	--teleport
+sxh	--thinking
+sxh	--thinking-display
+sxh	--tmux
+sxh	--tools
+sxh	--tree-ready-file
+sxh	--verbose
+sxh	--version
+sxh	--watch-artifact
+sxh	--watch-artifact-no-autoreact
+sxh	--workload
+sxh	--worktree
+sxh	-c
+sxh	-d
+sxh	-h
+sxh	-n
+sxh	-p
+sxh	-r
+sxh	-v
+sxh	-w
+sxh accept-program
+sxh accept-program	--help
+sxh accept-program	-h
+sxh agents
+sxh agents	--add-dir
+sxh agents	--agent
+sxh agents	--all
+sxh agents	--allow-dangerously-skip-permissions
+sxh agents	--cwd
+sxh agents	--dangerously-skip-permissions
+sxh agents	--effort
+sxh agents	--help
+sxh agents	--json
+sxh agents	--managed-settings
+sxh agents	--mcp-config
+sxh agents	--model
+sxh agents	--permission-mode
+sxh agents	--plugin-dir
+sxh agents	--plugin-dir-no-mcp
+sxh agents	--restricted
+sxh agents	--setting-sources
+sxh agents	--settings
+sxh agents	--strict-mcp-config
+sxh agents	-h
+sxh attach
+sxh auth
+sxh auth	--help
+sxh auth	-h
+sxh auth login
+sxh auth login	--claudeai
+sxh auth login	--console
+sxh auth login	--email
+sxh auth login	--help
+sxh auth login	--sso
+sxh auth login	-h
+sxh auth logout
+sxh auth logout	--help
+sxh auth logout	--json
+sxh auth logout	-h
+sxh auth status
+sxh auth status	--help
+sxh auth status	--json
+sxh auth status	--text
+sxh auth status	-h
+sxh auto-mode
+sxh auto-mode	--help
+sxh auto-mode	-h
+sxh auto-mode config
+sxh auto-mode config	--help
+sxh auto-mode config	-h
+sxh auto-mode critique
+sxh auto-mode critique	--help
+sxh auto-mode critique	--model
+sxh auto-mode critique	-h
+sxh auto-mode defaults
+sxh auto-mode defaults	--help
+sxh auto-mode defaults	--label
+sxh auto-mode defaults	-h
+sxh auto-mode reset
+sxh auto-mode reset	--help
+sxh auto-mode reset	--yes
+sxh auto-mode reset	-h
+sxh auto-mode reset	-y
+sxh doctor
+sxh doctor	--help
+sxh doctor	-h
+sxh gateway
+sxh gateway	--check
+sxh gateway	--config
+sxh gateway	--help
+sxh gateway	-h
+sxh import
+sxh import	--dry-run
+sxh import	--help
+sxh import	--yes
+sxh import	-h
+sxh install
+sxh install	--force
+sxh install	--help
+sxh install	-h
+sxh logs
+sxh mcp
+sxh mcp	--help
+sxh mcp	-h
+sxh mcp add
+sxh mcp add	--callback-port
+sxh mcp add	--client-id
+sxh mcp add	--client-secret
+sxh mcp add	--env
+sxh mcp add	--header
+sxh mcp add	--help
+sxh mcp add	--scope
+sxh mcp add	--transport
+sxh mcp add	--web
+sxh mcp add	-H
+sxh mcp add	-e
+sxh mcp add	-h
+sxh mcp add	-s
+sxh mcp add	-t
+sxh mcp add-from-claude-desktop
+sxh mcp add-from-claude-desktop	--help
+sxh mcp add-from-claude-desktop	--scope
+sxh mcp add-from-claude-desktop	-h
+sxh mcp add-from-claude-desktop	-s
+sxh mcp add-json
+sxh mcp add-json	--client-secret
+sxh mcp add-json	--help
+sxh mcp add-json	--scope
+sxh mcp add-json	-h
+sxh mcp add-json	-s
+sxh mcp get
+sxh mcp get	--help
+sxh mcp get	-h
+sxh mcp list
+sxh mcp list	--help
+sxh mcp list	-h
+sxh mcp login
+sxh mcp login	--help
+sxh mcp login	--no-browser
+sxh mcp login	-h
+sxh mcp logout
+sxh mcp logout	--help
+sxh mcp logout	-h
+sxh mcp remove
+sxh mcp remove	--help
+sxh mcp remove	--scope
+sxh mcp remove	-h
+sxh mcp remove	-s
+sxh mcp reset-project-choices
+sxh mcp reset-project-choices	--help
+sxh mcp reset-project-choices	-h
+sxh mcp serve
+sxh mcp serve	--debug
+sxh mcp serve	--help
+sxh mcp serve	--verbose
+sxh mcp serve	-d
+sxh mcp serve	-h
+sxh plugin
+sxh plugin	--help
+sxh plugin	-h
+sxh plugin configure
+sxh plugin configure	--help
+sxh plugin configure	--json
+sxh plugin configure	--values-stdin
+sxh plugin configure	-h
+sxh plugin details
+sxh plugin details	--help
+sxh plugin details	-h
+sxh plugin disable
+sxh plugin disable	--all
+sxh plugin disable	--help
+sxh plugin disable	--json
+sxh plugin disable	--scope
+sxh plugin disable	-a
+sxh plugin disable	-h
+sxh plugin disable	-s
+sxh plugin enable
+sxh plugin enable	--help
+sxh plugin enable	--json
+sxh plugin enable	--scope
+sxh plugin enable	-h
+sxh plugin enable	-s
+sxh plugin eval
+sxh plugin eval	--ablation
+sxh plugin eval	--allow-real-servers
+sxh plugin eval	--allow-tools
+sxh plugin eval	--case
+sxh plugin eval	--concurrency
+sxh plugin eval	--disallow-tools
+sxh plugin eval	--eval-dir
+sxh plugin eval	--help
+sxh plugin eval	--json
+sxh plugin eval	--judge-model
+sxh plugin eval	--keep-temp
+sxh plugin eval	--max-cost-usd
+sxh plugin eval	--mocks
+sxh plugin eval	--model
+sxh plugin eval	--no-publish
+sxh plugin eval	--no-scaffold
+sxh plugin eval	--output-dir
+sxh plugin eval	--publish-report
+sxh plugin eval	--report
+sxh plugin eval	--runs
+sxh plugin eval	--scaffold
+sxh plugin eval	--tag
+sxh plugin eval	--threshold
+sxh plugin eval	--trust-plugin
+sxh plugin eval	--verbose
+sxh plugin eval	-h
+sxh plugin eval	-j
+sxh plugin eval init
+sxh plugin eval init	--bare
+sxh plugin eval init	--eval-dir
+sxh plugin eval init	--help
+sxh plugin eval init	--interactive
+sxh plugin eval init	--interview
+sxh plugin eval init	-h
+sxh plugin eval init	-i
+sxh plugin init
+sxh plugin init	--author
+sxh plugin init	--author-email
+sxh plugin init	--description
+sxh plugin init	--force
+sxh plugin init	--help
+sxh plugin init	--with
+sxh plugin init	-f
+sxh plugin init	-h
+sxh plugin install
+sxh plugin install	--accept-command
+sxh plugin install	--config
+sxh plugin install	--help
+sxh plugin install	--json
+sxh plugin install	--marketplace
+sxh plugin install	--scope
+sxh plugin install	--yes
+sxh plugin install	-h
+sxh plugin install	-s
+sxh plugin install	-y
+sxh plugin list
+sxh plugin list	--available
+sxh plugin list	--data-size
+sxh plugin list	--help
+sxh plugin list	--json
+sxh plugin list	-h
+sxh plugin marketplace
+sxh plugin marketplace	--help
+sxh plugin marketplace	-h
+sxh plugin marketplace add
+sxh plugin marketplace add	--claudeai
+sxh plugin marketplace add	--help
+sxh plugin marketplace add	--json
+sxh plugin marketplace add	--scope
+sxh plugin marketplace add	--sparse
+sxh plugin marketplace add	-h
+sxh plugin marketplace list
+sxh plugin marketplace list	--help
+sxh plugin marketplace list	--json
+sxh plugin marketplace list	-h
+sxh plugin marketplace remove
+sxh plugin marketplace remove	--help
+sxh plugin marketplace remove	--json
+sxh plugin marketplace remove	--scope
+sxh plugin marketplace remove	-h
+sxh plugin marketplace update
+sxh plugin marketplace update	--help
+sxh plugin marketplace update	--json
+sxh plugin marketplace update	-h
+sxh plugin prune
+sxh plugin prune	--dry-run
+sxh plugin prune	--help
+sxh plugin prune	--scope
+sxh plugin prune	--yes
+sxh plugin prune	-h
+sxh plugin prune	-s
+sxh plugin prune	-y
+sxh plugin restore-set-aside
+sxh plugin restore-set-aside	--discard
+sxh plugin restore-set-aside	--help
+sxh plugin restore-set-aside	-h
+sxh plugin tag
+sxh plugin tag	--dry-run
+sxh plugin tag	--force
+sxh plugin tag	--help
+sxh plugin tag	--message
+sxh plugin tag	--push
+sxh plugin tag	--remote
+sxh plugin tag	-f
+sxh plugin tag	-h
+sxh plugin tag	-m
+sxh plugin test
+sxh plugin test	--help
+sxh plugin test	-h
+sxh plugin uninstall
+sxh plugin uninstall	--help
+sxh plugin uninstall	--json
+sxh plugin uninstall	--keep-data
+sxh plugin uninstall	--prune
+sxh plugin uninstall	--scope
+sxh plugin uninstall	--yes
+sxh plugin uninstall	-h
+sxh plugin uninstall	-s
+sxh plugin uninstall	-y
+sxh plugin update
+sxh plugin update	--accept-command
+sxh plugin update	--help
+sxh plugin update	--json
+sxh plugin update	--scope
+sxh plugin update	--yes
+sxh plugin update	-h
+sxh plugin update	-s
+sxh plugin update	-y
+sxh plugin validate
+sxh plugin validate	--help
+sxh plugin validate	--json
+sxh plugin validate	--profile
+sxh plugin validate	--strict
+sxh plugin validate	-h
+sxh purge
+sxh purge	--all
+sxh purge	--dry-run
+sxh purge	--help
+sxh purge	--interactive
+sxh purge	--yes
+sxh purge	-h
+sxh purge	-i
+sxh purge	-y
+sxh respawn
+sxh rm
+sxh setup-token
+sxh setup-token	--help
+sxh setup-token	-h
+sxh stop
+sxh ultrareview
+sxh ultrareview	--help
+sxh ultrareview	--json
+sxh ultrareview	--no-post
+sxh ultrareview	--post
+sxh ultrareview	--timeout
+sxh ultrareview	--trust-workspace
+sxh ultrareview	-h
+sxh update
+sxh update	--help
+sxh update	-h
