@@ -169,6 +169,7 @@ func init() {
 			}
 			return e, nil
 		}, Call: func(c *host.Call) (host.Value, error) {
+			NotifyHooks(c, c.Input) // area 2: the person's Notification hooks, as Claude Code runs them
 			return clientAnswer(c, "ui.notify", jsrt.NewObject("isSent", false, "reason", "no-surface"))
 		}},
 		{Name: "cancelNotify", Event: host.EventSame, Input: func(c *host.Call) (host.Value, error) {
@@ -226,7 +227,7 @@ func init() {
 			}
 			if s := session(c); s != nil {
 				if owner := s.PaneOwner(id); owner != "" && owner != c.Mod.Name {
-					return nil, &host.Refusal{Reason: render.PaneHeld(id, owner)}
+					return nil, &host.Refusal{Reason: render.PaneHeld(c.Mod.Name, "ui.close", id, owner)}
 				}
 			}
 			return e, nil

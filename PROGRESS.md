@@ -4,6 +4,25 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-10 15:30 CET
+
+**Landed:**
+- **v0.1.78** (`/goal @file` mentions; mods area 4, protocol and daemon UI), released with 10 assets.
+- **On dev:**
+  - area 4's follow-up (ui.resolve, pane memory, refusal texts, in-order calls);
+  - the 2.1.341 study (docs/cc-parity/diff-2.1.339-2.1.341.md);
+  - mods area 3 (daemon wiring, session, turn, prompt, model, agents, built-ins, memory guard).
+
+**Parity target:** now Claude Code 2.1.341.
+
+**In flight:**
+- mods area 2, merging dev in after conflicts with area 4, plus its follow-ups;
+- area 3's follow-ups;
+- area 5 (the TUI);
+- wave 11 (non-mod 2.1.341 retarget).
+
+**Decisions:** the defaults for `-p --resume` under another key (refuse) and `/buddy` (skip for now); see ANSWERS.md.
+
 ## 2026-12-10 12:30 CET: v0.1.77 released; mods area 1 merged; mods areas 2 to 5 running
 
 - **v0.1.77 released** (d1282b39; ci run 48509817428; release run 48511497768; 10 assets). It contains:

@@ -5922,7 +5922,7 @@
     "impl": "internal/mods/render/session.go List",
     "notes": "",
     "status": "done",
-    "tests": "TestKeysAndList, TestModsRoutes"
+    "tests": "TestKeysAndList, TestModsRoutes, TestBindAfterLoad"
   },
   "MOD-63": {
     "impl": "internal/mods/render/render.go Render",
@@ -5934,7 +5934,7 @@
     "impl": "internal/mods/render/session.go OnStateSet, InvalidateAll",
     "notes": "",
     "status": "done",
-    "tests": "TestBandDrawPressInvalidate"
+    "tests": "TestBandDrawPressInvalidate, TestStateSetDuringDraw"
   },
   "MOD-65": {
     "impl": "internal/mods/render/elements.go",
@@ -6034,7 +6034,7 @@
   },
   "MOD-81": {
     "impl": "internal/mods/render/panememory.go GlobalPaneMemory; surface.go Open, ClosePane",
-    "notes": "~/.sxh.json pluginPanes.asked",
+    "notes": "~/.sxh.json pluginPanes.asked, a list of {plugin, id}",
     "status": "done",
     "tests": "TestPaneAskedAcrossSessions"
   },
@@ -6043,5 +6043,245 @@
     "notes": "replaces the nouns' 250 ms ticket gate",
     "status": "done",
     "tests": "TestInOrderCalls"
+  },
+  "MOD-100": {
+    "impl": "internal/tui/mods/draw.go Draw, tree.go, text.go, style.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestDrawBandRow, TestDrawPaneColumnWraps, TestDrawRoundBoxAndBareString, TestDrawElements, TestDrawPaneFill"
+  },
+  "MOD-101": {
+    "impl": "internal/tui/mods/surfaces.go ToastBox; internal/tui/app/mods_view.go modsOverlay, mods_state.go modsToast/modsBar",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsToastBoxTopRight, TestModsBarToast"
+  },
+  "MOD-102": {
+    "impl": "internal/tui/mods/surfaces.go StatusRow; internal/tui/app/mods_view.go modsUnderPrompt",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsStatusRows"
+  },
+  "MOD-103": {
+    "impl": "internal/tui/mods/surfaces.go BandRows/BandCollapsed, focus.go; internal/tui/app/mods_view.go modsBandRows, mods_keys.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsBand, TestDrawBandRow, TestModsBandClick, TestAnswerStandsInDuringRefetch, TestModsSamplesToastStatusBand"
+  },
+  "MOD-104": {
+    "impl": "internal/tui/mods/surfaces.go DockSplit/DockRows; internal/tui/app/mods_view.go modsSide/modsJoin",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsDockedPane"
+  },
+  "MOD-105": {
+    "impl": "internal/tui/mods/surfaces.go InlinePane; internal/tui/app/mods_view.go modsLive",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsInlinePane"
+  },
+  "MOD-106": {
+    "impl": "internal/tui/mods/store.go Seat/Open/Reseat; internal/tui/app/mods_state.go modsPane (follows the daemon's is_placed and asked)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsUnaskedPaneWaits, TestModsDockedPane, TestModsSamplesPane"
+  },
+  "MOD-107": {
+    "impl": "internal/tui/app/mods_state.go modNoticeReducer; mods_sites.go mod_notice renderer",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsNoticeRow"
+  },
+  "MOD-108": {
+    "impl": "internal/tui/app/mods_view.go modsSites/modsFetch; mods_sites.go Welcome, Placed; internal/tui/transcript/mods_seam.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsBand, TestModsDockedPane"
+  },
+  "MOD-109": {
+    "impl": "internal/tui/mods/keys.go KeyHooked; internal/tui/app/mods_keys.go modsKeyHook/modsSendKey",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsBand"
+  },
+  "MOD-110": {
+    "impl": "internal/tui/app/mods_dialog.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsHotReloadQuestion"
+  },
+  "MOD-111": {
+    "impl": "internal/tui/app/mods_calls.go modsClientCall",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsClientCallsPrompt"
+  },
+  "MOD-112": {
+    "impl": "internal/tui/dialogs/plugins/builtin.go modsSummary; internal/tui/app/mods_plugin.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestBuiltinTabMatchesCapture, TestModsPluginHeader"
+  },
+  "MOD-113": {
+    "impl": "internal/tui/mods/client.go ClientHost",
+    "notes": "",
+    "status": "done",
+    "tests": "TestClientHost"
+  },
+  "MOD-114": {
+    "impl": "internal/tui/app/mods_keys.go (bindings, handlers, tui:mods_panels hints)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsBand, TestModsDockedPane, TestModsFocusNothingDrawn"
+  },
+  "MOD-115": {
+    "impl": "internal/tui/statusline/segments.go modeSegment (mods.focus)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsBand"
+  },
+  "MOD-116": {
+    "impl": "internal/tui/app/mods_keys.go modsPress/modsField",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsBand"
+  },
+  "MOD-117": {
+    "impl": "internal/tui/mods/focus.go HandleKey scroll; internal/tui/app/mods_keys.go modsAreaKey",
+    "notes": "",
+    "status": "done",
+    "tests": "TestFocusScroll"
+  },
+  "MOD-118": {
+    "impl": "internal/tui/dialogs/plugins/builtin.go; internal/tui/app/mods_plugin.go modsToggleBuiltin",
+    "notes": "",
+    "status": "done",
+    "tests": "TestBuiltinTabMatchesCapture, TestBuiltinTabSpaceToggles"
+  },
+  "MOD-119": {
+    "impl": "internal/tui/dialogs/help.go ShortcutEntries (tui: features)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestGoldenScreens"
+  },
+  "MOD-20": {
+    "impl": "internal/mods/nouns/fs.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestFsNoun, TestFsHooksGuardCalls"
+  },
+  "MOD-21": {
+    "impl": "internal/mods/nouns/http.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestHTTPNoun"
+  },
+  "MOD-22": {
+    "impl": "internal/mods/nouns/process.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestProcessNoun"
+  },
+  "MOD-23": {
+    "impl": "internal/mods/nouns/env.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestEnvNoun"
+  },
+  "MOD-24": {
+    "impl": "internal/mods/nouns/settings.go; internal/mods/engine/tool.go SettingsLayers; internal/mods/engine/tool.go layersOf; internal/mods/nouns/settings.go settingsRead",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSettingsNoun, TestPolicyTiers"
+  },
+  "MOD-25": {
+    "impl": "internal/mods/nouns/vcs.go; internal/mods/engine/vcs.go; internal/application/worktree_hooks.go ModsWorktreeHook; internal/mods/engine/vcs.go modsGitDiff, modsGitStatus; internal/application/workspace.go ModsGitDiff, ModsGitStatus",
+    "notes": "",
+    "status": "done",
+    "tests": "TestVcsNoun, TestVcsViews"
+  },
+  "MOD-26": {
+    "impl": "internal/mods/nouns/tool.go; internal/mods/engine/tool.go modTool, modsMCPServers; internal/extensions/module/ops.go MCPList",
+    "notes": "",
+    "status": "done",
+    "tests": "TestRegisterToolAndCommand, TestModTool"
+  },
+  "MOD-27": {
+    "impl": "internal/mods/engine/tool.go modTool.Summary, Definition",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModTool"
+  },
+  "MOD-28": {
+    "impl": "internal/mods/nouns/tool.go ModToolResultProblem, NoAnswerText; internal/mods/engine/tool.go resultFrom",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModToolResultShape, TestModTool"
+  },
+  "MOD-29": {
+    "impl": "internal/tools/mods_seam.go; internal/runtime/agent/loop.go runTool; internal/mods/engine/tool.go modsCall",
+    "notes": "",
+    "status": "done",
+    "tests": "TestToolCall"
+  },
+  "MOD-30": {
+    "impl": "internal/tools/mods_seam.go, executor.go; internal/mods/engine/tool.go modsCheck, modsRun",
+    "notes": "",
+    "status": "done",
+    "tests": "TestToolCheck, TestModTool"
+  },
+  "MOD-31": {
+    "impl": "internal/permissions/automode.go ModsJudge; internal/mods/engine/tool.go registerJudge; internal/mods/engine/tool.go registerJudge; internal/permissions/automode.go ClassifyResult.Ask",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSkillOfferJudge, TestSkillOfferJudge, internal/permissions TestModsJudgeOutcomes"
+  },
+  "MOD-32": {
+    "impl": "internal/mods/engine/tool.go toolFilter, modsDeferral; internal/extensions/module/mcp_toolsearch.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSkillOfferJudge"
+  },
+  "MOD-33": {
+    "impl": "internal/mods/nouns/command.go; internal/mods/engine/command.go; internal/extensions/module/ops.go CommandsRender, modsCommands",
+    "notes": "",
+    "status": "done",
+    "tests": "TestRegisterToolAndCommand, TestCommandRun"
+  },
+  "MOD-34": {
+    "impl": "internal/tui/app/modcmds.go; internal/extensions/module/ops.go; internal/mods/engine/command.go; internal/mods/engine/command.go RunCommand; internal/tui/app/modcmds.go modsClientCall; internal/builtincmds",
+    "notes": "",
+    "status": "done",
+    "tests": "TestCommandRun, TestForwardedToTheClient, TestBuiltinNamesMatchTheTable, TestClientsDoNotLinkDaemonInternals"
+  },
+  "MOD-35": {
+    "impl": "internal/mods/nouns/config.go; internal/mods/engine/config.go; internal/tui/app/modconfig.go; internal/mods/engine/config.go SetConfig; internal/tui/app/modcmds.go modsClientCall",
+    "notes": "",
+    "status": "done",
+    "tests": "TestConfigRows, TestForwardedToTheClient"
+  },
+  "MOD-36": {
+    "impl": "internal/extensions/mods_seam.go SkillPromptForSession; internal/mods/engine/skill.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSkillOfferJudge"
+  },
+  "MOD-37": {
+    "impl": "internal/hooks/mods_seam.go; internal/extensions/module/hooks.go run, userPromptSubmit; internal/mods/engine/classic.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestClassicPreToolUse"
+  },
+  "MOD-38": {
+    "impl": "internal/hooks/mods_seam.go RunNotification; internal/extensions/module/hooks_agentview.go notifyFromPlugin; internal/mods/nouns/notify.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModNotifyRunsNotificationHooks"
+  },
+  "MOD-39": {
+    "impl": "internal/plugins/modules.go PluginFolderMarker, ModuleOptions; internal/mods/testkit/testkit.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPluginFolderMarkers, TestModuleOptions, TestPluginTestNoModule"
   }
 }

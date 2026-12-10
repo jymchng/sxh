@@ -139,7 +139,8 @@ func modeSegment(c Ctx) (string, string) {
 		glyph, text = c.Glyphs.Pause, mode+" mode on"
 	}
 	detail := ""
-	if k := c.key("app:cycleMode", "shift+tab"); k != "" && !defaultMode(mode) && c.gate("session_configure") {
+	// A mod's band or pane holding the keys drops the hint (capture 18).
+	if k := c.key("app:cycleMode", "shift+tab"); k != "" && !defaultMode(mode) && c.gate("session_configure") && c.Val("mods.focus") == "" {
 		detail = c.Theme.Render(theme.Subtle, "("+k+" to cycle)")
 	}
 	return c.Theme.Render(tok, glyph+" "+text), detail

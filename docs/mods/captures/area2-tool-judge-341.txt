@@ -1,0 +1,49 @@
+# Claude Code 2.1.341, auto mode, API key against a scripted stub (no login; the session has no classifier).
+# A mod's tool.judge hook on a Bash call (curl ...). Paths shortened to <B>.
+
+## e (tool.judge input)
+{
+ "tool": "Bash",
+ "input": {
+  "command": "curl -s http://127.0.0.1:9/x -o /dev/null; echo done",
+  "description": "Fetch a page"
+ },
+ "tool_use_id": "toolu_0_1",
+ "approver": "person"
+}
+
+## next(e) without a classifier
+{
+ "decision": "ask",
+ "reason": "No classifier runs for this session"
+}
+
+## -p, hook answers ask (next: await next(e), then allow): tool result
+{"content": "Permission to use Bash denied by plugin jask: the probe says ask", "is_error": true, "tool_result_meta": [{"id": "toolu_0_1", "non_execution_kind": "permission-rule", "refused_by": "hook", "permission_decision": {"decision": "reject", "source": "hook", "reason_type": "hook"}}]}
+
+## -p, hook answers deny (next: await next(e), then allow): tool result
+{"content": "Permission to use Bash denied by plugin jdeny: the probe says deny", "is_error": true, "tool_result_meta": [{"id": "toolu_0_1", "non_execution_kind": "permission-rule", "refused_by": "hook", "permission_decision": {"decision": "reject", "source": "hook", "reason_type": "hook"}}]}
+
+## -p, hook answers allow (next: await next(e), then allow): tool result
+{"content": "done", "is_error": false, "tool_result_meta": [{"id": "toolu_0_1", "permission_decision": {"decision": "accept", "source": "hook", "reason_type": "hook"}}]}
+
+## -p, hook answers next (next: await next(e), then allow): tool result
+{"content": "done", "is_error": false, "tool_result_meta": [{"id": "toolu_0_1", "permission_decision": {"decision": "accept", "source": "hook", "reason_type": "hook"}}]}
+
+## Terminal, hook answers ask: the call's ordinary prompt (the hook's reason is not shown for Bash)
+❯ judge-run go
+● Running it.
+● Fetching a page
+  ⎿  $ curl -s http://127.0.0.1:9/x -o /dev/null; echo done
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Fetch a page
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ curl -s http://127.0.0.1:9/x -o /dev/null; echo done
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No
+ tab to amend · esc to cancel
+
+Choosing 2 (No): "Did not run 1 call" / "Interrupted · What should Claude do instead?"

@@ -1,0 +1,12 @@
+# Claude Code 2.1.339: claude plugin test <dir> on a folder with no hooks module (exit 1, stderr):
+claude plugin test: <B>/nomod: no hooks module to load; there is no hooks/hooks.json naming one in "modules"
+
+# A bad userConfig value (settings.json pluginConfigs.umod.options), -p hi --plugin-dir <B>/umod, stderr:
+count: {"type":"number","title":"Count","min":1,"max":5}; flag: boolean "Flag"; label: string "Label" required; dir: directory "Dir"
+count "abc" => umod: hooks module did not load: options do not fit plugin.json userConfig: Count must be a number (settings.json pluginConfigs["umod" or "umod@inline"].options)
+count 9 => umod: hooks module did not load: options do not fit plugin.json userConfig: Count must be at most 5 (settings.json pluginConfigs["umod" or "umod@inline"].options)
+count 0 => umod: hooks module did not load: options do not fit plugin.json userConfig: Count must be at least 1 (settings.json pluginConfigs["umod" or "umod@inline"].options)
+flag "yes" => umod: hooks module did not load: options do not fit plugin.json userConfig: Flag must be a boolean (settings.json pluginConfigs["umod" or "umod@inline"].options)
+label 5 => umod: hooks module did not load: options do not fit plugin.json userConfig: Label must be a string (settings.json pluginConfigs["umod" or "umod@inline"].options)
+label absent => umod: hooks module did not load: options do not fit plugin.json userConfig: Label is required but not provided (settings.json pluginConfigs["umod" or "umod@inline"].options)
+dir 7 => umod: hooks module did not load: options do not fit plugin.json userConfig: Dir must be a path string (settings.json pluginConfigs["umod" or "umod@inline"].options)

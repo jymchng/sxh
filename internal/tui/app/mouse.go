@@ -76,6 +76,9 @@ func handleMouseMsg(m *Model, msg tea.Msg) tea.Cmd {
 				return c.Click(msg.X, msg.Y-m.ti.lay.paneTop) // a row of the Ctrl+R picker
 			}
 		}
+		if cmd, ok := m.modsClick(msg.X, msg.Y); ok {
+			return cmd // mods: the band's [-] mark and Buttons
+		}
 		if msg.Mod&tea.ModCtrl != 0 && m.inTranscriptRows(msg.Y) {
 			return m.ctrlClick(msg.X, msg.Y) // TERM-06 (opener.go)
 		}

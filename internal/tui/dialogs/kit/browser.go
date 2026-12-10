@@ -114,6 +114,11 @@ type Browser struct {
 	// heading, GroupGap spaces before its dim text (0 = 1) and DetailGap
 	// spaces before a row's detail (0 = 2).
 	GroupIndent, GroupGap, DetailGap int
+	// FocusDetail draws the focused row's detail in the text colour,
+	// not dim (Claude Code's /plugin Built-in tab).
+	FocusDetail bool
+	// GroupBold draws group headings bold in the text colour.
+	GroupBold bool
 
 	query       string
 	cur, offset int
@@ -523,6 +528,9 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 	render := func(i int, r Row, focused bool) string {
 		if r.Key == "" {
 			l := strings.Repeat(" ", 2+b.GroupIndent) + th.Render(theme.TextStrong, r.Text)
+			if b.GroupBold {
+				l = strings.Repeat(" ", 2+b.GroupIndent) + theme.Spec{Bold: true}.Render(r.Text)
+			}
 			if r.Detail != "" {
 				l += strings.Repeat(" ", max(b.GroupGap, 1)) + Dim(env, r.Detail)
 			}
@@ -552,7 +560,11 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 		}
 		used := 4 + textW
 		if avail := w - used - gap; r.Detail != "" && avail > 3 {
-			l += strings.Repeat(" ", gap) + Dim(env, term.Truncate(r.Detail, avail))
+			if focused && b.FocusDetail {
+				l += strings.Repeat(" ", gap) + term.Truncate(r.Detail, avail)
+			} else {
+				l += strings.Repeat(" ", gap) + Dim(env, term.Truncate(r.Detail, avail))
+			}
 		}
 		return strings.TrimRight(l, " ")
 	}

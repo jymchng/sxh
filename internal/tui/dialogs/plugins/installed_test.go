@@ -301,7 +301,7 @@ func TestInstalledLayoutAsCaptured(t *testing.T) {
 	}
 	d.Focus(env, disabledKey)
 	d.HandleAction(env, keymap.SelectAccept, "enter")
-	if s := screen(d, env); !strings.Contains(s, "Hide disabled (1)\n  User\n") {
+	if s := screen(d, env); !strings.Contains(s, "Hide disabled (1)\n    User\n") {
 		t.Fatalf("the first group right under Hide disabled:\n%s", s)
 	}
 	d.Focus(env, skillPrefix+"greet")

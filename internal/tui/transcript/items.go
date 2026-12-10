@@ -620,6 +620,9 @@ func dimIndented(txt string, c RenderCtx) []string {
 // renderHeader renders the welcome header: the logo in the accent colour
 // beside the version, model and directory lines.
 func renderHeader(h Header, c RenderCtx) []string {
+	if ls, ok := welcomeOverride(c.W); ok {
+		return ls
+	}
 	if h.IsZero() {
 		return nil
 	}

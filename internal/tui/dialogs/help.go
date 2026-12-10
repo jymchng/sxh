@@ -32,6 +32,9 @@ func ShortcutEntries(env Env) []string {
 	var out []string
 	for _, h := range env.Keys.Hints(nil) {
 		if h.Feature != "" && !env.HasGate(h.Feature) {
+			if strings.HasPrefix(h.Feature, "tui:") {
+				continue // a state of this client (a pane open), not a daemon feature
+			}
 			e := h.Keys + " " + h.Text + " · needs " + h.Feature
 			if env.Theme != nil {
 				e = env.Theme.Render(theme.Subtle, e)

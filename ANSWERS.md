@@ -3,6 +3,30 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 15:30 CET (two questions from the 2.1.341 study, unanswered: defaults taken)
+
+**Asked:**
+1. 2.1.341 refuses `-p --resume` of a session started under a different account. Should sxh refuse a session started with a different API key?
+2. Should sxh build the new, gated `/buddy` pet mod?
+
+**No answer within 5 minutes,** so the recommended defaults were taken. Say if either should change:
+1. **Refuse, like Claude Code.** sxh records a salted fingerprint of the key, never the key itself, and refuses `-p --resume` under a different key.
+2. **Skip `/buddy` for now.** It sits behind a gate and is not in the changelog. It is recorded in the parity docs, to be built once Claude Code turns it on for everyone.
+
+**Where the 2.1.341 move stands:**
+- **The study is merged:** docs/cc-parity/diff-2.1.339-2.1.341.md, the knowledge base updated, and captures.
+- **No mod API member or event changed.**
+- **The changes that matter:**
+  - the compaction prompt;
+  - the Bash description in `-p`;
+  - lower-case key hints;
+  - new settings (`customHeadersHelper`, `lockedEffortLevel`, `sandbox.credentials.preset`);
+  - the `--allow-account-switch` flag;
+  - several small texts.
+- **Who is doing it:**
+  - a new agent (wave 11) implements the non-mod changes;
+  - the mods agents got their own items.
+
 ## 2026-12-10 13:40 CET (`/goal @file` shows no list; the newest Claude Code)
 
 **Owner:** "Also, in sxh, after `/goal` mentions don't work e.g. `/goal @file` the overlay doesn't show up, unlike in claude code. Fix it."

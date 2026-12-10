@@ -466,7 +466,7 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 		}
 		return out, true
 	}
-	out.Prompt = prompt
+	out.Prompt = extensions.SkillPromptForSession(ctx, l.sessionID, sk, arguments, prompt) // mods: skill.prompt
 	effort := l.m.effortOf(sk)
 	if sk.Fork && inCall {
 		res, err := l.m.app.RunSubagent(ctx, builtin.TaskRequest{

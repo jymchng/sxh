@@ -271,6 +271,7 @@ ui := render.NewSession(sessionID, app.Events(), debugf, stderrf) // emitter: Du
 h, fails := host.Sessions.Open(ctx, id, host.Config{
     Sink: ui.Sink(), OnStateSet: ui.OnStateSet, OnChange: ui.OnChange, ...}, specs)
 ui.Bind(h)                      // the ui, theme and audio nouns find it from c.Host()
+                                // (a change reported before Bind is told at Bind)
 ui.Ask = func(ctx, e) (host.Value, error) { ... } // core of $.ui.ask's tool.call (area 2/3)
 defer ui.Close()
 ```
@@ -352,12 +353,17 @@ fragment`, `$.ui.resolve takes a ui.render argument (…)`).
 
 sxh's own wording, where the bundle has no text or only pieces:
 
-- **Joined from bundle pieces** (the pieces are Claude Code's, the joins
-  sxh's): the too-narrow reason `waits unplaced (<w> columns (unasked
-  below <floor>[, an id the person opened before])): placed when the
-  person opens it, or when the terminal is widened to <floor> columns`;
-  the held pane `pane "<id>" is held by <plugin>: pick another id, or
-  wait until <plugin> closes it`.
+- **Pane reasons, from live captures** (live-captures §6, 2.1.339 and
+  2.1.341 alike): too narrow `unasked below 144 columns (120 now): placed
+  when the person opens it, or when the terminal is widened to 144
+  columns`; for an id opened before `unasked below 110 columns (100 now,
+  an id the person opened before): placed when the person opens it, or
+  when the terminal is widened to 110 columns`; a pane another plugin
+  holds, placed or waiting, `<plugin>: ui.open: pane "<id>" is held by
+  <holder>: pick another id, or wait until <holder> closes it (host
+  check)` (sxh words `$.ui.close` the same, with `ui.close:`). An open
+  from a `prompt.submit` hook counts as asked. The record is
+  `pluginPanes.asked`, a list of `{plugin, id}`, in `~/.sxh.json`.
 - **sxh's own**: `ui.open: id is 1-64 of letters, digits, _ or -`; `ui.open:
   a focus pane opened from a hook holding a tool call, with no surface
   attached, has no one to answer it: ask with $.ui.ask there`; `a plugin
@@ -368,6 +374,36 @@ sxh's own wording, where the bundle has no text or only pieces:
   element`; `a tree nests deeper than <n>`; `Image <side> must be a whole
   number from 1 to <n>`; `Raster columns/rows must be a whole number from
   1 to <n>`; `Image alt must be a string` for an Image with no name.
+
+
+### 8.4 Area 5 (the TUI) on the protocol (2026-12-10)
+
+The TUI (`internal/tui/mods`, `internal/tui/app/mods_*.go`,
+`internal/tui/daemonlink/mods.go`) speaks §8.1 as published, with these
+uses and requests:
+
+- **Built-in plugins.** /plugin's Built-in tab draws sxh's own catalog
+  (live-captures §1.2 rows; Privacy left out) with area 3's ids
+  (`cc-plugin-<x>@builtin`). Its on/off state is the client's
+  `enabledPlugins` entry (on unless `false`); Space sends
+  `plugin.disable` / `plugin.enable {name: <id>, scope: ""}`. It follows
+  Claude Code 2.1.341 (capture 66): no part row under Plugin authoring
+  (2.1.339's `└ plugin-authoring  MCP` was the mod's tool server), and
+  lower-case key hints.
+- **`mods.list`**: `builtins` is not read (the settings answer); `bar`,
+  `statuses`, `panes`, `placed` are read on attach.
+- **Pane close by the person** (`ctrl+x x`, `✕`, Esc with
+  `closeOnEscape`): the TUI sends `mods.ui_event` kind `close`
+  (`request_id` the pane id) and keeps the pane while a hook keeps it
+  (`deny`); seating is reported with kind `pane` (`is_placed`,
+  `is_shown`, `is_focused`).
+- **Panes**: the TUI keeps no `pluginPanes` record; it follows the
+  daemon's `asked` and `is_placed` (the daemon keeps
+  `pluginPanes.asked` in `~/.sxh.json`).
+- **Hot-reload question**: the TUI writes no row of its own; the
+  daemon's durable `mods.notice` row (`∷ Mods: … → Turn them on`)
+  draws it. `mods.hot_reload_answered` closes the question on every
+  client.
 
 ## 9. Area 3's session wiring (published 2026-12-10)
 

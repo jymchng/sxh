@@ -260,6 +260,9 @@ func (m *Model) loadDock(then func(m *Model, repo bool) tea.Cmd) tea.Cmd {
 // joinDock puts the dock right of the rows above the composer: each
 // row is cut and padded to cw columns, then the dock's row follows.
 func (m *Model) joinDock(upper []string, cw, side int) []string {
+	if m.modsJoin(upper, cw, side) { // mods: a docked pane
+		return upper
+	}
 	rows := dockUI(m).dock.View(m.dockEnv(), side, len(upper))
 	for i := range upper {
 		upper[i] = term.PadRight(term.Truncate(upper[i], cw), cw) + rows[i]

@@ -69,6 +69,10 @@ type CommandsListResult struct {
 	// lists them, and typed as /name they get Claude Code's "This skill
 	// can only be invoked by …" answer, not "Unknown command".
 	ModelOnly []CommandInfo `json:"model_only,omitempty"`
+	// CommandRunHooked: a hooks module of the session hooks command.run,
+	// so a built-in command the client runs asks first (commands.render
+	// {builtin}; feature mods_command_run).
+	CommandRunHooked bool `json:"command_run_hooked,omitempty"`
 }
 
 // CommandRender is the result of commands.render.
@@ -100,6 +104,15 @@ type CommandRender struct {
 	// .notice) or the record of a forked run (session
 	// .record_local_command notice).
 	Notice string `json:"notice,omitempty"`
+	// Mod is true for a command a hooks module registered: it already
+	// ran (command.run) and Output is its row ("<plugin>: <text>"),
+	// recorded with the conversation; the client submits nothing.
+	Mod    bool   `json:"mod,omitempty"`
+	Output string `json:"output,omitempty"`
+	// Builtin answers a render asked with builtin: the client runs its
+	// built-in command, with Arguments as the session's mods passed
+	// them on.
+	Builtin bool `json:"builtin,omitempty"`
 	// With stack (feature command_stack), when the arguments started
 	// with more commands ("/a /b text"): Stacked are those commands,
 	// rendered; Arguments the trailing arguments every one of them got;
