@@ -23,10 +23,15 @@ type testFacts struct {
 	agent    bool
 	debug    DebugLog
 	loop     *LoopFile
+	// noClaudeAPI: the session has no claude-api skill.
+	noClaudeAPI bool
 }
 
-func (f *testFacts) Workspace() string  { return f.ws }
-func (f *testFacts) SessionID() string  { return "sid1" }
+func (f *testFacts) Workspace() string { return f.ws }
+func (f *testFacts) SessionID() string { return "sid1" }
+func (f *testFacts) HasSkill(name string) bool {
+	return name == ClaudeAPIName && !f.noClaudeAPI
+}
 func (f *testFacts) UserDir() string    { return f.home }
 func (f *testFacts) GitRepo() bool      { return f.git }
 func (f *testFacts) WorktreeHook() bool { return false }
@@ -84,6 +89,7 @@ func TestPromptsAreClaudeCodes(t *testing.T) {
 		{"verify", "verify_0", ""}, {"verify", "verify_A", "ARGSX"},
 		{"loop", "loop_EMPTY", ""}, {"loop", "loop_5m", "5m"},
 		{"loop", "loop_5m_foo", "5m /foo"}, {"loop", "loop_check_the_deploy", "check the deploy"},
+		{"doctor", "doctor_prompt-audit", "prompt-audit"}, {"doctor", "doctor_prompt-audit_path", "prompt-audit src/prompts"},
 		{"claude-api", "claude-api_0", ""}, {"claude-api", "claude-api_A", "ARGSX"},
 		{"claude-api", "claude-api_mao", "managed-agents-onboard"},
 		{"claude-api", "claude-api_maoname", "managed-agents-onboard deep-researcher"},
@@ -105,6 +111,13 @@ func TestPromptsAreClaudeCodes(t *testing.T) {
 					t.Fatal(err)
 				}
 				got = strings.ReplaceAll(got, dir, "{{DIR}}/"+s.Name)
+			}
+			if c.skill == "doctor" { // prompt-audit renders claude-api
+				dir, err := Extract(claudeAPI())
+				if err != nil {
+					t.Fatal(err)
+				}
+				got = strings.ReplaceAll(got, dir, "{{DIR}}/"+ClaudeAPIName)
 			}
 			want := strings.ReplaceAll(cc(t, c.capture), "{{DIR}}/"+s.Name, "{{DIR}}/"+s.Name)
 			sameText(t, c.capture, got, want)
@@ -324,11 +337,11 @@ func TestExtract(t *testing.T) {
 	}
 }
 
-// /doctor prompt-audit hands off to claude-api, which sxh does not ship:
-// Claude Code's text for an unavailable claude-api skill.
+// /doctor prompt-audit in a session without claude-api (kill switch,
+// CLAUDE_CODE_DISABLE_CLAUDE_API_SKILL): Claude Code's text.
 func TestDoctorPromptAudit(t *testing.T) {
 	s, _ := Lookup("doctor")
-	got := s.Render("prompt-audit src/prompts", nil)
+	got := s.Render("prompt-audit src/prompts", &testFacts{noClaudeAPI: true})
 	if !strings.HasPrefix(got, "I ran `/doctor prompt-audit`, which hands off to the bundled claude-api skill's prompt audit. That skill is not available in this session") {
 		t.Fatalf("%q", got)
 	}

@@ -253,6 +253,12 @@ func DetectAPILanguage(workspace string) string {
 	return ""
 }
 
+// SkillFacts reports whether the session has a skill (/doctor
+// prompt-audit hands off to claude-api when it does).
+type SkillFacts interface {
+	HasSkill(name string) bool
+}
+
 // SessionFacts is the optional session identity of Facts (the
 // plugin-authoring mods folder is per session).
 type SessionFacts interface {

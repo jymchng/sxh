@@ -284,6 +284,20 @@ func (f *facts) Workspace() string { return f.workspace }
 // SessionID is the session (bundledskills.SessionFacts).
 func (f *facts) SessionID() string { return f.sessionID }
 
+// HasSkill reports a bundled skill the session is offered
+// (bundledskills.SkillFacts).
+func (f *facts) HasSkill(name string) bool {
+	if f.snap == nil {
+		return false
+	}
+	for _, s := range f.snap.skills {
+		if s.Name == name && shipped(s) {
+			return true
+		}
+	}
+	return false
+}
+
 func (f *facts) UserDir() string {
 	if f.m.userDir != "" {
 		return f.m.userDir

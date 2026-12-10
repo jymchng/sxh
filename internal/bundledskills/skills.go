@@ -121,11 +121,19 @@ func doctor() Skill {
 		SurvivesKillSwitch:     true,
 		TypedArgsHint:          func(Env) string { return "/status checks your setup if the model can't be reached" },
 		Prompt: func(e Env) string {
-			// "prompt-audit" hands off to the claude-api skill, which sxh
-			// does not ship (Anthropic-specific): Claude Code's text for
-			// an unavailable claude-api skill.
-			if first, _, _ := strings.Cut(strings.TrimSpace(e.Args), " "); first == "prompt-audit" {
-				return text("doctor/prompt-audit.md")
+			// "prompt-audit" hands off to the claude-api skill: its
+			// prompt for the request (with no path, Claude Code's scope
+			// of the session's configuration), or Claude Code's text
+			// when the session has no claude-api skill.
+			if first, rest, _ := strings.Cut(strings.TrimSpace(e.Args), " "); first == "prompt-audit" {
+				if sf, ok := e.Facts.(SkillFacts); !ok || !sf.HasSkill(ClaudeAPIName) {
+					return text("doctor/prompt-audit.md")
+				}
+				args := strings.TrimSpace(e.Args)
+				if strings.TrimSpace(rest) == "" {
+					args = "prompt-audit\n\n" + text("doctor/prompt-audit-scope.md")
+				}
+				return claudeAPI().Render(args, e.Facts)
 			}
 			out := text("doctor/prompt.md")
 			if e.Args != "" {

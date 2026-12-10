@@ -7,19 +7,25 @@
 // allow ("Claude Code" -> "sxh", ~/.claude -> ~/.sxh, .claude/ ->
 // .sxh/, "Claude" the assistant -> "the model", the claude command ->
 // sxh). They live under skills/ and are embedded. A skill with files
-// (dataviz, verify, run, run-skill-generator, update-config) has them
-// written once per daemon to a private directory, and its prompt then
-// starts with "Base directory for this skill: <dir>", as in Claude Code.
+// (dataviz, verify, run, run-skill-generator, claude-api,
+// plugin-authoring) has them written once per daemon to a private
+// directory, and its prompt then starts with "Base directory for this
+// skill: <dir>", as in Claude Code. The claude-api and plugin-authoring
+// files are Claude Code 2.1.339's, unchanged (Anthropic's API reference
+// and Claude Code's mod engine, which sxh does not have).
+//
+// keybindings-help's tables are sxh's keymap (keybindings_test.go
+// regenerates them); init's prompt is instructions.InitPrompt
+// (AGENTS.md).
 //
 // artifacts.go holds the Artifact and DesignSync companions
 // (artifact-design, artifact-diagramming, design-sync), registered by the
 // application with their gates.
 //
-// Claude Code's bundled skills that are not here: claude-api and
-// plugin-authoring (Anthropic-specific references), keybindings-help,
-// schedule (cloud scheduled tasks), the claude-in-chrome and Claude
-// Design skills (Anthropic services); workflow-authoring, deep-research
-// and code-review are other work areas.
+// Claude Code's bundled skills that are not here: schedule (cloud
+// scheduled tasks), the claude-in-chrome and Claude Design skills
+// (Anthropic services); workflow-authoring, deep-research and
+// code-review are other work areas.
 package bundledskills
 
 import (
@@ -154,10 +160,12 @@ func All() []Skill {
 	return []Skill{dataviz(), updateConfig(), verify(), debug(), simplify(), batch(), fewerPermissionPrompts(), doctor(), loop(), run(), runSkillGenerator(), keybindingsHelp(), claudeAPI(), pluginAuthoring(), initSkill()}
 }
 
-// registrationOrder is Claude Code 2.1.337's registration order of its
-// bundled skills, sxh's own included (workflow-authoring and code-review
-// come from other packages; Claude Code's that sxh does not ship are
-// kept so the ranks stay its).
+// registrationOrder is Claude Code 2.1.339's order of its bundled
+// skills in the model's listing, sxh's own included (workflow-authoring
+// and code-review come from other packages; Claude Code's that sxh does
+// not ship are kept so the ranks stay its), then init, its built-in
+// prompt command listed after them (before security-review, which ranks
+// last).
 var registrationOrder = []string{
 	"dataviz", "update-config", "keybindings-help", "code-review", "verify", "debug", "simplify", "batch",
 	"fewer-permission-prompts", "doctor", "loop", "claude-api", "workflow-authoring", "run", "plugin-authoring", "run-skill-generator",

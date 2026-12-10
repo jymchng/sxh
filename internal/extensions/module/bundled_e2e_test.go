@@ -63,6 +63,19 @@ func TestBundledSkills(t *testing.T) {
 	if s := sk["debug"]; s.ModelInvocable || !s.UserInvocable {
 		t.Errorf("skills.list debug = %+v", s)
 	}
+	// keybindings-help is Claude Code's userInvocable: false skill: the
+	// model's, not a slash command.
+	if s := sk["keybindings-help"]; !s.ModelInvocable || s.UserInvocable {
+		t.Errorf("skills.list keybindings-help = %+v", s)
+	}
+	if _, ok := cmds["keybindings-help"]; ok {
+		t.Error("keybindings-help is a slash command")
+	}
+	// /doctor prompt-audit hands off to claude-api.
+	if r, err := e.c.CommandsRender(ctx, sid, "doctor", "prompt-audit src"); err != nil ||
+		!strings.Contains(r.Prompt, "/claude-api\n\n# Building LLM-Powered Applications with Claude") || !strings.HasSuffix(r.Prompt, "## User Request\n\nprompt-audit src") {
+		t.Errorf("doctor prompt-audit = %.300q %v", r.Prompt, err)
+	}
 
 	// Rendering, by alias too.
 	r, err := e.c.CommandsRender(ctx, sid, "proactive", "5m /foo")
@@ -110,8 +123,8 @@ func TestBundledSkills(t *testing.T) {
 	}
 	// Claude Code's registration order, /code-review included; its
 	// built-in /security-review after the skills.
-	if got := strings.Join(order, ","); !strings.HasSuffix(got, "mine,simplify,dataviz,update-config,code-review,fewer-permission-prompts,loop,workflow-authoring,run,security-review") &&
-		!strings.HasSuffix(got, "mine,simplify,dataviz,update-config,code-review,fewer-permission-prompts,loop,run,security-review") {
+	if got := strings.Join(order, ","); !strings.HasSuffix(got, "mine,simplify,dataviz,update-config,keybindings-help,code-review,fewer-permission-prompts,loop,claude-api,workflow-authoring,run,plugin-authoring,init,security-review") &&
+		!strings.HasSuffix(got, "mine,simplify,dataviz,update-config,keybindings-help,code-review,fewer-permission-prompts,loop,claude-api,run,plugin-authoring,init,security-review") {
 		t.Errorf("listing order %s\n%s", got, sys)
 	}
 	for _, hidden := range []string{"- debug:", "- doctor:", "- batch:", "- verify:", "- run-skill-generator:", "MY-SIMPLIFY", "- simplify: Review the changed code"} {
@@ -485,5 +498,37 @@ func TestDoctorCommandSwitch(t *testing.T) {
 	}
 	if _, ok := m["simplify"]; !ok {
 		t.Fatal("the other bundled skills went too")
+	}
+}
+
+// CLAUDE_CODE_DISABLE_CLAUDE_API_SKILL (the settings' env) leaves
+// claude-api out, as Claude Code 2.1.339 registers none; /doctor
+// prompt-audit then says the skill is unavailable.
+func TestClaudeAPISkillSwitch(t *testing.T) {
+	t.Parallel()
+	e := fullEnv(t, nil, nil)
+	ctx := context.Background()
+	if _, err := e.c.WorkspaceTrustSet(ctx, e.ws, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(e.ws, ".sxh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e.write(".sxh/settings.json", `{"env": {"CLAUDE_CODE_DISABLE_CLAUDE_API_SKILL": "1"}}`)
+	sid := e.session(e.c, "admin")
+	cl, err := e.c.CommandsList(ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := commandMap(cl)
+	if _, ok := m["claude-api"]; ok {
+		t.Fatal("/claude-api is listed under CLAUDE_CODE_DISABLE_CLAUDE_API_SKILL")
+	}
+	if _, ok := m["plugin-authoring"]; !ok {
+		t.Fatal("the other bundled skills went too")
+	}
+	r, err := e.c.CommandsRender(ctx, sid, "doctor", "prompt-audit")
+	if err != nil || !strings.HasPrefix(r.Prompt, "Skill: doctor\nI ran `/doctor prompt-audit`") {
+		t.Fatalf("doctor prompt-audit = %.200q %v", r.Prompt, err)
 	}
 }
