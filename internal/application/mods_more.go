@@ -14,10 +14,12 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/mods/events"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
 // SubtypeModRow marks the system item of a plugin's named or notice row
@@ -73,8 +75,8 @@ func (s *Services) appendModRow(ctx context.Context, sessionID string, row event
 	return s.AppendHookRow(ctx, sessionID, "", content)
 }
 
-// takeModNotes are a loop's waiting user rows, as the reminders its next
-// request carries before the prompt.
+// takeModNotes are a loop's waiting user rows, each as "Note from the
+// <plugin> plugin, not from the user:\n<text>".
 func takeModNotes(sessionID string) []string {
 	modNotesMu.Lock()
 	notes := modNotes[sessionID]
@@ -84,10 +86,26 @@ func takeModNotes(sessionID string) []string {
 	for _, n := range notes {
 		text := strings.TrimSpace(n.text)
 		text = strings.TrimSuffix(strings.TrimPrefix(text, "<system-reminder>"), "</system-reminder>")
-		out = append(out, reminder("Note from the "+n.plugin+" plugin, not from the user:\n"+strings.Trim(text, "\n")))
+		out = append(out, "Note from the "+n.plugin+" plugin, not from the user:\n"+strings.Trim(text, "\n"))
 	}
 	return out
 }
+
+// NoticeModNotes is the notice kind of the plugin rows that arrive while
+// a turn runs: Claude Code 2.1.341 sends them in the next request of the
+// turn as a system message right after the tool results (live).
+const NoticeModNotes = "mod_notes"
+
+// modNotesNotice is the mid-turn delivery of plugin rows.
+func (m *modsModule) modNotesNotice(_ context.Context, info agent.TurnInfo, _ string) (string, string, error) {
+	notes := takeModNotes(info.SessionID)
+	if len(notes) == 0 {
+		return "", "", nil
+	}
+	return strings.Join(notes, "\n\n"), fmt.Sprintf("%s#%d", info.TurnID, modNotesSeq.Add(1)), nil
+}
+
+var modNotesSeq atomic.Int64
 
 // withModNotes puts a loop's waiting plugin notes first in a starting
 // prompt's reads.
@@ -101,6 +119,9 @@ func withModNotes(sessionID string, read *mentionRead) *mentionRead {
 	}
 	for i := range read.images {
 		read.images[i].At += len(notes)
+	}
+	for i, n := range notes {
+		notes[i] = reminder(n) // before the prompt, in the user turn
 	}
 	read.texts = append(notes, read.texts...)
 	return read
