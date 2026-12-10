@@ -666,6 +666,7 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			CallID     string `json:"call_id"`
 			Tool       string `json:"tool"`
 			Note       string `json:"note"`
+			ResolvedBy string `json:"resolved_by"`
 		}
 		if e.Decode(&p) != nil {
 			return
@@ -684,6 +685,12 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			return
 		}
 		r.ccDenied(s, p.CallID, p.Tool, p.Note, e)
+		if strings.HasPrefix(p.ResolvedBy, "tool:") {
+			// Denied by the --permission-prompt-tool: Claude Code lists
+			// the call in permission_denials but writes no
+			// permission_denied message.
+			delete(r.cc.pendingDenied, p.CallID)
+		}
 	case "permission.blocked":
 		var p struct {
 			CallID  string `json:"call_id"`

@@ -32,7 +32,9 @@ proxy pointing nowhere; never signed in). For each command:
 - `--permission-prompt-tool` against a small MCP server answering each
   way (allow, allow with `updatedInput`, deny, not JSON, a wrong
   `behavior`, two blocks, `isError`), with the model's view of the
-  result read from the stub.
+  result read from the stub. The parity harness scenario
+  `tests/parity/scenarios/permtool.json` (CI) replays it against
+  Claude Code's capture.
 
 `cc-2.1.339-options.txt` records the commands and options found. Tests
 check sxh's trees against it: `cmd/sxh` (`TestOptionsMatchClaudeCode`:
@@ -68,6 +70,8 @@ and `internal/mcp/mcpcli`. Each allows only the sxh additions listed here.
 | any other answer | the call is denied with `The permission prompt tool returned an invalid permission result. Expected {behavior: 'allow', updatedInput?: object} or {behavior: 'deny', message: string}. updatedPermissions may hold at most 4096 updates, rules and directories in all.` | fixed |
 | the tool's call fails (`isError`) | the call's error `<tool_use_error>Error calling tool (Bash): …</tool_use_error>`, no denial recorded | fixed |
 | no such MCP tool | at start: `Error: MCP tool <name> (passed via --permission-prompt-tool) not found. Available MCP tools: <list\|none>`, status 1 | fixed; a tool of a configured server that is not connected yet is reported the same way when a prompt is asked |
+| the model's tools | the prompt tool is not offered to the model; `AskUserQuestion`, `EnterPlanMode` stay offered in `-p` (the tool answers them) | fixed |
+| stream-json | a call the tool denies is in the result's `permission_denials`, with no `system/permission_denied` message | fixed |
 | a built-in tool's name (`Bash`) | runs, with that tool removed from the session | differs: reported as not found (sxh asks no built-in tool for permission) |
 
 ## Options sxh no longer has

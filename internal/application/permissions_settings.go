@@ -107,6 +107,10 @@ var noPromptTools = map[string]bool{
 	builtin.ToolAskUserQuestion: true, builtin.ToolEnterPlanMode: true, builtin.ToolExitPlanMode: true,
 }
 
+// configPermissionPromptTool is the session config key of
+// --permission-prompt-tool (the extensions module's).
+const configPermissionPromptTool = "permission_prompt_tool"
+
 // writeBlockTools are the tools that move the working directory, which
 // permissions.blockWritesOutsideWorkingDirectories takes out of the offer.
 var writeBlockTools = map[string]bool{builtin.ToolEnterWorktree: true, builtin.ToolExitWorktree: true}
@@ -124,17 +128,21 @@ func (s *Services) filterPermissionTools(ctx context.Context, info agent.TurnInf
 	// A headless session (-p) asks nobody: Claude Code's sdk-cli
 	// entrypoint offers neither the question tool nor EnterPlanMode.
 	noPrompt := v.DenyInsteadOfPrompting
-	headless := false
-	if sess, err := s.SessionGet(ctx, info.SessionID); err == nil && sess.Config[ConfigEntrypoint] == EntrypointHeadless {
-		headless = true
+	headless, promptTool := false, ""
+	if sess, err := s.SessionGet(ctx, info.SessionID); err == nil {
+		headless = sess.Config[ConfigEntrypoint] == EntrypointHeadless
+		// --permission-prompt-tool: Claude Code keeps the question and
+		// plan tools (the tool answers them) and does not offer the
+		// prompt tool itself to the model.
+		promptTool = sess.Config[configPermissionPromptTool]
 	}
-	if !noPrompt && !writes && !headless {
+	if !noPrompt && !writes && !headless && promptTool == "" {
 		return defs
 	}
 	out := make([]tools.Definition, 0, len(defs))
 	for _, d := range defs {
-		if (noPrompt && noPromptTools[d.Name]) || (writes && writeBlockTools[d.Name]) ||
-			(headless && (d.Name == builtin.ToolAskUserQuestion || d.Name == builtin.ToolEnterPlanMode)) {
+		if (noPrompt && noPromptTools[d.Name]) || (writes && writeBlockTools[d.Name]) || d.Name == promptTool ||
+			(headless && promptTool == "" && (d.Name == builtin.ToolAskUserQuestion || d.Name == builtin.ToolEnterPlanMode)) {
 			continue
 		}
 		if headless {
