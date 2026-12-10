@@ -13,6 +13,7 @@ export const register: Register = on => {
     await $.command.register({ name: 'sp', description: 'hanging space' })
     await $.command.register({ name: 'ud', description: 'up and down past a virtual text' })
     await $.command.register({ name: 'sug', description: 'a long suggestion' })
+    for (const n of ['k1', 'k2', 'k3', 'k4']) await $.command.register({ name: n, description: 'caret over ' + n })
     await $.command.register({ name: 'n52', description: 'wrap 52' })
     await $.command.register({ name: 'bgc', description: 'named backgrounds' })
     await $.command.register({ name: 'w2', description: 'wrap with virtual text' })
@@ -67,6 +68,8 @@ export const register: Register = on => {
   on('command.run', { command: 'sp' }, async $ => { await $.prompt.fill({ text: 'x'.repeat(96) + ' z' }); return { text: 'sp' } })
   on('command.run', { command: 'ud' }, async $ => { await $.prompt.fill({ text: 'abcdefgh\n0123456789', cursor: 2, decorations: [{ start: 1, end: 1, virtualText: 'VVVV' }] }); return { text: 'ud' } })
   on('command.run', { command: 'sug' }, async $ => { const r = await $.prompt.suggest({ text: 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJ' }); return { text: 'sug ' + JSON.stringify(r) } })
+  const kd: Record<string, any> = { k1: { color: 'black' }, k2: { color: 'blue', backgroundColor: 'blue' }, k3: { backgroundColor: 'white' }, k4: { color: 'red', backgroundColor: 'green' } }
+  for (const n of ['k1', 'k2', 'k3', 'k4']) on('command.run', { command: n }, async $ => { await $.prompt.fill({ text: 'abc', cursor: 1, decorations: [{ start: 0, end: 3, ...kd[n] }] }); return { text: n } })
   on('command.run', { command: 'paint' }, async $ => {
     await $.prompt.read()
     await $.prompt.fill({ text: 'abc def ghi' })

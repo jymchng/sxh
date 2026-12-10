@@ -1,0 +1,6 @@
+Claude Code 2.1.341, the prompt caret over a decorated run (decoprobe /k1../k4, "abc", cursor 1):
+k1 color black      -> caret cell ESC[7m ESC[39m (the colour dropped: it matches the terminal background)
+k2 color=bg blue    -> caret cell ESC[7m ESC[39m (the colour dropped: it matches the background)
+k3 bg white         -> caret cell ESC[7m ESC[49m (the background dropped: it matches the terminal foreground)
+k4 red on green     -> caret cell ESC[7m, colours kept
+empty box           -> a reverse space after the gutter
