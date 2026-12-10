@@ -1,0 +1,40 @@
+
+
+✻ Baked for 0s · done 7:31 PM
+
+❯ /myskill now
+
+● OK reply.
+
+✻ Baked for 1s · done 7:31 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+  ⎿  Skills restored (myskill, hello)
+
+❯ SLEEPTOOL b1
+
+● Running sleep.
+
+  Ran 1 shell command
+
+❯ SLEEPTOOL b2
+
+● Running sleep.
+
+● Running 1 shell command · 11s…
+  ⎿  $ python3 -c 'import time; time.sleep(240)'; echo slept (10s)
+     (ctrl+b to run in background)
+
+❯ /agents
+
+❯ /memory
+  ⎿  Queued · ctrl+x ctrl+s to send now
+
+✶ Puzzling… (2m 15s · ↓ 20 tokens)
+  ⎿  Tip: Use /btw to ask a side question without interrupting Claude
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Press up to edit queued messages
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · 1 shell · esc to interrupt · ↓ to manage

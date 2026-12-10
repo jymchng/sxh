@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Sonnet 5.5 with medium effort · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/midturn/proj
+
+
+❯ SLEEPTOOL d-status
+
+● Running sleep.
+
+● Waiting 30 seconds · 39s
+  ⎿  $ python3 -c 'import time; time.sleep(90)'; echo slept (32s)
+     (ctrl+b to run in background)
+
+
+
+
+
+
+
+
+
+✢ Nucleating… (47s · ↓ 10 tokens)
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Help  General   Commands   Custom commands
+
+  Claude understands your codebase, makes edits with your permission, and runs commands — right from your terminal.
+
+  Shortcuts
+  ! for shell mode        esc twice to clear input           ctrl+shift+_ to undo
+  / for commands          shift+tab to cycle modes           ctrl+z to suspend
+  @ for file paths        ctrl+o to see full transcript      ctrl+v to paste images
+  /btw for side question  ctrl+t to toggle tasks             alt+p to switch model
+                          backslash (\) then enter to add a  ctrl+s to stash prompt
+                          line                               ctrl+g to edit in $EDITOR
+                                                             /keybindings to customize
+
+  For more help: https://code.claude.com/docs/en/overview
+
+  ←/→ to switch · esc to close

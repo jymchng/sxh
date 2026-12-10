@@ -1,0 +1,40 @@
+
+
+● Running sleep.
+
+  No result recorded for 1 call
+  ⎿  $ python3 -c 'import time; time.sleep(240)'; echo slept
+  ⎿  Interrupted · What should Claude do instead?
+
+∷ See the full changelog at: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
+
+❯ /keybindings
+  ⎿  Created /home/sxh-user1/.cache/midturn/cchome/.claude/keybindings.json with template. Opened in your editor.
+
+❯ /plan
+  ⎿  Turned on plan mode
+
+❯ /branch
+  ⎿  Branched session. You're now in the new one (b889572e-4e35-4783-8265-0b1328f33608). Back to the original: /resume
+     f87da7d3-b18c-4d7c-94c3-8da48dcfb08f, or claude -r f87da7d3-b18c-4d7c-94c3-8da48dcfb08f in a new terminal.
+
+∷ Unknown command: /stop. Did you mean /loop?
+
+∷ Unknown command: /version
+
+❯ /ide
+  ⎿  Couldn't install the Claude Code extension in Cursor:
+     Command failed with ENOENT: cursor --force --install-extension anthropic.claude-code
+     Executable not found in $PATH: "cursor"
+     To install it yourself, see https://code.claude.com/docs/en/vs-code#install-the-extension
+
+❯ /cd /tmp
+  ⎿  Staying in /home/sxh-user1/.cache/midturn/proj
+
+❯ /tui
+  ⎿  Current renderer: fullscreen. Usage: /tui <classic|fullscreen>
+
+──────────────────────────────────────────────────────────────────────────────────────────────── SLEEPTOOL b7 (Branch) ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ plan mode on (shift+tab to cycle)

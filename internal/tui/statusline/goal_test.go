@@ -94,8 +94,8 @@ func TestGoalSegmentOnlyWhileActive(t *testing.T) {
 
 // Claude Code 2.1.336 draws the indicator on the notifications row above
 // the composer, right-aligned with a 2-column margin, after any notice and
-// a dim ` · `; never in the footer. A notice too long for the row wraps
-// above the goal, which is never cut for it.
+// a dim ` · `; never in the footer. A notice too long for the row is cut
+// with "…" (Claude Code 2.1.341); the goal is never cut for it.
 func TestGoalSegmentPlacementAndSeparator(t *testing.T) {
 	g := &state.Goal{Condition: "tests pass", SetAt: now.Add(-3 * time.Minute)}
 	c := goalCtx(map[string]string{"permission_mode": "acceptEdits"}, g)
@@ -114,10 +114,10 @@ func TestGoalSegmentPlacementAndSeparator(t *testing.T) {
 	if !strings.Contains(rows[0], styled) {
 		t.Fatalf("separator is not the dim ` · ` before the indicator in the permission colour:\n%q", rows[0])
 	}
-	// Narrow: the notice wraps, the goal stays whole on the last row.
+	// Narrow: the notice is cut, the goal stays whole on the row.
 	long := "permission modes needs daemon support (permission_modes)"
 	rows = NoticeRows(c, long, 40)
-	if len(rows) < 2 || !strings.HasSuffix(plain(rows[len(rows)-1]), "◎ /goal active (3m)") {
+	if len(rows) != 1 || plain(rows[0]) != "  permission mo… · ◎ /goal active (3m)" {
 		t.Fatalf("narrow: %q", rows)
 	}
 	for _, r := range rows {
@@ -244,5 +244,24 @@ func TestGoalDeadline(t *testing.T) {
 	g = &state.Goal{SetAt: now.Add(3 * time.Second)}
 	if d := GoalDeadline(g, now, false); !d.Equal(now.Add(4 * time.Second)) {
 		t.Fatalf("skewed: +%v", d.Sub(now))
+	}
+}
+
+// A notice too long for the notifications row is cut to one row with "…",
+// a 2-column margin on each side: Claude Code 2.1.341 at 120 columns
+// (docs/cc-parity/captures/cc-2.1.341/midturn-commands/mcp-notice.txt).
+func TestNoticeRowCutsLongNotice(t *testing.T) {
+	c := ctx(sessionWith(nil))
+	long := "No MCP servers loaded. If you just added one, restart Claude Code. If you declined a project's server, run `claude mcp reset-project-choices` first."
+	rows := NoticeRows(c, long, 120)
+	if len(rows) != 1 {
+		t.Fatalf("rows: %q", rows)
+	}
+	want := "  No MCP servers loaded. If you just added one, restart Claude Code. If you declined a project's server, run `claude …"
+	if got := plain(rows[0]); got != want {
+		t.Fatalf("row\n got %q\nwant %q", got, want)
+	}
+	if got := plain(NoticeRows(c, "Session color set to: blue", 120)[0]); got != strings.Repeat(" ", 92)+"Session color set to: blue" {
+		t.Fatalf("short notice: %q", got)
 	}
 }

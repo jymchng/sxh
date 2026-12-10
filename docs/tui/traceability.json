@@ -827,7 +827,7 @@
   },
   "CMD-51": {
     "impl": "internal/tui/app/midturn.go (midTurnCommands: Claude Code 2.1.336 immediate commands plus sxh's steering commands run at once; others are queued and run after the turn); keys.go, shell.go (queueWhileBusy)",
-    "notes": "Commands wait for the turn end unless Claude Code marks them immediate (list in docs/cc-parity/midturn-queue.md); /context waits as in CC. /usage (aliases /cost, /stats) and /effort exist now and run at once (internal/tui/app/midturn.go). Refreshed 2026-12-08: remaining gap: /autocompact does not exist on main (CMD-12). In flight: origin/worktree-agent-commands adds /autocompact and Claude Code 2.1.337's fullscreen immediates (add-dir, config, theme, diff always; help and background without arguments; CMD-65). | owner decision 2026-12-04: sxh-only commands (steer, msg, approvals, interrupt, unqueue, stop-agents, agents, todos, hub, back, profile) run at once mid-turn",
+    "notes": "Commands wait for the turn end unless Claude Code marks them immediate (list in docs/cc-parity/midturn-queue.md); /context waits as in CC. /usage (aliases /cost, /stats) and /effort exist now and run at once (internal/tui/app/midturn.go). Refreshed 2026-12-08: remaining gap: /autocompact does not exist on main (CMD-12). In flight: origin/worktree-agent-commands adds /autocompact and Claude Code 2.1.337's fullscreen immediates (add-dir, config, theme, diff always; help and background without arguments; CMD-65). | owner decision 2026-12-04: sxh-only commands (steer, msg, approvals, interrupt, unqueue, stop-agents, agents, todos, hub, back, profile) run at once mid-turn | 2026-12-10: re-checked live against Claude Code 2.1.341 (CMD-79, CMD-80): /diff is queued, unknown names are queued.",
     "status": "partial",
     "tests": "internal/tui/app: TestTUI5GoldenTasksPane (/tasks opens while turn-1 runs); internal/tui/app: TestMidTurnImmediateCommandRunsAtOnce, TestMidTurnCommandIsQueuedUntilTurnEnd; tests/tui (pty): TestQueuedCommandAndShellRunAfterTurn, internal/tui/app: TestSxhOnlyCommandsRunMidTurn; internal/tui/app: TestMidTurnCommandResultIsTransient; tests/tui (pty): TestImmediateCommandResultIsTransientMidTurn"
   },
@@ -6247,6 +6247,18 @@
     "notes": "",
     "status": "done",
     "tests": "internal/insights: TestLongTranscriptIsSentWhole"
+  },
+  "CMD-79": {
+    "impl": "internal/tui/app/midturn.go (midTurnCommands: Claude Code 2.1.341's immediate set, /diff queued; runLocal answers a queued unknown name with unknownCommand); keys.go (submit queues an unknown name while busy)",
+    "notes": "Checked live against Claude Code 2.1.341 command by command (docs/cc-parity/knowledge/14-tui.md, 'Slash commands typed mid-turn'; captures docs/cc-parity/captures/cc-2.1.341/midturn-commands/). /exit's exit guard stays a deviation (STANCE-02). | owner decision 2026-12-04: sxh-only commands run at once",
+    "status": "done",
+    "tests": "internal/tui/app: TestMidTurnImmediateSet341, TestMidTurnDiffIsQueued, TestMidTurnUnknownCommandWaits, TestMidTurnImmediateCommandRunsAtOnce; tests/tui (pty): TestMidTurnCommandGroups"
+  },
+  "CMD-80": {
+    "impl": "internal/tui/app/local_command.go (midTurnResult, showMidTurn, midTurnDismissals, settingsDismissed, midTurnDismissed); update.go (CloseMsg); cmd_config.go (Settings dialog dismissal by opener); cmd_theme.go; cmd_model.go (no code span in the mid-turn notice; /effort shows no text); effort.go (effortNoticeText); internal/tui/statusline/notice.go (one row, cut with …)",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/app: TestMidTurnDialogDismissedNotice, TestMidTurnModelAndEffortNotices, TestMidTurnCommandResultIsTransient; internal/tui/statusline: TestNoticeRowCutsLongNotice, TestGoalSegmentPlacementAndSeparator; tests/tui (pty): TestMidTurnCommandGroups, TestImmediateCommandResultIsTransientMidTurn"
   },
   "COMPACT-25": {
     "impl": "internal/history summarize.go, summarize_partial.go, testdata/compact-prompt.txt",

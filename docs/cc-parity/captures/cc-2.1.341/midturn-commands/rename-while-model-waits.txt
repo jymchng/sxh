@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Sonnet 5.5 with medium effort · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/midturn/proj
+
+
+❯ SLOWSTREAM go
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+· Vibing… (17s)
+                                                                                     Session renamed to: mid-turn-name
+──────────────────────────────────────────────────────────────────────────────────────────────────────── mid-turn-name ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt

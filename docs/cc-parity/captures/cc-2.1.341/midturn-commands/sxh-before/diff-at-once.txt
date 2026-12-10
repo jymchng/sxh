@@ -1,0 +1,40 @@
+
+✻ Rigged for 2m 8s · done 8:03 PM
+
+❯ SLEEPTOOL y2
+
+● Running sleep.
+
+● Bash(python3 -c 'import time; time.sleep(240)'; echo slept)
+  ⎿  Completed (exit code 0)
+
+● Background command "Wait 30 seconds" completed (exit code 0)
+
+● OK reply.
+
+✻ Snorkeled for 2m 7s · done 8:06 PM
+
+❯ SLEEPTOOL y3
+
+● Running sleep.
+
+  Waiting 30 seconds · 46s
+  ⎿  $ python3 -c 'import time; time.sleep(240)'; echo slept (46s)
+     (ctrl+b to run in background)
+
+∷ Unknown command: /nosuchcmd
+
+❯ /context
+
+❯ /hello world
+
+❯ /myskill now
+  ⎿  Queued · ctrl+x ctrl+s to send now
+
+✶ Tidying… (48s · ↓ 10 tokens · no response for 46s)
+  ⎿  Tip: Start a prompt with ! to run a shell command
+                                    The diff panel shows git changes — the current directory isn't in a git repository
+─────────────────────────────────────────────────────────────────────────────────────── mid-turn-name  ○ low · /effort ─
+❯ Press up to edit queued messages
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt

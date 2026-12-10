@@ -1,0 +1,40 @@
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ System tools: 9.5k (1%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ System tools (deferred): 7.6k (0.8%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ Memory files: 531 (0.1%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ Skills: 1.6k (0.2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝  ⛁ Messages: 2.7k (0.3%)
+                                              ⛶ Free space: 951.4k (95%)
+                                              ⛝ Autocompact buffer: 33k (3%)
+
+     Auto-compact window: 1m tokens (default for an unrecognized model)
+
+     14 skills
+     /context all to expand
+
+❯ /hello world
+
+● OK reply.
+
+✻ Burnished for 3s · done 8:10 PM
+
+❯ /myskill now
+
+● OK reply.
+
+✻ Rigged for 5s · done 8:10 PM
+
+❯ SLEEPTOOL model
+
+● Running sleep.
+
+  Waiting 30 seconds · 12s
+  ⎿  $ python3 -c 'import time; time.sleep(240)'; echo slept (12s)
+     (ctrl+b to run in background)
+
+· Calibrating… (13s · ↓ 10 tokens · no response for 12s)
+  ⎿  Tip: Use /statusline to show your own status line
+                                             Set model to `claude-opus-5-5` and saved as your default for new sessions
+─────────────────────────────────────────────────────────────────────────────────────── mid-turn-name  ○ low · /effort ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · 1 shell · esc to interrupt · ↓ to manage

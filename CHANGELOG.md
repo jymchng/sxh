@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Slash commands typed while a turn runs, as Claude Code 2.1.341** (checked live command by command, CMD-79, CMD-80). `/diff` and unknown names now wait in the queue and run after the turn (`∷ Unknown command: /x` is printed then); a dialog dismissed mid-turn shows Claude Code's text on the notifications row (`Settings dialog dismissed`, `Stats dialog dismissed`, `Config dialog dismissed`, `Help dialog dismissed`, `Permissions dialog dismissed`, `Hooks dialog dismissed`, `Theme picker dismissed`); the `/model` notice shows the model name without backticks; `/effort` mid-turn shows only `<glyph> <level> · may wait for your next message`; a notice too long for its row is cut to one row with `…` instead of wrapping. As in Claude Code, an immediate command's row and output never enter the transcript mid-turn.
+
 ## v0.1.79 — 2026-12-10 — Mods: tools, commands and services (area 2), session wiring (area 3), the TUI surfaces (area 5), area 4 follow-ups; Claude Code 2.1.341 retarget (wave 11: compaction prompts, lower-case hints, repository trust, auto-mode default dialog)
 
 - **Claude Code 2.1.341 (non-mod retarget).** The compaction prompts (full and partial) are 2.1.341's; Bash `run_in_background` has the new text and a timeout over the maximum is cut (`backgroundTimeoutCutToMs`); Read names UTF-32 LE files; TaskCreate without a subject fails with Claude Code's text; accept-edits mode asks before `mv`; a skill, command or agent with over 64 KB of frontmatter is refused; `/code-review`'s REVIEW.md section and `/insights` (a long transcript is sent whole) match captures of 2.1.341.

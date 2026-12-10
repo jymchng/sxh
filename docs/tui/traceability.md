@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 644 | 5 | 1 | 0 | 3 | 653 |
+| P1 | 646 | 5 | 1 | 0 | 3 | 655 |
 | P2 | 238 | 5 | 1 | 0 | 4 | 248 |
 | P3 | 61 | 3 | 2 | 0 | 20 | 86 |
-| all | 1049 | 16 | 4 | 0 | 27 | 1096 |
+| all | 1051 | 16 | 4 | 0 | 27 | 1098 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -241,6 +241,8 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-76 | P2 | both | Every slash command Claude Code 2.1.339 registers is accounted for: built, answered with Claude Code's `isn't… | done | internal/tui/app/cmd_unknown.go (ccServiceCommands: login, mobile/ios/android, passes, pro-trial-expired, setup-bedrock, setup-vertex, claude-api, plugin-authoring); internal/tui/app/cmd_workflow_launch.go (hidden stub) | go test ./internal/tui/app -run 'TestAnthropicOnlyCommandsNotice\|TestWorkflowLaunchExecStub\|TestServiceCommandNotice' | Command list diff against Claude Code 2.1.339 (live menu, live checks, registry): docs/cc-parity/commands-audit.md §10. |
 | CMD-77 | P1 | daemon | /code-review with a REVIEW.md: the prompt section is 2.1.341's (no "Followed REVIEW.md" line to print), captu… | done | internal/codereview/reviewmd.go | internal/codereview: TestReviewMDMatchesClaudeCode | Captures: docs/cc-parity/captures/cc-2.1.341/code-review-reviewmd-sections.json. |
 | CMD-78 | P1 | daemon | /insights sends a long transcript whole to the facets prompt (no chunk summaries). | done | internal/insights/facets.go | internal/insights: TestLongTranscriptIsSentWhole |  |
+| CMD-79 | P1 | TUI | Slash commands typed while a turn runs follow Claude Code 2.1.341's fullscreen renderer command by command: t… | done | internal/tui/app/midturn.go (midTurnCommands: Claude Code 2.1.341's immediate set, /diff queued; runLocal answers a queued unknown name with unknownCommand); keys.go (submit queues an unknown name while busy) | internal/tui/app: TestMidTurnImmediateSet341, TestMidTurnDiffIsQueued, TestMidTurnUnknownCommandWaits, TestMidTurnImmediateCommandRunsAtOnce; tests/tui (pty): TestMidTurnCommandGroups | Checked live against Claude Code 2.1.341 command by command (docs/cc-parity/knowledge/14-tui.md, 'Slash commands typed mid-turn'; captures docs/cc-parity/captures/cc-2.1.341/midturn-commands/). /exit… |
+| CMD-80 | P1 | TUI | An immediate command run while a turn runs leaves no transcript row: its outcome is a notice on the notificat… | done | internal/tui/app/local_command.go (midTurnResult, showMidTurn, midTurnDismissals, settingsDismissed, midTurnDismissed); update.go (CloseMsg); cmd_config.go (Settings dialog dismissal by opener); cmd_theme.go; cmd_model.go (no code span in the mid-turn notice; /effort shows no text); effort.go (effortNoticeText); internal/tui/statusline/notice.go (one row, cut with …) | internal/tui/app: TestMidTurnDialogDismissedNotice, TestMidTurnModelAndEffortNotices, TestMidTurnCommandResultIsTransient; internal/tui/statusline: TestNoticeRowCutsLongNotice, TestGoalSegmentPlacementAndSeparator; tests/tui (pty): TestMidTurnCommandGroups, TestImmediateCommandResultIsTransientMidTurn |  |
 
 ## 1.7 KEY — keybindings
 

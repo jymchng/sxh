@@ -1,0 +1,40 @@
+
+❯ SLEEPTOOL x-effort
+
+● Running sleep.
+
+● Bash(python3 -c 'import time; time.sleep(240)'; echo slept)
+  ⎿  Completed (exit code 0)
+
+● OK reply.
+
+✻ Untangled for 2m 4s · done 7:59 PM
+
+❯ SLEEPTOOL y1
+
+● Running sleep.
+
+● Bash(python3 -c 'import time; time.sleep(240)'; echo slept)
+  ⎿  Moved to the background (↓ to manage)
+
+● Background command "Wait 30 seconds" completed (exit code 0)
+
+● OK reply.
+
+✻ Rigged for 2m 8s · done 8:03 PM
+
+❯ SLEEPTOOL y2
+
+● Running sleep.
+
+  Waiting 30 seconds · 8s
+  ⎿  $ python3 -c 'import time; time.sleep(240)'; echo slept (8s)
+     (ctrl+b to run in background)
+
+· Snorkeling… (11s · ↓ 10 tokens)
+  ⎿  Tip: Use /resume to pick up an earlier session
+
+─────────────────────────────────────────────────────────────────────────────────────── mid-turn-name  ○ low · /effort ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · 1 shell · esc to interrupt · ↓ to manage

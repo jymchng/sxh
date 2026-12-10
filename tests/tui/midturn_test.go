@@ -172,3 +172,53 @@ func TestImmediateCommandResultIsTransientMidTurn(t *testing.T) {
 		t.Fatalf("the command entered the transcript:\n%s", s.Framed())
 	}
 }
+
+// Claude Code 2.1.341 (live 2026-12-10, docs/cc-parity/knowledge/14-tui.md
+// "Slash commands typed mid-turn"), one command of each group typed while
+// the turn runs:
+//   - immediate with a result: /color blue runs at once, its outcome a
+//     notice ("Session color set to: blue"), nothing in the transcript;
+//   - immediate with a dialog: /help opens over the turn, and Esc leaves
+//     "Help dialog dismissed" on the notifications row;
+//   - queued: an unknown name and /diff show in the queue view and run
+//     after the turn, the unknown one answered then with
+//     "Unknown command: /nosuchcmd".
+func TestMidTurnCommandGroups(t *testing.T) {
+	f := newFixture(t)
+	term := f.start(normal)
+	submit(term, "e2e stream")
+	f.d.WaitHeld("stream")
+	term.WaitFlat(streamFirstChunk)
+
+	submit(term, "/color blue")
+	s := term.WaitFor(func(s harness.Screen) bool { return s.Contains("Session color set to: blue") })
+	term.Checkpoint("immediate")
+	if s.Contains("⎿  Session color") || s.Contains(promptGlyph+" /color") {
+		t.Fatalf("the immediate command entered the transcript:\n%s", s.Framed())
+	}
+
+	submit(term, "/help")
+	term.WaitFlat("esc to close")
+	term.Send(harness.KeyEsc)
+	s = term.WaitFor(func(s harness.Screen) bool {
+		return s.Contains("Help dialog dismissed") && !s.Contains("esc to close")
+	})
+	term.Checkpoint("dialog")
+
+	submit(term, "/nosuchcmd")
+	submit(term, "/diff")
+	s = term.WaitFor(func(s harness.Screen) bool {
+		return s.Contains(promptGlyph+" /nosuchcmd") && s.Contains(promptGlyph+" /diff") && s.Contains(" Queued ·")
+	})
+	term.Checkpoint("queued")
+	if s.ContainsFlat("Unknown command") {
+		t.Fatalf("the unknown command was answered mid-turn:\n%s", s.Framed())
+	}
+	f.d.Release("stream")
+	term.WaitFlat(streamCompleteMark)
+	s = term.WaitFor(func(s harness.Screen) bool { return s.ContainsFlat("Unknown command: /nosuchcmd") })
+	term.Checkpoint("after")
+	if end, unk := s.Row(streamCompleteMark), s.Row("Unknown command: /nosuchcmd"); end < 0 || unk < end {
+		t.Fatalf("the unknown command (row %d) was not answered after the turn (row %d):\n%s", unk, end, s.Framed())
+	}
+}

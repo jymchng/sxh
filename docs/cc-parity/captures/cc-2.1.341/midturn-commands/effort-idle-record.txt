@@ -1,0 +1,40 @@
+
+● Running sleep.
+
+  Ran 1 shell command
+
+● Sleep finished.
+
+✻ Churned for 1m 56s · done 7:03 PM
+
+❯ /tui
+  ⎿  Current renderer: fullscreen. Usage: /tui <classic|fullscreen>
+
+❯ SLEEPTOOL five
+
+● Running sleep.
+
+  Ran 1 shell command
+
+● Sleep finished.
+
+✻ Cooked for 1m 52s · done 7:08 PM
+
+❯ SLEEPTOOL p-effort
+
+● Running sleep.
+
+  Ran 1 shell command
+
+● Sleep finished.
+
+✻ Brewed for 2m 17s · done 7:11 PM
+
+❯ /effort medium
+  ⎿  Set effort level to medium (saved as your default for new sessions): Balanced approach with standard implementation
+     and testing
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

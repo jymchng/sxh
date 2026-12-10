@@ -78,6 +78,95 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - `/clear` keeps the permission mode<br>source: [midturn-queue.md#2](../midturn-queue.md)<br>sxh: matching
 - Esc-key decision context fields: isEscapeTaken, isTurnRunning, hasDraft, isViewingAgent, isRepeat, hasHeldMessage, hasQueuedPrompt, hasDetachedToolCall, hasBackgroundWork, hasLoopWakeup, ctrlCKeepsLoopWakeup, limitWait; result "stop-turn"<br>bundle: `JH`<br>source: bundle @~34628500 (checked for this report)<br>sxh: unknown (structure fact: sxh's Esc stack (internal/tui/app/keys.go escape) covers composer/menus, panels, the detailed view, a running turn (stop), a running `!` command, a draft (double press), a pending loop wake-up and idle double Esc; the `JH` context table was not compared field by field (held message, detached tool call, limit wait))
 
+#### Slash commands typed mid-turn (2.1.341, live 2026-12-10)
+
+Claude Code 2.1.341 driven in tmux against the parity stub (isolated
+HOME and config, dummy key, Anthropic's hosts unreachable), each command
+typed while a turn ran a 240 s shell call or waited 30 s on the model.
+Default (fullscreen) renderer unless noted; the classic renderer
+(`tui: "default"`) and 2.1.337 were checked with /color, /effort and
+/model. Captures: [captures/cc-2.1.341/midturn-commands/](../captures/cc-2.1.341/midturn-commands/)
+(sxh before the change: `sxh-before/`). Behaviours: **(a)** runs at once;
+**(b)** queued, runs after the turn; **(c)** queued, then sent to the
+model as a prompt; **(d)** refused with a message; **(e)** opens its
+dialog over the running turn.
+
+- **No transcript row for an immediate command run mid-turn.** In both
+  renderers and in 2.1.337, the command's row and output never enter the
+  transcript, not even when the turn ends: the session file records
+  nothing (an idle run records the caveat, `<command-name>` and
+  `<local-command-stdout>`). The outcome is a notification: right-aligned
+  on the row above the composer (fullscreen) or at the right of the
+  footer (classic), for about 8 s. A notification longer than the row is
+  cut to one row with `…`, from column 2 (116 cells at 120 columns). The
+  owner's report (row and output placed above the running turn's live
+  part) was not reproduced in any of these runs.
+- A dialog dismissed mid-turn leaves its onDone text as the notification
+  (`Settings dialog dismissed`, …); idle, the fullscreen renderer drops
+  it (no row, no notification).
+- Queued entries show in the transcript area above the spinner, each
+  `❯ /name args`, the last with `⎿  Queued · ctrl+x ctrl+s to send now`;
+  the composer reads `Press up to edit queued messages`. After the turn
+  they run one by one in typing order, each alone, with their usual rows.
+- The spinner and the running turn are untouched by an immediate command
+  (the dialog takes the composer's place; the spinner keeps counting).
+
+| Command | Claude Code 2.1.341 mid-turn | Outcome shown | Source | sxh |
+|---|---|---|---|---|
+| /model | (e) picker over the turn; a cached conversation asks `Switch model?` | notice `Set model to Sonnet 5.5 and saved as your default for new sessions` (no code span; the record would have one); confirmed after the turn ended: no row either | [live] | matching (was: notice with the code span) |
+| /model sonnet | (e) `Switch model?` confirm, then as above | as above | [live] | matching |
+| /effort low | (a) | no text; the effort notice `○ low · may wait for your next message` (2.1.337 showed the `Set effort level…` text, cut) | [live], [bundle] `may wait for your next message` | matching (was: the `Set effort level…` text, wrapped, and `· /effort`) |
+| /effort (slider) | (e) | Esc: `Cancelled` | [live 2.1.339] | matching |
+| /color blue | (a) | `Session color set to: blue` | [live] | matching |
+| /rename x | (a) | `Session renamed to: x`; the name on the composer rule | [live] | matching |
+| /status | (e) Settings on Status | Esc: `Settings dialog dismissed` | [live] | matching (was: nothing) |
+| /usage, /cost | (e) Settings on Usage | Esc: `Settings dialog dismissed` | [live] | matching (was: nothing) |
+| /stats | (e) Settings on Stats | Esc: `Stats dialog dismissed` | [live] | matching (was: nothing) |
+| /config, /settings | (e) Settings on Config (first Esc leaves a field) | Esc: `Config dialog dismissed` | [live] | matching (was: nothing) |
+| /help | (e) Help | Esc: `Help dialog dismissed` | [live] | matching (was: nothing) |
+| /help \<args\> | (b) | — | [bundle 2.1.336] | matching |
+| /permissions, /allowed-tools | (e) | Esc: `Permissions dialog dismissed` | [live] | matching (was: nothing) |
+| /hooks | (e) | Esc: `Hooks dialog dismissed` | [live] | matching (was: nothing) |
+| /theme | (e) picker | Esc: `Theme picker dismissed` | [live] | matching (was: nothing) |
+| /mcp (no servers) | (a) | `No MCP servers loaded. If you just added one, restart Claude Code. …` cut to one row with `…` | [live] | matching (was: wrapped on two rows) |
+| /tasks, /bashes | (e) | Esc: nothing | [live] | matching |
+| /btw q | (e) side-answer panel | Esc: nothing | [live] | matching mid-turn; the panel's placement differs in general (see the /btw rows) |
+| /add-dir /tmp | (e) trust question | Esc: `Did not add /tmp as a working directory.` | [live] | matching |
+| /add-dir | (e) path input | Esc: `Did not add a working directory.` | [live] | matching |
+| /sandbox | (e) | Esc: nothing | [live] | matching |
+| /workflows | (e) | Esc: `Dynamic workflows dialog dismissed` | [live] | matching |
+| /autocompact | (e) slider | Esc: `Auto-compact window for <model> unchanged: auto (400k tokens)` | [live] | matching (sxh names the model and its window) |
+| /feedback, /bug | (a)/(d) disabled by `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`: `/feedback has been disabled via …` | notice | [live] | matching (sxh's form opens when not disabled; Esc `Feedback cancelled`) |
+| /fast | (e) | Esc: `Fast mode OFF` (fast mode unavailable here) | [live] | matching (sxh's state differs: `Kept Fast mode OFF`) |
+| /focus | (a) | `Focus view enabled` | [live] | matching |
+| /skills | (e) | Esc: `No changes` | [live] | matching |
+| /plugin, /plugins | (e) | Esc: nothing | [live] | matching |
+| /goal \<cond\> | (a) goal set at once, `◎ /goal active` | `❯ Goal set: <cond>` queued and taken at the next tool round | [live] | matching |
+| /background | (a) the whole session moves to the background at once (`backgrounded · <id>`, the terminal is freed) | — | [live] | matching (sxh detaches; owner stance STANCE-02) |
+| /exit, /quit | (a) exits at once; with a running shell first `Background work is running` / `Exit and stop tasks` / `Move to background and exit` / `Stay` | — | [live] | deviation by owner stance STANCE-02 (detach, no guard) |
+| /context | (b) | its usage block after the turn | [live] | matching |
+| /clear, /new | (b) | after the turn | [live] | matching |
+| /compact | (b) | `Compacted (ctrl+o to see full summary)` after the turn | [live] | matching |
+| /memory | (b) | the Memory dialog after the turn | [live] | matching |
+| /agents | (b) `The /agents wizard has been removed.` after the turn | — | [live] | sxh-only pane, runs at once (owner decision 2026-12-04) |
+| /rewind, /checkpoint, /undo | (b) | after the turn | [live] | matching |
+| /resume, /continue | (b) | picker after the turn (`Resume cancelled`) | [live] | matching |
+| /diff | (b), in and out of a git repository | after the turn | [live] | matching (was: (a)) |
+| /vim, /output-style | (b) | after the turn | [live] | matching |
+| /tui | (b) | `Current renderer: fullscreen. …` after the turn | [live] | matching |
+| /init | (c) | its prompt turn after the turn | [live] | matching |
+| /review, /simplify, /loop 5m … | (c) | prompt turns after the turn | [live] | matching (skills) |
+| custom command `/hello world`, skill `/myskill now` | (c) | each its own turn after the turn, in typing order | [live] | matching |
+| /export, /copy, /doctor, /statusline, /release-notes, /keybindings, /plan, /branch, /ide, /cd, /terminal-setup, /privacy-settings | (b) | after the turn, each alone (`/keybindings` opens the editor, `/plan` `Turned on plan mode`, `/cd /tmp` its trust question) | [live] | matching (commands sxh lacks are answered as unknown or `isn't available`, after the turn) |
+| unknown name (`/stop`, `/version`, `/todos`) | (b) queued as `❯ /stop` | after the turn: `∷ Unknown command: /stop. Did you mean /loop?` | [live] | matching (was: answered at once) |
+| sxh-only /interrupt (/stop), /steer, /unqueue, /approvals, /stop-agents, /todos, /hub, /back, /msg, /profile, /remove-dir | — (Claude Code has none) | — | — | run at once (owner decision 2026-12-04) |
+
+Commands Claude Code lists that this isolated run could not exercise
+(they need a login, Anthropic's services or a network: /login, /logout,
+/upgrade, /remote-control, /install-github-app, /teleport, /voice, …)
+were not typed; sxh answers them as `isn't available` (CMD-76), after the
+turn when typed mid-turn.
+
 #### `!` bash mode (2.1.336)
 
 - `respondToBashCommands` (default on): after the command the model is queried unless it was interrupted, backgrounded or aborted. There is no `❯` row for the follow-up<br>bundle: `processBashCommand`<br>source: [midturn-queue.md#6 B1-B2](../midturn-queue.md)<br>sxh: matching (shell_respond)
