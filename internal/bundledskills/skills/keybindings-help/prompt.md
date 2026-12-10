@@ -234,6 +234,9 @@ Besides these, `"command:<name>"` runs the slash command `/<name>` (for example 
 | `app:diffFileListUp` | `ctrl+up`, `alt+up` | `global` | Scroll the diff panel's file list up |
 | `app:diffFileListDown` | `ctrl+down`, `alt+down` | `global` | Scroll the diff panel's file list down |
 | `task:background` | `ctrl+b`, `ctrl+x ctrl+b` | `global` | Move the running shell command to the background |
+| `abovePrompt:focus` | `ctrl+x tab` | `global` | Move the focus to the band above the prompt, then each open pane, then back to the prompt |
+| `pane:close` | `ctrl+x x` | `global` | Close the focused pane |
+| `abovePrompt:toggle` | `ctrl+x ctrl+a` | `global` | Fold or unfold the band above the prompt |
 | `scroll:prevPrompt` | `alt+{` | `global` | Scroll to the previous prompt |
 | `scroll:nextPrompt` | `alt+}` | `global` | Scroll to the next prompt |
 | `composer:submit` | `enter` | `composer` | Submit, or queue while a turn runs |
@@ -409,3 +412,5 @@ Besides these, `"command:<name>"` runs the slash command `/<name>` (for example 
 | `footer:focus` | (none) | — | Focus the footer tasks/agents pill |
 | `historySearch:prev` | (none) | — | Newer prompt |
 | `hub:sessions` | (none) | — | Open the sessions browser (also /resume) |
+| `pane:next` | (none) | — | Show the next open pane |
+| `pane:previous` | (none) | — | Show the previous open pane |
