@@ -138,6 +138,7 @@ func (s *Session) Render(ctx context.Context, p RenderParams) (*dto.ModsRenderRe
 		r.Cached = true
 		return &r, nil
 	}
+	gen0, all0 := s.gen, s.allGen
 	s.mu.Unlock()
 	d, res, keeps, reads, err := s.draw(ctx, h, p)
 	if err != nil {
@@ -160,8 +161,19 @@ func (s *Session) Render(ctx context.Context, p RenderParams) (*dto.ModsRenderRe
 		rd[refKey(r)] = true
 		fam[r.Plugin+"."+r.Key] = true
 	}
-	in.entry = &entry{digest: digest, result: res, reads: rd, families: fam, keeps: keeps}
+	// A write the drawing may have read landed while it was drawn: the
+	// answer goes out (its handlers held) but is not kept, and clients
+	// are told to ask again.
+	stale := s.staleSince(gen0, all0, key, rd, fam)
+	if !stale {
+		in.entry = &entry{digest: digest, result: res, reads: rd, families: fam, keeps: keeps}
+	} else {
+		in.entry = nil
+	}
 	s.mu.Unlock()
+	if stale {
+		s.invalidated(p.Plugin, p.Component, p.RequestID)
+	}
 	return res, nil
 }
 
@@ -489,7 +501,9 @@ func intOr(p *int) float64 {
 
 func (s *Session) dropInstance(surface, component, plugin, requestID string) {
 	s.mu.Lock()
-	if in := s.instances[instanceKey(surface, component, plugin, requestID)]; in != nil {
+	k := instanceKey(surface, component, plugin, requestID)
+	s.logSet(setRec{instance: k})
+	if in := s.instances[k]; in != nil {
 		in.entry = nil
 	}
 	s.mu.Unlock()

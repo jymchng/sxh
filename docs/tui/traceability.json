@@ -5874,7 +5874,7 @@
     "impl": "internal/mods/render/session.go List",
     "notes": "",
     "status": "done",
-    "tests": "TestKeysAndList, TestModsRoutes"
+    "tests": "TestKeysAndList, TestModsRoutes, TestBindAfterLoad"
   },
   "MOD-63": {
     "impl": "internal/mods/render/render.go Render",
@@ -5886,7 +5886,7 @@
     "impl": "internal/mods/render/session.go OnStateSet, InvalidateAll",
     "notes": "",
     "status": "done",
-    "tests": "TestBandDrawPressInvalidate"
+    "tests": "TestBandDrawPressInvalidate, TestStateSetDuringDraw"
   },
   "MOD-65": {
     "impl": "internal/mods/render/elements.go",
@@ -5986,7 +5986,7 @@
   },
   "MOD-81": {
     "impl": "internal/mods/render/panememory.go GlobalPaneMemory; surface.go Open, ClosePane",
-    "notes": "~/.sxh.json pluginPanes.asked",
+    "notes": "~/.sxh.json pluginPanes.asked, a list of {plugin, id}",
     "status": "done",
     "tests": "TestPaneAskedAcrossSessions"
   },

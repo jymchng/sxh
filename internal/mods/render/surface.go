@@ -230,7 +230,7 @@ func (s *Session) Open(ctx context.Context, plugin string, a PaneArgs, asked boo
 	}
 	if p != nil && p.Plugin != plugin {
 		s.mu.Unlock()
-		return nil, paneHeld(a.ID, p.Plugin)
+		return nil, &host.Refusal{Reason: PaneHeld(plugin, "ui.open", a.ID, p.Plugin)}
 	}
 	mem := s.Memory
 	key := plugin + "\x00" + a.ID
@@ -328,7 +328,7 @@ func (s *Session) ClosePane(id, by, origin string, value host.Value) error {
 	}
 	if by != "" && p.Plugin != by {
 		s.mu.Unlock()
-		return paneHeld(id, p.Plugin)
+		return &host.Refusal{Reason: PaneHeld(by, "ui.close", id, p.Plugin)}
 	}
 	s.panes = append(s.panes[:idx:idx], s.panes[idx+1:]...)
 	p.closed(origin, value)
@@ -709,24 +709,19 @@ func (s *Session) Reload(ctx context.Context, name string) error {
 	return nil
 }
 
-// paneTooNarrow is the reason an unasked open waits: the width now and
-// the floor it fell under (Claude Code's pieces "waits unplaced (",
-// " columns (unasked below ", ", an id the person opened before",
-// "): placed when the person opens it, or when the terminal is widened
-// to "; the joins are sxh's).
+// paneTooNarrow is the reason an unasked open waits (Claude Code's
+// text, live-captures §6): the floor it fell under and the width now.
 func paneTooNarrow(columns int, once bool) string {
 	floor, why := PaneUnasked, ""
 	if once {
 		floor, why = PaneAsked, ", an id the person opened before"
 	}
-	return fmt.Sprintf("waits unplaced (%d columns (unasked below %d%s)): placed when the person opens it, or when the terminal is widened to %d columns", columns, floor, why, floor)
+	return fmt.Sprintf("unasked below %d columns (%d now%s): placed when the person opens it, or when the terminal is widened to %d columns", floor, columns, why, floor)
 }
 
-// PaneHeld refuses an open or close of a pane another plugin holds
-// (Claude Code's pieces `pane "<id>" is held by` and "pick another id,
-// or wait until"; the joins are sxh's).
-func PaneHeld(id, plugin string) string {
-	return fmt.Sprintf("pane %q is held by %s: pick another id, or wait until %s closes it", id, plugin, plugin)
+// PaneHeld refuses caller's open or close (method "ui.open" or
+// "ui.close") of a pane another plugin holds, placed or waiting
+// (Claude Code's text, live-captures §6).
+func PaneHeld(caller, method, id, holder string) string {
+	return fmt.Sprintf("%s: %s: pane %q is held by %s: pick another id, or wait until %s closes it (host check)", caller, method, id, holder, holder)
 }
-
-func paneHeld(id, plugin string) error { return &host.Refusal{Reason: PaneHeld(id, plugin)} }

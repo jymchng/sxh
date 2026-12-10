@@ -64,6 +64,15 @@ type Session struct {
 	resolvedRefs []*host.FuncRef
 	resolving    chan struct{}
 
+	// Writes since a drawing began (render.go stale): gen counts
+	// $.state writes and dropped instances, logged in sets; allGen counts
+	// drops of every drawing.
+	gen uint64
+	// unboundChange: OnChange came before Bind.
+	unboundChange bool
+	allGen        uint64
+	sets          []setRec
+
 	invMu      sync.Mutex
 	invLast    time.Time
 	invPending bool
@@ -101,7 +110,15 @@ func (s *Session) Bind(h *host.Host) {
 			s.Memory = GlobalPaneMemory{Home: sxhhome.For(dir)}
 		}
 	}
+	missed := s.unboundChange
+	s.unboundChange = false
 	s.mu.Unlock()
+	// The host loaded its mods before it was bound (host.Sessions.Open
+	// loads, then the caller binds): the change it reported then is
+	// told now, with the sites the loaded hooks draw.
+	if missed {
+		s.OnChange()
+	}
 }
 
 // Close forgets the session (its host closed).
@@ -222,6 +239,7 @@ func (s *Session) OnStateSet(ref host.StateRef) {
 	key := refKey(ref)
 	family := ref.Plugin + "." + ref.Key
 	s.mu.Lock()
+	s.logSet(setRec{key: key, family: family, whole: ref.ID == ""})
 	var stale []*instance
 	for k, in := range s.instances {
 		if in.entry == nil {
@@ -261,6 +279,7 @@ func (s *Session) invalidated(plugin, component, requestID string) {
 // sites); sooner calls fold into one.
 func (s *Session) InvalidateAll() {
 	s.mu.Lock()
+	s.allGen++
 	for _, in := range s.instances {
 		in.entry = nil
 	}
@@ -295,6 +314,14 @@ func (s *Session) InvalidateAll() {
 // and panes with it; clients get mods.changed.
 func (s *Session) OnChange() {
 	h := s.Host()
+	if h == nil {
+		// Not bound yet: a list told now would name no mod (Bind
+		// reports it).
+		s.mu.Lock()
+		s.unboundChange = true
+		s.mu.Unlock()
+		return
+	}
 	loaded := map[string]bool{}
 	if h != nil {
 		for _, m := range h.Mods() {
@@ -306,6 +333,7 @@ func (s *Session) OnChange() {
 		in.release()
 	}
 	s.instances = map[string]*instance{}
+	s.allGen++
 	var goneStatus []string
 	for p := range s.statuses {
 		if !loaded[p] {
@@ -497,3 +525,46 @@ func trimTo(s string, n int) string {
 }
 
 func lower(s string) string { return strings.ToLower(s) }
+
+// setRec is one write a drawing in flight may have read.
+type setRec struct {
+	gen         uint64
+	key, family string
+	whole       bool   // a write of the whole family (no id)
+	instance    string // a dropped instance
+}
+
+const maxSets = 512
+
+// logSet records a write (s.mu held).
+func (s *Session) logSet(r setRec) {
+	s.gen++
+	r.gen = s.gen
+	s.sets = append(s.sets, r)
+	if len(s.sets) > maxSets {
+		s.sets = append(s.sets[:0:0], s.sets[len(s.sets)-maxSets/2:]...)
+	}
+}
+
+// staleSince reports whether a drawing begun at gen0/all0 that read rd
+// (refs) and fam (families) for instance key missed a write (s.mu held).
+func (s *Session) staleSince(gen0, all0 uint64, key string, rd, fam map[string]bool) bool {
+	if s.allGen != all0 {
+		return true
+	}
+	if s.gen == gen0 {
+		return false
+	}
+	if len(s.sets) == 0 || s.sets[0].gen > gen0+1 {
+		return true // the log no longer reaches back: assume the worst
+	}
+	for _, r := range s.sets {
+		if r.gen <= gen0 {
+			continue
+		}
+		if r.instance == key || rd[r.key] || (r.whole && fam[r.family]) {
+			return true
+		}
+	}
+	return false
+}
