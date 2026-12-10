@@ -246,6 +246,9 @@ func (s *Session) PermissionMode() string { return s.info.Config["permission_mod
 // Config returns a session config value ("" when unset).
 func (s *Session) Config(key string) string { return s.info.Config[key] }
 
+// Meta returns a session metadata value ("" when unset).
+func (s *Session) Meta(key string) string { return s.info.Metadata[key] }
+
 // Conn returns the connection state.
 func (s *Session) Conn() Conn { return s.conn }
 
@@ -378,6 +381,11 @@ func (s *Session) putApproval(a *Approval) *Approval {
 // SandboxNetworkTool is the tool name of the sandbox proxy's question
 // about a host (the daemon's permissions.SandboxNetworkTool).
 const SandboxNetworkTool = "SandboxNetworkAccess"
+
+// WorktreeTrustTool is the tool name of EnterWorktree's question before
+// it uses a worktree of a repository that is not trusted (the daemon's
+// permissions.WorktreeTrustTool); its input is {path, repository}.
+const WorktreeTrustTool = "WorktreeTrust"
 
 // linkApproval associates an approval with its tool call: by call_id when
 // the daemon sends one, else with the newest unresolved call of the same

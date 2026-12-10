@@ -720,6 +720,8 @@ the source uses a Claude Code name that has no entry.
 | `SXH_SESSIONEND_HOOKS_TIMEOUT_MS` | `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS` | reads | time budget of SessionEnd hooks in milliseconds (default 1.5 s, or the largest hook timeout up to 60 s; at most an hour) |
 | `SXH_BUBBLEWRAP` | `CLAUDE_CODE_BUBBLEWRAP` | reads | set (any value) inside a bubblewrap sandbox: the superuser may use --dangerously-skip-permissions |
 | `SXH_DISABLE_DANGEROUS_RM_TIMEOUT` | `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT` | reads | the confirmation of a critical removal waits for an answer in auto and bypass mode, instead of blocking the request after 2 minutes |
+| `SXH_CUSTOM_HEADERS_HELPER_TTL_MS` | `CLAUDE_CODE_CUSTOM_HEADERS_HELPER_TTL_MS` | reads | how long the headers printed by customHeadersHelper are kept, milliseconds (default 300000) |
+| `SXH_DISABLE_ACCOUNT_DIALOG` | `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG` | reads | 1 lets -p --resume go on with a session that began with another API key (as --allow-account-switch) |
 | `SXH_API_KEY_HELPER_TTL_MS` | `CLAUDE_CODE_API_KEY_HELPER_TTL_MS` | reads | how long a key printed by apiKeyHelper is kept, milliseconds (default 300000); a provider's apiKeyHelperTtl wins |
 | `SXH_RESUME_TOKEN_THRESHOLD` | `CLAUDE_CODE_RESUME_TOKEN_THRESHOLD` | reads | conversation size in tokens from which resuming an idle session asks first (default 100000) |
 | `SXH_RESUME_THRESHOLD_MINUTES` | `CLAUDE_CODE_RESUME_THRESHOLD_MINUTES` | reads | idle minutes before the resume size notice applies, when longer than the prompt cache lifetime |

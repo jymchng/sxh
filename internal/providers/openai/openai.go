@@ -60,6 +60,9 @@ type Options struct {
 	// (maxTokensField: max_completion_tokens for OpenAI's reasoning
 	// models on api.openai.com and Azure, max_tokens elsewhere).
 	MaxTokensField string
+	// HeaderHelper supplies headers added to every request (a provider's
+	// customHeadersHelper; providers.HTTPOptions.HeaderHelper).
+	HeaderHelper func(ctx context.Context, refresh bool) (http.Header, error)
 }
 
 // Adapter is the OpenAI-compatible provider.
@@ -93,7 +96,7 @@ func New(opts Options) *Adapter {
 	if base == "" {
 		base = "https://api.openai.com/v1"
 	}
-	hc := providers.HTTPOptions{Client: opts.Client, HeaderTimeout: opts.Timeout, IdleTimeout: opts.IdleTimeout, FromEnv: opts.FromEnv}
+	hc := providers.HTTPOptions{Client: opts.Client, HeaderTimeout: opts.Timeout, IdleTimeout: opts.IdleTimeout, FromEnv: opts.FromEnv, HeaderHelper: opts.HeaderHelper}
 	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, key: opts.Key, model: opts.Model, http: hc, effort: opts.EffortMap, header: opts.Header.Clone(),
 		cacheControl: opts.CacheControl, promptCacheKey: opts.PromptCacheKey, retention: opts.PromptCacheRetention,
 		tokensField: opts.MaxTokensField}

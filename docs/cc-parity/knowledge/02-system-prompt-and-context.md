@@ -119,3 +119,10 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - Total tokens reminder: `<total_tokens>N tokens left</total_tokens>` at the end of the system prompt and after tool batches/user prompts. Env CLAUDE_CODE_TOTAL_TOKENS_REMINDER (and _BUDGET, _AFTER_USER_TURN) wins over the setting. The default is padded-countdown only for models with the total_tokens_reminder capability; budget 15000000. sonnet-5-5, opus-5-5, fable-5-2, mythos-5-2 and unknown models lack the capability<br>bundle: `Too, Tne, jMn, Eoo, Fv`<br>source: [internal/settings/compact.go:L198-270](../../../internal/settings/compact.go); [internal/application/tokenreminder.go:L20](../../../internal/application/tokenreminder.go)<br>sxh: matching (v0.1.39, CONF-180)
 - The TUI never shows the total tokens reminder, ctrl+o view included<br>source: [CHANGELOG.md#v0.1.39 fixes](../../../CHANGELOG.md)<br>sxh: matching (REND-25)
 - Owner-listed deliberate prompt differences: the identity line; no attribution; the statusline-setup agent describes sxh's input; claude-code-guide drops the plugin-eval topic; the fast-mode Vertex variant does not apply<br>source: [ANSWERS.md#2026-12-08 (prompt alignment status)](../../../ANSWERS.md)<br>sxh: deviation (owner)
+
+
+## Changed in 2.1.340 and 2.1.341 (checked 2026-12-10)
+
+From [diff-2.1.339-2.1.341.md](../diff-2.1.339-2.1.341.md) and the side-by-side captures in [captures/cc-2.1.341/](../captures/cc-2.1.341/).
+
+- 2.1.341, live: the main-session "# auto memory" section, whose "Step 1 … frontmatter format" sentence the bundle now assembles from pieces, reads the same as in 2.1.339 (diff Q4)<br>source: live<br>sxh: matching

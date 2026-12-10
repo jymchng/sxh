@@ -77,7 +77,14 @@ func linearTrust(ctx context.Context, link daemonlink.Link, info dialogs.TrustIn
 	for _, p := range dialogs.TrustText(info, tcaps.Home) {
 		fmt.Fprintln(out, p)
 	}
-	fmt.Fprint(out, "Trust this folder? Type yes to trust it, or press Enter to exit: ")
+	switch {
+	case info.OffersContinue():
+		fmt.Fprint(out, "Trust the repository? Type yes to trust it, or press Enter to continue without trusting it: ")
+	case info.AsksRepository():
+		fmt.Fprint(out, "Trust this folder and its repository? Type yes to trust them, or press Enter to exit: ")
+	default:
+		fmt.Fprint(out, "Trust this folder? Type yes to trust it, or press Enter to exit: ")
+	}
 	var line []byte
 	for b := make([]byte, 1); len(line) < 64; {
 		n, err := in.Read(b)
@@ -94,6 +101,9 @@ func linearTrust(ctx context.Context, link daemonlink.Link, info dialogs.TrustIn
 	switch strings.ToLower(strings.TrimSpace(string(line))) {
 	case "y", "yes":
 	default:
+		if info.OffersContinue() {
+			return true, exitOK // the folder is trusted; nothing is recorded
+		}
 		return false, exitOK
 	}
 	if info.Home {
@@ -106,7 +116,7 @@ func linearTrust(ctx context.Context, link daemonlink.Link, info dialogs.TrustIn
 	}
 	sctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	if err := link.Call(sctx, "workspace.trust.set", map[string]any{"path": info.Path, "trusted": true}, nil); err != nil {
+	if err := link.Call(sctx, "workspace.trust.set", map[string]any{"path": info.TrustPath(), "trusted": true}, nil); err != nil {
 		fmt.Fprintln(out, "sxh: workspace.trust.set failed:", err)
 		return false, exitError
 	}

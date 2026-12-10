@@ -407,9 +407,9 @@ const minListRows = 5
 
 func (p *Picker) hint(w int) string {
 	if w < 50 {
-		return "Enter to save · Esc to cancel"
+		return "enter to save · esc to cancel"
 	}
-	return "Enter to select and save · Esc to cancel"
+	return "enter to select and save · esc to cancel"
 }
 
 func (p *Picker) Height(env dialogs.Env, w int) int {

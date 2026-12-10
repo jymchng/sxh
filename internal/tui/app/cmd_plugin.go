@@ -387,7 +387,7 @@ func (m *Model) pluginIntent(msg tea.Msg) tea.Cmd {
 				"  URL:     https://example.com/marketplace.json",
 				"  Folder:  ./path/to/marketplace",
 			},
-			Hint: "Enter to add · Esc to cancel",
+			Hint: "enter to add · esc to cancel",
 			Submit: func(value string) tea.Cmd {
 				return call(m, "plugin.marketplace.add", map[string]any{"session_id": m.sid(), "source": strings.TrimSpace(value)}, said("plugin.marketplace.add"))
 			},

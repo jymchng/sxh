@@ -442,16 +442,16 @@ func (e *Editor) hint() string {
 	switch e.step {
 	case stepName:
 		if strings.TrimSpace(e.name) == "" {
-			return "Esc to cancel"
+			return "esc to cancel"
 		}
-		return "Enter to continue · Esc to cancel"
+		return "enter to continue · esc to cancel"
 	case stepColor:
 		if _, err := theme.ParseColor(e.field); err == nil && strings.TrimSpace(e.field) != "" {
-			return "Enter to save · Esc to go back"
+			return "enter to save · esc to go back"
 		}
-		return "Esc to go back"
+		return "esc to go back"
 	}
-	return "Enter to edit · Tab to reset · Esc to close"
+	return "enter to edit · tab to reset · esc to close"
 }
 
 func (e *Editor) Height(env dialogs.Env, w int) int {

@@ -27,12 +27,12 @@ var sxhCommands = map[string]bool{
 }
 
 // TestOptionsMatchClaudeCode: every option and command of Claude Code
-// 2.1.339 (root, hidden ones included, and each subcommand but mcp and
+// 2.1.341 (root, hidden ones included, and each subcommand but mcp and
 // plugin, which their packages check, and auto-mode,
 // which internal/cli checks) is sxh's, and sxh has no other
 // but its documented additions.
 func TestOptionsMatchClaudeCode(t *testing.T) {
-	f, err := os.Open("../../docs/cc-parity/cc-2.1.339-options.txt")
+	f, err := os.Open("../../docs/cc-parity/cc-2.1.341-options.txt")
 	if err != nil {
 		t.Fatal(err)
 	}

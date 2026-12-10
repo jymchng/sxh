@@ -2,9 +2,13 @@ package providers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
+
+	"github.com/sxh-io/sxh/internal/netx"
 )
 
 // KeyFunc supplies the API key of a request when it does not come from
@@ -18,6 +22,52 @@ type KeyFunc func(ctx context.Context, refresh bool) (string, error)
 // KeyFunc, and a 401 answer is retried once with a refreshed key when
 // that key is another one.
 func SendWithKey(ctx context.Context, hopts HTTPOptions, key KeyFunc, static string, build func(key string) (*http.Request, error)) (*http.Response, error) {
+	if hopts.HeaderHelper != nil {
+		inner := build
+		var extra http.Header
+		// A failed run sends the request without the helper's headers.
+		helped := func(refresh bool) {
+			h, err := hopts.HeaderHelper(ctx, refresh)
+			if err != nil {
+				slog.Warn(err.Error())
+			}
+			extra = h
+		}
+		helped(false)
+		build = func(k string) (*http.Request, error) {
+			req, err := inner(k)
+			if err != nil || len(extra) == 0 {
+				return req, err
+			}
+			for n, vs := range extra {
+				req.Header[n] = append([]string(nil), vs...)
+			}
+			return req, nil
+		}
+		// Requests that carry the headers follow no redirect.
+		c := hopts.Client
+		if c == nil {
+			c = netx.ClientFor(ctx, 0)
+		}
+		cc := *c
+		cc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		hopts.Client = &cc
+		resp, err := sendWithKey(ctx, hopts, key, static, build)
+		if err != nil || (resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusForbidden) {
+			return noRedirect(resp, err, len(extra) > 0)
+		}
+		// 401 or 403: the helper runs again, and the request is sent
+		// once more with its new headers.
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8192))
+		resp.Body.Close()
+		helped(true)
+		resp, err = sendWithKey(ctx, hopts, key, static, build)
+		return noRedirect(resp, err, len(extra) > 0)
+	}
+	return sendWithKey(ctx, hopts, key, static, build)
+}
+
+func sendWithKey(ctx context.Context, hopts HTTPOptions, key KeyFunc, static string, build func(key string) (*http.Request, error)) (*http.Response, error) {
 	k := static
 	if k != "" {
 		key = nil
@@ -47,4 +97,19 @@ func SendWithKey(ctx context.Context, hopts HTTPOptions, key KeyFunc, static str
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8192))
 	resp.Body.Close()
 	return hopts.Send(req)
+}
+
+// ErrHelperRedirect is the error of a redirect answer to a request that
+// carries a customHeadersHelper's headers (Claude Code 2.1.341: such
+// requests follow no redirect).
+var ErrHelperRedirect = errors.New("Redirects are not followed with customHeadersHelper set")
+
+// noRedirect refuses a redirect answer when the request carried the
+// helper's headers.
+func noRedirect(resp *http.Response, err error, helped bool) (*http.Response, error) {
+	if err == nil && helped && resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		resp.Body.Close()
+		return nil, ErrHelperRedirect
+	}
+	return resp, err
 }

@@ -195,8 +195,10 @@ func TestReviewMDFixtures(t *testing.T) {
 }
 
 // TestReviewMDMatchesClaudeCode compares the REVIEW.md section with what
-// Claude Code 2.1.337's own code prints for the same repositories
-// (testdata/reviewmd_golden.json).
+// Claude Code prints for the same repositories
+// (testdata/reviewmd_golden.json: 2.1.337's own code, then 2.1.341's
+// prompts captured live over these fixtures, which match sxh's sections
+// for every repository; REVIEWMD_UPDATE=1 rewrites the file).
 func TestReviewMDMatchesClaudeCode(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -227,10 +229,20 @@ func TestReviewMDMatchesClaudeCode(t *testing.T) {
 		md := findReviewMD(context.Background(), env, c.c.Range)
 		got := ""
 		if md != nil {
-			got = md.section(env, c.c.Fork, c.c.Text)
+			got = md.section(env)
+		}
+		if os.Getenv("REVIEWMD_UPDATE") != "" {
+			golden[c.c.Name] = got
+			continue
 		}
 		if got != want {
 			t.Errorf("%s:\n got %q\nwant %q", c.c.Name, got, want)
+		}
+	}
+	if os.Getenv("REVIEWMD_UPDATE") != "" {
+		b, _ := json.MarshalIndent(golden, "", " ")
+		if err := os.WriteFile("testdata/reviewmd_golden.json", append(b, '\n'), 0o644); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

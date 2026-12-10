@@ -280,14 +280,14 @@ func (d *SetupConsent) View(env Env, w, h int) []string {
 		body = append(body, row(i, l, values[i]))
 	}
 	body = append(body, "", row(3, "Continue", ""))
-	mid := "Space to toggle"
+	mid := "space to toggle"
 	switch d.focus {
 	case 0:
 		mid = g.Left + "/" + g.Right + " to adjust"
 	case 3:
-		mid = "Enter to continue"
+		mid = "enter to continue"
 	}
-	return setupFrame(env, setupLook{upper: true}, SetupTitle, "", body, []string{g.Up + "/" + g.Down + " to navigate", mid, "Esc to cancel"}, w, h)
+	return setupFrame(env, setupLook{upper: true}, SetupTitle, "", body, []string{g.Up + "/" + g.Down + " to navigate", mid, "esc to cancel"}, w, h)
 }
 
 // ---- a question with options (existing entries, the offer) ----
@@ -296,10 +296,12 @@ func (d *SetupConsent) View(env Env, w, h int) []string {
 // entries and the offer.
 type SetupChoice struct {
 	id, title, body string
-	look            setupLook
-	sel             *Select
-	sent            bool
-	answer          func(value string, esc bool) tea.Msg
+	// esc is the hint's Esc part ("esc to cancel" when empty).
+	esc    string
+	look   setupLook
+	sel    *Select
+	sent   bool
+	answer func(value string, esc bool) tea.Msg
 }
 
 // NewSetupExisting asks whether to add to the user's autoMode entries or
@@ -344,7 +346,7 @@ func (d *SetupChoice) Height(env Env, w int) int      { return len(d.View(env, w
 
 // HandleAction implements Dialog.
 func (d *SetupChoice) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd) {
-	if d.sent {
+	if d.sent || (d.sel.HideIndexes && digitKey(key)) {
 		return true, nil
 	}
 	switch d.sel.Action(a, key) {
@@ -369,7 +371,11 @@ func (d *SetupChoice) View(env Env, w, h int) []string {
 	for _, l := range d.sel.View(env.Theme, g, max1(w-1)) {
 		body = append(body, " "+l)
 	}
-	return setupFrame(env, d.look, d.title, "", body, []string{"Enter to confirm", "Esc to cancel"}, w, h)
+	esc := d.esc
+	if esc == "" {
+		esc = "esc to cancel"
+	}
+	return setupFrame(env, d.look, d.title, "", body, []string{"enter to confirm", esc}, w, h)
 }
 
 // ---- review ----
@@ -503,7 +509,7 @@ func (d *SetupReview) View(env Env, w, h int) []string {
 		body = append(body, lines...)
 	}
 	body = append(body, opts...)
-	return setupFrame(env, setupLook{}, setupReviewTitle, "", body, []string{"Enter to confirm", "Esc to cancel"}, w, h)
+	return setupFrame(env, setupLook{}, setupReviewTitle, "", body, []string{"enter to confirm", "esc to cancel"}, w, h)
 }
 
 func pluralWord(n int, one, many string) string {
@@ -649,15 +655,15 @@ func (d *SetupFlagged) View(env Env, w, h int) []string {
 		}
 		// The button follows the rules without a blank row, in bold.
 		bold := th.Spec(theme.Text)
-		mid := "Space to toggle"
+		mid := "space to toggle"
 		if d.cursor == len(d.rules) {
 			bold = th.Spec(theme.Suggestion)
-			mid = "Enter to confirm"
+			mid = "enter to confirm"
 			body = append(body, "  "+sug(g.Prompt)+"    "+bold.Merge(theme.Spec{Bold: true}).Render("Remove selected"))
 		} else {
 			body = append(body, "       "+bold.Merge(theme.Spec{Bold: true}).Render("Remove selected"))
 		}
-		return setupFrame(env, setupLook{}, setupPickTitle, setupPickSub, body, []string{g.Up + "/" + g.Down + " to navigate", mid, "Esc to skip"}, w, h)
+		return setupFrame(env, setupLook{}, setupPickTitle, setupPickSub, body, []string{g.Up + "/" + g.Down + " to navigate", mid, "esc to skip"}, w, h)
 	}
 	var body []string
 	for _, l := range setupText(setupFlagBody, w) {
@@ -675,7 +681,7 @@ func (d *SetupFlagged) View(env Env, w, h int) []string {
 	for _, l := range d.sel.View(th, g, max1(w-1)) {
 		body = append(body, " "+l)
 	}
-	return setupFrame(env, setupLook{}, setupFlagTitle, "", body, []string{"Enter to confirm", "Esc to skip"}, w, h)
+	return setupFrame(env, setupLook{}, setupFlagTitle, "", body, []string{"enter to confirm", "esc to skip"}, w, h)
 }
 
 // ---- the running scan ----
@@ -733,7 +739,7 @@ func (d *SetupScan) View(env Env, w, h int) []string {
 		body = append(body, "  "+th.Render(theme.Subtle, strings.TrimPrefix(l, "  ")))
 	}
 	tail := []string{""}
-	for _, l := range setupHintRows(g, []string{g.Left + " to go back", "x to stop", "Enter/Space to close", "Esc to close"}, w) {
+	for _, l := range setupHintRows(g, []string{g.Left + " to go back", "x to stop", "enter/space to close", "esc to close"}, w) {
 		tail = append(tail, th.Render(theme.Subtle, l))
 	}
 	if room := max(h-len(tail), 1); len(body) > room {

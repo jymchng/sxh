@@ -287,3 +287,49 @@ func TestManagedMarketplacePolicy(t *testing.T) {
 		t.Fatal("an empty allow list allowed a source")
 	}
 }
+
+// Claude Code 2.1.341: a blockedMarketplaces file or directory entry with
+// a full or ~/ path matches other spellings of the same path; a path
+// with a folder named ~ is blocked while such an entry is set; a
+// strictKnownMarketplaces pathPattern never matches ".." or ~ folders.
+func TestBlockedMarketplacePathSpellings(t *testing.T) {
+	m, _, _ := fixture(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	managed := os.Getenv(settings.EnvManagedFile)
+	write(t, managed, `{"blockedMarketplaces":[{"source":"directory","path":"~/Market/tools"},{"source":"directory","path":"rel/x"}]}`)
+	m.Settings = NewFileSettings(m.Project)
+	for _, p := range []string{
+		home + "/Market/tools", home + "/market/TOOLS/", home + "/Market/./tools", home + "/Market/x/../tools",
+		home + "/Market/tools. ", home + "/Mar​ket/tools", "~/Market/tools/",
+		"Rel/X/", // a relative entry ignores the name differences
+	} {
+		if err := m.CheckPolicy(Source{Source: SourceDirectory, Path: p}); err == nil {
+			t.Errorf("%q is not blocked", p)
+		}
+	}
+	for _, p := range []string{home + "/Market/other", "/elsewhere/rel/x"} {
+		if err := m.CheckPolicy(Source{Source: SourceDirectory, Path: p}); err != nil {
+			t.Errorf("%q: %v", p, err)
+		}
+	}
+	// A relative source resolving to the entry from the project folder.
+	write(t, managed, `{"blockedMarketplaces":[{"source":"directory","path":"`+filepath.Join(m.Project, "mk")+`"}]}`)
+	m.Settings = NewFileSettings(m.Project)
+	if err := m.CheckPolicy(Source{Source: SourceDirectory, Path: "mk"}); err == nil {
+		t.Error("relative source not blocked")
+	}
+	if err := m.CheckPolicy(Source{Source: SourceDirectory, Path: "/p/~/mk"}); err == nil {
+		t.Error("a folder named ~ is not blocked")
+	}
+	write(t, managed, `{"strictKnownMarketplaces":[{"source":"pathPattern","pathPattern":".*"}]}`)
+	m.Settings = NewFileSettings(m.Project)
+	for _, p := range []string{"/a/../b", "/a/~/b"} {
+		if err := m.CheckPolicy(Source{Source: SourceDirectory, Path: p}); err == nil {
+			t.Errorf("strict pathPattern matched %q", p)
+		}
+	}
+	if err := m.CheckPolicy(Source{Source: SourceDirectory, Path: "/a/b"}); err != nil {
+		t.Error(err)
+	}
+}

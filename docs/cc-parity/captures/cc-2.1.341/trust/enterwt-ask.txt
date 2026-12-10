@@ -1,0 +1,50 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Sonnet 4.6 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/w11/repos/r7
+
+
+❯ please enter nested worktree
+
+● Entering worktree(/home/sxh-user1/.cache/w11/repos/r7/inner-wt)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Claude Code wants to use a worktree of:
+
+ /home/sxh-user1/.cache/w11/repos/r7/inner-wt
+
+ This directory is part of the repository at /home/sxh-user1/.cache/w11/repos/r7/inner. Trusting it trusts that whole
+ repository, including its other worktrees and subdirectories.
+
+ You haven't trusted this repository. Is this a directory you created or one you trust?
+ Claude Code'll be able to read, edit, and execute files here. Its settings, hooks, and git config can run commands. A
+ Yes is saved for later sessions.
+
+ Security guide
+
+ ❯ No, don't use it
+   Yes, trust this repository
+
+ enter to confirm · esc to cancel

@@ -179,6 +179,13 @@ type SessionModel struct {
 	AssumedContextWindow int64 `json:"assumed_context_window,omitempty"`
 	// Priced is true when the selected model has a price list.
 	Priced bool `json:"priced"`
+	// KeyFingerprint is a short salted hash of the API key the session's
+	// provider sends now, and KeyFingerprintAtStart the one recorded by
+	// the session's first turn (feature api_key_fingerprint). Both are
+	// empty when the key does not come from an environment variable.
+	// Never the key itself.
+	KeyFingerprint        string `json:"key_fingerprint,omitempty"`
+	KeyFingerprintAtStart string `json:"key_fingerprint_at_start,omitempty"`
 }
 
 // UsageTotals aggregates model usage. The four token figures are

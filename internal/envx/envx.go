@@ -46,6 +46,8 @@ type Alias struct {
 // fails when a Claude Code name in the source has no entry.
 var Aliases = []Alias{
 	// Settings, MCP and terminal.
+	{"SXH_CUSTOM_HEADERS_HELPER_TTL_MS", "CLAUDE_CODE_CUSTOM_HEADERS_HELPER_TTL_MS", Read, "how long the headers printed by customHeadersHelper are kept, milliseconds (default 300000)"},
+	{"SXH_DISABLE_ACCOUNT_DIALOG", "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG", Read, "1 lets -p --resume go on with a session that began with another API key (as --allow-account-switch)"},
 	{"SXH_API_KEY_HELPER_TTL_MS", "CLAUDE_CODE_API_KEY_HELPER_TTL_MS", Read, "how long a key printed by apiKeyHelper is kept, milliseconds (default 300000); a provider's apiKeyHelperTtl wins"},
 	{"SXH_RESUME_TOKEN_THRESHOLD", "CLAUDE_CODE_RESUME_TOKEN_THRESHOLD", Read, "conversation size in tokens from which resuming an idle session asks first (default 100000)"},
 	{"SXH_RESUME_THRESHOLD_MINUTES", "CLAUDE_CODE_RESUME_THRESHOLD_MINUTES", Read, "idle minutes before the resume size notice applies, when longer than the prompt cache lifetime"},

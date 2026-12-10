@@ -49,7 +49,7 @@ func TestQuestionPreviewSideBySide(t *testing.T) {
 	if !strings.Contains(got, want) {
 		t.Fatalf("view:\n%s\nwant:\n%s", got, want)
 	}
-	if !strings.Contains(got, "↑/↓ to navigate · Enter to select · n to add notes · Esc to cancel") {
+	if !strings.Contains(got, "↑/↓ to navigate · enter to select · n to add notes · esc to cancel") {
 		t.Fatalf("hint:\n%s", got)
 	}
 	// Focus follows: List's preview, then none for Plain.
@@ -87,7 +87,7 @@ func TestQuestionPreviewNotesAndAnnotations(t *testing.T) {
 	q, e := previewPane(t)
 	act(t, e, q, key("n"))
 	got := plain(q.View(e, 80, 40))
-	if !strings.Contains(got, "Notes: Add notes on this design…") || !strings.Contains(got, "Enter or Esc to finish the notes") {
+	if !strings.Contains(got, "Notes: Add notes on this design…") || !strings.Contains(got, "enter or esc to finish the notes") {
 		t.Fatalf("notes focused:\n%s", got)
 	}
 	typeText(t, e, q, "keep 2 jk")

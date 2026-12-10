@@ -15,6 +15,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -146,6 +147,67 @@ func wtEnterIsolatedText(ctx context.Context, cwd string) string {
 	return wtEnterIsolated + wtEnterIsolatedOther
 }
 
+// nestedRepository is the repository (its main worktree's folder) that
+// path belongs to, when that repository is inside dir and is not dir's
+// own; the caller checks that path is one of its worktrees.
+func nestedRepository(ctx context.Context, dir, path string) string {
+	canon := func(p string) string {
+		if real, err := filepath.EvalSymlinks(p); err == nil {
+			return filepath.Clean(real)
+		}
+		return filepath.Clean(p)
+	}
+	cpath, cdir := canon(path), canon(dir)
+	repo := workspace.RepoKey(ctx, cpath)
+	if repo == cdir || !strings.HasPrefix(repo, cdir+string(filepath.Separator)) || workspace.RepoKey(ctx, cdir) == repo {
+		return ""
+	}
+	return repo
+}
+
+// worktreeTruster is the trust module, as EnterWorktree uses it.
+type worktreeTruster interface {
+	Trusted(ctx context.Context, path string) (bool, error)
+	TrustFolder(ctx context.Context, path, by string) error
+}
+
+// askWorktreeTrust asks the user before EnterWorktree uses a worktree of
+// a repository that is not trusted (Claude Code 2.1.341). Yes records
+// the repository as trusted; No refuses the call (the user's refusal
+// stops the turn). asked is false when nothing needs asking.
+func (m *workspaceModule) askWorktreeTrust(ctx context.Context, cc tools.CallContext, path, repo string) (res tools.Result, asked bool) {
+	t, ok := m.s.Module("trust").(worktreeTruster)
+	if !ok {
+		return tools.Result{}, false
+	}
+	if yes, err := t.Trusted(ctx, repo); err == nil && yes {
+		return tools.Result{}, false
+	}
+	if m.s.perms == nil {
+		r, _ := wtError("Cannot enter worktree: the repository at %s is not trusted.", repo)
+		return r, true
+	}
+	input, _ := json.Marshal(map[string]any{"path": path, "repository": repo})
+	approved, reason, err := m.s.perms.Check(ctx, tools.CheckRequest{
+		SessionID: cc.SessionID, TurnID: cc.TurnID, CallID: cc.CallID,
+		Tool: permissions.WorktreeTrustTool, Operation: "trust", Resource: repo,
+		RequestedBy: builtin.ToolEnterWorktree, Input: input, Summary: path,
+		Effects: []tools.Effect{tools.EffectAgent},
+	})
+	switch {
+	case err != nil:
+		r, _ := wtError("Cannot enter worktree: %v", err)
+		return r, true
+	case !approved:
+		return tools.Result{Output: reason, IsError: true}, true
+	}
+	if err := t.TrustFolder(ctx, repo, "EnterWorktree"); err != nil {
+		r, _ := wtError("Cannot enter worktree: the repository at %s could not be trusted: %v", repo, err)
+		return r, true
+	}
+	return tools.Result{}, false
+}
+
 // EnterWorktree implements builtin.WorktreeMover.
 func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Workspace, req builtin.WorktreeEnter) (tools.Result, error) {
 	s := m.s
@@ -182,6 +244,18 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 		info, found, err := workspace.FindWorktree(ctx, top, p)
 		if err != nil {
 			return wtError("Cannot enter worktree: %s", err.Error())
+		}
+		if !found && prev == nil {
+			// On first entry from the launch directory, a worktree of a
+			// repository nested inside it (multi-repo workspace).
+			if nested := nestedRepository(ctx, cur, p); nested != "" {
+				if ni, ok, _ := workspace.FindWorktree(ctx, nested, p); ok {
+					if res, asked := m.askWorktreeTrust(ctx, cc, ni.Path, nested); asked {
+						return res, nil
+					}
+					info, found, st.RepoRoot = ni, true, nested
+				}
+			}
 		}
 		if !found {
 			return wtError("Cannot enter worktree: %s is not a registered worktree of %s. Run 'git -C %s worktree list' to see registered worktrees.", req.Path, top, top)

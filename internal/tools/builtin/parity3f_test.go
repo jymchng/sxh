@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/scheduler"
+	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/workspace"
 )
 
 // schedMem is a scheduler.Store in memory.
@@ -192,7 +194,7 @@ func TestBashBackgroundLimitTexts(t *testing.T) {
 	if !strings.Contains(def.Description, "re-invokes you when it exits. With it, `timeout` is how long the command may run in the background (default 1800000, max 7200000); at that limit it is stopped and you are re-invoked. No `&` needed.") {
 		t.Fatalf("description:\n%s", def.Description)
 	}
-	if !strings.Contains(string(def.InputSchema), "Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 1800000 ms, max 7200000 ms).") {
+	if !strings.Contains(string(def.InputSchema), "Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 1800000 ms, max 7200000 ms). A longer `timeout` is cut to the max. If a command needs longer, say so before starting it, or run it as steps that each fit. The user can raise the longest `timeout` allowed with BASH_MAX_TIMEOUT_MS in Claude Code's environment or settings; exporting it in a shell command has no effect.") {
 		t.Fatalf("schema:\n%s", def.InputSchema)
 	}
 	if d := (&executeShell{cfg: ShellConfig{Runner: stubRunner{}}}).Definition(); strings.Contains(d.Description, "how long the command may run in the background") {
@@ -205,5 +207,27 @@ func TestBashBackgroundLimitTexts(t *testing.T) {
 	bg.ForMessage, bg.Auto = true, false
 	if got := backgroundedText(bg, ""); !strings.Contains(got, "If it is still running after 30m in the background (plus the timeout it was started with, up to the background maximum), it will be stopped and you will be notified.") {
 		t.Fatalf("moved-for-message text: %s", got)
+	}
+}
+
+// BG-07: a background command whose `timeout` is over the background
+// maximum runs with the maximum, and its result says so in Claude Code
+// 2.1.341's backgroundTimeoutCutToMs; a timeout within it sets nothing.
+func TestBashBackgroundTimeoutCut(t *testing.T) {
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sh := &executeShell{ws: ws, cfg: ShellConfig{Runner: stubRunner{}, BackgroundLimit: 30 * time.Minute, BackgroundMax: 2 * time.Hour}}
+	ctx := tools.WithCall(context.Background(), tools.CallContext{SessionID: "ses_1", CallID: "c1"})
+	for timeout, want := range map[float64]any{9000000: int64(7200000), 60000: nil} {
+		in, _ := json.Marshal(map[string]any{"command": "true", "run_in_background": true, "timeout": timeout})
+		res, err := sh.Execute(ctx, in)
+		if err != nil || res.IsError {
+			t.Fatalf("timeout %v: %v %+v", timeout, err, res)
+		}
+		if got := res.Data["backgroundTimeoutCutToMs"]; got != want {
+			t.Errorf("timeout %v: backgroundTimeoutCutToMs = %v, want %v", timeout, got, want)
+		}
 	}
 }

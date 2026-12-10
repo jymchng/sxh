@@ -94,6 +94,11 @@ type SessionModel struct {
 	ContextWindow int    `json:"context_window,omitempty"`
 	MaxOutput     int    `json:"max_output,omitempty"`
 	Priced        bool   `json:"priced"`
+	// KeyFingerprint is a short salted hash of the API key the session's
+	// provider sends now; KeyFingerprintAtStart the one the session
+	// began with (feature api_key_fingerprint). Never the key.
+	KeyFingerprint        string `json:"key_fingerprint,omitempty"`
+	KeyFingerprintAtStart string `json:"key_fingerprint_at_start,omitempty"`
 }
 
 // ModelList is the result of model.list.

@@ -86,12 +86,27 @@ const (
 	EffortFromModelSetting = "model_setting" // modelSettings.<model>.effortLevel
 	EffortFromSetting      = "setting"       // effortLevel
 	EffortFromCap          = "cap"           // clamped by maxEffortLevel
+	EffortFromLocked       = "locked"        // the managed lockedEffortLevel
 )
+
+// LockedEffort is the managed lockedEffortLevel ("" when unset): the
+// level that applies instead of /effort, --effort, the environment,
+// effortLevel and the effort of skills and agents (Claude Code 2.1.340).
+// The table reads the key from the managed settings only.
+func (s *Snapshot) LockedEffort() string {
+	if v, sc := s.String(KeyLockedEffort); sc == ScopeManaged && effortRank(v) >= 0 && v != "max" {
+		return v
+	}
+	return ""
+}
 
 // EffortSource is Effort with the source of the level: one of the
 // EffortFrom* names, or "" when no level is set (the model's default).
 func (s *Snapshot) EffortSource(model, explicit string) (string, string) {
 	e, src := explicit, EffortFromSession
+	if l := s.LockedEffort(); l != "" {
+		e, src = l, EffortFromLocked
+	}
 	entry := s.modelEntry(model)
 	if e == "" {
 		if v, ok := entry["effortLevel"].(string); ok && effortRank(v) >= 0 {

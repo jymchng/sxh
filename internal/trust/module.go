@@ -31,6 +31,7 @@ func init() {
 // Module is the workspace trust application module.
 type Module struct {
 	svc      *Service
+	app      *application.Services
 	required bool
 }
 
@@ -42,7 +43,7 @@ func (m *Module) Name() string { return ModuleName }
 // with CodeUntrustedWorkspace, unless the client says it cannot ask
 // (application.CreateOptions.AllowUntrusted).
 func (m *Module) Init(s *application.Services) error {
-	m.svc = New(s.DB())
+	m.svc, m.app = New(s.DB()), s
 	if l := sxhhome.For(s.Config().DataDir); l.Valid() {
 		m.svc.SetGlobalFile(l.GlobalFile())
 	}
@@ -69,6 +70,16 @@ func (m *Module) Required() bool { return m.required }
 // Trusted reports whether a trust decision covering path trusts it.
 func (m *Module) Trusted(ctx context.Context, path string) (bool, error) {
 	return m.svc.Trusted(ctx, path)
+}
+
+// TrustFolder records path as trusted (by names who decided), and the
+// settings follow at once, as workspace.trust.set does.
+func (m *Module) TrustFolder(ctx context.Context, path, by string) error {
+	if _, err := m.svc.Set(ctx, path, true, by); err != nil {
+		return err
+	}
+	m.app.WorkspaceTrustChanged()
+	return nil
 }
 
 func (m *Module) checkCreate(ctx context.Context, opts application.CreateOptions) error {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/tui/state"
 	"strings"
 	"testing"
 	"time"
@@ -441,4 +442,33 @@ func TestModsPluginHeader(t *testing.T) {
 	if strings.Join(act, ",") != "guard,hello" {
 		t.Fatalf("active = %v", act)
 	}
+}
+
+// MOD-139: $.session.load from rows: the daemon's rewind asks this
+// client for session.rewind {to_item_id}, the conversation only, with
+// the plugin's "rewound the conversation"; its branch switches to the
+// fork with /branch's line as the plugin's notice.
+func TestModsLoadRowsRewindAndBranch(t *testing.T) {
+	f := modsFixture(t, 120, 40, nil, nil)
+	for _, g := range []string{"session_fork", "session_rewind"} {
+		f.m.o.Caps.Features[g] = true
+	}
+	f.link.Respond("mods.reply", map[string]any{})
+	f.link.Respond("session.rewind", map[string]any{"rewind_id": "rw1", "mode": "conversation"})
+	modsEvent(f, "mods.client_call", map[string]any{"session_id": "ses-1", "call_id": "c1", "plugin": "lab", "kind": "session.load",
+		"args": map[string]any{"session_id": "ses-1", "rewind_item": "itm_2", "position": "after"}})
+	var p map[string]any
+	lastParams(t, f.link, "session.rewind", &p)
+	if p["to_item_id"] != "itm_2" || p["position"] != "after" || p["mode"] != "conversation" || p["session_id"] != "ses-1" {
+		t.Fatalf("rewind params %v", p)
+	}
+	f.mustContain("lab: rewound the conversation")
+
+	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-fork", Name: "b", WorkspacePath: "/w", Status: "ACTIVE"}}
+	modsEvent(f, "mods.client_call", map[string]any{"session_id": "ses-1", "call_id": "c2", "plugin": "lab", "kind": "session.load",
+		"args": map[string]any{"branch": "ses-fork", "from": "ses-1"}})
+	if f.m.s.ID() != "ses-fork" {
+		t.Fatalf("not switched: %s", f.m.s.ID())
+	}
+	f.mustContain("lab: Branched session. You're now in the new one (ses-fork).", "/resume ses-1, or `sxh -r ses-1`")
 }

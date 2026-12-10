@@ -501,7 +501,7 @@ func insideWorkspace(root, arg string) (string, bool) {
 }
 
 // WorkspaceFileCommand reports whether cmd consists only of common file
-// commands (mkdir, touch, mv, cp, rm, rmdir), optionally mixed with
+// commands (mkdir, touch, cp, rm, rmdir), optionally mixed with
 // read-only commands, whose every path argument stays inside the workspace
 // root and touches neither a protected path nor the root itself. Such
 // commands are auto-approved in acceptEdits mode.
@@ -519,7 +519,8 @@ func WorkspaceFileCommand(cmd, root string) bool {
 		if argv[0] == "cd" {
 			return false // later relative paths would no longer be checkable
 		}
-		if !fileCommands[argv[0]] {
+		// Claude Code 2.1.340: accept edits asks before every mv.
+		if !fileCommands[argv[0]] || argv[0] == "mv" {
 			if readOnlySegment(argv) {
 				continue
 			}

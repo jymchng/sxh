@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"unicode/utf8"
 )
 
@@ -148,45 +147,11 @@ func transcriptText(l *Log) string {
 	return strings.Join(lines, "\n")
 }
 
-const (
-	longTranscript = 30000
-	chunkSize      = 25000
-)
-
-// summarizeChunk is Claude Code's At: a 3-5 sentence summary of a
-// transcript chunk, or the chunk's first 2000 characters on failure.
-func summarizeChunk(ctx context.Context, model Model, chunk string) string {
-	text, err := model(ctx, chunkPrompt+chunk, 500)
-	if err != nil || strings.TrimSpace(text) == "" {
-		return clip(chunk, 2000)
-	}
-	return text
-}
-
-// sessionText is Claude Code's It: the transcript, or the summaries of
-// its chunks when it is long.
-func sessionText(ctx context.Context, model Model, l *Log) string {
-	t := transcriptText(l)
-	r := []rune(t)
-	if len(r) <= longTranscript {
-		return t
-	}
-	var chunks []string
-	for i := 0; i < len(r); i += chunkSize {
-		chunks = append(chunks, string(r[i:min(i+chunkSize, len(r))]))
-	}
-	sums := make([]string, len(chunks))
-	var wg sync.WaitGroup
-	for i, c := range chunks {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			sums[i] = summarizeChunk(ctx, model, c)
-		}()
-	}
-	wg.Wait()
-	lines := append(header(ExtractMeta(l)), "[Long session - "+strconv.Itoa(len(chunks))+" parts summarized]", "")
-	return strings.Join(lines, "\n") + strings.Join(sums, "\n\n---\n\n")
+// sessionText is the transcript the facets prompt reads: Claude Code
+// 2.1.341 sends the whole of it, a long one too (2.1.339 summarized a
+// long transcript chunk by chunk first; captured live).
+func sessionText(_ context.Context, _ Model, l *Log) string {
+	return transcriptText(l)
 }
 
 var jsonObject = regexp.MustCompile(`(?s)\{.*\}`)

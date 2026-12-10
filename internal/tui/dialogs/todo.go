@@ -141,7 +141,7 @@ func (Todos) View(env Env, w, h int) []string {
 			}
 		}
 	}
-	f := Frame{RuleTok: theme.Rule, Margin: 2, Hint: "Esc to close"}
+	f := Frame{RuleTok: theme.Rule, Margin: 2, Hint: "esc to close"}
 	if h > 0 && f.Height(len(body)) > h {
 		keep := max(h-f.Height(0)-1, 1)
 		if keep < len(body) {

@@ -202,7 +202,7 @@
          "type": "string"
         },
         "run_in_background": {
-         "description": "Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 600000 ms, max 7200000 ms).",
+         "description": "Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 600000 ms, max 7200000 ms). A longer `timeout` is cut to the max. If a command needs longer, say so before starting it, or run it as steps that each fit. The user can raise the longest `timeout` allowed with BASH_MAX_TIMEOUT_MS in \u003cproduct\u003e's environment or settings; exporting it in a shell command has no effect.",
          "type": "boolean"
         },
         "timeout": {
@@ -564,11 +564,11 @@
  "exit_code": 0,
  "stdout": {
   "api_error_status": null,
-  "duration_api_ms": 319,
-  "duration_ms": 1303,
+  "duration_api_ms": 102,
+  "duration_ms": 805,
   "fast_mode_disabled_reason": "sdk_opt_in_required",
   "fast_mode_state": "off",
-  "first_content_frame_ms": 1191,
+  "first_content_frame_ms": 797,
   "is_error": false,
   "modelUsage": {
    "claude-sonnet-4-5": {
@@ -622,10 +622,10 @@
   },
   "subtype": "success",
   "terminal_reason": "completed",
-  "time_to_request_ms": 981,
+  "time_to_request_ms": 704,
   "total_cost_usd": 0.00045000000000000004,
-  "ttft_ms": 1192,
-  "ttft_stream_ms": 1190,
+  "ttft_ms": 798,
+  "ttft_stream_ms": 797,
   "type": "result",
   "usage": {
    "cache_creation": {

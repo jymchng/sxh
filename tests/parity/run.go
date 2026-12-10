@@ -237,7 +237,7 @@ func seedConfig(p Program, r Run, home string) error {
 	// programs' trust dialog the same way.
 	state := map[string]any{
 		"hasCompletedOnboarding": true,
-		"lastOnboardingVersion":  "2.1.339",
+		"lastOnboardingVersion":  "2.1.341",
 		"theme":                  "dark",
 		"numStartups":            5,
 	}

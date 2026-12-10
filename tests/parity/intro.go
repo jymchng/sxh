@@ -55,7 +55,8 @@ const Intro = "# Side-by-side harness report (wave 5)\n\n" +
 	"scripts/parity/run.sh --compare-only   # rebuild this report after editing known.json\n" +
 	"```\n\n" +
 	"`CLAUDE_BIN` names Claude Code's binary (default\n" +
-	"`~/.local/share/claude/versions/2.1.339`), `PARITY_OUT` the directory of\n" +
+	"`~/.local/share/claude/versions/2.1.341`, else\n" +
+	"`~/.local/share/claude-versions/2.1.341`), `PARITY_OUT` the directory of\n" +
 	"the runs (default `~/.cache/sxh-parity`, on disk: each run's `requests.jsonl`,\n" +
 	"`result.json` with stdout, stderr and screens, and `shape.json`). A run\n" +
 	"limited with `--run` writes a report of those runs only.\n\n" +

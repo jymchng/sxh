@@ -35,6 +35,7 @@ var statusTable = map[string]keyStatus{
 	"$schema": stored("Editor support only; no program reads it."),
 
 	// Credentials and providers.
+	"customHeadersHelper":        applied("Daemon-level: the header helper of the default provider when that provider names none (user, flag and managed settings); its JSON object of headers is added to the provider's model requests, which then follow no redirect. It never makes a provider, so it causes no request to Anthropic by itself."),
 	"apiKeyHelper":               applied("Daemon-level: the key helper of the default provider when that provider names none (user, flag and managed settings; docs/daemon-settings.md)."),
 	"proxyAuthHelper":            applied("Daemon-level (user, flag and managed settings): with CLAUDE_CODE_ENABLE_PROXY_AUTH_HELPER, its output is the Proxy-Authorization of the daemon's requests through the proxy, kept CLAUDE_CODE_PROXY_AUTH_HELPER_TTL_MS (best guess, docs/differences-from-cc.md)."),
 	"awsCredentialExport":        stored(whyCloudAuth),
@@ -98,6 +99,8 @@ var statusTable = map[string]keyStatus{
 	"modelPricing":           applied("Managed settings only. overrides prices a model id at the given USD-per-million-token rates (a longPrompt row for prompts above its size) in place of the daemon's `providers` prices; multiplier scales the price of the other models. Every spend figure follows (/usage, the status line, total_cost_usd, --max-budget-usd)."),
 	"modelCatalogUrl":        stored(whyAccount),
 	"modelCatalogPublicKey":  stored(whyAccount),
+	"defaultMode":            applied("A top-level \"default\" (user and managed settings) starts interactive sessions in manual mode, as Claude Code 2.1.341; other values are ignored."),
+	"lockedEffortLevel":      applied("Managed settings only: the effort of every call (instead of /effort, --effort, the environment, effortLevel and the effort of skills and agents), under maxEffortLevel; /effort offers no other level."),
 	"effortLevel":            applied("Reasoning effort of sessions that have none set; modelSettings.<model>.effortLevel beats it for that model."),
 	"maxEffortLevel":         applied("Ceiling of the reasoning effort of every model call, the session's own choice included; the lowest value of any source wins; modelSettings.<model>.maxEffortLevel replaces it for that model."),
 	"modelSettings":          applied("Per model: effortLevel is the effort of sessions on that model that have none set (it beats the top-level effortLevel), maxEffortLevel its ceiling. autoCompactWindow is stored."),
@@ -236,7 +239,7 @@ var statusTable = map[string]keyStatus{
 	"forceRemoteSettingsRefresh":            stored(whyAccount),
 
 	// Sandbox.
-	"sandbox": applied("Per session, from the merged settings of every scope (Claude Code's precedence; lists add up) over the daemon configuration, with Claude Code's rules on which files may set which key (docs/protocol/sandbox.md). Every member is applied except windows, ripgrep and socatPath; network.tlsTerminate has no effect, and a credentials entry of mode mask hides the credential as deny does (sxh has no credential masking)."),
+	"sandbox": applied("Per session, from the merged settings of every scope (Claude Code's precedence; lists add up) over the daemon configuration, with Claude Code's rules on which files may set which key (docs/protocol/sandbox.md). Every member is applied except windows, ripgrep and socatPath (credentials.preset \"standard\", the default, hides the known credential stores in the home folder); network.tlsTerminate has no effect, and a credentials entry of mode mask hides the credential as deny does (sxh has no credential masking)."),
 
 	// Compaction, memory, checkpoints.
 	"autoCompactEnabled":          applied("false turns off automatic compaction (the session's auto_compact wins); /compact still works."),

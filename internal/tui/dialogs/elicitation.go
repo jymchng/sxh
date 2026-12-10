@@ -740,23 +740,23 @@ func (p *ElicitationPane) hint(env Env) string {
 	case p.sent:
 		return "Sending answer…"
 	}
-	parts := []string{"Enter to confirm", "↑/↓ to navigate"}
+	parts := []string{"enter to confirm", "↑/↓ to navigate"}
 	if f := p.field(); f != nil {
 		switch {
 		case p.open && f.multi:
-			parts = []string{"Space to toggle", "↑/↓ to navigate", "← to close"}
+			parts = []string{"space to toggle", "↑/↓ to navigate", "← to close"}
 		case p.open:
-			parts = []string{"Enter to select", "↑/↓ to navigate", "← to close"}
+			parts = []string{"enter to select", "↑/↓ to navigate", "← to close"}
 		case f.typ == "boolean":
-			parts = append(parts, "Space to toggle")
+			parts = append(parts, "space to toggle")
 		case f.enum != nil:
 			parts = append(parts, "→ to expand")
 		}
 		if f.set && !p.open {
-			parts = append(parts, "Backspace to unset")
+			parts = append(parts, "backspace to unset")
 		}
 	}
-	return strings.Join(append(parts, "Esc to cancel"), " · ")
+	return strings.Join(append(parts, "esc to cancel"), " · ")
 }
 
 // ElicitationSummary renders an accepted form for the transcript:

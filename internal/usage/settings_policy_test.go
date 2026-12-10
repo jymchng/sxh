@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/usage"
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -221,4 +224,35 @@ func TestModelListEffortSource(t *testing.T) {
 	check("session pick", "high", "session")
 	e.sessionSettings(t, map[string]any{"maxEffortLevel": "medium"})
 	check("cap", "medium", "cap")
+}
+
+// lockedEffortLevel (Claude Code 2.1.340): read from the managed
+// settings only; it applies instead of the session's pick, and
+// model.list names it as the source ("locked").
+func TestLockedEffortLevel(t *testing.T) {
+	dir := t.TempDir()
+	managed := filepath.Join(dir, "managed-settings.json")
+	if err := os.WriteFile(managed, []byte(`{"lockedEffortLevel": "low"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(settings.EnvManagedFile, managed)
+	e := start(t, fakeModels)
+	ctx := context.Background()
+	m := usage.FromServices(e.d.App)
+	high := "high"
+	if _, err := e.c.SessionConfigure(ctx, e.sid, client.ConfigureOptions{Model: client.String("fake-think"), Effort: &high}); err != nil {
+		t.Fatal(err)
+	}
+	// A value in another file is ignored.
+	e.sessionSettings(t, map[string]any{"lockedEffortLevel": "medium"})
+	l, err := m.ModelList(ctx, e.sid)
+	if err != nil || l.Session.EffortLevel != "low" || l.Session.EffortSource != "locked" {
+		t.Fatalf("managed lock: %+v %v", l.Session, err)
+	}
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{MatchModel: ".", Steps: []fake.ScriptStep{{Text: []string{"ok"}}}}}})
+	e.runTurn(t, "hello", client.SubmitOptions{})
+	reqs := e.d.Fake().Requests()
+	if len(reqs) == 0 || reqs[len(reqs)-1].Effort != "low" {
+		t.Fatalf("requests %+v", reqs)
+	}
 }

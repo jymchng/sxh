@@ -66,7 +66,7 @@ func newPickDriver(t *testing.T) (*pickDriver, *daemonlink.FakeLink) {
 func TestStandalonePickerChooses(t *testing.T) {
 	d, l := newPickDriver(t)
 	screen := strings.Join(d.pm.Render(), "\n")
-	for _, want := range []string{"Resume session", "calc-mod", "fix flaky test", "Esc to exit"} {
+	for _, want := range []string{"Resume session", "calc-mod", "fix flaky test", "esc to exit"} {
 		if !strings.Contains(screen, want) {
 			t.Fatalf("screen lacks %q:\n%s", want, screen)
 		}

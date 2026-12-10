@@ -325,15 +325,15 @@ func (d *Dialog) find(name string) (Server, bool) {
 func (d *Dialog) hint(w int, detail bool) string {
 	switch {
 	case detail && strings.HasPrefix(d.Opened(), toolPrefix):
-		return "Esc to go back"
+		return "esc to go back"
 	case detail && strings.HasPrefix(d.Opened(), toolsPrefix):
-		return "↑/↓ to navigate · Enter to view · Esc to go back"
+		return "↑/↓ to navigate · enter to view · esc to go back"
 	case detail:
-		return "↑/↓ to navigate · Enter to select · Esc to go back"
+		return "↑/↓ to navigate · enter to select · esc to go back"
 	case len(d.list.Servers) > 1:
-		return "↑/↓ to navigate · Enter to view · Esc to close"
+		return "↑/↓ to navigate · enter to view · esc to close"
 	}
-	return "Enter to view · Esc to close"
+	return "enter to view · esc to close"
 }
 
 func (d *Dialog) parent(key string) string {

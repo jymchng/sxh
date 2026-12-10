@@ -99,7 +99,7 @@ func TestMCPListGroupsServersByScope(t *testing.T) {
 		"User MCPs (config:mcp.servers)", "✘ github", "retrying", "◯ notes",
 		"Plugin MCPs (/plugin to manage)", "plugin_toolkit_db", "not started", "1 problem",
 		"Learn more: https://github.com/jymchng/sxh/blob/main/docs/extensions.md#mcp-servers",
-		"↑/↓ to navigate · Enter to view · Esc to close")
+		"↑/↓ to navigate · enter to view · esc to close")
 	if strings.Contains(f.screen(), "\x1b") || strings.Contains(f.screen(), "[31m") {
 		t.Fatalf("daemon text not sanitised:\n%s", f.screen())
 	}
@@ -127,12 +127,12 @@ func TestMCPDetailShowsToolsAndRestarts(t *testing.T) {
 	f.key("enter") // test (servers are sorted by name: db, test)
 	f.mustContain("test", "MCP server", "Status:", "✔ connected", "Command:", "./tools/mcp --stdio",
 		"Config location:", "/home/dev/src/calc/.mcp.json", "Capabilities:", "2 tools · 1 prompt · 1 resource",
-		"❯ View tools", "Reconnect", "Disable in this project", "Back", "↑/↓ to navigate · Enter to select · Esc to go back")
+		"❯ View tools", "Reconnect", "Disable in this project", "Back", "↑/↓ to navigate · enter to select · esc to go back")
 	f.key("enter") // View tools
 	f.mustContain("Tools for test", "2 tools", "❯ echo", "sum")
 	f.key("down")
 	f.key("enter") // sum
-	f.mustContain("Full name:", "mcp__test__sum", "Behavior:", "read-only", "Description", "Add numbers", "Parameters", "a (required): number", "Esc to go back")
+	f.mustContain("Full name:", "mcp__test__sum", "Behavior:", "read-only", "Description", "Add numbers", "Parameters", "a (required): number", "esc to go back")
 	f.key("esc")
 	f.mustContain("Tools for test")
 	f.key("esc")
@@ -393,7 +393,7 @@ func TestHooksListAndDetailAreReadOnly(t *testing.T) {
 		"This menu is read-only. To add or change a hook, edit settings.json or ask the model. Learn more:",
 		"PreToolUse  before tool execution", "[User]    ~/.config/sxh/hooks/check.sh", "Bash · command",
 		"[Project] ./scripts/guard.sh --strict", "UserPromptSubmit  when the user submits a prompt",
-		"[Plugin]  echo prompt >> log.txt", "All events", "↑/↓ to navigate · Enter to view · Esc to close")
+		"[Plugin]  echo prompt >> log.txt", "All events", "↑/↓ to navigate · enter to view · esc to close")
 	if strings.Contains(f.screen(), "[2J") || strings.Contains(f.screen(), "(all)") {
 		t.Fatalf("command not sanitised or matcher shown:\n%s", f.screen())
 	}
@@ -401,7 +401,7 @@ func TestHooksListAndDetailAreReadOnly(t *testing.T) {
 	f.key("enter")
 	f.mustContain("Command hook", "PreToolUse · matches everything", "Source:", "Project settings (.sxh/settings.json)",
 		"Command", "./scripts/guard.sh --strict", "To change or remove this hook, edit .sxh/settings.json or ask the model.",
-		"Esc to go back")
+		"esc to go back")
 	for _, gone := range []string{"Scope:", "Timeout:", "Back to the hook list"} {
 		if strings.Contains(f.screen(), gone) {
 			t.Fatalf("%q shown:\n%s", gone, f.screen())
@@ -449,7 +449,7 @@ func TestHooksAllEvents(t *testing.T) {
 	f.mustContain("PreToolUse", "Input to command is JSON of tool call arguments.", "Exit code 2 - show stderr to model and block tool call",
 		"[User] Bash", "1 hook", "[Project] (all)")
 	f.key("enter") // Bash
-	f.mustContain("PreToolUse - Matcher: Bash", "❯ ~/.config/sxh/hooks/check.sh", "command", "User settings", "Enter to view · Esc to go back")
+	f.mustContain("PreToolUse - Matcher: Bash", "❯ ~/.config/sxh/hooks/check.sh", "command", "User settings", "enter to view · esc to go back")
 	f.key("enter")
 	f.mustContain("Command hook", "PreToolUse · Bash")
 	f.key("esc")
@@ -476,7 +476,7 @@ func TestHooksDisabledBySettings(t *testing.T) {
 	f.command("/hooks")
 	f.mustContain("Hooks", "off · 2 hooks not running",
 		"While hooks are off, no hook command runs, the status line isn't shown, and tools run without hook checks.",
-		`To turn hooks back on, remove "disableAllHooks" from settings.json or ask the model.`, "Esc to close")
+		`To turn hooks back on, remove "disableAllHooks" from settings.json or ask the model.`, "esc to close")
 	if strings.Contains(f.screen(), "All events") {
 		t.Fatalf("list shown while hooks are off:\n%s", f.screen())
 	}
@@ -583,7 +583,7 @@ func TestSkillsListCycleSortSearchAndSave(t *testing.T) {
 	}
 	f.mustContain("Skills", "3 skills", "⌕ Search skills…", "❯ ✔ toolkit:deploy-check", "plugin · < 20 tokens",
 		"✔ release-notes", "project · ~20 tokens", "✔ pdf-tools", "user · < 20 tokens",
-		"Plugin skills are managed via /plugin", "Space to change · / to search · t to sort · Esc to close")
+		"Plugin skills are managed via /plugin", "space to change · / to search · t to sort · esc to close")
 	if s := f.screen(); strings.Contains(s, "Commands") || strings.Contains(s, "if all were loaded") {
 		t.Fatalf("Commands tab or summary:\n%s", s)
 	}
@@ -604,7 +604,7 @@ func TestSkillsListCycleSortSearchAndSave(t *testing.T) {
 	f.typeText("pdf")
 	f.mustContain("1 of 3 skills · sorted by tokens", "⌕ pdf▏")
 	f.typeText("x")
-	f.mustContain(`No skills match "pdfx"`, "/ to search · Esc to close")
+	f.mustContain(`No skills match "pdfx"`, "/ to search · esc to close")
 	f.key("esc") // clears the search
 	f.mustContain("3 skills · sorted by tokens")
 	if len(f.link.CallsTo("settings.update")) != 0 {
@@ -977,7 +977,7 @@ func TestPluginDisable(t *testing.T) {
 	h := pluginFixture(t)
 	h.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	h.command("/plugin")
-	h.mustContain("Space to toggle · f to favorite · / to search")
+	h.mustContain("space to toggle · f to favorite · / to search")
 	h.key("space")
 	lastParams(t, h.link, "plugin.disable", &p)
 	if p.Name != "lint" {
@@ -1170,7 +1170,7 @@ func TestPluginDiscoverInstall(t *testing.T) {
 	}), append([]string{"plugins", "plugin_marketplaces"}, recFeatures...)...)
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/plugin")
-	f.mustContain("Plugins  Discover   Installed   Built-in   Marketplaces   Errors", "[ ] alpha", "git-mkt", "Alpha plugin", "Space to toggle")
+	f.mustContain("Plugins  Discover   Installed   Built-in   Marketplaces   Errors", "[ ] alpha", "git-mkt", "Alpha plugin", "space to toggle")
 	f.key("enter")
 	f.mustContain("Marketplace:  git-mkt", "Version:      1.2.0", "Author:       A", "Install for you (user scope)",
 		"Install for all collaborators on this repository (project scope)", "Install for you, in this repo only (local scope)", "Not now")

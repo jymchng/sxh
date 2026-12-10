@@ -116,6 +116,9 @@ var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]
 // opt, hidden and sxhOnly build option declarations.
 func opt(flags, desc string) *cmdline.Option { return &cmdline.Option{Flags: flags, Desc: desc} }
 
+// repeat marks an option whose values collect when it is repeated.
+func repeat(o *cmdline.Option) *cmdline.Option { o.Repeat = true; return o }
+
 func hidden(flags string) *cmdline.Option { return &cmdline.Option{Flags: flags, Hidden: true} }
 
 func choice(flags, desc string, choices ...string) *cmdline.Option {
@@ -135,6 +138,7 @@ func rootOptions() []*cmdline.Option {
 		opt("--add-dir <directories...>", "More directories sxh can access"),
 		opt("--agent <agent>", "Agent for the current session. Overrides the 'agent' setting."),
 		opt("--agents <json-or-file>", `JSON object defining custom agents, or with --print the path to a file that holds one (e.g. '{"reviewer": {"description": "Reviews code", "prompt": "You are a code reviewer"}}')`),
+		opt("--allow-account-switch", "When resuming, let your current API key continue a session that was started with another API key (only works with --print)"),
 		opt("--allow-dangerously-skip-permissions", "Enable bypassing all permission checks as an option, without it being enabled by default. Recommended only for sandboxes with no internet access."),
 		opt("--allowedTools, --allowed-tools <tools...>", `Comma or space-separated list of tool names to allow (e.g. "Bash(git *) Edit")`),
 		opt("--append-system-prompt <prompt>", "Add text to the end of the default system prompt"),
@@ -177,8 +181,8 @@ func rootOptions() []*cmdline.Option {
 		{Flags: "--permission-mode <mode>", Desc: "Permission mode to use for the session", Choices: permissionModes, Accept: []string{"default"}},
 		{Flags: "--permission-prompts <target>", Desc: `Who answers permission prompts with --print: "host" (another client of sxh-daemon or --permission-prompt-tool) or "none" (nobody: anything that would prompt is denied automatically; the permission mode still decides everything else)`,
 			Choices: []string{"host", "none"}, Extra: `default: "host"`},
-		opt("--plugin-dir <path>", "Load a plugin from a directory or .zip for this session only; a folder of plugins loads each child (repeatable: --plugin-dir A --plugin-dir B.zip) (default: [])"),
-		opt("--plugin-url <url>", "Fetch a plugin .zip from a URL for this session only (repeatable: --plugin-url A --plugin-url B) (default: [])"),
+		repeat(opt("--plugin-dir <path>", "Load a plugin from a directory or .zip for this session only; a folder of plugins loads each child (repeatable: --plugin-dir A --plugin-dir B.zip) (default: [])")),
+		repeat(opt("--plugin-url <url>", "Fetch a plugin .zip from a URL for this session only (repeatable: --plugin-url A --plugin-url B) (default: [])")),
 		opt("-p, --print", "Print response and exit (useful for pipes). Note: The workspace trust dialog is skipped when sxh is run in non-interactive mode (via -p, or when stdout is not a TTY, e.g. piped or redirected output). Only use this in directories you trust. Settings files that fail validation are silently ignored in this mode (no error dialog is shown)."),
 		{Flags: "--prompt-suggestions [value]", Desc: "Turn on prompt suggestions. In print/SDK mode, sends a prompt_suggestion message after each turn with a predicted next user prompt", Choices: boolWords, Extra: `preset: "true"`},
 		opt("--remote-control [name]", "Not available in sxh (attach another terminal with `sxh attach <id>`, or another machine through sxh-daemon's HTTP transport)"),
@@ -193,7 +197,7 @@ func rootOptions() []*cmdline.Option {
 		opt("--strict-mcp-config", "Only use MCP servers from --mcp-config, ignoring all other MCP configurations"),
 		opt("--system-prompt <prompt>", "System prompt to use for the session"),
 		choice("--system-prompt-snapshot <on|off>", "Record the system prompt once per conversation and reuse it verbatim on every request and resume. on (the default, except under --bare outside cloud and background sessions): the prompt is rendered on the conversation's first request — a --system-prompt or --append-system-prompt included — sent, and recorded; every later request and resume sends the record as-is, even when a later launch passes different text, until the conversation is compacted. off: never record; the prompt is rendered fresh every request (for iterating on prompt text).", "on", "off"),
-		opt("--teleport [session]", "Not available in sxh (there are no cloud sessions; resume with --resume)"),
+		opt("--teleport [session]", "Not available in sxh (there are no teleport sessions to resume by session ID or link; resume with --resume)"),
 		{Flags: "--tmux", Desc: "Create a tmux session for the worktree (requires --worktree); a new window when sxh runs inside tmux. --tmux=classic is accepted and does the same (sxh has no iTerm2 panes).", EqOnly: true, Accept: []string{"classic"}},
 		opt("--tools <tools...>", `Built-in tools to make available: "" for none, "default" for the default set, or tool names (e.g. "Bash,Edit,Read")`),
 		opt("--verbose", "Override the verbose setting"),
@@ -246,6 +250,12 @@ func rootOptions() []*cmdline.Option {
 		{Flags: "--fast-mode <on|off>", Hidden: true},
 		{Flags: "--forward-home-settings <true|false>", Hidden: true, Choices: []string{"true", "false", "1", "0"}},
 		hidden("--hold-repository-while-parked"),
+		// Claude Code 2.1.341's self-hosted runner options.
+		hidden("--args-from-env"),
+		hidden("--checkout-stand-in <checkout-and-folder...>"),
+		hidden("--stand-in-rules-from-checkout"),
+		hidden("--host-keeps-route"),
+		hidden("--self-hosted-runner-wizard"),
 		hidden("--host-auth-is-org-sign-in"),
 		hidden("--include-unsupported-models"),
 		hidden("--inherit-permission-mode <mode>"),
@@ -266,7 +276,7 @@ func rootOptions() []*cmdline.Option {
 		hidden("--permission-prompt-tool <tool>"),
 		hidden("--plan-mode-instructions <instructions>"),
 		hidden("--plan-mode-required"),
-		hidden("--plugin-dir-no-mcp <path>"),
+		repeat(hidden("--plugin-dir-no-mcp <path>")),
 		hidden("--pool <pool_id>"),
 		hidden("--prefill <text>"),
 		{Flags: "--proactivity <level>", Hidden: true, Choices: []string{"ask", "default", "proactive"}},
@@ -352,6 +362,11 @@ var noService = map[string]string{
 	"initialize-fields":                  "sxh has no SDK host process protocol; clients talk to sxh-daemon over its socket or HTTP transport (docs/protocol.md)",
 	"managed-settings-in-initialize":     "sxh has no SDK host process protocol; managed settings are /etc/sxh/managed-settings.json",
 	"hold-repository-while-parked":       "sxh has no SDK host process protocol",
+	"args-from-env":                      "sxh has no self-hosted runner; give the options on the command line",
+	"checkout-stand-in":                  "sxh has no self-hosted runner",
+	"stand-in-rules-from-checkout":       "sxh has no self-hosted runner",
+	"host-keeps-route":                   "sxh has no self-hosted runner",
+	"self-hosted-runner-wizard":          "sxh has no self-hosted runner",
 	"session-mirror":                     "sxh has no SDK host process protocol; sxh-daemon keeps every session's event log (events.replay)",
 	"session-began-as-copy":              "sxh has no SDK host process protocol; fork a session with --fork-session",
 	"agent-id":                           "sxh has no agent teams started by flags; sessions message each other through sxh-daemon (`sxh message`, `sxh peers`)",

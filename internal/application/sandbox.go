@@ -518,6 +518,23 @@ func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp stri
 	}
 	spec.DenyRead = append(spec.DenyRead, credentials...)
 	var allowRead []string
+	// sandbox.credentials.preset "standard" (the default, Claude Code
+	// 2.1.341): the known credential stores are denied as denyRead
+	// denies them, and allowRead can open one again.
+	if sbCfg.Credentials.HidesStores() {
+		home, _ := os.UserHomeDir()
+		stores, readable := config.CredentialStores(home)
+		for _, p := range stores {
+			if r, ok := realPath(p); ok {
+				spec.DenyRead = append(spec.DenyRead, r)
+			}
+		}
+		for _, p := range readable {
+			if r, ok := realPath(p); ok && !containsString(credentials, r) {
+				allowRead = append(allowRead, r)
+			}
+		}
+	}
 	for _, p := range fs.AllowRead {
 		for _, q := range sandboxPaths(p, workspace) {
 			// A credential file stays hidden.

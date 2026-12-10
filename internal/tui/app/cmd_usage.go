@@ -392,7 +392,7 @@ func (t *statsTab) Hint(multi, narrow bool) string {
 	case narrow:
 		return "r · ←/→ · Esc"
 	case multi:
-		return "r to cycle dates · ←/→ to switch · ↑/↓ to scroll · Esc to close"
+		return "r to cycle dates · ←/→ to switch · ↑/↓ to scroll · esc to close"
 	}
-	return "r to cycle dates · ↑/↓ to scroll · Esc to close"
+	return "r to cycle dates · ↑/↓ to scroll · esc to close"
 }

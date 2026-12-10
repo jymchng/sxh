@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -742,5 +743,45 @@ func TestAutoModeBlockedToast(t *testing.T) {
 		"classifier": map[string]any{"unavailable": true}}))
 	if s := f.screen(); strings.Contains(s, "not run ·") || strings.Contains(s, "blocked by auto mode ·") {
 		t.Fatalf("own call without a verdict raised a notice:\n%s", s)
+	}
+}
+
+// T6 (Claude Code 2.1.341): the prompt also runs in a trusted folder of
+// an untrusted repository with skills or commands higher up; "No,
+// continue without trusting the repository" goes on and records
+// nothing; Yes in a repository records the repository's root.
+func TestTrustModelRepository(t *testing.T) {
+	link := daemonlink.NewFake()
+	cont := dialogs.TrustInfo{Path: "/w/r/sub", RepoRoot: "/w/r", Required: true, Trusted: true, RepoHigherUp: []string{"/w/r"}}
+	link.Handle("workspace.trust.get", func(any) (any, error) { return cont, nil })
+	caps := link.Caps
+	caps.Features[string(daemonlink.GateTrust)] = true
+	if _, need, err := TrustNeeded(context.Background(), link, caps, "/w/r/sub"); err != nil || !need {
+		t.Fatalf("need=%v err=%v", need, err)
+	}
+	link.CallFn = func(method string, params, result any) error { return nil }
+	run := func(m *trustModel, keys ...string) {
+		for _, k := range keys {
+			_, cmd := m.Update(keyMsg(k))
+			for cmd != nil {
+				msg := cmd()
+				if _, ok := msg.(tea.QuitMsg); ok {
+					break
+				}
+				_, cmd = m.Update(msg)
+			}
+		}
+	}
+	o := TrustOptions{Link: link, Term: term.Caps{Glyphs: term.Unicode}, Theme: theme.Default(), Keys: keymap.Default()}
+	m := &trustModel{o: o, d: dialogs.NewTrust(cont, "")}
+	run(m, "enter")
+	if !m.trusted || len(link.CallsTo("workspace.trust.set")) != 0 {
+		t.Fatalf("continue: trusted=%v calls=%v", m.trusted, link.Calls())
+	}
+	m = &trustModel{o: o, d: dialogs.NewTrust(cont, "")}
+	run(m, "down", "enter")
+	sets := link.CallsTo("workspace.trust.set")
+	if !m.trusted || len(sets) != 1 || sets[0].Args[0].(map[string]any)["path"] != "/w/r" {
+		t.Fatalf("yes: trusted=%v calls=%v", m.trusted, link.Calls())
 	}
 }

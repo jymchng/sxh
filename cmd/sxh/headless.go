@@ -195,6 +195,12 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		fmt.Fprintln(os.Stderr, "sxh:", err)
 		return code
 	}
+	if (o.cont || o.resume.set) && !o.forkSession {
+		if msg := keySwitchRefusal(ctx, link, caps, sid, o.allowAccountSwitch, os.LookupEnv); msg != "" {
+			fmt.Fprintln(os.Stderr, msg)
+			return exitError
+		}
+	}
 	// The settings first: --managed-settings and --settings can
 	// restrict the model --model names.
 	if code := applySettingsFlags(ctx, link, caps, sid, o, os.Stderr); code != 0 {
@@ -460,7 +466,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		fmt.Fprintln(r.errw, "sxh: attach:", err)
 		return exitError
 	}
-	defer r.link.Detach(context.Background(), r.sid)
+	defer r.link.Detach(daemonlink.ExitReason(context.Background(), "other"), r.sid)
 	s := state.New()
 	s.Load(snap)
 	msgs := make(chan tea.Msg, 256)

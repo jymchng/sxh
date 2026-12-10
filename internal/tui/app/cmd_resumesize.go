@@ -174,7 +174,7 @@ func (m *Model) resumeSizeDialog(idle time.Duration, tokens int64) tea.Cmd {
 			{Label: "Resume", Value: "resume"},
 			{Label: "Start a new conversation", Value: "new_conversation"},
 		}),
-		Hint: "Enter to confirm · Esc to cancel",
+		Hint: "enter to confirm · esc to cancel",
 		Choose: func(o dialogs.Option) tea.Cmd {
 			if o.Value == "new_conversation" {
 				return tea.Batch(closeCmd, m.newSession())

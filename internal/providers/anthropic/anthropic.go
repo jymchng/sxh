@@ -42,6 +42,9 @@ type Options struct {
 	// a request whose context carries a session environment
 	// (providers.HTTPOptions.FromEnv; nil = never).
 	FromEnv func(netx.Lookup) (providers.EnvConfig, error)
+	// HeaderHelper supplies headers added to every request (a provider's
+	// customHeadersHelper; providers.HTTPOptions.HeaderHelper).
+	HeaderHelper func(ctx context.Context, refresh bool) (http.Header, error)
 }
 
 // Adapter is the Anthropic provider.
@@ -88,7 +91,7 @@ func New(opts Options) *Adapter {
 	if version == "" {
 		version = "2023-06-01"
 	}
-	hc := providers.HTTPOptions{Client: opts.Client, HeaderTimeout: opts.Timeout, IdleTimeout: opts.IdleTimeout, FromEnv: opts.FromEnv}
+	hc := providers.HTTPOptions{Client: opts.Client, HeaderTimeout: opts.Timeout, IdleTimeout: opts.IdleTimeout, FromEnv: opts.FromEnv, HeaderHelper: opts.HeaderHelper}
 	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, key: opts.Key, version: version, model: opts.Model, http: hc, think: newThinkingCache(256), header: opts.Header.Clone()}
 }
 

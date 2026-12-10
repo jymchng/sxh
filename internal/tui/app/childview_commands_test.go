@@ -47,7 +47,7 @@ func TestChildViewCommandsAskBeforeActingOnMain(t *testing.T) {
 			f.typeText("/" + name)
 			f.key("enter")
 			f.has("/"+name+" acts on the main conversation, not this agent",
-				"Run /"+name+" on the main conversation", "❯ No, cancel", "Enter to confirm · Esc to cancel")
+				"Run /"+name+" on the main conversation", "❯ No, cancel", "enter to confirm · esc to cancel")
 			// Enter on the focused "No, cancel": nothing runs, the view stays.
 			f.key("enter")
 			if f.m.s.ID() != "ses-c1" || childView(f.m) == nil {

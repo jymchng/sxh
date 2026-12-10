@@ -64,7 +64,7 @@ func (m *Model) childViewCommand(c *commands.Command, sub composer.Submission) (
 	closeIt := func() tea.Cmd { return dialogs.Close(childCommandConfirmID, "") }
 	return m.Push(&kit.Menu{
 		PaneID: childCommandConfirmID, Heading: "/" + c.Name + " acts on the main conversation, not this agent",
-		Sel: sel, Hint: "Enter to confirm · Esc to cancel",
+		Sel: sel, Hint: "enter to confirm · esc to cancel",
 		Choose: func(o dialogs.Option) tea.Cmd {
 			if o.Value != "yes" {
 				return closeIt()

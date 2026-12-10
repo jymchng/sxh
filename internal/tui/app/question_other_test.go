@@ -58,7 +58,7 @@ func TestQuestionOtherCursorAndEditor(t *testing.T) {
 	if x, y, ok := caret(); !ok || x != 7 || y != row {
 		t.Fatalf("caret %d,%d,%v, want 7,%d\n%s", x, y, ok, row, f.screen())
 	}
-	if s := f.screen(); !strings.Contains(s, "ctrl+g to edit in Ed.sh · Esc to cancel") || strings.Contains(s, "▏") {
+	if s := f.screen(); !strings.Contains(s, "ctrl+g to edit in Ed.sh · esc to cancel") || strings.Contains(s, "▏") {
 		t.Fatalf("hint or drawn bar caret:\n%s", s)
 	}
 	f.typeText("abc")

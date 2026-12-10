@@ -263,7 +263,7 @@ func TestLiveTUI5Goal(t *testing.T) {
 	l.key("enter")
 	l.waitText("/goal <condition> to set another goal")
 	s := l.screen()
-	for _, want := range []string{"1 turn · 999 tokens", "Goal achieved", "the file notes.txt exists", "Esc to close"} {
+	for _, want := range []string{"1 turn · 999 tokens", "Goal achieved", "the file notes.txt exists", "esc to close"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("goal panel lacks %q:\n%s", want, s)
 		}

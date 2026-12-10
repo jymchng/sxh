@@ -1,6 +1,8 @@
 package homestore
 
 import (
+	"github.com/sxh-io/sxh/internal/trust"
+
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -112,6 +114,11 @@ func (m *Module) recordProject(ctx context.Context, sessionID, eventType string)
 		first = clip(c.Text, 200)
 	}
 	trusted, known := m.trusted(ctx, sess.WorkspacePath)
+	repo := trust.Repository(sess.WorkspacePath)
+	var repoTrusted, repoKnown bool
+	if repo != "" && repo != sess.WorkspacePath {
+		repoTrusted, repoKnown = m.trusted(ctx, repo)
+	}
 	graceful := eventType != event.TurnInterrupted && eventType != event.SessionFailed
 	now := m.now()
 	err = m.layout.UpdateGlobal(func(g *sxhhome.Global) error {
@@ -134,6 +141,11 @@ func (m *Module) recordProject(ctx context.Context, sessionID, eventType string)
 		p.LastSessionModified = now.UnixMilli()
 		if known {
 			p.HasTrustDialogAccepted = trusted
+		}
+		if repoKnown {
+			// A repository's trust is kept under its root, as Claude
+			// Code 2.1.341 keys projects[<repository root>].
+			g.ProjectState(repo).HasTrustDialogAccepted = repoTrusted
 		}
 		return nil
 	})
