@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// LAUNCH-41: the recorded fingerprint of a session's API key is a short
+// LAUNCH-23: the recorded fingerprint of a session's API key is a short
 // salted hash: stable for one session and key, different for another
 // key or another session, never containing the key, empty without one.
 func TestKeyFingerprint(t *testing.T) {

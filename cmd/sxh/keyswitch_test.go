@@ -10,7 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
-// LAUNCH-41: print mode refuses to resume a session that began with
+// LAUNCH-23: print mode refuses to resume a session that began with
 // another API key (owner decision 2026-12-10, after Claude Code 2.1.341's
 // account check), with Claude Code's text adapted to keys; the same key,
 // --allow-account-switch or CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 goes on,

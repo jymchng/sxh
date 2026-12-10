@@ -248,8 +248,9 @@ func (c cmdSubmit) run(ctx context.Context, a *sessionActor) (any, error) {
 			return err
 		}
 		if fp != "" {
-			// Read the row again: the session may have changed since it
-			// was loaded (a configure, the settings of its first turn).
+			// Read the row again (the session may have changed since it
+			// was loaded) and bump its version: UpdateTx matches the
+			// version the caller moved from.
 			cur, err := s.repos.Sessions.GetTx(ctx, tx, sess.ID)
 			if err != nil {
 				return err
@@ -258,6 +259,7 @@ func (c cmdSubmit) run(ctx context.Context, a *sessionActor) (any, error) {
 				cur.Config = map[string]string{}
 			}
 			cur.Config[ConfigAPIKeyFingerprint] = fp
+			cur.Touch()
 			if err := s.repos.Sessions.UpdateTx(ctx, tx, cur); err != nil {
 				return err
 			}

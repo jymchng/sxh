@@ -5923,5 +5923,113 @@
     "notes": "replaces the nouns' 250 ms ticket gate",
     "status": "done",
     "tests": "TestInOrderCalls"
+  },
+  "CMD-77": {
+    "impl": "internal/codereview/reviewmd.go",
+    "notes": "Captures: docs/cc-parity/captures/cc-2.1.341/code-review-reviewmd-sections.json.",
+    "status": "done",
+    "tests": "internal/codereview: TestReviewMDMatchesClaudeCode"
+  },
+  "CMD-78": {
+    "impl": "internal/insights/facets.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/insights: TestLongTranscriptIsSentWhole"
+  },
+  "COMPACT-25": {
+    "impl": "internal/history summarize.go, summarize_partial.go, testdata/compact-prompt.txt",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/history: TestCompactionPromptMatchesClaudeCode, TestPartialGuideMatchesClaudeCode, TestHeadlessCompactNothing"
+  },
+  "CONF-181": {
+    "impl": "internal/config/headershelper.go, discovery.go; internal/providers/keyfunc.go (SendWithKey); internal/settings schema_table.go, file.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/config: TestParseHelperHeaders, TestHelperHeadersCache, TestCustomHeadersHelperServesTheDefaultProvider, TestCustomHeadersHelperNeverMakesAProvider; internal/providers: TestSendWithKeyHeaderHelper"
+  },
+  "CONF-182": {
+    "impl": "internal/settings/policy.go (LockedEffort, EffortFromLocked); internal/usage module.go, routes.go; internal/tui/app cmd_model.go, effort.go",
+    "notes": "The refusal line of /effort is sxh's own text: 2.1.341 has none.",
+    "status": "done",
+    "tests": "internal/usage: TestLockedEffortLevel"
+  },
+  "CONF-183": {
+    "impl": "internal/config/sandbox.go (CredentialStores); internal/application sandbox.go, sandbox_scopes.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/application: TestSandboxCredentialsPreset"
+  },
+  "CONF-184": {
+    "impl": "internal/plugins/market/policy.go; internal/settings/schema_table.go; internal/bundledskills/skills/update-config",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/plugins/market: TestBlockedMarketplacePathSpellings; internal/bundledskills: update-config goldens"
+  },
+  "CONF-185": {
+    "impl": "internal/settings schema_sxh.go, keys.go (KeyTopDefaultMode); internal/application/automode.go (interactiveStartMode)",
+    "notes": "2.1.341 first shows a \"Make auto mode your default permission mode?\" dialog (already in 2.1.339), which sxh lacks.",
+    "status": "done",
+    "tests": "internal/permissions: TestL3TopLevelDefaultModeDefault"
+  },
+  "EXT-30": {
+    "impl": "internal/extensions; internal/agents",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/extensions: TestFrontmatterOverLimit; internal/agents: TestFrontmatterOverLimitAgents"
+  },
+  "HUB-38": {
+    "impl": "internal/tui/hub/hub.go (retireAfter)",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/hub: TestHubFinishedSessionRetires"
+  },
+  "KEY-17": {
+    "impl": "internal/tui/dialogs; internal/tui/app (not mod*/plugin* files); internal/mcp/mcpcli",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/app: TestTUI3Goldens and the other goldens; internal/tui/dialogs tests"
+  },
+  "LAUNCH-23": {
+    "impl": "internal/application/keyfp.go, turns.go (fingerprint on the first turn); cmd/sxh (--allow-account-switch, refusal); model.list key_fingerprint, key_fingerprint_at_start",
+    "notes": "Owner decision on Q2 (API keys stand in for accounts).",
+    "status": "done",
+    "tests": "internal/application: TestKeyFingerprint; cmd/sxh: TestKeySwitchRefusal, TestOptionsMatchClaudeCode"
+  },
+  "NET-30": {
+    "impl": "internal/mcp/oauth.go (callbackListener)",
+    "notes": "The range is inferred from live samples (50436–64980).",
+    "status": "done",
+    "tests": "internal/mcp: TestCallbackListenerPort"
+  },
+  "PERM-39": {
+    "impl": "internal/permissions policy",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/permissions: TestWorkspaceFileCommand"
+  },
+  "PLAN-09": {
+    "impl": "internal/tui/dialogs plan pane",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/dialogs: TestPlanPane"
+  },
+  "TOOL-115": {
+    "impl": "internal/tools/ccdefs/tools.json; internal/tools/builtin bash",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestBashBackgroundTimeoutCut, TestBashBackgroundLimitTexts"
+  },
+  "TOOL-116": {
+    "impl": "internal/tools/builtin read",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestReadFileTextLikeClaudeCode"
+  },
+  "TOOL-117": {
+    "impl": "internal/tools/builtin/tasklist.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestTaskCreateBlankSubject, TestTaskToolErrors"
   }
 }
