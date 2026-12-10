@@ -2,11 +2,11 @@
  ▀▀▄   █   █▀▀▄  ~/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀
 
-
+    + src/
+    + src/calc.py
+    + src/calc_test.py
+    + docs/calc.md
 ────────────────────────────────────────
 ❯ explain @calc
 ────────────────────────────────────────
-  + src/
-  + src/calc.py
-  + src/calc_test.py
-  + docs/calc.md
+

@@ -196,17 +196,10 @@ func foldedItem(sessionID, turnID string, q *turn.Turn, delivered string, att *m
 		content["client"] = by
 	}
 	images := takeInputImages(q)
-	// What the prompt's "@" mentions name (mentions.go), before its text.
-	var pre []providers.ContentBlock
-	if att != nil {
-		images = append(images, att.images...)
-		if len(att.texts) > 0 {
-			content["attachments"] = att.texts
-		}
-		for _, t := range att.texts {
-			pre = append(pre, providers.TextBlock{Text: t})
-		}
-	}
+	// What the prompt's "@" mentions name (mentions.go), before its text,
+	// all in the one user message (agent.History reads it back alike).
+	att.store(content)
+	pre := att.foldedBlocks()
 	if len(images) > 0 {
 		content["images"] = images
 	}

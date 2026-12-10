@@ -172,7 +172,63 @@ func renderUser(it *state.Item, c RenderCtx) []string {
 		head := sline{tokSpan(o.Theme, theme.Subtle, o.Glyphs.Message+" from "+term.Sanitize(by, term.Inline))}
 		rows = append(fitLines([]sline{head}, c.W), rows...)
 	}
-	return rows
+	return append(rows, mentionRows(it, c)...)
+}
+
+// mentionRows are the rows Claude Code 2.1.339 shows right under a prompt
+// for what its "@" mentions read (the item's "mentions", written by the
+// daemon): "⎿  Read README.md (5 lines)", "Listed directory src/",
+// "Referenced huge.txt (not read: too large, 394.5KB)", "Read MCP
+// resource todo from docs", dim with the path or name bold.
+func mentionRows(it *state.Item, c RenderCtx) []string {
+	var content struct {
+		Mentions []struct {
+			Type   string `json:"type"`
+			Path   string `json:"path"`
+			Detail string `json:"detail"`
+			Server string `json:"server"`
+			Name   string `json:"name"`
+		} `json:"mentions"`
+	}
+	if json.Unmarshal(it.Content, &content) != nil || len(content.Mentions) == 0 {
+		return nil
+	}
+	th := c.O.withDefaults().Theme
+	dim := th.Spec(theme.Subtle)
+	bold := dim.Merge(theme.Spec{Bold: true})
+	text := func(s string) span { return span{text: term.Sanitize(s, term.Inline), sp: dim} }
+	strong := func(s string) span { return span{text: term.Sanitize(s, term.Inline), sp: bold} }
+	var lines []sline
+	for _, m := range content.Mentions {
+		var l sline
+		switch m.Type {
+		case "file":
+			l = sline{text("Read "), strong(m.Path)}
+			if m.Detail != "" {
+				l = append(l, text(" ("+m.Detail+")"))
+			}
+		case "directory":
+			l = sline{text("Listed directory "), strong(m.Path)}
+		case "too_large":
+			l = sline{text("Referenced "), strong(m.Path), text(" (not read: too large, " + m.Detail + ")")}
+		case "mcp_resource":
+			verb := "Read"
+			if m.Detail != "" {
+				verb = "Did not read"
+			}
+			l = sline{text(verb + " MCP resource "), strong(m.Name), text(" from " + m.Server)}
+			switch m.Detail {
+			case "denied":
+				l = append(l, text(" (blocked by permission settings)"))
+			case "needs_permission":
+				l = append(l, text(" (Claude must ask first)"))
+			}
+		default:
+			continue
+		}
+		lines = append(lines, l.prefixed(connector(c)...))
+	}
+	return fitLines(lines, c.W)
 }
 
 // promptClient is the client that sent a prompt ("" when the item does

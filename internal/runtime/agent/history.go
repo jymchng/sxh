@@ -110,6 +110,14 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			// Attachments: what the prompt's "@" mentions name, read at
 			// the turn's start; each is a text block before the prompt.
 			Attachments []string `json:"attachments"`
+			// MentionImages: the images "@" mentions name (before the
+			// prompt); MentionNotes: the system notes after it.
+			MentionImages []struct {
+				MediaType string `json:"media_type"`
+				Data      string `json:"data"`
+				At        int    `json:"at"` // reminder blocks before it
+			} `json:"mention_images"`
+			MentionNotes []string `json:"mention_notes"`
 			// Images: the images sent with a prompt (turn.MetaInputImages).
 			Images []struct {
 				MediaType string `json:"media_type"`
@@ -169,30 +177,77 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 					}
 				}
 			}
-			// What the prompt's "@" mentions name comes before its text.
+			// What the prompt's "@" mentions name comes before its text:
+			// the reminders, then the mentioned images; the notes follow
+			// it in a system message (folded prompts: reminders in the
+			// same user message).
+			// pre: the reminders with the mentioned images among them
+			// (mention order).
 			var pre []providers.ContentBlock
 			if content.Command == nil {
-				for _, a := range content.Attachments {
-					pre = append(pre, providers.TextBlock{Text: a})
+				img := 0
+				for i := 0; i <= len(content.Attachments); i++ {
+					for ; img < len(content.MentionImages) && content.MentionImages[img].At <= i; img++ {
+						if im := content.MentionImages[img]; im.Data != "" {
+							pre = append(pre, providers.ImageBlock{MediaType: im.MediaType, Data: im.Data})
+						}
+					}
+					if i < len(content.Attachments) {
+						pre = append(pre, providers.TextBlock{Text: content.Attachments[i]})
+					}
 				}
 			}
+			folded := func() []providers.ContentBlock {
+				out := append([]providers.ContentBlock(nil), pre...)
+				if content.Command == nil {
+					for _, n := range content.MentionNotes {
+						out = append(out, providers.TextBlock{Text: "<system-reminder>\n" + n + "\n</system-reminder>"})
+					}
+				}
+				return out
+			}
+			notes := false
 			if content.Command != nil && content.Command.Name != "" {
 				out = append(out, providers.Message{Role: providers.RoleUser,
 					Blocks: []providers.ContentBlock{providers.TextBlock{Text: CommandText(content.Command.Name, content.Command.Args)}}})
 			} else if content.Delivered == DeliveredMidTurn && (content.Source == "" || content.Source == "user") {
 				mm := MidTurnMessage(content.Text)
-				mm.Blocks = append(pre, mm.Blocks...)
+				mm.Blocks = append(folded(), mm.Blocks...)
 				out = append(out, mm)
 			} else if last := len(out) - 1; last >= 0 && (endsInterrupted(out[last]) ||
 				out[last].Role == providers.RoleTool && strings.HasPrefix(content.Text, "<fork-boilerplate>")) {
 				// The prompt after a refusal that ended the turn, and a
 				// fork's directive after the forking call's results, join
 				// the message before them, as in Claude Code's requests.
-				out[last].Blocks = append(append(out[last].Blocks, pre...), userBlocks(content.Source, content.Text, content.Blocks)...)
+				out[last].Blocks = append(append(out[last].Blocks, folded()...), userBlocks(content.Source, content.Text, content.Blocks)...)
+			} else if content.Delivered != "" {
+				out = append(out, providers.Message{Role: providers.RoleUser, Blocks: append(folded(), userBlocks(content.Source, content.Text, content.Blocks)...)})
 			} else {
-				out = append(out, providers.Message{Role: providers.RoleUser, Blocks: append(pre, userBlocks(content.Source, content.Text, content.Blocks)...)})
+				// Claude Code 2.1.339: the first reminder is a user
+				// message of its own; the other reminders and the
+				// mentioned images follow in the next one, then the
+				// prompt, a reminder followed by text ending in a newline.
+				if len(pre) > 0 {
+					if _, ok := pre[0].(providers.TextBlock); ok {
+						out = append(out, providers.Message{Role: providers.RoleUser, Blocks: pre[:1]})
+						pre = pre[1:]
+					}
+				}
+				blocks := append(append([]providers.ContentBlock(nil), pre...), userBlocks(content.Source, content.Text, content.Blocks)...)
+				for i := 0; i < len(pre); i++ {
+					tb, ok := blocks[i].(providers.TextBlock)
+					if _, next := blocks[i+1].(providers.TextBlock); ok && next {
+						tb.Text += "\n"
+						blocks[i] = tb
+					}
+				}
+				out = append(out, providers.Message{Role: providers.RoleUser, Blocks: blocks})
+				notes = content.Command == nil && len(content.MentionNotes) > 0
 			}
 			images()
+			if notes {
+				out = appendSystemText(out, strings.Join(content.MentionNotes, "\n\n"))
+			}
 			closeAssistant()
 		case conversation.AssistantMessage:
 			flush()

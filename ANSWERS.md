@@ -3,6 +3,28 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 11:10 CET (`@` mentions: two permission decisions)
+
+**Context:** the `@` mentions agent finished, and its branch is merged into `dev`. It covers:
+- the menu above the prompt, with Claude Code's rows, ranking and keys;
+- folder completion and quoting;
+- the request layout;
+- the "Read …" rows in the transcript;
+- large files, folders, MCP resources and agents.
+
+Every difference found is fixed, and the e2e tests pin the menu's position on both test backends.
+
+**Owner** (asked through two questions): when an `@`-mentioned file is read, should only deny rules block it, with ask rules and files outside the working folders read without asking, as in Claude Code's code? And should an `@`-mentioned MCP resource need the permission Claude Code appears to require?
+
+**Owner's answers:** "Like Claude Code" to both.
+
+**Answer:** The agent continues on the same branch:
+1. It confirms the file-read rule live in Claude Code 2.1.339; it was checked only in the code so far.
+2. It confirms what Claude Code requires for an `@` MCP resource, and adds the same check to sxh.
+3. It makes a line-range mention such as `@README.md#L2-3` show the file's whole line count, as Claude Code does ("Read README.md (5 lines)").
+
+I merge and release when it reports.
+
 ## 2026-12-10 10:40 CET (are the Claude Code studies well documented and recorded?)
 
 **Owner:** "what i care most is if the claude code studies are well documented and recorded"

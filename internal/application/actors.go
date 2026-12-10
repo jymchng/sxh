@@ -438,18 +438,13 @@ func userItemWith(tr *turn.Turn, att *mentionRead) (*conversation.Item, error) {
 		return retryUserItem(tr)
 	}
 	blocks, images := tr.InputBlocks(), takeInputImages(tr)
-	if att != nil {
-		images = append(images, att.images...)
-	}
 	by := tr.Metadata[MetaSubmittedBy]
-	if len(blocks) > 1 || len(images) > 0 || att != nil && len(att.texts) > 0 || by != "" {
+	if len(blocks) > 1 || len(images) > 0 || att != nil || by != "" {
 		content := map[string]any{"text": tr.Input}
 		if by != "" {
 			content["client"] = by
 		}
-		if att != nil && len(att.texts) > 0 {
-			content["attachments"] = att.texts
-		}
+		att.store(content)
 		if len(blocks) > 1 {
 			content["blocks"] = blocks
 		}

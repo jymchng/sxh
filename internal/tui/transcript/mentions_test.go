@@ -1,0 +1,50 @@
+package transcript
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+)
+
+// COMP-17: what a prompt's "@" mentions read shows right under it, as
+// Claude Code 2.1.339 draws it (captured 2026-12-10): one dim row each,
+// the path or resource name bold, files and directories in mention order,
+// then the MCP resources.
+func TestPromptMentionRows(t *testing.T) {
+	raw, _ := json.Marshal(map[string]any{"text": "look @README.md", "mentions": []map[string]string{
+		{"type": "file", "path": "README.md", "detail": "5 lines"},
+		{"type": "file", "path": "pic.png", "detail": "73 bytes"},
+		{"type": "directory", "path": "src/sub/"},
+		{"type": "too_large", "path": "huge.txt", "detail": "394.5KB"},
+		{"type": "file", "path": "../outside.txt", "detail": "1 line"},
+		{"type": "mcp_resource", "server": "docs", "name": "todo"},
+		{"type": "mcp_resource", "server": "docs", "name": "todo", "detail": "denied"},
+	}})
+	it := &state.Item{ID: "i1", Type: state.ItemUser, Content: raw}
+	c := RenderCtx{W: 80, O: Options{Theme: theme.Default(), Glyphs: term.Unicode}}
+	out := renderUser(it, c)
+	var got []string
+	for _, l := range out {
+		got = append(got, strings.TrimRight(term.StripANSI(l), " "))
+	}
+	want := []string{
+		"❯ look @README.md",
+		"  ⎿  Read README.md (5 lines)",
+		"  ⎿  Read pic.png (73 bytes)",
+		"  ⎿  Listed directory src/sub/",
+		"  ⎿  Referenced huge.txt (not read: too large, 394.5KB)",
+		"  ⎿  Read ../outside.txt (1 line)",
+		"  ⎿  Read MCP resource todo from docs",
+		"  ⎿  Did not read MCP resource todo from docs (blocked by permission settings)",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if !strings.Contains(out[1], "\x1b[1") && !strings.Contains(out[1], ";1m") && !strings.Contains(out[1], ";1;") {
+		t.Errorf("the path is not bold: %q", out[1])
+	}
+}

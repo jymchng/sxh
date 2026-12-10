@@ -7,6 +7,31 @@
 - `sxh plugin validate` scans a hooks module as Claude Code does: it lists the hooks, calls, spelled names and state reads and writes, warns of a gating hook without `.catch`, and fails with Claude Code's refusal text when the module breaks a rule of the scan.
 - `sxh plugin test [dir]` runs a mod's `*.test.ts(x)` files with the `claude-code/testing` kit (`test`, `describe`, `expect`, `mock`, `tier`) and prints bun's reporter format; it exits 1 when a test fails. Drawing tests (`$.ui.mount`) are not in yet.
 
+## v0.1.77 — 2026-12-10 — @ mentions as Claude Code 2.1.339 (wave 10): the list above the prompt, ranking, path completion, request layout, Read rows, deny-only permissions; the mods studies
+
+- **`@` mentions behave as in Claude Code 2.1.339.** The list is an overlay
+  right above the prompt (at most 5 rows over the transcript, the footer
+  kept), with Claude Code's rows, colours, ranking (15 rows: top level for
+  an empty query, its file index and scorer, agents and MCP resources),
+  path completion for `./ ../ / ~/`, quoting and Tab. Sent mentions use
+  Claude Code's message layout; a too-large file, an MCP resource and an
+  agent become system notes after the prompt; a file read whole and
+  unchanged is not attached again; only deny rules keep a file out (files
+  outside the working directories are read). The transcript shows `Read
+  a.txt (3 lines)`, `Listed directory src/`, `Referenced …`, `Read MCP
+  resource …` under the prompt. `workspace.files` gains `mode` (feature
+  `workspace_files_mention`); `user_message` items gain `mention_images`,
+  `mention_notes` and `mentions`.
+- **`@` mentions and permissions, as in Claude Code 2.1.339 (checked
+  live).** Only a deny rule keeps a typed `@` file out: an ask rule, a
+  file outside the working directories and dontAsk mode no longer do. An
+  `@server:uri` is read unless a deny rule names the whole
+  `ReadMcpResourceTool`; then the model gets Claude Code's "Not read"
+  note and the transcript shows `Did not read MCP resource <name> from
+  <server> (blocked by permission settings)`. A line range shows the
+  whole file's line count (`Read README.md (5 lines)` for
+  `@README.md#L2-3`).
+
 
 ## v0.1.76 — 2026-12-10 — read-only shell commands without asking, command results during a turn as notices, request ids, --name, /init (wave 9)
 

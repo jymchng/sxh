@@ -322,16 +322,34 @@ func (m *Module) Init(s *application.Services) error {
 	})
 	s.RegisterTurnStartHook(m.onTurnStart)
 	// "@server:uri" in a prompt attaches the resource (COMP-18).
-	s.RegisterMentionResourceReader(func(ctx context.Context, sessionID, server, uri string) ([]application.MentionContent, bool) {
+	// Claude Code reads only a resource the server lists.
+	s.RegisterMentionResourceReader(func(ctx context.Context, sessionID, server, uri string, denied func() bool) (application.MentionResource, bool) {
+		list, err := m.MCPResources(ctx, sessionID, server)
+		if err != nil {
+			return application.MentionResource{}, false
+		}
+		name, listed := "", false
+		for _, r := range list.Resources {
+			if r.Server == server && r.URI == uri {
+				name, listed = r.Name, true
+				break
+			}
+		}
+		if !listed {
+			return application.MentionResource{}, false
+		}
+		if denied != nil && denied() {
+			return application.MentionResource{Name: name, Denied: true}, true
+		}
 		res, err := m.MCPReadResource(ctx, sessionID, server, uri)
 		if err != nil {
-			return nil, false
+			return application.MentionResource{}, false
 		}
 		var out []application.MentionContent
 		for _, c := range res.Contents {
 			out = append(out, application.MentionContent{Text: c.Text, Binary: c.Text == "" && c.Blob != "", MimeType: c.MimeType})
 		}
-		return out, true
+		return application.MentionResource{Name: name, Contents: out}, true
 	})
 	s.RegisterMidTurnPromptHook(m.onMidTurnPrompt)
 	s.RegisterToolProvider(m.toolProvider)
