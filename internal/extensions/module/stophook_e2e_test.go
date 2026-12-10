@@ -92,15 +92,15 @@ func TestPermissionRequestHookAnswers(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	logf := filepath.Join(dir, "perm.jsonl")
-	allow := `in=$(cat); printf '%s\n' "$in" >> '` + logf + `'; case "$in" in *'"command":"echo allowed"'*) echo '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}';; *) echo "not on my watch" >&2; exit 2;; esac`
+	allow := `in=$(cat); printf '%s\n' "$in" >> '` + logf + `'; case "$in" in *'"command":"env echo allowed"'*) echo '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}';; *) echo "not on my watch" >&2; exit 2;; esac`
 	e := newEnv(t, envOpts{configure: func(c *config.Config) {
 		c.Hooks.PermissionRequest = hookList(config.HookSpec{Matcher: "Bash", Command: allow})
 		c.Hooks.Notification = hookList(config.HookSpec{Matcher: "permission_prompt", Command: `cat > /dev/null`})
 	}})
 	sid := e.session(e.c, "admin")
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "a1", Tool: "Bash", Args: json.RawMessage(`{"command":"echo allowed"}`)},
-		fake.ToolCallStep{CallID: "a2", Tool: "Bash", Args: json.RawMessage(`{"command":"echo refused"}`)},
+		fake.ToolCallStep{CallID: "a1", Tool: "Bash", Args: json.RawMessage(`{"command":"env echo allowed"}`)},
+		fake.ToolCallStep{CallID: "a2", Tool: "Bash", Args: json.RawMessage(`{"command":"env echo refused"}`)},
 		fake.TextStep{Chunks: []string{"ok"}},
 	)
 	if tr := e.run(e.c, sid, "run both"); tr.Status != "COMPLETED" {

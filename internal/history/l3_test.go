@@ -644,7 +644,7 @@ func TestL3SessionSnapshotWhileBusy(t *testing.T) {
 	e := setup(t, daemontest.Options{})
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.ToolCallStep{CallID: "s1", Tool: "Bash", Args: json.RawMessage(`{"command":"echo hi"}`)},
+		fake.ToolCallStep{CallID: "s1", Tool: "Bash", Args: json.RawMessage(`{"command":"env echo hi"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	t1 := e.submit(t, "run shell")

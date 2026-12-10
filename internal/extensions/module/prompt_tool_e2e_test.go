@@ -34,9 +34,9 @@ func TestPermissionPromptTool(t *testing.T) {
 		t.Fatal("a non-MCP tool was accepted")
 	}
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "Bash", Args: json.RawMessage(`{"command":"echo PERMITTED"}`)},
-		fake.ToolCallStep{CallID: "c2", Tool: "Bash", Args: json.RawMessage(`{"command":"echo forbidden"}`)},
-		fake.ToolCallStep{CallID: "c3", Tool: "Bash", Args: json.RawMessage(`{"command":"echo rewrite-me"}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "Bash", Args: json.RawMessage(`{"command":"env echo PERMITTED"}`)},
+		fake.ToolCallStep{CallID: "c2", Tool: "Bash", Args: json.RawMessage(`{"command":"env echo forbidden"}`)},
+		fake.ToolCallStep{CallID: "c3", Tool: "Bash", Args: json.RawMessage(`{"command":"env echo rewrite-me"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	tr := e.run(e.c, sid, "run them")

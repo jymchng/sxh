@@ -58,6 +58,7 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_channels` | channel messages of the servers listed in `mcp.channels` |
 | `plugin_marketplaces` | `plugin.install`, `plugin.update`, `plugin.marketplace.list` / `.add` / `.remove` / `.update`; `plugin.list` `marketplaces`; plugin ids `name@marketplace` in `plugin.enable`, `plugin.disable`, `plugin.uninstall` (see [Marketplaces](#marketplaces)) |
 | `skill_usage` | `skills.list` `usage_count` and `last_used_at` |
+| `model_only_skills` | `commands.list` `model_only`: the skills only the model may invoke; typed as `/name` the client answers Claude Code's "This skill can only be invoked by …" |
 | `plugin_usage` | `plugin.list` `usage_count`, `last_used_at`, `last_used_num_startups` per plugin and `num_startups` (see [plugin usage](#plugin-usage)) |
 | `mcp_log` | `mcp.list` `log_path` per server: its JSONL log of connection events and stderr lines (see [`mcp.list`](#mcplist-session_id)) |
 | `mcp_elicitation_url` | URL-mode MCP elicitation (payload `mode: "url"`) and the `mcp.elicitation_complete` event ([interactions.md](interactions.md#elicitation)) |
@@ -131,7 +132,16 @@ Standard codes (see [protocol.md](../protocol.md#errors)), plus:
 
 ### `commands.list {session_id}`
 
-Result: `{workspace, trusted, off, commands: [CommandInfo], problems}`.
+Result: `{workspace, trusted, off, commands: [CommandInfo], problems, model_only}`.
+
+`model_only` (feature `model_only_skills`, omitted when empty) names the
+skills with `user-invocable: false` (such as the bundled
+`keybindings-help`) that are not turned off: the model may invoke them,
+the user may not. Claude Code 2.1.339 answers such a `/name` with "This
+skill can only be invoked by Claude, not directly by users. Ask Claude to
+use the "<name>" skill for you."; sxh's TUI gives that text with "the
+model" for "Claude" (the slash-command substitution of
+[differences-from-cc.md §9](../differences-from-cc.md#9-slash-commands)).
 
 ```json
 {

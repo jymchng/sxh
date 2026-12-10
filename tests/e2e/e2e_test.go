@@ -249,7 +249,7 @@ func TestApprovalFlowEndToEnd(t *testing.T) {
 	fk, _ := d.app.Providers().Get("fake")
 	fakeProv := fk.(*fake.Fake)
 	fakeProv.SetSteps(
-		fake.ToolCallStep{CallID: "c1", Tool: "Bash", Args: []byte(`{"command":"echo blocked-until-approved"}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "Bash", Args: []byte(`{"command":"env echo blocked-until-approved"}`)},
 		fake.TextStep{Chunks: []string{"ran it"}},
 	)
 
