@@ -249,6 +249,19 @@ area.
 10. **`$.wasm`**: add `github.com/tetratelabs/wazero` in phase 4, or
     leave `$.wasm.compile` rejecting.
 
+### 6.1 Decided (integration owner, 2026-12-10, by the owner's standing rule "follow Claude Code exactly")
+
+1. esbuild is added (pure Go; sxh stays one static binary per program). No node or bun requirement.
+2. In-process, as Claude Code's worker thread: one goja runtime per mod on its own goroutine, supervised. A panic or a runaway unloads or reloads the mod; the session continues.
+3. Built-ins already native in sxh stay native (shipped, harmless). They raise the same events a mod can hook.
+4. Folders and names follow sxh's existing plugin conventions (read `internal/plugins` for the config home and the `.claude` fallbacks). The variables `CLAUDE_CODE_PLUGIN_DIRS`, `CLAUDE_CODE_PLUGIN_DIR_WATCH` and `CLAUDE_CODE_HOOKS_SAME_THREAD` get `SXH_` twins through envx. `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` is ignored. The commands are `sxh plugin test` and `sxh plugin validate`.
+5. Themes: parity. `$.theme.set` answers `isDrawn: false` on the terminal.
+6. `prependPlugins`, `appendPlugins`, `allowManagedModsOnly` and `forceHotReloadPrompt` join sxh's managed settings.
+7. Anthropic-only parts are refusals or no-ops. `tool.judge` and `agent.report`'s review fire where sxh's own auto-mode classifier runs, matching where Claude Code's runs.
+8. Desktop, mobile and VS Code surfaces are out of scope.
+9. One mod host per root session; child sessions' events carry `agentId` (Claude Code's model).
+10. `$.wasm`: wazero is added in phase 4.
+
 ## 7. To confirm with the other tracks
 
 - Hook order between two `user`-tier mods (load order, alphabetical?).
