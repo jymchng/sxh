@@ -707,9 +707,9 @@
   },
   "CMD-26": {
     "impl": "session.side_query, session.side_query.cancel; ephemeral side_query.delta; concurrent route dispatch | internal/tui (TUI-4): app/cmd_btw.go (client-side per-session exchange history, wheel routing), dialogs/btw (scroll box, browse, clear, footer) | internal/history/sidequery.go; internal/tui/app/cmd_btw.go (extBtwForkAborted)",
-    "notes": "/btw panel as Claude Code 2.1.335 (docs/cc-parity/research/btw.md): earlier questions listed (last 5, +N earlier), answer in a scroll box max(5, rows-11-history); up/down/ctrl+p/n scroll 3, PgUp/PgDn a box, Home/End, wheel; [ ] shift+arrows tab browse, x clears, c copies (Copied to clipboard 2 s), f forks the current answer (Forking...), Esc/Enter/Space/Ctrl+C/Ctrl+D close; /btw alone reopens the last exchange; not stored. Gaps: no API retry countdown (the daemon streams no retry progress for side queries); a started fork cannot be aborted; the history lives in the TUI process only. | daemon: Daemon side done: not stored, no durable event, cancellable, does not block the connection. Gap: side-query usage is returned to the caller but not recorded in usage totals. | Checked 2026-12-08: unchanged on main. In flight: origin/worktree-agent-commands closes the gaps: bare /btw records `Usage: /btw <your question>` (system); `f` forks with the question and answer as context via agent.fork (feature agent_fork_directive) and reports `⑂ forked <name> (<id4>)`; the retry countdown `API overloaded · retrying in 3s · attempt 1/10` (side_query.retrying, feature side_query_retry) (2b8c010f, 3e93a4c1, d4bceeda). | 2026-12-09 (headless6): a side question's usage is recorded (usage.recorded, purpose side_question, query_id) so /usage and /cost count it, as Claude Code; closing the panel while a fork is starting abandons and cancels the fork; the exchange history stays in memory as in Claude Code.",
+    "notes": "/btw panel as Claude Code 2.1.335 (docs/cc-parity/research/btw.md): earlier questions listed (last 5, +N earlier), answer in a scroll box max(5, rows-11-history); up/down/ctrl+p/n scroll 3, PgUp/PgDn a box, Home/End, wheel; [ ] shift+arrows tab browse, x clears, c copies (Copied to clipboard 2 s), f forks the current answer (Forking...), Esc/Enter/Space/Ctrl+C/Ctrl+D close; /btw alone reopens the last exchange; not stored. Gaps: no API retry countdown (the daemon streams no retry progress for side queries); a started fork cannot be aborted; the history lives in the TUI process only. | daemon: Daemon side done: not stored, no durable event, cancellable, does not block the connection. Gap: side-query usage is returned to the caller but not recorded in usage totals. | Checked 2026-12-08: unchanged on main. In flight: origin/worktree-agent-commands closes the gaps: bare /btw records `Usage: /btw <your question>` (system); `f` forks with the question and answer as context via agent.fork (feature agent_fork_directive) and reports `⑂ forked <name> (<id4>)`; the retry countdown `API overloaded · retrying in 3s · attempt 1/10` (side_query.retrying, feature side_query_retry) (2b8c010f, 3e93a4c1, d4bceeda). | 2026-12-09 (headless6): a side question's usage is recorded (usage.recorded, purpose side_question, query_id) so /usage and /cost count it, as Claude Code; closing the panel while a fork is starting abandons and cancels the fork; the exchange history stays in memory as in Claude Code. | 2026-12-10: the panel above the composer became Claude Code 2.1.341's modal pane (CMD-81); the composer no longer stays usable.",
     "status": "done",
-    "tests": "TestGoldenBtwAnswer, TestGoldenBtwLongAnswer, TestGoldenBtwLongAnswerScrolled, TestGoldenBtwHistory, TestBtwLongAnswerScrolls, TestBtwHistoryBrowseClearAndReopen, TestBtwForkShowsForking, TestBtwAnswerCopyAndClose, TestBtwComposerStaysUsable, TestBtwStreamsAndCancelsOnEsc, TestBtwCancelsWhenEscClosesWithDraft, TestBtwForkAndGates; internal/tui/dialogs/btw: TestBoxHeightFollowsClaudeCode, TestScrollKeys, TestFooterVariants, TestBrowseAndClear, TestCloseKeysAndShortScreen; tests/tui: TestBtwPanelScrolls | internal/history (L3, daemontest over the Unix socket): TestL3SideQueryNotPersisted; internal/history: TestL3SideQueryNotPersisted; internal/tui/app: TestBtwForkAbort"
+    "tests": "TestGoldenBtwAnswer, TestGoldenBtwLongAnswer, TestGoldenBtwLongAnswerScrolled, TestGoldenBtwHistory, TestBtwLongAnswerScrolls, TestBtwHistoryBrowseClearAndReopen, TestBtwForkShowsForking, TestBtwAnswerCopyAndClose, TestBtwPaneTakesTypedKeys, TestBtwStreamsAndCancelsOnEsc, TestBtwTypingThenEscCancels, TestBtwForkAndGates; internal/tui/dialogs/btw: TestBoxHeightFollowsClaudeCode, TestScrollKeys, TestFooterVariants, TestBrowseAndClear, TestCloseKeysAndShortScreen; tests/tui: TestBtwPanelScrolls | internal/history (L3, daemontest over the Unix socket): TestL3SideQueryNotPersisted; internal/history: TestL3SideQueryNotPersisted; internal/tui/app: TestBtwForkAbort"
   },
   "CMD-27": {
     "impl": "session.goal.set/get/clear (BG-25); TUI (TUI-5): /goal [condition|clear]",
@@ -5422,6 +5422,12 @@
     "status": "done",
     "tests": "internal/tui/app/tmode_test.go: TestTranscriptModePrintAndEditor, TestTranscriptEditorHintAsClaudeCode"
   },
+  "REND-28": {
+    "impl": "internal/tui/transcript/tool.go (filePathArg, displayArg, relToWorkspace; no row in phaseApproval; HiddenUntilDone), tool_write.go, tool_edit.go, tool_read.go, group.go (unrunHint, a Read refused with Esc); internal/tui/app/interaction_items.go (AskUserQuestion HiddenUntilDone)",
+    "notes": "Found on the way: sxh's Edit refuses an unread file before its prompt (`File has not been read yet`); Claude Code 2.1.341 prompts and edits (tool-approval/edit-unread-file-approved.txt). Reported, not changed (tools area).",
+    "status": "done",
+    "tests": "internal/tui/transcript: TestToolApprovalForms341, TestHiddenUntilDone, TestGolden (tools, tools_detailed)"
+  },
   "HUB-37": {
     "impl": "internal/tui/hub",
     "notes": "Claude Code 2.1.337 (bundle, 2026-12-08); merged into main in v0.1.49 (105b1a30).",
@@ -6331,6 +6337,18 @@
     "notes": "",
     "status": "done",
     "tests": "internal/tui/app: TestMidTurnDialogDismissedNotice, TestMidTurnModelAndEffortNotices, TestMidTurnCommandResultIsTransient; internal/tui/statusline: TestNoticeRowCutsLongNotice, TestGoalSegmentPlacementAndSeparator; tests/tui (pty): TestMidTurnCommandGroups, TestImmediateCommandResultIsTransientMidTurn"
+  },
+  "CMD-81": {
+    "impl": "internal/tui/dialogs/btw/btw.go (Pane placement, Modal, KeepRows 4, StaysOnTop, the ▔ rule, inner width w−2, ↑/↓ arrows in the last column, half-box pages, box rows−14−history, word-wrapped footer, tab to browse, WaitingNote); internal/tui/dialogs/dialog.go (Stack.Push keeps a StaysOnTop dialog on top); internal/tui/app/view.go (live rows over the pane, paneLive, unless a request waits under it); internal/tui/app/cmd_btw.go (Waiting, wheel over the pane)",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/dialogs/btw: TestBoxHeightFollowsClaudeCode, TestScrollKeys, TestFooterVariants, TestPaneLayout341; internal/tui/app: TestBtwPaneTakesTypedKeys, TestBtwTypingThenEscCancels, TestBtwPaneMidTurnSpinnerAndWaitingRequest, TestBtwHistoryBrowseClearAndReopen, TestBtwLongAnswerScrolls, TestGoldenBtwAnswer, TestGoldenBtwLongAnswer, TestGoldenBtwLongAnswerScrolled, TestGoldenBtwHistory; tests/tui (pty and tmux): TestBtwPaneIdleAndMidTurn, TestBtwPanelScrolls"
+  },
+  "CMD-82": {
+    "impl": "internal/tui/app/view.go (paneLive, liveOverPane, awaitingUser)",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/app: TestBtwPaneMidTurnSpinnerAndWaitingRequest, TestTUI5GoldenTasksPane, TestTUI3Goldens (permission-edit); scripts/check-golden-rows.py"
   },
   "CMD-83": {
     "impl": "none by owner decision 2026-12-10: no /buddy command, mod or companion; /buddy falls to internal/tui/app/cmd_unknown.go (unknownCommand)",

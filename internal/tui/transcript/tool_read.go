@@ -18,7 +18,7 @@ import (
 func init() {
 	RegisterTool("Read", ToolRenderer{
 		Title: "Read",
-		Arg:   func(a json.RawMessage) string { return argString(a, "path") },
+		Arg:   filePathArg,
 		Body:  readBody,
 	})
 }

@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.79 · sxh-daemon v0.1.79
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/midturn/proj
+
+
+❯ ASKWRITE now
+
+● Write
+  ⎿  Rejected write to
+      1 hi
+
+❯ ASKEDIT now
+
+● Update
+  ⎿  Error: File has not been read yet. Read it first before writing to it.
+
+● OK reply.
+
+✻ Fiddled for 2s · done 9:52 PM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

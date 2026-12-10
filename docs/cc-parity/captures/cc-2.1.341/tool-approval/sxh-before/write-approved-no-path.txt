@@ -1,0 +1,40 @@
+
+❯ ASKEDIT now
+
+● Update
+  ⎿  Error: File has not been read yet. Read it first before writing to it.
+
+● OK reply.
+
+✻ Fiddled for 2s · done 9:52 PM
+
+❯ ASKREAD now
+
+  Did not run 1 call
+  ⎿  Interrupted · What should the agent do instead?
+
+❯ ASKBASH now
+
+  Did not run 1 call
+  ⎿  $ touch made.txt
+  ⎿  Interrupted · What should the agent do instead?
+
+❯ ASKMCP now
+
+  Did not run 1 call
+  ⎿  Interrupted · What should the agent do instead?
+
+❯ ASKWRITE yes
+
+● Write
+  ⎿  Wrote 1 line to
+      1 hi
+
+● OK reply.
+
+✻ Pruned for 4s · done 9:55 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

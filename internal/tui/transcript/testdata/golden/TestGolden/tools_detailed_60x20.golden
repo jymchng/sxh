@@ -1,3 +1,4 @@
+  ⎿  Error: Exit code 2
      about to fail
      make: *** [Makefile:8: fail] Error 3
 
@@ -5,7 +6,6 @@
   ⎿  Not run · rejected
 
 ● GitCommit(add mod())
-  ⎿  Waiting for approval…
 
 ● Bash(make slow)
   ⎿  Running… (12s)

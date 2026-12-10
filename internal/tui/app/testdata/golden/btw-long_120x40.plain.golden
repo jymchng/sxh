@@ -3,6 +3,11 @@
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
 
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   /btw explain Add
 
     Add is defined in calc.go. Here is what each part does:
@@ -30,11 +35,6 @@
     - step 21 of the explanation
     - step 22 of the explanation
     - step 23 of the explanation
-    - step 24 of the explanation
-    - step 25 of the explanation
+    - step 24 of the explanation                                                                                       ↓
 
   ↑/↓ to scroll · c to copy · f to fork · esc to close
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-❯
-────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ? for shortcuts

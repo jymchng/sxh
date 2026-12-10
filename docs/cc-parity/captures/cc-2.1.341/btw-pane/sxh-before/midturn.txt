@@ -1,0 +1,40 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.79 · sxh-daemon v0.1.79
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/midturn/proj
+
+
+❯
+  /btw first question
+
+● OK reply.
+
+✻ Beachcombed for 1s · done 9:14 PM
+
+❯ SLEEPTOOL s
+
+● Running sleep.
+
+● Waiting · 6s
+  ⎿  $ python3 -c 'import time; time.sleep(240)'; echo slept (6s)
+     (ctrl+b to run in background)
+
+
+
+
+
+✢ Sculpting… (8s · ↓ 10 tokens)
+  ⎿  Tip: Use /model to switch models and effort
+
+
+  /btw second question
+  /btw third question
+  /btw LONGANS
+  /btw SLOWANS
+
+    * Answering…
+
+  ⇧←/→ to browse · x to clear history · esc to close
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt
