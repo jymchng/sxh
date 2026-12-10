@@ -281,3 +281,47 @@ func dropRegistered(root string) {
 	delete(modNotes, root)
 	modNotesMu.Unlock()
 }
+
+// ModsLoadPlan reads $.session.load's rows against the session's
+// conversation: the rows with a handle must be its opening messages, in
+// order (Claude Code binds them as they are); a row with no handle is a
+// user text, sent as the plugin's note.
+func (s *Services) ModsLoadPlan(ctx context.Context, sessionID string, rows []map[string]any) (events.LoadPlan, error) {
+	msgs, lasts, err := s.modsMessages(ctx, sessionID, "")
+	if err != nil {
+		return events.LoadPlan{}, err
+	}
+	var plan events.LoadPlan
+	if len(msgs) > 0 {
+		plan.First = msgs[0].UUID
+	}
+	next := 0
+	for i, r := range rows {
+		handle, _ := r["handle"].(string)
+		if handle == "" {
+			role, _ := r["role"].(string)
+			text, _ := r["text"].(string)
+			if role != "user" || strings.TrimSpace(text) == "" {
+				return events.LoadPlan{}, fmt.Errorf("refused: row %d has no handle and is not a user text", i)
+			}
+			plan.Notes = append(plan.Notes, text)
+			continue
+		}
+		if next >= len(msgs) || msgs[next].UUID != handle {
+			return events.LoadPlan{}, fmt.Errorf("refused: row %d's handle is not the conversation's next message (rows with handles open the conversation, in order)", i)
+		}
+		plan.AtItem = lasts[next]
+		next++
+	}
+	return plan, nil
+}
+
+// ModsBranch copies the session's conversation through atItem into a
+// new session (session.fork {at_item_id}) and returns its id.
+func (s *Services) ModsBranch(ctx context.Context, sessionID, atItem string) (string, error) {
+	f := s.sessionBrancherFn()
+	if f == nil {
+		return "", fmt.Errorf("refused: this daemon branches no conversation")
+	}
+	return f(ctx, sessionID, atItem)
+}

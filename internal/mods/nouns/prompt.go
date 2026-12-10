@@ -2,6 +2,7 @@ package nouns
 
 import (
 	"fmt"
+	"sync"
 
 	"github.com/sxh-io/sxh/internal/jsrt"
 	"github.com/sxh-io/sxh/internal/mods/events"
@@ -89,6 +90,7 @@ func promptObject(c *host.Call, usage string) (*jsrt.Object, error) {
 var promptBoxMethods = []host.Method{
 	// $.prompt.read: the box as it stands; never rejects.
 	{Name: "read", Event: "prompt.read", Input: noArgs, Call: func(c *host.Call) (host.Value, error) {
+		boxShown.Store(boxKey(c), true)
 		v, err := clientAnswer(c, "prompt.read", emptyBox())
 		if err != nil {
 			return emptyBox(), nil
@@ -126,7 +128,13 @@ var promptBoxMethods = []host.Method{
 		return e, nil
 	}, Call: func(c *host.Call) (host.Value, error) {
 		none := jsrt.NewObject("isFilled", false, "refusal", "no_composer", "text", "", "cursor", float64(0))
-		return clientAnswer(c, "prompt.fill", none)
+		v, err := clientAnswer(c, "prompt.fill", none)
+		if o, ok := v.(*jsrt.Object); ok && err == nil && !shownBox(c) {
+			o = o.Clone()
+			o.Set("text", "") // the box is shown only to a plugin that reads it
+			v = o
+		}
+		return v, err
 	}},
 	// $.prompt.paint: this plugin's decorations over the draft.
 	{Name: "paint", Event: "prompt.paint", Input: func(c *host.Call) (host.Value, error) {
@@ -150,6 +158,23 @@ var promptBoxMethods = []host.Method{
 		}
 		return e, nil
 	}, Call: func(c *host.Call) (host.Value, error) {
-		return clientAnswer(c, "prompt.paint", jsrt.NewObject("isPainted", false, "text", "", "cursor", float64(0)))
+		none := jsrt.NewObject("isPainted", false, "text", "", "cursor", float64(0))
+		if !shownBox(c) {
+			// A plugin that never read the box paints over "": its
+			// first paint misses the draft, and it is shown from then.
+			boxShown.Store(boxKey(c), true)
+			return none, nil
+		}
+		return clientAnswer(c, "prompt.paint", none)
 	}},
 }
+
+// boxShown holds the plugins of a session the prompt box is shown to:
+// Claude Code 2.1.341 shows the draft only to a plugin that called
+// $.prompt.read; to any other, fill and paint answer text "" and a
+// first paint is not painted (live).
+var boxShown sync.Map // boxKey -> true
+
+func boxKey(c *host.Call) string { return c.Session.ID + "\x00" + c.Mod.Name }
+
+func shownBox(c *host.Call) bool { _, ok := boxShown.Load(boxKey(c)); return ok }

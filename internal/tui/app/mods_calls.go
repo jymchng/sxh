@@ -113,7 +113,11 @@ func (m *Model) modsClientCall(c daemonlink.ModsClientCall) tea.Cmd {
 	case "session.load":
 		// $.session.load: /clear for { messages: [] }, /resume for
 		// { id }; the daemon answers the bound id once the switch is
-		// made. Never under a turn or a dialog.
+		// made. Never under a turn or a dialog. A branch or rewind from
+		// rows waits for the turn to end (mods_load.go).
+		if cmd, ok := m.modsLoadRows(c.Plugin, args); ok {
+			return tea.Batch(cmd, reply(map[string]any{"started": true}))
+		}
 		if dialogUp || m.busy() {
 			return reply(map[string]any{"skip": "a turn or a dialog is running"})
 		}
