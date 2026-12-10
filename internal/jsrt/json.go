@@ -252,6 +252,13 @@ func (*RegExp) MarshalJSON() ([]byte, error) { return []byte("{}"), nil }
 // or JSON-decoded data). Objects and arrays are made fresh in vm; with
 // freeze they are frozen to every depth.
 func Import(vm *goja.Runtime, v any, freeze bool) goja.Value {
+	return ImportWith(vm, v, freeze, nil)
+}
+
+// ImportWith is Import where other, when set, is asked first for each
+// value of a type Import does not know (a handle of the caller's, such
+// as another mod's function).
+func ImportWith(vm *goja.Runtime, v any, freeze bool, other func(v any) (goja.Value, bool)) goja.Value {
 	switch x := v.(type) {
 	case nil:
 		return goja.Null()
@@ -272,13 +279,13 @@ func Import(vm *goja.Runtime, v any, freeze bool) goja.Value {
 		return vm.ToValue(x)
 	case json.Number:
 		f, _ := x.Float64()
-		return Import(vm, f, freeze)
+		return ImportWith(vm, f, freeze, other)
 	case json.RawMessage:
 		var d any
 		if err := json.Unmarshal(x, &d); err != nil {
 			return goja.Undefined()
 		}
-		return Import(vm, d, freeze)
+		return ImportWith(vm, d, freeze, other)
 	case *RegExp:
 		r, err := vm.New(vm.Get("RegExp"), vm.ToValue(x.Source), vm.ToValue(x.Flags))
 		if err != nil {
@@ -288,7 +295,7 @@ func Import(vm *goja.Runtime, v any, freeze bool) goja.Value {
 	case []any:
 		items := make([]any, len(x))
 		for i, e := range x {
-			items[i] = Import(vm, e, freeze)
+			items[i] = ImportWith(vm, e, freeze, other)
 		}
 		a := vm.NewArray(items...)
 		if freeze {
@@ -300,11 +307,11 @@ func Import(vm *goja.Runtime, v any, freeze bool) goja.Value {
 		for i, e := range x {
 			items[i] = e
 		}
-		return Import(vm, items, freeze)
+		return ImportWith(vm, items, freeze, other)
 	case *Object:
 		o := vm.NewObject()
 		for _, k := range x.Keys {
-			_ = o.Set(k, Import(vm, x.Values[k], freeze))
+			_ = o.Set(k, ImportWith(vm, x.Values[k], freeze, other))
 		}
 		if freeze {
 			Freeze(vm, o)
@@ -318,18 +325,23 @@ func Import(vm *goja.Runtime, v any, freeze bool) goja.Value {
 		sort.Strings(keys)
 		o := vm.NewObject()
 		for _, k := range keys {
-			_ = o.Set(k, Import(vm, x[k], freeze))
+			_ = o.Set(k, ImportWith(vm, x[k], freeze, other))
 		}
 		if freeze {
 			Freeze(vm, o)
 		}
 		return o
 	default:
+		if other != nil {
+			if gv, ok := other(x); ok {
+				return gv
+			}
+		}
 		b, err := json.Marshal(x)
 		if err != nil {
 			return vm.ToValue(x)
 		}
-		return Import(vm, json.RawMessage(b), freeze)
+		return ImportWith(vm, json.RawMessage(b), freeze, other)
 	}
 }
 

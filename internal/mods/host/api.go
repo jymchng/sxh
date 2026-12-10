@@ -164,6 +164,10 @@ type EventSpec struct {
 	// Validate checks a hook's result; its error text is the reason in
 	// "returned the wrong shape (<reason>)". Nil accepts any object.
 	Validate func(result Value) error
+	// ValidateWith, when set, is Validate with the dispatch's e as given
+	// (ui.render: the site's rules, worded "a tree <component>
+	// refuses: ..."). It takes the place of Validate.
+	ValidateWith func(e, result Value) error
 	// ByNameOnly: globs do not select it (tool.run, ui.key).
 	ByNameOnly bool
 	// Telemetry: `*` does not select it for an installed plugin.
@@ -259,6 +263,11 @@ type Method struct {
 	// the given arguments and returns its promise (or value). Use it to
 	// adapt callbacks or to add sync sugar in the mod's environment.
 	Wrap string
+	// InTests keeps Call under `sxh plugin test` for a method with no
+	// event of its own whose Call only raises events through the host
+	// ($.ui.ask raises tool.call, $.ui.render ui.render): the test's
+	// stubs then answer those events.
+	InTests bool
 }
 
 // EventSame in Method.Event names the event "<noun>.<method>".

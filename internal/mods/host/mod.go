@@ -54,6 +54,7 @@ type Mod struct {
 	runSeq   int64
 	mkNext   goja.Callable
 	funcSeq  int64
+	foreign  map[*goja.Object]*FuncRef
 	register goja.Callable
 
 	// mu guards hooks and the flags read off the loop.
@@ -235,6 +236,11 @@ func (m *Mod) export(v goja.Value) (Value, error) {
 }
 
 func (m *Mod) holdFunc(fn goja.Value) *FuncRef {
+	if o, ok := fn.(*goja.Object); ok && m.foreign != nil {
+		if f, held := m.foreign[o]; held {
+			return f
+		}
+	}
 	m.funcSeq++
 	m.funcs[m.funcSeq] = fn
 	return &FuncRef{ID: m.funcSeq, mod: m}
@@ -247,7 +253,40 @@ func (m *Mod) value(v Value) goja.Value {
 			return fn
 		}
 	}
-	return jsrt.Import(m.vm, v, true)
+	return jsrt.ImportWith(m.vm, v, true, m.importForeign)
+}
+
+// importForeign stands in for another mod's function (a handler in a
+// tree next(e) answered): a function here that runs it in its own mod,
+// exported again as the same handle, so the drawing keeps its owner.
+func (m *Mod) importForeign(v any) (goja.Value, bool) {
+	f, ok := v.(*FuncRef)
+	if !ok || f.mod == nil {
+		return nil, false
+	}
+	fn := m.vm.ToValue(func(call goja.FunctionCall) goja.Value {
+		args := make([]Value, len(call.Arguments))
+		for i, a := range call.Arguments {
+			args[i], _ = m.export(a)
+		}
+		p, resolve, reject := m.vm.NewPromise()
+		go func() {
+			r, err := f.Invoke(m.ctx, args...)
+			m.post(func() {
+				if err != nil {
+					m.loop.Settle(reject, m.newError(err.Error()))
+					return
+				}
+				m.loop.Settle(resolve, m.value(r))
+			})
+		}()
+		return m.vm.ToValue(p)
+	}).(*goja.Object)
+	if m.foreign == nil || len(m.foreign) > 4096 {
+		m.foreign = map[*goja.Object]*FuncRef{}
+	}
+	m.foreign[fn] = f
+	return fn, true
 }
 
 func (m *Mod) invokeRef(ctx context.Context, id int64, args []Value) (Value, error) {

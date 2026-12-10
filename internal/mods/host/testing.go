@@ -63,6 +63,12 @@ func TestNouns() []Noun {
 			continue
 		}
 		for _, m := range n.Methods() {
+			if (m.Kind == Sync && m.Wrap != "" || m.InTests) && m.Event == "" {
+				// A pure read in the mod's environment ($.ui.resolve):
+				// the same under test.
+				add(n.Name(), m)
+				continue
+			}
 			if m.Kind == Property || m.Kind == StreamMethod || m.Kind == Sync || m.Event == "" {
 				continue
 			}
@@ -203,6 +209,28 @@ func (m *Mod) kitObject() *goja.Object {
 			}()
 			return vm.ToValue(p)
 		})
+	})
+	_ = o.Set("helper", func(name string, ev goja.Value) goja.Value {
+		fn := testHelper(name)
+		if fn == nil {
+			return m.rejected(fmt.Sprintf("$.%s: not in sxh's test kit", name))
+		}
+		e, err := m.export(ev)
+		if err != nil {
+			return m.rejected(fmt.Sprintf("$.%s: %v", name, err))
+		}
+		p, resolve, reject := vm.NewPromise()
+		go func() {
+			v, err := fn(m.ctx, m.host, e)
+			m.post(func() {
+				if err != nil {
+					m.loop.Settle(reject, m.newError(err.Error()))
+					return
+				}
+				m.loop.Settle(resolve, m.value(v))
+			})
+		}()
+		return vm.ToValue(p)
 	})
 	_ = o.Set("tick", func() goja.Value {
 		p, resolve, _ := vm.NewPromise()
