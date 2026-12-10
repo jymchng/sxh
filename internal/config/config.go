@@ -326,6 +326,7 @@ func applyEnv(c *Config) {
 	envBool("SXH_WEB_FETCH_AGENT", &c.Agents.WebFetchAgent)
 	// Fork mode is on unless the variable says false (Claude Code:
 	// CLAUDE_CODE_FORK_SUBAGENT=0).
+	envBool("SXH_EXPERIMENTAL_AGENT_TEAMS", &c.Agents.AgentTeams)
 	forkOn := !c.Agents.DisableFork
 	envBool("SXH_FORK_SUBAGENT", &forkOn)
 	c.Agents.DisableFork = !forkOn

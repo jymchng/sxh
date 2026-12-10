@@ -67,6 +67,11 @@ func (m *Module) fallbackChain(ctx context.Context, provider string, primary pro
 		if p == "" || mod == "" {
 			continue
 		}
+		if m.app != nil {
+			// "sonnet" is sent as the model id (Claude Code 2.1.339
+			// falls back to claude-sonnet-5-5, parity harness).
+			mod = m.app.CanonicalModel(ctx, p, mod)
+		}
 		rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 		info, _, _ := m.catalog.Resolve(rctx, p, mod)
 		cancel()

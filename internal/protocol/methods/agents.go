@@ -54,3 +54,9 @@ const (
 	// branch.
 	AgentRemoteFinish = "agent.remote_finish"
 )
+
+// Agent teams (AGENT-16). See docs/protocol/agents.md "Agent teams".
+const (
+	// TeamGet returns the agent team of a session (lead or teammate).
+	TeamGet = "team.get"
+)

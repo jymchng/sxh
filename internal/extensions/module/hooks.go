@@ -268,7 +268,9 @@ func (m *Module) skillContext(ctx context.Context, info agent.TurnInfo) (string,
 	if listing == "" {
 		return "", nil
 	}
-	return extensions.SkillIndexHead + listing + "\n", nil
+	// No trailing newline: the notices are joined by a blank line
+	// (Claude Code 2.1.339: one blank line before the date).
+	return extensions.SkillIndexHead + listing, nil
 }
 
 // preToolUse runs PreToolUse hooks. A blocking hook denies the call:
@@ -388,6 +390,7 @@ func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 	last := clipText(end.FinalText, 64<<10)
 	if parent, agentType, ok := m.subagentOf(ctx, end.SessionID); ok {
 		if len(hooks.Select(snap.hooks, hooks.SubagentStop, agentType)) == 0 {
+			m.teammateIdle(ctx, snap, end)
 			return
 		}
 		active, prior := m.stopChain(ctx, end.TurnID)
@@ -399,6 +402,9 @@ func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 				BackgroundTasks: &tasks, SessionCrons: &schedules,
 			})
 		m.afterSubagentStop(ctx, end.SessionID, end.TurnID, res, end.Err, prior)
+		if !res.Blocked || end.Err != nil || stopPrevented(res) {
+			m.teammateIdle(ctx, snap, end)
+		}
 		return
 	}
 	switch {

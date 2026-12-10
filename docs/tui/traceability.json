@@ -126,10 +126,10 @@
     "tests": "internal/agents/worktree_l3_test.go:TestTaskIsolationWorktree; internal/tools/builtin: TestTaskIsolationInput; internal/agents: TestStaleAgentWorktreesSwept, TestTaskIsolationWorktree, TestDefinitionKeysShapeTheRun; internal/tui/app: TestAgentDetailAsClaudeCode, TestTaskIsolationWorktree"
   },
   "AGENT-16": {
-    "impl": "",
-    "notes": "Refreshed 2026-12-08: planned -> gap (not scheduled in any wave). Not started: no team_id, no teammates, no shared task list per team, no TeammateIdle hook. Claude Code 2.1.337 has agent teams behind CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 (Agent tool `name`, ~/.claude/teams/{team}/config.json, inboxes, ~/.claude/tasks/{team}/, hooks TeammateIdle/TaskCreated/TaskCompleted). Owner decision needed: build teams (from sessions + team_id + messaging, MSG-22) or record them as not pursued.",
-    "status": "gap",
-    "tests": ""
+    "impl": "Agent teams as Claude Code 2.1.339 (CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS / --agent-teams / agents.agent_teams; never in -p): team session-<id8> with ~/.sxh/teams/<team>/config.json (Claude Code's fields) and the shared task list ~/.sxh/tasks/<team>/; the Agent tool's name/team_name/mode; a named call spawns a teammate (subagent session, in-process backend, colour, Claude Code's spawn result, teammate system prompt with the SDK identity and '# Agent Teammate Communication', always-loaded SendMessage); teammates cannot spawn teammates or background agents (Claude Code's texts); TeammateIdle hooks (exit 2 continues); team.get, team.updated, feature agent_teams (internal/teams, internal/application/agents_teams.go, internal/server/routes_teams.go; docs/protocol/agents.md §7)",
+    "notes": "Done 2026-12-10 (teams7). Captured live from 2.1.339 (team config, inboxes, spawn result, teammate prompt and tools, idle notification, shutdown texts). Teammates are in-process only (tmux/iTerm2 panes are a TUI matter).",
+    "status": "done",
+    "tests": "internal/teams/teams_test.go (TestTeamFilesAsClaudeCode, TestTeamTextsAsClaudeCode); internal/agents/teams_l3_test.go (TestAgentTeamsTeammateMailboxes, TestAgentTeamsLimits, TestAgentTeamsShutdown); tests/parity/scenarios/teams.json"
   },
   "AGENT-17": {
     "impl": "internal/workflow (Workflow tool runtime, named workflows .sxh/workflows and .claude/workflows, built-in deep-research.js), internal/tui/app/workflows.go (/workflows dialog, feature workflows); wave 3F: large workflow warning",
@@ -1906,10 +1906,10 @@
     "tests": "internal/cli: TestMessageAndPeersCommands (against a daemon: send, list, unknown target, usage, peers)"
   },
   "MSG-22": {
-    "impl": "",
-    "notes": "Refreshed 2026-12-08: planned -> gap (not scheduled). Teams: no team_id, no protocol messages (shutdown_request, plan_approval_request/response), no team transcript. Depends on the AGENT-16 owner decision. The shared task list exists per session (TaskCreate etc., TOOL-94..99) but not per team.",
-    "status": "gap",
-    "tests": ""
+    "impl": "Team mailboxes ~/.sxh/teams/<team>/inboxes/<name>.json (Claude Code's entries), delivered when the member is idle or at its turn end as <teammate-message> blocks (the lead's framed as another session's message); idle_notification to the lead; SendMessage protocol objects shutdown_request / shutdown_response / plan_approval_response with Claude Code's JSON results and texts; 'Structured team-protocol messages are only available with agent teams enabled.' otherwise; team.message event (internal/application/agents_teams.go, internal/teams/texts.go)",
+    "notes": "Done 2026-12-10 (teams7).",
+    "status": "done",
+    "tests": "internal/teams/teams_test.go; internal/agents/teams_l3_test.go (TestAgentTeamsTeammateMailboxes, TestAgentTeamsShutdown, TestAgentTeamsLimits)"
   },
   "MSG-23": {
     "impl": "",
@@ -2740,9 +2740,9 @@
   },
   "NET-07": {
     "impl": "internal/providers/retry.go: backoff schedule, Retry-After/retry-after-ms, 60 s limit",
-    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A3, A4. Checked 2026-12-08: implementation and tests present on main.",
+    "notes": "Owner 2026-12-05: networking aligned to Claude Code. Study: docs/cc-parity/networking.md, rows A3, A4. Checked 2026-12-08: implementation and tests present on main. | 2026-12-10 (worktree-agent-wire7): an HTTP 400 that names nothing gets Claude Code 2.1.339's blind heals (six requests: without thinking-token-count, without the display, tools inline), internal/providers/anthropic blindHeal (parity harness errors/invalid).",
     "status": "done",
-    "tests": "internal/providers: TestRetryPolicyDelayTable, TestParseRetryAfter"
+    "tests": "internal/providers: TestRetryPolicyDelayTable, TestParseRetryAfter; internal/providers/anthropic: TestBlindHeal400"
   },
   "NET-08": {
     "status": "done",
@@ -3674,9 +3674,10 @@
     "tests": "internal/tui/app: TestSettingsErrorDialogAtStart, TestSettingsErrorDialogFixSendsPrompt, TestSettingsErrorDialogEscExits, TestSettingsWarningDialog, TestSettingsErrorDialogNotShown, TestDoctorListsInvalidSettings"
   },
   "CONF-70": {
-    "impl": "internal/usage/fallback_chain.go, module.go; internal/providers/fallback.go (FallbackReason, hand-over); internal/settings/policy.go (FallbackModels); docs/protocol/models.md",
+    "impl": "internal/usage/fallback_chain.go, module.go; internal/providers/fallback.go (FallbackReason, hand-over); internal/settings/policy.go (FallbackModels); docs/protocol/models.md; internal/application/execution.go CanonicalModel",
     "status": "done",
-    "tests": "internal/usage: TestFallbackModelSettingChain, TestFallbackModelSkipsDeniedModels, TestFallbackModelOnOverload; internal/providers: TestWithFallbackUnavailableModel, TestWithFallbackCountsStreamOverloadsAndIgnoresOtherErrors"
+    "tests": "internal/usage: TestFallbackModelSettingChain, TestFallbackModelSkipsDeniedModels, TestFallbackModelOnOverload; internal/providers: TestWithFallbackUnavailableModel, TestWithFallbackCountsStreamOverloadsAndIgnoresOtherErrors; internal/providers: TestDefaultFallbackAfterThird529",
+    "notes": "2026-12-10 (worktree-agent-wire7): the fallback takes over after the third 529, as Claude Code 2.1.339 (DefaultFallbackAfter 3), and an alias is sent as the model id (sonnet -> claude-sonnet-5-5) with thinking and effort (parity harness model/fallback)."
   },
   "CONF-71": {
     "impl": "internal/usage/module.go (apply), fallback_chain.go (thinkingPref); internal/providers (ThinkingDisabled, ThinkingAlways), anthropic/anthropic.go (applyEffort), openai/openai.go",
@@ -4064,7 +4065,8 @@
   "CONF-134": {
     "impl": "internal/tui/dialogs/modelpick/modelpick.go (EffortGlyph ○ ◐ ● ◉ ◈, effort row, (default) mark); internal/usage/routes.go (model.list default_effort, feature model_default_effort); docs/protocol/models.md",
     "status": "done",
-    "tests": "internal/tui/app: TestModelPickerSwitchesModelAndEffort, TestModelPickerDefaultEffort; internal/usage: TestNativeDefaultEffort"
+    "tests": "internal/tui/app: TestModelPickerSwitchesModelAndEffort, TestModelPickerDefaultEffort; internal/usage: TestNativeDefaultEffort; internal/usage: TestNativeDefaultEffort; internal/providers/anthropic: TestWireShapeMatchesClaudeCode",
+    "notes": "2026-12-10 (worktree-agent-wire7): the default effort is medium for claude-opus-5-5, claude-sonnet-5-5 and claude-haiku-5-5 (providers.DefaultEffortFor), high elsewhere, as Claude Code 2.1.339; per-turn effort on the environment system message (per-turn-control)."
   },
   "CONF-135": {
     "impl": "internal/tui/dialogs/doctor/doctor.go (Settings line, Old files checks, Text); internal/tui/app/cmd_doctor.go; cmd/sxh/config.go (formerFileNotes)",
@@ -5289,9 +5291,9 @@
   },
   "HEAD-04": {
     "impl": "cmd/sxh/headless_output.go (stream-json: system/init, each daemon event as {type:event, event}, result; message.delta only with --include-partial-messages, hook.* only with --include-hook-events), cmd/sxh/headless.go (runStream: --input-format stream-json, --replay-user-messages; --forward-subagent-text); events documented in docs/protocol.md and docs/protocol/*.md; wave 3F: stream-json task messages (cmd/sxh/headless_tasks.go) | cmd/sxh/headless_cc.go (ccHookProgress, initPlaces, api_error result fields)",
-    "notes": "New entry 2026-12-08 (was MISSING). sxh event names over the daemon stream (adapted). Missing: (1) system/init carries only session_id and turn_id (Claude Code: model, tools, permissionMode, mcp_servers, plugins, cwd, …); (2) the result has no permission_denials (denied calls are not listed; sxh lists pending_approvals); (3) assistant/user messages are not emitted in Claude Code's message shape for the main thread (only forwarded subagents); (4) hook events are not streamed before init and SessionStart/Setup hooks are not always streamed; (5) no prompt_suggestion or permission_denied messages. | 2026-12-09 (headless6): items (1)-(5) are closed: system/init carries Claude Code 2.1.339's keys (model, tools, permissionMode, mcp_servers, plugins, cwd, original_cwd, additional_directories, memory_paths, sandbox_enabled, terminal_slash_commands, analytics/product feedback off, served_by_anthropic false, written_at); the result lists permission_denials; assistant/user messages use Claude Code's shapes; SessionStart hooks stream before init always, other hook events with --include-hook-events as hook_started/hook_progress/hook_response sharing one hook_id; prompt_suggestion and permission_denied are written; api_retry messages; a provider failure ends as Claude Code's api_error result. sxh event names over the daemon stream stay behind --include-sxh-events (owner decision, docs/differences-from-cc.md).",
+    "notes": "New entry 2026-12-08 (was MISSING). sxh event names over the daemon stream (adapted). Missing: (1) system/init carries only session_id and turn_id (Claude Code: model, tools, permissionMode, mcp_servers, plugins, cwd, …); (2) the result has no permission_denials (denied calls are not listed; sxh lists pending_approvals); (3) assistant/user messages are not emitted in Claude Code's message shape for the main thread (only forwarded subagents); (4) hook events are not streamed before init and SessionStart/Setup hooks are not always streamed; (5) no prompt_suggestion or permission_denied messages. | 2026-12-09 (headless6): items (1)-(5) are closed: system/init carries Claude Code 2.1.339's keys (model, tools, permissionMode, mcp_servers, plugins, cwd, original_cwd, additional_directories, memory_paths, sandbox_enabled, terminal_slash_commands, analytics/product feedback off, served_by_anthropic false, written_at); the result lists permission_denials; assistant/user messages use Claude Code's shapes; SessionStart hooks stream before init always, other hook events with --include-hook-events as hook_started/hook_progress/hook_response sharing one hook_id; prompt_suggestion and permission_denied are written; api_retry messages; a provider failure ends as Claude Code's api_error result. sxh event names over the daemon stream stay behind --include-sxh-events (owner decision, docs/differences-from-cc.md). | 2026-12-10 (worktree-agent-wire7): api_retry numbers retries from 1, max_retries is the retry limit, a 5xx is server_error (parity harness errors/*-recovers).",
     "status": "done",
-    "tests": "cmd/sxh: TestHeadlessStreamJSON, TestHeadlessJSONResult, TestStreamJSONUserText, TestForwardSubagentText, TestLaunchValidationErrors, TestStreamJSONTaskMessages; cmd/sxh: TestStreamJSONHookAndRetryMessages, TestPrintStreamJSONDeniedCall, TestHeadlessJSONErrors (api_error result)"
+    "tests": "cmd/sxh: TestHeadlessStreamJSON, TestHeadlessJSONResult, TestStreamJSONUserText, TestForwardSubagentText, TestLaunchValidationErrors, TestStreamJSONTaskMessages; cmd/sxh: TestStreamJSONHookAndRetryMessages, TestPrintStreamJSONDeniedCall, TestHeadlessJSONErrors (api_error result); cmd/sxh: TestStreamJSONHookAndRetryMessages"
   },
   "HEAD-08": {
     "impl": "internal/cli/doctor.go (`sxh doctor`: installation, versions and commit, daemon binary, daemon settings loaded as sxh-daemon loads them, session settings validated by the running daemon, providers, Claude Code's Invalid settings list; works without a running daemon); cmd/sxh-daemon/doctor.go (doctor-settings); TUI /doctor (CONF-135, CONF-136)",

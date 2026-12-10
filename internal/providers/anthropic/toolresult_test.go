@@ -39,7 +39,7 @@ func TestEmptyToolResultIsNeverSentEmpty(t *testing.T) {
 	raw, _ := json.Marshal(results)
 	want := `[{"content":"Command failed with no output","is_error":true,"tool_use_id":"c1","type":"tool_result"},` +
 		`{"content":"Command failed with no output","is_error":true,"tool_use_id":"c2","type":"tool_result"},` +
-		`{"content":"(Bash completed with no output)","tool_use_id":"c3","type":"tool_result"},` +
+		`{"content":"(Bash completed with no output)","is_error":false,"tool_use_id":"c3","type":"tool_result"},` +
 		`{"content":"Exit code 3","is_error":true,"tool_use_id":"c4","type":"tool_result"},` +
 		`{"content":[{"source":{"data":"AAAA","media_type":"image/png","type":"base64"},"type":"image"}],"is_error":true,"tool_use_id":"c5","type":"tool_result"}]`
 	if string(raw) != want {

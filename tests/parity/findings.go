@@ -19,8 +19,9 @@ const Findings = "\n## Findings that need the owner or a decision\n\n" +
 	"   offline) is that Anthropic accepts the claude-code beta on an API key\n" +
 	"   when the request also carries Claude Code's billing attribution, and\n" +
 	"   refuses it without; sxh's current choice (no beta, no attribution) is\n" +
-	"   the safe one. Decision needed: record it in differences-from-cc.md\n" +
-	"   (known entries `a-betas`, `a-identity-headers`, `b-billing`).\n" +
+	"   the safe one. Owner decision 2026-12-10, recorded in\n" +
+	"   differences-from-cc.md (known entries `b-claude-code-beta-api`,\n" +
+	"   `a-identity-headers`, `b-billing`).\n" +
 	"2. **What Claude Code sends to Anthropic besides the model API.** Even\n" +
 	"   with `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` and only an API key,\n" +
 	"   Claude Code calls `api.anthropic.com/api/claude_code/settings` and\n" +

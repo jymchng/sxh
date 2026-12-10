@@ -273,6 +273,9 @@ func writeError(w http.ResponseWriter, status int, typ, msg string, headers map[
 
 // reply writes the answer to a /v1/messages request.
 func (s *Server) reply(w http.ResponseWriter, req *Request, rp Reply) int {
+	if rp.DelayMS > 0 {
+		time.Sleep(time.Duration(rp.DelayMS) * time.Millisecond)
+	}
 	if rp.Status >= 400 && !rp.StreamError {
 		typ, msg := rp.errorBody()
 		writeError(w, rp.Status, typ, msg, rp.Headers)

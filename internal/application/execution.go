@@ -129,6 +129,13 @@ func (s *Services) SetModelCanonicalizer(c ModelCanonicalizer) {
 	s.ext.modelCanon = c
 }
 
+// CanonicalModel is the model id a session's model setting names on
+// provider: an alias (sonnet, opus, haiku, fable) resolved as for the
+// session's own model, else the catalog's canonical id.
+func (s *Services) CanonicalModel(ctx context.Context, provider, model string) string {
+	return s.canonicalModel(ctx, provider, model)
+}
+
 func (s *Services) canonicalModel(ctx context.Context, provider, model string) string {
 	s.ext.mu.RLock()
 	c := s.ext.modelCanon
@@ -201,6 +208,7 @@ func (s *Services) modelSettingsNoCache(sess *session.Session) (agent.ModelSetti
 		System: system, SystemReplace: replace,
 		Subagent:     sess.Config[ConfigAgentPrompt] == AgentPromptSubagent && !replace,
 		Headless:     sess.Config[ConfigEntrypoint] == EntrypointHeadless,
+		Teammate:     sess.Config[ConfigTeammate] != "",
 		OutputStyle:  styled,
 		SystemAppend: joinAppend(sess.Config[ConfigAppendSystemPrompt], s.subagentAppend(sess)), Effort: s.settingsEffort(sess, model), // settings files: effortLevel, modelSettings, maxEffortLevel, language
 		Betas: splitList(sess.Config[ConfigBetas]), ThinkingDisplay: sess.Config[ConfigThinkingDisplay],

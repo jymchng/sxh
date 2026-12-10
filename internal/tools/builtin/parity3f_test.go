@@ -189,14 +189,11 @@ func TestBashWithoutBackgroundTasks(t *testing.T) {
 func TestBashBackgroundLimitTexts(t *testing.T) {
 	sh := &executeShell{cfg: ShellConfig{Runner: stubRunner{}, BackgroundLimit: 30 * time.Minute, BackgroundMax: 2 * time.Hour}}
 	def := sh.Definition()
-	if !strings.Contains(def.Description, " With `run_in_background` the timeout is instead how long the command may run in the background (default 1800000ms / 30 minutes, max 7200000ms / 2 hours); at that limit it is stopped and you are notified.") {
+	if !strings.Contains(def.Description, "re-invokes you when it exits. With it, `timeout` is how long the command may run in the background (default 1800000, max 7200000); at that limit it is stopped and you are re-invoked. No `&` needed.") {
 		t.Fatalf("description:\n%s", def.Description)
 	}
 	if !strings.Contains(string(def.InputSchema), "Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 1800000 ms, max 7200000 ms).") {
 		t.Fatalf("schema:\n%s", def.InputSchema)
-	}
-	if got := BackgroundTimeoutText(10*time.Minute, 90*time.Minute); !strings.Contains(got, "(default 600000ms / 10 minutes, max 5400000ms / 90 minutes)") {
-		t.Fatalf("minutes form: %s", got)
 	}
 	if d := (&executeShell{cfg: ShellConfig{Runner: stubRunner{}}}).Definition(); strings.Contains(d.Description, "how long the command may run in the background") {
 		t.Fatal("a watched session states a background limit")

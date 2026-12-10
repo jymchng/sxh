@@ -213,6 +213,11 @@ const BetaStructuredOutputs = "structured-outputs-2025-12-15"
 // ThinkingOmitted asks for reasoning without its summary text.
 const ThinkingOmitted = "omitted"
 
+// ThinkingUpdates is the display of a headless session whose output
+// shows thinking (Claude Code 2.1.339's -p --output-format stream-json):
+// thinking.display "updates" with the thinking-display-updates beta.
+const ThinkingUpdates = "updates"
+
 // Usage reports token consumption for one response. Cache figures are
 // zero when the provider does not report them.
 //

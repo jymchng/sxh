@@ -8,8 +8,10 @@ import (
 )
 
 // DefaultFallbackAfter is the number of consecutive overloaded failures
-// of the primary model after which the fallback model takes over.
-const DefaultFallbackAfter = 2
+// of the primary model after which the fallback model takes over
+// (Claude Code 2.1.339: the fallback request follows the third 529,
+// parity harness 2026-12-09).
+const DefaultFallbackAfter = 3
 
 // FallbackState is the overload bookkeeping shared by the calls of one
 // turn: once the fallback is active it stays active for the turn.

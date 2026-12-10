@@ -57,6 +57,30 @@
   as Claude Code does, closed when the teammate leaves; elsewhere the
   teammate runs in the session with Claude Code's fallback notice.
 
+## v0.1.72 — 2026-12-10 — harness fixes: request shapes (wave 7 wire), compaction, titles, /model, trust (wave 7 sessions), agent teams (wave 7 teams)
+
+### Added
+- **Agent teams (AGENT-16, MSG-22),** as Claude Code 2.1.339's
+  experimental teams: `sxh --agent-teams`,
+  `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` or `agents.agent_teams` (never
+  in `-p`). A main session leads team `session-<id8>`
+  (`~/.sxh/teams/<team>/config.json`, shared task list
+  `~/.sxh/tasks/<team>/`); the Agent tool's `name` spawns a teammate that
+  talks through mailboxes (`<teammate-message>`, idle notifications,
+  shutdown and plan-approval messages, Claude Code's texts); teammates
+  cannot spawn teammates or background agents; `TeammateIdle` hooks
+  (exit 2 keeps the teammate working). Protocol: `team.get`,
+  `team.updated`, `team.message`, feature `agent_teams`
+  (docs/protocol/agents.md §7).
+
+### Changed
+- A background agent's launch result and completion notice follow
+  Claude Code 2.1.339: "Do not duplicate this agent's work …",
+  `output_file:` (the subagent's transcript, which the model must not
+  read) and `<output-file>`.
+- Subagents no longer get `ListAgents` (Claude Code 2.1.339's subagents
+  have none).
+
 ### Fixed (sessions, parity with Claude Code 2.1.339)
 - **Compaction keeps the conversation.** `/compact` summarizes the whole
   conversation, the last answer included, and keeps nothing after the
@@ -81,6 +105,48 @@
   `~/.sxh/projects/<slug>/agent-memory/` and copied from `.claude/`.
 - **Hook inputs** carry `scratchpad_dir` when the session has a scratchpad
   (`CLAUDE_CODE_SCRATCHPAD_DIR` / `SXH_SCRATCHPAD_DIR`).
+
+### Changed (wire parity with Claude Code 2.1.339)
+- **Betas:** advisor-tool is no longer sent, and inline-tools only with
+  `CLAUDE_CODE_INLINE_TOOLS` (or `SXH_INLINE_TOOLS`). Added per-turn-control (the turn's effort as
+  `output_config` on the environment system message, dropped once if
+  the API refuses it) and mid-conversation-system-clear-at on the first
+  party. api.anthropic.com still gets no Claude Code identity.
+- **Effort and thinking:**
+  - The default effort is `medium` for claude-opus-5-5, claude-sonnet-5-5,
+    claude-haiku-5-5 and claude-fable-5-2, and stays `high` elsewhere.
+  - `alwaysThinkingEnabled: false` and `MAX_THINKING_TOKENS=0` no longer
+    turn off the adaptive thinking of the 5.5 models.
+  - `sxh -p --output-format stream-json` asks for `thinking.display`
+    `updates` (thinking-display-updates beta).
+- **Requests:**
+  - One message cache breakpoint: the message before the last is no
+    longer pinned.
+  - Replayed Bash results carry `is_error`, Agent results are text
+    blocks, and a replayed Edit input gets `replace_all: false`.
+  - An HTTP 400 that names nothing is retried as Claude Code does:
+    without thinking-token-count, then without the display, then with
+    the tools inline, six requests in all.
+- **Prompts:**
+  - Per-model sections:
+    - claude-opus-5-5: the games paragraph.
+    - claude-haiku-5-5: the autonomy paragraphs.
+    - claude-opus-5: "# Delivering work" and "# Corrections".
+    - claude-fable-5-2: the model's introduction, the games paragraph,
+      "# Finishing work" and "# Memory, notes and feedback".
+    - claude-opus-4-8: the reminder-tags line.
+  - The Write and Edit result texts are Claude Code's ("The file X has
+    been updated successfully.", "File created successfully at: X", with
+    the file-state note).
+  - New Bash text in `-p` for running in the background.
+  - New Agent.model sentence on costlier models.
+  - AskUserQuestion has no option `preview` unless a preview format is
+    set.
+- **Fallback:** `--fallback-model` takes over after the third 529 (it was
+  the second) and sends the alias as the model id (`sonnet` →
+  `claude-sonnet-5-5`), keeping thinking and effort.
+- **`api_retry` (stream-json):** `attempt` counts from 1, `max_retries`
+  is the retry limit, and a 5xx is `server_error`.
 
 ## v0.1.71 — 2026-12-10 — the side-by-side parity harness (wave 5); headless, configuration, memory, permissions (wave 6B)
 

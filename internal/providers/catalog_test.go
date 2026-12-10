@@ -379,7 +379,7 @@ func TestWithFallbackSwitchesAfterRepeatedOverload(t *testing.T) {
 	fb := &scripted{name: "f"}
 	switched := 0
 	w := &WithFallback{
-		Primary: primary, Fallback: fb, State: &FallbackState{},
+		Primary: primary, Fallback: fb, State: &FallbackState{}, After: 2,
 		Rewrite:  func(r *Request) { r.Model = "small" },
 		OnSwitch: func(error) { switched++ },
 	}
@@ -413,7 +413,7 @@ func TestWithFallbackCountsStreamOverloadsAndIgnoresOtherErrors(t *testing.T) {
 	rate := Classify("p", 429, nil)
 	primary := &scripted{name: "p", errs: []error{rate, nil, nil}, stream: []error{nil, over, over}}
 	fb := &scripted{name: "f"}
-	w := &WithFallback{Primary: primary, Fallback: fb, State: &FallbackState{}, Rewrite: func(r *Request) { r.Model = "small" }}
+	w := &WithFallback{Primary: primary, Fallback: fb, State: &FallbackState{}, After: 2, Rewrite: func(r *Request) { r.Model = "small" }}
 	ctx := context.Background()
 	if _, err := w.CreateResponse(ctx, Request{Model: "big"}); err == nil || IsOverloaded(err) {
 		t.Fatalf("rate limit must pass through: %v", err)
@@ -512,5 +512,12 @@ func TestEffortDowngradePerModel(t *testing.T) {
 	}
 	if EffortRank("xhigh") != 3 || EffortRank("auto") != -1 {
 		t.Errorf("EffortRank")
+	}
+}
+
+// Claude Code 2.1.339 sends the fallback request after the third 529.
+func TestDefaultFallbackAfterThird529(t *testing.T) {
+	if (&WithFallback{}).after() != 3 {
+		t.Fatalf("default threshold = %d, want 3", (&WithFallback{}).after())
 	}
 }

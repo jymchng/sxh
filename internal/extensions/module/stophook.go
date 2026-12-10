@@ -9,6 +9,7 @@ import (
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/hooks"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
 // Stop hooks that block (EXT-01): as in Claude Code, a Stop hook that
@@ -125,6 +126,38 @@ func (m *Module) afterSubagentStop(ctx context.Context, childID, turnID string, 
 		map[string]string{MetaStopHook: strconv.Itoa(n), "stop_hook_after_turn": turnID})
 	if err != nil {
 		m.app.Logger().Warn("hooks: continue after a blocking SubagentStop hook", "session", childID, "err", err)
+	}
+}
+
+// teammateIdle runs TeammateIdle hooks when an agent-team teammate's
+// turn completed (AGENT-16): exit code 2 keeps the teammate working,
+// the hook's message as its next input (Claude Code 2.1.339);
+// continue: false ends it ("TeammateIdle hook prevented continuation").
+func (m *Module) teammateIdle(ctx context.Context, snap *snapshot, end agent.TurnEnd) {
+	if end.Err != nil || m.app.Agents() == nil {
+		return
+	}
+	team, name, ok := m.app.Agents().TeammateOf(ctx, end.SessionID)
+	if !ok || len(hooks.Select(snap.hooks, hooks.TeammateIdle, "")) == 0 {
+		return
+	}
+	_, prior := m.stopChain(ctx, end.TurnID)
+	res := m.run(ctx, snap, hookRun{log: end.SessionID, turnID: end.TurnID},
+		hooks.TeammateIdle, "", snap.workspace, hooks.Payload{
+			SessionID: end.SessionID, TurnID: end.TurnID, TeammateName: name, TeamName: team,
+		})
+	if !res.Blocked || stopPrevented(res) {
+		return
+	}
+	n := prior + 1
+	ctx = context.WithoutCancel(ctx)
+	if m.stopCapReached(ctx, end.SessionID, end.TurnID, n) {
+		return
+	}
+	err := m.app.Agents().ContinueRun(ctx, end.SessionID, end.TurnID, hookFeedback(hooks.TeammateIdle, res),
+		map[string]string{MetaStopHook: strconv.Itoa(n), "stop_hook_after_turn": end.TurnID})
+	if err != nil {
+		m.app.Logger().Warn("hooks: continue after a blocking TeammateIdle hook", "session", end.SessionID, "err", err)
 	}
 }
 

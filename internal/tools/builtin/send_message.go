@@ -21,6 +21,10 @@ type SendRequest struct {
 	Kind           string
 	InReplyTo      string
 	NotifyWhenIdle bool
+	// Structured is a `message` given as a JSON object (agent teams'
+	// protocol messages: shutdown_request, shutdown_response,
+	// plan_approval_response); Text then holds its JSON text.
+	Structured json.RawMessage
 }
 
 // MessageSender sends a message for the calling session (ids in
@@ -78,16 +82,29 @@ func (t *sendMessageTool) Summary(input json.RawMessage) string {
 	return "send a message to " + in.To
 }
 
+// OwnInputCheck: the schema check skips an object `message` (agent
+// teams' protocol messages; the sender checks them).
+func (t *sendMessageTool) OwnInputCheck() {}
+
 func (t *sendMessageTool) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	checked := input
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(input, &fields) == nil && strings.HasPrefix(strings.TrimSpace(string(fields["message"])), "{") {
+		fields["message"] = json.RawMessage(`""`)
+		checked, _ = json.Marshal(fields)
+	}
+	if refusal := tools.CheckInput(SendMessageToolName, t.Definition().InputSchema, checked); refusal != "" {
+		return tools.Result{Output: refusal, IsError: true, NotRun: true}, nil
+	}
 	var in struct {
-		To             string `json:"to"`
-		Text           string `json:"text"`
-		Message        string `json:"message"`
-		Wake           *bool  `json:"wake"`
-		Summary        string `json:"summary"`
-		Kind           string `json:"kind"`
-		InReplyTo      string `json:"in_reply_to"`
-		NotifyWhenIdle bool   `json:"notify_when_idle"`
+		To             string          `json:"to"`
+		Text           string          `json:"text"`
+		Message        json.RawMessage `json:"message"`
+		Wake           *bool           `json:"wake"`
+		Summary        string          `json:"summary"`
+		Kind           string          `json:"kind"`
+		InReplyTo      string          `json:"in_reply_to"`
+		NotifyWhenIdle bool            `json:"notify_when_idle"`
 	}
 	if err := arg(input, &in); err != nil {
 		return tools.Result{Output: "invalid input: " + err.Error(), IsError: true}, nil
@@ -95,8 +112,18 @@ func (t *sendMessageTool) Execute(ctx context.Context, input json.RawMessage) (t
 	if strings.TrimSpace(in.To) == "" {
 		return tools.Result{Output: "message refused: unknown_target: `to` is required", IsError: true}, nil
 	}
-	if in.Text == "" {
-		in.Text = in.Message
+	var structured json.RawMessage
+	if m := strings.TrimSpace(string(in.Message)); strings.HasPrefix(m, "{") {
+		structured = json.RawMessage(m)
+		if in.Text == "" {
+			in.Text = m
+		}
+	} else if in.Text == "" && len(in.Message) > 0 {
+		var s string
+		if err := json.Unmarshal(in.Message, &s); err != nil {
+			return tools.Result{Output: "invalid input: message must be a string or an object", IsError: true}, nil
+		}
+		in.Text = s
 	}
 	if strings.TrimSpace(in.Text) == "" {
 		return tools.Result{Output: "message refused: invalid: `message` is required", IsError: true}, nil
@@ -105,5 +132,5 @@ func (t *sendMessageTool) Execute(ctx context.Context, input json.RawMessage) (t
 		return tools.Result{Output: "messaging is not available in this daemon", IsError: true}, nil
 	}
 	return t.send(ctx, SendRequest{To: in.To, Text: in.Text, Wake: in.Wake, Summary: in.Summary, Kind: in.Kind,
-		InReplyTo: in.InReplyTo, NotifyWhenIdle: in.NotifyWhenIdle})
+		InReplyTo: in.InReplyTo, NotifyWhenIdle: in.NotifyWhenIdle, Structured: structured})
 }
