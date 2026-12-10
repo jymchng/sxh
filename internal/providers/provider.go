@@ -107,13 +107,19 @@ type Message struct {
 	StopReason string
 }
 
-// Text concatenates the text blocks of a message.
+// Text concatenates the text blocks of a message: on separate lines, or
+// for a system message (one block per announcement) with
+// SystemSeparator.
 func (m Message) Text() string {
 	out := ""
+	sep := "\n"
+	if m.Role == RoleSystem {
+		sep = SystemSeparator
+	}
 	for _, b := range m.Blocks {
 		if t, ok := b.(TextBlock); ok {
 			if out != "" {
-				out += "\n"
+				out += sep
 			}
 			out += t.Text
 		}

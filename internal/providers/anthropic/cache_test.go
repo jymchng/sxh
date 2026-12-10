@@ -299,7 +299,8 @@ msg 1 system string "# Environment"
 `,
 	}, {
 		// A model before claude-opus-4-8 (bundle Rv) gets the system
-		// message as a system reminder in the prompt.
+		// message as a system reminder in the prompt's message, before
+		// the prompt (Claude Code 2.1.339, parity harness model/id).
 		name: "older model",
 		req: func() providers.Request {
 			r := conversation(on5m, user("Run it."), system(environment))
@@ -309,8 +310,8 @@ msg 1 system string "# Environment"
 		want: `system "You are sxh, an autonomous" ephemeral
 system "Stay inside the workspace." ephemeral
 tools 2, 0 with cache_control
-msg 0 user text "Run it." -
-msg 0 user text "<system-reminder>" ephemeral
+msg 0 user text "<system-reminder>" -
+msg 0 user text "Run it." ephemeral
 `,
 	}, {
 		// Captured: c6/req-006: an assistant message that ends with its

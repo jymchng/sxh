@@ -342,7 +342,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	firstParty := globalScope(baseURL, lookup)
 	msgs := req.Messages
 	if !providers.AcceptsMidConversationSystem(model, lookup) {
-		msgs = providers.SystemAsReminders(msgs)
+		msgs = providers.LegacyReminders(msgs)
 	} else {
 		msgs = providers.PlaceSystemMessages(msgs)
 	}
