@@ -17,10 +17,13 @@ import (
 // the mode and the key hints.
 
 // NoticeRows renders the notifications row for toast and the goal at
-// width w: nil when there is nothing to show, else one row, or two when
-// a toast too long for one row wraps (narrow terminals; Claude Code cuts
-// it, sxh keeps it readable). Each row is at most w cells, right-aligned
-// with a 2-column right margin.
+// width w: nil when there is nothing to show, else one row. A toast too
+// long for the row is cut with "…" and keeps a 2-column left margin, as
+// Claude Code 2.1.341 draws it (live at 120 columns: "  No MCP servers
+// loaded. … run `claude …", 116 cells of text); only a terminal too
+// narrow for a toast beside the goal puts the toast on a row of its own
+// above it. Each row is at most w cells, right-aligned with a 2-column
+// right margin.
 func NoticeRows(c Ctx, toast string, w int) []string {
 	const margin = 2
 	avail := w - margin
@@ -69,15 +72,10 @@ func NoticeRows(c Ctx, toast string, w int) []string {
 		rows := toastRows(c, t, avail)
 		return append(rows, right(goal, w))
 	}
-	if term.Width(t) <= room {
-		return []string{right(toned(c, t)+withGoal(c, goal), w)}
+	if term.Width(t) > room-margin {
+		t = term.TruncateWith(t, max(room-margin, 1), "…")
 	}
-	rows := toastRows(c, t, room)
-	rows[len(rows)-1] = right(rows[len(rows)-1]+withGoal(c, goal), w)
-	for i := 0; i < len(rows)-1; i++ {
-		rows[i] = right(rows[i], w)
-	}
-	return rows
+	return []string{right(toned(c, t)+withGoal(c, goal), w)}
 }
 
 // toastRows wraps the toast to at most maxToastRows rows of room cells,

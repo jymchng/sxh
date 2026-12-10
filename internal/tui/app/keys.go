@@ -415,6 +415,13 @@ func (m *Model) submit(sub composer.Submission) tea.Cmd {
 			}
 			return m.runCommand(sub.Command, sub.Args)
 		}
+		// An unknown name typed while a turn runs waits in the queue
+		// like any command and is reported when its turn comes (Claude
+		// Code 2.1.341, live).
+		if m.queueWhileBusy(localInput{text: commandLine(sub.Command, sub.Args), kind: inputCommand}) {
+			m.comp.CloseMenu()
+			return nil
+		}
 		return m.unknownCommand(sub)
 	}
 	text := strings.TrimRight(sub.Text, "\n")

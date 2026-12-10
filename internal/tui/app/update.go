@@ -57,6 +57,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case dialogs.CloseMsg:
 		var took bool
 		if m.dlg.Remove(msg.ID) {
+			if text, ok := midTurnDismissals[msg.ID]; ok && msg.Toast == "" {
+				m.midTurnDismissed(msg.ID, text)
+			}
 			cmd, took = m.onDialogClose(msg.ID, msg.Toast)
 		}
 		if !took && msg.Toast != "" {

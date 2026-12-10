@@ -54,6 +54,8 @@ const (
 
 type effortUI struct {
 	shown   string // the effort notice last shown ("" = none yet)
+	// displayed is that notice as it showed (effortNoticeText).
+	displayed string
 	pending string // a notice waiting for the notifications row
 	suffix  string // added to the next effort record (" · Ultracode on")
 	capped  string // the next effort record's cap text
@@ -104,6 +106,21 @@ func (m *Model) effortText(level string) string {
 	return modelpick.EffortGlyph(level, m.g.ASCII) + " " + level + ultra + " · /effort"
 }
 
+// effortNoticeText is the effort notice as it shows: effortText, whose
+// hint reads "may wait for your next message" while a turn runs (the
+// change applies from the next request; Claude Code 2.1.341, live:
+// "○ low · may wait for your next message" after /effort low typed
+// mid-turn).
+func (m *Model) effortNoticeText(text string) string {
+	if m.busy() {
+		return strings.TrimSuffix(text, " · /effort") + " · " + effortWaitHint
+	}
+	return text
+}
+
+// effortWaitHint is the effort notice's hint while a turn runs.
+const effortWaitHint = "may wait for your next message"
+
 // effortNoticeFrame shows the effort notice when the applied level
 // changed (and at start), once the notifications row is free.
 func (m *Model) effortNoticeFrame() tea.Cmd {
@@ -116,13 +133,13 @@ func (m *Model) effortNoticeFrame() tea.Cmd {
 	if ok {
 		text = m.effortText(level)
 	}
-	prev := st.shown
 	if text != st.shown {
 		st.shown = text
 		st.pending = text
 	}
-	if cur := m.toasts.Current(m.now); st.pending != "" && (cur == "" || cur == prev) {
-		m.toasts.Show(st.pending, m.now, effortNoticeFor)
+	if cur := m.toasts.Current(m.now); st.pending != "" && (cur == "" || cur == st.displayed) {
+		st.displayed = m.effortNoticeText(st.pending)
+		m.toasts.Show(st.displayed, m.now, effortNoticeFor)
 		st.pending = ""
 	}
 	return nil
@@ -141,7 +158,7 @@ func (m *Model) effortRuleText() string {
 		return ""
 	}
 	text := m.effortText(e)
-	if m.toasts.Current(m.now) == text {
+	if cur := m.toasts.Current(m.now); cur == text || cur != "" && cur == effortState(m).displayed {
 		return ""
 	}
 	return text
@@ -301,7 +318,7 @@ func init() {
 		if level, ok := m.appliedEffort(); ok {
 			text = m.effortText(level)
 		}
-		if text != st.shown || st.pending != "" && (m.toasts.Current(m.now) == "" || m.toasts.Current(m.now) == st.shown) {
+		if text != st.shown || st.pending != "" && (m.toasts.Current(m.now) == "" || m.toasts.Current(m.now) == st.displayed) {
 			return m.now
 		}
 		return time.Time{}

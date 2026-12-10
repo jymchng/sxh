@@ -173,8 +173,68 @@ const midTurnResultFor = 8 * time.Second
 // (right of the row above the prompt box, where "◐ medium · /effort"
 // shows), not a record in the conversation. Its text is one row.
 func (m *Model) midTurnResult(output string) {
+	st := midTurnUI(m)
+	if st.shown != nil {
+		output, st.shown = *st.shown, nil
+	}
 	text := strings.Join(strings.Fields(output), " ")
 	if text == "" {
+		return
+	}
+	st.resultFor = ""
+	if d := m.dlg.Top(); d != nil {
+		st.resultFor = d.ID()
+	}
+	m.toasts.Show(text, m.now, midTurnResultFor)
+}
+
+// showMidTurn makes the notice of the next mid-turn result say text
+// instead of the record ("" shows nothing). It does nothing when no turn
+// runs (the record is kept as usual).
+func (m *Model) showMidTurn(text string) {
+	if m.busy() {
+		midTurnUI(m).shown = &text
+	}
+}
+
+// midTurnDismissals are Claude Code 2.1.341's onDone texts of the dialogs
+// that close without a result. Its fullscreen screen drops them when no
+// turn runs (no record, no notice); a dialog opened while a turn runs
+// shows its text on the notifications row when dismissed (live,
+// 2026-12-10). The Settings dialog's text depends on the command that
+// opened it (settingsDismissed).
+var midTurnDismissals = map[string]string{
+	"help":        "Help dialog dismissed",
+	"hooks":       "Hooks dialog dismissed",
+	"permissions": "Permissions dialog dismissed",
+}
+
+// settingsDismissed is the Settings dialog's dismissal text by the
+// command that opened it: /status and /usage (/cost) "Settings dialog
+// dismissed", /stats "Stats dialog dismissed", /config "Config dialog
+// dismissed" (live 2.1.341).
+func settingsDismissed(command string) string {
+	switch command {
+	case "stats":
+		return "Stats dialog dismissed"
+	case "config", "settings":
+		return "Config dialog dismissed"
+	case "status", "usage", "cost":
+		return "Settings dialog dismissed"
+	}
+	return ""
+}
+
+// midTurnDismissed shows the dismissal text of dialog id when it closes
+// while a turn runs, unless a result of its command already showed while
+// it was open.
+func (m *Model) midTurnDismissed(id, text string) {
+	st := midTurnUI(m)
+	if st.resultFor == id {
+		st.resultFor = ""
+		return
+	}
+	if text == "" || !m.busy() {
 		return
 	}
 	m.toasts.Show(text, m.now, midTurnResultFor)
