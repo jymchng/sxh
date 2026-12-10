@@ -596,7 +596,7 @@ what the code does and a capture wins for what is actually sent.
   plain text, starting with `// @bun @bytecode` and
   `// Version: 2.1.337`.
 - **2.1.341** (300 MB, the parity target) is at
-  `/home/ai-slave2/.local/share/claude-versions/2.1.341` (from npm
+  `~/.local/share/claude-versions/2.1.341` of the agent account (from npm
   `@anthropic-ai/claude-code-linux-x64@2.1.341`, integrity checked), packaged
   like 2.1.339. Its text is in `.cc-bundles/bundle-2.1.341.js`; the
   extractor's exact rules (which reproduce `bundle-2.1.339.js` byte for

@@ -39,7 +39,7 @@ shapes, and 57 of 58 help pages.
 
 1. **Text extraction.** `.cc-bundles/bundle-2.1.341.js` (219,426,937 bytes,
    5,641,316 newlines) was extracted from
-   `/home/ai-slave2/.local/share/claude-versions/2.1.341` with the method of
+   `~/.local/share/claude-versions/2.1.341` of the agent account with the method of
    [.cc-bundles/README.md](../../.cc-bundles/README.md), which now records
    the exact regular expressions. The extractor was validated first on
    2.1.339: its output is **byte-identical** to the existing
@@ -320,7 +320,7 @@ request that `tests/parity` compares.
   (`scripts/parity/run.sh`, `tests/parity/cmd/parity-run/main.go`,
   `tests/parity/intro.go`), `lastOnboardingVersion` in `tests/parity/run.go`,
   `findings.go` text; re-run it and refresh `known.json`. The binary is at
-  `/home/ai-slave2/.local/share/claude-versions/2.1.341` (install it beside
+  `~/.local/share/claude-versions/2.1.341` of the agent account (install it beside
   the others in `/root/.local/share/claude/versions/` if the harness should
   find it there).
 - Options and help: switch the tests that read
