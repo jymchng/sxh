@@ -58,3 +58,6 @@ func testHelper(name string) TestHelper {
 	defer helperMu.RUnlock()
 	return helpers[name]
 }
+
+// Spec is the spec the mod was loaded from (mods.reload loads it again).
+func (m *Mod) Spec() ModSpec { return m.spec }

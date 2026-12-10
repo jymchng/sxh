@@ -640,3 +640,46 @@ func (s *Session) Invalidate(plugin, ev string, loop host.Value) error {
 	}
 	return nil
 }
+
+// PersonClose is the person closing a pane (its ✕, ctrl+x x, Esc with
+// closeOnEscape): ui.close with origin "person" through the hooks; a
+// hook answering without next keeps it open.
+func (s *Session) PersonClose(ctx context.Context, id string) error {
+	owner := s.PaneOwner(id)
+	if owner == "" {
+		return nil
+	}
+	e := jsrt.NewObject("id", id, "origin", "person")
+	core := func(context.Context, host.Value) (host.Value, error) {
+		return jsrt.NewObject("value", jsrt.Undefined{}), s.ClosePane(id, "", "person", nil)
+	}
+	h := s.Host()
+	if h == nil || !h.Hooked("ui.close") {
+		_, err := core(ctx, e)
+		return err
+	}
+	_, err := h.Dispatch(ctx, host.Event{Name: "ui.close", Input: e, Core: core,
+		Origin: host.Origin{Plugin: "engine", Tier: host.TierCore, IsByPerson: true}})
+	return err
+}
+
+// Reload loads one mod (name) or every mod again from its files
+// (mods.reload, /reload-plugins).
+func (s *Session) Reload(ctx context.Context, name string) error {
+	h := s.Host()
+	if h == nil {
+		return nil
+	}
+	if name != "" {
+		m := h.Mod(name)
+		if m == nil {
+			return fmt.Errorf("no mod named %q is loaded", name)
+		}
+		h.Reload(ctx, m.Spec())
+		return nil
+	}
+	for _, m := range h.Mods() {
+		h.Reload(ctx, m.Spec())
+	}
+	return nil
+}

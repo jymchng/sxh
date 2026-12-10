@@ -63,6 +63,12 @@ func TestNouns() []Noun {
 			continue
 		}
 		for _, m := range n.Methods() {
+			if (m.Kind == Sync && m.Wrap != "" || m.InTests) && m.Event == "" {
+				// A pure read in the mod's environment ($.ui.resolve):
+				// the same under test.
+				add(n.Name(), m)
+				continue
+			}
 			if m.Kind == Property || m.Kind == StreamMethod || m.Kind == Sync || m.Event == "" {
 				continue
 			}

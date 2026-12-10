@@ -305,3 +305,7 @@ defer ui.Close()
   handler of another mod inside a tree `next(e)` answered is imported
   as a function that runs it in its own mod, and exported again as the
   same handle (so an outer hook wrapping an inner Button keeps it).
+- `host.Method.InTests`: a method with no event of its own whose `Call`
+  only raises events through the host keeps its `Call` under `sxh
+  plugin test` (`$.ui.ask`, `$.ui.render`); `TestNouns` also keeps a
+  `Sync` method with a `Wrap` and no event (`$.ui.resolve`).
