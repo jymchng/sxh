@@ -27,6 +27,9 @@ type Main struct {
 	Skills bool
 	// Memory is the "# Memory" section ("" when auto memory is off).
 	Memory string
+	// Model is the session's model: some models' prompts end with
+	// sections of their own (ModelSections).
+	Model string
 }
 
 // Identity returns the identity line: Claude Code's interactive line,
@@ -62,7 +65,8 @@ func Sections(m Main) []string {
 	if m.Memory != "" {
 		out = append(out, strings.TrimRight(m.Memory, "\n"))
 	}
-	return append(out, Environment(), ContextManagement, ActDontRederive)
+	out = append(out, Environment(), ContextManagement, ActDontRederive)
+	return append(out, ModelSections(m.Model)...)
 }
 
 // SessionGuidance is the "# Session-specific guidance" section (bundle
