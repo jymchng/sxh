@@ -14,6 +14,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/attachment"
+	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/mcp/mcpsettings"
@@ -666,4 +667,13 @@ func (m *Module) watchMCPFiles(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// dropSelection forgets a session's cached selection when its
+// configuration changes (session.configure): a view made just before,
+// as the mods' load at attach makes one, must not outlive it.
+func (m *Module) dropSelection(_ context.Context, env events.Envelope) {
+	m.mu.Lock()
+	delete(m.sels, env.SessionID)
+	m.mu.Unlock()
 }

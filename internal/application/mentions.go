@@ -188,6 +188,14 @@ func calledTool(tool string, input any) string {
 // mentionAttachments reads what the "@" mentions of a starting prompt
 // name. nil when there is nothing to attach.
 func (s *Services) mentionAttachments(ctx context.Context, sess *session.Session, tr *turn.Turn) *mentionRead {
+	if sess == nil {
+		return nil
+	}
+	// A plugin's waiting user rows ($.session.append) go first.
+	return withModNotes(sess.ID, s.mentionReads(ctx, sess, tr))
+}
+
+func (s *Services) mentionReads(ctx context.Context, sess *session.Session, tr *turn.Turn) *mentionRead {
 	if sess == nil || !strings.Contains(tr.Input, "@") {
 		return nil
 	}
@@ -254,11 +262,14 @@ func (s *Services) mentionAttachments(ctx context.Context, sess *session.Session
 			readBefore[m.abs] = true
 		}
 	}
+	hooked := s.modsMentionHooked(ctx, sess.ID) // prompt.mention
 	for _, m := range mentions {
 		st, err := os.Stat(m.abs)
 		switch {
 		case err == nil && st.IsDir():
 			s.attachDir(ctx, ex, sess.ID, tr.ID, cwd, m.abs, out)
+		case hooked && (err == nil || !mentionMCPRE.MatchString(m.name)) && ex.Allowed(ctx, readCall(sess.ID, tr.ID, m.abs)):
+			s.modsMentionFile(ctx, ex, sess, tr, cwd, m.name, m.abs, m.ref, readBefore[m.abs], out)
 		case err == nil:
 			s.attachFile(ctx, ex, sess.ID, tr.ID, cwd, m.abs, st.Size(), m.ref, readBefore[m.abs], out)
 		case mentionMCPRE.MatchString(m.name):

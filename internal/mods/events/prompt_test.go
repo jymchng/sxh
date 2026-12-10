@@ -7,7 +7,7 @@ import (
 	"github.com/sxh-io/sxh/internal/ccprompt"
 )
 
-// MOD-53: the section ids of sxh's main prompts are Claude Code's
+// MOD-131: the section ids of sxh's main prompts are Claude Code's
 // (live, 2.1.341, 2026-12-10, a prompt.compose hook listing them).
 func TestSplitSectionsClaudeCodeIDs(t *testing.T) {
 	const tokens = "<total_tokens>15000000 tokens left</total_tokens>"

@@ -276,6 +276,9 @@ func TypesNotice(defs []Definition) string {
 func typeLine(d Definition) string {
 	desc := strings.Join(strings.Fields(d.Description), " ")
 	tools := "*"
+	if d.Source == SourceRegistered {
+		tools = "All tools" // Claude Code 2.1.341's line for a plugin's registered type
+	}
 	switch {
 	case len(d.Tools) > 0:
 		tools = strings.Join(d.Tools, ", ")

@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 644 | 5 | 1 | 0 | 3 | 653 |
+| P1 | 656 | 5 | 1 | 0 | 3 | 665 |
 | P2 | 238 | 5 | 1 | 0 | 4 | 248 |
 | P3 | 61 | 3 | 2 | 0 | 20 | 86 |
-| all | 1049 | 16 | 4 | 0 | 27 | 1096 |
+| all | 1061 | 16 | 4 | 0 | 27 | 1108 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1185,6 +1185,18 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | MOD-49 | P1 | daemon | Dev-mods hot reload: auto/bypass turns mods on at the first write and starts a turn with a notice; default mo… | done | internal/application/mods_devmods.go; internal/extensions/module/bundled.go | TestModsDevModsAutoMode, TestModsDevModsAskInDefaultMode |  |
 | MOD-50 | P1 | daemon | Built-in plugins listed and switched as `cc-plugin-<x>@builtin` (nine; Privacy left out), stored in `enabledP… | done | internal/plugins/builtins.go; internal/plugins/market/store.go, ops.go; internal/application/mods_builtins.go; internal/tui/app/builtins.go | TestBuiltinEnableDisable, TestBuiltinPluginsSwitch |  |
 | MOD-51 | P1 | daemon | A mod's job whose heap growth passes the limit (1 GiB) is unloaded with the watchdog's row `<mod> was unloade… | done | internal/mods/host/memguard.go | TestMemoryGuardUnloadsRunawayMod |  |
+| MOD-130 | P1 | daemon | `/clear` keeps the mods loaded: `session.end` reason `clear` on the old session, `$.state` reset, no second `… | done | internal/application/mods_clear.go; internal/server/routes_core.go; internal/tui/app/host.go | TestModsClearMovesHost |  |
+| MOD-131 | P1 | daemon | `prompt.compose` section ids are Claude Code's per prompt family (lean_body, intro, system, doing_tasks, … ac… | done | internal/mods/events/prompt.go SplitSections | TestSplitSectionsClaudeCodeIDs |  |
+| MOD-132 | P1 | daemon | plugin-authoring's `mcp__plugin-authoring__scan_secrets`: deferred, announced under the plugin-authoring MCP … | done | internal/mods/secrets; internal/application/mods_scan.go; internal/extensions/module/mcp_instructions.go | TestScanAsClaudeCode, TestScanEdgesAsClaudeCode, TestModsScanSecretsOffered |  |
+| MOD-133 | P1 | daemon | Mods load when a client opens the session (before any prompt; `session.start` before the first prompt) and en… | done | internal/application/mods_clear.go ModsClientExit, ModsLoad; internal/server/routes_core.go; internal/tui/daemonlink/client.go ExitReason | TestModsOpenAndExit |  |
+| MOD-134 | P1 | daemon | Repeated `--plugin-dir` (and `--plugin-url`, `--plugin-dir-no-mcp`) collect; `CLAUDE_CODE_PLUGIN_DIRS` adds i… | done | internal/cli/cmdline/cmdline.go Option.Repeat; cmd/sxh/flags.go; cmd/sxh/launchflags.go | TestPluginDirRepeats |  |
+| MOD-135 | P1 | daemon | `prompt.mention` (rewrite, deny, context per mentioned file) and `agent.offer` (agent listing and dispatch). | done | internal/application/mods_mention.go; internal/application/mods_offer.go | TestModsMentionAndOffer |  |
+| MOD-136 | P1 | daemon | `prompt.attachment` raised for each engine notice: text rewritten or left out (`text: null`), origin engine o… | done | internal/application/mods_attachment.go; internal/runtime/agent NoticeFilters | TestModsAttachment |  |
+| MOD-137 | P1 | daemon | `plugin list` ends with Claude Code's `Built-in plugins:` section (agents-md, plugin-authoring, verbs; Privac… | done | internal/plugins/plugincli/manage.go; internal/plugins/builtins.go | TestPluginManageCLI |  |
+| MOD-138 | P1 | daemon | `$.session.append` (a user row reaches the next request as `Note from the <plugin> plugin, not from the user:… | done | internal/mods/nouns/session_more.go, agent.go, prompt.go; internal/application/mods_more.go; internal/mods/engine/tool.go registerJudge; internal/tui/app/mods_calls.go | TestModsAppendCallRegister, TestJudgeOriginOfAgentCall |  |
+| MOD-139 | P1 | daemon | `$.session.load` with rows: `{ messages }` whose handles open the conversation branches it there (a new sessi… | done | internal/mods/nouns/session_more.go loadRows; internal/application/mods_more.go ModsLoadPlan, ModsBranch; internal/history/rewind.go Fork AtItemID; internal/server/routes_history.go; internal/tui/app/mods_load.go, cmd_branch.go enterFork | TestForkAtItem, TestModsLoadRowsRewindAndBranch |  |
+| MOD-140 | P1 | daemon | The prompt box is shown only to a plugin that called `$.prompt.read`: before that `$.prompt.fill` answers `te… | done | internal/mods/nouns/prompt.go boxShown | TestPromptBoxShownToReaders |  |
+| MOD-141 | P1 | daemon | A plugin's user row appended during a turn reaches the turn's next request as a bare system message after the… | done | internal/application/mods_more.go modNotesNotice, BareAgentNames; internal/application/mods_turn.go; internal/mods/nouns/session.go authorize | TestModsAppendMidTurn, TestModsAgentRegisterBareName |  |
 | MOD-60 | P1 | both | The mods protocol: `mods.list`, `mods.reload`, `mods.render`, `mods.ui_event`, `mods.prompt_event`, `mods.rep… | done | internal/server/routes_mods.go; internal/protocol/methods/methods_mods.go; internal/protocol/dto/dto_mods.go; pkg/client/mods.go; docs/protocol/mods.md | TestModsRoutes |  |
 | MOD-61 | P1 | daemon | Events `mods.changed`, `mods.invalidate`, `mods.notice` and `mods.log` (durable), `mods.toast`, `mods.status`… | done | internal/domain/event/mods.go; internal/mods/render/session.go Sink, OnChange | TestValidation, TestSurfaceCalls, TestModsRoutes |  |
 | MOD-62 | P1 | daemon | `mods.list` publishes the hooked render sites (component and whose instances), `ui.key` keys and prompt event… | done | internal/mods/render/session.go List | TestKeysAndList, TestModsRoutes, TestBindAfterLoad |  |

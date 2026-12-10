@@ -272,6 +272,6 @@ func TestPluginInitAndTagCLI(t *testing.T) {
 	}
 }
 
-// builtinList is the end of `plugin list`: the built-ins Claude Code
+// MOD-137: builtinList is the end of `plugin list`: the built-ins Claude Code
 // 2.1.341 shows on the CLI (Privacy is left out of sxh).
 const builtinList = "Built-in plugins:\n\n  ❯ cc-plugin-agents-md@builtin\n    Status: ✔ enabled\n\n  ❯ cc-plugin-plugin-authoring@builtin\n    Status: ✔ enabled\n\n  ❯ cc-plugin-verbs@builtin\n    Status: ✔ enabled\n\n"

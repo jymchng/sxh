@@ -127,6 +127,13 @@ func (m *Module) Init(s *application.Services) error {
 	})
 	s.RegisterTurnRunner(KindCompaction, m.runCompaction)
 	s.SetAgentForker(m.copyForAgentFork)
+	s.SetSessionBrancher(func(ctx context.Context, sessionID, atItemID string) (string, error) {
+		res, err := m.Fork(ctx, ForkOptions{SessionID: sessionID, AtItemID: atItemID})
+		if err != nil {
+			return "", err
+		}
+		return res.Session.ID, nil
+	})
 	s.SetCompactionLookup(m.latestCompaction)
 	s.RegisterConfigValidator(ConfigAutoCompact, func(_ context.Context, c application.ConfigCheck) error {
 		switch c.Value {

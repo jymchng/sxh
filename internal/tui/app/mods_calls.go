@@ -9,6 +9,7 @@ package app
 
 import (
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/tui/commands"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -109,6 +110,33 @@ func (m *Model) modsClientCall(c daemonlink.ModsClientCall) tea.Cmd {
 	case "ui.blit":
 		modsOf(m).st.Gen++
 		return reply(map[string]any{})
+	case "session.load":
+		// $.session.load: /clear for { messages: [] }, /resume for
+		// { id }; the daemon answers the bound id once the switch is
+		// made. Never under a turn or a dialog. A branch or rewind from
+		// rows waits for the turn to end (mods_load.go).
+		if cmd, ok := m.modsLoadRows(c.Plugin, args); ok {
+			return tea.Batch(cmd, reply(map[string]any{"started": true}))
+		}
+		if dialogUp || m.busy() {
+			return reply(map[string]any{"skip": "a turn or a dialog is running"})
+		}
+		id := str("id")
+		msgs, hasMsgs := args["messages"].([]any)
+		name := ""
+		switch {
+		case id == "" && hasMsgs && len(msgs) == 0:
+			name = "clear"
+		case id != "" && !hasMsgs:
+			name = "resume"
+		default:
+			return reply(map[string]any{"skip": "this client binds no conversation from rows"})
+		}
+		cmd, ok := commands.Lookup(name)
+		if !ok {
+			return reply(map[string]any{"skip": "no /" + name + " here"})
+		}
+		return tea.Batch(cmd.Run(host{m}, id), reply(map[string]any{"started": true}))
 	}
 	return m.modsReply(c.CallID, nil, "no-surface: "+c.Kind)
 }

@@ -441,8 +441,14 @@ func (m *Module) Unrewind(ctx context.Context, sessionID, rewindID, by string) (
 type ForkOptions struct {
 	SessionID string
 	AtTurnID  string
-	Position  string // after (default) or before
-	Name      string
+	// AtItemID anchors the fork at one conversation item instead of a
+	// turn (feature fork_at_item), as session.rewind's to_item_id: after
+	// keeps it, before leaves it out, a tool call never parts from its
+	// result. The running turn's items up to it are copied too (a
+	// plugin's $.session.load branches as a turn ends).
+	AtItemID string
+	Position string // after (default) or before
+	Name     string
 }
 
 // ForkResult describes a fork.
@@ -478,7 +484,15 @@ func (m *Module) Fork(ctx context.Context, opts ForkOptions) (*ForkResult, error
 		return nil, err
 	}
 	var through int64
-	if opts.AtTurnID != "" {
+	if opts.AtTurnID != "" && opts.AtItemID != "" {
+		return nil, fmt.Errorf("%w: at_turn_id and at_item_id exclude each other", errInvalid)
+	}
+	if opts.AtItemID != "" {
+		if through, _, err = m.itemBoundary(ctx, src.ID, opts.AtItemID, opts.Position); err != nil {
+			return nil, err
+		}
+		active = nil // the boundary keeps no call without its result
+	} else if opts.AtTurnID != "" {
 		if active != nil && active.ID == opts.AtTurnID {
 			return nil, application.ErrSessionBusy(active.ID)
 		}

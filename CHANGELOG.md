@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Mods load when the session opens, before the first prompt, and hear `session.end` with `prompt_input_exit` (interactive exit) or `other` (headless) when the last client leaves; `/clear` keeps them loaded (`session.end` `clear`, `$.state` reset), as in Claude Code 2.1.341.
+- `prompt.mention`, `prompt.attachment` and `agent.offer` are raised; `prompt.compose` sections carry Claude Code's section ids.
+- plugin-authoring's secret scan (`mcp__plugin-authoring__scan_secrets`) as Claude Code ships it.
+- `sxh plugin list` ends with the `Built-in plugins:` section, as `claude plugin list` does.
+- Fixed: repeating `--plugin-dir` kept only the last folder.
+- `$.session.append`, `$.session.load`, `$.agent.call`, `$.agent.register` and `$.prompt.read`/`fill`/`paint` work as in Claude Code 2.1.341.
+- `$.session.load` binds rows: a branch (new session) or a rewind through the rows with handles, rows with no handle sent as the plugin's notes; `session.fork` takes `at_item_id` (feature `fork_at_item`).
+- A plugin's user row appended during a turn reaches the turn's next request; the prompt box is shown only to a plugin that read it; `$.session.authorize` refuses in Claude Code's words.
+
 ## v0.1.79 — 2026-12-10 — Mods: tools, commands and services (area 2), session wiring (area 3), the TUI surfaces (area 5), area 4 follow-ups; Claude Code 2.1.341 retarget (wave 11: compaction prompts, lower-case hints, repository trust, auto-mode default dialog)
 
 - **Claude Code 2.1.341 (non-mod retarget).** The compaction prompts (full and partial) are 2.1.341's; Bash `run_in_background` has the new text and a timeout over the maximum is cut (`backgroundTimeoutCutToMs`); Read names UTF-32 LE files; TaskCreate without a subject fails with Claude Code's text; accept-edits mode asks before `mv`; a skill, command or agent with over 64 KB of frontmatter is refused; `/code-review`'s REVIEW.md section and `/insights` (a long transcript is sent whole) match captures of 2.1.341.
