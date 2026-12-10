@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -245,6 +246,10 @@ func stopDaemon(ctx context.Context, cfg *config.Config) (string, error) {
 // from this shell to the new daemon.
 var restartCarried []string
 
+// restartNote explains why restartDaemon carried no key ("" when it
+// could).
+var restartNote string
+
 // restartDaemon restarts the daemon of cfg in place (runtime.restart;
 // SIGHUP to the pid file's process when the socket does not answer): the
 // new daemon process inherits the control socket and every session
@@ -263,8 +268,11 @@ func restartDaemon(ctx context.Context, cfg *config.Config, drain time.Duration)
 		// set stays as the old daemon had it.
 		env := map[string]string{}
 		kctx, kcancel := context.WithTimeout(ctx, 15*time.Second)
+		restartNote = ""
 		if st, kerr := c.Keys(kctx, nil); kerr == nil {
 			env = client.CallerKeyEnv(st, os.LookupEnv)
+		} else if rpcErr := (*client.RPCError)(nil); errors.As(kerr, &rpcErr) && rpcErr.Code == -32601 {
+			restartNote = "This sxh-daemon predates runtime.keys: it keeps its environment and takes no key from this shell (the new one will)."
 		}
 		kcancel()
 		rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -276,7 +284,19 @@ func restartDaemon(ctx context.Context, cfg *config.Config, drain time.Duration)
 			oldPID = res.PID
 		}
 		if err == nil {
-			restartCarried = res.CarriedEnv
+			// The names this call carried (res.CarriedEnv also lists
+			// earlier restarts').
+			restartCarried = nil
+			ignored := map[string]bool{}
+			for _, n := range res.IgnoredEnv {
+				ignored[n] = true
+			}
+			for n := range env {
+				if !ignored[n] {
+					restartCarried = append(restartCarried, n)
+				}
+			}
+			sort.Strings(restartCarried)
 		}
 		var rpcErr *client.RPCError
 		if errors.As(err, &rpcErr) {
@@ -377,6 +397,9 @@ func daemonCmd(ctx context.Context, args []string) {
 		fmt.Printf("sxh daemon restarted, pid %d -> %d; its sockets stayed open\n", oldPID, newPID)
 		if len(restartCarried) > 0 {
 			fmt.Printf("Provider key variables taken from this shell: %s\n", strings.Join(restartCarried, ", "))
+		}
+		if restartNote != "" {
+			fmt.Println(restartNote)
 		}
 	case "stop":
 		how, err := stopDaemon(ctx, cfg)
