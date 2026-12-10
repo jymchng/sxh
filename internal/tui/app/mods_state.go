@@ -44,6 +44,12 @@ type modsUI struct {
 	frame int
 	// lastW is the width panes were seated at.
 	lastW int
+	// bar are the `place: 'bar'` lines by key; barShown is the text
+	// put on the notifications row.
+	bar      []mods.ToastSpec
+	barShown string
+	// hotReload is the question on screen.
+	hotReload string
 }
 
 func modsOf(m *Model) *modsUI {
@@ -68,7 +74,7 @@ func init() {
 	// durable ones become rows of the conversation, the others are
 	// applied by the event hook below.
 	for _, t := range []string{"mods.changed", "mods.invalidate", "mods.toast", "mods.status", "mods.pane",
-		"mods.client_call", "mods.client_module", "mods.hot_reload_question"} {
+		"mods.client_call", "mods.client_module", "mods.hot_reload_question", "mods.hot_reload_answered"} {
 		state.Register(t, func(s *state.Session, e state.Event) state.Change { return state.Change{} })
 	}
 	state.Register("mods.notice", modNoticeReducer(modNoticeItem))
@@ -120,6 +126,11 @@ func (m *Model) modsList() tea.Cmd {
 			u.listed = true
 			u.st.Apply(c)
 			m.modsReseat()
+			m.modsSyncPluginDialog()
+			u.bar = nil
+			for _, t := range c.Bar {
+				m.modsBar(t)
+			}
 			return nil
 		})
 	}
@@ -197,6 +208,7 @@ func (m *Model) modsEvent(ev state.Event) tea.Cmd {
 			u.st.Apply(c)
 			u.clients.Retain(u.st.Active())
 			m.modsReseat()
+			m.modsSyncPluginDialog()
 		}
 	case "mods.invalidate":
 		var p daemonlink.ModsInvalidate
@@ -206,6 +218,9 @@ func (m *Model) modsEvent(ev state.Event) tea.Cmd {
 	case "mods.status":
 		var p mods.StatusEntry
 		if ev.Decode(&p) == nil {
+			if p.Remove {
+				p.Text = ""
+			}
 			u.st.SetStatus(p.Plugin, p.Text)
 		}
 	case "mods.toast":
@@ -214,9 +229,9 @@ func (m *Model) modsEvent(ev state.Event) tea.Cmd {
 			return m.modsToast(p)
 		}
 	case "mods.pane":
-		var p mods.PaneSpec
+		var p mods.PaneEvent
 		if ev.Decode(&p) == nil {
-			return m.modsPane(p)
+			return m.modsPane(p.Op, p.Pane)
 		}
 	case "mods.client_call":
 		var p daemonlink.ModsClientCall
@@ -232,7 +247,12 @@ func (m *Model) modsEvent(ev state.Event) tea.Cmd {
 	case "mods.hot_reload_question":
 		var p daemonlink.ModsHotReloadQuestion
 		if ev.Decode(&p) == nil {
-			m.modsAskHotReload(p.InTurn)
+			m.modsAskHotReload(p)
+		}
+	case "mods.hot_reload_answered":
+		var p daemonlink.ModsHotReloadAnswered
+		if ev.Decode(&p) == nil {
+			m.modsHotReloadClosed(p.QuestionID)
 		}
 	}
 	return nil
@@ -242,21 +262,53 @@ func (m *Model) modsEvent(ev state.Event) tea.Cmd {
 // with place 'bar' a grey line on the notifications row.
 func (m *Model) modsToast(p mods.ToastSpec) tea.Cmd {
 	if p.Place == "bar" {
-		d := mods.DefaultToast
-		if p.TimeoutMs > 0 {
-			d = time.Duration(p.TimeoutMs) * time.Millisecond
-		}
-		m.toasts.Show(p.Text, m.now, d)
+		m.modsBar(p)
 		return nil
 	}
 	modsOf(m).st.Toast(p, m.now)
 	return nil
 }
 
-// modsPane opens or closes a pane ($.ui.open, $.ui.close).
-func (m *Model) modsPane(p mods.PaneSpec) tea.Cmd {
+// modsBar keeps the bar lines: a key replaces its line, remove takes it
+// down; the newest medium line shows, else the newest low one.
+func (m *Model) modsBar(p mods.ToastSpec) {
 	u := modsOf(m)
-	if p.Op == "close" {
+	keep := u.bar[:0]
+	for _, t := range u.bar {
+		if t.Plugin == p.Plugin && t.Key == p.Key {
+			continue
+		}
+		keep = append(keep, t)
+	}
+	u.bar = keep
+	if !p.Remove && p.Text != "" {
+		u.bar = append(u.bar, p)
+	}
+	var show *mods.ToastSpec
+	for i := range u.bar {
+		t := &u.bar[i]
+		if show == nil || t.Priority != "low" || show.Priority == "low" {
+			show = t
+		}
+	}
+	switch {
+	case show != nil:
+		d := mods.DefaultToast
+		if show.TimeoutMs > 0 {
+			d = time.Duration(show.TimeoutMs) * time.Millisecond
+		}
+		m.toasts.Show(show.Text, m.now, d)
+		u.barShown = show.Text
+	case u.barShown != "" && m.toasts.Current(m.now) == u.barShown:
+		m.toasts.Show("", m.now, 0)
+		u.barShown = ""
+	}
+}
+
+// modsPane opens or closes a pane ($.ui.open, $.ui.close).
+func (m *Model) modsPane(op string, p mods.PaneSpec) tea.Cmd {
+	u := modsOf(m)
+	if op == "close" {
 		u.st.Close(p.ID)
 		return nil
 	}

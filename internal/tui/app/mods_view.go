@@ -6,6 +6,7 @@ package app
 // and modsUnderPrompt (status lines and the StatusLine site).
 
 import (
+	"cmp"
 	"strings"
 	"time"
 
@@ -199,9 +200,7 @@ func (m *Model) modsCtx(plugin string, site mods.Site) mods.Ctx {
 	return mods.Ctx{Theme: m.th, Glyphs: m.g, Plugin: plugin, Hyperlinks: m.o.Term.Hyperlinks, Frame: u.frame,
 		Client: func(n *mods.Node, w int) (*mods.Node, error) {
 			s := site
-			if s.Plugin == "" {
-				s.Plugin = plugin
-			}
+			s.Plugin = cmp.Or(n.Plugin, s.Plugin, plugin)
 			return u.clients.Draw(s, n, w)
 		}}
 }
@@ -226,26 +225,17 @@ func (m *Model) modsBandDrawing(p modsPlan) *mods.Drawing {
 	if a == nil {
 		return nil
 	}
-	rows := a.Rows
-	if len(rows) == 0 && a.Tree != nil {
-		rows = []mods.Drawn{{Plugin: a.Plugin, Tree: a.Tree}}
-	}
 	st := modsOf(m).st
-	var ds []*mods.Drawing
-	for _, r := range rows {
-		c := m.modsCtx(r.Plugin, mods.Site{Plugin: r.Plugin, Component: siteBand, RequestID: bandRequestID})
-		if st.Focus.Area == "band" {
-			c = st.Focus.Ctx(c)
-		}
-		d := mods.Draw(r.Tree, mods.BandColumns(p.cw), mods.BandMaxRows, c)
-		if d.H > 0 {
-			ds = append(ds, d)
-		}
+	plugin := a.Plugin()
+	c := m.modsCtx(plugin, mods.Site{Component: siteBand, RequestID: bandRequestID})
+	if st.Focus.Area == "band" {
+		c = st.Focus.Ctx(c)
 	}
-	if len(ds) == 0 {
+	d := mods.Draw(a.Tree, mods.BandColumns(p.cw), mods.BandMaxRows, c)
+	if d.H == 0 {
 		return nil
 	}
-	return mods.Stack(ds)
+	return d
 }
 
 // modsBandRows draws the band: the rows, `[-]` on the first, or the
@@ -285,10 +275,7 @@ func (m *Model) modsPaneDrawing(p modsPlan, pane *mods.Pane) (*mods.Drawing, int
 		return nil, bodyW, bodyRows
 	}
 	st := modsOf(m).st
-	plugin := a.Plugin
-	if plugin == "" {
-		plugin = pane.Plugin
-	}
+	plugin := cmp.Or(a.Plugin(), pane.Plugin)
 	c := m.modsCtx(plugin, mods.Site{Plugin: plugin, Component: sitePane, RequestID: pane.ID})
 	if st.Focus.Area == "pane" && st.Focus.Pane == pane.ID {
 		c = st.Focus.Ctx(c)
@@ -410,7 +397,7 @@ func (m *Model) modsUnderPrompt(w int) []string {
 	}
 	if s, ok := m.statusLineSite(w); ok {
 		if a := m.answer(s); a != nil && a.Tree != nil {
-			c := m.modsCtx(a.Plugin, mods.Site{Plugin: a.Plugin, Component: siteStatusLine})
+			c := m.modsCtx(a.Plugin(), mods.Site{Component: siteStatusLine})
 			// The engine's status line is the statusLine command's
 			// output, which sxh draws at the footer's right.
 			c.Engine = func(string, int) []string { return nil }

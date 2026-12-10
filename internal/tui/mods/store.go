@@ -21,22 +21,29 @@ type ModInfo struct {
 	Builtin    bool     `json:"builtin,omitempty"`
 }
 
-// SiteHook is one hooked render site: the component and the matcher the
-// hook gave (the TUI asks the daemon only for hooked sites).
+// SiteHook is one ui.render hook (docs/protocol/mods.md mods.list): the
+// component it names ("*": any, or a pattern) and whose instances it
+// hears (Plugin "*": every plugin's). The TUI asks the daemon only for
+// covered sites.
 type SiteHook struct {
-	Component string          `json:"component"`
-	Plugin    string          `json:"plugin,omitempty"`
-	Matcher   json.RawMessage `json:"matcher,omitempty"`
+	Component string `json:"component"`
+	Plugin    string `json:"plugin,omitempty"`
+	Hook      string `json:"hook,omitempty"`
+	Matcher   string `json:"matcher,omitempty"`
 }
 
-// KeyHook is one hooked ui.key matcher.
+// KeyHook is one ui.key hook and the keys its matcher names ("*": any).
 type KeyHook struct {
-	Plugin  string          `json:"plugin,omitempty"`
-	Matcher json.RawMessage `json:"matcher,omitempty"`
+	Hook    string   `json:"hook,omitempty"`
+	Plugin  string   `json:"plugin,omitempty"`
+	Keys    []string `json:"keys"`
+	Matcher string   `json:"matcher,omitempty"`
 }
 
 // Changed is the hooked set (mods.changed, and mods.list's answer).
 type Changed struct {
+	// Loaded is false when the session has no mod host.
+	Loaded       bool       `json:"loaded"`
 	Mods         []ModInfo  `json:"mods"`
 	Sites        []SiteHook `json:"sites,omitempty"`
 	Keys         []KeyHook  `json:"keys,omitempty"`
@@ -44,27 +51,53 @@ type Changed struct {
 	// Statuses and Panes are the state a client attaching late needs.
 	Statuses []StatusEntry `json:"statuses,omitempty"`
 	Panes    []PaneSpec    `json:"panes,omitempty"`
+	Placed   []Placed      `json:"placed,omitempty"`
+	// Bar are the `place: 'bar'` toast lines on show.
+	Bar []ToastSpec `json:"bar,omitempty"`
+	// Builtins are sxh's built-in features and whether each is on
+	// (/plugin's Built-in tab; area 3 owns the setting).
+	Builtins []BuiltinState `json:"builtins,omitempty"`
+}
+
+// BuiltinState is one built-in feature's switch ("cc-plugin-diff").
+type BuiltinState struct {
+	ID      string `json:"id"`
+	Enabled bool   `json:"enabled"`
+}
+
+// Placed is a row a plugin placed in the transcript ($.ui.place).
+type Placed struct {
+	Plugin    string `json:"plugin"`
+	ID        string `json:"id"`
+	RequestID string `json:"request_id"`
 }
 
 // StatusEntry is a mod's status line ($.ui.status; Text "" removes it).
 type StatusEntry struct {
 	Plugin string `json:"plugin"`
 	Text   string `json:"text,omitempty"`
+	Remove bool   `json:"remove,omitempty"`
 }
 
 // ToastSpec is a mod's toast ($.ui.toast).
 type ToastSpec struct {
 	Plugin    string `json:"plugin"`
-	Text      string `json:"text"`
+	Text      string `json:"text,omitempty"`
+	Remove    bool   `json:"remove,omitempty"`
 	Place     string `json:"place,omitempty"` // "" (the box) or "bar"
 	Key       string `json:"key,omitempty"`
 	Priority  string `json:"priority,omitempty"`
 	TimeoutMs int    `json:"timeout_ms,omitempty"`
 }
 
+// PaneEvent is mods.pane: {op: open|close, pane}.
+type PaneEvent struct {
+	Op   string   `json:"op"`
+	Pane PaneSpec `json:"pane"`
+}
+
 // PaneSpec is an open pane ($.ui.open).
 type PaneSpec struct {
-	Op            string `json:"op,omitempty"` // open, close
 	Plugin        string `json:"plugin"`
 	ID            string `json:"id"`
 	Title         string `json:"title,omitempty"`
@@ -77,65 +110,55 @@ type PaneSpec struct {
 	// Asked: the person's own action opened it (a command, a press),
 	// so it seats at any width.
 	Asked bool `json:"asked,omitempty"`
+	// IsShown: the daemon's record says it is on screen (mods.list).
+	IsShown bool `json:"is_shown,omitempty"`
 }
 
-// PluginTree is one plugin's drawing of a site that stacks a row per
-// plugin (AbovePrompt, BesidePrompt, Underlay).
-type PluginTree struct {
-	Plugin string          `json:"plugin"`
-	Tree   json.RawMessage `json:"tree"`
-}
-
-// RenderAnswer is mods.render's answer: a tree, or engine (draw your
-// own), or rows per plugin; refusals are the lines the engine reports.
+// RenderAnswer is mods.render's answer: {engine: true} (draw your own)
+// or a tree, with refs (the props a hook passed the engine's node).
 type RenderAnswer struct {
-	Tree     json.RawMessage `json:"tree,omitempty"`
-	Engine   bool            `json:"engine,omitempty"`
-	Plugin   string          `json:"plugin,omitempty"`
-	Rows     []PluginTree    `json:"rows,omitempty"`
-	Refusals []string        `json:"refusals,omitempty"`
+	Engine  bool                       `json:"engine,omitempty"`
+	Tree    json.RawMessage            `json:"tree,omitempty"`
+	Refs    map[string]json.RawMessage `json:"refs,omitempty"`
+	Version int64                      `json:"version"`
 }
 
 // Answer is a decoded render answer.
 type Answer struct {
 	Tree   *Node
-	Plugin string
 	Engine bool
-	Rows   []Drawn
-}
-
-// Drawn is one plugin's decoded tree.
-type Drawn struct {
-	Plugin string
-	Tree   *Node
+	Refs   map[string]json.RawMessage
 }
 
 // DecodeAnswer decodes mods.render's answer.
 func DecodeAnswer(a RenderAnswer) (*Answer, error) {
-	out := &Answer{Engine: a.Engine, Plugin: a.Plugin}
-	if len(a.Tree) > 0 && string(a.Tree) != "null" {
+	out := &Answer{Engine: a.Engine, Refs: a.Refs}
+	if !a.Engine && len(a.Tree) > 0 && string(a.Tree) != "null" {
 		n, err := Decode(a.Tree)
 		if err != nil {
 			return nil, err
 		}
 		out.Tree = n
-		if n == nil {
-			out.Engine = true
-		}
 	}
-	for _, r := range a.Rows {
-		n, err := Decode(r.Tree)
-		if err != nil {
-			return nil, err
-		}
-		if n != nil {
-			out.Rows = append(out.Rows, Drawn{Plugin: r.Plugin, Tree: n})
-		}
-	}
-	if out.Tree == nil && len(out.Rows) == 0 {
+	if out.Tree == nil {
 		out.Engine = true
 	}
 	return out, nil
+}
+
+// Plugin is the plugin whose hook drew the tree's first marked element
+// ("" when none is marked).
+func (a *Answer) Plugin() string {
+	if a == nil || a.Tree == nil {
+		return ""
+	}
+	p := ""
+	a.Tree.Walk(func(n *Node) {
+		if p == "" && n.Plugin != "" {
+			p = n.Plugin
+		}
+	})
+	return p
 }
 
 // SiteKey names one cached drawing.
@@ -187,6 +210,8 @@ const DefaultToast = 4 * time.Second
 // status lines, toasts, panes, the band's fold, the focus, and the
 // drawings answered so far.
 type Store struct {
+	// BuiltinOff are the built-in features switched off.
+	BuiltinOff   map[string]bool
 	Mods         []ModInfo
 	Sites        []SiteHook
 	Keys         []KeyHook
@@ -222,6 +247,14 @@ func NewStore() *Store { return &Store{cache: map[SiteKey]*cached{}} }
 // Apply takes the daemon's hooked set.
 func (s *Store) Apply(c Changed) {
 	s.Mods, s.Sites, s.Keys, s.PromptEvents = c.Mods, c.Sites, c.Keys, c.PromptEvents
+	if c.Builtins != nil {
+		s.BuiltinOff = map[string]bool{}
+		for _, b := range c.Builtins {
+			if !b.Enabled {
+				s.BuiltinOff[b.ID] = true
+			}
+		}
+	}
 	if c.Statuses != nil {
 		s.statuses = nil
 		for _, st := range c.Statuses {
@@ -263,7 +296,7 @@ func (s *Store) Apply(c Changed) {
 func (s *Store) Active() []string {
 	var out []string
 	for _, m := range s.Mods {
-		if (m.State == "" || m.State == "loaded") && !m.Builtin {
+		if (m.State == "" || m.State == "loaded") && !m.Builtin && m.Tier != "builtin" && m.Tier != "core" {
 			out = append(out, m.Name)
 		}
 	}
@@ -273,7 +306,7 @@ func (s *Store) Active() []string {
 // Hooked reports a hooked render site.
 func (s *Store) Hooked(component string) bool {
 	for _, h := range s.Sites {
-		if h.Component == component {
+		if h.Component == component || h.Component == "*" {
 			return true
 		}
 	}
@@ -284,17 +317,10 @@ func (s *Store) Hooked(component string) bool {
 // Pane hook matches by requestId).
 func (s *Store) HookedFor(component, requestID string) bool {
 	for _, h := range s.Sites {
-		if h.Component != component {
+		if h.Component != component && h.Component != "*" {
 			continue
 		}
-		if requestID == "" || len(h.Matcher) == 0 {
-			return true
-		}
-		var m map[string]any
-		if json.Unmarshal(h.Matcher, &m) != nil {
-			return true
-		}
-		if rid, ok := m["requestId"].(string); ok && rid != requestID {
+		if rid, ok := matcherField(h.Matcher, "requestId"); ok && requestID != "" && rid != requestID {
 			continue
 		}
 		return true
@@ -561,15 +587,11 @@ func (s *Store) Invalidate(plugin, component, requestID string) {
 }
 
 func answerFrom(a *Answer, plugin string) bool {
-	if a.Plugin == plugin {
-		return true
+	found := false
+	if a.Tree != nil {
+		a.Tree.Walk(func(n *Node) { found = found || n.Plugin == plugin })
 	}
-	for _, r := range a.Rows {
-		if r.Plugin == plugin {
-			return true
-		}
-	}
-	return false
+	return found
 }
 
 // InvalidateAll marks every drawing stale.
@@ -617,4 +639,21 @@ func (s *Store) Rotate(step int) {
 		s.Panes[i] = panes[j]
 	}
 	s.Gen++
+}
+
+// matcherField reads `name=value` from a matcher as mods.list spells it
+// ("{component=Pane, requestId=files}").
+func matcherField(m, name string) (string, bool) {
+	m = strings.Trim(strings.TrimSpace(m), "{}")
+	for _, part := range strings.Split(m, ",") {
+		k, v, ok := strings.Cut(strings.TrimSpace(part), "=")
+		if ok && strings.TrimSpace(k) == name {
+			v = strings.Trim(strings.TrimSpace(v), `"'`)
+			if strings.ContainsAny(v, "*/|[") {
+				return "", false // a pattern: let the daemon decide
+			}
+			return v, true
+		}
+	}
+	return "", false
 }

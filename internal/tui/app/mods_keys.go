@@ -30,7 +30,7 @@ const (
 
 // featureModsPanels gates the ? panel's panel hints: a band or a pane
 // is on screen.
-const featureModsPanels = "mods_panels"
+const featureModsPanels = "tui:mods_panels"
 
 func init() {
 	keymap.RegisterAction(keymap.ActionInfo{Name: actPanelFocus, Description: "Move the focus to the band above the prompt, then each open pane, then back to the prompt"})
@@ -169,11 +169,10 @@ func (m *Model) modsCloseFocused() tea.Cmd {
 	return m.modsPaneClosed(pane)
 }
 
-// modsPaneClosed tells the daemon the person closed a pane (its
-// $.ui.panes no longer lists it).
-func (m *Model) modsPaneClosed(p *mods.Pane) tea.Cmd {
-	return m.modsUIEvent(daemonlink.ModsUIEvent{Kind: "ui.close", Plugin: p.Plugin, Component: sitePane, RequestID: p.ID})
-}
+// modsPaneClosed: the person closed a pane. The protocol has the
+// client report nothing (docs/protocol/mods.md, Panes); the daemon's
+// record answers $.ui.panes().
+func (m *Model) modsPaneClosed(*mods.Pane) tea.Cmd { return nil }
 
 // modsToggleBand is ctrl+x ctrl+a and the `[-]` mark: the band folds to
 // one row, or opens again; the focus goes back to the prompt.
@@ -211,7 +210,7 @@ func (m *Model) modsFocusEvent() tea.Cmd {
 		return nil
 	}
 	comp, rid, plugin := m.modsFocusSite()
-	return m.modsUIEvent(daemonlink.ModsUIEvent{Kind: "ui.focus", Plugin: plugin, Component: comp, RequestID: rid, Element: st.Focus.Key})
+	return m.modsUIEvent(daemonlink.ModsUIEvent{Kind: "focus", Plugin: plugin, Component: comp, RequestID: rid, Element: st.Focus.Key, Origin: "person"})
 }
 
 // modsFocusSite names the focused site.
@@ -331,8 +330,9 @@ func (m *Model) modsSendKey(ev mods.KeyEvent) tea.Cmd {
 	return func() tea.Msg {
 		cctx, cancel := context.WithTimeout(ctx, mods.KeyBound)
 		defer cancel()
-		res, err := daemonlink.ModsSendUIEvent(cctx, link, daemonlink.ModsUIEvent{SessionID: sid, Kind: "ui.key",
-			Plugin: ev.Plugin, Component: ev.Component, RequestID: ev.RequestID, Key: &ev})
+		more, _ := json.Marshal(map[string]any{"ctrl": ev.Ctrl, "shift": ev.Shift, "meta": ev.Meta})
+		res, err := daemonlink.ModsSendUIEvent(cctx, link, daemonlink.ModsUIEvent{SessionID: sid, Kind: "key",
+			Plugin: ev.Plugin, Component: ev.Component, RequestID: ev.RequestID, Key: ev.Name(), Action: ev.Action, Event: more})
 		return later(func(m *Model) tea.Cmd {
 			u := modsOf(m)
 			u.keyWait = false
@@ -389,6 +389,7 @@ func (m *Model) modsAreaKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.modsFocusEvent()
 	case "scroll":
 		if p := st.Pane(st.Focus.Pane); p != nil {
+			was := p.Scroll
 			switch in.Scroll {
 			case mods.ScrollTop:
 				p.Scroll = 0
@@ -398,8 +399,10 @@ func (m *Model) modsAreaKey(msg tea.KeyPressMsg) tea.Cmd {
 				p.Scroll = max(p.Scroll+in.Scroll, 0)
 			}
 			st.Gen++
+			by := p.Scroll - was
 			if st.EventHooked("ui.scroll") {
-				return m.modsUIEvent(daemonlink.ModsUIEvent{Kind: "ui.scroll", Plugin: p.Plugin, Component: sitePane, RequestID: p.ID, Value: p.Scroll})
+				return m.modsUIEvent(daemonlink.ModsUIEvent{Kind: "scroll", Plugin: p.Plugin, Component: sitePane, RequestID: p.ID,
+					Offset: daemonlink.IntPtr(p.Scroll), By: daemonlink.IntPtr(by), Origin: "person"})
 			}
 		}
 		return nil
@@ -424,7 +427,7 @@ func (m *Model) modsPress(comp, rid string, c mods.Control) tea.Cmd {
 		u.st.Gen++
 		return nil
 	}
-	return m.modsUIEvent(daemonlink.ModsUIEvent{Kind: "ui.press", Plugin: c.Plugin, Component: comp, RequestID: rid, Element: c.Key})
+	return m.modsUIEvent(daemonlink.ModsUIEvent{Kind: "press", Plugin: c.Plugin, Component: comp, RequestID: rid, Element: c.Key})
 }
 
 // modsField raises ui.input (change or submit) or ui.select.
@@ -435,7 +438,7 @@ func (m *Model) modsField(comp, rid string, c mods.Control, in mods.Intent) tea.
 		u.st.Gen++
 		return nil
 	}
-	ev := daemonlink.ModsUIEvent{Kind: "ui.input", Plugin: c.Plugin, Component: comp, RequestID: rid, Element: c.Key, Value: in.Value}
+	ev := daemonlink.ModsUIEvent{Kind: "input", Plugin: c.Plugin, Component: comp, RequestID: rid, Element: c.Key, Value: daemonlink.StrPtr(in.Value)}
 	switch in.Kind {
 	case "input":
 		if !c.Node.Has("onInput") {
@@ -445,7 +448,7 @@ func (m *Model) modsField(comp, rid string, c mods.Control, in mods.Intent) tea.
 	case "submit":
 		ev.InputKind = "submit"
 	case "select":
-		ev.Kind = "ui.select"
+		ev.Kind = "select"
 	}
 	return m.modsUIEvent(ev)
 }
@@ -470,11 +473,13 @@ func (m *Model) modsClientEvents() tea.Cmd {
 	}
 	var cmds []tea.Cmd
 	for _, e := range evs {
-		ev := daemonlink.ModsUIEvent{Plugin: e.Plugin, Component: e.Component, RequestID: e.RequestID, Element: e.Element, Module: e.Module}
+		ev := daemonlink.ModsUIEvent{Plugin: e.Plugin, Component: e.Component, RequestID: e.RequestID, Element: e.Element, Surface: "terminal"}
 		if e.Kind == "fault" {
-			ev.Kind, ev.Error, ev.Value = "ui.fault", e.Err, e.Phase
+			ev.Kind = "fault"
+			ev.Event, _ = json.Marshal(map[string]any{"module": e.Module, "phase": e.Phase, "reason": e.Err})
 		} else {
-			ev.Kind, ev.Data = "ui.message", json.RawMessage(e.Data)
+			ev.Kind = "message"
+			ev.Event, _ = json.Marshal(map[string]any{"module": e.Module, "data": json.RawMessage(e.Data)})
 		}
 		cmds = append(cmds, m.modsUIEvent(ev))
 	}

@@ -1,8 +1,6 @@
 package mods
 
 import (
-	"encoding/json"
-	"regexp"
 	"strings"
 	"time"
 )
@@ -70,72 +68,34 @@ func (s *Store) KeyHooked(e KeyEvent) bool {
 }
 
 func keyMatch(h KeyHook, e KeyEvent) bool {
-	var m map[string]any
-	if len(h.Matcher) == 0 || json.Unmarshal(h.Matcher, &m) != nil {
-		m = nil
-	}
-	plugin, hasPlugin := m["plugin"]
-	switch {
-	case hasPlugin:
-		if p, ok := plugin.(string); ok && p != "*" && p != e.Plugin {
-			return false
-		}
-	case e.Plugin != "" && e.Plugin != h.Plugin:
-		// A hook naming no plugin hears its own plugin's keys and those
-		// of no plugin.
+	if e.Plugin != "" && h.Plugin != "" && h.Plugin != "*" && h.Plugin != e.Plugin {
 		return false
 	}
-	ev := map[string]any{"key": e.Key, "component": e.Component, "requestId": e.RequestID, "action": e.Action,
-		"ctrl": e.Ctrl, "shift": e.Shift, "meta": e.Meta}
-	for k, want := range m {
-		if k == "plugin" {
-			continue
+	name := e.Name()
+	for _, k := range h.Keys {
+		if k == "*" || k == name || k == e.Key {
+			return true
 		}
-		got, ok := ev[k]
-		if !ok {
-			continue
-		}
-		if !valueMatch(want, got) {
-			return false
+		// A chord hook ("ctrl+x c") hears its first stroke.
+		if first, _, ok := strings.Cut(k, " "); ok && first == name {
+			return true
 		}
 	}
-	return true
+	return false
 }
 
-func valueMatch(want, got any) bool {
-	switch w := want.(type) {
-	case []any:
-		for _, a := range w {
-			if valueMatch(a, got) {
-				return true
-			}
-		}
-		return false
-	case map[string]any:
-		// A RegExp as the daemon spells it: {"regexp": src, "flags": f}
-		// (or {"source", "flags"}).
-		src, _ := w["regexp"].(string)
-		if src == "" {
-			src, _ = w["source"].(string)
-		}
-		if src == "" {
-			return true
-		}
-		if f, _ := w["flags"].(string); strings.Contains(f, "i") {
-			src = "(?i)" + src
-		}
-		re, err := regexp.Compile(src)
-		if err != nil {
-			return true
-		}
-		gs, ok := got.(string)
-		return ok && re.MatchString(gs)
-	case bool:
-		g, _ := got.(bool)
-		return w == g
-	case string:
-		g, _ := got.(string)
-		return w == g
+// Name is the key as a keybinding names it: modifiers, then the key
+// ("ctrl+shift+a", "escape").
+func (e KeyEvent) Name() string {
+	n := ""
+	if e.Ctrl {
+		n += "ctrl+"
 	}
-	return true
+	if e.Meta {
+		n += "meta+"
+	}
+	if e.Shift {
+		n += "shift+"
+	}
+	return n + e.Key
 }

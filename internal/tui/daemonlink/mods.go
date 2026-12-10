@@ -23,7 +23,13 @@ const (
 func init() {
 	RegisterGate(GateMods, []string{"mods.list"})
 	RegisterGate(GateModsRender, []string{"mods.render"})
+	RegisterGate(GateModsClient, []string{"mods.reply"})
+	RegisterGate(GateModsBuiltins, []string{"mods.builtin_set"})
 }
+
+// GateModsBuiltins: the daemon switches built-in features
+// (mods.builtin_set, /plugin's Built-in tab).
+const GateModsBuiltins Gate = "mods_builtins"
 
 // ModsViewport is e.viewport of a render: the room the site's surface
 // has, absent until measured.
@@ -42,34 +48,52 @@ type ModsRenderRequest struct {
 	Plugin    string        `json:"plugin,omitempty"`
 	Props     any           `json:"props"`
 	Viewport  *ModsViewport `json:"viewport,omitempty"`
+	// Fresh skips the daemon's cache.
+	Fresh bool `json:"fresh,omitempty"`
 }
 
-// ModsUIEvent is mods.ui_event's parameters: a press, an input, a pick,
-// a focus move, a scroll, a key, a Client's post or fault.
+// ModsUIEvent is mods.ui_event's parameters (docs/protocol/mods.md):
+// kind press, input, select, focus, scroll, key, message or fault.
 type ModsUIEvent struct {
-	SessionID string          `json:"session_id"`
-	Kind      string          `json:"kind"` // ui.press, ui.input, ui.select, ui.focus, ui.scroll, ui.key, ui.message, ui.fault
-	Plugin    string          `json:"plugin,omitempty"`
-	Component string          `json:"component,omitempty"`
-	RequestID string          `json:"request_id,omitempty"`
-	Element   string          `json:"element,omitempty"`
-	Value     any             `json:"value,omitempty"`
-	Key       *mods.KeyEvent  `json:"key,omitempty"`
-	Module    string          `json:"module,omitempty"`
-	Data      json.RawMessage `json:"data,omitempty"`
-	// InputKind is ui.input's kind: "change" or "submit".
-	InputKind string `json:"input_kind,omitempty"`
-	Error     string `json:"error,omitempty"`
+	SessionID string  `json:"session_id"`
+	Kind      string  `json:"kind"`
+	Surface   string  `json:"surface,omitempty"`
+	Plugin    string  `json:"plugin,omitempty"`
+	Component string  `json:"component"`
+	RequestID string  `json:"request_id,omitempty"`
+	Element   string  `json:"element,omitempty"`
+	InputKind string  `json:"input_kind,omitempty"` // change, submit
+	Value     *string `json:"value,omitempty"`
+	Origin    string  `json:"origin,omitempty"` // person, plugin, autoFocus
+	// Scroll.
+	Offset      *int  `json:"offset,omitempty"`
+	By          *int  `json:"by,omitempty"`
+	BodyRows    *int  `json:"body_rows,omitempty"`
+	ContentRows *int  `json:"content_rows,omitempty"`
+	Pointer     *bool `json:"pointer,omitempty"`
+	// Key: the key's name, its action, and the rest of the
+	// ClientKeyEvent in Event. Message and fault carry {module, data} or
+	// {module, phase, reason} in Event.
+	Key    string          `json:"key,omitempty"`
+	Action string          `json:"action,omitempty"`
+	Event  json.RawMessage `json:"event,omitempty"`
 }
 
-// ModsUIResult is mods.ui_event's answer. For ui.key: Taken (a hook
-// answered: the key stops), or Action (the key's action rewritten).
+// ModsUIResult is mods.ui_event's answer. For key: Taken (a hook
+// answered: the key stops), or Action (the key's action rewritten);
+// Deny: a focus or scroll a hook refused.
 type ModsUIResult struct {
-	Taken  bool   `json:"taken,omitempty"`
-	Action string `json:"action,omitempty"`
-	// Props: a ui.message hook answered the Client's next props.
-	Props json.RawMessage `json:"props,omitempty"`
+	Result json.RawMessage `json:"result,omitempty"`
+	Deny   string          `json:"deny,omitempty"`
+	Taken  bool            `json:"taken,omitempty"`
+	Action string          `json:"action,omitempty"`
 }
+
+// StrPtr is a *string for an optional field.
+func StrPtr(s string) *string { return &s }
+
+// IntPtr is a *int for an optional field.
+func IntPtr(n int) *int { return &n }
 
 // ModsList reads the session's mods and what they hook.
 func ModsList(ctx context.Context, l Link, sessionID string) (mods.Changed, error) {
@@ -116,8 +140,8 @@ func ModsReply(ctx context.Context, l Link, sessionID, callID string, value any,
 
 // ModsHotReloadAnswer answers "Turn on the mods Claude writes in this
 // session?": "on" or "not_now".
-func ModsHotReloadAnswer(ctx context.Context, l Link, sessionID, answer string) error {
-	return l.Call(ctx, "mods.hot_reload_answer", map[string]any{"session_id": sessionID, "answer": answer}, nil)
+func ModsHotReloadAnswer(ctx context.Context, l Link, sessionID, questionID, answer string) error {
+	return l.Call(ctx, "mods.hot_reload_answer", map[string]any{"session_id": sessionID, "question_id": questionID, "answer": answer}, nil)
 }
 
 // ModsClientCall is a mods.client_call event: the daemon asks this
@@ -169,6 +193,16 @@ type ModsPlaced struct {
 // on the mods Claude writes. InTurn: the write came during a turn
 // ("They'll load when this turn ends.").
 type ModsHotReloadQuestion struct {
-	SessionID string `json:"session_id"`
-	InTurn    bool   `json:"in_turn,omitempty"`
+	SessionID  string `json:"session_id"`
+	QuestionID string `json:"question_id"`
+	Dir        string `json:"dir,omitempty"`
+	InTurn     bool   `json:"in_turn,omitempty"`
+}
+
+// ModsHotReloadAnswered is mods.hot_reload_answered: some client
+// answered (the question closes everywhere).
+type ModsHotReloadAnswered struct {
+	SessionID  string `json:"session_id"`
+	QuestionID string `json:"question_id"`
+	Answer     string `json:"answer"`
 }

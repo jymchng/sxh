@@ -34,6 +34,9 @@ type Node struct {
 	Text string
 	// Ref names the engine's drawing an EngineNode stands for.
 	Ref string
+	// Plugin is whose hook drew the element (the daemon marks the
+	// elements a person acts on): a press goes back to it.
+	Plugin string
 }
 
 // Node types that are not elements.
@@ -96,6 +99,7 @@ func fromValue(v any, depth int) (*Node, error) {
 			return nil, fmt.Errorf("an element has no type")
 		}
 		n := &Node{Type: typ}
+		n.Plugin, _ = x["plugin"].(string)
 		if typ == EngineNode {
 			switch r := x["ref"].(type) {
 			case string:

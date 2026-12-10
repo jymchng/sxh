@@ -94,14 +94,11 @@ func (d *hotReloadDialog) HandleAction(_ dialogs.Env, a keymap.Action, key strin
 	return true, nil
 }
 
-func (d *hotReloadDialog) answer(v string, row bool) tea.Cmd {
+func (d *hotReloadDialog) answer(v string, _ bool) tea.Cmd {
 	if d.decided {
 		return nil
 	}
 	d.decided = true
-	if !row {
-		v += ":quiet"
-	}
 	return tea.Batch(dialogs.Close(modsHotReloadID, ""), func() tea.Msg { return modsHotReloadAnswer{v} })
 }
 
@@ -158,12 +155,22 @@ func (d *hotReloadDialog) View(env dialogs.Env, w, h int) []string {
 func (d *hotReloadDialog) Height(env dialogs.Env, w int) int { return 1 + len(d.lines(env, w)) }
 
 // modsAskHotReload opens the question (once).
-func (m *Model) modsAskHotReload(inTurn bool) {
+func (m *Model) modsAskHotReload(q daemonlink.ModsHotReloadQuestion) {
 	if m.dlg.Get(modsHotReloadID) != nil {
 		return
 	}
-	m.dlg.Push(newHotReloadDialog(inTurn))
+	modsOf(m).hotReload = q.QuestionID
+	m.dlg.Push(newHotReloadDialog(q.InTurn))
 	m.comp.CloseMenu()
+}
+
+// modsHotReloadClosed: some client answered; the question goes.
+func (m *Model) modsHotReloadClosed(questionID string) {
+	u := modsOf(m)
+	if u.hotReload == "" || u.hotReload == questionID {
+		m.dlg.Remove(modsHotReloadID)
+		u.hotReload = ""
+	}
 }
 
 func init() {
@@ -175,19 +182,16 @@ func init() {
 	})
 }
 
-// modsHotReloadAnswered records the choice and tells the daemon.
-func (m *Model) modsHotReloadAnswered(a string) tea.Cmd {
-	answer, quiet := strings.CutSuffix(a, ":quiet")
-	if !quiet {
-		label := hotReloadOn
-		if answer == "not_now" {
-			label = hotReloadNotNow
-		}
-		m.modsNotice("Mods", HotReloadQuestion+" → "+label)
-	}
+// modsHotReloadAnswered tells the daemon; it writes the row
+// `∷ Mods: Turn on the mods Claude writes in this session? → Turn them
+// on` (or `→ Not now`, also for Esc) and sends mods.hot_reload_answered.
+func (m *Model) modsHotReloadAnswered(answer string) tea.Cmd {
+	u := modsOf(m)
+	qid := u.hotReload
+	u.hotReload = ""
 	link, ctx, sid := m.o.Link, m.ctx, m.sid()
 	return func() tea.Msg {
-		_ = daemonlink.ModsHotReloadAnswer(ctx, link, sid, answer)
+		_ = daemonlink.ModsHotReloadAnswer(ctx, link, sid, qid, answer)
 		return nil
 	}
 }

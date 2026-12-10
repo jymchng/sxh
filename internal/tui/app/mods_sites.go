@@ -117,7 +117,7 @@ func (m *Model) placedSites(cw int) []siteReq {
 func (m *Model) modsTranscriptSites(cw int) {
 	if s, ok := m.welcomeSite(cw); ok {
 		if a := m.answer(s); a != nil && a.Tree != nil {
-			d := mods.Draw(a.Tree, cw, 0, m.modsCtx(a.Plugin, mods.Site{Plugin: a.Plugin, Component: siteWelcome}))
+			d := mods.Draw(a.Tree, cw, 0, m.modsCtx(a.Plugin(), mods.Site{Component: siteWelcome}))
 			putModsRows("welcome", cw, modsTrimRows(d.Lines))
 		} else {
 			dropModsRows("welcome")

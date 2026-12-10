@@ -1,6 +1,7 @@
 package mods
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
@@ -814,7 +815,7 @@ func (r *renderer) addControl(n *Node, kind string, x, y, w, h int) {
 	r.keys[k] = true
 	r.controls = append(r.controls, Control{Key: k, Kind: kind, Node: n, X: x, Y: y, W: w, H: h,
 		Hotkey: n.Str("hotkey"), Action: n.Str("action"), Role: n.Str("role"), AutoFocus: n.Bool("autoFocus"),
-		Plugin: r.c.Plugin, Client: n.Str("__client")})
+		Plugin: cmp.Or(n.Plugin, r.c.Plugin), Client: n.Str("__client")})
 }
 
 func (r *renderer) drawButton(n *Node, c *Canvas, x, y, w, h int, in theme.Spec) {

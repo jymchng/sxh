@@ -23,12 +23,13 @@ import (
 //	  ✔ git-mkt               2 available · updated 2h ago
 //	    /path/to/.claude-plugin/marketplace.json
 //
-// Claude Code also has a Built-in tab (its own built-in plugins) and the
-// Anthropic Directory rows; sxh has neither.
+// Claude Code also has the Anthropic Directory rows; sxh has none. The
+// Built-in tab is builtin.go.
 
 const (
 	tabDiscover = iota
 	tabInstalled
+	tabBuiltin
 	tabMarkets
 	tabErrors
 )
@@ -69,6 +70,8 @@ func (d *Dialog) searchFor() string {
 	switch d.Tabs.Index {
 	case tabInstalled:
 		return searchHint
+	case tabBuiltin:
+		return builtinSearch
 	case tabDiscover:
 		if len(d.discoverable()) > 0 {
 			return discoverSearch
