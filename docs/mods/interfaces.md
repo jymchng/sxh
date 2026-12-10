@@ -183,6 +183,34 @@ h.TranscriptState() / RestoreState(entries) / ResetState()
 h.Mods()                        // loaded mods; m.Info(), m.EventsHooked()
 ```
 
+Wiring a root session (area 3's session seam):
+
+```go
+specs, problems := host.Collect(host.Sources{
+    Builtin: builtins, Installed: enabledPlugins, PluginDirs: append(flagDirs, plugins.EnvPluginDirs(userEnv)...),
+    SkillsDirs: skillsPlugins, ConfigDir: cfgDir, SessionID: id, Interactive: !printMode,
+    Prepend: managed.PrependPlugins, Append: managed.AppendPlugins,
+    Options: settings.PluginConfigs, Safe: bare || safeMode,
+})
+h, fails := host.Sessions.Open(ctx, id, host.Config{...}, specs) // one host per root session
+w, _ := h.Watch(hotSpecs, map[string]func() []host.ModSpec{devModsDir: rediscover}) // hot reload
+w.Hold() at turn start, w.Flush() at turn end            // reloads wait for the turn
+h.Start(ctx)                                             // session.start
+h.ResetState()                                           // /clear
+host.Sessions.Close(ctx, id, "exit")                     // session.end, then gone
+```
+
+A later source replaces an earlier plugin of the same name (a
+`--plugin-dir` copy replaces the installed one; the dev-mods copy wins
+over both). `Collect` reports a module whose `userConfig` values do not
+fit (`options do not fit plugin.json userConfig: …`) as a problem and
+leaves it out.
+
+`sxh plugin test` builds `$` from `host.TestNouns()`: every method of
+every registered noun with its `Call` removed, so a test's stubs answer
+it; the `Input`, `Event` and `Wrap` of your methods still apply there.
+Keep argument shaping in `Input`, not in `Call`.
+
 `host.Sink` receives the lines Claude Code shows: `Notice(plugin, text)`
 for the dim `∷ <plugin>: <text>` transcript rows (drawn only for mods
 whose `ModSpec.HotReload` is set: `--plugin-dir` interactive and
