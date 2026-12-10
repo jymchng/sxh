@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The retry notice of `/permissions` no longer flashes under the running turn's text for a moment before it lands where the dialog closed (a live row was drawn while the item was on its way). Closing `/permissions` with blocked calls approved or marked for a retry while a turn runs no longer shows `Permissions dialog dismissed`: as in Claude Code 2.1.341, only a close without an outcome does. PERM-40.
+
 ## v0.1.80 — 2026-12-10 — The caret as Claude Code draws it; session environment variables and one MCP process per session; the retry notice and slash commands mid-turn as Claude Code 2.1.341; mods area 3 follow-ups; hint fix
 
 - Mods on the terminal (area 5): a pane a mod opens on its own no longer docks below 144 columns when the session's mods list reaches the terminal before the pane's open event; it is seated by the terminal's current width either way (seen as a flaky `TestModsSamplesPane` on the tmux backend).

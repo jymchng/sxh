@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 )
 
@@ -151,7 +152,26 @@ func TestMidTurnDialogDismissedNotice(t *testing.T) {
 		t.Fatalf("result replaced by the dismissal: %q", got)
 	}
 
+	// Blocked calls approved or retried in /permissions: the dialog ends
+	// with an outcome, not "Permissions dialog dismissed" (Claude Code
+	// 2.1.341, PERM-40).
+	f.m.toasts.Show("", f.m.now, 0)
+	open := func() {
+		f.m.dlg.Push(dialogs.NewPermissions(dialogs.PermissionsOptions{AutoMode: true, BlockedRetry: true}))
+	}
+	open()
+	f.send(dialogs.CloseMsg{ID: "permissions", Done: true})
+	if got := f.m.toasts.Current(f.m.now); got != "" {
+		t.Fatalf("approval closed with notice %q", got)
+	}
+	open()
+	f.send(dialogs.CloseMsg{ID: "permissions"})
+	if got := f.m.toasts.Current(f.m.now); got != "Permissions dialog dismissed" {
+		t.Fatalf("plain esc: notice %q", got)
+	}
+
 	// Idle: nothing.
+	f.m.toasts.Show("", f.m.now, 0)
 	endTurn(f, "t1")
 	f.m.toasts.Show("", f.m.now, 0)
 	f.typeText("/help")
