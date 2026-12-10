@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 631 | 5 | 1 | 0 | 3 | 640 |
+| P1 | 634 | 5 | 1 | 0 | 3 | 643 |
 | P2 | 238 | 5 | 1 | 0 | 4 | 248 |
 | P3 | 61 | 3 | 2 | 0 | 20 | 86 |
-| all | 1036 | 16 | 4 | 0 | 27 | 1083 |
+| all | 1039 | 16 | 4 | 0 | 27 | 1086 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1172,6 +1172,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | MOD-136 | P1 | daemon | `prompt.attachment` raised for each engine notice: text rewritten or left out (`text: null`), origin engine o… | done | internal/application/mods_attachment.go; internal/runtime/agent NoticeFilters | TestModsAttachment |  |
 | MOD-137 | P1 | daemon | `plugin list` ends with Claude Code's `Built-in plugins:` section (agents-md, plugin-authoring, verbs; Privac… | done | internal/plugins/plugincli/manage.go; internal/plugins/builtins.go | TestPluginManageCLI |  |
 | MOD-138 | P1 | daemon | `$.session.append` (a user row reaches the next request as `Note from the <plugin> plugin, not from the user:… | done | internal/mods/nouns/session_more.go, agent.go, prompt.go; internal/application/mods_more.go; internal/mods/engine/tool.go registerJudge; internal/tui/app/mods_calls.go | TestModsAppendCallRegister, TestJudgeOriginOfAgentCall |  |
+| MOD-139 | P1 | daemon | `$.session.load` with rows: `{ messages }` whose handles open the conversation branches it there (a new sessi… | done | internal/mods/nouns/session_more.go loadRows; internal/application/mods_more.go ModsLoadPlan, ModsBranch; internal/history/rewind.go Fork AtItemID; internal/server/routes_history.go; internal/tui/app/mods_load.go, cmd_branch.go enterFork | TestForkAtItem, TestModsLoadRowsRewindAndBranch |  |
+| MOD-140 | P1 | daemon | The prompt box is shown only to a plugin that called `$.prompt.read`: before that `$.prompt.fill` answers `te… | done | internal/mods/nouns/prompt.go boxShown | TestPromptBoxShownToReaders |  |
+| MOD-141 | P1 | daemon | A plugin's user row appended during a turn reaches the turn's next request as a bare system message after the… | done | internal/application/mods_more.go modNotesNotice, BareAgentNames; internal/application/mods_turn.go; internal/mods/nouns/session.go authorize | TestModsAppendMidTurn, TestModsAgentRegisterBareName |  |
 | MOD-60 | P1 | both | The mods protocol: `mods.list`, `mods.reload`, `mods.render`, `mods.ui_event`, `mods.prompt_event`, `mods.rep… | done | internal/server/routes_mods.go; internal/protocol/methods/methods_mods.go; internal/protocol/dto/dto_mods.go; pkg/client/mods.go; docs/protocol/mods.md | TestModsRoutes |  |
 | MOD-61 | P1 | daemon | Events `mods.changed`, `mods.invalidate`, `mods.notice` and `mods.log` (durable), `mods.toast`, `mods.status`… | done | internal/domain/event/mods.go; internal/mods/render/session.go Sink, OnChange | TestValidation, TestSurfaceCalls, TestModsRoutes |  |
 | MOD-62 | P1 | daemon | `mods.list` publishes the hooked render sites (component and whose instances), `ui.key` keys and prompt event… | done | internal/mods/render/session.go List | TestKeysAndList, TestModsRoutes, TestBindAfterLoad |  |

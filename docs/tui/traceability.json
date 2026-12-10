@@ -5912,6 +5912,24 @@
     "status": "done",
     "tests": "TestModsAppendCallRegister, TestJudgeOriginOfAgentCall"
   },
+  "MOD-139": {
+    "impl": "internal/mods/nouns/session_more.go loadRows; internal/application/mods_more.go ModsLoadPlan, ModsBranch; internal/history/rewind.go Fork AtItemID; internal/server/routes_history.go; internal/tui/app/mods_load.go, cmd_branch.go enterFork",
+    "notes": "",
+    "status": "done",
+    "tests": "TestForkAtItem, TestModsLoadRowsRewindAndBranch"
+  },
+  "MOD-140": {
+    "impl": "internal/mods/nouns/prompt.go boxShown",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPromptBoxShownToReaders"
+  },
+  "MOD-141": {
+    "impl": "internal/application/mods_more.go modNotesNotice, BareAgentNames; internal/application/mods_turn.go; internal/mods/nouns/session.go authorize",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsAppendMidTurn, TestModsAgentRegisterBareName"
+  },
   "MOD-60": {
     "impl": "internal/server/routes_mods.go; internal/protocol/methods/methods_mods.go; internal/protocol/dto/dto_mods.go; pkg/client/mods.go; docs/protocol/mods.md",
     "notes": "",

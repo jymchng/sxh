@@ -24,6 +24,8 @@
 - `sxh plugin list` ends with the `Built-in plugins:` section, as `claude plugin list` does.
 - Fixed: repeating `--plugin-dir` kept only the last folder.
 - `$.session.append`, `$.session.load`, `$.agent.call`, `$.agent.register` and `$.prompt.read`/`fill`/`paint` work as in Claude Code 2.1.341.
+- `$.session.load` binds rows: a branch (new session) or a rewind through the rows with handles, rows with no handle sent as the plugin's notes; `session.fork` takes `at_item_id` (feature `fork_at_item`).
+- A plugin's user row appended during a turn reaches the turn's next request; the prompt box is shown only to a plugin that read it; `$.session.authorize` refuses in Claude Code's words.
 ## v0.1.78 — 2026-12-10 — @ mentions inside slash-command arguments; mods protocol and daemon-side drawing (area 4)
 
 - **`@` mentions inside a slash command's arguments** (`/goal fix @src/ma`) open the mention list, as in Claude Code; the command's own argument list used to win.
