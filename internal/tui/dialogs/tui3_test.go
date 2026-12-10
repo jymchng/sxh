@@ -819,7 +819,8 @@ func TestPermissionsRecentlyBlockedAsClaudeCode(t *testing.T) {
 		case BlockedRetryIntent:
 			sent = &v
 		case CloseMsg:
-			closed = true
+			// An outcome, not "Permissions dialog dismissed".
+			closed = v.Done
 		}
 	}
 	if sent == nil || !closed || len(sent.Retry) != 1 || sent.Retry[0] != 9 || len(sent.Approve) != 0 {

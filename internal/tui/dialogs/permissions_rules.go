@@ -309,7 +309,9 @@ func (d *Permissions) closeBlocked() tea.Cmd {
 		// Claude Code sends the retried commands only.
 		approve = nil
 	}
-	return tea.Batch(intent(BlockedRetryIntent{Approve: approve, Retry: retry}), Close(d.ID(), ""))
+	// Claude Code's onDone gets the approval, not "Permissions dialog
+	// dismissed" (2.1.337 source; live 2.1.341: no notice mid-turn).
+	return tea.Batch(intent(BlockedRetryIntent{Approve: approve, Retry: retry}), CloseDone(d.ID()))
 }
 
 // mark toggles the focused block's approval (retry: its retry mark).

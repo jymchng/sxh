@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 23:00 CET (owner decisions: mid-turn commands, hub default, -p --resume, /buddy, MCP stop rule)
+
+**Owner:** "ask me questions". Answers to four questions:
+- **Mid-turn slash commands:** keep the behaviour captured live on Claude Code 2.1.341. No transcript rows; the outcome shows as a notice. This is already implemented.
+- **Hub default:** new hub sessions default to a git worktree, like Claude Code. The empty screen gets Claude Code's "New ones default to a git worktree" sentence. Assigned to mods area 5.
+- **Earlier defaults:** keep the `-p --resume` refusal under a different API key, as in Claude Code. Build `/buddy` like Claude Code 2.1.341, which reverses the earlier "skip". Assigned to a new agent (worktree-agent-buddy).
+- **Per-session MCP processes:** keep the current rule. They stop when the last client detaches or its connection drops (2 s grace), and restart on next use.
+
 ## 2026-12-10 21:30 CET (slash commands typed mid-turn: findings)
 
 **Owner:** in Claude Code, `/model` and other commands can be run mid-turn, and the command and its transcript move up; sxh does not do this. Study ALL commands.
