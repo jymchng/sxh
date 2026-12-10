@@ -122,6 +122,7 @@ var commands = []*command{
 		{long: "--client-id", arg: "<clientId>"},
 		{long: "--client-secret"},
 		{long: "--callback-port", arg: "<port>"},
+		{long: "--web"},
 	}},
 	{name: "add-from-claude-desktop", help: helpDesktop, opts: []opt{{short: "-s", long: "--scope", arg: "<scope>"}}},
 	{name: "add-json", args: []string{"<name>", "<json>"}, help: helpAddJSON, opts: []opt{
@@ -210,6 +211,10 @@ func RunContext(ctx context.Context, args []string, e *Env) int {
 func run(ctx context.Context, name string, p parsed, e *Env) error {
 	switch name {
 	case "add":
+		if p.set["web"] {
+			// Owner decision: no claude.ai connectors.
+			return e.fail("Not available in sxh: --web adds a claude.ai connector, and sxh has no claude.ai account")
+		}
 		return cmdAdd(ctx, p, e)
 	case "add-json":
 		return cmdAddJSON(ctx, p, e)
@@ -314,6 +319,8 @@ Options:
                                (default: "local")
   -t, --transport <transport>  Transport type (stdio, sse, http). Defaults to
                                stdio.
+  --web                        Not available in sxh: Claude Code adds the
+                               server to claude.ai as a connector
 `
 
 const helpDesktop = `Usage: sxh mcp add-from-claude-desktop [options]
