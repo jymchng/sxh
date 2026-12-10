@@ -62,6 +62,7 @@ type Mod struct {
 	registering bool
 	startDepth  int32 // a session.start hook of this mod is running
 	crashed     atomic.Bool
+	outOfMemory atomic.Bool // the memory guard interrupted a job
 	done        chan struct{}
 }
 
@@ -129,7 +130,7 @@ func (m *Mod) post(f func()) bool {
 		return false
 	default:
 	}
-	return m.loop.Post(f)
+	return m.loop.Post(m.guardJob(f))
 }
 
 // do runs f on the loop and waits for it.
