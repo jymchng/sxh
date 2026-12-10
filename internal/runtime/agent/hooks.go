@@ -195,6 +195,12 @@ const DataHookDeferred = "hook_deferred"
 // stopped the turn (continue: false); its value is the stop reason.
 const DataHookStopped = "hook_stopped"
 
+// DataEndsTurn marks (tools.Result.Data, value true) a call that ends
+// the turn: once every call of the response has its result, the turn
+// completes without another model request (SubagentHandback: "The call
+// ends your run").
+const DataEndsTurn = "ends_turn"
+
 func keepCtx(ctx context.Context) context.Context { return context.WithoutCancel(ctx) }
 
 // TurnEnd reports how a turn's loop ended.

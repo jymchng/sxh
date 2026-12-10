@@ -172,6 +172,11 @@ type AgentsModule struct {
 	// reported for their finished model calls, and the estimate of the
 	// call streaming now (subagent.progress output_tokens, REND-14).
 	turnOutput map[string]turnOutput
+	// handbacks are the SubagentHandback states of the children's runs
+	// and handbackReminded the children told about it
+	// (agents_handback.go).
+	handbacks        map[string]*handbackRun
+	handbackReminded map[string]bool
 	// results caches the final assistant text of completed turns, by
 	// turn id, for session.overview (agents_hub.go turnResult).
 	results map[string]string
@@ -298,9 +303,11 @@ func (m *AgentsModule) Init(s *Services) error {
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){neutralizeToolOutput},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.dreamGate},
 		AfterModelCall:  []func(context.Context, *agent.CallState, *agent.ModelResult){m.summaryAfterCall},
+		BeforeFinish:    []func(context.Context, agent.TurnInfo) string{m.handbackEnforceNext},
 	}
-	// Message delivery at tool-round boundaries (after core steering).
-	hooks.AtToolRoundBoundary = []agent.RoundBoundaryHook{m.atBoundary}
+	// Message delivery at tool-round boundaries (after core steering);
+	// the SubagentHandback reminder joins a subagent's first prompt.
+	hooks.AtToolRoundBoundary = []agent.RoundBoundaryHook{m.handbackRemind, m.atBoundary}
 	s.AddHooks(hooks)
 
 	for _, typ := range []string{event.TurnCompleted, event.TurnFailed, event.TurnCancelled, event.TurnInterrupted} {
@@ -743,6 +750,7 @@ func (m *AgentsModule) toolProvider(ws *workspace.Workspace, info builtin.Sessio
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	out := []tools.Tool{builtin.NewSendMessageTool(m.sendFromTool), builtin.NewListAgentsTool(m.listFromTool)}
+	out = append(out, m.handbackTools(info)...)
 	depth := 0
 	if info.SessionID != "" {
 		depth = m.depthOf(ctx, info.SessionID)
@@ -775,6 +783,12 @@ func (m *AgentsModule) filterTools(ctx context.Context, info agent.TurnInfo, def
 	out := defs[:0:0]
 	for _, d := range defs {
 		if !exitPlan && d.Name == builtin.ToolExitPlanMode {
+			continue
+		}
+		if d.Name == builtin.ToolSubagentHandback {
+			// Offered only to the subagents that report through it,
+			// whatever their tool lists (agents_handback.go).
+			out = append(out, d)
 			continue
 		}
 		if f.builtin != nil && !f.builtin[d.Name] && !strings.HasPrefix(d.Name, "mcp__") {
@@ -1234,6 +1248,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if dream != nil {
 		meta[MetaAutoDream] = dream.dir
 	}
+	if m.handbackOn(ctx, parent, teammate, dream != nil) {
+		cfg[ConfigHandback] = "1"
+	}
 	if req.Isolation == "worktree" { // TOOL-53 (agents_isolation.go)
 		psnap := m.s.sessionSettings(ctx, parent.ID, parent.WorkspacePath)
 		path, wtMeta, err := isolationWorktree(m.s.worktreeCtx(ctx, parent.ID, parent.WorkspacePath), parent.WorkspacePath, func(spec workspace.WorktreeSpec) workspace.WorktreeSpec {
@@ -1612,6 +1629,9 @@ func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr 
 	// Claude Code scans a subagent's report before its reader gets it
 	// (agents.SanitizeReport).
 	text := m.modelSwitchNote(ctx, childID, tr.ID) + agents.SanitizeReport(tr.Result)
+	if hb, ok := m.handbackResult(ctx, childID); ok {
+		text = m.modelSwitchNote(ctx, childID, tr.ID) + hb
+	}
 	text, truncated := agents.TruncateResult(text, agents.MaxResultBytes, childID)
 	data["truncated"] = truncated
 	if strings.TrimSpace(text) == "" {
@@ -1659,6 +1679,12 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	delete(m.fromForeground, childID)
 	m.mu.Unlock()
 	text := tr.Result
+	report := agents.SanitizeReport(strings.TrimSpace(tr.Result))
+	if status == agents.StatusCompleted {
+		if hb, ok := m.handbackResult(ctx, childID); ok {
+			text, report = hb, hb
+		}
+	}
 	errText := ""
 	if status != agents.StatusCompleted {
 		errText = tr.Error
@@ -1729,7 +1755,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	// (procs.AgentNotification).
 	an := procs.AgentNotice{
 		TaskID: childID, ToolUseID: run.ParentCallID, Description: run.Description,
-		Status: procs.TaskCompleted, Result: m.boundedResult(m.modelSwitchNote(ctx, childID, turnID)+agents.SanitizeReport(strings.TrimSpace(tr.Result)), childID),
+		Status: procs.TaskCompleted, Result: m.boundedResult(m.modelSwitchNote(ctx, childID, turnID)+report, childID),
 	}
 	if c := tr.Metadata[MetaFromCallID]; c != "" {
 		an.ToolUseID = c // resumed by the parent's SendMessage

@@ -324,6 +324,7 @@ func applyEnv(c *Config) {
 	envBool("SXH_DISABLE_EXPLORE_PLAN_AGENTS", &c.Agents.DisableExplorePlan)
 	envBool("SXH_AGENT_SDK_DISABLE_BUILTIN_AGENTS", &c.Agents.DisableBuiltin)
 	envBool("SXH_WEB_FETCH_AGENT", &c.Agents.WebFetchAgent)
+	envBool("SXH_DISABLE_SUBAGENT_HANDBACK", &c.Agents.DisableSubagentHandback)
 	// Fork mode is on unless the variable says false (Claude Code:
 	// CLAUDE_CODE_FORK_SUBAGENT=0).
 	envBool("SXH_EXPERIMENTAL_AGENT_TEAMS", &c.Agents.AgentTeams)

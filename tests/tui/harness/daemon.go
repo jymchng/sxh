@@ -245,7 +245,9 @@ func StartDaemon(tb testing.TB, o DaemonOptions) *Daemon {
 			// Generated session titles (HUB-31) are a model call of
 			// their own: off, so a scripted provider sees the scenario's
 			// calls only; a scenario about them turns the switch on.
-			"agents": map[string]any{"autoName": false},
+			// Scripted subagents end with their report as plain text:
+			// SubagentHandback is off unless a scenario turns it on.
+			"agents": map[string]any{"autoName": false, "disableSubagentHandback": true},
 		},
 		"model":     prov.name + "/",
 		"providers": prov.registry,
