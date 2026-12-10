@@ -376,17 +376,35 @@ func (m *Model) liveArea(w int, paneOpen bool) []string {
 		out = append(out, rows...)
 		out = append(out, "")
 	}
-	spinner := !paneOpen && m.busy() && !m.textStreaming(w)
+	// The /btw pane keeps the spinner row right above its rule (Claude
+	// Code 2.1.341), unless a request waits under it.
+	overPane := false
+	if p, ok := m.dlg.TopAt(dialogs.Pane).(interface{ KeepsSpinner() bool }); paneOpen && ok && p.KeepsSpinner() {
+		overPane = !m.paneRequestWaiting()
+	}
+	spinner := (!paneOpen || overPane) && m.busy() && !m.textStreaming(w)
 	if spinner {
 		out = append(out, m.spinnerRow(w))
 	}
 	for _, sec := range liveSections {
 		out = append(out, sec.Render(m, w, LiveOpts{Spinner: spinner, PaneOpen: paneOpen})...)
 	}
-	if spinner {
+	if spinner && !paneOpen {
 		out = append(out, "")
 	}
 	return out
+}
+
+// paneRequestWaiting reports a pane (a permission request, a question)
+// under the top pane.
+func (m *Model) paneRequestWaiting() bool {
+	ds := m.dlg.All()
+	for _, d := range ds[:max(len(ds)-1, 0)] {
+		if d.Placement() == dialogs.Pane {
+			return true
+		}
+	}
+	return false
 }
 
 // textStreaming reports streaming answer text with a row on screen:

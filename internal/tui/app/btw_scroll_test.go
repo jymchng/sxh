@@ -105,14 +105,14 @@ func TestBtwLongAnswerScrolls(t *testing.T) {
 	if p.Scroll() != 0 {
 		t.Fatalf("ctrl+p: %d", p.Scroll())
 	}
-	// The wheel over the panel scrolls the answer, not the transcript.
+	// The wheel over the pane scrolls the answer, not the transcript.
 	f.screen()
 	l := f.m.ti.lay
-	f.send(tea.MouseWheelMsg{X: 5, Y: l.compTop - 3, Button: tea.MouseWheelDown})
+	f.send(tea.MouseWheelMsg{X: 5, Y: l.paneTop + 3, Button: tea.MouseWheelDown})
 	if p.Scroll() != 3 {
 		t.Fatalf("wheel over the panel: %d (layout %+v)", p.Scroll(), l)
 	}
-	f.send(tea.MouseWheelMsg{X: 5, Y: l.compTop - 3, Button: tea.MouseWheelUp})
+	f.send(tea.MouseWheelMsg{X: 5, Y: l.paneTop + 3, Button: tea.MouseWheelUp})
 	if p.Scroll() != 0 {
 		t.Fatalf("wheel up: %d", p.Scroll())
 	}
@@ -143,7 +143,7 @@ func TestBtwHistoryBrowseClearAndReopen(t *testing.T) {
 	f.key("esc")
 	f.command("/btw third?")
 	f.mustContain("/btw first?", "/btw second?", "/btw third?", "Third answer.",
-		"⇧←/→ to browse · c to copy · f to fork · x to clear history · esc to close")
+		"tab to browse · c to copy · f to fork · x to clear history · esc to close")
 	f.key("[")
 	f.mustContain("Second answer.")
 	if strings.Contains(f.screen(), "f to fork") {

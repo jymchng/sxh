@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/btw"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // btwFixture scripts session.side_query.
@@ -62,17 +64,24 @@ func TestBtwAnswerCopyAndClose(t *testing.T) {
 	}
 }
 
-func TestBtwComposerStaysUsable(t *testing.T) {
+// Claude Code 2.1.341 (live, docs/cc-parity/captures/cc-2.1.341/btw-pane):
+// the pane replaces the composer and the footer; typed keys go to it and
+// are dropped, c still copies.
+func TestBtwPaneTakesTypedKeys(t *testing.T) {
+	got := fakeNativeCopy(t, nil)
 	f := btwFixture(false)(t)
 	f.command("/btw what does Add do?")
-	f.typeText("now fix the bug")
-	if f.m.comp.Value() != "now fix the bug" || f.m.dlg.Get(btw.ID) == nil {
+	f.typeText("qwo") // (space would close it, as Enter and Esc)
+	if f.m.comp.Value() != "" || f.m.dlg.Get(btw.ID) == nil {
 		t.Fatalf("composer %q, panel %v", f.m.comp.Value(), f.m.dlg.Get(btw.ID))
 	}
-	// With a draft, c is typing, not copy.
 	f.key("c")
-	if f.m.comp.Value() != "now fix the bugc" {
-		t.Fatalf("composer %q", f.m.comp.Value())
+	if f.m.comp.Value() != "" || len(*got) != 1 {
+		t.Fatalf("composer %q, copies %d", f.m.comp.Value(), len(*got))
+	}
+	scr := f.screen()
+	if strings.Contains(scr, "❯") || strings.Contains(scr, "for shortcuts") || !strings.Contains(scr, "▔▔▔") {
+		t.Fatalf("composer or footer shown, or no ▔ rule:\n%s", scr)
 	}
 }
 
@@ -102,11 +111,14 @@ func TestBtwStreamsAndCancelsOnEsc(t *testing.T) {
 	}
 }
 
-func TestBtwCancelsWhenEscClosesWithDraft(t *testing.T) {
+func TestBtwTypingThenEscCancels(t *testing.T) {
 	f := btwFixture(false)(t)
 	_ = f.m.sideQuery("what does Add do?")
 	f.typeText("x")
-	f.key("esc") // a draft: Esc closes the panel through the app
+	if f.m.comp.Value() != "" || f.m.dlg.Get(btw.ID) == nil {
+		t.Fatalf("x reached the composer %q or closed the pane", f.m.comp.Value())
+	}
+	f.key("esc")
 	if f.m.dlg.Get(btw.ID) != nil || len(f.link.CallsTo("session.side_query.cancel")) != 1 {
 		t.Fatalf("panel %v, cancels %d", f.m.dlg.Get(btw.ID), len(f.link.CallsTo("session.side_query.cancel")))
 	}
@@ -196,5 +208,45 @@ func TestBtwForkAbort(t *testing.T) {
 	}
 	if n := len(f.link.CallsTo("session.record_local_command")); n != 0 {
 		t.Fatalf("an aborted fork was recorded (%d records)", n)
+	}
+}
+
+// CMD-81: mid-turn the spinner row stays right above the pane's rule; a
+// permission request that arrives while the pane is up waits under it,
+// the pane says so (and the spinner goes), and it shows once Esc closes
+// the pane (Claude Code 2.1.341, live:
+// docs/cc-parity/captures/cc-2.1.341/btw-pane/request-waits-under-pane.txt).
+func TestBtwPaneMidTurnSpinnerAndWaitingRequest(t *testing.T) {
+	f := btwFixture(false)(t)
+	startTurn(f, "turn-1", "run the tests", 1)
+	f.command("/btw what does Add do?")
+	scr := f.screen()
+	lines := strings.Split(scr, "\n")
+	rule := -1
+	for i, l := range lines {
+		if strings.HasPrefix(l, "▔▔▔") {
+			rule = i
+		}
+	}
+	if rule < 1 || !strings.Contains(lines[rule-1], "Tailing…") {
+		t.Fatalf("no spinner row right above the rule:\n%s", scr)
+	}
+	if strings.Contains(scr, "❯ \n") || strings.Contains(scr, "esc to interrupt") {
+		t.Fatalf("composer or footer under the pane:\n%s", scr)
+	}
+	start := f.clock.Now()
+	perm := f.ev("permission.requested", map[string]any{"approval_id": "ap-1", "turn_id": "turn-1", "tool": "Bash", "operation": "execute", "state": "PENDING", "expires_at": start.Add(10 * time.Minute).UnixNano()})
+	f.emit(perm, f.ev("turn.completed", map[string]any{"turn_id": "turn-1", "status": state.TurnWaitingForApproval}))
+	f.mustContain(btw.WaitingNote, "Add returns a+b")
+	if s := f.screen(); strings.Contains(s, "Do you want to proceed?") || strings.Contains(s, "Tailing…") {
+		t.Fatalf("the request jumped over the pane:\n%s", s)
+	}
+	if top := f.m.dlg.Top(); top == nil || top.ID() != btw.ID {
+		t.Fatalf("top dialog %v", top)
+	}
+	f.key("esc")
+	f.mustContain("Do you want to proceed?")
+	if strings.Contains(f.screen(), btw.WaitingNote) {
+		t.Fatal("note stayed")
 	}
 }

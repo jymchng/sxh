@@ -99,9 +99,18 @@ func Close(id, toast string) tea.Cmd {
 // Stack is the dialog stack; the top dialog owns keys.
 type Stack struct{ items []Dialog }
 
-// Push adds d on top, replacing an existing dialog with the same ID.
+// Push adds d on top, replacing an existing dialog with the same ID. A
+// top dialog that stays on top (the /btw pane) keeps its place: d goes
+// right under it and waits until it closes.
 func (s *Stack) Push(d Dialog) {
 	s.Remove(d.ID())
+	n := len(s.items)
+	if n > 0 {
+		if t, ok := s.items[n-1].(interface{ StaysOnTop() bool }); ok && t.StaysOnTop() {
+			s.items = append(s.items[:n-1], d, s.items[n-1])
+			return
+		}
+	}
 	s.items = append(s.items, d)
 }
 

@@ -1,9 +1,11 @@
-// Package btw is the /btw side-question overlay (CMD-26; capture cc/17,
-// docs/cc-parity/research/btw.md): a panel above the composer with the
-// earlier side questions of this session, the question and the answer
-// from session.side_query in a scroll box. The answer is not part of the
-// conversation. The composer stays usable: the panel takes its keys only
-// while the draft is empty and hands every other key back to the app.
+// Package btw is the /btw side-question pane (CMD-26, CMD-81; capture
+// cc/17, docs/cc-parity/research/btw.md, docs/cc-parity/knowledge/14-tui.md
+// "The /btw pane"): as in Claude Code 2.1.341 a modal pane that replaces
+// the composer and the footer under a `▔` rule, with the earlier side
+// questions of this session, the question and the answer from
+// session.side_query in a scroll box. The answer is not part of the
+// conversation. Every key goes to the pane; keys it has no use for are
+// dropped.
 package btw
 
 import (
@@ -35,8 +37,13 @@ const (
 	// MinBox is the smallest answer box.
 	MinBox = 5
 	// reservedRows is the rows the answer box leaves the rest of the
-	// screen: rows − 5 − 6 − the history lines.
-	reservedRows = 5 + 6
+	// screen: rows − 14 − the history lines (2.1.341, live).
+	reservedRows = 14
+	// KeepRows is the rows the pane leaves the transcript, at any
+	// height (2.1.341 keeps 4 at 12 rows).
+	KeepRows = 4
+	// WaitingNote is the row shown while a request waits under the pane.
+	WaitingNote = "A request is waiting for your answer. It shows once this panel closes."
 	// CopiedFor is how long the footer says "Copied to clipboard".
 	CopiedFor = 2 * time.Second
 )
@@ -78,7 +85,7 @@ func init() {
 		{ActBottom, []string{"end"}, "Go to the bottom of the side answer"},
 		{ActOlder, []string{"[", "shift+left"}, "Show the older side question"},
 		{ActNewer, []string{"]", "shift+right"}, "Show the newer side question"},
-		{ActCycleOlder, []string{"tab"}, "Cycle to the older side question"},
+		{ActCycleOlder, []string{"tab"}, "Browse the side questions (cycle to the older one)"},
 		{ActCycleNewer, []string{"shift+tab"}, "Cycle to the newer side question"},
 		{ActClearHistory, []string{"x"}, "Clear the earlier side questions"},
 	} {
@@ -112,8 +119,6 @@ type (
 		QueryID   string
 		AbortFork bool
 	}
-	// Forward hands a key back to the app (composer or app action).
-	Forward struct{ Key tea.KeyPressMsg }
 	// ClearHistory asks the app to drop these earlier exchanges from the
 	// session's history.
 	ClearHistory struct{ Exchanges []Exchange }
@@ -128,9 +133,9 @@ type Panel struct {
 	Err      string
 	Model    string
 	CanFork  bool
-	// DraftEmpty is set by the app before each key: the panel takes its
-	// keys only when the composer is empty.
-	DraftEmpty bool
+	// Waiting is set by the app while a request (a permission, a
+	// question) waits under the pane: Claude Code shows WaitingNote.
+	Waiting bool
 	// Rows is the terminal height, set by the app (0: unknown, the box
 	// is then as tall as the room the app gives the panel).
 	Rows int
@@ -174,12 +179,23 @@ func retryLabel(status int) string {
 
 // New opens a panel for a question.
 func New(queryID, question string, canFork bool) *Panel {
-	return &Panel{QueryID: queryID, Question: question, CanFork: canFork, DraftEmpty: true, browse: -1}
+	return &Panel{QueryID: queryID, Question: question, CanFork: canFork, browse: -1}
 }
 
 func (p *Panel) ID() string                   { return ID }
-func (p *Panel) Placement() dialogs.Placement { return dialogs.Panel }
-func (p *Panel) Modal() bool                  { return p.DraftEmpty }
+func (p *Panel) Placement() dialogs.Placement { return dialogs.Pane }
+func (p *Panel) Modal() bool                  { return true }
+
+// KeepRows: the pane leaves the transcript 4 rows at any height (no
+// full-screen switch on short terminals).
+func (p *Panel) KeepRows() int { return KeepRows }
+
+// StaysOnTop: a dialog opened while the pane is up (a permission request,
+// a question) waits under it until the pane closes.
+func (p *Panel) StaysOnTop() bool { return true }
+
+// KeepsSpinner: the running turn's spinner row stays above the pane.
+func (p *Panel) KeepsSpinner() bool { return true }
 func (p *Panel) Contexts() []keymap.Context   { return []keymap.Context{Context} }
 
 // Delta appends streamed answer text.
@@ -307,9 +323,9 @@ func (p *Panel) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool
 	case ActScrollDown:
 		p.ScrollBy(ScrollStep)
 	case ActPageUp:
-		p.ScrollBy(-max(p.boxH, 1))
+		p.ScrollBy(-max(p.boxH/2, 1)) // half the box, as Claude Code
 	case ActPageDown:
-		p.ScrollBy(max(p.boxH, 1))
+		p.ScrollBy(max(p.boxH/2, 1))
 	case ActTop:
 		p.scroll = 0
 	case ActBottom:
@@ -349,61 +365,102 @@ func (p *Panel) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool
 	return true, nil
 }
 
+// HandleKey drops every other key: typed text does not reach the
+// composer while the pane is up (Claude Code 2.1.341).
 func (p *Panel) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
-	if p.forking {
-		return true, nil
-	}
-	switch msg.String() {
-	case "left", "right":
-		return true, nil // Claude Code swallows plain ←/→
-	}
-	return true, func() tea.Msg { return Forward{Key: msg} }
+	return true, nil
 }
 
 func (p *Panel) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
 
 // Hint is the footer (research note §5), on one line.
 func (p *Panel) Hint(env dialogs.Env) string {
-	return strings.Join(p.hintParts(env), env.Theme.Render(theme.Subtle, " · "))
+	var out []string
+	for _, h := range p.hintParts(env) {
+		out = append(out, env.Theme.Render(h.tok, h.text))
+	}
+	return strings.Join(out, env.Theme.Render(theme.Subtle, " · "))
 }
 
-// footer packs the hint parts into rows of at most w cells, indented 2.
+// inner is the pane's text width: Claude Code lays the pane out two
+// columns short of the screen (the scroll arrows sit in the last one).
+func inner(w int) int { return max(w-2, 10) }
+
+// footer word-wraps the hint into rows indented 2, within the pane's
+// text width (Claude Code wraps it as prose: `x to` / `clear history`).
 func (p *Panel) footer(env dialogs.Env, w int) []string {
-	sep := env.Theme.Render(theme.Subtle, " · ")
-	var rows []string
-	cur := ""
-	for _, part := range p.hintParts(env) {
-		if cur != "" && 2+term.Width(cur+sep+part) > w {
-			rows = append(rows, "  "+cur)
-			cur = ""
-		}
-		if cur != "" {
-			cur += sep
-		}
-		cur += part
+	// Wrap the plain words, then colour each word by its part.
+	parts := p.hintParts(env)
+	type word struct {
+		text string
+		tok  theme.Token
 	}
-	return append(rows, "  "+cur)
+	var words []word
+	for i, part := range parts {
+		if i > 0 {
+			words = append(words, word{"·", theme.Subtle})
+		}
+		for _, f := range strings.Fields(part.text) {
+			words = append(words, word{f, part.tok})
+		}
+	}
+	room := max(inner(w)-2, 1)
+	var rows []string
+	var line []word
+	lineW := 0
+	flush := func() {
+		// One colour run per token; a space goes with the word before it.
+		out, run := "", ""
+		var tok theme.Token
+		for i, wd := range line {
+			if i > 0 && wd.tok != tok {
+				out += env.Theme.Render(tok, run+" ")
+				run = ""
+			} else if i > 0 {
+				run += " "
+			}
+			run, tok = run+wd.text, wd.tok
+		}
+		rows = append(rows, "  "+out+env.Theme.Render(tok, run))
+		line, lineW = nil, 0
+	}
+	for _, wd := range words {
+		ww := term.Width(wd.text)
+		if lineW > 0 && lineW+1+ww > room {
+			flush()
+		}
+		if lineW > 0 {
+			lineW++
+		}
+		line = append(line, wd)
+		lineW += ww
+	}
+	flush()
+	return rows
 }
 
-func (p *Panel) hintParts(env dialogs.Env) []string {
+// hintPart is one entry of the footer.
+type hintPart struct {
+	text string
+	tok  theme.Token
+}
+
+func (p *Panel) hintParts(env dialogs.Env) []hintPart {
 	if p.forking {
-		return []string{env.Theme.Render(theme.Subtle, "Forking"+env.Glyphs.Ellipsis)}
+		return []hintPart{{"Forking" + env.Glyphs.Ellipsis, theme.Subtle}}
 	}
-	var parts []string
-	sub := func(s string) { parts = append(parts, env.Theme.Render(theme.Subtle, s)) }
+	var parts []hintPart
+	sub := func(s string) { parts = append(parts, hintPart{s, theme.Subtle}) }
 	if p.contentH > p.boxH {
 		sub(env.Glyphs.Up + "/" + env.Glyphs.Down + " to scroll")
 	}
 	if len(p.Earlier) > 0 {
-		shift := "⇧"
-		if env.Glyphs.ASCII {
-			shift = "shift+"
-		}
-		sub(shift + env.Glyphs.Left + "/" + env.Glyphs.Right + " to browse")
+		// Claude Code 2.1.341: tab cycles (⇧←/→ and [ ] still browse).
+		sub("tab to browse")
 	}
 	if p.shown() != "" {
 		if !p.copiedAt.IsZero() && env.Now.Before(p.CopiedUntil()) {
-			parts = append(parts, env.Theme.Render(theme.Success, "Copied to clipboard"))
+			parts = append(parts, hintPart{"Copied to clipboard", theme.Success})
 		} else {
 			sub("c to copy")
 		}
@@ -429,7 +486,7 @@ func (p *Panel) maxBox() int {
 // head returns the rows above the answer box: the earlier questions and
 // the current one.
 func (p *Panel) head(env dialogs.Env, w int) []string {
-	qw := max(20, w-7)
+	qw := max(20, inner(w)-9) // 2.1.341 cuts the question at w − 11
 	q := func(s string) string {
 		return term.Truncate(term.Sanitize(strings.Join(strings.Fields(s), " "), term.Inline), qw)
 	}
@@ -457,10 +514,10 @@ func (p *Panel) body(env dialogs.Env, w int) []string {
 	const pad = "    "
 	switch {
 	case p.browse >= 0:
-		return dialogs.PaneMarkdown(env.Theme, p.shown(), w, len(pad))
+		return dialogs.PaneMarkdown(env.Theme, p.shown(), inner(w), len(pad))
 	case p.Err != "":
 		var out []string
-		for _, l := range term.WrapIndent(term.Sanitize(p.Err, term.Prose), w, pad, pad) {
+		for _, l := range term.WrapIndent(term.Sanitize(p.Err, term.Prose), inner(w), pad, pad) {
 			out = append(out, env.Theme.Render(theme.Error, l))
 		}
 		return out
@@ -480,51 +537,85 @@ func (p *Panel) body(env dialogs.Env, w int) []string {
 		g := anim.SpinnerGlyph(env.Glyphs.Spinner, env.Now.Sub(p.Started), p.Motion)
 		return []string{pad + env.Theme.Render(theme.Accent, g) + " " + env.Theme.Render(theme.Subtle, "Answering"+env.Glyphs.Ellipsis)}
 	}
-	out := dialogs.PaneMarkdown(env.Theme, p.Answer, w, len(pad))
+	out := dialogs.PaneMarkdown(env.Theme, p.Answer, inner(w), len(pad))
 	if !p.Done {
 		out = append(out, pad+env.Theme.Render(theme.Subtle, env.Glyphs.Ellipsis))
 	}
 	return out
 }
 
-// Height is the natural height: blank, history, question, blank, box,
-// blank, footer.
-func (p *Panel) Height(env dialogs.Env, w int) int {
-	n := len(p.body(env, w))
-	return 1 + p.histLines() + 1 + 1 + min(n, p.maxBox()) + 1 + len(p.footer(env, w))
+// waiting is the rows of the waiting note: the note and a blank.
+func (p *Panel) waiting(env dialogs.Env, w int) []string {
+	if !p.Waiting {
+		return nil
+	}
+	return []string{"  " + env.Theme.Render(theme.Subtle, term.Truncate(WaitingNote, max(inner(w)-2, 1))), ""}
 }
 
+// Height is the natural height: the rule, history, question, blank, box,
+// blank, the waiting note, footer.
+func (p *Panel) Height(env dialogs.Env, w int) int {
+	n := len(p.body(env, w))
+	box := min(n, p.maxBox())
+	p.contentH, p.boxH = n, box // the footer's scroll hint follows this box
+	return 1 + p.histLines() + 1 + 1 + box + 1 + len(p.waiting(env, w)) + len(p.footer(env, w))
+}
+
+// View draws the pane: a `▔` rule in the default colour, the questions,
+// the answer box with ↑/↓ in the last column while there is more above or
+// below, the waiting note and the footer.
 func (p *Panel) View(env dialogs.Env, w, h int) []string {
 	head := p.head(env, w)
 	body := p.body(env, w)
 	// The footer row count depends on the "to scroll" hint, which depends
-	// on the box: size the box with the scroll hint counted.
-	p.contentH, p.boxH = len(body), 0
+	// on the box: start from the box the screen height allows.
+	p.contentH, p.boxH = len(body), min(len(body), p.maxBox())
 	foot := p.footer(env, w)
-	// Rows around the box: the blank above the panel, the head, the
-	// blank above the box, the blank and the footer below it. On a short
+	wait := p.waiting(env, w)
+	// Rows around the box: the rule, the head, the blank above the box,
+	// the blank, the waiting note and the footer below it. On a short
 	// screen the blanks go first, then the earlier questions.
 	blank := []string{""}
-	chrome := 1 + len(head) + 1 + 1 + len(foot)
+	chrome := 1 + len(head) + 1 + 1 + len(wait) + len(foot)
 	if h-chrome < 1 {
 		blank = nil
-		chrome = len(head) + len(foot)
+		if len(wait) > 0 {
+			wait = wait[:1]
+		}
+		chrome = 1 + len(head) + len(wait) + len(foot)
 	}
 	if h-chrome < 1 {
 		head = head[len(head)-1:]
-		chrome = len(head) + len(foot)
+		chrome = 1 + len(head) + len(wait) + len(foot)
 	}
 	box := min(len(body), p.maxBox(), max(h-chrome, 1))
 	p.boxH = box
 	p.scroll = max(min(p.scroll, p.maxScroll()), 0)
 	foot = p.footer(env, w)
-	out := append(append([]string(nil), blank...), head...)
+	rows := append([]string(nil), body[p.scroll:p.scroll+box]...)
+	arrow := func(i int, g string) {
+		rows[i] = term.Truncate(rows[i], w-1)
+		pad := w - 1 - term.Width(rows[i])
+		rows[i] += strings.Repeat(" ", max(pad, 0)) + env.Theme.Render(theme.Subtle, g)
+	}
+	if box > 0 && p.scroll > 0 {
+		arrow(0, env.Glyphs.Up)
+	}
+	if box > 0 && p.scroll+box < len(body) {
+		arrow(box-1, env.Glyphs.Down)
+	}
+	out := []string{layout.Rule(w, env.Glyphs.UpperRule)}
+	out = append(out, head...)
 	out = append(out, blank...)
-	out = append(out, body[p.scroll:p.scroll+box]...)
+	out = append(out, rows...)
 	out = append(out, blank...)
+	out = append(out, wait...)
 	out = append(out, foot...)
-	if h >= 0 && len(out) > h {
-		out = out[len(out)-h:] // keep the footer
+	if h <= 0 {
+		return nil
+	}
+	if len(out) > h {
+		out = append(out[:1:1], out[len(out)-h+1:]...) // keep the rule and the footer
 	}
 	return layout.Fit(out, w, -1)
 }
