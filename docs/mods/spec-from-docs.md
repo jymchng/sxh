@@ -662,3 +662,169 @@ subagents count; v2.1.299 / v2.1.304), `the run is past its --max-budget-usd lim
 submits a prompt every turn makes `claude -p` never exit without
 `--max-turns` / `--max-budget-usd`.
 
+## 6. Surfaces and drawing
+
+### 6.1 Render cycle [interface]
+
+- Each place a mod can draw is a **render site**. Claude Code fires
+  `ui.render` when about to draw a site; the hook returns an element tree.
+  `e.component` = site, `e.surface` = app (`terminal`, `desktop`, `vscode`,
+  `mobile`), `e.props` = site data, `e.requestId` = pane id, `e.viewport` =
+  `{ columns, rows, isFullscreen }` (absent until measured; `rows` = whole
+  window) [interface#pick-where-to-draw; reference#render-sites].
+- Elements come from `$.ui.resolve(e)`: `const { Box, Text, Button } = $.ui.resolve(e)`;
+  each is a function of props with `children`. JSX allowed in `.tsx`/`.jsx`.
+- A drawing is a snapshot. Claude Code re-runs the hook when the site's props
+  or the terminal width change, and once after `ui.fault` hooks return; never
+  on a timer and never on module variable changes. Mods call
+  `$.ui.invalidate('ui.render')` (throttled to 10/s, or 30/s in the terminal
+  for the visible pane, the expanded band and the hint line; coalesced), or
+  use `$.state`. `$.ui.invalidate` also takes `'prompt.section'`,
+  `'tool.describe'`, `'tool.offer'` [interface#redraw-a-site; reference].
+- At Claude Code's own sites, `next(e)` returns `{ type: 'engine', ref }`
+  (a reference to Claude Code's drawing) unless a later mod returned a tree;
+  it may be returned as is or nested in a `Box`. Three patterns: change a
+  detail (`next({ ...e, props: { ...e.props, suffix } })`), replace (return a
+  tree without `next`), leave alone (`next(e)`) [interface#change-what-claude-code-already-draws].
+- An invalid tree fails the hook:
+  `my-mod: ui.render hook skipped: returned the wrong shape (a tree Pane refuses: Text prop "bogusProp" is not allowed)`.
+
+### 6.2 Render sites [reference#render-sites; interface#change-what-claude-code-already-draws]
+
+| Site | What | Apps |
+| :- | :- | :- |
+| `Pane` | mod pane (sidebar in wide fullscreen terminal, framed region above the prompt otherwise; tabs by title when several) | T, D, V |
+| `AbovePrompt` | the band: one row per mod, stacked in chain order (before v2.1.323 one shared drawing) | T, D, V |
+| `AbovePromptList` | the stack of `AbovePrompt` rows (v2.1.323+) | T, D, V |
+| `BesidePrompt` | a cell right of the prompt (v2.1.331+) | T fullscreen, D |
+| `Underlay` | layer visible only where the interface is blank (v2.1.331+) | T fullscreen |
+| `BesidePromptList`, `UnderlayList` | their ordering (v2.1.331+) | as above |
+| `Placed` | a row placed in the transcript | T |
+| `Backdrop` | behind the conversation | `desktop`, `mobile` |
+| `UserMessage`, `AssistantMessage` | messages | T, D, V |
+| `ToolUse`, `ToolResult`, `ToolGroup` | tool row, result, collapsed group | T, D, V |
+| `CommandOutput` | row a command printed | T, D, V (ext 2.1.333+) |
+| `AskUserQuestion` | question dialog; cannot be replaced; a tree must hold the `ref` exactly once with mod elements above it (12 rows terminal / 48 Desktop/VS Code at 40 cols, else dropped) | T, D, V |
+| `ToolProgress` | running tool's progress line | T |
+| `Spinner` | the animated working line (props include `suffix`) | T, D, V |
+| `TurnDuration` | the line that closes a turn | T |
+| `InfoNotice` | status lines under the logo | T |
+| `SessionMode` | mode labels in the footer | T, D |
+| `PromptHint` | hint line under the prompt | T, D |
+| `AgentRow` | subagent/teammate row in the agent panel (v2.1.326+) | T, VS Code Focus view |
+
+Sizing props: draw to `e.props.bodyColumns` (pane or band width);
+`e.props.placement` is `'dock'` (beside transcript; height
+`e.props.scroll.bodyRows`) or `'inline'` (above the prompt; grows up to
+`bodyRows`). A taller tree scrolls as a whole. Band: `e.props.isCollapsed`
+(v2.1.321+). `Placed`/`Backdrop` props include `plugin`, `id`/`scene`.
+
+### 6.3 Panes [interface#open-a-pane-at-the-right-time]
+
+- `$.ui.open({ id, title?, focus?, closeOnEscape?, holdToasts?, rows?, columns? })`;
+  `$.ui.close({ id })`. Opening only declares the pane; `ui.render` fills it.
+  Same `id` open by another mod → rejects. `focus`, `closeOnEscape`,
+  `holdToasts` accept only `true` (`false` throws
+  `ui.open: focus is true or left out`). `rows` default a third of the space
+  (inline); `columns` ≤ 45% of terminal width (dock); a user's resize
+  persists across sessions. VS Code ignores rows/columns.
+- Resolves `{ isPlaced: true }` or `{ isPlaced: false, reason }`. A pane the
+  mod opens on its own (timer, `turn.start`) appears only at ≥144 columns
+  (≥110 once the user has opened it themselves); user-initiated opens appear
+  at any width; a waiting pane appears when the user opens it or widens the
+  terminal.
+- `holdToasts`: while that pane is showing, all toasts (other mods' and
+  Claude Code's short notifications) wait.
+- Close mark `✕` on the top border; layout example:
+  `╭──…──✕─╮ │ Note: Type a note and press Enter ⏎ add │ ...`.
+- Narrow terminal: pane sits above the prompt instead of beside the transcript.
+
+### 6.4 Band above the prompt [interface#pick-where-to-draw; #when-the-user-collapses-the-band]
+
+- `ui.render` on `{ component: 'AbovePrompt' }`; return `next(e)` to draw
+  nothing. One row per mod.
+- Terminal collapse: `[-]` mark at the right of the first row (clickable in
+  fullscreen) or Ctrl+X Ctrl+A (works from prompt, band, or pane; action
+  `abovePrompt:toggle` in keybindings). Collapsed row text:
+  `▸ plugin panel hidden · ctrl+x ctrl+a or click to show` (keys as bound).
+  Stays collapsed until expanded, even after `/clear`; expanded again at next
+  start; mods cannot expand it; focus returns to the prompt and Ctrl+X Tab
+  skips it.
+
+### 6.5 Placed rows [interface#place-a-row-in-the-transcript]
+
+`$.ui.place({ id })` (v2.1.314+, terminal): a row after the latest message
+that stays in place; Claude does not see it. Draw at `Placed`, checking
+`e.props.plugin === $.plugin.name && e.props.id === id`. Resolves
+`{ isPlaced: true, requestId }` or `{ isPlaced: false, reason }` (e.g.
+`no attached surface draws placed rows yet`,
+`a plugin holds at most 500 placed rows`). Same `id` while present → no new
+row, same `requestId`. Gone on conversation end, rewind past it, or (outside
+fullscreen) compaction; `--resume` does not restore.
+
+### 6.6 Backdrops and shaders (Desktop/mobile) [interface#put-a-backdrop-behind-the-conversation; #animate-a-backdrop-with-a-shader]
+
+- `$.theme.set({ backdrop: { scene } })` + `ui.render` on `Backdrop`.
+- `Shader({ module: './glow.ts', values: {...}, children: [Svg(...)] })`
+  (v2.1.326+ in the Code tab): module written against `claude-code/shader`
+  (`values`, `picture`, `shader({ passes })`, `pointers` with `at`, `age`,
+  `down`, `gone`, `pixel.point`, `pixel.uv`, `time`, vector maths); a
+  TypeScript subset with no `while`, recursion or cross-file imports; up to 8
+  values. `claude plugin validate` reports `shader hooks/glow.ts: runs on any GPU`
+  or `needs a fast GPU`.
+- `ui.pointer` fires on clicks on uncovered backdrop (≤2/s), `e.x`, `e.y` in
+  0..1 from top-left. Movement does not fire it.
+- Mods under `~/.claude/skills/<name>/` (with plugin.json + hooks.json) load
+  at session start [interface; plugins create#scaffold-a-plugin-that-loads-every-session].
+
+### 6.7 Elements [interface#build-a-tree-from-elements; gallery; reference#elements]
+
+| Element | Notes | Apps |
+| :- | :- | :- |
+| `Box` | flex container: `flexDirection`, `gap`, `columnGap`, `padding*`, `paddingX`, `width`, `overflowX` (v2.1.326+), `borderStyle`, `backgroundColor`, `position`/`top`/..., `alignSelf`, `borderDimColor`, `hover`; spacing steps `'xs'`..`'xl'` (v2.1.299+) | all |
+| `Text` | `color` (theme key or name), `backgroundColor`, `bold`, `italic`, `underline`, `strikethrough`, `dimColor`, `inverse`, `wrap` (`wrap`, `truncate`, `truncate-start`, `truncate-middle`, `truncate-end`, `clip`), `maxLines` (v2.1.326+), `size`, `weight`, `mono`, `tabular` (v2.1.299+; terminal ignores size/mono/tabular) | all |
+| `Button` | `key`, `label`, `onPress(e)`, `hotkey` (one digit or lowercase letter), `plain` (`1: One`, no brackets), `dimColor`, `autoFocus` (only `true`), `action` (keybinding action), `variant`, `role`, `children` (non-string children v2.1.295+); default draws `[ Add one ]`; focused draws inverse | all |
+| `Link` | `href`, `label`; Desktop/VS Code require https or http://localhost, no `@`, canonical spelling; href ≤2,048 | all |
+| `Code` | `source`, `language` or `path`, `startLine`, `format: 'diff'` (unified hunks; word-level shading), `wrap` | all (VS Code plain) |
+| `Markdown` | content in `text`; `onLinkPress` needs a `key` | all |
+| `Input` | `key`, `label`, `placeholder`, `value`, `submitLabel` (`⏎ add`), `onSubmit(value)`, `onInput(value)`, `rows` ≥2 multi-line (v2.1.301+; newline via `\`+Enter or Shift+Enter), `autoFocus` | T, D, V |
+| `Select` | `key`, `label`, `value`, `options: [{ value, label }]` (≥1, unique), `onSelect(value)` | T, D, V |
+| `Raster` | `key`, `columns`, `rows`, `cells` = base64 of uint32 triples (codepoint, fg 0xRRGGBB, bg; `0x01000000` = default); palette-rounded; ≤512×256, 262,144 cells per tree; `$.ui.blit({ requestId, key, columns, rows, cells })` repaints without re-render | T |
+| `Image` | PNG or raw pixels: `source.png` / `source.rgba` (base64) / `source.file`; `alt`; kitty ≥0.28, Ghostty, iTerm2 ≥3.5 (v2.1.305+, fullscreen only); tmux rules (v2.1.310+, tmux ≥3.3, `allow-passthrough`, `focus-events`); `CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1`; ≤255×255; 2 MiB per tree | T |
+| `Svg` | `source`, `alt`, `width`, `height`, `isInteractive`; ≤131,072 chars; terminal draws nothing | D, V |
+| `Shader` | see 6.6 | D |
+| `Client` | region drawn by a second file (`module`) with no mods API; posts data that arrives as `ui.message`; failures raise `ui.fault` (v2.1.289+); terminal shows `my-mod: Client client/spinner.js: boom` in its place | T, D |
+
+`Box` border styles: `single ┌──┐`, `double ╔══╗`, `round ╭──╮`,
+`bold ┏━━┓`, `singleDouble ╓──╖`, `doubleSingle ╒══╕`, `classic +--+`,
+`arrow ↘↓↓↙`, `dashed ╌╌`, `quote ▎` left bar; unknown names draw no border.
+
+VS Code ignores: Box `position`/offsets, `alignSelf`, `borderDimColor`,
+`hover`; Text `size`, `mono`, `tabular`, `hover`; Button `hotkey`, `plain`,
+`autoFocus`, `action`, `hover`, `variant`, `role`; Code `language`, `path`,
+`startLine`, `format`, `wrap`; Input/Select `autoFocus`, Input `rows`; Svg
+`isInteractive`. Desktop draws a Button's children; VS Code its `label`.
+
+### 6.8 Controls, keys and focus [interface#respond-to-presses-and-typing]
+
+- Every `Input` and `Select` needs a `key`; a `Button` defaults its key to its
+  `label` or single string child. Errors `needs a key`, `is drawn twice`.
+- Before a callback runs, Claude Code fires `ui.press`, `ui.input` or
+  `ui.select` with the control's key in `e.element`; another mod (with a
+  `plugin` matcher) can change typed text or stop the callback. There is no
+  API to press another mod's buttons.
+- Focus: pane opened with `focus: true` from a command or press; Ctrl+X Tab;
+  click (fullscreen terminal). Granted only while the prompt is empty and
+  nothing else has focus.
+- Keys while a pane/band has focus: Tab next control; Up/Down move or scroll
+  (in multi-line Input, move rows); Enter press/submit/pick; hotkey presses
+  (printables go to a focused Input); PgUp/PgDn/Home/End scroll; Ctrl+X +
+  arrow resizes (Left/Up grow); Ctrl+X X closes; Ctrl+X Ctrl+A toggles the
+  band; Esc returns focus to the prompt (and closes with `closeOnEscape`).
+  Digit hotkeys on the band and `action` bindings work without focus.
+- `ui.key` (v2.1.333+): all hooks for one key press share 50 ms.
+
+### 6.9 Messages styling, colors (Desktop only)
+
+See 5.12. The terminal "keeps its own colors" [interface#change-the-colors-of-the-desktop-app].
+
