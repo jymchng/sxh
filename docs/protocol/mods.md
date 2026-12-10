@@ -160,6 +160,8 @@ Params `{session_id, kind, surface?, plugin?, component, request_id?, …}`.
 | `key` | `ui.key` | `key`, `plugin?`, `action?`, `event?` (more `ClientKeyEvent` fields) | `{key, …, component, requestId, plugin?, action?}` |
 | `message` | `ui.message` | `element`, `event: {module, data}` | `{surface, component, requestId, element, module, data}` |
 | `fault` | `ui.fault` | `element`, `event: {module, phase, reason}` | `{surface, component, requestId, element, module, phase, reason}` |
+| `close` | `ui.close` | `request_id` (the pane id) | `{id, origin: "person"}`: the person closed the pane (its `✕`, `ctrl+x x`, Esc with `closeOnEscape`); a hook answering without `next` keeps it |
+| `pane` | none | `request_id`, `is_placed?`, `is_shown?`, `is_focused?` | what the client seated; `$.ui.panes()` and `mods.list` report it, and `mods.pane` `op: "state"` tells the other clients |
 
 Beneath the hooks, the element's own handler runs (`onPress`,
 `onInput` for `change`, `onSubmit` for `submit`, `onSelect`,
@@ -249,6 +251,21 @@ for its body. An unasked pane (`asked` false) seats from 144 columns,
 from 110 once the person has asked for one of that plugin's panes. A
 client reports nothing back; `$.ui.panes()` answers from the daemon's
 record.
+
+### Client modules
+
+A `Client` element (`module: "./client/x.tsx"`) runs on the drawing
+side with no `$`. The daemon bundles the module (TypeScript stripped,
+imports inlined) and sends it once per content digest as
+`mods.client_module {plugin, module, code_digest, code}`; the element in
+the tree carries `"code_digest"`, or `"fault"` (the build's reason) when
+it does not build. `mods.render` with `fresh: true` sends the modules
+again (a client that attached later).
+
+### Order of display calls
+
+`$.ui.toast`, `$.ui.status` and `$.ui.log` take effect in the order the
+mod made them, though each runs its own op event.
 
 ### Client calls
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -461,5 +462,61 @@ func TestWrappedHandlerAndClientModule(t *testing.T) {
 	cm := em.waitFor(t, "mods.client_module", 1)
 	if cm[0].payload["plugin"] != "outer" || cm[0].payload["module"] != "client/spin.js" || cm[0].payload["code"] == "" {
 		t.Fatalf("client module %v", cm[0].payload)
+	}
+}
+
+// MOD-78, MOD-76, MOD-69: $.ui.ask is a tool.call of AskUserQuestion a
+// test's stub answers; an Input and a Select run their closures; $.audio
+// on a terminal with no player.
+func TestAskInputSelectAudio(t *testing.T) {
+	spec := writeMod(t, "notes", `import { atom, read, update } from 'claude-code'
+const list = atom({ plugin: 'notes', key: 'list' }, [])
+export const register = (on) => {
+  on('command.run', { command: 'pick' }, async ($, e) => ({ text: 'picked ' + await $.ui.ask('Which one?', ['Alpha', 'Beta']) }))
+  on('command.run', { command: 'say' }, async ($, e) => {
+    await $.audio.play({ asset: 'done.wav' })
+    try { await $.audio.speak('hi'); return { text: 'spoke' } } catch (err) { return { text: err.message } }
+  })
+  on('ui.render', { component: 'Pane' }, async ($, e) => {
+    const { Box, Text, Input, Select } = $.ui.resolve(e)
+    const notes = await read($, list)
+    return <Box>
+      <Text key="count">{notes.length} notes</Text>
+      <Input key="new" onSubmit={(v) => update($, list, (l) => [...l, v])} />
+      <Select key="sort" options={[{ value: 'date', label: 'Date' }, { value: 'name', label: 'Name' }]} onSelect={(v) => update($, list, () => [v])} />
+    </Box>
+  })
+}`)
+	testSrc := `import { expect, test } from 'claude-code/testing'
+test('ask', async ($, on) => {
+  on('tool.call', (_, e) => ({ result: { answers: { [e.input.questions[0].question]: 'Beta' } } }))
+  expect((await $.command.run({ command: 'pick', args: '' })).text).toBe('picked Beta')
+})
+test('input and select', async ($) => {
+  const ui = await $.ui.mount({ plugin: 'notes', surface: 'terminal', component: 'Pane', requestId: 'notes', props: {} })
+  await ui.input({ key: 'new', text: 'milk' })
+  expect((await ui.find({ key: 'count' }))?.text).toBe('1 notes')
+  await ui.select({ key: 'sort', value: 'name' })
+  expect((await ui.find({ key: 'count' }))?.text).toBe('1 notes')
+  await $.ui.input({ plugin: 'notes', key: 'new', text: 'eggs' })
+  expect((await ui.find({ key: 'count' }))?.text).toBe('2 notes')
+})
+`
+	file := filepath.Join(spec.Root, "notes.test.tsx")
+	_ = os.WriteFile(file, []byte(testSrc), 0o644)
+	res, err := host.RunTestFile(context.Background(), spec, file, func(host.TestResult) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range res {
+		if !r.Pass {
+			t.Fatalf("%s: %s", r.Name, r.Failure)
+		}
+	}
+	// In a session: no Ask wired (as in -p) is Claude Code's refusal.
+	_, h, _ := open(t, spec)
+	v, _ := h.Dispatch(context.Background(), host.Event{Name: "command.run", Input: jsrt.NewObject("command", "say", "args", "")})
+	if got := jsrt.StringField(v, "text"); runtime.GOOS != "darwin" && got != "notes: $.audio.speak: no speech synthesizer on "+runtime.GOOS {
+		t.Fatalf("speak: %q", got)
 	}
 }
