@@ -27,6 +27,16 @@ reason. sxh tries other candidates; if all fail, check their ownership,
 permissions and path lengths as described in the runtime directory reference.
 `sxh doctor` also reports runtime directory refusals when the daemon is running.
 
+## A key works in my shell but sxh says it is missing
+
+The daemon reads API keys from its own environment, fixed when it
+started, not from the terminal you are typing in. `sxh daemon restart`
+keeps that environment: a key exported later, or given on the restart
+command line, is not seen. Run `sxh daemon stop`, then
+`sxh daemon start` from a shell that has the key. To stop depending on
+this, use an `apiKeyHelper`. See
+[API keys and the daemon](configuration.md#api-keys-and-the-daemon).
+
 ## The agent cannot answer a prompt
 
 If no provider is configured, sxh starts but cannot answer. Describe a provider in
