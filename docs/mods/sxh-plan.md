@@ -135,6 +135,30 @@ report; 2.1.339 itself runs hooks without a JIT, so these are the
 parity values), no `WebAssembly` (`$.wasm.compile` rejects until a wasm runtime
 such as wazero is added, phase 4), error stacks through source maps.
 
+### 2.4 Measured (phase 0, area 1, 2026-12-10)
+
+Go benchmarks in `internal/mods/host/bench_test.go` and the timings of
+`internal/modjs`, on the shared 8-core build machine (Broadwell) under a
+load average of 13 to 19, so the figures are upper bounds:
+
+| What | Cost |
+|---|---|
+| esbuild bundle of `examples/tool-call.ts`, first build | 100 to 200 ms (then cached by file digest: 50 to 80 µs) |
+| static scan of the module (esbuild transform per file + goja parse + walk) | 3 to 10 ms |
+| a mod's runtime: goja VM, web globals, `mod.js`, preludes (compiled once per process) | 0.6 to 12 ms (480 ms before the compile cache) |
+| whole load of `tool-call.ts` (build cached, scan, runtime, `register`, `plugin.register`, `engine.create`) | 12 ms |
+| `Hooked(event)` with no hook (the cost every event pays when no mod hooks it) | 80 to 130 ns, no allocation |
+| one hook that answers without `next` | 0.24 to 0.4 ms, 21 KB, 334 allocations |
+| one hook that calls `next` (core in Go) | 0.4 to 0.7 ms |
+| `tool-call.ts`'s `Bash` hook (`await next`, then `$.ui.status`) | 0.45 to 0.65 ms |
+| ten async hooks in a row, each `await next(e)` | 3.9 to 5.9 ms |
+
+Most of a hook's cost is the goroutine hand-off (the dispatching
+goroutine posts to the mod's loop and waits) and building the frozen
+`e` and `next`; CPU per answered hook is about 0.1 ms. An event no mod hooks costs
+nothing measurable, so areas 2 to 5 can test `Hooked` at every event
+before building `e`.
+
 ## 3. Protocol
 
 New area page `docs/protocol/mods.md`; capability strings `mods`
