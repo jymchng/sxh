@@ -361,7 +361,10 @@ Checked live in Claude Code 2.1.341 (fullscreen, tmux 120×40; captures in
 | Read, Bash and MCP calls waiting | Group rows: `● Reading /etc/hostname` / `⎿  /etc/hostname`; `● Making a file` / `⎿  $ touch made.txt`; `● Calling demo…`. | [live] read-waiting.txt, bash-waiting.txt, mcp-waiting.txt | matching |
 | Refused with Esc | Write: `● Write(note.txt)` / `⎿  Rejected write to note.txt` and the content; Bash: `Did not run 1 call` / `⎿  $ touch made.txt` / `⎿  Interrupted · What should Claude do instead?`; Read: `Read 1 file` / `⎿  Interrupted · …` (counted as read, no hint); MCP: `Did not run 1 call` / `⎿  demo - echo (MCP)(text: "hello")` / `⎿  Interrupted · …`. | [live] *-esc.txt | matching |
 | AskUserQuestion while open | No tool row: the question pane opens under the prompt; `● Answered Claude's questions:` comes with the answer. | [live] | matching |
-| Edit of a file not read first | Prompts (`● Update(edit.txt)` and the diff) and edits once approved. | [live] edit-unread-file-approved.txt | gap, outside the TUI: sxh's Edit fails with `File has not been read yet` before any prompt (reported to the integration owner) |
+| Edit of a file not read first | Prompts (`● Update(edit.txt)` and the diff) and edits once approved. | [live] edit-unread-file-approved.txt | matching (TOOL-01; the read-state matrix is in [edit-grep.md](../edit-grep.md)) |
+| Answer text streaming | The spinner row is not drawn while answer text streams; the rows run down to the prompt's rule. | [live] read-state/stream-cc-*.txt | matching (REND-29) |
+| Line breaks in an answer | A single line break stays a line break (thirty `Line NN …` lines streamed one per row). | [live] read-state/stream-cc-*.txt | matching (REND-29; sxh joined them into one paragraph) |
+| Interrupt wording | `⎿  Interrupted · What should Claude do instead?` | [live] tool-approval/*-esc.txt | sxh: `What should sxh do instead?` (product name) |
 
 ### TUI: the /btw pane (2.1.341, live 2026-12-10)
 
