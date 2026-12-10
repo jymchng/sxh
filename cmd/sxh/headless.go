@@ -137,7 +137,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, schema: o.jsonSchema != "", promptTool: o.promptTool != "",
 		suggest: o.promptSuggest != nil && *o.promptSuggest && o.outputFormat == formatStreamJSON && o.verbose,
 		verbose: o.verbose, sxhEvents: o.sxhEvents, noSlash: o.noSlash, resumed: o.cont || o.resume.set, workspace: workspace, socket: o.daemonSocket,
-		cc: newCCOut(sid)}
+		cc: newCCOut(sid), waitBackground: !streamIn}
 	r.warnUnknownModel(ctx)
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
@@ -196,6 +196,11 @@ type headlessRun struct {
 	sxhEvents bool
 	// noSlash: --disable-slash-commands; a "/name" prompt is text.
 	noSlash bool
+	// waitBackground: after a completed turn the run waits for the
+	// session's background agents and commands and runs each
+	// notification turn, with its own result, as Claude Code 2.1.339's
+	// print mode does (one prompt, not --input-format stream-json).
+	waitBackground bool
 	// resumed: the session was continued or resumed (the SessionStart
 	// hook's source is "resume").
 	resumed   bool
@@ -349,6 +354,7 @@ func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string,
 }
 
 func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Signal) int {
+	defer r.flushDeferred()
 	role := daemonlink.RoleController
 	if r.denyPrompts {
 		role = daemonlink.RoleApprover // it answers the prompts itself
@@ -418,17 +424,38 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				r.promptSuggestion(ctx)
 			}
 		}
+		if r.waitBackground && subtype == "success" {
+			return // the run waits for the background work (bgWait)
+		}
 		if note := backgroundNote(s, r.sid); note != "" {
 			fmt.Fprintln(r.errw, note)
 		}
 	}
+	// The background wait (Claude Code's print mode): after a completed
+	// turn, while a background agent or command of the session runs or
+	// a notification turn is queued, the run goes on; the next turn of
+	// the session (the notification) becomes the run's turn.
+	var wait bgWait
+	done := map[string]bool{}
+	results := 0
 	calls, cost := 0, 0.0
 	denied := map[string]bool{}
 	subCalls := map[string]string{}
 	running := map[string]bool{} // forwarded subagents not yet completed
 	for {
 		select {
+		case <-wait.tick:
+			if wait.over(s, done) {
+				return wait.end(r, s)
+			}
 		case sig := <-sigs:
+			if wait.active {
+				// Nothing of the run is running in the foreground.
+				if sig == syscall.SIGTERM {
+					return exitTerminated
+				}
+				return wait.end(r, s)
+			}
 			_ = r.link.Cancel(context.Background(), r.sid, turn.ID)
 			if sig == syscall.SIGTERM {
 				// Claude Code 2.1.339: SIGTERM ends the run at once,
@@ -447,6 +474,21 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			}
 			for _, e := range ev.Events {
 				s.Apply(e)
+				if wait.active {
+					if next := s.ActiveTurn(); next != nil && !done[next.ID] {
+						// The notification turn: the run's next turn,
+						// with its own init and result.
+						turn, wait.active = *next, false
+						start, calls = time.Now(), 0
+						if structured || r.maxBudget > 0 {
+							before = r.usageSnap(ctx)
+						}
+						if r.cc != nil {
+							r.cc.initDone = false
+							r.cc.newTurn(func() any { return r.initMessage(ctx, s) })
+						}
+					}
+				}
 				if r.sxhEvents && r.format == formatStreamJSON {
 					r.streamEvents([]state.Event{e})
 				}
@@ -484,6 +526,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					finish(sub, nil, reason)
 					return exitError
 				}
+			}
+			if wait.active {
+				if wait.over(s, done) {
+					return wait.end(r, s)
+				}
+				continue
 			}
 			var pending []headlessApproval
 			for _, a := range s.PendingApprovals() {
@@ -537,10 +585,22 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			switch t.Status {
 			case state.TurnCompleted:
 				if !structured {
+					if results > 0 {
+						fmt.Fprintln(r.out) // Claude Code: a blank line between the results
+					}
 					r.printReply(s, turn.ID)
 				}
 				finish("success", nil, "")
-				return exitOK
+				results++
+				if !r.waitBackground {
+					return exitOK
+				}
+				done[turn.ID] = true
+				wait.start()
+				if wait.over(s, done) {
+					return wait.end(r, s)
+				}
+				continue
 			case state.TurnFailed:
 				// Claude Code 2.1.339 prints a failure as the result: a
 				// provider failure's text (Claude Code's words, the raw
@@ -705,4 +765,73 @@ func anyTrue(m map[string]bool) bool {
 		}
 	}
 	return false
+}
+
+// bgWaitGrace is how long the run waits, once nothing of the session
+// runs, for the notification turn of the last background task.
+var bgWaitGrace = 2 * time.Second
+
+// bgWait is the run's wait for its session's background work after a
+// completed turn.
+type bgWait struct {
+	active bool
+	quiet  time.Time // since when nothing runs (zero: something runs)
+	ticker *time.Ticker
+	tick   <-chan time.Time
+}
+
+func (w *bgWait) start() {
+	w.active, w.quiet = true, time.Time{}
+	if w.ticker == nil {
+		w.ticker = time.NewTicker(bgWaitGrace / 4)
+		w.tick = w.ticker.C
+	}
+}
+
+// over reports whether the wait is over: no background agent or command
+// of the session runs, no turn of it is queued or running, and that has
+// lasted bgWaitGrace.
+func (w *bgWait) over(s *state.Session, done map[string]bool) bool {
+	if !w.active {
+		return false
+	}
+	busy := false
+	b := s.Background()
+	for _, p := range b.Processes() {
+		// A monitor watches on its own; it is not waited for.
+		if p.Running() && b.MonitorOfProcess(p.ID) == nil {
+			busy = true
+		}
+	}
+	for _, a := range s.Agents().All() {
+		if a.Live() {
+			busy = true
+		}
+	}
+	for _, t := range s.Turns() {
+		if !done[t.ID] && (t.Status == state.TurnQueued || t.Status == state.TurnPending || state.IsActiveTurn(t.Status)) {
+			busy = true
+		}
+	}
+	if busy {
+		w.quiet = time.Time{}
+		return false
+	}
+	if w.quiet.IsZero() {
+		w.quiet = time.Now()
+		return false
+	}
+	return time.Since(w.quiet) >= bgWaitGrace
+}
+
+// end ends the run after the wait: what still runs (a monitor) is
+// noted on stderr; the exit status is the last result's (success).
+func (w *bgWait) end(r headlessRun, s *state.Session) int {
+	if w.ticker != nil {
+		w.ticker.Stop()
+	}
+	if note := backgroundNote(s, r.sid); note != "" {
+		fmt.Fprintln(r.errw, note)
+	}
+	return exitOK
 }

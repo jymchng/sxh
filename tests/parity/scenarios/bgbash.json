@@ -1,0 +1,56 @@
+{
+  "name": "bgbash",
+  "description": "A Bash command started in the background: does -p wait for it and run the notification turn?",
+  "prompt": "parity bgbash: start the background job",
+  "modes": [
+    "text",
+    "json",
+    "stream-json"
+  ],
+  "ci": false,
+  "script": {
+    "rules": [
+      {
+        "name": "call",
+        "match": {
+          "prompt": "parity bgbash",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "sleep 3; echo parity-bg-done",
+                "description": "Background job",
+                "run_in_background": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity bgbash",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "The job is started."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "args": [
+    "--allowedTools",
+    "Bash"
+  ]
+}

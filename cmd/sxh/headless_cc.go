@@ -92,6 +92,9 @@ type ccOut struct {
 	// report is each forwarded subagent's report message (its
 	// task_notification's summary).
 	report map[string]ccReport
+	// deferred is the json result written when the run ends
+	// (waitBackground).
+	deferred *ccResult
 	// begun lists the ids of the turn's streamed responses (the
 	// result's begun_message_ids with --include-partial-messages).
 	begun []string
@@ -1162,6 +1165,14 @@ func (r headlessRun) finishCC(res ccResult) {
 	switch {
 	case r.format == formatStreamJSON:
 		r.writeLine(res)
+	case r.format == formatJSON && r.waitBackground && r.cc != nil:
+		// The run may go on with a notification turn: Claude Code prints
+		// the last result (with --verbose, every message) at the end.
+		res.WrittenAt, res.ModelUsageSinceLast = "", nil
+		if r.verbose {
+			r.cc.collected = append(r.cc.collected, res)
+		}
+		r.cc.deferred = &res
 	case r.format == formatJSON && r.verbose && r.cc != nil:
 		r.writeLine(append(append([]any(nil), r.cc.collected...), res))
 		r.cc.collected = nil
@@ -1537,4 +1548,19 @@ func (r headlessRun) ccReport(child string) (ccReport, bool) {
 	}
 	rep, ok := r.cc.reports()[child]
 	return rep, ok
+}
+
+// flushDeferred writes the json output held for the end of the run.
+func (r headlessRun) flushDeferred() {
+	c := r.cc
+	if c == nil || c.deferred == nil {
+		return
+	}
+	if r.verbose {
+		r.writeLine(c.collected)
+		c.collected = nil
+	} else {
+		r.writeLine(*c.deferred)
+	}
+	c.deferred = nil
 }
