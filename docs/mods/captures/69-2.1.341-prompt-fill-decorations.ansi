@@ -1,0 +1,30 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.341[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/home/sxh-user1/.cache/mods5/ws[39m
+
+[38;5;174m▎[39m [1mAuto mode is now Claude Code's default permission mode.[0m
+[38;5;174m▎[39m [38;5;246mAuto mode lets Claude handle permission prompts automatically. Claude checks each tool call for [39m
+[38;5;174m▎[39m [38;5;246mrisky actions and prompt injection before executing, runs the ones it assesses as lower-risk, and
+[38;5;174m▎[39m [38;5;246mblocks the rest.[39m
+[38;5;174m▎[39m [38;5;246m]8;id=awvmy8;https://code.claude.com/docs/en/permission-modes\https://code.claude.com/docs/en/permission-modes[39m]8;;\
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/deco[39m [49m
+[38;5;246m  ⎿  [39mdecoprobe: deco {"isFilled":true,"text":"","cursor":0}
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [1m[38;5;220mhel[7ml[0;1m[38;5;220mo[0m [38;5;246m VT[3;4m[39mbig[0m [9m[48;5;68mworld[0m [38;5;201mend[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[38;5;246m (shift+tab to cycle)[39m
