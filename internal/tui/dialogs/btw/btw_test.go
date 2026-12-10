@@ -275,3 +275,48 @@ func TestRetryRow(t *testing.T) {
 		t.Fatalf("answering:\n%s", out)
 	}
 }
+
+// CMD-81: the 2.1.341 pane at 50 columns (live captures under
+// docs/cc-parity/captures/cc-2.1.341/btw-pane): a ▔ rule; the answer
+// wraps at w − 6 after its 4-column indent; the question is cut at
+// w − 11; the footer word-wraps within w − 4; while scrolled, ↑ and ↓ sit
+// in the last column; a waiting request adds Claude Code's note.
+func TestPaneLayout341(t *testing.T) {
+	q := "qqqq wwww eeee rrrr tttt yyyy uuuu iiii oooo pppp aaaa ssss dddd"
+	p := answered(q, strings.Repeat("abc ", 11)+"ab zz", 40, Exchange{"x1", "a1"}, Exchange{"x2", "a2"})
+	got := strings.Split(view(p, 50, 100), "\n")
+	want := []string{
+		strings.Repeat("▔", 50),
+		"  /btw x1",
+		"  /btw x2",
+		"  /btw qqqq wwww eeee rrrr tttt yyyy uuuu iii…",
+		"",
+		"    abc abc abc abc abc abc abc abc abc abc abc",
+		"    ab zz",
+		"",
+		"  tab to browse · c to copy · f to fork · x to",
+		"  clear history · esc to close",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// At 54 columns "clear" fits on the first footer row (live).
+	if g := strings.Split(view(p, 54, 100), "\n"); g[len(g)-2] != "  tab to browse · c to copy · f to fork · x to clear" {
+		t.Fatalf("54 columns: %q", g[len(g)-2])
+	}
+
+	p.Waiting = true
+	got = strings.Split(view(p, 120, 100), "\n")
+	if n := len(got); got[n-3] != "  "+WaitingNote || got[n-2] != "" || got[n-4] != "" {
+		t.Fatalf("waiting note:\n%s", strings.Join(got, "\n"))
+	}
+
+	long := answered("q", longAnswer(30), 40)
+	long.View(env(), 60, 100)
+	act(t, long, ActScrollDown)
+	rows := strings.Split(view(long, 60, 100), "\n")
+	first, last := rows[3], rows[len(rows)-3]
+	if !strings.HasSuffix(first, "↑") || term.Width(first) != 60 || !strings.HasSuffix(last, "↓") || term.Width(last) != 60 {
+		t.Fatalf("arrows: %q / %q", first, last)
+	}
+}
