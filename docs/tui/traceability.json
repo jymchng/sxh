@@ -5919,16 +5919,16 @@
     "tests": "TestForkAtItem, TestModsLoadRowsRewindAndBranch"
   },
   "MOD-140": {
-    "impl": "internal/tui/app/mods_deco.go, mods_calls.go; internal/tui/composer/virtual.go, view.go Mark.Virtual",
+    "impl": "internal/mods/nouns/prompt.go boxShown",
     "notes": "",
     "status": "done",
-    "tests": "TestModsPromptFillDecorations, TestModsPromptPaint, TestModsPromptDecorationOffsets, TestVirtualTextCaretAndControls, TestVirtualTextNewline, TestVirtualTextWraps"
+    "tests": "TestPromptBoxShownToReaders"
   },
   "MOD-141": {
-    "impl": "internal/tui/mods/style.go namedColors",
+    "impl": "internal/application/mods_more.go modNotesNotice, BareAgentNames; internal/application/mods_turn.go; internal/mods/nouns/session.go authorize",
     "notes": "",
     "status": "done",
-    "tests": "TestModsPromptFillDecorations"
+    "tests": "TestModsAppendMidTurn, TestModsAgentRegisterBareName"
   },
   "MOD-60": {
     "impl": "internal/server/routes_mods.go; internal/protocol/methods/methods_mods.go; internal/protocol/dto/dto_mods.go; pkg/client/mods.go; docs/protocol/mods.md",
@@ -6463,5 +6463,17 @@
     "notes": "",
     "status": "done",
     "tests": "TestDrawCaretKeepsVisible"
+  },
+  "MOD-146": {
+    "impl": "internal/tui/app/mods_deco.go, mods_calls.go; internal/tui/composer/virtual.go, view.go Mark.Virtual",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsPromptFillDecorations, TestModsPromptPaint, TestModsPromptDecorationOffsets, TestVirtualTextCaretAndControls, TestVirtualTextNewline, TestVirtualTextWraps"
+  },
+  "MOD-147": {
+    "impl": "internal/tui/mods/style.go namedColors",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsPromptFillDecorations"
   }
 }
