@@ -902,6 +902,12 @@ func registerJudge(*application.Services) {
 		reason := jsrt.StringField(r, "reason")
 		switch jsrt.StringField(r, "decision") {
 		case "allow":
+			// A hook's allow is held to what a tool.check allow is: the
+			// classifier still decides (a call this plugin made with
+			// $.agent.call aside, which sxh's engine does not make yet).
+			if writer != "" {
+				return coreRes, coreErr
+			}
 			return permissions.ClassifyResult{Model: coreRes.Model}, nil
 		case "deny":
 			if coreRes.Block && (reason == "" || reason == coreRes.Reason) {

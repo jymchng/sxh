@@ -248,8 +248,8 @@ export const register = (on) => {
 	if r, err := permissions.ModsJudgeOf(context.Background(), req("curl"), classify); err != nil || !r.Block || r.Reason != "m: no network" {
 		t.Fatalf("judge deny: %+v %v", r, err)
 	}
-	if r, err := permissions.ModsJudgeOf(context.Background(), req("ls"), classify); err != nil || r.Block {
-		t.Fatalf("judge allow: %+v %v", r, err)
+	if r, err := permissions.ModsJudgeOf(context.Background(), req("ls"), classify); err != nil || !r.Block || r.Reason != "classifier says no" {
+		t.Fatalf("judge allow (held to a tool.check allow: the classifier decides): %+v %v", r, err)
 	}
 	if r, err := permissions.ModsJudgeOf(context.Background(), req("push"), classify); err != nil || !r.Ask || r.Reason != "m: pushing?" {
 		t.Fatalf("judge ask: %+v %v", r, err)
