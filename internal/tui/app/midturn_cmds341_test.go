@@ -61,7 +61,9 @@ func TestMidTurnImmediateSet341(t *testing.T) {
 
 // CMD-79: /diff typed while a turn runs is queued and runs after it.
 func TestMidTurnDiffIsQueued(t *testing.T) {
-	f, _ := midTurnFixture(t)
+	link := newScriptLink("turn_queue", "queue_mid_turn", "workspace_git")
+	f := newFixtureWith(t, fixtureOpts{link: link})
+	f.turnStarted("t1", "work")
 	f.typeText("/diff")
 	f.key("enter")
 	if len(f.m.queue) != 1 || f.m.queue[0].text != "/diff" || f.m.queue[0].kind != inputCommand {

@@ -33,7 +33,9 @@ func TestToastVisibleAtNarrowSizes(t *testing.T) {
 				row = i
 			}
 		}
-		if row < 0 || !strings.HasSuffix(flat[row], "…") || !strings.HasPrefix(lines[row], "  permission") {
+		// 56 cells: whole at 60 columns, cut at 40.
+		cut := sz[0] < 60
+		if row < 0 || strings.HasSuffix(flat[row], "…") != cut || cut == (flat[row] == long) || !strings.HasPrefix(lines[row], "  permission") {
 			t.Fatalf("%dx%d: toast not shown cut on one row:\n%s", sz[0], sz[1], scr)
 		}
 		prompt := -1
