@@ -1,0 +1,24 @@
+● Bash(echo hi)
+  ⎿  hi
+
+∷ bad-render: tool.call hook skipped: threw Error: bad-render: thrown in
+  tool.call
+
+● OK from stub.
+
+✻ Baked for 0s · done 8:55 AM
+
+❯ /probe toast
+  ⎿  probe: toasted
+╭────────────────────────────────────────────────────────────────────────────✕─╮
+│ done Bash                                                                    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Last turn: 0s, 1 tool calls [ Hide ]                                        [-]
+
+────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ⚠ hello: hello status
+  bare text in a Box                                        ◐ medium · /effort
+  ⏸ manual mode on
+

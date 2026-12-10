@@ -10,7 +10,7 @@
 [38;5;246m  ⎿  [39mprobe: state count=2
 
 [38;5;246m[48;5;237m❯[39m [38;5;231m/probe fs[39m [49m
-[38;5;246m  ⎿  [39mprobe: fs read back: "written by probe\n"; /etc/hostname: "vmi1175516\n"
+[38;5;246m  ⎿  [39mprobe: fs read back: "written by probe\n"; /etc/hostname: "<hostname>\n"
 
 [38;5;246m[48;5;237m❯[39m [38;5;231m/probe http[39m [49m
 [38;5;246m  ⎿  [39mprobe: http: -1 probe: $.http.fetch(]8;id=e45hbc;http://127.0.0.1:9/nothing\http://127.0.0.1:9/nothing]8;;\) failed: ECONNREFUSED: ECONNREFUSED: Unable to

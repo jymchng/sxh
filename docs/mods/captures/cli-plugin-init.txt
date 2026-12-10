@@ -1,0 +1,9 @@
+$ claude plugin init demo
+⚠ Found 1 warning:
+
+  ❯ author: No author information provided. Consider adding author details for plugin attribution
+
+✔ Created plugin "demo" at /home/ai-slave2/.cache/modlive/cfg/skills/demo
+  It will auto-load next session as demo@skills-dir. Run /reload-plugins to load it now.
+  Disable: claude plugin disable demo@skills-dir. Remove: delete the directory.
+exit=0

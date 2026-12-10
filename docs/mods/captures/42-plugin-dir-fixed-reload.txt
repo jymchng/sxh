@@ -1,6 +1,6 @@
                                                                                                        ╭───────────────╮
 ❯ /probe fs                                                                                            │ broken-syntax │
-  ⎿  probe: fs read back: "written by probe\n"; /etc/hostname: "vmi1175516\n"                          │ fixed         │
+  ⎿  probe: fs read back: "written by probe\n"; /etc/hostname: "<hostname>\n"                          │ fixed         │
                                                                                                        ╰───────────────╯
 ❯ /probe http
   ⎿  probe: http: -1 probe: $.http.fetch(http://127.0.0.1:9/nothing) failed: ECONNREFUSED: ECONNREFUSED: Unable to
