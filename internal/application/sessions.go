@@ -411,7 +411,27 @@ func (s *Services) SessionDetach(ctx context.Context, sessionID, clientID string
 		return false, err
 	}
 	s.modsAttached(ctx, sessionID, clientID, false) // mods: session.detach
+	s.ext.mu.RLock()
+	obs := append([]DetachObserver(nil), s.ext.detachObs...)
+	s.ext.mu.RUnlock()
+	for _, o := range obs {
+		o(ctx, sessionID, clientID)
+	}
 	return true, nil
+}
+
+// DetachObserver is told that a client detached from a session (after
+// the detach is recorded).
+type DetachObserver func(ctx context.Context, sessionID, clientID string)
+
+// RegisterDetachObserver adds a DetachObserver.
+func (s *Services) RegisterDetachObserver(o DetachObserver) {
+	if o == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.detachObs = append(s.ext.detachObs, o)
 }
 
 // SessionAttachments lists active attachments.

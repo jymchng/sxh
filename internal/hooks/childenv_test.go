@@ -2,6 +2,7 @@ package hooks
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -80,5 +81,39 @@ func TestHookChildEnvMatchesClaudeCode(t *testing.T) {
 	}
 	if strings.Contains(s, "\nCLAUDE_EFFORT=") {
 		t.Errorf("CLAUDE_EFFORT set without an effort in the event")
+	}
+}
+
+// ENV-07: a subagent's hook reads its main session's session_id and
+// transcript_path, as Claude Code sends them (the subagent is agent_id),
+// and CLAUDE_CODE_SESSION_ID agrees.
+func TestSubagentHookInputCarriesMainSession(t *testing.T) {
+	dir := t.TempDir()
+	h := Hook{Event: PreToolUse, Command: `cat > in.json; printf '%s' "$CLAUDE_CODE_SESSION_ID" > sid.txt`}
+	r := &Runner{
+		MainSession:    func(id string) string { return map[string]string{"sub": "main"}[id] },
+		TranscriptPath: func(_ context.Context, id string) string { return "/t/" + id + ".jsonl" },
+	}
+	p := Payload{SessionID: "sub", AgentID: "sub", AgentType: "Explore", ToolName: "Bash"}
+	res := r.Dispatch(context.Background(), []Hook{h}, PreToolUse, "Bash", dir, p, nil)
+	if len(res.Outcomes) != 1 || res.Outcomes[0].ExitCode != 0 {
+		t.Fatalf("result = %+v", res)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, "in.json"))
+	var in map[string]any
+	if err := json.Unmarshal(raw, &in); err != nil {
+		t.Fatalf("%v: %s", err, raw)
+	}
+	if in["session_id"] != "main" || in["transcript_path"] != "/t/main.jsonl" || in["agent_id"] != "sub" || in["agent_type"] != "Explore" {
+		t.Fatalf("input = %s", raw)
+	}
+	if sid, _ := os.ReadFile(filepath.Join(dir, "sid.txt")); string(sid) != "main" {
+		t.Fatalf("CLAUDE_CODE_SESSION_ID = %q", sid)
+	}
+	// A main session's own hook is unchanged.
+	res = r.Dispatch(context.Background(), []Hook{h}, PreToolUse, "Bash", dir, Payload{SessionID: "main", ToolName: "Bash"}, nil)
+	raw, _ = os.ReadFile(filepath.Join(dir, "in.json"))
+	if err := json.Unmarshal(raw, &in); err != nil || in["session_id"] != "main" || in["transcript_path"] != "/t/main.jsonl" {
+		t.Fatalf("main input = %s", raw)
 	}
 }

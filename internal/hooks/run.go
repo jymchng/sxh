@@ -199,10 +199,10 @@ type Runner struct {
 	// Entrypoint gives the session's CLAUDE_CODE_ENTRYPOINT (cli or
 	// sdk-cli); nil or "": cli when attended, else sdk-cli.
 	Entrypoint func(sessionID string) string
-	// MainSession gives the session whose id a hook's
-	// CLAUDE_CODE_SESSION_ID carries: a subagent's main session (Claude
-	// Code runs subagents in the main session's process); nil: the
-	// payload's session.
+	// MainSession gives the session whose id a hook's input session_id
+	// (with its transcript_path) and CLAUDE_CODE_SESSION_ID carry: a
+	// subagent's main session (Claude Code runs subagents in the main
+	// session's process); nil: the payload's session.
 	MainSession func(sessionID string) string
 	// AsyncContext gives the context a background hook runs under (its
 	// cancellation kills the hook: print mode's teardown); nil: the
@@ -257,6 +257,14 @@ func (r *Runner) enrich(ctx context.Context, event string, payload *Payload) {
 	if r.Enrich != nil {
 		r.Enrich(ctx, event, payload)
 	}
+	if r.MainSession != nil && payload.SessionID != "" && payload.mainSession == "" {
+		if main := r.MainSession(payload.SessionID); main != "" && main != payload.SessionID {
+			payload.mainSession = main
+			if r.TranscriptPath != nil {
+				payload.mainTranscript = r.TranscriptPath(ctx, main)
+			}
+		}
+	}
 	if !CarriesMode(event) {
 		payload.PermissionMode = ""
 	}
@@ -280,10 +288,22 @@ func (r *Runner) run(ctx context.Context, h Hook, dir string, payload Payload, n
 	return o
 }
 
+// wire is the payload as a hook reads it: a subagent's hook carries its
+// main session's session_id and transcript_path, as in Claude Code.
+func (p Payload) wire() Payload {
+	if p.mainSession != "" {
+		p.SessionID = p.mainSession
+		if p.mainTranscript != "" {
+			p.TranscriptPath = p.mainTranscript
+		}
+	}
+	return p
+}
+
 // execute runs the handler of a hook under its timeout.
 func (r *Runner) execute(ctx context.Context, h Hook, dir string, payload Payload, n int) raw {
 	timeout := TimeoutOf(h)
-	input, err := json.Marshal(payload)
+	input, err := json.Marshal(payload.wire())
 	if err != nil {
 		return raw{exitCode: -1, failure: "hook payload: " + err.Error()}
 	}

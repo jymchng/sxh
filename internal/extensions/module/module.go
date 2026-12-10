@@ -382,9 +382,15 @@ func (m *Module) Init(s *application.Services) error {
 	s.OnEvent(event.SubagentCompleted, m.onSubagentCompleted)
 	s.OnEvent(event.SubagentAttention, m.onSubagentAttention)
 	s.OnEvent(event.SessionArchived, m.onSessionArchived)
-	// A session's own stdio MCP processes end with it.
+	// A session's own stdio MCP processes end with it, and when no
+	// client is attached and no turn runs (Claude Code's end with its
+	// process: the terminal closed, the -p run finished).
 	for _, typ := range []string{event.SessionArchived, event.SessionTerminated, event.SessionCompleted, event.SessionFailed} {
 		s.OnEvent(typ, func(_ context.Context, env events.Envelope) { m.dropSessionMCP(env.SessionID) })
+	}
+	s.RegisterDetachObserver(func(ctx context.Context, sessionID, _ string) { m.idleSessionMCP(ctx, sessionID) })
+	for _, typ := range []string{event.TurnCompleted, event.TurnFailed, event.TurnCancelled, event.TurnInterrupted} {
+		s.OnEvent(typ, func(ctx context.Context, env events.Envelope) { m.idleSessionMCP(ctx, env.SessionID) })
 	}
 	s.OnEvent(EventSkillLoaded, m.onSkillLoaded)
 	for _, typ := range []string{event.SessionArchived, event.SessionTerminated} {
@@ -1040,6 +1046,38 @@ func (m *Module) mcpOwner(ctx context.Context, sessionID string) string {
 	m.mcpOwners[sessionID] = owner
 	m.mu.Unlock()
 	return owner
+}
+
+// idleSessionMCP stops the stdio MCP processes a session's tree started
+// when no client is attached to it and none of its sessions runs a turn:
+// in Claude Code they live as long as the process, which ends when its
+// terminal closes or its -p run finishes. The next use starts them again
+// with the same session variables.
+func (m *Module) idleSessionMCP(ctx context.Context, sessionID string) {
+	if sessionID == "" || m.pool == nil {
+		return
+	}
+	owner := m.mcpOwner(ctx, sessionID)
+	if len(m.pool.SessionStates(owner)) == 0 {
+		return // no process of its own
+	}
+	tree := []string{owner}
+	m.mu.Lock()
+	for id, o := range m.mcpOwners {
+		if o == owner && id != owner {
+			tree = append(tree, id)
+		}
+	}
+	m.mu.Unlock()
+	for _, id := range tree {
+		if atts, err := m.app.SessionAttachments(ctx, id); err != nil || len(atts) > 0 {
+			return
+		}
+		if sess, err := m.app.SessionGet(ctx, id); err == nil && sess.CurrentTurnID != "" && !sess.Status.Terminal() {
+			return
+		}
+	}
+	m.pool.DropSession(owner)
 }
 
 // dropSessionMCP stops the stdio MCP processes of a session that ended

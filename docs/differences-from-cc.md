@@ -757,7 +757,10 @@ with these differences:
   commands; `CLAUDE_CODE_EXECPATH` (`SXH_EXECPATH`) is the `sxh` binary
   beside sxh-daemon (else sxh-daemon itself).
 - One stdio MCP server process per session, as Claude Code; a subagent uses
-  its main session's, as Claude Code runs it in the same process. A use of
+  its main session's, as Claude Code runs it in the same process. As
+  Claude Code's servers end with its process, a session's stop when its
+  last client detaches, or when a turn ends with no client attached, and no
+  turn runs; they start again on the next use. A use of
   a workspace's servers with no session behind it starts a process of its
   own without session variables.
 

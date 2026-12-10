@@ -55,7 +55,7 @@ func TestMCPStdioServerPerSessionEnv(t *testing.T) {
 		got := map[string]string{}
 		for _, n := range names {
 			// The echo is "[name]" followed by the value.
-			i := strings.Index(txt, "echo: ["+n+"]")
+			i := strings.LastIndex(txt, "echo: ["+n+"]") // the latest probe
 			if i < 0 {
 				t.Fatalf("no echo of %s in %s", n, txt)
 			}
@@ -106,5 +106,26 @@ func TestMCPStdioServerPerSessionEnv(t *testing.T) {
 	}
 	if err := syscall.Kill(pidB, 0); err != nil {
 		t.Fatalf("session b's server (pid %d) stopped with a's archive: %v", pidB, err)
+	}
+
+	// ENV-08: the last client detaching from an idle session stops its
+	// processes (Claude Code's end with its terminal); the next use starts
+	// them again with the same session variables.
+	if err := e.c.Detach(context.Background(), b); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(10 * time.Second)
+	for syscall.Kill(pidB, 0) == nil && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if syscall.Kill(pidB, 0) == nil {
+		t.Fatalf("session b's server (pid %d) still runs after its last client detached", pidB)
+	}
+	if _, err := e.c.SessionAttach(context.Background(), b, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	again := probe(b)
+	if again["$pid"] == gb["$pid"] || again["CLAUDE_CODE_SESSION_ID"] != b || again["CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS"] != b {
+		t.Fatalf("after a new attach: pid %s (was %s), session %q", again["$pid"], gb["$pid"], again["CLAUDE_CODE_SESSION_ID"])
 	}
 }

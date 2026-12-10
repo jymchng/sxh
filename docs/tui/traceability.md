@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 661 | 5 | 1 | 0 | 3 | 670 |
+| P1 | 663 | 5 | 1 | 0 | 3 | 672 |
 | P2 | 239 | 5 | 1 | 0 | 4 | 249 |
 | P3 | 61 | 3 | 2 | 0 | 20 | 86 |
-| all | 1067 | 16 | 4 | 0 | 27 | 1114 |
+| all | 1069 | 16 | 4 | 0 | 27 | 1116 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1251,6 +1251,8 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | ENV-04 | P1 | both | The statusLine command gets the hook set with CLAUDE_EFFORT (no LAUNCHED_BY, EXECPATH or GIT_EDITOR); the ter… | done | session.child_env (internal/server/routes_shell.go, pkg/client SessionChildEnv); internal/tui/app/cmd_statusline.go; internal/tui/statusline RunCommandEnv | TestSessionChildEnvRoute (internal/server), TestStatuslineCommandGetsSessionEnv (internal/tui/app), TestClientsDoNotLinkDaemonInternals |  |
 | ENV-05 | P1 | daemon | Each session runs its own process of every stdio MCP server (a subagent shares its main session's); remote se… | done | internal/mcp/pool.go SessionKey, entry (per-session instances), DropSession, DropSessionKey; internal/extensions/module/module.go viewFor, mcpOwner, dropSessionMCP, sessionsOfKey | TestPoolRunsStdioServerPerSession (internal/mcp), TestMCPStdioServerPerSessionEnv |  |
 | ENV-06 | P2 | daemon | AI_AGENT names sxh (`sxh_<version, dots as dashes>_agent` in shell commands, `_harness` elsewhere) instead of… | done | internal/envx/childenv.go AIAgent, SessionEnv | TestHookChildEnvMatchesClaudeCode, TestBashChildEnv, TestSessionChildEnvRoute | Recorded in docs/differences-from-cc.md. |
+| ENV-07 | P1 | daemon | A hook that fires in a subagent reads its main session's `session_id` and `transcript_path` (the subagent sta… | done | internal/hooks/run.go enrich (MainSession, Payload.wire), exec.go hookEnv; internal/extensions/module/hooks_runner.go MainSession | TestSubagentHookInputCarriesMainSession (internal/hooks) |  |
+| ENV-08 | P1 | daemon | A session's stdio MCP processes stop when its last client detaches and none of its sessions runs a turn, and … | done | internal/extensions/module/module.go idleSessionMCP (detach observer, turn end events); internal/application/sessions.go RegisterDetachObserver; internal/mcp/pool.go SessionStates, DropSession | TestMCPStdioServerPerSessionEnv (internal/extensions/module) | A client that disconnects without session.detach keeps its attachment, so its session's processes stay until the attachment goes. |
 
 ## STANCE
 

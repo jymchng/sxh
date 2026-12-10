@@ -719,7 +719,11 @@ while it runs (default `running <Event> hooks`).
 Every hook input carries `session_id`, `transcript_path` (the session's
 transcript file, `~/.sxh/projects/<slug>/<session>.jsonl`, in Claude
 Code's row shape and up to date when the hook starts:
-[storage](storage.md)), `cwd` and `hook_event_name`. A `SessionStart`
+[storage](storage.md)), `cwd` and `hook_event_name`. In a subagent,
+`session_id` and `transcript_path` are its main session's, as Claude Code
+sends them (it runs subagents in the main session's process); the
+subagent is `agent_id` and `agent_type`, and its own transcript is
+`agent_transcript_path` on `SubagentStart`/`SubagentStop`. A `SessionStart`
 hook also gets `SXH_ENV_FILE` and `CLAUDE_ENV_FILE` in its environment:
 the path of `~/.sxh/session-env/<session>/sessionstart-hook-<n>.sh`
 (`n` counts the session's `SessionStart` hooks from 0). Shell text the

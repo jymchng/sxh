@@ -352,6 +352,16 @@ func (p *Pool) DropSession(sessionID string) {
 	}
 }
 
+// SessionStates lists the states of a session's own processes (every
+// server set).
+func (p *Pool) SessionStates(sessionID string) []State {
+	var out []State
+	for _, e := range p.instances("", "", sessionID) {
+		out = append(out, e.snapshot())
+	}
+	return out
+}
+
 // DropSessionKey stops the processes of one session key (the session
 // moved to another server set).
 func (p *Pool) DropSessionKey(key string) {

@@ -6475,5 +6475,17 @@
     "notes": "Live captures docs/cc-parity/captures/cc-2.1.341/trust/enterwt-ask.",
     "status": "done",
     "tests": "internal/agents: TestEnterNestedWorktreeAsksForTrust; internal/permissions: TestWorktreeTrustAlwaysAsks; internal/tui/dialogs: TestPermissionWorktreeTrust"
+  },
+  "ENV-07": {
+    "impl": "internal/hooks/run.go enrich (MainSession, Payload.wire), exec.go hookEnv; internal/extensions/module/hooks_runner.go MainSession",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSubagentHookInputCarriesMainSession (internal/hooks)"
+  },
+  "ENV-08": {
+    "impl": "internal/extensions/module/module.go idleSessionMCP (detach observer, turn end events); internal/application/sessions.go RegisterDetachObserver; internal/mcp/pool.go SessionStates, DropSession",
+    "notes": "A client that disconnects without session.detach keeps its attachment, so its session's processes stay until the attachment goes.",
+    "status": "done",
+    "tests": "TestMCPStdioServerPerSessionEnv (internal/extensions/module)"
   }
 }
