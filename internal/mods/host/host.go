@@ -310,9 +310,11 @@ func (h *Host) prepare(spec ModSpec) (*Mod, error) {
 	if err != nil {
 		return nil, &LoadError{Name: spec.Name, Reason: err.Error()}
 	}
-	if issues := modjs.ScanBundle(spec.Root, b); len(issues) > 0 {
-		return nil, &LoadError{Name: spec.Name, Reason: issues[0].String()}
+	rep := modjs.ScanFiles(spec.Root, b.Entry, b.Files)
+	if len(rep.Issues) > 0 {
+		return nil, &LoadError{Name: spec.Name, Reason: rep.Issues[0].String()}
 	}
+	m.report = rep
 	m.bundle = b
 	if err := m.start(); err != nil {
 		m.stop()

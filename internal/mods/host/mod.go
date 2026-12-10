@@ -49,6 +49,7 @@ type Mod struct {
 	// The fields below are touched on the loop goroutine only.
 	cur      *frame
 	funcs    map[int64]goja.Value
+	report   *modjs.Report      // what the scan read (plugin.register's uses)
 	runs     map[int64]*hookRun // live hook runs by id (loop goroutine)
 	runSeq   int64
 	mkNext   goja.Callable

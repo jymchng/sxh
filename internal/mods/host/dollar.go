@@ -9,6 +9,7 @@ import (
 	"github.com/dop251/goja"
 
 	"github.com/sxh-io/sxh/internal/jsrt"
+	"github.com/sxh-io/sxh/internal/modjs"
 )
 
 // nounTable is what `$` holds after engine.create: the engine's nouns
@@ -455,8 +456,37 @@ func (m *Mod) streamCall(label string, args []Value, meth Method) goja.Value {
 // uses is plugin.register's e.uses for the mod: what its scan read.
 func (m *Mod) uses() *jsrt.Object {
 	o := jsrt.NewObject()
-	if m.bundle == nil {
+	r := m.report
+	if r == nil {
 		return o
 	}
+	strs := func(list []string) []any {
+		out := make([]any, 0, len(list))
+		for _, s := range list {
+			out = append(out, s)
+		}
+		return out
+	}
+	refs := func(list []modjs.StateAddr) []any {
+		out := make([]any, 0, len(list))
+		for _, a := range list {
+			out = append(out, jsrt.NewObject("plugin", a.Plugin, "key", a.Key))
+		}
+		return out
+	}
+	var events []string
+	seen := map[string]bool{}
+	for _, hk := range r.Hooks {
+		if !seen[hk.Pattern] {
+			seen[hk.Pattern] = true
+			events = append(events, hk.Pattern)
+		}
+	}
+	o.Set("events", strs(events))
+	o.Set("calls", strs(r.Calls))
+	o.Set("env", jsrt.NewObject("reads", strs(r.EnvReads), "writes", strs(r.EnvWrites)))
+	o.Set("state", jsrt.NewObject("reads", refs(r.StateReads), "writes", refs(r.StateWrites)))
+	o.Set("hosts", jsrt.NewObject("named", strs(r.Hosts), "unread", []any{}))
+	o.Set("registers", jsrt.NewObject("command", strs(r.Commands), "tool", strs(r.Tools), "agent", strs(r.Agents), "unread", []any{}))
 	return o
 }

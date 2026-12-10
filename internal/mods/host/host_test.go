@@ -494,3 +494,19 @@ func TestRegisterOptions(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestPluginRegisterHearsUses(t *testing.T) {
+	h := newHost(t, &sink{})
+	dir := t.TempDir()
+	gate := writeMod(t, dir, "gate", "register.ts", `
+export function register(on) {
+  on('plugin.register', ($, e, next) => e.name === 'probe' && e.uses.calls.includes('store.set') ? { refuse: 'no store here' } : next(e))
+}`)
+	gate.Tier = TierPrepend
+	probe := writeMod(t, dir, "probe", "register.ts", `
+export function register(on) { on('command.run', async ($) => { await $.store.set('k', 1); return { text: 'x' } }) }`)
+	fails := h.Load(context.Background(), []ModSpec{gate, probe})
+	if len(fails) != 1 || !strings.Contains(fails[0].Error(), "no store here") {
+		t.Fatalf("%v", fails)
+	}
+}
