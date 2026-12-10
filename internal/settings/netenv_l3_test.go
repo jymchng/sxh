@@ -131,8 +131,10 @@ func TestL3ProjectSettingsEnvReachesModelRequests(t *testing.T) {
 
 	// A settings change applies from the next turn: A now uses B's proxy.
 	put(t, filepath.Join(wsA, ".sxh", "settings.json"), `{"env": {"HTTP_PROXY": "`+pb.srv.URL+`"}}`)
+	// The session reads the new files once its ConfigChange hooks have
+	// let them through; the workspace's snapshot changes first.
 	waitFor(t, "the changed project settings", func() bool {
-		snap, err := e.d.App.Settings(ctx, wsA)
+		snap, err := e.d.App.SettingsForSession(ctx, sa)
 		return err == nil && snap.Map("env")["HTTP_PROXY"] == pb.srv.URL
 	})
 	e.run(t, c, sa, "again from A", "COMPLETED")
