@@ -248,11 +248,17 @@ func (c cmdSubmit) run(ctx context.Context, a *sessionActor) (any, error) {
 			return err
 		}
 		if fp != "" {
-			if sess.Config == nil {
-				sess.Config = map[string]string{}
+			// Read the row again: the session may have changed since it
+			// was loaded (a configure, the settings of its first turn).
+			cur, err := s.repos.Sessions.GetTx(ctx, tx, sess.ID)
+			if err != nil {
+				return err
 			}
-			sess.Config[ConfigAPIKeyFingerprint] = fp
-			if err := s.repos.Sessions.UpdateTx(ctx, tx, sess); err != nil {
+			if cur.Config == nil {
+				cur.Config = map[string]string{}
+			}
+			cur.Config[ConfigAPIKeyFingerprint] = fp
+			if err := s.repos.Sessions.UpdateTx(ctx, tx, cur); err != nil {
 				return err
 			}
 		}

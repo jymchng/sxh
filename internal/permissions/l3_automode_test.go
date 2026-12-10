@@ -868,3 +868,24 @@ func TestL3AutoModeRulesAndReset(t *testing.T) {
 		t.Fatalf("second reset: %v %+v", err, reset)
 	}
 }
+
+// CONF-185: a top-level "defaultMode": "default" in the user settings
+// starts an interactive session in manual mode (Claude Code 2.1.341, live:
+// it started in auto mode before); another top-level value changes
+// nothing.
+func TestL3TopLevelDefaultModeDefault(t *testing.T) {
+	for body, want := range map[string]string{`{"defaultMode": "default"}`: client.ModeDefault, `{"defaultMode": "acceptEdits"}`: client.ModeAuto} {
+		dir := t.TempDir()
+		user := filepath.Join(dir, "settings.json")
+		t.Setenv(settings.EnvUserFile, user)
+		t.Setenv(settings.EnvManagedFile, filepath.Join(dir, "managed-settings.json"))
+		if err := os.WriteFile(user, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		d := daemontest.Start(t, daemontest.Options{})
+		c := d.Client(t)
+		if _, mode := interactiveSession(t, c, filepath.Join(d.Dir, "ws"), "approver"); mode != want {
+			t.Errorf("%s: mode %q, want %q", body, mode, want)
+		}
+	}
+}
