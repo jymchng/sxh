@@ -265,6 +265,7 @@ area.
 ## 7. To confirm with the other tracks
 
 - Hook order between two `user`-tier mods (load order, alphabetical?).
-- The terminal look of panes, the band, toasts, status entries and the
-  dim failure line (tmux captures).
-- `/plugin` UI for mods ("Used by", load state, errors).
+- ~~The terminal look of panes, the band, toasts, status entries and the
+  dim failure line~~: answered by [live-captures.md](live-captures.md) §1.4 and §2.
+- ~~`/plugin` UI for mods~~: answered by [live-captures.md](live-captures.md) §1.5.
+- The rest is tracked as O1–O10 in [README.md](README.md#open-questions).

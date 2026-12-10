@@ -482,6 +482,23 @@ All facts: [knowledge/21-output-limits.md](knowledge/21-output-limits.md).
   chosen by context (UYt, iEs/sIi for subagents, $Ao for compaction),
   then ends with "API Error: Claude's response exceeded …".
 
+### 22. Mods (2.1.339)
+
+All facts: [knowledge/22-mods.md](knowledge/22-mods.md). Studies, with their
+reading order, settled disagreements (M1–M7) and open questions (O1–O10):
+[../mods/README.md](../mods/README.md).
+
+- A mod is a plugin whose `hooks/hooks.json` lists one JS or TS module
+  exporting `register(on, options)`. Hooks are `($, e, next)` middleware
+  chains in five tiers. Mods are on by default from 2.1.287.
+- Mods run in one Bun worker, each module in its own `node:vm` context,
+  with no sandbox. `$` has 24 namespaces with 117 members; there are 64
+  engine events, and every `$` call can be hooked by name.
+- In 2.1.339 a hook gets 40 s of its own time. A loop that never yields
+  crashes the worker, and the mod is unloaded.
+- A mod's own tools reach the model as `mcp__<mod>__<tool>` and ask for
+  permission. A mod's file, network and process access never asks.
+
 ### Settled by the bundle
 
 | # | Topic | Sources that disagree | Answer |
@@ -525,6 +542,7 @@ All facts: [knowledge/21-output-limits.md](knowledge/21-output-limits.md).
 | 32 | `← N agents` counting subagents | agents-hub-parity.md §5 (sxh row) vs [agent-panel.md](agent-panel.md) §2 | Claude Code never counts subagents; the parity row is outdated. |
 | 33 | "Claude Code always defers MCP tools" | ANSWERS.md 2026-12-08 04:00 vs `internal/tools/mcp_toolsearch.go` | A simplification: models without tool search and the api.anthropic.com latch (a conversation that ran without ToolSearch stays without it until compacted) are exceptions. |
 | 34 | `/loop` and cron expiry | survey rows (3 or 7 days) vs docs (30 days) | The bundle has `recurringMaxAgeMs` 30 days and a per-task default `maxAgeMs` of 7 days, and takes the minimum; so a task created without `maxAgeMs` may still end at 7 days (**open**, not run). |
+| 40 | `--bare` and installed mods | two documentation pages disagreed | Settled on 2026-12-10 by the mods studies ([../mods/README.md](../mods/README.md)): `--bare` and `--safe-mode` load no installed plugin code, and built-in mods still load. The docs (create, overview) and the 2.1.339 bundle agree. |
 
 ### Still open
 
@@ -535,7 +553,6 @@ All facts: [knowledge/21-output-limits.md](knowledge/21-output-limits.md).
 | 37 | Auto-memory directory keyed by working directory (schema text "`<sanitized-cwd>`") or by git repository (memory study D16/O20) | the observation was at the repository root and cannot tell them apart |
 | 38 | Custom subagents and the parent's auto memory: docs say not loaded (memory study D24), an observation saw it loaded (O18) | unresolved |
 | 39 | Preview of a subagent message (`› Message from @general-purpose` with or without the first line) | messaging study O8 vs D29/O24; may differ by message kind |
-| 40 | `--bare` and installed mods | two documentation pages disagree |
 
 Disagreements inside sxh's own documents (config location, Ctrl+Q, `--`
 handling, a command palette, `-p` trust rows) are listed in
@@ -721,6 +738,11 @@ The 2026-12-02 isolated hub (lessons-learned §4.2) also set
 
 The studies consolidated here, newest first within each group. Versions
 are those the study was made on.
+
+**Mods, 2.1.339 (2026-12-10)**
+
+- [../mods/README.md](../mods/README.md): the index of the three mods studies (official docs, code, live tmux), which source wins, settled disagreements and open questions.
+- [../mods/spec-from-docs.md](../mods/spec-from-docs.md), [../mods/changelog-mods.md](../mods/changelog-mods.md), [../mods/spec-from-code.md](../mods/spec-from-code.md), [../mods/api-surface.md](../mods/api-surface.md), [../mods/event-shapes.md](../mods/event-shapes.md), [../mods/live-captures.md](../mods/live-captures.md) with [captures/](../mods/captures/) and [samples/](../mods/samples/), and the sxh design [../mods/sxh-plan.md](../mods/sxh-plan.md).
 
 **2.1.339 and the parity measure (2026-12-08)**
 
