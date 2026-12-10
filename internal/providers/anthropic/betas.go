@@ -32,10 +32,15 @@ import (
 // cache-diagnosis and mid-conversation-system-clear-at. With CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS only
 // claude-code, interleaved-thinking and effort are left.
 //
+// A compaction (summary) request adds fallback-credit-2026-06-01 before
+// thinking-display-updates (parity harness, 2026-12-10), except to
+// Anthropic's own API host, where sxh sends nothing of Claude Code's
+// billing (docs/differences-from-cc.md).
+//
 // Not sent: afk-mode (it goes with the auto-mode "safeguards" field of
-// Anthropic's server classifier), fallback-credit (claude.ai credits) and
-// the "metadata" and "diagnostics" body fields (account and telemetry
-// data); sxh never sends those of its own. "metadata" goes out only when
+// Anthropic's server classifier) and the "metadata" and "diagnostics"
+// body fields (account and telemetry data); sxh never sends those of its
+// own. "metadata" goes out only when
 // the user sets CLAUDE_CODE_EXTRA_METADATA (providers.WithExtraMetadata).
 //
 // A beta the endpoint refuses (HTTP 400 naming it) is dropped for the
@@ -54,6 +59,7 @@ const (
 	betaDangerousToolUse        = "dangerous-tool-use-2026-09-03"
 	betaThinkingDisplayUpdates  = "thinking-display-updates-2026-08-18"
 	betaThinkingBindingControls = "thinking-binding-controls-2026-08-01"
+	betaFallbackCredit          = "fallback-credit-2026-06-01"
 )
 
 // Environment variables of the beta set (envx aliases).
@@ -191,6 +197,9 @@ func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
 		if req.Interactive && !req.Subagent && len(req.Tools) > 0 {
 			tail = append(tail, betaDangerousToolUse)
 		}
+		if req.Compaction && !f.anthropicHost {
+			tail = append(tail, betaFallbackCredit)
+		}
 		if f.updates {
 			tail = append(tail, betaThinkingDisplayUpdates)
 		}
@@ -231,7 +240,7 @@ var healableBetas = []string{
 	betaClaudeCode, betaInterleavedThinking, betaRedactThinking,
 	betaMidConvToolChanges, betaInlineTools, betaPerTurnControl, betaMidConvSystemClear,
 	betaThinkingTokenCount, betaEffort, betaDangerousToolUse,
-	betaThinkingDisplayUpdates, betaThinkingBindingControls,
+	betaThinkingDisplayUpdates, betaThinkingBindingControls, betaFallbackCredit,
 }
 
 // refuseBetas records the betas of ours an HTTP 400 names ("Unexpected

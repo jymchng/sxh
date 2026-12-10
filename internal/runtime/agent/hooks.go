@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"time"
 
@@ -572,7 +571,20 @@ func (h *Hooks) unavailableText(ctx context.Context, info TurnInfo, name string,
 			return msg
 		}
 	}
-	return fmt.Sprintf("tool %s is not available", name)
+	return UnavailableToolText(name)
+}
+
+// UnavailableToolText is Claude Code 2.1.339's error result of a call to
+// a tool the session does not offer. TodoWrite, a tool Claude Code
+// knows but disables when its task tools (or none) are offered, gets its
+// "disabled for this session" sentence (parity harness todo,
+// 2026-12-10).
+func UnavailableToolText(name string) string {
+	text := "Error: No such tool available: " + name
+	if name == "TodoWrite" {
+		text += ". " + name + " is disabled for this session, in subagents as well as here."
+	}
+	return "<tool_use_error>" + text + "</tool_use_error>"
 }
 
 // lateTool is the definition of a filtered-out tool that runs after all.

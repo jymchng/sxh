@@ -188,6 +188,9 @@ type Request struct {
 	// Subagent: the call belongs to a subagent, not to the main
 	// conversation.
 	Subagent bool
+	// Compaction: the call summarizes the conversation (a compaction).
+	// The Anthropic adapter adds Claude Code's fallback-credit beta.
+	Compaction bool
 	// SystemBlocks cuts System into the blocks a provider with explicit
 	// cache breakpoints sends (cache.go). It is used only when the blocks
 	// add up to System; otherwise System is one block.
