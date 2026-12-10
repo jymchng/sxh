@@ -158,7 +158,7 @@ func isTaskNotice(t *turn.Turn) bool {
 		k := t.Metadata[procs.MetaKind]
 		return k == procs.KindMonitorEvent || k == procs.KindMonitorEnded
 	case SourceSystem:
-		return t.Metadata[procs.MetaKind] == procs.KindProcessExit
+		return t.Metadata[procs.MetaKind] == procs.KindProcessExit || t.Metadata[procs.MetaKind] == TriggerModsHotReload
 	case SourceSubagent:
 		return t.Metadata[MetaTrigger] == TriggerTaskNotification
 	}

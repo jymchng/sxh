@@ -20,6 +20,7 @@ import (
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/permissions"
+	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/sxhhome"
@@ -101,6 +102,15 @@ func claudeAPIOff(s *settings.Snapshot) bool {
 	return truthy(envx.Get(k))
 }
 
+// builtinOn reads a built-in plugin's enabledPlugins entry (on unless
+// a scope turns it off; owner decision 2026-12-10).
+func builtinOn(s *settings.Snapshot, id string) bool {
+	if s == nil {
+		return true
+	}
+	return plugins.BuiltinOn(id, func(k, sub string) (any, bool) { return s.Lookup(k, sub) })
+}
+
 func truthy(v string) bool {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "1", "true", "yes", "on":
@@ -138,9 +148,10 @@ func (m *Module) withBundled(ctx context.Context, sessionID string, snap *snapsh
 	}
 	noDoctor := doctorOff(m.sessionSettings(ctx, sessionID))
 	noClaudeAPI := claudeAPIOff(m.sessionSettings(ctx, sessionID))
+	noAuthoring := !builtinOn(m.sessionSettings(ctx, sessionID), plugins.BuiltinPluginAuthoring)
 	for _, b := range bundledskills.All() {
 		if (off && !b.SurvivesKillSwitch) || taken[b.Name] || (noDoctor && b.Name == "doctor") ||
-			(noClaudeAPI && b.Name == bundledskills.ClaudeAPIName) {
+			(noClaudeAPI && b.Name == bundledskills.ClaudeAPIName) || (noAuthoring && b.Name == "plugin-authoring") {
 			continue
 		}
 		cp.skills = append(cp.skills, bundledSkill(b))

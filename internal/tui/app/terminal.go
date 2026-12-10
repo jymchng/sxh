@@ -251,7 +251,7 @@ func (m *Model) titleBadge() string {
 		return "needs you"
 	case m.s.Conn().State == state.ConnReconnecting || m.s.Conn().State == state.ConnClosed:
 		return "offline"
-	case m.busy():
+	case m.busy() && m.builtinOn(builtinTitleMark):
 		return "working"
 	}
 	return ""
@@ -269,7 +269,7 @@ func (m *Model) needsUser() bool {
 // progressBar is the OSC 9;4 state (TERM-15): indeterminate while a turn
 // runs, warning while it waits on the user, off otherwise.
 func (m *Model) progressBar() *tea.ProgressBar {
-	if !m.o.Progress {
+	if !m.o.Progress || !m.builtinOn(builtinTerminalProgress) {
 		return nil
 	}
 	switch {

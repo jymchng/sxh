@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/plugins"
 )
 
 // Scopes of an install and of a settings declaration.
@@ -245,7 +247,7 @@ func (m *Market) Enabled(id string) bool {
 		}
 	}
 	_, mk := SplitID(id)
-	return mk == SkillsDir
+	return mk == SkillsDir || mk == plugins.BuiltinMarketplace
 }
 
 // applies reports whether an install record counts in the project.

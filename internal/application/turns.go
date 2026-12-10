@@ -154,6 +154,17 @@ func (s *Services) TurnSubmitWith(ctx context.Context, opts SubmitOptions) (*tur
 			return nil, fmt.Errorf("%w: %s", ErrConflict, u.Message())
 		}
 	}
+	// Mods: session.start is awaited before the first prompt, and the
+	// prompt.submit hooks may rewrite, attach to or drop the prompt.
+	if tr, err, done := s.modsPromptSubmit(ctx, sess, opts); done {
+		return tr, err
+	}
+	return s.turnSubmitEnter(ctx, sess, opts)
+}
+
+// turnSubmitEnter enters a submission into the session (prompt.submit's
+// core): it starts its turn or queues it.
+func (s *Services) turnSubmitEnter(ctx context.Context, sess *session.Session, opts SubmitOptions) (*turn.Turn, error) {
 	opts.Input = s.withInitialPrompt(ctx, sess, opts)
 	res, err := s.askActorWithin(ctx, opts.SessionID, cmdSubmit{opts: opts}, s.turnStartAskTimeout())
 	if err != nil {

@@ -860,6 +860,10 @@ func (m *Market) setEnabled(spec, scope string, on, checkDeps bool) (id, used st
 	if _, mk := SplitID(spec); !ok && mk == SkillsDir {
 		id, ok = spec, true
 	}
+	if bid, builtin := plugins.IsBuiltin(spec); !ok && builtin {
+		// A built-in (cc-plugin-<x>@builtin): on unless a scope says off.
+		id, ok = bid, true
+	}
 	if !ok {
 		return "", "", fmt.Errorf("Plugin %q not found in any editable settings scope. Use plugin@marketplace format.", spec)
 	}
