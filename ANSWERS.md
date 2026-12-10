@@ -3,6 +3,34 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 23:00 CET (owner decisions: mid-turn commands, hub default, -p --resume, /buddy, MCP stop rule)
+
+**Owner:** "ask me questions". Answers to four questions:
+- **Mid-turn slash commands:** keep the behaviour captured live on Claude Code 2.1.341. No transcript rows; the outcome shows as a notice. This is already implemented.
+- **Hub default:** new hub sessions default to a git worktree, like Claude Code. The empty screen gets Claude Code's "New ones default to a git worktree" sentence. Assigned to mods area 5.
+- **Earlier defaults:** keep the `-p --resume` refusal under a different API key, as in Claude Code. Build `/buddy` like Claude Code 2.1.341, which reverses the earlier "skip". Assigned to a new agent (worktree-agent-buddy).
+- **Per-session MCP processes:** keep the current rule. They stop when the last client detaches or its connection drops (2 s grace), and restart on next use.
+
+## 2026-12-10 21:30 CET (slash commands typed mid-turn: findings)
+
+**Owner:** in Claude Code, `/model` and other commands can be run mid-turn, and the command and its transcript move up; sxh does not do this. Study ALL commands.
+
+**Answer:** Studied live on Claude Code 2.1.341 (and 2.1.337), fullscreen and classic renderers, typing every command while a shell tool ran and while the model was waiting. The full per-command table is in docs/cc-parity/knowledge/14-tui.md, "Slash commands typed mid-turn"; the captures are in docs/cc-parity/captures/cc-2.1.341/midturn-commands/.
+
+The setup tested did not reproduce the description. A command typed mid-turn puts no row in the transcript, even after the turn ends, and nothing in the session file. Four groups:
+- **Runs at once** (`/model`, `/effort`, `/color`, `/rename`, `/goal`, `/focus`, `/background`, `/exit`…). The outcome shows as a notice of about 8 seconds above the prompt, cut to one line with "…".
+- **Opens its dialog over the running turn** (`/model`, `/config`, `/status`, `/help`, `/permissions`, `/hooks`, `/theme`…). Closing it with Esc shows a notice such as "Config dialog dismissed".
+- **Queued and run after the turn**, shown as `❯ /name` rows with "Queued · ctrl+x ctrl+s to send now" (`/context`, `/clear`, `/compact`, `/memory`, `/rewind`, `/resume`, `/diff`, `/export`, unknown names…).
+- **Queued and sent as a prompt** (`/init`, `/review`, custom commands, skills).
+
+sxh already worked this way. These details now match Claude Code:
+- `/diff` and unknown names are queued;
+- the dialog-dismissed notices are shown;
+- the `/model` and `/effort` notice texts;
+- long notices are cut to one line.
+
+The `/btw` side panel is being rewritten as Claude Code's modal pane. If the owner saw rows moving up in some case, a screen or the Claude Code version will let us reproduce that case.
+
 ## 2026-12-10 20:30 CET (the "∷ At your next prompt…" retry notice that never disappears; mid-turn slash commands)
 
 **Owner:** the retry notice ("∷ At your next prompt, sxh will be told it may retry … Auto mode checks them again; this adds no rule.") does not disappear, even after `/model`. "Study thoroughly if this is the case in claude code. Recording your findings and align." Later: "where is the fix for notifications not being sent to chat … we need to understand if the behaviour is aligned to claude code". Then: in Claude Code a command such as `/model` can be run mid-turn, and its row and output move up; sxh does not do this. Study ALL commands, not only `/model`.

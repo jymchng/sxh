@@ -476,9 +476,10 @@ your input" dialog), or ask the user to open a URL (URL mode). sxh-daemon
 declares the `elicitation` capability with `form` and `url` to every MCP
 server it connects to.
 
-- **Routing.** MCP connections are shared by the sessions of a workspace, so
-  the request goes to the session, turn and call of the server's tool call in
-  flight (the latest one when several run). With none in flight it goes to the
+- **Routing.** A stdio server runs once per session (its subagents
+  included) and a remote server's connection is shared by the sessions of a
+  workspace, so the request goes to the session, turn and call of the
+  server's tool call in flight (the latest one when several run). With none in flight it goes to the
   session that used the server last, without a turn. When no session ever
   used the server, the server gets `{action: "cancel"}`.
 - **Payload.** `{server, message, requested_schema, mode: "form", tool}`.

@@ -60,6 +60,11 @@ func (c ServerConfig) Transport() string {
 	return "stdio"
 }
 
+// IsStdio reports a server sxh starts as a child process.
+func (c ServerConfig) IsStdio() bool {
+	return !c.IsHTTP() && c.Command != ""
+}
+
 // IsWS reports the WebSocket transport (type "ws").
 func (c ServerConfig) IsWS() bool {
 	return c.URL != "" && c.Type == "ws"
@@ -174,6 +179,12 @@ func Dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientIn
 
 // dial is Dial with the server's OAuth grant (nil: none).
 func dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientInfo, httpClient *http.Client, auth *authState, h Handlers) (*Client, error) {
+	return dialEnv(ctx, cfg, workspace, self, httpClient, auth, h, nil)
+}
+
+// dialEnv is dial with the variables of the session a stdio server runs
+// for (sessionEnv, below the server's own env).
+func dialEnv(ctx context.Context, cfg ServerConfig, workspace string, self ClientInfo, httpClient *http.Client, auth *authState, h Handlers, sessionEnv []string) (*Client, error) {
 	headers := cfg.Headers
 	if cfg.IsHTTP() {
 		h, err := withHelperHeaders(ctx, cfg)
@@ -211,6 +222,12 @@ func dial(ctx context.Context, cfg ServerConfig, workspace string, self ClientIn
 			env = append(env, "SXH_PROJECT_DIR="+workspace, "CLAUDE_PROJECT_DIR="+workspace)
 		}
 		peer = "stdio\x00" + dir + "\x00" + cfg.Command + "\x00" + strings.Join(cfg.Args, "\x00") + "\x00" + strings.Join(env, "\x00")
+		// The session's variables (not part of the remembered peer: the
+		// same server for another session speaks the same revision);
+		// the server's own env wins over them.
+		if len(sessionEnv) > 0 {
+			env = append(append([]string(nil), sessionEnv...), env...)
+		}
 		mk = func() transport {
 			t := newStdioTransport(cfg.Command, cfg.Args, env, dir)
 			t.onStderr = h.Stderr

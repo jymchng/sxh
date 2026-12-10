@@ -25,6 +25,14 @@ func TestRetryNoticeStaysWhereDialogClosed(t *testing.T) {
 
 	calls := []string{"touch /tmp/retryn-b", "mkdir -p /tmp/retryn-a"}
 	const next = "∷ At your next prompt, sxh will be told it may retry touch /tmp/retryn-b,"
+	// The reply of permission.blocked.retry can come before the item:
+	// nothing is drawn for it under the live text meanwhile (the tmux
+	// e2e caught such a row under "Retry-slow-working.").
+	f.emit(f.eph("message.delta", map[string]any{"turn_id": "turn-1", "delta": "Streaming-now.\n"}))
+	f.send(blockedRetryMsg{})
+	if scr := f.screen(); strings.Contains(scr, "may retry") {
+		t.Fatalf("a row before the notice item landed:\n%s", scr)
+	}
 	notice := f.ev("message.created", map[string]any{"item_id": "it-n", "turn_id": "", "type": ItemLocalCommand})
 	notice.Item = item("it-n", "", ItemLocalCommand, 2, map[string]any{
 		"command": "permissions", "display": "displayOnly", "stdout": "At your next prompt, …",

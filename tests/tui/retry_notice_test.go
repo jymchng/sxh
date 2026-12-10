@@ -57,6 +57,10 @@ func TestRetryNoticeMidTurnStays(t *testing.T) {
 	if n, w := s.Row("may retry"), s.Row("Retry-slow-working."); n < 0 || w < n {
 		t.Fatalf("the running turn's live text (row %d) must come under the notice (row %d):\n%s", w, n, s.Framed())
 	}
+	// Approving is an outcome, not a dismissal (Claude Code 2.1.341).
+	if s.ContainsFlat("dialog dismissed") {
+		t.Fatalf("approval shown as a dismissal:\n%s", s.Framed())
+	}
 
 	f.d.Release("retryslow")
 	term.WaitFlat("Retry-slow-done.")

@@ -35,7 +35,7 @@ type signIn struct {
 	started time.Time
 }
 
-func authKey(workspace, name string) string { return workspace + "\x00" + name }
+func authKey(workspace, name string) string { return mcp.BaseKey(workspace) + "\x00" + name }
 
 // tokenStore is the grant file in the daemon's data directory (nil
 // without one: OAuth is then unavailable).

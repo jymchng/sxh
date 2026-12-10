@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -367,6 +368,13 @@ const maxOutput = 16 << 10
 // the first non-empty line of its stdout, sanitised. It blocks until the
 // command ends or timeout passes: call it off the Update loop.
 func RunCommand(ctx context.Context, command string, input []byte, timeout time.Duration) (string, error) {
+	return RunCommandEnv(ctx, command, input, timeout, nil)
+}
+
+// RunCommandEnv is RunCommand with env (KEY=VALUE) added to the
+// terminal's environment: the session's variables Claude Code sets for
+// its statusLine command (session.child_env).
+func RunCommandEnv(ctx context.Context, command string, input []byte, timeout time.Duration, env []string) (string, error) {
 	if timeout <= 0 {
 		timeout = DefaultTimeout
 	}
@@ -375,6 +383,9 @@ func RunCommand(ctx context.Context, command string, input []byte, timeout time.
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "sh", "-c", command)
 	cmd.Stdin = bytes.NewReader(input)
+	if len(env) > 0 {
+		cmd.Env = append(os.Environ(), env...)
+	}
 	var stdout, stderr capped
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	// A grandchild keeping the pipes open must not hold the run past the

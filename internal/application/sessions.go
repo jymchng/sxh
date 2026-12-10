@@ -411,7 +411,46 @@ func (s *Services) SessionDetach(ctx context.Context, sessionID, clientID string
 		return false, err
 	}
 	s.modsAttached(ctx, sessionID, clientID, false) // mods: session.detach
+	s.ext.mu.RLock()
+	obs := append([]DetachObserver(nil), s.ext.detachObs...)
+	s.ext.mu.RUnlock()
+	for _, o := range obs {
+		o(ctx, sessionID, clientID)
+	}
 	return true, nil
+}
+
+// ClientGone detaches a client whose last connection dropped (a crash, a
+// killed terminal, a closed socket) from every session it was attached
+// to, as session.detach would: Claude Code's process ends with its
+// terminal.
+func (s *Services) ClientGone(ctx context.Context, clientID string) {
+	if clientID == "" {
+		return
+	}
+	atts, err := s.repos.Attachments.ActiveByClientTx(ctx, s.db.SQL(), clientID)
+	if err != nil {
+		return
+	}
+	for _, a := range atts {
+		if _, err := s.SessionDetach(ctx, a.SessionID, clientID); err != nil {
+			s.Logger().Debug("detach of a dropped client", "session", a.SessionID, "client", clientID, "err", err)
+		}
+	}
+}
+
+// DetachObserver is told that a client detached from a session (after
+// the detach is recorded).
+type DetachObserver func(ctx context.Context, sessionID, clientID string)
+
+// RegisterDetachObserver adds a DetachObserver.
+func (s *Services) RegisterDetachObserver(o DetachObserver) {
+	if o == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.detachObs = append(s.ext.detachObs, o)
 }
 
 // SessionAttachments lists active attachments.

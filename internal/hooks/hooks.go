@@ -405,6 +405,12 @@ func Select(list []Hook, event, subject string) []Hook {
 // do not apply to an event are omitted.
 type Payload struct {
 	SessionID string `json:"session_id"`
+	// mainSession and mainTranscript are the main session of a
+	// subagent's hook and its transcript: Claude Code runs subagents in
+	// the main session's process, so their hooks get its session_id and
+	// transcript_path (the subagent is agent_id). The runner fills them;
+	// SessionID stays the subagent's for sxh's own routing.
+	mainSession, mainTranscript string
 	// TranscriptPath is the session's transcript file
 	// (~/.sxh/projects/<slug>/<session>.jsonl, in Claude Code's row
 	// shape); the runner fills it in.

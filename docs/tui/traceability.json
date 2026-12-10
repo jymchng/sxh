@@ -6423,10 +6423,10 @@
     "tests": "internal/permissions: TestWorkspaceFileCommand"
   },
   "PERM-40": {
-    "impl": "internal/application/permission_retry.go (PermissionBlockedRetry: the notice item at once, the /permissions record idle, the grant held for the next prompt mid-turn), internal/application/local_command.go (LocalCommandOptions.Immediate, RetryGrant Record/Hidden/Drawn, mapLocalCommand), internal/tui/app/local_command.go (localCommandBlock), internal/tui/transcript/items.go (renderUser: a drawn retry grant), internal/tui/transcript/model.go (the live text under records that landed mid-turn), internal/tui/transcript/retry_notice.go, internal/tui/dialogs/permissions_rules.go (escLine, the hint once a row is marked); tests/parity/stub (safeguard_results for live runs of Claude Code's server-side auto mode check)",
+    "impl": "internal/application/permission_retry.go (PermissionBlockedRetry: the notice item at once, the /permissions record idle, the grant held for the next prompt mid-turn), internal/application/local_command.go (LocalCommandOptions.Immediate, RetryGrant Record/Hidden/Drawn, mapLocalCommand), internal/tui/app/local_command.go (localCommandBlock), internal/tui/transcript/items.go (renderUser: a drawn retry grant), internal/tui/transcript/model.go (the live text under records that landed mid-turn), internal/tui/transcript/retry_notice.go, internal/tui/dialogs/permissions_rules.go (escLine, the hint once a row is marked; CloseDone: no \"Permissions dialog dismissed\" after an approval), internal/tui/app/cmd_permissions.go (no live row before the notice item lands); tests/parity/stub (safeguard_results for live runs of Claude Code's server-side auto mode check)",
     "notes": "docs/cc-parity/knowledge/04-permissions-and-modes.md (The retry notice of /permissions); captures docs/cc-parity/captures/cc-2.1.341/retry-notice.",
     "status": "done",
-    "tests": "go test ./internal/permissions -run 'TestL3RetryNoticeAsClaudeCode|TestL3AutoModeBlockedRetry'; go test ./internal/tui/app -run TestRetryNotice; go test ./internal/tui/transcript -run TestRetryNotice; go test ./tests/tui -run TestRetryNoticeMidTurnStays"
+    "tests": "go test ./internal/permissions -run 'TestL3RetryNoticeAsClaudeCode|TestL3AutoModeBlockedRetry'; go test ./internal/tui/app -run 'TestRetryNotice|TestMidTurnDialogDismissedNotice'; go test ./internal/tui/dialogs -run TestPermissionsRecentlyBlockedAsClaudeCode; go test ./internal/tui/transcript -run TestRetryNotice; go test ./tests/tui -run TestRetryNoticeMidTurnStays"
   },
   "PLAN-09": {
     "impl": "internal/tui/dialogs plan pane",
@@ -6511,5 +6511,53 @@
     "notes": "",
     "status": "done",
     "tests": "TestModsPromptFillDecorations"
+  },
+  "ENV-01": {
+    "impl": "internal/envx/childenv.go SessionEnv (PlaceHook); internal/hooks/exec.go hookEnv; internal/extensions/module/hooks_runner.go (Entrypoint, Attended); internal/mods/nouns/process.go hookEnv",
+    "notes": "",
+    "status": "done",
+    "tests": "TestHookChildEnvMatchesClaudeCode (internal/hooks), TestProcessNoun"
+  },
+  "ENV-02": {
+    "impl": "internal/application/childenv.go childShellEnv (ShellEnvProvider), ChildSessionVars",
+    "notes": "",
+    "status": "done",
+    "tests": "TestBashChildEnv (internal/server)"
+  },
+  "ENV-03": {
+    "impl": "internal/mcp/pool.go PoolOptions.SessionEnv, config.go dialEnv; internal/extensions/module/module.go (SessionEnv: ChildEnv PlaceMCP)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestMCPStdioServerPerSessionEnv (internal/extensions/module), TestSessionChildEnvRoute"
+  },
+  "ENV-04": {
+    "impl": "session.child_env (internal/server/routes_shell.go, pkg/client SessionChildEnv); internal/tui/app/cmd_statusline.go; internal/tui/statusline RunCommandEnv",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSessionChildEnvRoute (internal/server), TestStatuslineCommandGetsSessionEnv (internal/tui/app), TestClientsDoNotLinkDaemonInternals"
+  },
+  "ENV-05": {
+    "impl": "internal/mcp/pool.go SessionKey, entry (per-session instances), DropSession, DropSessionKey; internal/extensions/module/module.go viewFor, mcpOwner, dropSessionMCP, sessionsOfKey",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPoolRunsStdioServerPerSession (internal/mcp), TestMCPStdioServerPerSessionEnv"
+  },
+  "ENV-06": {
+    "impl": "internal/envx/childenv.go AIAgent, SessionEnv",
+    "notes": "Recorded in docs/differences-from-cc.md.",
+    "status": "done",
+    "tests": "TestHookChildEnvMatchesClaudeCode, TestBashChildEnv, TestSessionChildEnvRoute"
+  },
+  "ENV-07": {
+    "impl": "internal/hooks/run.go enrich (MainSession, Payload.wire), exec.go hookEnv; internal/extensions/module/hooks_runner.go MainSession",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSubagentHookInputCarriesMainSession (internal/hooks)"
+  },
+  "ENV-08": {
+    "impl": "internal/extensions/module/module.go idleSessionMCP (detach observer, turn end events); internal/application/sessions.go RegisterDetachObserver; internal/mcp/pool.go SessionStates, DropSession; internal/server/conn.go connGone, internal/application/sessions.go ClientGone (dropped connections)",
+    "notes": "A client whose last unix or WebSocket connection drops without session.detach and does not reconnect within 2 s is detached from every session (internal/server/conn.go connGone, internal/application/sessions.go ClientGone; feature detach_on_disconnect); the test closes the last client's connection and checks the process stops, and that it keeps running while another client stays attached.",
+    "status": "done",
+    "tests": "TestMCPStdioServerPerSessionEnv (internal/extensions/module)"
   }
 }

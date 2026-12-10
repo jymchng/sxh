@@ -353,6 +353,39 @@ func (h *Hub) remove(ci *ConnInfo) {
 	}
 }
 
+// live reports whether a client has a connection.
+func (h *Hub) live(clientID string) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return len(h.conns[clientID]) > 0
+}
+
+// clientGraceForDetach is how long a client whose last connection
+// dropped has to come back before its attachments are dropped (a
+// reconnecting client re-attaches in that time).
+var clientGraceForDetach = 2 * time.Second
+
+// connGone runs after a persistent connection (unix socket, WebSocket)
+// closed: when the client has no connection left after the grace, it is
+// detached from every session, as session.detach would (its idle MCP
+// processes stop). HTTP requests are one connection each and never
+// count.
+func (s *Server) connGone(ci *ConnInfo) {
+	id := ci.ClientID()
+	if id == "" || s.app == nil {
+		return
+	}
+	go func() {
+		time.Sleep(clientGraceForDetach)
+		if s.hub.live(id) || s.hub.isClosed() {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		s.app.ClientGone(ctx, id)
+	}()
+}
+
 // rename re-keys a connection after identity adoption.
 func (h *Hub) rename(oldID string, ci *ConnInfo) {
 	h.mu.Lock()
@@ -390,6 +423,14 @@ func (h *Hub) Connections() int {
 		n += len(m)
 	}
 	return n
+}
+
+// isClosed reports whether the daemon is shutting its connections down
+// (attachments then outlive the connections, for the restart).
+func (h *Hub) isClosed() bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.closed
 }
 
 func (h *Hub) closeAll() {

@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/envx"
+	"github.com/sxh-io/sxh/internal/version"
 )
 
 // raw is what a handler produced before its output is read: an exit
@@ -33,13 +33,14 @@ type raw struct {
 	plainIsJSON bool
 }
 
-// hookEnv is the environment of a command hook, as Claude Code 2.1.337
+// hookEnv is the environment of a command hook, as Claude Code 2.1.341
 // builds it: the daemon's, without the OpenTelemetry variables (OTEL_*
-// and CLAUDE_CODE_OTEL_DIAG_STDERR), plus the session's (CLAUDECODE,
-// CLAUDE_CODE_SESSION_ID, CLAUDE_CODE_CHILD_SESSION,
+// and CLAUDE_CODE_OTEL_DIAG_STDERR), plus the session's
+// (envx.SessionEnv with PlaceHook: CLAUDECODE, CLAUDE_CODE_SESSION_ID,
+// CLAUDE_CODE_ENTRYPOINT, AI_AGENT, CLAUDE_CODE_CHILD_SESSION,
 // CLAUDE_CODE_SESSION_ATTENDED, CLAUDE_PID, CLAUDE_EFFORT when the event
-// carries effort), the project directory and the plugin's (or skill's)
-// root; every Claude Code name comes with its SXH_ alias.
+// carries effort, the project directory, ...) and the plugin's (or
+// skill's) root; every Claude Code name comes with its SXH_ alias.
 func (r *Runner) hookEnv(h Hook, dir string, payload Payload, n int) []string {
 	var env []string
 	for _, kv := range envx.Environ() { // without credentials under CLAUDE_CODE_SUBPROCESS_ENV_SCRUB
@@ -55,21 +56,31 @@ func (r *Runner) hookEnv(h Hook, dir string, payload Payload, n int) []string {
 		env = append(env, kv)
 	}
 	pair := func(name, v string) { env = append(env, envx.Pair(name, v)...) }
-	env = append(env, "CLAUDECODE=1", "SXHCODE=1", "SXH_HOOK_EVENT="+h.Event)
-	if payload.SessionID != "" {
-		pair("CLAUDE_CODE_SESSION_ID", payload.SessionID)
+	vars := envx.SessionVars{SessionID: payload.SessionID, ProjectDir: dir, PID: os.Getpid(), Version: version.Version}
+	if payload.mainSession != "" {
+		vars.SessionID = payload.mainSession
+	} else if r != nil && r.MainSession != nil && payload.SessionID != "" {
+		if main := r.MainSession(payload.SessionID); main != "" {
+			vars.SessionID = main
+		}
 	}
-	pair("CLAUDE_CODE_CHILD_SESSION", "1")
-	attended := "0"
 	if r != nil && r.Attended != nil && r.Attended(payload.SessionID) {
-		attended = "1"
+		vars.Attended = true
 	}
-	pair("CLAUDE_CODE_SESSION_ATTENDED", attended)
-	pair("CLAUDE_PID", strconv.Itoa(os.Getpid()))
+	if r != nil && r.Entrypoint != nil {
+		vars.Entrypoint = r.Entrypoint(payload.SessionID)
+	}
+	if vars.Entrypoint == "" {
+		vars.Entrypoint = envx.EntrypointSDKCLI
+		if vars.Attended {
+			vars.Entrypoint = envx.EntrypointCLI
+		}
+	}
 	if payload.Effort != nil && payload.Effort.Level != "" {
-		pair("CLAUDE_EFFORT", payload.Effort.Level)
+		vars.Effort = payload.Effort.Level
 	}
-	pair("CLAUDE_PROJECT_DIR", dir)
+	env = append(env, envx.SessionEnv(envx.PlaceHook, vars)...)
+	env = append(env, "SXH_HOOK_EVENT="+h.Event)
 	if root := h.root(); root != "" {
 		pair("CLAUDE_PLUGIN_ROOT", root)
 	}

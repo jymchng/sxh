@@ -52,6 +52,38 @@ func (c *Client) SessionEnvSet(ctx context.Context, sessionID string, env map[st
 	return &out, nil
 }
 
+// Places of SessionChildEnv.
+const (
+	ChildEnvBash       = "bash"
+	ChildEnvHook       = "hook"
+	ChildEnvMCP        = "mcp"
+	ChildEnvStatusLine = "statusline"
+)
+
+// SessionChildEnv is the result of session.child_env.
+type SessionChildEnv struct {
+	SessionID string `json:"session_id"`
+	Place     string `json:"place"`
+	// Env holds the variables the session gives a child process at
+	// Place (CLAUDE_CODE_SESSION_ID, CLAUDECODE, CLAUDE_CODE_ENTRYPOINT,
+	// AI_AGENT, CLAUDE_PID, ... with their SXH_ names), as Claude Code
+	// sets them there.
+	Env map[string]string `json:"env"`
+}
+
+// SessionChildEnv returns the variables the session gives the child
+// processes it starts at place (ChildEnvBash, ChildEnvHook, ChildEnvMCP
+// or ChildEnvStatusLine): a client that runs a command for the session,
+// such as the statusLine command, sets them (feature
+// "session_child_env").
+func (c *Client) SessionChildEnv(ctx context.Context, sessionID, place string) (*SessionChildEnv, error) {
+	var out SessionChildEnv
+	if err := c.Do(ctx, "session.child_env", map[string]any{"session_id": sessionID, "place": place}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // SessionCwd is the result of session.cwd.set.
 type SessionCwd struct {
 	SessionID string `json:"session_id"`

@@ -15,7 +15,6 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
-	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/permissions"
@@ -389,22 +388,9 @@ func (s *Services) SessionSetEnv(ctx context.Context, sessionID string, env map[
 
 // EnvEffort names the variable that carries a session's effective effort
 // level into its shell commands (AGENT-19); Claude Code's name,
-// CLAUDE_EFFORT, is set too (envx).
+// CLAUDE_EFFORT, is set too (envx). childShellEnv (childenv.go) sets it
+// with the session's other variables.
 const EnvEffort = "SXH_EFFORT"
-
-// effortEnv exports the session's effective effort (its own, else the
-// settings default); nothing when none applies.
-func (s *Services) effortEnv(ctx context.Context, sessionID string) []string {
-	sess, err := s.SessionGet(ctx, sessionID)
-	if err != nil {
-		return nil
-	}
-	_, model := s.ModelSelection(sess)
-	if e := s.settingsEffort(sess, model); e != "" {
-		return envx.Pair(EnvEffort, e) // SXH_EFFORT and CLAUDE_EFFORT
-	}
-	return nil
-}
 
 // ---- working directory ----
 

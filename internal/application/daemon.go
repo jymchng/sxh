@@ -188,7 +188,7 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		shutdownCh:     make(chan struct{}),
 	}
 	s.registerCoreValidators()
-	s.RegisterShellEnvProvider(s.effortEnv)
+	s.RegisterShellEnvProvider(s.childShellEnv)
 
 	permSvc.SetTurnHook(func(sessionID, turnID string, to turn.Status) error {
 		return s.transitionTurnForApproval(sessionID, turnID, to)

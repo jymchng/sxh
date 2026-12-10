@@ -89,11 +89,21 @@ type Dialog interface {
 type CloseMsg struct {
 	ID    string
 	Toast string
+	// Done marks a dialog that closed with an outcome (blocked calls
+	// approved in /permissions): no dismissal text is shown for it.
+	Done bool
 }
 
 // Close returns a command producing CloseMsg.
 func Close(id, toast string) tea.Cmd {
 	return func() tea.Msg { return CloseMsg{ID: id, Toast: toast} }
+}
+
+// CloseDone closes a dialog that ends with an outcome of its own
+// (CloseMsg.Done): Claude Code 2.1.341 shows no "… dialog dismissed"
+// text for it, even mid-turn.
+func CloseDone(id string) tea.Cmd {
+	return func() tea.Msg { return CloseMsg{ID: id, Done: true} }
 }
 
 // Stack is the dialog stack; the top dialog owns keys.

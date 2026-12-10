@@ -57,6 +57,7 @@ type extensions struct {
 	configObs         []ConfigChangeObserver
 	configGates       []ConfigChangeGate
 	deleteObs         []SessionDeleteObserver // session_delete.go
+	detachObs         []DetachObserver        // sessions.go
 }
 
 // ConfigChange describes a settings change that applies to one session
