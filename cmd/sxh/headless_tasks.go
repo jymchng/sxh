@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 
@@ -47,7 +48,8 @@ func (c *ccOut) taskState() *ccTaskState {
 
 func (r headlessRun) taskMsg(subtype, taskID string, at state.Event, fields map[string]any) map[string]any {
 	msg := map[string]any{"type": "system", "subtype": subtype,
-		"uuid": ccUUID(r.sid, subtype, taskID, fmt.Sprint(at.Sequence), ccTime(at.At())), "session_id": r.sid}
+		"uuid": ccUUID(r.sid, subtype, taskID, fmt.Sprint(at.Sequence), ccTime(at.At())), "session_id": r.sid,
+		"written_at": ccTime(at.At())}
 	if taskID != "" {
 		msg["task_id"] = taskID
 	}
@@ -130,8 +132,18 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		}
 		delete(ts.ended, a.ChildID)
 		ts.started[a.ChildID] = true
+		prompt := a.Prompt
+		if prompt == "" && r.cc != nil {
+			// The Agent call's prompt.
+			var in struct {
+				Prompt string `json:"prompt"`
+			}
+			if json.Unmarshal(r.cc.calls[a.CallID].input, &in) == nil {
+				prompt = in.Prompt
+			}
+		}
 		f := map[string]any{"tool_use_id": a.CallID, "description": a.Description, "subagent_type": a.Type,
-			"is_backgrounded": a.Background, "task_type": "local_agent", "prompt": a.Prompt}
+			"is_backgrounded": a.Background, "task_type": "local_agent", "prompt": prompt}
 		if a.Depth > 0 {
 			f["spawn_depth"] = a.Depth
 		}
@@ -203,6 +215,10 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 			summary = fmt.Sprintf("Agent %q was stopped", label)
 		}
 		f := map[string]any{"tool_use_id": a.CallID, "status": notif, "output_file": "", "summary": summary}
+		if rep, ok := r.ccReport(a.ChildID); ok && notif == "completed" {
+			// Claude Code's summary is the report itself.
+			f["summary"], f["summary_is_report"], f["report_message_uuids"] = rep.text, true, []string{rep.uuid}
+		}
 		msg := r.taskMsg("task_notification", a.ChildID, e, f)
 		msg["output_file"] = "" // required by the schema, empty for an agent
 		if u := a.Usage; u != nil {

@@ -105,7 +105,7 @@ func TestHeadlessJSONResult(t *testing.T) {
 	// Claude Code's key names: modelUsage with camelCase members.
 	mu := res["modelUsage"].(map[string]any)
 	m1, m2 := mu["m1"].(map[string]any), mu["m2"].(map[string]any)
-	if m1["inputTokens"] != 200.0 || m1["contextWindow"] != 200000.0 || m1["costBasis"] != "priced" || m1["costUSD"] != 0.002 {
+	if m1["inputTokens"] != 200.0 || m1["contextWindow"] != 200000.0 || m1["costBasis"] != "list" || m1["costUSD"] != 0.002 {
 		t.Errorf("m1 = %v", m1)
 	}
 	if m2["outputTokens"] != 20.0 || m2["costUSD"] != 0.001 {
@@ -194,9 +194,16 @@ func TestHeadlessJSONErrors(t *testing.T) {
 		f.Emit(started, failed)
 	})
 	for _, want := range []string{`"subtype":"success"`, `"is_error":true`, `"terminal_reason":"api_error"`, `"api_error_status":529`,
-		`"api_error":"overloaded"`, `"result":"API Error: Repeated 529 Overloaded errors"`, `"safety_stops":0`, `"result_index":0`, `"written_at":"`} {
+		`"api_error":"overloaded"`, `"result":"API Error: Repeated 529 Overloaded errors"`, `"safety_stops":0`, `"result_index":0`, `"stop_reason":"stop_sequence"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("api error result lacks %s: %s", want, out)
+		}
+	}
+	// Claude Code's json result has no written_at, no
+	// model_usage_since_last_result, and no timing after an API error.
+	for _, absent := range []string{`"written_at"`, `"model_usage_since_last_result"`, `"ttft_ms"`} {
+		if strings.Contains(out, absent) {
+			t.Errorf("api error result has %s: %s", absent, out)
 		}
 	}
 	if code != 1 || strings.Contains(out, "req_1") {

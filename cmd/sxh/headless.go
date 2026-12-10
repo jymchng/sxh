@@ -281,6 +281,9 @@ func (r headlessRun) forwardChild(ctx context.Context, child, parent string) {
 			if r.forwardSub || it.ID == report || strings.HasPrefix(parent, "forked-command-") {
 				r.ccItem(it, parent)
 			}
+			if it.ID == report && r.cc != nil {
+				r.cc.reports()[child] = ccReport{uuid: ccUUID(it.ID), text: it.Text()}
+			}
 		}
 	}
 }
@@ -447,6 +450,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				if r.sxhEvents && r.format == formatStreamJSON {
 					r.streamEvents([]state.Event{e})
 				}
+				// A finished subagent's messages come before its
+				// task_updated and task_notification, as in Claude Code.
+				forwardFirst := r.format == formatStreamJSON && e.Type == "subagent.completed"
+				if forwardFirst {
+					r.forwardSubagent(ctx, s, e, subCalls)
+				}
 				r.ccEvent(s, e, turn.ID)
 				if e.Type == "agent.budget_halt" {
 					// Claude Code's stderr line: "Budget limit reached ($X
@@ -465,7 +474,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					if r.forwardSub && e.Decode(&p) == nil && p.Child != "" {
 						running[p.Child] = e.Type == "subagent.started"
 					}
-					r.forwardSubagent(ctx, s, e, subCalls)
+					if !forwardFirst {
+						r.forwardSubagent(ctx, s, e, subCalls)
+					}
 				}
 				if sub, msg, reason := r.limitHit(ctx, e, turn.ID, &calls, &cost, before); sub != "" {
 					_ = r.link.Cancel(context.Background(), r.sid, turn.ID)

@@ -303,6 +303,10 @@ func (r headlessRun) compactDone(ctx context.Context, s *state.Session, t *state
 	res := r.result(ctx, s, t.ID, "success", start, before)
 	empty := ""
 	res.Result, res.NumTurns, res.StopReason, res.LocalCommand = &empty, 0, nil, "compact"
+	// A local command's result (captured): no api_error_status,
+	// terminal_reason or timing.
+	res.APIError, res.Terminal = nil, ""
+	res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
 	res.Usage = usageOf(client.UsageTotals{})
 	r.finishCC(res)
 	return exitOK

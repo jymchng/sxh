@@ -98,6 +98,7 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		Type: "result", Subtype: subtype, SessionID: r.sid, TurnID: turnID,
 		DurationMS: time.Since(start).Milliseconds(), ModelUsage: map[string]ccModelUsage{},
 		Denials: []ccDenial{}, UUID: ccUUID(r.sid, turnID, "result"), Usage: usageOf(client.UsageTotals{}),
+		APIError: json.RawMessage("null"),
 	}
 	if r.cc != nil {
 		if len(r.cc.denials) > 0 {
@@ -139,13 +140,19 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		res.APIErrorKind = t.Metadata["error_api"]
 		res.APIErrorType = t.Metadata["error_type"]
 		if st, err := strconv.Atoi(t.Metadata["error_status"]); err == nil && st > 0 {
-			res.APIError = &st
+			res.APIError = json.RawMessage(strconv.Itoa(st))
 		}
+		stop := "stop_sequence" // Claude Code 2.1.339's api_error result (captured)
+		res.StopReason = &stop
 	} else if t != nil && t.Error != "" {
 		res.Errors = []string{t.Error}
 	}
 	res.WrittenAt = ccTime(time.Now())
 	r.ccResultExtras(&res, s)
+	if res.Terminal == "api_error" {
+		// No content arrived: Claude Code writes no timing.
+		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
+	}
 	after := r.usageSnap(ctx)
 	if after == nil {
 		return res
@@ -190,7 +197,8 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 	}
 	facts := r.modelFacts(ctx)
 	res.ModelUsage = modelUsageSince(after, runBase, facts)
-	res.ModelUsageSinceLast = modelUsageSince(after, lastBase, facts)
+	since := modelUsageSince(after, lastBase, facts)
+	res.ModelUsageSinceLast = &since
 	return res
 }
 
@@ -206,13 +214,14 @@ func (r headlessRun) ccResultExtras(res *ccResult, s *state.Session) {
 		res.FastModeDisabledReason = "sdk_opt_in_required"
 	}
 	if res.ModelUsageSinceLast == nil {
-		res.ModelUsageSinceLast = map[string]ccModelUsage{}
+		res.ModelUsageSinceLast = &map[string]ccModelUsage{}
 	}
 	c := r.cc
 	if c == nil {
 		return
 	}
 	res.SubagentStats = c.stats.snapshot()
+	res.BegunMessageIDs = c.begun
 	res.ResultIndex = c.results
 	c.results++
 	ms := func(t time.Time) *int64 {
@@ -257,6 +266,16 @@ func (r headlessRun) modelFacts(ctx context.Context) map[string]modelFact {
 			f.maxOutput = s.MaxOutput
 		}
 		f.providerType = types[s.Provider]
+		if f.window == 0 {
+			// A model sxh has no figures for: the window the daemon
+			// assumes (session.context; Claude Code's 1m default).
+			var c struct {
+				ContextWindow int `json:"context_window"`
+			}
+			if r.link.Call(ctx, "session.context", map[string]any{"session_id": r.sid}, &c) == nil {
+				f.window = c.ContextWindow
+			}
+		}
 		out[s.Provider+"/"+s.Model] = f
 	}
 	return out
@@ -293,13 +312,15 @@ func modelUsageSince(after, base *client.SessionUsage, facts map[string]modelFac
 		mu := ccModelUsage{InputTokens: d.Input, OutputTokens: d.Output, CacheReadInputTokens: d.CacheRead,
 			CacheCreationInputTokens: d.CacheWrite, CacheCreation5m: d.CacheWrite, ContextWindow: f.window,
 			MaxOutputTokens: f.maxOutput, CanonicalModel: m.Model, Provider: provider}
+		// Claude Code's costBasis: "list" for list prices, "unknown"
+		// for a model without a price.
 		switch usd, ok := d.CostUSD(); {
 		case ok && d.Priced:
-			mu.CostUSD, mu.CostBasis = &usd, "priced"
+			mu.CostUSD, mu.CostBasis = &usd, "list"
 		case ok:
 			mu.CostUSD, mu.CostBasis = &usd, "partly_priced"
 		default:
-			mu.CostBasis = "unpriced"
+			mu.CostBasis = "unknown"
 		}
 		out[m.Model] = mu
 	}
@@ -345,7 +366,9 @@ func replyText(s *state.Session, turnID string) string {
 		case state.ItemToolCall, state.ItemToolResult:
 			parts = nil
 		case state.ItemAssistant:
-			if t := strings.TrimSpace(it.Text()); t != "" {
+			// Claude Code keeps the text as the model wrote it
+			// (a trailing space included).
+			if t := it.Text(); strings.TrimSpace(t) != "" {
 				parts = append(parts, t)
 			}
 		}

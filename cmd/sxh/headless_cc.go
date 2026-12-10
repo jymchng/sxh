@@ -88,6 +88,12 @@ type ccOut struct {
 	// Code's num_turns is one more (each result is a loop turn, parallel
 	// calls included).
 	toolResults int64
+	// report is each forwarded subagent's report message (its
+	// task_notification's summary).
+	report map[string]ccReport
+	// begun lists the ids of the turn's streamed responses (the
+	// result's begun_message_ids with --include-partial-messages).
+	begun []string
 }
 
 // ccSub names the subagent an Agent call started.
@@ -262,7 +268,7 @@ func ccTime(t time.Time) string {
 // SessionStart or Setup hook line (Claude Code writes those first).
 func (c *ccOut) newTurn(init func() any) {
 	c.denials, c.lastUsage, c.stopReason = nil, nil, ""
-	c.toolResults = 0
+	c.toolResults, c.begun = 0, nil
 	c.turnStart, c.firstRequest, c.firstContent = time.Now(), time.Time{}, time.Time{}
 	c.denied = map[string]bool{}
 	c.pendingDenied = map[string]ccPendingDenial{}
@@ -948,7 +954,11 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			if c.mode != "default" && c.mode != "" || readOnlyTool(call.name) {
 				reason = "mode"
 			}
-			meta["permission_decision"] = map[string]any{"decision": "accept", "source": "config", "reason_type": reason}
+			decision := map[string]any{"decision": "accept", "source": "config", "reason_type": reason}
+			if call.name == "Agent" || call.name == "Task" {
+				delete(decision, "reason_type") // allowed by the tool itself, no rule or mode
+			}
+			meta["permission_decision"] = decision
 		}
 		msg := base("user", map[string]any{"role": "user", "content": []any{block}})
 		msg["tool_use_result"] = result
@@ -998,10 +1008,13 @@ func (r headlessRun) ccLocal(name, args, text string) {
 // turn. total_cost_usd is left out when a model of the run has no price
 // (ARCH-04: sxh ships no list prices).
 type ccResult struct {
-	Type          string                  `json:"type"`
-	Subtype       string                  `json:"subtype"`
-	IsError       bool                    `json:"is_error"`
-	APIError      *int                    `json:"api_error_status"`
+	Type    string `json:"type"`
+	Subtype string `json:"subtype"`
+	IsError bool   `json:"is_error"`
+	// APIError is api_error_status: the HTTP status of a provider
+	// failure, null for a model turn, absent for a local command (as
+	// Claude Code 2.1.339 writes it).
+	APIError      json.RawMessage         `json:"api_error_status,omitempty"`
 	DurationMS    int64                   `json:"duration_ms"`
 	DurationAPIMS int64                   `json:"duration_api_ms"`
 	NumTurns      int64                   `json:"num_turns"`
@@ -1027,7 +1040,8 @@ type ccResult struct {
 	FirstContentFrameMS *int64 `json:"first_content_frame_ms,omitempty"`
 	// ModelUsageSinceLast is modelUsage since the previous result of
 	// the run.
-	ModelUsageSinceLast map[string]ccModelUsage `json:"model_usage_since_last_result"`
+	// (stream-json only: Claude Code's json result has none).
+	ModelUsageSinceLast *map[string]ccModelUsage `json:"model_usage_since_last_result,omitempty"`
 	// APIErrorKind is Claude Code's api_error of a turn a provider
 	// failure ended (connection_failed, rate_limit, …).
 	APIErrorKind string `json:"api_error,omitempty"`
@@ -1040,6 +1054,8 @@ type ccResult struct {
 	QueuedTurnCount int    `json:"queued_turn_count"`
 	ResultIndex     int    `json:"result_index"`
 	WrittenAt       string `json:"written_at,omitempty"`
+	// BegunMessageIDs: the responses streamed (--include-partial-messages).
+	BegunMessageIDs []string `json:"begun_message_ids,omitempty"`
 	// Errors: the reasons of an error result (Claude Code's errors list).
 	Errors []string `json:"errors,omitempty"`
 	// StructuredOutput is the input of the turn's successful
@@ -1109,6 +1125,9 @@ func (r headlessRun) finishCC(res ccResult) {
 		r.writeLine(append(append([]any(nil), r.cc.collected...), res))
 		r.cc.collected = nil
 	case r.format == formatJSON:
+		// Claude Code's json result has no written_at and no
+		// model_usage_since_last_result.
+		res.WrittenAt, res.ModelUsageSinceLast = "", nil
 		r.writeLine(res)
 	}
 }
@@ -1323,12 +1342,24 @@ func (r headlessRun) ccStreamDelta(s *state.Session, e state.Event, itemID, delt
 	c := r.cc
 	st := &c.stream
 	if !st.started {
-		*st = ccStream{id: itemID, started: true, index: -1}
+		// The response's id: the assistant message's (its response_id),
+		// else the item's.
+		id := itemID
+		if it := s.Item(itemID); it != nil {
+			var resp struct {
+				ResponseID string `json:"response_id"`
+			}
+			if json.Unmarshal(it.Content, &resp) == nil && resp.ResponseID != "" {
+				id = resp.ResponseID
+			}
+		}
+		*st = ccStream{id: id, started: true, index: -1}
+		c.begun = append(c.begun, id)
 		ttft := int64(0)
 		if !c.turnStart.IsZero() {
 			ttft = max(time.Since(c.turnStart).Milliseconds(), 0)
 		}
-		r.streamEvent(e, map[string]any{"type": "message_start", "message": map[string]any{"id": itemID, "type": "message",
+		r.streamEvent(e, map[string]any{"type": "message_start", "message": map[string]any{"id": id, "type": "message",
 			"role": "assistant", "model": c.model, "content": []any{}, "stop_reason": nil, "stop_sequence": nil,
 			"usage": map[string]any{"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}}},
 			map[string]any{"ttft_ms": ttft, "thinking_display": "updates"})
@@ -1391,4 +1422,23 @@ func ccRetryError(kind string) string {
 		return kind
 	}
 	return "unknown"
+}
+
+// ccReport is a subagent's final report as forwarded.
+type ccReport struct{ uuid, text string }
+
+func (c *ccOut) reports() map[string]ccReport {
+	if c.report == nil {
+		c.report = map[string]ccReport{}
+	}
+	return c.report
+}
+
+// ccReport returns a forwarded subagent's report.
+func (r headlessRun) ccReport(child string) (ccReport, bool) {
+	if r.cc == nil {
+		return ccReport{}, false
+	}
+	rep, ok := r.cc.reports()[child]
+	return rep, ok
 }
