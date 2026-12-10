@@ -2,6 +2,7 @@ package host
 
 import (
 	"fmt"
+	"github.com/sxh-io/sxh/internal/modjs"
 	"sort"
 	"strings"
 	"sync"
@@ -258,3 +259,5 @@ func (p Pattern) Selects(name string) bool {
 
 // IsGlob reports whether the pattern is a glob or a negation.
 func (p Pattern) IsGlob() bool { return p.Name == "" || p.Negate }
+
+func init() { modjs.KnownEvents = KnownEvent }
