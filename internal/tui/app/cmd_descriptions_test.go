@@ -14,7 +14,8 @@ import (
 // commands sxh has (third-party shape, live capture 2026-12-08):
 // description, argument hint, aliases. Substitutions: "Claude" (the
 // assistant) → "the model", "Claude sessions" → "sxh sessions", "Claude
-// Code plugins" → "sxh plugins", CLAUDE.md → AGENTS.md for /init.
+// Code plugins" → "sxh plugins". /init is the daemon's bundled init skill
+// (internal/bundledskills: TestNewInitVariant).
 var ccCommands = map[string][3]string{
 	"add-dir":        {"Add a working directory", "<path>", ""},
 	"background":     {"Send this session to the background and free the terminal", "[prompt]", "bg"},
@@ -36,7 +37,6 @@ var ccCommands = map[string][3]string{
 	"goal":           {"Set a goal the model checks before stopping", "[<condition> | clear]", ""},
 	"help":           {"Show help and available commands", "[command]", ""},
 	"hooks":          {"View hook configurations for tool events", "", ""},
-	"init":           {"Initialize a new AGENTS.md file with codebase documentation", "", ""},
 	"keybindings":    {"Open your keyboard shortcuts file", "", ""},
 	"list-agents":    {"List subagents, teammates, and other sxh sessions you can message", "", "peers"},
 	"mcp":            {"Manage MCP servers", "[reconnect|enable|disable (<server>|all)]", ""},
@@ -83,7 +83,7 @@ func TestCommandDescriptionsCC(t *testing.T) {
 			t.Errorf("/%s aliases %q, want %q", name, a, want[2])
 		}
 	}
-	for _, n := range []string{"init", "statusline"} {
+	for _, n := range []string{"statusline"} {
 		if !got[n].Prompt {
 			t.Errorf("/%s is a prompt command in Claude Code", n)
 		}

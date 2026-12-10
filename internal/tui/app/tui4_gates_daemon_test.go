@@ -66,7 +66,7 @@ var tui4Gates = map[daemonlink.Gate][]string{
 var tui4Commands = []string{
 	"add-dir", "branch", "btw", "compact", "config", "context", "copy",
 	"diff", "effort", "export", "feedback", "fork", "hooks",
-	"init", "mcp", "memory", "model", "output-style", "plugin",
+	"mcp", "memory", "model", "output-style", "plugin",
 	"release-notes", "reload-plugins", "reload-skills", "remember",
 	"remove-dir", "rename", "resume", "rewind", "skills", "status",
 	"statusline", "theme", "usage",
