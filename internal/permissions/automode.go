@@ -54,10 +54,14 @@ type ClassifyResult struct {
 	// error or a timeout) rather than giving an unreadable answer.
 	CallFailed bool
 	Block      bool
-	Reason     string
-	Category   string
-	Stage      int
-	Model      string
+	// Ask: a tool.judge hook put the call to the person (Claude Code
+	// 2.1.339: "ask puts it to a person, a deny where nobody can be
+	// asked"); Reason is the prompt's.
+	Ask      bool
+	Reason   string
+	Category string
+	Stage    int
+	Model    string
 }
 
 // ClassifyFunc reviews one call. An error means no verdict.
@@ -355,6 +359,12 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 	res, cerr := ModsJudgeOf(ctx, creq, s.classify) // mods: tool.judge
 	if ctx.Err() != nil {
 		return true, false, "approval cancelled", ctx.Err()
+	}
+	if cerr == nil && res.Ask { // mods: a tool.judge hook asks the person
+		if r := strings.TrimSpace(res.Reason); r != "" {
+			v.Reason = r
+		}
+		return false, false, "", nil
 	}
 	if cerr != nil {
 		return noAnswer(res.Model, res.CallFailed, AutoUnavailableWhy(cerr))

@@ -109,11 +109,14 @@ func (m *Model) activeToken() token {
 	if q, ok := m.menuQuery(); ok {
 		return token{kind: menuSlash, start: 0, end: m.firstTokenEnd(), query: q}
 	}
-	if in, ok := m.argDraft(); ok {
-		return token{kind: menuArg, start: 0, end: len(m.buf), query: in}
-	}
+	// An "@" token at the caret opens the mention list also inside a slash
+	// command's arguments ("/goal @fi"), as Claude Code does: it wins over
+	// the argument list.
 	if t, ok := m.mentionToken(); ok {
 		return t
+	}
+	if in, ok := m.argDraft(); ok {
+		return token{kind: menuArg, start: 0, end: len(m.buf), query: in}
 	}
 	// The word ending at the caret (the caret must end it).
 	if m.cur < len(m.buf) && !unicode.IsSpace(m.buf[m.cur]) {

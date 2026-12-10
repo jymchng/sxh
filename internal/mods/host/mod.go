@@ -54,7 +54,11 @@ type Mod struct {
 	runSeq   int64
 	mkNext   goja.Callable
 	funcSeq  int64
+	foreign  map[*goja.Object]any // *FuncRef or Native
+	natives  map[Native]*goja.Object
 	register goja.Callable
+	// orderTail closes when the mod's last InOrder call settles.
+	orderTail chan struct{}
 
 	// mu guards hooks and the flags read off the loop.
 	mu          sync.Mutex
@@ -230,10 +234,20 @@ func (m *Mod) hostObject() *goja.Object {
 
 // export converts a value to plain data, keeping functions as handles.
 func (m *Mod) export(v goja.Value) (Value, error) {
-	return jsrt.ExportWith(m.vm, v, func(fn *goja.Object) any { return m.holdFunc(fn) })
+	return jsrt.ExportWith(m.vm, v, func(fn *goja.Object) any {
+		if n, ok := m.foreign[fn].(Native); ok {
+			return n
+		}
+		return m.holdFunc(fn)
+	})
 }
 
 func (m *Mod) holdFunc(fn goja.Value) *FuncRef {
+	if o, ok := fn.(*goja.Object); ok && m.foreign != nil {
+		if f, held := m.foreign[o].(*FuncRef); held {
+			return f
+		}
+	}
 	m.funcSeq++
 	m.funcs[m.funcSeq] = fn
 	return &FuncRef{ID: m.funcSeq, mod: m}
@@ -246,7 +260,110 @@ func (m *Mod) value(v Value) goja.Value {
 			return fn
 		}
 	}
-	return jsrt.Import(m.vm, v, true)
+	return jsrt.ImportWith(m.vm, v, true, m.importForeign)
+}
+
+// importForeign stands in for another mod's function (a handler in a
+// tree next(e) answered): a function here that runs it in its own mod,
+// exported again as the same handle, so the drawing keeps its owner.
+func (m *Mod) importForeign(v any) (goja.Value, bool) {
+	if n, ok := v.(Native); ok {
+		return m.importNative(n)
+	}
+	f, ok := v.(*FuncRef)
+	if !ok || f.mod == nil {
+		return nil, false
+	}
+	if f.mod == m {
+		// One of this mod's own functions, back from another mod.
+		if fn, held := m.funcs[f.ID]; held {
+			return fn, true
+		}
+	}
+	fn := m.vm.ToValue(func(call goja.FunctionCall) goja.Value {
+		args := make([]Value, len(call.Arguments))
+		for i, a := range call.Arguments {
+			args[i], _ = m.export(a)
+		}
+		p, resolve, reject := m.vm.NewPromise()
+		go func() {
+			r, err := f.Invoke(m.ctx, args...)
+			m.post(func() {
+				if err != nil {
+					m.loop.Settle(reject, m.newError(err.Error()))
+					return
+				}
+				m.loop.Settle(resolve, m.value(r))
+			})
+		}()
+		return m.vm.ToValue(p)
+	}).(*goja.Object)
+	m.keepForeign(fn, f)
+	return fn, true
+}
+
+// keepForeign records what a stand-in exports as (bounded: past 4096
+// the records start over, natives included).
+func (m *Mod) keepForeign(o *goja.Object, x any) {
+	if m.foreign == nil || len(m.foreign) > 4096 {
+		m.foreign = map[*goja.Object]any{}
+		m.natives = map[Native]*goja.Object{}
+	}
+	m.foreign[o] = x
+}
+
+// importNative builds a Native in this mod, once per Native.
+func (m *Mod) importNative(n Native) (goja.Value, bool) {
+	if o, ok := m.natives[n]; ok {
+		return o, true
+	}
+	src := n.NativeJS()
+	mk, err := jsrt.RunCached(m.vm, "native:"+src, src)
+	if err != nil {
+		return nil, false
+	}
+	f, ok := goja.AssertFunction(mk)
+	if !ok {
+		return nil, false
+	}
+	bridge := m.vm.ToValue(func(call goja.FunctionCall) goja.Value {
+		before := m.funcSeq
+		args := make([]Value, len(call.Arguments))
+		for i, a := range call.Arguments {
+			args[i], _ = m.export(a)
+		}
+		// The functions held for the arguments are let go once the
+		// answer is back in this mod (it holds them again by value).
+		release := func() {
+			for id := before + 1; id <= m.funcSeq; id++ {
+				delete(m.funcs, id)
+			}
+		}
+		ctx, cancel := context.WithTimeout(m.ctx, NativeTimeout)
+		r, err := n.NativeCall(ctx, args)
+		cancel()
+		if err != nil {
+			release()
+			jsrt.Throw(m.vm, "Error", err.Error())
+		}
+		v := m.value(r)
+		release()
+		return v
+	})
+	v, err := f(goja.Undefined(), bridge)
+	if err != nil {
+		return nil, false
+	}
+	o, ok := v.(*goja.Object)
+	if !ok {
+		return v, true
+	}
+	m.keepForeign(o, n)
+	if m.natives == nil {
+		m.natives = map[Native]*goja.Object{}
+	}
+	m.natives[n] = o
+	return o, true
 }
 
 func (m *Mod) invokeRef(ctx context.Context, id int64, args []Value) (Value, error) {

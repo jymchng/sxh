@@ -259,3 +259,112 @@ area 4's events: `Sink.Notice` → `mods.notice`, `Config.OnChange` →
 `mods.changed`, `Config.OnStateSet` → `mods.invalidate`. Capability
 strings (`mods`, `mods_render`, `mods_client`) are advertised by area 4
 in `runtime.capabilities` when its routes land.
+
+### 8.1 Area 4's protocol (published 2026-12-10)
+
+The methods, events and drawings are in
+[../protocol/mods.md](../protocol/mods.md); the SDK types in
+`pkg/client/mods.go`. The daemon side is `internal/mods/render`:
+
+```go
+ui := render.NewSession(sessionID, app.Events(), debugf, stderrf) // emitter: Durable + Ephemeral
+h, fails := host.Sessions.Open(ctx, id, host.Config{
+    Sink: ui.Sink(), OnStateSet: ui.OnStateSet, OnChange: ui.OnChange, ...}, specs)
+ui.Bind(h)                      // the ui, theme and audio nouns find it from c.Host()
+ui.Ask = func(ctx, e) (host.Value, error) { ... } // core of $.ui.ask's tool.call (area 2/3)
+defer ui.Close()
+```
+
+**The hot-reload question** (area 3 asks, area 5 draws):
+
+- `answer, err := ui.AskHotReload(ctx, dir, inTurn)` sends the durable
+  event `mods.hot_reload_question {session_id, question_id, dir?,
+  in_turn?}` and waits for the first `mods.hot_reload_answer
+  {session_id, question_id, answer}`, `answer` = `on` or `not_now`
+  (Esc is `not_now`). It then sends `mods.hot_reload_answered
+  {session_id, question_id, answer}` and the durable row
+  `∷ Mods: Turn on the mods Claude writes in this session? → Turn them on`
+  (or `→ Not now`). `ctx` ending (session closed) answers `not_now`.
+- The auto-mode row `∷ Mods: In this permission mode the mods Claude
+  writes turn on without asking.` is `ui.Notice("Mods", text)`.
+
+### 8.2 Area 4's changes to area 1's packages
+
+- `host.EventSpec.ValidateWith func(e, result Value) error` (api.go,
+  chain.go `validate`): a result check that sees the dispatch's `e`
+  (ui.render needs the site to word "a tree Pane refuses: …").
+- `internal/mods/host/exports_ui.go` (new): `Host.Hooks(event)
+  []HookInfo` (each hook's plugin, pattern and matcher, for `mods.list`
+  sites and keys), `FuncRef.Plugin()` (whose closure a drawn handler
+  is), `RegisterTestHelper(name, fn)` (kit helpers served from Go).
+- `testing.go` kit: `kit.helper(name, args)`; `testing.js`:
+  `$.ui.mount` and its handle (`drawn`, `find`, `findAll`, `press`,
+  `input`, `select`, `keepsBeneath`, `unmount`), and `$.ui.press`,
+  `$.ui.input`, `$.ui.select`, served by `internal/mods/render`.
+- `jsrt.ImportWith(vm, v, freeze, other)` and `Mod.importForeign`: a
+  handler of another mod inside a tree `next(e)` answered is imported
+  as a function that runs it in its own mod, and exported again as the
+  same handle (so an outer hook wrapping an inner Button keeps it).
+- `host.Method.InTests`: a method with no event of its own whose `Call`
+  only raises events through the host keeps its `Call` under `sxh
+  plugin test` (`$.ui.ask`, `$.ui.render`); `TestNouns` also keeps a
+  `Sync` method with a `Wrap` and no event (`$.ui.resolve`).
+- `host.Method.InOrder` (api.go; dollar.go `opCall`; mod.go
+  `orderTail`): a mod's calls of `InOrder` methods run their op event
+  and `Call` one after another in the order it made them, though not
+  awaited (`$.ui.toast`, `$.ui.status`, `$.ui.log`: "in logging
+  order"). It replaces the nouns' 250 ms ticket gate. Test:
+  `TestInOrderCalls`.
+- `host.Event.SkipPlugin` (api.go, chain.go `newDispatch`): skips every
+  hook of one mod (ui.resolve: a plugin's own hooks do not resolve its
+  own table).
+- `host.Native` and `host.NativeTimeout` (api.go; mod.go
+  `importNative`, `keepForeign`, `export`): a Go value a noun hands a
+  mod that stands there as a JS value built in the mod's runtime, and
+  exports back as itself; its `call` bridge runs `NativeCall`
+  synchronously on the mod's loop. `$.ui.resolve`'s tables cross mods
+  this way: the engine's constructors are built in each mod, and a
+  `ui.resolve` hook's own constructor runs in its mod. `importForeign`
+  also maps a mod's own handle back to its function.
+
+### 8.3 Refusal texts
+
+Taken from the 2.1.339 bundle where it has them (`render/elements.go`,
+`render/surface.go`, `nouns/ui.go`): the Button checks (`Button "<key>"
+hotkey must be one digit 0-9, …`, `plain is true or absent`, `role is
+"dismiss" or absent`, `label holds a control character`), the missing
+handler rows (`a Button without an onPress function; a render hook
+draws one with <Button key label onPress>`, and Input, Select,
+pressable Markdown), `<Tag> takes no children`, the `props must be`
+rows of Code, Markdown, Link, Progress, Client, Raster, Image and
+Select, `Code format is "source" or "diff"`, `Code startLine must be a
+positive integer`, `Progress value and max must be numbers`, `Link href
+longer than N characters as written`, `Select option "v" is listed
+twice; values are unique`, `options are { value: string, label?:
+string }`, `a drawing with a function where plain data goes; …`,
+`ui.open: title is a string, when given`, `backdrop takes no image: …`,
+the no-surface reason `no-surface: no surface is attached
+($.session.surfaces() is empty)`, and the ui.resolve rows (`something
+that is not a table of elements`, `an entry "X" that is not a
+constructor`, `the element constructor did not build an element`,
+`$.ui.resolve: <X> was withheld by a ui.resolve hook; it draws a
+fragment`, `$.ui.resolve takes a ui.render argument (…)`).
+
+sxh's own wording, where the bundle has no text or only pieces:
+
+- **Joined from bundle pieces** (the pieces are Claude Code's, the joins
+  sxh's): the too-narrow reason `waits unplaced (<w> columns (unasked
+  below <floor>[, an id the person opened before])): placed when the
+  person opens it, or when the terminal is widened to <floor> columns`;
+  the held pane `pane "<id>" is held by <plugin>: pick another id, or
+  wait until <plugin> closes it`.
+- **sxh's own**: `ui.open: id is 1-64 of letters, digits, _ or -`; `ui.open:
+  a focus pane opened from a hook holding a tool call, with no surface
+  attached, has no one to answer it: ask with $.ui.ask there`; `a plugin
+  holds at most 500 placed rows`; `theme.set takes { backdrop?,
+  overrideColorScheme?, colors?, sound?, style? }`; `Text wrap "<w>" is
+  not one of …`; `<Tag> props that are not an object`; `hover in a
+  <site>, …: take it out`; `a child that is null or undefined is not an
+  element`; `a tree nests deeper than <n>`; `Image <side> must be a whole
+  number from 1 to <n>`; `Raster columns/rows must be a whole number from
+  1 to <n>`; `Image alt must be a string` for an Image with no name.

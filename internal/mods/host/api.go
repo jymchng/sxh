@@ -116,6 +116,9 @@ type Event struct {
 	// resolved to ("" while core's answer stands). The engine names it
 	// beside a deny ("guard: …") as Claude Code does.
 	Writer *string
+	// SkipPlugin skips every hook of that mod (ui.resolve: a plugin's
+	// own hooks do not resolve its own table).
+	SkipPlugin string
 	// Exclude skips the hooks of one mod (the re-entry rule: a mod's `$`
 	// call is not heard by the hook that made it). Set by the host.
 	exclude *hookRef
@@ -169,6 +172,10 @@ type EventSpec struct {
 	// Validate checks a hook's result; its error text is the reason in
 	// "returned the wrong shape (<reason>)". Nil accepts any object.
 	Validate func(result Value) error
+	// ValidateWith, when set, is Validate with the dispatch's e as given
+	// (ui.render: the site's rules, worded "a tree <component>
+	// refuses: ..."). It takes the place of Validate.
+	ValidateWith func(e, result Value) error
 	// ByNameOnly: globs do not select it (tool.run, ui.key).
 	ByNameOnly bool
 	// Telemetry: `*` does not select it for an installed plugin.
@@ -264,6 +271,16 @@ type Method struct {
 	// the given arguments and returns its promise (or value). Use it to
 	// adapt callbacks or to add sync sugar in the mod's environment.
 	Wrap string
+	// InTests keeps Call under `sxh plugin test` for a method with no
+	// event of its own whose Call only raises events through the host
+	// ($.ui.ask raises tool.call, $.ui.render ui.render): the test's
+	// stubs then answer those events.
+	InTests bool
+	// InOrder: the mod's calls of InOrder methods take effect one after
+	// another in the order it made them (op event and Call), though the
+	// mod does not await them ($.ui.toast, status, log: "in logging
+	// order"). A call waits for the one before it to settle.
+	InOrder bool
 }
 
 // EventSame in Method.Event names the event "<noun>.<method>".
@@ -344,6 +361,21 @@ func (f *FuncRef) Release() {
 		f.mod.releaseRef(f.ID)
 	}
 }
+
+// Native is a value a noun hands a mod that stands there as a JS value
+// built in the mod's runtime ($.ui.resolve's element constructors).
+// NativeJS is the source of a function `(call) => value`, run once per
+// mod and Native; call(...args) runs NativeCall synchronously on the
+// mod's loop (bounded by NativeTimeout), its arguments exported and its
+// answer imported. Exported again, the value is the same Native. A
+// Native is a map key: it must be comparable.
+type Native interface {
+	NativeJS() string
+	NativeCall(ctx context.Context, args []Value) (Value, error)
+}
+
+// NativeTimeout bounds one synchronous NativeCall.
+const NativeTimeout = 5 * time.Second
 
 // Refusal is an error shown as written (a `{ deny }` reason, a policy
 // refusal), not prefixed by the plugin and member.

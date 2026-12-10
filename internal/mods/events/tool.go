@@ -885,7 +885,8 @@ func registerJudge(*application.Services) {
 		e.Set("approver", "classifier")
 		var coreRes permissions.ClassifyResult
 		var coreErr error
-		r, err := h.Dispatch(ctx, host.Event{Name: "tool.judge", Input: e, AgentID: agentID, Core: func(ctx context.Context, _ host.Value) (host.Value, error) {
+		var writer string
+		r, err := h.Dispatch(ctx, host.Event{Name: "tool.judge", Input: e, AgentID: agentID, Writer: &writer, Core: func(ctx context.Context, _ host.Value) (host.Value, error) {
 			coreRes, coreErr = classify(ctx, req)
 			switch {
 			case coreErr != nil:
@@ -906,15 +907,20 @@ func registerJudge(*application.Services) {
 			if coreRes.Block && (reason == "" || reason == coreRes.Reason) {
 				return coreRes, nil
 			}
+			if writer != "" && reason != "" {
+				reason = writer + ": " + reason
+			}
 			return permissions.ClassifyResult{Block: true, Reason: reason, Category: "plugin", Model: coreRes.Model}, nil
 		}
 		if coreErr != nil && (reason == "" || reason == coreErr.Error()) {
 			return coreRes, coreErr
 		}
-		if reason == "" {
-			reason = "a plugin asks the person"
+		// A hook's ask puts the call to the person (a deny where nobody
+		// can be asked: the prompt path settles that).
+		if reason != "" && writer != "" {
+			reason = writer + ": " + reason
 		}
-		return permissions.ClassifyResult{Model: coreRes.Model}, fmt.Errorf("%s", reason)
+		return permissions.ClassifyResult{Ask: true, Reason: reason, Model: coreRes.Model}, nil
 	}
 }
 

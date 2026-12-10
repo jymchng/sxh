@@ -221,7 +221,7 @@ func TestSkillOfferJudge(t *testing.T) {
 export const register = (on) => {
   on('skill.prompt', ($, e) => ({ text: e.text + '\n(' + e.source + ')' }))
   on('tool.offer', { tool: 'WebFetch' }, () => ({ isOffered: false }))
-  on('tool.judge', { tool: 'Bash' }, ($, e) => e.input.command === 'curl' ? { decision: 'deny', reason: 'no network' } : { decision: 'allow' })
+  on('tool.judge', { tool: 'Bash' }, ($, e) => e.input.command === 'curl' ? { decision: 'deny', reason: 'no network' } : e.input.command === 'push' ? { decision: 'ask', reason: 'pushing?' } : { decision: 'allow' })
 }`})
 	if got := modsSkillPrompt(context.Background(), "ev-misc", extensions.Skill{Name: "s", Scope: extensions.ScopeUser}, "", "do it"); got != "do it\n(userSettings)" {
 		t.Fatalf("skill: %q", got)
@@ -242,11 +242,14 @@ export const register = (on) => {
 	req := func(cmd string) permissions.ClassifyRequest {
 		return permissions.ClassifyRequest{Check: tools.CheckRequest{SessionID: "ev-misc", Tool: "Bash", Input: json.RawMessage(`{"command":"` + cmd + `"}`)}}
 	}
-	if r, err := permissions.ModsJudgeOf(context.Background(), req("curl"), classify); err != nil || !r.Block || r.Reason != "no network" {
+	if r, err := permissions.ModsJudgeOf(context.Background(), req("curl"), classify); err != nil || !r.Block || r.Reason != "m: no network" {
 		t.Fatalf("judge deny: %+v %v", r, err)
 	}
 	if r, err := permissions.ModsJudgeOf(context.Background(), req("ls"), classify); err != nil || r.Block {
 		t.Fatalf("judge allow: %+v %v", r, err)
+	}
+	if r, err := permissions.ModsJudgeOf(context.Background(), req("push"), classify); err != nil || !r.Ask || r.Reason != "m: pushing?" {
+		t.Fatalf("judge ask: %+v %v", r, err)
 	}
 }
 

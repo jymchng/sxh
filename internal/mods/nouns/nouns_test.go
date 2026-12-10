@@ -25,17 +25,17 @@ func (s *sink) Notice(p, t string) { s.mu.Lock(); s.lines = append(s.lines, p+":
 func (s *sink) Debug(string)       {}
 func (s *sink) Stderr(string)      {}
 
-// session is a host whose one mod is src, in a workspace folder.
-type session struct {
+// modSession is a host whose one mod is src, in a workspace folder.
+type modSession struct {
 	h   *host.Host
 	cwd string
 	cfg string
 }
 
-func newSession(t *testing.T, mods map[string]string) *session {
+func newSession(t *testing.T, mods map[string]string) *modSession {
 	t.Helper()
 	base := t.TempDir()
-	s := &session{cwd: filepath.Join(base, "ws"), cfg: filepath.Join(base, "cfg")}
+	s := &modSession{cwd: filepath.Join(base, "ws"), cfg: filepath.Join(base, "cfg")}
 	_ = os.MkdirAll(s.cwd, 0o755)
 	_ = os.MkdirAll(s.cfg, 0o755)
 	s.h = host.New(host.Config{Session: host.SessionInfo{ID: "s1", Cwd: s.cwd, Surface: "terminal", IsInteractive: true, ConfigDir: s.cfg}, Sink: &sink{}})
@@ -59,7 +59,7 @@ func newSession(t *testing.T, mods map[string]string) *session {
 }
 
 // run raises command.run {command} and returns the answer's text.
-func (s *session) run(t *testing.T, command, args string) string {
+func (s *modSession) run(t *testing.T, command, args string) string {
 	t.Helper()
 	e := CommandRunInput(command, args, jsrt.NewObject("kind", "composer"), false, 80)
 	r, err := s.h.Dispatch(context.Background(), host.Event{Name: "command.run", Input: e, Core: func(ctx context.Context, e host.Value) (host.Value, error) {

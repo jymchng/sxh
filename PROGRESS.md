@@ -4,6 +4,29 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-10 12:30 CET: v0.1.77 released; mods area 1 merged; mods areas 2 to 5 running
+
+- **v0.1.77 released** (d1282b39; ci run 48509817428; release run 48511497768; 10 assets). It contains:
+  - `@` mentions as in Claude Code 2.1.339 (at10):
+    - the list above the prompt, the ranking and path completion;
+    - the request layout and the Read rows;
+    - deny-only permissions, with the owner's "Like Claude Code" decisions confirmed live;
+    - the `ReadMcpResourceTool` deny and the whole-file line count;
+  - the mods studies and their index (`docs/mods/README.md`, knowledge-base area 22).
+- **Mods area 1, the core runtime and loader** (mods1), is merged into dev. It covers:
+  - `internal/jsrt`, factored from workflow, whose behaviour is unchanged;
+  - `internal/modjs`: the esbuild bundle and the static scan, with the refusal texts verbatim;
+  - `internal/mods/host`: goja runtimes, tiers and matchers, `next`, budgets plus the watchdog (M1), the hook-skipped row (M4), reload, and `$.state`, `$.store` and `$.clock`;
+  - plugin discovery, `sxh plugin validate`, and `sxh plugin test` in bun's reporter format.
+  
+  Checks: its packages pass, as do the boundary test and TestRequestShapes. Costs are in `docs/mods/sxh-plan.md` §2.4: a load takes about 12 ms, and an unhooked event check about 100 ns.
+- **Running, in parallel, each in its own worktree:**
+  - **mods2:** tools, commands, config, classic hooks, and fs, http, process, env, settings and vcs. It also settles live area 1's two guesses: the marker for a plugin folder, and the userConfig and test failure texts.
+  - **mods3:** session, turn, prompt, model, agents and MCP. It also does the daemon wiring area 1 left: Collect, Sessions.Open, /clear, Hold/Flush at turn ends, and hot reload.
+  - **mods4:** the protocol (`mods.*` methods and events, the capabilities, the Sink to durable notices), the daemon side of the UI, themes (`isDrawn: false`), and `$.ui.mount` in the test kit.
+  - **mods5:** the TUI. Every surface is to match the 55 live captures: toasts, status entries, the band, panes, placed rows, render sites, the hot-reload dialog, key routing and Client modules.
+- **Follow-up queued:** Claude Code runs a stricter MCP check for prompts not typed in the composer. sxh's `turn.submit` cannot tell where a prompt came from yet.
+
 ## 2026-12-10 10:05 CET: v0.1.72 to v0.1.76 released; Mod API studied; mods area 1 and the @ mentions agent running
 
 - **Released**, each with 10 assets:

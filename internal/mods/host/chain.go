@@ -111,7 +111,7 @@ func (h *Host) newDispatch(ev Event) *dispatch {
 	}
 	d := &dispatch{h: h, spec: spec, ev: ev, origin: origin}
 	for _, hk := range h.chain(ev.Name) {
-		if hk == ev.exclude {
+		if hk == ev.exclude || (ev.SkipPlugin != "" && hk.mod.info.Name == ev.SkipPlugin) {
 			continue
 		}
 		// A person's hooks do not hear an organization mod's calls.
@@ -367,6 +367,9 @@ func fmtDur(d time.Duration) string {
 func (d *dispatch) validate(v Value) error {
 	if _, u := v.(jsrt.Undefined); u {
 		return errors.New("undefined; a hook returns its result or next(e)")
+	}
+	if d.spec.ValidateWith != nil {
+		return d.spec.ValidateWith(d.ev.Input, v)
 	}
 	if d.spec.Validate != nil {
 		return d.spec.Validate(v)

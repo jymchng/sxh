@@ -375,9 +375,25 @@ func (m *Mod) opCall(event, label string, input Value, args []Value, meth Method
 	}
 	c.onStateRead = onRead
 	p, resolve, reject := vm.NewPromise()
+	// An InOrder call queues behind the mod's previous one (the chain is
+	// extended here, on the loop, so the order is the call order).
+	var prev, done chan struct{}
+	if meth.InOrder {
+		prev, done = m.orderTail, make(chan struct{})
+		m.orderTail = done
+	}
 	go func() {
 		var v Value
 		var err error
+		if done != nil {
+			defer close(done)
+			if prev != nil {
+				select {
+				case <-prev:
+				case <-m.ctx.Done():
+				}
+			}
+		}
 		if event == "" {
 			c.Input = input
 			v, err = meth.Call(c)
