@@ -40,6 +40,16 @@ func waitFor(t *testing.T, what string, fn func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
+// stubNpm puts an npm that does nothing first on PATH.
+func stubNpm(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "npm"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
 func waitTurn(t *testing.T, d *daemontest.Daemon, sid, turnID, want string) {
 	t.Helper()
 	waitFor(t, "turn "+want, func() bool {
@@ -249,6 +259,10 @@ func TestL3ApprovalAuthorizationByRole(t *testing.T) {
 // rule of the daemon's database is no longer offered with a prompt;
 // permission.rules.add still creates one, and it can be removed.
 func TestL3GrantScopesAcrossRestart(t *testing.T) {
+	// The commands are npm's, but the real npm takes seconds to start
+	// (more under -race and a loaded machine), which outran the turn
+	// waits: a stub npm first on PATH answers at once.
+	stubNpm(t)
 	d := daemontest.Start(t, daemontest.Options{})
 	ctx := context.Background()
 	ws := filepath.Join(d.Dir, "ws")
