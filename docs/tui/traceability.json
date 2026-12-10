@@ -829,7 +829,7 @@
     "impl": "internal/tui/app/midturn.go (midTurnCommands: Claude Code 2.1.336 immediate commands plus sxh's steering commands run at once; others are queued and run after the turn); keys.go, shell.go (queueWhileBusy)",
     "notes": "Commands wait for the turn end unless Claude Code marks them immediate (list in docs/cc-parity/midturn-queue.md); /context waits as in CC. /usage (aliases /cost, /stats) and /effort exist now and run at once (internal/tui/app/midturn.go). Refreshed 2026-12-08: remaining gap: /autocompact does not exist on main (CMD-12). In flight: origin/worktree-agent-commands adds /autocompact and Claude Code 2.1.337's fullscreen immediates (add-dir, config, theme, diff always; help and background without arguments; CMD-65). | owner decision 2026-12-04: sxh-only commands (steer, msg, approvals, interrupt, unqueue, stop-agents, agents, todos, hub, back, profile) run at once mid-turn",
     "status": "partial",
-    "tests": "internal/tui/app: TestTUI5GoldenTasksPane (/tasks opens while turn-1 runs); internal/tui/app: TestMidTurnImmediateCommandRunsAtOnce, TestMidTurnCommandIsQueuedUntilTurnEnd; tests/tui (pty): TestQueuedCommandAndShellRunAfterTurn, internal/tui/app: TestSxhOnlyCommandsRunMidTurn"
+    "tests": "internal/tui/app: TestTUI5GoldenTasksPane (/tasks opens while turn-1 runs); internal/tui/app: TestMidTurnImmediateCommandRunsAtOnce, TestMidTurnCommandIsQueuedUntilTurnEnd; tests/tui (pty): TestQueuedCommandAndShellRunAfterTurn, internal/tui/app: TestSxhOnlyCommandsRunMidTurn; internal/tui/app: TestMidTurnCommandResultIsTransient; tests/tui (pty): TestImmediateCommandResultIsTransientMidTurn"
   },
   "CMD-53": {
     "impl": "internal/tui/commands/commands.go (Command: Name, Aliases, ArgHint, Description, Gate/Requires/Planned availability, Hidden, Run; Register rejects duplicates; Lookup, Entries, Availability, Suggest); the registry feeds the / menu (internal/tui/app/app.go menu items from commands.Entries), /help (cmd_help.go) and key bindings (`command:<name>` actions, internal/tui/keymap/config.go, internal/tui/app/keys.go); internal/tui/app/customcmds.go (daemon commands, skills and MCP prompts labelled `(project)`, `(user)`, `(skill)`, `(MCP)`) | internal/tui/commands (Complete, First, Prefixed), internal/tui/composer/menu.go (menuArgs), internal/tui/app/argcomplete.go",
@@ -1561,7 +1561,7 @@
     "impl": "internal/tui (TUI-4): cmd/sxh -n/--name (session.create name; session.update with -c/-r)",
     "notes": "-n names a new session, or renames the resumed one",
     "status": "done",
-    "tests": "cmd/sxh TestParseFlags, TestSelectSession"
+    "tests": "cmd/sxh TestParseFlags, TestSelectSession; internal/server: TestSessionCreateNameSource; tests/tui (pty): TestNameFlagShowsOnDivider"
   },
   "LAUNCH-04": {
     "impl": "internal/tui (TUI-4): cmd/sxh --fork-session (session.fork)",
@@ -2143,7 +2143,7 @@
     "impl": "plan mode denies write and shell tools (reason names exit_plan_mode) except read-only shell commands, which follow the rules; plan-mode system-prompt section; default_mode config | internal/tui (TUI-3)",
     "notes": "/plan [text] enters plan mode, plan-mode context builder (BE-A)",
     "status": "done",
-    "tests": "TestPlanCommand, TestLivePlanApproval; E2E TestPlanModeFlow | internal/permissions/policy_test.go:TestReadOnlyShellCommand, TestModeEnforcementMatrix; internal/permissions/l3_test.go:TestL3PlanModeShellAllowList; internal/interactions/l3_test.go:TestL3PlanApprovalRoundTrip"
+    "tests": "TestPlanCommand, TestLivePlanApproval; E2E TestPlanModeFlow | internal/permissions/policy_test.go:TestReadOnlyShellCommand, TestModeEnforcementMatrix; internal/permissions/l3_test.go:TestL3PlanModeShellAllowList; internal/interactions/l3_test.go:TestL3PlanApprovalRoundTrip; internal/permissions/policy_test.go: TestModeEnforcementMatrix (read-only shell commands run without asking, Claude Code 2.1.339), settings_keys_test.go: TestManagedRulesOnly"
   },
   "PLAN-02": {
     "impl": "internal/tui (TUI-3)",
@@ -4191,7 +4191,7 @@
   "CONF-179": {
     "impl": "internal/tui/app/automode_notice.go, footerlinks.go, subagent_statusline.go, spellcheck.go; internal/tui/composer (Mark.Spec); internal/tui/hub/panel.go; internal/usage, internal/providers/anthropic (ThinkingDisplay); internal/settings/status.go; internal/tui/app/chatview.go; internal/tui/transcript/chat.go; internal/tui/theme (briefLabelYou, briefLabelClaude); internal/tui/anim/clock.go (Stamp) | tui7 2026-12-10: teammateMode drives the TUI side of agent teams (internal/tui/app/teammate_panes.go: /config row while the session has agent teams; tmux panes running `sxh attach <teammate session>`, split, titled and coloured as Claude Code; fallback notice); keybindingFlavor stays a no-op as in Claude Code, whose word keys follow readline (internal/tui/composer/buffer.go isWordRune)",
     "status": "done",
-    "tests": "internal/tui/app: TestAutoModeEntryNotice, TestFooterLinks, TestSubagentStatusLine, TestSpellWords, TestSpellcheckUnderlines; internal/usage: TestAlwaysThinkingEnabled; internal/providers/anthropic: TestAnthropicThinkingSwitch; internal/settings: TestConfigDocKeyTable; internal/tui/app: TestDefaultViewChat; internal/tui/transcript: TestChatView, TestChatStamp, TestTeammatePanes, TestTeammatePaneFallback; internal/tui/composer: TestReadlineWords"
+    "tests": "internal/tui/app: TestAutoModeEntryNotice, TestFooterLinks, TestSubagentStatusLine, TestSpellWords, TestSpellcheckUnderlines; internal/usage: TestAlwaysThinkingEnabled; internal/providers/anthropic: TestAnthropicThinkingSwitch; internal/settings: TestConfigDocKeyTable; internal/tui/app: TestDefaultViewChat; internal/tui/transcript: TestChatView, TestChatStamp, TestTeammatePanes, TestTeammatePaneFallback; internal/tui/composer: TestReadlineWords; internal/tui/app: TestTeammateModeOverride (--teammate-mode, [overridden: X])"
   },
   "CONF-180": {
     "impl": "internal/settings/compact.go (TokensReminderModel, tokensReminderModels, TotalTokensReminder); internal/settings/status.go",
@@ -4429,7 +4429,7 @@
     "impl": "internal/application/session_title.go; internal/ccprompt/title.go; internal/providers (OutputSchema); no title request in -p (EntrypointHeadless); internal/application/smallfast.go claude-haiku-5-5 behind a base URL too",
     "notes": "Checked 2026-12-08.",
     "status": "done",
-    "tests": "internal/ccprompt: TestSessionTitleMatchesClaudeCode, TestParseSessionTitle; internal/providers/anthropic: TestOutputSchemaAsOutputConfig; internal/providers/openai: TestOutputSchemaAsResponseFormat; internal/server: TestSessionAutoName; internal/server: TestSessionAutoNameNotInPrintMode"
+    "tests": "internal/ccprompt: TestSessionTitleMatchesClaudeCode, TestParseSessionTitle; internal/providers/anthropic: TestOutputSchemaAsOutputConfig; internal/providers/openai: TestOutputSchemaAsResponseFormat; internal/server: TestSessionAutoName; internal/server: TestSessionAutoNameNotInPrintMode; parity teams.tui (a teammate message to the lead is a prompt for the title)"
   },
   "PROMPT-20": {
     "impl": "internal/application/plan_slug.go, plan_words.go; internal/interactions/plans.go",
@@ -5293,7 +5293,7 @@
     "impl": "cmd/sxh/headless_output.go (stream-json: system/init, each daemon event as {type:event, event}, result; message.delta only with --include-partial-messages, hook.* only with --include-hook-events), cmd/sxh/headless.go (runStream: --input-format stream-json, --replay-user-messages; --forward-subagent-text); events documented in docs/protocol.md and docs/protocol/*.md; wave 3F: stream-json task messages (cmd/sxh/headless_tasks.go) | cmd/sxh/headless_cc.go (ccHookProgress, initPlaces, api_error result fields) | 2026-12-10 (headless7): cmd/sxh/headless_cc.go (init capabilities/fast_mode/ultrathink/messaging_socket_path, apiKeySource from model.list auth_env, Claude Code's list orders; tool_use_result objects, tool_result_meta, subagent agent_id/subagent_type/task_description, stream_event message_start sequence, api_retry numbering), cmd/sxh/headless_output.go (result timings, subagent_stats, fast_mode_state, model_usage_since_last_result, full usage keys, firstParty, last text only), cmd/sxh/printcmds.go (/context markdown with context_usage, /compact status and compact_boundary, /model, /cost)",
     "notes": "New entry 2026-12-08 (was MISSING). sxh event names over the daemon stream (adapted). Missing: (1) system/init carries only session_id and turn_id (Claude Code: model, tools, permissionMode, mcp_servers, plugins, cwd, …); (2) the result has no permission_denials (denied calls are not listed; sxh lists pending_approvals); (3) assistant/user messages are not emitted in Claude Code's message shape for the main thread (only forwarded subagents); (4) hook events are not streamed before init and SessionStart/Setup hooks are not always streamed; (5) no prompt_suggestion or permission_denied messages. | 2026-12-09 (headless6): items (1)-(5) are closed: system/init carries Claude Code 2.1.339's keys (model, tools, permissionMode, mcp_servers, plugins, cwd, original_cwd, additional_directories, memory_paths, sandbox_enabled, terminal_slash_commands, analytics/product feedback off, served_by_anthropic false, written_at); the result lists permission_denials; assistant/user messages use Claude Code's shapes; SessionStart hooks stream before init always, other hook events with --include-hook-events as hook_started/hook_progress/hook_response sharing one hook_id; prompt_suggestion and permission_denied are written; api_retry messages; a provider failure ends as Claude Code's api_error result. sxh event names over the daemon stream stay behind --include-sxh-events (owner decision, docs/differences-from-cc.md). | 2026-12-10 (headless7): parity harness findings 13-20 closed in cmd/sxh; left open: request_id and the API message id (not known to the client), capabilities is empty (no SDK control protocol), the daemon's tool/skill/agent/plugin sets. | 2026-12-10 (worktree-agent-wire7): api_retry numbers retries from 1, max_retries is the retry limit, a 5xx is server_error (parity harness errors/*-recovers).",
     "status": "done",
-    "tests": "cmd/sxh: TestHeadlessStreamJSON, TestHeadlessJSONResult, TestStreamJSONUserText, TestForwardSubagentText, TestLaunchValidationErrors, TestStreamJSONTaskMessages; cmd/sxh: TestStreamJSONHookAndRetryMessages, TestPrintStreamJSONDeniedCall, TestHeadlessJSONErrors (api_error result); cmd/sxh: TestHeadlessPrintsLastText, TestCompactionContentText, TestCCRetryError; tests/parity: the print-mode scenarios (.text, .json, .stream-json)"
+    "tests": "cmd/sxh: TestHeadlessStreamJSON, TestHeadlessJSONResult, TestStreamJSONUserText, TestForwardSubagentText, TestLaunchValidationErrors, TestStreamJSONTaskMessages; cmd/sxh: TestStreamJSONHookAndRetryMessages, TestPrintStreamJSONDeniedCall, TestHeadlessJSONErrors (api_error result); cmd/sxh: TestHeadlessPrintsLastText, TestCompactionContentText, TestCCRetryError; tests/parity: the print-mode scenarios (.text, .json, .stream-json); internal/providers/anthropic: TestAnthropicStreaming (message id and request id; items message_id/request_id, feature item_api_ids)"
   },
   "HEAD-08": {
     "impl": "internal/cli/doctor.go (`sxh doctor`: installation, versions and commit, daemon binary, daemon settings loaded as sxh-daemon loads them, session settings validated by the running daemon, providers, Claude Code's Invalid settings list; works without a running daemon); cmd/sxh-daemon/doctor.go (doctor-settings); TUI /doctor (CONF-135, CONF-136)",
@@ -5496,7 +5496,7 @@
   "CMD-71": {
     "status": "done",
     "impl": "internal/bundledskills (reference.go, init.go, keybindings_test.go); internal/extensions/module/bundled.go; internal/extensions/skills.go (listingDescription)",
-    "tests": "go test ./internal/bundledskills; go test ./internal/extensions -run TestSkillListing; go test ./internal/extensions/module -run 'TestBundled|TestClaudeAPISkillSwitch'; go test ./internal/tui/app -run 'Bundled|Init'",
+    "tests": "go test ./internal/bundledskills; go test ./internal/extensions -run TestSkillListing; go test ./internal/extensions/module -run 'TestBundled|TestClaudeAPISkillSwitch'; go test ./internal/tui/app -run 'Bundled|Init'; internal/tui/app: TestModelOnlySkillAnswer (model-only skills, commands.list model_only); internal/bundledskills: TestNewInitVariant (CLAUDE_CODE_NEW_INIT)",
     "notes": "docs/cc-parity/commands-audit.md; docs/differences-from-cc.md (Bundled skills: keybindings-help, claude-api, plugin-authoring, init)"
   },
   "CMD-72": {
@@ -5652,7 +5652,7 @@
   "NET-29": {
     "status": "done",
     "impl": "internal/providers/apierror.go DescribeAPIError; internal/runtime/agent/loop.go repeated-529 cutoff; internal/application/turnerror.go (error_* metadata, turn.failed error_message); dto Turn.error_message; feature turn_error_messages; docs/protocol/turns.md §5.1; internal/tui/transcript/failure.go apiErrorRows; internal/homestore/facts.go apiErrorRow; cmd/sxh/headless.go; internal/application/outputlimit.go modelDisplay (404 display name)",
-    "tests": "internal/providers: TestDescribeAPIError, TestDescribeAPIErrorOthers, TestDisabledOrganization, TestConnectionDroppedBehindProxy, TestRepeated529, TestFormatBytesAndWait; internal/tui/transcript: TestAPIErrorRows, TestAPIErrorMessageReduced; internal/homestore: TestAPIErrorMessageRow; internal/runtime/agent: TestLoopRepeated529; cmd/sxh: TestHeadlessTurnFailedAPIErrorText; internal/providers: TestModelNotFoundDisplayName",
+    "tests": "internal/providers: TestDescribeAPIError, TestDescribeAPIErrorOthers, TestDisabledOrganization, TestConnectionDroppedBehindProxy, TestRepeated529, TestFormatBytesAndWait; internal/tui/transcript: TestAPIErrorRows, TestAPIErrorMessageReduced; internal/homestore: TestAPIErrorMessageRow; internal/runtime/agent: TestLoopRepeated529; cmd/sxh: TestHeadlessTurnFailedAPIErrorText; internal/providers: TestModelNotFoundDisplayName; internal/application: TestTurnFailedCarriesErrorClass; internal/tui/app: TestErrorPlaceholder (turn.failed error_class)",
     "notes": "The 413 text is 2.1.337's (2.1.339's ending could not be recovered); no ' · auto-compact is off' suffix (the TUI lacks that state)."
   },
   "TOOL-114": {
