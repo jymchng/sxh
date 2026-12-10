@@ -4,12 +4,12 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/cli/cmdline"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/pkg/client"
@@ -22,24 +22,6 @@ import (
 //	config                     the rules in use as JSON
 //	critique [--model MODEL]   a model's feedback on the custom rules
 //	reset [-y]                 remove autoMode from the user settings
-
-const autoModeUsage = `Usage: sxh auto-mode [options] [command]
-
-Inspect or reset auto mode configuration
-
-Options:
-  -h, --help          Display help for command
-
-Commands:
-  config              Print the auto mode config in use as JSON: your settings
-                      where set, defaults otherwise
-  critique [options]  Get AI feedback on your custom auto mode rules
-  defaults [options]  Print the default auto mode environment, allow, soft_deny,
-                      and hard_deny rules as JSON
-  help [command]      display help for command
-  reset [options]     Reset auto mode to its defaults by removing the autoMode
-                      section from your user settings file
-`
 
 func init() { Commands = append(Commands, "auto-mode") }
 
@@ -87,86 +69,115 @@ type autoModeResetView struct {
 	Removed bool `json:"removed"`
 }
 
-// autoModeCmd runs `sxh auto-mode …` and returns the exit status.
-func autoModeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) == 0 || args[0] == "" || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
-		fmt.Fprint(stdout, autoModeUsage)
-		return 0
+// autoModeTree is the `auto-mode` command with Claude Code's
+// subcommands, options and help (commander's parsing and errors).
+func autoModeTree(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer) *cmdline.Command {
+	rules := func() (autoModeRules, error) {
+		var r autoModeRules
+		err := autoModeCall(ctx, "permission.auto_mode.rules", map[string]any{}, &r)
+		return r, err
 	}
-	verb, args := args[0], args[1:]
-	fs := flag.NewFlagSet("auto-mode "+verb, flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	switch verb {
-	case "defaults":
-		label := fs.String("label", "", "show only rules whose label starts with this prefix (case-insensitive)")
-		if fs.Parse(args) != nil {
-			return 2
-		}
-		var rules autoModeRules
-		if err := autoModeCall(ctx, "permission.auto_mode.rules", map[string]any{}, &rules); err != nil {
-			fmt.Fprintln(stderr, "sxh: auto-mode:", err)
-			return 1
-		}
-		d := rules.Defaults
-		if *label != "" {
-			keep := func(in []string) []string {
-				out := []string{}
-				for _, r := range in {
-					if strings.HasPrefix(strings.ToLower(strings.TrimLeft(r, "*")), strings.ToLower(*label)) {
-						out = append(out, r)
+	return &cmdline.Command{
+		Name: "auto-mode", Summary: "Inspect or reset auto mode configuration", HelpCommand: true,
+		Commands: []*cmdline.Command{
+			{
+				Name: "config", AnyArgs: true, Summary: "Print the auto mode config in use as JSON: your settings where set, defaults otherwise",
+				Run: func(*cmdline.Parsed) int {
+					r, err := rules()
+					if err != nil {
+						fmt.Fprintln(stderr, "sxh: auto-mode:", err)
+						return 1
 					}
-				}
-				return out
-			}
-			d = autoModeRulesJSON{Allow: keep(d.Allow), SoftDeny: keep(d.SoftDeny), HardDeny: keep(d.HardDeny), Environment: keep(d.Environment)}
-		}
-		return rulesOut(stdout, d)
-	case "config":
-		if fs.Parse(args) != nil {
-			return 2
-		}
-		var rules autoModeRules
-		if err := autoModeCall(ctx, "permission.auto_mode.rules", map[string]any{}, &rules); err != nil {
-			fmt.Fprintln(stderr, "sxh: auto-mode:", err)
-			return 1
-		}
-		return rulesOut(stdout, rules.Config)
-	case "critique":
-		model := fs.String("model", "", "model to use")
-		if fs.Parse(args) != nil {
-			return 2
-		}
-		var rules autoModeRules
-		if err := autoModeCall(ctx, "permission.auto_mode.rules", map[string]any{}, &rules); err == nil && !rules.Custom {
-			fmt.Fprint(stdout, autoModeNoCustom)
-			return 0
-		}
-		fmt.Fprint(stdout, "Analyzing your auto mode rules…\n\n")
-		var out struct {
-			Custom bool   `json:"custom"`
-			Text   string `json:"text"`
-		}
-		err := autoModeCall(ctx, "permission.auto_mode.critique", map[string]any{"model": *model}, &out)
-		switch {
-		case err != nil:
-			fmt.Fprintf(stdout, "\nCouldn't analyze rules: %v\n", err)
-		case !out.Custom:
-			fmt.Fprint(stdout, autoModeNoCustom)
-		default:
-			fmt.Fprintln(stdout, strings.TrimSpace(out.Text))
-		}
-		return 0
-	case "reset":
-		yes := false
-		fs.BoolVar(&yes, "y", false, "skip the confirmation prompt")
-		fs.BoolVar(&yes, "yes", false, "skip the confirmation prompt")
-		if fs.Parse(args) != nil {
-			return 2
-		}
-		return autoModeReset(ctx, yes, stdin, stdout, stderr)
+					return rulesOut(stdout, r.Config)
+				},
+			},
+			{
+				Name: "critique", AnyArgs: true, Summary: "Get AI feedback on your custom auto mode rules",
+				Options: []*cmdline.Option{opt("--model <model>", "Model to use")},
+				Run: func(p *cmdline.Parsed) int {
+					if r, err := rules(); err == nil && !r.Custom {
+						fmt.Fprint(stdout, autoModeNoCustom)
+						return 0
+					}
+					fmt.Fprint(stdout, "Analyzing your auto mode rules…\n\n")
+					var out struct {
+						Custom bool   `json:"custom"`
+						Text   string `json:"text"`
+					}
+					err := autoModeCall(ctx, "permission.auto_mode.critique", map[string]any{"model": p.String("model")}, &out)
+					switch {
+					case err != nil:
+						fmt.Fprintf(stdout, "\nCouldn't analyze rules: %v\n", err)
+					case !out.Custom:
+						fmt.Fprint(stdout, autoModeNoCustom)
+					default:
+						fmt.Fprintln(stdout, strings.TrimSpace(out.Text))
+					}
+					return 0
+				},
+			},
+			{
+				Name: "defaults", AnyArgs: true, Summary: "Print the default auto mode environment, allow, soft_deny, and hard_deny rules as JSON",
+				Options: []*cmdline.Option{opt("--label <prefix>", "Show only rules whose label starts with this prefix (case-insensitive)")},
+				Run: func(p *cmdline.Parsed) int {
+					r, err := rules()
+					if err != nil {
+						fmt.Fprintln(stderr, "sxh: auto-mode:", err)
+						return 1
+					}
+					d := r.Defaults
+					if label := strings.ToLower(p.String("label")); label != "" {
+						keep := func(in []string) []string {
+							out := []string{}
+							for _, r := range in {
+								if strings.HasPrefix(strings.ToLower(strings.TrimLeft(r, "*")), label) {
+									out = append(out, r)
+								}
+							}
+							return out
+						}
+						d = autoModeRulesJSON{Allow: keep(d.Allow), SoftDeny: keep(d.SoftDeny), HardDeny: keep(d.HardDeny), Environment: keep(d.Environment)}
+					}
+					return rulesOut(stdout, d)
+				},
+			},
+			{
+				Name: "reset", AnyArgs: true, Summary: "Reset auto mode to its defaults by removing the autoMode section from your user settings file",
+				Options: []*cmdline.Option{opt("-y, --yes", "Skip the confirmation prompt")},
+				Run: func(p *cmdline.Parsed) int {
+					return autoModeReset(ctx, p.Has("yes"), stdin, stdout, stderr)
+				},
+			},
+		},
 	}
-	fmt.Fprintf(stderr, "error: unknown command '%s'\n", verb)
-	return 1
+}
+
+// autoModeCmd runs `sxh auto-mode …` and returns the exit status:
+// commander's errors (status 1) and help pages (stdout, status 0).
+func autoModeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return runTree(autoModeTree(ctx, stdin, stdout, stderr), args, stdout, stderr)
+}
+
+// runTree parses args as the arguments of cmd, a command of sxh, and
+// runs the subcommand they select. As commander: a help page asked for
+// goes to stdout (status 0); the command alone prints its help on
+// stderr, and an error its message, both with status 1.
+func runTree(cmd *cmdline.Command, args []string, stdout, stderr io.Writer) int {
+	root := &cmdline.Command{Name: "sxh", Commands: []*cmdline.Command{cmd}}
+	p, err := root.Parse(append([]string{cmd.Name}, args...))
+	if err != nil {
+		fmt.Fprintln(stderr, err.Error())
+		return 1
+	}
+	if p.Help {
+		fmt.Fprint(stdout, p.Command.Help(0))
+		return 0
+	}
+	if p.Command.Run == nil {
+		fmt.Fprint(stderr, p.Command.Help(0))
+		return 1
+	}
+	return p.Command.Run(p)
 }
 
 const autoModeNoCustom = "No custom auto mode rules found.\n\n" +

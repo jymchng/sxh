@@ -197,8 +197,9 @@ func (c *cli) init(args []string) int {
 		"--author": "author=", "--author-email": "email=", "--description": "description=",
 		"-f": "force", "--force": "force", "--with": "with...",
 	})
-	if err != nil || o.bools["help"] || len(o.pos) != 1 {
-		return c.usage("Usage: sxh plugin init|new [options] <name>\n\nScaffold a new plugin at ~/.sxh/skills/<name>/ (auto-loads next session as\n<name>@skills-dir)\n\nOptions:\n  --author <name>         Author name (default: git config user.name)\n  --author-email <email>  Author email (default: git config user.email)\n  --description <text>    Manifest description\n  -f, --force             Overwrite an existing .claude-plugin/ at the target\n  -h, --help              Display help for command\n  --with <components...>  Also scaffold: skills, agents, hooks, mcp, lsp,\n                          output-style, channel")
+	if err != nil {
+		fmt.Fprintln(c.err, err)
+		return 1
 	}
 	name := o.pos[0]
 	switch {
@@ -343,8 +344,9 @@ func (c *cli) tag(args []string) int {
 		"--dry-run": "dry", "-f": "force", "--force": "force", "-m": "message=", "--message": "message=",
 		"--push": "push", "--remote": "remote=",
 	})
-	if err != nil || o.bools["help"] || len(o.pos) > 1 {
-		return c.usage("Usage: sxh plugin tag [options] [path]\n\nCreate a {name}--v{version} git tag for a plugin release, validating that\nplugin.json and any enclosing marketplace entry agree\n\nOptions:\n  --dry-run            Print what would be tagged without creating it\n  -f, --force          Skip the dirty-working-tree and tag-already-exists checks\n  -h, --help           Display help for command\n  -m, --message <msg>  Tag annotation message (use %s for the version)\n  --push               Push the tag to --remote after creating it\n  --remote <name>      Remote to push to with --push (default: \"origin\")")
+	if err != nil {
+		fmt.Fprintln(c.err, err)
+		return 1
 	}
 	dir := c.cwd
 	if len(o.pos) == 1 {

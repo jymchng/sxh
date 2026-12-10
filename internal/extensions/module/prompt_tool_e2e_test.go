@@ -14,7 +14,8 @@ import (
 // permission_prompt_tool) has an MCP tool answer the permission prompts:
 // {"behavior":"allow"} runs the call, {"behavior":"deny","message":…}
 // denies it with the message, {"behavior":"allow","updatedInput":…}
-// runs the call with that input.
+// runs the call with that input. The model reads the deny message and
+// Claude Code's invalid-result text as they stand.
 func TestPermissionPromptTool(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, envOpts{configure: func(c *config.Config) {
@@ -30,13 +31,11 @@ func TestPermissionPromptTool(t *testing.T) {
 	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "permission_prompt_tool": "mcp__perm__permission"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "permission_prompt_tool": "Bash"}, nil); err == nil {
-		t.Fatal("a non-MCP tool was accepted")
-	}
 	e.d.Fake().SetSteps(
 		fake.ToolCallStep{CallID: "c1", Tool: "Bash", Args: json.RawMessage(`{"command":"env echo PERMITTED"}`)},
 		fake.ToolCallStep{CallID: "c2", Tool: "Bash", Args: json.RawMessage(`{"command":"env echo forbidden"}`)},
 		fake.ToolCallStep{CallID: "c3", Tool: "Bash", Args: json.RawMessage(`{"command":"env echo rewrite-me"}`)},
+		fake.ToolCallStep{CallID: "c4", Tool: "Bash", Args: json.RawMessage(`{"command":"env echo bad-answer"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
 	tr := e.run(e.c, sid, "run them")
@@ -48,6 +47,14 @@ func TestPermissionPromptTool(t *testing.T) {
 	// The tool's updatedInput replaces the call's input.
 	if !strings.Contains(all, "PERMITTED") || !strings.Contains(all, "the permission tool says no") || !strings.Contains(all, "REWRITTEN") {
 		t.Fatalf("model saw:\n%s", all)
+	}
+	// Claude Code 2.1.339's texts, as they stand: the tool's deny
+	// message, and its refusal of an answer that is neither.
+	if strings.Contains(all, "denied by permission policy") || strings.Contains(all, "the user said") {
+		t.Fatalf("the denials are worded:\n%s", all)
+	}
+	if !strings.Contains(all, "The permission prompt tool returned an invalid permission result. Expected {behavior: 'allow', updatedInput?: object} or {behavior: 'deny', message: string}.") {
+		t.Fatalf("no invalid-result text:\n%s", all)
 	}
 }
 

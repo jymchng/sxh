@@ -22,7 +22,7 @@ import (
 // to accept. The answers are Claude Code's own for that case.
 func acceptProgramCommand() *cmdline.Command {
 	return &cmdline.Command{
-		Name: "accept-program", Args: []cmdline.Arg{{Name: "[path]"}},
+		Name: "accept-program", StrictArgs: true, Args: []cmdline.Arg{{Name: "[path]"}},
 		Summary: "Let sxh run a moved or newly installed program, such as git or bwrap. With no path, list what changed.",
 		Run: func(p *cmdline.Parsed) int {
 			if len(p.Args) == 0 {
@@ -61,34 +61,50 @@ func pluginCommand() *cmdline.Command {
 // telemetry gateway. sxh talks to model providers directly (each with
 // its own key source), so there is no gateway to run.
 func gatewayCommand() *cmdline.Command {
-	return unavailable(&cmdline.Command{
+	c := unavailable(&cmdline.Command{
 		Name: "gateway", Summary: "Run the enterprise auth/telemetry gateway",
 		Options: []*cmdline.Option{
 			opt("--check <checks...>", "Run these checks (comma or space-separated) and exit without starting. Available: config"),
 			opt("--config <path>", "Path to gateway YAML config"),
 		},
 	}, "sxh has no enterprise gateway: sxh-daemon calls each provider directly, with the key source of its entry under \"providers\" in ~/.sxh/settings.json")
+	refuse := c.Run
+	c.Run = func(p *cmdline.Parsed) int {
+		if !p.Has("config") {
+			// commander's check of the required option comes first.
+			fmt.Fprintln(os.Stderr, "error: required option '--config <path>' not specified")
+			return 1
+		}
+		return refuse(p)
+	}
+	return c
 }
 
 // importCommand is `import [source]`. In Claude Code the command only
 // points at the /import dialog of an interactive session; sxh has no
 // importer for other agents' configuration.
 func importCommand() *cmdline.Command {
-	return unavailable(&cmdline.Command{
+	c := &cmdline.Command{
 		Name: "import", Args: []cmdline.Arg{{Name: "[source]", Desc: "Which agent to import from (codex, gemini, cursor)"}},
 		Summary: "Import config from another AI coding agent into sxh",
 		Options: []*cmdline.Option{
 			opt("--dry-run", "Show what would be imported without writing anything"),
 			{Flags: "--yes", Desc: "Skip the interactive picker. In non-interactive mode, pass --yes=<digest> from the `/import` preview.", EqOnly: true},
 		},
-	}, "sxh imports no configuration from other agents. sxh reads Claude Code's file formats under ~/.sxh and <project>/.sxh: copy settings.json, agents/, skills/ and commands/ there")
+	}
+	c.Run = func(*cmdline.Parsed) int {
+		// Claude Code 2.1.339's own text: the command is not built yet.
+		fmt.Fprintln(os.Stderr, "`sxh import` is not yet available in this build. Run `sxh` and use /mcp or edit ~/.sxh/settings.json directly.")
+		return 1
+	}
+	return c
 }
 
 // setupTokenCommand is `setup-token`: a long-lived token of a Claude
 // subscription. sxh has no account sign-in.
 func setupTokenCommand() *cmdline.Command {
 	return unavailable(&cmdline.Command{
-		Name: "setup-token", Summary: "Set up a long-lived authentication token (requires Claude subscription)",
+		Name: "setup-token", StrictArgs: true, Summary: "Set up a long-lived authentication token (requires Claude subscription)",
 	}, noSignIn)
 }
 

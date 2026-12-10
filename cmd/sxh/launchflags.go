@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -89,6 +90,9 @@ type launchFlags struct {
 	betas []string
 	// thinkingDisplay is --thinking-display (session config).
 	thinkingDisplay string
+	// fastMode is --fast-mode: "true", "false" or "" (session config
+	// fast_mode).
+	fastMode string
 	// prefill is --prefill (or --prefill-b64 decoded): text put in the
 	// prompt box of the terminal UI without being submitted.
 	prefill string
@@ -164,7 +168,9 @@ type launchFlags struct {
 // name is accepted and answers with one line (exit status 1). They are
 // not services of Anthropic's (see noService); each names what sxh
 // offers instead. The text follows "sxh: --flag: ".
-var notYet = map[string]string{}
+var notYet = map[string]string{
+	"proactivity": "sxh has no proactivity levels yet (Claude Code 2.1.339's ask, default and proactive); sessions follow their base instructions about asking questions, committing, pushing and pull requests",
+}
 
 // read fills the launch flags from the parsed command line and applies
 // Claude Code's validation (study 2.1). Errors are returned with their
@@ -181,6 +187,15 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	f.nonInteractive = print
 	f.betas = splitToolList(p.Strings("betas"))
 	f.thinkingDisplay = p.String("thinking-display")
+	// --fast-mode on|off: the session's fast mode (session config
+	// fast_mode, as /fast); another value leaves the settings' choice,
+	// as Claude Code ignores it.
+	switch p.String("fast-mode") {
+	case "on":
+		f.fastMode = "true"
+	case "off":
+		f.fastMode = "false"
+	}
 	f.prefill = p.String("prefill")
 	f.noSlash = p.Has("disable-slash-commands")
 	f.planRequired = p.Has("plan-mode-required")
@@ -226,18 +241,11 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 		f.jsonSchema = js
 	}
 	if a := strings.TrimSpace(p.String("agents")); a != "" {
-		if print && !strings.HasPrefix(a, "{") {
-			data, err := os.ReadFile(a)
-			if err != nil {
-				return fmt.Errorf("Error: --agents file %s: %v", a, err)
-			}
-			a = strings.TrimSpace(string(data))
+		agents, err := agentsFlag(a, print)
+		if err != nil {
+			return err
 		}
-		var obj map[string]any
-		if err := json.Unmarshal([]byte(a), &obj); err != nil {
-			return fmt.Errorf("Error: Invalid JSON provided to --agents: %v", err)
-		}
-		f.agents = a
+		f.agents = agents
 	}
 	// CLAUDE_CODE_PLUGIN_DIRS (SXH_PLUGIN_DIRS): more plugin folders, as
 	// --plugin-dir, separated like PATH.
@@ -361,7 +369,7 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 			return usagef("Error: Invalid session ID. Must be a valid UUID.")
 		}
 		if (p.Has("continue") || p.Has("resume")) && !p.Has("fork-session") {
-			return usagef("Error: --session-id can only be used with --continue or --resume if --fork-session is also specified.")
+			return usagef("Error: --session-id with --continue or --resume also needs --fork-session.")
 		}
 	}
 	if f.tmux && !p.Has("worktree") {
@@ -401,6 +409,40 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 		f.debug = &debugLog{filter: parseDebugFilter(p.String("debug")), path: p.String("debug-file"), stderr: p.Has("debug-to-stderr")}
 	}
 	return nil
+}
+
+// agentsFlag reads --agents: a JSON object of agent definitions, or with
+// --print the path of a file that holds one (a value that does not parse
+// as JSON). The errors are Claude Code's.
+func agentsFlag(value string, print bool) (string, error) {
+	if print && !strings.HasPrefix(value, "{") && !json.Valid([]byte(value)) {
+		data, err := os.ReadFile(value)
+		if err != nil {
+			return "", usagef("Error: --agents file not found: %s (a value that is not a JSON object is read as a file path)", value)
+		}
+		value = strings.TrimSpace(string(data))
+	}
+	invalid := func(msg string) (string, error) {
+		return "", usagef("Error: Invalid --agents configuration:\n%s", msg)
+	}
+	if msg := jsonParseError(value); msg != "" {
+		return invalid("invalid JSON: " + msg)
+	}
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(value), &obj); err != nil || obj == nil {
+		return invalid("Invalid input: expected record, received " + jsonKind([]byte(value)))
+	}
+	names := make([]string, 0, len(obj))
+	for name := range obj {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if k := jsonKind(obj[name]); k != "object" {
+			return invalid(name + ": Invalid input: expected object, received " + k)
+		}
+	}
+	return value, nil
 }
 
 // promptOrFile reads --<name> or --<name>-file (hidden in Claude Code's
@@ -464,6 +506,17 @@ func (f *launchFlags) before(o *options) (code int, done bool) {
 		if why, ok := notYet[key]; ok {
 			fmt.Fprintf(os.Stderr, "sxh: --%s: %s\n", key, why)
 			return exitError, true
+		}
+	}
+	if o.print {
+		// Claude Code checks the print-mode input before it does
+		// anything else: no daemon is started for a run that cannot go.
+		if msg := resumeOptionsError(o); msg != "" {
+			fmt.Fprintln(os.Stderr, msg)
+			return exitError, true
+		}
+		if code, done := readPrintInput(o, os.Stdin, os.Stderr); done {
+			return code, true
 		}
 	}
 	cwd, err := deepLinkCwd(o.parsed)
@@ -696,6 +749,9 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 		// output shows thinking (stream-json), "omitted" otherwise.
 		c["thinking_display"] = "updates"
 	}
+	if f.fastMode != "" {
+		c["fast_mode"] = f.fastMode
+	}
 	if f.ignoreTrust {
 		c["ignore_persisted_trust"] = "true"
 	}
@@ -791,6 +847,9 @@ func (f *launchFlags) needs() map[string]string {
 	}
 	if f.thinkingDisplay != "" {
 		n["--thinking-display"] = "thinking_display"
+	}
+	if f.fastMode != "" {
+		n["--fast-mode"] = "fast_mode"
 	}
 	if f.ignoreTrust {
 		n["--ignore-persisted-trust"] = "ignore_persisted_trust"
@@ -905,7 +964,7 @@ var configFlags = map[string]string{
 	"system_prompt": "--system-prompt", "system_prompt_replace": "--system-prompt", "append_system_prompt": "--append-system-prompt",
 	"tools": "--tools", "extensions": "--safe-mode", "reduced_mode": "--bare, --safe-mode", "auto_compact": "--autocompact", "auto_compact_ratio": "--autocompact",
 	"permission_mode": "--inherit-permission-mode", "mcp_config": "--mcp-config", "strict_mcp_config": "--strict-mcp-config",
-	"mcp_non_interactive": "--print", "betas": "--betas", "thinking_display": "--thinking-display", "ignore_persisted_trust": "--ignore-persisted-trust", "slash_commands": "--disable-slash-commands",
+	"mcp_non_interactive": "--print", "betas": "--betas", "thinking_display": "--thinking-display", "fast_mode": "--fast-mode", "ignore_persisted_trust": "--ignore-persisted-trust", "slash_commands": "--disable-slash-commands",
 	"plan_mode_required": "--plan-mode-required", "plan_mode_instructions": "--plan-mode-instructions",
 	"subagent_append_system_prompt": "--append-subagent-system-prompt",
 	"exclude_dynamic_sections":      "--exclude-dynamic-system-prompt-sections",
@@ -972,9 +1031,9 @@ func keysOf(m map[string]any) []string {
 // same name. The errors are Claude Code's.
 func mergeMCPConfigs(values []string) (string, error) {
 	servers := map[string]json.RawMessage{}
-	fail := func(msg string) (string, error) {
-		return "", usagef("Error: Invalid MCP configuration:\n%s", msg)
-	}
+	// As Claude Code, every value is checked and the errors of all of
+	// them are listed, one per line.
+	var problems []string
 	for _, v := range values {
 		data := []byte(v)
 		if !json.Valid(data) {
@@ -984,28 +1043,36 @@ func mergeMCPConfigs(values []string) (string, error) {
 			}
 			b, err := os.ReadFile(path)
 			if err != nil {
-				return fail("MCP config file not found: " + path)
+				problems = append(problems, "MCP config file not found: "+path)
+				continue
 			}
 			if !json.Valid(b) {
-				return fail("MCP config is not a valid JSON")
+				problems = append(problems, "MCP config is not a valid JSON")
+				continue
 			}
 			data = b
 		}
 		var obj map[string]json.RawMessage
 		if err := json.Unmarshal(data, &obj); err != nil || obj == nil {
-			return fail("Invalid input: expected object, received " + jsonKind(data))
+			problems = append(problems, "Invalid input: expected object, received "+jsonKind(data))
+			continue
 		}
 		raw, ok := obj["mcpServers"]
 		var m map[string]json.RawMessage
 		if !ok {
-			return fail("mcpServers: Invalid input: expected record, received undefined")
+			problems = append(problems, "mcpServers: Invalid input: expected record, received undefined")
+			continue
 		}
 		if err := json.Unmarshal(raw, &m); err != nil || m == nil {
-			return fail("mcpServers: Invalid input: expected record, received " + jsonKind(raw))
+			problems = append(problems, "mcpServers: Invalid input: expected record, received "+jsonKind(raw))
+			continue
 		}
 		for name, srv := range m {
 			servers[name] = srv
 		}
+	}
+	if len(problems) > 0 {
+		return "", usagef("Error: Invalid MCP configuration:\n%s", strings.Join(problems, "\n"))
 	}
 	b, err := json.Marshal(map[string]any{"mcpServers": servers})
 	return string(b), err

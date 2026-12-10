@@ -1,0 +1,112 @@
+{
+  "name": "permtool",
+  "description": "--permission-prompt-tool: an MCP tool answers the permission prompts of -p (deny with a message, an invalid answer, allow with updatedInput).",
+  "prompt": "parity permtool: run the three commands",
+  "args": [
+    "--mcp-config",
+    "perm.json",
+    "--permission-prompt-tool",
+    "mcp__perm__ask"
+  ],
+  "files": {
+    "perm.py": "import sys, json\n# The --permission-prompt-tool of the permtool scenario: denies a call\n# whose input says deny-me, answers garbage for bad-answer, allows the\n# rest with its input unchanged (updatedInput).\nfor line in sys.stdin:\n    try:\n        m = json.loads(line)\n    except Exception:\n        continue\n    mid, meth = m.get(\"id\"), m.get(\"method\")\n    if meth == \"initialize\":\n        r = {\"protocolVersion\": m[\"params\"].get(\"protocolVersion\", \"2025-06-18\"), \"capabilities\": {\"tools\": {}}, \"serverInfo\": {\"name\": \"perm\", \"version\": \"1\"}}\n    elif meth == \"tools/list\":\n        r = {\"tools\": [{\"name\": \"ask\", \"description\": \"Answer a permission prompt\", \"inputSchema\": {\"type\": \"object\", \"properties\": {\"tool_name\": {\"type\": \"string\"}, \"input\": {\"type\": \"object\"}, \"tool_use_id\": {\"type\": \"string\"}}, \"required\": [\"tool_name\", \"input\"]}}]}\n    elif meth == \"tools/call\":\n        a = m[\"params\"][\"arguments\"]\n        s = json.dumps(a[\"input\"])\n        if \"deny-me\" in s:\n            t = json.dumps({\"behavior\": \"deny\", \"message\": \"The parity tool says no.\"})\n        elif \"bad-answer\" in s:\n            t = json.dumps({\"behavior\": \"maybe\"})\n        else:\n            t = json.dumps({\"behavior\": \"allow\", \"updatedInput\": a[\"input\"]})\n        r = {\"content\": [{\"type\": \"text\", \"text\": t}]}\n    elif mid is None:\n        continue\n    else:\n        r = {}\n    sys.stdout.write(json.dumps({\"jsonrpc\": \"2.0\", \"id\": mid, \"result\": r}) + \"\\n\")\n    sys.stdout.flush()\n",
+    "perm.json": "{\"mcpServers\": {\"perm\": {\"command\": \"python3\", \"args\": [\"perm.py\"]}}}"
+  },
+  "modes": [
+    "text",
+    "stream-json"
+  ],
+  "ci": true,
+  "script": {
+    "rules": [
+      {
+        "name": "main-1",
+        "match": {
+          "prompt": "parity permtool",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "First one."
+            },
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "touch deny-me.txt",
+                "description": "Create deny-me.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "main-2",
+        "match": {
+          "prompt": "parity permtool",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Second one."
+            },
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "touch bad-answer.txt",
+                "description": "Create bad-answer.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "call",
+        "match": {
+          "prompt": "parity permtool",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Third one."
+            },
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "touch parity-marker.txt && echo created",
+                "description": "Create the marker file"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity permtool",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

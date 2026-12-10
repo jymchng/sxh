@@ -3,7 +3,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"math"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -60,9 +62,15 @@ func budgetArg(v string) error {
 	return nil
 }
 
-func thinkingTokensArg(v string) error {
-	if n, err := strconv.Atoi(strings.TrimSpace(v)); err != nil || n < 0 {
-		return errors.New("--max-thinking-tokens must be a whole number, 0 or more")
+// effortWarnings is where effortArg warns (stderr; tests replace it).
+var effortWarnings io.Writer = os.Stderr
+
+// effortArg is Claude Code's reading of --effort: an unknown level is a
+// warning printed as the option is read, and the session keeps its
+// default effort.
+func effortArg(v string) error {
+	if !contains(effortLevels, v) {
+		fmt.Fprintf(effortWarnings, "Warning: Unknown --effort value '%s' — ignoring it and using the default effort. Valid values: %s.\n", v, strings.Join(effortLevels, ", "))
 	}
 	return nil
 }
@@ -135,7 +143,7 @@ func rootOptions() []*cmdline.Option {
 		opt("--bg, --background", "Start the session in the background and return immediately. Prints the id that `sxh attach`, `logs`, `stop` and `rm` take; `sxh agents` lists them. With --resume <session-id>, continues that session in the background under the same ID"),
 		opt("--bare", "Minimal mode: skip hooks (those defined in settings and by installed plugins), plugin sync, auto-memory, background commands, and SXH.md auto-discovery. Sets SXH_SIMPLE=1. Only the MCP servers of --mcp-config connect, and the tools are Bash, Edit and Read unless --tools names others. Skills still resolve via /skill-name. Explicitly provide context via: --system-prompt[-file], --append-system-prompt[-file], --add-dir (SXH.md dirs), --mcp-config, --settings, --agents, --plugin-dir."),
 		opt("--betas <betas...>", "Beta headers to include in requests to Anthropic providers"),
-		opt("--brief", "Turn on the SendUserMessage tool, which the model uses to message you"),
+		opt("--brief", "Turn on the SendUserMessage tool, which sxh uses to message you"),
 		opt("--chrome", "Not available in sxh (there is no browser extension)"),
 		opt("--cloud [description|session_id|url]", "Not available in sxh (there are no cloud sessions; sessions run in sxh-daemon)"),
 		opt("-c, --continue", "Continue the most recent conversation in the current directory"),
@@ -145,7 +153,7 @@ func rootOptions() []*cmdline.Option {
 		opt("--desktop", "Not available in sxh (there is no desktop app)"),
 		opt("--disable-slash-commands", "Disable all skills and commands"),
 		opt("--disallowedTools, --disallowed-tools <tools...>", `Comma or space-separated list of tool names to deny (e.g. "Bash(git *) Edit")`),
-		opt("--effort <level>", "Effort level for the current session (low, medium, high, xhigh, max)"),
+		{Flags: "--effort <level>", Desc: "Effort level for the current session (low, medium, high, xhigh, max)", Check: effortArg},
 		opt("--environment <environment_id>", "Not available in sxh (there are no cloud sessions)"),
 		opt("--exclude-dynamic-system-prompt-sections", "Move the per-user sections of the system prompt (workspace root, instruction files, auto-memory directories and index) into the first user message. Improves prompt-cache reuse across users, machines and folders. Only applies with the default system prompt (ignored with --system-prompt). (default: false)"),
 		opt("--fallback-model <model>", "Models to fall back to when the main model is busy or unavailable (comma-separated, in order). The main model is tried again at the start of each turn."),
@@ -167,7 +175,7 @@ func rootOptions() []*cmdline.Option {
 		opt("--no-session-persistence", "Don't keep the session; it can't be resumed (only works with --print)"),
 		choice("--output-format <format>", `Output format (only works with --print): "text" (default), "json" (single result), or "stream-json" (realtime streaming)`, "text", "json", "stream-json"),
 		{Flags: "--permission-mode <mode>", Desc: "Permission mode to use for the session", Choices: permissionModes, Accept: []string{"default"}},
-		{Flags: "--permission-prompts <target>", Desc: `Who answers permission prompts with --print: "host" (another client of sxh-daemon: the prompt waits, and the run ends with status 11 naming it) or "none" (nobody: anything that would prompt is denied automatically; the permission mode still decides everything else)`,
+		{Flags: "--permission-prompts <target>", Desc: `Who answers permission prompts with --print: "host" (another client of sxh-daemon or --permission-prompt-tool) or "none" (nobody: anything that would prompt is denied automatically; the permission mode still decides everything else)`,
 			Choices: []string{"host", "none"}, Extra: `default: "host"`},
 		opt("--plugin-dir <path>", "Load a plugin from a directory or .zip for this session only; a folder of plugins loads each child (repeatable: --plugin-dir A --plugin-dir B.zip) (default: [])"),
 		opt("--plugin-url <url>", "Fetch a plugin .zip from a URL for this session only (repeatable: --plugin-url A --plugin-url B) (default: [])"),
@@ -186,10 +194,10 @@ func rootOptions() []*cmdline.Option {
 		opt("--system-prompt <prompt>", "System prompt to use for the session"),
 		choice("--system-prompt-snapshot <on|off>", "Record the system prompt once per conversation and reuse it verbatim on every request and resume. on (the default, except under --bare outside cloud and background sessions): the prompt is rendered on the conversation's first request — a --system-prompt or --append-system-prompt included — sent, and recorded; every later request and resume sends the record as-is, even when a later launch passes different text, until the conversation is compacted. off: never record; the prompt is rendered fresh every request (for iterating on prompt text).", "on", "off"),
 		opt("--teleport [session]", "Not available in sxh (there are no cloud sessions; resume with --resume)"),
-		{Flags: "--tmux", Desc: "Create a tmux session for the worktree (requires --worktree); a new window when sxh runs inside tmux. --tmux=classic is accepted and does the same (sxh has no iTerm2 panes).", EqOnly: true},
+		{Flags: "--tmux", Desc: "Create a tmux session for the worktree (requires --worktree); a new window when sxh runs inside tmux. --tmux=classic is accepted and does the same (sxh has no iTerm2 panes).", EqOnly: true, Accept: []string{"classic"}},
 		opt("--tools <tools...>", `Built-in tools to make available: "" for none, "default" for the default set, or tool names (e.g. "Bash,Edit,Read")`),
 		opt("--verbose", "Override the verbose setting"),
-		opt("-v, --version", "Output the version number"),
+		{Flags: "-v, --version", Desc: "Output the version number", Immediate: true},
 		opt("-w, --worktree [name]", "Create a git worktree for this session (optionally named)"),
 
 		// sxh's own options.
@@ -228,7 +236,6 @@ func rootOptions() []*cmdline.Option {
 		hidden("--channels <servers...>"),
 		hidden("--client-data-url <url>"),
 		hidden("--correlation-id <id>"),
-		hidden("--cowork"),
 		hidden("--dangerously-load-development-channels <servers...>"),
 		hidden("--deep-link-cwd-b64 <b64>"),
 		hidden("--deep-link-last-fetch <ms>"),
@@ -236,8 +243,8 @@ func rootOptions() []*cmdline.Option {
 		hidden("--deep-link-repo <slug>"),
 		hidden("--enable-auth-status"),
 		hidden("--enable-auto-mode"),
+		{Flags: "--fast-mode <on|off>", Hidden: true},
 		{Flags: "--forward-home-settings <true|false>", Hidden: true, Choices: []string{"true", "false", "1", "0"}},
-		hidden("--gateway-json"),
 		hidden("--hold-repository-while-parked"),
 		hidden("--host-auth-is-org-sign-in"),
 		hidden("--include-unsupported-models"),
@@ -246,15 +253,15 @@ func rootOptions() []*cmdline.Option {
 		hidden("--init-only"),
 		hidden("--initialize-fields <names>"),
 		hidden("--instruction-dirs <json>"),
+		hidden("--launch-model-request <request>"),
 		hidden("--lead-verify-key <time.key>"),
 		hidden("--maintenance"),
 		hidden("--managed-settings <json>"),
 		hidden("--managed-settings-in-initialize"),
-		{Flags: "--max-thinking-tokens <tokens>", Hidden: true, Check: thinkingTokensArg},
+		{Flags: "--max-thinking-tokens <tokens>", Hidden: true, Check: numberArg},
 		{Flags: "--max-turns <turns>", Hidden: true, Check: numberArg},
 		hidden("--metadata <key=value>"),
 		hidden("--on-branch <branch>"),
-		hidden("--organization-gateway"),
 		hidden("--parent-session-id <id>"),
 		hidden("--permission-prompt-tool <tool>"),
 		hidden("--plan-mode-instructions <instructions>"),
@@ -262,9 +269,12 @@ func rootOptions() []*cmdline.Option {
 		hidden("--plugin-dir-no-mcp <path>"),
 		hidden("--pool <pool_id>"),
 		hidden("--prefill <text>"),
+		{Flags: "--proactivity <level>", Hidden: true, Choices: []string{"ask", "default", "proactive"}},
 		hidden("--prefill-b64 <b64>"),
 		hidden("--project-config-root <dir>"),
 		// Claude Code scans these in argv (2.1.339, answers captured).
+		// --agent-teams is sxh's (Claude Code 2.1.337 scanned it; 2.1.339
+		// refuses it as unknown): it turns agent teams on.
 		hidden("--agent-teams"),
 		{Flags: "--teammate-mode <mode>", Hidden: true, Choices: []string{"auto", "tmux", "iterm2", "in-process"}},
 		{Flags: "--task-budget <tokens>", Hidden: true, Check: taskBudgetArg},
@@ -276,6 +286,7 @@ func rootOptions() []*cmdline.Option {
 		hidden("--ref <ref>"),
 		hidden("--remote [description|session_id|url]"),
 		hidden("--reply-on-resume"),
+		hidden("--runner-declares <names>"),
 		hidden("--resume-drops-turn <message id>"),
 		hidden("--resume-session-at <message id>"),
 		hidden("--rewind-files <user-message-id>"),
@@ -285,12 +296,15 @@ func rootOptions() []*cmdline.Option {
 		hidden("--system-prompt-file <file>"),
 		hidden("--team-name <name>"),
 		{Flags: "--thinking <mode>", Hidden: true, Choices: []string{"enabled", "adaptive", "disabled"}},
-		{Flags: "--thinking-display <display>", Hidden: true, Choices: []string{"summarized", "omitted"}},
+		{Flags: "--thinking-display <display>", Hidden: true, Choices: []string{"summarized", "omitted", "highlights"}},
 		hidden("--watch-artifact <artifact>"),
+		hidden("--watch-artifact-no-autoreact <artifact>"),
 		hidden("--workload <tag>"),
 		// Names Claude Code reads straight from the argument list.
 		hidden("--debug-to-stderr"),
 		hidden("--ignore-persisted-trust"),
+		// sxh's (Claude Code 2.1.337 scanned it; 2.1.339 has it on
+		// ultrareview only).
 		hidden("--trust-workspace"),
 		// sxh's earlier name of --linear.
 		hidden("--screen-reader"),
@@ -324,13 +338,13 @@ var noService = map[string]string{
 	"correlation-id":                     "sxh has no cloud sessions or self-hosted environments",
 	"attach-serve":                       "sxh has no cloud sessions",
 	"watch-artifact":                     "sxh has no hosted artifacts",
-	"gateway-json":                       "sxh has no Cloud gateway sign-in; providers authenticate with apiKeyEnv or apiKeyHelper in ~/.sxh/settings.json",
-	"organization-gateway":               "sxh has no organization gateway sign-in; providers authenticate with apiKeyEnv or apiKeyHelper in ~/.sxh/settings.json",
+	"watch-artifact-no-autoreact":        "sxh has no hosted artifacts",
+	"runner-declares":                    "sxh has no cloud sessions or self-hosted environments",
+	"launch-model-request":               "sxh has no SDK host process protocol; clients talk to sxh-daemon over its socket or HTTP transport (docs/protocol.md)",
 	"host-auth-is-org-sign-in":           "sxh has no Anthropic organization sign-in",
 	"enable-auth-status":                 "sxh has no account sign-in; `sxh auth status` prints each provider's key source",
 	"client-data-url":                    "sxh has no signed client configuration documents; models are configured per provider in ~/.sxh/settings.json",
 	"allow-other-models":                 "sxh has no signed client configuration documents; models are configured per provider in ~/.sxh/settings.json",
-	"cowork":                             "sxh has no cowork plugins directory",
 	"workload":                           "sxh sends no billing attribution header",
 	"sdk-url":                            "sxh has no SDK host stream; clients talk to sxh-daemon over its socket or HTTP transport (docs/protocol.md)",
 	"await-claim":                        "sxh has no SDK host process protocol; clients talk to sxh-daemon over its socket or HTTP transport (docs/protocol.md)",

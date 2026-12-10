@@ -90,12 +90,33 @@ func TestPluginValidateCLI(t *testing.T) {
 		t.Fatalf("broken plugin output:\n%s", s)
 	}
 
-	// Usage errors exit 2.
-	for _, args := range [][]string{nil, {"validate"}, {"bogus", "x"}, {"install"}, {"validate", "--nope", dir}, {"validate", dir, dir}} {
-		out.Reset()
-		if code := Run(args, &out, &out); code != 2 {
-			t.Errorf("args %q: exit %d, want 2", args, code)
+	// Command-line errors are commander's (Claude Code 2.1.339): status
+	// 1 with its message; the command alone prints its help on stderr;
+	// extra operands are ignored.
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "Usage: sxh plugin|plugins [options] [command]"},
+		{[]string{"validate"}, "error: missing required argument 'path'"},
+		{[]string{"bogus", "x"}, "error: unknown command 'bogus'"},
+		{[]string{"install"}, "error: missing required argument 'plugin'"},
+		{[]string{"validate", "--nope", dir}, "error: unknown option '--nope'"},
+		{[]string{"marketplace"}, "Usage: sxh plugin marketplace [options] [command]"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := Run(tc.args, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.HasPrefix(stderr.String(), tc.want) {
+			t.Errorf("args %q: exit %d, stdout %q, stderr %q; want 1 and %q", tc.args, code, stdout.String(), stderr.String(), tc.want)
 		}
+	}
+	out.Reset()
+	if code := Run([]string{"validate", dir, dir}, &out, &out); code != 0 {
+		t.Errorf("extra operand: exit %d\n%s", code, out.String())
+	}
+	// Help asked for goes to stdout with status 0.
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"install", "--help"}, &stdout, &stderr); code != 0 || !strings.HasPrefix(stdout.String(), "Usage: sxh plugin install|i [options] <plugin>") || stderr.Len() != 0 {
+		t.Errorf("install --help: exit %d\n%s%s", code, stdout.String(), stderr.String())
 	}
 }
 

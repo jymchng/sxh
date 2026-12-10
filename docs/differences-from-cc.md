@@ -97,6 +97,26 @@ footer status, spinner verbs, hyperlinks, ...) are members of one object,
 after Claude Code's rows ([configuration.md](configuration.md#interface-preferences)).
 Notifications are off until you turn them on (owner decision).
 
+## 4c. Command-line additions of sxh's own (2026-12-10)
+
+sxh's command line is Claude Code 2.1.339's
+([cc-parity/cli-flags.md](cc-parity/cli-flags.md) lists every option and
+command with its status). These are sxh's own; none duplicates a Claude
+Code option or command:
+
+- options: `--daemon-settings`, `--include-sxh-events`, `--linear`,
+  `--motion`, `--no-autostart`, `--no-shell-env`, `--profile`,
+  `--reduced-motion`, `--role`, `--socket`, `--theme`, `--workspace`;
+  hidden `--agent-teams` (turns agent teams on), `--trust-workspace`
+  (trusts the workspace for the run), `--screen-reader` (former name of
+  `--linear`) and `--config` (answers with the new settings place).
+  Claude Code 2.1.339 refuses those four as unknown options;
+- commands: `daemon`, `events`, `instructions`, `memory`, `message`,
+  `peers`, `permission`, `profile`, `session`, `turn`, `version`,
+  `worker`;
+- `sxh plugin eval --mock-server` (hidden): `plugin eval` runs the sxh
+  binary as a suite's mock MCP server.
+
 ## 5. No migration before 1.0 (owner decision)
 
 sxh is not at 1.0. When a file moves or a key is renamed, sxh enforces

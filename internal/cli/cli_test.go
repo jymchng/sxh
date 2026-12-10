@@ -14,7 +14,15 @@ import (
 // discovery reads from the environment.
 func isolate(t *testing.T) (xdg string) {
 	t.Helper()
-	home := t.TempDir()
+	// A short home: under a long TMPDIR, $XDG_RUNTIME_DIR/sxh/<id>/sxh.sock
+	// would pass the 103 bytes of a socket path, and runtimedir rightly
+	// refuses it (too_long).
+	home, err := os.MkdirTemp("/tmp", "sxhcli")
+	if err != nil {
+		home = t.TempDir()
+	} else {
+		t.Cleanup(func() { _ = os.RemoveAll(home) })
+	}
 	xdg = filepath.Join(home, ".config")
 	t.Setenv("HOME", home)
 	t.Setenv("SXH_CONFIG_DIR", filepath.Join(xdg, "sxh"))

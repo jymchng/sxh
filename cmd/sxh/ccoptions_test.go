@@ -1,0 +1,73 @@
+package main
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/cli/cmdline"
+)
+
+// sxhAdditions are sxh's own options and commands (docs/cc-parity/cli-flags.md
+// "sxh additions"); none duplicates one of Claude Code's.
+var sxhAdditions = map[string]bool{
+	"sxh --daemon-settings": true, "sxh --include-sxh-events": true, "sxh --linear": true, "sxh --motion": true,
+	"sxh --no-autostart": true, "sxh --no-shell-env": true, "sxh --profile": true, "sxh --reduced-motion": true,
+	"sxh --role": true, "sxh --socket": true, "sxh --theme": true, "sxh --workspace": true,
+	"sxh --agent-teams": true, "sxh --trust-workspace": true, "sxh --screen-reader": true, "sxh --config": true,
+	// Claude Code's usage "respawn <id>|--all" reads --all as a word;
+	// sxh declares it as the option it is.
+	"sxh respawn --all": true,
+}
+
+// sxhCommands are sxh's own commands (with their subcommands).
+var sxhCommands = map[string]bool{
+	"daemon": true, "events": true, "instructions": true, "memory": true, "message": true, "peers": true,
+	"permission": true, "profile": true, "session": true, "turn": true, "version": true, "worker": true,
+}
+
+// TestOptionsMatchClaudeCode: every option and command of Claude Code
+// 2.1.339 (root, hidden ones included, and each subcommand but mcp and
+// plugin, which their packages check, and auto-mode,
+// which internal/cli checks) is sxh's, and sxh has no other
+// but its documented additions.
+func TestOptionsMatchClaudeCode(t *testing.T) {
+	f, err := os.Open("../../docs/cc-parity/cc-2.1.339-options.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	cc, err := cmdline.ReadOptionRecord(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := rootCommand()
+	root.Link()
+	sx := cmdline.OptionSets(root, "sxh", "sxh mcp", "sxh plugin", "sxh auto-mode")
+	for p := range cc {
+		// Checked by their packages.
+		if strings.HasPrefix(p, "sxh mcp") || strings.HasPrefix(p, "sxh plugin") || strings.HasPrefix(p, "sxh auto-mode") {
+			delete(cc, p)
+		}
+	}
+	problems := cmdline.CompareOptions(cc, sx, "sxh", func(path, flag string) bool {
+		if flag == "" {
+			return sxhCommands[strings.Fields(path)[1]]
+		}
+		return sxhAdditions[path+" "+flag]
+	})
+	for a := range sxhAdditions {
+		i := strings.LastIndex(a, " ")
+		if !sx[a[:i]][a[i+1:]] {
+			problems = append(problems, "stale sxh addition: "+a)
+		}
+	}
+	for c := range sxhCommands {
+		if _, ok := sx["sxh "+c]; !ok {
+			problems = append(problems, "stale sxh command: "+c)
+		}
+	}
+	for _, p := range problems {
+		t.Error(p)
+	}
+}

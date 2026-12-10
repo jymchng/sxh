@@ -15,6 +15,9 @@ import (
 //	Error: --json-schema is not a valid JSON Schema: data/type must be equal to one of the allowed values, …
 func checkJSONSchemaFlag(text string) error {
 	var v any
+	if msg := jsonParseError(text); msg != "" {
+		return fmt.Errorf("Error: --json-schema is not valid JSON: %s", msg)
+	}
 	if err := json.Unmarshal([]byte(text), &v); err != nil {
 		return fmt.Errorf("Error: --json-schema is not valid JSON: %v", err)
 	}
