@@ -186,7 +186,7 @@ func (m *Model) openHub(root bool) {
 		DaemonVersion: m.o.Caps.Version, CanSubmit: m.o.Role.CanSubmit(), CanApprove: m.o.Role.CanApprove(),
 		Root: root, Live: m.feedLive(), Motion: m.o.Motion, Prefs: m.loadHubPrefs(),
 		Effort: m.s.Info().Config["effort"], Mode: m.s.PermissionMode(),
-		CanShell: m.gate(string(daemonlink.GateShell)), CanWorktree: m.gate(string(daemonlink.GateWorktreeSessions)),
+		CanShell: m.gate(string(daemonlink.GateShell)), CanWorktree: m.gate(string(daemonlink.GateWorktreeSessions)) || m.bgIsolates(),
 		NameSource: m.gate(string(daemonlink.GateNameSource)),
 		Intent:     m.gate(string(daemonlink.GateOverview)) && m.gate(string(daemonlink.GateOverviewIntent)),
 		Terminal:   m.gate(string(daemonlink.GateShellTerminal)),
@@ -587,13 +587,23 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				changes[k] = v
 			}
 		}
+		// Claude Code 2.1.341: a dispatched session starts in the
+		// workspace and moves into its own git worktree under
+		// .claude/worktrees/ before its first edit (the
+		// worktree.bgIsolation guard of a background session; nothing in
+		// a folder outside git). A daemon without it makes the worktree
+		// at once.
+		if r.Worktree && m.bgIsolates() {
+			changes["background"] = "true"
+		}
+		eager := r.Worktree && changes["background"] == nil
 		caps, environ := m.o.Caps, m.launchEnviron()
 		shellAsync := m.gate(string(daemonlink.GateShellAsync))
 		shellJob := m.gate(string(daemonlink.GateShellTerminal))
 		return async(func() func(*Model) tea.Cmd {
 			var info state.SessionInfo
 			var err error
-			if r.Worktree {
+			if eager {
 				// HUB-10 /isolate worktree: a new git worktree and a session in it.
 				err = link.Call(ctx, "session.create_worktree", map[string]any{"name": name, "workspace_path": ws, "idempotency_key": newIdemKey()}, &info)
 			} else {
@@ -1411,4 +1421,11 @@ func (m *Model) saveHubPrefs(p hub.Prefs) {
 	hubUI(m).prefs = p
 	m.hubPrefsSaved(p)
 	m.writeHubPrefsFile(p)
+}
+
+// bgIsolates reports whether the daemon isolates a background session in
+// a worktree before its first edit (worktree.bgIsolation, feature
+// session_background) and takes the background mark (session.configure).
+func (m *Model) bgIsolates() bool {
+	return m.gate("session_background") && m.gate(string(daemonlink.GateSessionConfigure))
 }

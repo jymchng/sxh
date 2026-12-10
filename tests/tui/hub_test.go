@@ -22,6 +22,8 @@ func TestHubMultilineDispatch(t *testing.T) {
 	term.WaitFor("/hub")
 	term.Send(harness.KeyEnter)
 	term.WaitFor(hubPlaceholder)
+	// New sessions default to a git worktree (HUB-10, Claude Code 2.1.341).
+	term.WaitFor("new worktree")
 
 	term.Type("hub-alpha")
 	term.WaitFor("hub-alpha")
@@ -62,6 +64,13 @@ func TestHubMultilineDispatch(t *testing.T) {
 			}
 		}
 		return false
+	})
+	// The default worktree: the session is a background one, which the
+	// worktree.bgIsolation guard moves into a worktree before its first
+	// edit.
+	eventually(t, "the new session to be a background one", func() bool {
+		cfg, _ := f.do("session.get", map[string]any{"session_id": created})["config"].(map[string]any)
+		return cfg["background"] == "true"
 	})
 	c := f.d.Dial("e2e-hub")
 	eventually(t, "the whole text to reach the new session", func() bool {
