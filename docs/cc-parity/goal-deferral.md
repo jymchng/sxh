@@ -290,13 +290,13 @@ instead of running:
 
 ```
 ● Bash(cd … && timeout 600 uv run pytest …)
-  ⎿  Interrupted · What should the agent do instead?
+  ⎿  Interrupted · What should sxh do instead?
 ● Scheduled wake-up · Check /tmp/tui-tests.log (prc_ed035ad7870e…
-  ⎿  Interrupted · What should the agent do instead?
+  ⎿  Interrupted · What should sxh do instead?
 ● Scheduled wake-up · Check /tmp/tui-tests.log again (prc_ed035a…
-  ⎿  Interrupted · What should the agent do instead?
+  ⎿  Interrupted · What should sxh do instead?
 ● Goal check-in: background work no longer running
-  ⎿  Interrupted · What should the agent do instead?
+  ⎿  Interrupted · What should sxh do instead?
 ```
 
 Studied in Claude Code 2.1.337 with an isolated `CLAUDE_CONFIG_DIR`,
@@ -386,7 +386,7 @@ Terminal client:
   the parts `no result recorded for N call(s)` and `did not run N
   call(s)` (`other call(s)` after a part that counts calls; such calls
   are not counted under their kind), followed by the hint of the first
-  such call, `⎿  Interrupted · What should the agent do instead?` when
+  such call, `⎿  Interrupted · What should sxh do instead?` when
   the turn stopped there, and `⎿  Not run · rejected` (`⎿  N actions not
   run · rejected` in a group with other calls) for calls rejected with a
   comment. The detailed view draws `● Bash(…)` with the same row under
