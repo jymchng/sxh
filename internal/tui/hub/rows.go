@@ -209,7 +209,7 @@ func renderTaskCall(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 	switch {
 	case result != nil && isErr:
 		return append(out, transcript.OutputPreview(output, true, c)...), true
-	case result != nil && data["teammate"] == true:
+	case result != nil && (data["teammate"] == true || child != nil && child.Teammate):
 		// Claude Code 2.1.339 draws a spawned teammate's call alone: the
 		// teammate reports through its own rows.
 		return out, true
