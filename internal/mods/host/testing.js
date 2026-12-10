@@ -182,9 +182,9 @@
     }
     return undefined;
   };
-  const describe = (node) => ({
+  const describeEl = (node) => ({
     type: node.type, key: keyOf(node), props: Object.assign({}, node.props || {}), text: shownText(node),
-    children: (node.children || []).map((c) => (typeof c === 'string' ? c : describe(c))),
+    children: (node.children || []).map((c) => (typeof c === 'string' ? c : describeEl(c))),
   });
   const matches = (node, q) => {
     if (q.type !== undefined && node.type !== q.type) return false;
@@ -198,7 +198,7 @@
   };
   const collect = (node, q, out) => {
     if (node === null || typeof node !== 'object') return out;
-    if (node.type !== 'engine' && matches(node, q)) out.push(describe(node));
+    if (node.type !== 'engine' && matches(node, q)) out.push(describeEl(node));
     for (const c of node.children || []) collect(c, q, out);
     return out;
   };
