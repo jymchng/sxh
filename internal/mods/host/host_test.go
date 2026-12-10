@@ -402,3 +402,47 @@ export function register(on) {
 		t.Fatalf("text = %q", got)
 	}
 }
+
+func TestWatcherReloads(t *testing.T) {
+	s := &sink{}
+	h := newHost(t, s)
+	dir := t.TempDir()
+	sp := writeMod(t, dir, "hello", "register.ts", `export function register(on) { on('command.run', () => ({ text: 'v1' })) }`)
+	sp.Parent = dir
+	load(t, h, sp)
+	w, err := h.Watch([]ModSpec{sp}, map[string]func() []ModSpec{dir: func() []ModSpec {
+		var out []ModSpec
+		ents, _ := os.ReadDir(dir)
+		for _, e := range ents {
+			m := filepath.Join(dir, e.Name(), "hooks", "register.ts")
+			if _, err := os.Stat(m); err == nil {
+				out = append(out, ModSpec{Name: e.Name(), Root: filepath.Join(dir, e.Name()), Module: m, Tier: TierUser, Source: SourcePluginDir, HotReload: true, Parent: dir})
+			}
+		}
+		return out
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	w.Debounce = 50 * time.Millisecond
+	text := func() string {
+		r, _ := h.Dispatch(context.Background(), Event{Name: "command.run", Input: map[string]any{"command": "x"}})
+		return jsrt.StringField(r, "text")
+	}
+	_ = os.WriteFile(sp.Module, []byte(`export function register(on) { on('command.run', () => ({ text: 'v2' })) }`), 0o644)
+	deadline := time.Now().Add(5 * time.Second)
+	for text() != "v2" && time.Now().Before(deadline) {
+		time.Sleep(30 * time.Millisecond)
+	}
+	if text() != "v2" || !strings.Contains(s.all(), "hello: reloaded (1 hook: command.run)") {
+		t.Fatalf("reload: %q %q", text(), s.all())
+	}
+	writeMod(t, dir, "w2", "register.ts", `export function register(on) { on('prompt.submit', ($, e, next) => next(e)) }`)
+	for h.Mod("w2") == nil && time.Now().Before(deadline) {
+		time.Sleep(30 * time.Millisecond)
+	}
+	if h.Mod("w2") == nil || !strings.Contains(s.all(), "w2: loaded (new in "+filepath.Base(dir)+"/)") {
+		t.Fatalf("new mod: %q", s.all())
+	}
+}
