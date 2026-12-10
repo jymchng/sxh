@@ -3,6 +3,42 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 18:10 CET (session id and version as environment variables; the caret)
+
+**Owner:** "does claude code expose its session id and version at runtime as env vars? if yes, what are the corresponding ones for sxh?"
+
+**Answer**, captured live from Claude Code 2.1.341 (isolated, against the parity stub):
+- **Session id:** `CLAUDE_CODE_SESSION_ID` holds the session's UUID in Bash tool commands, command hooks, stdio MCP servers and the statusLine command.
+- **Version:** no variable holds it (`CLAUDE_CODE_VERSION` is set nowhere). The version appears only inside `AI_AGENT=claude-code_2-1-341_agent` (`_harness` in hooks, MCP servers and the status line), and as `"version"` in the statusLine's stdin JSON.
+- **sxh's counterparts:**
+  - `SXH_SESSION_ID`, the alias of `CLAUDE_CODE_SESSION_ID`;
+  - `SXHCODE`, for `CLAUDECODE`;
+  - `${SXH_SKILL_SESSION_ID}` inside skill text, for `${CLAUDE_SESSION_ID}`.
+  
+  sxh set them only in hooks, and had no version variable, no `AI_AGENT` and no entrypoint variable.
+
+**Owner decisions** (asked with options):
+1. **Set the variables everywhere Claude Code does,** under both names: Bash commands, hooks, MCP servers, the status line. This covers the session id, `CLAUDECODE`, the entrypoint, `AI_AGENT`, and the attended, child-session and pid variables.
+2. **One stdio MCP server process per session,** like Claude Code, instead of one shared process per server config.
+3. **The version:** `AI_AGENT=sxh_<version>_agent` (`_harness` where Claude Code uses it), plus an explicit `SXH_VERSION`.
+
+An implementation agent is on it (branch `worktree-agent-envvars`).
+
+**Owner decision (caret):** draw the prompt caret like Claude Code, a reverse-video cell with the terminal cursor hidden but parked on it. This replaces plan decision A3. Mods area 5 is implementing it.
+
+## 2026-12-10 17:20 CET (`discoverModels: true` but /model shows no discovered models)
+
+**Owner:** "Look at my /root/.sxh/settings.json, even though I set discoverModels: true, I don't see the models at /model." Then: "maybe it is because i never restart the daemon." Then: "continue with the merges, no need to investigate".
+
+**Answer:** The restart is most likely it. The daemon builds its model catalog once, at start (`internal/usage/module.go`), so a `discoverModels` added to settings.json later takes effect only after `sxh daemon stop` and a new start. I could not read `/root/.sxh/settings.json`, because this session runs as another user.
+
+If the models still don't show after a restart:
+- `discoverModels` belongs inside the provider's block under `"providers"`, not at the top level.
+- An unknown or misspelled key inside a provider block is refused as an error, not ignored.
+- A failed listing shows beside the provider's heading in /model as "model list failed: <reason>".
+
+Not investigated further, at the owner's request.
+
 ## 2026-12-10 15:30 CET (two questions from the 2.1.341 study, unanswered: defaults taken)
 
 **Asked:**
