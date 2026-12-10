@@ -3,6 +3,15 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 13:00 CET (owner: "do you have anything to ask me?")
+
+**Answer:** Three questions; the owner chose the recommended option on each.
+1. **The `claude-api` skill** (3.2 MB reference on the Claude API and SDKs): **keep it**, as Claude Code ships it. This closes the question left open on 2026-12-09.
+2. **Claude Code's 10 built-in mods**: Diff, AGENTS.md, Example prompts, Spinner tips, Spinner verbs, Tab title mark, Terminal progress, Extras, Plugin authoring and Privacy. **List and toggle them:** `/plugin` gets Claude Code's Built-in tab, and each entry can be switched off (`enabledPlugins` with `cc-plugin-<x>@builtin` keys). The features stay native Go code, and Privacy (Anthropic-only) is left out. Area 3 does the daemon side and area 5 the tab.
+3. **Where mods run**: **in the daemon**, as planned and as Claude Code does, with one engine per mod. A mod stuck in a loop is already unloaded. The host now also unloads a mod whose memory runs away, so one mod cannot crash every session (area 3).
+
+The decisions are recorded in `docs/mods/sxh-plan.md` §6.1.
+
 ## 2026-12-10 11:10 CET (`@` mentions: two permission decisions)
 
 **Context:** the `@` mentions agent finished, and its branch is merged into `dev`. It covers:
