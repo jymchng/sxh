@@ -116,6 +116,9 @@ free. Line counts exist only for edits whose delta is derivable.
 - `providers[].auth`: where the provider's credentials come from:
   `env` (`apiKeyEnv`), `helper` (`apiKeyHelper`), `headers` (an
   authorization header) or absent. Never the credentials.
+  `providers[].auth_env` names the variable of an `env` provider
+  (`ANTHROPIC_API_KEY` by default); `sxh -p` reports it as Claude
+  Code's `apiKeySource`.
 - `providers[].default_model` of a provider that names no model is the
   first model it lists (empty until its first listing arrives).
 - `session` is present when `session_id` was given (not found:

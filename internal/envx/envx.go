@@ -129,6 +129,7 @@ var Aliases = []Alias{
 	{"SXH_MAX_THINKING_TOKENS", "MAX_THINKING_TOKENS", Read, "thinking budget of models that take one (above 0 turns thinking on, 0 turns it off); --thinking and the session's Alt+T switch win, it wins over alwaysThinkingEnabled; --max-thinking-tokens sets it"},
 	{"SXH_DISABLE_THINKING", "CLAUDE_CODE_DISABLE_THINKING", Read, "no thinking in any model request, over every other thinking control"},
 	{"SXH_DISABLE_ADAPTIVE_THINKING", "CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING", Read, "the 4.6 models (opus-4-6, sonnet-4-6) take a thinking budget instead of adaptive thinking"},
+	{"SXH_FORWARD_SUBAGENT_TEXT", "CLAUDE_CODE_FORWARD_SUBAGENT_TEXT", Read, "sxh -p with stream-json: every text and thinking block of the subagents, as --forward-subagent-text"},
 	{"SXH_DISABLE_ULTRATHINK", "CLAUDE_CODE_DISABLE_ULTRATHINK", Read, "the ultrathink keyword no longer raises a turn's effort (and is not coloured)"},
 	// Dynamic workflows (docs/protocol/workflows.md).
 	{"SXH_DISABLE_BUNDLED_SKILLS", "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS", Read, "no bundled skills (but /doctor; /security-review stays typable but is hidden from the model) or built-in workflows (deep-research, the workflow-authoring skill), as the disableBundledSkills setting"},
@@ -199,6 +200,7 @@ var Aliases = []Alias{
 	{"SXH_ANTHROPIC_DEFAULT_MODEL", "ANTHROPIC_DEFAULT_MODEL", Read, "model of sessions that name none, below the model setting"},
 	{"SXH_MAX_CONTEXT_TOKENS", "CLAUDE_CODE_MAX_CONTEXT_TOKENS", Read, "context window of the session model in tokens, over the catalog (for a model sxh does not know)"},
 	{"SXH_DISABLE_1M_CONTEXT", "CLAUDE_CODE_DISABLE_1M_CONTEXT", Read, "hold a context window above 200000 tokens to 200000"},
+	{"SXH_PRINT_BG_WAIT_CEILING_MS", "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS", Read, "`sxh -p`: milliseconds the run waits, idle, for its background work after the last turn (default 600000; 0: no limit)"},
 	{"SXH_EXIT_AFTER_STOP_DELAY", "CLAUDE_CODE_EXIT_AFTER_STOP_DELAY", Read, "`-p --input-format stream-json`: milliseconds without a new message after a finished turn before the run ends"},
 	{"SXH_ALT_SCREEN_FULL_REPAINT", "CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT", Read, "TUI: draw the whole screen again after every key and every new output (for terminals that lose lines)"},
 	{"SXH_EXTRA_BODY", "CLAUDE_CODE_EXTRA_BODY", Read, "A JSON object whose members are added to the body of every model request (over the members sxh writes)"},

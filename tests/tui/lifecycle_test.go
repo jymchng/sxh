@@ -118,11 +118,11 @@ func TestContinueAfterExit(t *testing.T) {
 	atSizes(t, []size{normal, tiny}, func(t *testing.T, sz size) {
 		f := newFixture(t)
 
-		// Without a session for this directory, -c fails cleanly (exit 5,
-		// no alternate screen left behind).
+		// Without a session for this directory, -c fails cleanly (exit 1
+		// as Claude Code 2.1.339, no alternate screen left behind).
 		none := f.openLabelled("none", sz, continueArgs()...)
-		if code := none.WaitExit(); code != 5 {
-			t.Fatalf("sxh -c without a session: exit code %d, want 5:\n%s", code, none.Screen().Framed())
+		if code := none.WaitExit(); code != 1 {
+			t.Fatalf("sxh -c without a session: exit code %d, want 1:\n%s", code, none.Screen().Framed())
 		}
 		none.WaitFor(regexp.MustCompile(`No conversation found to continue`))
 		if m := none.Modes(); m.AltScreen {

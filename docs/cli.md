@@ -47,11 +47,11 @@ former `sxh config validate`).
 | Status | Meaning |
 |---|---|
 | 0 | done |
-| 1 | an error, an invalid command line, or a service sxh does not have |
-| 5 | `-c`/`-r` found no session (`No conversation found to continue`) |
-| 10 | `-p`: the turn failed |
-| 11 | `-p --permission-prompts host`: the turn waits for an approval |
-| 129, 130 | hang-up, interrupt |
+| 0 | also `-p` interrupted (SIGINT), as Claude Code 2.1.339: text mode prints `Execution error`, `stream-json` writes `[Request interrupted by user]` and an `error_during_execution` result |
+| 1 | an error, an invalid command line, a service sxh does not have, `-c`/`-r` with no session (`No conversation found to continue`), or a `-p` turn that failed (the result is still printed) |
+| 11 | `-p --permission-prompts host`: the turn waits for an approval (sxh only) |
+| 129 | hang-up |
+| 143 | `-p` terminated (SIGTERM), with no output, as Claude Code |
 
 ## Options
 
@@ -257,8 +257,21 @@ the denied call's error result, and one `result` (`subtype`
 `modelUsage`, `permission_denials`, `total_cost_usd` when the model has a
 price). A turn a provider failure ended is, as in Claude Code 2.1.339,
 `subtype` `success` with `is_error` true, `terminal_reason` `api_error`,
-the API error text as `result`, `api_error` and `api_error_status` (the
-exit status stays 10). `json` prints the `result` object alone, or the
+the API error text as `result`, `api_error`, `api_error_status` and
+`api_error_type`, after Claude Code's synthetic assistant message with
+that text (`error`, `is_api_error_message`); text mode prints that text
+on standard output, and the exit status is 1. The text output and
+`result` are the turn's last assistant text, after its last tool call.
+After a completed turn `-p` waits, as Claude Code does, for the
+session's background agents, commands and monitors: each notification
+turn runs with its own `system/init` and result (text output prints each
+result's text, a blank line apart; `json` prints the last result). The
+wait ends when nothing runs, or after
+`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` (default 10 minutes) without
+activity; what still runs is then named on standard error.
+`/context` prints Claude Code's `## Context Usage` markdown report
+(`context_usage` in stream-json) and `/compact` writes Claude Code's
+`system/status` and `system/compact_boundary` messages. `json` prints the `result` object alone, or the
 whole list with `--verbose`.
 
 `stream-json` also carries Claude Code's task messages for the session's
