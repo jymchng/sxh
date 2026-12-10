@@ -238,9 +238,9 @@ func fetchFailed(u string, err error) error {
 		}
 	}
 	if msg == "" {
-		return &host.Refusal{Reason: fmt.Sprintf("$.http.fetch(%s) failed: %s", u, code)}
+		return &host.Failed{Text: fmt.Sprintf("$.http.fetch(%s) failed: %s", u, code)}
 	}
-	return &host.Refusal{Reason: fmt.Sprintf("$.http.fetch(%s) failed: %s: %s", u, code, msg)}
+	return &host.Failed{Text: fmt.Sprintf("$.http.fetch(%s) failed: %s: %s", u, code, msg)}
 }
 
 func overLimit(resp *http.Response, method string) bool {
@@ -257,7 +257,7 @@ func httpFetch(c *host.Call) (host.Value, error) {
 		return nil, err
 	}
 	if r.hasAuth {
-		return nil, &host.Refusal{Reason: fmt.Sprintf("%s: $.http.fetch: auth names a credential of an Anthropic account; this session has none", c.Mod.Name)}
+		return nil, &host.Refusal{Reason: "auth names a credential of an Anthropic account; this session has none"}
 	}
 	resp, cancel, err := r.send(c.Ctx)
 	if err != nil {
@@ -266,14 +266,14 @@ func httpFetch(c *host.Call) (host.Value, error) {
 	defer cancel()
 	defer resp.Body.Close()
 	if overLimit(resp, r.method) {
-		return nil, &host.Refusal{Reason: fmt.Sprintf("$.http.fetch(%s) failed: the response is over the %d-byte limit", r.url, ByteLimit)}
+		return nil, &host.Failed{Text: fmt.Sprintf("$.http.fetch(%s) failed: the response is over the %d-byte limit", r.url, ByteLimit)}
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, ByteLimit+1))
 	if err != nil {
 		return nil, fetchFailed(r.url, err)
 	}
 	if len(b) > ByteLimit {
-		return nil, &host.Refusal{Reason: fmt.Sprintf("$.http.fetch(%s) failed: the response is over the %d-byte limit", r.url, ByteLimit)}
+		return nil, &host.Failed{Text: fmt.Sprintf("$.http.fetch(%s) failed: the response is over the %d-byte limit", r.url, ByteLimit)}
 	}
 	return jsrt.NewObject("status", float64(resp.StatusCode), "ok", resp.StatusCode >= 200 && resp.StatusCode < 300,
 		"headers", headersOf(resp), "text", toText(b)), nil
@@ -346,7 +346,7 @@ func httpStream(c *host.Call) (host.Stream, error) {
 		resp.Body.Close()
 		cancel()
 		stop()
-		return nil, &host.Refusal{Reason: fmt.Sprintf("$.http.fetch(%s) failed: the response is over the %d-byte limit", r.url, ByteLimit)}
+		return nil, &host.Failed{Text: fmt.Sprintf("$.http.fetch(%s) failed: the response is over the %d-byte limit", r.url, ByteLimit)}
 	}
 	ch := make(chan host.Value, 4)
 	var readErr error
@@ -361,7 +361,7 @@ func httpStream(c *host.Call) (host.Stream, error) {
 			if n > 0 {
 				total += n
 				if total > ByteLimit {
-					readErr = &host.Refusal{Reason: fmt.Sprintf("$.http.fetch(%s) failed: the response is over the %d-byte limit", r.url, ByteLimit)}
+					readErr = &host.Failed{Text: fmt.Sprintf("$.http.fetch(%s) failed: the response is over the %d-byte limit", r.url, ByteLimit)}
 					return
 				}
 				select {

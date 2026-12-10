@@ -346,6 +346,13 @@ type Refusal struct{ Reason string }
 
 func (r *Refusal) Error() string { return r.Reason }
 
+// Failed is a call's own failure worded in full by the noun
+// ("$.http.fetch(<url>) failed: ECONNREFUSED: …"): the promise rejects
+// with Text as written, without the "<plugin>: $.<member>: " prefix.
+type Failed struct{ Text string }
+
+func (f *Failed) Error() string { return f.Text }
+
 // Deny is a `{ deny: reason }` answer from Core of an op event.
 func Deny(reason string) Value { return jsrt.NewObject("deny", reason) }
 

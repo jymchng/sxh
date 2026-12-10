@@ -104,7 +104,7 @@ func command(ctx context.Context, c *host.Call, argv []string, cwd string, env h
 }
 
 func startFailed(member string, argv []string, err error) error {
-	return &host.Refusal{Reason: fmt.Sprintf("$.process.%s(%s) failed: %s", member, argv[0], errCode(err))}
+	return &host.Failed{Text: fmt.Sprintf("$.process.%s(%s) failed: %s", member, argv[0], errCode(err))}
 }
 
 // capped keeps the first 4 MiB written to it.
@@ -165,7 +165,7 @@ func processRun(c *host.Call) (host.Value, error) {
 	}
 	err = cmd.Wait()
 	if ctx.Err() == context.DeadlineExceeded {
-		return nil, &host.Refusal{Reason: fmt.Sprintf("$.process.run(%s) failed: ETIMEDOUT: still running after %d ms", argv[0], timeout.Milliseconds())}
+		return nil, &host.Failed{Text: fmt.Sprintf("$.process.run(%s) failed: ETIMEDOUT: still running after %d ms", argv[0], timeout.Milliseconds())}
 	}
 	if err != nil && cmd.ProcessState == nil {
 		return nil, startFailed("run", argv, err)
@@ -358,7 +358,7 @@ func (s *spawnStream) Next(ctx context.Context) (host.Value, bool, error) {
 	if done {
 		if d, ok := jsrt.Field(v, "deny"); ok {
 			if *s.pieces > 0 {
-				return nil, true, &host.Refusal{Reason: fmt.Sprintf("$.process.spawn ran, and a plugin withheld its result: %v", d)}
+				return nil, true, &host.Failed{Text: fmt.Sprintf("$.process.spawn ran, and a plugin withheld its result: %v", d)}
 			}
 			return nil, true, &host.Refusal{Reason: fmt.Sprint(d)}
 		}
@@ -580,7 +580,7 @@ func childSend(c *host.Call) (host.Value, error) {
 			}
 			if done {
 				if d, ok := jsrt.Field(v, "deny"); ok {
-					return nil, &host.Refusal{Reason: fmt.Sprintf("%s: $.process.send: %v", c.Mod.Name, d)}
+					return nil, &host.Refusal{Reason: fmt.Sprint(d)}
 				}
 				break
 			}

@@ -331,6 +331,10 @@ func (m *Mod) callErrorText(label string, err error) string {
 	if errors.As(err, &r) {
 		return r.Reason
 	}
+	var fl *Failed
+	if errors.As(err, &fl) {
+		return fl.Text
+	}
 	var ni *ErrNoImplementation
 	if errors.As(err, &ni) {
 		return ni.Error()

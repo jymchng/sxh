@@ -112,7 +112,7 @@ func resolve(c *host.Call, p string) string {
 // failed is a call's rejection as Claude Code words it: "$.fs.stat(<path>)
 // failed: ENOENT", the code last.
 func failed(member, subject string, err error) error {
-	return &host.Refusal{Reason: fmt.Sprintf("$.%s(%s) failed: %s", member, subject, errCode(err))}
+	return &host.Failed{Text: fmt.Sprintf("$.%s(%s) failed: %s", member, subject, errCode(err))}
 }
 
 // errCode is the errno name of a file system error.
@@ -421,10 +421,10 @@ func guard(c *host.Call, member, event string, e *jsrt.Object, answer host.Value
 		return err
 	}
 	if d, ok := jsrt.Field(r, "deny"); ok {
-		return &host.Refusal{Reason: fmt.Sprintf("%s: $.%s: %v", c.Mod.Name, member, d)}
+		return &host.Refusal{Reason: fmt.Sprint(d)}
 	}
 	if !called {
-		return &host.Refusal{Reason: fmt.Sprintf("%s: $.%s: a hook on %s answered in the host's place", c.Mod.Name, member, event)}
+		return &host.Refusal{Reason: "a hook on " + event + " answered in the host's place"}
 	}
 	return nil
 }
