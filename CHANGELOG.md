@@ -4,6 +4,8 @@
 
 ## v0.1.73 — 2026-12-10 — print mode as Claude Code (wave 7 headless), terminal screens and whole-line streaming (wave 7 TUI)
 
+- Deleting a session leaves none of its files behind even when an event listener was still writing one (job state, a mirror): the daemon ignores the deleted session's later events and removes its files again 2 s later (STORE-10; main's ci caught `TestDeleteRemovesSessionFiles` once).
+
 ### Changed (terminal interface, parity with Claude Code 2.1.339)
 - **Streaming text** appears a whole row at a time, with no `▍` caret
   (owner decision 2026-12-10): the bullet stands alone until a row is

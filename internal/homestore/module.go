@@ -74,6 +74,9 @@ type Module struct {
 	// eventMark is how far each session's events were read for fact
 	// rows (transcript.go syncLocked), under mu.
 	eventMark map[string]int64
+	// deleted holds the sessions deleted while the daemon runs: their
+	// events are ignored, so no listener writes their files again.
+	deleted map[string]bool
 
 	// now is the clock (tests replace it).
 	now func() time.Time
@@ -103,6 +106,7 @@ func (m *Module) Init(s *application.Services) error {
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	m.requests = map[string]*requestState{}
 	m.eventMark = map[string]int64{}
+	m.deleted = map[string]bool{}
 	if !m.layout.Valid() {
 		return nil
 	}
@@ -144,6 +148,12 @@ func (m *Module) Close(context.Context) error {
 // onEvent brings the files of the event's session up to date.
 func (m *Module) onEvent(ctx context.Context, env events.Envelope) {
 	if env.SessionID == "" || m.ctx.Err() != nil {
+		return
+	}
+	m.mu.Lock()
+	gone := m.deleted[env.SessionID]
+	m.mu.Unlock()
+	if gone {
 		return
 	}
 	switch env.Type {
