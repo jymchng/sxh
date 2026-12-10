@@ -147,8 +147,9 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		if a.Depth > 0 {
 			f["spawn_depth"] = a.Depth
 		}
-		r.emit(r.taskMsg("task_started", a.ChildID, e, f))
+		// Claude Code 2.1.339 lists the live tasks first (captured).
 		r.ccLiveTasks(s, e)
+		r.emit(r.taskMsg("task_started", a.ChildID, e, f))
 	case "subagent.progress", "subagent.summary":
 		var p struct {
 			ChildID string `json:"child_session_id"`

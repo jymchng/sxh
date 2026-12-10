@@ -66,3 +66,21 @@ func TestStreamJSONPartialOrder(t *testing.T) {
 		t.Fatalf("order:\n%s\nwant\n%s", strings.Join(got, " "), want)
 	}
 }
+
+func TestCCAPIErrorCategory(t *testing.T) {
+	for _, c := range []struct {
+		kind   string
+		status int
+		text   string
+		want   string
+	}{
+		{"", 401, "Invalid API key · Fix external API key", "authentication_failed"},
+		{"", 400, "Credit balance is too low", "billing_error"},
+		{"overloaded", 529, "API Error: Repeated 529 Overloaded errors", "overloaded"},
+		{"", 500, "API Error: 500", "server_error"},
+	} {
+		if got := ccAPIErrorCategory(c.kind, c.status, c.text); got != c.want {
+			t.Errorf("%v: %s, want %s", c, got, c.want)
+		}
+	}
+}

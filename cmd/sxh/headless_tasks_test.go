@@ -34,20 +34,20 @@ func TestStreamJSONTaskMessages(t *testing.T) {
 	code := 3
 	apply("process.exited", map[string]any{"process_id": "proc-1", "exit_code": code, "reason": "exited", "duration_ms": 900})
 	lines := ndjson(t, out.String())
-	want := "system/task_started system/background_tasks_changed system/task_progress system/task_started system/background_tasks_changed " +
+	want := "system/background_tasks_changed system/task_started system/task_progress system/task_started system/background_tasks_changed " +
 		"system/task_updated system/task_notification system/background_tasks_changed " +
 		"system/task_updated system/task_notification system/background_tasks_changed"
 	if got := kinds(lines); got != want {
 		t.Fatalf("messages:\n got %s\nwant %s\n%s", got, want, out.String())
 	}
-	st := lines[0]
+	st := lines[1]
 	if st["task_id"] != "ses-c1" || st["tool_use_id"] != "call-1" || st["description"] != "Review the diff" || st["subagent_type"] != "general-purpose" ||
 		st["is_backgrounded"] != true || st["task_type"] != "local_agent" || st["prompt"] != "review it" || st["spawn_depth"] != 1.0 ||
 		st["session_id"] != "ses-1" || st["uuid"] == nil {
 		t.Fatalf("task_started: %v", st)
 	}
-	if tasks := lines[1]["tasks"].([]any); len(tasks) != 1 || tasks[0].(map[string]any)["task_id"] != "ses-c1" || tasks[0].(map[string]any)["task_type"] != "local_agent" {
-		t.Fatalf("background_tasks_changed: %v", lines[1])
+	if tasks := lines[0]["tasks"].([]any); len(tasks) != 1 || tasks[0].(map[string]any)["task_id"] != "ses-c1" || tasks[0].(map[string]any)["task_type"] != "local_agent" {
+		t.Fatalf("background_tasks_changed: %v", lines[0])
 	}
 	pr := lines[2]
 	if u := pr["usage"].(map[string]any); pr["last_tool_name"] != "Read" || u["total_tokens"] != 1200.0 || u["tool_uses"] != 1.0 {

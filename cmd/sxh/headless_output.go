@@ -144,6 +144,9 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		}
 		stop := "stop_sequence" // Claude Code 2.1.339's api_error result (captured)
 		res.StopReason = &stop
+		if r.structured() {
+			r.ccAPIErrorMessage(t, msg, res.APIError, res.APIErrorType)
+		}
 	} else if t != nil && t.Error != "" {
 		res.Errors = []string{t.Error}
 	}
@@ -398,4 +401,46 @@ func structuredOutput(s *state.Session, turnID string) json.RawMessage {
 		}
 	}
 	return out
+}
+
+// ccAPIErrorMessage writes Claude Code 2.1.339's synthetic assistant
+// message for a provider failure (captured): the error text, the error
+// category, the HTTP status and the API's error type.
+func (r headlessRun) ccAPIErrorMessage(t *state.Turn, text string, status json.RawMessage, errType string) {
+	st, _ := strconv.Atoi(string(status))
+	msg := map[string]any{"type": "assistant", "message": map[string]any{"id": ccUUID(r.sid, t.ID, "api-error"), "type": "message",
+		"role": "assistant", "model": "<synthetic>", "content": []any{map[string]any{"type": "text", "text": text}},
+		"stop_reason": "stop_sequence", "stop_sequence": "", "diagnostics": nil, "container": nil, "stop_details": nil,
+		"usage": map[string]any{"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
+			"output_tokens_details": nil, "server_tool_use": map[string]any{"web_search_requests": 0, "web_fetch_requests": 0},
+			"service_tier": nil, "cache_creation": map[string]any{"ephemeral_1h_input_tokens": 0, "ephemeral_5m_input_tokens": 0},
+			"inference_geo": nil, "iterations": nil, "speed": nil, "fallback_credit": nil}, "context_management": nil},
+		"parent_tool_use_id": nil, "session_id": r.sid, "uuid": ccUUID(r.sid, t.ID, "api-error-msg"), "timestamp": ccTime(time.Now()),
+		"error": ccAPIErrorCategory(t.Metadata["error_api"], st, text), "is_api_error_message": true}
+	if st > 0 {
+		msg["api_error_status"] = st
+	}
+	if errType != "" {
+		msg["api_error_type"] = errType
+	}
+	r.emit(msg)
+}
+
+// ccAPIErrorCategory is Claude Code's error of an API error message.
+func ccAPIErrorCategory(kind string, status int, text string) string {
+	switch {
+	case strings.Contains(strings.ToLower(text), "credit balance"):
+		return "billing_error"
+	case status == 401 || status == 403 || kind == "auth":
+		return "authentication_failed"
+	case status == 429 || kind == "rate_limit":
+		return "rate_limit"
+	case status == 529 || kind == "overloaded":
+		return "overloaded"
+	case status >= 500 || kind == "server":
+		return "server_error"
+	case status == 400 || kind == "bad_request":
+		return "invalid_request"
+	}
+	return "unknown"
 }
