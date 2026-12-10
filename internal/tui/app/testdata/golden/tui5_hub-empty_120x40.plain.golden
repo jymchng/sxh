@@ -31,8 +31,8 @@ nothing running · refreshing every 2s
 
 
 
-  Start a task below and it runs in its own session in sxh-daemon. Sessions keep working after you leave; the ones
-  awaiting input are listed first.
+  A different way to work with sxh: hand off a bigger task than you would chat through, and sxh organizes it in the
+  sections above so you know when it needs you.
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ describe a task for a new session
