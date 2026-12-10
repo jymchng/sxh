@@ -391,8 +391,19 @@ func runOne(ctx context.Context, spec ModSpec, b *modjs.Bundle, i int, ti testIn
 		return "Error: " + err.Error()
 	}
 	defer done()
-	if ti.Options != nil {
-		spec.Options = ti.Options
+	if o, ok := ti.Options.(*jsrt.Object); ok {
+		// The test's values over the manifest defaults.
+		merged := jsrt.NewObject()
+		if base, ok := spec.Options.(map[string]any); ok {
+			for k, v := range base {
+				merged.Set(k, v)
+			}
+		}
+		for _, k := range o.Keys {
+			v, _ := o.Get(k)
+			merged.Set(k, v)
+		}
+		spec.Options = merged
 	}
 	spec.HotReload = true // its rows go to "the engine reported:"
 	if fails := h.Load(ctx, []ModSpec{spec}); len(fails) > 0 {

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/envx"
@@ -254,4 +255,87 @@ func withoutModules(b []byte) []byte {
 		return b
 	}
 	return out
+}
+
+// userConfigField is one field of plugin.json userConfig.
+type userConfigField struct {
+	Type     string          `json:"type"`
+	Required bool            `json:"required"`
+	Default  json.RawMessage `json:"default"`
+	Multiple bool            `json:"multiple"`
+	Min      *float64        `json:"min"`
+	Max      *float64        `json:"max"`
+}
+
+// ModuleOptions is the options a mod's register receives: the values
+// of its plugin.json userConfig fields (settings pluginConfigs[<plugin>]
+// .options), defaults filled in. A value that does not fit, or a
+// required field without one, refuses the load:
+// "options do not fit plugin.json userConfig: <why>".
+func ModuleOptions(p *Plugin, values map[string]any) (map[string]any, error) {
+	out := map[string]any{}
+	raw, err := os.ReadFile(p.ManifestPath)
+	if err != nil {
+		return out, nil
+	}
+	var m struct {
+		UserConfig map[string]userConfigField `json:"userConfig"`
+	}
+	if json.Unmarshal(raw, &m) != nil || len(m.UserConfig) == 0 {
+		return out, nil
+	}
+	keys := make([]string, 0, len(m.UserConfig))
+	for k := range m.UserConfig {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	bad := func(format string, a ...any) error {
+		return fmt.Errorf("options do not fit plugin.json userConfig: "+format, a...)
+	}
+	for _, k := range keys {
+		f := m.UserConfig[k]
+		v, ok := values[k]
+		if !ok && len(f.Default) > 0 {
+			_ = json.Unmarshal(f.Default, &v)
+			ok = v != nil
+		}
+		if !ok || v == nil {
+			if f.Required {
+				return nil, bad("%s is required and has no value", k)
+			}
+			continue
+		}
+		check := func(x any) error {
+			switch f.Type {
+			case "number":
+				n, isNum := x.(float64)
+				if !isNum {
+					return bad("%s is a number", k)
+				}
+				if f.Min != nil && n < *f.Min || f.Max != nil && n > *f.Max {
+					return bad("%s is out of its range", k)
+				}
+			case "boolean":
+				if _, isBool := x.(bool); !isBool {
+					return bad("%s is true or false", k)
+				}
+			case "string", "directory", "file", "":
+				if _, isStr := x.(string); !isStr {
+					return bad("%s is a string", k)
+				}
+			}
+			return nil
+		}
+		if list, isList := v.([]any); isList && f.Multiple {
+			for _, x := range list {
+				if err := check(x); err != nil {
+					return nil, err
+				}
+			}
+		} else if err := check(v); err != nil {
+			return nil, err
+		}
+		out[k] = v
+	}
+	return out, nil
 }

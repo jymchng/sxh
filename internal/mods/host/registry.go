@@ -23,6 +23,12 @@ type Sources struct {
 	// Prepend and Append are the managed settings prependPlugins and
 	// appendPlugins (names or ids).
 	Prepend, Append []string
+	// Options are the settings' pluginConfigs[<plugin>].options.
+	Options map[string]map[string]any
+	// Safe is --bare / --safe-mode: no plugin code loads (built-ins
+	// still do).
+	Safe    bool
+	Builtin []*plugins.Plugin
 }
 
 // Collect lists the specs of every hooks module of a session, a plugin
@@ -36,19 +42,30 @@ func Collect(src Sources) ([]ModSpec, []plugins.Problem) {
 		refs = append(refs, r...)
 		probs = append(probs, p...)
 	}
-	add(plugins.ModuleRefs(src.Installed, plugins.ModuleInstalled, false))
-	watch := src.Interactive || plugins.PluginDirWatch()
-	for _, d := range src.PluginDirs {
-		list, p := plugins.PluginDirPlugins(d, "session")
-		probs = append(probs, p...)
-		add(plugins.ModuleRefs(list, plugins.ModulePluginDir, watch))
+	add(plugins.ModuleRefs(src.Builtin, plugins.ModuleBuiltin, false))
+	if !src.Safe {
+		add(plugins.ModuleRefs(src.Installed, plugins.ModuleInstalled, false))
+		watch := src.Interactive || plugins.PluginDirWatch()
+		for _, d := range src.PluginDirs {
+			list, p := plugins.PluginDirPlugins(d, "session")
+			probs = append(probs, p...)
+			add(plugins.ModuleRefs(list, plugins.ModulePluginDir, watch))
+		}
+		add(plugins.ModuleRefs(src.SkillsDirs, plugins.ModuleSkillsDir, true))
+		add(plugins.DevMods(src.ConfigDir, src.SessionID))
 	}
-	add(plugins.ModuleRefs(src.SkillsDirs, plugins.ModuleSkillsDir, true))
-	add(plugins.DevMods(src.ConfigDir, src.SessionID))
 	byName := map[string]int{}
 	var out []ModSpec
 	for _, r := range refs {
 		s := SpecFrom(r, plugins.ModuleTier(r, src.Prepend, src.Append))
+		if r.Plugin != nil {
+			opts, err := plugins.ModuleOptions(r.Plugin, src.Options[r.Name])
+			if err != nil {
+				probs = append(probs, plugins.Problem{Path: r.Root, Message: r.Name + ": hooks module did not load: " + err.Error()})
+				continue
+			}
+			s.Options = opts
+		}
 		if i, ok := byName[r.Name]; ok {
 			out[i] = s
 			continue

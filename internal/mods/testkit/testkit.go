@@ -40,6 +40,9 @@ func Run(ctx context.Context, dir string, stdout, stderr io.Writer) int {
 	}
 	spec := host.SpecFrom(refs[0], "user")
 	spec.HotReload = false
+	if opts, err := plugins.ModuleOptions(p, nil); err == nil {
+		spec.Options = opts
+	}
 	files := testFiles(abs)
 	fmt.Fprintf(stdout, "Testing the mod in %s\n\n", abs)
 	start := time.Now()

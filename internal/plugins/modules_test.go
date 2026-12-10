@@ -88,3 +88,20 @@ func TestValidateModuleLines(t *testing.T) {
 		t.Fatal("broken-syntax validated")
 	}
 }
+
+func TestModuleOptions(t *testing.T) {
+	root := t.TempDir()
+	mp := filepath.Join(root, "plugin.json")
+	_ = os.WriteFile(mp, []byte(`{"name":"m","userConfig":{"depth":{"type":"number","default":2,"min":1,"max":5},"token":{"type":"string","required":true}}}`), 0o644)
+	p := &Plugin{Name: "m", Dir: root, ManifestPath: mp}
+	if _, err := ModuleOptions(p, nil); err == nil || err.Error() != "options do not fit plugin.json userConfig: token is required and has no value" {
+		t.Fatal(err)
+	}
+	o, err := ModuleOptions(p, map[string]any{"token": "x"})
+	if err != nil || o["depth"] != 2.0 || o["token"] != "x" {
+		t.Fatal(o, err)
+	}
+	if _, err := ModuleOptions(p, map[string]any{"token": "x", "depth": 9.0}); err == nil {
+		t.Fatal("range")
+	}
+}

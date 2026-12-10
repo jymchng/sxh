@@ -483,3 +483,14 @@ func TestCollectAndRegistry(t *testing.T) {
 		t.Fatal("closed")
 	}
 }
+
+func TestRegisterOptions(t *testing.T) {
+	h := newHost(t, &sink{})
+	sp := writeMod(t, t.TempDir(), "opt", "register.ts", `export function register(on, options) { on('command.run', () => ({ text: 'depth ' + options.depth + ' ' + Object.isFrozen(options) })) }`)
+	sp.Options = map[string]any{"depth": 2.0}
+	load(t, h, sp)
+	r, _ := h.Dispatch(context.Background(), Event{Name: "command.run", Input: map[string]any{"command": "x"}})
+	if got := jsrt.StringField(r, "text"); got != "depth 2 true" {
+		t.Fatal(got)
+	}
+}
