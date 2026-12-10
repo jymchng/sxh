@@ -763,6 +763,8 @@ the source uses a Claude Code name that has no entry.
 | `SXH_TMPDIR` | `CLAUDE_CODE_TMPDIR` | reads | temporary directory of sxh and of the processes it starts (becomes TMPDIR) |
 | `SXH_DEBUG_LOGS_DIR` | `CLAUDE_CODE_DEBUG_LOGS_DIR` | reads | folder of the --debug logs (default <config dir>/debug) |
 | `SXH_PLUGIN_DIRS` | `CLAUDE_CODE_PLUGIN_DIRS` | reads | more plugin folders for the session, as --plugin-dir (PATH-style list) |
+| `SXH_PLUGIN_DIR_WATCH` | `CLAUDE_CODE_PLUGIN_DIR_WATCH` | reads | 1: a long-lived headless session watches its --plugin-dir folders and reloads their hooks modules |
+| `SXH_HOOKS_SAME_THREAD` | `CLAUDE_CODE_HOOKS_SAME_THREAD` | reads | accepted for parity: hooks modules always run on their own goroutine (Claude Code's hooks worker) |
 | `SXH_DISABLE_FILE_CHECKPOINTING` | `CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING` | reads | no file pre-images, so rewind cannot restore files |
 | `SXH_ANTHROPIC_MODEL` | `ANTHROPIC_MODEL` | reads | model of sessions that name none, over the model setting (an alias, a model id or provider/model) |
 | `SXH_ANTHROPIC_DEFAULT_MODEL` | `ANTHROPIC_DEFAULT_MODEL` | reads | model of sessions that name none, below the model setting |

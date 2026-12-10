@@ -5671,5 +5671,119 @@
     "impl": "internal/ccprompt (legacy_text.go, system.go legacySections, agentmemory.go LegacyAutoMemory, agents.go ExploreDescriptionLegacy); internal/tools/ccdefs/legacy.json; internal/tools/builtin/legacy.go; internal/providers/midsystem.go (LegacyClaude, LegacyReminders); internal/application (legacyToolTexts, memorySection, typesNotice, tokenreminder.go)",
     "status": "done",
     "tests": "internal/ccprompt: TestLegacyPrompt; internal/tools/builtin: TestLegacyDefinition; internal/providers: TestLegacyReminders; internal/providers/anthropic: TestPromptCacheGoldens/older_model; internal/application/settingskeys: TestTokensReminder*; tests/parity model/* variants"
+  },
+  "MOD-01": {
+    "impl": "internal/modjs/bundle.go (esbuild Build, host modules, refusals, inline source maps)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestExamplesBundle, TestBuildRefusals, TestSourceMapLines (internal/modjs)"
+  },
+  "MOD-02": {
+    "impl": "internal/modjs/scan.go (esbuild transform per file, goja parser, AST walk); host refuses at load (host.go prepare)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestScanProbeSample, TestScanSamplesAndExamples, TestScanRefusals"
+  },
+  "MOD-03": {
+    "impl": "internal/mods/host/mod.go, host.go, registry.go (Sessions); internal/jsrt Loop",
+    "notes": "",
+    "status": "done",
+    "tests": "TestBudgetAndWatchdog, TestCollectAndRegistry"
+  },
+  "MOD-04": {
+    "impl": "internal/plugins/modules.go (HooksModule, ModuleRefs, PluginDirPlugins, DevMods, EnvPluginDirs), internal/mods/host/registry.go Collect",
+    "notes": "The daemon calls Collect and Sessions.Open from area 3's session seam.",
+    "status": "done",
+    "tests": "TestModulesInFolderOfPlugins, TestHooksModuleRefusals, TestCollectAndRegistry"
+  },
+  "MOD-05": {
+    "impl": "internal/mods/host/host.go chain, chain.go newDispatch; plugins.ModuleTier",
+    "notes": "",
+    "status": "done",
+    "tests": "TestTiersMatchersAndGlobs, TestOpEventsAndEngineCreate"
+  },
+  "MOD-06": {
+    "impl": "internal/mods/host/matcher.go, events.go ParsePattern/Selects",
+    "notes": "",
+    "status": "done",
+    "tests": "TestTiersMatchersAndGlobs"
+  },
+  "MOD-07": {
+    "impl": "internal/mods/host/chain.go (nextJS factory, callNext, applyPins, exclude)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestToolCallExample, TestTiersMatchersAndGlobs, TestOpEventsAndEngineCreate"
+  },
+  "MOD-08": {
+    "impl": "internal/mods/host/chain.go callHook/invoke, host.go hookFailed",
+    "notes": "",
+    "status": "done",
+    "tests": "TestThrowSkipsAndBeneathRuns, TestCatchFailClosedAndAfterNext"
+  },
+  "MOD-09": {
+    "impl": "internal/mods/host/chain.go invoke (jsrt.Budget), mod.go jobFailed, host.go crashed",
+    "notes": "",
+    "status": "done",
+    "tests": "TestBudgetAndWatchdog"
+  },
+  "MOD-10": {
+    "impl": "internal/mods/host/host.go admit, Start, End; dollar.go fold",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOpEventsAndEngineCreate"
+  },
+  "MOD-11": {
+    "impl": "internal/mods/host/host.go loaded/reloaded/reloadFailed/Drop, specs.go Watcher",
+    "notes": "The transcript rows reach clients through area 4's mods.notice.",
+    "status": "done",
+    "tests": "TestReloadFailureKeepsPrevious, TestWatcherReloads, TestStateHelpersAndStore"
+  },
+  "MOD-12": {
+    "impl": "internal/mods/host/core_nouns.go (state), mod.js (claude-code helpers)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestStateHelpersAndStore"
+  },
+  "MOD-13": {
+    "impl": "internal/mods/host/core_nouns.go (store, StoreFile)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestStateHelpersAndStore"
+  },
+  "MOD-14": {
+    "impl": "internal/mods/host/core_nouns.go (clock, plugin)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPluginTest (mock.clock), TestStateHelpersAndStore"
+  },
+  "MOD-15": {
+    "impl": "internal/plugins/validate_modules.go, plugincli writeValidation",
+    "notes": "",
+    "status": "done",
+    "tests": "TestValidateModuleLines"
+  },
+  "MOD-16": {
+    "impl": "internal/mods/host/testing.go, testing.js; internal/mods/testkit; plugincli/modtest.go",
+    "notes": "$.ui.mount (drawing tests) waits for area 4/5; test(..., { plugins }) inline mods are refused.",
+    "status": "partial",
+    "tests": "TestPluginTest"
+  },
+  "MOD-17": {
+    "impl": "internal/mods/host/api.go, events.go, nouns.go; docs/mods/interfaces.md",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOpEventsAndEngineCreate"
+  },
+  "MOD-18": {
+    "impl": "pkg/client/boundary_test.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestClientsDoNotLinkDaemonInternals"
+  },
+  "MOD-19": {
+    "impl": "internal/envx/envx.go, internal/plugins/modules.go PluginDirWatch",
+    "notes": "",
+    "status": "done",
+    "tests": "TestAliasTable, TestDocumented (internal/envx); TestHooksModuleRefusals"
   }
 }

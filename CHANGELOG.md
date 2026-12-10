@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Mods (Claude Code 2.1.339's hooks modules), core runtime: a plugin whose `hooks/hooks.json` lists `"modules": ["./register.tsx"]` runs that TypeScript or JavaScript module in the daemon, one JS runtime per mod, bundled in-process (no node or bun needed). Hooks are `($, e, next)` chains with tiers, matchers, globs, `.catch`, budgets and `next.to/is/signal/budget/called`; `$.state`, `$.store`, `$.clock` and `$.plugin` work; a hook that throws is skipped with Claude Code's dim row, and a mod that never yields is unloaded ("it crashed the hooks worker").
+- Mods are found in installed plugins, `--plugin-dir` folders (a folder of plugins loads each one), `CLAUDE_CODE_PLUGIN_DIRS` (`SXH_PLUGIN_DIRS`), skills folders and the session's dev-mods folder, and hot-reload with Claude Code's load, reload and failure lines. New variables `SXH_PLUGIN_DIR_WATCH` / `CLAUDE_CODE_PLUGIN_DIR_WATCH` and `SXH_HOOKS_SAME_THREAD` / `CLAUDE_CODE_HOOKS_SAME_THREAD`.
+- `sxh plugin validate` scans a hooks module as Claude Code does: it lists the hooks, calls, spelled names and state reads and writes, warns of a gating hook without `.catch`, and fails with Claude Code's refusal text when the module breaks a rule of the scan.
+- `sxh plugin test [dir]` runs a mod's `*.test.ts(x)` files with the `claude-code/testing` kit (`test`, `describe`, `expect`, `mock`, `tier`) and prints bun's reporter format; it exits 1 when a test fails. Drawing tests (`$.ui.mount`) are not in yet.
+
 ## v0.1.77 — 2026-12-10 — @ mentions as Claude Code 2.1.339 (wave 10): the list above the prompt, ranking, path completion, request layout, Read rows, deny-only permissions; the mods studies
 
 - **`@` mentions behave as in Claude Code 2.1.339.** The list is an overlay

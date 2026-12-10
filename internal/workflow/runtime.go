@@ -15,6 +15,7 @@ import (
 	"github.com/dop251/goja"
 
 	"github.com/sxh-io/sxh/internal/envx"
+	"github.com/sxh-io/sxh/internal/jsrt"
 )
 
 // Limits of Claude Code 2.1.337.
@@ -199,7 +200,7 @@ type realm struct {
 	cancel context.CancelFunc
 	opts   Options
 	vm     *goja.Runtime
-	jobs   chan func()
+	loop   *jsrt.Loop
 	start  time.Time
 
 	root *slot
@@ -224,8 +225,6 @@ type realm struct {
 
 	childN    int
 	childSeen map[string]int
-	// jobErr is an uncatchable error of a job (the watchdog).
-	jobErr error
 
 	sem      chan struct{}
 	timers   map[int64]*time.Timer
@@ -252,7 +251,7 @@ func (r *realm) store() *slot {
 
 // Run runs a script body (the text after its meta statement).
 func Run(ctx context.Context, body string, opts Options) Result {
-	r := &realm{opts: opts, jobs: make(chan func(), 256), start: time.Now(), root: &slot{},
+	r := &realm{opts: opts, start: time.Now(), root: &slot{},
 		phases: map[string]*phaseInfo{}, toolsUsed: map[string]bool{}, timers: map[int64]*time.Timer{}}
 	r.ctx, r.cancel = context.WithCancel(ctx)
 	defer r.cancel()
@@ -293,15 +292,8 @@ func (r *realm) replaySummary() string {
 	return ResumeSummary(r.hits, recorded, r.miss)
 }
 
-var errTimeout = errors.New("timeout")
-
-// call runs f on the VM under the sync-timeout watchdog.
-func (r *realm) guard(f func() error) error {
-	t := time.AfterFunc(r.syncTO, func() { r.vm.Interrupt(errTimeout) })
-	err := f()
-	t.Stop()
-	return err
-}
+// guard runs f on the VM under the sync-timeout watchdog.
+func (r *realm) guard(f func() error) error { return r.loop.Guard(r.syncTO, f) }
 
 func (r *realm) timeoutMessage() string {
 	return fmt.Sprintf("Error: Script execution timed out after %dms without yielding", r.syncTO.Milliseconds())
@@ -310,6 +302,7 @@ func (r *realm) timeoutMessage() string {
 func (r *realm) run(body string) Result {
 	vm := goja.New()
 	r.vm = vm
+	r.loop = jsrt.NewLoop(r.ctx, vm, 256)
 	vm.SetAsyncContextTracker(tracker{r})
 	vm.SetMaxCallStackSize(10000)
 	if _, err := vm.RunString(dateShim); err != nil {
@@ -344,27 +337,11 @@ func (r *realm) run(body string) Result {
 	if !ok {
 		return Result{Error: "Error: the script did not start"}
 	}
-	for p.State() == goja.PromiseStatePending {
-		select {
-		case <-r.ctx.Done():
+	if err := r.loop.Await(p, r.syncTO); err != nil {
+		if r.ctx.Err() != nil && errors.Is(err, r.ctx.Err()) {
 			return Result{Error: "Error: " + ErrAborted}
-		case job := <-r.jobs:
-			var jerr error
-			func() {
-				defer func() {
-					if x := recover(); x != nil {
-						jerr = fmt.Errorf("%v", x)
-					}
-				}()
-				jerr = r.guard(func() error { job(); return nil })
-			}()
-			if jerr == nil {
-				jerr = r.jobErr
-			}
-			if jerr != nil {
-				return r.failed(jerr)
-			}
 		}
+		return r.failed(err)
 	}
 	if p.State() == goja.PromiseStateRejected {
 		return Result{Error: r.errorText(p.Result())}
@@ -386,13 +363,7 @@ func (r *realm) run(body string) Result {
 	return Result{Value: json.RawMessage(s)}
 }
 
-func errValue(vm *goja.Runtime, err error) goja.Value {
-	var ex *goja.Exception
-	if errors.As(err, &ex) {
-		return ex.Value()
-	}
-	return vm.ToValue(err.Error())
-}
+func errValue(vm *goja.Runtime, err error) goja.Value { return jsrt.ErrValue(vm, err) }
 
 func (r *realm) failed(err error) Result {
 	var ie *goja.InterruptedError
@@ -408,76 +379,24 @@ func (r *realm) failed(err error) Result {
 
 // errorText is Claude Code's ir: "Name: message" and up to five stack
 // lines.
-func (r *realm) errorText(v goja.Value) string {
-	name, msg := "Error", ""
-	stack := ""
-	if o, ok := v.(*goja.Object); ok && o != nil {
-		if n := o.Get("name"); n != nil && !goja.IsUndefined(n) {
-			name = n.String()
-		}
-		if m := o.Get("message"); m != nil && !goja.IsUndefined(m) {
-			msg = m.String()
-		}
-		if s := o.Get("stack"); s != nil && !goja.IsUndefined(s) {
-			stack = s.String()
-		}
-	} else if v != nil {
-		msg = v.String()
-	}
-	out := name
-	if msg != "" {
-		out = name + ": " + msg
-	}
-	n := 0
-	for _, line := range strings.Split(stack, "\n") {
-		if n >= 5 {
-			break
-		}
-		if strings.HasPrefix(strings.TrimLeft(line, " \t"), "at ") {
-			out += "\n" + line
-			n++
-		}
-	}
-	return strings.TrimSpace(out)
-}
+func (r *realm) errorText(v goja.Value) string { return jsrt.ErrorText(v) }
 
-func syntaxMessage(err error) string {
-	var ce *goja.CompilerSyntaxError
-	if errors.As(err, &ce) {
-		return ce.Message
-	}
-	return err.Error()
-}
+func syntaxMessage(err error) string { return jsrt.SyntaxMessage(err) }
 
 func (r *realm) stringify(v goja.Value) (string, error) {
-	js, _ := goja.AssertFunction(r.vm.Get("JSON").ToObject(r.vm).Get("stringify"))
-	var out goja.Value
+	var out string
 	err := r.guard(func() error {
 		var e error
-		out, e = js(goja.Undefined(), v)
+		out, e = jsrt.Stringify(r.vm, v)
 		return e
 	})
-	if err != nil {
-		return "", err
-	}
-	if out == nil || goja.IsUndefined(out) {
-		return "", nil
-	}
-	return out.String(), nil
+	return out, err
 }
 
-func (r *realm) parse(s string) (goja.Value, error) {
-	js, _ := goja.AssertFunction(r.vm.Get("JSON").ToObject(r.vm).Get("parse"))
-	return js(goja.Undefined(), r.vm.ToValue(s))
-}
+func (r *realm) parse(s string) (goja.Value, error) { return jsrt.Parse(r.vm, s) }
 
 // post queues fn on the loop (from any goroutine).
-func (r *realm) post(fn func()) {
-	select {
-	case r.jobs <- fn:
-	case <-r.ctx.Done():
-	}
-}
+func (r *realm) post(fn func()) { r.loop.Post(fn) }
 
 // emit sends a progress row.
 func (r *realm) emit(p Progress) {
@@ -508,11 +427,7 @@ func (r *realm) fail(msg string, log bool) {
 }
 
 // do settles a promise, keeping an uncatchable error for the loop.
-func (r *realm) do(f func(any) error, v any) {
-	if err := f(v); err != nil && r.jobErr == nil {
-		r.jobErr = err
-	}
-}
+func (r *realm) do(f func(any) error, v any) { r.loop.Settle(f, v) }
 
 func (r *realm) jsError(name, msg string) *goja.Object {
 	ctor := r.vm.Get("Error")
@@ -653,7 +568,7 @@ func (r *realm) hooks() *goja.Object {
 				if _, err := fn(goja.Undefined()); err != nil {
 					var ie *goja.InterruptedError
 					if errors.As(err, &ie) {
-						r.jobErr = err
+						r.loop.Fail(err)
 					}
 				}
 				r.cur = saved

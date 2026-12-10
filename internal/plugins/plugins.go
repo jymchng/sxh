@@ -426,6 +426,7 @@ func Load(dir, scope string) (*Plugin, error) {
 	}
 
 	if b, src := inlineOrFile("hooks", m.Hooks, "hooks/hooks.json"); b != nil {
+		b = withoutModules(b) // the hooks module: modules.go
 		key := ""
 		var probe map[string]json.RawMessage
 		if json.Unmarshal(b, &probe) == nil {
