@@ -23,4 +23,8 @@ const (
 	// SessionMove moves the whole session (primary root and working
 	// directory) to a directory, as Claude Code's /cd (approver).
 	SessionMove = "session.move"
+	// SessionChildEnv returns the variables a session gives the child
+	// processes it starts at a place (bash, hook, mcp, statusline): the
+	// terminal UI sets them for its statusLine command.
+	SessionChildEnv = "session.child_env"
 )
