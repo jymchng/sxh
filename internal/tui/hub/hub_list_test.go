@@ -740,8 +740,7 @@ func TestHubNewForm(t *testing.T) {
 	kx(h, e, "down")  // mode
 	kx(h, e, "right") // acceptEdits
 	kx(h, e, "right") // plan
-	kx(h, e, "down")  // isolation
-	kx(h, e, "right") // worktree
+	kx(h, e, "down")  // isolation: worktree, the default (Claude Code)
 	kx(h, e, "down")  // workspace
 	kx(h, e, "right") // /src/api
 	kx(h, e, "enter")
@@ -814,7 +813,7 @@ func TestHubSlashMenu(t *testing.T) {
 	h.in.Clear()
 	typeIn(h, e, "/isolate worktree")
 	kx(h, e, "enter")
-	if h.Defaults().Isolate != "shared" || !strings.Contains(plain(h.View(e, 100, 30)), "worktree sessions need daemon support") {
+	if h.isolate() != "shared" || !strings.Contains(plain(h.View(e, 100, 30)), "worktree sessions need daemon support") {
 		t.Fatalf("isolate without support: %+v", h.Defaults())
 	}
 }

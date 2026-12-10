@@ -202,6 +202,8 @@ func TestTUI5HubPeekAnswersQuestion(t *testing.T) {
 
 func TestTUI5HubDispatchDefaultsWorktreeAndShell(t *testing.T) {
 	f := hubFixture(t)
+	// A daemon without session_background: the worktree is made at once.
+	delete(f.m.o.Caps.Features, "session_background")
 	f.m.o.Caps.Methods["session.create_worktree"] = true
 	f.m.o.Caps.Methods["session.shell"] = true
 	f.m.o.Caps.Methods["session.configure"] = true
@@ -213,8 +215,9 @@ func TestTUI5HubDispatchDefaultsWorktreeAndShell(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.m.openHub(false)
 	f.advance(0)
-	f.has("new: default model · default effort", "shared workspace", "describe a task for a new session")
-	for _, c := range []string{"/model big-model", "/effort high", "/mode plan", "/isolate worktree"} {
+	// New sessions default to a git worktree (Claude Code 2.1.341).
+	f.has("new: default model · default effort", "new worktree", "describe a task for a new session")
+	for _, c := range []string{"/model big-model", "/effort high", "/mode plan"} {
 		f.typeText(c)
 		f.key("enter")
 	}
@@ -248,14 +251,26 @@ func TestTUI5HubDispatchDefaultsWorktreeAndShell(t *testing.T) {
 	if len(f.link.CallsTo("session.create")) != 1 || len(f.link.CallsTo("session.create_worktree")) != 1 {
 		t.Fatalf("n did not start a shared session: %d / %d", len(f.link.CallsTo("session.create")), len(f.link.CallsTo("session.create_worktree")))
 	}
-	// "!": a shell job in a new session.
+	// /isolate shared: a plain session.
 	f.typeText("/isolate shared")
+	f.key("enter")
+	f.typeText("third task")
+	f.key("enter")
+	if len(f.link.CallsTo("session.create")) != 2 || len(f.link.CallsTo("session.create_worktree")) != 1 {
+		t.Fatal("/isolate shared did not start a shared session")
+	}
+	// "!": a shell job in a new session, in the workspace even when new
+	// sessions default to a worktree.
+	f.typeText("/isolate worktree")
 	f.key("enter")
 	f.typeText("!")
 	f.typeText("make test")
 	f.key("enter")
 	if p := f.lastCall("session.shell"); p["command"] != "make test" || p["idempotency_key"] == "" {
 		t.Fatalf("session.shell %+v", p)
+	}
+	if len(f.link.CallsTo("session.create_worktree")) != 1 {
+		t.Fatal("a shell job got a worktree")
 	}
 	// HUB-25: the row is live at once; no result notice, no failure.
 	f.has("! make test", "starting…")
@@ -267,6 +282,37 @@ func TestTUI5HubDispatchDefaultsWorktreeAndShell(t *testing.T) {
 	f.has("/effort low | medium | high | xhigh | max | auto")
 	if f.hub().Input() != "/effort huge" {
 		t.Fatalf("invalid command lost the text: %q", f.hub().Input())
+	}
+}
+
+// HUB-10: with feature session_background the default worktree is
+// Claude Code 2.1.341's: a plain session marked background, which the
+// worktree.bgIsolation guard moves into its own worktree before its
+// first edit.
+func TestTUI5HubDispatchDefaultWorktreeIsBackground(t *testing.T) {
+	f := hubFixture(t)
+	f.m.o.Caps.Features["session_background"] = true
+	f.m.o.Caps.Methods["session.configure"] = true
+	f.route(router{"session.overview": okv(map[string]any{"sessions": hubEntries()})})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.m.openHub(false)
+	f.advance(0)
+	f.has("new worktree")
+	f.typeText("refactor the lexer")
+	f.key("enter")
+	if n := len(f.link.CallsTo("session.create_worktree")); n != 0 {
+		t.Fatalf("create_worktree called %d times", n)
+	}
+	cs := f.link.CallsTo("session.create")
+	cfg := f.link.CallsTo("session.configure")
+	if len(cs) != 1 || len(cfg) != 1 {
+		t.Fatalf("create %+v configure %+v", cs, cfg)
+	}
+	if ch, _ := cfg[0].Args[1].(map[string]any); ch["background"] != "true" {
+		t.Fatalf("configure changes %+v", ch)
+	}
+	if sub := f.link.CallsTo("turn.submit"); len(sub) != 1 {
+		t.Fatalf("turn.submit %+v", sub)
 	}
 }
 

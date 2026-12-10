@@ -263,7 +263,8 @@ type Options struct {
 	// CanShell: the daemon runs user shell commands (session.shell), so "!"
 	// starts a shell job.
 	CanShell bool
-	// CanWorktree: the daemon creates worktree sessions (/isolate worktree).
+	// CanWorktree: the daemon isolates a new session in a git worktree
+	// (feature session_background, or session.create_worktree).
 	CanWorktree bool
 	// NameSource: the daemon tells a renamed session's name from the one
 	// given at creation (Entry.NameSource, feature session_name_source).
@@ -290,7 +291,7 @@ type Options struct {
 // for the session the user came from.
 type Defaults struct {
 	Model, Effort, Mode string
-	Isolate             string // "shared" (default), "worktree" or "ask"
+	Isolate             string // "worktree" (default, as Claude Code), "shared" or "ask"
 	Workspace           string // "" = the hub's workspace
 	// Title names the next session (one dispatch; "" = named after its
 	// task). Foreground opens every dispatched session instead of
@@ -487,7 +488,7 @@ func New(o Options) *Hub {
 		prefs: o.Prefs, flash: map[string]flashMark{}, expanded: map[string]bool{}, trees: map[string][]childRow{}, treeErr: map[string]string{}, renY: -1, armed: -1,
 		retype: map[string]*retyping{}, drafts: map[string]string{}, refused: map[string]string{}}
 	h.sel = o.CameFrom
-	h.def = Defaults{Isolate: "shared"}
+	h.def = Defaults{Isolate: "worktree"}
 	h.in = composer.New(composer.Options{
 		DrawCaret:          true, // the caret is a reverse cell, as Claude Code 2.1.341 draws it (plan A3)
 		MentionSelectFirst: true,
@@ -1899,10 +1900,13 @@ func (h *Hub) dispatch(attach bool) tea.Cmd {
 		h.say(tooShort)
 		return nil
 	}
-	switch h.def.Isolate {
-	case "worktree":
+	// A shell job runs in the hub's workspace (Claude Code): only a
+	// model session is isolated.
+	switch iso := h.isolate(); {
+	case shell:
+	case iso == "worktree":
 		in.Worktree = true
-	case "ask":
+	case iso == "ask":
 		yes, no := in, in
 		yes.Worktree = true
 		h.confirm = &confirmation{
@@ -2012,6 +2016,17 @@ func (h *Hub) hubCommand(name, args, typed string) tea.Cmd {
 	return nil
 }
 
+// isolate is where the next session starts: "worktree" (the default, as
+// in Claude Code 2.1.341: the session moves into its own git worktree
+// before its first edit), "shared" or "ask"; "shared" when the daemon
+// cannot isolate sessions.
+func (h *Hub) isolate() string {
+	if !h.o.CanWorktree {
+		return "shared"
+	}
+	return nonEmpty(h.def.Isolate, "worktree")
+}
+
 // defaultsText is the defaults line's content (after "new: ").
 func (h *Hub) defaultsText(sep string, wsW ...int) string {
 	parts := []string{nonEmpty(h.def.Model, nonEmpty(h.o.Model, "default model"))}
@@ -2028,7 +2043,7 @@ func (h *Hub) defaultsText(sep string, wsW ...int) string {
 		ws = term.ElidePath(ws, wsW[0])
 	}
 	parts = append(parts, ws)
-	switch h.def.Isolate {
+	switch h.isolate() {
 	case "worktree":
 		parts = append(parts, "new worktree")
 	case "ask":
@@ -3481,7 +3496,13 @@ func (h *Hub) emptyView(env dialogs.Env, w, room int) []string {
 	var out []string
 	for _, g := range []Group{GroupNeedsYou, GroupRunning, GroupIdle} {
 		out = append(out, "  "+th.Render(theme.TextStrong, g.String()))
-		for _, l := range term.Wrap(groupHelp[g], max(w-4, 10)) {
+		help := groupHelp[g]
+		if g == GroupRunning && h.isolate() == "worktree" {
+			// Claude Code 2.1.341's sentence, true while new sessions
+			// default to a worktree.
+			help += ". New ones default to a git worktree"
+		}
+		for _, l := range term.Wrap(help, max(w-4, 10)) {
 			out = append(out, "  "+th.Render(theme.Subtle, l))
 		}
 		out = append(out, "")
@@ -3492,16 +3513,26 @@ func (h *Hub) emptyView(env dialogs.Env, w, room int) []string {
 		expl = "Loading sessions from sxh-daemon…"
 	}
 	// Claude Code puts its paragraph at the bottom of the list, one
-	// empty row above the input; it goes first when rows are short.
+	// empty row above the input. When rows are short it keeps the
+	// paragraph and cuts the groups from the bottom, one empty row above
+	// it (2.1.341 at 60x20: Working's line and Completed go); the
+	// paragraph goes only when it does not fit itself.
 	var para []string
 	for _, l := range term.Wrap(expl, max(w-4, 10)) {
 		para = append(para, "  "+th.Render(theme.Subtle, l))
 	}
 	if len(out)+len(para)+1 > room {
-		if len(out) > room {
-			out = out[:room]
+		if keep := room - len(para) - 2; keep > 0 {
+			out = out[:keep]
+			for len(out) > 0 && out[len(out)-1] == "" {
+				out = out[:len(out)-1]
+			}
+		} else {
+			if len(out) > room {
+				out = out[:room]
+			}
+			return out
 		}
-		return out
 	}
 	for len(out)+len(para)+1 < room {
 		out = append(out, "")
@@ -4586,7 +4617,7 @@ func (h *Hub) openForm() {
 	if h.def.Foreground {
 		f.vals[formRun] = 1
 	}
-	f.vals[3] = indexOf(formIsolates, nonEmpty(h.def.Isolate, "shared"))
+	f.vals[3] = indexOf(formIsolates, h.isolate())
 	f.vals[4] = indexOf(h.workspaces(), nonEmpty(h.def.Workspace, filepath.Clean(nonEmpty(h.o.Workspace, "."))))
 	h.form, h.mode = f, "form"
 	h.unsay()

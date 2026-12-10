@@ -82,7 +82,7 @@ opened from, and what else showed in those flows.
 
 | Element | Claude Code 2.1.336 | sxh | Status |
 |---|---|---|---|
-| Header | Logo, `Claude Code v…`, `New sessions: <model> · <effort> · <dir>`, counts line | `sxh agents · sxh v… · sxh-daemon v…`, `new: <model> · <effort> · <dir> · <isolation>`, counts line, `left <name>` when opened from a session | Kept (sxh shows the daemon and the session you came from) |
+| Header | Logo, `Claude Code v…`, `New sessions: <model> · <effort> · <dir>`, counts line | `sxh agents · sxh v… · sxh-daemon v…`, `new: <model> · <effort> · <dir> · <isolation>` (`new worktree` by default), counts line, `left <name>` when opened from a session | Kept (sxh shows the daemon and the session you came from) |
 | Counts line | `1 awaiting input · 2 working · 2 completed`, `nothing running` | was `2 need you · 1 running · 1 idle`; now `1 awaiting input · 1 working · 2 completed · refreshing every 2s` | **Aligned** (owner decision 2026-12-04, HUB-04); `refreshing` says it polls |
 | Terminal title | `N awaiting input · claude agents` | was `N need you · sxh agents`; now `N awaiting input · sxh agents` | **Aligned** (HUB-04) |
 | Groups | `Pinned`, `Needs input`, `Working`, `Completed` (+ `Ready for review`); a failed or stopped session is `Completed` with a red or dim `∙` (bundle `Gs()`: `failure`/`stopped` → done; live: `echo bad; exit 3` under Completed, cc-15) | was `Pinned`, `Needs you`, `Running`, `Failed`, `Idle` (unseen failures under `Needs you`); now `Pinned`, `Needs input`, `Working`, `Completed`, failures under `Completed` | **Aligned** (owner decision 2026-12-04, HUB-03); group descriptions are Claude Code's too |
@@ -93,7 +93,8 @@ opened from, and what else showed in those flows.
 | Unnamed session label | First three words of the prompt and `…` | The prompt (dispatch sets the name) | Difference kept (sxh names the session at dispatch) |
 | Dispatch input | `describe a task for a new session` | `describe a task for a new session` | Matching since 2026-12-10 (was `start a task · @ for agent or workspace`; 2.1.341 capture docs/mods/captures/83) |
 | Footer | `<model> · enter to open · space to reply · ctrl+x to remove · ? for shortcuts` | same words | Aligned in f133dc5 |
-| Empty view | three groups with a line each, a paragraph | same; the paragraph is Claude Code 2.1.341's with "sxh" for "Claude" (2026-12-10); Working's line leaves out "New ones default to a git worktree" | Matching but that sentence: sxh's hub starts new sessions in the shared workspace (`Defaults{Isolate: "shared"}`, internal/tui/hub/hub.go), a worktree only after `/isolate worktree` or the form, so the sentence would be false |
+| Empty view | three groups with a line each, a paragraph | same; the paragraph is Claude Code 2.1.341's with "sxh" for "Claude" (2026-12-10); Working's line ends "New ones default to a git worktree" while new sessions do (the default; not after `/isolate shared` or `ask`, nor when the daemon cannot isolate) | Matching (2026-12-10): new sessions default to a git worktree, as in Claude Code |
+| Dispatch isolation | a dispatched session starts in the folder and moves into its own git worktree under `.claude/worktrees/` before its first edit (`worktree.bgIsolation`; nothing outside git); a shell job runs in the folder | the same by default (2026-12-10): the hub marks the new session background (`session.configure` `background`), so the `worktree.bgIsolation` guard makes it call EnterWorktree before its first edit; a shell job runs in the workspace. sxh's `/isolate shared\|worktree\|ask` and the `/new` form's Isolation field change the default; a daemon without `session_background` gets the worktree at once (`session.create_worktree`) | Matching |
 
 ## 3. Keys and confirmations
 

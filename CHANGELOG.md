@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The agent hub starts new sessions in a git worktree by default, as Claude Code 2.1.341 does (owner decision 2026-12-10; it was the shared workspace): the session starts in the workspace and moves into its own worktree under `.claude/worktrees/` before its first edit (the `worktree.bgIsolation` guard; a folder outside git is left as it is), or gets one at once from a daemon without `session_background`. A `!` shell job runs in the workspace. The empty Working section reads Claude Code's "Sessions at work, even after you exit. New ones default to a git worktree"; the defaults line and the `/new` form start on `new worktree`; `/isolate shared` and `/isolate ask` still change it.
+
 ## v0.1.80 — 2026-12-10 — The caret as Claude Code draws it; session environment variables and one MCP process per session; the retry notice and slash commands mid-turn as Claude Code 2.1.341; mods area 3 follow-ups; hint fix
 
 - Mods on the terminal (area 5): a pane a mod opens on its own no longer docks below 144 columns when the session's mods list reaches the terminal before the pane's open event; it is seated by the terminal's current width either way (seen as a flaky `TestModsSamplesPane` on the tmux backend).

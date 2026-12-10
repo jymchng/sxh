@@ -23,6 +23,8 @@ var tui5Features = []string{
 	"processes", "process_logs", "tool_background", "monitors", "schedules", "goals",
 	"subagents", "background_agents", "agent_definitions", "session_tree", "session_overview",
 	"messaging", "turn_steer", "turn_queue", "permission_grants",
+	// The hub's new sessions default to a git worktree (HUB-10).
+	"session_background",
 }
 
 var tui5Methods = []string{"session.peers", "session.archive", "session.delete", "agent.cancel", "turn.steer"}
