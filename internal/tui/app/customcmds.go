@@ -50,10 +50,14 @@ type customCmds struct {
 	// line "/name args" → the command): the turn carries it (turn.submit
 	// command).
 	invocations map[string]*daemonlink.SubmitCommand
+	// commandRunHooked: the session's mods hook command.run, so a
+	// built-in command asks the daemon first (modcmds.go).
+	commandRunHooked bool
 }
 
 type customCmdsMsg struct {
 	sid       string
+	hooked    bool // commands.list command_run_hooked
 	items     []customCmd
 	modelOnly []customCmd
 	err       error
@@ -192,7 +196,7 @@ func (m *Model) fetchCustomCmds() tea.Cmd {
 	return func() tea.Msg {
 		var raw json.RawMessage
 		err := link.Call(ctx, "commands.list", map[string]any{"session_id": sid}, &raw)
-		return customCmdsMsg{sid: sid, items: decodeCustomCmds(raw), modelOnly: decodeModelOnly(raw), err: err}
+		return customCmdsMsg{sid: sid, items: decodeCustomCmds(raw), modelOnly: decodeModelOnly(raw), hooked: decodeRunHooked(raw), err: err}
 	}
 }
 
@@ -229,6 +233,7 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 		return
 	}
 	st.kinds, st.aliases, st.modelOnly = map[string]string{}, map[string]string{}, map[string]string{}
+	st.commandRunHooked = r.hooked
 	for _, c := range r.items {
 		name := strings.TrimPrefix(strings.TrimSpace(c.Name), "/")
 		if name == "" {

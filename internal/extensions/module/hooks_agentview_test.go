@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/hooks"
 )
 
 // hooks.notify runs the session's Notification hooks for a notification
@@ -58,4 +59,29 @@ func TestHooksNotifyFromTheAgentsView(t *testing.T) {
 	if err := e.c.Do(ctx, "hooks.notify", map[string]any{"session_id": sid, "notification_type": "agent_completed", "message": " "}, nil); err == nil {
 		t.Fatal("empty message accepted")
 	}
+}
+
+// A mod's $.ui.notify runs the session's Notification hooks, as Claude
+// Code 2.1.339 does: notification_type "plugin_notification", the
+// message, and the mod's title (hooks.RunNotification, area 2's seam).
+func TestModNotifyRunsNotificationHooks(t *testing.T) {
+	t.Parallel()
+	logf := filepath.Join(t.TempDir(), "notify.jsonl")
+	e := newEnv(t, envOpts{configure: func(c *config.Config) {
+		c.Hooks.Notification = hookList(config.HookSpec{Matcher: "plugin_notification", Command: `cat >> '` + logf + `'; echo >> '` + logf + `'`})
+	}})
+	sid := e.session(e.c, "admin")
+	hooks.RunNotification(context.Background(), sid, "build finished", "ci-watch")
+	var got map[string]any
+	waitFor(t, "plugin_notification hook", func() bool {
+		b, _ := os.ReadFile(logf)
+		return json.Unmarshal([]byte(strings.TrimSpace(string(b))), &got) == nil
+	})
+	if got["message"] != "build finished" || got["title"] != "ci-watch" || got["notification_type"] != "plugin_notification" ||
+		got["session_id"] != sid || got["hook_event_name"] != "Notification" {
+		t.Fatalf("payload = %v", got)
+	}
+	// Another daemon's session, or an empty message, runs nothing.
+	hooks.RunNotification(context.Background(), "ses_unknown", "x", "y")
+	hooks.RunNotification(context.Background(), sid, " ", "y")
 }

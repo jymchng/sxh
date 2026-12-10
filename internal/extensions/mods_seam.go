@@ -35,11 +35,20 @@ var (
 	ModsCommands func(ctx context.Context, sessionID string) []ModCommand
 	// ModsDescribe runs command.describe over listed commands, in place.
 	ModsDescribe func(ctx context.Context, sessionID string, list []CommandDescription) []CommandDescription
-	// ModsRunCommand runs a mod's command typed by the person
-	// (command.run); handled is false for a name no mod registered. The
-	// output is the row the person sees ("<plugin>: <text>"), already
-	// recorded with the conversation.
-	ModsRunCommand func(ctx context.Context, sessionID, name, args string) (output string, handled bool, err error)
+	// ModsCommandRun raises command.run for a command the person typed
+	// (name without the slash). core runs it as sxh would, with the
+	// arguments as the hooks passed them on; a command a mod registered
+	// is answered by the mod's hooks, core unused. answered is true when
+	// the hooks answered in core's place: output is then the row the
+	// person sees ("<plugin>: <text>" for a mod's command), recorded
+	// with the conversation.
+	ModsCommandRun func(ctx context.Context, sessionID, name, args string, core func(ctx context.Context, args string) error) (output string, answered bool, err error)
+	// ModsCommandRunHooked reports whether the session's mods hook
+	// command.run.
+	ModsCommandRunHooked func(ctx context.Context, sessionID string) bool
+	// SessionCommands lists a session's commands as commands.list does
+	// (set by the extensions module, read by the mods' $.command.list).
+	SessionCommands func(ctx context.Context, sessionID string) ([]CommandDescription, error)
 	// ModsSkillPrompt runs skill.prompt over an expanded skill prompt.
 	ModsSkillPrompt func(ctx context.Context, sessionID string, s Skill, args, text string) string
 )

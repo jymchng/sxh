@@ -1,6 +1,9 @@
 package hooks
 
-import "context"
+import (
+	"context"
+	"sync"
+)
 
 // The mods seam (docs/mods/sxh-plan.md §5, area 2): a hooks module may
 // hook any settings hook event as classic.<Event>, standing in the same
@@ -37,4 +40,37 @@ func ClassicHooked(sessionID, event string) bool {
 		return f(sessionID, event)
 	}
 	return false
+}
+
+// NotifyPlugin is the notification_type of the Notification hooks a
+// mod's $.ui.notify runs (Claude Code 2.1.339 "plugin_notification").
+const NotifyPlugin = "plugin_notification"
+
+// Notifier runs a session's Notification hooks (settings hooks and the
+// mods' classic.Notification) for one notification, in the background;
+// a notifier that does not know the session does nothing.
+type Notifier func(ctx context.Context, sessionID, message, title, notificationType string)
+
+var (
+	notifyMu  sync.RWMutex
+	notifiers []Notifier
+)
+
+// AddNotifier registers a notifier (the extensions module of a daemon).
+func AddNotifier(n Notifier) {
+	notifyMu.Lock()
+	defer notifyMu.Unlock()
+	notifiers = append(notifiers, n)
+}
+
+// RunNotification runs the Notification hooks of a mod's $.ui.notify,
+// as Claude Code does for every notification it raises: notification
+// type "plugin_notification", the mod's title.
+func RunNotification(ctx context.Context, sessionID, message, title string) {
+	notifyMu.RLock()
+	list := append([]Notifier(nil), notifiers...)
+	notifyMu.RUnlock()
+	for _, n := range list {
+		n(ctx, sessionID, message, title, NotifyPlugin)
+	}
 }

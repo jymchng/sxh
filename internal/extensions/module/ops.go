@@ -182,6 +182,19 @@ func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) 
 	return out, problems
 }
 
+// sessionCommands is extensions.SessionCommands.
+func (m *Module) sessionCommands(ctx context.Context, sessionID string) ([]extensions.CommandDescription, error) {
+	res, err := m.CommandsList(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]extensions.CommandDescription, 0, len(res.Commands))
+	for _, c := range res.Commands {
+		out = append(out, extensions.CommandDescription{Name: c.Name, Description: c.Description, ArgumentHint: c.ArgumentHint, Hidden: c.Unlisted, Plugin: c.Plugin})
+	}
+	return out, nil
+}
+
 // CommandsList implements commands.list.
 func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.CommandsListResult, error) {
 	snap, err := m.view(ctx, sessionID, false)
@@ -204,6 +217,9 @@ func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.Comman
 		res.Commands = append(res.Commands, e.info)
 	}
 	res.Commands = modsCommands(ctx, sessionID, res.Commands) // mods: registered commands, command.describe
+	if f := extensions.ModsCommandRunHooked; f != nil {
+		res.CommandRunHooked = f(ctx, sessionID)
+	}
 	res.Problems = problemsOf(append(append([]extensions.Problem(nil), snap.problems...), probs...))
 	taken := map[string]bool{}
 	for _, c := range res.Commands {
@@ -233,10 +249,43 @@ type RenderOptions struct {
 	// Stack expands the commands stacked at the start of the arguments
 	// ("/a /b text": stack.go).
 	Stack bool
+	// Builtin asks only whether the session's mods let a built-in
+	// command the client runs itself go ahead (command.run): the result
+	// is {builtin, arguments} to run it, or {mod, output} when a hook
+	// answered in its place.
+	Builtin bool
+	// Inner: command.run already fired for this render.
+	Inner bool
 }
 
 // CommandsRender implements commands.render.
 func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments string, o RenderOptions) (dto.CommandRender, error) {
+	if f := extensions.ModsCommandRun; f != nil && !o.Inner { // mods: command.run
+		name = strings.TrimPrefix(strings.TrimSpace(name), "/")
+		var out dto.CommandRender
+		var coreErr error
+		o.Inner = true
+		text, answered, err := f(ctx, sessionID, name, arguments, func(ctx context.Context, args string) error {
+			if o.Builtin {
+				out = dto.CommandRender{Name: name, Builtin: true, Arguments: args}
+				return nil
+			}
+			out, coreErr = m.CommandsRender(ctx, sessionID, name, args, o)
+			return coreErr
+		})
+		switch {
+		case coreErr != nil:
+			return dto.CommandRender{}, coreErr
+		case err != nil:
+			return dto.CommandRender{}, conflict("%v", err)
+		case answered:
+			return dto.CommandRender{Name: name, Kind: string(extensions.KindCommand), Mod: true, Output: text}, nil
+		}
+		return out, nil
+	}
+	if o.Builtin {
+		return dto.CommandRender{Name: name, Builtin: true, Arguments: arguments}, nil
+	}
 	if o.Stack {
 		return m.renderStack(ctx, sessionID, name, arguments, o)
 	}
@@ -249,14 +298,6 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 	name = strings.TrimPrefix(strings.TrimSpace(name), "/")
 	if name == "" {
 		return dto.CommandRender{}, invalid("name is required")
-	}
-	if f := extensions.ModsRunCommand; f != nil { // mods: a command a hooks module registered
-		if out, handled, err := f(ctx, sessionID, name, arguments); handled {
-			if err != nil {
-				return dto.CommandRender{}, conflict("%v", err)
-			}
-			return dto.CommandRender{Name: name, Kind: string(extensions.KindCommand), Mod: true, Output: out}, nil
-		}
 	}
 	snap, err := m.view(ctx, sessionID, false)
 	if err != nil {

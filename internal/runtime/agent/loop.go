@@ -751,6 +751,9 @@ func (l *Loop) runTool(ctx context.Context, hooks *Hooks, info TurnInfo, use pro
 		if err != nil {
 			return tools.Result{}, err
 		}
+		if end, _ := res.Data[tools.DataModsEndTurn].(bool); end {
+			call.EndTurn = true
+		}
 	}
 	hooks.afterTool(ctx, call, &res)
 	// A failed call always has a text, whatever the tool (an MCP tool,

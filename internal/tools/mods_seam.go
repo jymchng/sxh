@@ -63,3 +63,20 @@ func modsRun(ctx context.Context, c Call, tool Tool) (Result, error) {
 	}
 	return run(ctx, c.Input)
 }
+
+// ModsDeferral says where a tool waits: behind ToolSearch (true) or in
+// the prompt's list; decided is false where no mod placed it (a
+// registered tool's isDeferred, a tool.describe answer).
+var ModsDeferral func(sessionID, tool string) (deferred, decided bool)
+
+// DeferralOf is ModsDeferral, or undecided without mods.
+func DeferralOf(sessionID, tool string) (deferred, decided bool) {
+	if f := ModsDeferral; f != nil {
+		return f(sessionID, tool)
+	}
+	return false, false
+}
+
+// DataModsEndTurn in a result's Data: a tool.run hook answered isEnd, so
+// the turn ends once the response's calls have their results.
+const DataModsEndTurn = "mods_end_turn"
