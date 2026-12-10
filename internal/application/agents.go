@@ -296,14 +296,13 @@ func (m *AgentsModule) Init(s *Services) error {
 	}
 
 	hooks := &agent.Hooks{
-		ContextBuilders: []agent.ContextBuilder{m.mentionContext},
-		Notices:         []agent.Notice{{Kind: NoticeAgentTypes, Order: agent.NoticeOrderAgents, Build: m.typesNotice}},
-		ToolFilters:     []agent.ToolFilter{m.filterTools, m.teamToolDefs},
-		ItemMappers:     map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
-		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){neutralizeToolOutput},
-		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.dreamGate},
-		AfterModelCall:  []func(context.Context, *agent.CallState, *agent.ModelResult){m.summaryAfterCall},
-		BeforeFinish:    []func(context.Context, agent.TurnInfo) string{m.handbackEnforceNext},
+		Notices:        []agent.Notice{{Kind: NoticeAgentTypes, Order: agent.NoticeOrderAgents, Build: m.typesNotice}},
+		ToolFilters:    []agent.ToolFilter{m.filterTools, m.teamToolDefs},
+		ItemMappers:    map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
+		AfterToolCall:  []func(context.Context, *agent.ToolCallInfo, *tools.Result){neutralizeToolOutput},
+		BeforeToolCall: []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.dreamGate},
+		AfterModelCall: []func(context.Context, *agent.CallState, *agent.ModelResult){m.summaryAfterCall},
+		BeforeFinish:   []func(context.Context, agent.TurnInfo) string{m.handbackEnforceNext},
 	}
 	// Message delivery at tool-round boundaries (after core steering);
 	// the SubagentHandback reminder joins a subagent's first prompt.
@@ -689,31 +688,27 @@ func (m *AgentsModule) sessionAgents(ctx context.Context, id string) string {
 // the session and its subagents (feature "session_agents").
 const ConfigAgents = "agents"
 
-// mentionContext is the ContextBuilder for @agent mentions (COMP-18):
-// when a user turn's input names an agent definition the session's task
-// tool can select, the model is told to delegate to it. Only user input
-// counts (a message, notice or task prompt is never a user request), and
-// only sessions that have the task tool (below the depth limit, task not
-// filtered out) get the section.
-func (m *AgentsModule) mentionContext(ctx context.Context, info agent.TurnInfo) (string, error) {
-	if info.TurnID == "" {
-		return "", nil
-	}
-	tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), info.TurnID)
-	if err != nil || !agents.HasMentionSyntax(tr.Input) {
-		return "", nil
+// mentionedAgents lists the agents a user turn's input mentions
+// (COMP-18: "@agent-name" or `@"name (agent)"`) that the session's Agent
+// tool can run, in order of first mention: the daemon's mention reading
+// (mentions.go) adds Claude Code's note asking the model to invoke each.
+// Only user input counts, and only sessions that have the Agent tool
+// (below the depth limit, the tool not filtered out).
+func (m *AgentsModule) mentionedAgents(ctx context.Context, sessionID, workspacePath string, tr *turn.Turn) []string {
+	if tr == nil || !agents.HasMentionSyntax(tr.Input) {
+		return nil
 	}
 	if src := tr.Metadata["source"]; src != "" && src != SourceUser {
-		return "", nil
+		return nil
 	}
-	if m.depthOf(ctx, info.SessionID) >= m.s.cfg.Agents.Depth() {
-		return "", nil
+	if m.depthOf(ctx, sessionID) >= m.s.cfg.Agents.Depth() {
+		return nil
 	}
-	if f := m.toolFilterOf(ctx, info.SessionID); (f.allow != nil && !f.allow[builtin.TaskToolName]) || f.deny[builtin.TaskToolName] {
-		return "", nil
+	if f := m.toolFilterOf(ctx, sessionID); (f.allow != nil && !f.allow[builtin.TaskToolName]) || f.deny[builtin.TaskToolName] {
+		return nil
 	}
-	set := m.SessionDefinitions(ctx, info.SessionID, info.WorkspacePath)
-	return agents.MentionSection(agents.MentionedAgents(tr.Input, set.Definitions)), nil
+	set := m.SessionDefinitions(ctx, sessionID, workspacePath)
+	return agents.MentionedAgents(tr.Input, set.Definitions)
 }
 
 // NoticeAgentTypes is the notice kind of the agent types list.

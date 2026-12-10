@@ -235,3 +235,19 @@ func RestoreFileRead(sessionID, path string, data []byte) {
 
 // NumberLines is Read's cat -n rendering of content from line 1.
 func NumberLines(content string) string { return numberLines(content, 1) }
+
+// FileReadWhole reports whether the session has read the whole file at
+// path (symlink-free, absolute) and the file has not changed since:
+// Claude Code then attaches an "@" mention of it no more (its
+// already_read_file).
+func FileReadWhole(sessionID, path string) bool {
+	r, ok := lastRead(sessionID, path)
+	if !ok || !r.full() {
+		return false
+	}
+	st, err := os.Stat(path)
+	return err == nil && mtimeMillis(st.ModTime()) == r.mtime
+}
+
+// FormatFileSize is Claude Code's file size text ("73 bytes", "394.5KB").
+func FormatFileSize(n int64) string { return humanBytes(n) }

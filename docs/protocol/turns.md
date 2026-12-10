@@ -22,7 +22,7 @@ Capability strings (`runtime.capabilities.features`):
 | `goal_mid_turn` | a goal set while a turn runs: its first prompt (`source: system`, `trigger: goal_start`) is taken by the running turn at its next tool round, unwrapped, and the goal is checked when that turn stops |
 | `send_now_cut` | a turn that `turn.send_now` interrupted ends with `metadata.interrupted_by = "send_now"` and `interrupted_by` in `turn.cancelled` |
 | `tool_result_media` | `tool_result` items may carry `parts` (text, image and document blocks the model received), `read` (a `Read` summary) and `notebook` (a `NotebookEdit` summary) (§2, "Media and read summaries") |
-| `mention_attachments` | the files, folders and MCP resources a prompt names with `@` are read into the turn; `user_message` items carry `attachments` (§8.2) |
+| `mention_attachments` | the files, folders, MCP resources and agents a prompt names with `@` are read into the turn; `user_message` items carry `attachments`, `mention_images`, `mention_notes` and `mentions` (§8.2) |
 | `image_input` | `turn.submit {input}` takes `{type: "image"}` blocks, inline or sent before with `input.image.upload`; the model gets them as image blocks of the user message (§8.1) |
 | `input_blocks` | `turn.submit {input}` takes an array of text blocks; the turn's user message reaches the model as one text block each (§8) |
 | `turn_resume` | a turn whose execution a planned restart or a crash cut off is resumed by the next daemon: durable `turn.suspended` and `turn.resumed`; a crash loop ends with `turn.interrupted {interrupted_by: "daemon_crash"}` (§6) |
@@ -658,45 +658,74 @@ pasted images:
 
 ### 8.2 `@` mentions
 
-Feature `mention_attachments`. As in Claude Code 2.1.337, when a prompt
+Feature `mention_attachments`. As in Claude Code 2.1.339, when a prompt
 the user typed starts a turn the daemon reads what its `@` mentions
-name: `@path`, `@"path with spaces"`, `@path#L10-20` (lines 10 to 20)
-and `@server:uri` (an MCP resource). Paths are relative to the session's
-working directory; `~/` is the home directory; `@agent-<name>` is not a
-file mention. At most 50 mentions are read, each once.
+name: `@path`, `@"path with spaces"`, `@path#L10-20` (lines 10 to 20),
+`@server:uri` (an MCP resource), `@agent-<name>` and `@"<name> (agent)"`
+(an agent). Paths are relative to the session's working directory; `~/`
+is the home directory. At most 50 mentions are read, each once.
 
-The model gets what was read before the prompt's text, in the same user
-message, one text block each, in Claude Code's words:
+The model gets, before the prompt's text, in Claude Code's words and
+message layout: the first block as a user message of its own, then a
+user message with the other blocks (each ending in a newline), the
+mentioned images, and the prompt:
 
 ```
 <system-reminder>
 Called the Read tool with the following input: {"file_path":"/ws/a.txt"}
 </system-reminder>
+```
+```
 <system-reminder>
 Result of calling the Read tool:
 <the Read tool's result>
 </system-reminder>
+<the prompt>
 ```
 
 - A file is read by the Read tool itself (same result text, limits and
-  read state, so an Edit of it may follow), and only when a Read call of
-  it would go through unasked: a deny rule, a file outside the working
-  directories in a mode that asks, or a missing file leave the mention
-  as the text the user typed. A file too large for one Read is cut to
-  its first 2000 lines and a third block says so (`Note: The file <path>
-  was too large and has been truncated to the first 2000 lines. ...`).
-  An image file is attached as an image block.
+  read state, so an Edit of it may follow; a range adds `"offset"` and
+  `"limit"` to the input). Only a deny rule keeps it out: a file outside
+  the working directories is read too. A missing file is left as the
+  text the user typed. A file the session has read whole and that has
+  not changed since is not attached again. An image file is the Read
+  call and the image block.
+- A file too large for one Read is not attached: a system note follows
+  the prompt, `The user @-mentioned <path> (<size>). Its contents were
+  not attached because the file is too large to read all at once. ...`.
 - A folder: `Called the Bash tool with the following input:
   {"command":"ls <path>","description":"Lists files in <path>"}` and
-  `Result of calling the Bash tool:` with its entries.
-- An MCP resource of a connected server: `Full contents of resource:`,
-  the text, and `Do NOT read this resource again unless you think it may
-  have changed, since you already have the full contents.`; binary
-  content is `[Binary content: <mime type>]`; an empty resource is
-  `<mcp-resource server="..." uri="...">(No content)</mcp-resource>`.
+  `Result of calling the Bash tool:` with its entries in directory
+  order, hidden ones included.
+- An MCP resource the connected server lists: a system note after the
+  prompt, `Full contents of resource:\n<text>\n\nDo NOT read this
+  resource again unless you think it may have changed, since you
+  already have the full contents.`; binary content is `[Binary content:
+  <mime type>]`; an empty resource is `<mcp-resource server="..."
+  uri="...">(No content)</mcp-resource>`.
+- An agent the session's Agent tool can run: a system note after the
+  prompt, `The user has expressed a desire to invoke the agent "<name>".
+  Please invoke the agent appropriately, passing in the required context
+  to it. ` (with its trailing space).
 
-The `user_message` item keeps them as `attachments` (a list of the text
-blocks) and, for image files, in `images`; `text` stays the prompt as
-typed, which is all clients show. A queued prompt that joins a turn (at
-its start or at a tool round) is read the same way when it is delivered.
-Command turns carry no attachments.
+The system notes of a prompt are one system message after it, joined by
+a blank line: too-large files, then resources, then agents.
+
+The `user_message` item keeps what was read: `attachments` (the
+reminder blocks), `mention_images` (the mentioned images),
+`mention_notes` (the system notes) and `mentions`, the rows a client
+shows under the prompt, in order (files and folders as mentioned, then
+resources):
+
+| `type` | Fields | Claude Code's row |
+|---|---|---|
+| `file` | `path`, `detail` (`"5 lines"`, `"1 line"`, `"73 bytes"` for an image or PDF) | `Read <path> (<detail>)` |
+| `directory` | `path` (with a trailing `/`) | `Listed directory <path>` |
+| `too_large` | `path`, `detail` (the size) | `Referenced <path> (not read: too large, <detail>)` |
+| `mcp_resource` | `server`, `name` | `Read MCP resource <name> from <server>` |
+
+Paths are relative to the working directory. `text` stays the prompt as
+typed. A queued prompt that joins a turn (at its start or at a tool
+round) is read the same way when it is delivered; its blocks and notes
+then all go in its one user message (the notes as reminders). Command
+turns carry no attachments.

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -143,7 +144,8 @@ func TestMCPPromptsAndResources(t *testing.T) {
 	}
 
 	// COMP-18: "@server:uri" in a prompt attaches the resource, in
-	// Claude Code's words, before the prompt's text.
+	// Claude Code 2.1.339's words, in a system message after the prompt;
+	// a uri the server does not list attaches nothing.
 	e.d.Fake().SetScript(&fake.Script{Fallback: &fake.Rule{Steps: []fake.ScriptStep{{Text: []string{"ok"}}}, Then: "repeat_last"}})
 	tr, err := e.c.TurnSubmitWith(ctx, sid, "what does @test:test://hello say?", client.SubmitOptions{})
 	if err != nil {
@@ -153,19 +155,22 @@ func TestMCPPromptsAndResources(t *testing.T) {
 		t.Fatalf("turn = %+v", got)
 	}
 	reqs := e.d.Fake().Requests()
+	msgs := reqs[len(reqs)-1].Messages
 	blocks := userBlocks(t, reqs[len(reqs)-1])
-	all := strings.Join(blocks, "\n")
-	for _, want := range []string{
-		"<system-reminder>\nFull contents of resource:\n</system-reminder>",
-		"hello from the test server",
-		"Do NOT read this resource again unless you think it may have changed, since you already have the full contents.",
-	} {
-		if !strings.Contains(all, want) {
-			t.Fatalf("the request lacks %q:\n%s", want, all)
+	if len(blocks) != 1 || blocks[0] != "what does @test:test://hello say?" {
+		t.Fatalf("the prompt message: %q", blocks)
+	}
+	var note string
+	for i := len(msgs) - 1; i >= 0 && msgs[i].Role != providers.RoleUser; i-- {
+		for _, b := range msgs[i].Blocks {
+			if tb, ok := b.(providers.TextBlock); ok && msgs[i].Role == providers.RoleSystem && strings.HasPrefix(tb.Text, "Full contents of resource:") {
+				note = tb.Text
+			}
 		}
 	}
-	if blocks[len(blocks)-1] != "what does @test:test://hello say?" {
-		t.Fatalf("the prompt is not the last block: %q", blocks)
+	if !strings.HasPrefix(note, "Full contents of resource:\n") || !strings.Contains(note, "hello from the test server") ||
+		!strings.HasSuffix(note, "\n\nDo NOT read this resource again unless you think it may have changed, since you already have the full contents.") {
+		t.Fatalf("the resource note: %q", note)
 	}
 
 	// An observer can read but not render or read resources.
