@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 640 | 5 | 1 | 0 | 3 | 649 |
+| P1 | 641 | 5 | 1 | 0 | 3 | 650 |
 | P2 | 238 | 5 | 1 | 0 | 4 | 248 |
 | P3 | 61 | 3 | 2 | 0 | 20 | 86 |
-| all | 1045 | 16 | 4 | 0 | 27 | 1092 |
+| all | 1046 | 16 | 4 | 0 | 27 | 1093 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1007,6 +1007,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CONF-183 | P1 | daemon | `sandbox.credentials.preset: "standard"` (trusted scopes) hides the usual credential stores (~/.ssh, ~/.aws, … | done | internal/config/sandbox.go (CredentialStores); internal/application sandbox.go, sandbox_scopes.go | internal/application: TestSandboxCredentialsPreset |  |
 | CONF-184 | P1 | daemon | blockedMarketplaces and strictKnownMarketplaces match a path source by its spellings (~, relative, resolved),… | done | internal/plugins/market/policy.go; internal/settings/schema_table.go; internal/bundledskills/skills/update-config | internal/plugins/market: TestBlockedMarketplacePathSpellings; internal/bundledskills: update-config goldens |  |
 | CONF-185 | P1 | daemon | A top-level `"defaultMode": "default"` in user or managed settings starts an interactive session in manual mo… | done | internal/settings schema_sxh.go, keys.go (KeyTopDefaultMode); internal/application/automode.go (interactiveStartMode) | internal/permissions: TestL3TopLevelDefaultModeDefault | 2.1.341 first shows a "Make auto mode your default permission mode?" dialog (already in 2.1.339), which sxh lacks. |
+| CONF-186 | P1 | both | An interactive session that the user's settings start in manual, accept edits or plan mode (`permissions.defa… | done | internal/application/automode.go (interactiveStartMode, MetaAutoDefaultNudge); internal/server routes_permissions.go (feature auto_default_nudge); internal/tui/dialogs/automode_default.go; internal/tui/app/automode_default.go; internal/tui/prefs (hasSeenAutoDefaultNudge) | internal/permissions: TestL3TopLevelDefaultModeDefault; internal/tui/app: TestAutoDefaultNudge | Live captures docs/cc-parity/captures/cc-2.1.341/trust/automode-default.*; managed settings were not checked live (only the user scope asks). |
 
 ## 1.21 CACHE — prompt caching
 

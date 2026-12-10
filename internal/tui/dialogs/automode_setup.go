@@ -296,6 +296,8 @@ func (d *SetupConsent) View(env Env, w, h int) []string {
 // entries and the offer.
 type SetupChoice struct {
 	id, title, body string
+	// esc is the hint's Esc part ("esc to cancel" when empty).
+	esc string
 	look            setupLook
 	sel             *Select
 	sent            bool
@@ -344,7 +346,7 @@ func (d *SetupChoice) Height(env Env, w int) int      { return len(d.View(env, w
 
 // HandleAction implements Dialog.
 func (d *SetupChoice) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd) {
-	if d.sent {
+	if d.sent || (d.sel.HideIndexes && digitKey(key)) {
 		return true, nil
 	}
 	switch d.sel.Action(a, key) {
@@ -369,7 +371,11 @@ func (d *SetupChoice) View(env Env, w, h int) []string {
 	for _, l := range d.sel.View(env.Theme, g, max1(w-1)) {
 		body = append(body, " "+l)
 	}
-	return setupFrame(env, d.look, d.title, "", body, []string{"enter to confirm", "esc to cancel"}, w, h)
+	esc := d.esc
+	if esc == "" {
+		esc = "esc to cancel"
+	}
+	return setupFrame(env, d.look, d.title, "", body, []string{"enter to confirm", esc}, w, h)
 }
 
 // ---- review ----

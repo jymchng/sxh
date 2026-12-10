@@ -872,20 +872,53 @@ func TestL3AutoModeRulesAndReset(t *testing.T) {
 // CONF-185: a top-level "defaultMode": "default" in the user settings
 // starts an interactive session in manual mode (Claude Code 2.1.341, live:
 // it started in auto mode before); another top-level value changes
-// nothing.
+// nothing. CONF-186: a session the user's settings start in manual,
+// accept edits or plan mode carries metadata auto_default_nudge (the
+// mode), for the "Make auto mode your default permission mode?" question;
+// a project's default mode does not (live).
 func TestL3TopLevelDefaultModeDefault(t *testing.T) {
-	for body, want := range map[string]string{`{"defaultMode": "default"}`: client.ModeDefault, `{"defaultMode": "acceptEdits"}`: client.ModeAuto} {
+	for _, c := range []struct {
+		user, project, mode, nudge string
+	}{
+		{`{"defaultMode": "default"}`, "", client.ModeDefault, "default"},
+		{`{"defaultMode": "acceptEdits"}`, "", client.ModeAuto, ""},
+		{`{"permissions": {"defaultMode": "acceptEdits"}}`, "", "acceptEdits", "acceptEdits"},
+		{`{"permissions": {"defaultMode": "plan"}}`, "", "plan", "plan"},
+		{`{}`, `{"permissions": {"defaultMode": "default"}}`, client.ModeDefault, ""},
+	} {
 		dir := t.TempDir()
 		user := filepath.Join(dir, "settings.json")
 		t.Setenv(settings.EnvUserFile, user)
 		t.Setenv(settings.EnvManagedFile, filepath.Join(dir, "managed-settings.json"))
-		if err := os.WriteFile(user, []byte(body), 0o600); err != nil {
+		if err := os.WriteFile(user, []byte(c.user), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		d := daemontest.Start(t, daemontest.Options{})
-		c := d.Client(t)
-		if _, mode := interactiveSession(t, c, filepath.Join(d.Dir, "ws"), "approver"); mode != want {
-			t.Errorf("%s: mode %q, want %q", body, mode, want)
+		ws := filepath.Join(d.Dir, "ws")
+		if c.project != "" {
+			if err := os.MkdirAll(filepath.Join(ws, ".sxh"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(ws, ".sxh", "settings.json"), []byte(c.project), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cl := d.Client(t)
+		if c.project != "" {
+			if err := cl.Do(context.Background(), "workspace.trust.set", map[string]any{"path": ws, "trusted": true}, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+		sid, mode := interactiveSession(t, cl, ws, "approver")
+		if mode != c.mode {
+			t.Errorf("%s %s: mode %q, want %q", c.user, c.project, mode, c.mode)
+		}
+		sess, err := d.App.SessionGet(context.Background(), sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := sess.Metadata["auto_default_nudge"]; got != c.nudge {
+			t.Errorf("%s %s: nudge %q, want %q", c.user, c.project, got, c.nudge)
 		}
 	}
 }

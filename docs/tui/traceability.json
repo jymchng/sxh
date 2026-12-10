@@ -6343,5 +6343,11 @@
     "notes": "",
     "status": "done",
     "tests": "internal/tools/builtin: TestTaskCreateBlankSubject, TestTaskToolErrors"
+  },
+  "CONF-186": {
+    "impl": "internal/application/automode.go (interactiveStartMode, MetaAutoDefaultNudge); internal/server routes_permissions.go (feature auto_default_nudge); internal/tui/dialogs/automode_default.go; internal/tui/app/automode_default.go; internal/tui/prefs (hasSeenAutoDefaultNudge)",
+    "notes": "Live captures docs/cc-parity/captures/cc-2.1.341/trust/automode-default.*; managed settings were not checked live (only the user scope asks).",
+    "status": "done",
+    "tests": "internal/permissions: TestL3TopLevelDefaultModeDefault; internal/tui/app: TestAutoDefaultNudge"
   }
 }

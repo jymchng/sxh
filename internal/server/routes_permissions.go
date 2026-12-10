@@ -34,6 +34,11 @@ const (
 	// (the classifier's lists as configured, for the Auto mode tab of
 	// /permissions) and permission.auto_mode.critique.
 	FeatureAutoModeRules = "auto_mode_rules"
+	// FeatureAutoDefaultNudge: an interactive session the user's
+	// settings started in manual, accept edits or plan mode carries
+	// metadata auto_default_nudge (that mode), for Claude Code 2.1.341's
+	// "Make auto mode your default permission mode?".
+	FeatureAutoDefaultNudge = "auto_default_nudge"
 	// FeatureOutsideReadsChoice: auto mode's one-time choice about reads
 	// outside the working directories (grant scope "outside_reads",
 	// deny_options, permission.deny {block_outside_reads}), the
@@ -67,7 +72,7 @@ const (
 
 func init() {
 	RegisterRoutes("permissions", permissionRoutes)
-	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeaturePermissionBlockedRetry, FeatureAutoMode, FeatureAutoModeRules, FeatureOutsideReadsChoice, FeatureSettingsPolicy, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep, FeatureToolRead, FeatureToolGlob, FeatureToolNotebookEdit)
+	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeaturePermissionBlockedRetry, FeatureAutoMode, FeatureAutoModeRules, FeatureAutoDefaultNudge, FeatureOutsideReadsChoice, FeatureSettingsPolicy, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep, FeatureToolRead, FeatureToolGlob, FeatureToolNotebookEdit)
 }
 
 // permissionRoutes declares approvals (permission.list/get/approve/deny),

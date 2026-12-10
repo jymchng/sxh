@@ -246,6 +246,9 @@ func (s *Session) PermissionMode() string { return s.info.Config["permission_mod
 // Config returns a session config value ("" when unset).
 func (s *Session) Config(key string) string { return s.info.Config[key] }
 
+// Meta returns a session metadata value ("" when unset).
+func (s *Session) Meta(key string) string { return s.info.Metadata[key] }
+
 // Conn returns the connection state.
 func (s *Session) Conn() Conn { return s.conn }
 
