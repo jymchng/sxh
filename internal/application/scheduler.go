@@ -221,7 +221,7 @@ func (s *Services) TurnInterrupt(ctx context.Context, sessionID, turnID string) 
 	if _, err := s.CancelWakeups(ctx, sessionID); err != nil {
 		s.log.Warn("scheduler: cancel wake-ups on interrupt", "session", sessionID, "err", err)
 	}
-	tr, err = s.TurnCancel(ctx, sessionID, turnID)
+	err = s.modsStop(ctx, sessionID, func() (err error) { tr, err = s.TurnCancel(ctx, sessionID, turnID); return err }) // mods: session.stop
 	if err != nil {
 		return nil, err
 	}

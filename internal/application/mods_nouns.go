@@ -290,7 +290,7 @@ func (s *Services) ModsAgents(ctx context.Context, sessionID string) ([]events.A
 		}
 		for i := len(kids) - 1; i >= 0; i-- {
 			k := kids[i]
-			a := events.AgentInfo{ID: k.ID, Description: k.Name, Type: k.Config["subagent_type"], Status: agentStatus(k), Name: k.Name}
+			a := events.AgentInfo{ID: k.ID, Description: k.Metadata["description"], Type: k.Metadata["subagent_type"], Status: agentStatus(k), Name: k.Name}
 			if a.Type == "" {
 				a.Type = "general-purpose"
 			}

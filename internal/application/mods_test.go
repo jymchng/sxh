@@ -2,6 +2,7 @@ package application_test
 
 import (
 	"context"
+	"errors"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -379,4 +380,59 @@ export const register = on => {
 		got := userMessages(t, app, sess.ID)
 		return len(got) == 2 && got[1] == "from the mod"
 	})
+}
+
+// MOD-54, MOD-55: session.state follows the turn, session.receive may
+// consume a delivery, prompt.context adds a block the model reads.
+func TestModsSessionEvents(t *testing.T) {
+	app := newServicesWith(t, nil)
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"one"}}, fake.TextStep{Chunks: []string{"two"}})
+	dir := modPlugin(t, "watch", `
+const seen = []
+export const register = on => {
+  on('session.state', ($, e, next) => { seen.push(e.status); return next(e) })
+  on('session.receive', ($, e, next) => e.text.startsWith('SWALLOW') ? { consumed: 'swallowed' } : next(e))
+  on('prompt.context', async ($, e, next) => {
+    const r = await next(e)
+    return { blocks: [...r.blocks, { name: 'mine', text: 'CONTEXT FROM MOD' }] }
+  })
+  on('turn.complete', async ($, e, next) => {
+    const r = await next(e)
+    return { ...r, text: 'states ' + seen.join(',') }
+  })
+}`)
+	sess := modSession(t, app, dir)
+	ctx := context.Background()
+	tr, err := app.TurnSubmit(ctx, sess.ID, "hi", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, sess.ID, tr.ID)
+	reqs := f.Requests()
+	found := false
+	for _, m := range reqs[0].Messages {
+		for _, b := range m.Blocks {
+			if tb, ok := b.(providers.TextBlock); ok && strings.Contains(tb.Text, "CONTEXT FROM MOD") {
+				found = true
+			}
+		}
+	}
+	if !found && !strings.Contains(reqs[0].System, "CONTEXT FROM MOD") {
+		t.Fatal("prompt.context's block is not in the request")
+	}
+	waitForApp(t, 10*time.Second, "state notes", func() bool {
+		for _, s := range itemTexts(t, app, sess.ID, conversation.System) {
+			if strings.HasPrefix(s, "states busy") {
+				return true
+			}
+		}
+		return false
+	})
+	if _, err := app.EnqueueInput(ctx, sess.ID, "SWALLOW this", application.SourceMessage, nil); !errors.Is(err, application.ErrModsConsumed) {
+		t.Fatalf("consumed delivery: %v", err)
+	}
+	if got := userMessages(t, app, sess.ID); len(got) != 1 {
+		t.Fatalf("a consumed delivery entered: %q", got)
+	}
 }

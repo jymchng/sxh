@@ -82,6 +82,8 @@ type modRoot struct {
 	// lastModel and lastSystem are what the main loop last sent
 	// ($.prompt.compose, $.model.fork).
 	lastModel, lastSystem string
+	// contextIn and contextOut keep prompt.context's last answer.
+	contextIn, contextOut string
 	// pendingNote is the notice turn's text when mods turned on while a
 	// turn ran: it loads and starts when the turn ends.
 	pendingNote string
@@ -103,6 +105,7 @@ func (m *modsModule) Init(s *Services) error {
 	// transcript they were placed in.
 	s.OnEvent(event.SessionRewound, m.resetPlaced)
 	s.OnEvent(event.SessionCompacted, m.resetPlaced)
+	m.subscribeState()
 	s.AddHooks(m.loopHooks())
 	s.RegisterTurnStartHook(m.turnStartContext)
 	return nil

@@ -1383,7 +1383,8 @@ func (m *workspaceModule) instructionsContext(ctx context.Context, info agent.Tu
 			files = append(files, ccprompt.InstructionFile{Path: idx.Path, Kind: ccprompt.InstructionsAutoMem, Content: idx.Content})
 		}
 	}
-	if text := ccprompt.Instructions(files); text != "" {
+	text := s.modsPromptContext(ctx, info.SessionID, ccprompt.Instructions(files)) // mods: prompt.context
+	if text != "" {
 		return ccprompt.Reminder(text), nil
 	}
 	return "", nil
