@@ -3,6 +3,7 @@ package application_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,9 +11,12 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/mods/render"
+	_ "github.com/sxh-io/sxh/internal/mods/wire"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 )
@@ -201,5 +205,302 @@ export const register = on => {
 	reqs := f.Requests()
 	if len(reqs) == 0 || !strings.Contains(reqs[0].System, "ALWAYS SAY MOO TWICE") {
 		t.Fatalf("system prompt lacks the mod's section")
+	}
+}
+
+func modsEvents(t *testing.T, app *application.Services, sid, typ string) []map[string]any {
+	t.Helper()
+	return eventsOf(t, app, sid, typ)
+}
+
+func writeDevMod(t *testing.T, dir, name, register string) {
+	t.Helper()
+	modPluginAt(t, filepath.Join(dir, name), name, register)
+}
+
+func modPluginAt(t *testing.T, dir, name, register string) {
+	t.Helper()
+	for p, body := range map[string]string{
+		".claude-plugin/plugin.json": `{"name":"` + name + `","version":"0.1.0"}`,
+		"hooks/hooks.json":           `{"modules":["./register.ts"]}`,
+		"hooks/register.ts":          register,
+	} {
+		full := filepath.Join(dir, p)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func hasNotice(evs []map[string]any, plugin, text string) bool {
+	for _, e := range evs {
+		if e["plugin"] == plugin && e["text"] == text {
+			return true
+		}
+	}
+	return false
+}
+
+const devModSource = `
+export const register = on => {
+  on('prompt.submit', ($, e, next) => next({ ...e, text: e.text + ' [dev]' }))
+}`
+
+// MOD-48: in auto mode the first write under the dev-mods folder turns
+// mods on without asking: the row, "This mod is now loaded.", and a turn
+// that tells the model; the mod then hears the next prompt.
+func TestModsDevModsAutoMode(t *testing.T) {
+	user := t.TempDir()
+	app := newServicesWith(t, func(c *config.Config) { c.Extensions.UserDir = user })
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"a"}}, fake.TextStep{Chunks: []string{"b"}}, fake.TextStep{Chunks: []string{"c"}})
+	ctx := context.Background()
+	sess, err := app.SessionCreateWith(ctx, application.CreateOptions{Name: "dev", WorkspacePath: filepath.Join(t.TempDir(), "ws"),
+		Config: map[string]string{"permission_mode": "auto"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := app.ModsArmDevMods(ctx, sess.ID)
+	if dir != filepath.Join(user, "dev-mods", sess.ID) {
+		t.Fatalf("dev-mods dir = %q", dir)
+	}
+	writeDevMod(t, dir, "hello", devModSource)
+	waitForApp(t, 10*time.Second, "the notice turn", func() bool {
+		for _, r := range f.Requests() {
+			if strings.Contains(lastUserText(r), "The permission mode turned on mod hot-reloading for this session") {
+				return true
+			}
+		}
+		return false
+	})
+	evs := modsEvents(t, app, sess.ID, "mods.notice")
+	if !hasNotice(evs, "Mods", "In this permission mode the mods Claude writes turn on without asking.") || !hasNotice(evs, "hello", "This mod is now loaded.") {
+		t.Fatalf("notices = %v", evs)
+	}
+	waitForApp(t, 10*time.Second, "session idle", func() bool {
+		s, err := app.SessionGet(ctx, sess.ID)
+		return err == nil && s.Status == session.Idle
+	})
+	tr, err := app.TurnSubmit(ctx, sess.ID, "hi", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, sess.ID, tr.ID)
+	if got := userMessages(t, app, sess.ID); got[len(got)-1] != "hi [dev]" {
+		t.Fatalf("transcript = %q", got)
+	}
+}
+
+// MOD-49: in default mode the first write asks; "on" loads the mods and
+// starts the notice turn.
+func TestModsDevModsAskInDefaultMode(t *testing.T) {
+	user := t.TempDir()
+	app := newServicesWith(t, func(c *config.Config) { c.Extensions.UserDir = user })
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"a"}}, fake.TextStep{Chunks: []string{"b"}})
+	ctx := context.Background()
+	sess, err := app.SessionCreateWith(ctx, application.CreateOptions{Name: "dev", WorkspacePath: filepath.Join(t.TempDir(), "ws"),
+		Config: map[string]string{"permission_mode": "default"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := app.ModsArmDevMods(ctx, sess.ID)
+	writeDevMod(t, dir, "hello", devModSource)
+	var qid string
+	waitForApp(t, 10*time.Second, "the question", func() bool {
+		evs := modsEvents(t, app, sess.ID, "mods.hot_reload_question")
+		if len(evs) == 1 {
+			qid, _ = evs[0]["question_id"].(string)
+		}
+		return qid != ""
+	})
+	if !render.Get(sess.ID).AnswerHotReload(qid, render.HotReloadOn) {
+		t.Fatal("the question is not open")
+	}
+	waitForApp(t, 10*time.Second, "the notice turn", func() bool {
+		for _, r := range f.Requests() {
+			if strings.Contains(lastUserText(r), "The person enabled mod hot-reloading for this session") {
+				return true
+			}
+		}
+		return false
+	})
+	if evs := modsEvents(t, app, sess.ID, "mods.notice"); !hasNotice(evs, "Mods", "Turn on the mods Claude writes in this session? → Turn them on") || !hasNotice(evs, "hello", "This mod is now loaded.") {
+		t.Fatalf("notices = %v", evs)
+	}
+}
+
+// MOD-50..MOD-53: the session, model, prompt and turn nouns answer from
+// the engine.
+func TestModsSessionModelPromptNouns(t *testing.T) {
+	app := newServicesWith(t, nil)
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"first answer"}}, fake.TextStep{Chunks: []string{"positive"}},
+		fake.TextStep{Chunks: []string{"second answer"}})
+	dir := modPlugin(t, "probe", `
+export const register = on => {
+  on('turn.complete', async ($, e, next) => {
+    const r = await next(e)
+    if (e.answer !== 'first answer') return r
+    const id = await $.session.id()
+    const msgs = await $.session.messages()
+    const turns = await $.session.turns()
+    const surfaces = await $.session.surfaces()
+    const red = await $.session.redact('key sk-ant-abcdefghijklmnop here')
+    const label = await $.model.classify('I love it', ['positive', 'negative'])
+    await $.prompt.submit({ text: 'from the mod' })
+    return { ...r, text: [id.length > 0, msgs.length, msgs[0].text, turns, surfaces.length, red, label].join('|') }
+  })
+}`)
+	sess := modSession(t, app, dir)
+	ctx := context.Background()
+	tr, err := app.TurnSubmit(ctx, sess.ID, "hello", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, sess.ID, tr.ID)
+	want := "true|2|hello|1|1|key [REDACTED] here|positive"
+	defer func() {
+		if t.Failed() {
+			t.Logf("rows %q notices %v", itemTexts(t, app, sess.ID, conversation.System), modsEvents(t, app, sess.ID, "mods.notice"))
+		}
+	}()
+	waitForApp(t, 10*time.Second, "the probe's note", func() bool {
+		for _, s := range itemTexts(t, app, sess.ID, conversation.System) {
+			if s == want {
+				return true
+			}
+		}
+		return false
+	})
+	waitForApp(t, 10*time.Second, "the mod's prompt", func() bool {
+		got := userMessages(t, app, sess.ID)
+		return len(got) == 2 && got[1] == "from the mod"
+	})
+}
+
+// MOD-54, MOD-55: session.state follows the turn, session.receive may
+// consume a delivery, prompt.context adds a block the model reads.
+func TestModsSessionEvents(t *testing.T) {
+	app := newServicesWith(t, nil)
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"one"}}, fake.TextStep{Chunks: []string{"two"}})
+	dir := modPlugin(t, "watch", `
+const seen = []
+export const register = on => {
+  on('session.state', ($, e, next) => { seen.push(e.status); return next(e) })
+  on('session.receive', ($, e, next) => e.text.startsWith('SWALLOW') ? { consumed: 'swallowed' } : next(e))
+  on('prompt.context', async ($, e, next) => {
+    const r = await next(e)
+    return { blocks: [...r.blocks, { name: 'mine', text: 'CONTEXT FROM MOD' }] }
+  })
+  on('turn.complete', async ($, e, next) => {
+    const r = await next(e)
+    return { ...r, text: 'states ' + seen.join(',') }
+  })
+}`)
+	sess := modSession(t, app, dir)
+	ctx := context.Background()
+	tr, err := app.TurnSubmit(ctx, sess.ID, "hi", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, sess.ID, tr.ID)
+	reqs := f.Requests()
+	found := false
+	for _, m := range reqs[0].Messages {
+		for _, b := range m.Blocks {
+			if tb, ok := b.(providers.TextBlock); ok && strings.Contains(tb.Text, "CONTEXT FROM MOD") {
+				found = true
+			}
+		}
+	}
+	if !found && !strings.Contains(reqs[0].System, "CONTEXT FROM MOD") {
+		t.Fatal("prompt.context's block is not in the request")
+	}
+	waitForApp(t, 10*time.Second, "state notes", func() bool {
+		for _, s := range itemTexts(t, app, sess.ID, conversation.System) {
+			if strings.HasPrefix(s, "states busy") {
+				return true
+			}
+		}
+		return false
+	})
+	if _, err := app.EnqueueInput(ctx, sess.ID, "SWALLOW this", application.SourceMessage, nil); !errors.Is(err, application.ErrModsConsumed) {
+		t.Fatalf("consumed delivery: %v", err)
+	}
+	if got := userMessages(t, app, sess.ID); len(got) != 1 {
+		t.Fatalf("a consumed delivery entered: %q", got)
+	}
+}
+
+// MOD-52: /clear (session.create {cleared_from}) keeps the mods loaded:
+// session.end with reason "clear", $.state reset, no second
+// session.start, and the mods serve the new session.
+func TestModsClearMovesHost(t *testing.T) {
+	app := newServicesWith(t, nil)
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"one"}}, fake.TextStep{Chunks: []string{"two"}})
+	dir := modPlugin(t, "clearer", `
+let starts = 0
+const ends = []
+export const register = on => {
+  on('session.start', ($, e, next) => { starts++; return next(e) })
+  on('session.end', ($, e, next) => { ends.push(e.reason + ':' + (e.sessionId ? 'id' : '')); return next(e) })
+  on('turn.complete', async ($, e, next) => {
+    const r = await next(e)
+    const { value } = await $.state.get({ plugin: 'clearer', key: 'seen' })
+    await $.state.set({ plugin: 'clearer', key: 'seen' }, 'yes')
+    return { ...r, text: 'starts ' + starts + ' ends ' + ends.join(',') + ' state ' + (value === undefined ? 'none' : value) + ' session ' + (await $.session.id()).slice(0, 4) }
+  })
+}`)
+	a := modSession(t, app, dir)
+	ctx := context.Background()
+	tr, err := app.TurnSubmit(ctx, a.ID, "hi", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, a.ID, tr.ID)
+	cfg := app.ClearedConfig(ctx, a.ID, nil)
+	if cfg["plugin_dirs"] != dir {
+		t.Fatalf("cleared config: %v", cfg)
+	}
+	b, err := app.SessionCreateWith(ctx, application.CreateOptions{Name: "b", WorkspacePath: a.WorkspacePath, Config: cfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.SessionCleared(ctx, a.ID, b.ID)
+	tr, err = app.TurnSubmit(ctx, b.ID, "again", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, b.ID, tr.ID)
+	var notes []string
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		notes = itemTexts(t, app, b.ID, conversation.System)
+		done := false
+		for _, s := range notes {
+			if strings.HasPrefix(s, "starts ") {
+				done = true
+			}
+		}
+		if done {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	want := "starts 1 ends clear:id state none"
+	ok := false
+	for _, s := range notes {
+		if strings.HasPrefix(s, want) {
+			ok = true
+		}
+	}
+	if !ok {
+		t.Fatalf("notes = %q, want %q", notes, want)
 	}
 }

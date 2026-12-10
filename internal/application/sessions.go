@@ -387,6 +387,7 @@ func (s *Services) SessionAttach(ctx context.Context, sessionID, clientID, roleS
 	if _, err := s.askActor(ctx, sessionID, msgAttach{ClientID: clientID, Role: roleStr}); err != nil {
 		return nil, err
 	}
+	s.modsAttached(ctx, sessionID, clientID, true) // mods: session.attach
 	active, err := s.repos.Attachments.ActiveBySessionTx(ctx, s.db.SQL(), sessionID)
 	if err != nil {
 		return nil, err
@@ -405,6 +406,7 @@ func (s *Services) SessionDetach(ctx context.Context, sessionID, clientID string
 	if _, err := s.askActor(ctx, sessionID, msgDetach{ClientID: clientID}); err != nil {
 		return false, err
 	}
+	s.modsAttached(ctx, sessionID, clientID, false) // mods: session.detach
 	return true, nil
 }
 

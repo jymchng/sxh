@@ -2,6 +2,7 @@ package events
 
 import (
 	"fmt"
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"regexp"
 	"strings"
 
@@ -301,20 +302,13 @@ func SectionText(r host.Value) (*string, bool) {
 
 var headingRE = regexp.MustCompile(`[^a-z0-9]+`)
 
-// SectionID names a system prompt section by its heading ("# Doing
-// tasks" → "doing_tasks"; the environment and memory sections keep
-// Claude Code's ids).
+// SectionID names a section that is none of Claude Code's by its
+// heading ("# My notes" → "my_notes").
 func SectionID(heading string) string {
 	h := strings.ToLower(strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(heading), "#")))
-	switch h {
-	case "environment":
-		return "env_info_simple"
-	case "auto memory", "memory":
-		return "memory"
-	}
 	id := strings.Trim(headingRE.ReplaceAllString(h, "_"), "_")
 	if id == "" {
-		return "intro"
+		return "section"
 	}
 	return id
 }
@@ -433,4 +427,123 @@ func SkillPrompt(s Skill) *jsrt.Object {
 // (skill.prompt, attribution.text, prompt.attachment).
 func TextCore(e host.Value) host.Value {
 	return jsrt.NewObject("text", jsrt.StringField(e, "text"))
+}
+
+// sectionStarts are the openings of Claude Code's sections of the main
+// prompt and their ids (live, Claude Code 2.1.341, 2026-12-10: the
+// lean prompt opens lean_body; the older one intro, system, doing_tasks,
+// actions, tools, tone, communication).
+var sectionStarts = []struct{ start, id string }{
+	{"# System\n", "system"},
+	{"# Doing tasks\n", "doing_tasks"},
+	{"# Executing actions with care\n", "actions"},
+	{"# Using your tools\n", "tools"},
+	{"# Tone and style\n", "tone"},
+	{"# Text output (does not apply to tool calls)\n", "communication"},
+	{ccprompt.Pronouns, "pronouns"},
+	{ccprompt.ActionCaution, "action_caution"},
+	{ccprompt.Privacy, "user_privacy"},
+	{"This iteration of Claude is ", "fable_identity"},
+	{"The training of Fable 5.2 and Mythos 5.2", "llm_rnd_capabilities"},
+	{"# Session-specific guidance\n", "session_guidance"},
+	{"# Memory\n", "memory"},
+	{"# auto memory\n", "memory"},
+	{"# Environment\n", "env_info_simple"},
+	{"# Context management\n", "context_management"},
+	{ccprompt.ActDontRederive, "act_dont_rederive"},
+	{ccprompt.GamesNote, "original_games"},
+	{"The reasoning effort setting changes how much you think", "heron_brook"},
+	{"# Delivering work\n", "delivering_work_max"},
+	{"# Corrections\n", "overcorrection"},
+	{"Do not use the Agent tool, workflows, or deep-research", "opus5_reduced_delegation"},
+	{"# Finishing work\n", "finishing_work"},
+	{"# Memory, notes and feedback\n", "notes_and_feedback"},
+	{"<total_tokens>", "total_tokens"},
+}
+
+// sharedSections are the sections before the prompt cache's boundary.
+var sharedSections = map[string]bool{"lean_body": true, "intro": true, "system": true, "doing_tasks": true,
+	"actions": true, "tools": true, "tone": true}
+
+// SplitSections cuts a main prompt into Claude Code's sections: the
+// identity line is not one (Prefix); each section starts at a blank
+// line with one of Claude Code's openings, or a "# " heading of none of
+// them (named by SectionID); what opens the prompt is lean_body, or
+// intro in the older prompt. JoinSections puts them back.
+func SplitSections(system string) (prefix string, out []ComposeSection) {
+	body := system
+	if i := strings.Index(system, "\n"); i >= 0 {
+		prefix, body = system[:i], system[i:]
+	} else {
+		return "", []ComposeSection{{ID: "lean_body", Text: system, Scope: "shared"}}
+	}
+	type cut struct {
+		at int
+		id string
+	}
+	var cuts []cut
+	for i := 0; i < len(body); {
+		j := strings.Index(body[i:], "\n\n")
+		if j < 0 {
+			break
+		}
+		at := i + j + 2
+		rest := body[at:]
+		id := ""
+		for _, st := range sectionStarts {
+			if strings.HasPrefix(rest, st.start) {
+				id = st.id
+				break
+			}
+		}
+		if id == "" && strings.HasPrefix(rest, "# ") && !strings.HasPrefix(rest, "# Harness\n") {
+			id = SectionID(rest[:strings.IndexByte(rest+"\n", '\n')])
+		}
+		if id != "" {
+			cuts = append(cuts, cut{at, id})
+		}
+		i = at
+	}
+	first := "lean_body"
+	for _, c := range cuts {
+		if c.id == "system" {
+			first = "intro"
+			break
+		}
+	}
+	start, id := 0, first
+	for _, c := range cuts {
+		out = append(out, ComposeSection{ID: id, Text: body[start : c.at-2]})
+		start, id = c.at, c.id
+	}
+	out = append(out, ComposeSection{ID: id, Text: body[start:]})
+	seen := map[string]int{}
+	for i := range out {
+		n := seen[out[i].ID]
+		seen[out[i].ID] = n + 1
+		if n > 0 {
+			out[i].ID = fmt.Sprintf("%s_%d", out[i].ID, n+1)
+		}
+		out[i].Scope = SectionScope(out[i].ID)
+	}
+	return prefix, out
+}
+
+// JoinSections is the prompt of a prefix (the identity line) and its
+// sections, joined by a blank line as Claude Code joins them.
+func JoinSections(prefix string, secs []ComposeSection) string {
+	texts := make([]string, 0, len(secs))
+	for _, s := range secs {
+		texts = append(texts, s.Text)
+	}
+	return prefix + strings.Join(texts, "\n\n")
+}
+
+// SectionScope says which side of the cache boundary a section is on:
+// Claude Code's static sections are shared, every other one session.
+func SectionScope(id string) string {
+	if sharedSections[id] {
+		return "shared"
+	}
+	return "session"
 }

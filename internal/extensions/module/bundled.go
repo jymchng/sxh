@@ -250,6 +250,11 @@ func (m *Module) renderBundled(ctx context.Context, sessionID string, snap *snap
 	if !ok {
 		return "", false
 	}
+	if sk.Name == "plugin-authoring" && sessionID != "" && m.app != nil {
+		// Loading the skill starts the watch on the session's dev-mods
+		// folder (docs/mods/live-captures.md §1.3).
+		m.app.ModsArmDevMods(ctx, sessionID)
+	}
 	return b.Render(arguments, m.bundledFacts(ctx, sessionID, snap)), true
 }
 
@@ -294,6 +299,16 @@ func (f *facts) Workspace() string { return f.workspace }
 
 // SessionID is the session (bundledskills.SessionFacts).
 func (f *facts) SessionID() string { return f.sessionID }
+
+// Terminal reports a session a terminal draws: not a -p run
+// (bundledskills.TerminalFacts).
+func (f *facts) Terminal() bool {
+	if f.sessionID == "" || f.m.app == nil {
+		return false
+	}
+	sess, err := f.m.app.SessionGet(f.ctx, f.sessionID)
+	return err == nil && sess.Config[application.ConfigEntrypoint] != application.EntrypointHeadless
+}
 
 // HasSkill reports a bundled skill the session is offered
 // (bundledskills.SkillFacts).

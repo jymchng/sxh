@@ -7,7 +7,7 @@ import "github.com/sxh-io/sxh/internal/tui/prefs"
 // natively, switched by their enabledPlugins entries
 // (internal/plugins/builtins.go lists them for /plugin's Built-in tab).
 const (
-	builtinSpinnerTips             = "cc-plugin-tips@builtin"
+	builtinSpinnerTips      = "cc-plugin-tips@builtin"
 	builtinVerbs            = "cc-plugin-verbs@builtin"
 	builtinTitleMark        = "cc-plugin-title-mark@builtin"
 	builtinTerminalProgress = "cc-plugin-terminal-progress@builtin"

@@ -250,7 +250,7 @@ func (m *Mod) tryExportArgs(in []goja.Value) ([]Value, error) {
 
 // newCall makes a Call for the mod from the current frame.
 func (m *Mod) newCall(args []Value, f *frame) *Call {
-	c := &Call{Ctx: m.ctx, Mod: m.info, Args: args, Session: m.host.cfg.Session, mod: m,
+	c := &Call{Ctx: m.ctx, Mod: m.info, Args: args, Session: m.host.Session(), mod: m,
 		Origin: Origin{Plugin: m.info.Name, Tier: m.info.Tier, PluginID: m.info.ID}}
 	if f != nil && f.run != nil {
 		c.Dispatch = DispatchInfo{Event: f.run.d.spec.Name, AgentID: jsrt.StringField(f.run.e, "agentId"), ToolUseID: jsrt.StringField(f.run.e, "tool_use_id")}

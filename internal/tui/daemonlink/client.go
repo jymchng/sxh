@@ -247,6 +247,19 @@ func (l *Client) Session(ctx context.Context, id string) (state.SessionInfo, err
 	return s, err
 }
 
+// clearedFromKey carries the session a /clear replaces.
+type clearedFromKey struct{}
+
+// ClearedFrom marks ctx so that CreateSession makes the session that
+// replaces id on /clear (session.create {cleared_from}, feature
+// session_create_cleared_from): the mods stay loaded and move to it.
+func ClearedFrom(ctx context.Context, id string) context.Context {
+	if id == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, clearedFromKey{}, id)
+}
+
 // userNamedKey marks a context whose CreateSession name is the user's.
 type userNamedKey struct{}
 
@@ -271,6 +284,9 @@ func (l *Client) CreateSession(ctx context.Context, name, workspace, idemKey str
 	params := map[string]any{"name": name, "workspace_path": workspace, "idempotency_key": idemKey}
 	if userNamed {
 		params["name_source"] = "user"
+	}
+	if from, _ := ctx.Value(clearedFromKey{}).(string); from != "" {
+		params["cleared_from"] = from
 	}
 	l.mu.Lock()
 	if l.untrusted[workspace] {

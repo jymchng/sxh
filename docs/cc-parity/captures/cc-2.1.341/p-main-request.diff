@@ -1,0 +1,34 @@
+--- cap339/req1.txt	2026-12-10 12:08:16.691254788 +0100
++++ cap341/req1.txt	2026-12-10 12:08:16.798254946 +0100
+@@ -7,7 +7,7 @@
+   "anthropic-version": "2023-06-01",
+   "connection": "keep-alive",
+   "content-type": "application/json",
+   "user-agent": "claude-cli/2.1.3XX (external, sdk-cli)",
+   "x-api-key": "<masked>",
+   "x-app": "cli",
+@@ -135,7 +135,7 @@
+   "system": [
+    {
+     "type": "text",
+-    "text": "x-anthropic-billing-header: cc_version=2.1.3XX.06d; cc_entrypoint=sdk-cli;"
++    "text": "x-anthropic-billing-header: cc_version=2.1.3XX.fca; cc_entrypoint=sdk-cli;"
+    },
+    {
+     "type": "text",
+@@ -336,7 +336,7 @@
+        "type": "string"
+       },
+       "run_in_background": {
+-       "description": "Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 600000 ms, max 7200000 ms).",
++       "description": "Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 600000 ms, max 7200000 ms). A longer `timeout` is cut to the max. If a command needs longer, say so before starting it, or run it as steps that each fit. The user can raise the longest `timeout` allowed with BASH_MAX_TIMEOUT_MS in Claude Code's environment or settings; exporting it in a shell command has no effect.",
+        "type": "boolean"
+       },
+       "dangerouslyDisableSandbox": {
+@@ -783,7 +783,7 @@
+    }
+   ],
+   "metadata": {
+   },
+   "max_tokens": 128000,
+   "thinking": {

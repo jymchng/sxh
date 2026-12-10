@@ -70,7 +70,12 @@ func (s *Services) TurnSubmit(ctx context.Context, sessionID, input, idemKey str
 // system notices): the turn starts at once when the session is idle and
 // is queued otherwise.
 func (s *Services) EnqueueInput(ctx context.Context, sessionID, input string, source string, meta map[string]string) (*turn.Turn, error) {
-	return s.TurnSubmitWith(ctx, SubmitOptions{SessionID: sessionID, Input: input, Queue: true, Source: source, Meta: meta})
+	opts := SubmitOptions{SessionID: sessionID, Input: input, Queue: true, Source: source, Meta: meta}
+	var err error
+	if opts.Input, err = s.modsReceive(ctx, opts); err != nil { // mods: session.receive
+		return nil, err
+	}
+	return s.TurnSubmitWith(ctx, opts)
 }
 
 // TurnSubmitWith submits a turn. The decision between starting, queueing

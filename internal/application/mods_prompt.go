@@ -58,7 +58,7 @@ func promptOrigin(opts SubmitOptions, headless bool) events.Origin {
 // before the first prompt) and raises prompt.submit; done is true when
 // it entered (or dropped) the prompt itself.
 func (s *Services) modsPromptSubmit(ctx context.Context, sess *session.Session, opts SubmitOptions) (*turn.Turn, error, bool) {
-	if opts.Source == SourceShell {
+	if opts.Source == SourceShell || opts.Meta[MetaModsSubmitted] != "" {
 		return nil, nil, false
 	}
 	r, agentID := s.modRoot(ctx, sess.ID, true)
