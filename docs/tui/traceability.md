@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 631 | 5 | 1 | 0 | 3 | 640 |
-| P2 | 238 | 5 | 1 | 0 | 4 | 248 |
+| P1 | 634 | 5 | 1 | 0 | 3 | 643 |
+| P2 | 239 | 5 | 1 | 0 | 4 | 249 |
 | P3 | 61 | 3 | 2 | 0 | 20 | 86 |
-| all | 1036 | 16 | 4 | 0 | 27 | 1083 |
+| all | 1040 | 16 | 4 | 0 | 27 | 1087 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1206,7 +1206,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | MOD-108 | P1 | tui | The TUI asks `mods.render` only for sites a hook covers (`mods.list` sites) and draws the answers: AbovePromp… | done | internal/tui/app/mods_view.go modsSites/modsFetch; mods_sites.go Welcome, Placed; internal/tui/transcript/mods_seam.go | TestModsBand, TestModsDockedPane |  |
 | MOD-109 | P1 | tui | A key a `ui.key` hook can hear goes to `mods.ui_event` kind `key` and waits at most 50 ms; `taken` drops it, … | done | internal/tui/mods/keys.go KeyHooked; internal/tui/app/mods_keys.go modsKeyHook/modsSendKey | TestModsBand |  |
 | MOD-110 | P1 | tui | The hot-reload question in the prompt's place: `Ask · Mods`, the question, "How does this work?" (explains in… | done | internal/tui/app/mods_dialog.go | TestModsHotReloadQuestion |  |
-| MOD-111 | P1 | tui | `mods.client_call` kinds the TUI answers with `mods.reply`: prompt.read, prompt.fill (replace, append, insert… | done | internal/tui/app/mods_calls.go modsClientCall; internal/tui/app/mods_deco.go; internal/tui/composer/virtual.go Mark.Virtual; internal/tui/mods/style.go namedColors | TestModsClientCallsPrompt, TestModsPromptFillDecorations, TestModsPromptPaint, TestModsPromptDecorationOffsets, TestVirtualTextCaretAndControls, TestVirtualTextNewline, TestVirtualTextWraps |  |
+| MOD-111 | P1 | tui | `mods.client_call` kinds the TUI answers with `mods.reply`: prompt.read, prompt.fill (replace, append, insert… | done | internal/tui/app/mods_calls.go modsClientCall | TestModsClientCallsPrompt |  |
 | MOD-112 | P2 | tui | /plugin shows `N mods active · names` (246) under its tabs. | done | internal/tui/dialogs/plugins/builtin.go modsSummary; internal/tui/app/mods_plugin.go | TestBuiltinTabMatchesCapture, TestModsPluginHeader |  |
 | MOD-113 | P2 | tui | `Client` surface modules run in the TUI on internal/jsrt: `surface.state/setState/every/onKey/post`, a 1 s bu… | done | internal/tui/mods/client.go ClientHost | TestClientHost |  |
 | MOD-114 | P1 | tui | Keybindings `abovePrompt:focus` (ctrl+x tab), `pane:close` (ctrl+x x), `abovePrompt:toggle` (ctrl+x ctrl+a); … | done | internal/tui/app/mods_keys.go (bindings, handlers, tui:mods_panels hints) | TestModsBand, TestModsDockedPane, TestModsFocusNothingDrawn |  |
@@ -1215,6 +1215,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | MOD-117 | P2 | tui | A focused pane scrolls with ↑/↓, PgUp/PgDn, Home/End; a hooked `ui.scroll` is told the offset. | done | internal/tui/mods/focus.go HandleKey scroll; internal/tui/app/mods_keys.go modsAreaKey | TestFocusScroll |  |
 | MOD-118 | P1 | tui | /plugin's Built-in tab lists sxh's built-in features grouped as Claude Code (Interface, Commands, What Claude… | done | internal/tui/dialogs/plugins/builtin.go; internal/tui/app/mods_plugin.go modsToggleBuiltin | TestBuiltinTabMatchesCapture, TestBuiltinTabSpaceToggles |  |
 | MOD-119 | P2 | tui | A ? panel hint gated on this client's own state (`tui:` features) is left out while that state is off, instea… | done | internal/tui/dialogs/help.go ShortcutEntries (tui: features) | TestGoldenScreens |  |
+| MOD-140 | P1 | tui | The prompt draws `$.prompt.paint` runs and `$.prompt.fill`'s `decorations` as Claude Code 2.1.341: each run i… | done | internal/tui/app/mods_deco.go, mods_calls.go; internal/tui/composer/virtual.go, view.go Mark.Virtual | TestModsPromptFillDecorations, TestModsPromptPaint, TestModsPromptDecorationOffsets, TestVirtualTextCaretAndControls, TestVirtualTextNewline, TestVirtualTextWraps |  |
+| MOD-141 | P1 | tui | A mod's colour names draw in Claude Code's 256-colour palette (black 16, red 168, green 72, yellow 220, blue … | done | internal/tui/mods/style.go namedColors | TestModsPromptFillDecorations |  |
+| MOD-142 | P1 | tui | The prompt soft-wraps its text at the width less four (two columns of right margin), the caret after a full r… | done | internal/tui/composer/view.go gutter, wrapLine | TestViewCursorCoordinates |  |
+| MOD-143 | P2 | tui | Up and Down keep the caret's column counting the virtual texts drawn before it. | done | internal/tui/composer/virtual.go vrow.indexAtCol; composer.go moveVisual | TestVirtualTextUpDownColumn |  |
 
 ## STANCE
 

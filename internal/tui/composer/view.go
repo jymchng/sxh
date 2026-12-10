@@ -176,13 +176,16 @@ func (m *Model) View(w, maxH int) (lines []string, cursorX, cursorY int) {
 		indent = strings.Repeat(" ", pw)
 	}
 
+	// A one-line text (the disabled reason, the placeholder) is cut at
+	// the row's end, not at the wrap margin.
+	line1 := avail + m.margin
 	if m.disabled != "" {
-		return []string{prompt + th.Render(theme.Subtle, term.Truncate(m.disabled, avail))}, -1, -1
+		return []string{prompt + th.Render(theme.Subtle, term.Truncate(m.disabled, line1))}, -1, -1
 	}
 	if len(m.buf) == 0 {
 		line := prompt
 		if m.placeholder != "" && !m.shell {
-			line += th.Render(theme.Subtle, term.Truncate(m.placeholder, avail))
+			line += th.Render(theme.Subtle, term.Truncate(m.placeholder, line1))
 		}
 		return []string{line}, pw, 0
 	}

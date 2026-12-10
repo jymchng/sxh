@@ -1280,7 +1280,7 @@ func (m *Model) moveVisual(dir int) bool {
 	}
 	m.breakGroup()
 	r := rows[t]
-	i := indexAtCol(m.buf, r.start, r.end, ccol)
+	i := r.indexAtCol(m.buf, vts, ccol)
 	lastOfLine := t+1 == len(rows) || rows[t+1].start != r.end || (r.end < len(m.buf) && m.buf[r.end] == '\n')
 	if i == r.end && !lastOfLine && i > r.start {
 		i = prevBound(graphemeBounds(m.buf), i)

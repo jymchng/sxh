@@ -132,3 +132,27 @@ func spanWidth(line []rune, ls, from, to int, vts map[int]*virt) int {
 	}
 	return n
 }
+
+// indexAtCol is the rune index in row r whose caret column is the
+// largest not exceeding col, stepping by grapheme: the caret before a
+// virtual text stands on its first cell, so the virtual texts the row
+// draws count in the columns past it (visual Up/Down).
+func (r vrow) indexAtCol(rs []rune, vts map[int]*virt, col int) int {
+	if len(vts) == 0 {
+		return indexAtCol(rs, r.start, r.end, col)
+	}
+	bounds := graphemeBounds(rs[r.start:r.end])
+	best, c := r.start, 0
+	for k := 0; k+1 < len(bounds); k++ {
+		a, e := r.start+bounds[k], r.start+bounds[k+1]
+		if v, n := r.virtAt(vts, a); v != nil {
+			c += v.width(n)
+		}
+		c += term.Width(string(rs[a:e]))
+		if c > col {
+			break
+		}
+		best = e
+	}
+	return best
+}

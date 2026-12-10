@@ -6117,10 +6117,10 @@
     "tests": "TestModsHotReloadQuestion"
   },
   "MOD-111": {
-    "impl": "internal/tui/app/mods_calls.go modsClientCall; internal/tui/app/mods_deco.go; internal/tui/composer/virtual.go Mark.Virtual; internal/tui/mods/style.go namedColors",
+    "impl": "internal/tui/app/mods_calls.go modsClientCall",
     "notes": "",
     "status": "done",
-    "tests": "TestModsClientCallsPrompt, TestModsPromptFillDecorations, TestModsPromptPaint, TestModsPromptDecorationOffsets, TestVirtualTextCaretAndControls, TestVirtualTextNewline, TestVirtualTextWraps"
+    "tests": "TestModsClientCallsPrompt"
   },
   "MOD-112": {
     "impl": "internal/tui/dialogs/plugins/builtin.go modsSummary; internal/tui/app/mods_plugin.go",
@@ -6289,5 +6289,29 @@
     "notes": "",
     "status": "done",
     "tests": "TestPluginFolderMarkers, TestModuleOptions, TestPluginTestNoModule"
+  },
+  "MOD-140": {
+    "impl": "internal/tui/app/mods_deco.go, mods_calls.go; internal/tui/composer/virtual.go, view.go Mark.Virtual",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsPromptFillDecorations, TestModsPromptPaint, TestModsPromptDecorationOffsets, TestVirtualTextCaretAndControls, TestVirtualTextNewline, TestVirtualTextWraps"
+  },
+  "MOD-141": {
+    "impl": "internal/tui/mods/style.go namedColors",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsPromptFillDecorations"
+  },
+  "MOD-142": {
+    "impl": "internal/tui/composer/view.go gutter, wrapLine",
+    "notes": "",
+    "status": "done",
+    "tests": "TestViewCursorCoordinates"
+  },
+  "MOD-143": {
+    "impl": "internal/tui/composer/virtual.go vrow.indexAtCol; composer.go moveVisual",
+    "notes": "",
+    "status": "done",
+    "tests": "TestVirtualTextUpDownColumn"
   }
 }

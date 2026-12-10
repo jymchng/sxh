@@ -48,3 +48,24 @@ func TestVirtualTextWraps(t *testing.T) {
 		t.Fatalf("rows %q caret %d", ansi.Strip(strings.Join(lines, "\n")), x)
 	}
 }
+
+// Up and Down keep the caret's column counting the virtual texts, as
+// Claude Code 2.1.341 (capture 78): on "c" past a 4-column virtual text
+// the caret is at column 6, and Down lands on "6"; Up comes back to "c".
+func TestVirtualTextUpDownColumn(t *testing.T) {
+	m := virtualModel("abcdefgh\n0123456789", 2, Mark{Start: 1, Virtual: "VVVV"})
+	m.View(98, 5)
+	_, x, _ := m.View(98, 5)
+	if x != 8 { // "❯ " + "a" + "VVVV" + "b", on "c"
+		t.Fatalf("caret x = %d, want 8", x)
+	}
+	if !m.moveVisual(1) {
+		t.Fatal("no move down")
+	}
+	if got := m.Cursor(); got != 9+6 { // "0123456789" from 9, column 6
+		t.Fatalf("down: cursor %d, want %d", got, 15)
+	}
+	if !m.moveVisual(-1) || m.Cursor() != 2 {
+		t.Fatalf("up: cursor %d, want 2", m.Cursor())
+	}
+}
