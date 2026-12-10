@@ -915,3 +915,104 @@ See 5.12. The terminal "keeps its own colors" [interface#change-the-colors-of-th
   throws at the first `$` call with `runner: hooks module left out by acme-guard ...`
   (v2.1.326+; `refused by` earlier).
 
+## 8. Diagnostics and messages [troubleshoot]
+
+Where the "one line naming the mod" goes: a dim transcript line in sessions
+that hot-reload a plugin directory (`--plugin-dir` interactive, or dev mods
+with hot reload on); the debug log (`claude --debug` / `--debug-file <path>`)
+for other interactive sessions; stderr for `claude -p --plugin-dir`
+[troubleshoot#find-out-why-a-mod-does-nothing].
+
+Runtime architecture hints: "Installed mods share one worker thread"
+(the hooks worker); a crash traced to one mod unloads it
+(`first-mod was unloaded: it crashed the hooks worker`); three untraced
+crashes unload every non-built-in mod
+(`hooks: mods that run in the hooks worker are off for this session: it crashed 3 times`;
+`/reload-plugins` reloads). A fresh copy re-runs `session.start` but
+`$.prompt.submit`, `$.command.run`, `$.agent.spawn` calls it had made return
+their first result (v2.1.292+): `first-mod: its session.start ran again in a fresh copy; the $.prompt.submit call it had already made was not made again`.
+Debug load line:
+`hooks module first-mod@inline loaded (worker, environment 2, tier user); events: session.start,tool.call,command.run,ui.render`
+(`@inline` = `--plugin-dir`). `$.ui.log(text, { to: 'debug' })` writes to the
+debug log [troubleshoot#read-the-debug-log].
+
+`claude plugin test` in a directory with no mod reports load state
+[troubleshoot#check-whether-mods-can-load]: `no hooks module to load` (ok),
+`hooks modules are turned off here` (`disableAllHooks` or policy),
+`... in this process: the rollout switch served off` (Anthropic remote
+switch), `... the rollout switch was saved off by an earlier session`.
+
+Refusal messages, after `hooks module <name> not loaded:`
+[troubleshoot#refusal-messages]:
+
+- `hooks modules are turned off for installed plugins in this process: the rollout switch served off`
+- `... the rollout switch was saved off by an earlier session`
+- `hooks modules a person installed wait for the rollout switch in this process` (cloud)
+- `disableAllHooks in managed settings`
+- `only managed plugins and built-in plugins run` (`allowManagedHooksOnly`, or non-managed `disableAllHooks`)
+- `installed plugins that are not managed load no hooks module in this mode (--bare)`
+- `another plugin of that name loads first`
+
+Guard messages [troubleshoot#messages-from-the-built-in-guard]:
+`mods are limited to your organization's by policy (allowManagedModsOnly)`;
+`(allowModsToOverrideDenyRules)` (a hook tried to loosen a decision);
+`the rules and hooks in your settings could not be checked for this call, so it is refused`;
+`is not for plugins outside policy to change` (`$.env.set`);
+`would be named as a tool of one of the organization's servers` (`$.tool.register`).
+
+Load errors (after `<mod>: hooks module did not load:`): syntax error with
+file and line; `; the version loaded before is unloaded`;
+`options do not fit plugin.json userConfig: ...`;
+`code nested too deep to scan: more than 2000 scopes`;
+`the engine ran out of stack linking the file and its imports`;
+`code nested too deep to scan (the parser stopped: <message>)`;
+`the engine ran out of stack loading the file (code nested too deep): <message>`.
+
+Runtime messages: `<mod>: <event> hook skipped: <reason>` (once per event
+and kind until reload; every occurrence in the debug log); `call refused` /
+`result withheld` (`could not be given to a hook that checks it`,
+`a hook that checks this result could not hand back its answer`,
+`could not be given its argument`, `is not plain data: nesting deeper than 28000 levels`);
+`first-mod registered /tally but no answer came back`;
+dev-mod lines `This mod's change didn't load, so the earlier version is still running: <reason>.`
+and `This mod didn't load, and the earlier version is no longer running: <reason>.`;
+`reload failed, the previous version stays loaded: <reason>`,
+`reload failed: <reason>`, `reloaded`;
+`first-mod: $.agent.register refused: the hooks module that made the call is no longer loaded (it was reloaded or removed)`
+(so `$.agent.register` exists);
+auto mode: `a hook changed this call's input after the model wrote it`
+(or `... after auto mode reviewed it`); toast
+`stopped · type a message to continue`.
+
+Drawing messages: `ui.render hook skipped: returned the wrong shape (a tree Pane refuses: Box prop "flexDirection" must be one of row, column, row-reverse, column-reverse)`;
+debug `a hook returned a tree that does not validate`;
+`ui.render (<site>) refused: <reason>` and
+`ui.render (<site>): the chain settled on a tree that does not validate`
+(size limits; `hooks:` prefix when several mods draw there);
+`hooks: ui.render (AbovePrompt) refused: a row past the limits of the band; nothing was drawn`;
+`<Input> needs a key`, `<Button> needs a key`,
+`Input "size" is drawn twice; each takes its own key`, `key each once` (tests);
+`first-mod: ui.render (ToolUse) threw while drawn: <error>; the engine drew its own`;
+`my-mod: Client client/spinner.js: the module failed without a message`.
+`$.ui.open` reasons start with `unasked below` or `no-surface`. Toast debug
+lines `$.ui.toast (first-mod): build finished`,
+`first-mod: $.ui.toast dropped: timeoutMs is a whole number of ms, 1 to 60000`,
+`gave way, cut short`, `gave way, unseen`, `left the stack, never drawn`
+(fullscreen draws at most three toasts at a time). Hotkey conflict between
+two band rows: the key presses neither. Collapsed band blocks hotkeys.
+`$.audio.play` (Desktop cloud sessions): PCM WAV ≤1 MiB
+(`the app that shows this session can't play the clip`).
+
+`settings.read` lines: `settings.read hook skipped`,
+`settings.read bypassed by cc-plugin-sec-default`,
+`settings.read: the answer for <key> is no value the key can hold; the settings' own value stands`,
+`settings.read: the merge never settles for <key>`,
+`answered settings.read without next()`,
+`settings.read: refused to the engine (engine: $.settings.read: <reason>); the settings' own values stand`.
+Permission rules and `env` returned on Claude Code's own read are not
+applied.
+
+Hot-reload question: if it ends three times without an answer (e.g.
+`askUserQuestionTimeout`), hot reloading stays off; it uses the
+AskUserQuestion dialog [troubleshoot#claude-code-stops-asking-to-enable-hot-reloading].
+
