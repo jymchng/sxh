@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"testing"
 
 	"github.com/sxh-io/sxh/tests/tui/harness"
@@ -21,7 +22,17 @@ func TestRetryNoticeMidTurnStays(t *testing.T) {
 	}
 	f := newFixture(t, harness.DaemonOptions{Provider: harness.FakeScript(retryNoticeScript)})
 	term := f.start(classic)
-	f.do("session.configure", map[string]any{"session_id": f.sessionID(), "permission_mode": "auto"})
+	// Auto mode for this session (the harness starts sessions in manual).
+	c := f.d.Dial("e2e-retry-notice")
+	ctx, cancel := context.WithTimeout(context.Background(), harness.DefaultTimeout())
+	defer cancel()
+	if _, err := c.SessionAttach(ctx, f.sessionID(), "controller"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Do(ctx, "session.configure", map[string]any{"session_id": f.sessionID(), "permission_mode": "auto"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	_ = c.Close()
 	term.WaitFor("auto mode on")
 
 	submit(term, "e2e retry one")
@@ -43,6 +54,9 @@ func TestRetryNoticeMidTurnStays(t *testing.T) {
 	const row = "∷ At your next prompt, sxh will be told it may retry sh -c 'echo retry-one'."
 	s = term.WaitFlat(row)
 	dump(t, "noticed", s)
+	if n, w := s.Row("may retry"), s.Row("Retry-slow-working."); n < 0 || w < n {
+		t.Fatalf("the running turn's live text (row %d) must come under the notice (row %d):\n%s", w, n, s.Framed())
+	}
 
 	f.d.Release("retryslow")
 	term.WaitFlat("Retry-slow-done.")

@@ -32,6 +32,11 @@ func TestRetryNoticeStaysWhereDialogClosed(t *testing.T) {
 	})
 	f.emit(notice)
 	f.mustContain(next)
+	// The turn's live text comes under the notice, as in Claude Code.
+	f.emit(f.eph("message.delta", map[string]any{"turn_id": "turn-1", "delta": "Streaming-now.\n"}))
+	if scr := f.screen(); strings.Index(scr, next) < 0 || strings.Index(scr, "Streaming-now.") < strings.Index(scr, next) {
+		t.Fatalf("the live text must come under the notice:\n%s", scr)
+	}
 
 	// The turn goes on: its answer comes under the notice.
 	answer := f.ev("message.created", map[string]any{"item_id": "it-3", "turn_id": "turn-1", "type": state.ItemAssistant})

@@ -218,7 +218,21 @@ func (m *Model) rebuild() {
 		for _, t := range after[""] {
 			m.blocks = append(m.blocks, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
 		}
+		// The running turn's live output comes under the records that
+		// landed while it ran (the notice of /permissions closed mid-turn,
+		// as Claude Code 2.1.341 draws its streaming text under the rows
+		// added meanwhile), so it waits for the next item of a turn.
+		pendingStream := false
+		flushStream := func() {
+			if pendingStream {
+				m.blocks = append(m.blocks, block{key: "stream:" + active.ID, kind: blockStream, turnID: active.ID})
+				pendingStream = false
+			}
+		}
 		for i, it := range items {
+			if it.TurnID != "" {
+				flushStream()
+			}
 			if it.Rev > turnRev[it.TurnID] {
 				turnRev[it.TurnID] = it.Rev
 			}
@@ -248,10 +262,10 @@ func (m *Model) rebuild() {
 			}
 			delete(after, "turn:"+it.TurnID)
 			if active != nil && active.ID == it.TurnID {
-				m.blocks = append(m.blocks, block{key: "stream:" + active.ID, kind: blockStream, turnID: active.ID})
-				streamed = true
+				pendingStream, streamed = true, true
 			}
 		}
+		flushStream()
 		if active != nil && !streamed {
 			for _, t := range after["turn:"+active.ID] {
 				m.blocks = append(m.blocks, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
