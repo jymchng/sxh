@@ -58,6 +58,11 @@ type fileRead struct {
 	// (live): the next Edit's result has no "file state is current"
 	// note, unless the file changed on disk meanwhile.
 	unseen bool
+	// shell: the session saw the file through Bash (`cat <file>`).
+	// Claude Code 2.1.341 (live): the next Edit's result has the "file
+	// state is current" note, whatever changed on disk since, and no
+	// staleness check applies.
+	shell bool
 }
 
 // full reports whether the read showed the whole file (Claude Code KG:
@@ -163,6 +168,44 @@ func recordRead(sessionID, path string, data []byte, offset, limit int, partial 
 	t := normText(data)
 	r := fileRead{hash: sha256.Sum256([]byte(t)), size: len(t), mtime: mtimeMillis(st.ModTime()), offset: offset, limit: limit, partial: partial}
 	withSessionFiles(sessionID, func(s *sessionFiles) { s.set(path, r) })
+}
+
+// catFile is the file a Bash command shows whole: `cat <file>`, one file
+// and nothing else (what Claude Code 2.1.341 was seen to count as a
+// read, live 2026-12-11; `head`, `grep` and `sed -n` are not).
+func catFile(command, dir string) string {
+	f := strings.Fields(command)
+	if len(f) != 2 || f[0] != "cat" || strings.HasPrefix(f[1], "-") || strings.ContainsAny(f[1], "|&;<>()$`'\"\\*?[]{}~") {
+		return ""
+	}
+	p := f[1]
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(dir, p)
+	}
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		p = r
+	}
+	return p
+}
+
+// noteShellRead records that the session saw the whole file a Bash
+// command showed (catFile).
+func noteShellRead(sessionID, command, dir string) {
+	p := catFile(command, dir)
+	if sessionID == "" || p == "" {
+		return
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return
+	}
+	st, err := os.Stat(p)
+	if err != nil || !st.Mode().IsRegular() {
+		return
+	}
+	t := normText(data)
+	r := fileRead{hash: sha256.Sum256([]byte(t)), size: len(t), mtime: mtimeMillis(st.ModTime()), shell: true}
+	withSessionFiles(sessionID, func(s *sessionFiles) { s.set(p, r) })
 }
 
 // recordUnseen remembers that an Edit wrote data to the file at path

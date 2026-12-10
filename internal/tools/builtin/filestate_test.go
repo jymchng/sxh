@@ -303,3 +303,33 @@ func TestChangedReadsNote(t *testing.T) {
 		t.Fatalf("bash, no output: %q", res.Output)
 	}
 }
+
+// `cat <file>` through Bash shows the whole file: Claude Code 2.1.341
+// (live 2026-12-11) then gives the next Edit the "file state is current"
+// note, even after a change on disk; `head` does not count.
+func TestCatCountsAsRead(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	call := sessionCaller(t, reg, "ses_cat")
+	for _, f := range []string{"c.txt", "h.txt"} {
+		if err := os.WriteFile(filepath.Join(ws.Root(), f), []byte("one\ntwo\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	call("Bash", map[string]any{"command": "cat c.txt"})
+	call("Bash", map[string]any{"command": "head -n 1 h.txt"})
+	if err := os.WriteFile(filepath.Join(ws.Root(), "c.txt"), []byte("one\ntwo\nextra\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	touchLater(t, filepath.Join(ws.Root(), "c.txt"))
+	if res := call("Edit", map[string]any{"path": "c.txt", "old_string": "one", "new_string": "1"}); res.IsError || res.Output != "The file c.txt has been updated successfully."+noteStateCurrent {
+		t.Fatalf("after cat: %+v", res)
+	}
+	if res := call("Edit", map[string]any{"path": "h.txt", "old_string": "one", "new_string": "1"}); res.IsError || res.Output != "The file h.txt has been updated successfully." {
+		t.Fatalf("after head: %+v", res)
+	}
+	for cmd, want := range map[string]bool{"cat c.txt": true, "cat -n c.txt": false, "cat c.txt | wc": false, "cat a b": false, "tac c.txt": false} {
+		if got := catFile(cmd, ws.Root()) != ""; got != want {
+			t.Errorf("%s: %v", cmd, got)
+		}
+	}
+}

@@ -71,7 +71,7 @@ func (t *writeFile) refusal(ctx context.Context, loc workspace.Location, shown s
 		return ""
 	}
 	r, ok := lastRead(cc.SessionID, loc.Real)
-	if !ok || r.unseen {
+	if !ok || r.unseen || r.shell {
 		return ""
 	}
 	if r.partial {
@@ -261,6 +261,8 @@ func (t *editFile) plan(ctx context.Context, loc workspace.Location, a editArgs)
 		if r, ok := lastRead(cc.SessionID, loc.Real); ok {
 			bumped := mtimeMillis(st.ModTime()) > r.mtime
 			switch {
+			case r.shell:
+				p.current = true
 			case r.unseen:
 				p.current = bumped
 			case bumped && !(r.full() && r.sameText(data)):
