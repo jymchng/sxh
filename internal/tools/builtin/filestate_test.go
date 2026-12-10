@@ -280,11 +280,11 @@ func TestChangedReadsNote(t *testing.T) {
 	touchLater(t, filepath.Join(dir, "s1.txt"))
 	for cmd, want := range map[string]string{
 		"sed -i 's/one/uno/' sub/q.txt s1.txt && echo done": "[This command modified 2 files you've previously read: sub/q.txt, s1.txt. Call Read before editing.]",
-		"npx prettier --write .":                             "[This command modified 2 files you've previously read: sub/q.txt, s1.txt. Call Read before editing.]",
-		"echo extra >> s1.txt":                               "",
-		"python3 -c 'pass'":                                  "",
-		"gofmt -l .":                                         "",
-		"go fmt ./...":                                       "[This command modified 2 files you've previously read: sub/q.txt, s1.txt. Call Read before editing.]",
+		"npx prettier --write .":                            "[This command modified 2 files you've previously read: sub/q.txt, s1.txt. Call Read before editing.]",
+		"echo extra >> s1.txt":                              "",
+		"python3 -c 'pass'":                                 "",
+		"gofmt -l .":                                        "",
+		"go fmt ./...":                                      "[This command modified 2 files you've previously read: sub/q.txt, s1.txt. Call Read before editing.]",
 	} {
 		if got := changedReadsNote("ses_marker", cmd, dir); got != want {
 			t.Errorf("%s: %q, want %q", cmd, got, want)
