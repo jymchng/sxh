@@ -1,0 +1,40 @@
+
+[2m▎[0m [38;5;246mDebug mode enabled · logging to /home/sxh-user1/.cache/retryn/cfg/debug/e0bdadd6-c714-4732-a8a2-b6e0b45e2f75.txt[39m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/clear[39m
+[49m
+[38;5;246m[48;5;237m❯ [38;5;231mRUNA third[39m
+
+[49m  [38;5;246mDid not run [1m2[0m[38;5;246m calls [39m
+[38;5;246m  ⎿  $ mkdir -p /tmp/retryn-a[39m
+[38;5;246m  ⎿  2 actions blocked by auto mode · /permissions to review[39m
+
+[38;5;231m●[39m OKDEFAULT
+
+[38;5;246m✻[39m [38;5;246mCogitated for 5s · done 7:29 PM[39m
+
+[38;5;246m∷[39m [3mTold Claude it may retry [1mtouch /tmp/retryn-b, mkdir -p /tmp/retryn-a[0;3m[38;5;246m. Auto mode checks them again; this adds no rule.[0m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/permissions[39m
+
+[38;5;231m[49m●[39m OKDEFAULT
+
+[38;5;246m✻[39m [38;5;246mSautéed for 10s · done 7:29 PM[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231mSLOW three[39m
+
+[38;5;174m[49m✢[39m [38;5;174mGrooving… [39m
+[38;5;246m  ⎿  Tip: ctrl+v to paste images from your clipboard[39m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mPermissions[0m [1;7m Recently blocked [0m  Allow   Ask   Deny   Auto mode   Workspace
+
+  Commands auto mode recently blocked. Approving adds no rule.
+
+    [38;5;246m1. [38;5;114m✔ [39mTouch b[38;5;246m (retry)[39m     [38;5;246mAuto mode: canned block for the retry study[39m
+  [38;5;153m❯[39m [38;5;246m2. [38;5;114m✔ [38;5;153mMake dir a[38;5;246m (retry)[39m  [38;5;246mAuto mode: canned block for the retry study[39m
+  [38;5;246m   esc to tell Claude about 2 blocked calls at your next prompt[39m
+  [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+   mkdir -p /tmp/retryn-a
+  [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+
+  [38;5;246mr to retry · enter to approve · esc to tell Claude next prompt[39m

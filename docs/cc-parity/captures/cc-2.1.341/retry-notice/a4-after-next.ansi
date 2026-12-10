@@ -1,0 +1,40 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.341[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 4.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/home/sxh-user1/.cache/retryn/proj[39m
+
+[2m▎[0m [38;5;246mDebug mode enabled · logging to /home/sxh-user1/.cache/retryn/cfg/debug/e0bdadd6-c714-4732-a8a2-b6e0b45e2f75.txt[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231mRUNA please run the two commands[39m
+
+[49m  [38;5;246mDid not run [1m2[0m[38;5;246m calls [39m
+[38;5;246m  ⎿  $ mkdir -p /tmp/retryn-a[39m
+[38;5;246m  ⎿  2 actions blocked by auto mode[39m
+
+[38;5;231m●[39m OKDEFAULT
+
+[38;5;246m✻[39m [38;5;246mBaked for 14s · done 7:15 PM
+
+∷[39m [3mTold Claude it may retry [1mtouch /tmp/retryn-b, mkdir -p /tmp/retryn-a[0;3m[38;5;246m. Auto mode checks them again; this adds no rule.[0m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/permissions[39m
+
+[38;5;246m❯[39m [38;5;231m/model[39m [49m
+[38;5;246m  ⎿  [39mKept model as [38;5;153mOpus 4.6[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231mNEXT prompt please[39m
+
+[38;5;231m[49m●[39m NEXTDONE
+
+[38;5;246m✻[39m [38;5;246mWorked for 1s · done 7:18 PM[39m
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[38;5;246m (shift+tab to cycle)[39m                                                                           [38;5;220mDebug[39m

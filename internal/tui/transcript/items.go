@@ -155,6 +155,9 @@ func renderMissing(c RenderCtx) []string {
 // UserMessageBg band at the full width.
 func renderUser(it *state.Item, c RenderCtx) []string {
 	if g, ok := retryOfUser(it); ok {
+		if g.Drawn {
+			return nil
+		}
 		return RetryNotice(g, c)
 	}
 	rows := UserPrompt(it.Text(), c.W, c.O, UserPromptStyle{Glyph: true})

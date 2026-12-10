@@ -19,17 +19,28 @@ import (
 // grant as the user's word. No rule is added and nothing skips the
 // review.
 //
-//   - retry while the session is idle: a turn starts at once with the
-//     grant as its input (source "system", trigger "permission_retry");
-//   - otherwise the grant is recorded like a client command's record and
-//     reaches the model with the next request: at once when the session
-//     is idle, when the running turn ends otherwise.
+// As Claude Code 2.1.341 (live, docs/cc-parity/knowledge/04-permissions-and-modes.md):
+//
+//   - the notice row ("∷ Told sxh it may retry …", or "At your next
+//     prompt, sxh will be told …" mid-turn) is a transcript row that
+//     lands at once, where the dialog closed, and stays: nothing clears
+//     it, and its words never change;
+//   - idle, the /permissions record follows it, and the model reads the
+//     record and the grant after it; a retry starts a turn at once with
+//     the grant as its input (source "system", trigger
+//     "permission_retry");
+//   - mid-turn, nothing reaches the running turn: the grant alone waits
+//     for the next prompt, for an approval and a retry alike.
 
 // TriggerPermissionRetry is the MetaTrigger of the turn a retry starts.
 const TriggerPermissionRetry = "permission_retry"
 
 // metaRetryCalls carries the approved calls (JSON array) on that turn.
 const metaRetryCalls = "permission_retry_calls"
+
+// metaRetryDrawn marks a retry turn whose grant the notice and the
+// /permissions record before it already show (RetryGrant.Drawn).
+const metaRetryDrawn = "permission_retry_drawn"
 
 // BlockedRetryResult is the outcome of PermissionBlockedRetry.
 type BlockedRetryResult struct {
@@ -107,27 +118,63 @@ func (s *Services) PermissionBlockedRetry(ctx context.Context, sessionID string,
 	busy := s.db.SQL().QueryRowContext(ctx, `SELECT 1 FROM turns WHERE session_id=? AND status IN (?,?,?,?) LIMIT 1`,
 		sessionID, turn.Queued, turn.Pending, turn.Running, turn.WaitingForApproval).Scan(&one) == nil
 	res := &BlockedRetryResult{Calls: calls, AtNextPrompt: busy}
-	if retry && !busy {
-		raw, _ := json.Marshal(calls)
-		tr, err := s.TurnSubmitWith(ctx, SubmitOptions{SessionID: sessionID, Input: grant, Queue: true, Source: SourceSystem,
-			IdempotencyKey: idemKey, Meta: map[string]string{MetaTrigger: TriggerPermissionRetry, metaRetryCalls: string(raw)}})
-		if err != nil {
-			return nil, err
+	key := func(part string) string {
+		if idemKey == "" {
+			return ""
 		}
-		res.TurnID = tr.ID
-		// The blocked calls stay listed: the retry is reviewed again.
-		return res, nil
+		return idemKey + ":" + part
 	}
+	// The notice row (Claude Code's permission_retry system message):
+	// in the transcript at once, where /permissions closed, a running
+	// turn included, and kept there; the model never reads it.
 	lead, tail := tools.RetryNotice(len(calls), busy)
 	notice := lead + " " + strings.Join(calls, ", ") + ". " + tail
 	rec, err := s.SessionRecordLocalCommand(ctx, LocalCommandOptions{
-		SessionID: sessionID, Command: "permissions", Stdout: &notice, Display: LocalCommandDisplaySystem, IdempotencyKey: idemKey,
-		Retry: &RetryGrant{Calls: calls, Text: grant, AtNextPrompt: busy},
+		SessionID: sessionID, Command: "permissions", Stdout: &notice, Display: LocalCommandDisplayOnly, Immediate: true,
+		IdempotencyKey: key("notice"), Retry: &RetryGrant{Calls: calls, AtNextPrompt: busy},
 	})
 	if err != nil {
 		return nil, err
 	}
 	res.ItemID = rec.ItemID
+	empty := ""
+	switch {
+	case busy:
+		// Mid-turn the grant waits for the next prompt, alone: Claude
+		// Code records no /permissions command then, and starts no turn
+		// for a retry.
+		if _, err := s.SessionRecordLocalCommand(ctx, LocalCommandOptions{
+			SessionID: sessionID, Command: "permissions", Stdout: &empty, Display: LocalCommandDisplaySystem,
+			IdempotencyKey: key("grant"), Retry: &RetryGrant{Calls: calls, Text: grant, AtNextPrompt: true, Hidden: true},
+		}); err != nil {
+			return nil, err
+		}
+	default:
+		// Idle: the /permissions record ("❯ /permissions"; the caveat,
+		// the command and "(no content)" for the model), the grant after
+		// it: in the record for an approval, as the input of the turn a
+		// retry starts at once.
+		g := &RetryGrant{Calls: calls, Record: true}
+		if !retry {
+			g.Text = grant
+		}
+		if _, err := s.SessionRecordLocalCommand(ctx, LocalCommandOptions{
+			SessionID: sessionID, Command: "permissions", Stdout: &empty, IdempotencyKey: key("record"), Retry: g,
+		}); err != nil {
+			return nil, err
+		}
+		if retry {
+			raw, _ := json.Marshal(calls)
+			tr, err := s.TurnSubmitWith(ctx, SubmitOptions{SessionID: sessionID, Input: grant, Queue: true, Source: SourceSystem,
+				IdempotencyKey: idemKey, Meta: map[string]string{MetaTrigger: TriggerPermissionRetry, metaRetryCalls: string(raw), metaRetryDrawn: "1"}})
+			if err != nil {
+				return nil, err
+			}
+			res.TurnID = tr.ID
+		}
+	}
+	// A retried block stays listed (the retry is reviewed again); an
+	// approved one leaves the list.
 	if !retry {
 		if err := s.perms.ApproveBlocked(ctx, sessionID, sequences, calls, retry); err != nil {
 			return nil, err
@@ -143,7 +190,7 @@ func retryUserItem(tr *turn.Turn) (*conversation.Item, error) {
 	var calls []string
 	_ = json.Unmarshal([]byte(tr.Metadata[metaRetryCalls]), &calls)
 	raw, _ := json.Marshal(map[string]any{
-		"text": tr.Input, "source": SourceSystem, "trigger": TriggerPermissionRetry, "retry": RetryGrant{Calls: calls, Text: tr.Input},
+		"text": tr.Input, "source": SourceSystem, "trigger": TriggerPermissionRetry, "retry": RetryGrant{Calls: calls, Text: tr.Input, Drawn: tr.Metadata[metaRetryDrawn] == "1"},
 	})
 	return conversation.New(tr.SessionID, tr.ID, conversation.UserMessage, raw)
 }
