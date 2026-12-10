@@ -46,10 +46,10 @@ func TestBtwPanelScrolls(t *testing.T) {
 		// Both answers are the same script text: browsing shows in the
 		// footer, which loses "f to fork" (fork works on the current one).
 		s = term.WaitFor("f to fork · x to clear history")
-		if !s.Contains("/btw what is the plan?") || !s.Contains("⇧←/→ to browse") {
+		if !s.Contains("/btw what is the plan?") || !s.Contains("tab to browse") {
 			t.Fatalf("history not listed:\n%s", s.Framed())
 		}
-		term.Type("[")
+		term.Send(harness.KeyTab) // "tab to browse" (2.1.341)
 		term.WaitFor(func(s harness.Screen) bool {
 			return s.Contains("c to copy · x to clear history") && s.Contains("Btw-answer-top.")
 		})
@@ -57,4 +57,44 @@ func TestBtwPanelScrolls(t *testing.T) {
 		term.Send(harness.KeyEsc)
 		term.WaitFor(harness.Not("esc to close"))
 	})
+}
+
+// CMD-81 (Claude Code 2.1.341, live:
+// docs/cc-parity/captures/cc-2.1.341/btw-pane): /btw is a modal pane
+// under a ▔ rule that replaces the prompt and the footer. Idle, typed keys
+// go to the pane and are dropped; mid-turn the spinner row stays right
+// above the rule and Esc closes the pane, not the turn.
+func TestBtwPaneIdleAndMidTurn(t *testing.T) {
+	f := newFixture(t)
+	term := f.start(normal)
+
+	submit(term, "/btw what is up")
+	s := term.WaitFor("esc to close")
+	term.Checkpoint("idle")
+	if !s.Contains("▔▔▔▔") || s.Contains("? for shortcuts") || s.Row(promptGlyph) >= 0 {
+		t.Fatalf("not a pane under a ▔ rule:\n%s", s.Framed())
+	}
+	term.Type("qw")
+	term.Send(harness.KeyEsc)
+	s = term.WaitFor(harness.Not("esc to close"))
+	if s.Contains(promptGlyph + " qw") {
+		t.Fatalf("typed keys reached the prompt:\n%s", s.Framed())
+	}
+
+	submit(term, "e2e stream")
+	f.d.WaitHeld("stream")
+	term.WaitFlat(streamFirstChunk)
+	submit(term, "/btw and now?")
+	s = term.WaitFor(func(s harness.Screen) bool {
+		return s.Contains("tab to browse") && !s.Contains("esc to interrupt")
+	})
+	term.Checkpoint("midturn")
+	rule := s.Row("▔▔▔▔")
+	if rule < 1 || !s.Contains("/btw what is up") {
+		t.Fatalf("no rule or no history:\n%s", s.Framed())
+	}
+	term.Send(harness.KeyEsc)
+	term.WaitFor(harness.Not("tab to browse"))
+	f.d.Release("stream")
+	term.WaitFlat(streamCompleteMark)
 }

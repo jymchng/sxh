@@ -195,8 +195,8 @@ func (p *Panel) KeepRows() int { return KeepRows }
 func (p *Panel) StaysOnTop() bool { return true }
 
 // KeepsSpinner: the running turn's spinner row stays above the pane.
-func (p *Panel) KeepsSpinner() bool { return true }
-func (p *Panel) Contexts() []keymap.Context   { return []keymap.Context{Context} }
+func (p *Panel) KeepsSpinner() bool         { return true }
+func (p *Panel) Contexts() []keymap.Context { return []keymap.Context{Context} }
 
 // Delta appends streamed answer text.
 func (p *Panel) Delta(s string) {
