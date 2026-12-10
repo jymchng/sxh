@@ -3,6 +3,33 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 10:40 CET (are the Claude Code studies well documented and recorded?)
+
+**Owner:** "what i care most is if the claude code studies are well documented and recorded"
+
+**Answer:** They are now. I audited `docs/mods/` as a reader would and fixed what was missing.
+
+**What was already sound:**
+- Every fact carries its source. The docs study cites 40 documentation URLs with their section anchors. The code study cites type-file lines and 30 bundle offsets. The live study names the screen capture behind each fact (55 screens, each as text and with colours) and the sample mod that produced it (12 mods).
+- All internal links resolved.
+- The three studies agree on the core facts.
+
+**What was missing, and is now added (commit 32b4de43):**
+- **An index, `docs/mods/README.md`.** It covers:
+  - what each document is, its source and method, and how it cites facts;
+  - the reading order;
+  - which source wins for which kind of fact;
+  - the facts all three studies agree on;
+  - **seven disagreements between the sources, each with its answer (M1–M7)**. Examples: the 40 s hook budget versus the worker watchdog seen live; the skill's own tool-result example, which Claude Code refuses live; 4 built-in mods in `claude plugin list` versus 10 in `/plugin`;
+  - **ten open questions (O1–O10)**, each with how to settle it;
+  - how to redo each study safely;
+  - the privacy note.
+- **A knowledge-base entry.** `docs/cc-parity/KNOWLEDGE.md`, the master record of what is known about Claude Code, had nothing on mods. It now has area 22 and the sources. `docs/cc-parity/knowledge/22-mods.md` lists each fact in the same form as the other 21 areas: the fact, its source, sxh's status, and the implementation area that will close it. The `docs/cc-parity/README.md` front page now points to the mods studies.
+- **One older open item settled.** Item 40 of the knowledge base ("`--bare` and installed mods: two documentation pages disagree") is settled by the studies: `--bare` and `--safe-mode` load no installed plugin code, and built-in mods still load.
+- **Every link and heading anchor in the new pages was checked.**
+
+The mods implementation agent now updates each fact's sxh status in the same commit as the code that implements it, so the record stays current.
+
 ## 2026-12-10 10:05 CET (the Mod API studies; the capture branch)
 
 **Owner** (after the three studies were reported): "Yes delete the branch, record your findings"
