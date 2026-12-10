@@ -56,6 +56,8 @@ type Mod struct {
 	funcSeq  int64
 	foreign  map[*goja.Object]*FuncRef
 	register goja.Callable
+	// orderTail closes when the mod's last InOrder call settles.
+	orderTail chan struct{}
 
 	// mu guards hooks and the flags read off the loop.
 	mu          sync.Mutex

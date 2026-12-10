@@ -268,6 +268,11 @@ type Method struct {
 	// ($.ui.ask raises tool.call, $.ui.render ui.render): the test's
 	// stubs then answer those events.
 	InTests bool
+	// InOrder: the mod's calls of InOrder methods take effect one after
+	// another in the order it made them (op event and Call), though the
+	// mod does not await them ($.ui.toast, status, log: "in logging
+	// order"). A call waits for the one before it to settle.
+	InOrder bool
 }
 
 // EventSame in Method.Event names the event "<noun>.<method>".
