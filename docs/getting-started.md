@@ -85,10 +85,13 @@ To use an OpenAI-compatible server, create `~/.sxh/settings.json`
 
 A provider needs a model: `discoverModels` lists the endpoint's
 `/models`; without it name the models (`"models": ["your-model"]`) or a
-default (`"model": "your-model"`). Set the named environment variable as
-required by your provider. Run
-`sxh doctor`, then `sxh daemon restart` (or `sxh daemon stop` and
-`sxh daemon start` when you also set a new key variable). The same file takes several
+default (`"model": "your-model"`). Give the daemon the key: export the
+named variable and run `sxh daemon restart` from that shell (it carries
+the provider key variables of the shell to the daemon), or store the key
+with `sxh auth set main` (the macOS Keychain, the Linux secret service
+or `~/.sxh/credentials.json`; no restart needed). `sxh auth status` and
+`sxh doctor` show where each provider's key comes from
+([API keys and the daemon](configuration.md#api-keys-and-the-daemon)). The same file takes several
 providers, models listed by the endpoint or by you, aliases and key
 helpers: see [Writing sxh configuration](configuration.md), the guide to
 every settings file, and [its provider examples](configuration.md#providers).

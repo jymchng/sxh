@@ -78,6 +78,7 @@ allow rule or grant lifts it. The decision's source is `protected`.
 | `<data_dir>/file-history` | the file versions a rewind restores |
 | `<data_dir>/sessions` | the registry of session sockets |
 | `<data_dir>/.credentials.json` | sign-in tokens (stored, unwired: [storage](cc-parity/claude-storage.md)) |
+| `<data_dir>/credentials.json` (and `~/.sxh/credentials.json`) | API keys stored by `sxh auth set` without a Keychain or secret service |
 | `~/.sxh.json` and its `.lock` | the global state file (trust mirror, account keys) |
 | `<data_dir>/procs` | records of background processes the daemon restarts and stops |
 

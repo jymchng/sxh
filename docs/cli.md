@@ -186,9 +186,9 @@ migration: owner decision).
 | `stop\|kill <id>` | cancels its turns and shell job, `stopped <short>`; the conversation stays |
 | `rm <id> [--discard-unpushed …] [--force-remove-worktree …]` | archives the session and removes its git worktree when nothing would be lost, as Claude Code |
 | `respawn <id>\|--all` | restarts sxh-daemon in place so sessions run the current binary (running turns are suspended and resumed) |
-| `auth login\|logout\|status` | `status` prints each provider's key source; `login`/`logout` are not available (providers use `apiKeyEnv`/`apiKeyHelper`) |
+| `auth login\|logout\|status` | `status` (JSON; `--text` for lines) lists each provider, where its key comes from (`stored`, environment variable, `apiKeyHelper`, headers), whether it is present, a short hash of the key in use and, with a daemon, whether this shell's value is the daemon's; never a key; status 1 when no provider has a key. `login`/`logout` are not available (no Anthropic sign-in); sxh adds `auth set <provider>` (store an API key from a hidden prompt, or standard input when it is not a terminal, in the macOS Keychain, the Linux secret service or `~/.sxh/credentials.json` `0600`; no restart needed) and `auth remove <provider>` ([configuration.md](configuration.md#storing-a-key-sxh-auth)) |
 | `auto-mode config\|critique\|defaults\|reset` | auto mode's classifier rules: the rules in use as JSON, the model's feedback on your rules, the built-in rules, and removing `autoMode` from the user settings (`/auto-mode-setup` in the TUI writes them) |
-| `doctor` | versions, binaries, daemon settings and state, providers, settings files of the directory and Claude Code's "Invalid settings" list (`- <file> › <key>: <message>`), validated by sxh-daemon's settings package without a running daemon |
+| `doctor` | versions, binaries, daemon settings and state, providers, each provider's API key (source, whether sxh-daemon has it, the fixing command), settings files of the directory and Claude Code's "Invalid settings" list (`- <file> › <key>: <message>`), validated by sxh-daemon's settings package without a running daemon |
 | `install [target] [--force]`, `update\|upgrade` | download the release for this machine from sxh's GitHub releases (`$SXH_DOWNLOAD_BASE`, or the managed `downloadsMirrorUrl`, an https URL, moves the site), check its SHA-256 and replace `sxh` and `sxh-daemon` side by side. Claude Code's updater settings, read through `sxh-daemon updater-settings`: `autoUpdatesChannel` (`install stable\|latest` saves it; sxh's two channels are its one release line, and `stable` skips a release older than the running build), `minimumVersion` and the managed `requiredMaximumVersion` skip an update target; the managed `requiredMinimumVersion` and `requiredMaximumVersion` refuse to start any command but `update`, `install` and `doctor`, with Claude Code's texts |
 | `plugin\|plugins` | Claude Code 2.1.339's tree, parsed as commander does: `install\|i`, `uninstall\|remove`, `enable`, `disable`, `update`, `list`, `details`, `configure`, `restore-set-aside`, `prune\|autoremove`, `validate` (`--strict`: warnings exit 1), `init\|new`, `tag`, `eval` (and `eval init`), `test` (not available: sxh has no mods), and `marketplace add\|list\|remove\|rm\|update`; `--json` prints Claude Code's result line ([extensions.md, Plugins](extensions.md#plugins)) |
 | `mcp` | `add`, `add-json`, `add-from-claude-desktop`, `get`, `list`, `remove`, `login`, `logout`, `reset-project-choices`, `serve` ([extensions.md](extensions.md)); `mcp add --web` is not available (no claude.ai connectors) |
@@ -200,6 +200,20 @@ migration: owner decision).
 sxh only: `daemon`, `session`, `turn`, `events`, `worker`,
 `permission`, `message`, `peers`, `memory`, `instructions`, `profile`,
 `version`.
+
+`sxh daemon start|stop|status|restart|env`:
+
+- `restart [-drain 30s]` restarts sxh-daemon in place (sessions stay
+  open, running turns resume) and gives the new daemon the provider key
+  variables of this shell: each provider's `apiKeyEnv`, `headerEnv`
+  values and `customHeadersEnv`, the web-search key variable, the
+  detected `ANTHROPIC_API_KEY`/`OPENAI_API_KEY`, and their `SXH_`
+  aliases. Nothing else changes; a variable this shell does not set
+  keeps the old daemon's value. It prints the names it carried.
+- `env [--json]` lists the provider key variables sxh-daemon has, by
+  name, with whether each came with its start or a restart and whether
+  this shell holds the same value (compared by salted hash). Never a
+  value.
 
 ## Background sessions
 

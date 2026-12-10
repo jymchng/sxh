@@ -24,7 +24,8 @@ key `providers`, which Claude Code does not have.
 | Listing | fixed | kept in memory for `discoveryTtl`, kept on disk, fetched again on request (`/model`, `model.list {refresh: true}`) |
 | Naming a model | alias or id (`opus`, `claude-opus-5-5`) | the same, and `provider/model`, `provider/`; an alias or id is looked up across providers |
 | Default | built in | top-level `model` (a reference), else the first provider of the file |
-| Credentials | `ANTHROPIC_API_KEY`, `apiKeyHelper`, OAuth | per provider: `apiKeyEnv` (a variable's name), `apiKeyHelper` (a command, as Claude Code's setting), `headerEnv`; never a key in a file. Claude Code's top-level `apiKeyHelper` serves the default provider |
+| Credentials | `ANTHROPIC_API_KEY`, `apiKeyHelper`, the key `/login` stores in the Keychain (or `~/.claude/.credentials.json`) | per provider: `apiKeyEnv` (a variable's name), `apiKeyHelper` (a command, as Claude Code's setting), `headerEnv`/`customHeadersEnv`, and a key stored by `sxh auth set <provider>` in the Keychain, the Linux secret service or `~/.sxh/credentials.json`; never a key in a settings file. Claude Code's order: the variable, then the helper, then the stored key. Claude Code's top-level `apiKeyHelper` serves the default provider |
+| Whose environment | the `claude` process's | sxh-daemon's, fixed at its start: `sxh daemon restart` carries the provider key variables of the calling shell, and `sxh` offers that restart when its terminal's key differs (compared by salted hash); a stored key needs no restart ([guide](configuration.md#api-keys-and-the-daemon)) |
 | `/model` | one list | the same picker, rows grouped by provider, with each provider's endpoint and listing state |
 
 What stays Claude Code's: `model` as the settings key, `--model`,
@@ -313,6 +314,17 @@ mirror).
   apply` in the footer row beside the agent panel; sxh does not
   ([cc-parity/agent-panel.md](cc-parity/agent-panel.md)).
 
+- **API keys live with the daemon.** Claude Code reads
+  `ANTHROPIC_API_KEY` from its own process; sxh-daemon outlives the
+  terminal, so a key exported later must reach it. sxh adds
+  `sxh auth set|remove <provider>` (Claude Code stores a key only
+  through `/login`, under service `Claude Code`; sxh's items are
+  `sxh-api-key-<provider>`, one per provider), `sxh daemon env`, the
+  key variables carried by `sxh daemon restart`, and a one-time offer
+  in the TUI to restart the daemon with the terminal's keys (owner
+  decision, 2026-12-10). `sxh auth status` keeps Claude Code's JSON
+  (`loggedIn`, `authMethod`: `api_key`, `api_key_helper`,
+  `stored_api_key`, `headers`) and adds `providers`.
 - **Stopping an agent whose worktree holds work** asks "Stop this agent?"
   first (sxh addition, kept under the 2026-12-09 rule for shipped,
   harmless additions); Claude Code stops it without asking.

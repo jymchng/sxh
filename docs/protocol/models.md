@@ -116,7 +116,15 @@ free. Line counts exist only for edits whose delta is derivable.
   nor accepted, and the list is then authoritative.
 - `providers[].auth`: where the provider's credentials come from:
   `env` (`apiKeyEnv`), `helper` (`apiKeyHelper`), `headers` (an
-  authorization header) or absent. Never the credentials.
+  authorization header), `stored` (a key stored with `sxh auth set`, no
+  other source) or absent. Never the credentials.
+- `providers[].key_problem` and `key_hint` (feature `restart_env`):
+  `missing` when the provider has no key anywhere (none in the
+  daemon's environment or the asking session's settings `env`, no
+  helper, none stored, no authorization header), `rejected` when its
+  last model listing was answered 401 or 403; `key_hint` is the line
+  `/model` shows, with the fix (`sxh auth set <provider>`, or export the
+  variable and `sxh daemon restart`). Absent otherwise.
   `providers[].auth_env` names the variable of an `env` provider
   (`ANTHROPIC_API_KEY` by default); `sxh -p` reports it as Claude
   Code's `apiKeySource`.
