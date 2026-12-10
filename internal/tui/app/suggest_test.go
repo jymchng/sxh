@@ -148,7 +148,6 @@ func TestPromptSuggestionEnableAndSkip(t *testing.T) {
 	}
 }
 
-
 // CONF-168: awaySummaryEnabled: 3 minutes after the last turn, with the
 // terminal unfocused, a "※ recap:" line joins the conversation.
 func TestAwayRecap(t *testing.T) {

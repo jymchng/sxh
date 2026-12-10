@@ -47,12 +47,17 @@ func TestAPIErrorRows(t *testing.T) {
 			f.tick(4 * time.Second)
 			failAPI(f, `agent: provider anthropic: provider anthropic: bad_request: {"type":"error","error":{"type":"invalid_request_error","message":"raw body"}} (request id: req_011CXYZ)`, tc.message)
 			scr := screenText(m, f.s, 120, 30, opts())
-			for _, w := range append(tc.want, "✻ Failed") {
+			for _, w := range tc.want {
 				if !strings.Contains(scr, w) {
 					t.Errorf("missing %q:\n%s", w, scr)
 				}
 			}
-			for _, n := range []string{"raw body", "req_011CXYZ", "rejected the request", "send the prompt again", "Error: agent"} {
+			// Claude Code 2.1.339: no summary row, and the error hangs
+			// under what came before it, without a blank row.
+			if !strings.Contains(scr, "● Started.\n"+strings.SplitN(tc.want[0], "\n", 2)[0][:4]) {
+				t.Errorf("a blank row before the error:\n%s", scr)
+			}
+			for _, n := range []string{"✻ Failed", "raw body", "req_011CXYZ", "rejected the request", "send the prompt again", "Error: agent"} {
 				if strings.Contains(scr, n) {
 					t.Errorf("unexpected %q:\n%s", n, scr)
 				}

@@ -87,7 +87,7 @@ func TestThoughtSegments(t *testing.T) {
 		t.Fatalf("detailed live thinking:\n%s", scr)
 	}
 	f.tick(2 * time.Second)
-	f.delta("T1", "Because b can be zero.")
+	f.delta("T1", "Because b can be zero.\n")
 	o.Detailed = false
 	o.Now = f.at
 	scr = screenText(m, f.s, 80, 12, o)

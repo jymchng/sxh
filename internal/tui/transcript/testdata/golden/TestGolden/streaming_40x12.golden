@@ -1,3 +1,4 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemo…
  ▀▀▄   █   █▀▀▄  claude-sonnet-4-5 · an…
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
@@ -9,4 +10,3 @@
   helper. It exposes four functions:
 
   - add(a, b) returns the sum
-  - sub(a, b) returns the diff ▍

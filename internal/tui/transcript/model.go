@@ -599,15 +599,33 @@ func (m *Model) gapBefore(i int) int {
 	if len(m.lines(i)) == 0 {
 		return 0
 	}
+	if m.apiErrorSummary(i) {
+		return 0
+	}
 	for j := i - 1; j >= 0; j-- {
 		if len(m.lines(j)) > 0 {
 			if m.blocks[j].kind == blockHeader {
+				if m.header.AutoModeNotice {
+					return 1 // Claude Code: one blank row after its notice
+				}
 				return headerGap
 			}
 			return 1
 		}
 	}
 	return 0
+}
+
+// apiErrorSummary reports the summary block of a turn an API error
+// ended: Claude Code 2.1.339 hangs the error under the prompt
+// ("❯ …" / "  ⎿  Credit balance too low · …"), without a blank row.
+func (m *Model) apiErrorSummary(i int) bool {
+	b := &m.blocks[i]
+	if b.kind != blockSummary || m.s == nil {
+		return false
+	}
+	t := m.s.Turn(b.turnID)
+	return t != nil && t.Status == state.TurnFailed && strings.TrimSpace(t.ErrorMessage) != ""
 }
 
 // slot is the height of block i including the blank rows before it.

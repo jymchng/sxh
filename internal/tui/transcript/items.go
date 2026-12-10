@@ -775,7 +775,9 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 		if msg := strings.TrimSpace(t.ErrorMessage); msg != "" {
 			// A provider failure, worded by the daemon as Claude Code
 			// words it.
-			out = append(out, apiErrorRows(msg, c)...)
+			// Claude Code 2.1.339 adds no summary row: the error hangs
+			// under the prompt (the block has no gap before it).
+			return fitLines(apiErrorRows(msg, c), c.W)
 		} else if msg := strings.TrimSpace(t.Error); msg != "" {
 			out = append(out, failureRows(msg, c)...)
 		}
