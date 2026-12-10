@@ -1277,6 +1277,8 @@ Owner 2026-12-10: mods as Claude Code 2.1.339 (docs/mods/). Area 1 (core runtime
 | MOD-141 | A mod's colour names draw in Claude Code's 256-colour palette (black 16, red 168, green 72, yellow 220, blue 68, magenta 169, cyan 38, white 231, gray 145, the Bright ones 210, 114, 227, 111, 212, 80, 231), foreground and background. | live captures 75 (2.1.341), 38 | observed | applicable | P1 | tui |
 | MOD-142 | The prompt soft-wraps its text at the width less four (two columns of right margin), the caret after a full row standing in the margin. | live captures 74, 76, 77 (2.1.341) | observed | applicable | P1 | tui |
 | MOD-143 | Up and Down keep the caret's column counting the virtual texts drawn before it. | live capture 78 (2.1.341) | observed | applicable | P2 | tui |
+| MOD-144 | The caret is a reverse-video cell drawn by sxh in the style of the run under it (a reverse space after the text and in the empty box, the placeholder's first cell, the first cell of a virtual text it stands before), in the prompt, the hub's inputs and the question's text field; the terminal cursor is hidden but parked on it; linear mode keeps the terminal cursor (plan A3, owner decision 2026-12-10). | live captures 69, 76, 79, 82, 83 (2.1.341) | observed | applicable | P1 | tui |
+| MOD-145 | The caret's cell drops a colour that would hide it: a colour matching its background or the terminal's background, a background matching the terminal's foreground. | live capture 81 (2.1.341) | observed | applicable | P2 | tui |
 
 ## 2. Where sxh deliberately differs (matrix §3 stances as requirements)
 

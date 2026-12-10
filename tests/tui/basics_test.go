@@ -25,14 +25,16 @@ func TestLaunchWelcome(t *testing.T) {
 		if footer < s.Rows-3 {
 			t.Fatalf("footer on row %d of %d, want it in the last rows:\n%s", footer, s.Rows, s.Framed())
 		}
-		// The composer has focus: a visible, real cursor on its row
-		// (plan A3), on the alternate screen.
+		// The composer has focus: its caret is a reverse cell, the
+		// terminal cursor hidden but parked on the composer row for IMEs
+		// and screen readers (plan A3, as Claude Code 2.1.341), on the
+		// alternate screen.
 		m := term.Modes()
 		if !m.AltScreen || !m.BracketedPaste {
 			t.Fatalf("expected alternate screen and bracketed paste: %s", m)
 		}
-		if c := term.Cursor(); !c.Visible || c.Y != prompt {
-			t.Fatalf("cursor %+v, want it visible on the composer row %d:\n%s", c, prompt, s.Framed())
+		if c := term.Cursor(); c.Visible || c.Y != prompt {
+			t.Fatalf("cursor %+v, want it hidden on the composer row %d:\n%s", c, prompt, s.Framed())
 		}
 		// The welcome header names the product; at normal widths it also
 		// shows the model and the working directory.

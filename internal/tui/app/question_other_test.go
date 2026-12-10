@@ -32,16 +32,21 @@ func TestQuestionOtherCursorAndEditor(t *testing.T) {
 	f.link.CallFn = func(method string, params, result any) error { return nil }
 	questionRequested(f, "int-q", "ses-1")
 	// Claude Code draws the caret (an inverse cell) and keeps the
-	// terminal cursor hidden.
+	// terminal cursor hidden, parked on it (plan A3, capture 79): the
+	// cursor the frame asks for is the caret's cell, none without one.
 	caret := func() (int, int, bool) {
 		lines, cur := f.m.Render(f.m.w, f.m.h)
-		if cur != nil {
-			t.Fatalf("terminal cursor %v (Claude Code hides it)", cur)
-		}
 		for i, l := range lines {
 			if j := strings.Index(l, "\x1b[7"); j >= 0 && strings.Contains(ansi.Strip(l), "3. ") {
-				return term.Width(ansi.Strip(l[:j])), i, true
+				x := term.Width(ansi.Strip(l[:j]))
+				if cur == nil || cur[0] != x || cur[1] != i {
+					t.Fatalf("terminal cursor %v, want it parked on the caret %d,%d", cur, x, i)
+				}
+				return x, i, true
 			}
+		}
+		if cur != nil {
+			t.Fatalf("terminal cursor %v with no caret drawn", cur)
 		}
 		return 0, 0, false
 	}

@@ -6313,5 +6313,17 @@
     "notes": "",
     "status": "done",
     "tests": "TestVirtualTextUpDownColumn"
+  },
+  "MOD-144": {
+    "impl": "internal/tui/composer/caret_draw.go, view.go; internal/tui/app/caret_cursor.go, app.go Run; internal/tui/hub/hub.go; internal/tui/dialogs/question_cursor.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestDrawCaretEmptyAndEnd, TestDrawCaretOnVirtualText, TestNoDrawCaret, TestCursorOnInputRowWithHint, TestLaunchWelcome, TestHubMultilineDispatch"
+  },
+  "MOD-145": {
+    "impl": "internal/tui/composer/caret_draw.go caretSpec",
+    "notes": "",
+    "status": "done",
+    "tests": "TestDrawCaretKeepsVisible"
   }
 }

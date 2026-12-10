@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 634 | 5 | 1 | 0 | 3 | 643 |
-| P2 | 239 | 5 | 1 | 0 | 4 | 249 |
+| P1 | 635 | 5 | 1 | 0 | 3 | 644 |
+| P2 | 240 | 5 | 1 | 0 | 4 | 250 |
 | P3 | 61 | 3 | 2 | 0 | 20 | 86 |
-| all | 1040 | 16 | 4 | 0 | 27 | 1087 |
+| all | 1042 | 16 | 4 | 0 | 27 | 1089 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1219,6 +1219,8 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | MOD-141 | P1 | tui | A mod's colour names draw in Claude Code's 256-colour palette (black 16, red 168, green 72, yellow 220, blue … | done | internal/tui/mods/style.go namedColors | TestModsPromptFillDecorations |  |
 | MOD-142 | P1 | tui | The prompt soft-wraps its text at the width less four (two columns of right margin), the caret after a full r… | done | internal/tui/composer/view.go gutter, wrapLine | TestViewCursorCoordinates |  |
 | MOD-143 | P2 | tui | Up and Down keep the caret's column counting the virtual texts drawn before it. | done | internal/tui/composer/virtual.go vrow.indexAtCol; composer.go moveVisual | TestVirtualTextUpDownColumn |  |
+| MOD-144 | P1 | tui | The caret is a reverse-video cell drawn by sxh in the style of the run under it (a reverse space after the te… | done | internal/tui/composer/caret_draw.go, view.go; internal/tui/app/caret_cursor.go, app.go Run; internal/tui/hub/hub.go; internal/tui/dialogs/question_cursor.go | TestDrawCaretEmptyAndEnd, TestDrawCaretOnVirtualText, TestNoDrawCaret, TestCursorOnInputRowWithHint, TestLaunchWelcome, TestHubMultilineDispatch |  |
+| MOD-145 | P2 | tui | The caret's cell drops a colour that would hide it: a colour matching its background or the terminal's backgr… | done | internal/tui/composer/caret_draw.go caretSpec | TestDrawCaretKeepsVisible |  |
 
 ## STANCE
 
