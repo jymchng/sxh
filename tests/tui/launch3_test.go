@@ -32,7 +32,7 @@ func TestFirstRunThemeChooser(t *testing.T) {
 			t.Errorf("the chooser lacks %q:\n%s", want, scr)
 		}
 	}
-	if scr.Contains("New custom theme") || scr.Contains("Esc to cancel") {
+	if scr.Contains("New custom theme") || scr.Contains("esc to cancel") {
 		t.Errorf("the first-run chooser has no custom-theme row and no hint row:\n%s", scr)
 	}
 	term.Checkpoint("first-run-theme")

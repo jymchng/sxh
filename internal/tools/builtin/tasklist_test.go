@@ -105,6 +105,8 @@ func TestTaskToolErrors(t *testing.T) {
 		{"TaskCreate", `{"todos":[{"content":"x"}]}`, "InputValidationError: TaskCreate creates ONE task per call and has no `tasks` or `todos` parameter. Call TaskCreate once per task, passing `subject` (a brief title) and `description` (what needs to be done) as top-level string parameters.\n\nTaskCreate failed due to the following issues:\nThe required parameter `subject` is missing\nThe required parameter `description` is missing\nAn unexpected parameter `todos` was provided"},
 		{"TaskCreate", `{"prompt":"do x","subagent_type":"Explore"}`, "InputValidationError: This call used Agent-tool parameters (`prompt`/`subagent_type`). TaskCreate adds an item to the task list and takes `subject` and `description` string parameters. To delegate work to a subagent, use the Agent tool instead.\n\nTaskCreate failed due to the following issues:\nThe required parameter `subject` is missing\nThe required parameter `description` is missing\nAn unexpected parameter `prompt` was provided\nAn unexpected parameter `subagent_type` was provided"},
 		{"TaskCreate", `{}`, "InputValidationError: TaskCreate failed due to the following issues:\nThe required parameter `subject` is missing\nThe required parameter `description` is missing"},
+		// Claude Code 2.1.341 (captured live): a blank subject alone.
+		{"TaskCreate", `{"subject":"  "}`, "InputValidationError: TaskCreate failed due to the following issue:\nThe required parameter `description` is missing"},
 		{"TaskGet", `{"taskId":1}`, "InputValidationError: TaskGet failed due to the following issue:\nThe parameter `taskId` type is expected as `string` but provided as `number`"},
 		{"TaskList", `{"x":1}`, "InputValidationError: TaskList failed due to the following issue:\nAn unexpected parameter `x` was provided"},
 		{"TaskUpdate", `{"taskId":"1","status":"done"}`, "InputValidationError: TaskUpdate failed due to the following issue:\nThe parameter `status` matches none of the accepted forms"},
@@ -138,5 +140,17 @@ func TestTaskHooksBlock(t *testing.T) {
 	}
 	if strings.Join(events, "|") != "TaskCreated 1 blocked|TaskCreated 2 ok|TaskCompleted 2 blocked" {
 		t.Fatalf("events %v", events)
+	}
+}
+
+// Claude Code 2.1.341 (captured live): a blank subject with a
+// description creates the task; the result line ends at the colon.
+func TestTaskCreateBlankSubject(t *testing.T) {
+	tt, _ := taskTools(t, nil)
+	if res := runTask(t, tt["TaskCreate"], `{"subject":"   ","description":"blank one"}`); res.IsError || res.Output != "Task #1 created successfully:" {
+		t.Fatalf("%+v", res)
+	}
+	if res := runTask(t, tt["TaskCreate"], `{"description":"only desc"}`); res.IsError || res.Output != "Task #2 created successfully: only desc" {
+		t.Fatalf("%+v", res)
 	}
 }

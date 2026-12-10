@@ -281,22 +281,22 @@ func (d *Dialog) hint(w int, detail bool) string {
 	}
 	switch {
 	case !detail && d.off():
-		return "Esc to close"
+		return "esc to close"
 	case !detail:
-		return nav(2, "Enter to view", "Esc to close")
+		return nav(2, "enter to view", "esc to close")
 	case key == eventsKey:
-		return nav(len(d.eventTable()), "Enter to view", "Esc to go back")
+		return nav(len(d.eventTable()), "enter to view", "esc to go back")
 	case strings.HasPrefix(key, eventPrefix):
 		ev := strings.TrimPrefix(key, eventPrefix)
 		if hasMatcher(ev) {
-			return nav(len(d.matchers(ev)), "Enter to view", "Esc to go back")
+			return nav(len(d.matchers(ev)), "enter to view", "esc to go back")
 		}
-		return nav(len(d.hooksOf(ev, "", false)), "Enter to view", "Esc to go back")
+		return nav(len(d.hooksOf(ev, "", false)), "enter to view", "esc to go back")
 	case strings.HasPrefix(key, matcherPrefix):
 		ev, m, _ := strings.Cut(strings.TrimPrefix(key, matcherPrefix), "\x00")
-		return nav(len(d.hooksOf(ev, m, true)), "Enter to view", "Esc to go back")
+		return nav(len(d.hooksOf(ev, m, true)), "enter to view", "esc to go back")
 	}
-	return "Esc to go back"
+	return "esc to go back"
 }
 
 // parent is the view Esc returns to.

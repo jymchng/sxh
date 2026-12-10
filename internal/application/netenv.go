@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"os"
 	"strings"
 	"sync"
@@ -118,6 +119,15 @@ func providerKey(pc config.ProviderConfig) providers.KeyFunc {
 		return nil
 	}
 	return pc.HelperKey
+}
+
+// providerHeaderHelper is the header source of a provider with a
+// customHeadersHelper (nil without one).
+func providerHeaderHelper(pc config.ProviderConfig) func(context.Context, bool) (http.Header, error) {
+	if pc.CustomHeadersHelper == "" {
+		return nil
+	}
+	return pc.HelperHeaders
 }
 
 // providerEnv re-resolves a provider's environment-derived values under

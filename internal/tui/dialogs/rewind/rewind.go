@@ -136,7 +136,7 @@ func (p *Picker) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd)
 func (p *Picker) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
 
 // hint is Claude Code 2.1.337's only hint (select:cancel).
-const hint = "Esc to cancel"
+const hint = "esc to cancel"
 
 func (p *Picker) head(env dialogs.Env, w int) []string {
 	out := []string{kit.Title(env, "Rewind")}

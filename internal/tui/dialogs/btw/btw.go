@@ -414,7 +414,7 @@ func (p *Panel) hintParts(env dialogs.Env) []string {
 	if len(p.Earlier) > 0 {
 		sub("x to clear history")
 	}
-	sub("Esc to close")
+	sub("esc to close")
 	return parts
 }
 

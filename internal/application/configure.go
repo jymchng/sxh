@@ -336,6 +336,14 @@ func (s *Services) registerCoreValidators() {
 		}
 		return fmt.Errorf(`background must be "true" or "false"`)
 	})
+	s.RegisterConfigValidator(ConfigAPIKeyFingerprint, func(_ context.Context, c ConfigCheck) error {
+		// Clients may only clear it (--allow-account-switch); the
+		// next turn records the current key's.
+		if c.Value != "" {
+			return fmt.Errorf("api_key_fp can only be cleared")
+		}
+		return nil
+	})
 	s.RegisterConfigValidator(ConfigSystemPromptReplace, func(_ context.Context, c ConfigCheck) error {
 		switch c.Value {
 		case "", "true", "false":

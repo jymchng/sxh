@@ -69,6 +69,10 @@ type modelList struct {
 		// EffortEnv: CLAUDE_CODE_EFFORT_LEVEL when it sets the effort.
 		EffortEnv      string `json:"effort_env"`
 		EffortEnvLevel string `json:"effort_env_level"`
+		// EffortLevel and EffortSource: the level the calls use and where
+		// it comes from ("locked": the managed lockedEffortLevel).
+		EffortLevel  string `json:"effort_level"`
+		EffortSource string `json:"effort_source"`
 		// AssumedContextWindow: the window sxh-daemon assumes for a
 		// model whose window it does not know.
 		AssumedContextWindow int64 `json:"assumed_context_window"`
@@ -464,6 +468,8 @@ type effortTarget struct {
 	known   bool
 	info    state.ModelInfo
 	levels  []string
+	// locked is the level the managed lockedEffortLevel fixes.
+	locked string
 	// env and envLevel: CLAUDE_CODE_EFFORT_LEVEL's value and the level it
 	// means ("auto"), when it overrides the session's effort.
 	env, envLevel string
@@ -493,6 +499,12 @@ func (m *Model) effortModel(then func(m *Model, t effortTarget) tea.Cmd) tea.Cmd
 		}
 		if len(t.levels) == 0 {
 			t.levels = defaultEffortLevels
+		}
+		if l != nil && l.Session != nil && l.Session.EffortSource == "locked" && l.Session.EffortLevel != "" {
+			// lockedEffortLevel: no other level is offered (Claude Code
+			// 2.1.340).
+			t.locked = l.Session.EffortLevel
+			t.levels, t.current = []string{t.locked}, t.locked
 		}
 		return then(m, t)
 	}
@@ -545,6 +557,14 @@ func (m *Model) effortCommand(args string) tea.Cmd {
 			return rec("Effort is fixed on " + t.name)
 		}
 		lower := strings.ToLower(args)
+		if lower == "med" {
+			lower = "medium"
+		}
+		if t.locked != "" && lower != "" && lower != "current" && lower != "status" && lower != t.locked {
+			if _, ok := ultracodeArg(lower); !ok {
+				return rec("Effort is fixed at " + t.locked + " by your organization's managed settings (lockedEffortLevel)")
+			}
+		}
 		if on, ok := ultracodeArg(lower); ok {
 			return m.setUltracode(args, on, t)
 		}
@@ -1062,7 +1082,7 @@ func (m *Model) confirmModelSwitch(c modelpick.Chosen, reason string, changes ma
 		PaneID: modelSwitchConfirmID, Heading: "Switch model?", HeadingTok: theme.Warning, RuleTok: theme.Warning,
 		Subtitle: sub,
 		Sel:      sel,
-		Hint:     "Enter to confirm · Esc to cancel",
+		Hint:     "enter to confirm · esc to cancel",
 		Choose: func(o dialogs.Option) tea.Cmd {
 			if o.Value != "yes" {
 				return back()

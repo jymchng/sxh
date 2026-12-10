@@ -6,7 +6,7 @@ package hub
 // the job prints follows; every key goes to the job (what is typed is
 // its input, Ctrl+C interrupts it), except Ctrl+Z, which returns to the
 // list. A job that ends while the view is open leaves its output with a
-// dim `— done · Ctrl+Z to return —` line; one that is stopped closes the
+// dim `— done · ctrl+z to return —` line; one that is stopped closes the
 // view (`That session was stopped`). Output that is no longer kept (a
 // stopped job, one that ended more than five minutes ago) opens no view:
 // `Output no longer available — this shell command has exited`.
@@ -65,7 +65,7 @@ func endedLine(state string) string {
 	if state == ShellFailed {
 		word = endedLineFailure
 	}
-	return "\r\n\x1b[2m— " + word + " · Ctrl+Z to return —\x1b[0m\r\n"
+	return "\r\n\x1b[2m— " + word + " · ctrl+z to return —\x1b[0m\r\n"
 }
 
 // outputView is the open output of one shell job.

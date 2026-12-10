@@ -156,6 +156,14 @@ func resolveProviders(c *Config) {
 			p.Registry[p.Default] = pc
 		}
 	}
+	// The top-level customHeadersHelper likewise; unlike apiKeyHelper it
+	// never makes a provider (nothing reaches Anthropic because of it).
+	if c.CustomHeadersHelper != "" {
+		if pc, ok := p.Registry[p.Default]; ok && pc.CustomHeadersHelper == "" && (pc.Type == "anthropic" || pc.Type == "openai") {
+			pc.CustomHeadersHelper = c.CustomHeadersHelper
+			p.Registry[p.Default] = pc
+		}
+	}
 	// Naming the fake provider as the default is explicit configuration:
 	// supply the built-in entry when the registry omits it.
 	if p.Default == "fake" {

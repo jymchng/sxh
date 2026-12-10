@@ -64,7 +64,7 @@ func TestAutoModeTabAddRuleAsClaudeCode(t *testing.T) {
 			"    Environment         Built-in default document · enter to edit\n" +
 			"                        Organization: none configured.\n" +
 			"                        Primary use of sxh: software development.\n",
-		"                        … +2 lines\n\n  ↑/↓ to navigate · ←/→ to switch · / to search · Enter to select · Esc to close",
+		"                        … +2 lines\n\n  ↑/↓ to navigate · ←/→ to switch · / to search · enter to select · esc to close",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in\n%s", want, got)
@@ -78,7 +78,7 @@ func TestAutoModeTabAddRuleAsClaudeCode(t *testing.T) {
 		"    2. Soft deny    Actions auto mode blocks, unless a soft allow rule or your explicit direction applies\n",
 		"    3. Hard deny    Actions auto mode always blocks — soft allow rules cannot override\n",
 		"    4. Environment  Facts about this machine or project auto mode should take into account\n\n",
-		"  ↑/↓ to navigate · Enter to select · Esc to cancel",
+		"  ↑/↓ to navigate · enter to select · esc to cancel",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in\n%s", want, got)
@@ -90,7 +90,7 @@ func TestAutoModeTabAddRuleAsClaudeCode(t *testing.T) {
 	for _, want := range []string{
 		"  Add soft deny rule\n\n  Write the rule as a plain sentence. A short label up front helps, e.g.,\n" +
 			"  Database Writes: UPDATE statements against the local dev database.\n\n  Rule\n  > ▏\n  Saved to your user settings file\n\n" +
-			"  Enter to save · ctrl+j to add a line · Esc to cancel",
+			"  enter to save · ctrl+j to add a line · esc to cancel",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in\n%s", want, got)
@@ -158,7 +158,7 @@ func TestAutoModeTabRuleAndBuiltinsAsClaudeCode(t *testing.T) {
 	act(t, e, d, key("enter"))
 	got = plain(d.View(e, 120, 40))
 	if want := "  Auto mode rule\n\n    Never touch files under /srv/prod\n    Soft deny rule for auto mode · From user settings\n\n" +
-		"  ❯ Edit\n    Delete\n    Cancel\n\n  ↑/↓ to navigate · Enter to select · Esc to go back"; !strings.Contains(got, want) {
+		"  ❯ Edit\n    Delete\n    Cancel\n\n  ↑/↓ to navigate · enter to select · esc to go back"; !strings.Contains(got, want) {
 		t.Fatalf("missing %q in\n%s", want, got)
 	}
 	act(t, e, d, key("down"))
@@ -166,7 +166,7 @@ func TestAutoModeTabRuleAndBuiltinsAsClaudeCode(t *testing.T) {
 	got = plain(d.View(e, 120, 40))
 	if want := "  Delete auto mode rule?\n\n    Never touch files under /srv/prod\n    Soft deny rule for auto mode · From user settings\n\n" +
 		"  Auto mode stops applying this rule on your next request. This is your last soft deny rule — without it, only the\n" +
-		"  built-in rules apply for this section.\n\n    Yes, delete\n  ❯ No, cancel\n\n  Enter to confirm · Esc to cancel"; !strings.Contains(got, want) {
+		"  built-in rules apply for this section.\n\n    Yes, delete\n  ❯ No, cancel\n\n  enter to confirm · esc to cancel"; !strings.Contains(got, want) {
 		t.Fatalf("missing %q in\n%s", want, got)
 	}
 	act(t, e, d, key("up"))
@@ -194,7 +194,7 @@ func TestAutoModeTabRuleAndBuiltinsAsClaudeCode(t *testing.T) {
 	got = plain(d.View(e, 120, 40))
 	for _, want := range []string{
 		"  Built-in rules\n\n  Soft deny · 2 built-in rules · in effect\n\n    - Git Destructive: a force push.\n\n    - Second: another.\n\n",
-		"  ❯ Disable built-in rules for this section\n    View in editor (vi)\n    Cancel\n\n  ↑/↓ to navigate · Enter to select · Esc to go back",
+		"  ❯ Disable built-in rules for this section\n    View in editor (vi)\n    Cancel\n\n  ↑/↓ to navigate · enter to select · esc to go back",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in\n%s", want, got)
@@ -203,7 +203,7 @@ func TestAutoModeTabRuleAndBuiltinsAsClaudeCode(t *testing.T) {
 	act(t, e, d, key("enter"))
 	got = plain(d.View(e, 120, 40))
 	if want := "  Disable built-in rules?\n\n  Auto mode stops applying its built-in soft deny rules on your next request. Your own rules still apply.\n\n" +
-		"    Yes, disable\n  ❯ No, cancel\n\n  Enter to confirm · Esc to cancel"; !strings.Contains(got, want) {
+		"    Yes, disable\n  ❯ No, cancel\n\n  enter to confirm · esc to cancel"; !strings.Contains(got, want) {
 		t.Fatalf("missing %q in\n%s", want, got)
 	}
 	act(t, e, d, key("up"))
@@ -265,7 +265,7 @@ func TestAutoModeTabEnvironmentAndSearch(t *testing.T) {
 	got := plain(d.View(e, 120, 40))
 	if want := "  Replace the built-in environment?\n\n  Writing your own environment replaces the built-in default document — the auto mode context that defines trusted\n" +
 		"  hosts, sensitive targets, and repository scope. The editor starts from the full default text so you can edit rather\n" +
-		"  than rewrite; deleting all your environment entries later restores the default.\n\n    Yes, replace\n  ❯ No, cancel\n\n  Enter to confirm · Esc to cancel"; !strings.Contains(got, want) {
+		"  than rewrite; deleting all your environment entries later restores the default.\n\n    Yes, replace\n  ❯ No, cancel\n\n  enter to confirm · esc to cancel"; !strings.Contains(got, want) {
 		t.Fatalf("missing %q in\n%s", want, got)
 	}
 	act(t, e, d, key("up"))
@@ -297,7 +297,7 @@ func TestAutoModeTabEnvironmentAndSearch(t *testing.T) {
 	act(t, e, d, key("/"))
 	typeInto(t, e, d, "prod")
 	got = plain(d.View(e, 120, 40))
-	if !strings.Contains(got, "  ⌕ prod▏\n\n    Soft deny           Never touch files under /srv/prod\n\n  ↓ to navigate · Esc to clear") ||
+	if !strings.Contains(got, "  ⌕ prod▏\n\n    Soft deny           Never touch files under /srv/prod\n\n  ↓ to navigate · esc to clear") ||
 		strings.Contains(got, "Built-in rules") || strings.Contains(got, "Add a new rule") {
 		t.Fatalf("search:\n%s", got)
 	}

@@ -417,7 +417,7 @@ func (m *Model) mcpAuthenticate(name string) tea.Cmd {
 			Help: []string{"", "  Waiting for you to sign in with your browser…", "",
 				"  " + kit.Dim(env, "Browser didn't open? Use the URL below to sign in"), "  " + kit.Clean(r.AuthorizeURL), "",
 				"  If the redirect page shows a connection error, paste the URL from your browser's address bar"},
-			Hint: "Enter to continue · Esc to go back",
+			Hint: "enter to continue · esc to go back",
 			Stay: true,
 		}
 		in.Submit = func(v string) tea.Cmd {

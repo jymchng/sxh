@@ -82,7 +82,7 @@ func (d *AutofixConsent) View(env Env, w, h int) []string {
 	for _, l := range d.sel.View(env.Theme, env.Glyphs, max1(w-1)) {
 		body = append(body, " "+l)
 	}
-	return setupFrame(env, setupLook{upper: true}, AutofixTitle, "Before you start", body, []string{"Enter to confirm", "Esc to cancel"}, w, h)
+	return setupFrame(env, setupLook{upper: true}, AutofixTitle, "Before you start", body, []string{"enter to confirm", "esc to cancel"}, w, h)
 }
 
 // AutofixProgress is the pane while autofix starts: a spinner and the
@@ -125,12 +125,12 @@ func (d *AutofixProgress) HandleAction(env Env, a keymap.Action, key string) (bo
 func (d *AutofixProgress) View(env Env, w, h int) []string {
 	th, g := env.Theme, env.Glyphs
 	var body []string
-	hint := []string{"Esc to cancel"}
+	hint := []string{"esc to cancel"}
 	if d.Err != "" {
 		for _, l := range setupText(d.Err, w) {
 			body = append(body, th.Render(theme.Error, l))
 		}
-		hint = []string{"Enter to close", "Esc to close"}
+		hint = []string{"enter to close", "esc to close"}
 	} else {
 		frame := g.Spinner[int(env.Now.UnixMilli()/120)%len(g.Spinner)]
 		body = append(body, "  "+th.Render(theme.Suggestion, frame)+" "+term.Sanitize(d.Step, term.Inline))

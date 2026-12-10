@@ -221,7 +221,7 @@ func (m *Model) confirmCacheMiss(kind, target string, overDraft bool, yes, no fu
 			return append(out, "")
 		},
 		Sel:    sel,
-		Hint:   "Enter to confirm · Esc to cancel",
+		Hint:   "enter to confirm · esc to cancel",
 		Choose: func(o dialogs.Option) tea.Cmd { return done(o.Value == "yes") },
 		Cancel: func() tea.Cmd { return done(false) },
 	})
@@ -452,6 +452,9 @@ func (m *Model) setUltracode(args string, on bool, t effortTarget) tea.Cmd {
 // effortOptions is Claude Code's v: "low, medium, high, xhigh, max,
 // auto[, ultracode [on|off]]".
 func (m *Model) effortOptions(t effortTarget) string {
+	if t.locked != "" {
+		return t.locked
+	}
 	s := strings.Join(t.levels, ", ") + ", auto"
 	if m.ultracodeAvailable(t) {
 		s += ", ultracode [on|off]"

@@ -42,7 +42,7 @@ func TestSettingsErrorDialogAtStart(t *testing.T) {
 		`└ permissions.defaultMode: Invalid value. Expected one of:`,
 		`Valid modes: "acceptEdits" (auto-accept file edits)`, "Learn more: https://code.claude.com/docs/en/iam#permission-modes",
 		"Files with errors are skipped entirely, not just the invalid settings.",
-		"❯ 1. Fix with sxh", "2. Exit and fix manually", "3. Continue without these settings", "Enter to confirm · Esc to cancel")
+		"❯ 1. Fix with sxh", "2. Exit and fix manually", "3. Continue without these settings", "enter to confirm · esc to cancel")
 	s := f.screen()
 	if strings.Index(s, "/home/dev/.sxh/settings.json") > strings.Index(s, "/home/dev/src/calc/.sxh/settings.json") {
 		t.Fatalf("files are not sorted by path:\n%s", s)

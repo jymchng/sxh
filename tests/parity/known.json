@@ -111,7 +111,7 @@
   "run": "^(plain/api|errors/credit-api)",
   "cc": "claude-code-20250219",
   "title": "claude-code-20250219 is not sent to api.anthropic.com (owner decision)",
-  "note": "Claude Code 2.1.339 sends claude-code-20250219 to api.anthropic.com with an API key; sxh sends api.anthropic.com no Claude Code identity (differences-from-cc.md, owner decision 2026-12-10; TestClaudeCodeBetaNotSentToAnthropicHost). The rest of the list matches.",
+  "note": "Claude Code 2.1.341 sends claude-code-20250219 to api.anthropic.com with an API key; sxh sends api.anthropic.com no Claude Code identity (differences-from-cc.md, owner decision 2026-12-10; TestClaudeCodeBetaNotSentToAnthropicHost). The rest of the list matches.",
   "location": "internal/providers/anthropic/betas.go"
  },
  {
@@ -263,7 +263,7 @@
   "field": "^body\\.<billing-header>$",
   "class": "b",
   "title": "The x-anthropic-billing-header system block is not sent",
-  "note": "Claude Code's first system block is \"x-anthropic-billing-header: cc_version=2.1.339.<build>; cc_entrypoint=sdk-cli;\" (Anthropic's billing attribution for Claude Code). sxh is not Claude Code and does not claim its billing. See the findings: this block may be what makes claude-code-20250219 acceptable on an API key.",
+  "note": "Claude Code's first system block is \"x-anthropic-billing-header: cc_version=2.1.341.<build>; cc_entrypoint=sdk-cli;\" (Anthropic's billing attribution for Claude Code). sxh is not Claude Code and does not claim its billing. See the findings: this block may be what makes claude-code-20250219 acceptable on an API key.",
   "location": "internal/ccprompt"
  },
  {
@@ -319,7 +319,7 @@
   "field": "^header\\.user-agent$",
   "class": "c",
   "title": "User-Agent entry point",
-  "note": "\"claude-cli/2.1.339 (external, sdk-cli)\" vs \"sxh/<version> (external, daemon)\": product names are normalized; the entry point is sxh's daemon."
+  "note": "\"claude-cli/2.1.341 (external, sdk-cli)\" vs \"sxh/<version> (external, daemon)\": product names are normalized; the entry point is sxh's daemon."
  },
  {
   "id": "c-connect",

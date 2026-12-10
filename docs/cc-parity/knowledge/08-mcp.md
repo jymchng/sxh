@@ -59,3 +59,10 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - [docs] `claude mcp serve` serves CC's own tools over stdio; Bash results may carry `backgroundOutputPath` (v2.1.295). `claude mcp add-from-claude-desktop`. `claude mcp add --web` (v2.1.330, Pro/Max/Ultra)<br>source: [handoff/digest-extensions-partial.md#5](../handoff/digest-extensions-partial.md)<br>sxh: deviation (differences-from-cc.md §6: `sxh mcp serve` serves sxh's own tools under sxh's names and `--web` is not offered; add-from-claude-desktop matches, TestDesktopPicker; Bash backgroundOutputPath in serve results not checked)
 - [docs] `CLAUDE_CODE_MCP_ALLOWLIST_ENV=1` gives stdio servers only a baseline environment. `CLAUDE_CODE_SHELL_PREFIX` also wraps stdio MCP startup<br>source: [handoff/digest-platform-partial.md#Env](../handoff/digest-platform-partial.md)<br>sxh: gap (CLAUDE_CODE_MCP_ALLOWLIST_ENV (baseline environment for stdio servers) and CLAUDE_CODE_SHELL_PREFIX wrapping of stdio start-up are not read; internal/envx/envx.go has neither)
 - [docs] The built-in `ide` MCP server is hidden from `/mcp` and uses unencrypted ws:// with a token in `~/.claude/ide/<port>.lock`, sent as `X-Claude-Code-Ide-Authorization`. Its tools are `mcp__ide__getDiagnostics` and `mcp__ide__executeCode`<br>bundle: `X-Claude-Code-Ide-Authorization`<br>source: [handoff/digest-platform-partial.md#IDE](../handoff/digest-platform-partial.md)<br>sxh: not applicable (an IDE is another protocol client, EXT-21; no built-in `ide` MCP server)
+
+
+## Changed in 2.1.340 and 2.1.341 (checked 2026-12-10)
+
+From [diff-2.1.339-2.1.341.md](../diff-2.1.339-2.1.341.md) and the side-by-side captures in [captures/cc-2.1.341/](../captures/cc-2.1.341/).
+
+- 2.1.341, live: the MCP OAuth callback listens on a random high port (samples 50436–64980; 2.1.339 gave 55400 and 57941)<br>source: live<br>sxh: matching (retarget 2026-12-10): a random port in 49152–65535, 20 tries, then any free port

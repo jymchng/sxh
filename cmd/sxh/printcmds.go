@@ -219,26 +219,28 @@ func (r headlessRun) printNothing(context.Context, string) (string, bool) { retu
 // printCompact is /compact: the compaction turn runs as the run's turn
 // (compactDone writes its messages). stream-json starts with Claude
 // Code's status "compacting", before init. Nothing to compact prints
-// nothing, as Claude Code does.
+// Claude Code 2.1.341's "Error: No messages to compact" as the command's
+// output (2.1.339 printed a blank line; captured, all three formats,
+// with no status line).
 func (r headlessRun) printCompact(ctx context.Context, args string) slashOutcome {
 	p := map[string]any{"session_id": r.sid}
 	if a := strings.TrimSpace(args); a != "" {
 		p["instructions"] = a
 	}
-	if r.structured() {
-		r.emit(map[string]any{"type": "system", "subtype": "status", "status": "compacting", "session_id": r.sid,
-			"uuid": ccUUID(r.sid, "compacting", ccTime(time.Now())), "written_at": ccTime(time.Now())})
-	}
 	var t state.Turn
 	if err := r.link.Call(ctx, "session.compact", p, &t); err != nil {
 		var re *daemonlink.RPCError
 		if errors.As(err, &re) && re.Message == "nothing_to_compact" {
-			return slashOutcome{handled: true}
+			return slashOutcome{handled: true, text: "Error: No messages to compact"}
 		}
 		return slashOutcome{handled: true, text: "Error during compaction: " + err.Error()}
 	}
 	if t.ID == "" {
-		return slashOutcome{handled: true}
+		return slashOutcome{handled: true, text: "Error: No messages to compact"}
+	}
+	if r.structured() {
+		r.emit(map[string]any{"type": "system", "subtype": "status", "status": "compacting", "session_id": r.sid,
+			"uuid": ccUUID(r.sid, "compacting", ccTime(time.Now())), "written_at": ccTime(time.Now())})
 	}
 	return slashOutcome{turn: &t, compact: true}
 }

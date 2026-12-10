@@ -319,7 +319,7 @@ func buildProviders(cfg *config.Config) (*providers.Registry, error) {
 			header, idle := providerTimeouts(cfg, pc)
 			reg.Register(openai.New(openai.Options{
 				Name: name, BaseURL: pc.BaseURL, APIKey: pc.APIKeyFrom(nil), Key: providerKey(pc), Model: pc.Model,
-				Timeout: header, IdleTimeout: idle, Header: hdr, FromEnv: providerEnv(cfg, pc),
+				Timeout: header, IdleTimeout: idle, Header: hdr, FromEnv: providerEnv(cfg, pc), HeaderHelper: providerHeaderHelper(pc),
 				CacheControl:   providers.CacheControlPolicy{Force: pc.CacheControl.Ptr(), Models: pc.ModelCacheControl()},
 				PromptCacheKey: pc.PromptCacheKey.Ptr(), PromptCacheRetention: pc.PromptCacheRetention,
 				MaxTokensField: pc.MaxTokensField,
@@ -332,7 +332,7 @@ func buildProviders(cfg *config.Config) (*providers.Registry, error) {
 			header, idle := providerTimeouts(cfg, pc)
 			reg.Register(anthropic.New(anthropic.Options{
 				Name: name, BaseURL: pc.BaseURL, APIKey: pc.APIKeyFrom(nil), Key: providerKey(pc), Model: pc.Model,
-				Timeout: header, IdleTimeout: idle, Header: hdr, FromEnv: providerEnv(cfg, pc),
+				Timeout: header, IdleTimeout: idle, Header: hdr, FromEnv: providerEnv(cfg, pc), HeaderHelper: providerHeaderHelper(pc),
 			}))
 		case config.ProviderTypeUnconfigured:
 			// First run without a provider: the daemon serves clients, and

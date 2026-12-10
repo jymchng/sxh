@@ -10,4 +10,4 @@
   ❯ 53s ago  Reply with the word cherry only                   ╰─────────────────────────────────────────────────────╯
   ⌕ the
 
-  ↑/↓ to navigate · ctrl+s to change scope · Enter to use · Esc to cancel
+  ↑/↓ to navigate · ctrl+s to change scope · enter to use · esc to cancel

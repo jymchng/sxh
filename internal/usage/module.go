@@ -314,6 +314,13 @@ func (m *Module) selection(ctx context.Context, cs *agent.CallState, turnEffort 
 	if turnEffort != "" {
 		want = turnEffort
 	}
+	if snap != nil {
+		// lockedEffortLevel (managed) fixes the effort, under
+		// maxEffortLevel; the model's nearest level is taken in apply.
+		if l := snap.LockedEffort(); l != "" {
+			want = snap.Effort(cs.Request.Model, l)
+		}
+	}
 	rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	model := cs.Request.Model
 	if model == modelOpusPlan {

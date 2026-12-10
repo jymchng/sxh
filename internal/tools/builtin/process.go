@@ -83,10 +83,11 @@ func backgroundLimitText(limit time.Duration, forMessage bool) string {
 	return "If it is still running after " + procs.DurationText(limit) + " in the background" + plus + ", it will be stopped and you will be notified."
 }
 
-// BackgroundParamText is Claude Code's JXr: the run_in_background
-// parameter's description in a session with a background time limit.
+// BackgroundParamText is Claude Code 2.1.341's run_in_background
+// parameter description in a session with a background time limit
+// (-p; captures/cc-2.1.341/p-main-request.diff).
 func BackgroundParamText(limit, max time.Duration) string {
-	return fmt.Sprintf("Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default %d ms, max %d ms).", limit.Milliseconds(), max.Milliseconds())
+	return fmt.Sprintf("Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default %d ms, max %d ms). A longer `timeout` is cut to the max. If a command needs longer, say so before starting it, or run it as steps that each fit. The user can raise the longest `timeout` allowed with BASH_MAX_TIMEOUT_MS in Claude Code's environment or settings; exporting it in a shell command has no effect.", limit.Milliseconds(), max.Milliseconds())
 }
 
 // BackgroundTimeoutText is what Claude Code 2.1.339's Bash description
@@ -148,6 +149,13 @@ func (t *executeShell) startBackground(ctx context.Context, cc tools.CallContext
 	}
 	if a.Description != "" {
 		data["description"] = a.Description
+	}
+	// Claude Code 2.1.341's backgroundTimeoutCutToMs: the time limit of
+	// a command started in the background, set only when it is shorter
+	// than the `timeout` asked for (the runner cuts it to the maximum).
+	if t.backgrounds() && t.cfg.BackgroundLimit > 0 && t.cfg.BackgroundMax > 0 && a.Timeout > 0 &&
+		time.Duration(a.Timeout)*time.Millisecond > t.cfg.BackgroundMax {
+		data["backgroundTimeoutCutToMs"] = t.cfg.BackgroundMax.Milliseconds()
 	}
 	return tools.Result{Output: backgroundStartText(bg) + backgroundCwdHint(a.Command, run.Dir), Data: data}, nil
 }

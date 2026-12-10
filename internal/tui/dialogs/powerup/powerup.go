@@ -462,9 +462,9 @@ func (d *Dialog) title() (string, string) {
 
 func (d *Dialog) hint() string {
 	if d.open >= 0 {
-		return "Enter to mark done · Esc to go back"
+		return "enter to mark done · esc to go back"
 	}
-	return "Enter to view · Esc to close"
+	return "enter to view · esc to close"
 }
 
 func (d *Dialog) body(env dialogs.Env, w int) []string {

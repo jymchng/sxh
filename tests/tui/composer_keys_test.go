@@ -18,7 +18,7 @@ const (
 	queuedRowMark       = "Queued"
 	footerTasksFocused  = "enter to view tasks"
 	footerTasksUnfocus  = "↓ to manage"
-	tasksDialogHint     = "Esc to close"
+	tasksDialogHint     = "esc to close"
 	backgroundDoneMark  = "Background-started-marker."
 	streamFirstChunk    = "First-chunk-visible."
 	streamCompleteMark  = "Stream-complete-marker."

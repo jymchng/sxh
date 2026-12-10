@@ -2,6 +2,7 @@ package application
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -133,6 +134,19 @@ func applySandboxScopes(base, out config.Sandbox, snap *settings.Snapshot) confi
 			disabledFrom = sandboxManagedScope
 		}
 	}
+	// credentials.preset: trusted scopes only; "standard" in the
+	// managed settings also keeps filesystem.disabled to them (2.1.341).
+	out.Credentials.Preset = base.Credentials.Preset
+	if v, ok := s.at("sandbox.credentials.preset", sandboxTrusted); ok {
+		if str, _ := v.(string); str == "none" {
+			out.Credentials.Preset = "none"
+		} else {
+			out.Credentials.Preset = "standard"
+		}
+	}
+	if v, ok := s.at("sandbox.credentials.preset", sandboxManagedScope); ok && v != "none" {
+		disabledFrom = sandboxManagedScope
+	}
 	f.Disabled = base.Filesystem.Disabled
 	if v, ok := s.boolAt("sandbox.filesystem.disabled", disabledFrom); ok {
 		f.Disabled = v
@@ -197,6 +211,12 @@ func applySandboxScopes(base, out config.Sandbox, snap *settings.Snapshot) confi
 		f.AllowRead = s.list("sandbox.filesystem.allowRead", base.Filesystem.AllowRead, sandboxManagedScope)
 	}
 	denied := s.list("sandbox.filesystem.denyRead", base.Filesystem.DenyRead, sandboxTrusted)
+	if out.Credentials.HidesStores() {
+		// A project allowRead that names a credential store is ignored.
+		home, _ := os.UserHomeDir()
+		stores, _ := config.CredentialStores(home)
+		denied = config.UnionStrings(denied, stores)
+	}
 	if len(denied) > 0 {
 		for i := range denied {
 			denied[i] = filepath.Clean(expandHome(denied[i]))

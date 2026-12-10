@@ -10,7 +10,7 @@
 //	  ❯ 25s ago  Reply with the word cherry ╰──────────────────╯
 //	  ⌕ Filter history…
 //
-//	  ↑/↓ to navigate · ctrl+s to change scope · Enter to use · Esc to cancel
+//	  ↑/↓ to navigate · ctrl+s to change scope · enter to use · esc to cancel
 //
 // The newest prompt is at the bottom and focused; ↑ (Ctrl+P, Ctrl+R)
 // goes to older ones, ↓ (Ctrl+N) to newer ones, PgUp/PgDn by a page.
@@ -426,9 +426,9 @@ func (p *Picker) hints(env dialogs.Env, w int) []string {
 		parts = append(parts, "Esc i / for commands")
 	}
 	if has {
-		parts = append(parts, "Enter to use")
+		parts = append(parts, "enter to use")
 	}
-	parts = append(parts, "Esc to cancel")
+	parts = append(parts, "esc to cancel")
 	text := strings.Join(parts, " · ")
 	out := term.WrapIndent(text, w-2, "  ", "  ")
 	for i, l := range out {

@@ -35,6 +35,34 @@ type TrustInfo struct {
 	// trust prompt of /cd and /add-dir).
 	RepoRoot    string            `json:"repo_root"`
 	Disclosures *TrustDisclosures `json:"disclosures"`
+	// Repository trust (feature repository_trust): the repository's
+	// root is trusted, holds the home folder; the folders above the
+	// path that hold skills or commands.
+	RepoTrusted   bool     `json:"repo_trusted"`
+	RepoHoldsHome bool     `json:"repo_holds_home"`
+	RepoHigherUp  []string `json:"repo_higher_up"`
+}
+
+// AsksRepository reports that the dialog is about the folder's
+// repository (Claude Code 2.1.341): the folder is part of a repository
+// it is not the root of, and that repository is not trusted.
+func (i TrustInfo) AsksRepository() bool { return i.RepoRoot != "" && !i.RepoTrusted }
+
+// OffersContinue reports Claude Code 2.1.341's question for a trusted
+// folder of a repository that is not trusted, with skills or commands
+// higher up: "No, continue without trusting the repository" goes on
+// with those restricted.
+func (i TrustInfo) OffersContinue() bool {
+	return i.Trusted && i.AsksRepository() && len(i.RepoHigherUp) > 0
+}
+
+// TrustPath is the folder a Yes records: the repository's root when the
+// dialog asks about the repository, else the folder.
+func (i TrustInfo) TrustPath() string {
+	if i.AsksRepository() {
+		return i.RepoRoot
+	}
+	return i.Path
 }
 
 // TrustGrants are allow rules or directories a project's settings grant.
@@ -55,10 +83,12 @@ type TrustDisclosures struct {
 }
 
 // TrustDecisionMsg is the trust dialog's answer: Trusted false means
-// "No, exit" (or Esc).
+// "No, exit" (or Esc); Continue is "No, continue without trusting the
+// repository" (or Esc there). Path is the folder to record (TrustPath).
 type TrustDecisionMsg struct {
-	Path    string
-	Trusted bool
+	Path     string
+	Trusted  bool
+	Continue bool
 }
 
 // Trust is the workspace trust dialog (capture tui/02 and cc/01,
@@ -77,10 +107,14 @@ type Trust struct {
 // (LAUNCH-05).
 func NewTrust(info TrustInfo, home string) *Trust {
 	t := &Trust{info: info, home: home}
-	t.sel = NewSelect([]Option{
-		{Label: "No, exit", Value: "no"},
-		{Label: "Yes, I trust this folder", Value: "yes"},
-	})
+	no, yes := Option{Label: "No, exit", Value: "no"}, Option{Label: "Yes, I trust this folder", Value: "yes"}
+	if info.AsksRepository() {
+		yes.Label = trustYesRepo
+	}
+	if info.OffersContinue() {
+		no = Option{Label: trustContinue, Value: "continue"}
+	}
+	t.sel = NewSelect([]Option{no, yes})
 	t.sel.HideIndexes = true
 	return t
 }
@@ -111,11 +145,11 @@ func (t *Trust) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cm
 		return true, nil
 	case SelectCancel:
 		t.sent = true
-		return true, intent(TrustDecisionMsg{Path: t.info.Path, Trusted: false})
+		return true, intent(TrustDecisionMsg{Path: t.info.TrustPath(), Continue: t.info.OffersContinue()})
 	case SelectChosen:
 		o, _ := t.sel.Current()
 		t.sent = true
-		return true, intent(TrustDecisionMsg{Path: t.info.Path, Trusted: o.Value == "yes"})
+		return true, intent(TrustDecisionMsg{Path: t.info.TrustPath(), Trusted: o.Value == "yes", Continue: o.Value == "continue"})
 	}
 	return a == keymap.ConfirmAmend, nil
 }
@@ -170,24 +204,56 @@ const (
 	// trustHome follows trustAble in the home folder (live 2026-12-07,
 	// HOME = the folder).
 	trustHome = " This is your home folder, so Yes lasts for this session only."
+
+	// The repository's paragraph and answers (Claude Code 2.1.341,
+	// captures docs/cc-parity/captures/cc-2.1.341/trust).
+	trustRepoAt       = "This folder is part of the repository at:"
+	trustRepoYes      = "Saying yes trusts that whole repository, including anything added there later, and its settings can run commands."
+	trustRepoHomeYes  = "This repository holds your home folder. Saying yes trusts every folder in it, including anything added later, but not other repositories. This repository's settings can run commands."
+	trustYesRepo      = "Yes, I trust this folder and its repository"
+	trustContinue     = "No, continue without trusting the repository"
+	trustCheckRepo    = "Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source project, or work from your team). If not, take a moment to review what's in this repository first."
+	trustHigherUpNote = " Skills and commands higher up in this repository can't run shell commands, pre-approve tools, or set hooks until you trust the repository."
 )
+
+// trustParagraphs are the safety check and what sxh can do, for info.
+func trustParagraphs(info TrustInfo) (check, able string) {
+	check, able = trustCheck, trustAble
+	if info.Home {
+		able += trustHome
+	}
+	if info.OffersContinue() {
+		check, able = trustCheckRepo, able+trustHigherUpNote
+	}
+	return check, able
+}
+
+// trustRepoParagraph is the repository's paragraph after the guide.
+func trustRepoParagraph(info TrustInfo) []string {
+	if !info.AsksRepository() {
+		return nil
+	}
+	yes := trustRepoYes
+	if info.RepoHoldsHome {
+		yes = trustRepoHomeYes
+	}
+	return []string{trustRepoAt, term.Sanitize(info.RepoRoot, term.Inline), yes}
+}
 
 // TrustText is the trust question as plain paragraphs, for an interface
 // without dialogs (the linear interface asks it on a line): the heading,
 // the path, the safety check, what sxh can do, the warnings and what
 // trusting loads.
 func TrustText(info TrustInfo, home string) []string {
-	able := trustAble
-	if info.Home {
-		able += trustHome
-	}
-	out := []string{trustHeading, term.Sanitize(info.Path, term.Inline), trustCheck, able}
+	check, able := trustParagraphs(info)
+	out := []string{trustHeading, term.Sanitize(info.Path, term.Inline), check, able}
 	warn, loaded := trustWarnings(info.Loads, info.Path, home)
 	out = append(out, warn...)
 	if len(loaded) > 0 {
 		out = append(out, "Trusting this folder loads "+strings.Join(loaded, ", ")+".")
 	}
-	return append(out, trustGuide+": "+trustGuideURL)
+	out = append(out, trustGuide+": "+trustGuideURL)
+	return append(out, trustRepoParagraph(info)...)
 }
 
 // Link renders text as an OSC 8 hyperlink to url in tok's colour, or as
@@ -204,16 +270,20 @@ func Link(env Env, tok theme.Token, text, url string) string {
 func (t *Trust) View(env Env, w, h int) []string {
 	th, g := env.Theme, env.Glyphs
 	path := term.Sanitize(t.info.Path, term.Inline)
-	var body []string
-	body = append(body, " "+th.Render(theme.TextStrong, trustHeading), "")
-	body = append(body, Indent(path, w, 1)...)
-	body = append(body, "")
-	body = append(body, Indent(trustCheck, w, 1)...)
-	body = append(body, "")
-	able := trustAble
-	if t.info.Home {
-		able += trustHome
+	bold := func(tok theme.Token, text string) string {
+		sp := th.Spec(tok)
+		sp.Bold = true
+		return sp.Render(text)
 	}
+	var body []string
+	body = append(body, " "+bold(theme.Warning, trustHeading), "")
+	for _, l := range Indent(path, w, 1) {
+		body = append(body, " "+bold(theme.Text, strings.TrimPrefix(l, " ")))
+	}
+	body = append(body, "")
+	check, able := trustParagraphs(t.info)
+	body = append(body, Indent(check, w, 1)...)
+	body = append(body, "")
 	body = append(body, Indent(able, w, 1)...)
 	warn, loaded := trustWarnings(t.info.Loads, t.info.Path, t.home)
 	if len(warn) > 0 || len(loaded) > 0 {
@@ -234,11 +304,19 @@ func (t *Trust) View(env Env, w, h int) []string {
 		body = append(body, Indent("Trusting this folder loads "+strings.Join(loaded, ", ")+".", w, 1)...)
 	}
 	body = append(body, "", " "+Link(env, theme.Subtle, trustGuide, trustGuideURL), "")
+	if rp := trustRepoParagraph(t.info); rp != nil {
+		body = append(body, Indent(rp[0], w, 1)...)
+		for _, l := range Indent(rp[1], w, 1) {
+			body = append(body, " "+bold(theme.Text, strings.TrimPrefix(l, " ")))
+		}
+		body = append(body, Indent(rp[2], w, 1)...)
+		body = append(body, "")
+	}
 	body = append(body, t.sel.View(th, g, w)...)
 	if t.err != "" {
 		body = append(body, Indent(th.Render(theme.Error, t.err), w, 1)...)
 	}
-	hint := "Enter to confirm · Esc to cancel"
+	hint := "enter to confirm · esc to cancel"
 	if t.sent {
 		hint = "Saving…"
 	}
@@ -350,7 +428,7 @@ func (d *MCPApproval) View(env Env, w, h int) []string {
 	for _, l := range d.sel.View(th, g, w) {
 		body = append(body, " "+l)
 	}
-	hint := "Enter to confirm · Esc to reject"
+	hint := "enter to confirm · esc to reject"
 	switch {
 	case d.inert:
 		hint = "Waiting for an approver · you are attached as " + nonEmptyStr(d.role, "observer")

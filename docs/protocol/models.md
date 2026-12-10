@@ -25,6 +25,7 @@ free. Line counts exist only for edits whose delta is derivable.
 | `model_fallback` | `fallback_model` configuration, the `fallbackModel` setting (and `--fallback-model`) and the `model.fallback` event with `notice` and `fallback_reason` |
 | `model_default_effort` | `model.list` `models[].default_effort`: the level a call reasons at when no effort is chosen |
 | `effort_source` | `model.list {session_id}` `session.effort_level` and `session.effort_source` |
+| `api_key_fingerprint` | `model.list {session_id}` `session.key_fingerprint` and `session.key_fingerprint_at_start`; `session.configure {config: {api_key_fp: ""}}` clears the record |
 | `model_picker` | `model.list` with `session_id` applies the session's `availableModels`, `deniedModels` and `modelPicker` settings and returns `picker` |
 | `provider_base_url` | `model.list` `providers[].base_url` |
 | `usage_stats` | `runtime.usage {stats: true, timezone?}` returns the Stats tab aggregate |
@@ -134,7 +135,18 @@ free. Line counts exist only for edits whose delta is derivable.
   model's default) and `effort_source` where it comes from: `env`
   (`CLAUDE_CODE_EFFORT_LEVEL`), `session` (`/effort`, `--effort`),
   `model_setting` (`modelSettings.<model>.effortLevel`), `setting`
-  (`effortLevel`) or `cap` (clamped by `maxEffortLevel`).
+  (`effortLevel`), `cap` (clamped by `maxEffortLevel`) or `locked`
+  (`lockedEffortLevel` of the managed settings, which wins over every
+  other source).
+  `key_fingerprint` and `key_fingerprint_at_start` (feature
+  `api_key_fingerprint`) are short salted hashes (12 hex digits, never
+  the key) of the API key the session's provider sends now and of the
+  one its first turn used; either is absent when the key does not come
+  from an environment variable. Print mode refuses to resume a session
+  whose two fingerprints differ unless `--allow-account-switch` is
+  given; it then clears the record (`session.configure` with
+  `config.api_key_fp: ""`, the only value a client may set) so the next
+  turn records the current key.
 
 #### `picker` and the model settings
 

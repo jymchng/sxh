@@ -69,12 +69,14 @@ type Skill struct {
 	ClosedToRepositories bool
 	// Hooks is the frontmatter's "hooks" (Claude Code's hooks object, as
 	// JSON): registered for the session when the skill is invoked.
-	Hooks  json.RawMessage
-	Source string
-	Scope  Scope
-	Path   string // the SKILL.md file
-	Dir    string // the skill directory (scripts and references live here)
-	Body   string
+	Hooks json.RawMessage
+	// Untrusted is Root.Untrusted of the skill's folder.
+	Untrusted string `json:"-"`
+	Source    string
+	Scope     Scope
+	Path      string // the SKILL.md file
+	Dir       string // the skill directory (scripts and references live here)
+	Body      string
 	// MenuDescription is the "/" menu's text of a bundled skill when it
 	// differs from Description (what the model reads); Aliases are its
 	// other names. A skill of internal/bundledskills has neither file nor
@@ -231,6 +233,11 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 				problems = append(problems, Problem{Path: p, Message: err.Error()})
 				continue
 			}
+			if (root.Scope == ScopeProject || root.Namespace != "") && frontyaml.TooLarge(doc) {
+				// Claude Code 2.1.340: not loaded, and /status names it.
+				problems = append(problems, Problem{Path: p, Message: frontyaml.OverLimit})
+				continue
+			}
 			fm, body := ParseFrontmatter(doc)
 			hooksBlock, herr := frontyaml.Block(doc, "hooks")
 			if herr != nil {
@@ -280,6 +287,10 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 				Dir:                    dir,
 				Body:                   body,
 				Hooks:                  hooksBlock,
+				Untrusted:              root.Untrusted,
+			}
+			if s.Untrusted != "" {
+				s.AllowedTools, s.Hooks = nil, nil
 			}
 			if _, set := fm["background"]; set {
 				bg := fm.Bool("background", true)
@@ -329,7 +340,7 @@ func renderSkill(s Skill, arguments string, run ShellFunc) (string, error) {
 	if s.Prompt != nil {
 		return s.Prompt(arguments), nil
 	}
-	return RenderWith(s.Body, arguments, RenderOptions{Run: run, Names: s.Arguments, Vars: s.Vars})
+	return RenderWith(s.Body, arguments, RenderOptions{Run: run, Names: s.Arguments, Vars: s.Vars, Untrusted: s.Untrusted})
 }
 
 // SkillInvocationPrompt is the prompt of a skill the user ran as

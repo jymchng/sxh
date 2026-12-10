@@ -101,7 +101,7 @@ func TestAddDirDialogTabCompletes(t *testing.T) {
 	}
 	f.command("/add-dir")
 	f.typeText(dir + "/pro")
-	f.mustContain("project/", "Tab to complete")
+	f.mustContain("project/", "tab to complete")
 	f.key("tab")
 	f.mustContain(dir + "/project/")
 	if !strings.Contains(f.screen(), "Directory path") {

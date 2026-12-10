@@ -105,7 +105,7 @@ func TestDiscoverAndMarketplacesTabs(t *testing.T) {
 	}
 	// It opens on Discover: the plugins that are not installed.
 	has("Discover", "Installed", "Marketplaces", "Errors", "Search plugins…", "[ ] alpha", "git-mkt", "Alpha plugin", "[ ] beta",
-		"↑/↓ to navigate · ←/→ to switch · Space to toggle · / to search · Enter to select · Esc to close")
+		"↑/↓ to navigate · ←/→ to switch · space to toggle · / to search · enter to select · esc to close")
 	if strings.Contains(view(), "gamma") {
 		t.Fatal("an installed plugin is offered")
 	}

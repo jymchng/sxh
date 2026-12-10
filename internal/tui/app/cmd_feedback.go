@@ -285,13 +285,13 @@ func (d *feedbackDialog) saved(r feedbackSaved) {
 func (d *feedbackDialog) hint() string {
 	switch d.stage {
 	case fbInput:
-		return "Enter to continue · Esc to cancel"
+		return "enter to continue · esc to cancel"
 	case fbConsent:
-		return "← to go back · Esc to cancel"
+		return "← to go back · esc to cancel"
 	case fbDone:
-		return "Esc to close"
+		return "esc to close"
 	}
-	return "Esc to cancel"
+	return "esc to cancel"
 }
 
 func (d *feedbackDialog) lines(env dialogs.Env, w int) []string {

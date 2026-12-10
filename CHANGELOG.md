@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Claude Code 2.1.341 (non-mod retarget).** The compaction prompts (full and partial) are 2.1.341's; Bash `run_in_background` has the new text and a timeout over the maximum is cut (`backgroundTimeoutCutToMs`); Read names UTF-32 LE files; TaskCreate without a subject fails with Claude Code's text; accept-edits mode asks before `mv`; a skill, command or agent with over 64 KB of frontmatter is refused; `/code-review`'s REVIEW.md section and `/insights` (a long transcript is sent whole) match captures of 2.1.341.
+- `--allow-account-switch`: `-p --resume` refuses a session that began with another API key (only a 12-digit salted fingerprint is kept; `model.list` `key_fingerprint`, `key_fingerprint_at_start`, feature `api_key_fingerprint`); `--teleport` help as 2.1.341.
+- Settings: `customHeadersHelper` (headers for the default provider, refreshed on 401/403, no redirects), `lockedEffortLevel` (managed only; `effort_source: "locked"`), `sandbox.credentials.preset` (sandboxed commands cannot read SSH, cloud and similar logins), `blockedMarketplaces`/`strictKnownMarketplaces` path spellings, a top-level `"defaultMode": "default"` starts manual mode; the settings texts and the update-config skill are 2.1.341's.
+- TUI: dialog key hints are lower case; typing while "Yes" is selected in plan approval starts the feedback; the agents view keeps finished sessions for 4 hours.
+- **Repository trust, as Claude Code 2.1.341.** Trust is recorded for a git repository as well as a folder: the trust dialog in a repository's subfolder names the repository and "Yes, I trust this folder and its repository" trusts it all, its linked worktrees included (a repository holding the home folder can be trusted too). A trusted folder of an untrusted repository with skills or commands higher up is asked "No, continue without trusting the repository"; until then those skills and commands load without allowed-tools, hooks or shell commands. EnterWorktree enters worktrees of a repository nested in the launch directory and asks before it uses an untrusted one (`WorktreeTrust` approval). Protocol feature `repository_trust`. The trust dialog's heading and path are bold, as in Claude Code.
+- "Make auto mode your default permission mode?" is asked once when the user settings start sessions in manual, accept edits or plan mode (feature `auto_default_nudge`).
+- MCP OAuth listens on a random high port; `-p "/compact"` with nothing to compact prints "Error: No messages to compact".
+
 ## v0.1.79 — 2026-12-10 — Mods: tools, commands and services (area 2), session wiring (area 3), the TUI surfaces (area 5), area 4 follow-ups; Claude Code 2.1.341 study
 
 - Mods on the terminal (area 5): sxh draws what mods render, as Claude Code 2.1.341 does in fullscreen. Toasts are a rounded box at the top right (a grey line with `place: 'bar'`), status lines are yellow `⚠ <plugin>: text` rows under the prompt, the band above the prompt has its `[-]` fold mark, and panes dock on the right from 110 columns or sit in a rounded box above the prompt below that. `ctrl+x tab` moves the focus prompt → band → panes, `ctrl+x x` closes the focused pane and `ctrl+x ctrl+a` (or a click on `[-]`) folds the band. In a pane, a Box with `overflowY: 'scroll'` takes the rows the rest leaves and scrolls alone, with a `↑ N more · ↓ N more` row while it holds more than shows. The trees use all 12 terminal elements, `Client` modules run in the TUI, and keys a mod hooks wait at most 50 ms. Mods can fill and read the prompt and copy to the clipboard, and the "Turn on the mods Claude writes in this session?" question has its dialog.
@@ -18,6 +26,7 @@
 - Built-in plugins: nine of Claude Code's built-ins (example prompts, spinner tips, spinner verbs, tab title mark, terminal progress, diff, extras, AGENTS.md, plugin authoring) are listed as `cc-plugin-<x>@builtin` and switch with `sxh plugin enable|disable` or `enabledPlugins`.
 - A mod whose hook grows the heap past 1 GiB is unloaded with the watchdog's row.
 - Fixed: a subagent of a session started with `--plugin-dir` hung its parent's Agent call.
+
 ## v0.1.78 — 2026-12-10 — @ mentions inside slash-command arguments; mods protocol and daemon-side drawing (area 4)
 
 - **`@` mentions inside a slash command's arguments** (`/goal fix @src/ma`) open the mention list, as in Claude Code; the command's own argument list used to win.

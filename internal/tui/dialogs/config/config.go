@@ -202,7 +202,7 @@ func (d *Dialog) hint(w int) string {
 	if v := d.view(); v != nil {
 		return v.Hint(multi, narrow)
 	}
-	return "Esc to close"
+	return "esc to close"
 }
 
 func (d *Dialog) Height(env dialogs.Env, w int) int {
@@ -724,20 +724,20 @@ func (s *Settings) Paste(text string) bool {
 func (s *Settings) Hint(multi, narrow bool) string {
 	if s.sub != nil {
 		if s.sub.row.Kind == Text {
-			return "Enter to save · Esc to go back"
+			return "enter to save · esc to go back"
 		}
-		return "↑/↓ to navigate · Enter to select · Esc to go back"
+		return "↑/↓ to navigate · enter to select · esc to go back"
 	}
 	switch s.focus {
 	case inTabs:
 		if multi {
-			return "↓ to navigate · ←/→ to switch · Esc to close"
+			return "↓ to navigate · ←/→ to switch · esc to close"
 		}
-		return "↓ to navigate · Esc to close"
+		return "↓ to navigate · esc to close"
 	case inSearch:
-		esc := "Esc to go back"
+		esc := "esc to go back"
 		if s.search.Query != "" {
-			esc = "Esc to clear"
+			esc = "esc to clear"
 		}
 		if multi {
 			return "↓ to navigate · ↑ to switch tabs · " + esc
@@ -749,19 +749,19 @@ func (s *Settings) Hint(multi, narrow bool) string {
 		nav = "↑ to navigate"
 	}
 	r, _ := s.focused()
-	esc := "Esc to close"
+	esc := "esc to close"
 	if s.group != "" {
-		esc = "Esc to go back"
+		esc = "esc to go back"
 	}
 	switch {
 	case r.Locked != "":
 		return nav + " · / to search · " + esc
 	case r.Kind == Bool:
-		return nav + " · Space to toggle · / to search · " + esc
+		return nav + " · space to toggle · / to search · " + esc
 	case r.Kind == Enum:
 		return nav + " · ←/→ to adjust · / to search · " + esc
 	}
-	return nav + " · / to search · Enter to open · " + esc
+	return nav + " · / to search · enter to open · " + esc
 }
 
 func (s *Settings) Height(env dialogs.Env, w int) int {

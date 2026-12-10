@@ -239,7 +239,7 @@ func (m *Model) permAddDir() tea.Cmd {
 		Help:        []string{"  " + kit.Dim(m.env(), "sxh will be able to read files in this directory and make edits when accept edits is on.")},
 		Label:       "Directory path: ",
 		Placeholder: "../other-project",
-		Hint:        "Enter to add · Esc to cancel",
+		Hint:        "enter to add · esc to cancel",
 		Stay:        true,
 		Suggest:     m.dirSuggestions,
 	}
@@ -264,7 +264,7 @@ func (m *Model) permAddDir() tea.Cmd {
 				PaneID: permAddDirID + "-ask", Heading: "Add directory to workspace",
 				Subtitle: []string{"  " + m.env().Theme.Render(theme.Suggestion, m.showPath(abs))},
 				Sel:      dialogs.NewSelect(opts),
-				Hint:     "Enter to select · Esc to cancel",
+				Hint:     "enter to select · esc to cancel",
 				Cancel:   func() tea.Cmd { return dialogs.Close(permAddDirID+"-ask", "") },
 			}
 			menu.Choose = func(o dialogs.Option) tea.Cmd {

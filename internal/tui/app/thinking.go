@@ -124,7 +124,7 @@ func (m *Model) toggleThinking() tea.Cmd {
 		PaneID: thinkingDialogID, Heading: "Thinking mode",
 		Subtitle: []string{"  " + m.env().Theme.Render(theme.Subtle, "Turn thinking on or off for this session.")},
 		Sel:      sel,
-		Hint:     "Enter to select · Esc to cancel",
+		Hint:     "enter to select · esc to cancel",
 		Choose: func(o dialogs.Option) tea.Cmd {
 			want := o.Value == "true"
 			closeCmd := dialogs.Close(thinkingDialogID, "")
@@ -154,7 +154,7 @@ func (m *Model) confirmThinking(want bool) tea.Cmd {
 			return out
 		},
 		Sel:  dialogs.NewSelect(nil),
-		Hint: "Enter to confirm · Esc to cancel",
+		Hint: "enter to confirm · esc to cancel",
 		Keys: func(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 			if msg.String() == "enter" {
 				return true, tea.Batch(dialogs.Close(thinkingConfirmID, ""), m.setThinking(want))

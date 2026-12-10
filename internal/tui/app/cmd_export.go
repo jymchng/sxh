@@ -115,7 +115,7 @@ func (m *Model) exportMenu() tea.Cmd {
 	return m.Push(&kit.Menu{
 		PaneID: "export", Heading: "Export conversation",
 		Sel:  sel,
-		Hint: "↑/↓ to navigate · Enter to select · Esc to cancel",
+		Hint: "↑/↓ to navigate · enter to select · esc to cancel",
 		Choose: func(o dialogs.Option) tea.Cmd {
 			switch o.Value {
 			case "clipboard":
@@ -150,7 +150,7 @@ func (m *Model) exportReport(args, text string, fallback func(m *Model) tea.Cmd)
 func (m *Model) exportFileInput(name string) tea.Cmd {
 	return m.Push(&kit.Input{
 		InputID: "export-file", Heading: "Export conversation", Label: "File name: ", Field: name,
-		Hint:   "Enter to save · Esc to go back",
+		Hint:   "enter to save · esc to go back",
 		Submit: func(v string) tea.Cmd { return m.exportSave(v, true) },
 		Cancel: func() tea.Cmd { return m.exportMenu() },
 	})
@@ -167,7 +167,7 @@ func (m *Model) exportOverwrite(name, path string) tea.Cmd {
 		PaneID: "export-overwrite", Heading: "Overwrite this file?",
 		Subtitle: []string{"  A file with this name is already there.", "  " + kit.Dim(m.env(), path)},
 		Sel:      dialogs.NewSelect(opts),
-		Hint:     "Enter to select · Esc to go back",
+		Hint:     "enter to select · esc to go back",
 		Choose: func(o dialogs.Option) tea.Cmd {
 			if o.Value == "yes" {
 				return tea.Batch(dialogs.Close("export-overwrite", ""), m.exportWrite(path, true, ""))
@@ -557,7 +557,7 @@ func (m *Model) copyPicker(args, text string, blocks []copyBlock) tea.Cmd {
 	sel.HideIndexes, sel.DetailColumn = true, true
 	return m.Push(&kit.Menu{
 		PaneID: "copy", Heading: "Copy response", Sel: sel,
-		Hint: "Enter to copy · w to write to file · Esc to cancel",
+		Hint: "enter to copy · w to write to file · esc to cancel",
 		Choose: func(o dialogs.Option) tea.Cmd {
 			t, name := pick(o.Value)
 			if o.Value == "always" {

@@ -41,7 +41,7 @@ func TestBtwPanelScrolls(t *testing.T) {
 
 		// A second side question lists the first; [ browses to it.
 		term.Send(harness.KeyEsc)
-		term.WaitFor(harness.Not("Esc to close"))
+		term.WaitFor(harness.Not("esc to close"))
 		submit(term, "/btw and the second one?")
 		// Both answers are the same script text: browsing shows in the
 		// footer, which loses "f to fork" (fork works on the current one).
@@ -55,6 +55,6 @@ func TestBtwPanelScrolls(t *testing.T) {
 		})
 		term.Checkpoint("btw-browse")
 		term.Send(harness.KeyEsc)
-		term.WaitFor(harness.Not("Esc to close"))
+		term.WaitFor(harness.Not("esc to close"))
 	})
 }

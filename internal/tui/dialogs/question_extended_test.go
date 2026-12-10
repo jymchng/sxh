@@ -45,7 +45,7 @@ func TestQuestionExtended(t *testing.T) {
 	act(t, e, q, key("backspace"))
 	typeText(t, e, q, "12")
 	act(t, e, q, key("enter"))
-	// The choice question is left unanswered: Tab to the review tab.
+	// The choice question is left unanswered: tab to the review tab.
 	act(t, e, q, key("tab"))
 	got = plain(q.View(e, 80, 40))
 	if !strings.Contains(got, "Not answered") {

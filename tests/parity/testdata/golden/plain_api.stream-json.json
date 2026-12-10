@@ -33,7 +33,7 @@
     "accept-encoding": "gzip, compress, deflate, br",
     "cache-control": "no-cache",
     "pragma": "no-cache",
-    "user-agent": "claude-code/2.1.339",
+    "user-agent": "claude-code/2.1.341",
     "x-api-key": "\u003cmasked\u003e"
    }
   },
@@ -49,7 +49,7 @@
     "anthropic-client-capabilities": "computer_use_apps_v1",
     "cache-control": "no-cache",
     "pragma": "no-cache",
-    "user-agent": "claude-code/2.1.339",
+    "user-agent": "claude-code/2.1.341",
     "x-api-key": "\u003cmasked\u003e"
    }
   },
@@ -99,7 +99,7 @@
    },
    "body": {
     "\u003cbilling-header\u003e": {
-     "text": "x-anthropic-billing-header: cc_version=\u003cversion\u003e; cc_entrypoint=sdk-cli; cch=0c6e8; cc_prompt_id=\u003cuuid\u003e; cc_turn_origin=sdk; cc_prompt_index=0; cc_turn_index=1;",
+     "text": "x-anthropic-billing-header: cc_version=\u003cversion\u003e; cc_entrypoint=sdk-cli; cch=36d7a; cc_prompt_id=\u003cuuid\u003e; cc_turn_origin=sdk; cc_prompt_index=0; cc_turn_index=1;",
      "type": "text"
     },
     "context_management": {
@@ -263,7 +263,7 @@
          "type": "string"
         },
         "run_in_background": {
-         "description": "Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 600000 ms, max 7200000 ms).",
+         "description": "Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 600000 ms, max 7200000 ms). A longer `timeout` is cut to the max. If a command needs longer, say so before starting it, or run it as steps that each fit. The user can raise the longest `timeout` allowed with BASH_MAX_TIMEOUT_MS in \u003cproduct\u003e's environment or settings; exporting it in a shell command has no effect.",
          "type": "boolean"
         },
         "timeout": {
@@ -663,7 +663,7 @@
     "lifecycle_idle_v1",
     "comment_images_v1"
    ],
-   "claude_code_version": "2.1.339",
+   "claude_code_version": "2.1.341",
    "cwd": "\u003cws\u003e",
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
@@ -671,7 +671,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks-1001/372252.sock",
+   "messaging_socket_path": "/tmp/cc-socks-1001/1782911.sock",
    "model": "claude-opus-5-5",
    "output_style": "default",
    "per_turn_effort_active": true,
@@ -835,11 +835,11 @@
   },
   {
    "api_error_status": null,
-   "duration_api_ms": 86,
-   "duration_ms": 275,
+   "duration_api_ms": 187,
+   "duration_ms": 521,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
-   "first_content_frame_ms": 269,
+   "first_content_frame_ms": 509,
    "is_error": false,
    "modelUsage": {
     "claude-opus-5-5": {
@@ -911,10 +911,10 @@
    },
    "subtype": "success",
    "terminal_reason": "completed",
-   "time_to_request_ms": 189,
+   "time_to_request_ms": 407,
    "total_cost_usd": 0.0006000000000000001,
-   "ttft_ms": 269,
-   "ttft_stream_ms": 268,
+   "ttft_ms": 509,
+   "ttft_stream_ms": 509,
    "type": "result",
    "usage": {
     "cache_creation": {

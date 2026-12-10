@@ -51,8 +51,8 @@ func TestSandboxHostPrompt(t *testing.T) {
 		submit(term, "e2e sandbox net")
 		s := term.WaitFor(harness.All("Network request outside of sandbox", "Host: 127.0.0.1", "Do you want to allow this connection?",
 			"❯ 1. Yes", "2. Yes, and don't ask again for 127.0.0.1", "3. No, and tell sxh what to do differently (esc)",
-			"Enter to confirm · Esc to cancel"), sandboxWait)
-		if s.Contains("SandboxNetworkAccess") || s.Contains("Tab to amend") {
+			"enter to confirm · esc to cancel"), sandboxWait)
+		if s.Contains("SandboxNetworkAccess") || s.Contains("tab to amend") {
 			t.Fatalf("the prompt names the synthetic tool or offers a comment:\n%s", s.Framed())
 		}
 		id := f.sessionID()

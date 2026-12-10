@@ -41,7 +41,9 @@ func TrustNeeded(ctx context.Context, link daemonlink.Link, caps daemonlink.Capa
 	if info.Path == "" {
 		info.Path = path
 	}
-	return info, info.Required && !info.Trusted, nil
+	// Claude Code 2.1.341 also asks in a trusted folder of a repository
+	// that is not trusted, with skills or commands higher up.
+	return info, info.Required && (!info.Trusted || info.OffersContinue()), nil
 }
 
 // trustModel hosts the trust dialog.
@@ -77,6 +79,12 @@ func (t *trustModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		_, cmd := t.d.HandleAction(t.env(), res.Action, res.Key)
 		return t, cmd
 	case dialogs.TrustDecisionMsg:
+		if msg.Continue {
+			// "No, continue without trusting the repository": the folder
+			// is trusted; nothing is recorded.
+			t.trusted, t.done = true, true
+			return t, tea.Quit
+		}
 		if !msg.Trusted {
 			t.done = true
 			return t, tea.Quit

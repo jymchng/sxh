@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/url"
@@ -586,7 +587,7 @@ func StartAuth(ctx context.Context, o AuthOptions) (*Flow, error) {
 			return nil, err
 		}
 	}
-	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(o.CallbackPort)))
+	ln, err := callbackListener(o.CallbackPort)
 	if err != nil {
 		return nil, fmt.Errorf("callback listener: %w", err)
 	}
@@ -788,3 +789,24 @@ func (f *Flow) Close() {
 // callbackHook runs in the callback handler between the decision and
 // the response (tests widen the window of the shutdown race with it).
 var callbackHook func()
+
+// callbackListener listens for the OAuth redirect on 127.0.0.1: on port
+// when set (--callback-port, MCP_OAUTH_CALLBACK_PORT), otherwise on a
+// free port drawn from 49152-65535 as Claude Code 2.1.341 picks it (live
+// captures: 50436 … 64980, never the system's ephemeral range), and on a
+// port the system picks when none of the tries is free.
+func callbackListener(port int) (net.Listener, error) {
+	if port != 0 {
+		return net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	}
+	for range 20 {
+		n, err := rand.Int(rand.Reader, big.NewInt(65535-49152+1))
+		if err != nil {
+			break
+		}
+		if ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(49152+int(n.Int64())))); err == nil {
+			return ln, nil
+		}
+	}
+	return net.Listen("tcp", "127.0.0.1:0")
+}

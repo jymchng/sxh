@@ -200,7 +200,7 @@ func GrantOptions(q Query) []GrantOption { return GrantOptionsWith(q, RuleSet{})
 // the rule offered.
 func GrantOptionsWith(q Query, rs RuleSet) []GrantOption {
 	out := []GrantOption{{Scope: ScopeOnce, Label: "Yes"}}
-	if q.Tool == EnterPlanModeTool || q.ManagedRulesOnly {
+	if q.Tool == EnterPlanModeTool || q.Tool == WorktreeTrustTool || q.ManagedRulesOnly {
 		// EnterPlanMode is asked every time (Evaluate); under
 		// allowManagedPermissionRulesOnly no answer adds a rule.
 		return out

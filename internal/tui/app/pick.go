@@ -154,7 +154,7 @@ type pickPreview struct {
 // Render draws the picker over the whole screen (pure).
 func (pm *pickModel) Render() []string {
 	if (layout.Size{W: pm.w, H: pm.h}).TooSmall() {
-		return layout.Fit([]string{"  Terminal too small", "  Esc to exit"}, pm.w, pm.h)
+		return layout.Fit([]string{"  Terminal too small", "  esc to exit"}, pm.w, pm.h)
 	}
 	lines := pm.p.View(pm.env(), pm.w, pm.h)
 	return layout.Fit(lines, pm.w, pm.h)

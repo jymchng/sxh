@@ -606,27 +606,27 @@ func (d *Dialog) hint(w int, detail bool) string {
 		return builtinHint
 	case tabErrors:
 		if len(d.errors()) == 0 {
-			return "←/→ to switch · Esc to close"
+			return "←/→ to switch · esc to close"
 		}
-		return "↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to close"
+		return "↑/↓ to navigate · ←/→ to switch · enter to select · esc to close"
 	case tabDiscover:
 		if n := len(d.picked); n > 0 {
-			return "←/→ to switch · Space to toggle · i to install " + itoa(n) + " · / to search · Enter to select · Esc to close"
+			return "←/→ to switch · space to toggle · i to install " + itoa(n) + " · / to search · enter to select · esc to close"
 		}
 		if len(d.discoverable()) == 0 {
-			return "←/→ to switch · Esc to close"
+			return "←/→ to switch · esc to close"
 		}
-		return "↑/↓ to navigate · ←/→ to switch · Space to toggle · / to search · Enter to select · Esc to close"
+		return "↑/↓ to navigate · ←/→ to switch · space to toggle · / to search · enter to select · esc to close"
 	case tabMarkets:
 		if d.onMarket != "" {
-			return "↑/↓ to navigate · ←/→ to switch · u to update · d to remove · Enter to select · Esc to close"
+			return "↑/↓ to navigate · ←/→ to switch · u to update · d to remove · enter to select · esc to close"
 		}
-		return "↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to close"
+		return "↑/↓ to navigate · ←/→ to switch · enter to select · esc to close"
 	}
 	if d.favoriteOf(d.inst.focused) != "" {
-		return "↑/↓ to navigate · ←/→ to switch · Space to toggle · f to favorite · / to search · Enter to select · Esc to close"
+		return "↑/↓ to navigate · ←/→ to switch · space to toggle · f to favorite · / to search · enter to select · esc to close"
 	}
-	return "↑/↓ to navigate · ←/→ to switch · Space to toggle · / to search · Enter to select · Esc to close"
+	return "↑/↓ to navigate · ←/→ to switch · space to toggle · / to search · enter to select · esc to close"
 }
 
 const searchHint = "Search installed items…"

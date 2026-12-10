@@ -22,12 +22,20 @@ const FeatureSessionCreateUntrusted = "session_create_untrusted"
 
 func init() {
 	RegisterRoutes("trust", trustRoutes)
-	RegisterFeatures(FeatureWorkspaceTrust, FeatureSessionCreateUntrusted, FeatureTrustDisclosures)
+	RegisterFeatures(FeatureWorkspaceTrust, FeatureSessionCreateUntrusted, FeatureTrustDisclosures, FeatureRepositoryTrust)
 }
 
 // FeatureTrustDisclosures: workspace.trust.get reports repo_root and
 // disclosures (Claude Code's directory trust prompt of /cd and /add-dir).
 const FeatureTrustDisclosures = "trust_disclosures"
+
+// FeatureRepositoryTrust: trust is recorded for a git repository's root
+// and covers its folders and linked worktrees (Claude Code 2.1.341);
+// workspace.trust.get reports repo_root as the repository (main
+// worktree), repo_trusted, repo_holds_home and repo_higher_up, and
+// workspace.trust.set accepts the root of a repository that holds the
+// home folder.
+const FeatureRepositoryTrust = "repository_trust"
 
 // allowUntrusted reads the untrusted parameter of session.create and
 // session.create_worktree. "allow" waives the trust question for a
@@ -72,9 +80,11 @@ func trustDTO(st trust.Status, required bool) *dto.Trust {
 	for _, e := range trust.Listing(st.Path) {
 		out.Loads = append(out.Loads, dto.TrustEntry{Kind: e.Kind, Path: e.Path, Detail: e.Detail})
 	}
-	if r := trust.RepoRoot(st.Path); r != "" && r != st.Path {
-		out.RepoRoot = r
+	if st.Repo != "" && st.Repo != st.Path {
+		out.RepoRoot = st.Repo
 	}
+	out.RepoTrusted, out.RepoHoldsHome = st.RepoTrusted, st.RepoHoldsHome
+	out.RepoHigherUp = trust.HigherUp(st.Path)
 	d := trust.Disclose(st.Path)
 	out.Disclosures = &d
 	return out

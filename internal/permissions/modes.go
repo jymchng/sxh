@@ -261,6 +261,17 @@ Treat this as a fresh planning session. Do not assume the existing plan is relev
 // personOnly); dontAsk turns the prompt into a denial.
 const EnterPlanModeTool = "EnterPlanMode"
 
+// WorktreeTrustTool is the name under which EnterWorktree asks before it
+// uses a worktree of a repository the user has not trusted (Claude Code
+// 2.1.341: "Claude Code wants to use a worktree of: ..."). The request's
+// resource is the repository; its input is {"path", "repository"}. Yes
+// is answered once, and the repository is then recorded as trusted; No
+// stops the turn. Every mode asks; dontAsk refuses.
+const WorktreeTrustTool = "WorktreeTrust"
+
+// WorktreeTrustTitle is the title of a WorktreeTrust approval.
+const WorktreeTrustTitle = "Use a worktree of an untrusted repository"
+
 // EnterPlanModePrompt is the question of an EnterPlanMode approval.
 const EnterPlanModePrompt = "Enter plan mode?"
 

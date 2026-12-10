@@ -413,9 +413,9 @@ func autoCut(s string, w int, ellipsis string) string {
 // autoHint is the key line of the tab's list.
 func (d *Permissions) autoHint() string {
 	if d.typing {
-		return "↓ to navigate · Esc to clear"
+		return "↓ to navigate · esc to clear"
 	}
-	return "↑/↓ to navigate · ←/→ to switch · / to search · Enter to select · Esc to close"
+	return "↑/↓ to navigate · ←/→ to switch · / to search · enter to select · esc to close"
 }
 
 // autoActivate handles Enter on a row of the list.
@@ -771,14 +771,14 @@ func (d *Permissions) autoViewRows(env Env, w, h int) ([]string, bool) {
 		return append(out, "    "+th.Render(autoToken(st.section), autoLabel(st.section))+th.Render(theme.Subtle, kind))
 	}
 	var body []string
-	hint := "↑/↓ to navigate · Enter to select · Esc to go back"
+	hint := "↑/↓ to navigate · enter to select · esc to go back"
 	switch st.view {
 	case autoKind:
 		body = []string{title("Add auto mode rule"), "", "  What kind of rule is this?"}
 		for _, l := range st.sel.View(th, g, max1(w-1)) {
 			body = append(body, " "+l)
 		}
-		hint = "↑/↓ to navigate · Enter to select · Esc to cancel"
+		hint = "↑/↓ to navigate · enter to select · esc to cancel"
 	case autoInput:
 		verb := "Add"
 		if st.editing {
@@ -803,7 +803,7 @@ func (d *Permissions) autoViewRows(env Env, w, h int) ([]string, bool) {
 		if st.note != "" {
 			body = append(body, "  "+th.Render(theme.Warning, term.Truncate(st.note, max1(w-2))))
 		}
-		hint = "Enter to save · ctrl+j to add a line · Esc to cancel"
+		hint = "enter to save · ctrl+j to add a line · esc to cancel"
 	case autoRule:
 		body = append([]string{title("Auto mode rule"), ""}, entry()...)
 		switch {
@@ -826,7 +826,7 @@ func (d *Permissions) autoViewRows(env Env, w, h int) ([]string, bool) {
 		body = append(body, Indent(text, w, 2)...)
 		body = append(body, "")
 		body = append(body, options()...)
-		hint = "Enter to confirm · Esc to cancel"
+		hint = "enter to confirm · esc to cancel"
 	case autoToggle:
 		sec := d.autoSection(st.section)
 		head, verb := "Disable built-in rules?", "stops"
@@ -837,17 +837,17 @@ func (d *Permissions) autoViewRows(env Env, w, h int) ([]string, bool) {
 		body = append(body, Indent("Auto mode "+verb+" applying its built-in "+what+" rules on your next request. Your own rules still apply.", w, 2)...)
 		body = append(body, "")
 		body = append(body, options()...)
-		hint = "Enter to confirm · Esc to cancel"
+		hint = "enter to confirm · esc to cancel"
 	case autoEnvFirst:
 		body = []string{title("Replace the built-in environment?"), ""}
 		body = append(body, Indent("Writing your own environment replaces the built-in default document — the auto mode context that defines trusted hosts, sensitive targets, and repository scope. The editor starts from the full default text so you can edit rather than rewrite; deleting all your environment entries later restores the default.", w, 2)...)
 		body = append(body, "")
 		body = append(body, options()...)
-		hint = "Enter to confirm · Esc to cancel"
+		hint = "enter to confirm · esc to cancel"
 	case autoEnvNoEdit:
 		body = []string{title("Edit environment"), ""}
 		body = append(body, Indent(st.note, w, 2)...)
-		hint = "Esc to go back"
+		hint = "esc to go back"
 	case autoBuiltins:
 		sec := d.autoSection(st.section)
 		state := "in effect"

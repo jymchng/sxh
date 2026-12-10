@@ -93,7 +93,7 @@ func (t *linesTab) Hint(multi, narrow bool) string {
 	case multi && narrow:
 		return "←/→ · Esc"
 	case multi:
-		return "←/→ to switch · ↑/↓ to scroll · Esc to close"
+		return "←/→ to switch · ↑/↓ to scroll · esc to close"
 	}
-	return "Esc to close"
+	return "esc to close"
 }

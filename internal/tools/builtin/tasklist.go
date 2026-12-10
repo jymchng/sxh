@@ -175,8 +175,10 @@ func (t *taskCreate) Execute(ctx context.Context, input json.RawMessage) (tools.
 		Metadata    map[string]any `json:"metadata"`
 	}
 	_ = json.Unmarshal(input, &a)
-	if a.Description == nil && strings.TrimSpace(a.Subject) == "" {
-		return taskErr("The subject is blank. Call TaskCreate again with a short title in `subject`.")
+	if a.Description == nil {
+		// Claude Code 2.1.341 no longer has a blank-subject message: a
+		// blank subject alone fails as a missing description.
+		return taskErr("InputValidationError: TaskCreate failed due to the following issue:\nThe required parameter `description` is missing")
 	}
 	desc := a.Subject
 	if a.Description != nil {
@@ -201,7 +203,7 @@ func (t *taskCreate) Execute(ctx context.Context, input json.RawMessage) (tools.
 		return taskErr("Interrupted by user")
 	}
 	return tools.Result{
-		Output: fmt.Sprintf("Task #%s created successfully: %s", id, a.Subject),
+		Output: strings.TrimRight(fmt.Sprintf("Task #%s created successfully: %s", id, a.Subject), " \t\n"),
 		Data:   map[string]any{"task": map[string]any{"id": id, "subject": a.Subject, "description": desc}, "task_list_id": list, "expanded_view": "tasks"},
 	}, nil
 }

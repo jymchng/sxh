@@ -449,7 +449,7 @@ func projectFileLabel(scope, as Scope, path string) string {
 func daemonLevel(name string) bool {
 	head, _, _ := strings.Cut(name, ".")
 	switch head {
-	case KeyProviders, KeyDaemon, KeyAPIKeyHelper:
+	case KeyProviders, KeyDaemon, KeyAPIKeyHelper, KeyCustomHeadersHelper:
 		return true
 	}
 	return false

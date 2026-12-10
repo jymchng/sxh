@@ -129,9 +129,9 @@ func (d *Dialog) hint() string {
 		esc = "cancel"
 	}
 	if len(d.o.Items) == 0 {
-		return "Esc to " + esc
+		return "esc to " + esc
 	}
-	return "Enter to select · Esc to " + esc
+	return "enter to select · esc to " + esc
 }
 
 func (d *Dialog) body(env dialogs.Env, w int) []string {

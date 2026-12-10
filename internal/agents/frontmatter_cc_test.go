@@ -102,3 +102,20 @@ func TestManagedAgentsAndRecursiveScan(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// AGENT: Claude Code 2.1.340 does not load a project agent whose
+// frontmatter is over 64 KB and says why; a user agent still loads.
+func TestFrontmatterOverLimitAgents(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "big.md")
+	big := "---\nname: big\ndescription: " + strings.Repeat("x", 64<<10) + "\n---\nprompt\n"
+	if err := os.WriteFile(p, []byte(big), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, diag, ok := loadFile(p, SourceProject, ""); ok || diag.Reason != "its frontmatter is over 64 KB or has too many YAML aliases" {
+		t.Fatalf("project agent: ok %v, %+v", ok, diag)
+	}
+	if _, diag, ok := loadFile(p, "user", ""); !ok {
+		t.Fatalf("user agent refused: %+v", diag)
+	}
+}

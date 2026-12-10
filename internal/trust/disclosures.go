@@ -149,3 +149,84 @@ func RepoRoot(dir string) string {
 		}
 	}
 }
+
+// Repository is the git repository dir belongs to, as Claude Code
+// 2.1.341's trust dialog names it ("This folder is part of the
+// repository at:"): the folder of the main worktree, also for a linked
+// worktree (its .git file leads to the common git directory, whose
+// parent folder that is), or the common directory itself for a bare
+// repository's worktree. A submodule (a .git file without a common
+// directory) is its own repository. "" outside a repository.
+func Repository(dir string) string {
+	d := RepoRoot(dir)
+	if d == "" {
+		return ""
+	}
+	fi, err := os.Lstat(filepath.Join(d, ".git"))
+	if err != nil || fi.IsDir() {
+		return d
+	}
+	b, err := os.ReadFile(filepath.Join(d, ".git"))
+	if err != nil {
+		return d
+	}
+	line := strings.TrimSpace(string(b))
+	if !strings.HasPrefix(line, "gitdir:") {
+		return d
+	}
+	gd := strings.TrimSpace(strings.TrimPrefix(line, "gitdir:"))
+	if !filepath.IsAbs(gd) {
+		gd = filepath.Join(d, gd)
+	}
+	c, err := os.ReadFile(filepath.Join(gd, "commondir"))
+	if err != nil {
+		return d
+	}
+	common := strings.TrimSpace(string(c))
+	if !filepath.IsAbs(common) {
+		common = filepath.Join(gd, common)
+	}
+	if cc, err := Canonical(filepath.Clean(common)); err == nil {
+		common = cc
+	}
+	if filepath.Base(common) == ".git" {
+		return filepath.Dir(common)
+	}
+	return common
+}
+
+// HigherUp lists the folders above dir, up to the root of its git
+// worktree, that hold project skills or commands (.sxh or .claude
+// skills and commands folders with entries): what Claude Code 2.1.341's
+// trust dialog means by "Skills and commands higher up in this
+// repository". Nearest first; nil outside a repository.
+func HigherUp(dir string) []string {
+	canon, err := Canonical(dir)
+	if err != nil {
+		return nil
+	}
+	root := RepoRoot(canon)
+	if root == "" || root == canon {
+		return nil
+	}
+	var out []string
+	for d := filepath.Dir(canon); ; d = filepath.Dir(d) {
+		if holdsInvocables(d) {
+			out = append(out, d)
+		}
+		if d == root || d == filepath.Dir(d) {
+			return out
+		}
+	}
+}
+
+func holdsInvocables(dir string) bool {
+	for _, cd := range []string{".sxh", ".claude"} {
+		for _, kind := range []string{"skills", "commands"} {
+			if es, err := os.ReadDir(filepath.Join(dir, cd, kind)); err == nil && len(es) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}

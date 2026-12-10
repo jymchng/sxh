@@ -67,8 +67,40 @@ type Sandbox struct {
 // SandboxCredentials is the "sandbox.credentials" object of a settings
 // file (Claude Code's key names).
 type SandboxCredentials struct {
+	// Preset is "standard" (the default: sandboxed commands cannot read
+	// the known credential stores, CredentialStores) or "none" (Claude
+	// Code 2.1.341). Another value is read as "standard".
+	Preset  string                  `json:"preset,omitempty"`
 	Files   []SandboxCredentialFile `json:"files,omitempty"`
 	EnvVars []SandboxCredentialEnv  `json:"envVars,omitempty"`
+}
+
+// HidesStores reports whether the known credential stores are hidden
+// from sandboxed commands: preset "standard", the default.
+func (c SandboxCredentials) HidesStores() bool { return c.Preset != "none" }
+
+// CredentialStores are the known credential stores of Claude Code
+// 2.1.341's sandbox.credentials.preset "standard", in their default
+// places in home: SSH, AWS, Google Cloud, Azure, Okta, Vault, Terraform
+// and GnuPG (sxh's own sign-in tokens are in its data directory, which
+// sandboxed commands never see). They are denied as filesystem.denyRead
+// denies, so filesystem.allowRead can open one again. readable are the
+// files of ~/.ssh that stay readable: known_hosts, allowed_signers and up
+// to 100 *.pub files.
+func CredentialStores(home string) (stores, readable []string) {
+	if home == "" {
+		return nil, nil
+	}
+	for _, rel := range []string{".ssh", ".aws", ".config/gcloud", ".azure", ".okta", ".vault-token", ".terraform.d/credentials.tfrc.json", ".gnupg"} {
+		stores = append(stores, filepath.Join(home, filepath.FromSlash(rel)))
+	}
+	ssh := filepath.Join(home, ".ssh")
+	readable = []string{filepath.Join(ssh, "known_hosts"), filepath.Join(ssh, "allowed_signers")}
+	pubs, _ := filepath.Glob(filepath.Join(ssh, "*.pub"))
+	if len(pubs) > 100 {
+		pubs = pubs[:100]
+	}
+	return stores, append(readable, pubs...)
 }
 
 // SandboxCredentialFile is one credential file or directory. Mode is

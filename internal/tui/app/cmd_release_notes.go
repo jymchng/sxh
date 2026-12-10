@@ -168,7 +168,7 @@ func releaseNotesPicker(m *Model, notes []releaseVersion) dialogs.Dialog {
 	sel := dialogs.NewSelect(opts)
 	sel.HideIndexes = true
 	return &kit.Menu{
-		PaneID: releaseNotesID, Heading: "Release notes", Sel: sel, Hint: "Enter to view · Esc to close",
+		PaneID: releaseNotesID, Heading: "Release notes", Sel: sel, Hint: "enter to view · esc to close",
 		Choose: func(o dialogs.Option) tea.Cmd {
 			var text string
 			if o.Value == "all" {

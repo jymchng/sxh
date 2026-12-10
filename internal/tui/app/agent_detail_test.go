@@ -43,13 +43,13 @@ func TestAgentDetailAsClaudeCode(t *testing.T) {
 		"  general-purpose · 32s · 22.5k tokens · 2 tools · gpt-6-luna · worktree-agent-1a2b3c4d\n",
 		"  Progress\n    Read(parser.go)\n  › Bash(python3 -c \"import time; time.sleep(280)\")\n",
 		"  Prompt\n  Run the Bash command",
-		"  ← to go back · x to stop · f to foreground · Enter/Space to close · Esc to close",
+		"  ← to go back · x to stop · f to foreground · enter/space to close · esc to close",
 	} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q in\n%s", want, scr)
 		}
 	}
-	for _, gone := range []string{"Status:", "Activity:", "Enter to view transcript", "cuts the prompt", "stop all agents"} {
+	for _, gone := range []string{"Status:", "Activity:", "enter to view transcript", "cuts the prompt", "stop all agents"} {
 		if strings.Contains(scr, gone) {
 			t.Fatalf("unexpected %q in\n%s", gone, scr)
 		}
@@ -59,7 +59,7 @@ func TestAgentDetailAsClaudeCode(t *testing.T) {
 	f.has("Background agents", "running · gpt-6-luna")
 	f.lacks("started 32s ago")
 	// Enter opens the detail; Enter closes the dialog (Claude Code:
-	// Enter/Space to close).
+	// enter/space to close).
 	f.key("enter")
 	f.has("f to foreground")
 	f.key("enter")

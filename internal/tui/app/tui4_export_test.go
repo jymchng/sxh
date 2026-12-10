@@ -104,7 +104,7 @@ func TestExportMenuClipboardAndFile(t *testing.T) {
 	f.command("/export")
 	f.mustContain("Export conversation", "❯ Copy to clipboard  Copy the conversation to your system clipboard",
 		"  Save to file       Save the conversation to a file in the current directory",
-		"↑/↓ to navigate · Enter to select · Esc to cancel")
+		"↑/↓ to navigate · enter to select · esc to cancel")
 	if strings.Contains(f.screen(), "1. Copy") {
 		t.Fatal("Claude Code hides the option numbers")
 	}
