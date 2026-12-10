@@ -255,8 +255,55 @@ func (m *Mod) newCall(args []Value, f *frame) *Call {
 	if f != nil && f.run != nil {
 		c.Dispatch = DispatchInfo{Event: f.run.d.spec.Name, AgentID: jsrt.StringField(f.run.e, "agentId"), ToolUseID: jsrt.StringField(f.run.e, "tool_use_id")}
 		c.Origin.AgentID, c.Origin.ToolUseID = c.Dispatch.AgentID, c.Dispatch.ToolUseID
+		c.exclude = f.run.hk
+		c.onStateRead = f.run.d.ev.OnStateRead
 	}
 	return c
+}
+
+// Raise dispatches an event on behalf of the call: next.origin is the
+// calling plugin and the hook that made the call is skipped (the
+// re-entry rule), as for the call's own op event. A noun whose member
+// is an engine event ($.tool.call, $.vcs.detect) or that raises events
+// beneath its own (fs.copy's reads and writes) uses it.
+func (c *Call) Raise(ev Event) (Value, error) {
+	h := c.Host()
+	if h == nil {
+		if ev.Core != nil {
+			return ev.Core(c.Ctx, normalize(ev.Input))
+		}
+		return nil, &ErrNoImplementation{Event: ev.Name}
+	}
+	if ev.Origin == (Origin{}) {
+		ev.Origin = c.Origin
+	}
+	ev.exclude = c.exclude
+	return h.Dispatch(c.Ctx, ev)
+}
+
+// RaiseStream is Raise for a streaming event.
+func (c *Call) RaiseStream(ev Event) (Stream, error) {
+	h := c.Host()
+	if h == nil {
+		if ev.CoreStream != nil {
+			return ev.CoreStream(c.Ctx, normalize(ev.Input))
+		}
+		return nil, &ErrNoImplementation{Event: ev.Name}
+	}
+	if ev.Origin == (Origin{}) {
+		ev.Origin = c.Origin
+	}
+	ev.exclude = c.exclude
+	return h.DispatchStream(c.Ctx, ev)
+}
+
+// Report is what the static scan read of the calling mod (the env
+// names it spells, its registered names); nil when unknown.
+func (c *Call) Report() *modjs.Report {
+	if c.mod == nil {
+		return nil
+	}
+	return c.mod.report
 }
 
 // Host returns the host of the mod that made the call.

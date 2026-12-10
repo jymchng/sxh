@@ -287,6 +287,7 @@ type Call struct {
 
 	mod         *Mod
 	onStateRead func(StateRef)
+	exclude     *hook
 }
 
 // ModInfo describes a loaded mod.
