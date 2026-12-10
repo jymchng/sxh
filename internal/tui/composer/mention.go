@@ -2,7 +2,9 @@ package composer
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // "@" mentions (COMP-17/18). The composer only finds the "@query" token at
@@ -21,6 +23,11 @@ const (
 	// MentionNote is an explanatory row (an unavailable source); it
 	// inserts nothing.
 	MentionNote = "note"
+	// MentionPath and MentionPathDir are Claude Code's path completion
+	// rows (a query that starts with "./", "../", "/" or "~/"): shown
+	// without an icon; a directory inserts "@dir/" and completes on.
+	MentionPath    = "path"
+	MentionPathDir = "pathdir"
 )
 
 // Mention is one "@" completion.
@@ -38,14 +45,18 @@ type MentionResults struct {
 	More    bool // another page can be fetched (MentionWantsMore)
 	Total   int  // matches over all pages (0 = unknown)
 	Loading bool // a fetch for Query is in flight
+	// SelectFirst selects the first row (Claude Code's path completion);
+	// otherwise the list opens with no row selected.
+	SelectFirst bool
 }
 
 type mentionState struct {
-	query   string
-	items   []Mention
-	more    bool
-	total   int
-	loading bool
+	query       string
+	items       []Mention
+	more        bool
+	total       int
+	loading     bool
+	selectFirst bool
 }
 
 // MentionQuery returns the query of the "@" token at the caret, and false
@@ -72,7 +83,7 @@ func (m *Model) SetMentions(r MentionResults) {
 	if m.menuMoved && m.menuSel >= 0 && m.menuSel < len(m.mentions.items) {
 		selected = m.mentions.items[m.menuSel].Kind + "\x00" + m.mentions.items[m.menuSel].Value
 	}
-	m.mentions = mentionState{query: r.Query, items: r.Items, more: r.More, total: r.Total, loading: r.Loading}
+	m.mentions = mentionState{query: r.Query, items: r.Items, more: r.More, total: r.Total, loading: r.Loading, selectFirst: r.SelectFirst}
 	if keepSel {
 		return
 	}
@@ -96,6 +107,9 @@ func (m *Model) MentionWantsMore() bool {
 }
 
 func (m *Model) mentionRows(q string) []menuRow {
+	if m.ccMentions() {
+		return m.ccMentionRows()
+	}
 	var out []menuRow
 	for _, it := range m.mentions.items {
 		label := it.Label
@@ -129,6 +143,96 @@ func (m *Model) mentionRows(q string) []menuRow {
 		out = append(out, r)
 	}
 	return out
+}
+
+// ccMentions reports Claude Code's "@" typeahead (the session's prompt);
+// the hub's box (MentionSelectFirst) keeps its own list below the input.
+func (m *Model) ccMentions() bool { return !m.opts.MentionSelectFirst }
+
+// quoteMention is Claude Code's insertion of a mention (VRe): `@text`, or
+// `@"text"` when the text holds a space or the token was quoted.
+func quoteMention(text string, quoted bool) string {
+	if quoted || strings.Contains(text, " ") {
+		return `@"` + text + `"`
+	}
+	return "@" + text
+}
+
+// ccMentionRows are Claude Code 2.1.339's rows: the shown text is the
+// row's displayText (a directory with its slash, an agent as
+// "name (agent)", an MCP resource as "server:uri"); accepting inserts it
+// after "@", quoted when it holds a space, then a space. A path
+// completion row (MentionPath, MentionPathDir) inserts "@" and its path,
+// a directory with a slash and no space so the completion goes on.
+func (m *Model) ccMentionRows() []menuRow {
+	quoted := m.activeToken().quoted
+	var out []menuRow
+	for _, it := range m.mentions.items {
+		text := it.Label
+		if text == "" {
+			text = it.Value
+		}
+		r := menuRow{desc: it.Description, mkind: it.Kind}
+		switch it.Kind {
+		case MentionNote:
+			r.label, r.mtext, r.unavailable = text, text, text
+			out = append(out, r)
+			continue
+		case MentionPath:
+			r.insert = "@" + it.Value + " "
+		case MentionPathDir:
+			text = strings.TrimSuffix(it.Value, "/") + "/"
+			r.insert = "@" + text
+		case MentionDir:
+			if it.Label == "" {
+				text = strings.TrimSuffix(it.Value, "/") + "/"
+			}
+			r.insert = quoteMention(text, quoted) + " "
+		default:
+			r.insert = quoteMention(text, quoted) + " "
+		}
+		r.label, r.mtext = text, text
+		out = append(out, r)
+	}
+	return out
+}
+
+// ccTabPrefix is Claude Code's Tab on the "@" list: the rows' longest
+// common displayText prefix when it is longer than the query (and, as in
+// 2.1.339, holds no space), inserted after "@" (quoted when the token
+// is) with no space, the list staying open. "" when Tab accepts a row.
+func (m *Model) ccTabPrefix(t token, rows []menuRow) string {
+	if len(rows) == 0 {
+		return ""
+	}
+	var prefix []rune
+	for i, r := range rows {
+		switch r.mkind {
+		case MentionPath, MentionPathDir, MentionNote:
+			return ""
+		}
+		rr := []rune(r.mtext)
+		if i == 0 {
+			prefix = rr
+			continue
+		}
+		n := 0
+		for n < len(prefix) && n < len(rr) && prefix[n] == rr[n] {
+			n++
+		}
+		prefix = prefix[:n]
+		if n == 0 {
+			return ""
+		}
+	}
+	p := string(prefix)
+	if len(prefix) <= len([]rune(t.query)) || strings.Contains(p, " ") {
+		return ""
+	}
+	if t.quoted {
+		return `@"` + p + `"`
+	}
+	return "@" + p
 }
 
 // mentionPrefix is what Tab completes a mention token to before it
@@ -180,4 +284,39 @@ func (m *Model) mentionEmptyText(q string) string {
 		return "No files in this workspace"
 	}
 	return fmt.Sprintf("No files match %q", "@"+q)
+}
+
+// Claude Code's "@" token (its STo and SM): an "@" at the start or after
+// whitespace, then path characters or a quoted text, up to the caret; the
+// token goes on after the caret over the same characters (up to the
+// closing quote for a quoted one).
+var (
+	mentionBefore = regexp.MustCompile(`(?:^|\s)@("[^"]*"?|[\p{L}\p{N}\p{M}_\-./\\()\[\]~:]*)$`)
+	mentionChars  = regexp.MustCompile(`^[\p{L}\p{N}\p{M}_\-./\\()\[\]~:]+`)
+	mentionQuoted = regexp.MustCompile(`^[^"]*"?`)
+)
+
+// mentionToken finds the "@" token at the caret.
+func (m *Model) mentionToken() (token, bool) {
+	g := mentionBefore.FindStringSubmatch(string(m.buf[:m.cur]))
+	if g == nil {
+		return token{}, false
+	}
+	body := g[1]
+	start := m.cur - utf8.RuneCountInString(body) - 1
+	after := string(m.buf[m.cur:])
+	t := token{kind: menuMention, start: start}
+	if strings.HasPrefix(body, `"`) {
+		t.quoted = true
+		if len(body) == 1 || !strings.HasSuffix(body, `"`) {
+			body += mentionQuoted.FindString(after)
+		}
+		q := strings.TrimPrefix(body, `"`)
+		t.query = strings.TrimSuffix(q, `"`)
+	} else {
+		body += mentionChars.FindString(after)
+		t.query = body
+	}
+	t.end = start + 1 + utf8.RuneCountInString(body)
+	return t, true
 }

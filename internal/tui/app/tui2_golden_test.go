@@ -40,7 +40,7 @@ var tui2Scenarios = []struct {
 		f.typeText("!")
 		f.typeText("ls -la")
 	}},
-	{name: "mentions", features: []string{"workspace_files"}, setup: func(f *fixture, link *scriptLink) {
+	{name: "mentions", features: []string{"workspace_files", "workspace_files_mention"}, setup: func(f *fixture, link *scriptLink) {
 		link.on("workspace.files", func(map[string]any) (any, error) {
 			return map[string]any{"files": []map[string]any{
 				{"path": "src", "kind": "dir"}, {"path": "src/calc.py", "kind": "file"},

@@ -50,6 +50,7 @@ type token struct {
 	kind       menuKind
 	start, end int
 	query      string
+	quoted     bool // a mention written `@"..."`
 }
 
 // menuRow is one rendered menu entry.
@@ -60,6 +61,8 @@ type menuRow struct {
 	insert      string // replaces the token on accept
 	slash       *MenuItem
 	arg         *ArgRow
+	mkind       string // a mention row's kind (MentionFile, ...)
+	mtext       string // a mention row's displayText
 }
 
 // AddMenuSource adds slash-menu items from another source (daemon custom
@@ -109,6 +112,9 @@ func (m *Model) activeToken() token {
 	if in, ok := m.argDraft(); ok {
 		return token{kind: menuArg, start: 0, end: len(m.buf), query: in}
 	}
+	if t, ok := m.mentionToken(); ok {
+		return t
+	}
 	// The word ending at the caret (the caret must end it).
 	if m.cur < len(m.buf) && !unicode.IsSpace(m.buf[m.cur]) {
 		return token{}
@@ -123,8 +129,6 @@ func (m *Model) activeToken() token {
 	word := m.buf[start:m.cur]
 	q := string(word[1:])
 	switch word[0] {
-	case '@':
-		return token{kind: menuMention, start: start, end: m.cur, query: q}
 	case '/':
 		if start == 0 || strings.ContainsAny(q, "/.") {
 			return token{} // a path, not a command
@@ -172,8 +176,11 @@ func (m *Model) MenuOpen() bool {
 	}
 	t := m.activeToken()
 	switch t.kind {
-	case menuSlash, menuMention:
+	case menuSlash:
 		return true
+	case menuMention:
+		// Claude Code shows no "@" list while nothing matches.
+		return !m.ccMentions() || len(m.rowsFor(t)) > 0
 	case menuSlashMid, menuEmoji, menuArg:
 		return len(m.rowsFor(t)) > 0
 	}
@@ -285,8 +292,9 @@ func (m *Model) noSelection(t token, rows []menuRow) bool {
 	if t.kind == menuMention && !m.opts.MentionSelectFirst {
 		// Claude Code's "@" list opens with no row selected
 		// (selectedSuggestion -1): Enter sends the prompt, an arrow key
-		// moves into the list, Tab completes.
-		return true
+		// moves into the list, Tab completes. Its path completion
+		// selects the first row.
+		return !m.mentions.selectFirst
 	}
 	if t.kind != menuSlash || t.query == "" || rows[0].slash == nil {
 		return false
@@ -352,6 +360,11 @@ func (m *Model) acceptMenu(tab bool) bool {
 		m.acceptArg(r)
 		return true
 	}
+	if tab && !m.menuDismissed && t.kind == menuMention && m.ccMentions() {
+		if p := m.ccTabPrefix(t, m.rowsFor(t)); p != "" {
+			r, ok = menuRow{insert: p}, true
+		}
+	}
 	if !ok && tab && !m.menuDismissed && t.kind == menuMention {
 		// Tab with no row selected takes the first one.
 		if rows := m.rowsFor(t); len(rows) > 0 {
@@ -364,7 +377,7 @@ func (m *Model) acceptMenu(tab bool) bool {
 	if r.unavailable != "" && t.kind == menuMention {
 		return true // an explanatory row: nothing to insert
 	}
-	if tab && t.kind == menuMention {
+	if tab && t.kind == menuMention && !m.ccMentions() {
 		if p := m.mentionPrefix(t.query); p != "" {
 			r.insert = "@" + p
 		}

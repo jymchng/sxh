@@ -255,25 +255,26 @@ func TestMentionsRowsAndAccept(t *testing.T) {
 	m := newTest(t)
 	typeText(m, "look at @sr")
 	q, ok := m.MentionQuery()
-	if !ok || q != "sr" || !m.MenuOpen() || m.Contexts()[0] != CtxAutocomplete {
+	// Claude Code shows no list until something matches.
+	if !ok || q != "sr" || m.MenuOpen() {
 		t.Fatalf("query %q ok %v open %v", q, ok, m.MenuOpen())
 	}
-	if got := strings.Join(stripAll(m.MenuView(60, 5)), "\n"); !strings.Contains(got, "searching") {
-		t.Fatalf("loading view:\n%s", got)
-	}
-	m.SetMentions(MentionResults{Query: "sr", More: true, Total: 40, Items: []Mention{
-		{Kind: MentionAgent, Value: "agent-reviewer", Label: "reviewer", Description: "Reviews diffs"},
+	m.SetMentions(MentionResults{Query: "sr", Items: []Mention{
+		{Kind: MentionAgent, Value: "reviewer (agent)", Description: "Reviews diffs"},
 		{Kind: MentionDir, Value: "src"},
 		{Kind: MentionFile, Value: "src/main.go"},
 	}})
-	view := strings.Join(stripAll(m.MenuView(60, 6)), "\n")
-	for _, want := range []string{"* reviewer", "Reviews diffs", "+ src/", "+ src/main.go"} {
+	if !m.MenuOpen() || m.Contexts()[0] != CtxAutocomplete {
+		t.Fatal("the list did not open")
+	}
+	view := strings.Join(stripAll(m.SlashMenuView(60)), "\n")
+	for _, want := range []string{"* reviewer (agent)", "Reviews diffs", "+ src/", "+ src/main.go"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("missing %q:\n%s", want, view)
 		}
 	}
-	// Claude Code 2.1.336: a directory row is accepted like a file, with
-	// a space after it, and the menu closes (Tab or Enter).
+	// A directory row is accepted like a file, with a space after it,
+	// and the menu closes (Tab or Enter).
 	m.Do(ActionMenuNext) // into the list: no row is selected at first
 	m.Do(ActionMenuNext) // the directory
 	m.Do(ActionMenuAccept)
@@ -289,21 +290,19 @@ func TestMentionsRowsAndAccept(t *testing.T) {
 	if m.Value() != "look at @src/cmd/ " || m.MenuOpen() {
 		t.Fatalf("Enter on a dir = %q open=%v", m.Value(), m.MenuOpen())
 	}
-	m.SetValue("look at @src/")
-	m.SetMentions(MentionResults{Query: "src/", Items: []Mention{{Kind: MentionFile, Value: "src/main.go"}}})
-	m.Do(ActionMenuNext)
-	if r := m.Do(ActionSubmit); r.Submit != nil {
-		t.Fatal("Enter on a mention row submitted")
-	}
-	if m.Value() != "look at @src/main.go " || m.MenuOpen() {
-		t.Fatalf("file accept = %q", m.Value())
+	// An agent is inserted as Claude Code writes it: quoted.
+	m.SetValue("ask @rev")
+	m.SetMentions(MentionResults{Query: "rev", Items: []Mention{{Kind: MentionAgent, Value: "reviewer (agent)"}}})
+	m.Do(ActionMenuAccept)
+	if m.Value() != `ask @"reviewer (agent)" ` || m.MenuOpen() {
+		t.Fatalf("agent accept = %q", m.Value())
 	}
 }
 
-// Tab on a mention first completes the listed paths' common prefix
-// without a space (the menu keeps listing), then accepts the row with a
-// space (Claude Code 2.1.336: "@docs/cc" Tab "@docs/cc-parity/", Tab
-// "@docs/cc-parity/ "; "@src/ma" Tab "@src/main.go", Tab "@src/main.go ").
+// Tab first completes the rows' common prefix without a space (the list
+// keeps listing), then accepts the row with a space (Claude Code: "@docs/cc"
+// Tab "@docs/cc-parity/", Tab "@docs/cc-parity/ "). A prefix with a space
+// is not completed (2.1.339): Tab accepts the row, quoted.
 func TestMentionTabCommonPrefix(t *testing.T) {
 	m := newTest(t)
 	typeText(m, "@docs/cc")
@@ -337,21 +336,130 @@ func TestMentionTabCommonPrefix(t *testing.T) {
 		t.Fatalf("single file tab 2 = %q", m.Value())
 	}
 
-	// No prefix step while more pages exist, nor with agent rows: Tab
-	// accepts the selected row.
+	// Every kind counts for the prefix.
 	m.SetValue("")
 	typeText(m, "@s")
-	m.SetMentions(MentionResults{Query: "s", More: true, Items: []Mention{{Kind: MentionFile, Value: "src/a.go"}, {Kind: MentionFile, Value: "src/b.go"}}})
+	m.SetMentions(MentionResults{Query: "s", Items: []Mention{{Kind: MentionFile, Value: "src/a.go"}, {Kind: MentionAgent, Value: "src (agent)"}}})
 	m.Do(ActionMenuAccept)
-	if m.Value() != "@src/a.go " {
-		t.Fatalf("paged tab = %q", m.Value())
-	}
-	m.SetValue("")
-	typeText(m, "@s")
-	m.SetMentions(MentionResults{Query: "s", Items: []Mention{{Kind: MentionFile, Value: "src/a.go"}, {Kind: MentionAgent, Value: "agent-src"}}})
-	m.Do(ActionMenuAccept)
-	if m.Value() != "@src/a.go " {
+	if m.Value() != "@src" {
 		t.Fatalf("mixed tab = %q", m.Value())
+	}
+
+	// A prefix with a space: the row, quoted, then a space.
+	for _, typed := range []string{"@my", `@"my`} {
+		m.SetValue("")
+		typeText(m, typed)
+		m.SetMentions(MentionResults{Query: "my", Items: []Mention{{Kind: MentionFile, Value: "my notes.txt"}}})
+		m.Do(ActionMenuAccept)
+		if m.Value() != `@"my notes.txt" ` || m.MenuOpen() {
+			t.Fatalf("%s tab = %q open=%v", typed, m.Value(), m.MenuOpen())
+		}
+	}
+	// A quoted token keeps its quotes on the prefix step.
+	m.SetValue("")
+	typeText(m, `@"sr`)
+	if q, _ := m.MentionQuery(); q != "sr" {
+		t.Fatalf("quoted query = %q", q)
+	}
+	m.SetMentions(MentionResults{Query: "sr", Items: []Mention{{Kind: MentionFile, Value: "src/a.go"}, {Kind: MentionFile, Value: "src/b.go"}}})
+	m.Do(ActionMenuAccept)
+	if m.Value() != `@"src/"` {
+		t.Fatalf("quoted prefix = %q", m.Value())
+	}
+}
+
+// Claude Code's "@" opens only at the start or after whitespace, on path
+// characters or a quoted text.
+func TestMentionTokenOpens(t *testing.T) {
+	for in, want := range map[string]bool{
+		"@": true, "see @s": true, "@src/a.go": true, `@"my no`: true,
+		"foo@s": false, "(@s": false, "@a,": false, "@a b": false,
+	} {
+		m := newTest(t)
+		typeText(m, in)
+		if _, ok := m.MentionQuery(); ok != want {
+			t.Errorf("%q: mention %v, want %v", in, ok, want)
+		}
+	}
+}
+
+// Path completion (a query starting with "./", "../", "/" or "~/"): the
+// first row is selected, rows have no icon, a directory completes on with
+// "/" and no space.
+func TestMentionPathCompletion(t *testing.T) {
+	m := newTest(t)
+	typeText(m, "@./s")
+	m.SetMentions(MentionResults{Query: "./s", SelectFirst: true, Items: []Mention{
+		{Kind: MentionPathDir, Value: "src"}, {Kind: MentionPath, Value: "small.txt"},
+	}})
+	got := stripAll(m.SlashMenuView(80))
+	want := []string{"", "  ❯ src/", "    small.txt"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("path rows:\n%q\nwant\n%q", got, want)
+	}
+	m.Do(ActionMenuAccept)
+	if m.Value() != "@src/" {
+		t.Fatalf("dir = %q", m.Value())
+	}
+	m.SetValue("@./s")
+	m.SetMentions(MentionResults{Query: "./s", SelectFirst: true, Items: []Mention{
+		{Kind: MentionPathDir, Value: "src"}, {Kind: MentionPath, Value: "small.txt"},
+	}})
+	m.Do(ActionMenuNext)
+	if r := m.Do(ActionSubmit); r.Submit != nil || m.Value() != "@small.txt " {
+		t.Fatalf("file = %q", m.Value())
+	}
+}
+
+// The overlay, line for line, as Claude Code 2.1.339 draws "@gd" at 80
+// columns (captured 2026-12-10): a blank row, two columns of padding, the
+// pointer column, the icon; described rows padded to the widest described
+// text plus three.
+func TestMentionOverlayLayout(t *testing.T) {
+	m := newTest(t)
+	typeText(m, "@gd")
+	m.SetMentions(MentionResults{Query: "gd", Items: []Mention{
+		{Kind: MentionFile, Value: "docs/guide.md"},
+		{Kind: MentionMCP, Value: "docs:file:///notes/todo.md", Description: "The team todo list"},
+		{Kind: MentionMCP, Value: "docs:mem://empty", Description: "An empty resource"},
+		{Kind: MentionMCP, Value: "docs:mem://bin", Description: "blob"},
+	}})
+	want := []string{
+		"",
+		"    + docs/guide.md",
+		"    ◇ docs:file:///notes/todo.md   The team todo list",
+		"    ◇ docs:mem://empty             An empty resource",
+		"    ◇ docs:mem://bin               blob",
+	}
+	if got := stripAll(m.SlashMenuView(80)); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	m.Do(ActionMenuNext)
+	if got := stripAll(m.SlashMenuView(80)); got[1] != "  ❯ + docs/guide.md" {
+		t.Fatalf("selected row %q", got[1])
+	}
+	// Agents: the description column after "statusline-setup (agent)" is
+	// at column 33 and 45 wide (80 columns).
+	m.SetValue("@s")
+	desc := "Use this agent to configure the user's Claude Code status line setting."
+	m.SetMentions(MentionResults{Query: "s", Items: []Mention{
+		{Kind: MentionDir, Value: "src"},
+		{Kind: MentionAgent, Value: "statusline-setup (agent)", Description: desc[:59] + "…"},
+	}})
+	got := stripAll(m.SlashMenuView(80))
+	if got[1] != "    + src/" || !strings.HasPrefix(got[2], "    * statusline-setup (agent)   Use this") ||
+		strings.Index(got[2], "Use") != 33 || len([]rune(got[2]))-33 != 45 {
+		t.Fatalf("agent row:\n%s", strings.Join(got, "\n"))
+	}
+	// At most five rows.
+	var many []Mention
+	for i := range 15 {
+		many = append(many, Mention{Kind: MentionFile, Value: fmt.Sprintf("f%02d.txt", i)})
+	}
+	m.SetValue("@f")
+	m.SetMentions(MentionResults{Query: "f", Items: many})
+	if got := m.SlashMenuView(80); len(got) != 6 {
+		t.Fatalf("%d rows", len(got))
 	}
 }
 
@@ -588,7 +696,7 @@ func TestMentionMenuStartsUnselected(t *testing.T) {
 	typeText(m, "see @ma")
 	items := []Mention{{Kind: MentionFile, Value: "main.go"}, {Kind: MentionFile, Value: "make.sh"}}
 	m.SetMentions(MentionResults{Query: "ma", Items: items})
-	if view := strings.Join(stripAll(m.MenuView(60, 6)), "\n"); strings.Contains(view, m.glyphs().Prompt+" +") {
+	if view := strings.Join(stripAll(m.SlashMenuView(60)), "\n"); strings.Contains(view, m.glyphs().Prompt+" +") {
 		t.Fatalf("a row is marked:\n%s", view)
 	}
 	if r := m.Do(ActionSubmit); r.Submit == nil || r.Submit.Text != "see @ma" {
@@ -597,14 +705,22 @@ func TestMentionMenuStartsUnselected(t *testing.T) {
 	m.SetValue("see @ma")
 	m.SetMentions(MentionResults{Query: "ma", Items: items})
 	m.Do(ActionMenuNext)
-	if view := strings.Join(stripAll(m.MenuView(60, 6)), "\n"); !strings.Contains(view, m.glyphs().Prompt+" + main.go") {
+	if view := strings.Join(stripAll(m.SlashMenuView(60)), "\n"); !strings.Contains(view, m.glyphs().Prompt+" + main.go") {
 		t.Fatalf("Down did not mark the first row:\n%s", view)
 	}
 	if r := m.Do(ActionSubmit); r.Submit != nil || m.Value() != "see @main.go " {
 		t.Fatalf("Enter on a row = %q %#v", m.Value(), r)
 	}
+	// Up from no selection marks the last row.
+	m.SetValue("see @ma")
+	m.SetMentions(MentionResults{Query: "ma", Items: items})
+	m.Do(ActionMenuPrev)
+	if view := strings.Join(stripAll(m.SlashMenuView(60)), "\n"); !strings.Contains(view, m.glyphs().Prompt+" + make.sh") {
+		t.Fatalf("Up did not mark the last row:\n%s", view)
+	}
 	// Tab with no row selected: the common prefix, then the first row.
-	m.SetValue("see @m")
+	m = newTest(t)
+	typeText(m, "see @m")
 	m.SetMentions(MentionResults{Query: "m", Items: items})
 	m.Do(ActionMenuAccept)
 	if m.Value() != "see @ma" {
