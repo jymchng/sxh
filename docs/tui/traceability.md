@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 585 | 5 | 1 | 0 | 3 | 594 |
-| P2 | 220 | 5 | 1 | 0 | 4 | 230 |
+| P1 | 596 | 5 | 1 | 0 | 3 | 605 |
+| P2 | 221 | 5 | 1 | 0 | 4 | 231 |
 | P3 | 61 | 3 | 2 | 0 | 20 | 86 |
-| all | 972 | 16 | 4 | 0 | 27 | 1019 |
+| all | 984 | 16 | 4 | 0 | 27 | 1031 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1131,6 +1131,18 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | MOD-17 | P1 | daemon | The `Noun`, `Method`, `Dispatcher`, `EventSpec` interfaces the other areas implement against, documented in d… | done | internal/mods/host/api.go, events.go, nouns.go; docs/mods/interfaces.md | TestOpEventsAndEngineCreate |  |
 | MOD-18 | P1 | daemon | Clients never link the mod host (`internal/mods` is a daemon internal). | done | pkg/client/boundary_test.go | TestClientsDoNotLinkDaemonInternals |  |
 | MOD-19 | P2 | daemon | `CLAUDE_CODE_PLUGIN_DIR_WATCH` and `CLAUDE_CODE_HOOKS_SAME_THREAD` have `SXH_` twins; `CLAUDE_CODE_ENABLE_FUN… | done | internal/envx/envx.go, internal/plugins/modules.go PluginDirWatch | TestAliasTable, TestDocumented (internal/envx); TestHooksModuleRefusals |  |
+| MOD-40 | P1 | daemon | A root session's mods load on its first prompt (`--plugin-dir`, installed plugins, dev-mods; `--bare`/`--safe… | done | internal/application/mods_host.go; internal/mods/wire/wire.go | TestModsPromptSubmitRewriteAndContext |  |
+| MOD-41 | P1 | daemon | `prompt.submit` rewrites or drops the person's prompt; the rewrite is the transcript's user message and the r… | done | internal/application/mods_prompt.go; internal/mods/events/prompt.go | TestModsPromptSubmitRewriteAndContext |  |
+| MOD-42 | P1 | daemon | `turn.start`, `turn.step` (streamed chunks `text`/`thinking`/`tool`/`stop`) and `turn.complete` (reason, usag… | done | internal/application/mods_turn.go, mods_step.go; internal/mods/events/turn.go | TestModsTurnStepAndComplete |  |
+| MOD-43 | P1 | daemon | `prompt.compose` and `prompt.section` see and rewrite the system prompt's sections; `prompt.context` the inst… | done | internal/application/mods_turn.go composeSystem, mods_session.go modsPromptContext; workspace.go instructionsContext | TestModsPromptComposeAndSection, TestModsSessionEvents |  |
+| MOD-44 | P1 | daemon | `$.session` (id, cwd, root, model, turns, surfaces, repo, usage, info, version, machine, redact, messages, wa… | done | internal/mods/nouns/session.go, machine.go, turn.go, prompt.go; internal/application/mods_nouns.go | TestModsSessionModelPromptNouns |  |
+| MOD-45 | P1 | daemon | `$.model.complete` (with `fork`), `classify` and `stream` call the session's provider; API failures come back… | done | internal/mods/nouns/model.go; internal/application/mods_nouns.go ModsComplete | TestModsSessionModelPromptNouns |  |
+| MOD-46 | P2 | daemon | `$.agent.list`, `limits`, `spawn`; `$.mcp.call`, `connect`. | done | internal/mods/nouns/agent.go, mcp.go; internal/application/mods_nouns.go | TestModsSubagentEvents |  |
+| MOD-47 | P1 | daemon | `agent.spawn` (rewrite the prompt, description, model; deny) and `agent.report` (rewrite, warn, consume the r… | done | internal/application/mods_session.go modsAgentSpawn, modsAgentReport; agents.go runTask, foregroundResult, completion | TestModsSubagentEvents |  |
+| MOD-48 | P1 | daemon | `session.state` (busy, waiting with what it waits on, idle), `session.stop`, `session.attach`/`detach`, `sess… | done | internal/application/mods_session.go; sessions.go, scheduler.go, turns.go, extensions.go seams | TestModsSessionEvents |  |
+| MOD-49 | P1 | daemon | Dev-mods hot reload: auto/bypass turns mods on at the first write and starts a turn with a notice; default mo… | done | internal/application/mods_devmods.go; internal/extensions/module/bundled.go | TestModsDevModsAutoMode, TestModsDevModsAskInDefaultMode |  |
+| MOD-50 | P1 | daemon | Built-in plugins listed and switched as `cc-plugin-<x>@builtin` (nine; Privacy left out), stored in `enabledP… | done | internal/plugins/builtins.go; internal/plugins/market/store.go, ops.go; internal/application/mods_builtins.go; internal/tui/app/builtins.go | TestBuiltinEnableDisable, TestBuiltinPluginsSwitch |  |
+| MOD-51 | P1 | daemon | A mod's job whose heap growth passes the limit (1 GiB) is unloaded with the watchdog's row `<mod> was unloade… | done | internal/mods/host/memguard.go | TestMemoryGuardUnloadsRunawayMod |  |
 | MOD-60 | P1 | both | The mods protocol: `mods.list`, `mods.reload`, `mods.render`, `mods.ui_event`, `mods.prompt_event`, `mods.rep… | done | internal/server/routes_mods.go; internal/protocol/methods/methods_mods.go; internal/protocol/dto/dto_mods.go; pkg/client/mods.go; docs/protocol/mods.md | TestModsRoutes |  |
 | MOD-61 | P1 | daemon | Events `mods.changed`, `mods.invalidate`, `mods.notice` and `mods.log` (durable), `mods.toast`, `mods.status`… | done | internal/domain/event/mods.go; internal/mods/render/session.go Sink, OnChange | TestValidation, TestSurfaceCalls, TestModsRoutes |  |
 | MOD-62 | P1 | daemon | `mods.list` publishes the hooked render sites (component and whose instances), `ui.key` keys and prompt event… | done | internal/mods/render/session.go List | TestKeysAndList, TestModsRoutes |  |

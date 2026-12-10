@@ -5786,6 +5786,78 @@
     "status": "done",
     "tests": "TestAliasTable, TestDocumented (internal/envx); TestHooksModuleRefusals"
   },
+  "MOD-40": {
+    "impl": "internal/application/mods_host.go; internal/mods/wire/wire.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsPromptSubmitRewriteAndContext"
+  },
+  "MOD-41": {
+    "impl": "internal/application/mods_prompt.go; internal/mods/events/prompt.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsPromptSubmitRewriteAndContext"
+  },
+  "MOD-42": {
+    "impl": "internal/application/mods_turn.go, mods_step.go; internal/mods/events/turn.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsTurnStepAndComplete"
+  },
+  "MOD-43": {
+    "impl": "internal/application/mods_turn.go composeSystem, mods_session.go modsPromptContext; workspace.go instructionsContext",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsPromptComposeAndSection, TestModsSessionEvents"
+  },
+  "MOD-44": {
+    "impl": "internal/mods/nouns/session.go, machine.go, turn.go, prompt.go; internal/application/mods_nouns.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsSessionModelPromptNouns"
+  },
+  "MOD-45": {
+    "impl": "internal/mods/nouns/model.go; internal/application/mods_nouns.go ModsComplete",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsSessionModelPromptNouns"
+  },
+  "MOD-46": {
+    "impl": "internal/mods/nouns/agent.go, mcp.go; internal/application/mods_nouns.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsSubagentEvents"
+  },
+  "MOD-47": {
+    "impl": "internal/application/mods_session.go modsAgentSpawn, modsAgentReport; agents.go runTask, foregroundResult, completion",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsSubagentEvents"
+  },
+  "MOD-48": {
+    "impl": "internal/application/mods_session.go; sessions.go, scheduler.go, turns.go, extensions.go seams",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsSessionEvents"
+  },
+  "MOD-49": {
+    "impl": "internal/application/mods_devmods.go; internal/extensions/module/bundled.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestModsDevModsAutoMode, TestModsDevModsAskInDefaultMode"
+  },
+  "MOD-50": {
+    "impl": "internal/plugins/builtins.go; internal/plugins/market/store.go, ops.go; internal/application/mods_builtins.go; internal/tui/app/builtins.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestBuiltinEnableDisable, TestBuiltinPluginsSwitch"
+  },
+  "MOD-51": {
+    "impl": "internal/mods/host/memguard.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestMemoryGuardUnloadsRunawayMod"
+  },
   "MOD-60": {
     "impl": "internal/server/routes_mods.go; internal/protocol/methods/methods_mods.go; internal/protocol/dto/dto_mods.go; pkg/client/mods.go; docs/protocol/mods.md",
     "notes": "",
