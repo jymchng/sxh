@@ -48,7 +48,7 @@ func TestPermissionSandboxNetworkRefusalKeepsTurn(t *testing.T) {
 		s := richSession(t, "SandboxNetworkAccess", map[string]any{"host": "example.com", "port": 443}, a)
 		e := env(s, GateGrantScopes)
 		p := NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
-		if v := plain(p.View(e, 100, 30)); strings.Contains(v, "Tab to amend") || !strings.Contains(v, "Enter to confirm · Esc to cancel") {
+		if v := plain(p.View(e, 100, 30)); strings.Contains(v, "tab to amend") || !strings.Contains(v, "enter to confirm · esc to cancel") {
 			t.Fatalf("the prompt offers a comment:\n%s", v)
 		}
 		var msg any

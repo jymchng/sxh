@@ -508,7 +508,7 @@ func TestHubJobOutputEnds(t *testing.T) {
 		h.OpenOutput("run", "shl_run", []byte("up\r\n"), ShellRunning, t0)
 		h.OutputData("run", "shl_run", []byte("end\r\n"), false, state, t0)
 		out := plain(h.View(e, 60, 10))
-		if !strings.HasPrefix(out, "up\nend\n\n— "+word+" · Ctrl+Z to return —\n") || h.OutputRunning() {
+		if !strings.HasPrefix(out, "up\nend\n\n— "+word+" · ctrl+z to return —\n") || h.OutputRunning() {
 			t.Fatalf("%s:\n%s", state, out)
 		}
 		if raw := strings.Join(h.View(e, 60, 10), "\n"); !strings.Contains(raw, "\x1b[2m— "+word) {
@@ -524,7 +524,7 @@ func TestHubJobOutputEnds(t *testing.T) {
 	// Opened after the end: the same line.
 	h := jobHub()
 	h.OpenOutput("done", "shl_done", []byte("a1\r\n"), ShellDone, t0)
-	if out := plain(h.View(e, 60, 10)); !strings.HasPrefix(out, "a1\n\n— done · Ctrl+Z to return —\n") {
+	if out := plain(h.View(e, 60, 10)); !strings.HasPrefix(out, "a1\n\n— done · ctrl+z to return —\n") {
 		t.Fatalf("an ended job's view:\n%s", out)
 	}
 

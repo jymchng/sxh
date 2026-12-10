@@ -48,7 +48,7 @@ func msgOf(cmd tea.Cmd) tea.Msg {
 // Code's for each place and row kind.
 func TestSettingsFocusAndHintsAsClaudeCode(t *testing.T) {
 	s, e := NewSettings(rows()), env()
-	if s.InList() || s.Hint(true, false) != "↓ to navigate · ↑ to switch tabs · Esc to go back" {
+	if s.InList() || s.Hint(true, false) != "↓ to navigate · ↑ to switch tabs · esc to go back" {
 		t.Fatalf("search hint %q", s.Hint(true, false))
 	}
 	out := plain(s.Lines(e, 100, 20))
@@ -57,11 +57,11 @@ func TestSettingsFocusAndHintsAsClaudeCode(t *testing.T) {
 	}
 	s.HandleAction(e, keymap.SelectNext, "")
 	want := map[string]string{
-		"autoCompact":           "↑/↓ to navigate · Space to toggle · / to search · Esc to close",
-		"autoCompactWindow":     "↑/↓ to navigate · / to search · Enter to open · Esc to close",
-		"workflowSizeGuideline": "↑/↓ to navigate · ←/→ to adjust · / to search · Esc to close",
-		"language":              "↑/↓ to navigate · / to search · Enter to open · Esc to close",
-		"model":                 "↑/↓ to navigate · / to search · Enter to open · Esc to close",
+		"autoCompact":           "↑/↓ to navigate · space to toggle · / to search · esc to close",
+		"autoCompactWindow":     "↑/↓ to navigate · / to search · enter to open · esc to close",
+		"workflowSizeGuideline": "↑/↓ to navigate · ←/→ to adjust · / to search · esc to close",
+		"language":              "↑/↓ to navigate · / to search · enter to open · esc to close",
+		"model":                 "↑/↓ to navigate · / to search · enter to open · esc to close",
 	}
 	for i, r := range rows() {
 		if got := s.Hint(true, false); got != want[r.Key] {
@@ -78,7 +78,7 @@ func TestSettingsFocusAndHintsAsClaudeCode(t *testing.T) {
 		t.Fatal("↑ on the first row stays in the list")
 	}
 	s.HandleAction(e, keymap.SelectPrev, "")
-	if s.Hint(true, false) != "↓ to navigate · ←/→ to switch · Esc to close" {
+	if s.Hint(true, false) != "↓ to navigate · ←/→ to switch · esc to close" {
 		t.Fatalf("tab bar hint %q", s.Hint(true, false))
 	}
 	if ok, _ := s.HandleAction(e, keymap.TabsNext, ""); ok {
@@ -86,7 +86,7 @@ func TestSettingsFocusAndHintsAsClaudeCode(t *testing.T) {
 	}
 	s.HandleAction(e, keymap.SelectNext, "")
 	s.type_("compact")
-	if s.Hint(true, false) != "↓ to navigate · ↑ to switch tabs · Esc to clear" {
+	if s.Hint(true, false) != "↓ to navigate · ↑ to switch tabs · esc to clear" {
 		t.Fatalf("query hint %q", s.Hint(true, false))
 	}
 	s.HandleAction(e, keymap.SelectNext, "")
@@ -122,7 +122,7 @@ func TestSettingsChangeIntents(t *testing.T) {
 	}
 	s.HandleAction(e, keymap.SelectPrev, "")
 	s.HandleAction(e, keymap.SelectAccept, "")
-	if !s.FullPane() || s.Submenu() != "autoCompactWindow" || s.Hint(true, false) != "↑/↓ to navigate · Enter to select · Esc to go back" {
+	if !s.FullPane() || s.Submenu() != "autoCompactWindow" || s.Hint(true, false) != "↑/↓ to navigate · enter to select · esc to go back" {
 		t.Fatalf("submenu %q %q", s.Submenu(), s.Hint(true, false))
 	}
 	out := plain(s.Lines(e, 100, 20))
@@ -136,7 +136,7 @@ func TestSettingsChangeIntents(t *testing.T) {
 	s.HandleAction(e, keymap.SelectNext, "")
 	s.HandleAction(e, keymap.SelectNext, "")
 	s.HandleAction(e, keymap.SelectAccept, "")
-	if s.Hint(true, false) != "Enter to save · Esc to go back" {
+	if s.Hint(true, false) != "enter to save · esc to go back" {
 		t.Fatalf("text hint %q", s.Hint(true, false))
 	}
 	if out := plain(s.Lines(e, 100, 20)); !strings.Contains(out, "> e.g., Japanese") || !strings.Contains(out, "Leave empty for default (English)") {

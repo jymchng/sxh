@@ -551,48 +551,48 @@ func (p *Picker) title(s Session) string {
 
 func (p *Picker) hint() string {
 	if p.renaming != "" {
-		return "Esc to cancel"
+		return "esc to cancel"
 	}
 	// Claude Code 2.1.337's picker hints (kLo).
 	parts := []string{}
 	if p.filter == FilterAll {
-		parts = append(parts, "Ctrl+A to only show current repo")
+		parts = append(parts, "ctrl+a to only show current repo")
 	} else {
-		parts = append(parts, "Ctrl+A to show all projects")
+		parts = append(parts, "ctrl+a to show all projects")
 	}
 	if p.o.Branch != "" {
 		if p.branch {
-			parts = append(parts, "Ctrl+B to show all branches")
+			parts = append(parts, "ctrl+b to show all branches")
 		} else {
-			parts = append(parts, "Ctrl+B to only show current branch")
+			parts = append(parts, "ctrl+b to only show current branch")
 		}
 	}
 	if p.filter == FilterWorktrees {
-		parts = append(parts, "Ctrl+W to only show current worktree")
+		parts = append(parts, "ctrl+w to only show current worktree")
 	} else {
-		parts = append(parts, "Ctrl+W to show all worktrees")
+		parts = append(parts, "ctrl+w to show all worktrees")
 	}
 	s, ok := p.focused()
 	if ok {
-		parts = append(parts, "Space to preview", "Ctrl+R to rename")
+		parts = append(parts, "space to preview", "ctrl+r to rename")
 		if p.o.CanArchive && !isArchived(s) && s.ID != p.o.Current {
-			parts = append(parts, "Ctrl+E to archive")
+			parts = append(parts, "ctrl+e to archive")
 		}
 	}
 	if p.hasArchived() {
 		if p.archived {
-			parts = append(parts, "Ctrl+S to hide archived")
+			parts = append(parts, "ctrl+s to hide archived")
 		} else {
-			parts = append(parts, "Ctrl+S to show archived")
+			parts = append(parts, "ctrl+s to show archived")
 		}
 	}
 	if on, h := p.expandHint(); on != "" {
 		parts = append(parts, on+" to "+h)
 	}
 	if p.o.Standalone {
-		parts = append(parts, "Esc to exit")
+		parts = append(parts, "esc to exit")
 	} else {
-		parts = append(parts, "Esc to close")
+		parts = append(parts, "esc to close")
 	}
 	return strings.Join(parts, " · ")
 }
@@ -632,9 +632,9 @@ func (p *Picker) expandHint() (string, string) {
 // shortHint is the hint of narrow terminals.
 func (p *Picker) shortHint() string {
 	if p.renaming != "" {
-		return "Esc to cancel"
+		return "esc to cancel"
 	}
-	return "Ctrl+A to show all projects · Esc to close"
+	return "ctrl+a to show all projects · esc to close"
 }
 
 func (p *Picker) Height(env dialogs.Env, w int) int {

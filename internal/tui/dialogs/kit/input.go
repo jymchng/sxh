@@ -168,7 +168,7 @@ func (d *Input) body(env dialogs.Env, w int) []string {
 
 func (d *Input) hint() string {
 	if len(d.sugg) > 0 {
-		return "↑/↓ to navigate · Tab to complete · " + d.baseHint()
+		return "↑/↓ to navigate · tab to complete · " + d.baseHint()
 	}
 	return d.baseHint()
 }
@@ -177,7 +177,7 @@ func (d *Input) baseHint() string {
 	if d.Hint != "" {
 		return d.Hint
 	}
-	return "Enter to save · Esc to cancel"
+	return "enter to save · esc to cancel"
 }
 
 func (d *Input) Height(env dialogs.Env, w int) int {

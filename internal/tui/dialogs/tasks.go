@@ -653,7 +653,7 @@ func (d *Tasks) confirmView(env Env, w, h int) []string {
 			body = append(body, "    "+o)
 		}
 	}
-	f := Frame{RuleTok: theme.RuleDashed, Margin: 2, Hint: term.TruncateWith("↑/↓ to choose · Enter to confirm · Esc to go back", w-2, g.Ellipsis)}
+	f := Frame{RuleTok: theme.RuleDashed, Margin: 2, Hint: term.TruncateWith("↑/↓ to choose · enter to confirm · esc to go back", w-2, g.Ellipsis)}
 	return f.Render(env, body, w, h)
 }
 
@@ -800,24 +800,24 @@ func (d *Tasks) View(env Env, w, h int) []string {
 			body = append(body, "  "+marker+dot+label+"   "+th.Render(theme.Subtle, status))
 		}
 	}
-	hint := "Esc to close"
+	hint := "esc to close"
 	if r, ok := d.current(env); ok {
 		switch {
 		case r.earlier && len(rows) == 1:
-			hint = "Esc to close"
+			hint = "esc to close"
 		case r.earlier:
-			hint = "↑/↓ to navigate · Enter to expand · Esc to close"
+			hint = "↑/↓ to navigate · enter to expand · esc to close"
 			if d.expanded {
-				hint = "↑/↓ to navigate · Enter to collapse · Esc to close"
+				hint = "↑/↓ to navigate · enter to collapse · esc to close"
 			}
 		case r.kind == TaskScheduled || r.kind == TaskGoal:
-			hint = "↑/↓ to navigate · x to stop · Esc to close"
+			hint = "↑/↓ to navigate · x to stop · esc to close"
 		case r.kind == TaskAgent && r.live:
-			hint = "↑/↓ to navigate · x to stop · Enter to view · f to foreground · " + stopAllKeys(env) + " to stop all agents · Esc to close"
+			hint = "↑/↓ to navigate · x to stop · enter to view · f to foreground · " + stopAllKeys(env) + " to stop all agents · esc to close"
 		case r.live:
-			hint = "↑/↓ to navigate · x to stop · Enter to view · Esc to close"
+			hint = "↑/↓ to navigate · x to stop · enter to view · esc to close"
 		default:
-			hint = "↑/↓ to navigate · Enter to view · Esc to close"
+			hint = "↑/↓ to navigate · enter to view · esc to close"
 		}
 	}
 	f := Frame{RuleTok: theme.RuleDashed, Margin: 2, Hint: term.TruncateWith(hint, w-2, g.Ellipsis)}
@@ -869,7 +869,7 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 	kv := func(k, v string) {
 		body = append(body, "  "+th.Render(theme.Subtle, term.PadRight(k+":", 10))+term.TruncateWith(term.Sanitize(v, term.Inline), w-14, g.Ellipsis))
 	}
-	hint := "← to go back · x to stop · Enter/Space to close · Esc to close"
+	hint := "← to go back · x to stop · enter/space to close · esc to close"
 	switch r.kind {
 	case TaskShell, TaskMonitor:
 		var cmd, status string
@@ -889,7 +889,7 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 				}
 			}
 			if !c.Live() {
-				status, hint = "done", "← to go back · Enter/Space to close · Esc to close"
+				status, hint = "done", "← to go back · enter/space to close · esc to close"
 			}
 		} else if r.kind == TaskShell {
 			p := s.Background().Process(r.id)
@@ -898,7 +898,7 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 			}
 			cmd, status, started, ended = p.Command, procStatus(p), p.StartedAt, p.EndedAt
 			if !p.Running() {
-				hint = "← to go back · Enter/Space to close · Esc to close"
+				hint = "← to go back · enter/space to close · esc to close"
 			}
 		} else {
 			m := s.Background().Monitor(r.id)
@@ -910,7 +910,7 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 				cmd = p.Command
 			}
 			if !m.Active() {
-				hint = "← to go back · Enter/Space to close · Esc to close"
+				hint = "← to go back · enter/space to close · esc to close"
 			}
 		}
 		body = append(body, "  "+th.Render(theme.TextStrong, term.TruncateWith(term.Sanitize(r.label, term.Inline), w-2, g.Ellipsis)),
@@ -945,17 +945,17 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 		//	Prompt
 		//	<the delegation prompt, two lines>
 		//
-		//	← to go back · x to stop · f to foreground · Enter/Space to close · Esc to close
+		//	← to go back · x to stop · f to foreground · enter/space to close · esc to close
 		//
 		// `ctrl+x ctrl+k to stop all agents` joins while more than one
 		// agent runs (claude-code-subagents.md B12).
-		hint = "← to go back · Enter/Space to close · Esc to close"
+		hint = "← to go back · enter/space to close · esc to close"
 		if c.Live() {
-			hint = "← to go back · x to stop · f to foreground · Enter/Space to close · "
+			hint = "← to go back · x to stop · f to foreground · enter/space to close · "
 			if s.Agents().Running() > 1 {
 				hint += stopAllKeys(env) + " to stop all agents · "
 			}
-			hint += "Esc to close"
+			hint += "esc to close"
 		}
 		body = append(body, "  "+th.Render(theme.TextStrong, term.TruncateWith(term.Sanitize(c.Label(), term.Inline), w-2, g.Ellipsis)))
 		end := env.Now
@@ -1016,7 +1016,7 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 	}
 	if len(body) == 0 {
 		body = []string{"  " + th.Render(theme.Subtle, "This task is no longer listed.")}
-		hint = "← to go back · Esc to close"
+		hint = "← to go back · esc to close"
 	}
 	f := Frame{RuleTok: theme.RuleDashed, Margin: 2, Hint: term.TruncateWith(hint, w-2, g.Ellipsis)}
 	return f.Render(env, body, w, h)

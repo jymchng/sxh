@@ -704,7 +704,7 @@ func (d *Workflows) viewList(env Env, runs []*state.Workflow, w, h int) []string
 	body := []string{"  " + th.Render(theme.TextStrong, "Dynamic workflows")}
 	if len(runs) == 0 {
 		body = append(body, "", "  "+"No dynamic workflows yet", "  "+th.Render(theme.Subtle, "Ask Claude to run a workflow and it shows here"))
-		f := Frame{RuleTok: theme.RuleDashed, Margin: 2, Hint: "Esc to close"}
+		f := Frame{RuleTok: theme.RuleDashed, Margin: 2, Hint: "esc to close"}
 		return f.Render(env, body, w, h)
 	}
 	running := 0
@@ -732,11 +732,11 @@ func (d *Workflows) viewList(env Env, runs []*state.Workflow, w, h int) []string
 		label := term.PadRight(term.TruncateWith(term.Sanitize(wfLabel(r), term.Inline), avail, g.Ellipsis), avail)
 		body = append(body, "  "+marker+statusIcon(env, r.Status)+" "+label+"   "+th.Render(theme.Subtle, right))
 	}
-	hints := []string{"↑/↓ to navigate", "Enter to view"}
+	hints := []string{"↑/↓ to navigate", "enter to view"}
 	if cur := d.cur(env); cur != nil && cur.Running() {
 		hints = append(hints, "x to stop")
 	}
-	hints = append(hints, "s to save", "Esc to close")
+	hints = append(hints, "s to save", "esc to close")
 	f := Frame{RuleTok: theme.RuleDashed, Margin: 2, Hint: term.TruncateWith(strings.Join(hints, " · "), w-2, g.Ellipsis)}
 	return f.Render(env, body, w, h)
 }
@@ -1351,6 +1351,6 @@ func (d *Workflows) viewSave(env Env, w, h int) []string {
 	if d.exists != "" {
 		action = "overwrite"
 	}
-	f := Frame{RuleTok: theme.RuleDashed, Margin: 2, Hint: term.TruncateWith("Enter to "+action+" · Tab to switch scope · Esc to cancel", w-2, g.Ellipsis)}
+	f := Frame{RuleTok: theme.RuleDashed, Margin: 2, Hint: term.TruncateWith("enter to "+action+" · tab to switch scope · esc to cancel", w-2, g.Ellipsis)}
 	return f.Render(env, body, w, h)
 }

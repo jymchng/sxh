@@ -269,7 +269,7 @@ func (d *settingsErrorsDialog) View(env dialogs.Env, w, h int) []string {
 	for _, l := range d.sel.View(th, g, w) {
 		body = append(body, " "+l)
 	}
-	f := dialogs.Frame{RuleTok: theme.Warning, Margin: 2, Hint: "Enter to confirm · Esc to cancel"}
+	f := dialogs.Frame{RuleTok: theme.Warning, Margin: 2, Hint: "enter to confirm · esc to cancel"}
 	return f.Render(env, body, w, h)
 }
 

@@ -626,17 +626,17 @@ func (p *Picker) body(env dialogs.Env, w int, compact bool) []string {
 
 func (p *Picker) hint() string {
 	if p.o.FromConfig {
-		h := "Enter to confirm · Esc to go back"
+		h := "enter to confirm · esc to go back"
 		if p.o.CanRefresh {
-			h = "Enter to confirm · " + p.refreshHint() + " · Esc to go back"
+			h = "enter to confirm · " + p.refreshHint() + " · esc to go back"
 		}
 		return h
 	}
-	parts := []string{"s to use this session only", "Enter to save"}
+	parts := []string{"s to use this session only", "enter to save"}
 	if p.o.CanRefresh {
 		parts = append(parts, p.refreshHint())
 	}
-	return strings.Join(append(parts, "Esc to cancel"), " · ")
+	return strings.Join(append(parts, "esc to cancel"), " · ")
 }
 
 func (p *Picker) refreshHint() string {
@@ -886,7 +886,7 @@ func (e *Effort) body(env dialogs.Env, w int) []string {
 		}
 	}
 	// Claude Code 2.1.339: the Ultracode switch sits right of the track,
-	// "Tab to toggle" under it, the description of an active Ultracode
+	// "tab to toggle" under it, the description of an active Ultracode
 	// under the levels; one row (blank without it) before the level's
 	// line.
 	trackRow := pad + track.String()
@@ -915,7 +915,7 @@ func (e *Effort) body(env dialogs.Env, w int) []string {
 		}
 	}
 	if e.o.UltracodeAvailable {
-		labels.WriteString(strings.Repeat(" ", max(width-col, 0)) + "      " + th.Render(theme.Subtle, "Tab to toggle"))
+		labels.WriteString(strings.Repeat(" ", max(width-col, 0)) + "      " + th.Render(theme.Subtle, "tab to toggle"))
 	}
 	out = append(out, pad+labels.String())
 	if e.o.UltracodeAvailable && e.ultra {
@@ -949,14 +949,14 @@ func (e *Effort) body(env dialogs.Env, w int) []string {
 }
 
 // hint is Claude Code 2.1.339's binding list: "←/→ to adjust · s to use
-// this session only · Enter to save · Esc to cancel", or with a level
-// that is not saved "←/→ to adjust · Enter to use this session only · Esc
+// this session only · enter to save · esc to cancel", or with a level
+// that is not saved "←/→ to adjust · enter to use this session only · Esc
 // to cancel".
 func (e *Effort) hint() string {
 	if len(e.levels) > 0 && e.sessionOnlyChoice() {
-		return "←/→ to adjust · Enter to use this session only · Esc to cancel"
+		return "←/→ to adjust · enter to use this session only · esc to cancel"
 	}
-	return "←/→ to adjust · s to use this session only · Enter to save · Esc to cancel"
+	return "←/→ to adjust · s to use this session only · enter to save · esc to cancel"
 }
 
 func (e *Effort) Height(env dialogs.Env, w int) int {

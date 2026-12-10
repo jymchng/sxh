@@ -152,7 +152,7 @@ func TestViewShowsThePreviewInTheHighlightedTheme(t *testing.T) {
 	plain := ansi.Strip(full)
 	for _, want := range []string{"Theme", "Choose the text style that looks best with your terminal", "❯ ✔ Dark mode", "Auto (match terminal)",
 		`solar (custom) · unknown token "nope"`, "New custom theme…", ` 2 -   console.log("Hello, World!");`, ` 2 +   console.log("Hello, sxh!");`,
-		"accent", "✔ success", "✘ error", "Enter to select and save · Esc to cancel"} {
+		"accent", "✔ success", "✘ error", "enter to select and save · esc to cancel"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("view lacks %q:\n%s", want, plain)
 		}
@@ -210,7 +210,7 @@ func TestEditorSteps(t *testing.T) {
 	e := env()
 	ed := NewEditor(nil, "", "dark", "~/.sxh/themes", func(s string) bool { return s == "ocean" })
 	plain := func() string { return ansi.Strip(strings.Join(ed.View(e, 80, 30), "\n")) }
-	for _, want := range []string{"New custom theme", "Name: ▏my-theme", "based on dark · saved to ~/.sxh/themes/theme.json", "Esc to cancel"} {
+	for _, want := range []string{"New custom theme", "Name: ▏my-theme", "based on dark · saved to ~/.sxh/themes/theme.json", "esc to cancel"} {
 		if !strings.Contains(plain(), want) {
 			t.Fatalf("name step lacks %q:\n%s", want, plain())
 		}
@@ -218,7 +218,7 @@ func TestEditorSteps(t *testing.T) {
 	for _, r := range "Ocean" {
 		ed.HandleKey(e, tea.KeyPressMsg{Text: string(r)})
 	}
-	if !strings.Contains(plain(), "saved to ~/.sxh/themes/ocean-2.json") || !strings.Contains(plain(), "Enter to continue · Esc to cancel") {
+	if !strings.Contains(plain(), "saved to ~/.sxh/themes/ocean-2.json") || !strings.Contains(plain(), "enter to continue · esc to cancel") {
 		t.Fatalf("slug:\n%s", plain())
 	}
 	_, cmd := ed.HandleAction(e, keymap.SelectAccept, "enter")

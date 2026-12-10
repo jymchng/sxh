@@ -10,4 +10,4 @@
   ❯ 41m ago  rename the helper to parseConfig  ╰─────────────────────────────────────────────────────────────────────╯
   ⌕ rename the helper to parseConfig
 
-  ↑/↓ to navigate · ctrl+s to change scope · Enter to use · Esc to cancel
+  ↑/↓ to navigate · ctrl+s to change scope · enter to use · esc to cancel

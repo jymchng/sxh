@@ -72,7 +72,7 @@ func TestModelPickerSwitchesModelAndEffort(t *testing.T) {
 	}
 	f.mustContain("Select model", "1. Default (recommended)", "gateway · default provider", "2. gpt-6-luna ✔", "anthropic",
 		"3. claude-opus-5-5", "200k context", "$4/$20 per Mtok", "● High effort ←/→ to adjust",
-		"s to use this session only · Enter to save · Esc to cancel")
+		"s to use this session only · enter to save · esc to cancel")
 	f.mustNotContain("↑/↓ to navigate")
 	f.key("down")  // claude-opus (levels low, medium, high, max)
 	f.key("right") // high -> max
@@ -169,7 +169,7 @@ func TestEffortCommand(t *testing.T) {
 		t.Fatalf("slider not open: %q", f.topID())
 	}
 	f.mustContain("Effort", "Faster", "Smarter", "▲", "low", "medium", "high", "xhigh", "max",
-		"←/→ to adjust · s to use this session only · Enter to save · Esc to cancel")
+		"←/→ to adjust · s to use this session only · enter to save · esc to cancel")
 	f.mustNotContain("Default")
 	f.key("left")
 	f.key("enter")
@@ -209,7 +209,7 @@ func TestEffortRecords(t *testing.T) {
 	f.command("/effort")
 	f.key("right")
 	f.key("right")
-	f.mustContain(modelpick.MaxWarning[:40], "←/→ to adjust · Enter to use this session only · Esc to cancel")
+	f.mustContain(modelpick.MaxWarning[:40], "←/→ to adjust · enter to use this session only · esc to cancel")
 	f.key("esc")
 	wantRecord(t, f, "effort", "", "Cancelled", "", false)
 }

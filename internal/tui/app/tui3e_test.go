@@ -353,7 +353,7 @@ func TestCtrlRHistoryPicker(t *testing.T) {
 	}
 	f.typeText("flaky")
 	f.key("ctrl+r")
-	f.mustContain("Search prompts · everywhere", "❯ 9m ago   fix the flaky test in calc_test.py", "⌕ flaky", "Enter to use · Esc to cancel")
+	f.mustContain("Search prompts · everywhere", "❯ 9m ago   fix the flaky test in calc_test.py", "⌕ flaky", "enter to use · esc to cancel")
 	f.key("esc")
 	if f.m.dlg.Get("history-search") != nil || f.m.comp.Value() != "flaky" {
 		t.Fatalf("esc: draft %q", f.m.comp.Value())
@@ -362,7 +362,7 @@ func TestCtrlRHistoryPicker(t *testing.T) {
 	f.key("ctrl+u")
 	f.key("up")
 	f.key("ctrl+s") // session: none of these prompts
-	f.mustContain("Search prompts · session", "No prompts yet", "ctrl+s to change scope · Esc to cancel")
+	f.mustContain("Search prompts · session", "No prompts yet", "ctrl+s to change scope · esc to cancel")
 	f.key("ctrl+s")
 	f.key("ctrl+s")
 	f.key("up")

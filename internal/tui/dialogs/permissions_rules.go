@@ -882,18 +882,18 @@ func (d *Permissions) View(env Env, w, h int) []string {
 	if d.notice != "" {
 		list = append(list, "  "+th.Render(theme.Warning, term.Truncate(d.notice, max1(w-2))))
 	}
-	hint := "↓ to navigate · ←/→ to switch · / to search · Esc to close"
+	hint := "↓ to navigate · ←/→ to switch · / to search · esc to close"
 	switch {
 	case d.tab() == tabBlocked && d.o.BlockedRetry && d.autoBlocks() > 0:
-		hint = "↑/↓ to navigate · r to retry · Enter to approve · Esc to " + d.escLabel()
+		hint = "↑/↓ to navigate · r to retry · enter to approve · esc to " + d.escLabel()
 	case d.tab() == tabBlocked:
-		hint = "Enter to allow · ←/→ to switch · Esc to close"
+		hint = "enter to allow · ←/→ to switch · esc to close"
 	case d.tab() == tabAuto && !d.sent && d.list != nil:
 		hint = d.autoHint()
 	case d.tab() == tabWorkspace:
-		hint = "↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to close"
+		hint = "↑/↓ to navigate · ←/→ to switch · enter to select · esc to close"
 	case d.typing:
-		hint = "Type to filter · Enter to keep · Esc to clear"
+		hint = "Type to filter · enter to keep · esc to clear"
 	case d.sent:
 		hint = "Saving…"
 	}
@@ -1075,7 +1075,7 @@ func (d *Permissions) overlayView(env Env, w, h int) ([]string, bool) {
 	th, g := env.Theme, env.Glyphs
 	title := func(t string) string { return "  " + th.Render(theme.Suggestion, t) }
 	var body []string
-	hint := "Enter to confirm · Esc to cancel"
+	hint := "enter to confirm · esc to cancel"
 	switch {
 	case d.adding:
 		body = []string{title("Add " + d.effect() + " permission rule"), ""}
@@ -1084,7 +1084,7 @@ func (d *Permissions) overlayView(env Env, w, h int) ([]string, bool) {
 		if d.notice != "" {
 			body = append(body, "", "  "+th.Render(theme.Error, term.Truncate(d.notice, max1(w-2))))
 		}
-		hint = "Enter to submit · Esc to cancel"
+		hint = "enter to submit · esc to cancel"
 	case d.pick != nil && d.addRule != "":
 		body = []string{title("Add " + d.effect() + " permission rule"), "",
 			"  " + th.Render(theme.TextStrong, term.Sanitize(d.addRule, term.Inline)), "", "  Where should this rule be saved?"}

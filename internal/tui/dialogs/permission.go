@@ -102,9 +102,9 @@ const (
 	noLongLabel       = "No, and tell sxh what to do differently"
 	amendYesHolder    = "and tell sxh what to do next"
 	amendNoHolder     = "and tell sxh what to do differently"
-	hintAmend         = "Tab to amend · Esc to cancel"
-	hintConfirm       = "Enter to confirm · Esc to cancel"
-	hintAmending      = "Esc to cancel"
+	hintAmend         = "tab to amend · esc to cancel"
+	hintConfirm       = "enter to confirm · esc to cancel"
+	hintAmending      = "esc to cancel"
 	hintStopAgentsFmt = "%s twice to stop background agents"
 )
 
@@ -825,8 +825,8 @@ func (p *Permission) View(env Env, w, h int) []string {
 		warn = append(warn, term.Truncate(l, w))
 	}
 
-	// Claude Code 2.1.339's key row: "Tab to amend · Esc to cancel"
-	// ("Enter to confirm · Esc to cancel" for a fetch, "Esc to cancel"
+	// Claude Code 2.1.339's key row: "tab to amend · esc to cancel"
+	// ("enter to confirm · esc to cancel" for a fetch, "esc to cancel"
 	// while a comment is typed), and "ctrl+x ctrl+k twice to stop
 	// background agents" while one runs.
 	hint := hintAmend
@@ -851,7 +851,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 	case p.sent:
 		hint = "Sending decision…"
 	case p.editing:
-		hint = "Enter to approve the edited command · Esc to go back"
+		hint = "enter to approve the edited command · esc to go back"
 	case p.sel.Editing >= 0:
 		hint = hintAmending
 	}

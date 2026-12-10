@@ -109,7 +109,7 @@ func TestPermissionBashPane(t *testing.T) {
 		" ❯ 1. Yes",
 		"   2. No",
 		"",
-		" Tab to amend · Esc to cancel",
+		" tab to amend · esc to cancel",
 	}, "\n")
 	if got != want {
 		t.Fatalf("pane:\n%s\n--- want\n%s", got, want)
@@ -181,10 +181,10 @@ func TestPermissionAmendFieldView(t *testing.T) {
 	p := NewPermission(e, s.Approval("ap-1"), PermissionOptions{CanApprove: true})
 	// Claude Code 2.1.339: Tab on Yes shows "Yes, and tell Claude what to
 	// do next" (the placeholder), on No "No, and tell Claude what to do
-	// differently"; the key row is then "Esc to cancel".
+	// differently"; the key row is then "esc to cancel".
 	act(t, e, p, key("tab"))
 	if got := plain(p.View(e, 60, 40)); !strings.Contains(got, "❯ 1. Yes, and tell sxh what to do next\n") ||
-		!strings.Contains(got, "   2. No\n") || !strings.Contains(got, "\n Esc to cancel") || strings.Contains(got, "Tab to amend") {
+		!strings.Contains(got, "   2. No\n") || !strings.Contains(got, "\n esc to cancel") || strings.Contains(got, "tab to amend") {
 		t.Fatalf("amend view on Yes:\n%s", got)
 	}
 	// Moving away drops the field.
@@ -245,7 +245,7 @@ func TestPermissionShortPaneKeepsOptions(t *testing.T) {
 	for h := 10; h <= 16; h++ {
 		lines := p.View(e, 40, h)
 		got := plain(lines)
-		if len(lines) > h || !strings.Contains(got, "❯ 1. Yes") || !strings.Contains(got, "2. No") || !strings.Contains(got, "Esc to cancel") {
+		if len(lines) > h || !strings.Contains(got, "❯ 1. Yes") || !strings.Contains(got, "2. No") || !strings.Contains(got, "esc to cancel") {
 			t.Fatalf("h=%d (%d lines):\n%s", h, len(lines), got)
 		}
 	}
@@ -317,7 +317,7 @@ func TestHelpAndShortcuts(t *testing.T) {
 	e := env(state.New())
 	h := NewHelp([]HelpCommand{{Name: "help", Description: "Show help"}, {Name: "model", Description: "Switch", Unavailable: "needs daemon support (model_switch)"}}, nil)
 	got := plain(h.View(e, 80, 30))
-	for _, want := range []string{"Help  General   Commands", "Shortcuts", "/ for commands", "←/→ to switch · Esc to close"} {
+	for _, want := range []string{"Help  General   Commands", "Shortcuts", "/ for commands", "←/→ to switch · esc to close"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("help missing %q:\n%s", want, got)
 		}

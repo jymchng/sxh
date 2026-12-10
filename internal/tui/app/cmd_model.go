@@ -1062,7 +1062,7 @@ func (m *Model) confirmModelSwitch(c modelpick.Chosen, reason string, changes ma
 		PaneID: modelSwitchConfirmID, Heading: "Switch model?", HeadingTok: theme.Warning, RuleTok: theme.Warning,
 		Subtitle: sub,
 		Sel:      sel,
-		Hint:     "Enter to confirm · Esc to cancel",
+		Hint:     "enter to confirm · esc to cancel",
 		Choose: func(o dialogs.Option) tea.Cmd {
 			if o.Value != "yes" {
 				return back()

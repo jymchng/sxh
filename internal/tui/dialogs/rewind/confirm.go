@@ -213,7 +213,7 @@ func filesPhrase(files []string) string {
 	return base(0) + " and " + strconv.Itoa(len(files)-1) + " other files"
 }
 
-const confirmHint = "Esc to go back"
+const confirmHint = "esc to go back"
 
 func (c *Confirm) lines(env dialogs.Env, w int) []string { return c.build(env, w, 0) }
 

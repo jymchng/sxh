@@ -330,12 +330,12 @@ func (d *Dialog) notes(env dialogs.Env, w int) []string {
 
 func (d *Dialog) hint(w int, detail bool) string {
 	if len(d.data.Skills.Skills) == 0 {
-		return "Esc to close"
+		return "esc to close"
 	}
 	if len(d.list()) == 0 {
-		return "/ to search · Esc to close"
+		return "/ to search · esc to close"
 	}
-	return "Space to change · / to search · t to sort · Esc to close"
+	return "space to change · / to search · t to sort · esc to close"
 }
 
 func (d *Dialog) focused(env dialogs.Env) (Skill, bool) {

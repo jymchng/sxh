@@ -26,7 +26,7 @@ import (
 //	❯ No, exit
 //	  Yes, I accept
 //
-//	Enter to confirm · Esc to cancel
+//	enter to confirm · esc to cancel
 //
 // "No, exit" has the focus and ends the program with status 1; Esc ends
 // it with status 0; accepting is remembered (the user setting
@@ -109,6 +109,6 @@ func (d *BypassWarning) View(env Env, w, h int) []string {
 	for _, l := range d.sel.View(th, g, max1(w-1)) {
 		body = append(body, " "+l)
 	}
-	f := Frame{RuleTok: theme.Error, Margin: 2, Hint: "Enter to confirm " + g.Sep + " Esc to cancel"}
+	f := Frame{RuleTok: theme.Error, Margin: 2, Hint: "enter to confirm " + g.Sep + " esc to cancel"}
 	return f.Render(env, body, w, h)
 }

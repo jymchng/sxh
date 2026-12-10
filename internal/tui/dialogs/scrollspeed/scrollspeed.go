@@ -189,7 +189,7 @@ func lines(v float64) string {
 }
 
 func (d *Dialog) hint() string {
-	return "←/→ to adjust · r to reset to auto · Enter to save · Esc to cancel"
+	return "←/→ to adjust · r to reset to auto · enter to save · esc to cancel"
 }
 
 func (d *Dialog) body(env dialogs.Env, w, rows int) []string {

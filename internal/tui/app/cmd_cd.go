@@ -240,7 +240,7 @@ func (m *Model) dirTrustMenu(t dirTrust) *kit.Menu {
 			return out
 		},
 		Sel:  sel,
-		Hint: "Enter to confirm · Esc to cancel",
+		Hint: "enter to confirm · esc to cancel",
 		Choose: func(o dialogs.Option) tea.Cmd {
 			if o.Value != "yes" {
 				return t.no()

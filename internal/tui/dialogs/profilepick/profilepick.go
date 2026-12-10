@@ -272,7 +272,7 @@ func (d *Dialog) hint(w int, detail bool) string {
 	case w < 50:
 		return "Enter details · Esc close"
 	}
-	return "Enter for details · Esc to close"
+	return "Enter for details · esc to close"
 }
 
 // HandleAction: Enter on "No profile" clears the profile at once; other

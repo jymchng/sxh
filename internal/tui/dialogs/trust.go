@@ -238,7 +238,7 @@ func (t *Trust) View(env Env, w, h int) []string {
 	if t.err != "" {
 		body = append(body, Indent(th.Render(theme.Error, t.err), w, 1)...)
 	}
-	hint := "Enter to confirm · Esc to cancel"
+	hint := "enter to confirm · esc to cancel"
 	if t.sent {
 		hint = "Saving…"
 	}
@@ -350,7 +350,7 @@ func (d *MCPApproval) View(env Env, w, h int) []string {
 	for _, l := range d.sel.View(th, g, w) {
 		body = append(body, " "+l)
 	}
-	hint := "Enter to confirm · Esc to reject"
+	hint := "enter to confirm · esc to reject"
 	switch {
 	case d.inert:
 		hint = "Waiting for an approver · you are attached as " + nonEmptyStr(d.role, "observer")

@@ -37,4 +37,4 @@
     func main() {}             go
     Always copy full response  Skip this picker in the future (revert via /config)
 
-  Enter to copy · w to write to file · Esc to cancel
+  enter to copy · w to write to file · esc to cancel

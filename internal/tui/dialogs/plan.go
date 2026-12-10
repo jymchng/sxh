@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -252,7 +253,7 @@ func (p *Plan) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd
 	if p.disabled(env) {
 		return a == keymap.SelectAccept || a == keymap.SelectChoose || a == keymap.SelectPrev || a == keymap.SelectNext, nil
 	}
-	if p.typing(a, key) {
+	if p.typing(a, key) || p.startsFeedback(key) {
 		return false, nil // HandleKey types it
 	}
 	if a == keymap.SelectChoose && key == strconv.Itoa(p.feedbackIndex()+1) {
@@ -328,7 +329,7 @@ func (p *Plan) emptyView(env Env, w, h int) []string {
 			sug.Render("Yes, and switch to ")+sug.Merge(theme.Spec{Bold: true}).Render(exitPlanMode)+sug.Render(" for this session"), 1)
 	}
 	body = append(body, opts...)
-	hint := "Enter to confirm · Esc to cancel"
+	hint := "enter to confirm · esc to cancel"
 	switch {
 	case p.sel.Inert:
 		hint = "Waiting for an approver · you are attached as " + nonEmptyStr(p.o.Role, "observer")
@@ -341,8 +342,24 @@ func (p *Plan) emptyView(env Env, w, h int) []string {
 	return f.Render(env, body, w, h)
 }
 
-// HandleKey implements Dialog: typing on option 3 writes the feedback.
+// startsFeedback reports a key that, typed on another option, moves to
+// the feedback field and types there: Claude Code 2.1.341 sends words
+// typed while "Yes" is selected as feedback. Digits still pick their
+// option; arrows and Enter keep their meaning.
+func (p *Plan) startsFeedback(key string) bool {
+	if p.empty || p.sel.Cursor == p.feedbackIndex() {
+		return false
+	}
+	r := []rune(key)
+	return len(r) == 1 && !unicode.IsDigit(r[0]) && unicode.IsPrint(r[0]) && !unicode.IsSpace(r[0])
+}
+
+// HandleKey implements Dialog: typing on option 3 writes the feedback,
+// and a word typed on another option starts it.
 func (p *Plan) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	if !p.disabled(env) && p.startsFeedback(msg.String()) && msg.Text != "" {
+		p.sel.Cursor = p.feedbackIndex()
+	}
 	if p.disabled(env) || p.empty || p.sel.Cursor != p.feedbackIndex() {
 		return false, nil
 	}

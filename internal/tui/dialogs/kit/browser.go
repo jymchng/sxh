@@ -413,19 +413,19 @@ func (b *Browser) hint(w int, detail bool) string {
 	}
 	switch {
 	case detail && b.DocOnly:
-		return "↑/↓ to scroll · Esc to close"
+		return "↑/↓ to scroll · esc to close"
 	case detail && w < 50:
 		return "Enter select · Esc back"
 	case detail:
-		return "Enter to select · Esc to go back"
+		return "enter to select · esc to go back"
 	case b.Tabs != nil && w < 50:
 		return "←/→ tabs · Enter · Esc close"
 	case b.Tabs != nil:
-		return "←/→ to switch · Enter for details · Esc to close"
+		return "←/→ to switch · Enter for details · esc to close"
 	case w < 50:
 		return "Enter details · Esc close"
 	}
-	return "Enter for details · Esc to close"
+	return "Enter for details · esc to close"
 }
 
 func (b *Browser) flashLines(env dialogs.Env, w int) []string {

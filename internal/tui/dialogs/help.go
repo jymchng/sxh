@@ -244,9 +244,9 @@ func (d *Help) View(env Env, w, h int) []string {
 	if tall {
 		footer = append(footer, "", "  "+th.Render(theme.Subtle, "Something else? Use /feedback to report bugs or request features."))
 	}
-	hint := "←/→ to switch · Esc to close"
+	hint := "←/→ to switch · esc to close"
 	if d.searchOwnsEsc() {
-		hint = "Esc to clear"
+		hint = "esc to clear"
 	}
 	i := d.tabs.Index
 	switch {
@@ -480,5 +480,5 @@ func (d *Info) View(env Env, w, h int) []string {
 			}
 		}
 	}
-	return Frame{RuleTok: theme.Rule, Margin: 2, Hint: "Esc to close"}.Render(env, body, w, h)
+	return Frame{RuleTok: theme.Rule, Margin: 2, Hint: "esc to close"}.Render(env, body, w, h)
 }

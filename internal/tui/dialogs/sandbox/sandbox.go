@@ -408,16 +408,16 @@ func (d *Dialog) body(env dialogs.Env, w int) []string {
 func (d *Dialog) hint() string {
 	switch d.tab() {
 	case "Mode":
-		return "←/→ tab · ↑/↓ select · Enter to confirm · Esc to cancel"
+		return "←/→ tab · ↑/↓ select · enter to confirm · esc to cancel"
 	case "Overrides":
 		if d.st.Enabled {
-			return "←/→ tab · ↑/↓ select · Enter to confirm · Esc to cancel"
+			return "←/→ tab · ↑/↓ select · enter to confirm · esc to cancel"
 		}
 	}
 	if len(d.tabOf) < 2 {
-		return "Esc to close"
+		return "esc to close"
 	}
-	return "←/→ tab · Esc to close"
+	return "←/→ tab · esc to close"
 }
 
 func (d *Dialog) Height(env dialogs.Env, w int) int {

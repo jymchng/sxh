@@ -221,7 +221,7 @@ func (m *Model) confirmCacheMiss(kind, target string, overDraft bool, yes, no fu
 			return append(out, "")
 		},
 		Sel:    sel,
-		Hint:   "Enter to confirm · Esc to cancel",
+		Hint:   "enter to confirm · esc to cancel",
 		Choose: func(o dialogs.Option) tea.Cmd { return done(o.Value == "yes") },
 		Cancel: func() tea.Cmd { return done(false) },
 	})

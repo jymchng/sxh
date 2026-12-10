@@ -183,7 +183,7 @@ func TestDesktopPicker(t *testing.T) {
 	for _, s := range []string{
 		"  Import MCP servers from Claude Desktop\n  Found 3 MCP servers in Claude Desktop.\n\n",
 		"  ⚠ Some of these names are taken. If selected, those servers get a number added to the name.\n\n  Which servers do you want to import?\n\n",
-		"  ❯ ✔ alpha\n    ✔ beta\n    ◯ srv1   already exists\n      Import selected\n\n  ↑/↓ to navigate · Space to toggle · Enter to select · Esc to cancel",
+		"  ❯ ✔ alpha\n    ✔ beta\n    ◯ srv1   already exists\n      Import selected\n\n  ↑/↓ to navigate · space to toggle · enter to select · esc to cancel",
 		"    ✔ alpha\n    ◯ beta\n    ✔ srv1   already exists\n  ❯   Import selected\n\n  Importing…\n",
 		"\nImported 2 MCP servers to local config.\n",
 	} {
