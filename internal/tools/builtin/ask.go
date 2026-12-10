@@ -89,7 +89,8 @@ const askExtendedSchema = `{"type":"object","properties":{` +
 
 // AskOptions selects the host variant of AskUserQuestion: Extended
 // questions (config tools.ask_user_question.extended) and the preview
-// format ("markdown" or "html").
+// format ("markdown" or "html"; "" offers no option previews, as Claude
+// Code 2.1.339's terminal).
 type AskOptions struct {
 	Extended      bool
 	PreviewFormat string
@@ -101,10 +102,61 @@ func askDescriptionFor(o AskOptions) string {
 	if o.Extended {
 		d += askExtendedNote
 	}
-	if o.PreviewFormat == "html" {
+	switch o.PreviewFormat {
+	case "html":
 		return d + askPreviewFeatureHTML
+	case "markdown":
+		return d + preview
 	}
-	return d + preview
+	// Claude Code 2.1.339 offers option previews only when the host asks
+	// for them (previewFormat); its terminal does not (parity harness).
+	return d
+}
+
+// withoutOptionPreview drops the options' preview field from an
+// AskUserQuestion schema, keeping the order of the other fields: the
+// first "preview" key of the schema is that field (the annotations'
+// preview, which Claude Code keeps, comes later).
+func withoutOptionPreview(schema json.RawMessage) json.RawMessage {
+	s := string(schema)
+	i := strings.Index(s, `"preview":{`)
+	if i < 0 {
+		return schema
+	}
+	depth, end := 0, -1
+	for k := i + len(`"preview":`); k < len(s) && end < 0; k++ {
+		switch s[k] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				end = k + 1
+			}
+		case '"':
+			// Skip a string (descriptions may hold braces).
+			for k++; k < len(s) && s[k] != '"'; k++ {
+				if s[k] == '\\' {
+					k++
+				}
+			}
+		}
+	}
+	if end < 0 {
+		return schema
+	}
+	start := i
+	switch {
+	case end < len(s) && s[end] == ',':
+		end++
+	case start > 0 && s[start-1] == ',':
+		start--
+	}
+	out := json.RawMessage(s[:start] + s[end:])
+	if !json.Valid(out) {
+		return schema
+	}
+	return out
 }
 
 // NormalizeAskInput rewrites Claude Code's multiSelect into the
@@ -191,6 +243,9 @@ func NewAskUserQuestionWith(h InteractionHandler, o AskOptions) tools.Tool {
 	schema := ClaudeCodeSchema(ToolAskUserQuestion)
 	if o.Extended {
 		schema = json.RawMessage(askExtendedSchema)
+	}
+	if o.PreviewFormat == "" {
+		schema = withoutOptionPreview(schema)
 	}
 	return &interactionTool{handle: h, def: tools.Definition{
 		Name:        ToolAskUserQuestion,

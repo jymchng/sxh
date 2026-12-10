@@ -98,7 +98,10 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 			err = errors.New(msg)
 		}
 	}
+	existed := false
 	if err == nil {
+		_, statErr := os.Stat(loc.Real)
+		existed = statErr == nil
 		err = t.ws.WriteFileAt(loc.Real, a.Path, []byte(a.Content))
 	}
 	if err != nil {
@@ -108,11 +111,26 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	// new modification time).
 	cc, _ := tools.CallFrom(ctx)
 	recordRead(cc.SessionID, loc.Real, []byte(a.Content), 0, 0, false)
+	out := fmt.Sprintf(writeCreated, a.Path) + noteStateCurrent
+	if existed {
+		out = fmt.Sprintf(fileUpdated, a.Path) + noteStateCurrent
+	}
 	return tools.Result{
-		Output: fmt.Sprintf("wrote %d bytes to %s", len(a.Content), a.Path),
+		Output: out,
 		Data:   map[string]any{"path": a.Path, "size": len(a.Content)},
 	}, nil
 }
+
+// The results of Write and Edit, as Claude Code 2.1.339 words them
+// (parity harness, 2026-12-09).
+const (
+	writeCreated   = "File created successfully at: %s"
+	fileUpdated    = "The file %s has been updated successfully."
+	fileUpdatedAll = "The file %s has been updated. All occurrences were successfully replaced."
+	// noteStateCurrent ends a successful write: the written text is in
+	// the model's context.
+	noteStateCurrent = " (file state is current in your context \u2014 no need to Read it back)"
+)
 
 // editFile performs exact string replacement inside a file.
 type editFile struct{ ws *workspace.Workspace }
@@ -275,16 +293,21 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	recordRead(cc.SessionID, loc.Real, []byte(updated), 0, 0, false)
 	out := map[string]any{"path": a.Path}
 	if !p.exists {
-		return tools.Result{Output: fmt.Sprintf("created %s", a.Path), Data: out}, nil
+		return tools.Result{Output: fmt.Sprintf(writeCreated, a.Path) + noteStateCurrent, Data: out}, nil
 	}
 	if a.OldString != "" {
 		if hunks := editHunks(p.content, p.old, p.repl, a.ReplaceAll); hunks != nil {
 			out["edit"] = editData(a.Path, hunks, p.n)
 		}
 	}
-	msg = fmt.Sprintf("edited %s", a.Path)
+	msg = fmt.Sprintf(fileUpdated, a.Path)
+	if a.ReplaceAll {
+		msg = fmt.Sprintf(fileUpdatedAll, a.Path)
+	}
 	if p.stale {
 		msg += noteStaleRecovered
+	} else {
+		msg += noteStateCurrent
 	}
 	return tools.Result{Output: msg, Data: out}, nil
 }

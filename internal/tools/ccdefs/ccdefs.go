@@ -19,7 +19,9 @@ import (
 // schemas from it, so that a model sees what Claude Code shows it
 // (owner decision 2026-12-07). Where sxh lacks a feature a text
 // describes, the tool edits the text (ccText's replacements), and
-// docs/cc-parity/tool-audit.md lists each edit.
+// docs/cc-parity/tool-audit.md lists each edit. Texts the parity
+// harness found changed in 2.1.339 are updated in place (Agent's model
+// parameter).
 //
 //go:embed tools.json
 var claudeCodeToolsJSON []byte

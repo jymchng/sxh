@@ -48,7 +48,7 @@ func TestFileToolsLifecycle(t *testing.T) {
 	_, reg := testWorkspace(t)
 
 	res := run(t, reg, "Write", `{"path":"src/main.go","content":"package main\n"}`)
-	if res.IsError || !strings.Contains(res.Output, "wrote") {
+	if res.IsError || res.Output != "File created successfully at: src/main.go (file state is current in your context — no need to Read it back)" {
 		t.Fatalf("write: %+v", res)
 	}
 	res = run(t, reg, "Read", `{"path":"src/main.go"}`)
@@ -56,7 +56,7 @@ func TestFileToolsLifecycle(t *testing.T) {
 		t.Fatalf("read: %+v", res)
 	}
 	res = run(t, reg, "Edit", `{"path":"src/main.go","old_string":"main","new_string":"app"}`)
-	if res.IsError {
+	if res.IsError || res.Output != "The file src/main.go has been updated successfully. (file state is current in your context — no need to Read it back)" {
 		t.Fatalf("edit: %+v", res)
 	}
 	if out := run(t, reg, "Read", `{"path":"src/main.go"}`).Output; !strings.Contains(out, "app") {
