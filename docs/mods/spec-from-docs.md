@@ -231,3 +231,228 @@ with their error texts:
 - The folder is deleted once older than `cleanupPeriodDays`; copy the mod out
   and use `--plugin-dir` to keep it [create#use-the-mod-in-other-sessions].
 
+## 3. Hooks: the `on` function, `next`, matchers, order, failure
+
+### 3.1 Signature and chain [events#how-a-hook-handles-an-event; create#how-the-example-mod-works]
+
+- `on(eventName, handler)` or `on(eventName, matcher, handler)`; returns a
+  registration with `.catch(handler)`.
+- `handler($, e, next)`: `$` = mods API, `e` = the event input as plain data,
+  `next` = the next handler. Hooks on one event form a **middleware chain**;
+  the last `next` reaches Claude Code's own behaviour. `next(e)` resolves to
+  the result.
+- `next` also carries properties the docs name: `next.origin`
+  (`{ plugin, tier }`; `{ plugin: 'engine', tier: 'core' }` for Claude Code's
+  own actions), `next.called`, `next.error.kind` (`'throw'`, `'timeout'`, ...)
+  in a `.catch`, `next.signal` (an `AbortSignal` aborted when the event is
+  abandoned, e.g. the user interrupts), `next.event` (the event name, useful
+  with wildcards), `next.to` (skip other mods' hooks; only for mods in the
+  `prepend` or `append` tier) [events; api#stop-background-work; reference#skip-other-mods-hooks-with-nextto].
+  The reference says "search `type Next<`" for the full list.
+- Streaming events (e.g. `turn.step`) take an **async generator** hook:
+  `const result = yield* next(e)` forwards streamed pieces and evaluates to
+  the finished result [events#follow-a-turn].
+
+### 3.2 Matchers [events#filter-which-events-a-hook-handles]
+
+- An object whose fields are compared with the event's; all must match. A
+  field value may be a literal, an array of allowed values, or a RegExp.
+- Wildcard event names: `'classic.*'` (every settings hook event), `'ui.*'`,
+  `'*'` (most events, not telemetry).
+- Hooking **other mods'** drawings and controls needs `plugin` in the matcher
+  (`{ plugin: 'other-mod' }` without marketplace, or `{ plugin: '*' }`).
+  Without it, hooks on `ui.press`, `ui.input`, `ui.select`, `ui.focus` do not
+  run for other mods' controls, and a `ui.render` hook skips other mods'
+  panes and above-prompt rows. A wildcard with no matcher (`on('*')`,
+  `on('ui.*')`) still runs for every mod; a wildcard with a matcher needs
+  `plugin` too. `{ plugin: '*' }` needs v2.1.323+ (before: no-`plugin` ran
+  for every mod; workaround `{ plugin: /./ }`).
+- `tool.check` matcher may include `isReadOnly: true`; `isReadOnly: false`
+  never matches (the field is absent rather than false) [events#filter-a-toolcheck-hook-by-whether-the-call-is-read-only].
+- Same event twice without a matcher is a load error (2.2).
+
+### 3.3 Order of mods [events#the-order-mods-run-in]
+
+The first mod is outermost (sees the event first and the result last, and
+decides whether the others run). Chain order:
+
+1. built-in guard `sec-default@builtin` (when it loads), then mods in managed
+   `prependPlugins`, then other mods that count as the organization's and are
+   not in `appendPlugins`;
+2. mods the user installs (a mod runs before the mods it lists in
+   `dependencies`);
+3. mods in `appendPlugins`;
+4. other built-in mods.
+
+Within one module, hooks run in `on` call order.
+
+Settings `PreToolUse` hooks: managed ones run **before** the first mod's
+`tool.call` hook (a managed block means no mod `tool.call` hook runs); all
+other settings/plugin `PreToolUse` hooks run after the last mod calls `next`,
+as part of Claude Code's own behaviour (a mod that answers without `next`
+prevents them; a mod that calls `next` sees their decision in the result).
+`tool.check` fires after `PreToolUse` hooks.
+
+### 3.4 Failure [events#handle-a-hook-that-fails; reference#limits]
+
+- A hook that throws, times out, or returns the wrong shape (with no
+  `.catch`): if it failed **before** calling `next`, it is skipped and the next
+  handler runs in its place; if **after** `next` resolved, that result stands.
+  A `ui.render` hook whose tree does not validate counts as wrong shape.
+- One line names mod, event and reason: `my-mod: tool.call hook skipped: threw Error: boom`.
+- `.catch(handler)` receives the same event; `next.called` tells whether the
+  hook had already called `next` (then `next(e)` returns that result without
+  re-running); `next.error.kind`. Fail-closed refusals per event:
+  `tool.call` → `{ deny }`, `prompt.submit` → `{ drop }`, `config.set` →
+  `{ deny }`, `tool.check` → `{ decision: 'deny', reason }`,
+  `plugin.register` → `{ refuse }` (the last two hold even after `next`
+  resolved). If the `.catch` itself fails, the hook is skipped as if it had
+  no handler.
+- Time limits: hook own execution time 40 s (v2.1.339+; 10 s before), not
+  counting time inside `next` or `$` calls other than `$.clock.sleep`;
+  `prompt.edit` 50 ms; all `ui.key` hooks for one key press 50 ms combined;
+  `.catch` 15 s (v2.1.339+; 1 s before). Time waiting inside `$.ui.ask` does
+  not count; time awaiting your own promise does.
+
+## 4. Events
+
+The prose documents these events (the full list is in the `.d.ts`):
+
+### 4.1 Lifecycle
+
+| Event | Facts |
+| :- | :- |
+| `session.start` | Fires when the session starts, before the first prompt, and **again on each reload**. Claude Code waits for it before the first prompt, so register commands and tools here [api#add-a-command-or-a-tool; create]. |
+| `session.end` | All `session.end` hooks together get the SessionEnd hook budget (1.5 s default), counted from when settings `SessionEnd` hooks finish [reference#limits]. |
+| `plugin.register` | Fires when a mod registers (admin policy mods). Return `{ refuse: reason }`; on v2.1.326+ the other mod's whole plugin stays out. `$` calls in it wait at most 10 s, not counting `$.ui.ask` [events; reference#limits; admin]. |
+| `engine.create` | Where a mod adds a namespace to `$` (see 5.13) [reference#namespaces-you-add]. |
+| `agent.spawn` | A subagent or agent-team teammate is about to start; `next({ ...e, model })` picks its model. Also fires (v2.1.299+) when a finished/stopped subagent is resumed (e.g. by SendMessage): then `e.resume = { agentId }`; return `{ deny: reason }` to refuse (SendMessage result reads `a plugin declined the resume:` + reason); changes passed to `next` on a resume are ignored [reference#subagent-starts]. |
+| `telemetry.log` | A telemetry record is about to be logged. Must be registered with `{ to: 'collector' }` or `claude plugin validate` fails; not matched by `'*'`. Under the guard, runs only for organization mods (v2.1.328+) [reference#telemetry]. |
+
+### 4.2 Tool calls
+
+- **`tool.call`** [events#guard-or-change-a-tool-call]: fires when Claude Code
+  is about to run a tool, including subagent calls and MCP tools. `e.tool` is
+  the name; the tool's arguments are fields of `e` (`e.command`,
+  `e.file_path`). `next(e)` runs the permission check and then the tool.
+  Returns: `next(e)` (pass), `next(changed)` (rewrite), `{ deny: reason }`
+  without `next` (Claude reads it as the tool result; no permission prompt),
+  `{ result }` without `next` (answer in the tool's place; for built-ins use
+  the tool's own result shape), call `next` twice (retry), `{ deny }` after
+  `await next(e)` (withhold the result; nothing undone; prefixed by a note
+  like `Bash ran, and a plugin withheld its result:`). The result has
+  `deny` or `isError` when refused/failed.
+- **`tool.check`** [events#approve-or-refuse-a-tool-call-before-the-user-is-asked]:
+  the permission decision. `e.input` holds the arguments. `await next(e)`
+  gives Claude Code's decision `{ decision: 'allow'|'ask'|'deny', ... }` with
+  no prompt shown while it runs. Return your own `{ decision, reason }`.
+  Fires after `PreToolUse` hooks, before the permission prompt, the auto-mode
+  classifier, or a `PermissionRequest` hook. In plan mode, for non-read-only
+  calls, the hook can tighten but not loosen. `e.isReadOnly` (v2.1.304+) is
+  `true` when the tool reports the call read-only (Read, Grep, Glob,
+  WebSearch always; Bash when the built-in read-only check passes; MCP when
+  `readOnlyHint` is true; WebFetch and Agent also report read-only), else
+  absent.
+- **`tool.describe`**, **`tool.offer`** [reference#send-a-changed-...]:
+  change a tool's description / whether it is offered. After
+  `$.ui.invalidate('tool.describe')` return `{ description, breakPromptCache: true }`;
+  after `$.ui.invalidate('tool.offer')` return `{ isOffered, breakPromptCache: true }`
+  (v2.1.331+). `breakPromptCache` needs v2.1.321+.
+- Tool calls the API runs itself (server tools such as the advisor) fire no
+  `tool.call`/`tool.check`; see `result.serverToolUses` on `turn.step`.
+
+### 4.3 Prompts and what Claude reads
+
+- **`prompt.submit`** [events#rewrite-or-add-to-a-prompt]: `e.text`;
+  `next({ ...e, text })` rewrites (transcript and history show the new text);
+  `next({ ...e, context: [...(e.context ?? []), extra] })` adds text only
+  Claude reads, after the prompt; `{ drop: reason }` without `next` stops it
+  (text returns to the input, user sees `Prompt dropped by a hook:` +
+  reason). A drop after `next` was answered fails the hook
+  (`a drop after its next() was answered`). Not fired for the `/command` of a
+  skill with `context: fork`. `e.command` is set for slash commands
+  (v2.1.299+); hooks rewriting `text` should skip those. Drop reason limit
+  4,096 chars (cut, v2.1.292+).
+- **`prompt.edit`**: exists, with a 50 ms hook limit [reference#limits]. No
+  prose description.
+- **`prompt.section`** (each system prompt section), **`prompt.context`**
+  (context sent with the first message), **`skill.prompt`** (a skill's text;
+  `e.pluginName`, `e.path` v2.1.299+) [events#change-system-prompt-context-or-skill-text].
+  To change a section mid-conversation: `$.ui.invalidate('prompt.section')`
+  and return `{ text, breakPromptCache: true }`; without the flag Claude keeps
+  the saved text until a new conversation or compaction; the change reaches
+  Claude next turn and the prompt cache restarts [reference#send-a-changed-system-prompt-section...].
+
+### 4.4 Commands and configuration
+
+- **`command.run`** [api#add-a-command]: `e.command`, `e.args` (text after the
+  name, or `''`). Answer with `{ text }` (printed after the plugin's name and
+  read by Claude), `{}` (print nothing), `{ text, isTextDisplayOnly: true }`
+  (Claude does not read it; needs no `next` call, no `immediate`, v2.1.326+),
+  `{ exitCode: 0..255 }` for `claude -p "/cmd"` (command must be the whole
+  prompt; ignored with `--output-format stream-json`). Change args with
+  `next({ ...e, args })`.
+- **`config.set`**: guardable with `{ deny: reason }` (reason limit 4,096)
+  [events#handle-a-hook-that-fails; reference#limits]. No prose description.
+- **`settings.read`** [events#change-or-refuse-a-settings-read]: fires for a
+  mod's `$.settings.read` and (v2.1.304+) for Claude Code's own merge (after
+  the session's mods load, again when settings or plugins change). Fields:
+  `e.layers` = `[{ source, settings }]` lowest precedence first among
+  `plugin, user, project, local, flag, policy` (empty in `claude plugin test`);
+  `e.source` when a mod asked for one source. `next(e)` → `{ value }` or
+  `{ deny }`. Return `{ value }` (replaces each changed key's whole value if
+  it fits the key's schema; build it from `next`'s value since omitted keys
+  become unset; per-source keys such as `env` are unaffected) or
+  `{ deny: reason }` (session keeps pre-hook merge; the mod's call rejects with
+  `<calling mod>: $.settings.read: <reason>`). `next.origin` tells Claude
+  Code's read (`engine`/`core`) from a mod's. Under the guard it may be
+  skipped for user mods (debug log `settings.read bypassed by cc-plugin-sec-default`).
+
+### 4.5 Turns [events#follow-a-turn]
+
+| Event | When | Fields / returns |
+| :- | :- | :- |
+| `turn.start` | a turn begins | `e.turnId`; `e.agentId` for a subagent (v2.1.299+). Observe. |
+| `turn.step` | about to send one model request (several per turn) | async generator; `yield* next({ ...e, model })` reroutes (aliases resolved from v2.1.309); can answer without calling the model. `result.usage` = `input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`, plus `model`; `result.serverToolUses` (v2.1.290+). `e.agentId` for subagents. |
+| `turn.complete` | turn ended (incl. interrupted) | `e.isAborted`, `e.reason` in `answer|aborted|refusal|error`, `e.answer`, `e.durationMs`, `e.usage`, `e.agentId`. In the main conversation return `{ text }` to show a line under the answer. |
+
+### 4.6 Messages between sessions [api#send-and-receive-messages-between-sessions]
+
+| Event | When | Fields |
+| :- | :- | :- |
+| `session.receive` | a message arrives, before Claude reads it | `e.text`, `e.origin.kind` (`peer`, `peer-send-message`, `task-notification`, `scheduled-trigger`); return `{ consumed: reason }` to hide it from Claude |
+| `session.send` | a message is about to leave (SendMessage tool or a mod) | `e.to`, `e.text`, `e.origin.kind` = `model` or `plugin` |
+
+Messages refused by the session's inbound policy never reach the hook;
+messages held for approval do. `next(e)` rejects when not delivered. The
+sender's name is sender-supplied; do not trust it.
+
+### 4.7 Settings hook events [events#handle-the-settings-hook-events]
+
+Every settings hook event is available with the `classic.` prefix
+(`classic.Stop`, `classic.PreToolUse`, `classic.Notification`, ...). On
+`classic.PreToolUse`, `e` is the tool call (`e.tool` + argument fields);
+elsewhere `e` has the fields the settings hook reads on stdin. Returning
+`next(e)` lets settings hooks still run. Under the guard, these hooks in a
+user-installed mod do not run.
+
+### 4.8 Interface events
+
+`ui.render`, `ui.press`, `ui.input`, `ui.select`, `ui.focus`, `ui.key`
+(v2.1.333+), `ui.pointer`, `ui.resolve`, `ui.notify`, `ui.open` and others:
+see section 6.
+
+### 4.9 Mods API calls are events [reference#mods-api-calls; api#reach-files-processes-and-the-network]
+
+Every `$` method is also an event named `namespace.method` (`fs.read`,
+`model.complete`, `ui.open`, `http.fetch`, `process.spawn`, ...). A hook may
+return `next(e)`, `{ deny: reason }` or `{ value }`. Some fire for Claude
+Code's own actions too (check `next.origin.plugin === 'engine'`). This is how
+an organization restricts what mods reach. `http.fetch` for Claude Code's own
+requests (v2.1.321+): `next.origin = { plugin: 'engine', tier: 'core' }`,
+`e.init.compress` (body compressed after the hook; set `undefined` to send
+uncompressed), `value.isStreaming: true` with empty `value.text`; only
+organization mods see these under the guard. Refusing `$.process.spawn` after
+output rejects with `$.process.spawn started, and a plugin withheld its result:`
+or `$.process.spawn ran, and a plugin withheld its result:` + reason.
+
