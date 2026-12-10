@@ -5994,7 +5994,7 @@
     "impl": "internal/application/keyfp.go, turns.go (fingerprint on the first turn); cmd/sxh (--allow-account-switch, refusal); model.list key_fingerprint, key_fingerprint_at_start",
     "notes": "Owner decision on Q2 (API keys stand in for accounts).",
     "status": "done",
-    "tests": "internal/application: TestKeyFingerprint; cmd/sxh: TestKeySwitchRefusal, TestOptionsMatchClaudeCode"
+    "tests": "internal/application: TestKeyFingerprint; internal/application/settingskeys: TestFirstTurnRecordsKeyFingerprint; cmd/sxh: TestKeySwitchRefusal, TestOptionsMatchClaudeCode"
   },
   "NET-30": {
     "impl": "internal/mcp/oauth.go (callbackListener)",
