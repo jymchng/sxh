@@ -39,6 +39,6 @@ func (s *Services) worktreeCtx(ctx context.Context, sessionID, workspacePath str
 }
 
 // ModsWorktreeHook wraps a session's worktree hooks in the mods'
-// vcs.isolate and vcs.release (set by internal/mods/events); inner is
+// vcs.isolate and vcs.release (set by internal/mods/engine); inner is
 // the settings hooks' (nil when none).
 var ModsWorktreeHook func(ctx context.Context, sessionID, workspacePath string, inner workspace.WorktreeHook) workspace.WorktreeHook

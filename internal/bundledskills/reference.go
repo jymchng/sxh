@@ -265,6 +265,19 @@ type SessionFacts interface {
 	SessionID() string
 }
 
+// TerminalFacts says whether a terminal draws the session (the
+// plugin-authoring skill words its surface paragraph by it).
+type TerminalFacts interface {
+	Terminal() bool
+}
+
+// terminalParagraph is the surface paragraph of a session a terminal
+// draws (Claude Code 2.1.339, docs/mods/captures/skill-prompt-as-rendered.txt).
+const terminalParagraph = "THIS SESSION is drawn in a terminal. A pane the person opened seats at any width; one opened unasked seats from 144 columns, or 110 as `$.ui.open`'s doc says, and waits below that. Where hot reloading is off as nobody could be asked, `sxh --plugin-dir <mod folder>` starts a session with the mod loaded."
+
+// printParagraph is the one of a session no terminal draws.
+const printParagraph = "THIS SESSION draws in no terminal of its own: a program started it, and a pane is seated by a surface it attaches, if any. Where hot reloading is off as nobody could be asked, the mod loads in a session started with `--plugin-dir <mod folder>`, or one with the folder named in `CLAUDE_CODE_PLUGIN_DIRS`."
+
 func pluginAuthoring() Skill {
 	return Skill{
 		Name:            "plugin-authoring",
@@ -277,11 +290,13 @@ func pluginAuthoring() Skill {
 
 // pluginAuthoringPrompt is Claude Code's text with the skill's folder
 // and the session's mods folder (<user dir>/dev-mods/<session>). Claude
-// Code words one paragraph by the session's surface; sxh, which has no
-// mod engine, always uses the one for a session no terminal draws (the
-// print-mode text).
+// Code words one paragraph by the session's surface: a terminal's, or
+// the one for a session no terminal draws (the print-mode text).
 func pluginAuthoringPrompt(e Env) string {
-	mods, sid := "~/.sxh", ""
+	mods, sid, terminal := "~/.sxh", "", false
+	if t, ok := e.Facts.(TerminalFacts); ok {
+		terminal = t.Terminal()
+	}
 	if e.Facts != nil {
 		if d := e.Facts.UserDir(); d != "" {
 			mods = d
@@ -296,5 +311,9 @@ func pluginAuthoringPrompt(e Env) string {
 		dir = "plugin-authoring"
 	}
 	r := strings.NewReplacer("{{MODS}}", mods, "{{DIR}}", dir)
-	return withRequest(r.Replace(text("plugin-authoring/prompt.md")), e.Args)
+	body := r.Replace(text("plugin-authoring/prompt.md"))
+	if terminal {
+		body = strings.Replace(body, printParagraph, terminalParagraph, 1)
+	}
+	return withRequest(body, e.Args)
 }

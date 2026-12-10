@@ -1,4 +1,4 @@
-// Package events raises area 2's engine events (docs/mods/sxh-plan.md
+// Package engine raises area 2's engine events (docs/mods/sxh-plan.md
 // §5) where sxh's engine does what they describe, through the seams in
 // internal/tools, internal/hooks and internal/extensions: the tool
 // events (tool.call, tool.check, tool.run, tool.list, tool.describe,
@@ -11,7 +11,7 @@
 // (host.Sessions); a subagent's events go to its root's host with
 // agentId. Where no host is open, or no hook selects an event, sxh does
 // what it did before mods.
-package events
+package engine
 
 import (
 	"context"
@@ -106,10 +106,10 @@ var app atomic.Pointer[application.Services]
 
 func (*module) Name() string                  { return "mods-engine" }
 func (*module) Recover(context.Context) error { return nil }
-func (*module) Close(context.Context) error   { nouns.Bind(nil); return nil }
+func (*module) Close(context.Context) error   { nouns.BindEngine(nil); return nil }
 func (*module) Init(s *application.Services) error {
 	app.Store(s)
-	nouns.Bind(&engine{s: s})
+	nouns.BindEngine(&engine{s: s})
 	tools.ModsCall = modsCall
 	tools.ModsCheck = modsCheck
 	tools.ModsRun = modsRun

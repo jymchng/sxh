@@ -6,7 +6,7 @@ import (
 )
 
 // The mods seam (docs/mods/sxh-plan.md §5, area 2): the hooks modules'
-// tool events wrap a call at three places. internal/mods/events sets the
+// tool events wrap a call at three places. internal/mods/engine sets the
 // functions; each is nil, or passes through at once, when no mod hooks
 // the event.
 

@@ -54,7 +54,7 @@ func (m *Model) spinner() statusline.SpinnerRow {
 		start, r.Now = m.pending.at, m.now
 		turnID = m.pending.turnID
 	}
-	r.Verb = anim.SpinnerVerb(turnID, m.o.PlainVerbs, m.o.SpinnerVerbs)
+	r.Verb = anim.SpinnerVerb(turnID, m.plainVerbs(), m.o.SpinnerVerbs)
 	if v := m.taskSpinnerVerb(); v != "" && turnID != "" {
 		r.Verb = v
 	}
@@ -101,7 +101,7 @@ func (m *Model) spinner() statusline.SpinnerRow {
 			r.Anim.LastActivity = m.toServer(st.LastActivity)
 		}
 	}
-	if m.o.PlainVerbs {
+	if m.plainVerbs() {
 		r.Verb, r.Phase = plainLabel(m, t, st, r.Phase)
 	}
 	// A durable item of the turn (a tool call, a result) is activity too.

@@ -152,10 +152,10 @@ func (s *Services) CompactionHooks() CompactionHooks {
 	defer s.ext.mu.RUnlock()
 	for _, m := range s.ext.modules {
 		if h, ok := m.(CompactionHooks); ok {
-			return h
+			return modsCompaction{s: s, next: h} // mods: session.compact first
 		}
 	}
-	return nil
+	return modsCompaction{s: s}
 }
 
 // SideAgentHooks is implemented by the module that runs SubagentStop

@@ -4,7 +4,7 @@ import "context"
 
 // The mods seam (docs/mods/sxh-plan.md §5, area 2): commands a hooks
 // module registers ($.command.register), the command.describe and
-// command.run events, and skill.prompt. internal/mods/events sets the
+// command.run events, and skill.prompt. internal/mods/engine sets the
 // functions; nil means no mod is loaded.
 
 // ModCommand is a command a mod registered, as the typeahead lists it.

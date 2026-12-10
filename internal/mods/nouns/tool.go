@@ -53,8 +53,8 @@ var bound atomic.Pointer[engineBox]
 
 type engineBox struct{ e Engine }
 
-// Bind sets the daemon's engine (nil unbinds).
-func Bind(e Engine) {
+// BindEngine sets the daemon's engine (nil unbinds).
+func BindEngine(e Engine) {
 	if e == nil {
 		bound.Store(nil)
 		return

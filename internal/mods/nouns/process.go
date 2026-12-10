@@ -42,8 +42,6 @@ func init() {
 	host.RegisterEvent(host.EventSpec{Name: "process.spawn", Kind: host.OpEvent, Streaming: true, Pinned: []string{"child"}})
 }
 
-func noArgs(*host.Call) (host.Value, error) { return jsrt.NewObject(), nil }
-
 // Process bounds.
 const (
 	processDefaultTimeout = 30 * time.Second

@@ -70,7 +70,12 @@ func (s *Services) TurnSubmit(ctx context.Context, sessionID, input, idemKey str
 // system notices): the turn starts at once when the session is idle and
 // is queued otherwise.
 func (s *Services) EnqueueInput(ctx context.Context, sessionID, input string, source string, meta map[string]string) (*turn.Turn, error) {
-	return s.TurnSubmitWith(ctx, SubmitOptions{SessionID: sessionID, Input: input, Queue: true, Source: source, Meta: meta})
+	opts := SubmitOptions{SessionID: sessionID, Input: input, Queue: true, Source: source, Meta: meta}
+	var err error
+	if opts.Input, err = s.modsReceive(ctx, opts); err != nil { // mods: session.receive
+		return nil, err
+	}
+	return s.TurnSubmitWith(ctx, opts)
 }
 
 // TurnSubmitWith submits a turn. The decision between starting, queueing
@@ -154,6 +159,17 @@ func (s *Services) TurnSubmitWith(ctx context.Context, opts SubmitOptions) (*tur
 			return nil, fmt.Errorf("%w: %s", ErrConflict, u.Message())
 		}
 	}
+	// Mods: session.start is awaited before the first prompt, and the
+	// prompt.submit hooks may rewrite, attach to or drop the prompt.
+	if tr, err, done := s.modsPromptSubmit(ctx, sess, opts); done {
+		return tr, err
+	}
+	return s.turnSubmitEnter(ctx, sess, opts)
+}
+
+// turnSubmitEnter enters a submission into the session (prompt.submit's
+// core): it starts its turn or queues it.
+func (s *Services) turnSubmitEnter(ctx context.Context, sess *session.Session, opts SubmitOptions) (*turn.Turn, error) {
 	opts.Input = s.withInitialPrompt(ctx, sess, opts)
 	res, err := s.askActorWithin(ctx, opts.SessionID, cmdSubmit{opts: opts}, s.turnStartAskTimeout())
 	if err != nil {

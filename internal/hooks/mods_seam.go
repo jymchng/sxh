@@ -8,7 +8,7 @@ import (
 // The mods seam (docs/mods/sxh-plan.md §5, area 2): a hooks module may
 // hook any settings hook event as classic.<Event>, standing in the same
 // chain as the settings hooks ("the settings hooks below fold into one
-// of these"). internal/mods/events sets ModsClassic; with no mod loaded
+// of these"). internal/mods/engine sets ModsClassic; with no mod loaded
 // it is nil or answers core at once.
 
 // ModsClassicFunc raises classic.<event> for one run of the event's

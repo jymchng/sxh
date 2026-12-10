@@ -406,7 +406,7 @@ func (s *Services) WorkspaceGitStatus(ctx context.Context, sessionID string) (wo
 // ModsGitStatus and ModsGitDiff raise the mods' vcs.status, and
 // vcs.detect then vcs.diff, where sxh's own git views read the working
 // copy (workspace.git_status, workspace.git_diff), as Claude Code's
-// built-in Diff goes through $.vcs (set by internal/mods/events).
+// built-in Diff goes through $.vcs (set by internal/mods/engine).
 var (
 	ModsGitStatus func(ctx context.Context, sessionID, dir string, core func(context.Context) (workspace.StatusResult, error)) (workspace.StatusResult, error)
 	ModsGitDiff   func(ctx context.Context, sessionID, dir string, opts workspace.DiffOptions, core func(context.Context) (workspace.DiffResult, error)) (workspace.DiffResult, error)
@@ -1406,7 +1406,8 @@ func (m *workspaceModule) instructionsContext(ctx context.Context, info agent.Tu
 			files = append(files, ccprompt.InstructionFile{Path: idx.Path, Kind: ccprompt.InstructionsAutoMem, Content: idx.Content})
 		}
 	}
-	if text := ccprompt.Instructions(files); text != "" {
+	text := s.modsPromptContext(ctx, info.SessionID, ccprompt.Instructions(files)) // mods: prompt.context
+	if text != "" {
 		return ccprompt.Reminder(text), nil
 	}
 	return "", nil
