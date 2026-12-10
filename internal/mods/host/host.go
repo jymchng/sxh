@@ -71,6 +71,9 @@ type Config struct {
 	// Budget and Grace override the hook budget and the .catch grace
 	// (tests).
 	Budget, Grace time.Duration
+	// Nouns replaces the registered nouns of $ (sxh plugin test: every
+	// call is answered by the test's stubs).
+	Nouns []Noun
 }
 
 // Host is the mod host of one root session.
@@ -117,7 +120,7 @@ func New(cfg Config) *Host {
 		dir = filepath.Join(cfg.Session.ConfigDir, "plugins", "store")
 	}
 	h.store = newStoreFiles(dir)
-	h.table = coreTable()
+	h.table = h.baseTable()
 	return h
 }
 

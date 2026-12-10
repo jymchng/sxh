@@ -223,7 +223,7 @@ func tree(run func(handler string, args []string) int) *cmdline.Command {
 			{
 				Name: "test", Args: []cmdline.Arg{{Name: "[dir]", Desc: "The mod's folder (default: the current folder)"}},
 				Summary: "Run a mod's tests", Usage: "[dir]",
-				After: "Runs every *.test.ts and *.test.tsx under dir, each file in a child of this\nbinary, in an environment like the one the mod's hooks run in. A test file\nimports its kit from 'claude-code/testing'. Exits 1 when a test fails.\n\nTo test a folder whose name starts with a dash, put -- first, or ./ in front\nof it.\n",
+				After: "Runs every *.test.ts and *.test.tsx under dir in an environment like the one\nthe mod's hooks run in. A test file\nimports its kit from 'claude-code/testing'. Exits 1 when a test fails.\n\nTo test a folder whose name starts with a dash, put -- first, or ./ in front\nof it.\n",
 				Run:   cmd("test"),
 			},
 			{
@@ -308,8 +308,7 @@ func (c *cli) dispatch(handler string, args []string) int {
 		return runValidate(args, c.out, c.err)
 	}
 	if handler == "test" {
-		fmt.Fprintln(c.err, "sxh plugin test: sxh has no mods (TypeScript modules with a 'claude-code/testing' kit); a plugin's hooks are commands, run them as you would any script")
-		return 1
+		return runModTests(args, c.out, c.err) // modtest.go
 	}
 	if err := c.setup(); err != nil {
 		return c.fail("%v", err)

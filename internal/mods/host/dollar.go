@@ -26,8 +26,12 @@ type providedNoun struct {
 	order    []string
 }
 
-func coreTable() *nounTable {
-	return &nounTable{core: Nouns(), provided: map[string]*providedNoun{}}
+func (h *Host) baseTable() *nounTable {
+	core := h.cfg.Nouns
+	if core == nil {
+		core = Nouns()
+	}
+	return &nounTable{core: core, provided: map[string]*providedNoun{}}
 }
 
 func (t *nounTable) providedEvents() []string {
@@ -54,7 +58,7 @@ func (t *nounTable) has(name string) bool {
 // fold runs engine.create over the loaded set and rebuilds every mod's
 // `$` from the result.
 func (h *Host) fold(ctx context.Context) {
-	table := coreTable()
+	table := h.baseTable()
 	hooks := h.chain("engine.create")
 	if len(hooks) > 0 {
 		d := &dispatch{h: h, ev: Event{Name: "engine.create"}, origin: EngineOrigin, links: hooks}
