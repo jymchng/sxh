@@ -282,6 +282,14 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
   exit, the end of a headless run): when no client stays attached, the
   session's mods hear `session.end` with it and unload; the next client
   that attaches loads them again
+- A client whose last unix-socket or WebSocket connection closes without
+  `session.detach` (a crash, a killed terminal) and that does not connect
+  again within 2 s is detached from every session it was attached to, as
+  if it had sent `session.detach` without a reason (feature
+  `detach_on_disconnect`): its idle sessions' stdio MCP processes stop
+  (ENV-08). A client that reconnects re-attaches (`pkg/client`'s
+  reconnecting stream and the terminal UI do). HTTP requests never count,
+  and a daemon shutting down keeps the attachments.
 
 - **Reduced modes** (feature `reduced_mode`): the session config key
   `reduced_mode` is `bare` (Claude Code's `--bare`) or `safe`

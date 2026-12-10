@@ -536,7 +536,8 @@ dialog (↑/↓, Space, Enter, Esc).
   subagent uses its main session's process), with the session's variables
   (`CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS`, ...;
   docs/protocol/shell.md `session.child_env`); the process stops when the
-  session ends or is archived, and when its last client detaches (or a turn
+  session ends or is archived, and when its last client detaches or its
+  connection drops (or a turn
   ends with no client attached, as after `-p`) while no turn runs. The next
   use starts it again with the same variables. A remote server keeps one connection for the
   workspace's sessions. If a server fails or exits it is retried with
