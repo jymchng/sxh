@@ -52,11 +52,12 @@ func (t *writeFile) Validate(ctx context.Context, input json.RawMessage) string 
 	return t.refusal(ctx, t.ws.Locate(a.Path), a.Path)
 }
 
-// refusal applies Claude Code's Write rules to the file at loc: a file
-// that does not exist needs no read; an existing one must have been read
-// by this session (whole or a range of lines, not cut) and be unchanged
-// since: by modification time, or by content when the whole file was
-// read. "" lets the write go on.
+// refusal applies Claude Code 2.1.341's Write rules to the file at loc
+// (live 2026-12-11): a new file, or one the session never read, needs no
+// read; one it read cut at the token cap (a partial view) is refused as
+// not read; one it read (whole or a range of lines) must be unchanged since:
+// by modification time, or by content when the whole file was read. A
+// file an Edit changed unseen is not checked. "" lets the write go on.
 func (t *writeFile) refusal(ctx context.Context, loc workspace.Location, shown string) string {
 	st, err := os.Stat(loc.Real)
 	if err != nil {
@@ -70,7 +71,13 @@ func (t *writeFile) refusal(ctx context.Context, loc workspace.Location, shown s
 		return ""
 	}
 	r, ok := lastRead(cc.SessionID, loc.Real)
-	if !ok || r.partial {
+	if !ok || r.unseen {
+		return ""
+	}
+	if r.partial {
+		// A Read cut at the token cap (a partial view): Claude Code
+		// 2.1.341 refuses the Write as not read (live 2026-12-11);
+		// its Edit goes on.
 		return errNotRead
 	}
 	if mtimeMillis(st.ModTime()) > r.mtime {
@@ -182,6 +189,9 @@ type editPlan struct {
 	// them (curly quotes, \uXXXX escapes: edit_match.go).
 	old, repl string
 	stale     bool // changed since read, but the edit still applies
+	// current: the session holds the whole file as it is on disk (the
+	// result says "file state is current").
+	current bool
 }
 
 // Validate implements tools.Validator: Claude Code's Edit checks its input
@@ -198,9 +208,9 @@ func (t *editFile) Validate(ctx context.Context, input json.RawMessage) string {
 // plan applies Claude Code's Edit rules, in its order: old_string must
 // differ from new_string; a missing file is created by an empty
 // old_string only; an empty old_string fills only a blank file; an
-// existing file must have been read by this session (not cut) and, when
-// it changed since, the edit must still apply to a file the session may
-// read without asking (Claude Code then adds a note); old_string must be
+// existing file the session read must, when it changed since, take an
+// edit that still applies, to a file the session may read without asking
+// (Claude Code then adds a note); old_string must be
 // found, and be unique unless replace_all. The refusal is "" when the
 // edit may go on.
 func (t *editFile) plan(ctx context.Context, loc workspace.Location, a editArgs) (editPlan, string) {
@@ -241,17 +251,29 @@ func (t *editFile) plan(ctx context.Context, loc workspace.Location, a editArgs)
 	}
 	p.n = strings.Count(p.content, p.old)
 	applies := p.n == 1 || (p.n > 1 && a.ReplaceAll)
+	// Claude Code 2.1.341 (live 2026-12-11): a file the session never
+	// read is edited (after the permission prompt), its result without
+	// the "file state is current" note; one it read must be unchanged on
+	// disk since, unless the edit still applies (then the result says
+	// so). A file an earlier Edit changed unseen takes the note once it
+	// changed on disk again.
 	if cc, _ := tools.CallFrom(ctx); cc.SessionID != "" {
-		r, ok := lastRead(cc.SessionID, loc.Real)
-		if !ok || r.partial {
-			return p, errNotRead
-		}
-		if mtimeMillis(st.ModTime()) > r.mtime && !(r.full() && r.sameText(data)) {
-			if !applies || !loc.Inside {
-				return p, errModifiedSinceRead
+		if r, ok := lastRead(cc.SessionID, loc.Real); ok {
+			bumped := mtimeMillis(st.ModTime()) > r.mtime
+			switch {
+			case r.unseen:
+				p.current = bumped
+			case bumped && !(r.full() && r.sameText(data)):
+				if !applies || !loc.Inside {
+					return p, errModifiedSinceRead
+				}
+				p.stale = true
+			default:
+				p.current = r.full()
 			}
-			p.stale = true
 		}
+	} else {
+		p.current = true // no read state without a session
 	}
 	if p.n == 0 {
 		return p, fmt.Sprintf(errEditNotFound, a.OldString)
@@ -290,10 +312,19 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		return fail(err.Error())
 	}
 	cc, _ := tools.CallFrom(ctx)
-	recordRead(cc.SessionID, loc.Real, []byte(updated), 0, 0, false)
 	out := map[string]any{"path": a.Path}
 	if !p.exists {
-		return tools.Result{Output: fmt.Sprintf(writeCreated, a.Path) + noteStateCurrent, Data: out}, nil
+		// Claude Code 2.1.341 (live): an Edit that creates a file says
+		// "updated", with the note.
+		recordRead(cc.SessionID, loc.Real, []byte(updated), 0, 0, false)
+		return tools.Result{Output: fmt.Sprintf(fileUpdated, a.Path) + noteStateCurrent, Data: out}, nil
+	}
+	if p.current || p.stale {
+		recordRead(cc.SessionID, loc.Real, []byte(updated), 0, 0, false)
+	} else {
+		// The session has not seen the whole file (never read, or a
+		// range of it).
+		recordUnseen(cc.SessionID, loc.Real, []byte(updated))
 	}
 	if a.OldString != "" {
 		if hunks := editHunks(p.content, p.old, p.repl, a.ReplaceAll); hunks != nil {
@@ -304,9 +335,10 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	if a.ReplaceAll {
 		msg = fmt.Sprintf(fileUpdatedAll, a.Path)
 	}
-	if p.stale {
+	switch {
+	case p.stale:
 		msg += noteStaleRecovered
-	} else {
+	case p.current:
 		msg += noteStateCurrent
 	}
 	return tools.Result{Output: msg, Data: out}, nil

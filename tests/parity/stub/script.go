@@ -81,6 +81,11 @@ type Reply struct {
 	// DelayMS holds the answer this long before it is sent (a slow
 	// subagent, so the screen shows what happens while it runs).
 	DelayMS int `json:"delay_ms,omitempty"`
+	// ChunkDelayMS streams text blocks in pieces of ChunkChars bytes
+	// (default 40) with this pause between them, so the screen shows an
+	// answer while it streams.
+	ChunkDelayMS int `json:"chunk_delay_ms,omitempty"`
+	ChunkChars   int `json:"chunk_chars,omitempty"`
 	// SafeguardResults is sent as the response's safeguard_results (in
 	// the message_delta of a stream): the verdicts of Claude Code's
 	// server-side auto mode check, which the request asks for with its

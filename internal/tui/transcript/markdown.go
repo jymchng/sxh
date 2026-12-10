@@ -258,11 +258,11 @@ func (r *mdRenderer) inline(n ast.Node, sp theme.Spec, link string, out *[]span)
 			txt = txt[last:]
 		}
 		add(txt, sp, link)
-		switch {
-		case n.HardLineBreak():
+		// A line break in the source stays a line break, soft or hard:
+		// Claude Code 2.1.341 (live 2026-12-11) draws an answer's
+		// lines as the model wrote them.
+		if n.HardLineBreak() || n.SoftLineBreak() {
 			add("\n", theme.Spec{}, "")
-		case n.SoftLineBreak():
-			add(" ", sp, link)
 		}
 		return
 	case *ast.String:

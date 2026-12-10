@@ -38,85 +38,112 @@ func touchLater(t *testing.T, p string) {
 	}
 }
 
-// TOOL-01: Edit and Write refuse an existing file the session
-// has not read, with Claude Code's text; a new file needs no read; a
-// write or an edit counts as a read.
-func TestEditWriteRequireRead(t *testing.T) {
+// TOOL-01 (Claude Code 2.1.341, live 2026-12-11: docs/cc-parity/
+// edit-grep.md): Edit and Write change an existing file the session never
+// read. The Edit's result has no "file state is current" note (the model
+// has not seen the whole file), and neither has the next Edit, until the
+// file changes on disk; Write's result has it. A new file needs no read;
+// an Edit that creates one says "updated".
+func TestEditWriteUnreadFile(t *testing.T) {
 	ws, reg := testWorkspace(t)
-	call := sessionCaller(t, reg, "ses_readfirst")
+	call := sessionCaller(t, reg, "ses_unread")
 	p := filepath.Join(ws.Root(), "a.txt")
 	if err := os.WriteFile(p, []byte("one\ntwo\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range []struct {
-		name string
-		in   map[string]any
-	}{
-		{"Edit", map[string]any{"path": "a.txt", "old_string": "one", "new_string": "1"}},
-		{"Write", map[string]any{"path": "a.txt", "content": "x"}},
-	} {
-		res := call(c.name, c.in)
-		if !res.IsError || res.Output != errNotRead {
-			t.Fatalf("%s unread: %+v", c.name, res)
-		}
+	updated := "The file a.txt has been updated successfully."
+	if res := call("Edit", map[string]any{"path": "a.txt", "old_string": "one", "new_string": "1"}); res.IsError || res.Output != updated {
+		t.Fatalf("edit unread: %+v", res)
 	}
-	if data, _ := os.ReadFile(p); string(data) != "one\ntwo\n" {
-		t.Fatalf("file changed: %q", data)
+	if res := call("Edit", map[string]any{"path": "a.txt", "old_string": "two", "new_string": "2"}); res.IsError || res.Output != updated {
+		t.Fatalf("second edit, still unseen: %+v", res)
 	}
-	// A new file needs no read; it then counts as read.
-	if res := call("Write", map[string]any{"path": "new.txt", "content": "fresh\n"}); res.IsError {
-		t.Fatalf("new file: %+v", res)
+	if data, _ := os.ReadFile(p); string(data) != "1\n2\n" {
+		t.Fatalf("file: %q", data)
 	}
-	if res := call("Edit", map[string]any{"path": "new.txt", "old_string": "fresh", "new_string": "edited"}); res.IsError {
+	// Changed on disk after an unseen edit: the next Edit takes the note.
+	if err := os.WriteFile(p, []byte("1\n2\nextra\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	touchLater(t, p)
+	if res := call("Edit", map[string]any{"path": "a.txt", "old_string": "2", "new_string": "II"}); res.IsError || res.Output != updated+noteStateCurrent {
+		t.Fatalf("edit after a change on disk: %+v", res)
+	}
+	if res := call("Edit", map[string]any{"path": "a.txt", "old_string": "II", "new_string": "ii"}); res.IsError || res.Output != updated+noteStateCurrent {
+		t.Fatalf("edit after a noted edit: %+v", res)
+	}
+	q := filepath.Join(ws.Root(), "b.txt")
+	if err := os.WriteFile(q, []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res := call("Write", map[string]any{"path": "b.txt", "content": "x\n"}); res.IsError || res.Output != "The file b.txt has been updated successfully."+noteStateCurrent {
+		t.Fatalf("write unread: %+v", res)
+	}
+	if res := call("Edit", map[string]any{"path": "b.txt", "old_string": "x", "new_string": "y"}); res.IsError || res.Output != "The file b.txt has been updated successfully."+noteStateCurrent {
 		t.Fatalf("edit after own write: %+v", res)
 	}
-	// The Read alias (Claude Code's name) counts as a read.
+	if res := call("Write", map[string]any{"path": "new.txt", "content": "fresh\n"}); res.IsError || res.Output != "File created successfully at: new.txt"+noteStateCurrent {
+		t.Fatalf("new file: %+v", res)
+	}
+	if res := call("Edit", map[string]any{"path": "new2.txt", "old_string": "", "new_string": "fresh\n"}); res.IsError || res.Output != "The file new2.txt has been updated successfully."+noteStateCurrent {
+		t.Fatalf("edit creating a file: %+v", res)
+	}
+	// The Read alias (Claude Code's name): a whole read gives the note.
 	RegisterClaudeCodeAliases(reg)
-	if res := call("Read", map[string]any{"file_path": p}); res.IsError {
+	c := filepath.Join(ws.Root(), "c.txt")
+	if err := os.WriteFile(c, []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res := call("Read", map[string]any{"file_path": c}); res.IsError {
 		t.Fatalf("Read: %+v", res)
 	}
-	if res := call("Edit", map[string]any{"path": "a.txt", "old_string": "one", "new_string": "1"}); res.IsError {
+	if res := call("Edit", map[string]any{"path": "c.txt", "old_string": "one", "new_string": "1"}); res.IsError || !strings.HasSuffix(res.Output, noteStateCurrent) {
 		t.Fatalf("edit after Read: %+v", res)
 	}
-	// Two edits in a row: the first counts as a read.
-	if res := call("Edit", map[string]any{"path": "a.txt", "old_string": "two", "new_string": "2"}); res.IsError {
-		t.Fatalf("second edit: %+v", res)
-	}
-	if res := call("Write", map[string]any{"path": "a.txt", "content": "all new\n"}); res.IsError {
-		t.Fatalf("write after edits: %+v", res)
-	}
-	// Another session has read nothing.
-	other := sessionCaller(t, reg, "ses_readfirst_other")
-	if res := other("Edit", map[string]any{"path": "a.txt", "old_string": "all", "new_string": "ALL"}); res.Output != errNotRead {
-		t.Fatalf("other session: %+v", res)
-	}
-	// A compaction forgets the reads.
-	ForgetFileReads("ses_readfirst")
-	if res := call("Edit", map[string]any{"path": "a.txt", "old_string": "all", "new_string": "ALL"}); res.Output != errNotRead {
-		t.Fatalf("after compaction: %+v", res)
+	// Touched only: a whole read compares the text.
+	touchLater(t, c)
+	if res := call("Edit", map[string]any{"path": "c.txt", "old_string": "1", "new_string": "I"}); res.IsError || !strings.HasSuffix(res.Output, noteStateCurrent) {
+		t.Fatalf("edit after a touch: %+v", res)
 	}
 }
 
-// TOOL-01, TOOL-20: a range of lines counts as a read; a whole-file read
-// cut at the token cap (a partial view) does not.
+// TOOL-01, TOOL-20 (Claude Code 2.1.341, live 2026-12-11): after a Read
+// cut at the token cap (a partial view) Write is refused as not read and
+// Edit goes on; after a range of lines Edit goes on without the "file
+// state is current" note; a range read then changed on disk takes the
+// stale note, even when only touched.
 func TestReadKinds(t *testing.T) {
 	ws, reg := testWorkspace(t)
 	call := sessionCaller(t, reg, "ses_readkinds")
 	p := filepath.Join(ws.Root(), "big.txt")
-	if err := os.WriteFile(p, []byte(strings.Repeat("line of some text\n", 7000)), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte(strings.Repeat("line of some text\n", 7000)+"last\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if res := call("Read", map[string]any{"path": "big.txt"}); res.IsError || !strings.Contains(res.Output, "[Truncated: PARTIAL view") {
 		t.Fatal(res.Output)
 	}
 	if res := call("Write", map[string]any{"path": "big.txt", "content": "x"}); res.Output != errNotRead {
-		t.Fatalf("cut read: %+v", res)
+		t.Fatalf("write after a cut read: %+v", res)
 	}
-	if res := call("Read", map[string]any{"path": "big.txt", "offset": 10, "limit": 5}); res.IsError {
+	if res := call("Edit", map[string]any{"path": "big.txt", "old_string": "last\n", "new_string": "LAST\n"}); res.IsError || res.Output != "The file big.txt has been updated successfully." {
+		t.Fatalf("edit after a cut read: %+v", res)
+	}
+	r := filepath.Join(ws.Root(), "r.txt")
+	if err := os.WriteFile(r, []byte("one\ntwo\nthree\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res := call("Read", map[string]any{"path": "r.txt", "limit": 1}); res.IsError {
 		t.Fatal(res.Output)
 	}
-	if res := call("Edit", map[string]any{"path": "big.txt", "old_string": strings.Repeat("line of some text\n", 7000), "new_string": "short\n"}); res.IsError {
-		t.Fatalf("edit after range read: %+v", res)
+	if res := call("Edit", map[string]any{"path": "r.txt", "old_string": "three", "new_string": "3"}); res.IsError || res.Output != "The file r.txt has been updated successfully." {
+		t.Fatalf("edit after a range read: %+v", res)
+	}
+	if res := call("Read", map[string]any{"path": "r.txt", "offset": 2, "limit": 1}); res.IsError {
+		t.Fatal(res.Output)
+	}
+	touchLater(t, r)
+	if res := call("Edit", map[string]any{"path": "r.txt", "old_string": "3", "new_string": "III"}); res.IsError || !strings.HasSuffix(res.Output, noteStaleRecovered) {
+		t.Fatalf("edit after a range read, touched: %+v", res)
 	}
 }
 
@@ -193,17 +220,86 @@ func TestEditRefusals(t *testing.T) {
 	}
 }
 
-// The read-first refusal comes before the permission gate asks.
-func TestReadFirstBeforeGate(t *testing.T) {
+// The read-state refusals come before the permission gate asks; an Edit
+// of a file never read goes to the gate (Claude Code 2.1.341 asks, then
+// edits).
+func TestReadStateBeforeGate(t *testing.T) {
 	ws, reg := testWorkspace(t)
-	if err := os.WriteFile(filepath.Join(ws.Root(), "g.txt"), []byte("x\n"), 0o644); err != nil {
+	p := filepath.Join(ws.Root(), "g.txt")
+	if err := os.WriteFile(p, []byte("x\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	gate := &recordGate{}
 	ex := tools.NewExecutor(reg, gate, 0, nil, nil)
 	defer ForgetFileReads("ses_gate")
-	res, err := ex.ExecuteCall(context.Background(), tools.Call{SessionID: "ses_gate", Name: "Edit", Input: json.RawMessage(`{"path":"g.txt","old_string":"x","new_string":"y"}`)})
-	if err != nil || res.Output != errNotRead || len(gate.reqs) != 0 {
-		t.Fatalf("res %+v err %v asked %d", res, err, len(gate.reqs))
+	exec := func(name, in string) tools.Result {
+		t.Helper()
+		res, err := ex.ExecuteCall(context.Background(), tools.Call{SessionID: "ses_gate", Name: name, Input: json.RawMessage(in)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	if res := exec("Edit", `{"path":"g.txt","old_string":"x","new_string":"y"}`); res.IsError || len(gate.reqs) != 1 {
+		t.Fatalf("unread edit: %+v, asked %d", res, len(gate.reqs))
+	}
+	exec("Read", `{"path":"g.txt"}`)
+	asked := len(gate.reqs)
+	if err := os.WriteFile(p, []byte("changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	touchLater(t, p)
+	if res := exec("Edit", `{"path":"g.txt","old_string":"y","new_string":"z"}`); res.Output != errModifiedSinceRead || len(gate.reqs) != asked {
+		t.Fatalf("stale edit: %+v, asked %d", res, len(gate.reqs)-asked)
+	}
+}
+
+// Claude Code 2.1.341's note after a Bash command that looks like it
+// rewrites files (WRITE_COMMAND_MARKERS), live 2026-12-11: the files the
+// session read that changed on disk since, in the order read, relative to
+// the command's directory.
+func TestChangedReadsNote(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	call := sessionCaller(t, reg, "ses_marker")
+	dir := ws.Root()
+	for _, f := range []string{"sub/q.txt", "s1.txt", "s2.txt"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, f)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, f), []byte("one\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	call("Read", map[string]any{"path": "sub/q.txt"})
+	call("Read", map[string]any{"path": "s1.txt"})
+	call("Read", map[string]any{"path": "s2.txt"})
+	if n := changedReadsNote("ses_marker", "sed -i 's/a/b/' s1.txt", dir); n != "" {
+		t.Fatalf("nothing changed: %q", n)
+	}
+	touchLater(t, filepath.Join(dir, "sub/q.txt"))
+	touchLater(t, filepath.Join(dir, "s1.txt"))
+	for cmd, want := range map[string]string{
+		"sed -i 's/one/uno/' sub/q.txt s1.txt && echo done": "[This command modified 2 files you've previously read: sub/q.txt, s1.txt. Call Read before editing.]",
+		"npx prettier --write .":                             "[This command modified 2 files you've previously read: sub/q.txt, s1.txt. Call Read before editing.]",
+		"echo extra >> s1.txt":                               "",
+		"python3 -c 'pass'":                                  "",
+		"gofmt -l .":                                         "",
+		"go fmt ./...":                                       "[This command modified 2 files you've previously read: sub/q.txt, s1.txt. Call Read before editing.]",
+	} {
+		if got := changedReadsNote("ses_marker", cmd, dir); got != want {
+			t.Errorf("%s: %q, want %q", cmd, got, want)
+		}
+	}
+	if got := changedReadsNote("ses_marker", "black x.py", filepath.Join(dir, "sub")); got != "[This command modified 2 files you've previously read: q.txt, "+filepath.Join(dir, "s1.txt")+". Call Read before editing.]" {
+		t.Errorf("from sub: %q", got)
+	}
+	// Through Bash: the note follows the output, or stands alone.
+	res := call("Bash", map[string]any{"command": "sed -i 's/one/uno/' s2.txt && echo done"})
+	if res.Output != "done\n[This command modified 3 files you've previously read: sub/q.txt, s1.txt, s2.txt. Call Read before editing.]" {
+		t.Fatalf("bash: %q", res.Output)
+	}
+	res = call("Bash", map[string]any{"command": "sed -i 's/uno/eins/' s2.txt"})
+	if res.Output != "[This command modified 3 files you've previously read: sub/q.txt, s1.txt, s2.txt. Call Read before editing.]" {
+		t.Fatalf("bash, no output: %q", res.Output)
 	}
 }
