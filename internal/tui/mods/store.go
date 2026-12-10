@@ -249,9 +249,12 @@ func (s *Store) Apply(c Changed) {
 		}
 	}
 	if c.Panes != nil {
+		// A pane the list names first (it can come before its mods.pane
+		// event) is seated as an open is: placed by the daemon, or later
+		// by Reseat at the terminal's current width, never at once.
 		for _, p := range c.Panes {
 			if s.Pane(p.ID) == nil {
-				s.Panes = append(s.Panes, &Pane{PaneSpec: p, Seated: true})
+				s.Panes = append(s.Panes, &Pane{PaneSpec: p, Seated: Seat(p, 0)})
 			}
 		}
 	}
