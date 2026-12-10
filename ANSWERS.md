@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 07:55 CET (the recap's indent)
+
+**Owner:** "In `sxh`, recap is indented whereas in claude code it is not. Align it."
+
+**Answer:** Done. I captured Claude Code 2.1.339's away recap live, isolated against the local stub, at 80 columns: "※ recap:" starts at column 0 and wrapped lines continue under column 2. sxh indented it by 2 columns (4 on wrapped lines). It now draws the recap at column 0, like Claude Code; the styling (bold label, italic dim text) and the "(turn off recaps in /config)" ending already matched. A new test, `TestRecapLineAtColumnZero`, pins the captured layout. It ships in the next release.
+
 ## 2026-12-10 05:30 CET (why /effort's line is not dismissed)
 
 **Owner** (with a screen from sxh, where "❯ /effort ⎿ Effort is fixed on deepseek/deepseek-v4.1-flash" stayed between the streaming text and the spinner): "Why the /effort doesn't get dismiss? Is this the case for claude code?"

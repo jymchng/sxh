@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The away recap ("※ recap: …") starts at column 0, with wrapped lines under column 2, as Claude Code 2.1.339 draws it; it was indented by 2 (4 on wrapped lines).
+
 ## v0.1.76 — 2026-12-10 — read-only shell commands without asking, command results during a turn as notices, request ids, --name, /init (wave 9)
 
 ### Changed (wave 7 and 8 follow-ups, parity with Claude Code 2.1.339)

@@ -487,7 +487,8 @@ func renderSystem(it *state.Item, c RenderCtx) []string {
 }
 
 // recapLine is the session recap as Claude Code 2.1.337 draws it:
-// "※ recap: <text>", the label bold and the text italic, all dim.
+// "※ recap: <text>" at column 0, the label bold and the text italic, all
+// dim.
 func recapLine(txt string, c RenderCtx) []string {
 	txt = strings.TrimSpace(term.Sanitize(txt, term.Inline))
 	if txt == "" {
@@ -500,14 +501,12 @@ func recapLine(txt string, c RenderCtx) []string {
 	if c.O.Glyphs.ASCII {
 		mark = "* "
 	}
-	ls := wrapSpans([]span{{text: mark, sp: sub}, {text: "recap: ", sp: label}, {text: txt, sp: body}}, c.W-2, c.W-4)
+	// Column 0, not indented: wrapped lines continue under column 2
+	// (Claude Code 2.1.339, captured live).
+	ls := wrapSpans([]span{{text: mark, sp: sub}, {text: "recap: ", sp: label}, {text: txt, sp: body}}, c.W, c.W-2)
 	for i, l := range ls {
-		pad := "  "
-		if i > 0 {
-			pad = "    "
-		}
-		if len(l) > 0 {
-			ls[i] = l.prefixed(plainSpan(pad))
+		if i > 0 && len(l) > 0 {
+			ls[i] = l.prefixed(plainSpan("  "))
 		}
 	}
 	return fitLines(ls, c.W)
