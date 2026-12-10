@@ -283,5 +283,14 @@
   "class": "c",
   "title": "Number of proxy tunnels (connection reuse)",
   "note": "Claude Code opens a tunnel per service client; sxh reuses one connection."
+ },
+ {
+  "id": "a-agent-background",
+  "field": "^count\\[unmatched\\]$",
+  "run": "^agent\\.",
+  "class": "a",
+  "title": "The Agent tool runs in the foreground in -p",
+  "note": "Claude Code 2.1.339 starts the subagent in the background (\"Async agent launched successfully\") and makes a fourth main request when its completion notice arrives; sxh runs it in the foreground and makes three. Until sxh stopped its -p title request (sessions7), that request paired with Claude Code's fourth. Fixed by teams7 (Agent in the background by default).",
+  "location": "internal/application/agents*.go"
  }
 ]
