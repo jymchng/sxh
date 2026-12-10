@@ -2,6 +2,47 @@
 
 ## Unreleased
 
+### Changed (terminal interface, parity with Claude Code 2.1.339)
+- **Streaming text** appears a whole row at a time, with no `▍` caret
+  (owner decision 2026-12-10): the bullet stands alone until a row is
+  complete, a wrapped line shows row by row, a closing code fence waits
+  for its newline, the last row shows when the text block ends, and the
+  spinner row is hidden while streamed text is on screen.
+- **Header:** the model's display name and `API Usage Billing`; the
+  auto-mode notice is Claude Code's short four-row notice in the header
+  (`▎` bar), shown once.
+- **Trust dialog:** `sxh'll be able to read, edit, and execute files
+  here.` and the `Security guide` link.
+- **Permission prompt:** the command's description under the title, a
+  blank row before the question, no `expires in` countdown and no
+  `ctrl+e to edit` hint (the key still works); a call waiting for
+  approval shows in its group row (`● Creating the marker file`,
+  `⎿  $ cmd`); a mode-switch answer reads `Yes, and switch to <bold long
+  mode name> for this session`.
+- **Transcript:** no `(ctrl+o to expand)` on thought rows (`Thought for
+  1s`, the duration bold); the session name is on the prompt divider
+  only when the user named the session; an API error hangs under the
+  prompt without a `✻ Failed` row, and the empty prompt then says what
+  to do (`Once fixed, resend your message`, `Resend your message to try
+  again`, `Run /rewind to go back`); no `Try "…"` example placeholder.
+- **Detailed view (ctrl+o):** answers are stamped `10:31 AM <model>`; a
+  call's PreToolUse/PostToolUse hooks are counted under it (`⎿  1
+  PostToolUse hook ran`).
+- **Scheduled tasks:** a run shows `✻ Running scheduled task (Dec 7
+  10:34am)` instead of the prompt.
+- **Composer:** word motions follow readline (`_` separates words;
+  `keybindingFlavor` stays a no-op, as in Claude Code); `ctrl+y to paste
+  deleted text` only after a Ctrl+U kill of three characters or more;
+  `Taking your message back…` while queued prompts are taken back;
+  `Message @<agent>…` cuts the name to 20 cells.
+
+### Added
+- **teammateMode (TUI side of agent teams):** a `Teammate mode` row in
+  /config while the session has agent teams; inside tmux each teammate
+  gets a pane running `sxh attach <session>`, split, titled and coloured
+  as Claude Code does, closed when the teammate leaves; elsewhere the
+  teammate runs in the session with Claude Code's fallback notice.
+
 ### Fixed (sessions, parity with Claude Code 2.1.339)
 - **Compaction keeps the conversation.** `/compact` summarizes the whole
   conversation, the last answer included, and keeps nothing after the

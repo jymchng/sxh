@@ -856,10 +856,10 @@
     "tests": "TestRedo, TestUndoWordGrouping"
   },
   "COMP-03": {
-    "impl": "internal/tui (TUI-2)",
+    "impl": "internal/tui (TUI-2) | tui7 2026-12-10: the Ctrl+U hint only after a kill of 3+ characters (Claude Code 2.1.339)",
     "notes": "kill ring, Alt+Y rotate, Ctrl+U toast",
     "status": "done",
-    "tests": "TestKillRingRotate, TestCtrlUToast"
+    "tests": "TestKillRingRotate, TestCtrlUToast, TestReadlineWords"
   },
   "COMP-04": {
     "impl": "internal/tui/composer/view.go (View, Height, layoutRows/wrapLine: word soft-wrap, continuation rows indented by the 2-column `❯ ` gutter, internal scroll keeping the caret visible); internal/tui/app/view.go (composer between composerRule and a full-width rule, compMax = max(3, h/3), rows shed so the transcript keeps 3 and the caret line stays); internal/tui/app/cmd_hub.go (draft kept per session across the hub)",
@@ -1978,7 +1978,7 @@
     "tests": "TestModeCycleWaitsForDaemon, TestModeCycleBypassAndRefusal, TestModeCycleGateClosed | internal/permissions/l3_test.go:TestL3BypassNeedsAdminAndCriticalRemovalAsks, internal/tui/app: TestTUI5FooterShellsPillMidTurn; internal/tui/statusline: TestFooterBypassAsClaudeCode; internal/tui/linear: TestModeAnnouncementAsFooter; internal/tui/app: TestNextModeAsClaudeCode, TestModeCycleAuto"
   },
   "PERM-09": {
-    "impl": "permission.approve {then_mode: acceptEdits} applied atomically; then_modes offered on edit/create prompts | internal/tui (TUI-3)",
+    "impl": "permission.approve {then_mode: acceptEdits} applied atomically; then_modes offered on edit/create prompts | internal/tui (TUI-3) | tui7 2026-12-10: a mode-switch answer draws Claude Code's long mode name bold (`Yes, and switch to <name> for this session`, dialogs ModeLongNames, Option.Bold)",
     "notes": "\"Yes, and switch to accept edits\" maps to then_mode",
     "status": "done",
     "tests": "TestPermissionThenModeDecision, TestLiveEditApprovalThenMode | internal/permissions/l3_test.go:TestL3WriteAsksThenAcceptEdits"
@@ -4187,9 +4187,9 @@
     "tests": "internal/tui/app: TestDisableAgentView"
   },
   "CONF-179": {
-    "impl": "internal/tui/app/automode_notice.go, footerlinks.go, subagent_statusline.go, spellcheck.go; internal/tui/composer (Mark.Spec); internal/tui/hub/panel.go; internal/usage, internal/providers/anthropic (ThinkingDisplay); internal/settings/status.go; internal/tui/app/chatview.go; internal/tui/transcript/chat.go; internal/tui/theme (briefLabelYou, briefLabelClaude); internal/tui/anim/clock.go (Stamp)",
+    "impl": "internal/tui/app/automode_notice.go, footerlinks.go, subagent_statusline.go, spellcheck.go; internal/tui/composer (Mark.Spec); internal/tui/hub/panel.go; internal/usage, internal/providers/anthropic (ThinkingDisplay); internal/settings/status.go; internal/tui/app/chatview.go; internal/tui/transcript/chat.go; internal/tui/theme (briefLabelYou, briefLabelClaude); internal/tui/anim/clock.go (Stamp) | tui7 2026-12-10: teammateMode drives the TUI side of agent teams (internal/tui/app/teammate_panes.go: /config row while the session has agent teams; tmux panes running `sxh attach <teammate session>`, split, titled and coloured as Claude Code; fallback notice); keybindingFlavor stays a no-op as in Claude Code, whose word keys follow readline (internal/tui/composer/buffer.go isWordRune)",
     "status": "done",
-    "tests": "internal/tui/app: TestAutoModeEntryNotice, TestFooterLinks, TestSubagentStatusLine, TestSpellWords, TestSpellcheckUnderlines; internal/usage: TestAlwaysThinkingEnabled; internal/providers/anthropic: TestAnthropicThinkingSwitch; internal/settings: TestConfigDocKeyTable; internal/tui/app: TestDefaultViewChat; internal/tui/transcript: TestChatView, TestChatStamp"
+    "tests": "internal/tui/app: TestAutoModeEntryNotice, TestFooterLinks, TestSubagentStatusLine, TestSpellWords, TestSpellcheckUnderlines; internal/usage: TestAlwaysThinkingEnabled; internal/providers/anthropic: TestAnthropicThinkingSwitch; internal/settings: TestConfigDocKeyTable; internal/tui/app: TestDefaultViewChat; internal/tui/transcript: TestChatView, TestChatStamp, TestTeammatePanes, TestTeammatePaneFallback; internal/tui/composer: TestReadlineWords"
   },
   "CONF-180": {
     "impl": "internal/settings/compact.go (TokensReminderModel, tokensReminderModels, TotalTokensReminder); internal/settings/status.go",
