@@ -1,0 +1,12 @@
+Footer rows of three dialogs, captured in tmux at 120x40 (dark theme), 2026-12-10,
+2.1.339 and 2.1.341 side by side, same isolated setup (parity stub, dummy key).
+
+/model
+  2.1.339:   ↑/↓ to navigate · s to use this session only · Enter to save · Esc to cancel
+  2.1.341:   ↑/↓ to navigate · s to use this session only · enter to save · esc to cancel
+/config
+  2.1.339:   ↓ to navigate · ↑ to switch tabs · Esc to go back
+  2.1.341:   ↓ to navigate · ↑ to switch tabs · esc to go back
+/config search row (after typing)
+  2.1.339:   ↓ to navigate · ↑ to switch tabs · Esc to clear
+  2.1.341:   ↓ to navigate · ↑ to switch tabs · esc to clear

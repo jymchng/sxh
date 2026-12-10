@@ -577,3 +577,11 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - /doctor is a checkup turn; "/status checks your setup if the model can't be reached" goes first<br>source: [internal/tui/app/cmd_doctor.go:L23-31](../../../internal/tui/app/cmd_doctor.go)<br>sxh: matching
 - User band colour is about 237<br>source: [ANSWERS.md#2026-12-03 12:10](../../../ANSWERS.md)<br>sxh: deviation (owner, 2026-12-03: darker user-message band asked for, sxh draws 252 on 235 against CC's rgb(55,55,55); ANSWERS.md 2026-12-03 12:10; internal/tui/theme/builtins.go, TestUserBandInEveryTheme)
 - Startup shows CC's `◐ medium · /effort` notice; the composer has a `Try "…"` placeholder and a top-rule label<br>source: [ANSWERS.md#2026-12-04 17:50](../../../ANSWERS.md)<br>sxh: gap (no `◐ <level> · /effort` start notice on the notifications row, no `Try "…"` placeholder in an empty composer, no CC top-rule label; listed as left in docs/cc-parity/composer-parity.md and ANSWERS.md 2026-12-04 17:50, not an owner decision)
+
+## Changed in 2.1.340 and 2.1.341 (checked 2026-12-10)
+
+From [diff-2.1.339-2.1.341.md](../diff-2.1.339-2.1.341.md) and the side-by-side captures in [captures/cc-2.1.341/](../captures/cc-2.1.341/).
+
+- 2.1.341: key hints in dialogs are lower case: `↑/↓ to navigate · s to use this session only · enter to save · esc to cancel` (/model), `esc to go back`, `esc to clear` (/config), `enter to view · esc to close`. Prose such as "press Enter to retry" keeps its capital<br>source: [key-hints-120x40.txt](../captures/cc-2.1.341/key-hints-120x40.txt); changelog 2.1.341<br>sxh: gap (about 300 hints in `internal/tui`)
+- 2.1.341: typing while "Yes" is selected in plan approval sends the words to Claude as feedback<br>source: changelog 2.1.341<br>sxh: gap
+- 2.1.341 (gated, not in the changelog): a built-in `buddy` mod, "A pet beside the prompt, and /buddy to hatch and pick one", fullscreen only<br>source: bundle<br>sxh: owner question (diff Q3)
