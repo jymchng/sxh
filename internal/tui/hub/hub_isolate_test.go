@@ -9,7 +9,8 @@ import (
 // Code 2.1.341: the defaults line says so, the empty Working section
 // carries Claude Code's sentence, a dispatch asks for isolation and a
 // shell job runs in the hub's workspace. /isolate shared, and a daemon
-// that cannot isolate, keep the shared workspace and drop the sentence.
+// that cannot isolate, keep the shared workspace; the sentence is Claude
+// Code's fixed text and stays.
 func TestHubDefaultIsolationWorktree(t *testing.T) {
 	const sentence = "Sessions at work, even after you exit. New ones default to a git worktree"
 	h, e := newHub(Options{Workspace: "/src/web", CanWorktree: true, CanShell: true})
@@ -30,7 +31,7 @@ func TestHubDefaultIsolationWorktree(t *testing.T) {
 	typeIn(h, e, "/isolate shared")
 	kx(h, e, "enter")
 	out = plain(h.View(e, 120, 30))
-	if strings.Contains(out, "default to a git worktree") || !strings.Contains(out, "shared workspace") {
+	if !strings.Contains(out, sentence) || !strings.Contains(out, "shared workspace") {
 		t.Fatalf("/isolate shared:\n%s", out)
 	}
 	typeIn(h, e, "run the build")
@@ -41,7 +42,7 @@ func TestHubDefaultIsolationWorktree(t *testing.T) {
 	h, e = newHub(Options{Workspace: "/src/web"})
 	h.SetOverview(nil, "", t0, false)
 	out = plain(h.View(e, 120, 30))
-	if strings.Contains(out, "default to a git worktree") || !strings.Contains(out, "/src/web · shared workspace") {
+	if !strings.Contains(out, sentence) || !strings.Contains(out, "/src/web · shared workspace") {
 		t.Fatalf("no daemon support:\n%s", out)
 	}
 	typeIn(h, e, "run the build")

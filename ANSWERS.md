@@ -3,6 +3,37 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 23:45 CET (API keys and the daemon: docs, proposals, decisions; /buddy)
+
+**Owner:** the docs should explain how API secret keys are managed: they don't survive `sxh daemon restart` and must be in the environment when running `sxh daemon start`. "Suggest and propose and ask me questions on how you would improve this UX."
+
+**Answer:** Checked live first:
+- A key set when the daemon starts **does** survive `sxh daemon restart`: the new process inherits the old daemon's environment.
+- A key given to the restart command, or exported, changed or rotated after the daemon started, does **not** reach the daemon.
+- Only `sxh daemon stop`, then `sxh daemon start` from a shell with the key, picks it up.
+
+Documented in docs/configuration.md ("API keys and the daemon"), docs/troubleshooting.md and docs/getting-started.md, which wrongly said a restart was enough (commit f2340d20). The docs compare four ways to set a key: shell profile, `apiKeyHelper` with a secret store, `env` in ~/.sxh/settings.json, and a service manager.
+
+Proposals, and the owner's decisions:
+- **Restart carries the provider key variables** from the calling shell: only those named by `apiKeyEnv`, `headerEnv` and `customHeadersEnv`. Decided: yes. The docs will also say where to set these keys and how to check that the variables exist.
+- **Key storage:** `sxh auth set|remove|status <provider>`, using the system keychain (macOS Keychain or libsecret) or a private 0600 file. Decided: yes. Keys are read per request, so no restart is needed.
+- **Warnings** (all chosen, with docs):
+  - `sxh doctor`;
+  - the TUI header and `/model` reasons;
+  - a TUI offer to update the daemon when this terminal's key differs (hashes compared; values sent only after accepting);
+  - `sxh daemon env`, which lists names only.
+- Assigned to a new agent (worktree-agent-keys).
+
+**/buddy:** studied on 2.1.341. It is a built-in mod gated by a claude.ai login plus a server flag, and its speech comes from Anthropic's servers. The species art and the logic for choosing a buddy can't be recovered from the binary. Decided: leave it out and document it as a deliberate difference.
+
+## 2026-12-10 23:00 CET (owner decisions: mid-turn commands, hub default, -p --resume, /buddy, MCP stop rule)
+
+**Owner:** "ask me questions". Answers to four questions:
+- **Mid-turn slash commands:** keep the behaviour captured live on Claude Code 2.1.341. No transcript rows; the outcome shows as a notice. This is already implemented.
+- **Hub default:** new hub sessions default to a git worktree, like Claude Code. The empty screen gets Claude Code's "New ones default to a git worktree" sentence. Assigned to mods area 5.
+- **Earlier defaults:** keep the `-p --resume` refusal under a different API key, as in Claude Code. Build `/buddy` like Claude Code 2.1.341, which reverses the earlier "skip". Assigned to a new agent (worktree-agent-buddy).
+- **Per-session MCP processes:** keep the current rule. They stop when the last client detaches or its connection drops (2 s grace), and restart on next use.
+
 ## 2026-12-10 21:30 CET (slash commands typed mid-turn: findings)
 
 **Owner:** in Claude Code, `/model` and other commands can be run mid-turn, and the command and its transcript move up; sxh does not do this. Study ALL commands.

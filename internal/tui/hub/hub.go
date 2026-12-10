@@ -3196,7 +3196,9 @@ func (h *Hub) Title() string {
 
 var groupHelp = map[Group]string{
 	GroupNeedsYou: "Sessions that have a question or need your decision land here",
-	GroupRunning:  "Sessions at work, even after you exit",
+	// Claude Code 2.1.341's fixed text: shown whatever the isolation
+	// (after /isolate shared or ask too), as Claude Code shows it.
+	GroupRunning: "Sessions at work, even after you exit. New ones default to a git worktree",
 	GroupIdle:     "Finished sessions wait here for you to review",
 }
 
@@ -3496,13 +3498,7 @@ func (h *Hub) emptyView(env dialogs.Env, w, room int) []string {
 	var out []string
 	for _, g := range []Group{GroupNeedsYou, GroupRunning, GroupIdle} {
 		out = append(out, "  "+th.Render(theme.TextStrong, g.String()))
-		help := groupHelp[g]
-		if g == GroupRunning && h.isolate() == "worktree" {
-			// Claude Code 2.1.341's sentence, true while new sessions
-			// default to a worktree.
-			help += ". New ones default to a git worktree"
-		}
-		for _, l := range term.Wrap(help, max(w-4, 10)) {
+		for _, l := range term.Wrap(groupHelp[g], max(w-4, 10)) {
 			out = append(out, "  "+th.Render(theme.Subtle, l))
 		}
 		out = append(out, "")

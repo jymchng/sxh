@@ -13,7 +13,6 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/theme"
-	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // /permissions (CMD-09, PERM-13; capture tui/27): the rules the daemon
@@ -90,13 +89,10 @@ func init() {
 					m.toast("Could not approve the blocked call: "+errText(r.err), 6*time.Second)
 					return nil
 				}
-				if r.itemID != "" && m.s.Item(r.itemID) == nil {
-					// Recorded behind the running turn: shown until it lands.
-					st := feature[localRecords](m, "local_command")
-					st.recs = append(st.recs, &localRecord{itemID: r.itemID, cmd: localCommand{
-						Command: "permissions", Retry: &transcript.RetryGrant{Calls: r.calls, AtNextPrompt: r.atNextPrompt},
-					}})
-				}
+				// The notice item lands at once, even mid-turn, where the
+				// dialog closed (PERM-40): nothing is drawn in its place
+				// meanwhile, since a live row would come under the running
+				// turn's text.
 				return nil
 			}
 		case dialogs.RulesRefreshIntent:
@@ -166,12 +162,9 @@ type blockedMsg struct {
 	err  error
 }
 
-type blockedRetryMsg struct {
-	calls        []string
-	atNextPrompt bool
-	itemID       string
-	err          error
-}
+// blockedRetryMsg is the reply of permission.blocked.retry; the notice
+// it records arrives as an item.
+type blockedRetryMsg struct{ err error }
 
 // blockedRetry sends the marks of the Recently blocked tab
 // (permission.blocked.retry): the model is told it may retry the exact
@@ -184,14 +177,9 @@ func (m *Model) blockedRetry(in dialogs.BlockedRetryIntent) tea.Cmd {
 		}
 		key := newIdemKey()
 		return func() tea.Msg {
-			var out struct {
-				Calls        []string `json:"calls"`
-				AtNextPrompt bool     `json:"at_next_prompt"`
-				ItemID       string   `json:"item_id"`
-			}
 			err := link.Call(ctx, "permission.blocked.retry", map[string]any{
-				"session_id": sid, "sequences": seqs, "retry": retry, "idempotency_key": key}, &out)
-			return blockedRetryMsg{calls: out.Calls, atNextPrompt: out.AtNextPrompt, itemID: out.ItemID, err: err}
+				"session_id": sid, "sequences": seqs, "retry": retry, "idempotency_key": key}, nil)
+			return blockedRetryMsg{err: err}
 		}
 	}
 	return tea.Batch(call(in.Approve, false), call(in.Retry, true))

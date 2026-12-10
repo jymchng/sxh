@@ -136,10 +136,24 @@ func (m *Model) unknownCommand(sub composer.Submission) tea.Cmd {
 			return nil
 		})
 	}
-	if text == "" {
+	unknown := text == ""
+	if unknown {
 		text = unknownCommandText(sub.Command, composer.Suggest(sub.Command, m.comp.MenuItems()))
 	}
 	m.comp.CloseMenu()
 	m.commandNotice(text)
+	// Claude Code 2.1.341 adds a second notice row with the arguments of
+	// an unknown command (live 2026-12-10, captures/cc-2.1.341/buddy:
+	// `/buddy play` gives `∷ Unknown command: /buddy` and
+	// `∷ Args from unknown skill: play`).
+	if args := strings.TrimSpace(sub.Args); unknown && args != "" {
+		m.commandNotice(unknownArgsText(args))
+	}
 	return nil
+}
+
+// unknownArgsText is Claude Code's wording for the arguments of an
+// unknown command.
+func unknownArgsText(args string) string {
+	return "Args from unknown skill: " + args
 }
