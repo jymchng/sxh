@@ -159,6 +159,17 @@ func TestRetryNoticeAsClaudeCode(t *testing.T) {
 		strings.Contains(scr, "Permission granted") || strings.Contains(scr, "❯") {
 		t.Fatalf("retry notice:\n%s", scr)
 	}
+	// A retry turn whose grant the notice and the /permissions record
+	// before it show draws nothing (Claude Code 2.1.341: no prompt row).
+	d := New()
+	g := newFx(t).withModel(d)
+	g.item("", state.ItemUser, map[string]any{
+		"text": "Permission granted for this exact command only…", "source": "system", "trigger": "permission_retry",
+		"retry": map[string]any{"calls": []string{"git push --force origin master"}, "drawn": true},
+	})
+	if scr := screenText(d, g.s, 120, 10, opts()); strings.Contains(scr, "may retry") || strings.Contains(scr, "Permission granted") || strings.Contains(scr, "❯") {
+		t.Fatalf("a drawn grant shows:\n%s", scr)
+	}
 	c := RenderCtx{W: 120, O: opts().withDefaults()}
 	two := strings.Join(RetryNotice(RetryGrant{Calls: []string{"a", "b"}, AtNextPrompt: true}, c), "\n")
 	if !strings.Contains(ansi.Strip(two), "∷ At your next prompt, sxh will be told it may retry a, b. Auto mode checks them again; this adds no rule.") {

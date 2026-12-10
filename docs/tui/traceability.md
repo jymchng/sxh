@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 660 | 5 | 1 | 0 | 3 | 669 |
+| P1 | 661 | 5 | 1 | 0 | 3 | 670 |
 | P2 | 240 | 5 | 1 | 0 | 4 | 250 |
 | P3 | 61 | 3 | 2 | 0 | 20 | 86 |
-| all | 1067 | 16 | 4 | 0 | 27 | 1114 |
+| all | 1068 | 16 | 4 | 0 | 27 | 1115 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -339,6 +339,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | PERM-37 | P1 | cli | Root and bypass: `--dangerously-skip-permissions` as root exits 1 with Claude Code's text unless `IS_SANDBOX=… | done | cmd/sxh bypass launch rules; internal/envx IS_SANDBOX, CLAUDE_CODE_BUBBLEWRAP | cmd/sxh/tui3_test.go: TestBypassLaunchRules, TestDaemonAllowsBypassLiftsRootRefusal | allowBypass: owner decision 2026-12-08 (differences-from-cc.md section 8). Claude Code 2.1.337 (bundle, 2026-12-08); merged into main in v0.1.49 (105b1a30). |
 | PERM-38 | P1 | daemon | Auto mode: a classifier that gives no verdict blocks the call (fail closed). | done | internal/permissions auto mode | internal/permissions/l3_automode_test.go: TestL3AutoModeBlocksWhenClassifierFails | Owner decision 2026-12-08. Claude Code 2.1.337 (bundle, 2026-12-08); merged into main in v0.1.49 (105b1a30). |
 | PERM-39 | P1 | daemon | Accept-edits mode asks before `mv` (it no longer counts as a workspace file command). | done | internal/permissions policy | internal/permissions: TestWorkspaceFileCommand |  |
+| PERM-40 | P1 | both | The notice of blocked calls approved in `/permissions`, as Claude Code 2.1.341 (live): `∷ Told sxh it may ret… | done | internal/application/permission_retry.go (PermissionBlockedRetry: the notice item at once, the /permissions record idle, the grant held for the next prompt mid-turn), internal/application/local_command.go (LocalCommandOptions.Immediate, RetryGrant Record/Hidden/Drawn, mapLocalCommand), internal/tui/app/local_command.go (localCommandBlock), internal/tui/transcript/items.go (renderUser: a drawn retry grant), internal/tui/transcript/model.go (the live text under records that landed mid-turn), internal/tui/transcript/retry_notice.go, internal/tui/dialogs/permissions_rules.go (escLine, the hint once a row is marked); tests/parity/stub (safeguard_results for live runs of Claude Code's server-side auto mode check) | go test ./internal/permissions -run 'TestL3RetryNoticeAsClaudeCode\|TestL3AutoModeBlockedRetry'; go test ./internal/tui/app -run TestRetryNotice; go test ./internal/tui/transcript -run TestRetryNotice; go test ./tests/tui -run TestRetryNoticeMidTurnStays | docs/cc-parity/knowledge/04-permissions-and-modes.md (The retry notice of /permissions); captures docs/cc-parity/captures/cc-2.1.341/retry-notice. |
 
 ## 1.9a TOOL — model-facing tools
 

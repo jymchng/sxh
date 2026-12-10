@@ -1,0 +1,123 @@
+{
+ "rules": [
+  {
+   "name": "slow",
+   "match": {
+    "last": "SLOW",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "SLOWDONE"
+     }
+    ],
+    "delay_ms": 60000,
+    "safeguard_results": [
+     {
+      "type": "dangerous_tool_use",
+      "status": {
+       "type": "available",
+       "tool_uses": {}
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "runa0",
+   "match": {
+    "last": "RUNA",
+    "not_last": "tool_result_marker_none",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_ra",
+      "name": "Bash",
+      "input": {
+       "command": "mkdir -p /tmp/retryn-a",
+       "description": "Make dir a"
+      }
+     },
+     {
+      "type": "tool_use",
+      "id": "toolu_rb",
+      "name": "Bash",
+      "input": {
+       "command": "touch /tmp/retryn-b",
+       "description": "Touch b"
+      }
+     }
+    ],
+    "safeguard_results": [
+     {
+      "type": "dangerous_tool_use",
+      "status": {
+       "type": "available",
+       "tool_uses": {
+        "toolu_ra": {
+         "type": "evaluated",
+         "outcome": "flagged",
+         "explanation": "canned block for the retry study",
+         "reason": "canned block for the retry study"
+        },
+        "toolu_rb": {
+         "type": "evaluated",
+         "outcome": "flagged",
+         "explanation": "canned block for the retry study",
+         "reason": "canned block for the retry study"
+        }
+       }
+      }
+     }
+    ]
+   },
+   "times": 0
+  },
+  {
+   "name": "next",
+   "match": {
+    "last": "NEXT",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "NEXTDONE"
+     }
+    ],
+    "safeguard_results": [
+     {
+      "type": "dangerous_tool_use",
+      "status": {
+       "type": "available",
+       "tool_uses": {}
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "default": {
+  "content": [
+   {
+    "type": "text",
+    "text": "OKDEFAULT"
+   }
+  ],
+  "safeguard_results": [
+   {
+    "type": "dangerous_tool_use",
+    "status": {
+     "type": "available",
+     "tool_uses": {}
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,40 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.341[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 4.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/home/sxh-user1/.cache/retryn/proj[39m
+
+[2m▎[0m [38;5;246mDebug mode enabled · logging to /home/sxh-user1/.cache/retryn/cfg/debug/e0bdadd6-c714-4732-a8a2-b6e0b45e2f75.txt[39m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/clear[39m
+
+[38;5;246m❯ [38;5;231mRUNA third[39m
+
+[49m  [38;5;246mDid not run [1m2[0m[38;5;246m calls [39m
+[38;5;246m  ⎿  $ mkdir -p /tmp/retryn-a[39m
+[38;5;246m  ⎿  2 actions blocked by auto mode · /permissions to review
+
+[38;5;231m●[39m OKDEFAULT
+
+[38;5;246m✻[39m [38;5;246mCogitated for 5s · done 7:29 PM[39m
+
+[38;5;246m∷[39m [3mTold Claude it may retry [1mtouch /tmp/retryn-b, mkdir -p /tmp/retryn-a[0;3m[38;5;246m. Auto mode checks them again; this adds no rule.[0m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/permissions[39m
+[49m
+[38;5;231m●[39m OKDEFAULT
+
+[38;5;246m✻[39m [38;5;246mSautéed for 10s · done 7:29 PM[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231mSLOW three[39m
+[49m
+[38;5;246m∷[39m [3mAt your next prompt, Claude will be told it may retry [1mtouch /tmp/retryn-b, mkdir -p /tmp/retryn-a[0;3m[38;5;246m. Auto mode checks [0m
+  [3m[38;5;246mthem again; this adds no rule.[0m
+
+
+[38;5;210m✶[39m [38;5;210mGrooving… [38;5;246m(18s)[39m
+[38;5;246m  ⎿  Tip: ctrl+v to paste images from your clipboard[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;246m❯ [7m[39m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[38;5;246m (shift+tab to cycle) · esc to interrupt[39m                                                        [38;5;220mDebug[39m

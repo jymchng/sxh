@@ -79,6 +79,12 @@ type LocalCommandOptions struct {
 	// never sent to the model (/code-review reusing the level typed
 	// last, Claude Code's system notice).
 	Notice string
+	// Immediate appends the record at once even while a turn runs
+	// (internal: PermissionBlockedRetry's notice row, which Claude Code
+	// appends to the transcript when /permissions closes mid-turn). Only
+	// a "displayOnly" record without Meta, which the model never reads,
+	// may: anything the model reads waits for the turn's end.
+	Immediate bool
 }
 
 // RetryGrant is the grant a /permissions record carries when the user
@@ -90,6 +96,18 @@ type RetryGrant struct {
 	Calls        []string `json:"calls"`
 	Text         string   `json:"text"`
 	AtNextPrompt bool     `json:"at_next_prompt,omitempty"`
+	// Record: the item is the /permissions record itself, drawn and
+	// sent as any command record ("❯ /permissions"; the caveat, the
+	// command, "(no content)"), the model reading Text after it.
+	Record bool `json:"record,omitempty"`
+	// Hidden: the grant held for the next prompt after /permissions
+	// closed mid-turn: no row (the notice was drawn at once), the model
+	// reads Text alone.
+	Hidden bool `json:"hidden,omitempty"`
+	// Drawn (on the user item of a retry turn): the notice and the
+	// /permissions record before the turn already show the grant, so
+	// the item draws nothing.
+	Drawn bool `json:"drawn,omitempty"`
 }
 
 // LocalCommandResult is the outcome of SessionRecordLocalCommand.
@@ -247,7 +265,10 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 				activeTurn = tr.ID
 			}
 		}
-		res.Deferred = activeTurn != ""
+		// The notice row of a retry grant lands at once: the model
+		// never reads it.
+		immediate := opts.Immediate && content.Display == LocalCommandDisplayOnly && len(content.Meta) == 0
+		res.Deferred = activeTurn != "" && !immediate
 		idem := func(tx *sqlTx) error {
 			if opts.IdempotencyKey == "" {
 				return nil
@@ -267,9 +288,12 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 			}))
 			return nil, err
 		}
-		// Earlier deferred items first, so the history keeps their order.
-		if err := m.flushPendingShell(ctx, sess.ID); err != nil {
-			return nil, err
+		// Earlier deferred items first, so the history keeps their order
+		// (not mid-turn: they wait for the turn's end).
+		if activeTurn == "" {
+			if err := m.flushPendingShell(ctx, sess.ID); err != nil {
+				return nil, err
+			}
 		}
 		_, err = s.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
 			if err := s.repos.Items.AppendTx(ctx, tx, item); err != nil {
@@ -309,7 +333,7 @@ func mapLocalCommand(it conversation.Item) ([]providers.Message, bool) {
 	if err := it.Decode(&c); err != nil || c.Command == "" {
 		return nil, false
 	}
-	if c.Retry != nil && c.Retry.Text != "" {
+	if c.Retry != nil && c.Retry.Text != "" && !c.Retry.Record {
 		return []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: c.Retry.Text}}}}, true
 	}
 	if c.Display == LocalCommandDisplayOnly {
@@ -329,6 +353,11 @@ func mapLocalCommand(it conversation.Item) ([]providers.Message, bool) {
 	}
 	for _, m := range c.Meta {
 		texts = append(texts, "<system-reminder>\n"+m+"\n</system-reminder>")
+	}
+	if c.Retry != nil && c.Retry.Record && c.Retry.Text != "" {
+		// Claude Code's metaMessages of /permissions: the grant, plain,
+		// after the record.
+		texts = append(texts, c.Retry.Text)
 	}
 	var blocks []providers.ContentBlock
 	for _, t := range texts {

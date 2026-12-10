@@ -1,0 +1,40 @@
+
+
+❯ RUNA again please
+
+  Did not run 2 calls
+  ⎿  $ mkdir -p /tmp/retryn-a
+  ⎿  2 actions blocked by auto mode
+
+● OKDEFAULT
+
+✻ Churned for 12s · done 7:21 PM
+
+❯ SLOW one please
+
+● SLOWDONE
+
+✻ Baked for 36s · done 7:23 PM
+
+❯ SLOW two please
+
+∷ At your next prompt, Claude will be told it may retry touch /tmp/retryn-b, mkdir -p /tmp/retryn-a. Auto mode checks
+  them again; this adds no rule.
+
+● SLOWDONE
+
+✻ Churned for 1m 6s · done 7:27 PM
+
+❯ /model
+  ⎿  Kept model as Opus 4.6
+
+❯ NEXT after midturn
+
+● NEXTDONE
+
+✻ Cogitated for 2s · done 7:28 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)                                                                           Debug

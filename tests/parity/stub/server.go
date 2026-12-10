@@ -328,10 +328,14 @@ func (s *Server) reply(w http.ResponseWriter, req *Request, rp Reply) int {
 		w.Header().Set(k, v)
 	}
 	if !req.Stream {
-		writeJSON(w, 200, map[string]any{
+		body := map[string]any{
 			"id": msgID, "type": "message", "role": "assistant", "model": model,
 			"content": content, "stop_reason": stop, "stop_sequence": nil, "usage": usage,
-		})
+		}
+		if len(rp.SafeguardResults) > 0 {
+			body["safeguard_results"] = rp.SafeguardResults
+		}
+		writeJSON(w, 200, body)
 		return 200
 	}
 	w.Header().Set("content-type", "text/event-stream")
@@ -377,7 +381,11 @@ func (s *Server) reply(w http.ResponseWriter, req *Request, rp Reply) int {
 		}
 		send("content_block_stop", map[string]any{"type": "content_block_stop", "index": i})
 	}
-	send("message_delta", map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": stop, "stop_sequence": nil}, "usage": map[string]any{"output_tokens": out}})
+	delta := map[string]any{"stop_reason": stop, "stop_sequence": nil}
+	if len(rp.SafeguardResults) > 0 {
+		delta["safeguard_results"] = rp.SafeguardResults
+	}
+	send("message_delta", map[string]any{"type": "message_delta", "delta": delta, "usage": map[string]any{"output_tokens": out}})
 	send("message_stop", map[string]any{"type": "message_stop"})
 	return 200
 }

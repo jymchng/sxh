@@ -886,6 +886,11 @@ func (d *Permissions) View(env Env, w, h int) []string {
 	switch {
 	case d.tab() == tabBlocked && d.o.BlockedRetry && d.autoBlocks() > 0:
 		hint = "↑/↓ to navigate · r to retry · enter to approve · esc to " + d.escLabel()
+		if a, r := d.marks(); len(a)+len(r) > 0 {
+			// Claude Code 2.1.341 (live, captures/cc-2.1.341/retry-notice)
+			// drops the navigation hint once a row is marked.
+			hint = "r to retry · enter to approve · esc to " + d.escLabel()
+		}
 	case d.tab() == tabBlocked:
 		hint = "enter to allow · ←/→ to switch · esc to close"
 	case d.tab() == tabAuto && !d.sent && d.list != nil:
@@ -935,6 +940,34 @@ func (d *Permissions) escLabel() string {
 		return "approve " + strconv.Itoa(len(approve)) + " blocked"
 	}
 	return "close"
+}
+
+// escLine is the dim row under the Recently blocked list once a row is
+// marked, as Claude Code 2.1.341 (live, captures/cc-2.1.341/retry-notice):
+// "esc to approve 2 blocked calls", "esc to retry 2 blocked calls", or
+// "esc to tell Claude about 2 blocked calls at your next prompt" for a
+// retry marked while a turn runs (sxh names itself). Empty otherwise.
+func (d *Permissions) escLine(env Env, w int) string {
+	approve, retry := d.marks()
+	n, what := len(approve), "approve"
+	switch {
+	case len(retry) > 0 && d.o.MidTurn != nil && d.o.MidTurn():
+		n, what = len(retry), "tell sxh about"
+	case len(retry) > 0:
+		n, what = len(retry), "retry"
+	}
+	if n == 0 {
+		return ""
+	}
+	noun := "call"
+	if n != 1 {
+		noun = "calls"
+	}
+	line := "esc to " + what + " " + strconv.Itoa(n) + " blocked " + noun
+	if what == "tell sxh about" {
+		line += " at your next prompt"
+	}
+	return "     " + env.Theme.Render(theme.Subtle, term.Truncate(line, max1(w-5)))
 }
 
 // blockedReasonMax is where Claude Code cuts a block's reason in the
@@ -1010,7 +1043,9 @@ func (d *Permissions) blockedRows(env Env, w int) []string {
 		b := d.blocked[d.cursor]
 		cmd := nonEmptyStr(strings.TrimSpace(term.Sanitize(b.Resource, term.ToolOutput)), b.Tool)
 		rule := "  " + th.Render(theme.Subtle, strings.Repeat(g.Dashed, max1(w-4)))
-		out = append(out, "", rule)
+		// The row between the list and the box says what Esc sends
+		// once a row is marked (Claude Code 2.1.341, live).
+		out = append(out, d.escLine(env, w), rule)
 		for _, ln := range strings.Split(cmd, "\n") {
 			for _, wl := range term.Wrap(ln, max1(w-5)) {
 				out = append(out, "   "+wl)

@@ -21,6 +21,14 @@ const retryCallMax = 200
 type RetryGrant struct {
 	Calls        []string `json:"calls"`
 	AtNextPrompt bool     `json:"at_next_prompt"`
+	// Record: the /permissions record after the notice, drawn as any
+	// command record ("❯ /permissions").
+	Record bool `json:"record,omitempty"`
+	// Hidden: the grant held for the model's next prompt; no row.
+	Hidden bool `json:"hidden,omitempty"`
+	// Drawn: on the user item of a retry turn, whose grant the notice
+	// and the record before it show; no row.
+	Drawn bool `json:"drawn,omitempty"`
 }
 
 // retryNoticeWords are the two parts of the notice around the calls,
@@ -38,7 +46,9 @@ func retryNoticeWords(n int, atNextPrompt bool) (lead, tail string) {
 	return lead, tail
 }
 
-// RetryNotice draws the grant as Claude Code does:
+// RetryNotice draws the grant as Claude Code 2.1.341 does (live,
+// captures/cc-2.1.341/retry-notice), a transcript row that stays where
+// /permissions closed, its words fixed when it was written:
 //
 //	∷ Told Claude it may retry <calls, bold>. Auto mode checks it again; this adds no rule.
 //
