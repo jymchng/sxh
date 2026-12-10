@@ -81,6 +81,14 @@ type Reply struct {
 	// DelayMS holds the answer this long before it is sent (a slow
 	// subagent, so the screen shows what happens while it runs).
 	DelayMS int `json:"delay_ms,omitempty"`
+	// SafeguardResults is sent as the response's safeguard_results (in
+	// the message_delta of a stream): the verdicts of Claude Code's
+	// server-side auto mode check, which the request asks for with its
+	// safeguards field, for example
+	// [{"type":"dangerous_tool_use","status":{"type":"available","tool_uses":
+	// {"toolu_1":{"type":"evaluated","outcome":"flagged","reason":"..."}}}}]
+	// (format read from Claude Code 2.1.337's source).
+	SafeguardResults json.RawMessage `json:"safeguard_results,omitempty"`
 }
 
 // Block is one content block of a reply.
