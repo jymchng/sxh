@@ -1226,14 +1226,17 @@ the list. `shadowed` lists definitions hidden by a higher-precedence one;
 ### 5.1 `@agent` mentions (capability `agent_mentions`)
 
 A user prompt can ask for an agent explicitly by naming it as
-`@agent-<name>` (the text a client's `@` completion inserts, from
-`agent.definitions.list`) or `@"<name> (agent)"`. When a turn's input holds
-such a mention of a definition the session's `Agent` tool can select, every
-model call of that turn gets a system-prompt section, `# Requested agents`,
-telling the model to delegate to the named agents with `Agent`
-(`subagent_type` set to the name) unless it already did in the turn. The
-daemon does not spawn the child itself: the model writes the child's
-`prompt`, and the call goes through the permission engine as any `Agent` call.
+`@"<name> (agent)"` (the text Claude Code's `@` list inserts, from
+`agent.definitions.list`) or `@agent-<name>`. When a prompt that starts a
+turn holds such a mention of a definition the session's `Agent` tool can
+select, Claude Code 2.1.339's note follows the prompt in a system message
+(with the prompt's other `@` notes, turns.md §8.2), in mention order:
+`The user has expressed a desire to invoke the agent "<name>". Please
+invoke the agent appropriately, passing in the required context to it. `
+The note stays in the conversation (the `user_message` item's
+`mention_notes`). The daemon does not spawn the child itself: the model
+writes the child's `prompt`, and the call goes through the permission
+engine as any `Agent` call.
 
 - Only the turn's own input counts, and only for user input (`source` user):
   a task prompt, an inter-agent message, a notice, a monitor or a schedule
