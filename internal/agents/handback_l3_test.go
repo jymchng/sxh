@@ -99,8 +99,9 @@ func TestSubagentHandbackEnforcedThenNoReport(t *testing.T) {
 			calls(taskCall("c1", "background job", "HBCHILD go", true)),
 			text("started it"),
 		}},
-		{Name: "child", Match: "^HBCHILD", Steps: []fake.ScriptStep{
-			text("plain 1"), text("plain 2"), text("plain 3"), text("plain 4"),
+		{Name: "child", Match: "^HBCHILD", Steps: []fake.ScriptStep{text("plain 1")}},
+		{Name: "enforce", Match: `^\[handback-send-enforce\]`, Steps: []fake.ScriptStep{
+			text("plain 2"), text("plain 3"), text("plain 4"),
 		}},
 		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}},
 	}})
@@ -113,11 +114,14 @@ func TestSubagentHandbackEnforcedThenNoReport(t *testing.T) {
 	if !strings.Contains(last, want) || strings.Contains(last, "plain 4") {
 		t.Fatalf("notice %q", last)
 	}
-	creqs := h.d.Fake().RequestsFor("child")
-	if len(creqs) != 4 {
-		t.Fatalf("child requests = %d, want 4", len(creqs))
+	if n := len(h.d.Fake().RequestsFor("child")); n != 1 {
+		t.Fatalf("child requests = %d, want 1", n)
 	}
-	for i := 1; i < 4; i++ {
+	creqs := h.d.Fake().RequestsFor("enforce")
+	if len(creqs) != 3 {
+		t.Fatalf("enforced requests = %d, want 3", len(creqs))
+	}
+	for i := range creqs {
 		m := creqs[i].Messages[len(creqs[i].Messages)-1]
 		if m.Role != providers.RoleUser || m.Text() != "[handback-send-enforce] Your report has not been delivered. Call SubagentHandback({message: <your full report>}) now; the call ends your run." {
 			t.Fatalf("request %d last message %s %q", i, m.Role, m.Text())

@@ -183,7 +183,10 @@ func (m *AgentsModule) handbackRemind(ctx context.Context, cs *agent.CallState) 
 	}, evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": cs.TurnID, "type": string(item.Type)})); err != nil {
 		return nil, err
 	}
-	return []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}}}, nil
+	// Claude Code sends it in the prompt's user message: the history
+	// joins a context item to the user message before it.
+	cs.ReloadHistory = true
+	return nil, nil
 }
 
 // handbackEnforceNext keeps a run that would end without a report going,

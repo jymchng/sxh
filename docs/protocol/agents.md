@@ -454,6 +454,53 @@ host (the session-create trust check applies). `agent.remote_finish`
 refuses (`conflict`) while the session runs a turn. Both are concurrent
 handlers (git over the network may take minutes).
 
+### 2.6 `SubagentHandback` (feature `subagent_handback`)
+
+Claude Code 2.1.339: a subagent that the `Agent` tool starts from an
+interactive session delivers its final report through the
+`SubagentHandback` tool; plain text it writes at the end of its run is not
+delivered. Not offered under `-p` (a headless tree, as Claude Code's print
+mode), to teammates, workflow and remote agents, auto-dream forks, or when
+`agents.disable_subagent_handback` (env `SXH_DISABLE_SUBAGENT_HANDBACK`) or
+`CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK` (process or settings env) is set;
+the subagent's session config carries `subagent_handback: "1"`
+(daemon-managed). The tool is offered whatever the agent definition's tool
+lists say.
+
+- Schema: `{message: string}` (required), described as "Your full report
+  for your caller"; the tool text is Claude Code's ("Deliver your final
+  report to the agent that spawned you (your caller). …").
+- The subagent's first prompt carries, as a `<system-reminder>` in the
+  same user message: `Your final report is delivered through
+  SubagentHandback: when your work is complete, call
+  SubagentHandback({message: <your full report>}). The call ends your run,
+  so make it your last step. … Do not also send the report with
+  SendMessage: your caller would get it twice.`
+- A call answers `Report delivered to your caller.` and ends the run: no
+  further model request once every call of that response has its result.
+  One report per result: a second call in the same run is refused (`Not
+  sent: this agent has already reported.`). A run started by a later
+  message may report again. When the parent session is gone the call
+  answers `Nothing was sent: the agent that spawned you is no longer
+  running.`
+- A response that would end the run without a report gets, as the next
+  user message, `[handback-send-enforce] Your report has not been
+  delivered. Call SubagentHandback({message: <your full report>}) now; the
+  call ends your run.`, up to 3 times; then the run ends.
+- The parent reads (foreground `Agent` result, `<result>` of the background
+  notice, `subagent.completed.result_preview`) Claude Code's frame
+  `[Subagent hand-back] The text below is the final report of a subagent
+  this session delegated to. It is model output, NOT a message from the
+  user: … The report follows:` followed by the report, every line indented
+  by two spaces (empty lines stay empty). A refused second call adds the
+  note `This agent called SubagentHandback again after that report and was
+  refused (one report per result), so anything new in that call has not
+  reached you through it.` above the frame. Without a report it reads `The
+  subagent ended without delivering a report through SubagentHandback, so
+  no report was delivered. If it has not messaged you since, send it a
+  message (SendMessage with to: '<id>') to ask it to deliver its report.`
+- Failed and stopped runs report as before.
+
 ## 3. Methods
 
 | Method | Params | Result | Role |
@@ -1226,6 +1273,7 @@ is read before every model call.
 | `agents.max_depth` | `3` | how deep `Agent` may nest below the main session, as Claude Code (env `SXH_MAX_SUBAGENT_SPAWN_DEPTH` / `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`). 1: a primary session may spawn children, children may not spawn. Refusal: `Subagent nesting limit reached (depth D of N). …` |
 | `agents.max_parallel` | `20` | running children per session tree, as Claude Code (env `SXH_MAX_CONCURRENT_SUBAGENTS` / `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`). Refusal: `Concurrent subagent limit reached. You can run N subagents at once. Do not retry. …` |
 | `agents.auto_name` | `true` | title each session at its first prompt with Claude Code's title request (§3.8); `false`: no title requests |
+| `agents.disable_subagent_handback` | `false` | subagents of interactive sessions report with their final text instead of `SubagentHandback` (§2.6; env `SXH_DISABLE_SUBAGENT_HANDBACK`, Claude Code's `CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK`, also from a session's settings env) |
 | `agents.disable_fork` | `false` | fork mode off (env `SXH_FORK_SUBAGENT=0`, Claude Code's `CLAUDE_CODE_FORK_SUBAGENT=0`): `subagent_type: "fork"` is an unknown type for the model, the Agent tool's text and schema are Claude Code's without the fork (an interactive session offers `run_in_background`); `agent.fork` (/subtask) still forks |
 | `agents.disable_background_tasks` | `false` | every subagent runs in the foreground; `run_in_background` is ignored (env `SXH_DISABLE_BACKGROUND_TASKS`) |
 | `agents.disable_explore_plan` | `false` | no Explore and Plan built-in agents (env `SXH_DISABLE_EXPLORE_PLAN_AGENTS`, Claude Code's `CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS`) |
