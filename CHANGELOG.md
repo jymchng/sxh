@@ -2,10 +2,9 @@
 
 ## Unreleased
 
-- Mods on the terminal (area 5): a pane a mod opens on its own no longer docks below 144 columns when the session's mods list reaches the terminal before the pane's open event; it is seated by the terminal's current width either way (seen as a flaky `TestModsSamplesPane` on the tmux backend).
-
 ## v0.1.80 — 2026-12-10 — The caret as Claude Code draws it; session environment variables and one MCP process per session; the retry notice and slash commands mid-turn as Claude Code 2.1.341; mods area 3 follow-ups; hint fix
 
+- Mods on the terminal (area 5): a pane a mod opens on its own no longer docks below 144 columns when the session's mods list reaches the terminal before the pane's open event; it is seated by the terminal's current width either way (seen as a flaky `TestModsSamplesPane` on the tmux backend).
 - Mods on the terminal (area 5): the prompt draws a plugin's `$.prompt.paint` runs and `$.prompt.fill`'s `decorations` as Claude Code 2.1.341 does: each run in its style keys (a later entry, and a later painting plugin, winning per key), a `virtualText` drawn before its start in its own keys (a tab as four spaces, a newline ending the row, counted in the wrap, the caret on its first cell), all of them gone at the draft's next change; `$.prompt.fill` puts the caret at `cursor`; the box's offsets and caret travel in UTF-16 code units. A mod's colour names (`red`, `blue`, …) draw in Claude Code's 256-colour palette (red 168, blue 68, magenta 169, …), no longer the 16 ANSI colours.
 - The prompt wraps its text two columns short of the right edge (the width less four), as Claude Code 2.1.341 does; the caret after a full row stands in that margin. Up and Down keep the caret's column across a mod's virtual text.
 - The caret is drawn as Claude Code 2.1.341 draws it: a reverse-video cell in the style of the text under it (a colour that would hide it dropped), in the prompt, the agent hub's inputs and the question's "Type something." field; the terminal's cursor stays hidden, parked on the caret for input methods and screen readers, and is shown again on exit. Linear mode keeps the terminal's cursor.
