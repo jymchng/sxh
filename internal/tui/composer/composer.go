@@ -101,6 +101,8 @@ type Options struct {
 	// CommandArgs lists the completions of the argument at the end of a
 	// "/name args" draft (argmenu.go). nil: no argument completions.
 	CommandArgs func(draft string) ArgList
+	// DrawCaret has View draw the caret (SetDrawCaret).
+	DrawCaret bool
 }
 
 // Result is what a key, action or paste did.
@@ -195,6 +197,7 @@ type Model struct {
 	scroll       int
 	lastAvail    int // text width of the last View (for visual Up/Down)
 	margin       int // columns right of the text the caret may stand in (gutter)
+	drawCaret    bool
 	interceptors []Interceptor
 	markers      []Marker
 }

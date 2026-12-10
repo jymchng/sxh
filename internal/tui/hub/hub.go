@@ -489,6 +489,7 @@ func New(o Options) *Hub {
 	h.sel = o.CameFrom
 	h.def = Defaults{Isolate: "shared"}
 	h.in = composer.New(composer.Options{
+		DrawCaret:          true, // the caret is a reverse cell, as Claude Code 2.1.341 draws it (plan A3)
 		MentionSelectFirst: true,
 		Commands:           hubCommands,
 		IsCommand:          func(name string) bool { return hubCommandNames[name] },
@@ -601,7 +602,7 @@ type confirmation struct {
 // newInput builds a hub input: the composer with no history file, no
 // slash or mention sources, and "!" refused (HUB-19).
 func newInput() *composer.Model {
-	return composer.New(composer.Options{ShellUnavailable: func() string { return "! shell jobs are not available in the hub yet" }})
+	return composer.New(composer.Options{DrawCaret: true, ShellUnavailable: func() string { return "! shell jobs are not available in the hub yet" }})
 }
 
 // input returns the focused input: the title being renamed, the filter,
@@ -3877,6 +3878,8 @@ func (h *Hub) inputLines(env dialogs.Env, w, maxH int) ([]string, int, int) {
 	}
 	h.in.SetPlaceholder(ph)
 	h.inW = w
+	// The caret is drawn where the cursor goes: not under an open peek.
+	h.in.SetDrawCaret(!h.peekOpen && (h.mode == "" || h.mode == "find"))
 	lines, cx, cy := h.in.View(w, maxH)
 	if len(lines) == 0 {
 		return []string{""}, -1, -1
@@ -4704,6 +4707,7 @@ func (h *Hub) formView(env dialogs.Env, w, room int) ([]string, int, int) {
 			in.SetTheme(th)
 			in.SetGlyphs(g)
 			in.SetPlaceholder(hint)
+			in.SetDrawCaret(i == f.field) // the focused field's caret only
 			lines, x, _ := in.View(max(w-term.Width(head)-2, 8), 1)
 			if len(lines) > 0 {
 				val = lines[0]

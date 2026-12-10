@@ -184,8 +184,17 @@ func (m *Model) View(w, maxH int) (lines []string, cursorX, cursorY int) {
 	}
 	if len(m.buf) == 0 {
 		line := prompt
+		ph := ""
 		if m.placeholder != "" && !m.shell {
-			line += th.Render(theme.Subtle, term.Truncate(m.placeholder, line1))
+			ph = term.Truncate(m.placeholder, line1)
+		}
+		switch {
+		case m.caretOn():
+			// The caret on the placeholder's first cell, or a reverse
+			// space in the empty box (capture 81).
+			line += m.caretFirst(ph, th.Spec(theme.Subtle))
+		case ph != "":
+			line += th.Render(theme.Subtle, ph)
 		}
 		return []string{line}, pw, 0
 	}
@@ -212,12 +221,29 @@ func (m *Model) View(w, maxH int) (lines []string, cursorX, cursorY int) {
 		if i == 0 {
 			lead = prompt
 		}
-		line := m.renderRow(r, avail, marks, vts)
-		if i == crow && m.cur == r.end {
+		caret := -1
+		if i == crow && m.caretOn() && m.cur < r.end {
+			caret = max(m.cur, r.start)
+		}
+		line := m.renderRow(r, avail, marks, vts, caret)
+		if i == crow && m.cur >= r.end {
 			room := avail - term.Width(line)
-			if g := m.ghost() + m.shellGhost(); g != "" && term.Width(g) <= room {
-				line += th.Render(theme.Subtle, g)
-			} else {
+			g := m.ghost() + m.shellGhost()
+			switch {
+			case g != "" && term.Width(g) <= room:
+				if m.caretOn() {
+					line += m.caretFirst(g, th.Spec(theme.Subtle))
+				} else {
+					line += th.Render(theme.Subtle, g)
+				}
+			case m.caretOn():
+				// A reverse space after the text, in the right margin
+				// when the row is full.
+				if term.Width(line)+caretCellWidth() <= avail+m.margin {
+					line += m.caretFirst("", theme.Spec{})
+					line += m.argHint(room - caretCellWidth())
+				}
+			default:
 				line += m.argHint(room)
 			}
 		}
@@ -285,8 +311,10 @@ func (m *Model) marks() []mark {
 
 // renderRow draws row r clipped to avail columns, with the marks
 // applied and the virtual texts it holds.
-func (m *Model) renderRow(r vrow, avail int, marks []mark, vts map[int]*virt) string {
-	if len(vts) == 0 {
+// caret, when not -1, is the rune the drawn caret stands on (the first
+// cell of a virtual text before it).
+func (m *Model) renderRow(r vrow, avail int, marks []mark, vts map[int]*virt, caret int) string {
+	if len(vts) == 0 && caret < 0 {
 		return m.renderRange(r.start, r.end, avail, marks)
 	}
 	th := m.theme()
@@ -308,19 +336,33 @@ func (m *Model) renderRow(r vrow, avail int, marks []mark, vts map[int]*virt) st
 			b.WriteString(draw(s))
 		}
 	}
-	virtual := func(i int) {
+	// virtual draws the virtual text at i; atCaret puts the caret on its
+	// first cell (reports whether it did).
+	virtual := func(i int, atCaret bool) bool {
 		v, k := r.virtAt(vts, i)
 		if v == nil {
-			return
+			return false
 		}
+		drew := false
 		for _, p := range v.lines[k] {
-			put(p.s, func(s string) string {
-				if p.spec != nil {
-					return p.spec.Render(s)
-				}
-				return th.Render(p.tok, s)
-			})
+			sp := theme.Spec{}
+			switch {
+			case p.spec != nil:
+				sp = *p.spec
+			case th != nil:
+				sp = th.Spec(p.tok)
+			}
+			text := p.s
+			if atCaret && !drew {
+				rs := []rune(text)
+				b := graphemeBounds(rs)
+				cs := caretSpec(th, sp)
+				put(string(rs[:b[1]]), cs.Render)
+				text, drew = string(rs[b[1]:]), true
+			}
+			put(text, sp.Render)
 		}
+		return drew
 	}
 	// A run of graphemes under one mark is drawn at once (the last mark
 	// over a grapheme's first rune wins, as in renderRange).
@@ -348,15 +390,19 @@ func (m *Model) renderRow(r vrow, avail int, marks []mark, vts map[int]*virt) st
 				mi = j
 			}
 		}
-		if vts[a] != nil || mi != runMark {
+		if vts[a] != nil || mi != runMark || a == caret {
 			flush()
 			runMark = mi
 		}
-		virtual(a)
-		run += string(m.buf[a:e])
+		if virtual(a, a == caret) || a != caret {
+			run += string(m.buf[a:e])
+			continue
+		}
+		// The caret's cell: the grapheme reversed in its run's style.
+		put(string(m.buf[a:e]), caretSpec(th, m.markSpec(marks, mi)).Render)
 	}
 	flush()
-	virtual(r.end)
+	virtual(r.end, false)
 	return b.String()
 }
 
