@@ -110,6 +110,9 @@ func reduceTurnFinished(s *Session, e Event) Change {
 		By     string `json:"interrupted_by"`
 		// Claude Code's text of a provider failure (turn.failed).
 		ErrorMessage string `json:"error_message"`
+		ErrorAPI     string `json:"error_api"`
+		ErrorStatus  string `json:"error_status"`
+		ErrorType    string `json:"error_type"`
 	}
 	_ = e.Decode(&p)
 	if p.TurnID == "" {
@@ -134,6 +137,14 @@ func reduceTurnFinished(s *Session, e Event) Change {
 	}
 	if p.ErrorMessage != "" {
 		t.ErrorMessage = p.ErrorMessage
+	}
+	for k, v := range map[string]string{"error_api": p.ErrorAPI, "error_status": p.ErrorStatus, "error_type": p.ErrorType} {
+		if v != "" {
+			if t.Metadata == nil {
+				t.Metadata = map[string]string{}
+			}
+			t.Metadata[k] = v
+		}
 	}
 	s.applyTurnStatus(t, status, p.Error, e.At())
 	return Change{Turns: true, Stream: true, Session: true}

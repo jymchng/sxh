@@ -17,9 +17,10 @@ func newStore(t *testing.T) (*Store, string) {
 	return NewManager(dir).Store("/repos/demo"), dir
 }
 
-// MEM (question 19): an agent's project memory lives in the project, as
-// Claude Code's: .claude/agent-memory/<agent>/ and, for memory: local,
-// .claude/agent-memory-local/<agent>/; the old place is moved there once.
+// MEM (question 19): an agent's project memory lives in the project, in
+// sxh's project folder where Claude Code uses .claude:
+// .sxh/agent-memory/<agent>/ and, for memory: local,
+// .sxh/agent-memory-local/<agent>/; the old place is moved there once.
 func TestAgentMemoryInTheProject(t *testing.T) {
 	dir, proj := t.TempDir(), t.TempDir()
 	m := NewManager(dir)
@@ -31,7 +32,7 @@ func TestAgentMemoryInTheProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := m.AgentStore(proj, proj, "reviewer", AgentMemoryProject)
-	if got := st.Root(ScopeAgent); got != filepath.Join(proj, ".claude", "agent-memory", "reviewer") {
+	if got := st.Root(ScopeAgent); got != filepath.Join(proj, ".sxh", "agent-memory", "reviewer") {
 		t.Fatalf("project agent root: %q", got)
 	}
 	if got, _, err := st.Read(ScopeAgent, "MEMORY.md"); err != nil || got != "kept" {
@@ -40,11 +41,40 @@ func TestAgentMemoryInTheProject(t *testing.T) {
 	if _, err := os.Stat(old); !os.IsNotExist(err) {
 		t.Fatalf("old directory still there: %v", err)
 	}
-	if got := m.AgentStore(proj, proj, "p:review", AgentMemoryLocal).Root(ScopeAgent); got != filepath.Join(proj, ".claude", "agent-memory-local", "p-review") {
+	if got := m.AgentStore(proj, proj, "p:review", AgentMemoryLocal).Root(ScopeAgent); got != filepath.Join(proj, ".sxh", "agent-memory-local", "p-review") {
 		t.Fatalf("local agent root: %q", got)
 	}
 	if got := m.AgentStore(proj, "", "reviewer", AgentMemoryProject).Root(ScopeAgent); got != "" {
 		t.Fatalf("no project directory: %q", got)
+	}
+}
+
+// v0.1.71 kept an agent's project memory in <project>/.claude/: it is
+// copied to .sxh once and left in place (the folder may be Claude
+// Code's); an existing .sxh directory is never overwritten.
+func TestAgentMemoryCopiedFromClaudeFolder(t *testing.T) {
+	dir, proj := t.TempDir(), t.TempDir()
+	m := NewManager(dir)
+	old := filepath.Join(proj, ".claude", "agent-memory-local", "scribe")
+	if err := os.MkdirAll(old, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old, "MEMORY.md"), []byte("from 0.1.71"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st := m.AgentStore(proj, proj, "scribe", AgentMemoryLocal)
+	if got, _, err := st.Read(ScopeAgent, "MEMORY.md"); err != nil || got != "from 0.1.71" {
+		t.Fatalf("copied memory: %q %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(old, "MEMORY.md")); err != nil {
+		t.Fatalf("the .claude copy was removed: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(old, "MEMORY.md"), []byte("changed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st = m.AgentStore(proj, proj, "scribe", AgentMemoryLocal)
+	if got, _, _ := st.Read(ScopeAgent, "MEMORY.md"); got != "from 0.1.71" {
+		t.Fatalf("copied again over the new place: %q", got)
 	}
 }
 

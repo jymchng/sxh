@@ -943,6 +943,14 @@ trusting a directory covers its subdirectories, and an explicit decision on a
 subdirectory overrides it. Paths are canonical (absolute, symbolic links
 resolved).
 
+The daemon also reads Claude Code's record in the global file
+(`~/.sxh.json`, `projects.<path>.hasTrustDialogAccepted`), with Claude
+Code's precedence: at each directory from the path up, a daemon record
+wins, then a `true` in the file (`decided_by: "global-file"`). Only `true`
+counts; an entry for the home folder or a folder containing it is ignored;
+and the file is ignored for a path that contains the file itself, so a
+project can never trust itself by shipping one.
+
 ### `workspace.trust.get`
 
 Role: read. Params `{path}` (absolute). Result:

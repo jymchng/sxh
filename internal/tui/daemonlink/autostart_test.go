@@ -64,3 +64,49 @@ func TestVersionLess(t *testing.T) {
 		}
 	}
 }
+
+// A spawned daemon whose process is still alive past Wait is still
+// starting: the launcher says so once and waits on, up to startCap; one
+// that exits fails at once (harness report: the 5 s limit failed twice
+// on a loaded machine).
+func TestAutostartWaitsForAliveDaemon(t *testing.T) {
+	old := startCap
+	startCap = 1200 * time.Millisecond
+	defer func() { startCap = old }()
+	dir, err := os.MkdirTemp("", "sxa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	script := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	sock := filepath.Join(dir, "s.sock")
+
+	var progress []string
+	begin := time.Now()
+	err = EnsureDaemon(context.Background(), AutostartOptions{Socket: sock, ClientID: "t", DataDir: dir,
+		Binary: script("slow", "exec sleep 30"), Wait: 200 * time.Millisecond,
+		Progress: func(m string) { progress = append(progress, m) }})
+	took := time.Since(begin)
+	if err == nil || !strings.Contains(err.Error(), "within 1.2s") || !strings.Contains(err.Error(), "still running") {
+		t.Fatalf("slow daemon: %v", err)
+	}
+	if took < time.Second {
+		t.Fatalf("gave up after %s, before the cap", took)
+	}
+	if len(progress) != 2 || !strings.Contains(progress[1], "still starting") {
+		t.Fatalf("progress = %q", progress)
+	}
+
+	begin = time.Now()
+	err = EnsureDaemon(context.Background(), AutostartOptions{Socket: sock, ClientID: "t", DataDir: dir,
+		Binary: script("dies", "exit 1"), Wait: 200 * time.Millisecond})
+	if err == nil || !strings.Contains(err.Error(), "exited during start-up") || time.Since(begin) > time.Second {
+		t.Fatalf("exiting daemon: %v after %s", err, time.Since(begin))
+	}
+}
