@@ -1,0 +1,83 @@
+--- cap339/req2.txt	2026-12-10 12:08:16.697254797 +0100
++++ cap341/req2.txt	2026-12-10 12:08:16.803254953 +0100
+@@ -7,7 +7,7 @@
+   "anthropic-version": "2023-06-01",
+   "connection": "keep-alive",
+   "content-type": "application/json",
+   "user-agent": "claude-cli/2.1.3XX (external, sdk-cli)",
+   "x-api-key": "<masked>",
+   "x-app": "cli",
+@@ -142,26 +142,12 @@
+ - Do NOT use Read, Bash, Grep, Glob, Edit, Write, or ANY other tool.
+ - You already have all the context you need in the conversation above.
+ - Tool calls will be REJECTED and will waste your only turn — you will fail the task.
+-- Your entire response must be plain text: an <analysis> block followed by a <summary> block.
++- Your entire response must be plain text: a <summary> block.
+ 
+ Your task is to create a detailed summary of the conversation so far, paying close attention to the user's explicit requests and your previous actions.
+ This summary should be thorough in capturing technical details, code patterns, and architectural decisions that would be essential for continuing development work without losing context.
+ 
+-Before providing your final summary, wrap your analysis in <analysis> tags to organize your thoughts and ensure you've covered all necessary points. In your analysis process:
+-
+-1. Chronologically analyze each message and section of the conversation. For each section thoroughly identify:
+-   - The user's explicit requests and intents
+-   - Your approach to addressing the user's requests
+-   - Key decisions, technical concepts and code patterns
+-   - Specific details like:
+-     - file names
+-     - full code snippets
+-     - function signatures
+-     - file edits
+-   - Errors that you ran into and how you fixed them
+-   - Pay special attention to specific user feedback that you received, especially if the user told you to do something differently.
+-   - Note any security-relevant instructions or constraints the user stated (e.g., sensitive files or data to avoid, operations that must not be performed, credential or secret handling rules). These MUST be preserved verbatim in the summary so they continue to apply after compaction.
+-2. Double-check for technical accuracy and completeness, addressing each required element thoroughly.
++Note any security-relevant instructions or constraints the user stated (e.g., sensitive files or data to avoid, operations that must not be performed, credential or secret handling rules). These MUST be preserved verbatim in the summary so they continue to apply after compaction.
+ 
+ Your summary should include the following sections:
+ 
+@@ -179,10 +165,6 @@
+ Here's an example of how your output should be structured:
+ 
+ <example>
+-<analysis>
+-[Your thought process, ensuring all points are covered thoroughly and accurately]
+-</analysis>
+-
+ <summary>
+ 1. Primary Request and Intent:
+    [Detailed description]
+@@ -241,14 +223,15 @@
+ When you are using compact - please focus on test output and code changes. Include file reads verbatim.
+ </example>
+ 
++The next context cannot see what happened here, so record in the summary each check that was run and what it showed, pass or fail, and anything you changed that you did not create.
+ 
+-REMINDER: Do NOT call any tools. Respond with plain text only — an <analysis> block followed by a <summary> block. Tool calls will be rejected and you will fail the task."
++REMINDER: Do NOT call any tools. Respond with plain text only — a <summary> block. Tool calls will be rejected and you will fail the task."
+    }
+   ],
+   "system": [
+    {
+     "type": "text",
+-    "text": "x-anthropic-billing-header: cc_version=2.1.3XX.06d; cc_entrypoint=sdk-cli;"
++    "text": "x-anthropic-billing-header: cc_version=2.1.3XX.fca; cc_entrypoint=sdk-cli;"
+    },
+    {
+     "type": "text",
+@@ -449,7 +432,7 @@
+        "type": "string"
+       },
+       "run_in_background": {
+-       "description": "Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 600000 ms, max 7200000 ms).",
++       "description": "Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 600000 ms, max 7200000 ms). A longer `timeout` is cut to the max. If a command needs longer, say so before starting it, or run it as steps that each fit. The user can raise the longest `timeout` allowed with BASH_MAX_TIMEOUT_MS in Claude Code's environment or settings; exporting it in a shell command has no effect.",
+        "type": "boolean"
+       },
+       "dangerouslyDisableSandbox": {
+@@ -896,7 +879,7 @@
+    }
+   ],
+   "metadata": {
+   },
+   "max_tokens": 128000,
+   "thinking": {

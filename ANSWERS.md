@@ -3,6 +3,30 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 13:40 CET (`/goal @file` shows no list; the newest Claude Code)
+
+**Owner:** "Also, in sxh, after `/goal` mentions don't work e.g. `/goal @file` the overlay doesn't show up, unlike in claude code. Fix it."
+
+**Answer:** Fixed.
+- **The cause:** any slash command followed by a space was treated as argument entry, and that check ran before the `@` check. So inside `/goal …` the composer offered the command's own argument list and never opened the mention list.
+- **The fix:** an `@` token at the caret now wins, as in Claude Code, and other arguments still complete as before.
+- **The test:** `TestMentionInsideSlashArgs` fails without the fix and passes with it. The composer and app packages pass.
+
+**Owner** (asked whether to move the parity target to the newest Claude Code): "Move to newest now".
+
+**Answer:**
+- **The download:** 2.1.341 is the newest release (npm's `next` tag). I downloaded its Linux build from the npm registry, checked it against the registry's integrity hash, and confirmed `2.1.341 (Claude Code)` with networking cut off.
+- **The study:** a research agent is extracting its text, measuring every change from 2.1.339, and writing `docs/cc-parity/diff-2.1.339-2.1.341.md` with a list of changes per area. That list goes to the agents in flight.
+
+## 2026-12-10 13:00 CET (owner: "do you have anything to ask me?")
+
+**Answer:** Three questions; the owner chose the recommended option on each.
+1. **The `claude-api` skill** (3.2 MB reference on the Claude API and SDKs): **keep it**, as Claude Code ships it. This closes the question left open on 2026-12-09.
+2. **Claude Code's 10 built-in mods**: Diff, AGENTS.md, Example prompts, Spinner tips, Spinner verbs, Tab title mark, Terminal progress, Extras, Plugin authoring and Privacy. **List and toggle them:** `/plugin` gets Claude Code's Built-in tab, and each entry can be switched off (`enabledPlugins` with `cc-plugin-<x>@builtin` keys). The features stay native Go code, and Privacy (Anthropic-only) is left out. Area 3 does the daemon side and area 5 the tab.
+3. **Where mods run**: **in the daemon**, as planned and as Claude Code does, with one engine per mod. A mod stuck in a loop is already unloaded. The host now also unloads a mod whose memory runs away, so one mod cannot crash every session (area 3).
+
+The decisions are recorded in `docs/mods/sxh-plan.md` §6.1.
+
 ## 2026-12-10 11:10 CET (`@` mentions: two permission decisions)
 
 **Context:** the `@` mentions agent finished, and its branch is merged into `dev`. It covers:

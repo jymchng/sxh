@@ -276,8 +276,8 @@ area.
 ### 6.1 Decided (integration owner, 2026-12-10, by the owner's standing rule "follow Claude Code exactly")
 
 1. esbuild is added (pure Go; sxh stays one static binary per program). No node or bun requirement.
-2. In-process, as Claude Code's worker thread: one goja runtime per mod on its own goroutine, supervised. A panic or a runaway unloads or reloads the mod; the session continues.
-3. Built-ins already native in sxh stay native (shipped, harmless). They raise the same events a mod can hook.
+2. In-process, as Claude Code's worker thread: one goja runtime per mod on its own goroutine, supervised. A panic or a runaway unloads or reloads the mod; the session continues. **Owner confirmed 2026-12-10**, with the host unloading a mod whose memory runs away.
+3. Built-ins already native in sxh stay native (shipped, harmless). They raise the same events a mod can hook. **Owner, 2026-12-10:** they are listed in `/plugin`'s Built-in tab as Claude Code's `cc-plugin-*@builtin` entries and can each be switched off (`enabledPlugins`); Privacy (Anthropic-only) is left out.
 4. Folders and names follow sxh's existing plugin conventions (read `internal/plugins` for the config home and the `.claude` fallbacks). The variables `CLAUDE_CODE_PLUGIN_DIRS`, `CLAUDE_CODE_PLUGIN_DIR_WATCH` and `CLAUDE_CODE_HOOKS_SAME_THREAD` get `SXH_` twins through envx. `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` is ignored. The commands are `sxh plugin test` and `sxh plugin validate`.
 5. Themes: parity. `$.theme.set` answers `isDrawn: false` on the terminal.
 6. `prependPlugins`, `appendPlugins`, `allowManagedModsOnly` and `forceHotReloadPrompt` join sxh's managed settings.

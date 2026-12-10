@@ -5977,5 +5977,23 @@
     "notes": "",
     "status": "done",
     "tests": "TestKeysAndList"
+  },
+  "MOD-80": {
+    "impl": "internal/mods/render/resolve.go; internal/mods/host Native, Event.SkipPlugin",
+    "notes": "ui.resolve raised at load for the terminal tables of each plugin's drawn sites",
+    "status": "done",
+    "tests": "TestResolveHooks"
+  },
+  "MOD-81": {
+    "impl": "internal/mods/render/panememory.go GlobalPaneMemory; surface.go Open, ClosePane",
+    "notes": "~/.sxh.json pluginPanes.asked",
+    "status": "done",
+    "tests": "TestPaneAskedAcrossSessions"
+  },
+  "MOD-82": {
+    "impl": "internal/mods/host Method.InOrder (dollar.go opCall)",
+    "notes": "replaces the nouns' 250 ms ticket gate",
+    "status": "done",
+    "tests": "TestInOrderCalls"
   }
 }

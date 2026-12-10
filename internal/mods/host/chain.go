@@ -110,7 +110,7 @@ func (h *Host) newDispatch(ev Event) *dispatch {
 	}
 	d := &dispatch{h: h, spec: spec, ev: ev, origin: origin}
 	for _, hk := range h.chain(ev.Name) {
-		if hk == ev.exclude {
+		if hk == ev.exclude || (ev.SkipPlugin != "" && hk.mod.info.Name == ev.SkipPlugin) {
 			continue
 		}
 		// A person's hooks do not hear an organization mod's calls.

@@ -58,6 +58,7 @@ The studies, the reading order, and the settled disagreements (M1–M7) and open
 
 ## Surfaces on the terminal
 
+- **Element tables:** `ui.resolve` runs at load, once per surface, component and plugin; a hook restyles an element (or leaves one out, drawn as a fragment) for every other plugin, never its own, and `$.ui.resolve(e)` hands out the result<br>source: [code] d.ts `ui.resolve`, `$.ui.resolve`; bundle<br>sxh: matching on the terminal (internal/mods/render/resolve.go; TestResolveHooks)
 - **Toast:** in fullscreen, a rounded dim box at the top right of the transcript, with the plugin name in grey. In classic, or with `place: 'bar'`, it is a right-aligned grey line<br>source: [live] [live-captures.md#2.1](../../mods/live-captures.md#21-toast-uitoasttext), captures `04-probe-toast`, `05-probe-bar`<br>sxh: gap (area 5 draws it); the daemon side (`$.ui.toast` with `place`, `key`, `priority`, `undefined`, as `mods.toast`) is matching (internal/mods/nouns/ui.go; TestSurfaceCalls)
 - **Status entry:** one yellow `⚠ <plugin>: text` row per plugin under the prompt<br>source: [live] [live-captures.md#2.2](../../mods/live-captures.md#22-status-line-entry-uistatustext)<br>sxh: gap (area 5 draws it); the daemon side (`mods.status`, one per plugin, gone on unload) is matching (internal/mods/render/surface.go Status, session.go OnChange; TestSurfaceCalls)
 - **Band above the prompt:** a row with a `[-]` mark at the right end, and one blank row before the prompt in fullscreen. A focused Button is bold and reversed<br>source: [live] [live-captures.md#2.3](../../mods/live-captures.md#23-band-above-the-prompt-uirender-aboveprompt)<br>sxh: gap (area 5)
@@ -67,7 +68,7 @@ The studies, the reading order, and the settled disagreements (M1–M7) and open
   - Below 110 columns, and always in classic, it is an inline rounded box with the `✕` in the top border.
   - `ctrl+x tab` cycles prompt → band → pane, and `ctrl+x x` closes the focused pane.
 
-  source: [live] [live-captures.md#2.4](../../mods/live-captures.md#24-pane-uiopen--uirender-pane)<br>sxh: gap (area 5)
+  source: [live] [live-captures.md#2.4](../../mods/live-captures.md#24-pane-uiopen--uirender-pane)<br>sxh: gap (area 5); the daemon side (seating at 144 columns unasked, 110 for an id the person opened before, kept across sessions in `pluginPanes.asked` until closed by hand) is matching (internal/mods/render/surface.go Open, panememory.go; TestPanesAndPlaced, TestPaneAskedAcrossSessions)
 - **A mod's command:** its output row is prefixed `<plugin>: `<br>source: [live] [live-captures.md#2.6](../../mods/live-captures.md#26-slash-command-commandregister--commandrun)<br>sxh: gap (area 2)
 - **A mod's tool:**
   - The model sees it as `mcp__<mod>__<tool>` in the top-level tools list, served by an in-process MCP server on 127.0.0.1, and `/plugin` lists that server as "<mod> MCP".
@@ -87,3 +88,11 @@ The studies, the reading order, and the settled disagreements (M1–M7) and open
 ## Security
 
 - The built-in guard `sec-default@builtin` loads when there are managed settings, a `managed-mcp.json`, or a Team/Enterprise login. Its options are `allowManagedModsOnly` and `allowModsToOverrideDenyRules`. Organizations add mods with `prependPlugins` and `appendPlugins`; policy mods use `plugin.register`<br>source: [docs] [spec-from-docs.md#9](../../mods/spec-from-docs.md#9-security-model)<br>sxh: gap (area 1; the managed keys join sxh's managed settings, [sxh-plan.md §6.1](../../mods/sxh-plan.md))
+
+## Changed in 2.1.340 and 2.1.341 (checked 2026-12-10)
+
+From [diff-2.1.339-2.1.341.md](../diff-2.1.339-2.1.341.md) and the side-by-side captures in [captures/cc-2.1.341/](../captures/cc-2.1.341/).
+
+- 2.1.341: same API surface (no `$` member, engine event, op event, `classic.*` event, render site or element added or removed). The written type file says `// Written by Claude Code 2.1.341.`<br>source: [dts-claude-code.diff](../captures/cc-2.1.341/dts-claude-code.diff)<br>sxh: the shipped copy is 2.1.339's
+- 2.1.341: `attribution.text` raises only `commit` and `pr` (`exemption` and `remedy` are no longer raised)<br>source: dts diff<br>sxh: gap
+- 2.1.341: the `policy` settings read also holds `managedTiers` (highest first) and `administratorPolicy`; a fill element's surrounding Boxes ignore `height`, `minHeight`, `position`, `flexWrap` and percentage heights; effort on the model frame is absent when fixed; `$.http` "compresses" request bodies<br>source: dts diff<br>sxh: gap
