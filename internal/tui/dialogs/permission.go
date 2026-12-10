@@ -150,6 +150,12 @@ func NewPermission(env Env, a *state.Approval, o PermissionOptions) *Permission 
 		p.sel.Inert = !o.CanApprove
 		return p
 	}
+	if a.Tool == worktreeTrustTool {
+		p.sel = NewSelect([]Option{{Label: "No, don't use it", Value: "no"}, {Label: "Yes, trust this repository", Value: "yes"}})
+		p.sel.HideIndexes = true
+		p.sel.Inert = !o.CanApprove
+		return p
+	}
 	opts := []Option{{Label: "Yes", Value: "yes"}}
 	if a.Tool == "Workflow" {
 		opts[0].Label = "Yes, run it" // Claude Code's workflow prompt
@@ -336,8 +342,9 @@ func (p *Permission) HandleAction(env Env, a keymap.Action, key string) (bool, t
 			p.sel.Editing, p.sel.Field = -1, ""
 			return true, nil
 		}
-		if ap.Tool == sandboxNetworkTool {
-			// Claude Code's sandbox prompt takes no comment.
+		if ap.Tool == sandboxNetworkTool || ap.Tool == worktreeTrustTool {
+			// Claude Code's sandbox and worktree trust prompts take no
+			// comment.
 			return true, nil
 		}
 		if o, ok := p.sel.Current(); ok && (o.Value == "yes" || o.Value == "no") {
@@ -640,6 +647,9 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if a == nil {
 		return nil
 	}
+	if a.Tool == worktreeTrustTool {
+		return p.viewWorktreeTrust(env, a, w, h)
+	}
 	sp := describe(a, p.args(env, a))
 	if a.OutsideReadsChoice() {
 		sp = describeOutsideRead(a, p.args(env, a))
@@ -897,6 +907,66 @@ func (p *Permission) View(env Env, w, h int) []string {
 	return f.Render(env, all, w, h)
 }
 
+// viewWorktreeTrust is Claude Code 2.1.341's question before EnterWorktree
+// uses a worktree of a repository that is not trusted (capture
+// docs/cc-parity/captures/cc-2.1.341/trust/enterwt-ask), with sxh's name.
+func (p *Permission) viewWorktreeTrust(env Env, a *state.Approval, w, h int) []string {
+	th, g := env.Theme, env.Glyphs
+	var in struct {
+		Path       string `json:"path"`
+		Repository string `json:"repository"`
+	}
+	_ = json.Unmarshal(p.args(env, a), &in)
+	if in.Repository == "" {
+		in.Repository = a.Resource
+	}
+	if in.Path == "" {
+		in.Path = in.Repository
+	}
+	bold := func(tok theme.Token, s string) string {
+		sp := th.Spec(tok)
+		sp.Bold = true
+		return sp.Render(s)
+	}
+	path, repo := term.Sanitize(in.Path, term.Inline), term.Sanitize(in.Repository, term.Inline)
+	out := []string{" " + bold(theme.Warning, "sxh wants to use a worktree of:"), ""}
+	for _, l := range Indent(path, w, 1) {
+		out = append(out, " "+bold(theme.Text, strings.TrimPrefix(l, " ")))
+	}
+	out = append(out, "")
+	if repo != path {
+		text := "This directory is part of the repository at " + repo + ". Trusting it trusts that whole repository, including its other worktrees and subdirectories."
+		for _, l := range Indent(text, w, 1) {
+			out = append(out, strings.Replace(l, repo, bold(theme.Text, repo), 1))
+		}
+		out = append(out, "")
+	}
+	out = append(out, Indent("You haven't trusted this repository. Is this a directory you created or one you trust?", w, 1)...)
+	out = append(out, Indent("sxh'll be able to read, edit, and execute files here. Its settings, hooks, and git config can run commands. A Yes is saved for later sessions.", w, 1)...)
+	out = append(out, "", " "+Link(env, theme.Subtle, trustGuide, trustGuideURL), "")
+	out = append(out, p.sel.View(th, g, w)...)
+	hint := hintConfirm
+	switch {
+	case !p.o.CanApprove:
+		role := p.o.Role
+		if role == "" {
+			role = "observer"
+		}
+		hint = "Waiting for an approver · you are attached as " + role
+	case env.Session != nil && env.Session.Conn().State != state.ConnConnected:
+		hint = "Decisions are disabled while disconnected from sxh-daemon"
+	case p.sent:
+		hint = "Sending decision…"
+	}
+	f := Frame{RuleTok: theme.Warning, Margin: 1, Hint: hint}
+	if h > 0 && f.Height(len(out)) > h {
+		// Short screen: the heading, the path and the answers.
+		short := []string{out[0], " " + term.Truncate(path, max1(w-1))}
+		out = append(short, p.sel.View(th, g, w)...)
+	}
+	return f.Render(env, out, w, h)
+}
+
 // genericReason reports whether the daemon's reason only names the rule
 // or default that asks ("matched config rule …", "default policy").
 func genericReason(reason string) bool {
@@ -987,6 +1057,7 @@ type spec struct {
 // permissions.SandboxNetworkTool and its title).
 const (
 	sandboxNetworkTool  = state.SandboxNetworkTool
+	worktreeTrustTool   = state.WorktreeTrustTool
 	sandboxNetworkTitle = "Network request outside of sandbox"
 )
 

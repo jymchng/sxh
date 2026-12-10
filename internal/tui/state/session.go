@@ -382,6 +382,11 @@ func (s *Session) putApproval(a *Approval) *Approval {
 // about a host (the daemon's permissions.SandboxNetworkTool).
 const SandboxNetworkTool = "SandboxNetworkAccess"
 
+// WorktreeTrustTool is the tool name of EnterWorktree's question before
+// it uses a worktree of a repository that is not trusted (the daemon's
+// permissions.WorktreeTrustTool); its input is {path, repository}.
+const WorktreeTrustTool = "WorktreeTrust"
+
 // linkApproval associates an approval with its tool call: by call_id when
 // the daemon sends one, else with the newest unresolved call of the same
 // tool in the same turn (design §2.4.1). The sandbox's question about a

@@ -15,7 +15,9 @@ const HookAllowReason = "allowed by PreToolUse hook"
 //     ("Hook PreToolUse:Bash requires confirmation for this command:
 //     <reason> [settings]"); a denied call stays denied.
 func applyHookDecision(d *tools.HookDecision, q Query, v Verdict) Verdict {
-	if d == nil {
+	if d == nil || q.Tool == WorktreeTrustTool {
+		// The worktree's trust question is the user's: the hook decided
+		// the EnterWorktree call, not the trust.
 		return v
 	}
 	switch d.Decision {

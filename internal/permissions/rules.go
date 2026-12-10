@@ -674,6 +674,13 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		return finish(Ask, SourceDefault, "", EnterPlanModePrompt)
 	}
 
+	// EnterWorktree's question before it uses a worktree of a repository
+	// that is not trusted: trust is the user's, whatever the mode or the
+	// rules (Claude Code 2.1.341); dontAsk refuses.
+	if q.Tool == WorktreeTrustTool {
+		return finish(Ask, SourceDefault, "", WorktreeTrustTitle)
+	}
+
 	// The sandbox proxy's question about a host off its lists: the mode
 	// decides, never a rule (Claude Code 2.1.337 `Ako`: bypass, and plan
 	// mode with bypass available, allow; dontAsk refuses; auto mode has
@@ -955,6 +962,8 @@ func TitleFor(q Query) string {
 		return "Enter plan mode"
 	case q.Tool == SandboxNetworkTool:
 		return SandboxNetworkTitle
+	case q.Tool == WorktreeTrustTool:
+		return WorktreeTrustTitle
 	case isShellTool(q.Effects):
 		return "Bash command"
 	case q.Tool == "Write":
