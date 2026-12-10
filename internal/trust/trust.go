@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
+	"github.com/sxh-io/sxh/internal/sxhhome"
 )
 
 // Status is the trust state of one path.
@@ -47,6 +48,64 @@ type Service struct {
 	// home is the canonical home folder of the daemon's user ("" when
 	// unknown).
 	home string
+	// global is the global state file (~/.sxh.json) whose
+	// projects[<dir>].hasTrustDialogAccepted also trusts a folder, as
+	// Claude Code's ~/.claude.json does ("" for none).
+	global string
+}
+
+// DecidedByGlobalFile is Status.DecidedBy of a trust read from the
+// global state file (projects[<dir>].hasTrustDialogAccepted).
+const DecidedByGlobalFile = "global-file"
+
+// SetGlobalFile sets the global state file whose
+// projects[<dir>].hasTrustDialogAccepted trusts a folder ("" for none).
+func (s *Service) SetGlobalFile(path string) {
+	s.global = ""
+	if path != "" {
+		if c, err := Canonical(path); err == nil {
+			s.global = c
+		}
+	}
+}
+
+// globalAccepted returns the directories the global state file trusts
+// for canon (projects[<dir>].hasTrustDialogAccepted true), as Claude
+// Code reads ~/.claude.json: only a true counts (its trust dialog never
+// records a No). Two security rules hold: an entry for the home folder
+// or a folder containing it is ignored (the home folder's Yes lasts one
+// session, so a true there would trust every project of the user), and
+// the file is not read at all when it lies inside the folder asked
+// about, so a project can never trust itself with a file it ships.
+func (s *Service) globalAccepted(canon string) map[string]bool {
+	if s.global == "" || within(canon, s.global) {
+		return nil
+	}
+	g, err := (sxhhome.Layout{Root: filepath.Dir(s.global), Global: s.global}).ReadGlobal()
+	if err != nil || g == nil {
+		return nil
+	}
+	out := map[string]bool{}
+	for dir, p := range g.Projects {
+		if p == nil || !p.HasTrustDialogAccepted || !filepath.IsAbs(dir) {
+			continue
+		}
+		key := filepath.Clean(dir)
+		if c, err := Canonical(key); err == nil {
+			key = c
+		}
+		if s.CoversHome(key) {
+			continue
+		}
+		out[key] = true
+	}
+	return out
+}
+
+// within reports whether path is dir or lies below it.
+func within(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // New builds a trust service over db.
@@ -72,8 +131,7 @@ func (s *Service) CoversHome(canon string) bool {
 	if s.home == "" {
 		return false
 	}
-	rel, err := filepath.Rel(canon, s.home)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	return within(canon, s.home)
 }
 
 // ErrBadPath is returned for paths that cannot name a workspace.
@@ -105,12 +163,17 @@ func Canonical(path string) (string, error) {
 // Get returns the trust status of path: the nearest decision among the
 // path and its ancestors wins, so trusting a directory covers its
 // subdirectories and an explicit decision on a subdirectory overrides it.
+// At each directory the daemon's own record comes first, then the
+// global state file's projects[<dir>].hasTrustDialogAccepted (Claude
+// Code's place for the decision; see globalAccepted for what it may not
+// trust).
 func (s *Service) Get(ctx context.Context, path string) (Status, error) {
 	canon, err := Canonical(path)
 	if err != nil {
 		return Status{}, err
 	}
 	st := Status{Path: canon, Home: s.CoversHome(canon)}
+	global := s.globalAccepted(canon)
 	for dir := canon; ; dir = filepath.Dir(dir) {
 		rec, err := s.repo.GetTx(ctx, s.db.SQL(), dir)
 		if err == nil {
@@ -120,6 +183,11 @@ func (s *Service) Get(ctx context.Context, path string) (Status, error) {
 		}
 		if !errors.Is(err, sqlite.ErrNotFound) {
 			return Status{}, err
+		}
+		if global[dir] {
+			st.Trusted, st.Decided = true, true
+			st.DecidedPath, st.DecidedBy = dir, DecidedByGlobalFile
+			return st, nil
 		}
 		if dir == filepath.Dir(dir) {
 			return st, nil

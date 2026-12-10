@@ -189,7 +189,7 @@ whole layout, the global file included, is inside that directory.
 | `<session>/tool-results/` | Same | File: the saved output of long commands (was `shell/output/<session>/`). STORE-14 |
 | `<session>/custom-title.json` | Same | Database + file. STORE-05 |
 | `projects/<slug>/memory/` | Same | File (was `memory/<hash>/`). STORE-14 |
-| `agent-memory/<agent>/`; `<project>/.claude/agent-memory[-local]/<agent>/` | `~/.sxh/agent-memory/<agent>/`; `<project>/.claude/agent-memory[-local]/<agent>/` (owner decision 2026-12-09, question 19; up to 0.1.50 `~/.sxh/projects/<slug>/agent-memory/<agent>/`, moved on first use) | File. STORE-14 |
+| `agent-memory/<agent>/`; `<project>/.claude/agent-memory[-local]/<agent>/` | `~/.sxh/agent-memory/<agent>/`; `<project>/.sxh/agent-memory[-local]/<agent>/` (owner decision 2026-12-09, question 19, with sxh's project folder; up to 0.1.50 `~/.sxh/projects/<slug>/agent-memory/<agent>/`, moved on first use; 0.1.71 `<project>/.claude/…`, copied on first use) | File. STORE-14 |
 | `history.jsonl`, `paste-cache/` | Same | File, Claude Code's line shape. STORE-02 |
 | `image-cache/<session>/` | `image-cache/<session>/<n>.<ext>`: a hard link to each image artifact of the session. sxh cannot paste an image yet, so the directory stays empty until something stores an image | Database + file. STORE-15 |
 | `plans/<words>.md` | `plans/<session>.md` | File (named by session; removed with it). STORE-10 |
@@ -484,8 +484,9 @@ that start, for example `{"cleanupPeriodDays": 3650}`.
    built `sxh -h` with the developer's environment and it moved the
    developer's real directories.
 3. `SXH_CONFIG_DIR` (above): the name was taken from its old meaning.
-4. Project agent memory stays under `~/.sxh/projects/<slug>/` instead of
-   `<project>/.claude/agent-memory/`: the daemon does not write into a
-   repository on its own.
+4. Project agent memory lives in `<project>/.sxh/agent-memory[-local]/`
+   where Claude Code uses `<project>/.claude/` (owner decision
+   2026-12-09, question 19; before 0.1.51 it stayed under
+   `~/.sxh/projects/<slug>/`).
 5. The items of §4 that sxh keeps in its database are also written as
    files in Claude Code's places and shapes (2026-12-07); see §5.

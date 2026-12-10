@@ -25,14 +25,18 @@ writes:
 
 A subagent whose agent definition has `memory: user|project|local`
 (`agents.md` §6) has a third scope, `agent`, shared by every run of that
-agent type, in Claude Code's places: `<data_dir>/agent-memory/<agent>/`
-(`memory: user`), `<project>/.claude/agent-memory/<agent>/` (`project`) or
-`<project>/.claude/agent-memory-local/<agent>/` (`local`), where
+agent type, in Claude Code's places with sxh's folder names:
+`<data_dir>/agent-memory/<agent>/` (`memory: user`),
+`<project>/.sxh/agent-memory/<agent>/` (`project`) or
+`<project>/.sxh/agent-memory-local/<agent>/` (`local`), where
 `<project>` is the workspace of the session tree's root and `<agent>` the
 type with every character other than a letter, digit, `-` or `_` replaced
 by `-`. Versions up to 0.1.50 kept the project and local scopes under
 `<data_dir>/projects/<slug>/agent-memory/<agent>/`; that directory is
-moved to the new place the first time the agent's memory is used. Its
+moved to the new place the first time the agent's memory is used.
+Version 0.1.71 kept them under `<project>/.claude/`; they are copied to
+`.sxh` once, and the `.claude` folder (which may be Claude Code's) is left
+as it is. Its
 memory section adds a short "Persistent agent memory" guidance naming that
 directory, and its index; `memory.list` accepts the scope for that session.
 Every session, subagents included, gets the same instruction bundle and

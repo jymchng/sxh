@@ -129,28 +129,24 @@ func (m *Module) compactionRange(ctx context.Context, sessionID, scope, anchor s
 	latest := visible[len(visible)-1].Seq
 	from, through = 1, latest
 	if anchor == "" {
-		// Every round but the last, which stays verbatim (Claude Code's
-		// /compact keeps the last response).
-		p := keepLast(Rounds(View(visible)), 1)
-		if len(p.items) == 0 {
-			return 1, 0, nil, nil
-		}
-		return p.from, p.through, p.items, nil
+		// The whole conversation: Claude Code 2.1.339's /compact sends
+		// every message, the last response included, and keeps none of
+		// them after the summary (its transcript has the boundary, the
+		// summary and the command's record only).
+		return from, through, Range(View(visible), from, through), nil
 	}
-	if anchor != "" {
-		first, _, ok, err := m.hist.TurnBoundsTx(ctx, db, sessionID, anchor)
-		if err != nil {
-			return 0, 0, nil, err
-		}
-		if !ok {
-			return 0, 0, nil, fmt.Errorf("%w: turn %s has no visible conversation items", errInvalid, anchor)
-		}
-		switch scope {
-		case ScopeFrom:
-			from = first
-		case ScopeUpTo:
-			through = first - 1
-		}
+	first, _, ok, err := m.hist.TurnBoundsTx(ctx, db, sessionID, anchor)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	if !ok {
+		return 0, 0, nil, fmt.Errorf("%w: turn %s has no visible conversation items", errInvalid, anchor)
+	}
+	switch scope {
+	case ScopeFrom:
+		from = first
+	case ScopeUpTo:
+		through = first - 1
 	}
 	if through < from {
 		return from, through, nil, nil
@@ -366,6 +362,7 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 			fork := sreq
 			fork.Messages = p.Messages[:len(sreq.Messages)]
 			r := BuildForkSummaryRequest(fork, p.System, p.SystemBlocks, p.Tools, p.Effort, p.Cache)
+			m.shapeFork(ctx, sessionID, p.ProviderName, &r)
 			sreq.Request = &r
 		}
 		summary, usage, err := Summarize(ctx, sreq)
@@ -405,6 +402,23 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 		lastErr = errors.New("nothing to summarize")
 	}
 	return "", nil, nil, lastErr
+}
+
+// shapeFork gives a summary request that forks the conversation what
+// the session's own calls carry: betas, speed, thinking display, the
+// interactive switch, and the model's effort and thinking (the usage
+// module's selection), as Claude Code sends its compaction with the
+// conversation's thinking, output_config and context_management.
+func (m *Module) shapeFork(ctx context.Context, sessionID, provider string, r *providers.Request) {
+	if ms, err := m.svc.ModelSettings(ctx, sessionID); err == nil {
+		r.Betas, r.Speed, r.ThinkingDisplay = ms.Betas, ms.Speed, ms.ThinkingDisplay
+		r.Interactive, r.Subagent = !ms.Headless, ms.ChildAgent
+	}
+	if u, ok := m.svc.Module("usage").(interface {
+		ShapeForkRequest(context.Context, string, string, *providers.Request)
+	}); ok {
+		u.ShapeForkRequest(ctx, sessionID, provider, r)
+	}
 }
 
 // estimateAfter estimates the next request once c is stored.
