@@ -9,8 +9,8 @@
   the API refuses it) and mid-conversation-system-clear-at on the first
   party. api.anthropic.com still gets no Claude Code identity.
 - **Effort and thinking:**
-  - The default effort is `medium` for claude-opus-5-5, claude-sonnet-5-5
-    and claude-haiku-5-5, and stays `high` elsewhere.
+  - The default effort is `medium` for claude-opus-5-5, claude-sonnet-5-5,
+    claude-haiku-5-5 and claude-fable-5-2, and stays `high` elsewhere.
   - `alwaysThinkingEnabled: false` and `MAX_THINKING_TOKENS=0` no longer
     turn off the adaptive thinking of the 5.5 models.
   - `sxh -p --output-format stream-json` asks for `thinking.display`
@@ -24,8 +24,13 @@
     without thinking-token-count, then without the display, then with
     the tools inline, six requests in all.
 - **Prompts:**
-  - Per-model endings: the games paragraph for claude-opus-5-5 and the
-    autonomy paragraphs for claude-haiku-5-5.
+  - Per-model sections:
+    - claude-opus-5-5: the games paragraph.
+    - claude-haiku-5-5: the autonomy paragraphs.
+    - claude-opus-5: "# Delivering work" and "# Corrections".
+    - claude-fable-5-2: the model's introduction, the games paragraph,
+      "# Finishing work" and "# Memory, notes and feedback".
+    - claude-opus-4-8: the reminder-tags line.
   - The Write and Edit result texts are Claude Code's ("The file X has
     been updated successfully.", "File created successfully at: X", with
     the file-state note).
