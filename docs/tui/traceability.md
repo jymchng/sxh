@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 567 | 5 | 1 | 0 | 3 | 576 |
-| P2 | 218 | 5 | 1 | 0 | 4 | 228 |
+| P1 | 585 | 5 | 1 | 0 | 3 | 594 |
+| P2 | 220 | 5 | 1 | 0 | 4 | 230 |
 | P3 | 61 | 3 | 2 | 0 | 20 | 86 |
-| all | 952 | 16 | 4 | 0 | 27 | 999 |
+| all | 972 | 16 | 4 | 0 | 27 | 1019 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1127,10 +1127,30 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | MOD-13 | P1 | daemon | `$.store`: one JSON file per plugin id, `<config>/plugins/store/<name>_<source>-<sha256(id)[:12]>.json`, shar… | done | internal/mods/host/core_nouns.go (store, StoreFile) | TestStateHelpersAndStore |  |
 | MOD-14 | P2 | daemon | `$.clock` (`now`, `sleep` with a signal and counting toward the budget, `after`, `every` with `cancel`) and `… | done | internal/mods/host/core_nouns.go (clock, plugin) | TestPluginTest (mock.clock), TestStateHelpersAndStore |  |
 | MOD-15 | P1 | cli | `sxh plugin validate` prints the module's scan lines (hooks with matchers, answers its own command, gating ho… | done | internal/plugins/validate_modules.go, plugincli writeValidation | TestValidateModuleLines |  |
-| MOD-16 | P1 | cli | `sxh plugin test` runs every `*.test.ts(x)` with `claude-code/testing` (`test`, `describe`, `expect` with `.n… | partial | internal/mods/host/testing.go, testing.js; internal/mods/testkit; plugincli/modtest.go | TestPluginTest | $.ui.mount (drawing tests) waits for area 4/5; test(..., { plugins }) inline mods are refused. |
+| MOD-16 | P1 | cli | `sxh plugin test` runs every `*.test.ts(x)` with `claude-code/testing` (`test`, `describe`, `expect` with `.n… | partial | internal/mods/host/testing.go, testing.js; internal/mods/testkit; plugincli/modtest.go | TestPluginTest | $.ui.mount is area 4's (MOD-75); test(..., { plugins }) inline mods are refused. |
 | MOD-17 | P1 | daemon | The `Noun`, `Method`, `Dispatcher`, `EventSpec` interfaces the other areas implement against, documented in d… | done | internal/mods/host/api.go, events.go, nouns.go; docs/mods/interfaces.md | TestOpEventsAndEngineCreate |  |
 | MOD-18 | P1 | daemon | Clients never link the mod host (`internal/mods` is a daemon internal). | done | pkg/client/boundary_test.go | TestClientsDoNotLinkDaemonInternals |  |
 | MOD-19 | P2 | daemon | `CLAUDE_CODE_PLUGIN_DIR_WATCH` and `CLAUDE_CODE_HOOKS_SAME_THREAD` have `SXH_` twins; `CLAUDE_CODE_ENABLE_FUN… | done | internal/envx/envx.go, internal/plugins/modules.go PluginDirWatch | TestAliasTable, TestDocumented (internal/envx); TestHooksModuleRefusals |  |
+| MOD-60 | P1 | both | The mods protocol: `mods.list`, `mods.reload`, `mods.render`, `mods.ui_event`, `mods.prompt_event`, `mods.rep… | done | internal/server/routes_mods.go; internal/protocol/methods/methods_mods.go; internal/protocol/dto/dto_mods.go; pkg/client/mods.go; docs/protocol/mods.md | TestModsRoutes |  |
+| MOD-61 | P1 | daemon | Events `mods.changed`, `mods.invalidate`, `mods.notice` and `mods.log` (durable), `mods.toast`, `mods.status`… | done | internal/domain/event/mods.go; internal/mods/render/session.go Sink, OnChange | TestValidation, TestSurfaceCalls, TestModsRoutes |  |
+| MOD-62 | P1 | daemon | `mods.list` publishes the hooked render sites (component and whose instances), `ui.key` keys and prompt event… | done | internal/mods/render/session.go List | TestKeysAndList, TestModsRoutes |  |
+| MOD-63 | P1 | daemon | `mods.render` runs the `ui.render` chain for one site (`e = {surface, component, requestId, plugin?, props, v… | done | internal/mods/render/render.go Render | TestBandDrawPressInvalidate |  |
+| MOD-64 | P1 | daemon | A drawing is dropped when a `$.state` value it read changes, on `$.ui.invalidate('ui.render')` (folded, at mo… | done | internal/mods/render/session.go OnStateSet, InvalidateAll | TestBandDrawPressInvalidate |  |
+| MOD-65 | P1 | daemon | Trees are validated against the 12 terminal elements and their props, the sites' own subsets (StatusLine, Com… | done | internal/mods/render/elements.go | TestValidation |  |
+| MOD-66 | P1 | daemon | At an engine site `next(e)` answers `{type: 'engine', ref}`; props a hook changed ride in `refs`; a tree that… | done | internal/mods/render/render.go draw | TestEngineNode |  |
+| MOD-67 | P1 | daemon | `$.ui.toast` (default 4000 ms; `place: 'bar'` with `key` and `priority`; `undefined` removes the key's line),… | done | internal/mods/nouns/ui.go, order.go; internal/mods/render/surface.go | TestSurfaceCalls |  |
+| MOD-68 | P1 | daemon | `$.theme.set` validates its attributes and answers `{isDrawn: false, reason: 'no attached desktop or mobile c… | done | internal/mods/nouns/theme.go; internal/mods/render/surface.go SetTheme | TestSurfaceCalls |  |
+| MOD-69 | P2 | daemon | `$.audio.play` and `$.audio.speak`: `afplay`/`say` on macOS; elsewhere a clip resolves unplayed and speech re… | done | internal/mods/nouns/audio.go | TestAskInputSelectAudio |  |
+| MOD-70 | P1 | daemon | `$.ui.open`/`close`/`panes`: one pane per id, another plugin's id refused, `focus`/`closeOnEscape`/`holdToast… | done | internal/mods/render/surface.go Open, ClosePane, PersonClose | TestPanesAndPlaced |  |
+| MOD-71 | P1 | daemon | `$.ui.place` puts a durable row at the transcript's end: the same id answers the same requestId, at most 500 … | done | internal/mods/render/surface.go Place | TestPanesAndPlaced |  |
+| MOD-72 | P1 | daemon | `ui.key` hooks share a 50 ms bound; a hook answering without `next` takes the key, a rewritten `action` is re… | done | internal/mods/render/render.go UIEvent | TestKeysAndList |  |
+| MOD-73 | P1 | daemon | Calls a client answers (`ui.copy`, `ui.selection`, `ui.scroll`, `ui.focus`, `ui.view`, `ui.notify`, `ui.cance… | done | internal/mods/render/surface.go ClientCall, Reply | TestClientCall |  |
+| MOD-74 | P1 | daemon | The hot-reload question: `mods.hot_reload_question`, first `mods.hot_reload_answer` wins, then `mods.hot_relo… | done | internal/mods/render/surface.go AskHotReload | TestHotReloadQuestion |  |
+| MOD-75 | P1 | daemon | `$.ui.mount` in claude-code/testing: draw a component on a named surface, `drawn`, `find`, `findAll`, `press`… | done | internal/mods/render/mount.go; internal/mods/host/testing.js | TestMountInPluginTest, TestAskInputSelectAudio |  |
+| MOD-76 | P1 | daemon | A press, typed text or pick raises `ui.press`/`ui.input`/`ui.select` through the hooks with the element's own… | done | internal/mods/render/render.go act; internal/mods/host/mod.go importForeign | TestBandDrawPressInvalidate, TestWrappedHandlerAndClientModule |  |
+| MOD-77 | P2 | daemon | A `Client` element's module is bundled by the daemon and shipped once per digest as `mods.client_module`. | done | internal/mods/render/client.go | TestWrappedHandlerAndClientModule |  |
+| MOD-78 | P1 | daemon | `$.ui.ask` is a `tool.call` of AskUserQuestion through the hooks; with no dialog (a `-p` run) it rejects `$.t… | done | internal/mods/nouns/ui.go ask | TestAskInputSelectAudio |  |
+| MOD-79 | P1 | daemon | `mods.prompt_event` raises `prompt.edit`, `prompt.change`, `prompt.autocomplete` for hooked prompt events, an… | done | internal/mods/render/render.go PromptEvent | TestKeysAndList |  |
 
 ## STANCE
 
