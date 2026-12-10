@@ -803,10 +803,11 @@ type toolFilter struct {
 // EndConversation, EnterPlanMode, ExitPlanMode (unless plan mode),
 // propose_skills, ScheduleWakeup, WaitForMcpServers, Workflow, and
 // Agent at the depth limit"). ExitPlanMode is filtered by mode
-// (filterTools) and Agent by depth (toolProvider).
+// (filterTools) and Agent by depth (toolProvider). ListAgents too:
+// 2.1.339's subagents and teammates have none (live requests).
 var SubagentWithheldTools = []string{
 	builtin.ToolAskUserQuestion, "EndConversation", builtin.ToolEnterPlanMode, "propose_skills",
-	"ScheduleWakeup", "WaitForMcpServers", "Workflow",
+	"ScheduleWakeup", "WaitForMcpServers", "Workflow", builtin.ListAgentsToolName,
 }
 
 // validateToolList checks session.configure tools / disallowed_tools.
@@ -1338,7 +1339,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	}
 	if req.Background {
 		data["status"] = agents.StatusRunning
-		return tools.Result{Output: AsyncLaunchText(child.ID), Data: data}, nil
+		return tools.Result{Output: AsyncLaunchText(child.ID, m.agentOutputFile(ctx, child.ID)), Data: data}, nil
 	}
 	return m.waitForeground(ctx, child.ID, tr.ID, data)
 }
@@ -1373,15 +1374,33 @@ func agentKeys(cfg map[string]string, def agents.Definition) {
 	}
 }
 
-// AsyncLaunchText is Claude Code 2.1.337's result of an Agent call that
-// runs in the background (status async_launched, no output file the
-// model may read), with sxh's SendMessage
-// (docs/cc-parity/background-wakeup.md §4).
-func AsyncLaunchText(agentID string) string {
-	return "Async agent launched successfully. (This tool result is internal metadata \u2014 never quote or paste any part of it, including the agentId below, into a user-facing reply.)\n" +
+// AsyncLaunchText is Claude Code 2.1.339's result of an Agent call that
+// runs in the background (status async_launched), with its output_file
+// lines when the child has a transcript file (outputFile; Claude Code's
+// subagent JSONL transcript, which the model must not read).
+func AsyncLaunchText(agentID, outputFile string) string {
+	text := "Async agent launched successfully. (This tool result is internal metadata \u2014 never quote or paste any part of it, including the agentId below, into a user-facing reply.)\n" +
 		"agentId: " + agentID + " (internal ID - do not mention to user. Use SendMessage with to: '" + agentID + "', summary: '<5-10 word recap>' to continue this agent.)\n" +
 		"The agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives \u2014 do not report, assume, or predict them; continue other work or respond to the user in the meantime.\n" +
-		"In your own words, briefly tell the user what you launched \u2014 do not echo this tool result. Agent results will arrive in a subsequent message. If the user asks for progress, say the agent is still running."
+		"Do not duplicate this agent's work \u2014 avoid working with the same files or topics it is using."
+	if outputFile == "" {
+		return text + "\nIf the user asks for progress, say the agent is still running; you'll get a completion notification."
+	}
+	return text + "\noutput_file: " + outputFile + "\n" +
+		"Do NOT Read or tail this file via the shell tool \u2014 it is the full subagent JSONL transcript and reading it will overflow your context. If the user asks for progress, say the agent is still running; you'll get a completion notification."
+}
+
+// agentOutputFile is the transcript file of a subagent session (Claude
+// Code's output_file and <output-file>): the session's JSONL transcript
+// under ~/.sxh/projects, "" when the daemon keeps none.
+func (m *AgentsModule) agentOutputFile(ctx context.Context, childID string) string {
+	ts, _ := m.s.Module("homestore").(interface {
+		TranscriptPath(context.Context, string) string
+	})
+	if ts == nil {
+		return ""
+	}
+	return ts.TranscriptPath(ctx, childID)
 }
 
 // runningBackgroundAgents counts the running background subagents that
@@ -1451,7 +1470,7 @@ func (m *AgentsModule) waitForeground(ctx context.Context, childID, turnID strin
 			case err == nil && run.Background:
 				// Moved to the background just before it ended: the
 				// completion notice carries the result.
-				return backgroundedResult(childID, data), nil
+				return backgroundedResult(childID, m.agentOutputFile(ctx, childID), data), nil
 			case err == nil && m.followedTo(turnID) != "":
 				turnID = m.takeFollowed(turnID) // a blocking SubagentStop hook continued the child
 				continue
@@ -1462,7 +1481,7 @@ func (m *AgentsModule) waitForeground(ctx context.Context, childID, turnID strin
 			}
 		}
 		if run, err := m.runs.GetRunTx(context.WithoutCancel(ctx), m.s.db.SQL(), childID); err == nil && run.Background {
-			return backgroundedResult(childID, data), nil // agent.background
+			return backgroundedResult(childID, m.agentOutputFile(ctx, childID), data), nil // agent.background
 		}
 		select {
 		case <-ctx.Done():
@@ -1741,7 +1760,9 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		}
 	}
 	an.WorktreePath, an.WorktreeBranch = m.isolationOf(ctx, childID)
-	notice := procs.AgentNotification(an).XML()
+	tn := procs.AgentNotification(an)
+	tn.OutputFile = m.agentOutputFile(ctx, childID) // Claude Code 2.1.339's <output-file>
+	notice := tn.XML()
 	parentID := run.ParentSessionID
 	m.goAsync(func(actx context.Context) {
 		if _, err := m.s.deliverNotice(actx, parentID, notice, SourceSubagent, map[string]string{

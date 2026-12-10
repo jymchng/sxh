@@ -82,7 +82,20 @@ func (t *sendMessageTool) Summary(input json.RawMessage) string {
 	return "send a message to " + in.To
 }
 
+// OwnInputCheck: the schema check skips an object `message` (agent
+// teams' protocol messages; the sender checks them).
+func (t *sendMessageTool) OwnInputCheck() {}
+
 func (t *sendMessageTool) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	checked := input
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(input, &fields) == nil && strings.HasPrefix(strings.TrimSpace(string(fields["message"])), "{") {
+		fields["message"] = json.RawMessage(`""`)
+		checked, _ = json.Marshal(fields)
+	}
+	if refusal := tools.CheckInput(SendMessageToolName, t.Definition().InputSchema, checked); refusal != "" {
+		return tools.Result{Output: refusal, IsError: true, NotRun: true}, nil
+	}
 	var in struct {
 		To             string          `json:"to"`
 		Text           string          `json:"text"`
