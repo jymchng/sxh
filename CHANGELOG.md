@@ -29,6 +29,8 @@
 
 ## v0.1.71 — 2026-12-10 — the side-by-side parity harness (wave 5); headless, configuration, memory, permissions (wave 6B)
 
+- `sxh -p --output-format stream-json`: the result of a turn a provider refusal ended carries `api_error_status` and `api_error_type` (the API's `error.type`, such as `authentication_error`), as Claude Code 2.1.339's does. `turn.failed` now carries `error_api`, `error_status` and `error_type` (docs/protocol/turns.md §5.1).
+
 ### Added
 - **Side-by-side parity harness (wave 5).** `scripts/parity/run.sh`
   drives Claude Code 2.1.339 and sxh through the same scenarios (plain

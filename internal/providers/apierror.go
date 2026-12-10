@@ -120,6 +120,10 @@ type APIErrorMessage struct {
 	// RequestID is the server's request id (Claude Code stores it with
 	// the message and does not print it).
 	RequestID string
+	// ErrorType is Claude Code's api_error_type: the response body's
+	// error.type when it is an identifier (authentication_error,
+	// invalid_request_error, …); "" otherwise.
+	ErrorType string
 }
 
 // DescribeAPIError maps a failed model call onto Claude Code's API error
@@ -137,6 +141,30 @@ type ModelDisplayFunc func(provider, model string) string
 // display names: the 404 row names a known model by its display name,
 // as Claude Code's Jne does, and any other model by its id.
 func DescribeAPIErrorFor(err error, display ModelDisplayFunc) (m APIErrorMessage, ok bool) {
+	m, ok = describeAPIError(err, display)
+	if pe, isPE := AsError(err); ok && isPE {
+		m.ErrorType = pe.bodyErrorType()
+	}
+	return m, ok
+}
+
+var identifierRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// bodyErrorType is the error.type of an Anthropic-style error body
+// ({"type":"error","error":{"type":"…"}}) when it is an identifier.
+func (e *Error) bodyErrorType() string {
+	var b struct {
+		Error struct {
+			Type string `json:"type"`
+		} `json:"error"`
+	}
+	if json.Unmarshal([]byte(strings.TrimSpace(e.Body)), &b) != nil || !identifierRe.MatchString(b.Error.Type) {
+		return ""
+	}
+	return b.Error.Type
+}
+
+func describeAPIError(err error, display ModelDisplayFunc) (m APIErrorMessage, ok bool) {
 	pe, isPE := AsError(err)
 	if !isPE {
 		return APIErrorMessage{}, false
