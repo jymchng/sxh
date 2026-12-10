@@ -434,3 +434,39 @@ func SkillPrompt(s Skill) *jsrt.Object {
 func TextCore(e host.Value) host.Value {
 	return jsrt.NewObject("text", jsrt.StringField(e, "text"))
 }
+
+// SplitSections cuts a system prompt at its "# " headings; the texts
+// add up to the prompt. What precedes the first heading is "intro"; a
+// repeated heading's id gets a suffix.
+func SplitSections(system string) []ComposeSection {
+	var out []ComposeSection
+	start, id := 0, "intro"
+	pos := 0
+	for i, l := range strings.SplitAfter(system, "\n") {
+		if i > 0 && strings.HasPrefix(l, "# ") {
+			out = append(out, ComposeSection{ID: id, Text: system[start:pos], Scope: SectionScope(id)})
+			start, id = pos, SectionID(strings.TrimSpace(l))
+		}
+		pos += len(l)
+	}
+	out = append(out, ComposeSection{ID: id, Text: system[start:], Scope: SectionScope(id)})
+	seen := map[string]int{}
+	for i := range out {
+		n := seen[out[i].ID]
+		seen[out[i].ID] = n + 1
+		if n > 0 {
+			out[i].ID = fmt.Sprintf("%s_%d", out[i].ID, n+1)
+		}
+	}
+	return out
+}
+
+// SectionScope says whether a section is the same in every session
+// (shared, cached for everyone) or this session's.
+func SectionScope(id string) string {
+	switch id {
+	case "env_info_simple", "memory", "session_specific_guidance", "language", "output_style", "mcp_instructions":
+		return "session"
+	}
+	return "shared"
+}

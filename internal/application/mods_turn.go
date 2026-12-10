@@ -69,6 +69,11 @@ func (m *modsModule) beforeModelCall(ctx context.Context, cs *agent.CallState) e
 	if err := m.composeSystem(ctx, r, cs, agentID); err != nil {
 		return err
 	}
+	if agentID == "" && cs.Request != nil {
+		r.mu.Lock()
+		r.lastModel, r.lastSystem = cs.Request.Model, cs.Request.System
+		r.mu.Unlock()
+	}
 	if r.h.Hooked("turn.step") {
 		index := t.steps
 		t.steps++
@@ -208,7 +213,7 @@ func (m *modsModule) composeSystem(ctx context.Context, r *modRoot, cs *agent.Ca
 	if !compose && !section || cs.Request == nil || cs.Request.System == "" {
 		return nil
 	}
-	secs := splitSections(cs.Request.System)
+	secs := events.SplitSections(cs.Request.System)
 	if compose {
 		var toolNames []string
 		for _, t := range cs.Request.Tools {
@@ -261,42 +266,4 @@ func (m *modsModule) composeSystem(ctx context.Context, r *modRoot, cs *agent.Ca
 		cs.Request.SystemBlocks = providers.IdentityBlocks(sys)
 	}
 	return nil
-}
-
-// splitSections cuts a system prompt at its "# " headings; the texts
-// add up to the prompt.
-func splitSections(system string) []events.ComposeSection {
-	var out []events.ComposeSection
-	start, id := 0, "intro"
-	lines := strings.SplitAfter(system, "\n")
-	pos := 0
-	for i, l := range lines {
-		if i > 0 && strings.HasPrefix(l, "# ") {
-			out = append(out, events.ComposeSection{ID: id, Text: system[start:pos], Scope: scopeOf(id)})
-			start, id = pos, events.SectionID(strings.TrimSpace(l))
-		}
-		pos += len(l)
-	}
-	out = append(out, events.ComposeSection{ID: id, Text: system[start:], Scope: scopeOf(id)})
-	// Ids stay unique: a repeated heading gets a suffix.
-	seen := map[string]int{}
-	for i := range out {
-		if n := seen[out[i].ID]; n > 0 {
-			seen[out[i].ID] = n + 1
-			out[i].ID = out[i].ID + "_" + string(rune('0'+n+1))
-		} else {
-			seen[out[i].ID] = 1
-		}
-	}
-	return out
-}
-
-// scopeOf says whether a section is the same in every session (shared,
-// cached for everyone) or this session's.
-func scopeOf(id string) string {
-	switch id {
-	case "env_info_simple", "memory", "session_specific_guidance", "language", "output_style", "mcp_instructions":
-		return "session"
-	}
-	return "shared"
 }

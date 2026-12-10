@@ -79,6 +79,9 @@ type modRoot struct {
 	// ctx ends when the mods close (hostCtx).
 	ctx    context.Context
 	cancel context.CancelFunc
+	// lastModel and lastSystem are what the main loop last sent
+	// ($.prompt.compose, $.model.fork).
+	lastModel, lastSystem string
 	// pendingNote is the notice turn's text when mods turned on while a
 	// turn ran: it loads and starts when the turn ends.
 	pendingNote string

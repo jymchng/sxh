@@ -331,3 +331,52 @@ func TestModsDevModsAskInDefaultMode(t *testing.T) {
 		t.Fatalf("notices = %v", evs)
 	}
 }
+
+// MOD-50..MOD-53: the session, model, prompt and turn nouns answer from
+// the engine.
+func TestModsSessionModelPromptNouns(t *testing.T) {
+	app := newServicesWith(t, nil)
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"first answer"}}, fake.TextStep{Chunks: []string{"positive"}},
+		fake.TextStep{Chunks: []string{"second answer"}})
+	dir := modPlugin(t, "probe", `
+export const register = on => {
+  on('turn.complete', async ($, e, next) => {
+    const r = await next(e)
+    if (e.answer !== 'first answer') return r
+    const id = await $.session.id()
+    const msgs = await $.session.messages()
+    const turns = await $.session.turns()
+    const surfaces = await $.session.surfaces()
+    const red = await $.session.redact('key sk-ant-abcdefghijklmnop here')
+    const label = await $.model.classify('I love it', ['positive', 'negative'])
+    await $.prompt.submit({ text: 'from the mod' })
+    return { ...r, text: [id.length > 0, msgs.length, msgs[0].text, turns, surfaces.length, red, label].join('|') }
+  })
+}`)
+	sess := modSession(t, app, dir)
+	ctx := context.Background()
+	tr, err := app.TurnSubmit(ctx, sess.ID, "hello", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, sess.ID, tr.ID)
+	want := "true|2|hello|1|1|key [REDACTED] here|positive"
+	defer func() {
+		if t.Failed() {
+			t.Logf("rows %q notices %v", itemTexts(t, app, sess.ID, conversation.System), modsEvents(t, app, sess.ID, "mods.notice"))
+		}
+	}()
+	waitForApp(t, 10*time.Second, "the probe's note", func() bool {
+		for _, s := range itemTexts(t, app, sess.ID, conversation.System) {
+			if s == want {
+				return true
+			}
+		}
+		return false
+	})
+	waitForApp(t, 10*time.Second, "the mod's prompt", func() bool {
+		got := userMessages(t, app, sess.ID)
+		return len(got) == 2 && got[1] == "from the mod"
+	})
+}
