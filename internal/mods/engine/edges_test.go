@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/jsrt"
 	"github.com/sxh-io/sxh/internal/mods/host"
 	"github.com/sxh-io/sxh/internal/mods/nouns"
@@ -347,5 +348,107 @@ export const register = (on) => {
 	}
 	if info := ToolInfo(h, tools.Definition{Name: "mcp__mk__plain"}); jsrt.StringField(info, "name") != "mcp__mk__plain" {
 		t.Errorf("ToolInfo mod: %v", info)
+	}
+}
+
+// command.run around a typed command: a deny, a rewrite of the args
+// core runs with, context notes, a failing core; command.describe
+// relabels, hides and gives a hint; the engine's list marks sources.
+func TestCommandEdges(t *testing.T) {
+	open(t, "ev-cmd2", map[string]string{"c": `
+export const register = (on) => {
+  on('session.start', async ($, e, next) => {
+    await $.command.register({ name: 'mine', description: 'Mine', argumentHint: '<x>', aliases: ['m', 3], immediate: true, isHidden: false })
+    return next(e)
+  })
+  on('command.run', async ($, e, next) => {
+    if (e.command === 'stop') return { deny: 'not now' }
+    if (e.command === 'note') return { text: 'noted', context: ['c1', '', 2], isTextDisplayOnly: true }
+    if (e.command === 'bad') return { text: 5 }
+    return next({ ...e, args: e.args + '!' })
+  })
+  on('command.describe', ($, e) => {
+    if (e.command === 'hide') return { description: e.description, isHidden: true }
+    if (e.command === 'bad') return { description: 3 }
+    return { description: e.description + ' (' + e.provider.plugin + ')', argumentHint: '<arg>' }
+  })
+}`})
+	ctx := context.Background()
+	core := func(_ context.Context, args string) error {
+		if args == "fail!" {
+			return errors.New("core failed")
+		}
+		return nil
+	}
+	if out, answered, err := modsCommandRun(ctx, "ev-cmd2", "stop", "", core); out != "c: not now" || !answered || err != nil {
+		t.Errorf("deny: %q %v %v", out, answered, err)
+	}
+	if out, answered, err := modsCommandRun(ctx, "ev-cmd2", "note", "", core); out != "c: noted" || !answered || err != nil {
+		t.Errorf("note: %q %v %v", out, answered, err)
+	}
+	if _, _, err := modsCommandRun(ctx, "ev-cmd2", "review", "fail", core); err == nil || err.Error() != "core failed" {
+		t.Errorf("core error: %v", err)
+	}
+	if out, answered, err := modsCommandRun(ctx, "ev-cmd2", "review", "ok", core); out != "" || answered || err != nil {
+		t.Errorf("core ran: %q %v %v", out, answered, err)
+	}
+	// A bad answer is dropped as no answer: core's run stands.
+	if _, answered, err := modsCommandRun(ctx, "ev-cmd2", "bad", "", core); answered || err != nil {
+		t.Errorf("bad answer: %v %v", answered, err)
+	}
+	// The mod's own command no hook answers.
+	if out, answered, _ := modsCommandRun(ctx, "ev-cmd2", "mine", "", core); !answered || !strings.Contains(out, "registered /mine but no answer came back") {
+		t.Errorf("mine: %q %v", out, answered)
+	}
+	// No host: core alone.
+	if _, answered, err := modsCommandRun(ctx, "nobody", "x", "fail!", core); answered || err == nil {
+		t.Errorf("no host: %v %v", answered, err)
+	}
+	if !commandRunHooked(ctx, "ev-cmd2") || commandRunHooked(ctx, "nobody") {
+		t.Errorf("commandRunHooked")
+	}
+	list := modsCommands(ctx, "ev-cmd2")
+	if len(list) != 1 || list[0].ArgumentHint != "<x>" || fmt.Sprint(list[0].Aliases) != "[m]" || !list[0].Immediate || list[0].Hidden {
+		t.Errorf("commands: %+v", list)
+	}
+	d := modsDescribe(ctx, "ev-cmd2", []extensions.CommandDescription{
+		{Name: "mine", Description: "Mine", Plugin: "c", ArgumentHint: "<x>"},
+		{Name: "hide", Description: "H"},
+		{Name: "bad", Description: "B"},
+		{Name: "review", Description: "R"},
+	})
+	if d[0].Description != "Mine (c)" || d[0].ArgumentHint != "<arg>" || !d[1].Hidden || d[2].Description != "B" || d[3].Description != "R (engine)" {
+		t.Errorf("describe: %+v", d)
+	}
+
+	// The engine's list: sources, plugins, the mod's own and hidden left out.
+	old := extensions.SessionCommands
+	t.Cleanup(func() { extensions.SessionCommands = old })
+	extensions.SessionCommands = func(context.Context, string) ([]extensions.CommandDescription, error) {
+		return []extensions.CommandDescription{{Name: "review", Description: "R"}, {Name: "mine"}, {Name: "gone", Hidden: true},
+			{Name: "p:cmd", Plugin: "p"}, {Name: "mcp__srv:prompt"}}, nil
+	}
+	g := &engine{}
+	cmds, err := g.Commands(ctx, "ev-cmd2")
+	b, _ := json.Marshal(cmds)
+	if err != nil || string(b) != `[{"name":"review","description":"R","source":"custom"},{"name":"p:cmd","description":"","source":"plugin","plugin":"p"},{"name":"mcp__srv:prompt","description":"","source":"mcp"}]` {
+		t.Errorf("Commands: %s %v", b, err)
+	}
+	extensions.SessionCommands = func(context.Context, string) ([]extensions.CommandDescription, error) {
+		return nil, errors.New("list failed")
+	}
+	if _, err := g.Commands(ctx, "ev-cmd2"); err == nil {
+		t.Errorf("Commands error")
+	}
+	extensions.SessionCommands = nil
+	if cmds, err := g.Commands(ctx, "ev-cmd2"); cmds != nil || err != nil {
+		t.Errorf("no seam: %v %v", cmds, err)
+	}
+	// A built-in with no terminal attached, and with no host.
+	for _, sid := range []string{"ev-cmd2", "nobody"} {
+		_, err := g.RunCommand(ctx, sid, jsrt.NewObject("command", "compact", "args", "", "origin", jsrt.NewObject("kind", "plugin", "name", "c")))
+		if err == nil || err.Error() != "/compact is a built-in the terminal runs, and no terminal is attached" {
+			t.Errorf("built-in %s: %v", sid, err)
+		}
 	}
 }
