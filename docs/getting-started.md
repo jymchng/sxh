@@ -11,8 +11,10 @@ export ANTHROPIC_API_KEY="your-key"
 The daemon uses the configured provider if present, otherwise Anthropic if
 `ANTHROPIC_API_KEY` is set, then OpenAI if `OPENAI_API_KEY` is set. Without
 a provider it starts, but cannot answer prompts. If a daemon is already
-running, run `sxh daemon stop` after changing the key or configuration;
-the next invocation starts it again with the new environment.
+running, run `sxh daemon stop` after changing the key; the next
+invocation starts it again with the new environment. `sxh daemon
+restart` is not enough for a key: it keeps the running daemon's
+environment (see [API keys and the daemon](configuration.md#api-keys-and-the-daemon)).
 
 ## Start a session
 
@@ -85,7 +87,8 @@ A provider needs a model: `discoverModels` lists the endpoint's
 `/models`; without it name the models (`"models": ["your-model"]`) or a
 default (`"model": "your-model"`). Set the named environment variable as
 required by your provider. Run
-`sxh doctor`, then `sxh daemon restart`. The same file takes several
+`sxh doctor`, then `sxh daemon restart` (or `sxh daemon stop` and
+`sxh daemon start` when you also set a new key variable). The same file takes several
 providers, models listed by the endpoint or by you, aliases and key
 helpers: see [Writing sxh configuration](configuration.md), the guide to
 every settings file, and [its provider examples](configuration.md#providers).

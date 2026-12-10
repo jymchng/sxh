@@ -715,6 +715,55 @@ in one of three ways:
 The top-level `apiKeyHelper` of Claude Code is honoured too: it serves
 the default provider when that provider names no helper of its own.
 
+### API keys and the daemon
+
+Keys are read by `sxh-daemon`, the long-running process that serves
+every session. They are not read by the terminal where you type `sxh`.
+sxh never stores a key: `apiKeyEnv` and `headerEnv` read environment
+variables, and `apiKeyHelper` runs a command.
+
+**Where the daemon finds a variable.** For each session, a provider's
+variable is looked up in:
+
+1. the session's settings `env` (see [The `env` block](#the-env-block));
+2. the daemon's own environment.
+
+**The daemon's environment is fixed when it starts.** It is the
+environment of the command that started it: `sxh daemon start`, or the
+first `sxh` that found no daemon and started one. Later terminals do
+not change it.
+
+**`sxh daemon restart` keeps that environment.** The new daemon process
+inherits the running daemon's variables, so a key that was set when the
+daemon started survives a restart. Variables of the shell that runs
+`sxh daemon restart` are **not** passed on. This applies to a key you
+add, change or rotate after the daemon started: `MY_KEY=new sxh daemon
+restart` still runs with the old value, or with none.
+
+To give the daemon a new key, stop it, then start it from a shell that
+has the key:
+
+```sh
+sxh daemon stop
+export EXAMPLE_API_KEY=...        # or: EXAMPLE_API_KEY=... sxh daemon start
+sxh daemon start
+```
+
+Sessions are kept across the stop; reopen one with `sxh --resume`.
+
+**Ways to avoid this:**
+
+| Way | Survives restart | A new key without stopping | Note |
+|---|---|---|---|
+| Export the variable in your shell profile before the daemon starts | yes | no: stop and start | the simplest |
+| `apiKeyHelper` printing the key from a secret store (`pass`, `secret-tool lookup`, macOS `security find-generic-password -w`, a vault CLI) | yes | yes: re-run after `apiKeyHelperTtl` and on a 401 | recommended for keys that rotate |
+| `env` in `~/.sxh/settings.json` | yes | yes: read again by each new session | the key is then in a file in plain text: keep it private (`chmod 600`) and out of any repository |
+| A service manager (systemd `Environment=`/`EnvironmentFile=`, launchd `EnvironmentVariables`) | yes | no: restart the service | for a daemon started at login |
+
+When a model answers with an authentication error, or `/model` lists no
+models from a provider with `discoverModels`, check first that the
+daemon was started with the key.
+
 ### The default provider and model
 
 The top-level `model` names the default. It takes:
