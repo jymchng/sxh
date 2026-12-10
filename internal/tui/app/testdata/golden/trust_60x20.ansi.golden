@@ -1,7 +1,7 @@
 [38;5;153m────────────────────────────────────────────────────────────[m
- [38;5;231mAccessing workspace:[m
+ [1;38;5;220mAccessing workspace:[m
 
- /home/dev/src/calc
+ [1m/home/dev/src/calc[m
 
  Quick safety check: Is this a project you created or one
  you trust? (Like your own code, a well-known open source

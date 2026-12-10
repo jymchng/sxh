@@ -1109,3 +1109,61 @@ func TestPlanPaneWithoutPlanAsksToExitPlanMode(t *testing.T) {
 		t.Fatalf("shift+tab answered: %#v", m)
 	}
 }
+
+// T6 (Claude Code 2.1.341, live captures trust-sub, trust-r2, trust-h9):
+// the repository's paragraph and answers. An untrusted folder of a
+// repository names it and Yes records its root; a trusted folder of an
+// untrusted repository with skills or commands higher up offers "No,
+// continue without trusting the repository" (Esc too); a repository that
+// holds the home folder says so.
+func TestTrustDialogRepository(t *testing.T) {
+	e := env(nil)
+	repo := TrustInfo{Path: "/w/r/sub", RepoRoot: "/w/r", Required: true}
+	d := NewTrust(repo, "/home/dev")
+	got := plain(d.View(e, 120, 40))
+	for _, want := range []string{
+		"take a moment to review what's in this folder first.",
+		" Security guide\n\n This folder is part of the repository at:\n /w/r\n Saying yes trusts that whole repository, including anything added there later, and its settings can run commands.\n\n ❯ No, exit\n   Yes, I trust this folder and its repository",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in\n%s", want, got)
+		}
+	}
+	act(t, e, d, key("down"))
+	if m, ok := act(t, e, d, key("enter")).(TrustDecisionMsg); !ok || !m.Trusted || m.Path != "/w/r" {
+		t.Fatalf("yes = %#v", m)
+	}
+
+	cont := TrustInfo{Path: "/w/r/sub", RepoRoot: "/w/r", Required: true, Trusted: true, RepoHigherUp: []string{"/w/r"}}
+	if !cont.OffersContinue() || (TrustInfo{Path: "/w/r/sub", RepoRoot: "/w/r", Trusted: true}).OffersContinue() {
+		t.Fatal("OffersContinue")
+	}
+	d = NewTrust(cont, "/home/dev")
+	got = plain(d.View(e, 120, 40))
+	for _, want := range []string{
+		"take a moment to review what's in this repository first.",
+		"sxh'll be able to read, edit, and execute files here. Skills and commands higher up in this repository can't run",
+		"commands, pre-approve tools, or set hooks until you trust the repository.",
+		"❯ No, continue without trusting the repository", "   Yes, I trust this folder and its repository",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in\n%s", want, got)
+		}
+	}
+	if m, ok := act(t, e, d, key("enter")).(TrustDecisionMsg); !ok || m.Trusted || !m.Continue {
+		t.Fatalf("continue = %#v", m)
+	}
+	d = NewTrust(cont, "/home/dev")
+	if m, ok := act(t, e, d, key("esc")).(TrustDecisionMsg); !ok || !m.Continue {
+		t.Fatalf("esc = %#v", m)
+	}
+
+	home := TrustInfo{Path: "/home/dev/proj", RepoRoot: "/home/dev", RepoHoldsHome: true, Required: true}
+	if got := plain(NewTrust(home, "/home/dev").View(e, 120, 40)); !strings.Contains(got,
+		" This repository holds your home folder. Saying yes trusts every folder in it, including anything added later, but not\n other repositories. This repository's settings can run commands.") {
+		t.Fatalf("home repository:\n%s", got)
+	}
+	if (TrustInfo{Path: "/w/r/sub", RepoRoot: "/w/r", RepoTrusted: true}).AsksRepository() {
+		t.Fatal("a trusted repository is asked about")
+	}
+}
