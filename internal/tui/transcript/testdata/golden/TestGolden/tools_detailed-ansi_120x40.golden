@@ -13,7 +13,6 @@
   \e[38;5;246m⎿\e[m  \e[38;5;246mNot run · rejected\e[m
 
 \e[38;5;246m●\e[m \e[1mGitCommit\e[m(add mod())
-  \e[38;5;246m⎿\e[m  \e[38;5;246mWaiting for approval…\e[m
 
 \e[38;5;246m●\e[m \e[1mBash\e[m(make slow)
   \e[38;5;246m⎿\e[m  \e[38;5;246mRunning… (12s)\e[m
@@ -25,6 +24,7 @@
 
 \e[38;5;246m●\e[m \e[1mRead\e[m(calc.py)
   \e[38;5;246m⎿\e[m  \e[38;5;246mWaiting…\e[m
+
 
 
 

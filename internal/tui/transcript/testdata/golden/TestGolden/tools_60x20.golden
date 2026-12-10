@@ -5,10 +5,10 @@
   ⎿  1 action not run · rejected
 
 ● GitCommit(add mod())
-  ⎿  Waiting for approval…
 
 ● Running make slow · 12s
   ⎿  $ make slow (12s · 5 lines)
+
 
 
 

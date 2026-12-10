@@ -1,0 +1,40 @@
+
+  Did not run 1 call
+  ⎿  $ touch made.txt
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ ASKMCP now
+
+  Did not run 1 call
+  ⎿  demo - echo (MCP)(text: "hello")
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ ASKREAD again
+
+  Read 1 file
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ ASKMCP again
+
+  Did not run 1 call
+  ⎿  demo - echo (MCP)(text: "hello")
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ ASKWRITE again
+
+● Write(note.txt)
+  ⎿  Rejected write to note.txt
+      1 hi
+
+❯ ASKMCP ok
+
+  Called demo
+
+● OK reply.
+
+✻ Baked for 0s · done 10:01 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

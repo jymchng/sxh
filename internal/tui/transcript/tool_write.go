@@ -1,7 +1,6 @@
 package transcript
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"strings"
 
@@ -16,7 +15,7 @@ import (
 func init() {
 	RegisterTool("Write", ToolRenderer{
 		Title: "Write",
-		Arg:   func(a json.RawMessage) string { return argString(a, "path") },
+		Arg:   filePathArg,
 		Body:  writeBody,
 		Denied: func(call, _ *state.Item, c RenderCtx) []string {
 			return writeRows(call, "Rejected write to ", c)
@@ -38,7 +37,7 @@ func writeBody(call, _ *state.Item, c RenderCtx) []string { return writeRows(cal
 // numbered content.
 func writeRows(call *state.Item, rejected string, c RenderCtx) []string {
 	_, _, args := toolCall(call)
-	path := term.Sanitize(argString(args, "path"), term.Inline)
+	path := term.Sanitize(relToWorkspace(filePathArg(args), c.S.Info().WorkspacePath), term.Inline)
 	lines := splitLines(term.Sanitize(argString(args, "content"), term.Prose))
 	head := plainSpan("Wrote " + plural(len(lines), "line") + " to " + path)
 	if rejected != "" {

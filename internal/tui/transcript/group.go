@@ -459,6 +459,14 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 			v := inspectTool(m.s, it)
 			k := toolKind(m.s, v.callID, v.name, v.args)
 			g.calls++
+			if v.phase == phaseDenied && v.stopTurn && v.name == "Read" {
+				// Claude Code 2.1.341 (live): a Read refused with Esc at
+				// its prompt still counts as read, with no hint
+				// (`Read 1 file` / `⎿  Interrupted · …`).
+				g.counts[k]++
+				g.interrupted = true
+				continue
+			}
 			if v.phase == phaseInterrupted || v.phase == phaseDenied {
 				switch {
 				case v.phase == phaseInterrupted:
@@ -472,7 +480,7 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 					g.rejected++
 				}
 				if g.unrunHint == nil {
-					g.unrunHint = toolHint(v, it, m.o.Glyphs)
+					g.unrunHint = unrunHint(v, it, m.o.Glyphs)
 				}
 				continue
 			}
@@ -538,6 +546,20 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 // hintScan bounds how much of a command the hint looks at.
 const hintScan = 4 << 10
 
+// unrunHint is the hint of a call that did not run: an MCP call names
+// its tool and arguments (Claude Code 2.1.341, live: `demo - echo
+// (MCP)(text: "hello")`); other calls show their running hint.
+func unrunHint(v toolView, it *state.Item, g *term.GlyphSet) []string {
+	if title, arg, ok := mcpTitle(v.name, v.args); ok {
+		h := term.Sanitize(title, term.Inline)
+		if arg = strings.TrimSpace(term.Sanitize(arg, term.Inline)); arg != "" {
+			h += "(" + arg + ")"
+		}
+		return []string{h}
+	}
+	return toolHint(v, it, g)
+}
+
 // toolHint is what a running group shows under its header for a call:
 // the path read or listed, the pattern in quotes, "$ <command>".
 func toolHint(v toolView, it *state.Item, g *term.GlyphSet) []string {
@@ -568,7 +590,7 @@ func toolHint(v toolView, it *state.Item, g *term.GlyphSet) []string {
 		}
 		return []string{`"` + q + `"`}
 	}
-	a := toolArg(it)
+	a := displayArg(v.name, toolArg(it), v.ws)
 	if a == "" {
 		return nil
 	}
@@ -1060,7 +1082,7 @@ func activityText(v toolView, it *state.Item) string {
 		}
 		return desc
 	}
-	arg := toolArg(it)
+	arg := displayArg(v.name, toolArg(it), v.ws)
 	switch v.name {
 	case "Bash", "PowerShell":
 		cmd := strings.TrimSpace(term.Sanitize(argString(v.args, "command"), term.Inline))

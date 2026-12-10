@@ -14,7 +14,6 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/btw"
-	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 )
@@ -24,7 +23,7 @@ import (
 // anything; the answer streams as ephemeral side_query.delta events for
 // our query_id. Esc cancels a running query (session.side_query.cancel).
 // The daemon keeps no side-question history, so the TUI keeps this run's
-// answered exchanges per session (browse with [ ] or ⇧←/→, x clears);
+// answered exchanges per session (tab browses, as [ ] and ⇧←/→; x clears);
 // /btw alone reopens the last one.
 
 func init() {
@@ -41,7 +40,7 @@ func init() {
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
-		case btw.Copy, btw.Fork, btw.Closed, btw.Forward, btw.ClearHistory:
+		case btw.Copy, btw.Fork, btw.Closed, btw.ClearHistory:
 			return handleBtwMsg
 		}
 		return nil
@@ -93,13 +92,14 @@ func init() {
 		}
 		return anim.Earliest(ds...)
 	})
-	// The panel takes its keys only while the draft is empty. A running
-	// query whose panel went away (Esc, another panel) is cancelled.
+	// A request that arrived while the pane is up waits under it (the
+	// pane says so). A running query whose pane went away (Esc) is
+	// cancelled.
 	RegisterUpdateHook(func(m *Model, _ tea.Msg) tea.Cmd {
 		p, _ := m.dlg.Get(btw.ID).(*btw.Panel)
 		if p != nil {
-			p.DraftEmpty = m.comp.Empty() && !m.comp.MenuOpen()
 			p.Rows, p.Motion = m.h, m.motion()
+			p.Waiting = m.dlg.Top() == dialogs.Dialog(p) && m.paneRequestWaiting()
 		}
 		id, _ := m.s.Ext(extBtwRunning).(string)
 		if id == "" || (p != nil && p.QueryID == id) {
@@ -122,11 +122,11 @@ const extBtwHistory = "tui.btw.history"
 // agent.fork ran.
 const extBtwForkAborted = "tui.btw.fork_aborted"
 
-// wheelPanel scrolls the /btw answer when the wheel turns over the panel.
+// wheelPanel scrolls the /btw answer when the wheel turns over the pane.
 func (m *Model) wheelPanel(msg tea.MouseWheelMsg) bool {
-	p, _ := m.dlg.TopAt(dialogs.Panel).(*btw.Panel)
+	p, _ := m.dlg.Top().(*btw.Panel)
 	l := m.ti.lay
-	if p == nil || l.compTop < 0 || l.panelH == 0 || msg.Y < l.compTop-1-l.panelH || msg.Y >= l.compTop-1 {
+	if p == nil || l.paneTop <= 0 || msg.Y < l.paneTop {
 		return false
 	}
 	switch msg.Button {
@@ -250,16 +250,6 @@ func handleBtwMsg(m *Model, msg tea.Msg) tea.Cmd {
 			m.s.SetExt(extBtwForkAborted, true)
 		}
 		return nil
-	case btw.Forward:
-		// A key the panel does not take goes where it would have gone
-		// without the panel: an app action or the composer.
-		res := m.keys.Resolve([]keymap.Context{keymap.Composer}, r.Key, m.now)
-		if res.Action != "" {
-			if cmd, ok := m.tryAction(res.Action, res.Key, r.Key); ok {
-				return cmd
-			}
-		}
-		return m.compResult(m.comp.HandleKey(r.Key))
 	}
 	return nil
 }

@@ -526,6 +526,18 @@ Owner decisions on the command audit (2026-12-09):
   `.claude/settings.local.json`. A session reads its sandbox from its
   merged settings: project and local files included, with Claude Code's
   precedence.
+- **`/buddy` is left out** (owner decision, 2026-12-10). In Claude Code
+  2.1.341 it is the built-in mod `cc-plugin-buddy`, "A pet beside the
+  prompt, and /buddy to hatch and pick one", gated by a claude.ai login
+  and a server flag, and the pet's speech comes from Anthropic's
+  BuddyService (`anthropic.claudeai.buddy.v1.BuddyService/React`), which
+  sxh never calls. Its host code and species art cannot be read out of
+  the binary either. sxh answers as Claude Code does with the gate off:
+  `/buddy` is an unknown command (`∷ Unknown command: /buddy`, and
+  `∷ Args from unknown skill: play` for `/buddy play`), and `/plugin`'s
+  Built-in tab does not list it. Study and captures:
+  [cc-parity/knowledge/14-tui.md](cc-parity/knowledge/14-tui.md) "`/buddy`",
+  [cc-parity/captures/cc-2.1.341/buddy/](cc-parity/captures/cc-2.1.341/buddy/).
 
 Re-measure against Claude Code 2.1.339 (wave 3H, 2026-12-09), following
 the owner's rule "as Claude Code, except that nothing is sent to

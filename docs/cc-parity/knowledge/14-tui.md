@@ -347,6 +347,41 @@ turn when typed mid-turn.
 - Queue-only submit Ctrl+X Enter (`chat:queueSubmit`).<br>bundle: `chat:queueSubmit`<br>source: [research/claude-code-tui-features.md#2.5](../research/claude-code-tui-features.md)<br>sxh: matching (Ctrl+X Enter, composer:queueSubmit, queues the draft for the turn end; composer/composer.go, TestQueueSubmitMidTurn)
 - Live (2.1.333): after an interrupt the queued text was sent automatically; the capture shows two queued lines in one `❯` block.<br>source: [ux-research.md#11.4](../ux-research.md); [research/side-by-side-2026-12-03.md#Scenario 8](../research/side-by-side-2026-12-03.md)<br>sxh: partial (after an interrupt or a turn end the queued prompts start one turn together, TestL3QueuedPromptsStartTogether, TestSendNowCutRows; each prompt stays its own user_message item and `❯` row, where Claude Code sends them as one newline-joined user message in one `❯` block, side-by-side-2026-12-03.md scenario 8)
 
+### TUI: live rows over a dialog, tool calls at a permission prompt (2.1.341, live 2026-12-10)
+
+Checked live in Claude Code 2.1.341 (fullscreen, tmux 120×40; captures in
+[midturn-commands](../captures/cc-2.1.341/midturn-commands/) and
+[tool-approval](../captures/cc-2.1.341/tool-approval/)).
+
+| Behaviour | Claude Code 2.1.341 | Source | sxh |
+|---|---|---|---|
+| Live rows over a dialog opened mid-turn | A slash-command dialog (/help, /tasks, /cost, the /model picker, /plugin, /sandbox, /bashes) or the /btw pane opened while a turn runs keeps the live rows above its `▔` rule: queued prompts with `⎿  Queued · …`, the spinner row and the `⎿  Tip: …` row under it; the rule follows the last of them with no blank row. | [live] help-open.txt, tasks-open.txt, cost-open.txt, model-dialog-over-turn.txt, plugin-open.txt | matching (CMD-82) |
+| While the turn waits for the user | With a permission request or a question open (or waiting under the /btw pane) the spinner row is not drawn. | [live] tool-approval/*-waiting.txt, btw-pane/request-waits-under-pane.txt | matching |
+| A call waiting for approval | Its header alone: `● Write(note.txt)`, `● Update(edit.txt)` (no row under it); the bullet is dim and blinks. A file in the workspace is named relative to it. | [live] write-waiting.txt, edit-waiting.txt | matching (REND-28; sxh showed `● Write` / `⎿  Waiting for approval…`: the TUI read a `path` argument while the tools take `file_path`) |
+| Read, Bash and MCP calls waiting | Group rows: `● Reading /etc/hostname` / `⎿  /etc/hostname`; `● Making a file` / `⎿  $ touch made.txt`; `● Calling demo…`. | [live] read-waiting.txt, bash-waiting.txt, mcp-waiting.txt | matching |
+| Refused with Esc | Write: `● Write(note.txt)` / `⎿  Rejected write to note.txt` and the content; Bash: `Did not run 1 call` / `⎿  $ touch made.txt` / `⎿  Interrupted · What should Claude do instead?`; Read: `Read 1 file` / `⎿  Interrupted · …` (counted as read, no hint); MCP: `Did not run 1 call` / `⎿  demo - echo (MCP)(text: "hello")` / `⎿  Interrupted · …`. | [live] *-esc.txt | matching |
+| AskUserQuestion while open | No tool row: the question pane opens under the prompt; `● Answered Claude's questions:` comes with the answer. | [live] | matching |
+| Edit of a file not read first | Prompts (`● Update(edit.txt)` and the diff) and edits once approved. | [live] edit-unread-file-approved.txt | gap, outside the TUI: sxh's Edit fails with `File has not been read yet` before any prompt (reported to the integration owner) |
+
+### TUI: the /btw pane (2.1.341, live 2026-12-10)
+
+Checked live in Claude Code 2.1.341 (fullscreen, tmux, 120×40 unless
+noted; captures in [btw-pane](../captures/cc-2.1.341/btw-pane/)). This
+supersedes the 2.1.335 notes below where they differ.
+
+| Behaviour | Claude Code 2.1.341 | Source | sxh |
+|---|---|---|---|
+| Placement | A modal pane that replaces the prompt, its rules and the footer, under a full-width `▔` rule in the default text colour; the transcript stays above it. | [live] idle-answer.txt | matching (dialogs/btw Pane, CMD-81) |
+| Keys | Every key goes to the pane: typed letters are dropped (they never reach the prompt); Esc, Enter, Space and Ctrl+C close it; ←/→ do nothing; `c` copies (`Copied to clipboard` in the footer), `f` forks, `x` clears the earlier questions. | [live] | matching |
+| Browse | Tab cycles to the older question (wrapping to the current one), Shift+Tab back; `[`/`]` and Shift+←/→ browse too. The footer says `tab to browse` (it said `⇧←/→ to browse` in 2.1.335). The browsed question is bold, the current one dim; `f to fork` goes while browsing. | [live] history-tab-*.txt | matching |
+| Footer | Dim parts joined by ` · `: `↑/↓ to scroll` (only when the answer is taller than its box), `tab to browse`, `c to copy`, `f to fork`, `x to clear history`, `esc to close`. It word-wraps like prose within width − 4 after a 2-column indent (`… · x to` / `clear history · esc to close` at 50 columns; `clear` fits at 54). | [live] width-50-footer-word-wrap.txt | matching |
+| Widths | The answer wraps at width − 6 after its 4-column indent (the pane is laid out 2 columns short of the screen); the question is cut at width − 11 with `…`. | [live] width-50-*.txt | matching |
+| Box | The answer box is at most rows − 14 − the earlier-question rows tall, at least 5 (26 rows at 40 rows, 23 with three earlier questions, 16 at 30 rows, 5 at 18 rows). The pane leaves the transcript at least 4 rows: at 12 rows the box shrinks to 3. | [live] long-answer-*.txt | matching |
+| Scrolling | ↑/↓ and Ctrl+P/N scroll 3 rows; PgUp/PgDn half the box (11 rows of 23); Home/End to the ends. While there is more above, `↑` (dim) sits in the last column of the box's first row; while there is more below, `↓` in the last column of its last row. | [live] long-answer-scrolled-arrows.txt | matching |
+| Mid-turn | The live rows (queued prompts, spinner, tip) stay right above the `▔` rule (no blank between); the pane shows `· Answering…` until the answer lands; Esc or Ctrl+C close the pane and the turn goes on. | [live] midturn-*.txt, ctrl-c-*.txt | matching |
+| A request while the pane is up | A permission request that arrives waits: the pane stays, a dim `A request is waiting for your answer. It shows once this panel closes.` row appears between the answer and the footer (blank rows around it), and the spinner row goes. Esc closes the pane and the permission dialog shows. | [live] request-waits-under-pane.txt, request-shows-after-esc.txt | matching |
+| Idle | The same pane; after Esc the prompt and footer come back, empty. | [live] | matching |
+
 ### TUI: /btw panel (2.1.335 code)
 
 - Constants `Pe=5,It=6,De=3,it=5`: 3 rows per arrow scroll; up to 5 earlier exchanges listed. The answer box height outside fullscreen is `max(5, rows−5−6−ie)`. In fullscreen the minimum is `rows−5−ie−1` clamped 3…5. The box shrinks to its content.<br>bundle: `Pe, It, De, it; ae, Rt`<br>source: [research/btw.md#1, #3](../research/btw.md)<br>sxh: matching
@@ -355,7 +390,7 @@ turn when typed mid-turn.
 - Keys: Esc/Enter/Space/Ctrl+C/Ctrl+D close; `[`/`]` browse older/newer, clamped; Tab/Shift+Tab browse with wrap; Shift+←/→ browse; `x` clears earlier history; `c` copies; `f` forks (current answer only); ↑/Ctrl+P and ↓/Ctrl+N scroll 3; PgUp/PgDn one box height; Home/End top/bottom. PgUp/PgDn/Home/End are ignored with modifiers and in fullscreen. Plain ←/→ are swallowed; during a fork all keys are swallowed and Esc/Ctrl+C abort it.<br>bundle: `Ct, Ae`<br>source: [btw.md#4](../research/btw.md)<br>sxh: matching (no fork abort)
 - Footer (dim, ` · `): `↑/↓ to scroll` (only if content &gt; box), `⇧←/→ to browse`, `c to copy` (replaced 2 s by `Copied to clipboard` in success colour), `f to fork`, `x to clear history`, `Esc to close`; `Forking…` while forking.<br>source: [btw.md#5](../research/btw.md)<br>sxh: matching
 - Pending: spinner `Answering…` (80 ms frames). Retry: warning colour with ` · retrying in Ns` / ` · attempt N/M`. Empty reply: `No response received`.<br>source: [btw.md#6](../research/btw.md)<br>sxh: gap (the `Answering…` spinner matches, dialogs/btw/btw.go; no warning-coloured ` · retrying in Ns · attempt N/M` row and no `No response received` on an empty reply); in flight: worktree-agent-commands adds the retry row (dialogs/btw/btw.go, cmd_btw.go)
-- History is in memory (`session.btwHistory`). Bare `/btw` reopens the running or last exchange, else prints `Usage: /btw <your question>`. CC hides the prompt while the panel shows.<br>bundle: `btwHistory`<br>source: [btw.md#7, #8](../research/btw.md)<br>sxh: deviation (composer stays usable)
+- History is in memory (`session.btwHistory`). Bare `/btw` reopens the running or last exchange, else prints `Usage: /btw <your question>`. CC hides the prompt while the panel shows.<br>bundle: `btwHistory`<br>source: [btw.md#7, #8](../research/btw.md)<br>sxh: matching since 2026-12-10 (the 2.1.341 pane above replaces the prompt)
 - The `/btw` command chunk has `forkOrigin:"btw",raisesAgentSpawn`. Capture 17: `  /btw what is the project codeword?` / `    marmalade` / `  c to copy · f to fork · Esc to close`.<br>bundle: `jr (call)`<br>source: [btw.md](../research/btw.md)<br>sxh: matching (panel `  /btw <question>` / indented answer / `c to copy · f to fork · Esc to close`, and `f` forks the exchange into a new session; dialogs/btw, TestFooterVariants, TestBtwForkShowsForking, TestGoldenBtwHistory)
 
 ### TUI: question dialog
@@ -674,4 +709,18 @@ From [diff-2.1.339-2.1.341.md](../diff-2.1.339-2.1.341.md) and the side-by-side 
 - 2.1.341: key hints in dialogs are lower case: `↑/↓ to navigate · s to use this session only · enter to save · esc to cancel` (/model), `esc to go back`, `esc to clear` (/config), `enter to view · esc to close`. Prose such as "press Enter to retry" keeps its capital<br>source: [key-hints-120x40.txt](../captures/cc-2.1.341/key-hints-120x40.txt); changelog 2.1.341<br>sxh: matching (retarget 2026-12-10) (mods files excepted: mods area 5)
 - 2.1.341: typing while "Yes" is selected in plan approval sends the words to Claude as feedback<br>source: changelog 2.1.341<br>sxh: matching (retarget 2026-12-10)
 - 2.1.341: the agents view lists a finished session for 4 hours (was 1)<br>source: bundle<br>sxh: matching (retarget 2026-12-10)
-- 2.1.341 (gated, not in the changelog): a built-in `buddy` mod, "A pet beside the prompt, and /buddy to hatch and pick one", fullscreen only<br>source: bundle<br>sxh: owner question (diff Q3)
+- 2.1.341 (gated, not in the changelog): a built-in `buddy` mod, "A pet beside the prompt, and /buddy to hatch and pick one", fullscreen only<br>source: bundle; [captures/cc-2.1.341/buddy/](../captures/cc-2.1.341/buddy/)<br>sxh: deliberate difference (owner decision 2026-12-10: left out, docs/differences-from-cc.md; `/buddy` is an unknown command, as in Claude Code with the gate off; CMD-83)
+
+#### `/buddy` (2.1.341, studied 2026-12-10)
+
+sxh: deliberate difference (owner decision 2026-12-10: left out; docs/differences-from-cc.md; CMD-83). Captures: [captures/cc-2.1.341/buddy/](../captures/cc-2.1.341/buddy/). [live] = seen in an isolated session (API key, parity stub, no login, nonessential traffic off); [bundle] = read in the 2.1.341 binary's text.
+
+- `/buddy` is not a native command: it is the built-in mod `cc-plugin-buddy` ("A pet beside the prompt, and /buddy to hatch and pick one"; options "Buddy: build" "Set by the build.", "Buddy: global config" "Where the login and the earlier hatches are read.", "Buddy: collection" `buddies.json` "Where the collection is kept.") [bundle]
+- Gated on a claude.ai login and a server flag: "buddy: its flag or the login changed"; `gate.allow_buddy_reactions`; `RARITY_CONSENT_INELIGIBILITY_REASON_ORGANIZATION_POLICY`; "Buddies are off here." [bundle]. With an API key the mod is absent: `/bud` gives `No commands match "/bud"`, `/buddy` gives `∷ Unknown command: /buddy`, `/buddy play` gives `∷ Args from unknown skill: play`, and `/plugin` › Built-in does not list it, also with `CLAUDE_CODE_NO_FLICKER=1` and `enabledPlugins: {"cc-plugin-buddy@builtin": true}` [live]
+- Fullscreen only: "Buddies need fullscreen. Run /tui fullscreen." Subcommand seen: `/buddy play` [bundle]
+- Speech comes from the server: `https://api.anthropic.com/claudeai-rpc/anthropic.claudeai.buddy.v1.BuddyService/React`; the model is told "The user has a /buddy pet, …"; the collection screen says "I peek at bits of your session so I can chime in. Pick 'no buddy' to stop." and links `code.claude.com/docs/en/buddy` [bundle]
+- Events: `buddy_intro`, `buddy_offered`, `buddy_hatch`, `buddy_switch` [bundle]
+- Rarities (exact source, `rarities.ts`): common 1★ weight 60 stat floor 5 `inactive`; uncommon 2★ 25/15 `success`; rare 3★ 10/25 `permission`; epic 4★ 4/35 `autoAccept`; legendary 5★ 1/50 `warning`; a buddy can also be shiny (`✦ shiny`) [bundle]
+- Sprites are 12×5 cells with `{E}` for the eyes, plus a one-row face; species belong to seasons with `opens`/`closes` dates (`seasonState`: coming, open, closed; one date in the table is `2026-11-20`), snowy seasons snow (a beach on the southern hemisphere), legendaries show an aurora, petting raises hearts [bundle: the client sources `pet-client.ts`, `screen-client.ts`, `hatch-scene.ts`, `collection-scene.ts`, `card.ts`, `sprite.ts`, `particles.ts`, `season-state.ts`, `snow-art.ts` are in the binary as TypeScript]
+- Pet kinds beside the prompt: `sprite`, `face` (face and name, or what it says in italics), `bubble`, `aurora`; stage 37×14. Collection screen keys: `←/→ to choose · enter to hatch|continue|skip|close · esc to close · learn more: …`; card slots are owned, unhatched, missed or coming; "no buddy" is the last slot, `✔ active` marks the chosen one [bundle]
+- Not recoverable from the binary: the mod's host code (how a buddy is rolled from the account, names, personalities, stats, persistence keys, the `/buddy` argument grammar) is compiled to bytecode, and the species art, names and hats sit in a deduplicated, hash-ordered string table without separators, so no species' frames can be reassembled [bundle]

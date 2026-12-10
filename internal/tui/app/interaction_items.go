@@ -41,8 +41,9 @@ func init() {
 			}
 			return s
 		},
-		Body:  questionCallBody,
-		Whole: questionCallAnswered,
+		Body:            questionCallBody,
+		Whole:           questionCallAnswered,
+		HiddenUntilDone: true,
 	})
 	transcript.RegisterTool("ExitPlanMode", transcript.ToolRenderer{Title: "Plan", Body: planCallBody})
 

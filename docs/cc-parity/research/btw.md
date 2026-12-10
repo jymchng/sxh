@@ -6,6 +6,13 @@ the research machine. This note feeds requirement CMD-26 in
 reported that sxh's `/btw` answer cannot be scrolled: sxh cut a long answer
 at `… +N lines` with no way to read the rest.
 
+> **Update 2026-12-10 (Claude Code 2.1.341, live):** the panel is now a
+> modal pane that replaces the prompt and the footer under a `▔` rule;
+> every key goes to it; the footer says `tab to browse`; pages are half
+> the box; the box is at most rows − 14 − the history rows; `↑`/`↓` mark
+> more above or below. See docs/cc-parity/knowledge/14-tui.md, "The /btw
+> pane", and requirement CMD-81. Where this note differs, that table wins.
+
 ## Sources and evidence tags
 
 | Tag | Meaning |

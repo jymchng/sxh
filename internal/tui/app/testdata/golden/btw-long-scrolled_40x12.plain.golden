@@ -2,11 +2,11 @@
  ▀▀▄   █   █▀▀▄  gpt-6-luna · API Usage…
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   /btw explain Add
+
     Add is defined in calc.go. Here is
-  ↑/↓ to scroll · c to copy · f to fork
-  esc to close
-────────────────────────────────────────
-❯
-────────────────────────────────────────
-  ? for shortcuts
+    what each part does:               ↓
+
+  ↑/↓ to scroll · c to copy · f to
+  fork · esc to close

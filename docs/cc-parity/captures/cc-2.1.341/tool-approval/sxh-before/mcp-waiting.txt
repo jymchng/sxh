@@ -1,0 +1,40 @@
+
+❯ ASKEDIT now
+
+● Update
+  ⎿  Error: File has not been read yet. Read it first before writing to it.
+
+● OK reply.
+
+✻ Fiddled for 2s · done 9:52 PM
+
+❯ ASKREAD now
+
+  Did not run 1 call
+  ⎿  Interrupted · What should the agent do instead?
+
+❯ ASKBASH now
+
+  Did not run 1 call
+  ⎿  $ touch made.txt
+  ⎿  Interrupted · What should the agent do instead?
+
+❯ ASKMCP now
+
+● Calling demo…
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Fetch
+ demo — Echo Tool: (MCP)
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ text: "hello"
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ About the demo — Echo Tool:
+ │ Echo text
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don't ask again for demo — Echo commands in /home/sxh-user1/.cache/midturn/proj
+   3. No
+
+ tab to amend · esc to cancel

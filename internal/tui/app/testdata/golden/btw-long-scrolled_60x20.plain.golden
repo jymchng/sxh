@@ -3,18 +3,18 @@
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
 
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   /btw explain Add
 
-    Add is defined in calc.go. Here is what each part does:
+    Add is defined in calc.go. Here is what each part
+    does:
 
     - step 1 of the explanation
     - step 2 of the explanation
-    - step 3 of the explanation
-    - step 4 of the explanation
-    - step 5 of the explanation
+    - step 3 of the explanation                            ↓
 
   ↑/↓ to scroll · c to copy · f to fork · esc to close
-────────────────────────────────────────────────────────────
-❯
-────────────────────────────────────────────────────────────
-  ? for shortcuts

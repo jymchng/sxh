@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/midturn/proj
+
+
+❯ ASKWRITE now
+
+● Write(note.txt)
+  ⎿  Rejected write to note.txt
+      1 hi
+
+❯ ASKEDIT now
+
+● Update(edit.txt)
+  ⎿  Rejected update to edit.txt
+      1 -one
+      1 +two
+
+❯ ASKREAD now
+
+  Read 1 file
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ ASKBASH now
+
+  Did not run 1 call
+  ⎿  $ touch made.txt
+  ⎿  Interrupted · What should Claude do instead?
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

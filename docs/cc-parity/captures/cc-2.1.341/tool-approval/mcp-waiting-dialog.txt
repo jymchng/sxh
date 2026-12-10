@@ -1,0 +1,40 @@
+  Did not run 1 call
+  ⎿  demo - echo (MCP)(text: "hello")
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ ASKREAD again
+
+  Read 1 file
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ ASKMCP again
+
+  Did not run 1 call
+  ⎿  demo - echo (MCP)(text: "hello")
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ ASKWRITE again
+
+● Write(note.txt)
+  ⎿  Rejected write to note.txt
+      1 hi
+
+❯ ASKMCP ok
+
+● Calling demo…
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Tool use
+ demo — Echo Tool: (MCP)
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ text: "hello"
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ About the demo — Echo Tool:
+ │ Echo text
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don't ask again for demo — Echo commands in /home/sxh-user1/.cache/midturn/proj
+   3. No
+
+ tab to amend · esc to cancel

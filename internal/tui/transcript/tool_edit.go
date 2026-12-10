@@ -17,7 +17,7 @@ import (
 func init() {
 	RegisterTool("Edit", ToolRenderer{
 		Title:  "Update",
-		Arg:    func(a json.RawMessage) string { return argString(a, "path") },
+		Arg:    filePathArg,
 		Body:   editBody,
 		Denied: editDenied,
 	})
@@ -186,14 +186,14 @@ func editLang(call *state.Item, c RenderCtx) string {
 		return ""
 	}
 	_, _, args := toolCall(call)
-	return argString(args, "path")
+	return filePathArg(args)
 }
 
 // editDenied renders a rejected edit (tui/44): "  ⎿  Rejected update to
 // <path>" and the diff that was refused.
 func editDenied(call, result *state.Item, c RenderCtx) []string {
 	_, _, args := toolCall(call)
-	txt := "Rejected update to " + term.Sanitize(argString(args, "path"), term.Inline)
+	txt := "Rejected update to " + term.Sanitize(relToWorkspace(filePathArg(args), c.S.Info().WorkspacePath), term.Inline)
 	sub := c.O.Theme.Spec(theme.Subtle)
 	out := fitLines(resultBlock(wrapSpans([]span{{text: txt, sp: sub}}, c.W-ResultIndent, c.W-ResultIndent), c), c.W)
 	groups, _, _ := editDiff(editHunksFor(call, result, c))

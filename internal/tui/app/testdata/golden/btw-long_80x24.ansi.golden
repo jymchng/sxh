@@ -3,6 +3,11 @@
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
 
 
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [38;5;231m/btw [m[38;5;246mexplain Add[m
 
     Add is defined in calc.go. Here is what each part does:
@@ -14,11 +19,6 @@
     - step 5 of the explanation
     - step 6 of the explanation
     - step 7 of the explanation
-    - step 8 of the explanation
-    - step 9 of the explanation
+    - step 8 of the explanation                                                [38;5;246m↓[m
 
-  [38;5;246m↑/↓ to scroll[m[38;5;246m · [m[38;5;246mc to copy[m[38;5;246m · [m[38;5;246mf to fork[m[38;5;246m · [m[38;5;246mesc to close[m
-[38;5;244m────────────────────────────────────────────────────────────────────────────────[m
-[38;5;246m❯[m [7m [m
-[38;5;244m────────────────────────────────────────────────────────────────────────────────[m
-  [38;5;246m? for shortcuts[m
+  [38;5;246m↑/↓ to scroll · c to copy · f to fork · esc to close[m

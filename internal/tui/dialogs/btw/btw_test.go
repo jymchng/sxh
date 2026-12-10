@@ -50,10 +50,11 @@ func act(t *testing.T, p *Panel, a keymap.Action) tea.Cmd {
 }
 
 func TestBoxHeightFollowsClaudeCode(t *testing.T) {
-	// rows − 5 − 6 − history lines, at least 5.
+	// rows − 14 − history lines, at least 5 (2.1.341, live: 26 rows at
+	// 40 rows, 23 with three earlier questions, 5 at 18 rows).
 	for _, c := range []struct {
 		rows, earlier, want int
-	}{{24, 0, 13}, {40, 0, 29}, {24, 2, 11}, {24, 7, 7}, {12, 0, 5}} {
+	}{{24, 0, 10}, {40, 0, 26}, {40, 3, 23}, {18, 0, 5}, {24, 2, 8}, {24, 7, 5}, {12, 0, 5}} {
 		var e []Exchange
 		for i := range c.earlier {
 			e = append(e, Exchange{Question: "q" + strconv.Itoa(i), Answer: "a"})
@@ -67,9 +68,9 @@ func TestBoxHeightFollowsClaudeCode(t *testing.T) {
 }
 
 func TestScrollKeys(t *testing.T) {
-	p := answered("q", longAnswer(20), 24) // 39 rows, box 13
+	p := answered("q", longAnswer(20), 24) // 39 rows, box 10
 	s := view(p, 80, 100)
-	if !strings.Contains(s, "line 1\n") || strings.Contains(s, "line 8\n") {
+	if !strings.Contains(s, "line 1\n") || strings.Contains(s, "line 6") {
 		t.Fatalf("first page:\n%s", s)
 	}
 	act(t, p, ActScrollDown)
@@ -81,24 +82,25 @@ func TestScrollKeys(t *testing.T) {
 	if p.Scroll() != 0 {
 		t.Fatalf("up clamps at 0: %d", p.Scroll())
 	}
+	// A page is half the box (2.1.341: 11 rows of a 23-row box).
 	act(t, p, ActPageDown)
-	if p.Scroll() != 13 {
+	if p.Scroll() != 5 {
 		t.Fatalf("page down: %d", p.Scroll())
 	}
 	act(t, p, ActBottom)
-	if p.Scroll() != 39-13 {
+	if p.Scroll() != 39-10 {
 		t.Fatalf("end: %d", p.Scroll())
 	}
 	act(t, p, ActPageDown)
-	if p.Scroll() != 39-13 {
+	if p.Scroll() != 39-10 {
 		t.Fatalf("page down clamps: %d", p.Scroll())
 	}
 	s = view(p, 80, 100)
-	if !strings.Contains(s, "line 20") || strings.Contains(s, "line 13\n") {
+	if !strings.Contains(s, "line 20") || strings.Contains(s, "line 15") {
 		t.Fatalf("bottom page:\n%s", s)
 	}
 	act(t, p, ActPageUp)
-	if p.Scroll() != 39-26 {
+	if p.Scroll() != 39-10-5 {
 		t.Fatalf("page up: %d", p.Scroll())
 	}
 	act(t, p, ActTop)
@@ -121,7 +123,7 @@ func TestFooterVariants(t *testing.T) {
 		t.Errorf("long: %q", got)
 	}
 	hist := answered("q", longAnswer(20), 24, Exchange{"old", "old answer"})
-	if got := foot(hist); got != "  ↑/↓ to scroll · ⇧←/→ to browse · c to copy · f to fork · x to clear history · esc to close" {
+	if got := foot(hist); got != "  ↑/↓ to scroll · tab to browse · c to copy · f to fork · x to clear history · esc to close" {
 		t.Errorf("history: %q", got)
 	}
 	noFork := answered("q", "short", 24)
@@ -271,5 +273,50 @@ func TestRetryRow(t *testing.T) {
 	p.Retry = nil
 	if out := view(p, 80, 20); !strings.Contains(out, "Answering…") {
 		t.Fatalf("answering:\n%s", out)
+	}
+}
+
+// CMD-81: the 2.1.341 pane at 50 columns (live captures under
+// docs/cc-parity/captures/cc-2.1.341/btw-pane): a ▔ rule; the answer
+// wraps at w − 6 after its 4-column indent; the question is cut at
+// w − 11; the footer word-wraps within w − 4; while scrolled, ↑ and ↓ sit
+// in the last column; a waiting request adds Claude Code's note.
+func TestPaneLayout341(t *testing.T) {
+	q := "qqqq wwww eeee rrrr tttt yyyy uuuu iiii oooo pppp aaaa ssss dddd"
+	p := answered(q, strings.Repeat("abc ", 11)+"ab zz", 40, Exchange{"x1", "a1"}, Exchange{"x2", "a2"})
+	got := strings.Split(view(p, 50, 100), "\n")
+	want := []string{
+		strings.Repeat("▔", 50),
+		"  /btw x1",
+		"  /btw x2",
+		"  /btw qqqq wwww eeee rrrr tttt yyyy uuuu iii…",
+		"",
+		"    abc abc abc abc abc abc abc abc abc abc abc",
+		"    ab zz",
+		"",
+		"  tab to browse · c to copy · f to fork · x to",
+		"  clear history · esc to close",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// At 54 columns "clear" fits on the first footer row (live).
+	if g := strings.Split(view(p, 54, 100), "\n"); g[len(g)-2] != "  tab to browse · c to copy · f to fork · x to clear" {
+		t.Fatalf("54 columns: %q", g[len(g)-2])
+	}
+
+	p.Waiting = true
+	got = strings.Split(view(p, 120, 100), "\n")
+	if n := len(got); got[n-3] != "  "+WaitingNote || got[n-2] != "" || got[n-4] != "" {
+		t.Fatalf("waiting note:\n%s", strings.Join(got, "\n"))
+	}
+
+	long := answered("q", longAnswer(30), 40)
+	long.View(env(), 60, 100)
+	act(t, long, ActScrollDown)
+	rows := strings.Split(view(long, 60, 100), "\n")
+	first, last := rows[3], rows[len(rows)-3]
+	if !strings.HasSuffix(first, "↑") || term.Width(first) != 60 || !strings.HasSuffix(last, "↓") || term.Width(last) != 60 {
+		t.Fatalf("arrows: %q / %q", first, last)
 	}
 }
