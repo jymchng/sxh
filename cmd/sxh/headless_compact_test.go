@@ -1,9 +1,13 @@
 package main
 
 import (
+	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/history"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // The continuation message of a print-mode /compact is the text the
@@ -25,5 +29,40 @@ func TestCCRetryError(t *testing.T) {
 		if got := ccRetryError(kind); got != want {
 			t.Errorf("%s: %s, want %s", kind, got, want)
 		}
+	}
+}
+
+// HEAD-04: --include-partial-messages writes Claude Code 2.1.339's
+// order: status requesting, message_start, the block's start and
+// deltas, its assistant message, then content_block_stop,
+// message_delta and message_stop.
+func TestStreamJSONPartialOrder(t *testing.T) {
+	link := daemonlink.NewFake()
+	s := state.New()
+	var out bytes.Buffer
+	r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1"), partial: true}
+	r.cc.newTurn(func() any { return map[string]any{"type": "system", "subtype": "init", "session_id": "ses-1"} })
+	created := link.Event("message.created", map[string]any{"item_id": "it-2", "turn_id": "turn-1", "type": state.ItemAssistant})
+	created.Item = &state.Item{ID: "it-2", SessionID: "ses-1", TurnID: "turn-1", Type: state.ItemAssistant, Content: []byte(`{"text":"hi"}`)}
+	for _, e := range []state.Event{
+		link.Event("turn.started", map[string]any{"turn_id": "turn-1"}),
+		link.Event("message.delta", map[string]any{"item_id": "it-2", "turn_id": "turn-1", "delta": "hi"}),
+		link.Event("usage.recorded", map[string]any{"turn_id": "turn-1", "output_tokens": 3, "stop_reason": "end_turn"}),
+		created,
+	} {
+		s.Apply(e)
+		r.ccEvent(s, e, "turn-1")
+	}
+	var got []string
+	for _, m := range ndjson(t, out.String()) {
+		k := kinds([]map[string]any{m})
+		if ev, ok := m["event"].(map[string]any); ok {
+			k += ":" + ev["type"].(string)
+		}
+		got = append(got, k)
+	}
+	want := "system/init system/status stream_event:message_start stream_event:content_block_start stream_event:content_block_delta assistant stream_event:content_block_stop stream_event:message_delta stream_event:message_stop"
+	if strings.Join(got, " ") != want {
+		t.Fatalf("order:\n%s\nwant\n%s", strings.Join(got, " "), want)
 	}
 }

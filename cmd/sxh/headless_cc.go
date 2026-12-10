@@ -285,7 +285,7 @@ func earlyHook(v any) bool {
 	}
 	st, _ := m["subtype"].(string)
 	ev, _ := m["hook_event"].(string)
-	if st == "status" && m["type"] == "system" {
+	if st == "status" && m["type"] == "system" && (m["status"] == "compacting" || m["compact_result"] != nil) {
 		return true // /compact's status messages come before init
 	}
 	return (st == "hook_started" || st == "hook_progress" || st == "hook_response") && alwaysHookEvents[ev]
@@ -576,7 +576,14 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 	if c == nil {
 		return
 	}
+	first := c.firstRequest.IsZero()
 	c.timings(e, turnID)
+	if first && !c.firstRequest.IsZero() && r.partial && c.firstContent.IsZero() {
+		// Claude Code's status line before the streamed response
+		// (--include-partial-messages).
+		r.emit(map[string]any{"type": "system", "subtype": "status", "status": "requesting", "session_id": r.sid,
+			"uuid": ccUUID(r.sid, "requesting", fmt.Sprint(e.Sequence)), "written_at": ccTime(e.At())})
+	}
 	switch e.Type {
 	case "agent.started":
 		var p struct {
@@ -854,7 +861,7 @@ func (r headlessRun) ccFlushDenied(callID, message string) {
 		message = p.reason
 	}
 	r.emit(map[string]any{"type": "system", "subtype": "permission_denied", "tool_name": p.tool, "tool_use_id": callID,
-		"message": message, "uuid": ccUUID(r.sid, "denied", callID), "session_id": r.sid})
+		"message": message, "uuid": ccUUID(r.sid, "denied", callID), "session_id": r.sid, "written_at": ccTime(time.Now())})
 }
 
 // ccItem writes one conversation item as Claude Code's message. parent
@@ -900,6 +907,9 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		c.written[it.ID] = true
 		r.emit(assistant("", map[string]any{"type": "text", "text": text}))
+		if parent == nil {
+			r.ccStreamFlush(false)
+		}
 	case state.ItemReasoning:
 		text := it.ReasoningText()
 		if strings.TrimSpace(text) == "" {
@@ -907,6 +917,9 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		c.written[it.ID] = true
 		r.emit(assistant("", map[string]any{"type": "thinking", "thinking": text, "signature": ""}))
+		if parent == nil {
+			r.ccStreamFlush(false)
+		}
 	case state.ItemToolCall:
 		id, name, args := it.ToolCall()
 		if len(args) == 0 {
@@ -922,6 +935,9 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		c.calls[id] = ccCall{name: name, input: args}
 		r.emit(assistant(resp.ResponseID, map[string]any{"type": "tool_use", "id": id, "name": name, "input": args}))
+		if parent == nil {
+			r.ccStreamFlush(false)
+		}
 	case state.ItemToolResult:
 		id, out, isErr := it.ToolResult()
 		c.written[it.ID] = true
@@ -1107,6 +1123,7 @@ var terminalReasons = map[string]string{
 // result line of stream-json, the result object of json, or the array of
 // every message with `json --verbose`.
 func (r headlessRun) finishCC(res ccResult) {
+	r.ccStreamFlush(true)
 	if r.cc != nil {
 		for _, id := range sortedKeys(r.cc.pendingDenied) {
 			r.ccFlushDenied(id, "")
@@ -1321,6 +1338,16 @@ type ccStream struct {
 	index     int    // its index
 	started   bool
 	startedAt time.Time
+	// pending maps the items of ended content blocks to their indexes:
+	// Claude Code writes a block's assistant message before its
+	// content_block_stop, so the stop waits for the item.
+	pending map[string]int
+	// stopped: the response ended; message_delta and message_stop
+	// follow the last content_block_stop.
+	stopped    bool
+	stopReason any
+	output     int64
+	at         state.Event
 }
 
 func (r headlessRun) streamEvent(e state.Event, event map[string]any, extra map[string]any) {
@@ -1341,6 +1368,9 @@ func (r headlessRun) streamEvent(e state.Event, event map[string]any, extra map[
 func (r headlessRun) ccStreamDelta(s *state.Session, e state.Event, itemID, delta string) {
 	c := r.cc
 	st := &c.stream
+	if st.started && st.stopped {
+		r.ccStreamFlush(true) // the previous response, whose items never came
+	}
 	if !st.started {
 		// The response's id: the assistant message's (its response_id),
 		// else the item's.
@@ -1353,7 +1383,7 @@ func (r headlessRun) ccStreamDelta(s *state.Session, e state.Event, itemID, delt
 				id = resp.ResponseID
 			}
 		}
-		*st = ccStream{id: id, started: true, index: -1}
+		*st = ccStream{id: id, started: true, index: -1, pending: map[string]int{}}
 		c.begun = append(c.begun, id)
 		ttft := int64(0)
 		if !c.turnStart.IsZero() {
@@ -1370,7 +1400,9 @@ func (r headlessRun) ccStreamDelta(s *state.Session, e state.Event, itemID, delt
 	}
 	if st.block != itemID {
 		if st.block != "" {
-			r.streamEvent(e, map[string]any{"type": "content_block_stop", "index": st.index}, nil)
+			st.pending[st.block] = st.index
+			st.at = e
+			r.ccStreamFlush(false)
 		}
 		st.block = itemID
 		st.index++
@@ -1395,16 +1427,56 @@ func (r headlessRun) ccStreamStop(e state.Event, stopReason string, output int64
 	if !r.partial || !c.stream.started {
 		return
 	}
-	if c.stream.block != "" {
-		r.streamEvent(e, map[string]any{"type": "content_block_stop", "index": c.stream.index}, nil)
+	st := &c.stream
+	if st.block != "" {
+		st.pending[st.block] = st.index
+		st.block = ""
 	}
-	var stop any
+	st.stopped, st.output, st.at = true, output, e
 	if stopReason != "" {
-		stop = stopReason
+		st.stopReason = stopReason
 	}
-	r.streamEvent(e, map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": stop, "stop_sequence": nil},
-		"usage": map[string]any{"output_tokens": output}}, nil)
-	r.streamEvent(e, map[string]any{"type": "message_stop"}, nil)
+	r.ccStreamFlush(false)
+}
+
+// ccStreamFlush writes the content_block_stop of each ended block whose
+// assistant message is written, then, once the response ended and no
+// block waits, message_delta and message_stop. force writes every
+// waiting stop (a new response or the result is next).
+func (r headlessRun) ccStreamFlush(force bool) {
+	c := r.cc
+	if c == nil {
+		return
+	}
+	st := &c.stream
+	if !r.partial || !st.started {
+		return
+	}
+	if force && !st.stopped {
+		if st.block != "" {
+			st.pending[st.block] = st.index
+			st.block = ""
+		}
+		st.stopped = true
+	}
+	ids := make([]string, 0, len(st.pending))
+	for id := range st.pending {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return st.pending[ids[i]] < st.pending[ids[j]] })
+	for _, id := range ids {
+		if !c.written[id] && !force {
+			break // in order: a later block waits for an earlier one
+		}
+		r.streamEvent(st.at, map[string]any{"type": "content_block_stop", "index": st.pending[id]}, nil)
+		delete(st.pending, id)
+	}
+	if !st.stopped || len(st.pending) > 0 {
+		return
+	}
+	r.streamEvent(st.at, map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": st.stopReason, "stop_sequence": nil},
+		"usage": map[string]any{"output_tokens": st.output}}, nil)
+	r.streamEvent(st.at, map[string]any{"type": "message_stop"}, nil)
 	c.stream = ccStream{}
 }
 

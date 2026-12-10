@@ -266,17 +266,15 @@ func (r headlessRun) modelFacts(ctx context.Context) map[string]modelFact {
 			f.maxOutput = s.MaxOutput
 		}
 		f.providerType = types[s.Provider]
-		if f.window == 0 {
-			// A model sxh has no figures for: the window the daemon
-			// assumes (session.context; Claude Code's 1m default).
-			var c struct {
-				ContextWindow int `json:"context_window"`
-			}
-			if r.link.Call(ctx, "session.context", map[string]any{"session_id": r.sid}, &c) == nil {
-				f.window = c.ContextWindow
-			}
-		}
 		out[s.Provider+"/"+s.Model] = f
+	}
+	// A model sxh has no figures for: the window the daemon assumes
+	// for the session (session.context; Claude Code's 1m default).
+	var c struct {
+		ContextWindow int `json:"context_window"`
+	}
+	if r.link.Call(ctx, "session.context", map[string]any{"session_id": r.sid}, &c) == nil {
+		out[""] = modelFact{window: c.ContextWindow}
 	}
 	return out
 }
@@ -304,6 +302,9 @@ func modelUsageSince(after, base *client.SessionUsage, facts map[string]modelFac
 		f := facts[m.Provider+"/"+m.Model]
 		if f.providerType == "" {
 			f.providerType = facts[m.Provider].providerType
+		}
+		if f.window == 0 {
+			f.window = facts[""].window
 		}
 		provider := m.Provider
 		if f.providerType == "anthropic" {
