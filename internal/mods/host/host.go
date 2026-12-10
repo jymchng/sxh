@@ -62,6 +62,10 @@ type Config struct {
 	// ("it crashed the hooks worker"); 0 picks 45 s, or three heartbeats
 	// of CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS.
 	Watchdog time.Duration
+	// MemoryLimit is the heap one job of a mod may grow by before the mod
+	// is unloaded ("it crashed the hooks worker"); 0 picks
+	// DefaultMemoryLimit, <0 turns the guard off.
+	MemoryLimit int64
 	// StoreDir holds $.store files; "" is <ConfigDir>/plugins/store.
 	StoreDir string
 	// OnStateSet hears every $.state write (redraw readers).
@@ -257,7 +261,11 @@ func errorKind(f *failure) string {
 
 // crashed unloads a mod whose job never yielded.
 func (h *Host) crashed(m *Mod) {
-	h.debug(fmt.Sprintf("%s: a runaway plugin in the hooks worker", m.info.Name))
+	if m.memoryRanAway() {
+		h.debug(fmt.Sprintf("%s: a runaway plugin in the hooks worker: its heap grew past %d bytes", m.info.Name, h.memLimit()))
+	} else {
+		h.debug(fmt.Sprintf("%s: a runaway plugin in the hooks worker", m.info.Name))
+	}
 	h.removeMod(m)
 	m.stop()
 	if h.cfg.Sink != nil {

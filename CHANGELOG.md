@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Mods reach the session (Claude Code 2.1.339): a session's mods load on its first prompt and serve its subagents. `prompt.submit` rewrites or drops the prompt (the rewrite is what the transcript and the model see), `prompt.compose`/`prompt.section`/`prompt.context` rewrite the system prompt and the instruction blocks, `turn.start`/`turn.step`/`turn.complete` wrap each model call and turn, and `session.state`, `session.stop`, `session.attach`/`detach`, `session.receive`, `session.compact`, `agent.spawn` and `agent.report` are raised where the daemon does those things. `$.session`, `$.turn.abort`, `$.prompt.submit`/`compose`, `$.model.complete`/`classify`/`stream`, `$.agent.list`/`limits`/`spawn` and `$.mcp.call`/`connect` work.
+- The dev-mods folder hot-reloads as in Claude Code: in auto mode the first mod Claude writes turns mods on and starts a turn; in default mode the question "Turn on the mods Claude writes in this session?" is asked.
+- Built-in plugins: nine of Claude Code's built-ins (example prompts, spinner tips, spinner verbs, tab title mark, terminal progress, diff, extras, AGENTS.md, plugin authoring) are listed as `cc-plugin-<x>@builtin` and switch with `sxh plugin enable|disable` or `enabledPlugins`.
+- A mod whose hook grows the heap past 1 GiB is unloaded with the watchdog's row.
+- Fixed: a subagent of a session started with `--plugin-dir` hung its parent's Agent call.
 ## v0.1.78 — 2026-12-10 — @ mentions inside slash-command arguments; mods protocol and daemon-side drawing (area 4)
 
 - **`@` mentions inside a slash command's arguments** (`/goal fix @src/ma`) open the mention list, as in Claude Code; the command's own argument list used to win.

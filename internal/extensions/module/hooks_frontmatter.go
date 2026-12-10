@@ -88,6 +88,9 @@ func (m *Module) onSkillLoaded(ctx context.Context, env events.Envelope) {
 	m.sessionHooks[env.SessionID] = append(m.sessionHooks[env.SessionID], list...)
 }
 
+// agentHooksKey marks a context resolving a subagent's definition hooks.
+type agentHooksKey struct{}
+
 // withSessionHooks adds a session's own hooks to its snapshot: those of
 // the skills it invoked (a once hook leaves after its first run) and, in
 // a subagent's session, those of its agent's definition.
@@ -103,9 +106,12 @@ func (m *Module) withSessionHooks(ctx context.Context, sessionID string, snap *s
 		}
 	}
 	m.mu.Unlock()
-	if sess, err := m.app.SessionGet(ctx, sessionID); err == nil && sess.Kind == session.KindSubagent {
+	// Resolving the definitions views the session's own plugins again
+	// (sessionPluginAgents); that inner view skips the agent hooks, or a
+	// subagent of a --plugin-dir session would recurse without end.
+	if sess, err := m.app.SessionGet(ctx, sessionID); err == nil && sess.Kind == session.KindSubagent && ctx.Value(agentHooksKey{}) == nil {
 		if typ := strings.TrimSpace(sess.Metadata["subagent_type"]); typ != "" {
-			if set, err := m.app.Agents().DefinitionsFor(ctx, sessionID); err == nil {
+			if set, err := m.app.Agents().DefinitionsFor(context.WithValue(ctx, agentHooksKey{}, true), sessionID); err == nil {
 				if def, ok := set.Get(typ); ok {
 					extra = append(extra, frontmatterHooks(def.Hooks, "agent", def.Name, "", true)...)
 				}

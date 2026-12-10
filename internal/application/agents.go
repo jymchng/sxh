@@ -1039,6 +1039,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if err != nil {
 		return taskError("task: calling session not found")
 	}
+	if deny := m.s.modsAgentSpawn(ctx, parent.ID, cc.CallID, m.s.modelOf(parent), &req); deny != "" { // mods: agent.spawn
+		return taskError("%s", deny)
+	}
 	if text := m.budgetRefusal(ctx, parent.ID); text != "" {
 		return taskError("%s", text)
 	}
@@ -1633,7 +1636,7 @@ func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr 
 	}
 	// Claude Code scans a subagent's report before its reader gets it
 	// (agents.SanitizeReport).
-	text := m.modelSwitchNote(ctx, childID, tr.ID) + agents.SanitizeReport(tr.Result)
+	text := m.modelSwitchNote(ctx, childID, tr.ID) + m.s.modsForegroundReport(ctx, childID, agents.SanitizeReport(tr.Result)) // mods: agent.report
 	if hb, ok := m.handbackResult(ctx, childID); ok {
 		text = m.modelSwitchNote(ctx, childID, tr.ID) + hb
 	}
@@ -1689,6 +1692,7 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		if hb, ok := m.handbackResult(ctx, childID); ok {
 			text, report = hb, hb
 		}
+		report = m.s.modsAgentReport(ctx, run.ParentSessionID, childID, run.SubagentType, status, report) // mods: agent.report
 	}
 	errText := ""
 	if status != agents.StatusCompleted {
