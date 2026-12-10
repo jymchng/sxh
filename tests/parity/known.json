@@ -173,18 +173,10 @@
   "id": "b-product-adaptation",
   "class": "b",
   "field": "^body\\.system\\[\\d+\\]\\.text$",
-  "sxh": "(<product> is available as a CLI in the terminal\\.|You are an agent for <product>, a CLI for Claude\\.)",
+  "sxh": "(<product> is available as a CLI in the terminal\\.|You are (an agent for )?<product>, a CLI for Claude\\.)",
   "title": "Product line and subagent identity adapted to sxh (owner decisions)",
-  "note": "\" - Claude Code is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).\" is \" - sxh is available as a CLI in the terminal.\" (internal/ccprompt/golden_test.go adaptations; differences-from-cc.md §6). The subagent identity \"…, Anthropic's official CLI for Claude.\" is \"…, a CLI for Claude.\" (ANSWERS.md: keep \"You are sxh, a CLI for Claude.\").",
+  "note": "\" - Claude Code is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).\" is \" - sxh is available as a CLI in the terminal.\" (internal/ccprompt/golden_test.go adaptations; differences-from-cc.md §6). The subagent identity \"…, Anthropic's official CLI for Claude.\" is \"…, a CLI for Claude.\" (interactively \"You are sxh, a CLI for Claude.\") (ANSWERS.md: keep \"You are sxh, a CLI for Claude.\").",
   "location": "internal/ccprompt"
- },
- {
-  "id": "a-system-text",
-  "field": "^body\\.system(\\[\\d+\\]\\.text|\\(len\\)|\\[\\d+\\]\\.cache_control(\\.scope)?)?$",
-  "class": "a",
-  "title": "System prompt: the games paragraph is missing; system block cache scope",
-  "note": "Claude Code's main block has \"Do build original games, games in a genre or with similar mechanics …\" which sxh lacks. The line \" - Claude Code is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions\" is shortened in sxh (no desktop or web app: differences-from-cc.md §6, class b in substance). On api.anthropic.com Claude Code marks the static blocks cache_control {scope: global} (prompt-caching-scope); sxh sends no scope. The title request's system prompt is sxh's own (see a-title).",
-  "location": "internal/ccprompt/system_text.go, internal/providers/anthropic (cache scope)"
  },
  {
   "id": "a-tool-text",
