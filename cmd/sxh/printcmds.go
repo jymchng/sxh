@@ -299,7 +299,8 @@ func (r headlessRun) compactDone(ctx context.Context, s *state.Session, t *state
 	}
 	r.emit(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": "<local-command-stdout>Compacted </local-command-stdout>"},
 		"session_id": r.sid, "parent_tool_use_id": nil, "uuid": ccUUID(r.sid, t.ID, "compact-stdout"), "timestamp": ccTime(time.Now()),
-		"isReplay": true, "local_command_run": map[string]any{"command": "compact", "args": args}})
+		// Claude Code 2.1.339 records no args here, instructions or not.
+		"isReplay": true, "local_command_run": map[string]any{"command": "compact", "args": ""}})
 	res := r.result(ctx, s, t.ID, "success", start, before)
 	empty := ""
 	res.Result, res.NumTurns, res.StopReason, res.LocalCommand = &empty, 0, nil, "compact"

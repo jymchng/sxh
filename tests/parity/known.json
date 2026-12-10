@@ -44,15 +44,6 @@
   "location": "internal/ccprompt/title.go"
  },
  {
-  "id": "a-permission-mode-default",
-  "field": "^(exit_code|stderr|stdout|count\\[main-[12]\\])$",
-  "class": "a",
-  "title": "--permission-mode default is refused",
-  "run": "^bash/mode-default",
-  "note": "Claude Code 2.1.339 lists manual but still accepts default (it starts in manual mode); sxh answers \"argument 'default' is invalid\" and exits 1.",
-  "location": "cmd/sxh/root.go:202 (permissionModes)"
- },
- {
   "id": "a-fallback",
   "field": "^(count\\[overloaded\\]|stdout\\.modelUsage\\.(sonnet|claude-sonnet-5-5).*|body\\.context_management)$",
   "class": "a",
@@ -62,22 +53,59 @@
   "location": "internal/usage/fallback_chain.go"
  },
  {
+  "id": "b-print-unpriced-cost",
+  "field": "^stdout(\\[result/success#\\d+\\])?\\.(total_cost_usd|(modelUsage|model_usage_since_last_result)\\.[^.]+\\.(costUSD|costBasis))$",
+  "class": "b",
+  "title": "No cost for a model without a price",
+  "note": "sxh has no price for the stub's models: total_cost_usd and costUSD are left out and costBasis is \"unknown\" (Claude Code: its list price, costBasis \"list\"). Owner decision, differences-from-cc.md \"Print mode output\".",
+  "location": "cmd/sxh/headless_output.go"
+ },
+ {
+  "id": "b-print-no-wait",
+  "field": "^(stdout\\.sequence|stdout\\[result/success#\\d+\\]\\.(subagent_stats\\..*|modelUsage\\..*|model_usage_since_last_result\\..*|num_turns|result))$",
+  "run": "^agent\\.",
+  "class": "b",
+  "title": "-p does not wait for a background agent",
+  "note": "Claude Code's print run waits for the background agent, forwards its report, then runs a second turn for the task notification (two results). sxh ends with the main turn and the agent keeps running in sxh-daemon (plan decision D15; the result lists it); when the agent ends first, the messages match.",
+  "location": "cmd/sxh/headless.go"
+ },
+ {
+  "id": "c-gateway-port",
+  "field": "^stdout$",
+  "run": "^errors/",
+  "cc": "inference gateway \\(127\\.0\\.0\\.1:\\d+\\)",
+  "sxh": "inference gateway \\(127\\.0\\.0\\.1:\\d+\\)",
+  "class": "c",
+  "title": "The stub's port in the API error text",
+  "note": "Both print \"check your inference gateway (127.0.0.1:<port>)\" with the port of their own run's stub.",
+  "location": ""
+ },
+ {
+  "id": "c-cost-wall",
+  "field": "^stdout$",
+  "run": "^slash/cost",
+  "class": "c",
+  "title": "/cost wall time",
+  "note": "\"Total duration (wall)\" is the process's time so far (a few seconds either way).",
+  "location": ""
+ },
+ {
   "id": "a-context-print",
-  "field": "^(stdout|count\\[POST /v1/messages/count_tokens\\]|stdout\\[assistant.*\\]\\.(context_usage|local_command_source|message\\..*))$",
+  "field": "^(stdout|count\\[POST /v1/messages/count_tokens\\]|stdout\\[assistant.*\\]\\.(context_usage.*|local_command_source|message\\..*)|stdout\\[result/success#\\d+\\]\\.result)$",
   "class": "a",
-  "title": "/context in -p: the TUI grid instead of Claude Code's markdown report",
+  "title": "/context in -p: the figures differ",
   "run": "^slash/context",
-  "note": "Claude Code prints \"## Context Usage\" with markdown tables, counts with 25 /v1/messages/count_tokens requests and sizes claude-opus-5-5 at 400k in this report; sxh prints the interactive grid (with ANSI colours) and \"1m tokens (default for an unrecognized model)\" without counting requests.",
-  "location": "cmd/sxh/printcmds.go (context)"
+  "note": "The report is Claude Code's markdown (## Context Usage, the category, Memory Files and Skills tables; stream-json context_usage). The figures differ: Claude Code counts each part with /v1/messages/count_tokens (25 requests) and sizes claude-opus-5-5 at 400k in this report; sxh estimates at 4 bytes per token from session.context with the 1m default window and has no Skills category for the built-in skills.",
+  "location": "internal/history (session.context figures), internal/providers (model windows); count_tokens needs daemon support"
  },
  {
   "id": "a-compact-print",
-  "field": "^(stdout\\.sequence|stdout\\[.*\\]\\..*)$",
+  "field": "^(stdout\\[system/compact_boundary#\\d+\\]\\.compact_metadata\\..*|stdout\\[user#\\d+\\]\\.message\\.content|stdout\\[result/success#\\d+\\]\\.(modelUsage|model_usage_since_last_result)\\..*|count\\[summary\\])$",
   "class": "a",
-  "title": "/compact in -p: Claude Code's status and compact_boundary messages missing",
+  "title": "/compact in -p: the daemon's figures differ",
   "run": "^compact/",
-  "note": "Claude Code prints system/status compacting, system/status compact_result success, init, system/compact_boundary (trigger, pre_tokens, post_tokens), the continuation user message and <local-command-stdout>Compacted </local-command-stdout>; sxh prints init, an empty assistant local-command message and the result.",
-  "location": "cmd/sxh/printcmds.go (printCompact)"
+  "note": "The messages are Claude Code's (status compacting, status compact_result, init, compact_boundary, the continuation message, Compacted, the local_command result). Left: post_tokens is sxh's estimate (9625 vs 2598), the transcript path in the continuation message is sxh's, and modelUsage counts the summary request only (Claude Code 200/20, sxh 100/10).",
+  "location": "internal/history/compact.go"
  },
  {
   "id": "a-retry-529",
@@ -89,23 +117,13 @@
   "location": "internal/providers (retry policy), cmd/sxh/headless_cc.go (api_retry)"
  },
  {
-  "id": "a-print-errors",
-  "field": "^(exit_code|stderr)$",
-  "class": "a",
-  "title": "-p errors: printed on stderr behind \"sxh: turn failed:\", exit 10 (Claude Code: stdout, exit 1)",
-  "run": "^errors/",
-  "sxh": "(turn failed|^-?1?0$|^0$)",
-  "note": "Since v0.1.69 the texts are Claude Code's (\"Credit balance is too low\", \"Invalid API key · Fix external API key\", \"API Error: Request rejected (429) · …\"), but Claude Code prints them as the result on stdout and exits 1; sxh writes \"sxh: turn failed: …\" to stderr and exits 10 (docs/cli.md lists 10, differences-from-cc.md does not). stream-json: Claude Code's result is subtype success, is_error true, api_error_status 400; sxh's is error_during_execution with api_error_status null.",
-  "location": "cmd/sxh/headless.go, cmd/sxh/headless_cc.go"
- },
- {
   "id": "a-slash-print",
-  "field": "^(stdout|stderr|exit_code)$",
+  "field": "^stdout$",
   "class": "a",
-  "title": "Other slash commands in -p print differently",
-  "run": "^slash/",
-  "note": "See the runs: /model, /cost, /clear, /compact on an empty session.",
-  "location": "cmd/sxh/printcmds.go"
+  "title": "/model in -p names the model id and sxh's catalogue",
+  "run": "^slash/model",
+  "note": "Claude Code prints \"Current model: `Opus 5.5 (default)`\" and its aliases (sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default); sxh's model.list has no display name or aliases for the stub's claude-opus-5-5, so it prints the id and anthropic/claude-opus-5-5. cmd/sxh/printcmds.go uses the display name and aliases when the catalogue has them.",
+  "location": "internal/providers (model catalogue: display names, aliases)"
  },
  {
   "id": "a-betas",
@@ -197,45 +215,36 @@
   "location": "internal/providers/anthropic"
  },
  {
-  "id": "a-print-text",
-  "field": "^(stdout|stdout\\[result/success#\\d+\\]\\.result)$",
-  "class": "a",
-  "title": "-p text and the result hold every assistant text, not the last one",
-  "cc": "^[^{]",
-  "note": "With a tool call in the turn Claude Code's result (and text output) is the final assistant text (\"The marker file is there.\"); sxh joins all texts of the turn (\"I will create it.\\n\\nThe marker file is there.\").",
-  "location": "cmd/sxh/headless_output.go"
- },
- {
   "id": "a-stream-sequence",
   "field": "^stdout\\.sequence$",
   "class": "a",
   "title": "stream-json message sequence differs",
-  "note": "Subagents: Claude Code prints system/task_started, background_tasks_changed, the subagent's messages with parent_tool_use_id, task_notification; sxh's order and kinds differ. Retries, permission denials and partial messages: see the runs.",
-  "location": "cmd/sxh/headless_cc.go"
+  "note": "Thinking: Claude Code writes system/thinking_tokens and an assistant(thinking) message; sxh-daemon keeps no reasoning item for the stub's thinking block, so none is written. Otherwise the sequences match (subagents, retries, denials, partial messages, compaction, API errors).",
+  "location": "internal/runtime or internal/providers (reasoning items), cmd/sxh/headless_cc.go (thinking_tokens)"
  },
  {
   "id": "a-stream-init",
-  "field": "^stdout\\[system/init#\\d+\\]\\..*$",
+  "field": "^stdout\\[system/init#\\d+\\]\\.(tools|skills|slash_commands|agents|plugins.*|capabilities.*|per_turn_effort_active|messaging_socket_path)$",
   "class": "a",
   "title": "stream-json init: fields and lists differ",
-  "note": "Missing in sxh: additional_directories, analytics_disabled, capabilities, fast_mode_state, fast_mode_disabled_reason, memory_paths, messaging_socket_path, original_cwd, per_turn_effort_active, product_feedback_disabled, sandbox_enabled, served_by_anthropic, terminal_slash_commands, ultrathink_*, view_mode, written_at. apiKeySource is \"none\" although the key came from ANTHROPIC_API_KEY. Lists: tools (Claude Code lists Task, CronCreate…; sxh Agent, AskUserQuestion, EnterPlanMode, goals…), skills, slash_commands, agents (claude-code-guide), plugins (Claude Code's 4 built-in plugins). claude_code_version is sxh's version and sxh adds sxh_version (class b).",
-  "location": "cmd/sxh/headless_cc.go"
+  "note": "Every key is written. Left: the lists are sxh-daemon's (tools: GetGoal/SetGoal/PauseGoal, no ToolSearch/Workflow; skills: no claude-api, plugin-authoring, deep-research; agents: claude-code-guide; plugins: Claude Code's 4 built-in plugins), capabilities is empty (sxh has no SDK control protocol to advertise), per_turn_effort_active is false, messaging_socket_path is sxh-daemon's socket.",
+  "location": "cmd/sxh/headless_cc.go (capabilities, per_turn_effort_active); the daemon's tool, skill, agent and plugin sets"
  },
  {
   "id": "a-stream-result",
-  "field": "^stdout(\\[result/success#\\d+\\])?\\.(usage.*|fast_mode.*|first_content_frame_ms|time_to_request_ms|ttft.*|written_at|queued_turn_count|result_index|safety_stops|subagent_stats|total_cost_usd|model_usage_since_last_result|turn_id|modelUsage.*|begun_message_ids|api_error_status|num_turns|terminal_reason|stop_reason|permission_denials.*|is_error|subtype|result|duration.*|errors)$",
+  "field": "^stdout(\\[result/success#\\d+\\])?\\.(usage.*|fast_mode.*|first_content_frame_ms|time_to_request_ms|ttft.*|written_at|queued_turn_count|result_index|safety_stops|subagent_stats|total_cost_usd|model_usage_since_last_result.*|turn_id|modelUsage.*|begun_message_ids|api_error_status|num_turns|terminal_reason|stop_reason|permission_denials.*|is_error|subtype|result|duration.*|errors)$",
   "class": "a",
   "title": "stream-json/json result: fields missing or different",
-  "note": "Missing in sxh: total_cost_usd (sxh has no price list: costBasis \"unpriced\"), model_usage_since_last_result, fast_mode_state, ttft and timing fields, queued_turn_count, result_index, safety_stops, subagent_stats, usage details (cache_creation, service_tier, speed, server_tool_use, iterations, inference_geo, output_tokens_details, fallback_credit), modelUsage contextWindow/maxOutputTokens/canonicalModel/costUSD/thinkingTokens; provider \"anthropic\" instead of \"firstParty\". sxh adds turn_id. num_turns counts differ for parallel tool calls (Claude Code 4, sxh 2).",
-  "location": "cmd/sxh/headless_cc.go"
+  "note": "The keys are Claude Code's. Left: modelUsage maxOutputTokens (sxh's catalogue has none for the stub's models) and contextWindow for claude-sonnet-4-6 (sxh 1m, Claude Code 200k); begun_message_ids carries sxh's item ids (the daemon does not pass the API message id).",
+  "location": "internal/providers (model catalogue), the API message id through the daemon"
  },
  {
   "id": "a-stream-messages",
-  "field": "^stdout\\[(assistant|user|system/[a-z_]+|stream_event)[^\\]]*\\]\\..*$",
+  "field": "^stdout\\[(assistant|user|stream_event|system/(task_[a-z]+|background_tasks_changed|permission_denied|api_retry|status|compact_boundary|thinking_tokens))[^\\]]*\\]\\..*$",
   "class": "a",
   "title": "stream-json assistant, user, system and stream_event messages: fields differ",
-  "note": "assistant: request_id (the API's), agent_id, subagent_type, task_description, parent_tool_use_id for subagent messages, usage.output_tokens as streamed (1) vs final (10); user: tool_use_result as an object, tool_result_meta, is_error; system/task_started: prompt, run_id; permission_denied message text (Claude Code: \"touch in '<ws>/parity-marker.txt' needs approval. The path is inside the …\"); stream_event: Claude Code starts with message_start and adds api_message_id, thinking_display, ttft_ms.",
-  "location": "cmd/sxh/headless_cc.go"
+  "note": "Left: request_id and the API message id (message.id, api_message_id) are not known to the client (providers.Response carries neither); usage.output_tokens of each message is the final count (Claude Code: 1 as streamed); stream_event message_start usage has no input_tokens; tool texts of sxh-daemon (the permission_denied text, an unavailable tool, persisted large outputs); Edit tool_use_result has no originalFile/structuredPatch; Agent tool_use_result outputFile/resolvedModel and the task run_id; a forwarded subagent message's usage is zero (Claude Code: the child's call); parallel tool results in call order (Claude Code: completion order).",
+  "location": "internal/providers (request and message ids), internal/permissions (denial text), internal/tools/builtin (result texts), cmd/sxh/headless_cc.go"
  },
  {
   "id": "a-tui",

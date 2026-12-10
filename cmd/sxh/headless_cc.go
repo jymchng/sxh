@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -350,6 +351,7 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 			r.cc.model = ml.Session.Model
 		}
 		msg["apiKeySource"] = apiKeySource(ml)
+		msg["served_by_anthropic"] = servedByAnthropic(ml)
 	}
 	var tools struct {
 		Tools []struct {
@@ -499,7 +501,14 @@ func (r headlessRun) initPlaces(ctx context.Context, msg map[string]any, cwd str
 	msg["terminal_slash_commands"] = terminal
 	msg["analytics_disabled"] = true
 	msg["product_feedback_disabled"] = true
-	msg["served_by_anthropic"] = false
+	if msg["served_by_anthropic"] == true {
+		// Claude Code 2.1.339 against api.anthropic.com itself
+		// (captured): no original_cwd or additional_directories.
+		delete(msg, "original_cwd")
+		delete(msg, "additional_directories")
+	} else {
+		msg["served_by_anthropic"] = false
+	}
 	msg["view_mode"] = "default"
 	// Claude Code 2.1.339's SDK keys: sxh answers no SDK control
 	// requests (no capabilities); fast mode in print mode needs the
@@ -521,6 +530,21 @@ func (r headlessRun) initPlaces(ctx context.Context, msg map[string]any, cwd str
 // apiKeySource is Claude Code's apiKeySource for the session's
 // provider: the variable its key comes from (ANTHROPIC_API_KEY),
 // apiKeyHelper, or none.
+// servedByAnthropic reports a session whose model API is Anthropic's
+// own (an anthropic provider at api.anthropic.com).
+func servedByAnthropic(ml client.ModelList) bool {
+	if ml.Session == nil {
+		return false
+	}
+	for _, p := range ml.Providers {
+		if p.Name == ml.Session.Provider && p.Type == "anthropic" {
+			u, err := url.Parse(p.BaseURL)
+			return p.BaseURL == "" || (err == nil && u.Hostname() == "api.anthropic.com")
+		}
+	}
+	return false
+}
+
 func apiKeySource(ml client.ModelList) string {
 	if ml.Session == nil {
 		return "none"

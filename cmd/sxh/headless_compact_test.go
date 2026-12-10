@@ -8,6 +8,7 @@ import (
 	"github.com/sxh-io/sxh/internal/history"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/pkg/client"
 )
 
 // The continuation message of a print-mode /compact is the text the
@@ -81,6 +82,26 @@ func TestCCAPIErrorCategory(t *testing.T) {
 	} {
 		if got := ccAPIErrorCategory(c.kind, c.status, c.text); got != c.want {
 			t.Errorf("%v: %s, want %s", c, got, c.want)
+		}
+	}
+}
+
+// HEAD-04: served_by_anthropic follows the session's provider.
+func TestServedByAnthropic(t *testing.T) {
+	ml := func(typ, base string) client.ModelList {
+		return client.ModelList{Session: &client.SessionModel{Provider: "p"}, Providers: []client.ModelProvider{{Name: "p", Type: typ, BaseURL: base}}}
+	}
+	for _, c := range []struct {
+		l    client.ModelList
+		want bool
+	}{
+		{ml("anthropic", ""), true},
+		{ml("anthropic", "https://api.anthropic.com"), true},
+		{ml("anthropic", "http://127.0.0.1:4000"), false},
+		{ml("openai", "https://api.anthropic.com"), false},
+	} {
+		if got := servedByAnthropic(c.l); got != c.want {
+			t.Errorf("%+v: %v", c.l.Providers[0], got)
 		}
 	}
 }
