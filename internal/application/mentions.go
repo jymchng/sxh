@@ -81,13 +81,21 @@ func (s *Services) RegisterMentionResourceReader(fn MentionResourceReader) {
 // mentionRead is what the mentions of a prompt gave.
 type mentionRead struct {
 	texts  []string          // <system-reminder> blocks before the prompt
-	images []turn.InputImage // mentioned images, before the prompt
+	images []mentionImage // mentioned images, before the prompt
 	// notes: the system notes after the prompt (too-large files,
 	// resources, agents, in that order).
 	notes                     []string
 	tooLarge, resources, asks []string
 	rows                      []MentionRow
 	resourceRows              []MentionRow
+}
+
+// mentionImage is a mentioned image; At is the number of reminder blocks
+// before it (Claude Code keeps the mention order).
+type mentionImage struct {
+	MediaType string `json:"media_type"`
+	Data      string `json:"data"`
+	At        int    `json:"at"`
 }
 
 // MentionRow is a row the transcript shows under a prompt for one of its
@@ -355,7 +363,9 @@ func (s *Services) attachFile(ctx context.Context, ex *tools.Executor, sessionID
 	out.rows = append(out.rows, row)
 	out.texts = append(out.texts, calledTool("Read", input))
 	if len(images) > 0 {
-		out.images = append(out.images, images...)
+		for _, im := range images {
+			out.images = append(out.images, mentionImage{MediaType: im.MediaType, Data: im.Data, At: len(out.texts)})
+		}
 		return
 	}
 	out.texts = append(out.texts, reminder("Result of calling the Read tool:\n"+text))
@@ -458,11 +468,17 @@ func (r *mentionRead) foldedBlocks() []providers.ContentBlock {
 		return nil
 	}
 	var out []providers.ContentBlock
-	for _, t := range r.texts {
-		out = append(out, providers.TextBlock{Text: t})
+	img := 0
+	for i := 0; i <= len(r.texts); i++ {
+		for ; img < len(r.images) && r.images[img].At <= i; img++ {
+			out = append(out, providers.ImageBlock{MediaType: r.images[img].MediaType, Data: r.images[img].Data})
+		}
+		if i < len(r.texts) {
+			out = append(out, providers.TextBlock{Text: r.texts[i]})
+		}
 	}
 	for _, n := range r.notes {
 		out = append(out, providers.TextBlock{Text: reminder(n)})
 	}
-	return append(out, imageBlocks(r.images)...)
+	return out
 }

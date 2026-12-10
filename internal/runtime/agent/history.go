@@ -115,6 +115,7 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			MentionImages []struct {
 				MediaType string `json:"media_type"`
 				Data      string `json:"data"`
+				At        int    `json:"at"` // reminder blocks before it
 			} `json:"mention_images"`
 			MentionNotes []string `json:"mention_notes"`
 			// Images: the images sent with a prompt (turn.MetaInputImages).
@@ -180,14 +181,19 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			// the reminders, then the mentioned images; the notes follow
 			// it in a system message (folded prompts: reminders in the
 			// same user message).
-			var pre, mimgs []providers.ContentBlock
+			// pre: the reminders with the mentioned images among them
+			// (mention order).
+			var pre []providers.ContentBlock
 			if content.Command == nil {
-				for _, a := range content.Attachments {
-					pre = append(pre, providers.TextBlock{Text: a})
-				}
-				for _, im := range content.MentionImages {
-					if im.Data != "" {
-						mimgs = append(mimgs, providers.ImageBlock{MediaType: im.MediaType, Data: im.Data})
+				img := 0
+				for i := 0; i <= len(content.Attachments); i++ {
+					for ; img < len(content.MentionImages) && content.MentionImages[img].At <= i; img++ {
+						if im := content.MentionImages[img]; im.Data != "" {
+							pre = append(pre, providers.ImageBlock{MediaType: im.MediaType, Data: im.Data})
+						}
+					}
+					if i < len(content.Attachments) {
+						pre = append(pre, providers.TextBlock{Text: content.Attachments[i]})
 					}
 				}
 			}
@@ -198,7 +204,7 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 						out = append(out, providers.TextBlock{Text: "<system-reminder>\n" + n + "\n</system-reminder>"})
 					}
 				}
-				return append(out, mimgs...)
+				return out
 			}
 			notes := false
 			if content.Command != nil && content.Command.Name != "" {
@@ -218,20 +224,24 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 				out = append(out, providers.Message{Role: providers.RoleUser, Blocks: append(folded(), userBlocks(content.Source, content.Text, content.Blocks)...)})
 			} else {
 				// Claude Code 2.1.339: the first reminder is a user
-				// message of its own; the others, each ending in a
-				// newline, the mentioned images and the prompt follow in
-				// the next one.
+				// message of its own; the other reminders and the
+				// mentioned images follow in the next one, then the
+				// prompt, a reminder followed by text ending in a newline.
 				if len(pre) > 0 {
-					out = append(out, providers.Message{Role: providers.RoleUser, Blocks: pre[:1]})
-					rest := make([]providers.ContentBlock, 0, len(pre))
-					for _, b := range pre[1:] {
-						tb := b.(providers.TextBlock)
-						tb.Text += "\n"
-						rest = append(rest, tb)
+					if _, ok := pre[0].(providers.TextBlock); ok {
+						out = append(out, providers.Message{Role: providers.RoleUser, Blocks: pre[:1]})
+						pre = pre[1:]
 					}
-					pre = rest
 				}
-				out = append(out, providers.Message{Role: providers.RoleUser, Blocks: append(append(pre, mimgs...), userBlocks(content.Source, content.Text, content.Blocks)...)})
+				blocks := append(append([]providers.ContentBlock(nil), pre...), userBlocks(content.Source, content.Text, content.Blocks)...)
+				for i := 0; i < len(pre); i++ {
+					tb, ok := blocks[i].(providers.TextBlock)
+					if _, next := blocks[i+1].(providers.TextBlock); ok && next {
+						tb.Text += "\n"
+						blocks[i] = tb
+					}
+				}
+				out = append(out, providers.Message{Role: providers.RoleUser, Blocks: blocks})
 				notes = content.Command == nil && len(content.MentionNotes) > 0
 			}
 			images()
