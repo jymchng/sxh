@@ -172,13 +172,9 @@ func TestShellLargeOutputGoesToAFile(t *testing.T) {
 	if len(res.Output) > 2000+400 {
 		t.Fatalf("the model would see %d bytes", len(res.Output))
 	}
-	// stdout and stderr are read from separate pipes, so "warn" may land
-	// before or after the last stdout line: only the tail is checked.
-	body := strings.TrimSuffix(res.Output, "\n</persisted-output>")
-	tail := strings.TrimSuffix(strings.TrimSuffix(body, "warn"), "\n")
-	head := "<persisted-output>\nOutput too large (" + formatFileSize(res.Data["output_bytes"].(int64)) + "). Full output saved to: " + path + "\nPreview (start and end):\n1\n2\n3\n"
-	if !strings.HasPrefix(res.Output, head) || !strings.HasSuffix(tail, "END-OF-OUTPUT") ||
-		!strings.Contains(res.Output, " omitted \u2026]\n") {
+	// Claude Code 2.1.339 shows the start only, then "...".
+	head := "<persisted-output>\nOutput too large (" + formatFileSize(res.Data["output_bytes"].(int64)) + "). Full output saved to: " + path + "\n\nPreview (first 2KB):\n1\n2\n3\n"
+	if !strings.HasPrefix(res.Output, head) || !strings.HasSuffix(res.Output, "\n527\n...\n</persisted-output>") {
 		t.Fatalf("excerpt:\n%.300s\n...\n%s", res.Output, res.Output[len(res.Output)-300:])
 	}
 	full, err := os.ReadFile(path)

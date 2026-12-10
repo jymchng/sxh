@@ -332,11 +332,11 @@ the model sees. Past it:
   `<data_dir>/projects/<slug>/<session_id>/tool-results/<call_id>.log`
   (mode 0600; `<slug>` is the workspace path with every character that is
   not a letter or a digit replaced by `-`);
-- the model gets Claude Code 2.1.336's `<persisted-output>` block:
-  `Output too large (<size>). Full output saved to: <path>`, then
-  `Preview (start and end):`, about 500 characters of the start, `[… <size>
-  omitted …]` and about 1500 characters of the end (angle brackets in the
-  preview are escaped with a backslash, and a note says so). When the file
+- the model gets Claude Code 2.1.339's `<persisted-output>` block:
+  `Output too large (<size>). Full output saved to: <path>`, a blank
+  line, `Preview (first 2KB):`, the first 2000 characters cut at a line
+  end, and `...` (angle brackets in the preview are escaped with a
+  backslash, and a note says so). When the file
   could not be written whole (over 256 MiB, or a write error), the model
   gets the first two thirds of the limit, a note and the last third, as
   before (TOOL-30);

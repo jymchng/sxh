@@ -1,6 +1,7 @@
 package builtin
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -14,29 +15,25 @@ func TestFormatFileSize(t *testing.T) {
 	}
 }
 
-// The <persisted-output> block: path, 500 characters of the start cut
-// at a line end, 1500 of the end, the omitted size, and angle brackets
-// escaped with a note (TOOL-30).
+// The <persisted-output> block (Claude Code 2.1.339, parity harness
+// longoutput/bash): path, a blank line, the first 2000 characters cut at
+// a line end, "...", and angle brackets escaped with a note (TOOL-30).
 func TestPersistedOutput(t *testing.T) {
-	var lines []string
-	for i := 0; i < 2000; i++ {
-		lines = append(lines, strings.Repeat("x", 20))
+	var b strings.Builder
+	for i := 1; i <= 30000; i++ {
+		b.WriteString(strconv.Itoa(i) + "\n")
 	}
-	all := strings.Join(lines, "\n") + "\n"
+	all := b.String()
 	got := persistedOutput(int64(len(all)), "/tmp/o.log", all[:5000], all[len(all)-5000:])
-	if !strings.HasPrefix(got, "<persisted-output>\nOutput too large (41KB). Full output saved to: /tmp/o.log\nPreview (start and end):\n") ||
-		!strings.HasSuffix(got, "\n</persisted-output>") || !strings.Contains(got, " omitted …]\n") {
+	want := "<persisted-output>\nOutput too large (164.9KB). Full output saved to: /tmp/o.log\n\nPreview (first 2KB):\n" +
+		strings.TrimSuffix(all[:2000], "\n") + "\n...\n</persisted-output>"
+	if got != want {
 		t.Fatalf("block:\n%s", got)
-	}
-	body := strings.SplitN(got, "Preview (start and end):\n", 2)[1]
-	start := strings.SplitN(body, "\n[… ", 2)[0]
-	if len(start) > 500 || len(start) < 250 || strings.HasSuffix(start, "x\nx") {
-		t.Fatalf("start is %d chars", len(start))
 	}
 	if strings.Contains(got, "added by sxh") {
 		t.Fatal("escape note without brackets")
 	}
-	esc := persistedOutput(10000, "/tmp/o.log", "<tag>"+strings.Repeat("a", 3000), strings.Repeat("b", 3000)+"</persisted-output>")
+	esc := persistedOutput(10000, "/tmp/o.log", "<tag>"+strings.Repeat("a", 3000)+"</persisted-output>", "")
 	if strings.Count(esc, "</persisted-output>") != 1 || !strings.Contains(esc, "<\\tag\\>") || !strings.Contains(esc, "added by sxh") {
 		t.Fatalf("escaping:\n%s", esc)
 	}

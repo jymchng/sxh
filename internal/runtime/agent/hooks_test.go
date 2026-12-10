@@ -477,7 +477,7 @@ func TestToolFilterBlocksCalls(t *testing.T) {
 			res = string(it.Content)
 		}
 	}
-	if !strings.Contains(res, "not available") || !strings.Contains(res, `"is_error":true`) {
+	if !strings.Contains(res, `No such tool available: Bash\u003c/tool_use_error`) || !strings.Contains(res, `"is_error":true`) {
 		t.Fatalf("result = %s", res)
 	}
 }

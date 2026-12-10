@@ -545,7 +545,7 @@ func TestShellLargeOutputIsSavedForTheModel(t *testing.T) {
 	out := e.run("seq 1 30000; echo LAST-LINE")
 	// Claude Code's <persisted-output> block (TOOL-30).
 	if len(out) > 2500 || !strings.HasPrefix(out, "\n<persisted-output>\nOutput too large (") ||
-		!strings.Contains(out, "Preview (start and end):\n1\n2\n3\n") || !strings.HasSuffix(out, "LAST-LINE\n</persisted-output>") {
+		!strings.Contains(out, "\n\nPreview (first 2KB):\n1\n2\n3\n") || !strings.HasSuffix(out, "\n527\n...\n</persisted-output>") {
 		t.Fatalf("excerpt of %d bytes: %.200q", len(out), out)
 	}
 	i := strings.Index(out, "Full output saved to: ")

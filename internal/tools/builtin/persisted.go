@@ -6,34 +6,40 @@ import (
 	"strings"
 )
 
-// The large output of Bash as Claude Code 2.1.336's Bash tool
-// hands it to the model (docs/cc-parity/tool-audit.md §2.1, TOOL-30): the
-// whole output is saved to a file and the model gets a <persisted-output>
-// block naming it, with the first 500 and the last 1500 characters
-// (Claude Code AWo/Me: Dj=2000 preview characters, QEe=1500 of them for
-// the end).
+// The large output of Bash as Claude Code 2.1.339's Bash tool hands it
+// to the model (docs/cc-parity/tool-audit.md §2.1, TOOL-30; parity
+// harness longoutput/bash, 2026-12-10): the whole output is saved to a
+// file and the model gets a <persisted-output> block naming it, with the
+// first 2000 characters cut at a line end (Claude Code O4e) and "..."
+// after them:
+//
+//	<persisted-output>
+//	Output too large (164.9KB). Full output saved to: <path>
+//
+//	Preview (first 2KB):
+//	<start>
+//	...
+//	</persisted-output>
+//
+// (2.1.336 showed the start and the end: "Preview (start and end):".)
 const (
 	persistedOpen       = "<persisted-output>"
 	persistedClose      = "</persisted-output>"
 	persistPreviewTotal = 2000
-	persistPreviewEnd   = 1500
 	// persistEscapeNote follows a preview whose angle brackets were
 	// escaped.
 	persistEscapeNote = "The backslash after each opening angle bracket and before each closing one in this preview was added by sxh; it is not in the output or the saved file.\n"
 )
 
 // persistedOutput renders the block for an output of size bytes saved to
-// path, with its head and tail (each longer than the preview is fine).
+// path, from its head (longer than the preview is fine). tail is unused
+// since 2.1.339 and kept for the spool's callers.
 func persistedOutput(size int64, path, head, tail string) string {
-	start := previewStart(head, persistPreviewTotal-persistPreviewEnd)
-	end := previewEnd(tail, persistPreviewEnd)
-	omitted := size - int64(len(start)) - int64(len(end))
-	if omitted < 0 {
-		omitted = 0
-	}
+	_ = tail
+	start := previewStart(head, persistPreviewTotal)
 	var b strings.Builder
-	fmt.Fprintf(&b, "Output too large (%s). Full output saved to: %s\n", formatFileSize(size), path)
-	raw := "Preview (start and end):\n" + start + "\n[… " + formatFileSize(omitted) + " omitted …]\n" + end + "\n"
+	fmt.Fprintf(&b, "Output too large (%s). Full output saved to: %s\n\n", formatFileSize(size), path)
+	raw := "Preview (first " + formatFileSize(persistPreviewTotal) + "):\n" + start + "\n...\n"
 	esc := escapeBrackets(raw)
 	b.WriteString(esc)
 	if esc != raw {
@@ -54,43 +60,6 @@ func previewStart(s string, n int) string {
 		return head[:i]
 	}
 	return head
-}
-
-// previewEnd is the last n characters of s, starting at a line start
-// when that keeps more than half.
-func previewEnd(s string, n int) string {
-	s = strings.TrimRight(strings.ToValidUTF8(s, ""), "\n")
-	if utf16Len(s) <= n {
-		return s
-	}
-	cut := len(s)
-	units := 0
-	for cut > 0 {
-		r, size := lastRune(s[:cut])
-		w := 1
-		if r >= 0x10000 {
-			w = 2
-		}
-		if units+w > n {
-			break
-		}
-		units += w
-		cut -= size
-	}
-	tail := s[cut:]
-	if i := strings.IndexByte(tail, '\n'); i >= 0 && utf16Len(tail[i+1:]) > n/2 {
-		return tail[i+1:]
-	}
-	return tail
-}
-
-func lastRune(s string) (rune, int) {
-	for i := len(s) - 1; i >= 0 && i >= len(s)-4; i-- {
-		if r := []rune(s[i:]); len(r) == 1 {
-			return r[0], len(s) - i
-		}
-	}
-	return rune(s[len(s)-1]), 1
 }
 
 // utf16Len (the JavaScript length of a string) is in grep.go.
