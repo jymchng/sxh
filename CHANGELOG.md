@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.1.76 — 2026-12-10 — read-only shell commands without asking, command results during a turn as notices, request ids, --name, /init (wave 9)
+
 ### Changed (wave 7 and 8 follow-ups, parity with Claude Code 2.1.339)
 - **Read-only shell commands run without asking** in default, acceptEdits,
   plan and auto mode, with Claude Code's read-only lists (any-argument
