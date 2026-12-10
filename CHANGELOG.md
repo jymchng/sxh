@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The retry notice of `/permissions` no longer flashes under the running turn's text for a moment before it lands where the dialog closed (a live row was drawn while the item was on its way). Closing `/permissions` with blocked calls approved or marked for a retry while a turn runs no longer shows `Permissions dialog dismissed`: as in Claude Code 2.1.341, only a close without an outcome does. PERM-40.
+
 ## v0.1.80 — 2026-12-10 — The caret as Claude Code draws it; session environment variables and one MCP process per session; the retry notice and slash commands mid-turn as Claude Code 2.1.341; mods area 3 follow-ups; hint fix
 
 - Mods on the terminal (area 5): the prompt draws a plugin's `$.prompt.paint` runs and `$.prompt.fill`'s `decorations` as Claude Code 2.1.341 does: each run in its style keys (a later entry, and a later painting plugin, winning per key), a `virtualText` drawn before its start in its own keys (a tab as four spaces, a newline ending the row, counted in the wrap, the caret on its first cell), all of them gone at the draft's next change; `$.prompt.fill` puts the caret at `cursor`; the box's offsets and caret travel in UTF-16 code units. A mod's colour names (`red`, `blue`, …) draw in Claude Code's 256-colour palette (red 168, blue 68, magenta 169, …), no longer the 16 ANSI colours.
