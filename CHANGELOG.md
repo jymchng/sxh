@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- An unknown command typed with arguments gets Claude Code 2.1.341's second notice row, `∷ Args from unknown skill: <args>`, under `∷ Unknown command: /<name>`. `/buddy` is left out by owner decision (Claude Code's is a built-in mod gated by a claude.ai login and a server flag that talks to Anthropic's BuddyService), so it answers `∷ Unknown command: /buddy` as Claude Code does with its gate off; see docs/differences-from-cc.md. CMD-49, CMD-81.
+
 ## v0.1.80 — 2026-12-10 — The caret as Claude Code draws it; session environment variables and one MCP process per session; the retry notice and slash commands mid-turn as Claude Code 2.1.341; mods area 3 follow-ups; hint fix
 
 - The retry notice of `/permissions` no longer flashes under the running turn's text for a moment before it lands where the dialog closed (a live row was drawn while the item was on its way). Closing `/permissions` with blocked calls approved or marked for a retry while a turn runs no longer shows `Permissions dialog dismissed`: as in Claude Code 2.1.341, only a close without an outcome does. PERM-40.
