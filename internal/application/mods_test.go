@@ -1,0 +1,205 @@
+package application_test
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/providers/fake"
+)
+
+// modPlugin writes a plugin whose hooks module is register.ts and
+// returns its folder.
+func modPlugin(t *testing.T, name, register string) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), name)
+	for p, body := range map[string]string{
+		".claude-plugin/plugin.json": `{"name":"` + name + `","version":"0.1.0"}`,
+		"hooks/hooks.json":           `{"modules":["./register.ts"]}`,
+		"hooks/register.ts":          register,
+	} {
+		full := filepath.Join(dir, p)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func modSession(t *testing.T, app *application.Services, dirs ...string) *session.Session {
+	t.Helper()
+	sess, err := app.SessionCreateWith(context.Background(), application.CreateOptions{
+		Name: "mods", WorkspacePath: filepath.Join(t.TempDir(), "ws"),
+		Config: map[string]string{"plugin_dirs": strings.Join(dirs, "\n")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sess
+}
+
+func modsWaitTurn(t *testing.T, app *application.Services, sid, tid string) *turn.Turn {
+	t.Helper()
+	var got *turn.Turn
+	waitForApp(t, 10*time.Second, "turn finished", func() bool {
+		tr, err := app.TurnGet(context.Background(), sid, tid)
+		got = tr
+		return err == nil && tr.Status.Terminal()
+	})
+	return got
+}
+
+func lastUserText(req providers.Request) string {
+	for i := len(req.Messages) - 1; i >= 0; i-- {
+		m := req.Messages[i]
+		if m.Role != providers.RoleUser {
+			continue
+		}
+		var b strings.Builder
+		for _, blk := range m.Blocks {
+			if tb, ok := blk.(providers.TextBlock); ok {
+				b.WriteString(tb.Text)
+				b.WriteString("\n")
+			}
+		}
+		return b.String()
+	}
+	return ""
+}
+
+func itemTexts(t *testing.T, app *application.Services, sid string, typ conversation.ItemType) []string {
+	t.Helper()
+	items, err := app.ConversationList(context.Background(), sid, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, it := range items {
+		if it.Type == typ {
+			var c struct {
+				Text string `json:"text"`
+			}
+			_ = json.Unmarshal(it.Content, &c)
+			out = append(out, c.Text)
+		}
+	}
+	return out
+}
+
+// MOD-40, MOD-42: a prompt.submit rewrite reaches the transcript and the
+// request; session.start ran before it (its $.state is read).
+func TestModsPromptSubmitRewriteAndContext(t *testing.T) {
+	app := newServicesWith(t, nil)
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"ok"}}, fake.TextStep{Chunks: []string{"ok"}})
+	dir := modPlugin(t, "suffix", `
+export const register = on => {
+  on('session.start', async ($, e, next) => { await $.state.set({ plugin: 'suffix', key: 'started' }, 'yes'); return next(e) })
+  on('prompt.submit', async ($, e, next) => {
+    const { value: started } = await $.state.get({ plugin: 'suffix', key: 'started' })
+    if (e.text.startsWith('DROP')) return { drop: 'not today' }
+    return next({ ...e, text: e.text + ' [suffixed ' + started + ']', context: ['extra context from mod'] })
+  })
+}`)
+	sess := modSession(t, app, dir)
+	ctx := context.Background()
+	tr, err := app.TurnSubmit(ctx, sess.ID, "SUFFIX hi", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, sess.ID, tr.ID)
+	if got := userMessages(t, app, sess.ID); len(got) != 1 || got[0] != "SUFFIX hi [suffixed yes]" {
+		t.Fatalf("transcript = %q; rows %q", got, itemTexts(t, app, sess.ID, conversation.System))
+	}
+	reqs := f.Requests()
+	if len(reqs) == 0 {
+		t.Fatal("no request")
+	}
+	wire := lastUserText(reqs[len(reqs)-1])
+	if !strings.Contains(wire, "SUFFIX hi [suffixed yes]") || !strings.Contains(wire, "extra context from mod") {
+		t.Fatalf("request user message = %q", wire)
+	}
+	if _, err := app.TurnSubmit(ctx, sess.ID, "DROP me", ""); err == nil || !strings.Contains(err.Error(), "Prompt dropped by a hook: not today") {
+		t.Fatalf("drop: %v", err)
+	}
+	if got := userMessages(t, app, sess.ID); len(got) != 1 {
+		t.Fatalf("a dropped prompt entered the transcript: %q", got)
+	}
+}
+
+// MOD-44, MOD-45: turn.step chunks rewritten by a hook are what the loop
+// records; turn.complete hears the answer and its text other than the
+// answer is shown beneath it.
+func TestModsTurnStepAndComplete(t *testing.T) {
+	app := newServicesWith(t, nil)
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"hello ", "world"}})
+	dir := modPlugin(t, "upper", `
+export const register = on => {
+  on('turn.step', async function* ($, e, next) {
+    for await (const c of next(e)) {
+      yield c.kind === 'text' ? { ...c, text: c.text.toUpperCase() } : c
+    }
+  })
+  on('turn.complete', async ($, e, next) => {
+    const r = await next(e)
+    return { ...r, text: 'heard ' + e.answer + ' (' + e.reason + ')' }
+  })
+}`)
+	sess := modSession(t, app, dir)
+	tr, err := app.TurnSubmit(context.Background(), sess.ID, "hi", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, sess.ID, tr.ID)
+	got := itemTexts(t, app, sess.ID, conversation.AssistantMessage)
+	if len(got) != 1 || got[0] != "HELLO WORLD" {
+		t.Fatalf("assistant = %q; rows %q", got, itemTexts(t, app, sess.ID, conversation.System))
+	}
+	waitForApp(t, 5*time.Second, "turn.complete note", func() bool {
+		for _, s := range itemTexts(t, app, sess.ID, conversation.System) {
+			if s == "heard HELLO WORLD (answer)" {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// MOD-46: prompt.compose adds a section and prompt.section rewrites one;
+// the request's system prompt carries both.
+func TestModsPromptComposeAndSection(t *testing.T) {
+	app := newServicesWith(t, nil)
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"ok"}})
+	dir := modPlugin(t, "compose", `
+export const register = on => {
+  on('prompt.compose', async ($, e, next) => {
+    const r = await next(e)
+    return { sections: [...r.sections, { id: 'mine', text: '\n# Mine\nALWAYS SAY MOO\n', scope: 'session' }] }
+  })
+  on('prompt.section', async ($, e, next) => e.name === 'mine' ? next({ ...e, text: e.text.replace('MOO', 'MOO TWICE') }) : next(e))
+}`)
+	sess := modSession(t, app, dir)
+	tr, err := app.TurnSubmit(context.Background(), sess.ID, "hi", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, sess.ID, tr.ID)
+	reqs := f.Requests()
+	if len(reqs) == 0 || !strings.Contains(reqs[0].System, "ALWAYS SAY MOO TWICE") {
+		t.Fatalf("system prompt lacks the mod's section")
+	}
+}
