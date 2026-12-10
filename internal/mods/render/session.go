@@ -67,9 +67,11 @@ type Session struct {
 	// Writes since a drawing began (render.go stale): gen counts
 	// $.state writes and dropped instances, logged in sets; allGen counts
 	// drops of every drawing.
-	gen    uint64
-	allGen uint64
-	sets   []setRec
+	gen uint64
+	// unboundChange: OnChange came before Bind.
+	unboundChange bool
+	allGen        uint64
+	sets          []setRec
 
 	invMu      sync.Mutex
 	invLast    time.Time
@@ -108,7 +110,15 @@ func (s *Session) Bind(h *host.Host) {
 			s.Memory = GlobalPaneMemory{Home: sxhhome.For(dir)}
 		}
 	}
+	missed := s.unboundChange
+	s.unboundChange = false
 	s.mu.Unlock()
+	// The host loaded its mods before it was bound (host.Sessions.Open
+	// loads, then the caller binds): the change it reported then is
+	// told now, with the sites the loaded hooks draw.
+	if missed {
+		s.OnChange()
+	}
 }
 
 // Close forgets the session (its host closed).
@@ -304,6 +314,14 @@ func (s *Session) InvalidateAll() {
 // and panes with it; clients get mods.changed.
 func (s *Session) OnChange() {
 	h := s.Host()
+	if h == nil {
+		// Not bound yet: a list told now would name no mod (Bind
+		// reports it).
+		s.mu.Lock()
+		s.unboundChange = true
+		s.mu.Unlock()
+		return
+	}
 	loaded := map[string]bool{}
 	if h != nil {
 		for _, m := range h.Mods() {
