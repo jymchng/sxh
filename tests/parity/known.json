@@ -140,8 +140,8 @@
   "field": "^body\\.messages\\[\\d+\\]\\.(content\\[\\d+\\]\\.(is_error|content(\\[\\d+\\]\\.text)?|input\\.replace_all|cache_control)|content\\[[A-Za-z]+\\]\\.(cache_control|input\\.replace_all)|role)$",
   "class": "a",
   "title": "Tool result texts from other areas; parallel result order",
-  "note": "The shapes now match (is_error on Bash results, Agent results as text blocks, replace_all:false, wire7). Texts that differ belong elsewhere: the Bash denial (permissions), the unknown TodoWrite (\"tool TodoWrite is not available\" vs Claude Code's \"<tool_use_error>Error: No such tool available: TodoWrite. …\", internal/runtime/agent/hooks.go), the persisted long output (<persisted-output> wording and preview), the async Agent launch text (agents). Claude Code orders parallel results by completion. model/haiku: the role of messages[1] follows a-messages-len.",
-  "location": "internal/runtime/agent/hooks.go, internal/application/agents*, permissions, internal/tools (persisted output)"
+  "note": "The shapes match (is_error on Bash results, Agent results as text blocks, replace_all:false, wire7); the Bash print-mode denial, the unknown TodoWrite text and the persisted long output match since wire8. Left: model/id-tools: Claude Code runs the read-only `echo parity-model` without asking in default mode, sxh asks (and -p refuses), as its permission matrix decides (owner question, wire8). The async Agent launch text (agents). Claude Code orders parallel results by completion. model/haiku: the role of messages[1] follows a-messages-len.",
+  "location": "internal/permissions/rules.go (read-only shell commands in default mode), internal/application/agents*"
  },
  {
   "id": "a-messages-len",
@@ -164,9 +164,9 @@
   "id": "a-tool-text",
   "field": "^body\\.tools(\\(names\\)|\\[[A-Za-z]+\\]\\..*)?$",
   "class": "a",
-  "title": "Tool lists: ListAgents in the subagent, the tools inlined by the blind heal",
-  "note": "The general-purpose subagent has ListAgents in sxh only. After an unrecognised HTTP 400 (errors/invalid), Claude Code's third and later attempts send every deferred tool inline (CronCreate … WebSearch, no ToolSearch); sxh sends its loaded tools with ToolSearch, as the deferred tools' definitions are not in the provider request. The Bash, Agent.model, Edit/Write texts now match (wire7); sonnet-4-6's long descriptions are a-legacy-prompt.",
-  "location": "internal/application/agents* (subagent tools), internal/providers/anthropic (blindHeal)"
+  "title": "Tool lists and texts: ListAgents in the subagent, the goal tools in the TUI, the deferred tools' sxh texts",
+  "note": "The general-purpose subagent has ListAgents in sxh only. The TUI offers sxh's GetGoal, SetGoal and PauseGoal. Since wire8 the blind heal declares every deferred tool inline as Claude Code does; their texts differ where sxh's tools differ (CronCreate without durable jobs, Monitor's 30-minute limit, SendMessage without teammates by name). The older models' long descriptions match since wire8 (PROMPT-30).",
+  "location": "internal/application/agents* (subagent tools), internal/tools/builtin (Cron, Monitor, SendMessage texts), goal tools"
  },
  {
   "id": "a-identity-headers",
@@ -247,6 +247,15 @@
   "class": "b",
   "title": "Auto mode: Claude Code's server classifier context (safeguards) is not sent",
   "note": "In auto mode Claude Code adds a safeguards field (classifier_context) for Anthropic's server-side classifier; sxh's auto mode classifies itself and sends nothing (betas.go: afk-mode and safeguards are never sent).",
+  "location": "internal/providers/anthropic/betas.go"
+ },
+ {
+  "id": "b-afk-mode",
+  "class": "b",
+  "field": "^header\\.anthropic-beta$",
+  "cc": "afk-mode-2026-01-31",
+  "title": "Auto mode: no afk-mode beta (owner decision)",
+  "note": "In auto mode Claude Code adds the afk-mode-2026-01-31 beta, which goes with the safeguards field of Anthropic's server classifier (b-safeguards); sxh's auto mode classifies itself and sends neither.",
   "location": "internal/providers/anthropic/betas.go"
  },
  {
