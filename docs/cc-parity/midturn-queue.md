@@ -17,6 +17,13 @@ Evidence sources:
   and the live script `scripts/e2e-midturn-queue.sh` (sxh against the
   gateway).
 
+**2.1.341 update (2026-12-10).** Every built-in slash command was typed
+mid-turn in Claude Code 2.1.341 and compared with sxh; the per-command
+table is in `knowledge/14-tui.md`, "Slash commands typed mid-turn"
+(CMD-79, CMD-80). Changes from the 2.1.336 list in §2: /diff, /vim and
+/output-style are queued; unknown names are queued and answered after the
+turn; an immediate command's outcome is a notice, never a transcript row.
+
 ## 1. Parity table
 
 | # | Behaviour | Claude Code 2.1.336 | sxh before | sxh after |
