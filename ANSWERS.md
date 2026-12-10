@@ -3,6 +3,24 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-10 08:55 CET (the dynamic workflow JS engine)
+
+**Owner:** "what is the dynamic workflow js engine?"
+
+**Answer:** It depends on the program.
+
+**In Claude Code:**
+- It runs workflow scripts on Bun's engine, JavaScriptCore, inside the native `claude` binary, which is Bun-compiled.
+- Each script runs in its own `node:vm` context. In the bundle these appear as `vmScript`, `bindVMInvoke`, `vmConsole`, `vmBudget` and `sealSyncHooksInVM`.
+- Before the script runs, a prelude makes `Math.random()` and `Date.now()` (and `new Date()` without arguments) throw. Scripts are therefore deterministic, and a resume can replay finished `agent()` calls from the run's `journal.jsonl`.
+- Because of this, workflows refuse to run outside the native binary: "To use workflows, run the native `claude` binary … rather than a JavaScript bundle under another runtime."
+
+**In sxh:**
+- The same feature runs on goja (`github.com/dop251/goja`), a JavaScript engine written in pure Go, in `internal/workflow/`.
+- `prelude.go` is the counterpart of that prelude, and `runtime.go` carries Claude Code's limits: a 30-second synchronous timeout, 1,000 agents, and the concurrency formula.
+
+**For the mod system:** goja is already a dependency, so it is the natural engine for mods too. I've passed this to the research agent that recommends the engine. Mods add one need that workflows lack: compiling TypeScript and TSX to JavaScript, which esbuild's Go API can do.
+
 ## 2026-12-10 08:40 CET (the Mod API)
 
 **Owner:** "Study the new Claude Code Mod API from tmux explorer, official online docs and unbundled codes: implement the same in sxh."
