@@ -162,7 +162,32 @@ func (m *Model) recordWithNotice(command, args, output, notice string, fallback 
 	return m.recordFull(command, args, output, notice, recUser, nil, fallback)
 }
 
+// midTurnResultFor is how long the outcome of a command run while a turn
+// runs stays on the notifications row (Claude Code 2.1.339's notification
+// timeout; measured live 2026-12-10: "Cancelled" of /effort went after
+// about 8 s).
+const midTurnResultFor = 8 * time.Second
+
+// midTurnResult shows the outcome of a command run while a turn runs as
+// Claude Code 2.1.339 does: a transient notice on the notifications row
+// (right of the row above the prompt box, where "◐ medium · /effort"
+// shows), not a record in the conversation. Its text is one row.
+func (m *Model) midTurnResult(output string) {
+	text := strings.Join(strings.Fields(output), " ")
+	if text == "" {
+		return
+	}
+	m.toasts.Show(text, m.now, midTurnResultFor)
+}
+
 func (m *Model) recordFull(command, args, output, notice string, o recOpts, meta []string, fallback func(m *Model) tea.Cmd) tea.Cmd {
+	// A command run while a turn runs (an immediate command) leaves no
+	// record: its outcome is a transient notice (Claude Code 2.1.339).
+	// Idle, it stays in the transcript.
+	if m.busy() {
+		m.midTurnResult(output)
+		return nil
+	}
 	// The daemon refuses a blank meta message.
 	meta = slices.DeleteFunc(slices.Clone(meta), func(s string) bool { return strings.TrimSpace(s) == "" })
 	if !m.gate(string(GateLocalCommands)) {

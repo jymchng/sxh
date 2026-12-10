@@ -153,7 +153,7 @@ func TestLiveTUI5Hub(t *testing.T) {
 	}
 	l.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "ask", Match: "^run the tests", Steps: []fake.ScriptStep{
-			{ToolCalls: []fake.ToolCall{shellCall("call_h1", map[string]any{"command": "echo hub-approved"})}},
+			{ToolCalls: []fake.ToolCall{shellCall("call_h1", map[string]any{"command": "env echo hub-approved"})}},
 			{Text: []string{"Tests ran."}},
 		}},
 		{Name: "reply", Match: "^thanks", Steps: []fake.ScriptStep{{Text: []string{"You are welcome."}}}, Then: "repeat_last"},
@@ -212,7 +212,7 @@ func TestLiveTUI5Hub(t *testing.T) {
 		t.Fatalf("cannot select %s:\n%s", sid, l.screen())
 	}
 	l.key("space")
-	l.waitText("echo hub-approved")
+	l.waitText("env echo hub-approved")
 	l.key("a")
 	l.waitText("approved")
 	waitFor("the approved turn", completed(1))
