@@ -245,3 +245,12 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - After a user refusal, the other calls in the same response get "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed."<br>bundle: `rF`<br>source: [internal/runtime/agent/command.go:L40](../../../internal/runtime/agent/command.go)<br>sxh: matching
 - bashEditDiffEnabled: a git tree snapshot before and after a foreground Bash call, recorded as "bashEditDiff" for clients and PostToolUse hooks, not shown to the model. CLAUDE_CODE_BASH_EDIT_DIFF wins<br>source: [internal/application/bash_edit_diff.go:L24-35](../../../internal/application/bash_edit_diff.go)<br>sxh: matching
 - CC has no LS tool, no memory tool and no git tools<br>source: [CHANGELOG.md#v0.1.35](../../../CHANGELOG.md)<br>sxh: matching (removed in v0.1.35)
+
+## Changed in 2.1.340 and 2.1.341 (checked 2026-12-10)
+
+From [diff-2.1.339-2.1.341.md](../diff-2.1.339-2.1.341.md) and the side-by-side captures in [captures/cc-2.1.341/](../captures/cc-2.1.341/).
+
+- 2.1.341, `-p` only: Bash `run_in_background` description adds "A longer `timeout` is cut to the max. If a command needs longer, say so before starting it, or run it as steps that each fit. The user can raise the longest `timeout` allowed with BASH_MAX_TIMEOUT_MS in Claude Code's environment or settings; exporting it in a shell command has no effect." The interactive definition is unchanged. The result gains `backgroundTimeoutCutToMs` when the limit was cut<br>source: [p-main-request.diff](../captures/cc-2.1.341/p-main-request.diff), [dts-claude-code-tools.diff](../captures/cc-2.1.341/dts-claude-code-tools.diff)<br>sxh: gap (`internal/tools/ccdefs`)
+- 2.1.341: Read/Edit/Write detect UTF-32 LE ("is UTF-32 little-endian (it starts FF FE 00 00), which these tools cannot write"); the NUL-bytes text reads "binary data, UTF-32, UTF-16 without a byte-order mark, or text with embedded NULs"<br>source: bundle<br>sxh: gap (`internal/tools/builtin/read.go`)
+- 2.1.341: TaskCreate's "The subject is blank. Call TaskCreate again with a short title in `subject`." is gone<br>source: bundle<br>sxh: unknown, check live (`internal/tools/builtin/tasklist.go`)
+- 2.1.341: tool names and schemas of the default set are otherwise unchanged (12 tools in `-p`, 13 interactive)<br>source: captures<br>sxh: matching

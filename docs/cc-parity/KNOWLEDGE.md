@@ -1,7 +1,10 @@
 # Claude Code knowledge base
 
-Everything learned about **Claude Code 2.1.337** while building sxh,
-in one place, so that no future change has to rediscover it. This page
+Everything learned about **Claude Code** while building sxh, in one
+place, so that no future change has to rediscover it. The facts were
+gathered on 2.1.337 and 2.1.339; the parity target is **2.1.341** since
+2026-12-10 (owner decision), and the facts whose text changed in 2.1.340
+or 2.1.341 say so. This page
 is the entry point: it says where each area's facts are, summarises the
 facts that matter most, settles the places where the studies disagree,
 and explains how to research Claude Code again.
@@ -24,6 +27,13 @@ and explains how to research Claude Code again.
   every requirement gap and partial, every knowledge fact still partial or
   gap, the owner questions, and the proposed implementation waves, with
   the parity figures (refreshed 2026-12-08 against main cf0bba63).
+- **Claude Code 2.1.341 (the parity target)**:
+  [diff-2.1.339-2.1.341.md](diff-2.1.339-2.1.341.md) lists what changed
+  since 2.1.339, with live captures of both versions side by side and a
+  retarget list per area. On the wire: the compaction prompt lost its
+  `<analysis>` draft, auto mode's section gained a sentence, and Bash's
+  `run_in_background` description in `-p` grew; dialog key hints are lower
+  case.
 - **Claude Code 2.1.339**: [diff-2.1.337-2.1.339.md](diff-2.1.337-2.1.339.md)
   lists what changed since 2.1.337 and how it was measured (2.1.339 ships
   no JavaScript source, only bytecode and a string table).
@@ -31,6 +41,8 @@ and explains how to research Claude Code again.
 ## How to read the facts
 
 - **Version.** A fact is about 2.1.337 unless it names another version.
+  Every fact was checked against 2.1.341 by string (all text sxh copies)
+  on 2026-12-10; the ones that changed name 2.1.341.
   Studies from 2026-12-01 to 2026-12-05 used 2.1.333 to 2.1.336; their
   facts were not all re-checked on 2.1.337. When a 2.1.337 capture or
   the 2.1.337 bundle says otherwise, the newer source wins.
@@ -498,6 +510,10 @@ reading order, settled disagreements (M1–M7) and open questions (O1–O10):
   crashes the worker, and the mod is unloaded.
 - A mod's own tools reach the model as `mcp__<mod>__<tool>` and ask for
   permission. A mod's file, network and process access never asks.
+- 2.1.341 keeps the same surface (no `$` member or event added or
+  removed); `attribution.text` no longer raises `exemption` or `remedy`,
+  and a few doc comments and tool-input fields changed
+  ([diff-2.1.339-2.1.341.md](diff-2.1.339-2.1.341.md#mods-api-surface)).
 
 ### Settled by the bundle
 
@@ -579,6 +595,13 @@ what the code does and a capture wins for what is actually sent.
 - It is a Bun single-file executable: the JavaScript sits in the file as
   plain text, starting with `// @bun @bytecode` and
   `// Version: 2.1.337`.
+- **2.1.341** (300 MB, the parity target) is at
+  `/home/ai-slave2/.local/share/claude-versions/2.1.341` (from npm
+  `@anthropic-ai/claude-code-linux-x64@2.1.341`, integrity checked), packaged
+  like 2.1.339. Its text is in `.cc-bundles/bundle-2.1.341.js`; the
+  extractor's exact rules (which reproduce `bundle-2.1.339.js` byte for
+  byte) are in `.cc-bundles/README.md` and
+  [diff-2.1.339-2.1.341.md](diff-2.1.339-2.1.341.md#how-the-comparison-was-made).
 - **2.1.339 (295 MB) is packaged differently:** it holds no JavaScript
   source, only bytecode and a deduplicated string table (file offsets
   98.4-112.7 MB; strings back to back, Latin-1 or UTF-16LE). The
@@ -743,6 +766,10 @@ are those the study was made on.
 
 - [../mods/README.md](../mods/README.md): the index of the three mods studies (official docs, code, live tmux), which source wins, settled disagreements and open questions.
 - [../mods/spec-from-docs.md](../mods/spec-from-docs.md), [../mods/changelog-mods.md](../mods/changelog-mods.md), [../mods/spec-from-code.md](../mods/spec-from-code.md), [../mods/api-surface.md](../mods/api-surface.md), [../mods/event-shapes.md](../mods/event-shapes.md), [../mods/live-captures.md](../mods/live-captures.md) with [captures/](../mods/captures/) and [samples/](../mods/samples/), and the sxh design [../mods/sxh-plan.md](../mods/sxh-plan.md).
+
+**2.1.341, the parity target (2026-12-10)**
+
+- [diff-2.1.339-2.1.341.md](diff-2.1.339-2.1.341.md): string comparison of 2.1.339 and 2.1.341 plus side-by-side live captures ([captures/cc-2.1.341/](captures/cc-2.1.341/)), with the retarget list per area; [cc-2.1.341-options.txt](cc-2.1.341-options.txt): the options list.
 
 **2.1.339 and the parity measure (2026-12-08)**
 

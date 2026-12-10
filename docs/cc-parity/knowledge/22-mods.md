@@ -87,3 +87,11 @@ The studies, the reading order, and the settled disagreements (M1–M7) and open
 ## Security
 
 - The built-in guard `sec-default@builtin` loads when there are managed settings, a `managed-mcp.json`, or a Team/Enterprise login. Its options are `allowManagedModsOnly` and `allowModsToOverrideDenyRules`. Organizations add mods with `prependPlugins` and `appendPlugins`; policy mods use `plugin.register`<br>source: [docs] [spec-from-docs.md#9](../../mods/spec-from-docs.md#9-security-model)<br>sxh: gap (area 1; the managed keys join sxh's managed settings, [sxh-plan.md §6.1](../../mods/sxh-plan.md))
+
+## Changed in 2.1.340 and 2.1.341 (checked 2026-12-10)
+
+From [diff-2.1.339-2.1.341.md](../diff-2.1.339-2.1.341.md) and the side-by-side captures in [captures/cc-2.1.341/](../captures/cc-2.1.341/).
+
+- 2.1.341: same API surface (no `$` member, engine event, op event, `classic.*` event, render site or element added or removed). The written type file says `// Written by Claude Code 2.1.341.`<br>source: [dts-claude-code.diff](../captures/cc-2.1.341/dts-claude-code.diff)<br>sxh: the shipped copy is 2.1.339's
+- 2.1.341: `attribution.text` raises only `commit` and `pr` (`exemption` and `remedy` are no longer raised)<br>source: dts diff<br>sxh: gap
+- 2.1.341: the `policy` settings read also holds `managedTiers` (highest first) and `administratorPolicy`; a fill element's surrounding Boxes ignore `height`, `minHeight`, `position`, `flexWrap` and percentage heights; effort on the model frame is absent when fixed; `$.http` "compresses" request bodies<br>source: dts diff<br>sxh: gap

@@ -85,7 +85,7 @@ Each row names who can settle it.
 | O7 | The order of two `user`-tier mods on the same event: plugin load order, or alphabetical? | code §1.5, plan §7 | Live, two mods hooking one event |
 | O8 | "Not now" in the enabling dialog, and `dontAsk` mode, were not exercised | live report | Live |
 | O9 | Which transpiler strips a mod at load: Bun's, or the TypeScript compiler in the binary. The output contract is the same either way. | code §2.2 | Not needed for sxh |
-| O10 | The changelog already has 2.1.340 and 2.1.341, which the history table leaves out | docs §13 | Re-run the docs study when sxh moves past 2.1.339 |
+| O10 | The changelog already has 2.1.340 and 2.1.341, which the history table leaves out | docs §13 | Settled 2026-12-10: neither entry has a mod item (see 2.1.341 below) |
 
 ## Redoing the studies
 
@@ -104,6 +104,40 @@ Each row names who can settle it.
 
   The full setup is at the top of [live-captures.md](live-captures.md). Nothing in these studies reached Anthropic's network.
 - **Privacy:** the captures show the scratch folder as `/home/sxh-user1/.cache/modlive`. That is a placeholder of the same length as the real home path, so column widths stay exact. Before committing new captures, scan them for the home path, hostname, keys and email.
+
+## 2.1.341
+
+The parity target moved to Claude Code 2.1.341 on 2026-12-10. The studies
+above were made on 2.1.339; what changed for mods was measured by loading
+the sample mod `samples/hello` in both versions and diffing the type
+declarations each writes beside the mod
+([../cc-parity/captures/cc-2.1.341/](../cc-parity/captures/cc-2.1.341/),
+full list in [../cc-parity/diff-2.1.339-2.1.341.md](../cc-parity/diff-2.1.339-2.1.341.md#mods-api-surface)):
+
+- **Same surface.** No `$` member, engine event, op event, `classic.*`
+  event, render site or element was added or removed, so
+  [api-surface.md](api-surface.md) and [event-shapes.md](event-shapes.md)
+  still hold. `claude plugin validate` prints the same report, and the hook
+  budget, worker and scan grammar did not change.
+- **`attribution.text`** is raised only for `commit` and `pr`; `exemption`
+  and `remedy` are gone (area 3).
+- **`$.settings` policy read** also holds `managedTiers` and
+  `administratorPolicy` when several managed tiers exist (area 2).
+- **Layout:** the Boxes around a fill element ignore `height`, `minHeight`,
+  `position`, `flexWrap` and percentage heights (area 5).
+- **Model frame:** effort is absent when it is fixed by `lockedEffortLevel`
+  (area 3). `$.http` "compresses" request bodies instead of "gzips" (doc).
+- **Tool inputs and results** (`claude-code-tools`): `backgroundTimeoutCutToMs`
+  on Bash, `pinned`, `assets_undeclared`, `dates_notice`, `updated_at`,
+  `hidden_parts` (area 2).
+- **The shipped declarations** (`internal/bundledskills/skills/plugin-authoring/files/types/claude-code.d.ts`)
+  should be regenerated from 2.1.341; the first line becomes
+  `// Written by Claude Code 2.1.341.` (area 1).
+- **A new built-in mod, `buddy`** ("A pet beside the prompt, and /buddy to
+  hatch and pick one"), is in the binary but gated and not in the
+  changelog; following it is an owner question.
+- The changelog entries 2.1.340 and 2.1.341 have no mod item, which closes
+  O10 for those two versions.
 
 ## Status in sxh
 
