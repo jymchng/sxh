@@ -6541,5 +6541,47 @@
     "notes": "A client whose last unix or WebSocket connection drops without session.detach and does not reconnect within 2 s is detached from every session (internal/server/conn.go connGone, internal/application/sessions.go ClientGone; feature detach_on_disconnect); the test closes the last client's connection and checks the process stops, and that it keeps running while another client stays attached.",
     "status": "done",
     "tests": "TestMCPStdioServerPerSessionEnv (internal/extensions/module)"
+  },
+  "AUTH-01": {
+    "status": "done",
+    "impl": "internal/credstore (Keychain, SecretTool, File, Store, Open); internal/cli/auth.go authSet, authRemove; internal/runtimedir ProtectedPaths",
+    "notes": "macOS Keychain and a live secret service not exercised on this machine: fake runner tests only",
+    "tests": "TestKeychainBackend, TestSecretToolBackend, TestFileBackendPermissions, TestStoreFallsBackToFile (internal/credstore), TestAuthSetStatusRemove, TestAuthSetRefusals (internal/cli)"
+  },
+  "AUTH-02": {
+    "status": "done",
+    "impl": "internal/application/keys.go providerKey, ProviderKeyMissing; internal/providers/nokey.go, keyfunc.go; internal/config/discovery.go StoredKey; internal/config/providers.go (validation relaxed)",
+    "notes": "",
+    "tests": "TestProviderKeyPrecedence (internal/application), TestNoKeyError (internal/providers), TestStoredKeySelectsProvider, TestProviderWithoutKeySourceLoads (internal/config)"
+  },
+  "AUTH-03": {
+    "status": "done",
+    "impl": "internal/application/keys.go KeyStatus; internal/server/routes_restart.go runtime.keys; pkg/client/keys.go; internal/cli/auth.go authStatus, daemonEnv",
+    "notes": "",
+    "tests": "TestKeyStatusNeverHoldsValues (internal/application), TestAuthStatusAndDoctorWithDaemon (internal/cli), TestDaemonRestartCarriesKeys (cmd/sxh, sxh daemon env)"
+  },
+  "AUTH-04": {
+    "status": "done",
+    "impl": "internal/config/keyenv.go KeyEnvNames; internal/application/keys.go RestartEnv; internal/server/handover.go MergeEnv, carried_env; cmd/sxh-daemon/restart.go; internal/cli/main.go restartDaemon",
+    "notes": "",
+    "tests": "TestDaemonRestartCarriesKeys (cmd/sxh), TestKeyEnvNamesConfigured, TestKeyEnvNamesDetected (internal/config)"
+  },
+  "AUTH-05": {
+    "status": "done",
+    "impl": "internal/cli/doctor.go (API keys); cmd/sxh/firstrun.go, internal/tui/app/firstrun.go NoKeyNotice; internal/usage/routes.go keyProblem; internal/tui/dialogs/modelpick keyNotes",
+    "notes": "",
+    "tests": "TestDoctorReportsMissingKey (internal/cli), TestFirstRunDetection (cmd/sxh), TestModelListKeyProblems (internal/usage), TestKeyHintLines (internal/tui/dialogs/modelpick)"
+  },
+  "AUTH-06": {
+    "status": "done",
+    "impl": "internal/tui/app/daemon_keys.go; internal/tui/dialogs/daemon_keys.go; internal/tui/daemonlink/keys.go",
+    "notes": "",
+    "tests": "TestDaemonKeysOffer, TestDaemonKeysOfferDeclined (tests/tui)"
+  },
+  "AUTH-07": {
+    "status": "done",
+    "impl": "runtime.keys answers names, booleans and hashes; runtime.restart logs names only; NoKeyError names variables only",
+    "notes": "",
+    "tests": "TestKeyStatusNeverHoldsValues (internal/application), TestDaemonRestartCarriesKeys (cmd/sxh, daemon log), TestDaemonKeysOffer (tests/tui, screen and log), TestAuthSetStatusRemove (internal/cli)"
   }
 }

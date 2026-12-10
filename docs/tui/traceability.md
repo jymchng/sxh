@@ -11,11 +11,11 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
-| P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 670 | 5 | 1 | 0 | 3 | 679 |
+| P0 | 107 | 3 | 0 | 0 | 0 | 110 |
+| P1 | 676 | 5 | 1 | 0 | 3 | 685 |
 | P2 | 241 | 5 | 1 | 0 | 4 | 251 |
 | P3 | 61 | 3 | 2 | 0 | 20 | 86 |
-| all | 1078 | 16 | 4 | 0 | 27 | 1125 |
+| all | 1085 | 16 | 4 | 0 | 27 | 1132 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1262,6 +1262,18 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | ENV-06 | P2 | daemon | AI_AGENT names sxh (`sxh_<version, dots as dashes>_agent` in shell commands, `_harness` elsewhere) instead of… | done | internal/envx/childenv.go AIAgent, SessionEnv | TestHookChildEnvMatchesClaudeCode, TestBashChildEnv, TestSessionChildEnvRoute | Recorded in docs/differences-from-cc.md. |
 | ENV-07 | P1 | daemon | A hook that fires in a subagent reads its main session's `session_id` and `transcript_path` (the subagent sta… | done | internal/hooks/run.go enrich (MainSession, Payload.wire), exec.go hookEnv; internal/extensions/module/hooks_runner.go MainSession | TestSubagentHookInputCarriesMainSession (internal/hooks) |  |
 | ENV-08 | P1 | daemon | A session's stdio MCP processes stop when its last client detaches and none of its sessions runs a turn, and … | done | internal/extensions/module/module.go idleSessionMCP (detach observer, turn end events); internal/application/sessions.go RegisterDetachObserver; internal/mcp/pool.go SessionStates, DropSession; internal/server/conn.go connGone, internal/application/sessions.go ClientGone (dropped connections) | TestMCPStdioServerPerSessionEnv (internal/extensions/module) | A client whose last unix or WebSocket connection drops without session.detach and does not reconnect within 2 s is detached from every session (internal/server/conn.go connGone, internal/application/… |
+
+## 1.24 AUTH — API keys and the daemon
+
+| ID | Pri | Side | Requirement | Status | Implementation | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| AUTH-01 | P1 | cli | `sxh auth set <provider>` stores an API key read from a hidden prompt (standard input when it is not a termin… | done | internal/credstore (Keychain, SecretTool, File, Store, Open); internal/cli/auth.go authSet, authRemove; internal/runtimedir ProtectedPaths | TestKeychainBackend, TestSecretToolBackend, TestFileBackendPermissions, TestStoreFallsBackToFile (internal/credstore), TestAuthSetStatusRemove, TestAuthSetRefusals (internal/cli) | macOS Keychain and a live secret service not exercised on this machine: fake runner tests only |
+| AUTH-02 | P1 | daemon | A request's key is, in order: an authorization header (headerEnv, customHeadersEnv), apiKeyEnv in the session… | done | internal/application/keys.go providerKey, ProviderKeyMissing; internal/providers/nokey.go, keyfunc.go; internal/config/discovery.go StoredKey; internal/config/providers.go (validation relaxed) | TestProviderKeyPrecedence (internal/application), TestNoKeyError (internal/providers), TestStoredKeySelectsProvider, TestProviderWithoutKeySourceLoads (internal/config) |  |
+| AUTH-03 | P1 | both | `sxh auth status` (Claude Code's JSON plus `providers`; `--text`) lists each provider, its key source (stored… | done | internal/application/keys.go KeyStatus; internal/server/routes_restart.go runtime.keys; pkg/client/keys.go; internal/cli/auth.go authStatus, daemonEnv | TestKeyStatusNeverHoldsValues (internal/application), TestAuthStatusAndDoctorWithDaemon (internal/cli), TestDaemonRestartCarriesKeys (cmd/sxh, sxh daemon env) |  |
+| AUTH-04 | P1 | both | `sxh daemon restart` gives the new daemon the provider key variables of the calling shell (apiKeyEnv, headerE… | done | internal/config/keyenv.go KeyEnvNames; internal/application/keys.go RestartEnv; internal/server/handover.go MergeEnv, carried_env; cmd/sxh-daemon/restart.go; internal/cli/main.go restartDaemon | TestDaemonRestartCarriesKeys (cmd/sxh), TestKeyEnvNamesConfigured, TestKeyEnvNamesDetected (internal/config) |  |
+| AUTH-05 | P1 | both | `sxh doctor` reports each provider's key source, whether the daemon has it and the fixing command; `sxh` show… | done | internal/cli/doctor.go (API keys); cmd/sxh/firstrun.go, internal/tui/app/firstrun.go NoKeyNotice; internal/usage/routes.go keyProblem; internal/tui/dialogs/modelpick keyNotes | TestDoctorReportsMissingKey (internal/cli), TestFirstRunDetection (cmd/sxh), TestModelListKeyProblems (internal/usage), TestKeyHintLines (internal/tui/dialogs/modelpick) |  |
+| AUTH-06 | P1 | tui | An interactive `sxh` (never `-p`) offers once per launch, in Claude Code's setup-dialog style, to restart sxh… | done | internal/tui/app/daemon_keys.go; internal/tui/dialogs/daemon_keys.go; internal/tui/daemonlink/keys.go | TestDaemonKeysOffer, TestDaemonKeysOfferDeclined (tests/tui) |  |
+| AUTH-07 | P0 | both | No key value appears in a log line, an error, a protocol response, a command line or the handover manifest. | done | runtime.keys answers names, booleans and hashes; runtime.restart logs names only; NoKeyError names variables only | TestKeyStatusNeverHoldsValues (internal/application), TestDaemonRestartCarriesKeys (cmd/sxh, daemon log), TestDaemonKeysOffer (tests/tui, screen and log), TestAuthSetStatusRemove (internal/cli) |  |
 
 ## STANCE
 
