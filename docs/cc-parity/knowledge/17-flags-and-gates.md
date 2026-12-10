@@ -37,3 +37,9 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - tengu_tool_search_unsupported_models default = the claude-3 / 3-5 / 3-7 list<br>source: [internal/extensions/module/mcp_toolsearch.go:L176](../../../internal/extensions/module/mcp_toolsearch.go)<br>sxh: matching
 - input_low_latency_submit feature<br>bundle: `_Yt`<br>source: [internal/application/sendnow.go:L20](../../../internal/application/sendnow.go)<br>sxh: matching
 - Server-side default of the total_tokens_reminder feature is padded-countdown<br>source: [internal/settings/compact.go:L203-205](../../../internal/settings/compact.go)<br>sxh: matching
+
+## Changed in 2.1.340 and 2.1.341 (checked 2026-12-10)
+
+From [diff-2.1.339-2.1.341.md](../diff-2.1.339-2.1.341.md) and the side-by-side captures in [captures/cc-2.1.341/](../captures/cc-2.1.341/).
+
+- 2.1.341 root options: new `--allow-account-switch` ("When resuming, let your claude.ai account continue a session that was started with another account or an API key (only works with --print)"); hidden `--args-from-env`, `--checkout-stand-in`, `--stand-in-rules-from-checkout`, `--host-keeps-route`, `--self-hosted-runner-wizard`. `--teleport` help: "optionally specify session ID or link". No 2.1.339 root option removed; the 57 subcommand help pages are unchanged<br>source: [help.diff](../captures/cc-2.1.341/help.diff), probes; [../cc-2.1.341-options.txt](../cc-2.1.341-options.txt)<br>sxh: gap (`--allow-account-switch`, help text)
