@@ -48,8 +48,13 @@ type Option struct {
 	// Check validates a value; its error text follows "is invalid. ".
 	Check func(value string) error
 	// EqOnly marks a flag that takes a value only as --flag=value
-	// (`--tmux=classic`); alone it is a plain flag.
+	// (`--tmux=classic`); alone it is a plain flag. With Accept set,
+	// --flag=other is an unknown option, as commander has it.
 	EqOnly bool
+	// Immediate options end the parsing where they stand, as
+	// commander's version option does: `--bogus --version` prints the
+	// version.
+	Immediate bool
 
 	short, long string // "-d", "--debug"; for two long names short is the first
 	key         string // "debug"
@@ -345,6 +350,9 @@ func (c *Command) parse(args []string, parent *Parsed) (*Parsed, error) {
 						return nil, err
 					}
 				}
+				if o.Immediate {
+					return p, nil
+				}
 				if o.variadic {
 					variadic = o
 				}
@@ -371,6 +379,12 @@ func (c *Command) parse(args []string, parent *Parsed) (*Parsed, error) {
 		if strings.HasPrefix(arg, "--") {
 			if i := strings.IndexByte(arg, '='); i > 2 {
 				if o := c.option(arg[:i]); o != nil && (o.takesValue() || o.EqOnly) {
+					if o.EqOnly && len(o.Accept) > 0 && !contains(o.Accept, arg[i+1:]) {
+						if unknown == "" {
+							unknown = arg
+						}
+						continue
+					}
 					if err := emit(o, arg[i+1:], true); err != nil {
 						return nil, err
 					}

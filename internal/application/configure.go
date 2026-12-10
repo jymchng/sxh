@@ -301,12 +301,12 @@ func (s *Services) registerCoreValidators() {
 	})
 	s.RegisterConfigValidator(ConfigThinkingDisplay, func(_ context.Context, c ConfigCheck) error {
 		switch c.Value {
-		case "", "summarized", "omitted", "updates":
+		case "", "summarized", "omitted", "highlights", "updates":
 			// "updates": set by the launcher for -p with stream-json
 			// output (Claude Code's display there).
 			return nil
 		}
-		return fmt.Errorf(`thinking_display must be "summarized" or "omitted"`)
+		return fmt.Errorf(`thinking_display must be "summarized", "omitted" or "highlights"`)
 	})
 	s.RegisterConfigValidator(ConfigThinking, func(_ context.Context, c ConfigCheck) error {
 		switch c.Value {

@@ -87,7 +87,11 @@ type options struct {
 	theme        string
 	linear       bool
 	print        bool
-	version      bool
+	// printPrompt is the print-mode input read before the daemon is
+	// reached (printInputRead): the prompt argument and piped stdin.
+	printPrompt    string
+	printInputRead bool
+	version        bool
 	// hub starts the terminal UI on the agent hub (`sxh agents`).
 	hub          bool
 	hubIfAllowed bool // --agents-view-if-allowed: the hub unless the agent view is off

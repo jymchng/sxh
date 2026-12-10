@@ -42,6 +42,43 @@ func readStdinPrompt(in io.Reader, errw io.Writer) (string, bool) {
 	return string(b), true
 }
 
+// printInput is the prompt of a print-mode run: the prompt argument,
+// and piped stdin (Claude Code: the argument, a blank line, then
+// stdin). done is set when stdin cannot be used.
+func printInput(o *options, in *os.File, errw io.Writer) (prompt string, code int, done bool) {
+	prompt = strings.Join(o.args, " ")
+	if o.inputFormat != formatStreamJSON && !isatty.IsTerminal(in.Fd()) {
+		piped, ok := readStdinPrompt(in, errw)
+		if !ok {
+			return "", exitError, true
+		}
+		switch {
+		case prompt == "":
+			prompt = piped
+		case strings.TrimSpace(piped) != "":
+			prompt = prompt + "\n\n" + piped
+		}
+	}
+	return prompt, 0, false
+}
+
+// readPrintInput reads the input of a print-mode run before sxh-daemon
+// is reached, as Claude Code reads it before anything else, and refuses
+// a run without any (Claude Code's message, status 1).
+func readPrintInput(o *options, in *os.File, errw io.Writer) (code int, done bool) {
+	prompt, code, done := printInput(o, in, errw)
+	if done {
+		return code, true
+	}
+	o.printPrompt, o.printInputRead = prompt, true
+	noPromptOK := o.rewindFiles != "" || o.initOnly || (o.replyOnResume && (o.resume.set || o.cont))
+	if strings.TrimSpace(prompt) == "" && o.inputFormat != formatStreamJSON && !noPromptOK {
+		fmt.Fprintln(errw, "Error: Input must be provided either through stdin or as a prompt argument when using --print")
+		return exitError, true
+	}
+	return 0, false
+}
+
 // headless runs `sxh -p "<prompt>"` (D15): submit, wait for the turn,
 // print the reply, exit with 0 ok / 1 error / 5 not found / 10 turn failed
 // / 11 approval needed / 130 interrupted. A call that would ask for
@@ -51,19 +88,12 @@ func readStdinPrompt(in io.Reader, errw io.Writer) (string, bool) {
 func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, o *options, workspace string) int {
 	streamIn := o.inputFormat == formatStreamJSON
 	prompt := strings.Join(o.args, " ")
-	if !streamIn && !isatty.IsTerminal(os.Stdin.Fd()) {
-		// Piped stdin is the prompt, or joins the prompt argument (Claude
-		// Code: the argument, a blank line, then stdin).
-		piped, ok := readStdinPrompt(os.Stdin, os.Stderr)
-		if !ok {
-			return exitError
-		}
-		switch {
-		case prompt == "":
-			prompt = piped
-		case strings.TrimSpace(piped) != "":
-			prompt = prompt + "\n\n" + piped
-		}
+	if o.printInputRead {
+		prompt = o.printPrompt
+	} else if p, code, done := printInput(o, os.Stdin, os.Stderr); done {
+		return code
+	} else {
+		prompt = p
 	}
 	prompt = strings.TrimSpace(prompt)
 	if msg := resumeOptionsError(o); msg != "" {
