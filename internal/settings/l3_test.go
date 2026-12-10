@@ -104,10 +104,20 @@ func (e *env) run(t *testing.T, c *client.Client, sid, input, want string) strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "turn "+want, func() bool {
+	deadline := time.Now().Add(20 * time.Second)
+	for {
 		got, err := e.d.App.TurnGet(context.Background(), sid, tr.ID)
-		return err == nil && got.Status.String() == want
-	})
+		if err == nil && got.Status.String() == want {
+			break
+		}
+		if time.Now().After(deadline) {
+			if err != nil {
+				t.Fatalf("turn %q: want %s: %v", input, want, err)
+			}
+			t.Fatalf("turn %q: want %s, still %s (error %q, metadata %v)", input, want, got.Status, got.Error, got.Metadata)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	return tr.ID
 }
 
