@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -345,6 +346,9 @@ func (m *Model) statuslineExec() tea.Cmd {
 	link, sid := m.o.Link, in.SessionID
 	askPath := sl.transcriptOf != sid && sid != "" && link != nil && m.o.Caps.Methods["storage.status"]
 	askUsage := in.Cost != nil && sid != "" && link != nil && m.o.Caps.Methods["session.usage"]
+	// The session's variables (CLAUDE_CODE_SESSION_ID, AI_AGENT, ...),
+	// as Claude Code sets them for its statusLine command.
+	askEnv := sid != "" && link != nil && m.o.Caps.Methods["session.child_env"]
 	cwd := ""
 	if in.Workspace != nil {
 		cwd = in.Workspace.CurrentDir
@@ -392,8 +396,20 @@ func (m *Model) statuslineExec() tea.Cmd {
 				in.TranscriptPath = path
 			}
 		}
+		var env []string
+		if askEnv {
+			var ce struct {
+				Env map[string]string `json:"env"`
+			}
+			if link.Call(ctx, "session.child_env", map[string]any{"session_id": sid, "place": "statusline"}, &ce) == nil {
+				for k, v := range ce.Env {
+					env = append(env, k+"="+v)
+				}
+				sort.Strings(env)
+			}
+		}
 		input, _ := json.Marshal(in)
-		text, err := statusline.RunCommand(ctx, cfg.Command, input, timeout)
+		text, err := statusline.RunCommandEnv(ctx, cfg.Command, input, timeout, env)
 		cancel()
 		return later(func(m *Model) tea.Cmd {
 			sl := &m.cfg.sl

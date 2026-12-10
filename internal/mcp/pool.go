@@ -103,6 +103,12 @@ type PoolOptions struct {
 	// holds the connection events and the stderr lines of a stdio
 	// server; it starts at the server's first connection.
 	LogDir string
+	// SessionEnv, when set, gives the variables of a session's own stdio
+	// server process (SessionKey): Claude Code starts its stdio servers
+	// once per session, with the session's CLAUDE_CODE_SESSION_ID,
+	// CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS, ... (envx.SessionEnv). It is
+	// asked with "" for a process of a set's own key (no session).
+	SessionEnv func(sessionID string) []string
 }
 
 // httpClient is the client of a workspace's remote servers (nil = the
@@ -153,12 +159,45 @@ func WorkspaceKey(workspace, variant string) string {
 
 // WorkspaceDir is the directory of a pool key.
 func WorkspaceDir(key string) string {
-	dir, _, _ := strings.Cut(key, "\x00")
-	return dir
+	if i := strings.IndexAny(key, "\x00\x01"); i >= 0 {
+		return key[:i]
+	}
+	return key
+}
+
+// sessionSep separates a session from the server set in a session key.
+const sessionSep = "\x01"
+
+// SessionKey is the pool key of one session's view of a server set
+// (key, a WorkspaceKey). Through it, every stdio server of the set runs
+// as a process of the session's own, as Claude Code starts its stdio
+// servers per session; remote servers stay shared with the set's key.
+// An empty sessionID returns key.
+func SessionKey(key, sessionID string) string {
+	if sessionID == "" {
+		return key
+	}
+	return BaseKey(key) + sessionSep + sessionID
+}
+
+// BaseKey is the server set of a key (the key without its session).
+func BaseKey(key string) string {
+	base, _, _ := strings.Cut(key, sessionSep)
+	return base
+}
+
+// KeySession is the session of a session key ("" for a set's own key).
+func KeySession(key string) string {
+	_, sid, _ := strings.Cut(key, sessionSep)
+	return sid
 }
 
 type entry struct {
 	key poolKey
+	// session is the session of a per-session stdio process (an
+	// instance of the set's entry under SessionKey); "" for the set's
+	// own entry.
+	session string
 
 	// connMu serializes connection attempts for this server.
 	connMu sync.Mutex
@@ -216,6 +255,7 @@ func (p *Pool) changed(e *entry) {
 // definition whose fingerprint differs from the registered one replaces
 // it and drops the running connection. It returns the current state.
 func (p *Pool) Register(workspace string, cfg ServerConfig) State {
+	workspace = BaseKey(workspace)
 	key := poolKey{workspace, cfg.Name}
 	p.mu.Lock()
 	if p.closed {
@@ -256,11 +296,78 @@ func (p *Pool) Register(workspace string, cfg ServerConfig) State {
 	if !same && !fresh {
 		p.changed(e)
 	}
+	// The sessions' own processes follow the definition: a new one
+	// drops them (they start again from it), the same one updates
+	// where it comes from.
+	for _, inst := range p.instances(workspace, cfg.Name, "") {
+		if same && cfg.IsStdio() {
+			inst.mu.Lock()
+			inst.cfg = cfg
+			inst.state.Scope, inst.state.Source, inst.state.Plugin = cfg.Scope, cfg.Source, cfg.Plugin
+			inst.mu.Unlock()
+			continue
+		}
+		p.removeEntry(inst)
+	}
 	return e.snapshot()
 }
 
-// Remove forgets a server and closes its connection.
+// instances lists the per-session entries of a set's server (name ""
+// = every server; session "" = every session).
+func (p *Pool) instances(base, name, session string) []*entry {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var out []*entry
+	for k, e := range p.entries {
+		if e.session == "" || BaseKey(k.workspace) != base && base != "" {
+			continue
+		}
+		if (name == "" || k.name == name) && (session == "" || e.session == session) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// removeEntry forgets one entry and stops its process.
+func (p *Pool) removeEntry(e *entry) {
+	p.mu.Lock()
+	if p.entries[e.key] == e {
+		delete(p.entries, e.key)
+	}
+	p.mu.Unlock()
+	p.stop(e, true)
+	p.changed(e)
+}
+
+// DropSession stops the stdio processes a session started (its
+// SessionKey instances, every server set): the session ended or was
+// archived. A later use starts them again.
+func (p *Pool) DropSession(sessionID string) {
+	if sessionID == "" {
+		return
+	}
+	for _, e := range p.instances("", "", sessionID) {
+		p.removeEntry(e)
+	}
+}
+
+// DropSessionKey stops the processes of one session key (the session
+// moved to another server set).
+func (p *Pool) DropSessionKey(key string) {
+	sid := KeySession(key)
+	if sid == "" {
+		return
+	}
+	for _, e := range p.instances(BaseKey(key), "", sid) {
+		p.removeEntry(e)
+	}
+}
+
+// Remove forgets a server and closes its connection, and those of the
+// sessions' own processes of it.
 func (p *Pool) Remove(workspace, name string) {
+	workspace = BaseKey(workspace)
 	key := poolKey{workspace, name}
 	p.mu.Lock()
 	e := p.entries[key]
@@ -268,6 +375,9 @@ func (p *Pool) Remove(workspace, name string) {
 	p.mu.Unlock()
 	if e != nil {
 		p.stop(e, true)
+	}
+	for _, inst := range p.instances(workspace, name, "") {
+		p.removeEntry(inst)
 	}
 }
 
@@ -298,10 +408,37 @@ func (p *Pool) stop(e *entry, remove bool) {
 	}
 }
 
+// entry resolves a server of a key. Under a session key, a stdio
+// server is the session's own instance (made, idle, on first use from
+// the set's entry); a remote one is the set's entry.
 func (p *Pool) entry(workspace, name string) *entry {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.entries[poolKey{workspace, name}]
+	if e := p.entries[poolKey{workspace, name}]; e != nil {
+		return e
+	}
+	sid := KeySession(workspace)
+	if sid == "" {
+		return nil
+	}
+	base := p.entries[poolKey{BaseKey(workspace), name}]
+	if base == nil || p.closed {
+		return nil
+	}
+	base.mu.Lock()
+	cfg, st, removed := base.cfg, base.state, base.removed
+	base.mu.Unlock()
+	if removed || !cfg.IsStdio() {
+		return base
+	}
+	key := poolKey{workspace, name}
+	e := &entry{key: key, session: sid, cfg: cfg}
+	e.state = State{
+		Name: name, Workspace: workspace, Scope: st.Scope, Source: st.Source, Plugin: st.Plugin,
+		Status: StatusIdle, Transport: cfg.Transport(), Summary: cfg.Summary(),
+	}
+	p.entries[key] = e
+	return e
 }
 
 // State returns the state of one server.
@@ -314,15 +451,27 @@ func (p *Pool) State(workspace, name string) (State, bool) {
 }
 
 // States lists the servers registered for a workspace, sorted by name.
+// Under a session key, a stdio server's state is the session's own
+// process's.
 func (p *Pool) States(workspace string) []State {
 	p.mu.Lock()
 	var list []*entry
+	var names []string
+	session := KeySession(workspace) != ""
 	for k, e := range p.entries {
-		if k.workspace == workspace {
+		switch {
+		case session && k.workspace == BaseKey(workspace):
+			names = append(names, k.name)
+		case !session && k.workspace == workspace:
 			list = append(list, e)
 		}
 	}
 	p.mu.Unlock()
+	for _, n := range names {
+		if e := p.entry(workspace, n); e != nil {
+			list = append(list, e)
+		}
+	}
 	out := make([]State, 0, len(list))
 	for _, e := range list {
 		out = append(out, e.snapshot())
@@ -463,7 +612,11 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 		}
 		return []string{}
 	}
-	client, err := dial(startCtx, cfg, WorkspaceDir(workspace), p.opts.Self, p.httpClient(workspace), auth, handlers)
+	var sessionEnv []string
+	if p.opts.SessionEnv != nil && cfg.IsStdio() {
+		sessionEnv = p.opts.SessionEnv(e.session)
+	}
+	client, err := dialEnv(startCtx, cfg, WorkspaceDir(workspace), p.opts.Self, p.httpClient(workspace), auth, handlers, sessionEnv)
 	var tools []Tool
 	var prompts []Prompt
 	var resources []Resource

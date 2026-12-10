@@ -509,7 +509,18 @@ func (s *Server) handleLegacy(req request) *response {
 				resp.Result = text(`{"behavior":"allow"}`)
 			}
 		case "echo":
-			resp.Result = text("echo: " + p.Arguments.Text)
+			// "...$env:NAME" echoes the server process's variable and
+			// "...$pid" its process id after the text before them (the
+			// per-session process tests).
+			switch t := p.Arguments.Text; {
+			case strings.Contains(t, "$env:"):
+				pre, name, _ := strings.Cut(t, "$env:")
+				resp.Result = text("echo: " + pre + os.Getenv(name))
+			case strings.HasSuffix(t, "$pid"):
+				resp.Result = text(fmt.Sprintf("echo: %s%d", strings.TrimSuffix(t, "$pid"), os.Getpid()))
+			default:
+				resp.Result = text("echo: " + t)
+			}
 		case "add":
 			resp.Result = text(fmt.Sprint(p.Arguments.A + p.Arguments.B))
 		case "fail":
