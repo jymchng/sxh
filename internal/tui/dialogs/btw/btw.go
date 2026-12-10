@@ -85,7 +85,7 @@ func init() {
 		{ActBottom, []string{"end"}, "Go to the bottom of the side answer"},
 		{ActOlder, []string{"[", "shift+left"}, "Show the older side question"},
 		{ActNewer, []string{"]", "shift+right"}, "Show the newer side question"},
-		{ActCycleOlder, []string{"tab"}, "Browse the side questions (cycle to the older one)"},
+		{ActCycleOlder, []string{"tab"}, "Cycle to the older side question"},
 		{ActCycleNewer, []string{"shift+tab"}, "Cycle to the newer side question"},
 		{ActClearHistory, []string{"x"}, "Clear the earlier side questions"},
 	} {
