@@ -43,7 +43,9 @@ func TrustNeeded(ctx context.Context, link daemonlink.Link, caps daemonlink.Capa
 	}
 	// Claude Code 2.1.341 also asks in a trusted folder of a repository
 	// that is not trusted, with skills or commands higher up.
-	return info, info.Required && (!info.Trusted || info.OffersContinue()), nil
+	// And in a folder trusted only through a folder above it whose own
+	// settings pre-approve tools or add directories.
+	return info, info.Required && (!info.Trusted || info.OffersContinue() || info.InheritedRules()), nil
 }
 
 // trustModel hosts the trust dialog.
