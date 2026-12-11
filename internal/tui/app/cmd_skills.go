@@ -131,7 +131,8 @@ func init() {
 // saveSkills is the close of /skills, as Claude Code 2.1.337: the changed
 // states are written to the local settings' skillOverrides (one
 // settings.update per skill), then a system record: "Updated N skills in this
-// project", "No changes", or "Couldn't save skill settings: <msg>".
+// project" or "Couldn't save skill settings: <msg>"; nothing when
+// nothing changed.
 // "on" is written too, so a state set in another settings file is
 // overridden.
 func (m *Model) saveSkills(v skillsdlg.Save) tea.Cmd {
@@ -150,7 +151,11 @@ func (m *Model) saveSkills(v skillsdlg.Save) tea.Cmd {
 	}
 	sort.Strings(names)
 	if len(names) == 0 {
-		return finish(m, "No changes")
+		// Claude Code 2.1.341 (live): closing /skills unchanged leaves
+		// no record ("Skills dialog dismissed" only while a turn runs,
+		// midTurnDismissals); 2.1.337 wrote "No changes".
+		m.takeOpener(skillsdlg.ID)
+		return dialogs.Close(skillsdlg.ID, "")
 	}
 	if !m.gate(string(daemonlink.GateSettings)) {
 		return finish(m, "Couldn't save skill settings: saving needs daemon support (settings)")

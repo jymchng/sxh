@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	skillsdlg "github.com/sxh-io/sxh/internal/tui/dialogs/skills"
 	"regexp"
 	"slices"
 	"strings"
@@ -210,6 +211,8 @@ var midTurnDismissals = map[string]string{
 	"permissions": "Permissions dialog dismissed",
 	// /workflows (live 2.1.341: nothing when no turn runs).
 	dialogs.WorkflowsID: "Dynamic workflows dialog dismissed",
+	// /skills closed unchanged (live 2.1.341: nothing when no turn runs).
+	skillsdlg.ID: "Skills dialog dismissed",
 }
 
 // settingsDismissed is the Settings dialog's dismissal text by the

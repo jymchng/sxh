@@ -227,7 +227,11 @@ func TestSkillsAndMemoryRecords(t *testing.T) {
 	f := newTUI4Fixture(t, withRecords(scriptSkills), append([]string{"skills", "custom_commands", "extensions_reload"}, recFeatures...)...)
 	f.command("/skills")
 	f.key("esc")
-	wantRecord(t, f, "skills", "", "No changes", "system", false)
+	// Claude Code 2.1.341 (live): closed unchanged, /skills leaves
+	// nothing (no record, no notice).
+	if n := recordCount(f); n != 0 || strings.Contains(f.screen(), "No changes") {
+		t.Fatalf("records %d:\n%s", n, f.screen())
+	}
 
 	localFiles(t, "/home/dev/", "/var/lib/sxh/memory/")
 	m := newTUI4Fixture(t, withRecords(scriptMemory), append([]string{"instructions", "memory"}, recFeatures...)...)
