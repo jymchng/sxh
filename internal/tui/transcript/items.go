@@ -777,44 +777,7 @@ const (
 // a line of its own fills the rest of the current line and goes on
 // below, as Claude Code's wrap (wrap-ansi, hard) does ("Code v2" /
 // ".1.341").
-func wrapHard(text string, w int) []string {
-	if w < 1 {
-		return []string{text}
-	}
-	var out []string
-	line := ""
-	for _, word := range strings.Fields(text) {
-		sep := ""
-		if line != "" {
-			sep = " "
-		}
-		switch {
-		case term.Width(line)+len(sep)+term.Width(word) <= w:
-			line += sep + word
-		case term.Width(word) <= w:
-			out = append(out, line)
-			line = word
-		default:
-			rest := []rune(word)
-			if room := w - term.Width(line) - len(sep); line != "" && room > 0 {
-				line += sep + string(rest[:room])
-				rest = rest[room:]
-			}
-			if line != "" {
-				out = append(out, line)
-			}
-			for len(rest) > w {
-				out = append(out, string(rest[:w]))
-				rest = rest[w:]
-			}
-			line = string(rest)
-		}
-	}
-	if line != "" {
-		out = append(out, line)
-	}
-	return out
-}
+func wrapHard(text string, w int) []string { return term.WrapHard(text, w) }
 
 // elideNarrow shortens a path as Claude Code's narrow header does: the
 // leading folders go until it fits in w, keeping at least the last

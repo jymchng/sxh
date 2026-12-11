@@ -40,7 +40,7 @@ func (f Frame) Render(env Env, body []string, w, h int) []string {
 	out := []string{f.rule(env, w)}
 	var tail []string
 	if f.Hint != "" {
-		tail = []string{"", strings.Repeat(" ", f.Margin) + env.Theme.Render(theme.Subtle, f.Hint)}
+		tail = append([]string{""}, f.hintRows(env, w)...)
 	}
 	room := h - len(out) - len(tail)
 	if room < 0 {
@@ -52,6 +52,18 @@ func (f Frame) Render(env Env, body []string, w, h int) []string {
 	out = append(out, body...)
 	out = append(out, tail...)
 	return layout.Fit(out, w, -1)
+}
+
+// hintRows is the key row, wrapped at words on a narrow screen as Claude
+// Code 2.1.341 wraps it ("tab to amend · esc to" / "cancel" at 24
+// columns).
+func (f Frame) hintRows(env Env, w int) []string {
+	pad := strings.Repeat(" ", f.Margin)
+	var out []string
+	for _, l := range term.WrapWords(f.Hint, max(w-f.Margin, 1)) {
+		out = append(out, pad+env.Theme.Render(theme.Subtle, l))
+	}
+	return out
 }
 
 // Height is the frame's natural height for a body of n rows.

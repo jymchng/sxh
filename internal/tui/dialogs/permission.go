@@ -14,6 +14,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/layout"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -826,14 +827,6 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if p.notice != "" {
 		ask = append(ask, Indent(th.Render(theme.Warning, p.notice), w, 1)...)
 	}
-	var warn []string // the one-line warnings, kept in the compact layout
-	rest := body
-	if !sp.hostLine {
-		rest = body[1:] // after the dashed rule
-	}
-	for _, l := range rest {
-		warn = append(warn, term.Truncate(l, w))
-	}
 
 	// Claude Code 2.1.339's key row: "tab to amend · esc to cancel"
 	// ("enter to confirm · esc to cancel" for a fetch, "esc to cancel"
@@ -866,45 +859,52 @@ func (p *Permission) View(env Env, w, h int) []string {
 		hint = hintAmending
 	}
 	f := Frame{RuleTok: theme.Suggestion, Margin: 1, Hint: hint}
-	// When the pane does not fit, the subject shrinks first, then the
-	// reason and spacing go, so the question and the options stay visible.
-	fixed := f.Height(0) + len(head) + len(body) + len(ask)
-	if h > 0 && fixed+1 > h {
-		// Short screen (40x12): every option on one line, no dashed
-		// rules, the title alone, so that all choices stay reachable.
-		head, body, extra = head[:1], warn, nil
-		q := Indent(sp.question, w, 1)
-		var opts []string
-		for _, r := range p.sel.View(th, g, 1<<14) { // one row per option
-			opts = append(opts, term.Truncate(r, w))
-		}
-		if p.notice != "" {
-			opts = append(opts, " "+term.Truncate(th.Render(theme.Warning, p.notice), w-1))
-		}
-		if f.Height(0)+len(head)+len(body)+len(q)+len(opts)+1 > h {
-			q = []string{" " + term.Truncate(sp.question, w-1)}
-		}
-		ask = append(q, opts...)
-		fixed = f.Height(0) + len(head) + len(body) + len(ask)
-	}
-	if h > 0 && fixed+len(extra)+len(subj) > h {
-		if fixed+len(extra)+min(len(subj), 2) > h {
-			extra = nil
-		}
-		if room := h - fixed - len(extra); len(subj) > room {
-			if room <= 1 {
-				subj = subj[:min(1, len(subj))]
-			} else {
-				keep := room - 1
-				subj = append(subj[:keep:keep], " "+th.Render(theme.Subtle, fmt.Sprintf("… +%d lines", len(subj)-keep)))
-			}
-		}
-	}
 	var all []string
 	for _, part := range [][]string{head, subj, body, extra, ask} {
 		all = append(all, part...)
 	}
-	return f.Render(env, all, w, h)
+	if natural := f.Render(env, all, w, 1<<20); h <= 0 || len(natural) <= h {
+		return natural
+	}
+	return p.shortView(env, f, append(append([]string{}, head...), append(append(append(subj, body...), extra...), Indent(sp.question, w, 1)...)...), w, h)
+}
+
+// shortView is Claude Code 2.1.341's permission prompt on a screen too
+// short for it (live, captures cc-2.1.341/small): the options shrink to
+// the rows left past eight (one at least), "↑"/"↓" marking options
+// beyond them; the rest scrolls to its end with "↑ N more lines" for what
+// the top edge hides, above the key row. On two rows the key row comes
+// first.
+func (p *Permission) shortView(env Env, f Frame, upper []string, w, h int) []string {
+	th, g := env.Theme, env.Glyphs
+	s := *p.sel
+	s.Room, s.ArrowMarks = min(max(h-8, 1), len(s.Options)), true
+	opts := s.View(th, g, w)
+	p.sel.Offset = s.Offset
+	content := append(append([]string{f.rule(env, w)}, upper...), opts...)
+	if p.notice != "" {
+		content = append(content, Indent(th.Render(theme.Warning, p.notice), w, 1)...)
+	}
+	hint := f.hintRows(env, w)
+	more := func(n int) string {
+		noun := "lines"
+		if n == 1 {
+			noun = "line"
+		}
+		return " " + th.Render(theme.Subtle, fmt.Sprintf("%s %d more %s", g.Up, n, noun))
+	}
+	var out []string
+	switch region := h - 1 - len(hint); {
+	case region < 1 && h >= 2:
+		out = append(hint[:min(len(hint), h-1):min(len(hint), h-1)], more(len(content)+1))
+	case region < 1:
+		out = hint[:1]
+	case len(content) <= region:
+		out = append(append(content, ""), hint...)
+	default:
+		out = append(append(content[len(content)-region:], more(len(content)-region)), hint...)
+	}
+	return layout.Fit(out, w, -1)
 }
 
 // viewWorktreeTrust is Claude Code 2.1.341's question before EnterWorktree

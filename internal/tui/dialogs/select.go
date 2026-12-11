@@ -55,6 +55,11 @@ type Select struct {
 	// following the cursor, with "↑ N more" / "↓ N more" rows for the
 	// rest (Claude Code's long pickers). Offset is the window's start.
 	Room, Offset int
+	// ArrowMarks draws the window's edges as Claude Code 2.1.341's
+	// permission prompt on a short screen: no "N more" rows, "↑" or "↓"
+	// in place of the marker on the first or last option shown when
+	// options lie beyond it (the selected option keeps "❯").
+	ArrowMarks bool
 }
 
 // NewSelect returns a Select focused on the first enabled option.
@@ -195,7 +200,7 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 	more := func(glyph string, n int) string {
 		return "   " + th.Render(theme.Subtle, fmt.Sprintf("%s %d more", glyph, n))
 	}
-	if lo > 0 {
+	if lo > 0 && !s.ArrowMarks {
 		out = append(out, more(g.Up, lo))
 	}
 	for i, o := range s.Options {
@@ -208,8 +213,13 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 		}
 		focused := i == s.Cursor && !s.Inert
 		marker := "  "
-		if focused {
+		switch {
+		case focused:
 			marker = th.Render(theme.Suggestion, g.Prompt) + " "
+		case s.ArrowMarks && i == lo && lo > 0:
+			marker = th.Render(theme.Subtle, g.Up) + " "
+		case s.ArrowMarks && i == hi-1 && hi < len(s.Options):
+			marker = th.Render(theme.Subtle, g.Down) + " "
 		}
 		label := term.Sanitize(o.Label, term.Inline)
 		placeholder := false
@@ -231,6 +241,30 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 		if len(lines) == 0 {
 			lines = []string{""}
 		}
+		// Claude Code 2.1.341 (live, captures cc-2.1.341/small): a label
+		// too long for the row wraps hard, a path cut to fill its lines,
+		// within one cell less than the row, and the " · detail" after
+		// it wraps with it (dim).
+		labelEnd := -1
+		if i != s.Editing && !s.DetailColumn && o.Detail != "" &&
+			term.Width(label+" · "+o.Detail) > avail && strings.IndexByte(label, '\x1b') < 0 {
+			lines, labelEnd = term.WrapHard(label+" · "+term.Sanitize(o.Detail, term.Inline), avail-1), len(label)
+		} else if i != s.Editing && len(lines) > 1 && strings.IndexByte(label, '\x1b') < 0 {
+			lines = term.WrapHard(label, avail-1)
+		}
+		detailFrom := func(li int) int { return -1 }
+		if labelEnd >= 0 {
+			full := label + " · " + term.Sanitize(o.Detail, term.Inline)
+			starts := make([]int, len(lines))
+			pos := 0
+			for k, l := range lines {
+				if at := strings.Index(full[pos:], l); at >= 0 {
+					starts[k] = pos + at
+					pos += at + len(l)
+				}
+			}
+			detailFrom = func(li int) int { return min(max(labelEnd-starts[li], 0), len(lines[li])) }
+		}
 		for li, l := range lines {
 			var styled string
 			tok, plain := theme.Text, true
@@ -241,6 +275,9 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 				tok, plain = theme.Suggestion, false
 			}
 			styled = boldPart(th, !plain, tok, l, o.Bold)
+			if k := detailFrom(li); k >= 0 && k < len(l) {
+				styled = boldPart(th, !plain, tok, l[:k], o.Bold) + th.Render(theme.Subtle, l[k:])
+			}
 			if placeholder {
 				// The typed part keeps the option's colour; the
 				// placeholder is dim.
@@ -268,7 +305,7 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 					if term.Width(row)+term.Width(d) <= w {
 						row += th.Render(theme.Subtle, d)
 					}
-				} else if o.Detail != "" && len(lines) == 1 {
+				} else if o.Detail != "" && len(lines) == 1 && labelEnd < 0 {
 					d := " · " + o.Detail
 					if term.Width(row)+term.Width(d) <= w {
 						row += th.Render(theme.Subtle, d)
@@ -283,7 +320,7 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 			out = append(out, indent+th.Render(theme.Subtle, term.Truncate(desc, avail)))
 		}
 	}
-	if hi < len(s.Options) {
+	if hi < len(s.Options) && !s.ArrowMarks {
 		out = append(out, more(g.Down, len(s.Options)-hi))
 	}
 	return out
