@@ -45,16 +45,26 @@ var viewCommands = map[string]MenuCommand{
 	"exit":   {Kind: "command"},
 }
 
+// viewDefaults are the descriptions of /exit and /resume when the
+// session's menu does not list them.
+var viewDefaults = map[string]string{"exit": "Exit the CLI", "resume": "Resume a past session"}
+
 // menuCommands lists the menu's commands: the session's (Options.Commands)
 // or, without them, the ones the view runs itself.
 func (h *Hub) menuCommands() []MenuCommand {
 	var list []MenuCommand
 	if h.o.Commands != nil {
 		list = h.o.Commands()
-	} else {
-		list = []MenuCommand{
-			{Name: "effort"}, {Name: "exit", Description: "Exit the CLI"}, {Name: "fast"},
-			{Name: "model"}, {Name: "resume", Description: "Resume a past session"},
+	}
+	// The view's own commands are always there, whatever the session's
+	// menu holds.
+	have := map[string]bool{}
+	for _, c := range list {
+		have[strings.ToLower(c.Name)] = true
+	}
+	for _, n := range []string{"effort", "exit", "fast", "model", "resume"} {
+		if !have[n] {
+			list = append(list, MenuCommand{Name: n, Description: viewDefaults[n]})
 		}
 	}
 	out := make([]MenuCommand, 0, len(list))
