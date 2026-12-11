@@ -23,14 +23,24 @@ type Shell struct {
 	Kind Kind   `json:"kind"`
 }
 
+// kindOf is the dialect a shell program is driven in: zsh or bash by
+// its name (zsh-5.9, mybash2), else POSIX sh.
 func kindOf(path string) Kind {
-	switch filepath.Base(path) {
-	case "bash":
-		return Bash
-	case "zsh":
+	b := filepath.Base(path)
+	switch {
+	case strings.Contains(b, "zsh"):
 		return Zsh
+	case strings.Contains(b, "bash"):
+		return Bash
 	}
 	return Posix
+}
+
+// Supported reports whether Claude Code takes shell as a bash or zsh
+// shell: its path contains "bash" or "zsh" (Claude Code 2.1.341, live:
+// $SHELL=…/mybash2 and …/zsh-5.9 are used as they are).
+func Supported(shell string) bool {
+	return strings.Contains(shell, "bash") || strings.Contains(shell, "zsh")
 }
 
 func executable(path string) bool {
@@ -42,8 +52,13 @@ func executable(path string) bool {
 }
 
 // Detect selects the shell: configured when set (any executable; a shell
-// that is neither bash nor zsh is driven as a POSIX sh), else envShell
-// ($SHELL) when it is bash or zsh, else bash, else /bin/sh.
+// that is neither bash nor zsh is driven as a POSIX sh), else Claude
+// Code 2.1.341's search (live, docs/cc-parity/captures/cc-2.1.341/shell):
+// envShell ($SHELL) when it is a bash or zsh and executable; else, when
+// $SHELL names bash, bash on PATH, then bash and zsh in /bin, /usr/bin,
+// /usr/local/bin and /opt/homebrew/bin; otherwise zsh on PATH, zsh then
+// bash in those folders, then bash on PATH. With none, /bin/sh (Claude
+// Code stops with "No suitable shell found").
 func Detect(configured, envShell string) Shell {
 	if c := strings.TrimSpace(configured); c != "" {
 		if !filepath.IsAbs(c) {
@@ -55,18 +70,54 @@ func Detect(configured, envShell string) Shell {
 			return Shell{Path: c, Kind: kindOf(c)}
 		}
 	}
-	if k := kindOf(envShell); k != Posix && executable(envShell) {
-		return Shell{Path: envShell, Kind: k}
+	var cands []string
+	if Supported(envShell) {
+		cands = append(cands, envShell)
 	}
-	for _, c := range []string{"/bin/bash", "/usr/bin/bash", "/usr/local/bin/bash", "/opt/homebrew/bin/bash"} {
-		if executable(c) {
-			return Shell{Path: c, Kind: Bash}
+	onPath := func(name string) string {
+		p, _ := exec.LookPath(name)
+		return p
+	}
+	order := []string{"zsh", "bash"}
+	preferBash := strings.Contains(envShell, "bash")
+	if preferBash {
+		order = []string{"bash", "zsh"}
+		cands = append(cands, onPath("bash"))
+	} else {
+		cands = append(cands, onPath("zsh"))
+	}
+	for _, sh := range order {
+		for _, dir := range []string{"/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"} {
+			cands = append(cands, dir+"/"+sh)
 		}
 	}
-	if p, err := exec.LookPath("bash"); err == nil && executable(p) {
-		return Shell{Path: p, Kind: Bash}
+	if !preferBash {
+		cands = append(cands, onPath("bash"))
+	}
+	for _, c := range cands {
+		if c != "" && executable(c) {
+			k := kindOf(c)
+			if k == Posix {
+				k = Bash // a $SHELL path that names bash or zsh in a folder
+			}
+			return Shell{Path: c, Kind: k}
+		}
 	}
 	return Shell{Path: "/bin/sh", Kind: Posix}
+}
+
+// EnvironmentName is Claude Code 2.1.341's "Shell:" value in the
+// environment message (live): the name of the shell commands run in,
+// then "(login shell: <name of $SHELL>)" when $SHELL is set and names
+// another program.
+func (s Shell) EnvironmentName(envShell string) string {
+	name := filepath.Base(s.Path)
+	if envShell != "" {
+		if login := filepath.Base(envShell); login != name {
+			name += " (login shell: " + login + ")"
+		}
+	}
+	return name
 }
 
 // Quote renders s as one single-quoted shell word.

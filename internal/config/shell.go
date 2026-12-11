@@ -191,11 +191,9 @@ func applyShellEnv(c *Config) {
 	}
 }
 
-// bashOrZsh reports whether a shell path or name is bash or zsh.
+// bashOrZsh reports whether Claude Code takes a CLAUDE_CODE_SHELL value
+// as bash or zsh: it contains "bash" or "zsh" (Claude Code 2.1.341).
 func bashOrZsh(shell string) bool {
-	switch filepath.Base(strings.TrimSpace(shell)) {
-	case "bash", "zsh":
-		return true
-	}
-	return false
+	s := strings.TrimSpace(shell)
+	return strings.Contains(s, "bash") || strings.Contains(s, "zsh")
 }

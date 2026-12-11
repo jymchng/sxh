@@ -94,3 +94,17 @@ func TestToolSystemNoteAndTokenCount(t *testing.T) {
 	check("request", reqs[1].Messages)
 	check("history", HistoryToMessages(st.items["ses_note"]))
 }
+
+// Claude Code 2.1.341 (live): a call to Glob or Grep, off in the
+// session, points to the shell.
+func TestUnavailableSearchTools(t *testing.T) {
+	for name, want := range map[string]string{
+		"Glob": "<tool_use_error>Error: No such tool available: Glob. Glob is not available in this session — find files with `find` via the Bash tool instead.</tool_use_error>",
+		"Grep": "<tool_use_error>Error: No such tool available: Grep. Grep is not available in this session — search file contents with `grep` via the Bash tool instead.</tool_use_error>",
+		"Nope": "<tool_use_error>Error: No such tool available: Nope</tool_use_error>",
+	} {
+		if got := UnavailableToolText(name); got != want {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}

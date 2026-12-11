@@ -591,14 +591,21 @@ func (h *Hooks) unavailableText(ctx context.Context, info TurnInfo, name string,
 }
 
 // UnavailableToolText is Claude Code 2.1.339's error result of a call to
-// a tool the session does not offer. TodoWrite, a tool Claude Code
+// a tool the session does not offer (Glob and Grep: 2.1.341's hints). TodoWrite, a tool Claude Code
 // knows but disables when its task tools (or none) are offered, gets its
 // "disabled for this session" sentence (parity harness todo,
 // 2026-12-10).
 func UnavailableToolText(name string) string {
 	text := "Error: No such tool available: " + name
-	if name == "TodoWrite" {
+	switch name {
+	case "TodoWrite":
 		text += ". " + name + " is disabled for this session, in subagents as well as here."
+	case "Glob":
+		// Claude Code 2.1.341 (live): its search tools are off, the
+		// result points to the shell.
+		text += ". Glob is not available in this session — find files with `find` via the Bash tool instead."
+	case "Grep":
+		text += ". Grep is not available in this session — search file contents with `grep` via the Bash tool instead."
 	}
 	return "<tool_use_error>" + text + "</tool_use_error>"
 }

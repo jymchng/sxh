@@ -15,7 +15,7 @@ import (
 // CACHE-12: Claude Code's environment, model and date texts.
 func TestNoticeTexts(t *testing.T) {
 	ws := t.TempDir()
-	env := EnvironmentText(ws, []string{"/extra"})
+	env := EnvironmentText(ws, []string{"/extra"}, "bash")
 	if !strings.HasPrefix(env, " - Primary working directory: "+ws+"\n - Is a git repository: false\n - Additional working directories:\n  - /extra\n - Platform: "+runtime.GOOS) {
 		t.Fatalf("environment = %q", env)
 	}
@@ -26,7 +26,7 @@ func TestNoticeTexts(t *testing.T) {
 	if err := os.Mkdir(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(EnvironmentText(sub, nil), " - Is a git repository: true\n") {
+	if !strings.Contains(EnvironmentText(sub, nil, "bash"), " - Is a git repository: true\n") {
 		t.Fatal("git repository not found from a subdirectory")
 	}
 
