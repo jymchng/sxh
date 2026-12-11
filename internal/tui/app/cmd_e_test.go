@@ -153,7 +153,7 @@ func TestScrollSpeedDialog(t *testing.T) {
 	scrollEnv(t, map[string]string{"TERM_PROGRAM": "ghostty"})
 	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
 	f.command("/scroll-speed")
-	f.mustContain("Scroll speed", "Speed: 1 line per notch (auto)", "Terminal  Ghostty · ", "Scroll to feel it")
+	f.mustContain("Scroll speed", "Speed: 1 line per notch (auto)", "Terminal:  Ghostty · ", "Scroll to feel it")
 	f.key("right")
 	f.mustContain("Speed: 2 lines per notch (auto is 1)")
 	if b := f.m.scrollBase(); b != 2 {

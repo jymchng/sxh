@@ -202,9 +202,9 @@ func (d *Dialog) body(env dialogs.Env, w, rows int) []string {
 	}
 	out := d.slider.View(env, w, rows)
 	out = append(out, "")
-	labels := [][2]string{{"Terminal", d.o.Terminal}}
+	labels := [][2]string{{"Terminal:", d.o.Terminal}}
 	if d.o.Editor != "" {
-		labels = append(labels, [2]string{"Editor", d.o.Editor})
+		labels = append(labels, [2]string{"Editor:", d.o.Editor})
 	}
 	lw := 0
 	for _, l := range labels {

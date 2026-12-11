@@ -379,6 +379,11 @@ func (m *Model) pickerOptions(l modelList) modelpick.Options {
 	}
 	if provider == l.Default.Provider && model == l.Default.Model && m.s.Info().Config["model"] == "" && m.prefs.String(prefs.Model) == "" {
 		configured = false
+	} else if model != "" && (provider != l.Default.Provider || model != l.Default.Model) {
+		// The session runs another model than the default (a model
+		// setting, ANTHROPIC_MODEL): Claude Code marks it, as a Custom
+		// model row when no list names it.
+		configured = true
 	}
 	allow := m.availableModels()
 	var models []state.ModelInfo

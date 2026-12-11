@@ -3,6 +3,8 @@ package dialogs
 import (
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/layout"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -81,6 +83,11 @@ type Tabs struct {
 	Title  string
 	Labels []string
 	Index  int
+	// Blurred: the focus is below the header (a list row, a search
+	// field). Claude Code 2.1.341 (live) draws the selected tab bold
+	// black on the suggestion colour while the header has the focus,
+	// and bold reverse video once the focus moves down.
+	Blurred bool
 }
 
 // Action applies tabs:prev/next; it reports whether the tab changed.
@@ -104,12 +111,16 @@ func (t *Tabs) View(th *theme.Theme, w int) string {
 	var b strings.Builder
 	b.WriteString("  ")
 	if t.Title != "" {
-		b.WriteString(th.Render(theme.Accent, t.Title))
+		b.WriteString(theme.Spec{Bold: true}.Render(t.Title))
 		b.WriteString(" ")
 	}
 	for i, l := range t.Labels {
 		if i == t.Index {
-			b.WriteString(th.RenderMerged(" "+l+" ", theme.SelectionBg, theme.TextStrong))
+			sel := theme.Spec{Bold: true, Reverse: true}
+			if !t.Blurred && th.Colorful() {
+				sel = theme.Spec{Bold: true, FG: ansi.IndexedColor(16), BG: th.Spec(theme.Suggestion).FG}
+			}
+			b.WriteString(sel.Render(" " + l + " "))
 		} else {
 			b.WriteString(" " + l + " ")
 		}

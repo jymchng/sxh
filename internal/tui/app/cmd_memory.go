@@ -74,13 +74,21 @@ func init() {
 			if m == nil {
 				return nil
 			}
-			return m.loadMemory(func(m *Model, data memdlg.Data, notes []string) tea.Cmd {
+			// Claude Code opens the pane at once with "Loading memory
+			// files…" and fills it when the lists arrive.
+			m.openedBy(memdlg.ID, "memory", args)
+			push := m.Push(memdlg.New(memdlg.Data{Loading: true}))
+			return tea.Batch(push, m.loadMemory(func(m *Model, data memdlg.Data, notes []string) tea.Cmd {
 				if data.Instructions == nil && data.Memory == nil {
-					return m.record("memory", args, strings.Join(notes, "\n"), recSystem, noticeLines(theme.Error, notes...))
+					m.takeOpener(memdlg.ID)
+					return tea.Batch(dialogs.Close(memdlg.ID, ""), m.record("memory", args, strings.Join(notes, "\n"), recSystem, noticeLines(theme.Error, notes...)))
 				}
-				m.openedBy(memdlg.ID, "memory", args)
-				return m.Push(memdlg.New(data))
-			})
+				data.LastPath = feature[memoryState](m, "memory").lastPath[m.sid()]
+				if d := m.memoryDialog(); d != nil {
+					d.Set(data)
+				}
+				return nil
+			}))
 		},
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
@@ -106,6 +114,18 @@ func init() {
 	recordOnClose(memdlg.ID, func(_ *Model, o *dialogOpener, _ string) (string, recOpts, bool) {
 		return "Closed memory", recSystem, true
 	})
+}
+
+// memoryState remembers, per session, the file /memory opened last
+// (Claude Code's memorySelectorLastPath): the file list starts on it.
+type memoryState struct{ lastPath map[string]string }
+
+func (m *Model) rememberMemoryPath(p string) {
+	st := feature[memoryState](m, "memory")
+	if st.lastPath == nil {
+		st.lastPath = map[string]string{}
+	}
+	st.lastPath[m.sid()] = p
 }
 
 func (m *Model) memoryDialog() *memdlg.Dialog {
@@ -165,6 +185,7 @@ func (m *Model) loadMemory(done func(m *Model, data memdlg.Data, notes []string)
 func (m *Model) refreshMemory() tea.Cmd {
 	return m.loadMemory(func(m *Model, data memdlg.Data, _ []string) tea.Cmd {
 		if d := m.memoryDialog(); d != nil {
+			data.LastPath = feature[memoryState](m, "memory").lastPath[m.sid()]
 			d.Set(data)
 		}
 		return nil
@@ -195,6 +216,10 @@ func (m *Model) memoryIntent(msg tea.Msg) tea.Cmd {
 			return nil
 		})
 	case memdlg.Open:
+		if msg.Dir {
+			return m.openMemoryFolder(msg)
+		}
+		m.rememberMemoryPath(msg.Path)
 		return m.openMemoryFile(msg)
 	}
 	return nil
@@ -216,6 +241,19 @@ func editorHint() string {
 		}
 	}
 	return "> To use a different editor, set the $EDITOR or $VISUAL environment variable."
+}
+
+// openMemoryFolder opens a memory folder as Claude Code does: it is
+// created if missing and handed to the system's file manager (xdg-open,
+// open); the pane stays open and nothing is recorded. A folder that is
+// not on this machine cannot be opened from here.
+func (m *Model) openMemoryFolder(o memdlg.Open) tea.Cmd {
+	return func() tea.Msg {
+		if err := os.MkdirAll(o.Path, 0o755); err == nil {
+			_ = openTarget(o.Path)
+		}
+		return nil
+	}
 }
 
 // openMemoryFile closes the pane and opens the file in the editor, as

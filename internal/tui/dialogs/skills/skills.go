@@ -120,7 +120,7 @@ const searchHint = "Search skills…"
 
 // New builds the dialog.
 func New(data Data) *Dialog {
-	d := &Dialog{data: data, values: map[string]string{}}
+	d := &Dialog{data: listed(data), values: map[string]string{}}
 	d.Browser = &kit.Browser{
 		PaneID:   ID,
 		Heading:  func() string { return "Skills" },
@@ -136,7 +136,21 @@ func New(data Data) *Dialog {
 }
 
 // Set replaces the data (changes made in the dialog are kept).
-func (d *Dialog) Set(data Data) { d.data = data; d.sync() }
+func (d *Dialog) Set(data Data) { d.data = listed(data); d.sync() }
+
+// listed drops the bundled skills: Claude Code 2.1.341 (live) lists only
+// the skills of the user and project folders, plugins and MCP servers
+// ("No skills yet" in a session that has only its bundled skills).
+func listed(data Data) Data {
+	var keep []Skill
+	for _, s := range data.Skills.Skills {
+		if Source(s) != "built-in" {
+			keep = append(keep, s)
+		}
+	}
+	data.Skills.Skills = keep
+	return data
+}
 
 // Saving shows "Saving…" while the app writes the settings.
 func (d *Dialog) Saving() { d.saving = true; d.Flash("Saving…", theme.Subtle) }

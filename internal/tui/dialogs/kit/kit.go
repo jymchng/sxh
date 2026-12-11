@@ -128,9 +128,11 @@ func FirstLine(s string) string {
 // Margin returns n spaces.
 func Margin(n int) string { return strings.Repeat(" ", max(n, 0)) }
 
-// Title renders a pane title row ("  Select model").
+// Title renders a pane title row ("  Select model"): bold in the
+// terminal's own colour, as Claude Code 2.1.341 draws its dialog titles
+// (live capture 2026-12-11: /model, /memory).
 func Title(env dialogs.Env, text string) string {
-	return "  " + env.Theme.Render(theme.Accent, text)
+	return "  " + theme.Spec{Bold: true}.Render(text)
 }
 
 // Dim renders text in the Subtle token.

@@ -170,6 +170,10 @@ type Permissions struct {
 	cursor  int
 	search  string
 	typing  bool // the search box has the focus
+	// header: the tab header has the focus (Claude Code 2.1.341 opens
+	// a rule tab with it, the list pointer dim); ↓ moves it to the
+	// list, ↑ on the first row back.
+	header bool
 	// add form: the rule field, then "Where should this rule be saved?"
 	adding   bool
 	addText  string
@@ -217,7 +221,7 @@ func NewPermissions(o PermissionsOptions) *Permissions {
 		// Claude Code 2.1.337's tabs with auto mode.
 		labels = []string{"Recently blocked", "Allow", "Ask", "Deny", "Auto mode", "Workspace"}
 	}
-	return &Permissions{o: o, addScope: "local", primary: o.Workspace, tabs: Tabs{Title: "Permissions", Labels: labels, Index: tabAllow}}
+	return &Permissions{header: true, o: o, addScope: "local", primary: o.Workspace, tabs: Tabs{Title: "Permissions", Labels: labels, Index: tabAllow}}
 }
 
 // SetDirs installs the working directories (workspace.roots).
@@ -407,8 +411,10 @@ func (d *Permissions) rows() []Rule {
 }
 
 // hasAdd reports whether the tab starts with "Add a new rule…".
+// hasAdd: the rule tabs lead with "Add a new rule…", hidden while a
+// search filters the list (Claude Code 2.1.341).
 func (d *Permissions) hasAdd() bool {
-	return d.tab() == tabAllow || d.tab() == tabAsk || d.tab() == tabDeny
+	return d.ruleTab() && d.search == ""
 }
 
 func (d *Permissions) count() int {
@@ -489,7 +495,7 @@ func (d *Permissions) HandleAction(env Env, a keymap.Action, key string) (bool, 
 			return true, nil
 		case keymap.SelectAccept, keymap.SelectNext:
 			if key == "enter" || key == "down" {
-				d.typing = false
+				d.typing, d.header, d.cursor = false, false, 0
 				return true, nil
 			}
 		}
@@ -514,20 +520,47 @@ func (d *Permissions) HandleAction(env Env, a keymap.Action, key string) (bool, 
 	case keymap.TabsPrev, keymap.TabsNext:
 		d.tabs.Action(a)
 		d.cursor, d.notice, d.movedTab = 0, "", true
+		d.header = d.ruleTab()
 		return true, nil
 	case keymap.SelectPrev:
+		d.notice = ""
+		if d.ruleTab() {
+			// Claude Code 2.1.341: ↑ on the first row goes back to the
+			// tab header; the list does not wrap.
+			if d.header {
+				return true, nil
+			}
+			if d.cursor == 0 {
+				d.header = true
+				return true, nil
+			}
+			d.cursor--
+			return true, nil
+		}
 		if n := d.count(); n > 0 {
 			d.cursor = (d.cursor - 1 + n) % n
 		}
-		d.notice = ""
 		return true, nil
 	case keymap.SelectNext:
+		d.notice = ""
+		if d.ruleTab() {
+			if d.header {
+				d.header, d.cursor = false, 0
+				return true, nil
+			}
+			if n := d.count(); d.cursor < n-1 {
+				d.cursor++
+			}
+			return true, nil
+		}
 		if n := d.count(); n > 0 {
 			d.cursor = (d.cursor + 1) % n
 		}
-		d.notice = ""
 		return true, nil
 	case keymap.SelectAccept:
+		if d.ruleTab() && d.header {
+			return true, nil
+		}
 		return true, d.activate(env)
 	}
 	return true, nil
@@ -716,6 +749,11 @@ func (d *Permissions) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 			return true, nil
 		}
 		return false, nil
+	case d.ruleTab() && msg.Text != "" && msg.String() != "space" && d.pick == nil && d.confirm == "":
+		// Claude Code 2.1.341: typing on a rule tab goes to its search
+		// field.
+		d.typing, d.search = true, ""
+		field = &d.search
 	default:
 		return false, nil
 	}
@@ -785,6 +823,7 @@ func (d *Permissions) View(env Env, w, h int) []string {
 		return rows
 	}
 	th, g := env.Theme, env.Glyphs
+	d.tabs.Blurred = !(d.ruleTab() && d.header && !d.typing && !d.adding && d.pick == nil)
 	body := []string{d.tabs.View(th, w), ""}
 	var list []string // the rows (cut first when short)
 	mode := ""
@@ -852,16 +891,9 @@ func (d *Permissions) View(env Env, w, h int) []string {
 			// Claude Code 2.1.337's Allow tab in auto mode.
 			intro = "sxh won't ask for these. Rules off in auto mode aren't listed."
 		}
-		body = append(body, "  "+intro)
-		if mode != "" {
-			m := "  " + th.Render(theme.Subtle, "Mode: "+mode)
-			if d.list != nil && d.list.ModeSource == "parent" {
-				m += th.Render(theme.Subtle, " (inherited from the parent session)")
-			}
-			body = append(body, m)
-		}
-		body = append(body, "")
+		body = append(body, "  "+intro, "")
 		body = append(body, d.searchBox(env, w)...)
+		body = append(body, "")
 		if d.hasAdd() {
 			list = append(list, d.row(env, 0, "Add a new rule"+g.Ellipsis, w))
 		}
@@ -875,7 +907,7 @@ func (d *Permissions) View(env Env, w, h int) []string {
 			list = append(list, d.row(env, i+off, label, w))
 		}
 		if len(rows) == 0 && d.search != "" {
-			list = append(list, "    "+th.Render(theme.Subtle, "No rules match"))
+			list = append(list, "  "+th.Render(theme.Subtle, `No rules match "`+term.Sanitize(d.search, term.Inline)+`"`))
 		}
 	}
 	if d.err != "" {
@@ -900,7 +932,9 @@ func (d *Permissions) View(env Env, w, h int) []string {
 	case d.tab() == tabWorkspace:
 		hint = "↑/↓ to navigate · ←/→ to switch · enter to select · esc to close"
 	case d.typing:
-		hint = "Type to filter · enter to keep · esc to clear"
+		hint = "esc to clear"
+	case d.ruleTab() && !d.header:
+		hint = "←/→ to switch · / to search · enter to select · esc to close"
 	case d.sent:
 		hint = "Saving…"
 	}
@@ -922,7 +956,15 @@ func (d *Permissions) View(env Env, w, h int) []string {
 
 func (d *Permissions) row(env Env, i int, label string, w int) string {
 	th, g := env.Theme, env.Glyphs
+	if i == d.cursor && d.ruleTab() && (d.header || d.typing) {
+		// The list keeps a dim pointer while the header or the search
+		// field has the focus (Claude Code 2.1.341).
+		return "  " + th.Render(theme.Subtle, g.Prompt) + " " + term.Truncate(label, max1(w-4))
+	}
 	if i == d.cursor && !d.typing {
+		if d.ruleTab() {
+			return "  " + th.Render(theme.Suggestion, g.Prompt) + " " + th.Render(theme.Suggestion, term.Truncate(label, max1(w-4)))
+		}
 		return "  " + th.Render(theme.Suggestion, g.Prompt) + " " + term.Truncate(label, max1(w-4))
 	}
 	return "    " + term.Truncate(label, max1(w-4))
@@ -1067,24 +1109,19 @@ func truncateRunes(s string, n int, ellipsis string) string {
 	return string(r[:n-1]) + ellipsis
 }
 
-// searchBox is the rounded search field (tui/27).
+// searchBox is Claude Code 2.1.341's search line: "⌕ type to search"
+// dim when empty; while typing, the glyph in the suggestion colour, the
+// text and a reverse-video caret; the kept text dim once the focus
+// leaves it.
 func (d *Permissions) searchBox(env Env, w int) []string {
 	th, g := env.Theme, env.Glyphs
-	inner := max1(w - 6)
-	text := g.Search + " "
-	if d.search == "" && !d.typing {
-		text += th.Render(theme.Subtle, "Search…")
-	} else {
-		text += d.search
-		if d.typing {
-			text += "▏"
-		}
+	switch {
+	case d.typing:
+		return []string{"  " + term.Truncate(th.Render(theme.Suggestion, g.Search)+" "+d.search+theme.Spec{Reverse: true}.Render(" "), max1(w-2))}
+	case d.search == "":
+		return []string{"  " + th.Render(theme.Subtle, term.Truncate(g.Search+" type to search", max1(w-2)))}
 	}
-	return []string{
-		"  " + g.RoundTL + strings.Repeat(g.BoxH, inner+2) + g.RoundTR,
-		"  " + g.BoxV + " " + term.PadRight(term.Truncate(text, inner), inner) + " " + g.BoxV,
-		"  " + g.RoundBL + strings.Repeat(g.BoxH, inner+2) + g.RoundBR,
-	}
+	return []string{"  " + th.Render(theme.Subtle, term.Truncate(g.Search+" "+d.search, max1(w-2)))}
 }
 
 // ruleSource names where a rule comes from.
@@ -1143,4 +1180,11 @@ func (d *Permissions) overlayView(env Env, w, h int) ([]string, bool) {
 		}
 	}
 	return Frame{RuleTok: theme.Rule, Margin: 2, Hint: hint}.Render(env, body, w, h), true
+}
+
+// ruleTab reports the Allow, Ask and Deny tabs (a rule list with its
+// search field).
+func (d *Permissions) ruleTab() bool {
+	t := d.tab()
+	return t == tabAllow || t == tabAsk || t == tabDeny
 }

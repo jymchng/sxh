@@ -201,10 +201,10 @@ func TestDaemonRememberThenMemory(t *testing.T) {
 	if f.topID() != "memory" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	// The project's AGENTS.md is loaded; Enter opens it in the editor
-	// and closes the dialog.
+	// The project's AGENTS.md is loaded, so it is listed first and has
+	// the focus (Claude Code 2.1.341); Enter opens it in the editor and
+	// closes the dialog.
 	f.mustContain("Memory", "Auto-memory", "Project instructions", "Open auto-memory folder")
-	f.key("down")
 	f.key("enter")
 	if len(*ran) != 1 || (*ran)[0].Args[len((*ran)[0].Args)-1] != filepath.Join(f.ws, "AGENTS.md") {
 		t.Fatalf("editor runs %d (%v)", len(*ran), *ran)
@@ -220,13 +220,19 @@ func TestDaemonRememberThenMemory(t *testing.T) {
 	if raw, err := os.ReadFile(filepath.Join(list.Roots["project"], "MEMORY.md")); err != nil || !strings.Contains(string(raw), "prefer tabs over spaces") {
 		t.Fatalf("project MEMORY.md on disk: %q, %v", raw, err)
 	}
+	// "Open auto-memory folder" hands the folder to the system opener
+	// and keeps the dialog open (Claude Code 2.1.341).
+	var opened []string
+	prev := openTarget
+	openTarget = func(s string) error { opened = append(opened, s); return nil }
+	t.Cleanup(func() { openTarget = prev })
 	f.command("/memory")
-	for i := 0; i < 5; i++ {
+	for i := 0; i < 8 && !strings.Contains(f.screen(), "❯ Open auto-memory folder"); i++ {
 		f.key("down")
 	}
 	f.key("enter")
-	if n := len(*ran); n != 2 || (*ran)[1].Args[len((*ran)[1].Args)-1] != list.Roots["project"] {
-		t.Fatalf("editor for the folder: %v", *ran)
+	if len(opened) != 1 || opened[0] != list.Roots["project"] || len(*ran) != 1 || f.topID() != "memory" {
+		t.Fatalf("folder: opened %v, editor %v, top %q", opened, *ran, f.topID())
 	}
 }
 
