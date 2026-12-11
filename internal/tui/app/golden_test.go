@@ -109,17 +109,20 @@ func TestGoldenScreens(t *testing.T) {
 
 func TestTooSmallNotice(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
+	// TERM-11 (owner decision 2026-12-11): no minimum size, as Claude
+	// Code 2.1.341: a 36x9 terminal still draws the conversation, the
+	// composer block cut to half the rows less one (3: no footer).
 	f.send(tea.WindowSizeMsg{Width: 36, Height: 9})
 	f.checkFrame()
-	golden(t, "too-small_36x9.plain", f.screen()+"\n")
-	// Only ctrl+c (twice) works below the minimum size.
+	golden(t, "small_36x9.plain", f.screen()+"\n")
 	f.typeText("hello")
-	if !f.m.comp.Empty() {
-		t.Fatal("typing should be ignored below the minimum size")
+	if f.m.comp.Value() != "hello" {
+		t.Fatal("typing works on a small terminal")
 	}
 	f.key("ctrl+c")
 	f.key("ctrl+c")
+	f.key("ctrl+c")
 	if !f.m.quiting {
-		t.Fatal("double ctrl+c should exit below the minimum size")
+		t.Fatal("ctrl+c twice exits")
 	}
 }

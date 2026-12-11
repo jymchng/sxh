@@ -1,3 +1,4 @@
+
 ▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  ~/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀
@@ -9,7 +10,6 @@
    ├ Inspect long file boundaries
    └ List project functions · 1.8k tokens
      ⎿  Waiting for approval: wc -l long.txt (↓ to manage)
-
 
 ────────────────────────────────────────────────────────────────────────────────
  Bash command · from the Explore agent

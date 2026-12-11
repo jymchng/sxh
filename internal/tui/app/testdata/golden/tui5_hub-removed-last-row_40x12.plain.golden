@@ -1,10 +1,10 @@
 
-  Needs input
-  ✻ refactor parser    approval ×1   20m
-
   Working
   · lint pass        Running gola…    9m
   · docs sweep    … ↳2 (1 running)    5m
+
+  Completed
+❯ ∙ calc-mod         idle            58m
 
 ────────────────────────────────────────
 ❯ describe a task for a new session

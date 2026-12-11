@@ -1,3 +1,4 @@
+
 [38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxh-daemon v0.1.0[m
 [38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246m~/src/calc[m
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m
@@ -7,7 +8,6 @@
 
 [38;5;246m●[m [38;5;231mRunning python -m pytest -q --cov=calc --cov-report=term-missing tests/[m
   [38;5;246m⎿[m  [38;5;246m$ python -m pytest -q --cov=calc --cov-report=term-missing tests/[m
-
 
 
 

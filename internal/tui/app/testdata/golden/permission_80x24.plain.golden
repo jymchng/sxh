@@ -1,3 +1,4 @@
+
 ▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  ~/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀
@@ -7,7 +8,6 @@
 
 ● Running python -m pytest -q --cov=calc --cov-report=term-missing tests/
   ⎿  $ python -m pytest -q --cov=calc --cov-report=term-missing tests/
-
 
 
 

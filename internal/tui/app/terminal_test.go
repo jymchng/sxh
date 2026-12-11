@@ -217,7 +217,7 @@ func TestFocusCommand(t *testing.T) {
 	}
 	f.typeText("/focus")
 	f.key("enter")
-	if scr = f.screen(); !strings.Contains(scr, "Focus view disabled") || !strings.Contains(scr, "question 1") {
+	if scr = f.screen(); !strings.Contains(scr, "Focus view disabled") || !strings.Contains(scr, "answer 1 first") {
 		t.Fatalf("/focus again restores:\n%s", scr)
 	}
 	// Persisted as sxhTui.focusView in the user settings.
