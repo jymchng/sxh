@@ -22,8 +22,8 @@ func TestHubMultilineDispatch(t *testing.T) {
 	term.WaitFor("/hub")
 	term.Send(harness.KeyEnter)
 	term.WaitFor(hubPlaceholder)
-	// New sessions default to a git worktree (HUB-10, Claude Code 2.1.341).
-	term.WaitFor("new worktree")
+	// The header names what new sessions start with (HUB-10, Claude Code 2.1.341).
+	term.WaitFor("New sessions:")
 
 	term.Type("hub-alpha")
 	term.WaitFor("hub-alpha")
