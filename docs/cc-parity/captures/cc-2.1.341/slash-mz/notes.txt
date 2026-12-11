@@ -182,7 +182,7 @@ Invalid tool schemas (cc-bad-<mode>-*, sx-bad-<mode>-*; 2026-12-11)
   CHANGELOG.md URL, 67224060 the github.com link, 72636766 "See the full
   changelog at: ", "Release notes", "All versions", "show-all".
 
-Workspace trust prompt (2026-12-11, commands-audit.md section 13.2, CMD-110)
+Workspace trust prompt (2026-12-11, commands-audit.md section 13.2, CMD-111)
 ============================================================================
 
 Same isolation as above, except that each run started in a new folder
@@ -216,8 +216,8 @@ Window 120x45 unless the name ends in -60 (60x50).
 
 Files
   cc-trust-<kind>             Claude Code 2.1.341
-  sx-before-trust-<kind>      sxh at d8287cda (before CMD-110)
-  sx-after-trust-<kind>       sxh after CMD-110 (branch head)
+  sx-before-trust-<kind>      sxh at d8287cda (before CMD-111)
+  sx-after-trust-<kind>       sxh after CMD-111 (branch head)
   cc-trust-hooks-60, cc-trust-perms2-60, sx-*-trust-*-60: narrow windows
   cc-trustkey-esc, -enter, -digit: Esc, Enter (on the default No) and "2";
     Esc and Enter end with "Claude Code didn't start because this folder
@@ -229,7 +229,7 @@ Files
   cc-trust-mcp-yes: Down, Enter in the mcp folder: the MCP approval
     ("New MCP server found in this project: proj")
   cc-trust-mcp-yes-digit: "1" in that dialog: nothing happens
-  sx-after-trust-mcp-yes: the same in sxh after CMD-110 ("1" pressed too)
+  sx-after-trust-mcp-yes: the same in sxh after CMD-111 ("1" pressed too)
   .txt is the plain screen (tmux capture-pane -p), .raw keeps the colours
   (-e). The home path, the host name and the dummy key were replaced with
   same-length placeholders.

@@ -6530,7 +6530,7 @@
     "status": "done",
     "tests": "internal/tui/app: TestReleaseNotes, TestReleaseNotesLongListScrolls, TestReleaseNotesParseTheRepositoryChangelog, golden release-notes"
   },
-  "CMD-110": {
+  "CMD-111": {
     "impl": "internal/tui/dialogs/trust.go (trustBlock, joinList; View and TrustText); internal/trust/disclosures.go (env_sources, status line as a hook, home folder skipped); docs/protocol/permissions.md (env_sources); internal/trust/listing.go (home folder skipped); cmd/sxh/trust.go (trustRefused); internal/tui/dialogs/trust.go MCPApproval (title, docs sentence, no numbers)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-trust-*, sx-trust-*, sx-after-trust-*)",
     "status": "done",

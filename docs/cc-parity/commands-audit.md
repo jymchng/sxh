@@ -2339,7 +2339,7 @@ folder inside a repository), `home`, `mcp` (`.mcp.json`), `mcpall`
 `hookenv`, `twofiles`, `automem`, `plainset` (a settings file with
 neither), `instr` (`CLAUDE.md`), `skills`, `commands`, `all`.
 
-| What | Claude Code 2.1.341 | sxh before | sxh now (CMD-110) |
+| What | Claude Code 2.1.341 | sxh before | sxh now (CMD-111) |
 |---|---|---|---|
 | Options, default, keys | `❯ No, exit` / `Yes, I trust this folder`, No focused, no numbers (`2` does nothing), `enter to confirm · esc to cancel` | same | same |
 | Esc, or Enter on No | exits 0 after writing `` `\n`Claude Code didn't start because this folder isn't trusted.`\n`Run claude again and choose Yes, or run it in another folder. `` to stderr (`cc-trustkey-esc`, `-enter`) | exited 0 silently | the same two lines with sxh's name (also after the linear interface's No) |
