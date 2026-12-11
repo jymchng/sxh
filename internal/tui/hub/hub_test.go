@@ -722,3 +722,63 @@ func TestHubLoneRowKeepsSections(t *testing.T) {
 		t.Errorf("two rows keep the explanations:\n%s", out)
 	}
 }
+
+// HUB-16: Claude Code 2.1.341's rows by height (live, 100 columns,
+// hub-footer-menu.txt): the screen's first row is empty; a short list
+// keeps its rows and the header gives way from the top (a notice cut in
+// part, or a header with one row left, shows empty rows); one session
+// keeps its sections, the rows above it going first when more than two
+// are missing.
+func TestHubLayoutByHeight(t *testing.T) {
+	e := env(term.Unicode)
+	o := headerOptions()
+	o.Intent, o.CanSubmit, o.CameFrom, o.Moved = true, true, "a", true
+	h := New(o)
+	h.SetOverview([]Entry{{SessionID: "a", Name: "first prompt", Status: StatusIdle, TurnID: "t", TurnStatus: "COMPLETED", Activity: "OK.", AttachedClients: 1, NeedsInput: true, CreatedAt: t0.Add(-time.Minute)}}, "", t0, false)
+	top := func(hgt, n int) []string {
+		lines := strings.Split(plain(h.View(e, 100, hgt)), "\n")
+		for i := range lines {
+			lines[i] = strings.TrimSpace(lines[i])
+			if r := []rune(lines[i]); len(r) > 12 {
+				lines[i] = strings.TrimSpace(string(r[:12]))
+			}
+		}
+		return lines[:n]
+	}
+	for _, c := range []struct {
+		hgt  int
+		want string
+	}{
+		{25, "|▄▀▀▀ ▀▄ ▄▀ █|▀▀▄   █   █▀|▀▀▀  ▄▀ ▀▄ ▀||Your session"},
+		{23, "▀▀▄   █   █▀|▀▀▀  ▄▀ ▀▄ ▀||Your session|keep it runn"},
+		{22, "||Your session|keep it runn|"},
+		{20, "Your session|keep it runn||Needs input"},
+		{19, "||Needs input|Sessions tha|❯ ✻ first pr"},
+		{17, "|Needs input|Sessions tha|❯ ✻ first pr||Working|Sessions at||Completed||A different"},
+		{16, "|❯ ✻ first pr||Working|Sessions at||Completed|Finished ses||A different"},
+		{12, "|❯ ✻ first pr||Working||A different"},
+	} {
+		n := strings.Count(c.want, "|") + 1
+		if got := strings.Join(top(c.hgt, n), "|"); got != c.want {
+			t.Errorf("one session at %d rows:\n got %q\nwant %q", c.hgt, got, c.want)
+		}
+	}
+	h.SetOverview([]Entry{
+		{SessionID: "a", Name: "first prompt", Status: StatusIdle, TurnID: "t", TurnStatus: "COMPLETED", Activity: "OK.", AttachedClients: 1, NeedsInput: true, CreatedAt: t0.Add(-time.Minute)},
+		{SessionID: "b", Name: "another task", Status: StatusIdle, TurnID: "t", TurnStatus: "COMPLETED", Activity: "OK.", CreatedAt: t0.Add(-time.Minute)},
+	}, "", t0, false)
+	for _, c := range []struct {
+		hgt  int
+		want string
+	}{
+		{20, "|▄▀▀▀ ▀▄ ▄▀ █|▀▀▄   █   █▀|▀▀▀  ▄▀ ▀▄ ▀||Your session"},
+		{16, "|1 awaiting i||Your session|keep it runn||Needs input"},
+		{14, "|Your session|keep it runn||Needs input"},
+		{12, "||Needs input"},
+	} {
+		n := strings.Count(c.want, "|") + 1
+		if got := strings.Join(top(c.hgt, n), "|"); got != c.want {
+			t.Errorf("two sessions at %d rows:\n got %q\nwant %q", c.hgt, got, c.want)
+		}
+	}
+}

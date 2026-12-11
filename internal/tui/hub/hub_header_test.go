@@ -28,13 +28,15 @@ func headerOptions() Options {
 // product and version, `New sessions: <model> · <effort> effort ·
 // <cwd>` and the counts; the workspace takes its own row when it does
 // not fit beside the line; below 70 columns no logo; when the list needs
-// the rows only the counts.
+// the rows only the counts; the screen's first row stays empty (live,
+// hub-footer-menu.txt).
 func TestHubHeaderAsClaudeCode(t *testing.T) {
 	h, e := newHub(headerOptions())
 	h.SetOverview(nil, "", t0, false)
 	out := plain(h.View(e, 140, 40))
 	lines := strings.Split(out, "\n")
 	for i, want := range []string{
+		"",
 		"▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.83 · sxh-daemon v0.1.83",
 		" ▀▀▄   █   █▀▀▄  New sessions: Opus 5.5 · medium effort · /home/dev/src/calculator-service/backend",
 		"▀▀▀  ▄▀ ▀▄ ▀  ▀  nothing running · refreshing every 2s",
@@ -53,7 +55,7 @@ func TestHubHeaderAsClaudeCode(t *testing.T) {
 	}
 	// Below 70 columns no logo.
 	out = plain(h.View(e, 60, 20))
-	if !strings.HasPrefix(out, "sxh v0.1.83 · sxh-daemon v0.1.83\nNew sessions: Opus 5.5 · medium effort\n/home/dev/src/calculator-service/backend\n") {
+	if !strings.HasPrefix(out, "\nsxh v0.1.83 · sxh-daemon v0.1.83\nNew sessions: Opus 5.5 · medium effort\n/home/dev/src/calculator-service/backend\n") {
 		t.Fatalf("60x20:\n%s", out)
 	}
 	// Narrower: `Opus 5.5 · medium effort`, then `Opus 5.5`.
@@ -65,7 +67,7 @@ func TestHubHeaderAsClaudeCode(t *testing.T) {
 	}
 	// Few rows: the counts line only.
 	out = plain(h.View(e, 100, 14))
-	if !strings.HasPrefix(out, "nothing running") || strings.Contains(out, "New sessions") {
+	if !strings.HasPrefix(out, "\nnothing running") || strings.Contains(out, "New sessions") {
 		t.Fatalf("100x14:\n%s", out)
 	}
 }

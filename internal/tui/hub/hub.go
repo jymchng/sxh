@@ -3139,7 +3139,7 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 		h.cur.x, h.cur.y, h.cur.ok = cx, avail+1+cy, true
 	}
 
-	head := h.header(env, w, hgt)
+	head, nh, nn := h.header(env, w, hgt)
 	var peek []string
 	if peekFits {
 		maxPeek := hgt * 2 / 5
@@ -3154,6 +3154,14 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 				h.cur.x, h.cur.y, h.cur.ok = px, avail-len(peek)+py, true
 			}
 		}
+	}
+	if nat, ok := h.naturalList(env, w, now); ok && len(peek) == 0 && h.mode != "form" && !h.helpOpen && len(head)+nat > avail {
+		// Claude Code 2.1.341 (live, hub-footer-menu.txt): a short list
+		// keeps its rows and the header gives way from the top, one
+		// row always left.
+		head = clipHead(head, nh, nn, max(avail-nat, 1))
+	} else if nn > 0 && hgt < 16 {
+		head = append(head[:len(head)-nn-2], "")
 	}
 	if len(head) > avail-len(peek) {
 		head = head[:max(avail-len(peek), 0)]
@@ -3197,7 +3205,7 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 // sessions line with the workspace (on its own row when it does not fit
 // beside it) and the counts; only the counts when the list needs the
 // rows (compactHeader).
-func (h *Hub) header(env dialogs.Env, w, hgt int) []string {
+func (h *Hub) header(env dialogs.Env, w, hgt int) (head []string, nh, nn int) {
 	th, g := env.Theme, env.Glyphs
 	sep := " " + g.Sep + " "
 	counts := h.countsLine()
@@ -3269,14 +3277,75 @@ func (h *Hub) header(env dialogs.Env, w, hgt int) []string {
 	for i, l := range lines {
 		lines[i] = term.Truncate(l, w)
 	}
-	if b := h.movedNotice(sep); b != "" && hgt >= 16 {
+	// Claude Code 2.1.341 leaves the screen's first row empty.
+	nh = len(lines)
+	lines = append([]string{""}, lines...)
+	if b := h.movedNotice(sep); b != "" {
 		// Claude Code wraps it at words, indented.
 		lines = append(lines, "")
 		for _, l := range term.Wrap(b, max(w-2, 10)) {
 			lines = append(lines, "  "+th.Render(theme.Subtle, strings.TrimRight(l, " ")))
+			nn++
 		}
 	}
-	return append(lines, "")
+	return append(lines, ""), nh, nn
+}
+
+// clipHead keeps the last n rows of the header block (an empty row, nh
+// header rows, then an empty row, nn notice rows and an empty row when
+// there is a notice, and a last empty row), as Claude Code 2.1.341 cuts
+// it from the top when the list needs the rows: a notice cut in part
+// leaves empty rows, and so does a header with one row left.
+func clipHead(head []string, nh, nn, n int) []string {
+	if n >= len(head) {
+		return head
+	}
+	cut := len(head) - n
+	out := append([]string{}, head[cut:]...)
+	blank := func(from, to int) { // head indexes [from, to)
+		for i := max(from, cut); i < to; i++ {
+			out[i-cut] = ""
+		}
+	}
+	if left := 1 + nh - cut; left > 0 && left < 2 {
+		blank(1, 1+nh)
+	}
+	if nn > 0 {
+		start := 1 + nh + 1
+		if cut > start {
+			blank(start, start+nn)
+		}
+	}
+	return out
+}
+
+// naturalList is the list's height when nothing folds, and whether it
+// gives way to the header (Claude Code 2.1.341: a list that fits on its
+// own, or one session in the explained sections; the explained sections
+// without a session keep the header first).
+func (h *Hub) naturalList(env dialogs.Env, w int, now time.Time) (int, bool) {
+	if len(h.entries) == 0 || h.mode == "find" {
+		return 0, false
+	}
+	rows := h.syncSel()
+	if len(rows) == 0 {
+		return 0, false
+	}
+	if one := h.loneRow(rows); one != nil {
+		n := 0
+		for _, g := range []Group{GroupNeedsYou, GroupRunning, GroupIdle} {
+			n += 2 + len(term.Wrap(groupHelp[g], max(w-4, 10)))
+		}
+		n += 1 + len(term.Wrap(h.emptyText(), max(w-4, 10))) + 1
+		return n, true
+	}
+	if len(rows) > 40 {
+		return 0, false
+	}
+	vis := append([]string(nil), h.visible...)
+	lines, _ := h.listView(env, w, 1<<10, now)
+	h.visible = vis
+	return len(lines), true
 }
 
 // compactHeader is Claude Code 2.1.341's rule (agents view `Zs`): the
@@ -3771,6 +3840,7 @@ func indexIn(rows []*Entry, id string) int {
 func (h *Hub) emptyView(env dialogs.Env, w, room int, one *listRow, now time.Time) []string {
 	th := env.Theme
 	var out []string
+	rowAt := 0
 	for _, g := range []Group{GroupNeedsYou, GroupRunning, GroupIdle} {
 		head := "  " + theme.Spec{Bold: true}.Render(g.String())
 		if one != nil {
@@ -3781,16 +3851,13 @@ func (h *Hub) emptyView(env dialogs.Env, w, room int, one *listRow, now time.Tim
 			out = append(out, "  "+th.Render(theme.Subtle, l))
 		}
 		if one != nil && one.sec == g.key() {
+			rowAt = len(out)
 			out = append(out, h.rowView(env, *one, w, now, spinning(one.e, now), h.sharedWorkspaces()))
 			h.visible = append(h.visible, one.key)
 		}
 		out = append(out, "")
 	}
-	// Claude Code 2.1.341's paragraph (capture 83), "sxh" for "Claude".
-	expl := "A different way to work with sxh: hand off a bigger task than you would chat through, and sxh organizes it in the sections above so you know when it needs you."
-	if h.loading {
-		expl = "Loading sessions from sxh-daemon…"
-	}
+	expl := h.emptyText()
 	// Claude Code puts its paragraph at the bottom of the list, one
 	// empty row above the input. When rows are short it keeps the
 	// paragraph and cuts the groups from the bottom, one empty row above
@@ -3802,21 +3869,41 @@ func (h *Hub) emptyView(env dialogs.Env, w, room int, one *listRow, now time.Tim
 	}
 	if len(out)+len(para)+1 > room {
 		if keep := room - len(para) - 2; keep > 0 {
-			out = out[:keep]
+			if one != nil && len(out)-keep > 2 {
+				// Claude Code 2.1.341 (live): short of more than two
+				// rows, the rows above the session go first.
+				out = out[rowAt:]
+			}
+			out = out[:min(keep, len(out))]
 			for len(out) > 0 && out[len(out)-1] == "" {
 				out = out[:len(out)-1]
 			}
 		} else {
-			if len(out) > room {
-				out = out[:room]
+			if one != nil && len(para)+1 <= room {
+				// Claude Code 2.1.341 (live, one session at 100x8):
+				// the paragraph stays, the sections go.
+				out = out[:0]
+			} else {
+				if len(out) > room {
+					out = out[:room]
+				}
+				return out
 			}
-			return out
 		}
 	}
 	for len(out)+len(para)+1 < room {
 		out = append(out, "")
 	}
 	return append(append(out, para...), "")
+}
+
+// emptyText is Claude Code 2.1.341's paragraph under the explained
+// sections (capture 83), "sxh" for "Claude".
+func (h *Hub) emptyText() string {
+	if h.loading {
+		return "Loading sessions from sxh-daemon…"
+	}
+	return "A different way to work with sxh: hand off a bigger task than you would chat through, and sxh organizes it in the sections above so you know when it needs you."
 }
 
 // loneRow is the only session row when the list holds one session in
