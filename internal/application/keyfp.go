@@ -20,22 +20,28 @@ const ConfigAPIKeyFingerprint = "api_key_fp"
 // KeyFingerprint is a short salted hash of the API key the session's
 // provider sends now: the first 12 hex digits of SHA-256 over a fixed
 // tag, the session ID (the salt) and the key. The key itself is never
-// stored or returned. "" when the provider's key does not come from an
-// environment variable (an apiKeyHelper, a header, none) or is unset.
+// stored or returned. "" when the provider's key comes from neither an
+// environment variable nor the store (an apiKeyHelper, a header, none).
 func (s *Services) KeyFingerprint(ctx context.Context, sess *session.Session) string {
 	if sess == nil || s.cfg == nil {
 		return ""
 	}
 	provName, _ := s.ModelSelection(sess)
 	pc, ok := s.cfg.Providers.Registry[provName]
-	if !ok || pc.APIKeyEnv == "" || pc.APIKeyHelper != "" {
+	if !ok || pc.APIKeyHelper != "" || (pc.Type != "openai" && pc.Type != "anthropic") {
 		return ""
 	}
 	lookup := os.LookupEnv
 	if e := s.SessionNetEnv(ctx, sess); e != nil && e.Lookup() != nil {
 		lookup = e.Lookup()
 	}
-	return keyFingerprint(sess.ID, pc.APIKeyFrom(lookup))
+	key := pc.APIKeyFrom(lookup)
+	if key == "" {
+		// The key `sxh auth set` stored, which requests then use.
+		target, _ := pc.KeyOrigin(lookup)
+		key, _, _ = s.keys.storedFor(ctx, provName, target, false)
+	}
+	return keyFingerprint(sess.ID, key)
 }
 
 func keyFingerprint(salt, key string) string {

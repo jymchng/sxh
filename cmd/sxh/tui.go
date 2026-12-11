@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/credstore"
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"io"
@@ -252,6 +253,9 @@ func helpWidth(out io.Writer) int {
 
 func main() {
 	envx.ApplyTmpDir()
+	// A key stored with `sxh auth set` selects its provider when none
+	// is configured (config.LoadRuntime), as in sxh-daemon.
+	config.StoredKey = credstore.Probe
 	os.Exit(dispatch(os.Args[1:]))
 }
 
@@ -377,7 +381,7 @@ func launch(o *options) int {
 
 	// First run without a model provider: say so instead of running
 	// prompts that cannot be answered.
-	setup := firstRun(ctx, link, tcaps.Home)
+	setup, noKey := firstRun(ctx, link, tcaps.Home)
 	firstStart := !onboardingDone()
 	recordStartup(setup == "")
 	if setup != "" && (o.print || tcaps.Linear) {
@@ -661,7 +665,7 @@ func launch(o *options) int {
 		Model:         snap.Session.Config["model"],
 		Provider:      snap.Session.Config["provider"],
 		Cwd:           term.HomeRel(snap.Session.WorkspacePath, tcaps.Home),
-		Notice:        setup,
+		Notice:        firstNonEmpty(setup, noKey),
 	}
 	safeExit := ""
 	if safe {

@@ -603,6 +603,10 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	if why := daemonStateOf(q); why != "" {
 		return set(Deny, SourceProtected, "", why)
 	}
+	// The stored API keys: never read or written by a file tool.
+	if why := secretFileCall(q); why != "" {
+		return set(Deny, SourceProtected, "", why)
+	}
 
 	// 1. explicit deny, anywhere.
 	isDeny := func(r PolicyRule) bool { return r.Effect == Deny }

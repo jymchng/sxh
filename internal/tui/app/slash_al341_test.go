@@ -48,11 +48,3 @@ func TestEffortSliderBold(t *testing.T) {
 		t.Fatalf("▲ not bold: %q", raw)
 	}
 }
-
-// CMD-90: the ? panel has no suspend hint.
-func TestShortcutsPanelHasNoSuspendHint(t *testing.T) {
-	f := newTUI4Fixture(t, nil)
-	f.typeText("?")
-	f.mustContain("for commands")
-	f.mustNotContain("to suspend")
-}

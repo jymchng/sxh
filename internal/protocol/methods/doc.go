@@ -20,7 +20,7 @@
 //   - workers: [WorkerList], [WorkerGet], [WorkerCancel];
 //   - tools: [ToolsList], [ToolsGet];
 //   - runtime: [RuntimeAuth], [RuntimeHealth], [RuntimeStatus],
-//     [RuntimeShutdown], [RuntimeRestart], [RuntimeCapabilities],
+//     [RuntimeShutdown], [RuntimeRestart], [RuntimeKeys], [RuntimeCapabilities],
 //     [RuntimeHeapdump].
 //
 // [NotifyEvent] ("event") is the server-to-client notification that

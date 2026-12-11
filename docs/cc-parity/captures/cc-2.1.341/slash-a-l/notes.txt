@@ -1,0 +1,71 @@
+Slash commands a-l, Claude Code 2.1.341 against sxh, live side by side (2026-12-10/11)
+
+How the captures were made
+- Two tmux panes on a private socket (tmux -S <short path>), 120x45:
+  "cw" runs Claude Code 2.1.341, "sw" runs sxh from branch
+  worktree-agent-slashal (its own sxh-daemon, fresh state directory).
+- Claude Code ran under env -i with HOME and CLAUDE_CONFIG_DIR set to
+  fresh temporary directories, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1,
+  ANTHROPIC_BASE_URL pointing at a local parity stub on 127.0.0.1 (it
+  answers every prompt with "OK."), HTTPS_PROXY=http://127.0.0.1:9,
+  NO_PROXY=127.0.0.1,localhost, ANTHROPIC_API_KEY=sk-ant-dummy. Never
+  logged in. Model claude-opus-5-5 in both.
+- Each workspace is a fresh directory (sxh's in a git repository for
+  /diff, /fork and /branch). One prompt ("hello there") first, so
+  commands that need a conversation have one.
+- A batch script typed each command (with and without arguments) in
+  both panes, waited, captured the pane with `capture-pane -p` (and -e
+  for colours), and pressed Esc. Raw batches: b1.txt ... b11.txt, each
+  section headed "=== cw: <command>" or "=== sw: <command>".
+- menu-cw.u / menu-sw.u: the "/" menu listing (typed "/" and paged
+  down); hints.txt: each command typed with a trailing space, the
+  composer line showing the argument hint; cfghelp-*.txt: `/config
+  help`; full-*.txt and full2-*.txt: whole-screen captures; notes.md:
+  running notes taken during the comparison.
+- cc-outputs.txt and cc-dialogs.txt are extracted from the raw batches
+  by a script: every Claude Code command row with its output, and every
+  Claude Code dialog pane (the rows under the ▔ rule). sxh-before-
+  outputs.txt is the same extraction for sxh before the fixes.
+- Colours were read with `capture-pane -e -p`, escape sequences shown as
+  "~": e.g. Claude Code's /effort marker `~1m▲`, the chosen level
+  `~1m~38;5;114mmedium`, /export's `~38;5;211m✘ File name is required`,
+  /config's blurred tab `~1;7m Config `.
+- Scrubbed: the home path is replaced by /home/sxh-user1 (same length),
+  the host name by hostname01. No keys or e-mail addresses are present
+  (the dummy key sk-ant-dummy only).
+
+Bundle evidence (.cc-bundles/bundle-2.1.341.js, not committed)
+- /copy: string table "copy.md", "response.md", "Paste with prefix + ], or
+  use", "copied to tmux buffer; the file below is unaffected", "Also
+  written to", "not copied to clipboard", "If paste fails, use", "sent to
+  your terminal's clipboard", "Skip this picker in the future (revert via
+  /config)", "Always copy full response", "/copy now skips this picker.
+  Change it in /config", event tengu_copy.
+- /context: "Estimated tokens by category", "/context all to expand",
+  "Context usage isn't available over this remote connection".
+- /background and the agents view: "Your session moved to the
+  background", " and keep it running" (string table next to "Worktree
+  directory left at "), "Your session moved to the background. Resume it
+  with: claude --resume "; 2.1.337 had "Your session moved to the
+  background · enter opens it · esc returns to it · ctrl+c twice exits"
+  with " and ends it" / " and it keeps running".
+- /fast: ". It draws from usage credits at a higher rate.", "Fast mode
+  OFF (/fast turns it on)", "Kept Fast mode OFF", "## Fast mode
+  unavailable".
+- Model windows (2.1.337 bundle model table): context.window, the
+  rejects_disabled_thinking capability (haiku-5-5, sonnet-5-5, opus-5-5,
+  fable-5), "default for an unrecognized model", "(default for this
+  model)".
+- /config: "Run /config to open settings, or /config key=value to set
+  one directly.", "<key> isn't a /config setting. Run /config to see
+  what's available.", "Set <label> to <value>".
+- /compact: "Compacted (ctrl+o to see full summary)"; no "ctrl+o for the
+  summary" string in 2.1.341 (sxh's 8 s notice removed; live: none).
+- "to suspend" does not appear as one string in 2.1.341; live, the `?`
+  panel and /help list `ctrl+z to suspend` until /background hands the
+  session to the background service.
+
+What each capture shows is recorded per command in
+docs/cc-parity/commands-audit.md section 11 and in
+docs/cc-parity/knowledge/14-tui.md ("TUI: slash commands and dialogs
+observed").

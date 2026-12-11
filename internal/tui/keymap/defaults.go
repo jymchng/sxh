@@ -64,8 +64,8 @@ var defaultBindings = []defaultBinding{
 	{ctx: Global, action: AppToggleThinking, keys: []string{"alt+t"}, desc: "Turn thinking on or off for this session"},
 	{ctx: Global, action: AppFastMode, keys: []string{"alt+o"}, desc: "Show or hide the fast mode panel"},
 	{ctx: Global, action: AppRedraw, keys: []string{"ctrl+l"}, desc: "Clear and redraw the screen"},
-	// No ? panel entry: Claude Code 2.1.341 lists no suspend hint.
-	{ctx: Global, action: AppSuspend, keys: []string{"ctrl+z"}, desc: "Suspend to the shell"},
+	{ctx: Global, action: AppSuspend, keys: []string{"ctrl+z"}, desc: "Suspend to the shell",
+		help: "to suspend", order: 320},
 	{ctx: Global, action: CommandPrefix + "help", keys: []string{"f1"}, desc: "Open help"},
 	{ctx: Global, action: AppShortcuts, keys: []string{"?"}, desc: "Toggle the shortcuts panel (empty composer)"},
 	{ctx: Global, action: AppOpenArtifact, keys: []string{"ctrl+]"}, desc: "Open the most recent artifact from this session"},
@@ -201,11 +201,12 @@ var defaultBindings = []defaultBinding{
 // in defaultBindings.
 //
 //	! for shell mode        esc twice to clear input           ctrl+shift+_ to undo
-//	/ for commands          shift+tab to cycle modes           ctrl+v to paste images
-//	@ for file paths        ctrl+o to see full transcript      alt+p to switch model
-//	/btw for side question  ctrl+t to toggle tasks             ctrl+s to stash prompt
-//	                        backslash (\) then enter to add a  ctrl+g to edit in $EDITOR
-//	                        line                               /keybindings to customize
+//	/ for commands          shift+tab to cycle modes           ctrl+z to suspend
+//	@ for file paths        ctrl+o to see full transcript      ctrl+v to paste images
+//	/btw for side question  ctrl+t to toggle tasks             alt+p to switch model
+//	                        backslash (\) then enter to add a  ctrl+s to stash prompt
+//	                        line                               ctrl+g to edit in $EDITOR
+//	                                                           /keybindings to customize
 var defaultHints = []Hint{
 	{Keys: "!", Text: "for shell mode", Feature: FeatureShellMode, Order: 105},
 	{Keys: "/", Text: "for commands", Order: 110},

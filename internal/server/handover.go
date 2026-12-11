@@ -39,6 +39,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -66,6 +67,10 @@ type handoverManifest struct {
 	FromPID  int              `json:"from_pid"`
 	StatusFD int              `json:"status_fd"`
 	Sockets  []handoverSocket `json:"sockets"`
+	// CarriedEnv names the credential variables restarts set from their
+	// callers' environments (never the values, which are in the
+	// successor's environment).
+	CarriedEnv []string `json:"carried_env,omitempty"`
 }
 
 type handoverSocket struct {
@@ -91,6 +96,9 @@ type SuccessorSpec struct {
 	ControlPath string
 	// Sessions are the session sockets (SessionSockets.Freeze).
 	Sessions []HandoverSocket
+	// CarriedEnv names the variables of Env that restarts carried from
+	// their callers (runtime.keys reports them as "restart").
+	CarriedEnv []string
 }
 
 // Successor is a daemon process started by StartSuccessor.
@@ -116,7 +124,7 @@ func StartSuccessor(spec SuccessorSpec) (*Successor, error) {
 	}
 	// fd 3: manifest, fd 4: status, fd 5..: sockets.
 	extra := []*os.File{manR, stW}
-	m := handoverManifest{V: 1, FromPID: os.Getpid(), StatusFD: 4}
+	m := handoverManifest{V: 1, FromPID: os.Getpid(), StatusFD: 4, CarriedEnv: spec.CarriedEnv}
 	if spec.Control != nil {
 		m.Sockets = append(m.Sockets, handoverSocket{FD: 3 + len(extra), Kind: handoverControl, Path: spec.ControlPath})
 		extra = append(extra, spec.Control)
@@ -205,11 +213,14 @@ func (s *Successor) WaitArmed(ctx context.Context, timeout time.Duration) error 
 
 // Inheritance is what a successor daemon received from its predecessor.
 type Inheritance struct {
-	FromPID  int
-	status   *os.File
-	control  net.Listener
-	ctlPath  string
-	sessions []InheritedSocket
+	FromPID int
+	// CarriedEnv names the variables restarts carried from their
+	// callers' environments.
+	CarriedEnv []string
+	status     *os.File
+	control    net.Listener
+	ctlPath    string
+	sessions   []InheritedSocket
 }
 
 // InheritFromEnv reads the handover manifest when this process was
@@ -236,7 +247,7 @@ func InheritFromEnv() (*Inheritance, error) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return nil, fmt.Errorf("handover: manifest: %w", err)
 	}
-	in := &Inheritance{FromPID: m.FromPID}
+	in := &Inheritance{FromPID: m.FromPID, CarriedEnv: m.CarriedEnv}
 	if m.StatusFD >= 3 {
 		syscall.CloseOnExec(m.StatusFD)
 		in.status = os.NewFile(uintptr(m.StatusFD), "handover-status")
@@ -328,5 +339,30 @@ func CloseInherited(list []InheritedSocket) {
 
 // SetRestartHandler installs what runtime.restart calls (the daemon's
 // handover); without one runtime.restart is refused. drain bounds the
-// wait for running turns.
-func (s *Server) SetRestartHandler(fn func(drain time.Duration) error) { s.restart = fn }
+// wait for running turns; env holds the credential variables the caller
+// sent for the new daemon (already filtered: KeyEnvNames).
+func (s *Server) SetRestartHandler(fn func(drain time.Duration, env map[string]string) error) {
+	s.restart = fn
+}
+
+// MergeEnv returns base (KEY=VALUE entries) with the variables of set
+// replacing or added to it: the environment of a successor daemon.
+func MergeEnv(base []string, set map[string]string) []string {
+	out := make([]string, 0, len(base)+len(set))
+	for _, kv := range base {
+		name, _, _ := strings.Cut(kv, "=")
+		if _, ok := set[name]; ok {
+			continue
+		}
+		out = append(out, kv)
+	}
+	names := make([]string, 0, len(set))
+	for n := range set {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		out = append(out, n+"="+set[n])
+	}
+	return out
+}

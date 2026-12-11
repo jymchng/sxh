@@ -78,6 +78,7 @@ allow rule or grant lifts it. The decision's source is `protected`.
 | `<data_dir>/file-history` | the file versions a rewind restores |
 | `<data_dir>/sessions` | the registry of session sockets |
 | `<data_dir>/.credentials.json` | sign-in tokens (stored, unwired: [storage](cc-parity/claude-storage.md)) |
+| `<data_dir>/credentials.json`, `credentials-meta.json` (and the ones of `~/.sxh`) | API keys stored by `sxh auth set` without a Keychain or secret service, and the salt of their ids; not read by tools either ([Stored API keys](#stored-api-keys)) |
 | `~/.sxh.json` and its `.lock` | the global state file (trust mirror, account keys) |
 | `<data_dir>/procs` | records of background processes the daemon restarts and stops |
 
@@ -110,6 +111,54 @@ Reading these paths is not affected. A shell command that hides its
 target (a variable, a script, `python -c`) is not recognised: the check
 stops mistakes and plain attempts, and the `0700` modes remain the
 boundary against other users.
+
+## Stored API keys
+
+The keys `sxh auth set` stores without a Keychain or secret service,
+`~/.sxh/credentials.json`, `~/.sxh/credentials-meta.json` (the salt of
+the key ids `sxh auth status` shows, and the store and endpoint of each
+key) and the HTTP transport's generated `http.token` are closed to the
+model's tools, beyond the write ban above (security review 2026-12-11
+and its re-review, AUTH-08):
+
+- **A file tool's call on them is denied** (Read, Edit, Write, Grep,
+  Glob naming the file, a link to it, or `~/` spellings), in every mode,
+  whatever the rules say and after "keep allowing reads outside the
+  working directories" too. The decision's source is `protected`.
+- **The sandbox hides them** from every sandboxed command, wherever the
+  daemon's data directory is. **This is the control.**
+- **These always ask**, in every mode including `bypassPermissions`
+  (`dontAsk` refuses), and the auto mode classifier does not answer
+  for them. Only an allow rule naming that exact command lifts the
+  prompt.
+  - A shell command with a word that resolves to one of these files,
+    following the command's own `cd`s (a bare `cd` goes home), links,
+    `~` and `$HOME`, and globs (`cat ~/.sxh/cred*`); text that names
+    the folder and the file together (`.sxh/credentials.json`, also in
+    quoted code); a word built at run time that ends in one of their
+    names (`cat $(echo ~/.sx)h/credentials.json`). A file of the same
+    name elsewhere does not count: `cat credentials.json` in a project,
+    `--key-file=credentials.json`, `~/.claude/.credentials.json`.
+  - A `cd` or `pushd` into their folder; the folder completed at run
+    time (`~/.sxh/$f`) or kept in a variable; `ln` making a link to the
+    folder or a file.
+  - A recursive reader (`grep -r`, `rg`, `tar`, `cp -r`, `rsync`, ...)
+    of a folder that holds them.
+  - Every `security find-generic-password`, `find-internet-password`,
+    `dump-keychain` or `export`, and every `secret-tool lookup` or
+    `search`, unless the call names its service as a plain word that
+    does not start with `sxh-`; such calls reached through `bash -c`,
+    `xargs` or variables always ask. `security` and `secret-tool` count
+    only as command words (`cd src/security && export X=1` does not
+    ask).
+  - A Grep whose folder holds them.
+
+**The shell check is best effort.** It reads the command's text, and a
+command can always hide a path from such a reading (a script, a
+variable filled from a file, a program that builds the name). It stops
+mistakes and plain attempts; the sandbox's hiding of the files is what
+keeps a sandboxed command from them. Without the sandbox, a command the
+user approves runs with the user's rights.
 
 ## Authorization boundaries
 

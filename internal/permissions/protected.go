@@ -78,6 +78,11 @@ const (
 // protected paths run without a prompt there
 // (docs/cc-parity/permission-modes.md, bypassPermissions).
 func floorOf(q Query) string {
+	// A command or a search that could read the stored API keys asks in
+	// every mode, bypassPermissions included (secrets.go).
+	if why := secretFloor(q); why != "" {
+		return why
+	}
 	if why := criticalFloor(q); why != "" || q.Mode == ModeBypass {
 		return why
 	}

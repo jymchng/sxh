@@ -95,6 +95,10 @@ const (
 	// RuntimeHeapdump writes a heap profile of the daemon (feature
 	// heap_dump; the /heapdump command).
 	RuntimeHeapdump = "runtime.heapdump"
+	// RuntimeKeys reports each provider's key source and the credential
+	// variables of the daemon's environment, never a value (feature
+	// restart_env; docs/protocol/keys.md).
+	RuntimeKeys = "runtime.keys"
 )
 
 // Notification methods pushed by the daemon.

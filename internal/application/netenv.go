@@ -112,15 +112,6 @@ func (s *Services) retryPolicyFor(ctx context.Context) *providers.RetryPolicy {
 	return s.retryPolicy
 }
 
-// providerKey is the key source of a provider with an apiKeyHelper (nil
-// without one: the key comes from the environment).
-func providerKey(pc config.ProviderConfig) providers.KeyFunc {
-	if pc.APIKeyHelper == "" {
-		return nil
-	}
-	return pc.HelperKey
-}
-
 // providerHeaderHelper is the header source of a provider with a
 // customHeadersHelper (nil without one).
 func providerHeaderHelper(pc config.ProviderConfig) func(context.Context, bool) (http.Header, error) {

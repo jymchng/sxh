@@ -147,6 +147,7 @@ func (t *HTTPTransport) handleRPC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ci := t.srv.newConnInfo(r.Context(), "http", t.clientIDOf(r), role, 1)
+	ci.loopback = loopbackAddr(r.RemoteAddr)
 	if t.srv.auth.Enabled() {
 		ci.setPrincipalToken(BearerToken(r.Header.Get("Authorization")))
 	}

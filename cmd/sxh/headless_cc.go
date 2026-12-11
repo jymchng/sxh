@@ -565,6 +565,10 @@ func apiKeySource(ml client.ModelList) string {
 			return p.AuthEnv
 		case p.Auth == "helper":
 			return "apiKeyHelper"
+		case p.Auth == "stored":
+			// Claude Code's name for the key of its /login, which
+			// `sxh auth set` stands for.
+			return "/login managed key"
 		}
 	}
 	return "none"

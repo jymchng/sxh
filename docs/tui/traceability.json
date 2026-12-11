@@ -5638,6 +5638,12 @@
     "status": "done",
     "tests": "internal/providers: TestDeclaredCapabilities; internal/config: TestAutoModeModelEnv"
   },
+  "HEAD-24": {
+    "impl": "cmd/sxh/headless.go (stdinWait, stdinSilentWarning, readStdinPrompt, printInput, noInputError)",
+    "notes": "Live: docs/cc-parity/captures/cc-2.1.341/print-stdin.txt.",
+    "status": "done",
+    "tests": "cmd/sxh: TestPrintStdinOpenPipe, TestPrintWhitespaceInput, TestPrintStdinCapAndSchemaErrors"
+  },
   "NET-25": {
     "impl": "internal/providers/extrabody.go (WithExtraMetadata), internal/providers/anthropic/anthropic.go",
     "notes": "Best guess.",
@@ -6399,10 +6405,10 @@
     "tests": "internal/tui/app: TestExportMenuClipboardAndFile, TestEffortSliderBold, TestGoldenExportMenu"
   },
   "CMD-90": {
-    "impl": "internal/tui/keymap/defaults.go (no suspend hint); internal/tui/app/keybindings.go (silent reload); internal/tui/dialogs/hooks/hooks.go; internal/tui/dialogs/goal.go; internal/bundledskills/debug.go; internal/tui/dialogs/peers.go; internal/tui/term/width.go (WrapWords), internal/tui/app/local_command.go; internal/tui/app/customcmds.go; internal/tui/composer/view.go; internal/tui/app/cmd_agents.go; internal/tui/dialogs/kit/, internal/tui/dialogs/pane.go",
+    "impl": "internal/tui/app/cmd_background.go (backgrounded: record, openHub); internal/tui/hub/hub.go (movedNotice 2.1.341 wording); internal/tui/app/cmd_compact.go (no notice); internal/tui/dialogs/btw/btw.go (bold prefix); internal/tui/dialogs/config/config.go (ContentFocused, blurred tabs); internal/tui/app/keybindings.go (silent reload); internal/tui/dialogs/hooks/hooks.go; internal/tui/dialogs/goal.go; internal/bundledskills/debug.go; internal/tui/dialogs/peers.go; internal/tui/term/width.go (WrapWords), internal/tui/app/local_command.go; internal/tui/app/customcmds.go; internal/tui/composer/view.go; internal/tui/app/cmd_agents.go; internal/tui/dialogs/kit/, internal/tui/dialogs/pane.go",
     "notes": "checked live side by side against claude 2.1.341 on 2026-12-11; captures docs/cc-parity/captures/cc-2.1.341/slash-a-l/",
     "status": "done",
-    "tests": "internal/tui/keymap: TestHintsDesignOrder, TestHintsFollowRebinding; internal/tui/app: TestShortcutsPanelHasNoSuspendHint, TestGoldenScreens (shortcuts); internal/tui/term: TestWrapWordsKeepsHyphenatedWords; internal/tui/app: TestModelOnlySkillAnswer"
+    "tests": "internal/tui/app: TestBackgroundCommand, TestCompactRecords, TestGoldenConfig; internal/tui/hub: TestHubCurrentSession; internal/tui/term: TestWrapWordsKeepsHyphenatedWords; internal/tui/app: TestModelOnlySkillAnswer, TestKeybindingsWarningReloadAndCommand"
   },
   "COMPACT-25": {
     "impl": "internal/history summarize.go, summarize_partial.go, testdata/compact-prompt.txt",
@@ -6620,6 +6626,66 @@
     "status": "done",
     "tests": "TestMCPStdioServerPerSessionEnv (internal/extensions/module)"
   },
+  "AUTH-01": {
+    "status": "done",
+    "impl": "internal/credstore (Keychain, SecretTool, File, Store, Open); internal/cli/auth.go authSet, authRemove; internal/runtimedir ProtectedPaths",
+    "notes": "macOS Keychain and a live secret service not exercised on this machine: fake runner tests only",
+    "tests": "TestKeychainBackend, TestSecretToolBackend, TestFileBackendPermissions, TestStoreFallsBackToFile (internal/credstore), TestAuthSetStatusRemove, TestAuthSetRefusals (internal/cli)"
+  },
+  "AUTH-02": {
+    "status": "done",
+    "impl": "internal/application/keys.go providerKey, ProviderKeyMissing; internal/providers/nokey.go, keyfunc.go; internal/config/discovery.go StoredKey; internal/config/providers.go (validation relaxed)",
+    "notes": "",
+    "tests": "TestProviderKeyPrecedence (internal/application), TestNoKeyError (internal/providers), TestStoredKeySelectsProvider, TestProviderWithoutKeySourceLoads (internal/config)"
+  },
+  "AUTH-03": {
+    "status": "done",
+    "impl": "internal/application/keys.go KeyStatus; internal/server/routes_restart.go runtime.keys; pkg/client/keys.go; internal/cli/auth.go authStatus, daemonEnv",
+    "notes": "",
+    "tests": "TestKeyStatusNeverHoldsValues (internal/application), TestAuthStatusAndDoctorWithDaemon (internal/cli), TestDaemonRestartCarriesKeys (cmd/sxh, sxh daemon env)"
+  },
+  "AUTH-04": {
+    "status": "done",
+    "impl": "internal/config/keyenv.go KeyEnvNames; internal/application/keys.go RestartEnv; internal/server/handover.go MergeEnv, carried_env; cmd/sxh-daemon/restart.go; internal/cli/main.go restartDaemon",
+    "notes": "",
+    "tests": "TestDaemonRestartCarriesKeys (cmd/sxh), TestKeyEnvNamesConfigured, TestKeyEnvNamesDetected (internal/config)"
+  },
+  "AUTH-05": {
+    "status": "done",
+    "impl": "internal/cli/doctor.go (API keys); cmd/sxh/firstrun.go, internal/tui/app/firstrun.go NoKeyNotice; internal/usage/routes.go keyProblem; internal/tui/dialogs/modelpick keyNotes",
+    "notes": "",
+    "tests": "TestDoctorReportsMissingKey (internal/cli), TestFirstRunDetection (cmd/sxh), TestModelListKeyProblems (internal/usage), TestKeyHintLines (internal/tui/dialogs/modelpick)"
+  },
+  "AUTH-06": {
+    "status": "done",
+    "impl": "internal/tui/app/daemon_keys.go; internal/tui/dialogs/daemon_keys.go; internal/tui/daemonlink/keys.go",
+    "notes": "",
+    "tests": "TestDaemonKeysOffer, TestDaemonKeysOfferDeclined (tests/tui)"
+  },
+  "AUTH-07": {
+    "status": "done",
+    "impl": "runtime.keys answers names, booleans and hashes; runtime.restart logs names only; NoKeyError names variables only",
+    "notes": "",
+    "tests": "TestKeyStatusNeverHoldsValues (internal/application), TestDaemonRestartCarriesKeys (cmd/sxh, daemon log), TestDaemonKeysOffer (tests/tui, screen and log), TestAuthSetStatusRemove (internal/cli)"
+  },
+  "AUTH-08": {
+    "status": "done",
+    "impl": "internal/permissions/secrets.go (secretFileCall, secretFloor, secretShell), rules.go, protected.go; internal/credstore SecretPaths; internal/application/daemon.go WithSecrets, sandbox.go daemonStatePaths; internal/runtimedir ProtectedPaths",
+    "notes": "Best effort: words resolving to the files (with cd tracking), .sxh/<file> text, run-time words ending in their names, cd/ln into the folder, every Keychain/secret-service read not naming another service plainly (security/secret-tool as command words only). Same-named files elsewhere do not ask. A command can still hide a path; the sandbox's hiding is the control.",
+    "tests": "TestStoredKeysClosedToTools (internal/permissions), TestDaemonStatePathsKeepUserConfigVisible (internal/application) (with the re-review's bypass forms)"
+  },
+  "AUTH-09": {
+    "status": "done",
+    "impl": "internal/cli/auth.go insideSession, main.go restartDaemon; internal/server/peer*.go judgePeer (at accept, fail closed), routes_restart.go envRefusal; internal/tui/app/daemon_keys.go insideSessionEnv; internal/providers/nokey.go",
+    "notes": "Accident prevention, not a boundary: same-user code can leave the daemon's tree (setsid, systemd-run, tmux, at). Session markers in /proc on Linux only; HTTP/WS never carry env. Reaper or pid-1 parents count only without a controlling terminal (WSL /init, containers).",
+    "tests": "TestAuthRefusedInsideSession (internal/cli), TestEnvRefusal (internal/server), TestDaemonRestartCarriesKeys (cmd/sxh), TestDaemonKeysOfferSkipsSessionShells (internal/tui/app), TestNoKeyErrorWording (internal/providers), TestJudgePeerChains (internal/server)"
+  },
+  "AUTH-10": {
+    "status": "done",
+    "impl": "internal/credstore/meta.go (Meta, KeyID, Entry), credstore.go Store.Lookup/Set, backends.go (secretToolPath, maxInteractiveLine); internal/application/keys.go storedFor; internal/config/keyenv.go KeyHost; internal/cli/auth.go, doctor.go; internal/providers/keyfunc.go (WithKeyTarget, sameOriginClient), discovery.go; config.OriginOf/SameOrigin",
+    "notes": "Claude Code's own -i fallback could not be found in the extracted 2.1.341 text; sxh refuses a line over 4000 bytes and keeps the key in the file.",
+    "tests": "TestStoredKeyBoundToHost (internal/application), TestStoredKeyHostMismatch (internal/cli), TestKeyIDSalted, TestSecretToolFromSystemDirs, TestKeychainInteractiveLimits, TestStoreFallsBackToFile (internal/credstore), TestStoredKeyNotSentWhereSessionEnvPoints (internal/application), TestKeyedRequestsStayOnOrigin (internal/providers), TestKeyOrigin (internal/config), TestAuthSetRefusesUnboundKey (internal/cli)"
+  },
   "TOOL-119": {
     "impl": "internal/providers/anthropic/anthropic.go (block.MarshalJSON key order); internal/tools/executor.go (ToolUseError on schema and Validate refusals and InputValidationError results); internal/tools/inputcheck.go (`number` for an integer given a non-number); internal/runtime/agent/hooks.go (UnavailableToolText: Glob, Grep hints); internal/tui/transcript/decode.go (tags not shown)",
     "notes": "Live: docs/cc-parity/captures/cc-2.1.341/tool-result-keys.txt.",
@@ -6631,5 +6697,11 @@
     "notes": "Live: docs/cc-parity/captures/cc-2.1.341/shell.txt.",
     "status": "done",
     "tests": "internal/shellenv: TestDetect, TestDetectLikeClaudeCode; internal/application: TestNoticeTexts"
+  },
+  "TOOL-121": {
+    "impl": "internal/runtime/agent/loop.go (silent step count, SilenceNudgeText, silenceNudge; stored with commitSystemNote, rebuilt by HistoryToMessages); internal/ccprompt/models.go (SilenceNudge)",
+    "notes": "Live: docs/cc-parity/captures/cc-2.1.341/silence-nudge.txt; parity scenario quiet.",
+    "status": "done",
+    "tests": "internal/runtime/agent: TestSilenceNudge, TestSilenceNudgeScope; tests/parity: TestRequestShapes (quiet.stream-json)"
   }
 }

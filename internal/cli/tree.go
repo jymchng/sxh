@@ -47,7 +47,7 @@ func Tree() []*cmdline.Command {
 
 // ownSummaries describe sxh's own commands in `sxh --help`.
 var ownSummaries = map[string]string{
-	"daemon":       "start|stop|status|restart: manage the local daemon, sxh-daemon (sxh only)",
+	"daemon":       "start|stop|status|restart|env: manage the local daemon, sxh-daemon (sxh only)",
 	"session":      "create|list|get|attach|archive: sessions of sxh-daemon as JSON (sxh only)",
 	"turn":         "submit|cancel: send or cancel a turn (sxh only)",
 	"events":       "replay|subscribe: a session's event log (sxh only)",

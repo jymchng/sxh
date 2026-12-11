@@ -11,7 +11,8 @@ import (
 // 2.1.337's (study 1.2), with sxh's names. testdata/help holds the
 // expected pages, made from Claude Code's by replacing claude with sxh;
 // the few deliberate differences are edited into them (auth login and
-// logout, which sxh does not have, say so).
+// logout, which sxh does not have, say so; auth set and remove are sxh
+// additions, AUTH-01).
 func TestCommandHelpMatchesClaudeCode(t *testing.T) {
 	files, err := filepath.Glob("testdata/help/*.txt")
 	if err != nil || len(files) == 0 {

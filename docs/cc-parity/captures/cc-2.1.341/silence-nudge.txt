@@ -1,0 +1,51 @@
+# The silence nudge, Claude Code 2.1.341 and sxh (live, 2026-12-11)
+# Stub Messages API on 127.0.0.1 (tests/parity/stub); every step answers with
+# tool_use blocks only (Read of a small file) unless said otherwise; default
+# model claude-opus-5-5 unless said otherwise. "nudge" is the role "system"
+# message
+#   The user hasn't heard from you in a while. As you continue, keep them
+#   updated when there's something to tell — a finding, a change of plan.
+# Positions count the tool steps of the turn (1 = the first response's calls).
+
+scenario (print mode unless said)                     nudge after the results of step
+12 silent steps                                       5, 10 (not 11, 12)
+steps 1-4 silent, 5 says "Progress note.", 6-13 silent  10 (the text resets the count)
+step 3 says "  \n " (white space only), 8 steps       5 (white space is no text)
+6 steps of two parallel calls each                    5 (a step is a response, not a call)
+step 5 is a Read over the token cap                   5, in the same system message as the
+                                                      PARTIAL-view banner: banner, blank line,
+                                                      nudge
+subagent (Agent tool) with 6 silent steps             none in the subagent's requests
+interactive (tmux): 3 steps, Esc, then a new prompt
+  with 6 more                                         5th step of the new turn (a turn resets it)
+interactive: a message typed after step 2 (attached
+  as "The user sent a new message while you were
+  working:"), 9 steps                                 5 (a mid-turn message does not reset it)
+6 steps, final text, then -p --continue "next one"    the nudge stays in the history, as a
+                                                      plain-string system message
+
+Shape: after the step's tool_result user message and after any system note of
+the results (joined into one system message with "\n\n"), before the turn's
+own notices (Fable 5.1: "<total_tokens>…" follows it in the same message).
+In the request that follows it the message is the last one and carries the
+last cache breakpoint:
+  {"role": "system", "content": [{"type": "text", "text": "The user hasn't
+   heard from you …", "cache_control": {"type": "ephemeral"}}]}
+in later requests it is {"role": "system", "content": "The user hasn't …"}.
+No clear_at field, no extra anthropic-beta (the betas are the usual
+claude-code-20250219, interleaved-thinking-2025-05-14,
+context-management-2025-06-27, per-turn-control-2026-07-01,
+mid-conversation-tool-changes-2026-07-01, thinking-token-count-2026-05-13,
+advanced-tool-use-2025-11-20, effort-2025-11-24).
+
+Models (6 silent steps, -p --model):
+  nudge:    claude-opus-5-5 (also [1m] and -20260601), claude-sonnet-5-5,
+            claude-fable-5-1, claude-mythos-5-1
+  no nudge: claude-opus-4-6, claude-opus-4-8, claude-opus-5, claude-sonnet-5,
+            claude-haiku-5-5, claude-fable-5, claude-fable-5-2, claude-mythos-5,
+            claude-mythos-5-2, gpt-6-luna (not a Claude model)
+
+sxh since this capture: the same requests in every print-mode scenario above
+(12 steps, text reset, Read banner, --continue history), compared message by
+message with the tool ids normalized; parity scenario "quiet" (6 steps) in
+TestRequestShapes.

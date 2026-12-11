@@ -1539,41 +1539,377 @@ sxh's own commands, which Claude Code does not have: `/approvals`,
 
 ## 11. Commands a–l against Claude Code 2.1.341, live side by side (2026-12-11)
 
-Both programs ran in tmux at 120×45 in fresh directories, Claude Code
-under `env -i` with an isolated home, a local stub provider and no login
-(captures: [captures/cc-2.1.341/slash-a-l/](captures/cc-2.1.341/slash-a-l/)).
-Every command from `/add-dir` to `/list-agents`, aliases included, was
-opened with and without arguments; this table lists what differed and
-what sxh does now. Requirements CMD-84 to CMD-90.
+Both programs ran in tmux at 120×45 in fresh directories: Claude Code
+2.1.341 under `env -i` with an isolated home and config directory, a
+local stub provider on 127.0.0.1, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`,
+a dead proxy and a dummy API key, never logged in; sxh from this branch
+with its own daemon. Model `claude-opus-5-5` in both. Each command was
+typed with and without arguments, its dialog opened, walked and closed,
+and the colours read from `capture-pane -e`. Captures, extracted per
+command, and how they were made:
+[captures/cc-2.1.341/slash-a-l/](captures/cc-2.1.341/slash-a-l/)
+(`notes.txt`, `cc-outputs.txt`, `cc-dialogs.txt`, `sxh-before-outputs.txt`,
+the raw batches `b1.txt`…`b11.txt`, `menu-*.u`, `hints.txt`,
+`cfghelp-*.txt`, `full*-*.txt`). Requirements CMD-84 to CMD-90. Wording
+rule: "sxh" where Claude Code names the product, "the model" where it
+names the assistant; account features stay unwired (owner decisions).
 
-| Command | Claude Code 2.1.341 | sxh before | Now |
-|---|---|---|---|
-| `/` menu | model-only skills hidden; workflow commands `[dynamic workflow] …` without `(user)`; `/fast (Opus 5.5)`; aliases show their command's hint (`/bg [prompt]`, `/reset [name]`, `/settings [key=value]`) | listed `keybindings-help`; `(user)`; model id; no alias hints | as Claude Code |
-| `/add-dir`, `/cd` | bold title; bare `> ` field; trust question indented 3 | coloured title, boxed field, indent 2 | as Claude Code |
-| `/agents` | `Docs: https://code.claude.com/docs/en/sub-agents` line | missing | added (sxh's docs URL) |
-| `/artifacts` | `Ask Claude to make one.` | `Ask Claude to publish a page.` | `Ask the model to make one.` (wording rule) |
-| `/autocompact` | `Current setting for Opus 5.5: auto (400k tokens)`; outcome `… set to auto (400k tokens)` | model id; `1m tokens (default for an unrecognized model)` | as Claude Code (CMD-84) |
-| `/branch` | `claude -r <id>` in the suggestion colour, no backticks; old title kept only when user-given | literal backticks; generated title kept | as Claude Code (CMD-85) |
-| `/clear` (`/reset`, `/new`) | keeps a user-given title; records `/clear` in the new session | dropped the title; no record | as Claude Code (CMD-86) |
-| `/config` (`/settings`) | Always deliver row; AGENTS.md mod row; dim thinking note; push, suggestion and remote-delivery rows hidden unless set; `disabled (set by env: X)`; `model=` value list | missing rows; rows shown; `latest` | as Claude Code (CMD-88); account rows (`Continue automatically at usage limit`, `Switch models when a message is flagged`) and `Claude in Chrome enabled by default` stay out (owner decision: account; no Chrome) |
-| `/context` | `21.6k/400k tokens (5%)`; `Auto-compact window:  auto (400k tokens)`; legend 3 columns right of the grid; `Opus 5.5` | model id; 1m denominator; 2 columns | as Claude Code (CMD-84) |
-| `/debug` | menu names the log file `Logging to ~/…/debug/<session>.txt` | generic | as Claude Code |
-| `/effort` | `▲`, `Ultracode`, chosen level bold | not bold | as Claude Code (CMD-89) |
-| `/export` | `File name` caption, `> ` field, `✘ File name is required`; overwrite question bold warning title, unnumbered, `enter to confirm` | boxed `File name:` field; numbered; `enter to select` | as Claude Code (CMD-89) |
-| `/fast` | without an account: `✘ Fast mode is currently unavailable` | provider-neutral panel | kept (owner decision: account check) |
-| `/fork` | `edits this checkout` only for a fork sharing the checkout; briefing note to the fork | chip always | as Claude Code (CMD-85) |
-| `/goal` | `No goal set` dim | plain | as Claude Code |
-| `/help` | focus states tabs → search → list with their hints; dim `❯`; `↓ N more`; 3 shortcut columns | search focused on open | as Claude Code (CMD-87) |
-| `/hooks` | `Learn more` link on its line | URL on its own line | as Claude Code |
-| `/keybindings` | reload silent | `keybindings reloaded` toast | as Claude Code |
-| `/list-agents` (`/peers`) | other sessions `idle`; forks `⑂` | `completed` etc. | as Claude Code; lists every daemon session (owner decision D13) |
-| `?` panel | no suspend entry | `ctrl+z to suspend` | as Claude Code |
-| `/btw`, `/copy`, `/exit`, `/heapdump`, `/init`, `/insights`, `/compact`, `/background`, `/auto-mode-setup`, `/diff`, `/ide`, `/color`, `/focus` | — | — | no difference found (heapdump paths and RSS lines are the runtime's) |
+Every entry: what Claude Code 2.1.341 does (menu line, hint, aliases,
+texts, dialog, keys, defaults, errors, record, quirks), what sxh did
+before, what changed, and the test. "Same" means sxh already matched
+and was checked live.
 
-Not wired, owner decisions (account, login, telemetry, claude.ai):
-`/login`, `/logout`, `/feedback` (`/bug`) sends to Anthropic in Claude
-Code (sxh writes a local bundle), `/extra-usage`, `/install-github-app`,
-`/install-slack-app`, `/desktop`, `/chrome`, `/advisor`, `/import`,
-`/design-*`, `/limit-reset`, `/cloud-plugins`, `/access`, `/daemon`,
-`/brief`, `/install`. Claude Code has no non-account a–l command that
-sxh lacks.
+### /add-dir
+- Menu: `/add-dir  Add a working directory`; hint `<path>` in the menu
+  (typed: none is shown, the menu completes `//add-dir`).
+- No argument: dialog `Add directory to workspace` (bold), `Claude Code
+  will be able to read files in this directory and make edits when
+  auto-accept edits is on.`, caption `Directory path`, a bare `> ` field
+  with the dim placeholder `../other-project`, hint `enter to add · esc
+  to cancel`. Esc records `Did not add a working directory.`
+- `/add-dir /nonexistent/x` → `Path /nonexistent/x was not found.`
+- An untrusted directory asks (indent 3): `Adding a new directory:`, the
+  path, `This session hasn't worked here before. Is this a directory you
+  created or one you trust?`, the paragraph naming skills, commands,
+  agents and git settings, `Security guide` (link), `❯ No, leave it out`
+  / `Yes, add it`, `enter to confirm · esc to cancel`. No → `Did not add
+  <path> as a working directory.`
+- sxh before: title in a colour, a boxed field, the trust question
+  indented 2. Now: as Claude Code (kit.Input Prompt, bold titles).
+  Tests: `TestAddDirAsksFirst`, `TestAddDirAsksForTrust`,
+  `TestAddDirDialogRecords`.
+
+### /agents
+- Menu (hidden in the `/` menu of a session without agents support;
+  typed it opens): the agents list with Claude Code's line `Docs:
+  https://code.claude.com/docs/en/sub-agents`.
+- sxh before: no Docs line. Now: `Docs:` with sxh's docs URL.
+
+### /artifacts
+- Claude Code 2.1.341 needs a claude.ai subscription: `∷ /artifacts
+  needs a Claude subscription. This session uses ANTHROPIC_API_KEY
+  instead.` (account: sxh keeps its own artifacts, owner decision). Its
+  empty text in the bundle is `Ask Claude to make one.`
+- sxh before: `No artifacts yet. Ask Claude to publish a page.` Now:
+  `… Ask the model to make one.` (wording rule).
+
+### /autocompact
+- Menu: `/autocompact  Set how full the context gets before
+  auto-summarizing`, hint `[auto|<tokens>]`.
+- Dialog: `Auto-compact window` (bold), `Current setting for Opus 5.5:
+  auto (400k tokens)`, two paragraphs (`Auto-compact runs as the context
+  nears this size, or your model's maximum context window if that is
+  smaller.` / `The auto setting picks a window tuned for your model and
+  is strongly recommended for the best cost and performance. You can
+  override it below.`), `Window: auto (400k tokens)`, a slider `auto
+  100k … 1m` with `▲`, `←/→ to adjust · enter to apply · esc to cancel`.
+- Records: Esc → `Auto-compact window for Opus 5.5 unchanged: auto (400k
+  tokens)`; `auto` → `… set to auto (400k tokens)`; `1m` → `… set to 1m
+  tokens`; `50000` and `foo` → `Couldn't parse '50000'. Expected 'auto'
+  or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)`.
+- Quirk: `auto` stands for a tuned 400k window on the 1M models (4.7+,
+  5.x); Sonnet 4.6 and Opus 4.6 read `200k tokens (default for this
+  model)`; an unknown model `1m tokens (default for an unrecognized
+  model)`. The model is named by its display name.
+- sxh before: `claude-opus-5-5`, `1m tokens (default for an unrecognized
+  model)`, `set to auto`. Now: as Claude Code (CMD-84). Tests:
+  `TestAutocompactClaudeAutoWindow`, `TestAutocompactArgs`,
+  `TestAutocompactDialog`, internal/claudemodel `TestClaudeContextWindows`.
+
+### /auto-mode-setup
+- Menu: `Teach auto mode about your environment`. Dialog `Teach auto
+  mode about your environment?`, paragraph, rows `How you use Claude
+  here  Mixed`, `Also scan shell history  on`, `Also scan your other
+  repos  off`, `Continue`; `↑/↓ to navigate · space to toggle · esc to
+  cancel`. Same in sxh (section 9, owner decision 2026-12-09, wording
+  rule).
+
+### /background (alias /bg)
+- Menu: `Send this session to the background and free the terminal`,
+  hint `[prompt]` (also on `/bg`).
+- With nothing sent yet: `Nothing to background yet. Send a message
+  first.` Otherwise the command is recorded with no output and the
+  agents view opens over the session with `Your session moved to the
+  background · enter to open · esc to return · ctrl+c twice to exit and
+  keep it running`; Esc returns to the session. Quirk: after it, the
+  session is held by Claude Code's background service, and `ctrl+z to
+  suspend` leaves the `?` panel and `/help`.
+- sxh before: exited the terminal with the backgrounded block (Claude
+  Code 2.1.337), the alias showed no hint. Now: records and opens the
+  agents view with the 2.1.341 notice (exits as before when the agents
+  view is turned off); `/bg [prompt]`. Tests: `TestBackgroundCommand`,
+  internal/tui/hub `TestHubCurrentSession`, tests/tui hub_jobs scenarios.
+
+### /branch
+- Menu: `Create a branch of the current conversation at this point`,
+  hint `[name]`.
+- `/branch` → `Branched session. You're now in the new one (<id>). Back
+  to the original: /resume <old id>, or claude -r <old id> in a new
+  terminal.`; `/branch mybranch` → `Branched session "mybranch". … Back
+  to the original: /resume <old id> ("hello there (Branch)"), or claude
+  -r <old id> …`. The old session's title is named only when it was
+  given by the user (a branch's `<first prompt> (Branch)` counts); the
+  `claude -r <id>` span is drawn in the suggestion colour without
+  backticks. The prompt rule shows the branch's name.
+- sxh before: named a generated title (`("ws-1211-0241")`), literal
+  backticks. Now: as Claude Code (CMD-85). Tests:
+  `TestGoldenBranchResult`, `TestBranchSwitchesToFork`,
+  `TestForkAndBranchRecords`.
+
+### /btw
+- Menu: `Ask a side question without interrupting Claude`, hint
+  `[question]`. No argument: `Usage: /btw <your question>`.
+- The pane: `/btw ` bold in the terminal colour, the question dim, the
+  answer indented 4, `c to copy · f to fork · esc to close` (plus `tab to
+  browse`, `x to clear history`, `↑/↓ to scroll` when they apply). ←
+  from the pane opens the agents view.
+- sxh before: `/btw ` in colour 231. Now bold. Pane behaviour: CMD-81.
+  Tests: internal/tui/app `TestBtwHistoryBrowseClearAndReopen`,
+  `TestBtwForkAndGates`.
+
+### /bug and /feedback
+- Menu: `/feedback  Send feedback to Anthropic or report a bug`, hint
+  `[report]`; alias `/bug`. With nonessential traffic off: `/bug has been
+  disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment
+  variable` (`/feedback …` likewise).
+- sxh: writes a local bundle (owner decision: telemetry); cancelling
+  records `Feedback cancelled`.
+
+### /cd
+- Menu: `Move this session to a new working directory`, hint `<path>`.
+  No argument: `Usage: /cd <path>`; missing: `Couldn't find a directory
+  at /nonexistent.`; untrusted: `Moving to a new directory:`, path,
+  question, `Claude Code'll be able to read, edit, and execute files
+  here.`, `Security guide`, `❯ No, stay put` / `Yes, move here`,
+  `enter to confirm · esc to cancel`; No → `Staying in <cwd>`.
+- sxh before: trust question indented 2. Now 3, as Claude Code. Tests:
+  `TestCdMovesSession`, `TestCdPromptDisclosesAndTellsTheModel`.
+
+### /clear (aliases /reset, /new)
+- Menu: `Start a new session with empty context; loops carry over, and
+  the old one stays in /resume`, hint `[name]` (also on both aliases).
+- No output; the new session keeps a title the user gave the old one
+  and its transcript starts with `❯ /clear`.
+- sxh before: dropped the title, no `/clear` row, aliases without hint.
+  Now: as Claude Code (CMD-86). Test:
+  `TestClearNamesTheNewSessionSilently`.
+
+### /color
+- Hint `[red|blue|green|yellow|purple|orange|pink|cyan|default]`.
+  `/color` → a random colour `Session color set to: cyan`; `/color foo` →
+  `"foo" isn't an available color. Options: red, blue, green, yellow,
+  purple, orange, pink, cyan, default`; `default` → `Session color reset
+  to default`. Same. Test: `TestColorRecordsAsClaudeCode`.
+
+### /compact
+- Hint `<optional custom summarization instructions>`. While it runs:
+  `Compacting conversation… (Ns)` spinner; then `Compacted (ctrl+o to
+  see full summary)`. No notice on the notifications row.
+- sxh before: also showed `Conversation compacted (ctrl+o for the
+  summary)` for 8 s. Now: the record only. Test: `TestCompactRecords`.
+
+### /config (alias /settings)
+- Menu: `Open settings`, hint `[key=value]` (also on `/settings`).
+- `/config foo=bar` → `foo isn't a /config setting. Run /config to see
+  what's available.`; `/config theme=light` → `Set Theme to light`;
+  `/config help` lists `key=value|…` (capture `cfghelp-cw.txt`), with
+  `model=default|sonnet|opus|haiku|fable|best|sonnet[1m]|opus[1m]|fable[1m]|opusplan`
+  and `language=<value>`.
+- The dialog: tabs `Settings  Status  Config  Usage  Stats`; the selected
+  tab is bold on the suggestion colour while the tab row has the focus,
+  bold reverse while the search line or the list has it; `⌕ Search
+  settings…` focused on open; rows in Claude Code's order. Rows sxh was
+  missing: `Always deliver in this session` (off / from your sessions on
+  this computer / from anyone; `Set Always deliver in this session to
+  from anyone`), `Project instructions · cc-plugin-agents-md`
+  (claude-md, claude-md-or-agents-md default, claude-md-and-agents-md,
+  managed-only; bad value `Project instructions takes one of: …`), a dim
+  note `Thinking can't be turned off for Opus 5.5` under Thinking mode.
+  Rows Claude Code hides until set: Prompt suggestions, the push rows,
+  remote delivery notices. `Auto-update channel` reads `disabled (set by
+  env: CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC)`.
+- Kept out (owner decisions): `Continue automatically at usage limit`,
+  `Switch models when a message is flagged` (`switchModelsOnFlag`),
+  `Claude in Chrome enabled by default`.
+- Now: as Claude Code (CMD-88). Tests:
+  `TestConfigRowsAndKeysAsClaudeCode`, `TestConfigMessagingGroup`,
+  `TestGoldenConfig`, `TestGoldenConfigSearch`.
+
+### /context
+- Hint `[all]`. `Context usage`, the 10×10 grid (20 columns wide on a
+  wide terminal), three columns, then the legend: `Opus 5.5`,
+  `claude-opus-5-5`, `22.5k/400k tokens (6%)` (the denominator is the
+  auto window while none is set; `1m` once `/autocompact 1m`),
+  `Estimated tokens by category`, `⛁ System prompt …`, `⛶ Free space …`,
+  `⛝ Autocompact buffer: 33k (8%)`; then `Auto-compact window:  auto
+  (400k tokens)` (two spaces), `13 skills`, `/context all to expand`.
+- sxh before: model id only, `/1m`, two columns, one space. Now as
+  Claude Code (CMD-84). Tests: `TestGoldenScreens` (context-grid),
+  usageview tests.
+
+### /copy
+- `/copy` → `Sent to your terminal's clipboard (3 characters, 1 line)` /
+  `If paste fails, use /tmp/claude-<uid>/response.md`; `/copy 2` with
+  one reply → `Only 1 assistant message available to copy`; `/copy foo`
+  → `Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo`. Same
+  (sxh's file is under `/tmp/sxh-<uid>/`). Tests: `TestCopyLastAndNthReply`,
+  `TestCopyCodeBlockPicker`.
+
+### /diff
+- `Toggle the diff panel showing uncommitted changes`; records `Diff
+  panel shown` / `Diff panel hidden`. Same. Tests: tests/tui diffdock scenarios.
+
+### /effort
+- Hint `[low|medium|high|xhigh|max|auto|ultracode [on|off]]`. Slider:
+  `Effort` (bold), `Faster … Smarter`, the track dim with a bold `▲`,
+  bold `Ultracode` and a dim `off`, the levels dim except the chosen one
+  (bold, in its colour: medium 114), `tab to toggle`; `←/→ to adjust · s
+  to use this session only · enter to save · esc to cancel`. Esc →
+  `Cancelled`; `low` → `Set effort level to low (saved as your default
+  for new sessions): Quick, straightforward implementation with minimal
+  overhead`; `foo` → `Unknown option: foo. Options: low, medium, high,
+  xhigh, max, auto, ultracode [on|off]`; `auto` → `Effort level set to
+  auto`.
+- sxh before: `▲` and `Ultracode` in colour 231, the level not bold.
+  Now bold (CMD-89). Test: `TestEffortSliderBold`, `TestEffortCommand`.
+
+### /exit (alias /quit)
+- `Exit the CLI`. Same (sxh prints its resume line).
+
+### /export
+- Hint `[filename]`. Menu `Export conversation`, `❯ Copy to clipboard
+  Copy the conversation to your system clipboard` / `Save to file  Save
+  the conversation to a file in the current directory`, `↑/↓ to navigate
+  · enter to select · esc to cancel`; Esc → `Export cancelled`.
+- Save to file: caption `File name`, a bare `> <date>-<time>-<slug>.txt`
+  field with a reverse caret, `enter to save · esc to go back`; empty →
+  `✘ File name is required` (error colour); Esc → back to the menu. An
+  existing file: `Overwrite this file?` (bold, warning colour), `A file
+  with this name is already there.`, the path dim, `❯ No, change the
+  name` / `Yes, overwrite` (no numbers), `enter to confirm · esc to go
+  back`. Done: `Conversation exported to <path>`; Ctrl+U in the field
+  shows `ctrl+y to paste deleted text` on the rule.
+- sxh before: a boxed `File name:` field, numbered options, `enter to
+  select`. Now as Claude Code (CMD-89). Tests:
+  `TestExportMenuClipboardAndFile`, `TestGoldenExportMenu`.
+
+### /fast
+- Menu `Toggle fast mode (Opus 5.5)`, hint `[on|off]`. Without a
+  reachable account: `↯ Fast mode`, `High-speed mode for Opus 5.5. Draws
+  from usage credits at a higher rate. Separate rate limits apply.`, `✘
+  Fast mode is currently unavailable`, `Learn more:
+  https://code.claude.com/docs/en/fast-mode`, `esc to cancel`; Esc →
+  `Fast mode OFF`; `/fast on` → `Fast mode unavailable: Fast mode is
+  currently unavailable`.
+- sxh: the menu line now uses the display name (was the model id); the
+  panel stays provider-neutral (owner decision: account check).
+
+### /focus
+- `Toggle focus view: just your prompt, summary, and response`; `Focus
+  view enabled` / `Focus view disabled`. Same. Test:
+  `TestFocusRecordsAsClaudeCode`.
+
+### /fork
+- Hint `[prompt]`. Output `session waiting for a prompt · <name> ·
+  <id8>`; `· edits this checkout` is added only when the fork works in
+  the source's checkout; a fork of a session in the main checkout
+  carries a briefing note to its model.
+- sxh before: the chip on every fork. Now as Claude Code (CMD-85).
+  Tests: `TestForkTellsTheModelHowToReachTheCopy`,
+  `TestForkInBackgroundWithPrompt`.
+
+### /goal
+- Hint `[<condition> | clear]`. `/goal foo bar` → `Goal set: foo bar`;
+  `/goal clear` → `Goal cleared: foo bar`; no argument and no goal: pane
+  `Goal`, `No goal set` (dim), `/goal <condition> to set one`, `esc to
+  close`. sxh before: `No goal set` not dim. Now dim. Tests:
+  tests/tui `TestGoalIndicator`, `TestGoalStatusRows`.
+
+### /heapdump
+- Two paths (`.heapsnapshot`, `-diagnostics.json`), RSS lines, warnings,
+  `Open the .heapsnapshot in Chrome DevTools → Memory → Load to inspect
+  retainers.` sxh writes a Go `.pprof` with Go's memory lines (runtime
+  difference, differences-from-cc.md).
+
+### /help
+- Hint `[command]`. `/help clear` → `/clear [name]`, the description,
+  `Also: /reset, /new`, `Docs: https://code.claude.com/docs/en/commands`.
+- The dialog: `Help  General   Commands   Custom commands`; General:
+  intro, a blank line, `New here? Run /powerup to learn the features
+  most people miss.` (44+ rows), `Shortcuts` in three columns (the `?`
+  panel's), `For more help: …`; footer `←/→ to switch · esc to close`.
+  Commands tab: focus on the tab row (`↓ to navigate · ←/→ to switch ·
+  esc to close`), ↓ to `⌕ type to search` (`esc to go back`, `esc to
+  clear` with a query), ↓ into the list (`↑/↓ to navigate`), ↑ on its
+  first row back; the selected tab dims while search or list has the
+  focus; the cursor row's `❯` is dim until the list has it; `↓ N more`.
+- sxh before: search focused on open, `⌕ Search…`, two columns of
+  shortcuts with `· needs …` notes. Now as Claude Code (CMD-87). Tests:
+  internal/tui/dialogs `TestHelpAndShortcuts`, internal/tui/app
+  `TestHelpCommandsTabSearch`, `TestHelpTallLines`, goldens.
+
+### /hooks
+- `Hooks`, `no hooks yet`, `This menu is read-only. To add or change a
+  hook, edit settings.json or ask Claude. Learn more` (link on the same
+  line), `❯ All events`, `enter to view · esc to close`. sxh before: the
+  URL on its own line, its own footer. Now as Claude Code. Tests:
+  `TestGoldenHooksList`, `TestGoldenHooksDetail`.
+
+### /ide
+- Hint `[open]`. In a terminal without an IDE, Claude Code tries to
+  install its extension (`Couldn't install the Claude Code extension in
+  Cursor: Command failed with ENOENT: cursor --force --install-extension
+  anthropic.claude-code` …, and `couldn't install IDE extension ·
+  /status for details` on the notifications row); `/ide open` → `No IDEs
+  with the Claude Code extension found.` sxh has no extension to install:
+  `Connect to an IDE`, `No available IDEs detected` (differences-from-cc.md).
+
+### /init, /insights
+- Prompt commands: no local output; the prompt goes to the model. Same
+  (`/init` writes AGENTS.md, owner decision).
+
+### /keybindings
+- `Open your keyboard shortcuts file`. First run: `Created <home>/.claude/keybindings.json
+  with template. Opened in your editor.`; later `Opened <path> in your
+  editor.` Same, with `~/.sxh/keybindings.json` and sxh's action names.
+  Reloading the file shows no notice in Claude Code; sxh showed
+  `keybindings reloaded` (removed). Test:
+  `TestKeybindingsWarningReloadAndCommand`.
+
+### /list-agents (alias /peers)
+- `List subagents, teammates, and other Claude sessions you can message`.
+  `This session: <name> [<id6>] (the name other sessions use to message
+  it)`, `Other Claude sessions (1):`, `[idle]  ·  mybranch ⑂  ·  <cwd>  ·
+  started 14m ago` (finished turns read `idle`; forks get `⑂`).
+- sxh before: `completed`/`failed` states, no fork mark. Now as Claude
+  Code; sxh lists every daemon session (D13). Tests: internal/tui/dialogs `TestListAgentsText`, internal/tui/app
+  `TestListAgentsIsARecord`, `TestTUI5GoldenPeers`.
+
+### /login, /logout
+- `/login`: `Login` dialog with the three sign-in methods; Esc → `Login
+  interrupted`. Account: not wired (owner decision; sxh's `isn't
+  available` text).
+
+### Skills in a–l (`/batch`, `/claude-api`, `/code-review`, `/dataviz`, `/debug`, `/deep-research`, `/doctor`, `/fewer-permission-prompts`, `/loop`, `/keybindings-help`)
+- Prompt skills: no local output. `/keybindings-help` is model-only: it
+  stays out of the `/` menu and typed it answers `This skill can only be
+  invoked by Claude, not directly by users. Ask Claude to use the
+  "keybindings-help" skill for you.` (sxh: "the model"). `/debug`'s
+  menu notice names its log file (`Logging to ~/…/debug/<session>.txt`).
+  `/deep-research` reads `[dynamic workflow] Deep research harness — …`
+  without sxh's `(user)` suffix. sxh before: listed the model-only
+  skill, `(user)`, no log file. Now as Claude Code. Tests:
+  `TestModelOnlySkillAnswer`, bundledskills tests.
+
+### `?` panel
+- `ctrl+z to suspend` is listed while the session runs in the terminal;
+  after `/background` the session belongs to Claude Code's background
+  service and the entry leaves the `?` panel and `/help`. sxh's client
+  can always be suspended: the entry stays.
+
+Claude Code has no non-account a–l command that sxh lacks. Not wired,
+owner decisions (account, login, telemetry, claude.ai): `/login`,
+`/logout`, `/feedback` (`/bug`) sending to Anthropic, `/extra-usage`,
+`/install-github-app`, `/install-slack-app`, `/desktop`, `/chrome`,
+`/advisor`, `/import`, `/design-*`, `/limit-reset`, `/cloud-plugins`,
+`/access`, `/daemon`, `/brief`, `/install`.

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
@@ -27,6 +28,13 @@ type restarter struct {
 	successor int
 }
 
+// restartRequest is one restart: runtime.restart's drain and the
+// credential variables its caller sent (none for SIGHUP).
+type restartRequest struct {
+	drain time.Duration
+	env   map[string]string
+}
+
 // armWait bounds how long the successor may take to load its
 // configuration and report that it is ready to take over.
 const armWait = 30 * time.Second
@@ -35,12 +43,23 @@ const armWait = 30 * time.Second
 // the successor and waits until it is armed. nil means this daemon must
 // now stop serving and exit; an error means the restart did not happen
 // and this daemon keeps serving.
-func (r *restarter) handOver(ctx context.Context, drain time.Duration) error {
+//
+// env sets credential variables for the successor (runtime.restart's
+// env, filtered by the server); every other variable is this daemon's.
+// Their names, never their values, are logged and passed on in the
+// handover manifest.
+func (r *restarter) handOver(ctx context.Context, drain time.Duration, env map[string]string) error {
 	bin, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("cannot find this daemon's binary: %w", err)
 	}
-	r.log.Info("restart requested", "binary", bin, "drain", drain.String())
+	carried := r.app.CarriedKeyEnv()
+	for n := range env {
+		carried = append(carried, n)
+	}
+	slices.Sort(carried)
+	carried = slices.Compact(carried)
+	r.log.Info("restart requested", "binary", bin, "drain", drain.String(), "carried_env", envNames(env))
 	r.waitIdle(ctx, drain)
 	ctl, err := r.unix.ListenerFile()
 	if err != nil {
@@ -57,7 +76,7 @@ func (r *restarter) handOver(ctx context.Context, drain time.Duration) error {
 		}
 	}()
 	succ, err := server.StartSuccessor(server.SuccessorSpec{
-		Binary: bin, Args: os.Args[1:], Env: os.Environ(),
+		Binary: bin, Args: os.Args[1:], Env: server.MergeEnv(os.Environ(), env), CarriedEnv: carried,
 		Stdout: os.Stdout, Stderr: os.Stderr,
 		Control: ctl, ControlPath: r.unix.Path(), Sessions: socks,
 	})
@@ -72,6 +91,16 @@ func (r *restarter) handOver(ctx context.Context, drain time.Duration) error {
 	r.successor = succ.PID()
 	r.log.Info("handing over to the new daemon", "pid", succ.PID(), "session_sockets", len(socks))
 	return nil
+}
+
+// envNames lists the names of env, sorted (for the log).
+func envNames(env map[string]string) []string {
+	out := make([]string, 0, len(env))
+	for n := range env {
+		out = append(out, n)
+	}
+	slices.Sort(out)
+	return out
 }
 
 // waitIdle waits until no session runs a turn, or drain has passed: a

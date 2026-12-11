@@ -101,6 +101,14 @@ func LoadRuntime(path string, overrides func(*Config)) (*Config, error) {
 	return &cfg, nil
 }
 
+// StoredKey, when set, reports whether `sxh auth set` stored a key for
+// a provider name (internal/credstore). The sxh and sxh-daemon programs
+// set it, so that a key stored for "anthropic" or "openai" selects that
+// provider when no provider is configured and no key variable is set;
+// the provider still names the usual variable (apiKeyEnv), which wins
+// over the stored key when it is set. Nil (tests): no stored keys.
+var StoredKey func(provider string) bool
+
 // resolveProviders settles providers.default for LoadRuntime.
 func resolveProviders(c *Config) {
 	p := &c.Providers
@@ -122,8 +130,12 @@ func resolveProviders(c *Config) {
 		}
 	}
 	if p.Default == "" && len(p.Registry) == 0 {
+		// The providers come from the environment (or are the
+		// placeholder): `sxh daemon restart` may carry the detection
+		// variables (KeyEnvNames).
+		p.Detected = true
 		switch {
-		case envx.Get(EnvAnthropicKey) != "":
+		case envx.Get(EnvAnthropicKey) != "" || (StoredKey != nil && StoredKey("anthropic")):
 			p.Default = "anthropic"
 			p.Registry["anthropic"] = ProviderConfig{
 				Type: "anthropic", Model: DefaultAnthropicModel, APIKeyEnv: EnvAnthropicKey,
@@ -137,7 +149,7 @@ func resolveProviders(c *Config) {
 				Type: "anthropic", Model: DefaultAnthropicModel, APIKeyHelper: c.APIKeyHelper,
 				BaseURL: envx.Get("ANTHROPIC_BASE_URL"), BaseURLEnv: "ANTHROPIC_BASE_URL", Timeout: Duration(10 * time.Minute),
 			}
-		case os.Getenv(EnvOpenAIKey) != "":
+		case os.Getenv(EnvOpenAIKey) != "" || (StoredKey != nil && StoredKey("openai")):
 			p.Default = "openai"
 			p.Registry["openai"] = ProviderConfig{
 				Type: "openai", Model: DefaultOpenAIModel, APIKeyEnv: EnvOpenAIKey,

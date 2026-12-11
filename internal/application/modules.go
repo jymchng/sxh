@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/credstore"
 	"sort"
 	"sync"
 )
@@ -87,6 +88,9 @@ type Options struct {
 	// NoRegisteredModules skips the modules registered with
 	// RegisterModule (tests that need a bare core).
 	NoRegisteredModules bool
+	// KeyStore opens the store of `sxh auth set` keys (default
+	// credstore.Open; tests pass a fake).
+	KeyStore func() *credstore.Store
 }
 
 // initModules instantiates and initializes the registered and extra

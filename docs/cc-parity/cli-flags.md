@@ -96,6 +96,8 @@ the epilog "If the terminal is left in a bad state", not a command.
 | `claude auth login` | `sxh auth login` | owner decision | no account sign-in: providers authenticate with apiKeyEnv or apiKeyHelper |
 | `claude auth logout` | `sxh auth logout` | owner decision | no account sign-in |
 | `claude auth status` | `sxh auth status` | same |  |
+| — | `sxh auth set <provider>` | sxh addition (owner decision 2026-12-10) | stores a provider's API key in the Keychain, the secret service or `~/.sxh/credentials.json`, as `/login` stores Claude Code's; AUTH-01 |
+| — | `sxh auth remove <provider>` | sxh addition (owner decision 2026-12-10) | deletes it |
 | `claude auto-mode` | `sxh auto-mode` | fixed | commander tree: help, errors and subcommands as in Claude Code |
 | `claude auto-mode config` | `sxh auto-mode config` | same |  |
 | `claude auto-mode critique` | `sxh auto-mode critique` | same |  |

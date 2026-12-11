@@ -299,7 +299,7 @@ func TestProtectedPaths(t *testing.T) {
 			t.Errorf("dir %s not protected: %v", d, dirs)
 		}
 	}
-	for _, f := range []string{cfg.Socket.Path, config.LegacySocketPath(data), filepath.Join(data, "sxh.pid"), filepath.Join(data, "sxh.db"), filepath.Join(data, "sxh.db-wal"), filepath.Join(data, "sxh.db.lock"), config.HTTPTokenPath(data)} {
+	for _, f := range []string{cfg.Socket.Path, config.LegacySocketPath(data), filepath.Join(data, "sxh.pid"), filepath.Join(data, "sxh.db"), filepath.Join(data, "sxh.db-wal"), filepath.Join(data, "sxh.db.lock"), config.HTTPTokenPath(data), filepath.Join(data, "credentials.json")} {
 		if !has(files, f) {
 			t.Errorf("file %s not protected: %v", f, files)
 		}

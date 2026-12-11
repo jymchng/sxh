@@ -84,7 +84,7 @@ func (m *Module) Init(s *application.Services) error {
 	m.app = s
 	m.cfg = s.Config()
 	m.turns = map[string]*turnState{}
-	m.catalog = BuildCatalog(m.cfg, nil)
+	m.catalog = BuildCatalogWithKeys(m.cfg, nil, s.DiscoveryKey)
 	m.usage = New(s.DB().SQL(), m.managedPricer(newPriceTable(m.cfg).lookup))
 	m.obs = newObserver(func() time.Time { return m.usage.now() })
 	m.registerObservers()

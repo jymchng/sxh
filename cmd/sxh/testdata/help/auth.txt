@@ -3,12 +3,17 @@ Usage: sxh auth [options] [command]
 Manage authentication
 
 Options:
-  -h, --help        Display help for command
+  -h, --help         Display help for command
 
 Commands:
-  help [command]    display help for command
-  login [options]   Not available in sxh: providers authenticate with apiKeyEnv
-                    or apiKeyHelper in ~/.sxh/settings.json
-  logout [options]  Not available in sxh: providers authenticate with apiKeyEnv
-                    or apiKeyHelper in ~/.sxh/settings.json
-  status [options]  Show authentication status
+  help [command]     display help for command
+  login [options]    Not available in sxh: providers authenticate with apiKeyEnv
+                     or apiKeyHelper in ~/.sxh/settings.json
+  logout [options]   Not available in sxh: providers authenticate with apiKeyEnv
+                     or apiKeyHelper in ~/.sxh/settings.json
+  remove <provider>  Remove the API key stored for a provider (sxh only)
+  set <provider>     Store a provider's API key (Keychain, secret service or
+                     ~/.sxh/credentials.json); the key is read from a hidden
+                     prompt, or from standard input when it is not a terminal
+                     (sxh only)
+  status [options]   Show authentication status
