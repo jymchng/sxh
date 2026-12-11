@@ -259,7 +259,7 @@ instead of passing (`go test -v ./tests/tui/ | grep TODO`):
   `Do you want to proceed?`, `1. Yes`, `N. No`, `Not run · rejected`,
   `Interrupted`, `Press Ctrl-C again to exit`, `sxh-daemon connection lost` /
   `reconnecting`, `Approved by <client>`, `needs daemon support`,
-  `Terminal too small`, the exit line `sxh --resume <id>`, and the slash
+  the exit line `sxh --resume <id>`, and the slash
   menu's `/name   description` rows with `↓ N more`.
 - **Exit codes:** 0 after Ctrl+C twice, 5 for `-c` without a session, 129
   after SIGHUP.

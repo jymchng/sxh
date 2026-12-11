@@ -659,9 +659,14 @@ Commands a–l against Claude Code 2.1.341, checked live side by side
   session moved to the background. Resume it with: sxh --resume <id>`
   with the session's own id, which resumes it (Claude Code prints its
   background job's id, which `--resume` does not find).
-- **Below 12 rows or 40 columns** sxh shows "Terminal too small" in
-  the agents view as everywhere else (TERM-11); Claude Code 2.1.341
-  still draws the view, the paragraph and the input at 100x8.
+- **Small terminals** are drawn as Claude Code 2.1.341 draws them
+  (TERM-11, owner decision 2026-12-11; captures cc-2.1.341/small).
+  sxh's result is deterministic in two places where Claude Code's own
+  rows depend on the order of the resizes before. These are the agents
+  view with one session (Claude Code sometimes keeps the header a row
+  longer, at 24 and 16 rows among others) and any screen of 2 rows or
+  fewer. sxh draws the rows Claude Code draws on a first shrink from 30
+  rows.
 - **`/add-dir`** loads the skills, commands and agents of the folder it
   adds as Claude Code 2.1.341 does (CMD-114 to CMD-117); the `.sxh`
   folders (`.sxh/skills`, `.sxh/commands`, `.sxh/agents`) load beside

@@ -1,0 +1,93 @@
+=== m3 100x16
+ 0|
+ 1|  ⎿  Export cancelled
+ 2|▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+ 3|  Select model
+ 4|  Your pick is the default for new sessions. For other models, use --model.
+ 5|
+ 6|  ❯ 1. Default (recommended) ✔  Use the default model (currently Opus 5.5) · $4/$20 per Mtok
+ 7|    2. Opus                     Opus 5.5 · Best for everyday, complex tasks · $4/$20 per Mtok
+ 8|    3. Fable                    Fable 5.2 · Most capable for your hardest and longest-running
+ 9|                                tasks · $8/$40 per Mtok
+10|    4. Sonnet                   Sonnet 5.5 · Efficient for routine tasks · $2/$10 per Mtok
+11|    ↓ 1 more
+12|
+13|  ◐ Medium effort (default) ←/→ to adjust
+14|
+15|  ↑/↓ to navigate · s to use this session only · enter to save · esc to cancel
+=== m3 100x12
+ 0|
+ 1|  ⎿  Export cancelled
+ 2|▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+ 3|  Select model
+ 4|  Your pick is the default for new sessions. For other models, use --model.
+ 5|
+ 6|  ❯ 1. Default (recommended) ✔  Use the default model (currently Opus 5.5) · $4/$20 per Mtok
+ 7|    ↓ 4 more
+ 8|
+ 9|  ◐ Medium effort (default) ←/→ to adjust
+10|
+11|  ↑/↓ to navigate · s to use this session only · enter to save · esc to cancel
+=== m3 100x10
+ 0|
+ 1|  ⎿  Export cancelled
+ 2|▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+ 3|  Select model
+ 4|  Your pick is the default for new sessions. For other models, use --model.
+ 5|
+ 6|  ❯ 1. Default (recommended) ✔  Use the default model (currently Opus 5.5) · $4/$20 per Mtok
+ 7|    ↓ 4 more
+ 8|
+ 9|  ◐ Medium effort (default) ←/→ to adjust
+=== m3 100x8
+ 0|
+ 1|  ⎿  Export cancelled
+ 2|▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+ 3|  Select model
+ 4|  Your pick is the default for new sessions. For other models, use --model.
+ 5|
+ 6|  ❯ 1. Default (recommended) ✔  Use the default model (currently Opus 5.5) · $4/$20 per Mtok
+ 7|    ↓ 4 more                                                                                       ↓
+=== m3 100x6
+ 0|
+ 1|  ⎿  Export cancelled
+ 2|▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+ 3|  Select model
+ 4|  Your pick is the default for new sessions. For other models, use --model.
+ 5|                                                                                                   ↓
+=== m3 100x4
+ 0|
+ 1|  ⎿  Export cancelled
+ 2|▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+ 3|  Select model                                                                                     ↓
+=== m3 40x30
+ 0|
+ 1|
+ 2|❯ /export
+ 3|  ⎿  Export cancelled
+ 4|
+ 5|❯ /export
+ 6|  ⎿  Export cancelled
+ 7|▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+ 8|  Select model
+ 9|  Your pick is the default for new
+10|  sessions. For other models, use
+11|  --model.
+12|
+13|  ❯ 1. Default (reco… ✔  Use the
+14|                         default model
+15|                         (currently
+16|                         Opus 5.5)
+17|    2. Opus              Opus 5.5
+18|    3. Fable             Fable 5.2
+19|    4. Sonnet            Sonnet 5.5
+20|    5. Haiku             Haiku 5.5
+21|
+22|  $4/$20 per Mtok
+23|
+24|  ◐ Medium effort (default) ←/→ to
+25|  adjust
+26|
+27|  s to use this session only · enter
+28|  to save · esc to cancel
+29|

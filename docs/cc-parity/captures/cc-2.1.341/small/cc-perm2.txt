@@ -1,0 +1,105 @@
+=== m2 100x12
+ 0|
+ 1|╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ 2| touch made-by-test.txt
+ 3|╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ 4|
+ 5| Do you want to proceed?
+ 6| ❯ 1. Yes
+ 7|   2. Yes, and always allow access to /home/sxh-user1/.cache/slashal/runs/m2/ws from this project
+ 8|   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+ 9|   4. No
+10| ↑ 3 more lines
+11| tab to amend · esc to cancel
+=== m2 100x10
+ 0|
+ 1|╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ 2| touch made-by-test.txt
+ 3|╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ 4|
+ 5| Do you want to proceed?
+ 6| ❯ 1. Yes
+ 7| ↓ 2. Yes, and always allow access to /home/sxh-user1/.cache/slashal/runs/m2/ws from this project
+ 8| ↑ 3 more lines
+ 9| tab to amend · esc to cancel
+=== m2 40x24
+ 0|
+ 1|
+ 2|  Creating a file
+ 3|  ⎿  $ touch made-by-test.txt
+ 4|
+ 5|────────────────────────────────────────
+ 6| Bash command
+ 7| Create a file
+ 8|
+ 9|╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+10| touch made-by-test.txt
+11|╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+12|
+13| Do you want to proceed?
+14| ❯ 1. Yes
+15|   2. Yes, and always allow access to
+16|      /home/sxh-user1/.cache/slashal/ru
+17|      ns/m2/ws from this project
+18|   3. Yes, and switch to auto mode ·
+19|      auto mode handles these prompts
+20|      for you
+21|   4. No
+22|
+23| tab to amend · esc to cancel
+=== m2 40x16
+ 0|
+ 1|╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ 2| touch made-by-test.txt
+ 3|╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ 4|
+ 5| Do you want to proceed?
+ 6| ❯ 1. Yes
+ 7|   2. Yes, and always allow access to
+ 8|      /home/sxh-user1/.cache/slashal/ru
+ 9|      ns/m2/ws from this project
+10|   3. Yes, and switch to auto mode ·
+11|      auto mode handles these prompts
+12|      for you
+13|   4. No
+14| ↑ 3 more lines
+15| tab to amend · esc to cancel
+=== m2 40x12
+ 0|
+ 1| Do you want to proceed?
+ 2| ❯ 1. Yes
+ 3|   2. Yes, and always allow access to
+ 4|      /home/sxh-user1/.cache/slashal/ru
+ 5|      ns/m2/ws from this project
+ 6|   3. Yes, and switch to auto mode ·
+ 7|      auto mode handles these prompts
+ 8|      for you
+ 9|   4. No
+10| ↑ 7 more lines
+11| tab to amend · esc to cancel
+=== m2 40x8
+ 0|╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ 1| touch made-by-test.txt
+ 2|╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ 3|
+ 4| Do you want to proceed?
+ 5| ❯ 1. Yes
+ 6| ↑ 4 more lines
+ 7| tab to amend · esc to cancel
+=== m2 24x16
+ 0| ❯ 1. Yes
+ 1|   2. Yes, and always
+ 2|      allow access to
+ 3|      /home/sxh-user1/.
+ 4|      cache/slashal/run
+ 5|      s/m2/ws from this
+ 6|      project
+ 7|   3. Yes, and switch
+ 8|      to auto mode ·
+ 9|      auto mode handles
+10|      these prompts
+11|      for you
+12|   4. No
+13| ↑ 10 more lines
+14| tab to amend · esc to
+15| cancel
