@@ -1301,3 +1301,21 @@ func TestReadlineWords(t *testing.T) {
 		t.Fatalf("ctrl+u of 2 runes: toast %q value %q", r.Toast, m.Value())
 	}
 }
+
+// CMD-112: "❯" is the terminal's default colour while no turn runs
+// (SetPromptLit) and dim otherwise (Claude Code 2.1.341, live).
+func TestPromptGlyphColour(t *testing.T) {
+	m := newTest(t)
+	th, _ := theme.Builtin("dark")
+	m.SetTheme(th)
+	dim := th.Render(theme.Subtle, "❯")
+	lines, _, _ := m.View(80, 3)
+	if !strings.HasPrefix(lines[0], dim) {
+		t.Fatalf("not lit: %q", lines[0])
+	}
+	m.SetPromptLit(true)
+	lines, _, _ = m.View(80, 3)
+	if strings.HasPrefix(lines[0], dim) || !strings.HasPrefix(lines[0], th.Render(theme.Text, "❯")) {
+		t.Fatalf("lit: %q", lines[0])
+	}
+}

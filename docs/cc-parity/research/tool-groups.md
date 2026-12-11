@@ -244,12 +244,14 @@ Decisions and gaps for sxh:
 - Calls waiting for approval, denied, expired and interrupted calls keep their
   own rows (sxh draws approvals inline). Errors stay in the group as
   `· N failed`.
-- **Adaptation, owner to confirm:** a shell command that runs as a managed
-  background process (`run_in_background`, or promoted with Ctrl+B) keeps its
-  own row, because that row carries the process lifecycle (`Running in the
-  background (↓ to manage)`, `Interrupted (sxh-daemon restarted)`,
-  `Stopped (sxh-daemon shut down)`). CC's fold has no such exception: a
-  backgrounded Bash call is an ordinary Bash call there.
+- A shell command that runs as a managed background process
+  (`run_in_background`, promoted with Ctrl+B) folds like any other, as in
+  Claude Code (2.1.341 live: `Ran 1 shell command`, `Listed 1 directory,
+  ran 1 shell command`; captures cc-2.1.341/slash-a-l/bg-shell-group.txt,
+  CMD-111). sxh used to keep its own row (`Running in the background (↓
+  to manage)`); that adaptation is gone. The process shows in the footer
+  (`1 shell · ↓ to manage`), the tasks dialog and the done row
+  (`· 1 shell still running`, until a user record follows the turn).
 - PART-R's shell rows and grouping (where each shows):
   - The `(ctrl+b ctrl+b (twice) to run in background)` hint after 15 s: CC
     emits it as a tool-progress entry (`background_hint`, `ToolProgressHint`,
