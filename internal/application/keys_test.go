@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -150,5 +151,59 @@ func TestKeyStatusNeverHoldsValues(t *testing.T) {
 	err := (&providers.NoKeyError{Provider: "none", Env: "TEST_STORED_ENV", Keyless: true, Status: 401}).Error()
 	if strings.Contains(err, testShellKey) || !strings.Contains(err, "sxh auth set none") {
 		t.Fatalf("NoKeyError = %s", err)
+	}
+}
+
+// AUTH-10 (security review 2026-12-11): a stored key is sent only to
+// the host it was stored for; runtime.keys reports the mismatch, and
+// ids are salted with the store's private salt.
+func TestStoredKeyBoundToHost(t *testing.T) {
+	var sent []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sent = append(sent, r.Header.Get("Authorization"))
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	store := &credstore.Store{Primary: credstore.NewFile(filepath.Join(dir, "credentials.json")), Meta: credstore.NewMeta(filepath.Join(dir, "credentials-meta.json"))}
+	if _, _, err := store.Set(context.Background(), "gw", testStoredKey, "llm.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	keys := newKeyStore(func() *credstore.Store { return store })
+	cfg := config.Default()
+	cfg.Providers.Registry["gw"] = config.ProviderConfig{Type: "openai", Model: "m", BaseURL: srv.URL}
+	reg, err := buildProviders(&cfg, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := reg.Get("gw")
+	_, err = p.CreateResponse(context.Background(), providers.Request{})
+	if err == nil || !strings.Contains(err.Error(), "stored for llm.example.com, and the provider now sends to 127.0.0.1") || strings.Contains(err.Error(), testStoredKey) || len(sent) != 0 {
+		t.Fatalf("err = %v, sent %v", err, sent)
+	}
+	s := &Services{cfg: &cfg, keys: keys, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	st := s.KeyStatus(context.Background(), RuntimeKeysParams{})
+	for _, kp := range st.Providers {
+		if kp.Name == "gw" && (!kp.HostMismatch || kp.Source != "none" || kp.StoredHost != "llm.example.com" || kp.Host != "127.0.0.1" || kp.KeyID != "") {
+			t.Fatalf("gw = %+v", kp)
+		}
+	}
+	// Stored for this host: sent, and its id is salted.
+	if _, _, err := store.Set(context.Background(), "gw", testStoredKey, "127.0.0.1"); err != nil {
+		t.Fatal(err)
+	}
+	keys = newKeyStore(func() *credstore.Store { return store })
+	reg, _ = buildProviders(&cfg, keys)
+	p, _ = reg.Get("gw")
+	_, _ = p.CreateResponse(context.Background(), providers.Request{})
+	if len(sent) == 0 || sent[len(sent)-1] != "Bearer "+testStoredKey {
+		t.Fatalf("sent %v", sent)
+	}
+	s.keys = keys
+	st = s.KeyStatus(context.Background(), RuntimeKeysParams{})
+	for _, kp := range st.Providers {
+		if kp.Name == "gw" && (kp.Source != "stored" || kp.KeyID != credstore.KeyID(store.Meta.Salt(), testStoredKey) || kp.KeyID == credstore.KeyID("", testStoredKey)) {
+			t.Fatalf("gw = %+v", kp)
+		}
 	}
 }

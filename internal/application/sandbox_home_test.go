@@ -22,7 +22,7 @@ func TestDaemonStatePathsKeepUserConfigVisible(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, f := range []string{"config.json", "settings.json", "tui.json", "sxh.db", "http.token", "mcp-oauth.json", ".credentials.json", "history.jsonl", ".sxh.json", "daemon.log"} {
+	for _, f := range []string{"config.json", "settings.json", "tui.json", "sxh.db", "http.token", "mcp-oauth.json", ".credentials.json", "history.jsonl", ".sxh.json", "daemon.log", "credentials.json", "credentials-meta.json"} {
 		if err := os.WriteFile(filepath.Join(home, f), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -35,7 +35,7 @@ func TestDaemonStatePathsKeepUserConfigVisible(t *testing.T) {
 		rel, _ := filepath.Rel(home, p)
 		hidden[rel] = true
 	}
-	for _, want := range []string{"projects", "artifacts", "memory", "session-env", "file-history", "worktrees", "sxh.db", "http.token", "mcp-oauth.json", ".credentials.json", "history.jsonl", ".sxh.json", "daemon.log"} {
+	for _, want := range []string{"projects", "artifacts", "memory", "session-env", "file-history", "worktrees", "sxh.db", "http.token", "mcp-oauth.json", ".credentials.json", "history.jsonl", ".sxh.json", "daemon.log", "credentials.json", "credentials-meta.json"} {
 		if !hidden[want] {
 			t.Errorf("%s is not hidden", want)
 		}
@@ -54,7 +54,11 @@ func TestDaemonStatePathsKeepUserConfigVisible(t *testing.T) {
 	cfg.DataDir = other
 	dirs, files = daemonStatePaths(&cfg)
 	sort.Strings(dirs)
-	if len(dirs) != 1 || dirs[0] != other || len(files) != 0 {
+	sort.Strings(files)
+	// The stored API keys of ~/.sxh stay hidden too (security review
+	// 2026-12-11, AUTH-08).
+	if len(dirs) != 1 || dirs[0] != other || len(files) != 2 ||
+		files[0] != filepath.Join(home, "credentials-meta.json") || files[1] != filepath.Join(home, "credentials.json") {
 		t.Fatalf("own data directory: %v %v", dirs, files)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -23,6 +24,10 @@ func keysHome(t *testing.T) {
 	xdg := isolate(t)
 	t.Setenv("SXH_SOCKET_PATH", filepath.Join(t.TempDir(), "none.sock"))
 	t.Setenv(credstore.EnvStore, "file")
+	// Not inside a session (the test may run under one).
+	for _, k := range []string{"SXH_SESSION_ID", "SXHCODE", "CLAUDECODE"} {
+		t.Setenv(k, "")
+	}
 	t.Setenv("GW_KEY", "")
 	dir := filepath.Join(xdg, "sxh")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -69,7 +74,7 @@ func TestAuthSetStatusRemove(t *testing.T) {
 	if err := authStatus(ctx, &out, nil, cfg, true); err != nil {
 		t.Fatalf("status: %v\n%s", err, out.String())
 	}
-	if !strings.Contains(out.String(), "gw (openai, default): stored key") || !strings.Contains(out.String(), "key "+credstore.ShortHash(cliTestKey)) {
+	if !strings.Contains(out.String(), "gw (openai, default): stored key") || !strings.Contains(out.String(), "key "+keyStore().KeyID(cliTestKey)) {
 		t.Fatalf("status text:\n%s", out.String())
 	}
 	out.Reset()
@@ -132,7 +137,8 @@ func TestAuthStatusAndDoctorWithDaemon(t *testing.T) {
 	if err := authStatus(ctx, &out, c, cfg, true); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "gw (openai, default): key from $GW_KEY in sxh-daemon's environment (same value as this shell) · key "+credstore.ShortHash("sk-test-daemon-value")) {
+	if !regexp.MustCompile(`gw \(openai, default\): key from \$GW_KEY in sxh-daemon's environment \(same value as this shell\) · key [0-9a-f]{8}`).MatchString(out.String()) ||
+		strings.Contains(out.String(), "key "+credstore.KeyID("", "sk-test-daemon-value")) {
 		t.Fatalf("status:\n%s", out.String())
 	}
 	if strings.Contains(out.String(), "sk-test-daemon-value") {
@@ -168,5 +174,66 @@ func TestDoctorReportsMissingKey(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("doctor lacks %q:\n%s", want, out.String())
 		}
+	}
+}
+
+// AUTH-09 (security review 2026-12-11): inside an sxh session (a
+// command the model runs, or a person in a session's shell) `sxh auth
+// set` and `remove` refuse, and nothing is stored or read from stdin.
+func TestAuthRefusedInsideSession(t *testing.T) {
+	keysHome(t)
+	ctx := context.Background()
+	for _, env := range [][2]string{{"SXH_SESSION_ID", "ses-1"}, {"SXHCODE", "1"}, {"CLAUDECODE", "1"}} {
+		t.Setenv(env[0], env[1])
+		var out bytes.Buffer
+		if err := authSet(ctx, &out, "gw", pipeWith(t, cliTestKey)); err == nil || !strings.Contains(err.Error(), "refused inside an sxh session") {
+			t.Fatalf("%s: set = %v", env[0], err)
+		}
+		if err := authRemove(ctx, &out, "gw"); err == nil || !strings.Contains(err.Error(), "outside sxh") {
+			t.Fatalf("%s: remove = %v", env[0], err)
+		}
+		t.Setenv(env[0], "")
+	}
+	if _, err := os.Stat(credstore.FilePath()); err == nil {
+		t.Fatal("a key was stored from inside a session")
+	}
+}
+
+// AUTH-10: a stored key is bound to the host of the provider's base URL
+// when stored; status and doctor say when the provider now points
+// elsewhere (the daemon does not send it there).
+func TestStoredKeyHostMismatch(t *testing.T) {
+	keysHome(t)
+	ctx := context.Background()
+	var out bytes.Buffer
+	if err := authSet(ctx, &out, "gw", pipeWith(t, cliTestKey)); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "It is sent only to 127.0.0.1") {
+		t.Fatalf("set output:\n%s", out.String())
+	}
+	// The provider now points at another host.
+	body := `{"providers": {"gw": {"type": "openai", "model": "m", "baseUrl": "https://elsewhere.example.net/v1", "apiKeyEnv": "GW_KEY"}}}`
+	if err := os.WriteFile(filepath.Join(os.Getenv("SXH_CONFIG_DIR"), "settings.json"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ := config.LoadRuntime("", nil)
+	out.Reset()
+	if err := authStatus(ctx, &out, nil, cfg, true); err == nil {
+		t.Fatal("status: a key withheld from its new host counts as present")
+	}
+	if !strings.Contains(out.String(), "the stored key was stored for 127.0.0.1 and the provider now sends to elsewhere.example.net: it is not sent") {
+		t.Fatalf("status:\n%s", out.String())
+	}
+	old := doctorSettingsView
+	t.Cleanup(func() { doctorSettingsView = old })
+	doctorSettingsView = func(context.Context, string) (*doctorView, error) { return &doctorView{}, nil }
+	out.Reset()
+	doctor(ctx, &out)
+	if !strings.Contains(out.String(), "the key stored for gw was stored for 127.0.0.1, but the provider now sends to elsewhere.example.net") {
+		t.Fatalf("doctor:\n%s", out.String())
+	}
+	if strings.Contains(out.String(), cliTestKey) {
+		t.Fatal("doctor printed the key")
 	}
 }

@@ -137,7 +137,10 @@ func (d *Daemon) start(t testing.TB) {
 	keys := d.opts.KeyStore
 	if keys == nil {
 		path := filepath.Join(d.Dir, credstore.FileName)
-		keys = func() *credstore.Store { return &credstore.Store{Primary: credstore.NewFile(path)} }
+		meta := filepath.Join(d.Dir, credstore.MetaName)
+		keys = func() *credstore.Store {
+			return &credstore.Store{Primary: credstore.NewFile(path), Meta: credstore.NewMeta(meta)}
+		}
 	}
 	app, err := application.NewWithOptions(context.Background(), &cfg, observability.NewNopLogger(), application.Options{
 		Modules: mods, NoRegisteredModules: d.opts.NoRegisteredModules, KeyStore: keys,

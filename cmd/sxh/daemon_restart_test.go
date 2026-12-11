@@ -116,7 +116,7 @@ func procEnv(t *testing.T, pid int) map[string]string {
 	return out
 }
 
-// AUTH-04: `sxh daemon restart` carries the provider key variables of
+// AUTH-04, AUTH-09: `sxh daemon restart` carries the provider key variables of
 // the calling shell to the new daemon, and only those; a variable the
 // caller has not set keeps the old daemon's value; SIGHUP (no caller)
 // keeps the old environment. No value reaches the log.
@@ -229,6 +229,21 @@ func TestDaemonRestartCarriesKeys(t *testing.T) {
 		!strings.Contains(string(envOut), "same as this shell") || strings.Contains(string(envOut), "sk-test") {
 		t.Errorf("sxh daemon env: %v\n%s", err, envOut)
 	}
+
+	// From inside an sxh session (security review 2026-12-11), the
+	// shell's keys are not carried: a project's settings env may have
+	// set them for that session only.
+	in := exec.CommandContext(ctx, filepath.Join(bin, "sxh"), "daemon", "restart", "-settings", cfg, "-drain", "1s")
+	in.Env = append(append([]string{}, base...), "GW_KEY=sk-test-session-only", "SXH_SESSION_ID=ses-test")
+	inOut, err := in.CombinedOutput()
+	if err != nil || !strings.Contains(string(inOut), "no provider key was taken from this shell") || strings.Contains(string(inOut), "taken from this shell: GW_KEY") {
+		t.Fatalf("restart inside a session: %v\n%s", err, inOut)
+	}
+	second2 := waitNew(second)
+	if env := procEnv(t, second2); env["GW_KEY"] != "sk-test-new-key" {
+		t.Errorf("a restart inside a session carried GW_KEY=%q", env["GW_KEY"])
+	}
+	second = second2
 
 	// SIGHUP has no caller: the next daemon keeps this environment.
 	if err := syscall.Kill(second, syscall.SIGHUP); err != nil {
