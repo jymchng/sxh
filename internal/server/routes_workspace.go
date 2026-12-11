@@ -18,7 +18,7 @@ import (
 
 func init() {
 	RegisterRoutes("workspace", workspaceRoutes)
-	RegisterFeatures("workspace_files", "workspace_files_ignored", "workspace_files_mention", "workspace_git", "workspace_git_base", "workspace_roots", "worktree_sessions", "worktree_tools", "add_dir_check", "user_shell", "todos", "tasks")
+	RegisterFeatures("workspace_files", "workspace_files_ignored", "workspace_files_mention", "workspace_git", "workspace_git_base", "workspace_roots", "worktree_sessions", "worktree_tools", "add_dir_check", "add_dir_extensions", "user_shell", "todos", "tasks")
 	// shell_respond: session.shell {respond} starts the model turn that
 	// answers the command, session.shell_cancel stops a running command,
 	// stdout and stderr are one stream (Claude Code 2.1.336).
@@ -141,7 +141,8 @@ func workspaceRoutes(s *Server) []RouteSpec {
 		if roots == nil {
 			roots = []string{}
 		}
-		return &dto.WorkspaceRoots{Primary: r.Primary, Roots: roots, Added: r.Added, Removed: r.Removed}
+		return &dto.WorkspaceRoots{Primary: r.Primary, Roots: roots, Added: r.Added, Removed: r.Removed,
+			Inside: r.Inside, Loads: r.Loads, Included: r.Included}
 	}
 	dirHandler := func(add bool) func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 		return func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {

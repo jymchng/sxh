@@ -518,10 +518,19 @@ func TestOutputStyleErrorsAndGate(t *testing.T) {
 
 func scriptRoots(l *daemonlink.FakeLink) {
 	l.Respond("workspace.roots", obj{"primary": "/home/dev/src/calc", "roots": []string{"/home/dev/src/shared"}})
+	loaded := false
 	l.Handle("session.add_dir", func(p any) (any, error) {
-		path := p.(map[string]any)["path"].(string)
+		params := p.(map[string]any)
+		path := params["path"].(string)
 		if path == "/home/dev/src/calc/sub" {
-			return obj{"primary": "/home/dev/src/calc", "roots": []string{"/home/dev/src/shared"}}, nil
+			// A folder inside the working directory: its skills,
+			// commands and agents load (CMD-114), once.
+			out := obj{"primary": "/home/dev/src/calc", "roots": []string{"/home/dev/src/shared"}}
+			if params["check"] != true {
+				out["inside"], out["loads"], out["included"] = path, []string{"skills", "agents"}, loaded
+				loaded = true
+			}
+			return out, nil
 		}
 		return obj{"primary": "/home/dev/src/calc", "roots": []string{"/home/dev/src/shared", path}, "added": path}, nil
 	})
@@ -568,7 +577,7 @@ func TestAddDirShowsTheOutcome(t *testing.T) {
 	f.mustContain("Added ~/src/lib as a working directory for this session · /permissions to manage")
 	// A no-op (already covered) is said, not reported as an addition.
 	f.command("/add-dir sub")
-	f.mustContain("~/src/calc/sub is inside the current working directory ~/src/calc;")
+	f.mustContain("sub is inside the current working directory ~/src/calc; loading its skills, commands, and agents for this")
 	if strings.Contains(f.screen(), "Added") {
 		t.Fatalf("a no-op reported an addition:\n%s", f.screen())
 	}

@@ -1,0 +1,96 @@
+# Claude Code 2.1.341 (session ad1): /add-dir of folders inside the working directory and outside it
+  ⎿  ./sub/ is inside the current working directory /home/sxh-user1/.cache/slashal/runs/ad1/ws; its skills, commands, and agents are already
+     included for this session.
+❯ /add-dir /home/sxh-user1/.cache/slashal/runs/ad1/ws/empty                                                                                 
+  ⎿  /home/sxh-user1/.cache/slashal/runs/ad1/ws/empty is inside the current working directory /home/sxh-user1/.cache/slashal/runs/ad1/ws;   
+     loading its skills, commands, and agents for this session.                                                                             
+❯ /add-dir sub2                                                                                                                             
+  ⎿  sub2 is inside the current working directory /home/sxh-user1/.cache/slashal/runs/ad1/ws; loading its skills, commands, and agents for  
+     this session.                                                                                                                          
+❯ /add-dir .                                                                                                                                
+  ⎿  . is already the current working directory.                                                                                            
+❯ /add-dir lnk                                                                                                                              
+  ⎿  Did not add lnk as a working directory.
+❯ /add-dir lnk2                                                                                                                             
+  ⎿  lnk2 is inside the current working directory /home/sxh-user1/.cache/slashal/runs/ad1/ws; loading its skills, commands, and agents for
+     this session.                                                                                                                          
+❯ /add-dir sub/../..                                                                                                                        
+  ⎿  Did not add sub/../.. as a working directory.                                                                                          
+❯ /add-dir nope                                                                                                                             
+  ⎿  Path /home/sxh-user1/.cache/slashal/runs/ad1/ws/nope was not found.
+❯ /add-dir ../outside3                                                                                                                      
+  ⎿  Added /home/sxh-user1/.cache/slashal/runs/ad1/outside3 as a working directory for this session · /permissions to manage
+❯ /add-dir ../outside3/                                                                                                                     
+  ⎿  ../outside3/ is already added as a working directory.
+❯ /add-dir ../other/.claude                                                                                                                 
+  ⎿  ../other/.claude is already accessible within the additional working directory /home/sxh-user1/.cache/slashal/runs/ad1/other.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯                                                                                                                                           
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)                                                                                              
+
+
+# sxh (after, session ad2): the same steps
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.83 · sxh-daemon v0.1.83
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing              
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/ad2/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt injection before
+▎ executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /add-dir sub
+  ⎿  sub is inside the current working directory /home/sxh-user1/.cache/slashal/runs/ad2/ws; loading its skills, commands, and agents for
+     this session.
+❯ hello there
+● OK.
+✻ Grepped for 0s · done 2:16 PM
+❯ /add-dir /home/sxh-user1/.cache/slashal/runs/ad2/other
+  ⎿  Added /home/sxh-user1/.cache/slashal/runs/ad2/other as a working directory for this session · /permissions to manage
+❯ hello again
+  ⎿  1 agent type available
+  ⎿  2 skills available
+● Done.
+✻ Untangled for 0s · done 2:16 PM
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯                                                        
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)                                                                                                     
+
+
+# The system message the model got on the turn after /add-dir <outside>: Claude Code 2.1.341
+# Environment update
+ - Additional working directories added:
+  - /home/sxh-user1/.cache/slashal/runs/ad1/other
+
+New agent types are now available for the Agent tool:
+- other-agent: The other folder agent (Tools: All tools)
+
+The following skills are available for use with the Skill tool:
+
+- other-skill: The other folder skill
+- other-cmd: The other folder command
+
+# The system message the model got on the turn after /add-dir <outside>: sxh (after)
+# Environment update
+ - Additional working directories added:
+  - /home/sxh-user1/.cache/slashal/runs/ad2/other
+
+New agent types are now available for the Agent tool:
+- other-agent: The other folder agent (Tools: All tools)
+
+The following skills are available for use with the Skill tool:
+
+- other-skill: The other folder skill
+- other-cmd: The other folder command
+
+# The first listing after /add-dir sub (agent line, then the skills): Claude Code 2.1.341
+- sub-agent: The sub folder agent (Tools: All tools)
+\
+- sub-skill: The sub folder skill
+- sub-cmd: The sub folder
+
+# The first listing after /add-dir sub (agent line, then the skills): sxh (after)
+- sub-agent: The sub folder agent (Tools: All tools)
+\
+- sub-skill: The sub folder skill
+- sub-cmd: The sub folder

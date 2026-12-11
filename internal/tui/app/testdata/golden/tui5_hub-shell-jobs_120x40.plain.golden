@@ -1,6 +1,6 @@
-sxh agents · sxh v0.1.0 · sxh-daemon v0.1.0
-new: default model · default effort · /home/dev/src/calc · new worktree
-2 working · 5 completed · refreshing every 2s
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+ ▀▀▄   █   █▀▀▄  New sessions: default model · high effort · /home/dev/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀  2 working · 5 completed · refreshing every 2s
 
   Working
 ❯ · ! for i in $(seq 1 600); do echo w1 $i;…  w1 14                                                                  14s

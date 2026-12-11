@@ -156,6 +156,43 @@ func Discover(loc Locations) Set {
 	return set
 }
 
+// WithDirs adds the project agent files of extra folders (a session's
+// additional directories, the folders inside its working directory that
+// /add-dir loaded) to a set, as Claude Code 2.1.341 does: a name the set
+// already has keeps its definition, and an earlier folder wins over a
+// later one. The set stays sorted by name.
+func WithDirs(set Set, dirs []string) Set {
+	added := false
+	for _, dir := range dirs {
+		root := dir
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			root = real
+		}
+		for _, rel := range ProjectDirs {
+			defs, diags := loadDir(filepath.Join(dir, rel), SourceProject, root)
+			set.Diagnostics = append(set.Diagnostics, diags...)
+			for _, d := range defs {
+				if _, dup := set.Get(d.Name); dup {
+					set.Shadowed = append(set.Shadowed, d)
+					continue
+				}
+				set.Definitions = append(set.Definitions, d)
+				added = true
+			}
+		}
+	}
+	if added {
+		sort.SliceStable(set.Definitions, func(i, j int) bool {
+			a, b := strings.ToLower(set.Definitions[i].Name), strings.ToLower(set.Definitions[j].Name)
+			if a != b {
+				return a < b
+			}
+			return set.Definitions[i].Name < set.Definitions[j].Name
+		})
+	}
+	return set
+}
+
 func hasAgentFiles(dir string) bool {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -275,9 +312,12 @@ func TypesNotice(defs []Definition) string {
 // typeLine is an agent's line of the listing.
 func typeLine(d Definition) string {
 	desc := strings.Join(strings.Fields(d.Description), " ")
-	tools := "*"
-	if d.Source == SourceRegistered {
-		tools = "All tools" // Claude Code 2.1.341's line for a plugin's registered type
+	// Claude Code 2.1.341 (live): a definition that names no tools reads
+	// "All tools" (a file's, a plugin's registered type), a built-in one
+	// "*" (its tools: ["*"]).
+	tools := "All tools"
+	if d.Source == SourceBuiltin {
+		tools = "*"
 	}
 	switch {
 	case len(d.Tools) > 0:

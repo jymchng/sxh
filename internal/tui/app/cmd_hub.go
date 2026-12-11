@@ -3,8 +3,10 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,10 +15,12 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/modelpick"
 	"github.com/sxh-io/sxh/internal/tui/hub"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -198,14 +202,17 @@ func (m *Model) openHub(root bool) {
 	if title == "" {
 		title = m.s.ID()
 	}
-	// The model model.list reported counts before any turn names one (a
-	// new or cleared session; Claude Code 2.1.341 shows its model then).
-	_, model := state.EffectiveModel(m.s)
+	// The header names what new sessions start with, as Claude Code
+	// 2.1.341's agents view does: the default model (model.list's) and
+	// its effort (the saved one, else the model's default).
+	model := m.newSessionModelID()
 	o := hub.Options{
 		Workspace: m.s.Info().WorkspacePath, Model: model, Version: m.o.Version,
 		DaemonVersion: m.o.Caps.Version, CanSubmit: m.o.Role.CanSubmit(), CanApprove: m.o.Role.CanApprove(),
 		Root: root, Live: m.feedLive(), Motion: m.o.Motion, Prefs: m.loadHubPrefs(),
-		Effort: m.s.Info().Config["effort"], Mode: m.s.PermissionMode(),
+		Effort: m.newSessionEffort(model), Mode: m.s.PermissionMode(),
+		ModelName: m.hubModelName, EffortFor: m.newSessionEffort,
+		Models: m.hubPickModels(), CanFast: m.gate(gateFastMode), Fast: m.newSessionFast(),
 		CanShell: m.gate(string(daemonlink.GateShell)), CanWorktree: m.gate(string(daemonlink.GateWorktreeSessions)) || m.bgIsolates(),
 		NameSource: m.gate(string(daemonlink.GateNameSource)),
 		Intent:     m.gate(string(daemonlink.GateOverview)) && m.gate(string(daemonlink.GateOverviewIntent)),
@@ -645,6 +652,13 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				err = asAttached(ctx, link, own, info.ID, daemonlink.RoleController, func() error {
 					if len(changes) > 0 {
 						if _, err := link.Configure(ctx, info.ID, changes); err != nil {
+							return err
+						}
+					}
+					if r.Fast != "" {
+						// /fast in the agents view: new sessions from
+						// it start with fast mode on or off.
+						if err := link.Call(ctx, "session.fast_mode", map[string]any{"session_id": info.ID, "mode": r.Fast}, nil); err != nil {
 							return err
 						}
 					}
@@ -1467,4 +1481,128 @@ func (m *Model) saveHubPrefs(p hub.Prefs) {
 // session_background) and takes the background mark (session.configure).
 func (m *Model) bgIsolates() bool {
 	return m.gate("session_background") && m.gate(string(daemonlink.GateSessionConfigure))
+}
+
+// newSessionModelID is the model a new session starts on: model.list's
+// default, else the session's model (before the list is known).
+func (m *Model) newSessionModelID() string {
+	for _, info := range state.ModelCatalog(m.s) {
+		if info.Default {
+			return info.Model
+		}
+	}
+	_, model := state.EffectiveModel(m.s)
+	return model
+}
+
+// hubModelResolve finds a model by id, alias, provider/model or Claude
+// Code family alias in the catalogue.
+func (m *Model) hubModelResolve(name string) (state.ModelInfo, bool) {
+	cat := state.ModelCatalog(m.s)
+	if p, mod, ok := strings.Cut(name, "/"); ok {
+		if info, ok := state.FindModel(cat, p, mod); ok {
+			return info, true
+		}
+	}
+	if info, ok := state.FindModel(cat, "", name); ok {
+		return info, true
+	}
+	id := name
+	if full, ok := ccFamilyModels[strings.ToLower(name)]; ok {
+		if info, ok := state.FindModel(cat, "", full); ok {
+			return info, true
+		}
+		id = full
+	}
+	// A Claude model the catalogue does not list (the daemon resolves
+	// its family aliases): it takes effort, at its Claude Code default.
+	if cm, ok := ccprompt.LookupClaudeModel(id); ok {
+		return state.ModelInfo{Model: cm.ID, Display: cm.Name, SupportsEffort: true, DefaultEffort: claudemodel.DefaultEffort(cm.ID)}, true
+	}
+	return state.ModelInfo{}, false
+}
+
+// hubModelName names a model as the agents view header does (Claude
+// Code's `Opus 5.5`); ok is false for a model the catalogue does not
+// list (every name is accepted before the catalogue is known).
+func (m *Model) hubModelName(name string) (string, bool) {
+	if info, ok := m.hubModelResolve(name); ok {
+		return headerModelName(state.ModelCatalog(m.s), info.Provider, info.Model), true
+	}
+	if state.ModelCatalog(m.s) == nil {
+		return headerModelName(nil, "", name), true
+	}
+	return "", false
+}
+
+// newSessionEffort is the effort a new session on model starts at: the
+// saved one (modelSettings.<model>.effortLevel, then effortLevel), else
+// the model's default, else high; "" for a model that takes none
+// (Claude Code 2.1.341's agents view header).
+func (m *Model) newSessionEffort(model string) string {
+	info, ok := m.hubModelResolve(model)
+	if !ok {
+		if state.ModelCatalog(m.s) != nil {
+			return ""
+		}
+		info = state.ModelInfo{SupportsEffort: true}
+	}
+	if !info.SupportsEffort {
+		return ""
+	}
+	levels := info.EffortLevels
+	if len(levels) == 0 {
+		levels = defaultEffortLevels
+	}
+	saved := ""
+	if m.prefs != nil {
+		if info.Model != "" {
+			saved = m.prefs.String(prefs.ModelEffort(info.Model))
+		}
+		if saved == "" {
+			saved = m.prefs.String(prefs.U("effortLevel"))
+		}
+	}
+	if saved != "" && slices.Contains(levels, saved) {
+		return saved
+	}
+	if info.DefaultEffort != "" && slices.Contains(levels, info.DefaultEffort) {
+		return info.DefaultEffort
+	}
+	return "high"
+}
+
+// hubPickModels are the agents view's /model rows, Claude Code 2.1.341's
+// `opus · Opus 5.5 · Best for everyday, complex tasks · $4/$20 per
+// Mtok`: each catalogue model by its first alias (else its id), its
+// name, description and price.
+func (m *Model) hubPickModels() []hub.PickModel {
+	var out []hub.PickModel
+	for _, info := range state.ModelCatalog(m.s) {
+		name := info.Model
+		if len(info.Aliases) > 0 {
+			name = info.Aliases[0]
+		}
+		var detail []string
+		if d := headerModelName(state.ModelCatalog(m.s), info.Provider, info.Model); d != name {
+			detail = append(detail, d)
+		}
+		if info.Description != "" {
+			detail = append(detail, info.Description)
+		}
+		if p := modelpick.PriceText(info); info.Priced && p != "" {
+			detail = append(detail, p)
+		}
+		out = append(out, hub.PickModel{Name: name, Detail: strings.Join(detail, " · ")})
+	}
+	return out
+}
+
+// newSessionFast is whether new sessions start in fast mode: the saved
+// /fast choice ("on" or "off").
+func (m *Model) newSessionFast() string {
+	if m.prefs != nil && m.prefs.Bool(prefs.FastMode, false) {
+		return "on"
+	}
+	return "off"
 }

@@ -1437,7 +1437,8 @@ when there is none; a `SessionStart` hook of a resumed session has
 | `plugin.state_changed` | durable (only when `session_id` was given) | `{plugin, scope, enabled, digest, by}` |
 | `mcp.status_changed` | ephemeral | `{server, status, error?, tools, prompts, resources, notice?}` (counts) to every session of the workspace; re-read `mcp.list`. `notice` is Claude Code's line when a connected remote server dropped and is being reconnected |
 | `mcp.elicitation_complete` | ephemeral | `{server, elicitation_id}` — the server of a URL-mode elicitation reported that the user finished in the browser |
-| `skills.announced` | ephemeral | `{count, turn_id}` — the skill listing of the session changed while it runs (a skill file was added); the TUI shows `N skills available` |
+| `skills.announced` | ephemeral | `{count, turn_id}` — skills joined the session's listing while it runs (a skill file was added, `/add-dir`); `count` is the number of new skills, the only ones the update sends the model; the TUI shows `N skills available` |
+| `agents.announced` | ephemeral | `{count, turn_id}` — agent types joined the listing the model reads (feature `add_dir_extensions`); the TUI shows `N agent types available` (`1 agent type available`) |
 | `mcp.task_started` | durable | `{task_id, server, tool, description, call_id, turn_id, started_at, after_ms}` — a call moved to the background (`started_at` in Unix nanoseconds) |
 | `mcp.task_ended` | durable | `{task_id, server, tool, description, status, error?, by?, duration_ms, output_bytes}` — `status` `completed`, `failed` or `stopped`; `by` is `user` or `agent` for a stop |
 | `extensions.reloaded` | ephemeral | `{reason, workspace, counts}`; `reason`: `reload`, `mcp_approval`, `mcp_server_state`, `plugin_enabled`, `plugin_disabled`, `plugin_uninstalled` |

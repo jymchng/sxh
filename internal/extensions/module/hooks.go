@@ -232,19 +232,43 @@ func (m *Module) loopHooks() *agent.Hooks {
 	}
 }
 
-// skillNotice announces the session's skills when the list changes.
+// skillNotice announces the session's skills, then, as Claude Code
+// 2.1.341 does, only the skills that joined the listing since: a later
+// message lists the new ones alone, and the session's clients show
+// "⎿  N skills available" with their count. A listing that only lost
+// skills or changed a description is not sent again.
 func (m *Module) skillNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
 	text, err := m.skillContext(ctx, info)
 	if err != nil || text == announced {
 		return "", announced, err
 	}
-	if announced != "" && text != "" {
-		// The listing changed during the session: Claude Code shows
-		// "⎿  N skills available" under the user row.
-		n := strings.Count(text, "\n- ")
-		m.app.Events().Ephemeral(ctx, info.SessionID, EventSkillsAnnounced, map[string]any{"count": n, "turn_id": info.TurnID})
+	if announced == "" || text == "" {
+		return text, text, nil
 	}
-	return text, text, nil
+	had := map[string]bool{}
+	for _, l := range strings.Split(announced, "\n") {
+		had[skillLineName(l)] = true
+	}
+	var added []string
+	for _, l := range strings.Split(strings.TrimPrefix(text, extensions.SkillIndexHead), "\n") {
+		if strings.HasPrefix(l, "- ") && !had[skillLineName(l)] {
+			added = append(added, l)
+		}
+	}
+	if len(added) == 0 {
+		return "", text, nil
+	}
+	m.app.Events().Ephemeral(ctx, info.SessionID, EventSkillsAnnounced, map[string]any{"count": len(added), "turn_id": info.TurnID})
+	return extensions.SkillIndexHead + strings.Join(added, "\n"), text, nil
+}
+
+// skillLineName is the skill name of a listing line ("- name: text").
+func skillLineName(line string) string {
+	if !strings.HasPrefix(line, "- ") {
+		return ""
+	}
+	name, _, _ := strings.Cut(strings.TrimPrefix(line, "- "), ":")
+	return name
 }
 
 // EventSkillsAnnounced tells a session's clients that the skill listing

@@ -1642,6 +1642,44 @@ and was checked live.
   indented 2. Now: as Claude Code (kit.Input Prompt, bold titles).
   Tests: `TestAddDirAsksFirst`, `TestAddDirAsksForTrust`,
   `TestAddDirDialogRecords`.
+- Skills, commands and agents of added folders (2026-12-11, capture
+  `add-dir-skills.txt`; bundle 2.1.337 `e2o`, `NGr`, `er`, `Hd`):
+  - A folder inside the original working directory gets no trust prompt
+    and no `DirectoryAdded` hook; Claude Code names it as typed: `sub is
+    inside the current working directory <cwd>; loading its skills,
+    commands, and agents for this session.`, then `…; its skills,
+    commands, and agents are already included for this session.` (paths
+    compared absolute, not through links). What loads: skills with
+    their commands unless safe mode; agents unless safe or bare mode;
+    neither without the `project` setting source or what the managed
+    `strictPluginOnlyCustomization` names (bare: `loading its skills and
+    commands`; nothing: `…; skills, commands, and agents from additional
+    directories are disabled in this session, so nothing was loaded.`).
+    The connector-downloads text needs claude.ai connectors (owner
+    decision); the "leads outside the working directory" texts are not
+    reachable from a typed path (a link outside is an outside folder).
+  - An outside folder (after the trust prompt) loads its skills,
+    commands and agents too.
+  - The "/" menu lists them at once (`/sub-cmd`, `/sub-skill`,
+    `(project)`); the model's next request lists only what joined:
+    `# Environment update\n - Additional working directories added:\n
+    - <dir>` (not the whole environment), `New agent types are now
+    available for the Agent tool:` with `(Tools: All tools)` for a
+    file's agent without tools, and `The following skills are available
+    for use with the Skill tool:` with the new skills and commands
+    alone (commands are listed with skills from the start, before the
+    bundled ones). Under the prompt: `⎿  1 agent type available`,
+    `⎿  2 skills available`.
+  - sxh before: always the "disabled" text and nothing loaded from a
+    subfolder, the full path instead of the typed one, an outside
+    folder's skills only, the "/" menu not refreshed, the whole listing
+    and environment sent again, `(Tools: *)` for a file's agent, no
+    commands in the model's listing, no agent-types line. Now: as Claude
+    Code, daemon included (session config `extension_dirs`, feature
+    `add_dir_extensions`). CMD-114 to CMD-117. Tests:
+    `TestAddDirInsideLoadsSkillsCommandsAgents`, `TestAddDirInsideTexts`,
+    `TestAgentTypesAvailableRow`, `TestRootsChangedRefreshesTheMenu`,
+    `TestEnvironmentRootsDelta`, `TestTypesNotice`.
 
 ### /agents
 - Menu (hidden in the `/` menu of a session without agents support;
@@ -1730,6 +1768,47 @@ and was checked live.
   backticks. Now: as Claude Code (CMD-85). Tests:
   `TestGoldenBranchResult`, `TestBranchSwitchesToFork`,
   `TestForkAndBranchRecords`.
+
+### Agents view header, and /model, /effort, /fast in the agents view
+- Claude Code 2.1.341, live (`hub-header.txt`): from 70 columns the logo
+  beside three dim lines after the bold product: `Claude Code v2.1.341`,
+  `New sessions: Opus 5.5 · medium effort · <cwd>`, `1 awaiting input`.
+  The cwd takes its own row when it does not fit (80x24: four lines);
+  below 70 columns no logo; with few rows (100x16) only the counts
+  (bundle 2.1.337 `Zs`: rows − 12 − live rows − (2 per section − 1) < 3).
+  The line shortens to `Opus 5.5 · medium effort`, then `Opus 5.5`
+  (`Uf`). The effort is the new sessions' (`/effort` in the view, else
+  the saved one, else the model's default; none for a model without
+  effort), ` · ultracode` when new sessions start in it.
+- sxh showed `sxh agents · sxh v… · sxh-daemon v…`, `new: claude-opus-5-5
+  · default effort · auto · <ws> · new worktree` and `1 awaiting input ·
+  live`. Now Claude Code's: logo, bold `sxh` with the dim versions,
+  `New sessions: Opus 5.5 · medium effort · <ws>`, the counts (only
+  `refreshing every 2s` or `sxh-daemon unreachable` while sxh-daemon's
+  feed is down).
+- In the view, `/effort <level>` → `Effort set to low for new sessions
+  from this window (not saved)`; `/effort default` (or `auto`) → `Effort
+  for new sessions reset to medium`; a bad level → `Unknown effort 'x'.
+  Use low, medium, high, xhigh, max, or default` (the text stays);
+  `/model sonnet` → `Model set to sonnet for new sessions from this
+  window (not saved)` and `New sessions: Sonnet 5.5 · medium effort`;
+  `/model default` → `Model for new sessions reset to Opus 5.5`; a bad
+  name → `Unknown model 'x'. Type /model  to see options` (two spaces).
+  Without an argument `/model`, `/effort` and `/fast` open a rounded
+  picker in place of the input and footer: bold title, dim `for new
+  sessions from this window · not saved`, the rows (cursor on the
+  current one, in the suggestion colour), `default · Reset to configured
+  default`, a blank row, dim `↑/↓ to navigate · enter to select · esc to
+  close`; Esc closes it silently. sxh's said `new sessions use … ·
+  /model <name> changes it`, `next sessions: …` and `/effort low | … |
+  auto`, and had no `/fast`; now Claude Code's, and a dispatched session
+  gets the chosen fast mode (`session.fast_mode`). The `/model` picker
+  lists the provider's models (owner decision, differences §9).
+- Shift+Tab in the view changes nothing in Claude Code; sxh neither.
+- Requirements HUB-10, HUB-16. Tests: `TestHubHeaderAsClaudeCode`,
+  `TestHubModelEffortCommands`, `TestHubPickers` (internal/tui/hub),
+  `TestHubModelAliasHeader`, `TestHubNamesListedModelBeforeATurn`
+  (internal/tui/app).
 
 ### /btw
 - Menu: `Ask a side question without interrupting Claude`, hint

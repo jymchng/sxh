@@ -190,7 +190,7 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 	snap = m.withMCPSkills(snap)
 	// The bundled skills make the tool always present, as in Claude
 	// Code, unless something shadows every one of them.
-	if len(snap.skills) > 0 || len(pluginCommandSkills(snap)) > 0 {
+	if len(snap.skills) > 0 || len(commandSkills(snap)) > 0 {
 		out = append(out, builtin.NewSkillTool(&skillLoader{m: m, sessionID: info.SessionID, snap: snap}))
 	}
 	// Servers still connecting: the model may wait for them.

@@ -1,0 +1,142 @@
+# Agents view header and /model, /effort, /fast in the agents view: Claude Code 2.1.341 (a1) and sxh (h1)
+# isolated HOME, parity stub on 127.0.0.1, 2026-12-11
+
+## CC default header (140x40; tmux capture -e, ESC as ^[)
+
+^[[38;5;174m M-bM-^VM-^P^[[48;5;16mM-bM-^VM-^[M-bM-^VM-^HM-bM-^VM-^HM-bM-^VM-^HM-bM-^VM-^[M-bM-^VM-^H^[[39m^[[49m   ^[[1mClaude Code^[[0m ^[[38;5;246mv2.1.341^[[39m
+^[[38;5;174mM-bM-^VM-^]M-bM-^VM-^\^[[48;5;16mM-bM-^VM-^HM-bM-^VM-^HM-bM-^VM-^HM-bM-^VM-^HM-bM-^VM-^H^[[49mM-bM-^VM-^HM-bM-^VM-^@^[[39m  ^[[38;5;246mNew sessions: Opus 5.5 M-BM-7 medium effort M-BM-7 /home/sxh-user1/.cache/slashal/runs/a1/ws^[[39m
+
+## CC /effort and /model in the agents view (line 2 of the header, then the notice)
+/effort low      New sessions: Opus 5.5 · low effort · <ws>      Effort set to low for new sessions from this window (not saved)
+/effort xhigh    New sessions: Opus 5.5 · xhigh effort · <ws>    Effort set to xhigh for new sessions from this window (not saved)
+/effort auto     New sessions: Opus 5.5 · medium effort · <ws>   Effort for new sessions reset to medium
+/effort default  New sessions: Opus 5.5 · medium effort · <ws>   Effort for new sessions reset to medium
+/effort bogus    (unchanged; the typed text stays)              Unknown effort 'bogus'. Use low, medium, high, xhigh, max, or default
+/model sonnet    New sessions: Sonnet 5.5 · medium effort · <ws> Model set to sonnet for new sessions from this window (not saved)
+/model haiku     New sessions: Haiku 5.5 · medium effort · <ws>  Model set to haiku for new sessions from this window (not saved)
+/model default   New sessions: Opus 5.5 · medium effort · <ws>   Model for new sessions reset to Opus 5.5
+/model bogus     (unchanged)                                     Unknown model 'bogus'. Type /model  to see options
+/fast (picker) → off: Fast mode off for new sessions from this window (not saved)
+shift+tab in the agents view: nothing changes
+
+## CC sizes
+100x30: logo + `Claude Code v2.1.341` / `New sessions: Opus 5.5 · medium effort · <ws>` / `1 awaiting input`
+80x24:  the workspace on its own row under `New sessions: …`, the counts on a 4th row at the text column
+69x24, 60x20: no logo; the same four lines from column 0
+100x16, 100x12: the counts line only (compactHeader)
+
+## CC /effort picker (100x30)
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Effort                                                                                           │
+│ for new sessions from this window · not saved                                                    │
+│   low                                                                                            │
+│ ❯ medium                                                                                         │
+│   high                                                                                           │
+│   xhigh                                                                                          │
+│   max                                                                                            │
+│   default · Reset to configured default                                                          │
+│                                                                                                  │
+│ ↑/↓ to navigate · enter to select · esc to close                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+## CC /effort picker SGR
+3:^[[38;5;174mM-bM-^VM-^]M-bM-^VM-^\^[[48;5;16mM-bM-^VM-^HM-bM-^VM-^HM-bM-^VM-^HM-bM-^VM-^HM-bM-^VM-^H^[[49mM-bM-^VM-^HM-bM-^VM-^@^[[39m  ^[[38;5;246mNew sessions: Opus 5.5 M-BM-7 medium effort M-BM-7 /home/sxh-user1/.cache/slashal/runs/a1/ws^[[39m
+20:M-bM-^TM-^B ^[[1mEffort^[[0m                                                                                           M-bM-^TM-^B
+21:M-bM-^TM-^B ^[[38;5;246mfor new sessions from this window M-BM-7 not saved^[[39m                                                    M-bM-^TM-^B
+23:M-bM-^TM-^B ^[[38;5;153mM-bM-^]M-/^[[39m ^[[38;5;153mmedium^[[39m                                                                                         M-bM-^TM-^B
+27:M-bM-^TM-^B   default^[[38;5;246m M-BM-7 Reset to configured default^[[39m                                                          M-bM-^TM-^B
+29:M-bM-^TM-^B ^[[38;5;246mM-bM-^FM-^Q/M-bM-^FM-^S to navigate M-BM-7 enter to select M-BM-7 esc to close^[[39m                                                 M-bM-^TM-^B
+
+## CC /model picker (140x40)
+│ Model                                                                                            │
+│ for new sessions from this window · not saved                                                    │
+│ ❯ opus · Opus 5.5 · Best for everyday, complex tasks · $4/$20 per Mtok                           │
+│   fable · Fable 5.2 · Most capable for your hardest and longest-running tasks · $8/$40 per Mtok  │
+│   sonnet · Sonnet 5.5 · Efficient for routine tasks · $2/$10 per Mtok                            │
+│   haiku · Haiku 5.5 · Fastest for quick answers · $0.10/$0.50 per Mtok ($0.50/$2.50 for prompts… │
+│   default · Reset to configured default                                                          │
+│                                                                                                  │
+│ ↑/↓ to navigate · enter to select · esc to close                                                 │
+
+## CC /model picker SGR
+M-bM-^TM-^B ^[[38;5;153mM-bM-^]M-/^[[39m ^[[38;5;153mopus^[[38;5;246m M-BM-7 Opus 5.5 M-BM-7 Best for everyday, complex tasks M-BM-7 $4/$20 per Mtok^[[39m                           M-bM-^TM-^B
+M-bM-^TM-^B   fable^[[38;5;246m M-BM-7 Fable 5.2 M-BM-7 Most capable for your hardest and longest-running tasks M-BM-7 $8/$40 per Mtok^[[39m  M-bM-^TM-^B
+M-bM-^TM-^B   sonnet^[[38;5;246m M-BM-7 Sonnet 5.5 M-BM-7 Efficient for routine tasks M-BM-7 $2/$10 per Mtok^[[39m                            M-bM-^TM-^B
+
+## CC /effort picker after /effort high: cursor on high
+│ ❯ high
+
+## sxh after the change
+## sxh default (140x40)
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.83 · sxh-daemon v0.1.83
+ ▀▀▄   █   █▀▀▄  New sessions: Opus 5.5 · medium effort · /home/sxh-user1/.cache/slashal/runs/h1/ws
+▀▀▀  ▄▀ ▀▄ ▀  ▀  1 awaiting input
+
+  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and end it
+
+## /effort low
+ ▀▀▄   █   █▀▀▄  New sessions: Opus 5.5 · low effort · /home/sxh-user1/.cache/slashal/runs/h1/ws
+  Effort set to low for new sessions from this window (not saved)
+## /effort xhigh
+ ▀▀▄   █   █▀▀▄  New sessions: Opus 5.5 · xhigh effort · /home/sxh-user1/.cache/slashal/runs/h1/ws
+  Effort set to xhigh for new sessions from this window (not saved)
+## /effort default
+ ▀▀▄   █   █▀▀▄  New sessions: Opus 5.5 · medium effort · /home/sxh-user1/.cache/slashal/runs/h1/ws
+  Effort for new sessions reset to medium
+## /effort bogus
+ ▀▀▄   █   █▀▀▄  New sessions: Opus 5.5 · medium effort · /home/sxh-user1/.cache/slashal/runs/h1/ws
+  Unknown effort 'bogus'. Use low, medium, high, xhigh, max, or default
+## /model sonnet
+ ▀▀▄   █   █▀▀▄  New sessions: Sonnet 5.5 · medium effort · /home/sxh-user1/.cache/slashal/runs/h1/ws
+  Model set to sonnet for new sessions from this window (not saved)
+## /model haiku
+ ▀▀▄   █   █▀▀▄  New sessions: Haiku 5.5 · medium effort · /home/sxh-user1/.cache/slashal/runs/h1/ws
+  Model set to haiku for new sessions from this window (not saved)
+## /model bogus
+ ▀▀▄   █   █▀▀▄  New sessions: Haiku 5.5 · medium effort · /home/sxh-user1/.cache/slashal/runs/h1/ws
+  Unknown model 'bogus'. Type /model  to see options
+## /model default
+ ▀▀▄   █   █▀▀▄  New sessions: Opus 5.5 · medium effort · /home/sxh-user1/.cache/slashal/runs/h1/ws
+  Model for new sessions reset to Opus 5.5
+## 80x24
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.83 · sxh-daemon v0.1.83
+ ▀▀▄   █   █▀▀▄  New sessions: Opus 5.5 · medium effort
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/h1/ws
+                 1 awaiting input
+
+## 60x20
+sxh v0.1.83 · sxh-daemon v0.1.83
+New sessions: Opus 5.5 · medium effort
+/home/sxh-user1/.cache/slashal/runs/h1/ws
+1 awaiting input
+
+## 100x16
+1 awaiting input
+
+  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and
+  end it
+
+
+## sxh /effort picker (100x30)
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Effort                                                                                           │
+│ for new sessions from this window · not saved                                                    │
+│   low                                                                                            │
+│ ❯ medium                                                                                         │
+│   high                                                                                           │
+│   xhigh                                                                                          │
+│   max                                                                                            │
+│   default · Reset to configured default                                                          │
+│                                                                                                  │
+│ ↑/↓ to navigate · enter to select · esc to close                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+## sxh /model picker (its catalogue lists claude-opus-5-5 only here)
+│ Model                                                                                            │
+│ for new sessions from this window · not saved                                                    │
+│ ❯ claude-opus-5-5 · Opus 5.5                                                                     │
+│   default · Reset to configured default                                                          │
+│                                                                                                  │
+│ ↑/↓ to navigate · enter to select · esc to close                                                 │

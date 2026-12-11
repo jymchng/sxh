@@ -1,5 +1,6 @@
-1 awaiting input · 2 working · 2 completed · refreshing every 2s
-new: default model · default effort · /home/dev/src/calc · new worktree
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+ ▀▀▄   █   █▀▀▄  New sessions: default model · high effort · /home/dev/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀  1 awaiting input · 2 working · 2 completed · refreshing every …
 
   Your session moved to the background · enter to open · esc to return · ctrl+c
   twice to exit
@@ -14,7 +15,6 @@ new: default model · default effort · /home/dev/src/calc · new worktree
   Completed
   ∙ calc-mod         idle                                                    58m
   ∙ flaky test hunt  provider error: rate limited                             1h
-
 
 ────────────────────────────────────────────────────────────────────────────────
 ❯ describe a task for a new session

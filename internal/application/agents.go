@@ -655,6 +655,17 @@ func (m *AgentsModule) SessionDefinitions(ctx context.Context, sessionID, worksp
 		}
 		return set
 	}
+	// The agents of the session's additional directories and of the
+	// folders /add-dir loaded inside its working directory (Claude Code
+	// 2.1.341), where the project's own load.
+	if sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), sessionID); err == nil && trusted &&
+		SourceEnabled(sources, "project") && reduced == "" {
+		if dirs := SessionExtensionDirs(sess); len(dirs) > 0 {
+			if snap, err := m.s.Settings(ctx, workspaceRoot); err != nil || !snap.StrictPluginOnly(settings.StrictAgents) {
+				set = agents.WithDirs(set, dirs)
+			}
+		}
+	}
 	set = m.s.withSessionAgents(ctx, sessionID, workspaceRoot, set)
 	raw := m.sessionAgents(ctx, sessionID)
 	if raw == "" {
@@ -744,8 +755,25 @@ func (m *AgentsModule) typesNotice(ctx context.Context, info agent.TurnInfo, ann
 	if text == "" {
 		return "", announced, nil
 	}
+	if added, ok := strings.CutPrefix(text, agentTypesAddedHead); ok && announced != "" {
+		// Claude Code 2.1.341 shows "⎿  N agent types available" under
+		// the user row when new agent types join the listing.
+		added, _, _ = strings.Cut(added, "\n\n")
+		m.s.Events().Ephemeral(ctx, info.SessionID, EventAgentTypesAnnounced, map[string]any{"count": strings.Count(added, "\n") + 1, "turn_id": info.TurnID})
+	}
 	return text, state, nil
 }
+
+// agentTypesAddedHead starts the message of agent types that joined the
+// listing (agents.TypesDelta).
+const agentTypesAddedHead = "New agent types are now available for the Agent tool:\n"
+
+// EventAgentTypesAnnounced tells a session's clients that agent types
+// joined the listing the model reads during the session {count,
+// turn_id} (ephemeral).
+const EventAgentTypesAnnounced = "agents.announced"
+
+func init() { event.RegisterEphemeral(EventAgentTypesAnnounced) }
 
 // ---- tools ----
 

@@ -30,6 +30,7 @@ Conventions used below:
 | `workspace_git_base` | `workspace.git_diff` accepts `base: "branch"` |
 | `workspace_roots` | `workspace.roots`, `session.add_dir`, `session.remove_dir`, event `workspace.roots_changed` |
 | `add_dir_check` | `session.add_dir {check: true}` |
+| `add_dir_extensions` | `session.add_dir` of a folder inside the working directory loads its skills, commands and agents (`inside`, `loads`, `included`; session config key `extension_dirs`); the skills, commands and agents of additional directories load too; events `agents.announced` and `skills.announced` count the new entries |
 | `worktree_sessions` | `session.create_worktree` |
 | `worktree_tools` | tools `EnterWorktree` and `ExitWorktree` (the session moves), event `workspace.moved`, session config key `worktree.session`, tool `Agent` with `isolation: "worktree"` |
 | `user_shell` | `session.shell`, item type `user_shell`, event `process.output` with `shell_id`, event `user_shell.deferred` |
@@ -69,7 +70,7 @@ and `-32001` (not found) for an unknown session.
 
 | Event | Class | Payload |
 |---|---|---|
-| `workspace.roots_changed` | durable | `{session_id, roots, added?, removed?, by}` |
+| `workspace.roots_changed` | durable | `{session_id, roots, added?, removed?, loaded?, by}` |
 | `workspace.moved` | durable | `{session_id, action, workspace_path, previous, cwd, worktree_path, worktree_branch?, by}` |
 | `process.output` | ephemeral | `{shell_id, command, started: true}` once, then `{shell_id, stream, chunk}`; `{shell_id, ended: true, interrupted: true}` when `session.shell_cancel` stopped it |
 | `user_shell.deferred` | durable | `{shell_id, item_id, turn_id, command, exit_code}` |
@@ -292,6 +293,29 @@ nothing: `added` names the directory that would be added and is absent when
 the path is already covered. The TUI uses it for Claude Code's `/add-dir
 <path>`, which refuses a bad path at once and otherwise asks first.
 
+A folder inside the primary root (feature `add_dir_extensions`, Claude
+Code 2.1.341) is not a new root, but its skills, commands and agents load
+for the session: the result carries `inside` (the folder, absolute but not
+resolved through links), `loads` (`["skills", "agents"]`: skills with
+their commands, then agents; `["skills"]` in bare mode; empty in safe
+mode, when `setting_sources` leaves out `project`, or for what the
+managed `strictPluginOnlyCustomization` names) and `included: true` when
+the folder was already loaded. The folder joins the session config key
+`extension_dirs` (a JSON array) and `workspace.roots_changed` is emitted
+with `loaded` instead of `added` (no `DirectoryAdded` hook runs, as in
+Claude Code). With `check: true` nothing is loaded.
+
+The skills and commands (`<dir>/.claude/skills`, `.claude/commands`, and
+the `.sxh` ones) and the agents (`.claude/agents`, `.sxh/agents`) of the
+additional roots and of the `extension_dirs` folders join the session's;
+a name the session already has keeps its entry. The model's next request
+lists only what joined: `# Environment update` with `Additional working
+directories added:` (or `removed:`) when only the roots changed, `New
+agent types are now available for the Agent tool:` and `The following
+skills are available for use with the Skill tool:` with the new entries
+alone; the ephemeral events `agents.announced` and `skills.announced`
+(`{count, turn_id}`) give the counts the TUI shows.
+
 ### `session.remove_dir`
 
 Role: controller. Params: `{session_id, path}`. Removes an additional root.
@@ -302,7 +326,9 @@ Errors: `-32001` (not found) when `path` is not an additional root.
 
 ### Event `workspace.roots_changed` (durable)
 
-`{session_id, roots: [string], added?: string, removed?: string, by}`.
+`{session_id, roots: [string], added?: string, removed?: string, loaded?: string, by}`
+(`loaded`: a folder inside the primary root whose skills, commands and
+agents now load).
 
 ## Session worktrees (`--worktree`)
 

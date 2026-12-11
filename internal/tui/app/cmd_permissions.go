@@ -239,7 +239,7 @@ func (m *Model) permAddDir() tea.Cmd {
 		path := m.resolveDir(v)
 		return call(m, "session.add_dir", map[string]any{"session_id": m.sid(), "path": path, "check": true}, func(m *Model, r workspaceRoots, err error) tea.Cmd {
 			if err != nil || r.Added == "" {
-				in.Err = m.addDirOutcome(path, r, err)
+				in.Err = m.addDirOutcome(path, "", r, err)
 				return nil
 			}
 			abs := r.Added

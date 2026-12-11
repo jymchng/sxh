@@ -57,7 +57,7 @@ func TestTUI5HubOpenLeftAndLeave(t *testing.T) {
 	f.key("left")
 	f.hub()
 	f.advance(0)
-	f.has("Needs input", "refactor parser", "docs sweep", "refreshing every 2s")
+	f.has("Needs input", "refactor parser", "docs sweep", "New sessions: ")
 	if len(f.link.CallsTo("session.overview")) == 0 {
 		t.Fatal("no overview poll")
 	}
