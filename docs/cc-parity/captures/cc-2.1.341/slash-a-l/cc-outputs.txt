@@ -1,0 +1,349 @@
+#### /add-dir
+$ /add-dir  [b2.txt]
+  ⎿  Did not add a working directory.
+$ /add-dir /nonexistent/x  [b2.txt]
+  ⎿  Path /nonexistent/x was not found.
+$ /add-dir /home/sxh-user1/.cache/slashal/extra  [b2.txt]
+  ⎿  Did not add /home/sxh-user1/.cache/slashal/extra as a working directory.
+#### /autocompact
+$ /autocompact  [b2.txt]
+  ⎿  Auto-compact window for Opus 5.5 unchanged: auto (400k tokens)
+$ /autocompact auto  [b2.txt]
+  ⎿  Auto-compact window for Opus 5.5 set to auto (400k tokens)
+$ /autocompact 50000  [b2.txt]
+  ⎿  Couldn't parse '50000'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+$ /autocompact foo  [b2.txt]
+  ⎿  Couldn't parse 'foo'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+$ /autocompact 1m  [b10.txt]
+  ⎿  Auto-compact window for Opus 5.5 set to 1m tokens
+#### /branch
+$ /branch  [b2.txt]
+  ⎿  Branched session. You're now in the new one (7bc353ff-bafb-48bb-a6f3-71af920c9a96). Back to the original: /resume
+     176d2168-2907-42a9-9932-0775f18802cd, or claude -r 176d2168-2907-42a9-9932-0775f18802cd in a new terminal.
+$ /branch mybranch  [b3.txt]
+  ⎿  Branched session "mybranch". You're now in the new one (92f9f96d-4930-41f8-b8fd-fe00b38d8170). Back to the
+     original: /resume 7bc353ff-bafb-48bb-a6f3-71af920c9a96 ("hello there (Branch)"), or claude -r
+     7bc353ff-bafb-48bb-a6f3-71af920c9a96 in a new terminal.
+#### /btw
+$ /btw  [b2.txt]
+  ⎿  Usage: /btw <your question>
+#### /bug
+$ /bug  [b3.txt]
+  ⎿  /bug has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+#### /cd
+$ /cd  [b3.txt]
+  ⎿  Usage: /cd <path>
+$ /cd /nonexistent  [b3.txt]
+  ⎿  Couldn't find a directory at /nonexistent.
+$ /cd /home/sxh-user1/.cache/slashal/extra  [b3.txt]
+  ⎿  Staying in /home/sxh-user1/.cache/slashal/runs/cw/ws
+#### /claude-api
+$ /claude-api  [b11.txt]
+  (no output)
+#### /clear
+$ /clear  [b3.txt]
+  (no output)
+#### /color
+$ /color  [b4.txt]
+  ⎿  Session color set to: cyan
+$ /color red  [b4.txt]
+  ⎿  Session color set to: red
+$ /color foo  [b4.txt]
+  ⎿  "foo" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default
+$ /color default  [b4.txt]
+  ⎿  Session color reset to default
+#### /compact
+$ /compact  [b4.txt]
+  ⎿  Compacted (ctrl+o to see full summary)
+#### /config
+$ /config foo=bar  [b4.txt]
+  ⎿  foo isn't a /config setting. Run /config to see what's available.
+$ /config theme=light  [b4.txt]
+  ⎿  Set Theme to light
+$ /config help  [full-cw.txt]
+  ⎿  Run /config to open settings, or /config key=value to set one directly.
+       autoCompact=true|false
+       autoConnectIde=true|false
+       autoScroll=true|false
+       cc-plugin-agents-md.instructionFiles=claude-md|claude-md-or-agents-md|claude-md-and-agents-md|managed-only
+       checkpoints=true|false
+       copyFullResponse=true|false
+       copyOnSelect=true|false
+       defaultToAgentsView=true|false
+       editor=normal|vim
+       externalEditorContext=true|false
+       gitignore=true|false
+       idleCompaction=true|false
+       language=<value>
+       leftArrowOpensAgents=true|false
+       model=default|sonnet|opus|haiku|fable|best|sonnet[1m]|opus[1m]|fable[1m]|opusplan
+       notifChannel=auto|iterm2|terminal_bell|iterm2_with_bell|kitty|ghostty|notifications_disabled
+       outputStyle=default|Proactive|Concise|Explanatory|Learning
+       permissionMode=default|plan|acceptEdits|auto|dontAsk
+       prStatus=true|false
+       progressBar=true|false
+       recap=true|false
+       reduceMotion=true|false
+       switchModelsOnFlag=Switch automatically|Ask each time
+       theme=auto|dark|light|light-daltonized|dark-daltonized|light-ansi|dark-ansi
+       thinking=true|false
+       timeFormat=auto|12-hour|24-hour|24-hour-utc
+       tips=true|false
+       turnDuration=true|false
+       useAutoModeDuringPlan=true|false
+       verbose=true|false
+       workflowKeywordTriggerEnabled=true|false
+       workflowSizeGuideline=unrestricted|small|medium|large
+       workflows=true|false
+       worktreeBaseRef=fresh|head
+
+#### /context
+$ /context  [b8.txt]
+  (no output)
+$ /context  [b8.txt]
+  ⎿  Context usage
+     ⛁ ⛁ ⛁ ⛁ ⛁ ⛀ ⛀ ⛶ ⛶ ⛶   Opus 5.5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   claude-opus-5-5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   22.5k/400k tokens (6%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Estimated tokens by category
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System prompt: 12k (3%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System tools: 7.5k (2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Skills: 2.1k (0.5%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Messages: 900 (0.2%)
+     ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛶ Free space: 344.5k (86%)
+                           ⛝ Autocompact buffer: 33k (8%)
+     Auto-compact window:  auto (400k tokens)
+     13 skills
+     /context all to expand
+$ /context  [b9.txt]
+  ⎿  Context usage
+     ⛁ ⛁ ⛁ ⛁ ⛁ ⛀ ⛀ ⛶ ⛶ ⛶   Opus 5.5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   claude-opus-5-5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   23.1k/400k tokens (6%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Estimated tokens by category
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System prompt: 12k (3%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System tools: 7.5k (2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Skills: 2.1k (0.5%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Messages: 1.5k (0.4%)
+     ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛶ Free space: 343.9k (86%)
+                           ⛝ Autocompact buffer: 33k (8%)
+     Auto-compact window:  auto (400k tokens)
+     13 skills
+     /context all to expand
+$ /context  [b10.txt]
+  ⎿  Context usage
+     ⛁ ⛁ ⛁ ⛀ ⛀ ⛀ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Opus 5.5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   claude-opus-5-5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   24.2k/1m tokens (2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Estimated tokens by category
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System prompt: 12k (1%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System tools: 7.5k (0.8%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Skills: 2.1k (0.2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Messages: 2.6k (0.3%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛶ Free space: 942.8k (94%)
+                                               ⛝ Autocompact buffer: 33k (3%)
+     Auto-compact window:  1m tokens
+     13 skills
+     /context all to expand
+#### /copy
+$ /copy  [b5.txt]
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)
+     If paste fails, use /tmp/claude-1001/response.md
+$ /copy 2  [b5.txt]
+  ⎿  Only 1 assistant message available to copy
+$ /copy 9  [b5.txt]
+  ⎿  Only 1 assistant message available to copy
+$ /copy foo  [b5.txt]
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo
+$ /copy  [b5.txt]
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)
+     If paste fails, use /tmp/claude-1001/response.md
+
+$ /copy 2  [b5.txt]
+  ⎿  Only 1 assistant message available to copy
+
+$ /copy 9  [b5.txt]
+  ⎿  Only 1 assistant message available to copy
+
+$ /copy foo  [b5.txt]
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo
+
+$ /copy  [b5.txt]
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)         │            No changes this session
+     If paste fails, use /tmp/claude-1001/response.md
+
+$ /copy 2  [b5.txt]
+  ⎿  Only 1 assistant message available to copy                       │            No changes this session
+
+$ /copy 9  [b5.txt]
+  ⎿  Only 1 assistant message available to copy                       │            No changes this session
+
+$ /copy 9  [b5.txt]
+  ⎿  Only 1 assistant message available to copy
+                                                                      │            No changes this session
+#### /dataviz
+$ /dataviz  [b11.txt]
+  (no output)
+#### /debug
+$ /debug something broke  [b11.txt]
+  (no output)
+#### /diff
+$ /diff                                                               │+1 file edited before this session (show)  [b5.txt]
+  ⎿  Diff panel shown
+
+$ /diff                                                               │+1 file edited before this session (show)  [b5.txt]
+  ⎿  Diff panel shown
+$ /diff  [b5.txt]
+  ⎿  Diff panel shown
+
+$ /diff  [b5.txt]
+  ⎿  Diff panel shown
+                                                                      │            No changes this session
+$ /diff  [b6.txt]
+  ⎿  Diff panel shown
+$ /diff  [b6.txt]
+  ⎿  Diff panel hidden
+#### /effort
+$ /effort                                                             │+1 file edited before this session (show)  [b5.txt]
+  ⎿  Cancelled
+
+$ /effort  [b5.txt]
+  ⎿  Cancelled
+
+$ /effort low  [b5.txt]
+  ⎿  Set effort level to low (saved as your default for new sessions):│+1 file edited before this session (show)
+     Quick, straightforward implementation with minimal overhead
+                                                     ○ low · /effort
+$ /effort low  [b5.txt]
+  ⎿  Set effort level to low (saved as your default for new sessions):
+     Quick, straightforward implementation with minimal overhead
+
+$ /effort foo  [b5.txt]
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max,     │+1 file edited before this session (show)
+     auto, ultracode [on|off]
+
+$ /effort foo  [b5.txt]
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max,
+     auto, ultracode [on|off]
+
+$ /effort auto                                                        │+1 file edited before this session (show)  [b5.txt]
+  ⎿  Effort level set to auto
+                                                  ◐ medium · /effort
+$ /effort auto                                                        │+1 file edited before this session (show)  [b5.txt]
+  ⎿  Effort level set to auto
+$ /effort auto  [b5.txt]
+  ⎿  Effort level set to auto
+
+$ /effort  [b6.txt]
+  ⎿  Cancelled
+$ /effort low  [b6.txt]
+  ⎿  Set effort level to low (saved as your default for new sessions): Quick, straightforward implementation with
+     minimal overhead
+$ /effort foo  [b6.txt]
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max, auto, ultracode [on|off]
+$ /effort auto  [b6.txt]
+  ⎿  Effort level set to auto
+#### /export
+$ /export                                                             │+1 file edited before this session (show)  [b5.txt]
+  ⎿  Export cancelled
+
+$ /export  [b5.txt]
+  ⎿  Export cancelled
+
+$ /export out.txt  [b5.txt]
+  ⎿  Conversation exported to                                         │+1 file edited before this session (show)
+     /home/sxh-user1/.cache/slashal/runs/cw/ws/out.txt
+
+$ /export  [b6.txt]
+  ⎿  Export cancelled
+$ /export out.txt  [b6.txt]
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/cw/ws/out.txt
+$ /export  [full2-cw.txt]
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/cw/ws/same.txt
+#### /fast
+$ /fast  [b6.txt]
+  ⎿  Fast mode OFF
+$ /fast on  [b6.txt]
+  ⎿  Fast mode unavailable: Fast mode is currently unavailable
+$ /fast off  [b6.txt]
+  ⎿  Fast mode OFF
+$ /fast foo  [b6.txt]
+  ⎿  Fast mode OFF
+#### /feedback
+$ /feedback  [b6.txt]
+  ⎿  /feedback has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+#### /focus
+$ /focus  [b6.txt]
+  ⎿  Focus view enabled
+$ /focus  [b6.txt]
+  ⎿  Focus view disabled
+#### /fork
+$ /fork  [b6.txt]
+  ⎿  session waiting for a prompt · mybranch · 7d10591e
+#### /goal
+$ /goal foo bar  [b6.txt]
+  ⎿  Goal set: foo bar
+$ /goal clear  [b6.txt]
+  ⎿  Goal cleared: foo bar
+#### /heapdump
+$ /heapdump  [b9.txt]
+  (no output)
+$ /heapdump  [b10.txt]
+  ⎿  /home/sxh-user1/.cache/slashal/runs/cw/home/2c7464c8-ce0e-4ca3-9135-2913cf1d7585.heapsnapshot
+     /home/sxh-user1/.cache/slashal/runs/cw/home/2c7464c8-ce0e-4ca3-9135-2913cf1d7585-diagnostics.json
+     RSS 0.10 GB (peak 0.18 GB) — most memory is native (NOT in the .heapsnapshot)
+       JS heap           0.02 GB  in snapshot
+       strings, buffers  0.00 GB  part of the JS heap, in snapshot
+       outside the heap  0.09 GB  not in snapshot (code/JIT/stacks/allocator)
+       ⚠ Native memory > heap - leak may be in native addons (node-pty, etc.)
+       ⚠ High memory growth rate: 232.4 MB/hour
+     Open the .heapsnapshot in Chrome DevTools → Memory → Load to inspect retainers.
+$ /heapdump  [full2-cw.txt]
+  ⎿  /home/sxh-user1/.cache/slashal/runs/cw/home/64edd1b4-23e8-4ce9-bbe5-9340216013f7.heapsnapshot
+     /home/sxh-user1/.cache/slashal/runs/cw/home/64edd1b4-23e8-4ce9-bbe5-9340216013f7-diagnostics.json
+#### /help
+$ /help clear  [b7.txt]
+  ⎿  /clear [name]
+     Start a new session with empty context; loops carry over, and the old one stays in /resume
+     Also: /reset, /new
+     Docs: https://code.claude.com/docs/en/commands
+#### /ide
+$ /ide  [b7.txt]
+  (no output)
+$ /ide  [b7.txt]
+  ⎿  Couldn't install the Claude Code extension in Cursor:
+     Command failed with ENOENT: cursor --force --install-extension anthropic.claude-code
+     Executable not found in $PATH: "cursor"
+     To install it yourself, see https://code.claude.com/docs/en/vs-code#install-the-extension
+$ /ide open  [b7.txt]
+  ⎿  No IDEs with the Claude Code extension found.
+$ /ide  [b8.txt]
+  ⎿  Couldn't install the Claude Code extension in Cursor:
+     Command failed with ENOENT: cursor --force --install-extension anthropic.claude-code
+     Executable not found in $PATH: "cursor"
+     To install it yourself, see https://code.claude.com/docs/en/vs-code#install-the-extension
+                                                                  couldn't install IDE extension · /status for details
+#### /init
+$ /init  [b11.txt]
+  (no output)
+#### /keybindings
+$ /keybindings  [b8.txt]
+  ⎿  Created /home/sxh-user1/.cache/slashal/runs/cw/home/.claude/keybindings.json with template. Opened in your editor.
+#### /keybindings-help
+$ /keybindings-help  [b1.txt]
+  ⎿  This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "keybindings-help" skill for
+     you.
+#### /list-agents
+$ /list-agents /heapdump  [b8.txt]
+  ⎿  This session: mybranch [7c18aa] (the name other sessions use to message it)
+     Other Claude sessions (1):
+       [idle]  ·  mybranch ⑂  ·  /home/sxh-user1/.cache/slashal/runs/cw/ws  ·  started 14m ago
+#### /login
+$ /login  [b1.txt]
+  ⎿  Login interrupted
+#### /loop
+$ /loop  [b11.txt]
+  (no output)

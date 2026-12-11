@@ -232,6 +232,12 @@ func (d *Dialog) View(env dialogs.Env, w, h int) []string {
 	if d.full() {
 		return f.Render(env, d.view().Lines(env, w, max(h-f.Height(0), 0)), w, h)
 	}
+	// Claude Code 2.1.341 draws the selected tab bold reverse while the
+	// tab's content (the search line or the list) has the focus.
+	d.hdr.Blurred = false
+	if cf, ok := d.view().(contentFocus); ok {
+		d.hdr.Blurred = cf.ContentFocused()
+	}
 	body := []string{d.hdr.View(env.Theme, w)}
 	room := h - f.Height(1)
 	if d.Notice != "" {
@@ -354,6 +360,13 @@ const (
 	inList
 	inTabs
 )
+
+// contentFocus is a tab whose content can hold the focus instead of the
+// tab header.
+type contentFocus interface{ ContentFocused() bool }
+
+// ContentFocused reports the search line or the list holding the focus.
+func (s *Settings) ContentFocused() bool { return s.focus != inTabs }
 
 // Settings is the Config tab: a search line over the settings list. It
 // opens with the search line focused, as Claude Code's.

@@ -6362,6 +6362,48 @@
     "status": "n.a.",
     "tests": "internal/tui/app: TestBuddyIsUnknown; tests/tui: TestUnknownCommandNoticeRow"
   },
+  "CMD-84": {
+    "impl": "internal/claudemodel/windows.go (ClaudeContextWindows); internal/history/compact.go, policy.go, context.go (model windows, tuned auto window, auto_compact_auto_window, context_window_model_default); internal/server/routes_history.go (feature context_auto_window); internal/tui/app/cmd_autocompact.go (display name, autoLabel); internal/tui/dialogs/usageview/ (Window(), windowRow, legend gap); internal/tui/app/cmd_config.go (autoCompactWindow row); internal/usage/fastmode.go (display name)",
+    "notes": "checked live side by side against claude 2.1.341 on 2026-12-11; captures docs/cc-parity/captures/cc-2.1.341/slash-a-l/",
+    "status": "done",
+    "tests": "internal/claudemodel: TestClaudeContextWindows; internal/tui/app: TestAutocompactClaudeAutoWindow, TestAutocompactArgs, TestAutocompactDialog, TestGoldenScreens (context-grid)"
+  },
+  "CMD-85": {
+    "impl": "internal/tui/app/cmd_branch.go (user-given title only, inlineCode style, forkEditsIn chip, forkOwnWorktreeBriefing); internal/history/rewind.go (ForkOptions.Briefing, name_source user); internal/server/routes_history.go (session.fork briefing, feature session_fork_briefing); docs/protocol/history.md",
+    "notes": "checked live side by side against claude 2.1.341 on 2026-12-11; captures docs/cc-parity/captures/cc-2.1.341/slash-a-l/",
+    "status": "done",
+    "tests": "internal/tui/app: TestGoldenBranchResult, TestForkTellsTheModelHowToReachTheCopy, TestForkAndBranchRecords"
+  },
+  "CMD-86": {
+    "impl": "internal/tui/app/host.go (keep the user title, UserNamed, record /clear after the swap)",
+    "notes": "checked live side by side against claude 2.1.341 on 2026-12-11; captures docs/cc-parity/captures/cc-2.1.341/slash-a-l/",
+    "status": "done",
+    "tests": "internal/tui/app: TestClearNamesTheNewSessionSilently"
+  },
+  "CMD-87": {
+    "impl": "internal/tui/dialogs/help.go (focus states, hints, search line, rows, shortcutColumns)",
+    "notes": "checked live side by side against claude 2.1.341 on 2026-12-11; captures docs/cc-parity/captures/cc-2.1.341/slash-a-l/",
+    "status": "done",
+    "tests": "internal/tui/dialogs: TestHelpAndShortcuts; internal/tui/app: TestHelpCommandsTabSearch, TestHelpTallLines, TestGoldenScreens (help)"
+  },
+  "CMD-88": {
+    "impl": "internal/tui/app/cmd_config.go (alwaysDeliverRow, agentsMDRow, hidden rows, modelKeyValues, autoUpdatesRow env text); internal/tui/dialogs/config/config.go (Setting.Note); internal/tui/app/thinking.go (thinkingFixed); internal/application/configure.go, messaging.go (always_deliver); internal/server/routes_messaging.go (feature session_always_deliver); docs/protocol/messaging.md",
+    "notes": "checked live side by side against claude 2.1.341 on 2026-12-11; captures docs/cc-parity/captures/cc-2.1.341/slash-a-l/",
+    "status": "done",
+    "tests": "internal/tui/app: TestConfigRowsAndKeysAsClaudeCode, TestConfigMessagingGroup, TestGoldenConfig, TestGoldenConfigSearch"
+  },
+  "CMD-89": {
+    "impl": "internal/tui/app/cmd_export.go (exportFileInput caption and prompt field, EmptyErr, exportOverwrite); internal/tui/dialogs/modelpick/modelpick.go (bold marker, Ultracode, chosen level)",
+    "notes": "checked live side by side against claude 2.1.341 on 2026-12-11; captures docs/cc-parity/captures/cc-2.1.341/slash-a-l/",
+    "status": "done",
+    "tests": "internal/tui/app: TestExportMenuClipboardAndFile, TestEffortSliderBold, TestGoldenExportMenu"
+  },
+  "CMD-90": {
+    "impl": "internal/tui/keymap/defaults.go (no suspend hint); internal/tui/app/keybindings.go (silent reload); internal/tui/dialogs/hooks/hooks.go; internal/tui/dialogs/goal.go; internal/bundledskills/debug.go; internal/tui/dialogs/peers.go; internal/tui/term/width.go (WrapWords), internal/tui/app/local_command.go; internal/tui/app/customcmds.go; internal/tui/composer/view.go; internal/tui/app/cmd_agents.go; internal/tui/dialogs/kit/, internal/tui/dialogs/pane.go",
+    "notes": "checked live side by side against claude 2.1.341 on 2026-12-11; captures docs/cc-parity/captures/cc-2.1.341/slash-a-l/",
+    "status": "done",
+    "tests": "internal/tui/keymap: TestHintsDesignOrder, TestHintsFollowRebinding; internal/tui/app: TestShortcutsPanelHasNoSuspendHint, TestGoldenScreens (shortcuts); internal/tui/term: TestWrapWordsKeepsHyphenatedWords; internal/tui/app: TestModelOnlySkillAnswer"
+  },
   "COMPACT-25": {
     "impl": "internal/history summarize.go, summarize_partial.go, testdata/compact-prompt.txt",
     "notes": "",

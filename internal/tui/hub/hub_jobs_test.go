@@ -285,7 +285,7 @@ func TestHubCurrentSession(t *testing.T) {
 	h := New(Options{Intent: true, CanSubmit: true, CameFrom: "me", Moved: true})
 	h.SetOverview([]Entry{mine, other}, "", t0, false)
 	out := plain(h.View(e, 120, 30))
-	if !strings.Contains(out, "\n  Your session moved to the background · enter opens it · esc returns to it · ctrl+c twice exits and ends it\n") {
+	if !strings.Contains(out, "\n  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and end it\n") {
 		t.Errorf("notice:\n%s", out)
 	}
 	// Selected, it reads its directory; `enter to return`.
@@ -316,7 +316,7 @@ func TestHubCurrentSession(t *testing.T) {
 
 	// Narrow: the notice wraps at words.
 	out = plain(h.View(e, 60, 24))
-	if !strings.Contains(out, "\n  Your session moved to the background · enter opens it ·\n  esc returns to it · ctrl+c twice exits and ends it\n") {
+	if !strings.Contains(out, "\n  Your session moved to the background · enter to open · esc\n  to return · ctrl+c twice to exit and end it\n") {
 		t.Errorf("wrapped notice:\n%s", out)
 	}
 
@@ -327,9 +327,9 @@ func TestHubCurrentSession(t *testing.T) {
 		tail string
 		end  string
 	}{
-		{Entry{SessionID: "me", Name: "n", Intent: "do it now please", Status: StatusRunning, TurnID: "t", AttachedClients: 1, CreatedAt: t0}, "ctrl+c twice exits and it keeps running\n", ""},
-		{Entry{SessionID: "me", Name: "n", Intent: "do it now please", Status: StatusIdle, TurnID: "t", TurnStatus: "COMPLETED", AttachedClients: 1, CreatedAt: t0}, "ctrl+c twice exits\n", ""},
-		{Entry{SessionID: "me", Name: "n", Status: StatusIdle, AttachedClients: 2, CreatedAt: t0}, "ctrl+c twice exits\n", ""},
+		{Entry{SessionID: "me", Name: "n", Intent: "do it now please", Status: StatusRunning, TurnID: "t", AttachedClients: 1, CreatedAt: t0}, "ctrl+c twice to exit and keep it running\n", ""},
+		{Entry{SessionID: "me", Name: "n", Intent: "do it now please", Status: StatusIdle, TurnID: "t", TurnStatus: "COMPLETED", AttachedClients: 1, CreatedAt: t0}, "ctrl+c twice to exit\n", ""},
+		{Entry{SessionID: "me", Name: "n", Status: StatusIdle, AttachedClients: 2, CreatedAt: t0}, "ctrl+c twice to exit\n", ""},
 	} {
 		h := New(Options{Intent: true, CanSubmit: true, CameFrom: "me", Moved: true})
 		h.SetOverview([]Entry{c.e}, "", t0, false)

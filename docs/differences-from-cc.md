@@ -600,6 +600,27 @@ Defaults kept after the audit (each owner question answered "keep"):
 - **`/cd`** leaves out Claude Code's "Now in a new directory:" backstop
   prompt.
 
+Commands a–l against Claude Code 2.1.341, checked live side by side
+(2026-12-11, commands-audit.md §11). What still differs, and why:
+
+- **`/fast`** shows sxh's panel where Claude Code, with no account to
+  ask, says `✘ Fast mode is currently unavailable` (owner decision:
+  account checks stay unwired).
+- **`/ide`** in a terminal without an IDE: Claude Code tries to install
+  its VS Code extension (`code --install-extension anthropic.claude-code`)
+  and reports the failure; sxh has no extension of its own to install
+  and lists the IDEs it found (`No available IDEs detected`).
+- **`/keybindings`** opens sxh's own template: its action names are
+  sxh's (Claude Code's file is `~/.claude/keybindings.json`).
+- **`/config`** leaves out the account rows `Continue automatically at
+  usage limit` and `Switch models when a message is flagged` (and the
+  `switchModelsOnFlag` key) and `Claude in Chrome enabled by default`
+  (owner decisions: account; no Chrome). Local notifications default to
+  Disabled (D14).
+- **`/list-agents`** lists every session of the daemon (D13).
+- **`/heapdump`** writes a Go heap profile (`.pprof`) with Go's memory
+  lines where Claude Code writes a V8 `.heapsnapshot`.
+
 ## 10. Built from a best guess (owner decision, 2026-12-09)
 
 These Claude Code features cannot be checked offline: the bundle holds
