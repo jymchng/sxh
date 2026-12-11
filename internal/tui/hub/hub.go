@@ -683,6 +683,7 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 		}
 		delete(h.starting, e.SessionID)
 		e.fresh = h.o.Intent && !fallback && neverPrompted(&e)
+		e.awaiting = h.o.Moved && !h.o.Root && e.SessionID == h.o.CameFrom && !e.fresh && e.Status == StatusIdle && e.TurnID != ""
 		if shellRunning(&e) {
 			// When the hub saw the job's output change (spinning): a
 			// job seen for the first time counts from its own times.
@@ -3101,9 +3102,15 @@ func (h *Hub) movedNotice(sep string) string {
 	if !h.o.Moved || h.o.Root || h.o.CameFrom == "" {
 		return ""
 	}
-	// Claude Code 2.1.341's wording (live, after /background): "enter to
-	// open · esc to return · ctrl+c twice to exit and keep it running";
-	// " and end it" is a best guess on the same pattern.
+	// Claude Code 2.1.341's wording, live (captures cc-2.1.341/slash-a-l
+	// hub-notice-*.txt): `… ctrl+c twice to exit and end it` for a
+	// session that never got a prompt (a fresh session, ← at once),
+	// `… and keep it running` for one at work or idle after a turn
+	// (under Needs input), plain `… ctrl+c twice to exit` for one that
+	// stopped (Completed). The 2.1.341 string table holds ` and keep it
+	// running` next to `Your session moved to the backg…`; 2.1.337 had
+	// `enter opens it · esc returns to it · ctrl+c twice exits` with
+	// ` and ends it` / ` and it keeps running`.
 	b := "Your session moved to the background" + sep + "enter to open" + sep + "esc to return" + sep + "ctrl+c twice to exit"
 	e := h.entries[h.o.CameFrom]
 	switch {

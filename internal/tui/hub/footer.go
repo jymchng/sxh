@@ -110,37 +110,50 @@ func agentsSegment(c statusline.Ctx) (string, string) {
 	if c.S == nil {
 		return "", ""
 	}
-	left := c.Glyphs.Left + " "
 	needYou, _ := strconv.Atoi(c.Val(ValNeedYou))
 	done, _ := strconv.Atoi(c.Val(ValDone))
+	forAgents := c.Val(ValForAgents) == "1" && c.ComposerEmpty
+	out := ""
+	for _, r := range AgentsRuns(c.Glyphs.Left, needYou, done, c.Val(ValNeedCue), forAgents) {
+		out += c.Theme.Render(r.Tok, r.Text)
+	}
+	return out, ""
+}
+
+// Run is a piece of the agents hint in its colour.
+type Run struct {
+	Text string
+	Tok  theme.Token
+}
+
+// AgentsRuns is Claude Code's agents hint (2.1.337 gW): `← N agents`
+// while N other sessions wait for the user (the count coloured by cue:
+// "awaiting" warning, "done" success, dim otherwise), `← N done` when
+// some just finished, else `← for agents` when forAgents; nil when
+// none applies. The footer and the /btw pane share it.
+func AgentsRuns(left string, needYou, done int, cue string, forAgents bool) []Run {
+	left += " "
 	switch {
 	case needYou > 0:
-		// Claude Code: the count is coloured for 2.5 s when it changes
-		// (warning) or a session finishes (success), then dim.
 		// The words are Claude Code's: `← 2 agents`, `← 1 agent`.
 		word := " agents"
 		if needYou == 1 {
 			word = " agent"
 		}
-		return c.Theme.Render(theme.Subtle, left) + needCount(c, needYou) + c.Theme.Render(theme.Subtle, word), ""
+		tok := theme.Subtle
+		switch cue {
+		case "awaiting":
+			tok = theme.Warning
+		case "done":
+			tok = theme.Success
+		}
+		return []Run{{left, theme.Subtle}, {capped(needYou), tok}, {word, theme.Subtle}}
 	case done > 0:
-		return c.Theme.Render(theme.Subtle, left) + c.Theme.Render(theme.Success, capped(done)) + c.Theme.Render(theme.Subtle, " done"), ""
-	case c.Val(ValForAgents) == "1" && c.ComposerEmpty:
-		return c.Theme.Render(theme.Subtle, left+"for agents"), ""
+		return []Run{{left, theme.Subtle}, {capped(done), theme.Success}, {" done", theme.Subtle}}
+	case forAgents:
+		return []Run{{left + "for agents", theme.Subtle}}
 	}
-	return "", ""
-}
-
-// needCount is the need-you count in its cue colour (dim when none).
-func needCount(c statusline.Ctx, n int) string {
-	tok := theme.Subtle
-	switch c.Val(ValNeedCue) {
-	case "awaiting":
-		tok = theme.Warning
-	case "done":
-		tok = theme.Success
-	}
-	return c.Theme.Render(tok, capped(n))
+	return nil
 }
 
 // capped writes n, or 99+ above 99 (`← 99+ agents`).

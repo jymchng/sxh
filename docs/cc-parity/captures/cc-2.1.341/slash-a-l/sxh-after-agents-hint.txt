@@ -1,0 +1,27 @@
+sxh after the follow-up (same harness, sxh built from worktree-agent-slashal, 2026-12-11).
+Footer or pane footer line of each step; the agents view screen in full.
+
+== sx-fresh
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+== sx-btw-before
+  c to copy · f to fork · esc to close
+== sx-back
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+== sx-back-11s
+  ⏵⏵ auto mode on (shift+tab to cycle)
+== sx-btw-after
+  tab to browse · c to copy · f to fork · x to clear history · esc to close · ← for agents
+== sx-btw-left1
+  press ← again for the agent list
+
+== sx-hub (after hi -> OK., ←←)
+sxh agents · sxh v0.1.82 · sxh-daemon v0.1.82
+new: claude-opus-5-5 · default effort · auto · /…/sxh-user1/.cache/slashal/runs/s10/ws · new worktree
+1 awaiting input · live
+  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and keep it running
+  Needs input
+❯ ✻ hi            OK.                                                                                      220 tok   12s
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ describe a task for a new session
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  claude-opus-5-5 · enter to return · space to reply · ? for shortcuts

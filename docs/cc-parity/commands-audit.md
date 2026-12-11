@@ -1703,6 +1703,17 @@ and was checked live.
   agents view with the 2.1.341 notice (exits as before when the agents
   view is turned off); `/bg [prompt]`. Tests: `TestBackgroundCommand`,
   internal/tui/hub `TestHubCurrentSession`, tests/tui hub_jobs scenarios.
+- The notice's three endings, live (agents-hub-*.txt,
+  agents-hint-timing.txt): ` and end it` for a session that never got a
+  prompt (← at once in a fresh session), ` and keep it running` for one
+  at work or idle after a turn (Claude Code lists the idle one under
+  Needs input, `1 awaiting input`, `✻ hi  OK.`), nothing for one that
+  stopped before its first response (Completed, `∙ current session
+  stopped`). sxh before: ` and end it` was a guess (now confirmed), and
+  the session idle after a turn was listed under Completed with no
+  ending. Now: under Needs input with ` and keep it running` (CMD-91).
+  Tests: internal/tui/hub `TestHubCurrentSession` (all variants),
+  `TestMovedSessionIdleAwaits`.
 
 ### /branch
 - Menu: `Create a branch of the current conversation at this point`,
@@ -1727,6 +1738,22 @@ and was checked live.
   answer indented 4, `c to copy · f to fork · esc to close` (plus `tab to
   browse`, `x to clear history`, `↑/↓ to scroll` when they apply). ←
   from the pane opens the agents view.
+- The agents hint in the pane (agents-btw-bg.txt, 2.1.337 bundle
+  `Re&&" · "`, `!We&&!Y&&Re&&e(ZGi,{})`): once the background service
+  holds the session (the agents view opened once, or /background), the
+  footer ends ` · ← for agents`, or `← N agents` / `← N done` (the
+  footer's gW with `restingHintExpired:!1`: it never expires; idle 15,
+  25 and 60 s live). A session that never left the terminal shows none.
+  ← in that pane closes it and opens the agents view (the ← gesture:
+  `fire` runs the close, then the agents view; `attach-arm` shows
+  `Ambiguous ←, press again to detach` in the footer). Forking… or a
+  footer notice replace the hint.
+- sxh before: no agents hint in the pane, ← did nothing. Now: the hint
+  after the key hints once the agents view opened in this client, ←
+  runs sxh's ← gesture there (first ← shows `press ← again for the
+  agent list` in the pane's footer, the second closes the pane and opens
+  the agents view) (CMD-92). Tests: internal/tui/dialogs/btw
+  `TestAgentsHint`, internal/tui/app `TestBtwAgentsHint`.
 - sxh before: `/btw ` in colour 231. Now bold. Pane behaviour: CMD-81.
   Tests: internal/tui/app `TestBtwHistoryBrowseClearAndReopen`,
   `TestBtwForkAndGates`.
@@ -1966,6 +1993,30 @@ and was checked live.
   without sxh's `(user)` suffix. sxh before: listed the model-only
   skill, `(user)`, no log file. Now as Claude Code. Tests:
   `TestModelOnlySkillAnswer`, bundledskills tests.
+
+### Footer: `← for agents`
+- Claude Code 2.1.341 (agents-hint-timing.txt; 2.1.337 bundle ize(),
+  `k0n=1e4`, gW): `⏵⏵ auto mode on (shift+tab to cycle) · ← for agents`
+  for 10 s from the moment the session's screen mounts: at start (seen
+  2 s to ~10 s), and again after each return from the agents view
+  (shown 0.8 s after Esc, gone 11.5 s after it, however long the agents
+  view stayed open), and when a session is restarted from it. A prompt
+  does not hide it. It needs an empty prompt (`isInputEmpty`), the ←
+  gesture available and vim not holding ←. The same slot shows `← N
+  agents` (count warning/success for 2.5 s after a change, then dim)
+  while other sessions wait for the user, and `← N done` (success) when
+  some just finished; those do not expire.
+- sxh before: the 10 s ran only from start. Now: backFromHub restarts
+  it on every return from the agents view (Esc, Enter on the session,
+  one of its subagents, another session) (CMD-91). Tests: internal/tui/app
+  `TestAgentsHintBackFromHub`, `TestFooterForAgentsInAFreshSession`.
+- The ← gesture itself (bundle WFs, constants BFs=150, er=1000, os=150,
+  $Fs=3000): Claude Code opens the agents view on one solo ← (repeats
+  within 150 ms of the last press or 1 s of the last fire are absorbed;
+  right after attaching, the first ← arms `Ambiguous ←, press again to
+  detach` and a second one 150 ms–3 s later fires). sxh keeps its
+  double ← with `press ← again for the agent list` (HUB-01, recorded as
+  adapted); not changed here, reported to the integration owner.
 
 ### `?` panel
 - `ctrl+z to suspend` is listed while the session runs in the terminal;

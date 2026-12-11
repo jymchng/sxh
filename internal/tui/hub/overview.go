@@ -131,6 +131,12 @@ type Entry struct {
 	// on a daemon with overview_intent): Claude Code lists it under
 	// Needs input as `send a prompt to start`.
 	fresh bool
+	// awaiting marks the session the hub was opened from, moved to the
+	// background (Options.Moved), idle after a turn that ended well:
+	// Claude Code 2.1.341 lists it under Needs input (`1 awaiting
+	// input`, `✻ hi  OK.`) and its notice ends `and keep it running`,
+	// where a session dispatched from the agents view goes to Completed.
+	awaiting bool
 	// WaitSince is when the session started waiting (needs-you age); the
 	// app fills it from the oldest pending approval when known.
 	WaitSince time.Time `json:"-"`
@@ -197,7 +203,7 @@ func (g Group) key() string {
 // the daemon reports stalled needs input (an sxh signal).
 func groupOf(e *Entry) Group {
 	switch {
-	case e.NeedsInput || e.Status == StatusNeedsInput || e.ChildrenNeedingInput > 0 || e.fresh:
+	case e.NeedsInput || e.Status == StatusNeedsInput || e.ChildrenNeedingInput > 0 || e.fresh || e.awaiting:
 		return GroupNeedsYou
 	case e.Stalled && e.Status == StatusRunning:
 		return GroupNeedsYou
