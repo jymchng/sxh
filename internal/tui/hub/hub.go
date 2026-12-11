@@ -474,10 +474,10 @@ type Hub struct {
 	stopAt  time.Time
 	stopRan bool
 	stopGrp Group
-	// escClear is true after a first Esc on a typed task (Claude Code:
-	// the footer reads `esc again to clear`, a second Esc clears it, any
-	// other key forgets the first).
-	escClear bool
+	// escAt is when a first Esc on a typed task was pressed (Claude
+	// Code 2.1.341: the footer reads `esc again to clear` for 800 ms, a
+	// second Esc within them clears it, any other key forgets the first).
+	escAt time.Time
 	// findPrev is the selection before Ctrl+F: Esc brings it back.
 	findPrev string
 	ctrlC    time.Time
@@ -1328,7 +1328,23 @@ func (h *Hub) NextFrame(now time.Time) time.Time {
 			next = t
 		}
 	}
+	if h.escArmed(now) {
+		if t := h.escAt.Add(escClearFor); next.IsZero() || t.Before(next) {
+			next = t
+		}
+	}
 	return next
+}
+
+// escClearFor is how long a first Esc on a typed task waits for the
+// second (Claude Code 2.1.341, live: `esc again to clear` leaves after
+// about 800 ms and the next Esc is a first one again).
+const escClearFor = 800 * time.Millisecond
+
+// escArmed reports a first Esc on a typed task still waiting for the
+// second.
+func (h *Hub) escArmed(now time.Time) bool {
+	return !h.escAt.IsZero() && now.Sub(h.escAt) < escClearFor
 }
 
 // ---- Dialog ----
@@ -1448,8 +1464,8 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 	if h.out != nil {
 		return true, nil // the output view takes its keys raw (RawKey)
 	}
-	escClear := h.escClear
-	h.escClear = false
+	escClear := h.escArmed(env.Now)
+	h.escAt = time.Time{}
 	if h.pick != nil {
 		h.pickerKey(key)
 		return true, nil
@@ -1674,7 +1690,7 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 			// again to clear`, the second clears it (`esc×2 to clear`).
 			// Shell mode with nothing typed leaves at once.
 			if !escClear && h.in.Value() != "" {
-				h.escClear = true
+				h.escAt = env.Now
 				return true, nil
 			}
 			h.in.Clear()
@@ -1813,7 +1829,7 @@ func (h *Hub) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	if h.out != nil {
 		return true, nil
 	}
-	h.escClear = false
+	h.escAt = time.Time{}
 	k := msg.Keystroke()
 	if h.pick != nil {
 		h.pickerKey(k)
@@ -4209,7 +4225,7 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 		}
 	case armed:
 		parts = []string{remove}
-	case h.escClear && !h.in.Empty():
+	case h.escArmed(env.Now) && !h.in.Empty():
 		parts = []string{"esc again to clear"}
 	case h.in.ShellMode():
 		parts = withModel()
