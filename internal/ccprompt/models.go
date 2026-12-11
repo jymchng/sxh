@@ -75,3 +75,21 @@ func ModelNotice(model string) string {
 	}
 	return s
 }
+
+// silenceNudgeModels are the models Claude Code 2.1.341 tells, after
+// five tool steps without a word to the user, that the user has not
+// heard from it (live: Opus 5.5, Sonnet 5.5, Fable 5.1 and Mythos 5.1
+// do; Opus 4.8, Opus 5, Sonnet 5, Haiku 5.5, Fable 5, Fable 5.2,
+// Mythos 5, Mythos 5.2, older models and other providers' models do
+// not).
+var silenceNudgeModels = map[string]bool{
+	"claude-opus-5-5": true, "claude-sonnet-5-5": true, "claude-fable-5-1": true, "claude-mythos-5-1": true,
+}
+
+// SilenceNudge reports whether model gets Claude Code's silence nudge
+// (agent.SilenceNudgeText). A date, a [1m] tag or a cloud prefix does
+// not matter.
+func SilenceNudge(model string) bool {
+	m, ok := LookupClaudeModel(model)
+	return ok && silenceNudgeModels[m.ID]
+}

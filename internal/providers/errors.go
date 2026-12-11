@@ -77,6 +77,9 @@ type Error struct {
 	// Timeout is the client-side timeout that ended the request, if one
 	// did.
 	Timeout *TimeoutError
+	// NoKey marks a request that had no API key (NoKeyError); Msg says
+	// how to provide one.
+	NoKey bool
 }
 
 func (e *Error) Error() string {
@@ -104,6 +107,13 @@ func AsError(err error) (*Error, bool) {
 func Classify(provider string, statusCode int, err error) *Error {
 	pe := &Error{Provider: provider, StatusCode: statusCode}
 	switch {
+	case func() bool { _, ok := AsNoKey(err); return ok }():
+		// No key anywhere: retrying cannot help, the message says what
+		// to do.
+		nk, _ := AsNoKey(err)
+		pe.Kind, pe.Retryable, pe.Msg, pe.NoKey = ErrAuth, false, nk.Error(), true
+		pe.StatusCode = nk.Status
+		return pe
 	case errors.Is(err, context.Canceled):
 		pe.Kind, pe.Retryable, pe.Msg = ErrCancelled, false, "request cancelled"
 	case errors.Is(err, context.DeadlineExceeded):

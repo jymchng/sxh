@@ -69,6 +69,10 @@ type Provider struct {
 	// provider does not discover its models): ok, stale, failed,
 	// pending; Error is the last fetch error.
 	Discovery, Error string
+	// KeyHint is the reason line when the provider has no API key or
+	// its key was refused (model.list key_hint): it replaces the
+	// listing's own error.
+	KeyHint string
 }
 
 // Options configure the picker.
@@ -538,6 +542,10 @@ func (p *Picker) header(env dialogs.Env, name string, w int) string {
 		if pr.Default && name != p.o.DefaultProvider {
 			notes = append(notes, "default provider")
 		}
+		if pr.KeyHint != "" {
+			notes = append(notes, kit.Clean(pr.KeyHint))
+			continue
+		}
 		switch pr.Discovery {
 		case "pending":
 			notes = append(notes, "listing models…")
@@ -623,6 +631,14 @@ func (p *Picker) body(env dialogs.Env, w int, compact bool) []string {
 		}
 		out = append(out, line)
 	}
+	// Providers whose models cannot be listed for lack of a key (or a
+	// refused one) and that have no group header to carry the reason.
+	if notes := p.keyNotes(); len(notes) > 0 {
+		out = append(out, "")
+		for _, n := range notes {
+			out = append(out, term.Truncate("  "+th.Render(theme.Warning, n), w))
+		}
+	}
 	if r, ok := p.focused(); ok {
 		if ls := p.levelsFor(r); len(ls) > 0 {
 			l := ls[p.level]
@@ -644,6 +660,24 @@ func (p *Picker) body(env dialogs.Env, w int, compact bool) []string {
 				name = nameOf(p.defaultInfo())
 			}
 			out = append(out, "", "  "+th.Render(theme.Subtle, EffortGlyph("", g.ASCII)+" Effort not supported for "+name))
+		}
+	}
+	return out
+}
+
+// keyNotes are the reason lines of the providers with a key problem
+// whose group header is not shown (one provider, or no model listed).
+func (p *Picker) keyNotes() []string {
+	headers := map[string]bool{}
+	for _, r := range p.rows {
+		if r.kind == rowHeader {
+			headers[r.info.Provider] = true
+		}
+	}
+	var out []string
+	for _, pr := range p.o.Providers {
+		if pr.KeyHint != "" && !headers[pr.Name] {
+			out = append(out, kit.Clean(pr.Name)+": "+kit.Clean(pr.KeyHint))
 		}
 	}
 	return out

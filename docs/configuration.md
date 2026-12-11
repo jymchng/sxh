@@ -684,13 +684,85 @@ See [daemon-settings.md](daemon-settings.md#output-limit).
 ### Authentication
 
 Never write a key in a settings file. A provider gets its credentials
-in one of three ways:
+in one of these ways:
 
 | Key | Use |
 |---|---|
 | `apiKeyEnv` | the **name** of an environment variable that holds the key |
 | `apiKeyHelper` | a command that prints the key: for keys that expire or live in a secret store. Run when the provider is first used, again after `apiKeyHelperTtl` (5 minutes when not set) and when the endpoint answers 401 |
-| `headerEnv` | `{"Header-Name": "ENV_VAR"}` for endpoints that want the key in another header; `customHeadersEnv` names a variable with `Name: Value` lines |
+| `headerEnv` | `{"Header-Name": "ENV_VAR"}` for endpoints that want the key in another header |
+| `customHeadersEnv` | the name of a variable holding `Name: Value` lines (Claude Code's `ANTHROPIC_CUSTOM_HEADERS` format) |
+| `sxh auth set <provider>` | not a setting: stores the key in the macOS Keychain, the Linux secret service or `~/.sxh/credentials.json` ([below](#storing-a-key-sxh-auth)) |
+
+`apiKeyEnv`, `headerEnv` and `customHeadersEnv` are provider keys. They
+go in a provider block under `providers`, in any file the daemon reads
+providers from:
+
+- your user file, `~/.sxh/settings.json`:
+
+  ```json
+  {
+    "providers": {
+      "gateway": {
+        "type": "openai",
+        "baseUrl": "https://llm.example.com/v1",
+        "apiKeyEnv": "GATEWAY_API_KEY",
+        "discoverModels": true
+      }
+    }
+  }
+  ```
+
+- the daemon's flag settings, a file given to `sxh daemon start
+  --settings <file>` (also `sxh-daemon --settings`, `sxh
+  --daemon-settings` or `$SXH_DAEMON_SETTINGS`), for a daemon of its
+  own:
+
+  ```json
+  {
+    "providers": {
+      "edge": {
+        "type": "openai",
+        "baseUrl": "https://edge.example.com/v1",
+        "headerEnv": { "X-Api-Key": "EDGE_API_KEY" },
+        "models": ["example-model-small"]
+      }
+    }
+  }
+  ```
+
+- the managed settings, `/etc/sxh/managed-settings.json` (macOS:
+  `/Library/Application Support/sxh/managed-settings.json`), for a
+  machine whose administrator sets the providers:
+
+  ```json
+  {
+    "providers": {
+      "corp": {
+        "type": "anthropic",
+        "baseUrl": "https://llm-proxy.corp.example.com",
+        "customHeadersEnv": "CORP_LLM_HEADERS"
+      }
+    }
+  }
+  ```
+
+  where `CORP_LLM_HEADERS` holds lines such as
+  `Authorization: Bearer …` and `X-Team: platform`.
+
+A project's `.sxh/settings.json` cannot define providers.
+
+Each of these names a **variable**, not a key. The variable must exist
+in one of:
+
+1. the session's settings `env` (see [The `env` block](#the-env-block));
+2. sxh-daemon's environment (see [API keys and the daemon](#api-keys-and-the-daemon));
+
+or, for a key (not a header), the key can instead be stored with
+`sxh auth set <provider>`. A provider may name no variable at all and
+rely on a stored key.
+
+A helper in the same file:
 
 ```json
 {
@@ -701,12 +773,6 @@ in one of three ways:
       "apiKeyHelper": "/usr/local/bin/print-llm-key",
       "apiKeyHelperTtl": "15m",
       "discoverModels": true
-    },
-    "edge": {
-      "type": "openai",
-      "baseUrl": "https://edge.example.com/v1",
-      "headerEnv": { "X-Api-Key": "EDGE_API_KEY" },
-      "models": ["example-model-small"]
     }
   }
 }
@@ -715,54 +781,189 @@ in one of three ways:
 The top-level `apiKeyHelper` of Claude Code is honoured too: it serves
 the default provider when that provider names no helper of its own.
 
+**Which key a request uses** (first found wins):
+
+1. An authorization header (`Authorization`, or `x-api-key` for
+   `anthropic`) from `headerEnv` or `customHeadersEnv` replaces the key
+   header, whatever the other sources hold.
+2. The `apiKeyEnv` variable in the session's settings `env`.
+3. The `apiKeyEnv` variable in sxh-daemon's environment.
+4. `apiKeyHelper`.
+5. The key stored with `sxh auth set`.
+
+This is Claude Code's order: `ANTHROPIC_API_KEY` wins over
+`apiKeyHelper`, which wins over the key its `/login` stores. A stored
+key is the fallback you set once; a variable you export wins over it
+wherever it is set, as it does in Claude Code. A provider with none of
+these fails its first request with the fix, and `/model`, `sxh doctor`
+and the welcome screen say so beforehand.
+
+### Storing a key: `sxh auth`
+
+```sh
+sxh auth set gateway          # asks for the key (hidden input)
+pass show llm/gateway | sxh auth set gateway    # or from standard input
+sxh auth status               # where each provider's key comes from
+sxh auth remove gateway
+```
+
+`sxh auth set` stores the key where Claude Code stores the key of its
+`/login`:
+
+| System | Where |
+|---|---|
+| macOS | the login Keychain, through `/usr/bin/security`: service `sxh-api-key-<provider>`, account your user name (with `-<8 hex digits>` after the service when `SXH_CONFIG_DIR` moves sxh's directory, as Claude Code adds a hash of `CLAUDE_CONFIG_DIR`) |
+| Linux with a secret service (GNOME Keyring, KWallet, KeePassXC) and `secret-tool` | the secret service, attributes `service sxh-api-key-<provider>`, `account <user>`, label "sxh API key (<provider>)" |
+| otherwise, or when the store above refuses | `~/.sxh/credentials.json`, mode `0600` in a `0700` directory, as Claude Code's `.credentials.json` |
+
+`SXH_CREDENTIAL_STORE` (`keychain`, `secret-tool` or `file`), in the
+environment of both `sxh` and sxh-daemon, picks the store. The key is
+read from the store at each request, kept 10 seconds, so `sxh auth set`
+and `sxh auth remove` need no restart. The key never appears on a
+command line (it is written to `security -i` and `secret-tool store`
+on their standard input) or in the log.
+
+The daemon reads the store as your user. On macOS the Keychain may ask
+once whether `security` may read the item when sxh-daemon first uses
+it: choose **Always Allow**. A daemon started by launchd before you log
+in cannot read a locked Keychain: until it is unlocked the daemon finds
+only a key in `~/.sxh/credentials.json`, if any. On Linux the secret service must be unlocked (it
+is after a desktop login); over SSH without one, sxh uses the file.
+
+With no provider configured, `sxh auth set anthropic` (or `openai`)
+stores a key the daemon then detects, as it detects `ANTHROPIC_API_KEY`;
+run `sxh daemon restart` once so that it selects the provider.
+
+**Safeguards** (security review 2026-12-11):
+
+- **Only from your own terminal.** `sxh auth set` and `sxh auth remove`
+  refuse to run inside an sxh session (a command the model runs, or a
+  shell that a session started: `SXH_SESSION_ID`, `SXHCODE` or
+  `CLAUDECODE` is set). Run them in a terminal of your own.
+- **Bound to the endpoint.** A stored key is sent only to the origin
+  (scheme, host and port) of the provider's base URL when it was stored;
+  `sxh auth set` prints it. Each request is checked where it actually
+  goes: a session whose settings `env` points the provider elsewhere
+  (`ANTHROPIC_BASE_URL`, the provider's `baseUrlEnv`), a move from
+  `https` to `http`, another port, a base URL that cannot be parsed,
+  and model discovery to another origin all go without the key and fail
+  with an explanation; `sxh auth status` and `sxh doctor` warn. Run
+  `sxh auth set <provider>` again if the new endpoint is right.
+  `sxh auth set` refuses to store a key when the settings do not load
+  or the provider's base URL cannot be parsed: there would be no
+  endpoint to bind it to. A
+  request that carries a key never follows a redirect to another
+  origin. Keys stored before endpoints were recorded have none: they
+  are sent wherever the provider points, and `sxh auth status` and
+  `sxh doctor` warn until they are stored again. The bindings live in
+  `~/.sxh/credentials-meta.json`: deleting that file unbinds every key
+  (and changes the key ids).
+- **Key ids reveal nothing.** The 8 hex digits `sxh auth status` shows
+  are a hash of the key salted with a random value kept in
+  `~/.sxh/credentials-meta.json` (mode `0600`), so they cannot be used
+  to check a guess of the key.
+- **Closed to the model.** The model's tools never read
+  `credentials.json` or `credentials-meta.json`, the sandbox hides them,
+  and commands that could read them or ask the Keychain or the secret
+  service for sxh's items always ask
+  ([permissions](permissions.md#stored-api-keys); the command check is
+  best effort, the sandbox is the control).
+- **Fixed programs.** sxh runs `/usr/bin/security` on macOS and
+  `secret-tool` only from a system directory (`/usr/bin`, `/bin`,
+  `/usr/local/bin`, `/run/current-system/sw/bin`), owned by root and
+  writable by no one else, never through `PATH`.
+- **Long keys.** On macOS a key of more than about 1,900 characters does
+  not fit the command line `security -i` reads; it is kept in
+  `~/.sxh/credentials.json` instead, with a warning. A key is read
+  first from the store that took it.
+
 ### API keys and the daemon
 
 Keys are read by `sxh-daemon`, the long-running process that serves
 every session. They are not read by the terminal where you type `sxh`.
-sxh never stores a key: `apiKeyEnv` and `headerEnv` read environment
-variables, and `apiKeyHelper` runs a command.
-
-**Where the daemon finds a variable.** For each session, a provider's
-variable is looked up in:
-
-1. the session's settings `env` (see [The `env` block](#the-env-block));
-2. the daemon's own environment.
 
 **The daemon's environment is fixed when it starts.** It is the
 environment of the command that started it: `sxh daemon start`, or the
-first `sxh` that found no daemon and started one. Later terminals do
-not change it.
+first `sxh` that found no daemon and started one. A key you export in
+another terminal afterwards does not reach it, except in these ways:
 
-**`sxh daemon restart` keeps that environment.** The new daemon process
-inherits the running daemon's variables, so a key that was set when the
-daemon started survives a restart. Variables of the shell that runs
-`sxh daemon restart` are **not** passed on. This applies to a key you
-add, change or rotate after the daemon started: `MY_KEY=new sxh daemon
-restart` still runs with the old value, or with none.
+- **`sxh daemon restart` takes the keys of your shell.** It sends the
+  new daemon the provider key variables of the shell that runs it, and
+  only those: each provider's `apiKeyEnv`, `headerEnv` values and
+  `customHeadersEnv`, the web-search key variable, `ANTHROPIC_API_KEY`
+  and `OPENAI_API_KEY` when the provider is detected from them, and the
+  `SXH_` alias of each (`SXH_ANTHROPIC_API_KEY`, ...). Everything else
+  is kept from the old daemon. A variable your shell does not set keeps
+  the old daemon's value: restarting from a shell without the key does
+  not remove it. The values go over the daemon's control socket (owner
+  only), never on a command line or into a file.
 
-To give the daemon a new key, stop it, then start it from a shell that
-has the key:
+  Inside an sxh session (a command the model runs, or a shell a
+  session started) the restart takes no key: a session's environment
+  may hold a project's key from its settings `env`, which must not
+  reach every session. sxh-daemon takes keys only over its control
+  socket, never over HTTP or WebSocket, and only from a client it can
+  place outside its sessions when the client connects: it refuses one
+  that descends from the daemon, carries a session's markers, has been
+  detached (no controlling terminal, and its parent, or the shell that
+  runs it, is pid 1 or a reaper such as `systemd`; a terminal under
+  WSL's `/init`, a container's pid 1, `tini` or `docker exec` is
+  fine), has exited, or that it cannot read. When it refuses, the restart goes ahead without the
+  keys and says why.
 
-```sh
-sxh daemon stop
-export EXAMPLE_API_KEY=...        # or: EXAMPLE_API_KEY=... sxh daemon start
-sxh daemon start
-```
+  This is accident prevention, not a security boundary: code running as
+  your user can start a process outside the daemon's tree (`setsid`,
+  `systemd-run --user`, `tmux new -d`, `at`) and clear its environment.
+  The [sandbox](daemon-settings.md#sandbox) is the boundary for what the model's
+  commands can do.
 
-Sessions are kept across the stop; reopen one with `sxh --resume`.
+  ```sh
+  export GATEWAY_API_KEY=...
+  sxh daemon restart
+  # Provider key variables taken from this shell: GATEWAY_API_KEY
+  ```
 
-**Ways to avoid this:**
+  Sessions stay open across the restart and a running turn resumes.
+  A restart by `SIGHUP` (no shell) keeps the old environment.
+- **The terminal UI offers it.** When `sxh` starts in a terminal whose
+  provider key variable is missing from the daemon, or holds another
+  value, it asks once per launch:
+
+  ```text
+  Use this terminal's API keys?
+  This terminal has a provider key variable that sxh-daemon does not have
+  or has with another value: GATEWAY_API_KEY. …
+  ❯ Yes, restart sxh-daemon with this terminal's keys
+    No, keep the daemon's keys
+  ```
+
+  The comparison sends salted hashes, never the keys; the values are
+  sent only after **Yes**. `sxh -p` never asks, and neither does an
+  `sxh` started inside a session's shell.
+- **A stored key** (`sxh auth set`) is read at each request: no restart.
+- **A session's settings `env`** is read by each new session.
+
+**Checking.**
+
+| Command | Tells |
+|---|---|
+| `sxh auth status` | each provider, where its key comes from (stored, environment variable, helper, headers) and whether it is present, with a short hash of the key in use; whether your shell's value is the daemon's |
+| `sxh daemon env` | the key variables the daemon has, by name, and whether each came with its start or a restart; never values |
+| `sxh doctor` | the same per provider, with a warning and the command that fixes each problem |
+| `/model` | a line under a provider whose models cannot be listed for lack of a key, or whose listing was refused (401/403) |
+
+**Other ways to give the daemon a key:**
 
 | Way | Survives restart | A new key without stopping | Note |
 |---|---|---|---|
-| Export the variable in your shell profile before the daemon starts | yes | no: stop and start | the simplest |
-| `apiKeyHelper` printing the key from a secret store (`pass`, `secret-tool lookup`, macOS `security find-generic-password -w`, a vault CLI) | yes | yes: re-run after `apiKeyHelperTtl` and on a 401 | recommended for keys that rotate |
+| `sxh auth set <provider>` | yes | yes: read within 10 seconds | the simplest; the Keychain or secret service when there is one |
+| Export the variable in your shell profile before the daemon starts | yes | `sxh daemon restart` from a shell with the new value | |
+| `apiKeyHelper` printing the key from a secret store (`pass`, `secret-tool lookup`, macOS `security find-generic-password -w`, a vault CLI) | yes | yes: re-run after `apiKeyHelperTtl` and on a 401 | for keys that rotate |
 | `env` in `~/.sxh/settings.json` | yes | yes: read again by each new session | the key is then in a file in plain text: keep it private (`chmod 600`) and out of any repository |
 | A service manager (systemd `Environment=`/`EnvironmentFile=`, launchd `EnvironmentVariables`) | yes | no: restart the service | for a daemon started at login |
 
 When a model answers with an authentication error, or `/model` lists no
-models from a provider with `discoverModels`, check first that the
-daemon was started with the key.
+models from a provider with `discoverModels`, run `sxh auth status`.
 
 ### The default provider and model
 

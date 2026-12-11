@@ -3,6 +3,7 @@ package providers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -49,6 +50,12 @@ type Discoverer struct {
 	// daemon's own environment in place of URL and Header (a key that
 	// expires).
 	Request func(ctx context.Context) (string, http.Header)
+	// AddKey, when set, completes the headers of every fetch (the
+	// daemon's own environment and each session's) that carry no key
+	// with the provider's other key sources: its apiKeyHelper, then the
+	// key stored with `sxh auth set`. It may return a *NoKeyError: the
+	// fetch then fails with it (no request is sent).
+	AddKey func(ctx context.Context, header http.Header) (http.Header, error)
 	// CachePath, when set, keeps the last successful listing of the
 	// daemon's own environment on disk: a restarted daemon serves it at
 	// once (and refreshes it in the background when it is older than
@@ -134,6 +141,21 @@ type DiscoveryStatus struct {
 	Stale bool
 	// Err is the last fetch error ("" after a success).
 	Err string
+	// HTTPStatus is the status of the endpoint's refusal when the last
+	// fetch failed with one (401: the key was refused).
+	HTTPStatus int
+	// NoKey: the last fetch had no API key to send (NoKeyError).
+	NoKey bool
+}
+
+// DiscoveryHTTPError is a listing the endpoint refused.
+type DiscoveryHTTPError struct {
+	Status int
+	Body   string
+}
+
+func (e *DiscoveryHTTPError) Error() string {
+	return fmt.Sprintf("providers: model discovery: http %d: %s", e.Status, e.Body)
 }
 
 // Status reports the listing of ctx's environment without fetching.
@@ -148,6 +170,11 @@ func (d *Discoverer) Status(ctx context.Context) DiscoveryStatus {
 	}
 	if st.lastErr != nil {
 		out.Err = st.lastErr.Error()
+		var he *DiscoveryHTTPError
+		if errors.As(st.lastErr, &he) {
+			out.HTTPStatus = he.Status
+		}
+		_, out.NoKey = AsNoKey(st.lastErr)
 	}
 	return out
 }
@@ -292,7 +319,14 @@ func (d *Discoverer) refresh(ctx context.Context, st *discoveryState, done chan 
 			header = h
 		}
 	}
-	models, err := d.fetch(ctx, url, header)
+	var models []DiscoveredModel
+	var err error
+	if d.AddKey != nil {
+		header, err = d.AddKey(WithKeyTarget(ctx, url), header)
+	}
+	if err == nil {
+		models, err = d.fetch(ctx, url, header)
+	}
 	cancel()
 	d.mu.Lock()
 	if err != nil {
@@ -343,10 +377,8 @@ func (d *Discoverer) fetch(ctx context.Context, url string, header http.Header) 
 			req.Header.Add(k, v)
 		}
 	}
-	client := d.Client
-	if client == nil {
-		client = netx.ClientFor(ctx, 0)
-	}
+	// The headers may carry a key: no redirect off the origin.
+	client := sameOriginClient(ctx, d.Client)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("providers: model discovery: %w", err)
@@ -357,7 +389,7 @@ func (d *Discoverer) fetch(ctx context.Context, url string, header http.Header) 
 		return nil, fmt.Errorf("providers: model discovery: %w", err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("providers: model discovery: http %d: %s", resp.StatusCode, Sanitize(string(body), 200))
+		return nil, &DiscoveryHTTPError{Status: resp.StatusCode, Body: Sanitize(string(body), 200)}
 	}
 	var env struct {
 		Data []wireModel `json:"data"`

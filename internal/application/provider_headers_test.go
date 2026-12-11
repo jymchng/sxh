@@ -29,7 +29,7 @@ func TestBuildProvidersSendsCustomHeaders(t *testing.T) {
 		Headers:   map[string]string{"X-Client": "sxh"},
 		HeaderEnv: map[string]string{"Authorization": "TEST_GW_KEY"},
 	}
-	reg, err := buildProviders(&cfg)
+	reg, err := buildProviders(&cfg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

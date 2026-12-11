@@ -188,6 +188,8 @@ func describe(pe *Error, chain error, display ModelDisplayFunc) APIErrorMessage 
 	raw := pe.raw()
 	lower := strings.ToLower(raw)
 	switch {
+	case pe.NoKey:
+		return APIErrorMessage{Text: pe.Msg, Error: "authentication_failed"}
 	case pe.Kind == ErrTimeout && status == 0:
 		return timeoutMessage(pe, chain)
 	case status == http.StatusTooManyRequests:

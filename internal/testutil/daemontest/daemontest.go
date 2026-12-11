@@ -17,6 +17,7 @@ package daemontest
 import (
 	"context"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/credstore"
 	"net"
 	"os"
 	"path/filepath"
@@ -54,6 +55,10 @@ type Options struct {
 	// <Dir>/sessions; SessionSocketOptions tunes them.
 	SessionSockets       bool
 	SessionSocketOptions server.SessionSocketOptions
+	// KeyStore opens the store of `sxh auth set` keys. Default: a
+	// credentials file in Dir, so a test daemon never reads the
+	// machine's Keychain or secret service.
+	KeyStore func() *credstore.Store
 }
 
 // Daemon is a running test daemon.
@@ -129,8 +134,16 @@ func (d *Daemon) start(t testing.TB) {
 	if d.opts.Modules != nil {
 		mods = d.opts.Modules()
 	}
+	keys := d.opts.KeyStore
+	if keys == nil {
+		path := filepath.Join(d.Dir, credstore.FileName)
+		meta := filepath.Join(d.Dir, credstore.MetaName)
+		keys = func() *credstore.Store {
+			return &credstore.Store{Primary: credstore.NewFile(path), Meta: credstore.NewMeta(meta)}
+		}
+	}
 	app, err := application.NewWithOptions(context.Background(), &cfg, observability.NewNopLogger(), application.Options{
-		Modules: mods, NoRegisteredModules: d.opts.NoRegisteredModules,
+		Modules: mods, NoRegisteredModules: d.opts.NoRegisteredModules, KeyStore: keys,
 	})
 	if err != nil {
 		t.Fatalf("daemontest: start: %v", err)

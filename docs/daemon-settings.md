@@ -164,7 +164,7 @@ directory.
 
 **Daemon state is closed to tools.** The model's tools cannot write the
 runtime directories, the pid file or the daemon's own files in the data directory
-(the database and its lock, `http.token`, `daemon.log`, `.credentials.json`,
+(the database and its lock, `http.token`, `daemon.log`, `.credentials.json`, `credentials.json` and `credentials-meta.json` (the keys of `sxh auth set`, which tools cannot read either: [permissions](permissions.md#stored-api-keys)),
 `~/.sxh.json`, and the `shell`, `shell-snapshots`, `session-env`,
 `file-history`, `procs`, `sessions` and `run` folders), in any permission mode: see
 [permissions](permissions.md#daemon-state).
@@ -282,9 +282,19 @@ spaces, no `/`). Keys of one provider:
 | `maxTokensField` | `"auto"`, `"max_tokens"`, `"max_completion_tokens"` | `"auto"` | `openai` only: the request field of the output limit. `auto` sends `max_completion_tokens` to OpenAI's reasoning models (o-series, gpt-5 and later) on api.openai.com and Azure OpenAI, `max_tokens` elsewhere; a 400 refusing the field is sent again once with the other, which the provider keeps for that model |
 | `timeout` | duration | `10m` | limit for the response headers of one request |
 
-A provider must be able to authenticate: `apiKeyEnv`, `apiKeyHelper` or
-an `Authorization` header (`x-api-key` for `anthropic`). Keys are never
-written in a settings file.
+A provider authenticates with `apiKeyEnv`, `apiKeyHelper`, an
+`Authorization` header (`x-api-key` for `anthropic`) or a key stored
+with `sxh auth set <provider>`; none of them is required at start, so a
+provider can rely on a key stored later. A request that finds no key
+fails with the fix (`No API key for provider "gw": $GW_KEY is not set in
+sxh-daemon's environment or the session's settings env, and no key is
+stored. Run sxh auth set gw, or export GW_KEY and run sxh daemon
+restart.`), not retried; a provider whose `apiKeyEnv` is unset is still
+sent the request without a key (for keyless local endpoints), and a 401
+or 403 then gets the same message. Keys are never written in a settings
+file. The order of the sources, the stored keys and how a key reaches a
+running daemon are in
+[configuration.md, Authentication](configuration.md#authentication).
 
 **The list of a provider's models** is its `models`, completed by the
 endpoint's listing when `discoverModels` is on, then reduced to
@@ -356,7 +366,9 @@ output (only the key). It behaves as Claude Code's:
   `timed out`, `did not return a value` or `returned output that cannot
   be used as an API key: ...`.
 - A key in the provider's `apiKeyEnv` variable wins over the helper, as
-  `ANTHROPIC_API_KEY` wins over `apiKeyHelper` in Claude Code.
+  `ANTHROPIC_API_KEY` wins over `apiKeyHelper` in Claude Code; the
+  helper wins over a key stored with `sxh auth set`, as it wins over the
+  key of Claude Code's `/login`.
 - The key is never written to disk or to the log.
 
 The top-level `apiKeyHelper` key of a settings file (where Claude Code
@@ -415,12 +427,13 @@ Example: a gateway whose key variable already holds `Bearer …`:
 ### When no provider is configured
 
 If neither a settings file nor `SXH_PROVIDER_DEFAULT`/`SXH_PROVIDER_TYPE` names
-a provider, the daemon detects one from its environment:
+a provider, the daemon detects one from its environment and the keys
+stored with `sxh auth set`:
 
-| Variable set | Provider | Model | Base URL |
+| Key found | Provider | Model | Base URL |
 |---|---|---|---|
-| `ANTHROPIC_API_KEY` | `anthropic` | `claude-opus-5-5` | `ANTHROPIC_BASE_URL`, else the Anthropic API |
-| `OPENAI_API_KEY` (and no Anthropic key) | `openai` | `gpt-5` | `OPENAI_BASE_URL`, else the OpenAI API |
+| `ANTHROPIC_API_KEY`, or a key stored for `anthropic` | `anthropic` | `claude-opus-5-5` | `ANTHROPIC_BASE_URL`, else the Anthropic API |
+| `OPENAI_API_KEY`, or a key stored for `openai` (and no Anthropic key) | `openai` | `gpt-5` | `OPENAI_BASE_URL`, else the OpenAI API |
 
 `SXH_PROVIDER_MODEL` selects another model. The key is referenced by the
 variable's name (`apiKeyEnv`) and is never written anywhere.
@@ -599,6 +612,19 @@ The launch environment and the user and managed files are read once, at
 start: run `sxh daemon stop` after a change there. A bad proxy value in
 them stops the daemon with the variable's name. Project files are read
 per session, as above.
+
+### Stored keys
+
+`sxh auth set <provider>` stores a key in the macOS Keychain (service
+`sxh-api-key-<provider>`), the Linux secret service (through
+`secret-tool`) or `<sxh dir>/credentials.json` (`0600` in a `0700`
+directory); `sxh auth remove` deletes it. The daemon reads the key at
+each request (kept 10 seconds). Details:
+[configuration.md, Storing a key](configuration.md#storing-a-key-sxh-auth).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SXH_CREDENTIAL_STORE` | `keychain` on macOS; `secret-tool` on Linux when it is installed in a system directory (`/usr/bin`, `/bin`, `/usr/local/bin`, `/run/current-system/sw/bin`; never found through `PATH`) and a secret service answers; else `file` | the store of `sxh auth` and of the daemon's stored keys: `keychain`, `secret-tool` or `file`. Set it the same for `sxh` and sxh-daemon. With `keychain` or `secret-tool` a key the store refuses goes to the file; a key is read first from the store that took it (`credentials-meta.json`, which also keeps the salt of the key ids and the host each key is bound to) |
 
 ## Environment variables shared with Claude Code
 

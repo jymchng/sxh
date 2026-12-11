@@ -22,6 +22,9 @@ type DaemonState struct {
 	// Open are folders below Dirs that stay writable: scratch space the
 	// daemon hands to the model (saved command output).
 	Open []string
+	// Secrets are the files that hold the stored API keys: never read by
+	// a tool either (secrets.go).
+	Secrets []string
 }
 
 // NewDaemonState cleans the paths and adds the spellings their symlinks

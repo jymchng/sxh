@@ -39,7 +39,6 @@ func TestValidateRejectsBadValues(t *testing.T) {
 			c.Providers.Registry["fake"] = p
 		},
 		"provider model":    func(c *Config) { p := c.Providers.Registry["fake"]; p.Model = ""; c.Providers.Registry["fake"] = p },
-		"provider api key":  func(c *Config) { c.Providers.Registry["gpt"] = ProviderConfig{Type: "openai", Model: "gpt-4o"} },
 		"shell timeout":     func(c *Config) { c.Tools.ShellTimeout = 0 },
 		"default effect":    func(c *Config) { c.Permissions.DefaultEffect = "maybe" },
 		"rule effect":       func(c *Config) { c.Permissions.Rules = []RuleConfig{{Tools: []string{"x"}, Effect: "perhaps"}} },

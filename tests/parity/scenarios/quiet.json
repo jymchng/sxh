@@ -1,0 +1,146 @@
+{
+  "name": "quiet",
+  "description": "Six tool steps without a word to the user: Claude Code's silence nudge (a mid-conversation system message) follows the fifth step's result.",
+  "prompt": "parity quiet: read the file six times",
+  "modes": [
+    "stream-json"
+  ],
+  "ci": true,
+  "files": {
+    "a.txt": "file a\n"
+  },
+  "script": {
+    "rules": [
+      {
+        "name": "read",
+        "match": {
+          "prompt": "parity quiet",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/a.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "read",
+        "match": {
+          "prompt": "parity quiet",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/a.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "read",
+        "match": {
+          "prompt": "parity quiet",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/a.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "read",
+        "match": {
+          "prompt": "parity quiet",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/a.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "read",
+        "match": {
+          "prompt": "parity quiet",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/a.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "read",
+        "match": {
+          "prompt": "parity quiet",
+          "step": 5,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/a.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity quiet",
+          "step": 6,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Read it six times."
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

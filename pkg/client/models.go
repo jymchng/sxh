@@ -70,10 +70,14 @@ type ModelProvider struct {
 	// AllowedModels is the provider's allow list, when it has one.
 	AllowedModels []string `json:"allowed_models,omitempty"`
 	// Auth is where the credentials come from: "env", "helper",
-	// "headers" or "".
+	// "headers", "stored" (`sxh auth set`) or "".
 	Auth string `json:"auth,omitempty"`
 	// AuthEnv names the variable of an "env" provider.
 	AuthEnv string `json:"auth_env,omitempty"`
+	// KeyProblem is "missing" (no API key anywhere) or "rejected" (the
+	// endpoint refused the key, 401 or 403); KeyHint says what to do.
+	KeyProblem string `json:"key_problem,omitempty"`
+	KeyHint    string `json:"key_hint,omitempty"`
 }
 
 // ModelDiscovery is the state of a provider's endpoint listing: State

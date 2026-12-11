@@ -58,6 +58,9 @@ type modelList struct {
 			State string `json:"state"`
 			Error string `json:"error"`
 		} `json:"discovery"`
+		// KeyHint: why the provider's models cannot be listed for lack
+		// of a key or a refused one (model.list key_hint).
+		KeyHint string `json:"key_hint"`
 	} `json:"providers"`
 	Session *struct {
 		Provider   string `json:"provider"`
@@ -89,6 +92,7 @@ func (l modelList) pickerProviders() []modelpick.Provider {
 		if p.Discovery != nil {
 			pr.Discovery, pr.Error = p.Discovery.State, p.Discovery.Error
 		}
+		pr.KeyHint = p.KeyHint
 		out = append(out, pr)
 	}
 	return out

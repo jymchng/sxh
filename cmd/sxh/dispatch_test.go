@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"github.com/sxh-io/sxh/internal/credstore"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -127,8 +129,46 @@ func TestFirstRunDetection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer link.Close()
-	if n := firstRun(ctx, link, "/home/dev"); n != "" {
-		t.Fatalf("configured daemon: notice = %q", n)
+	if n, k := firstRun(ctx, link, "/home/dev"); n != "" || k != "" {
+		t.Fatalf("configured daemon: notice = %q %q", n, k)
+	}
+
+	// AUTH-05: a default provider with no key anywhere gets the no-key
+	// notice (not the first-run one); a stored key makes it go away.
+	keys := filepath.Join(t.TempDir(), "credentials.json")
+	nk := daemontest.Start(t, daemontest.Options{
+		Configure: func(c *config.Config) {
+			c.Providers.Default = "gw"
+			c.Providers.Registry["gw"] = config.ProviderConfig{Type: "openai", Model: "m", BaseURL: "http://127.0.0.1:9/v1", APIKeyEnv: "SXH_TEST_UNSET_GW_KEY"}
+		},
+		KeyStore: func() *credstore.Store { return &credstore.Store{Primary: credstore.NewFile(keys)} },
+	})
+	nklink, err := daemonlink.Dial(ctx, daemonlink.Options{Socket: nk.Socket, ClientID: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nklink.Close()
+	if n, k := firstRun(ctx, nklink, "/home/dev"); n != "" || !strings.Contains(k, "sxh auth set gw") || !strings.Contains(k, "SXH_TEST_UNSET_GW_KEY") {
+		t.Fatalf("no key: notice = %q / %q", n, k)
+	}
+	stored := filepath.Join(t.TempDir(), "credentials.json")
+	if err := credstore.NewFile(stored).Set(ctx, "gw", "sk-test-stored"); err != nil {
+		t.Fatal(err)
+	}
+	sk := daemontest.Start(t, daemontest.Options{
+		Configure: func(c *config.Config) {
+			c.Providers.Default = "gw"
+			c.Providers.Registry["gw"] = config.ProviderConfig{Type: "openai", Model: "m", BaseURL: "http://127.0.0.1:9/v1"}
+		},
+		KeyStore: func() *credstore.Store { return &credstore.Store{Primary: credstore.NewFile(stored)} },
+	})
+	sklink, err := daemonlink.Dial(ctx, daemonlink.Options{Socket: sk.Socket, ClientID: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sklink.Close()
+	if _, k := firstRun(ctx, sklink, "/home/dev"); k != "" {
+		t.Fatalf("stored key: notice = %q", k)
 	}
 
 	// The placeholder LoadRuntime installs on a bare machine.
@@ -142,7 +182,7 @@ func TestFirstRunDetection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ulink.Close()
-	notice := firstRun(ctx, ulink, "/home/dev")
+	notice, _ := firstRun(ctx, ulink, "/home/dev")
 	for _, want := range []string{"No model provider is configured", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "~/.sxh/settings.json", "baseUrl"} {
 		if !strings.Contains(notice, want) {
 			t.Errorf("notice lacks %q:\n%s", want, notice)

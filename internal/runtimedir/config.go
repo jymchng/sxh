@@ -2,6 +2,7 @@ package runtimedir
 
 import (
 	"fmt"
+	"github.com/sxh-io/sxh/internal/credstore"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"log/slog"
 	"net"
@@ -142,6 +143,9 @@ func ProtectedPaths(cfg *config.Config) (dirs, files, open []string) {
 		config.PIDPath(cfg.Socket.Path), config.LegacyPIDPath(data), filepath.Join(data, sxhhome.DaemonLogFile),
 		config.HTTPTokenPath(data), filepath.Join(data, sxhhome.CredentialsFile),
 	}
+	// The API keys of `sxh auth set` and the salt of their ids (AUTH-01,
+	// AUTH-08).
+	files = append(files, credstore.SecretPaths(data)...)
 	if home := sxhhome.For(data); home.Valid() {
 		files = append(files, home.GlobalFile(), home.GlobalFile()+".lock")
 	}
