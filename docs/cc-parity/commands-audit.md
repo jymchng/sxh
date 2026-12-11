@@ -2181,6 +2181,54 @@ and was checked live.
   `TestL2TUI5TasksAndHub`; tests/tui `TestLeftArrowOpensAgentsSetting`
   (default, burst, off).
 
+### Agents view: footer, `?` grid, "/" menu, Ctrl+X on the attached session
+- Claude Code 2.1.341 (hub-footer-menu.txt): the footer starts with the
+  window's permission mode in its colour without `on` and the cycle hint
+  (`⏵⏵ auto mode`, 220; plan 73, accept edits 147, bypass and don't ask
+  211; nothing in the default mode). Rows: `⏵⏵ auto mode · enter to
+  return|open · space to reply · ctrl+x to remove · ? for shortcuts`
+  (the session the view came from included); typed task `… · enter to
+  create · esc twice to clear · ctrl+f to find`; one Esc `esc again to
+  clear` for about 800 ms; header `… · enter to collapse · ctrl+x to
+  remove all · ? for shortcuts`; find `… · enter to open · esc to clear`;
+  shell `… · ! for shell mode`; `ctrl+x to confirm`, peek and rename
+  without the mode. Shift+Tab does not change it. `?` grid: rename, find,
+  jump groups, switch views, `ctrl+j to add a line`, `@ to mention`, pin,
+  `alt+1-N to open`, `ctrl+x to stop|remove`, `esc to quit` (also when
+  Esc returns), `? to close`; Shift+↓ still reorders but is not listed.
+  Rules dim (SGR 2), group names bold in the default colour.
+- "/" menu: 80 entries, every session command, `/name` in a 33-cell
+  column then `<kind> · <description>` (`command`, `skill`, `workflow`,
+  `model` for /model), above the input in place of the footer, the
+  user's and project's first then all by name, height/2−1 rows then
+  `↓ N more`; a long name keeps its end (`…long-skill-name-for-width-test`).
+  Enter: /model, /effort, /fast open the "for new sessions from this
+  window · not saved" pickers, /resume its picker, /exit leaves printing
+  nothing; skills, workflows, /diff, /output-style are completed and the
+  next Enter starts a session that runs them; every other command:
+  `/<name> isn't available in agent view. Open a session and run it
+  there`, the text stays; an unknown name is a task; /login opens the
+  login dialog, /logout leaves (owner decision: refused in sxh).
+- Ctrl+X on the session the view came from: first `stopped · ctrl+x
+  again to remove` and `ctrl+x to confirm`, second removes the row; Esc
+  then prints `Your session moved to the background. Resume it with:
+  claude --resume <job id>` (that id does not resume, the transcript is
+  kept). Ctrl+C twice or /exit from the view print nothing.
+- sxh before: the model name first; `esc×2 to clear`; `esc again to
+  clear` until the next key; no `ctrl+x to remove` on the attached
+  session, which Ctrl+X refused; reorder and F1 in the grid, `ctrl+j for
+  newline`, `esc to return`; rules in 244, group names in 231; the "/"
+  menu listed only sxh's seven defaults commands below the input and
+  answered `is not a hub command` for others; the resume hint on every
+  way out. Now as Claude Code (HUB-10, HUB-11, HUB-12): the removed
+  attached session is kept and hidden (`session.update merge_metadata
+  {hub_removed_at}`, feature `overview_removed`), the exit line names an
+  id that resumes. Tests: internal/tui/hub `TestFooterModeAndEsc`,
+  `TestHubSlashMenu`, `TestStopOnCameFromSessionRemovesIt`,
+  `TestLeaveFromViewIsSilent`; internal/tui/app
+  `TestHubRemoveAttachedSession`; cmd/sxh `TestPrintExitLine`;
+  internal/server `TestOverviewRemovedSessionStaysResumable`.
+
 ### `?` panel
 - `ctrl+z to suspend` is listed while the session runs in the terminal;
   after `/background` the session belongs to Claude Code's background
