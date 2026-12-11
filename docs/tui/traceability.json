@@ -6531,10 +6531,10 @@
     "tests": "internal/tui/app: TestReleaseNotes, TestReleaseNotesLongListScrolls, TestReleaseNotesParseTheRepositoryChangelog, golden release-notes"
   },
   "CMD-110": {
-    "impl": "internal/server/routes_core.go (session.create cleared_from: ClearedMove); internal/application/mods_clear.go (ClearedConfig keeps every key but api_key_fp and shell.cwd; ClearedMove marks cleared_to/cleared_at/cleared_from); internal/procs/move.go (Manager.MoveSession, process.moved, monitor.moved); internal/application/agents_hub.go (overview cleared, cleared_from); internal/tui/hub/hub.go, retype.go (one row, current session label); internal/tui/app/cmd_hub.go (footer counts); internal/cli/bg.go (sxh agents); internal/tui/app/effort.go (no notice before the model list, saved effort)",
+    "impl": "internal/server/routes_core.go (session.create cleared_from: ClearedMove); internal/application/mods_clear.go (ClearedConfig keeps every key but api_key_fp and shell.cwd; ClearedMove marks cleared_to/cleared_at/cleared_from); internal/procs/move.go (Manager.MoveSession, process.moved, monitor.moved); internal/application/agents_hub.go (overview cleared, cleared_from); internal/tui/hub/hub.go, retype.go (one row, current session label); internal/tui/app/cmd_hub.go (footer counts); internal/cli/bg.go (sxh agents); internal/tui/app/effort.go (no notice before the model list, saved effort); internal/tui/app/host.go and cmd_hub.go (clearedHeld: hub.Options.ClearedHeld keeps the old row when the agents view opened before /clear); internal/tui/app/cmd_hub.go (hub model: state.EffectiveModel; clearedHeld), host.go (clearedHeld on /clear), internal/tui/hub/hub.go (ClearedHeld keeps the old row)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/clear-side-by-side.txt)",
     "status": "done",
-    "tests": "internal/server: TestClearCarriesProcessesConfigAndOneRow; internal/tui/hub: TestHubClearKeepsOneRow; internal/tui/app: TestClearShowsNoEffortNotice"
+    "tests": "internal/server: TestClearCarriesProcessesConfigAndOneRow; internal/tui/hub: TestHubClearKeepsOneRow; internal/tui/app: TestClearShowsNoEffortNotice; internal/tui/hub: TestHubClearAfterHubKeepsOldRow; tests/tui: TestClearKeepsShellAndOneAgentsRow; internal/tui/app: TestHubNamesListedModelBeforeATurn"
   },
   "COMPACT-25": {
     "impl": "internal/history summarize.go, summarize_partial.go, testdata/compact-prompt.txt",
@@ -6835,5 +6835,17 @@
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-trust-*, sx-trust-*, sx-after-trust-*)",
     "status": "done",
     "tests": "internal/tui/dialogs: TestTrustDialog, TestTrustDialogPlainAsClaudeCode, TestTrustDialogRepository, TestMCPApprovalDialog; internal/tui/app: TestTrustGoldens, TestLiveWorkspaceTrust, TestMCPApprovalFlow; internal/trust: TestDiscloseStatusLineAndHomeAsClaudeCode; cmd/sxh: TestLinearTrustQuestion"
+  },
+  "CMD-112": {
+    "impl": "internal/tui/transcript/group.go (no background exception in memberKind); internal/tui/transcript/items.go, model.go (UserRecordAfter, done-row cache key); internal/tui/hub/rows.go (summaryExtra still-running row)",
+    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/bg-shell-group.txt)",
+    "status": "done",
+    "tests": "internal/tui/transcript: TestGroupBackgroundShellFolds; internal/tui/app: TestStillRunningGoesAfterUserRecord, TestTUI5FooterPillsAndFocus; tests/tui: TestClearKeepsShellAndOneAgentsRow; internal/tui/app: TestTUI5DaemonRestart, TestTUI5ShutdownStops, TestLiveTUI5CtrlBPromotes"
+  },
+  "CMD-113": {
+    "impl": "internal/tui/composer/view.go, composer.go (SetPromptLit); internal/tui/app/submit.go (update hook)",
+    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/prompt-glyph.txt)",
+    "status": "done",
+    "tests": "internal/tui/composer: TestPromptGlyphColour"
   }
 }

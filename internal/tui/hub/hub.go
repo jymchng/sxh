@@ -239,6 +239,11 @@ type Options struct {
 	// CameFrom is the session the user left (selected and marked).
 	CameFrom      string
 	CameFromTitle string
+	// ClearedHeld is the session a /clear replaced CameFrom with after
+	// the agents view had opened in this client: until CameFrom runs
+	// something, its row shows the old session's (Claude Code 2.1.341's
+	// background job keeps its row across /clear; live, cc-clear-hub k3).
+	ClearedHeld string
 	// Holder is the session that only holds this root hub (`sxh agents`,
 	// HUB-27): it is never listed, as Claude Code's agents view has no
 	// session of its own.
@@ -668,8 +673,23 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 		prev[id] = h.groupOf(e)
 	}
 	next := make(map[string]*Entry, len(entries))
+	var held *Entry
+	if h.o.ClearedHeld != "" {
+		for i := range entries {
+			if entries[i].SessionID == h.o.ClearedHeld {
+				held = &entries[i]
+			}
+		}
+	}
 	for i := range entries {
 		e := entries[i]
+		if held != nil && e.SessionID == h.o.CameFrom && neverPrompted(&e) {
+			// The old conversation's row, for the session that replaced it.
+			old := *held
+			old.SessionID, old.AttachedClients, old.Cleared, old.ClearedFrom = e.SessionID, e.AttachedClients, false, ""
+			old.SessionStatus = e.SessionStatus
+			e = old
+		}
 		if e.Status == StatusArchived || strings.EqualFold(e.SessionStatus, "ARCHIVED") {
 			continue
 		}

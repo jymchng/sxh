@@ -172,7 +172,14 @@ func (m *Model) View(w, maxH int) (lines []string, cursorX, cursorY int) {
 		if m.shell {
 			prompt = th.Render(theme.ShellBorder, term.PadRight("!", pw-1)) + " "
 		} else {
-			prompt = th.Render(theme.Subtle, m.glyphs().Prompt) + " "
+			tok := theme.Subtle
+			if m.promptLit && m.disabled == "" {
+				// Claude Code 2.1.341: the terminal's default colour while
+				// no turn runs, dim (246) while one does (live,
+				// cc-2.1.341/slash-a-l/prompt-glyph.txt).
+				tok = theme.Text
+			}
+			prompt = th.Render(tok, m.glyphs().Prompt) + " "
 		}
 		indent = strings.Repeat(" ", pw)
 	}

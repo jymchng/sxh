@@ -1,6 +1,8 @@
 package app
 
 import (
+	tea "charm.land/bubbletea/v2"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -132,6 +134,10 @@ func TestClearShowsNoEffortNotice(t *testing.T) {
 	snap := f.link.Snap
 	snap.Session.ID = "ses-2"
 	f.link.Snap = snap
+	// The new session's model list comes after a few frames, as it does
+	// against sxh-daemon: the frames before it must not forget the level
+	// shown, or the list's arrival reads as a change.
+	f.link.Handle("model.list", func(any) (any, error) { return nil, errors.New("not yet") })
 	f.command("/clear")
 	if f.m.s.ID() != "ses-2" {
 		t.Fatalf("attached %q", f.m.s.ID())
@@ -139,7 +145,67 @@ func TestClearShowsNoEffortNotice(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		f.advance(100 * time.Millisecond)
 	}
+	if state.ModelCatalog(f.m.s) != nil {
+		t.Fatal("the model list arrived early")
+	}
+	scriptModels(f.link)
+	f.run(f.m.loadModels(nil), 0)
+	if state.ModelCatalog(f.m.s) == nil {
+		t.Fatal("no model list")
+	}
+	for i := 0; i < 3; i++ {
+		f.advance(100 * time.Millisecond)
+	}
 	if got := f.toastText(); got != "" {
 		t.Fatalf("notice after /clear: %q", got)
 	}
+}
+
+// The done row's "· 1 shell still running" goes once a user record
+// follows the turn (`/effort`, a prompt), not after a system record
+// (`/color`): Claude Code 2.1.341, live (bg-shell-group.txt).
+func TestStillRunningGoesAfterUserRecord(t *testing.T) {
+	f := tui5Fixture(t)
+	backgroundShell(f)
+	f.has("1 shell, 1 monitor still running")
+	f.emit(localCommandEvent(f, "it-9", "color", "blue", "Session color set to: blue", "system"))
+	f.has("1 shell, 1 monitor still running")
+	f.emit(localCommandEvent(f, "it-10", "effort", "high", "Set effort level to high", ""))
+	f.lacks("still running")
+}
+
+// localCommandEvent is a local command record landing now (display ""
+// is a user record, "system" a system one).
+func localCommandEvent(f *fixture, id, command, args, stdout, display string) state.Event {
+	f.advance(time.Second)
+	ev := f.ev("message.created", map[string]any{"item_id": id, "turn_id": "", "type": ItemLocalCommand})
+	c := map[string]any{"command": command, "args": args, "stdout": stdout}
+	if display != "" {
+		c["display"] = display
+	}
+	ev.Item = item(id, "", ItemLocalCommand, 20, c)
+	ev.Item.CreatedAt = f.clock.Now()
+	return ev
+}
+
+// The agents view names the model model.list reported before any turn
+// names one (a new or cleared session): Claude Code 2.1.341 shows
+// "New sessions: Opus 5.5" then (k3-hub-after.txt), not a placeholder.
+func TestHubNamesListedModelBeforeATurn(t *testing.T) {
+	f := modelFixture(t)
+	f.link.Respond("session.overview", map[string]any{"sessions": []any{}})
+	// A /clear's new session whose config names no model yet.
+	snap := f.link.Snap
+	snap.Session.ID = "ses-2"
+	snap.Session.Config = map[string]string{}
+	f.link.Snap = snap
+	f.command("/clear")
+	if f.m.s.ID() != "ses-2" || f.m.s.Model() != "" {
+		t.Fatalf("attached %q on %q", f.m.s.ID(), f.m.s.Model())
+	}
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.m.openHub(false)
+	f.advance(0)
+	f.has("new: gpt-6-luna · ")
+	f.lacks("default model")
 }

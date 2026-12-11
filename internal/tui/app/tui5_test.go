@@ -584,7 +584,8 @@ func TestTUI5FooterPillsAndFocus(t *testing.T) {
 	f.route(router{"process.stop": okv(map[string]any{"id": "prc_1", "status": "killed"})})
 	backgroundShell(f)
 	// Claude Code names shells and monitors: `1 shell, 1 monitor`.
-	f.has("1 shell, 1 monitor", "↓ to manage", "Running in the background (↓ to manage)")
+	// The background call folds (Claude Code 2.1.341: `Ran 1 shell command`).
+	f.has("1 shell, 1 monitor", "↓ to manage", "Ran 1 shell command")
 	f.key("down")
 	if fc := f.m.focus(); fc == nil || fc.Pill != hub.PillTasks {
 		t.Fatalf("focus = %+v", fc)
@@ -1205,8 +1206,11 @@ func TestTUI5DaemonRestart(t *testing.T) {
 	f.emit(f.ev("process.exited", map[string]any{"process_id": "prc_1", "reason": "lost", "detail": "daemon restart"}),
 		f.ev("monitor.ended", map[string]any{"monitor_id": "mon_1", "reason": "lost", "state": "failed"}),
 		f.ev("process.exited", map[string]any{"process_id": "prc_2", "reason": "lost"}))
-	f.has("Interrupted (sxh-daemon restarted)")
+	// The call folds like any shell call (Claude Code 2.1.341, CMD-112);
+	// the tasks dialog tells how the process ended.
+	f.has("Ran 1 shell command")
 	f.lacks("background task")
+	f.lacks("still running")
 	// A queued monitor turn the restart dequeued shows nothing.
 	q := f.ev("turn.cancelled", map[string]any{"turn_id": "turn-q", "error": "dequeued"})
 	q.Turn = &state.Turn{ID: "turn-q", SessionID: "ses-1", Status: state.TurnCancelled, Input: "[monitor mon_1 \"ticker events\"] 2 new stdout lines",
@@ -1233,7 +1237,8 @@ func TestTUI5ShutdownStops(t *testing.T) {
 	backgroundShell(f)
 	f.emit(f.ev("process.exited", map[string]any{"process_id": "prc_1", "reason": "killed", "detail": "daemon_shutdown", "signal": "SIGTERM"}),
 		f.ev("monitor.ended", map[string]any{"monitor_id": "mon_1", "reason": "daemon_shutdown", "state": "failed"}))
-	f.has("Stopped (sxh-daemon shut down)")
+	f.has("Ran 1 shell command")
+	f.lacks("still running")
 	f.typeText("/tasks")
 	f.key("enter")
 	f.has("Earlier in this session (2)")

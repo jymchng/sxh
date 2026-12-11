@@ -1,0 +1,8 @@
+# The prompt's ❯ colour, Claude Code 2.1.341 (p1) and sxh before the change (p2), 2026-12-11, tmux capture-pane -e.
+== idle, empty:        CC  ESC[39m❯<U+00A0>  (terminal default)      sxh ESC[38;5;246m❯ 
+== idle, with text:    CC  ESC[39m❯<U+00A0>draft                    sxh ESC[38;5;246m❯ draft
+== shell mode ("!"):   CC  ! in 211 (the shell colour)            sxh same
+== busy (turn running): CC ESC[38;5;246m❯<U+00A0>                    sxh ESC[38;5;246m❯ 
+== busy with a queued message: CC ESC[38;5;246m❯ … "Press up to edit queued messages" (dim, SGR 2)   sxh ❯ 246, hint 246
+== agents view prompt ("describe a task for a new session"): ❯ 246 in both (k1-hub, x1-hub).
+Note: CC follows ❯ with a no-break space (U+00A0); sxh with a space (same cells).

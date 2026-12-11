@@ -1,0 +1,72 @@
+# sxh after the second /clear follow-up (session v1, 100x30, parity stub, isolated HOME)
+
+## idle prompt (tmux capture -e; ESC shown as ^[)
+^[[39mM-bM-^]M-/ ^[[7m ^[[0m
+
+## background Bash call (start the server)
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.83 · sxh-daemon v0.1.83
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/v1/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky
+▎ actions and prompt injection before executing, runs the ones it assesses as lower-risk, and blocks
+▎ the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ start the server
+● Starting.
+  Ran 1 shell command
+● Done.
+✻ Distilled for 0s · done 12:26 PM · 1 shell still running
+                                                                                ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on · 1 shell · ← for agents · ↓ to manage
+
+## after /color blue and /effort high
+● Done.
+✻ Distilled for 0s · done 12:26 PM
+❯ /color blue
+  ⎿  Session color set to: blue
+❯ /effort high
+  ⎿  Set effort level to high (saved as your default for new sessions): Comprehensive implementation
+     with extensive testing and documentation
+                                                                                  ● high · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on · 1 shell · ← for agents · ↓ to manage
+
+## agents view opened before /clear
+sxh agents · sxh v0.1.83 · sxh-daemon v0.1.83
+new: claude-opus-5-5 · effort high · auto · /…/.cache/slashal/runs/v1/ws · new worktree
+1 awaiting input · live
+  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and
+  keep it running
+  Needs input
+❯ ✻ start the server  Done.                                                                      25s
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ describe a task for a new session
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  claude-opus-5-5 · enter to return · space to reply · ? for shortcuts
+
+## screen after /clear (no effort notice in 3 s)
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /clear
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on · 1 shell · ← for agents · ↓ to manage
+
+## agents view after /clear (old row kept, model named)
+sxh agents · sxh v0.1.83 · sxh-daemon v0.1.83
+new: claude-opus-5-5 · effort high · auto · /…/.cache/slashal/runs/v1/ws · new worktree
+1 awaiting input · live
+  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and
+  keep it running
+  Needs input
+❯ ✻ start the server  Done.                                                                      32s
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ describe a task for a new session
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  claude-opus-5-5 · enter to return · space to reply · ? for shortcuts

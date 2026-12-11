@@ -128,7 +128,9 @@ func TestGroupShellWording(t *testing.T) {
 	}
 }
 
-func TestGroupBackgroundShellKeepsRow(t *testing.T) {
+// A background shell call folds like any other (Claude Code 2.1.341,
+// live: cc-2.1.341/slash-a-l/bg-shell-group.txt).
+func TestGroupBackgroundShellFolds(t *testing.T) {
 	m := New()
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Minute)
@@ -137,8 +139,8 @@ func TestGroupBackgroundShellKeepsRow(t *testing.T) {
 	f.runTool("T1", "c2", "Bash", map[string]any{"command": "make"}, "ok", false)
 	f.finish("T1", state.TurnCompleted, "")
 	scr := screenText(m, f.s, 80, 20, opts())
-	if !strings.Contains(scr, "● Bash(npm run dev)") || !strings.Contains(scr, "  Ran 1 shell command") {
-		t.Fatalf("a background shell keeps its row:\n%s", scr)
+	if strings.Contains(scr, "Bash(npm run dev)") || !strings.Contains(scr, "  Ran 2 shell commands") {
+		t.Fatalf("a background shell does not fold:\n%s", scr)
 	}
 }
 

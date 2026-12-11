@@ -645,13 +645,6 @@ Commands a–l against Claude Code 2.1.341, checked live side by side
   ←, HUB-01), but sxh tells a solo ← from a burst by timing: bubbletea
   hands it one key at a time, so a ← waits 8 ms for another key of the
   same terminal read (Claude Code sees the read itself).
-- **`/clear`** starts a new daemon session, as Claude Code starts a new
-  session id and transcript file; it looks like the same session
-  (CMD-110). Not followed: Claude Code's quirk when the agents view was
-  opened before `/clear` (the background job's row keeps the old
-  conversation's summary); sxh shows `current session`, as Claude Code
-  does in the common case. Not checked live: Claude Code's Bash working
-  directory after `/clear`; sxh goes back to the workspace.
 
 Commands m–z against Claude Code 2.1.341, checked live side by side
 (2026-12-11, commands-audit.md §13). What still differs, and why (owner

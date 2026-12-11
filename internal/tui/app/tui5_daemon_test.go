@@ -56,7 +56,7 @@ func TestLiveTUI5BackgroundShellTasks(t *testing.T) {
 	l.typeText("start the ticker")
 	l.key("enter")
 	l.waitText("The ticker runs in the background.")
-	l.waitText("Running in the background (↓ to manage)")
+	l.waitText("Ran 1 shell command")
 	l.waitText("1 shell")
 	l.key("down")
 	l.waitText("enter to view tasks")
@@ -78,7 +78,7 @@ func TestLiveTUI5BackgroundShellTasks(t *testing.T) {
 		t.Fatalf("the stop was not recorded as the user's:\n%s", s)
 	}
 	l.key("esc")
-	l.waitFor("the pill to go", func(s string) bool { return !strings.Contains(s, "1 shell") })
+	l.waitFor("the pill to go", func(s string) bool { return !strings.Contains(s, "1 shell ·") })
 }
 
 // TestLiveTUI5CtrlBPromotes: Ctrl+B moves the running foreground shell
@@ -97,7 +97,8 @@ func TestLiveTUI5CtrlBPromotes(t *testing.T) {
 	l.waitFor("the shell call to run", func(string) bool { return l.m.runningShellCall() == "call_fg1" })
 	l.key("ctrl+b")
 	l.waitText("Moved on while it runs.")
-	s := l.waitText("Moved to the background (↓ to manage)")
+	// The promoted call folds like any shell call (Claude Code 2.1.341).
+	s := l.waitText("Ran 1 shell command")
 	p := l.m.s.Background().ProcessForCall("call_fg1")
 	if p == nil || !p.Running() {
 		t.Fatalf("no running promoted process: %+v\n%s", p, s)

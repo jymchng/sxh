@@ -5,8 +5,8 @@
 
 [38;5;252;48;5;235m❯ Run make slow in the background                                                                                       [m
 
-[38;5;114m●[m [1mBash[m(make slow)
-  [38;5;246m⎿[m  [38;5;246mRunning in the background (↓ to manage)[m
+  [38;5;246mRan [m[1;38;5;246m1[m[38;5;246m shell command[m
+
 
 
 

@@ -114,77 +114,13 @@ var groupTools = map[string]groupKind{
 	"Grep":           gkSearch,
 }
 
-// backgroundShell reports a shell call that runs as a managed background
-// process (run_in_background or promoted with Ctrl+B). It keeps its own
-// row: the row tells where the process went and how it ended ("Running in
-// the background (↓ to manage)", "Interrupted (sxh-daemon restarted)"),
-// which a group would hide (an sxh adaptation, research tool-groups.md §9).
-func backgroundShell(s *state.Session, callID string, args json.RawMessage) bool {
-	var a struct {
-		Background bool `json:"run_in_background"`
-	}
-	if json.Unmarshal(args, &a) == nil && a.Background {
-		return true
-	}
-	if s == nil {
-		return false
-	}
-	type data struct {
-		Backgrounded bool `json:"backgrounded"`
-		ForMessage   bool `json:"for_message"`
-	}
-	var r struct {
-		Data   data `json:"data"`
-		Output struct {
-			Data data `json:"data"`
-		} `json:"output"`
-	}
-	if res := s.ToolResult(callID); res != nil {
-		_ = json.Unmarshal(res.Content, &r)
-	}
-	// A call moved so that a message sent now reaches the model stays in
-	// its group, as in Claude Code 2.1.341 (`Running 1 shell command…`,
-	// then `Ran 1 shell command` once the turn ends; captures
-	// cc-2.1.341/sendnow-commands): its run goes on in the background.
-	if r.Data.ForMessage || r.Output.Data.ForMessage || movedForMessageText(s.ToolResult(callID)) {
-		return false
-	}
-	if p := s.Background().ProcessForCall(callID); p != nil {
-		return !movedForMessage(p.Via)
-	}
-	return r.Data.Backgrounded || r.Output.Data.Backgrounded
-}
-
-// movedForMessageNote is the start of the Bash result of a call moved so
-// that a message reaches the model (tools/builtin backgroundedText); the
-// stored result carries no data block, and a loaded session's processes
-// no promotion reason.
-const movedForMessageNote = "so that a message that arrived while it was running can reach you"
-
-func movedForMessageText(res *state.Item) bool {
-	if res == nil {
-		return false
-	}
-	var c struct {
-		Output json.RawMessage `json:"output"`
-	}
-	if json.Unmarshal(res.Content, &c) != nil || len(c.Output) == 0 {
-		return false
-	}
-	var text string
-	if json.Unmarshal(c.Output, &text) != nil {
-		var nested struct {
-			Output string `json:"output"`
-		}
-		_ = json.Unmarshal(c.Output, &nested)
-		text = nested.Output
-	}
-	return strings.HasPrefix(text, "Command was moved to the background (") && strings.Contains(text, movedForMessageNote)
-}
-
-// movedForMessage reports a promotion made so that a message reaches the
-// model (procs.ForMessage: send now, a message from another agent).
-func movedForMessage(via string) bool { return via == "send_now" || via == "agent_message" }
+// A shell call that runs as a managed background process
+// (run_in_background, promoted with Ctrl+B, moved so a message reaches the
+// model) folds like any other, as in Claude Code 2.1.341: `Ran 1 shell
+// command`, `Listed 1 directory, ran 1 shell command` (live,
+// cc-2.1.341/slash-a-l/bg-shell-group.txt); its process shows in the
+// footer (`1 shell · ↓ to manage`) and on the done row (`· 1 shell still
+// running`).
 
 // toolGroupKind is a tool call's group kind (gkNone: not groupable).
 func toolGroupKind(name string, args json.RawMessage) groupKind {
@@ -369,7 +305,7 @@ func (m *Model) memberKind(b *block) groupKind {
 		case state.ItemToolCall:
 			cid, name, args := toolCall(it)
 			k := toolKind(m.s, cid, name, args)
-			if k == gkNone || cid == "" || (name == "Bash" && backgroundShell(m.s, cid, args)) {
+			if k == gkNone || cid == "" {
 				return gkNone
 			}
 			// A call to an MCP tool that does not exist pops out of the

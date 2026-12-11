@@ -1,0 +1,36 @@
+# Background Bash and the done row, Claude Code 2.1.341 (g1, g2, g4) and sxh before the change (s1, s2), 2026-12-11.
+# Allow rules for Bash and Monitor; stub script: 'run both' = run_in_background 'sleep 900' then 'ls' then text; 'watch it' = Monitor 'sleep 600'; 'start the server' = run_in_background 'sleep 900'.
+== g1 (CC) run both, mid-turn (waiting for the model after the background call):
+● Both.
+  Long sleep
+  ⎿  $ sleep 900
+· Scurrying… (13s · ↓ 10 tokens)
+== g1 (CC) run both, done:
+● Both.
+  Listed 1 directory, ran 1 shell command
+● Done both.
+✻ Worked for 23s · done 11:25 AM · 1 shell still running
+== s1 (sxh before) run both, done:
+● Both.
+● Bash(sleep 900)
+  ⎿  Running in the background (↓ to manage)
+  Listed 1 directory
+● Done both.
+✻ Bushwhacked for 8s · done 11:27 AM · 1 shell still running
+== g4 (CC) start the server, done (background call alone folds too):
+● Starting.
+  Ran 1 shell command
+● Done.
+✻ Brewed for 9s · done 11:27 AM · 1 shell still running
+== g2 (CC) watch it: Monitor keeps its own row; done row '· 1 monitor still running'
+● Watching.
+● Monitor(Watch sleep)
+  ⎿  Monitor started · task b53ndcmh1 · timeout 10m
+● Done.
+✻ Brewed for 18s · done 11:25 AM · 1 monitor still running
+== s2 (sxh) same as g2 (task id format differs).
+== When the suffix goes (CC): still there 30 s later; still there after /color blue (a display-system record) and after /model or /config dismissed;
+   gone after /effort high or /effort medium (recorded as user messages: <command-name>/effort</command-name>, <local-command-stdout>…).
+   2.1.337 bundle: the done row (LR) subscribes to the running tasks only when !hasLaterTurn; hasLaterTurn =
+   ln.type==="system"&&ln.subtype==="turn_duration"&&(me||cn<Ia). sxh before kept the suffix after /effort (s1).
+== 2.1.341 string table has no 'Running in the background' for Bash (2.1.337 had the row 'Running in the background (↓ to manage)').

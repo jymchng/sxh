@@ -162,3 +162,24 @@ table is readable; the logic is read from 2.1.337, whose strings match):
   screen after /clear keeps `1 shell · ↓ to manage` and shows no effort
   notice; the agents view has one row `current session  ws` with `1
   awaiting input` and `… and end it`; the /effort slider stays at high.
+- clear-cwd.txt (2026-12-11, second /clear follow-up): the Bash working
+  directory after /clear goes back to the start directory in Claude Code
+  (allow rule for Bash, no approval); sxh already did (shell.cwd is not
+  carried).
+- bg-shell-group.txt: a background Bash call folds like any shell call
+  in 2.1.341 (`Ran 1 shell command`, `Listed 1 directory, ran 1 shell
+  command`); Monitor keeps its row; the done row's `· N still running`
+  stays until a later user record (prompt or `/effort`; not `/color`).
+- prompt-glyph.txt: ❯ is the terminal's default colour while idle and
+  246 while a turn runs; the agents view's ❯ stays 246.
+- clear-hub (k3 in clear-side-by-side.txt) is now followed: with the
+  agents view opened before /clear the row keeps the old conversation.
+- sxh-clear-followups.txt (2026-12-11): sxh after the second /clear
+  follow-up (session v1): ❯ in the default colour when idle (`^[[39m`),
+  246 while busy or queued, `!` 211; the background call folds to `Ran 1
+  shell command` with `· 1 shell still running` on the done row, kept
+  after /color and gone after /effort; /clear shows no effort notice and
+  keeps `1 shell · ↓ to manage`; the agents view opened before /clear
+  keeps the old row (`start the server  Done.`) as in Claude Code's k3.
+  The header names the session's model after /clear (`claude-opus-5-5`;
+  before the fix `default model`, while Claude Code shows `Opus 5.5`).

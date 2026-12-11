@@ -168,3 +168,12 @@ func (m *Model) drainQueue() tea.Cmd {
 	m.queue = m.queue[1:]
 	return m.runLocal(head)
 }
+
+func init() {
+	// The prompt's "❯" is in the terminal's default colour while no turn
+	// runs and dim while one does (Claude Code 2.1.341, live).
+	RegisterUpdateHook(func(m *Model, _ tea.Msg) tea.Cmd {
+		m.comp.SetPromptLit(m.s != nil && !m.busy())
+		return nil
+	})
+}

@@ -915,7 +915,7 @@ func summaryExtra(t *state.Turn, c transcript.RenderCtx) []string {
 	// `· N shells still running` (`· 1 monitor still running`, BG-17)
 	// under the latest finished turn, for the work started by then that
 	// still runs now.
-	if t.Status == state.TurnCompleted && t.CompletedAt != nil && isLastTurn(c.S, t) {
+	if t.Status == state.TurnCompleted && t.CompletedAt != nil && isLastTurn(c.S, t) && !transcript.UserRecordAfter(c.S, t) {
 		shells, mons := 0, 0
 		for _, p := range b.Processes() {
 			if p.Running() && !p.StartedAt.After(*t.CompletedAt) && b.MonitorOfProcess(p.ID) == nil {

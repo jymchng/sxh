@@ -816,7 +816,7 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 			return fitLines(wrapSpans([]span{{text: txt, sp: sub}}, c.W, c.W), c.W)
 		}
 		still := ""
-		if last {
+		if last && !UserRecordAfter(s, t) {
 			still = stillRunning(s, t)
 		}
 		if c.O.HideTurnDuration && still == "" {
@@ -887,6 +887,34 @@ func isLastTurn(s *state.Session, t *state.Turn) bool {
 	return last != nil && last.ID == t.ID
 }
 
+// UserRecordAfter reports a user record after turn t ended: a prompt, or
+// a local command recorded as Claude Code records most of them, as user
+// messages (`/effort`; not a display "system" record such as `/color`).
+// Claude Code 2.1.341 then drops the done row's "· N still running"
+// (its hasLaterTurn; live, cc-2.1.341/slash-a-l/bg-shell-group.txt).
+func UserRecordAfter(s *state.Session, t *state.Turn) bool {
+	if s == nil || t.CompletedAt == nil {
+		return false
+	}
+	for _, it := range s.Items() {
+		if !it.CreatedAt.After(*t.CompletedAt) {
+			continue
+		}
+		switch it.Type {
+		case state.ItemUser:
+			return true
+		case "local_command":
+			var c struct {
+				Display string `json:"display"`
+			}
+			if json.Unmarshal(it.Content, &c) == nil && c.Display == "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // stillRunning is "1 shell still running" ("2 shells, 1 monitor still
 // running", BG-17) for the background work started by the end of turn t
 // that runs now, or "".
@@ -925,7 +953,7 @@ func stillRunning(s *state.Session, t *state.Turn) string {
 func summaryExtraRows(t *state.Turn, s *state.Session, c RenderCtx) []string {
 	rows := extrasFor(t, c)
 	still := ""
-	if t.Status == state.TurnCompleted && isLastTurn(s, t) {
+	if t.Status == state.TurnCompleted && isLastTurn(s, t) && !UserRecordAfter(s, t) {
 		still = stillRunning(s, t)
 	}
 	if still == "" {
