@@ -6830,13 +6830,13 @@
     "status": "done",
     "tests": "internal/server: TestClearCarriesProcessesConfigAndOneRow; internal/tui/hub: TestHubClearKeepsOneRow; internal/tui/app: TestClearShowsNoEffortNotice; internal/tui/hub: TestHubClearAfterHubKeepsOldRow; tests/tui: TestClearKeepsShellAndOneAgentsRow"
   },
-  "CMD-111": {
+  "CMD-112": {
     "impl": "internal/tui/transcript/group.go (no background exception in memberKind); internal/tui/transcript/items.go (userRecordAfter)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/bg-shell-group.txt)",
     "status": "done",
     "tests": "internal/tui/transcript: TestGroupBackgroundShellFolds; internal/tui/app: TestStillRunningGoesAfterUserRecord, TestTUI5FooterPillsAndFocus; tests/tui: TestClearKeepsShellAndOneAgentsRow"
   },
-  "CMD-112": {
+  "CMD-113": {
     "impl": "internal/tui/composer/view.go, composer.go (SetPromptLit); internal/tui/app/submit.go (update hook)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/prompt-glyph.txt)",
     "status": "done",

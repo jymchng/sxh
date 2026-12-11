@@ -1302,7 +1302,7 @@ func TestReadlineWords(t *testing.T) {
 	}
 }
 
-// CMD-112: "❯" is the terminal's default colour while no turn runs
+// CMD-113: "❯" is the terminal's default colour while no turn runs
 // (SetPromptLit) and dim otherwise (Claude Code 2.1.341, live).
 func TestPromptGlyphColour(t *testing.T) {
 	m := newTest(t)

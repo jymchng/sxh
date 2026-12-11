@@ -248,7 +248,7 @@ Decisions and gaps for sxh:
   (`run_in_background`, promoted with Ctrl+B) folds like any other, as in
   Claude Code (2.1.341 live: `Ran 1 shell command`, `Listed 1 directory,
   ran 1 shell command`; captures cc-2.1.341/slash-a-l/bg-shell-group.txt,
-  CMD-111). sxh used to keep its own row (`Running in the background (↓
+  CMD-112). sxh used to keep its own row (`Running in the background (↓
   to manage)`); that adaptation is gone. The process shows in the footer
   (`1 shell · ↓ to manage`), the tasks dialog and the done row
   (`· 1 shell still running`, until a user record follows the turn).

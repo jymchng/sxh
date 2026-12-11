@@ -1835,11 +1835,11 @@ and was checked live.
     → `…/ws`; allow rule for Bash, `clear-cwd.txt`); sxh does the same
     (`shell.cwd` is not carried).
   - Seen on the way, aligned too: a background Bash call folds like any
-    shell call (`Ran 1 shell command`, CMD-111; the done row's
+    shell call (`Ran 1 shell command`, CMD-112; the done row's
     `· 1 shell still running` stays until a user record such as a
     prompt or `/effort` follows, not after `/color`), and the prompt's
     `❯` is the terminal's default colour while idle, 246 while a turn
-    runs (CMD-112). Captures `bg-shell-group.txt`, `prompt-glyph.txt`.
+    runs (CMD-113). Captures `bg-shell-group.txt`, `prompt-glyph.txt`.
   - End to end: `TestClearKeepsShellAndOneAgentsRow` (tests/tui).
   - Requirement CMD-110. Tests: `TestClearCarriesProcessesConfigAndOneRow`
     (internal/server), `TestHubClearKeepsOneRow` (internal/tui/hub),
