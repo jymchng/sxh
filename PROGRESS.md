@@ -4,6 +4,30 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-11 — v0.1.82 and v0.1.83 released
+
+- **v0.1.82** (tag at 45911382) contains:
+  - /artifacts and /skill-doctor run mid-turn;
+  - tools as Claude Code 2.1.341: unread edits (TOOL-118), truncated reads with count_tokens (TOOL-20), tool-result key order and `<tool_use_error>` (TOOL-119), the Shell line (TOOL-120);
+  - soft line breaks (REND-29).
+  
+  ci first failed on a race in TestAutofixPRWatchesAndStops (the test changed CI state before the watcher's first poll). The test now waits for the poll.
+- **v0.1.83** contains:
+  - **API-key management** (AUTH-01..10):
+    - `sxh auth set|status|remove`, with the Keychain or secret service, or a 0600 file;
+    - restart passes keys on;
+    - warnings in doctor, the TUI and /model.
+    
+    Four security reviews closed every finding: session-isolation guard (accident prevention, fails closed), Bash floor on the key files, salted ids, secret-tool from system folders, env refused over HTTP/WS, key bound to its origin, cross-origin redirects refused.
+  - **Silence nudge** (TOOL-121) and **`-p` 3 s stdin wait** (HEAD-24).
+  - **Ctrl+X Ctrl+S with slash commands** (COMP-41, 14 live cases), and the mid-turn class of every command re-checked.
+  - **Slash commands a–l** (CMD-84..92) and **m–z** (CMD-93..106): every command compared live with Claude Code 2.1.341 and aligned. Records are in commands-audit.md §11–§13 and the knowledge base, with captures under docs/cc-parity/captures/cc-2.1.341/slash-a-l, slash-mz, sendnow-commands and midturn-commands.
+  - **One ← opens the agents view** (HUB-01), and the `← for agents` hint follows Claude Code's 10 s rule.
+- **In flight** (m–z agent): the MCP `"required": null` quirk, copied from Claude Code, and /release-notes as Claude Code, both owner decisions.
+- **Tests:** format, vet and the linux and darwin builds pass, as do the changed packages and the related tests/tui scenarios. The full suite runs in ci.
+  - Under load (average about 100), TestSendHeaderTimeout, TestRequestShapes (daemon "still starting" on stderr) and TestLiveQueueTakeBack failed and then passed when rerun.
+  - The runtimedir and TestSessionMoveCdRules failures come from the long TMPDIR here.
+
 ## 2026-12-10 22:00 CET
 
 **Landed:**

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.1.83 — 2026-12-11 — Slash commands a–z as Claude Code 2.1.341; Ctrl+X Ctrl+S with slash commands; one ← opens the agents view; API keys (`sxh auth`, restart carries keys); silence nudge; `-p` stdin wait
+
 - **Slash commands a–l as Claude Code 2.1.341** (checked live side by side, CMD-84 to CMD-92):
   - `/autocompact`, `/context` and `/config` know Claude Code's own windows of Claude models (1M for the 4.7+ and 5.x families, 200K before; `[1m]` gives 1M) and the window `auto` stands for (400K on the 1M models): `Current setting for Opus 5.5: auto (400k tokens)`, `21.6k/400k tokens (5%)`, `Auto-compact window:  auto (400k tokens)`, the /config row `auto (400k tokens)` with "Applies to Opus 5.5". Models are named as Claude Code names them (`Opus 5.5`, also in `/fast` and the `/model` menu line). Compaction measures against the tuned window while none is configured. `session.context` reports `auto_compact_auto_window` and `context_window_model_default` (feature `context_auto_window`).
   - `/branch` keeps the session's title only when the user named it, and draws `code` spans in the suggestion colour; `/fork` shows "edits this checkout" only for a fork sharing the checkout, and a fork of a session in the main checkout gets Claude Code's briefing note (`session.fork {briefing}`, feature `session_fork_briefing`). Forks are user-named.
