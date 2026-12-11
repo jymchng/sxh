@@ -84,6 +84,8 @@ func linearTrust(ctx context.Context, link daemonlink.Link, info dialogs.TrustIn
 		fmt.Fprintln(out, p)
 	}
 	switch {
+	case info.InheritedRules():
+		fmt.Fprint(out, "Trust this folder and apply its permissions? Type yes to trust it, or press Enter to continue without them: ")
 	case info.OffersContinue():
 		fmt.Fprint(out, "Trust the repository? Type yes to trust it, or press Enter to continue without trusting it: ")
 	case info.AsksRepository():
@@ -107,7 +109,7 @@ func linearTrust(ctx context.Context, link daemonlink.Link, info dialogs.TrustIn
 	switch strings.ToLower(strings.TrimSpace(string(line))) {
 	case "y", "yes":
 	default:
-		if info.OffersContinue() {
+		if info.Continues() {
 			return true, exitOK // the folder is trusted; nothing is recorded
 		}
 		fmt.Fprint(out, trustRefused)

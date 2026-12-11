@@ -143,3 +143,63 @@ func TestCdRefusedByRule(t *testing.T) {
 		t.Fatalf("the directory and the rule are not bold: %q", got)
 	}
 }
+
+// Claude Code 2.1.341 (live, captures/cc-2.1.341/slash-mz/cc-cd-subperms):
+// /cd into a folder trusted only through a folder above it, whose own
+// settings pre-approve tools, moves at once and then asks "Now in a new
+// directory:"; "Moved to x" is recorded after the answer; Yes trusts the
+// folder itself, "No, keep them off" records nothing.
+func TestCdInheritedTrustAsksAfterTheMove(t *testing.T) {
+	var moved, trusted []string
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Handle("session.move", func(p any) (any, error) {
+			m := p.(map[string]any)
+			path := m["path"].(string)
+			if m["check"] != true {
+				moved = append(moved, path)
+			}
+			return map[string]any{"primary": path, "previous": "/home/dev/src/calc", "changed": true}, nil
+		})
+		l.Handle("workspace.trust.get", func(p any) (any, error) {
+			path := p.(map[string]any)["path"].(string)
+			return map[string]any{"path": path, "trusted": true, "decided": true, "inherited": true, "required": true,
+				"disclosures": map[string]any{
+					"allow_rules":            map[string]any{"count": 1, "items": []string{"Bash(rm:*)"}, "sources": []string{".sxh/settings.json"}},
+					"additional_directories": map[string]any{"count": 0, "items": []string{}, "sources": []string{}},
+					"hook_sources":           []string{".sxh/settings.json"}, "command_helper_sources": []string{},
+					"settings_files": []string{".sxh/settings.json"}}}, nil
+		})
+		l.Handle("workspace.trust.set", func(p any) (any, error) {
+			trusted = append(trusted, p.(map[string]any)["path"].(string))
+			return map[string]any{}, nil
+		})
+	}), append([]string{"session_move", "workspace_trust", "trust_disclosures", "inherited_trust_rules"}, recFeatures...)...)
+	f.send(tea.WindowSizeMsg{Width: 140, Height: 40})
+	f.command("/cd /home/dev/src/calc/sub")
+	if f.topID() != cdAskID || len(moved) != 1 {
+		t.Fatalf("top %q moved %v", f.topID(), moved)
+	}
+	f.mustContain("   Now in a new directory:\n\n   /home/dev/src/calc/sub\n\n" +
+		"   Its settings declare project permission rules and/or additional directories. They apply only if you trust this directory explicitly (it\n" +
+		"   is trusted through a parent directory so far).\n\n" +
+		"   ⚠ This directory pre-approves 1 tool permission in .sxh/settings.json: Bash(rm:*)\n" +
+		"   These apply to this session only if you trust it. Only proceed if you trust this configuration.\n" +
+		"   Security guide\n\n   ❯ No, keep them off\n     Yes, trust it and apply them")
+	for _, no := range []string{"configures hooks", "Trusting it loads", "Moved to"} {
+		if strings.Contains(f.screen(), no) {
+			t.Fatalf("%q in:\n%s", no, f.screen())
+		}
+	}
+	f.key("esc")
+	wantRecord(t, f, "cd", "/home/dev/src/calc/sub", "Moved to ~/src/calc/sub", "system", false)
+	if len(trusted) != 0 {
+		t.Fatalf("trusted %v", trusted)
+	}
+	f.command("/cd /home/dev/src/calc/sub2")
+	f.key("down")
+	f.key("enter")
+	wantRecord(t, f, "cd", "/home/dev/src/calc/sub2", "Moved to ~/src/calc/sub2", "system", false)
+	if len(trusted) != 1 || trusted[0] != "/home/dev/src/calc/sub2" || len(moved) != 2 {
+		t.Fatalf("trusted %v moved %v", trusted, moved)
+	}
+}

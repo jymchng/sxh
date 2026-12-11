@@ -35,6 +35,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `workspace_trust` | `workspace.trust.get` and `workspace.trust.set` exist; `session.create` may fail with `-32006`. |
 | `trust_disclosures` | `workspace.trust.get` reports `repo_root` and `disclosures` (the directory trust prompt of `/cd` and `/add-dir`). |
 | `repository_trust` | Trust is recorded per git repository as well as per folder (Claude Code 2.1.341). `workspace.trust.get` reports `repo_root` as the repository (its main worktree's folder, or a bare repository's folder), `repo_trusted`, `repo_holds_home` and `repo_higher_up`; `workspace.trust.set` on a repository's root covers its folders and its linked worktrees, and is accepted for a repository that holds the home folder. EnterWorktree asks with the `WorktreeTrust` approval before it uses a worktree of an untrusted repository nested in the launch directory. |
+| `inherited_trust_rules` | A folder trusted only through the decision of a folder above it (`workspace.trust.get` `inherited: true`) loads its project and local settings without `permissions.allow` and `permissions.additionalDirectories` until the folder itself is trusted (`workspace.trust.set` on it), as in Claude Code 2.1.341; each ignored list is a settings diagnostic. Clients ask about those rules when `disclosures` lists any (at start: "No, continue without these permissions"; after `/cd`: "Now in a new directory:"). |
 | `session_create_untrusted` | `session.create` and `session.create_worktree` take `untrusted: "allow"` from a client that cannot ask its user; `workspace.trust.get` reports `home`, and the home folder cannot be trusted permanently. |
 
 ## Configuration
@@ -1063,6 +1064,12 @@ settings file with a `statusLine` command, and the home folder lists no
 settings of its own (both as Claude Code 2.1.341's trust prompt). `count` counts before
 duplicates are removed; sources are relative to the path. `unreadable: true`
 says a settings file exists but cannot be read.
+
+`inherited: true` says the decision covering the path was made for a folder
+above it. With feature `inherited_trust_rules` the path's own
+`permissions.allow` and `permissions.additionalDirectories` (project and
+local settings) are then ignored until the path itself is trusted; the rest
+of its settings applies.
 
 `loads` is a read-only listing of what trusting would load. Files are
 detected, never executed. Kinds: `instructions` (`AGENTS.md`, `CLAUDE.md`,

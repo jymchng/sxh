@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 107 | 3 | 0 | 0 | 0 | 110 |
-| P1 | 692 | 5 | 1 | 0 | 3 | 701 |
+| P1 | 694 | 5 | 1 | 0 | 3 | 703 |
 | P2 | 262 | 5 | 1 | 0 | 4 | 272 |
 | P3 | 67 | 3 | 2 | 0 | 21 | 93 |
-| all | 1128 | 16 | 4 | 0 | 28 | 1176 |
+| all | 1130 | 16 | 4 | 0 | 28 | 1178 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -277,6 +277,8 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-111 | P1 | TUI | The workspace trust prompt as Claude Code 2.1.341: `❯ No, exit` first and focused, then `Yes, I trust this fo… | done | internal/tui/dialogs/trust.go (trustBlock, joinList; View and TrustText); internal/trust/disclosures.go (env_sources, status line as a hook, home folder skipped); docs/protocol/permissions.md (env_sources); internal/trust/listing.go (home folder skipped); cmd/sxh/trust.go (trustRefused); internal/tui/dialogs/trust.go MCPApproval (title, docs sentence, no numbers) | internal/tui/dialogs: TestTrustDialog, TestTrustDialogPlainAsClaudeCode, TestTrustDialogRepository, TestMCPApprovalDialog; internal/tui/app: TestTrustGoldens, TestLiveWorkspaceTrust, TestMCPApprovalFlow; internal/trust: TestDiscloseStatusLineAndHomeAsClaudeCode; cmd/sxh: TestLinearTrustQuestion | Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-trust-*, sx-trust-*, sx-after-trust-*) |
 | CMD-112 | P2 | TUI | A background shell call (`run_in_background`, promoted with Ctrl+B, or moved so a message reaches the model) … | done | internal/tui/transcript/group.go (no background exception in memberKind); internal/tui/transcript/items.go, model.go (UserRecordAfter, done-row cache key); internal/tui/hub/rows.go (summaryExtra still-running row) | internal/tui/transcript: TestGroupBackgroundShellFolds; internal/tui/app: TestStillRunningGoesAfterUserRecord, TestTUI5FooterPillsAndFocus; tests/tui: TestClearKeepsShellAndOneAgentsRow; internal/tui/app: TestTUI5DaemonRestart, TestTUI5ShutdownStops, TestLiveTUI5CtrlBPromotes | Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/bg-shell-group.txt) |
 | CMD-113 | P3 | TUI | The prompt's `❯` is drawn in the terminal's default colour while no turn runs and dim (246) while one runs, a… | done | internal/tui/composer/view.go, composer.go (SetPromptLit); internal/tui/app/submit.go (update hook) | internal/tui/composer: TestPromptGlyphColour | Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/prompt-glyph.txt) |
+| CMD-120 | P1 | TUI | The directory trust prompts of `/cd` and `/add-dir` as Claude Code 2.1.341: the rule and the heading (`Moving… | done | internal/tui/app/cmd_cd.go (dirTrustMenu: warning rule, blank lines, full path, Security guide link, /add-dir without settings, dirGrantWarnings, NoDigits); internal/tui/dialogs/select.go (NoDigits); internal/tui/dialogs/trust.go (SecurityGuide) | internal/tui/app: TestCdMovesSession, TestCdPromptDisclosesAndTellsTheModel, TestAddDirAsksForTrust | Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-cd-*, cc-add-dir-*, sx-cd-*, sx-add-dir-*) |
+| CMD-121 | P1 | daemon, TUI | A folder trusted only through the decision of a folder above it, whose own settings pre-approve tools or add … | done | internal/settings/store.go, merge.go (Request.Inherited, FileInfo.RulesOff, withoutRules); internal/trust/module.go (TrustedHow); internal/application/settings.go, profiles.go, automode.go (trustOf, inherited); internal/server/routes_trust.go (feature inherited_trust_rules); internal/tui/dialogs/trust.go (Inherited, InheritedRules, Continues); internal/tui/app/trust.go (TrustNeeded); internal/tui/app/cmd_cd.go (cdMoveThen, Now in a new directory); cmd/sxh/trust.go | internal/settings: TestInheritedTrustDropsProjectRules; internal/tui/dialogs: TestTrustDialogInheritedRules; internal/tui/app: TestCdInheritedTrustAsksAfterTheMove | Claude Code 2.1.341 live (cc-start-subperms, cc-cd-subperms, cc-cd-yes-subperms, cc-cd-subhooks); docs/protocol/permissions.md |
 
 ## 1.7 KEY — keybindings
 

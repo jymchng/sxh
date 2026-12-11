@@ -2428,3 +2428,34 @@ Tests: `internal/tui/dialogs` `TestTrustDialog`,
 `trust_*`), `TestLiveWorkspaceTrust`, `TestMCPApprovalFlow`;
 `internal/trust` `TestDiscloseStatusLineAndHomeAsClaudeCode`; `cmd/sxh`
 `TestLinearTrustQuestion`.
+
+### 13.3 `/cd` and `/add-dir` trust prompts (Claude Code 2.1.341, live 2026-12-11)
+
+Each program ran one session in its trusted workspace and was given
+`/cd <folder>` or `/add-dir <folder>` for each folder kind of §13.2 (plus
+`subperms` and `subhooks`, folders with permission rules or hooks inside
+the trusted workspace); the prompt was captured, then Esc, Enter, `2` or
+Down Enter was pressed and the result captured (`cc-cd-<kind>`,
+`cc-add-dir-<kind>`, `-after`, `cc-cd-yes-*`, `cc-cd-enter-*`,
+`cc-cd-digit-*`, `cc-add-dir-yes-*`, `cc-start-subperms`; sxh before:
+`sx-cd-<kind>`, `sx-add-dir-<kind>`; after: `sx-cd-new-<kind>`,
+`sx-add-dir-new-<kind>`).
+
+| What | Claude Code 2.1.341 | sxh before | sxh now |
+|---|---|---|---|
+| Options, keys | `❯ No, stay put` / `Yes, move here`; `❯ No, leave it out` / `Yes, add it`; no numbers, `2` does nothing; `enter to confirm · esc to cancel` | same, but a digit chose | a digit does nothing (CMD-120) |
+| Esc / Enter on No | `/cd`: `Staying in <cwd>`; `/add-dir`: `Did not add <path> as a working directory.` | same | same |
+| Yes | `/cd`: trusts and moves, `Moved to <path>`; `/add-dir`: trusts, then `Add directory to workspace` with `1. Yes, for this session` / `2. Yes, and remember this directory` / `3. No`, then `Added <path> as a working directory for this session · /permissions to manage` | same | same |
+| Frame | rule and heading in the warning colour; heading, blank, bold full path, blank | rule in the default colour; no blank line under the heading; the home folder as `~` | as Claude Code (CMD-120) |
+| Body | `This session hasn't worked here before. Is this a directory you created or one you trust?` + `Claude Code'll be able to read, edit, and execute files here.` (`/add-dir`: + skills, git settings, how long the answer holds); the repository paragraph before it for a folder in a repository | same | same |
+| `/cd` warnings | blank, `⚠ This directory pre-approves N tool permission(s) in <files>: <rules>`, `⚠ This directory grants access to N additional director(y/ies) in <files>: <dirs>`, `⚠ This directory configures hooks that run commands, declared in <files>` (status line too), `⚠ This directory runs commands on the session's behalf (auth / header helpers), declared in <files>`, dim `These will apply to this session as soon as you move. Only proceed if you trust this configuration.`, `Trusting it loads <files>.` and the guide with no blank lines between | the same lines with a blank line before `Trusting it loads` | as Claude Code (CMD-120) |
+| `/add-dir` warnings | none: no warning, no note, no loads line, for every kind | the `/cd` warnings and loads line | none (CMD-120) |
+| Security guide | a link to /docs/en/security | dim text | the link |
+| A folder inside a trusted one, with its own allow rules or added directories | the rules stay off until the folder itself is trusted. `/cd` moves, then `Now in a new directory:`, the path, `Its settings declare project permission rules and/or additional directories. They apply only if you trust this directory explicitly (it is trusted through a parent directory so far).`, the grants, dim `These apply to this session only if you trust it. Only proceed if you trust this configuration.`, the guide, `❯ No, keep them off` / `Yes, trust it and apply them`; either answer records `Moved to <path>`. At start: the startup prompt with the grants and `❯ No, continue without these permissions` / `Yes, I trust this folder`, no loads line. With hooks only: no question | rules applied through the parent's trust; no question | as Claude Code (CMD-121, feature `inherited_trust_rules`) |
+| `/add-dir` of a folder inside the working directory | `<path> is inside the current working directory <cwd>; loading its skills, commands, and agents for this session.` | `…; skills, commands, and agents from additional directories are disabled in this session, so nothing was loaded.` | unchanged (cmd_add_dir.go, owned by the a–l work; reported to the integration owner) |
+
+Tests: `internal/tui/app` `TestCdMovesSession`,
+`TestCdPromptDisclosesAndTellsTheModel`, `TestAddDirAsksForTrust`,
+`TestCdInheritedTrustAsksAfterTheMove`; `internal/tui/dialogs`
+`TestTrustDialogInheritedRules`; `internal/settings`
+`TestInheritedTrustDropsProjectRules`.

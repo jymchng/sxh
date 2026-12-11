@@ -159,23 +159,34 @@ type dirTrust struct {
 	dir    string
 	info   dialogs.TrustInfo
 	adding bool
-	yes    func() tea.Cmd
-	no     func() tea.Cmd
+	// inherited: /cd moved into a folder trusted only through a folder
+	// above it whose own settings pre-approve tools or add directories
+	// (Claude Code 2.1.341's "Now in a new directory:").
+	inherited bool
+	yes       func() tea.Cmd
+	no        func() tea.Cmd
 }
 
 func (m *Model) dirTrustMenu(t dirTrust) *kit.Menu {
 	env := m.env()
 	th, g := env.Theme, env.Glyphs
 	heading, yes, no := "Moving to a new directory:", "Yes, move here", "No, stay put"
-	if t.adding {
+	switch {
+	case t.adding:
 		heading, yes, no = "Adding a new directory:", "Yes, add it", "No, leave it out"
+	case t.inherited:
+		heading, yes, no = "Now in a new directory:", "Yes, trust it and apply them", "No, keep them off"
 	}
 	sel := dialogs.NewSelect([]dialogs.Option{{Label: no, Value: "no"}, {Label: yes, Value: "yes"}})
-	sel.HideIndexes = true
+	sel.HideIndexes, sel.NoDigits = true, true // live: "2" does nothing
 	info := t.info
 	return &kit.Menu{
-		PaneID: t.id, Heading: heading, HeadingTok: theme.Warning, Indent: 1,
-		Subtitle: []string{"  " + dialogs.TitleSpec.Render(m.showPath(t.dir))},
+		// Claude Code 2.1.341 (live, captures/cc-2.1.341/slash-mz/cc-cd-*,
+		// cc-add-dir-*): the rule and heading in the warning colour, a
+		// blank line, the bold path.
+		PaneID: t.id, Heading: heading, HeadingTok: theme.Warning, RuleTok: theme.Warning, Indent: 1,
+		// The path in full, as Claude Code shows it (also the home folder).
+		Subtitle: []string{"", "  " + dialogs.TitleSpec.Render(term.Sanitize(kit.Clean(t.dir), term.Inline))},
 		Wrapped: func(env dialogs.Env, w int) []string {
 			tw := max(w-4, 20)
 			var out []string
@@ -186,8 +197,25 @@ func (m *Model) dirTrustMenu(t dirTrust) *kit.Menu {
 				}
 			}
 			plain := func(s string) string { return s }
+			if t.inherited {
+				// cc-cd-subperms: the paragraph, a blank line, the
+				// grants with their note, the guide.
+				para(plain, "Its settings declare project permission rules and/or additional directories. They apply only if you trust this directory explicitly (it is trusted through a parent directory so far).")
+				out = append(out, "")
+				if d := info.Disclosures; d != nil {
+					for _, w := range dirGrantWarnings(d) {
+						for _, l := range term.Wrap(g.Warning+" "+w, tw) {
+							out = append(out, "  "+th.Spec(theme.Warning).Merge(theme.Spec{Bold: true}).Render(l))
+						}
+					}
+				}
+				for _, l := range term.Wrap("These apply to this session only if you trust it. Only proceed if you trust this configuration.", tw) {
+					out = append(out, "  "+th.Render(theme.Subtle, l))
+				}
+				return append(out, "  "+dialogs.SecurityGuide(env))
+			}
 			if info.RepoRoot != "" {
-				para(plain, "This directory is part of the repository at "+m.showPath(info.RepoRoot)+". Trusting it trusts that whole repository, including its other worktrees and subdirectories.")
+				para(plain, "This directory is part of the repository at "+term.Sanitize(kit.Clean(info.RepoRoot), term.Inline)+". Trusting it trusts that whole repository, including its other worktrees and subdirectories.")
 			}
 			body := "sxh'll be able to read, edit, and execute files here."
 			if t.adding {
@@ -199,24 +227,22 @@ func (m *Model) dirTrustMenu(t dirTrust) *kit.Menu {
 			}
 			warn := func(s string) string { return th.Spec(theme.Warning).Merge(theme.Spec{Bold: true}).Render(s) }
 			dim := func(s string) string { return th.Render(theme.Subtle, s) }
+			// A blank line, the warnings with their note, the loads line
+			// and the guide, with no blank line between them.
+			out = append(out, "")
 			first := true
 			wline := func(text string) {
-				if first {
-					out = append(out, "")
-					first = false
-				}
+				first = false
 				for _, l := range term.Wrap(g.Warning+" "+text, tw) {
 					out = append(out, "  "+warn(l))
 				}
 			}
-			if d := info.Disclosures; d != nil {
-				if len(d.AllowRules.Sources) > 0 {
-					wline(fmt.Sprintf("This directory pre-approves %d %s in %s: %s", d.AllowRules.Count, pluralWord(d.AllowRules.Count, "tool permission", "tool permissions"),
-						listJoin(d.AllowRules.Sources, 0), listJoin(d.AllowRules.Items, 8)))
-				}
-				if len(d.AdditionalDirectories.Sources) > 0 {
-					wline(fmt.Sprintf("This directory grants access to %d additional %s in %s: %s", d.AdditionalDirectories.Count, pluralWord(d.AdditionalDirectories.Count, "directory", "directories"),
-						listJoin(d.AdditionalDirectories.Sources, 0), listJoin(d.AdditionalDirectories.Items, 6)))
+			// /add-dir names none of the folder's settings (Claude Code
+			// 2.1.341, cc-add-dir-*): an added directory's project
+			// settings do not apply to the session.
+			if d := info.Disclosures; d != nil && !t.adding {
+				for _, w := range dirGrantWarnings(d) {
+					wline(w)
 				}
 				if len(d.HookSources) > 0 {
 					wline("This directory configures hooks that run commands, declared in " + listJoin(d.HookSources, 0))
@@ -230,13 +256,12 @@ func (m *Model) dirTrustMenu(t dirTrust) *kit.Menu {
 					}
 				}
 			}
-			out = append(out, "")
-			if d := info.Disclosures; d != nil && len(d.SettingsFiles) > 0 {
+			if d := info.Disclosures; d != nil && len(d.SettingsFiles) > 0 && !t.adding {
 				for _, l := range term.Wrap("Trusting it loads "+listJoin(d.SettingsFiles, 0)+".", tw) {
 					out = append(out, "  "+l)
 				}
 			}
-			out = append(out, "  "+dim("Security guide"))
+			out = append(out, "  "+dialogs.SecurityGuide(env))
 			return out
 		},
 		Sel:  sel,
@@ -249,6 +274,21 @@ func (m *Model) dirTrustMenu(t dirTrust) *kit.Menu {
 		},
 		Cancel: t.no,
 	}
+}
+
+// dirGrantWarnings are the directory prompt's warnings for the tool
+// permissions and directories a folder's settings pre-approve.
+func dirGrantWarnings(d *dialogs.TrustDisclosures) []string {
+	var out []string
+	if len(d.AllowRules.Sources) > 0 {
+		out = append(out, fmt.Sprintf("This directory pre-approves %d %s in %s: %s", d.AllowRules.Count, pluralWord(d.AllowRules.Count, "tool permission", "tool permissions"),
+			listJoin(d.AllowRules.Sources, 0), listJoin(d.AllowRules.Items, 8)))
+	}
+	if len(d.AdditionalDirectories.Sources) > 0 {
+		out = append(out, fmt.Sprintf("This directory grants access to %d additional %s in %s: %s", d.AdditionalDirectories.Count, pluralWord(d.AdditionalDirectories.Count, "directory", "directories"),
+			listJoin(d.AdditionalDirectories.Sources, 0), listJoin(d.AdditionalDirectories.Items, 6)))
+	}
+	return out
 }
 
 // pluralWord picks the singular or plural form.
@@ -265,6 +305,21 @@ func (m *Model) cdTrusted(msg cdTrustMsg) tea.Cmd {
 		// prompt could not say what trusting applies.
 		line := "Couldn't move to " + m.showPath(msg.dir) + ": its settings can't be checked from here. Run sxh there to review them."
 		return m.record("cd", msg.args, line, recUser, noticeFallback(line))
+	}
+	if msg.info.InheritedRules() {
+		// Claude Code 2.1.341 (cc-cd-subperms): the session moves, then
+		// asks whether the folder's own rules apply; either answer
+		// records "Moved to x".
+		return m.cdMoveThen(msg.args, msg.dir, func(m *Model, record func() tea.Cmd) tea.Cmd {
+			return m.Push(m.dirTrustMenu(dirTrust{
+				id: cdAskID, dir: msg.dir, info: msg.info, inherited: true,
+				yes: func() tea.Cmd {
+					return tea.Batch(dialogs.Close(cdAskID, ""), call(m, "workspace.trust.set", map[string]any{"path": msg.info.Path, "trusted": true},
+						func(m *Model, _ json.RawMessage, _ error) tea.Cmd { return record() }))
+				},
+				no: func() tea.Cmd { return tea.Batch(dialogs.Close(cdAskID, ""), record()) },
+			}))
+		})
 	}
 	if !msg.ask {
 		return m.cdDo(msg.args, msg.dir, false)
@@ -292,26 +347,34 @@ func cdModelMessage(dir string) string {
 // cdDo trusts dir when asked to, then moves the session there.
 func (m *Model) cdDo(args, dir string, trust bool) tea.Cmd {
 	move := func(m *Model) tea.Cmd {
-		return call(m, "session.move", map[string]any{"session_id": m.sid(), "path": dir}, func(m *Model, r sessionMoved, err error) tea.Cmd {
-			if err != nil {
-				line := "Couldn't move to " + m.showPath(dir) + ". The directory may no longer exist, or the session couldn't be moved. Staying in " + m.showPath(m.cwdPath()) + "."
-				return m.record("cd", args, line, recUser, func(m *Model) tea.Cmd { return m.failed("/cd", err) })
-			}
-			lines := []string{"Moved to " + m.showPath(r.Primary)}
-			if m.s.PermissionMode() == ModeBypass && len(state.PendingMCP(m.s)) > 0 {
-				// Project MCP servers wait for approval; bypass mode does
-				// not approve them (Claude Code's note).
-				lines = append(lines, "MCP servers here that aren't approved yet stayed off · run sxh here without bypass permissions to approve them")
-			}
-			line := strings.Join(lines, "\n")
-			return m.recordMeta("cd", args, line, recSystem, noticeFallback(line), []string{cdModelMessage(r.Primary)})
-		})
+		return m.cdMoveThen(args, dir, func(_ *Model, record func() tea.Cmd) tea.Cmd { return record() })
 	}
 	if !trust {
 		return move(m)
 	}
 	return call(m, "workspace.trust.set", map[string]any{"path": dir, "trusted": true}, func(m *Model, _ json.RawMessage, err error) tea.Cmd {
 		return move(m) // as Claude Code, a failure to save trust only logs
+	})
+}
+
+// cdMoveThen moves the session to dir, then hands then what records the
+// move ("Moved to x"); a failed move is recorded at once.
+func (m *Model) cdMoveThen(args, dir string, then func(m *Model, record func() tea.Cmd) tea.Cmd) tea.Cmd {
+	return call(m, "session.move", map[string]any{"session_id": m.sid(), "path": dir}, func(m *Model, r sessionMoved, err error) tea.Cmd {
+		if err != nil {
+			line := "Couldn't move to " + m.showPath(dir) + ". The directory may no longer exist, or the session couldn't be moved. Staying in " + m.showPath(m.cwdPath()) + "."
+			return m.record("cd", args, line, recUser, func(m *Model) tea.Cmd { return m.failed("/cd", err) })
+		}
+		lines := []string{"Moved to " + m.showPath(r.Primary)}
+		if m.s.PermissionMode() == ModeBypass && len(state.PendingMCP(m.s)) > 0 {
+			// Project MCP servers wait for approval; bypass mode does
+			// not approve them (Claude Code's note).
+			lines = append(lines, "MCP servers here that aren't approved yet stayed off · run sxh here without bypass permissions to approve them")
+		}
+		line := strings.Join(lines, "\n")
+		return then(m, func() tea.Cmd {
+			return m.recordMeta("cd", args, line, recSystem, noticeFallback(line), []string{cdModelMessage(r.Primary)})
+		})
 	})
 }
 

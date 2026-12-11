@@ -1,0 +1,50 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.83 · sxh-daemon v0.1.83
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashmz/sxws
+
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-plain
+  ⎿  Moved to /home/sxh-user1/.cache/slashmz/trustws/sx-plain
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Now in a new directory:
+
+   /home/sxh-user1/.cache/slashmz/sxws/subperms
+
+   Its settings declare project permission rules and/or additional directories. They apply only if you trust this
+   directory explicitly (it is trusted through a parent directory so far).
+
+   ⚠ This directory pre-approves 1 tool permission in .sxh/settings.json: Bash(rm:*)
+   These apply to this session only if you trust it. Only proceed if you trust this configuration.
+   Security guide
+
+   ❯ No, keep them off
+     Yes, trust it and apply them
+
+   enter to confirm · esc to cancel
+                   Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs

@@ -6530,6 +6530,12 @@
     "status": "done",
     "tests": "internal/tui/app: TestReleaseNotes, TestReleaseNotesLongListScrolls, TestReleaseNotesParseTheRepositoryChangelog, golden release-notes"
   },
+  "CMD-110": {
+    "impl": "internal/server/routes_core.go (session.create cleared_from: ClearedMove); internal/application/mods_clear.go (ClearedConfig keeps every key but api_key_fp and shell.cwd; ClearedMove marks cleared_to/cleared_at/cleared_from); internal/procs/move.go (Manager.MoveSession, process.moved, monitor.moved); internal/application/agents_hub.go (overview cleared, cleared_from); internal/tui/hub/hub.go, retype.go (one row, current session label); internal/tui/app/cmd_hub.go (footer counts); internal/cli/bg.go (sxh agents); internal/tui/app/effort.go (no notice before the model list, saved effort); internal/tui/app/host.go and cmd_hub.go (clearedHeld: hub.Options.ClearedHeld keeps the old row when the agents view opened before /clear); internal/tui/app/cmd_hub.go (hub model: state.EffectiveModel; clearedHeld), host.go (clearedHeld on /clear), internal/tui/hub/hub.go (ClearedHeld keeps the old row)",
+    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/clear-side-by-side.txt)",
+    "status": "done",
+    "tests": "internal/server: TestClearCarriesProcessesConfigAndOneRow; internal/tui/hub: TestHubClearKeepsOneRow; internal/tui/app: TestClearShowsNoEffortNotice; internal/tui/hub: TestHubClearAfterHubKeepsOldRow; tests/tui: TestClearKeepsShellAndOneAgentsRow; internal/tui/app: TestHubNamesListedModelBeforeATurn"
+  },
   "COMPACT-25": {
     "impl": "internal/history summarize.go, summarize_partial.go, testdata/compact-prompt.txt",
     "notes": "",
@@ -6824,12 +6830,6 @@
     "status": "done",
     "tests": "internal/runtime/agent: TestSilenceNudge, TestSilenceNudgeScope; tests/parity: TestRequestShapes (quiet.stream-json)"
   },
-  "CMD-110": {
-    "impl": "internal/server/routes_core.go (session.create cleared_from: ClearedMove); internal/application/mods_clear.go (ClearedConfig keeps every key but api_key_fp and shell.cwd; ClearedMove marks cleared_to/cleared_at/cleared_from); internal/procs/move.go (Manager.MoveSession, process.moved, monitor.moved); internal/application/agents_hub.go (overview cleared, cleared_from); internal/tui/hub/hub.go, retype.go (one row, current session label); internal/tui/app/cmd_hub.go (footer counts); internal/cli/bg.go (sxh agents); internal/tui/app/effort.go (no notice before the model list, saved effort); internal/tui/app/host.go and cmd_hub.go (clearedHeld: hub.Options.ClearedHeld keeps the old row when the agents view opened before /clear); internal/tui/app/cmd_hub.go (hub model: state.EffectiveModel; clearedHeld), host.go (clearedHeld on /clear), internal/tui/hub/hub.go (ClearedHeld keeps the old row)",
-    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/clear-side-by-side.txt)",
-    "status": "done",
-    "tests": "internal/server: TestClearCarriesProcessesConfigAndOneRow; internal/tui/hub: TestHubClearKeepsOneRow; internal/tui/app: TestClearShowsNoEffortNotice; internal/tui/hub: TestHubClearAfterHubKeepsOldRow; tests/tui: TestClearKeepsShellAndOneAgentsRow; internal/tui/app: TestHubNamesListedModelBeforeATurn"
-  },
   "CMD-111": {
     "impl": "internal/tui/dialogs/trust.go (trustBlock, joinList; View and TrustText); internal/trust/disclosures.go (env_sources, status line as a hook, home folder skipped); docs/protocol/permissions.md (env_sources); internal/trust/listing.go (home folder skipped); cmd/sxh/trust.go (trustRefused); internal/tui/dialogs/trust.go MCPApproval (title, docs sentence, no numbers)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-trust-*, sx-trust-*, sx-after-trust-*)",
@@ -6847,5 +6847,17 @@
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/prompt-glyph.txt)",
     "status": "done",
     "tests": "internal/tui/composer: TestPromptGlyphColour"
+  },
+  "CMD-120": {
+    "impl": "internal/tui/app/cmd_cd.go (dirTrustMenu: warning rule, blank lines, full path, Security guide link, /add-dir without settings, dirGrantWarnings, NoDigits); internal/tui/dialogs/select.go (NoDigits); internal/tui/dialogs/trust.go (SecurityGuide)",
+    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-cd-*, cc-add-dir-*, sx-cd-*, sx-add-dir-*)",
+    "status": "done",
+    "tests": "internal/tui/app: TestCdMovesSession, TestCdPromptDisclosesAndTellsTheModel, TestAddDirAsksForTrust"
+  },
+  "CMD-121": {
+    "impl": "internal/settings/store.go, merge.go (Request.Inherited, FileInfo.RulesOff, withoutRules); internal/trust/module.go (TrustedHow); internal/application/settings.go, profiles.go, automode.go (trustOf, inherited); internal/server/routes_trust.go (feature inherited_trust_rules); internal/tui/dialogs/trust.go (Inherited, InheritedRules, Continues); internal/tui/app/trust.go (TrustNeeded); internal/tui/app/cmd_cd.go (cdMoveThen, Now in a new directory); cmd/sxh/trust.go",
+    "notes": "Claude Code 2.1.341 live (cc-start-subperms, cc-cd-subperms, cc-cd-yes-subperms, cc-cd-subhooks); docs/protocol/permissions.md",
+    "status": "done",
+    "tests": "internal/settings: TestInheritedTrustDropsProjectRules; internal/tui/dialogs: TestTrustDialogInheritedRules; internal/tui/app: TestCdInheritedTrustAsksAfterTheMove"
   }
 }

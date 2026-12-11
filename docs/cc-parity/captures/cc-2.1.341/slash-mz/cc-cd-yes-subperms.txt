@@ -1,0 +1,50 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  gpt-6-luna · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashmz/ccws/subperms
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see
+  https://code.claude.com/docs/en/model-config
+
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   Now in a new directory:
+
+   /home/sxh-user1/.cache/slashmz/ccws/subperms
+
+   Its settings declare project permission rules and/or additional directories. They apply only if you trust this
+   directory explicitly (it is trusted through a parent directory so far).
+
+   ⚠ This directory pre-approves 1 tool permission in .claude/settings.json: Bash(rm:*)
+   These apply to this session only if you trust it. Only proceed if you trust this configuration.
+   Security guide
+
+   ❯ No, keep them off
+     Yes, trust it and apply them
+
+   enter to confirm · esc to cancel

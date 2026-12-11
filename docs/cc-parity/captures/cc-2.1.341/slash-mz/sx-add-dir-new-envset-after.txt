@@ -1,0 +1,50 @@
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-plain
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/sx-plain as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-git
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/sx-git as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-gitsub/sub
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/sx-gitsub/sub as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/sxhome
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/sxhome as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-mcp
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/sx-mcp as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-mcpall
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/sx-mcpall as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-hooks
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/sx-hooks as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-local
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/sx-local as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-status
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/sx-status as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-perms
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/sx-perms as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-perms2
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/sx-perms2 as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-localperm
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/sx-localperm as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-helper
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/sx-helper as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-otel
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/sx-otel as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-envset
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/sx-envset as a working directory.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+                   Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs

@@ -1276,3 +1276,40 @@ func TestTrustDialogPlainAsClaudeCode(t *testing.T) {
 		t.Fatalf("narrow:\n%s", got)
 	}
 }
+
+// Claude Code 2.1.341 (live, cc-start-subperms): a folder trusted only
+// through a folder above it, whose settings pre-approve tools, asks at
+// start with "No, continue without these permissions" first; the hooks
+// and the loads line are not shown; No and Esc go on (nothing recorded),
+// Yes records the folder itself.
+func TestTrustDialogInheritedRules(t *testing.T) {
+	e := env(nil)
+	info := TrustInfo{Path: "/w/r/sub", Trusted: true, Decided: true, Inherited: true, Required: true, Disclosures: &TrustDisclosures{
+		AllowRules:    TrustGrants{Count: 1, Items: []string{"Bash(rm:*)"}, Sources: []string{".sxh/settings.json"}},
+		HookSources:   []string{".sxh/settings.json"},
+		SettingsFiles: []string{".sxh/settings.json"},
+	}}
+	if !info.InheritedRules() || !info.Continues() || info.TrustPath() != "/w/r/sub" {
+		t.Fatalf("InheritedRules=%v Continues=%v TrustPath=%q", info.InheritedRules(), info.Continues(), info.TrustPath())
+	}
+	got := plain(NewTrust(info, "/home/dev").View(e, 120, 40))
+	want := "execute files here.\n\n ⚠ This folder pre-approves 1 tool permission in .sxh/settings.json:\n   Bash(rm:*)\n" +
+		" These will apply without asking. Only proceed if you trust this configuration.\n\n Security guide\n\n" +
+		" ❯ No, continue without these permissions\n   Yes, I trust this folder"
+	if !strings.Contains(got, want) || strings.Contains(got, "hooks") || strings.Contains(got, "Trusting this folder loads") {
+		t.Fatalf("want\n%s\nin\n%s", want, got)
+	}
+	if m, ok := act(t, e, NewTrust(info, "/home/dev"), key("esc")).(TrustDecisionMsg); !ok || !m.Continue || m.Trusted {
+		t.Fatalf("esc = %#v", m)
+	}
+	d := NewTrust(info, "/home/dev")
+	act(t, e, d, key("down"))
+	if m, ok := act(t, e, d, key("enter")).(TrustDecisionMsg); !ok || !m.Trusted || m.Path != "/w/r/sub" {
+		t.Fatalf("yes = %#v", m)
+	}
+	// Without rules of its own, a folder trusted through a parent is not asked about.
+	info.Disclosures.AllowRules = TrustGrants{}
+	if info.InheritedRules() {
+		t.Fatal("hooks alone asked")
+	}
+}

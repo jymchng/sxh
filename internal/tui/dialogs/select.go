@@ -41,6 +41,9 @@ type Select struct {
 	FieldPlaceholder string
 	// HideIndexes leaves out the "1. " numbers (Claude Code's hideIndexes).
 	HideIndexes bool
+	// NoDigits: a digit chooses nothing (Claude Code's unnumbered trust
+	// prompts).
+	NoDigits bool
 	// DetailColumn shows each Detail in a column after the labels, padded
 	// to the widest label and two spaces apart (Claude Code's option
 	// descriptions), instead of after " · ".
@@ -136,7 +139,7 @@ func (s *Select) Action(a keymap.Action, key string) SelectResult {
 	case keymap.SelectCancel:
 		return SelectCancel
 	case keymap.SelectChoose:
-		if s.Editing >= 0 {
+		if s.Editing >= 0 || s.NoDigits {
 			return SelectNone // digits are text while amending
 		}
 		var n int
