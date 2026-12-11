@@ -106,6 +106,11 @@ commands included, never `!` input, and stops behind an earlier `!` entry
 | Only `!` input queued, then the key | the turn is interrupted (`⎿ Interrupted` without the question), the `!` command runs, the model answers it | matching |
 | `!` input queued before a prompt or command, then the key | interrupted as above; the queue runs in order, the `!` input first | matching (the draft waits behind the `!` input in the client's queue) |
 
+
+Request shape: the command's blocks (and a prompt's `queued_command` reminder) are text blocks appended to the user message that holds the tool results (capture a4-custom-shell, stub request log). sxh: matching since COMP-41 (the Anthropic adapter joins a user message to a preceding tool-result user message, `holdsToolResult` in internal/providers/anthropic/anthropic.go).
+
+The cut tool call reads `⎿  Interrupted` with no question as soon as the cancel starts (c2-bang-queued, 1-at). sxh: matching (the TUI marks the turn interrupted_by send_now on the `turn.send_now` event `fell_back_to_cancel` / `stopped_for_commands`, internal/tui/state/reduce_sendnow.go).
+
 #### Slash commands typed mid-turn (2.1.341, live 2026-12-10)
 
 Claude Code 2.1.341 driven in tmux against the parity stub (isolated
