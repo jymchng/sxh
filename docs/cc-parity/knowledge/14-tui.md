@@ -186,6 +186,7 @@ dialog over the running turn.
 | /review, /simplify, /loop 5m … | (c) | prompt turns after the turn | [live] | matching (skills) |
 | custom command `/hello world`, skill `/myskill now` | (c) | each its own turn after the turn, in typing order | [live] | matching |
 | /export, /copy, /doctor, /statusline, /release-notes, /keybindings, /plan, /branch, /ide, /cd, /terminal-setup, /privacy-settings | (b) | after the turn, each alone (`/keybindings` opens the editor, `/plan` `Turned on plan mode`, `/cd /tmp` its trust question) | [live] | matching (commands sxh lacks are answered as unknown or `isn't available`, after the turn) |
+| /reload-plugins, /reload-skills, /scroll-speed, /powerup, /recap, /heapdump, /team-onboarding, /insights, /debug, /remember, /list-agents | (b) (live 2026-12-11; /recap then asks the model) | after the turn, in order (/scroll-speed and /powerup open their dialogs then) | [live] | matching (queued: not in midTurnCommands) |
 | unknown name (`/stop`, `/version`, `/todos`) | (b) queued as `❯ /stop` | after the turn: `∷ Unknown command: /stop. Did you mean /loop?` | [live] | matching (was: answered at once) |
 | sxh-only /interrupt (/stop), /steer, /unqueue, /approvals, /stop-agents, /todos, /hub, /back, /msg, /profile, /remove-dir | — (Claude Code has none) | — | — | run at once (owner decision 2026-12-04) |
 

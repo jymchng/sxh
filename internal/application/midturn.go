@@ -416,6 +416,7 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 			reject = append(reject, msgFinishTurn{TurnID: q.ID, Status: turn.Cancelled, Err: "blocked: " + reason})
 			continue
 		}
+		command := sendNowCommand(q)
 		if err := q.Transition(turn.Cancelled); err != nil {
 			continue
 		}
@@ -423,7 +424,7 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 			item *conversation.Item
 			msg  providers.Message
 		)
-		if sendNowCommand(q) {
+		if command {
 			// A command sent now: its line, prompt and allowedTools
 			// rules join the running turn.
 			cmdItems, m, err := foldedCommand(a.sessID, tr.ID, q)

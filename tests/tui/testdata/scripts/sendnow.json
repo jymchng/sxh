@@ -1,20 +1,80 @@
 {
   "rules": [
     {
+      "name": "sendnow-cmd",
+      "match": "^e2e cmdnow",
+      "steps": [
+        {
+          "text": [
+            "Cmdnow-working. ",
+            "Starting the long shell."
+          ],
+          "tool_calls": [
+            {
+              "id": "call_cmdnow",
+              "name": "Bash",
+              "args": {
+                "command": ": ; sleep 90; echo cmdnow-bg-done",
+                "timeout": 120000
+              }
+            }
+          ]
+        },
+        {
+          "text": [
+            "Cmdnow-model-asked-again-marker."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "sendnow-custom-delivered",
+      "match": "<command-name>/sayhi</command-name>",
+      "steps": [
+        {
+          "text": [
+            "Sayhi-ack-marker: the command arrived in the turn."
+          ]
+        }
+      ]
+    },
+    {
       "name": "sendnow",
       "match": "^e2e sendnow",
       "steps": [
         {
-          "text": ["Sendnow-working. ", "Starting the long shell."],
-          "tool_calls": [{"id": "call_sendnow", "name": "Bash", "args": {"command": ": ; sleep 90; echo sendnow-bg-done", "timeout": 120000}}]
+          "text": [
+            "Sendnow-working. ",
+            "Starting the long shell."
+          ],
+          "tool_calls": [
+            {
+              "id": "call_sendnow",
+              "name": "Bash",
+              "args": {
+                "command": ": ; sleep 90; echo sendnow-bg-done",
+                "timeout": 120000
+              }
+            }
+          ]
         },
-        {"text": ["Sendnow-not-delivered-marker."]}
+        {
+          "text": [
+            "Sendnow-not-delivered-marker."
+          ]
+        }
       ]
     },
     {
       "name": "sendnow-delivered",
       "match": "^<system-reminder>\\nThe user sent a new message while you were working:\\nsendnow-queued-msg\\n",
-      "steps": [{"text": ["Sendnow-ack-marker: read while the shell ran."]}]
+      "steps": [
+        {
+          "text": [
+            "Sendnow-ack-marker: read while the shell ran."
+          ]
+        }
+      ]
     }
   ],
   "on_exhausted": "echo"

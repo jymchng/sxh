@@ -1,0 +1,40 @@
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashmid/proj
+
+
+❯ SLEEPTOOL please
+
+● Running sleep.
+
+● Waiting 60 seconds · 42s
+  ⎿  $ python3 -c 'import time; time.sleep(60)'; echo slept (38s)
+     (ctrl+b to run in background)
+
+❯ /reload-plugins
+
+❯ /reload-skills
+
+❯ /scroll-speed
+
+❯ /powerup
+
+❯ /recap
+
+❯ /heapdump
+
+❯ /team-onboarding
+
+❯ /insights
+
+❯ /debug
+
+❯ /remember
+
+❯ /list-agents
+  ⎿  Queued · ctrl+x ctrl+s to send now
+
+· Zigzagging… (48s · ↓ 10 tokens)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Press up to edit queued messages
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt

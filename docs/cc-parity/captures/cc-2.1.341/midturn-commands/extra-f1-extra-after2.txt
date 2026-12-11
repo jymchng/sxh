@@ -1,0 +1,40 @@
+
+  ⎿  Reloaded: 0 plugins · 0 skills · 6 agents · 0 hooks · 0 plugin MCP servers · 0 plugin LSP servers
+
+❯ /reload-skills
+  ⎿  Reloaded skills: 15 skills available (none added or removed).
+
+❯ /scroll-speed
+  ⎿  Scroll speed unchanged
+
+❯ /recap
+
+❯ /heapdump
+
+❯ /team-onboarding
+
+❯ /insights
+
+❯ /debug
+
+❯ /remember
+
+❯ /list-agents
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Power-ups
+  0/10 done
+
+  Each power-up teaches one thing Claude Code can do that most people miss. Open one, read it, try it, mark it done.
+
+  ❯ ◯ Talk to your codebase     @ files, line refs
+    ◯ Steer with modes          shift+tab, plan, auto
+    ◯ Undo anything             /rewind, esc twice
+    ◯ Run in the background     tasks, /tasks
+    ◯ Teach Claude your rules   CLAUDE.md, /memory
+    ◯ Extend with tools         MCP, /mcp
+    ◯ Automate your workflow    skills, hooks
+    ◯ Multiply yourself         subagents
+    ◯ Code from anywhere        /remote-control, /teleport
+    ◯ Dial the model            /model, /effort
+
+  ↑/↓ to navigate · enter to view · esc to close
