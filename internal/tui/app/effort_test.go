@@ -206,6 +206,6 @@ func TestHubNamesListedModelBeforeATurn(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.m.openHub(false)
 	f.advance(0)
-	f.has("new: gpt-6-luna · ")
+	f.has("New sessions: gpt-6-luna · ")
 	f.lacks("default model")
 }

@@ -1,5 +1,6 @@
-1 awaiting input · 1 working · 2 completed · refreshing every 2s
-new: default model · default effort · /home/dev/src/calc · new worktree
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+ ▀▀▄   █   █▀▀▄  New sessions: default model · high effort · /home/dev/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀  1 awaiting input · 1 working · 2 completed · refreshing every …
 
   Your session moved to the background · enter to open · esc to return · ctrl+c
   twice to exit
@@ -11,7 +12,6 @@ new: default model · default effort · /home/dev/src/calc · new worktree
   · docs sweep       Editing docs/protocol.md               ↳2 (1 running)    5m
 
   Completed
-    … 2 more
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ refactor parser · approve Bash: go test ./parser/...                         │
 │ approve Bash:                                                                │

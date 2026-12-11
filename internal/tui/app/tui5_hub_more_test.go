@@ -215,13 +215,14 @@ func TestTUI5HubDispatchDefaultsWorktreeAndShell(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.m.openHub(false)
 	f.advance(0)
-	// New sessions default to a git worktree (Claude Code 2.1.341).
-	f.has("new: default model · default effort", "new worktree", "describe a task for a new session")
+	// New sessions default to a git worktree (Claude Code 2.1.341); the
+	// header names the model and effort they start with.
+	f.has("New sessions: ", "describe a task for a new session")
 	for _, c := range []string{"/model big-model", "/effort high", "/mode plan"} {
 		f.typeText(c)
 		f.key("enter")
 	}
-	f.has("new: big-model · effort high · plan · /home/dev/src/calc · new worktree")
+	f.has("New sessions: big-model · high effort · /home/dev/src/calc")
 	if len(f.link.CallsTo("session.configure")) != 0 {
 		t.Fatal("a hub default changed the open session")
 	}
@@ -279,7 +280,7 @@ func TestTUI5HubDispatchDefaultsWorktreeAndShell(t *testing.T) {
 	// Unknown and invalid commands keep the text.
 	f.typeText("/effort huge")
 	f.key("enter")
-	f.has("/effort low | medium | high | xhigh | max | auto")
+	f.has("Unknown effort 'huge'. Use low, medium, high, xhigh, max, or default")
 	if f.hub().Input() != "/effort huge" {
 		t.Fatalf("invalid command lost the text: %q", f.hub().Input())
 	}
@@ -297,7 +298,7 @@ func TestTUI5HubDispatchDefaultWorktreeIsBackground(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.m.openHub(false)
 	f.advance(0)
-	f.has("new worktree")
+	f.has("New sessions: ")
 	f.typeText("refactor the lexer")
 	f.key("enter")
 	if n := len(f.link.CallsTo("session.create_worktree")); n != 0 {
@@ -447,7 +448,8 @@ func TestTUI5HubLiveFeed(t *testing.T) {
 	if feed == nil || len(f.link.CallsTo("events.subscribe_all")) != 1 {
 		t.Fatalf("no feed: %+v", f.link.CallsTo("events.subscribe_all"))
 	}
-	f.has("· live")
+	// A live feed adds nothing to the counts line (Claude Code 2.1.341).
+	f.has("1 awaiting input")
 	f.lacks("refreshing every 2s")
 	n := len(f.link.CallsTo("session.overview"))
 	f.advance(2100 * time.Millisecond)
@@ -471,7 +473,7 @@ func TestTUI5HubLiveFeed(t *testing.T) {
 	if len(f.link.CallsTo("events.subscribe_all")) != 2 {
 		t.Fatalf("the feed was not reopened: %d", len(f.link.CallsTo("events.subscribe_all")))
 	}
-	f.has("· live")
+	f.lacks("refreshing every 2s")
 }
 
 // HUB-07: a parent's peek counts its children (`1 running · 1 needs input
