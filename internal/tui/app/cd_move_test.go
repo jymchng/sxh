@@ -167,7 +167,7 @@ func TestCdInheritedTrustAsksAfterTheMove(t *testing.T) {
 					"allow_rules":            map[string]any{"count": 1, "items": []string{"Bash(rm:*)"}, "sources": []string{".sxh/settings.json"}},
 					"additional_directories": map[string]any{"count": 0, "items": []string{}, "sources": []string{}},
 					"hook_sources":           []string{".sxh/settings.json"}, "command_helper_sources": []string{},
-					"settings_files":         []string{".sxh/settings.json"}}}, nil
+					"settings_files": []string{".sxh/settings.json"}}}, nil
 		})
 		l.Handle("workspace.trust.set", func(p any) (any, error) {
 			trusted = append(trusted, p.(map[string]any)["path"].(string))
@@ -179,11 +179,11 @@ func TestCdInheritedTrustAsksAfterTheMove(t *testing.T) {
 	if f.topID() != cdAskID || len(moved) != 1 {
 		t.Fatalf("top %q moved %v", f.topID(), moved)
 	}
-	f.mustContain("   Now in a new directory:\n\n   /home/dev/src/calc/sub\n\n"+
-		"   Its settings declare project permission rules and/or additional directories. They apply only if you trust this directory explicitly (it\n"+
-		"   is trusted through a parent directory so far).\n\n"+
-		"   ⚠ This directory pre-approves 1 tool permission in .sxh/settings.json: Bash(rm:*)\n"+
-		"   These apply to this session only if you trust it. Only proceed if you trust this configuration.\n"+
+	f.mustContain("   Now in a new directory:\n\n   /home/dev/src/calc/sub\n\n" +
+		"   Its settings declare project permission rules and/or additional directories. They apply only if you trust this directory explicitly (it\n" +
+		"   is trusted through a parent directory so far).\n\n" +
+		"   ⚠ This directory pre-approves 1 tool permission in .sxh/settings.json: Bash(rm:*)\n" +
+		"   These apply to this session only if you trust it. Only proceed if you trust this configuration.\n" +
 		"   Security guide\n\n   ❯ No, keep them off\n     Yes, trust it and apply them")
 	for _, no := range []string{"configures hooks", "Trusting it loads", "Moved to"} {
 		if strings.Contains(f.screen(), no) {
