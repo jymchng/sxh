@@ -4,6 +4,18 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-11 — v0.1.84
+
+- **Landed** (branches worktree-agent-slashal and worktree-agent-slashmz, plus the bypassrace fix):
+  - `/clear` as Claude Code 2.1.341 (CMD-110), with follow-ups: background shells fold into `Ran 1 shell command` (CMD-112), the prompt `❯` colour (CMD-113), one agents-view row.
+  - The workspace trust prompt (CMD-111) and the `/cd` and `/add-dir` trust prompts (CMD-120); a folder trusted only through a parent no longer gets its own allow rules or added directories until trusted itself (CMD-121, feature `inherited_trust_rules`).
+  - `/add-dir` loads skills, commands and agents of added folders (CMD-114..117, feature `add_dir_extensions`).
+  - The agents view as Claude Code: header and its /model, /effort, /fast (HUB-10, HUB-16); footer and `?` grid (HUB-11); the "/" menu with all 80 entries checked live; Ctrl+X on the attached session stops, then removes without deleting, and `sxh --resume <id>` works (HUB-12, feature `overview_removed`).
+  - MCP tool-list checks (CMD-107, CMD-108), /release-notes from the embedded CHANGELOG (CMD-109), the settings reload race fix.
+- **Integration fix:** tests/tui TestHubMultilineDispatch waited for the old header text ("new worktree"); it now waits for "New sessions:" (2d0b610d).
+- **Tests:** format, vet, linux and darwin builds, the changed packages and the related tests/tui scenarios pass. TestSessionMoveCdRules fails only when TMPDIR is under $HOME (the daemon shortens the path to `~`); it passes with a short /tmp path, as in CI.
+- **Open, needs the owner:** below 12 rows sxh shows "Terminal too small" for the whole TUI (TERM-11), while Claude Code still draws the agents view at 8 rows. /login and /logout are refused in the agents view (account commands are owner decisions).
+
 ## 2026-12-11 — v0.1.82 and v0.1.83 released
 
 - **v0.1.82** (tag at 45911382) contains:

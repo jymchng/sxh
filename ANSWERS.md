@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-11 (are the agents pushing regularly?)
+
+**Owner:** "are they pushing and committing regularly", "have they been pushing for the last 2 hrs?", "i just want to know if they had been pushing 2 hours ago?"
+
+**Answer:**
+- From the pushes recorded on the remote branches: around 11:00 the m–z agent pushed regularly (09:58 to 10:49); the a–l agent had been idle since 09:49.
+- Gaps of 30–36 minutes happened at task starts and around the session restart. Both agents were reminded of the 15-minute rule and then pushed every few minutes (13:10 to 13:19). Later gaps (15:19 to 15:57 to 16:19) got another reminder.
+
 ## 2026-12-11 (/clear: sxh vs Claude Code)
 
 **Owner:** "sxh /clear clears the transcript and makes a new session, whereas Claude Code /clear only clears the conversation, can we align?"
