@@ -748,7 +748,7 @@ func TestHubNewForm(t *testing.T) {
 	if d.Model != "big" || d.Effort != "medium" || d.Mode != "plan" || d.Isolate != "worktree" || d.Workspace != "/src/api" {
 		t.Fatalf("defaults %+v", d)
 	}
-	if out := plain(h.View(e, 100, 30)); !strings.Contains(out, "new: big · effort medium · plan · /src/api · new worktree") {
+	if out := plain(h.View(e, 100, 30)); !strings.Contains(out, "New sessions: big · medium effort · /src/api") {
 		t.Fatalf("defaults line:\n%s", out)
 	}
 	typeIn(h, e, "run the build")
