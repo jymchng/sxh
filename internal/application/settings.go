@@ -76,11 +76,13 @@ type settingsModule struct {
 	// selGen counts the drops of sel (forget): an answer read before a
 	// drop is not kept after it.
 	selGen uint64
-	// last is the settings each session last read; frozen holds those
-	// of a session whose ConfigChange hooks refused an edit made to a
+	// last is the settings each session last read (and lastWS the
+	// workspace it read them for); frozen holds those of a session whose
+	// ConfigChange hooks are deciding on, or refused, an edit made to a
 	// settings file outside sxh: the session keeps them until a change
 	// it accepts (Claude Code 2.1.337 keeps the previous settings).
 	last, frozen map[string]*settings.Snapshot
+	lastWS       map[string]string
 }
 
 func (m *settingsModule) Name() string { return SettingsModuleName }
@@ -330,15 +332,41 @@ func (m *settingsModule) poll(interval time.Duration) {
 // workspaces whose trust changed.
 func (m *settingsModule) tick() {
 	ctx := context.Background()
-	for _, c := range m.store.Refresh() {
+	// The sessions the changed files concern keep the settings they last
+	// read until their ConfigChange hooks accept the change (publish).
+	// They are held in the same critical section as the reload: a
+	// session must never read the new files first and then, while its
+	// hooks decide, the old ones again (sessionSnapshot). Before, the
+	// hold came later, in publish, and a read that had started before
+	// it could still return the new files: the permission view of a
+	// session then saw a newly managed disableBypassPermissionsMode
+	// while the session.configure validator, reading the held settings,
+	// still accepted bypassPermissions.
+	m.mu.Lock()
+	changes := m.store.Refresh()
+	held := m.holdLocked(changes)
+	m.mu.Unlock()
+	handled := map[string]bool{}
+	for _, c := range changes {
 		if c.Errors > 0 {
 			m.s.log.Warn("settings: file has errors; invalid values keep their last valid value", "file", c.Path, "errors", c.Errors)
 		}
-		m.publish(ctx, c.Workspace, settingsChange{
+		for _, id := range m.publish(ctx, c.Workspace, settingsChange{
 			Scopes: []string{string(c.Scope)}, Files: []string{c.Path}, Keys: c.Keys, Errors: c.Errors, Reason: "file",
 			Profile: c.Profile,
-		})
+		}) {
+			handled[id] = true
+		}
 	}
+	// A held session that no change reached (another workspace, another
+	// profile) reads the files again.
+	m.mu.Lock()
+	for id, snap := range held {
+		if !handled[id] && m.frozen[id] == snap {
+			delete(m.frozen, id)
+		}
+	}
+	m.mu.Unlock()
 	watched := m.store.Workspaces()
 	m.mu.Lock()
 	known := make(map[string]bool, len(m.trust))
@@ -370,6 +398,37 @@ func (m *settingsModule) tick() {
 	m.mu.Unlock()
 }
 
+// holdLocked freezes, at the settings they last read, the sessions that
+// the changed files may concern (a user or managed file concerns every
+// session; a project or local file the sessions of its workspace). A
+// session already frozen keeps its older settings. It returns the
+// sessions it froze. m.mu is held.
+func (m *settingsModule) holdLocked(changes []settings.Change) map[string]*settings.Snapshot {
+	if len(changes) == 0 || len(m.last) == 0 {
+		return nil
+	}
+	all := false
+	ws := map[string]bool{}
+	for _, c := range changes {
+		if c.Workspace == "" {
+			all = true
+		}
+		ws[c.Workspace] = true
+	}
+	held := map[string]*settings.Snapshot{}
+	for id, snap := range m.last {
+		if _, frozen := m.frozen[id]; frozen || snap == nil || (!all && !ws[m.lastWS[id]]) {
+			continue
+		}
+		if m.frozen == nil {
+			m.frozen = map[string]*settings.Snapshot{}
+		}
+		m.frozen[id] = snap
+		held[id] = snap
+	}
+	return held
+}
+
 type settingsChange struct {
 	Scopes []string
 	Files  []string
@@ -387,8 +446,9 @@ type settingsChange struct {
 }
 
 // publish sends settings.changed to the live sessions of the affected
-// workspace ("" = every watched workspace: a user or managed file).
-func (m *settingsModule) publish(ctx context.Context, workspace string, c settingsChange) {
+// workspace ("" = every watched workspace: a user or managed file). It
+// returns the sessions it reached.
+func (m *settingsModule) publish(ctx context.Context, workspace string, c settingsChange) []string {
 	targets := []string{workspace}
 	if workspace == "" {
 		targets = m.store.Workspaces()
@@ -396,6 +456,7 @@ func (m *settingsModule) publish(ctx context.Context, workspace string, c settin
 	if c.Keys == nil {
 		c.Keys = []string{}
 	}
+	var reached []string
 	for _, ws := range targets {
 		sessions, err := m.s.SessionListFiltered(ctx, SessionFilter{
 			WorkspacePath: ws, Limit: 500,
@@ -412,6 +473,7 @@ func (m *settingsModule) publish(ctx context.Context, workspace string, c settin
 			if c.Profile != "" && active != c.Profile {
 				continue
 			}
+			reached = append(reached, sess.ID)
 			payload := map[string]any{
 				"profile":    active,
 				"session_id": sess.ID, "workspace_path": ws, "scopes": c.Scopes, "files": c.Files,
@@ -429,14 +491,17 @@ func (m *settingsModule) publish(ctx context.Context, workspace string, c settin
 				// The session reads its prior settings while the hooks
 				// decide (they may take a while, and the hook's own
 				// events arrive before the answer).
+				// (tick froze the session already, with the reload.)
 				m.mu.Lock()
-				prior := m.last[sess.ID]
-				_, wasFrozen := m.frozen[sess.ID]
-				if prior != nil && !wasFrozen {
-					if m.frozen == nil {
-						m.frozen = map[string]*settings.Snapshot{}
+				prior := m.frozen[sess.ID]
+				if prior == nil {
+					prior = m.last[sess.ID]
+					if prior != nil {
+						if m.frozen == nil {
+							m.frozen = map[string]*settings.Snapshot{}
+						}
+						m.frozen[sess.ID] = prior
 					}
-					m.frozen[sess.ID] = prior
 				}
 				m.mu.Unlock()
 				if blocked, reason := m.s.gateConfigChange(ctx, cc); blocked && prior != nil {
@@ -455,6 +520,7 @@ func (m *settingsModule) publish(ctx context.Context, workspace string, c settin
 			m.s.notifyConfigChange(cc)
 		}
 	}
+	return reached
 }
 
 func (s *Services) settingsMod() *settingsModule {

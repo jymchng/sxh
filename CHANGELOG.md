@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Settings edited on disk reach every reader of a session at once.** When the poll reloaded a changed settings file, a read of the session's settings already under way could return the new file while `session.configure`'s checks, reading the settings held for the session's ConfigChange hooks, still saw the old one: `permission.rules.list` reported a newly managed `disableBypassPermissionsMode` while `session.configure {permission_mode: bypassPermissions}` was still accepted (ci flake of `TestL3DefaultsReachTheSession`). The sessions are now held in the same step as the reload, and a read that ends while its session is held returns the held settings (`TestSettingsReloadHoldIsConsistent`).
+
 ## v0.1.83 — 2026-12-11 — Slash commands a–z as Claude Code 2.1.341; Ctrl+X Ctrl+S with slash commands; one ← opens the agents view; API keys (`sxh auth`, restart carries keys); silence nudge; `-p` stdin wait
 
 - **Slash commands a–l as Claude Code 2.1.341** (checked live side by side, CMD-84 to CMD-92):

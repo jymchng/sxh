@@ -239,6 +239,15 @@ next tool call (rules and modes), the next model call (`model`) or the
 next turn (`env`, `permissions.additionalDirectories`), never in the
 middle of a call.
 
+Every reader of a session sees the same settings at the same moment: the
+permission checks, `permission.rules.list`, `session.configure`'s checks
+(such as the `disableBypassPermissionsMode` refusal) and the turn. When
+the poll finds a changed file it holds the sessions the file concerns at
+the settings they last read, in the same step as the reload, until their
+`ConfigChange` hooks have run; a session never sees the new values and
+then the old ones again. A session whose hook refused the change keeps
+the old values until a change it accepts.
+
 ## Effect on other methods
 
 - `permission.rules.list` lists the settings rules after the grants, with
