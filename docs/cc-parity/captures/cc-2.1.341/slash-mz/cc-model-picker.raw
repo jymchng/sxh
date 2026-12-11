@@ -1,0 +1,40 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.341[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mgpt-6-luna · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/home/sxh-user1/.cache/slashmz/ccws2[39m
+
+[38;5;220m⚠[39m [38;5;220mModel "gpt-6-luna" isn't recognized[38;5;246m · context assumed to be 1m tokens · update Claude Code, or see [39m
+  [38;5;246m]8;id=6mdv8p;https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id\https://code.claude.com/docs/en/model-config[39m]8;;\
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/resume[39m [49m
+[38;5;246m  ⎿  [39mResume cancelled
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/resume foo[39m
+[38;5;246m[49m  ⎿  [39mSession [1mfoo[0m was not found.
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSelect model[0m
+  [38;5;246mYour pick is the default for new sessions. For other models, use --model.[39m
+
+    [38;5;246m1. [39mDefault (recommended)  [38;5;246mUse the default model (currently Opus 5.5) · $4/$20 per Mtok[39m
+    [38;5;246m2. [39mOpus                   [38;5;246mOpus 5.5 · Best for everyday, complex tasks · $4/$20 per Mtok[39m
+    [38;5;246m3. [39mFable                  [38;5;174mFable 5.2[38;5;246m · Most capable for your hardest and longest-running tasks · $8/$40 per Mtok[39m
+    [38;5;246m4. [39mSonnet                 [38;5;246mSonnet 5.5 · Efficient for routine tasks · $2/$10 per Mtok[39m
+    [38;5;246m5. [39mHaiku                  [38;5;246mHaiku 5.5 · Fastest for quick answers · $0.10/$0.50 per Mtok ($0.50/$2.50 for prompts [39m
+                              [38;5;246mover 100k)[39m
+  [38;5;153m❯[39m [38;5;246m6. [38;5;114mgpt-6-luna[39m [38;5;114m✔[39m           [38;5;246mCustom model[39m
+
+  [38;5;174m●[38;5;246m High effort (default) ←/→ to adjust[39m
+
+  [38;5;246m↑/↓ to navigate · s to use this session only · enter to save · esc to cancel[39m

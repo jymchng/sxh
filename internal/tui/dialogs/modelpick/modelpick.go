@@ -16,6 +16,7 @@ package modelpick
 
 import (
 	"fmt"
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"slices"
 	"strings"
 
@@ -185,10 +186,23 @@ func nameOf(m state.ModelInfo) string {
 	return kit.Clean(m.Model)
 }
 
+// displayName is a model's display name: the catalog's, else Claude
+// Code's name of a Claude model id, else the id.
+func displayName(m state.ModelInfo) string {
+	if m.Display == "" {
+		if cm, ok := ccprompt.LookupClaudeModel(m.Model); ok {
+			return cm.Name
+		}
+	}
+	return nameOf(m)
+}
+
 func (p *Picker) build() {
 	p.rows = nil
 	def := p.defaultInfo()
-	ddesc := "Use the default model (currently " + nameOf(def) + ")"
+	// Claude Code 2.1.341 (live): "(currently Opus 5.5)", the model's
+	// display name.
+	ddesc := "Use the default model (currently " + displayName(def) + ")"
 	if pr := priceText(def); pr != "" {
 		ddesc += " · " + pr
 	}
