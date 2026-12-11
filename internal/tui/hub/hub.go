@@ -3146,6 +3146,15 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 		top = len(slash) + 1
 		bottom = append(append(append([]string{}, slash...), ""), bottom...)
 	}
+	if hgt < 12 && len(bottom) > hgt-1 {
+		// Claude Code 2.1.341 (live, captures cc-2.1.341/small): the
+		// screen's first row stays empty; the bottom rows are cut from
+		// their end (the footer, the lower rule, the input, the rule).
+		bottom = bottom[:max(hgt-1, 0)]
+		if cy >= 0 && 1+cy >= len(bottom) {
+			cy = -1
+		}
+	}
 	avail := max(hgt-len(bottom), 0)
 	if !h.peekOpen && cy >= 0 && (h.mode == "" || h.mode == "find") {
 		h.cur.x, h.cur.y, h.cur.ok = cx, avail+top+1+cy, true
@@ -3167,11 +3176,14 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 			}
 		}
 	}
+	scrollList := false
 	if nat, ok := h.naturalList(env, w, now); ok && len(peek) == 0 && h.mode != "form" && !h.helpOpen && len(head)+nat > avail {
 		// Claude Code 2.1.341 (live, hub-footer-menu.txt): a short list
 		// keeps its rows and the header gives way from the top, one
-		// row always left.
+		// row always left; a list taller than the rest scrolls to the
+		// selected row (captures cc-2.1.341/small).
 		head = clipHead(head, nh, nn, max(avail-nat, 1))
+		scrollList = nat > avail-1 && len(h.entries) > 0 && h.loneRow(h.syncSel()) == nil
 	} else if nn > 0 && hgt < 16 {
 		head = append(head[:len(head)-nn-2], "")
 	}
@@ -3189,6 +3201,9 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 		}
 	case h.helpOpen && room > 0:
 		list = h.helpView(env, w, room)
+	case scrollList && room > 0 && !h.peekOpen:
+		h.renY = -1
+		list = h.scrolledList(env, w, room, now)
 	case room > 0 && !(h.peekOpen && hgt < 24):
 		h.renY = -1
 		var rx int
@@ -3296,6 +3311,27 @@ func (h *Hub) header(env dialogs.Env, w, hgt int) (head []string, nh, nn int) {
 		}
 	}
 	return append(lines, ""), nh, nn
+}
+
+// scrolledList draws the whole list and keeps room rows of it around
+// the selected row, the row under it included, as Claude Code 2.1.341's
+// list scrolls on a short screen (`Working` / `❯ ✻ ok.` / empty).
+func (h *Hub) scrolledList(env dialogs.Env, w, room int, now time.Time) []string {
+	all, _ := h.listView(env, w, 1<<10, now)
+	vis := append([]string(nil), h.visible...)
+	if len(all) <= room {
+		return all
+	}
+	at := len(all) - 1
+	for i, l := range all {
+		if strings.HasPrefix(term.StripANSI(l), env.Glyphs.Prompt+" ") {
+			at = i
+			break
+		}
+	}
+	start := min(max(at+2-room, 0), len(all)-room)
+	h.visible = vis
+	return all[start : start+room]
 }
 
 // clipHead keeps the last n rows of the header block (an empty row, nh
