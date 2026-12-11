@@ -1,0 +1,9 @@
+extra-f1-*  (Claude Code 2.1.341, live 2026-12-11, isolated HOME/config,
+parity stub, dummy key). /reload-plugins, /reload-skills, /scroll-speed,
+/powerup, /recap, /heapdump, /team-onboarding, /insights, /debug,
+/remember, /list-agents typed while a turn ran a 60 s shell call: every
+one is queued (`❯ /name`, the last with `⎿ Queued · ctrl+x ctrl+s to send
+now`), none runs at once (class b). After the turn they run in typing
+order, each alone (extra-f1-extra-after*.txt); /scroll-speed and /powerup
+open their dialogs then, /recap then asks the model. sxh: the same (none
+is in midTurnCommands).
