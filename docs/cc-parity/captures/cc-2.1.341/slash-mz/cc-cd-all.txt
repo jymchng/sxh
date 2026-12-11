@@ -1,0 +1,50 @@
+
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-helper
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-otel
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-envset
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-hookenv
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-twofiles
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-automem
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-plainset
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-instr
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-skills
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-commands
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   Moving to a new directory:
+
+   /home/sxh-user1/.cache/slashmz/trustws/cc-all
+
+   This session hasn't worked here before. Is this a directory you created or one you trust?
+   Claude Code'll be able to read, edit, and execute files here.
+
+   ⚠ This directory pre-approves 1 tool permission in .claude/settings.json: Bash(rm:*)
+   ⚠ This directory configures hooks that run commands, declared in .claude/settings.json
+   These will apply to this session as soon as you move. Only proceed if you trust this configuration.
+   Trusting it loads .claude/settings.json.
+   Security guide
+
+   ❯ No, stay put
+     Yes, move here
+
+   enter to confirm · esc to cancel

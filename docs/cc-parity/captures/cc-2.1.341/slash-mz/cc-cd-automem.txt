@@ -1,0 +1,50 @@
+
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-hooks
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-local
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-status
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-perms
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-perms2
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-localperm
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-helper
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-otel
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-envset
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-hookenv
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/cc-twofiles
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/ccws
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   Moving to a new directory:
+
+   /home/sxh-user1/.cache/slashmz/trustws/cc-automem
+
+   This session hasn't worked here before. Is this a directory you created or one you trust?
+   Claude Code'll be able to read, edit, and execute files here.
+
+   Trusting it loads .claude/settings.json.
+   Security guide
+
+   ❯ No, stay put
+     Yes, move here
+
+   enter to confirm · esc to cancel

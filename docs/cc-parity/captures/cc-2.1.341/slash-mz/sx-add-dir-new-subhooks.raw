@@ -1,0 +1,50 @@
+  [38;5;246m⎿[39m  Did not add [1m/home/sxh-user1/.cache/slashmz/trustws/sx-localperm[0m as a working directory.
+
+[38;5;252m[48;5;235m❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-helper[39m
+[49m  [38;5;246m⎿[39m  Did not add [1m/home/sxh-user1/.cache/slashmz/trustws/sx-helper[0m as a working directory.
+
+[38;5;252m[48;5;235m❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-otel[39m
+[49m  [38;5;246m⎿[39m  Did not add [1m/home/sxh-user1/.cache/slashmz/trustws/sx-otel[0m as a working directory.
+
+[38;5;252m[48;5;235m❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-envset[39m
+[49m  [38;5;246m⎿[39m  Did not add [1m/home/sxh-user1/.cache/slashmz/trustws/sx-envset[0m as a working directory.
+
+[38;5;252m[48;5;235m❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-hookenv[39m
+[49m  [38;5;246m⎿[39m  Did not add [1m/home/sxh-user1/.cache/slashmz/trustws/sx-hookenv[0m as a working directory.
+
+[38;5;252m[48;5;235m❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-twofiles[39m
+[49m  [38;5;246m⎿[39m  Did not add [1m/home/sxh-user1/.cache/slashmz/trustws/sx-twofiles[0m as a working directory.
+
+[38;5;252m[48;5;235m❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-automem[39m
+[49m  [38;5;246m⎿[39m  Did not add [1m/home/sxh-user1/.cache/slashmz/trustws/sx-automem[0m as a working directory.
+
+[38;5;252m[48;5;235m❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-plainset[39m
+[49m  [38;5;246m⎿[39m  Did not add [1m/home/sxh-user1/.cache/slashmz/trustws/sx-plainset[0m as a working directory.
+
+[38;5;252m[48;5;235m❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-instr[39m
+[49m  [38;5;246m⎿[39m  Did not add [1m/home/sxh-user1/.cache/slashmz/trustws/sx-instr[0m as a working directory.
+
+[38;5;252m[48;5;235m❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-skills[39m
+[49m  [38;5;246m⎿[39m  Did not add [1m/home/sxh-user1/.cache/slashmz/trustws/sx-skills[0m as a working directory.
+
+[38;5;252m[48;5;235m❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-commands[39m
+[49m  [38;5;246m⎿[39m  Did not add [1m/home/sxh-user1/.cache/slashmz/trustws/sx-commands[0m as a working directory.
+
+[38;5;252m[48;5;235m❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/sx-all[39m
+[49m  [38;5;246m⎿[39m  Did not add [1m/home/sxh-user1/.cache/slashmz/trustws/sx-all[0m as a working directory.
+
+[38;5;252m[48;5;235m❯ /add-dir /home/sxh-user1/.cache/slashmz/sxws/subperms[39m
+[49m  [38;5;246m⎿[39m  [1m/home/sxh-user1/.cache/slashmz/sxws/subperms[0m is inside the current working directory
+     [1m/home/sxh-user1/.cache/slashmz/sxws[0m; skills, commands, and agents from additional directories are disabled in this
+     session, so nothing was loaded.
+
+[38;5;252m[48;5;235m❯ /add-dir /home/sxh-user1/.cache/slashmz/sxws/subhooks[39m
+[49m  [38;5;246m⎿[39m  [1m/home/sxh-user1/.cache/slashmz/sxws/subhooks[0m is inside the current working directory
+     [1m/home/sxh-user1/.cache/slashmz/sxws[0m; skills, commands, and agents from additional directories are disabled in this
+     session, so nothing was loaded.
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;246m❯[39m [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[39m [38;5;246m(shift+tab to cycle)[39m
+                   [38;5;246mModel "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs[39m

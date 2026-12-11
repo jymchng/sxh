@@ -1,0 +1,50 @@
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-plain
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-git
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-gitsub/sub
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/sxhome
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-mcp
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-mcpall
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-hooks
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-local
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-status
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Moving to a new directory:
+
+   /home/sxh-user1/.cache/slashmz/trustws/sx-perms
+
+   This session hasn't worked here before. Is this a directory you created or one you trust?
+   sxh'll be able to read, edit, and execute files here.
+
+   ⚠ This directory pre-approves 1 tool permission in .sxh/settings.json: Bash(rm:*)
+   These will apply to this session as soon as you move. Only proceed if you trust this configuration.
+   Trusting it loads .sxh/settings.json.
+   Security guide
+
+   ❯ No, stay put
+     Yes, move here
+
+   enter to confirm · esc to cancel
+                   Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs

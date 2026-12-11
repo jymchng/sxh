@@ -1,0 +1,50 @@
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-hooks
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-local
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-status
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-perms
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-perms2
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-localperm
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-helper
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-otel
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-envset
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-hookenv
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   Moving to a new directory:
+   /home/sxh-user1/.cache/slashmz/trustws/sx-twofiles
+
+   This session hasn't worked here before. Is this a directory you created or one you trust?
+   sxh'll be able to read, edit, and execute files here.
+
+   ⚠ This directory runs commands on the session's behalf (auth / header helpers), declared in
+   .sxh/settings.local.json
+   These will apply to this session as soon as you move. Only proceed if you trust this configuration.
+
+   Trusting it loads .sxh/settings.json and .sxh/settings.local.json.
+   Security guide
+
+   ❯ No, stay put
+     Yes, move here
+
+   enter to confirm · esc to cancel
+                   Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs

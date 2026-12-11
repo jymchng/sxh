@@ -1,0 +1,50 @@
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-perms
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-perms2
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-localperm
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-helper
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-otel
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-envset
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-hookenv
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-twofiles
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-automem
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-plainset
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-instr
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-skills
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-commands
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/trustws/sx-all
+  ⎿  Staying in /home/sxh-user1/.cache/slashmz/sxws
+
+❯ /cd /home/sxh-user1/.cache/slashmz/sxws/subperms
+  ⎿  Moved to /home/sxh-user1/.cache/slashmz/sxws/subperms
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+                   Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs

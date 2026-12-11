@@ -1,0 +1,50 @@
+
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-gitsub/sub
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-gitsub/sub as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/cchome
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/cchome as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-mcp
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-mcp as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-mcpall
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-mcpall as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-hooks
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-hooks as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-local
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-local as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-status
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-status as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-perms
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-perms as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-perms2
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-perms2 as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-localperm
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-localperm as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-helper
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-helper as a working directory.
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   Adding a new directory:
+
+   /home/sxh-user1/.cache/slashmz/trustws/cc-otel
+
+   This session hasn't worked here before. Is this a directory you created or one you trust?
+   Claude Code'll be able to read, edit, and execute files here. Its skills, commands, and agents load and can run
+   commands, and so can the git settings of its repository. Your answer holds for this session. Starting Claude Code
+   in this directory and trusting it there lasts, and covers its whole repository or everything below it.
+
+   Security guide
+
+   ❯ No, leave it out
+     Yes, add it
+
+   enter to confirm · esc to cancel
