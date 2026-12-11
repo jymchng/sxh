@@ -78,7 +78,11 @@ func (h *Hub) menuItems() []composer.MenuItem {
 	cmds := h.menuCommands()
 	items := make([]composer.MenuItem, 0, len(cmds))
 	for _, c := range cmds {
-		items = append(items, composer.MenuItem{Name: c.Name, Aliases: c.Aliases, Scope: c.Scope,
+		// Claude Code lists the user's and the project's commands first,
+		// then every other one by name, built-in or bundled alike (the
+		// composer's order: scoped groups before the unscoped prompt
+		// group).
+		items = append(items, composer.MenuItem{Name: c.Name, Aliases: c.Aliases, Scope: c.Scope, Prompt: true,
 			Description: c.Kind + " · " + firstLine(c.Description)})
 	}
 	return items

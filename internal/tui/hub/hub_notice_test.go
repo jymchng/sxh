@@ -22,7 +22,7 @@ func TestHubNoticeExpires(t *testing.T) {
 	e := env(term.Unicode)
 	h := New(Options{CanSubmit: true, CameFrom: "a", CameFromTitle: "idle one"})
 	h.SetOverview(entries(), "", t0, false)
-	key(h, e, "ctrl+x")
+	h.Toast("cannot remove the session you are attached to", t0)
 	const refusal = "cannot remove the session you are attached to"
 	if !strings.Contains(viewAt(h, t0.Add(7*time.Second)), refusal) {
 		t.Fatal("no refusal before 8 s")

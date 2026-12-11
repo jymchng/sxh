@@ -799,16 +799,66 @@ func TestHubNewFormTitleAndRun(t *testing.T) {
 	}
 }
 
-// HUB-10: "/" lists the hub commands; without worktree support /isolate
-// worktree is refused.
+// HUB-10, Claude Code 2.1.341 (live, hub-slash-*.txt): the "/" menu
+// lists the session's commands with their kind, above the input and in
+// place of the footer; /model, /effort and /fast are the view's own; a
+// skill is completed by Enter and started in a new session by the next;
+// any other command is refused with Claude Code's line and stays typed;
+// a name the menu does not know is a task. sxh's /isolate, /mode and /new
+// still run typed.
 func TestHubSlashMenu(t *testing.T) {
-	h, e := newHub(Options{})
+	cmds := []MenuCommand{
+		{Name: "my-skill", Kind: "skill", Description: "Mine.", Dispatch: true, Scope: "project"},
+		{Name: "add-dir", Description: "Add a working directory"},
+		{Name: "batch", Kind: "skill", Description: "Plan a large change", Dispatch: true},
+		{Name: "effort", Description: "Set the effort level"},
+		{Name: "help", Description: "Show help and available commands"},
+		{Name: "model", Description: "Set the AI model"},
+		{Name: "a-very-long-skill-name-for-width-test", Kind: "skill", Description: "Width test skill.", Dispatch: true},
+	}
+	h, e := newHub(Options{CanSubmit: true, Commands: func() []MenuCommand { return cmds }})
 	typeIn(h, e, "/")
-	out := plain(h.View(e, 100, 30))
-	for _, want := range []string{"/model", "/effort", "/mode", "/isolate", "/new"} {
+	view := h.View(e, 100, 30)
+	out := plain(view)
+	for _, want := range []string{
+		"  ❯ /my-skill                        skill · Mine.",
+		"    /add-dir                         command · Add a working directory",
+		"    /model                           model · Set model for new sessions from this window (not saved)",
+		"    …long-skill-name-for-width-test  skill · Width test skill.",
+	} {
 		if !strings.Contains(out, want) {
-			t.Fatalf("menu lacks %s:\n%s", want, out)
+			t.Fatalf("menu lacks %q:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "/isolate") || strings.Contains(out, "for shortcuts") {
+		t.Fatalf("menu lists sxh's own commands or keeps the footer:\n%s", out)
+	}
+	if last := strings.TrimSpace(view[len(view)-1]); !strings.HasPrefix(plain([]string{last}), "─") {
+		t.Fatalf("the menu is not above the input: last row %q", last)
+	}
+	// A refused command stays typed, with Claude Code's line.
+	h.in.Clear()
+	typeIn(h, e, "/help")
+	if m := kx(h, e, "enter"); m != nil {
+		t.Fatalf("/help emitted %#v", m)
+	}
+	if out := plain(h.View(e, 100, 30)); !strings.Contains(out, "/help isn't available in agent view. Open a session and run it there") || h.in.Value() != "/help" {
+		t.Fatalf("refusal: %q\n%s", h.in.Value(), out)
+	}
+	// A skill: Enter completes it, Enter again dispatches it.
+	h.in.Clear()
+	typeIn(h, e, "/bat")
+	if m := kx(h, e, "enter"); m != nil || h.in.Value() != "/batch" {
+		t.Fatalf("first enter: %#v %q", m, h.in.Value())
+	}
+	m := kx(h, e, "enter")
+	if d, ok := m.(DispatchIntent); !ok || d.Command != "batch" || d.Text != "/batch" {
+		t.Fatalf("second enter: %#v", m)
+	}
+	// An unknown name is a task.
+	typeIn(h, e, "/nothing-like-it")
+	if d, ok := kx(h, e, "enter").(DispatchIntent); !ok || d.Text != "/nothing-like-it" || d.Command != "" {
+		t.Fatalf("unknown name: %#v", d)
 	}
 	h.in.Clear()
 	typeIn(h, e, "/isolate worktree")

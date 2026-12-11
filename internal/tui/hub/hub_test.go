@@ -520,23 +520,60 @@ func TestCursorOnInputRowWithHint(t *testing.T) {
 	}
 }
 
-// Ctrl+X on the session the user came from never arms a removal that the
-// app refuses: an idle one says so at once, and a second press does not
-// remove it.
-func TestStopOnCameFromSessionNeverArchives(t *testing.T) {
+// HUB-12, Claude Code 2.1.341 (live, hub-remove-own.txt): Ctrl+X works on
+// the session the view was opened from too. The first press arms it
+// (`ctrl+x to confirm`), the second asks the app to remove it; once the
+// app removed it the row leaves, nothing is attached any more, and Esc
+// leaves sxh naming the session to resume.
+func TestStopOnCameFromSessionRemovesIt(t *testing.T) {
 	e := env(term.Unicode)
-	h := New(Options{CanSubmit: true, CameFrom: "a", CameFromTitle: "idle one"})
+	h := New(Options{CanSubmit: true, CameFrom: "a", CameFromTitle: "idle one", Attached: "a"})
 	h.SetOverview(entries(), "", t0, false)
 	if h.Selected() != "a" {
 		t.Fatalf("selected %q", h.Selected())
 	}
-	for i := 0; i < 2; i++ {
-		if m := key(h, e, "ctrl+x"); m != nil {
-			t.Fatalf("ctrl+x #%d on the attached session emitted %#v", i+1, m)
-		}
+	if out := plain(h.View(e, 100, 24)); !strings.Contains(out, "enter to return · space to reply · ctrl+x to remove · ? for shortcuts") {
+		t.Fatalf("footer of the attached session:\n%s", out)
 	}
-	if !strings.Contains(strings.Join(h.View(e, 80, 24), "\n"), "cannot remove the session you are attached to") {
-		t.Fatal("no refusal hint on the attached session")
+	if m := key(h, e, "ctrl+x"); m != nil {
+		t.Fatalf("ctrl+x #1 on an idle attached session emitted %#v", m)
+	}
+	if out := plain(h.View(e, 100, 24)); !strings.Contains(out, "ctrl+x again to remove") || !strings.Contains(out, "ctrl+x to confirm") {
+		t.Fatalf("first press did not arm:\n%s", out)
+	}
+	m := key(h, e, "ctrl+x")
+	if d, ok := m.(DeleteIntent); !ok || d.SessionID != "a" {
+		t.Fatalf("ctrl+x #2 emitted %#v, want DeleteIntent for a", m)
+	}
+	h.RemovedOwn("a")
+	es := entries()
+	h.SetOverview(es, "", t0, false) // the overview may still list it
+	if out := plain(h.View(e, 100, 24)); strings.Contains(out, es[0].Name) || strings.Contains(out, "enter to return") {
+		t.Fatalf("the removed session is still listed:\n%s", out)
+	}
+	if l, ok := key(h, e, "esc").(LeaveIntent); !ok || !l.Quit || l.Removed != "a" {
+		t.Fatalf("esc after the removal: %#v", l)
+	}
+}
+
+// Leaving sxh from the agents view (Ctrl+C twice, /exit) prints no
+// resume line (Claude Code 2.1.341, live).
+func TestLeaveFromViewIsSilent(t *testing.T) {
+	e := env(term.Unicode)
+	h := New(Options{CanSubmit: true, CameFrom: "a", Attached: "a"})
+	h.SetOverview(entries(), "", t0, false)
+	h.Interrupt(e)
+	_, cmd := h.Interrupt(e)
+	if cmd == nil {
+		t.Fatal("ctrl+c twice did nothing")
+	}
+	if l, ok := cmd().(LeaveIntent); !ok || !l.Quit || !l.Silent {
+		t.Fatalf("ctrl+c twice: %#v", l)
+	}
+	h, e = newHub(Options{CanSubmit: true, CameFrom: "a", Attached: "a"})
+	typeIn(h, e, "/exit")
+	if l, ok := kx(h, e, "enter").(LeaveIntent); !ok || !l.Quit || !l.Silent {
+		t.Fatalf("/exit: %#v", l)
 	}
 }
 
