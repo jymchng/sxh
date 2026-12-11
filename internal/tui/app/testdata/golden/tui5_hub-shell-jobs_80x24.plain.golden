@@ -1,5 +1,5 @@
 2 working · 5 completed · refreshing every 2s
-new: default model · default effort · /home/dev/src/calc · shared workspace
+new: default model · default effort · /home/dev/src/calc · new worktree
 
   Working
 ❯ · ! for i in $(seq 1 600); do echo w1 $i;…  w1 14                          14s

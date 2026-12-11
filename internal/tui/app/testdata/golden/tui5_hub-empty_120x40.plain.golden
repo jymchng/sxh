@@ -1,12 +1,12 @@
 sxh agents · sxh v0.1.0 · sxh-daemon v0.1.0
-new: default model · default effort · /home/dev/src/calc · shared workspace
+new: default model · default effort · /home/dev/src/calc · new worktree
 nothing running · refreshing every 2s
 
   Needs input
   Sessions that have a question or need your decision land here
 
   Working
-  Sessions at work, even after you exit
+  Sessions at work, even after you exit. New ones default to a git worktree
 
   Completed
   Finished sessions wait here for you to review
