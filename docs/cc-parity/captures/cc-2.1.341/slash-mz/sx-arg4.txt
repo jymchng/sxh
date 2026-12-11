@@ -1,0 +1,50 @@
+  · **Bash: `[This command modified N files you've previously read: … Call Read before editing.]`** after a command that looks like it rewrites files (Claude
+  Code 2.1.341's WRITE_COMMAND_MARKERS: `--write`, `--fix`, `sed -i`, `black`, `go fmt`, …), naming the read files changed on disk since (TOOL-118).
+  · **Line breaks in answers** stay line breaks, as Claude Code draws them; sxh joined single lines into one paragraph (REND-29). While answer text streams no
+  spinner row is drawn, as in Claude Code (checked live).
+  · **Wording:** `⎿  Interrupted · What should sxh do instead?` (it said "the agent"; Claude Code says "Claude").
+
+❯ /resume
+  ⎿  Resume cancelled
+
+❯ /terminal-setup
+  ⎿  Terminal setup can't run from xterm-256color.
+
+     This command sets up Shift+Enter for multi-line prompts.
+     You can already use backslash (\) + return to add newlines.
+
+     To set up the shortcut (optional):
+     1. Exit tmux/screen temporarily
+     2. Run /terminal-setup directly in one of these terminals:
+        • IDE: VSCode, Cursor, Devin Desktop, Zed
+        • Other: Alacritty
+     3. Return to tmux/screen - settings will persist
+
+     iTerm2, WezTerm, Ghostty, Kitty, Warp, and Windows Terminal support Shift+Enter natively.
+
+❯ /vim
+  ⎿  /vim moved → Editor mode in /config
+
+❯ /mcp
+  ⎿  No MCP servers loaded. If you just added one, restart sxh. If you declined a project's server, run sxh mcp reset-project-choices first. sxh doctor finds
+     config problems. To add one, run sxh mcp --help or see https://github.com/jymchng/sxh/blob/main/docs/extensions.md#mcp-servers
+
+❯ /model xyz-unknown
+  ⎿  Set model to xyz-unknown and saved as your default for new sessions
+
+❯ /rename my-name
+  ⎿  Session renamed to: my-name
+
+❯ /output-style Concise
+  ⎿  Output style set to Concise
+
+❯ /output-style nope
+  ⎿  Unknown output style "nope". Available styles: default, Proactive, Concise, Explanatory, Learning
+
+  Planning: ~/.sxh/plans/peppy-enchanting-map.md
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── my-name ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ plan mode on (shift+tab to cycle)
+  Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs · Model "xyz-unknown" isn't recognized · context assume…

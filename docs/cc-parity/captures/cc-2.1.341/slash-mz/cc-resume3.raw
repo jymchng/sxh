@@ -1,0 +1,50 @@
+
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/memory[39m [49m
+[38;5;246m  ⎿  [39mClosed memory
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/output-style[39m
+[38;5;246m[49m  ⎿  [39mOutput style: default
+
+     Available styles:
+     - default (current)
+     - Proactive: Claude executes immediately, minimizes interruptions, and prefers action over planning
+     - Concise: Claude responds tersely, leading with results and skipping preamble and narration
+     - Explanatory: Claude explains its implementation choices and codebase patterns
+     - Learning: Claude pauses and asks you to write small pieces of code for hands-on practice
+
+     Usage: /output-style <style>
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/plan[39m
+[38;5;246m[49m  ⎿  [39mTurned on plan mode
+
+[38;5;246m∷[39m [3m[38;5;246mSee the full changelog at: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md[0m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/resume[39m [49m
+[38;5;246m  ⎿  [39mResume cancelled
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/scroll-speed[39m
+[38;5;246m[49m  ⎿  [39mScroll speed unchanged
+
+[38;5;246m[48;5;237m❯ [38;5;231mhello[39m
+
+[38;5;231m[49m●[39m OK.
+
+[38;5;246m✻[39m [38;5;246mChurned for 7s · done 4:22 AM[39m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/resume[39m [49m
+[38;5;246m  ⎿  [39mResume cancelled
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/resume[39m [49m
+[38;5;246m  ⎿  [39mResume cancelled
+
+[38;5;246m∷[39m [3m[38;5;246mAutocompact is on auto, near 400k, for your 1M models · /autocompact to change[0m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mResume session[0m
+
+  [38;5;246m⌕ type to search[39m
+    [38;5;246mccws[39m
+
+  [38;5;246mNo sessions in this project yet[39m
+
+  [38;5;246mctrl+a to show all projects · ctrl+b to only show current branch · esc to close[39m

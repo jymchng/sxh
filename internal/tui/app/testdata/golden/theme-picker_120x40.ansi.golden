@@ -12,13 +12,14 @@
 
 
 
+
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mTheme[m
 
-  Choose the text style that looks best with your terminal
+  [38;5;243mChoose the text style that looks best with your terminal[m
 
       Auto (match terminal)
-    ✔ Dark mode
+    [38;5;28m✔[m Dark mode
   [38;5;25m❯[m   [38;5;25mLight mode[m
       Dark mode (colorblind-friendly)
       Light mode (colorblind-friendly)
@@ -29,12 +30,11 @@
       New custom theme…
 
   [38;5;251m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
-  [2m 1   function greet() {[m
-  [38;5;160;48;5;224m 2 - [m[48;5;224m  console.log("Hello, [m[48;5;217mWorld[m[48;5;224m!");[m[48;5;224m                                                                                [m
-  [38;5;28;48;5;194m 2 + [m[48;5;194m  console.log("Hello, [m[48;5;157msxh[m[48;5;194m!");[m[48;5;194m                                                                                  [m
-  [2m 3   }[m
+  [2m 1 [m [94mfunction[m greet() {
+  [38;5;160;48;5;224m 2 -[m[48;5;224m  console.log("Hello, World!");[m[48;5;224m                                                                                 [m
+  [38;5;28;48;5;194m 2 +[m[48;5;194m  [m[48;5;194mconsole[m[48;5;194m.[m[48;5;194mlog[m[48;5;194m([m[48;5;194m"[m[48;5;194mHello[m[48;5;194m,[m[48;5;194m [m[31;48;5;157msxh[m[48;5;194m![m[48;5;194m"[m[48;5;194m);[m[48;5;194m                                                                                   [m
+  [2m 3 [m }
   [38;5;251m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
-   [38;5;136m● accent[m  [38;5;28m✔ success[m  [38;5;161m✘ error[m  [38;5;136m⚠ warning[m  [38;5;25msuggestion[m  [94mfunc[m [33mmain[m [31m"text"[m  [38;5;243msubtle[m
-  [38;5;243mSyntax theme: Monokai Extended (ctrl+t to disable)[m
+   [38;5;243mSyntax theme: Monokai Extended (ctrl+t to disable)[m
 
-  [38;5;243menter to select and save · esc to cancel[m
+  [38;5;243m↑/↓ to navigate · enter to select · esc to cancel[m

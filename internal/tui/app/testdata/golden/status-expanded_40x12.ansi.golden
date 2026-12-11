@@ -1,11 +1,11 @@
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mSettings[m [1;38;5;16;48;5;153m Status [m  Config   Usage  
-  Version:            0.1.0
-  Session name:       calc-mod
-  Session ID:         ses-1
-  Session kind:       interactive
-  cwd:                /home/dev/src/calc
-  Additional director…~/src/shared
+  [1mVersion:[m            0.1.0
+  [1mSession name:[m       calc-mod
+  [1mSession ID:[m         ses-1
+  [1mSession kind:[m       interactive
+  [1mcwd:[m                /home/dev/src/calc
+  [1mAdditional directories:[m ~/src/shared
 
   [38;5;246m↓ 8 more[m
 

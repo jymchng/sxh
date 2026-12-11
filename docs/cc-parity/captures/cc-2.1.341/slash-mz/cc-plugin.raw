@@ -1,0 +1,50 @@
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/sandbox foo[39m
+[38;5;246m[49m  ⎿  [38;5;131mUnknown subcommand "foo". Available: exclude[39m
+
+[38;5;220m∷[39m [3m[38;5;246mUnknown command: /version[0m
+
+[38;5;220m∷[39m [3m[38;5;246mUnknown command: /stop. Did you mean /loop?[0m
+
+[38;5;220m∷[39m [3m[38;5;246m/skill-doctor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.[0m
+
+[38;5;220m∷[39m [3m[38;5;246mUnknown command: /session[0m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/mobile[39m
+
+[38;5;246m❯[39m [38;5;231m/radio[39m
+[38;5;246m[49m  ⎿  [39mCouldn't open the browser. Listen at: ]8;id=12ysijz;https://clau.de/radio\https://clau.de/radio]8;;\
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/stickers[39m
+[38;5;246m[49m  ⎿  [39mClaude Code sticker pack
+     [2mAll claimed for now. Thanks for the love.[0m
+
+[38;5;220m∷[39m [3m[38;5;246m/privacy-settings needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.[0m
+
+[38;5;220m∷[39m [3m[38;5;246m/upgrade needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.[0m
+
+[38;5;220m∷[39m [3m[38;5;246m/voice needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.[0m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/memory[39m [49m
+[38;5;246m  ⎿  [39mOpened ~/.claude/CLAUDE.md
+
+     [2m▎[0m [3mTo use a different editor, set the $EDITOR or $VISUAL environment variable.[0m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/model[39m
+[38;5;246m[49m  ⎿  [39mSet model to [38;5;153mSonnet 5.5[39m for this session only with [38;5;153mhigh[39m effort · couldn't confirm it was saved as your default (~/.claude/settings.json is still being
+     written)
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/plugin[39m
+[49m
+[38;5;246m[48;5;237m❯[39m [38;5;231m/powerup[39m [49m
+[38;5;246m  ⎿  [39mPower-ups closed
+
+[38;5;246m∷[39m [3m[38;5;246mSee the full changelog at: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md[0m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mPlugins[0m [1m[38;5;16m[48;5;153m Discover [0m  Installed   Built-in   Marketplaces   Errors
+
+  [38;5;220m⚠[39m [38;5;220mCouldn't load marketplace 'anthropic-plugin-directory': Anthropic Directory is unavailable: it could not be reached; check your network connection.[39m
+
+  [38;5;246mNo plugins to show until the Anthropic Directory loads.[39m
+
+  [38;5;246m←/→ to switch · esc to close[39m

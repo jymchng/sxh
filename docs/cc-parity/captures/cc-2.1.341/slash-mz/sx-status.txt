@@ -1,0 +1,50 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashmz/sxws
+
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt injection before executing, runs the ones
+▎ it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+❯ /plugin
+
+❯ /powerup
+  ⎿  Power-ups closed
+
+❯ /memory
+  ⎿  Closed memory
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  Version:            0.1.82
+  Session name:       sxws-1211-0342
+  Session ID:         ses_43e623be9fb06d1803a8b7b1
+  Session kind:       interactive
+  cwd:                /home/sxh-user1/.cache/slashmz/sxws
+  Anthropic base URL: http://127.0.0.1:35673
+
+  Model:              gpt-6-luna
+  Setting sources:    User settings
+  Auto mode server:   Enabled
+
+  ←/→ to switch · ↑/↓ to scroll · esc to close
+                                                           Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs

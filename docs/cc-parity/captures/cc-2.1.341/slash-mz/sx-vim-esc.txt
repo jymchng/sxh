@@ -1,0 +1,50 @@
+  Code; the screen still shows the text alone. An integer parameter given a string says "expected as `number`". A call to Glob or Grep, off in the session, gets
+  Claude Code's hint to use `find` or `grep` through Bash.
+  · **`Shell:` in the environment message, and the shell of Bash commands, as Claude Code 2.1.341** (live, TOOL-120). The line is always there (`Shell: bash`
+  without `$SHELL`; it was left out) and names the shell commands run in, with `(login shell: dash)` when `$SHELL` names another program. The shell is found as
+  Claude Code finds it: CLAUDE_CODE_SHELL, then `$SHELL`, when they name bash or zsh (`zsh-5.9`, `mybash2` included); else zsh or bash on PATH and in the usual
+  folders, bash first when `$SHELL` names bash, zsh first otherwise.
+  · **Read sizes a large file as Claude Code 2.1.341** (live, TOOL-20). A text (or a notebook's cells) whose estimate is over a quarter of the 25000-token cap
+  is counted with the provider's `count_tokens` (Anthropic providers; the request is Claude Code's), and the first page of a whole-file read over the cap is cut
+  where Claude Code cuts it (7001 lines counted at 42743 tokens: lines 1-3480; sxh's estimate cut at 3721). The `[Truncated: PARTIAL view — …]` banner names the
+  absolute path and goes after the tool result as a mid-conversation system message, as Claude Code sends it; it was appended to the result. The estimate is
+  Claude Code's (UTF-16 length / 4, rounded), used when the count fails and on OpenAI-compatible providers, which have no token counting
+  (docs/differences-from-cc.md).
+  · **Edit and Write on a file never read, as Claude Code 2.1.341** (live, TOOL-01). An existing file the session has not read is changed after the permission
+  prompt (it was refused with `File has not been read yet`); a Write after a Read cut at the token cap is still refused. Edit's result says `(file state is
+  current in your context — no need to Read it back)` only when the session held the whole file; an Edit that creates a file says `The file … has been updated
+  successfully.`. `cat <file>` through Bash counts as a whole read.
+  · **Bash: `[This command modified N files you've previously read: … Call Read before editing.]`** after a command that looks like it rewrites files (Claude
+  Code 2.1.341's WRITE_COMMAND_MARKERS: `--write`, `--fix`, `sed -i`, `black`, `go fmt`, …), naming the read files changed on disk since (TOOL-118).
+  · **Line breaks in answers** stay line breaks, as Claude Code draws them; sxh joined single lines into one paragraph (REND-29). While answer text streams no
+  spinner row is drawn, as in Claude Code (checked live).
+  · **Wording:** `⎿  Interrupted · What should sxh do instead?` (it said "the agent"; Claude Code says "Claude").
+
+❯ /resume
+  ⎿  Resume cancelled
+
+❯ /terminal-setup
+  ⎿  Terminal setup can't run from xterm-256color.
+
+     This command sets up Shift+Enter for multi-line prompts.
+     You can already use backslash (\) + return to add newlines.
+
+     To set up the shortcut (optional):
+     1. Exit tmux/screen temporarily
+     2. Run /terminal-setup directly in one of these terminals:
+        • IDE: VSCode, Cursor, Devin Desktop, Zed
+        • Other: Alacritty
+     3. Return to tmux/screen - settings will persist
+
+     iTerm2, WezTerm, Ghostty, Kitty, Warp, and Windows Terminal support Shift+Enter natively.
+
+❯ /vim
+  ⎿  /vim moved → Editor mode in /config
+
+  Planning: ~/.sxh/plans/peppy-enchanting-map.md
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ plan mode on (shift+tab to cycle)
+                                                           Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs

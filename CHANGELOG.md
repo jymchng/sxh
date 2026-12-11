@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Slash commands m–z as Claude Code 2.1.341** (checked live side by side, CMD-90 to CMD-102; docs/cc-parity/commands-audit.md §11).
+  - Command output is drawn with Claude Code's Markdown: `code` in the suggestion colour, bold, italic and `▎` quotes, the line layout kept; failures stay plain.
+  - Dialog titles are bold; a tab header's selected tab is bold black on the suggestion colour, bold reverse once the focus moves below it.
+  - `/memory`: Claude Code's list (`Auto-memory  on`, the files with their notes beside or under them, `· L` imports), the focus on the last file opened, ↑ to the toggle, the folder opened with the system opener.
+  - `/model`: the picker's colours and `↑/↓ to navigate` hint, a ✔ for the session model ANTHROPIC_MODEL sets, `/model default` names the model (`Opus 5.5 (default)`) and adds `ANTHROPIC_MODEL is set to …` when the variable overrides the saved default.
+  - `/permissions`: the header has the focus first, ↓/↑ move between it and the list, `⌕ type to search` (type to search, `esc to clear`, `No rules match "x"`); no `Mode:` line.
+  - `/resume`: the one-row search, the project's folder name, the current session no longer listed, Claude Code's hints (ctrl+w only with worktree sessions).
+  - `/stats`: Overview and Models sub-tabs (↓ to reach them, ←/→ to switch, r for the dates, ctrl+s copies the stats as text), month names over the week each month starts in, model names as Claude Code writes them.
+  - `/status`, `/usage`, `/cost`: bold labels in Claude Code's column, `0 lines added, 0 lines removed` before any edit, the wall time counted from when this client attached, `↑/↓ to scroll` only when the tab overflows.
+  - `/theme`: Claude Code's preview diff (highlighted added line, no colour-sample row) and hint; `/powerup`: aligned taglines, `/rewind, esc twice`; `/scroll-speed`: `Terminal:`; `/skills` no longer lists the bundled skills; `/workflow-authoring`'s menu line; the output styles' descriptions; the argument hint after an alias.
+  - `/vim` is gone (Claude Code 2.1.341: unknown command; the editor mode is in `/config`), and plan mode no longer draws a `Planning: <file>` row above the prompt.
+  - `/workflows` says "Ask the model to run a workflow…" and shows `Dynamic workflows dialog dismissed` only when closed while a turn runs.
+
 ## v0.1.82 — 2026-12-11 — Tools as Claude Code 2.1.341: editing unread files, truncated reads with count_tokens, tool-result order and tool_use_error, the Shell line; soft line breaks; "What should sxh do instead?"
 
 - **Tool results on the wire as Claude Code 2.1.341 sends them** (live, TOOL-119). The `tool_result` keys keep Claude Code's order (a failed call: `type, content, is_error, tool_use_id`; a result: `tool_use_id, type, content`). A call refused before it ran (its input does not fit, or the tool's own checks: "String to replace not found", "File has not been read yet", a blocked `sleep`, a page range) reaches the model wrapped in `<tool_use_error>`, as in Claude Code; the screen still shows the text alone. An integer parameter given a string says "expected as `number`". A call to Glob or Grep, off in the session, gets Claude Code's hint to use `find` or `grep` through Bash.

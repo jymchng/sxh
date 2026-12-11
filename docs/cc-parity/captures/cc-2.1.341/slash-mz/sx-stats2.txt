@@ -1,0 +1,50 @@
+
+❯ /output-style nope
+  ⎿  Unknown output style "nope". Available styles: default, Proactive, Concise, Explanatory, Learning
+
+❯ /model default
+  ⎿  Set model to claude-opus-5-5 (default) and saved as your default for new sessions
+
+❯ /powerup
+  ⎿  Power-ups closed
+
+❯ /sandbox status
+  ⎿  Unknown subcommand "status". Available: exclude
+
+❯ hello
+
+● OK.
+
+✻ Scribbled for 4s · done 5:31 AM
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+      Dec Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec
+      ····················································
+  Mon ····················································
+      ····················································
+  Wed ····················································
+      ····················································
+  Fri ···················································█
+      ···················································
+
+      Less ░ ▒ ▓ █ More
+
+  All time · Last 7 days · Last 30 days
+
+  Favorite model: claude-opus-5-5     Total tokens: 110
+
+  Sessions: 1                     Longest session: 0s
+  Active days: 1/1                Longest streak: 1 day
+  Most active day: Dec 11         Current streak: 1 day
+  Input 100 · Output 10 · Cache read 0 · Cache write 0
+
+  Models
+
+  claude-opus-5-5 100%
+    In: 100 · Out: 10
+    Cache: 0 read · 0 write
+
+  r to cycle dates · ←/→ to switch · ↑/↓ to scroll · esc to close
+  Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs · Model "xyz-unknown" isn't recognized · context assume…

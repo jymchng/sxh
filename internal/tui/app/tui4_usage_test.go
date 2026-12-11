@@ -135,10 +135,10 @@ func TestUsageTabsAndAliases(t *testing.T) {
 	if f.topID() != cfgdlg.ID || f.m.dlg.Get(cfgdlg.ID).(*cfgdlg.Dialog).Current() != "Usage" {
 		t.Fatalf("/cost top %q", f.topID())
 	}
-	f.mustContain("Session", "Estimated cost:        $0.0092", "Total duration (API):  4s",
-		"Total duration (wall): 9s", "Total code changes:    12 lines added, 3 lines removed",
+	f.mustContain("Session", "Estimated cost:         $0.0092", "Total duration (API):   4s",
+		"Total duration (wall):  9s", "Total code changes:     12 lines added, 3 lines removed",
 		"Usage by model:", "         gpt-6-luna:  1.2k input, 340 output, 5k cache read, 0 cache write ($0.0092)",
-		"Prompt cache (main):   3 requests · 81% of input tokens from cache · 1 miss (last 1m 0s ago — likely cause: tool",
+		"Prompt cache (main):    3 requests · 81% of input tokens from cache · 1 miss (last 1m 0s ago — likely cause: tool",
 		"definitions changed (+2/-0), 4.2k tokens re-cached) · warm (5m TTL, last activity 2m 0s ago)",
 		"Spend limit · Shown once your gateway reports one")
 	var p struct {
@@ -162,8 +162,8 @@ func TestUsageOmitsAbsentLines(t *testing.T) {
 	}, "usage")
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/usage")
-	f.mustContain("Estimated cost:        $0.0000", "Total code changes:    not reported",
-		"Usage:                 0 input, 0 output, 0 cache read, 0 cache write")
+	f.mustContain("Estimated cost:         $0.0000", "Total code changes:     0 lines added, 0 lines removed",
+		"Usage:                  0 input, 0 output, 0 cache read, 0 cache write")
 	f.mustNotContain("Prompt cache", "Stats")
 }
 
@@ -194,20 +194,40 @@ func TestStatsTab(t *testing.T) {
 	if d := f.m.dlg.Get(cfgdlg.ID).(*cfgdlg.Dialog); d.Current() != "Stats" {
 		t.Fatalf("/stats tab %q", d.Current())
 	}
-	f.mustContain("All time", "Last 7 days", "Last 30 days", "Favorite model: gpt-6-luna", "Total tokens: 105k",
+	// Claude Code 2.1.341 (live): the Overview and Models sub-tabs, the
+	// header focused first.
+	f.mustContain(" Overview   Models", "All time", "Last 7 days", "Last 30 days", "Favorite model: gpt-6-luna", "Total tokens: 105k",
 		"Sessions: 4", "Longest session: 1h 30m", "Active days: 2/7", "Longest streak: 2 days",
 		"Most active day: Dec 2", "Current streak: 0 days",
-		"Input 90k · Output 12k · Cache read 3k · Cache write 0", "Less", "More", "Models", "Tokens per day",
-		"In: 90k · Out: 12k", "Cache: 3k read · 0 write")
+		"Input 90k · Output 12k · Cache read 3k · Cache write 0", "Less", "More",
+		"↓ to navigate · ←/→ to switch · esc to close")
+	f.mustNotContain("Tokens per day")
 	var p map[string]any
 	lastParams(t, f.link, "runtime.usage", &p)
 	if p["stats"] != true || p["since"] != nil {
 		t.Fatalf("params %v", p)
 	}
+	f.typeText("r") // the header has the focus: nothing
+	lastParams(t, f.link, "runtime.usage", &p)
+	if p["since"] != nil {
+		t.Fatalf("r on the header: params %v", p)
+	}
+	f.key("down")
+	f.mustContain("↑ to navigate · ←/→ to switch · r to cycle dates · ctrl+s to copy · esc to close")
 	f.typeText("r")
 	lastParams(t, f.link, "runtime.usage", &p)
 	if p["since"] != "7d" {
 		t.Fatalf("r: params %v", p)
+	}
+	f.key("right")
+	f.mustContain("Tokens per day", "● gpt-6-luna (100%)", "In: 90k · Out: 12k", "Cache: 3k read · 0 write")
+	if d := f.m.dlg.Get(cfgdlg.ID).(*cfgdlg.Dialog); d.Current() != "Stats" {
+		t.Fatalf("→ on the sub-tabs left Stats: %q", d.Current())
+	}
+	f.key("up")
+	f.key("right")
+	if d := f.m.dlg.Get(cfgdlg.ID).(*cfgdlg.Dialog); d.Current() == "Stats" {
+		t.Fatal("→ on the header kept Stats")
 	}
 	// No sessions yet.
 	g := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
@@ -390,8 +410,8 @@ func TestStatusUsageTab(t *testing.T) {
 	f.command("/config")
 	f.key("tab")
 	// Without the usage gate: the totals usage.recorded carries.
-	f.mustContain("Session", "Estimated cost:        $0.0000 (costs may be inaccurate due to usage of unknown models)",
-		"Prompt cache (main):   1 request · 0% of input tokens from cache · no misses · no prompt caching reported by the API")
+	f.mustContain("Session", "Estimated cost:         $0.0000 (costs may be inaccurate due to usage of unknown models)",
+		"Prompt cache (main):    1 request · 0% of input tokens from cache · no misses · no prompt caching reported by the API")
 }
 
 func compactionItem(automatic bool) *state.Item {

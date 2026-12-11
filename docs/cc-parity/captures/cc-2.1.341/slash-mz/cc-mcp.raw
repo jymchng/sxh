@@ -1,0 +1,50 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.341[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mSonnet 5.5 with high effort · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/home/sxh-user1/.cache/slashmz/ccws[39m
+
+  [38;5;114m✔ Using flicker-free rendering[38;5;246m · if you want to go back, use /tui classic[39m
+  [38;5;246m  · Click to move your cursor in the text input[39m
+  [38;5;246m  · Click to expand collapsed tool results[39m
+  [38;5;246m  · By default, text auto-copies when you select it (/config to change)[39m
+  [38;5;246m  · Hold Shift while selecting to use your terminal's native copy instead[39m
+
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/clear[39m
+
+[38;5;246m❯[39m [38;5;231m/resume[39m [49m
+[38;5;246m  ⎿  [39mResume cancelled
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/terminal-setup[39m
+[38;5;246m[49m  ⎿  [39mTerminal setup can't run from xterm-256color.
+
+     This command sets up Shift+Enter for multi-line prompts.
+     [2mYou can already use backslash (\) + return to add newlines.[0m
+
+     To set up the shortcut (optional):
+     1. Exit tmux/screen temporarily
+     2. Run /terminal-setup directly in one of these terminals:
+        • IDE: VSCode, Cursor, Devin Desktop, Zed
+        • Other: Alacritty
+     3. Return to tmux/screen - settings will persist
+
+     [2miTerm2, WezTerm, Ghostty, Kitty, Warp, and Windows Terminal support Shift+Enter natively.[0m
+
+[38;5;220m∷[39m [3m[38;5;246mUnknown command: /vim[0m
+
+
+
+
+
+
+
+
+  [38;5;153m❯ /[1mmcp[0m[38;5;153m                        Manage [1mMCP[0m[38;5;153m servers[39m
+  [38;5;246m  /fewer-permission-prompts   Pre-approve safe read-only commands based on your usage[39m
+  [38;5;246m  /doctor                     Health-check your setup and fix issues: installation, unused extensions, duplicated or bloated memory files, slow hooks,[39m
+                                [38;5;246mupdates, permissions[39m
+  [38;5;246m  /claude-api                 Build and debug apps that use the Claude API[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [38;5;153m/mcp[7m[39m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;73m⏸ plan mode on[38;5;246m (shift+tab to cycle)[39m

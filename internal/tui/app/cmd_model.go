@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -773,7 +775,7 @@ func (m *Model) switchModel(args string, l modelList) tea.Cmd {
 		if withEffort {
 			tail += " with " + effortWord(effort) + " effort"
 		}
-		text, rec := "Set model to "+shown+tail, "Set model to "+codeSpan(shown)+tail
+		text, rec := "Set model to "+shown+tail, "Set model to "+codeSpan(shown)+tail+modelEnvNote(save != nil)
 		// While a turn runs the notice shows the name without the code
 		// span (Claude Code 2.1.341: "Set model to Sonnet 5.5 and saved
 		// as your default for new sessions").
@@ -785,16 +787,29 @@ func (m *Model) switchModel(args string, l modelList) tea.Cmd {
 	})
 }
 
+// modelEnvNote is Claude Code 2.1.341's second line when a saved default
+// is overridden by the environment (live: "ANTHROPIC_MODEL is set to
+// `gpt-6-luna` — new sessions use that while it is set"); sxh-daemon
+// gives ANTHROPIC_MODEL (SXH_ANTHROPIC_MODEL) the same precedence.
+func modelEnvNote(saved bool) string {
+	if !saved {
+		return ""
+	}
+	for _, n := range envx.Names("ANTHROPIC_MODEL") {
+		if v := strings.TrimSpace(os.Getenv(n)); v != "" {
+			return "\n     " + n + " is set to " + codeSpan(kit.Clean(v)) + " — new sessions use that while it is set"
+		}
+	}
+	return ""
+}
+
 // resetModel is `/model default`: the session goes back to the daemon's
 // default model and the model setting is removed, as Claude Code's
 // default (model null) does.
 func (m *Model) resetModel(args string, l modelList) tea.Cmd {
 	changes := map[string]any{"provider": l.Default.Provider, "model": l.Default.Model}
-	shown := l.Default.Model
-	if info, ok := state.FindModel(l.Models, l.Default.Provider, l.Default.Model); ok {
-		shown = displayName(info)
-	}
-	shown += " (default)"
+	// Claude Code names the model ("Opus 5.5 (default)").
+	shown := headerModelName(l.Models, l.Default.Provider, l.Default.Model) + " (default)"
 	return m.configureThen(changes, func(m *Model) tea.Cmd {
 		feature[modelPickState](m, "modelpick").sessionOnly = false
 		tail := " and saved as your default for new sessions"
@@ -804,7 +819,7 @@ func (m *Model) resetModel(args string, l modelList) tea.Cmd {
 		} else {
 			save = []prefs.Change{{Pref: prefs.Model}}
 		}
-		text, rec := "Set model to "+shown+tail, "Set model to "+codeSpan(shown)+tail
+		text, rec := "Set model to "+shown+tail, "Set model to "+codeSpan(shown)+tail+modelEnvNote(m.o.Prefs != nil)
 		// While a turn runs the notice shows the name without the code
 		// span (Claude Code 2.1.341: "Set model to Sonnet 5.5 and saved
 		// as your default for new sessions").

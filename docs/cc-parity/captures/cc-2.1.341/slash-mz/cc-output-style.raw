@@ -1,0 +1,50 @@
+
+[38;5;246m  ⎿  [39mCouldn't open the browser. Listen at: ]8;id=12ysijz;https://clau.de/radio\https://clau.de/radio]8;;\
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/stickers[39m
+[38;5;246m[49m  ⎿  [39mClaude Code sticker pack
+     [2mAll claimed for now. Thanks for the love.[0m
+
+[38;5;220m∷[39m [3m[38;5;246m/privacy-settings needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.[0m
+
+[38;5;220m∷[39m [3m[38;5;246m/upgrade needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.[0m
+
+[38;5;220m∷[39m [3m[38;5;246m/voice needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.[0m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/memory[39m [49m
+[38;5;246m  ⎿  [39mOpened ~/.claude/CLAUDE.md
+
+     [2m▎[0m [3mTo use a different editor, set the $EDITOR or $VISUAL environment variable.[0m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/model[39m
+[38;5;246m[49m  ⎿  [39mSet model to [38;5;153mSonnet 5.5[39m for this session only with [38;5;153mhigh[39m effort · couldn't confirm it was saved as your default (~/.claude/settings.json is still being
+     written)
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/plugin[39m
+
+[38;5;246m❯[39m [38;5;231m/powerup[39m [49m
+[38;5;246m  ⎿  [39mPower-ups closed
+
+[38;5;246m∷[39m [3m[38;5;246mSee the full changelog at: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md[0m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/plugin[39m
+
+[38;5;246m❯[39m [38;5;231m/memory[39m [49m
+[38;5;246m  ⎿  [39mClosed memory
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/output-style[39m
+[38;5;246m[49m  ⎿  [39mOutput style: default
+
+     Available styles:
+     - default (current)
+     - Proactive: Claude executes immediately, minimizes interruptions, and prefers action over planning
+     - Concise: Claude responds tersely, leading with results and skipping preamble and narration
+     - Explanatory: Claude explains its implementation choices and codebase patterns
+     - Learning: Claude pauses and asks you to write small pieces of code for hands-on practice
+
+     Usage: /output-style <style>
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[38;5;246m (shift+tab to cycle)[39m

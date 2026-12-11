@@ -356,12 +356,16 @@ func TestResumeAsClaudeCode(t *testing.T) {
 	f = renameFixture(t, two)
 	f.send(tea.WindowSizeMsg{Width: 200, Height: 40})
 	f.command("/resume")
-	f.mustContain("ctrl+a to show all projects", "ctrl+w to show all worktrees", "space to preview", "ctrl+r to rename",
+	// Claude Code 2.1.341: no ctrl+w without worktree sessions.
+	f.mustContain("space to preview · enter to resume · ctrl+a to show all projects", "ctrl+r to rename",
 		"ctrl+s to show archived", "esc to close")
+	if strings.Contains(f.screen(), "ctrl+w") {
+		t.Fatalf("ctrl+w without worktrees:\n%s", f.screen())
+	}
 	if strings.Contains(f.screen(), "twin fork") || strings.Contains(f.screen(), "gone") {
 		t.Fatalf("fork or archived shown:\n%s", f.screen())
 	}
-	f.key("down") // ses-2, the fork's parent
+	// ses-2, the fork's parent, leads: the current session is not listed.
 	f.mustContain("→ to expand", "ctrl+e to archive")
 	f.key("right")
 	f.mustContain("twin fork", "← to collapse")
@@ -372,7 +376,6 @@ func TestResumeAsClaudeCode(t *testing.T) {
 	f.key("ctrl+s")
 	f.mustContain("gone", "ctrl+s to hide archived")
 	f.key("ctrl+s")
-	f.key("down")
 	f.key("ctrl+e")
 	var ar struct {
 		SessionID string `json:"session_id"`

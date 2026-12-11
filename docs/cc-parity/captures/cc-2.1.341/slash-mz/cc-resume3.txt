@@ -1,0 +1,50 @@
+
+
+❯ /memory
+  ⎿  Closed memory
+
+❯ /output-style
+  ⎿  Output style: default
+
+     Available styles:
+     - default (current)
+     - Proactive: Claude executes immediately, minimizes interruptions, and prefers action over planning
+     - Concise: Claude responds tersely, leading with results and skipping preamble and narration
+     - Explanatory: Claude explains its implementation choices and codebase patterns
+     - Learning: Claude pauses and asks you to write small pieces of code for hands-on practice
+
+     Usage: /output-style <style>
+
+❯ /plan
+  ⎿  Turned on plan mode
+
+∷ See the full changelog at: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
+
+❯ /resume
+  ⎿  Resume cancelled
+
+❯ /scroll-speed
+  ⎿  Scroll speed unchanged
+
+❯ hello
+
+● OK.
+
+✻ Churned for 7s · done 4:22 AM
+
+❯ /resume
+  ⎿  Resume cancelled
+
+❯ /resume
+  ⎿  Resume cancelled
+
+∷ Autocompact is on auto, near 400k, for your 1M models · /autocompact to change
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Resume session
+
+  ⌕ type to search
+    ccws
+
+  No sessions in this project yet
+
+  ctrl+a to show all projects · ctrl+b to only show current branch · esc to close

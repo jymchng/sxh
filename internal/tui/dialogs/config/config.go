@@ -232,6 +232,12 @@ func (d *Dialog) View(env dialogs.Env, w, h int) []string {
 	if d.full() {
 		return f.Render(env, d.view().Lines(env, w, max(h-f.Height(0), 0)), w, h)
 	}
+	// A tab whose focus moved below the header (the Stats tab's
+	// sub-tabs) draws the header blurred, as Claude Code 2.1.341.
+	d.hdr.Blurred = false
+	if b, ok := d.view().(interface{ HeaderBlurred() bool }); ok {
+		d.hdr.Blurred = b.HeaderBlurred()
+	}
 	body := []string{d.hdr.View(env.Theme, w)}
 	room := h - f.Height(1)
 	if d.Notice != "" {

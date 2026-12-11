@@ -727,3 +727,19 @@ sxh: deliberate difference (owner decision 2026-12-10: left out; docs/difference
 - Sprites are 12×5 cells with `{E}` for the eyes, plus a one-row face; species belong to seasons with `opens`/`closes` dates (`seasonState`: coming, open, closed; one date in the table is `2026-11-20`), snowy seasons snow (a beach on the southern hemisphere), legendaries show an aurora, petting raises hearts [bundle: the client sources `pet-client.ts`, `screen-client.ts`, `hatch-scene.ts`, `collection-scene.ts`, `card.ts`, `sprite.ts`, `particles.ts`, `season-state.ts`, `snow-art.ts` are in the binary as TypeScript]
 - Pet kinds beside the prompt: `sprite`, `face` (face and name, or what it says in italics), `bubble`, `aurora`; stage 37×14. Collection screen keys: `←/→ to choose · enter to hatch|continue|skip|close · esc to close · learn more: …`; card slots are owned, unhatched, missed or coming; "no buddy" is the last slot, `✔ active` marks the chosen one [bundle]
 - Not recoverable from the binary: the mod's host code (how a buddy is rolled from the account, names, personalities, stats, persistence keys, the `/buddy` argument grammar) is compiled to bytecode, and the species art, names and hats sit in a deduplicated, hash-ordered string table without separators, so no species' frames can be reassembled [bundle]
+
+#### Slash commands m–z (2.1.341, live 2026-12-11)
+
+sxh: matching (branch `worktree-agent-slashmz`; CMD-90 to CMD-102). Captures: [captures/cc-2.1.341/slash-mz/](../captures/cc-2.1.341/slash-mz/); the full table is [commands-audit.md §11](../commands-audit.md).
+
+- Local-command output goes through the Markdown component: `code` in the suggestion colour (153), `**bold**`, `*italic*`, `> ` as a dim `▎` with italic text; leading spaces, `- ` rows and blank lines kept. Failures stay plain in the error colour [live]
+- Dialog titles are bold in the default colour (`{1m}Memory{0m}`), not the accent [live]
+- Tab headers: the selected tab is bold black (16) on the suggestion colour (153) while the header has the focus, bold reverse once the focus moves below it (the /permissions list, the Stats sub-tabs, which use the claude colour 174 for their own selection) [live]
+- Labelled lists (/memory files, the /powerup lessons): the label column is the longest label + 3 (`It`: pointer 2, gap 3, max 50); short descriptions (≤30) beside the label, longer ones under it [bundle 2.1.337 `nr`; live]
+- One-row search fields: `⌕ type to search` dim; typing shows the glyph in the suggestion colour, the text and a reverse-video caret; `esc to clear`; no match: `No rules match "x"` [live: /permissions, /resume]
+- `/resume` leaves the current session out (`No sessions in this project yet` with one session open) and names the project by its folder; hints `space to preview · enter to resume · ctrl+a to show all projects · ctrl+b to only show current branch · ctrl+r to rename · esc to close` [live]
+- `/stats` has Overview and Models sub-tabs: `↓ to navigate · ←/→ to switch · esc to close` on the header, `↑ to navigate · ←/→ to switch · r to cycle dates · ctrl+s to copy · esc to close` on the sub-tabs; ctrl+s copies a screenshot of the stats (PNG) [live; bundle "Screenshot copied to clipboard"]
+- `/skills` does not list the bundled skills [live: `No skills yet` with only bundled skills]
+- `/vim` is gone: `∷ Unknown command: /vim` [live]; plan mode draws no `Planning: <file>` row above the prompt [live]
+- `/model default` under ANTHROPIC_MODEL: `Set model to Opus 5.5 (default) and saved as your default for new sessions` and a dim, indented `ANTHROPIC_MODEL is set to `gpt-6-luna` — new sessions use that while it is set` [live]
+- `/usage`: bold labels, values two cells after the longest label (`Total duration (wall):  14m 40s`), `Total code changes: 0 lines added, 0 lines removed`, wall time counted from the launch [live]

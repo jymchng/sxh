@@ -1536,3 +1536,73 @@ sxh's own commands, which Claude Code does not have: `/approvals`,
 `/profile`, `/remember`, `/remove-dir`, `/steer`, `/stop-agents`,
 `/todos`, `/unqueue`, and the hidden test commands `/midturn-async` and
 `/midturn-probe`.
+
+## 11. Commands m–z, live against Claude Code 2.1.341 (2026-12-11)
+
+Every slash command whose name starts with m–z (sxh's and Claude Code
+2.1.341's, aliases included) was run side by side in an idle session:
+Claude Code 2.1.341 and sxh, both isolated (fresh home, `env -i`, the
+parity stub as the API, a blocking proxy, nothing sent to Anthropic).
+Captures: `captures/cc-2.1.341/slash-mz/` (`cc-*` Claude Code, `sx-*`
+sxh before the fixes). Branch `worktree-agent-slashmz`; requirements
+CMD-90 to CMD-102.
+
+| Command | Difference found (sxh before) | Fixed |
+|---|---|---|
+| all records | Local-command output was plain text: backticks, `**`, `> ` shown raw (e.g. the `/memory` quote, `/mcp`'s empty text) | Drawn through the Markdown of Claude Code's records: code spans in the suggestion colour, bold, italic, `▎` quotes, layout kept; stderr plain (CMD-90) |
+| all dialogs | Titles in the accent colour; the selected tab white on blue | Bold default-colour titles; the selected tab bold black on the suggestion colour, bold reverse once the focus is below the header (CMD-92) |
+| aliases | No argument hint after an alias | The hint shows for aliases too (CMD-91) |
+| `/memory` | Old browser: focus on the toggle, imports as `  L`, folder opened in the editor, no `Loading memory files` row | Claude Code's labelled list and focus model, `· L` imports, last opened file focused, the folder through the system opener (dialog stays open), the loading row (CMD-93) |
+| `/model` | Plain numbers, no colour for the current model, hint without `↑/↓ to navigate`, no ✔ for an ANTHROPIC_MODEL session model, `/model default` said `claude-opus-5-5 (default)`, no environment note | As 2.1.341 (CMD-94): dim numbers, success-coloured current row, Custom model row, `Opus 5.5 (default)`, `ANTHROPIC_MODEL is set to …` line |
+| `/permissions` | `Mode: auto` line, a boxed `Search…` field, the list focused at once, `No rules match`, `Type to filter · enter to keep · esc to clear` | No mode line, `⌕ type to search`, header focus first, ↓/↑ between header and list, type-to-search, `esc to clear`, `No rules match "x"` (CMD-95) |
+| `/plan` | `Planning: ~/.sxh/plans/<file>.md` row above the composer | Gone, as in 2.1.341 (CMD-102; PLAN-02 updated) |
+| `/powerup` | ` ❯ ○ Title · tagline`, `Esc-Esc`, hint `enter to view · esc to close` | `❯ ◯ Title` with an aligned dim tagline column, `/rewind, esc twice`, `↑/↓ to navigate · enter to view · esc to close` (CMD-101) |
+| `/resume` | Boxed search, the full workspace path, the current session listed (`· current`), `created` status word, 2.1.337 hint order, ctrl+w always offered | One-row search, the folder name, current session left out, no `created`, `space to preview · enter to resume · ctrl+a … · ctrl+b … · ctrl+r to rename · esc to close`, ctrl+w only with worktree sessions (CMD-96) |
+| `/scroll-speed` | `Terminal  ghostty` | `Terminal:  ghostty` (CMD-101) |
+| `/skills` | Listed the 18 bundled skills | Bundled skills are not listed (`No skills yet` when only those exist) (CMD-97) |
+| `/stats` | Overview and Models stacked on one page, months spread evenly, model ids, hint `r to cycle dates · ←/→ to switch · ↑/↓ to scroll · esc to close` | Overview and Models sub-tabs with Claude Code's focus model and hints, month names over the week each starts in, `Sonnet 5.5`-style names, `● name (N%)`, ctrl+s copies (CMD-100) |
+| `/status` | Labels plain, value column at the longest label + 1, `↑/↓ to scroll` always | Bold labels, values two cells after the longest `Label:`, the scroll hint only on overflow (CMD-99) |
+| `/theme` | Subtitle not dim, plain ✔, the preview diff with an extra column and no highlighting, a colour-sample row, hint `enter to select and save · esc to cancel` | As 2.1.341 (CMD-98) |
+| `/usage`, `/cost` | Dim lines with a 23-column label pad, `Total code changes: not reported`, wall time 0s before the first turn | Bold labels, values at the longest label + 2, `0 lines added, 0 lines removed`, wall time at least the time since this client attached (CMD-99) |
+| `/vim` | A hidden redirect stub opening Config | Unknown command, as 2.1.341 (CMD-102) |
+| `/workflow-authoring` | `/` menu line was the model-facing description, listed as `(user)` | `Load the reference for writing Workflow tool scripts`, in the bundled group (CMD-97) |
+| `/workflows` | `Ask Claude to run a workflow…`; `Dynamic workflows dialog dismissed` toast on every close | `Ask the model …`; the dismissal shows only when closed while a turn runs (CMD-101) |
+| `/output-style` | Style descriptions differed | Claude Code's descriptions with `The model` (CMD-97) |
+
+Compared and found matching: the `/` menu descriptions and argument
+hints of every other m–z command; `/mcp` (empty and with arguments);
+`/output-style` listing, set and unknown-style texts; `/rename <name>`;
+`/reload-skills`; `/sandbox exclude` and unknown subcommands;
+`/tasks` (`/bashes`); `/terminal-setup`; `/tui` (classic keeps the owner
+decision's text); `/subtask`; `/recap`; `/skill-doctor`; `/plugin help`
+(sxh lists only the subcommands it supports); `/release-notes` (the
+version picker; Claude Code without network shows its changelog link).
+
+Kept by decision or by design:
+
+- Account, subscription and claude.ai commands (`/mobile`,
+  `/privacy-settings`, `/upgrade`, `/voice`, `/passes`, `/radio`,
+  `/stickers`, `/remote-control`, `/teleport`, `/schedule`,
+  `/usage-credits`, `/web-setup`): owner decision, sxh's
+  provider-neutral text.
+- `/stop` stays an alias of `/interrupt` (HUB-14); Claude Code 2.1.341
+  answers `Unknown command: /stop. Did you mean /loop?`.
+- sxh's own commands: `/msg`, `/profile`, `/remember`, `/remove-dir`,
+  `/steer`, `/stop-agents`, `/todos`, `/unqueue`.
+- `/plugin`: sxh's marketplace (owner decision); Claude Code without
+  network shows `Couldn't load marketplace 'anthropic-plugin-directory'`.
+- `/sandbox`: Claude Code opens on Dependencies because its Linux
+  sandbox needs socat; sxh's sandbox does not use socat, so it opens on
+  Mode when its own dependencies are there.
+- `/rewind`: Claude Code lists every slash command typed as a restore
+  point, because its local commands are user messages of the
+  conversation; sxh's local commands are not part of the conversation,
+  so its rewind points are the prompts.
+- `/stats` ctrl+s: Claude Code copies a picture of the stats; a terminal
+  clipboard carries text, so sxh copies the text.
+- `/usage`: the `Spend limit · Shown once your gateway reports one` row
+  stays (sxh always talks to a gateway; Claude Code shows the row in its
+  gateway mode).
+- `/stats` `Longest session`: sxh-daemon measures a session from its first
+  to its last model request, Claude Code from its first to its last
+  transcript message.

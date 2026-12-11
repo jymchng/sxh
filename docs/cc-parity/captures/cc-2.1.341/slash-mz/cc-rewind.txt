@@ -1,0 +1,50 @@
+
+  ⎿  Resume cancelled
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+
+  Restore the code and/or conversation to the point before…
+
+    ↑ 5 more
+    /reload-skills
+    No code changes
+
+    /resume foo
+    No code changes
+
+    /sandbox exclude
+    No code changes
+
+    /sandbox foo
+    No code changes
+
+    /mobile
+    No code changes
+
+    /radio
+    No code changes
+
+    /stickers
+    No code changes
+
+    /model
+    No code changes
+
+    /plugin
+    No code changes
+
+    /plugin
+    No code changes
+
+    /output-style
+    No code changes
+
+    /plan
+    No code changes
+
+  ❯ (current)
+
+
+
+
+  ↑/↓ to navigate · enter to continue · esc to cancel

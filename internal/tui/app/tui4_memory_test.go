@@ -133,9 +133,9 @@ func TestMemoryInstructionsTab(t *testing.T) {
 	f.mustContain("Memory", "Auto-memory", "on",
 		"User instructions", "Saved in ~/.sxh/AGENTS.md",
 		"Project instructions", "Checked in at ./AGENTS.md",
-		"L ./docs/style.md", "@-imported", "  L ./docs/naming.md", "./CLAUDE.local.md",
+		"L ./docs/style.md", "@-imported", "· L ./docs/naming.md", "./CLAUDE.local.md",
 		"Open auto-memory folder", "Learn more: https://github.com/jymchng/sxh/blob/main/docs/protocol/memory.md",
-		"↑/↓ to navigate · space to toggle · esc to close")
+		"↑/↓ to navigate · enter to select · esc to close")
 	for _, gone := range []string{"Memories", "go.md", "secret.md", "Instructions  "} {
 		if strings.Contains(f.screen(), gone) {
 			t.Fatalf("%q shown:\n%s", gone, f.screen())
@@ -144,8 +144,9 @@ func TestMemoryInstructionsTab(t *testing.T) {
 	if s := f.screen(); strings.Index(s, "User instructions") > strings.Index(s, "Project instructions") {
 		t.Fatalf("files out of order:\n%s", s)
 	}
-	f.key("down")
-	f.mustContain("↑/↓ to navigate · enter to select · esc to close")
+	// Claude Code 2.1.341: ↑ from the first file reaches the toggle.
+	f.key("up")
+	f.mustContain("↑/↓ to navigate · space to toggle · esc to close")
 }
 
 // Missing user and project files are offered (and created when opened);
@@ -165,7 +166,6 @@ func TestMemoryMissingFilesAreOffered(t *testing.T) {
 		t.Fatalf("folder offered without a root:\n%s", f.screen())
 	}
 	f.key("down")
-	f.key("down")
 	f.key("enter")
 	if len(*made) != 1 || (*made)[0] != "/home/dev/src/calc/AGENTS.md" {
 		t.Fatalf("created %v", *made)
@@ -182,8 +182,7 @@ func TestMemoryEditOpensEditorAndRereads(t *testing.T) {
 	localFiles(t, "/home/dev/", "/var/lib/sxh/memory/")
 	f := newTUI4Fixture(t, withRecords(scriptMemory), append([]string{"instructions", "memory"}, recFeatures...)...)
 	f.command("/memory")
-	f.key("down")
-	f.key("enter") // User instructions
+	f.key("enter") // User instructions (the focus starts on the first file)
 	if len(*ran) != 1 {
 		t.Fatalf("editor ran %d times", len(*ran))
 	}
@@ -195,17 +194,26 @@ func TestMemoryEditOpensEditorAndRereads(t *testing.T) {
 	}
 	wantRecord(t, f, "memory", "", "Opened ~/.sxh/AGENTS.md\n\n> Using $EDITOR=\"myedit --wait\". To change editor, set $EDITOR or $VISUAL environment variable.", "system", false)
 
-	// No variable: the other hint; the auto-memory folder opens too.
+	// No variable: the other hint.
 	t.Setenv("EDITOR", "")
 	f.command("/memory")
-	for i := 0; i < 7; i++ {
+	f.key("enter")
+	wantRecord(t, f, "memory", "", "Opened ~/.sxh/AGENTS.md\n\n> To use a different editor, set the $EDITOR or $VISUAL environment variable.", "system", false)
+	// The auto-memory folder goes to the system opener; the dialog stays
+	// open and nothing is recorded (Claude Code 2.1.341).
+	var opened []string
+	prev := openTarget
+	openTarget = func(s string) error { opened = append(opened, s); return nil }
+	t.Cleanup(func() { openTarget = prev })
+	n := recordCount(f)
+	f.command("/memory")
+	for i := 0; i < 10 && !strings.Contains(f.screen(), "❯ Open auto-memory folder"); i++ {
 		f.key("down")
 	}
 	f.key("enter")
-	if last := (*ran)[len(*ran)-1].Args; last[len(last)-1] != memProjectRoot {
-		t.Fatalf("folder: %v", last)
+	if len(opened) != 1 || opened[0] != memProjectRoot || f.topID() != "memory" || recordCount(f) != n {
+		t.Fatalf("folder: opened %v, top %q", opened, f.topID())
 	}
-	wantRecord(t, f, "memory", "", "Opened "+memProjectRoot+"\n\n> To use a different editor, set the $EDITOR or $VISUAL environment variable.", "system", false)
 }
 
 func TestMemoryEditorFailureIsShown(t *testing.T) {
@@ -214,13 +222,11 @@ func TestMemoryEditorFailureIsShown(t *testing.T) {
 	captureEditor(t, errors.New("exit status 1"))
 	f := newTUI4Fixture(t, withRecords(scriptMemory), append([]string{"instructions", "memory"}, recFeatures...)...)
 	f.command("/memory")
-	f.key("down")
 	f.key("enter")
 	wantRecord(t, f, "memory", "", "Couldn't open ~/.sxh/AGENTS.md: exit status 1", "system", false)
 	// No editor: Claude Code's text, with the read-only note.
 	captureEditor(t, &exec.Error{Name: "vi", Err: exec.ErrNotFound})
 	f.command("/memory")
-	f.key("down")
 	f.key("enter")
 	wantRecord(t, f, "memory", "", "Couldn't open ~/.sxh/AGENTS.md in an editor. If no editor is configured, set $EDITOR or $VISUAL, then run /memory again.\n\n> This file is read-only, so your changes may not save. Check its permissions.", "system", false)
 }
@@ -231,7 +237,6 @@ func TestMemoryFilesOnTheDaemonHost(t *testing.T) {
 	localFiles(t) // nothing is on this machine
 	f := newTUI4Fixture(t, withRecords(scriptMemory), append([]string{"instructions", "memory"}, recFeatures...)...)
 	f.command("/memory")
-	f.key("down")
 	f.key("enter")
 	wantRecord(t, f, "memory", "", "Couldn't open ~/.sxh/AGENTS.md: it is not on this machine (it lives on the sxh-daemon host)", "system", false)
 	if len(*ran) != 0 {
@@ -263,6 +268,7 @@ func TestMemoryAutoMemoryToggle(t *testing.T) {
 	}, "instructions", "memory")
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.command("/memory")
+	f.key("up") // the toggle (Claude Code 2.1.341: space toggles there)
 	f.typeText(" ")
 	var p struct {
 		Scope, Key, Op string

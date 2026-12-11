@@ -9,16 +9,16 @@
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Settings  Status   Config   Usage
 
-  Version:                0.1.0
-  Session name:           calc-mod
-  Session ID:             ses-1
-  Session kind:           interactive
-  cwd:                    /home/dev/src/calc
-  Additional directories: ~/src/shared
+  Version:                 0.1.0
+  Session name:            calc-mod
+  Session ID:              ses-1
+  Session kind:            interactive
+  cwd:                     /home/dev/src/calc
+  Additional directories:  ~/src/shared
 
-  Model:                  gpt-6-luna
-  MCP servers:            1 connected, 1 pending, 1 failed · /mcp
-  Setting sources:        User settings, Project local settings
-  Auto mode server:       Disabled
+  Model:                   gpt-6-luna
+  MCP servers:             1 connected, 1 pending, 1 failed · /mcp
+  Setting sources:         User settings, Project local settings
+  Auto mode server:        Disabled
 
-  ←/→ to switch · ↑/↓ to scroll · esc to close
+  ←/→ to switch · esc to close

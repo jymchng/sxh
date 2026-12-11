@@ -1,0 +1,50 @@
+
+     [2m▎[0m [3mTo use a different editor, set the $EDITOR or $VISUAL environment variable.[0m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/model[39m
+[38;5;246m[49m  ⎿  [39mSet model to [38;5;153mSonnet 5.5[39m for this session only with [38;5;153mhigh[39m effort · couldn't confirm it was saved as your default (~/.claude/settings.json is still being
+     written)
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/plugin[39m
+[49m
+[38;5;246m[48;5;237m❯[39m [38;5;231m/powerup[39m [49m
+[38;5;246m  ⎿  [39mPower-ups closed
+
+[38;5;246m∷[39m [3m[38;5;246mSee the full changelog at: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md[0m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/plugin[39m
+[49m
+[38;5;246m[48;5;237m❯[39m [38;5;231m/memory[39m [49m
+[38;5;246m  ⎿  [39mClosed memory
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/output-style[39m
+[38;5;246m[49m  ⎿  [39mOutput style: default
+
+     Available styles:
+     - default (current)
+     - Proactive: Claude executes immediately, minimizes interruptions, and prefers action over planning
+     - Concise: Claude responds tersely, leading with results and skipping preamble and narration
+     - Explanatory: Claude explains its implementation choices and codebase patterns
+     - Learning: Claude pauses and asks you to write small pieces of code for hands-on practice
+
+     Usage: /output-style <style>
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/plan[39m
+[38;5;246m[49m  ⎿  [39mTurned on plan mode
+
+[38;5;246m∷[39m [3m[38;5;246mSee the full changelog at: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md[0m
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/resume[39m [49m
+[38;5;246m  ⎿  [39mResume cancelled
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mScroll speed[0m
+
+  Speed: [1m[38;5;153m1 line per notch[0m[38;5;246m (auto)[39m
+  [38;5;246m───────────────────[1m[39m▲[0m[38;5;246m───────────────────────────────────────────────────────[39m
+  [38;5;246m0.25[39m  [38;5;246m0.5[39m   [38;5;246m0.75[39m   [1m[38;5;153m1[0m     [38;5;246m2[39m     [38;5;246m3[39m     [38;5;246m4[39m     [38;5;246m5[39m     [38;5;246m6[39m     [38;5;246m7[39m     [38;5;246m8[39m     [38;5;246m9[39m     [38;5;246m10[39m
+
+  [38;5;246mTerminal:[39m  terminal · Linux
+
+  [38;5;246mScroll to feel it[39m
+
+  [38;5;246m←/→ to adjust · r to reset to auto · enter to save · esc to cancel[39m

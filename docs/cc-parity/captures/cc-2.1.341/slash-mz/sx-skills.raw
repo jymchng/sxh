@@ -1,0 +1,50 @@
+  [38;5;246m⎿[39m  Closed memory
+
+[38;5;252m[48;5;235m❯ /output-style[39m
+[49m  [38;5;246m⎿[39m  Output style: default
+
+     Available styles:
+     - default (current)
+     - Proactive: The model executes immediately, minimizes interruptions, and prefers action over planning
+     - Concise: The model responds tersely, leading with results and skipping preamble and narration
+     - Explanatory: The model explains its implementation choices and codebase patterns
+     - Learning: The model pauses and asks you to write small pieces of code for hands-on practice
+
+     Usage: /output-style <style>
+
+[38;5;252m[48;5;235m❯ /plan[39m
+[49m  [38;5;246m⎿[39m  Turned on plan mode
+
+[38;5;252m[48;5;235m❯ /resume[39m
+[49m  [38;5;246m⎿[39m  Resume cancelled
+
+[38;5;252m[48;5;235m❯ /scroll-speed[39m
+[49m  [38;5;246m⎿[39m  Scroll speed unchanged
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSkills[0m
+  [38;5;246m18 skills[39m
+
+  ⌕ [38;5;246mSearch skills…[39m
+
+  [38;5;153m❯[39m [38;5;114m✔[39m [38;5;153mbatch[39m                     [38;5;246mbuilt-in · ~80 tokens · never used[39m
+    [38;5;114m✔[39m claude-api                [38;5;246mbuilt-in · ~300 tokens · never used[39m
+    [38;5;114m✔[39m code-review               [38;5;246mbuilt-in · ~210 tokens · never used[39m
+    [38;5;114m✔[39m dataviz                   [38;5;246mbuilt-in · ~360 tokens · never used[39m
+    [38;5;114m✔[39m debug                     [38;5;246mbuilt-in · < 20 tokens · never used[39m
+    [38;5;114m✔[39m doctor                    [38;5;246mbuilt-in · ~270 tokens · never used[39m
+    [38;5;114m✔[39m fewer-permission-prompts  [38;5;246mbuilt-in · ~50 tokens · never used[39m
+    [38;5;114m✔[39m init                      [38;5;246mbuilt-in · < 20 tokens · never used[39m
+    [38;5;114m✔[39m keybindings-help          [38;5;246mbuilt-in · ~60 tokens · never used[39m
+    [38;5;114m✔[39m loop                      [38;5;246mbuilt-in · ~90 tokens · never used[39m
+    [38;5;114m✔[39m plugin-authoring          [38;5;246mbuilt-in · ~70 tokens · never used[39m
+    [38;5;114m✔[39m run                       [38;5;246mbuilt-in · ~90 tokens · never used[39m
+    [38;5;114m✔[39m run-skill-generator       [38;5;246mbuilt-in · ~70 tokens · never used[39m
+    [38;5;114m✔[39m security-review           [38;5;246mbuilt-in · ~20 tokens · never used[39m
+    [38;5;114m✔[39m simplify                  [38;5;246mbuilt-in · ~50 tokens · never used[39m
+    [38;5;114m✔[39m update-config             [38;5;246mbuilt-in · ~170 tokens · never used[39m
+    [38;5;114m✔[39m verify                    [38;5;246mbuilt-in · ~120 tokens · never used[39m
+    [38;5;114m✔[39m workflow-authoring        [38;5;246mbuilt-in · ~60 tokens · never used[39m
+
+  [38;5;246mspace to change · / to search · t to sort · esc to close[39m
+                                                           [38;5;246mModel "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs[39m

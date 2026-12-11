@@ -1,0 +1,50 @@
+
+[38;5;252m[48;5;235m❯ /output-style nope[39m
+[49m  [38;5;246m⎿[39m  Unknown output style "nope". Available styles: default, Proactive, Concise, Explanatory, Learning
+
+[38;5;252m[48;5;235m❯ /model default[39m
+[49m  [38;5;246m⎿[39m  Set model to [38;5;153mclaude-opus-5-5 (default)[39m and saved as your default for new sessions
+
+[38;5;252m[48;5;235m❯ /powerup[39m
+[49m  [38;5;246m⎿[39m  Power-ups closed
+
+[38;5;252m[48;5;235m❯ /sandbox status[39m
+[49m  [38;5;246m⎿[39m  [38;5;211mUnknown subcommand "status". Available: exclude[39m
+
+[38;5;252m[48;5;235m❯ hello[39m
+
+[38;5;231m[49m●[39m OK.
+
+[38;5;246m✻ Scribbled for 4s · done 5:31 AM[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [38;5;179mSettings[39m  Status   Config   Usage  [38;5;231m[48;5;24m Stats [39m[49m
+
+      Dec Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec
+      [38;5;246m····················································[39m
+  Mon [38;5;246m····················································[39m
+      [38;5;246m····················································[39m
+  Wed [38;5;246m····················································[39m
+      [38;5;246m····················································[39m
+  Fri [38;5;246m···················································[38;5;179m█[39m
+      [38;5;246m···················································[39m
+
+      Less [38;5;179m░[39m [38;5;179m▒[39m [38;5;179m▓[39m [38;5;179m█[39m More
+
+  [1m[38;5;179mAll time[0m[38;5;246m · Last 7 days · Last 30 days[39m
+
+  Favorite model: [1m[38;5;179mclaude-opus-5-5[0m     Total tokens: [38;5;179m110[39m
+
+  Sessions: [38;5;179m1[39m                     Longest session: [38;5;179m0s[39m
+  Active days: [38;5;179m1[38;5;246m/1[39m                Longest streak: [1m[38;5;179m1[0m day
+  Most active day: [38;5;179mDec 11[39m         Current streak: [1m[38;5;179m1[0m day
+  [38;5;246mInput 100 · Output 10 · Cache read 0 · Cache write 0[39m
+
+  [1mModels[0m
+
+  [1mclaude-opus-5-5[0m [38;5;246m100%[39m
+  [38;5;246m  In: 100 · Out: 10[39m
+  [38;5;246m  Cache: 0 read · 0 write[39m
+
+  [38;5;246mr to cycle dates · ←/→ to switch · ↑/↓ to scroll · esc to close[39m
+  [38;5;246mModel "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs · Model "xyz-unknown" isn't recognized · context assume…[39m
