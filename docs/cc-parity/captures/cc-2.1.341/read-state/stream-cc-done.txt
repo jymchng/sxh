@@ -1,0 +1,40 @@
+
+❯ SC_STREAM please
+
+● Line 01 of the streamed answer, which arrives slowly.
+  Line 02 of the streamed answer, which arrives slowly.
+  Line 03 of the streamed answer, which arrives slowly.
+  Line 04 of the streamed answer, which arrives slowly.
+  Line 05 of the streamed answer, which arrives slowly.
+  Line 06 of the streamed answer, which arrives slowly.
+  Line 07 of the streamed answer, which arrives slowly.
+  Line 08 of the streamed answer, which arrives slowly.
+  Line 09 of the streamed answer, which arrives slowly.
+  Line 10 of the streamed answer, which arrives slowly.
+  Line 11 of the streamed answer, which arrives slowly.
+  Line 12 of the streamed answer, which arrives slowly.
+  Line 13 of the streamed answer, which arrives slowly.
+  Line 14 of the streamed answer, which arrives slowly.
+  Line 15 of the streamed answer, which arrives slowly.
+  Line 16 of the streamed answer, which arrives slowly.
+  Line 17 of the streamed answer, which arrives slowly.
+  Line 18 of the streamed answer, which arrives slowly.
+  Line 19 of the streamed answer, which arrives slowly.
+  Line 20 of the streamed answer, which arrives slowly.
+  Line 21 of the streamed answer, which arrives slowly.
+  Line 22 of the streamed answer, which arrives slowly.
+  Line 23 of the streamed answer, which arrives slowly.
+  Line 24 of the streamed answer, which arrives slowly.
+  Line 25 of the streamed answer, which arrives slowly.
+  Line 26 of the streamed answer, which arrives slowly.
+  Line 27 of the streamed answer, which arrives slowly.
+  Line 28 of the streamed answer, which arrives slowly.
+  Line 29 of the streamed answer, which arrives slowly.
+  Line 30 of the streamed answer, which arrives slowly.
+
+✻ Cooked for 21s · done 12:29 AM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

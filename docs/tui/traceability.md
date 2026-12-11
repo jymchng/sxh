@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 673 | 5 | 1 | 0 | 3 | 682 |
+| P1 | 675 | 5 | 1 | 0 | 3 | 684 |
 | P2 | 241 | 5 | 1 | 0 | 4 | 251 |
 | P3 | 61 | 3 | 2 | 0 | 21 | 87 |
-| all | 1081 | 16 | 4 | 0 | 28 | 1129 |
+| all | 1083 | 16 | 4 | 0 | 28 | 1131 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -301,6 +301,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | REND-26 | P2 | tui | Spinner: Claude Code's cosine-eased 2.0 s loop; under reduced motion the breathing `●` (2 s, dim below half). | done | internal/tui/anim (loop, ReducedGlyph, ReducedPulse); internal/tui/statusline/spinner.go | internal/tui/anim/anim_test.go, spinner_test.go | Claude Code 2.1.337 (bundle, 2026-12-08); merged into main in v0.1.49 (105b1a30). |
 | REND-27 | P2 | tui | Detailed transcript footer `v to open in <editor>` and the `v` key, with Claude Code's editor resolution. | done | internal/tui/app transcript mode | internal/tui/app/tmode_test.go: TestTranscriptModePrintAndEditor, TestTranscriptEditorHintAsClaudeCode | Claude Code 2.1.337 (bundle, 2026-12-08); merged into main in v0.1.49 (105b1a30). |
 | REND-28 | P1 | TUI | A tool call at a permission prompt reads as in Claude Code 2.1.341: its header alone (`● Write(note.txt)`, `●… | done | internal/tui/transcript/tool.go (filePathArg, displayArg, relToWorkspace; no row in phaseApproval; HiddenUntilDone), tool_write.go, tool_edit.go, tool_read.go, group.go (unrunHint, a Read refused with Esc); internal/tui/app/interaction_items.go (AskUserQuestion HiddenUntilDone) | internal/tui/transcript: TestToolApprovalForms341, TestHiddenUntilDone, TestGolden (tools, tools_detailed) | Found on the way: sxh's Edit refuses an unread file before its prompt (`File has not been read yet`); Claude Code 2.1.341 prompts and edits (tool-approval/edit-unread-file-approved.txt). Reported, no… |
+| REND-29 | P1 | TUI | A line break in an answer's markdown stays a line break (a soft break too), as Claude Code 2.1.341 draws it (… | done | internal/tui/transcript/markdown.go (a soft line break renders as a line break); internal/tui/app/view.go (textStreaming hides the spinner) | internal/tui/transcript: TestSoftLineBreak | Live: docs/cc-parity/captures/cc-2.1.341/read-state/stream-*.txt |
 
 ## 1.9 PERM — approvals, modes, rules
 
@@ -351,7 +352,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 
 | ID | Pri | Side | Requirement | Status | Implementation | Tests | Notes |
 |---|---|---|---|---|---|---|---|
-| TOOL-01 | P1 | daemon | `edit_file` and `write_file` change an existing file only when the session has read it (`read_file`, whole or… | done | internal/tools/builtin/filestate.go (per-session read state, LRU 5000 files; ForgetFileReads); fs.go (read_file records reads; writeFile.refusal, editFile.plan, Claude Code texts); internal/tools/context.go (Validator) and executor.go (validation before the gate); internal/history/compact.go (forgets reads after a compaction) | internal/tools/builtin: TestEditWriteRequireRead, TestReadKinds, TestModifiedSinceRead, TestEditRefusals, TestReadFirstBeforeGate | Study and remaining differences: docs/cc-parity/edit-grep.md. Difference: no curly-quote matching in old_string. |
+| TOOL-01 | P1 | daemon | Edit and Write follow Claude Code 2.1.341's read state (live 2026-12-11, `docs/cc-parity/edit-grep.md`): an e… | done | internal/tools/builtin/filestate.go (per-session read state, LRU 5000 files; unseen entries after an Edit of a file not seen whole; ForgetFileReads); fs.go (Read records reads; writeFile.refusal, editFile.plan, Claude Code 2.1.341 texts and notes); internal/tools/context.go (Validator) and executor.go (validation before the gate); internal/history/compact.go (forgets reads after a compaction) | internal/tools/builtin: TestEditWriteUnreadFile, TestReadKinds, TestModifiedSinceRead, TestEditRefusals, TestReadStateBeforeGate, TestCatCountsAsRead | Study and remaining differences: docs/cc-parity/edit-grep.md. Difference: no curly-quote matching in old_string. |
 | TOOL-02 | P1 | daemon | `search_text` takes Claude Code Grep's input (`pattern`, `path`, `glob`, `type`, `output_mode`, `-A`/`-B`/`-C… | done | internal/tools/builtin/grep.go (input, output modes, context, pagination, Claude Code texts), grep_ignore.go (ripgrep ignore rules), grep_types.go (rg default types); TUI shows Grep(<pattern>) (internal/tui/transcript/tool_grep.go, internal/tui/linear/tools.go) | internal/tools/builtin: TestGrepOutputModes, TestGrepPagination, TestGrepErrorsAndLegacyInput, TestSplitGlobs, TestFileToolsOutsideThroughGate | Searches in Go (RE2) instead of running rg; query/regex/max_hits of earlier versions still taken. docs/cc-parity/edit-grep.md. |
 | TOOL-10 | P1 | daemon | `web_fetch` takes Claude Code WebFetch's input (`url`, `prompt`, optional `offset`) with its description (sxh… | done | internal/web/tools.go (FetchTool: schema, Validate), internal/web/prompts.go (FetchDescription), internal/web/fetch.go (ValidURL, limits) | internal/web: TestFetch, TestFetchTool | Study and remaining differences: docs/cc-parity/web-tools.md. |
 | TOOL-11 | P1 | daemon | `web_fetch` upgrades http to https, follows redirects to the same host (give or take `www.`) and returns any … | done | internal/web/fetch.go (Fetch, get, PermittedRedirect), internal/web/prompts.go (RedirectText, HTTPErrorText) | internal/web: TestFetch, TestPermittedRedirect, TestFetchTool | docs/cc-parity/web-tools.md. |
@@ -446,6 +447,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | TOOL-115 | P1 | daemon | Bash `run_in_background`: the 2.1.341 parameter text; a timeout over the maximum is cut and the result says s… | done | internal/tools/ccdefs/tools.json; internal/tools/builtin bash | internal/tools/builtin: TestBashBackgroundTimeoutCut, TestBashBackgroundLimitTexts |  |
 | TOOL-116 | P1 | daemon | Read names a UTF-32 little-endian file (FF FE 00 00) and says Edit and Write refuse it, instead of reading it… | done | internal/tools/builtin read | internal/tools/builtin: TestReadFileTextLikeClaudeCode |  |
 | TOOL-117 | P1 | daemon | TaskCreate without a subject fails with Claude Code's InputValidationError text for the missing `description`. | done | internal/tools/builtin/tasklist.go | internal/tools/builtin: TestTaskCreateBlankSubject, TestTaskToolErrors |  |
+| TOOL-118 | P1 | daemon | After a Bash command that looks like it rewrites files (Claude Code 2.1.341's WRITE_COMMAND_MARKERS: `--write… | done | internal/tools/builtin/filestate.go (writeCommandMarkers, changedReadsNote); shell.go (the note after the output) | internal/tools/builtin: TestChangedReadsNote | Live matrix: docs/cc-parity/captures/cc-2.1.341/read-state/ |
 
 ## 1.10 PLAN — plan mode, questions, todo checklist
 

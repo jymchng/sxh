@@ -38,7 +38,7 @@ import (
 //
 //	  Read 1 file, did not run 1 other call (ctrl+o to expand)
 //	  ⎿  $ touch notes.txt
-//	  ⎿  Interrupted · What should the agent do instead?
+//	  ⎿  Interrupted · What should sxh do instead?
 //
 // A call waiting for approval is a live member, as Claude Code 2.1.339
 // draws it: "● Creating the marker file" (blinking) over "⎿  $ touch …".

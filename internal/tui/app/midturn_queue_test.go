@@ -226,7 +226,7 @@ func TestSendNowCutRows(t *testing.T) {
 	u.Item = item("u3", "t3", state.ItemUser, 10, map[string]any{"text": "again"})
 	f.emit(u)
 	f.emit(f.ev("turn.cancelled", map[string]any{"turn_id": "t3", "status": state.TurnCancelled, "error": "cancelled"}))
-	if scr := f.screen(); !strings.Contains(scr, "What should the agent do instead?") {
+	if scr := f.screen(); !strings.Contains(scr, "What should sxh do instead?") {
 		t.Fatalf("plain interrupt:\n%s", scr)
 	}
 }

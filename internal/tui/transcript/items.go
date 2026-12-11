@@ -93,7 +93,7 @@ func hideModelOnlyContext(it *state.Item, _ RenderCtx) ([]string, bool) {
 }
 
 // interruptedText is the row under a tool or turn the user interrupted.
-const interruptedText = "What should the agent do instead?"
+const interruptedText = "What should sxh do instead?"
 
 // renderItem dispatches to the registered renderer. A Missing stub (the
 // content could not be fetched) renders as a dim placeholder.
@@ -997,7 +997,7 @@ func ResultRows(c RenderCtx, rows []string) []string {
 	return fitLines(resultBlock(ls, c), c.W)
 }
 
-// interruptedRows is "  ⎿  Interrupted · What should the agent do instead?",
+// interruptedRows is "  ⎿  Interrupted · What should sxh do instead?",
 // or "  ⎿  Interrupted" alone when send now cut the turn (Claude Code's
 // Fn({isBySendNow}): the queued prompt is the answer). The whole row is
 // dim, as Claude Code's (tone dim; 2.1.337 capture

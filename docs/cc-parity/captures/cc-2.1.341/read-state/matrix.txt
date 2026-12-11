@@ -1,0 +1,310 @@
+Claude Code 2.1.341 and sxh against the parity stub, 2026-12-11: Edit, Write and Bash
+calls scripted per scenario, each in a fresh session; permission prompts answered "1".
+The tool calls and the tool results the model received (from the stub's request log;
+Claude Code wraps an error in <tool_use_error>, left out here). sxh: "same" when its
+tool results are identical (error flag included).
+
+== SC_BIG_EDIT
+  call:   Read {"file_path": "<proj>/big.txt"}
+  result: <Read output, 3000 lines>
+  call:   Edit {"replace_all": false, "file_path": "<proj>/big.txt", "old_string": "line 2900\n", "new_string": "LINE 2900\n"}
+  result: The file <proj>/big.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+  sxh: same
+
+== SC_BIG_WRITE
+  call:   Read {"file_path": "<proj>/big.txt"}
+  result: <Read output, 3000 lines>
+  call:   Write {"file_path": "<proj>/big.txt", "content": "small\n"}
+  result: The file <proj>/big.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+  sxh: same
+
+== SC_CAT_EDIT
+  call:   Bash {"command": "cat <proj>/c1.txt", "description": "Show the file"}
+  result: one
+  call:   Edit {"replace_all": false, "file_path": "<proj>/c1.txt", "old_string": "one", "new_string": "two"}
+  result: The file <proj>/c1.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+  sxh: same
+
+== SC_CAT_STALE
+  call:   Bash {"command": "cat <proj>/c1.txt", "description": "Run it"}
+  result: one
+  call:   Bash {"command": "python3 -c \"p='<proj>/c1.txt';open(p,'a').write('extra\\\\n')\"", "description": "Run it"}
+  result: (Bash completed with no output)
+  call:   Edit {"replace_all": false, "file_path": "<proj>/c1.txt", "old_string": "one", "new_string": "two"}
+  result: The file <proj>/c1.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+  sxh: same
+
+== SC_EDIT_EMPTYOLD_UNREAD
+  call:   Edit {"replace_all": false, "file_path": "<proj>/u_e0.txt", "old_string": "", "new_string": "two\n"}
+  result: (error) Cannot create new file - file already exists.
+  sxh: same
+
+== SC_EDIT_NEW
+  call:   Edit {"replace_all": false, "file_path": "<proj>/new_e.txt", "old_string": "", "new_string": "fresh\n"}
+  result: The file <proj>/new_e.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+  sxh: same
+
+== SC_EDIT_NEWOLD
+  call:   Edit {"replace_all": false, "file_path": "<proj>/new_e.txt", "old_string": "", "new_string": "fresh\n"}
+  result: The file <proj>/new_e.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+
+== SC_EDIT_UNREAD
+  call:   Edit {"replace_all": false, "file_path": "<proj>/u_e.txt", "old_string": "one", "new_string": "two"}
+  result: The file <proj>/u_e.txt has been updated successfully.
+  sxh: same
+
+== SC_GREP_EDIT
+  call:   Bash {"command": "grep one <proj>/c1.txt", "description": "Run it"}
+  result: one
+  call:   Edit {"replace_all": false, "file_path": "<proj>/c1.txt", "old_string": "one", "new_string": "two"}
+  result: The file <proj>/c1.txt has been updated successfully.
+  sxh: same
+
+== SC_HEAD_EDIT
+  call:   Bash {"command": "head -n 1 <proj>/p1.txt", "description": "Run it"}
+  result: one
+  call:   Edit {"replace_all": false, "file_path": "<proj>/p1.txt", "old_string": "three", "new_string": "tres"}
+  result: The file <proj>/p1.txt has been updated successfully.
+  sxh: same
+
+== SC_HUGE_EDIT
+  call:   Read {"file_path": "<proj>/huge.txt"}
+  result: <Read output, 3479 lines>
+  call:   Edit {"replace_all": false, "file_path": "<proj>/huge.txt", "old_string": "line 6990 of some text\n", "new_string": "LINE\n"}
+  result: The file <proj>/huge.txt has been updated successfully.
+  sxh: DIFFERENT
+
+== SC_HUGE_WRITE
+  call:   Read {"file_path": "<proj>/huge.txt"}
+  result: <Read output, 3479 lines>
+  call:   Write {"file_path": "<proj>/huge.txt", "content": "x\n"}
+  result: (error) File has not been read yet. Read it first before writing to it.
+  sxh: DIFFERENT
+
+== SC_MARKERS
+  call:   Read {"file_path": "<proj>/sub/q.txt"}
+  result: <Read output, 1 lines>
+  call:   Read {"file_path": "<proj>/s1.txt"}
+  result: <Read output, 1 lines>
+  call:   Bash {"command": "sed -i 's/one/uno/' sub/q.txt s1.txt && echo done", "description": "Run it"}
+  result: done\n[This command modified 2 files you've previously read: sub/q.txt, s1.txt. Call Read before editing.]
+  call:   Bash {"command": "sed -i 's/uno/eins/' s1.txt", "description": "Run it"}
+  result: [This command modified 1 file you've previously read: s1.txt. Call Read before editing.]
+  call:   Bash {"command": "touch s1.txt; echo --write", "description": "Run it"}
+  result: --write\n[This command modified 1 file you've previously read: s1.txt. Call Read before editing.]
+  call:   Bash {"command": "echo extra >> s1.txt", "description": "Run it"}
+  result: (Bash completed with no output)
+  call:   Bash {"command": "python3 -c \"open('s2.txt','a').write('x')\" # --fix", "description": "Run it"}
+  result: [This command modified 1 file you've previously read: s1.txt. Call Read before editing.]
+  sxh: same
+
+== SC_MISSING_EDIT
+  call:   Edit {"replace_all": false, "file_path": "<proj>/new_m.txt", "old_string": "x", "new_string": "y"}
+  result: (error) File does not exist. Note: your current working directory is <proj>.
+  sxh: same
+
+== SC_PART_LIMIT_EDIT
+  call:   Read {"file_path": "<proj>/p1.txt", "limit": 1}
+  result: <Read output, 0 lines>
+  call:   Edit {"replace_all": false, "file_path": "<proj>/p1.txt", "old_string": "three", "new_string": "tres"}
+  result: The file <proj>/p1.txt has been updated successfully.
+  sxh: same
+
+== SC_PART_LIMIT_WRITE
+  call:   Read {"file_path": "<proj>/p3.txt", "limit": 1}
+  result: <Read output, 0 lines>
+  call:   Write {"file_path": "<proj>/p3.txt", "content": "new\n"}
+  result: The file <proj>/p3.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+  sxh: same
+
+== SC_PART_OFFSET_EDIT
+  call:   Read {"file_path": "<proj>/p2.txt", "offset": 2, "limit": 1}
+  result: 2	two
+  call:   Edit {"replace_all": false, "file_path": "<proj>/p2.txt", "old_string": "three", "new_string": "tres"}
+  result: The file <proj>/p2.txt has been updated successfully.
+  sxh: same
+
+== SC_PART_STALE_EDIT
+  call:   Read {"file_path": "<proj>/p4.txt", "limit": 1}
+  result: <Read output, 0 lines>
+  call:   Bash {"command": "python3 -c \"import time;time.sleep(0.05);p='<proj>/p4.txt';open(p,'a').write('extra\\n')\"", "description": "Change the file"}
+  result: (Bash completed with no output)
+  call:   Edit {"replace_all": false, "file_path": "<proj>/p4.txt", "old_string": "three", "new_string": "tres"}
+  result: The file <proj>/p4.txt has been updated successfully. (note: the file had been modified on disk since you last read it — the edit applied cleanly, but the file contains other changes not in your context. Read it before edits that depend on surrounding content.)
+  sxh: same
+
+== SC_PART_STALE_GONE
+  call:   Read {"file_path": "<proj>/p1.txt", "limit": 1}
+  result: <Read output, 0 lines>
+  call:   Bash {"command": "python3 -c \"p='<proj>/p1.txt';open(p,'w').write(open(p).read().replace('three','drei'))\"", "description": "Change the file"}
+  result: (Bash completed with no output)
+  call:   Edit {"replace_all": false, "file_path": "<proj>/p1.txt", "old_string": "three", "new_string": "tres"}
+  result: (error) File has been modified since read, either by the user or by a linter. Read it again before attempting to write it.
+  sxh: same
+
+== SC_PART_STALE_TOUCH
+  call:   Read {"file_path": "<proj>/p5.txt", "limit": 1}
+  result: <Read output, 0 lines>
+  call:   Bash {"command": "python3 -c \"import time;time.sleep(0.05);p='<proj>/p5.txt';import os;os.utime(p)\"", "description": "Change the file"}
+  result: (Bash completed with no output)
+  call:   Edit {"replace_all": false, "file_path": "<proj>/p5.txt", "old_string": "three", "new_string": "tres"}
+  result: The file <proj>/p5.txt has been updated successfully. (note: the file had been modified on disk since you last read it — the edit applied cleanly, but the file contains other changes not in your context. Read it before edits that depend on surrounding content.)
+  sxh: same
+
+== SC_PART_STALE_WRITE
+  call:   Read {"file_path": "<proj>/p2.txt", "limit": 1}
+  result: <Read output, 0 lines>
+  call:   Bash {"command": "python3 -c \"p='<proj>/p2.txt';open(p,'a').write('x\\\\n')\"", "description": "Change the file"}
+  result: (Bash completed with no output)
+  call:   Write {"file_path": "<proj>/p2.txt", "content": "new\n"}
+  result: (error) File has been modified since read, either by the user or by a linter. Read it again before attempting to write it.
+  sxh: same
+
+== SC_R_GLOB
+  call:   Read {"file_path": "<proj>/u_e.txt"}
+  result: <Read output, 1 lines>
+  call:   Bash {"command": "python3 -c \"import glob;[open(f,'a').write('x\\\\n') for f in glob.glob('u_?.txt')]\"", "description": "Run it"}
+  result: (Bash completed with no output)
+  call:   Edit {"replace_all": false, "file_path": "<proj>/u_e.txt", "old_string": "one", "new_string": "two"}
+  result: The file <proj>/u_e.txt has been updated successfully. (note: the file had been modified on disk since you last read it — the edit applied cleanly, but the file contains other changes not in your context. Read it before edits that depend on surrounding content.)
+  sxh: same
+
+== SC_SEDN_EDIT
+  call:   Bash {"command": "sed -n 1p <proj>/p2.txt", "description": "Run it"}
+  result: one
+  call:   Edit {"replace_all": false, "file_path": "<proj>/p2.txt", "old_string": "three", "new_string": "tres"}
+  result: The file <proj>/p2.txt has been updated successfully.
+  sxh: same
+
+== SC_SED_APPLIES
+  call:   Read {"file_path": "<proj>/s2.txt"}
+  result: <Read output, 1 lines>
+  call:   Bash {"command": "sed -i '$a extra' <proj>/s2.txt", "description": "Change the file"}
+  result: [This command modified 1 file you've previously read: s2.txt. Call Read before editing.]
+  call:   Edit {"replace_all": false, "file_path": "<proj>/s2.txt", "old_string": "one", "new_string": "two"}
+  result: The file <proj>/s2.txt has been updated successfully. (note: the file had been modified on disk since you last read it — the edit applied cleanly, but the file contains other changes not in your context. Read it before edits that depend on surrounding content.)
+  sxh: same
+
+== SC_SED_GONE
+  call:   Read {"file_path": "<proj>/s1.txt"}
+  result: <Read output, 1 lines>
+  call:   Bash {"command": "sed -i 's/one/uno/' <proj>/s1.txt", "description": "Change the file"}
+  result: [This command modified 1 file you've previously read: s1.txt. Call Read before editing.]
+  call:   Edit {"replace_all": false, "file_path": "<proj>/s1.txt", "old_string": "one", "new_string": "two"}
+  result: (error) File has been modified since read, either by the user or by a linter. Read it again before attempting to write it.
+  sxh: same
+
+== SC_STALE_APPLIES
+  call:   Read {"file_path": "<proj>/s1.txt"}
+  result: <Read output, 1 lines>
+  call:   Bash {"command": "python3 -c \"import time;time.sleep(0.05);p='<proj>/s1.txt';open(p,'a').write('extra\\n')\"", "description": "Change the file"}
+  result: (Bash completed with no output)
+  call:   Edit {"replace_all": false, "file_path": "<proj>/s1.txt", "old_string": "one", "new_string": "two"}
+  result: The file <proj>/s1.txt has been updated successfully. (note: the file had been modified on disk since you last read it — the edit applied cleanly, but the file contains other changes not in your context. Read it before edits that depend on surrounding content.)
+  sxh: same
+
+== SC_STALE_GONE
+  call:   Read {"file_path": "<proj>/s2.txt"}
+  result: <Read output, 1 lines>
+  call:   Bash {"command": "python3 -c \"import time;time.sleep(0.05);p='<proj>/s2.txt';open(p,'w').write(open(p).read().replace('one','uno'))\"", "description": "Change the file"}
+  result: (Bash completed with no output)
+  call:   Edit {"replace_all": false, "file_path": "<proj>/s2.txt", "old_string": "one", "new_string": "two"}
+  result: (error) File has been modified since read, either by the user or by a linter. Read it again before attempting to write it.
+  sxh: same
+
+== SC_STALE_TOUCH
+  call:   Read {"file_path": "<proj>/s3.txt"}
+  result: <Read output, 1 lines>
+  call:   Bash {"command": "python3 -c \"import time;time.sleep(0.05);p='<proj>/s3.txt';import os;os.utime(p)\"", "description": "Change the file"}
+  result: (Bash completed with no output)
+  call:   Edit {"replace_all": false, "file_path": "<proj>/s3.txt", "old_string": "one", "new_string": "two"}
+  result: The file <proj>/s3.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+  sxh: same
+
+== SC_STALE_WRITE
+  call:   Read {"file_path": "<proj>/s4.txt"}
+  result: <Read output, 1 lines>
+  call:   Bash {"command": "python3 -c \"import time;time.sleep(0.05);p='<proj>/s4.txt';open(p,'a').write('extra\\n')\"", "description": "Change the file"}
+  result: (Bash completed with no output)
+  call:   Write {"file_path": "<proj>/s4.txt", "content": "two\n"}
+  result: (error) File has been modified since read, either by the user or by a linter. Read it again before attempting to write it.
+  sxh: same
+
+== SC_STALE_WTOUCH
+  call:   Read {"file_path": "<proj>/s5.txt"}
+  result: <Read output, 1 lines>
+  call:   Bash {"command": "python3 -c \"import time;time.sleep(0.05);p='<proj>/s5.txt';import os;os.utime(p)\"", "description": "Change the file"}
+  result: (Bash completed with no output)
+  call:   Write {"file_path": "<proj>/s5.txt", "content": "two\n"}
+  result: The file <proj>/s5.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+  sxh: same
+
+== SC_STREAM
+  sxh: same
+
+== SC_UNREAD_NOTFOUND
+  call:   Edit {"replace_all": false, "file_path": "<proj>/u_e.txt", "old_string": "zzz", "new_string": "y"}
+  result: (error) String to replace not found in file.\nString: zzz
+  sxh: same
+
+== SC_UNREAD_STALE
+  call:   Edit {"replace_all": false, "file_path": "<proj>/u_e.txt", "old_string": "one", "new_string": "two"}
+  result: The file <proj>/u_e.txt has been updated successfully.
+  call:   Bash {"command": "python3 -c \"p='<proj>/u_e.txt';open(p,'a').write('extra\\\\n')\"", "description": "Run it"}
+  result: (Bash completed with no output)
+  call:   Edit {"replace_all": false, "file_path": "<proj>/u_e.txt", "old_string": "two", "new_string": "three"}
+  result: The file <proj>/u_e.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+  sxh: same
+
+== SC_UNREAD_TWICE
+  call:   Edit {"replace_all": false, "file_path": "<proj>/u_e.txt", "old_string": "one", "new_string": "two"}
+  result: The file <proj>/u_e.txt has been updated successfully.
+  call:   Edit {"replace_all": false, "file_path": "<proj>/u_e.txt", "old_string": "two", "new_string": "three"}
+  result: The file <proj>/u_e.txt has been updated successfully.
+  sxh: same
+
+== SC_U_GLOB
+  call:   Edit {"replace_all": false, "file_path": "<proj>/u_e.txt", "old_string": "one", "new_string": "two"}
+  result: The file <proj>/u_e.txt has been updated successfully.
+  call:   Bash {"command": "python3 -c \"import glob;[open(f,'a').write('x\\\\n') for f in glob.glob('u_?.txt')]\"", "description": "Run it"}
+  result: (Bash completed with no output)
+  call:   Edit {"replace_all": false, "file_path": "<proj>/u_e.txt", "old_string": "two", "new_string": "three"}
+  result: The file <proj>/u_e.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+  sxh: same
+
+== SC_U_NOOP
+  call:   Edit {"replace_all": false, "file_path": "<proj>/u_e.txt", "old_string": "one", "new_string": "two"}
+  result: The file <proj>/u_e.txt has been updated successfully.
+  call:   Bash {"command": "true", "description": "Run it"}
+  result: (Bash completed with no output)
+  call:   Edit {"replace_all": false, "file_path": "<proj>/u_e.txt", "old_string": "two", "new_string": "three"}
+  result: The file <proj>/u_e.txt has been updated successfully.
+  sxh: same
+
+== SC_U_TOUCH
+  call:   Edit {"replace_all": false, "file_path": "<proj>/u_e.txt", "old_string": "one", "new_string": "two"}
+  result: The file <proj>/u_e.txt has been updated successfully.
+  call:   Bash {"command": "python3 -c \"import os,glob;[os.utime(f) for f in glob.glob('u_?.txt')]\"", "description": "Run it"}
+  result: (Bash completed with no output)
+  call:   Edit {"replace_all": false, "file_path": "<proj>/u_e.txt", "old_string": "two", "new_string": "three"}
+  result: The file <proj>/u_e.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+  sxh: same
+
+== SC_WRITE_NEW
+  call:   Write {"file_path": "<proj>/new_w.txt", "content": "fresh\n"}
+  result: File created successfully at: <proj>/new_w.txt (file state is current in your context — no need to Read it back)
+  sxh: same
+
+== SC_WRITE_UNREAD
+  call:   Write {"file_path": "<proj>/u_w.txt", "content": "two\n"}
+  result: The file <proj>/u_w.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+  sxh: same
+Note on SC_HUGE_*: the Edit and Write results are the same in both. Only the
+Read page differs (a Read difference, TOOL-20, outside these rules):
+- Claude Code counts the file's tokens with the API's count_tokens (here the
+  stub: 1000 + bytes/4, giving 42743), cuts at line 3480, and sends the
+  "[Truncated: PARTIAL view — <absolute path>: showing lines 1-3480 of 7001 total
+  (42743 tokens, cap 25000). …]" banner as a separate mid-conversation system
+  message after the tool result.
+- sxh estimates the count locally (39974), cuts at line 3721, and appends the
+  banner (with the path as given) to the tool result.

@@ -368,7 +368,17 @@ func (s *Server) reply(w http.ResponseWriter, req *Request, rp Reply) int {
 		case "text":
 			send("content_block_start", map[string]any{"type": "content_block_start", "index": i, "content_block": map[string]any{"type": "text", "text": ""}})
 			text := c["text"].(string)
-			for _, chunk := range chunks(text, 2000) {
+			size := 2000
+			if rp.ChunkDelayMS > 0 {
+				size = rp.ChunkChars
+				if size <= 0 {
+					size = 40
+				}
+			}
+			for k, chunk := range chunks(text, size) {
+				if k > 0 && rp.ChunkDelayMS > 0 {
+					time.Sleep(time.Duration(rp.ChunkDelayMS) * time.Millisecond)
+				}
 				send("content_block_delta", map[string]any{"type": "content_block_delta", "index": i, "delta": map[string]any{"type": "text_delta", "text": chunk}})
 			}
 		case "thinking":

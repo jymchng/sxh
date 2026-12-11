@@ -588,6 +588,15 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 	// (tools.CommandText): a failure starts with "Exit code 143" and
 	// "Command timed out after 1m 30s"; the notes are Claude Code's
 	// ("Shell cwd was reset to …", the <sandbox_violations> block).
+	if !failed {
+		noteShellRead(cc.SessionID, a.Command, run.Dir)
+	}
+	if note := changedReadsNote(cc.SessionID, a.Command, run.Dir); note != "" {
+		if strings.TrimSpace(out) != "" {
+			note = strings.TrimRight(out, "\n") + "\n" + note
+		}
+		out = note
+	}
 	outcome := tools.CommandOutcome{Failed: failed, Code: code, TimedOut: res.TimedOut, TimeoutMs: timeout.Milliseconds(), Output: out}
 	if run.Sandboxed {
 		data["sandboxed"] = true

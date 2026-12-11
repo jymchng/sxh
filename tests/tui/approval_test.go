@@ -172,14 +172,14 @@ func TestToolApprovalDeny(t *testing.T) {
 			return len(st) == 1 && (st[0] == "CANCELLED" || st[0] == "INTERRUPTED")
 		})
 		s := waitIdle(term)
-		// "⎿  Interrupted · What should the agent do instead?" closes the
+		// "⎿  Interrupted · What should sxh do instead?" closes the
 		// turn (design §2.3).
 		s = term.WaitFor(turnInterrupted)
 		term.Checkpoint("denied")
 		// As Claude Code 2.1.337 (BG-32, W10): the call did not run and
 		// reads as interrupted, under the group row with its command;
 		// no rejected row and no notice row.
-		for _, want := range []string{"Did not run 1 call", "⎿ $ env echo sxh-e2e-deny-ok", "⎿ Interrupted · What should the agent do instead?"} {
+		for _, want := range []string{"Did not run 1 call", "⎿ $ env echo sxh-e2e-deny-ok", "⎿ Interrupted · What should sxh do instead?"} {
 			if !s.ContainsFlat(want) {
 				t.Errorf("row %q missing after a plain denial:\n%s", want, s.Framed())
 			}

@@ -37,7 +37,7 @@ Other sources:
 - The Rust implementation paths and status claims in `docs/cc-parity/` are ignored.
 
 Substitution rule for strings [I]: sxh keeps Claude Code's wording, glyphs and key names. Where
-a string names Claude, it says "the agent" instead. Example: "What should the agent do instead?"
+a string names Claude, it says "sxh" instead (coordinator 2026-12-11; slash-command descriptions keep the audit's "the model", see docs/differences-from-cc.md §9). Example: "What should sxh do instead?"
 Where a string names the product, it says "sxh". Branding (logo, product line) is sxh's own and is
 an open question (Appendix A).
 
@@ -498,8 +498,8 @@ Indentation rules are in §3.3. "dim" means the `subtle` token.
 | Tool output | First 3 lines, then `     … +19 lines (ctrl+o to expand)` | [O] tui/11 |
 | Tool error | `  ⎿  Error: Exit code 2`, then output in `error` | [O] tui/17 |
 | Tool denied with a comment (the turn goes on) | default view: `  Did not run 1 call (ctrl+o to expand)`, `  ⎿  $ rm scratch.txt`, `  ⎿  Not run · rejected` (`  ⎿  1 action not run · rejected` in a group with other calls); detailed view: `● Bash(rm scratch.txt)`, `  ⎿  Not run · rejected`. The comment is not drawn. For edits `  ⎿  Rejected update to README.md` with the diff kept | [O] tui/19, tui/44; CC 2.1.337 (BG-32) |
-| Tool denied with Esc or `No` (the turn stops) | default view: `  Did not run 1 call (ctrl+o to expand)`, `  ⎿  $ rm scratch.txt`, `  ⎿  Interrupted · What should the agent do instead?`; detailed view: `● Bash(rm scratch.txt)`, `  ⎿  Interrupted · What should the agent do instead?`. No rejected row, no `∷` row. A rejected edit or write keeps its own rows and gets no interrupted row | CC 2.1.337 (BG-32) |
-| Turn interrupted | a call that was running, default view: `  No result recorded for 1 call (ctrl+o to expand)`, `  ⎿  $ sleep 60`, `  ⎿  Interrupted · What should the agent do instead?` (dim); detailed view: `● Bash(sleep 60)` and the interrupted row; with no call in flight: `∷ Interrupted · What should the agent do instead?` (dim italics, left edge; BG-32) | [O] tui/22 (adapted); CC 2.1.337 |
+| Tool denied with Esc or `No` (the turn stops) | default view: `  Did not run 1 call (ctrl+o to expand)`, `  ⎿  $ rm scratch.txt`, `  ⎿  Interrupted · What should sxh do instead?`; detailed view: `● Bash(rm scratch.txt)`, `  ⎿  Interrupted · What should sxh do instead?`. No rejected row, no `∷` row. A rejected edit or write keeps its own rows and gets no interrupted row | CC 2.1.337 (BG-32) |
+| Turn interrupted | a call that was running, default view: `  No result recorded for 1 call (ctrl+o to expand)`, `  ⎿  $ sleep 60`, `  ⎿  Interrupted · What should sxh do instead?` (dim); detailed view: `● Bash(sleep 60)` and the interrupted row; with no call in flight: `∷ Interrupted · What should sxh do instead?` (dim italics, left edge; BG-32) | [O] tui/22 (adapted); CC 2.1.337 |
 | Edit result | `● Update(calc.py)`, then `  ⎿  Added 4 lines`, then the numbered diff `      16 +def mod(a, b):` | [O] tui/16 |
 | Write result | `● Write(scratch.txt)`, then `  ⎿  Wrote 3 lines to scratch.txt`, then `      1 Placeholder…` | [O] tui/16 |
 | Background completion | `● Background command "<cmd>" completed (exit code 0)` | [O] tui/30 |

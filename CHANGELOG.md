@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Edit and Write on a file never read, as Claude Code 2.1.341** (live, TOOL-01). An existing file the session has not read is changed after the permission prompt (it was refused with `File has not been read yet`); a Write after a Read cut at the token cap is still refused. Edit's result says `(file state is current in your context — no need to Read it back)` only when the session held the whole file; an Edit that creates a file says `The file … has been updated successfully.`. `cat <file>` through Bash counts as a whole read.
+- **Bash: `[This command modified N files you've previously read: … Call Read before editing.]`** after a command that looks like it rewrites files (Claude Code 2.1.341's WRITE_COMMAND_MARKERS: `--write`, `--fix`, `sed -i`, `black`, `go fmt`, …), naming the read files changed on disk since (TOOL-118).
+- **Line breaks in answers** stay line breaks, as Claude Code draws them; sxh joined single lines into one paragraph (REND-29). While answer text streams no spinner row is drawn, as in Claude Code (checked live).
+- **Wording:** `⎿  Interrupted · What should sxh do instead?` (it said "the agent"; Claude Code says "Claude").
+
 ## v0.1.81 — 2026-12-11 — /btw as Claude Code's modal pane; live rows over mid-turn dialogs; tool calls at a permission prompt; hub sessions default to a worktree; /buddy left out; API-key docs
 
 - **Live rows over mid-turn dialogs, as Claude Code 2.1.341** (live, CMD-82). A slash-command dialog or the /btw pane opened while a turn runs keeps the queued prompts, the spinner and its tip above the dialog; they go while the turn waits for the user.

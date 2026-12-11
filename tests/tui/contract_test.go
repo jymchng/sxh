@@ -163,7 +163,7 @@ var (
 	toolRejected   = regexp.MustCompile(`(?i)not run|rejected|denied`)
 	approvedByPeer = regexp.MustCompile(`(?i)approved by`)
 
-	// "⎿  Interrupted · What should the agent do instead?"
+	// "⎿  Interrupted · What should sxh do instead?"
 	turnInterrupted = regexp.MustCompile(`(?i)interrupted`)
 
 	// Toast on the first Ctrl+C: "Press Ctrl-C again to exit".

@@ -2842,8 +2842,8 @@
   },
   "TOOL-01": {
     "status": "done",
-    "impl": "internal/tools/builtin/filestate.go (per-session read state, LRU 5000 files; ForgetFileReads); fs.go (read_file records reads; writeFile.refusal, editFile.plan, Claude Code texts); internal/tools/context.go (Validator) and executor.go (validation before the gate); internal/history/compact.go (forgets reads after a compaction)",
-    "tests": "internal/tools/builtin: TestEditWriteRequireRead, TestReadKinds, TestModifiedSinceRead, TestEditRefusals, TestReadFirstBeforeGate",
+    "impl": "internal/tools/builtin/filestate.go (per-session read state, LRU 5000 files; unseen entries after an Edit of a file not seen whole; ForgetFileReads); fs.go (Read records reads; writeFile.refusal, editFile.plan, Claude Code 2.1.341 texts and notes); internal/tools/context.go (Validator) and executor.go (validation before the gate); internal/history/compact.go (forgets reads after a compaction)",
+    "tests": "internal/tools/builtin: TestEditWriteUnreadFile, TestReadKinds, TestModifiedSinceRead, TestEditRefusals, TestReadStateBeforeGate, TestCatCountsAsRead",
     "notes": "Study and remaining differences: docs/cc-parity/edit-grep.md. Difference: no curly-quote matching in old_string."
   },
   "TOOL-02": {
@@ -5428,6 +5428,12 @@
     "status": "done",
     "tests": "internal/tui/transcript: TestToolApprovalForms341, TestHiddenUntilDone, TestGolden (tools, tools_detailed)"
   },
+  "REND-29": {
+    "impl": "internal/tui/transcript/markdown.go (a soft line break renders as a line break); internal/tui/app/view.go (textStreaming hides the spinner)",
+    "notes": "Live: docs/cc-parity/captures/cc-2.1.341/read-state/stream-*.txt",
+    "status": "done",
+    "tests": "internal/tui/transcript: TestSoftLineBreak"
+  },
   "HUB-37": {
     "impl": "internal/tui/hub",
     "notes": "Claude Code 2.1.337 (bundle, 2026-12-08); merged into main in v0.1.49 (105b1a30).",
@@ -6457,6 +6463,12 @@
     "notes": "",
     "status": "done",
     "tests": "internal/tools/builtin: TestTaskCreateBlankSubject, TestTaskToolErrors"
+  },
+  "TOOL-118": {
+    "impl": "internal/tools/builtin/filestate.go (writeCommandMarkers, changedReadsNote); shell.go (the note after the output)",
+    "notes": "Live matrix: docs/cc-parity/captures/cc-2.1.341/read-state/",
+    "status": "done",
+    "tests": "internal/tools/builtin: TestChangedReadsNote"
   },
   "CONF-186": {
     "impl": "internal/application/automode.go (interactiveStartMode, MetaAutoDefaultNudge); internal/server routes_permissions.go (feature auto_default_nudge); internal/tui/dialogs/automode_default.go; internal/tui/app/automode_default.go; internal/tui/prefs (hasSeenAutoDefaultNudge)",
