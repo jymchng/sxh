@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 107 | 3 | 0 | 0 | 0 | 110 |
-| P1 | 679 | 5 | 1 | 0 | 3 | 688 |
+| P1 | 682 | 5 | 1 | 0 | 3 | 691 |
 | P2 | 241 | 5 | 1 | 0 | 4 | 251 |
 | P3 | 61 | 3 | 2 | 0 | 21 | 87 |
-| all | 1088 | 16 | 4 | 0 | 28 | 1136 |
+| all | 1091 | 16 | 4 | 0 | 28 | 1139 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1278,6 +1278,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | AUTH-05 | P1 | both | `sxh doctor` reports each provider's key source, whether the daemon has it and the fixing command; `sxh` show… | done | internal/cli/doctor.go (API keys); cmd/sxh/firstrun.go, internal/tui/app/firstrun.go NoKeyNotice; internal/usage/routes.go keyProblem; internal/tui/dialogs/modelpick keyNotes | TestDoctorReportsMissingKey (internal/cli), TestFirstRunDetection (cmd/sxh), TestModelListKeyProblems (internal/usage), TestKeyHintLines (internal/tui/dialogs/modelpick) |  |
 | AUTH-06 | P1 | tui | An interactive `sxh` (never `-p`) offers once per launch, in Claude Code's setup-dialog style, to restart sxh… | done | internal/tui/app/daemon_keys.go; internal/tui/dialogs/daemon_keys.go; internal/tui/daemonlink/keys.go | TestDaemonKeysOffer, TestDaemonKeysOfferDeclined (tests/tui) |  |
 | AUTH-07 | P0 | both | No key value appears in a log line, an error, a protocol response, a command line or the handover manifest. | done | runtime.keys answers names, booleans and hashes; runtime.restart logs names only; NoKeyError names variables only | TestKeyStatusNeverHoldsValues (internal/application), TestDaemonRestartCarriesKeys (cmd/sxh, daemon log), TestDaemonKeysOffer (tests/tui, screen and log), TestAuthSetStatusRemove (internal/cli) |  |
+| AUTH-08 | P1 | daemon | The stored keys' files (`credentials.json`, `credentials-meta.json`) are closed to the model: a file tool's c… | done | internal/permissions/secrets.go (secretFileCall, secretFloor, secretShell), rules.go, protected.go; internal/credstore SecretPaths; internal/application/daemon.go WithSecrets, sandbox.go daemonStatePaths; internal/runtimedir ProtectedPaths | TestStoredKeysClosedToTools (internal/permissions), TestDaemonStatePathsKeepUserConfigVisible (internal/application) | Commands that hide the path in a variable or a script are not recognised; the sandbox hides the files. |
+| AUTH-09 | P1 | both | Keys never travel from a session: `sxh auth set`/`remove` refuse inside a session (SXH_SESSION_ID, SXHCODE, C… | done | internal/cli/auth.go insideSession, main.go restartDaemon; internal/server/peer*.go sessionChild, routes_restart.go envRefusal; internal/tui/app/daemon_keys.go insideSessionEnv; internal/providers/nokey.go | TestAuthRefusedInsideSession (internal/cli), TestEnvRefusal (internal/server), TestDaemonRestartCarriesKeys (cmd/sxh), TestDaemonKeysOfferSkipsSessionShells (internal/tui/app), TestNoKeyErrorWording (internal/providers) | Peer ancestry on Linux and macOS; session markers in /proc on Linux only. |
+| AUTH-10 | P1 | both | A stored key is bound to the host of the provider's base URL when stored and not sent elsewhere (status and d… | done | internal/credstore/meta.go (Meta, KeyID, Entry), credstore.go Store.Lookup/Set, backends.go (secretToolPath, maxInteractiveLine); internal/application/keys.go storedFor; internal/config/keyenv.go KeyHost; internal/cli/auth.go, doctor.go | TestStoredKeyBoundToHost (internal/application), TestStoredKeyHostMismatch (internal/cli), TestKeyIDSalted, TestSecretToolFromSystemDirs, TestKeychainInteractiveLimits, TestStoreFallsBackToFile (internal/credstore) | Claude Code's own -i fallback could not be found in the extracted 2.1.341 text; sxh refuses a line over 4000 bytes and keeps the key in the file. |
 
 ## STANCE
 

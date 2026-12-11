@@ -78,7 +78,7 @@ allow rule or grant lifts it. The decision's source is `protected`.
 | `<data_dir>/file-history` | the file versions a rewind restores |
 | `<data_dir>/sessions` | the registry of session sockets |
 | `<data_dir>/.credentials.json` | sign-in tokens (stored, unwired: [storage](cc-parity/claude-storage.md)) |
-| `<data_dir>/credentials.json` (and `~/.sxh/credentials.json`) | API keys stored by `sxh auth set` without a Keychain or secret service |
+| `<data_dir>/credentials.json`, `credentials-meta.json` (and the ones of `~/.sxh`) | API keys stored by `sxh auth set` without a Keychain or secret service, and the salt of their ids; not read by tools either ([Stored API keys](#stored-api-keys)) |
 | `~/.sxh.json` and its `.lock` | the global state file (trust mirror, account keys) |
 | `<data_dir>/procs` | records of background processes the daemon restarts and stops |
 
@@ -111,6 +111,35 @@ Reading these paths is not affected. A shell command that hides its
 target (a variable, a script, `python -c`) is not recognised: the check
 stops mistakes and plain attempts, and the `0700` modes remain the
 boundary against other users.
+
+## Stored API keys
+
+The keys `sxh auth set` stores without a Keychain or secret service,
+`~/.sxh/credentials.json`, and `~/.sxh/credentials-meta.json` (the salt
+of the key ids `sxh auth status` shows, and where each key was stored)
+are closed to the model's tools, beyond the write ban above (security
+review 2026-12-11, AUTH-08):
+
+- **A file tool's call on them is denied** (Read, Edit, Write, Grep,
+  Glob naming the file, a link to it, or `~/` spellings), in every mode,
+  whatever the rules say and after "keep allowing reads outside the
+  working directories" too. The decision's source is `protected`.
+- **These always ask**, in every mode including `bypassPermissions`
+  (`dontAsk` refuses), and the auto mode classifier does not answer
+  for them: a shell command that names either file (also in quoted
+  code, through `~`, `$HOME` or a glob such as `~/.sxh/cred*`) or a
+  folder that holds them with a recursive reader (`grep -r`, `rg`,
+  `tar`, `cp -r`, `rsync`, ...); `security dump-keychain`, `export`, or
+  `find-generic-password` without `-s` or naming `sxh-api-key-…`;
+  `secret-tool lookup`/`search` without a `service` attribute or
+  naming `sxh-api-key-…`; a Grep whose folder holds them. Only an allow
+  rule naming that exact command lifts the prompt.
+- **The sandbox hides them** from every sandboxed command, wherever the
+  daemon's data directory is.
+
+The check stops plain attempts. A command that hides its target in a
+variable or a script is not recognised; with the sandbox on, the files
+are not there for it.
 
 ## Authorization boundaries
 

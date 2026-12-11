@@ -834,6 +834,35 @@ With no provider configured, `sxh auth set anthropic` (or `openai`)
 stores a key the daemon then detects, as it detects `ANTHROPIC_API_KEY`;
 run `sxh daemon restart` once so that it selects the provider.
 
+**Safeguards** (security review 2026-12-11):
+
+- **Only from your own terminal.** `sxh auth set` and `sxh auth remove`
+  refuse to run inside an sxh session (a command the model runs, or a
+  shell that a session started: `SXH_SESSION_ID`, `SXHCODE` or
+  `CLAUDECODE` is set). Run them in a terminal of your own.
+- **Bound to the endpoint.** A stored key is sent only to the host of
+  the provider's base URL when it was stored (`sxh auth set` prints it).
+  If the provider is later pointed at another host, the key is not sent
+  there: requests fail with an explanation, and `sxh auth status` and
+  `sxh doctor` warn. Run `sxh auth set <provider>` again if the new
+  host is right. Keys stored before this check have no host and are
+  sent as before.
+- **Key ids reveal nothing.** The 8 hex digits `sxh auth status` shows
+  are a hash of the key salted with a random value kept in
+  `~/.sxh/credentials-meta.json` (mode `0600`), so they cannot be used
+  to check a guess of the key.
+- **Closed to the model.** The model's tools never read
+  `credentials.json` or `credentials-meta.json`, and commands that could
+  read them or ask the Keychain or the secret service for sxh's items
+  always ask ([permissions](permissions.md#stored-api-keys)).
+- **Fixed programs.** sxh runs `/usr/bin/security` on macOS and
+  `secret-tool` only from a system directory (`/usr/bin`, `/bin`,
+  `/usr/local/bin`, `/run/current-system/sw/bin`), never through `PATH`.
+- **Long keys.** On macOS a key of more than about 1,900 characters does
+  not fit the command line `security -i` reads; it is kept in
+  `~/.sxh/credentials.json` instead, with a warning. A key is read
+  first from the store that took it.
+
 ### API keys and the daemon
 
 Keys are read by `sxh-daemon`, the long-running process that serves
@@ -854,6 +883,13 @@ another terminal afterwards does not reach it, except in these ways:
   the old daemon's value: restarting from a shell without the key does
   not remove it. The values go over the daemon's control socket (owner
   only), never on a command line or into a file.
+
+  Inside an sxh session (a command the model runs, or a shell a
+  session started) the restart takes no key: a session's environment
+  may hold a project's key from its settings `env`, which must not
+  reach every session. sxh-daemon refuses keys from any process one of
+  its sessions started, and over HTTP or WebSocket from anywhere but
+  loopback.
 
   ```sh
   export GATEWAY_API_KEY=...
@@ -876,7 +912,8 @@ another terminal afterwards does not reach it, except in these ways:
   ```
 
   The comparison sends salted hashes, never the keys; the values are
-  sent only after **Yes**. `sxh -p` never asks.
+  sent only after **Yes**. `sxh -p` never asks, and neither does an
+  `sxh` started inside a session's shell.
 - **A stored key** (`sxh auth set`) is read at each request: no restart.
 - **A session's settings `env`** is read by each new session.
 

@@ -164,7 +164,7 @@ directory.
 
 **Daemon state is closed to tools.** The model's tools cannot write the
 runtime directories, the pid file or the daemon's own files in the data directory
-(the database and its lock, `http.token`, `daemon.log`, `.credentials.json`, `credentials.json` (the keys of `sxh auth set`),
+(the database and its lock, `http.token`, `daemon.log`, `.credentials.json`, `credentials.json` and `credentials-meta.json` (the keys of `sxh auth set`, which tools cannot read either: [permissions](permissions.md#stored-api-keys)),
 `~/.sxh.json`, and the `shell`, `shell-snapshots`, `session-env`,
 `file-history`, `procs`, `sessions` and `run` folders), in any permission mode: see
 [permissions](permissions.md#daemon-state).
@@ -624,7 +624,7 @@ each request (kept 10 seconds). Details:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SXH_CREDENTIAL_STORE` | `keychain` on macOS; `secret-tool` on Linux when it is installed and a secret service answers; else `file` | the store of `sxh auth` and of the daemon's stored keys: `keychain`, `secret-tool` or `file`. Set it the same for `sxh` and sxh-daemon. With `keychain` or `secret-tool` a key the store refuses goes to the file, and the file is read when the store holds none |
+| `SXH_CREDENTIAL_STORE` | `keychain` on macOS; `secret-tool` on Linux when it is installed in a system directory (`/usr/bin`, `/bin`, `/usr/local/bin`, `/run/current-system/sw/bin`; never found through `PATH`) and a secret service answers; else `file` | the store of `sxh auth` and of the daemon's stored keys: `keychain`, `secret-tool` or `file`. Set it the same for `sxh` and sxh-daemon. With `keychain` or `secret-tool` a key the store refuses goes to the file; a key is read first from the store that took it (`credentials-meta.json`, which also keeps the salt of the key ids and the host each key is bound to) |
 
 ## Environment variables shared with Claude Code
 

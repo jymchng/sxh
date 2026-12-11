@@ -6607,5 +6607,23 @@
     "impl": "runtime.keys answers names, booleans and hashes; runtime.restart logs names only; NoKeyError names variables only",
     "notes": "",
     "tests": "TestKeyStatusNeverHoldsValues (internal/application), TestDaemonRestartCarriesKeys (cmd/sxh, daemon log), TestDaemonKeysOffer (tests/tui, screen and log), TestAuthSetStatusRemove (internal/cli)"
+  },
+  "AUTH-08": {
+    "status": "done",
+    "impl": "internal/permissions/secrets.go (secretFileCall, secretFloor, secretShell), rules.go, protected.go; internal/credstore SecretPaths; internal/application/daemon.go WithSecrets, sandbox.go daemonStatePaths; internal/runtimedir ProtectedPaths",
+    "notes": "Commands that hide the path in a variable or a script are not recognised; the sandbox hides the files.",
+    "tests": "TestStoredKeysClosedToTools (internal/permissions), TestDaemonStatePathsKeepUserConfigVisible (internal/application)"
+  },
+  "AUTH-09": {
+    "status": "done",
+    "impl": "internal/cli/auth.go insideSession, main.go restartDaemon; internal/server/peer*.go sessionChild, routes_restart.go envRefusal; internal/tui/app/daemon_keys.go insideSessionEnv; internal/providers/nokey.go",
+    "notes": "Peer ancestry on Linux and macOS; session markers in /proc on Linux only.",
+    "tests": "TestAuthRefusedInsideSession (internal/cli), TestEnvRefusal (internal/server), TestDaemonRestartCarriesKeys (cmd/sxh), TestDaemonKeysOfferSkipsSessionShells (internal/tui/app), TestNoKeyErrorWording (internal/providers)"
+  },
+  "AUTH-10": {
+    "status": "done",
+    "impl": "internal/credstore/meta.go (Meta, KeyID, Entry), credstore.go Store.Lookup/Set, backends.go (secretToolPath, maxInteractiveLine); internal/application/keys.go storedFor; internal/config/keyenv.go KeyHost; internal/cli/auth.go, doctor.go",
+    "notes": "Claude Code's own -i fallback could not be found in the extracted 2.1.341 text; sxh refuses a line over 4000 bytes and keeps the key in the file.",
+    "tests": "TestStoredKeyBoundToHost (internal/application), TestStoredKeyHostMismatch (internal/cli), TestKeyIDSalted, TestSecretToolFromSystemDirs, TestKeychainInteractiveLimits, TestStoreFallsBackToFile (internal/credstore)"
   }
 }

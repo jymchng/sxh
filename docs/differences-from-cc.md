@@ -325,6 +325,15 @@ mirror).
   decision, 2026-12-10). `sxh auth status` keeps Claude Code's JSON
   (`loggedIn`, `authMethod`: `api_key`, `api_key_helper`,
   `stored_api_key`, `headers`) and adds `providers`.
+- **Stored keys are guarded more than Claude Code's** (security review
+  2026-12-11): `sxh auth set|remove` and the key carrying of `sxh daemon
+  restart` refuse to work from inside a session (Claude Code's `/login`
+  key has no such path); a stored key is bound to the host of the
+  provider's base URL; the key ids are salted with a private per-install
+  salt where Claude Code shows the key's last characters; the key files
+  are closed to the model's tools and commands that could read them or
+  the Keychain items always ask; `secret-tool` is run from system
+  directories only.
 - **Stopping an agent whose worktree holds work** asks "Stop this agent?"
   first (sxh addition, kept under the 2026-12-09 rule for shipped,
   harmless additions); Claude Code stops it without asking.

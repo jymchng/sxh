@@ -1,7 +1,7 @@
 # Provider keys: `runtime.keys` and `runtime.restart {env}`
 
 Capability string: `restart_env` (with the method `runtime.keys`).
-Requirements AUTH-03, AUTH-04, AUTH-06.
+Requirements AUTH-03, AUTH-04, AUTH-06, AUTH-09, AUTH-10.
 
 sxh-daemon reads provider keys from its own environment, which is fixed
 when it starts. These two calls let a client see which credential
@@ -54,8 +54,15 @@ error message or the daemon's log.
   - `helper`, `headers`: the provider has an `apiKeyHelper`, or header
     settings that may carry the credentials.
   - `stored` and `stored_in`: a key is stored, and in which backend.
+  - `host`: the host the provider's key goes to (its base URL's, else
+    `api.anthropic.com` or `api.openai.com`); `stored_host`: the host
+    the stored key was stored for; `host_mismatch`: they differ, so the
+    stored key is not sent (`source` is then not `stored`).
   - `key_id`: 8 hex digits of SHA-256 of the key in use (`env` or
-    `stored`), to tell two keys apart. Never part of the key.
+    `stored`) salted with the install's private random salt
+    (`credentials-meta.json`, mode `0600`), to tell two keys apart.
+    Never part of the key, and useless to check a guess without the
+    salt.
 - `variables[]`: the credential variables of the configuration, sorted:
   each provider's `apiKeyEnv`, `headerEnv` values and `customHeadersEnv`;
   `ANTHROPIC_API_KEY` and `ANTHROPIC_CUSTOM_HEADERS` for an `anthropic`
@@ -109,6 +116,16 @@ for the new daemon's environment:
   connection, and then in the new process's environment: never on a
   command line, in a file, in the handover manifest or in the log.
 - SIGHUP has no caller: the successor keeps the old environment.
+- **Who may send `env`** (security review 2026-12-11, AUTH-09): `-32004`
+  denied when the client is a process an sxh session started (its
+  process descends from the daemon, or it or an ancestor carries
+  `SXH_SESSION_ID` or `SXHCODE`: Linux reads `/proc`, macOS checks the
+  ancestry only), or when it comes over HTTP or WebSocket from an
+  address that is not loopback (no TLS). A session's environment may
+  hold a project's key; it must not reach every session. `sxh daemon
+  restart` then restarts without `env` and says so; run inside a
+  session (`SXH_SESSION_ID`, `SXHCODE` or `CLAUDECODE` set) it sends no
+  `env` at all.
 - An older daemon (no `restart_env`) ignores `env`; `sxh daemon restart`
   checks the feature first and says when the key cannot be carried.
 
