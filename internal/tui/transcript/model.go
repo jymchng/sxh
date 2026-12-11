@@ -499,7 +499,7 @@ func (m *Model) key(b *block) cacheKey {
 			// yields to "Waiting for N background agents" (REND-13).
 			if isLastTurn(m.s, t) {
 				still := ""
-				if !userRecordAfter(m.s, t) {
+				if !UserRecordAfter(m.s, t) {
 					still = stillRunning(m.s, t)
 				}
 				k.extra = still + "/" + itoa(m.s.Agents().RunningBackground())

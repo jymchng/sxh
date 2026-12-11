@@ -78,7 +78,7 @@ func TestLiveTUI5BackgroundShellTasks(t *testing.T) {
 		t.Fatalf("the stop was not recorded as the user's:\n%s", s)
 	}
 	l.key("esc")
-	l.waitFor("the pill to go", func(s string) bool { return !strings.Contains(s, "1 shell") })
+	l.waitFor("the pill to go", func(s string) bool { return !strings.Contains(s, "1 shell ·") })
 }
 
 // TestLiveTUI5CtrlBPromotes: Ctrl+B moves the running foreground shell

@@ -1209,7 +1209,8 @@ func TestTUI5DaemonRestart(t *testing.T) {
 	// The call folds like any shell call (Claude Code 2.1.341, CMD-112);
 	// the tasks dialog tells how the process ended.
 	f.has("Ran 1 shell command")
-	f.lacks("background task", "still running")
+	f.lacks("background task")
+	f.lacks("still running")
 	// A queued monitor turn the restart dequeued shows nothing.
 	q := f.ev("turn.cancelled", map[string]any{"turn_id": "turn-q", "error": "dequeued"})
 	q.Turn = &state.Turn{ID: "turn-q", SessionID: "ses-1", Status: state.TurnCancelled, Input: "[monitor mon_1 \"ticker events\"] 2 new stdout lines",

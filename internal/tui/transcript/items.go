@@ -816,7 +816,7 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 			return fitLines(wrapSpans([]span{{text: txt, sp: sub}}, c.W, c.W), c.W)
 		}
 		still := ""
-		if last && !userRecordAfter(s, t) {
+		if last && !UserRecordAfter(s, t) {
 			still = stillRunning(s, t)
 		}
 		if c.O.HideTurnDuration && still == "" {
@@ -887,12 +887,12 @@ func isLastTurn(s *state.Session, t *state.Turn) bool {
 	return last != nil && last.ID == t.ID
 }
 
-// userRecordAfter reports a user record after turn t ended: a prompt, or
+// UserRecordAfter reports a user record after turn t ended: a prompt, or
 // a local command recorded as Claude Code records most of them, as user
 // messages (`/effort`; not a display "system" record such as `/color`).
 // Claude Code 2.1.341 then drops the done row's "· N still running"
 // (its hasLaterTurn; live, cc-2.1.341/slash-a-l/bg-shell-group.txt).
-func userRecordAfter(s *state.Session, t *state.Turn) bool {
+func UserRecordAfter(s *state.Session, t *state.Turn) bool {
 	if s == nil || t.CompletedAt == nil {
 		return false
 	}
@@ -953,7 +953,7 @@ func stillRunning(s *state.Session, t *state.Turn) string {
 func summaryExtraRows(t *state.Turn, s *state.Session, c RenderCtx) []string {
 	rows := extrasFor(t, c)
 	still := ""
-	if t.Status == state.TurnCompleted && isLastTurn(s, t) && !userRecordAfter(s, t) {
+	if t.Status == state.TurnCompleted && isLastTurn(s, t) && !UserRecordAfter(s, t) {
 		still = stillRunning(s, t)
 	}
 	if still == "" {
