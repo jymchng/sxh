@@ -189,7 +189,7 @@ func TestShortTranscriptKeepsFollowing(t *testing.T) {
 	o := opts()
 	o.Header = testHeader
 	lines := strip(m.View(f.s, 80, 24, o))
-	if !strings.Contains(lines[0], "sxh v0.1.0") || lines[3] != "" || lines[4] != "" || !strings.HasPrefix(lines[5], "❯ hello") {
+	if lines[0] != "" || !strings.Contains(lines[1], "sxh v0.1.0") || lines[4] != "" || lines[5] != "" || !strings.HasPrefix(lines[6], "❯ hello") {
 		t.Fatalf("short content must be top-aligned with two blank rows after the header:\n%s", strings.Join(lines, "\n"))
 	}
 	m.ScrollBy(-5)

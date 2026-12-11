@@ -205,3 +205,48 @@ func Lines(s string) []string { return strings.Split(s, "\n") }
 
 // StripANSI removes escape sequences (for plain-text projections).
 func StripANSI(s string) string { return ansi.Strip(s) }
+
+// WrapHard wraps plain text as Claude Code's wrap-ansi with hard set:
+// at spaces, and a word longer than the line is cut to fill lines. Such
+// a word starts on the current line when that takes no more lines than
+// starting on the next ("Code v2" / ".1.341"), else on the next.
+func WrapHard(text string, w int) []string {
+	if w < 1 {
+		return []string{text}
+	}
+	var out []string
+	line := ""
+	fill := func(rest []rune) {
+		for _, r := range rest {
+			if Width(line+string(r)) > w {
+				out = append(out, line)
+				line = ""
+			}
+			line += string(r)
+		}
+	}
+	for _, word := range strings.Fields(text) {
+		n := Width(word)
+		switch {
+		case line == "" && n <= w:
+			line = word
+		case line == "":
+			fill([]rune(word))
+		case n <= w && Width(line)+1+n <= w:
+			line += " " + word
+		case n <= w:
+			out = append(out, line)
+			line = word
+		default:
+			remaining := w - Width(line) - 1
+			if 1+(n-remaining-1)/w > (n-1)/w || remaining < 1 {
+				out = append(out, line)
+				line = ""
+			} else {
+				line += " "
+			}
+			fill([]rune(word))
+		}
+	}
+	return append(out, line)
+}

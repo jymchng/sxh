@@ -2,7 +2,6 @@ package app
 
 import (
 	"encoding/json"
-	"fmt"
 	"sort"
 	"strings"
 
@@ -116,12 +115,22 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		if warning != "" {
 			maxH--
 		}
+		_, fills := pane.(interface{ FillsShortScreen() })
 		if ph > maxH {
 			ph = max(maxH, 1)
-			if !keep && pane.Height(env, w) > h/2 && h < 24 {
+			switch {
+			case !keep && fills && pane.Height(env, w) > h/2 && h < 24:
 				ph = h // full screen below ~24 rows
 				if warning != "" {
 					ph--
+				}
+			case !keep && pane.Height(env, w) > h/2 && h < 24:
+				// Claude Code 2.1.341 (live, /model, /export, /config;
+				// captures cc-2.1.341/small): a picker leaves the
+				// conversation two rows; what does not fit below is cut.
+				ph = max(h-2, 0)
+				if warning != "" {
+					ph = max(ph-1, 0)
 				}
 			}
 		}
@@ -210,6 +219,12 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 
 	// Shed rows until the transcript keeps 3 (design §2.1 allocation).
 	fixed := func() int { return 2 + len(compLines) + len(below) + len(live) + len(panel) }
+	if h < smallRows {
+		// Claude Code 2.1.341 (live, captures cc-2.1.341/small): below
+		// the old minimum nothing sheds here; the rows under the
+		// conversation are cut to half the screen less one, below.
+		fixed = func() int { return h - 3 }
+	}
 	for h-fixed() < 3 && len(below) > 3 { // menus keep 3 rows
 		below = below[:len(below)-1]
 	}
@@ -239,6 +254,21 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	bottom = append(bottom, below...)
 
 	live = append(live, panel...)
+	if h < smallRows {
+		// Claude Code 2.1.341: the composer block takes at most half the
+		// rows less one, cut from its end (the footer, the lower rule,
+		// the input, the upper rule); the conversation, the spinner
+		// rows included, keeps the rest, its latest rows.
+		if c := max(h/2-1, 0); len(bottom) > c {
+			bottom = bottom[:c]
+		}
+		if cursorRow >= len(bottom) {
+			cy = -1
+		}
+		if up := h - len(bottom); len(live) > up {
+			live = live[len(live)-up:]
+		}
+	}
 	transH := h - len(bottom) - len(live)
 	top := m.tr.View(m.s, cw, max(transH, 0), m.trOptions())
 	m.ti.lay = screenLayout{transH: len(top), compTop: len(top) + len(live) + 1, compH: len(compLines), compMax: compMax, panelH: len(panel)}
@@ -262,6 +292,11 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	}
 	return layout.Fit(out, w, h), cursor
 }
+
+// smallRows is the height below which the screen follows Claude Code
+// 2.1.341's small-terminal layout (it has no minimum size): sxh's own
+// allocation above, Claude Code's measured rows below (TERM-11).
+const smallRows = 12
 
 // toastsByRow splits the visible toast by where it shows: the footer
 // (a double-press exit message) or the notifications row.
@@ -494,23 +529,8 @@ func (m *Model) spinnerRow(w int) string {
 	return m.spinner().Render(w)
 }
 
-// tooSmallView is mockup M6.
-func (m *Model) tooSmallView(w, h int) []string {
-	msg := []string{
-		fmt.Sprintf("  Terminal too small: %d×%d", w, h),
-		fmt.Sprintf("  sxh needs at least %d×%d", layout.MinW, layout.MinH),
-		"",
-		"  The session keeps running.",
-		"  ctrl+c twice to exit",
-	}
-	out := make([]string, 0, h)
-	pad := max((h-len(msg))/2, 0)
-	for i := 0; i < pad; i++ {
-		out = append(out, "")
-	}
-	out = append(out, msg...)
-	return layout.Fit(out, w, h)
-}
+// tooSmallView draws a terminal with no cell to draw in: nothing.
+func (m *Model) tooSmallView(w, h int) []string { return layout.Fit(nil, w, h) }
 
 // maxProseWidth is maxProseWidth: an integer of at least 40 (anything
 // else is the full width).

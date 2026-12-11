@@ -1,0 +1,272 @@
+=== e4 100x25
+ 0|
+ 1|▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.84 · sxh-daemon v0.1.84
+ 2| ▀▀▄   █   █▀▀▄  New sessions: Opus 5.5 · medium effort · /home/sxh-user1/.cache/slashal/runs/e4/ws
+ 3|▀▀▀  ▄▀ ▀▄ ▀  ▀  1 awaiting input
+ 4|
+ 5|  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and
+ 6|  end it
+ 7|
+ 8|  Needs input
+ 9|  Sessions that have a question or need your decision land here
+10|❯ ✻ current session  ws                                                                           4m
+11|
+12|  Working
+13|  Sessions at work, even after you exit. New ones default to a git worktree
+14|
+15|  Completed
+16|  Finished sessions wait here for you to review
+17|
+18|  A different way to work with sxh: hand off a bigger task than you would chat through, and sxh
+19|  organizes it in the sections above so you know when it needs you.
+20|
+21|────────────────────────────────────────────────────────────────────────────────────────────────────
+22|❯ describe a task for a new session
+23|────────────────────────────────────────────────────────────────────────────────────────────────────
+24|  ⏵⏵ auto mode · enter to return · space to reply · ctrl+x to remove · ? for shortcuts
+=== e4 100x23
+ 0|
+ 1|▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.84 · sxh-daemon v0.1.84
+ 2| ▀▀▄   █   █▀▀▄  New sessions: Opus 5.5 · medium effort · /home/sxh-user1/.cache/slashal/runs/e4/ws
+ 3|▀▀▀  ▄▀ ▀▄ ▀  ▀  1 awaiting input
+ 4|
+ 5|  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and
+ 6|  end it
+ 7|
+ 8|  Needs input
+ 9|  Sessions that have a question or need your decision land here
+10|❯ ✻ current session  ws                                                                           4m
+11|
+12|  Working
+13|  Sessions at work, even after you exit. New ones default to a git worktree
+14|
+15|
+16|  A different way to work with sxh: hand off a bigger task than you would chat through, and sxh
+17|  organizes it in the sections above so you know when it needs you.
+18|
+19|────────────────────────────────────────────────────────────────────────────────────────────────────
+20|❯ describe a task for a new session
+21|────────────────────────────────────────────────────────────────────────────────────────────────────
+22|  ⏵⏵ auto mode · enter to return · space to reply · ctrl+x to remove · ? for shortcuts
+=== e4 100x22
+ 0|
+ 1|▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.84 · sxh-daemon v0.1.84
+ 2| ▀▀▄   █   █▀▀▄  New sessions: Opus 5.5 · medium effort · /home/sxh-user1/.cache/slashal/runs/e4/ws
+ 3|▀▀▀  ▄▀ ▀▄ ▀  ▀  1 awaiting input
+ 4|
+ 5|  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and
+ 6|  end it
+ 7|
+ 8|  Needs input
+ 9|  Sessions that have a question or need your decision land here
+10|❯ ✻ current session  ws                                                                           4m
+11|
+12|  Working
+13|  Sessions at work, even after you exit. New ones default to a git worktree
+14|
+15|  A different way to work with sxh: hand off a bigger task than you would chat through, and sxh
+16|  organizes it in the sections above so you know when it needs you.
+17|
+18|────────────────────────────────────────────────────────────────────────────────────────────────────
+19|❯ describe a task for a new session
+20|────────────────────────────────────────────────────────────────────────────────────────────────────
+21|  ⏵⏵ auto mode · enter to return · space to reply · ctrl+x to remove · ? for shortcuts
+=== e4 100x20
+ 0|
+ 1|▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.84 · sxh-daemon v0.1.84
+ 2| ▀▀▄   █   █▀▀▄  New sessions: Opus 5.5 · medium effort · /home/sxh-user1/.cache/slashal/runs/e4/ws
+ 3|▀▀▀  ▄▀ ▀▄ ▀  ▀  1 awaiting input
+ 4|
+ 5|  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and
+ 6|  end it
+ 7|
+ 8|  Needs input
+ 9|  Sessions that have a question or need your decision land here
+10|❯ ✻ current session  ws                                                                           4m
+11|
+12|
+13|  A different way to work with sxh: hand off a bigger task than you would chat through, and sxh
+14|  organizes it in the sections above so you know when it needs you.
+15|
+16|────────────────────────────────────────────────────────────────────────────────────────────────────
+17|❯ describe a task for a new session
+18|────────────────────────────────────────────────────────────────────────────────────────────────────
+19|  ⏵⏵ auto mode · enter to return · space to reply · ctrl+x to remove · ? for shortcuts
+=== e4 100x17
+ 0| ▀▀▄   █   █▀▀▄  New sessions: Opus 5.5 · medium effort · /home/sxh-user1/.cache/slashal/runs/e4/ws
+ 1|▀▀▀  ▄▀ ▀▄ ▀  ▀  1 awaiting input
+ 2|
+ 3|  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and
+ 4|  end it
+ 5|
+ 6|  Needs input
+ 7|  Sessions that have a question or need your decision land here
+ 8|❯ ✻ current session  ws                                                                           4m
+ 9|
+10|  A different way to work with sxh: hand off a bigger task than you would chat through, and sxh
+11|  organizes it in the sections above so you know when it needs you.
+12|
+13|────────────────────────────────────────────────────────────────────────────────────────────────────
+14|❯ describe a task for a new session
+15|────────────────────────────────────────────────────────────────────────────────────────────────────
+16|  ⏵⏵ auto mode · enter to return · space to reply · ctrl+x to remove · ? for shortcuts
+=== e4 100x16
+ 0|
+ 1|
+ 2|  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and
+ 3|  end it
+ 4|
+ 5|  Needs input
+ 6|  Sessions that have a question or need your decision land here
+ 7|❯ ✻ current session  ws                                                                           4m
+ 8|
+ 9|  A different way to work with sxh: hand off a bigger task than you would chat through, and sxh
+10|  organizes it in the sections above so you know when it needs you.
+11|
+12|────────────────────────────────────────────────────────────────────────────────────────────────────
+13|❯ describe a task for a new session
+14|────────────────────────────────────────────────────────────────────────────────────────────────────
+15|  ⏵⏵ auto mode · enter to return · space to reply · ctrl+x to remove · ? for shortcuts
+=== e4 100x12
+ 0|
+ 1|  Needs input
+ 2|  Sessions that have a question or need your decision land here
+ 3|❯ ✻ current session  ws                                                                           4m
+ 4|
+ 5|  A different way to work with sxh: hand off a bigger task than you would chat through, and sxh
+ 6|  organizes it in the sections above so you know when it needs you.
+ 7|
+ 8|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 9|❯ describe a task for a new session
+10|────────────────────────────────────────────────────────────────────────────────────────────────────
+11|  ⏵⏵ auto mode · enter to return · space to reply · ctrl+x to remove · ? for shortcuts
+=== e4 100x10
+ 0|
+ 1|❯ ✻ current session  ws                                                                           4m
+ 2|
+ 3|  A different way to work with sxh: hand off a bigger task than you would chat through, and sxh
+ 4|  organizes it in the sections above so you know when it needs you.
+ 5|
+ 6|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 7|❯ describe a task for a new session
+ 8|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 9|  ⏵⏵ auto mode · enter to return · space to reply · ctrl+x to remove · ? for shortcuts
+=== e4 100x8
+ 0|
+ 1|  A different way to work with sxh: hand off a bigger task than you would chat through, and sxh
+ 2|  organizes it in the sections above so you know when it needs you.
+ 3|
+ 4|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 5|❯ describe a task for a new session
+ 6|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 7|  ⏵⏵ auto mode · enter to return · space to reply · ctrl+x to remove · ? for shortcuts
+=== e4 80x25
+ 0|
+ 1|▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.84 · sxh-daemon v0.1.84
+ 2| ▀▀▄   █   █▀▀▄  New sessions: Opus 5.5 · medium effort
+ 3|▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/e4/ws
+ 4|                 1 awaiting input
+ 5|
+ 6|  Your session moved to the background · enter to open · esc to return · ctrl+c
+ 7|  twice to exit and end it
+ 8|
+ 9|  Needs input
+10|  Sessions that have a question or need your decision land here
+11|❯ ✻ current session  ws                                                       4m
+12|
+13|  Working
+14|  Sessions at work, even after you exit. New ones default to a git worktree
+15|
+16|
+17|  A different way to work with sxh: hand off a bigger task than you would chat
+18|  through, and sxh organizes it in the sections above so you know when it
+19|  needs you.
+20|
+21|────────────────────────────────────────────────────────────────────────────────
+22|❯ describe a task for a new session
+23|────────────────────────────────────────────────────────────────────────────────
+24|  ⏵⏵ auto mode · enter to return · space to reply · ctrl+x to remove · ? for sh…
+=== e4 80x23
+ 0|
+ 1|▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.84 · sxh-daemon v0.1.84
+ 2| ▀▀▄   █   █▀▀▄  New sessions: Opus 5.5 · medium effort
+ 3|▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/e4/ws
+ 4|                 1 awaiting input
+ 5|
+ 6|  Your session moved to the background · enter to open · esc to return · ctrl+c
+ 7|  twice to exit and end it
+ 8|
+ 9|  Needs input
+10|  Sessions that have a question or need your decision land here
+11|❯ ✻ current session  ws                                                       4m
+12|
+13|  Working
+14|
+15|  A different way to work with sxh: hand off a bigger task than you would chat
+16|  through, and sxh organizes it in the sections above so you know when it
+17|  needs you.
+18|
+19|────────────────────────────────────────────────────────────────────────────────
+20|❯ describe a task for a new session
+21|────────────────────────────────────────────────────────────────────────────────
+22|  ⏵⏵ auto mode · enter to return · space to reply · ctrl+x to remove · ? for sh…
+=== e4 80x20
+ 0|▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.84 · sxh-daemon v0.1.84
+ 1| ▀▀▄   █   █▀▀▄  New sessions: Opus 5.5 · medium effort
+ 2|▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/e4/ws
+ 3|                 1 awaiting input
+ 4|
+ 5|  Your session moved to the background · enter to open · esc to return · ctrl+c
+ 6|  twice to exit and end it
+ 7|
+ 8|  Needs input
+ 9|  Sessions that have a question or need your decision land here
+10|❯ ✻ current session  ws                                                       4m
+11|
+12|  A different way to work with sxh: hand off a bigger task than you would chat
+13|  through, and sxh organizes it in the sections above so you know when it
+14|  needs you.
+15|
+16|────────────────────────────────────────────────────────────────────────────────
+17|❯ describe a task for a new session
+18|────────────────────────────────────────────────────────────────────────────────
+19|  ⏵⏵ auto mode · enter to return · space to reply · ctrl+x to remove · ? for sh…
+=== e4 80x16
+ 0|
+ 1|  Your session moved to the background · enter to open · esc to return · ctrl+c
+ 2|  twice to exit and end it
+ 3|
+ 4|  Needs input
+ 5|  Sessions that have a question or need your decision land here
+ 6|❯ ✻ current session  ws                                                       4m
+ 7|
+ 8|  A different way to work with sxh: hand off a bigger task than you would chat
+ 9|  through, and sxh organizes it in the sections above so you know when it
+10|  needs you.
+11|
+12|────────────────────────────────────────────────────────────────────────────────
+13|❯ describe a task for a new session
+14|────────────────────────────────────────────────────────────────────────────────
+15|  ⏵⏵ auto mode · enter to return · space to reply · ctrl+x to remove · ? for sh…
+=== e4 80x12
+ 0|  Needs input
+ 1|  Sessions that have a question or need your decision land here
+ 2|❯ ✻ current session  ws                                                       4m
+ 3|
+ 4|  A different way to work with sxh: hand off a bigger task than you would chat
+ 5|  through, and sxh organizes it in the sections above so you know when it
+ 6|  needs you.
+ 7|
+ 8|────────────────────────────────────────────────────────────────────────────────
+ 9|❯ describe a task for a new session
+10|────────────────────────────────────────────────────────────────────────────────
+11|  ⏵⏵ auto mode · enter to return · space to reply · ctrl+x to remove · ? for sh…
+=== e4 80x8
+ 0|
+ 1|  A different way to work with sxh: hand off a bigger task than you would chat
+ 2|  through, and sxh organizes it in the sections above so you know when it
+ 3|  needs you.
+ 4|────────────────────────────────────────────────────────────────────────────────
+ 5|❯ describe a task for a new session
+ 6|────────────────────────────────────────────────────────────────────────────────
+ 7|  ⏵⏵ auto mode · enter to return · space to reply · ctrl+x to remove · ? for sh…

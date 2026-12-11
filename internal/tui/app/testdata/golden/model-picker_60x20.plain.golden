@@ -1,6 +1,9 @@
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · API Usage Billing
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Select model
+  Your pick is the default for new sessions. For other
+  models, use --model.
 
     1. Default (recommended)    Use the default model
                                 (currently gpt-6-luna)
@@ -10,11 +13,8 @@
 
   anthropic
   ❯ 3. claude-opus-5-5          Opus 5.5 · 200k context ·
-                                $4/$20 per Mtok
-
-  fake
-    4. fake
+    ↓ 1 more
 
   ● High effort ←/→ to adjust
 
-  ↑/↓ to navigate · s to use this session only · enter to sa
+  s to use this session only · enter to save · esc to

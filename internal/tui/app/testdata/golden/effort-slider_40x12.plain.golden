@@ -1,6 +1,5 @@
-▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemo…
- ▀▀▄   █   █▀▀▄  gpt-6-luna · API Usage…
-▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀  API Usage Billing
+                 ~/src/calc
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Effort
 
@@ -9,4 +8,5 @@
   low     medium     high     xhigh
 
 
-  ←/→ to adjust · s to use this session
+  ←/→ to adjust · s to use this
+  session only · enter to save · esc

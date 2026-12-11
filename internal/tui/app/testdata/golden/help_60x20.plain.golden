@@ -1,3 +1,5 @@
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Help  General   Commands   Custom commands
 
@@ -16,5 +18,3 @@
   backslash (\) then enter to add a line
   ctrl+shift+_ to undo
   ctrl+z to suspend
-
-  ←/→ to switch · esc to close

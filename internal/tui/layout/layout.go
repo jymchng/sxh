@@ -13,14 +13,11 @@ import (
 // Size is a terminal area in cells.
 type Size struct{ W, H int }
 
-// MinW and MinH are the smallest supported terminal (design §6.6).
-const (
-	MinW = 40
-	MinH = 12
-)
-
-// TooSmall reports a size below the supported minimum.
-func (s Size) TooSmall() bool { return s.W < MinW || s.H < MinH }
+// TooSmall reports a size with no cell to draw in. Claude Code 2.1.341
+// has no minimum terminal size and draws down to one row and a few
+// columns (live, captures cc-2.1.341/small), so neither does sxh
+// (TERM-11, owner decision 2026-12-11).
+func (s Size) TooSmall() bool { return s.W < 1 || s.H < 1 }
 
 // Region is one vertical slice requested by a component.
 type Region struct {

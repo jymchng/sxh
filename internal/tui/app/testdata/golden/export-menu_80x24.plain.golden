@@ -1,8 +1,7 @@
+
 ▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  gpt-6-luna · API Usage Billing
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
-
-
 
 
 
@@ -19,6 +18,7 @@
   Export conversation
 
   ❯ Copy to clipboard  Copy the conversation to your system clipboard
-    Save to file       Save the conversation to a file in the current directory
+    Save to file       Save the conversation to a file in the current
+                       directory
 
   ↑/↓ to navigate · enter to select · esc to cancel

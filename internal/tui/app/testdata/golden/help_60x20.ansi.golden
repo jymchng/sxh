@@ -1,3 +1,5 @@
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246m~/src/calc[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mHelp[m [1;38;5;16;48;5;153m General [m  Commands   Custom commands  
 
@@ -16,5 +18,3 @@
   backslash (\) then enter to add a line
   ctrl+shift+_ to undo
   ctrl+z to suspend
-
-  [38;5;246m←/→ to switch · esc to close[m

@@ -1,3 +1,5 @@
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Theme
 
@@ -5,9 +7,7 @@
     ✔ Dark mode
   ❯   Light mode
       Dark mode (colorblind-friendly)
-      Light mode (colorblind-friendly)
-      Dark mode (ANSI colors only)
-      ↓ 4 more
+      ↓ 6 more
 
   ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
    1  function greet() {

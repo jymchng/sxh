@@ -1,0 +1,161 @@
+=== fz 100x11
+ 0|
+ 1|  Needs input
+ 2|  ✻ first prompt       OK.                                                                        1m
+ 3|
+ 4|  Completed
+ 5|❯ ✻ another task here  OK.                                                                        1s
+ 6|
+ 7|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 8|❯ describe a task for a new session
+ 9|────────────────────────────────────────────────────────────────────────────────────────────────────
+10|  ⏵⏵ auto mode · enter to open · space to reply · ctrl+x to remove · ? for shortcuts
+=== fz 100x10
+ 0|
+ 1|  Needs input
+ 2|  ✻ first prompt       OK.                                                                        1m
+ 3|
+ 4|  Completed
+ 5|❯ ✻ another task here  OK.                                                                        1s
+ 6|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 7|❯ describe a task for a new session
+ 8|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 9|  ⏵⏵ auto mode · enter to open · space to reply · ctrl+x to remove · ? for shortcuts
+=== fz 100x9
+ 0|
+ 1|  Needs input
+ 2|  ✻ first prompt       OK.                                                                        1m
+ 3|
+ 4|  Completed
+ 5|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 6|❯ describe a task for a new session
+ 7|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 8|  ⏵⏵ auto mode · enter to open · space to reply · ctrl+x to remove · ? for shortcuts
+=== fz 100x8
+ 0|
+ 1|  Needs input
+ 2|  ✻ first prompt       OK.                                                                        1m
+ 3|
+ 4|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 5|❯ describe a task for a new session
+ 6|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 7|  ⏵⏵ auto mode · enter to open · space to reply · ctrl+x to remove · ? for shortcuts
+=== fz 100x7
+ 0|
+ 1|  Needs input
+ 2|  ✻ first prompt       OK.                                                                        1m
+ 3|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 4|❯ describe a task for a new session
+ 5|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 6|  ⏵⏵ auto mode · enter to open · space to reply · ctrl+x to remove · ? for shortcuts
+=== fz 100x6
+ 0|
+ 1|  Needs input
+ 2|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 3|❯ describe a task for a new session
+ 4|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 5|  ⏵⏵ auto mode · enter to open · space to reply · ctrl+x to remove · ? for shortcuts
+=== fz 100x5
+ 0|
+ 1|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 2|❯ describe a task for a new session
+ 3|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 4|  ⏵⏵ auto mode · enter to open · space to reply · ctrl+x to remove · ? for shortcuts
+=== fz 100x4
+ 0|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 1|❯ describe a task for a new session
+ 2|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 3|  ⏵⏵ auto mode · enter to open · space to reply · ctrl+x to remove · ? for shortcuts
+=== fz 100x3
+ 0|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 1|❯ describe a task for a new session
+ 2|────────────────────────────────────────────────────────────────────────────────────────────────────
+=== fz 100x2
+ 0|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 1|❯ describe a task for a new session
+=== fz 100x1
+ 0|────────────────────────────────────────────────────────────────────────────────────────────────────
+=== fz 60x20
+ 0|
+ 1|sxh v0.1.84 · sxh-daemon v0.1.84
+ 2|New sessions: Opus 5.5 · medium effort
+ 3|/home/sxh-user1/.cache/slashal/runs/fz/ws
+ 4|1 awaiting input · 1 completed
+ 5|
+ 6|  Your session moved to the background · enter to open · esc
+ 7|  to return · ctrl+c twice to exit and keep it running
+ 8|
+ 9|  Needs input
+10|  ✻ first prompt       OK.				  1m
+11|
+12|  Completed
+13|❯ ✻ another task here  OK.				  1s
+14|
+15|
+16|────────────────────────────────────────────────────────────
+17|❯ describe a task for a new session
+18|────────────────────────────────────────────────────────────
+19|  ⏵⏵ auto mode · enter to open · space to reply · ? for sho…
+=== fz 40x20
+ 0|
+ 1|sxh v0.1.84 · sxh-daemon v0.1.84
+ 2|New sessions: Opus 5.5 · medium effort
+ 3|/…/sxh-user1/.cache/slashal/runs/fz/ws
+ 4|1 awaiting input · 1 completed
+ 5|
+ 6|  Your session moved to the background ·
+ 7|  enter to open · esc to return · ctrl+c
+ 8|  twice to exit and keep it running
+ 9|
+10|  Needs input
+11|  ✻ first prompt                      1m
+12|
+13|  Completed
+14|❯ ✻ another task here                 1s
+15|
+16|────────────────────────────────────────
+17|❯ describe a task for a new session
+18|────────────────────────────────────────
+19|  ⏵⏵ auto mode · enter to open · ? for …
+=== fz 30x20
+ 0|sxh v0.1.84 · sxh-daemon v0.1…
+ 1|Opus 5.5 · medium effort
+ 2|/…/.cache/slashal/runs/fz/ws
+ 3|1 awaiting input · 1 completed
+ 4|
+ 5|  Your session moved to the
+ 6|  background · enter to open ·
+ 7|  esc to return · ctrl+c twice
+ 8|  to exit and keep it running
+ 9|
+10|  Needs input
+11|  ✻ first prompt            1m
+12|
+13|  Completed
+14|❯ ✻ another task here       1s
+15|
+16|──────────────────────────────
+17|❯ describe a task for a new s…
+18|──────────────────────────────
+19|  ⏵⏵ auto mode · enter to ope…
+=== fz 20x20
+ 0|
+ 1|
+ 2|  Your session moved
+ 3|  to the background
+ 4|  · enter to open ·
+ 5|  esc to return ·
+ 6|  ctrl+c twice to
+ 7|  exit and keep it
+ 8|  running
+ 9|
+10|  Needs input
+11|  ✻ first prom…   1m
+12|
+13|  Completed
+14|❯ ✻ another ta…   1s
+15|
+16|────────────────────
+17|❯ describe a task f…
+18|────────────────────
+19|  ⏵⏵ auto mode · en…

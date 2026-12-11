@@ -102,19 +102,33 @@ func TestHeaderLines(t *testing.T) {
 		t.Errorf("a zero header renders nothing, got %q", got)
 	}
 	got := strip(renderHeader(Header{Version: "v0.2.0", Cwd: "~/a/b"}, c))
-	want := []string{"▄▀▀▀ ▀▄ ▄▀ █     sxh v0.2.0", " ▀▀▄   █   █▀▀▄  ~/a/b", "▀▀▀  ▄▀ ▀▄ ▀  ▀"}
+	want := []string{"", "▄▀▀▀ ▀▄ ▄▀ █     sxh v0.2.0", " ▀▀▄   █   █▀▀▄  ~/a/b", "▀▀▀  ▄▀ ▀▄ ▀  ▀"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("lines with empty values are omitted:\n%q\nwant\n%q", got, want)
 	}
 	c.O.Glyphs = term.ASCIIGlyphs
 	got = strip(renderHeader(testHeader, c))
-	if len(got) != 3 || got[0] != "sxh  sxh v0.1.0 - sxh-daemon v0.1.0" || got[2] != "     ~/src/calc" {
+	if len(got) != 4 || got[0] != "" || got[1] != "sxh  sxh v0.1.0 - sxh-daemon v0.1.0" || got[3] != "     ~/src/calc" {
 		t.Errorf("ASCII logo is one row: %q", got)
 	}
 	c = RenderCtx{W: 30, O: opts().withDefaults()}
 	got = strip(renderHeader(Header{Cwd: "~/very/long/path/to/the/project"}, c))
-	if len(got) != 1 || got[0] != "~/…/long/path/to/the/project" {
-		t.Errorf("narrow: no logo and an elided cwd: %q", got)
+	if strings.Join(got, "|") != "|▄▀▀▀ ▀▄ ▄▀ █     ~/…/to/the/pr| ▀▀▄   █   █▀▀▄  oject|▀▀▀  ▄▀ ▀▄ ▀  ▀" {
+		t.Errorf("narrow: the cwd keeps its last three folders and wraps: %q", got)
+	}
+	// TERM-11, Claude Code 2.1.341 (live, 42 columns): each part on its
+	// own lines beside the logo, centred on them; under 14 columns no
+	// header.
+	c = RenderCtx{W: 42, O: opts().withDefaults()}
+	got = strip(renderHeader(Header{Version: "v0.1.0", DaemonVersion: "v0.1.0", Model: "Opus 5.5", Provider: "API Usage Billing", Cwd: "/home/u/.cache/slashal/runs/m3/ws"}, c))
+	if strings.Join(got, "|") != "|                 sxh v0.1.0|▄▀▀▀ ▀▄ ▄▀ █     sxh-daemon v0.1.0| ▀▀▄   █   █▀▀▄  Opus 5.5|▀▀▀  ▄▀ ▀▄ ▀  ▀  API Usage Billing|                 /…/runs/m3/ws" {
+		t.Errorf("42 columns: %q", got)
+	}
+	if got := renderHeader(Header{Version: "v0.1.0"}, RenderCtx{W: 13, O: opts().withDefaults()}); got != nil {
+		t.Errorf("13 columns: %q", got)
+	}
+	if got := wrapHard("Claude Code v2.1.341", 7); strings.Join(got, "|") != "Claude|Code v2|.1.341" {
+		t.Errorf("wrapHard: %q", got)
 	}
 }
 

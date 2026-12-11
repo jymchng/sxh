@@ -2552,3 +2552,35 @@ Tests: `internal/tui/app` `TestCdMovesSession`,
 `TestCdInheritedTrustAsksAfterTheMove`; `internal/tui/dialogs`
 `TestTrustDialogInheritedRules`; `internal/settings`
 `TestInheritedTrustDropsProjectRules`.
+
+## 14. Small terminals against Claude Code 2.1.341 (TERM-11, live 2026-12-11)
+
+The owner decided on 2026-12-11 to follow Claude Code for small
+terminals. Each program ran its sessions in tmux, and one probe resized
+them through the same sizes: heights 14 to 1 and widths 100 down to 13
+in the main view; the agents view; a Bash permission prompt; /model;
+/export; /config. The rows are in
+`docs/cc-parity/captures/cc-2.1.341/small/`, with NOTES.md
+(`cc-*` for Claude Code, `sx-*` for sxh after the change).
+
+| What | Claude Code 2.1.341 | sxh before | sxh now |
+|---|---|---|---|
+| Minimum size | none; only local messages (trust at startup, "too short to choose Yes", "too small to show the whole request") | "Terminal too small: W×H / sxh needs at least 40×12" under 40x12 | none (layout.TooSmall only at 0) |
+| Composer block under 12 rows | min(natural, H/2−1) rows, cut from the end (footer, lower rule, input, upper rule) | shed panels, kept 3 conversation rows | same as Claude Code |
+| A message cut to its last line at the top | that row drawn empty (prompt, answer, notice) | the line | empty row |
+| Header | empty row above the logo; under 43 columns one part per line, hard wrap, logo centred; none under 14; path elided 4 cells before the edge | no empty row; one line per pair, cut with "…" | same as Claude Code (own logo and wording) |
+| Footer at 12–13 columns | "⏵⏵ auto" (mode cut at a word) | "⏵⏵ auto mo…" | "⏵⏵ auto" |
+| Permission prompt, short screen | full height; options H−8 (≥1) with ↑/↓ marks; rest scrolled to its end; "↑ N more lines" above the key row; 2 rows: key row, then the count | compact layout: one row per option, no dashed rules | same as Claude Code |
+| Option and key rows, narrow | options wrap hard with "· detail" within the row less one cell; key rows wrap within both margins and drop "↑/↓ to navigate" when they do not fit | options cut with "…"; key rows cut | same as Claude Code |
+| Pickers, short screen | two conversation rows kept (/resume three); list shrinks ("↓ N more", or arrow marks); rest cut at the bottom | full screen; key row kept, list cut | same as Claude Code |
+| Detail columns, narrow | wrap hard in their column, two cells from the edge; labels cut at half the row | cut with "…" | same as Claude Code |
+| Trust dialog at startup, short screen | its end shown; empty rows between blocks gone (not the one above the options); options H−8; an empty row under the key row; no "too small" error down to 24x6 | the explanation cut from the middle, options and key row kept | same as Claude Code |
+| Agents view | first row empty; bottom rows cut from their end; a tall list scrolls to the selection; one session: the sections under it give way before the header | "Terminal too small" under 40x12; the header gave way first | same as Claude Code (its result depends on earlier resizes; sxh's is deterministic) |
+
+Tests: `internal/tui/layout` `TestTooSmall`; `internal/tui/app`
+`TestSmallTerminalKeepsDrawing`, `TestTooSmallNotice` (small_36x9
+golden); `internal/tui/transcript` `TestHeaderLines`, `TestGolden`;
+`internal/tui/statusline` `TestFooterModeCutAtWord`; `internal/tui/dialogs`
+`TestPermissionShortScreen`, `TestTrustDialogShortScreen`;
+`internal/tui/hub` `TestHubLayoutByHeight`; E2E `TestSmallTerminal`,
+`TestResizeMidStream`.

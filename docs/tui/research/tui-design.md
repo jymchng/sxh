@@ -465,20 +465,20 @@ The transcript keeps 3 rows (2 text rows and 1 blank). The right status is gone.
   ⏵⏵ accept edits on · esc to interrupt
 ```
 
-**M6: below the minimum** (here 36x9). The terminal is not resized and no layout is attempted
-[I]. Events keep being applied, so the state is current when the window grows. Only Ctrl+C,
-Ctrl+D and Ctrl+Z work.
+**M6: small terminals** (here 36x9). There is no minimum size (TERM-11, owner decision
+2026-12-11, as Claude Code 2.1.341). The conversation keeps drawing. The composer block gets at
+most half the rows less one, cut from its end, so the footer goes first. Keys keep working.
 
 ```text
 
-
-  Terminal too small: 36×9
-  sxh needs at least 40×12
-
-  The session keeps running.
-  ctrl+c twice to exit
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0
+ ▀▀▄   █   █▀▀▄  sxh-daemon v0.1.0
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
 
+────────────────────────────────────
+❯
+────────────────────────────────────
 ```
 
 ### 2.3 Transcript items: exact strings
@@ -1784,8 +1784,8 @@ notice most.
 | Size | Behaviour |
 |---|---|
 | ≥ 40x12 | Supported (M5). |
-| Below 40 columns or 12 rows | The too-small notice (M6). Events are still applied; Ctrl+C, Ctrl+D and Ctrl+Z work. |
-| Dialogs | Need 40 columns. Below about 24 rows they take the full screen. |
+| Below 40 columns or 12 rows | Drawn as Claude Code 2.1.341 draws it (M6, TERM-11, captures cc-2.1.341/small). There is no too-small notice. |
+| Dialogs | Below about 24 rows a permission prompt takes the full screen and scrolls to its end under "↑ N more lines". Pickers leave the conversation two rows and are cut at the bottom. |
 | Hub | Needs 60 columns; below that it shows a single-column list with no activity column. |
 
 ---

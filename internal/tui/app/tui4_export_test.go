@@ -103,7 +103,9 @@ func TestExportMenuClipboardAndFile(t *testing.T) {
 	f := exportFixture(t)
 	f.command("/export")
 	f.mustContain("Export conversation", "❯ Copy to clipboard  Copy the conversation to your system clipboard",
-		"  Save to file       Save the conversation to a file in the current directory",
+		// Claude Code 2.1.341 at 80 columns wraps the detail in its
+		// column (live, captures cc-2.1.341/small).
+		"  Save to file       Save the conversation to a file in the current\n                       directory",
 		"↑/↓ to navigate · enter to select · esc to cancel")
 	if strings.Contains(f.screen(), "1. Copy") {
 		t.Fatal("Claude Code hides the option numbers")

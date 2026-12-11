@@ -1,12 +1,12 @@
-▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemo…
- ▀▀▄   █   █▀▀▄  gpt-6-luna · API Usage…
-▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
-
-
+ ▀▀▄   █   █▀▀▄  gpt-6-luna
+▀▀▀  ▄▀ ▀▄ ▀  ▀  API Usage Billing
+                 ~/src/calc
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Export conversation
 
-  ❯ Copy to clipboard  Copy the convers…
-    Save to file       Save the convers…
+  ❯ Copy to clipboard  Copy the
+                       conversation to
+                       your system
+                       clipboard
 
-  ↑/↓ to navigate · enter to select · es
+  enter to select · esc to cancel

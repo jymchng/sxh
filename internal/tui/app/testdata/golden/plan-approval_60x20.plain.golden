@@ -1,11 +1,11 @@
+● Plan
+  ⎿  Waiting…
 ────────────────────────────────────────────────────────────
  Ready to code?
 
  Here is sxh's plan:
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
  Plan: Add mod()
-
- Add mod(a, b) under div(), then extend the tests.
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
 
 ────────────────────────────────────────────────────────────
@@ -17,4 +17,4 @@
    3. Tell sxh what to change
       shift+tab to approve with this feedback
 
- ctrl+g to edit in $EDITOR · ~/.local/share/sxh/plans/ses-1…
+ ctrl+g to edit in $EDITOR ·

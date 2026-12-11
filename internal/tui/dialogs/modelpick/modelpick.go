@@ -17,6 +17,7 @@ package modelpick
 import (
 	"fmt"
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -596,7 +597,7 @@ func (p *Picker) body(env dialogs.Env, w int, compact bool) []string {
 			nameW = max(nameW, term.Width(fmt.Sprintf("%d. %s %s", r.num, r.label, g.Check)))
 		}
 	}
-	nameW = min(nameW+2, max(w/2, 16))
+	nameW = min(nameW+2, max((w+2)/2, 16))
 	for i, r := range p.rows {
 		if r.kind == rowHeader {
 			if i > 0 {
@@ -613,11 +614,15 @@ func (p *Picker) body(env dialogs.Env, w int, compact bool) []string {
 		// suggestion colour when selected, the current model's label
 		// and ✔ in the success colour.
 		num := fmt.Sprintf("%d. ", r.num)
+		// Claude Code 2.1.341 (live, 40 columns): a label cut to its
+		// column keeps two cells before the detail and its ✔
+		// ("Default (reco… ✔  Use the").
 		label := r.label
 		if p.checked(r) {
-			label += " " + g.Check
+			label = term.Truncate(label, max(nameW-2-term.Width(num)-2, 1)) + " " + g.Check
+		} else {
+			label = term.Truncate(label, max(nameW-2-term.Width(num), 1))
 		}
-		label = term.Truncate(label, max(nameW-term.Width(num), 1))
 		padN := max(nameW-term.Width(num)-term.Width(label), 0)
 		switch {
 		case p.checked(r):
@@ -666,7 +671,17 @@ func (p *Picker) body(env dialogs.Env, w int, compact bool) []string {
 			// The glyph in the accent colour, the words dim (Claude Code
 			// 2.1.341, live).
 			glyph, words, _ := strings.Cut(label, " ")
-			out = append(out, "", "  "+th.Render(theme.Accent, glyph)+th.Render(theme.Subtle, " "+words+" ←/→ to adjust"))
+			// Claude Code 2.1.341 wraps the row within the margins
+			// ("◐ Medium effort (default) ←/→ to" / "adjust" at 40).
+			out = append(out, "")
+			for k, l := range term.WrapWords(glyph+" "+words+" ←/→ to adjust", max(w-4, 1)) {
+				if k == 0 {
+					l = th.Render(theme.Accent, glyph) + th.Render(theme.Subtle, strings.TrimPrefix(l, glyph))
+				} else {
+					l = th.Render(theme.Subtle, l)
+				}
+				out = append(out, "  "+l)
+			}
 		} else if r.kind != rowHeader {
 			// Claude Code: "Effort not supported for <model>" (dim).
 			name := nameOf(r.info)
@@ -719,6 +734,9 @@ func (p *Picker) refreshHint() string {
 	return "r to refresh"
 }
 
+// optionRow matches a numbered option's first row ("  ❯ 2. Opus").
+var optionRow = regexp.MustCompile(`^\s*(\S+\s+)?\d+\. `)
+
 func (p *Picker) Height(env dialogs.Env, w int) int {
 	return dialogs.Frame{Hint: p.hint()}.Height(len(p.body(env, w, false)))
 }
@@ -726,9 +744,9 @@ func (p *Picker) Height(env dialogs.Env, w int) int {
 func (p *Picker) View(env dialogs.Env, w, h int) []string {
 	body := p.body(env, w, false)
 	f := dialogs.Frame{RuleTok: theme.Rule, Margin: 2, Hint: p.hint()}
-	if f.Height(len(body)) > h {
-		body = p.body(env, w, true)
-	}
+	// Claude Code 2.1.341 (live, captures cc-2.1.341/small) keeps the
+	// description on a short screen: the list shrinks to one row, and
+	// what still does not fit is cut at the bottom.
 	if over := f.Height(len(body)) - h; over > 0 {
 		// Scroll the list so the highlighted row stays visible: keep
 		// the title and the effort row, cut list rows around the cursor.
@@ -753,10 +771,32 @@ func (p *Picker) View(env dialogs.Env, w, h int) []string {
 				break
 			}
 		}
+		// Claude Code 2.1.341 (live, /model at 12 rows; captures
+		// cc-2.1.341/small): the list keeps two rows at least, the
+		// options cut off counted on a "↓ N more" (or "↑ N more") row.
+		room = max(room, min(2, len(list)))
 		start := kit.Window(len(list), curLine, 0, room)
+		shown := list[start:min(start+room, len(list))]
+		options := func(ls []string) int {
+			n := 0
+			for _, l := range ls {
+				if optionRow.MatchString(term.StripANSI(l)) {
+					n++
+				}
+			}
+			return n
+		}
+		if below := options(list[start+len(shown):]); below > 0 && len(shown) > 1 && !strings.Contains(shown[len(shown)-1], env.Glyphs.Prompt) {
+			below += options(shown[len(shown)-1:])
+			shown = append(shown[:len(shown)-1:len(shown)-1], "    "+env.Theme.Render(theme.Subtle, fmt.Sprintf("%s %d more", env.Glyphs.Down, below)))
+		}
+		if above := options(list[:start]); above > 0 && len(shown) > 1 && !strings.Contains(shown[0], env.Glyphs.Prompt) {
+			above += options(shown[:1])
+			shown = append([]string{"    " + env.Theme.Render(theme.Subtle, fmt.Sprintf("%s %d more", env.Glyphs.Up, above))}, shown[1:]...)
+		}
 		var cut []string
 		cut = append(cut, body[:head]...)
-		cut = append(cut, list[start:min(start+room, len(list))]...)
+		cut = append(cut, shown...)
 		cut = append(cut, body[len(body)-tail:]...)
 		body = cut
 	}

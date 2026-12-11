@@ -723,12 +723,16 @@ func TestHubLoneRowKeepsSections(t *testing.T) {
 	}
 }
 
-// HUB-16: Claude Code 2.1.341's rows by height (live, 100 columns,
-// hub-footer-menu.txt): the screen's first row is empty; a short list
-// keeps its rows and the header gives way from the top (a notice cut in
-// part, or a header with one row left, shows empty rows); one session
-// keeps its sections, the rows above it going first when more than two
-// are missing.
+// HUB-16, TERM-11: Claude Code 2.1.341's rows by height (live, 100 and
+// 80 columns, captures cc-2.1.341/small and hub-footer-menu.txt): the
+// screen's first row is empty; a short list keeps its rows and the
+// header gives way from the top (a notice cut in part, or a header with
+// one row left, shows empty rows). One session: the sections under it
+// give way first ("Completed", then "Working", one empty row left above
+// the paragraph), then the header, down to the session row, its empty
+// row and the paragraph; shorter, the rows above the session go, then
+// the sections. (Claude Code's own result depends on the order of the
+// resizes before it; these are its rows on a first shrink from 30 rows.)
 func TestHubLayoutByHeight(t *testing.T) {
 	e := env(term.Unicode)
 	o := headerOptions()
@@ -750,13 +754,14 @@ func TestHubLayoutByHeight(t *testing.T) {
 		want string
 	}{
 		{25, "|▄▀▀▀ ▀▄ ▄▀ █|▀▀▄   █   █▀|▀▀▀  ▄▀ ▀▄ ▀||Your session"},
-		{23, "▀▀▄   █   █▀|▀▀▀  ▄▀ ▀▄ ▀||Your session|keep it runn"},
-		{22, "||Your session|keep it runn|"},
-		{20, "Your session|keep it runn||Needs input"},
-		{19, "||Needs input|Sessions tha|❯ ✻ first pr"},
-		{17, "|Needs input|Sessions tha|❯ ✻ first pr||Working|Sessions at||Completed||A different"},
-		{16, "|❯ ✻ first pr||Working|Sessions at||Completed|Finished ses||A different"},
-		{12, "|❯ ✻ first pr||Working||A different"},
+		{23, "|▄▀▀▀ ▀▄ ▄▀ █|▀▀▄   █   █▀|▀▀▀  ▄▀ ▀▄ ▀||Your session|keep it runn||Needs input|Sessions tha|❯ ✻ first pr||Working|Sessions at||"},
+		{22, "|▄▀▀▀ ▀▄ ▄▀ █|▀▀▄   █   █▀|▀▀▀  ▄▀ ▀▄ ▀||Your session|keep it runn||Needs input|Sessions tha|❯ ✻ first pr||Working|Sessions at|"},
+		{20, "|▄▀▀▀ ▀▄ ▄▀ █|▀▀▄   █   █▀|▀▀▀  ▄▀ ▀▄ ▀||Your session|keep it runn||Needs input|Sessions tha|❯ ✻ first pr|||A different"},
+		{17, "▀▀▄   █   █▀|▀▀▀  ▄▀ ▀▄ ▀||Your session|keep it runn||Needs input|Sessions tha|❯ ✻ first pr||A different"},
+		{16, "||Your session|keep it runn||Needs input|Sessions tha|❯ ✻ first pr||A different"},
+		{12, "|Needs input|Sessions tha|❯ ✻ first pr||A different"},
+		{10, "|❯ ✻ first pr||A different"},
+		{8, "|A different"},
 	} {
 		n := strings.Count(c.want, "|") + 1
 		if got := strings.Join(top(c.hgt, n), "|"); got != c.want {

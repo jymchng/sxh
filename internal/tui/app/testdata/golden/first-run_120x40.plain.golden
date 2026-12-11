@@ -1,3 +1,4 @@
+
 ▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  ~/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀
@@ -20,7 +21,6 @@ OpenAI-compatible endpoint:
 "type" is "anthropic" or "openai"; a provider names its "model" (or
 lists "models", or sets "discoverModels": true). The key is read
 from the variable named by "apiKeyEnv" and is never written to disk.
-
 
 
 

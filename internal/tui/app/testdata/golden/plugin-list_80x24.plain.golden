@@ -1,8 +1,7 @@
+
 ▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  gpt-6-luna · API Usage Billing
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
-
-
 
 
 
@@ -21,4 +20,5 @@
 
     Show disabled (1)
 
-  ↑/↓ to navigate · ←/→ to switch · space to toggle · f to favorite · / to searc
+  ←/→ to switch · space to toggle · f to favorite · / to search · enter to
+  select · esc to close

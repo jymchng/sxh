@@ -1,0 +1,161 @@
+=== fa 100x11
+ 0|
+ 1|  Needs input
+ 2|  ✻ first prompt  OK.                                                                            18s
+ 3|
+ 4|  Working
+ 5|❯ ✻ ok.           OK.                                                                            14s
+ 6|
+ 7|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 8|❯ describe a task for a new session
+ 9|────────────────────────────────────────────────────────────────────────────────────────────────────
+10|  ⏵⏵ auto mode · enter to open · space to reply · ctrl+x to remove · ? for shortcuts
+=== fa 100x10
+ 0|
+ 1|  ✻ first prompt  OK.                                                                            20s
+ 2|
+ 3|  Working
+ 4|❯ ✻ ok.           OK.                                                                            16s
+ 5|
+ 6|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 7|❯ describe a task for a new session
+ 8|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 9|  ⏵⏵ auto mode · enter to open · space to reply · ctrl+x to remove · ? for shortcuts
+=== fa 100x9
+ 0|
+ 1|
+ 2|  Working
+ 3|❯ ✻ ok.           OK.                                                                            17s
+ 4|
+ 5|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 6|❯ describe a task for a new session
+ 7|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 8|  ⏵⏵ auto mode · enter to open · space to reply · ctrl+x to remove · ? for shortcuts
+=== fa 100x8
+ 0|
+ 1|  Working
+ 2|❯ ✻ ok.           OK.                                                                            19s
+ 3|
+ 4|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 5|❯ describe a task for a new session
+ 6|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 7|  ⏵⏵ auto mode · enter to open · space to reply · ctrl+x to remove · ? for shortcuts
+=== fa 100x7
+ 0|
+ 1|❯ ✻ ok.           OK.                                                                            20s
+ 2|
+ 3|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 4|❯ describe a task for a new session
+ 5|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 6|  ⏵⏵ auto mode · enter to open · space to reply · ctrl+x to remove · ? for shortcuts
+=== fa 100x6
+ 0|
+ 1|
+ 2|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 3|❯ describe a task for a new session
+ 4|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 5|  ⏵⏵ auto mode · enter to open · space to reply · ctrl+x to remove · ? for shortcuts
+=== fa 100x5
+ 0|
+ 1|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 2|❯ describe a task for a new session
+ 3|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 4|  ⏵⏵ auto mode · enter to open · space to reply · ctrl+x to remove · ? for shortcuts
+=== fa 100x4
+ 0|
+ 1|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 2|❯ describe a task for a new session
+ 3|────────────────────────────────────────────────────────────────────────────────────────────────────
+=== fa 100x3
+ 0|
+ 1|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 2|❯ describe a task for a new session
+=== fa 100x2
+ 0|
+ 1|────────────────────────────────────────────────────────────────────────────────────────────────────
+=== fa 100x1
+ 0|────────────────────────────────────────────────────────────────────────────────────────────────────
+=== fa 60x20
+ 0|
+ 1|1 awaiting input · 1 working
+ 2|
+ 3|  Your session moved to the background · enter to open ·
+ 4|  esc to return · ctrl+c twice to exit and keep it running
+ 5|
+ 6|  Needs input
+ 7|  ✻ first prompt  OK.                                    36s
+ 8|
+ 9|  Working
+10|❯ ✻ ok.           OK.                                    32s
+11|
+12|
+13|
+14|
+15|
+16|────────────────────────────────────────────────────────────
+17|❯ describe a task for a new session
+18|────────────────────────────────────────────────────────────
+19|  ⏵⏵ auto mode · enter to open · space to reply · ? for sho…
+=== fa 40x20
+ 0|
+ 1|1 awaiting input · 1 working
+ 2|
+ 3|  Your session moved to the background
+ 4|  · enter to open · esc to return ·
+ 5|  ctrl+c twice to exit and keep it
+ 6|  running
+ 7|
+ 8|  Needs input
+ 9|  ✻ first prompt  OK.                38s
+10|
+11|  Working
+12|❯ ✻ ok.           OK.                34s
+13|
+14|
+15|
+16|────────────────────────────────────────
+17|❯ describe a task for a new session
+18|────────────────────────────────────────
+19|  ⏵⏵ auto mode · enter to open · ? for …
+=== fa 30x20
+ 0|
+ 1|1 awaiting input · 1 working
+ 2|
+ 3|  Your session moved to the
+ 4|  background · enter to open
+ 5|  · esc to return · ctrl+c
+ 6|  twice to exit and keep it
+ 7|  running
+ 8|
+ 9|  Needs input
+10|  ✻ first prompt  OK.      39s
+11|
+12|  Working
+13|❯ ✻ ok.           OK.      35s
+14|
+15|──────────────────────────────
+16|❯ describe a task for a new
+17|session
+18|──────────────────────────────
+19|  ⏵⏵ auto mode · enter to ope…
+=== fa 20x20
+ 0|
+ 1|1 awaiting input · 1
+ 2|working
+ 3|
+ 4|  Your session
+ 5|  moved to the
+ 6|  background ·
+ 7|  enter to open ·
+ 8|  esc to return ·
+ 9|  ctrl+c twice to
+10|  exit and keep it
+11|  running
+12|
+13|  Needs input
+14|
+15|────────────────────
+16|❯ describe a task
+17|for a new session
+18|────────────────────
+19|  ⏵⏵ auto mode · en…

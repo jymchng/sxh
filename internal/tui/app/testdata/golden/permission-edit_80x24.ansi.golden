@@ -1,9 +1,7 @@
-  [38;5;246mRead [m[1;38;5;246m1[m[38;5;246m file[m
+
 
 [38;5;246m●[m [1mUpdate[m(calc.py)
 
-[38;5;153m────────────────────────────────────────────────────────────────────────────────[m
- [38;5;231mEdit file[m
  calc.py
 [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
  1  def div(a, b):
@@ -11,7 +9,9 @@
 [48;5;22m 3 +                                                                            [m
 [48;5;22m 4 +                                                                            [m
 [48;5;22m 5 +def mod(a, b):                                                              [m
- [38;5;246m… +3 lines[m
+[48;5;22m 6 +    if b == 0:                                                              [m
+[48;5;22m 7 +        raise ZeroDivisionError("mod by zero")                              [m
+[48;5;22m 8 +    return a % b                                                            [m
 [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
 
  Do you want to make this edit to calc.py?
@@ -20,5 +20,5 @@
       commands) for this session (shift+tab)
    [38;5;246m3. [mYes, allow all edits during this session
    [38;5;246m4. [mNo
-
+ [38;5;246m↑ 2 more lines[m
  [38;5;246mtab to amend · esc to cancel[m

@@ -1,9 +1,7 @@
-  Read 1 file
+
 
 ● Update(calc.py)
 
-────────────────────────────────────────────────────────────────────────────────
- Edit file
  calc.py
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
  1  def div(a, b):
@@ -11,7 +9,9 @@
  3 +
  4 +
  5 +def mod(a, b):
- … +3 lines
+ 6 +    if b == 0:
+ 7 +        raise ZeroDivisionError("mod by zero")
+ 8 +    return a % b
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
 
  Do you want to make this edit to calc.py?
@@ -20,5 +20,5 @@
       commands) for this session (shift+tab)
    3. Yes, allow all edits during this session
    4. No
-
+ ↑ 2 more lines
  tab to amend · esc to cancel

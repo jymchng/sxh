@@ -592,7 +592,8 @@ func TestModelCommandWords(t *testing.T) {
 	f.command("/model show")
 	wantRecord(t, f, "model", "show", "Current model: `Opus 5.5` (this session only) (effort: high)\nBase model: `gpt-6-luna`", "", false)
 	f.command("/model")
-	f.mustContain("Using Opus 5.5 for this session only (base model: gpt-6-luna). Picking a model", "here replaces both.")
+	// Wrapped within both margins, as Claude Code 2.1.341 (TERM-11).
+	f.mustContain("Using Opus 5.5 for this session only (base model: gpt-6-luna). Picking a", "model here replaces both.")
 	f.key("down")
 	f.mustContain("◌ Effort not supported for fake")
 }

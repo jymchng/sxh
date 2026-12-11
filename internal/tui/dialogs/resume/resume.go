@@ -296,8 +296,14 @@ func (p *Picker) clamp() {
 
 func (p *Picker) ID() string                   { return ID }
 func (p *Picker) Placement() dialogs.Placement { return dialogs.Pane }
-func (p *Picker) Modal() bool                  { return true }
-func (p *Picker) Contexts() []keymap.Context   { return []keymap.Context{Context} }
+
+// KeepRows is the conversation rows the picker leaves above it: Claude
+// Code 2.1.341's /resume leaves three, as its Ctrl+R picker does, and on
+// a short screen is cut at the bottom (live, 100x12, 100x8, 100x5;
+// captures cc-2.1.341/small).
+func (p *Picker) KeepRows() int              { return 3 }
+func (p *Picker) Modal() bool                { return true }
+func (p *Picker) Contexts() []keymap.Context { return []keymap.Context{Context} }
 
 func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
 	switch {

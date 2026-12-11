@@ -1,0 +1,141 @@
+=== m3 100x12
+ 0| ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/m3/ws
+ 1|
+ 2|▎ Auto mode is now Claude Code's default permission mode.
+ 3|▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for
+ 4|▎ risky actions and prompt injection before executing, runs the ones it assesses as lower-risk, and
+ 5|▎ blocks the rest.
+ 6|▎ https://code.claude.com/docs/en/permission-modes
+ 7|
+ 8|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 9|❯
+10|────────────────────────────────────────────────────────────────────────────────────────────────────
+11|  ⏵⏵ auto mode on (shift+tab to cycle)
+=== m3 100x10
+ 0|▎ Auto mode is now Claude Code's default permission mode.
+ 1|▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for
+ 2|▎ risky actions and prompt injection before executing, runs the ones it assesses as lower-risk, and
+ 3|▎ blocks the rest.
+ 4|▎ https://code.claude.com/docs/en/permission-modes
+ 5|
+ 6|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 7|❯
+ 8|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 9|  ⏵⏵ auto mode on (shift+tab to cycle)
+=== m3 100x8
+ 0|▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for
+ 1|▎ risky actions and prompt injection before executing, runs the ones it assesses as lower-risk, and
+ 2|▎ blocks the rest.
+ 3|▎ https://code.claude.com/docs/en/permission-modes
+ 4|
+ 5|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 6|❯
+ 7|────────────────────────────────────────────────────────────────────────────────────────────────────
+=== m3 100x6
+ 0|▎ risky actions and prompt injection before executing, runs the ones it assesses as lower-risk, and
+ 1|▎ blocks the rest.
+ 2|▎ https://code.claude.com/docs/en/permission-modes
+ 3|
+ 4|────────────────────────────────────────────────────────────────────────────────────────────────────
+ 5|❯
+=== m3 100x4
+ 0|▎ blocks the rest.
+ 1|▎ https://code.claude.com/docs/en/permission-modes
+ 2|
+ 3|────────────────────────────────────────────────────────────────────────────────────────────────────
+=== m3 100x3
+ 0|▎ blocks the rest.
+ 1|▎ https://code.claude.com/docs/en/permission-modes
+ 2|
+=== m3 60x16
+ 0|
+ 1| ▐▛███▛█   Claude Code v2.1.341
+ 2|▝▜██████▀  Opus 5.5 · API Usage Billing
+ 3| ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/m3/ws
+ 4|
+ 5|▎ Auto mode is now Claude Code's default permission mode.
+ 6|▎ Auto mode lets Claude handle permission prompts
+ 7|▎ automatically. Claude checks each tool call for risky
+ 8|▎ actions and prompt injection before executing, runs the
+ 9|▎ ones it assesses as lower-risk, and blocks the rest.
+10|▎ https://code.claude.com/docs/en/permission-modes
+11|
+12|────────────────────────────────────────────────────────────
+13|❯
+14|────────────────────────────────────────────────────────────
+15|  ⏵⏵ auto mode on (shift+tab to cycle)
+=== m3 40x16
+ 0|
+ 1|▎ Auto mode is now Claude Code's default
+ 2|▎ permission mode.
+ 3|▎ Auto mode lets Claude handle
+ 4|▎ permission prompts automatically.
+ 5|▎ Claude checks each tool call for risky
+ 6|▎ actions and prompt injection before
+ 7|▎ executing, runs the ones it assesses
+ 8|▎ as lower-risk, and blocks the rest.
+ 9|▎ https://code.claude.com/docs/en/permis
+10|▎ sion-modes
+11|
+12|────────────────────────────────────────
+13|❯
+14|────────────────────────────────────────
+15|  ⏵⏵ auto mode on (shift+tab to cycle)
+=== m3 30x16
+ 0|▎ Auto mode lets Claude handle
+ 1|▎ permission prompts
+ 2|▎ automatically. Claude checks
+ 3|▎ each tool call for risky
+ 4|▎ actions and prompt injection
+ 5|▎ before executing, runs the
+ 6|▎ ones it assesses as
+ 7|▎ lower-risk, and blocks the
+ 8|▎ rest.
+ 9|▎ https://code.claude.com/docs
+10|▎ /en/permission-modes
+11|
+12|──────────────────────────────
+13|❯
+14|──────────────────────────────
+15|  ⏵⏵ auto mode on
+=== m3 20x16
+ 0|▎ tool call for
+ 1|▎ risky actions and
+ 2|▎ prompt injection
+ 3|▎ before executing,
+ 4|▎ runs the ones it
+ 5|▎ assesses as
+ 6|▎ lower-risk, and
+ 7|▎ blocks the rest.
+ 8|▎ https://code.claud
+ 9|▎ e.com/docs/en/perm
+10|▎ ission-modes
+11|
+12|────────────────────
+13|❯
+14|────────────────────
+15|  ⏵⏵ auto mode on
+=== m3 12x16
+ 0|▎ ones it
+ 1|▎ assesses
+ 2|▎ as lower-r
+ 3|▎ isk, and
+ 4|▎ blocks the
+ 5|▎ rest.
+ 6|▎ https://co
+ 7|▎ de.claude.
+ 8|▎ com/docs/e
+ 9|▎ n/permissi
+10|▎ on-modes
+11|
+12|────────────
+13|❯
+14|────────────
+15|  ⏵⏵ auto
+=== m3 20x6
+ 0|▎ https://code.claud
+ 1|▎ e.com/docs/en/perm
+ 2|▎ ission-modes
+ 3|
+ 4|────────────────────
+ 5|❯

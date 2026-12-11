@@ -363,7 +363,8 @@ func (m *Model) View(s *state.Session, w, h int, o Options) []string {
 	if !m.follow {
 		refs = m.refsFrom(m.anchorPos())
 	}
-	if m.follow || len(refs) < h {
+	bottom := m.follow || len(refs) < h
+	if bottom {
 		// Following, or the anchor is within the last h lines: show the
 		// bottom so the viewport stays full (the anchor itself is kept).
 		m.visible = m.visible[:0]
@@ -377,6 +378,18 @@ func (m *Model) View(s *state.Session, w, h int, o Options) []string {
 	for r, ref := range refs {
 		if ref.i >= 0 {
 			rows[r] = m.slotLine(ref.i, ref.off)
+		}
+	}
+	if bottom && h >= 2 && len(refs) > 1 && refs[0].i >= 0 && refs[1].i != refs[0].i {
+		// Claude Code 2.1.341 (live, captures cc-2.1.341/small): a
+		// message cut by the top edge down to its last line, the blank
+		// row above it gone, leaves that row empty.
+		// The auto mode notice ends the header block but is a message of
+		// its own there.
+		i, off := refs[0].i, refs[0].off
+		own := m.gapBefore(i) > 0 || m.blocks[i].kind == blockHeader && m.header.AutoModeNotice
+		if own && off >= m.gapBefore(i) && off == m.slot(i)-1 && off > 0 {
+			rows[0] = ""
 		}
 	}
 	rows = fitStrings(rows, w)

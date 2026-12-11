@@ -316,7 +316,7 @@ func TestHubCurrentSession(t *testing.T) {
 
 	// Narrow: the notice wraps at words.
 	out = plain(h.View(e, 60, 24))
-	if !strings.Contains(out, "\n  Your session moved to the background · enter to open · esc\n  to return · ctrl+c twice to exit and end it\n") {
+	if !strings.Contains(out, "\n  Your session moved to the background · enter to open ·\n  esc to return · ctrl+c twice to exit and end it\n") {
 		t.Errorf("wrapped notice:\n%s", out)
 	}
 

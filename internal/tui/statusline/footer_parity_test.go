@@ -288,3 +288,14 @@ func TestFooterRightStatusBesideMode(t *testing.T) {
 		t.Errorf("30 columns: %q", got)
 	}
 }
+
+// TERM-11: a mode alone too wide for the row is cut at a word, as
+// Claude Code 2.1.341 shows it at 12 and 13 columns (`⏵⏵ auto`).
+func TestFooterModeCutAtWord(t *testing.T) {
+	for _, w := range []int{12, 13} {
+		fc := footerCase{mode: "auto", w: w}
+		if got := plain(Footer(fc.ctx(), "", w)); got != "  ⏵⏵ auto" {
+			t.Errorf("%d columns: %q", w, got)
+		}
+	}
+}

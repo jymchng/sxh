@@ -82,26 +82,46 @@ func TestCtrlLRedraws(t *testing.T) {
 	}
 }
 
-// TERM-11: below 40x12 a notice replaces the screen; enlarging recovers.
-func TestTooSmallRecovers(t *testing.T) {
+// TERM-11 (owner decision 2026-12-11): no minimum size, as Claude Code
+// 2.1.341. Below 12 rows the composer block takes at most half the rows
+// less one, cut from its end; keys keep editing; enlarging restores.
+func TestSmallTerminalKeepsDrawing(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	conversation(f, 1)
 	f.typeText("draft")
-	f.send(tea.WindowSizeMsg{Width: 39, Height: 12})
+	f.send(tea.WindowSizeMsg{Width: 20, Height: 12})
 	scr := f.screen()
-	if !strings.Contains(scr, "Terminal too small: 39×12") || !strings.Contains(scr, "needs at least 40×12") {
-		t.Fatalf("too-small notice:\n%s", scr)
+	if strings.Contains(scr, "too small") || !strings.Contains(scr, "❯ draft") {
+		t.Fatalf("20x12:\n%s", scr)
 	}
 	f.checkFrame()
-	f.typeText("x") // keys keep working but do not edit
-	f.send(tea.WindowSizeMsg{Width: 40, Height: 11})
-	if !strings.Contains(f.screen(), "40×11") {
-		t.Fatal("height below 12 is too small")
+	for _, c := range []struct {
+		h    int
+		want []string // the last rows
+	}{
+		{10, []string{"─", "❯ draft", "─", ""}},
+		{8, []string{"─", "❯ draft", "─"}},
+		{6, []string{"─", "❯ draft"}},
+		{4, []string{"─"}},
+	} {
+		f.send(tea.WindowSizeMsg{Width: 40, Height: c.h})
+		rows := strings.Split(f.screen(), "\n")
+		if len(rows) != c.h {
+			t.Fatalf("%d rows: %d drawn", c.h, len(rows))
+		}
+		tail := rows[len(rows)-len(c.want):]
+		for i, w := range c.want {
+			if got := strings.TrimSpace(tail[i]); w == "" && got == "" || w != "" && strings.HasPrefix(got, w) {
+				continue
+			}
+			t.Fatalf("%d rows: row %d is %q, want %q\n%s", c.h, len(rows)-len(c.want)+i, tail[i], w, f.screen())
+		}
 	}
+	f.send(tea.WindowSizeMsg{Width: 40, Height: 3})
+	f.typeText("x") // keys still edit
 	f.send(tea.WindowSizeMsg{Width: 40, Height: 12})
-	scr = f.screen()
-	if strings.Contains(scr, "too small") || !strings.Contains(scr, "❯ draft") {
-		t.Fatalf("enlarging recovers with the draft kept:\n%s", scr)
+	if scr := f.screen(); !strings.Contains(scr, "❯ draftx") {
+		t.Fatalf("enlarging keeps the draft:\n%s", scr)
 	}
 }
 
@@ -197,7 +217,7 @@ func TestFocusCommand(t *testing.T) {
 	}
 	f.typeText("/focus")
 	f.key("enter")
-	if scr = f.screen(); !strings.Contains(scr, "Focus view disabled") || !strings.Contains(scr, "question 1") {
+	if scr = f.screen(); !strings.Contains(scr, "Focus view disabled") || !strings.Contains(scr, "answer 1 first") {
 		t.Fatalf("/focus again restores:\n%s", scr)
 	}
 	// Persisted as sxhTui.focusView in the user settings.

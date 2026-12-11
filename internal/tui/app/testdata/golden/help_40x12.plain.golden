@@ -1,3 +1,5 @@
+ ▀▀▄   █   █▀▀▄  sxh-daemon v0.1.0
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Help  General   Commands   Custom com…
 
@@ -8,5 +10,3 @@
   ! for shell mode · needs user_shell
   / for commands
   @ for file paths · needs workspace_fi…
-
-  ←/→ to switch · esc to close

@@ -40,18 +40,41 @@ func (f Frame) Render(env Env, body []string, w, h int) []string {
 	out := []string{f.rule(env, w)}
 	var tail []string
 	if f.Hint != "" {
-		tail = []string{"", strings.Repeat(" ", f.Margin) + env.Theme.Render(theme.Subtle, f.Hint)}
-	}
-	room := h - len(out) - len(tail)
-	if room < 0 {
-		room = 0
-	}
-	if len(body) > room {
-		body = body[:room]
+		tail = append([]string{""}, f.hintRows(env, w)...)
 	}
 	out = append(out, body...)
 	out = append(out, tail...)
+	// Claude Code 2.1.341 (live, captures cc-2.1.341/small): a dialog
+	// taller than its rows is cut at the bottom, the key row first.
+	if h >= 0 && len(out) > h {
+		out = out[:h]
+	}
 	return layout.Fit(out, w, -1)
+}
+
+// hintRows is the key row as Claude Code 2.1.341 draws it on a narrow
+// screen (live, captures cc-2.1.341/small): when it does not fit within
+// the margins on both sides, "↑/↓ to navigate · " goes first (/export:
+// kept at 53 columns, gone at 52), and what is left wraps at words
+// within those margins ("s to use this session only · enter to save ·
+// esc to" / "cancel" at 60).
+func (f Frame) hintRows(env Env, w int) []string {
+	pad := strings.Repeat(" ", f.Margin)
+	room := max(w-2*f.Margin, 1)
+	hint := f.Hint
+	if term.Width(hint) > room {
+		for _, nav := range []string{"↑/↓ to navigate · ", "↓ to navigate · ", "↑ to navigate · "} {
+			if strings.HasPrefix(hint, nav) {
+				hint = strings.TrimPrefix(hint, nav)
+				break
+			}
+		}
+	}
+	var out []string
+	for _, l := range term.WrapWords(hint, room) {
+		out = append(out, pad+env.Theme.Render(theme.Subtle, l))
+	}
+	return out
 }
 
 // Height is the frame's natural height for a body of n rows.

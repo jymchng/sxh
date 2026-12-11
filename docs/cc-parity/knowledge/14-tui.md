@@ -835,3 +835,68 @@ sxh: matching (branch `worktree-agent-slashmz`; CMD-93 to CMD-109). Captures: [c
 - `/mcp` with servers: `❯ ✔ demo   5 tools` (detail three cells after each name, no column), a failed stdio server with no detail, `◯ name` when off; group heading `User MCPs` bold with its dim path; `Learn more:` dim; server view bold `Label:` two cells after the longest, `Capabilities: N tools · N resources · N prompts` (dim dots); a tool's view bold `Description`/`Parameters`. Claude Code rejects a whole `tools/list` over one invalid schema (`"required": null`): `⚠ demo   couldn't load tools · connected` [live; captures/cc-2.1.341/slash-mz/cc-mcp-*]
 - MCP `tools/list` checks [live; captures/cc-2.1.341/slash-mz/cc-bad-*]: (1) the MCP SDK's zod schema refuses the whole list over one tool (inputSchema absent/null/not an object, `type` not `"object"`, `properties` not an object, `required` not an array of strings, `name` not a string; `null` is not absent): texts `Invalid result for tools/list: tools.2.inputSchema.required: Invalid input: expected array, received null`, issues joined with `, `; retried after 250/500/1000 ms, then `Failed to fetch tools: …`; connected with no tools, `⚠ demo   couldn't load tools · connected`, Status `⚠ connected · couldn't load tools`, Issue row. (2) Each tool that passes is checked against the draft 2020-12 meta-schema (ajv's first error, `schema/properties/x must be object,boolean`, `…/type must be equal to one of the allowed values`, `…/required must be array`): the tool is left out (`4 tools · 1 tool left out`, Issue `Claude wasn't given 1 tool because the Anthropic API would reject its input schema. Once the server is fixed, choose Reconnect.`, `“fail”: “reason”`, log `Skipping tool "fail": …`, the model's `# Unavailable MCP Tools` notice before the skills). Not checked: outputSchema, a top-level anyOf. sxh: CMD-107, CMD-108.
 - `/release-notes` [live; cc-rn-*]: changelog fetched to `~/.claude/cache/changelog.md`, read at start; offline without cache only `∷ See the full changelog at: <github url>`. Picker `All versions      3 versions` / `Version X   N items` (dim column, longest label + 3), `↓ N more` when long (fills the pane), hint `↑/↓ to navigate · enter to view · esc to close`; Enter adds `∷ Version X:` + `  · item` lines (dim italics), All versions oldest first with blank lines; Esc nothing; argument ignored; items are `- ` lines, first line only, Markdown raw. sxh: CMD-109 (embedded CHANGELOG.md, wrapped items joined).
+
+### TUI: small terminals (2.1.341, live 2026-12-11)
+
+- No global "too small" screen. The bundle's size messages are local:
+  the trust dialog at startup ("This terminal (W columns × H rows) is
+  too small to show what trusting … turns on"), "This terminal is too
+  short. Make it taller to choose Yes, or choose No.", "too small to
+  show the whole request", "too narrow to show the cloud environment".
+  [live + bundle; captures/cc-2.1.341/small]
+- Main view: the composer block (rule, input, rule, footer) gets
+  min(natural, H/2−1) rows, cut from its end. A message cut by the top
+  edge down to its last line draws that row empty. At 2 rows and fewer
+  the result depends on the resize history. [live; cc-main*.txt,
+  cc-fresh*.txt]
+- Header:
+  - There is an empty row above the logo.
+  - Under 43 columns each part takes its own lines, wrap-ansi hard
+    ("Code v2" / ".1.341"), with the logo centred.
+  - The path is elided to the text width less 8, keeping three folders.
+  - There is no header under 14 columns.
+  - In the wide header the path is elided 4 cells before the edge.
+
+  [live; cc-hdr.txt]
+- Footer: the lone mode is cut at a word ("⏵⏵ auto" at 12 and 13
+  columns). [live]
+- Permission prompt on a short screen:
+  - It takes every row.
+  - The options shrink to H−8 (one at least). "↓" or "↑" replaces the
+    marker on the option at the edge, and the selected option keeps "❯".
+  - The rest scrolls to its end with " ↑ N more lines" above the key
+    row. At 2 rows the key row comes first.
+  - Options wrap hard within the row less one cell, with "· detail".
+    The key row wraps at words.
+
+  [live; cc-perm*.txt]
+- Pickers (/model, /export, /config):
+  - They leave two conversation rows (/resume three). Their lists shrink, then the rest
+    is cut at the bottom.
+  - Key rows drop "↑/↓ to navigate · " when they do not fit within
+    margins on both sides (kept at 53, gone at 52 for /export). They
+    wrap at w−2·margin, and so does dialog text.
+  - Detail columns wrap hard two cells from the edge. Labels are capped
+    at half the row ("Copy to clip…").
+
+  [live; cc-model.txt, cc-export.txt]
+- Trust dialog at startup, short screen:
+  - It shows its end. The empty rows between blocks go, but the one
+    above the options stays.
+  - The options shrink to H−8, and an empty row stays under the key
+    row.
+  - No "too small" error was seen down to 24x6.
+
+  [live; cc-trust.txt]
+- Agents view:
+  - The first row stays empty, and the bottom rows are cut from their
+    end.
+  - A tall list scrolls to the selected row.
+  - With one session the sections under it give way first ("Completed",
+    then "Working"), then the header, down to the session row, its blank
+    row and the paragraph. Then the rows above the session go, then the
+    sections.
+  - The rows also depend on the order of earlier resizes.
+  - The moved notice wraps at w−4.
+
+  [live; cc-hub*.txt]

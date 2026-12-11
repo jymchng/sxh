@@ -1,3 +1,4 @@
+
 ▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  gpt-6-luna · API Usage Billing
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
@@ -8,13 +9,12 @@
   func main() {}
 
 
-
-
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Copy response
 
   ❯ Full response              32 chars · 6 lines
     func main() {}             go
-    Always copy full response  Skip this picker in the futu…
+    Always copy full response  Skip this picker in the
+                               future (revert via /config)
 
   enter to copy · w to write to file · esc to cancel

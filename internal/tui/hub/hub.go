@@ -3146,6 +3146,15 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 		top = len(slash) + 1
 		bottom = append(append(append([]string{}, slash...), ""), bottom...)
 	}
+	if hgt < 12 && len(bottom) > hgt-1 {
+		// Claude Code 2.1.341 (live, captures cc-2.1.341/small): the
+		// screen's first row stays empty; the bottom rows are cut from
+		// their end (the footer, the lower rule, the input, the rule).
+		bottom = bottom[:max(hgt-1, 0)]
+		if cy >= 0 && 1+cy >= len(bottom) {
+			cy = -1
+		}
+	}
 	avail := max(hgt-len(bottom), 0)
 	if !h.peekOpen && cy >= 0 && (h.mode == "" || h.mode == "find") {
 		h.cur.x, h.cur.y, h.cur.ok = cx, avail+top+1+cy, true
@@ -3167,11 +3176,41 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 			}
 		}
 	}
+	scrollList := false
+	listCap := 1 << 30
 	if nat, ok := h.naturalList(env, w, now); ok && len(peek) == 0 && h.mode != "form" && !h.helpOpen && len(head)+nat > avail {
 		// Claude Code 2.1.341 (live, hub-footer-menu.txt): a short list
 		// keeps its rows and the header gives way from the top, one
-		// row always left.
-		head = clipHead(head, nh, nn, max(avail-nat, 1))
+		// row always left; a list taller than the rest scrolls to the
+		// selected row (captures cc-2.1.341/small).
+		keep := nat
+		if one := h.loneRow(h.syncSel()); one != nil {
+			// One session (the explained sections): the sections under
+			// the session give way before the header, "Completed" then
+			// "Working" (live, 80 columns from 27 rows down; captures
+			// cc-2.1.341/small); the paragraph stays.
+			vis := append([]string(nil), h.visible...)
+			all := h.emptyView(env, w, 1<<10, one, now)
+			h.visible = vis
+			minL := nat
+			for i, l := range all {
+				if strings.HasPrefix(term.StripANSI(l), env.Glyphs.Prompt+" ") {
+					minL = i + 1 + 1 + len(term.Wrap(h.emptyText(), max(w-4, 10))) + 1
+					break
+				}
+			}
+			if avail >= minL {
+				// Down to the session row, its blank and the
+				// paragraph, the header going wholly (80x12).
+				listCap = min(nat, max(minL, avail-len(head)))
+				head = clipHead(head, nh, nn, avail-listCap)
+			} else {
+				head = clipHead(head, nh, nn, 1)
+			}
+		} else {
+			head = clipHead(head, nh, nn, max(avail-keep, 1))
+		}
+		scrollList = nat > avail-1 && len(h.entries) > 0 && h.loneRow(h.syncSel()) == nil
 	} else if nn > 0 && hgt < 16 {
 		head = append(head[:len(head)-nn-2], "")
 	}
@@ -3189,10 +3228,16 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 		}
 	case h.helpOpen && room > 0:
 		list = h.helpView(env, w, room)
+	case scrollList && room > 0 && !h.peekOpen:
+		h.renY = -1
+		list = h.scrolledList(env, w, room, now)
 	case room > 0 && !(h.peekOpen && hgt < 24):
 		h.renY = -1
 		var rx int
 		list, rx = h.listView(env, w, room, now)
+		if len(list) > listCap {
+			list = list[:listCap]
+		}
 		// The rename field draws its own caret (an inverse cell, as
 		// Claude Code): the terminal cursor stays hidden.
 		_ = rx
@@ -3288,14 +3333,36 @@ func (h *Hub) header(env dialogs.Env, w, hgt int) (head []string, nh, nn int) {
 	nh = len(lines)
 	lines = append([]string{""}, lines...)
 	if b := h.movedNotice(sep); b != "" {
-		// Claude Code wraps it at words, indented.
+		// Claude Code wraps it at words within both margins (live, 100
+		// columns: "… to exit and" / "end it").
 		lines = append(lines, "")
-		for _, l := range term.Wrap(b, max(w-2, 10)) {
+		for _, l := range term.WrapWords(b, max(w-4, 10)) {
 			lines = append(lines, "  "+th.Render(theme.Subtle, strings.TrimRight(l, " ")))
 			nn++
 		}
 	}
 	return append(lines, ""), nh, nn
+}
+
+// scrolledList draws the whole list and keeps room rows of it around
+// the selected row, the row under it included, as Claude Code 2.1.341's
+// list scrolls on a short screen (`Working` / `❯ ✻ ok.` / empty).
+func (h *Hub) scrolledList(env dialogs.Env, w, room int, now time.Time) []string {
+	all, _ := h.listView(env, w, 1<<10, now)
+	vis := append([]string(nil), h.visible...)
+	if len(all) <= room {
+		return all
+	}
+	at := len(all) - 1
+	for i, l := range all {
+		if strings.HasPrefix(term.StripANSI(l), env.Glyphs.Prompt+" ") {
+			at = i
+			break
+		}
+	}
+	start := min(max(at+2-room, 0), len(all)-room)
+	h.visible = vis
+	return all[start : start+room]
 }
 
 // clipHead keeps the last n rows of the header block (an empty row, nh
@@ -3876,7 +3943,7 @@ func (h *Hub) emptyView(env dialogs.Env, w, room int, one *listRow, now time.Tim
 	}
 	if len(out)+len(para)+1 > room {
 		if keep := room - len(para) - 2; keep > 0 {
-			if one != nil && len(out)-keep > 2 {
+			if one != nil && keep <= rowAt {
 				// Claude Code 2.1.341 (live): short of more than two
 				// rows, the rows above the session go first.
 				out = out[rowAt:]
@@ -3891,6 +3958,11 @@ func (h *Hub) emptyView(env dialogs.Env, w, room int, one *listRow, now time.Tim
 				// the paragraph stays, the sections go.
 				out = out[:0]
 			} else {
+				if one != nil && len(para) <= room {
+					// Claude Code 2.1.341 (live, one session at 80x8):
+					// the paragraph alone, no row under it.
+					return para
+				}
 				if len(out) > room {
 					out = out[:room]
 				}
