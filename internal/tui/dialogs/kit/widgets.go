@@ -295,7 +295,7 @@ func (d *Menu) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
 func (d *Menu) body(env dialogs.Env, w int) []string {
 	out := []string{Title(env, d.Heading)}
 	if d.HeadingTok != 0 {
-		out[0] = "  " + env.Theme.Render(d.HeadingTok, d.Heading)
+		out[0] = "  " + dialogs.RenderTitle(env.Theme, d.HeadingTok, d.Heading)
 	}
 	out = append(out, d.Subtitle...)
 	if d.Wrapped != nil {

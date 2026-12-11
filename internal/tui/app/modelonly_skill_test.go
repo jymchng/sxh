@@ -6,7 +6,8 @@ import (
 )
 
 // TestModelOnlySkillAnswer: a skill only the model may invoke
-// (keybindings-help) is in the "/" menu, and typed as a command it gets
+// (keybindings-help) is not in the "/" menu (Claude Code 2.1.341, live
+// 2026-12-11), and typed as a command it gets
 // Claude Code 2.1.339's answer as a local command record (live capture
 // 2026-12-10: "❯ /keybindings-help ⎿ This skill can only be invoked by
 // Claude, not directly by users. Ask Claude to use the "keybindings-help"
@@ -25,12 +26,10 @@ func TestModelOnlySkillAnswer(t *testing.T) {
 		return map[string]any{"item_id": "itm-rec", "deferred": false}, nil
 	})
 	f := newFixtureWith(t, fixtureOpts{link: link})
-	listed := false
 	for _, it := range feature[customCmds](f.m, "custom").items {
-		listed = listed || (it.Name == "keybindings-help" && strings.HasPrefix(it.Description, "Use when the user wants"))
-	}
-	if !listed {
-		t.Fatal("keybindings-help is not in the menu")
+		if strings.EqualFold(it.Name, "keybindings-help") {
+			t.Fatal("keybindings-help is in the menu")
+		}
 	}
 	f.typeText("/keybindings-help")
 	f.key("enter")

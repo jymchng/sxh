@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -264,7 +265,9 @@ func (m *Model) argHint(room int) string {
 		return ""
 	}
 	for _, it := range m.MenuItems() {
-		if it.ArgHint == "" || !strings.EqualFold(it.Name, name) {
+		// An alias shows its command's hint (Claude Code 2.1.341:
+		// "/bg  [prompt]", "/settings  [key=value]").
+		if it.ArgHint == "" || !(strings.EqualFold(it.Name, name) || slices.ContainsFunc(it.Aliases, func(a string) bool { return strings.EqualFold(a, name) })) {
 			continue
 		}
 		if term.Width(it.ArgHint) > room {

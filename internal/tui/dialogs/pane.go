@@ -3,6 +3,7 @@ package dialogs
 import (
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/layout"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -81,6 +82,39 @@ type Tabs struct {
 	Title  string
 	Labels []string
 	Index  int
+	// Blurred: the focus is in the tab's content (a search field or
+	// a list), not on the header; Claude Code then draws the selected
+	// tab in bold reverse video.
+	Blurred bool
+}
+
+// TitleSpec is a dialog title's style: bold, in the terminal's own
+// colour (Claude Code 2.1.341's Dialog title; live 2026-12-11).
+var TitleSpec = theme.Spec{Bold: true}
+
+// RenderTitle renders a dialog title, bold, in tok's colour when tok is
+// not the zero token (Accent).
+func RenderTitle(th *theme.Theme, tok theme.Token, text string) string {
+	if tok == 0 {
+		return TitleSpec.Render(text)
+	}
+	sp := th.Spec(tok)
+	sp.Bold = true
+	return sp.Render(text)
+}
+
+// selectedTab is Claude Code's selected tab: bold, the inverse text
+// colour on the suggestion colour while the header has the focus; bold
+// reverse video while the content has it.
+func (t *Tabs) selectedTab(th *theme.Theme, label string) string {
+	sp := theme.Spec{Bold: true, Reverse: true}
+	if !t.Blurred && !th.NoColor {
+		sp = theme.Spec{Bold: true, FG: ansi.IndexedColor(16), BG: th.Spec(theme.Suggestion).FG}
+		if !th.Dark {
+			sp.FG = ansi.IndexedColor(231)
+		}
+	}
+	return sp.Render(label)
 }
 
 // Action applies tabs:prev/next; it reports whether the tab changed.
@@ -104,12 +138,12 @@ func (t *Tabs) View(th *theme.Theme, w int) string {
 	var b strings.Builder
 	b.WriteString("  ")
 	if t.Title != "" {
-		b.WriteString(th.Render(theme.Accent, t.Title))
+		b.WriteString(TitleSpec.Render(t.Title))
 		b.WriteString(" ")
 	}
 	for i, l := range t.Labels {
 		if i == t.Index {
-			b.WriteString(th.RenderMerged(" "+l+" ", theme.SelectionBg, theme.TextStrong))
+			b.WriteString(t.selectedTab(th, " "+l+" "))
 		} else {
 			b.WriteString(" " + l + " ")
 		}
