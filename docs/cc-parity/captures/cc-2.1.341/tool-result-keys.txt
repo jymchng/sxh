@@ -1,0 +1,27 @@
+# tool_result key order on the wire, Claude Code 2.1.341 (live, 2026-12-11)
+# print mode against the stub; keys as sent, in order.
+
+Bash, exit code 3 (a failed call):    type, content, is_error (true), tool_use_id, cache_control
+Read, Write, Edit (results):          tool_use_id, type, content[, cache_control]
+Bash, exit 0:                         tool_use_id, type, content, is_error (false)[, cache_control]
+Unknown tool, Glob, Grep, TodoWrite:  type, content, is_error (true), tool_use_id
+Read of a missing file:               type, content, is_error (true), tool_use_id
+Read without file_path:               type, content, is_error (true), tool_use_id
+Bash refused (needs approval, -p):    type, content, is_error (true), tool_use_id
+
+The cache breakpoint is the last key of the last block. sxh sends the same
+order (internal/providers/anthropic: block.MarshalJSON, TestToolResultKeyOrder).
+
+Texts seen on the way:
+- Glob: "<tool_use_error>Error: No such tool available: Glob. Glob is not
+  available in this session — find files with `find` via the Bash tool
+  instead.</tool_use_error>"; Grep: "… Grep is not available in this session —
+  search file contents with `grep` via the Bash tool instead." (sxh: same since
+  this capture).
+- Read without file_path: "<tool_use_error>InputValidationError: Read failed
+  due to the following issue:\nThe required parameter `file_path` is
+  missing</tool_use_error>" (sxh sends the text without the tags).
+- After several tool calls with no text, Claude Code adds a system message
+  "The user hasn't heard from you in a while. As you continue, keep them
+  updated when there's something to tell — a finding, a change of plan."
+  (sxh: none).

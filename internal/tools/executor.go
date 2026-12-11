@@ -223,7 +223,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	if _, own := tool.(OwnInputCheck); !strings.HasPrefix(name, "mcp__") && !own {
 		if refusal := CheckInput(asked, def.InputSchema, c.Input); refusal != "" {
 			audit("tool.execution.failed", map[string]any{"reason": refusal, "is_error": true})
-			return Result{Output: refusal, IsError: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
+			return Result{Output: ToolUseError(refusal), IsError: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
 		}
 	}
 
@@ -232,7 +232,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		vctx := WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name})
 		if refusal := v.Validate(vctx, c.Input); refusal != "" {
 			audit("tool.execution.failed", map[string]any{"reason": refusal, "is_error": true})
-			return Result{Output: refusal, IsError: true, NotRun: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
+			return Result{Output: ToolUseError(refusal), IsError: true, NotRun: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
 		}
 	}
 
@@ -312,7 +312,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 			if _, own := tool.(OwnInputCheck); !strings.HasPrefix(name, "mcp__") && !own {
 				if refusal := CheckInput(asked, def.InputSchema, c.Input); refusal != "" {
 					audit("tool.execution.failed", map[string]any{"reason": refusal, "is_error": true})
-					return Result{Output: refusal, IsError: true, NotRun: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
+					return Result{Output: ToolUseError(refusal), IsError: true, NotRun: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
 				}
 			}
 			resource = ResourceOf(def, c.Input)
@@ -347,7 +347,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 				vctx := WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name})
 				if refusal := v.Validate(vctx, c.Input); refusal != "" {
 					audit("tool.execution.failed", map[string]any{"reason": refusal, "is_error": true})
-					return Result{Output: refusal, IsError: true, NotRun: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
+					return Result{Output: ToolUseError(refusal), IsError: true, NotRun: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
 				}
 			}
 		}
@@ -395,6 +395,11 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 			res = Result{Output: fmt.Sprintf("tool %s failed: %v", name, err), IsError: true, Duration: res.Duration}
 		}
 	}
+	if res.IsError && strings.HasPrefix(res.Output, "InputValidationError: ") {
+		// A tool that checks its own input (TodoWrite, the task tools)
+		// refuses it from Execute: the same tags.
+		res.Output = ToolUseError(res.Output)
+	}
 	if res.Data == nil {
 		res.Data = map[string]any{}
 	}
@@ -426,4 +431,17 @@ func withExitCode(meta, data map[string]any) map[string]any {
 		meta["exit_code"] = v
 	}
 	return meta
+}
+
+// ToolUseError wraps the text of a call refused before it ran (its input
+// does not fit the schema, the tool's own validation refused it) in
+// <tool_use_error> tags, as Claude Code 2.1.341 sends such a result
+// (live: "<tool_use_error>String to replace not found in file.…",
+// "<tool_use_error>InputValidationError: …"). A text already wrapped is
+// returned as it is.
+func ToolUseError(text string) string {
+	if strings.HasPrefix(text, "<tool_use_error>") {
+		return text
+	}
+	return "<tool_use_error>" + text + "</tool_use_error>"
 }

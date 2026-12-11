@@ -154,6 +154,7 @@ func (b block) MarshalJSON() ([]byte, error) {
 	if b.Type != "tool_result" {
 		return json.Marshal(plain(b))
 	}
+	// Only these fields of a tool_result are sent.
 	var content any
 	switch {
 	case len(b.Blocks) > 0:
@@ -161,15 +162,31 @@ func (b block) MarshalJSON() ([]byte, error) {
 	case b.Content != "":
 		content = b.Content
 	}
+	// Claude Code 2.1.341's key order (live, parity capture
+	// tool-result-keys.txt): a failed call's result is built as
+	// {type, content, is_error, tool_use_id}, a tool's own result as
+	// {tool_use_id, type, content[, is_error]}; the cache breakpoint is
+	// added last.
+	if b.IsError {
+		return json.Marshal(struct {
+			Type         string        `json:"type"`
+			Content      any           `json:"content,omitempty"`
+			IsError      bool          `json:"is_error"`
+			ToolUseID    string        `json:"tool_use_id"`
+			CacheControl *cacheControl `json:"cache_control,omitempty"`
+		}{b.Type, content, true, b.ToolUseID, b.CacheControl})
+	}
 	var isError *bool
-	if b.IsError || b.ErrorSet {
+	if b.ErrorSet {
 		isError = &b.IsError
 	}
 	return json.Marshal(struct {
-		plain
-		Content any   `json:"content,omitempty"`
-		IsError *bool `json:"is_error,omitempty"`
-	}{plain(b), content, isError})
+		ToolUseID    string        `json:"tool_use_id"`
+		Type         string        `json:"type"`
+		Content      any           `json:"content,omitempty"`
+		IsError      *bool         `json:"is_error,omitempty"`
+		CacheControl *cacheControl `json:"cache_control,omitempty"`
+	}{b.ToolUseID, b.Type, content, isError, b.CacheControl})
 }
 
 // resultShapes is how Claude Code 2.1.339 writes the tool_result of some

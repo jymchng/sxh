@@ -184,7 +184,7 @@ func TestReadFilePages(t *testing.T) {
 		ex := tools.NewExecutor(reg, nil, 0, nil, nil)
 		raw, _ := json.Marshal(map[string]string{"path": "doc.pdf", "pages": in})
 		res, err := ex.ExecuteCall(t.Context(), tools.Call{SessionID: "ses_pages", Name: "Read", Input: raw})
-		if err != nil || !res.IsError || res.Output != want {
+		if err != nil || !res.IsError || res.Output != tools.ToolUseError(want) {
 			t.Fatalf("%s: %+v %v", in, res, err)
 		}
 	}

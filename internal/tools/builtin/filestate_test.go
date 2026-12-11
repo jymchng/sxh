@@ -122,7 +122,7 @@ func TestReadKinds(t *testing.T) {
 	if res := call("Read", map[string]any{"path": "big.txt"}); res.IsError || !strings.Contains(res.SystemNote, "[Truncated: PARTIAL view") {
 		t.Fatal(res.SystemNote)
 	}
-	if res := call("Write", map[string]any{"path": "big.txt", "content": "x"}); res.Output != errNotRead {
+	if res := call("Write", map[string]any{"path": "big.txt", "content": "x"}); res.Output != tools.ToolUseError(errNotRead) {
 		t.Fatalf("write after a cut read: %+v", res)
 	}
 	if res := call("Edit", map[string]any{"path": "big.txt", "old_string": "last\n", "new_string": "LAST\n"}); res.IsError || res.Output != "The file big.txt has been updated successfully." {
@@ -169,7 +169,7 @@ func TestModifiedSinceRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	touchLater(t, p)
-	if res := call("Write", map[string]any{"path": "s.txt", "content": "w2\n"}); res.Output != errModifiedSinceRead {
+	if res := call("Write", map[string]any{"path": "s.txt", "content": "w2\n"}); res.Output != tools.ToolUseError(errModifiedSinceRead) {
 		t.Fatalf("write stale: %+v", res)
 	}
 	res := call("Edit", map[string]any{"path": "s.txt", "old_string": "w1", "new_string": "W1"})
@@ -180,7 +180,7 @@ func TestModifiedSinceRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	touchLater(t, p)
-	if res := call("Edit", map[string]any{"path": "s.txt", "old_string": "W1", "new_string": "x"}); res.Output != errModifiedSinceRead {
+	if res := call("Edit", map[string]any{"path": "s.txt", "old_string": "W1", "new_string": "x"}); res.Output != tools.ToolUseError(errModifiedSinceRead) {
 		t.Fatalf("edit stale ambiguous: %+v", res)
 	}
 }
@@ -205,7 +205,8 @@ func TestEditRefusals(t *testing.T) {
 		{map[string]any{"path": "missing.txt", "old_string": "a", "new_string": "y"}, "File does not exist. Note: your current working directory is " + ws.Root() + "."},
 	}
 	for _, c := range cases {
-		if res := call("Edit", c.in); !res.IsError || res.Output != c.want {
+		// A refusal before the call ran carries Claude Code's tags.
+		if res := call("Edit", c.in); !res.IsError || res.Output != tools.ToolUseError(c.want) {
 			t.Fatalf("%v: %+v", c.in, res)
 		}
 	}
@@ -249,7 +250,7 @@ func TestReadStateBeforeGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	touchLater(t, p)
-	if res := exec("Edit", `{"path":"g.txt","old_string":"y","new_string":"z"}`); res.Output != errModifiedSinceRead || len(gate.reqs) != asked {
+	if res := exec("Edit", `{"path":"g.txt","old_string":"y","new_string":"z"}`); res.Output != tools.ToolUseError(errModifiedSinceRead) || len(gate.reqs) != asked {
 		t.Fatalf("stale edit: %+v, asked %d", res, len(gate.reqs)-asked)
 	}
 }
