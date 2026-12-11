@@ -5,8 +5,7 @@
 
 ❯ Run make slow in the background and watch the ticker
 
-● Bash(make slow)
-  ⎿  Completed (exit code 0)
+  Ran 1 shell command
 
 ✻ Tailed for 12s · done 12:00 PM
 
@@ -26,6 +25,7 @@
 
 ✻ Wove for 12s · done 12:00 PM
 ● Task "ticker events" was stopped by the user
+
 
 
 
