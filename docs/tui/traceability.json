@@ -6830,6 +6830,12 @@
     "status": "done",
     "tests": "internal/server: TestClearCarriesProcessesConfigAndOneRow; internal/tui/hub: TestHubClearKeepsOneRow; internal/tui/app: TestClearShowsNoEffortNotice; internal/tui/hub: TestHubClearAfterHubKeepsOldRow; tests/tui: TestClearKeepsShellAndOneAgentsRow; internal/tui/app: TestHubNamesListedModelBeforeATurn"
   },
+  "CMD-111": {
+    "impl": "internal/tui/dialogs/trust.go (trustBlock, joinList; View and TrustText); internal/trust/disclosures.go (env_sources, status line as a hook, home folder skipped); docs/protocol/permissions.md (env_sources); internal/trust/listing.go (home folder skipped); cmd/sxh/trust.go (trustRefused); internal/tui/dialogs/trust.go MCPApproval (title, docs sentence, no numbers)",
+    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-trust-*, sx-trust-*, sx-after-trust-*)",
+    "status": "done",
+    "tests": "internal/tui/dialogs: TestTrustDialog, TestTrustDialogPlainAsClaudeCode, TestTrustDialogRepository, TestMCPApprovalDialog; internal/tui/app: TestTrustGoldens, TestLiveWorkspaceTrust, TestMCPApprovalFlow; internal/trust: TestDiscloseStatusLineAndHomeAsClaudeCode; cmd/sxh: TestLinearTrustQuestion"
+  },
   "CMD-112": {
     "impl": "internal/tui/transcript/group.go (no background exception in memberKind); internal/tui/transcript/items.go, model.go (UserRecordAfter, done-row cache key); internal/tui/hub/rows.go (summaryExtra still-running row)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/bg-shell-group.txt)",

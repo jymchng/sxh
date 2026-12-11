@@ -51,10 +51,16 @@ func workspaceTrust(ctx context.Context, link daemonlink.Link, caps daemonlink.C
 		return false, exitError
 	}
 	if !trusted {
+		fmt.Fprint(stderr, trustRefused)
 		return false, exitOK
 	}
 	return true, exitOK
 }
+
+// trustRefused is what Claude Code 2.1.341 writes to standard error
+// after "No, exit" or Esc (live, captures/cc-2.1.341/slash-mz/cc-trust-*), with
+// sxh's name; the exit status is 0.
+const trustRefused = "\nsxh didn't start because this folder isn't trusted.\nRun sxh again and choose Yes, or run it in another folder.\n"
 
 // trustLine returns where the linear interface reads the trust answer
 // from: the terminal, or nil when standard input is not one (then nobody
@@ -104,6 +110,7 @@ func linearTrust(ctx context.Context, link daemonlink.Link, info dialogs.TrustIn
 		if info.OffersContinue() {
 			return true, exitOK // the folder is trusted; nothing is recorded
 		}
+		fmt.Fprint(out, trustRefused)
 		return false, exitOK
 	}
 	if info.Home {

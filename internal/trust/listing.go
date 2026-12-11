@@ -76,6 +76,9 @@ func Listing(path string) []Entry {
 		add(KindMCP, p, countDetail(p, "mcpServers", "server"))
 	}
 	for _, cd := range configDirs {
+		if isHome(root) {
+			break // the user's own settings (see Disclose)
+		}
 		base := filepath.Join(root, cd)
 		if p := filepath.Join(base, "mcp.json"); isFile(p) {
 			add(KindMCP, p, countDetail(p, "mcpServers", "server"))

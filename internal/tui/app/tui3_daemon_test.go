@@ -246,6 +246,9 @@ func TestLiveWorkspaceTrust(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(ws, "AGENTS.md"), []byte("# rules\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(ws, ".sxh", "settings.json"), []byte(`{"env":{"A":"1"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := l.link.CreateSession(ctx, "x", ws, ""); !daemonlink.IsCode(err, daemonlink.CodeUntrusted) {
 		t.Fatalf("create in an untrusted workspace: %v", err)
 	}
@@ -256,8 +259,9 @@ func TestLiveWorkspaceTrust(t *testing.T) {
 	}
 	m := &trustModel{o: TrustOptions{Link: l.link, Term: term.Caps{Glyphs: term.Unicode}, Theme: theme.Default(), Keys: keymap.Default()},
 		d: dialogs.NewTrust(info, ""), w: 100, h: 40}
-	if v := m.View().Content; !strings.Contains(ansi.Strip(v), "AGENTS.md") {
-		t.Fatalf("loads not listed:\n%s", ansi.Strip(v))
+	// Claude Code 2.1.341 names the settings files, not the instructions.
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "Trusting this folder loads .sxh/settings.json (sets environment variables).") || strings.Contains(v, "AGENTS.md") {
+		t.Fatalf("loads not listed:\n%s", v)
 	}
 	m.Update(keyMsg("down")) // "No, exit" has the focus
 	_, cmd := m.Update(keyMsg("enter"))

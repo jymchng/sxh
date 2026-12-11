@@ -181,3 +181,68 @@ Invalid tool schemas (cc-bad-<mode>-*, sx-bad-<mode>-*; 2026-12-11)
   before; sx-after-rn-*: after. Bundle: 66726500 the raw.githubusercontent
   CHANGELOG.md URL, 67224060 the github.com link, 72636766 "See the full
   changelog at: ", "Release notes", "All versions", "show-all".
+
+Workspace trust prompt (2026-12-11, commands-audit.md section 13.2, CMD-111)
+============================================================================
+
+Same isolation as above, except that each run started in a new folder
+that neither program had trusted: <home>/.cache/slashmz/trustws/<t>-<kind>,
+made by a script that writes, for Claude Code under .claude/ and for sxh
+under .sxh/:
+  plain      nothing
+  git        git init
+  gitsub     git init, then started in its sub/ folder
+  home       the program's own HOME (Claude Code: .claude/settings.json {})
+  mcp        .mcp.json {"mcpServers":{"proj":{"command":...}}}
+  mcpall     .mcp.json with two servers + settings {"enableAllProjectMcpServers":true}
+  hooks      settings.json with a PreToolUse command hook
+  local      settings.local.json with a Stop command hook
+  status     settings.json {"statusLine":{"type":"command","command":"echo hi"}}
+  perms      settings.json {"permissions":{"allow":["Bash(rm:*)"]}}
+  perms2     allow ["Bash(rm:*)","Read"], additionalDirectories ["../other"]
+  localperm  settings.local.json allow ["Read"]
+  helper     settings.json {"apiKeyHelper":...}
+  otel       settings.json {"otelHeadersHelper":"echo {}"}
+  envset     settings.json {"env":{"FOO":"1"}}
+  hookenv    env + a Stop hook in one settings.json
+  twofiles   env in settings.json, apiKeyHelper in settings.local.json, .mcp.json
+  automem    settings.json {"autoMemoryDirectory":"/tmp/x"}
+  plainset   settings.json {"model":"x"}
+  instr      CLAUDE.md
+  skills     skills/x/SKILL.md
+  commands   commands/x.md
+  all        git + mcp + hooks + perms
+Window 120x45 unless the name ends in -60 (60x50).
+
+Files
+  cc-trust-<kind>             Claude Code 2.1.341
+  sx-before-trust-<kind>      sxh at d8287cda (before CMD-111)
+  sx-after-trust-<kind>       sxh after CMD-111 (branch head)
+  cc-trust-hooks-60, cc-trust-perms2-60, sx-*-trust-*-60: narrow windows
+  cc-trustkey-esc, -enter, -digit: Esc, Enter (on the default No) and "2";
+    Esc and Enter end with "Claude Code didn't start because this folder
+    isn't trusted. / Run claude again and choose Yes, or run it in another
+    folder." (stderr, exit status 0, checked with 2>file; echo rc=$?);
+    "2" changes nothing
+  sx-before-trustkey-esc, -digit, -enter, sx-after-trustkey-esc: sxh's keys before
+    (Esc and Enter exited silently) and Esc after
+  cc-trust-mcp-yes: Down, Enter in the mcp folder: the MCP approval
+    ("New MCP server found in this project: proj")
+  cc-trust-mcp-yes-digit: "1" in that dialog: nothing happens
+  sx-after-trust-mcp-yes: the same in sxh after CMD-111 ("1" pressed too)
+  .txt is the plain screen (tmux capture-pane -p), .raw keeps the colours
+  (-e). The home path, the host name and the dummy key were replaced with
+  same-length placeholders.
+
+Bundle (strings of 2.1.341, offsets in the extracted text)
+  72515644  "Claude Code didn't start because this folder isn't trusted. Run
+            claude again and choose Yes, or run it in another folder."
+  73389136  ".mcp.json here or above (MCP servers)"
+  72266555  "These will apply without asking. Only proceed if you trust this
+            configuration."
+  72516556  " configures hooks that can run commands without asking, declared in "
+  72269105  "This folder adds  to the workspace in " (with the remote-control
+            trust check's own warnings: environment variables, autoMemoryDirectory,
+            credential and header helpers; the startup prompt showed none of
+            those as warnings, only the "(runs commands)" and "(sets
+            environment variables)" suffixes)

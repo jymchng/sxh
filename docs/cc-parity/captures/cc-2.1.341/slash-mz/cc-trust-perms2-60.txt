@@ -1,0 +1,50 @@
+
+────────────────────────────────────────────────────────────
+ Accessing workspace:
+
+ /home/sxh-user1/.cache/slashmz/trustws/cc-perms2
+
+ Quick safety check: Is this a project you created or one
+ you trust? (Like your own code, a well-known open source
+ project, or work from your team). If not, take a moment to
+ review what's in this folder first.
+
+ Claude Code'll be able to read, edit, and execute files
+ here.
+
+ ⚠ This folder pre-approves 2 tool permissions in
+ .claude/settings.json:
+   Bash(rm:*) and Read
+ ⚠ This folder adds 1 directory to the workspace in
+ .claude/settings.json:
+   ../other
+ These will apply without asking. Only proceed if you trust
+ this configuration.
+
+ Trusting this folder loads .claude/settings.json.
+ Security guide
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -95,6 +95,9 @@ func TestTrustGoldens(t *testing.T) {
 		{Kind: "permissions", Path: "/home/dev/src/calc/.sxh/permissions.json", Detail: "3 rules"},
 		{Kind: "hooks", Path: "/home/dev/src/calc/.sxh/hooks.json", Detail: "2 hook events"},
 		{Kind: "mcp", Path: "/home/dev/src/calc/.mcp.json", Detail: "1 server"},
+	}, Disclosures: &dialogs.TrustDisclosures{
+		AllowRules:  dialogs.TrustGrants{Count: 3, Items: []string{"Bash(go test:*)", "Read", "Edit(src/**)"}, Sources: []string{".sxh/permissions.json"}},
+		HookSources: []string{".sxh/hooks.json"},
 	}}
 	for _, sz := range goldenSizes {
 		m := &trustModel{o: TrustOptions{Term: term.Caps{Glyphs: term.Unicode}, Theme: theme.Default(), Keys: keymap.Default()},

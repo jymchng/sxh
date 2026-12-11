@@ -20,7 +20,9 @@ type Disclosures struct {
 	AdditionalDirectories Grants   `json:"additional_directories"`
 	HookSources           []string `json:"hook_sources"`
 	HelperSources         []string `json:"command_helper_sources"`
-	SettingsFiles         []string `json:"settings_files"`
+	// EnvSources: settings files that set environment variables ("env").
+	EnvSources    []string `json:"env_sources"`
+	SettingsFiles []string `json:"settings_files"`
 	// Unreadable: a settings file exists but cannot be read, so the
 	// prompt cannot say what trusting would apply (Claude Code refuses
 	// the move: "its settings can't be checked from here").
@@ -43,10 +45,15 @@ var helperKeys = []string{"apiKeyHelper", "awsAuthRefresh", "awsCredentialExport
 func Disclose(dir string) Disclosures {
 	d := Disclosures{
 		AllowRules: Grants{Items: []string{}, Sources: []string{}}, AdditionalDirectories: Grants{Items: []string{}, Sources: []string{}},
-		HookSources: []string{}, HelperSources: []string{}, SettingsFiles: []string{},
+		HookSources: []string{}, HelperSources: []string{}, EnvSources: []string{}, SettingsFiles: []string{},
 	}
 	root, err := Canonical(dir)
 	if err != nil {
+		return d
+	}
+	if isHome(root) {
+		// The home folder's .sxh and .claude hold the user's own
+		// settings, not a project's: Claude Code lists nothing there.
 		return d
 	}
 	seenRule, seenDir := map[string]bool{}, map[string]bool{}
@@ -79,15 +86,25 @@ func Disclose(dir string) Disclosures {
 					Allow                 []string `json:"allow"`
 					AdditionalDirectories []string `json:"additionalDirectories"`
 				} `json:"permissions"`
-				Hooks map[string]json.RawMessage `json:"hooks"`
+				Hooks      map[string]json.RawMessage `json:"hooks"`
+				Env        map[string]json.RawMessage `json:"env"`
+				StatusLine *struct {
+					Type    string `json:"type"`
+					Command string `json:"command"`
+				} `json:"statusLine"`
 			}
 			if json.Unmarshal(raw, &s) != nil {
 				continue
 			}
 			grant(&d.AllowRules, seenRule, rel, s.Permissions.Allow)
 			grant(&d.AdditionalDirectories, seenDir, rel, s.Permissions.AdditionalDirectories)
-			if len(s.Hooks) > 0 {
+			// A status line command counts as a hook (Claude Code 2.1.341:
+			// "configures hooks that can run commands without asking").
+			if len(s.Hooks) > 0 || (s.StatusLine != nil && strings.TrimSpace(s.StatusLine.Command) != "") {
 				d.HookSources = append(d.HookSources, rel)
+			}
+			if len(s.Env) > 0 {
+				d.EnvSources = append(d.EnvSources, rel)
 			}
 			var all map[string]json.RawMessage
 			_ = json.Unmarshal(raw, &all)
@@ -229,4 +246,16 @@ func holdsInvocables(dir string) bool {
 		}
 	}
 	return false
+}
+
+// isHome reports that root is the user's home folder.
+func isHome(root string) bool {
+	h, err := os.UserHomeDir()
+	if err != nil || h == "" {
+		return false
+	}
+	if c, err := Canonical(h); err == nil {
+		h = c
+	}
+	return h == root
 }

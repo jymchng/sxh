@@ -1,0 +1,45 @@
+Starting sxh-daemon…
+sxh-daemon is still starting (the machine may be busy)…
+
+sxh didn't start because this folder isn't trusted.
+Run sxh again and choose Yes, or run it in another folder.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
