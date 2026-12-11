@@ -38,7 +38,7 @@ func (s *Services) KeyFingerprint(ctx context.Context, sess *session.Session) st
 	key := pc.APIKeyFrom(lookup)
 	if key == "" {
 		// The key `sxh auth set` stored, which requests then use.
-		key, _ = s.keys.Key(ctx, provName, false)
+		key, _ = s.keys.storedFor(ctx, provName, pc.KeyHost(lookup), false)
 	}
 	return keyFingerprint(sess.ID, key)
 }

@@ -24,8 +24,15 @@ type KeyProvider struct {
 	Stored   bool   `json:"stored"`
 	StoredIn string `json:"stored_in,omitempty"`
 	Headers  bool   `json:"headers,omitempty"`
-	// KeyID is a short hash of the key in use, never a part of it.
+	// KeyID is 8 hex digits of a hash of the key in use salted with
+	// the install's private salt, never a part of it.
 	KeyID string `json:"key_id,omitempty"`
+	// Host is where the provider's key goes; StoredHost the host the
+	// stored key was stored for; HostMismatch: they differ, and the
+	// stored key is not sent.
+	Host         string `json:"host,omitempty"`
+	StoredHost   string `json:"stored_host,omitempty"`
+	HostMismatch bool   `json:"host_mismatch,omitempty"`
 }
 
 // KeyVariable is a credential variable of the daemon's configuration.

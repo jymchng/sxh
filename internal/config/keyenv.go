@@ -1,7 +1,9 @@
 package config
 
 import (
+	"net/url"
 	"sort"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/envx"
 )
@@ -117,4 +119,26 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// KeyHost is the host a provider's key is sent to: the host of its base
+// URL (BaseURLEnv in lookup, nil = the process environment), else the
+// type's API (api.anthropic.com, api.openai.com). A key `sxh auth set`
+// stored is bound to it.
+func (p ProviderConfig) KeyHost(lookup func(string) (string, bool)) string {
+	base := strings.TrimSpace(p.BaseURLFrom(lookup))
+	if base == "" {
+		switch p.Type {
+		case "anthropic":
+			return "api.anthropic.com"
+		case "openai":
+			return "api.openai.com"
+		}
+		return ""
+	}
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	return strings.ToLower(u.Hostname())
 }

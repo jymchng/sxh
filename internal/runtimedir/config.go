@@ -142,12 +142,10 @@ func ProtectedPaths(cfg *config.Config) (dirs, files, open []string) {
 		cfg.Socket.Path, config.LegacySocketPath(data),
 		config.PIDPath(cfg.Socket.Path), config.LegacyPIDPath(data), filepath.Join(data, sxhhome.DaemonLogFile),
 		config.HTTPTokenPath(data), filepath.Join(data, sxhhome.CredentialsFile),
-		// The API keys of `sxh auth set` (AUTH-01).
-		filepath.Join(data, credstore.FileName),
 	}
-	if f := credstore.FilePath(); f != filepath.Join(data, credstore.FileName) {
-		files = append(files, f)
-	}
+	// The API keys of `sxh auth set` and the salt of their ids (AUTH-01,
+	// AUTH-08).
+	files = append(files, credstore.SecretPaths(data)...)
 	if home := sxhhome.For(data); home.Valid() {
 		files = append(files, home.GlobalFile(), home.GlobalFile()+".lock")
 	}

@@ -227,6 +227,7 @@ func (t *UnixTransport) serveConn(conn net.Conn) {
 	}
 	ci := t.srv.newConnInfo(context.Background(), "unix", "unix-"+observabilityRand(), t.srv.auth.AnonymousRole(), 256)
 	ci.scope = t.scope
+	ci.peerPID = peerPID(conn)
 	defer func() {
 		ci.closeConn()
 		t.srv.hub.remove(ci)

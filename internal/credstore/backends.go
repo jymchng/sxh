@@ -93,18 +93,35 @@ func (k *Keychain) Get(ctx context.Context, provider string) (string, bool, erro
 	return key, key != "", nil
 }
 
+// maxInteractiveLine bounds the command line `security -i` reads: its
+// line reader is limited to about 4 KiB, and a longer line would be cut
+// (and the item stored truncated). The key travels hex-encoded, two
+// characters a byte.
+const maxInteractiveLine = 4000
+
+// ErrKeyTooLong is the Keychain's refusal of a key too long for
+// `security -i`; Store.Set then keeps the key in the file.
+var ErrKeyTooLong = errors.New("keychain: the key is too long for security's interactive input")
+
 // Set implements Backend: `security -i` reads the command from its
-// standard input, so the key (hex, -X) is on no command line.
+// standard input, so the key (hex, -X) is on no command line. Its
+// error output is never quoted: security may echo the command, key
+// included.
 func (k *Keychain) Set(ctx context.Context, provider, key string) error {
 	line := fmt.Sprintf("add-generic-password -U -a %s -s %s -X %s\n", quote(Account()), quote(ServiceName(provider)), hex.EncodeToString([]byte(key)))
+	if len(line) > maxInteractiveLine {
+		return ErrKeyTooLong
+	}
 	_, errOut, code, err := k.run(ctx, securityBin, []string{"-i"}, line)
 	switch {
 	case err != nil:
 		return fmt.Errorf("keychain: %v", err)
-	case code != 0 || strings.TrimSpace(errOut) != "":
+	case code != 0:
+		return fmt.Errorf("keychain: security -i exited %d", code)
+	case strings.TrimSpace(errOut) != "":
 		// security -i reports a failed command on stderr and may still
 		// exit 0.
-		return fmt.Errorf("keychain: security exited %d: %s", code, firstLine(errOut))
+		return errors.New("keychain: security -i reported an error")
 	}
 	return nil
 }
@@ -130,11 +147,34 @@ func quote(s string) string {
 
 // ---- secret service (libsecret) ----
 
+// secretToolDirs are where secret-tool is looked for: system
+// directories only, never $PATH, whose user-writable entries
+// (~/.local/bin) could hold a planted program that the daemon would run
+// every few seconds (security review 2026-12-11). As /usr/bin/security
+// on macOS.
+var secretToolDirs = []string{"/usr/bin", "/bin", "/usr/local/bin", "/run/current-system/sw/bin"}
+
+// secretToolPath is the secret-tool of the first system directory that
+// has one ("" when none does).
+func secretToolPath() string {
+	for _, d := range secretToolDirs {
+		p := filepath.Join(d, "secret-tool")
+		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && st.Mode()&0o111 != 0 && st.Mode()&0o022 == 0 {
+			return p
+		}
+	}
+	return ""
+}
+
 // SecretTool keeps keys in the secret service through secret-tool.
-type SecretTool struct{ run Runner }
+type SecretTool struct {
+	run Runner
+	// bin is the program (secretToolPath; tests set it).
+	bin string
+}
 
 // NewSecretTool returns the secret-tool backend over run.
-func NewSecretTool(run Runner) *SecretTool { return &SecretTool{run: run} }
+func NewSecretTool(run Runner) *SecretTool { return &SecretTool{run: run, bin: secretToolPath()} }
 
 // Name implements Backend.
 func (s *SecretTool) Name() string { return NameSecretTool }
@@ -147,16 +187,24 @@ func (s *SecretTool) attrs(provider string) []string {
 // service answers: a lookup of an item nobody has exits 1 silently;
 // without a service it complains on stderr.
 func (s *SecretTool) Available(ctx context.Context) bool {
-	if _, err := exec.LookPath("secret-tool"); err != nil {
+	if s.bin == "" {
 		return false
 	}
-	_, errOut, code, err := s.run(ctx, "secret-tool", []string{"lookup", "service", "sxh-probe", "account", Account()}, "")
+	_, errOut, code, err := s.run(ctx, s.bin, []string{"lookup", "service", "sxh-probe", "account", Account()}, "")
 	return err == nil && (code == 0 || (code == 1 && strings.TrimSpace(errOut) == ""))
+}
+
+// tool runs secret-tool from its system directory.
+func (s *SecretTool) tool(ctx context.Context, args []string, stdin string) (string, string, int, error) {
+	if s.bin == "" {
+		return "", "", -1, errors.New("secret-tool is not installed in a system directory (" + strings.Join(secretToolDirs, ", ") + ")")
+	}
+	return s.run(ctx, s.bin, args, stdin)
 }
 
 // Get implements Backend.
 func (s *SecretTool) Get(ctx context.Context, provider string) (string, bool, error) {
-	out, errOut, code, err := s.run(ctx, "secret-tool", append([]string{"lookup"}, s.attrs(provider)...), "")
+	out, errOut, code, err := s.tool(ctx, append([]string{"lookup"}, s.attrs(provider)...), "")
 	switch {
 	case err != nil:
 		return "", false, fmt.Errorf("secret-tool: %v", err)
@@ -173,7 +221,7 @@ func (s *SecretTool) Get(ctx context.Context, provider string) (string, bool, er
 // standard input.
 func (s *SecretTool) Set(ctx context.Context, provider, key string) error {
 	args := append([]string{"store", "--label", "sxh API key (" + provider + ")"}, s.attrs(provider)...)
-	_, errOut, code, err := s.run(ctx, "secret-tool", args, key)
+	_, errOut, code, err := s.tool(ctx, args, key)
 	switch {
 	case err != nil:
 		return fmt.Errorf("secret-tool: %v", err)
@@ -186,7 +234,7 @@ func (s *SecretTool) Set(ctx context.Context, provider, key string) error {
 // Delete implements Backend.
 func (s *SecretTool) Delete(ctx context.Context, provider string) (bool, error) {
 	_, had, gerr := s.Get(ctx, provider)
-	_, errOut, code, err := s.run(ctx, "secret-tool", append([]string{"clear"}, s.attrs(provider)...), "")
+	_, errOut, code, err := s.tool(ctx, append([]string{"clear"}, s.attrs(provider)...), "")
 	switch {
 	case err != nil:
 		return false, fmt.Errorf("secret-tool: %v", err)

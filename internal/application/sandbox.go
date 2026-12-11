@@ -1,9 +1,12 @@
 package application
 
 import (
+	"slices"
+
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/credstore"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -902,6 +905,18 @@ var userConfigNames = map[string]bool{
 // other entry is hidden, one by one, and so is the global state file
 // beside the directory.
 func daemonStatePaths(cfg *config.Config) (dirs, files []string) {
+	dirs, files = daemonStateEntries(cfg)
+	// The stored API keys and their salt, wherever sxh's directory is
+	// (security review 2026-12-11): always hidden.
+	for _, f := range credstore.SecretPaths("") {
+		if !withinAny(f, dirs) && !slices.Contains(files, f) {
+			files = append(files, f)
+		}
+	}
+	return dirs, files
+}
+
+func daemonStateEntries(cfg *config.Config) (dirs, files []string) {
 	data := cfg.DataDir
 	if data == "" {
 		return nil, nil

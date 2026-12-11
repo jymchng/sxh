@@ -157,6 +157,7 @@ func TestSecretToolBackend(t *testing.T) {
 	ctx := context.Background()
 	f := newFake()
 	s := NewSecretTool(f.run)
+	s.bin = "secret-tool"
 	if err := s.Set(ctx, "gw", fakeKey); err != nil {
 		t.Fatal(err)
 	}
@@ -222,27 +223,136 @@ func TestFileBackendPermissions(t *testing.T) {
 	}
 }
 
-// The store falls back to the file when the primary backend fails, and
-// Get reads both.
+// The store falls back to the file when the primary backend fails;
+// Get then reads the file first, so a stale or partial item the failed
+// write left in the Keychain cannot shadow it (security review
+// 2026-12-11), and the item is deleted.
 func TestStoreFallsBackToFile(t *testing.T) {
 	isolate(t)
 	ctx := context.Background()
 	f := newFake()
 	f.fail = true
-	st := &Store{Primary: NewKeychain(f.run), File: NewFile(FilePath())}
-	backend, warning, err := st.Set(ctx, "p", "  "+fakeKey+"\n")
+	st := &Store{Primary: NewKeychain(f.run), File: NewFile(FilePath()), Meta: NewMeta(MetaPath())}
+	backend, warning, err := st.Set(ctx, "p", "  "+fakeKey+"\n", "llm.example.com")
 	if err != nil || backend != NameFile || warning == "" {
 		t.Fatalf("Set = %q %q %v", backend, warning, err)
 	}
 	if strings.Contains(warning, fakeKey) {
 		t.Fatal("the warning holds the key")
 	}
-	key, from, err := st.Get(ctx, "p")
-	if key != fakeKey || from != NameFile {
-		t.Fatalf("Get = %q %q %v", key, from, err)
+	if last := f.calls[len(f.calls)-1]; last.args[0] != "delete-generic-password" {
+		t.Fatalf("the failed item was not deleted: %+v", last)
+	}
+	// A stale item in the Keychain (the delete failed too).
+	f.fail = false
+	f.items[ServiceName("p")] = "sk-test-stale-partial"
+	got, err := st.Lookup(ctx, "p")
+	if got.Key != fakeKey || got.Backend != NameFile || got.Host != "llm.example.com" {
+		t.Fatalf("Lookup = %+v %v", got, err)
 	}
 	if removed, _ := st.Delete(ctx, "p"); !removed {
-		t.Fatal("Delete did not remove the file copy")
+		t.Fatal("Delete did not remove the copies")
+	}
+	if _, ok := st.Meta.Entry("p"); ok {
+		t.Fatal("Delete left the meta entry")
+	}
+	// A successful Keychain write is read from the Keychain.
+	if b, _, err := st.Set(ctx, "q", fakeKey, ""); err != nil || b != NameKeychain {
+		t.Fatalf("Set = %q %v", b, err)
+	}
+	if got, _ := st.Lookup(ctx, "q"); got.Backend != NameKeychain || got.Key != fakeKey {
+		t.Fatalf("Lookup = %+v", got)
+	}
+}
+
+// security -i reads a line of at most about 4 KiB: a key that would not
+// fit is refused before security runs and kept in the file; security's
+// error output, which may echo the command and the key's hex, is never
+// part of an error (security review 2026-12-11).
+func TestKeychainInteractiveLimits(t *testing.T) {
+	isolate(t)
+	ctx := context.Background()
+	f := newFake()
+	k := NewKeychain(f.run)
+	long := "sk-test-" + strings.Repeat("x", 2100)
+	if err := k.Set(ctx, "p", long); !errors.Is(err, ErrKeyTooLong) || len(f.calls) != 0 {
+		t.Fatalf("Set of a long key = %v, %d calls", err, len(f.calls))
+	}
+	st := &Store{Primary: k, File: NewFile(FilePath())}
+	if b, w, err := st.Set(ctx, "p", long, ""); err != nil || b != NameFile || strings.Contains(w, long) {
+		t.Fatalf("Store.Set = %q %q %v", b, w, err)
+	}
+	echo := func(_ context.Context, _ string, _ []string, stdin string) (string, string, int, error) {
+		return "", "security: " + stdin, 0, nil
+	}
+	err := NewKeychain(echo).Set(ctx, "p", fakeKey)
+	if err == nil || strings.Contains(err.Error(), hex.EncodeToString([]byte(fakeKey))) || strings.Contains(err.Error(), fakeKey) {
+		t.Fatalf("error = %v", err)
+	}
+	fail := func(_ context.Context, _ string, _ []string, stdin string) (string, string, int, error) {
+		return "", "security: " + stdin, 1, nil
+	}
+	if err := NewKeychain(fail).Set(ctx, "p", fakeKey); err == nil || strings.Contains(err.Error(), hex.EncodeToString([]byte(fakeKey))) {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+// secret-tool is run from a system directory, never found through
+// $PATH (security review 2026-12-11).
+func TestSecretToolFromSystemDirs(t *testing.T) {
+	sys, planted := t.TempDir(), t.TempDir()
+	write := func(dir string, mode os.FileMode) string {
+		p := filepath.Join(dir, "secret-tool")
+		if err := os.WriteFile(p, []byte("#!/bin/sh\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(p, mode); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	write(planted, 0o755)
+	t.Setenv("PATH", planted)
+	old := secretToolDirs
+	t.Cleanup(func() { secretToolDirs = old })
+	secretToolDirs = []string{sys}
+	if p := secretToolPath(); p != "" {
+		t.Fatalf("found %s through PATH", p)
+	}
+	if NewSecretTool(newFake().run).Available(context.Background()) {
+		t.Fatal("available without a system secret-tool")
+	}
+	if _, _, err := NewSecretTool(newFake().run).Get(context.Background(), "p"); err == nil {
+		t.Fatal("ran without a system secret-tool")
+	}
+	write(sys, 0o777)
+	if p := secretToolPath(); p != "" {
+		t.Fatalf("a world-writable %s was accepted", p)
+	}
+	want := write(sys, 0o755)
+	if p := secretToolPath(); p != want {
+		t.Fatalf("secretToolPath = %q, want %q", p, want)
+	}
+}
+
+// Key ids are salted with a private per-install salt (mode 0600), the
+// same for every program of the install.
+func TestKeyIDSalted(t *testing.T) {
+	home := isolate(t)
+	a, b := NewMeta(MetaPath()), NewMeta(MetaPath())
+	if a.Salt() == "" || a.Salt() != b.Salt() {
+		t.Fatal("the salt is not shared through the meta file")
+	}
+	st, err := os.Stat(filepath.Join(home, ".sxh", MetaName))
+	if err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("meta file: %v %v", st, err)
+	}
+	id := KeyID(a.Salt(), fakeKey)
+	if len(id) != 8 || id == KeyID("", fakeKey) || id == KeyID("other", fakeKey) {
+		t.Fatalf("KeyID = %q is not salted", id)
+	}
+	if b, _ := os.ReadFile(filepath.Join(home, ".sxh", MetaName)); strings.Contains(string(b), fakeKey) {
+		t.Fatal("the meta file holds a key")
 	}
 }
 
@@ -290,9 +400,7 @@ func TestEnvHash(t *testing.T) {
 	if strings.Contains(a, fakeKey) || EnvHash("s", "K", "") != "" {
 		t.Fatal("EnvHash leaks or hashes an empty value")
 	}
-	if len(ShortHash(fakeKey)) != 8 {
-		t.Fatal("ShortHash is not 8 digits")
-	}
+
 }
 
 // Open honours SXH_CREDENTIAL_STORE.

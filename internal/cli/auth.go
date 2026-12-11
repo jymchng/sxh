@@ -31,6 +31,36 @@ import (
 // keyStore opens the store (tests replace it).
 var keyStore = credstore.Open
 
+// sessionGetenv is os.Getenv for insideSession (tests).
+var sessionGetenv = os.Getenv
+
+// insideSession reports whether this command runs inside an sxh (or
+// Claude Code) session: a command the model ran, or one a person runs
+// from a session's shell. Such a shell's environment is the session's,
+// which may hold a project's keys from its settings env, and what it
+// pipes may come from the model; so keys are neither stored nor carried
+// to the daemon from there (security review 2026-12-11; as `sxh mcp
+// add-json -` refuses stdin there).
+func insideSession() bool {
+	return sessionGetenv("SXH_SESSION_ID") != "" || sessionGetenv("SXHCODE") == "1" || sessionGetenv("CLAUDECODE") == "1"
+}
+
+// errInsideSession is the refusal of `sxh auth set|remove` there.
+func errInsideSession(cmd string) error {
+	return plainf("`sxh auth %s` is refused inside an sxh session: the session's commands must not change the keys sxh-daemon uses. Run it in your own terminal, outside sxh.", cmd)
+}
+
+// keyHostOf is the host a provider's key is sent to ("" when unknown).
+func keyHostOf(cfg *config.Config, provider string) string {
+	if cfg == nil {
+		return ""
+	}
+	if pc, ok := cfg.Providers.Registry[provider]; ok {
+		return pc.KeyHost(nil)
+	}
+	return config.ProviderConfig{Type: provider}.KeyHost(nil)
+}
+
 // readKey reads the key: a hidden prompt on a terminal, else the whole
 // standard input.
 var readKey = func(in *os.File, out io.Writer, provider string) (string, error) {
@@ -94,6 +124,9 @@ func knownProvider(cfg *config.Config, name string) error {
 }
 
 func authSet(ctx context.Context, w io.Writer, provider string, in *os.File) error {
+	if insideSession() {
+		return errInsideSession("set")
+	}
 	cfg, _ := config.LoadRuntime("", nil)
 	if err := knownProvider(cfg, provider); err != nil {
 		return err
@@ -107,14 +140,17 @@ func authSet(ctx context.Context, w io.Writer, provider string, in *os.File) err
 		return plain("No key stored: " + err.Error())
 	}
 	st := keyStore()
-	backend, warning, err := st.Set(ctx, provider, key)
+	backend, warning, err := st.Set(ctx, provider, key, keyHostOf(cfg, provider))
 	if err != nil {
 		return plainf("The key was not stored: %v", err)
 	}
 	if warning != "" {
 		fmt.Fprintln(w, "Warning: "+warning)
 	}
-	fmt.Fprintf(w, "Stored the API key for %s in %s · key %s\n", provider, storeLabel(backend), credstore.ShortHash(key))
+	fmt.Fprintf(w, "Stored the API key for %s in %s · key %s\n", provider, storeLabel(backend), st.KeyID(key))
+	if h := keyHostOf(cfg, provider); h != "" {
+		fmt.Fprintf(w, "It is sent only to %s, the host of the provider's base URL.\n", h)
+	}
 	switch {
 	case cfg != nil && cfg.Providers.Detected && cfg.Providers.Registry[provider].Type == "":
 		fmt.Fprintln(w, "No provider is configured yet: run `sxh daemon restart` so that sxh-daemon selects "+provider+".")
@@ -134,6 +170,9 @@ func authSet(ctx context.Context, w io.Writer, provider string, in *os.File) err
 }
 
 func authRemove(ctx context.Context, w io.Writer, provider string) error {
+	if insideSession() {
+		return errInsideSession("remove")
+	}
 	if err := credstore.ValidProvider(provider); err != nil {
 		return plain(err.Error())
 	}
@@ -182,6 +221,12 @@ type keyRow struct {
 	Helper      bool   `json:"helper,omitempty"`
 	Headers     bool   `json:"headers,omitempty"`
 	KeyID       string `json:"keyId,omitempty"`
+	// Host is where the key goes; StoredHost where the stored key was
+	// stored for; HostMismatch: they differ and the stored key is not
+	// sent.
+	Host         string `json:"host,omitempty"`
+	StoredHost   string `json:"storedHost,omitempty"`
+	HostMismatch bool   `json:"storedHostMismatch,omitempty"`
 	// Daemon: the row comes from the running daemon (else from this
 	// shell's configuration and store).
 	Daemon bool `json:"fromDaemon"`
@@ -205,7 +250,8 @@ func keyRows(ctx context.Context, c *client.Client, cfg *config.Config) ([]keyRo
 			var rows []keyRow
 			for _, p := range st.Providers {
 				r := keyRow{Name: p.Name, Type: p.Type, Default: p.Name == st.Default, Source: p.Source, Env: p.Env,
-					InDaemon: p.EnvSet, Stored: p.Stored, StoredIn: p.StoredIn, Helper: p.Helper, Headers: p.Headers, KeyID: p.KeyID, Daemon: true}
+					InDaemon: p.EnvSet, Stored: p.Stored, StoredIn: p.StoredIn, Helper: p.Helper, Headers: p.Headers, KeyID: p.KeyID, Daemon: true,
+					Host: p.Host, StoredHost: p.StoredHost, HostMismatch: p.HostMismatch}
 				if p.Env != "" {
 					v, ok := os.LookupEnv(p.Env)
 					r.InShell = ok && v != ""
@@ -242,15 +288,16 @@ func keyRows(ctx context.Context, c *client.Client, cfg *config.Config) ([]keyRo
 			Headers: pc.HasAuthHeader() || pc.CustomHeadersHelper != ""}
 		envKey := pc.APIKeyFrom(nil)
 		r.InShell = envKey != ""
-		k, b, _ := store.Get(ctx, n)
-		r.Stored, r.StoredIn = k != "", b
+		got, _ := store.Lookup(ctx, n)
+		r.Stored, r.StoredIn, r.StoredHost, r.Host = got.Key != "", got.Backend, got.Host, pc.KeyHost(nil)
+		r.HostMismatch = r.Stored && r.StoredHost != "" && r.Host != "" && !strings.EqualFold(r.StoredHost, r.Host)
 		switch {
 		case r.InShell:
-			r.Source, r.KeyID = "env", credstore.ShortHash(envKey)
+			r.Source, r.KeyID = "env", store.KeyID(envKey)
 		case r.Helper:
 			r.Source = "helper"
-		case r.Stored:
-			r.Source, r.KeyID = "stored", credstore.ShortHash(k)
+		case r.Stored && !r.HostMismatch:
+			r.Source, r.KeyID = "stored", store.KeyID(got.Key)
 		case r.Headers:
 			r.Source = "headers"
 		default:
@@ -306,10 +353,13 @@ func keyLine(r keyRow) string {
 	default:
 		b.WriteString("no key · fix: " + keyFix(r))
 	}
+	if r.HostMismatch {
+		b.WriteString(" · the stored key was stored for " + r.StoredHost + " and the provider now sends to " + r.Host + ": it is not sent (run `sxh auth set " + r.Name + "` again if that host is right)")
+	}
 	if r.KeyID != "" {
 		b.WriteString(" · key " + r.KeyID)
 	}
-	if r.Stored && r.Source != "stored" {
+	if r.Stored && r.Source != "stored" && !r.HostMismatch {
 		b.WriteString(" · a stored key is kept too")
 	}
 	return b.String()

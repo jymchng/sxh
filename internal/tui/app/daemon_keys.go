@@ -29,6 +29,16 @@ type restartResult struct {
 	CarriedEnv []string `json:"carried_env"`
 }
 
+// insideSessionEnv reports whether this terminal is a session's shell
+// (SXH_SESSION_ID, SXHCODE, CLAUDECODE): its environment is the
+// session's, which a project's settings may fill, so its keys are never
+// offered to the daemon (security review 2026-12-11; sxh-daemon refuses
+// them from a session's processes as well).
+func insideSessionEnv() bool {
+	get := func(k string) string { v, _ := keyLookupEnv(k); return v }
+	return get("SXH_SESSION_ID") != "" || get("SXHCODE") == "1" || get("CLAUDECODE") == "1"
+}
+
 // keyLookupEnv is os.LookupEnv (tests).
 var keyLookupEnv = os.LookupEnv
 
@@ -46,7 +56,7 @@ func init() {
 // variables it names, then compares this terminal's.
 func (m *Model) daemonKeysCheck() tea.Cmd {
 	st := feature[daemonKeysUI](m, "daemon_keys")
-	if st.done || !m.o.Caps.HasMethod("runtime.keys") || !m.o.Role.CanSubmit() {
+	if st.done || !m.o.Caps.HasMethod("runtime.keys") || !m.o.Role.CanSubmit() || insideSessionEnv() {
 		return nil
 	}
 	st.done = true

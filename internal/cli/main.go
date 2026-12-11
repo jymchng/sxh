@@ -269,7 +269,12 @@ func restartDaemon(ctx context.Context, cfg *config.Config, drain time.Duration)
 		env := map[string]string{}
 		kctx, kcancel := context.WithTimeout(ctx, 15*time.Second)
 		restartNote = ""
-		if st, kerr := c.Keys(kctx, nil); kerr == nil {
+		if insideSession() {
+			// A session's shell holds the session's environment (a
+			// project's settings env may set a key): it is never spread
+			// to the daemon from there.
+			restartNote = "Run inside an sxh session: no provider key was taken from this shell. To give sxh-daemon a key, run `sxh daemon restart` in your own terminal, outside sxh."
+		} else if st, kerr := c.Keys(kctx, nil); kerr == nil {
 			env = client.CallerKeyEnv(st, os.LookupEnv)
 		} else if rpcErr := (*client.RPCError)(nil); errors.As(kerr, &rpcErr) && rpcErr.Code == -32601 {
 			restartNote = "This sxh-daemon predates runtime.keys: it keeps its environment and takes no key from this shell (the new one will)."
@@ -278,6 +283,13 @@ func restartDaemon(ctx context.Context, cfg *config.Config, drain time.Duration)
 		rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		var res client.RestartResult
 		res, err = c.Restart(rctx, drain, env)
+		if rpcErr := (*client.RPCError)(nil); len(env) > 0 && errors.As(err, &rpcErr) && rpcErr.Code == -32004 {
+			// The daemon refuses keys from this process (a session's
+			// child): restart without them.
+			restartNote = "sxh-daemon took no provider key from this shell: " + fmt.Sprint(rpcErr.Data)
+			env = nil
+			res, err = c.Restart(rctx, drain, nil)
+		}
 		cancel()
 		_ = c.Close()
 		if err == nil && res.PID > 0 {

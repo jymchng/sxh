@@ -22,21 +22,33 @@ type NoKeyError struct {
 	Keyless bool
 	// Status is the endpoint's refusal (401 or 403) of a keyless request.
 	Status int
+	// StoredHost and Host: a key is stored for the provider, but for
+	// another host than the one its base URL now names, so it is not
+	// sent.
+	StoredHost, Host string
 }
 
+// Error names the fix for the person at the terminal: it is not an
+// invitation to the model, and the commands refuse to carry or store
+// keys from inside a session (security review 2026-12-11).
 func (e *NoKeyError) Error() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "No API key for provider %q: ", e.Provider)
+	if e.StoredHost != "" {
+		fmt.Fprintf(&b, "the key stored for it was stored for %s, and the provider now sends to %s, so sxh does not send it. ", e.StoredHost, e.Host)
+		fmt.Fprintf(&b, "If that host is right, the user can store the key again in their own terminal, outside sxh: `sxh auth set %s`.", e.Provider)
+		return b.String()
+	}
 	if e.Env != "" {
 		fmt.Fprintf(&b, "$%s is not set in sxh-daemon's environment or the session's settings env, and no key is stored. ", e.Env)
 	} else {
 		b.WriteString("no key is stored and the provider names no apiKeyEnv, apiKeyHelper or authorization header. ")
 	}
-	fmt.Fprintf(&b, "Run `sxh auth set %s`", e.Provider)
+	fmt.Fprintf(&b, "The user can fix this in their own terminal, outside sxh: `sxh auth set %s`", e.Provider)
 	if e.Env != "" {
-		fmt.Fprintf(&b, ", or export %s and run `sxh daemon restart`", e.Env)
+		fmt.Fprintf(&b, ", or export %s there and run `sxh daemon restart`", e.Env)
 	}
-	b.WriteString(".")
+	b.WriteString(" (these commands do not take keys from inside a session).")
 	if e.Status != 0 {
 		fmt.Fprintf(&b, " (The endpoint answered %d to the request sent without a key.)", e.Status)
 	}

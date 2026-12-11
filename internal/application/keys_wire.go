@@ -50,10 +50,18 @@ type KeyProvider struct {
 	// backend that holds it.
 	Stored   bool   `json:"stored"`
 	StoredIn string `json:"stored_in,omitempty"`
+	// Host is the host the provider's key goes to; StoredHost the host
+	// the stored key was stored for. HostMismatch: they differ, and the
+	// stored key is not sent.
+	Host         string `json:"host,omitempty"`
+	StoredHost   string `json:"stored_host,omitempty"`
+	HostMismatch bool   `json:"host_mismatch,omitempty"`
 	// Headers: the header settings may carry the credentials.
 	Headers bool `json:"headers,omitempty"`
-	// KeyID is a short hash of the key in use (env or stored), as Claude
-	// Code shows a key's suffix: never a part of the key.
+	// KeyID is 8 hex digits of a hash of the key in use (env or
+	// stored) salted with the install's private salt, as Claude Code
+	// shows a key's suffix: never a part of the key, and useless to
+	// check a guess without the salt.
 	KeyID string `json:"key_id,omitempty"`
 }
 

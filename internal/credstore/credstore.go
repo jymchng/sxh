@@ -117,23 +117,23 @@ func EnvHash(salt, name, value string) string {
 	return hex.EncodeToString(h[:8])
 }
 
-// ShortHash is what `sxh auth status` shows of a key: 8 hex digits of a
-// hash, never a part of the key itself.
-func ShortHash(key string) string {
-	if key == "" {
-		return ""
-	}
-	h := sha256.Sum256([]byte("sxh-key-id\x00" + key))
-	return hex.EncodeToString(h[:4])
-}
-
 // Store reads and writes keys: Primary is the platform's backend, File
-// the fallback (nil when Primary is the file). A key is read from
-// Primary, then File; Set writes Primary and falls back to File when
-// Primary fails.
+// the fallback (nil when Primary is the file), Meta the meta file (nil:
+// none recorded). A key is read from the backend `sxh auth set` used
+// (Meta), then the others; Set writes Primary and falls back to File
+// when Primary fails.
 type Store struct {
 	Primary Backend
 	File    Backend
+	Meta    *Meta
+}
+
+// Stored is a stored key with where it is and what it was stored for.
+type Stored struct {
+	Key, Backend string
+	// Host is the host of the provider's base URL at `sxh auth set`
+	// ("" when not recorded).
+	Host string
 }
 
 // Open returns the store of this platform (or the one SXH_CREDENTIAL_STORE
@@ -141,22 +141,32 @@ type Store struct {
 // else the file.
 func Open() *Store {
 	file := NewFile(FilePath())
+	meta := NewMeta(MetaPath())
 	run := ExecRunner
 	switch strings.ToLower(strings.TrimSpace(os.Getenv(EnvStore))) {
 	case NameFile:
-		return &Store{Primary: file}
+		return &Store{Primary: file, Meta: meta}
 	case NameKeychain:
-		return &Store{Primary: NewKeychain(run), File: file}
+		return &Store{Primary: NewKeychain(run), File: file, Meta: meta}
 	case NameSecretTool:
-		return &Store{Primary: NewSecretTool(run), File: file}
+		return &Store{Primary: NewSecretTool(run), File: file, Meta: meta}
 	}
 	if goos == "darwin" {
-		return &Store{Primary: NewKeychain(run), File: file}
+		return &Store{Primary: NewKeychain(run), File: file, Meta: meta}
 	}
 	if st := NewSecretTool(run); st.Available(context.Background()) {
-		return &Store{Primary: st, File: file}
+		return &Store{Primary: st, File: file, Meta: meta}
 	}
-	return &Store{Primary: file}
+	return &Store{Primary: file, Meta: meta}
+}
+
+// KeyID is KeyID with the store's salt (a process salt without a meta
+// file).
+func (s *Store) KeyID(key string) string {
+	if s.Meta == nil {
+		s.Meta = NewMeta("")
+	}
+	return KeyID(s.Meta.Salt(), key)
 }
 
 // Name is the primary backend's name.
@@ -164,24 +174,39 @@ func (s *Store) Name() string { return s.Primary.Name() }
 
 // Get returns provider's key and the backend that holds it.
 func (s *Store) Get(ctx context.Context, provider string) (key, backend string, err error) {
-	k, ok, err := s.Primary.Get(ctx, provider)
-	if ok && k != "" {
-		return k, s.Primary.Name(), nil
-	}
-	if s.File != nil {
-		if fk, fok, ferr := s.File.Get(ctx, provider); fok && fk != "" {
-			return fk, s.File.Name(), nil
-		} else if err == nil {
-			err = ferr
-		}
-	}
-	return "", "", err
+	st, err := s.Lookup(ctx, provider)
+	return st.Key, st.Backend, err
 }
 
-// Set stores provider's key. It returns the backend that took it; when
-// the primary backend failed and the file took the key, warning says
-// why (without the key).
-func (s *Store) Set(ctx context.Context, provider, key string) (backend, warning string, err error) {
+// Lookup returns provider's key, read first from the backend that took
+// it (the meta file), then from the others.
+func (s *Store) Lookup(ctx context.Context, provider string) (Stored, error) {
+	order := []Backend{s.Primary}
+	if s.File != nil {
+		order = append(order, s.File)
+	}
+	e, _ := s.Meta.Entry(provider)
+	if e.Backend != "" && len(order) == 2 && order[1].Name() == e.Backend {
+		order[0], order[1] = order[1], order[0]
+	}
+	var first error
+	for _, b := range order {
+		k, ok, err := b.Get(ctx, provider)
+		if ok && k != "" {
+			return Stored{Key: k, Backend: b.Name(), Host: e.Host}, nil
+		}
+		if err != nil && first == nil {
+			first = err
+		}
+	}
+	return Stored{}, first
+}
+
+// Set stores provider's key, for a provider whose base URL has host
+// ("" when unknown). It returns the backend that took it; when the
+// primary backend failed and the file took the key, warning says why
+// (without the key).
+func (s *Store) Set(ctx context.Context, provider, key, host string) (backend, warning string, err error) {
 	if err := ValidProvider(provider); err != nil {
 		return "", "", err
 	}
@@ -191,10 +216,11 @@ func (s *Store) Set(ctx context.Context, provider, key string) (backend, warning
 	perr := s.Primary.Set(ctx, provider, key)
 	if perr == nil {
 		if s.File != nil {
-			// A copy an earlier fallback left in the file would shadow
-			// nothing (the primary is read first) but must not linger.
+			// A copy an earlier fallback left in the file must not
+			// linger.
 			_, _ = s.File.Delete(ctx, provider)
 		}
+		_ = s.Meta.Put(provider, &Entry{Backend: s.Primary.Name(), Host: host})
 		return s.Primary.Name(), "", nil
 	}
 	if s.File == nil {
@@ -203,6 +229,9 @@ func (s *Store) Set(ctx context.Context, provider, key string) (backend, warning
 	if err := s.File.Set(ctx, provider, key); err != nil {
 		return "", "", fmt.Errorf("%v; the file fallback failed too: %w", perr, err)
 	}
+	// The failed write may have left a stale or partial item behind.
+	_, _ = s.Primary.Delete(ctx, provider)
+	_ = s.Meta.Put(provider, &Entry{Backend: s.File.Name(), Host: host})
 	return s.File.Name(), fmt.Sprintf("the %s could not keep the key (%v); it is stored in %s (mode 0600) instead", s.Primary.Name(), perr, FilePath()), nil
 }
 
@@ -215,6 +244,9 @@ func (s *Store) Delete(ctx context.Context, provider string) (bool, error) {
 		if err == nil {
 			err = ferr
 		}
+	}
+	if err == nil {
+		_ = s.Meta.Put(provider, nil)
 	}
 	return removed, err
 }
@@ -232,8 +264,8 @@ type Cached struct {
 }
 
 type cacheEntry struct {
-	key, backend string
-	at           time.Time
+	st Stored
+	at time.Time
 }
 
 // DefaultTTL is how long the daemon keeps a stored key it read.
@@ -245,8 +277,14 @@ func NewCached(s *Store) *Cached { return &Cached{Store: s, TTL: DefaultTTL} }
 // Key returns provider's stored key ("" when none or unreadable);
 // fresh skips the cache (the endpoint refused the last key).
 func (c *Cached) Key(ctx context.Context, provider string, fresh bool) (key, backend string) {
+	st := c.Lookup(ctx, provider, fresh)
+	return st.Key, st.Backend
+}
+
+// Lookup is Key with the host the key was stored for.
+func (c *Cached) Lookup(ctx context.Context, provider string, fresh bool) Stored {
 	if c == nil || c.Store == nil {
-		return "", ""
+		return Stored{}
 	}
 	now := time.Now
 	if c.now != nil {
@@ -256,16 +294,26 @@ func (c *Cached) Key(ctx context.Context, provider string, fresh bool) (key, bac
 	e, ok := c.entries[provider]
 	c.mu.Unlock()
 	if ok && !fresh && now().Sub(e.at) < c.TTL {
-		return e.key, e.backend
+		return e.st
 	}
-	k, b, _ := c.Store.Get(ctx, provider)
+	st, _ := c.Store.Lookup(ctx, provider)
 	c.mu.Lock()
 	if c.entries == nil {
 		c.entries = map[string]cacheEntry{}
 	}
-	c.entries[provider] = cacheEntry{key: k, backend: b, at: now()}
+	c.entries[provider] = cacheEntry{st: st, at: now()}
 	c.mu.Unlock()
-	return k, b
+	return st
+}
+
+// KeyID is the store's KeyID ("" without a store).
+func (c *Cached) KeyID(key string) string {
+	if c == nil || c.Store == nil {
+		return ""
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.Store.KeyID(key)
 }
 
 // Name is the store's primary backend.

@@ -167,6 +167,8 @@ func doctor(ctx context.Context, w io.Writer) int {
 			for _, r := range rows {
 				fmt.Fprintln(w, "- "+keyLine(r))
 				switch {
+				case r.HostMismatch:
+					warnings = append(warnings, fmt.Sprintf("the key stored for %s was stored for %s, but the provider now sends to %s, so it is not sent\n  Fix: if %s is right, sxh auth set %s", r.Name, r.StoredHost, r.Host, r.Host, r.Name))
 				case r.Source == "none":
 					warnings = append(warnings, fmt.Sprintf("provider %s has no API key\n  Fix: %s", r.Name, keyFix(r)))
 				case r.Daemon && r.Env != "" && r.InShell && !r.InDaemon && r.Source != "headers":

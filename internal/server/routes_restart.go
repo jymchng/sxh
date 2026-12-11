@@ -33,7 +33,7 @@ func init() {
 
 func restartRoutes(s *Server) []RouteSpec {
 	return []RouteSpec{
-		{Method: methods.RuntimeRestart, Transport: attachment.Admin, Handler: func(_ context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+		{Method: methods.RuntimeRestart, Transport: attachment.Admin, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p application.RuntimeRestartParams
 			if len(params) > 0 && json.Unmarshal(params, &p) != nil {
 				// The message never quotes the params: they may hold keys.
@@ -48,6 +48,11 @@ func restartRoutes(s *Server) []RouteSpec {
 			}
 			if s.restart == nil {
 				return nil, jsonrpc.Unavailable("this daemon cannot restart in place; stop and start it")
+			}
+			if len(p.Env) > 0 {
+				if why := envRefusal(connFrom(ctx)); why != "" {
+					return nil, jsonrpc.Denied(why)
+				}
 			}
 			// Only the credential variables of the configuration are
 			// carried (KeyEnvNames); the rest of the environment stays
@@ -75,4 +80,24 @@ func restartRoutes(s *Server) []RouteSpec {
 			return s.app.KeyStatus(ctx, p), nil
 		}},
 	}
+}
+
+// envRefusal is why a connection may not carry keys into the daemon
+// ("" when it may): a client on HTTP or WebSocket off loopback, or a
+// process an sxh session started (peer.go).
+func envRefusal(ci *ConnInfo) string {
+	if ci == nil {
+		return ""
+	}
+	switch ci.transport {
+	case "unix":
+		if sessionChild(ci.peerPID) {
+			return "env is refused from a process an sxh session started: a session's environment must not reach every session. Run `sxh daemon restart` in your own terminal, outside sxh."
+		}
+	case "http", "ws":
+		if !ci.loopback {
+			return "env is accepted only over the Unix socket or from loopback: this transport has no TLS"
+		}
+	}
+	return ""
 }

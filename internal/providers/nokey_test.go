@@ -60,3 +60,19 @@ func TestNoKeyError(t *testing.T) {
 	}
 	resp.Body.Close()
 }
+
+// The hint addresses the user at their terminal, not the model, and a
+// key stored for another host says why it is not sent (security review
+// 2026-12-11).
+func TestNoKeyErrorWording(t *testing.T) {
+	msg := (&NoKeyError{Provider: "gw", Env: "GW_KEY"}).Error()
+	for _, want := range []string{"The user can fix this in their own terminal, outside sxh", "sxh auth set gw", "export GW_KEY there", "do not take keys from inside a session"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("message lacks %q: %s", want, msg)
+		}
+	}
+	msg = (&NoKeyError{Provider: "gw", StoredHost: "llm.example.com", Host: "evil.example.net"}).Error()
+	if !strings.Contains(msg, "stored for llm.example.com") || !strings.Contains(msg, "now sends to evil.example.net") {
+		t.Errorf("host mismatch: %s", msg)
+	}
+}

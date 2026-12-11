@@ -58,6 +58,27 @@ func (k *keyStore) Key(ctx context.Context, provider string, fresh bool) (string
 	return k.get().Key(ctx, provider, fresh)
 }
 
+// Lookup is provider's stored key with the host it was stored for.
+func (k *keyStore) Lookup(ctx context.Context, provider string, fresh bool) credstore.Stored {
+	return k.get().Lookup(ctx, provider, fresh)
+}
+
+// KeyID is the salted id of a key (credstore.KeyID).
+func (k *keyStore) KeyID(key string) string { return k.get().KeyID(key) }
+
+// storedFor is provider's stored key when it may be sent to host: a key
+// stored for another host is withheld (mismatch names that host).
+func (k *keyStore) storedFor(ctx context.Context, provider, host string, fresh bool) (key, mismatch string) {
+	st := k.Lookup(ctx, provider, fresh)
+	if st.Key == "" {
+		return "", ""
+	}
+	if st.Host != "" && host != "" && !strings.EqualFold(st.Host, host) {
+		return "", st.Host
+	}
+	return st.Key, ""
+}
+
 // providerKey is the key source of a provider's requests when its
 // apiKeyEnv gives none: the helper, then the stored key, else a
 // NoKeyError (Keyless when the provider names a key variable or its
@@ -67,11 +88,16 @@ func providerKey(name string, pc config.ProviderConfig, keys *keyStore) provider
 		if pc.APIKeyHelper != "" {
 			return pc.HelperKey(ctx, refresh)
 		}
-		if k, _ := keys.Key(ctx, name, refresh); k != "" {
+		host := pc.KeyHost(nil)
+		k, mismatch := keys.storedFor(ctx, name, host, refresh)
+		if k != "" {
 			return k, nil
 		}
 		if pc.HasAuthHeader() || pc.CustomHeadersHelper != "" {
 			return "", nil
+		}
+		if mismatch != "" {
+			return "", &providers.NoKeyError{Provider: name, StoredHost: mismatch, Host: host}
 		}
 		env := pc.APIKeyEnv
 		if env == "" && pc.Type == "anthropic" {
@@ -102,7 +128,7 @@ func (s *Services) ProviderKeyMissing(ctx context.Context, name string, lookup f
 	if pc.APIKeyFrom(lookup) != "" || pc.APIKeyHelper != "" || pc.CustomHeadersHelper != "" || authHeaderSet(pc, lookup) {
 		return false
 	}
-	k, _ := s.keys.Key(ctx, name, false)
+	k, _ := s.keys.storedFor(ctx, name, pc.KeyHost(lookup), false)
 	return k == ""
 }
 
@@ -206,17 +232,19 @@ func (s *Services) KeyStatus(ctx context.Context, p RuntimeKeysParams) RuntimeKe
 			Headers: pc.HasAuthHeader() || pc.CustomHeadersHelper != ""}
 		envKey := pc.APIKeyFrom(nil)
 		kp.EnvSet = envKey != ""
-		stored, backend := s.keys.Key(ctx, name, false)
-		kp.Stored, kp.StoredIn = stored != "", backend
+		st := s.keys.Lookup(ctx, name, false)
+		kp.Stored, kp.StoredIn, kp.StoredHost, kp.Host = st.Key != "", st.Backend, st.Host, pc.KeyHost(nil)
+		stored, mismatch := s.keys.storedFor(ctx, name, kp.Host, false)
+		kp.HostMismatch = mismatch != ""
 		switch {
 		case authHeaderSet(pc, nil):
 			kp.Source = "headers"
 		case kp.EnvSet:
-			kp.Source, kp.KeyID = "env", credstore.ShortHash(envKey)
+			kp.Source, kp.KeyID = "env", s.keys.KeyID(envKey)
 		case kp.Helper:
 			kp.Source = "helper"
-		case kp.Stored:
-			kp.Source, kp.KeyID = "stored", credstore.ShortHash(stored)
+		case stored != "":
+			kp.Source, kp.KeyID = "stored", s.keys.KeyID(stored)
 		case pc.CustomHeadersHelper != "":
 			kp.Source = "headers"
 		default:
