@@ -287,7 +287,7 @@ func TestPrintStdinCapAndSchemaErrors(t *testing.T) {
 	}
 }
 
-// HEAD-34: piped stdin that stays open and silent is waited for 3 s
+// HEAD-24: piped stdin that stays open and silent is waited for 3 s
 // (shortened here), then Claude Code's warning is printed and the run
 // goes on with the prompt argument alone; stdin whose first bytes came
 // in time is read to its end, however long that takes, and joined to
@@ -345,7 +345,7 @@ func TestPrintStdinOpenPipe(t *testing.T) {
 	}
 }
 
-// HEAD-34: a print-mode prompt of nothing but white space is Claude
+// HEAD-24: a print-mode prompt of nothing but white space is Claude
 // Code's error; an empty one its other error.
 func TestPrintWhitespaceInput(t *testing.T) {
 	var errw bytes.Buffer
