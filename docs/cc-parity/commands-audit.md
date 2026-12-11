@@ -1536,3 +1536,44 @@ sxh's own commands, which Claude Code does not have: `/approvals`,
 `/profile`, `/remember`, `/remove-dir`, `/steer`, `/stop-agents`,
 `/todos`, `/unqueue`, and the hidden test commands `/midturn-async` and
 `/midturn-probe`.
+
+## 11. Commands a–l against Claude Code 2.1.341, live side by side (2026-12-11)
+
+Both programs ran in tmux at 120×45 in fresh directories, Claude Code
+under `env -i` with an isolated home, a local stub provider and no login
+(captures: [captures/cc-2.1.341/slash-a-l/](captures/cc-2.1.341/slash-a-l/)).
+Every command from `/add-dir` to `/list-agents`, aliases included, was
+opened with and without arguments; this table lists what differed and
+what sxh does now. Requirements CMD-84 to CMD-90.
+
+| Command | Claude Code 2.1.341 | sxh before | Now |
+|---|---|---|---|
+| `/` menu | model-only skills hidden; workflow commands `[dynamic workflow] …` without `(user)`; `/fast (Opus 5.5)`; aliases show their command's hint (`/bg [prompt]`, `/reset [name]`, `/settings [key=value]`) | listed `keybindings-help`; `(user)`; model id; no alias hints | as Claude Code |
+| `/add-dir`, `/cd` | bold title; bare `> ` field; trust question indented 3 | coloured title, boxed field, indent 2 | as Claude Code |
+| `/agents` | `Docs: https://code.claude.com/docs/en/sub-agents` line | missing | added (sxh's docs URL) |
+| `/artifacts` | `Ask Claude to make one.` | `Ask Claude to publish a page.` | `Ask the model to make one.` (wording rule) |
+| `/autocompact` | `Current setting for Opus 5.5: auto (400k tokens)`; outcome `… set to auto (400k tokens)` | model id; `1m tokens (default for an unrecognized model)` | as Claude Code (CMD-84) |
+| `/branch` | `claude -r <id>` in the suggestion colour, no backticks; old title kept only when user-given | literal backticks; generated title kept | as Claude Code (CMD-85) |
+| `/clear` (`/reset`, `/new`) | keeps a user-given title; records `/clear` in the new session | dropped the title; no record | as Claude Code (CMD-86) |
+| `/config` (`/settings`) | Always deliver row; AGENTS.md mod row; dim thinking note; push, suggestion and remote-delivery rows hidden unless set; `disabled (set by env: X)`; `model=` value list | missing rows; rows shown; `latest` | as Claude Code (CMD-88); account rows (`Continue automatically at usage limit`, `Switch models when a message is flagged`) and `Claude in Chrome enabled by default` stay out (owner decision: account; no Chrome) |
+| `/context` | `21.6k/400k tokens (5%)`; `Auto-compact window:  auto (400k tokens)`; legend 3 columns right of the grid; `Opus 5.5` | model id; 1m denominator; 2 columns | as Claude Code (CMD-84) |
+| `/debug` | menu names the log file `Logging to ~/…/debug/<session>.txt` | generic | as Claude Code |
+| `/effort` | `▲`, `Ultracode`, chosen level bold | not bold | as Claude Code (CMD-89) |
+| `/export` | `File name` caption, `> ` field, `✘ File name is required`; overwrite question bold warning title, unnumbered, `enter to confirm` | boxed `File name:` field; numbered; `enter to select` | as Claude Code (CMD-89) |
+| `/fast` | without an account: `✘ Fast mode is currently unavailable` | provider-neutral panel | kept (owner decision: account check) |
+| `/fork` | `edits this checkout` only for a fork sharing the checkout; briefing note to the fork | chip always | as Claude Code (CMD-85) |
+| `/goal` | `No goal set` dim | plain | as Claude Code |
+| `/help` | focus states tabs → search → list with their hints; dim `❯`; `↓ N more`; 3 shortcut columns | search focused on open | as Claude Code (CMD-87) |
+| `/hooks` | `Learn more` link on its line | URL on its own line | as Claude Code |
+| `/keybindings` | reload silent | `keybindings reloaded` toast | as Claude Code |
+| `/list-agents` (`/peers`) | other sessions `idle`; forks `⑂` | `completed` etc. | as Claude Code; lists every daemon session (owner decision D13) |
+| `?` panel | no suspend entry | `ctrl+z to suspend` | as Claude Code |
+| `/btw`, `/copy`, `/exit`, `/heapdump`, `/init`, `/insights`, `/compact`, `/background`, `/auto-mode-setup`, `/diff`, `/ide`, `/color`, `/focus` | — | — | no difference found (heapdump paths and RSS lines are the runtime's) |
+
+Not wired, owner decisions (account, login, telemetry, claude.ai):
+`/login`, `/logout`, `/feedback` (`/bug`) sends to Anthropic in Claude
+Code (sxh writes a local bundle), `/extra-usage`, `/install-github-app`,
+`/install-slack-app`, `/desktop`, `/chrome`, `/advisor`, `/import`,
+`/design-*`, `/limit-reset`, `/cloud-plugins`, `/access`, `/daemon`,
+`/brief`, `/install`. Claude Code has no non-account a–l command that
+sxh lacks.

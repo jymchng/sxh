@@ -1,0 +1,45 @@
+
+❯ /config theme=light                      
+  ⎿  Set Theme to light                                                                                                 
+
+❯ /config help 
+  ⎿  Run /config to open settings, or /config key=value to set one directly.
+       autoCompact=true|false                                                                                       
+       autoConnectIde=true|false                                                                  
+       autoScroll=true|false                                        
+       cc-plugin-agents-md.instructionFiles=claude-md|claude-md-or-agents-md|claude-md-and-agents-md|managed-only
+       checkpoints=true|false                                                                                           
+       copyFullResponse=true|false                                    
+       copyOnSelect=true|false                                                                                          
+       defaultToAgentsView=true|false              
+       editor=normal|vim                          
+       externalEditorContext=true|false      
+       gitignore=true|false                       
+       idleCompaction=true|false                  
+       language=<value>                           
+       leftArrowOpensAgents=true|false            
+       model=default|sonnet|opus|haiku|fable|best|sonnet[1m]|opus[1m]|fable[1m]|opusplan           
+       notifChannel=auto|iterm2|terminal_bell|iterm2_with_bell|kitty|ghostty|notifications_disabled
+       outputStyle=default|Proactive|Concise|Explanatory|Learning
+       permissionMode=default|plan|acceptEdits|auto|dontAsk
+       prStatus=true|false                            
+       progressBar=true|false                                                                              
+       recap=true|false                                                                                                 
+       reduceMotion=true|false                    
+       switchModelsOnFlag=Switch automatically|Ask each time
+       theme=auto|dark|light|light-daltonized|dark-daltonized|light-ansi|dark-ansi
+       thinking=true|false                                                                                              
+       timeFormat=auto|12-hour|24-hour|24-hour-utc
+       tips=true|false                             
+       turnDuration=true|false                    
+       useAutoModeDuringPlan=true|false                                                                          
+       verbose=true|false                                  
+       workflowKeywordTriggerEnabled=true|false     
+       workflowSizeGuideline=unrestricted|small|medium|large                              
+       workflows=true|false                                                                                           
+       worktreeBaseRef=fresh|head                                                     
+                                                                                     
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯              
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)                                                                                  

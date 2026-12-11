@@ -1,0 +1,377 @@
+=================== cw: /dataviz
+❯ /autocompact auto
+  ⎿  Auto-compact window for Opus 5.5 set to auto (400k tokens)
+❯ /autocompact 1m
+  ⎿  Auto-compact window for Opus 5.5 set to 1m tokens
+❯ /context
+  ⎿  Context usage
+     ⛁ ⛁ ⛁ ⛀ ⛀ ⛀ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Opus 5.5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   claude-opus-5-5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   24.2k/1m tokens (2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Estimated tokens by category
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System prompt: 12k (1%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System tools: 7.5k (0.8%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Skills: 2.1k (0.2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Messages: 2.6k (0.3%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛶ Free space: 942.8k (94%)
+                                               ⛝ Autocompact buffer: 33k (3%)
+     Auto-compact window:  1m tokens
+     13 skills
+     /context all to expand
+❯ /autocompact auto
+  ⎿  Auto-compact window for Opus 5.5 set to auto (400k tokens)
+❯ /dataviz
+✻ Wrangling…
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+=================== sw: /dataviz
+                                              ⛝ Autocompact buffer: 33k (3%)
+     Auto-compact window: 1m tokens (default for an unrecognized model)
+     13 skills
+     /context all to expand
+❯ /heapdump
+  ⎿  /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a.heap.pprof
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-diagnostics.json
+     RSS 0.03 GB (peak 0.05 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.01 GB  in profile
+       goroutine stacks   0.00 GB  not in profile
+       outside the heap   0.02 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+     sxh-daemon:
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-sxh-daemon.heap.pprof
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-sxh-daemon-diagnostics.json
+     RSS 0.05 GB (peak 0.07 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.02 GB  in profile
+       goroutine stacks   0.00 GB  not in profile
+       outside the heap   0.04 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+     Open a .pprof file with `go tool pprof` to inspect what holds the memory.
+❯ /dataviz
+✽ Beachcombing…
+  ⎿  Tip: Start a prompt with ! to run a shell command
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+----- cw after Esc
+  ⎿  Auto-compact window for Opus 5.5 set to auto (400k tokens)
+❯ /dataviz
+● OK.
+✻ Sautéed for 12s · done 3:19 AM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+     Open a .pprof file with `go tool pprof` to inspect what holds the memory.
+❯ /dataviz
+● OK.
+✻ Beachcombed for 9s · done 3:19 AM
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /debug something broke
+  ⎿  Context usage
+     ⛁ ⛁ ⛁ ⛀ ⛀ ⛀ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Opus 5.5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   claude-opus-5-5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   24.2k/1m tokens (2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Estimated tokens by category
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System prompt: 12k (1%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System tools: 7.5k (0.8%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Skills: 2.1k (0.2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Messages: 2.6k (0.3%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛶ Free space: 942.8k (94%)
+                                               ⛝ Autocompact buffer: 33k (3%)
+     Auto-compact window:  1m tokens
+     13 skills
+     /context all to expand
+❯ /autocompact auto
+  ⎿  Auto-compact window for Opus 5.5 set to auto (400k tokens)
+❯ /dataviz
+● OK.
+✻ Sautéed for 12s · done 3:19 AM
+❯ /debug something broke
+∷ Logging to ~/.claude/debug/2c7464c8-ce0e-4ca3-9135-2913cf1d7585.txt
+● OK.
+✻ Sautéed for 8s · done 3:20 AM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /debug something broke
+❯ /heapdump
+  ⎿  /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a.heap.pprof
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-diagnostics.json
+     RSS 0.03 GB (peak 0.05 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.01 GB  in profile
+       goroutine stacks   0.00 GB  not in profile
+       outside the heap   0.02 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+     sxh-daemon:
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-sxh-daemon.heap.pprof
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-sxh-daemon-diagnostics.json
+     RSS 0.05 GB (peak 0.07 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.02 GB  in profile
+       goroutine stacks   0.00 GB  not in profile
+       outside the heap   0.04 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+     Open a .pprof file with `go tool pprof` to inspect what holds the memory.
+❯ /dataviz
+● OK.
+✻ Beachcombed for 9s · done 3:19 AM
+❯ /debug something broke
+●
+✢ Tailing… (4s · ↓ 1 tokens)
+  ⎿  Tip: Type @ to mention a file
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+----- cw after Esc
+❯ /debug something broke
+∷ Logging to ~/.claude/debug/2c7464c8-ce0e-4ca3-9135-2913cf1d7585.txt
+● OK.
+✻ Sautéed for 8s · done 3:20 AM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /debug something broke
+● OK.
+✽ Tailing… (9s · ↓ 10 tokens)
+  ⎿  Tip: Type @ to mention a file
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+=================== cw: /init
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   claude-opus-5-5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   24.2k/1m tokens (2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Estimated tokens by category
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System prompt: 12k (1%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System tools: 7.5k (0.8%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Skills: 2.1k (0.2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Messages: 2.6k (0.3%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛶ Free space: 942.8k (94%)
+                                               ⛝ Autocompact buffer: 33k (3%)
+     Auto-compact window:  1m tokens
+     13 skills
+     /context all to expand
+❯ /autocompact auto
+  ⎿  Auto-compact window for Opus 5.5 set to auto (400k tokens)
+❯ /dataviz
+● OK.
+✻ Sautéed for 12s · done 3:19 AM
+❯ /debug something broke
+∷ Logging to ~/.claude/debug/2c7464c8-ce0e-4ca3-9135-2913cf1d7585.txt
+● OK.
+✻ Sautéed for 8s · done 3:20 AM
+❯ /init
+✽ Wibbling…
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+=================== sw: /init
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-diagnostics.json
+     RSS 0.03 GB (peak 0.05 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.01 GB  in profile
+       goroutine stacks   0.00 GB  not in profile
+       outside the heap   0.02 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+     sxh-daemon:
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-sxh-daemon.heap.pprof
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-sxh-daemon-diagnostics.json
+     RSS 0.05 GB (peak 0.07 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.02 GB  in profile
+       goroutine stacks   0.00 GB  not in profile
+       outside the heap   0.04 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+     Open a .pprof file with `go tool pprof` to inspect what holds the memory.
+❯ /dataviz
+● OK.
+✻ Beachcombed for 9s · done 3:19 AM
+❯ /debug something broke
+● OK.
+∷ Interrupted · What should sxh do instead?
+❯ /init
+● OK.
+✻ Periscoped for 5s · done 3:20 AM
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+✻ Sautéed for 8s · done 3:20 AM
+❯ /init
+● OK.
+✻ Cogitated for 6s · done 3:20 AM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+∷ Interrupted · What should sxh do instead?
+❯ /init
+● OK.
+✻ Periscoped for 5s · done 3:20 AM
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /loop
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System prompt: 12k (1%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System tools: 7.5k (0.8%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Skills: 2.1k (0.2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Messages: 2.6k (0.3%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛶ Free space: 942.8k (94%)
+                                               ⛝ Autocompact buffer: 33k (3%)
+     Auto-compact window:  1m tokens
+     13 skills
+     /context all to expand
+❯ /autocompact auto
+  ⎿  Auto-compact window for Opus 5.5 set to auto (400k tokens)
+❯ /dataviz
+● OK.
+✻ Sautéed for 12s · done 3:19 AM
+❯ /debug something broke
+∷ Logging to ~/.claude/debug/2c7464c8-ce0e-4ca3-9135-2913cf1d7585.txt
+● OK.
+✻ Sautéed for 8s · done 3:20 AM
+❯ /init
+● OK.
+✻ Cogitated for 6s · done 3:20 AM
+❯ /loop
+● OK.
+✻ Churned for 5s · done 3:20 AM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /loop
+       outside the heap   0.02 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+     sxh-daemon:
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-sxh-daemon.heap.pprof
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-sxh-daemon-diagnostics.json
+     RSS 0.05 GB (peak 0.07 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.02 GB  in profile
+       goroutine stacks   0.00 GB  not in profile
+       outside the heap   0.04 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+     Open a .pprof file with `go tool pprof` to inspect what holds the memory.
+❯ /dataviz
+● OK.
+✻ Beachcombed for 9s · done 3:19 AM
+❯ /debug something broke
+● OK.
+∷ Interrupted · What should sxh do instead?
+❯ /init
+● OK.
+✻ Periscoped for 5s · done 3:20 AM
+❯ /loop
+● OK.
+* Tumbling… (5s · ↓ 10 tokens)
+  ⎿  Tip: Use /statusline to show your own status line
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+----- cw after Esc
+✻ Cogitated for 6s · done 3:20 AM
+❯ /loop
+● OK.
+✻ Churned for 5s · done 3:20 AM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /loop
+● OK.
+· Tumbling… (9s · ↓ 10 tokens)
+  ⎿  Tip: Use /statusline to show your own status line
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+=================== cw: /claude-api
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛶ Free space: 942.8k (94%)
+                                               ⛝ Autocompact buffer: 33k (3%)
+     Auto-compact window:  1m tokens
+     13 skills
+     /context all to expand
+❯ /autocompact auto
+  ⎿  Auto-compact window for Opus 5.5 set to auto (400k tokens)
+❯ /dataviz
+● OK.
+✻ Sautéed for 12s · done 3:19 AM
+❯ /debug something broke
+∷ Logging to ~/.claude/debug/2c7464c8-ce0e-4ca3-9135-2913cf1d7585.txt
+● OK.
+✻ Sautéed for 8s · done 3:20 AM
+❯ /init
+● OK.
+✻ Cogitated for 6s · done 3:20 AM
+❯ /loop
+● OK.
+✻ Churned for 5s · done 3:20 AM
+❯ /claude-api
+✶ Booping…
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+=================== sw: /claude-api
+     sxh-daemon:
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-sxh-daemon.heap.pprof
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-sxh-daemon-diagnostics.json
+     RSS 0.05 GB (peak 0.07 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.02 GB  in profile
+       goroutine stacks   0.00 GB  not in profile
+       outside the heap   0.04 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+     Open a .pprof file with `go tool pprof` to inspect what holds the memory.
+❯ /dataviz
+● OK.
+✻ Beachcombed for 9s · done 3:19 AM
+❯ /debug something broke
+● OK.
+∷ Interrupted · What should sxh do instead?
+❯ /init
+● OK.
+✻ Periscoped for 5s · done 3:20 AM
+❯ /loop
+● OK.
+✻ Tumbled for 7s · done 3:21 AM
+❯ /claude-api
+✢ Bushwhacking…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+----- cw after Esc
+✻ Churned for 5s · done 3:20 AM
+❯ /claude-api
+● OK.
+✻ Crunched for 10s · done 3:21 AM
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+● OK.
+✻ Tumbled for 7s · done 3:21 AM
+❯ /claude-api
+∷ Interrupted · What should sxh do instead?
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

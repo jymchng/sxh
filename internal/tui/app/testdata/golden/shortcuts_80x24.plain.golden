@@ -18,7 +18,7 @@
 ❯
 ────────────────────────────────────────────────────────────────────────────────
   / for commands  esc twice to clear input           ctrl+shift+_ to undo
-                  shift+tab to cycle modes           ctrl+z to suspend
-                  ctrl+o to see full transcript      ctrl+s to stash prompt
-                  backslash (\) then enter to add a  ctrl+g to edit in $EDITOR
-                  line                               /keybindings to customize
+                  shift+tab to cycle modes           ctrl+s to stash prompt
+                  ctrl+o to see full transcript      ctrl+g to edit in $EDITOR
+                  backslash (\) then enter to add a  /keybindings to customize
+                  line

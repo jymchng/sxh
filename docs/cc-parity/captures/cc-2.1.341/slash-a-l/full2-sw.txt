@@ -1,0 +1,45 @@
+
+❯ /effort
+  ⎿  Cancelled                                                                           
+
+❯ /effort                                                                                
+  ⎿  Cancelled                                                                                                          
+
+❯ /export                                                                   
+  ⎿  Export cancelled                                                       
+
+❯ /export                                                               
+  ⎿  Export cancelled                                                                                                   
+
+❯ /copy                                          
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)                                                   
+     If paste fails, use /tmp/sxh-1001/response.md                                              
+
+❯ /heapdump                                                                   
+  ⎿  /home/sxh-user1/.cache/slashal/runs/sw/home/ses_f968bb56625ed569df27ebef.heap.pprof
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_f968bb56625ed569df27ebef-diagnostics.json
+
+     RSS 0.03 GB (peak 0.04 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.01 GB  in profile
+       goroutine stacks   0.00 GB  not in profile                  
+       outside the heap   0.02 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator                       
+       ⚠ High memory growth rate: 146.9 MB/hour
+
+     sxh-daemon:                                                                                                        
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_f968bb56625ed569df27ebef-sxh-daemon.heap.pprof
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_f968bb56625ed569df27ebef-sxh-daemon-diagnostics.json
+
+     RSS 0.04 GB (peak 0.07 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.01 GB  in profile
+       goroutine stacks   0.00 GB  not in profile                                                                       
+       outside the heap   0.02 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+       ⚠ High memory growth rate: 177.5 MB/hour                 
+
+     Open a .pprof file with `go tool pprof` to inspect what holds the memory.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯                                                                                                                       
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)             

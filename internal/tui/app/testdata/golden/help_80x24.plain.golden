@@ -2,23 +2,23 @@
  ▀▀▄   █   █▀▀▄  ~/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀
 
+
+
+
+
+
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Help  General   Commands   Custom commands
 
   sxh understands your codebase, makes edits with your permission, and runs
   commands — right from your terminal.
   Shortcuts
-  ! for shell mode · needs user_shell
-  / for commands
-  @ for file paths · needs workspace_files
-  /btw for side question · needs side_query
-  esc twice to clear input
-  shift+tab to cycle modes
-  ctrl+o to see full transcript
-  ctrl+t to toggle tasks · needs todos
-  backslash (\) then enter to add a line
-  ctrl+shift+_ to undo
-  ctrl+z to suspend
-  ctrl+v to paste images · needs image_input
+  / for commands  esc twice to clear input           ctrl+shift+_ to undo
+                  shift+tab to cycle modes           ctrl+s to stash prompt
+                  ctrl+o to see full transcript      ctrl+g to edit in $EDITOR
+                  backslash (\) then enter to add a  /keybindings to customize
+                  line
+
+  For more help: https://github.com/jymchng/sxh/tree/main/docs
 
   ←/→ to switch · esc to close

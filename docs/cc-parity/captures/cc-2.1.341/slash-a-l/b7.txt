@@ -1,0 +1,684 @@
+=================== cw: /help
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · mybranch · 7d10591e
+❯ /goal foo bar
+  ⎿  Goal set: foo bar
+● OK.
+∷ Ran 1 stop hook
+  ⎿  Stop hook failed
+     JSON validation failed
+∷ Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+✻ Sautéed for 4s · done 2:58 AM
+❯ /goal clear
+  ⎿  Goal cleared: foo bar
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Help  General   Commands   Custom commands
+  Claude understands your codebase, makes edits with your permission, and runs commands — right from your terminal.
+  New here? Run /powerup to learn the features most people miss.
+  Shortcuts
+  ! for shell mode        esc twice to clear input           ctrl+shift+_ to undo
+  / for commands          shift+tab to cycle modes           ctrl+z to suspend
+  @ for file paths        ctrl+o to see full transcript      ctrl+v to paste images
+  /btw for side question  ctrl+t to toggle tasks             alt+p to switch model
+                          backslash (\) then enter to add a  ctrl+s to stash prompt
+                          line                               ctrl+g to edit in $EDITOR
+                                                             /keybindings to customize
+  For more help: https://code.claude.com/docs/en/overview
+  ←/→ to switch · esc to close
+=================== sw: /help
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · ws-1211-0251 · 9a13917b · edits this checkout
+❯ /goal foo bar
+  ⎿  Goal set: foo bar
+● OK.
+✻ Foraged for 4s · done 2:58 AM
+Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+❯ /goal clear
+  ⎿  Goal cleared: foo bar
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Help  General   Commands   Custom commands
+  sxh understands your codebase, makes edits with your permission, and runs commands — right from your terminal.
+  New here? Run /powerup to learn the features most people miss.
+  Shortcuts
+  ! for shell mode                                           backslash (\) then enter to add a line
+  / for commands                                             ctrl+shift+_ to undo
+  @ for file paths                                           ctrl+z to suspend
+  /btw for side question                                     ctrl+v to paste images
+  esc twice to clear input                                   alt+p to switch model
+  shift+tab to cycle modes                                   ctrl+s to stash prompt
+  ctrl+o to see full transcript                              ctrl+g to edit in $EDITOR
+  ctrl+t to toggle tasks                                     /keybindings to customize
+  For more help: https://github.com/jymchng/sxh/tree/main/docs
+  Something else? Use /feedback to report bugs or request features.
+  ←/→ to switch · esc to close
+----- cw after Esc
+∷ Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+✻ Sautéed for 4s · done 2:58 AM
+❯ /goal clear
+  ⎿  Goal cleared: foo bar
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+✻ Foraged for 4s · done 2:58 AM
+Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+❯ /goal clear
+  ⎿  Goal cleared: foo bar
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /help clear
+  ⎿  Fast mode OFF
+❯ /feedback
+  ⎿  /feedback has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+❯ /focus
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · mybranch · 7d10591e
+❯ /goal foo bar
+  ⎿  Goal set: foo bar
+● OK.
+∷ Ran 1 stop hook
+  ⎿  Stop hook failed
+     JSON validation failed
+∷ Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+✻ Sautéed for 4s · done 2:58 AM
+❯ /goal clear
+  ⎿  Goal cleared: foo bar
+❯ /help clear
+  ⎿  /clear [name]
+     Start a new session with empty context; loops carry over, and the old one stays in /resume
+     Also: /reset, /new
+     Docs: https://code.claude.com/docs/en/commands
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /help clear
+❯ /fast off
+  ⎿  Fast mode OFF
+❯ /fast foo
+  ⎿  Unknown argument "foo". Use: /fast [on|off]
+❯ /feedback
+  ⎿  Feedback cancelled
+❯ /focus
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · ws-1211-0251 · 9a13917b · edits this checkout
+❯ /goal foo bar
+  ⎿  Goal set: foo bar
+● OK.
+✻ Foraged for 4s · done 2:58 AM
+Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+❯ /goal clear
+  ⎿  Goal cleared: foo bar
+❯ /help clear
+  ⎿  /clear [name]
+     Start a new session with empty context; loops carry over, and the old one stays in /resume
+     Also: /reset, /new
+     Docs: https://github.com/jymchng/sxh/blob/main/docs/tui/README.md
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+  ⎿  /clear [name]
+     Start a new session with empty context; loops carry over, and the old one stays in /resume
+     Also: /reset, /new
+     Docs: https://code.claude.com/docs/en/commands
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+  ⎿  /clear [name]
+     Start a new session with empty context; loops carry over, and the old one stays in /resume
+     Also: /reset, /new
+     Docs: https://github.com/jymchng/sxh/blob/main/docs/tui/README.md
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /help foo
+  ⎿  Goal set: foo bar
+● OK.
+∷ Ran 1 stop hook
+  ⎿  Stop hook failed
+     JSON validation failed
+∷ Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+✻ Sautéed for 4s · done 2:58 AM
+❯ /goal clear
+  ⎿  Goal cleared: foo bar
+❯ /help clear
+  ⎿  /clear [name]
+     Start a new session with empty context; loops carry over, and the old one stays in /resume
+     Also: /reset, /new
+     Docs: https://code.claude.com/docs/en/commands
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Help  General   Commands   Custom commands
+  Claude understands your codebase, makes edits with your permission, and runs commands — right from your terminal.
+  New here? Run /powerup to learn the features most people miss.
+  Shortcuts
+  ! for shell mode        esc twice to clear input           ctrl+shift+_ to undo
+  / for commands          shift+tab to cycle modes           ctrl+z to suspend
+  @ for file paths        ctrl+o to see full transcript      ctrl+v to paste images
+  /btw for side question  ctrl+t to toggle tasks             alt+p to switch model
+                          backslash (\) then enter to add a  ctrl+s to stash prompt
+                          line                               ctrl+g to edit in $EDITOR
+                                                             /keybindings to customize
+  For more help: https://code.claude.com/docs/en/overview
+  ←/→ to switch · esc to close
+=================== sw: /help foo
+❯ /goal foo bar
+  ⎿  Goal set: foo bar
+● OK.
+✻ Foraged for 4s · done 2:58 AM
+Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+❯ /goal clear
+  ⎿  Goal cleared: foo bar
+❯ /help clear
+  ⎿  /clear [name]
+     Start a new session with empty context; loops carry over, and the old one stays in /resume
+     Also: /reset, /new
+     Docs: https://github.com/jymchng/sxh/blob/main/docs/tui/README.md
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Help  General   Commands   Custom commands
+  sxh understands your codebase, makes edits with your permission, and runs commands — right from your terminal.
+  New here? Run /powerup to learn the features most people miss.
+  Shortcuts
+  ! for shell mode                                           backslash (\) then enter to add a line
+  / for commands                                             ctrl+shift+_ to undo
+  @ for file paths                                           ctrl+z to suspend
+  /btw for side question                                     ctrl+v to paste images
+  esc twice to clear input                                   alt+p to switch model
+  shift+tab to cycle modes                                   ctrl+s to stash prompt
+  ctrl+o to see full transcript                              ctrl+g to edit in $EDITOR
+  ctrl+t to toggle tasks                                     /keybindings to customize
+  For more help: https://github.com/jymchng/sxh/tree/main/docs
+  Something else? Use /feedback to report bugs or request features.
+  ←/→ to switch · esc to close
+----- cw after Esc
+  ⎿  /clear [name]
+     Start a new session with empty context; loops carry over, and the old one stays in /resume
+     Also: /reset, /new
+     Docs: https://code.claude.com/docs/en/commands
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+  ⎿  /clear [name]
+     Start a new session with empty context; loops carry over, and the old one stays in /resume
+     Also: /reset, /new
+     Docs: https://github.com/jymchng/sxh/blob/main/docs/tui/README.md
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /hooks
+  ⎿  /feedback has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+❯ /focus
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · mybranch · 7d10591e
+❯ /goal foo bar
+  ⎿  Goal set: foo bar
+● OK.
+∷ Ran 1 stop hook
+  ⎿  Stop hook failed
+     JSON validation failed
+∷ Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+✻ Sautéed for 4s · done 2:58 AM
+❯ /goal clear
+  ⎿  Goal cleared: foo bar
+❯ /help clear
+  ⎿  /clear [name]
+     Start a new session with empty context; loops carry over, and the old one stays in /resume
+     Also: /reset, /new
+     Docs: https://code.claude.com/docs/en/commands
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Hooks
+  no hooks yet
+  This menu is read-only. To add or change a hook, edit settings.json or ask Claude. Learn more
+  ❯ All events
+  enter to view · esc to close
+=================== sw: /hooks
+  ⎿  Unknown argument "foo". Use: /fast [on|off]
+❯ /feedback
+  ⎿  Feedback cancelled
+❯ /focus
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · ws-1211-0251 · 9a13917b · edits this checkout
+❯ /goal foo bar
+  ⎿  Goal set: foo bar
+● OK.
+✻ Foraged for 4s · done 2:58 AM
+Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+❯ /goal clear
+  ⎿  Goal cleared: foo bar
+❯ /help clear
+  ⎿  /clear [name]
+     Start a new session with empty context; loops carry over, and the old one stays in /resume
+     Also: /reset, /new
+     Docs: https://github.com/jymchng/sxh/blob/main/docs/tui/README.md
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Hooks
+  no hooks yet
+  This menu is read-only. To add or change a hook, edit settings.json or ask the model. Learn more:
+  https://github.com/jymchng/sxh/blob/main/docs/extensions.md#hooks
+  ❯ All events
+  ↑/↓ to navigate · enter to view · esc to close
+----- cw after Esc
+  ⎿  /clear [name]
+     Start a new session with empty context; loops carry over, and the old one stays in /resume
+     Also: /reset, /new
+     Docs: https://code.claude.com/docs/en/commands
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+  ⎿  /clear [name]
+     Start a new session with empty context; loops carry over, and the old one stays in /resume
+     Also: /reset, /new
+     Docs: https://github.com/jymchng/sxh/blob/main/docs/tui/README.md
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /ide
+  ⎿  /feedback has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+❯ /focus
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · mybranch · 7d10591e
+❯ /goal foo bar
+  ⎿  Goal set: foo bar
+● OK.
+∷ Ran 1 stop hook
+  ⎿  Stop hook failed
+     JSON validation failed
+∷ Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+✻ Sautéed for 4s · done 2:58 AM
+❯ /goal clear
+  ⎿  Goal cleared: foo bar
+❯ /help clear
+  ⎿  /clear [name]
+     Start a new session with empty context; loops carry over, and the old one stays in /resume
+     Also: /reset, /new
+     Docs: https://code.claude.com/docs/en/commands
+❯ /ide
+✢ Actioning…
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+=================== sw: /ide
+  ⎿  Fast mode OFF
+❯ /fast foo
+  ⎿  Unknown argument "foo". Use: /fast [on|off]
+❯ /feedback
+  ⎿  Feedback cancelled
+❯ /focus
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · ws-1211-0251 · 9a13917b · edits this checkout
+❯ /goal foo bar
+  ⎿  Goal set: foo bar
+● OK.
+✻ Foraged for 4s · done 2:58 AM
+Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+❯ /goal clear
+  ⎿  Goal cleared: foo bar
+❯ /help clear
+  ⎿  /clear [name]
+     Start a new session with empty context; loops carry over, and the old one stays in /resume
+     Also: /reset, /new
+     Docs: https://github.com/jymchng/sxh/blob/main/docs/tui/README.md
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Connect to an IDE
+  No available IDEs detected
+  Make sure your IDE has the sxh extension or plugin installed and is running.
+  esc to close
+----- cw after Esc
+  ⎿  /clear [name]
+     Start a new session with empty context; loops carry over, and the old one stays in /resume
+     Also: /reset, /new
+     Docs: https://code.claude.com/docs/en/commands
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+     Also: /reset, /new
+     Docs: https://github.com/jymchng/sxh/blob/main/docs/tui/README.md
+❯ /ide
+  ⎿  Kept IDE selection
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /ide open
+❯ /fork
+  ⎿  session waiting for a prompt · mybranch · 7d10591e
+❯ /goal foo bar
+  ⎿  Goal set: foo bar
+● OK.
+∷ Ran 1 stop hook
+  ⎿  Stop hook failed
+     JSON validation failed
+∷ Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+✻ Sautéed for 4s · done 2:58 AM
+❯ /goal clear
+  ⎿  Goal cleared: foo bar
+❯ /help clear
+  ⎿  /clear [name]
+     Start a new session with empty context; loops carry over, and the old one stays in /resume
+     Also: /reset, /new
+     Docs: https://code.claude.com/docs/en/commands
+❯ /ide
+  ⎿  Couldn't install the Claude Code extension in Cursor:
+     Command failed with ENOENT: cursor --force --install-extension anthropic.claude-code
+     Executable not found in $PATH: "cursor"
+     To install it yourself, see https://code.claude.com/docs/en/vs-code#install-the-extension
+❯ /ide open
+  ⎿  No IDEs with the Claude Code extension found.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /ide open
+❯ /feedback
+  ⎿  Feedback cancelled
+❯ /focus
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · ws-1211-0251 · 9a13917b · edits this checkout
+❯ /goal foo bar
+  ⎿  Goal set: foo bar
+● OK.
+✻ Foraged for 4s · done 2:58 AM
+Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+❯ /goal clear
+  ⎿  Goal cleared: foo bar
+❯ /help clear
+  ⎿  /clear [name]
+     Start a new session with empty context; loops carry over, and the old one stays in /resume
+     Also: /reset, /new
+     Docs: https://github.com/jymchng/sxh/blob/main/docs/tui/README.md
+❯ /ide
+  ⎿  Kept IDE selection
+❯ /ide open
+  ⎿  No IDEs with the sxh extension found.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+     Executable not found in $PATH: "cursor"
+     To install it yourself, see https://code.claude.com/docs/en/vs-code#install-the-extension
+❯ /ide open
+  ⎿  No IDEs with the Claude Code extension found.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /ide
+  ⎿  Kept IDE selection
+❯ /ide open
+  ⎿  No IDEs with the sxh extension found.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /keybindings
+    },
+    {
+      "context": "DiffPanel",
+      "bindings": {
+        "ctrl+x b": "app:cycleDiffBase"
+      }
+    },
+    {
+      "context": "Chat",
+      "bindings": {
+        "escape": "chat:cancel",
+        "ctrl+l": "chat:clearInput",
+        "cmd+k": "chat:clearScreen",
+        "ctrl+x ctrl+k": "chat:killAgents",
+        "shift+tab": "chat:cycleMode",
+        "meta+p": "chat:modelPicker",
+        "meta+o": "chat:fastMode",
+        "ctrl+y": "chat:defaultToNewerModel",
+        "meta+t": "chat:thinkingToggle",
+        "meta+w": "chat:workflowKeywordToggle",
+        "enter": "chat:submit",
+        "ctrl+x enter": "chat:queueSubmit",
+        "ctrl+x ctrl+s": "chat:sendNow",
+        "ctrl+enter": "chat:sendNow",
+        "ctrl+j": "chat:newline",
+        "up": "history:previous",
+        "down": "history:next",
+"~/.claude/keybindings.json" 362L, 10266B                                                             1,1           Top
+=================== sw: /keybindings
+        "ctrl+z": "app:suspend",
+        "f1": "command:help",
+        "?": "app:shortcuts",
+        "ctrl+]": "app:openArtifact",
+        "ctrl+x ctrl+k": "agents:stopAll",
+        "ctrl+x ctrl+s": "composer:sendNow",
+        "ctrl+enter": "composer:sendNow",
+        "alt+s": "composer:sendNow",
+        "ctrl+home": "scroll:top",
+        "ctrl+end": "scroll:bottom",
+        "pgup": "scroll:halfPageUp",
+        "pgdown": "scroll:halfPageDown",
+        "ctrl+shift+c": "selection:copy",
+        "ctrl+up": "app:diffFileListUp",
+        "alt+up": "app:diffFileListUp",
+        "ctrl+down": "app:diffFileListDown",
+        "alt+down": "app:diffFileListDown",
+        "ctrl+b": "task:background",
+        "ctrl+x ctrl+b": "task:background",
+        "ctrl+x tab": "abovePrompt:focus",
+        "ctrl+x x": "pane:close",
+        "ctrl+x ctrl+a": "abovePrompt:toggle",
+        "alt+{": "scroll:prevPrompt",
+        "alt+}": "scroll:nextPrompt"
+      }
+    },
+    {
+"~/.sxh/keybindings.json" 420L, 11847B                                                                1,1           Top
+----- cw after Esc
+        "enter": "chat:submit",
+        "ctrl+x enter": "chat:queueSubmit",
+        "ctrl+x ctrl+s": "chat:sendNow",
+        "ctrl+enter": "chat:sendNow",
+        "ctrl+j": "chat:newline",
+        "up": "history:previous",
+        "down": "history:next",
+"~/.claude/keybindings.json" 362L, 10266B                                                             1,1           Top
+----- sw after Esc
+        "ctrl+x x": "pane:close",
+        "ctrl+x ctrl+a": "abovePrompt:toggle",
+        "alt+{": "scroll:prevPrompt",
+        "alt+}": "scroll:nextPrompt"
+      }
+    },
+    {
+"~/.sxh/keybindings.json" 420L, 11847B                                                                1,1           Top
+=================== cw: /list-agents
+    },
+    {
+      "context": "DiffPanel",
+      "bindings": {
+        "ctrl+x b": "app:cycleDiffBase"
+      }
+    },
+    {
+      "context": "Chat",
+      "bindings": {
+        "escape": "chat:cancel",
+        "ctrl+l": "chat:clearInput",
+        "cmd+k": "chat:clearScreen",
+        "ctrl+x ctrl+k": "chat:killAgents",
+        "shift+tab": "chat:cycleMode",
+        "meta+p": "chat:modelPicker",
+        "meta+o": "chat:fastMode",
+        "ctrl+y": "chat:defaultToNewerModel",
+        "meta+t": "chat:thinkingToggle",
+        "meta+w": "chat:workflowKeywordToggle",
+        "enter": "chat:submit",
+        "ctrl+x enter": "chat:queueSubmit",
+        "ctrl+x ctrl+s": "chat:sendNow",
+        "ctrl+enter": "chat:sendNow",
+        "ctrl+j": "chat:newline",
+        "up": "history:previous",
+        "down": "history:next",
+E486: Pattern not found: list-agents                                                                  1,1           Top
+=================== sw: /list-agents
+        "ctrl+z": "app:suspend",
+        "f1": "command:help",
+        "?": "app:shortcuts",
+        "ctrl+]": "app:openArtifact",
+        "ctrl+x ctrl+k": "agents:stopAll",
+        "ctrl+x ctrl+s": "composer:sendNow",
+        "ctrl+enter": "composer:sendNow",
+        "alt+s": "composer:sendNow",
+        "ctrl+home": "scroll:top",
+        "ctrl+end": "scroll:bottom",
+        "pgup": "scroll:halfPageUp",
+        "pgdown": "scroll:halfPageDown",
+        "ctrl+shift+c": "selection:copy",
+        "ctrl+up": "app:diffFileListUp",
+        "alt+up": "app:diffFileListUp",
+        "ctrl+down": "app:diffFileListDown",
+        "alt+down": "app:diffFileListDown",
+        "ctrl+b": "task:background",
+        "ctrl+x ctrl+b": "task:background",
+        "ctrl+x tab": "abovePrompt:focus",
+        "ctrl+x x": "pane:close",
+        "ctrl+x ctrl+a": "abovePrompt:toggle",
+        "alt+{": "scroll:prevPrompt",
+        "alt+}": "scroll:nextPrompt"
+      }
+    },
+    {
+E486: Pattern not found: list-agents                                                                  1,1           Top
+----- cw after Esc
+        "enter": "chat:submit",
+        "ctrl+x enter": "chat:queueSubmit",
+        "ctrl+x ctrl+s": "chat:sendNow",
+        "ctrl+enter": "chat:sendNow",
+        "ctrl+j": "chat:newline",
+        "up": "history:previous",
+        "down": "history:next",
+E486: Pattern not found: list-agents                                                                  1,1           Top
+----- sw after Esc
+        "ctrl+x x": "pane:close",
+        "ctrl+x ctrl+a": "abovePrompt:toggle",
+        "alt+{": "scroll:prevPrompt",
+        "alt+}": "scroll:nextPrompt"
+      }
+    },
+    {
+E486: Pattern not found: list-agents                                                                  1,1           Top
+=================== cw: /heapdump
+    },
+    {
+      "context": "DiffPanel",
+      "bindings": {
+        "ctrl+x b": "app:cycleDiffBase"
+      }
+    },
+    {
+      "context": "Chat",
+      "bindings": {
+        "escape": "chat:cancel",
+        "ctrl+l": "chat:clearInput",
+        "cmd+k": "chat:clearScreen",
+        "ctrl+x ctrl+k": "chat:killAgents",
+        "shift+tab": "chat:cycleMode",
+        "meta+p": "chat:modelPicker",
+        "meta+o": "chat:fastMode",
+        "ctrl+y": "chat:defaultToNewerModel",
+        "meta+t": "chat:thinkingToggle",
+        "meta+w": "chat:workflowKeywordToggle",
+        "enter": "chat:submit",
+        "ctrl+x enter": "chat:queueSubmit",
+        "ctrl+x ctrl+s": "chat:sendNow",
+        "ctrl+enter": "chat:sendNow",
+        "ctrl+j": "chat:newline",
+        "up": "history:previous",
+        "down": "history:next",
+E486: Pattern not found: heapdump                                                                     1,1           Top
+=================== sw: /heapdump
+        "ctrl+z": "app:suspend",
+        "f1": "command:help",
+        "?": "app:shortcuts",
+        "ctrl+]": "app:openArtifact",
+        "ctrl+x ctrl+k": "agents:stopAll",
+        "ctrl+x ctrl+s": "composer:sendNow",
+        "ctrl+enter": "composer:sendNow",
+        "alt+s": "composer:sendNow",
+        "ctrl+home": "scroll:top",
+        "ctrl+end": "scroll:bottom",
+        "pgup": "scroll:halfPageUp",
+        "pgdown": "scroll:halfPageDown",
+        "ctrl+shift+c": "selection:copy",
+        "ctrl+up": "app:diffFileListUp",
+        "alt+up": "app:diffFileListUp",
+        "ctrl+down": "app:diffFileListDown",
+        "alt+down": "app:diffFileListDown",
+        "ctrl+b": "task:background",
+        "ctrl+x ctrl+b": "task:background",
+        "ctrl+x tab": "abovePrompt:focus",
+        "ctrl+x x": "pane:close",
+        "ctrl+x ctrl+a": "abovePrompt:toggle",
+        "alt+{": "scroll:prevPrompt",
+        "alt+}": "scroll:nextPrompt"
+      }
+    },
+    {
+E486: Pattern not found: heapdump                                                                     1,1           Top
+----- cw after Esc
+        "enter": "chat:submit",
+        "ctrl+x enter": "chat:queueSubmit",
+        "ctrl+x ctrl+s": "chat:sendNow",
+        "ctrl+enter": "chat:sendNow",
+        "ctrl+j": "chat:newline",
+        "up": "history:previous",
+        "down": "history:next",
+E486: Pattern not found: heapdump                                                                     1,1           Top
+----- sw after Esc
+        "ctrl+x x": "pane:close",
+        "ctrl+x ctrl+a": "abovePrompt:toggle",
+        "alt+{": "scroll:prevPrompt",
+        "alt+}": "scroll:nextPrompt"
+      }
+    },
+    {
+E486: Pattern not found: heapdump                                                                     1,1           Top

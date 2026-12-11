@@ -1,0 +1,12 @@
+# findings
+- menu: keybindings-help listed in sxh (CC hides model-only skills)
+- menu: /deep-research desc: CC "[dynamic workflow] Deep research harness — ..." no "(user)"
+- menu: /fast desc "(Opus 5.5)" display name; sxh "(claude-opus-5-5)"
+- hint: aliases show hint in CC (/bg [prompt], /reset [name], /new, /settings [key=value]); sxh none
+- /agents: CC has "Docs: https://code.claude.com/docs/en/sub-agents" line (sxh dropped)
+- /artifacts: empty text "Ask Claude to make one." (CC) vs "Ask Claude to publish a page."; desc has "Claude"
+- /add-dir dialog: title bold (not 179 colour); input "> " 246 + text, no box
+- /add-dir trust dialog: CC 3-space indent, sxh 2
+- /autocompact: model display name "Opus 5.5"; auto = 400k for Opus 5.5 ("auto (400k tokens)"); sxh "1m tokens (default for an unrecognized model)", "set to auto" lacks "(400k tokens)"
+- /branch: `claude -r id` is code-styled (colour 153) no backticks; sxh literal backticks + ("title")
+- footer: CC drops "◐ medium · /effort" and "← for agents" after first command?? (not mine)

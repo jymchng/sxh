@@ -880,7 +880,8 @@ func (e *Effort) body(env dialogs.Env, w int) []string {
 		chosen := tri[e.cur] == x
 		switch {
 		case chosen:
-			track.WriteString(th.Render(theme.TextStrong, "▲"))
+			// Claude Code 2.1.341: bold in the terminal's own colour.
+			track.WriteString(dialogs.TitleSpec.Render("▲"))
 		default:
 			track.WriteString(th.Render(theme.Subtle, "─"))
 		}
@@ -894,7 +895,7 @@ func (e *Effort) body(env dialogs.Env, w int) []string {
 		if e.ultra {
 			trackRow += "      " + th.Render(theme.Accent, "Ultracode  on")
 		} else {
-			trackRow += "      " + th.Render(theme.TextStrong, "Ultracode") + "  " + th.Render(theme.Subtle, "off")
+			trackRow += "      " + dialogs.TitleSpec.Render("Ultracode") + "  " + th.Render(theme.Subtle, "off")
 		}
 	}
 	out = append(out, trackRow)
@@ -911,7 +912,9 @@ func (e *Effort) body(env dialogs.Env, w int) []string {
 				labels.WriteString(th.Render(rainbowTokens[j%len(rainbowTokens)], string(r)))
 			}
 		default:
-			labels.WriteString(th.Render(levelToken(l), l))
+			sp := th.Spec(levelToken(l))
+			sp.Bold = true
+			labels.WriteString(sp.Render(l))
 		}
 	}
 	if e.o.UltracodeAvailable {

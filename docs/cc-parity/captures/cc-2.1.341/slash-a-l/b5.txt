@@ -1,0 +1,836 @@
+=================== cw: /copy
+       leftArrowOpensAgents=true|false
+       model=default|sonnet|opus|haiku|fable|best|sonnet[1m]|opus[1m]|fable[1m]|opusplan
+       notifChannel=auto|iterm2|terminal_bell|iterm2_with_bell|kitty|ghostty|notifications_disabled
+       outputStyle=default|Proactive|Concise|Explanatory|Learning
+       permissionMode=default|plan|acceptEdits|auto|dontAsk
+       prStatus=true|false
+       progressBar=true|false
+       recap=true|false
+       reduceMotion=true|false
+       switchModelsOnFlag=Switch automatically|Ask each time
+       theme=auto|dark|light|light-daltonized|dark-daltonized|light-ansi|dark-ansi
+       thinking=true|false
+       timeFormat=auto|12-hour|24-hour|24-hour-utc
+       tips=true|false
+       turnDuration=true|false
+       useAutoModeDuringPlan=true|false
+       verbose=true|false
+       workflowKeywordTriggerEnabled=true|false
+       workflowSizeGuideline=unrestricted|small|medium|large
+       workflows=true|false
+       worktreeBaseRef=fresh|head
+❯ /copy
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)
+     If paste fails, use /tmp/claude-1001/response.md
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /copy
+       notifChannel=auto|iterm2|terminal_bell|iterm2_with_bell|kitty|ghostty|notifications_disabled
+       outputStyle=default|Proactive|Concise|Explanatory|Learning
+       permissionMode=default|plan|acceptEdits|auto|dontAsk
+       prStatus=true|false
+       progressBar=true|false
+       promptSuggestionEnabled=true|false
+       recap=true|false
+       reduceMotion=true|false
+       spinnerVerbs=whimsical|plain
+       theme=auto|dark|light|light-daltonized|dark-daltonized|light-ansi|dark-ansi
+       thinking=true|false
+       timeFormat=auto|12-hour|24-hour|24-hour-utc
+       tips=true|false
+       title=true|false
+       turnDuration=true|false
+       useAutoModeDuringPlan=true|false
+       verbose=true|false
+       workflowKeywordTriggerEnabled=true|false
+       workflowSizeGuideline=unrestricted|small|medium|large
+       workflows=true|false
+       worktreeBaseRef=fresh|head
+❯ /copy
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)
+     If paste fails, use /tmp/sxh-1001/response.md
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+       worktreeBaseRef=fresh|head
+❯ /copy
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)
+     If paste fails, use /tmp/claude-1001/response.md
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+       worktreeBaseRef=fresh|head
+❯ /copy
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)
+     If paste fails, use /tmp/sxh-1001/response.md
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /copy 2
+       notifChannel=auto|iterm2|terminal_bell|iterm2_with_bell|kitty|ghostty|notifications_disabled
+       outputStyle=default|Proactive|Concise|Explanatory|Learning
+       permissionMode=default|plan|acceptEdits|auto|dontAsk
+       prStatus=true|false
+       progressBar=true|false
+       recap=true|false
+       reduceMotion=true|false
+       switchModelsOnFlag=Switch automatically|Ask each time
+       theme=auto|dark|light|light-daltonized|dark-daltonized|light-ansi|dark-ansi
+       thinking=true|false
+       timeFormat=auto|12-hour|24-hour|24-hour-utc
+       tips=true|false
+       turnDuration=true|false
+       useAutoModeDuringPlan=true|false
+       verbose=true|false
+       workflowKeywordTriggerEnabled=true|false
+       workflowSizeGuideline=unrestricted|small|medium|large
+       workflows=true|false
+       worktreeBaseRef=fresh|head
+❯ /copy
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)
+     If paste fails, use /tmp/claude-1001/response.md
+❯ /copy 2
+  ⎿  Only 1 assistant message available to copy
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /copy 2
+       permissionMode=default|plan|acceptEdits|auto|dontAsk
+       prStatus=true|false
+       progressBar=true|false
+       promptSuggestionEnabled=true|false
+       recap=true|false
+       reduceMotion=true|false
+       spinnerVerbs=whimsical|plain
+       theme=auto|dark|light|light-daltonized|dark-daltonized|light-ansi|dark-ansi
+       thinking=true|false
+       timeFormat=auto|12-hour|24-hour|24-hour-utc
+       tips=true|false
+       title=true|false
+       turnDuration=true|false
+       useAutoModeDuringPlan=true|false
+       verbose=true|false
+       workflowKeywordTriggerEnabled=true|false
+       workflowSizeGuideline=unrestricted|small|medium|large
+       workflows=true|false
+       worktreeBaseRef=fresh|head
+❯ /copy
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)
+     If paste fails, use /tmp/sxh-1001/response.md
+❯ /copy 2
+  ⎿  Only 1 assistant message available to copy
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)
+     If paste fails, use /tmp/claude-1001/response.md
+❯ /copy 2
+  ⎿  Only 1 assistant message available to copy
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)
+     If paste fails, use /tmp/sxh-1001/response.md
+❯ /copy 2
+  ⎿  Only 1 assistant message available to copy
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /copy 9
+       permissionMode=default|plan|acceptEdits|auto|dontAsk
+       prStatus=true|false
+       progressBar=true|false
+       recap=true|false
+       reduceMotion=true|false
+       switchModelsOnFlag=Switch automatically|Ask each time
+       theme=auto|dark|light|light-daltonized|dark-daltonized|light-ansi|dark-ansi
+       thinking=true|false
+       timeFormat=auto|12-hour|24-hour|24-hour-utc
+       tips=true|false
+       turnDuration=true|false
+       useAutoModeDuringPlan=true|false
+       verbose=true|false
+       workflowKeywordTriggerEnabled=true|false
+       workflowSizeGuideline=unrestricted|small|medium|large
+       workflows=true|false
+       worktreeBaseRef=fresh|head
+❯ /copy
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)
+     If paste fails, use /tmp/claude-1001/response.md
+❯ /copy 2
+  ⎿  Only 1 assistant message available to copy
+❯ /copy 9
+  ⎿  Only 1 assistant message available to copy
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /copy 9
+       progressBar=true|false
+       promptSuggestionEnabled=true|false
+       recap=true|false
+       reduceMotion=true|false
+       spinnerVerbs=whimsical|plain
+       theme=auto|dark|light|light-daltonized|dark-daltonized|light-ansi|dark-ansi
+       thinking=true|false
+       timeFormat=auto|12-hour|24-hour|24-hour-utc
+       tips=true|false
+       title=true|false
+       turnDuration=true|false
+       useAutoModeDuringPlan=true|false
+       verbose=true|false
+       workflowKeywordTriggerEnabled=true|false
+       workflowSizeGuideline=unrestricted|small|medium|large
+       workflows=true|false
+       worktreeBaseRef=fresh|head
+❯ /copy
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)
+     If paste fails, use /tmp/sxh-1001/response.md
+❯ /copy 2
+  ⎿  Only 1 assistant message available to copy
+❯ /copy 9
+  ⎿  Only 1 assistant message available to copy
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /copy 2
+  ⎿  Only 1 assistant message available to copy
+❯ /copy 9
+  ⎿  Only 1 assistant message available to copy
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /copy 2
+  ⎿  Only 1 assistant message available to copy
+❯ /copy 9
+  ⎿  Only 1 assistant message available to copy
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /copy foo
+       progressBar=true|false
+       recap=true|false
+       reduceMotion=true|false
+       switchModelsOnFlag=Switch automatically|Ask each time
+       theme=auto|dark|light|light-daltonized|dark-daltonized|light-ansi|dark-ansi
+       thinking=true|false
+       timeFormat=auto|12-hour|24-hour|24-hour-utc
+       tips=true|false
+       turnDuration=true|false
+       useAutoModeDuringPlan=true|false
+       verbose=true|false
+       workflowKeywordTriggerEnabled=true|false
+       workflowSizeGuideline=unrestricted|small|medium|large
+       workflows=true|false
+       worktreeBaseRef=fresh|head
+❯ /copy
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)
+     If paste fails, use /tmp/claude-1001/response.md
+❯ /copy 2
+  ⎿  Only 1 assistant message available to copy
+❯ /copy 9
+  ⎿  Only 1 assistant message available to copy
+❯ /copy foo
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /copy foo
+       recap=true|false
+       reduceMotion=true|false
+       spinnerVerbs=whimsical|plain
+       theme=auto|dark|light|light-daltonized|dark-daltonized|light-ansi|dark-ansi
+       thinking=true|false
+       timeFormat=auto|12-hour|24-hour|24-hour-utc
+       tips=true|false
+       title=true|false
+       turnDuration=true|false
+       useAutoModeDuringPlan=true|false
+       verbose=true|false
+       workflowKeywordTriggerEnabled=true|false
+       workflowSizeGuideline=unrestricted|small|medium|large
+       workflows=true|false
+       worktreeBaseRef=fresh|head
+❯ /copy
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)
+     If paste fails, use /tmp/sxh-1001/response.md
+❯ /copy 2
+  ⎿  Only 1 assistant message available to copy
+❯ /copy 9
+  ⎿  Only 1 assistant message available to copy
+❯ /copy foo
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /copy 9
+  ⎿  Only 1 assistant message available to copy
+❯ /copy foo
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /copy 9
+  ⎿  Only 1 assistant message available to copy
+❯ /copy foo
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /diff
+       turnDuration=true|false                                        │
+       useAutoModeDuringPlan=true|false                               │
+       verbose=true|false                                             │            No changes this session
+       workflowKeywordTriggerEnabled=true|false                       │
+       workflowSizeGuideline=unrestricted|small|medium|large          │
+       workflows=true|false                                           │
+       worktreeBaseRef=fresh|head                                     │
+                                                                      │
+❯ /copy                                                               │
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)         │
+     If paste fails, use /tmp/claude-1001/response.md                 │
+                                                                      │
+❯ /copy 2                                                             │
+  ⎿  Only 1 assistant message available to copy                       │
+                                                                      │
+❯ /copy 9                                                             │
+  ⎿  Only 1 assistant message available to copy                       │
+                                                                      │
+❯ /copy foo                                                           │
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo         │
+                                                                      │
+❯ /diff                                                               │+1 file edited before this session (show)
+  ⎿  Diff panel shown                                                 │
+                                                                      │
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /diff
+       turnDuration=true|false                                        │
+       useAutoModeDuringPlan=true|false                               │
+       verbose=true|false                                             │
+       workflowKeywordTriggerEnabled=true|false                       │
+       workflowSizeGuideline=unrestricted|small|medium|large          │
+       workflows=true|false                                           │
+       worktreeBaseRef=fresh|head                                     │
+                                                                      │
+❯ /copy                                                               │
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)         │
+     If paste fails, use /tmp/sxh-1001/response.md                    │
+                                                                      │
+❯ /copy 2                                                             │
+  ⎿  Only 1 assistant message available to copy                       │
+                                                                      │
+❯ /copy 9                                                             │
+  ⎿  Only 1 assistant message available to copy                       │
+                                                                      │
+❯ /copy foo                                                           │
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo         │
+                                                                      │
+❯ /diff                                                               │
+  ⎿  Diff panel shown                                                 │
+                                                                      │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+                                                                      │
+❯ /diff                                                               │+1 file edited before this session (show)
+  ⎿  Diff panel shown                                                 │
+                                                                      │
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+                                                                      │
+❯ /diff                                                               │
+  ⎿  Diff panel shown                                                 │
+                                                                      │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /effort
+       useAutoModeDuringPlan=true|false                               │
+       verbose=true|false                                             │
+       workflowKeywordTriggerEnabled=true|false                       │
+       workflowSizeGuideline=unrestricted|small|medium|large          │            No changes this session
+       workflows=true|false                                           │
+       worktreeBaseRef=fresh|head                                     │
+                                                                      │
+❯ /copy                                                               │
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)         │
+     If paste fails, use /tmp/claude-1001/response.md                 │
+                                                                      │
+❯ /copy 2                                                             │
+  ⎿  Only 1 assistant message available to copy                       │
+                                                                      │
+❯ /copy 9                                                             │
+  ⎿  Only 1 assistant message available to copy                       │
+                                                                      │
+❯ /copy foo                                                           │
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo         │
+                                                                      │
+❯ /diff                                                               │+1 file edited before this session (show)
+  ⎿  Diff panel shown                                                 │
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Effort
+                             Faster                             Smarter
+                             ──────────▲───────────────────────────────      Ultracode  off
+                             low     medium     high     xhigh      max      tab to toggle
+  ←/→ to adjust · s to use this session only · enter to save · esc to cancel
+=================== sw: /effort
+       verbose=true|false                                             │
+       workflowKeywordTriggerEnabled=true|false                       │
+       workflowSizeGuideline=unrestricted|small|medium|large          │
+       workflows=true|false                                           │
+       worktreeBaseRef=fresh|head                                     │
+                                                                      │
+❯ /copy                                                               │
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)         │
+     If paste fails, use /tmp/sxh-1001/response.md                    │
+                                                                      │
+❯ /copy 2                                                             │
+  ⎿  Only 1 assistant message available to copy                       │
+                                                                      │
+❯ /copy 9                                                             │
+  ⎿  Only 1 assistant message available to copy                       │
+                                                                      │
+❯ /copy foo                                                           │
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo         │
+                                                                      │
+❯ /diff                                                               │
+  ⎿  Diff panel shown                                                 │
+                                                                      │
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Effort
+                             Faster                             Smarter
+                             ──────────▲───────────────────────────────      Ultracode  off
+                             low     medium     high     xhigh      max      tab to toggle
+  ←/→ to adjust · s to use this session only · enter to save · esc to cancel
+----- cw after Esc
+                                                                      │
+❯ /effort                                                             │+1 file edited before this session (show)
+  ⎿  Cancelled                                                        │
+                                                                      │
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+                                                                      │
+❯ /effort                                                             │
+  ⎿  Cancelled                                                        │
+                                                                      │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /effort low
+                                                                      │
+❯ /copy                                                               │
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)         │            No changes this session
+     If paste fails, use /tmp/claude-1001/response.md                 │
+                                                                      │
+❯ /copy 2                                                             │
+  ⎿  Only 1 assistant message available to copy                       │
+                                                                      │
+❯ /copy 9                                                             │
+  ⎿  Only 1 assistant message available to copy                       │
+                                                                      │
+❯ /copy foo                                                           │
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo         │
+                                                                      │
+❯ /diff                                                               │
+  ⎿  Diff panel shown                                                 │
+                                                                      │
+❯ /effort                                                             │
+  ⎿  Cancelled                                                        │
+                                                                      │
+❯ /effort low                                                         │
+  ⎿  Set effort level to low (saved as your default for new sessions):│+1 file edited before this session (show)
+     Quick, straightforward implementation with minimal overhead      │
+                                                     ○ low · /effort  │
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /effort low
+                                                                      │
+❯ /copy                                                               │
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)         │
+     If paste fails, use /tmp/sxh-1001/response.md                    │
+                                                                      │
+❯ /copy 2                                                             │
+  ⎿  Only 1 assistant message available to copy                       │
+                                                                      │
+❯ /copy 9                                                             │
+  ⎿  Only 1 assistant message available to copy                       │
+                                                                      │
+❯ /copy foo                                                           │
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo         │
+                                                                      │
+❯ /diff                                                               │
+  ⎿  Diff panel shown                                                 │
+                                                                      │
+❯ /effort                                                             │
+  ⎿  Cancelled                                                        │
+                                                                      │
+❯ /effort low                                                         │
+  ⎿  Set effort level to low (saved as your default for new sessions):│
+     Quick, straightforward implementation with minimal overhead      │
+                                                     ○ low · /effort  │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /effort low                                                         │
+  ⎿  Set effort level to low (saved as your default for new sessions):│+1 file edited before this session (show)
+     Quick, straightforward implementation with minimal overhead      │
+                                                     ○ low · /effort  │
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /effort low                                                         │
+  ⎿  Set effort level to low (saved as your default for new sessions):│
+     Quick, straightforward implementation with minimal overhead      │
+                                                     ○ low · /effort  │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /effort foo
+                                                                      │
+❯ /copy 2                                                             │
+  ⎿  Only 1 assistant message available to copy                       │            No changes this session
+                                                                      │
+❯ /copy 9                                                             │
+  ⎿  Only 1 assistant message available to copy                       │
+                                                                      │
+❯ /copy foo                                                           │
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo         │
+                                                                      │
+❯ /diff                                                               │
+  ⎿  Diff panel shown                                                 │
+                                                                      │
+❯ /effort                                                             │
+  ⎿  Cancelled                                                        │
+                                                                      │
+❯ /effort low                                                         │
+  ⎿  Set effort level to low (saved as your default for new sessions):│
+     Quick, straightforward implementation with minimal overhead      │
+                                                                      │
+❯ /effort foo                                                         │
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max,     │+1 file edited before this session (show)
+     auto, ultracode [on|off]                                         │
+                                                                      │
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /effort foo
+                                                                      │
+❯ /copy 2                                                             │
+  ⎿  Only 1 assistant message available to copy                       │
+                                                                      │
+❯ /copy 9                                                             │
+  ⎿  Only 1 assistant message available to copy                       │
+                                                                      │
+❯ /copy foo                                                           │
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo         │
+                                                                      │
+❯ /diff                                                               │
+  ⎿  Diff panel shown                                                 │
+                                                                      │
+❯ /effort                                                             │
+  ⎿  Cancelled                                                        │
+                                                                      │
+❯ /effort low                                                         │
+  ⎿  Set effort level to low (saved as your default for new sessions):│
+     Quick, straightforward implementation with minimal overhead      │
+                                                                      │
+❯ /effort foo                                                         │
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max,     │
+     auto, ultracode [on|off]                                         │
+                                                                      │
+────────────────────────────────────────────────────────────────────────────────────────────────────── ○ low · /effort ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /effort foo                                                         │
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max,     │+1 file edited before this session (show)
+     auto, ultracode [on|off]                                         │
+                                                                      │
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /effort foo                                                         │
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max,     │
+     auto, ultracode [on|off]                                         │
+                                                                      │
+────────────────────────────────────────────────────────────────────────────────────────────────────── ○ low · /effort ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /effort auto
+                                                                      │
+❯ /copy 9                                                             │
+  ⎿  Only 1 assistant message available to copy                       │            No changes this session
+                                                                      │
+❯ /copy foo                                                           │
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo         │
+                                                                      │
+❯ /diff                                                               │
+  ⎿  Diff panel shown                                                 │
+                                                                      │
+❯ /effort                                                             │
+  ⎿  Cancelled                                                        │
+                                                                      │
+❯ /effort low                                                         │
+  ⎿  Set effort level to low (saved as your default for new sessions):│
+     Quick, straightforward implementation with minimal overhead      │
+                                                                      │
+❯ /effort foo                                                         │
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max,     │
+     auto, ultracode [on|off]                                         │
+                                                                      │
+❯ /effort auto                                                        │+1 file edited before this session (show)
+  ⎿  Effort level set to auto                                         │
+                                                  ◐ medium · /effort  │
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /effort auto
+                                                                      │
+❯ /copy 9                                                             │
+  ⎿  Only 1 assistant message available to copy                       │
+                                                                      │
+❯ /copy foo                                                           │
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo         │
+                                                                      │
+❯ /diff                                                               │
+  ⎿  Diff panel shown                                                 │
+                                                                      │
+❯ /effort                                                             │
+  ⎿  Cancelled                                                        │
+                                                                      │
+❯ /effort low                                                         │
+  ⎿  Set effort level to low (saved as your default for new sessions):│
+     Quick, straightforward implementation with minimal overhead      │
+                                                                      │
+❯ /effort foo                                                         │
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max,     │
+     auto, ultracode [on|off]                                         │
+                                                                      │
+❯ /effort auto                                                        │
+  ⎿  Effort level set to auto                                         │
+                                                  ◐ medium · /effort  │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+                                                                      │
+❯ /effort auto                                                        │+1 file edited before this session (show)
+  ⎿  Effort level set to auto                                         │
+                                                  ◐ medium · /effort  │
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+                                                                      │
+❯ /effort auto                                                        │
+  ⎿  Effort level set to auto                                         │
+                                                  ◐ medium · /effort  │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /export
+                                                                      │
+❯ /copy 9                                                             │
+  ⎿  Only 1 assistant message available to copy                       │
+                                                                      │            No changes this session
+❯ /copy foo                                                           │
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo         │
+                                                                      │
+❯ /diff                                                               │
+  ⎿  Diff panel shown                                                 │
+                                                                      │
+❯ /effort                                                             │
+  ⎿  Cancelled                                                        │
+                                                                      │
+❯ /effort low                                                         │
+  ⎿  Set effort level to low (saved as your default for new sessions):│
+     Quick, straightforward implementation with minimal overhead      │
+                                                                      │
+❯ /effort foo                                                         │
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max,     │
+     auto, ultracode [on|off]                                         │
+                                                                      │
+❯ /effort auto                                                        │+1 file edited before this session (show)
+  ⎿  Effort level set to auto                                         │
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Export conversation
+  ❯ Copy to clipboard  Copy the conversation to your system clipboard
+    Save to file       Save the conversation to a file in the current directory
+  ↑/↓ to navigate · enter to select · esc to cancel
+=================== sw: /export
+❯ /copy 9                                                             │
+  ⎿  Only 1 assistant message available to copy                       │
+                                                                      │
+❯ /copy foo                                                           │
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo         │
+                                                                      │
+❯ /diff                                                               │
+  ⎿  Diff panel shown                                                 │
+                                                                      │
+❯ /effort                                                             │
+  ⎿  Cancelled                                                        │
+                                                                      │
+❯ /effort low                                                         │
+  ⎿  Set effort level to low (saved as your default for new sessions):│
+     Quick, straightforward implementation with minimal overhead      │
+                                                                      │
+❯ /effort foo                                                         │
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max,     │
+     auto, ultracode [on|off]                                         │
+                                                                      │
+❯ /effort auto                                                        │
+  ⎿  Effort level set to auto                                         │
+                                                                      │
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Export conversation
+  ❯ Copy to clipboard  Copy the conversation to your system clipboard
+    Save to file       Save the conversation to a file in the current directory
+  ↑/↓ to navigate · enter to select · esc to cancel
+----- cw after Esc
+                                                                      │
+❯ /export                                                             │+1 file edited before this session (show)
+  ⎿  Export cancelled                                                 │
+                                                                      │
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+                                                                      │
+❯ /export                                                             │
+  ⎿  Export cancelled                                                 │
+                                                                      │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /export out.txt
+❯ /diff                                                               │
+  ⎿  Diff panel shown                                                 │
+                                                                      │            No changes this session
+❯ /effort                                                             │
+  ⎿  Cancelled                                                        │
+                                                                      │
+❯ /effort low                                                         │
+  ⎿  Set effort level to low (saved as your default for new sessions):│
+     Quick, straightforward implementation with minimal overhead      │
+                                                                      │
+❯ /effort foo                                                         │
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max,     │
+     auto, ultracode [on|off]                                         │
+                                                                      │
+❯ /effort auto                                                        │
+  ⎿  Effort level set to auto                                         │
+                                                                      │
+❯ /export                                                             │
+  ⎿  Export cancelled                                                 │
+                                                                      │
+❯ /export out.txt                                                     │
+  ⎿  Conversation exported to                                         │+1 file edited before this session (show)
+     /home/sxh-user1/.cache/slashal/runs/cw/ws/out.txt                │
+                                                                      │
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /export out.txt
+❯ /diff                                                               │
+  ⎿  Diff panel shown                                                 │
+                                                                      │
+❯ /effort                                                             │
+  ⎿  Cancelled                                                        │
+                                                                      │
+❯ /effort low                                                         │
+  ⎿  Set effort level to low (saved as your default for new sessions):│
+     Quick, straightforward implementation with minimal overhead      │
+                                                                      │
+❯ /effort foo                                                         │
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max,     │
+     auto, ultracode [on|off]                                         │
+                                                                      │
+❯ /effort auto                                                        │
+  ⎿  Effort level set to auto                                         │
+                                                                      │
+❯ /export                                                             │
+  ⎿  Export cancelled                                                 │
+                                                                      │
+❯ /export out.txt                                                     │
+  ⎿  Conversation exported to /home/ai-                               │
+     slave2/.cache/slashal/runs/sw/ws/out.txt                         │
+                                                                      │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /export out.txt                                                     │
+  ⎿  Conversation exported to                                         │+1 file edited before this session (show)
+     /home/sxh-user1/.cache/slashal/runs/cw/ws/out.txt                │
+                                                                      │
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /export out.txt                                                     │
+  ⎿  Conversation exported to /home/ai-                               │
+     slave2/.cache/slashal/runs/sw/ws/out.txt                         │
+                                                                      │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

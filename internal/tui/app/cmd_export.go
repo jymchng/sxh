@@ -21,6 +21,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // /export [file] (CMD-20, SESS-18) and /copy [N] (CMD-21, TERM-07).
@@ -149,10 +150,13 @@ func (m *Model) exportReport(args, text string, fallback func(m *Model) tea.Cmd)
 // exportFileInput asks for the file name; Esc goes back to the menu.
 func (m *Model) exportFileInput(name string) tea.Cmd {
 	return m.Push(&kit.Input{
-		InputID: "export-file", Heading: "Export conversation", Label: "File name: ", Field: name,
-		Hint:   "enter to save · esc to go back",
-		Submit: func(v string) tea.Cmd { return m.exportSave(v, true) },
-		Cancel: func() tea.Cmd { return m.exportMenu() },
+		// Claude Code 2.1.341: a "File name" caption over a bare "> "
+		// field; Enter on an empty one says "✘ File name is required".
+		InputID: "export-file", Heading: "Export conversation", Caption: "File name", Prompt: true, Field: name,
+		EmptyErr: "✘ File name is required",
+		Hint:     "enter to save · esc to go back",
+		Submit:   func(v string) tea.Cmd { return m.exportSave(v, true) },
+		Cancel:   func() tea.Cmd { return m.exportMenu() },
 	})
 }
 
@@ -163,11 +167,15 @@ func (m *Model) exportOverwrite(name, path string) tea.Cmd {
 		{Label: "Yes, overwrite", Value: "yes"},
 	}
 	back := func() tea.Cmd { return tea.Batch(dialogs.Close("export-overwrite", ""), m.exportFileInput(name)) }
+	// Claude Code 2.1.341: a bold warning-coloured title, no numbers,
+	// "enter to confirm".
+	sel := dialogs.NewSelect(opts)
+	sel.HideIndexes = true
 	return m.Push(&kit.Menu{
-		PaneID: "export-overwrite", Heading: "Overwrite this file?",
+		PaneID: "export-overwrite", Heading: "Overwrite this file?", HeadingTok: theme.Warning,
 		Subtitle: []string{"  A file with this name is already there.", "  " + kit.Dim(m.env(), path)},
-		Sel:      dialogs.NewSelect(opts),
-		Hint:     "enter to select · esc to go back",
+		Sel:      sel,
+		Hint:     "enter to confirm · esc to go back",
 		Choose: func(o dialogs.Option) tea.Cmd {
 			if o.Value == "yes" {
 				return tea.Batch(dialogs.Close("export-overwrite", ""), m.exportWrite(path, true, ""))

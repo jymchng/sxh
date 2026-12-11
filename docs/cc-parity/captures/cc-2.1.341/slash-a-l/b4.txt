@@ -1,0 +1,611 @@
+=================== cw: /color
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /clear
+❯ hello again
+● OK.
+✻ Worked for 1s · done 2:52 AM
+❯ /color
+  ⎿  Session color set to: cyan
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /color
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ hello again
+● OK.
+✻ Piped for 1s · done 2:52 AM
+❯ /color
+  ⎿  Session color set to: green
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+● OK.
+✻ Worked for 1s · done 2:52 AM
+❯ /color
+  ⎿  Session color set to: cyan
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+● OK.
+✻ Piped for 1s · done 2:52 AM
+❯ /color
+  ⎿  Session color set to: green
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /color red
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /clear
+❯ hello again
+● OK.
+✻ Worked for 1s · done 2:52 AM
+❯ /color
+  ⎿  Session color set to: cyan
+❯ /color red
+  ⎿  Session color set to: red
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /color red
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ hello again
+● OK.
+✻ Piped for 1s · done 2:52 AM
+❯ /color
+  ⎿  Session color set to: green
+❯ /color red
+  ⎿  Session color set to: red
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /color
+  ⎿  Session color set to: cyan
+❯ /color red
+  ⎿  Session color set to: red
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /color
+  ⎿  Session color set to: green
+❯ /color red
+  ⎿  Session color set to: red
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /color foo
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /clear
+❯ hello again
+● OK.
+✻ Worked for 1s · done 2:52 AM
+❯ /color
+  ⎿  Session color set to: cyan
+❯ /color red
+  ⎿  Session color set to: red
+❯ /color foo
+  ⎿  "foo" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /color foo
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ hello again
+● OK.
+✻ Piped for 1s · done 2:52 AM
+❯ /color
+  ⎿  Session color set to: green
+❯ /color red
+  ⎿  Session color set to: red
+❯ /color foo
+  ⎿  "foo" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /color red
+  ⎿  Session color set to: red
+❯ /color foo
+  ⎿  "foo" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /color red
+  ⎿  Session color set to: red
+❯ /color foo
+  ⎿  "foo" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /color default
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /clear
+❯ hello again
+● OK.
+✻ Worked for 1s · done 2:52 AM
+❯ /color
+  ⎿  Session color set to: cyan
+❯ /color red
+  ⎿  Session color set to: red
+❯ /color foo
+  ⎿  "foo" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default
+❯ /color default
+  ⎿  Session color reset to default
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /color default
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ hello again
+● OK.
+✻ Piped for 1s · done 2:52 AM
+❯ /color
+  ⎿  Session color set to: green
+❯ /color red
+  ⎿  Session color set to: red
+❯ /color foo
+  ⎿  "foo" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default
+❯ /color default
+  ⎿  Session color reset to default
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /color foo
+  ⎿  "foo" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default
+❯ /color default
+  ⎿  Session color reset to default
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /color foo
+  ⎿  "foo" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default
+❯ /color default
+  ⎿  Session color reset to default
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /compact
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /clear
+❯ hello again
+● OK.
+✻ Worked for 1s · done 2:52 AM
+❯ /color
+  ⎿  Session color set to: cyan
+❯ /color red
+  ⎿  Session color set to: red
+❯ /color foo
+  ⎿  "foo" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default
+❯ /color default
+  ⎿  Session color reset to default
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /compact
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ hello again
+● OK.
+✻ Piped for 1s · done 2:52 AM
+❯ /color
+  ⎿  Session color set to: green
+❯ /color red
+  ⎿  Session color set to: red
+❯ /color foo
+  ⎿  "foo" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default
+❯ /color default
+  ⎿  Session color reset to default
+✻ Conversation compacted (ctrl+o for the summary)
+✻ Rummaged for 1s · done 2:53 AM
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+                                                                       Conversation compacted (ctrl+o for the summary)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /color default
+  ⎿  Session color reset to default
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+✻ Rummaged for 1s · done 2:53 AM
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+                                                                       Conversation compacted (ctrl+o for the summary)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /config
+    Session recap                               on
+    Rewind code (checkpoints)                   on
+    Dynamic workflows                           on
+    Ultracode keyword trigger                   on
+    Dynamic workflow size                       medium (default)
+    Verbose output                              off
+    Terminal progress bar                       on
+    Show turn duration                          on
+    Time format                                 auto ›
+    Default permission mode                     Auto (default)
+    Worktree base ref                           fresh
+    Use auto mode during plan                   on
+    Respect .gitignore in file picker           on
+    Skip the /copy picker                       off
+    Copy on select                              on
+    Auto-scroll                                 on
+    Open agents view by default                 off
+    ← opens agents                              on
+    Auto-update channel                         disabled (set by env: CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC) ›
+    Theme                                       Dark mode ›
+    Local notifications                         Auto
+    Output style                                default ›
+    Language                                    Default (English) ›
+    Editor mode                                 normal
+    Question auto-continue timeout              never
+    Show last response in external editor       off
+    ↓ 8 more
+  ↓ to navigate · ↑ to switch tabs · esc to go back
+=================== sw: /config
+    Session recap                            on
+    Rewind code (checkpoints)                on
+    Dynamic workflows                        on
+    Ultracode keyword trigger                on
+    Dynamic workflow size                    medium (default)
+    Verbose output                           off
+    Terminal progress bar                    on
+    Show turn duration                       on
+    Time format                              auto ›
+    Default permission mode                  Auto (default)
+    Worktree base ref                        fresh
+    Use auto mode during plan                on
+    Respect .gitignore in file picker        on
+    Skip the /copy picker                    off
+    Copy on select                           on
+    Auto-scroll                              on
+    Open agents view by default              off
+    ← opens agents                           on
+    Auto-update channel                      latest ›
+    Theme                                    Dark mode ›
+    Local notifications                      Disabled
+    Push when actions required               off
+    Push when Claude decides                 off
+    Output style                             default ›
+    Language                                 Default (English) ›
+    Editor mode                              normal
+    ↓ 12 more
+  ↓ to navigate · ↑ to switch tabs · esc to go back
+----- cw after Esc
+    Local notifications                         Auto
+    Output style                                default ›
+    Language                                    Default (English) ›
+    Editor mode                                 normal
+    Question auto-continue timeout              never
+    Show last response in external editor       off
+    ↓ 8 more
+  ↑/↓ to navigate · space to toggle · / to search · esc to close
+----- sw after Esc
+✻ Conversation compacted (ctrl+o for the summary)
+✻ Rummaged for 1s · done 2:53 AM
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /config foo=bar
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /clear
+❯ hello again
+● OK.
+✻ Worked for 1s · done 2:52 AM
+❯ /color
+  ⎿  Session color set to: cyan
+❯ /color red
+  ⎿  Session color set to: red
+❯ /color foo
+  ⎿  "foo" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default
+❯ /color default
+  ⎿  Session color reset to default
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+❯ /config foo=bar
+  ⎿  foo isn't a /config setting. Run /config to see what's available.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /config foo=bar
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ hello again
+● OK.
+✻ Piped for 1s · done 2:52 AM
+❯ /color
+  ⎿  Session color set to: green
+❯ /color red
+  ⎿  Session color set to: red
+❯ /color foo
+  ⎿  "foo" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default
+❯ /color default
+  ⎿  Session color reset to default
+✻ Conversation compacted (ctrl+o for the summary)
+✻ Rummaged for 1s · done 2:53 AM
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+❯ /config foo=bar
+  ⎿  foo isn't a /config setting. Run /config to see what's available.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+❯ /config foo=bar
+  ⎿  foo isn't a /config setting. Run /config to see what's available.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+❯ /config foo=bar
+  ⎿  foo isn't a /config setting. Run /config to see what's available.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /config theme=light
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /clear
+❯ hello again
+● OK.
+✻ Worked for 1s · done 2:52 AM
+❯ /color
+  ⎿  Session color set to: cyan
+❯ /color red
+  ⎿  Session color set to: red
+❯ /color foo
+  ⎿  "foo" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default
+❯ /color default
+  ⎿  Session color reset to default
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+❯ /config foo=bar
+  ⎿  foo isn't a /config setting. Run /config to see what's available.
+❯ /config theme=light
+  ⎿  Set Theme to light
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /config theme=light
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ hello again
+● OK.
+✻ Piped for 1s · done 2:52 AM
+❯ /color
+  ⎿  Session color set to: green
+❯ /color red
+  ⎿  Session color set to: red
+❯ /color foo
+  ⎿  "foo" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default
+❯ /color default
+  ⎿  Session color reset to default
+✻ Conversation compacted (ctrl+o for the summary)
+✻ Rummaged for 1s · done 2:53 AM
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+❯ /config foo=bar
+  ⎿  foo isn't a /config setting. Run /config to see what's available.
+❯ /config theme=light
+  ⎿  Set Theme to light
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /config foo=bar
+  ⎿  foo isn't a /config setting. Run /config to see what's available.
+❯ /config theme=light
+  ⎿  Set Theme to light
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /config foo=bar
+  ⎿  foo isn't a /config setting. Run /config to see what's available.
+❯ /config theme=light
+  ⎿  Set Theme to light
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /config help
+       gitignore=true|false
+       idleCompaction=true|false
+       language=<value>
+       leftArrowOpensAgents=true|false
+       model=default|sonnet|opus|haiku|fable|best|sonnet[1m]|opus[1m]|fable[1m]|opusplan
+       notifChannel=auto|iterm2|terminal_bell|iterm2_with_bell|kitty|ghostty|notifications_disabled
+       outputStyle=default|Proactive|Concise|Explanatory|Learning
+       permissionMode=default|plan|acceptEdits|auto|dontAsk
+       prStatus=true|false
+       progressBar=true|false
+       recap=true|false
+       reduceMotion=true|false
+       switchModelsOnFlag=Switch automatically|Ask each time
+       theme=auto|dark|light|light-daltonized|dark-daltonized|light-ansi|dark-ansi
+       thinking=true|false
+       timeFormat=auto|12-hour|24-hour|24-hour-utc
+       tips=true|false
+       turnDuration=true|false
+       useAutoModeDuringPlan=true|false
+       verbose=true|false
+       workflowKeywordTriggerEnabled=true|false
+       workflowSizeGuideline=unrestricted|small|medium|large
+       workflows=true|false
+       worktreeBaseRef=fresh|head
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /config help
+       leftArrowOpensAgents=true|false
+       motion=full|reduced|off
+       mouse=true|false
+       notifChannel=auto|iterm2|terminal_bell|iterm2_with_bell|kitty|ghostty|notifications_disabled
+       outputStyle=default|Proactive|Concise|Explanatory|Learning
+       permissionMode=default|plan|acceptEdits|auto|dontAsk
+       prStatus=true|false
+       progressBar=true|false
+       promptSuggestionEnabled=true|false
+       recap=true|false
+       reduceMotion=true|false
+       spinnerVerbs=whimsical|plain
+       theme=auto|dark|light|light-daltonized|dark-daltonized|light-ansi|dark-ansi
+       thinking=true|false
+       timeFormat=auto|12-hour|24-hour|24-hour-utc
+       tips=true|false
+       title=true|false
+       turnDuration=true|false
+       useAutoModeDuringPlan=true|false
+       verbose=true|false
+       workflowKeywordTriggerEnabled=true|false
+       workflowSizeGuideline=unrestricted|small|medium|large
+       workflows=true|false
+       worktreeBaseRef=fresh|head
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+       workflowKeywordTriggerEnabled=true|false
+       workflowSizeGuideline=unrestricted|small|medium|large
+       workflows=true|false
+       worktreeBaseRef=fresh|head
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+       workflowKeywordTriggerEnabled=true|false
+       workflowSizeGuideline=unrestricted|small|medium|large
+       workflows=true|false
+       worktreeBaseRef=fresh|head
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
