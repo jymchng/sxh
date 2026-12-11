@@ -21,7 +21,7 @@ func TestMidTurnImmediateSet341(t *testing.T) {
 		"model", "effort", "color", "rename", "status", "help", "usage", "config",
 		"permissions", "mcp", "tasks", "hooks", "btw", "theme", "add-dir", "sandbox",
 		"workflows", "autocompact", "feedback", "fast", "focus", "skills", "plugin",
-		"goal", "background", "exit",
+		"goal", "background", "exit", "artifacts", "skill-doctor",
 	}
 	for _, name := range immediate {
 		c, ok := commands.Lookup(name)

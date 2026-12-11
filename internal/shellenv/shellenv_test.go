@@ -60,6 +60,66 @@ func TestDetect(t *testing.T) {
 	}
 }
 
+// Claude Code 2.1.341's shell search and its "Shell:" value (live,
+// docs/cc-parity/captures/cc-2.1.341/shell.txt).
+func TestDetectLikeClaudeCode(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("no bash")
+	}
+	for _, d := range []string{"/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"} {
+		if _, err := os.Stat(d + "/zsh"); err == nil {
+			t.Skip("a zsh is installed: the folder search would find it")
+		}
+	}
+	dir := t.TempDir()
+	link := func(name string) string {
+		p := filepath.Join(dir, name)
+		if err := os.Symlink(bash, p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	zsh, zsh59, mybash := link("zsh"), link("zsh-5.9"), link("mybash2")
+	// $SHELL naming bash or zsh is used as it is.
+	for _, sh := range []string{zsh, zsh59, mybash} {
+		if got := Detect("", sh); got.Path != sh || got.Kind == Posix {
+			t.Fatalf("$SHELL=%s: %+v", sh, got)
+		}
+	}
+	if got := Detect("", zsh59).EnvironmentName(zsh59); got != "zsh-5.9" {
+		t.Fatalf("name %q", got)
+	}
+	// No $SHELL, or one that is not bash: zsh on PATH comes first.
+	pathDir := t.TempDir()
+	if err := os.Symlink(bash, filepath.Join(pathDir, "zsh")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", pathDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for _, env := range []string{"", "/bin/dash", "/usr/bin/fish"} {
+		if got := Detect("", env); got.Path != filepath.Join(pathDir, "zsh") || got.Kind != Zsh {
+			t.Fatalf("$SHELL=%q: %+v", env, got)
+		}
+	}
+	got := Detect("", "/bin/dash")
+	if name := got.EnvironmentName("/bin/dash"); name != "zsh (login shell: dash)" {
+		t.Fatalf("name %q", name)
+	}
+	// A $SHELL naming bash that is missing prefers bash.
+	if got := Detect("", "/opt/nope/bash"); got.Kind != Bash || got.EnvironmentName("/opt/nope/bash") != "bash" {
+		t.Fatalf("missing bash: %+v %q", got, got.EnvironmentName("/opt/nope/bash"))
+	}
+	// The login shell note.
+	for _, c := range []struct{ env, want string }{
+		{"", "bash"}, {"/bin/bash", "bash"}, {"/bin/dash", "bash (login shell: dash)"},
+		{"/usr/bin/zsh", "bash (login shell: zsh)"}, {"/usr/bin/BASH", "bash (login shell: BASH)"},
+	} {
+		if got := (Shell{Path: "/bin/bash", Kind: Bash}).EnvironmentName(c.env); got != c.want {
+			t.Fatalf("$SHELL=%q: %q, want %q", c.env, got, c.want)
+		}
+	}
+}
+
 func TestWrapKeepsExitCodeAndReportsCwd(t *testing.T) {
 	for _, sh := range []Shell{bashOrSkip(t), {Path: "/bin/sh", Kind: Posix}} {
 		root := t.TempDir()

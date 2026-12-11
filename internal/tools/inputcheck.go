@@ -127,7 +127,14 @@ func checkInput(tool string, schema, input json.RawMessage, strict bool) string 
 		}
 		got := jsonKind(in[k])
 		if !kindFits(want, got, in[k]) {
-			wrong = append(wrong, fmt.Sprintf("The parameter `%s` type is expected as `%s` but provided as `%s`", k, want, got))
+			shown := want
+			if want == "integer" && got != "number" {
+				// Claude Code's validator checks the number before
+				// its being whole (2.1.341, live: Read offset "x":
+				// "expected as `number`").
+				shown = "number"
+			}
+			wrong = append(wrong, fmt.Sprintf("The parameter `%s` type is expected as `%s` but provided as `%s`", k, shown, got))
 		}
 	}
 	issues := append(append(missing, unexpected...), wrong...)

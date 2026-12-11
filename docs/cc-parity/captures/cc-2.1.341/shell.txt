@@ -1,0 +1,37 @@
+# "Shell:" in the environment system message, Claude Code 2.1.341 and sxh (live, 2026-12-11)
+# print mode, env -i with PATH and TERM only, plus the variables shown; this
+# machine has /bin/bash and /bin/dash (/bin/sh -> dash), no zsh. fake/zsh,
+# fake/zsh-5.9 and fake/mybash2 are links to bash; fz/ is a PATH folder with a
+# zsh link to bash.
+
+variables                                      Claude Code                     sxh
+(none)                                         bash                            same
+SHELL=/bin/bash                                bash                            same
+SHELL=/bin/dash                                bash (login shell: dash)        same
+SHELL=/bin/sh                                  bash (login shell: sh)          (same rule)
+SHELL=/usr/bin/zsh (missing)                   bash (login shell: zsh)         same
+SHELL=/usr/bin/fish (missing)                  bash (login shell: fish)        (same rule)
+SHELL= (empty)                                 bash                            same
+SHELL=bash (a name)                            bash                            (same rule)
+SHELL=/usr/bin/BASH (missing)                  bash (login shell: BASH)        same
+SHELL=fake/zsh                                 zsh                             same
+SHELL=fake/zsh-5.9                             zsh-5.9                         same
+SHELL=fake/mybash2                             mybash2                         same
+SHELL=/opt/nope/bash (missing)                 bash                            same
+SHELL=/opt/nope/zsh (missing)                  bash (login shell: zsh)         (same rule)
+CLAUDE_CODE_SHELL=/bin/sh                      bash                            (same rule)
+CLAUDE_CODE_SHELL=fake/zsh                     zsh                             (same rule)
+CLAUDE_CODE_SHELL=fake/zsh SHELL=/bin/dash     zsh (login shell: dash)         same
+CLAUDE_CODE_SHELL=/bin/dash SHELL=/bin/dash    bash (login shell: dash)        same
+PATH=fz:… (no SHELL)                           zsh                             same
+PATH=fz:… SHELL=/bin/dash                      zsh (login shell: dash)         same
+PATH=fz:… SHELL=/opt/nope/bash (missing)       bash                            same
+
+Rules read from it:
+- the shell commands run in: CLAUDE_CODE_SHELL when it names bash or zsh (a
+  substring) and is executable; else $SHELL when it names bash or zsh and is
+  executable; else, when $SHELL names bash, bash on PATH, then bash and zsh in
+  /bin, /usr/bin, /usr/local/bin, /opt/homebrew/bin; otherwise zsh on PATH,
+  zsh then bash in those folders, then bash on PATH;
+- "Shell:" is that program's file name, then " (login shell: <file name of
+  $SHELL>)" when $SHELL is set, not empty, and has another file name.

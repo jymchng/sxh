@@ -150,6 +150,11 @@ func resultOf(it *state.Item) resultDecode {
 	decodes.Unlock()
 	if !ok {
 		d.callID, d.output, d.isErr = it.ToolResult()
+		if d.isErr {
+			// Claude Code's screen does not show the <tool_use_error>
+			// tags of a refused call.
+			d.output = stripToolUseError(d.output)
+		}
 		d.exitCode = decodeExitCode(it)
 		var extra struct {
 			Interrupted bool            `json:"interrupted"`
@@ -192,4 +197,13 @@ func capBytes(s string, n int) (string, bool) {
 		n--
 	}
 	return s[:n], true
+}
+
+// stripToolUseError takes off the <tool_use_error> tags around a result.
+func stripToolUseError(s string) string {
+	t := strings.TrimSpace(s)
+	if strings.HasPrefix(t, "<tool_use_error>") && strings.HasSuffix(t, "</tool_use_error>") {
+		return strings.TrimSuffix(strings.TrimPrefix(t, "<tool_use_error>"), "</tool_use_error>")
+	}
+	return s
 }

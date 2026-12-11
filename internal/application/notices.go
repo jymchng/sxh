@@ -13,6 +13,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/shellenv"
 )
 
 // Mid-conversation notices (agent.Notice): what Claude Code 2.1.337
@@ -83,7 +84,8 @@ func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.Turn
 	if r, err := m.s.WorkspaceRoots(ctx, info.SessionID); err == nil {
 		roots = r.Roots
 	}
-	body := EnvironmentText(info.WorkspacePath, roots)
+	sh := shellenv.Detect(m.s.cfg.Tools.Shell, os.Getenv("SHELL"))
+	body := EnvironmentText(info.WorkspacePath, roots, sh.EnvironmentName(os.Getenv("SHELL")))
 	if body == announced {
 		return "", announced, nil
 	}
@@ -94,8 +96,9 @@ func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.Turn
 	return head + "\nYou have been invoked in the following environment: \n" + body, body, nil
 }
 
-// EnvironmentText lists the environment as Claude Code does.
-func EnvironmentText(workspace string, extraRoots []string) string {
+// EnvironmentText lists the environment as Claude Code does; shell is
+// the "Shell:" value (shellenv.Shell.EnvironmentName).
+func EnvironmentText(workspace string, extraRoots []string, shell string) string {
 	lines := []string{" - Primary working directory: " + workspace}
 	if isGitWorktree(workspace) {
 		lines = append(lines, " - "+ccprompt.EnvWorktree, " - "+ccprompt.EnvGitStash)
@@ -108,8 +111,8 @@ func EnvironmentText(workspace string, extraRoots []string) string {
 		}
 	}
 	lines = append(lines, " - Platform: "+runtime.GOOS)
-	if sh := filepath.Base(os.Getenv("SHELL")); sh != "" && sh != "." && sh != "/" {
-		lines = append(lines, " - Shell: "+sh)
+	if shell != "" {
+		lines = append(lines, " - Shell: "+shell)
 	}
 	if v := osVersion(); v != "" {
 		lines = append(lines, " - OS Version: "+v)

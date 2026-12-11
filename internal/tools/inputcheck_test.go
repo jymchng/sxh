@@ -18,6 +18,8 @@ func TestCheckInputGolden(t *testing.T) {
 		{`{"file_path":1,"content":"b"}`, "InputValidationError: Write failed due to the following issue:\nThe parameter `file_path` type is expected as `string` but provided as `number`"},
 		{`{"file_path":"a","content":"b","limit":"5","replace_all":"true"}`, ""},
 		{`{"file_path":"a","content":"b","limit":1.5}`, "InputValidationError: Write failed due to the following issue:\nThe parameter `limit` type is expected as `integer` but provided as `number`"},
+		// Claude Code 2.1.341 (live): a non-number for an integer.
+		{`{"file_path":"a","content":"b","limit":"x"}`, "InputValidationError: Write failed due to the following issue:\nThe parameter `limit` type is expected as `number` but provided as `string`"},
 		// sxh's older spelling.
 		{`{"path":"a","content":"b"}`, ""},
 	}

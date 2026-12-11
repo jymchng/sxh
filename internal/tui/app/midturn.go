@@ -129,6 +129,8 @@ var midTurnCommands = map[string]func(args string) bool{
 	"model": nil, "permissions": nil, "plugin": nil, "rename": nil, "skills": nil,
 	"status": nil, "tasks": nil, "usage": nil, "workflows": nil,
 	"add-dir": nil, "config": nil, "theme": nil,
+	// immediate in the bundle (2.1.341 `immediate:!0`); sxh has them.
+	"artifacts": nil, "skill-doctor": nil,
 	// help and background without arguments (bundle 2.1.336; live:
 	// both ran at once without); sandbox unless installing (bundle).
 	// /diff is queued since 2.1.341 (live, in and out of a git

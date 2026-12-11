@@ -48,6 +48,7 @@ case "$1 $2" in
   if [ "$3" = "--json" ]; then
     echo '{"number":7,"state":"OPEN","url":"https://github.com/o/r/pull/7","headRefName":"feature","labels":[]}'
   else
+    echo x >> '` + stateFile + `.reads'
     cat '` + stateFile + `'
   fi ;;
 "api user") echo me ;;
@@ -84,6 +85,12 @@ esac
 	h.eventually("waiting on the watcher", func() bool {
 		root, err := h.c.SessionTree(h.ctx, sid)
 		return err == nil && len(root.Children) == 1 && root.Children[0].Waiting != nil
+	})
+	// The watcher's first poll records the starting state; CI must fail
+	// only after it, or the failure becomes the baseline.
+	h.eventually("the watcher's first poll", func() bool {
+		b, _ := os.ReadFile(stateFile + ".reads")
+		return len(b) > 0
 	})
 	write(`{"state":"OPEN","headRefOid":"aaaaaaa1","mergeable":"MERGEABLE","statusCheckRollup":[{"name":"test","status":"COMPLETED","conclusion":"FAILURE"}],"reviews":[],"comments":[]}`)
 	h.req("ci", 0)

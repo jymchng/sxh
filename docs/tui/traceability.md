@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 107 | 3 | 0 | 0 | 0 | 110 |
-| P1 | 684 | 5 | 1 | 0 | 3 | 693 |
+| P1 | 686 | 5 | 1 | 0 | 3 | 695 |
 | P2 | 241 | 5 | 1 | 0 | 4 | 251 |
 | P3 | 61 | 3 | 2 | 0 | 21 | 87 |
-| all | 1093 | 16 | 4 | 0 | 28 | 1141 |
+| all | 1095 | 16 | 4 | 0 | 28 | 1143 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -448,6 +448,8 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | TOOL-116 | P1 | daemon | Read names a UTF-32 little-endian file (FF FE 00 00) and says Edit and Write refuse it, instead of reading it… | done | internal/tools/builtin read | internal/tools/builtin: TestReadFileTextLikeClaudeCode |  |
 | TOOL-117 | P1 | daemon | TaskCreate without a subject fails with Claude Code's InputValidationError text for the missing `description`. | done | internal/tools/builtin/tasklist.go | internal/tools/builtin: TestTaskCreateBlankSubject, TestTaskToolErrors |  |
 | TOOL-118 | P1 | daemon | After a Bash command that looks like it rewrites files (Claude Code 2.1.341's WRITE_COMMAND_MARKERS: `--write… | done | internal/tools/builtin/filestate.go (writeCommandMarkers, changedReadsNote); shell.go (the note after the output) | internal/tools/builtin: TestChangedReadsNote | Live matrix: docs/cc-parity/captures/cc-2.1.341/read-state/ |
+| TOOL-119 | P1 | daemon | Tool results on the wire as Claude Code 2.1.341 sends them: a failed call's `tool_result` keys are `type, con… | done | internal/providers/anthropic/anthropic.go (block.MarshalJSON key order); internal/tools/executor.go (ToolUseError on schema and Validate refusals and InputValidationError results); internal/tools/inputcheck.go (`number` for an integer given a non-number); internal/runtime/agent/hooks.go (UnavailableToolText: Glob, Grep hints); internal/tui/transcript/decode.go (tags not shown) | internal/providers/anthropic: TestToolResultKeyOrder; internal/runtime/agent: TestUnavailableSearchTools; internal/tools/builtin: TestEditRefusals, TestReadFilePages, TestNotebookEditLikeClaudeCode; internal/tools: TestCheckInputGolden | Live: docs/cc-parity/captures/cc-2.1.341/tool-result-keys.txt. |
+| TOOL-120 | P1 | daemon | The shell of Bash commands is found as Claude Code 2.1.341 finds it: CLAUDE_CODE_SHELL, then `$SHELL`, when t… | done | internal/shellenv/shell.go (Detect, Supported, Shell.EnvironmentName); internal/config/shell.go (CLAUDE_CODE_SHELL by substring); internal/application/notices.go (EnvironmentText Shell line) | internal/shellenv: TestDetect, TestDetectLikeClaudeCode; internal/application: TestNoticeTexts | Live: docs/cc-parity/captures/cc-2.1.341/shell.txt. |
 
 ## 1.10 PLAN — plan mode, questions, todo checklist
 
