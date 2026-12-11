@@ -105,7 +105,6 @@ func TestAgentsHintBackFromHub(t *testing.T) {
 	f.advance(agentsHintFor + time.Second)
 	f.lacks("← for agents")
 	f.key("left")
-	f.key("left")
 	f.hub()
 	f.advance(15 * time.Second) // long past the first 10 s
 	f.key("esc")
@@ -137,23 +136,78 @@ func TestBtwAgentsHint(t *testing.T) {
 	if !strings.HasSuffix(strings.TrimSpace(f.screen()), "c to copy · esc to close") || p.LeftAgents {
 		t.Fatalf("before the agents view:\n%s", f.screen())
 	}
+	f.key("left") // nothing before the background service holds the session
+	if f.m.hub() != nil || f.m.dlg.Get(btw.ID) == nil {
+		t.Fatal("← in the pane acted before the agents view opened")
+	}
 	f.key("esc")
-	f.key("left")
 	f.key("left")
 	f.hub()
 	f.key("esc")
 	f.advance(time.Minute)
 	open()
 	f.has("c to copy · esc to close · ← 1 agent")
-	// ← twice (sxh's gesture): the pane closes and the agents view opens.
-	f.key("left")
-	f.has("press ← again for the agent list")
-	if f.m.hub() != nil {
-		t.Fatal("one ← opened the hub")
-	}
+	// One ←: the pane closes and the agents view opens.
 	f.key("left")
 	f.hub()
 	if f.m.dlg.Get(btw.ID) != nil {
 		t.Fatal("the pane is still open")
 	}
+}
+
+// HUB-01: the ← gesture of Claude Code 2.1.341. One solo ← on an empty
+// prompt opens the agents view; a ← that came in one read with another
+// key (just before or just after it) does nothing (2.1.337 Qx:
+// soloKeypress; live 2.1.341: `send-keys Left Left` in one write opens
+// nothing); a second solo ← right after returning opens it again (no
+// absorb, no `Ambiguous ←` in 2.1.341).
+func TestLeftSoloGesture(t *testing.T) {
+	soloGap = 8 * time.Millisecond
+	clock := time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
+	soloNow = func() time.Time { return clock }
+	t.Cleanup(func() { soloGap, soloNow = 0, time.Now })
+	f := hubFixture(t)
+	step := func(d time.Duration) { clock = clock.Add(d) }
+
+	step(time.Second)
+	f.key("left")
+	f.hub()
+	f.key("esc")
+	step(300 * time.Millisecond) // 2.1.341 absorbs nothing
+	f.key("left")
+	f.hub()
+	f.key("esc")
+
+	// Two ← in one read: neither opens it.
+	step(time.Second)
+	_, held := f.m.Update(keyMsg("left"))
+	step(time.Millisecond)
+	f.key("left")
+	f.run(held, 0)
+	if f.m.hub() != nil {
+		t.Fatal("a burst of ← opened the agents view")
+	}
+	// Another key just before the ←, in the same read.
+	step(time.Second)
+	f.key("right")
+	step(time.Millisecond)
+	f.key("left")
+	if f.m.hub() != nil {
+		t.Fatal("a ← after another key of its read opened the agents view")
+	}
+	// Alone again: it opens.
+	step(time.Second)
+	f.key("left")
+	f.hub()
+
+	// `!` alone (shell mode, nothing typed) counts as empty.
+	g := footerFixture(t)
+	g.route(router{"session.overview": okv(map[string]any{"sessions": []any{}})})
+	g.typeText("!")
+	if !g.m.comp.ShellMode() || g.m.comp.Value() != "" {
+		t.Fatalf("not an empty shell prompt: %q", g.m.comp.Value())
+	}
+	step(time.Second)
+	g.key("left")
+	g.hub()
 }

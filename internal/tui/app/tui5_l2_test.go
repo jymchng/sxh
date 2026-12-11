@@ -38,8 +38,6 @@ func TestL2TUI5TasksAndHub(t *testing.T) {
 	x.key(tea.KeyEscape, 0)
 	x.waitGone("compiling module 7 of 9")
 	x.key(tea.KeyLeft, 0)
-	x.waitFor("press ← again for the agent list")
-	x.key(tea.KeyLeft, 0)
 	x.waitFor("refreshing every 2s")
 	x.waitFor("refactor parser")
 	x.key(tea.KeyEscape, 0)

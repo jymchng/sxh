@@ -1,0 +1,42 @@
+The ← gesture into the agents view, Claude Code 2.1.341 (live, tmux
+120x30, isolated HOME/CLAUDE_CONFIG_DIR, stub API on 127.0.0.1,
+2026-12-11). "HUB" = the agents view opened (its notice or group headings
+on screen), "prompt" = it did not. Each key is one `tmux send-keys`
+call (one write to the terminal) unless noted.
+
+Fresh session, `hi` answered, empty prompt:
+  ←                                    HUB (one press, no hint first)
+  `abc` typed, cursor at the end, ←    prompt (the cursor moves; no message)
+  `abc`, Home, ←                       prompt (no message)
+  `send-keys Left Left` (one write)    prompt (neither key counts)
+  ← right after that                   HUB
+Back from the agents view (Esc), then ← after 0.05, 0.1, 0.15, 0.25, 0.4,
+0.8, 1.5 s: HUB each time it reached the prompt (one 0.1 s press was
+lost while the screen switched, nothing shown; a later single ← opened
+it). No `Ambiguous ←, press again to detach` ever showed.
+← (opens), Esc 0.35 s later, ← 0.35 s after that (0.7 s after the first
+fire), three times: HUB each time (no 1 s absorb).
+During a turn (stub reply delayed 20 s, `esc to interrupt` in the
+footer), empty prompt, ←: HUB, notice `… and keep it running`.
+With a queued message (`Press up to edit queued messages`), empty
+prompt, ←: HUB.
+Shell mode, `!` alone, ←: HUB.
+/btw pane before the agents view ever opened, ←: nothing
+(`c to copy · f to fork · esc to close` stays).
+/btw pane after it (agents-btw-bg.txt), ←: the pane closes and the
+agents view opens.
+
+Bundle: 2.1.341 holds `left_arrow_not_solo_reject`, `tengu_left_arrow_
+blocked`, `not-solo`, `leftArrowGesture: ← failed; withheld from the
+screen …`, `Cannot open agents — you have unsent text in the input. Send
+it or clear it first`, `Cannot open agents — a task is running in the
+foreground.` (neither message showed for ← in any case above), and no
+longer `Ambiguous ←, press again to detach`, `absorbAnchorMs` or the
+`human-cadence press absorbed` log. 2.1.337 (readable): prompt
+`case"left"`: super → start of line, ctrl/meta/fn → word left, else
+`if(C&&!S.shift&&k.text===z)` (C: onLeftArrowOnEmpty, z: the mode
+prefix) → WFs(state, now, S.soloKeypress): fire → C(); reject → k.left().
+soloKeypress (input loop Qx): `F(O,Ca)===1`, the key was the only one of
+its terminal read. WFs: not solo → reject; attach-quiet ($$o, compiled to
+`return!1` in 2.1.337) → arm; within BFs=150 ms of the last press or
+er=1000 ms of the last fire → absorb; else fire.

@@ -8,7 +8,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 )
 
-// CONF-178: disableAgentView keeps the hub closed (/hub, double ←) and
+// CONF-178: disableAgentView keeps the hub closed (/hub, ←) and
 // says why; SXH_DISABLE_AGENT_VIEW does the same.
 func TestDisableAgentView(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
