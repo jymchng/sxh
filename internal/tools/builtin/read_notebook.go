@@ -1,6 +1,7 @@
 package builtin
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -67,7 +68,7 @@ func (r *reader) notebook() (tools.Result, error) {
 	rendered := renderCells(nb, cells)
 	// The size and token checks apply to the cells as Claude Code
 	// serializes them.
-	js, _ := json.Marshal(cellsForSize(rendered))
+	js := cellsJSON(rendered)
 	maxBytes, maxTokens := r.limits()
 	if int64(len(js)) > maxBytes {
 		return r.fail(fmt.Sprintf("Notebook content (%s) exceeds maximum allowed size (%s). %s", humanBytes(int64(len(js))), humanBytes(maxBytes), notebookJQHint))
@@ -122,27 +123,47 @@ func (r *reader) notebook() (tools.Result, error) {
 	return res, nil
 }
 
-// cellsForSize is the rendered cells as Claude Code's JSON (for its size
-// check).
-func cellsForSize(cells []renderedCell) []map[string]any {
-	out := make([]map[string]any, 0, len(cells))
+// sizeCell is a rendered cell in Claude Code's JSON, in its key order
+// (parity capture read-state, the count_tokens body of a notebook).
+type sizeCell struct {
+	CellType       string       `json:"cellType"`
+	Source         string       `json:"source"`
+	ExecutionCount json.Number  `json:"execution_count,omitempty"`
+	CellID         string       `json:"cell_id"`
+	Language       string       `json:"language,omitempty"`
+	Outputs        []sizeOutput `json:"outputs,omitempty"`
+}
+
+type sizeOutput struct {
+	OutputType string     `json:"output_type,omitempty"`
+	Text       string     `json:"text"`
+	Image      *sizeImage `json:"image,omitempty"`
+}
+
+type sizeImage struct {
+	ImageData string `json:"image_data"`
+	MediaType string `json:"media_type"`
+}
+
+// cellsJSON is the rendered cells as Claude Code's JSON
+// (JSON.stringify: no HTML escaping), which it checks for size and
+// counts the tokens of.
+func cellsJSON(cells []renderedCell) []byte {
+	out := make([]sizeCell, 0, len(cells))
 	for _, c := range cells {
-		m := map[string]any{"cellType": c.Type, "source": c.Source, "cell_id": c.ID}
-		if c.Language != "" {
-			m["language"] = c.Language
-		}
-		if len(c.outputs) > 0 {
-			var outs []map[string]any
-			for _, o := range c.outputs {
-				om := map[string]any{"text": o.text}
-				if o.imageData != "" {
-					om["image"] = map[string]any{"image_data": o.imageData, "media_type": o.imageType}
-				}
-				outs = append(outs, om)
+		m := sizeCell{CellType: c.Type, Source: c.Source, ExecutionCount: c.execCount, CellID: c.ID, Language: c.Language}
+		for _, o := range c.outputs {
+			so := sizeOutput{OutputType: o.outputType, Text: o.text}
+			if o.imageData != "" {
+				so.Image = &sizeImage{ImageData: o.imageData, MediaType: o.imageType}
 			}
-			m["outputs"] = outs
+			m.Outputs = append(m.Outputs, so)
 		}
 		out = append(out, m)
 	}
-	return out
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(out)
+	return bytes.TrimSuffix(b.Bytes(), []byte("\n"))
 }

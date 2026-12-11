@@ -84,6 +84,7 @@ func (a *Adapter) CountTokens(ctx context.Context, model, text string) (int, err
 		if err != nil {
 			return nil, err
 		}
+		req.Header.Set("Accept", "application/json")
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("anthropic-version", a.version)
 		if apiKey != "" {

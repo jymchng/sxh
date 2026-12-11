@@ -440,3 +440,26 @@ func TestEstimateTokens(t *testing.T) {
 		}
 	}
 }
+
+// TOOL-20: a notebook is sized and counted as Claude Code's cells JSON
+// (key order cellType, source, execution_count, cell_id, language,
+// outputs with output_type; no HTML escaping), the count_tokens body of
+// parity capture read-state.
+func TestNotebookCellsJSON(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	nb := `{"cells":[{"cell_type":"code","execution_count":3,"id":"c0","metadata":{},"outputs":[{"output_type":"stream","name":"stdout","text":["a<b"]},{"output_type":"execute_result","execution_count":3,"data":{"text/plain":["'r'"]},"metadata":{}}],"source":["print(1)"]},` +
+		`{"cell_type":"code","execution_count":null,"id":"c1","metadata":{},"outputs":[],"source":["x"]},{"cell_type":"markdown","id":"m0","metadata":{},"source":["# h"]}],"metadata":{"language_info":{"name":"python"}},"nbformat":4,"nbformat_minor":5}`
+	putFile(t, ws.Root(), "n.ipynb", []byte(nb))
+	var got string
+	count := func(_ context.Context, text string) (int, bool) { got = text; return 1, true }
+	// Lower the cap so the small notebook is counted.
+	t.Setenv("CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS", "100")
+	if _, err := regGet(reg, "Read").Execute(tools.WithTokenCounter(context.Background(), count), json.RawMessage(`{"path":"n.ipynb"}`)); err != nil {
+		t.Fatal(err)
+	}
+	want := `[{"cellType":"code","source":"print(1)","execution_count":3,"cell_id":"c0","language":"python","outputs":[{"output_type":"stream","text":"a<b"},{"output_type":"execute_result","text":"'r'"}]},` +
+		`{"cellType":"code","source":"x","cell_id":"c1","language":"python"},{"cellType":"markdown","source":"# h","cell_id":"m0"}]`
+	if got != want {
+		t.Fatalf("cells JSON:\n got %s\nwant %s", got, want)
+	}
+}
