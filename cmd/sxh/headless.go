@@ -27,16 +27,57 @@ import (
 // maxStdin is Claude Code's cap on piped stdin in print mode.
 const maxStdin = 10 << 20
 
-// readStdinPrompt reads the piped prompt: at most 10 MB (more is Claude
-// Code's error), and a warning when stdin cannot be read.
+// stdinWait is how long print mode waits for the first byte of piped
+// stdin (Claude Code 2.1.341, live: a pipe left open with nothing in it
+// gives its warning after 3 s and the run goes on).
+var stdinWait = 3 * time.Second
+
+// stdinSilentWarning is Claude Code's warning when piped stdin stays
+// silent for stdinWait.
+const stdinSilentWarning = "Warning: no stdin data received in 3s, proceeding without it. If piping from a slow command, redirect stdin explicitly: < /dev/null to skip, or wait longer."
+
+// readStdinPrompt reads the piped prompt as Claude Code 2.1.341 does
+// (live): it waits stdinWait for the first byte; with none, it warns and
+// goes on without stdin; once data came it reads to the end, however
+// long that takes. At most 10 MB (more is Claude Code's error); a read
+// error is its warning.
 func readStdinPrompt(in io.Reader, errw io.Writer) (string, bool) {
-	b, err := io.ReadAll(io.LimitReader(in, maxStdin+1))
+	type chunk struct {
+		b   []byte
+		err error
+	}
+	first := make(chan chunk, 1)
+	go func() {
+		buf := make([]byte, 64<<10)
+		n, err := in.Read(buf)
+		for n == 0 && err == nil {
+			n, err = in.Read(buf)
+		}
+		first <- chunk{buf[:n], err}
+	}()
+	var c chunk
+	select {
+	case c = <-first:
+	case <-time.After(stdinWait):
+		fmt.Fprintln(errw, stdinSilentWarning)
+		return "", true
+	}
+	b := c.b
+	err := c.err
+	if err == nil {
+		var rest []byte
+		rest, err = io.ReadAll(io.LimitReader(in, int64(maxStdin+1-len(b))))
+		b = append(b, rest...)
+	}
+	if err == io.EOF {
+		err = nil
+	}
 	if len(b) > maxStdin {
 		fmt.Fprintln(errw, "Error: piped stdin input exceeds 10MB. Pass large content as a file path in your prompt instead.")
 		return "", false
 	}
 	if err != nil {
-		fmt.Fprintf(errw, "Warning: could not read stdin (%v), proceeding without it.\n", err)
+		fmt.Fprintf(errw, "Warning: stdin is unreadable (getInputPrompt: piped stdin unreadable: %v), proceeding without piped input.\n", err)
 		return "", true
 	}
 	return string(b), true
@@ -105,8 +146,7 @@ func checkPromptTool(ctx context.Context, link daemonlink.Link, sid, name string
 }
 
 // printInput is the prompt of a print-mode run: the prompt argument,
-// and piped stdin (Claude Code: the argument, a blank line, then
-// stdin). done is set when stdin cannot be used.
+// and piped stdin (Claude Code: the argument, a newline, then stdin). done is set when stdin cannot be used.
 func printInput(o *options, in *os.File, errw io.Writer) (prompt string, code int, done bool) {
 	prompt = strings.Join(o.args, " ")
 	if o.inputFormat != formatStreamJSON && !isatty.IsTerminal(in.Fd()) {
@@ -114,14 +154,25 @@ func printInput(o *options, in *os.File, errw io.Writer) (prompt string, code in
 		if !ok {
 			return "", exitError, true
 		}
+		// Claude Code 2.1.341 (live): the argument, a newline, then
+		// stdin as it came ("hello there\npiped words\n").
 		switch {
 		case prompt == "":
 			prompt = piped
-		case strings.TrimSpace(piped) != "":
-			prompt = prompt + "\n\n" + piped
+		case piped != "":
+			prompt = prompt + "\n" + piped
 		}
 	}
 	return prompt, 0, false
+}
+
+// noInputError is Claude Code's refusal of a print-mode run without a
+// prompt: no input at all, or input of nothing but white space.
+func noInputError(prompt string) string {
+	if prompt != "" {
+		return "Error: Input contained only whitespace. Provide a prompt with text through stdin or as a prompt argument when using --print"
+	}
+	return "Error: Input must be provided either through stdin or as a prompt argument when using --print"
 }
 
 // readPrintInput reads the input of a print-mode run before sxh-daemon
@@ -135,7 +186,7 @@ func readPrintInput(o *options, in *os.File, errw io.Writer) (code int, done boo
 	o.printPrompt, o.printInputRead = prompt, true
 	noPromptOK := o.rewindFiles != "" || o.initOnly || (o.replyOnResume && (o.resume.set || o.cont))
 	if strings.TrimSpace(prompt) == "" && o.inputFormat != formatStreamJSON && !noPromptOK {
-		fmt.Fprintln(errw, "Error: Input must be provided either through stdin or as a prompt argument when using --print")
+		fmt.Fprintln(errw, noInputError(prompt))
 		return exitError, true
 	}
 	return 0, false
@@ -157,6 +208,9 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	} else {
 		prompt = p
 	}
+	// Claude Code sends the prompt as it came, spaces and newlines
+	// included; only a prompt of nothing but white space is refused.
+	raw := prompt
 	prompt = strings.TrimSpace(prompt)
 	if msg := resumeOptionsError(o); msg != "" {
 		fmt.Fprintln(os.Stderr, msg)
@@ -164,8 +218,11 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	}
 	noPromptOK := o.rewindFiles != "" || o.initOnly || (o.replyOnResume && (o.resume.set || o.cont))
 	if prompt == "" && !streamIn && !noPromptOK {
-		fmt.Fprintln(os.Stderr, "Error: Input must be provided either through stdin or as a prompt argument when using --print")
+		fmt.Fprintln(os.Stderr, noInputError(raw))
 		return exitError
+	}
+	if prompt != "" {
+		prompt = raw
 	}
 	if !validOutputFormat(o.outputFormat) {
 		fmt.Fprintf(os.Stderr, "sxh: --output-format %s: want text, json or stream-json\n", o.outputFormat)
@@ -497,7 +554,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	}
 	var turn state.Turn
 	compacting, compactArgs := false, ""
-	if name, args, ok := slashLine(prompt); ok && !r.noSlash {
+	if name, args, ok := slashLine(strings.TrimSpace(prompt)); ok && !r.noSlash {
 		out := r.slashCommand(ctx, snap, name, args)
 		switch {
 		case out.handled:
