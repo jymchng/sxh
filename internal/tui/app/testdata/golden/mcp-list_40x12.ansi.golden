@@ -2,11 +2,11 @@
   [1mMCP servers[m
   [38;5;246m5 servers[m
 
-  [38;5;231m  Project MCPs[m [38;5;246m(/home/dev/src/calc/.m…[m
-    [38;5;220m⚠[m db                 [38;5;246mneeds approval[m
-  [38;5;153m❯[m [38;5;114m✔[m [38;5;153mtest             [m  [38;5;246m2 tools[m
-  [38;5;231m  User MCPs[m [38;5;246m(config:mcp.servers)[m
+  [1m  Project MCPs[m [38;5;246m(/home/dev/src/calc/.m…[m
+    [38;5;220m⚠[m db   [38;5;246mneeds approval[m
+  [38;5;153m❯[m [38;5;114m✔[m [38;5;153mtest[m   [38;5;246m2 tools[m
+  [1m  User MCPs[m [38;5;246m(config:mcp.servers)[m
     [38;5;246m↓ 6 more[m
-  Learn more: https://github.com/jymchng
+  [38;5;246mLearn more: https://github.com/jymchng[m
 
   [38;5;246m↑/↓ to navigate · enter to view · esc [m

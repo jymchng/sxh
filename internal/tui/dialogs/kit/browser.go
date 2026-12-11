@@ -117,6 +117,9 @@ type Browser struct {
 	// FocusDetail draws the focused row's detail in the text colour,
 	// not dim (Claude Code's /plugin Built-in tab).
 	FocusDetail bool
+	// Unaligned puts each row's detail right after its own label (gap
+	// DetailGap) instead of in a column (Claude Code's /mcp list).
+	Unaligned bool
 	// GroupBold draws group headings bold in the text colour.
 	GroupBold bool
 
@@ -544,7 +547,10 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 			tw -= term.Width(r.Glyph) + 1
 		}
 		tw = max(tw, 1)
-		text := term.PadRight(term.Truncate(r.Text, tw), tw)
+		text := term.Truncate(r.Text, tw)
+		if !b.Unaligned {
+			text = term.PadRight(text, tw)
+		}
 		if focused {
 			marker = th.Render(theme.Suggestion, g.Prompt) + " "
 			text = th.Render(theme.Suggestion, text)
@@ -559,6 +565,9 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 			gap = b.DetailGap
 		}
 		used := 4 + textW
+		if b.Unaligned {
+			used = term.Width(l)
+		}
 		if avail := w - used - gap; r.Detail != "" && avail > 3 {
 			if focused && b.FocusDetail {
 				l += strings.Repeat(" ", gap) + term.Truncate(r.Detail, avail)

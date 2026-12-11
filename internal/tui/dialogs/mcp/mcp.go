@@ -208,9 +208,8 @@ func meta(s Server) string {
 			return kit.Plural(len(s.Tools), "tool")
 		}
 	case "failed":
-		if s.NextRetryAt != "" {
-			return "retrying"
-		}
+		// Claude Code 2.1.341 (live): a failed server has no detail in
+		// the list; the retry shows in its Status row.
 	case "needs_auth":
 		return "needs sign-in"
 	case "connecting":
@@ -306,6 +305,12 @@ func New(l List) *Dialog {
 		Hint:     d.hint,
 		Watch:    kit.ExtRevKey,
 		Changed:  func() tea.Cmd { return func() tea.Msg { return Refresh{} } },
+		// Claude Code 2.1.341 (live): "✔ demo   5 tools", the detail
+		// three cells after each name, not in a column; group headings
+		// bold ("User MCPs" and its dim path).
+		Unaligned: true,
+		DetailGap: 3,
+		GroupBold: true,
 	}
 	return d
 }
@@ -376,7 +381,7 @@ func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 
 func (d *Dialog) notes(env dialogs.Env, w int) []string {
 	out := kit.StateNotes(env, w, d.list.State, "project servers (.mcp.json)", "")
-	return append(out, "  Learn more: "+Docs)
+	return append(out, "  "+kit.Dim(env, "Learn more: "+Docs))
 }
 
 func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
@@ -439,18 +444,20 @@ func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
 		if n := len(s.Tools); n > 0 {
 			caps = append(caps, kit.Plural(n, "tool"))
 		}
-		if n := len(s.Prompts); n > 0 {
-			caps = append(caps, kit.Plural(n, "prompt"))
-		}
+		// Claude Code 2.1.341 (live): tools, resources, prompts, with
+		// dim separators.
 		if n := len(s.Resources); n > 0 {
 			caps = append(caps, kit.Plural(n, "resource"))
+		}
+		if n := len(s.Prompts); n > 0 {
+			caps = append(caps, kit.Plural(n, "prompt"))
 		}
 		if len(caps) == 0 {
 			caps = []string{"none"}
 		}
-		rows = append(rows, [2]string{"Capabilities", strings.Join(caps, " · ")})
+		rows = append(rows, [2]string{"Capabilities", strings.Join(caps, kit.Dim(env, " · "))})
 	}
-	head := kit.Columns(env, rows, w, 2)
+	head := kit.BoldColumns(env, rows, w, 2)
 	if s.AuthError != "" {
 		head = append(head, "", "  "+env.Theme.Render(theme.Error, env.Glyphs.Cross+" "+kit.Clean(kit.FirstLine(s.AuthError))))
 	}
@@ -550,13 +557,13 @@ func (d *Dialog) toolDoc(env dialogs.Env, w int, key string) (kit.Doc, bool) {
 	if len(behavior) > 0 {
 		rows = append(rows, [2]string{"Behavior", strings.Join(behavior, " · ")})
 	}
-	head := kit.Columns(env, rows, w, 2)
+	head := kit.BoldColumns(env, rows, w, 2)
 	if desc := strings.TrimSpace(t.Description); desc != "" {
-		head = append(head, "", "  "+th.Render(theme.TextStrong, "Description"))
+		head = append(head, "", "  "+theme.Spec{Bold: true}.Render("Description"))
 		head = append(head, kit.Para(env, desc, w, 2, theme.Text)...)
 	}
 	if params := schemaParams(t.InputSchema); len(params) > 0 {
-		head = append(head, "", "  "+th.Render(theme.TextStrong, "Parameters"))
+		head = append(head, "", "  "+theme.Spec{Bold: true}.Render("Parameters"))
 		for _, p := range params {
 			l := "    " + env.Glyphs.Bullet + " " + kit.Clean(p.name)
 			if p.required {

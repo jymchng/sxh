@@ -114,3 +114,33 @@ func TestFailedServerShowsLog(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code 2.1.341 (live, captures/cc-2.1.341/slash-mz/cc-mcp-*): the
+// detail three cells after each name (no column), no detail for a failed
+// server, a dim "Learn more:", and in the server view bold labels two
+// cells after the longest with tools · resources · prompts.
+func TestListAndDetailAsClaudeCode(t *testing.T) {
+	e := env(term.Unicode)
+	d := New(List{Servers: []Server{
+		{Name: "broken-server", Scope: "user", Status: "failed", Error: "boom", Enabled: true, NextRetryAt: "2026-12-11T08:10:00Z"},
+		{Name: "demo", Scope: "user", Status: "connected", Enabled: true, Summary: "/bin/mcpsrv", Source: "/home/u/.sxh.json",
+			Tools: []Tool{{Name: "echo"}, {Name: "add"}}, Prompts: []Prompt{{Name: "p"}}, Resources: []Resource{{Name: "r"}}},
+	}})
+	s := screen(d, e)
+	for _, want := range []string{"✘ broken-server\n", "✔ demo   2 tools"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("list lacks %q:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "retrying") {
+		t.Fatalf("failed server shows a detail:\n%s", s)
+	}
+	d.HandleAction(e, keymap.SelectNext, "down")
+	d.HandleAction(e, keymap.SelectAccept, "enter")
+	s = screen(d, e)
+	for _, want := range []string{"Status:           ✔ connected", "Config location:  /home/u/.sxh.json", "Capabilities:     2 tools · 1 resource · 1 prompt"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("detail lacks %q:\n%s", want, s)
+		}
+	}
+}

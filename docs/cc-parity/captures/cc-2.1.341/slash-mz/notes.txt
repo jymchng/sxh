@@ -114,3 +114,30 @@ Bundle evidence (.cc-bundles/bundle-2.1.341.js, byte offset, count)
   Search with: python3 -c "s=open('.cc-bundles/bundle-2.1.341.js','rb').read(); print(s.find(b'<text>'))"
   (the bundle is not committed; .cc-bundles/README.md says where it
   comes from).
+
+/mcp with servers (added later the same day)
+  The repo's test server: `go test -c -o mcpsrv ./internal/extensions/module/`
+  (its TestMain serves MCP on stdio when SXH_MCP_TEST_SERVER=1),
+  configured at user scope in both homes: Claude Code's
+  .claude/.claude.json and sxh's ~/.sxh.json, top-level
+  "mcpServers": {"demo": {"type":"stdio","command":".../mcpsrv",
+  "env":{"SXH_MCP_TEST_SERVER":"1"}}}; the two-server runs add
+  "broken-server" with command /nonexistent/mcp.
+  cc-mcp-srv: Claude Code rejected the test server's tools/list
+    ("tools.2.inputSchema.required: Invalid input: expected array,
+    received null" in its mcp-logs-demo log) and listed
+    "⚠ demo   couldn't load tools · connected"; sxh accepted it. The
+    test server now sends "required": [] (internal/mcp/mcptest).
+  cc-mcp-srv2 / sx-mcp-srv: the list; cc/sx-mcp-detail: Enter on demo;
+  cc/sx-mcp-tools: View tools; cc/sx-mcp-tool: Enter on echo;
+  cc/sx-mcp-args: /mcp reconnect demo, disable demo, enable demo,
+    reconnect nope, enable all (2 s apart);
+  cc/sx-mcp_mcp_foo, cc/sx-mcp_mcp_disable_all: one each, 4 s wait;
+  cc/sx-mcp-disabled: the list with demo turned off;
+  cc/sx-mcp-two: two servers, one failing; cc/sx-mcp-failed: Enter on it;
+  sx-after-mcp-two, sx-after-mcp-detail: sxh after the fixes.
+  Bundle: 72595634 "couldn't load tools" among the list details
+  (failed/retrying, connected/session token rejected, connected/no
+  tools, config issue; the extract garbles the separators); 72613400
+  "User MCPs" among the group headings (Local, Enterprise, Project,
+  Plugin, Other, Agent MCPs).
