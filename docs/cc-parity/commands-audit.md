@@ -1840,10 +1840,17 @@ and was checked live.
     prompt or `/effort` follows, not after `/color`), and the prompt's
     `❯` is the terminal's default colour while idle, 246 while a turn
     runs (CMD-113). Captures `bg-shell-group.txt`, `prompt-glyph.txt`.
+  - Agents view header after `/clear`: Claude Code names the model
+    (`New sessions: Opus 5.5`); sxh showed `default model` until a turn
+    named one, since the cleared session's config has none yet. It now
+    names the model model.list reported (`sxh-clear-followups.txt`).
   - End to end: `TestClearKeepsShellAndOneAgentsRow` (tests/tui).
   - Requirement CMD-110. Tests: `TestClearCarriesProcessesConfigAndOneRow`
-    (internal/server), `TestHubClearKeepsOneRow` (internal/tui/hub),
-    `TestClearShowsNoEffortNotice` (internal/tui/app).
+    (internal/server), `TestHubClearKeepsOneRow`,
+    `TestHubClearAfterHubKeepsOldRow` (internal/tui/hub),
+    `TestClearShowsNoEffortNotice` (fails without the fix with
+    `● high · /effort`: the model list arrives after a few frames),
+    `TestHubNamesListedModelBeforeATurn` (internal/tui/app).
 
 ### /color
 - Hint `[red|blue|green|yellow|purple|orange|pink|cyan|default]`.
