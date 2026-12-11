@@ -146,6 +146,9 @@ func (h *Hub) slashMenuView(env dialogs.Env, w, hgt int) []string {
 		start = sel - n + 1
 	}
 	end := min(start+n, len(rows))
+	// Claude Code 2.1.341 (live): when every match fits, a long
+	// description wraps under itself; otherwise rows are cut with "…".
+	wrap := start == 0 && end == len(rows)
 	var out []string
 	for i := start; i < end; i++ {
 		r := rows[i]
@@ -157,7 +160,17 @@ func (h *Hub) slashMenuView(env dialogs.Env, w, hgt int) []string {
 		if i == sel {
 			mark, tok = "  "+g.Prompt+" ", theme.Suggestion
 		}
-		line := mark + term.PadRight(name, menuNameW) + r.Item.Description
+		lead := mark + term.PadRight(name, menuNameW)
+		if dw := w - 2 - term.Width(lead); wrap && dw >= 10 && term.Width(r.Item.Description) > dw {
+			for j, l := range term.Wrap(r.Item.Description, dw) {
+				if j > 0 {
+					lead = strings.Repeat(" ", term.Width(lead))
+				}
+				out = append(out, th.Render(tok, clipEnd(lead+strings.TrimRight(l, " "), max(w-2, 1), g.Ellipsis)))
+			}
+			continue
+		}
+		line := lead + r.Item.Description
 		out = append(out, th.Render(tok, clipEnd(line, max(w-2, 1), g.Ellipsis)))
 	}
 	if end < len(rows) {

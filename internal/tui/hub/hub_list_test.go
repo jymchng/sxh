@@ -823,7 +823,7 @@ func TestHubSlashMenu(t *testing.T) {
 	for _, want := range []string{
 		"  ❯ /my-skill                        skill · Mine.",
 		"    /add-dir                         command · Add a working directory",
-		"    /model                           model · Set model for new sessions from this window (not sav…",
+		"    /model                           model · Set model for new sessions from this window (not\n                                     saved)\n",
 		"    …long-skill-name-for-width-test  skill · Width test skill.",
 	} {
 		if !strings.Contains(out, want) {
@@ -833,8 +833,29 @@ func TestHubSlashMenu(t *testing.T) {
 	if strings.Contains(out, "/isolate") || strings.Contains(out, "for shortcuts") {
 		t.Fatalf("menu lists sxh's own commands or keeps the footer:\n%s", out)
 	}
-	if last := strings.TrimSpace(view[len(view)-1]); !strings.HasPrefix(plain([]string{last}), "─") {
-		t.Fatalf("the menu is not above the input: last row %q", last)
+	// Under the menu an empty row, the input between its rules, and the
+	// footer's row empty.
+	row := func(i int) string { return strings.TrimSpace(plain([]string{view[len(view)-i]})) }
+	if tail := plain(view[len(view)-6:]); !strings.HasPrefix(row(6), "/") || row(5) != "" || !strings.HasPrefix(row(4), "─") || row(1) != "" {
+		t.Fatalf("the menu is not above the input:\n%s", tail)
+	}
+	// Names holding the query, those it starts first; the first row
+	// selected (live: `/x` lists /context, /exit, /export, /sandbox).
+	h.in.Clear()
+	typeIn(h, e, "/e")
+	out = plain(h.View(e, 100, 30))
+	if i, j := strings.Index(out, "❯ /effort"), strings.Index(out, "…long-skill-name"); i < 0 || j < i || strings.Contains(out, "/batch") || strings.Contains(out, "/add-dir") {
+		t.Fatalf("/e:\n%s", out)
+	}
+	// More matches than rows: cut with "…" and `↓ N more`.
+	many := append([]MenuCommand{}, cmds...)
+	for _, n := range []string{"aa", "ab", "ac", "ad", "ae", "af", "ag", "ah", "ai", "aj", "ak", "al", "am", "an"} {
+		many = append(many, MenuCommand{Name: n, Description: strings.Repeat("long words ", 12)})
+	}
+	g, _ := newHub(Options{CanSubmit: true, Commands: func() []MenuCommand { return many }})
+	typeIn(g, e, "/")
+	if out := plain(g.View(e, 100, 30)); !strings.Contains(out, "long words long w…\n") || !strings.Contains(out, "more\n\n─") {
+		t.Fatalf("many:\n%s", out)
 	}
 	// A refused command stays typed, with Claude Code's line.
 	h.in.Clear()

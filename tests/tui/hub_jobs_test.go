@@ -226,7 +226,7 @@ func TestHubJobWaitsForInputLikeClaudeCode(t *testing.T) {
 	s = term.WaitFor(func(s harness.Screen) bool {
 		return s.Contains("1 working") && strings.Contains(rowWith(s, "read -p 'name?…"), "got bob")
 	})
-	if s.Contains("Needs input") || s.Contains("awaiting input") {
+	if !rowBetween(s, "read -p 'name?…", "  Working", "  Completed") || s.Contains("awaiting input") {
 		t.Fatalf("after the reply:\n%s", s.Framed())
 	}
 	term.Send(harness.KeyEsc)

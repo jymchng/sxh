@@ -292,6 +292,19 @@ func (m *Model) slashMatches(t token) []slashMatch {
 		}
 		items = pre
 	}
+	if m.opts.SlashByName {
+		var pre, sub []slashMatch
+		q := strings.ToLower(t.query)
+		for _, it := range unfilteredOrder(items) {
+			switch n := strings.ToLower(it.Name); {
+			case strings.HasPrefix(n, q):
+				pre = append(pre, slashMatch{item: it})
+			case strings.Contains(n, q):
+				sub = append(sub, slashMatch{item: it})
+			}
+		}
+		return append(pre, sub...)
+	}
 	return rankSlash(t.query, items)
 }
 
@@ -330,7 +343,7 @@ func (m *Model) noSelection(t token, rows []menuRow) bool {
 		// selects the first row.
 		return !m.mentions.selectFirst
 	}
-	if t.kind != menuSlash || t.query == "" || rows[0].slash == nil {
+	if t.kind != menuSlash || t.query == "" || rows[0].slash == nil || m.opts.SlashByName {
 		return false
 	}
 	return !selectsFirst(t.query, *rows[0].slash)

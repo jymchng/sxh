@@ -531,6 +531,7 @@ func New(o Options) *Hub {
 		DrawCaret:          true, // the caret is a reverse cell, as Claude Code 2.1.341 draws it (plan A3)
 		MentionSelectFirst: true,
 		Commands:           func() []composer.MenuItem { return h.menuItems() },
+		SlashByName:        true,
 		IsCommand: func(name string) bool {
 			_, ok := h.menuCommand(name)
 			return ok || hubCommandNames[name]
@@ -3134,9 +3135,20 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 			bottom = append(bottom, h.footer(env, w))
 		}
 	}
+	top := 0 // rows above the upper rule
+	if slash != nil {
+		// Claude Code 2.1.341 (live): the "/" menu stands above the
+		// input with an empty row under it, the list giving way, and
+		// the footer's row stays empty (a notice keeps it).
+		if len(bottom) == 2+len(in) {
+			bottom = append(bottom, "")
+		}
+		top = len(slash) + 1
+		bottom = append(append(append([]string{}, slash...), ""), bottom...)
+	}
 	avail := max(hgt-len(bottom), 0)
 	if !h.peekOpen && cy >= 0 && (h.mode == "" || h.mode == "find") {
-		h.cur.x, h.cur.y, h.cur.ok = cx, avail+1+cy, true
+		h.cur.x, h.cur.y, h.cur.ok = cx, avail+top+1+cy, true
 	}
 
 	head, nh, nn := h.header(env, w, hgt)
@@ -3191,11 +3203,6 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 		out = append(out, "")
 	}
 	out = append(out[:avail-len(peek)], peek...)
-	if n := min(len(slash), avail); n > 0 {
-		// Claude Code 2.1.341: the "/" menu covers the last rows above
-		// the input, and the footer goes while it is open.
-		copy(out[avail-n:avail], slash[len(slash)-n:])
-	}
 	out = append(out, bottom...)
 	return layout.Fit(out, w, hgt)
 }
