@@ -10,9 +10,9 @@
 
  sxh'll be able to read, edit, and execute files here.
 
-[38;5;220m ⚠ This folder pre-approves tool permissions in[m
-   .sxh/permissions.json (3 rules)
-[38;5;220m ⚠ This folder configures hooks that can run commands[m
+ [1;38;5;220m⚠ This folder pre-approves 3 tool permissions in[m
+ [1;38;5;220m.sxh/permissions.json:[m
+   Bash(go test:*), Read, and Edit(src/**)
 
  [38;5;153m❯[m [38;5;153mNo, exit[m
    Yes, I trust this folder

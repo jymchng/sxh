@@ -486,6 +486,7 @@ func NewMCPApproval(req state.MCPRequest, canApprove bool, role string) *MCPAppr
 	})
 	d.sel.Cursor = 2
 	d.sel.Inert = !canApprove
+	d.sel.HideIndexes = true // Claude Code 2.1.341: no numbers, digits do nothing
 	return d
 }
 
@@ -503,6 +504,9 @@ func (d *MCPApproval) Contexts() []keymap.Context {
 func (d *MCPApproval) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd) {
 	if d.sent {
 		return true, nil
+	}
+	if len(key) == 1 && key[0] >= '0' && key[0] <= '9' {
+		return true, nil // no numbers are shown: a digit must not approve a server
 	}
 	switch d.sel.Action(a, key) {
 	case SelectMoved:
@@ -541,12 +545,19 @@ func (d *MCPApproval) Height(env Env, w int) int { return len(d.View(env, w, 1<<
 // View implements Dialog.
 func (d *MCPApproval) View(env Env, w, h int) []string {
 	th, g := env.Theme, env.Glyphs
-	body := []string{"  " + th.Render(theme.TextStrong, "New MCP server found in this project: "+term.Sanitize(d.req.Name, term.Inline)), ""}
-	if def := d.req.Summary; def != "" {
-		body = append(body, term.WrapIndent(th.Render(theme.Subtle, term.Sanitize(def, term.Subject)), w, "  ", "  ")...)
-		body = append(body, "")
+	// Claude Code 2.1.341 (live, captures/cc-2.1.341/slash-mz/cc-trust-mcp-yes):
+	// the rule and the title in bold warning colour, no command line, and
+	// "Learn more in the MCP documentation." with the last two words a link.
+	warn := th.Spec(theme.Warning)
+	warn.Bold = true
+	body := []string{"  " + warn.Render("New MCP server found in this project: "+term.Sanitize(d.req.Name, term.Inline)), ""}
+	const mcpDocs = "https://code.claude.com/docs/en/mcp"
+	for _, l := range term.WrapIndent("MCP servers may execute code or access system resources. All tool calls require approval. Learn more in the MCP documentation.", w, "  ", "  ") {
+		if env.Hyperlinks {
+			l = linkWords(l, mcpDocs, "MCP documentation", "MCP", "documentation")
+		}
+		body = append(body, l)
 	}
-	body = append(body, term.WrapIndent("MCP servers may execute code or access system resources. All tool calls require approval.", w, "  ", "  ")...)
 	body = append(body, "")
 	for _, l := range d.sel.View(th, g, w) {
 		body = append(body, " "+l)
@@ -558,6 +569,25 @@ func (d *MCPApproval) View(env Env, w, h int) []string {
 	case d.sent:
 		hint = "Saving…"
 	}
-	f := Frame{RuleTok: theme.Suggestion, Margin: 2, Hint: hint}
+	f := Frame{RuleTok: theme.Warning, Margin: 2, Hint: hint}
 	return f.Render(env, body, w, h)
+}
+
+// linkWords turns the end of a wrapped line into a link: whole, or the
+// part of it that landed on this line (first at the line's end, last at
+// its start).
+func linkWords(l, url, whole, first, last string) string {
+	link := func(t string) string { return ansi.SetHyperlink(url) + t + ansi.ResetHyperlink() }
+	if i := strings.LastIndex(l, whole); i >= 0 {
+		return l[:i] + link(whole) + l[i+len(whole):]
+	}
+	if strings.HasSuffix(strings.TrimRight(l, " "), " "+first) {
+		i := strings.LastIndex(l, first)
+		return l[:i] + link(first) + l[i+len(first):]
+	}
+	if t := strings.TrimLeft(l, " "); strings.HasPrefix(t, last) {
+		i := len(l) - len(t)
+		return l[:i] + link(last) + l[i+len(last):]
+	}
+	return l
 }

@@ -2306,9 +2306,16 @@ neither), `instr` (`CLAUDE.md`), `skills`, `commands`, `all`.
 | Warning style | `⚠ ` + text bold in the warning colour, wrapped to the one-cell margin (`cc-trust-hooks-60`) | `⚠ ` + text, colour on the first line, hanging indent | as Claude Code |
 | Loads line | `Trusting this folder loads <file> (runs commands \| sets environment variables \| runs commands and sets environment variables), … and .mcp.json here or above (MCP servers).` (`a and b`, `a, b, and c`); settings files only (no CLAUDE.md, skills, commands); none in the home folder; the guide right under it, after one blank line from the warnings | every loaded file joined with `, `, no suffixes, home settings listed, a blank line before the guide | as Claude Code |
 | Helper commands, env, autoMemoryDirectory | no warning; `(runs commands)` / `(sets environment variables)` / nothing | a hooks-style warning for helpers | as Claude Code (`env_sources` added to `disclosures`) |
-| After Yes in an `.mcp.json` folder | `New MCP server found in this project: <name>` with three options (`cc-trust-mcp-yes`) | the MCP approval prompt | see `sx-after-trust-mcp-yes` |
+| After Yes in an `.mcp.json` folder | `New MCP server found in this project: <name>` (rule and title bold in the warning colour), blank, `MCP servers may execute code or access system resources. All tool calls require approval. Learn more in the MCP documentation.` (`MCP documentation` a link to /docs/en/mcp), blank, `Use this MCP server` / `Use this and all future MCP servers in this project` / `❯ Continue without using this MCP server`, no numbers (`1` does nothing, `cc-trust-mcp-yes-digit`), `enter to confirm · esc to reject` (`cc-trust-mcp-yes`) | the server's command on its own line, no docs sentence, numbered `1.`–`3.` (digits chose), title and rule not in the warning colour | as Claude Code (`sx-after-trust-mcp-yes`) |
+
+Every kind was compared line by line after the change: all match
+except the folder name, and lines that wrap at a different place
+because Claude Code's own name and `.claude/` are longer than `sxh` and
+`.sxh/`.
 
 Tests: `internal/tui/dialogs` `TestTrustDialog`,
-`TestTrustDialogPlainAsClaudeCode`, `TestTrustDialogRepository`;
+`TestTrustDialogPlainAsClaudeCode`, `TestTrustDialogRepository`,
+`TestMCPApprovalDialog`; `internal/tui/app` `TestTrustGoldens` (golden
+`trust_*`), `TestLiveWorkspaceTrust`, `TestMCPApprovalFlow`;
 `internal/trust` `TestDiscloseStatusLineAndHomeAsClaudeCode`; `cmd/sxh`
 `TestLinearTrustQuestion`.

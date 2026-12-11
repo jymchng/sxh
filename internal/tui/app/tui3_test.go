@@ -401,7 +401,12 @@ func TestMCPApprovalFlow(t *testing.T) {
 	if s := f.screen(); !strings.Contains(s, "New MCP server found in this project: github") {
 		t.Fatalf("mcp pane:\n%s", s)
 	}
-	f.key("2")
+	f.key("2") // no numbers (Claude Code 2.1.341): a digit chooses nothing
+	if n := len(f.link.CallsTo("mcp.approve")); n != 0 {
+		t.Fatalf("a digit approved: %d calls", n)
+	}
+	f.key("up")
+	f.key("enter")
 	p := rpcParams(t, f, "mcp.approve", 0)
 	if p["session_id"] != "ses-1" || p["name"] != "github" || p["approved"] != true || p["all"] != true {
 		t.Fatalf("mcp.approve = %v", p)

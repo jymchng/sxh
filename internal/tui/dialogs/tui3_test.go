@@ -501,14 +501,23 @@ func TestMCPApprovalDialog(t *testing.T) {
 	e := env(s)
 	d := NewMCPApproval(reqs[0], true, "approver")
 	got := plain(d.View(e, 80, 30))
-	for _, want := range []string{"New MCP server found in this project: github", "npx -y @modelcontextprotocol/server-github",
-		"1. Use this MCP server", "2. Use this and all future MCP servers in this project", "❯ 3. Continue without using this MCP server"} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("missing %q in\n%s", want, got)
-		}
+	// Claude Code 2.1.341 (live, cc-trust-mcp-yes, -digit): no command
+	// line, the docs sentence, no numbers; a digit does nothing.
+	want := "  New MCP server found in this project: github\n\n" +
+		"  MCP servers may execute code or access system resources. All tool calls\n  require approval. Learn more in the MCP documentation.\n\n" +
+		"    Use this MCP server\n    Use this and all future MCP servers in this project\n  ❯ Continue without using this MCP server\n\n  enter to confirm · esc to reject"
+	if !strings.Contains(got, want) || strings.Contains(got, "npx") {
+		t.Fatalf("want\n%s\nin\n%s", want, got)
 	}
-	if m, ok := act(t, e, d, key("2")).(MCPDecisionIntent); !ok || !m.Approved || !m.All || m.Server != "github" {
-		t.Fatalf("2 = %#v", m)
+	if handled, cmd := d.HandleAction(e, "", "2"); !handled || cmd != nil {
+		t.Fatalf("digit: handled=%v cmd=%v", handled, cmd != nil)
+	}
+	act(t, e, d, key("up"))
+	if m, ok := act(t, e, d, key("enter")).(MCPDecisionIntent); !ok || !m.Approved || !m.All || m.Server != "github" {
+		t.Fatalf("up, enter = %#v", m)
+	}
+	if !strings.Contains(strings.Join(NewMCPApproval(reqs[0], true, "approver").View(Env{Theme: e.Theme, Glyphs: e.Glyphs, Hyperlinks: true}, 80, 30), "\n"), "https://code.claude.com/docs/en/mcp") {
+		t.Fatal("no docs link")
 	}
 	d = NewMCPApproval(reqs[0], true, "approver")
 	if m, ok := act(t, e, d, key("enter")).(MCPDecisionIntent); !ok || m.Approved {

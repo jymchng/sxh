@@ -1,0 +1,50 @@
+Starting sxh-daemon…
+sxh-daemon is still starting (the machine may be busy)…
+────────────────────────────────────────────────────────────
+ Accessing workspace:
+
+ /home/sxh-user1/.cache/slashmz/trustws/sx-perms2
+
+ Quick safety check: Is this a project you created or one
+ you trust? (Like your own code, a well-known open source
+ project, or work from your team). If not, take a moment to
+ review what's in this folder first.
+
+ sxh'll be able to read, edit, and execute files here.
+
+ ⚠ This folder pre-approves 2 tool permissions in
+ .sxh/settings.json:
+   Bash(rm:*) and Read
+ ⚠ This folder adds 1 directory to the workspace in
+ .sxh/settings.json:
+   ../other
+ These will apply without asking. Only proceed if you trust
+ this configuration.
+
+ Trusting this folder loads .sxh/settings.json.
+ Security guide
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
