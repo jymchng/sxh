@@ -1,0 +1,53 @@
+# Read sizing and the PARTIAL view banner, Claude Code 2.1.341 and sxh (stub, 2026-12-11)
+# The stub answers count_tokens with 1000 + request bytes / 4; "404" runs refuse it.
+## count_tokens request (Claude Code, h7000.txt: 7000 lines "line N of some text")
+POST /v1/messages/count_tokens?beta=true
+accept: application/json
+anthropic-beta: claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,token-counting-2024-11-01
+anthropic-version: 2023-06-01
+content-type: application/json
+x-stainless-timeout: 25
+{"model": "claude-opus-5-5", "messages": [{"role": "user", "content": "line 1 of some text\nline 2 of some text\nline …[159893 chars]…ine 6999 of some text\nline 7000 of some text\n"}], "tools": []}
+
+## Next /v1/messages request, messages[2:] (Claude Code)
+{"role": "assistant", "content": [{"id": "toolu_…", "input": {"file_path": "/home/sxh-user1/.cache/midturn/proj/h7000.txt"}, "name": "Read", "type": "tool_use"}]}
+{"role": "user", "content": [{"tool_use_id": "toolu_…", "type": "tool_result", "content": "1\tline 1 of some text\n2\tline 2 of some text\n3…[95225 chars]…3479 of some text\n3480\tline 3480 of some text"}]}
+{"role": "system", "content": [{"type": "text", "text": "[Truncated: PARTIAL view — /home/sxh-user1/.cache/midturn/proj/h7000.txt: showing lines 1-3480 of 7001 total (42743 tokens, cap 25000). Call Read with offset=3481 limit=3480 for the next page, or Grep to find a specific section. To read it anyway, up to what still fits in your context, call Read again with allow_large: true — only if you genuinely need all of it or the user asked for the whole file. Do NOT answer from this page alone if the answer may be further in the file.]", "cache_control": {"type": "ephemeral"}}]}
+
+sxh sends the same messages[3] and messages[4] (compared field by field) and the same count_tokens body and betas.
+
+## Matrix (Claude Code live; sxh the same in every row checked)
+
+file             bytes   estimate  count_tokens called  tokens   result
+t6k.txt          24000   6000      no                   -        whole
+t6200.txt        24800   6200      no                   -        whole
+t6300.txt        25200   6300      yes                  ~7600    whole
+t8k.txt          32000   8000      yes                  ~9400    whole
+h20k.txt         80000   20000     yes                  ~21900   whole
+h24k.txt         96000   24000     yes                  26075    lines 1-3441 of 4223, banner
+h26k.txt         104000  26000     yes                  28162    lines 1-3448 of 4570, banner
+h7000.txt        159893  39973     yes                  42743    lines 1-3480 of 7001, banner
+h7000.txt (404)  159893  39973     refused              39973    lines 1-3721 of 7001, banner
+r3.txt (404)     100003  25001     refused              25001    lines 1-3737 of 4397, banner
+r2.txt (404)     100002  25001     refused              25001    lines 1-3737 of 4397, banner
+lines1.txt       120000  30000     yes                  31020    first 82205 of 120000 characters, banner
+j.json           82890   41445     yes                  ~24700   whole
+j.json (404)     82890   41445     refused              41445    first 42500 of 82890 characters, banner
+h100k.txt        400000  -         no                   -        error: over 256KB
+h7000 offset=2 limit=6999   counted (lines 2-7000, 159872 chars): 42737 tokens -> error "File content (42737 tokens) exceeds maximum allowed tokens (25000)"
+h7000 offset=1 limit=3000   counted (67892 chars) -> under the cap, lines 1-3000
+h7000 offset=4000 limit=1500 counted (34499 chars, the lines joined by "\n") -> lines 4000-5499
+h7000 offset=5000 limit=100  not counted
+nb.ipynb / nb2.ipynb        the cells JSON is counted: [{"cellType","source","execution_count","cell_id","language","outputs":[{"output_type","text"}]}]
+
+Rules read from it:
+- estimate = Math.round(UTF-16 length / 4), / 2 for .json and notebooks;
+- estimate <= cap / 4: no count, the text is returned;
+- otherwise count_tokens with the session's model (the text as the one user
+  message, "tools": []); a failed count falls back to the estimate;
+- over the cap: a whole-file read shows lines 1-n, n = floor(lines x cap /
+  tokens x 0.85) (one long line: the first floor(chars x cap / tokens x 0.85)
+  characters); a range is refused with the count;
+- the banner names the absolute path and is a role "system" message after the
+  tool result, carrying the last cache breakpoint; the next request keeps it as
+  a plain string.

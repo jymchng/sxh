@@ -780,3 +780,17 @@ with these differences:
 ## Streaming text (owner decision, 2026-12-10)
 
 sxh follows Claude Code 2.1.339: the model's text appears a whole line at a time, with no caret. The word-by-word stream with a `▍` caret (REND-05, an earlier sxh addition) is dropped.
+
+## Read token count on OpenAI-compatible providers (2026-12-11)
+
+Claude Code 2.1.341 sizes a text Read whose estimate is over a quarter of
+the cap (25000 tokens) with the API's `POST /v1/messages/count_tokens`,
+and falls back to its estimate (UTF-16 length / 4, / 2 for JSON) when the
+count fails. sxh does the same on an Anthropic provider. An
+OpenAI-compatible provider has no token-counting endpoint, and Claude
+Code only talks to Anthropic-style endpoints, so the closest behaviour is
+the one Claude Code shows when the count fails: sxh uses the estimate,
+and the first page of a large file is cut where Claude Code would cut it
+with a failed count (live: 7001 lines, estimate 39973 tokens, lines 1-3721;
+with a count of 42743 tokens, lines 1-3480). TOOL-20,
+[read-glob-notebook.md](cc-parity/read-glob-notebook.md#text).

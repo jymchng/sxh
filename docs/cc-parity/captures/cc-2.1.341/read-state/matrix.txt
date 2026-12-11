@@ -308,3 +308,6 @@ Read page differs (a Read difference, TOOL-20, outside these rules):
   message after the tool result.
 - sxh estimates the count locally (39974), cuts at line 3721, and appends the
   banner (with the path as given) to the tool result.
+Since aligned (2026-12-11): sxh counts with count_tokens on an Anthropic
+provider, cuts at line 3480 and sends the banner, with the absolute path, as a
+system message after the result (partial-view.txt).
