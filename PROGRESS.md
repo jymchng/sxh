@@ -10,6 +10,7 @@ Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 - **v0.1.85 landed** (worktree-agent-slashal at 1abb4877), owner decision "follow Claude Code": no minimum terminal size (TERM-11). Main view, header, footer, permission prompt, startup trust dialog, /model, /export, /config, /resume and the agents view drawn as Claude Code 2.1.341 at heights 14..1 and widths down to about 13. New tests/tui TestSmallTerminal; capture docs/cc-parity/captures/cc-2.1.341/small.
 - **Remaining difference** (in differences-from-cc.md): at 2 rows or fewer, and in the agents view, Claude Code's rows depend on the order of earlier resizes; sxh draws the first-shrink rows.
 - **Tests:** format, vet, linux and darwin builds, internal/tui and cmd packages, and the related tests/tui scenarios pass.
+- **Released:** v0.1.85 tagged at 1c51c176; 10 assets. The first ci (e7c22313) failed on TestSmallTerminal under tmux only: the focus-events notice adds a footer row, so the composer and the prompt sat one row higher than the test's fixed rows. sxh drew correctly; the test now finds them (1c51c176), and ci passed on the first attempt.
 - **In flight:** nothing; both slash-command agents are finished.
 
 ## 2026-12-11 — v0.1.84
