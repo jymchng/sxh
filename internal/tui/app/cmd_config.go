@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -161,6 +162,19 @@ func configRows() []configRow {
 			value: func(m *Model) string {
 				if n, ok := m.prefs.Int(prefs.AutoCompactWin); ok {
 					return strconv.FormatInt(n, 10)
+				}
+				return "auto"
+			},
+			// "auto (400k tokens)" for a model whose auto window Claude
+			// Code tunes (2.1.341, live 2026-12-11).
+			display: func(m *Model) string {
+				if n, ok := m.prefs.Int(prefs.AutoCompactWin); ok {
+					return ccTokens(n) + " tokens"
+				}
+				if _, name := state.EffectiveModel(m.s); name != "" {
+					if cw, ok := claudemodel.ClaudeContextWindows(name); ok && cw.Auto > 0 {
+						return "auto (" + ccTokens(cw.Auto) + " tokens)"
+					}
 				}
 				return "auto"
 			},

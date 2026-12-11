@@ -64,6 +64,11 @@ type acPolicy struct {
 	AutoCompact   bool   `json:"auto_compact"`
 	Configured    int64  `json:"auto_compact_window"`
 	ConfigSource  string `json:"auto_compact_window_source"`
+	// AutoWindow is the window "auto" stands for (400k for Claude Code's
+	// 1M models; 0: the model's window); ModelDefault words the window
+	// as the model's default (Sonnet 4.6).
+	AutoWindow   int64 `json:"auto_compact_auto_window"`
+	ModelDefault bool  `json:"context_window_model_default"`
 }
 
 // source is Claude Code's Ag(...).source: env, settings, unknown-model
@@ -74,6 +79,17 @@ func (p acPolicy) source() string {
 		return p.ConfigSource
 	case p.WindowSource == "default":
 		return "unknown-model"
+	case p.ModelDefault:
+		return "model-default"
+	}
+	return "auto"
+}
+
+// autoLabel is "auto", with the tuned window when there is one
+// (Claude Code 2.1.341: "auto (400k tokens)").
+func (p acPolicy) autoLabel() string {
+	if p.AutoWindow > 0 {
+		return "auto (" + ccTokens(p.AutoWindow) + " tokens)"
 	}
 	return "auto"
 }
@@ -91,7 +107,7 @@ func (p acPolicy) configured() int64 {
 func (p acPolicy) state() string {
 	src := p.source()
 	if src == "auto" {
-		return "auto"
+		return p.autoLabel()
 	}
 	labels := map[string]string{"env": "from CLAUDE_CODE_AUTO_COMPACT_WINDOW", "settings": "from settings",
 		"unknown-model": "default for an unrecognized model", "model-default": "default for this model"}
@@ -107,6 +123,9 @@ func (p acPolicy) state() string {
 // model's.
 func (p acPolicy) effective() int64 {
 	c := p.configured()
+	if c <= 0 && p.AutoWindow > 0 && p.source() == "auto" {
+		return p.AutoWindow
+	}
 	if c <= 0 || (p.ContextWindow > 0 && c > p.ContextWindow) {
 		return p.ContextWindow
 	}
@@ -262,11 +281,12 @@ func (m *Model) acEnv() (string, bool) {
 
 // modelLabel is the model's name as /autocompact shows it.
 func modelLabel(s *state.Session, fallback string) string {
-	_, name := state.EffectiveModel(s)
+	provider, name := state.EffectiveModel(s)
 	if name == "" {
 		name = fallback
 	}
-	return kit.Clean(name)
+	// Claude Code names the model by its display name ("Opus 5.5").
+	return kit.Clean(headerModelName(state.ModelCatalog(s), provider, name))
 }
 
 func (m *Model) acOut(args, text string) tea.Cmd {
@@ -300,10 +320,13 @@ func (m *Model) openAutocompact(p acPolicy) tea.Cmd {
 	envV, envSet := m.acEnv()
 	model := modelLabel(m.s, p.Model)
 	autoWindow := p.ContextWindow
+	if p.AutoWindow > 0 {
+		autoWindow = p.AutoWindow
+	}
 	st := feature[acDialogState](m, "autocompact.dlg")
 	st.policy = p
 	return m.Push(acdlg.New(acdlg.Options{
-		Model: model, State: p.state(), Stops: stops, Initial: initial,
+		Model: model, State: p.state(), Stops: stops, Initial: initial, AutoWindow: p.AutoWindow,
 		AutoOff:    !p.AutoCompact,
 		EnvWarning: acEnvWarning(envV, envSet && p.source() != "env"),
 		EnvSet:     p.source() == "env",
@@ -383,7 +406,7 @@ func acResult(model string, auto bool, n int64, after acPolicy) string {
 		if overridden {
 			return head + " set to auto in settings, but a higher-priority override is active (" + ccTokens(window) + " tokens)"
 		}
-		return head + " set to auto"
+		return head + " set to " + after.autoLabel()
 	}
 	tail := ""
 	switch {

@@ -104,7 +104,7 @@ func Categories(c Context) []Category {
 			used += x.Tokens
 		}
 	}
-	win := c.ContextWindow
+	win := c.Window()
 	var buf Category
 	switch {
 	case c.AutoCompact && c.Threshold > 0 && c.Threshold < win:
@@ -144,7 +144,7 @@ type cellOf struct {
 // one (its last one partly full), free space fills the rest, the buffer
 // comes last.
 func grid(c Context, cats []Category, narrow bool) [][]cellOf {
-	win := c.ContextWindow
+	win := c.Window()
 	cols, rows := 10, 10
 	switch {
 	case narrow:
@@ -308,7 +308,7 @@ func scopeType(s string) string {
 
 // overLimit is Claude Code's error line past the window ($jr).
 func overLimit(c Context, total int64) string {
-	if total <= c.ContextWindow {
+	if total <= c.Window() {
 		return ""
 	}
 	cmd := "/compact"
@@ -316,7 +316,7 @@ func overLimit(c Context, total int64) string {
 		cmd = "/clear"
 	}
 	return fmt.Sprintf("Context is %s tokens past the %s-token compaction window — run %s to reduce usage.",
-		kit.Tokens(total-c.ContextWindow), kit.Tokens(c.ContextWindow), cmd)
+		kit.Tokens(total-c.Window()), kit.Tokens(c.Window()), cmd)
 }
 
 // windowRow is Claude Code's "Auto-compact window" row (shown when the
@@ -326,7 +326,14 @@ func windowRow(c Context) string {
 	case c.ContextWindowSource == "default":
 		return kit.Tokens(c.ContextWindow) + " tokens (default for an unrecognized model)"
 	case c.AutoCompactWindowSource != "" && c.AutoCompactWindowSource != "auto":
+		if c.AutoCompactWindow > 0 {
+			return kit.Tokens(c.AutoCompactWindow) + " tokens"
+		}
 		return kit.Tokens(c.ContextWindow) + " tokens"
+	case c.ContextWindowModelDefault:
+		return kit.Tokens(c.ContextWindow) + " tokens (default for this model)"
+	case c.AutoCompactAutoWindow > 0:
+		return "auto (" + kit.Tokens(c.AutoCompactAutoWindow) + " tokens)"
 	}
 	return ""
 }
@@ -341,7 +348,7 @@ type Suggestion struct {
 // Suggestions are Claude Code's suggestions that sxh's figures support:
 // a nearly full context, large memory files, auto-compact off.
 func Suggestions(c Context, o ContextOptions) []Suggestion {
-	win := c.ContextWindow
+	win := c.Window()
 	total := c.EstimatedTokens
 	p := int64(math.Round(float64(total) * 100 / float64(win)))
 	var out []Suggestion
@@ -387,7 +394,7 @@ func boldText(s string) string { return theme.Spec{Bold: true}.Render(s) }
 // ContextLines renders the /context output for width w.
 func ContextLines(env dialogs.Env, c Context, o ContextOptions, w int) []string {
 	g, th := env.Glyphs, env.Theme
-	win := c.ContextWindow
+	win := c.Window()
 	out := []string{boldText("Context usage")}
 	if win <= 0 {
 		return append(out, kit.Dim(env, "sxh-daemon did not report a context window for this model."))
@@ -473,7 +480,8 @@ func ContextLines(env dialogs.Env, c Context, o ContextOptions, w int) []string 
 		out = append(out, legend...)
 	}
 	if v := windowRow(c); v != "" {
-		out = append(out, "", "Auto-compact window: "+v)
+		// Two spaces after the colon, as Claude Code 2.1.341 prints it.
+		out = append(out, "", "Auto-compact window:  "+v)
 	}
 	items := memoryItems(o)
 	tree := func(rows []string) {
@@ -596,7 +604,7 @@ func ContextLines(env dialogs.Env, c Context, o ContextOptions, w int) []string 
 // ContextMeta is the markdown the model reads for a /context record
 // (Claude Code's Ujr meta message).
 func ContextMeta(c Context, o ContextOptions) string {
-	win := c.ContextWindow
+	win := c.Window()
 	total := c.EstimatedTokens
 	name := o.ModelName
 	if name == "" {

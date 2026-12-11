@@ -545,7 +545,7 @@ func localCommandBlock(lc localCommand, c transcript.RenderCtx) []string {
 		if style != nil && !failed && !dim {
 			ln = style(th, ln)
 		}
-		for _, wl := range term.Wrap(ln, avail) {
+		for _, wl := range term.WrapWords(ln, avail) {
 			if failed {
 				wl = th.Render(theme.Error, wl)
 			} else if dim {

@@ -12,9 +12,10 @@ import (
 )
 
 // /clear [name] starts a new session with empty context, as Claude Code
-// 2.1.337 does: the argument names the new session, loops carry over,
-// nothing is recorded and no notice shows. The old session stays in
-// sxh-daemon (and in /resume).
+// 2.1.341 does: the argument names the new session (else it keeps the
+// old one's own title), loops carry over, and the new session opens with
+// the /clear record ("❯ /clear", read by the model). The old session
+// stays in sxh-daemon (and in /resume).
 func init() {
 	commands.Register(&commands.Command{
 		Name:        "clear",

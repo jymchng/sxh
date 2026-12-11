@@ -891,7 +891,8 @@ func (m *Model) currentModelLabel() string {
 	if info, ok := state.FindModel(state.ModelCatalog(m.s), p, mod); ok {
 		return displayName(info)
 	}
-	return mod
+	// Claude Code's name of a Claude model ("Opus 5.5").
+	return headerModelName(nil, p, mod)
 }
 
 // currentEffortLevels lists the effort levels of the session's model

@@ -1,7 +1,11 @@
 package app
 
 import (
+	"context"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -9,7 +13,9 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // /branch [name] and /fork [prompt] (SESS-05, CMD-16, CMD-17; captures
@@ -21,6 +27,9 @@ import (
 type forkResult = state.SessionInfo
 
 func init() {
+	// Claude Code draws the way back as inline code: the command in the
+	// suggestion colour, without the backticks (2.1.341, live).
+	styleRecords["branch"] = inlineCode
 	commands.Register(&commands.Command{
 		Name: "branch", ArgHint: "[name]",
 		Description: "Create a branch of the current conversation at this point",
@@ -80,7 +89,12 @@ func (m *Model) branch(name string) tea.Cmd {
 		return m.branchFailed(name, "No messages to branch")
 	}
 	old := m.sid()
-	title := m.s.Info().Name
+	// Claude Code names the original only by a title of its own (a
+	// /rename, a branch's name), not sxh's generated session name.
+	title := ""
+	if info := m.s.Info(); info.Metadata["name_source"] == "user" {
+		title = info.Name
+	}
 	return call(m, "session.fork", m.forkParams(name), func(m *Model, s forkResult, err error) tea.Cmd {
 		if err != nil {
 			return m.branchFailed(name, errText(err))
@@ -164,6 +178,20 @@ func (m *Model) forkBackground(prompt string) tea.Cmd {
 	}
 	m.toast(forkPending, 30*time.Second)
 	p := m.forkParams(m.s.Info().Name)
+	cwd := m.cwdPath()
+	off := m.prefs.String(prefs.U("worktree", "bgIsolation")) == "none"
+	return func() tea.Msg {
+		// git runs off the update loop.
+		edits := forkEditsIn(cwd, off)
+		return later(func(m *Model) tea.Cmd { return m.forkCopy(prompt, p, cwd, edits) })
+	}
+}
+
+// forkCopy is /fork's session.fork and what follows it.
+func (m *Model) forkCopy(prompt string, p map[string]any, cwd string, edits int) tea.Cmd {
+	if edits == forkOwnWorktree && m.gate("session_fork_briefing") {
+		p["briefing"] = forkOwnWorktreeBriefing(cwd)
+	}
 	return call(m, "session.fork", p, func(m *Model, s forkResult, err error) tea.Cmd {
 		if m.toasts.Current(m.now) == forkPending {
 			m.toasts.Clear()
@@ -176,8 +204,13 @@ func (m *Model) forkBackground(prompt string) tea.Cmd {
 			if s.Name != "" {
 				parts = append(parts, s.Name)
 			}
-			// The copy works in this session's workspace.
-			parts = append(parts, forkShort(s.ID), "edits this checkout")
+			// The copy works in this session's checkout: Claude Code
+			// says so only when that is where its edits land (a linked
+			// worktree, or worktree.bgIsolation "none").
+			parts = append(parts, forkShort(s.ID))
+			if edits == forkThisTree {
+				parts = append(parts, "edits this checkout")
+			}
 			return strings.Join(parts, " · ")
 		}
 		// With messaging, the model is told how to reach the copy (Claude
@@ -214,4 +247,62 @@ func (m *Model) forkBackground(prompt string) tea.Cmd {
 			})
 		}
 	})
+}
+
+// inlineCode draws each `code` span of line as Claude Code's markdown
+// does: the text in the suggestion colour, the backticks dropped.
+func inlineCode(th *theme.Theme, line string) string {
+	parts := strings.Split(line, "`")
+	if len(parts) < 3 {
+		return line
+	}
+	var b strings.Builder
+	for i, p := range parts {
+		switch {
+		case i%2 == 1 && i < len(parts)-1:
+			b.WriteString(th.Render(theme.Suggestion, p))
+		case i%2 == 1:
+			b.WriteString("`" + p) // an unpaired backtick stays
+		default:
+			b.WriteString(p)
+		}
+	}
+	return b.String()
+}
+
+// Where a /fork's edits land (Claude Code 2.1.337's editsIn): outside a
+// git repository nothing is said; in a linked worktree, or with
+// worktree.bgIsolation "none", the fork edits this checkout; in the main
+// checkout it is told to make a worktree of its own.
+const (
+	forkNoRepo = iota
+	forkThisTree
+	forkOwnWorktree
+)
+
+// forkEditsIn is editsIn for the directory dir.
+func forkEditsIn(dir string, isolationOff bool) int {
+	if dir == "" {
+		return forkNoRepo
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir")
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
+	out, err := cmd.Output()
+	dirs := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if err != nil || len(dirs) != 2 {
+		return forkNoRepo
+	}
+	if isolationOff || filepath.Clean(dirs[0]) != filepath.Clean(dirs[1]) {
+		return forkThisTree
+	}
+	return forkOwnWorktree
+}
+
+// forkOwnWorktreeBriefing is what a fork of a session in the main
+// checkout is told (Claude Code 2.1.337, own-worktree).
+func forkOwnWorktreeBriefing(cwd string) string {
+	return "This conversation was forked from a session that is still working in this checkout (" + cwd +
+		"). Before making code changes, create a new worktree of your own with EnterWorktree so your edits don't land where the original session is editing."
 }
