@@ -35,6 +35,6 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ describe a task for a new session
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ctrl+f to find            ctrl+j for newline    esc to return
-  alt+↑/↓ to jump groups    @ to mention          ? to close
-  ctrl+s to switch views    alt+1-5 to open       f1 for all keys
+  ctrl+f to find            ctrl+j to add a line    esc to quit
+  alt+↑/↓ to jump groups    @ to mention            ? to close
+  ctrl+s to switch views    alt+1-5 to open

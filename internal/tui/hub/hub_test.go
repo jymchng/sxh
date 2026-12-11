@@ -693,3 +693,32 @@ func TestFooterModeAndEsc(t *testing.T) {
 		}
 	}
 }
+
+// HUB-16: with one session Claude Code 2.1.341 (live,
+// hub-footer-menu.txt) still explains its three sections and keeps the
+// paragraph, the row under its own section's description; a second
+// session gives the plain list.
+func TestHubLoneRowKeepsSections(t *testing.T) {
+	e := env(term.Unicode)
+	one := Entry{SessionID: "b", Name: "second prompt", Status: StatusIdle, TurnID: "t", TurnStatus: "COMPLETED", Activity: "OK.", CreatedAt: t0.Add(-time.Minute)}
+	h := New(Options{Intent: true, CanSubmit: true})
+	h.SetOverview([]Entry{one}, "", t0, false)
+	out := plain(h.View(e, 100, 30))
+	for _, want := range []string{"Needs input\n  Sessions that have a question", "Working\n  Sessions at work", "Completed\n  Finished sessions wait here for you to review\n", "A different way to work with sxh"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("lacks %q:\n%s", want, out)
+		}
+	}
+	if r := rowOf(t, out, "second prompt"); !strings.Contains(r, "OK.") {
+		t.Errorf("row %q", r)
+	}
+	if !strings.Contains(out, "review\n❯ ") || h.Selected() != "b" {
+		t.Errorf("row not under Completed or not selected (%q):\n%s", h.Selected(), out)
+	}
+	two := one
+	two.SessionID, two.Name = "c", "third"
+	h.SetOverview([]Entry{one, two}, "", t0, false)
+	if out := plain(h.View(e, 100, 30)); strings.Contains(out, "Sessions that have a question") || strings.Contains(out, "A different way") {
+		t.Errorf("two rows keep the explanations:\n%s", out)
+	}
+}

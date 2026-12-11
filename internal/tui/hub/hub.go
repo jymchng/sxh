@@ -3480,11 +3480,18 @@ func (h *Hub) listView(env dialogs.Env, w, room int, now time.Time) ([]string, i
 		return nil, 0
 	}
 	if len(h.entries) == 0 {
-		return h.emptyView(env, w, room), 0
+		return h.emptyView(env, w, room, nil, now), 0
 	}
 	rows := h.syncSel()
 	if len(rows) == 0 {
 		return []string{"  " + th.Render(theme.Subtle, "no session matches the filter")}, 0
+	}
+	if one := h.loneRow(rows); one != nil {
+		h.nameW = h.nameWidth(env, rows, w)
+		// Claude Code 2.1.341 (live, hub-footer-menu.txt): with one
+		// session the view still explains its sections, the row under
+		// its own.
+		return h.emptyView(env, w, room, one, now), 0
 	}
 	type block struct {
 		head listRow
@@ -3761,13 +3768,21 @@ func indexIn(rows []*Entry, id string) int {
 
 // emptyView explains the hub (HUB-16 empty state), dropping lines from
 // the bottom as the height shrinks.
-func (h *Hub) emptyView(env dialogs.Env, w, room int) []string {
+func (h *Hub) emptyView(env dialogs.Env, w, room int, one *listRow, now time.Time) []string {
 	th := env.Theme
 	var out []string
 	for _, g := range []Group{GroupNeedsYou, GroupRunning, GroupIdle} {
-		out = append(out, "  "+theme.Spec{Bold: true}.Render(g.String()))
+		head := "  " + theme.Spec{Bold: true}.Render(g.String())
+		if one != nil {
+			head = h.headerRow(env, listRow{kind: rowHeader, key: headerKey + g.key(), sec: g.key(), label: g.String()}, w)
+		}
+		out = append(out, head)
 		for _, l := range term.Wrap(groupHelp[g], max(w-4, 10)) {
 			out = append(out, "  "+th.Render(theme.Subtle, l))
+		}
+		if one != nil && one.sec == g.key() {
+			out = append(out, h.rowView(env, *one, w, now, spinning(one.e, now), h.sharedWorkspaces()))
+			h.visible = append(h.visible, one.key)
 		}
 		out = append(out, "")
 	}
@@ -3802,6 +3817,32 @@ func (h *Hub) emptyView(env dialogs.Env, w, room int) []string {
 		out = append(out, "")
 	}
 	return append(append(out, para...), "")
+}
+
+// loneRow is the only session row when the list holds one session in
+// the state view (no pin, filter or workspace grouping): Claude Code then
+// draws it inside the empty view's sections.
+func (h *Hub) loneRow(rows []listRow) *listRow {
+	if h.mode == "find" {
+		return nil
+	}
+	var one *listRow
+	for i := range rows {
+		switch rows[i].kind {
+		case rowHeader:
+			if rows[i].sec != GroupNeedsYou.key() && rows[i].sec != GroupRunning.key() && rows[i].sec != GroupIdle.key() {
+				return nil
+			}
+		case rowSession:
+			if one != nil {
+				return nil
+			}
+			one = &rows[i]
+		default:
+			return nil
+		}
+	}
+	return one
 }
 
 // rowView renders one row (HUB-05).

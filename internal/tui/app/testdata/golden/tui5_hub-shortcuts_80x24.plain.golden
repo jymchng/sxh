@@ -13,12 +13,12 @@
   · docs sweep       Editing docs/protocol.md               ↳2 (1 running)    5m
 
   Completed
-    … 2 more
+  ∙ calc-mod         idle                                                    58m
+  ∙ flaky test hunt  provider error: rate limited                             1h
 ────────────────────────────────────────────────────────────────────────────────
 ❯ describe a task for a new session
 ────────────────────────────────────────────────────────────────────────────────
-  shift+↑/↓ to reorder      ctrl+j for newline      esc to return
-  ctrl+r to rename          @ to mention            ? to close
-  ctrl+f to find            ctrl+t to pin to top    f1 for all keys
-  alt+↑/↓ to jump groups    alt+1-5 to open
-  ctrl+s to switch views    ctrl+x to stop
+  ctrl+r to rename          ctrl+j to add a line    ctrl+x to stop
+  ctrl+f to find            @ to mention            esc to quit
+  alt+↑/↓ to jump groups    ctrl+t to pin to top    ? to close
+  ctrl+s to switch views    alt+1-5 to open

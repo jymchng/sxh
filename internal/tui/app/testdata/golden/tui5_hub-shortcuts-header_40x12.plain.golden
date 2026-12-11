@@ -1,12 +1,12 @@
+1 awaiting input · 2 working · 2 comple…
+
+  Needs input
 ────────────────────────────────────────
 ❯ describe a task for a new session
 ────────────────────────────────────────
-  ctrl+f to find
-  alt+↑/↓ to jump groups
+  ctrl+f to find            esc to quit
+  alt+↑/↓ to jump groups    ? to close
   ctrl+s to switch views
-  ctrl+j for newline
+  ctrl+j to add a line
   @ to mention
   alt+1-5 to open
-  esc to return
-  ? to close
-  f1 for all keys
