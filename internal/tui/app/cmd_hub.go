@@ -14,6 +14,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -1496,10 +1498,17 @@ func (m *Model) hubModelResolve(name string) (state.ModelInfo, bool) {
 	if info, ok := state.FindModel(cat, "", name); ok {
 		return info, true
 	}
-	if id, ok := ccFamilyModels[strings.ToLower(name)]; ok {
-		if info, ok := state.FindModel(cat, "", id); ok {
+	id := name
+	if full, ok := ccFamilyModels[strings.ToLower(name)]; ok {
+		if info, ok := state.FindModel(cat, "", full); ok {
 			return info, true
 		}
+		id = full
+	}
+	// A Claude model the catalogue does not list (the daemon resolves
+	// its family aliases): it takes effort, at its Claude Code default.
+	if cm, ok := ccprompt.LookupClaudeModel(id); ok {
+		return state.ModelInfo{Model: cm.ID, Display: cm.Name, SupportsEffort: true, DefaultEffort: providers.DefaultEffortFor(cm.ID)}, true
 	}
 	return state.ModelInfo{}, false
 }
@@ -1513,9 +1522,6 @@ func (m *Model) hubModelName(name string) (string, bool) {
 	}
 	if state.ModelCatalog(m.s) == nil {
 		return headerModelName(nil, "", name), true
-	}
-	if id, ok := ccFamilyModels[strings.ToLower(name)]; ok {
-		return headerModelName(nil, "", id), true
 	}
 	return "", false
 }

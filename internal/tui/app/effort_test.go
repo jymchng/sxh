@@ -209,3 +209,25 @@ func TestHubNamesListedModelBeforeATurn(t *testing.T) {
 	f.has("New sessions: gpt-6-luna · ")
 	f.lacks("default model")
 }
+
+// HUB-10: the agents view's /model takes a Claude Code family alias the
+// catalogue does not list (the daemon resolves it) and names the model
+// with its Claude Code default effort (live: `New sessions: Sonnet 5.5 ·
+// medium effort`); an unknown name is refused in Claude Code's words.
+func TestHubModelAliasHeader(t *testing.T) {
+	f := modelFixture(t)
+	f.link.Respond("session.overview", map[string]any{"sessions": []any{}})
+	f.send(tea.WindowSizeMsg{Width: 140, Height: 40})
+	f.m.openHub(false)
+	f.advance(0)
+	f.has("New sessions: gpt-6-luna · high effort")
+	f.typeText("/model sonnet")
+	f.key("enter")
+	f.has("New sessions: Sonnet 5.5 · medium effort", "Model set to sonnet for new sessions from this window (not saved)")
+	f.typeText("/model claude-opus-5-5")
+	f.key("enter")
+	f.has("New sessions: Opus 5.5 · high effort")
+	f.typeText("/model nonesuch")
+	f.key("enter")
+	f.has("Unknown model 'nonesuch'. Type /model  to see options")
+}
