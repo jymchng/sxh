@@ -6416,6 +6416,18 @@
     "status": "done",
     "tests": "internal/tui/app: TestBackgroundCommand, TestCompactRecords, TestGoldenConfig; internal/tui/hub: TestHubCurrentSession; internal/tui/term: TestWrapWordsKeepsHyphenatedWords; internal/tui/app: TestModelOnlySkillAnswer, TestKeybindingsWarningReloadAndCommand"
   },
+  "CMD-91": {
+    "impl": "internal/tui/app/cmd_hub.go (backFromHub resets the 10 s hint; held); internal/tui/app/cmd_footer.go (ValForAgents); internal/tui/hub/hub.go, overview.go (awaiting: the moved session idle after a turn under Needs input; movedNotice)",
+    "notes": "claude 2.1.341 live 2026-12-11 (captures cc-2.1.341/slash-a-l/agents-*.txt); 2.1.337 bundle ize(): agentsHintExpired after k0n=1e4 ms from the REPL screen's mount",
+    "status": "done",
+    "tests": "internal/tui/app: TestAgentsHintBackFromHub, TestFooterForAgentsInAFreshSession; internal/tui/hub: TestHubCurrentSession, TestMovedSessionIdleAwaits"
+  },
+  "CMD-92": {
+    "impl": "internal/tui/dialogs/btw/btw.go (Agents, LeftAgents, Note; ← intent); internal/tui/app/cmd_btw.go (btwAgents, ← gesture into the agents view); internal/tui/hub/footer.go (AgentsRuns shared with the footer)",
+    "notes": "claude 2.1.341 live (agents-btw-bg.txt); 2.1.337 bundle btw pane Re&&e(ZGi,{}), Re = H6()===\"bg\" && !remote",
+    "status": "done",
+    "tests": "internal/tui/dialogs/btw: TestAgentsHint; internal/tui/app: TestBtwAgentsHint"
+  },
   "COMPACT-25": {
     "impl": "internal/history summarize.go, summarize_partial.go, testdata/compact-prompt.txt",
     "notes": "",

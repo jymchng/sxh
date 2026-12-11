@@ -320,15 +320,18 @@ func TestHubCurrentSession(t *testing.T) {
 		t.Errorf("wrapped notice:\n%s", out)
 	}
 
-	// Working: it keeps running; done: nothing more; another client is
-	// attached to a fresh one: it is not ended.
+	// Working or idle after a turn (Needs input, Claude Code 2.1.341
+	// live): it keeps running; stopped or failed (Completed): nothing
+	// more; another client is attached to a fresh one: it is not ended.
 	for _, c := range []struct {
 		e    Entry
 		tail string
 		end  string
 	}{
 		{Entry{SessionID: "me", Name: "n", Intent: "do it now please", Status: StatusRunning, TurnID: "t", AttachedClients: 1, CreatedAt: t0}, "ctrl+c twice to exit and keep it running\n", ""},
-		{Entry{SessionID: "me", Name: "n", Intent: "do it now please", Status: StatusIdle, TurnID: "t", TurnStatus: "COMPLETED", AttachedClients: 1, CreatedAt: t0}, "ctrl+c twice to exit\n", ""},
+		{Entry{SessionID: "me", Name: "n", Intent: "do it now please", Status: StatusIdle, TurnID: "t", TurnStatus: "COMPLETED", AttachedClients: 1, CreatedAt: t0}, "ctrl+c twice to exit and keep it running\n", ""},
+		{Entry{SessionID: "me", Name: "n", Intent: "do it now please", Status: StatusInterrupted, TurnID: "t", TurnStatus: "INTERRUPTED", AttachedClients: 1, CreatedAt: t0}, "ctrl+c twice to exit\n", ""},
+		{Entry{SessionID: "me", Name: "n", Intent: "do it now please", Status: StatusFailed, TurnID: "t", TurnStatus: "FAILED", AttachedClients: 1, CreatedAt: t0}, "ctrl+c twice to exit\n", ""},
 		{Entry{SessionID: "me", Name: "n", Status: StatusIdle, AttachedClients: 2, CreatedAt: t0}, "ctrl+c twice to exit\n", ""},
 	} {
 		h := New(Options{Intent: true, CanSubmit: true, CameFrom: "me", Moved: true})
@@ -893,5 +896,28 @@ func TestHubDispatchedJobIsAJobAtOnce(t *testing.T) {
 	h.Dispatched("task", "a b c d", t0, "a b c d")
 	if m, ok := key(h, e, "enter").(AttachIntent); !ok || m.SessionID != "task" {
 		t.Fatalf("enter on a task just dispatched: %#v", m)
+	}
+}
+
+// TestMovedSessionIdleAwaits: the session the hub was opened from, idle
+// after a turn, is listed under Needs input (Claude Code 2.1.341 live:
+// `1 awaiting input`, `✻ hi  OK.`); a session reached through a hub, or
+// one dispatched from it, goes to Completed.
+func TestMovedSessionIdleAwaits(t *testing.T) {
+	e := env(term.Unicode)
+	idle := Entry{SessionID: "me", Name: "hi", Intent: "hi", Status: StatusIdle, TurnID: "t", TurnStatus: "COMPLETED", Activity: "OK.", AttachedClients: 1, CreatedAt: t0.Add(-time.Minute)}
+	for _, c := range []struct {
+		moved bool
+		want  string
+	}{{true, "1 awaiting input"}, {false, "1 completed"}} {
+		h := New(Options{Intent: true, CanSubmit: true, CameFrom: "me", Moved: c.moved})
+		h.SetOverview([]Entry{idle}, "", t0, false)
+		out := plain(h.View(e, 120, 30))
+		if !strings.Contains(out, c.want) {
+			t.Errorf("moved %v: want %q:\n%s", c.moved, c.want, out)
+		}
+		if g := h.groupOf(h.entries["me"]); (g == GroupNeedsYou) != c.moved {
+			t.Errorf("moved %v: group %v", c.moved, g)
+		}
 	}
 }

@@ -5,8 +5,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/btw"
 )
 
 // Slash commands a–l as Claude Code 2.1.341 (CMD-84 to CMD-90), checked
@@ -85,5 +89,71 @@ func TestForkEditsIn(t *testing.T) {
 	}
 	if !strings.Contains(forkOwnWorktreeBriefing(repo), "create a new worktree of your own with EnterWorktree") {
 		t.Fatal("briefing text")
+	}
+}
+
+// CMD-91: `← for agents` shows for 10 s from the start and again for
+// 10 s each time the agents view hands the screen back (Claude Code
+// 2.1.341 live: shown 0.8 s after Esc, gone 11.5 s after it).
+func TestAgentsHintBackFromHub(t *testing.T) {
+	agentsHintFor = 10 * time.Second
+	t.Cleanup(func() { agentsHintFor = 0 })
+	f := tui5Fixture(t)
+	f.route(router{"session.overview": okv(map[string]any{"sessions": []any{}})})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.has("← for agents")
+	f.advance(agentsHintFor + time.Second)
+	f.lacks("← for agents")
+	f.key("left")
+	f.key("left")
+	f.hub()
+	f.advance(15 * time.Second) // long past the first 10 s
+	f.key("esc")
+	if f.m.hub() != nil {
+		t.Fatal("esc did not leave the hub")
+	}
+	f.has("← for agents")
+	f.advance(agentsHintFor - time.Second)
+	f.has("← for agents")
+	f.advance(2 * time.Second)
+	f.lacks("← for agents")
+}
+
+// CMD-92: the /btw pane ends its footer with `← for agents`, never
+// expiring, once the agents view opened in this client (Claude Code
+// 2.1.341: the background service holds the session), and ← there
+// leads to the agents view.
+func TestBtwAgentsHint(t *testing.T) {
+	f := hubFixture(t)
+	open := func() *btw.Panel {
+		p := btw.New("", "q", false)
+		p.Finish("short", "m", "")
+		f.m.dlg.Push(p)
+		f.advance(0)
+		return p
+	}
+	f.advance(time.Minute)
+	p := open()
+	if !strings.HasSuffix(strings.TrimSpace(f.screen()), "c to copy · esc to close") || p.LeftAgents {
+		t.Fatalf("before the agents view:\n%s", f.screen())
+	}
+	f.key("esc")
+	f.key("left")
+	f.key("left")
+	f.hub()
+	f.key("esc")
+	f.advance(time.Minute)
+	open()
+	f.has("c to copy · esc to close · ← 1 agent")
+	// ← twice (sxh's gesture): the pane closes and the agents view opens.
+	f.key("left")
+	f.has("press ← again for the agent list")
+	if f.m.hub() != nil {
+		t.Fatal("one ← opened the hub")
+	}
+	f.key("left")
+	f.hub()
+	if f.m.dlg.Get(btw.ID) != nil {
+		t.Fatal("the pane is still open")
 	}
 }

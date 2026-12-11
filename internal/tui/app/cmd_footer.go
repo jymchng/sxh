@@ -36,6 +36,9 @@ const footerCtx keymap.Context = "footer"
 
 const leftWindow = 3 * time.Second
 
+// leftAgainText is the first ←'s hint (HUB-01).
+const leftAgainText = "press ← again for the agent list"
+
 // footState is the footer's per-model state (feature[T]).
 type footState struct {
 	focus *hub.Focus // nil: the composer has the focus
@@ -161,10 +164,14 @@ func init() {
 		return ""
 	})
 	RegisterStatusValue(hub.ValForAgents, func(m *Model) string {
-		// Claude Code 2.1.339 shows `← for agents` for the first 10 s of
-		// every session, other sessions or not (isolated config, 160
-		// columns: `⏵⏵ auto mode on (shift+tab to cycle) · ← for agents`).
-		// sxh's leftArrowOpensAgents preference can turn the hint off.
+		// Claude Code shows `← for agents` for 10 s from the moment the
+		// session's screen mounts, other sessions or not: at start, and
+		// again each time the agents view hands the screen back
+		// (backFromHub). A prompt does not hide it (2.1.337 ize():
+		// agentsHintExpired after k0n=1e4 ms; 2.1.341 live: shown 2 s
+		// after start until ~10 s, shown 0.8 s after Esc from the agents
+		// view, gone 11.5 s after it). sxh's leftArrowOpensAgents
+		// preference can turn the hint off.
 		if st := foot(m); m.now.Before(st.showUntil) && m.leftOpensAgents() {
 			return "1"
 		}
@@ -368,7 +375,7 @@ func (m *Model) leftPressed() composer.Result {
 		return composer.Result{Handled: true}
 	}
 	st.leftAt = m.now
-	return composer.Result{Handled: true, Toast: "press ← again for the agent list", ToastFor: leftWindow}
+	return composer.Result{Handled: true, Toast: leftAgainText, ToastFor: leftWindow}
 }
 
 // focusFooter focuses the first footer part (the pill, else the panel's

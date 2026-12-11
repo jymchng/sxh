@@ -320,3 +320,51 @@ func TestPaneLayout341(t *testing.T) {
 		t.Fatalf("arrows: %q / %q", first, last)
 	}
 }
+
+// TestAgentsHint: while Claude Code's background service holds the
+// session, the pane's footer ends with the agents hint (2.1.341 live:
+// `c to copy · f to fork · esc to close · ← for agents`), the count
+// form keeps its colours, Note replaces the whole footer, and ← reports
+// Agents only when LeftAgents is set.
+func TestAgentsHint(t *testing.T) {
+	foot := func(p *Panel, w int) []string {
+		lines := p.View(env(), w, 100)
+		var rows []string
+		for _, l := range lines[len(lines)-2:] {
+			rows = append(rows, term.StripANSI(l))
+		}
+		return rows
+	}
+	p := answered("q", "short", 24)
+	p.Agents = []Seg{{"← for agents", theme.Subtle}}
+	if got := foot(p, 100)[1]; got != "  c to copy · f to fork · esc to close · ← for agents" {
+		t.Errorf("for agents: %q", got)
+	}
+	if got := term.StripANSI(p.Hint(env())); got != "c to copy · f to fork · esc to close · ← for agents" {
+		t.Errorf("hint: %q", got)
+	}
+	p.Agents = []Seg{{"← ", theme.Subtle}, {"2", theme.Warning}, {" agents", theme.Subtle}}
+	if got := foot(p, 100)[1]; got != "  c to copy · f to fork · esc to close · ← 2 agents" {
+		t.Errorf("count: %q", got)
+	}
+	if h := p.Hint(env()); !strings.Contains(h, env().Theme.Render(theme.Warning, "2")) {
+		t.Errorf("count colour: %q", h)
+	}
+	// Narrow: the hint wraps as prose.
+	if got := foot(p, 44); got[0] != "  c to copy · f to fork · esc to close · ←" || got[1] != "  2 agents" {
+		t.Errorf("wrapped: %q", got)
+	}
+	p.Note = "press ← again for the agent list"
+	if got := foot(p, 100)[1]; got != "  press ← again for the agent list" {
+		t.Errorf("note: %q", got)
+	}
+	if ok, cmd := p.HandleKey(env(), tea.KeyPressMsg{Code: tea.KeyLeft}); !ok || cmd != nil {
+		t.Errorf("← without LeftAgents: %v %v", ok, cmd)
+	}
+	p.LeftAgents = true
+	if ok, cmd := p.HandleKey(env(), tea.KeyPressMsg{Code: tea.KeyLeft}); !ok || cmd == nil {
+		t.Fatal("← not taken")
+	} else if _, isAgents := cmd().(Agents); !isAgents {
+		t.Errorf("← intent: %#v", cmd())
+	}
+}

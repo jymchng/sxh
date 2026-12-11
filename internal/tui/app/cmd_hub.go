@@ -44,6 +44,12 @@ type hubState struct {
 	// background` notice (Claude Code shows it for the session the
 	// client started in only).
 	viaHub map[string]bool
+	// held: the agents view opened in this client (or it started in
+	// one): Claude Code's session is then held by its background
+	// service, and the /btw pane shows `← for agents` and takes ← to
+	// the agents view (2.1.337 btw pane: Re = Gt() && !sr(), Gt() is
+	// H6()==="bg").
+	held bool
 	// jobAttached is the shell job session this client attached to as
 	// controller for its open output view ("" when none).
 	jobAttached string
@@ -177,6 +183,7 @@ func (m *Model) openHub(root bool) {
 		return
 	}
 	m.unfocusFooter()
+	hubUI(m).held = true
 	title := m.s.Info().Name
 	if title == "" {
 		title = m.s.ID()
@@ -416,6 +423,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			return quit
 		}
 		m.dlg.Remove(hub.ID)
+		m.backFromHub()
 		return nil
 	case hub.OpenJobIntent:
 		return m.openJob(r.SessionID, r.ShellID)
@@ -433,9 +441,13 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 		child := r.ChildID
 		if r.RootID == m.s.ID() {
 			m.dlg.Remove(hub.ID)
+			m.backFromHub()
 			return m.viewChild(child)
 		}
-		return m.switchTo(r.RootID, func(m *Model) tea.Cmd { return m.viewChild(child) })
+		return m.switchTo(r.RootID, func(m *Model) tea.Cmd {
+			m.backFromHub()
+			return m.viewChild(child)
+		})
 	case hub.TreeIntent:
 		id := r.SessionID
 		return async(func() func(*Model) tea.Cmd {
@@ -1293,6 +1305,7 @@ func (m *Model) attachFromHub(id string) tea.Cmd {
 	}
 	if id == m.s.ID() {
 		m.dlg.Remove(hub.ID)
+		m.backFromHub()
 		return nil
 	}
 	st := hubUI(m)
@@ -1300,7 +1313,19 @@ func (m *Model) attachFromHub(id string) tea.Cmd {
 		st.viaHub = map[string]bool{}
 	}
 	st.viaHub[id] = true
-	return m.switchTo(id, nil)
+	return m.switchTo(id, func(m *Model) tea.Cmd {
+		m.backFromHub()
+		return nil
+	})
+}
+
+// backFromHub runs when the agents view hands the screen back to a
+// session: Claude Code mounts the session's screen again, and its
+// `← for agents` footer hint shows for 10 s from there (2.1.337 ize():
+// agentsHintExpired after k0n=1e4 ms; 2.1.341 live: shown 0.8 s after
+// Esc, gone 11.5 s after it).
+func (m *Model) backFromHub() {
+	foot(m).showUntil = m.now.Add(agentsHintFor)
 }
 
 // switchTo attaches to session id and shows it; the current session is

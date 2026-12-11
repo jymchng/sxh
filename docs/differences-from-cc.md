@@ -641,6 +641,12 @@ Commands a–l against Claude Code 2.1.341, checked live side by side
 - **`/list-agents`** lists every session of the daemon (D13).
 - **`/heapdump`** writes a Go heap profile (`.pprof`) with Go's memory
   lines where Claude Code writes a V8 `.heapsnapshot`.
+- **← into the agents view** takes two presses within 3 s in sxh, from
+  the prompt and from the `/btw` pane (`press ← again for the agent
+  list`, HUB-01); Claude Code opens it on one solo ← and asks for a
+  second (`Ambiguous ←, press again to detach`) only right after
+  attaching. The `← for agents` hint, its timing and the `/btw` pane's
+  agents hint are Claude Code's (CMD-91, CMD-92).
 
 ## 10. Built from a best guess (owner decision, 2026-12-09)
 
