@@ -1,0 +1,45 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82                                                                   
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing                                                       
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+
+▎ Auto mode is now sxh's default permission mode.                                            
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes                                                                      
+
+❯ hello there
+
+● OK.
+
+✻ Dowsed for 1s · done 6:50 AM
+
+❯ /background
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯                                  
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)                                  

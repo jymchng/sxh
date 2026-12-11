@@ -1817,7 +1817,7 @@ and was checked live.
   the source's checkout; a fork of a session in the main checkout
   carries a briefing note to its model.
 - sxh before: the chip on every fork. Now as Claude Code (CMD-85).
-  Tests: `TestForkTellsTheModelHowToReachTheCopy`,
+  Tests: `TestForkEditsIn`, `TestForkTellsTheModelHowToReachTheCopy`,
   `TestForkInBackgroundWithPrompt`.
 
 ### /goal

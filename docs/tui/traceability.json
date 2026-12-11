@@ -6378,7 +6378,7 @@
     "impl": "internal/tui/app/cmd_branch.go (user-given title only, inlineCode style, forkEditsIn chip, forkOwnWorktreeBriefing); internal/history/rewind.go (ForkOptions.Briefing, name_source user); internal/server/routes_history.go (session.fork briefing, feature session_fork_briefing); docs/protocol/history.md",
     "notes": "checked live side by side against claude 2.1.341 on 2026-12-11; captures docs/cc-parity/captures/cc-2.1.341/slash-a-l/",
     "status": "done",
-    "tests": "internal/tui/app: TestGoldenBranchResult, TestForkTellsTheModelHowToReachTheCopy, TestForkAndBranchRecords"
+    "tests": "internal/tui/app: TestForkEditsIn, TestBranchSwitchesToFork, TestGoldenBranchResult, TestForkTellsTheModelHowToReachTheCopy, TestForkAndBranchRecords"
   },
   "CMD-86": {
     "impl": "internal/tui/app/host.go (keep the user title, UserNamed, record /clear after the swap)",

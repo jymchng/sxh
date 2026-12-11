@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -46,5 +48,42 @@ func TestEffortSliderBold(t *testing.T) {
 	raw := strings.Join(lines, "\n")
 	if !strings.Contains(raw, "\x1b[1m▲") && !strings.Contains(raw, "1m▲") {
 		t.Fatalf("▲ not bold: %q", raw)
+	}
+}
+
+// CMD-85: where a /fork edits decides the chip and the briefing: no
+// repository, the main checkout (own worktree, briefed), a linked
+// worktree or isolation off (this checkout, chip).
+func TestForkEditsIn(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	plain := t.TempDir()
+	if got := forkEditsIn(plain, false); got != forkNoRepo {
+		t.Fatalf("plain dir: %d", got)
+	}
+	repo := t.TempDir()
+	git := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	git(repo, "init", "-q")
+	git(repo, "commit", "-q", "--allow-empty", "-m", "x")
+	if got := forkEditsIn(repo, false); got != forkOwnWorktree {
+		t.Fatalf("main checkout: %d", got)
+	}
+	if got := forkEditsIn(repo, true); got != forkThisTree {
+		t.Fatalf("isolation off: %d", got)
+	}
+	wt := filepath.Join(t.TempDir(), "wt")
+	git(repo, "worktree", "add", "-q", wt)
+	if got := forkEditsIn(wt, false); got != forkThisTree {
+		t.Fatalf("linked worktree: %d", got)
+	}
+	if !strings.Contains(forkOwnWorktreeBriefing(repo), "create a new worktree of your own with EnterWorktree") {
+		t.Fatal("briefing text")
 	}
 }

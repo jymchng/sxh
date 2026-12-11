@@ -15,6 +15,6 @@
   ctrl+t to toggle tasks · needs todos
   backslash (\) then enter to add a line
   ctrl+shift+_ to undo
-  ctrl+v to paste images · needs image_input
+  ctrl+z to suspend
 
   ←/→ to switch · esc to close
