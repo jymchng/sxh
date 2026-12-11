@@ -549,7 +549,7 @@ var hubCommandNames = map[string]bool{"model": true, "effort": true, "fast": tru
 func (h *Hub) SetAgents(list []composer.Mention) { h.agents, h.agentsSet = list, true }
 
 // SetLive says whether the global event feed drives the refreshes
-// (HUB-17): the header then says `live` instead of the poll interval.
+// (HUB-17): the counts line then drops `refreshing every 2s`.
 func (h *Hub) SetLive(on bool) { h.o.Live = on }
 
 // WantsAgents reports that the agent list was not read yet.

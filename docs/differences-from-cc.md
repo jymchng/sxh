@@ -645,6 +645,11 @@ Commands a–l against Claude Code 2.1.341, checked live side by side
   ←, HUB-01), but sxh tells a solo ← from a burst by timing: bubbletea
   hands it one key at a time, so a ← waits 8 ms for another key of the
   same terminal read (Claude Code sees the read itself).
+- **The agents view header** is Claude Code 2.1.341's (HUB-16), with
+  sxh-daemon's version after sxh's, and `refreshing every 2s` or
+  `sxh-daemon unreachable: …` on the counts line while the daemon's
+  feed is down (Claude Code has no daemon). `/mode` and `/isolate` in the
+  view are sxh's (their choice shows in the notice, not the header).
 
 Commands m–z against Claude Code 2.1.341, checked live side by side
 (2026-12-11, commands-audit.md §13). What still differs, and why (owner

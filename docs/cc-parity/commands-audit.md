@@ -1731,6 +1731,47 @@ and was checked live.
   `TestGoldenBranchResult`, `TestBranchSwitchesToFork`,
   `TestForkAndBranchRecords`.
 
+### Agents view header, and /model, /effort, /fast in the agents view
+- Claude Code 2.1.341, live (`hub-header.txt`): from 70 columns the logo
+  beside three dim lines after the bold product: `Claude Code v2.1.341`,
+  `New sessions: Opus 5.5 · medium effort · <cwd>`, `1 awaiting input`.
+  The cwd takes its own row when it does not fit (80x24: four lines);
+  below 70 columns no logo; with few rows (100x16) only the counts
+  (bundle 2.1.337 `Zs`: rows − 12 − live rows − (2 per section − 1) < 3).
+  The line shortens to `Opus 5.5 · medium effort`, then `Opus 5.5`
+  (`Uf`). The effort is the new sessions' (`/effort` in the view, else
+  the saved one, else the model's default; none for a model without
+  effort), ` · ultracode` when new sessions start in it.
+- sxh showed `sxh agents · sxh v… · sxh-daemon v…`, `new: claude-opus-5-5
+  · default effort · auto · <ws> · new worktree` and `1 awaiting input ·
+  live`. Now Claude Code's: logo, bold `sxh` with the dim versions,
+  `New sessions: Opus 5.5 · medium effort · <ws>`, the counts (only
+  `refreshing every 2s` or `sxh-daemon unreachable` while sxh-daemon's
+  feed is down).
+- In the view, `/effort <level>` → `Effort set to low for new sessions
+  from this window (not saved)`; `/effort default` (or `auto`) → `Effort
+  for new sessions reset to medium`; a bad level → `Unknown effort 'x'.
+  Use low, medium, high, xhigh, max, or default` (the text stays);
+  `/model sonnet` → `Model set to sonnet for new sessions from this
+  window (not saved)` and `New sessions: Sonnet 5.5 · medium effort`;
+  `/model default` → `Model for new sessions reset to Opus 5.5`; a bad
+  name → `Unknown model 'x'. Type /model  to see options` (two spaces).
+  Without an argument `/model`, `/effort` and `/fast` open a rounded
+  picker in place of the input and footer: bold title, dim `for new
+  sessions from this window · not saved`, the rows (cursor on the
+  current one, in the suggestion colour), `default · Reset to configured
+  default`, a blank row, dim `↑/↓ to navigate · enter to select · esc to
+  close`; Esc closes it silently. sxh's said `new sessions use … ·
+  /model <name> changes it`, `next sessions: …` and `/effort low | … |
+  auto`, and had no `/fast`; now Claude Code's, and a dispatched session
+  gets the chosen fast mode (`session.fast_mode`). The `/model` picker
+  lists the provider's models (owner decision, differences §9).
+- Shift+Tab in the view changes nothing in Claude Code; sxh neither.
+- Requirements HUB-10, HUB-16. Tests: `TestHubHeaderAsClaudeCode`,
+  `TestHubModelEffortCommands`, `TestHubPickers` (internal/tui/hub),
+  `TestHubModelAliasHeader`, `TestHubNamesListedModelBeforeATurn`
+  (internal/tui/app).
+
 ### /btw
 - Menu: `Ask a side question without interrupting Claude`, hint
   `[question]`. No argument: `Usage: /btw <your question>`.

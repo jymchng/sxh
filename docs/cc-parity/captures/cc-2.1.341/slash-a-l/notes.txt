@@ -183,3 +183,11 @@ table is readable; the logic is read from 2.1.337, whose strings match):
   keeps the old row (`start the server  Done.`) as in Claude Code's k3.
   The header names the session's model after /clear (`claude-opus-5-5`;
   before the fix `default model`, while Claude Code shows `Opus 5.5`).
+- hub-header.txt (2026-12-11): the agents view header and /model,
+  /effort, /fast in the agents view, Claude Code 2.1.341 (session a1)
+  then sxh after the change (h1): `New sessions: Opus 5.5 · medium
+  effort · <ws>` beside the logo, the cwd on its own row at 80x24, no
+  logo below 70 columns, the counts only at 100x16; the notices of each
+  command; the picker (same rows, colours and positions in both). sxh's
+  /model picker lists its catalogue (claude-opus-5-5 only here), Claude
+  Code its aliases (owner decision, differences §9).
