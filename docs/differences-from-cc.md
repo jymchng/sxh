@@ -649,7 +649,19 @@ Commands a–l against Claude Code 2.1.341, checked live side by side
   sxh-daemon's version after sxh's, and `refreshing every 2s` or
   `sxh-daemon unreachable: …` on the counts line while the daemon's
   feed is down (Claude Code has no daemon). `/mode` and `/isolate` in the
-  view are sxh's (their choice shows in the notice, not the header).
+  view are sxh's (their choice shows in the notice, not the header),
+  typed only: the "/" menu lists Claude Code's commands. In the view,
+  `/login` and `/logout` are refused like other session commands
+  (account commands are not wired, §6); Claude Code opens its login
+  dialog or signs out.
+- **Ctrl+X twice on the session the agents view came from** removes it
+  from the view as Claude Code 2.1.341 does, and Esc then prints `Your
+  session moved to the background. Resume it with: sxh --resume <id>`
+  with the session's own id, which resumes it (Claude Code prints its
+  background job's id, which `--resume` does not find).
+- **Below 12 rows or 40 columns** sxh shows "Terminal too small" in
+  the agents view as everywhere else (TERM-11); Claude Code 2.1.341
+  still draws the view, the paragraph and the input at 100x8.
 - **`/add-dir`** loads the skills, commands and agents of the folder it
   adds as Claude Code 2.1.341 does (CMD-114 to CMD-117); the `.sxh`
   folders (`.sxh/skills`, `.sxh/commands`, `.sxh/agents`) load beside

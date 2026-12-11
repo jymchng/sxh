@@ -158,11 +158,8 @@ func (h *Hub) noteBands() {
 // there`, and for /config while defaultToAgentsView is on, `Run /config
 // in a session. /config defaultToAgentsView=false stops opening here`.
 func (h *Hub) unavailableCommand(name string) string {
-	if h.o.SessionCommand != nil && h.o.SessionCommand(name) {
-		if name == "config" && h.o.DefaultToAgents {
-			return "Run /config in a session. /config defaultToAgentsView=false stops opening here"
-		}
-		return "/" + name + " isn't available in agent view. Open a session and run it there"
+	if name == "config" && h.o.DefaultToAgents {
+		return "Run /config in a session. /config defaultToAgentsView=false stops opening here"
 	}
-	return "/" + name + " is not a hub command · /model /effort /mode /isolate /new /resume"
+	return "/" + name + " isn't available in agent view. Open a session and run it there"
 }

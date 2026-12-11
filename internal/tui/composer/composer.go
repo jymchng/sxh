@@ -82,6 +82,10 @@ type Options struct {
 	Workspace  string            // history is browsed for this workspace first
 	SessionID  string            // recorded with each history entry
 	Commands   func() []MenuItem // slash menu source (the app's command registry)
+	// SlashByName filters the "/" menu as Claude Code 2.1.341's agents
+	// view does: names holding the query, those it starts first, each
+	// part in the menu's own order, the first row selected.
+	SlashByName bool
 	// IsCommand reports whether name (no slash) is a command or alias the
 	// app runs, hidden ones included. Enter on such a name typed in full
 	// runs it as typed even when the menu, which does not list hidden

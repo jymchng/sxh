@@ -133,6 +133,10 @@ type Entry struct {
 	// /clear started (it names the old one).
 	Cleared     bool   `json:"cleared,omitempty"`
 	ClearedFrom string `json:"cleared_from,omitempty"`
+	// Removed: the user removed the session from an agents view while
+	// attached to it and it ran nothing since (session.overview
+	// removed): the hub does not list it unless a client is attached.
+	Removed bool `json:"removed,omitempty"`
 	// fresh marks a session that never got a prompt (set by SetOverview
 	// on a daemon with overview_intent): Claude Code lists it under
 	// Needs input as `send a prompt to start`.
@@ -153,6 +157,11 @@ type Entry struct {
 // MetaHubHolder is the session metadata key ("1") of a session created
 // only to hold an agent hub (`sxh agents`): hubs do not list it.
 const MetaHubHolder = "hub_holder"
+
+// MetaHubRemovedAt is the session metadata key (session.update
+// merge_metadata; the daemon stamps the time) of a session the user
+// removed from an agents view while attached to it.
+const MetaHubRemovedAt = "hub_removed_at"
 
 // Title is the row title: the name, else the description, else the id.
 func (e *Entry) Title() string {

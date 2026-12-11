@@ -508,8 +508,8 @@ func TestHubHelpAndOverlays(t *testing.T) {
 	h.sel = "a" // a finished row
 	kx(h, e, "?")
 	out := plain(h.View(e, 120, 40))
-	for _, want := range []string{"shift+↑/↓ to reorder", "ctrl+r to rename", "ctrl+s to switch views", "ctrl+t to pin to top", "esc to quit",
-		"ctrl+f to find", "ctrl+j for newline", "? to close", "alt+↑/↓ to jump groups", "@ to mention", "ctrl+x to remove",
+	for _, want := range []string{"ctrl+r to rename", "ctrl+s to switch views", "ctrl+t to pin to top", "esc to quit",
+		"ctrl+f to find", "ctrl+j to add a line", "? to close", "alt+↑/↓ to jump groups", "@ to mention", "ctrl+x to remove",
 		"alt+1-5 to open"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("shortcuts lack %q:\n%s", want, out)
@@ -799,16 +799,87 @@ func TestHubNewFormTitleAndRun(t *testing.T) {
 	}
 }
 
-// HUB-10: "/" lists the hub commands; without worktree support /isolate
-// worktree is refused.
+// HUB-10, Claude Code 2.1.341 (live, hub-slash-*.txt): the "/" menu
+// lists the session's commands with their kind, above the input and in
+// place of the footer; /model, /effort and /fast are the view's own; a
+// skill is completed by Enter and started in a new session by the next;
+// any other command is refused with Claude Code's line and stays typed;
+// a name the menu does not know is a task. sxh's /isolate, /mode and /new
+// still run typed.
 func TestHubSlashMenu(t *testing.T) {
-	h, e := newHub(Options{})
+	cmds := []MenuCommand{
+		{Name: "my-skill", Kind: "skill", Description: "Mine.", Dispatch: true, Scope: "project"},
+		{Name: "add-dir", Description: "Add a working directory"},
+		{Name: "batch", Kind: "skill", Description: "Plan a large change", Dispatch: true},
+		{Name: "effort", Description: "Set the effort level"},
+		{Name: "help", Description: "Show help and available commands"},
+		{Name: "model", Description: "Set the AI model"},
+		{Name: "a-very-long-skill-name-for-width-test", Kind: "skill", Description: "Width test skill.", Dispatch: true},
+	}
+	h, e := newHub(Options{CanSubmit: true, Commands: func() []MenuCommand { return cmds }})
 	typeIn(h, e, "/")
-	out := plain(h.View(e, 100, 30))
-	for _, want := range []string{"/model", "/effort", "/mode", "/isolate", "/new"} {
+	view := h.View(e, 100, 30)
+	out := plain(view)
+	for _, want := range []string{
+		"  ❯ /my-skill                        skill · Mine.",
+		"    /add-dir                         command · Add a working directory",
+		"    /model                           model · Set model for new sessions from this window (not\n                                     saved)\n",
+		"    …long-skill-name-for-width-test  skill · Width test skill.",
+	} {
 		if !strings.Contains(out, want) {
-			t.Fatalf("menu lacks %s:\n%s", want, out)
+			t.Fatalf("menu lacks %q:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "/isolate") || strings.Contains(out, "for shortcuts") {
+		t.Fatalf("menu lists sxh's own commands or keeps the footer:\n%s", out)
+	}
+	// Under the menu an empty row, the input between its rules, and the
+	// footer's row empty.
+	row := func(i int) string { return strings.TrimSpace(plain([]string{view[len(view)-i]})) }
+	if tail := plain(view[len(view)-6:]); !strings.HasPrefix(row(6), "/") || row(5) != "" || !strings.HasPrefix(row(4), "─") || row(1) != "" {
+		t.Fatalf("the menu is not above the input:\n%s", tail)
+	}
+	// Names holding the query, those it starts first; the first row
+	// selected (live: `/x` lists /context, /exit, /export, /sandbox).
+	h.in.Clear()
+	typeIn(h, e, "/e")
+	out = plain(h.View(e, 100, 30))
+	if i, j := strings.Index(out, "❯ /effort"), strings.Index(out, "…long-skill-name"); i < 0 || j < i || strings.Contains(out, "/batch") || strings.Contains(out, "/add-dir") {
+		t.Fatalf("/e:\n%s", out)
+	}
+	// More matches than rows: cut with "…" and `↓ N more`.
+	many := append([]MenuCommand{}, cmds...)
+	for _, n := range []string{"aa", "ab", "ac", "ad", "ae", "af", "ag", "ah", "ai", "aj", "ak", "al", "am", "an"} {
+		many = append(many, MenuCommand{Name: n, Description: strings.Repeat("long words ", 12)})
+	}
+	g, _ := newHub(Options{CanSubmit: true, Commands: func() []MenuCommand { return many }})
+	typeIn(g, e, "/")
+	if out := plain(g.View(e, 100, 30)); !strings.Contains(out, "long words long w…\n") || !strings.Contains(out, "more\n\n─") {
+		t.Fatalf("many:\n%s", out)
+	}
+	// A refused command stays typed, with Claude Code's line.
+	h.in.Clear()
+	typeIn(h, e, "/help")
+	if m := kx(h, e, "enter"); m != nil {
+		t.Fatalf("/help emitted %#v", m)
+	}
+	if out := plain(h.View(e, 100, 30)); !strings.Contains(out, "/help isn't available in agent view. Open a session and run it there") || h.in.Value() != "/help" {
+		t.Fatalf("refusal: %q\n%s", h.in.Value(), out)
+	}
+	// A skill: Enter completes it, Enter again dispatches it.
+	h.in.Clear()
+	typeIn(h, e, "/bat")
+	if m := kx(h, e, "enter"); m != nil || h.in.Value() != "/batch" {
+		t.Fatalf("first enter: %#v %q", m, h.in.Value())
+	}
+	m := kx(h, e, "enter")
+	if d, ok := m.(DispatchIntent); !ok || d.Command != "batch" || d.Text != "/batch" {
+		t.Fatalf("second enter: %#v", m)
+	}
+	// An unknown name is a task.
+	typeIn(h, e, "/nothing-like-it")
+	if d, ok := kx(h, e, "enter").(DispatchIntent); !ok || d.Text != "/nothing-like-it" || d.Command != "" {
+		t.Fatalf("unknown name: %#v", d)
 	}
 	h.in.Clear()
 	typeIn(h, e, "/isolate worktree")
@@ -1133,5 +1204,13 @@ func TestHubRenameStartsEmptyForADerivedName(t *testing.T) {
 	kx(h, e, "ctrl+r")
 	if h.ren.Value() != "my name" {
 		t.Fatalf("overview user name: %q", h.ren.Value())
+	}
+}
+
+// HUB-10: the "/" menu wraps a description at spaces only, as Claude
+// Code 2.1.341 does (`… before` / `auto-summarizing`).
+func TestHubSlashMenuWrapsAtSpaces(t *testing.T) {
+	if got := wrapSpaces("command · Set how full the context gets before auto-summarizing", 61); len(got) != 2 || got[1] != "auto-summarizing" {
+		t.Fatalf("%q", got)
 	}
 }

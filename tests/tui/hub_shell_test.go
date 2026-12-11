@@ -40,7 +40,7 @@ func TestHubShellJobsLikeClaudeCode(t *testing.T) {
 	// The output is sampled every 2 s, as Claude Code samples it.
 	s = term.WaitFor(func(s harness.Screen) bool { return strings.Contains(rowWith(s, "for i in…"), " tick ") })
 	row := rowWith(s, "for i in…")
-	if !strings.HasPrefix(row, "❯ ") || s.Contains("not dispatched") || s.Contains("  Completed") {
+	if !strings.HasPrefix(row, "❯ ") || s.Contains("not dispatched") || !rowBetween(s, "for i in…", "  Working", "  Completed") {
 		t.Fatalf("the running job row:\n%s", s.Framed())
 	}
 	if strings.ContainsAny(s.String(), "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏") || strings.Contains(row, "idle") {
@@ -112,4 +112,13 @@ func rowWith(s harness.Screen, text string) string {
 		}
 	}
 	return ""
+}
+
+// rowBetween reports whether the row holding text comes after the
+// section header above and before the one below (absent counts as the
+// end of the screen).
+func rowBetween(s harness.Screen, text, above, below string) bool {
+	all := s.String()
+	a, r, b := strings.Index(all, above), strings.Index(all, text), strings.Index(all, below)
+	return a >= 0 && r > a && (b < 0 || r < b)
 }

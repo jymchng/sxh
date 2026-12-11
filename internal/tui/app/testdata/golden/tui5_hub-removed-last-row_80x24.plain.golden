@@ -1,3 +1,4 @@
+
 ▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  New sessions: default model · high effort · /home/dev/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  1 awaiting input · 2 working · 1 completed · refreshing every …
@@ -17,8 +18,7 @@
 
 
 
-
 ────────────────────────────────────────────────────────────────────────────────
 ❯ describe a task for a new session
 ────────────────────────────────────────────────────────────────────────────────
-  enter to return · space to reply · ? for shortcuts
+  enter to return · space to reply · ctrl+x to remove · ? for shortcuts

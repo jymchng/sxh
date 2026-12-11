@@ -520,23 +520,60 @@ func TestCursorOnInputRowWithHint(t *testing.T) {
 	}
 }
 
-// Ctrl+X on the session the user came from never arms a removal that the
-// app refuses: an idle one says so at once, and a second press does not
-// remove it.
-func TestStopOnCameFromSessionNeverArchives(t *testing.T) {
+// HUB-12, Claude Code 2.1.341 (live, hub-remove-own.txt): Ctrl+X works on
+// the session the view was opened from too. The first press arms it
+// (`ctrl+x to confirm`), the second asks the app to remove it; once the
+// app removed it the row leaves, nothing is attached any more, and Esc
+// leaves sxh naming the session to resume.
+func TestStopOnCameFromSessionRemovesIt(t *testing.T) {
 	e := env(term.Unicode)
-	h := New(Options{CanSubmit: true, CameFrom: "a", CameFromTitle: "idle one"})
+	h := New(Options{CanSubmit: true, CameFrom: "a", CameFromTitle: "idle one", Attached: "a"})
 	h.SetOverview(entries(), "", t0, false)
 	if h.Selected() != "a" {
 		t.Fatalf("selected %q", h.Selected())
 	}
-	for i := 0; i < 2; i++ {
-		if m := key(h, e, "ctrl+x"); m != nil {
-			t.Fatalf("ctrl+x #%d on the attached session emitted %#v", i+1, m)
-		}
+	if out := plain(h.View(e, 100, 24)); !strings.Contains(out, "enter to return · space to reply · ctrl+x to remove · ? for shortcuts") {
+		t.Fatalf("footer of the attached session:\n%s", out)
 	}
-	if !strings.Contains(strings.Join(h.View(e, 80, 24), "\n"), "cannot remove the session you are attached to") {
-		t.Fatal("no refusal hint on the attached session")
+	if m := key(h, e, "ctrl+x"); m != nil {
+		t.Fatalf("ctrl+x #1 on an idle attached session emitted %#v", m)
+	}
+	if out := plain(h.View(e, 100, 24)); !strings.Contains(out, "ctrl+x again to remove") || !strings.Contains(out, "ctrl+x to confirm") {
+		t.Fatalf("first press did not arm:\n%s", out)
+	}
+	m := key(h, e, "ctrl+x")
+	if d, ok := m.(DeleteIntent); !ok || d.SessionID != "a" {
+		t.Fatalf("ctrl+x #2 emitted %#v, want DeleteIntent for a", m)
+	}
+	h.RemovedOwn("a")
+	es := entries()
+	h.SetOverview(es, "", t0, false) // the overview may still list it
+	if out := plain(h.View(e, 100, 24)); strings.Contains(out, es[0].Name) || strings.Contains(out, "enter to return") {
+		t.Fatalf("the removed session is still listed:\n%s", out)
+	}
+	if l, ok := key(h, e, "esc").(LeaveIntent); !ok || !l.Quit || l.Removed != "a" {
+		t.Fatalf("esc after the removal: %#v", l)
+	}
+}
+
+// Leaving sxh from the agents view (Ctrl+C twice, /exit) prints no
+// resume line (Claude Code 2.1.341, live).
+func TestLeaveFromViewIsSilent(t *testing.T) {
+	e := env(term.Unicode)
+	h := New(Options{CanSubmit: true, CameFrom: "a", Attached: "a"})
+	h.SetOverview(entries(), "", t0, false)
+	h.Interrupt(e)
+	_, cmd := h.Interrupt(e)
+	if cmd == nil {
+		t.Fatal("ctrl+c twice did nothing")
+	}
+	if l, ok := cmd().(LeaveIntent); !ok || !l.Quit || !l.Silent {
+		t.Fatalf("ctrl+c twice: %#v", l)
+	}
+	h, e = newHub(Options{CanSubmit: true, CameFrom: "a", Attached: "a"})
+	typeIn(h, e, "/exit")
+	if l, ok := kx(h, e, "enter").(LeaveIntent); !ok || !l.Quit || !l.Silent {
+		t.Fatalf("/exit: %#v", l)
 	}
 }
 
@@ -596,5 +633,152 @@ func TestPanelApprovalAndLinger(t *testing.T) {
 	}
 	if n := len(PanelRows(f.s, "")); n != 0 {
 		t.Fatalf("PanelRows without a clock keeps %d finished rows", n)
+	}
+}
+
+// HUB-11, Claude Code 2.1.341 (live, hub-footer.txt): the footer starts
+// with the window's permission mode in its colour (nothing in the default
+// mode), a typed task reads `esc twice to clear`, and the first Esc's
+// `esc again to clear` leaves after 800 ms. The ? grid has Claude Code's
+// hints.
+func TestFooterModeAndEsc(t *testing.T) {
+	e := env(term.Unicode)
+	h := New(Options{CanSubmit: true, CameFrom: "a", Attached: "a", Mode: "auto"})
+	h.SetOverview(entries(), "", t0, false)
+	foot := func() string { v := h.View(e, 100, 24); return v[len(v)-1] }
+	if f := foot(); !strings.Contains(f, "\x1b[38;5;220m⏵⏵ auto mode") || !strings.Contains(plain([]string{f}), "⏵⏵ auto mode · enter to return · space to reply · ctrl+x to remove · ? for shortcuts") {
+		t.Fatalf("auto footer: %q", f)
+	}
+	for mode, want := range map[string]string{"plan": "⏸ plan mode · ", "acceptEdits": "⏵⏵ accept edits · ", "bypassPermissions": "⏵⏵ bypass permissions · ", "dontAsk": "⏵⏵ don't ask · ", "default": "  enter to return"} {
+		h.o.Mode = mode
+		if f := plain([]string{foot()}); !strings.Contains(f, want) {
+			t.Errorf("%s footer: %q", mode, f)
+		}
+	}
+	h.o.Mode = "auto"
+	typeIn(h, e, "abcdef")
+	if f := plain([]string{foot()}); !strings.Contains(f, "⏵⏵ auto mode · enter to create · esc twice to clear · ctrl+f to find") {
+		t.Fatalf("typed footer: %q", f)
+	}
+	e.Now = t0
+	key(h, e, "esc")
+	if f := plain([]string{foot()}); strings.TrimSpace(f) != "esc again to clear" {
+		t.Fatalf("after one esc: %q", f)
+	}
+	if next := h.NextFrame(t0); !next.Equal(t0.Add(800 * time.Millisecond)) {
+		t.Fatalf("next frame %v", next)
+	}
+	e.Now = t0.Add(800 * time.Millisecond)
+	if f := plain([]string{foot()}); !strings.Contains(f, "esc twice to clear") {
+		t.Fatalf("after 800 ms: %q", f)
+	}
+	key(h, e, "esc") // a first Esc again: the text stays
+	if h.Input() != "abcdef" {
+		t.Fatalf("a late second esc cleared the task")
+	}
+	key(h, e, "esc")
+	if h.Input() != "" {
+		t.Fatalf("two quick escs kept %q", h.Input())
+	}
+	h.shortcuts = true
+	grid := plain(h.View(e, 100, 24))
+	for _, want := range []string{"ctrl+r to rename", "ctrl+j to add a line", "ctrl+x to remove", "esc to quit", "? to close"} {
+		if !strings.Contains(grid, want) {
+			t.Errorf("grid lacks %q:\n%s", want, grid)
+		}
+	}
+	for _, bad := range []string{"reorder", "f1 for all keys", "for newline", "esc to return"} {
+		if strings.Contains(grid, bad) {
+			t.Errorf("grid has %q:\n%s", bad, grid)
+		}
+	}
+}
+
+// HUB-16: with one session Claude Code 2.1.341 (live,
+// hub-footer-menu.txt) still explains its three sections and keeps the
+// paragraph, the row under its own section's description; a second
+// session gives the plain list.
+func TestHubLoneRowKeepsSections(t *testing.T) {
+	e := env(term.Unicode)
+	one := Entry{SessionID: "b", Name: "second prompt", Status: StatusIdle, TurnID: "t", TurnStatus: "COMPLETED", Activity: "OK.", CreatedAt: t0.Add(-time.Minute)}
+	h := New(Options{Intent: true, CanSubmit: true})
+	h.SetOverview([]Entry{one}, "", t0, false)
+	out := plain(h.View(e, 100, 30))
+	for _, want := range []string{"Needs input\n  Sessions that have a question", "Working\n  Sessions at work", "Completed\n  Finished sessions wait here for you to review\n", "A different way to work with sxh"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("lacks %q:\n%s", want, out)
+		}
+	}
+	if r := rowOf(t, out, "second prompt"); !strings.Contains(r, "OK.") {
+		t.Errorf("row %q", r)
+	}
+	if !strings.Contains(out, "review\n❯ ") || h.Selected() != "b" {
+		t.Errorf("row not under Completed or not selected (%q):\n%s", h.Selected(), out)
+	}
+	two := one
+	two.SessionID, two.Name = "c", "third"
+	h.SetOverview([]Entry{one, two}, "", t0, false)
+	if out := plain(h.View(e, 100, 30)); strings.Contains(out, "Sessions that have a question") || strings.Contains(out, "A different way") {
+		t.Errorf("two rows keep the explanations:\n%s", out)
+	}
+}
+
+// HUB-16: Claude Code 2.1.341's rows by height (live, 100 columns,
+// hub-footer-menu.txt): the screen's first row is empty; a short list
+// keeps its rows and the header gives way from the top (a notice cut in
+// part, or a header with one row left, shows empty rows); one session
+// keeps its sections, the rows above it going first when more than two
+// are missing.
+func TestHubLayoutByHeight(t *testing.T) {
+	e := env(term.Unicode)
+	o := headerOptions()
+	o.Intent, o.CanSubmit, o.CameFrom, o.Moved = true, true, "a", true
+	h := New(o)
+	h.SetOverview([]Entry{{SessionID: "a", Name: "first prompt", Status: StatusIdle, TurnID: "t", TurnStatus: "COMPLETED", Activity: "OK.", AttachedClients: 1, NeedsInput: true, CreatedAt: t0.Add(-time.Minute)}}, "", t0, false)
+	top := func(hgt, n int) []string {
+		lines := strings.Split(plain(h.View(e, 100, hgt)), "\n")
+		for i := range lines {
+			lines[i] = strings.TrimSpace(lines[i])
+			if r := []rune(lines[i]); len(r) > 12 {
+				lines[i] = strings.TrimSpace(string(r[:12]))
+			}
+		}
+		return lines[:n]
+	}
+	for _, c := range []struct {
+		hgt  int
+		want string
+	}{
+		{25, "|▄▀▀▀ ▀▄ ▄▀ █|▀▀▄   █   █▀|▀▀▀  ▄▀ ▀▄ ▀||Your session"},
+		{23, "▀▀▄   █   █▀|▀▀▀  ▄▀ ▀▄ ▀||Your session|keep it runn"},
+		{22, "||Your session|keep it runn|"},
+		{20, "Your session|keep it runn||Needs input"},
+		{19, "||Needs input|Sessions tha|❯ ✻ first pr"},
+		{17, "|Needs input|Sessions tha|❯ ✻ first pr||Working|Sessions at||Completed||A different"},
+		{16, "|❯ ✻ first pr||Working|Sessions at||Completed|Finished ses||A different"},
+		{12, "|❯ ✻ first pr||Working||A different"},
+	} {
+		n := strings.Count(c.want, "|") + 1
+		if got := strings.Join(top(c.hgt, n), "|"); got != c.want {
+			t.Errorf("one session at %d rows:\n got %q\nwant %q", c.hgt, got, c.want)
+		}
+	}
+	h.SetOverview([]Entry{
+		{SessionID: "a", Name: "first prompt", Status: StatusIdle, TurnID: "t", TurnStatus: "COMPLETED", Activity: "OK.", AttachedClients: 1, NeedsInput: true, CreatedAt: t0.Add(-time.Minute)},
+		{SessionID: "b", Name: "another task", Status: StatusIdle, TurnID: "t", TurnStatus: "COMPLETED", Activity: "OK.", CreatedAt: t0.Add(-time.Minute)},
+	}, "", t0, false)
+	for _, c := range []struct {
+		hgt  int
+		want string
+	}{
+		{20, "|▄▀▀▀ ▀▄ ▄▀ █|▀▀▄   █   █▀|▀▀▀  ▄▀ ▀▄ ▀||Your session"},
+		{16, "|1 awaiting i||Your session|keep it runn||Needs input"},
+		{14, "|Your session|keep it runn||Needs input"},
+		{12, "||Needs input"},
+	} {
+		n := strings.Count(c.want, "|") + 1
+		if got := strings.Join(top(c.hgt, n), "|"); got != c.want {
+			t.Errorf("two sessions at %d rows:\n got %q\nwant %q", c.hgt, got, c.want)
+		}
 	}
 }

@@ -209,7 +209,9 @@ func TestHubJobWaitsForInputLikeClaudeCode(t *testing.T) {
 	if row := rowWith(s, "read -p 'name?…"); !strings.HasPrefix(row, "❯ ✻ ") || !strings.Contains(row, "  name? ") {
 		t.Fatalf("the waiting job row %q:\n%s", row, s.Framed())
 	}
-	if s.Contains("Working") || !s.Contains("enter to open · space to reply · ctrl+x to remove") {
+	// One session: Claude Code 2.1.341 explains the three sections and
+	// draws the row under its own.
+	if !rowBetween(s, "read -p 'name?…", "Needs input", "  Working") || !s.Contains("enter to open · space to reply · ctrl+x to remove") {
 		t.Fatalf("the waiting job:\n%s", s.Framed())
 	}
 	term.Checkpoint("hub-job-needs-input")
@@ -224,7 +226,7 @@ func TestHubJobWaitsForInputLikeClaudeCode(t *testing.T) {
 	s = term.WaitFor(func(s harness.Screen) bool {
 		return s.Contains("1 working") && strings.Contains(rowWith(s, "read -p 'name?…"), "got bob")
 	})
-	if s.Contains("Needs input") || s.Contains("awaiting input") {
+	if !rowBetween(s, "read -p 'name?…", "  Working", "  Completed") || s.Contains("awaiting input") {
 		t.Fatalf("after the reply:\n%s", s.Framed())
 	}
 	term.Send(harness.KeyEsc)

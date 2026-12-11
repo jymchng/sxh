@@ -765,6 +765,15 @@ func printExitLine(w io.Writer, info app.ExitInfo) {
 		fmt.Fprint(w, backgroundedText(runtimedir.SessionShort(info.SessionID)))
 		return
 	}
+	if info.Removed {
+		// Ctrl+X twice on the session the agents view was opened from,
+		// then Esc: Claude Code 2.1.341's line, plain, after a blank one.
+		fmt.Fprint(w, removedText(info.SessionID))
+		return
+	}
+	if info.NoResume {
+		return // left from the agents view: Claude Code prints nothing
+	}
 	cmd := "sxh --resume " + info.SessionID
 	if info.Active {
 		cmd += " (still running)"
@@ -784,6 +793,12 @@ func printExitLine(w io.Writer, info app.ExitInfo) {
 		}
 		fmt.Fprintln(w, ln)
 	}
+}
+
+// removedText is what sxh prints when it is left after the user removed
+// its session from the agents view.
+func removedText(id string) string {
+	return "\nYour session moved to the background. Resume it with: sxh --resume " + id + "\n"
 }
 
 // keepsRunning is `2 processes and 1 agent keep running in sxh-daemon`

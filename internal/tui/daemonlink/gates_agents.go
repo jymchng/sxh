@@ -41,6 +41,10 @@ const (
 	// GateOverviewIntent: session.overview entries carry the session's
 	// first prompt (intent), the label of an unnamed row (HUB-29).
 	GateOverviewIntent Gate = "overview_intent" // feature overview_intent
+	// GateOverviewRemoved: session.update merge_metadata hub_removed_at
+	// marks the attached session removed from an agents view, and
+	// session.overview flags it removed (Ctrl+X twice on it, HUB-12).
+	GateOverviewRemoved Gate = "overview_removed" // feature overview_removed
 )
 
 func init() {
@@ -69,4 +73,5 @@ func init() {
 	RegisterGate(GateShellAsync, nil)
 	RegisterGate(GateShellTerminal, []string{"session.shell_output", "session.shell_input"})
 	RegisterGate(GateOverviewIntent, nil)
+	RegisterGate(GateOverviewRemoved, []string{"session.update"})
 }

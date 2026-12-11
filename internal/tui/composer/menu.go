@@ -190,6 +190,37 @@ func (m *Model) MenuOpen() bool {
 	return false
 }
 
+// MenuEntry is a row of the open "/" menu for a caller that draws the
+// menu itself (the agents view): the label as typed ("/name" or
+// "/name (alias)") and the command.
+type MenuEntry struct {
+	Label string
+	Item  MenuItem
+}
+
+// SlashMenuRows returns the rows of the open "/" menu and the selected
+// one (-1: none); ok is false when no "/" menu is open.
+func (m *Model) SlashMenuRows() (rows []MenuEntry, sel int, ok bool) {
+	if !m.MenuOpen() {
+		return nil, -1, false
+	}
+	t := m.activeToken()
+	if t.kind != menuSlash {
+		return nil, -1, false
+	}
+	all := m.rowsFor(t)
+	for _, r := range all {
+		if r.slash != nil {
+			rows = append(rows, MenuEntry{Label: r.label, Item: *r.slash})
+		}
+	}
+	sel = -1
+	if len(rows) > 0 && !m.noSelection(t, all) {
+		sel = clamp(m.menuSel, 0, len(rows)-1)
+	}
+	return rows, sel, true
+}
+
 // CloseMenu hides the menu and keeps the text. Editing the draft reopens
 // it.
 func (m *Model) CloseMenu() { m.menuDismissed = true }
@@ -261,6 +292,19 @@ func (m *Model) slashMatches(t token) []slashMatch {
 		}
 		items = pre
 	}
+	if m.opts.SlashByName {
+		var pre, sub []slashMatch
+		q := strings.ToLower(t.query)
+		for _, it := range unfilteredOrder(items) {
+			switch n := strings.ToLower(it.Name); {
+			case strings.HasPrefix(n, q):
+				pre = append(pre, slashMatch{item: it})
+			case strings.Contains(n, q):
+				sub = append(sub, slashMatch{item: it})
+			}
+		}
+		return append(pre, sub...)
+	}
 	return rankSlash(t.query, items)
 }
 
@@ -299,7 +343,7 @@ func (m *Model) noSelection(t token, rows []menuRow) bool {
 		// selects the first row.
 		return !m.mentions.selectFirst
 	}
-	if t.kind != menuSlash || t.query == "" || rows[0].slash == nil {
+	if t.kind != menuSlash || t.query == "" || rows[0].slash == nil || m.opts.SlashByName {
 		return false
 	}
 	return !selectsFirst(t.query, *rows[0].slash)

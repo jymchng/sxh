@@ -1,3 +1,4 @@
+
 ▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  New sessions: default model · high effort · /home/dev/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  1 awaiting input · 2 working · 2 completed · refreshing every 2s
@@ -31,10 +32,9 @@
 
 
 
-
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ describe a task for a new session
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ctrl+f to find            ctrl+j for newline    esc to return
-  alt+↑/↓ to jump groups    @ to mention          ? to close
-  ctrl+s to switch views    alt+1-5 to open       f1 for all keys
+  ctrl+f to find            ctrl+j to add a line    esc to quit
+  alt+↑/↓ to jump groups    @ to mention            ? to close
+  ctrl+s to switch views    alt+1-5 to open

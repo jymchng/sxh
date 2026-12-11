@@ -1,12 +1,12 @@
 ────────────────────────────────────────
 ❯ describe a task for a new session
 ────────────────────────────────────────
-  shift+↑/↓ to reorder
-  ctrl+r to rename
-  ctrl+f to find
+  ctrl+r to rename          esc to quit
+  ctrl+f to find            ? to close
   alt+↑/↓ to jump groups
   ctrl+s to switch views
-  ctrl+j for newline
+  ctrl+j to add a line
   @ to mention
   ctrl+t to pin to top
   alt+1-5 to open
+  ctrl+x to stop

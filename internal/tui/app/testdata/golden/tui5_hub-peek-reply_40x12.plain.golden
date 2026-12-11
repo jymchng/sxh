@@ -1,12 +1,12 @@
+
 1 awaiting input · 1 working · 2 comple…
+
+
+
 
 ╭──────────────────────────────────────╮
 │ flaky test hunt · provider error:    │
-│ ● Split done. Running the parser     │
-│ tests now.                           │
 │                                      │
-│ ❯ Now add a test for division by     │
-│   zero                               │
 │   and run the suite.                 │
 ╰──────────────────────────────────────╯
   enter to send · esc to close · ctrl+x…

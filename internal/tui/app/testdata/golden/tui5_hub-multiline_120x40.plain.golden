@@ -1,3 +1,4 @@
+
 ▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  New sessions: default model · high effort · /home/dev/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  1 awaiting input · 1 working · 2 completed · refreshing every 2s
@@ -31,10 +32,9 @@
 
 
 
-
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ Fix the flaky parser test:
   - run it 50 times with -count
   - keep the fix minimal
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  enter to create · esc×2 to clear · ctrl+f to find
+  enter to create · esc twice to clear · ctrl+f to find

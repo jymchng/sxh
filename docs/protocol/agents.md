@@ -14,7 +14,7 @@ Capability strings (`runtime.capabilities.features`): `subagents`,
 `approval_tool`, `approval_since`, `ended_at`), `agent_tool_counts`
 (`usage.tool_calls`, §3.1), `agent_background` and `agent_foreground`
 (§3.2a), `overview_shell`, `overview_stopped`, `overview_result`,
-`hub_holder`, `overview_intent`, `overview_shell_waiting`, `overview_cleared` (§3.5),
+`hub_holder`, `overview_intent`, `overview_shell_waiting`, `overview_cleared`, `overview_removed` (§3.5),
 `session_auto_name` (§3.8), `subagent_shells` (`subagent.shells`, §4),
 `agent_model_aliases` (§2, the model enum), `agent_fork_directive` (§3.2b, `agent.fork`), `remote_agents` (§2.5, the
 Agent tool's `isolation: "remote"`) and `remote_agent_host` (§2.5,
@@ -943,6 +943,15 @@ workspace; archived sessions are left out unless `include_archived`.
   conversation), as Claude Code 2.1.341's agents view keeps one row
   across `/clear`; the new session's row reads `current session` until
   it runs something, then its title.
+- `removed` (feature `overview_removed`, HUB-12) is true for a session
+  the user removed from an agents view while attached to it (Claude Code
+  2.1.341's Ctrl+X twice on the session the view was opened from):
+  `session.update {merge_metadata: {hub_removed_at: "1"}}` records it,
+  the daemon storing its own time (RFC 3339) as metadata
+  `hub_removed_at`, and the flag holds until the session runs a turn
+  created after that time. Hubs and `sxh agents` do not list a `removed`
+  session unless a client is attached to it; it is not archived or
+  deleted, so `sxh --resume <id>` opens it again.
 - `usage` / `subtree_usage` follow the same absent-when-unknown rule as the
   tree.
 - `last_activity_at` is the time of the session's newest durable event.

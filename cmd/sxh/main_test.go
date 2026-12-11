@@ -114,6 +114,10 @@ func TestPrintExitLine(t *testing.T) {
 		{app.ExitInfo{}, ""},
 		// /background: Claude Code's block in place of the resume line.
 		{app.ExitInfo{SessionID: "93132ea8-0000", Active: true, Backgrounded: true}, backgroundedText(runtimedir.SessionShort("93132ea8-0000"))},
+		// HUB-12: removed from the agents view, then Esc (Claude Code
+		// 2.1.341's line, plain); left from the agents view: nothing.
+		{app.ExitInfo{SessionID: "ses-1", Removed: true}, "\nYour session moved to the background. Resume it with: sxh --resume ses-1\n"},
+		{app.ExitInfo{SessionID: "ses-1", NoResume: true}, ""},
 	} {
 		var b bytes.Buffer
 		printExitLine(&b, tc.info)

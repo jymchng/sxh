@@ -1,20 +1,20 @@
-1 awaiting input · 2 working · 2 completed · refreshing eve…
-
-  Your session moved to the background · enter to open · esc
-  to return · ctrl+c twice to exit
 
   Needs input
   ✻ refactor parser  approve Bash: go te…  approval ×1   20m
 
   Working
-    … 2 more
+❯ · lint pass        Running golangci-lint                9m
+  · docs sweep       Editing docs/pro…  ↳2 (1 running)    5m
+
+  Completed
+  ∙ calc-mod         idle                                58m
+  ∙ flaky test hunt  provider error: rate limited         1h
 ────────────────────────────────────────────────────────────
 ❯ describe a task for a new session
 ────────────────────────────────────────────────────────────
-  shift+↑/↓ to reorder      ctrl+t to pin to top
-  ctrl+r to rename          alt+1-5 to open
-  ctrl+f to find            ctrl+x to stop
-  alt+↑/↓ to jump groups    esc to return
-  ctrl+s to switch views    ? to close
-  ctrl+j for newline        f1 for all keys
+  ctrl+r to rename          ctrl+t to pin to top
+  ctrl+f to find            alt+1-5 to open
+  alt+↑/↓ to jump groups    ctrl+x to stop
+  ctrl+s to switch views    esc to quit
+  ctrl+j to add a line      ? to close
   @ to mention

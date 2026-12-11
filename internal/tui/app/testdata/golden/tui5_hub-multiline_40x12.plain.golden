@@ -1,12 +1,12 @@
-1 awaiting input · 1 working · 2 comple…
 
   Needs input
   ✻ refactor parser    approval ×1   20m
 
   Working
+  · docs sweep    … ↳2 (1 running)    5m
 ────────────────────────────────────────
 ❯ Fix the flaky parser test:
   - run it 50 times with -count
   - keep the fix minimal
 ────────────────────────────────────────
-  enter to create · esc×2 to clear · ct…
+  enter to create · esc twice to clear …

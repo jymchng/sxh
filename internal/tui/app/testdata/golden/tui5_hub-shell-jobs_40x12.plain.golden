@@ -1,11 +1,11 @@
-2 working · 5 completed · refreshing ev…
 
   Working
 ❯ · ! for i in $(se…  w1 14          14s
   ✻ ! sleep 300                      10s
 
   Completed
-    … 5 more
+  ∙ ! sleep 500       stopped         2m
+    … 4 more
 ────────────────────────────────────────
 ❯ describe a task for a new session
 ────────────────────────────────────────

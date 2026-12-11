@@ -106,19 +106,15 @@ func TestAgentViewNotificationsSeedAndShell(t *testing.T) {
 // A conversation command typed in the agents view gets Claude Code's
 // hint; /config names the setting while the view opens by default.
 func TestUnavailableCommandHint(t *testing.T) {
-	known := func(name string) bool { return name == "config" || name == "compact" }
-	h := New(Options{SessionCommand: known})
+	h := New(Options{})
 	if got := h.unavailableCommand("compact"); got != "/compact isn't available in agent view. Open a session and run it there" {
 		t.Errorf("compact: %q", got)
 	}
 	if got := h.unavailableCommand("config"); got != "/config isn't available in agent view. Open a session and run it there" {
 		t.Errorf("config: %q", got)
 	}
-	h = New(Options{SessionCommand: known, DefaultToAgents: true})
+	h = New(Options{DefaultToAgents: true})
 	if got := h.unavailableCommand("config"); got != "Run /config in a session. /config defaultToAgentsView=false stops opening here" {
 		t.Errorf("config with defaultToAgentsView: %q", got)
-	}
-	if got := h.unavailableCommand("nope"); !strings.Contains(got, "is not a hub command") {
-		t.Errorf("unknown: %q", got)
 	}
 }

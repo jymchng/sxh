@@ -795,6 +795,20 @@ sxh: deliberate difference (owner decision 2026-12-10: left out; docs/difference
 - Pet kinds beside the prompt: `sprite`, `face` (face and name, or what it says in italics), `bubble`, `aurora`; stage 37×14. Collection screen keys: `←/→ to choose · enter to hatch|continue|skip|close · esc to close · learn more: …`; card slots are owned, unhatched, missed or coming; "no buddy" is the last slot, `✔ active` marks the chosen one [bundle]
 - Not recoverable from the binary: the mod's host code (how a buddy is rolled from the account, names, personalities, stats, persistence keys, the `/buddy` argument grammar) is compiled to bytecode, and the species art, names and hats sit in a deduplicated, hash-ordered string table without separators, so no species' frames can be reassembled [bundle]
 
+#### Agents view footer, `?` grid and "/" menu (2.1.341, live 2026-12-11)
+
+sxh: matching (branch `worktree-agent-slashal`; HUB-10, HUB-11, HUB-12). Capture: [captures/cc-2.1.341/slash-a-l/hub-footer-menu.txt](../captures/cc-2.1.341/slash-a-l/hub-footer-menu.txt); full record: [commands-audit.md §12](../commands-audit.md), "Agents view: footer …".
+
+- Footer = the window's permission mode (glyph + short name in the mode colour, no `on`, no cycle hint; none in the default mode) then the row's hints in 246; Shift+Tab does nothing in the view [live]
+- `esc again to clear` lasts ~800 ms; `esc twice to clear` in the typed-task footer [live]
+- `?` grid: no reorder entry (Shift+↓ still reorders), `ctrl+j to add a line`, `esc to quit` even when Esc returns to the session [live]
+- "/" menu = every session command, `<kind> · <description>` with kinds command/skill/workflow/model, drawn over the list's last rows above the input, footer hidden; 33-cell name column, left-ellipsised long names; height/2−1 rows + `↓ N more`; project/user skills first [live]
+- Enter: view commands run (/model /effort /fast /resume /exit), prompt-type entries (skills, workflows, /diff, /output-style) complete then dispatch, others `/<name> isn't available in agent view. Open a session and run it there`, unknown names dispatch as a task [live sweep of all 80]
+- Ctrl+X twice on the session the view came from removes it; Esc prints `Your session moved to the background. Resume it with: claude --resume <job id>` (job id, not resumable; the transcript is kept); Ctrl+C twice and /exit print nothing [live]
+- Rules dim (SGR 2), group names bold default colour [live]
+- "/" menu filter: names containing the query (prefix matches first, then the rest, each in menu order; descriptions not searched; first row selected); all matches fit → descriptions wrap at spaces under themselves; menu + empty row above the input, footer row empty, the list shrinks [live]
+- Layout by height: first screen row always empty; a short list keeps its rows and the header block (blank, logo/counts, blank, notice, blank) is clipped from the top (a partly cut notice or a 1-row logo remnant shows blank); one session shows inside the three explained sections + paragraph; short of >2 rows the lines above the session go first [live, 100x8–26]
+
 #### Slash commands m–z (2.1.341, live 2026-12-11)
 
 sxh: matching (branch `worktree-agent-slashmz`; CMD-93 to CMD-109). Captures: [captures/cc-2.1.341/slash-mz/](../captures/cc-2.1.341/slash-mz/); the full table is [commands-audit.md §13](../commands-audit.md).

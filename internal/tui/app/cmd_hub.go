@@ -220,10 +220,7 @@ func (m *Model) openHub(root bool) {
 		Moved:      !root && !m.o.Hub && !hubUI(m).viaHub[m.s.ID()],
 	}
 	o.DefaultToAgents = m.prefs.Bool(prefs.DefaultToAgents, false)
-	o.SessionCommand = func(name string) bool {
-		_, ok := commands.Lookup(name)
-		return ok
-	}
+	o.Commands = m.hubMenuCommands
 	if o.Workspace == "" {
 		o.Workspace = m.o.Workspace
 	}
@@ -441,6 +438,12 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			})
 		}
 		if r.Quit {
+			switch {
+			case r.Removed != "" && r.Removed == m.s.ID():
+				m.exit.Removed = true
+			case r.Silent:
+				m.exit.NoResume = true
+			}
 			return quit
 		}
 		m.dlg.Remove(hub.ID)
@@ -668,6 +671,11 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 						// does not wait for the command.
 						return startShellJob(ctx, link, info.ID, r.Text, shellAsync, shellJob)
 					}
+					if r.Command != "" {
+						// A skill, custom command or workflow from the
+						// "/" menu: the new session runs it.
+						return runInSession(ctx, link, caps, info.ID, ws, r.Command, r.Args)
+					}
 					_, err := link.Submit(ctx, info.ID, r.Text, daemonlink.SubmitOptions{IdempotencyKey: newIdemKey()})
 					return err
 				})
@@ -835,10 +843,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		if r.SessionID == m.s.ID() {
-			if h != nil {
-				h.Toast("cannot remove the session you are attached to", m.now)
-			}
-			return nil
+			return m.removeOwnSession(r.SessionID)
 		}
 		return async(func() func(*Model) tea.Cmd {
 			wts := sessionWorktrees(ctx, link, []string{r.SessionID})
