@@ -287,6 +287,79 @@ func TestPrintStdinCapAndSchemaErrors(t *testing.T) {
 	}
 }
 
+// HEAD-34: piped stdin that stays open and silent is waited for 3 s
+// (shortened here), then Claude Code's warning is printed and the run
+// goes on with the prompt argument alone; stdin whose first bytes came
+// in time is read to its end, however long that takes, and joined to
+// the argument with one newline, as it came.
+func TestPrintStdinOpenPipe(t *testing.T) {
+	old := stdinWait
+	stdinWait = 200 * time.Millisecond
+	t.Cleanup(func() { stdinWait = old })
+
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close() // never closed before the read: the pipe stays open
+	var errw bytes.Buffer
+	o := &options{args: []string{"hello there"}}
+	start := time.Now()
+	prompt, code, done := printInput(o, r, &errw)
+	if done || code != 0 || prompt != "hello there" {
+		t.Fatalf("open pipe: %q %d %v", prompt, code, done)
+	}
+	if el := time.Since(start); el < stdinWait || el > 5*time.Second {
+		t.Fatalf("waited %v", el)
+	}
+	if errw.String() != stdinSilentWarning+"\n" ||
+		stdinSilentWarning != "Warning: no stdin data received in 3s, proceeding without it. If piping from a slow command, redirect stdin explicitly: < /dev/null to skip, or wait longer." {
+		t.Fatalf("warning: %q", errw.String())
+	}
+
+	// Without an argument, the silent pipe leaves no input: Claude
+	// Code's warning, then its error.
+	errw.Reset()
+	r2, w2, _ := os.Pipe()
+	defer r2.Close()
+	defer w2.Close()
+	if c, done := readPrintInput(&options{}, r2, &errw); !done || c != exitError ||
+		errw.String() != stdinSilentWarning+"\nError: Input must be provided either through stdin or as a prompt argument when using --print\n" {
+		t.Fatalf("no input: %d %v %q", c, done, errw.String())
+	}
+
+	// Data in time, the end long after the wait: all of it is read.
+	errw.Reset()
+	r3, w3, _ := os.Pipe()
+	defer r3.Close()
+	w3.WriteString("piped ")
+	go func() {
+		time.Sleep(3 * stdinWait)
+		w3.WriteString("words\n")
+		w3.Close()
+	}()
+	prompt, _, done = printInput(o, r3, &errw)
+	if done || prompt != "hello there\npiped words\n" || errw.Len() != 0 {
+		t.Fatalf("slow pipe: %q %q", prompt, errw.String())
+	}
+}
+
+// HEAD-34: a print-mode prompt of nothing but white space is Claude
+// Code's error; an empty one its other error.
+func TestPrintWhitespaceInput(t *testing.T) {
+	var errw bytes.Buffer
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	if c, done := readPrintInput(&options{args: []string{"   "}}, null, &errw); !done || c != exitError ||
+		errw.String() != "Error: Input contained only whitespace. Provide a prompt with text through stdin or as a prompt argument when using --print\n" {
+		t.Fatalf("white space: %q", errw.String())
+	}
+}
+
 // HEAD-03: --prompt-suggestions with stream-json and --verbose prints a
 // prompt_suggestion message after the result, as Claude Code.
 func TestPrintPromptSuggestion(t *testing.T) {
