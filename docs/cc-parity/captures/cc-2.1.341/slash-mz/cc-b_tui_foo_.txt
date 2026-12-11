@@ -1,0 +1,50 @@
+      /plugin marketplace list - List all marketplaces
+
+     Validation:
+      /plugin validate <path> - Validate a manifest file or directory
+      /plugin tag [path] [--push] [--dry-run] [-f] - Create a release tag for the plugin
+
+     Other:
+      /plugin - Open the plugin menu
+      /plugin help - Show this help
+      /plugins - Same as /plugin
+
+❯ /model
+  ⎿  Kept model as gpt-6-luna
+
+❯ /memory
+  ⎿  Opened ~/.claude/CLAUDE.md
+
+     ▎ To use a different editor, set the $EDITOR or $VISUAL environment variable.
+
+❯ /memory
+  ⎿  Closed memory
+
+❯ /model
+  ⎿  Kept model as gpt-6-luna
+
+❯ /recap
+  ⎿  Nothing to recap yet — send a message first.
+
+❯ /reload-skills
+  ⎿  Reloaded skills: 13 skills available (none added or removed).
+
+❯ /rename
+  ⎿  Couldn't generate a name: no conversation yet. Usage: /rename <name>
+
+❯ /resume foo
+  ⎿  Session foo was not found.
+
+❯ /subtask
+  ⎿  Usage: /subtask <task>
+
+❯ /tui
+  ⎿  Current renderer: fullscreen. Usage: /tui <classic|fullscreen>
+
+❯ /tui foo
+  ⎿  Unknown renderer "foo". Usage: /tui <classic|fullscreen>
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

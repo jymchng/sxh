@@ -1,0 +1,50 @@
+  ⎿  Current model: gpt-6-luna
+
+❯ /output-style `fo*o*` **b**
+  ⎿  Unknown output style "`fo*o*` **b**". Available styles: default, Proactive, Concise, Explanatory, Learning
+
+❯ /output-style
+  ⎿  Output style: default
+
+     Available styles:
+     - default (current): Complete tasks efficiently with concise responses
+     - Proactive: Execute immediately, minimize interruptions, and prefer action over planning
+     - Concise: Respond tersely, leading with results and skipping preamble and narration
+     - Explanatory: Explain implementation choices and codebase patterns while working
+     - Learning: Pause and ask you to write small pieces of code for hands-on practice
+
+     Usage: /output-style <style>
+
+❯ /plugin help
+  ⎿  Plugin commands
+
+     Management:
+      /plugin list [--enabled|--disabled] - List installed plugins
+      /plugin manage [plugin] - Manage installed plugins
+      /plugin enable <plugin> - Turn on a plugin
+      /plugin disable <plugin> - Turn off a plugin
+      /plugin configure <plugin> - Set plugin options
+      /plugin uninstall <plugin> - Uninstall a plugin
+
+     Validation:
+      /plugin validate <path> - Validate a manifest file or directory
+
+     Other:
+      /plugin - Open the plugin menu
+      /plugin help - Show this help
+      /plugins - Same as /plugin
+
+❯ /memory
+  ⎿  Closed memory
+
+❯ /model
+  ⎿  Kept model as claude-opus-5-5 (default)
+
+❯ /recap
+
+  ❯ /reload-skills              Pick up skills added or changed on disk during this session
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /reload-skills
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+                                                           Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs

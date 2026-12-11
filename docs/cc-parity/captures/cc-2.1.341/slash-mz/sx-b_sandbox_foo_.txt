@@ -1,0 +1,50 @@
+
+     Other:
+      /plugin - Open the plugin menu
+      /plugin help - Show this help
+      /plugins - Same as /plugin
+
+❯ /memory
+  ⎿  Closed memory
+
+❯ /model
+  ⎿  Kept model as claude-opus-5-5 (default)
+
+❯ /recap
+  ⎿  Nothing to recap yet — send a message first.
+
+❯ /reload-skills
+  ⎿  Reloaded skills: 19 skills available (none added or removed).
+
+❯ /rename
+  ⎿  Couldn't generate a name: no conversation yet. Usage: /rename <name>
+
+❯ /resume foo
+  ⎿  Session foo was not found.
+
+❯ /subtask
+  ⎿  Usage: /subtask <task>
+
+❯ /tui
+  ⎿  Current renderer: fullscreen. Usage: /tui <classic|fullscreen>
+
+❯ /tui foo
+  ⎿  Unknown renderer "foo". Usage: /tui <classic|fullscreen>
+
+❯ /tui fullscreen
+  ⎿  Already using the fullscreen renderer.
+
+❯ /tui classic
+  ⎿  sxh only has the fullscreen renderer.
+
+❯ /sandbox exclude
+  ⎿  Nothing excluded. Add a pattern, like /sandbox exclude "npm run test:*"
+
+❯ /sandbox foo
+  ⎿  Unknown subcommand "foo". Available: exclude
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+                                                           Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs

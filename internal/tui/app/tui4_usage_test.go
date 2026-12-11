@@ -236,7 +236,15 @@ func TestStatsTab(t *testing.T) {
 		l.Respond("runtime.usage", map[string]any{"totals": map[string]any{}, "sessions": 0, "stats": map[string]any{"sessions": 0}})
 	}, "usage", "runtime_usage", "usage_stats")
 	g.command("/stats")
-	g.mustContain("No stats yet", "Stats appear after your first conversation")
+	g.mustContain("No stats yet", "Stats appear after your first conversation", "←/→ to switch · esc to close")
+	if strings.Contains(g.screen(), "↓ to navigate") {
+		t.Fatalf("empty stats offer ↓:\n%s", g.screen())
+	}
+	g.key("down")
+	g.mustContain("↑ to navigate · ←/→ to switch · esc to close")
+	if strings.Contains(g.screen(), "cycle dates") {
+		t.Fatalf("empty stats offer r:\n%s", g.screen())
+	}
 	// A failure.
 	h := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Handle("runtime.usage", func(any) (any, error) { return nil, errors.New("database locked") })

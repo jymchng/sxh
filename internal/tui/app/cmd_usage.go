@@ -403,7 +403,7 @@ func (t *statsTab) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cm
 
 // key handles r (cycle the dates) and ctrl+s (copy) on the sub-tabs.
 func (t *statsTab) key(env dialogs.Env, k string) (bool, tea.Cmd) {
-	if !t.inner || t.data == nil {
+	if !t.inner || t.data == nil || t.empty() {
 		return false, nil
 	}
 	switch k {
@@ -440,7 +440,7 @@ func (t *statsTab) HandleAction(env dialogs.Env, a keymap.Action, key string) (b
 			return true, nil
 		}
 	case keymap.TabsPrev, keymap.TabsNext:
-		if t.inner {
+		if t.inner && !t.empty() {
 			t.sub = 1 - t.sub
 			t.offset = 0
 			return true, nil
@@ -478,7 +478,7 @@ func (t *statsTab) render(env dialogs.Env, w int) []string {
 			kit.Para(env, t.err.Error(), w, 2, theme.Subtle)...)
 	case t.data == nil:
 		return []string{"  Loading your sxh stats…"}
-	case t.rng == 0 && (t.data.Stats == nil || t.data.Stats.Sessions == 0) && t.data.Sessions == 0:
+	case t.empty():
 		return []string{"  No stats yet", "  " + kit.Dim(env, "Stats appear after your first conversation")}
 	}
 	v := usageview.StatsView{Usage: t.data, Range: t.rng, Fact: t.fact, Now: t.m.now}
@@ -492,6 +492,11 @@ func (t *statsTab) render(env dialogs.Env, w int) []string {
 		out = append(out, "", "  "+env.Theme.Render(theme.Success, t.flash))
 	}
 	return out
+}
+
+// empty: nothing to show yet ("No stats yet").
+func (t *statsTab) empty() bool {
+	return t.data != nil && t.err == nil && t.rng == 0 && (t.data.Stats == nil || t.data.Stats.Sessions == 0) && t.data.Sessions == 0
 }
 
 func (t *statsTab) Lines(env dialogs.Env, w, h int) []string {
@@ -512,6 +517,12 @@ func (t *statsTab) Hint(multi, narrow bool) string {
 			return "←/→ to switch · esc to close"
 		}
 		return "esc to close"
+	case t.empty() && t.inner:
+		// Claude Code 2.1.341 (live, a fresh home): ↓ still moves the
+		// focus off the header, with no dates to cycle or stats to copy.
+		return "↑ to navigate · ←/→ to switch · esc to close"
+	case t.empty():
+		return "←/→ to switch · esc to close"
 	case narrow && t.inner:
 		return "↑ · ←/→ · r · Esc"
 	case narrow:
