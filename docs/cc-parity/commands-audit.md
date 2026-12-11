@@ -2574,10 +2574,13 @@ in the main view; the agents view; a Bash permission prompt; /model;
 | Option and key rows, narrow | options wrap hard with "· detail" within the row less one cell; key rows wrap within both margins and drop "↑/↓ to navigate" when they do not fit | options cut with "…"; key rows cut | same as Claude Code |
 | Pickers, short screen | two conversation rows kept; list shrinks ("↓ N more", or arrow marks); rest cut at the bottom | full screen; key row kept, list cut | same as Claude Code |
 | Detail columns, narrow | wrap hard in their column, two cells from the edge; labels cut at half the row | cut with "…" | same as Claude Code |
+| Trust dialog at startup, short screen | its end shown; empty rows between blocks gone (not the one above the options); options H−8; an empty row under the key row; no "too small" error down to 24x6 | the explanation cut from the middle, options and key row kept | same as Claude Code |
 | Agents view | first row empty; bottom rows cut from their end; a tall list scrolls to the selection; one session: the sections under it give way before the header | "Terminal too small" under 40x12; the header gave way first | same as Claude Code (its result depends on earlier resizes; sxh's is deterministic) |
 
 Tests: `internal/tui/layout` `TestTooSmall`; `internal/tui/app`
 `TestSmallTerminalKeepsDrawing`, `TestTooSmallNotice` (small_36x9
 golden); `internal/tui/transcript` `TestHeaderLines`, `TestGolden`;
-`internal/tui/statusline` `TestFooterModeCutAtWord`; `internal/tui/hub`
-`TestHubLayoutByHeight`; E2E `TestSmallTerminal`, `TestResizeMidStream`.
+`internal/tui/statusline` `TestFooterModeCutAtWord`; `internal/tui/dialogs`
+`TestPermissionShortScreen`, `TestTrustDialogShortScreen`;
+`internal/tui/hub` `TestHubLayoutByHeight`; E2E `TestSmallTerminal`,
+`TestResizeMidStream`.

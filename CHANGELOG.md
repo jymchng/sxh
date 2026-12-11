@@ -9,6 +9,7 @@
   - **Permission prompt on a short screen.** It takes every row. Its options shrink to the rows past eight, with ↑/↓ on the options at the edges. The rest scrolls to its end under "↑ N more lines", above the key row.
   - **Option rows and key rows.** Options wrap hard with their "· detail". Key rows wrap at words within the margins and drop "↑/↓ to navigate" when they do not fit.
   - **Pickers.** /model, /export, /config and the other pickers leave the conversation two rows, shrink their lists, and are cut at the bottom. Detail columns wrap in their column, labels are cut at half the row, and dialog text wraps within both margins.
+  - **Trust dialog at startup.** On a short screen it shows its end: the empty rows between its blocks go, its options shrink to the rows past eight, and an empty row stays under the key row.
   - **Agents view.** It keeps its first row and cuts its bottom rows from their end. A list taller than the screen scrolls to the selected row. With one session, the sections under it give way before the header. The moved notice wraps within both margins.
 
 ## v0.1.84 — 2026-12-11 — /clear, /cd, /add-dir and the trust prompts as Claude Code 2.1.341; /add-dir loads skills, commands and agents; the agents view header, footer, "/" menu and Ctrl+X as Claude Code; MCP tool-schema checks; /release-notes; settings reload race fix

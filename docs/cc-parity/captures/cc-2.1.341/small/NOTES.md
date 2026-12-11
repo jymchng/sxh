@@ -22,6 +22,7 @@ too small" screen (40x12 minimum) is gone.
 | cc-perm.txt, cc-perm2.txt, cc-perm40.txt | Bash permission prompt, heights 20 to 2 at 100 columns; 40 and 24 columns. |
 | cc-model.txt | /model, heights 16 to 4, and 40 columns. |
 | cc-export.txt | /export, heights 12 to 5, and 52/40/30 columns. |
+| cc-trust.txt | The startup trust dialog (a folder with one allow rule), 60x12 down to 24x6. |
 | sx-*.txt | sxh at the same sizes, after the change. The text differs only where sxh's wording or content differs. |
 
 ## What Claude Code does
@@ -97,6 +98,18 @@ columns.
   edge.
 - Labels are cut at half the row ("Copy to clip…" at 30 columns).
 - /model keeps its ✔ after a cut label.
+
+**Trust dialog at startup.** It renders on the main screen. On a short
+screen it shows its end:
+
+- The empty rows between its blocks go ("Accessing workspace:", the
+  path and "Quick safety check…" run together). The empty row above the
+  options stays.
+- The options shrink to `H − 8` (one at least).
+- An empty row stays under the key row.
+- No "too small" error was seen down to 24x6. The message in the bundle
+  ("This terminal (W columns × H rows) is too small to show what
+  trusting … turns on") did not appear.
 
 **Agents view.**
 

@@ -1,0 +1,47 @@
+=== trust 60x12
+ 0| .claude/settings.json:
+ 1|   Bash(ls:*)
+ 2| These will apply without asking. Only proceed if you trust
+ 3| this configuration.
+ 4| Trusting this folder loads .claude/settings.json.
+ 5| Security guide
+ 6|
+ 7| ❯ No, exit
+ 8|   Yes, I trust this folder
+ 9|
+10| enter to confirm · esc to cancel
+11|
+=== trust 60x9
+ 0| These will apply without asking. Only proceed if you trust
+ 1| this configuration.
+ 2| Trusting this folder loads .claude/settings.json.
+ 3| Security guide
+ 4|
+ 5| ❯ No, exit
+ 6|
+ 7| enter to confirm · esc to cancel
+ 8|
+=== trust 60x7
+ 0| Trusting this folder loads .claude/settings.json.
+ 1| Security guide
+ 2|
+ 3| ❯ No, exit
+ 4|
+ 5| enter to confirm · esc to cancel
+ 6|
+=== trust 40x8
+ 0| Trusting this folder loads
+ 1| .claude/settings.json.
+ 2| Security guide
+ 3|
+ 4| ❯ No, exit
+ 5|
+ 6| enter to confirm · esc to cancel
+ 7|
+=== trust 24x6
+ 0|
+ 1| ❯ No, exit
+ 2|
+ 3| enter to confirm · esc
+ 4| to cancel
+ 5|

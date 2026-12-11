@@ -880,6 +880,14 @@ sxh: matching (branch `worktree-agent-slashmz`; CMD-93 to CMD-109). Captures: [c
     at half the row ("Copy to clip…").
 
   [live; cc-model.txt, cc-export.txt]
+- Trust dialog at startup, short screen:
+  - It shows its end. The empty rows between blocks go, but the one
+    above the options stays.
+  - The options shrink to H−8, and an empty row stays under the key
+    row.
+  - No "too small" error was seen down to 24x6.
+
+  [live; cc-trust.txt]
 - Agents view:
   - The first row stays empty, and the bottom rows are cut from their
     end.

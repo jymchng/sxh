@@ -1,20 +1,20 @@
-────────────────────────────────────────────────────────────
- Accessing workspace:
-
- /home/dev/src/calc
-
- Quick safety check: Is this a project you created or one
- you trust? (Like your own code, a well-known open source
  project, or work from your team). If not, take a moment to
  review what's in this folder first.
-
  sxh'll be able to read, edit, and execute files here.
-
  ⚠ This folder pre-approves 3 tool permissions in
  .sxh/permissions.json:
    Bash(go test:*), Read, and Edit(src/**)
+ These will apply without asking. Only proceed if you trust
+ this configuration.
+ ⚠ This folder configures hooks that can run commands
+ without asking, declared in .sxh/hooks.json
+ Trusting this folder loads .sxh/permissions.json,
+ .sxh/hooks.json (runs commands), and .mcp.json here or
+ above (MCP servers).
+ Security guide
 
  ❯ No, exit
    Yes, I trust this folder
 
  enter to confirm · esc to cancel
+
