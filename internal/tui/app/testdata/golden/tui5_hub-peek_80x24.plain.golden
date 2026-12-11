@@ -1,3 +1,4 @@
+
 ▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  New sessions: default model · high effort · /home/dev/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  1 awaiting input · 1 working · 2 completed · refreshing every …
@@ -11,7 +12,6 @@
   Working
   · docs sweep       Editing docs/protocol.md               ↳2 (1 running)    5m
 
-  Completed
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ refactor parser · approve Bash: go test ./parser/...                         │
 │ approve Bash:                                                                │

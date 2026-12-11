@@ -1,4 +1,3 @@
-1 awaiting input · 1 working · 2 completed · refreshing eve…
 
   Your session moved to the background · enter to open · esc
   to return · ctrl+c twice to exit
@@ -12,6 +11,7 @@
   Completed
   ∙ calc-mod         idle                                58m
   ∙ flaky test hunt  provider error: rate limited         1h
+
 ────────────────────────────────────────────────────────────
 ❯ Fix the flaky parser test:
   - run it 50 times with -count

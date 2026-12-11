@@ -1,3 +1,4 @@
+
 ▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  New sessions: default model · high effort · /home/dev/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  2 working · 5 completed · refreshing every 2s
@@ -12,7 +13,6 @@
   ∙ refactor parser                           stopped                         2m
   ∙ ! echo bad; exit 3                        exit 3 — bad                    1s
   ∙ ! echo a1                                 a1                              0s
-
 
 
 
