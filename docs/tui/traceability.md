@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 106 | 3 | 0 | 0 | 0 | 109 |
-| P1 | 678 | 5 | 1 | 0 | 3 | 687 |
-| P2 | 241 | 5 | 1 | 0 | 4 | 251 |
+| P1 | 679 | 5 | 1 | 0 | 3 | 688 |
+| P2 | 242 | 5 | 1 | 0 | 4 | 252 |
 | P3 | 61 | 3 | 2 | 0 | 21 | 87 |
-| all | 1086 | 16 | 4 | 0 | 28 | 1134 |
+| all | 1088 | 16 | 4 | 0 | 28 | 1136 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -451,6 +451,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | TOOL-118 | P1 | daemon | After a Bash command that looks like it rewrites files (Claude Code 2.1.341's WRITE_COMMAND_MARKERS: `--write… | done | internal/tools/builtin/filestate.go (writeCommandMarkers, changedReadsNote); shell.go (the note after the output) | internal/tools/builtin: TestChangedReadsNote | Live matrix: docs/cc-parity/captures/cc-2.1.341/read-state/ |
 | TOOL-119 | P1 | daemon | Tool results on the wire as Claude Code 2.1.341 sends them: a failed call's `tool_result` keys are `type, con… | done | internal/providers/anthropic/anthropic.go (block.MarshalJSON key order); internal/tools/executor.go (ToolUseError on schema and Validate refusals and InputValidationError results); internal/tools/inputcheck.go (`number` for an integer given a non-number); internal/runtime/agent/hooks.go (UnavailableToolText: Glob, Grep hints); internal/tui/transcript/decode.go (tags not shown) | internal/providers/anthropic: TestToolResultKeyOrder; internal/runtime/agent: TestUnavailableSearchTools; internal/tools/builtin: TestEditRefusals, TestReadFilePages, TestNotebookEditLikeClaudeCode; internal/tools: TestCheckInputGolden | Live: docs/cc-parity/captures/cc-2.1.341/tool-result-keys.txt. |
 | TOOL-120 | P1 | daemon | The shell of Bash commands is found as Claude Code 2.1.341 finds it: CLAUDE_CODE_SHELL, then `$SHELL`, when t… | done | internal/shellenv/shell.go (Detect, Supported, Shell.EnvironmentName); internal/config/shell.go (CLAUDE_CODE_SHELL by substring); internal/application/notices.go (EnvironmentText Shell line) | internal/shellenv: TestDetect, TestDetectLikeClaudeCode; internal/application: TestNoticeTexts | Live: docs/cc-parity/captures/cc-2.1.341/shell.txt. |
+| TOOL-121 | P2 | daemon | After the fifth tool step in a row whose response has no text for the user (white space is none; parallel cal… | done | internal/runtime/agent/loop.go (silent step count, SilenceNudgeText, silenceNudge; stored with commitSystemNote, rebuilt by HistoryToMessages); internal/ccprompt/models.go (SilenceNudge) | internal/runtime/agent: TestSilenceNudge, TestSilenceNudgeScope; tests/parity: TestRequestShapes (quiet.stream-json) | Live: docs/cc-parity/captures/cc-2.1.341/silence-nudge.txt; parity scenario quiet. |
 
 ## 1.10 PLAN — plan mode, questions, todo checklist
 
@@ -816,6 +817,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | HEAD-21 | P2 | both | When a reply is cut because thinking used up the output limit, the error suggests lowering the effort (`Lower… | n.a. |  |  | Checked 2026-12-09 (wave 3D): in Claude Code 2.1.337 the hint ` Lower the effort level to leave room for a reply.` sits behind a server flag that is off by default, and the text is absent from 2.1.33… |
 | HEAD-22 | P3 | daemon | Usage metrics: the daemon exposes per-request token counts by type (input, output, cache read, cache write) a… | done | internal/usage/metrics.go (counters from usage.recorded: sxh_tokens_total{type,model,provider,session_kind}, sxh_cost_usd_total, sxh_model_requests_total), served by /metrics (internal/server/http.go) | internal/usage: TestUsageObservedOverSocket | Done 2026-12-09 (wave 2 group C). Served on /metrics only, nothing is pushed. Documented in docs/protocol/transport.md (Auxiliary endpoints). Label values are quoted and histogram suffixes precede th… |
 | HEAD-23 | P3 | daemon | `ANTHROPIC_DEFAULT_<FAMILY>_MODEL_SUPPORTED_CAPABILITIES` declares a pinned model's capabilities; `CLAUDE_COD… | done | internal/providers/models.go (DeclaredCapabilities), internal/providers/catalog.go (synth), internal/config/config.go (SXH_AUTO_MODE_MODEL), internal/application/automode.go (autoModeModel) | internal/providers: TestDeclaredCapabilities; internal/config: TestAutoModeModelEnv | Best guess. |
+| HEAD-24 | P1 | cli | `-p` with piped stdin waits 3 s for its first byte; with none it prints "Warning: no stdin data received in 3… | done | cmd/sxh/headless.go (stdinWait, stdinSilentWarning, readStdinPrompt, printInput, noInputError) | cmd/sxh: TestPrintStdinOpenPipe, TestPrintWhitespaceInput, TestPrintStdinCapAndSchemaErrors | Live: docs/cc-parity/captures/cc-2.1.341/print-stdin.txt. |
 
 ## 1.20 NET — outbound networking
 

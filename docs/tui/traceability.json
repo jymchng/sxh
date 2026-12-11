@@ -5644,6 +5644,12 @@
     "status": "done",
     "tests": "internal/providers: TestDeclaredCapabilities; internal/config: TestAutoModeModelEnv"
   },
+  "HEAD-24": {
+    "impl": "cmd/sxh/headless.go (stdinWait, stdinSilentWarning, readStdinPrompt, printInput, noInputError)",
+    "notes": "Live: docs/cc-parity/captures/cc-2.1.341/print-stdin.txt.",
+    "status": "done",
+    "tests": "cmd/sxh: TestPrintStdinOpenPipe, TestPrintWhitespaceInput, TestPrintStdinCapAndSchemaErrors"
+  },
   "NET-25": {
     "impl": "internal/providers/extrabody.go (WithExtraMetadata), internal/providers/anthropic/anthropic.go",
     "notes": "Best guess.",
@@ -6595,5 +6601,11 @@
     "notes": "Live: docs/cc-parity/captures/cc-2.1.341/shell.txt.",
     "status": "done",
     "tests": "internal/shellenv: TestDetect, TestDetectLikeClaudeCode; internal/application: TestNoticeTexts"
+  },
+  "TOOL-121": {
+    "impl": "internal/runtime/agent/loop.go (silent step count, SilenceNudgeText, silenceNudge; stored with commitSystemNote, rebuilt by HistoryToMessages); internal/ccprompt/models.go (SilenceNudge)",
+    "notes": "Live: docs/cc-parity/captures/cc-2.1.341/silence-nudge.txt; parity scenario quiet.",
+    "status": "done",
+    "tests": "internal/runtime/agent: TestSilenceNudge, TestSilenceNudgeScope; tests/parity: TestRequestShapes (quiet.stream-json)"
   }
 }

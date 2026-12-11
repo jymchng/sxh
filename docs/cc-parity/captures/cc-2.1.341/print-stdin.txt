@@ -1,0 +1,30 @@
+# -p with piped stdin, Claude Code 2.1.341 and sxh (live, 2026-12-11)
+# The program's stdin is a pipe from a Python parent; "open" leaves it open and
+# writes nothing, "data" writes "piped words\n" and leaves it open, "data+close"
+# writes and closes, "close" closes at once. Stub Messages API on 127.0.0.1.
+
+stdin        args                   Claude Code                                       sxh before        sxh since
+open         -p "hello there"       after 3 s on stderr:                              hung              same as CC
+                                    "Warning: no stdin data received in 3s,
+                                    proceeding without it. If piping from a slow
+                                    command, redirect stdin explicitly: < /dev/null
+                                    to skip, or wait longer."; prompt "hello there";
+                                    exit 0
+open         -p                     the warning, then "Error: Input must be           hung              same as CC
+                                    provided either through stdin or as a prompt
+                                    argument when using --print"; exit 1
+data         -p "hello there"       waits for the end of stdin (killed after 20 s)    same              same
+data+close   -p "hello there"       prompt "hello there\npiped words\n"               "hello there\n\n  same as CC
+                                                                                      piped words"
+data+close   -p                     prompt "piped words\n"                            "piped words"     same as CC
+"\n"+close   -p "arg"               prompt "arg\n\n"                                  "arg"             same as CC
+"  \n"+close -p                     "Error: Input contained only whitespace. Provide  no-input error    same as CC
+                                    a prompt with text through stdin or as a prompt
+                                    argument when using --print"; exit 1
+close        -p "  spaced  "        prompt "  spaced  " (not trimmed)                 "spaced"          same as CC
+close        -p "   "               the whitespace error; exit 1                      no-input error    same as CC
+close        -p ""                  the no-input error; exit 1                        same              same
+
+Bundle (2.1.341 string table): "Warning: no stdin data received in 3s, proceeding
+without it. …" and "Warning: stdin is unreadable (getInputPrompt: piped stdin
+unreadable: <error>), proceeding without piped input."

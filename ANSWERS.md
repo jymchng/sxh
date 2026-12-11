@@ -3,6 +3,20 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-11 03:00 CET (/artifacts in Claude Code vs sxh; slash-command discrepancies; send now)
+
+**Owner:** "what is the behaviour of /artifacts in claude code vs in sxh?", then "in sxh it is queued but in claude code it is executed immediately. CAN WE PLEASE … FIX ALL THE DISCREPANCIES BETWEEN CLAUDE CODE AND SXH SLASH COMMANDS?" and "ctrl x ctrl s to send now doesn't work in sxh slashed command".
+
+**Answer:**
+- **Claude Code's /artifacts** ("Browse your published and shared artifacts") opens a picker of your published artifacts and those shared with you, with search, open, copy-link and delete. It needs a claude.ai login; with a gateway key it is unavailable. It is `immediate`: typed mid-turn, it runs at once.
+- **sxh's /artifacts** lists the pages the Artifact tool published to sxh's own store (the daemon's HTTP server or `artifacts.publishDir`), with `open [n]` and `copy [n]`. There is no "shared with me", since there is one user. It was missing from sxh's mid-turn list, so it queued.
+- **Fixed now (dev 71957edc):** /artifacts and /skill-doctor run at once mid-turn. They were the two `immediate` commands sxh has that its list lacked.
+- **Started:** three agents compare every slash command with Claude Code 2.1.341, live and in the bundle, and fix every difference:
+  - one covers mid-turn behaviour for every command and Ctrl+X Ctrl+S with slash commands;
+  - one covers each command's own text, dialogs, arguments and errors for commands a–l;
+  - one does the same for m–z.
+- Account, login and telemetry commands stay unwired, by owner decision.
+
 ## 2026-12-11 02:00 CET (owner decisions: release timing, stored-key floor, wording, restart confirmation)
 
 **Owner:** "do you have any questions for me?" Four questions, each answered with the recommended option:
