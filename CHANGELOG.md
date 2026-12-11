@@ -22,6 +22,9 @@
   - `/theme`: Claude Code's preview diff (highlighted added line, no colour-sample row) and hint; `/powerup`: aligned taglines, `/rewind, esc twice`; `/scroll-speed`: `Terminal:`; `/skills` no longer lists the bundled skills; `/workflow-authoring`'s menu line; the output styles' descriptions; the argument hint after an alias.
   - `/vim` is gone (Claude Code 2.1.341: unknown command; the editor mode is in `/config`), and plan mode no longer draws a `Planning: <file>` row above the prompt.
   - `/workflows` says "Ask the model to run a workflow…" and shows `Dynamic workflows dialog dismissed` only when closed while a turn runs.
+  - `/resume` stays on the project when it has nothing to resume (`No sessions in this project yet`), offers ctrl+b outside git, where the branch reads `HEAD`.
+  - `/status` shows `Auth token` and `API key` (where the provider key comes from, by name), `Proxy`, and `/rename to add a name` until the session is named.
+  - `/permissions`' Allow tab says `Rules off in auto mode aren't listed.` whenever auto mode is available; `/skills` closed unchanged leaves no record; the empty Stats tab offers no `r`/`ctrl+s`; `/model`'s default row names the model (`Opus 5.5`).
 
 
 ## v0.1.82 — 2026-12-11 — /artifacts and /skill-doctor run mid-turn; tools as Claude Code 2.1.341: editing unread files, truncated reads with count_tokens, tool-result order and tool_use_error, the Shell line; soft line breaks; "What should sxh do instead?"

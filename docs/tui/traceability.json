@@ -6396,25 +6396,25 @@
     "impl": "internal/tui/dialogs/modelpick/modelpick.go; internal/tui/app/cmd_model.go (pickerOptions, resetModel, modelEnvNote)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
     "status": "done",
-    "tests": "internal/tui/app: TestModelPickerSwitchesModelAndEffort, TestModelCommandWords, TestModelEnvNote, TestGoldenModelPicker"
+    "tests": "internal/tui/app: TestModelPickerSwitchesModelAndEffort, TestModelCommandWords, TestModelEnvNote, TestGoldenModelPicker, internal/tui/dialogs/modelpick (default row)"
   },
   "CMD-95": {
     "impl": "internal/tui/dialogs/permissions_rules.go (header focus, searchBox, ruleTab)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
     "status": "done",
-    "tests": "internal/tui/dialogs: TestPermissionsDialog, TestPermissionsFocusAsClaudeCode; internal/tui/app: TestPermissionsChangesAreOneRecord"
+    "tests": "internal/tui/dialogs: TestPermissionsDialog, TestPermissionsFocusAsClaudeCode; internal/tui/app: TestPermissionsChangesAreOneRecord, TestPermissionsAllowIntroWithAutoMode, TestPermissionsCommand"
   },
   "CMD-96": {
-    "impl": "internal/tui/dialogs/resume/resume.go; internal/tui/dialogs/kit/widgets.go (SearchBox.ViewLine)",
+    "impl": "internal/tui/dialogs/resume/resume.go; internal/tui/dialogs/kit/widgets.go (SearchBox.ViewLine) (branchOf, no all-workspaces fallback)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
     "status": "done",
-    "tests": "internal/tui/app: TestResumePickerListsWorkspaceAndAttaches, TestResumeAsClaudeCode, TestGoldenResumePicker"
+    "tests": "internal/tui/app: TestResumePickerListsWorkspaceAndAttaches, TestResumeAsClaudeCode, TestGoldenResumePicker, TestResumeEmptyProjectAsClaudeCode, TestStandalonePickerChooses"
   },
   "CMD-97": {
-    "impl": "internal/tui/dialogs/skills/skills.go (listed); internal/extensions/module/ops.go, workflows.go; internal/workflow/texts.go; internal/outputstyles/outputstyles.go",
+    "impl": "internal/tui/dialogs/skills/skills.go (listed); internal/extensions/module/ops.go, workflows.go; internal/workflow/texts.go; internal/outputstyles/outputstyles.go; internal/tui/app/cmd_skills.go (saveSkills), local_command.go (midTurnDismissals)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
     "status": "done",
-    "tests": "internal/tui/dialogs/skills: TestBundledSkillsAreNotListed; internal/extensions/module: TestBundledSkills; internal/outputstyles: TestBuiltins"
+    "tests": "internal/tui/dialogs/skills: TestBundledSkillsAreNotListed; internal/extensions/module: TestBundledSkills; internal/outputstyles: TestBuiltins, internal/tui/app: TestSkillsAndMemoryRecords"
   },
   "CMD-98": {
     "impl": "internal/tui/dialogs/themepick/themepick.go (previewRows, hint)",
@@ -6423,13 +6423,13 @@
     "tests": "internal/tui/dialogs/themepick: TestViewShowsThePreviewInTheHighlightedTheme; internal/tui/app: TestGoldenTheme"
   },
   "CMD-99": {
-    "impl": "internal/tui/app/cmd_status_tabs.go (statusColumns, linesTab.Hint); internal/tui/app/cmd_usage.go (attachedFor); internal/tui/dialogs/usageview/usageview.go (Styled)",
+    "impl": "internal/tui/app/cmd_status_tabs.go (statusColumns, linesTab.Hint); internal/tui/app/cmd_usage.go (attachedFor); internal/tui/dialogs/usageview/usageview.go (Styled); internal/tui/app/cmd_status.go (keyRows), host.go (statusProxy); internal/tui/daemonlink/client.go (IsDefaultSessionName)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
     "status": "done",
-    "tests": "internal/tui/app: TestUsageTabsAndAliases, TestUsageOmitsAbsentLines, TestStatusUsageTab"
+    "tests": "internal/tui/app: TestUsageTabsAndAliases, TestUsageOmitsAbsentLines, TestStatusUsageTab, TestStatusExpanded, TestStatusProxyRow, TestStatusKeyRows; internal/tui/daemonlink: TestIsDefaultSessionName"
   },
   "CMD-100": {
-    "impl": "internal/tui/app/cmd_usage.go (statsTab sub-tabs, Hint); internal/tui/dialogs/usageview/stats.go (StatsLines, ModelsLines, ModelName, Heatmap)",
+    "impl": "internal/tui/app/cmd_usage.go (statsTab sub-tabs, Hint); internal/tui/dialogs/usageview/stats.go (StatsLines, ModelsLines, ModelName, Heatmap) (empty)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
     "status": "done",
     "tests": "internal/tui/app: TestStatsTab"

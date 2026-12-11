@@ -1,0 +1,116 @@
+Slash commands m-z: how these captures were made (2026-12-11)
+================================================================
+
+Programs
+  cc-*  Claude Code 2.1.341 (/root/.local/share/claude/versions/2.1.341)
+  sx-*  sxh from branch worktree-agent-slashmz. "sx-<name>" is sxh before
+        the fixes (base origin/dev at 0.1.82); "sx-after-<name>" is sxh
+        after them (branch head of the same day).
+
+Isolation (nothing reached Anthropic)
+  Each program ran in its own tmux server (tmux -S <private socket>,
+  160x50 unless noted, 120x40 for c2/c3 and the sx v3-v5 runs), started as
+    env -i HOME=<fresh dir> CLAUDE_CONFIG_DIR=<fresh dir>/.claude (Claude Code)
+           PATH=/usr/local/bin:/usr/bin:/bin TERM=xterm-256color LANG=C.UTF-8
+           SHELL=/bin/bash USER=parity TZ=UTC
+           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+           ANTHROPIC_API_KEY=<dummy sk-ant-api03-parity-dummy-key-...>
+           ANTHROPIC_BASE_URL=http://127.0.0.1:35673   (the parity stub,
+             cmd/parity-stub: canned /v1/messages and /v1/models replies)
+           ANTHROPIC_MODEL=gpt-6-luna
+           HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9
+           NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
+  Claude Code's config dir got .claude.json with hasCompletedOnboarding,
+  theme dark, the dummy key's last 20 characters approved, and the
+  workspace trusted; settings.json {}. sxh got HOME/.sxh/settings.json
+  {"theme":"dark"} and its own daemon socket under a private
+  XDG_RUNTIME_DIR. No login, no keychain, no real ~/.claude or ~/.sxh.
+  Workspaces: ccws (first Claude Code home, later with two sessions),
+  ccws2 (same home, a second project with no session of its own),
+  ccws3 (a fresh home with no history at all), sxws (sxh).
+
+Scrubbing
+  The home path /home/<user> became /home/sxh-user1 and the host name
+  became hostname01 (same lengths). The only key on screen is the
+  dummy key, which never appears in a capture.
+
+How each file was taken
+  dlg.sh <tool> "/cmd" <name> (dialogs): clear the prompt (C-u), type
+    the command, wait 1.2 s, Enter, wait 3.5 s (W=4 for /status,
+    /usage, /stats), capture plain (<tool>-<name>.txt) and with SGR
+    colours (<tool>-<name>.raw), press Esc, wait 2 s, capture again
+    (<tool>-<name>-esc.txt: the record the dialog leaves).
+  run.sh <tool> "<text>" <name> [wait] (commands with arguments): C-u,
+    type, Enter, wait (2 s default), capture: <tool>-argN.txt.
+      arg1 /mcp            arg2 /model xyz-unknown, /rename my-name
+      arg3 /output-style Concise   arg4 /output-style nope
+      arg5 /model default  arg6 /permissions (opened after arg5)
+      arg9 /powerup foo, /sandbox status
+  <tool>-b_<cmd>_.txt (batch runs, 2 s each, so a reply that takes
+    longer shows in the next file): /mobile /passes /privacy-settings
+    /radio /recap /reload-skills /rename /resume foo /sandbox exclude
+    /sandbox foo /session /skill-doctor /stickers /stop /subtask /tui
+    /tui classic /tui foo /tui fullscreen /upgrade /version /voice.
+  menu.txt, sxmenu.txt: the "/" menu paged with Down (Claude Code,
+    sxh before). cc-hints*.txt, sx-hints.txt: "<name> => <prompt row>"
+    after typing "/<name> " for every name, showing the argument hint.
+  cc-resume3 (ccws, one session open: the current one),
+  cc-resume4 (ccws after a "hello" turn in another session),
+  cc-resume-otherproj (ccws2: other projects have sessions, this one
+    has none; ctrl+b pressed afterwards shows "ccws2 · HEAD" and
+    "ctrl+b to show all branches"),
+  cc-resume-foo-late (/resume foo, 13 s wait: "Session foo was not
+    found."; the 2 s batch capture caught an earlier turn's spinner).
+  cc-stats2 (ccws with two sessions), cc-stats-empty and
+    cc-stats-empty-down (ccws3, fresh home: the empty Stats tab, then
+    after Down).
+  cc-model-picker(.raw, -esc): /model in ccws2, then Esc.
+  cc-cloudcmds: /ultraplan /use-case /schedule /ultrareview in ccws2.
+  sx-after-*: the same dialogs in sxh after the fixes.
+
+Bundle evidence (.cc-bundles/bundle-2.1.341.js, byte offset, count)
+  68995837 x1 "No sessions in this project yet"
+  68995885 x1 "No sessions yet"
+  68995900 x1 "only show current branch" / 68995924 "show all branches"
+  72639249 x1 "Resume cancelled"
+  72651039 x1 "Skills dialog dismissed" (beside the cloud-session skill
+           texts and "No skills yet" 72651211, "Create skills in
+           .claude/skills/ or" 72651136); no "No changes" string for
+           /skills exists in 2.1.341
+  72500081 x1 "Stats dialog dismissed", 72500103 "Stats appear after your
+           first conversation", 72500149 "No stats yet", 72500161
+           "cycle dates", 72499191 "Screenshot copied to clipboard"
+  68988049 x1 "Settings dialog dismissed"
+  72683816 x1 "Dynamic workflows dialog dismissed", 72683850 "No dynamic
+           workflows yet"
+  72621517 x1 "Claude Code won't ask for these. Rules off in auto mode
+           aren't listed."
+  72625790 x1 "Claude Code won't ask before using allowed tools." with
+           "will always reject requests to use denied tools." and
+           "will always ask for confirmation before using these tools."
+  67466652 x1 "type to search"; 72623793 x1 "No rules match"
+  72619882 x1 "Closed memory"; 72614331 x1 "Open auto-memory folder"
+  72630531 x1 "Power-ups closed"; 72630586 "Each power-up teaches one thing"
+  71156102 x1 "Scroll speed unchanged"
+  67152848 x1 "Kept model as"; 67181402 x2 "saved as your default for new
+           sessions"; 217440978 x1 "new sessions use that while it is set";
+           68540816 x1 "Use the default model (currently"
+  70745600 x1 "Couldn't generate a name: no conversation yet. Usage:
+           /rename <name>"
+  217206407 x1 "Nothing to recap yet — send a message first."
+  70711584 "Output style set to"; 70711604 "Unknown output style"
+  72648506 "Unknown subcommand"; 72648360 "Nothing excluded. Add a pattern"
+  72768421 "Current renderer:"; 72768111 "Unknown renderer"
+  67605900 "Usage: /subtask <task>"
+  72396606 "Terminal setup can't run from"
+  67261883 "No MCP servers loaded"
+  68985703 "Choose the text style that looks best with your terminal";
+           72495198 "Syntax theme:"
+  67850004 "Load the reference for writing Workflow tool scripts"
+  68986960 "Total code changes"; 68987030 "Total duration (wall)";
+           67561761 "lines added"
+  72500229 "Favorite model"; 72500326 "Your longest session is"
+  68798156 "Unknown command:"
+  Search with: python3 -c "s=open('.cc-bundles/bundle-2.1.341.js','rb').read(); print(s.find(b'<text>'))"
+  (the bundle is not committed; .cc-bundles/README.md says where it
+  comes from).

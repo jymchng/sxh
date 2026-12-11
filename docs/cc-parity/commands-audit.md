@@ -1568,6 +1568,12 @@ CMD-90 to CMD-102.
 | `/workflow-authoring` | `/` menu line was the model-facing description, listed as `(user)` | `Load the reference for writing Workflow tool scripts`, in the bundled group (CMD-97) |
 | `/workflows` | `Ask Claude to run a workflow…`; `Dynamic workflows dialog dismissed` toast on every close | `Ask the model …`; the dismissal shows only when closed while a turn runs (CMD-101) |
 | `/output-style` | Style descriptions differed | Claude Code's descriptions with `The model` (CMD-97) |
+| `/resume` (empty project) | Fell back to `All workspaces` / `No sessions yet` when this project had no other session; ctrl+b hidden outside git; no branch word on rows outside git | Stays on the project (`No sessions in this project yet`), ctrl+b always offered, `HEAD` as the branch outside git (CMD-96) |
+| `/permissions` Allow intro | `sxh won't ask before using allowed tools.` unless the mode was auto | `sxh won't ask for these. Rules off in auto mode aren't listed.` whenever the Auto mode tab exists (CMD-95) |
+| `/status` rows | No `Auth token`, `API key`, `Proxy` rows; the automatic session name shown as the name | `Auth token:  none` / `API key:  ANTHROPIC_API_KEY` from runtime.keys, `Proxy:` from HTTPS_PROXY/HTTP_PROXY, `/rename to add a name` for the automatic `<folder>-MMDD-HHMM` name (CMD-99) |
+| `/stats` empty | `↓ to navigate` offered with nothing below; r and ctrl+s live | `←/→ to switch · esc to close`, then `↑ to navigate · ←/→ to switch · esc to close`; r and ctrl+s off (CMD-100) |
+| `/skills` close | `No changes` record when closed unchanged | No record (`Skills dialog dismissed` only while a turn runs) (CMD-97) |
+| `/model` default row | `(currently claude-opus-5-5)` | `(currently Opus 5.5)` (CMD-94) |
 
 Compared and found matching: the `/` menu descriptions and argument
 hints of every other m–z command; `/mcp` (empty and with arguments);
@@ -1606,3 +1612,137 @@ Kept by decision or by design:
 - `/stats` `Longest session`: sxh-daemon measures a session from its first
   to its last model request, Claude Code from its first to its last
   transcript message.
+
+### 11.1 Per-command record (Claude Code 2.1.341, live 2026-12-11)
+
+Each entry: what Claude Code 2.1.341 does (the `/` menu line, the
+argument hint, aliases, texts, dialog, keys, defaults, errors, what it
+records), then sxh before, what changed and the test. "Record" is what
+stays in the transcript: `❯ /cmd args` and its `⎿` reply; "nothing"
+means the command leaves no row at all. Captures are in
+`captures/cc-2.1.341/slash-mz/` (how each was made: `notes.txt` there).
+Menu lines and hints: `menu.txt`, `cc-hints*.txt`.
+
+**/mcp**
+- CC: menu `Manage MCP servers`; hint `[reconnect|enable|disable (<server>|all)]`; no alias. With no server, no dialog: the record `No MCP servers loaded. If you just added one, restart Claude Code. If you declined a project's server, run claude mcp reset-project-choices first. claude doctor finds config problems. To add one, run claude mcp --help or see https://code.claude.com/docs/en/mcp`, the commands as code spans (`cc-arg1`, `cc-mcp`).
+- sxh before: same words with sxh's names and docs link, but the backticks printed raw. Now: drawn as Markdown (CMD-90). Test: `TestRecordOutputInlineMarkdown`. The dialog with servers was not re-compared (the isolated homes had none); its 2.1.339 audit is §9.
+
+**/memory**
+- CC: menu `Edit CLAUDE.md files and memory settings`; no hint, no alias. Dialog: bold `Memory` title; rows `Auto-memory  on` (toggle; `❯` drawn beside it as its glyph), the files as a labelled list (`User instructions   Saved in ~/.claude/CLAUDE.md`, `Project instructions   Saved in ./CLAUDE.md`, label column = longest label + 3, notes of up to 30 cells beside the label, longer under it, imports `· L <file>`), `Open auto-memory folder`, then `Learn more: https://code.claude.com/docs/en/memory`; hint `↑/↓ to navigate · enter to select · esc to close`. Focus starts on the last file opened, else the first file; ↑ from the first file reaches the toggle, space toggles there. Enter on a file opens it in $EDITOR and records `Opened ~/.claude/CLAUDE.md` with the quote `▎ To use a different editor, set the $EDITOR or $VISUAL environment variable.`; the folder row opens the folder in the system opener and keeps the dialog open; Esc records `Closed memory` (`cc-memory*`).
+- sxh before: old browser (focus on the toggle, `  L` imports, folder opened in the editor). Now: Claude Code's layout and focus (CMD-93), with `AGENTS.md` and sxh's docs link. Tests: `internal/tui/dialogs/memory` `TestLayoutAsClaudeCode`, `TestIntents`; app `TestMemoryInstructionsTab`, `TestMemoryEditOpensEditorAndRereads`, `TestMemoryAutoMemoryToggle`.
+
+**/model** (CC hint `[model]`; menu `Switch model (currently gpt-6-luna)`)
+- CC picker (`cc-model-picker`): bold `Select model`, `Your pick is the default for new sessions. For other models, use --model.`; rows `1. Default (recommended)  Use the default model (currently Opus 5.5) · $4/$20 per Mtok`, Claude's aliases (Opus, Fable, Sonnet, Haiku with name, blurb and price), the ANTHROPIC_MODEL session model as `6. gpt-6-luna ✔  Custom model`; `● High effort (default) ←/→ to adjust`; hint `↑/↓ to navigate · s to use this session only · enter to save · esc to cancel`. Numbers dim, the focused label in the suggestion colour, the current row and ✔ in the success colour. Esc records `Kept model as gpt-6-luna`. Arguments: `/model xyz-unknown` records `Set model to xyz-unknown and saved as your default for new sessions`, the indented `ANTHROPIC_MODEL is set to `gpt-6-luna` — new sessions use that while it is set` (dim) and the unknown-window note; `/model default` records `Set model to Opus 5.5 (default) and saved as your default for new sessions` plus the same ANTHROPIC_MODEL line; `/model list` records `Current model: gpt-6-luna`.
+- sxh before: plain numbers, no ✔ for an ANTHROPIC_MODEL model, `claude-opus-5-5 (default)`, no environment line, `(currently claude-opus-5-5)`. Now (CMD-94): colours, ✔ and Custom model row, display names, the ANTHROPIC_MODEL line (not dimmed: a record has one style). Kept: the rows are the provider's models (sxh lists what the gateway serves, not Claude's aliases), and `r to refresh` (sxh's `model_refresh`, re-reading a gateway's list) stays in the hint. Tests: `TestModelPickerSwitchesModelAndEffort`, `TestModelCommandWords`, `TestModelEnvNote`, golden `model-picker`.
+
+**/msg** — sxh's own (`<session> <text>`, send to another session); Claude Code has none.
+
+**/output-style** (hint `[style]`; menu `List output styles or switch to one`)
+- CC: no argument records `Output style: default`, `Available styles:`, `- default (current)` (no description), `- Proactive: Claude executes immediately, minimizes interruptions, and prefers action over planning`, `- Concise: Claude responds tersely, leading with results and skipping preamble and narration`, `- Explanatory: Claude explains its implementation choices and codebase patterns`, `- Learning: Claude pauses and asks you to write small pieces of code for hands-on practice`, `Usage: /output-style <style>`. `/output-style Concise` records `Output style set to Concise`; `/output-style nope` records `Unknown output style "nope". Available styles: default, Proactive, Concise, Explanatory, Learning`.
+- sxh before: its own descriptions (and one for default). Now: Claude Code's, with `The model` (CMD-97). Test: `internal/outputstyles` `TestBuiltins`; captures `sx-after` via `sx-os`.
+
+**/permissions** (alias `/allowed-tools`; no hint; menu `Manage allow and deny tool permission rules`)
+- CC: Settings-style header `Permissions  Recently blocked   Allow   Ask   Deny   Auto mode   Workspace`, opening on Allow; intro `Claude Code won't ask for these. Rules off in auto mode aren't listed.` (any mode once auto mode is available); `⌕ type to search` (dim); `❯ Add a new rule…`. The header has the focus first: the pointer dim, hint `↓ to navigate · ←/→ to switch · / to search · esc to close`; ↓ moves into the list (`←/→ to switch · / to search · enter to select · esc to close`), ↑ on the first row returns. Typing searches (`esc to clear`; `No rules match "x"`; the add row hidden while filtering). Esc leaves nothing when no turn runs (`Permissions dialog dismissed` while one runs). Arguments are ignored.
+- sxh before: `Mode: auto` line, boxed `Search…`, list focused at once, the other intro. Now (CMD-95). Tests: `internal/tui/dialogs` `TestPermissionsFocusAsClaudeCode`, `TestPermissionsAllowIntroWithAutoMode`, `TestPermissionsDialog`; app `TestPermissionsCommand`, `TestPermissionsChangesAreOneRecord`.
+
+**/plan** (hint `[open|<description>]`; menu `Turn on plan mode or view the plan`)
+- CC: records `Turned on plan mode`; the footer reads `⏸ plan mode on (shift+tab to cycle)`; no row above the prompt.
+- sxh before: a `Planning: ~/.sxh/plans/<file>.md` row above the prompt. Now: gone (CMD-102, PLAN-02 updated). Test: `TestPlanCommand`.
+
+**/plugin** (aliases `/plugins`, `/marketplace`; menu `Manage Claude Code plugins`)
+- CC: tabs `Plugins  Discover   Installed   Built-in   Marketplaces   Errors`; without network `⚠ Couldn't load marketplace 'anthropic-plugin-directory': Anthropic Directory is unavailable: it could not be reached; check your network connection.` and `No plugins to show until the Anthropic Directory loads.`; hint `←/→ to switch · esc to close`; Esc leaves only `❯ /plugin`.
+- sxh: its own marketplace (owner decision, kept), same tabs and record. `/plugin help` lists the subcommands sxh supports.
+
+**/plugin-authoring**, **/run**, **/run-skill-generator**, **/security-review**, **/simplify**, **/statusline**, **/team-onboarding**, **/update-config**, **/verify**, **/workflow-authoring** — bundled skills. Menu lines as Claude Code's with `sxh` for the product (`menu.txt`/`sxmenu.txt`); `/workflow-authoring` read the model-facing description and is now `Load the reference for writing Workflow tool scripts` in the bundled group (CMD-97, test `internal/extensions/module` `TestBundledSkills`). Their bodies are §8's.
+
+**/powerup** (menu `Learn Claude Code features in short lessons`)
+- CC: bold `Power-ups`, `0/10 done`, `Each power-up teaches one thing Claude Code can do that most people miss. Open one, read it, try it, mark it done.`, rows `❯ ◯ Talk to your codebase     @ files, line refs` … with taglines in a dim column three cells after the longest title (`/rewind, esc twice`, `CLAUDE.md, /memory`, `/model, /effort`), hint `↑/↓ to navigate · enter to view · esc to close`; Esc records `Power-ups closed`; `/powerup foo` opens the same (arguments ignored).
+- sxh before: ` ❯ ○ Title · tagline`, `Esc-Esc`. Now (CMD-101) with `AGENTS.md` and `Teach the model your rules`. Test: `TestPowerup`.
+
+**/profile** — sxh's own (settings profiles).
+
+**/radio**, **/stickers**, **/mobile**, **/passes**, **/privacy-settings**, **/upgrade**, **/voice**, **/usage-credits**, **/remote-control** (`/rc`), **/teleport**, **/web-setup**
+- CC with an API key: `/radio` `Couldn't open the browser. Listen at: https://clau.de/radio`; `/stickers` `Claude Code sticker pack` / `All claimed for now. Thanks for the love.`; `/passes` a `Guest passes` dialog (`No guest passes available right now`); `/privacy-settings`, `/upgrade`, `/voice`: `∷ /<cmd> needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.`
+- sxh: owner decision (account, subscription, claude.ai): not offered; `∷ /<cmd> isn't available with <provider>. See https://code.claude.com/docs/en/feature-availability`, and `/radio`, `/stickers` `comes from Extras, which isn't running in this session.` (`sx-b_*`). Kept.
+
+**/recap** (menu `Generate a one-line session recap now`)
+- CC: before any message records `Nothing to recap yet — send a message first.` Matching (`cc-b_reload_skills_` shows the reply).
+
+**/release-notes** (menu `View release notes`)
+- CC without network: `∷ See the full changelog at: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md`. sxh ships its notes: the version picker (kept).
+
+**/reload-plugins** (hint `[--force]`), **/reload-skills**
+- CC: `/reload-skills` records `Reloaded skills: 13 skills available (none added or removed).` sxh: the same sentence with its count. Matching.
+
+**/remember**, **/remove-dir** — sxh's own.
+
+**/rename** (alias `/name`, hint `[name]`; menu `Rename the current conversation`)
+- CC: `/rename my-name` records `Session renamed to: my-name` and the prompt's top rule ends `─ my-name ─`; no argument and no conversation: `Couldn't generate a name: no conversation yet. Usage: /rename <name>`. `/name` shows the same hint. Matching; the alias hint was missing (CMD-91, test `internal/tui/composer` `TestArgHintOnAlias`).
+
+**/resume** (alias `/continue`, hint `[session ID or search term]`; menu `Resume a previous session`)
+- CC: bold `Resume session`, `⌕ type to search`, the project's folder name (`ccws`, `ccws · HEAD` with the branch filter), the current session not listed; rows `❯ hello` / `11 seconds ago · HEAD · 243.5KB` (outside git the branch is `HEAD`); hints `space to preview · enter to resume · ctrl+a to show all projects · ctrl+b to only show current branch · ctrl+r to rename · esc to close` (ctrl+w only with worktree sessions). A project with no other session stays on the project with `No sessions in this project yet` even when other projects have sessions (`cc-resume-otherproj`). Esc records `Resume cancelled`; `/resume foo` records `Session foo was not found.`
+- sxh before: boxed search, full path, current session listed, `created`, fell back to all workspaces, ctrl+b only in git. Now (CMD-96). Tests: `TestResumePickerListsWorkspaceAndAttaches`, `TestResumeAsClaudeCode`, `TestResumeEmptyProjectAsClaudeCode`, `TestStandalonePickerChooses`, goldens `resume-picker`, `resume-preview`.
+
+**/rewind** (aliases `/checkpoint`, `/undo`; menu `Restore earlier code, conversation, or both`)
+- CC: a list of restore points: every user message, local slash commands included (`/plugin`, `/output-style`, `/plan` with `No code changes`), then `❯ (current)`; hint `↑/↓ to navigate · enter to continue · esc to cancel`.
+- sxh: bold `Rewind`, `Restore the code and/or conversation to the point before…`; its points are the prompts, because sxh's local commands are not conversation messages, so a session with only slash commands shows `Nothing to rewind to yet.` / `esc to cancel` (kept by design).
+
+**/sandbox** (hint `exclude "command pattern"`; menu `◯ sandbox disabled (⏎ to configure)`)
+- CC on Linux without socat: `Sandbox  Dependencies` with `ripgrep (rg): ✔ found`, `bubblewrap (bwrap): ✔ installed`, `socat: ✘ not installed` / `apt install socat`, `seccomp filter: ✔ installed`. `/sandbox exclude` alone: `Nothing excluded. Add a pattern, like /sandbox exclude "npm run test:*"`; `/sandbox status`, `/sandbox foo`: `Unknown subcommand "<x>". Available: exclude`.
+- sxh: the texts match; its sandbox does not use socat, so it opens on Mode (kept by design).
+
+**/scroll-speed** (menu `Adjust mouse wheel scroll speed`)
+- CC: bold `Scroll speed`, `Speed: 1 line per notch (auto)`, the slider and scale `0.25 … 10`, `Terminal:  terminal · Linux`, `Scroll to feel it`, hint `←/→ to adjust · r to reset to auto · enter to save · esc to cancel`; Esc records `Scroll speed unchanged`.
+- sxh before: `Terminal  ghostty` (no colon). Now `Terminal:` / `Editor:` (CMD-101). Test: `TestScrollSpeedDialog`.
+
+**/skill-doctor** — CC with CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: `∷ /skill-doctor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.` sxh always answers that (owner decision 2026-12-09). Matching.
+
+**/skills** (menu `List available skills`)
+- CC: bold `Skills`, with only bundled skills `No skills yet` / `Create skills in .claude/skills/ or ~/.claude/skills/`, `esc to close`; closed unchanged it leaves nothing (no `❯ /skills` row); `Skills dialog dismissed` is its mid-turn text.
+- sxh before: listed the 18 bundled skills; recorded `No changes`. Now (CMD-97): bundled skills not listed, nothing recorded. Tests: `internal/tui/dialogs/skills` `TestBundledSkillsAreNotListed`; app `TestSkillsAndMemoryRecords`.
+
+**/stats**, **/status**, **/usage** (aliases `/cost`; sxh also takes `/stats` as an alias of `/usage` opening the Stats tab), the Settings dialog
+- CC header `Settings  Status   Config   Usage   Stats`; hint `←/→ to switch · esc to close`; Esc leaves nothing when no turn runs.
+- Status (`cc-status`): bold labels, values two cells after the longest: `Version: 2.1.341`, `Session name: /rename to add a name`, `Session ID`, `Session kind: interactive`, `Peer address`, `cwd`, `Auth token: none`, `API key: ANTHROPIC_API_KEY`, `Anthropic base URL`, `Proxy: http://127.0.0.1:9`, `Model`, `Setting sources: User settings`, `Managed settings (remote): not fetched — not available with a custom ANTHROPIC_BASE_URL`, `Organization policy: not fetched with a custom ANTHROPIC_BASE_URL`, `Auto mode server: Enabled`, `Features: some aren't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set, such as /advisor, … /skill-doctor: https://code.claude.com/docs/en/env-vars`.
+- sxh now (CMD-99): the same rows through Auto mode server, `Auth token`/`API key` from runtime.keys (`API key: <variable>`, `apiKeyHelper`, `stored (sxh auth set)`, `<variable> · not in use` under header credentials), `Proxy` from HTTPS_PROXY/HTTP_PROXY, `/rename to add a name` for the automatic `<folder>-MMDD-HHMM` name. Kept: `Peer address` (Claude Code's own socket), `Managed settings (remote)`, `Organization policy` (Anthropic account), `Features` (names the variable that turns off Anthropic traffic, which sxh never sends). Tests: `TestStatusExpanded`, `TestStatusProxyRow`, `TestStatusKeyRows`, `internal/tui/daemonlink` `TestIsDefaultSessionName`.
+- Usage (`cc-usage`, `cc-cost`): `Session`, `Estimated cost: $0.0000`, `Total duration (API): 0s`, `Total duration (wall): 14m 40s` (from launch), `Total code changes: 0 lines added, 0 lines removed`, `Usage: 0 input, 0 output, 0 cache read, 0 cache write`. sxh before: dim lines padded to 23, `not reported`, wall 0 s before a turn. Now (CMD-99). Kept: `Spend limit · Shown once your gateway reports one`. Tests: `TestUsageTabsAndAliases`, `TestUsageOmitsAbsentLines`, `TestStatusUsageTab`.
+- Stats (`cc-stats2`, `cc-stats-empty*`): sub-tabs ` Overview   Models` under the header; the heatmap with month names over the week each month starts in (`Jan Feb Mar  Apr …`), `Less ░ ▒ ▓ █ More`, `All time · Last 7 days · Last 30 days`, two columns (`Favorite model: Sonnet 5.5`, `Total tokens`, `Sessions`, `Longest session`, `Active days`, `Longest streak`, `Most active day`, `Current streak`), the token line, a fun fact (`Your longest session is ~5x longer than a TED talk`). Hints `↓ to navigate · ←/→ to switch · esc to close` (header) and `↑ to navigate · ←/→ to switch · r to cycle dates · ctrl+s to copy · esc to close` (sub-tabs); ctrl+s copies a picture (`Screenshot copied to clipboard`). Empty (fresh home): `No stats yet` / `Stats appear after your first conversation`, hint `←/→ to switch · esc to close`, after ↓ `↑ to navigate · ←/→ to switch · esc to close`. sxh now (CMD-100); ctrl+s copies text (kept: a terminal clipboard carries text); `Longest session` counted from the daemon's requests (kept). Test: `TestStatsTab`.
+
+**/steer**, **/stop-agents**, **/todos**, **/unqueue** — sxh's own.
+
+**/stop** — CC: `∷ Unknown command: /stop. Did you mean /loop?`. sxh keeps `/stop` as an alias of `/interrupt` (HUB-14, kept).
+
+**/subtask** (hint `<task>`) — CC without a task: `Usage: /subtask <task>`. Matching.
+
+**/tasks** (alias `/bashes`; menu `View and manage this session's background work`)
+- CC: `Background`, `No tasks currently running`, `❯ Earlier in this session (0)`, `esc to close`; closed, it leaves nothing. Matching (`cc-tasks`, `sx-tasks`).
+
+**/terminal-setup** (menu `Set up Shift+Enter for newlines`)
+- CC in tmux/xterm: `Terminal setup can't run from xterm-256color.` / `This command sets up Shift+Enter for multi-line prompts.` and the numbered steps ending `iTerm2, WezTerm, Ghostty, Kitty, Warp, and Windows Terminal support Shift+Enter natively.` Matching.
+
+**/theme** (menu `Change the theme`)
+- CC: bold `Theme`, dim `Choose the text style that looks best with your terminal`, `Auto (match terminal)`, `❯ ✔ Dark mode` (✔ in the success colour), the other themes, `New custom theme…`, a `╌` rule, the diff preview ` 1  function greet() {`, ` 2 -  console.log("Hello, World!");`, ` 2 +  console.log("Hello, Claude!");` (highlighted, the changed word emphasised), ` 3  }`, rule, `   Syntax theme: Monokai Extended (ctrl+t to disable)`, hint `↑/↓ to navigate · enter to select · esc to cancel`; Esc leaves nothing.
+- sxh before: subtitle not dim, plain ✔, an extra column, a colour-sample row, `enter to select and save`. Now (CMD-98, `Hello, sxh!`). Tests: `internal/tui/dialogs/themepick` `TestViewShowsThePreviewInTheHighlightedTheme`; golden `theme`.
+
+**/tui** (hint `[classic|fullscreen]`)
+- CC: no argument `Current renderer: fullscreen. Usage: /tui <classic|fullscreen>`; `/tui foo` `Unknown renderer "foo". Usage: /tui <classic|fullscreen>`; `/tui fullscreen` `Already using the fullscreen renderer.` sxh matches; `/tui classic` says `sxh only has the fullscreen renderer.` (owner decision, kept).
+
+**/vim** — CC: `∷ Unknown command: /vim` (the editor mode is in /config). sxh before: a hidden stub that opened Config. Now unknown (CMD-102). Test: `TestVimIsUnknown`.
+
+**/version**, **/session** — CC: `∷ Unknown command: /version`, `∷ Unknown command: /session`. sxh: the same.
+
+**/workflows** (menu `Browse running and completed workflows`)
+- CC: bold `Dynamic workflows`, `No dynamic workflows yet`, `Ask Claude to run a workflow and it shows here`, `esc to close`; Esc leaves nothing (`Dynamic workflows dialog dismissed` only while a turn runs).
+- sxh before: the toast on every close. Now (CMD-101, `Ask the model`). Test: `tests/tui` `TestWorkflowsDialog`.
+
+Claude Code commands m–z that sxh lacks and that are not account,
+login or telemetry: none. `/ultrareview`, `/schedule`, `/remote-env`,
+`/setup-bedrock`, `/setup-vertex`, `/pro-trial-expired` and
+`/rate-limit-options` are claude.ai, cloud or account commands (Claude
+Code with an API key: `∷ /schedule needs a Claude subscription. This
+session uses ANTHROPIC_API_KEY instead.`), answered by sxh with its
+provider-neutral notice (`∷ /schedule isn't available with <provider>.
+See …/feature-availability`, owner decision). `/ultraplan` and
+`/use-case` are unknown commands in both (`∷ Unknown command:
+/ultraplan`; `cc-cloudcmds.txt`). `/quit` belongs to the a–l list as an
+alias of `/exit`.
