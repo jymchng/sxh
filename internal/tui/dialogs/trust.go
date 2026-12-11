@@ -473,24 +473,44 @@ func (t *Trust) View(env Env, w, h int) []string {
 		body = append(body, Indent(rp[2], w, 1)...)
 		body = append(body, "")
 	}
-	body = append(body, t.sel.View(th, g, w)...)
-	if t.err != "" {
-		body = append(body, Indent(th.Render(theme.Error, t.err), w, 1)...)
-	}
 	hint := "enter to confirm · esc to cancel"
 	if t.sent {
 		hint = "Saving…"
 	}
 	f := Frame{RuleTok: theme.Suggestion, Margin: 1, Hint: hint}
-	if h > 0 {
-		// Keep the options visible: drop the explanation from the middle.
-		if room := h - f.Height(0); len(body) > room {
-			opts := t.sel.View(th, g, w)
-			keep := max(room-len(opts)-1, 1)
-			body = append(append(body[:keep:keep], ""), opts...)
+	tail := func(sel *Select) []string {
+		out := append(append([]string{}, body...), sel.View(th, g, w)...)
+		if t.err != "" {
+			out = append(out, Indent(th.Render(theme.Error, t.err), w, 1)...)
+		}
+		return out
+	}
+	natural := f.Render(env, tail(t.sel), w, 1<<20)
+	if h <= 0 || len(natural) <= h {
+		return natural
+	}
+	// Claude Code 2.1.341 (live, 60x12, 60x9, 40x8, 24x6; captures
+	// cc-2.1.341/small): on a short screen the options shrink to the
+	// rows past eight (one at least) and the dialog shows its end, an
+	// empty row under the key row.
+	// The empty rows between its blocks go too, the one above the
+	// options staying ("Accessing workspace:" / the path / "Quick
+	// safety check…").
+	var packed []string
+	for _, l := range body {
+		if strings.TrimSpace(term.StripANSI(l)) != "" {
+			packed = append(packed, l)
 		}
 	}
-	return f.Render(env, body, w, h)
+	body = append(packed, "")
+	s := *t.sel
+	s.Room, s.ArrowMarks = min(max(h-8, 1), len(s.Options)), true
+	all := f.Render(env, tail(&s), w, 1<<20)
+	t.sel.Offset = s.Offset
+	if h == 1 {
+		return all[len(all)-1:]
+	}
+	return append(all[max(len(all)-(h-1), 0):], "")
 }
 
 // MCPDecisionIntent answers a project MCP server approval (mcp.approve).
