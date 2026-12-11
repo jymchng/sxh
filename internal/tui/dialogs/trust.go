@@ -1,6 +1,7 @@
 package dialogs
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -158,37 +159,133 @@ func (t *Trust) HandleKey(Env, tea.KeyPressMsg) (bool, tea.Cmd) { return false, 
 func (t *Trust) Sync(Env, state.Change) tea.Cmd                 { return nil }
 func (t *Trust) Height(env Env, w int) int                      { return len(t.View(env, w, 1<<20)) }
 
-// trustWarnings turns the daemon's listing into Claude Code's warning
-// lines (cc/01), adapted to sxh's project configuration sources.
-func trustWarnings(loads []TrustLoad, root, home string) (warn []string, loaded []string) {
+// trustLine is one line of the dialog's warning block.
+type trustLine struct {
+	text string
+	kind int // trustWarn (⚠, bold warning), trustItems (indented), trustNote (dim)
+}
+
+const (
+	trustWarn = iota
+	trustItems
+	trustNote
+)
+
+// trustBlock is Claude Code 2.1.341's warning block and "loads" line
+// (live, captures/cc-2.1.341/trust-mz): the tool permissions and
+// directories the project's settings pre-approve, each with its items
+// and then "These will apply without asking…"; the hooks (a status line
+// command counts); then "Trusting this folder loads <settings files,
+// "(runs commands)" after those with hooks or helper commands> and
+// .mcp.json here or above (MCP servers)." Instruction files, skills and
+// commands are not named. Without disclosures (an older daemon), the
+// listing's hooks and permissions stand in.
+func trustBlock(info TrustInfo, home string) (block []trustLine, loads string) {
 	rel := func(p string) string {
-		if r, err := filepath.Rel(root, p); err == nil && !strings.HasPrefix(r, "..") {
+		if r, err := filepath.Rel(info.Path, p); err == nil && !strings.HasPrefix(r, "..") {
 			return r
 		}
 		return term.HomeRel(p, home)
 	}
-	seen := map[string]bool{}
-	for _, l := range loads {
-		p := term.Sanitize(rel(l.Path), term.Inline)
-		d := term.Sanitize(l.Detail, term.Inline)
-		with := p
-		if d != "" {
-			with += " (" + d + ")"
+	clean := func(xs []string) []string {
+		out := make([]string, 0, len(xs))
+		for _, x := range xs {
+			out = append(out, term.Sanitize(x, term.Inline))
 		}
-		switch l.Kind {
-		case "permissions":
-			warn = append(warn, "This folder pre-approves tool permissions in "+with)
-		case "hooks":
-			warn = append(warn, "This folder configures hooks that can run commands without asking, declared in "+with)
-		case "mcp":
-			warn = append(warn, "This folder declares MCP servers in "+with+"; each needs its own approval")
+		return out
+	}
+	var files []string
+	runs := map[string]bool{}
+	addFile := func(f string) {
+		for _, x := range files {
+			if x == f {
+				return
+			}
 		}
-		if !seen[p] {
-			seen[p] = true
-			loaded = append(loaded, p)
+		files = append(files, f)
+	}
+	if d := info.Disclosures; d != nil {
+		for _, f := range clean(d.SettingsFiles) {
+			addFile(f)
+		}
+		grant := func(g TrustGrants, one, many, what, where string) {
+			if g.Count == 0 {
+				return
+			}
+			noun := one
+			if g.Count != 1 {
+				noun = many
+			}
+			block = append(block,
+				trustLine{fmt.Sprintf("This folder %s %d %s %s %s:", what, g.Count, noun, where, joinList(clean(g.Sources))), trustWarn},
+				trustLine{joinList(clean(g.Items)), trustItems})
+			for _, f := range clean(g.Sources) {
+				addFile(f)
+			}
+		}
+		grant(d.AllowRules, "tool permission", "tool permissions", "pre-approves", "in")
+		grant(d.AdditionalDirectories, "directory", "directories", "adds", "to the workspace in")
+		if d.AllowRules.Count > 0 || d.AdditionalDirectories.Count > 0 {
+			block = append(block, trustLine{"These will apply without asking. Only proceed if you trust this configuration.", trustNote})
+		}
+		if len(d.HookSources) > 0 {
+			block = append(block, trustLine{"This folder configures hooks that can run commands without asking, declared in " + joinList(clean(d.HookSources)), trustWarn})
+		}
+		for _, f := range append(clean(d.HookSources), clean(d.HelperSources)...) {
+			runs[f] = true
+			addFile(f)
+		}
+	} else {
+		for _, l := range info.Loads {
+			p := term.Sanitize(rel(l.Path), term.Inline)
+			switch l.Kind {
+			case "permissions":
+				block = append(block, trustLine{"This folder pre-approves tool permissions in " + p + ":", trustWarn})
+				addFile(p)
+			case "hooks":
+				block = append(block, trustLine{"This folder configures hooks that can run commands without asking, declared in " + p, trustWarn})
+				runs[p] = true
+				addFile(p)
+			case "settings":
+				addFile(p)
+			}
 		}
 	}
-	return warn, loaded
+	var parts []string
+	for _, f := range files {
+		if runs[f] {
+			f += " (runs commands)"
+		}
+		parts = append(parts, f)
+	}
+	for _, l := range info.Loads {
+		if l.Kind != "mcp" {
+			continue
+		}
+		p := term.Sanitize(rel(l.Path), term.Inline)
+		if p == ".mcp.json" {
+			parts = append(parts, ".mcp.json here or above (MCP servers)")
+		} else {
+			parts = append(parts, p+" (MCP servers)")
+		}
+	}
+	if len(parts) > 0 {
+		loads = "Trusting this folder loads " + joinList(parts) + "."
+	}
+	return block, loads
+}
+
+// joinList is "a", "a and b", "a, b, and c" (Claude Code's list format).
+func joinList(xs []string) string {
+	switch len(xs) {
+	case 0:
+		return ""
+	case 1:
+		return xs[0]
+	case 2:
+		return xs[0] + " and " + xs[1]
+	}
+	return strings.Join(xs[:len(xs)-1], ", ") + ", and " + xs[len(xs)-1]
 }
 
 // The dialog's sentences (Claude Code 2.1.337, with sxh's name).
@@ -247,10 +344,16 @@ func trustRepoParagraph(info TrustInfo) []string {
 func TrustText(info TrustInfo, home string) []string {
 	check, able := trustParagraphs(info)
 	out := []string{trustHeading, term.Sanitize(info.Path, term.Inline), check, able}
-	warn, loaded := trustWarnings(info.Loads, info.Path, home)
-	out = append(out, warn...)
-	if len(loaded) > 0 {
-		out = append(out, "Trusting this folder loads "+strings.Join(loaded, ", ")+".")
+	block, loads := trustBlock(info, home)
+	for _, l := range block {
+		if l.kind == trustItems {
+			out = append(out, "  "+l.text)
+			continue
+		}
+		out = append(out, l.text)
+	}
+	if loads != "" {
+		out = append(out, loads)
 	}
 	out = append(out, trustGuide+": "+trustGuideURL)
 	return append(out, trustRepoParagraph(info)...)
@@ -285,25 +388,33 @@ func (t *Trust) View(env Env, w, h int) []string {
 	body = append(body, Indent(check, w, 1)...)
 	body = append(body, "")
 	body = append(body, Indent(able, w, 1)...)
-	warn, loaded := trustWarnings(t.info.Loads, t.info.Path, t.home)
-	if len(warn) > 0 || len(loaded) > 0 {
+	// Claude Code 2.1.341 (live): a blank line, the warning block, a
+	// blank line, the "loads" line, and the guide right under it.
+	block, loads := trustBlock(t.info, t.home)
+	body = append(body, "")
+	warnSp := th.Spec(theme.Warning)
+	warnSp.Bold = true
+	for _, bl := range block {
+		switch bl.kind {
+		case trustWarn:
+			for _, l := range term.WrapIndent(bl.text, w, " "+g.Warning+"  ", "    ") {
+				body = append(body, " "+warnSp.Render(strings.TrimPrefix(l, " ")))
+			}
+		case trustItems:
+			body = append(body, term.WrapIndent(bl.text, w, "   ", "   ")...)
+		default:
+			for _, l := range Indent(bl.text, w, 1) {
+				body = append(body, " "+th.Render(theme.Subtle, strings.TrimPrefix(l, " ")))
+			}
+		}
+	}
+	if len(block) > 0 {
 		body = append(body, "")
 	}
-	for _, wl := range warn {
-		for i, l := range term.WrapIndent(wl, w, " "+g.Warning+" ", "   ") {
-			if i == 0 {
-				l = th.Render(theme.Warning, l)
-			}
-			body = append(body, l)
-		}
+	if loads != "" {
+		body = append(body, Indent(loads, w, 1)...)
 	}
-	if len(loaded) > 0 {
-		if len(warn) > 0 {
-			body = append(body, "")
-		}
-		body = append(body, Indent("Trusting this folder loads "+strings.Join(loaded, ", ")+".", w, 1)...)
-	}
-	body = append(body, "", " "+Link(env, theme.Subtle, trustGuide, trustGuideURL), "")
+	body = append(body, " "+Link(env, theme.Subtle, trustGuide, trustGuideURL), "")
 	if rp := trustRepoParagraph(t.info); rp != nil {
 		body = append(body, Indent(rp[0], w, 1)...)
 		for _, l := range Indent(rp[1], w, 1) {

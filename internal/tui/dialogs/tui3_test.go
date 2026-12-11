@@ -421,22 +421,36 @@ func TestQuestionPaneTabsMultiSelectReview(t *testing.T) {
 // LAUNCH-05, LAUNCH-06: the trust dialog (capture tui/02) defaults to
 // "No, exit" and lists what trusting loads.
 func TestTrustDialog(t *testing.T) {
+	// Claude Code 2.1.341 (live, captures/cc-2.1.341/trust-mz/cc-trust-all
+	// and -perms2): grants with their items, the dim note, the hooks,
+	// then the loads line with the guide under it. MCP servers get no
+	// warning of their own.
 	info := TrustInfo{Path: "/home/dev/src/calc", Required: true, Loads: []TrustLoad{
 		{Kind: "permissions", Path: "/home/dev/src/calc/.sxh/settings.json", Detail: "2 rules"},
 		{Kind: "hooks", Path: "/home/dev/src/calc/.sxh/settings.json"},
 		{Kind: "mcp", Path: "/home/dev/src/calc/.mcp.json", Detail: "github"},
+		{Kind: "instructions", Path: "/home/dev/src/calc/AGENTS.md"},
+	}, Disclosures: &TrustDisclosures{
+		AllowRules:            TrustGrants{Count: 2, Items: []string{"Bash(rm:*)", "Read"}, Sources: []string{".sxh/settings.json"}},
+		AdditionalDirectories: TrustGrants{Count: 1, Items: []string{"../other"}, Sources: []string{".sxh/settings.json"}},
+		HookSources:           []string{".sxh/settings.json"},
+		SettingsFiles:         []string{".sxh/settings.json"},
 	}}
 	d := NewTrust(info, "/home/dev")
 	e := env(nil)
-	got := plain(d.View(e, 80, 40))
+	got := plain(d.View(e, 120, 40))
 	for _, want := range []string{
 		" Accessing workspace:", " /home/dev/src/calc", " Quick safety check: Is this a project you created or one you trust?",
-		"sxh'll be able to read, edit, and execute files here.",
-		"⚠ This folder pre-approves tool permissions in .sxh/settings.json (2 rules)",
-		"⚠ This folder configures hooks that can run commands without asking",
-		"⚠ This folder declares MCP servers in .mcp.json (github)",
-		"Trusting this folder loads .sxh/settings.json, .mcp.json.",
-		"❯ No, exit", "   Yes, I trust this folder", "enter to confirm · esc to cancel",
+		"sxh'll be able to read, edit, and execute files here.\n\n" +
+			" ⚠  This folder pre-approves 2 tool permissions in .sxh/settings.json:\n" +
+			"   Bash(rm:*) and Read\n" +
+			" ⚠  This folder adds 1 directory to the workspace in .sxh/settings.json:\n" +
+			"   ../other\n" +
+			" These will apply without asking. Only proceed if you trust this configuration.\n" +
+			" ⚠  This folder configures hooks that can run commands without asking, declared in .sxh/settings.json\n\n" +
+			" Trusting this folder loads .sxh/settings.json (runs commands) and .mcp.json here or above (MCP servers).\n" +
+			" Security guide\n\n ❯ No, exit",
+		"   Yes, I trust this folder", "enter to confirm · esc to cancel",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in\n%s", want, got)
@@ -1219,5 +1233,19 @@ func TestPermissionsAllowIntroWithAutoMode(t *testing.T) {
 	d.SetRules(rulesList(), 0)
 	if got := plain(d.View(e, 100, 30)); !strings.Contains(got, "sxh won't ask for these. Rules off in auto mode aren't listed.") {
 		t.Fatalf("allow intro:\n%s", got)
+	}
+}
+
+// Claude Code 2.1.341 (live, cc-trust-plain, -plainset): no warning, the
+// loads line (when a settings file is there) and the guide under it.
+func TestTrustDialogPlainAsClaudeCode(t *testing.T) {
+	e := env(nil)
+	got := plain(NewTrust(TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{}}, "/home/dev").View(e, 120, 40))
+	if !strings.Contains(got, "execute files here.\n\n Security guide\n\n ❯ No, exit") {
+		t.Fatalf("plain:\n%s", got)
+	}
+	got = plain(NewTrust(TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{SettingsFiles: []string{".sxh/settings.json"}}}, "/home/dev").View(e, 120, 40))
+	if !strings.Contains(got, "execute files here.\n\n Trusting this folder loads .sxh/settings.json.\n Security guide\n\n ❯ No, exit") {
+		t.Fatalf("settings:\n%s", got)
 	}
 }

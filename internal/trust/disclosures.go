@@ -49,6 +49,11 @@ func Disclose(dir string) Disclosures {
 	if err != nil {
 		return d
 	}
+	if isHome(root) {
+		// The home folder's .sxh and .claude hold the user's own
+		// settings, not a project's: Claude Code lists nothing there.
+		return d
+	}
 	seenRule, seenDir := map[string]bool{}, map[string]bool{}
 	grant := func(g *Grants, seen map[string]bool, src string, items []string) {
 		if len(items) == 0 {
@@ -79,14 +84,20 @@ func Disclose(dir string) Disclosures {
 					Allow                 []string `json:"allow"`
 					AdditionalDirectories []string `json:"additionalDirectories"`
 				} `json:"permissions"`
-				Hooks map[string]json.RawMessage `json:"hooks"`
+				Hooks      map[string]json.RawMessage `json:"hooks"`
+				StatusLine *struct {
+					Type    string `json:"type"`
+					Command string `json:"command"`
+				} `json:"statusLine"`
 			}
 			if json.Unmarshal(raw, &s) != nil {
 				continue
 			}
 			grant(&d.AllowRules, seenRule, rel, s.Permissions.Allow)
 			grant(&d.AdditionalDirectories, seenDir, rel, s.Permissions.AdditionalDirectories)
-			if len(s.Hooks) > 0 {
+			// A status line command counts as a hook (Claude Code 2.1.341:
+			// "configures hooks that can run commands without asking").
+			if len(s.Hooks) > 0 || (s.StatusLine != nil && strings.TrimSpace(s.StatusLine.Command) != "") {
 				d.HookSources = append(d.HookSources, rel)
 			}
 			var all map[string]json.RawMessage
@@ -229,4 +240,16 @@ func holdsInvocables(dir string) bool {
 		}
 	}
 	return false
+}
+
+// isHome reports that root is the user's home folder.
+func isHome(root string) bool {
+	h, err := os.UserHomeDir()
+	if err != nil || h == "" {
+		return false
+	}
+	if c, err := Canonical(h); err == nil {
+		h = c
+	}
+	return h == root
 }
