@@ -372,6 +372,9 @@ func TrustText(info TrustInfo, home string) []string {
 
 // Link renders text as an OSC 8 hyperlink to url in tok's colour, or as
 // the plain text when the terminal draws no links.
+// SecurityGuide is the dim "Security guide" link of the trust prompts.
+func SecurityGuide(env Env) string { return Link(env, theme.Subtle, trustGuide, trustGuideURL) }
+
 func Link(env Env, tok theme.Token, text, url string) string {
 	t := env.Theme.Render(tok, text)
 	if !env.Hyperlinks {

@@ -174,8 +174,11 @@ func (m *Model) dirTrustMenu(t dirTrust) *kit.Menu {
 	sel.HideIndexes = true
 	info := t.info
 	return &kit.Menu{
-		PaneID: t.id, Heading: heading, HeadingTok: theme.Warning, Indent: 1,
-		Subtitle: []string{"  " + dialogs.TitleSpec.Render(m.showPath(t.dir))},
+		// Claude Code 2.1.341 (live, captures/cc-2.1.341/slash-mz/cc-cd-*,
+		// cc-add-dir-*): the rule and heading in the warning colour, a
+		// blank line, the bold path.
+		PaneID: t.id, Heading: heading, HeadingTok: theme.Warning, RuleTok: theme.Warning, Indent: 1,
+		Subtitle: []string{"", "  " + dialogs.TitleSpec.Render(m.showPath(t.dir))},
 		Wrapped: func(env dialogs.Env, w int) []string {
 			tw := max(w-4, 20)
 			var out []string
@@ -199,12 +202,12 @@ func (m *Model) dirTrustMenu(t dirTrust) *kit.Menu {
 			}
 			warn := func(s string) string { return th.Spec(theme.Warning).Merge(theme.Spec{Bold: true}).Render(s) }
 			dim := func(s string) string { return th.Render(theme.Subtle, s) }
+			// A blank line, the warnings with their note, the loads line
+			// and the guide, with no blank line between them.
+			out = append(out, "")
 			first := true
 			wline := func(text string) {
-				if first {
-					out = append(out, "")
-					first = false
-				}
+				first = false
 				for _, l := range term.Wrap(g.Warning+" "+text, tw) {
 					out = append(out, "  "+warn(l))
 				}
@@ -230,13 +233,12 @@ func (m *Model) dirTrustMenu(t dirTrust) *kit.Menu {
 					}
 				}
 			}
-			out = append(out, "")
 			if d := info.Disclosures; d != nil && len(d.SettingsFiles) > 0 {
 				for _, l := range term.Wrap("Trusting it loads "+listJoin(d.SettingsFiles, 0)+".", tw) {
 					out = append(out, "  "+l)
 				}
 			}
-			out = append(out, "  "+dim("Security guide"))
+			out = append(out, "  "+dialogs.SecurityGuide(env))
 			return out
 		},
 		Sel:  sel,
