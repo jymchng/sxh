@@ -1206,3 +1206,11 @@ func TestHubRenameStartsEmptyForADerivedName(t *testing.T) {
 		t.Fatalf("overview user name: %q", h.ren.Value())
 	}
 }
+
+// HUB-10: the "/" menu wraps a description at spaces only, as Claude
+// Code 2.1.341 does (`… before` / `auto-summarizing`).
+func TestHubSlashMenuWrapsAtSpaces(t *testing.T) {
+	if got := wrapSpaces("command · Set how full the context gets before auto-summarizing", 61); len(got) != 2 || got[1] != "auto-summarizing" {
+		t.Fatalf("%q", got)
+	}
+}

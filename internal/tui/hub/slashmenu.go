@@ -162,7 +162,7 @@ func (h *Hub) slashMenuView(env dialogs.Env, w, hgt int) []string {
 		}
 		lead := mark + term.PadRight(name, menuNameW)
 		if dw := w - 2 - term.Width(lead); wrap && dw >= 10 && term.Width(r.Item.Description) > dw {
-			for j, l := range term.Wrap(r.Item.Description, dw) {
+			for j, l := range wrapSpaces(r.Item.Description, dw) {
 				if j > 0 {
 					lead = strings.Repeat(" ", term.Width(lead))
 				}
@@ -234,4 +234,23 @@ func clipEnd(s string, w int, el string) string {
 		return term.TruncateWith(s, w, "")
 	}
 	return strings.TrimRight(term.TruncateWith(s, w-ew, ""), " ") + el
+}
+
+// wrapSpaces wraps text at spaces only (Claude Code keeps
+// `auto-summarizing` whole); a word wider than w is cut by the caller.
+func wrapSpaces(text string, w int) []string {
+	var out []string
+	line := ""
+	for _, word := range strings.Fields(text) {
+		switch {
+		case line == "":
+			line = word
+		case term.Width(line)+1+term.Width(word) <= w:
+			line += " " + word
+		default:
+			out = append(out, line)
+			line = word
+		}
+	}
+	return append(out, line)
 }
