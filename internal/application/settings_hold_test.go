@@ -96,3 +96,41 @@ func TestSettingsReloadHoldIsConsistent(t *testing.T) {
 	}
 	agree("after the hooks accepted", true)
 }
+
+// A session whose settings selection changed (session.configure of its
+// profile, setting sources, ...) is not held at the settings it read
+// under the old selection: those are no longer its settings.
+func TestSettingsReloadHoldSkipsAnOldSelection(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv(settings.EnvManagedFile, filepath.Join(dir, "managed-settings.json"))
+	t.Setenv(settings.EnvUserFile, filepath.Join(dir, "user-settings.json"))
+	old := SettingsPollInterval
+	SettingsPollInterval = time.Hour
+	t.Cleanup(func() { SettingsPollInterval = old })
+	s := newPermissionSettingsServices(t)
+	m := s.settingsMod()
+	ctx := context.Background()
+	sess, err := s.SessionCreateWith(ctx, CreateOptions{Name: "sel", WorkspacePath: t.TempDir(), AllowUntrusted: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := []settings.Change{{Scope: settings.ScopeUser, Path: filepath.Join(dir, "user-settings.json")}}
+	m.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath)
+	m.mu.Lock()
+	held := m.holdLocked(change)
+	for id := range held {
+		delete(m.frozen, id)
+	}
+	m.mu.Unlock()
+	if held[sess.ID] == nil {
+		t.Fatal("a session that read its settings is not held")
+	}
+	m.sessionSnapshot(ctx, sess.ID, sess.WorkspacePath)
+	m.forget() // the selection changed
+	m.mu.Lock()
+	held = m.holdLocked(change)
+	m.mu.Unlock()
+	if len(held) != 0 {
+		t.Fatalf("held at settings of the old selection: %v", held)
+	}
+}

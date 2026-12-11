@@ -137,6 +137,9 @@ func (m *settingsModule) forget() {
 	m.mu.Lock()
 	m.sel = map[string]selAnswer{}
 	m.selGen++
+	// The settings sessions last read may belong to the old selection:
+	// the poll must not hold a session at them (holdLocked).
+	m.last, m.lastWS = nil, nil
 	m.mu.Unlock()
 }
 
@@ -150,6 +153,7 @@ var sessionReadHook func(sessionID string)
 func (m *settingsModule) sessionSnapshot(ctx context.Context, sessionID, workspace string) *settings.Snapshot {
 	m.mu.Lock()
 	frozen := m.frozen[sessionID]
+	gen := m.selGen
 	m.mu.Unlock()
 	if frozen != nil {
 		return frozen // a ConfigChange hook refused the newer files
@@ -168,6 +172,9 @@ func (m *settingsModule) sessionSnapshot(ctx context.Context, sessionID, workspa
 			// reader of the session (permission checks, session.configure
 			// validators) sees the same settings.
 			return frozen
+		}
+		if gen != m.selGen {
+			return snap // read under a selection dropped since: not kept
 		}
 		if m.last == nil {
 			m.last = map[string]*settings.Snapshot{}
