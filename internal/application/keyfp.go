@@ -28,7 +28,7 @@ func (s *Services) KeyFingerprint(ctx context.Context, sess *session.Session) st
 	}
 	provName, _ := s.ModelSelection(sess)
 	pc, ok := s.cfg.Providers.Registry[provName]
-	if !ok || pc.APIKeyHelper != "" || (pc.Type != "openai" && pc.Type != "anthropic") {
+	if !ok || pc.APIKeyHelper != "" {
 		return ""
 	}
 	lookup := os.LookupEnv
@@ -36,7 +36,7 @@ func (s *Services) KeyFingerprint(ctx context.Context, sess *session.Session) st
 		lookup = e.Lookup()
 	}
 	key := pc.APIKeyFrom(lookup)
-	if key == "" {
+	if key == "" && (pc.Type == "openai" || pc.Type == "anthropic") {
 		// The key `sxh auth set` stored, which requests then use.
 		target, _ := pc.KeyOrigin(lookup)
 		key, _, _ = s.keys.storedFor(ctx, provName, target, false)
