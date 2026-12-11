@@ -240,6 +240,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 	// Code's maxOutputTokensRecoveryCount, reset once tools ran);
 	// lastNudge is the continuation sent after the previous one.
 	cuts, lastNudge := 0, ""
+	// silent counts the turn's tool steps in a row whose response had no
+	// text for the user (silenceNudge).
+	silent := 0
 	// loweredAt is the iteration whose call was made again with the
 	// output limit the provider stated when it refused max_tokens.
 	loweredAt := 0
@@ -677,6 +680,17 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		messages = append(messages, providers.Message{Role: providers.RoleTool, Blocks: results})
 		// The results' system notes follow them in a mid-conversation
 		// system message (Claude Code's attachment after a tool result).
+		// Claude Code's silence nudge follows them, after the fifth
+		// tool step in a row without a word to the user.
+		if strings.TrimSpace(text) == "" {
+			silent++
+		} else {
+			silent = 0
+		}
+		if silent >= SilenceNudgeSteps && silenceNudge(settings) {
+			silent = 0
+			notes = append(notes, SilenceNudgeText)
+		}
 		for _, n := range notes {
 			if err := l.commitSystemNote(context.WithoutCancel(ctx), tr, n); err != nil {
 				return "", err
@@ -1059,6 +1073,24 @@ func tokenCounter(prov providers.Provider, model string) tools.TokenCounter {
 	return func(ctx context.Context, text string) (int, bool) {
 		return providers.CountTokens(ctx, prov, model, text)
 	}
+}
+
+// SilenceNudgeText is Claude Code 2.1.341's mid-conversation system
+// message after SilenceNudgeSteps tool steps in a row whose responses
+// had no text for the user (live; white space is no text).
+const SilenceNudgeText = "The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan."
+
+// SilenceNudgeSteps is how many silent tool steps in a row bring the
+// silence nudge. The count starts again after it, after a response with
+// text, and at each turn (a message the user sends while the turn runs
+// does not reset it).
+const SilenceNudgeSteps = 5
+
+// silenceNudge reports whether the turn's model call gets the silence
+// nudge: the main conversation (not a subagent or a teammate) of a model
+// Claude Code gives it to (ccprompt.SilenceNudge).
+func silenceNudge(settings ModelSettings) bool {
+	return !settings.ChildAgent && !settings.Teammate && ccprompt.SilenceNudge(settings.Model)
 }
 
 // commitSystemNote stores a tool result's system note as an api_system
