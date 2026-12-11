@@ -157,3 +157,59 @@ func TestAddDirAsksForTrust(t *testing.T) {
 		t.Fatalf("trusted %v top %q", trusted, f.topID())
 	}
 }
+
+// TestAddDirInsideTexts (CMD-114, CMD-115): Claude Code 2.1.341's texts
+// for /add-dir of a folder inside the working directory, by what the
+// session loads from it, with the folder named as typed.
+func TestAddDirInsideTexts(t *testing.T) {
+	f := rootsFixture(t)
+	r := workspaceRoots{Primary: "/home/dev/src/calc", Inside: "/home/dev/src/calc/sub"}
+	head := "./sub/ is inside the current working directory ~/src/calc; "
+	for _, c := range []struct {
+		loads    []string
+		included bool
+		want     string
+	}{
+		{[]string{"skills", "agents"}, false, "loading its skills, commands, and agents for this session."},
+		{[]string{"skills", "agents"}, true, "its skills, commands, and agents are already included for this session."},
+		{[]string{"skills"}, false, "loading its skills and commands for this session."},
+		{[]string{"agents"}, true, "its agents are already included for this session."},
+		{nil, false, "skills, commands, and agents from additional directories are disabled in this session, so nothing was loaded."},
+	} {
+		r.Loads, r.Included = c.loads, c.included
+		got, ok := f.m.insideCwdText("/home/dev/src/calc/sub", "./sub/", r)
+		if !ok || got != head+c.want {
+			t.Errorf("%v %v: %q", c.loads, c.included, got)
+		}
+	}
+	// An older daemon says nothing of loading: nothing was loaded.
+	if got, _ := f.m.insideCwdText("/home/dev/src/calc/sub", "", workspaceRoots{Primary: "/home/dev/src/calc"}); !strings.HasSuffix(got, "so nothing was loaded.") || !strings.HasPrefix(got, "~/src/calc/sub is inside") {
+		t.Errorf("older daemon: %q", got)
+	}
+	// The primary folder itself, as typed.
+	if got := f.m.addDirOutcome("/home/dev/src/calc", ".", workspaceRoots{Primary: "/home/dev/src/calc"}, nil); got != ". is already the current working directory." {
+		t.Errorf("primary: %q", got)
+	}
+}
+
+// TestAgentTypesAvailableRow (CMD-116): new agent types announced to the
+// model show Claude Code 2.1.341's "⎿  1 agent type available".
+func TestAgentTypesAvailableRow(t *testing.T) {
+	f := rootsFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.emit(f.eph("agents.announced", map[string]any{"count": 1}), f.eph("skills.announced", map[string]any{"count": 2}))
+	f.mustContain("⎿  1 agent type available")
+	f.mustContain("⎿  2 skills available")
+}
+
+// TestRootsChangedRefreshesTheMenu (CMD-115): after /add-dir the "/"
+// menu lists the folder's commands and skills at once, as Claude Code
+// 2.1.341 does: workspace.roots_changed fetches commands.list again.
+func TestRootsChangedRefreshesTheMenu(t *testing.T) {
+	f := newTUI4Fixture(t, scriptRoots, "workspace_roots", "commands")
+	before := len(f.link.CallsTo("commands.list"))
+	f.emit(f.ev("workspace.roots_changed", map[string]any{"session_id": "ses-1", "roots": []string{}, "loaded": "/home/dev/src/calc/sub"}))
+	if after := len(f.link.CallsTo("commands.list")); after != before+1 {
+		t.Fatalf("commands.list calls: %d, then %d", before, after)
+	}
+}

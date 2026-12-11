@@ -401,11 +401,16 @@ func TestOutputStyleRecords(t *testing.T) {
 // "Did not add a working directory.", a refusal stays in the dialog, and
 // an addition is kept as Claude Code words it.
 func TestAddDirDialogRecords(t *testing.T) {
+	loaded := false
 	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
 		l.Handle("session.add_dir", func(p any) (any, error) {
 			path := p.(map[string]any)["path"].(string)
 			roots := map[string]any{"primary": "/home/dev/src/calc", "roots": []string{"/home/dev/src/shared"}}
 			switch {
+			case path == "/home/dev/src/calc/sub" && p.(map[string]any)["check"] != true:
+				roots["inside"], roots["loads"], roots["included"] = path, []string{"skills", "agents"}, loaded
+				loaded = true
+				return roots, nil
 			case path == "/nope":
 				return nil, &daemonlink.RPCError{Code: -32602, Message: "Path /nope was not found."}
 			case strings.HasPrefix(path, "/home/dev/src/calc"), strings.HasPrefix(path, "/home/dev/src/shared"):
@@ -475,11 +480,12 @@ func TestAddDirDialogRecords(t *testing.T) {
 	if f.topID() != "" {
 		t.Fatalf("top %q after a subdirectory of the working directory", f.topID())
 	}
-	inside := "~/src/calc/sub is inside the current working directory ~/src/calc; skills, commands, and agents from additional directories are disabled in this session, so nothing was loaded."
-	wantRecord(t, f, "add-dir", "", inside, "", false)
+	// Claude Code 2.1.341 names the folder as typed and loads its
+	// skills, commands and agents (CMD-114).
+	wantRecord(t, f, "add-dir", "", "~/src/calc/sub is inside the current working directory ~/src/calc; loading its skills, commands, and agents for this session.", "", false)
 
 	f.command("/add-dir sub")
-	wantRecord(t, f, "add-dir", "sub", inside, "", false)
+	wantRecord(t, f, "add-dir", "sub", "sub is inside the current working directory ~/src/calc; its skills, commands, and agents are already included for this session.", "", false)
 	f.command("/add-dir ~/src/shared/x")
 	wantRecord(t, f, "add-dir", "~/src/shared/x", "~/src/shared/x is already accessible within the additional working directory ~/src/shared.", "", false)
 
