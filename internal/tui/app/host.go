@@ -295,7 +295,17 @@ func init() {
 				m.toasts.Show("new session failed: "+r.err.Error(), m.now, 6*time.Second)
 				return nil
 			}
+			old := m.s.ID()
 			cmd := m.swapSession(r.snap)
+			if st := hubUI(m); r.opts.clear && st.held {
+				// The agents view opened before this /clear: Claude Code
+				// 2.1.341's background job keeps the old conversation's
+				// row (live, cc-clear-hub k3).
+				if st.clearedHeld == nil {
+					st.clearedHeld = map[string]string{}
+				}
+				st.clearedHeld[m.s.ID()] = old
+			}
 			if r.opts.clear {
 				// Claude Code records /clear in the new session: "❯ /clear"
 				// heads it, and the model reads the command (2.1.341).

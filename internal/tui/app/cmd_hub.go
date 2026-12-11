@@ -31,6 +31,10 @@ import (
 
 // hubState is per-model hub state.
 type hubState struct {
+	// clearedHeld maps a /clear's new session to the old one when the
+	// agents view had opened before the /clear (Claude Code's background
+	// job keeps its row: hub.Options.ClearedHeld).
+	clearedHeld map[string]string
 	// keySeq numbers key presses; keyAt and prevKeyAt are when the last
 	// two came (wall clock). leftPend is the keySeq of a ← waiting for
 	// its solo test (0: none); leftBtw: it came from the /btw pane.
@@ -215,6 +219,7 @@ func (m *Model) openHub(root bool) {
 	}
 	if !root {
 		o.CameFrom, o.CameFromTitle = m.s.ID(), title
+		o.ClearedHeld = hubUI(m).clearedHeld[m.s.ID()]
 	}
 	o.Attached, o.Holder = m.s.ID(), m.o.HubHolder
 	h := hub.New(o)

@@ -193,6 +193,7 @@ type Model struct {
 	vim *vimState
 
 	placeholder  string
+	promptLit    bool // SetPromptLit
 	disabled     string
 	scroll       int
 	lastAvail    int // text width of the last View (for visual Up/Down)
@@ -264,6 +265,11 @@ func (m *Model) SetCommandArgs(fn func(draft string) ArgList) { m.opts.CommandAr
 
 // SetPlaceholder sets the dim text shown when the draft is empty.
 func (m *Model) SetPlaceholder(s string) { m.placeholder = s }
+
+// SetPromptLit draws the "❯" in the terminal's default colour (the
+// conversation's composer while no turn runs); otherwise it is dim, as
+// in the agents view and while a turn runs.
+func (m *Model) SetPromptLit(on bool) { m.promptLit = on }
 
 // SetEmojiCompletion is emojiCompletionEnabled (default on): off, ":name"
 // neither opens the shortcode menu nor turns into an emoji.

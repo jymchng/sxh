@@ -56,7 +56,7 @@ func TestLiveTUI5BackgroundShellTasks(t *testing.T) {
 	l.typeText("start the ticker")
 	l.key("enter")
 	l.waitText("The ticker runs in the background.")
-	l.waitText("Running in the background (↓ to manage)")
+	l.waitText("Ran 1 shell command")
 	l.waitText("1 shell")
 	l.key("down")
 	l.waitText("enter to view tasks")

@@ -584,7 +584,8 @@ func TestTUI5FooterPillsAndFocus(t *testing.T) {
 	f.route(router{"process.stop": okv(map[string]any{"id": "prc_1", "status": "killed"})})
 	backgroundShell(f)
 	// Claude Code names shells and monitors: `1 shell, 1 monitor`.
-	f.has("1 shell, 1 monitor", "↓ to manage", "Running in the background (↓ to manage)")
+	// The background call folds (Claude Code 2.1.341: `Ran 1 shell command`).
+	f.has("1 shell, 1 monitor", "↓ to manage", "Ran 1 shell command")
 	f.key("down")
 	if fc := f.m.focus(); fc == nil || fc.Pill != hub.PillTasks {
 		t.Fatalf("focus = %+v", fc)

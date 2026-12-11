@@ -1,0 +1,4 @@
+# Bash working directory across /clear (2026-12-11; CC c1 with permissions.allow ["Bash"], sxh c2).
+# Steps: 'please go down' -> Bash 'cd sub && pwd'; /clear; 'where now' -> Bash 'pwd'. Tool results the stub received:
+CC  (c1): cd sub && pwd -> <ws>/sub ; after /clear pwd -> <ws>   (the working directory goes back to the start directory)
+sxh (c2): cd sub && pwd -> <ws>/sub ; after /clear pwd -> <ws>   (same: shell.cwd is not carried)

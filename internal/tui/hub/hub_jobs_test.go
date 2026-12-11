@@ -952,3 +952,30 @@ func TestHubClearKeepsOneRow(t *testing.T) {
 		t.Errorf("attached old session hidden:\n%s", out)
 	}
 }
+
+// CMD-110: when the agents view had opened before /clear, Claude Code
+// 2.1.341's background job keeps the old conversation's row (live,
+// cc-clear-hub k3: `✻ demo-three  There is a.txt.`, `1 awaiting input`,
+// `… and keep it running`) until the new session runs something.
+func TestHubClearAfterHubKeepsOldRow(t *testing.T) {
+	e := env(term.Unicode)
+	old := Entry{SessionID: "old", Name: "demo-three", NameSource: "user", Intent: "list the files", Status: StatusIdle, TurnID: "t", TurnStatus: "COMPLETED", Activity: "There is a.txt.", Cleared: true, CreatedAt: t0.Add(-time.Minute)}
+	mine := Entry{SessionID: "me", Name: "demo-three", NameSource: "user", ClearedFrom: "old", Status: StatusIdle, WorkspacePath: "/home/dev/ws", AttachedClients: 1, CreatedAt: t0.Add(-9 * time.Second)}
+	h := New(Options{Intent: true, CanSubmit: true, CameFrom: "me", Moved: true, ClearedHeld: "old"})
+	h.SetOverview([]Entry{old, mine}, "", t0, false)
+	out := plain(h.View(e, 120, 30))
+	if r := rowOf(t, out, "demo-three"); !strings.HasPrefix(r, "❯ ✻ demo-three") || !strings.Contains(r, "There is a.txt.") {
+		t.Errorf("row: %q\n%s", r, out)
+	}
+	if !strings.Contains(out, "1 awaiting input") || strings.Contains(out, "completed") || !strings.Contains(out, "and keep it running") {
+		t.Errorf("counts or notice:\n%s", out)
+	}
+	if h.entries["old"] != nil || h.entries["me"] == nil {
+		t.Errorf("entries %v", h.entries)
+	}
+	mine.TurnID, mine.TurnStatus, mine.Intent, mine.Activity = "t2", "COMPLETED", "say hello", "OK."
+	h.SetOverview([]Entry{old, mine}, "", t0, false)
+	if out := plain(h.View(e, 120, 30)); strings.Contains(out, "There is a.txt.") || !strings.Contains(out, "✻ demo-three") {
+		t.Errorf("after a prompt:\n%s", out)
+	}
+}

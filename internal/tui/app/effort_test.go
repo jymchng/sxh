@@ -143,3 +143,30 @@ func TestClearShowsNoEffortNotice(t *testing.T) {
 		t.Fatalf("notice after /clear: %q", got)
 	}
 }
+
+// The done row's "· 1 shell still running" goes once a user record
+// follows the turn (`/effort`, a prompt), not after a system record
+// (`/color`): Claude Code 2.1.341, live (bg-shell-group.txt).
+func TestStillRunningGoesAfterUserRecord(t *testing.T) {
+	f := tui5Fixture(t)
+	backgroundShell(f)
+	f.has("1 shell, 1 monitor still running")
+	f.emit(localCommandEvent(f, "it-9", "color", "blue", "Session color set to: blue", "system"))
+	f.has("1 shell, 1 monitor still running")
+	f.emit(localCommandEvent(f, "it-10", "effort", "high", "Set effort level to high", ""))
+	f.lacks("still running")
+}
+
+// localCommandEvent is a local command record landing now (display ""
+// is a user record, "system" a system one).
+func localCommandEvent(f *fixture, id, command, args, stdout, display string) state.Event {
+	f.advance(time.Second)
+	ev := f.ev("message.created", map[string]any{"item_id": id, "turn_id": "", "type": ItemLocalCommand})
+	c := map[string]any{"command": command, "args": args, "stdout": stdout}
+	if display != "" {
+		c["display"] = display
+	}
+	ev.Item = item(id, "", ItemLocalCommand, 20, c)
+	ev.Item.CreatedAt = f.clock.Now()
+	return ev
+}
