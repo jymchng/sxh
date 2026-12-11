@@ -383,7 +383,11 @@ func (m *Model) View(s *state.Session, w, h int, o Options) []string {
 		// Claude Code 2.1.341 (live, captures cc-2.1.341/small): a
 		// message cut by the top edge down to its last line, the blank
 		// row above it gone, leaves that row empty.
-		if i, off := refs[0].i, refs[0].off; m.gapBefore(i) > 0 && off >= m.gapBefore(i) && off == m.slot(i)-1 {
+		// The auto mode notice ends the header block but is a message of
+		// its own there.
+		i, off := refs[0].i, refs[0].off
+		own := m.gapBefore(i) > 0 || m.blocks[i].kind == blockHeader && m.header.AutoModeNotice
+		if own && off >= m.gapBefore(i) && off == m.slot(i)-1 && off > 0 {
 			rows[0] = ""
 		}
 	}

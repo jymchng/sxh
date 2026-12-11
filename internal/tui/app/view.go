@@ -214,7 +214,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		// Claude Code 2.1.341 (live, captures cc-2.1.341/small): below
 		// the old minimum nothing sheds here; the rows under the
 		// conversation are cut to half the screen less one, below.
-		fixed = func() int { return 3 }
+		fixed = func() int { return h - 3 }
 	}
 	for h-fixed() < 3 && len(below) > 3 { // menus keep 3 rows
 		below = below[:len(below)-1]
