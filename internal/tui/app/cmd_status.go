@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -52,6 +53,10 @@ type statusExtra struct {
 	baseURL, baseLabel string
 	// contextWindow is the session model's window (instruction limits).
 	contextWindow int64
+	// provider is the session's provider; keys its credential rows
+	// (runtime.keys): Claude Code's "Auth token" and "API key".
+	provider string
+	keys     [][2]string
 }
 
 type mcpCount struct {
@@ -100,6 +105,18 @@ func (m *Model) openSettings(command, tab string) tea.Cmd {
 			return show(m)
 		})
 	}
+	afterKeys := afterFiles
+	afterFiles = func(m *Model) tea.Cmd {
+		if x.provider == "" || !m.o.Caps.HasMethod("runtime.keys") || !m.o.Role.CanSubmit() {
+			return afterKeys(m)
+		}
+		return call(m, "runtime.keys", map[string]any{}, func(m *Model, st daemonlink.KeyStatus, err error) tea.Cmd {
+			if err == nil {
+				x.keys = keyRows(st, x.provider)
+			}
+			return afterKeys(m)
+		})
+	}
 	afterModels := afterFiles
 	afterFiles = func(m *Model) tea.Cmd {
 		if !m.gate(string(daemonlink.GateModelSwitch)) {
@@ -110,6 +127,7 @@ func (m *Model) openSettings(command, tab string) tea.Cmd {
 			if l.Session != nil && l.Session.Provider != "" {
 				p = l.Session.Provider
 			}
+			x.provider = p
 			for _, pr := range l.Providers {
 				if pr.Name == p {
 					x.baseURL, x.baseLabel = baseURLRow(pr.Name, pr.Kind, pr.BaseURL)
@@ -290,4 +308,39 @@ func commas(n int64) string {
 		return "-" + b.String()
 	}
 	return b.String()
+}
+
+// keyRows are Claude Code 2.1.341's credential rows of the Status tab
+// ("Auth token:  none", "API key:  ANTHROPIC_API_KEY") for the session's
+// provider, from runtime.keys: names of variables or helpers, never a
+// value. A key variable that another credential overrides reads
+// "<name> · not in use", as Claude Code writes it.
+func keyRows(st daemonlink.KeyStatus, provider string) [][2]string {
+	for _, p := range st.Providers {
+		if p.Name != provider {
+			continue
+		}
+		auth, key := "none", "none"
+		switch p.Source {
+		case "headers":
+			auth = "custom headers"
+			for _, v := range st.Variables {
+				if (v.Role == "header" || v.Role == "custom_headers") && v.Set && slices.Contains(v.Providers, provider) {
+					auth = v.Name
+					break
+				}
+			}
+			if p.EnvSet && p.Env != "" {
+				key = p.Env + " · not in use"
+			}
+		case "env":
+			key = p.Env
+		case "helper":
+			key = "apiKeyHelper"
+		case "stored":
+			key = "stored (sxh auth set)"
+		}
+		return [][2]string{{"Auth token", auth}, {"API key", key}}
+	}
+	return nil
 }

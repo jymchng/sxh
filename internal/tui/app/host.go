@@ -101,6 +101,7 @@ func (m *Model) statusRows(x *statusExtra) [][2]string {
 	if len(x.roots) > 0 {
 		rows = append(rows, [2]string{"Additional directories", strings.Join(x.roots, ", ")})
 	}
+	rows = append(rows, x.keys...)
 	if x.baseURL != "" {
 		rows = append(rows, [2]string{x.baseLabel, kit.Clean(x.baseURL)})
 	}

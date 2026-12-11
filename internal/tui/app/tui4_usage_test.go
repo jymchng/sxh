@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/usageview"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/pkg/client"
 )
 
 func scriptContext(l *daemonlink.FakeLink) {
@@ -527,4 +529,30 @@ func TestStatusProxyRow(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/status")
 	f.mustContain("Proxy:", "http://127.0.0.1:9")
+}
+
+// Claude Code 2.1.341 (live): "Auth token:  none" and "API key:
+// ANTHROPIC_API_KEY" under an API key; the session provider's rows only.
+func TestStatusKeyRows(t *testing.T) {
+	st := daemonlink.KeyStatus{
+		Providers: []client.KeyProvider{
+			{Name: "anthropic", Source: "env", Env: "ANTHROPIC_API_KEY", EnvSet: true},
+			{Name: "gw", Source: "headers", Env: "GW_API_KEY", EnvSet: true},
+			{Name: "h", Source: "helper"},
+		},
+		Variables: []client.KeyVariable{{Name: "GW_TOKEN", Role: "header", Providers: []string{"gw"}, Set: true}},
+	}
+	for _, c := range []struct {
+		p    string
+		want [][2]string
+	}{
+		{"anthropic", [][2]string{{"Auth token", "none"}, {"API key", "ANTHROPIC_API_KEY"}}},
+		{"gw", [][2]string{{"Auth token", "GW_TOKEN"}, {"API key", "GW_API_KEY · not in use"}}},
+		{"h", [][2]string{{"Auth token", "none"}, {"API key", "apiKeyHelper"}}},
+		{"other", nil},
+	} {
+		if got := keyRows(st, c.p); fmt.Sprint(got) != fmt.Sprint(c.want) {
+			t.Errorf("%s: %v, want %v", c.p, got, c.want)
+		}
+	}
 }
