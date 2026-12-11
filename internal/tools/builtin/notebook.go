@@ -358,10 +358,11 @@ func findCell(cells []*jsonObject, id, mode string) (int, string) {
 
 // nbOutput is one cell output as Read shows it.
 type nbOutput struct {
-	text      string
-	imageData string // base64
-	imageType string
-	unknown   bool
+	outputType string // the output's output_type
+	text       string
+	imageData  string // base64
+	imageType  string
+	unknown    bool
 }
 
 // renderedCell is one cell as Read shows it.
@@ -371,6 +372,9 @@ type renderedCell struct {
 	Source   string `json:"source"`
 	Language string `json:"language,omitempty"`
 	outputs  []nbOutput
+	// execCount is a code cell's execution_count when set and not 0
+	// (Claude Code: execution_count || undefined).
+	execCount json.Number
 }
 
 // truncateOutputText cuts an output's text at the shell output limit
@@ -393,12 +397,13 @@ func renderOutput(v any) nbOutput {
 	if !ok {
 		return nbOutput{unknown: true}
 	}
-	switch strField(o, "output_type") {
+	kind := strField(o, "output_type")
+	switch kind {
 	case "stream":
 		t, _ := o.get("text")
-		return nbOutput{text: truncateOutputText(joinSource(t))}
+		return nbOutput{outputType: kind, text: truncateOutputText(joinSource(t))}
 	case "execute_result", "display_data":
-		out := nbOutput{}
+		out := nbOutput{outputType: kind}
 		if data, ok := o.vals["data"].(*jsonObject); ok {
 			t, _ := data.get("text/plain")
 			out.text = truncateOutputText(joinSource(t))
@@ -424,9 +429,9 @@ func renderOutput(v any) nbOutput {
 				}
 			}
 		}
-		return nbOutput{text: truncateOutputText(strings.Join(lines, "\n"))}
+		return nbOutput{outputType: kind, text: truncateOutputText(strings.Join(lines, "\n"))}
 	}
-	return nbOutput{unknown: true}
+	return nbOutput{outputType: kind, unknown: true}
 }
 
 // renderCells maps the cells of a notebook as Claude Code's Read does
@@ -440,6 +445,9 @@ func renderCells(nb any, cells []*jsonObject) []renderedCell {
 		rc := renderedCell{ID: cellID(c, i), Type: strField(c, "cell_type"), Source: joinSource(src)}
 		if rc.Type == "code" {
 			rc.Language = lang
+			if n, ok := c.vals["execution_count"].(json.Number); ok && n.String() != "0" {
+				rc.execCount = n
+			}
 			if outs, ok := c.vals["outputs"].([]any); ok && len(outs) > 0 {
 				size := 0
 				for _, o := range outs {
@@ -448,7 +456,7 @@ func renderCells(nb any, cells []*jsonObject) []renderedCell {
 					size += len(r.text) + len(r.imageData)
 				}
 				if size > notebookOutputsMax {
-					rc.outputs = []nbOutput{{text: fmt.Sprintf("Outputs are too large to include. Use Bash with: cat <notebook_path> | jq '.cells[%d].outputs'", i)}}
+					rc.outputs = []nbOutput{{outputType: "stream", text: fmt.Sprintf("Outputs are too large to include. Use Bash with: cat <notebook_path> | jq '.cells[%d].outputs'", i)}}
 				}
 			}
 		}

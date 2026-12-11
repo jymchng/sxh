@@ -184,3 +184,25 @@ func Summarize(t Tool, input json.RawMessage) string {
 	}
 	return out
 }
+
+// TokenCounter counts the tokens of text as the session's model reads
+// it (the provider's token counting, Anthropic's count_tokens). ok is
+// false when it cannot: Claude Code's Read then uses its estimate.
+type TokenCounter func(ctx context.Context, text string) (n int, ok bool)
+
+type tokenCounterKey struct{}
+
+// WithTokenCounter returns ctx carrying count for the tools of a call
+// (the agent loop installs the turn's provider and model).
+func WithTokenCounter(ctx context.Context, count TokenCounter) context.Context {
+	if count == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, tokenCounterKey{}, count)
+}
+
+// TokenCounterFrom returns the counter installed on ctx (nil: none).
+func TokenCounterFrom(ctx context.Context) TokenCounter {
+	c, _ := ctx.Value(tokenCounterKey{}).(TokenCounter)
+	return c
+}

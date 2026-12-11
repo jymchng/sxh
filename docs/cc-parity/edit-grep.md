@@ -42,12 +42,12 @@ session; captures and the request log in
 | Subagent | its own empty state | same (a child session has its own id) |
 | MultiEdit | not a tool in 2.1.341 (the request's tool list has none) | none |
 
-Found on the way (Read, TOOL-20, not changed here): on a Read cut at the token
-cap, Claude Code 2.1.341 counts the tokens with the API's count_tokens. It then
+Found on the way (Read, TOOL-20, since aligned): on a Read cut at the token
+cap, Claude Code 2.1.341 counts the tokens with the API's count_tokens and
 sends the `[Truncated: PARTIAL view — <absolute path>: …]` banner as a separate
-mid-conversation system message after the tool result. sxh estimates the count
-locally and appends the banner to the result (see the note at the end of
-[matrix.txt](captures/cc-2.1.341/read-state/matrix.txt)).
+mid-conversation system message after the tool result. sxh does the same; see
+[read-glob-notebook.md](read-glob-notebook.md#text) and
+[partial-view.txt](captures/cc-2.1.341/read-state/partial-view.txt).
 
 WRITE_COMMAND_MARKERS (bundle 2.1.341): `--write|--fix|--in-place|--auto-correct|\bg?sed\b.*\s-[a-zA-Z]*i|\brun\s+format\b|\brun\s+fix\b|\b(yarn|pnpm)\s+format\b|\blint:file\b|\blint:fix\b|\bblack\b|\bisort\b|\bruff\s+format\b|\bcargo\s+(fmt|fix)\b|\brustfmt\b|\bgo\s+fmt\b|\bterraform\s+fmt\b|\bdprint\s+fmt\b|\bswiftformat\b|\bphpcbf\b`.
 The note lists every read file whose modification time is past its read,
