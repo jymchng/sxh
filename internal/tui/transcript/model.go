@@ -379,6 +379,14 @@ func (m *Model) View(s *state.Session, w, h int, o Options) []string {
 			rows[r] = m.slotLine(ref.i, ref.off)
 		}
 	}
+	if h >= 2 && len(refs) > 1 && refs[0].i >= 0 && refs[1].i != refs[0].i {
+		// Claude Code 2.1.341 (live, captures cc-2.1.341/small): a
+		// message cut by the top edge down to its last line, the blank
+		// row above it gone, leaves that row empty.
+		if i, off := refs[0].i, refs[0].off; m.gapBefore(i) > 0 && off >= m.gapBefore(i) && off == m.slot(i)-1 {
+			rows[0] = ""
+		}
+	}
 	rows = fitStrings(rows, w)
 	m.overlay(rows)
 	if !m.follow {

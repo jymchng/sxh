@@ -20,7 +20,7 @@ const (
 )
 
 // TooSmall reports a size below the supported minimum.
-func (s Size) TooSmall() bool { return s.W < MinW || s.H < MinH }
+func (s Size) TooSmall() bool { return s.W < 1 || s.H < 1 }
 
 // Region is one vertical slice requested by a component.
 type Region struct {
