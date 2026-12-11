@@ -8,23 +8,32 @@ package application
 
 import (
 	"context"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/mods/host"
 )
 
-// clearedKeys are the session configuration that loads mods: a /clear
-// keeps them, as Claude Code keeps its --plugin-dir mods.
-var clearedKeys = []string{"plugin_dirs", "plugin_dirs_no_mcp"}
+// clearedDropped are the session configuration keys a /clear does not
+// keep: the API key fingerprint is salted with the session id, and the
+// shell's working directory goes back to the workspace. Every other key
+// is Claude Code's process state, which its /clear keeps (2.1.341,
+// live): the model and effort, the permission rules and mode, the
+// directories /add-dir added, the launch flags, the --plugin-dir mods.
+var clearedDropped = map[string]bool{ConfigAPIKeyFingerprint: true, ConfigShellCwd: true}
 
-// ClearedConfig adds to cfg the keys of session from that a /clear keeps.
+// ClearedConfig adds to cfg the keys of session from that a /clear keeps
+// (cfg's own values win).
 func (s *Services) ClearedConfig(ctx context.Context, from string, cfg map[string]string) map[string]string {
 	old, err := s.SessionGet(ctx, from)
 	if err != nil {
 		return cfg
 	}
-	for _, k := range clearedKeys {
-		if v := old.Config[k]; v != "" && cfg[k] == "" {
+	for k, v := range old.Config {
+		if clearedDropped[k] {
+			continue
+		}
+		if v != "" && cfg[k] == "" {
 			if cfg == nil {
 				cfg = map[string]string{}
 			}
@@ -32,6 +41,27 @@ func (s *Services) ClearedConfig(ctx context.Context, from string, cfg map[strin
 		}
 	}
 	return cfg
+}
+
+// ClearedMove does the rest of a /clear that replaced session from with
+// session to: from's running background processes and monitors move to
+// to (Claude Code keeps them: "1 shell · ↓ to manage" stays), and both
+// sessions are marked (session.MetaClearedTo/At on from, MetaClearedFrom
+// on to) so hubs keep one row, as Claude Code's agents view does.
+func (s *Services) ClearedMove(ctx context.Context, from, to string) {
+	if from == "" || to == "" || from == to {
+		return
+	}
+	if mgr := ProcsOf(s); mgr != nil {
+		mgr.MoveSession(ctx, from, to)
+	}
+	at := time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err := s.askActor(ctx, from, msgUpdateSession{Merge: map[string]string{session.MetaClearedTo: to, session.MetaClearedAt: at}}); err != nil {
+		s.Logger().Debug("clear: mark the old session", "session", from, "err", err)
+	}
+	if _, err := s.askActor(ctx, to, msgUpdateSession{Merge: map[string]string{session.MetaClearedFrom: from}}); err != nil {
+		s.Logger().Debug("clear: mark the new session", "session", to, "err", err)
+	}
 }
 
 // SessionCleared moves the mods of root session from to session to (a

@@ -118,3 +118,28 @@ func TestEffortCacheMissConfirm(t *testing.T) {
 	k.command("/effort low")
 	k.mustContain("Change effort level?")
 }
+
+// CMD-93: /clear shows no effort notice when the level did not change
+// (Claude Code 2.1.341, live: cc-clear-screen), even though the new
+// session's model list arrives after the swap.
+func TestClearShowsNoEffortNotice(t *testing.T) {
+	f := modelFixture(t)
+	f.advance(0)
+	f.advance(11 * time.Second)
+	if got := f.toastText(); got != "" {
+		t.Fatalf("start notice still up: %q", got)
+	}
+	snap := f.link.Snap
+	snap.Session.ID = "ses-2"
+	f.link.Snap = snap
+	f.command("/clear")
+	if f.m.s.ID() != "ses-2" {
+		t.Fatalf("attached %q", f.m.s.ID())
+	}
+	for i := 0; i < 3; i++ {
+		f.advance(100 * time.Millisecond)
+	}
+	if got := f.toastText(); got != "" {
+		t.Fatalf("notice after /clear: %q", got)
+	}
+}

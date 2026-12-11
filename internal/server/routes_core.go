@@ -153,6 +153,7 @@ func coreRoutes(s *Server) []RouteSpec {
 			}
 			if p.ClearedFrom != "" {
 				app.SessionCleared(ctx, p.ClearedFrom, sess.ID)
+				app.ClearedMove(ctx, p.ClearedFrom, sess.ID)
 			}
 			return dto.FromSession(sess), nil
 		}},

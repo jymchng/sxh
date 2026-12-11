@@ -479,6 +479,29 @@ func (st procStore) ActiveMonitors(ctx context.Context) ([]*procs.Monitor, error
 	return sqlite.MonitorRepo{}.ActiveTx(ctx, st.s.db.SQL())
 }
 
+// MoveProcess gives a process another session (procs.SessionMover):
+// the old session records process.moved, the new one process.started.
+func (st procStore) MoveProcess(ctx context.Context, p *procs.Process, from string, fromEvs, toEvs []procs.Event) error {
+	if _, err := st.s.events.Commit(ctx, p.SessionID, func(tx *sqlTx) error {
+		return sqlite.ProcessRepo{}.MoveTx(ctx, tx, p.ID, p.SessionID)
+	}, procEvents(toEvs)...); err != nil {
+		return procErr(err)
+	}
+	_, err := st.s.events.Commit(ctx, from, func(*sqlTx) error { return nil }, procEvents(fromEvs)...)
+	return procErr(err)
+}
+
+// MoveMonitor gives a monitor another session (procs.SessionMover).
+func (st procStore) MoveMonitor(ctx context.Context, m *procs.Monitor, from string, fromEvs, toEvs []procs.Event) error {
+	if _, err := st.s.events.Commit(ctx, m.SessionID, func(tx *sqlTx) error {
+		return sqlite.MonitorRepo{}.MoveTx(ctx, tx, m.ID, m.SessionID)
+	}, procEvents(toEvs)...); err != nil {
+		return procErr(err)
+	}
+	_, err := st.s.events.Commit(ctx, from, func(*sqlTx) error { return nil }, procEvents(fromEvs)...)
+	return procErr(err)
+}
+
 func (st procStore) AddNotice(ctx context.Context, sessionID, kind, text string) error {
 	return st.s.holdNotice(ctx, sessionID, kind, text)
 }

@@ -22,7 +22,10 @@ func (h *Hub) sessionLabel(e *Entry) string {
 	if !h.o.Intent {
 		return e.Title()
 	}
-	if named(e) {
+	if named(e) && !(e.ClearedFrom != "" && e.fresh) {
+		// A /clear's new session keeps the title on the prompt rule, but
+		// its row reads `current session` until it runs something
+		// (Claude Code 2.1.341, live: cc-clear-hub).
 		return e.Name
 	}
 	return h.intentLabelOf(e)

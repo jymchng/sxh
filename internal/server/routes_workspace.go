@@ -56,7 +56,7 @@ func init() {
 	// with metadata hub_holder are flagged in session.overview.
 	// overview_result: the activity of a session whose latest turn
 	// completed is that turn's final assistant text.
-	RegisterFeatures(FeatureShellAsync, FeatureOverviewShell, FeatureOverviewStopped, FeatureHubHolder, FeatureOverviewResult)
+	RegisterFeatures(FeatureShellAsync, FeatureOverviewShell, FeatureOverviewStopped, FeatureHubHolder, FeatureOverviewResult, FeatureOverviewCleared)
 	// shell_terminal: a shell job (session.shell {async}) runs on a
 	// pseudo terminal; session.shell_output reads its raw output and
 	// session.shell_input writes to it (Claude Code's output view of a
@@ -81,6 +81,11 @@ const (
 	FeatureOverviewShell   = "overview_shell"
 	FeatureOverviewStopped = "overview_stopped"
 	FeatureHubHolder       = "hub_holder"
+	// FeatureOverviewCleared: session.overview entries carry cleared and
+	// cleared_from (a /clear's old and new session), and session.create
+	// {cleared_from} keeps the old session's configuration, background
+	// processes and monitors (process.moved / monitor.moved).
+	FeatureOverviewCleared = "overview_cleared"
 	FeatureOverviewResult  = "overview_result"
 	FeatureShellTerminal   = "shell_terminal"
 	FeatureOverviewIntent  = "overview_intent"

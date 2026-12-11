@@ -356,8 +356,9 @@ func (m *Model) addDirAskMenu(args, abs string, declined func() tea.Cmd) tea.Cmd
 				"  " + m.env().Theme.Render(theme.Suggestion, m.showPath(abs)),
 				"  " + kit.Dim(m.env(), addDirHelp),
 			},
-			Sel:  dialogs.NewSelect(opts),
-			Hint: "enter to select · esc to cancel",
+			Sel: dialogs.NewSelect(opts),
+			// Claude Code 2.1.341 (live, cc-clear-adddir-menu).
+			Hint: "enter to confirm · esc to cancel",
 			Choose: func(o dialogs.Option) tea.Cmd {
 				closeCmd := dialogs.Close(addDirAskID, "")
 				if o.Value == "no" {
