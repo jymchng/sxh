@@ -83,21 +83,19 @@ func restartRoutes(s *Server) []RouteSpec {
 }
 
 // envRefusal is why a connection may not carry keys into the daemon
-// ("" when it may): a client on HTTP or WebSocket off loopback, or a
-// process an sxh session started (peer.go).
+// ("" when it may): only the control socket's clients that judgePeer
+// cleared at accept may (peer.go). HTTP and WebSocket never may: sxh and
+// its terminal use the Unix socket, and those transports have no TLS.
 func envRefusal(ci *ConnInfo) string {
-	if ci == nil {
-		return ""
+	switch {
+	case ci == nil:
+		return "env is refused: the connection is unknown"
+	case ci.transport == "http" || ci.transport == "ws":
+		return "env is accepted only over the Unix socket: run `sxh daemon restart` on the daemon's machine"
+	case ci.transport != "unix":
+		return "env is accepted only over the Unix socket"
+	case ci.scope != "":
+		return "env is refused on a session's socket: a session's environment must not reach every session. Run `sxh daemon restart` in your own terminal, outside sxh."
 	}
-	switch ci.transport {
-	case "unix":
-		if sessionChild(ci.peerPID) {
-			return "env is refused from a process an sxh session started: a session's environment must not reach every session. Run `sxh daemon restart` in your own terminal, outside sxh."
-		}
-	case "http", "ws":
-		if !ci.loopback {
-			return "env is accepted only over the Unix socket or from loopback: this transport has no TLS"
-		}
-	}
-	return ""
+	return ci.peerVerdict
 }

@@ -141,10 +141,12 @@ type ConnInfo struct {
 	// peerPID is the client process of a Unix socket connection (0 when
 	// unknown); loopback: an HTTP or WebSocket client on loopback.
 	// runtime.restart's env checks both (peer.go).
-	peerPID  int
-	loopback bool
-	out      *outbound
-	srv      *Server
+	peerPID int
+	// peerVerdict is judgePeer's answer at accept ("" = env allowed).
+	peerVerdict string
+	loopback    bool
+	out         *outbound
+	srv         *Server
 
 	ctx    context.Context
 	cancel context.CancelFunc

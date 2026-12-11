@@ -227,7 +227,9 @@ func (t *UnixTransport) serveConn(conn net.Conn) {
 	}
 	ci := t.srv.newConnInfo(context.Background(), "unix", "unix-"+observabilityRand(), t.srv.auth.AnonymousRole(), 256)
 	ci.scope = t.scope
+	// Judged now, while the client is the process that connected.
 	ci.peerPID = peerPID(conn)
+	ci.peerVerdict = judgePeer(ci.peerPID)
 	defer func() {
 		ci.closeConn()
 		t.srv.hub.remove(ci)

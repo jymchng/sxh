@@ -4,11 +4,13 @@ package server
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"net"
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"golang.org/x/sys/unix"
 )
@@ -33,36 +35,49 @@ func peerPID(c net.Conn) int {
 	return pid
 }
 
-// procParent is pid's parent (/proc/<pid>/stat).
-func procParent(pid int) (int, bool) {
-	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+// procStat reads /proc/<pid>: stat (parent, start time, name), the
+// owner, and environ (the environment the process started with).
+func procStat(pid int) (procInfo, error) {
+	var p procInfo
+	dir := fmt.Sprintf("/proc/%d", pid)
+	fi, err := os.Stat(dir)
 	if err != nil {
-		return 0, false
+		return p, err
 	}
-	// pid (comm) state ppid ...; comm may hold spaces and parentheses.
-	i := bytes.LastIndexByte(b, ')')
-	if i < 0 {
-		return 0, false
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return p, errors.New("no owner")
 	}
+	p.uid = int(st.Uid)
+	b, err := os.ReadFile(dir + "/stat")
+	if err != nil {
+		return p, err
+	}
+	// pid (comm) state ppid ... starttime(22nd); comm may hold spaces
+	// and parentheses.
+	open, i := bytes.IndexByte(b, '('), bytes.LastIndexByte(b, ')')
+	if open < 0 || i < open {
+		return p, errors.New("bad stat")
+	}
+	p.comm = string(b[open+1 : i])
 	f := strings.Fields(string(b[i+1:]))
-	if len(f) < 2 {
-		return 0, false
+	if len(f) < 20 {
+		return p, errors.New("bad stat")
 	}
-	ppid, err := strconv.Atoi(f[1])
-	return ppid, err == nil
-}
-
-// procHasSessionEnv reports whether pid's environment (as it started)
-// holds the markers of an sxh session's processes.
-func procHasSessionEnv(pid int) bool {
-	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", pid))
-	if err != nil {
-		return false
+	if p.ppid, err = strconv.Atoi(f[1]); err != nil {
+		return p, err
 	}
-	for _, kv := range bytes.Split(b, []byte{0}) {
-		if bytes.HasPrefix(kv, []byte("SXH_SESSION_ID=")) && len(kv) > len("SXH_SESSION_ID=") || bytes.Equal(kv, []byte("SXHCODE=1")) {
-			return true
+	if p.start, err = strconv.ParseUint(f[19], 10, 64); err != nil {
+		return p, err
+	}
+	env, err := os.ReadFile(dir + "/environ")
+	if err == nil {
+		p.envKnown = true
+		for _, kv := range bytes.Split(env, []byte{0}) {
+			if bytes.HasPrefix(kv, []byte("SXH_SESSION_ID=")) && len(kv) > len("SXH_SESSION_ID=") || bytes.Equal(kv, []byte("SXHCODE=1")) {
+				p.sessionEnv = true
+			}
 		}
 	}
-	return false
+	return p, nil
 }

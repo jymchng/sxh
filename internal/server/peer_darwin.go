@@ -28,15 +28,24 @@ func peerPID(c net.Conn) int {
 	return pid
 }
 
-// procParent is pid's parent (kern.proc.pid).
-func procParent(pid int) (int, bool) {
+// procStat reads kern.proc.pid. macOS does not show another process's
+// environment without privileges: the ancestry checks stand alone there
+// (envKnown false).
+func procStat(pid int) (procInfo, error) {
 	kp, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
 	if err != nil {
-		return 0, false
+		return procInfo{}, err
 	}
-	return int(kp.Eproc.Ppid), true
+	if kp.Proc.P_pid != int32(pid) {
+		return procInfo{}, unix.ESRCH
+	}
+	var comm []byte
+	for _, c := range kp.Proc.P_comm {
+		if c == 0 {
+			break
+		}
+		comm = append(comm, byte(c))
+	}
+	start := uint64(kp.Proc.P_starttime.Sec)*1_000_000 + uint64(kp.Proc.P_starttime.Usec)
+	return procInfo{ppid: int(kp.Eproc.Ppid), uid: int(kp.Eproc.Ucred.Uid), start: start, comm: string(comm)}, nil
 }
-
-// procHasSessionEnv: macOS does not show another process's environment
-// without privileges; the ancestry check stands alone there.
-func procHasSessionEnv(int) bool { return false }
