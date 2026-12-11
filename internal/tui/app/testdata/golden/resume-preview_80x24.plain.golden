@@ -5,6 +5,7 @@
 
 
 
+
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Resume session
 
@@ -14,11 +15,10 @@
   ❯ fix flaky test
     2 hours ago · main · 23.1KB · running
     explore parser
-    yesterday · paused · fork
+    yesterday · HEAD · paused · fork
 
   Preview · fix flaky test
   ❯ fix the flaky test in parser_test.go
   ● The test races on the shared map.
 
-  space to preview · enter to resume · ctrl+a to show all projects · ctrl+r to
-  rename · ctrl+e to archive · ctrl+s to show archived · esc to close
+  ctrl+a to show all projects · esc to close

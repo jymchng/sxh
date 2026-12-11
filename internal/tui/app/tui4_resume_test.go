@@ -57,7 +57,7 @@ func TestResumePickerListsWorkspaceAndAttaches(t *testing.T) {
 	// Claude Code 2.1.341 (live): the one-row search field, the
 	// project's folder name, and no row for the current session.
 	f.mustContain("Resume session", "⌕ type to search", "    calc",
-		"fix flaky test", "2 hours ago · main · 23.1KB · running", "explore parser", "yesterday · paused · fork")
+		"fix flaky test", "2 hours ago · main · 23.1KB · running", "explore parser", "yesterday · HEAD · paused · fork")
 	s := f.screen()
 	if strings.Contains(s, "other project") || strings.Contains(s, "old") || strings.Contains(s, "calc-mod") || strings.Contains(s, "ctrl+w") {
 		t.Fatalf("other workspace or archived listed:\n%s", s)
@@ -374,4 +374,23 @@ func TestPlanClearContext(t *testing.T) {
 	if f.m.sid() != "ses-2" {
 		t.Fatalf("still on %s", f.m.sid())
 	}
+}
+
+// Claude Code 2.1.341 (live): a project with no session to resume keeps
+// its own heading ("No sessions in this project yet") even when other
+// projects have sessions, offers ctrl+b outside git, and names the
+// branch HEAD there.
+func TestResumeEmptyProjectAsClaudeCode(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("session.list", map[string]any{"sessions": []map[string]any{
+			{"id": "ses-4", "name": "other project", "workspace_path": "/home/dev/src/other", "status": "ACTIVE", "updated_at": fixedNow.Add(-time.Minute)},
+		}})
+	}, "session_list")
+	f.command("/resume")
+	f.mustContain("    calc", "No sessions in this project yet", "ctrl+a to show all projects")
+	if s := f.screen(); strings.Contains(s, "other project") || strings.Contains(s, "All workspaces") {
+		t.Fatalf("fell back to all projects:\n%s", s)
+	}
+	f.key("ctrl+b")
+	f.mustContain("    calc · HEAD", "No sessions in this project yet")
 }

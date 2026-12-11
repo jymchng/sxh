@@ -887,8 +887,9 @@ func (d *Permissions) View(env Env, w, h int) []string {
 		body = append(body, head...)
 	default:
 		intro := tabIntro[d.tab()]
-		if d.tab() == tabAllow && mode == "auto" {
-			// Claude Code 2.1.337's Allow tab in auto mode.
+		if d.tab() == tabAllow && (mode == "auto" || d.o.AutoMode) {
+			// Claude Code 2.1.341 (live) says so in every mode once auto
+			// mode is available (the Auto mode tab is there).
 			intro = "sxh won't ask for these. Rules off in auto mode aren't listed."
 		}
 		body = append(body, "  "+intro, "")

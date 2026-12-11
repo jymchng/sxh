@@ -1208,3 +1208,16 @@ func TestPermissionsFocusAsClaudeCode(t *testing.T) {
 		t.Fatalf("typing:\n%s", got)
 	}
 }
+
+// Claude Code 2.1.341 (live, plan mode): once auto mode is available the
+// Allow tab says its rules off in auto mode are not listed, in any mode.
+func TestPermissionsAllowIntroWithAutoMode(t *testing.T) {
+	s := state.New()
+	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}})
+	e := env(s, "permission_rules")
+	d := NewPermissions(PermissionsOptions{CanEdit: true, Workspace: "/w", AutoMode: true})
+	d.SetRules(rulesList(), 0)
+	if got := plain(d.View(e, 100, 30)); !strings.Contains(got, "sxh won't ask for these. Rules off in auto mode aren't listed.") {
+		t.Fatalf("allow intro:\n%s", got)
+	}
+}

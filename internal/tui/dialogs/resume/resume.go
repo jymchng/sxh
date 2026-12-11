@@ -165,10 +165,19 @@ func (p *Picker) SetSessions(list []Session) {
 }
 
 func (p *Picker) sortAll(list []Session) {
+	// Claude Code 2.1.341 (live) stays on the project when it has no
+	// session to resume, even when other projects have some: "No
+	// sessions in this project yet", ctrl+a shows them.
 	sort.SliceStable(p.all, func(i, j int) bool { return p.all[i].UpdatedAt.After(p.all[j].UpdatedAt) })
-	if len(p.visible()) == 0 && len(list) > 0 && p.o.Query == "" {
-		p.filter = FilterAll // nothing here: show every workspace
+}
+
+// branchOf is the branch a session is listed under: Claude Code
+// 2.1.341 (live) names it HEAD outside a git repository.
+func branchOf(name string) string {
+	if name == "" {
+		return "HEAD"
 	}
+	return name
 }
 
 // Archived marks a session archived after the daemon archived it.
@@ -261,7 +270,7 @@ func (p *Picker) filteredWith(archived bool) []Session {
 				continue
 			}
 		}
-		if p.branch && p.o.Branch != "" && s.BranchName() != p.o.Branch {
+		if p.branch && branchOf(s.BranchName()) != branchOf(p.o.Branch) {
 			continue
 		}
 		if q := p.search.Query; q != "" && !kit.Match(q, s.Name+" "+s.ID+" "+s.WorkspacePath+" "+s.BranchName()+" "+s.Preview) {
@@ -342,10 +351,6 @@ func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 	case ActWorktrees:
 		p.setFilter(FilterWorktrees, FilterWorkspace)
 	case ActBranch:
-		if p.o.Branch == "" {
-			p.notice = "the current branch is not known"
-			return true, nil
-		}
 		p.branch = !p.branch
 		p.cur, p.offset = 0, 0
 	case ActRename:
@@ -488,7 +493,7 @@ func (p *Picker) heading(env dialogs.Env) string {
 		h = ""
 	}
 	if p.branch {
-		h += " · " + p.o.Branch
+		h += " · " + branchOf(p.o.Branch)
 	}
 	return h
 }
@@ -498,9 +503,7 @@ func (p *Picker) meta(env dialogs.Env, s Session) string {
 	if a := kit.Age(env.Now, s.UpdatedAt); a != "" {
 		parts = append(parts, a)
 	}
-	if b := s.BranchName(); b != "" {
-		parts = append(parts, kit.Clean(b))
-	}
+	parts = append(parts, kit.Clean(branchOf(s.BranchName())))
 	if s.SizeBytes != nil {
 		parts = append(parts, kit.Bytes(*s.SizeBytes))
 	}
@@ -571,12 +574,10 @@ func (p *Picker) hint() string {
 	} else {
 		parts = append(parts, "ctrl+a to show all projects")
 	}
-	if p.o.Branch != "" {
-		if p.branch {
-			parts = append(parts, "ctrl+b to show all branches")
-		} else {
-			parts = append(parts, "ctrl+b to only show current branch")
-		}
+	if p.branch {
+		parts = append(parts, "ctrl+b to show all branches")
+	} else {
+		parts = append(parts, "ctrl+b to only show current branch")
 	}
 	if p.filter == FilterWorktrees {
 		parts = append(parts, "ctrl+w to only show current worktree")
@@ -653,6 +654,9 @@ func (p *Picker) expandHint() (string, string) {
 func (p *Picker) shortHint() string {
 	if p.renaming != "" {
 		return "esc to cancel"
+	}
+	if p.o.Standalone {
+		return "ctrl+a to show all projects · esc to exit"
 	}
 	return "ctrl+a to show all projects · esc to close"
 }

@@ -1,0 +1,10 @@
+▝▜██████▀  gpt-6-luna · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashmz/ccws2
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see
+  https://code.claude.com/docs/en/model-config
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Resume session
+  ⌕ type to search
+    ccws2
+  No sessions in this project yet
+  ctrl+a to show all projects · ctrl+b to only show current branch · esc to close
