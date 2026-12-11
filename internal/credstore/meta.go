@@ -45,7 +45,7 @@ type Entry struct {
 	Backend string `json:"backend,omitempty"`
 	// Host is the host of the provider's base URL when the key was
 	// stored ("" for a key stored before hosts were recorded).
-	Host string `json:"host,omitempty"`
+	Origin string `json:"origin,omitempty"`
 }
 
 // Meta is the meta file.

@@ -27,12 +27,15 @@ type KeyProvider struct {
 	// KeyID is 8 hex digits of a hash of the key in use salted with
 	// the install's private salt, never a part of it.
 	KeyID string `json:"key_id,omitempty"`
-	// Host is where the provider's key goes; StoredHost the host the
-	// stored key was stored for; HostMismatch: they differ, and the
+	// Host is where the provider's key goes; StoredOrigin the host the
+	// stored key was stored for; OriginMismatch: they differ, and the
+	// Unbound: the stored key has no recorded origin (stored before
+	// keys were bound to one).
+	Unbound bool `json:"unbound,omitempty"`
 	// stored key is not sent.
-	Host         string `json:"host,omitempty"`
-	StoredHost   string `json:"stored_host,omitempty"`
-	HostMismatch bool   `json:"host_mismatch,omitempty"`
+	Origin         string `json:"origin,omitempty"`
+	StoredOrigin   string `json:"stored_origin,omitempty"`
+	OriginMismatch bool   `json:"origin_mismatch,omitempty"`
 }
 
 // KeyVariable is a credential variable of the daemon's configuration.

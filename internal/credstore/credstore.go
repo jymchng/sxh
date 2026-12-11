@@ -133,7 +133,7 @@ type Stored struct {
 	Key, Backend string
 	// Host is the host of the provider's base URL at `sxh auth set`
 	// ("" when not recorded).
-	Host string
+	Origin string
 }
 
 // Open returns the store of this platform (or the one SXH_CREDENTIAL_STORE
@@ -193,7 +193,7 @@ func (s *Store) Lookup(ctx context.Context, provider string) (Stored, error) {
 	for _, b := range order {
 		k, ok, err := b.Get(ctx, provider)
 		if ok && k != "" {
-			return Stored{Key: k, Backend: b.Name(), Host: e.Host}, nil
+			return Stored{Key: k, Backend: b.Name(), Origin: e.Origin}, nil
 		}
 		if err != nil && first == nil {
 			first = err
@@ -220,7 +220,7 @@ func (s *Store) Set(ctx context.Context, provider, key, host string) (backend, w
 			// linger.
 			_, _ = s.File.Delete(ctx, provider)
 		}
-		_ = s.Meta.Put(provider, &Entry{Backend: s.Primary.Name(), Host: host})
+		_ = s.Meta.Put(provider, &Entry{Backend: s.Primary.Name(), Origin: host})
 		return s.Primary.Name(), "", nil
 	}
 	if s.File == nil {
@@ -231,7 +231,7 @@ func (s *Store) Set(ctx context.Context, provider, key, host string) (backend, w
 	}
 	// The failed write may have left a stale or partial item behind.
 	_, _ = s.Primary.Delete(ctx, provider)
-	_ = s.Meta.Put(provider, &Entry{Backend: s.File.Name(), Host: host})
+	_ = s.Meta.Put(provider, &Entry{Backend: s.File.Name(), Origin: host})
 	return s.File.Name(), fmt.Sprintf("the %s could not keep the key (%v); it is stored in %s (mode 0600) instead", s.Primary.Name(), perr, FilePath()), nil
 }
 

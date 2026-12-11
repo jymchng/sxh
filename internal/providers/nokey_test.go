@@ -71,8 +71,12 @@ func TestNoKeyErrorWording(t *testing.T) {
 			t.Errorf("message lacks %q: %s", want, msg)
 		}
 	}
-	msg = (&NoKeyError{Provider: "gw", StoredHost: "llm.example.com", Host: "evil.example.net"}).Error()
-	if !strings.Contains(msg, "stored for llm.example.com") || !strings.Contains(msg, "now sends to evil.example.net") {
-		t.Errorf("host mismatch: %s", msg)
+	msg = (&NoKeyError{Provider: "gw", Withheld: true, StoredOrigin: "https://llm.example.com", Origin: "https://evil.example.net"}).Error()
+	if !strings.Contains(msg, "stored for https://llm.example.com") || !strings.Contains(msg, "this request goes to https://evil.example.net") {
+		t.Errorf("origin mismatch: %s", msg)
+	}
+	msg = (&NoKeyError{Provider: "gw", Withheld: true}).Error()
+	if !strings.Contains(msg, "base URL cannot be parsed") {
+		t.Errorf("unparseable base URL: %s", msg)
 	}
 }

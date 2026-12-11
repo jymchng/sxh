@@ -50,15 +50,18 @@ func errInsideSession(cmd string) error {
 	return plainf("`sxh auth %s` is refused inside an sxh session: the session's commands must not change the keys sxh-daemon uses. Run it in your own terminal, outside sxh.", cmd)
 }
 
-// keyHostOf is the host a provider's key is sent to ("" when unknown).
-func keyHostOf(cfg *config.Config, provider string) string {
+// keyOriginOf is the origin a provider's key is sent to ("" when
+// unknown or unparseable).
+func keyOriginOf(cfg *config.Config, provider string) string {
 	if cfg == nil {
 		return ""
 	}
-	if pc, ok := cfg.Providers.Registry[provider]; ok {
-		return pc.KeyHost(nil)
+	pc, ok := cfg.Providers.Registry[provider]
+	if !ok {
+		pc = config.ProviderConfig{Type: provider}
 	}
-	return config.ProviderConfig{Type: provider}.KeyHost(nil)
+	o, _ := pc.KeyOrigin(nil)
+	return o
 }
 
 // readKey reads the key: a hidden prompt on a terminal, else the whole
@@ -140,7 +143,7 @@ func authSet(ctx context.Context, w io.Writer, provider string, in *os.File) err
 		return plain("No key stored: " + err.Error())
 	}
 	st := keyStore()
-	backend, warning, err := st.Set(ctx, provider, key, keyHostOf(cfg, provider))
+	backend, warning, err := st.Set(ctx, provider, key, keyOriginOf(cfg, provider))
 	if err != nil {
 		return plainf("The key was not stored: %v", err)
 	}
@@ -148,8 +151,8 @@ func authSet(ctx context.Context, w io.Writer, provider string, in *os.File) err
 		fmt.Fprintln(w, "Warning: "+warning)
 	}
 	fmt.Fprintf(w, "Stored the API key for %s in %s · key %s\n", provider, storeLabel(backend), st.KeyID(key))
-	if h := keyHostOf(cfg, provider); h != "" {
-		fmt.Fprintf(w, "It is sent only to %s, the host of the provider's base URL.\n", h)
+	if o := keyOriginOf(cfg, provider); o != "" {
+		fmt.Fprintf(w, "It is sent only to %s, the provider's base URL as configured now; a session's settings env that points the provider elsewhere does not get it.\n", o)
 	}
 	switch {
 	case cfg != nil && cfg.Providers.Detected && cfg.Providers.Registry[provider].Type == "":
@@ -221,12 +224,15 @@ type keyRow struct {
 	Helper      bool   `json:"helper,omitempty"`
 	Headers     bool   `json:"headers,omitempty"`
 	KeyID       string `json:"keyId,omitempty"`
-	// Host is where the key goes; StoredHost where the stored key was
-	// stored for; HostMismatch: they differ and the stored key is not
-	// sent.
-	Host         string `json:"host,omitempty"`
-	StoredHost   string `json:"storedHost,omitempty"`
-	HostMismatch bool   `json:"storedHostMismatch,omitempty"`
+	// Origin is where the key goes (scheme, host, port; "" when the base
+	// URL cannot be parsed); StoredOrigin where the stored key was stored
+	// for; OriginMismatch: the stored key is not sent there. Unbound: the
+	// stored key has no recorded origin and goes wherever the provider
+	// points.
+	Origin         string `json:"origin,omitempty"`
+	StoredOrigin   string `json:"storedOrigin,omitempty"`
+	OriginMismatch bool   `json:"storedOriginMismatch,omitempty"`
+	Unbound        bool   `json:"storedUnbound,omitempty"`
 	// Daemon: the row comes from the running daemon (else from this
 	// shell's configuration and store).
 	Daemon bool `json:"fromDaemon"`
@@ -251,7 +257,7 @@ func keyRows(ctx context.Context, c *client.Client, cfg *config.Config) ([]keyRo
 			for _, p := range st.Providers {
 				r := keyRow{Name: p.Name, Type: p.Type, Default: p.Name == st.Default, Source: p.Source, Env: p.Env,
 					InDaemon: p.EnvSet, Stored: p.Stored, StoredIn: p.StoredIn, Helper: p.Helper, Headers: p.Headers, KeyID: p.KeyID, Daemon: true,
-					Host: p.Host, StoredHost: p.StoredHost, HostMismatch: p.HostMismatch}
+					Origin: p.Origin, StoredOrigin: p.StoredOrigin, OriginMismatch: p.OriginMismatch, Unbound: p.Unbound}
 				if p.Env != "" {
 					v, ok := os.LookupEnv(p.Env)
 					r.InShell = ok && v != ""
@@ -289,14 +295,17 @@ func keyRows(ctx context.Context, c *client.Client, cfg *config.Config) ([]keyRo
 		envKey := pc.APIKeyFrom(nil)
 		r.InShell = envKey != ""
 		got, _ := store.Lookup(ctx, n)
-		r.Stored, r.StoredIn, r.StoredHost, r.Host = got.Key != "", got.Backend, got.Host, pc.KeyHost(nil)
-		r.HostMismatch = r.Stored && r.StoredHost != "" && r.Host != "" && !strings.EqualFold(r.StoredHost, r.Host)
+		r.Stored, r.StoredIn, r.StoredOrigin = got.Key != "", got.Backend, got.Origin
+		var parsed bool
+		r.Origin, parsed = pc.KeyOrigin(nil)
+		r.OriginMismatch = r.Stored && (!parsed || (got.Origin != "" && !config.SameOrigin(got.Origin, r.Origin)))
+		r.Unbound = r.Stored && got.Origin == ""
 		switch {
 		case r.InShell:
 			r.Source, r.KeyID = "env", store.KeyID(envKey)
 		case r.Helper:
 			r.Source = "helper"
-		case r.Stored && !r.HostMismatch:
+		case r.Stored && !r.OriginMismatch:
 			r.Source, r.KeyID = "stored", store.KeyID(got.Key)
 		case r.Headers:
 			r.Source = "headers"
@@ -353,13 +362,18 @@ func keyLine(r keyRow) string {
 	default:
 		b.WriteString("no key · fix: " + keyFix(r))
 	}
-	if r.HostMismatch {
-		b.WriteString(" · the stored key was stored for " + r.StoredHost + " and the provider now sends to " + r.Host + ": it is not sent (run `sxh auth set " + r.Name + "` again if that host is right)")
+	switch {
+	case r.OriginMismatch && r.Origin == "":
+		b.WriteString(" · the provider's base URL cannot be parsed: the stored key is not sent")
+	case r.OriginMismatch:
+		b.WriteString(" · the stored key was stored for " + r.StoredOrigin + " and the provider now sends to " + r.Origin + ": it is not sent (run `sxh auth set " + r.Name + "` again if that endpoint is right)")
+	case r.Unbound:
+		b.WriteString(" · the stored key is bound to no endpoint (stored before sxh recorded one): run `sxh auth set " + r.Name + "` again to bind it")
 	}
 	if r.KeyID != "" {
 		b.WriteString(" · key " + r.KeyID)
 	}
-	if r.Stored && r.Source != "stored" && !r.HostMismatch {
+	if r.Stored && r.Source != "stored" && !r.OriginMismatch {
 		b.WriteString(" · a stored key is kept too")
 	}
 	return b.String()

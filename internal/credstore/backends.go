@@ -159,12 +159,16 @@ var secretToolDirs = []string{"/usr/bin", "/bin", "/usr/local/bin", "/run/curren
 func secretToolPath() string {
 	for _, d := range secretToolDirs {
 		p := filepath.Join(d, "secret-tool")
-		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && st.Mode()&0o111 != 0 && st.Mode()&0o022 == 0 {
+		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && st.Mode()&0o111 != 0 && st.Mode()&0o022 == 0 && ownedBy(st, secretToolOwner) {
 			return p
 		}
 	}
 	return ""
 }
+
+// secretToolOwner is the owner secret-tool must have: root, as the
+// programs of a system directory (tests set their own uid).
+var secretToolOwner = 0
 
 // SecretTool keeps keys in the secret service through secret-tool.
 type SecretTool struct {

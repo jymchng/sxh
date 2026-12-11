@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/netx"
 )
@@ -73,9 +74,18 @@ func sendWithKey(ctx context.Context, hopts HTTPOptions, key KeyFunc, static str
 	if k != "" {
 		key = nil
 	}
+	hopts.Client = sameOriginClient(ctx, hopts.Client)
 	var noKey *NoKeyError
 	if key != nil {
-		var err error
+		// The key function sees where the request goes: a stored key is
+		// bound to the origin it was stored for (security review
+		// 2026-12-11), and a session's settings env may move the base
+		// URL of its requests.
+		probe, err := build("")
+		if err != nil {
+			return nil, err
+		}
+		ctx = WithKeyTarget(ctx, probe.URL.String())
 		if k, err = key(ctx, false); err != nil {
 			if nk, ok := AsNoKey(err); ok {
 				if !nk.Keyless {
@@ -130,4 +140,49 @@ func noRedirect(resp *http.Response, err error, helped bool) (*http.Response, er
 		return nil, ErrHelperRedirect
 	}
 	return resp, err
+}
+
+type keyTargetKey struct{}
+
+// WithKeyTarget returns ctx telling a KeyFunc the URL its key is for.
+func WithKeyTarget(ctx context.Context, target string) context.Context {
+	return context.WithValue(ctx, keyTargetKey{}, target)
+}
+
+// KeyTarget is the URL a KeyFunc's key is for ("" when the caller did
+// not say).
+func KeyTarget(ctx context.Context) string {
+	s, _ := ctx.Value(keyTargetKey{}).(string)
+	return s
+}
+
+// ErrCrossOriginRedirect is the error of a redirect to another scheme,
+// host or port: a request that may carry an API key (in Authorization,
+// x-api-key or a custom header) never follows one there.
+var ErrCrossOriginRedirect = errors.New("redirect to another host refused: a request that carries an API key follows redirects only on its own scheme, host and port")
+
+// sameOriginClient is c (else the network's client for ctx) refusing
+// redirects off the first request's origin.
+func sameOriginClient(ctx context.Context, c *http.Client) *http.Client {
+	if c == nil {
+		c = netx.ClientFor(ctx, 0)
+	}
+	cc := *c
+	prev := c.CheckRedirect
+	cc.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) > 0 {
+			first := via[0].URL
+			if !strings.EqualFold(req.URL.Scheme, first.Scheme) || !strings.EqualFold(req.URL.Host, first.Host) {
+				return ErrCrossOriginRedirect
+			}
+		}
+		if prev != nil {
+			return prev(req, via)
+		}
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		return nil
+	}
+	return &cc
 }

@@ -209,7 +209,7 @@ func TestStoredKeyHostMismatch(t *testing.T) {
 	if err := authSet(ctx, &out, "gw", pipeWith(t, cliTestKey)); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "It is sent only to 127.0.0.1") {
+	if !strings.Contains(out.String(), "It is sent only to http://127.0.0.1:9,") {
 		t.Fatalf("set output:\n%s", out.String())
 	}
 	// The provider now points at another host.
@@ -222,7 +222,7 @@ func TestStoredKeyHostMismatch(t *testing.T) {
 	if err := authStatus(ctx, &out, nil, cfg, true); err == nil {
 		t.Fatal("status: a key withheld from its new host counts as present")
 	}
-	if !strings.Contains(out.String(), "the stored key was stored for 127.0.0.1 and the provider now sends to elsewhere.example.net: it is not sent") {
+	if !strings.Contains(out.String(), "the stored key was stored for http://127.0.0.1:9 and the provider now sends to https://elsewhere.example.net: it is not sent") {
 		t.Fatalf("status:\n%s", out.String())
 	}
 	old := doctorSettingsView
@@ -230,10 +230,36 @@ func TestStoredKeyHostMismatch(t *testing.T) {
 	doctorSettingsView = func(context.Context, string) (*doctorView, error) { return &doctorView{}, nil }
 	out.Reset()
 	doctor(ctx, &out)
-	if !strings.Contains(out.String(), "the key stored for gw was stored for 127.0.0.1, but the provider now sends to elsewhere.example.net") {
+	if !strings.Contains(out.String(), "the key stored for gw was stored for http://127.0.0.1:9, but the provider now sends to https://elsewhere.example.net") {
 		t.Fatalf("doctor:\n%s", out.String())
 	}
 	if strings.Contains(out.String(), cliTestKey) {
 		t.Fatal("doctor printed the key")
+	}
+
+	// The same host over http: refused too (the origin includes the
+	// scheme and port).
+	body = `{"providers": {"gw": {"type": "openai", "model": "m", "baseUrl": "https://127.0.0.1:9/v1", "apiKeyEnv": "GW_KEY"}}}`
+	if err := os.WriteFile(filepath.Join(os.Getenv("SXH_CONFIG_DIR"), "settings.json"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ = config.LoadRuntime("", nil)
+	out.Reset()
+	if err := authStatus(ctx, &out, nil, cfg, true); err == nil || !strings.Contains(out.String(), "now sends to https://127.0.0.1:9: it is not sent") {
+		t.Fatalf("scheme change: %v\n%s", err, out.String())
+	}
+
+	// A key stored before origins were recorded: sent, with a warning.
+	if err := os.Remove(credstore.MetaPath()); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := authStatus(ctx, &out, nil, cfg, true); err != nil || !strings.Contains(out.String(), "bound to no endpoint") {
+		t.Fatalf("unbound key: %v\n%s", err, out.String())
+	}
+	out.Reset()
+	doctor(ctx, &out)
+	if !strings.Contains(out.String(), "the key stored for gw is bound to no endpoint") {
+		t.Fatalf("doctor, unbound:\n%s", out.String())
 	}
 }

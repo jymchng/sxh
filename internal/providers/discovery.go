@@ -322,7 +322,7 @@ func (d *Discoverer) refresh(ctx context.Context, st *discoveryState, done chan 
 	var models []DiscoveredModel
 	var err error
 	if d.AddKey != nil {
-		header, err = d.AddKey(ctx, header)
+		header, err = d.AddKey(WithKeyTarget(ctx, url), header)
 	}
 	if err == nil {
 		models, err = d.fetch(ctx, url, header)
@@ -377,10 +377,8 @@ func (d *Discoverer) fetch(ctx context.Context, url string, header http.Header) 
 			req.Header.Add(k, v)
 		}
 	}
-	client := d.Client
-	if client == nil {
-		client = netx.ClientFor(ctx, 0)
-	}
+	// The headers may carry a key: no redirect off the origin.
+	client := sameOriginClient(ctx, d.Client)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("providers: model discovery: %w", err)

@@ -247,7 +247,7 @@ func TestStoreFallsBackToFile(t *testing.T) {
 	f.fail = false
 	f.items[ServiceName("p")] = "sk-test-stale-partial"
 	got, err := st.Lookup(ctx, "p")
-	if got.Key != fakeKey || got.Backend != NameFile || got.Host != "llm.example.com" {
+	if got.Key != fakeKey || got.Backend != NameFile || got.Origin != "llm.example.com" {
 		t.Fatalf("Lookup = %+v %v", got, err)
 	}
 	if removed, _ := st.Delete(ctx, "p"); !removed {
@@ -313,8 +313,16 @@ func TestSecretToolFromSystemDirs(t *testing.T) {
 	}
 	write(planted, 0o755)
 	t.Setenv("PATH", planted)
-	old := secretToolDirs
-	t.Cleanup(func() { secretToolDirs = old })
+	old, oldOwner := secretToolDirs, secretToolOwner
+	t.Cleanup(func() { secretToolDirs, secretToolOwner = old, oldOwner })
+	// A program of a system directory must belong to root.
+	secretToolDirs = []string{planted}
+	if os.Getuid() != 0 {
+		if p := secretToolPath(); p != "" {
+			t.Fatalf("%s, not owned by root, was accepted", p)
+		}
+	}
+	secretToolOwner = os.Getuid()
 	secretToolDirs = []string{sys}
 	if p := secretToolPath(); p != "" {
 		t.Fatalf("found %s through PATH", p)

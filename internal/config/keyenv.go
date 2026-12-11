@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net"
 	"net/url"
 	"sort"
 	"strings"
@@ -121,24 +122,59 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// KeyHost is the host a provider's key is sent to: the host of its base
-// URL (BaseURLEnv in lookup, nil = the process environment), else the
-// type's API (api.anthropic.com, api.openai.com). A key `sxh auth set`
-// stored is bound to it.
-func (p ProviderConfig) KeyHost(lookup func(string) (string, bool)) string {
+// KeyOrigin is the origin a provider's key is sent to: scheme, host and
+// port of its base URL (BaseURLEnv in lookup, nil = the process
+// environment), else the type's API (https://api.anthropic.com,
+// https://api.openai.com). A key `sxh auth set` stores is bound to it.
+// ok is false when the base URL cannot be parsed: a stored key is then
+// not sent.
+func (p ProviderConfig) KeyOrigin(lookup func(string) (string, bool)) (origin string, ok bool) {
 	base := strings.TrimSpace(p.BaseURLFrom(lookup))
 	if base == "" {
 		switch p.Type {
 		case "anthropic":
-			return "api.anthropic.com"
+			return "https://api.anthropic.com", true
 		case "openai":
-			return "api.openai.com"
+			return "https://api.openai.com", true
 		}
-		return ""
+		return "", false
 	}
-	u, err := url.Parse(base)
-	if err != nil || u.Host == "" {
-		return ""
+	return OriginOf(base)
+}
+
+// OriginOf is the origin of a URL: lower-case scheme and host, and the
+// port when it is not the scheme's default (ok false when the URL has
+// no http(s) scheme or host).
+func OriginOf(raw string) (string, bool) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" || u.Hostname() == "" {
+		return "", false
 	}
-	return strings.ToLower(u.Hostname())
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return "", false
+	}
+	host := strings.ToLower(u.Hostname())
+	port := u.Port()
+	if (scheme == "https" && port == "443") || (scheme == "http" && port == "80") {
+		port = ""
+	}
+	if port != "" {
+		return scheme + "://" + net.JoinHostPort(host, port), true
+	}
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	return scheme + "://" + host, true
+}
+
+// SameOrigin reports whether two origins (or URLs) are the same
+// (an old binding of a host alone matches that host over https).
+func SameOrigin(stored, target string) bool {
+	if !strings.Contains(stored, "://") {
+		stored = "https://" + stored
+	}
+	a, ok1 := OriginOf(stored)
+	b, ok2 := OriginOf(target)
+	return ok1 && ok2 && a == b
 }

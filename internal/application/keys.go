@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"github.com/sxh-io/sxh/internal/netx"
 	"net/http"
 	"os"
 	"sort"
@@ -66,17 +67,37 @@ func (k *keyStore) Lookup(ctx context.Context, provider string, fresh bool) cred
 // KeyID is the salted id of a key (credstore.KeyID).
 func (k *keyStore) KeyID(key string) string { return k.get().KeyID(key) }
 
-// storedFor is provider's stored key when it may be sent to host: a key
-// stored for another host is withheld (mismatch names that host).
-func (k *keyStore) storedFor(ctx context.Context, provider, host string, fresh bool) (key, mismatch string) {
+// storedFor is provider's stored key when it may be sent to target (an
+// origin or URL; "" when the base URL cannot be parsed): a key stored
+// for another origin, or any key when the target is unknown, is
+// withheld (withheld true, stored names the key's origin). A key stored
+// before origins were recorded has none and is sent.
+func (k *keyStore) storedFor(ctx context.Context, provider, target string, fresh bool) (key, stored string, withheld bool) {
 	st := k.Lookup(ctx, provider, fresh)
 	if st.Key == "" {
-		return "", ""
+		return "", "", false
 	}
-	if st.Host != "" && host != "" && !strings.EqualFold(st.Host, host) {
-		return "", st.Host
+	if target == "" || (st.Origin != "" && !config.SameOrigin(st.Origin, target)) {
+		return "", st.Origin, true
 	}
-	return st.Key, ""
+	return st.Key, st.Origin, false
+}
+
+// keyTarget is the origin of a request's key: the URL the request goes
+// to (providers.KeyTarget), else the provider's base URL under the
+// session's environment that ctx carries (a project's settings env may
+// move it), else under the daemon's ("" when it cannot be parsed).
+func keyTarget(ctx context.Context, pc config.ProviderConfig) string {
+	if t := providers.KeyTarget(ctx); t != "" {
+		o, _ := config.OriginOf(t)
+		return o
+	}
+	var lookup func(string) (string, bool)
+	if e := netx.EnvFrom(ctx); e != nil && e.Lookup() != nil {
+		lookup = e.Lookup()
+	}
+	o, _ := pc.KeyOrigin(lookup)
+	return o
 }
 
 // providerKey is the key source of a provider's requests when its
@@ -88,16 +109,16 @@ func providerKey(name string, pc config.ProviderConfig, keys *keyStore) provider
 		if pc.APIKeyHelper != "" {
 			return pc.HelperKey(ctx, refresh)
 		}
-		host := pc.KeyHost(nil)
-		k, mismatch := keys.storedFor(ctx, name, host, refresh)
+		target := keyTarget(ctx, pc)
+		k, stored, withheld := keys.storedFor(ctx, name, target, refresh)
 		if k != "" {
 			return k, nil
 		}
 		if pc.HasAuthHeader() || pc.CustomHeadersHelper != "" {
 			return "", nil
 		}
-		if mismatch != "" {
-			return "", &providers.NoKeyError{Provider: name, StoredHost: mismatch, Host: host}
+		if withheld {
+			return "", &providers.NoKeyError{Provider: name, Withheld: true, StoredOrigin: stored, Origin: target}
 		}
 		env := pc.APIKeyEnv
 		if env == "" && pc.Type == "anthropic" {
@@ -128,7 +149,8 @@ func (s *Services) ProviderKeyMissing(ctx context.Context, name string, lookup f
 	if pc.APIKeyFrom(lookup) != "" || pc.APIKeyHelper != "" || pc.CustomHeadersHelper != "" || authHeaderSet(pc, lookup) {
 		return false
 	}
-	k, _ := s.keys.storedFor(ctx, name, pc.KeyHost(lookup), false)
+	target, _ := pc.KeyOrigin(lookup)
+	k, _, _ := s.keys.storedFor(ctx, name, target, false)
 	return k == ""
 }
 
@@ -233,9 +255,11 @@ func (s *Services) KeyStatus(ctx context.Context, p RuntimeKeysParams) RuntimeKe
 		envKey := pc.APIKeyFrom(nil)
 		kp.EnvSet = envKey != ""
 		st := s.keys.Lookup(ctx, name, false)
-		kp.Stored, kp.StoredIn, kp.StoredHost, kp.Host = st.Key != "", st.Backend, st.Host, pc.KeyHost(nil)
-		stored, mismatch := s.keys.storedFor(ctx, name, kp.Host, false)
-		kp.HostMismatch = mismatch != ""
+		kp.Stored, kp.StoredIn, kp.StoredOrigin = st.Key != "", st.Backend, st.Origin
+		kp.Origin, _ = pc.KeyOrigin(nil)
+		stored, _, withheld := s.keys.storedFor(ctx, name, kp.Origin, false)
+		kp.OriginMismatch = withheld
+		kp.Unbound = kp.Stored && st.Origin == ""
 		switch {
 		case authHeaderSet(pc, nil):
 			kp.Source = "headers"

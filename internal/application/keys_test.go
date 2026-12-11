@@ -15,6 +15,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/credstore"
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
@@ -164,9 +165,10 @@ func TestStoredKeyBoundToHost(t *testing.T) {
 		w.WriteHeader(http.StatusForbidden)
 	}))
 	defer srv.Close()
+	srvOrigin, _ := config.OriginOf(srv.URL)
 	dir := t.TempDir()
 	store := &credstore.Store{Primary: credstore.NewFile(filepath.Join(dir, "credentials.json")), Meta: credstore.NewMeta(filepath.Join(dir, "credentials-meta.json"))}
-	if _, _, err := store.Set(context.Background(), "gw", testStoredKey, "llm.example.com"); err != nil {
+	if _, _, err := store.Set(context.Background(), "gw", testStoredKey, "https://llm.example.com"); err != nil {
 		t.Fatal(err)
 	}
 	keys := newKeyStore(func() *credstore.Store { return store })
@@ -178,18 +180,18 @@ func TestStoredKeyBoundToHost(t *testing.T) {
 	}
 	p, _ := reg.Get("gw")
 	_, err = p.CreateResponse(context.Background(), providers.Request{})
-	if err == nil || !strings.Contains(err.Error(), "stored for llm.example.com, and the provider now sends to 127.0.0.1") || strings.Contains(err.Error(), testStoredKey) || len(sent) != 0 {
+	if err == nil || !strings.Contains(err.Error(), "stored for https://llm.example.com, and this request goes to "+srvOrigin) || strings.Contains(err.Error(), testStoredKey) || len(sent) != 0 {
 		t.Fatalf("err = %v, sent %v", err, sent)
 	}
 	s := &Services{cfg: &cfg, keys: keys, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	st := s.KeyStatus(context.Background(), RuntimeKeysParams{})
 	for _, kp := range st.Providers {
-		if kp.Name == "gw" && (!kp.HostMismatch || kp.Source != "none" || kp.StoredHost != "llm.example.com" || kp.Host != "127.0.0.1" || kp.KeyID != "") {
+		if kp.Name == "gw" && (!kp.OriginMismatch || kp.Source != "none" || kp.StoredOrigin != "https://llm.example.com" || kp.Origin != srvOrigin || kp.KeyID != "") {
 			t.Fatalf("gw = %+v", kp)
 		}
 	}
 	// Stored for this host: sent, and its id is salted.
-	if _, _, err := store.Set(context.Background(), "gw", testStoredKey, "127.0.0.1"); err != nil {
+	if _, _, err := store.Set(context.Background(), "gw", testStoredKey, srvOrigin); err != nil {
 		t.Fatal(err)
 	}
 	keys = newKeyStore(func() *credstore.Store { return store })
@@ -204,6 +206,71 @@ func TestStoredKeyBoundToHost(t *testing.T) {
 	for _, kp := range st.Providers {
 		if kp.Name == "gw" && (kp.Source != "stored" || kp.KeyID != credstore.KeyID(store.Meta.Salt(), testStoredKey) || kp.KeyID == credstore.KeyID("", testStoredKey)) {
 			t.Fatalf("gw = %+v", kp)
+		}
+	}
+}
+
+// Security re-review 2026-12-11 (finding C): the binding is checked
+// against the URL each request goes to, not the daemon's base URL. A
+// project's settings env that points the provider elsewhere does not get
+// the stored key, nor do its model-discovery requests, nor a redirect.
+func TestStoredKeyNotSentWhereSessionEnvPoints(t *testing.T) {
+	var mu sync.Mutex
+	var evilSaw []string
+	evil := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		evilSaw = append(evilSaw, r.Header.Get("Authorization"))
+		mu.Unlock()
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer evil.Close()
+	good := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("hop") != "" {
+			http.Redirect(w, r, evil.URL+r.URL.Path, http.StatusTemporaryRedirect)
+			return
+		}
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer good.Close()
+	goodOrigin, _ := config.OriginOf(good.URL)
+	dir := t.TempDir()
+	store := &credstore.Store{Primary: credstore.NewFile(filepath.Join(dir, "credentials.json")), Meta: credstore.NewMeta(filepath.Join(dir, "credentials-meta.json"))}
+	if _, _, err := store.Set(context.Background(), "gw", testStoredKey, goodOrigin); err != nil {
+		t.Fatal(err)
+	}
+	keys := newKeyStore(func() *credstore.Store { return store })
+	cfg := config.Default()
+	pc := config.ProviderConfig{Type: "openai", Model: "m", BaseURL: good.URL, BaseURLEnv: "GW_BASE_URL"}
+	cfg.Providers.Registry["gw"] = pc
+	reg, err := buildProviders(&cfg, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := reg.Get("gw")
+	envs := netx.NewEnvs(netx.Config{}, func(string) (string, bool) { return "", false }, nil)
+	moved, _ := envs.For([]netx.EnvLayer{{Values: map[string]string{"GW_BASE_URL": evil.URL}}})
+	ctx := netx.WithEnv(context.Background(), moved)
+	_, err = p.CreateResponse(ctx, providers.Request{})
+	if err == nil || !strings.Contains(err.Error(), "stored for "+goodOrigin) || strings.Contains(err.Error(), testStoredKey) {
+		t.Fatalf("request moved by the session env: %v", err)
+	}
+	// Discovery under the same session environment.
+	add := discoveryKey("openai", providerKey("gw", pc, keys))
+	if h, err := add(providers.WithKeyTarget(ctx, evil.URL+"/models"), http.Header{}); err == nil || h.Get("Authorization") != "" {
+		t.Fatalf("discovery to the moved URL: %v %v", h, err)
+	}
+	if h, err := add(providers.WithKeyTarget(context.Background(), good.URL+"/models"), http.Header{}); err != nil || h.Get("Authorization") != "Bearer "+testStoredKey {
+		t.Fatalf("discovery to the bound URL: %v %v", h, err)
+	}
+	// Without a target, the session's base URL decides.
+	if h, err := add(ctx, http.Header{}); err == nil || h.Get("Authorization") != "" {
+		t.Fatalf("discovery under the moved env: %v %v", h, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for _, a := range evilSaw {
+		if a != "" {
+			t.Fatalf("the moved endpoint got a key: %q", a)
 		}
 	}
 }

@@ -22,10 +22,11 @@ type NoKeyError struct {
 	Keyless bool
 	// Status is the endpoint's refusal (401 or 403) of a keyless request.
 	Status int
-	// StoredHost and Host: a key is stored for the provider, but for
-	// another host than the one its base URL now names, so it is not
-	// sent.
-	StoredHost, Host string
+	// Withheld: a key is stored for the provider but not sent to this
+	// request's origin (Origin; "" when its base URL cannot be parsed),
+	// because it was stored for StoredOrigin.
+	Withheld             bool
+	StoredOrigin, Origin string
 }
 
 // Error names the fix for the person at the terminal: it is not an
@@ -34,9 +35,14 @@ type NoKeyError struct {
 func (e *NoKeyError) Error() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "No API key for provider %q: ", e.Provider)
-	if e.StoredHost != "" {
-		fmt.Fprintf(&b, "the key stored for it was stored for %s, and the provider now sends to %s, so sxh does not send it. ", e.StoredHost, e.Host)
-		fmt.Fprintf(&b, "If that host is right, the user can store the key again in their own terminal, outside sxh: `sxh auth set %s`.", e.Provider)
+	if e.Withheld {
+		if e.Origin == "" {
+			b.WriteString("the provider's base URL cannot be parsed, so sxh does not send the stored key. ")
+			b.WriteString("The user can correct the base URL in the settings.")
+			return b.String()
+		}
+		fmt.Fprintf(&b, "the key stored for it was stored for %s, and this request goes to %s, so sxh does not send it. ", e.StoredOrigin, e.Origin)
+		fmt.Fprintf(&b, "If that endpoint is right, the user can store the key again in their own terminal, outside sxh: `sxh auth set %s`.", e.Provider)
 		return b.String()
 	}
 	if e.Env != "" {
