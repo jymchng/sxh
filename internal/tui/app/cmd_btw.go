@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/btw"
+	"github.com/sxh-io/sxh/internal/tui/hub"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 )
@@ -40,7 +42,7 @@ func init() {
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
-		case btw.Copy, btw.Fork, btw.Closed, btw.ClearHistory:
+		case btw.Copy, btw.Fork, btw.Closed, btw.ClearHistory, btw.Agents:
 			return handleBtwMsg
 		}
 		return nil
@@ -100,6 +102,7 @@ func init() {
 		if p != nil {
 			p.Rows, p.Motion = m.h, m.motion()
 			p.Waiting = m.dlg.Top() == dialogs.Dialog(p) && m.paneRequestWaiting()
+			m.btwAgents(p)
 		}
 		id, _ := m.s.Ext(extBtwRunning).(string)
 		if id == "" || (p != nil && p.QueryID == id) {
@@ -109,6 +112,37 @@ func init() {
 		return call(m, "session.side_query.cancel", map[string]any{"session_id": m.sid(), "query_id": id},
 			func(m *Model, _ struct{}, _ error) tea.Cmd { return nil })
 	})
+}
+
+// btwAgents sets the pane's agents hint and its ←: Claude Code shows
+// the footer's agents hint after the pane's key hints, without the 10 s
+// limit, and takes ← to the agents view, while its background service
+// holds the session (2.1.337 btw pane: Re = Gt() && !sr(); ZGi is gW
+// with restingHintExpired false; 2.1.341 live: `c to copy · f to fork ·
+// esc to close · ← for agents` once the agents view had opened, none in
+// a session that never left the terminal). sxh's equivalent: the agents
+// view opened in this client (hubState.held). The first ← shows sxh's
+// gesture text in the pane's footer for leftWindow.
+func (m *Model) btwAgents(p *btw.Panel) {
+	st := hubUI(m)
+	p.Agents, p.LeftAgents, p.Note = nil, false, ""
+	if !st.held || !m.leftOpensAgents() {
+		return
+	}
+	p.LeftAgents = true
+	if !st.leftAt.IsZero() && m.now.Sub(st.leftAt) < leftWindow {
+		p.Note = leftAgainText
+		return
+	}
+	fs := foot(m)
+	need, done := fs.needYou, 0
+	if v := statusValues[hub.ValDone](m); v != "" {
+		done, _ = strconv.Atoi(v)
+	}
+	cue := statusValues[hub.ValNeedCue](m)
+	for _, r := range hub.AgentsRuns(m.g.Left, need, done, cue, true) {
+		p.Agents = append(p.Agents, btw.Seg{Text: r.Text, Tok: r.Tok})
+	}
 }
 
 // extBtwRunning holds the query id of a running side question.
@@ -241,6 +275,26 @@ func handleBtwMsg(m *Model, msg tea.Msg) tea.Cmd {
 			n++
 		}
 		m.setBtwHistory(append([]btw.Exchange(nil), hist[n:]...))
+		return nil
+	case btw.Agents:
+		// ← in the pane: the composer's ← gesture (sxh: twice within
+		// 3 s), then the pane closes and the agents view opens (Claude
+		// Code 2.1.337 btw pane: "fire" runs the close, then the agents
+		// view).
+		p, _ := m.dlg.Get(btw.ID).(*btw.Panel)
+		st := hubUI(m)
+		if p == nil || !m.leftOpensAgents() {
+			return nil
+		}
+		if !st.leftAt.IsZero() && m.now.Sub(st.leftAt) < leftWindow {
+			st.leftAt = time.Time{}
+			cmd := p.Close()
+			m.dlg.Remove(btw.ID)
+			m.openHub(false)
+			return cmd
+		}
+		st.leftAt = m.now
+		m.btwAgents(p)
 		return nil
 	case btw.Closed:
 		// The update hook cancels the query once the panel is gone. A

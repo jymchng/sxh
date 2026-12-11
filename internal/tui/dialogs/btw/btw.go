@@ -122,7 +122,17 @@ type (
 	// ClearHistory asks the app to drop these earlier exchanges from the
 	// session's history.
 	ClearHistory struct{ Exchanges []Exchange }
+	// Agents reports ← in the pane while LeftAgents is set: the app runs
+	// its ← gesture into the agents view (Claude Code 2.1.337: the pane
+	// closes and the agents view opens).
+	Agents struct{}
 )
+
+// Seg is a piece of the agents hint in its colour.
+type Seg struct {
+	Text string
+	Tok  theme.Token
+}
 
 // Panel is the side-question overlay.
 type Panel struct {
@@ -147,6 +157,16 @@ type Panel struct {
 	Retry *Retry
 	// Earlier holds the earlier exchanges of this session, oldest first.
 	Earlier []Exchange
+	// Agents is the agents hint after the key hints (`← for agents`,
+	// `← 2 agents`, `← 1 done`), set by the app: Claude Code shows it
+	// while its background service holds the session (2.1.337 btw pane:
+	// `Re && " · "`, then ZGi, the footer hint that never expires).
+	// LeftAgents: ← leads to the agents view. Note replaces the key
+	// hints and the agents hint (Claude Code's footer notice, the ←
+	// gesture's `press again` text).
+	Agents     []Seg
+	LeftAgents bool
+	Note       string
 
 	browse   int // -1: the current exchange; else an index into Earlier
 	scroll   int
@@ -366,18 +386,27 @@ func (p *Panel) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool
 // HandleKey drops every other key: typed text does not reach the
 // composer while the pane is up (Claude Code 2.1.341).
 func (p *Panel) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	if msg.Keystroke() == "left" && p.LeftAgents && !p.forking {
+		return true, func() tea.Msg { return Agents{} }
+	}
 	return true, nil
 }
+
+// Close closes the pane as Esc does (a running query is cancelled).
+func (p *Panel) Close() tea.Cmd { return p.close() }
 
 func (p *Panel) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
 
 // Hint is the footer (research note §5), on one line.
 func (p *Panel) Hint(env dialogs.Env) string {
-	var out []string
-	for _, h := range p.hintParts(env) {
-		out = append(out, env.Theme.Render(h.tok, h.text))
+	out := ""
+	for i, h := range p.hintParts(env) {
+		if i > 0 && !h.glue {
+			out += env.Theme.Render(theme.Subtle, " · ")
+		}
+		out += env.Theme.Render(h.tok, h.text)
 	}
-	return strings.Join(out, env.Theme.Render(theme.Subtle, " · "))
+	return out
 }
 
 // inner is the pane's text width: Claude Code lays the pane out two
@@ -395,7 +424,7 @@ func (p *Panel) footer(env dialogs.Env, w int) []string {
 	}
 	var words []word
 	for i, part := range parts {
-		if i > 0 {
+		if i > 0 && !part.glue {
 			words = append(words, word{"·", theme.Subtle})
 		}
 		for _, f := range strings.Fields(part.text) {
@@ -441,14 +470,19 @@ func (p *Panel) footer(env dialogs.Env, w int) []string {
 type hintPart struct {
 	text string
 	tok  theme.Token
+	// glue: no ` · ` before it (the runs of the agents hint).
+	glue bool
 }
 
 func (p *Panel) hintParts(env dialogs.Env) []hintPart {
 	if p.forking {
-		return []hintPart{{"Forking" + env.Glyphs.Ellipsis, theme.Subtle}}
+		return []hintPart{{text: "Forking" + env.Glyphs.Ellipsis, tok: theme.Subtle}}
+	}
+	if p.Note != "" {
+		return []hintPart{{text: p.Note, tok: theme.Subtle}}
 	}
 	var parts []hintPart
-	sub := func(s string) { parts = append(parts, hintPart{s, theme.Subtle}) }
+	sub := func(s string) { parts = append(parts, hintPart{text: s, tok: theme.Subtle}) }
 	if p.contentH > p.boxH {
 		sub(env.Glyphs.Up + "/" + env.Glyphs.Down + " to scroll")
 	}
@@ -458,7 +492,7 @@ func (p *Panel) hintParts(env dialogs.Env) []hintPart {
 	}
 	if p.shown() != "" {
 		if !p.copiedAt.IsZero() && env.Now.Before(p.CopiedUntil()) {
-			parts = append(parts, hintPart{"Copied to clipboard", theme.Success})
+			parts = append(parts, hintPart{text: "Copied to clipboard", tok: theme.Success})
 		} else {
 			sub("c to copy")
 		}
@@ -470,6 +504,9 @@ func (p *Panel) hintParts(env dialogs.Env) []hintPart {
 		sub("x to clear history")
 	}
 	sub("esc to close")
+	for i, a := range p.Agents {
+		parts = append(parts, hintPart{text: a.Text, tok: a.Tok, glue: i > 0})
+	}
 	return parts
 }
 

@@ -540,7 +540,7 @@ func TestAltScreenFullRepaint(t *testing.T) {
 // Claude Code 2.1.341 draws a command's output with inline Markdown
 // (live: "/output-style `fo*o*` **b**" shows fo*o* as code and b bold,
 // "/plugin help" keeps its one-space indentation and "- " rows); a
-// failure stays plain in the error colour (CMD-91).
+// failure stays plain in the error colour (CMD-93).
 func TestRecordOutputInlineMarkdown(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	o := f.m.trOptions()

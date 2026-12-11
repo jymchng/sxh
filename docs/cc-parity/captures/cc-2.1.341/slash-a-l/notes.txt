@@ -69,3 +69,68 @@ What each capture shows is recorded per command in
 docs/cc-parity/commands-audit.md section 12 and in
 docs/cc-parity/knowledge/14-tui.md ("TUI: slash commands and dialogs
 observed").
+
+Follow-up (2026-12-11): the agents view notice and `← for agents`
+-----------------------------------------------------------------
+
+Made with the same harness (env -i, fresh HOME and CLAUDE_CONFIG_DIR,
+CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, ANTHROPIC_BASE_URL on the
+127.0.0.1 parity stub, HTTPS_PROXY=http://127.0.0.1:9, dummy key, tmux -S),
+one fresh tmux session per run (c3..c8) so no earlier background service is
+reused (a reused name attached to the previous run's service and showed its
+session: discarded). Scrubbed: home path -> /home/sxh-user1.
+
+- agents-fresh-footer.txt: a fresh session 7 s after start, footer
+  `⏵⏵ auto mode on (shift+tab to cycle) · ← for agents`.
+- agents-hub-end-it.txt: the same session, ← at once (never got a prompt):
+  `… ctrl+c twice to exit and end it`, `✻ current session  ws` under Needs
+  input.
+- agents-hub-keep-running.txt: a fresh session, `hi` answered `OK.`, then
+  ←: `1 awaiting input`, the row under Needs input, `… and keep it
+  running`.
+- agents-btw-bg.txt: /btw after the agents view had opened once (the
+  background service holds the session): `c to copy · f to fork · esc to
+  close · ← for agents`.
+- agents-hint-timing.txt: the timings (start, after a prompt, after each
+  return from the agents view, the /btw pane before and after) and the
+  three notice variants (the plain `ctrl+c twice to exit` one: a session
+  that stopped before its first response, under Completed).
+
+Bundle evidence (2.1.341 keeps this code as bytecode, only its string
+table is readable; the logic is read from 2.1.337, whose strings match):
+- ize() (2.1.337): `var k0n=1e4; function ize(){let h=kt(KT,C0n),
+  U=Mr(k0n,h) … agentsHintExpired:U}`, C0n = `Sf()!=null` (a client is
+  attached). Called from the REPL screen next to rze(): the 10 s count
+  starts when the session's screen mounts (start, each return from the
+  agents view).
+- The footer (XEe, 2.1.337): `ns=!Ei&&At&&Ze&&!_n&&!Ue` (At =
+  leftArrowDetachAvailable, Ze = isInputEmpty, Ue = vimBlocksGesture),
+  `ca=Z(Yjo)` (Yjo: `Ak.agentsHintExpired===!0`), `Hi=gW({available:ns,
+  restingHintExpired:ca})`.
+- gW (2.1.337): `← N done` (success colour) while none waits and some
+  finished, a fleet nudge when one is up, `← N agent(s)` (count in
+  warning/success for its cue, dim otherwise) while sessions wait, else
+  `z?null:[Z3," for agents"]` (Z3 = ←).
+- ZGi (2.1.337): `gW({available:!0,restingHintExpired:!1})`, the hint that
+  never expires; the /btw pane renders it after its key hints:
+  `Re&&" · "]}),!We&&!Y&&Re&&e(ZGi,{})` with `Re=Ce&&!FXn()`,
+  `Ce=Gt()&&!ke` (Gt: `H6()==="bg"`, the background service holds the
+  session; ke = sr(), a remote session; FXn returns false).
+- The /btw pane's ←: `if(Re&&r.name==="left"&&!(r.ctrl||r.meta||r.fn||
+  r.superKey)){… WFs(me,l,r.soloKeypress) … case"fire":ee(),oSe()`
+  (close the pane, open the agents view); `case"attach-arm":Je({text:UFs})`
+  with UFs = "Ambiguous ←, press again to detach".
+- The ← gesture WFs (2.1.337): a non-solo keypress is rejected; a solo ←
+  fires at once, except within 150 ms of the last qualified press
+  (BFs=150) or 1 s of the last fire (er=1000), absorbed, and in the
+  attach-quiet window, where the first ← arms (UFs in the footer) and a
+  second one 150 ms (os) to 3 s later fires. sxh keeps its double ←
+  (HUB-01, adapted); see commands-audit.md section 12.
+- Notice: 2.1.341 string table `… Worktree directory left at  and keep it
+  running … Your session moved to the backg…`; ` and end it` is not a
+  separate entry there, the live capture is the evidence.
+- sxh-after-agents-hint.txt: sxh after the change, same steps: fresh
+  footer with the hint, /btw before the agents view (no hint), the agents
+  view after one turn (`1 awaiting input`, `… and keep it running`), the
+  footer 1 s and 11 s after Esc, /btw after (`… esc to close · ← for
+  agents`), first ← in the pane (`press ← again for the agent list`).
