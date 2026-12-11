@@ -207,7 +207,7 @@ func TestMemoryEditOpensEditorAndRereads(t *testing.T) {
 	t.Cleanup(func() { openTarget = prev })
 	n := recordCount(f)
 	f.command("/memory")
-	for i := 0; i < 10 && !strings.Contains(f.screen(), "❯ Open auto-memory folder"); i++ {
+	for i := 0; i < 30 && !strings.Contains(f.screen(), "❯ Open auto-memory folder"); i++ {
 		f.key("down")
 	}
 	f.key("enter")

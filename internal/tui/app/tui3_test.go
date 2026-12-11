@@ -480,9 +480,10 @@ func TestPermissionsCommand(t *testing.T) {
 	f.typeText("/permissions")
 	f.key("enter")
 	s := f.screen()
-	if !strings.Contains(s, "Bash(npm test *) · workspace") || !strings.Contains(s, "Mode: default") {
+	if !strings.Contains(s, "Bash(npm test *) · workspace") || strings.Contains(s, "Mode: default") {
 		t.Fatalf("/permissions:\n%s", s)
 	}
+	f.key("down") // the header has the focus first (Claude Code 2.1.341)
 	f.key("down")
 	f.key("down")
 	f.key("enter")

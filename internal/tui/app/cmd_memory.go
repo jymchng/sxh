@@ -249,7 +249,7 @@ func editorHint() string {
 // not on this machine cannot be opened from here.
 func (m *Model) openMemoryFolder(o memdlg.Open) tea.Cmd {
 	return func() tea.Msg {
-		if err := os.MkdirAll(o.Path, 0o755); err == nil {
+		if _, err := ensureLocal(o.Path, true); err == nil {
 			_ = openTarget(o.Path)
 		}
 		return nil

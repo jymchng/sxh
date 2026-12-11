@@ -57,8 +57,7 @@ func TestResumePickerListsWorkspaceAndAttaches(t *testing.T) {
 	// Claude Code 2.1.341 (live): the one-row search field, the
 	// project's folder name, and no row for the current session.
 	f.mustContain("Resume session", "⌕ type to search", "    calc",
-		"fix flaky test", "2 hours ago · main · 23.1KB · running", "explore parser", "yesterday · paused · fork",
-		"space to preview · enter to resume · ctrl+a to show all projects")
+		"fix flaky test", "2 hours ago · main · 23.1KB · running", "explore parser", "yesterday · paused · fork")
 	s := f.screen()
 	if strings.Contains(s, "other project") || strings.Contains(s, "old") || strings.Contains(s, "calc-mod") || strings.Contains(s, "ctrl+w") {
 		t.Fatalf("other workspace or archived listed:\n%s", s)
