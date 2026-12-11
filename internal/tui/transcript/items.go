@@ -825,7 +825,10 @@ func elideNarrow(p string, w int) string {
 	}
 	parts := strings.Split(p, "/")
 	head := ""
-	if strings.HasPrefix(p, "/") {
+	switch {
+	case strings.HasPrefix(p, "~/"):
+		head, parts = "~/", parts[1:]
+	case strings.HasPrefix(p, "/"):
 		head, parts = "/", parts[1:]
 	}
 	for k := 1; k < len(parts); k++ {
