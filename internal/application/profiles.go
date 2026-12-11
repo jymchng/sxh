@@ -137,8 +137,15 @@ func (m *settingsModule) forget() {
 	m.mu.Lock()
 	m.sel = map[string]selAnswer{}
 	m.selGen++
+	// The settings sessions last read may belong to the old selection:
+	// the poll must not hold a session at them (holdLocked).
+	m.last, m.lastWS = nil, nil
 	m.mu.Unlock()
 }
+
+// sessionReadHook, when set (tests only), runs in sessionSnapshot
+// between the frozen check and the read of the files.
+var sessionReadHook func(sessionID string)
 
 // sessionSnapshot returns the merged settings of a session: the files of
 // its workspace plus its flag scope. sessionID "" gives the workspace's
@@ -146,18 +153,35 @@ func (m *settingsModule) forget() {
 func (m *settingsModule) sessionSnapshot(ctx context.Context, sessionID, workspace string) *settings.Snapshot {
 	m.mu.Lock()
 	frozen := m.frozen[sessionID]
+	gen := m.selGen
 	m.mu.Unlock()
 	if frozen != nil {
 		return frozen // a ConfigChange hook refused the newer files
 	}
+	if sessionReadHook != nil {
+		sessionReadHook(sessionID)
+	}
 	snap := m.readSessionSnapshot(ctx, sessionID, workspace)
 	if sessionID != "" && snap != nil {
 		m.mu.Lock()
+		defer m.mu.Unlock()
+		if frozen := m.frozen[sessionID]; frozen != nil {
+			// The poll reloaded the files and froze the session while
+			// this read ran: the read may hold the new files, which the
+			// session's ConfigChange hooks have not accepted yet. Every
+			// reader of the session (permission checks, session.configure
+			// validators) sees the same settings.
+			return frozen
+		}
+		if gen != m.selGen {
+			return snap // read under a selection dropped since: not kept
+		}
 		if m.last == nil {
 			m.last = map[string]*settings.Snapshot{}
+			m.lastWS = map[string]string{}
 		}
 		m.last[sessionID] = snap
-		m.mu.Unlock()
+		m.lastWS[sessionID] = workspace
 	}
 	return snap
 }
