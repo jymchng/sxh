@@ -27,7 +27,7 @@ func TestStoredKeysClosedToTools(t *testing.T) {
 	if err := os.WriteFile(creds, []byte(`{"apiKeys":{"gw":"sk-test-x"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	st := NewDaemonState(nil, nil).WithSecrets(creds, meta)
+	st := NewDaemonState(nil, nil).WithSecrets(creds, meta, filepath.Join(dir, "http.token"))
 	rs := RuleSet{Default: Allow, Session: []PolicyRule{
 		{ID: "read", Source: SourceSession, ToolPattern: "Read", ResourcePattern: "*", Effect: Allow},
 		{ID: "all", Source: SourceSession, ToolPattern: "*", ResourcePattern: "*", Effect: Allow},
@@ -78,6 +78,23 @@ func TestStoredKeysClosedToTools(t *testing.T) {
 		"security dump-keychain -d",
 		"secret-tool lookup service sxh-api-key-gw account me",
 		"secret-tool search --all account me",
+		// The re-review's bypasses (2026-12-11).
+		"cd ~/.sxh && cat credentials.json",
+		"cd " + dir + "; head -c 200 *",
+		"cat $(echo ~/.sx)h/credentials.json",
+		"d=.sxh; cat ~/$d/cred*",
+		"f=~/.sxh/cred; cat ${f}entials.json",
+		"ln -s ~/.sxh /tmp/x && cat /tmp/x/credentials.json",
+		"cat /tmp/x/credentials-meta.json",
+		"cat ~/.sxh/http.token",
+		`security find-generic-password -s "sxh-api-""key-gw" -w`,
+		"security find-generic-password -s $SVC -w",
+		"security find-internet-password -a me -w",
+		"security find-generic-password -ssxh-api-key-gw -w",
+		"bash -c 'security find-generic-password -s other -w'",
+		"secret-tool lookup service $S account me",
+		"secret-tool search service sxh-other",
+		"xargs secret-tool lookup service < list",
 	} {
 		v := Evaluate(mk(ModeBypass, "Bash", shellFx, cmd), rs)
 		if v.Effect != Ask || v.Floor == "" {
@@ -90,7 +107,8 @@ func TestStoredKeysClosedToTools(t *testing.T) {
 		t.Errorf("Grep through the folder: %+v", v)
 	}
 	// Unrelated work is untouched.
-	for _, cmd := range []string{"ls ~/.sxh", "cat ~/.sxh/settings.json", "grep -r TODO " + work, "security find-generic-password -s other-service -w", "secret-tool lookup service other"} {
+	for _, cmd := range []string{"ls ~/.sxh", "cat ~/.sxh/settings.json", "grep -r TODO " + work, "cd " + work + " && cat main.go",
+		"security find-generic-password -s other-service -w", "secret-tool lookup service other", "echo $HOME", "cd ~"} {
 		if v := Evaluate(mk(ModeBypass, "Bash", shellFx, cmd), rs); v.Effect != Allow {
 			t.Errorf("%q: %+v", cmd, v)
 		}

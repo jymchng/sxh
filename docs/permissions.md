@@ -115,31 +115,42 @@ boundary against other users.
 ## Stored API keys
 
 The keys `sxh auth set` stores without a Keychain or secret service,
-`~/.sxh/credentials.json`, and `~/.sxh/credentials-meta.json` (the salt
-of the key ids `sxh auth status` shows, and where each key was stored)
-are closed to the model's tools, beyond the write ban above (security
-review 2026-12-11, AUTH-08):
+`~/.sxh/credentials.json`, `~/.sxh/credentials-meta.json` (the salt of
+the key ids `sxh auth status` shows, and the store and endpoint of each
+key) and the HTTP transport's generated `http.token` are closed to the
+model's tools, beyond the write ban above (security review 2026-12-11
+and its re-review, AUTH-08):
 
 - **A file tool's call on them is denied** (Read, Edit, Write, Grep,
   Glob naming the file, a link to it, or `~/` spellings), in every mode,
   whatever the rules say and after "keep allowing reads outside the
   working directories" too. The decision's source is `protected`.
+- **The sandbox hides them** from every sandboxed command, wherever the
+  daemon's data directory is. **This is the control.**
 - **These always ask**, in every mode including `bypassPermissions`
   (`dontAsk` refuses), and the auto mode classifier does not answer
-  for them: a shell command that names either file (also in quoted
-  code, through `~`, `$HOME` or a glob such as `~/.sxh/cred*`) or a
-  folder that holds them with a recursive reader (`grep -r`, `rg`,
-  `tar`, `cp -r`, `rsync`, ...); `security dump-keychain`, `export`, or
-  `find-generic-password` without `-s` or naming `sxh-api-key-…`;
-  `secret-tool lookup`/`search` without a `service` attribute or
-  naming `sxh-api-key-…`; a Grep whose folder holds them. Only an allow
-  rule naming that exact command lifts the prompt.
-- **The sandbox hides them** from every sandboxed command, wherever the
-  daemon's data directory is.
+  for them. Only an allow rule naming that exact command lifts the
+  prompt.
+  - A shell command with a word or text whose base name is one of these
+    files (`credentials.json` anywhere, `cat $(echo ~/.sx)h/credentials.json`),
+    or a glob that matches one (`cat ~/.sxh/cred*`).
+  - A `cd` or `pushd` into their folder, and a command that builds
+    words at run time (`$…`, `` `…` ``) and names the folder.
+  - A recursive reader (`grep -r`, `rg`, `tar`, `cp -r`, `rsync`, ...)
+    of a folder that holds them.
+  - Every `security find-generic-password`, `find-internet-password`,
+    `dump-keychain` or `export`, and every `secret-tool lookup` or
+    `search`, unless the call names its service as a plain word that
+    does not start with `sxh-`; such calls reached through `bash -c`,
+    `xargs` or variables always ask.
+  - A Grep whose folder holds them.
 
-The check stops plain attempts. A command that hides its target in a
-variable or a script is not recognised; with the sandbox on, the files
-are not there for it.
+**The shell check is best effort.** It reads the command's text, and a
+command can always hide a path from such a reading (a script, a
+variable filled from a file, a program that builds the name). It stops
+mistakes and plain attempts; the sandbox's hiding of the files is what
+keeps a sandboxed command from them. Without the sandbox, a command the
+user approves runs with the user's rights.
 
 ## Authorization boundaries
 

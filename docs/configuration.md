@@ -840,24 +840,35 @@ run `sxh daemon restart` once so that it selects the provider.
   refuse to run inside an sxh session (a command the model runs, or a
   shell that a session started: `SXH_SESSION_ID`, `SXHCODE` or
   `CLAUDECODE` is set). Run them in a terminal of your own.
-- **Bound to the endpoint.** A stored key is sent only to the host of
-  the provider's base URL when it was stored (`sxh auth set` prints it).
-  If the provider is later pointed at another host, the key is not sent
-  there: requests fail with an explanation, and `sxh auth status` and
-  `sxh doctor` warn. Run `sxh auth set <provider>` again if the new
-  host is right. Keys stored before this check have no host and are
-  sent as before.
+- **Bound to the endpoint.** A stored key is sent only to the origin
+  (scheme, host and port) of the provider's base URL when it was stored;
+  `sxh auth set` prints it. Each request is checked where it actually
+  goes: a session whose settings `env` points the provider elsewhere
+  (`ANTHROPIC_BASE_URL`, the provider's `baseUrlEnv`), a move from
+  `https` to `http`, another port, a base URL that cannot be parsed,
+  and model discovery to another origin all go without the key and fail
+  with an explanation; `sxh auth status` and `sxh doctor` warn. Run
+  `sxh auth set <provider>` again if the new endpoint is right. A
+  request that carries a key never follows a redirect to another
+  origin. Keys stored before endpoints were recorded have none: they
+  are sent wherever the provider points, and `sxh auth status` and
+  `sxh doctor` warn until they are stored again. The bindings live in
+  `~/.sxh/credentials-meta.json`: deleting that file unbinds every key
+  (and changes the key ids).
 - **Key ids reveal nothing.** The 8 hex digits `sxh auth status` shows
   are a hash of the key salted with a random value kept in
   `~/.sxh/credentials-meta.json` (mode `0600`), so they cannot be used
   to check a guess of the key.
 - **Closed to the model.** The model's tools never read
-  `credentials.json` or `credentials-meta.json`, and commands that could
-  read them or ask the Keychain or the secret service for sxh's items
-  always ask ([permissions](permissions.md#stored-api-keys)).
+  `credentials.json` or `credentials-meta.json`, the sandbox hides them,
+  and commands that could read them or ask the Keychain or the secret
+  service for sxh's items always ask
+  ([permissions](permissions.md#stored-api-keys); the command check is
+  best effort, the sandbox is the control).
 - **Fixed programs.** sxh runs `/usr/bin/security` on macOS and
   `secret-tool` only from a system directory (`/usr/bin`, `/bin`,
-  `/usr/local/bin`, `/run/current-system/sw/bin`), never through `PATH`.
+  `/usr/local/bin`, `/run/current-system/sw/bin`), owned by root and
+  writable by no one else, never through `PATH`.
 - **Long keys.** On macOS a key of more than about 1,900 characters does
   not fit the command line `security -i` reads; it is kept in
   `~/.sxh/credentials.json` instead, with a warning. A key is read
@@ -887,9 +898,20 @@ another terminal afterwards does not reach it, except in these ways:
   Inside an sxh session (a command the model runs, or a shell a
   session started) the restart takes no key: a session's environment
   may hold a project's key from its settings `env`, which must not
-  reach every session. sxh-daemon refuses keys from any process one of
-  its sessions started, and over HTTP or WebSocket from anywhere but
-  loopback.
+  reach every session. sxh-daemon takes keys only over its control
+  socket, never over HTTP or WebSocket, and only from a client it can
+  place outside its sessions when the client connects: it refuses one
+  that descends from the daemon, carries a session's markers, has been
+  detached from its terminal (its parent, or the shell that runs it,
+  is pid 1 or a reaper such as `systemd`), has exited, or that it
+  cannot read. When it refuses, the restart goes ahead without the
+  keys and says why.
+
+  This is accident prevention, not a security boundary: code running as
+  your user can start a process outside the daemon's tree (`setsid`,
+  `systemd-run --user`, `tmux new -d`, `at`) and clear its environment.
+  The [sandbox](daemon-settings.md#sandbox) is the boundary for what the model's
+  commands can do.
 
   ```sh
   export GATEWAY_API_KEY=...

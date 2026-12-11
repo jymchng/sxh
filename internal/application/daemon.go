@@ -147,7 +147,7 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 	// The turn-state hook is wired after Services exists (below).
 	// Tools never write the daemon's own state (PERM-20).
 	stateDirs, stateFiles, stateOpen := runtimedir.ProtectedPaths(cfg)
-	permSvc.SetDaemonState(permissions.NewDaemonState(stateDirs, stateFiles, stateOpen...).WithSecrets(credstore.SecretPaths(cfg.DataDir)...))
+	permSvc.SetDaemonState(permissions.NewDaemonState(stateDirs, stateFiles, stateOpen...).WithSecrets(append(credstore.SecretPaths(cfg.DataDir), config.HTTPTokenPath(cfg.DataDir))...))
 
 	artStore, err := artifacts.New(cfg.Artifacts.Dir, repos, cfg.Artifacts.MaxBytes)
 	if err != nil {

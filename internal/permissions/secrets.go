@@ -164,31 +164,87 @@ var (
 )
 
 // secretShell explains why a shell command could read the stored keys
-// ("" when it does not appear to).
+// ("" when it does not appear to). It is best effort, not a boundary: a
+// command can always hide a path from a reading of its text (the
+// sandbox's hiding of the files is the control). It errs towards
+// asking: any word or substring whose base name is a key file's (also
+// as a glob), a cd into their folder, the folder named in a command that
+// builds words at run time, and every Keychain or secret-service read
+// unless it names, as a plain word, a service that is not sxh's.
 func secretShell(q Query) string {
 	st, cmd := q.Daemon, q.Resource
 	const why = "this command could read the API keys `sxh auth set` stored: always confirmed"
-	// The files by name, wherever they appear (quoted code included).
+	bases := map[string]bool{}
+	dirs := map[string]bool{}
 	for _, s := range st.Secrets {
-		if strings.Contains(cmd, s) {
-			return why
-		}
-		if q.Home != "" && strings.HasPrefix(s, q.Home+sep) {
-			rel := s[len(q.Home)+1:]
-			for _, prefix := range []string{"~/", "$HOME/", "${HOME}/"} {
-				if strings.Contains(cmd, prefix+rel) {
-					return why
-				}
-			}
+		bases[filepath.Base(s)] = true
+		dirs[filepath.Dir(s)] = true
+		if r := resolveLinks(filepath.Dir(s)); r != "" {
+			dirs[r] = true
 		}
 	}
-	if strings.Contains(cmd, "/.sxh/credentials") || strings.Contains(cmd, "sxh-api-key") {
+	// The files' names anywhere in the text (quoted code, $(…) parts).
+	for b := range bases {
+		if strings.Contains(cmd, b) {
+			return why
+		}
+	}
+	if strings.Contains(cmd, "sxh-api-key") {
 		return why
 	}
 	p := parseShell(cmd)
-	for _, in := range append(append([]string(nil), p.Inputs...), p.Redirects...) {
-		if st.secretFile(in, q.WorkspaceRoot, q.Home) != "" {
+	// A command that builds words at run time and names the folder.
+	if p.Opaque && !p.AssignOnly || strings.ContainsAny(cmd, "$`") {
+		for d := range dirs {
+			if strings.Contains(cmd, d) || strings.Contains(cmd, "/"+filepath.Base(d)) || strings.Contains(cmd, filepath.Base(d)+"/") {
+				return why
+			}
+		}
+	}
+	// The Keychain and the secret service, however they are reached
+	// (bash -c, xargs, a script line): only a direct call naming another
+	// service as a plain word is let through.
+	direct := false
+	for _, seg := range p.Segments {
+		if argv := stripWrappers(seg); len(argv) > 0 {
+			switch filepath.Base(argv[0]) {
+			case "security":
+				if keychainRead(argv[1:]) {
+					return why
+				}
+				direct = true
+			case "secret-tool":
+				if secretToolRead(argv[1:]) {
+					return why
+				}
+				direct = true
+			}
+		}
+	}
+	if !direct || p.Opaque {
+		for _, w := range []string{"find-generic-password", "find-internet-password", "dump-keychain", "secret-tool"} {
+			if strings.Contains(cmd, w) {
+				return why
+			}
+		}
+		if strings.Contains(cmd, "security") && strings.Contains(cmd, "export") {
 			return why
+		}
+	}
+	words := append(append([]string(nil), p.Inputs...), p.Redirects...)
+	for _, seg := range p.Segments {
+		words = append(words, seg...)
+	}
+	for _, w := range words {
+		if st.secretFile(w, q.WorkspaceRoot, q.Home) != "" {
+			return why
+		}
+		if strings.ContainsAny(w, "*?[") {
+			for b := range bases {
+				if ok, _ := filepath.Match(filepath.Base(w), b); ok {
+					return why
+				}
+			}
 		}
 	}
 	for _, seg := range p.Segments {
@@ -198,45 +254,98 @@ func secretShell(q Query) string {
 		}
 		name := filepath.Base(argv[0])
 		args := argv[1:]
-		has := func(words ...string) bool {
+		// A cd into the folder: what follows reads it by bare names.
+		if name == "cd" || name == "pushd" {
 			for _, a := range args {
-				for _, w := range words {
-					if a == w {
-						return true
-					}
+				if strings.HasPrefix(a, "-") {
+					continue
 				}
-			}
-			return false
-		}
-		switch name {
-		case "security":
-			// The Keychain: a dump, an export, or a lookup that does not
-			// name another service.
-			if has("dump-keychain", "export") || (has("find-generic-password") && !has("-s")) {
-				return why
-			}
-		case "secret-tool":
-			if (has("lookup") || has("search")) && !has("service") {
-				return why
+				if t := absFrom(a, q.WorkspaceRoot, q.Home); t != "" && (dirs[t] || dirs[resolveLinks(t)]) {
+					return why
+				}
 			}
 		}
 		recursive := recursiveReaders[name]
 		if recursiveFlag[name] {
-			recursive = name == "find" || has("--recursive") || anyShortFlag(args, "rRa")
+			recursive = name == "find" || hasWord(args, "--recursive") || anyShortFlag(args, "rRa")
+		}
+		if !recursive {
+			continue
 		}
 		for _, a := range args {
-			if strings.HasPrefix(a, "-") {
-				continue
-			}
-			if st.secretFile(a, q.WorkspaceRoot, q.Home) != "" {
-				return why
-			}
-			if recursive && st.secretBelow(a, q.WorkspaceRoot, q.Home) != "" {
+			if !strings.HasPrefix(a, "-") && st.secretBelow(a, q.WorkspaceRoot, q.Home) != "" {
 				return why
 			}
 		}
 	}
 	return ""
+}
+
+func hasWord(args []string, words ...string) bool {
+	for _, a := range args {
+		for _, w := range words {
+			if a == w {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// keychainRead reports whether `security args` could read a secret of
+// sxh's: every password lookup, dump or export, unless -s names, as a
+// plain word, a service that does not start with "sxh-".
+func keychainRead(args []string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	sub := ""
+	for _, a := range args {
+		if !strings.HasPrefix(a, "-") {
+			sub = a
+			break
+		}
+	}
+	switch sub {
+	case "dump-keychain", "export", "export-identities":
+		return true
+	case "find-generic-password", "find-internet-password", "find-key":
+	default:
+		return false
+	}
+	for i, a := range args {
+		svc, ok := "", false
+		switch {
+		case a == "-s" && i+1 < len(args):
+			svc, ok = args[i+1], true
+		case strings.HasPrefix(a, "-s") && len(a) > 2 && !strings.HasPrefix(a, "--"):
+			svc, ok = a[2:], true
+		}
+		if ok {
+			return !plainOtherService(svc)
+		}
+	}
+	return true
+}
+
+// secretToolRead reports whether `secret-tool args` could read a secret
+// of sxh's: lookup and search, unless the service attribute is a plain
+// word that does not start with "sxh-".
+func secretToolRead(args []string) bool {
+	if len(args) == 0 || (args[0] != "lookup" && args[0] != "search") {
+		return false
+	}
+	for i := 1; i+1 < len(args); i++ {
+		if args[i] == "service" {
+			return !plainOtherService(args[i+1])
+		}
+	}
+	return true
+}
+
+// plainOtherService: a literal service name that is not sxh's.
+func plainOtherService(s string) bool {
+	return s != "" && !strings.HasPrefix(strings.ToLower(s), "sxh-") && !strings.ContainsAny(s, "$`*?[{\\\"'")
 }
 
 // anyShortFlag reports whether a short option cluster of args (-rn, -a)

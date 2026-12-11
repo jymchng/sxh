@@ -54,10 +54,16 @@ error message or the daemon's log.
   - `helper`, `headers`: the provider has an `apiKeyHelper`, or header
     settings that may carry the credentials.
   - `stored` and `stored_in`: a key is stored, and in which backend.
-  - `host`: the host the provider's key goes to (its base URL's, else
-    `api.anthropic.com` or `api.openai.com`); `stored_host`: the host
-    the stored key was stored for; `host_mismatch`: they differ, so the
-    stored key is not sent (`source` is then not `stored`).
+  - `origin`: the origin (scheme, host, port) the provider's key goes
+    to under the daemon's environment (its base URL's, else
+    `https://api.anthropic.com` or `https://api.openai.com`; absent when
+    the base URL cannot be parsed); `stored_origin`: the origin the
+    stored key was stored for; `origin_mismatch`: the stored key is not
+    sent there (`source` is then not `stored`); `unbound`: the stored
+    key has no recorded origin (stored before origins were recorded)
+    and goes wherever the provider points. Each request is checked
+    against the URL it goes to, so a session whose settings `env` moves
+    the base URL does not get the key.
   - `key_id`: 8 hex digits of SHA-256 of the key in use (`env` or
     `stored`) salted with the install's private random salt
     (`credentials-meta.json`, mode `0600`), to tell two keys apart.
@@ -116,16 +122,27 @@ for the new daemon's environment:
   connection, and then in the new process's environment: never on a
   command line, in a file, in the handover manifest or in the log.
 - SIGHUP has no caller: the successor keeps the old environment.
-- **Who may send `env`** (security review 2026-12-11, AUTH-09): `-32004`
-  denied when the client is a process an sxh session started (its
-  process descends from the daemon, or it or an ancestor carries
-  `SXH_SESSION_ID` or `SXHCODE`: Linux reads `/proc`, macOS checks the
-  ancestry only), or when it comes over HTTP or WebSocket from an
-  address that is not loopback (no TLS). A session's environment may
-  hold a project's key; it must not reach every session. `sxh daemon
-  restart` then restarts without `env` and says so; run inside a
-  session (`SXH_SESSION_ID`, `SXHCODE` or `CLAUDECODE` set) it sends no
-  `env` at all.
+- **Who may send `env`** (security review 2026-12-11 and its
+  re-review, AUTH-09): only a client of the control Unix socket that
+  the daemon judged, when it connected, not to be a process an sxh
+  session started. Otherwise `-32004` denied, with the reason in the
+  message:
+  - over HTTP or WebSocket (always: `sxh` and its terminal use the
+    socket, and those transports have no TLS), or on a session's socket;
+  - the client's process cannot be identified or read (no peer pid,
+    an unreadable `/proc/<pid>` on Linux, an unsupported platform), or
+    it exited before the check finished (pid reuse);
+  - it descends from the daemon, or it or a same-user ancestor carries
+    `SXH_SESSION_ID` or `SXHCODE` (Linux reads `/proc/<pid>/environ`;
+    macOS checks the ancestry only);
+  - it is detached: its parent, or the parent of the shell that runs it,
+    is pid 1 or a reaper (`systemd`, `launchd`, `tini`, ...).
+
+  This prevents accidents; it is not a security boundary against code
+  running as the user, which can always start a process outside the
+  daemon's tree. `sxh daemon restart` then restarts without `env` and
+  says so; run inside a session (`SXH_SESSION_ID`, `SXHCODE` or
+  `CLAUDECODE` set) it sends no `env` at all.
 - An older daemon (no `restart_env`) ignores `env`; `sxh daemon restart`
   checks the feature first and says when the key cannot be carried.
 
