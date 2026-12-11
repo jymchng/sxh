@@ -635,3 +635,61 @@ func TestPanelApprovalAndLinger(t *testing.T) {
 		t.Fatalf("PanelRows without a clock keeps %d finished rows", n)
 	}
 }
+
+// HUB-11, Claude Code 2.1.341 (live, hub-footer.txt): the footer starts
+// with the window's permission mode in its colour (nothing in the default
+// mode), a typed task reads `esc twice to clear`, and the first Esc's
+// `esc again to clear` leaves after 800 ms. The ? grid has Claude Code's
+// hints.
+func TestFooterModeAndEsc(t *testing.T) {
+	e := env(term.Unicode)
+	h := New(Options{CanSubmit: true, CameFrom: "a", Attached: "a", Mode: "auto"})
+	h.SetOverview(entries(), "", t0, false)
+	foot := func() string { v := h.View(e, 100, 24); return v[len(v)-1] }
+	if f := foot(); !strings.Contains(f, "\x1b[38;5;220m⏵⏵ auto mode") || !strings.Contains(plain([]string{f}), "⏵⏵ auto mode · enter to return · space to reply · ctrl+x to remove · ? for shortcuts") {
+		t.Fatalf("auto footer: %q", f)
+	}
+	for mode, want := range map[string]string{"plan": "⏸ plan mode · ", "acceptEdits": "⏵⏵ accept edits · ", "bypassPermissions": "⏵⏵ bypass permissions · ", "dontAsk": "⏵⏵ don't ask · ", "default": "  enter to return"} {
+		h.o.Mode = mode
+		if f := plain([]string{foot()}); !strings.Contains(f, want) {
+			t.Errorf("%s footer: %q", mode, f)
+		}
+	}
+	h.o.Mode = "auto"
+	typeIn(h, e, "abcdef")
+	if f := plain([]string{foot()}); !strings.Contains(f, "⏵⏵ auto mode · enter to create · esc twice to clear · ctrl+f to find") {
+		t.Fatalf("typed footer: %q", f)
+	}
+	e.Now = t0
+	key(h, e, "esc")
+	if f := plain([]string{foot()}); strings.TrimSpace(f) != "esc again to clear" {
+		t.Fatalf("after one esc: %q", f)
+	}
+	if next := h.NextFrame(t0); !next.Equal(t0.Add(800 * time.Millisecond)) {
+		t.Fatalf("next frame %v", next)
+	}
+	e.Now = t0.Add(800 * time.Millisecond)
+	if f := plain([]string{foot()}); !strings.Contains(f, "esc twice to clear") {
+		t.Fatalf("after 800 ms: %q", f)
+	}
+	key(h, e, "esc") // a first Esc again: the text stays
+	if h.Input() != "abcdef" {
+		t.Fatalf("a late second esc cleared the task")
+	}
+	key(h, e, "esc")
+	if h.Input() != "" {
+		t.Fatalf("two quick escs kept %q", h.Input())
+	}
+	h.shortcuts = true
+	grid := plain(h.View(e, 100, 24))
+	for _, want := range []string{"ctrl+r to rename", "ctrl+j to add a line", "ctrl+x to remove", "esc to quit", "? to close"} {
+		if !strings.Contains(grid, want) {
+			t.Errorf("grid lacks %q:\n%s", want, grid)
+		}
+	}
+	for _, bad := range []string{"reorder", "f1 for all keys", "for newline", "esc to return"} {
+		if strings.Contains(grid, bad) {
+			t.Errorf("grid has %q:\n%s", bad, grid)
+		}
+	}
+}
