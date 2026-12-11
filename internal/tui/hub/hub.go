@@ -3094,9 +3094,12 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 	peekFits := h.peekOpen && hgt >= 8
 	var bottom []string
 	if !peekFits {
-		bottom = []string{th.Render(theme.Rule, layout.Rule(w, g.Rule))}
+		// Claude Code 2.1.341 draws the agents view's rules dim (SGR 2),
+		// not in the conversation's rule colour.
+		rule := theme.Spec{Faint: true}.Render(layout.Rule(w, g.Rule))
+		bottom = []string{rule}
 		bottom = append(bottom, in...)
-		bottom = append(bottom, th.Render(theme.Rule, layout.Rule(w, g.Rule)))
+		bottom = append(bottom, rule)
 	}
 	h.syncMentions()
 	menu, slash := []string(nil), []string(nil)
@@ -3578,7 +3581,8 @@ func (h *Hub) headerRow(env dialogs.Env, r listRow, w int) string {
 	}
 	// Claude Code: the name in bold (the selection colour when
 	// selected), and the number of rows after a folded group (`Working 1`).
-	sp := th.Spec(theme.TextStrong)
+	// Claude Code 2.1.341: bold in the terminal's default colour.
+	sp := theme.Spec{}
 	if h.marked(r.key) {
 		sp = th.Spec(theme.Suggestion)
 	}
@@ -3761,7 +3765,7 @@ func (h *Hub) emptyView(env dialogs.Env, w, room int) []string {
 	th := env.Theme
 	var out []string
 	for _, g := range []Group{GroupNeedsYou, GroupRunning, GroupIdle} {
-		out = append(out, "  "+th.Render(theme.TextStrong, g.String()))
+		out = append(out, "  "+theme.Spec{Bold: true}.Render(g.String()))
 		for _, l := range term.Wrap(groupHelp[g], max(w-4, 10)) {
 			out = append(out, "  "+th.Render(theme.Subtle, l))
 		}
