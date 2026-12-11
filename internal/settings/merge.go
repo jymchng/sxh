@@ -50,6 +50,10 @@ type FileInfo struct {
 	// its permissions.allow entries are ignored, the rest applies, as in
 	// Claude Code's print mode.
 	Untrusted bool
+	// RulesOff: the file belongs to a workspace trusted only through a
+	// folder above it (Request.Inherited): its permissions.allow and
+	// permissions.additionalDirectories entries are ignored.
+	RulesOff bool
 }
 
 // SkippedUntrusted is FileInfo.Skipped of a project file whose folder
@@ -330,6 +334,15 @@ func mergeWith(workspace string, trusted bool, files []FileInfo, system []System
 					})
 				}
 			}
+		}
+		if f.RulesOff {
+			tree = withoutRules(tree, func(n int, what string) {
+				snap.Diagnostics = append(snap.Diagnostics, Diagnostic{
+					Scope: f.Scope, File: f.Path, Key: KeyAllow, Severity: SeverityWarning, Kind: KindNote,
+					Message: "Ignoring " + strconv.Itoa(n) + " " + what + " from " + projectFileLabel(f.Scope, f.Scope, f.Path) +
+						": this folder is trusted only through a parent directory. Trust it explicitly (/cd to it and choose \"Yes, trust it and apply them\") for them to apply.",
+				})
+			})
 		}
 		layers = append(layers, mergeLayer{scope: f.Scope, file: f.Path, tree: tree})
 	}
@@ -620,6 +633,36 @@ func (s *Snapshot) ValidationErrors() []ValidationError {
 			File: d.File, Path: d.Key, Message: d.Message, Severity: sev, Suggestion: d.Suggestion, DocLink: d.DocLink,
 			Expected: d.Expected, InvalidValue: d.InvalidValue, Line: d.Line, Column: d.Column, Scope: d.Scope,
 		})
+	}
+	return out
+}
+
+// withoutRules drops permissions.allow and permissions.additionalDirectories
+// from a file's tree (a copy when anything is dropped), telling dropped
+// how many entries of each went.
+func withoutRules(tree map[string]any, dropped func(n int, what string)) map[string]any {
+	perms, ok := tree["permissions"].(map[string]any)
+	if !ok {
+		return tree
+	}
+	out, copied := tree, false
+	for _, k := range []struct{ key, one, many string }{
+		{"allow", "permissions.allow entry", "permissions.allow entries"},
+		{"additionalDirectories", "permissions.additionalDirectories entry", "permissions.additionalDirectories entries"},
+	} {
+		list, isList := perms[k.key].([]any)
+		if !isList || len(list) == 0 {
+			continue
+		}
+		if !copied {
+			out, copied = cloneJSON(tree).(map[string]any), true
+		}
+		delete(out["permissions"].(map[string]any), k.key)
+		what := k.many
+		if len(list) == 1 {
+			what = k.one
+		}
+		dropped(len(list), what)
 	}
 	return out
 }

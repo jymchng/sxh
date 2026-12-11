@@ -180,7 +180,7 @@ func (m *settingsModule) readSessionSnapshot(ctx context.Context, sessionID, wor
 		// their permissions.allow entries (settings.Request).
 		return m.store.SnapshotFor(settings.Request{Workspace: workspace, AllowUntrusted: true, Profile: sel.profile, Inline: sel.inline, Sources: sel.sources, Managed: sel.managed})
 	}
-	return m.store.SnapshotFor(settings.Request{Workspace: workspace, Trusted: trusted, Profile: sel.profile, Inline: sel.inline, Sources: sel.sources, Managed: sel.managed})
+	return m.store.SnapshotFor(settings.Request{Workspace: workspace, Trusted: trusted, Inherited: m.inherited(ctx, workspace), Profile: sel.profile, Inline: sel.inline, Sources: sel.sources, Managed: sel.managed})
 }
 
 // validateSources vets session.configure {setting_sources}. Leaving a
@@ -566,7 +566,7 @@ func (s *Services) ProfileGet(ctx context.Context, pc ProfileContext, name, scop
 	}
 	return &ProfileDetail{
 		Info: p, Content: p.File.Data(), Active: active == name,
-		Effective: m.store.SnapshotFor(settings.Request{Workspace: ws, Trusted: trusted, Profile: name, Inline: inline, Sources: sources}),
+		Effective: m.store.SnapshotFor(settings.Request{Workspace: ws, Trusted: trusted, Inherited: m.inherited(ctx, ws), Profile: name, Inline: inline, Sources: sources}),
 	}, nil
 }
 

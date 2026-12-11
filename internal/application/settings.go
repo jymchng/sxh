@@ -162,14 +162,25 @@ func (m *settingsModule) Close(context.Context) error {
 // trusted asks the trust module whether project configuration of a
 // workspace may load. Without a trust module nothing is trusted.
 func (m *settingsModule) trusted(ctx context.Context, workspace string) bool {
+	return m.trustOf(ctx, workspace).trusted
+}
+
+// inherited reports a workspace trusted only through a folder above it
+// (settings.Request.Inherited).
+func (m *settingsModule) inherited(ctx context.Context, workspace string) bool {
+	a := m.trustOf(ctx, workspace)
+	return a.trusted && a.inherited
+}
+
+func (m *settingsModule) trustOf(ctx context.Context, workspace string) trustAnswer {
 	if workspace == "" {
-		return false
+		return trustAnswer{}
 	}
 	t, ok := m.s.Module("trust").(interface {
 		Trusted(ctx context.Context, path string) (bool, error)
 	})
 	if !ok {
-		return false
+		return trustAnswer{}
 	}
 	// The answer is asked for at every policy evaluation (several database
 	// reads each time): remember it briefly.
@@ -177,23 +188,32 @@ func (m *settingsModule) trusted(ctx context.Context, workspace string) bool {
 	c, ok := m.trustCache[workspace]
 	m.mu.Unlock()
 	if ok && time.Since(c.at) < trustCacheTTL {
-		return c.trusted
+		return c
 	}
 	m.mu.Lock()
 	gen := m.trustGen
 	m.mu.Unlock()
-	yes, err := t.Trusted(ctx, workspace)
-	trusted := err == nil && yes
+	var a trustAnswer
+	if how, ok := t.(interface {
+		TrustedHow(ctx context.Context, path string) (bool, bool, error)
+	}); ok {
+		yes, inh, err := how.TrustedHow(ctx, workspace)
+		a.trusted, a.inherited = err == nil && yes, err == nil && inh
+	} else {
+		yes, err := t.Trusted(ctx, workspace)
+		a.trusted = err == nil && yes
+	}
+	a.at = time.Now()
 	m.mu.Lock()
 	if len(m.trustCache) > 1024 {
 		m.trustCache = map[string]trustAnswer{}
 	}
 	// An answer read before a trust decision is not kept after it.
 	if gen == m.trustGen {
-		m.trustCache[workspace] = trustAnswer{trusted: trusted, at: time.Now()}
+		m.trustCache[workspace] = a
 	}
 	m.mu.Unlock()
-	return trusted
+	return a
 }
 
 // WorkspaceTrustChanged forgets the remembered trust answers. The trust
@@ -218,8 +238,8 @@ func (s *Services) WorkspaceTrustChanged() {
 const trustCacheTTL = 200 * time.Millisecond
 
 type trustAnswer struct {
-	trusted bool
-	at      time.Time
+	trusted, inherited bool
+	at                 time.Time
 }
 
 func (m *settingsModule) snapshot(ctx context.Context, workspace string) *settings.Snapshot {
@@ -231,7 +251,7 @@ func (m *settingsModule) snapshot(ctx context.Context, workspace string) *settin
 		}
 		m.mu.Unlock()
 	}
-	return m.store.Snapshot(workspace, trusted)
+	return m.store.SnapshotFor(settings.Request{Workspace: workspace, Trusted: trusted, Inherited: m.inherited(ctx, workspace)})
 }
 
 // policy implements permissions.SettingsSource.
