@@ -848,7 +848,10 @@ run `sxh daemon restart` once so that it selects the provider.
   `https` to `http`, another port, a base URL that cannot be parsed,
   and model discovery to another origin all go without the key and fail
   with an explanation; `sxh auth status` and `sxh doctor` warn. Run
-  `sxh auth set <provider>` again if the new endpoint is right. A
+  `sxh auth set <provider>` again if the new endpoint is right.
+  `sxh auth set` refuses to store a key when the settings do not load
+  or the provider's base URL cannot be parsed: there would be no
+  endpoint to bind it to. A
   request that carries a key never follows a redirect to another
   origin. Keys stored before endpoints were recorded have none: they
   are sent wherever the provider points, and `sxh auth status` and
@@ -902,9 +905,10 @@ another terminal afterwards does not reach it, except in these ways:
   socket, never over HTTP or WebSocket, and only from a client it can
   place outside its sessions when the client connects: it refuses one
   that descends from the daemon, carries a session's markers, has been
-  detached from its terminal (its parent, or the shell that runs it,
-  is pid 1 or a reaper such as `systemd`), has exited, or that it
-  cannot read. When it refuses, the restart goes ahead without the
+  detached (no controlling terminal, and its parent, or the shell that
+  runs it, is pid 1 or a reaper such as `systemd`; a terminal under
+  WSL's `/init`, a container's pid 1, `tini` or `docker exec` is
+  fine), has exited, or that it cannot read. When it refuses, the restart goes ahead without the
   keys and says why.
 
   This is accident prevention, not a security boundary: code running as

@@ -50,15 +50,16 @@ type KeyProvider struct {
 	// backend that holds it.
 	Stored   bool   `json:"stored"`
 	StoredIn string `json:"stored_in,omitempty"`
-	// Host is the host the provider's key goes to; StoredOrigin the host
-	// the stored key was stored for. OriginMismatch: they differ, and the
-	// Unbound: the stored key was stored before keys were bound to an
-	// origin; it is sent wherever the provider points.
-	Unbound bool `json:"unbound,omitempty"`
-	// stored key is not sent.
+	// Origin is the origin (scheme, host, port) the provider's key goes
+	// to under the daemon's environment ("" when the base URL cannot be
+	// parsed); StoredOrigin the origin the stored key was stored for.
+	// OriginMismatch: the stored key is not sent there.
 	Origin         string `json:"origin,omitempty"`
 	StoredOrigin   string `json:"stored_origin,omitempty"`
 	OriginMismatch bool   `json:"origin_mismatch,omitempty"`
+	// Unbound: the stored key was stored before keys were bound to an
+	// origin; it is sent wherever the provider points.
+	Unbound bool `json:"unbound,omitempty"`
 	// Headers: the header settings may carry the credentials.
 	Headers bool `json:"headers,omitempty"`
 	// KeyID is 8 hex digits of a hash of the key in use (env or

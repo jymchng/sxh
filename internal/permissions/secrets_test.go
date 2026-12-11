@@ -87,7 +87,10 @@ func TestStoredKeysClosedToTools(t *testing.T) {
 		`cat "$HOME/.sxh/"$(printf cred)entials.json`,
 		"f=~/.sxh/cred; cat ${f}entials.json",
 		"ln -s ~/.sxh /tmp/x && cat /tmp/x/credentials.json",
-		"cat /tmp/x/credentials-meta.json",
+		"cd; cd .sxh; cat credentials.json",
+		"cd && cd .sxh && ls",
+		"cd ~/.sxh && ls",
+		"rg foo ~",
 		"cat ~/.sxh/http.token",
 		`security find-generic-password -s "sxh-api-""key-gw" -w`,
 		"security find-generic-password -s $SVC -w",
@@ -108,7 +111,29 @@ func TestStoredKeysClosedToTools(t *testing.T) {
 	if v := Evaluate(grep, rs); v.Effect != Ask || v.Floor == "" {
 		t.Errorf("Grep through the folder: %+v", v)
 	}
-	// Unrelated work is untouched.
+	// A link made earlier is followed.
+	if err := os.Symlink(dir, filepath.Join(work, "x")); err == nil {
+		if v := Evaluate(mk(ModeBypass, "Bash", shellFx, "cat x/credentials-meta.json"), rs); v.Effect != Ask || v.Floor == "" {
+			t.Errorf("read through a link to the folder: %+v", v)
+		}
+	}
+	// Unrelated work is untouched (third review: files of the same name
+	// elsewhere, and "security" or "export" as plain words).
+	for _, cmd := range []string{
+		"gcloud auth activate-service-account --key-file=credentials.json",
+		"python quickstart.py --creds ./credentials.json",
+		"cat ~/.claude/.credentials.json",
+		"cat credentials.json",
+		"cd src/security && export NODE_ENV=test && npm test",
+		"export AWS_PROFILE=x; aws securityhub list-findings",
+		"ls *.json",
+		"apt list libsecret-tools",
+		"cd ~/projects && cat credentials.json",
+	} {
+		if v := Evaluate(mk(ModeDefault, "Bash", shellFx, cmd), rs); v.Floor != "" || v.Effect != Allow {
+			t.Errorf("%q: %+v", cmd, v)
+		}
+	}
 	for _, cmd := range []string{"ls ~/.sxh", "cat ~/.sxh/settings.json", "grep -r TODO " + work, "cd " + work + " && cat main.go",
 		"security find-generic-password -s other-service -w", "secret-tool lookup service other", "echo $HOME", "cd ~",
 		"mkdir -p .sxh/hooks; echo $TMPDIR", "test -e " + filepath.Join(dir, "sxh.db") + " && echo $TMPDIR"} {

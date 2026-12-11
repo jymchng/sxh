@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -57,7 +58,13 @@ func TestEnvRefusal(t *testing.T) {
 	}
 	// A detached process (setsid -f, nohup … & exit): its parent is a
 	// reaper.
-	out, err := exec.Command("sh", "-c", "sleep 30 >/dev/null 2>&1 & echo $!").Output()
+	// A new session: no controlling terminal, as setsid -f gives.
+	detached := func(script string) *exec.Cmd {
+		c := exec.Command("sh", "-c", script)
+		c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		return c
+	}
+	out, err := detached("sleep 30 >/dev/null 2>&1 & echo $!").Output()
 	if err != nil {
 		t.Skip(err)
 	}
@@ -72,7 +79,7 @@ func TestEnvRefusal(t *testing.T) {
 		t.Errorf("a detached process (pid %d) may carry env", pid)
 	}
 	// Run by a detached shell (setsid -f sh -c '…').
-	out, err = exec.Command("sh", "-c", "sh -c 'sleep 30; true' >/dev/null 2>&1 & echo $!").Output()
+	out, err = detached("sh -c 'sleep 30; true' >/dev/null 2>&1 & echo $!").Output()
 	if err != nil {
 		t.Skip(err)
 	}
@@ -115,5 +122,76 @@ func TestEnvRefusal(t *testing.T) {
 	p, err := procStat(marked.Process.Pid)
 	if err != nil || !p.sessionEnv || p.start == 0 || p.uid != os.Getuid() {
 		t.Errorf("procStat of a marked process: %+v %v", p, err)
+	}
+}
+
+// Third review (2026-12-11): a reaper or pid 1 as the parent counts
+// only for a client without a controlling terminal. WSL's /init, a
+// container's pid 1 or tini, and docker exec's ppid 0 under a terminal
+// are ordinary terminals; detached clients are still refused.
+func TestJudgePeerChains(t *testing.T) {
+	uid := os.Getuid()
+	const sxh, sh, parent = 900001, 900002, 900003
+	type chain map[int]procInfo
+	run := func(c chain, mutate func(n int) chain) string {
+		old := procStat
+		t.Cleanup(func() { procStat = old })
+		n := 0
+		procStat = func(pid int) (procInfo, error) {
+			cur := c
+			if pid == sxh {
+				n++
+				if mutate != nil {
+					cur = mutate(n)
+				}
+			}
+			p, ok := cur[pid]
+			if !ok {
+				return procInfo{}, os.ErrNotExist
+			}
+			return p, nil
+		}
+		return judgePeer(sxh)
+	}
+	user := func(ppid int, comm string, tty bool) procInfo {
+		return procInfo{ppid: ppid, uid: uid, start: 7, comm: comm, tty: tty, envKnown: true}
+	}
+	ok := map[string]chain{
+		"WSL2 shell under /init": {sxh: user(sh, "sxh", true), sh: user(parent, "bash", true), parent: {ppid: 1, uid: 0, comm: "init"}},
+		"sxh run by /init":       {sxh: user(parent, "sxh", true), parent: {ppid: 1, uid: 0, comm: "init"}},
+		"docker exec -it":        {sxh: user(sh, "sxh", true), sh: user(0, "bash", true)},
+		"docker run -it, tini":   {sxh: user(sh, "sxh", true), sh: user(parent, "sh", true), parent: user(0, "tini", true)},
+		"docker run -it, pid 1":  {sxh: user(sh, "sxh", true), sh: user(1, "bash", true)},
+		"a desktop terminal":     {sxh: user(sh, "sxh", true), sh: user(parent, "zsh", true), parent: user(1, "kitty", false)},
+	}
+	for name, c := range ok {
+		if why := run(c, nil); why != "" {
+			t.Errorf("%s: refused: %s", name, why)
+		}
+	}
+	refused := map[string]chain{
+		"setsid -f sxh":         {sxh: user(1, "sxh", false)},
+		"setsid -f sh -c":       {sxh: user(sh, "sxh", false), sh: user(parent, "sh", false), parent: user(1, "systemd", false)},
+		"nohup under tini":      {sxh: user(parent, "sxh", false), parent: user(0, "tini", false)},
+		"a session's marker":    {sxh: user(sh, "sxh", true), sh: procInfo{ppid: 1, uid: uid, start: 3, comm: "bash", tty: true, envKnown: true, sessionEnv: true}},
+		"an unreadable process": {},
+	}
+	if runtime.GOOS == "linux" {
+		refused["an unreadable environment"] = chain{sxh: {ppid: sh, uid: uid, start: 7, comm: "sxh", tty: true}, sh: user(1, "bash", true)}
+	}
+	for name, c := range refused {
+		if why := run(c, nil); why == "" {
+			t.Errorf("%s: env accepted", name)
+		}
+	}
+	// The pid is reused between the first and the last look.
+	base := chain{sxh: user(sh, "sxh", true), sh: user(1, "bash", true)}
+	if why := run(base, func(n int) chain {
+		if n == 1 {
+			return base
+		}
+		return chain{sxh: {ppid: sh, uid: uid, start: 99, comm: "sxh", tty: true, envKnown: true}, sh: base[sh]}
+	}); !strings.Contains(why, "exited") {
+		t.Errorf("reused pid: %q", why)
 	}
 }

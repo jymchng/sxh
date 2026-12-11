@@ -167,33 +167,66 @@ var (
 // secretShell explains why a shell command could read the stored keys
 // ("" when it does not appear to). It is best effort, not a boundary: a
 // command can always hide a path from a reading of its text (the
-// sandbox's hiding of the files is the control). It errs towards
-// asking: any word or substring whose base name is a key file's (also
-// as a glob), a cd into their folder, the folder named in a command that
-// builds words at run time, and every Keychain or secret-service read
-// unless it names, as a plain word, a service that is not sxh's.
+// sandbox's hiding of the files is the control). It asks for:
+//
+//   - a word that resolves to a key file (following the command's cd's,
+//     links, ~ and $HOME spellings, globs), or names one by its folder
+//     and file (.sxh/credentials.json), or is built at run time and ends
+//     in a key file's name;
+//   - a cd into the key files' folder, and the folder completed at run
+//     time or kept in a variable;
+//   - a link made to the folder or a key file;
+//   - a recursive reader of a folder that holds them;
+//   - every Keychain or secret-service read, unless it names, as a plain
+//     word, a service that is not sxh's.
+//
+// A file of the same name elsewhere (./credentials.json,
+// ~/.claude/.credentials.json) is not theirs.
 func secretShell(q Query) string {
 	st, cmd := q.Daemon, q.Resource
 	const why = "this command could read the API keys `sxh auth set` stored: always confirmed"
 	bases := map[string]bool{}
 	dirs := map[string]bool{}
+	var suffixes []string
 	for _, s := range st.Secrets {
-		bases[filepath.Base(s)] = true
-		dirs[filepath.Dir(s)] = true
-		if r := resolveLinks(filepath.Dir(s)); r != "" {
+		b, d := filepath.Base(s), filepath.Dir(s)
+		bases[b] = true
+		dirs[d] = true
+		if r := resolveLinks(d); r != "" {
 			dirs[r] = true
 		}
+		// The folder and file named together: only for sxh's own folder
+		// name (.sxh), not a data directory's generic one.
+		if strings.Contains(filepath.Base(d), "sxh") {
+			suffixes = append(suffixes, filepath.Base(d)+"/"+b)
+		}
 	}
-	// The files' names anywhere in the text (quoted code, $(…) parts).
-	for b := range bases {
-		if strings.Contains(cmd, b) {
+	// The folder and file named together, wherever (quoted code too).
+	for _, sfx := range suffixes {
+		if strings.Contains(cmd, "/"+sfx) || strings.HasPrefix(cmd, sfx) || strings.Contains(cmd, " "+sfx) || strings.Contains(cmd, "'"+sfx) || strings.Contains(cmd, "\""+sfx) {
 			return why
 		}
 	}
-	if strings.Contains(cmd, "sxh-api-key") {
-		return why
+	if strings.Contains(cmd, "sxh-api-key") || keychainText.MatchString(cmd) || secretToolText.MatchString(cmd) {
+		// Calls reached through bash -c, xargs or a script line; a direct
+		// call is judged below.
+		if !directStoreCallsOnly(cmd) {
+			return why
+		}
 	}
-	p := parseShell(cmd)
+	// A word built at run time that ends in a key file's name (also as a
+	// glob): $(echo ~/.sx)h/credentials.json, ~/$d/cred*.
+	for _, tok := range roughTokens(cmd) {
+		if !strings.ContainsAny(tok, "$`)") {
+			continue
+		}
+		tb := filepath.Base(strings.Trim(tok, `"'`))
+		for b := range bases {
+			if ok, _ := filepath.Match(tb, b); ok || tb == b {
+				return why
+			}
+		}
+	}
 	// The folder completed at run time (~/.sxh/$f, "$HOME/.sxh/"$(…)), or
 	// kept in a variable (f=~/.sxh/cred; cat ${f}entials.json).
 	if strings.ContainsAny(cmd, "$`") {
@@ -205,50 +238,11 @@ func secretShell(q Query) string {
 			}
 		}
 	}
-	// The Keychain and the secret service, however they are reached
-	// (bash -c, xargs, a script line): only a direct call naming another
-	// service as a plain word is let through.
-	direct := false
-	for _, seg := range p.Segments {
-		if argv := stripWrappers(seg); len(argv) > 0 {
-			switch filepath.Base(argv[0]) {
-			case "security":
-				if keychainRead(argv[1:]) {
-					return why
-				}
-				direct = true
-			case "secret-tool":
-				if secretToolRead(argv[1:]) {
-					return why
-				}
-				direct = true
-			}
-		}
-	}
-	if !direct || p.Opaque {
-		for _, w := range []string{"find-generic-password", "find-internet-password", "dump-keychain", "secret-tool"} {
-			if strings.Contains(cmd, w) {
-				return why
-			}
-		}
-		if strings.Contains(cmd, "security") && strings.Contains(cmd, "export") {
+	p := parseShell(cmd)
+	cwd := q.WorkspaceRoot
+	for _, w := range append(append([]string(nil), p.Inputs...), p.Redirects...) {
+		if st.secretFile(w, cwd, q.Home) != "" {
 			return why
-		}
-	}
-	words := append(append([]string(nil), p.Inputs...), p.Redirects...)
-	for _, seg := range p.Segments {
-		words = append(words, seg...)
-	}
-	for _, w := range words {
-		if st.secretFile(w, q.WorkspaceRoot, q.Home) != "" {
-			return why
-		}
-		if strings.ContainsAny(w, "*?[") {
-			for b := range bases {
-				if ok, _ := filepath.Match(filepath.Base(w), b); ok {
-					return why
-				}
-			}
 		}
 	}
 	for _, seg := range p.Segments {
@@ -258,15 +252,56 @@ func secretShell(q Query) string {
 		}
 		name := filepath.Base(argv[0])
 		args := argv[1:]
-		// A cd into the folder: what follows reads it by bare names.
-		if name == "cd" || name == "pushd" {
+		switch name {
+		case "security":
+			if keychainRead(args) {
+				return why
+			}
+		case "secret-tool":
+			if secretToolRead(args) {
+				return why
+			}
+		case "cd", "pushd":
+			// Follow the directory: later words are taken from it. A
+			// cd into the key files' folder asks by itself.
+			target := ""
+			for _, a := range args {
+				if !strings.HasPrefix(a, "-") || a == "-" {
+					target = a
+					break
+				}
+			}
+			switch {
+			case target == "" || target == "~":
+				cwd = q.Home
+			case target == "-":
+				cwd = ""
+			default:
+				cwd = absFrom(target, cwd, q.Home)
+			}
+			if cwd != "" && (dirs[cwd] || dirs[resolveLinks(cwd)]) {
+				return why
+			}
+			continue
+		case "ln":
+			// A link to the folder or a key file, to read through later.
 			for _, a := range args {
 				if strings.HasPrefix(a, "-") {
 					continue
 				}
-				if t := absFrom(a, q.WorkspaceRoot, q.Home); t != "" && (dirs[t] || dirs[resolveLinks(t)]) {
+				if t := absFrom(a, cwd, q.Home); t != "" && (dirs[t] || dirs[resolveLinks(t)] || st.secretFile(a, cwd, q.Home) != "") {
 					return why
 				}
+			}
+		}
+		for _, a := range argv {
+			if v, ok := strings.CutPrefix(a, "--"); ok {
+				if _, val, found := strings.Cut(v, "="); found {
+					a = val
+				}
+			}
+			if st.secretFile(a, cwd, q.Home) != "" {
+				return why
 			}
 		}
 		recursive := recursiveReaders[name]
@@ -277,12 +312,52 @@ func secretShell(q Query) string {
 			continue
 		}
 		for _, a := range args {
-			if !strings.HasPrefix(a, "-") && st.secretBelow(a, q.WorkspaceRoot, q.Home) != "" {
+			if !strings.HasPrefix(a, "-") && st.secretBelow(a, cwd, q.Home) != "" {
 				return why
 			}
 		}
 	}
 	return ""
+}
+
+// keychainText and secretToolText find a Keychain or secret-service
+// read anywhere in a command's text, with security or secret-tool as a
+// command word (not "cd src/security && export …").
+var (
+	keychainText   = regexp.MustCompile(`(^|[\s;&|(` + "`" + `'"/])security\s+(-\S+\s+)*(find-generic-password|find-internet-password|find-key|dump-keychain|export|export-identities)\b`)
+	secretToolText = regexp.MustCompile(`(^|[\s;&|(` + "`" + `'"/])secret-tool\s+(lookup|search)\b`)
+)
+
+// directStoreCallsOnly reports whether every Keychain or secret-service
+// read in cmd is a plain command of its own (judged by keychainRead
+// and secretToolRead): not inside bash -c, xargs, a substitution or a
+// loop.
+func directStoreCallsOnly(cmd string) bool {
+	p := parseShell(cmd)
+	if p.Opaque {
+		return false
+	}
+	want := len(keychainText.FindAllStringIndex(cmd, -1)) + len(secretToolText.FindAllStringIndex(cmd, -1))
+	got := 0
+	for _, seg := range p.Segments {
+		argv := stripWrappers(seg)
+		if len(argv) == 0 {
+			continue
+		}
+		switch filepath.Base(argv[0]) {
+		case "security", "secret-tool":
+			got++
+		}
+	}
+	return got >= want && !strings.Contains(cmd, "sxh-api-key")
+}
+
+// roughTokens splits a command's text on blanks and operators (quotes
+// are kept: enough to find a word's last path element).
+func roughTokens(cmd string) []string {
+	return strings.FieldsFunc(cmd, func(r rune) bool {
+		return r == ' ' || r == '\t' || r == '\n' || r == ';' || r == '&' || r == '|' || r == '<' || r == '>'
+	})
 }
 
 func hasWord(args []string, words ...string) bool {

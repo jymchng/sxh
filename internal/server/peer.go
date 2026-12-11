@@ -27,13 +27,20 @@ type procInfo struct {
 	// start identifies this process among those that had its pid.
 	start uint64
 	comm  string
+	// tty: the process has a controlling terminal.
+	tty bool
 	// envKnown: the environment could be read; sessionEnv: it holds
 	// the markers sxh sets in a session's processes.
 	envKnown, sessionEnv bool
 }
 
+// procStat reads a process (the platform's readProc; tests replace it).
+var procStat = readProc
+
 // reapers are the programs orphaned processes are handed to (besides
-// pid 1): a process whose parent is one was detached from its terminal.
+// pid 1). A process without a terminal whose parent is one was
+// detached; with a terminal it is an ordinary one (WSL's /init, a
+// container's pid 1, tini or dumb-init, `docker exec`'s ppid 0).
 var reapers = map[string]bool{"systemd": true, "init": true, "launchd": true, "tini": true, "dumb-init": true, "s6-svscan": true, "runsvdir": true}
 
 // shells run a command for a caller (sh -c "sxh daemon restart").
@@ -82,7 +89,7 @@ func judgePeer(pid int) string {
 		// A client detached from any terminal (its parent, or the shell
 		// that runs it, was handed to a reaper: setsid -f, nohup … &):
 		// possibly a session's command that left the daemon's tree.
-		if (i == 0 || (i == 1 && shells[info.comm])) && isReaper(info.ppid) {
+		if (i == 0 || (i == 1 && shells[info.comm])) && !info.tty && isReaper(info.ppid) {
 			return "env is refused from a detached process (its parent is " + parentName(info.ppid) + ")." + outside
 		}
 		if info.ppid <= 1 {

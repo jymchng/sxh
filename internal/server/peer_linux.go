@@ -35,9 +35,9 @@ func peerPID(c net.Conn) int {
 	return pid
 }
 
-// procStat reads /proc/<pid>: stat (parent, start time, name), the
+// readProc reads /proc/<pid>: stat (parent, start time, name), the
 // owner, and environ (the environment the process started with).
-func procStat(pid int) (procInfo, error) {
+func readProc(pid int) (procInfo, error) {
 	var p procInfo
 	dir := fmt.Sprintf("/proc/%d", pid)
 	fi, err := os.Stat(dir)
@@ -70,6 +70,8 @@ func procStat(pid int) (procInfo, error) {
 	if p.start, err = strconv.ParseUint(f[19], 10, 64); err != nil {
 		return p, err
 	}
+	// tty_nr (the 7th field): 0 without a controlling terminal.
+	p.tty = f[4] != "0"
 	env, err := os.ReadFile(dir + "/environ")
 	if err == nil {
 		p.envKnown = true

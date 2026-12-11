@@ -130,9 +130,19 @@ func authSet(ctx context.Context, w io.Writer, provider string, in *os.File) err
 	if insideSession() {
 		return errInsideSession("set")
 	}
-	cfg, _ := config.LoadRuntime("", nil)
+	cfg, err := config.LoadRuntime("", nil)
+	if err != nil || cfg == nil {
+		// Without the settings sxh cannot tell where the key goes, and a
+		// key bound to nothing would be sent wherever the provider later
+		// points.
+		return plainf("No key stored: the settings could not be loaded (%v), so sxh cannot bind the key to the provider's endpoint. Fix them (`sxh doctor` shows the error) and run `sxh auth set %s` again.", err, provider)
+	}
 	if err := knownProvider(cfg, provider); err != nil {
 		return err
+	}
+	origin := keyOriginOf(cfg, provider)
+	if origin == "" {
+		return plainf("No key stored: the base URL of provider %s (%q) cannot be parsed, so sxh cannot bind the key to an endpoint, and requests would not send it. Correct baseUrl in the settings and run `sxh auth set %s` again.", provider, cfg.Providers.Registry[provider].BaseURLFrom(nil), provider)
 	}
 	raw, err := readKey(in, w, provider)
 	if err != nil {
@@ -143,7 +153,7 @@ func authSet(ctx context.Context, w io.Writer, provider string, in *os.File) err
 		return plain("No key stored: " + err.Error())
 	}
 	st := keyStore()
-	backend, warning, err := st.Set(ctx, provider, key, keyOriginOf(cfg, provider))
+	backend, warning, err := st.Set(ctx, provider, key, origin)
 	if err != nil {
 		return plainf("The key was not stored: %v", err)
 	}
@@ -151,9 +161,7 @@ func authSet(ctx context.Context, w io.Writer, provider string, in *os.File) err
 		fmt.Fprintln(w, "Warning: "+warning)
 	}
 	fmt.Fprintf(w, "Stored the API key for %s in %s · key %s\n", provider, storeLabel(backend), st.KeyID(key))
-	if o := keyOriginOf(cfg, provider); o != "" {
-		fmt.Fprintf(w, "It is sent only to %s, the provider's base URL as configured now; a session's settings env that points the provider elsewhere does not get it.\n", o)
-	}
+	fmt.Fprintf(w, "It is sent only to %s, the provider's base URL as configured now; a session's settings env that points the provider elsewhere does not get it.\n", origin)
 	switch {
 	case cfg != nil && cfg.Providers.Detected && cfg.Providers.Registry[provider].Type == "":
 		fmt.Fprintln(w, "No provider is configured yet: run `sxh daemon restart` so that sxh-daemon selects "+provider+".")

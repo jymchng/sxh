@@ -43,8 +43,9 @@ func MetaPath() string {
 type Entry struct {
 	// Backend took the key (NameKeychain, NameSecretTool, NameFile).
 	Backend string `json:"backend,omitempty"`
-	// Host is the host of the provider's base URL when the key was
-	// stored ("" for a key stored before hosts were recorded).
+	// Origin is the origin (scheme, host, port) of the provider's base
+	// URL when the key was stored ("" for a key stored before origins
+	// were recorded).
 	Origin string `json:"origin,omitempty"`
 }
 

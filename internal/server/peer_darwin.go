@@ -28,10 +28,10 @@ func peerPID(c net.Conn) int {
 	return pid
 }
 
-// procStat reads kern.proc.pid. macOS does not show another process's
+// readProc reads kern.proc.pid. macOS does not show another process's
 // environment without privileges: the ancestry checks stand alone there
 // (envKnown false).
-func procStat(pid int) (procInfo, error) {
+func readProc(pid int) (procInfo, error) {
 	kp, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
 	if err != nil {
 		return procInfo{}, err
@@ -47,5 +47,7 @@ func procStat(pid int) (procInfo, error) {
 		comm = append(comm, byte(c))
 	}
 	start := uint64(kp.Proc.P_starttime.Sec)*1_000_000 + uint64(kp.Proc.P_starttime.Usec)
-	return procInfo{ppid: int(kp.Eproc.Ppid), uid: int(kp.Eproc.Ucred.Uid), start: start, comm: string(comm)}, nil
+	// e_tdev is NODEV (-1) without a controlling terminal.
+	tty := kp.Eproc.Tdev != -1 && kp.Eproc.Tdev != 0
+	return procInfo{ppid: int(kp.Eproc.Ppid), uid: int(kp.Eproc.Ucred.Uid), start: start, comm: string(comm), tty: tty}, nil
 }

@@ -135,8 +135,11 @@ for the new daemon's environment:
   - it descends from the daemon, or it or a same-user ancestor carries
     `SXH_SESSION_ID` or `SXHCODE` (Linux reads `/proc/<pid>/environ`;
     macOS checks the ancestry only);
-  - it is detached: its parent, or the parent of the shell that runs it,
-    is pid 1 or a reaper (`systemd`, `launchd`, `tini`, ...).
+  - it is detached: it has no controlling terminal, and its parent, or
+    the parent of the shell that runs it, is pid 1 or a reaper
+    (`systemd`, `launchd`, `init`, `tini`, ...). With a terminal such a
+    parent is ordinary (WSL2's `/init`, a container's pid 1 or `tini`,
+    `docker exec`'s ppid 0).
 
   This prevents accidents; it is not a security boundary against code
   running as the user, which can always start a process outside the

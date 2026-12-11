@@ -131,18 +131,26 @@ and its re-review, AUTH-08):
   (`dontAsk` refuses), and the auto mode classifier does not answer
   for them. Only an allow rule naming that exact command lifts the
   prompt.
-  - A shell command with a word or text whose base name is one of these
-    files (`credentials.json` anywhere, `cat $(echo ~/.sx)h/credentials.json`),
-    or a glob that matches one (`cat ~/.sxh/cred*`).
-  - A `cd` or `pushd` into their folder, and a command that builds
-    words at run time (`$…`, `` `…` ``) and names the folder.
+  - A shell command with a word that resolves to one of these files,
+    following the command's own `cd`s (a bare `cd` goes home), links,
+    `~` and `$HOME`, and globs (`cat ~/.sxh/cred*`); text that names
+    the folder and the file together (`.sxh/credentials.json`, also in
+    quoted code); a word built at run time that ends in one of their
+    names (`cat $(echo ~/.sx)h/credentials.json`). A file of the same
+    name elsewhere does not count: `cat credentials.json` in a project,
+    `--key-file=credentials.json`, `~/.claude/.credentials.json`.
+  - A `cd` or `pushd` into their folder; the folder completed at run
+    time (`~/.sxh/$f`) or kept in a variable; `ln` making a link to the
+    folder or a file.
   - A recursive reader (`grep -r`, `rg`, `tar`, `cp -r`, `rsync`, ...)
     of a folder that holds them.
   - Every `security find-generic-password`, `find-internet-password`,
     `dump-keychain` or `export`, and every `secret-tool lookup` or
     `search`, unless the call names its service as a plain word that
     does not start with `sxh-`; such calls reached through `bash -c`,
-    `xargs` or variables always ask.
+    `xargs` or variables always ask. `security` and `secret-tool` count
+    only as command words (`cd src/security && export X=1` does not
+    ask).
   - A Grep whose folder holds them.
 
 **The shell check is best effort.** It reads the command's text, and a

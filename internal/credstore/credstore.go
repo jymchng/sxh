@@ -131,7 +131,7 @@ type Store struct {
 // Stored is a stored key with where it is and what it was stored for.
 type Stored struct {
 	Key, Backend string
-	// Host is the host of the provider's base URL at `sxh auth set`
+	// Origin is the origin of the provider's base URL at `sxh auth set`
 	// ("" when not recorded).
 	Origin string
 }

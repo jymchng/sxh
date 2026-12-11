@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -199,7 +200,7 @@ func TestAuthRefusedInsideSession(t *testing.T) {
 	}
 }
 
-// AUTH-10: a stored key is bound to the host of the provider's base URL
+// AUTH-10: a stored key is bound to the origin of the provider's base URL
 // when stored; status and doctor say when the provider now points
 // elsewhere (the daemon does not send it there).
 func TestStoredKeyHostMismatch(t *testing.T) {
@@ -261,5 +262,33 @@ func TestStoredKeyHostMismatch(t *testing.T) {
 	doctor(ctx, &out)
 	if !strings.Contains(out.String(), "the key stored for gw is bound to no endpoint") {
 		t.Fatalf("doctor, unbound:\n%s", out.String())
+	}
+}
+
+// Third review (2026-12-11): `sxh auth set` never stores a key bound to
+// no endpoint: it refuses when the settings do not load or the base URL
+// cannot be parsed, before reading the key.
+func TestAuthSetRefusesUnboundKey(t *testing.T) {
+	keysHome(t)
+	ctx := context.Background()
+	settings := filepath.Join(os.Getenv("SXH_CONFIG_DIR"), "settings.json")
+	for name, body := range map[string]string{
+		"unparseable base URL":      `{"providers": {"gw": {"type": "openai", "model": "m", "baseUrl": "::not a url", "apiKeyEnv": "GW_KEY"}}}`,
+		"settings that do not load": `{"providers": {"gw": `,
+	} {
+		if err := os.WriteFile(settings, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		err := authSet(ctx, &out, "gw", pipeWith(t, cliTestKey))
+		if err == nil || !strings.Contains(err.Error(), "No key stored") || !strings.Contains(err.Error(), "bind the key") {
+			t.Errorf("%s: %v", name, err)
+		}
+		if _, err := os.Stat(credstore.FilePath()); err == nil {
+			t.Fatalf("%s: a key was stored", name)
+		}
+		if strings.Contains(out.String()+fmt.Sprint(err), cliTestKey) {
+			t.Fatalf("%s: the key was printed", name)
+		}
 	}
 }
