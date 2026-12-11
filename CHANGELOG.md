@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## v0.1.82 — 2026-12-11 — Tools as Claude Code 2.1.341: editing unread files, truncated reads with count_tokens, tool-result order and tool_use_error, the Shell line; soft line breaks; "What should sxh do instead?"
+## v0.1.82 — 2026-12-11 — /artifacts and /skill-doctor run mid-turn; tools as Claude Code 2.1.341: editing unread files, truncated reads with count_tokens, tool-result order and tool_use_error, the Shell line; soft line breaks; "What should sxh do instead?"
 
 - **Tool results on the wire as Claude Code 2.1.341 sends them** (live, TOOL-119). The `tool_result` keys keep Claude Code's order (a failed call: `type, content, is_error, tool_use_id`; a result: `tool_use_id, type, content`). A call refused before it ran (its input does not fit, or the tool's own checks: "String to replace not found", "File has not been read yet", a blocked `sleep`, a page range) reaches the model wrapped in `<tool_use_error>`, as in Claude Code; the screen still shows the text alone. An integer parameter given a string says "expected as `number`". A call to Glob or Grep, off in the session, gets Claude Code's hint to use `find` or `grep` through Bash.
 - **`Shell:` in the environment message, and the shell of Bash commands, as Claude Code 2.1.341** (live, TOOL-120). The line is always there (`Shell: bash` without `$SHELL`; it was left out) and names the shell commands run in, with `(login shell: dash)` when `$SHELL` names another program. The shell is found as Claude Code finds it: CLAUDE_CODE_SHELL, then `$SHELL`, when they name bash or zsh (`zsh-5.9`, `mybash2` included); else zsh or bash on PATH and in the usual folders, bash first when `$SHELL` names bash, zsh first otherwise.
