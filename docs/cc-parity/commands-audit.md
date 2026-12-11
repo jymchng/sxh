@@ -1774,7 +1774,9 @@ and was checked live.
   Now bold (CMD-89). Test: `TestEffortSliderBold`, `TestEffortCommand`.
 
 ### /exit (alias /quit)
-- `Exit the CLI`. Same (sxh prints its resume line).
+- `Exit the CLI`, no hint. Not re-run in this pass (it ends the
+  captured session); the exit line and the exit guard are recorded in
+  knowledge/14-tui.md (`Resume this session with: …`) and match sxh's.
 
 ### /export
 - Hint `[filename]`. Menu `Export conversation`, `❯ Copy to clipboard
