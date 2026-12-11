@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -198,14 +199,16 @@ func (m *Model) openHub(root bool) {
 	if title == "" {
 		title = m.s.ID()
 	}
-	// The model model.list reported counts before any turn names one (a
-	// new or cleared session; Claude Code 2.1.341 shows its model then).
-	_, model := state.EffectiveModel(m.s)
+	// The header names what new sessions start with, as Claude Code
+	// 2.1.341's agents view does: the default model (model.list's) and
+	// its effort (the saved one, else the model's default).
+	model := m.newSessionModelID()
 	o := hub.Options{
 		Workspace: m.s.Info().WorkspacePath, Model: model, Version: m.o.Version,
 		DaemonVersion: m.o.Caps.Version, CanSubmit: m.o.Role.CanSubmit(), CanApprove: m.o.Role.CanApprove(),
 		Root: root, Live: m.feedLive(), Motion: m.o.Motion, Prefs: m.loadHubPrefs(),
-		Effort: m.s.Info().Config["effort"], Mode: m.s.PermissionMode(),
+		Effort: m.newSessionEffort(model), Mode: m.s.PermissionMode(),
+		ModelName: m.hubModelName, EffortFor: m.newSessionEffort,
 		CanShell: m.gate(string(daemonlink.GateShell)), CanWorktree: m.gate(string(daemonlink.GateWorktreeSessions)) || m.bgIsolates(),
 		NameSource: m.gate(string(daemonlink.GateNameSource)),
 		Intent:     m.gate(string(daemonlink.GateOverview)) && m.gate(string(daemonlink.GateOverviewIntent)),
@@ -1467,4 +1470,89 @@ func (m *Model) saveHubPrefs(p hub.Prefs) {
 // session_background) and takes the background mark (session.configure).
 func (m *Model) bgIsolates() bool {
 	return m.gate("session_background") && m.gate(string(daemonlink.GateSessionConfigure))
+}
+
+// newSessionModelID is the model a new session starts on: model.list's
+// default, else the session's model (before the list is known).
+func (m *Model) newSessionModelID() string {
+	for _, info := range state.ModelCatalog(m.s) {
+		if info.Default {
+			return info.Model
+		}
+	}
+	_, model := state.EffectiveModel(m.s)
+	return model
+}
+
+// hubModelResolve finds a model by id, alias, provider/model or Claude
+// Code family alias in the catalogue.
+func (m *Model) hubModelResolve(name string) (state.ModelInfo, bool) {
+	cat := state.ModelCatalog(m.s)
+	if p, mod, ok := strings.Cut(name, "/"); ok {
+		if info, ok := state.FindModel(cat, p, mod); ok {
+			return info, true
+		}
+	}
+	if info, ok := state.FindModel(cat, "", name); ok {
+		return info, true
+	}
+	if id, ok := ccFamilyModels[strings.ToLower(name)]; ok {
+		if info, ok := state.FindModel(cat, "", id); ok {
+			return info, true
+		}
+	}
+	return state.ModelInfo{}, false
+}
+
+// hubModelName names a model as the agents view header does (Claude
+// Code's `Opus 5.5`); ok is false for a model the catalogue does not
+// list (every name is accepted before the catalogue is known).
+func (m *Model) hubModelName(name string) (string, bool) {
+	if info, ok := m.hubModelResolve(name); ok {
+		return headerModelName(state.ModelCatalog(m.s), info.Provider, info.Model), true
+	}
+	if state.ModelCatalog(m.s) == nil {
+		return headerModelName(nil, "", name), true
+	}
+	if id, ok := ccFamilyModels[strings.ToLower(name)]; ok {
+		return headerModelName(nil, "", id), true
+	}
+	return "", false
+}
+
+// newSessionEffort is the effort a new session on model starts at: the
+// saved one (modelSettings.<model>.effortLevel, then effortLevel), else
+// the model's default, else high; "" for a model that takes none
+// (Claude Code 2.1.341's agents view header).
+func (m *Model) newSessionEffort(model string) string {
+	info, ok := m.hubModelResolve(model)
+	if !ok {
+		if state.ModelCatalog(m.s) != nil {
+			return ""
+		}
+		info = state.ModelInfo{SupportsEffort: true}
+	}
+	if !info.SupportsEffort {
+		return ""
+	}
+	levels := info.EffortLevels
+	if len(levels) == 0 {
+		levels = defaultEffortLevels
+	}
+	saved := ""
+	if m.prefs != nil {
+		if info.Model != "" {
+			saved = m.prefs.String(prefs.ModelEffort(info.Model))
+		}
+		if saved == "" {
+			saved = m.prefs.String(prefs.U("effortLevel"))
+		}
+	}
+	if saved != "" && slices.Contains(levels, saved) {
+		return saved
+	}
+	if info.DefaultEffort != "" && slices.Contains(levels, info.DefaultEffort) {
+		return info.DefaultEffort
+	}
+	return "high"
 }

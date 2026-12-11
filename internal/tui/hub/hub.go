@@ -231,11 +231,20 @@ type Options struct {
 	SessionCommand  func(name string) bool
 	DefaultToAgents bool
 	Workspace       string // dispatch workspace (defaults line)
-	Model           string // default model, when known
-	Version         string
-	DaemonVersion   string
-	CanSubmit       bool
-	CanApprove      bool
+	Model           string // default model of new sessions, when known
+	// ModelName is a model's name as the header shows it (Claude Code's
+	// `Opus 5.5`) for a model id or alias; ok is false for an unknown
+	// model (nil: every name is known and shown as typed).
+	ModelName func(model string) (name string, ok bool)
+	// EffortFor is the effort a new session on model starts at, "" for
+	// a model that takes none (nil: Effort).
+	EffortFor func(model string) string
+	// Ultracode: new sessions start in ultracode.
+	Ultracode     bool
+	Version       string
+	DaemonVersion string
+	CanSubmit     bool
+	CanApprove    bool
 	// CameFrom is the session the user left (selected and marked).
 	CameFrom      string
 	CameFromTitle string
@@ -1980,27 +1989,42 @@ func (h *Hub) dispatchWorkspace(text string) (string, string) {
 func (h *Hub) hubCommand(name, args, typed string) tea.Cmd {
 	arg := strings.TrimSpace(args)
 	switch name {
+	// /model and /effort set what new sessions from this view start
+	// with, in Claude Code 2.1.341's words (live, hub-header.txt).
 	case "model":
 		switch strings.ToLower(arg) {
 		case "":
-			h.say("new sessions use " + nonEmpty(h.def.Model, nonEmpty(h.o.Model, "the default model")) + " · /model <name> changes it")
+			h.say("new sessions use " + h.newSessionModel() + " · /model <name> changes it")
 			return nil
 		case "default":
 			h.def.Model = ""
-		default:
-			h.def.Model = arg
-		}
-	case "effort":
-		switch strings.ToLower(arg) {
-		case "low", "medium", "high", "xhigh", "max":
-			h.def.Effort = strings.ToLower(arg)
-		case "auto", "default":
-			h.def.Effort = ""
-		default:
-			h.restore(typed)
-			h.say("/effort low | medium | high | xhigh | max | auto")
+			h.say("Model for new sessions reset to " + h.newSessionModel())
 			return nil
 		}
+		if h.o.ModelName != nil {
+			if _, ok := h.o.ModelName(arg); !ok {
+				h.restore(typed)
+				// Claude Code's two spaces after /model.
+				h.say("Unknown model '" + arg + "'. Type /model  to see options")
+				return nil
+			}
+		}
+		h.def.Model = arg
+		h.say("Model set to " + arg + " for new sessions from this window (not saved)")
+		return nil
+	case "effort":
+		switch l := strings.ToLower(arg); l {
+		case "low", "medium", "high", "xhigh", "max":
+			h.def.Effort = l
+			h.say("Effort set to " + l + " for new sessions from this window (not saved)")
+		case "auto", "default":
+			h.def.Effort = ""
+			h.say("Effort for new sessions reset to " + nonEmpty(h.newSessionEffort(), "the default"))
+		default:
+			h.restore(typed)
+			h.say("Unknown effort '" + arg + "'. Use low, medium, high, xhigh, max, or default")
+		}
+		return nil
 	case "mode":
 		switch arg {
 		case "acceptEdits", "plan", "bypassPermissions", "dontAsk":
@@ -3075,34 +3099,79 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 	return layout.Fit(out, w, hgt)
 }
 
-// header renders the product, defaults and counts lines by size (HUB-16).
+// header renders Claude Code 2.1.341's agents view header (HUB-16): the
+// logo (from 70 columns) beside the product and version, the new
+// sessions line with the workspace (on its own row when it does not fit
+// beside it) and the counts; only the counts when the list needs the
+// rows (compactHeader).
 func (h *Hub) header(env dialogs.Env, w, hgt int) []string {
 	th, g := env.Theme, env.Glyphs
 	sep := " " + g.Sep + " "
 	counts := h.countsLine()
 	if h.err != "" {
 		counts += sep + "sxh-daemon unreachable: " + h.err
-	} else if h.o.Live {
-		counts += sep + "live"
-	} else if !h.loading {
+	} else if !h.o.Live && !h.loading {
 		counts += sep + "refreshing every 2s"
 	}
-	defaults := "new: " + h.defaultsText(sep, max(w/3, 10))
-	product := "sxh agents"
-	if h.o.Version != "" {
-		product += sep + "sxh v" + strings.TrimPrefix(h.o.Version, "v")
-	}
-	if h.o.DaemonVersion != "" {
-		product += sep + "sxh-daemon v" + strings.TrimPrefix(h.o.DaemonVersion, "v")
-	}
 	var lines []string
-	switch {
-	case hgt >= 30 && w >= 100:
-		lines = []string{th.Render(theme.TextStrong, product), th.Render(theme.Subtle, defaults), th.Render(theme.Subtle, counts)}
-	case hgt >= 22:
-		lines = []string{th.Render(theme.Subtle, counts), th.Render(theme.Subtle, defaults)}
-	default:
-		lines = []string{th.Render(theme.Subtle, counts)}
+	if h.compactHeader(hgt) {
+		lines = []string{th.Render(theme.Subtle, term.Truncate(counts, w))}
+	} else {
+		logoW := 0
+		for _, l := range g.Logo {
+			logoW = max(logoW, term.Width(l))
+		}
+		const gap = 2
+		logo := logoW > 0 && w >= 70
+		tw := w
+		if logo {
+			tw = w - logoW - gap
+		}
+		ver := ""
+		if h.o.Version != "" {
+			ver = "v" + strings.TrimPrefix(h.o.Version, "v")
+		}
+		if h.o.DaemonVersion != "" {
+			if ver != "" {
+				ver += sep
+			}
+			ver += "sxh-daemon v" + strings.TrimPrefix(h.o.DaemonVersion, "v")
+		}
+		product := theme.Spec{Bold: true}.Render("sxh")
+		if ver != "" {
+			product += " " + th.Render(theme.Subtle, term.TruncateWith(ver, max(tw-4, 1), g.Ellipsis))
+		}
+		texts := []string{product}
+		ns := h.newSessionsText(sep, tw)
+		cwd := nonEmpty(h.def.Workspace, h.o.Workspace)
+		ownRow := cwd != "" && term.Width(h.newSessionsFull(sep))+3+term.Width(cwd) > tw
+		switch {
+		case cwd == "":
+			texts = append(texts, th.Render(theme.Subtle, ns))
+		case ownRow:
+			texts = append(texts, th.Render(theme.Subtle, ns), th.Render(theme.Subtle, term.ElidePath(cwd, max(tw, 1))))
+		default:
+			texts = append(texts, th.Render(theme.Subtle, ns+sep+term.ElidePath(cwd, max(tw-3-term.Width(ns), 1))))
+		}
+		texts = append(texts, th.Render(theme.Subtle, term.TruncateWith(counts, tw, g.Ellipsis)))
+		n := len(texts)
+		if logo {
+			n = max(n, len(g.Logo))
+		}
+		for i := range n {
+			l := ""
+			if logo {
+				mark := ""
+				if i < len(g.Logo) {
+					mark = g.Logo[i]
+				}
+				l = th.Render(theme.Accent, mark) + strings.Repeat(" ", logoW-term.Width(mark)+gap)
+			}
+			if i < len(texts) {
+				l += texts[i]
+			}
+			lines = append(lines, strings.TrimRight(l, " "))
+		}
 	}
 	for i, l := range lines {
 		lines[i] = term.Truncate(l, w)
@@ -3115,6 +3184,75 @@ func (h *Hub) header(env dialogs.Env, w, hgt int) []string {
 		}
 	}
 	return append(lines, "")
+}
+
+// compactHeader is Claude Code 2.1.341's rule (agents view `Zs`): the
+// header shrinks to the counts line when fewer than 3 completed rows
+// would fit beside the live rows, their section headers and the view's
+// fixed rows (rows - 8 - 4 - live rows - (2 per section - 1) < 3).
+func (h *Hub) compactHeader(hgt int) bool {
+	n, r, c := h.Counts()
+	sections := 0
+	for _, k := range []int{n, r, c} {
+		if k > 0 {
+			sections++
+		}
+	}
+	return hgt-8-4-(n+r)-max(0, sections*2-1) < 3
+}
+
+// newSessionModel is the model new sessions start on, by name.
+func (h *Hub) newSessionModel() string {
+	m := nonEmpty(h.def.Model, h.o.Model)
+	if h.o.ModelName != nil && m != "" {
+		if name, ok := h.o.ModelName(m); ok && name != "" {
+			return name
+		}
+	}
+	return nonEmpty(m, "default model")
+}
+
+// newSessionEffort is the effort new sessions start at ("" for a model
+// that takes none): the one /effort set here, else the model's default.
+func (h *Hub) newSessionEffort() string {
+	def := h.o.Effort
+	if h.o.EffortFor != nil {
+		def = h.o.EffortFor(nonEmpty(h.def.Model, h.o.Model))
+		if def == "" {
+			return ""
+		}
+	}
+	return nonEmpty(h.def.Effort, def)
+}
+
+// newSessionsFull is Claude Code's `New sessions: Opus 5.5 · medium
+// effort` (` · ultracode` when new sessions start in it).
+func (h *Hub) newSessionsFull(sep string) string {
+	return "New sessions: " + h.newSessionModel() + h.newSessionsTail(sep, true)
+}
+
+func (h *Hub) newSessionsTail(sep string, effort bool) string {
+	t := ""
+	if e := h.newSessionEffort(); effort && e != "" {
+		t += sep + e + " effort"
+	}
+	if h.o.Ultracode {
+		t += sep + "ultracode"
+	}
+	return t
+}
+
+// newSessionsText fits the line to w as Claude Code does (`Uf`): the
+// whole line, then without `New sessions: `, then without the effort,
+// then the model cut to w.
+func (h *Hub) newSessionsText(sep string, w int) string {
+	m := h.newSessionModel()
+	for _, c := range []string{h.newSessionsFull(sep), m + h.newSessionsTail(sep, true), m + h.newSessionsTail(sep, false)} {
+		if term.Width(c) <= w {
+			return c
+		}
+	}
+	return term.Truncate(m, max(w, 1))
 }
 
 // movedNotice is Claude Code's line over the list of a hub opened from
