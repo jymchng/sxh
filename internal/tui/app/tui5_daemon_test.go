@@ -97,7 +97,8 @@ func TestLiveTUI5CtrlBPromotes(t *testing.T) {
 	l.waitFor("the shell call to run", func(string) bool { return l.m.runningShellCall() == "call_fg1" })
 	l.key("ctrl+b")
 	l.waitText("Moved on while it runs.")
-	s := l.waitText("Moved to the background (↓ to manage)")
+	// The promoted call folds like any shell call (Claude Code 2.1.341).
+	s := l.waitText("Ran 1 shell command")
 	p := l.m.s.Background().ProcessForCall("call_fg1")
 	if p == nil || !p.Running() {
 		t.Fatalf("no running promoted process: %+v\n%s", p, s)

@@ -498,7 +498,11 @@ func (m *Model) key(b *block) cacheKey {
 			// The row names the background work still running and
 			// yields to "Waiting for N background agents" (REND-13).
 			if isLastTurn(m.s, t) {
-				k.extra = stillRunning(m.s, t) + "/" + itoa(m.s.Agents().RunningBackground())
+				still := ""
+				if !userRecordAfter(m.s, t) {
+					still = stillRunning(m.s, t)
+				}
+				k.extra = still + "/" + itoa(m.s.Agents().RunningBackground())
 				if goalContinues(m.s, t) {
 					k.extra += "/goal" // the summary row is hidden (BG-31)
 				}
