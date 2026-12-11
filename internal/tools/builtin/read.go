@@ -364,14 +364,35 @@ func (r *reader) largeHint(bytes int64, tokens int) string {
 	return " To read it anyway, up to what still fits in your context, call Read again with allow_large: true — only if you genuinely need all of it or the user asked for the whole file."
 }
 
-// estimateTokens is a rough token count of text (about four bytes a
-// token; two for JSON, which tokenizes densely).
+// estimateTokens is Claude Code's rough token count of text: its length
+// in UTF-16 code units (JavaScript's length) over four, two for JSON,
+// which tokenizes densely, rounded half up (Math.round; parity capture
+// read-state, count_tokens refused: 159893 characters give 39973
+// tokens, 100002 give 25001).
 func estimateTokens(s, ext string) int {
 	per := 4
 	if ext == ".json" || ext == ".ipynb" {
 		per = 2
 	}
-	return (len(s) + per - 1) / per
+	return (utf16Len(s) + per/2) / per
+}
+
+// tokensOf is Claude Code's token count of what Read returns: the
+// estimate, and when that is over a quarter of the cap, the provider's
+// count (count_tokens) when it has one, else the estimate again
+// (Claude Code falls back to it when the count fails; an
+// OpenAI-compatible provider has nothing to count with).
+func (r *reader) tokensOf(content, ext string, maxTokens int) int {
+	est := estimateTokens(content, ext)
+	if float64(est) <= float64(maxTokens)/4 {
+		return est
+	}
+	if count := tools.TokenCounterFrom(r.ctx); count != nil {
+		if n, ok := count(r.ctx, content); ok {
+			return n
+		}
+	}
+	return est
 }
 
 // textFile is what a text read saw.
@@ -433,7 +454,7 @@ func (r *reader) text(st os.FileInfo) (tools.Result, error) {
 	banner := ""
 	limit := r.a.Limit
 	partial := false
-	if tokens := estimateTokens(content, ext); tokens > maxTokens {
+	if tokens := r.tokensOf(content, ext, maxTokens); tokens > maxTokens {
 		if !(r.a.Offset <= 1 && r.a.Limit == 0) {
 			return r.fail(fmt.Sprintf("File content (%d tokens) exceeds maximum allowed tokens (%d). Use offset and limit parameters to read specific portions of the file, or search for specific content instead of reading the whole file.%s",
 				tokens, maxTokens, r.largeHint(0, tokens)))
@@ -465,11 +486,11 @@ func (r *reader) text(st os.FileInfo) (tools.Result, error) {
 	if tf.notText != "" {
 		out += "\n\n" + notTextNotice(tf.notText)
 	}
-	if banner != "" {
-		out += "\n\n" + banner
-	}
 	return tools.Result{
 		Output: out,
+		// Claude Code sends the PARTIAL view banner as a system message
+		// after the result (parity capture read-state/partial-view).
+		SystemNote: banner,
 		Data: map[string]any{"path": r.a.Path, "size": len(content), "read": map[string]any{
 			"type": "text", "lines": numLines, "start_line": tf.startLine, "total_lines": tf.totalLines,
 		}},
@@ -479,11 +500,12 @@ func (r *reader) text(st os.FileInfo) (tools.Result, error) {
 // firstPage cuts a whole-file read over the token cap to its first page
 // and writes Claude Code's banner for it.
 func (r *reader) firstPage(tf textFile, content string, tokens, maxTokens int) (string, int, string) {
-	charsPerToken := float64(len(content)) / float64(max(1, tokens))
+	// Claude Code measures in UTF-16 code units (JavaScript's length).
+	charsPerToken := float64(utf16Len(content)) / float64(max(1, tokens))
 	if charsPerToken < 0.5 {
 		charsPerToken = 0.5
 	}
-	est := func(s string) float64 { return float64(len(s)) / charsPerToken }
+	est := func(s string) float64 { return float64(utf16Len(s)) / charsPerToken }
 	lines := tf.lines
 	n := int(float64(len(lines)) * float64(maxTokens) / float64(max(1, tokens)) * 0.85)
 	n = max(1, min(len(lines), n))
@@ -499,7 +521,7 @@ func (r *reader) firstPage(tf textFile, content string, tokens, maxTokens int) (
 	if est(page) > float64(maxTokens) || strings.TrimSpace(page) == "" {
 		cut := max(1, int(float64(maxTokens)*charsPerToken*0.85))
 		for i := 0; i < 6; i++ {
-			page = content[:min(cut, len(content))]
+			page = utf16Prefix(content, cut)
 			if est(page) <= float64(maxTokens) {
 				break
 			}
@@ -516,10 +538,10 @@ func (r *reader) firstPage(tf textFile, content string, tokens, maxTokens int) (
 	var banner string
 	if !byChars && n < tf.totalLines {
 		banner = fmt.Sprintf("[Truncated: PARTIAL view — %s: showing lines 1-%d of %d total (%d tokens, %s). Call Read with offset=%d limit=%d for the next page, or Grep to find a specific section.%s Do NOT answer from this page alone if the answer may be further in the file.]",
-			r.shown, n, tf.totalLines, tokens, capText, n+1, n, hint)
+			r.abs, n, tf.totalLines, tokens, capText, n+1, n, hint)
 	} else {
 		banner = fmt.Sprintf("[Truncated: PARTIAL view — %s: showing the first %d of %d characters (%d tokens, %s); this file has very long lines and cannot be paginated by line. Use Grep to find a specific section, or Read with offset/limit to page through it.%s Do NOT answer from this excerpt alone if the answer may be elsewhere in the file.]",
-			r.shown, len(page), len(content), tokens, capText, hint)
+			r.abs, utf16Len(page), utf16Len(content), tokens, capText, hint)
 	}
 	return page, n, banner
 }

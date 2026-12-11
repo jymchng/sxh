@@ -514,7 +514,10 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		}
 
 		results := make([]providers.ContentBlock, 0, len(uses))
-		var followups []string
+		var followups, notes []string
+		// The tools count tokens with the provider and model of this
+		// call (Read sizes a large file with count_tokens).
+		toolCtx := tools.WithTokenCounter(ctx, tokenCounter(cs.Provider, cs.Request.Model))
 		var batch []ToolBatchCall
 		rejected, deferred := false, false
 		hookStop := ""    // a PostToolUse hook's continue: false
@@ -539,7 +542,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				ch := make(chan toolOutcome, 1)
 				started[k] = ch
 				go func(use providers.ToolUseBlock) {
-					out, err := l.runTool(ctx, hooks, info, use, allowed)
+					out, err := l.runTool(toolCtx, hooks, info, use, allowed)
 					ch <- toolOutcome{out, err}
 				}(uses[k])
 			}
@@ -578,7 +581,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				r := <-ch
 				out, err = r.out, r.err
 			} else {
-				out, err = l.runTool(ctx, hooks, info, use, allowed)
+				out, err = l.runTool(toolCtx, hooks, info, use, allowed)
 			}
 			if err != nil {
 				l.abandonCalls(ctx, tr, uses[i:], "turn aborted: "+err.Error())
@@ -640,6 +643,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			if out.Followup != "" {
 				followups = append(followups, out.Followup)
 			}
+			if out.SystemNote != "" {
+				notes = append(notes, out.SystemNote)
+			}
 		}
 		if deferred {
 			break
@@ -669,6 +675,14 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			results = append(results, providers.TextBlock{Text: f})
 		}
 		messages = append(messages, providers.Message{Role: providers.RoleTool, Blocks: results})
+		// The results' system notes follow them in a mid-conversation
+		// system message (Claude Code's attachment after a tool result).
+		for _, n := range notes {
+			if err := l.commitSystemNote(context.WithoutCancel(ctx), tr, n); err != nil {
+				return "", err
+			}
+			messages = appendSystemText(messages, n)
+		}
 		if rejected {
 			// The user refused a call: Claude Code ends the turn and
 			// records the interruption.
@@ -1034,6 +1048,30 @@ func Announced(items []conversation.Item) map[string]string {
 		}
 	}
 	return out
+}
+
+// tokenCounter counts tokens with prov for model (tools.TokenCounter):
+// nil when prov cannot count.
+func tokenCounter(prov providers.Provider, model string) tools.TokenCounter {
+	if _, ok := prov.(providers.TokenCounter); !ok {
+		return nil
+	}
+	return func(ctx context.Context, text string) (int, bool) {
+		return providers.CountTokens(ctx, prov, model, text)
+	}
+}
+
+// commitSystemNote stores a tool result's system note as an api_system
+// item (no notice kind: it is not a state that is announced again).
+func (l *Loop) commitSystemNote(ctx context.Context, tr TurnRequest, text string) error {
+	item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.APISystem, mustJSON(map[string]any{"text": text}))
+	if err != nil {
+		return nil
+	}
+	if err := l.store.CommitMessage(ctx, tr.SessionID, tr.TurnID, item); err != nil {
+		return fmt.Errorf("agent: persist tool system note: %w", err)
+	}
+	return nil
 }
 
 // appendSystemText adds text to a trailing system message, or appends a

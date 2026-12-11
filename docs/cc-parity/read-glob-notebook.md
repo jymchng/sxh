@@ -24,6 +24,9 @@ Capability strings: `tool_read`, `tool_glob`, `tool_notebook_edit`
 | Default range | whole file within the limits ("reads up to 2000 lines" in the prompt) | same |
 | Size limit | whole-file read over 256 KiB: `File content (<size>) exceeds maximum allowed size (<max>). Use offset and limit parameters …` | same text |
 | Token limit | 25000 tokens: `File content (N tokens) exceeds maximum allowed tokens (25000). …`, or the first page with the `[Truncated: PARTIAL view — …]` banner | same texts; a cut read is a partial read for TOOL-01 |
+| Token count (2.1.341, live) | estimate = Math.round(UTF-16 length / 4), / 2 for JSON and notebooks; at most cap / 4: not counted; otherwise `POST /v1/messages/count_tokens?beta=true` with the session's model, the text (a notebook: its cells JSON) as the one user message and `"tools": []`, betas `claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,token-counting-2024-11-01`; a failed count falls back to the estimate | same on an Anthropic provider; an OpenAI-compatible provider has no count_tokens, so the estimate is used, as Claude Code does when the count fails ([differences](../differences-from-cc.md#read-token-count-on-openai-compatible-providers-2026-12-11)) |
+| First page | lines 1-n, n = floor(lines × cap / tokens × 0.85); one long line: the first floor(characters × cap / tokens × 0.85) UTF-16 units | same |
+| Banner (2.1.341, live) | `[Truncated: PARTIAL view — <absolute path>: …]` as a role `system` message after the tool result (it carries the last cache breakpoint), not in the result | same (`tools.Result.SystemNote`, stored as an `api_system` item); a model that takes no mid-conversation system message gets it as a `<system-reminder>`, as every system message |
 | Line range over the limit | `The requested line range contains over <size> of text, …` | same |
 | `allow_large` | lifts the limits to the room left in the context | lifts them to a fixed 100000 tokens (a tool does not know the room left) |
 | Empty file | `<system-reminder>Warning: the file exists but the contents are empty.</system-reminder>` | same |
@@ -133,5 +136,7 @@ dropped later if the owner wants the tool list identical.
   flag) is not taken.
 - OpenAI-compatible providers get images and PDFs in a user message after
   the tool messages; whether a gateway accepts `file` parts depends on it.
+- OpenAI-compatible providers have no `count_tokens`: Read sizes a large
+  text with the estimate, as Claude Code does when its count fails.
 - Paths in results are relative to the workspace root, not to a shell cwd.
 - `list_directory` exists in sxh and not in Claude Code (above).
