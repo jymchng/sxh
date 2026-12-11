@@ -43,11 +43,11 @@ func TestAddDirInsideLoadsSkillsCommandsAgents(t *testing.T) {
 		}
 	}
 	e := fullEnv(t, map[string]string{
-		".claude/skills/top/SKILL.md":         "---\ndescription: Top.\n---\nTOP-BODY\n",
-		".claude/commands/topcmd.md":          "---\ndescription: Top command.\n---\nTOP-CMD\n",
+		".claude/skills/top/SKILL.md":          "---\ndescription: Top.\n---\nTOP-BODY\n",
+		".claude/commands/topcmd.md":           "---\ndescription: Top command.\n---\nTOP-CMD\n",
 		"sub/.claude/skills/subskill/SKILL.md": "---\ndescription: Sub skill.\n---\nSUB-BODY\n",
-		"sub/.claude/commands/subcmd.md":      "---\ndescription: Sub command.\n---\nSUB-CMD\n",
-		"sub/.claude/agents/subagent.md":      "---\nname: subagent\ndescription: Sub agent.\n---\nYou are sub.\n",
+		"sub/.claude/commands/subcmd.md":       "---\ndescription: Sub command.\n---\nSUB-CMD\n",
+		"sub/.claude/agents/subagent.md":       "---\nname: subagent\ndescription: Sub agent.\n---\nYou are sub.\n",
 	}, nil)
 	ctx := context.Background()
 	if _, err := e.c.WorkspaceTrustSet(ctx, e.ws, true); err != nil {
