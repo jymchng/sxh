@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // TOOL-25: NotebookEdit is Claude Code's NotebookEdit: it needs a read
@@ -21,7 +23,7 @@ func TestNotebookEditLikeClaudeCode(t *testing.T) {
 		return res.Output, res.IsError
 	}
 	// Not read yet.
-	if out, isErr := edit(map[string]any{"path": "nb.ipynb", "cell_id": "c1", "new_source": "x"}); !isErr || out != errNotRead {
+	if out, isErr := edit(map[string]any{"path": "nb.ipynb", "cell_id": "c1", "new_source": "x"}); !isErr || out != tools.ToolUseError(errNotRead) {
 		t.Fatalf("unread: %q", out)
 	}
 	if res := call("Read", map[string]any{"path": "nb.ipynb"}); res.IsError {
@@ -49,7 +51,13 @@ func TestNotebookEditLikeClaudeCode(t *testing.T) {
 			}
 			continue
 		}
-		if out != c.out || isErr != c.isErr {
+		want := c.out
+		if c.isErr {
+			// Refused by its validation, before it ran: Claude Code's
+			// <tool_use_error> tags.
+			want = tools.ToolUseError(c.out)
+		}
+		if out != want || isErr != c.isErr {
 			t.Fatalf("%v:\n got %q (err %v)\nwant %q", c.in, out, isErr, c.out)
 		}
 	}
@@ -89,12 +97,12 @@ func TestNotebookEditLikeClaudeCode(t *testing.T) {
 		t.Fatalf("notebook:\n%s\nwant\n%s", got, want)
 	}
 	// Edit refuses a notebook.
-	if res := call("Edit", map[string]any{"path": "nb.ipynb", "old_string": "top", "new_string": "T"}); !res.IsError || res.Output != errEditNotebook {
+	if res := call("Edit", map[string]any{"path": "nb.ipynb", "old_string": "top", "new_string": "T"}); !res.IsError || res.Output != tools.ToolUseError(errEditNotebook) {
 		t.Fatalf("Edit: %+v", res)
 	}
 	// Changed on disk since the read.
 	touchLater(t, p)
-	if out, isErr := edit(map[string]any{"path": "nb.ipynb", "cell_id": "c1", "new_source": "y"}); !isErr || out != errModifiedSinceRead {
+	if out, isErr := edit(map[string]any{"path": "nb.ipynb", "cell_id": "c1", "new_source": "y"}); !isErr || out != tools.ToolUseError(errModifiedSinceRead) {
 		t.Fatalf("stale: %q", out)
 	}
 	// Markdown from code drops outputs and execution_count.
