@@ -565,7 +565,7 @@ func TestPermissionsDialog(t *testing.T) {
 	d.SetRules(rulesList(), 0)
 	got := plain(d.View(e, 80, 30))
 	for _, want := range []string{"Permissions  Recently blocked   Allow   Ask   Deny   Workspace", "Allow", "Ask", "Deny", "Workspace", "Recently blocked",
-		"sxh won't ask before using allowed tools.", "Mode: acceptEdits", "Search…", "❯ Add a new rule…",
+		"sxh won't ask before using allowed tools.", "⌕ type to search", "❯ Add a new rule…",
 		"Read · config", "Bash(npm test *) · workspace"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in\n%s", want, got)
@@ -584,7 +584,9 @@ func TestPermissionsDialog(t *testing.T) {
 	}
 	act(t, e, d, key("esc"))
 	// Remove: Enter on a removable rule asks (Claude Code's "Delete
-	// allow rule?"), Yes, delete confirms.
+	// allow rule?"), Yes, delete confirms. The header has the focus
+	// first: ↓ moves it to the list.
+	act(t, e, d, key("down"))
 	act(t, e, d, key("down"))
 	act(t, e, d, key("down"))
 	act(t, e, d, key("enter"))
@@ -620,7 +622,7 @@ func TestPermissionsDialog(t *testing.T) {
 	// Add on the Deny tab.
 	act(t, e, d, tea.KeyPressMsg{Code: tea.KeyRight})
 	act(t, e, d, tea.KeyPressMsg{Code: tea.KeyRight})
-	d.cursor = 0
+	act(t, e, d, key("down"))
 	act(t, e, d, key("enter"))
 	if got := plain(d.View(e, 80, 30)); !strings.Contains(got, "Add deny permission rule") || !strings.Contains(got, "e.g., WebFetch or Bash(ls:*)") {
 		t.Fatalf("add:\n%s", got)
@@ -644,6 +646,7 @@ func TestPermissionsDialog(t *testing.T) {
 	// Observers cannot edit; the blocked tab shows its gate.
 	d = NewPermissions(PermissionsOptions{CanEdit: false, Role: "observer"})
 	d.SetRules(rulesList(), 0)
+	act(t, e, d, key("down"))
 	act(t, e, d, key("enter"))
 	if got := plain(d.View(e, 80, 30)); !strings.Contains(got, "needs the approver role (attached as observer)") {
 		t.Fatalf("observer:\n%s", got)
@@ -1169,5 +1172,52 @@ func TestTrustDialogRepository(t *testing.T) {
 	}
 	if (TrustInfo{Path: "/w/r/sub", RepoRoot: "/w/r", RepoTrusted: true}).AsksRepository() {
 		t.Fatal("a trusted repository is asked about")
+	}
+}
+
+// Claude Code 2.1.341's rule tabs (live capture 2026-12-11): the
+// header has the focus (selected tab on the suggestion colour, a dim
+// list pointer, "↓ to navigate"); ↓ moves it to the list (the tab in
+// reverse video, the pointer and the row in the suggestion colour); ↑
+// on the first row goes back; typing searches ("esc to clear",
+// `No rules match "x"`).
+func TestPermissionsFocusAsClaudeCode(t *testing.T) {
+	s := state.New()
+	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}})
+	e := env(s, "permission_rules")
+	d := NewPermissions(PermissionsOptions{CanEdit: true, Workspace: "/w"})
+	d.SetRules(rulesList(), 0)
+	got := plain(d.View(e, 80, 30))
+	if !strings.Contains(got, "↓ to navigate · ←/→ to switch · / to search · esc to close") || !d.header {
+		t.Fatalf("header focus:\n%s", got)
+	}
+	act(t, e, d, key("down"))
+	got = plain(d.View(e, 80, 30))
+	if d.header || !strings.Contains(got, "←/→ to switch · / to search · enter to select · esc to close") {
+		t.Fatalf("list focus:\n%s", got)
+	}
+	act(t, e, d, key("up"))
+	if !d.header {
+		t.Fatal("↑ on the first row: header")
+	}
+	for _, r := range "zzz" {
+		act(t, e, d, key(string(r)))
+	}
+	got = plain(d.View(e, 80, 30))
+	if !d.typing || !strings.Contains(got, "⌕ zzz") || !strings.Contains(got, `No rules match "zzz"`) || !strings.Contains(got, "esc to clear") || strings.Contains(got, "Add a new rule") {
+		t.Fatalf("typing:\n%s", got)
+	}
+}
+
+// Claude Code 2.1.341 (live, plan mode): once auto mode is available the
+// Allow tab says its rules off in auto mode are not listed, in any mode.
+func TestPermissionsAllowIntroWithAutoMode(t *testing.T) {
+	s := state.New()
+	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}})
+	e := env(s, "permission_rules")
+	d := NewPermissions(PermissionsOptions{CanEdit: true, Workspace: "/w", AutoMode: true})
+	d.SetRules(rulesList(), 0)
+	if got := plain(d.View(e, 100, 30)); !strings.Contains(got, "sxh won't ask for these. Rules off in auto mode aren't listed.") {
+		t.Fatalf("allow intro:\n%s", got)
 	}
 }

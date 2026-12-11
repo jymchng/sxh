@@ -152,10 +152,20 @@ func Para(env dialogs.Env, text string, w, margin int, tok theme.Token) []string
 // Columns renders label/value rows with the labels padded to a common
 // width ("  Version:       0.1.0"). An empty pair is a blank row.
 func Columns(env dialogs.Env, rows [][2]string, w, margin int) []string {
+	return columns(env, rows, w, margin, 2, false)
+}
+
+// BoldColumns is Columns as Claude Code 2.1.341 draws its /mcp details:
+// bold "Label:" and the values two cells after the longest one.
+func BoldColumns(env dialogs.Env, rows [][2]string, w, margin int) []string {
+	return columns(env, rows, w, margin, 3, true)
+}
+
+func columns(env dialogs.Env, rows [][2]string, w, margin, gap int, bold bool) []string {
 	labelW := 0
 	for _, r := range rows {
 		if r[0] != "" {
-			labelW = max(labelW, term.Width(r[0])+2)
+			labelW = max(labelW, term.Width(r[0])+gap)
 		}
 	}
 	labelW = min(labelW, max(w/2, 12))
@@ -167,6 +177,9 @@ func Columns(env dialogs.Env, rows [][2]string, w, margin int) []string {
 			continue
 		}
 		label := term.PadRight(r[0]+":", labelW)
+		if bold {
+			label = theme.Spec{Bold: true}.Render(r[0]+":") + strings.Repeat(" ", max(labelW-term.Width(r[0])-1, 1))
+		}
 		avail := w - margin - labelW
 		val := r[1]
 		lines := []string{val}

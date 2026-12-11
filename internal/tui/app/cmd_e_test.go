@@ -153,7 +153,7 @@ func TestScrollSpeedDialog(t *testing.T) {
 	scrollEnv(t, map[string]string{"TERM_PROGRAM": "ghostty"})
 	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
 	f.command("/scroll-speed")
-	f.mustContain("Scroll speed", "Speed: 1 line per notch (auto)", "Terminal  Ghostty · ", "Scroll to feel it")
+	f.mustContain("Scroll speed", "Speed: 1 line per notch (auto)", "Terminal:  Ghostty · ", "Scroll to feel it")
 	f.key("right")
 	f.mustContain("Speed: 2 lines per notch (auto is 1)")
 	if b := f.m.scrollBase(); b != 2 {
@@ -304,7 +304,9 @@ func TestInsightsProgressAndCancel(t *testing.T) {
 func TestPowerup(t *testing.T) {
 	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
 	f.command("/powerup")
-	f.mustContain("Power-ups", "0/10 done", "Each power-up teaches one thing sxh can do", "Talk to your codebase", "@ files, line refs", "Dial the model")
+	f.mustContain("Power-ups", "0/10 done", "Each power-up teaches one thing sxh can do", "Talk to your codebase", "@ files, line refs", "Dial the model",
+		// Claude Code 2.1.341 (live): the aligned tagline column and the hint.
+		"❯ ◯ Talk to your codebase        @ files, line refs", "◯ Undo anything                /rewind, esc twice", "↑/↓ to navigate · enter to view · esc to close")
 	f.key("enter")
 	f.mustContain("Talk to your codebase", "The model reads it", "◐ demo", "what does", "enter to mark done · esc to go back")
 	f.advance(powerup.FrameEvery)

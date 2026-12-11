@@ -10,15 +10,15 @@
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mMemory[m
 
-    Auto-memory              [38;5;246mon[m
+  [38;5;246m❯[m Auto-memory  on
 
-  [38;5;153m❯[m [38;5;153mUser instructions      [m  [38;5;246mSaved in ~/.sxh/AGENTS.md[m
-    Project instructions     [38;5;246mChecked in at ./AGENTS.md[m
-    L ./docs/style.md        [38;5;246m@-imported[m
-      L ./docs/naming.md     [38;5;246m@-imported[m
+    User instructions      [38;5;246mSaved in ~/.sxh/AGENTS.md[m
+  [38;5;153m❯[m [38;5;153mProject instructions[m   [38;5;246mChecked in at ./AGENTS.md[m
+    L ./docs/style.md      [38;5;246m@-imported[m
+    · L ./docs/naming.md   [38;5;246m@-imported[m
     ./CLAUDE.local.md
     Open auto-memory folder
 
-  Learn more: https://github.com/jymchng/sxh/blob/main/docs/protocol/memory.md
+  [38;5;246mLearn more: https://github.com/jymchng/sxh/blob/main/docs/protocol/memory.md[m
 
   [38;5;246m↑/↓ to navigate · enter to select · esc to close[m

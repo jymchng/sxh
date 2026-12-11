@@ -394,18 +394,25 @@ func (d *Dialog) listBody(env dialogs.Env, w int) []string {
 		out = append(out, kit.Para(env, "Each power-up teaches one thing sxh can do that most people miss. Open one, read it, try it, mark it done.", w, ccdlg.Margin, theme.Subtle)...)
 	}
 	out = append(out, "")
+	// Claude Code 2.1.341 (live): "❯ ◯ Title" with the taglines in a dim
+	// column three cells after the longest title.
+	col := 0
+	for _, l := range Lessons {
+		col = max(col, term.Width(l.Title))
+	}
+	col += 3
 	for i, l := range Lessons {
-		icon := th.Render(theme.Subtle, "○")
+		icon := th.Render(theme.Subtle, "◯")
 		if d.done[l.ID] {
 			icon = th.Render(theme.Success, env.Glyphs.Check)
 		}
 		marker := "  "
-		title := l.Title
+		title := term.PadRight(l.Title, col)
 		if i == d.cursor {
 			marker = th.Render(theme.Suggestion, env.Glyphs.Prompt) + " "
-			title = th.Render(theme.Suggestion, title)
+			title = th.Render(theme.Suggestion, l.Title) + strings.Repeat(" ", col-term.Width(l.Title))
 		}
-		out = append(out, kit.Margin(ccdlg.Margin-1)+marker+icon+" "+title+th.Render(theme.Subtle, " · "+l.Tagline))
+		out = append(out, term.Truncate(kit.Margin(ccdlg.Margin)+marker+icon+" "+title+th.Render(theme.Subtle, l.Tagline), w))
 	}
 	if !d.burstAt.IsZero() {
 		out = append(out, d.confetti(env)...)
@@ -464,7 +471,7 @@ func (d *Dialog) hint() string {
 	if d.open >= 0 {
 		return "enter to mark done · esc to go back"
 	}
-	return "enter to view · esc to close"
+	return "↑/↓ to navigate · enter to view · esc to close"
 }
 
 func (d *Dialog) body(env dialogs.Env, w int) []string {

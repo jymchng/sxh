@@ -16,8 +16,6 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
-	"github.com/sxh-io/sxh/internal/tui/term"
-	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // Questions and plan approval (PLAN-03, PLAN-04, PLAN-06, PLAN-07;
@@ -337,21 +335,6 @@ func (m *Model) seedInteractions() tea.Cmd {
 	}
 }
 
-// planningHeader is the "Planning: <plan file>" row above the composer
-// while the session is in plan mode (PLAN-02).
-func (m *Model) planningHeader() string {
-	if m.s.PermissionMode() != ModePlan {
-		return ""
-	}
-	label := m.th.Render(theme.ModePlan, "Planning")
-	path := state.PlanFileOf(m.s).Path
-	if path == "" {
-		return "  " + label
-	}
-	path = term.Sanitize(term.HomeRel(path, m.o.Term.Home), term.Inline)
-	return "  " + label + m.th.Render(theme.Subtle, ": "+path)
-}
-
 func init() {
 	RegisterUpdateHook(func(m *Model, msg tea.Msg) tea.Cmd {
 		// A pane the user closed stays closed while its request waits
@@ -377,17 +360,8 @@ func init() {
 		return tea.Batch(cmds...)
 	})
 
-	RegisterLiveSection(LiveSection{Name: "planning", Priority: 30, Render: func(m *Model, w int, o LiveOpts) []string {
-		h := m.planningHeader()
-		if h == "" || o.PaneOpen {
-			return nil
-		}
-		h = term.Truncate(h, w)
-		if o.Spinner {
-			return []string{"", h}
-		}
-		return []string{h, ""}
-	}})
+	// Claude Code 2.1.341 (live) draws no "Planning: <plan file>" row
+	// above the composer: the footer's "⏸ plan mode on" says it.
 
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {

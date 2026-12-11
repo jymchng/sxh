@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -191,8 +192,18 @@ func RangeLine(env dialogs.Env, chosen int) string {
 	return "  " + strings.Join(parts, kit.Dim(env, " · "))
 }
 
-// StatsLines renders the Stats tab: Claude Code's Overview, then its
-// Models view below it (sxh shows both in one scrolling page).
+// ModelName is a model as Claude Code's Stats names it: "Sonnet 5.5" for
+// a Claude model id, else the id.
+func ModelName(id string) string {
+	if cm, ok := ccprompt.LookupClaudeModel(id); ok {
+		return cm.Name
+	}
+	return kit.Clean(id)
+}
+
+// StatsLines renders the Stats tab's Overview: the heatmap, the range
+// line and the facts (Claude Code 2.1.341 puts Models on its own sub-tab:
+// ModelsLines).
 func StatsLines(env dialogs.Env, v StatsView, w int) []string {
 	u := v.Usage
 	st := u.Stats
@@ -209,7 +220,7 @@ func StatsLines(env dialogs.Env, v StatsView, w int) []string {
 	out = append(out, RangeLine(env, v.Range), "")
 	fav := ""
 	if st.FavoriteModel != nil {
-		fav = kit.Clean(st.FavoriteModel.Model)
+		fav = ModelName(st.FavoriteModel.Model)
 	}
 	out = append(out, pair(cell(env, "Favorite model", fav, "", true), cell(env, "Total tokens", kit.Tokens(st.TotalTokens), "", false)), "")
 	longest := ""
@@ -237,8 +248,16 @@ func StatsLines(env dialogs.Env, v StatsView, w int) []string {
 		out = append(out, "")
 		out = append(out, kit.Para(env, v.Fact, w, 2, theme.Suggestion)...)
 	}
-	out = append(out, "", "  "+bold("Models"), "")
-	return append(out, modelsLines(env, u, w)...)
+	return out
+}
+
+// ModelsLines is the Models sub-tab: the range line, then Claude Code's
+// Models view.
+func ModelsLines(env dialogs.Env, v StatsView, w int) []string {
+	if v.Usage.Stats == nil {
+		return []string{"  " + kit.Dim(env, "Stats aren't available on this daemon")}
+	}
+	return append([]string{RangeLine(env, v.Range), ""}, modelsLines(env, v.Usage, w)...)
 }
 
 // modelsLines is Claude Code's Models view (wa): the "Tokens per day"
@@ -263,8 +282,9 @@ func modelsLines(env dialogs.Env, u *StatsUsage, w int) []string {
 		total += tot(m)
 	}
 	for _, m := range models {
+		// Claude Code 2.1.341 (live): "● Sonnet 5.5 (100%)".
 		out = append(out,
-			"  "+bold(kit.Clean(m.Model))+" "+kit.Dim(env, kit.Percent(tot(m), total)),
+			"  "+env.Glyphs.Bullet+" "+bold(ModelName(m.Model))+kit.Dim(env, " ("+kit.Percent(tot(m), total)+")"),
 			"  "+kit.Dim(env, fmt.Sprintf("  In: %s · Out: %s", kit.Tokens(m.Input), kit.Tokens(m.Output))),
 			"  "+kit.Dim(env, fmt.Sprintf("  Cache: %s read · %s write", kit.Tokens(m.CacheRead), kit.Tokens(m.CacheWrite))))
 	}
@@ -323,6 +343,7 @@ func Heatmap(env dialogs.Env, st *Stats, w int, now time.Time) []string {
 	start := weekStart.AddDate(0, 0, -(weeks-1)*7)
 	grid := make([][]string, 7)
 	var months []time.Month
+	var at []int // the week each month starts in
 	last := time.Month(0)
 	day := start
 	for j := 0; j < weeks; j++ {
@@ -333,7 +354,10 @@ func Heatmap(env dialogs.Env, st *Stats, w int, now time.Time) []string {
 				continue
 			}
 			if z == 0 && day.Month() != last {
-				months = append(months, day.Month())
+				if j > 0 {
+					months = append(months, day.Month())
+					at = append(at, j)
+				}
 				last = day.Month()
 			}
 			grid[z] = append(grid[z], shade(level(byDate[day.Format("2006-01-02")])))
@@ -341,11 +365,17 @@ func Heatmap(env dialogs.Env, st *Stats, w int, now time.Time) []string {
 		}
 	}
 	var out []string
-	each := weeks / max(len(months), 1)
+	// Claude Code 2.1.341 (live): each month's name over the week it
+	// starts in ("Jan Feb Mar  Apr"), none for the month the grid opens
+	// in, a name that would touch the previous one left out.
 	var hdr strings.Builder
-	for _, mo := range months {
-		name := mo.String()[:3]
-		hdr.WriteString(name + strings.Repeat(" ", max(each-len(name), 0)))
+	col := 0
+	for i, mo := range months {
+		if at[i] < col {
+			continue
+		}
+		hdr.WriteString(strings.Repeat(" ", at[i]-col) + mo.String()[:3])
+		col = at[i] + 4
 	}
 	out = append(out, "    "+strings.TrimRight(hdr.String(), " "))
 	names := []string{"   ", "Mon", "   ", "Wed", "   ", "Fri", "   "}

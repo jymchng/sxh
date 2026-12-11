@@ -6,11 +6,13 @@ package usageview
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // Context is the session.context result (BE-B, docs/protocol/history.md §2).
@@ -133,8 +135,9 @@ func plural(n int64, one, many string) string {
 	return fmt.Sprintf("%d %s", n, many)
 }
 
-// SessionBlock is Claude Code 2.1.337's Session block of the Usage tab
-// (But): plain lines, labels padded to 23 columns, shown dim.
+// SessionBlock is Claude Code's Session block of the Usage tab (But):
+// plain lines, labels padded to 23 columns (the app draws them as Claude
+// Code 2.1.341 does: see Styled).
 //
 //	Estimated cost:        $0.0092
 //	Total duration (API):  4s
@@ -167,7 +170,9 @@ func SessionBlock(u Usage) []string {
 	if len(notes) > 0 {
 		cost += " (" + strings.Join(notes, "; ") + ")"
 	}
-	changes := "not reported"
+	// No edit yet: Claude Code 2.1.341 (live) says "0 lines added, 0
+	// lines removed".
+	changes := "0 lines added, 0 lines removed"
 	if u.LinesAdded != nil || u.LinesRemoved != nil {
 		var a, r int64
 		if u.LinesAdded != nil {
@@ -383,6 +388,32 @@ func LimitLines(ls []state.RateLimit, now time.Time, resetTime func(at, now time
 
 // SpendLimit is Claude Code's line when no spend limit is known.
 const SpendLimit = "Spend limit · Shown once your gateway reports one"
+
+// sessionLabel matches a Session block row: a label at the margin, its
+// colon and the padding before the value.
+var sessionLabel = regexp.MustCompile(`^([A-Z][^:]{0,40}:)( +)(.*)$`)
+
+// Styled draws the Session block rows as Claude Code 2.1.341 (live): the
+// label bold, the value in the default colour at the column two cells
+// after the longest label; other rows unchanged.
+func Styled(lines []string) []string {
+	col := 0
+	for _, l := range lines {
+		if m := sessionLabel.FindStringSubmatch(l); m != nil {
+			col = max(col, len([]rune(m[1]))+2)
+		}
+	}
+	out := make([]string, 0, len(lines))
+	for _, l := range lines {
+		m := sessionLabel.FindStringSubmatch(l)
+		if m == nil {
+			out = append(out, l)
+			continue
+		}
+		out = append(out, theme.Spec{Bold: true}.Render(m[1])+strings.Repeat(" ", col-len([]rune(m[1])))+m[3])
+	}
+	return out
+}
 
 // Window is the auto-compact window in force, which Claude Code's
 // /context measures the context against ("23.1k/400k tokens" for Opus

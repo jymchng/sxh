@@ -6,7 +6,6 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
-	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 )
 
 func scriptFast(l *daemonlink.FakeLink) {
@@ -135,18 +134,13 @@ func TestFastRecords(t *testing.T) {
 	wantRecord(t, f, "fast", "", "Fast mode unchanged (cancelled)", "system", false)
 }
 
-// /vim is Claude Code's hidden redirect stub: Settings on Config under
-// the suggestion line, recorded on close.
-func TestVimRedirectRecord(t *testing.T) {
+// Claude Code 2.1.341 (live) has no /vim: `∷ Unknown command: /vim`.
+// Editor mode is the Config tab's row.
+func TestVimIsUnknown(t *testing.T) {
 	f := newTUI4Fixture(t, withRecords(nil), recFeatures...)
 	f.command("/vim")
-	f.mustContain("/vim moved → Editor mode in /config", "Editor mode")
-	if f.topID() != cfgdlg.ID {
-		t.Fatalf("/vim top %q", f.topID())
-	}
-	f.key("esc")
-	wantRecord(t, f, "vim", "", "/vim moved → Editor mode in /config", "", false)
-	if c, _ := commands.Lookup("vim"); c == nil || !c.Hidden || c.Description != "Editor mode moved to /config" {
+	f.mustContain("Unknown command: /vim")
+	if c, _ := commands.Lookup("vim"); c != nil {
 		t.Fatalf("vim command %+v", c)
 	}
 }

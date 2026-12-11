@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	skillsdlg "github.com/sxh-io/sxh/internal/tui/dialogs/skills"
 	"regexp"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -207,6 +209,10 @@ var midTurnDismissals = map[string]string{
 	"help":        "Help dialog dismissed",
 	"hooks":       "Hooks dialog dismissed",
 	"permissions": "Permissions dialog dismissed",
+	// /workflows (live 2.1.341: nothing when no turn runs).
+	dialogs.WorkflowsID: "Dynamic workflows dialog dismissed",
+	// /skills closed unchanged (live 2.1.341: nothing when no turn runs).
+	skillsdlg.ID: "Skills dialog dismissed",
 }
 
 // settingsDismissed is the Settings dialog's dismissal text by the
@@ -540,6 +546,11 @@ func localCommandBlock(lc localCommand, c transcript.RenderCtx) []string {
 	avail := max(c.W-transcript.ResultIndent, 1)
 	dim := !failed && dimRecords[lc.Command] != nil && dimRecords[lc.Command](text)
 	style := styleRecords[lc.Command]
+	if !failed && !dim && style == nil && lc.Display != "displayOnly" {
+		// Claude Code renders the output with its Markdown component:
+		// inline code, bold and italics styled, the lines as written.
+		return append(out, transcript.ResultRows(c, transcript.CommandOutputLines(text, avail, c.O))...)
+	}
 	var rows []string
 	for _, ln := range strings.Split(text, "\n") {
 		if style != nil && !failed && !dim {

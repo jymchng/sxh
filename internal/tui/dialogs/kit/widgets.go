@@ -67,6 +67,21 @@ func (b *SearchBox) View(env dialogs.Env, w int, focused bool) []string {
 	return box
 }
 
+// ViewLine is Claude Code 2.1.341's one-row search field (the /resume
+// and /permissions lists): "⌕ type to search" dim while empty; the glyph
+// in the suggestion colour, the query and a reverse-video caret while it
+// has the focus and a query; the query dim otherwise.
+func (b *SearchBox) ViewLine(env dialogs.Env, w int, focused bool) string {
+	g, th := env.Glyphs, env.Theme
+	switch {
+	case b.Query == "":
+		return "  " + Dim(env, term.Truncate(g.Search+" type to search", max(w-2, 1)))
+	case focused:
+		return "  " + term.Truncate(th.Render(theme.Suggestion, g.Search)+" "+b.Query+theme.Spec{Reverse: true}.Render(" "), max(w-2, 1))
+	}
+	return "  " + Dim(env, term.Truncate(g.Search+" "+b.Query, max(w-2, 1)))
+}
+
 // Match reports whether every whitespace-separated word of q occurs in s
 // (case-insensitive).
 func Match(q, s string) bool {

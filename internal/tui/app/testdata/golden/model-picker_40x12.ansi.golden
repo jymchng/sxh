@@ -2,11 +2,11 @@
   [1mSelect model[m
 
   [38;5;231mgateway[m[38;5;246m · default provider[m
-    2. gpt-6-luna ✔     [38;5;246m1m context[m
+    [38;5;246m2. [m[38;5;114mgpt-6-luna[m [38;5;114m✔[m     [38;5;246m1m context[m
 
   [38;5;231manthropic[m
-  [38;5;153m❯[m [38;5;153m3. claude-opus-5-5  [m[38;5;246mOpus 5.5 · 200k[m
+  [38;5;153m❯[m [38;5;246m3. [m[38;5;153mclaude-opus-5-5[m  [38;5;246mOpus 5.5 · 200k[m
 
-  [38;5;179m● High effort[m [38;5;246m←/→ to adjust[m
+  [38;5;179m●[m[38;5;246m High effort ←/→ to adjust[m
 
-  [38;5;246ms to use this session only · enter to [m
+  [38;5;246m↑/↓ to navigate · s to use this sessio[m

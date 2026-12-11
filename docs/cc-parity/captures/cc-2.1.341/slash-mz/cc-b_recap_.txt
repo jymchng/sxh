@@ -1,0 +1,50 @@
+      /plugin install <plugin> - Install a plugin
+      /plugin install <plugin>@<market> - Install plugin from marketplace
+      /plugin install <plugin> --marketplace <source> - Install plugin from a marketplace source, adding it first
+
+     Management:
+      /plugin list [--enabled|--disabled] - List installed plugins
+      /plugin manage [plugin] - Manage installed plugins
+      /plugin directory [query] - Search the Anthropic Directory in Discover
+      /plugin enable <plugin> - Turn on a plugin
+      /plugin disable <plugin> - Turn off a plugin
+      /plugin configure <plugin> - Set plugin options
+      /plugin uninstall <plugin> - Uninstall a plugin
+
+     Marketplaces:
+      /plugin marketplace - Manage marketplaces
+      /plugin marketplace add - Add a marketplace
+      /plugin marketplace add <path/url> - Add marketplace directly
+      /plugin marketplace update - Update marketplaces
+      /plugin marketplace update <name> - Update one marketplace
+      /plugin marketplace remove - Remove a marketplace
+      /plugin marketplace remove <name> - Remove one marketplace
+      /plugin marketplace list - List all marketplaces
+
+     Validation:
+      /plugin validate <path> - Validate a manifest file or directory
+      /plugin tag [path] [--push] [--dry-run] [-f] - Create a release tag for the plugin
+
+     Other:
+      /plugin - Open the plugin menu
+      /plugin help - Show this help
+      /plugins - Same as /plugin
+
+❯ /model
+  ⎿  Kept model as gpt-6-luna
+
+❯ /memory
+  ⎿  Opened ~/.claude/CLAUDE.md
+
+     ▎ To use a different editor, set the $EDITOR or $VISUAL environment variable.
+
+❯ /memory
+  ⎿  Closed memory
+
+❯ /model
+
+  ❯ /recap                      Generate a one-line session recap now
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /recap
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

@@ -1,0 +1,50 @@
+[38;5;246m  ⎿  [39mNo MCP servers loaded. If you just added one, restart Claude Code. If you declined a project's server, run [38;5;153mclaude mcp reset-project-choices[39m first. [38;5;153mclaude [39m
+     [38;5;153mdoctor[39m finds config problems. To add one, run [38;5;153mclaude mcp --help[39m or see ]8;id=c415zw;https://code.claude.com/docs/en/mcp\https://code.claude.com/docs/en/mcp]8;;\
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSettings[0m  Status   Config  [1m[38;5;16m[48;5;153m Usage [0m  Stats
+
+  [1mSession[0m
+  [1mEstimated cost:[0m         $0.0000
+  [1mTotal duration (API):[0m   0s
+  [1mTotal duration (wall):[0m  54m 19s
+  [1mTotal code changes:[0m     0 lines added, 0 lines removed
+  [1mUsage:[0m                  0 input, 0 output, 0 cache read, 0 cache write
+
+  [38;5;246m←/→ to switch · esc to close[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

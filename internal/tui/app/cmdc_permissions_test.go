@@ -41,6 +41,7 @@ func TestPermissionsChangesAreOneRecord(t *testing.T) {
 
 	f.command("/permissions")
 	f.mustContain("sxh won't ask before using allowed tools.", "❯ Add a new rule…", "WebFetch · Project settings")
+	f.key("down") // the header has the focus first (Claude Code 2.1.341)
 	f.key("enter")
 	f.mustContain("Add allow permission rule", "e.g., WebFetch or Bash(ls:*)")
 	f.typeText("Bash(npm test *)")

@@ -22,18 +22,18 @@
   5 servers
 
     Project MCPs (/home/dev/src/calc/.mcp.json)
-    ⚠ db                 needs approval
-  ❯ ✔ test               2 tools
+    ⚠ db   needs approval
+  ❯ ✔ test   2 tools
 
     User MCPs (config:mcp.servers)
-    ✘ github             retrying
+    ✘ github
     ◯ notes
 
     Plugin MCPs (/plugin to manage)
-    ◯ plugin_toolkit_db  not started
+    ◯ plugin_toolkit_db   not started
 
   Problems
-    ⚠ 1 problem          files sxh-daemon could not load
+    ⚠ 1 problem   files sxh-daemon could not load
 
   Learn more: https://github.com/jymchng/sxh/blob/main/docs/extensions.md#mcp-servers
 

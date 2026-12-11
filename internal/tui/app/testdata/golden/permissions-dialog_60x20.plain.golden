@@ -4,15 +4,15 @@
 
 
 
+
+
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Permissions  Recently blocked   Allow   Ask   Deny   Work…
 
   sxh won't ask before using allowed tools.
-  Mode: default
 
-  ╭────────────────────────────────────────────────────────╮
-  │ ⌕ Search…                                              │
-  ╰────────────────────────────────────────────────────────╯
+  ⌕ type to search
+
   ❯ Add a new rule…
     Read · config
     Bash(npm test *) · workspace

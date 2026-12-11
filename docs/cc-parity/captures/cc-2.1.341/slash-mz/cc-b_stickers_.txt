@@ -1,0 +1,50 @@
+
+  ⎿  Couldn't generate a name: no conversation yet. Usage: /rename <name>
+
+❯ /resume foo
+  ⎿  Session foo was not found.
+
+❯ /subtask
+  ⎿  Usage: /subtask <task>
+
+❯ /tui
+  ⎿  Current renderer: fullscreen. Usage: /tui <classic|fullscreen>
+
+❯ /tui foo
+  ⎿  Unknown renderer "foo". Usage: /tui <classic|fullscreen>
+
+❯ /tui fullscreen
+  ⎿  Already using the fullscreen renderer.
+
+∷ Auto mode lets Claude handle permission prompts automatically — Claude checks each tool call for risky actions and prompt injection before executing.
+  Actions Claude identifies as safe are executed, while actions Claude identifies as risky are blocked and Claude may try a different approach. Ideal
+  for long-running tasks. Sessions are slightly more expensive. Claude can make mistakes that allow harmful commands to run, it's recommended to only
+  use in isolated environments. Shift+Tab to change mode.
+
+❯ /sandbox exclude
+  ⎿  Nothing excluded. Add a pattern, like /sandbox exclude "npm run test:*"
+
+❯ /sandbox foo
+  ⎿  Unknown subcommand "foo". Available: exclude
+
+∷ Unknown command: /version
+
+∷ Unknown command: /stop. Did you mean /loop?
+
+∷ /skill-doctor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+
+∷ Unknown command: /session
+
+❯ /mobile
+
+❯ /radio
+  ⎿  Couldn't open the browser. Listen at: https://clau.de/radio
+
+❯ /stickers
+  ⎿  Claude Code sticker pack
+     All claimed for now. Thanks for the love.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

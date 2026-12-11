@@ -165,10 +165,19 @@ func (p *Picker) SetSessions(list []Session) {
 }
 
 func (p *Picker) sortAll(list []Session) {
+	// Claude Code 2.1.341 (live) stays on the project when it has no
+	// session to resume, even when other projects have some: "No
+	// sessions in this project yet", ctrl+a shows them.
 	sort.SliceStable(p.all, func(i, j int) bool { return p.all[i].UpdatedAt.After(p.all[j].UpdatedAt) })
-	if len(p.visible()) == 0 && len(list) > 0 && p.o.Query == "" {
-		p.filter = FilterAll // nothing here: show every workspace
+}
+
+// branchOf is the branch a session is listed under: Claude Code
+// 2.1.341 (live) names it HEAD outside a git repository.
+func branchOf(name string) string {
+	if name == "" {
+		return "HEAD"
 	}
+	return name
 }
 
 // Archived marks a session archived after the daemon archived it.
@@ -247,6 +256,10 @@ func (p *Picker) filteredWith(archived bool) []Session {
 		if (isArchived(s) && !archived) || strings.EqualFold(s.Status, "DELETED") || s.Kind == "subagent" {
 			continue
 		}
+		if s.ID == p.o.Current && p.o.Current != "" {
+			// Claude Code 2.1.341 (live) leaves the current session out.
+			continue
+		}
 		switch p.filter {
 		case FilterWorkspace:
 			if !sameDir(s.WorkspacePath, p.o.Workspace) {
@@ -257,7 +270,7 @@ func (p *Picker) filteredWith(archived bool) []Session {
 				continue
 			}
 		}
-		if p.branch && p.o.Branch != "" && s.BranchName() != p.o.Branch {
+		if p.branch && branchOf(s.BranchName()) != branchOf(p.o.Branch) {
 			continue
 		}
 		if q := p.search.Query; q != "" && !kit.Match(q, s.Name+" "+s.ID+" "+s.WorkspacePath+" "+s.BranchName()+" "+s.Preview) {
@@ -338,10 +351,6 @@ func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 	case ActWorktrees:
 		p.setFilter(FilterWorktrees, FilterWorkspace)
 	case ActBranch:
-		if p.o.Branch == "" {
-			p.notice = "the current branch is not known"
-			return true, nil
-		}
 		p.branch = !p.branch
 		p.cur, p.offset = 0, 0
 	case ActRename:
@@ -478,9 +487,13 @@ func (p *Picker) heading(env dialogs.Env) string {
 	case FilterWorktrees:
 		return "Worktrees of " + term.HomeRel(p.o.Workspace, p.o.Home)
 	}
-	h := term.HomeRel(p.o.Workspace, p.o.Home)
+	// Claude Code 2.1.341 (live) names the project by its folder.
+	h := filepath.Base(filepath.Clean(p.o.Workspace))
+	if p.o.Workspace == "" {
+		h = ""
+	}
 	if p.branch {
-		h += " · " + p.o.Branch
+		h += " · " + branchOf(p.o.Branch)
 	}
 	return h
 }
@@ -490,9 +503,7 @@ func (p *Picker) meta(env dialogs.Env, s Session) string {
 	if a := kit.Age(env.Now, s.UpdatedAt); a != "" {
 		parts = append(parts, a)
 	}
-	if b := s.BranchName(); b != "" {
-		parts = append(parts, kit.Clean(b))
-	}
+	parts = append(parts, kit.Clean(branchOf(s.BranchName())))
 	if s.SizeBytes != nil {
 		parts = append(parts, kit.Bytes(*s.SizeBytes))
 	}
@@ -512,9 +523,6 @@ func (p *Picker) meta(env dialogs.Env, s Session) string {
 	if p.filter != FilterWorkspace && !sameDir(s.WorkspacePath, p.o.Workspace) {
 		parts = append(parts, term.HomeRel(s.WorkspacePath, p.o.Home))
 	}
-	if s.ID == p.o.Current {
-		parts = append(parts, "current")
-	}
 	return strings.Join(parts, " · ")
 }
 
@@ -523,7 +531,7 @@ func statusWord(s Session) string {
 		return "running"
 	}
 	switch strings.ToUpper(s.Status) {
-	case "", "ACTIVE", "IDLE":
+	case "", "ACTIVE", "IDLE", "CREATED":
 		return ""
 	case "PAUSED":
 		return "paused"
@@ -553,28 +561,31 @@ func (p *Picker) hint() string {
 	if p.renaming != "" {
 		return "esc to cancel"
 	}
-	// Claude Code 2.1.337's picker hints (kLo).
+	// Claude Code 2.1.341's picker hints (live): preview and resume lead
+	// when a session has the focus; ctrl+w only when there are worktree
+	// sessions.
 	parts := []string{}
+	s, ok := p.focused()
+	if ok {
+		parts = append(parts, "space to preview", "enter to resume")
+	}
 	if p.filter == FilterAll {
 		parts = append(parts, "ctrl+a to only show current repo")
 	} else {
 		parts = append(parts, "ctrl+a to show all projects")
 	}
-	if p.o.Branch != "" {
-		if p.branch {
-			parts = append(parts, "ctrl+b to show all branches")
-		} else {
-			parts = append(parts, "ctrl+b to only show current branch")
-		}
+	if p.branch {
+		parts = append(parts, "ctrl+b to show all branches")
+	} else {
+		parts = append(parts, "ctrl+b to only show current branch")
 	}
 	if p.filter == FilterWorktrees {
 		parts = append(parts, "ctrl+w to only show current worktree")
-	} else {
+	} else if p.hasWorktrees() {
 		parts = append(parts, "ctrl+w to show all worktrees")
 	}
-	s, ok := p.focused()
 	if ok {
-		parts = append(parts, "space to preview", "ctrl+r to rename")
+		parts = append(parts, "ctrl+r to rename")
 		if p.o.CanArchive && !isArchived(s) && s.ID != p.o.Current {
 			parts = append(parts, "ctrl+e to archive")
 		}
@@ -595,6 +606,16 @@ func (p *Picker) hint() string {
 		parts = append(parts, "esc to close")
 	}
 	return strings.Join(parts, " · ")
+}
+
+// hasWorktrees reports a session in a worktree of this workspace.
+func (p *Picker) hasWorktrees() bool {
+	for _, s := range p.all {
+		if s.Metadata["worktree_path"] != "" && (s.Metadata["worktree_repo"] == "" || sameDir(s.Metadata["worktree_repo"], p.o.Workspace)) {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *Picker) hasArchived() bool {
@@ -634,12 +655,15 @@ func (p *Picker) shortHint() string {
 	if p.renaming != "" {
 		return "esc to cancel"
 	}
+	if p.o.Standalone {
+		return "ctrl+a to show all projects · esc to exit"
+	}
 	return "ctrl+a to show all projects · esc to close"
 }
 
 func (p *Picker) Height(env dialogs.Env, w int) int {
 	n := len(p.visible())
-	body := 1 + 3 + 2 + max(2*n, 1)
+	body := 1 + 2 + 2 + max(2*n, 1)
 	if p.preview {
 		body += 8
 	}
@@ -650,7 +674,7 @@ func (p *Picker) View(env dialogs.Env, w, h int) []string {
 	th, g := env.Theme, env.Glyphs
 	p.clamp()
 	head := []string{kit.Title(env, "Resume session")}
-	head = append(head, p.search.View(env, w, p.renaming == "")...)
+	head = append(head, "", p.search.ViewLine(env, w, p.renaming == ""))
 	head = append(head, "    "+kit.Dim(env, term.Truncate(p.heading(env), max(w-4, 4))), "")
 	hintLines := term.Wrap(p.hint(), max(w-2, 10))
 	if len(hintLines) > 2 || (h < 16 && len(hintLines) > 1) {

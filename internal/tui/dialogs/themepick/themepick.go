@@ -21,6 +21,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // ID is the dialog id.
@@ -256,7 +257,7 @@ func (p *Picker) listRows(env dialogs.Env, w int) []string {
 			e := p.entries[i]
 			label, problem = kit.Clean(e.Label), e.Problem
 			if e.Name == p.current {
-				check = g.Check
+				check = th.Render(theme.Success, g.Check)
 			}
 		}
 		if i == p.cur {
@@ -286,11 +287,24 @@ var diffSample = []struct {
 	{"3", ' ', "}", ""},
 }
 
-// previewRows draws the diff between dashed rules, in theme t.
-func previewRows(env dialogs.Env, t *theme.Theme, w int) []string {
+// previewRows draws the diff between dashed rules, in theme t, as Claude
+// Code 2.1.341 (live): a dim " 1 " gutter and the code on context rows;
+// " 2 -" / " 2 +" on the row colour, the removed text plain, the added
+// text highlighted with its changed word emphasised.
+func previewRows(env dialogs.Env, t *theme.Theme, w int, syntax bool) []string {
 	inner := max(w-4, 8)
 	rule := "  " + t.Render(theme.RuleDashed, strings.Repeat(env.Glyphs.Dashed, inner))
 	out := []string{rule}
+	hl := func(text string, base theme.Spec) string {
+		if !syntax {
+			return base.Render(text)
+		}
+		var b strings.Builder
+		for _, sg := range transcript.HighlightLine(text, "sample.js", t) {
+			b.WriteString(base.Merge(sg.Spec).Render(sg.Text))
+		}
+		return b.String()
+	}
 	for _, l := range diffSample {
 		var bg, mk, wd theme.Token
 		switch l.marker {
@@ -299,60 +313,36 @@ func previewRows(env dialogs.Env, t *theme.Theme, w int) []string {
 		case '-':
 			bg, mk, wd = theme.DiffRemovedBg, theme.DiffRemovedMarker, theme.DiffRemovedWord
 		default:
-			text := term.Truncate(" "+l.num+"   "+l.text, inner)
-			out = append(out, "  "+t.Render(theme.DiffContext, text))
+			head := " " + l.num + " "
+			text := term.Truncate(l.text, max(inner-term.Width(head)-1, 1))
+			out = append(out, "  "+t.Render(theme.DiffContext, head)+" "+hl(text, theme.Spec{}))
 			continue
 		}
-		head := " " + l.num + " " + string(l.marker) + " "
+		head := " " + l.num + " " + string(l.marker)
 		text := term.Truncate(l.text, max(inner-term.Width(head), 1))
 		pad := strings.Repeat(" ", max(inner-term.Width(head)-term.Width(text), 0))
+		base := t.Spec(bg).Merge(t.Spec(theme.Text))
 		row := t.RenderMerged(head, bg, mk)
-		if i := strings.Index(text, l.word); l.word != "" && i >= 0 {
-			row += t.Render(bg, text[:i]) + t.RenderMerged(l.word, bg, wd) + t.Render(bg, text[i+len(l.word):])
+		if l.marker == '+' {
+			if i := strings.Index(text, l.word); l.word != "" && i >= 0 {
+				word := base.Merge(t.Spec(wd))
+				if syntax {
+					word = word.Merge(t.Spec(theme.CodeString)) // the word is inside the string
+				}
+				row += hl(text[:i], base) + word.Render(l.word) + hl(text[i+len(l.word):], base)
+			} else {
+				row += hl(text, base)
+			}
 		} else {
-			row += t.Render(bg, text)
+			row += base.Render(text)
 		}
 		out = append(out, "  "+row+t.Render(bg, pad))
 	}
 	return append(out, rule)
 }
 
-// code is the sample's code fragment, plain when highlighting is off.
-func code(t *theme.Theme, syntax bool) string {
-	if !syntax {
-		return `func main "text"`
-	}
-	return t.Render(theme.CodeKeyword, "func") + " " + t.Render(theme.CodeFunction, "main") + " " + t.Render(theme.CodeString, `"text"`)
-}
-
-// sampleRow is one line showing the status and code colours of t.
-func sampleRow(env dialogs.Env, t *theme.Theme, w int, syntax bool) string {
-	g := env.Glyphs
-	parts := []string{
-		t.Render(theme.Accent, g.Bullet+" accent"),
-		t.Render(theme.Success, g.Check+" success"),
-		t.Render(theme.Error, g.Cross+" error"),
-		t.Render(theme.Warning, g.Warning+" warning"),
-		t.Render(theme.Suggestion, "suggestion"),
-		code(t, syntax),
-		t.Render(theme.Subtle, "subtle"),
-	}
-	row := "   "
-	for i, s := range parts {
-		add := s
-		if i > 0 {
-			add = "  " + s
-		}
-		if term.Width(row)+term.Width(add) > w-2 {
-			break
-		}
-		row += add
-	}
-	return row
-}
-
 // body builds the pane at a detail level: 0 everything, 1 without the
-// subtitle, 2 also without the sample row, 3 the list only.
+// subtitle, 2 the list scrolls, 3 the list only.
 func (p *Picker) body(env dialogs.Env, w, level int) (head, list, tail []string) {
 	if p.onboarding {
 		head = []string{" Let's get started.", ""}
@@ -370,7 +360,7 @@ func (p *Picker) body(env dialogs.Env, w, level int) (head, list, tail []string)
 		head = []string{kit.Title(env, "Theme"), ""}
 	}
 	if level < 1 && !p.onboarding {
-		head = append(head, kit.Para(env, "Choose the text style that looks best with your terminal", w, 2, theme.Text)...)
+		head = append(head, kit.Para(env, "Choose the text style that looks best with your terminal", w, 2, theme.Subtle)...)
 		if p.safeExit != "" {
 			head = append(head, kit.Para(env, "Custom themes are disabled in safe mode — "+p.safeExit+" to create or edit them", w, 2, theme.Subtle)...)
 		}
@@ -384,10 +374,7 @@ func (p *Picker) body(env dialogs.Env, w, level int) (head, list, tail []string)
 	if level < 3 {
 		t := p.shown(env)
 		tail = append(tail, "")
-		tail = append(tail, previewRows(env, t, w)...)
-		if level < 2 {
-			tail = append(tail, sampleRow(env, t, w, !p.syntaxOff))
-		}
+		tail = append(tail, previewRows(env, t, w, !p.syntaxOff)...)
 		// Claude Code: "Syntax theme: <name> (ctrl+t to disable)".
 		name := p.syntaxName
 		if name == "" {
@@ -397,7 +384,7 @@ func (p *Picker) body(env dialogs.Env, w, level int) (head, list, tail []string)
 		if p.syntaxOff {
 			syn = "Syntax highlighting disabled (ctrl+t to enable)"
 		}
-		tail = append(tail, "  "+t.Render(theme.Subtle, term.Truncate(syn, max(w-2, 1))))
+		tail = append(tail, "   "+t.Render(theme.Subtle, term.Truncate(syn, max(w-3, 1))))
 	}
 	return head, list, tail
 }
@@ -407,9 +394,9 @@ const minListRows = 5
 
 func (p *Picker) hint(w int) string {
 	if w < 50 {
-		return "enter to save · esc to cancel"
+		return "enter to select · esc to cancel"
 	}
-	return "enter to select and save · esc to cancel"
+	return "↑/↓ to navigate · enter to select · esc to cancel"
 }
 
 func (p *Picker) Height(env dialogs.Env, w int) int {

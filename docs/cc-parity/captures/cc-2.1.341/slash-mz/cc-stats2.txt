@@ -1,0 +1,50 @@
+
+∷ See the full changelog at: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+   Overview   Models
+
+
+         Jan Feb Mar  Apr May  Jun Jul Aug  Sep Oct Nov  Dec
+      ····················································
+  Mon ····················································
+      ····················································
+  Wed ····················································
+      ····················································
+  Fri ···················································█
+      ···················································
+
+      Less ░ ▒ ▓ █ More
+
+  All time · Last 7 days · Last 30 days
+
+  Favorite model: Sonnet 5.5      Total tokens: 110
+
+  Sessions: 2                     Longest session: 1h 31m 1s
+  Active days: 1/1                Longest streak: 1 day
+  Most active day: Dec 11         Current streak: 1 day
+  Input 100 · Output 10 · Cache read 0 · Cache write 0
+
+  Your longest session is ~5x longer than a TED talk
+
+  ↓ to navigate · ←/→ to switch · esc to close
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

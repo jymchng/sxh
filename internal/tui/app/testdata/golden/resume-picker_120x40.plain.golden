@@ -22,19 +22,19 @@
 
 
 
+
+
+
+
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Resume session
-  ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-  │ ⌕ Search…                                                                                                          │
-  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-    ~/src/calc
 
-    calc-mod
-    15 seconds ago · current
+  ⌕ type to search
+    calc
+
   ❯ fix flaky test
     2 hours ago · main · 23.1KB · running
     explore parser
-    yesterday · paused · fork
+    yesterday · HEAD · paused · fork
 
-  ctrl+a to show all projects · ctrl+w to show all worktrees · space to preview · ctrl+r to rename · ctrl+e to archive ·
-  ctrl+s to show archived · esc to close
+  ctrl+a to show all projects · esc to close

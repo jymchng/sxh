@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  gpt-6-luna · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashmz/ccws2
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see
+  https://code.claude.com/docs/en/model-config
+
+❯ /resume
+  ⎿  Resume cancelled
+
+❯ /resume foo
+  ⎿  Session foo was not found.
+
+❯ /model
+  ⎿  Kept model as gpt-6-luna
+
+∷ Unknown command: /ultraplan
+
+∷ Unknown command: /use-case
+
+∷ /schedule needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+
+∷ /ultrareview needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

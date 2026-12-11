@@ -1,0 +1,50 @@
+
+  ✔ Using flicker-free rendering · if you want to go back, use /tui classic
+    · Click to move your cursor in the text input
+    · Click to expand collapsed tool results
+    · By default, text auto-copies when you select it (/config to change)
+    · Hold Shift while selecting to use your terminal's native copy instead
+
+
+❯ /clear
+
+❯ /resume
+  ⎿  Resume cancelled
+
+❯ /terminal-setup
+  ⎿  Terminal setup can't run from xterm-256color.
+
+     This command sets up Shift+Enter for multi-line prompts.
+     You can already use backslash (\) + return to add newlines.
+
+     To set up the shortcut (optional):
+     1. Exit tmux/screen temporarily
+     2. Run /terminal-setup directly in one of these terminals:
+        • IDE: VSCode, Cursor, Devin Desktop, Zed
+        • Other: Alacritty
+     3. Return to tmux/screen - settings will persist
+
+     iTerm2, WezTerm, Ghostty, Kitty, Warp, and Windows Terminal support Shift+Enter natively.
+
+∷ Unknown command: /vim
+
+❯ /mcp
+  ⎿  No MCP servers loaded. If you just added one, restart Claude Code. If you declined a project's server, run claude mcp reset-project-choices first. claude
+     doctor finds config problems. To add one, run claude mcp --help or see https://code.claude.com/docs/en/mcp
+
+❯ /model xyz-unknown
+  ⎿  Set model to xyz-unknown and saved as your default for new sessions
+          ANTHROPIC_MODEL is set to gpt-6-luna — new sessions use that while it is set
+     Claude Code doesn't recognize the model "xyz-unknown", so it assumes a context window of 1m tokens. Update Claude Code, or see
+     https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id to set the window.
+
+❯ /rename my-name
+  ⎿  Session renamed to: my-name
+
+❯ /output-style Concise
+  ⎿  Output style set to Concise
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── my-name ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ plan mode on (shift+tab to cycle)

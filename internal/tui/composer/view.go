@@ -255,7 +255,8 @@ func (m *Model) View(w, maxH int) (lines []string, cursorX, cursorY int) {
 
 // argHint returns the dimmed argument hint shown after "/name " while the
 // caret sits at the end of exactly that, if it fits in room columns
-// (COMP-16).
+// (COMP-16). An alias shows its command's hint, as Claude Code 2.1.341
+// ("/name " → "[name]", "/continue " → "[session ID or search term]").
 func (m *Model) argHint(room int) string {
 	if m.shell || m.cur != len(m.buf) || len(m.buf) < 3 || m.buf[0] != '/' || m.buf[len(m.buf)-1] != ' ' {
 		return ""

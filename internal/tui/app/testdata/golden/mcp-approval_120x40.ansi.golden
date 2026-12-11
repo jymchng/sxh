@@ -26,9 +26,9 @@
   [1mdb[m
   [38;5;246mMCP server[m
 
-  Status:          [38;5;220m⚠[m pending approval
-  Command:         ./tools/db-mcp --readonly
-  Config location: /home/dev/src/calc/.mcp.json
+  [1mStatus:[m           [38;5;220m⚠[m pending approval
+  [1mCommand:[m          ./tools/db-mcp --readonly
+  [1mConfig location:[m  /home/dev/src/calc/.mcp.json
 
   [38;5;246mMCP servers may execute code or access system resources. This project server runs only after you approve it.[m
 

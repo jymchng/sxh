@@ -27,10 +27,10 @@
   [1mtest[m
   [38;5;246mMCP server[m
 
-  Status:          [38;5;114m✔[m connected
-  Command:         ./tools/mcp --stdio
-  Config location: /home/dev/src/calc/.mcp.json
-  Capabilities:    2 tools · 1 prompt · 1 resource
+  [1mStatus:[m           [38;5;114m✔[m connected
+  [1mCommand:[m          ./tools/mcp --stdio
+  [1mConfig location:[m  /home/dev/src/calc/.mcp.json
+  [1mCapabilities:[m     2 tools[38;5;246m · [m1 resource[38;5;246m · [m1 prompt
 
   [38;5;153m❯[m [38;5;153mView tools[m
     Reconnect

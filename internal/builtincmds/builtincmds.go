@@ -24,7 +24,7 @@ var Names = []string{
 	"scroll-speed", "settings", "share", "skill-doctor", "skills", "stats",
 	"status", "statusline", "steer", "stickers", "stop", "stop-agents",
 	"subtask", "tasks", "team-onboarding", "terminal-setup", "theme", "todos",
-	"tui", "undo", "unqueue", "usage", "vim", "workflow-launch-exec",
+	"tui", "undo", "unqueue", "usage", "workflow-launch-exec",
 	"workflows",
 }
 

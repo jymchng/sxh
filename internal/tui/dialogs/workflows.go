@@ -366,9 +366,9 @@ func (d *Workflows) back(env Env) tea.Cmd {
 			d.mode, d.taskID = wfList, ""
 			return nil
 		}
-		return Close(WorkflowsID, "Dynamic workflows dialog dismissed")
+		return Close(WorkflowsID, "")
 	default:
-		return Close(WorkflowsID, "Dynamic workflows dialog dismissed")
+		return Close(WorkflowsID, "")
 	}
 	return nil
 }
@@ -531,7 +531,7 @@ func (d *Workflows) HandleAction(env Env, a keymap.Action, key string) (bool, te
 		return true, d.back(env)
 	case TaskClose: // space: Claude Code closes the dialog
 		if d.mode != wfList {
-			return true, Close(WorkflowsID, "Dynamic workflows dialog dismissed")
+			return true, Close(WorkflowsID, "")
 		}
 	case keymap.SelectCancel, keymap.AppEscape:
 		return true, d.back(env)
@@ -703,7 +703,7 @@ func (d *Workflows) viewList(env Env, runs []*state.Workflow, w, h int) []string
 	th, g := env.Theme, env.Glyphs
 	body := []string{"  " + th.Render(theme.TextStrong, "Dynamic workflows")}
 	if len(runs) == 0 {
-		body = append(body, "", "  "+"No dynamic workflows yet", "  "+th.Render(theme.Subtle, "Ask Claude to run a workflow and it shows here"))
+		body = append(body, "", "  "+"No dynamic workflows yet", "  "+th.Render(theme.Subtle, "Ask the model to run a workflow and it shows here"))
 		f := Frame{RuleTok: theme.RuleDashed, Margin: 2, Hint: "esc to close"}
 		return f.Render(env, body, w, h)
 	}

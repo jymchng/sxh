@@ -3,18 +3,18 @@
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
 
 
+
+
+
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mResume session[m
-  [38;5;244m╭────────────────────────────────────────────────────────╮[m
-  [38;5;244m│[m ⌕ [38;5;246mSearch…[m                                              [38;5;244m│[m
-  [38;5;244m╰────────────────────────────────────────────────────────╯[m
-    [38;5;246m~/src/calc[m
 
-    calc-mod
-    [38;5;246m15 seconds ago · current[m
+  [38;5;246m⌕ type to search[m
+    [38;5;246mcalc[m
+
   [38;5;153m❯[m [38;5;153mfix flaky test[m
     [38;5;246m2 hours ago · main · 23.1KB · running[m
     explore parser
-    [38;5;246myesterday · paused · fork[m
+    [38;5;246myesterday · HEAD · paused · fork[m
 
   [38;5;246mctrl+a to show all projects · esc to close[m

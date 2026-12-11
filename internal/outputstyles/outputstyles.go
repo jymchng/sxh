@@ -139,16 +139,18 @@ After the user contributes, share one insight that connects their code to broade
 // Builtins returns the built-in styles, in Claude Code's order.
 func Builtins() []Style {
 	return []Style{
-		{Name: Default, Source: SourceBuiltin, KeepCodingInstructions: true,
-			Description: "Complete tasks efficiently with concise responses"},
+		// Claude Code 2.1.341 gives the default style no description
+		// ("- default (current)" in /output-style) and words the others
+		// about Claude, "the model" here (live capture 2026-12-11).
+		{Name: Default, Source: SourceBuiltin, KeepCodingInstructions: true},
 		{Name: "Proactive", Source: SourceBuiltin, Prompt: proactivePrompt, KeepCodingInstructions: true,
-			Description: "Execute immediately, minimize interruptions, and prefer action over planning"},
+			Description: "The model executes immediately, minimizes interruptions, and prefers action over planning"},
 		{Name: "Concise", Source: SourceBuiltin, Prompt: concisePrompt, KeepCodingInstructions: true,
-			Description: "Respond tersely, leading with results and skipping preamble and narration"},
+			Description: "The model responds tersely, leading with results and skipping preamble and narration"},
 		{Name: "Explanatory", Source: SourceBuiltin, Prompt: explanatoryPrompt, KeepCodingInstructions: true,
-			Description: "Explain implementation choices and codebase patterns while working"},
+			Description: "The model explains its implementation choices and codebase patterns"},
 		{Name: "Learning", Source: SourceBuiltin, Prompt: learningPrompt, KeepCodingInstructions: true,
-			Description: "Pause and ask you to write small pieces of code for hands-on practice"},
+			Description: "The model pauses and asks you to write small pieces of code for hands-on practice"},
 	}
 }
 

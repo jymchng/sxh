@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/usageview"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/pkg/client"
 )
 
 func scriptContext(l *daemonlink.FakeLink) {
@@ -135,10 +137,10 @@ func TestUsageTabsAndAliases(t *testing.T) {
 	if f.topID() != cfgdlg.ID || f.m.dlg.Get(cfgdlg.ID).(*cfgdlg.Dialog).Current() != "Usage" {
 		t.Fatalf("/cost top %q", f.topID())
 	}
-	f.mustContain("Session", "Estimated cost:        $0.0092", "Total duration (API):  4s",
-		"Total duration (wall): 9s", "Total code changes:    12 lines added, 3 lines removed",
+	f.mustContain("Session", "Estimated cost:         $0.0092", "Total duration (API):   4s",
+		"Total duration (wall):  9s", "Total code changes:     12 lines added, 3 lines removed",
 		"Usage by model:", "         gpt-6-luna:  1.2k input, 340 output, 5k cache read, 0 cache write ($0.0092)",
-		"Prompt cache (main):   3 requests · 81% of input tokens from cache · 1 miss (last 1m 0s ago — likely cause: tool",
+		"Prompt cache (main):    3 requests · 81% of input tokens from cache · 1 miss (last 1m 0s ago — likely cause: tool",
 		"definitions changed (+2/-0), 4.2k tokens re-cached) · warm (5m TTL, last activity 2m 0s ago)",
 		"Spend limit · Shown once your gateway reports one")
 	var p struct {
@@ -162,8 +164,8 @@ func TestUsageOmitsAbsentLines(t *testing.T) {
 	}, "usage")
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
 	f.command("/usage")
-	f.mustContain("Estimated cost:        $0.0000", "Total code changes:    not reported",
-		"Usage:                 0 input, 0 output, 0 cache read, 0 cache write")
+	f.mustContain("Estimated cost:         $0.0000", "Total code changes:     0 lines added, 0 lines removed",
+		"Usage:                  0 input, 0 output, 0 cache read, 0 cache write")
 	f.mustNotContain("Prompt cache", "Stats")
 }
 
@@ -194,27 +196,55 @@ func TestStatsTab(t *testing.T) {
 	if d := f.m.dlg.Get(cfgdlg.ID).(*cfgdlg.Dialog); d.Current() != "Stats" {
 		t.Fatalf("/stats tab %q", d.Current())
 	}
-	f.mustContain("All time", "Last 7 days", "Last 30 days", "Favorite model: gpt-6-luna", "Total tokens: 105k",
+	// Claude Code 2.1.341 (live): the Overview and Models sub-tabs, the
+	// header focused first.
+	f.mustContain(" Overview   Models", "All time", "Last 7 days", "Last 30 days", "Favorite model: gpt-6-luna", "Total tokens: 105k",
 		"Sessions: 4", "Longest session: 1h 30m", "Active days: 2/7", "Longest streak: 2 days",
 		"Most active day: Dec 2", "Current streak: 0 days",
-		"Input 90k · Output 12k · Cache read 3k · Cache write 0", "Less", "More", "Models", "Tokens per day",
-		"In: 90k · Out: 12k", "Cache: 3k read · 0 write")
+		"Input 90k · Output 12k · Cache read 3k · Cache write 0", "Less", "More",
+		"↓ to navigate · ←/→ to switch · esc to close")
+	f.mustNotContain("Tokens per day")
 	var p map[string]any
 	lastParams(t, f.link, "runtime.usage", &p)
 	if p["stats"] != true || p["since"] != nil {
 		t.Fatalf("params %v", p)
 	}
+	f.typeText("r") // the header has the focus: nothing
+	lastParams(t, f.link, "runtime.usage", &p)
+	if p["since"] != nil {
+		t.Fatalf("r on the header: params %v", p)
+	}
+	f.key("down")
+	f.mustContain("↑ to navigate · ←/→ to switch · r to cycle dates · ctrl+s to copy · esc to close")
 	f.typeText("r")
 	lastParams(t, f.link, "runtime.usage", &p)
 	if p["since"] != "7d" {
 		t.Fatalf("r: params %v", p)
+	}
+	f.key("right")
+	f.mustContain("Tokens per day", "● gpt-6-luna (100%)", "In: 90k · Out: 12k", "Cache: 3k read · 0 write")
+	if d := f.m.dlg.Get(cfgdlg.ID).(*cfgdlg.Dialog); d.Current() != "Stats" {
+		t.Fatalf("→ on the sub-tabs left Stats: %q", d.Current())
+	}
+	f.key("up")
+	f.key("right")
+	if d := f.m.dlg.Get(cfgdlg.ID).(*cfgdlg.Dialog); d.Current() == "Stats" {
+		t.Fatal("→ on the header kept Stats")
 	}
 	// No sessions yet.
 	g := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Respond("runtime.usage", map[string]any{"totals": map[string]any{}, "sessions": 0, "stats": map[string]any{"sessions": 0}})
 	}, "usage", "runtime_usage", "usage_stats")
 	g.command("/stats")
-	g.mustContain("No stats yet", "Stats appear after your first conversation")
+	g.mustContain("No stats yet", "Stats appear after your first conversation", "←/→ to switch · esc to close")
+	if strings.Contains(g.screen(), "↓ to navigate") {
+		t.Fatalf("empty stats offer ↓:\n%s", g.screen())
+	}
+	g.key("down")
+	g.mustContain("↑ to navigate · ←/→ to switch · esc to close")
+	if strings.Contains(g.screen(), "cycle dates") {
+		t.Fatalf("empty stats offer r:\n%s", g.screen())
+	}
 	// A failure.
 	h := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Handle("runtime.usage", func(any) (any, error) { return nil, errors.New("database locked") })
@@ -390,8 +420,8 @@ func TestStatusUsageTab(t *testing.T) {
 	f.command("/config")
 	f.key("tab")
 	// Without the usage gate: the totals usage.recorded carries.
-	f.mustContain("Session", "Estimated cost:        $0.0000 (costs may be inaccurate due to usage of unknown models)",
-		"Prompt cache (main):   1 request · 0% of input tokens from cache · no misses · no prompt caching reported by the API")
+	f.mustContain("Session", "Estimated cost:         $0.0000 (costs may be inaccurate due to usage of unknown models)",
+		"Prompt cache (main):    1 request · 0% of input tokens from cache · no misses · no prompt caching reported by the API")
 }
 
 func compactionItem(automatic bool) *state.Item {
@@ -485,6 +515,52 @@ func TestContextCategoriesAsClaudeCode(t *testing.T) {
 		"### Skills\n\n| Skill | Source | Tokens |\n|-------|--------|--------|\n| deploy | User | ~1.2k |\n"} {
 		if !strings.Contains(meta, want) {
 			t.Errorf("meta lacks %q:\n%s", want, meta)
+		}
+	}
+}
+
+// The Status tab reads no proxy from the machine running the tests.
+func init() { statusGetenv = func(string) string { return "" } }
+
+// Claude Code 2.1.341 (live): a proxy variable adds "Proxy:" after the
+// base URL.
+func TestStatusProxyRow(t *testing.T) {
+	old := statusGetenv
+	defer func() { statusGetenv = old }()
+	statusGetenv = func(k string) string {
+		if k == "HTTPS_PROXY" {
+			return "http://127.0.0.1:9"
+		}
+		return ""
+	}
+	f := statusFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
+	f.command("/status")
+	f.mustContain("Proxy:", "http://127.0.0.1:9")
+}
+
+// Claude Code 2.1.341 (live): "Auth token:  none" and "API key:
+// ANTHROPIC_API_KEY" under an API key; the session provider's rows only.
+func TestStatusKeyRows(t *testing.T) {
+	st := daemonlink.KeyStatus{
+		Providers: []client.KeyProvider{
+			{Name: "anthropic", Source: "env", Env: "ANTHROPIC_API_KEY", EnvSet: true},
+			{Name: "gw", Source: "headers", Env: "GW_API_KEY", EnvSet: true},
+			{Name: "h", Source: "helper"},
+		},
+		Variables: []client.KeyVariable{{Name: "GW_TOKEN", Role: "header", Providers: []string{"gw"}, Set: true}},
+	}
+	for _, c := range []struct {
+		p    string
+		want [][2]string
+	}{
+		{"anthropic", [][2]string{{"Auth token", "none"}, {"API key", "ANTHROPIC_API_KEY"}}},
+		{"gw", [][2]string{{"Auth token", "GW_TOKEN"}, {"API key", "GW_API_KEY · not in use"}}},
+		{"h", [][2]string{{"Auth token", "none"}, {"API key", "apiKeyHelper"}}},
+		{"other", nil},
+	} {
+		if got := keyRows(st, c.p); fmt.Sprint(got) != fmt.Sprint(c.want) {
+			t.Errorf("%s: %v, want %v", c.p, got, c.want)
 		}
 	}
 }

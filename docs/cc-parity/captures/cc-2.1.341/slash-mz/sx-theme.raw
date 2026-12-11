@@ -1,0 +1,50 @@
+  [38;5;246msuccessfully.`. `cat <file>` through Bash counts as a whole read.[39m
+  [38;5;246m· **Bash: `[This command modified N files you've previously read: … Call Read before editing.]`** after a command that looks like it rewrites files (Claude[39m
+  [38;5;246mCode 2.1.341's WRITE_COMMAND_MARKERS: `--write`, `--fix`, `sed -i`, `black`, `go fmt`, …), naming the read files changed on disk since (TOOL-118).[39m
+  [38;5;246m· **Line breaks in answers** stay line breaks, as Claude Code draws them; sxh joined single lines into one paragraph (REND-29). While answer text streams no[39m
+  [38;5;246mspinner row is drawn, as in Claude Code (checked live).[39m
+  [38;5;246m· **Wording:** `⎿  Interrupted · What should sxh do instead?` (it said "the agent"; Claude Code says "Claude").[39m
+
+[38;5;252m[48;5;235m❯ /resume[39m
+[49m  [38;5;246m⎿[39m  Resume cancelled
+
+[38;5;252m[48;5;235m❯ /terminal-setup[39m
+[49m  [38;5;246m⎿[39m  Terminal setup can't run from xterm-256color.
+
+     This command sets up Shift+Enter for multi-line prompts.
+     You can already use backslash (\) + return to add newlines.
+
+     To set up the shortcut (optional):
+     1. Exit tmux/screen temporarily
+     2. Run /terminal-setup directly in one of these terminals:
+        • IDE: VSCode, Cursor, Devin Desktop, Zed
+        • Other: Alacritty
+     3. Return to tmux/screen - settings will persist
+
+     iTerm2, WezTerm, Ghostty, Kitty, Warp, and Windows Terminal support Shift+Enter natively.
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mTheme[0m
+
+  Choose the text style that looks best with your terminal
+
+      Auto (match terminal)
+  [38;5;153m❯[39m ✔ [38;5;153mDark mode[39m
+      Light mode
+      Dark mode (colorblind-friendly)
+      Light mode (colorblind-friendly)
+      Dark mode (ANSI colors only)
+      Light mode (ANSI colors only)
+      New custom theme…
+
+  [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+  [2m 1   function greet() {[0m
+  [38;5;167m[48;5;52m 2 - [39m  console.log("Hello, [48;5;88mWorld[48;5;52m!");                                                                                                                        [49m
+  [38;5;77m[48;5;22m 2 + [39m  console.log("Hello, [48;5;28msxh[48;5;22m!");                                                                                                                          [49m
+  [2m 3   }[0m
+  [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+   [38;5;179m● accent[39m  [38;5;114m✔ success[39m  [38;5;211m✘ error[39m  [38;5;220m⚠ warning[39m  [38;5;153msuggestion[39m  [94mfunc[39m [33mmain[39m [31m"text"[39m  [38;5;246msubtle[39m
+  [38;5;246mSyntax theme: Monokai Extended (ctrl+t to disable)[39m
+
+  [38;5;246menter to select and save · esc to cancel[39m
+                                                           [38;5;246mModel "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs[39m

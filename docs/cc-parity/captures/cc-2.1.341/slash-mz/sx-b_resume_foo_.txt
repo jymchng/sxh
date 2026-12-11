@@ -1,0 +1,50 @@
+     - default (current): Complete tasks efficiently with concise responses
+     - Proactive: Execute immediately, minimize interruptions, and prefer action over planning
+     - Concise: Respond tersely, leading with results and skipping preamble and narration
+     - Explanatory: Explain implementation choices and codebase patterns while working
+     - Learning: Pause and ask you to write small pieces of code for hands-on practice
+
+     Usage: /output-style <style>
+
+❯ /plugin help
+  ⎿  Plugin commands
+
+     Management:
+      /plugin list [--enabled|--disabled] - List installed plugins
+      /plugin manage [plugin] - Manage installed plugins
+      /plugin enable <plugin> - Turn on a plugin
+      /plugin disable <plugin> - Turn off a plugin
+      /plugin configure <plugin> - Set plugin options
+      /plugin uninstall <plugin> - Uninstall a plugin
+
+     Validation:
+      /plugin validate <path> - Validate a manifest file or directory
+
+     Other:
+      /plugin - Open the plugin menu
+      /plugin help - Show this help
+      /plugins - Same as /plugin
+
+❯ /memory
+  ⎿  Closed memory
+
+❯ /model
+  ⎿  Kept model as claude-opus-5-5 (default)
+
+❯ /recap
+  ⎿  Nothing to recap yet — send a message first.
+
+❯ /reload-skills
+  ⎿  Reloaded skills: 19 skills available (none added or removed).
+
+❯ /rename
+  ⎿  Couldn't generate a name: no conversation yet. Usage: /rename <name>
+
+❯ /resume foo
+  ⎿  Session foo was not found.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+                                                           Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs

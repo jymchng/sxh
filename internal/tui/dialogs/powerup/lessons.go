@@ -30,7 +30,7 @@ var Lessons = []Lesson{
 		}},
 		P("#Use [planMode:plan] for big refactors you want to review first. Use [warning:auto] for long unattended tasks. Run {s:/permissions} to pre-allow specific commands so the model stops asking about them."),
 	}},
-	{ID: "undo", Title: "Undo anything", Tagline: "/rewind, Esc-Esc", Body: []Block{
+	{ID: "undo", Title: "Undo anything", Tagline: "/rewind, esc twice", Body: []Block{
 		P("The model checkpoints your files before every edit. Press {b:Esc Esc} to open {s:/rewind} and go back to any earlier point: code, conversation, or both."),
 		Demo("[success:✓] Updated regex in parser.ts\n#[error:8 tests failing]",
 			"#press Esc Esc\nRewind to:\n  [suggestion:❯ before parser.ts edit]",

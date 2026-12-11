@@ -170,6 +170,11 @@ func NewServer() *Server { return &Server{OnCrash: func() { os.Exit(3) }} }
 
 func (s *Server) tools() []map[string]any {
 	obj := func(props string, required ...string) json.RawMessage {
+		if required == nil {
+			// An empty list, not null: Claude Code 2.1.341 rejects the
+			// whole tools/list over "required": null.
+			required = []string{}
+		}
 		req, _ := json.Marshal(required)
 		return json.RawMessage(`{"type":"object","properties":` + props + `,"required":` + string(req) + `}`)
 	}

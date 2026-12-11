@@ -18,11 +18,15 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/ccdlg"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // ID is the dialog id.
@@ -99,6 +103,11 @@ type Data struct {
 	// sxh-daemon, no settings support).
 	AutoMemory    bool
 	AutoMemoryOff string
+	// Loading draws "Loading memory files…" until the lists arrive.
+	Loading bool
+	// LastPath is the file opened last from /memory in this session:
+	// the file list starts on it (Claude Code's memorySelectorLastPath).
+	LastPath string
 }
 
 // Refresh asks the app to read the lists again.
@@ -130,29 +139,78 @@ func UserFile(home string) string { return filepath.Join(home, ".sxh", "AGENTS.m
 // ProjectFile is the project's main instruction file.
 func ProjectFile(ws string) string { return filepath.Join(ws, "AGENTS.md") }
 
-// Dialog is the /memory pane.
+// Dialog is the /memory pane, drawn as Claude Code 2.1.341 draws it
+// (live capture 2026-12-11): the bold title, the toggle list, the file
+// list, the dim Learn more link and the key hints. The two lists keep
+// their own selection: the focused one marks it with the pointer and
+// the label in the suggestion colour, the other with a dim pointer.
+// Focus starts on the file list, at the file opened last in this
+// session (Data.LastPath) or the first; Up from the first file goes to
+// the toggles, Down from the last toggle back to the files, and the
+// file list wraps.
 type Dialog struct {
-	*kit.Browser
-	data Data
-	env  dialogs.Env
+	data      Data
+	toggles   bool // the toggle list has focus
+	tog, file int  // each list's selection
+	flash     string
+	flashTok  theme.Token
+	placed    bool
 }
 
 // New builds the dialog.
 func New(data Data) *Dialog {
 	d := &Dialog{data: data}
-	d.Browser = &kit.Browser{
-		PaneID:  ID,
-		Heading: func() string { return "Memory" },
-		Rows:    d.rows,
-		Notes:   func(env dialogs.Env, w int) []string { return []string{"  Learn more: " + Docs} },
-		Detail:  func(dialogs.Env, int, string) (kit.Doc, bool) { return kit.Doc{}, false },
-		Hint:    d.hint,
-	}
+	d.place()
 	return d
 }
 
+// place puts the file selection on the remembered file.
+func (d *Dialog) place() {
+	if d.placed || d.data.Loading {
+		return
+	}
+	d.placed = true
+	for i, r := range d.Files() {
+		if r.Path == d.data.LastPath {
+			d.file = i
+		}
+	}
+}
+
+func (d *Dialog) ID() string                   { return ID }
+func (d *Dialog) Placement() dialogs.Placement { return dialogs.Pane }
+func (d *Dialog) Modal() bool                  { return true }
+func (d *Dialog) Contexts() []keymap.Context   { return []keymap.Context{keymap.Select} }
+
+// Sync does nothing: the app refreshes the data on memory.updated.
+func (d *Dialog) Sync(dialogs.Env, state.Change) tea.Cmd { return nil }
+
+// Flash shows a line above the hints until the next key (a failed save).
+func (d *Dialog) Flash(text string, tok theme.Token) { d.flash, d.flashTok = text, tok }
+
+// Current returns the focused row's key: autoKey or "f:<path>".
+func (d *Dialog) Current(dialogs.Env) string {
+	if d.data.Loading {
+		return ""
+	}
+	if d.toggles {
+		return autoKey
+	}
+	files := d.Files()
+	if d.file < 0 || d.file >= len(files) {
+		return ""
+	}
+	return "f:" + files[d.file].Path
+}
+
 // Set replaces the data.
-func (d *Dialog) Set(data Data) { d.data = data }
+func (d *Dialog) Set(data Data) {
+	d.data = data
+	if n := len(d.Files()); d.file >= n {
+		d.file = max(n-1, 0)
+	}
+	d.place()
+}
 
 // AutoMemory updates the toggle after a save.
 func (d *Dialog) AutoMemory(on bool) { d.data.AutoMemory = on }
@@ -210,7 +268,7 @@ func (d *Dialog) Files() []Row {
 		case f.Path == project && dep == 0:
 			r.Label = "Project instructions"
 		case dep > 0:
-			r.Label = strings.Repeat("  ", dep-1) + "L " + d.show(f.Path)
+			r.Label = strings.Repeat("· ", dep-1) + "L " + d.show(f.Path)
 		default:
 			r.Label = d.show(f.Path)
 		}
@@ -239,76 +297,147 @@ func (d *Dialog) Files() []Row {
 	return out
 }
 
-func (d *Dialog) rows(env dialogs.Env) []kit.Row {
-	d.env = env
+// toggleState is the Auto-memory row's value and its dim note.
+func (d *Dialog) toggleState() (string, string) {
 	state := "off"
 	if d.data.AutoMemory {
 		state = "on"
 	}
-	if d.data.AutoMemoryOff != "" {
-		state += " · " + d.data.AutoMemoryOff
-	}
-	out := []kit.Row{{Key: autoKey, Text: "Auto-memory", Detail: state}, {Text: ""}}
-	for _, r := range d.Files() {
-		out = append(out, kit.Row{Key: "f:" + r.Path, Text: kit.Clean(r.Label), Detail: kit.Clean(r.Description)})
-	}
-	return out
+	return state, d.data.AutoMemoryOff
 }
 
-func (d *Dialog) hint(w int, detail bool) string {
-	if d.Current(d.env) == autoKey {
+// metaMax is the longest description Claude Code puts beside a file
+// (gn); a longer one goes on its own line under the label.
+const metaMax = 30
+
+func (d *Dialog) hint() string {
+	switch {
+	case d.data.Loading:
+		return "esc to close"
+	case d.toggles:
 		return "↑/↓ to navigate · space to toggle · esc to close"
 	}
 	return "↑/↓ to navigate · enter to select · esc to close"
 }
 
 // choose acts on the focused row.
-func (d *Dialog) choose(env dialogs.Env, toggle bool) tea.Cmd {
-	key := d.Current(env)
-	switch {
-	case key == autoKey:
+func (d *Dialog) choose(toggle bool) tea.Cmd {
+	if d.data.Loading {
+		return nil
+	}
+	if d.toggles {
 		if d.data.AutoMemoryOff != "" {
 			return nil
 		}
 		on := !d.data.AutoMemory
 		return func() tea.Msg { return SetAutoMemory{On: on} }
-	case strings.HasPrefix(key, "f:") && !toggle:
-		p := strings.TrimPrefix(key, "f:")
-		o := Open{Path: p, Shown: d.show(p)}
-		for _, r := range d.Files() {
-			if r.Path == p {
-				o.Dir = r.Dir
-			}
-		}
-		return func() tea.Msg { return o }
 	}
-	return nil
+	files := d.Files()
+	if toggle || d.file >= len(files) {
+		return nil
+	}
+	r := files[d.file]
+	o := Open{Path: r.Path, Shown: d.show(r.Path), Dir: r.Dir}
+	return func() tea.Msg { return o }
 }
 
-// HandleAction: Enter selects (opens a file, toggles Auto-memory); Esc
-// closes ("Closed memory").
+// HandleAction: ↑/↓ move between and within the lists; Enter selects
+// (opens a file, toggles Auto-memory); Esc closes ("Closed memory").
 func (d *Dialog) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
-	d.env = env
+	d.flash = ""
+	n := len(d.Files())
 	switch a {
 	case keymap.SelectAccept:
-		return true, d.choose(env, false)
+		return true, d.choose(false)
 	case keymap.SelectCancel, keymap.AppEscape:
 		return true, dialogs.Close(ID, "")
-	}
-	return d.Browser.HandleAction(env, a, key)
-}
-
-// HandleKey: Space toggles Auto-memory.
-func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
-	d.env = env
-	if msg.String() == "space" {
-		return true, d.choose(env, true)
+	case keymap.SelectPrev:
+		switch {
+		case d.data.Loading || d.toggles:
+		case d.file == 0:
+			d.toggles = true
+		default:
+			d.file--
+		}
+		return true, nil
+	case keymap.SelectNext:
+		switch {
+		case d.data.Loading:
+		case d.toggles:
+			d.toggles = false
+		case n > 0:
+			d.file = (d.file + 1) % n
+		}
+		return true, nil
 	}
 	return true, nil
 }
 
-// View remembers the env (the hint depends on the focused row).
+// HandleKey: Space toggles Auto-memory.
+func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	d.flash = ""
+	if msg.String() == "space" {
+		return true, d.choose(true)
+	}
+	return true, nil
+}
+
+func (d *Dialog) body(env dialogs.Env, w int) []string {
+	th, g := env.Theme, env.Glyphs
+	out := []string{kit.Title(env, "Memory"), ""}
+	if d.data.Loading {
+		out = append(out, "  "+th.Render(theme.TextStrong, g.Spinner[4])+" Loading memory files"+g.Ellipsis, "")
+	} else {
+		state, note := d.toggleState()
+		ptr, label, val := "  ", "Auto-memory", state
+		switch {
+		case d.toggles:
+			ptr = th.Render(theme.Suggestion, g.Prompt) + " "
+			label, val = th.Render(theme.Suggestion, label), th.Render(theme.Suggestion, val)
+		default:
+			ptr = th.Render(theme.Subtle, g.Prompt) + " "
+		}
+		if note != "" {
+			val = th.Render(theme.Subtle, state)
+		}
+		row := "  " + ptr + label + "  " + val
+		if note != "" {
+			row += th.Render(theme.Subtle, " · "+kit.Clean(note))
+		}
+		out = append(out, term.Truncate(row, w), "")
+		var items []ccdlg.Item
+		for _, r := range d.Files() {
+			it := ccdlg.Item{Label: r.Label}
+			if desc := kit.Clean(r.Description); desc != "" {
+				if term.Width(desc) <= metaMax {
+					it.Meta = []string{desc}
+				} else {
+					it.Description = desc
+				}
+			}
+			items = append(items, it)
+		}
+		out = append(out, ccdlg.List(env, items, ccdlg.ListCursor{Index: d.file, Focused: !d.toggles}, w, 2)...)
+		out = append(out, "")
+	}
+	link := "Learn more: " + Docs
+	if env.Hyperlinks {
+		link = "Learn more: " + ansi.SetHyperlink(Docs) + Docs + ansi.ResetHyperlink()
+	}
+	out = append(out, "  "+th.Render(theme.Subtle, link))
+	if d.flash != "" {
+		out = append(out, "", "  "+th.Render(d.flashTok, term.Truncate(kit.Clean(d.flash), max(w-2, 4))))
+	}
+	return out
+}
+
+// View draws the pane with its hints.
 func (d *Dialog) View(env dialogs.Env, w, h int) []string {
-	d.env = env
-	return d.Browser.View(env, w, h)
+	f := dialogs.Frame{RuleTok: theme.Rule, Margin: 2, Hint: d.hint()}
+	return f.Render(env, d.body(env, w), w, h)
+}
+
+// Height is the natural height at width w.
+func (d *Dialog) Height(env dialogs.Env, w int) int {
+	return dialogs.Frame{Hint: d.hint()}.Height(len(d.body(env, w)))
 }

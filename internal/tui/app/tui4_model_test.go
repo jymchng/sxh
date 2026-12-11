@@ -72,8 +72,8 @@ func TestModelPickerSwitchesModelAndEffort(t *testing.T) {
 	}
 	f.mustContain("Select model", "1. Default (recommended)", "gateway · default provider", "2. gpt-6-luna ✔", "anthropic",
 		"3. claude-opus-5-5", "200k context", "$4/$20 per Mtok", "● High effort ←/→ to adjust",
-		"s to use this session only · enter to save · esc to cancel")
-	f.mustNotContain("↑/↓ to navigate")
+		// Claude Code 2.1.341 (live) leads with "↑/↓ to navigate".
+		"↑/↓ to navigate · s to use this session only · enter to save · esc to cancel")
 	f.key("down")  // claude-opus (levels low, medium, high, max)
 	f.key("right") // high -> max
 	f.mustContain("◈ Max effort")
@@ -566,6 +566,8 @@ func TestModelFallbackNotice(t *testing.T) {
 // /model as Claude Code 2.1.337 (Pr): help and list words, default, and
 // failures as system records.
 func TestModelCommandWords(t *testing.T) {
+	t.Setenv("ANTHROPIC_MODEL", "")
+	t.Setenv("SXH_ANTHROPIC_MODEL", "")
 	f := cfgFixture(t, nil, withRecords(scriptModels), append([]string{"model_switch", "turn_effort"}, recFeatures...)...)
 	f.command("/model help")
 	wantRecord(t, f, "model", "help", "Run /model to pick a model, or /model [modelName] to set one.", "system", false)
@@ -751,4 +753,15 @@ func TestUnknownModelSuggestion(t *testing.T) {
 	}, "model_switch")
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
 	f.mustContain(`Model "gpt-6-lunna" isn't recognized · did you mean "gpt-6-luna"?`)
+}
+
+// Claude Code 2.1.341 (live): a saved default under ANTHROPIC_MODEL adds
+// "ANTHROPIC_MODEL is set to `x` — new sessions use that while it is
+// set" on a second, indented line.
+func TestModelEnvNote(t *testing.T) {
+	t.Setenv("SXH_ANTHROPIC_MODEL", "")
+	t.Setenv("ANTHROPIC_MODEL", "gpt-6-luna")
+	f := cfgFixture(t, nil, withRecords(scriptModels), append([]string{"model_switch", "turn_effort"}, recFeatures...)...)
+	f.command("/model default")
+	wantRecord(t, f, "model", "default", "Set model to `gpt-6-luna (default)` and saved as your default for new sessions\n     ANTHROPIC_MODEL is set to `gpt-6-luna` — new sessions use that while it is set", "", false)
 }

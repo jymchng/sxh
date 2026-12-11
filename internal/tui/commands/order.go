@@ -9,7 +9,7 @@ import "sort"
 var ccOrder = []string{
 	"add-dir", "cloud-plugins", "advisor", "agents", "auto-mode-setup", "autocompact",
 	"fork", "subtask", "branch", "btw", "cd", "chrome", "clear", "color", "compact",
-	"config", "vim", "output-style", "copy", "desktop", "context", "diff",
+	"config", "output-style", "copy", "desktop", "context", "diff",
 	"background", "stop", "effort", "wellbeing", "exit", "fast", "focus", "heapdump",
 	"help", "ide", "init", "keybindings", "install-github-app", "install-slack-app",
 	"mcp", "memory", "import", "mobile", "pause-memory", "model", "remote-env",

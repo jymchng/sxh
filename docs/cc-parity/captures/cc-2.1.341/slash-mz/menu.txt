@@ -1,0 +1,435 @@
+    /auto-mode-setup            Teach auto mode about your environment
+    /autocompact                Set how full the context gets before auto-summarizing
+    /background                 Send this session to the background and free the terminal
+    /branch                     Create a branch of the current conversation at this point
+    /add-dir                    Add a working directory
+    /autocompact                Set how full the context gets before auto-summarizing
+    /background                 Send this session to the background and free the terminal
+    /branch                     Create a branch of the current conversation at this point
+    /add-dir                    Add a working directory
+    /auto-mode-setup            Teach auto mode about your environment
+    /background                 Send this session to the background and free the terminal
+    /branch                     Create a branch of the current conversation at this point
+    /auto-mode-setup            Teach auto mode about your environment
+    /autocompact                Set how full the context gets before auto-summarizing
+    /branch                     Create a branch of the current conversation at this point
+    /btw                        Ask a side question without interrupting Claude
+    /autocompact                Set how full the context gets before auto-summarizing
+    /background                 Send this session to the background and free the terminal
+    /btw                        Ask a side question without interrupting Claude
+    /bug                        Report a bug or share your session
+    /background                 Send this session to the background and free the terminal
+    /branch                     Create a branch of the current conversation at this point
+    /bug                        Report a bug or share your session
+    /cd                         Move this session to a new working directory
+    /branch                     Create a branch of the current conversation at this point
+    /btw                        Ask a side question without interrupting Claude
+    /cd                         Move this session to a new working directory
+    /clear                      Start a new session with empty context; loops carry over, and the old one stays in /resume
+    /btw                        Ask a side question without interrupting Claude
+    /bug                        Report a bug or share your session
+    /clear                      Start a new session with empty context; loops carry over, and the old one stays in /resume
+    /color                      Set the prompt bar color for this session
+    /bug                        Report a bug or share your session
+    /cd                         Move this session to a new working directory
+    /color                      Set the prompt bar color for this session
+    /compact                    Free up context by summarizing the conversation so far
+    /cd                         Move this session to a new working directory
+    /clear                      Start a new session with empty context; loops carry over, and the old one stays in /resume
+    /compact                    Free up context by summarizing the conversation so far
+    /config                     Open settings
+    /clear                      Start a new session with empty context; loops carry over, and the old one stays in /resume
+    /color                      Set the prompt bar color for this session
+    /config                     Open settings
+    /context                    Show what fills the context
+    /color                      Set the prompt bar color for this session
+    /compact                    Free up context by summarizing the conversation so far
+    /context                    Show what fills the context
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /compact                    Free up context by summarizing the conversation so far
+    /config                     Open settings
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /diff                       Toggle the diff panel showing uncommitted changes
+    /config                     Open settings
+    /context                    Show what fills the context
+    /diff                       Toggle the diff panel showing uncommitted changes
+    /effort                     Set the model's effort level
+    /context                    Show what fills the context
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /effort                     Set the model's effort level
+    /exit                       Exit the CLI
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /diff                       Toggle the diff panel showing uncommitted changes
+    /exit                       Exit the CLI
+    /export                     Export this session to a file or clipboard
+    /diff                       Toggle the diff panel showing uncommitted changes
+    /effort                     Set the model's effort level
+    /export                     Export this session to a file or clipboard
+    /fast                       Toggle fast mode (Opus 5.5)
+    /effort                     Set the model's effort level
+    /exit                       Exit the CLI
+    /fast                       Toggle fast mode (Opus 5.5)
+    /feedback                   Send feedback to Anthropic or report a bug
+    /exit                       Exit the CLI
+    /export                     Export this session to a file or clipboard
+    /feedback                   Send feedback to Anthropic or report a bug
+    /focus                      Toggle focus view: just your prompt, summary, and response
+    /export                     Export this session to a file or clipboard
+    /fast                       Toggle fast mode (Opus 5.5)
+    /focus                      Toggle focus view: just your prompt, summary, and response
+    /fork                       Copy this conversation into a new background session and keep working here
+    /fast                       Toggle fast mode (Opus 5.5)
+    /feedback                   Send feedback to Anthropic or report a bug
+    /fork                       Copy this conversation into a new background session and keep working here
+    /goal                       Set a goal Claude checks before stopping
+    /feedback                   Send feedback to Anthropic or report a bug
+    /focus                      Toggle focus view: just your prompt, summary, and response
+    /goal                       Set a goal Claude checks before stopping
+    /help                       Show help and available commands
+    /focus                      Toggle focus view: just your prompt, summary, and response
+    /fork                       Copy this conversation into a new background session and keep working here
+    /help                       Show help and available commands
+    /hooks                      View hook configurations for tool events
+    /fork                       Copy this conversation into a new background session and keep working here
+    /goal                       Set a goal Claude checks before stopping
+    /hooks                      View hook configurations for tool events
+    /ide                        Manage IDE integrations and show status
+    /goal                       Set a goal Claude checks before stopping
+    /help                       Show help and available commands
+    /ide                        Manage IDE integrations and show status
+    /keybindings                Open your keyboard shortcuts file
+    /help                       Show help and available commands
+    /hooks                      View hook configurations for tool events
+    /keybindings                Open your keyboard shortcuts file
+    /list-agents                List subagents, teammates, and other Claude sessions you can message
+    /hooks                      View hook configurations for tool events
+    /ide                        Manage IDE integrations and show status
+    /list-agents                List subagents, teammates, and other Claude sessions you can message
+    /login                      Switch Anthropic accounts
+    /ide                        Manage IDE integrations and show status
+    /keybindings                Open your keyboard shortcuts file
+    /login                      Switch Anthropic accounts
+    /logout                     Sign out from your Anthropic account
+    /keybindings                Open your keyboard shortcuts file
+    /list-agents                List subagents, teammates, and other Claude sessions you can message
+    /logout                     Sign out from your Anthropic account
+    /mcp                        Manage MCP servers
+    /list-agents                List subagents, teammates, and other Claude sessions you can message
+    /login                      Switch Anthropic accounts
+    /mcp                        Manage MCP servers
+    /memory                     Edit CLAUDE.md files and memory settings
+    /login                      Switch Anthropic accounts
+    /logout                     Sign out from your Anthropic account
+    /memory                     Edit CLAUDE.md files and memory settings
+    /mobile                     Show QR code to download the Claude mobile app
+    /logout                     Sign out from your Anthropic account
+    /mcp                        Manage MCP servers
+    /mobile                     Show QR code to download the Claude mobile app
+    /model                      Switch model (currently gpt-6-luna)
+    /mcp                        Manage MCP servers
+    /memory                     Edit CLAUDE.md files and memory settings
+    /model                      Switch model (currently gpt-6-luna)
+    /output-style               List output styles or switch to one
+    /memory                     Edit CLAUDE.md files and memory settings
+    /mobile                     Show QR code to download the Claude mobile app
+    /output-style               List output styles or switch to one
+    /permissions                Manage allow and deny tool permission rules
+    /mobile                     Show QR code to download the Claude mobile app
+    /model                      Switch model (currently gpt-6-luna)
+    /permissions                Manage allow and deny tool permission rules
+    /plan                       Turn on plan mode or view the plan
+    /model                      Switch model (currently gpt-6-luna)
+    /output-style               List output styles or switch to one
+    /plan                       Turn on plan mode or view the plan
+    /plugin                     Manage Claude Code plugins
+    /output-style               List output styles or switch to one
+    /permissions                Manage allow and deny tool permission rules
+    /plugin                     Manage Claude Code plugins
+    /powerup                    Learn Claude Code features in short lessons
+    /permissions                Manage allow and deny tool permission rules
+    /plan                       Turn on plan mode or view the plan
+    /powerup                    Learn Claude Code features in short lessons
+    /radio                      Listen to Claude FM lo-fi radio
+    /plan                       Turn on plan mode or view the plan
+    /plugin                     Manage Claude Code plugins
+    /radio                      Listen to Claude FM lo-fi radio
+    /recap                      Generate a one-line session recap now
+    /plugin                     Manage Claude Code plugins
+    /powerup                    Learn Claude Code features in short lessons
+    /recap                      Generate a one-line session recap now
+    /release-notes              View release notes
+    /powerup                    Learn Claude Code features in short lessons
+    /radio                      Listen to Claude FM lo-fi radio
+    /release-notes              View release notes
+    /reload-plugins             Activate pending plugin changes in the current session
+    /radio                      Listen to Claude FM lo-fi radio
+    /recap                      Generate a one-line session recap now
+    /reload-plugins             Activate pending plugin changes in the current session
+    /reload-skills              Pick up skills added or changed on disk during this session
+    /recap                      Generate a one-line session recap now
+    /release-notes              View release notes
+    /reload-skills              Pick up skills added or changed on disk during this session
+    /rename                     Rename the current conversation
+    /release-notes              View release notes
+    /reload-plugins             Activate pending plugin changes in the current session
+    /rename                     Rename the current conversation
+    /resume                     Resume a previous session
+    /reload-plugins             Activate pending plugin changes in the current session
+    /reload-skills              Pick up skills added or changed on disk during this session
+    /resume                     Resume a previous session
+    /rewind                     Restore earlier code, conversation, or both
+    /reload-skills              Pick up skills added or changed on disk during this session
+    /rename                     Rename the current conversation
+    /rewind                     Restore earlier code, conversation, or both
+    /sandbox                    ◯ sandbox disabled (⏎ to configure)
+    /rename                     Rename the current conversation
+    /resume                     Resume a previous session
+    /sandbox                    ◯ sandbox disabled (⏎ to configure)
+    /scroll-speed               Adjust mouse wheel scroll speed
+    /resume                     Resume a previous session
+    /rewind                     Restore earlier code, conversation, or both
+    /scroll-speed               Adjust mouse wheel scroll speed
+    /skills                     List available skills
+    /rewind                     Restore earlier code, conversation, or both
+    /sandbox                    ◯ sandbox disabled (⏎ to configure)
+    /skills                     List available skills
+    /status                     Show version, account, model, MCP servers, and setup warnings
+    /sandbox                    ◯ sandbox disabled (⏎ to configure)
+    /scroll-speed               Adjust mouse wheel scroll speed
+    /status                     Show version, account, model, MCP servers, and setup warnings
+    /stickers                   Check Claude Code sticker availability
+    /scroll-speed               Adjust mouse wheel scroll speed
+    /skills                     List available skills
+    /stickers                   Check Claude Code sticker availability
+    /subtask                    Send a subagent off with your full context; its result comes back here
+    /skills                     List available skills
+    /status                     Show version, account, model, MCP servers, and setup warnings
+    /subtask                    Send a subagent off with your full context; its result comes back here
+    /tasks                      View and manage this session's background work
+    /status                     Show version, account, model, MCP servers, and setup warnings
+    /stickers                   Check Claude Code sticker availability
+    /tasks                      View and manage this session's background work
+    /terminal-setup             Set up Shift+Enter for newlines
+    /stickers                   Check Claude Code sticker availability
+    /subtask                    Send a subagent off with your full context; its result comes back here
+    /terminal-setup             Set up Shift+Enter for newlines
+    /theme                      Change the theme
+    /subtask                    Send a subagent off with your full context; its result comes back here
+    /tasks                      View and manage this session's background work
+    /theme                      Change the theme
+    /tui                        Set the terminal UI renderer (classic | fullscreen)
+    /tasks                      View and manage this session's background work
+    /terminal-setup             Set up Shift+Enter for newlines
+    /tui                        Set the terminal UI renderer (classic | fullscreen)
+    /usage                      Show session cost, plan usage, and activity stats
+    /terminal-setup             Set up Shift+Enter for newlines
+    /theme                      Change the theme
+    /usage                      Show session cost, plan usage, and activity stats
+    /workflows                  Browse running and completed workflows
+    /theme                      Change the theme
+    /tui                        Set the terminal UI renderer (classic | fullscreen)
+    /workflows                  Browse running and completed workflows
+    /batch                      Plan a large change; background agents each open a PR
+    /tui                        Set the terminal UI renderer (classic | fullscreen)
+    /usage                      Show session cost, plan usage, and activity stats
+    /batch                      Plan a large change; background agents each open a PR
+    /claude-api                 Build and debug apps that use the Claude API
+    /usage                      Show session cost, plan usage, and activity stats
+    /workflows                  Browse running and completed workflows
+    /claude-api                 Build and debug apps that use the Claude API
+    /code-review                Review the current diff or a PR for bugs
+    /workflows                  Browse running and completed workflows
+    /batch                      Plan a large change; background agents each open a PR
+    /code-review                Review the current diff or a PR for bugs
+    /dataviz                    Chart and dashboard design guidance
+    /batch                      Plan a large change; background agents each open a PR
+    /claude-api                 Build and debug apps that use the Claude API
+    /dataviz                    Chart and dashboard design guidance
+    /debug                      Turn on debug logging and investigate problems
+    /batch                      Plan a large change; background agents each open a PR
+    /claude-api                 Build and debug apps that use the Claude API
+    /code-review                Review the current diff or a PR for bugs
+    /debug                      Turn on debug logging and investigate problems
+    /code-review                Review the current diff or a PR for bugs
+    /dataviz                    Chart and dashboard design guidance
+    /deep-research              [dynamic workflow] Deep research harness — fan-out web searches, fetch sources, adversarially verify claims, synthesize a
+    /code-review                Review the current diff or a PR for bugs
+    /dataviz                    Chart and dashboard design guidance
+    /debug                      Turn on debug logging and investigate problems
+    /deep-research              [dynamic workflow] Deep research harness — fan-out web searches, fetch sources, adversarially verify claims, synthesize a
+    /fewer-permission-prompts   Pre-approve safe read-only commands based on your usage
+    /doctor                     Health-check your setup and fix issues: installation, unused extensions, duplicated or bloated memory files, slow hooks,
+    /init                       Initialize a new CLAUDE.md file with codebase documentation
+    /insights                   Generate a report analyzing your Claude Code sessions
+    /fewer-permission-prompts   Pre-approve safe read-only commands based on your usage
+    /insights                   Generate a report analyzing your Claude Code sessions
+    /loop                       Repeat a prompt or command on an interval (e.g. /loop 5m /foo)
+    /plugin-authoring           Write a mod: a live pane, view or behaviour change in Claude Code
+    /fewer-permission-prompts   Pre-approve safe read-only commands based on your usage
+    /init                       Initialize a new CLAUDE.md file with codebase documentation
+    /loop                       Repeat a prompt or command on an interval (e.g. /loop 5m /foo)
+    /plugin-authoring           Write a mod: a live pane, view or behaviour change in Claude Code
+    /init                       Initialize a new CLAUDE.md file with codebase documentation
+    /insights                   Generate a report analyzing your Claude Code sessions
+    /plugin-authoring           Write a mod: a live pane, view or behaviour change in Claude Code
+    /run                        Launch this project’s app to see your change working
+    /insights                   Generate a report analyzing your Claude Code sessions
+    /loop                       Repeat a prompt or command on an interval (e.g. /loop 5m /foo)
+    /run                        Launch this project’s app to see your change working
+    /run-skill-generator        Create a skill that knows how to run this project’s app
+    /loop                       Repeat a prompt or command on an interval (e.g. /loop 5m /foo)
+    /plugin-authoring           Write a mod: a live pane, view or behaviour change in Claude Code
+    /run-skill-generator        Create a skill that knows how to run this project’s app
+    /security-review            Complete a security review of the pending changes on the current branch
+    /plugin-authoring           Write a mod: a live pane, view or behaviour change in Claude Code
+    /run                        Launch this project’s app to see your change working
+    /security-review            Complete a security review of the pending changes on the current branch
+    /simplify                   Clean up the changed code without changing behavior
+    /run                        Launch this project’s app to see your change working
+    /run-skill-generator        Create a skill that knows how to run this project’s app
+    /simplify                   Clean up the changed code without changing behavior
+    /statusline                 Set up the status line
+    /run-skill-generator        Create a skill that knows how to run this project’s app
+    /security-review            Complete a security review of the pending changes on the current branch
+    /statusline                 Set up the status line
+    /team-onboarding            Help teammates ramp on Claude Code with a guide from your usage
+    /security-review            Complete a security review of the pending changes on the current branch
+    /simplify                   Clean up the changed code without changing behavior
+    /team-onboarding            Help teammates ramp on Claude Code with a guide from your usage
+    /update-config              Change settings: hooks, permissions, environment variables
+    /simplify                   Clean up the changed code without changing behavior
+    /statusline                 Set up the status line
+    /update-config              Change settings: hooks, permissions, environment variables
+    /verify                     Try your change and report if it works
+    /statusline                 Set up the status line
+    /team-onboarding            Help teammates ramp on Claude Code with a guide from your usage
+    /verify                     Try your change and report if it works
+    /workflow-authoring         Load the reference for writing Workflow tool scripts
+    /statusline                 Set up the status line
+    /team-onboarding            Help teammates ramp on Claude Code with a guide from your usage
+    /update-config              Change settings: hooks, permissions, environment variables
+    /workflow-authoring         Load the reference for writing Workflow tool scripts
+    /statusline                 Set up the status line
+    /team-onboarding            Help teammates ramp on Claude Code with a guide from your usage
+    /update-config              Change settings: hooks, permissions, environment variables
+    /verify                     Try your change and report if it works
+    /auto-mode-setup            Teach auto mode about your environment
+    /autocompact                Set how full the context gets before auto-summarizing
+    /background                 Send this session to the background and free the terminal
+    /branch                     Create a branch of the current conversation at this point
+    /add-dir                    Add a working directory
+    /autocompact                Set how full the context gets before auto-summarizing
+    /background                 Send this session to the background and free the terminal
+    /branch                     Create a branch of the current conversation at this point
+    /add-dir                    Add a working directory
+    /auto-mode-setup            Teach auto mode about your environment
+    /background                 Send this session to the background and free the terminal
+    /branch                     Create a branch of the current conversation at this point
+    /auto-mode-setup            Teach auto mode about your environment
+    /autocompact                Set how full the context gets before auto-summarizing
+    /branch                     Create a branch of the current conversation at this point
+    /btw                        Ask a side question without interrupting Claude
+    /autocompact                Set how full the context gets before auto-summarizing
+    /background                 Send this session to the background and free the terminal
+    /btw                        Ask a side question without interrupting Claude
+    /bug                        Report a bug or share your session
+    /background                 Send this session to the background and free the terminal
+    /branch                     Create a branch of the current conversation at this point
+    /bug                        Report a bug or share your session
+    /cd                         Move this session to a new working directory
+    /branch                     Create a branch of the current conversation at this point
+    /btw                        Ask a side question without interrupting Claude
+    /cd                         Move this session to a new working directory
+    /clear                      Start a new session with empty context; loops carry over, and the old one stays in /resume
+    /btw                        Ask a side question without interrupting Claude
+    /bug                        Report a bug or share your session
+    /clear                      Start a new session with empty context; loops carry over, and the old one stays in /resume
+    /color                      Set the prompt bar color for this session
+    /bug                        Report a bug or share your session
+    /cd                         Move this session to a new working directory
+    /color                      Set the prompt bar color for this session
+    /compact                    Free up context by summarizing the conversation so far
+    /cd                         Move this session to a new working directory
+    /clear                      Start a new session with empty context; loops carry over, and the old one stays in /resume
+    /compact                    Free up context by summarizing the conversation so far
+    /config                     Open settings
+    /clear                      Start a new session with empty context; loops carry over, and the old one stays in /resume
+    /color                      Set the prompt bar color for this session
+    /config                     Open settings
+    /context                    Show what fills the context
+    /color                      Set the prompt bar color for this session
+    /compact                    Free up context by summarizing the conversation so far
+    /context                    Show what fills the context
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /compact                    Free up context by summarizing the conversation so far
+    /config                     Open settings
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /diff                       Toggle the diff panel showing uncommitted changes
+    /config                     Open settings
+    /context                    Show what fills the context
+    /diff                       Toggle the diff panel showing uncommitted changes
+    /effort                     Set the model's effort level
+    /context                    Show what fills the context
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /effort                     Set the model's effort level
+    /exit                       Exit the CLI
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /diff                       Toggle the diff panel showing uncommitted changes
+    /exit                       Exit the CLI
+    /export                     Export this session to a file or clipboard
+    /diff                       Toggle the diff panel showing uncommitted changes
+    /effort                     Set the model's effort level
+    /export                     Export this session to a file or clipboard
+    /fast                       Toggle fast mode (Opus 5.5)
+    /effort                     Set the model's effort level
+    /exit                       Exit the CLI
+    /fast                       Toggle fast mode (Opus 5.5)
+    /feedback                   Send feedback to Anthropic or report a bug
+    /exit                       Exit the CLI
+    /export                     Export this session to a file or clipboard
+    /feedback                   Send feedback to Anthropic or report a bug
+    /focus                      Toggle focus view: just your prompt, summary, and response
+    /export                     Export this session to a file or clipboard
+    /fast                       Toggle fast mode (Opus 5.5)
+    /focus                      Toggle focus view: just your prompt, summary, and response
+    /fork                       Copy this conversation into a new background session and keep working here
+    /fast                       Toggle fast mode (Opus 5.5)
+    /feedback                   Send feedback to Anthropic or report a bug
+    /fork                       Copy this conversation into a new background session and keep working here
+    /goal                       Set a goal Claude checks before stopping
+    /feedback                   Send feedback to Anthropic or report a bug
+    /focus                      Toggle focus view: just your prompt, summary, and response
+    /goal                       Set a goal Claude checks before stopping
+    /help                       Show help and available commands
+    /focus                      Toggle focus view: just your prompt, summary, and response
+    /fork                       Copy this conversation into a new background session and keep working here
+    /help                       Show help and available commands
+    /hooks                      View hook configurations for tool events
+    /fork                       Copy this conversation into a new background session and keep working here
+    /goal                       Set a goal Claude checks before stopping
+    /hooks                      View hook configurations for tool events
+    /ide                        Manage IDE integrations and show status
+    /goal                       Set a goal Claude checks before stopping
+    /help                       Show help and available commands
+    /ide                        Manage IDE integrations and show status
+    /keybindings                Open your keyboard shortcuts file
+    /help                       Show help and available commands
+    /hooks                      View hook configurations for tool events
+    /keybindings                Open your keyboard shortcuts file
+    /list-agents                List subagents, teammates, and other Claude sessions you can message
+    /hooks                      View hook configurations for tool events
+    /ide                        Manage IDE integrations and show status
+    /list-agents                List subagents, teammates, and other Claude sessions you can message
+    /login                      Switch Anthropic accounts
+    /ide                        Manage IDE integrations and show status
+    /keybindings                Open your keyboard shortcuts file
+    /login                      Switch Anthropic accounts
+    /logout                     Sign out from your Anthropic account
+    /keybindings                Open your keyboard shortcuts file
+    /list-agents                List subagents, teammates, and other Claude sessions you can message
+    /logout                     Sign out from your Anthropic account
+    /mcp                        Manage MCP servers
+    /list-agents                List subagents, teammates, and other Claude sessions you can message
+    /login                      Switch Anthropic accounts
+    /mcp                        Manage MCP servers
+    /memory                     Edit CLAUDE.md files and memory settings

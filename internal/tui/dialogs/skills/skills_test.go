@@ -98,3 +98,20 @@ func TestUsageText(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code 2.1.341 (live, captures/cc-2.1.341/slash-mz/cc-skills.txt)
+// leaves its bundled skills out of /skills: a session with only those
+// shows "No skills yet".
+func TestBundledSkillsAreNotListed(t *testing.T) {
+	env := dialogs.Env{Theme: theme.Default(), Glyphs: term.Unicode, Keys: keymap.Default()}
+	d := New(Data{Skills: SkillList{Skills: []Skill{{Name: "simplify", Scope: "bundled", Source: "bundled"}}}})
+	s := term.StripANSI(strings.Join(d.View(env, 100, 30), "\n"))
+	if !strings.Contains(s, "No skills yet") || strings.Contains(s, "simplify") {
+		t.Fatalf("bundled only:\n%s", s)
+	}
+	d.Set(Data{Skills: SkillList{Skills: []Skill{{Name: "simplify", Scope: "bundled"}, {Name: "mine", Scope: "user", Source: "user"}}}})
+	s = term.StripANSI(strings.Join(d.View(env, 100, 30), "\n"))
+	if !strings.Contains(s, "mine") || strings.Contains(s, "simplify") || !strings.Contains(s, "1 skill") {
+		t.Fatalf("mixed:\n%s", s)
+	}
+}

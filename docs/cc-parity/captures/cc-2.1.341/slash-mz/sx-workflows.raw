@@ -1,0 +1,50 @@
+  [38;5;246mcontent, is_error, tool_use_id`; a result: `tool_use_id, type, content`). A call refused before it ran (its input does not fit, or the tool's own checks:[39m
+  [38;5;246m"String to replace not found", "File has not been read yet", a blocked `sleep`, a page range) reaches the model wrapped in `<tool_use_error>`, as in Claude[39m
+  [38;5;246mCode; the screen still shows the text alone. An integer parameter given a string says "expected as `number`". A call to Glob or Grep, off in the session, gets
+[39m  [38;5;246mClaude Code's hint to use `find` or `grep` through Bash.[39m
+  [38;5;246m· **`Shell:` in the environment message, and the shell of Bash commands, as Claude Code 2.1.341** (live, TOOL-120). The line is always there (`Shell: bash`[39m
+  [38;5;246mwithout `$SHELL`; it was left out) and names the shell commands run in, with `(login shell: dash)` when `$SHELL` names another program. The shell is found as[39m
+  [38;5;246mClaude Code finds it: CLAUDE_CODE_SHELL, then `$SHELL`, when they name bash or zsh (`zsh-5.9`, `mybash2` included); else zsh or bash on PATH and in the usual[39m
+  [38;5;246mfolders, bash first when `$SHELL` names bash, zsh first otherwise.[39m
+  [38;5;246m· **Read sizes a large file as Claude Code 2.1.341** (live, TOOL-20). A text (or a notebook's cells) whose estimate is over a quarter of the 25000-token cap[39m
+  [38;5;246mis counted with the provider's `count_tokens` (Anthropic providers; the request is Claude Code's), and the first page of a whole-file read over the cap is cut
+[39m  [38;5;246mwhere Claude Code cuts it (7001 lines counted at 42743 tokens: lines 1-3480; sxh's estimate cut at 3721). The `[Truncated: PARTIAL view — …]` banner names the
+[39m  [38;5;246mabsolute path and goes after the tool result as a mid-conversation system message, as Claude Code sends it; it was appended to the result. The estimate is[39m
+  [38;5;246mClaude Code's (UTF-16 length / 4, rounded), used when the count fails and on OpenAI-compatible providers, which have no token counting[39m
+  [38;5;246m(docs/differences-from-cc.md).[39m
+  [38;5;246m· **Edit and Write on a file never read, as Claude Code 2.1.341** (live, TOOL-01). An existing file the session has not read is changed after the permission[39m
+  [38;5;246mprompt (it was refused with `File has not been read yet`); a Write after a Read cut at the token cap is still refused. Edit's result says `(file state is[39m
+  [38;5;246mcurrent in your context — no need to Read it back)` only when the session held the whole file; an Edit that creates a file says `The file … has been updated[39m
+  [38;5;246msuccessfully.`. `cat <file>` through Bash counts as a whole read.[39m
+  [38;5;246m· **Bash: `[This command modified N files you've previously read: … Call Read before editing.]`** after a command that looks like it rewrites files (Claude[39m
+  [38;5;246mCode 2.1.341's WRITE_COMMAND_MARKERS: `--write`, `--fix`, `sed -i`, `black`, `go fmt`, …), naming the read files changed on disk since (TOOL-118).[39m
+  [38;5;246m· **Line breaks in answers** stay line breaks, as Claude Code draws them; sxh joined single lines into one paragraph (REND-29). While answer text streams no[39m
+  [38;5;246mspinner row is drawn, as in Claude Code (checked live).[39m
+  [38;5;246m· **Wording:** `⎿  Interrupted · What should sxh do instead?` (it said "the agent"; Claude Code says "Claude").[39m
+
+[38;5;252m[48;5;235m❯ /resume[39m
+[49m  [38;5;246m⎿[39m  Resume cancelled
+
+[38;5;252m[48;5;235m❯ /terminal-setup[39m
+[49m  [38;5;246m⎿[39m  Terminal setup can't run from xterm-256color.
+
+     This command sets up Shift+Enter for multi-line prompts.
+     You can already use backslash (\) + return to add newlines.
+
+     To set up the shortcut (optional):
+     1. Exit tmux/screen temporarily
+     2. Run /terminal-setup directly in one of these terminals:
+        • IDE: VSCode, Cursor, Devin Desktop, Zed
+        • Other: Alacritty
+     3. Return to tmux/screen - settings will persist
+
+     iTerm2, WezTerm, Ghostty, Kitty, Warp, and Windows Terminal support Shift+Enter natively.
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [38;5;231mDynamic workflows[39m
+
+  No dynamic workflows yet
+  [38;5;246mAsk Claude to run a workflow and it shows here[39m
+
+  [38;5;246mesc to close[39m
+                                                           [38;5;246mModel "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs[39m

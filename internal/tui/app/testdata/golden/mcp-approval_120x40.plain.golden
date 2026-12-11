@@ -26,9 +26,9 @@
   db
   MCP server
 
-  Status:          ⚠ pending approval
-  Command:         ./tools/db-mcp --readonly
-  Config location: /home/dev/src/calc/.mcp.json
+  Status:           ⚠ pending approval
+  Command:          ./tools/db-mcp --readonly
+  Config location:  /home/dev/src/calc/.mcp.json
 
   MCP servers may execute code or access system resources. This project server runs only after you approve it.
 

@@ -16,6 +16,7 @@ package modelpick
 
 import (
 	"fmt"
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"slices"
 	"strings"
 
@@ -185,10 +186,23 @@ func nameOf(m state.ModelInfo) string {
 	return kit.Clean(m.Model)
 }
 
+// displayName is a model's display name: the catalog's, else Claude
+// Code's name of a Claude model id, else the id.
+func displayName(m state.ModelInfo) string {
+	if m.Display == "" {
+		if cm, ok := ccprompt.LookupClaudeModel(m.Model); ok {
+			return cm.Name
+		}
+	}
+	return nameOf(m)
+}
+
 func (p *Picker) build() {
 	p.rows = nil
 	def := p.defaultInfo()
-	ddesc := "Use the default model (currently " + nameOf(def) + ")"
+	// Claude Code 2.1.341 (live): "(currently Opus 5.5)", the model's
+	// display name.
+	ddesc := "Use the default model (currently " + displayName(def) + ")"
 	if pr := priceText(def); pr != "" {
 		ddesc += " · " + pr
 	}
@@ -285,6 +299,10 @@ func (p *Picker) focused() (row, bool) {
 // levelsFor lists the effort steps of r: "" (the model's default)
 // first, then the model's levels (or the daemon's when the model lists
 // none). A model that takes no effort has none.
+// customDefaultEffort is the level Claude Code 2.1.341 gives a model it
+// does not know ("● High effort (default)" on a Custom model row).
+const customDefaultEffort = "high"
+
 func (p *Picker) levelsFor(r row) []string {
 	m := r.info
 	if r.kind == rowDefault {
@@ -292,6 +310,9 @@ func (p *Picker) levelsFor(r row) []string {
 	}
 	if r.kind == rowCustom {
 		m.SupportsEffort = true
+	}
+	if r.kind == rowCustom && m.DefaultEffort == "" {
+		m.DefaultEffort = customDefaultEffort
 	}
 	if !m.SupportsEffort {
 		return nil
@@ -315,6 +336,9 @@ func (p *Picker) defaultEffortOf(r row) string {
 	m := r.info
 	if r.kind == rowDefault {
 		m = p.defaultInfo()
+	}
+	if r.kind == rowCustom && m.DefaultEffort == "" {
+		m.DefaultEffort = customDefaultEffort
 	}
 	ls := m.EffortLevels
 	if len(ls) == 0 {
@@ -585,15 +609,27 @@ func (p *Picker) body(env dialogs.Env, w int, compact bool) []string {
 		if i == p.cur {
 			marker = th.Render(theme.Suggestion, g.Prompt) + " "
 		}
-		name := fmt.Sprintf("%d. %s", r.num, r.label)
-		cell := name
+		// Claude Code 2.1.341 (live): the number dim, the label in the
+		// suggestion colour when selected, the current model's label
+		// and ✔ in the success colour.
+		num := fmt.Sprintf("%d. ", r.num)
+		label := r.label
 		if p.checked(r) {
-			cell += " " + g.Check
+			label += " " + g.Check
 		}
-		cell = term.PadRight(term.Truncate(cell, nameW), nameW)
-		if i == p.cur {
-			cell = th.Render(theme.Suggestion, cell)
+		label = term.Truncate(label, max(nameW-term.Width(num), 1))
+		padN := max(nameW-term.Width(num)-term.Width(label), 0)
+		switch {
+		case p.checked(r):
+			if l, ok := strings.CutSuffix(label, " "+g.Check); ok {
+				label = th.Render(theme.Success, l) + " " + th.Render(theme.Success, g.Check)
+			} else {
+				label = th.Render(theme.Success, label)
+			}
+		case i == p.cur:
+			label = th.Render(theme.Suggestion, label)
 		}
+		cell := th.Render(theme.Subtle, num) + label + strings.Repeat(" ", padN)
 		line := "  " + marker + cell
 		lead := term.Width(line)
 		if avail := w - lead - 1; avail > 8 && r.desc != "" {
@@ -627,7 +663,10 @@ func (p *Picker) body(env dialogs.Env, w int, compact bool) []string {
 			if p.o.Ultracode && slices.Contains(ls, "xhigh") {
 				label += " · Ultracode on (/effort)"
 			}
-			out = append(out, "", "  "+th.Render(theme.Accent, label)+" "+th.Render(theme.Subtle, "←/→ to adjust"))
+			// The glyph in the accent colour, the words dim (Claude Code
+			// 2.1.341, live).
+			glyph, words, _ := strings.Cut(label, " ")
+			out = append(out, "", "  "+th.Render(theme.Accent, glyph)+th.Render(theme.Subtle, " "+words+" ←/→ to adjust"))
 		} else if r.kind != rowHeader {
 			// Claude Code: "Effort not supported for <model>" (dim).
 			name := nameOf(r.info)
@@ -666,7 +705,7 @@ func (p *Picker) hint() string {
 		}
 		return h
 	}
-	parts := []string{"s to use this session only", "enter to save"}
+	parts := []string{"↑/↓ to navigate", "s to use this session only", "enter to save"}
 	if p.o.CanRefresh {
 		parts = append(parts, p.refreshHint())
 	}

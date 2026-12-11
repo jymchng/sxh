@@ -2,11 +2,11 @@
   Permissions  Recently blocked   Allow…
 
   sxh won't ask before using allowed too
-  Mode: default
 
-  ╭────────────────────────────────────╮
-  │ ⌕ Search…                          │
-  ╰────────────────────────────────────╯
+  ⌕ type to search
+
   ❯ Add a new rule…
+    Read · config
+    Bash(npm test *) · workspace
 
   ↓ to navigate · ←/→ to switch · / to s

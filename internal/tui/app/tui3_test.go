@@ -167,8 +167,10 @@ func TestPlanCommand(t *testing.T) {
 	if len(subs) != 1 || subs[0].Args[1] != "add mod() to calc.py" {
 		t.Fatalf("submit = %+v", subs)
 	}
-	if s := f.screen(); !strings.Contains(s, "Planning") {
-		t.Fatalf("no Planning header:\n%s", s)
+	// Claude Code 2.1.341 (live): no "Planning: <file>" row, the footer
+	// says plan mode is on.
+	if s := f.screen(); strings.Contains(s, "Planning") || !strings.Contains(s, "plan mode on") {
+		t.Fatalf("plan mode display:\n%s", s)
 	}
 }
 
@@ -478,9 +480,10 @@ func TestPermissionsCommand(t *testing.T) {
 	f.typeText("/permissions")
 	f.key("enter")
 	s := f.screen()
-	if !strings.Contains(s, "Bash(npm test *) · workspace") || !strings.Contains(s, "Mode: default") {
+	if !strings.Contains(s, "Bash(npm test *) · workspace") || strings.Contains(s, "Mode: default") {
 		t.Fatalf("/permissions:\n%s", s)
 	}
+	f.key("down") // the header has the focus first (Claude Code 2.1.341)
 	f.key("down")
 	f.key("down")
 	f.key("enter")

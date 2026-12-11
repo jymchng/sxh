@@ -96,7 +96,7 @@ func TestMCPListGroupsServersByScope(t *testing.T) {
 	}
 	f.mustContain("MCP servers", "5 servers",
 		"Project MCPs (/home/dev/src/calc/.mcp.json)", "✔ test", "2 tools", "⚠ db", "needs approval",
-		"User MCPs (config:mcp.servers)", "✘ github", "retrying", "◯ notes",
+		"User MCPs (config:mcp.servers)", "✘ github", "◯ notes",
 		"Plugin MCPs (/plugin to manage)", "plugin_toolkit_db", "not started", "1 problem",
 		"Learn more: https://github.com/jymchng/sxh/blob/main/docs/extensions.md#mcp-servers",
 		"↑/↓ to navigate · enter to view · esc to close")
@@ -126,7 +126,7 @@ func TestMCPDetailShowsToolsAndRestarts(t *testing.T) {
 	f.key("down")
 	f.key("enter") // test (servers are sorted by name: db, test)
 	f.mustContain("test", "MCP server", "Status:", "✔ connected", "Command:", "./tools/mcp --stdio",
-		"Config location:", "/home/dev/src/calc/.mcp.json", "Capabilities:", "2 tools · 1 prompt · 1 resource",
+		"Config location:", "/home/dev/src/calc/.mcp.json", "Capabilities:", "2 tools · 1 resource · 1 prompt",
 		"❯ View tools", "Reconnect", "Disable in this project", "Back", "↑/↓ to navigate · enter to select · esc to go back")
 	f.key("enter") // View tools
 	f.mustContain("Tools for test", "2 tools", "❯ echo", "sum")

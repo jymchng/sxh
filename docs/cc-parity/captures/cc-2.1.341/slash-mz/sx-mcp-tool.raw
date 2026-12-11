@@ -1,0 +1,50 @@
+[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [39m  [38;5;231msxh v0.1.82 · sxh-daemon v0.1.82[39m
+[38;5;179m ▀▀▄   █   █▀▀▄[39m  [38;5;246mgpt-6-luna · API Usage Billing[39m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[39m  [38;5;246m/home/sxh-user1/.cache/slashmz/sxws[39m
+
+[38;5;179m▎[39m [1mAuto mode is now sxh's default permission mode.[0m
+[38;5;179m▎[39m [38;5;246mAuto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt injection before executing, runs the ones[39m
+[38;5;179m▎[39m [38;5;246mit assesses as lower-risk, and blocks the rest.[39m
+[38;5;179m▎[39m [38;5;246mhttps://code.claude.com/docs/en/permission-modes[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mecho[0m
+  [38;5;246mdemo[39m
+
+  Full name: mcp__demo__echo
+
+  [38;5;231mDescription[39m
+  Echo the text back.
+
+  [38;5;231mParameters[39m
+    ● text [38;5;246m(required)[39m: [38;5;246mstring[39m
+
+  [38;5;246mesc to go back[39m
+                                                           [38;5;246mModel "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs[39m

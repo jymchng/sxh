@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -855,6 +856,23 @@ func DefaultSessionName(workspace string, now time.Time) string {
 		base = "session"
 	}
 	return base + "-" + now.Format("0102-1504")
+}
+
+// IsDefaultSessionName reports a name DefaultSessionName gave a session
+// of workspace (one nobody chose).
+func IsDefaultSessionName(name, workspace string) bool {
+	base := DefaultSessionName(workspace, time.Time{})
+	base = strings.TrimSuffix(base, "0101-0000")
+	rest, ok := strings.CutPrefix(name, base)
+	if !ok || len(rest) != len("0102-1504") || rest[4] != '-' {
+		return false
+	}
+	for i, c := range rest {
+		if i != 4 && (c < '0' || c > '9') {
+			return false
+		}
+	}
+	return true
 }
 
 // DefaultBackoff is 0.5s, 1s, 2s, 4s, then 8s, each with ±20% jitter.

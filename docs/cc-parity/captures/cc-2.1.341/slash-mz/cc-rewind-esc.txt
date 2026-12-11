@@ -1,0 +1,50 @@
+
+∷ /upgrade needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+
+∷ /voice needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+
+❯ /memory
+  ⎿  Opened ~/.claude/CLAUDE.md
+
+     ▎ To use a different editor, set the $EDITOR or $VISUAL environment variable.
+
+❯ /model
+  ⎿  Set model to Sonnet 5.5 for this session only with high effort · couldn't confirm it was saved as your default (~/.claude/settings.json is still being
+     written)
+
+❯ /plugin
+
+❯ /powerup
+  ⎿  Power-ups closed
+
+∷ See the full changelog at: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
+
+❯ /plugin
+
+❯ /memory
+  ⎿  Closed memory
+
+❯ /output-style
+  ⎿  Output style: default
+
+     Available styles:
+     - default (current)
+     - Proactive: Claude executes immediately, minimizes interruptions, and prefers action over planning
+     - Concise: Claude responds tersely, leading with results and skipping preamble and narration
+     - Explanatory: Claude explains its implementation choices and codebase patterns
+     - Learning: Claude pauses and asks you to write small pieces of code for hands-on practice
+
+     Usage: /output-style <style>
+
+❯ /plan
+  ⎿  Turned on plan mode
+
+∷ See the full changelog at: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
+
+❯ /resume
+  ⎿  Resume cancelled
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ plan mode on (shift+tab to cycle)

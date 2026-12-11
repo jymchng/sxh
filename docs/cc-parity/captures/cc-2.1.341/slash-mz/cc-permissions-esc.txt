@@ -1,0 +1,50 @@
+
+❯ /sandbox exclude
+  ⎿  Nothing excluded. Add a pattern, like /sandbox exclude "npm run test:*"
+
+❯ /sandbox foo
+  ⎿  Unknown subcommand "foo". Available: exclude
+
+∷ Unknown command: /version
+
+∷ Unknown command: /stop. Did you mean /loop?
+
+∷ /skill-doctor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+
+∷ Unknown command: /session
+
+❯ /mobile
+
+❯ /radio
+  ⎿  Couldn't open the browser. Listen at: https://clau.de/radio
+
+❯ /stickers
+  ⎿  Claude Code sticker pack
+     All claimed for now. Thanks for the love.
+
+∷ /privacy-settings needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+
+∷ /upgrade needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+
+∷ /voice needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+
+❯ /memory
+  ⎿  Opened ~/.claude/CLAUDE.md
+
+     ▎ To use a different editor, set the $EDITOR or $VISUAL environment variable.
+
+❯ /model
+  ⎿  Set model to Sonnet 5.5 for this session only with high effort · couldn't confirm it was saved as your default (~/.claude/settings.json is still being
+     written)
+
+❯ /plugin
+
+❯ /powerup
+  ⎿  Power-ups closed
+
+∷ See the full changelog at: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -16,6 +17,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
+	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
@@ -237,9 +239,11 @@ func (t *usageTab) attributionLines(env dialogs.Env, w int) []string {
 }
 
 func (t *usageTab) block() []string {
+	now := t.m.clock.Now()
 	if t.u != nil {
 		u := *t.u
-		u.Now = t.m.clock.Now()
+		u.Now = now
+		u.WallMS = max(u.WallMS, t.m.attachedFor(now))
 		return usageview.SessionBlock(u)
 	}
 	// Without session.usage: the totals usage.recorded carries.
@@ -248,8 +252,41 @@ func (t *usageTab) block() []string {
 		u.Totals, u.APIMS = *tot, tot.APIMS
 	}
 	u.PromptCache = state.SessionPromptCache(t.m.s)
-	u.Now = t.m.clock.Now()
+	u.Now = now
+	u.WallMS = t.m.attachedFor(now)
 	return usageview.SessionBlock(u)
+}
+
+// attachState is when this client first saw each session: Claude Code's
+// "Total duration (wall)" counts from the session's start in this
+// process (live 2.1.341: the time since launch with no turn yet), so
+// sxh counts from the attach when that is longer than the session's
+// turns.
+type attachState struct{ at map[string]time.Time }
+
+func init() {
+	RegisterUpdateHook(func(m *Model, _ tea.Msg) tea.Cmd {
+		st := feature[attachState](m, "usage.attach")
+		if sid := m.sid(); sid != "" {
+			if st.at == nil {
+				st.at = map[string]time.Time{}
+			}
+			if _, ok := st.at[sid]; !ok {
+				st.at[sid] = m.clock.Now()
+			}
+		}
+		return nil
+	})
+}
+
+// attachedFor is the time since this client attached to the session, in
+// milliseconds (0 when unknown).
+func (m *Model) attachedFor(now time.Time) int64 {
+	at, ok := feature[attachState](m, "usage.attach").at[m.sid()]
+	if !ok || now.Before(at) {
+		return 0
+	}
+	return now.Sub(at).Milliseconds()
 }
 
 func (t *usageTab) render(env dialogs.Env, w int) []string {
@@ -258,8 +295,8 @@ func (t *usageTab) render(env dialogs.Env, w int) []string {
 	case t.asked && t.u == nil && t.err == nil:
 		out = append(out, "  "+kit.Dim(env, "Loading usage…"))
 	default:
-		for _, l := range t.block() {
-			out = append(out, kit.Para(env, l, w, 2, theme.Subtle)...)
+		for _, l := range usageview.Styled(t.block()) {
+			out = append(out, kit.Para(env, l, w, 2, theme.Text)...)
 		}
 		if t.err != nil {
 			out = append(out, kit.Para(env, "Couldn't load usage data: "+t.err.Error(), w, 2, theme.Error)...)
@@ -303,7 +340,16 @@ type statsTab struct {
 	asked   bool
 	rng     int
 	fact    string
+	// Claude Code 2.1.341's sub-tabs (live): Overview and Models under
+	// the header; ↓ moves the focus to them (←/→ then switch them, r
+	// cycles the dates), ↑ gives it back to the header.
+	sub   int
+	inner bool
+	flash string
 }
+
+// ContentFocused: the focus is on the sub-tabs (the header is drawn blurred).
+func (t *statsTab) ContentFocused() bool { return t.inner }
 
 func (t *statsTab) Activate() tea.Cmd {
 	if t.asked {
@@ -352,19 +398,77 @@ func (t *statsTab) load() tea.Cmd {
 }
 
 func (t *statsTab) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
-	if msg.String() == "r" && t.data != nil {
+	return t.key(env, msg.String())
+}
+
+// key handles r (cycle the dates) and ctrl+s (copy) on the sub-tabs.
+func (t *statsTab) key(env dialogs.Env, k string) (bool, tea.Cmd) {
+	if !t.inner || t.data == nil || t.empty() {
+		return false, nil
+	}
+	switch k {
+	case "r":
 		t.rng = (t.rng + 1) % len(usageview.Ranges)
 		return true, t.load()
+	case "ctrl+s":
+		// Claude Code copies a picture of the stats; a terminal
+		// clipboard carries text, so sxh copies the lines as text.
+		text := term.StripANSI(strings.Join(t.render(env, 100), "\n"))
+		t.flash = "Stats copied to clipboard"
+		return true, tea.SetClipboard(text)
 	}
 	return false, nil
 }
 
 func (t *statsTab) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
-	if key == "r" && t.data != nil {
-		t.rng = (t.rng + 1) % len(usageview.Ranges)
-		return true, t.load()
+	t.flash = ""
+	if ok, cmd := t.key(env, key); ok {
+		return true, cmd
+	}
+	if t.data == nil || t.err != nil {
+		return t.linesTab.HandleAction(env, a, key)
+	}
+	switch a {
+	case keymap.SelectNext:
+		if !t.inner {
+			t.inner = true
+			return true, nil
+		}
+	case keymap.SelectPrev:
+		if t.inner && t.offset == 0 {
+			t.inner = false
+			return true, nil
+		}
+	case keymap.TabsPrev, keymap.TabsNext:
+		if t.inner && !t.empty() {
+			t.sub = 1 - t.sub
+			t.offset = 0
+			return true, nil
+		}
+		return false, nil
 	}
 	return t.linesTab.HandleAction(env, a, key)
+}
+
+// subTabs is the " Overview   Models" row: the chosen one bold reverse
+// while the header has the focus, bold black on the accent colour once
+// the focus is on it.
+func (t *statsTab) subTabs(env dialogs.Env) string {
+	var b strings.Builder
+	b.WriteString("  ")
+	for i, l := range []string{"Overview", "Models"} {
+		if i == t.sub {
+			sp := theme.Spec{Bold: true, Reverse: true}
+			if t.inner && env.Theme.Colorful() {
+				sp = theme.Spec{Bold: true, FG: ansi.IndexedColor(16), BG: env.Theme.Spec(theme.Accent).FG}
+			}
+			b.WriteString(sp.Render(" " + l + " "))
+		} else {
+			b.WriteString(" " + l + " ")
+		}
+		b.WriteString(" ")
+	}
+	return b.String()
 }
 
 func (t *statsTab) render(env dialogs.Env, w int) []string {
@@ -374,10 +478,25 @@ func (t *statsTab) render(env dialogs.Env, w int) []string {
 			kit.Para(env, t.err.Error(), w, 2, theme.Subtle)...)
 	case t.data == nil:
 		return []string{"  Loading your sxh stats…"}
-	case t.rng == 0 && (t.data.Stats == nil || t.data.Stats.Sessions == 0) && t.data.Sessions == 0:
+	case t.empty():
 		return []string{"  No stats yet", "  " + kit.Dim(env, "Stats appear after your first conversation")}
 	}
-	return usageview.StatsLines(env, usageview.StatsView{Usage: t.data, Range: t.rng, Fact: t.fact, Now: t.m.now}, w)
+	v := usageview.StatsView{Usage: t.data, Range: t.rng, Fact: t.fact, Now: t.m.now}
+	out := []string{t.subTabs(env), ""}
+	if t.sub == 1 {
+		out = append(out, usageview.ModelsLines(env, v, w)...)
+	} else {
+		out = append(out, usageview.StatsLines(env, v, w)...)
+	}
+	if t.flash != "" {
+		out = append(out, "", "  "+env.Theme.Render(theme.Success, t.flash))
+	}
+	return out
+}
+
+// empty: nothing to show yet ("No stats yet").
+func (t *statsTab) empty() bool {
+	return t.data != nil && t.err == nil && t.rng == 0 && (t.data.Stats == nil || t.data.Stats.Sessions == 0) && t.data.Sessions == 0
 }
 
 func (t *statsTab) Lines(env dialogs.Env, w, h int) []string {
@@ -387,12 +506,29 @@ func (t *statsTab) Lines(env dialogs.Env, w, h int) []string {
 
 func (t *statsTab) Height(env dialogs.Env, w int) int { return len(t.render(env, w)) }
 
+// Hint is Claude Code 2.1.341's (live): "↓ to navigate · ←/→ to switch ·
+// esc to close" while the header has the focus, "↑ to navigate · ←/→ to
+// switch · r to cycle dates · ctrl+s to copy · esc to close" on the
+// sub-tabs.
 func (t *statsTab) Hint(multi, narrow bool) string {
 	switch {
+	case t.data == nil || t.err != nil:
+		if multi {
+			return "←/→ to switch · esc to close"
+		}
+		return "esc to close"
+	case t.empty() && t.inner:
+		// Claude Code 2.1.341 (live, a fresh home): ↓ still moves the
+		// focus off the header, with no dates to cycle or stats to copy.
+		return "↑ to navigate · ←/→ to switch · esc to close"
+	case t.empty():
+		return "←/→ to switch · esc to close"
+	case narrow && t.inner:
+		return "↑ · ←/→ · r · Esc"
 	case narrow:
-		return "r · ←/→ · Esc"
-	case multi:
-		return "r to cycle dates · ←/→ to switch · ↑/↓ to scroll · esc to close"
+		return "↓ · ←/→ · Esc"
+	case t.inner:
+		return "↑ to navigate · ←/→ to switch · r to cycle dates · ctrl+s to copy · esc to close"
 	}
-	return "r to cycle dates · ↑/↓ to scroll · esc to close"
+	return "↓ to navigate · ←/→ to switch · esc to close"
 }
