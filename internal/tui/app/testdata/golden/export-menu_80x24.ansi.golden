@@ -14,11 +14,11 @@
 
 
 
-
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mExport conversation[m
 
   [38;5;153m❯[m [38;5;153mCopy to clipboard[m[38;5;246m  Copy the conversation to your system clipboard[m
-    Save to file[38;5;246m       Save the conversation to a file in the current directory[m
+    Save to file       [38;5;246mSave the conversation to a file in the current[m
+                       [38;5;246mdirectory[m
 
   [38;5;246m↑/↓ to navigate · enter to select · esc to cancel[m

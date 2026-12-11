@@ -276,11 +276,15 @@ func TestResizeMidStream(t *testing.T) {
 	term.Resize(normal.cols, normal.rows)
 	term.WaitFlat(want)
 
-	// Below the minimum size the TUI says so instead of drawing a broken
-	// layout, and recovers when the terminal grows again.
+	// There is no minimum size (TERM-11, as Claude Code 2.1.341): at 8
+	// rows the conversation keeps drawing over the composer's rule,
+	// input and rule (the footer cut), and it all comes back when the
+	// terminal grows again.
 	term.Resize(30, 8)
-	term.WaitFor(regexp.MustCompile(`(?i)too small`))
-	term.Checkpoint("too-small")
+	term.WaitFor(func(s harness.Screen) bool {
+		return s.Rows == 8 && len(s.Lines) == 8 && strings.HasPrefix(s.Lines[6], "❯") && !s.Contains("too small")
+	})
+	term.Checkpoint("small")
 	term.Resize(normal.cols, normal.rows)
 	term.WaitFor(harness.All(hintShortcuts, harness.Flat(want)))
 	submit(term, "e2e hello")

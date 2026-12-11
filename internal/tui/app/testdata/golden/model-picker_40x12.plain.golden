@@ -1,12 +1,12 @@
+▀▀▀  ▄▀ ▀▄ ▀  ▀  API Usage Billing
+                 ~/src/calc
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Select model
+  Your pick is the default for new
+  sessions. For other models, use
+  --model.
 
-  gateway · default provider
-    2. gpt-6-luna ✔     1m context
+    ↑ 2 more
+  ❯ 3. claude-opus-5-5   Opus 5.5 ·
 
-  anthropic
-  ❯ 3. claude-opus-5-5  Opus 5.5 · 200k
-
-  ↑/↓ to navigate · s to use this
-  session only · enter to save · esc to
-  cancel
+  ● High effort ←/→ to adjust

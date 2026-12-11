@@ -1,3 +1,4 @@
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna[m
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246mAPI Usage Billing[m
                  [38;5;246m~/src/calc[m
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
@@ -5,7 +6,6 @@
   [38;5;246mRestore the code and/or conversation[m
   [38;5;246mto the point before…[m
 
-    [38;5;246m↑ 2 more[m
   [38;5;153m❯[m [38;5;153mfix the parser[m
     [38;5;246mparse.go[m
 

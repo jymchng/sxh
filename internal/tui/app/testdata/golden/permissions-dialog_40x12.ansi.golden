@@ -1,3 +1,5 @@
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;231msxh-daemon v0.1.0[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mPermissions[m  Recently blocked  [1;38;5;16;48;5;153m Allow…[m
 
@@ -6,7 +8,5 @@
   [38;5;246m⌕ type to search[m
 
   [38;5;246m❯[m Add a new rule…
-    Read[38;5;246m · config[m
 
-  [38;5;246m↓ to navigate · ←/→ to switch · / to[m
-  [38;5;246msearch · esc to close[m
+  [38;5;246m←/→ to switch · / to search · esc to[m

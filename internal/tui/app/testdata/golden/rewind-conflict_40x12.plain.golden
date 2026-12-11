@@ -1,3 +1,4 @@
+▀▀▀  ▄▀ ▀▄ ▀  ▀  API Usage Billing
                  ~/src/calc
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Rewind conflict
@@ -6,7 +7,6 @@
   ● parse.go · modified since
 
   ❯ 1. Overwrite my changes and rewind
-    2. Restore conversation only
-    3. Cancel
+  ↓ 2. Restore conversation only
 
   enter to select · esc to cancel

@@ -1,6 +1,7 @@
+
+● I'll add mod() directly under div() with the same zero
 ────────────────────────────────────────────────────────────
   Ask · Layout
-
   ❯ 1. Grid
        Cards in rows
     2. List
@@ -11,10 +12,9 @@
   │ +--------+--------+                                    │
   │ | Sales  | Users  |                                    │
   │ +--------+--------+                                    │
-  │ | Errors | Uptime |                                    │
-  │ +--------+--------+                                    │
+  │ … 2 more lines                                         │
   ╰────────────────────────────────────────────────────────╯
 
   Notes: press n to add notes
 
-  ↑/↓ to navigate · enter to select · n to add notes · esc …
+  enter to select · n to add notes · esc …

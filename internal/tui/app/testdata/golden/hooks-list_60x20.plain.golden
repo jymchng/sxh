@@ -1,4 +1,7 @@
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · API Usage Billing
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Hooks
   3 hooks on 2 events
@@ -7,14 +10,11 @@
   settings.json or ask the model. Learn more:
   https://github.com/jymchng/sxh/blob/main/docs/extensions
   .md#hooks
-
     PreToolUse  before tool execution
     [User]    ~/.config/sxh/hooks…   Bash · command
   ❯ [Project] ./scripts/guard.sh …   command
-
     UserPromptSubmit  when the user submits a prompt
     [Plugin]  echo prompt >> log.…   command
-
     All events
 
   ↑/↓ to navigate · enter to view · esc to close

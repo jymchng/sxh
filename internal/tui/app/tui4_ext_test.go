@@ -1009,7 +1009,7 @@ func TestPluginUninstall(t *testing.T) {
 		})
 	}, "plugins", "plugin_uninstall")
 	f.command("/plugin uninstall toolkit")
-	f.mustContain("Uninstall toolkit?", "sxh-daemon deletes /home/dev/.config/sxh/plugins/toolkit and everything in it.", "Yes, uninstall", "❯ No, cancel")
+	f.mustContain("Uninstall toolkit?", "sxh-daemon deletes /home/dev/.config/sxh/plugins/toolkit and everything in", "  it.", "Yes, uninstall", "❯ No, cancel")
 	f.key("enter") // No, cancel
 	if len(f.link.CallsTo("plugin.uninstall")) != 0 {
 		t.Fatal("No, cancel uninstalled")

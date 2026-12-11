@@ -16,8 +16,8 @@
             gpt-6-luna:  1.2k input, 340 output, 5k cache read, 0 cache write
   ($0.0092)
   Prompt cache (main):    3 requests · 81% of input tokens from cache · 1 miss
-  (last 1m 0s ago — likely cause: tool definitions changed (+2/-0), 4.2k tokens
-  re-cached) · warm (5m TTL, last activity 2m 0s ago)
+  (last 1m 0s ago — likely cause: tool definitions changed (+2/-0), 4.2k
+  tokens re-cached) · warm (5m TTL, last activity 2m 0s ago)
 
   [38;5;246mSpend limit · Shown once your gateway reports one[m
 

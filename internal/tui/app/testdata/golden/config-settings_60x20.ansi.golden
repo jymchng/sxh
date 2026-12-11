@@ -1,3 +1,5 @@
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · API Usage Billing[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mSettings[m  Status  [1;7m Config [m  Usage  
 
@@ -13,8 +15,6 @@
     Rewind code (checkpoints)     on
     Dynamic workflows             on
     Ultracode keyword trigger     on
-    Dynamic workflow size         medium (default)
-    Verbose output                off
+    [38;5;246m↓ 33 more[m
 
-  [38;5;246m↑/↓ to navigate · / to search · enter to open · esc to[m
-  [38;5;246mclose[m
+  [38;5;246m/ to search · enter to open · esc to close[m

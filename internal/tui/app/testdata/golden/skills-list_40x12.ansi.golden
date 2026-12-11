@@ -1,12 +1,12 @@
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246mAPI Usage Billing[m
+                 [38;5;246m~/src/calc[m
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mSkills[m
   [38;5;246m3 skills[m
 
   ⌕ [38;5;246mSearch skills…[m
-    [38;5;114m✔[m toolkit:deploy-ch…  [38;5;246mplugin · < 20…[m
   [38;5;153m❯[m [38;5;114m✔[m [38;5;153mrelease-notes     [m  [38;5;246mproject · ~20…[m
-    [38;5;114m✔[m pdf-tools           [38;5;246muser · < 20 t…[m
-  [38;5;246mPlugin skills are managed via /plugin[m
+  [38;5;246mPlugin skills are managed via[m
+  [38;5;246m/plugin[m
 
   [38;5;246mspace to change · / to search · t to[m
-  [38;5;246msort · esc to close[m

@@ -13,12 +13,12 @@
 
 
 
-
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Copy response
 
   ❯ Full response              32 chars · 6 lines
     func main() {}             go
-    Always copy full response  Skip this picker in the future (revert via /conf…
+    Always copy full response  Skip this picker in the future (revert via
+                               /config)
 
   enter to copy · w to write to file · esc to cancel

@@ -1,3 +1,5 @@
+▀▀▀  ▄▀ ▀▄ ▀  ▀  API Usage Billing
+                 ~/src/calc
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Context usage
 
@@ -5,8 +7,6 @@
   ⛁ ⛀ ⛶ ⛶ ⛶   42k/200k tokens (21%)
   ⛶ ⛶ ⛶ ⛶ ⛶
   ⛶ ⛶ ⛶ ⛶ ⛶   Estimated tokens by categ…
-  ⛶ ⛶ ⛝ ⛝ ⛝   ⛁ System prompt: 3k (2%)
-              ⛁ System tools: 9k (5%)
-  ↓ 7 more
+  ↓ 9 more
 
   esc to close

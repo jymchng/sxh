@@ -1,3 +1,5 @@
+▀▀▀  ▄▀ ▀▄ ▀  ▀  API Usage Billing
+                 ~/src/calc
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Hooks
   3 hooks on 2 events
@@ -7,6 +9,4 @@
   ask the model. Learn more:
   https://github.com/jymchng/sxh/blob/
   main/docs/extensions.md#hooks
-
-  ↑/↓ to navigate · enter to view · esc
-  to close
+  ❯ [Project] ./scripts…   command

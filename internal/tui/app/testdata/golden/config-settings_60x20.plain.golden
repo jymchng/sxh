@@ -1,3 +1,5 @@
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Settings  Status   Config   Usage
 
@@ -13,8 +15,6 @@
     Rewind code (checkpoints)     on
     Dynamic workflows             on
     Ultracode keyword trigger     on
-    Dynamic workflow size         medium (default)
-    Verbose output                off
+    ↓ 33 more
 
-  ↑/↓ to navigate · / to search · enter to open · esc to
-  close
+  / to search · enter to open · esc to close

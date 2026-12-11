@@ -140,7 +140,17 @@ func Dim(env dialogs.Env, text string) string { return env.Theme.Render(theme.Su
 // Para wraps a paragraph with a margin.
 func Para(env dialogs.Env, text string, w, margin int, tok theme.Token) []string {
 	var out []string
-	for _, l := range dialogs.Indent(term.Sanitize(text, term.Prose), w, margin) {
+	// Claude Code 2.1.341 (live, /model at 40 columns): a dialog's text
+	// wraps at spaces within the margins on both sides ("…, use" /
+	// "--model.").
+	var lines []string
+	for _, l := range term.WrapWords(term.Sanitize(text, term.Prose), max(w-2*margin, 1)) {
+		if l != "" {
+			l = Margin(margin) + l
+		}
+		lines = append(lines, l)
+	}
+	for _, l := range lines {
 		if tok != theme.Text {
 			l = Margin(margin) + env.Theme.Render(tok, strings.TrimPrefix(l, Margin(margin)))
 		}

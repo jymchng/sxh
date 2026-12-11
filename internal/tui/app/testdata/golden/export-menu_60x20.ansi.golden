@@ -9,12 +9,12 @@
 
 
 
-
-
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mExport conversation[m
 
-  [38;5;153m❯[m [38;5;153mCopy to clipboard[m[38;5;246m  Copy the conversation to your system…[m
-    Save to file[38;5;246m       Save the conversation to a file in t…[m
+  [38;5;153m❯[m [38;5;153mCopy to clipboard[m  [38;5;246mCopy the conversation to your[m
+                       [38;5;246msystem clipboard[m
+    Save to file       [38;5;246mSave the conversation to a file in[m
+                       [38;5;246mthe current directory[m
 
   [38;5;246m↑/↓ to navigate · enter to select · esc to cancel[m
