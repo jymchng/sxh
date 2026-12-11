@@ -168,6 +168,42 @@ type Server struct {
 // NewServer creates a server.
 func NewServer() *Server { return &Server{OnCrash: func() { os.Exit(3) }} }
 
+// BadSchemaEnv names the variable that makes the "fail" tool (index 2 of
+// tools/list) send an invalid inputSchema, to check how a client takes a
+// list Claude Code refuses. Its values are the keys of badSchemas.
+const BadSchemaEnv = "MCPTEST_BAD_SCHEMA"
+
+var badSchemas = map[string]string{
+	"null_required":    `{"type":"object","properties":{},"required":null}`,
+	"string_required":  `{"type":"object","properties":{},"required":"x"}`,
+	"number_required":  `{"type":"object","properties":{},"required":[1]}`,
+	"no_type":          `{"properties":{}}`,
+	"array_type":       `{"type":"array"}`,
+	"null_properties":  `{"type":"object","properties":null}`,
+	"array_properties": `{"type":"object","properties":[]}`,
+	"string_property":  `{"type":"object","properties":{"x":"string"}}`,
+	"null_schema":      `null`,
+	"string_schema":    `"object"`,
+	"bad_type_name":    `{"type":"object","properties":{"x":{"type":"strin"}}}`,
+	"nested_required":  `{"type":"object","properties":{"x":{"type":"object","required":null}}}`,
+	"string_items":     `{"type":"object","properties":{"x":{"type":"array","items":"string"}}}`,
+	"two_errors":       `{"type":"object","properties":null,"required":null}`,
+	"top_anyof":        `{"type":"object","anyOf":[{"properties":{"a":{"type":"string"}}},{"properties":{"b":{"type":"string"}}}]}`,
+}
+
+// badSchema returns the invalid schema MCPTEST_BAD_SCHEMA names, else s.
+// "no_schema" drops the field (tools deletes it).
+func badSchema(s json.RawMessage) json.RawMessage {
+	mode := os.Getenv(BadSchemaEnv)
+	if mode == "no_schema" {
+		return nil
+	}
+	if b, ok := badSchemas[mode]; ok {
+		return json.RawMessage(b)
+	}
+	return s
+}
+
 func (s *Server) tools() []map[string]any {
 	obj := func(props string, required ...string) json.RawMessage {
 		if required == nil {
@@ -181,9 +217,20 @@ func (s *Server) tools() []map[string]any {
 	list := []map[string]any{
 		{"name": "echo", "description": "Echo the text back.", "inputSchema": obj(`{"text":{"type":"string"}}`, "text")},
 		{"name": "add", "description": "Add two numbers.", "inputSchema": obj(`{"a":{"type":"number"},"b":{"type":"number"}}`, "a", "b")},
-		{"name": "fail", "description": "Always fails.", "inputSchema": obj(`{}`)},
+		{"name": "fail", "description": "Always fails.", "inputSchema": badSchema(obj(`{}`))},
 		{"name": "crash", "description": "Exit the server process.", "inputSchema": obj(`{}`)},
 		{"name": "add_tool", "description": "Add the extra tool and notify.", "inputSchema": obj(`{}`)},
+	}
+	switch os.Getenv(BadSchemaEnv) {
+	case "no_schema":
+		delete(list[2], "inputSchema")
+	case "no_name":
+		delete(list[2], "name")
+	case "array_output":
+		list[2]["outputSchema"] = json.RawMessage(`{"type":"array"}`)
+	case "two_tools":
+		list[2]["inputSchema"] = json.RawMessage(badSchemas["null_required"])
+		list[3]["inputSchema"] = json.RawMessage(badSchemas["null_properties"])
 	}
 	if os.Getenv("MCPTEST_PERMISSION_TOOL") == "1" {
 		// Claude Code's --permission-prompt-tool protocol: allow unless

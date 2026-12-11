@@ -82,6 +82,9 @@ type Server struct {
 	Resources     []Resource `json:"resources"`
 	Restarts      int        `json:"restarts"`
 	NextRetryAt   string     `json:"next_retry_at"`
+	// ToolsError: connected, but its tools/list was invalid (Claude
+	// Code 2.1.341: "⚠ demo   couldn't load tools · connected").
+	ToolsError string `json:"tools_error"`
 	// LogPath is the server's JSONL log (feature mcp_log), shown as
 	// the Log line beside an Issue.
 	LogPath string `json:"log_path"`
@@ -189,6 +192,9 @@ func glyph(env dialogs.Env, s Server) (string, theme.Token) {
 	g := env.Glyphs
 	switch s.Status {
 	case "connected":
+		if s.ToolsError != "" {
+			return g.Warning, theme.Warning
+		}
 		return g.Check, theme.Success
 	case "failed":
 		return g.Cross, theme.Error
@@ -204,6 +210,9 @@ func glyph(env dialogs.Env, s Server) (string, theme.Token) {
 func meta(s Server) string {
 	switch s.Status {
 	case "connected":
+		if s.ToolsError != "" {
+			return "couldn't load tools · connected"
+		}
 		if len(s.Tools) > 0 {
 			return kit.Plural(len(s.Tools), "tool")
 		}
@@ -231,6 +240,10 @@ func statusValue(env dialogs.Env, s Server) string {
 	switch s.Status {
 	case "needs_auth":
 		word = "needs sign-in"
+	case "connected":
+		if s.ToolsError != "" {
+			word += " · couldn't load tools"
+		}
 	}
 	return env.Theme.Render(tok, g) + " " + word
 }
@@ -411,6 +424,11 @@ func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
 		return kit.Doc{}, false
 	}
 	rows := [][2]string{{"Status", statusValue(env, s)}}
+	if s.Status == "connected" && s.ToolsError != "" {
+		// Claude Code 2.1.341 (live): the whole message, wrapped under
+		// its value column; no Log line.
+		rows = append(rows, [2]string{"Issue", kit.Clean(s.ToolsError)})
+	}
 	if (s.Status == "failed" || s.Status == "needs_auth") && s.Error != "" {
 		rows = append(rows, [2]string{"Issue", kit.FirstLine(s.Error)})
 		if s.LogPath != "" {

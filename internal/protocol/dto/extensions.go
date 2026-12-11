@@ -343,6 +343,12 @@ type MCPServerInfo struct {
 	Prompts       []MCPPromptInfo   `json:"prompts"`
 	Resources     []MCPResourceInfo `json:"resources"`
 	Restarts      int               `json:"restarts"`
+	// ToolsError is set when a connected server's tools/list does not
+	// match the MCP schema, as Claude Code's SDK checks it ("Invalid
+	// result for tools/list: tools.2.inputSchema.required: Invalid
+	// input: expected array, received null"): the server gives no tools
+	// (Claude Code: "connected · couldn't load tools").
+	ToolsError string `json:"tools_error,omitempty"`
 	// NextRetryAt is when a failed server is retried automatically
 	// (RFC 3339; absent when no retry is scheduled).
 	NextRetryAt string `json:"next_retry_at,omitempty"`

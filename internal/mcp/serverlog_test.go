@@ -129,3 +129,37 @@ func TestLineWriterSplitsLines(t *testing.T) {
 		t.Fatalf("lines = %q", got)
 	}
 }
+
+// Claude Code 2.1.341 (live, captures/cc-2.1.341/slash-mz/cc-bad-*):
+// one invalid tool schema refuses the whole tools/list. The server stays
+// connected with no tools, its prompts and resources load, and the log
+// has three retries then the error.
+func TestPoolInvalidToolsListAsClaudeCode(t *testing.T) {
+	old := toolsRetryDelays
+	toolsRetryDelays = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
+	defer func() { toolsRetryDelays = old }()
+	root := t.TempDir()
+	p := NewPool(PoolOptions{LogDir: root, BackoffBase: time.Hour, BackoffMax: time.Hour})
+	defer p.Close()
+	ws := t.TempDir()
+	cmd, env := mcptest.Command()
+	env[mcptest.BadSchemaEnv] = "null_required"
+	p.Register(ws, ServerConfig{Name: "demo", Scope: ScopeUser, MCPServer: config.MCPServer{Command: cmd, Env: env}})
+	st, err := p.Ensure(ctxT(t), ws, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const msg = "Invalid result for tools/list: tools.2.inputSchema.required: Invalid input: expected array, received null"
+	if st.Status != StatusConnected || st.ToolsError != msg || len(st.Tools) != 0 || len(st.Prompts) == 0 || len(st.Resources) == 0 {
+		t.Fatalf("state = %s %q tools %d prompts %d resources %d", st.Status, st.ToolsError, len(st.Tools), len(st.Prompts), len(st.Resources))
+	}
+	lines := readLog(t, st.LogPath)
+	for _, want := range [][2]string{
+		{"debug", "tools/list failed (" + msg + "); retrying in 1ms"},
+		{"error", "Failed to fetch tools: " + msg},
+	} {
+		if !logHas(lines, want[0], want[1]) {
+			t.Errorf("log lacks %s %q: %v", want[0], want[1], lines)
+		}
+	}
+}

@@ -880,6 +880,21 @@ Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
   `open_world_hint` annotations and its `input_schema` (the JSON Schema
   of the arguments) when the server gives them: the `/mcp` tool view
   shows them as Claude Code does (Behavior, Parameters).
+- `tools_error` (feature `mcp_tools_error`): set when the server is
+  `connected` but its `tools/list` does not match the MCP schema as
+  Claude Code 2.1.341's SDK checks it. The whole list is refused and
+  the server gives no tools (its prompts and resources still load):
+  `tools` is an array of objects; `name` a string; `title` and
+  `description` strings when present; `inputSchema` an object with
+  `type` `"object"`, `properties` (when present) an object and
+  `required` (when present) an array of strings, `null` counting as a
+  wrong value. The text is Claude Code's: `Invalid result for
+  tools/list: tools.2.inputSchema.required: Invalid input: expected
+  array, received null`, issues joined with `, `. sxh asks again after
+  250 ms, 500 ms and 1 s (the log's `tools/list failed (...); retrying
+  in 250ms` lines), then logs the error `Failed to fetch tools: ...`.
+  `/mcp` shows `⚠ name   couldn't load tools · connected` and the
+  text as the server's Issue.
 - `log_path` (feature `mcp_log`): the server's JSONL log, as Claude Code
   keeps `~/.cache/claude-cli-nodejs/<cwd slug>/mcp-logs-<server>/`. sxh
   writes `~/.sxh/cache/<workspace slug>/mcp-logs-<server>/<start>.jsonl`

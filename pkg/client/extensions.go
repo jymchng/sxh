@@ -291,6 +291,9 @@ type MCPServer struct {
 	Resources     []MCPResource `json:"resources"`
 	Restarts      int           `json:"restarts"`
 	NextRetryAt   string        `json:"next_retry_at,omitempty"`
+	// ToolsError: the connected server's tools/list was invalid (no
+	// tools; Claude Code's "couldn't load tools").
+	ToolsError string `json:"tools_error,omitempty"`
 	// Auth (remote servers): none, needs_auth, signing_in (AuthURL is
 	// the page to open) or authenticated; AuthError is the last failed
 	// sign-in.

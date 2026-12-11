@@ -629,6 +629,12 @@ func (c *Client) Close() error { return c.t.close() }
 const maxPages = 50
 
 func listAll[T any](ctx context.Context, c *Client, method, field string) ([]T, error) {
+	return listChecked[T](ctx, c, method, field, nil)
+}
+
+// listChecked is listAll with check run on each page's result first: its
+// issues fail the whole list (InvalidResultError).
+func listChecked[T any](ctx context.Context, c *Client, method, field string, check func(res map[string]json.RawMessage) []string) ([]T, error) {
 	var out []T
 	cursor := ""
 	for page := 0; page < maxPages; page++ {
@@ -639,6 +645,11 @@ func listAll[T any](ctx context.Context, c *Client, method, field string) ([]T, 
 		var res map[string]json.RawMessage
 		if err := c.call(ctx, method, params, &res); err != nil {
 			return nil, err
+		}
+		if check != nil {
+			if issues := check(res); len(issues) > 0 {
+				return nil, &InvalidResultError{Method: method, Issues: issues}
+			}
 		}
 		var items []T
 		if raw := res[field]; len(raw) > 0 {
@@ -658,9 +669,116 @@ func listAll[T any](ctx context.Context, c *Client, method, field string) ([]T, 
 	return out, nil
 }
 
-// ListTools returns every tool (all pages).
+// ListTools returns every tool (all pages). A page Claude Code's MCP SDK
+// refuses fails the whole list with an *InvalidResultError
+// (toolsIssues).
 func (c *Client) ListTools(ctx context.Context) ([]Tool, error) {
-	return listAll[Tool](ctx, c, "tools/list", "tools")
+	return listChecked[Tool](ctx, c, "tools/list", "tools", toolsIssues)
+}
+
+// InvalidResultError is a result that does not match the MCP schema, in
+// the words of Claude Code 2.1.341's MCP SDK (zod): "Invalid result for
+// tools/list: tools.2.inputSchema.required: Invalid input: expected
+// array, received null", the issues joined with ", ".
+type InvalidResultError struct {
+	Method string
+	Issues []string
+}
+
+func (e *InvalidResultError) Error() string {
+	return "Invalid result for " + e.Method + ": " + strings.Join(e.Issues, ", ")
+}
+
+// toolsIssues checks a tools/list page as Claude Code 2.1.341 does
+// (checked live, docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-bad-*):
+// tools is an array of objects; name is a string; title and description
+// are strings when present; inputSchema is an object whose type is
+// "object", whose properties (when present) is an object and whose
+// required (when present) is an array of strings. null is not "absent".
+// Nothing else is checked: outputSchema, a property's own schema and
+// anyOf at the top are taken as they are. Issues come in the schema's
+// order (name, title, description, inputSchema; type, properties,
+// required), tool by tool.
+func toolsIssues(res map[string]json.RawMessage) []string {
+	var issues []string
+	bad := func(path, want string, v any, present bool) {
+		issues = append(issues, path+": Invalid input: expected "+want+", received "+zodKind(v, present))
+	}
+	raw, ok := res["tools"]
+	var list any
+	if ok {
+		_ = json.Unmarshal(raw, &list)
+	}
+	tools, isArr := list.([]any)
+	if !ok || !isArr {
+		bad("tools", "array", list, ok)
+		return issues
+	}
+	for i, t := range tools {
+		p := "tools." + strconv.Itoa(i)
+		obj, isObj := t.(map[string]any)
+		if !isObj {
+			bad(p, "object", t, true)
+			continue
+		}
+		str := func(key string, required bool) {
+			v, present := obj[key]
+			if _, isStr := v.(string); isStr || (!present && !required) {
+				return
+			}
+			bad(p+"."+key, "string", v, present)
+		}
+		str("name", true)
+		str("title", false)
+		str("description", false)
+		v, present := obj["inputSchema"]
+		schema, isObj := v.(map[string]any)
+		if !isObj {
+			bad(p+".inputSchema", "object", v, present)
+			continue
+		}
+		sp := p + ".inputSchema"
+		if schema["type"] != "object" {
+			issues = append(issues, sp+`.type: Invalid input: expected "object"`)
+		}
+		if v, present := schema["properties"]; present {
+			if _, isObj := v.(map[string]any); !isObj {
+				bad(sp+".properties", "record", v, true)
+			}
+		}
+		if v, present := schema["required"]; present {
+			req, isArr := v.([]any)
+			if !isArr {
+				bad(sp+".required", "array", v, true)
+			}
+			for j, r := range req {
+				if _, isStr := r.(string); !isStr {
+					bad(sp+".required."+strconv.Itoa(j), "string", r, true)
+				}
+			}
+		}
+	}
+	return issues
+}
+
+// zodKind names a JSON value as zod's "received ..." does.
+func zodKind(v any, present bool) string {
+	if !present {
+		return "undefined"
+	}
+	switch v.(type) {
+	case nil:
+		return "null"
+	case string:
+		return "string"
+	case float64:
+		return "number"
+	case bool:
+		return "boolean"
+	case []any:
+		return "array"
+	}
+	return "object"
 }
 
 // ListPrompts returns every prompt (all pages).
