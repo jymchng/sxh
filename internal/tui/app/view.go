@@ -2,7 +2,6 @@ package app
 
 import (
 	"encoding/json"
-	"fmt"
 	"sort"
 	"strings"
 
@@ -520,23 +519,8 @@ func (m *Model) spinnerRow(w int) string {
 	return m.spinner().Render(w)
 }
 
-// tooSmallView is mockup M6.
-func (m *Model) tooSmallView(w, h int) []string {
-	msg := []string{
-		fmt.Sprintf("  Terminal too small: %d×%d", w, h),
-		fmt.Sprintf("  sxh needs at least %d×%d", layout.MinW, layout.MinH),
-		"",
-		"  The session keeps running.",
-		"  ctrl+c twice to exit",
-	}
-	out := make([]string, 0, h)
-	pad := max((h-len(msg))/2, 0)
-	for i := 0; i < pad; i++ {
-		out = append(out, "")
-	}
-	out = append(out, msg...)
-	return layout.Fit(out, w, h)
-}
+// tooSmallView draws a terminal with no cell to draw in: nothing.
+func (m *Model) tooSmallView(w, h int) []string { return layout.Fit(nil, w, h) }
 
 // maxProseWidth is maxProseWidth: an integer of at least 40 (anything
 // else is the full width).

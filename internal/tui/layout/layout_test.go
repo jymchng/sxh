@@ -21,7 +21,7 @@ func TestTooSmall(t *testing.T) {
 		s    Size
 		want bool
 	}{
-		{Size{40, 12}, false}, {Size{39, 12}, true}, {Size{40, 11}, true}, {Size{200, 60}, false}, {Size{0, 0}, true},
+		{Size{40, 12}, false}, {Size{20, 1}, false}, {Size{1, 1}, false}, {Size{200, 60}, false}, {Size{0, 0}, true}, {Size{10, 0}, true},
 	}
 	for _, c := range cases {
 		if got := c.s.TooSmall(); got != c.want {
