@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/btw"
 	"github.com/sxh-io/sxh/internal/tui/hub"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -28,16 +29,26 @@ import (
 // finished row, Esc returns to the composer. Any other key returns to
 // the composer and acts there.
 //
-// ← on an empty composer shows `press ← again for the agent list` and a
-// second ← within 3 s opens the hub.
+// ← on an empty composer opens the hub when it is a solo keypress, as
+// in Claude Code 2.1.341 (HUB-01).
 
 // footerCtx is the keymap context of the focused footer.
 const footerCtx keymap.Context = "footer"
 
-const leftWindow = 3 * time.Second
+// soloGap is how close another key must come to a ← for both to count
+// as one terminal read: Claude Code's ← opens the agents view only when
+// it is the only key of its read (2.1.337 Qx: soloKeypress =
+// F(O,Ca)===1; a burst `Left Left` in one write does nothing, live
+// 2.1.341). bubbletea hands sxh one key at a time, so a ← waits soloGap
+// for a key of the same read; one that came within soloGap before it
+// counts too. Tests set it to 0 (no wait).
+var soloGap = 8 * time.Millisecond
 
-// leftAgainText is the first ←'s hint (HUB-01).
-const leftAgainText = "press ← again for the agent list"
+// soloNow is the clock of soloGap: the wall clock, not the model's.
+var soloNow = time.Now
+
+// leftSoloMsg resolves a pending ← (seq: the key's number).
+type leftSoloMsg struct{ seq int }
 
 // footState is the footer's per-model state (feature[T]).
 type footState struct {
@@ -354,7 +365,9 @@ func (m *Model) footerIntercept(msg tea.KeyPressMsg) (composer.Result, bool) {
 			return composer.Result{Handled: true}, true
 		}
 	case "left":
-		if !m.comp.Empty() {
+		// An empty prompt, a mode prefix alone included (Claude Code
+		// 2.1.341: `!` with nothing after it opens the agents view).
+		if m.comp.Value() != "" {
 			return composer.Result{}, false
 		}
 		return m.leftPressed(), true
@@ -362,20 +375,61 @@ func (m *Model) footerIntercept(msg tea.KeyPressMsg) (composer.Result, bool) {
 	return composer.Result{}, false
 }
 
-// leftPressed implements the double ← into the hub.
+// leftPressed is ← on an empty composer: the ← gesture.
 func (m *Model) leftPressed() composer.Result {
-	st := hubUI(m)
 	if !m.leftOpensAgents() {
 		return composer.Result{}
 	}
-	if !st.leftAt.IsZero() && m.now.Sub(st.leftAt) < leftWindow {
-		st.leftAt = time.Time{}
-		m.toasts.Clear()
-		m.openHub(false)
-		return composer.Result{Handled: true}
+	m.leftGesture(false)
+	return composer.Result{Handled: true}
+}
+
+// leftGesture is Claude Code 2.1.341's ← gesture into the hub (2.1.337
+// WFs; live 2.1.341): one solo ← on an empty prompt opens it, at once,
+// during a turn and with queued messages too; a ← that came with other
+// keys in one read does nothing. 2.1.341 no longer absorbs a ← within 1 s
+// of the last one, nor asks for a second press after attaching
+// (`Ambiguous ←, press again to detach` and the absorb are gone from its
+// bundle; live: ←, Esc, ← within 0.7 s opens the agents view again).
+// fromBtw: the ← came from the /btw pane, which closes first.
+func (m *Model) leftGesture(fromBtw bool) tea.Cmd {
+	st := hubUI(m)
+	st.leftPend, st.leftBtw = 0, false
+	if soloGap <= 0 {
+		return m.leftFire(fromBtw)
 	}
-	st.leftAt = m.now
-	return composer.Result{Handled: true, Toast: leftAgainText, ToastFor: leftWindow}
+	if !st.prevKeyAt.IsZero() && st.keyAt.Sub(st.prevKeyAt) < soloGap {
+		// Not solo: Claude Code moves the cursor (nothing on an empty
+		// prompt) and opens nothing.
+		return nil
+	}
+	st.leftPend, st.leftBtw = st.keySeq, fromBtw
+	return nil
+}
+
+// leftFire opens the hub for a solo ← (closing the /btw pane first when
+// the ← came from it).
+func (m *Model) leftFire(fromBtw bool) tea.Cmd {
+	var cmd tea.Cmd
+	if fromBtw {
+		p, _ := m.dlg.Get(btw.ID).(*btw.Panel)
+		if p == nil {
+			return nil
+		}
+		cmd = p.Close()
+		m.dlg.Remove(btw.ID)
+	}
+	m.toasts.Clear()
+	m.openHub(false)
+	return cmd
+}
+
+// noteKey numbers each key press and keeps when the last two came, for
+// the ← gesture's solo test.
+func (m *Model) noteKey() {
+	st := hubUI(m)
+	st.keySeq++
+	st.prevKeyAt, st.keyAt = st.keyAt, soloNow()
 }
 
 // focusFooter focuses the first footer part (the pill, else the panel's
@@ -568,4 +622,43 @@ func (d *footerFocus) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea
 	// Anything else goes back to the composer and acts there.
 	m.unfocusFooter()
 	return true, m.compResult(m.comp.HandleKey(msg))
+}
+
+func init() {
+	// A ← waiting for its solo test: wait soloGap, then fire unless
+	// another key came meanwhile.
+	RegisterUpdateHook(func(m *Model, msg tea.Msg) tea.Cmd {
+		st := hubUI(m)
+		if st.leftPend == 0 || st.leftWait {
+			return nil
+		}
+		st.leftWait = true
+		seq, gap := st.leftPend, soloGap
+		return func() tea.Msg {
+			time.Sleep(gap)
+			return leftSoloMsg{seq: seq}
+		}
+	})
+	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
+		if _, ok := msg.(leftSoloMsg); !ok {
+			return nil
+		}
+		return func(m *Model, msg tea.Msg) tea.Cmd {
+			st := hubUI(m)
+			r := msg.(leftSoloMsg)
+			st.leftWait = false
+			if st.leftPend != r.seq {
+				return nil
+			}
+			fromBtw := st.leftBtw
+			st.leftPend, st.leftBtw = 0, false
+			if st.keySeq != r.seq || !m.leftOpensAgents() {
+				return nil // another key came in the same read
+			}
+			if !fromBtw && (m.hub() != nil || m.comp.Value() != "") {
+				return nil
+			}
+			return m.leftFire(fromBtw)
+		}
+	})
 }

@@ -8,7 +8,7 @@ import (
 )
 
 // AgentViewOff says why the agent view (the hub: `sxh agents`, /hub,
-// double ←, --bg) is turned off, or "" when it is on. As Claude Code
+// ←, --bg) is turned off, or "" when it is on. As Claude Code
 // 2.1.337: the disableAgentView setting or CLAUDE_CODE_DISABLE_AGENT_VIEW
 // (SXH_DISABLE_AGENT_VIEW).
 func AgentViewOff(v *prefs.Values, getenv func(string) string) string {

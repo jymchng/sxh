@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -22,16 +23,16 @@ func TestLeftArrowOpensAgentsOff(t *testing.T) {
 	if !f.m.leftOpensAgents() {
 		t.Fatal("← is off by default")
 	}
-	if r := f.m.leftPressed(); !r.Handled {
+	if r := f.m.leftPressed(); !r.Handled || f.m.hub() == nil {
 		t.Fatal("← does nothing by default")
 	}
-	hubUI(f.m).leftAt = f.m.now.Add(-2 * leftWindow)
+	f.m.dlg.Remove(hub.ID)
 	f.m.prefs = f.m.prefs.With(prefs.LeftArrowAgents, false)
 	if r := f.m.leftPressed(); r.Handled || r.Toast != "" {
 		t.Fatalf("← still leads to the agents view: %+v", r)
 	}
 	fs := foot(f.m)
-	fs.needYou, fs.others, fs.showUntil = 2, 3, f.m.now.Add(leftWindow)
+	fs.needYou, fs.others, fs.showUntil = 2, 3, f.m.now.Add(3*time.Second)
 	for _, k := range []string{hub.ValNeedYou, hub.ValForAgents} {
 		if v := f.m.statusValue(k); v != "" {
 			t.Fatalf("%s = %q with leftArrowOpensAgents off", k, v)

@@ -51,13 +51,9 @@ func (f *fixture) selectRow(id string) {
 	}
 }
 
-func TestTUI5HubOpenDoubleLeftAndLeave(t *testing.T) {
+// HUB-01: one ← on an empty prompt opens the hub (Claude Code 2.1.341).
+func TestTUI5HubOpenLeftAndLeave(t *testing.T) {
 	f := hubFixture(t)
-	f.key("left")
-	if f.m.hub() != nil {
-		t.Fatal("one ← opened the hub")
-	}
-	f.has("press ← again for the agent list")
 	f.key("left")
 	f.hub()
 	f.advance(0)

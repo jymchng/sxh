@@ -134,3 +134,10 @@ table is readable; the logic is read from 2.1.337, whose strings match):
   view after one turn (`1 awaiting input`, `… and keep it running`), the
   footer 1 s and 11 s after Esc, /btw after (`… esc to close · ← for
   agents`), first ← in the pane (`press ← again for the agent list`).
+- left-gesture.txt (2026-12-11, second follow-up): the ← gesture into
+  the agents view, case by case (empty prompt, text, a two-key burst in
+  one tmux write, right after returning, during a turn, with a queued
+  message, `!` alone, the /btw pane before and after), with the bundle
+  evidence (2.1.337 WFs and the input loop's soloKeypress; what 2.1.341
+  dropped). Sessions l1 and l2; the stub ran a script that delays the
+  answer to "answer slowly" by 20 s.

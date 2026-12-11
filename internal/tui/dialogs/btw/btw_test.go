@@ -324,7 +324,7 @@ func TestPaneLayout341(t *testing.T) {
 // TestAgentsHint: while Claude Code's background service holds the
 // session, the pane's footer ends with the agents hint (2.1.341 live:
 // `c to copy · f to fork · esc to close · ← for agents`), the count
-// form keeps its colours, Note replaces the whole footer, and ← reports
+// form keeps its colours, and ← reports
 // Agents only when LeftAgents is set.
 func TestAgentsHint(t *testing.T) {
 	foot := func(p *Panel, w int) []string {
@@ -353,10 +353,6 @@ func TestAgentsHint(t *testing.T) {
 	// Narrow: the hint wraps as prose.
 	if got := foot(p, 44); got[0] != "  c to copy · f to fork · esc to close · ←" || got[1] != "  2 agents" {
 		t.Errorf("wrapped: %q", got)
-	}
-	p.Note = "press ← again for the agent list"
-	if got := foot(p, 100)[1]; got != "  press ← again for the agent list" {
-		t.Errorf("note: %q", got)
 	}
 	if ok, cmd := p.HandleKey(env(), tea.KeyPressMsg{Code: tea.KeyLeft}); !ok || cmd != nil {
 		t.Errorf("← without LeftAgents: %v %v", ok, cmd)

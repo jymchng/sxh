@@ -531,7 +531,7 @@ Now (HUB-27):
   delete its holder: the next hub deletes holders that have no client
   attached, are older than a minute and were never used.
 - `sxh agents -c`, `-r`, `-w`, `-n` or with a prompt, and the hub opened
-  from a session (`/hub`, `←←`), keep the session and list it, as Claude
+  from a session (`/hub`, `←`), keep the session and list it, as Claude
   Code lists `current session`.
 
 ### 9.5 A finished model session
