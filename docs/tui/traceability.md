@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 107 | 3 | 0 | 0 | 0 | 110 |
-| P1 | 690 | 5 | 1 | 0 | 3 | 699 |
+| P1 | 691 | 5 | 1 | 0 | 3 | 700 |
 | P2 | 261 | 5 | 1 | 0 | 4 | 271 |
 | P3 | 66 | 3 | 2 | 0 | 21 | 92 |
-| all | 1124 | 16 | 4 | 0 | 28 | 1172 |
+| all | 1125 | 16 | 4 | 0 | 28 | 1173 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -273,6 +273,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-107 | P2 | TUI | An MCP server's `tools/list` that Claude Code 2.1.341's MCP SDK schema refuses is refused whole: `inputSchema… | done | internal/mcp/client.go (toolsIssues, InvalidResultError, listChecked); internal/mcp/pool.go (listTools retries, State.ToolsError); internal/protocol/dto, pkg/client, internal/extensions/module/ops.go (tools_error, feature mcp_tools_error); internal/tui/dialogs/mcp/mcp.go (glyph, meta, statusValue, Issue row); internal/mcp/mcptest/server.go (MCPTEST_BAD_SCHEMA) | internal/mcp: TestToolsIssuesAsClaudeCode, TestPoolInvalidToolsListAsClaudeCode; internal/tui/dialogs/mcp: TestToolsErrorAsClaudeCode | Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-bad-*) |
 | CMD-108 | P2 | TUI | A tool whose `inputSchema` fails the JSON Schema draft 2020-12 meta-schema (Claude Code 2.1.341's check, ajv'… | done | internal/mcp/schemacheck.go (APISchemaIssue); internal/mcp/pool.go (keepTools, State.LeftOut); tools_left_out in mcp.list; internal/tui/dialogs/mcp/mcp.go (leftOutLines, meta); internal/ccprompt/notices.go (UnavailableMCPTools); internal/extensions/module/mcp_instructions.go (unavailableMCPToolsNotice); internal/runtime/agent/hooks.go (NoticeOrderUnavailableMCPTools) | internal/mcp: TestAPISchemaIssueAsClaudeCode, TestPoolLeavesOutBadSchemaToolAsClaudeCode; internal/tui/dialogs/mcp: TestLeftOutToolAsClaudeCode; internal/ccprompt: TestUnavailableMCPTools | Claude Code 2.1.341 live (cc-bad-string_property, bad_type_name, nested_required, string_items; the notice from the parity stub's request log) |
 | CMD-109 | P2 | TUI | `/release-notes` as Claude Code 2.1.341, from sxh's CHANGELOG.md embedded at build time (nothing fetched): `A… | done | internal/tui/app/cmd_release_notes.go (picker, glyph notices); internal/tui/dialogs/select.go (DetailGap, Room/Offset, more rows); internal/tui/dialogs/kit/widgets.go (Menu.Scroll); internal/tui/transcript/items.go (multi-line NoticeRow) | internal/tui/app: TestReleaseNotes, TestReleaseNotesLongListScrolls, TestReleaseNotesParseTheRepositoryChangelog, golden release-notes | Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-rn-*) |
+| CMD-110 | P1 | TUI | The workspace trust prompt as Claude Code 2.1.341: `❯ No, exit` first and focused, then `Yes, I trust this fo… | done | internal/tui/dialogs/trust.go (trustBlock, joinList; View and TrustText); internal/trust/disclosures.go (status line as a hook, home folder skipped); internal/trust/listing.go (home folder skipped); cmd/sxh/trust.go (trustRefused) | internal/tui/dialogs: TestTrustDialog, TestTrustDialogPlainAsClaudeCode, TestTrustDialogRepository; internal/trust: TestDiscloseStatusLineAndHomeAsClaudeCode; cmd/sxh: TestLinearTrustQuestion | Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-trust-*, sx-trust-*, sx-after-trust-*) |
 
 ## 1.7 KEY — keybindings
 

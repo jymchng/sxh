@@ -421,7 +421,7 @@ func TestQuestionPaneTabsMultiSelectReview(t *testing.T) {
 // LAUNCH-05, LAUNCH-06: the trust dialog (capture tui/02) defaults to
 // "No, exit" and lists what trusting loads.
 func TestTrustDialog(t *testing.T) {
-	// Claude Code 2.1.341 (live, captures/cc-2.1.341/trust-mz/cc-trust-all
+	// Claude Code 2.1.341 (live, captures/cc-2.1.341/slash-mz/cc-trust-all
 	// and -perms2): grants with their items, the dim note, the hooks,
 	// then the loads line with the guide under it. MCP servers get no
 	// warning of their own.
@@ -442,12 +442,12 @@ func TestTrustDialog(t *testing.T) {
 	for _, want := range []string{
 		" Accessing workspace:", " /home/dev/src/calc", " Quick safety check: Is this a project you created or one you trust?",
 		"sxh'll be able to read, edit, and execute files here.\n\n" +
-			" ⚠  This folder pre-approves 2 tool permissions in .sxh/settings.json:\n" +
+			" ⚠ This folder pre-approves 2 tool permissions in .sxh/settings.json:\n" +
 			"   Bash(rm:*) and Read\n" +
-			" ⚠  This folder adds 1 directory to the workspace in .sxh/settings.json:\n" +
+			" ⚠ This folder adds 1 directory to the workspace in .sxh/settings.json:\n" +
 			"   ../other\n" +
 			" These will apply without asking. Only proceed if you trust this configuration.\n" +
-			" ⚠  This folder configures hooks that can run commands without asking, declared in .sxh/settings.json\n\n" +
+			" ⚠ This folder configures hooks that can run commands without asking, declared in .sxh/settings.json\n\n" +
 			" Trusting this folder loads .sxh/settings.json (runs commands) and .mcp.json here or above (MCP servers).\n" +
 			" Security guide\n\n ❯ No, exit",
 		"   Yes, I trust this folder", "enter to confirm · esc to cancel",
@@ -1247,5 +1247,23 @@ func TestTrustDialogPlainAsClaudeCode(t *testing.T) {
 	got = plain(NewTrust(TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{SettingsFiles: []string{".sxh/settings.json"}}}, "/home/dev").View(e, 120, 40))
 	if !strings.Contains(got, "execute files here.\n\n Trusting this folder loads .sxh/settings.json.\n Security guide\n\n ❯ No, exit") {
 		t.Fatalf("settings:\n%s", got)
+	}
+	// cc-trust-hookenv and -twofiles: the suffixes, "a, b, and c".
+	got = plain(NewTrust(TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{HookSources: []string{".sxh/settings.json"}, EnvSources: []string{".sxh/settings.json"}, SettingsFiles: []string{".sxh/settings.json"}}}, "/home/dev").View(e, 120, 40))
+	if !strings.Contains(got, " Trusting this folder loads .sxh/settings.json (runs commands and sets environment variables).\n") {
+		t.Fatalf("hooks and env:\n%s", got)
+	}
+	two := TrustInfo{Path: "/w/p", Required: true, Loads: []TrustLoad{{Kind: "mcp", Path: "/w/p/.mcp.json"}}, Disclosures: &TrustDisclosures{
+		EnvSources: []string{".sxh/settings.json"}, HelperSources: []string{".sxh/settings.local.json"},
+		SettingsFiles: []string{".sxh/settings.json", ".sxh/settings.local.json"}}}
+	got = plain(NewTrust(two, "/home/dev").View(e, 200, 40))
+	if !strings.Contains(got, " Trusting this folder loads .sxh/settings.json (sets environment variables), .sxh/settings.local.json (runs commands), and .mcp.json here or above (MCP servers).\n Security guide") ||
+		strings.Contains(got, "⚠") {
+		t.Fatalf("two files:\n%s", got)
+	}
+	// Narrow (cc-trust-hooks-60): the warning wraps to the margin.
+	got = plain(NewTrust(TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{HookSources: []string{".claude/settings.json"}, SettingsFiles: []string{".claude/settings.json"}}}, "/home/dev").View(e, 60, 40))
+	if !strings.Contains(got, " ⚠ This folder configures hooks that can run commands\n without asking, declared in .claude/settings.json\n\n Trusting this folder loads .claude/settings.json (runs\n commands).\n Security guide") {
+		t.Fatalf("narrow:\n%s", got)
 	}
 }

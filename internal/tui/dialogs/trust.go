@@ -79,6 +79,7 @@ type TrustDisclosures struct {
 	AdditionalDirectories TrustGrants `json:"additional_directories"`
 	HookSources           []string    `json:"hook_sources"`
 	HelperSources         []string    `json:"command_helper_sources"`
+	EnvSources            []string    `json:"env_sources"`
 	SettingsFiles         []string    `json:"settings_files"`
 	Unreadable            bool        `json:"unreadable"`
 }
@@ -172,12 +173,13 @@ const (
 )
 
 // trustBlock is Claude Code 2.1.341's warning block and "loads" line
-// (live, captures/cc-2.1.341/trust-mz): the tool permissions and
+// (live, captures/cc-2.1.341/slash-mz/cc-trust-*): the tool permissions and
 // directories the project's settings pre-approve, each with its items
 // and then "These will apply without asking…"; the hooks (a status line
 // command counts); then "Trusting this folder loads <settings files,
-// "(runs commands)" after those with hooks or helper commands> and
-// .mcp.json here or above (MCP servers)." Instruction files, skills and
+// "(runs commands)" after those with hooks or helper commands, "(sets
+// environment variables)" after those with env, both joined by "and">
+// and .mcp.json here or above (MCP servers)." Instruction files, skills and
 // commands are not named. Without disclosures (an older daemon), the
 // listing's hooks and permissions stand in.
 func trustBlock(info TrustInfo, home string) (block []trustLine, loads string) {
@@ -195,7 +197,7 @@ func trustBlock(info TrustInfo, home string) (block []trustLine, loads string) {
 		return out
 	}
 	var files []string
-	runs := map[string]bool{}
+	runs, envs := map[string]bool{}, map[string]bool{}
 	addFile := func(f string) {
 		for _, x := range files {
 			if x == f {
@@ -235,6 +237,10 @@ func trustBlock(info TrustInfo, home string) (block []trustLine, loads string) {
 			runs[f] = true
 			addFile(f)
 		}
+		for _, f := range clean(d.EnvSources) {
+			envs[f] = true
+			addFile(f)
+		}
 	} else {
 		for _, l := range info.Loads {
 			p := term.Sanitize(rel(l.Path), term.Inline)
@@ -253,8 +259,13 @@ func trustBlock(info TrustInfo, home string) (block []trustLine, loads string) {
 	}
 	var parts []string
 	for _, f := range files {
-		if runs[f] {
+		switch {
+		case runs[f] && envs[f]:
+			f += " (runs commands and sets environment variables)"
+		case runs[f]:
 			f += " (runs commands)"
+		case envs[f]:
+			f += " (sets environment variables)"
 		}
 		parts = append(parts, f)
 	}
@@ -397,7 +408,8 @@ func (t *Trust) View(env Env, w, h int) []string {
 	for _, bl := range block {
 		switch bl.kind {
 		case trustWarn:
-			for _, l := range term.WrapIndent(bl.text, w, " "+g.Warning+"  ", "    ") {
+			// "⚠ " and the text wrap together at the margin, all bold.
+			for _, l := range Indent(g.Warning+" "+bl.text, w, 1) {
 				body = append(body, " "+warnSp.Render(strings.TrimPrefix(l, " ")))
 			}
 		case trustItems:

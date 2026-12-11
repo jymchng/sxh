@@ -58,7 +58,7 @@ func workspaceTrust(ctx context.Context, link daemonlink.Link, caps daemonlink.C
 }
 
 // trustRefused is what Claude Code 2.1.341 writes to standard error
-// after "No, exit" or Esc (live, captures/cc-2.1.341/trust-mz), with
+// after "No, exit" or Esc (live, captures/cc-2.1.341/slash-mz/cc-trust-*), with
 // sxh's name; the exit status is 0.
 const trustRefused = "\nsxh didn't start because this folder isn't trusted.\nRun sxh again and choose Yes, or run it in another folder.\n"
 

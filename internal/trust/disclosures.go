@@ -20,7 +20,9 @@ type Disclosures struct {
 	AdditionalDirectories Grants   `json:"additional_directories"`
 	HookSources           []string `json:"hook_sources"`
 	HelperSources         []string `json:"command_helper_sources"`
-	SettingsFiles         []string `json:"settings_files"`
+	// EnvSources: settings files that set environment variables ("env").
+	EnvSources    []string `json:"env_sources"`
+	SettingsFiles []string `json:"settings_files"`
 	// Unreadable: a settings file exists but cannot be read, so the
 	// prompt cannot say what trusting would apply (Claude Code refuses
 	// the move: "its settings can't be checked from here").
@@ -43,7 +45,7 @@ var helperKeys = []string{"apiKeyHelper", "awsAuthRefresh", "awsCredentialExport
 func Disclose(dir string) Disclosures {
 	d := Disclosures{
 		AllowRules: Grants{Items: []string{}, Sources: []string{}}, AdditionalDirectories: Grants{Items: []string{}, Sources: []string{}},
-		HookSources: []string{}, HelperSources: []string{}, SettingsFiles: []string{},
+		HookSources: []string{}, HelperSources: []string{}, EnvSources: []string{}, SettingsFiles: []string{},
 	}
 	root, err := Canonical(dir)
 	if err != nil {
@@ -85,6 +87,7 @@ func Disclose(dir string) Disclosures {
 					AdditionalDirectories []string `json:"additionalDirectories"`
 				} `json:"permissions"`
 				Hooks      map[string]json.RawMessage `json:"hooks"`
+				Env        map[string]json.RawMessage `json:"env"`
 				StatusLine *struct {
 					Type    string `json:"type"`
 					Command string `json:"command"`
@@ -99,6 +102,9 @@ func Disclose(dir string) Disclosures {
 			// "configures hooks that can run commands without asking").
 			if len(s.Hooks) > 0 || (s.StatusLine != nil && strings.TrimSpace(s.StatusLine.Command) != "") {
 				d.HookSources = append(d.HookSources, rel)
+			}
+			if len(s.Env) > 0 {
+				d.EnvSources = append(d.EnvSources, rel)
 			}
 			var all map[string]json.RawMessage
 			_ = json.Unmarshal(raw, &all)

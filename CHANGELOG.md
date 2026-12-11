@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The workspace trust prompt as Claude Code 2.1.341** (live, CMD-110). The pre-approved tool permissions and added directories are listed with their rules and directories and the dim "These will apply without asking. Only proceed if you trust this configuration."; the hooks warning has no count and a status line command counts as a hook; `.mcp.json` and helper commands get no warning of their own; the warnings are bold and wrap to the margin; "Trusting this folder loads …" names the settings files with "(runs commands)" or "(sets environment variables)" and ".mcp.json here or above (MCP servers)", joined as Claude Code joins lists, and nothing for the home folder's own settings. "No, exit" and Esc now say "sxh didn't start because this folder isn't trusted. Run sxh again and choose Yes, or run it in another folder." `workspace.trust.get` reports `disclosures.env_sources`.
+
 ## v0.1.83 — 2026-12-11 — Slash commands a–z as Claude Code 2.1.341; Ctrl+X Ctrl+S with slash commands; one ← opens the agents view; API keys (`sxh auth`, restart carries keys); silence nudge; `-p` stdin wait
 
 - **Slash commands a–l as Claude Code 2.1.341** (checked live side by side, CMD-84 to CMD-92):

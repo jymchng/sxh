@@ -49,8 +49,8 @@ func TestDiscloseAndRepoRoot(t *testing.T) {
 	}
 }
 
-// Claude Code 2.1.341 (live, captures/cc-2.1.341/trust-mz): a status
-// line command counts as a hook, and the home folder's own settings are
+// Claude Code 2.1.341 (live, captures/cc-2.1.341/slash-mz/cc-trust-*): a
+// status line command counts as a hook, env is reported, and the home folder's own settings are
 // not a project's.
 func TestDiscloseStatusLineAndHomeAsClaudeCode(t *testing.T) {
 	home := t.TempDir()
@@ -61,7 +61,7 @@ func TestDiscloseStatusLineAndHomeAsClaudeCode(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(dir, ".sxh", "settings.json"), []byte(`{"statusLine":{"type":"command","command":"echo hi"}}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".sxh", "settings.json"), []byte(`{"statusLine":{"type":"command","command":"echo hi"},"env":{"FOO":"1"}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(home, ".sxh", "settings.json"), []byte(`{"hooks":{"Stop":[]},"permissions":{"allow":["Read"]}}`), 0o644); err != nil {
@@ -69,6 +69,9 @@ func TestDiscloseStatusLineAndHomeAsClaudeCode(t *testing.T) {
 	}
 	if d := Disclose(dir); !reflect.DeepEqual(d.HookSources, []string{filepath.Join(".sxh", "settings.json")}) {
 		t.Fatalf("status line: %+v", d)
+	}
+	if d := Disclose(dir); !reflect.DeepEqual(d.EnvSources, []string{filepath.Join(".sxh", "settings.json")}) {
+		t.Fatalf("env: %+v", d)
 	}
 	if d := Disclose(home); len(d.SettingsFiles) != 0 || len(d.HookSources) != 0 || d.AllowRules.Count != 0 {
 		t.Fatalf("home: %+v", d)

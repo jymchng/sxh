@@ -1050,14 +1050,17 @@ offered. An approval records the repository as trusted (`decided_by`
 client stops the turn as for any refusal. `disclosures` is what the project settings pre-approve, as
 Claude Code's directory trust prompt lists it: `{allow_rules: {count, items,
 sources}, additional_directories: {count, items, sources}, hook_sources,
-command_helper_sources, settings_files, unreadable?}`. `allow_rules` are the
+command_helper_sources, env_sources, settings_files, unreadable?}`. `allow_rules` are the
 `permissions.allow` entries of `.sxh/` and `.claude/` `settings.json` and
 `settings.local.json` plus the allow rules of `permissions.json`;
 `additional_directories` the `permissions.additionalDirectories` entries;
 `hook_sources` the files that configure hooks; `command_helper_sources` the
 settings files that set `apiKeyHelper`, `awsAuthRefresh`,
 `awsCredentialExport`, `gcpAuthRefresh` or `otelHeadersHelper`;
-`settings_files` the settings files present. `count` counts before
+`env_sources` the settings files that set environment variables (`env`);
+`settings_files` the settings files present. `hook_sources` also counts a
+settings file with a `statusLine` command, and the home folder lists no
+settings of its own (both as Claude Code 2.1.341's trust prompt). `count` counts before
 duplicates are removed; sources are relative to the path. `unreadable: true`
 says a settings file exists but cannot be read.
 
